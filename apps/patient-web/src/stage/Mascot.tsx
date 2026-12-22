@@ -158,6 +158,16 @@ export function Mascot({
     <div ref={host} className={`sg-actor ${className}`} aria-hidden="true" data-mascot={frame.state} data-clip={still && frame.src && broken.includes(frame.src) ? "still" : (frame.clip ?? "still")}>
       {/* eslint-disable-next-line @next/next/no-img-element -- a bundled still, composited with the clips */}
       <img className={still ? "is-on" : ""} src={frame.still} alt="" draggable={false} />
+      {frame.detail ? (
+        // eslint-disable-next-line @next/next/no-img-element -- a bundled still, composited with the clips
+        <img
+          className="sg-detail"
+          src={frame.detail.src}
+          alt=""
+          draggable={false}
+          style={{ left: `${frame.detail.box[0] * 100}%`, top: `${frame.detail.box[1] * 100}%`, width: `${frame.detail.box[2] * 100}%`, height: `${frame.detail.box[3] * 100}%` }}
+        />
+      ) : null}
       {srcs.map((src) => (
         <video
           key={src}

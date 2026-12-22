@@ -18,9 +18,9 @@ export function ConsoleOrPanel({ children }: { children: ReactNode }) {
     <RuntimeConfigGate>
       <AuthModeSwitch
         bff={<SessionShell>{children}</SessionShell>}
-        local={() => (
+        local={(info) => (
           <I18nProvider>
-            <PanelShell>{children}</PanelShell>
+            <PanelShell clockSkewS={info.clock_skew_s ?? null}>{children}</PanelShell>
           </I18nProvider>
         )}
       />

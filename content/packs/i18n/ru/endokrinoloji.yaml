@@ -1,9 +1,11 @@
 # Translation (ru) of endokrinoloji.yaml, drafted by an AI for pack revision 19 and signed off by Vivax Teknoloji on
 # 2026-12-18 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Re-pinned to pack revision 29 (owner decision 130, 2026-12-22): the Turkish pack gained a staff-only line
+# (staff_note_tr, never translated) only; no translated text changed.
 translation_version: 1
 pack_id: endokrinoloji
 language: ru
-source_sha256: 6ce921744db03681f9b57ce0e8c2288f3bf664ecad78a7e194460a9db7c14d72
+source_sha256: 56bd04a0f67ef9628584a17a2ced25cf5306500e341f4cc94da7db6495b7c1cd
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-18"}
 department_name: Эндокринология и метаболизм

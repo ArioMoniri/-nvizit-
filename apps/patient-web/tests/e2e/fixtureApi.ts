@@ -15,7 +15,7 @@ const dir = fileURLToPath(new URL("../fixtures/", import.meta.url));
 const load = <T = unknown>(name: string): T => JSON.parse(readFileSync(`${dir}${name}`, "utf8")) as T;
 
 type Json = Record<string, unknown>;
-type StateName = "consent" | "department" | "narrative" | "confirm" | "question_1" | "question_2" | "question_3" | "red_core" | "red" | "summary" | "readback" | "research" | "done";
+type StateName = "consent" | "department" | "narrative" | "confirm" | "question_1" | "question_2" | "question_3" | "red_core" | "red" | "summary" | "readback" | "story" | "research" | "done";
 
 export interface Recorded {
   method: string;
@@ -64,6 +64,8 @@ export interface Scenario {
   clips?: boolean;
   /** The api sends the "collected information" panel (`collected`) on the conversation's screens. */
   collected?: boolean;
+  /** Items of that panel the patient skipped (status `skipped`, no value): RB-62's notepad shows them as missing. */
+  collectedSkipped?: string[];
   /**
    * RB-47: a paediatric visit with child mode on. `age` gives the band the way services/api does (6 to 12
    * playful, 13 to 17 teen); `answerer` starts with the choice already made (a resumed session).
@@ -93,11 +95,12 @@ export const STAGE_PRESENTATION: Json = {
     ],
   },
   colleague: { mode: "voice_only", name: "Vida", handover_line: "Meslektaşımın size bir sorusu var.", return_line: "Teşekkürler, not aldım. Devam edelim." },
-  voice: { rate_default: 1.2, rate_min: 0.8, rate_max: 1.6, rate_step: 0.1, barge_in: true },
+  voice: { rate_default: 1.2, rate_min: 0.8, rate_max: 1.6, rate_step: 0.1, barge_in: true, confirm_heard: true },
   mascot: { enabled: true, clips_enabled: true },
   pen_sound: { enabled: true, volume: 0.15 },
   ui: { mode: "stage" },
   celebrations: { level: "subtle" },
+  reports: { enabled: true },
 };
 
 const PEDIATRI = { code: "pediatri", name_tr: "Çocuk Sağlığı ve Hastalıkları (Pediatri)" };
@@ -323,7 +326,7 @@ export class FixtureApi {
         closed_reason: null,
         covered: this.narrativeTurn ? [{ item_id: "chief_complaint", label_tr: "Göğüs ağrısı", status: "pending" }, { item_id: "onset", label_tr: "Ne zamandır", status: "pending" }] : [],
       };
-    if (this.scenario.collected) s.collected = collectedFor(this.current, s);
+    if (this.scenario.collected) s.collected = collectedFor(this.current, s, this.scenario.collectedSkipped, !!this.scenario.child);
     this.childState(s);
     if (this.current === "question_1" && this.scenario.localise && !this.localised) {
       s.localise = load<Record<string, Json>>("localise.json")[`${this.scenario.localise}_${this.language === "ar" ? "ar" : "tr"}`];
@@ -453,6 +456,9 @@ export class FixtureApi {
       this.localised = true;
       return this.json(route, this.state());
     }
+    // RB-57: line timings and line reports (ids only), like services/api.
+    if (method === "POST" && sub === "timings") return this.json(route, { accepted: Array.isArray(b.samples) ? b.samples.length : 0 }, 202);
+    if (method === "POST" && sub === "line-reports") return this.json(route, { reported: true }, 201);
     if (method === "POST" && sub === "staff-call") {
       if (this.scenario.legacy) return this.json(route, NOT_FOUND, 404);
       if (this.staffCall && Date.now() - Date.parse(this.staffCall.at) < 60_000)
@@ -550,6 +556,15 @@ export class FixtureApi {
         return this.json(route, load("signature.json"));
       case "GET done":
         return this.json(route, load("done.json"));
+      case "GET story":
+        // The pod's story read-back (flow 2): served on the story screen and after it.
+        return this.json(route, load("story.json"));
+      case "POST story/decision":
+        // Like the engine: the decision ends the questions; research follows when the patient ticked it.
+        this.current = this.scenario.research ? "research" : "done";
+        return this.json(route, this.state());
+      case "POST research/story-chunks":
+        return this.json(route, { accepted: true }, 202);
       default:
         return this.json(route, { error: { code: "not_found", message_tr: "Bulunamadı.", retryable: false } }, 404);
     }
@@ -579,49 +594,74 @@ export const narrativeText = readFileSync(`${dir}narrative.txt`, "utf8");
 
 
 /**
- * The "collected information" panel as services/api builds it for the scripted kardiyoloji session (Turkish
- * signed labels, values as the summary renders them); null off the conversation's screens and on RED.
+ * The "collected information" panel as services/api builds it for the scripted kardiyoloji session: signed
+ * labels and section titles in the session language (the api reads them from the pack translation, here
+ * a test table in the same words where the signed Arabic pack has them), values as the summary renders
+ * them (an option in the session language, the patient's own words as typed); null off the conversation's
+ * screens and on RED. Facts told in the story wait for the patient's check (`to_check`) from the moment
+ * they are told, as in the api (build_collected: a pending fact), never as still to come.
  */
-export function collectedFor(current: StateName, s: Json): Json | null {
+export function collectedFor(current: StateName, s: Json, skipped: readonly string[] = [], child = false): Json | null {
   if (!["narrative", "confirm", "question_1", "question_2", "question_3"].includes(current)) return null;
   const asking = ((s.question as Json | null)?.item_id as string | undefined) ?? null;
   const step = current === "question_1" ? 1 : current === "question_2" ? 2 : current === "question_3" ? 3 : current === "confirm" ? 4 : 0;
-  type Row = { item_id: string; label_tr: string; value_tr: string | null; chips?: string[]; at: number; told?: boolean };
-  const sections: { section_id: string; title_tr: string; rows: Row[] }[] = [
+  const ar = s.language === "ar";
+  // A paediatric visit: the signed child pack's titles (common_cocuk: "Çocuğunuzun şikâyeti", "شكوى طفلكم").
+  // The child pack has no adult "Ağrınız" section (round 3: "Ağrınız" / "الألم لديكم" read as the mother's
+  // own pain): its place is taken by the signed paediatri ear module ("Kulak ağrısı", "ألم الأذن"), with
+  // its signed labels, and the child's complaint in a parent's words.
+  const kid: Record<string, [string, string]> = { complaint: ["Çocuğunuzun şikâyeti", "شكوى طفلكم"], pain: ["Kulak ağrısı", "ألم الأذن"], medications: ["İlaçları ve alerjileri", "الأدوية والحساسية"], history: ["Çocuğunuzun sağlık bilgileri", "معلومات طفلكم الصحية"] };
+  const kidRows: Record<string, { label: [string, string]; value?: [string, string] }> = {
+    chief_complaint: { label: ["Ana şikâyet", "الشكوى الرئيسية"], value: ["İki gündür kulağı ağrıyor, geceleri uyanıyor", "أذنه تؤلمه منذ يومين، ويستيقظ في الليل"] },
+    chest_pain: { label: ["Kulak ağrısı", "ألم الأذن"] },
+    exertional: { label: ["Kulak akıntısı", "إفرازات من الأذن"] },
+    pain_score: { label: ["Hangi kulak", "الأذن المصابة"] },
+    // Round 4: no adult row under a child's ear pain (the Arabic child answers showed "pain spreading to the
+    // arm" under "his ear has hurt for two days"): the child pack's own rows in their place.
+    cp_radiation_arm: { label: ["Ateş", "الحمى"] },
+    med_aspirin_dose: { label: ["Ateş düşürücü dozu", "جرعة خافض الحرارة"] },
+    hypertension: { label: ["Aşıları", "التطعيمات"] },
+  };
+  type Row = { item_id: string; label_tr: string; value_tr: string | null; chips?: string[]; at: number; told?: boolean; ar: { label: string; value?: string; chips?: string[] } };
+  const sections: { section_id: string; title_tr: string; title_ar: string; rows: Row[] }[] = [
     {
       section_id: "complaint",
       title_tr: "Şikâyetiniz",
+      title_ar: "شكواكم",
       rows: [
-        { item_id: "chief_complaint", label_tr: "Ana şikâyet", value_tr: "Göğsümde baskı var, merdiven çıkınca artıyor", at: 1 },
-        { item_id: "onset", label_tr: "Başlangıç zamanı", value_tr: "2 gün önce", at: 1 },
-        { item_id: "cp_radiation_arm", label_tr: "Kola yayılan ağrı", value_tr: "Hayır", at: 2 },
+        { item_id: "chief_complaint", label_tr: "Ana şikâyet", value_tr: "Göğsümde baskı var, merdiven çıkınca artıyor", at: 1, ar: { label: "الشكوى الرئيسية", value: "أشعر بضغط في صدري، ويزداد عندما أصعد الدرج" } },
+        { item_id: "onset", label_tr: "Başlangıç zamanı", value_tr: "2 gün önce", at: 1, ar: { label: "وقت البدء", value: "قبل يومين" } },
+        { item_id: "cp_radiation_arm", label_tr: "Kola yayılan ağrı", value_tr: "Hayır", at: 2, ar: { label: "ألم يمتد إلى الذراع", value: "لا" } },
       ],
     },
     {
       section_id: "pain",
       title_tr: "Ağrınız",
+      title_ar: "الألم لديكم",
       rows: [
-        { item_id: "chest_pain", label_tr: "Göğüs ağrısı", value_tr: "Evet", at: 5, told: true },
-        { item_id: "exertional", label_tr: "Eforla artan ağrı", value_tr: "Evet", at: 5, told: true },
-        { item_id: "pain_score", label_tr: "Ağrı şiddeti", value_tr: null, at: 9 },
+        { item_id: "chest_pain", label_tr: "Göğüs ağrısı", value_tr: "Evet", at: 5, told: true, ar: { label: "ألم الصدر", value: "نعم" } },
+        { item_id: "exertional", label_tr: "Eforla artan ağrı", value_tr: "Evet", at: 5, told: true, ar: { label: "ألم يزداد مع الجهد", value: "نعم" } },
+        { item_id: "pain_score", label_tr: "Ağrı şiddeti", value_tr: null, at: 9, ar: { label: "درجة الألم" } },
       ],
     },
     {
       section_id: "medications",
       title_tr: "İlaçlarınız ve alerjileriniz",
+      title_ar: "أدويتكم والحساسية لديكم",
       rows: [
-        { item_id: "current_medicines", label_tr: "Düzenli kullanılan ilaç", value_tr: "Evet", at: 1 },
-        { item_id: "med_aspirin_dose", label_tr: "Aspirin dozu", value_tr: "100 mg", at: 3 },
-        { item_id: "allergies", label_tr: "Alerji", value_tr: "Evet", at: 2 },
-        { item_id: "allergy_kinds", label_tr: "Alerji türü", value_tr: "Penisilin, Polen", chips: ["Penisilin", "Polen"], at: 2 },
+        { item_id: "current_medicines", label_tr: "Düzenli kullanılan ilaç", value_tr: "Evet", at: 1, ar: { label: "دواء يُستخدم بانتظام", value: "نعم" } },
+        { item_id: "med_aspirin_dose", label_tr: "Aspirin dozu", value_tr: "100 mg", at: 3, ar: { label: "جرعة الأسبرين" } },
+        { item_id: "allergies", label_tr: "Alerji", value_tr: "Evet", at: 2, ar: { label: "الحساسية", value: "نعم" } },
+        { item_id: "allergy_kinds", label_tr: "Alerji türü", value_tr: "Penisilin, Polen", chips: ["Penisilin", "Polen"], at: 2, ar: { label: "نوع الحساسية", value: "البنسلين، حبوب اللقاح", chips: ["البنسلين", "حبوب اللقاح"] } },
       ],
     },
     {
       section_id: "history",
       title_tr: "Sağlık bilgileriniz",
+      title_ar: "معلوماتكم الصحية",
       rows: [
-        { item_id: "assoc_symptoms", label_tr: "Eşlik eden belirtiler", value_tr: null, at: 4 },
-        { item_id: "hypertension", label_tr: "Yüksek tansiyon", value_tr: null, at: 9 },
+        { item_id: "assoc_symptoms", label_tr: "Eşlik eden belirtiler", value_tr: null, at: 4, ar: { label: "أعراض مصاحبة" } },
+        { item_id: "hypertension", label_tr: "Yüksek tansiyon", value_tr: null, at: 9, ar: { label: "ارتفاع ضغط الدم" } },
       ],
     },
   ];
@@ -629,13 +669,18 @@ export function collectedFor(current: StateName, s: Json): Json | null {
   let total = 0;
   const out = sections.map((sec) => {
     const items = sec.rows.map((r) => {
-      const status = r.item_id === asking ? "asking" : r.told && step >= 4 ? "to_check" : r.at <= step && !r.told ? "done" : "upcoming";
-      return { item_id: r.item_id, label_tr: r.label_tr, value_tr: status === "done" || status === "to_check" ? r.value_tr : null, status, chips: status === "done" ? (r.chips ?? []) : [] };
+      const status = r.item_id === asking ? "asking" : skipped.includes(r.item_id) ? "skipped" : r.told && step >= 1 ? "to_check" : r.at <= step && !r.told ? "done" : "upcoming";
+      const k = child ? kidRows[r.item_id] : undefined;
+      const value = k?.value ? k.value[ar ? 1 : 0] : ar ? (r.ar.value ?? r.value_tr) : r.value_tr;
+      const chips = ar ? (r.ar.chips ?? r.chips) : r.chips;
+      const label = k ? k.label[ar ? 1 : 0] : ar ? r.ar.label : r.label_tr;
+      return { item_id: r.item_id, label_tr: label, value_tr: status === "done" || status === "to_check" ? value : null, status, chips: status === "done" ? (chips ?? []) : [] };
     });
     const d = items.filter((i) => i.status === "done").length;
     done += d;
     total += items.length;
-    return { section_id: sec.section_id, title_tr: sec.title_tr, items, progress: { done: d, total: items.length } };
+    const title = child && kid[sec.section_id] ? kid[sec.section_id]![ar ? 1 : 0] : ar ? sec.title_ar : sec.title_tr;
+    return { section_id: sec.section_id, title_tr: title, items, progress: { done: d, total: items.length } };
   });
-  return { language: "tr", sections: out, progress: { done, total } };
+  return { language: ar ? "ar" : "tr", sections: out, progress: { done, total } };
 }

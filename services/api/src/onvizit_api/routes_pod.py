@@ -15,9 +15,9 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, BackgroundTasks, Body, File, Form, Request, Response, UploadFile, status
 from fastapi.exceptions import RequestValidationError
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from onvizit_api import research_story
+from onvizit_api import research_story, research_timing
 from onvizit_api.booth_service import BoothService, not_found
 from onvizit_api.canonical import iso
 from onvizit_api.deps import booth_guard, issue_cookie, kiosk_id, services, set_booth_cookie, tx
@@ -114,11 +114,16 @@ async def post_story_chunk(
     withdrawal_code: Annotated[str, Form(min_length=4, max_length=32)],
     story_sha256: Annotated[str, Form(pattern=r"^[0-9a-f]{64}$")],
     n: Annotated[int, Form(ge=1, le=research_story.MAX_CHUNKS)],
+    stt_words: Annotated[str | None, Form(max_length=40_000)] = None,
+    words_read: Annotated[int | None, Form(ge=0, le=research_timing.MAX_STT_WORDS)] = None,
 ) -> dict[str, bool]:
     """One sentence of the story the patient read aloud (16 kHz mono WAV), after they joined the research
-    (section 4.3). The voice is transformed on the pod after the answer; the take itself is never stored."""
+    (section 4.3), kept as recorded after the answer. Optional (RB-64): ``stt_words``, the STT relay's word
+    times the booth received for the take (JSON), and ``words_read``, how many of the sentence's words
+    were read when the patient stopped mid-sentence."""
     await booth_guard(request, session_id)
     svc = BoothService(services(request))
+    heard = research_story.parse_stt_words(stt_words)
     data = await audio.read(svc.s.settings.max_audio_bytes + 1)
     async with tx(request) as db:
         job = await research_story.accept_chunk(
@@ -131,6 +136,39 @@ async def post_story_chunk(
             n,
             data,
             audio.content_type or "",
+            stt_words=heard,
+            words_read=words_read,
         )
     background.add_task(research_story.process_chunk, svc.s, job)
     return {"accepted": True}
+
+
+class StoryAlignBody(BaseModel):
+    """``POST /sessions/{id}/research/story-align`` (RB-64): the live word times of one sentence."""
+
+    model_config = ConfigDict(extra="forbid")
+    story_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    n: int = Field(ge=1, le=research_story.MAX_CHUNKS)
+    duration_ms: int = Field(ge=0, le=600_000)
+    stt_words: list[dict[str, Any]] | None = Field(default=None, max_length=research_timing.MAX_STT_WORDS)
+    words_read: int | None = Field(default=None, ge=0, le=research_timing.MAX_STT_WORDS)
+
+
+@router.post("/sessions/{session_id}/research/story-align")
+async def post_story_align(session_id: uuid.UUID, request: Request, body: StoryAlignBody) -> dict[str, Any]:
+    """The word times of sentence ``n`` for the booth's live highlight while it is read (RB-64): from the
+    STT word times the booth has so far, else shared out over ``duration_ms``. Nothing is stored."""
+    await booth_guard(request, session_id)
+    svc = BoothService(services(request))
+    async with tx(request) as db:
+        return await research_story.align_live(
+            _flow(request),
+            svc,
+            db,
+            session_id,
+            body.story_sha256,
+            body.n,
+            body.duration_ms,
+            body.stt_words,
+            body.words_read,
+        )

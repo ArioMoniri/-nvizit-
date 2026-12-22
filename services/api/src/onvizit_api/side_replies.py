@@ -21,7 +21,7 @@ from typing import TYPE_CHECKING, Any
 
 from onvizit_protocols import dialogue, voices
 
-from onvizit_api import settings_store, voice_identity
+from onvizit_api import settings_store, traces, voice_identity
 from onvizit_api.canonical import iso, sha256_hex
 from onvizit_api.engine_adapter import get
 
@@ -130,13 +130,16 @@ async def _model_line(
     )
     text = (result.body or {}).get("reply")
     if not result.ok or not isinstance(text, str):
+        await traces.model_call(svc, db, loaded, result, "invalid")
         return None
     text = " ".join(text.split())
     if dialogue.check_side_reply(text, said=said) or any(
         i.strip() and len(i.strip()) >= 2 and dialogue.fold(i.strip()) in dialogue.fold(text)
         for i in identifiers
     ):
+        await traces.model_call(svc, db, loaded, result, "refused")
         return None
+    await traces.model_call(svc, db, loaded, result, "accepted")
     return text
 
 

@@ -204,8 +204,19 @@ class Settings(BaseSettings):
     # ONVIZIT_ACCESS_LINKS_FILE: the access links of every pod address, written by the installer
     # (``onvizitctl ports assign``); the admin panel's Erişim page shows them.
     access_links_file: str = ""
+    # ONVIZIT_LOG_LEVELS: ``logger=LEVEL`` pairs for the application's loggers (onvizit_api.logs); on the pod
+    # ``[logging] levels`` of the bootstrap file (``onvizitctl log-level``).
+    log_levels: str = "onvizit=INFO"
     admin_idle_minutes: int = Field(default=30, ge=1, le=240)
     admin_session_hours: int = Field(default=8, ge=1, le=24)
+    # ONVIZIT_ADMIN_TOTP_CLOCK_OFFSET_S mirrors ``auth.totp_clock_offset_s`` of the bootstrap file: seconds
+    # added to this machine's clock when a one-time code is checked, for a server whose clock is behind and
+    # has no time server yet. Set by root with ``onvizitctl auth clock-offset``; never by the panel. The
+    # accepted window stays one step either side.
+    admin_totp_clock_offset_s: int = Field(default=0, ge=-3600, le=3600)
+    # ONVIZIT_ADMIN_CLOCK_PROBE_FILE: where ``onvizitctl auth clock-offset --from-browser`` leaves its
+    # one-time token and reads back the browser's time (``var/run/clock-probe.json``). Empty: no probe.
+    admin_clock_probe_file: str = ""
     # Extra origins allowed to post to /admin/v1 (comma separated ``scheme://host[:port]``). Empty: only
     # the address the request itself was sent to, which is what a panel opened by IP and port needs.
     admin_allowed_origins: str = ""

@@ -132,6 +132,11 @@ async function request<S extends z.ZodTypeAny>(
   return parsed.data;
 }
 
+/** RB-57: one latency the booth measured for a line. */
+export type LineTiming = { route: "clip" | "live_tts" | "stt"; ms: number; item_id?: string | null; wording_id?: string | null; clip_id?: string | null; speaker?: "viva" | "vida" | "vela" | null; cached?: boolean | null };
+export type ReportCategory = "pronunciation" | "question" | "media" | "other";
+export type LineReport = { category: ReportCategory; item_id?: string | null; wording_id?: string | null; clip_id?: string | null; live: boolean; speaker?: "viva" | "vida" | "vela" | null; note?: string | null };
+
 const post = (body: unknown): RequestInit => ({ method: "POST", body: JSON.stringify(body) });
 const enc = encodeURIComponent;
 
@@ -147,6 +152,8 @@ export function createApi(fetcher: Fetcher = (...a) => fetch(...a)) {
     context: () => request(fetcher, "/bff/context", BoothContext),
     /** BFF: clears booth cookies (P10 reset, idle timeout, RED acknowledged). */
     reset: () => request(fetcher, "/bff/reset", z.object({ ok: z.literal(true) }), { method: "POST" }),
+    /** services/api ends the session of the booth cookie sent (RB-66). The pod has no BFF: this is its reset. */
+    endBooth: () => request(fetcher, `${API_PREFIX}/booth/reset`, z.object({ ok: z.literal(true) }), { method: "POST" }),
 
     /** Enabled session languages, in order (staff picks one on P2). */
     languages: () => request(fetcher, `${API_PREFIX}/booth/languages`, LanguageList),
@@ -206,6 +213,10 @@ export function createApi(fetcher: Fetcher = (...a) => fetch(...a)) {
     /** RED core: the patient stops the questions to wait for staff; the booth goes to the RED screen. */
     stopRedCore: (id: string) => request(fetcher, `${s(id)}/red/core/stop`, SessionState, post({})),
     staffCall: (id: string) => request(fetcher, `${s(id)}/staff-call`, StaffCallAccepted, post({ reason: "patient_request" })),
+    /** RB-57: latencies measured for lines (ids and milliseconds only), kept in the session's anonymised trace. */
+    timings: (id: string, samples: LineTiming[]) => request(fetcher, `${s(id)}/timings`, z.object({ accepted: z.number() }), post({ samples })),
+    /** RB-57: a problem with the line just spoken: the line's ids and an optional short note (de-identified by the api). */
+    lineReport: (id: string, b: LineReport) => request(fetcher, `${s(id)}/line-reports`, z.object({ reported: z.literal(true) }), post(b)),
     /** Candidate readings of a free-text answer; the booth confirms one with the patient before `answer`. */
     // `checkShown`: the question was shown as the check of a told "no" (review of pack revision 22, SC8).
     interpret: (id: string, item_id: string, text: string, sttWords?: readonly SttWord[], checkShown = false) =>

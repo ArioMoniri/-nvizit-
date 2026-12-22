@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { Lang } from "@/i18n";
 import { api } from "@/lib/api";
 import type { Speaker } from "@/lib/schemas";
+import { lineStarted } from "@/lib/lineTiming";
 import { applySpeechRate } from "@/lib/speechRate";
 import { readLevel } from "@/hooks/audioLevel";
 import { SpeechQueue, type SpeechItem } from "./speech";
@@ -22,6 +23,13 @@ export function useSpeech(enabled: boolean, lang: Lang, hold: boolean) {
   const clips = useRef(new Map<string, Promise<string | null>>());
   /** Who the api said speaks each text spoken live (owner decision 103): Viva, or Vela off screen. */
   const [voices, setVoices] = useState<ReadonlyMap<string, Speaker>>(new Map());
+  /** RB-57: who said each live text (read when its first audio sounds), the items by id, and the callback
+   * that records the first audio of the line being spoken. */
+  const voiceOf = useRef(new Map<string, Speaker>());
+  const byId = useRef(new Map<number, SpeechItem>());
+  const firstAudio = useRef<((speaker: Speaker | null) => void) | null>(null);
+  const speakingItem = useRef<SpeechItem | null>(null);
+  const onFirst = useRef<(() => void) | null>(null);
   const langRef = useRef(lang);
   const enabledRef = useRef(enabled);
   const holdRef = useRef(hold);
@@ -46,6 +54,7 @@ export function useSpeech(enabled: boolean, lang: Lang, hold: boolean) {
     const p = api.tts(text, langRef.current, signal).then(
       (r) => {
         const who = r.speaker ?? "viva";
+        voiceOf.current.set(text, who);
         setVoices((m) => (m.get(text) === who ? m : new Map([...m, [text, who]])));
         return r.clip_url;
       },
@@ -77,6 +86,14 @@ export function useSpeech(enabled: boolean, lang: Lang, hold: boolean) {
           a.onended = done;
           a.onerror = done;
           if (!current()) return done();
+          // RB-57: this line's first audio (an older line's listener that never fired is dropped first).
+          if (typeof a.addEventListener === "function") {
+            if (onFirst.current) a.removeEventListener("playing", onFirst.current);
+            const heard = firstAudio.current;
+            const item = speakingItem.current;
+            onFirst.current = heard ? () => heard(item ? (voiceOf.current.get(item.text) ?? (item.clip ? null : "vela")) : null) : null;
+            if (onFirst.current) a.addEventListener("playing", onFirst.current, { once: true });
+          }
           a.src = url;
           applySpeechRate(a);
           try {
@@ -102,7 +119,12 @@ export function useSpeech(enabled: boolean, lang: Lang, hold: boolean) {
         }
         settle.current?.();
       },
-      onSpeaking: setSpeaking,
+      onSpeaking: (id) => {
+        const item = id === null ? undefined : byId.current.get(id);
+        speakingItem.current = item ?? null;
+        firstAudio.current = item ? lineStarted(item.text, item.clip) : null;
+        setSpeaking(id);
+      },
     });
     q.hold(holdRef.current);
     queue.current = q;
@@ -125,6 +147,7 @@ export function useSpeech(enabled: boolean, lang: Lang, hold: boolean) {
     (item: SpeechItem) => {
       const q = queue.current;
       if (!enabledRef.current || !q) return;
+      byId.current.set(item.id, item);
       q.enqueue(item);
       if (!item.clip && q.pending > 0) void tts(item.text, q.signal);
     },
@@ -137,7 +160,10 @@ export function useSpeech(enabled: boolean, lang: Lang, hold: boolean) {
       const q = queue.current;
       if (!q) return;
       q.clear();
-      for (const it of Array.isArray(item) ? item : [item]) q.enqueue({ ...it, turn: undefined });
+      for (const it of Array.isArray(item) ? item : [item]) {
+        byId.current.set(it.id, it);
+        q.enqueue({ ...it, turn: undefined });
+      }
     },
     [],
   );

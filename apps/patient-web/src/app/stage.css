@@ -214,7 +214,9 @@ html:has(.stg) {
     --ay: 12vh;
     --sl: 41.5vw;
     --sw: 55vw;
-    --st: 9vh;
+    /* under the top band (1rem + a 3.25rem control), even when a long section name pushes the round
+       controls over this column (RB-62 round 3: the capsule names the section asked now) */
+    --st: max(9vh, 4.6rem);
     --dl: calc(100vw - var(--dkw, 0px) - 1.25rem);
   }
   .stg[data-stage="hv"] {
@@ -871,6 +873,32 @@ html:has(.stg) {
 .sg-bar {
   overflow: hidden;
 }
+/* the capsule gives way first when the row is full (a long section name and the report control beside the
+   logo): its name ends in an ellipsis, the round controls and the logo keep their places. The capsule's
+   glass follows its inner's measured size (Glass fit), so the limit is on the inner, from the screen. */
+.sg-bar button {
+  min-width: 0;
+  max-width: 100%;
+}
+.sg-bar .nm {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* in the call the logo stands at the top inline end, beside the row (a phone hides it): the row keeps clear
+   of it (the portrait kiosk's top band ran under it); one round control, or two with the report control */
+@media (min-width: 700px) {
+  .stg:is([data-stage="call"], [data-stage="hv"]) .sg-top {
+    --bar-max: calc(100vw - 2rem - var(--logo-w, 4.2rem) - 3.75rem);
+  }
+  .stg:is([data-stage="call"], [data-stage="hv"]) .sg-top:has(.sg-hist ~ .sg-hist) {
+    --bar-max: calc(100vw - 2rem - var(--logo-w, 4.2rem) - 7.5rem);
+  }
+  .stg:is([data-stage="call"], [data-stage="hv"]) .sg-top > .sg-bar .sg-in {
+    max-width: var(--bar-max);
+  }
+}
+
 .sg-hist {
   width: 3.25rem;
   height: 3.25rem;
@@ -2510,4 +2538,73 @@ html:has(.stg) {
   .sg-bm-said {
     animation: none;
   }
+}
+
+/* RB-57: "report a problem" with the line just spoken. The control is one more round button of the top band;
+   the sheet lists the four kinds as large rows; the thank-you is a quiet line that fades by itself. */
+.sg-flag > button svg {
+  opacity: 0.8;
+}
+.sg-report {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+  gap: 0.6rem;
+  margin-block: 0.75rem;
+}
+.sg-report__opt {
+  min-height: 3.5rem;
+  padding: 0.6rem 1rem;
+  border-radius: 1rem;
+  text-align: start;
+  font: 600 1.05rem/1.35 var(--font-sans, system-ui);
+  color: var(--c-text, inherit);
+  background: var(--c-surface, rgba(255, 255, 255, 0.7));
+  box-shadow: inset 0 0 0 1px var(--c-hairline-strong, rgba(0, 0, 0, 0.12));
+}
+.sg-report__opt.is-on {
+  box-shadow: inset 0 0 0 2px var(--c-blue, #2563eb);
+  background: var(--c-blue-bg, rgba(37, 99, 235, 0.08));
+}
+.sg-report__note {
+  display: block;
+  margin-block: 0.25rem;
+  font: 500 0.95rem/1.4 var(--font-sans, system-ui);
+}
+.sg-report__field {
+  width: 100%;
+  min-height: 3.5rem;
+  margin-block-end: 0.75rem;
+  padding: 0.6rem 0.8rem;
+  border-radius: 0.9rem;
+  font: 500 1.05rem/1.4 var(--font-sans, system-ui);
+}
+.sg-report__thanks {
+  position: fixed;
+  inset-inline: 0;
+  bottom: 0.75rem;
+  margin: 0 auto;
+  width: max-content;
+  max-width: calc(100vw - 2rem);
+  padding: 0.45rem 1rem;
+  border-radius: 999px;
+  font: 500 0.95rem/1.4 var(--font-sans, system-ui);
+  background: var(--c-surface, rgba(255, 255, 255, 0.85));
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--d-quick, 0.2s) linear;
+}
+.sg-report__thanks[data-shown] {
+  opacity: 1;
+}
+
+/* RB-67: "what we heard": the transcript in the answer field, named by one quiet line above it */
+.sg-heardnote {
+  margin: 0 0 0.45rem;
+  padding-inline: 0.25rem;
+  font-size: var(--t-s, 0.95rem);
+  color: var(--ink-2, rgba(29, 29, 31, 0.72));
+}
+/* RB-67: `options.icons` off: an answer tile shows its name only */
+.stg[data-icons="off"] .sg-opt .sg-gl {
+  display: none;
 }

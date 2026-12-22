@@ -38,6 +38,9 @@ STT_SHAPE_KEYS = {
     "stt.audio_format": "audio_format",
     "stt.auth_header": "auth_header",
     "stt.text_path": "text_path",
+    "stt.model": "model",
+    "stt.language": "language",
+    "stt.response_format": "response_format",
 }
 TTS_SHAPE_KEYS = {
     "tts.wire": "wire",
@@ -46,6 +49,9 @@ TTS_SHAPE_KEYS = {
     "tts.audio_path": "audio_path",
     "tts.file_root": "file_root",
     "tts.auth_header": "auth_header",
+    "tts.model": "model",
+    "tts.language": "language",
+    "tts.speed": "speed",
 }
 CODES = frozenset(
     {
@@ -126,6 +132,8 @@ class Endpoints:
                 changed |= {k: v for k, v in self._applied.items() if k.startswith(side + ".")}
         # The cloud video provider's model path, input names and sync mode (mascot/higgsfield.py).
         self.cloud_video.update({k: v for k, v in changed.items() if k in self.cloud_video})
+        if "model.auth_header" in changed and hasattr(self.registry, "set_auth_header"):
+            self.registry.set_auth_header(changed["model.auth_header"])
         if {"model.base_url", "model.name", "model.api_style"} & set(changed):
             base = changed.get("model.base_url")
             if base:

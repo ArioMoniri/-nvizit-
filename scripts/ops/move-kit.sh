@@ -10,16 +10,20 @@
 #   --run RUN_ID    the artifact of that `bundle` run
 #   --out DIR       where the files go (default ./onvizit-kit)
 #   --bundle        also pack everything into ONE file, onvizit-kit-<version>.tar (+ .sha256), with an
-#                   install.sh inside: on the server `tar -xf` it and run `sudo sh install.sh` (offline)
+#                   install.sh inside: on the server `tar --no-same-owner -xf` it and run `sh install.sh`
+#                   as root (offline; `sudo sh install.sh` where you are not root)
+#   --offline       download nothing: check (and with --bundle pack) the files already in --out
 #   --to DEST       then copy the files (with --bundle: the one kit file) to DEST:/var/tmp with scp
 #
-# Needs: gh (signed in, with access to the repository), unzip, sha256sum, scp for --to.
+# Needs: gh (signed in, with access to the repository), unzip, sha256sum or shasum (macOS), scp for --to.
+# Runs on Linux and macOS. On macOS the kit is packed without AppleDouble (._*) files and extended
+# attributes, and every file in it is owned by root (uid and gid 0), whichever account packed it.
 # The media pack comes from the branch media/pack and must fit the install file's clip manifest; the
 # installer refuses one that does not, so a wrong pair can never be installed.
 set -euo pipefail
 repo=ArioMoniri/-nvizit-
 out=./onvizit-kit
-release="" run="" dest="" bundle=0
+release="" run="" dest="" bundle=0 offline=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --release) release=$2; shift ;;
@@ -27,6 +31,7 @@ while [[ $# -gt 0 ]]; do
     --out) out=$2; shift ;;
     --to) dest=$2; shift ;;
     --bundle) bundle=1 ;;
+    --offline) offline=1 ;;
     -h | --help) sed -n '2,/^set -euo/p' "$0" | sed '$d; s/^# \{0,1\}//'; exit 0 ;;
     *) echo "move-kit: unknown option $1" >&2; exit 2 ;;
   esac
@@ -34,11 +39,29 @@ while [[ $# -gt 0 ]]; do
 done
 mkdir -p "$out"
 out="$(cd "$out" && pwd)"
+# macOS: no AppleDouble (._*) copies of extended attributes in anything tar or cp writes.
+export COPYFILE_DISABLE=1
 
-# 1. The install file (.run) and its .sha256 (REST calls only).
+# sha256sum where there is one (Linux, coreutils), else macOS's shasum.
+sha256() {
+  if command -v sha256sum >/dev/null 2>&1; then sha256sum "$@"; else shasum -a 256 "$@"; fi
+}
+
+# A tar that writes no macOS metadata and makes every member root's (uid/gid 0, no account names).
+pack() { # pack DIR NAME OUT.tar
+  if [[ "$(tar --version 2>/dev/null)" == *bsdtar* ]]; then
+    tar --no-mac-metadata --no-xattrs --uid 0 --gid 0 --uname root --gname root -C "$1" -cf "$3" "$2"
+  else
+    tar --owner=0 --group=0 --numeric-owner -C "$1" -cf "$3" "$2"
+  fi
+}
+
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-if [[ -n "$release" ]]; then
+# 1. The install file (.run) and its .sha256 (REST calls only).
+if [[ $offline -eq 1 ]]; then
+  echo "move-kit: --offline, using the files in $out"
+elif [[ -n "$release" ]]; then
   gh api "repos/$repo/releases/tags/$release" --jq '.assets[] | select(.name | test("^onvizit-.*\\.run")) | "\(.id) \(.name)"' |
     while read -r id file; do
       gh api -H "Accept: application/octet-stream" "repos/$repo/releases/assets/$id" > "$out/$file"
@@ -56,13 +79,15 @@ else
 fi
 
 # 2. The media pack (voices and videos) from the branch media/pack.
-for file in $(gh api "repos/$repo/contents?ref=media/pack" --jq '.[].name | select(startswith("onvizit-media-"))'); do
-  gh api -H "Accept: application/vnd.github.raw" "repos/$repo/contents/$file?ref=media/pack" > "$out/$file"
-done
+if [[ $offline -eq 0 ]]; then
+  for file in $(gh api "repos/$repo/contents?ref=media/pack" --jq '.[].name | select(startswith("onvizit-media-"))'); do
+    gh api -H "Accept: application/vnd.github.raw" "repos/$repo/contents/$file?ref=media/pack" > "$out/$file"
+  done
+fi
 
 # 3. Check every file against its .sha256.
 cd "$out"
-sha256sum -c ./onvizit-*.run.sha256 ./onvizit-media-*.tar.sha256
+sha256 -c ./onvizit-*.run.sha256 ./onvizit-media-*.tar.sha256
 echo "move-kit: ready in $out"
 ls -l "$out"
 
@@ -72,18 +97,31 @@ if [[ $bundle -eq 1 ]]; then
   version=${run_file#onvizit-}
   version=${version%-linux-x86_64.run}
   kit="onvizit-kit-$version"
-  rm -rf "$tmp/$kit" && mkdir "$tmp/$kit"
+  rm -rf "${tmp:?}/$kit" && mkdir "$tmp/$kit"
   cp ./onvizit-*.run ./onvizit-*.run.sha256 ./onvizit-media-*.tar ./onvizit-media-*.tar.sha256 "$tmp/$kit/"
   cat > "$tmp/$kit/install.sh" <<'KIT'
 #!/bin/sh
 # Install Önvizit from this kit on the hospital server, offline (no GitHub, no internet needed).
-#   sudo sh install.sh              first install: bundled PostgreSQL, voices and videos
-#   sudo sh install.sh --upgrade    a newer kit over an installed pod (keeps the previous version)
-# Any other option is passed to the installer (docs/ops/install.md). After a container restart:
-#   /opt/onvizit/bin/onvizitctl boot
+# Run it as root (logged in as root: no sudo needed; otherwise put sudo in front):
+#   sh install.sh                   first install: bundled PostgreSQL, voices and videos
+#   sh install.sh --upgrade         a newer kit over an installed pod (keeps the previous version)
+# Any other option is passed to the installer (docs/ops/install.md), e.g. --prefix /data/onvizit.
+# After a container restart: <prefix>/bin/onvizitctl boot (default prefix /opt/onvizit)
 set -eu
 cd "$(dirname "$0")"
-sha256sum -c ./*.sha256
+sha256() {
+  if command -v sha256sum >/dev/null 2>&1; then sha256sum "$@"; else shasum -a 256 "$@"; fi
+}
+# Every checksum file of the kit; AppleDouble files (._*) a Mac may have added are not ours: skipped.
+checked=0
+for sum in ./*.sha256; do
+  name=${sum##*/}
+  case "$name" in ._*) continue ;; esac
+  [ -f "$sum" ] || continue
+  sha256 -c "$sum"
+  checked=$((checked + 1))
+done
+[ "$checked" -ge 2 ] || { echo "install.sh: the kit's .sha256 files are missing" >&2; exit 11; }
 run=$(ls onvizit-*-linux-x86_64.run | head -n 1)
 media=$(ls onvizit-media-*.tar | head -n 1)
 if [ "${1:-}" = "--upgrade" ]; then
@@ -93,8 +131,9 @@ fi
 exec sh "./$run" --local-db --media "./$media" "$@"
 KIT
   chmod +x "$tmp/$kit/install.sh"
-  tar -C "$tmp" -cf "$kit.tar" "$kit"
-  sha256sum "$kit.tar" > "$kit.tar.sha256"
+  find "$tmp/$kit" -name '._*' -exec rm -f {} +
+  pack "$tmp" "$kit" "$kit.tar"
+  sha256 "$kit.tar" > "$kit.tar.sha256"
   echo "move-kit: one file for the server: $out/$kit.tar"
 fi
 

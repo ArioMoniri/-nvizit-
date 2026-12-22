@@ -4,6 +4,7 @@ import { z } from "../lib/zod";
 import { api } from "@/lib/api";
 import { SttMessage, type SttWord } from "@/lib/schemas";
 import { openMic, readLevel, toPcm16 } from "./audioLevel";
+import { recordTiming } from "@/lib/lineTiming";
 
 export type SttStatus = "idle" | "connecting" | "listening" | "denied" | "error";
 
@@ -85,6 +86,7 @@ export function useStt(sessionId: string, opts: { record?: boolean; onVoice?: ()
   /** The live microphone's analyser while listening (a waveform reads it per frame, outside React). */
   const analyserRef = useRef<AnalyserNode | null>(null);
   const finals = useRef("");
+  const lastPartial = useRef<number | null>(null);
   /** The final transcripts' words with their probability (relays that send one): a low one asks for a check. */
   const heard = useRef<SttWord[]>([]);
   const teardown = useRef<(() => void) | null>(null);
@@ -223,6 +225,9 @@ export function useStt(sessionId: string, opts: { record?: boolean; onVoice?: ()
       runId.current = msg.data.stt_run_id;
       if (msg.data.text.trim()) voice();
       if (msg.data.type === "final") {
+        // RB-57: a turn's latency, from the last words heard (partial) to their final text.
+        if (lastPartial.current !== null) recordTiming({ route: "stt", ms: performance.now() - lastPartial.current });
+        lastPartial.current = null;
         let base = finals.current;
         const tail = provisional.current;
         if (tail && base.endsWith(tail)) base = base.slice(0, -tail.length).trim();
@@ -232,6 +237,7 @@ export function useStt(sessionId: string, opts: { record?: boolean; onVoice?: ()
         setFinalText(finals.current);
         setPartial("");
       } else {
+        lastPartial.current = performance.now();
         setPartial(msg.data.text);
       }
     };

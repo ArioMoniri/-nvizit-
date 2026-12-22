@@ -23,7 +23,7 @@ from typing import TYPE_CHECKING, Any
 from onvizit_obs import SafeError
 from onvizit_protocols import followup as guard
 
-from onvizit_api import settings_store
+from onvizit_api import settings_store, traces
 from onvizit_api.canonical import iso, sha256_hex
 from onvizit_api.engine_adapter import department_code, get, to_plain
 
@@ -114,12 +114,15 @@ async def propose(
     text = body.get("question")
     cites = [c for c in body.get("fact_ids") or [] if isinstance(c, str) and c in answers]
     if not result.ok or not isinstance(text, str) or not cites:
+        await traces.model_call(svc, db, loaded, result, "invalid")
         return False
     text = " ".join(text.split())
     if guard.check(
         text, said=said, asked=[str(question.get("text_tr") or ""), *earlier], identifiers=identifiers
     ):
+        await traces.model_call(svc, db, loaded, result, "refused")
         return False
+    await traces.model_call(svc, db, loaded, result, "accepted")
     ref = await svc.s.vault.put_text(db, loaded.session_id, "followup_question", text)
     await svc.append(
         db,

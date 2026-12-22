@@ -89,7 +89,13 @@ export function QuestionsScreen() {
     // Without an admin session (the cloud console, or nobody signed in) the page says it is not open here.
     adminApi
       .currentSession()
-      .then((data) => setSession(data ? { status: "ready", data } : { status: "error", message: "Oturum yok.", code: "no_session" }))
+      .then((data) => {
+        setSession(data ? { status: "ready", data } : { status: "error", message: "Oturum yok.", code: "no_session" });
+        // RB-57: `/sorular/?department=…&item=…` (from a line report) opens that line, to make its clip again.
+        const here = new URLSearchParams(window.location.search);
+        if (here.get("department")) setDepartment(here.get("department"));
+        if (here.get("item")) setOpen(here.get("item"));
+      })
       .catch((e: unknown) => setSession({ status: "error", message: messageOf(e), code: codeOf(e) }));
   }, []);
 

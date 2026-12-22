@@ -272,11 +272,14 @@ async def test_m5_m6_persona6_replay_asks_no_chest_pain_and_keeps_the_number_for
 # ------------------------------------------------------------------ m11 persona 8
 
 
-async def test_m11_persona8_replay_asks_vomiting_once(make_app, staff_headers, inference):
+async def test_m11_persona8_replay_asks_each_vomiting_item_once(make_app, staff_headers, inference):
     async with client_for(make_app()) as client:
         r = await Replay.start(client, staff_headers, "dahiliye", STORY8)
         asked = await play(r, REPLIES8)
-        assert asked.count("dka_vomiting") + asked.count("abd_vomiting") == 1, asked
+        # Sim review r28 R1 (decision 117): both vomiting items are read by a YELLOW rule in dahiliye and
+        # their time frames differ, so neither is filled from the other any more: each is asked once.
+        assert asked.count("dka_vomiting") == 1 and asked.count("abd_vomiting") == 1, asked
         checks = {f["item_id"]: (f["value"], f.get("origin")) for f in r.state["pending_confirmations"]}
-        other = "abd_vomiting" if "dka_vomiting" in asked else "dka_vomiting"
-        assert checks.get(other) == ("no", "implied"), checks
+        assert all(checks.get(i, (None, None))[1] != "implied" for i in ("dka_vomiting", "abd_vomiting")), (
+            checks
+        )

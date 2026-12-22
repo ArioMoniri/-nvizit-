@@ -19,10 +19,12 @@
 # out its fever half once the patient has said there is no fever; the progressive label fits a short history.
 # Pack revision 17 (clinical owner "Approve all 18", 2026-12-15): "Dün" takes the since-it-started wording
 # of the progressive question (item 10).
+# Pack revision 29 (clinical owner approval of 2026-12-22, decision 130, sim review r29 S2; clinician role):
+# the YELLOW rule `y_ha_ddx_red_flag_unknown` names the unanswered red flags to the staff ("Yanıtlanmadı: {yanitlar}").
 dsl_version: 2
 kind: common
 pack_id: ddx_headache
-version: "0.1.5"
+version: "0.1.6"
 modules:
   # Owner decision 2026-12-12 ("follow the complaint"): the set opens on the complaint the patient tells
   # in any department. The complaint item is asked in noroloji (tier_overrides ask_always) and only
@@ -298,6 +300,9 @@ red_rules:
     script_id: s_red_ha_ddx
 yellow_rules:
   - id: y_ha_ddx_red_flag_unknown
+    # Pack revision 29 (decision 130, sim review r29 S2): staff only, Turkish, never shown or spoken to the
+    # patient, never triage; the signed label of each red flag left unknown fills {yanitlar}.
+    staff_note_tr: "Yanıtlanmadı: {yanitlar}"
     when:
       any:
         - {item: ha_thunderclap, eq: "unknown"}

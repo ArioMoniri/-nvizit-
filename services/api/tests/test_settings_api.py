@@ -324,7 +324,10 @@ async def test_the_booth_reads_its_presentation_and_nothing_else(pod):
     assert body["research"] == {"enabled": False}
     # Owner decisions 103, 104: the off-screen character's caption name.
     assert body["vela"] == {"name": "Vela"}
+    # RB-57: the "report a problem" control, on by default (its texts are signed, owner decision 121).
+    assert body["reports"] == {"enabled": True}
     assert set(body) == {
+        "reports",
         "version",
         "host",
         "colleague",
@@ -335,6 +338,9 @@ async def test_the_booth_reads_its_presentation_and_nothing_else(pod):
         "ui",
         "celebrations",
         "research",
+        "booth",
+        "readback",
+        "options",
     }
     assert "127.0.0.1" not in r.text  # no endpoint address reaches the booth
 

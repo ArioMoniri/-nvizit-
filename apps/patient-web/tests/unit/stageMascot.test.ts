@@ -180,7 +180,8 @@ describe("clip manifest", () => {
     expect(Object.keys(MANIFEST.clips).sort()).toEqual(["check", "clap", "close_proud", "colleague_idle", "colleague_speaking", "hold", "idle", "lookaway", "lookback", "nod", "notes", "serious", "speaking"]);
     expect(existsSync(pub + MANIFEST.still.host)).toBe(true);
     expect(existsSync(pub + MANIFEST.still.colleague)).toBe(true);
-    expect(HOST_CLIPS).toHaveLength(7);
+    // Her seven loops and one-shots, and her notepad (RB-62).
+    expect(HOST_CLIPS).toHaveLength(8);
     expect(HOST_CLIPS.some((f) => f.includes("colleague"))).toBe(false);
   });
 

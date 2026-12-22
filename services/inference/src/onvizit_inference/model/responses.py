@@ -23,7 +23,7 @@ import httpx
 from onvizit_inference.llm import LlmError
 from onvizit_inference.model.base import MAX_RETRIES_LIMIT, ModelRequest, RetryHook, Upstream
 from onvizit_inference.model.jsonout import choices_hint, repair_hint, schema_hint
-from onvizit_inference.registry import ResolvedLane
+from onvizit_inference.registry import ResolvedLane, lane_headers
 
 RETRY_STATUSES = frozenset({429, 502, 503})
 RETRY_AFTER_CAP_S = 2.0
@@ -155,7 +155,7 @@ class ResponsesAdapter:
     ) -> Upstream:
         url = responses_url(lane.base_url)
         caps = self._capabilities.get(url, Capabilities())
-        headers = {"Authorization": f"Bearer {lane.api_key}"} if lane.api_key else {}
+        headers = lane_headers(lane)
         timeout = req.timeout_s if req.timeout_s is not None else lane.config.timeout_ms / 1000.0
         limit = self.retries if req.retries is None else max(0, min(req.retries, MAX_RETRIES_LIMIT))
         retried = 0

@@ -12,6 +12,7 @@ import { usePublishPresence } from "@/components/presence";
 import { Dialog } from "@/components/Dialog";
 import { DepartmentPicker } from "@/components/DepartmentPicker";
 import { StaffCall } from "@/components/StaffCall";
+import { bindLineTiming, setLineItem } from "@/lib/lineTiming";
 import { exampleChips, isStepper, isZeroToTen, replyYesNo, toldConfirm, valueLabel } from "@/chat/answer";
 import { FactsCard } from "@/chat/ChatScreen";
 import { EntryChips } from "@/chat/EntryChips";
@@ -25,20 +26,26 @@ import { Key, Listening, Options, TypeTray, YesNo, type Option } from "./Dock";
 import { BodyMap } from "./BodyMap";
 import { CelebrationLayer } from "./Celebration";
 import { Glass } from "./Glass";
+import { sentFromField, type HeardDraft } from "./heardDraft";
 import { PARTICLE_GAP_MS, answerKind, minutesShown, reward, ringFill, type Gate, type Reward } from "./celebrate";
 import { Mascot } from "./Mascot";
+import { ReportLine } from "./ReportLine";
 import { HistoryBody, Journey, Sheet, SummaryBody, type Note } from "./Panels";
+import { Notepad } from "./Notepad";
+import { LIFT_RATE, LOWER_RATE, type PadMode } from "./notepad";
+import { NOTEPAD_WORDS } from "./notepadWords";
+import { sceneClip } from "./scene";
 import { NoteNotch } from "./Notch";
 import { SpeakerCard } from "./Voice";
 import { noteSound, useTabletTaps } from "./tablet";
-import { StageRoot, Words } from "./StageRoot";
+import { StageRoot, Words, lowPower } from "./StageRoot";
 import { Ico } from "./icons";
-import { HOST_CLIPS, MANIFEST, colleagueFrame, frame, initialMascot, mascotReducer, type MascotSettings } from "./mascot";
+import { HOST_CLIPS, MANIFEST, colleagueFrame, frame, initialMascot, mascotReducer, type ClipInfo, type Frame, type MascotSettings } from "./mascot";
 import { markQuiet, markRecorded, markStageIntro, stageIntroSeen, toldQuiet } from "./session";
 import { currentStep, heardVoice, initialTurn, phaseOf, shownStep, turnReducer, voiceOf, type Line, type Step, type TurnSettings, type Voice } from "./turn";
 import { useLineVideos } from "./lineVideos";
 import { useStageLayout } from "./useStageLayout";
-import { completingAnswer, historyOf, journeyOf, litWords, newlyComplete, readingMs, summaryOf } from "./view";
+import { completingAnswer, historyOf, journeyOf, litWords, newlyComplete, padSheetOf, readingMs } from "./view";
 
 /** Step lengths of the choreography (ms at natural speed): the glance at her notes, the turn away, the turn back. */
 const STEP_MS = { check: 950, lookaway: 1300, lookback: 600 } as const;
@@ -122,10 +129,29 @@ export default function StageScreen({
   const [turn, send] = useReducer(turnReducer, initialTurn);
   const [mascot, toMascot] = useReducer(mascotReducer, initialMascot);
   const [sheet, setSheet] = useState<Sheets>(null);
+  /** RB-62: the summary is closing and she is lowering her notepad (it goes once she has). */
+  const [padOut, setPadOut] = useState(false);
+  if (padOut && sheet !== "summary") setPadOut(false);
+  /** Her notepad clip did not come on screen in time: the still of the held pose stands in for this showing. */
+  const [padStall, setPadStall] = useState(false);
+  if (padStall && sheet !== "summary") setPadStall(false);
+  const [weak] = useState(lowPower);
   const [kb, setKb] = useState(false);
   const [typed, setTyped] = useState("");
+  // What we heard (RB-67): the transcript waiting in the field for the patient to correct or send. It goes
+  // with the field: closed any other way than by sending, the field's words are the patient's own.
+  const [heardDraft, setHeardDraft] = useState<HeardDraft | null>(null);
+  if (!kb && heardDraft) setHeardDraft(null);
   const [focusKey, setFocusKey] = useState(0);
   const [tired, setTired] = useState(false);
+  // RB-57: the "report a problem" sheet (with `reports.enabled`); the lines measured belong to this session.
+  const [reporting, setReporting] = useState(false);
+  useEffect(() => {
+    bindLineTiming(sessionId);
+    return () => bindLineTiming(null);
+  }, [sessionId]);
+  const questionId = state.question?.item_id ?? null;
+  useEffect(() => setLineItem(questionId), [questionId]);
   const [staffAsk, setStaffAsk] = useState(0);
   const [size, setSize] = useState({ dh: 0, dkw: 0 });
   const [wide] = useState(() => typeof window !== "undefined" && window.innerWidth >= OSK_MIN_WIDTH);
@@ -137,7 +163,7 @@ export default function StageScreen({
 
   // ── the microphone: open for the whole conversation unless muted, typing or reading a sheet ──
   const stt = useStt(sessionId, { record: convo.recordIntake });
-  const micWanted = voiceAllowed && !turn.muted && !kb && sheet === null;
+  const micWanted = voiceAllowed && !turn.muted && !kb && sheet === null && !reporting;
   const { start: sttStart, stop: sttStop, reset: sttReset, status: sttStatus } = stt;
   useEffect(() => {
     if (micWanted && sttStatus === "idle") void sttStart();
@@ -307,7 +333,14 @@ export default function StageScreen({
     setIntroDone(true);
   }, [hush, sessionId]);
 
-  // ── the patient's spoken words, sent after a pause or on "Bitirdim" ──
+  /** What we heard (RB-67): the transcript in the field, the keyboard open, nothing sent yet. */
+  const holdInField = (draft: HeardDraft) => {
+    setHeardDraft(draft);
+    setTyped(draft.text);
+    setKb(true);
+    setFocusKey((n) => n + 1);
+  };
+  // ── the patient's spoken words, sent after a pause or on "Bitirdim" (or held in the field, RB-67) ──
   const { onSend } = convo;
   const outbox = turn.outbox;
   useEffect(() => {
@@ -327,6 +360,14 @@ export default function StageScreen({
     }
     // A voice recording kept for research was made in this visit (the finish thanks for it, only then).
     if (convo.recordIntake) markRecorded(sessionId);
+    // What we heard (RB-67): with the setting on, the transcript stands in the field, not sent yet.
+    if (presentation.voice.confirm_heard && !(chat.ask?.kind === "question" && chat.ask.offer)) {
+      const draft: HeardDraft = { text, sttRunId: r.sttRunId, audio: r.audio, words };
+      send({ type: "settled" });
+      // Outside the effect's own pass, as `begin` above: the field opens with the words in it.
+      window.setTimeout(() => holdInField(draft), 0);
+      return;
+    }
     void onSend({ text, via: "voice", sttRunId: r.sttRunId, audio: [r.audio], words });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- one send per outbox
   }, [outbox]);
@@ -346,7 +387,14 @@ export default function StageScreen({
     setTyped("");
     setKb(false);
     send({ type: "sent" });
-    void onSend({ text, via: "typed", sttRunId: null, audio: [] });
+    setHeardDraft(null);
+    void onSend(sentFromField(text, heardDraft));
+  };
+  /** Back to the microphone: a transcript waiting in the field is dropped, the patient says it again. */
+  const dropDraftToSpeak = () => {
+    if (heardDraft) setTyped("");
+    setHeardDraft(null);
+    setKb(false);
   };
   const openKb = () => {
     hush();
@@ -466,6 +514,8 @@ export default function StageScreen({
   }, [noteId]);
 
   const collected = state.collected ?? null;
+  /** The notepad's page, once per state of the visit (not a new object on every render of the stage). */
+  const padSheet = useMemo(() => padSheetOf(collected), [collected]);
   const [was, setWas] = useState(collected);
   const [moment, setMoment] = useState<{ title: string; ids: string[]; reward: Reward; n: number } | null>(null);
   /** The ring as shown per section: it never moves backwards when an answer opens follow-ups. */
@@ -551,6 +601,7 @@ export default function StageScreen({
     reopenAfter.current = from;
     if (old) setPrevious((p) => new Map(p).set(old.id, p.get(old.id) ?? old.value));
     setSheet(null);
+    setPadOut(false);
     hush();
     run();
   };
@@ -562,7 +613,25 @@ export default function StageScreen({
     if (before?.from === "patient") setTyped(before.via === "chip" ? (before.card?.value ?? before.text) : before.text);
   }
   const turnsHistory = useMemo(() => historyOf(chat.msgs, collected, previous, askedBy), [chat.msgs, collected, previous, askedBy]);
-  const closeSheet = useCallback(() => setSheet(null), []);
+  // RB-62: the summary is on her notepad while she is on the stage (a plain sheet without her).
+  const padClip = sceneClip("notepad_show");
+  const padPage = padClip?.page ?? null;
+  const padOn = sheet === "summary" && presentation.mascot.enabled && !!padPage;
+  const padBroken = !padClip || mascot.failed.includes(padClip.file) || mascot.failed.includes("notepad_show");
+  const padMode: PadMode | null = !padOn ? null : reduced || weak || padBroken || !presentation.mascot.clips_enabled || padStall ? "still" : padOut ? "hide" : "show";
+  const padModeRef = useRef(padMode);
+  useEffect(() => {
+    padModeRef.current = padMode;
+  });
+  // Closing the notepad: she lowers it first; without the motion it simply goes.
+  const closeSheet = useCallback(() => {
+    if (padModeRef.current === "show") setPadOut(true);
+    else setSheet(null);
+  }, []);
+  const padHidden = useCallback(() => {
+    setSheet(null);
+    setPadOut(false);
+  }, []);
 
   // ── the dock: one shape, its form by what is asked ──
   const ask = chat.ask;
@@ -582,7 +651,19 @@ export default function StageScreen({
     node: (
       <>
         {extra}
-        <TypeTray value={typed} onChange={setTyped} onSend={sendTyped} onVoice={voiceAllowed ? () => setKb(false) : undefined} osk={wide} lang={lang} busy={busy} focusKey={focusKey} />
+        {heardDraft ? <p className="sg-heardnote">{s.heardCheck}</p> : null}
+        <TypeTray
+          value={typed}
+          onChange={setTyped}
+          onSend={sendTyped}
+          onVoice={voiceAllowed ? dropDraftToSpeak : undefined}
+          osk={wide}
+          lang={lang}
+          busy={busy}
+          focusKey={focusKey}
+          sendLabel={heardDraft ? s.heardSend : undefined}
+          voiceLabel={heardDraft ? s.heardAgain : undefined}
+        />
       </>
     ),
   });
@@ -985,7 +1066,44 @@ export default function StageScreen({
 
   // The kiosk's keyboard sheet is up (a phone types on its own keyboard, in the ordinary tray).
   const osk = dock.kind === "type" && wide;
-  const rootRef = useStageLayout(withHim ? "colleague" : "host", [dock.kind, sheet ?? "", size.dh, size.dkw, heardShown ? 1 : 0, line?.id ?? 0, lead.length, moment?.title ?? "", withHim ? 1 : 0].join("|"));
+  const rootRef = useStageLayout(withHim ? "colleague" : "host", [dock.kind, padOn ? "" : (sheet ?? ""), size.dh, size.dkw, heardShown ? 1 : 0, line?.id ?? 0, lead.length, moment?.title ?? "", withHim ? 1 : 0].join("|"));
+
+  const summaryTools = (
+    <>
+      {speechAllowed ? (
+        <div className="sg-row" role="group" aria-label={t.speechRate.group}>
+          <Key kind="quiet" sq aria-label={t.speechRate.slower} onClick={() => stepSpeechRate(-1)}>
+            <Ico name="minus" />
+          </Key>
+          <span className="sg-live sg-grow" style={{ justifyContent: "center" }}>
+            {t.speechRate.group}
+          </span>
+          <Key kind="quiet" sq aria-label={t.speechRate.faster} onClick={() => stepSpeechRate(1)}>
+            <Ico name="plus" />
+          </Key>
+        </div>
+      ) : null}
+      {state.can_finish_early ? (
+        <Key kind="quiet" disabled={busy} onClick={() => setTired(true)}>
+          {s.summary.tired}
+        </Key>
+      ) : null}
+    </>
+  );
+  const hasTools = speechAllowed || !!state.can_finish_early;
+  const summaryBody =
+    sheet === "summary" ? (
+      <SummaryBody
+        sheet={padSheet}
+        words={presentation.notepad.new_words ? NOTEPAD_WORDS[lang] : null}
+        proxy={state.answerer?.value === "parent" || state.presentation?.audience === "parent" ? "child" : state.informant === "proxy" ? "other" : null}
+        sub={allDone ? s.summary.allDone : mins != null ? s.summary.left(Math.max(1, mins)) : null}
+        fixFor={convo.fixFor}
+        onFix={(run) => editFrom("summary", run)}
+        onClose={closeSheet}
+        tools={!padOn && hasTools ? summaryTools : undefined}
+      />
+    ) : null;
 
   return (
     <StageRoot
@@ -993,14 +1111,14 @@ export default function StageScreen({
       stage={withHim ? "hv" : "call"}
       m="call"
       by={byCol ? "col" : null}
-      sheet={sheet}
+      sheet={padOn ? null : sheet}
       kb={osk}
       alt={!!dock.alt && !osk}
       col={withHim && phase !== "lookaway"}
       level={micLive ? Math.min(1, stt.level * 2.2) : 0}
       vars={{ "--dh": `${dock.kind === "none" ? 0 : size.dh}px`, "--dkw": `${size.dkw}px` }}
       label={s.call}
-      flags={{ quiet: quiet ? "" : undefined, level, thinking: thinking ? "" : undefined }}
+      flags={{ quiet: quiet ? "" : undefined, level, thinking: thinking ? "" : undefined, icons: presentation.options.icons ? undefined : "off", notepad: padMode ?? undefined }}
     >
       {({ lens, still }) => (
         <>
@@ -1009,7 +1127,7 @@ export default function StageScreen({
             <Mascot
               className="sg-viva"
               preload={HOST_CLIPS}
-              frame={frame(mascot, mascotSettings)}
+              frame={padMode && padClip ? padFrame(frame(mascot, mascotSettings), padMode, padClip) : frame(mascot, mascotSettings)}
               onEnded={() => toMascot({ type: "ended" })}
               onWrapped={() => toMascot({ type: "wrapped" })}
               onFailed={(clip) => toMascot({ type: "failed", clip })}
@@ -1058,7 +1176,7 @@ export default function StageScreen({
 
           {/* The top band: the journey, then the round controls; they share one row, so a wider capsule moves them. */}
           <div ref={barRef} className="sg-top">
-            <Journey stations={stations} fresh={fresh} bump={bump} pulse={pulse.n} headStart={headStart} fallback={t.chat.sections[state.screen === "question" ? "questions" : "story"]} lens={lens} expanded={sheet === "summary"} onOpen={() => setSheet((x) => (x === "summary" ? null : "summary"))} />
+            <Journey stations={stations} fresh={fresh} bump={bump} pulse={pulse.n} headStart={headStart} fallback={t.chat.sections[state.screen === "question" ? "questions" : "story"]} lens={lens} expanded={sheet === "summary"} onOpen={() => (sheet === "summary" ? closeSheet() : setSheet("summary"))} />
           <Glass lens={lens} className="sg-hist">
             <button type="button" aria-label={s.historyOpen} aria-expanded={sheet === "history"} onClick={() => setSheet((x) => (x === "history" ? null : "history"))}>
               <Ico name="history" />
@@ -1068,6 +1186,13 @@ export default function StageScreen({
             <Glass lens={lens} className="sg-hist sg-mic">
               <button type="button" aria-label={turn.muted ? s.micOn : s.micOff} aria-pressed={!turn.muted} onClick={() => send({ type: "mute", on: !turn.muted })}>
                 <Ico name={turn.muted ? "micOff" : "mic"} />
+              </button>
+            </Glass>
+          ) : null}
+          {presentation.reports.enabled ? (
+            <Glass lens={lens} className="sg-hist sg-flag">
+              <button type="button" aria-label={s.report.open} aria-haspopup="dialog" onClick={() => setReporting(true)}>
+                <Ico name="flag" />
               </button>
             </Glass>
           ) : null}
@@ -1102,37 +1227,27 @@ export default function StageScreen({
             </button>
           ) : null}
 
-          <Sheet open={sheet !== null} lens={lens} onClose={closeSheet}>
-            {sheet === "summary" ? (
-              <SummaryBody
-                sections={summaryOf(collected)}
-                sub={allDone ? s.summary.allDone : mins != null ? s.summary.left(Math.max(1, mins)) : null}
-                fixFor={convo.fixFor}
-                onFix={(run) => editFrom("summary", run)}
-                onClose={closeSheet}
-                tools={
-                  <>
-                    {speechAllowed ? (
-                      <div className="sg-row" role="group" aria-label={t.speechRate.group}>
-                        <Key kind="quiet" sq aria-label={t.speechRate.slower} onClick={() => stepSpeechRate(-1)}>
-                          <Ico name="minus" />
-                        </Key>
-                        <span className="sg-live sg-grow" style={{ justifyContent: "center" }}>
-                          {t.speechRate.group}
-                        </span>
-                        <Key kind="quiet" sq aria-label={t.speechRate.faster} onClick={() => stepSpeechRate(1)}>
-                          <Ico name="plus" />
-                        </Key>
-                      </div>
-                    ) : null}
-                    {state.can_finish_early ? (
-                      <Key kind="quiet" disabled={busy} onClick={() => setTired(true)}>
-                        {s.summary.tired}
-                      </Key>
-                    ) : null}
-                  </>
-                }
-              />
+          {padMode && padClip && padPage ? (
+            <Notepad
+              mode={padMode}
+              page={padPage}
+              clip={padClip.file}
+              from={padClip.from ?? 0}
+              hold={padClip.to ?? padPage.back[0] - 0.3}
+              rate={{ show: LIFT_RATE, hide: LOWER_RATE }}
+              rootRef={rootRef}
+              labelledBy="sg-sheet-title"
+              onClose={closeSheet}
+              onHidden={padHidden}
+              onStall={() => setPadStall(true)}
+              tools={hasTools ? summaryTools : undefined}
+            >
+              {summaryBody}
+            </Notepad>
+          ) : null}
+          <Sheet open={sheet !== null && !padOn} lens={lens} onClose={closeSheet}>
+            {sheet === "summary" && !padOn ? (
+              summaryBody
             ) : sheet === "history" ? (
               <HistoryBody
                 turns={turnsHistory}
@@ -1157,6 +1272,7 @@ export default function StageScreen({
             </div>
           ) : null}
           {children}
+          <ReportLine open={reporting} onClose={() => setReporting(false)} speaker={state.question?.speaker ?? null} />
           <Dialog open={tired} title={t.common.tiredConfirmTitle} onClose={() => setTired(false)}>
             <p className="pw-lead">{t.common.tiredConfirmBody}</p>
             <div className="ov-btnpair">
@@ -1170,6 +1286,7 @@ export default function StageScreen({
                 onClick={() => {
                   setTired(false);
                   setSheet(null);
+                  setPadOut(false);
                   if (phrases) dispatch({ type: "say", text: phrases.fatigue_ok });
                   void act((a) => a.finishEarly(sessionId, "tired"));
                 }}
@@ -1182,4 +1299,13 @@ export default function StageScreen({
       )}
     </StageRoot>
   );
+}
+
+/** RB-62: while the summary is on her notepad she plays her notepad clip (the lift, or the way down), or holds its still. */
+function padFrame(f: Frame, mode: PadMode, clip: ClipInfo): Frame {
+  // One fixed state while the notepad is up: what the turn asks of her meanwhile never restarts the clip.
+  const base = { ...f, state: "idle" as const, fit: undefined, volume: 0, detail: clip.page?.detail };
+  if (mode === "still") return { ...base, clip: null, src: null, loop: false, from: 0, to: undefined, rate: 1, still: clip.page?.still ?? f.still };
+  if (mode === "hide") return { ...base, src: clip.file, loop: false, from: clip.page?.back[0] ?? 0, to: undefined, rate: LOWER_RATE };
+  return { ...base, src: clip.file, loop: false, from: clip.from ?? 0, to: clip.to, rate: LIFT_RATE };
 }

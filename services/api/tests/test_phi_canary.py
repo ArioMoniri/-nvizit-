@@ -28,6 +28,7 @@ import httpx
 import pytest
 from onvizit_obs.redaction import PiiLogFilter
 from onvizit_obs.telemetry import filter_server_logs
+from onvizit_protocols.normalise_tr import normalise_tr
 from opentelemetry import trace
 from prometheus_client import CollectorRegistry, Counter, generate_latest
 
@@ -88,6 +89,20 @@ def test_canary_values_are_synthetic_and_differ_between_runs() -> None:
     assert make_canary(seed=7) == make_canary(seed=7)
 
 
+def test_canary_tokens_are_kept_by_the_patient_text_normaliser() -> None:
+    """The booth writes the patient's words in their standard form (story, staff quote, pre-visit row).
+    A canary token that form changes would be written as another token and the scan would miss it, in
+    its allowed places and in a leak. Seed 840524915 drew "dczvnzrvbbbd", written "dczvnzrvbbd" (a
+    stretched letter shortened, ``collapse_repeats``), and failed the pod test on PR #275."""
+    for seed in (840524915, *range(3000)):
+        canary = make_canary(seed=seed)
+        for token in (canary.name_token, canary.phrase_token):
+            assert not re.search(r"(.)\1\1", token), (seed, token)
+        assert canary.phrase_token in normalise_tr(canary.phrase, respell_organs=False), seed
+        assert canary.phrase_token in normalise_tr(canary.phrase), seed
+        assert canary.name_token in normalise_tr(canary.last_name), seed
+
+
 @pytest.mark.parametrize("kind", ["tc", "name", "phrase"])
 def test_canary_is_found_in_changed_spellings(canary: Canary, kind: str) -> None:
     plain = {"tc": canary.tc, "name": canary.last_name, "phrase": canary.phrase}[kind]
@@ -112,6 +127,31 @@ def test_other_numbers_and_words_are_not_the_canary(canary: Canary) -> None:
     assert canary.kinds_in(text) == set()
 
 
+#: The digit words the booth may hear a number in (sim review r30 T2).
+_DIGIT_WORDS = ("sıfır", "bir", "iki", "üç", "dört", "beş", "altı", "yedi", "sekiz", "dokuz")
+
+
+def test_the_canary_number_said_aloud_is_masked_in_stored_and_traced_text(canary: Canary) -> None:
+    """Sim review r30 (T2): the TC-shaped canary as speech-to-text gives it (digit by digit, in groups, in
+    number words) never stays in the patient text that is stored (``mask_contacts``: the story, replies,
+    answers and the vault) or traced (``traces.deidentify``). Synthetic values only."""
+    from onvizit_api import traces
+    from onvizit_api.anonymise import mask_contacts
+
+    tc = canary.tc
+    said = [
+        " ".join(tc),
+        " ".join([tc[:3], tc[3:6], tc[6:9], tc[9:]]),
+        " ".join(_DIGIT_WORDS[int(d)] for d in tc),
+    ]
+    for text in said:
+        for masked in (mask_contacts(f"kimlik numaram {text}, öksürüğüm var"), traces.deidentify(text)):
+            assert "tc" not in canary.kinds_in(masked), said.index(text)
+            assert "[KİMLİK]" in masked
+            assert not any(w in masked.split() for w in _DIGIT_WORDS[1:]), canary.mask(masked)
+        assert "öksürüğüm var" in mask_contacts(f"kimlik numaram {text}, öksürüğüm var")
+
+
 def test_a_finding_never_repeats_the_canary_value(canary: Canary) -> None:
     scan = CanaryScan(canary)
     scan.text("log", f"line about {canary.tc}", f"tc={canary.tc} name={canary.last_name}")
@@ -134,6 +174,7 @@ def test_allowed_places_are_the_contract_tables_and_nothing_else() -> None:
         "previsit_record",
         "previsit_revision",
         "lookup_ticket",
+        "conversation_trace_event",
     }
     for (table, column), kinds in ALLOWED_COLUMNS.items():
         assert column in ddl[table], f"{table}.{column} is not a column of the contract"

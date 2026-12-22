@@ -604,3 +604,43 @@ def test_the_patients_questions_are_in_turkish_with_their_own_words_beside() -> 
     )
     plain = Page(previsit_html.render(turkish, out.map, content_sha256=SHA))
     assert plain.originals == [("", ""), ("", "")] and "çeviri" not in "".join(plain.text)
+
+
+# ---------------------------------------------------------------- RB-63: a pre-visit stopped before its end
+
+
+def test_a_stopped_previsit_carries_its_completion_and_the_card_a_small_mark() -> None:
+    out = run()
+    stopped = {
+        "status": "incomplete",
+        "reason": "abandoned",
+        "screen": "question",
+        "item_id": "fever",
+        "minute": 4.5,
+        "asked": 6,
+        "answered": 5,
+    }
+    content = previsit.content(
+        out.build, pack=out.pack, language="tr", written_at=WRITTEN, completion=stopped
+    )
+    assert content["_onvizit"]["completion"] == stopped
+    assert not [p for p in previsit.problems(content, out.map) if p.code == "bad_completion"]
+    html = previsit_html.render(content, out.map, content_sha256=SHA)
+    # The doctor-facing mark (new wording awaiting sign-off), after the reason and before the red alert.
+    assert '<p class="inc" data-completion="incomplete">Tamamlanmadı</p>' in html
+    assert html.index('data-completion="incomplete"') > html.index('data-block="reason"')
+    # A whole pre-visit has no completion block and no mark.
+    assert "completion" not in out.content["_onvizit"]
+    assert "Tamamlanmadı" not in previsit_html.render(out.content, out.map, content_sha256=SHA)
+    for broken in (
+        {**stopped, "status": "complete"},
+        {**stopped, "reason": "tired"},
+        {**stopped, "asked": -1},
+        {**stopped, "minute": "4"},
+        "incomplete",
+    ):
+        bad = copy.deepcopy(content)
+        bad["_onvizit"]["completion"] = broken
+        assert [p.code for p in previsit.problems(bad, out.map) if p.code == "bad_completion"] == [
+            "bad_completion"
+        ], broken

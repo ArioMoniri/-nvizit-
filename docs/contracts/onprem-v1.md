@@ -61,8 +61,13 @@ Each JSON example below is checked against a JSON Schema in `docs/contracts/sche
 | `0017_acceptance_patients` | `acceptance_patient` (section 5.5) and the `is_test` column of `previsit_record` (default false) | owner decision 99 |
 | `0018_media_quality` | `media_asset` gains `quality`, `master` (the master kept beside the playback copy) and `audio_sha256`; `media_quote` and `media_job` record the quality asked for and whether the job is a higher-quality regeneration | owner decision 110 |
 | `0019_eval_runs` | `eval_run`: the latest per-lane `onvizitctl eval` results for the admin panel (names and numbers only) | RB-40 |
+| `0020_conversation_traces` | `conversation_trace`, `conversation_trace_event` (append-only): anonymised conversation traces for the admin panel, no link to the visit (section 16) | RB-50 |
+| `0021_line_reports` | `line_report`: problems reported with a line at the booth (the line and the trace id only, a de-identified note, the admin's handled mark); `conversation_trace_event` gains the kind `timing` (section 16.1) | RB-57 |
+| `0022_partial_saves` | `previsit_record` gains `completion` and `stopped_at`, `previsit_revision` gains `completion` (sections 3.1, 3.2, 10.6); `research_reading` and `research_word_timing`: how far a research record's story was read aloud and the word times of each take, by the research id alone (section 4.3) | RB-63, RB-64 |
 
-All are additive: no existing table changes except the new defaulted column `previsit_record.is_test`. `scripts/sql/previsit_roles.sql` (section 3.4) is optional and is
+All are additive: no existing table changes except the new defaulted column `previsit_record.is_test` and the
+new nullable columns `previsit_record.completion`, `previsit_record.stopped_at` and `previsit_revision.completion`
+(NULL on a row or revision written before `0022`; no existing row or revision is updated). `scripts/sql/previsit_roles.sql` (section 3.4) is optional and is
 run separately, because the database user handed over with the pod may not be allowed to create roles.
 
 ## 2 Ports and access links
@@ -168,6 +173,8 @@ CREATE TABLE previsit_record (
   updated_at                timestamptz NOT NULL DEFAULT now(),
   written_on                date,
   written_at                timestamptz,
+  completion                text        CHECK (completion IN ('complete', 'incomplete')),
+  stopped_at                jsonb,
   CONSTRAINT previsit_one_per_appointment UNIQUE (tc, appointment_id),
   CONSTRAINT previsit_filled_has_content CHECK (
     status <> 'filled'
@@ -206,6 +213,8 @@ CREATE INDEX previsit_by_day ON previsit_record (visit_date, department_code);
 | `created_at`, `updated_at` | database | Row creation and last change. |
 | `written_on` | booth | Local date (Europe/Istanbul) of the last content write. |
 | `written_at` | booth | Time of the last content write. |
+| `completion` | booth | RB-63: `complete` when the content is a whole pre-visit, `incomplete` when it stopped before its end (section 10.6); NULL on a row written before migration `0022`. |
+| `stopped_at` | booth | RB-63: where an `incomplete` pre-visit stopped, NULL otherwise: `{"reason": "finish_early" \| "abandoned" \| "timeout", "screen", "item_id", "minute", "asked", "answered"}` (the last screen, the question on it, minutes since the consent, how many questions were put and answered until then). Ids and counts only. |
 
 The existing-row check at onboarding is `WHERE tc = $1 AND visit_date = $2`, run before the appointment service
 is called. A `filled` row is shown as already filled with `written_at` and its parts, and the patient chooses to
@@ -234,9 +243,12 @@ CREATE TABLE previsit_revision (
   content_sha256 char(64)    NOT NULL,
   written_on     date        NOT NULL,
   written_at     timestamptz NOT NULL,
+  completion     text        CHECK (completion IN ('complete', 'incomplete')),
   PRIMARY KEY (previsit_id, revision)
 );
 ```
+
+`completion` (migration `0022`, RB-63) is the completion of the content the revision holds, as on the head row.
 
 `changed_parts` lists the form parts that differ from the previous revision, so the already-filled screen and the
 admin panel can say what changed without showing content. `content_sha256` is the SHA-256 of the canonical JSON
@@ -432,7 +444,10 @@ it was just shown, then drops it; when they decline, the takes are dropped unsen
 takes of the old one.
 
 `POST /api/v1/sessions/{id}/research/story-chunks` (pod only), multipart: `audio` (`audio/wav`), `withdrawal_code`,
-`story_sha256`, `n` (the sentence number, 1–200). `202 {"accepted": true}`; the take is stored after the answer.
+`story_sha256`, `n` (the sentence number, 1–200), and optionally (RB-64) `stt_words` (JSON, at most 400: the STT
+relay's word times the booth received while the sentence was read, `[{"w", "start_ms", "end_ms"}]` from the
+start of the take) and `words_read` (how many of the sentence's words were read, when the patient stopped
+mid-sentence). `202 {"accepted": true}`; the take is stored after the answer.
 
 | Status | Code | When |
 | --- | --- | --- |
@@ -444,6 +459,56 @@ takes of the old one.
 | `409` | `story_changed` | `story_sha256` is no longer the story. |
 | `422` | `chunk_unknown` | The story has no sentence `n`. |
 | `409` | `chunk_already_recorded` | Sentence `n` of this record is already kept. |
+| `422` | `invalid_words` | `stt_words` is not a JSON list of at most 400 entries. |
+
+**Word times (RB-64).** A sentence's words are its text split on white space (`word_index` counts from 0);
+`GET /sessions/{id}/story` gives them as `sentences[].words`. With each kept take the api stores, in
+`research_word_timing`, the start and end of each word read (ms in the take): from `stt_words` matched to the
+sentence's words by their letters (`source: "stt"`; a word the STT missed is placed between its matched
+neighbours by its length), else the take's length shared out over the words by their length
+(`"proportional"`). For the booth's live highlight while a sentence is read,
+`POST /api/v1/sessions/{id}/research/story-align` `{"story_sha256", "n", "duration_ms", "stt_words"?, "words_read"?}`
+answers `{"n", "source", "words_read", "words": [{"word_index", "start_ms", "end_ms"}]}` by the same rule and
+stores nothing; it needs `research.enabled` and the research line ticked on the consent screen
+(`403 consent_required` otherwise), `409 story_changed`, `422 chunk_unknown`.
+
+**Partial readings (RB-63).** A reading stopped mid-way keeps the takes sent so far. `research_reading` counts,
+per record: the story's sentences and words, the sentences and words read, the time taken, the pack code it
+was read in, `completion` (`complete` when every sentence was read to its end) and `stopped_at_word` (the story
+word, counted from 0, at which the reading stopped: the words of the sentences read in order up to the first
+missing or partly read one). Both tables hold the research id only and go with the record: a withdrawal
+deletes everything (owner decision 96), as does the record's retention.
+
+<!-- sql: ddl -->
+```sql
+CREATE TABLE research_reading (
+  research_id               uuid        PRIMARY KEY REFERENCES research_records (research_id) ON DELETE CASCADE,
+  read_on                   date        NOT NULL,
+  department                varchar(64),
+  language                  varchar(8)  NOT NULL DEFAULT 'tr',
+  sentences_total           integer     NOT NULL CHECK (sentences_total >= 0),
+  words_total               integer     NOT NULL CHECK (words_total >= 0),
+  sentences_read            integer     NOT NULL DEFAULT 0 CHECK (sentences_read >= 0),
+  words_read                integer     NOT NULL DEFAULT 0 CHECK (words_read >= 0),
+  duration_ms               integer     NOT NULL DEFAULT 0 CHECK (duration_ms >= 0),
+  completion                text        NOT NULL DEFAULT 'incomplete' CHECK (completion IN ('complete', 'incomplete')),
+  stopped_at_word           integer     CHECK (stopped_at_word >= 0)
+);
+```
+
+<!-- sql: ddl -->
+```sql
+CREATE TABLE research_word_timing (
+  research_id               uuid        NOT NULL REFERENCES research_records (research_id) ON DELETE CASCADE,
+  n                         integer     NOT NULL CHECK (n >= 1),
+  source                    varchar(16) NOT NULL CHECK (source IN ('stt', 'proportional')),
+  duration_ms               integer     NOT NULL CHECK (duration_ms >= 0),
+  words_total               integer     NOT NULL CHECK (words_total >= 0),
+  words_read                integer     NOT NULL CHECK (words_read >= 0),
+  words                     jsonb       NOT NULL DEFAULT '[]'::jsonb,
+  PRIMARY KEY (research_id, n)
+);
+```
 
 **The original voice is kept, on the pod.** No voice disguise runs on the pod: the owner holds its security and
 permissions (owner decision 96), so the api stores the take exactly as the booth recorded it and calls no voice
@@ -466,8 +531,10 @@ the only way from a person to it (`POST /api/v1/research/withdraw` deletes every
 name, then any dated folder older than that: when the api starts and every 6 hours after.
 
 **Admin panel.** Page "Araştırma" (`/arastirma/`), role `platform_operator` only. `GET /admin/v1/research` lists the
-records with chunks, newest first (`research_id`, `created_at`, `language`, `chunks`, `delete_after`;
-`offset`, `limit` up to 200); `GET /admin/v1/research/{research_id}` gives each sentence and whether it has audio;
+records with chunks, newest first (`research_id`, `created_at`, `language`, `chunks`, `delete_after`, and RB-63's
+`completion`, `stopped_at_word`, `words_total`, `words_read`, null for a record from before the count;
+`offset`, `limit` up to 200); `GET /admin/v1/research/{research_id}` gives the same counts and each sentence,
+whether it has audio and its `timing` (`{source, duration_ms, words_total, words_read, words}`, RB-64);
 `GET /admin/v1/research/{research_id}/chunks/{n}` answers the WAV (`Cache-Control: no-store`).
 `POST /admin/v1/research/download` (owner decision 55) takes `{"research_ids": [...]}` (1–500) or
 `{"from": "YYYY-MM-DD", "to": "YYYY-MM-DD"}` (both days inclusive), never both, and answers one
@@ -726,7 +793,8 @@ outcome `test`). The pre-visit row it leads to has `is_test = true`, and its ses
 ## 6 Model endpoint
 
 One endpoint on the pod, Responses style. The address and the model name are settings (`model.base_url`,
-`model.name`); the request path is `/v1/responses`.
+`model.name`); the request path is `/v1/responses`. The key (`model.api_key`, a secret) goes in
+`model.auth_header`: `Authorization: Bearer <key>`, or the bare key in any other header; no key, no header.
 
 ```text
 POST http://127.0.0.1:8790/v1/responses
@@ -970,7 +1038,10 @@ Speech to text (`stt.url`), one POST per utterance:
 | `raw` | the audio as the body with `stt.content_type` (empty: that of the format), `stt.form_fields` as query |
 
 The audio is 16 kHz mono 16-bit WAV (`stt.audio_format = wav16k`); `wav44k`, `flac`, `mp3` or `ogg` are
-converted with ffmpeg. The key (`stt.api_key`) goes in `stt.auth_header`: `Authorization: Bearer <key>`, or
+converted with ffmpeg. `stt.model` and `stt.response_format`, when set, are sent as `model` and
+`response_format` (form fields, or query parameters for `contract` and `raw`), over a field of the same name
+in `stt.form_fields`; `stt.language`, when set, is sent instead of the visit's language. The key
+(`stt.api_key`) goes in `stt.auth_header`: `Authorization: Bearer <key>`, or
 the bare key in any other header. The transcript is read from `stt.text_path`, a dotted path (`result.text`;
 `segments[].text` joins the texts of a list; a number picks an item); empty, from the first of `text`,
 `transcript`, `transcription`, `result.text`, `result.transcript`, `data.text`, `output.text`,
@@ -979,7 +1050,10 @@ the bare key in any other header. The transcript is read from `stt.text_path`, a
 Text to speech (`tts.url`), one POST per line, the body by `tts.wire`: `contract` (section 7.1),
 `audio_speech` (`{input, language, voice, response_format}`) or `template`: `tts.body_template`, a JSON object
 of up to 16 text, number or boolean fields whose text values may hold `{text}` (required somewhere),
-`{voice}`, `{language}`, `{format}`, e.g. `{"text": "{text}", "speaker": "{voice}", "speed": 1.0}`. The answer
+`{voice}`, `{language}`, `{format}`, `{model}`, e.g. `{"text": "{text}", "speaker": "{voice}", "speed": 1.0}`.
+With `contract` or `audio_speech`, `tts.model` (when set) is sent as `model` and `tts.speed` (when not `0`) as
+`speed`; `tts.language`, when set, is sent instead of the visit's language. Either changes a clip's
+fingerprint only when set. The answer
 (`tts.response`; `auto` tries them in this order):
 
 | Kind | Recognised by | Read |
@@ -1135,6 +1209,7 @@ and the database connection are needed before the table can be read.
 | `lookup.rate_per_kiosk_per_hour` | integer | 1–1000 | `60` | Settings › Limits | live |
 | `lookup.rate_global_per_min` | integer | 1–10000 | `120` | Settings › Limits | live |
 | `previsit.retention_days` | integer or null | 30–36500, or null = rows are kept | `null` | Settings › Limits | live |
+| `previsit.save_incomplete` | boolean | true or false | `true` | Settings › Features | live |
 | `followup.enabled` | boolean | true or false | `false` | Settings › Features | live |
 | `followup.max_per_session` | integer | 0–10 | `3` | Settings › Features | live |
 | `followup.deadline_ms` | integer | 500–10000 | `2500` | Settings › Features | live |
@@ -1154,6 +1229,9 @@ and the database connection are needed before the table can be read.
 | `research.retention_days` | integer or null | 1–3650, or null = not decided | `3650` | Settings › Features | live |
 | `research.deid_mode` | enum | one of `off`, `json`, `text`; not `off` only with `research.deid_url` set | `"off"` | Settings › Features | live |
 | `research.deid_url` | string | `http(s)` URL, loopback or private address; empty = not set | `""` | Settings › Features | live |
+| `traces.enabled` | boolean | true or false | `true` | Settings › Features | live |
+| `traces.retention_days` | integer | 1–3650 | `90` | Settings › Features | live |
+| `reports.enabled` | boolean | true or false | `true` | Settings › Features | live |
 | `mascot.enabled` | boolean | true or false | `true` | Settings › Features | live |
 | `mascot.generator_url` | string | `http(s)` URL, loopback or private address; empty = not set | `""` | Settings › Features | live |
 | `host.intro_lines` | list | 1–6 lines of 1–400 chars; `{colleague_name}` is the only placeholder | `["Merhaba, hoş geldiniz! Ben Viva.", "Doktorunuz sizi çağırana kadar birlikte biraz sohbet edelim. Siz anlatın, ben not alayım; doktorunuz her şeyi baştan sormak zorunda kalmasın.", "Bu da ekip arkadaşım {colleague_name}. Arada onun da aklına bir soru gelirse araya girer, şaşırmayın. Hazırsanız başlayalım mı?"]` | Settings › Host and colleague | live |
@@ -1186,11 +1264,25 @@ and the database connection are needed before the table can be read.
 | `localisation.modes` | boolean | true or false | `true` | Settings › Interview | live |
 | `ui.mode` | enum | one of `stage`, `chat` | `"stage"` | Settings › Mascot and sound | live |
 | `celebrations.level` | enum | one of `off`, `subtle`, `full` | `"subtle"` | Settings › Mascot and sound | live |
+| `stt.model` | string | ≤ 128 chars, no spaces; sent as `model`; empty = not sent | `""` | Settings › Speech to text | live |
+| `stt.language` | string | language code (`tr`, `en-GB`); empty = the visit's language | `""` | Settings › Speech to text | live |
+| `stt.response_format` | string | ≤ 32 chars, no spaces; sent as `response_format`; empty = not sent | `""` | Settings › Speech to text | live |
+| `tts.model` | string | ≤ 128 chars, no spaces; sent as `model`; empty = not sent | `""` | Settings › Text to speech | live |
+| `tts.speed` | number | 0 = not sent, else 0.25–4.0; sent as `speed` | `0` | Settings › Text to speech | live |
+| `tts.language` | string | language code (`tr`, `en-GB`); empty = the visit's language | `""` | Settings › Text to speech | live |
+| `model.auth_header` | string | HTTP header name, 1–64 chars; carries `model.api_key` | `"Authorization"` | Settings › Model | live |
+| `voice.confirm_heard` | boolean | true or false | `true` | Settings › Voice | live |
+| `booth.idle_s` | integer | 30–1800, above `booth.idle_warn_s` | `120` | Settings › Limits | live |
+| `booth.idle_warn_s` | integer | 10–120, below `booth.idle_s` | `30` | Settings › Limits | live |
+| `booth.done_reset_s` | integer | 10–600 | `45` | Settings › Limits | live |
+| `readback.lean_confirm` | boolean | true or false | `false` | Settings › Features | live |
+| `options.icons` | boolean | true or false | `true` | Settings › Features | live |
 
 Rules that span keys: `voice.rate_min` ≤ `voice.rate_default` ≤ `voice.rate_max`; `model.background_reserve` is
 below `model.max_parallel`; `icd.quorum` is not above `icd.seats`; the two access ports differ;
 `research.enabled` is true only with `research.retention_days` set; `child.min_age` is not above
-`child.playful_max_age`; a host or colleague line carries no
+`child.playful_max_age`; `booth.idle_warn_s` is below `booth.idle_s`; `tts.speed` is `0` or at least
+`0.25`; a host or colleague line carries no
 placeholder other than `{colleague_name}`. A value that breaks its bounds or one of these rules is refused with
 `422 out_of_bounds` and the previous value stays.
 
@@ -1203,6 +1295,14 @@ recordings is the hospital's to state. On the pod both keys are read live (at mo
 consent) with no restart, and the period applies at the next purge. The cloud profile is unchanged: no period
 until one is set, and capture follows its start settings.
 
+Stopped pre-visits (RB-63, section 10.6): `previsit.save_incomplete` is `true` at install (owner decision 126:
+the card's mark "Tamamlanmadı" is signed). On, a pre-visit stopped before its end is written with what was gathered and its card
+carries the mark; off, such a session writes nothing, as before. The `completion` column is written either way.
+
+Conversation traces (RB-50, section 16): `traces.enabled` is `true` by default, so the pod keeps an anonymised
+trace of each booth session for the admin panel's "Görüşme izleri" page; `traces.retention_days` (default `90`)
+is how long a trace is kept. Both are read live. The cloud profile has no runtime settings and keeps no traces.
+
 Host and colleague (owner decisions 40 to 45 and 53 to 54): `host.intro_lines` is what the host says when the
 window opens; `colleague.mode` is `voice_only` by default (`video` is an enhancement, `off` removes the
 colleague); `colleague.handover_line` and `colleague.return_line` are what the host says before and after a
@@ -1210,7 +1310,8 @@ question the colleague asks. While `colleague.name` is empty or the mode is `off
 `{colleague_name}` is left out. `mascot.clips_enabled` switches the pre-rendered clips, `pen_sound.enabled` and
 `pen_sound.volume` the writing sound (low by default). The booth reads these, with the `voice.*` keys, from
 `GET /api/v1/booth/presentation`: `{version, host: {intro_lines}, colleague: {mode, name, handover_line,
-return_line}, voice: {...}, mascot: {enabled, clips_enabled}, pen_sound: {enabled, volume}, ui: {mode}, celebrations: {level}, research: {enabled}}` (`research.enabled`: whether the booth offers research capture).
+return_line}, voice: {...}, mascot: {enabled, clips_enabled}, pen_sound: {enabled, volume}, ui: {mode}, celebrations: {level}, research: {enabled}, reports: {enabled}, booth: {idle_s, idle_warn_s,
+done_reset_s}, readback: {lean_confirm}, options: {icons}}` (`research.enabled`: whether the booth offers research capture; `reports.enabled`: whether the stage view shows the "report a problem" control, section 16.1).
 `ui.mode` picks the booth view: `stage` (the call with the host, owner decision 71) or `chat` (the earlier
 conversation view). A booth that cannot read the endpoint, the cloud profile included, shows `chat`.
 `celebrations.level` sets the small rewards of the stage view (the note that flies via her notepad to the
@@ -1220,6 +1321,19 @@ level, nothing celebrates once a red-flag fact was told, in the RED core or afte
 "I do not know" answer; with reduced motion only a static tick shows.
 A line changed in
 the panel has no pre-rendered clip and is spoken through live speech.
+
+The booth's timers and switches (RB-67): `booth.idle_s` is how long a patient screen may sit without input
+before the visit ends, the "are you still here?" prompt showing for the last `booth.idle_warn_s` of it (a RED
+screen never times out); `booth.done_reset_s` is the done screen's countdown back to the start.
+`readback.lean_confirm` is the read-back's fewer confirmation taps (signed 2026-12-12; the cloud reads
+`ONVIZIT_LEAN_CONFIRM`). `options.icons` shows or hides the icon on an answer tile; the name always shows.
+
+What we heard (RB-67, `voice.confirm_heard`, on at install; its words are signed, owner decision 127,
+`docs/review/rb67-strings.md`): in the stage view, a spoken reply is not sent on the end-of-speech pause or on
+"Bitirdim". The transcript stands in the answer field for the patient to correct or send, and the text sent
+(`POST /answers/{item_id}/interpret` `text`, then the answer's `text`) is exactly the field's content, which is
+what the text-only model reads. Unchanged, it goes as a spoken reply with its words (`stt_words`); corrected,
+as a mixed reply without them (the words no longer describe it). The chat view always works this way: dictation lands in the field, the patient sends.
 
 Previous-visit context questions (owner decisions 73 and 74, section 13): `context.questions_mode` says which
 kinds are asked (`off` none, `medicines_only` the "still used?" questions, `all` also earlier health problems
@@ -1327,6 +1441,7 @@ Defaults as one document (what `GET /admin/v1/settings` returns under `values` o
   "lookup.rate_per_kiosk_per_hour": 60,
   "lookup.rate_global_per_min": 120,
   "previsit.retention_days": null,
+  "previsit.save_incomplete": true,
   "followup.enabled": false,
   "followup.max_per_session": 3,
   "followup.deadline_ms": 2500,
@@ -1346,6 +1461,9 @@ Defaults as one document (what `GET /admin/v1/settings` returns under `values` o
   "research.retention_days": 3650,
   "research.deid_mode": "off",
   "research.deid_url": "",
+  "traces.enabled": true,
+  "traces.retention_days": 90,
+  "reports.enabled": true,
   "mascot.enabled": true,
   "mascot.generator_url": "",
   "host.intro_lines": [
@@ -1381,7 +1499,20 @@ Defaults as one document (what `GET /admin/v1/settings` returns under `values` o
   "localisation.ddx": true,
   "localisation.modes": true,
   "ui.mode": "stage",
-  "celebrations.level": "subtle"
+  "celebrations.level": "subtle",
+  "stt.model": "",
+  "stt.language": "",
+  "stt.response_format": "",
+  "tts.model": "",
+  "tts.speed": 0,
+  "tts.language": "",
+  "model.auth_header": "Authorization",
+  "voice.confirm_heard": true,
+  "booth.idle_s": 120,
+  "booth.idle_warn_s": 30,
+  "booth.done_reset_s": 45,
+  "readback.lean_confirm": false,
+  "options.icons": true
 }
 ```
 
@@ -1747,6 +1878,7 @@ back and compared with the JSON:
 | Attributes | Only `lang dir charset name content class` and the `data-` attributes below. No `style`, `src`, `href` or `on…` attribute. The CSS has no `url(` other than the two embedded `data:` URLs (see Order) and no `@import`. Nothing on the page is loaded or followed, and it carries no address. |
 | Hash | `<meta name="onvizit-content-sha256">` is the SHA-256 of the canonical `content_json` the page was rendered from (the value stored as `previsit_revision.content_sha256`); `<meta name="onvizit-form-map">` is its `form_map_version`. A page whose hash is not the content's is refused at the write. |
 | Order | Owner decision 119. First `<section class="why" data-block="reason">` ("Başvuru nedeni"): `<p class="cc" data-reason="chief_complaint" dir="auto">`, the value of the form field that `_onvizit.sources` says the booth item `chief_complaint` filled (the patient's words), cut after three lines with "…" by CSS (the whole text stays in the markup and prints); then, when the map's `onset` fields were filled, `<p class="onset" data-reason="onset">` "Başlangıç: N <unit> önce · <date>" (the count, the unit's option label and the start date, as the form holds them). Without a filled complaint there is no reason block. When the row is red, right after it `<section class="red" data-red="true">` ("KIRMIZI BULGU") with one `<li data-rule="…">` per source (its `label_tr`, else its rule or item id). Then `<main>`: `data-block="patient_questions"` ("Hastanın doktora soruları", `_onvizit.patient_questions`, owner decision 106) when there are any, with how many beside the title and one `<li data-source="side|closing">` each, the patient's words with their line breaks (CSS `pre-line`); in a session not in Turkish (owner decision 118) the `li` holds the Turkish `text_tr` first (`<span dir="auto">`), the patient's words small and muted below it (`<span class="orig" dir="auto">`) and "makine çevirisi" (`<span class="mt">`), or, without a translation, the patient's words and "Türkçe çevirisi yok"; then `data-block="important"` ("Önemli") when `_onvizit.important` has an item of a must-know kind (`previsit_html.CHIP_KINDS`: `blood_thinner`, `allergy`, `pregnancy`, `child_reported`, in that order): one chip `<div data-kind="…">` per kind with one `<p data-item="…">` (label and value), the kind's first item whose value says more than yes / no or a bare number (the allergy list, the drug), else its first item; the chip shows the kind and the value (a child's answer also its label). The red-flag answers (the red alert names them), the medicines and the kinds' other items stay in the JSON. Then a one-line `<footer>`: "Yazılma zamanı:" and `_onvizit.written_at` in Türkiye time (UTC+3) as `dd.mm.yyyy HH:MM` (the exact timestamp stays in the JSON). The look is "Calm health" with banners across the window (owner decision 119): a white band on top with the Vivax mark (the booth's logo, embedded as a `data:image/png` URL) beside "Vivax" and "Ön vizit", drawn by CSS (no markup), and the reason with the complaint large; the red alert as a solid red banner from edge to edge with an alert mark; then on a soft grey ground the questions as one white card with hairlines and the chips as white pills; one accent and red, no shadow, gradient or glass; the booth's font Inter embedded as two small `data:font/woff2` faces (Latin and Turkish letters); these two kinds of `data:` URL are the only `url(` in the page, nothing is loaded or followed. Printed, the banner is a red outline and nothing is cut. Red or not red is the only mark: no colour code, no level. |
+| Stopped | RB-63: when `_onvizit.completion` says `incomplete`, right after the reason (before the red alert) one slim strip `<p class="inc" data-completion="incomplete">Tamamlanmadı</p>` (doctor-facing wording awaiting sign-off; `_onvizit.completion` is written only while `previsit.save_incomplete` is on). Where it stopped stays in the JSON. |
 | Long lists | The red sources show the first `RED_SHOWN` (4), the questions their first `QUESTIONS_SHOWN` (2); the rest is one line `<… class="more" data-more="N">+N daha</…>`. A must-know kind is one chip. The entries left out are in the JSON. |
 | Text | Every text from a patient is HTML-escaped. Free text carries `dir="auto"`. When the session did not run in Turkish the footer says so (`data-language`). |
 | Not shown | What the appointment service passes (name, age, sex, appointment time, department, doctor: in the EHR already, owner decision 118), the TC, the row id, the session id, the form's parts and fields, the story, the owed / told / unanswered lists, the ICD suggestions, the red-flag answers and medicines of `_onvizit.important` (the red alert names the red), `followups`, `side_replies`, the note mode, the story approval, `_onvizit.filler`, the council's tally. |
@@ -1791,7 +1923,16 @@ endpoints, hidden fields, action links and answers are dropped on import. A vers
 (`department_form_activations`, append-only; roll-back returns to the previous one or to the general map). The
 appointment's department code is the service code: it selects the active form, and the panel's route table
 (`department_form_routes`, a default from the service name) selects the question pack; an unknown code uses the
-general pack and the general map. Activating a form plans the voice clips and videos its pack still lacks with
+general pack and the general map. Department matching (`onvizit_api.department_routes`) folds case
+Turkish-aware ("KARDİYOLOJİ" = "kardiyoloji"), leaves out unit words ("Polikliniği", "Kliniği", "Bölümü",
+"Servisi", "Birimi", "Anabilim Dalı") and a numeric code's leading zeros, and tries, in order: the route of the
+exact service code, a route whose code folds the same, the admin aliases (`department_route_aliases`: a code or
+a name and its pack; `PUT /admin/v1/forms/aliases {label, department}`, `POST /admin/v1/forms/aliases/remove
+{label}`, `onvizitctl department-route set|list|remove`), then a pack whose code or Turkish name folds the same.
+No match: the general pack, the requested code kept in `_onvizit.pack.requested`, and one count per day in
+`department_route_misses` (code and name as sent, no patient data); `GET /admin/v1/forms` lists the last 7 days
+as `unmapped` (`{match_key, code, name, count, last_seen}`) with the `aliases`, and `onvizitctl health` warns
+(`department_routes unmapped_codes`). Mapping a code or name (alias or route) clears its counts. Activating a form plans the voice clips and videos its pack still lacks with
 the catalogue's media jobs: queued at once on a free provider, quoted and left for the admin's confirm on a paid
 one.
 
@@ -1823,8 +1964,18 @@ revision (section 3.2).
   20 times. `GET /healthz/profile` shows `form_map` (the version of the signed general map, or `missing`),
   `previsit_write` (`ok`, `none`, `pending`, `stuck`), `previsit_pending` (a count) and `previsit_last` (`ok` or
   the code of the last failure: `write_error`, `output_refused`, `form_map_unavailable`, a store code).
-- A session that ends before its questions are done wrote nothing; its row is `empty` again and free.
-- Metrics, with closed label values and no department, code or text: `onvizit_api_previsit_sessions_total`,
+- Every write sets `completion` (RB-63): `complete` for a whole interview, `incomplete` for one the patient
+  finished early themselves (`stopped_at.reason` `finish_early`, the question on screen when they asked; the
+  decision model settling the optional questions is no early finish).
+- A session that ends before its questions are done: with `previsit.save_incomplete` on, once the department
+  is set and one answer is recorded, it writes what was gathered: the signed template texts (no model call), no
+  ICD suggestions, `completion = incomplete` and `stopped_at` (`abandoned` when the patient left, `timeout` when
+  the API's retry loop finds it quiet past `ONVIZIT_IDLE_MINUTES`, 10). The block `_onvizit.completion`
+  (`{"status": "incomplete", "reason", "screen", "item_id", "minute", "asked", "answered"}`) is in the JSON and
+  the card carries its mark. The same session coming back and running to its end writes a `complete` revision.
+  With the switch off, or with nothing gathered, it wrote nothing and its row is `empty` again and free.
+- Metrics, with closed label values and no department, code or text (a stopped write counts as
+  `onvizit_api_previsit_writes_total{outcome="partial"}`): `onvizit_api_previsit_sessions_total`,
   `onvizit_api_previsit_writes_total`, `onvizit_api_previsit_texts_total`, `onvizit_api_previsit_icd_total`,
   `onvizit_api_previsit_red_total`, `onvizit_api_previsit_story_decisions_total`.
 
@@ -1839,8 +1990,10 @@ the doctor's note, a code suggestion or the red value. It is spoken through the 
   "story_sha256": "a4c1e09b7d2f4e6a8b0c1d2e3f405162738495a6b7c8d9e0f1a2b3c4d5e6f708",
   "text": "Şikâyetinizi kendi sözlerinizle şöyle anlattınız: göğsümde ağrı var. Şikâyetiniz 3 gün önce başladı.",
   "sentences": [
-    {"n": 1, "text": "Şikâyetinizi kendi sözlerinizle şöyle anlattınız: göğsümde ağrı var.", "fact_ids": ["chief_complaint"]},
-    {"n": 2, "text": "Şikâyetiniz 3 gün önce başladı.", "fact_ids": ["onset_days_count"]}
+    {"n": 1, "text": "Şikâyetinizi kendi sözlerinizle şöyle anlattınız: göğsümde ağrı var.", "fact_ids": ["chief_complaint"],
+     "words": ["Şikâyetinizi", "kendi", "sözlerinizle", "şöyle", "anlattınız:", "göğsümde", "ağrı", "var."]},
+    {"n": 2, "text": "Şikâyetiniz 3 gün önce başladı.", "fact_ids": ["onset_days_count"],
+     "words": ["Şikâyetiniz", "3", "gün", "önce", "başladı."]}
   ],
   "decision": null,
   "can_decide": true
@@ -2012,7 +2165,8 @@ Sign-in and the signed-in account:
 
 | Method and path | Body | Result |
 | --- | --- | --- |
-| `GET /admin/v1/auth/info` | none, no session | `{scheme, warnings}` |
+| `GET /admin/v1/auth/info` | none, no session | `{scheme, warnings, server_time}` (the panel warns when the browser's clock differs by more than 60 s) |
+| `POST /admin/v1/auth/clock-probe` | `{token, browser_time_ms}`, no session | `204`; once per token of `onvizitctl auth clock-offset --from-browser`, which shows root the measured offset and applies nothing without a typed `yes`; `404 probe_unknown` |
 | `POST /admin/v1/auth/login` | `{username, password, code?}` | `{status, csrf_token}` and the session cookie; `401 invalid_credentials`, `429 too_many_attempts` with `Retry-After` |
 | `POST /admin/v1/auth/first-login/begin` | none (session opened with a one-time password) | `{totp_secret, otpauth_uri}` |
 | `POST /admin/v1/auth/first-login/complete` | `{new_password, code}` | `{status: "ok", csrf_token}` and a new cookie; `422 weak_password`, `409 first_login_not_begun` |
@@ -2523,3 +2677,164 @@ No table holds wording other than drafts and approvals, and none holds a secret 
 - No real address, host name, person, TC or secret is written here. Addresses are loopback examples.
 - The medical officer reviews changes to sections 4.2, 10, 11 and 14.1; the watchdog reviews sections 3, 5, 8
   and 14.3.
+
+## 16 Conversation traces
+
+The admin panel's **Görüşme izleri** page (`/izler/`, RB-50) shows, for each booth session, an anonymised trace of how the
+conversation went: to find the questions that go wrong, in the spirit of an on-prem trace viewer. Migration
+`0020_conversation_traces`; `services/api/src/onvizit_api/traces.py` writes, `routes_admin_traces.py` reads.
+
+**No link to the visit.** A trace has a random id. It holds no session id, no pre-visit row id, no TC number,
+no name and no appointment. While the session is live, `group_hash` (an HMAC of the session id under a key
+derived from the API's code hasher, domain-separated) and `opened_at` find the trace again for the next turn;
+both, with the writer's `cursor`, are cleared when the session ends and at the latest 24 hours after the trace
+opened (the retention job). From then on nothing leads from a trace to a session. Event times are
+milliseconds since the trace opened; the trace keeps its day only. A withdrawal of the health-data consent
+deletes the session's trace while it can still be found.
+
+**What an event holds** (`kind`): `screen` (the screen shown), `prompt` (a signed follow prompt of the story),
+`question` (item id, wording id = the first 16 hex of the sha256 of the words, the signed words, `speaker`
+`viva`/`vida`/`vela`, `source` `pack`/`model`/`closing`), `premise_check` (Vela's check of an earlier yes),
+`reply` (the patient's words de-identified, and how they were read: `source`, `intent`, `abstain`, the
+candidate values with their confidence, `unread`, `premise_denied`, `needs_check`, `stt_unsure`, `reask`),
+`side_question` (a side question or an off-topic remark, de-identified, with the reply's topic and source),
+`answer` (what was recorded: the coded value, or de-identified text, and `skipped`, `unsure`, `needs_check`,
+`uncertain`; or the facts a story or reply gave, by item id), `red`, `model_call` (lane, which is the lane's
+prompt id, `ok`, closed `outcome`, `latency_ms`, the validator's `verdict` `valid`/`invalid`/`accepted`/
+`refused`, and the answer's shape: its keys and list sizes, never its text and never a model name) and `end`
+(the closing reason).
+
+**De-identification.** Every text the patient said is passed through the cross-border anonymiser (the
+patient's own identifiers, name-like words, TC and other long numbers, phone numbers, e-mail and postal
+addresses, full dates) and the spoken identity-number mask before it is stored; at most 2000 characters. Never
+stored: the TC number, the name, raw audio, text before de-identification. The patient's clinical words are
+kept (the PHI canary's `phrase` may be in `conversation_trace_event.data`, nothing else).
+
+**Settings** (section 8): `traces.enabled` (default `true` on the pod; the cloud profile has no runtime
+settings and records none), `traces.retention_days` (default `90`; the api's retention loop deletes older
+traces hourly, one audit row `traces.expired` per round that deleted any).
+
+**Admin API** (`platform_operator` only; every other role `403`):
+
+| Route | Answer |
+| --- | --- |
+| `GET /admin/v1/traces` | `{items, total, offset, limit, enabled, retention_days, departments}`; filters `from`, `to` (ISO days), `department`, `red`, `unread`, `reasks`, `premise_denials`, `model_errors` (a flag keeps traces whose count is above zero) |
+| `GET /admin/v1/traces/summary` | over the same filters: `{traces, red, counts, most_unread, most_reasked, most_premise_denied}` (top 10 item ids) |
+| `GET /admin/v1/traces/{id}` | the trace and its `events` in time order; audited `traces.viewed` |
+| `POST /admin/v1/traces/export` | the filters in the body; JSON Lines, one trace (`schema: onvizit.conversation_trace.v1`) with its events per line, at most 1000; audited `traces.exported` with the count and the filters |
+
+<!-- sql: ddl -->
+```sql
+CREATE TABLE conversation_trace (
+  id                        uuid        PRIMARY KEY,
+  group_hash                char(64)    UNIQUE,
+  opened_at                 timestamptz,
+  cursor                    jsonb,
+  started_on                date        NOT NULL,
+  department                varchar(64),
+  language                  varchar(8)  NOT NULL DEFAULT 'tr',
+  red                       boolean     NOT NULL DEFAULT false,
+  closed                    boolean     NOT NULL DEFAULT false,
+  end_reason                varchar(32),
+  questions                 integer     NOT NULL DEFAULT 0,
+  replies                   integer     NOT NULL DEFAULT 0,
+  unread                    integer     NOT NULL DEFAULT 0,
+  reasks                    integer     NOT NULL DEFAULT 0,
+  premise_denials           integer     NOT NULL DEFAULT 0,
+  side_questions            integer     NOT NULL DEFAULT 0,
+  model_calls               integer     NOT NULL DEFAULT 0,
+  model_errors              integer     NOT NULL DEFAULT 0,
+  CHECK ((group_hash IS NULL) = (opened_at IS NULL))
+);
+```
+
+<!-- sql: ddl -->
+```sql
+CREATE TABLE conversation_trace_event (
+  trace_id                  uuid        NOT NULL REFERENCES conversation_trace (id) ON DELETE CASCADE,
+  seq                       integer     NOT NULL CHECK (seq > 0),
+  kind                      varchar(16) NOT NULL,
+  t_ms                      integer     NOT NULL CHECK (t_ms >= 0),
+  item_id                   varchar(64),
+  wording_id                varchar(64),
+  speaker                   varchar(8)  CHECK (speaker IN ('viva', 'vida', 'vela')),
+  data                      jsonb       NOT NULL DEFAULT '{}'::jsonb,
+  PRIMARY KEY (trace_id, seq)
+);
+```
+
+`kind` is one of the ten kinds above or `timing` (section 16.1; a check constraint in the migration); an update of an event is refused
+(append-only trigger); the retention job deletes whole traces.
+
+### 16.1 Line timings and line reports (RB-57)
+
+**Timings.** `POST /api/v1/sessions/{id}/timings` `{samples: [...]}` (1–20; `202 {accepted}`): what the booth
+measured for a line, kept as `timing` events of the session's trace (nothing when there is none): `route`
+`clip` (a pre-made clip, `cached: true`; the time from asking it to play to its first audio), `live_tts` (a
+line said live, `cached: false`; from asking for it to its first audio), `stt` (a speech-to-text turn: the
+last words heard to their final text), `ms` (0–120000), and the line's `item_id`, `wording_id`, `clip_id` and
+`speaker` where known. Ids only, never text. Model calls carry their own latency (section 16).
+
+**Latency view.** `GET /admin/v1/traces/latency?from=&to=` (default the last 14 days; `platform_operator`):
+`{from, to, days: [{day, route, n, p50, p95, max}], slowest: [{route, ms, item_id, wording_id, speaker, day,
+trace_id}]}`; a model call's route is `model:<lane>`.
+
+**Reports.** `POST /api/v1/sessions/{id}/line-reports` (`201 {reported: true}`) with `category`
+(`pronunciation`, `question`, `media`, `other`), the line's `item_id`, `wording_id`, `clip_id`, `live`,
+`speaker`, and an optional `note` (≤ 280 characters). The API stores the line, the session's department and
+language, the trace id while the trace is still linked (else none) and the note **de-identified** (as in
+section 16); never the session, the visit or an identity. The booth's control is in the stage view's top band
+(pod only), next to the history and microphone buttons, shown with `reports.enabled` (default `true`: its
+patient texts in tr/en/ar/ru are signed, owner decision 121); it never pauses the interview.
+
+`GET /admin/v1/line-reports` (filters `category`, `speaker`, `clip` = `live` / `clip` / a clip id,
+`language`, `from`, `to`, `handled` = `true` / `false`; `{items, total, offset, limit, counts}`) and
+`POST /admin/v1/line-reports/{id}/handled` `{handled: true|false}` (audited `line_report.handled` /
+`line_report.reopened`); `platform_operator` only. The admin page "Satır bildirimleri" (`/bildirimler/`) links
+each line to the question catalogue (`/sorular/?department=&item=`), where its clip is made again (section
+14.3). Reports are deleted with the traces of the same age (`traces.retention_days`).
+
+<!-- sql: ddl -->
+```sql
+CREATE TABLE line_report (
+  id                        uuid        PRIMARY KEY,
+  trace_id                  uuid        REFERENCES conversation_trace (id) ON DELETE SET NULL,
+  reported_on               date        NOT NULL,
+  category                  varchar(16) NOT NULL,
+  department                varchar(64),
+  item_id                   varchar(64),
+  wording_id                varchar(64),
+  clip_id                   varchar(64),
+  live                      boolean     NOT NULL DEFAULT false,
+  speaker                   varchar(8),
+  language                  varchar(8)  NOT NULL,
+  note                      text,
+  handled_at                timestamptz,
+  handled_by                varchar(128)
+);
+```
+
+### 16.2 Participation and drop-off (RB-65)
+
+The admin panel's **Katılım ve bırakma** page (`/katilim/`, `platform_operator` only) shows how far the pre-visit
+and the research read-aloud get and where patients stop. It is counted when asked from tables that hold no
+identity and no link to the visit, and records nothing new: the pre-visit from the conversation traces (this
+section), the read-aloud from `research_reading` (section 4.3). It lasts as long as its source
+(`traces.retention_days`, `research.retention_days`). Filters: `from`, `to` (ISO days, both inclusive; default the
+last 30 days) and `department` (the pack code); `422 invalid_filter` for a bad range.
+
+| Route | Answer |
+| --- | --- |
+| `GET /admin/v1/telemetry/previsit` | `{from, to, department, departments, sessions, completed, left, timed_out, in_progress, churn_rate, stopped: {minute_histogram, minute_p50, asked_mean, answered_mean, by_item: [{item_id, n, minute_p50, asked_mean, answered_mean, screens}], recent: [{trace_id, day, department, item_id, minute, asked, answered, outcome}]}, completion: {minute_histogram, minute_p50, minute_p90, asked_mean, answered_mean}, days}` |
+| `GET /admin/v1/telemetry/research` | `{from, to, department, departments, joined, participants, complete, stopped, churn_rate, recordings, minutes, words_read, words_total, words_per_minute, words_per_minute_p50, duration_p50_s, stop_words, stop_share, stop_word_p50, days}` |
+
+A trace is `completed` when it reached the story screen (`story`, `research` or `done`), `left` when its session
+closed before, `timed_out` when it was sealed (section 16) without either, and `in_progress` while it is still
+linked to a live session; the churn rate is (`left` + `timed_out`) / (`completed` + `left` + `timed_out`). A stop
+is placed at the last question put (`item_id`, null before the first) and the time of the trace's last event; the
+questions put and answered are counted until then. Minute buckets are `0-1`, `1-2`, `2-5`, `5-10`, `10-15`, `15+`.
+For the read-aloud a participant is a record with a reading; `joined` counts the records that joined the research
+in the range (with or without a reading; null under a department filter); the churn rate is the share of
+readings not `complete`; `stop_words` buckets `stopped_at_word` by 10 words (`100+` last) and `stop_share` by the
+share of the story read (tenths).
+

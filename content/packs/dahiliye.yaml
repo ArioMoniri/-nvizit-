@@ -10,10 +10,16 @@
 # of the review of revision 21; roles only): the reduced-urine red flag `low_urine` with
 # its RED and YELLOW rules (SC2); the fever-and-confusion staff line may read a told, unconfirmed value in a RED
 # session (SC6, `told_in_red`).
+# Pack revision 29 (clinical owner approval of 2026-12-22, decision 130, sim review r29 S2; clinician role):
+# the YELLOW rule `y_red_flag_unknown` names the unanswered red flags to the staff ("Yanıtlanmadı: {yanitlar}").
+# Pack revision 30 (clinical owner approval of 2026-12-22, decision 131, sim review r30 T1; clinician role): a told
+# cough opens the signed item "Öksürüğünüz var mı?" (module `cough_told`, asked only as its told-check); a "yes"
+# asks the breathing, chest pain and coughing-blood red flags before prompt 2; coughing blood left unknown is
+# YELLOW (`y_red_flag_unknown`). No new patient-facing wording.
 dsl_version: 2
 kind: department
 pack_id: dahiliye
-version: "0.1.9"
+version: "0.1.11"
 department: {code: dahiliye, name_tr: "Dahiliye (İç Hastalıkları)"}
 # Revision 11 (ddx-depth): the abdominal-pain discriminators are the common pack ddx_abdominal_pain.
 includes: [common, ddx_chest_pain, ddx_headache, ddx_abdominal_pain]
@@ -43,6 +49,8 @@ modules:
   - {id: hyperglycaemia, title_tr: "Şekerle ilgili belirtiler"}
   # Revision 10 (round-8 F10): opened by weight_loss = yes; the title reuses the signed label.
   - {id: weight_loss_detail, title_tr: "İstemeden kilo kaybı"}
+  # Pack revision 30 (sign-off item A1.1, decision 131): the signed title of the gogus_hastaliklari module `cough`.
+  - {id: cough_told, title_tr: "Öksürük"}
 items:
   - id: blood_vomit_stool
     kind: yes_no
@@ -53,6 +61,15 @@ items:
     label_tr: "Kusmukta kan / dışkıda kan ya da kapkara (siyah) dışkı"
     text_tr: "Kusmuğunuzda kan veya dışkınızda kan ya da kapkara renk gördünüz mü?"
     text_simple_tr: "Kustuğunuzda kan geldi mi, ya da büyük tuvalette kan ya da kapkara bir kaka gördünüz mü?"
+  # Pack revision 30 (sign-off item A1.2, decision 131): the signed gogus_hastaliklari item, recorded from the
+  # story and asked only as its told-check (module `cough_told`, opened by a told or answered cough).
+  - id: cough_present
+    kind: yes_no
+    tier: T2
+    module: cough_told
+    section: complaint
+    label_tr: "Öksürük"
+    text_tr: "Öksürüğünüz var mı?"
   - id: fever_present
     kind: yes_no
     tier: T0
@@ -287,6 +304,12 @@ triggers:
   - id: t_bleeding_screen_dahiliye
     when: {item: blood_vomit_stool, eq: "yes"}
     activate_modules: [bleeding_screen]
+  # Pack revision 30 (sign-off item A1.3, decision 131): a told (pending) or answered cough asks the breathing
+  # red flag, the chest pain question and the coughing-blood red flag.
+  - id: t_cough_breathing
+    when: {item: cough_present, eq: "yes"}
+    activate_modules: [cough_told]
+    activate_items: [breathless_at_rest, chest_pain_present, coughing_blood]
 precedence:
   - {before: fever_max, after: fever_days}
   - {before: hyperglycaemia_symptoms, after: known_glucose}
@@ -305,6 +328,9 @@ precedence:
   - {before: drowsy_confused, after: severe_bleeding, unless_told: [severe_bleeding]}
   # Pack revision 22 (sign-off item SC2).
   - {before: low_urine, after: severe_bleeding, unless_told: [severe_bleeding]}
+  # Pack revision 30 (sign-off item A1.4, decision 131): as gogus_hastaliklari.
+  - {before: breathless_at_rest, after: severe_bleeding, unless_told: [severe_bleeding]}
+  - {before: coughing_blood, after: severe_bleeding, unless_told: [severe_bleeding]}
 clarify_templates:
   - item_id: blood_vomit_stool
     text_tr: "Kustuğunuzda kan geldi mi, ya da tuvalette kan veya simsiyah dışkı gördünüz mü?"
@@ -343,6 +369,9 @@ yellow_rules:
   - id: y_long_fever
     when: {item: fever_days, gte: {value: 3, signoff: {by: "ArioMoniri", role: "clinician", at: "2026-12-10"}}}
   - id: y_red_flag_unknown
+    # Pack revision 29 (decision 130, sim review r29 S2): staff only, Turkish, never shown or spoken to the
+    # patient, never triage; the signed label of each red flag left unknown fills {yanitlar}.
+    staff_note_tr: "Yanıtlanmadı: {yanitlar}"
     when:
       any:
         - {item: blood_vomit_stool, eq: "unknown"}
@@ -351,6 +380,8 @@ yellow_rules:
         - {item: drowsy_confused, eq: "unknown"}
         # Pack revision 22 (sign-off item SC2).
         - {item: low_urine, eq: "unknown"}
+        # Pack revision 30 (sign-off item A1.5, decision 131).
+        - {item: coughing_blood, eq: "unknown"}
   # Pack revision 22 (sign-off item SC2): much less urine with no fever and no confusion.
   - id: y_low_urine
     when: {item: low_urine, eq: "yes"}

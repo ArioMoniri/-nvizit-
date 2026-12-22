@@ -90,10 +90,25 @@ appointment = 8793
 
 # The sections below are read by the two gateways (services/gateway), one process per panel.
 
+[auth]
+# Seconds added to this machine's clock when an admin's one-time code is checked: only for a server whose
+# clock is behind and has no time server (NTP) yet, between -3600 and 3600. Root sets it with
+# `onvizitctl auth clock-offset`; health warns while it is not 0. Fix the clock, then set it back to 0.
+totp_clock_offset_s = 0
+
+[logging]
+# The api's application log levels, logger=LEVEL pairs (onvizit and below), comma separated; the lines go
+# to var/log/api.log. `onvizitctl log-level onvizit.local_auth DEBUG` sets one and restarts the api.
+levels = "onvizit=INFO"
+
 [access]
 # Mirrors of the admin panel's Access settings; `onvizitctl ports assign` writes the ports it found free.
 scheme = "https"         # https | http (http: the kiosk browser needs the flag the gateway prints)
 public_host = ""         # address or host name shown in the links; empty = detected at install
+# The panels' addresses as seen from outside, when a container platform maps the booth and admin ports
+# to another address or port (install.sh --public-booth-url/--public-admin-url); empty = not mapped.
+public_booth_url = ""
+public_admin_url = ""
 booth_port = 8443
 admin_port = 8444
 

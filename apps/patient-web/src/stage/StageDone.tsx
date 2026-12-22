@@ -36,7 +36,8 @@ export default function StageDone({ sessionId, presentation, consents }: ScreenP
   const s = t.stage.done;
   const load = useCallback(() => api.done(sessionId).catch(() => null), [sessionId]);
   const { data } = useLoad(load);
-  const [left, setLeft] = useState(DONE_RESET_S);
+  // RB-67: the countdown back to the start is `booth.done_reset_s` (45 s, as the chat view's).
+  const [left, setLeft] = useState(presentation.booth.done_reset_s ?? DONE_RESET_S);
   const [quiet] = useState(() => toldQuiet(sessionId));
   const [recorded] = useState(() => wasRecorded(sessionId));
   const reduced = usePrefersReducedMotion();

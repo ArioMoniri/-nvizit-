@@ -459,7 +459,12 @@ async def test_cookie_is_host_prefixed_and_secure_over_https(pod):
     secret = await _enrol(app, clock)
     async with client_for(app) as c:
         info = (await c.get("/admin/v1/auth/info")).json()
-        assert info == {"scheme": "https", "warnings": []}
+        assert info == {
+            "scheme": "https",
+            "warnings": [],
+            "server_time": "2026-12-19T09:00:30.000Z",
+            "totp_clock_offset_s": 0,
+        }
         r = await _login(c, USER, NEW_PASSWORD, _code(secret, clock))
         cookie = _cookie(r)
         assert cookie.startswith("__Host-onvizit_admin=")
@@ -705,3 +710,327 @@ def test_0009_round_trip_leaves_the_other_tables_alone(db_url, raw_dsn):
 def test_settings_reject_an_unknown_scheme(tmp_path):
     with pytest.raises(ValueError):
         Settings(env="test", access_scheme="ftp")
+
+
+# --- a server whose clock is behind: root's clock offset for one-time codes --------------------------
+
+
+def test_the_failure_log_finds_the_drift_without_widening_the_window():
+    secret = b"s" * 20
+    step = int(START.timestamp()) // 30
+
+    def why(offset: int, last_step: int | None = None) -> tuple[str, int | None]:
+        return local_auth.totp_rejection(
+            secret, local_auth.totp_code(secret, step + offset), START, last_step
+        )
+
+    assert why(21) == ("no_match", 21)  # the phone is 21 steps (10.5 min) ahead of this clock
+    assert why(-120) == ("no_match", -120)
+    assert why(121) == ("no_match", None)  # past the diagnosis range: no drift claimed
+    assert why(0, last_step=step) == ("reused", 0)
+    assert local_auth.totp_rejection(secret, "12a456", START, None) == ("bad_format", None)
+    # The diagnosis never accepts: verify_totp still allows one step either side only.
+    assert local_auth.TOTP_SKEW_STEPS == 1
+    assert local_auth.verify_totp(secret, local_auth.totp_code(secret, step + 21), START, None) is None
+
+
+def test_the_clock_offset_is_bounded(tmp_path):
+    from pydantic import ValidationError
+
+    for bad in (3601, -3601):
+        with pytest.raises(ValidationError):
+            make_settings("postgresql+asyncpg://u:p@127.0.0.1/x", tmp_path, admin_totp_clock_offset_s=bad)
+    for good in (3600, -3600, 0):
+        assert (
+            make_settings(
+                "postgresql+asyncpg://u:p@127.0.0.1/x", tmp_path, admin_totp_clock_offset_s=good
+            ).admin_totp_clock_offset_s
+            == good
+        )
+
+
+async def _enrol_at(app, clock: Clock, phone_ahead_s: int) -> str:
+    """First login with codes from a phone whose clock is ``phone_ahead_s`` ahead of the server's."""
+    one_time = await _provision(app)
+    async with client_for(app) as c:
+        r = await _login(c, USER, one_time)
+        assert r.status_code == 200, r.text
+        h = {"Origin": ORIGIN, "X-CSRF": r.json()["csrf_token"]}
+        secret = (await c.post("/admin/v1/auth/first-login/begin", headers=h)).json()["totp_secret"]
+        done = await c.post(
+            "/admin/v1/auth/first-login/complete",
+            json={"new_password": NEW_PASSWORD, "code": _code(secret, clock, phone_ahead_s // 30)},
+            headers=h,
+        )
+        assert done.status_code == 200, done.text
+    clock.forward(seconds=30)
+    return secret
+
+
+@pytest_integration
+async def test_without_the_offset_every_code_is_refused_and_the_log_says_why(app_factory, caplog):
+    """The hospital's case: the server's clock is 10.5 minutes behind the phone's. With no offset the code
+    is refused, and the log names the drift (never the code)."""
+    caplog.set_level(logging.INFO, logger="onvizit.local_auth")
+    app, clock = _onprem_app(app_factory)
+    one_time = await _provision(app)
+    async with client_for(app) as c:
+        r = await _login(c, USER, one_time)
+        h = {"Origin": ORIGIN, "X-CSRF": r.json()["csrf_token"]}
+        secret = (await c.post("/admin/v1/auth/first-login/begin", headers=h)).json()["totp_secret"]
+        code = _code(secret, clock, 21)
+        done = await c.post(
+            "/admin/v1/auth/first-login/complete",
+            json={"new_password": NEW_PASSWORD, "code": code},
+            headers=h,
+        )
+        assert done.status_code == 401
+        wrong = await _login(c, USER, "not-the-password-at-all")
+        assert wrong.status_code == 401
+    text = caplog.text
+    assert "totp_rejected step=first_login reason=no_match nearest_drift_steps=21 offset_s=0" in text
+    assert "password_rejected step=login" in text
+    assert "enrol_pending step=login" in text
+    assert code not in text and secret not in text and one_time not in text
+
+
+@pytest_integration
+async def test_with_the_offset_the_code_is_accepted_and_the_window_stays_one_step(
+    app_factory, raw_dsn, caplog
+):
+    caplog.set_level(logging.INFO, logger="onvizit.local_auth")
+    app, clock = _onprem_app(app_factory, admin_totp_clock_offset_s=630)
+    assert app.state.services.local_auth.clock_offset_s == 630
+    secret = await _enrol_at(app, clock, 630)
+    async with client_for(app) as c:
+        ok = await _login(c, USER, NEW_PASSWORD, _code(secret, clock, 21))  # the phone's code, 630 s ahead
+        assert ok.status_code == 200, ok.text
+    clock.forward(seconds=30)
+    async with client_for(app) as c:
+        # The window is still one step either side of the corrected time: two steps off is refused.
+        assert (await _login(c, USER, NEW_PASSWORD, _code(secret, clock, 23))).status_code == 401
+        assert (await _login(c, USER, NEW_PASSWORD, _code(secret, clock, 0))).status_code == 401
+        assert (await _login(c, USER, NEW_PASSWORD, _code(secret, clock, 22))).status_code == 200
+    assert "nearest_drift_steps=2 offset_s=630" in caplog.text
+    audit = await _rows(raw_dsn, "SELECT action, details FROM audit_log WHERE action LIKE 'admin.%login'")
+    assert audit and all('"offset_s": 630' in a["details"] for a in audit), audit
+
+
+@pytest_integration
+async def test_the_browser_clock_probe_takes_one_report_with_its_token(app_factory, tmp_path):
+    import hashlib
+    import json as jsonlib
+
+    probe = tmp_path / "clock-probe.json"
+    app, clock = _onprem_app(app_factory, admin_clock_probe_file=str(probe))
+    token = "t" * 24  # test-only, fixed length
+    expires = int(clock.now.timestamp()) + 600
+    probe.write_text(
+        jsonlib.dumps({"token_sha256": hashlib.sha256(token.encode()).hexdigest(), "expires_at": expires})
+    )
+    browser_ms = int(clock.now.timestamp() * 1000) + 630_000
+    async with client_for(app) as c:
+        url = "/admin/v1/auth/clock-probe"
+        assert (await c.post(url, json={"token": token, "browser_time_ms": browser_ms})).status_code == 403
+        wrong = await c.post(
+            url, json={"token": "x" * 24, "browser_time_ms": browser_ms}, headers={"Origin": ORIGIN}
+        )
+        assert wrong.status_code == 404
+        r = await c.post(
+            url, json={"token": token, "browser_time_ms": browser_ms}, headers={"Origin": ORIGIN}
+        )
+        assert r.status_code == 204, r.text
+        again = await c.post(url, json={"token": token, "browser_time_ms": 1}, headers={"Origin": ORIGIN})
+        assert again.status_code == 404, "used once"
+    seen = jsonlib.loads(probe.read_text())
+    assert seen["browser_time_ms"] - seen["server_time_ms"] == 630_000
+    assert token not in probe.read_text()
+    # An expired token is refused.
+    probe.write_text(
+        jsonlib.dumps({"token_sha256": hashlib.sha256(token.encode()).hexdigest(), "expires_at": expires})
+    )
+    clock.forward(seconds=601)
+    async with client_for(app) as c:
+        late = await c.post(url, json={"token": token, "browser_time_ms": 1}, headers={"Origin": ORIGIN})
+        assert late.status_code == 404
+
+
+@pytest_integration
+async def test_the_offset_from_the_pod_environment_reaches_every_code_check(
+    app_factory, monkeypatch, raw_dsn
+):
+    """The pod runner passes the offset as ONVIZIT_ADMIN_TOTP_CLOCK_OFFSET_S (not as a setting given in
+    code): first-login begin -> complete and a later login take a code at now + offset, refuse one at the
+    raw clock, /auth/info says the offset this process uses, and a second begin shows the same secret."""
+    monkeypatch.setenv("ONVIZIT_ADMIN_TOTP_CLOCK_OFFSET_S", "633")
+    app, clock = _onprem_app(app_factory)
+    assert app.state.services.settings.admin_totp_clock_offset_s == 633
+    assert app.state.services.local_auth.clock_offset_s == 633
+    ahead = 633 // 30  # the phone's step, 21 steps (633 s) ahead of this clock
+    one_time = await _provision(app)
+    async with client_for(app) as c:
+        info = (await c.get("/admin/v1/auth/info")).json()
+        assert info["totp_clock_offset_s"] == 633
+        r = await _login(c, USER, one_time)
+        h = {"Origin": ORIGIN, "X-CSRF": r.json()["csrf_token"]}
+        first = (await c.post("/admin/v1/auth/first-login/begin", headers=h)).json()["totp_secret"]
+        # A reload, a second tab or a remount begins again: the same secret, so the QR scanned still works.
+        again = (await c.post("/admin/v1/auth/first-login/begin", headers=h)).json()["totp_secret"]
+        assert again == first
+        raw = await c.post(
+            "/admin/v1/auth/first-login/complete",
+            json={"new_password": NEW_PASSWORD, "code": _code(first, clock)},
+            headers=h,
+        )
+        assert raw.status_code == 401, "a code at the raw clock is refused while the offset is set"
+        done = await c.post(
+            "/admin/v1/auth/first-login/complete",
+            json={"new_password": NEW_PASSWORD, "code": _code(first, clock, ahead)},
+            headers=h,
+        )
+        assert done.status_code == 200, done.text
+    clock.forward(seconds=30)
+    async with client_for(app) as c:
+        assert (await _login(c, USER, NEW_PASSWORD, _code(first, clock))).status_code == 401
+        assert (await _login(c, USER, NEW_PASSWORD, _code(first, clock, ahead))).status_code == 200
+
+
+@pytest_integration
+async def test_a_new_code_is_made_only_when_asked_for(pod):
+    app, clock = pod
+    one_time = await _provision(app)
+    async with client_for(app) as c:
+        r = await _login(c, USER, one_time)
+        h = {"Origin": ORIGIN, "X-CSRF": r.json()["csrf_token"]}
+        first = (await c.post("/admin/v1/auth/first-login/begin", headers=h)).json()["totp_secret"]
+        fresh = (await c.post("/admin/v1/auth/first-login/begin", json={"new": True}, headers=h)).json()
+        assert fresh["totp_secret"] != first
+        assert (await c.post("/admin/v1/auth/first-login/begin", headers=h)).json()["totp_secret"] == fresh[
+            "totp_secret"
+        ]
+        old = await c.post(
+            "/admin/v1/auth/first-login/complete",
+            json={"new_password": NEW_PASSWORD, "code": _code(first, clock)},
+            headers=h,
+        )
+        assert old.status_code == 401
+        ok = await c.post(
+            "/admin/v1/auth/first-login/complete",
+            json={"new_password": NEW_PASSWORD, "code": _code(fresh["totp_secret"], clock)},
+            headers=h,
+        )
+        assert ok.status_code == 200, ok.text
+
+
+@pytest_integration
+def test_terminal_enrolment_uses_the_same_checks_and_the_offset(
+    db_url, raw_dsn, tmp_path, monkeypatch, capsys
+):
+    """`onvizitctl admin enrol`: the pending secret (the panel's QR code), a hidden new password twice,
+    one code at this clock plus the offset; audited like the panel path; `admin disable` closes it."""
+    import io
+
+    monkeypatch.setenv("ONVIZIT_ADMIN_TOTP_CLOCK_OFFSET_S", "633")
+    settings = make_settings(db_url, tmp_path, deployment="onprem", keycloak_admin_client_id="")
+    monkeypatch.setattr("onvizit_api.config.get_settings", lambda: settings)
+    assert _cli(db_url, "create-first-admin", "--username", USER) == 0
+    capsys.readouterr()
+    answers = iter([NEW_PASSWORD, NEW_PASSWORD])
+    monkeypatch.setattr("getpass.getpass", lambda prompt="": next(answers))
+
+    secret_box: dict[str, str] = {}
+    real_begin = local_auth.LocalAuth.begin_terminal_enrolment
+
+    async def begin(self, username, *, fresh=False):
+        out = await real_begin(self, username, fresh=fresh)
+        secret_box["b32"] = out["totp_secret"]
+        return out
+
+    monkeypatch.setattr(local_auth.LocalAuth, "begin_terminal_enrolment", begin)
+
+    class Codes(io.StringIO):
+        """The phone: first a code at the raw clock (refused), then one at now + 633 s."""
+
+        def __init__(self) -> None:
+            super().__init__()
+            self.n = 0
+
+        def readline(self, *_a) -> str:
+            self.n += 1
+            now = datetime.now(UTC) + timedelta(seconds=0 if self.n == 1 else 633)
+            return (
+                local_auth.totp_code(base64.b32decode(secret_box["b32"]), int(now.timestamp()) // 30) + "\n"
+            )
+
+    monkeypatch.setattr("sys.stdin", Codes())
+    assert _cli(db_url, "enrol-admin", "--username", USER) == 0
+    out = capsys.readouterr()
+    assert "enrolment complete" in out.out and "not accepted" in out.err
+    assert NEW_PASSWORD not in out.out + out.err
+    row = (asyncio.run(_rows(raw_dsn, "SELECT * FROM admin_users")))[0]
+    assert (
+        row["must_change_password"] is False
+        and row["totp_pending"] in (None, "null")
+        and row["totp_secret"] is not None
+    )
+    assert local_auth.verify_password(NEW_PASSWORD, row["password_hash"])
+    sql = "SELECT action, details::text AS d FROM audit_log WHERE action = 'admin.first_login'"
+    audit = asyncio.run(_rows(raw_dsn, sql))
+    assert len(audit) == 1 and '"via": "terminal"' in audit[0]["d"] and '"offset_s": 633' in audit[0]["d"]
+    # Done once: a second enrolment is refused; `admin disable` closes the account.
+    assert _cli(db_url, "enrol-admin", "--username", USER) == 2
+    assert "already_enrolled" in capsys.readouterr().err
+    assert _cli(db_url, "disable-admin", "--username", USER) == 0
+    assert (asyncio.run(_rows(raw_dsn, "SELECT disabled_at FROM admin_users")))[0]["disabled_at"] is not None
+    assert _cli(db_url, "disable-admin", "--username", "kimse-yok") == 2
+
+
+def test_the_application_loggers_write_at_info(monkeypatch):
+    from onvizit_api import logs
+
+    assert logs.parse("onvizit=INFO, onvizit.local_auth=debug") == {
+        "onvizit": "INFO",
+        "onvizit.local_auth": "DEBUG",
+    }
+    for bad in ("uvicorn=INFO", "onvizit=LOUD", "onvizit"):
+        with pytest.raises(ValueError):
+            logs.parse(bad)
+    names = ("onvizit", "onvizit.local_auth")
+    before = {n: logging.getLogger(n).level for n in names}
+    try:
+        # With handlers there already (a test run, the PHI canary's capture) nothing changes ...
+        logs.configure("onvizit.local_auth=WARNING")
+        assert logging.getLogger("onvizit.local_auth").level == before["onvizit.local_auth"]
+        # ... unless forced, as in a server process whose root has no handler.
+        logs.configure("onvizit.local_auth=WARNING", force=True)
+        assert logging.getLogger("onvizit").level == logging.INFO
+        assert logging.getLogger("onvizit.local_auth").level == logging.WARNING
+    finally:
+        for name, level in before.items():
+            logging.getLogger(name).setLevel(level)
+
+
+def test_the_server_handler_redacts_a_copy_and_leaves_the_record_to_other_handlers(capsys):
+    """api.log gets the redacted line; a capture next to it (the PHI canary gate) still sees the record as
+    written, so a planted leak is never hidden from the gate."""
+    from onvizit_api import logs
+
+    seen: list[str] = []
+
+    class Capture(logging.Handler):
+        def emit(self, record: logging.LogRecord) -> None:
+            seen.append(record.getMessage())
+
+    logger = logging.getLogger("onvizit.test_server_handler")
+    logger.propagate = False
+    server, capture = logs.RedactingHandler(), Capture()
+    for handler in (server, capture):  # the server handler first: it must not change the shared record
+        logger.addHandler(handler)
+    logger.setLevel(logging.INFO)
+    try:
+        logger.info("lookup_failed tc=%s", "10000000146")
+    finally:
+        for handler in (server, capture):
+            logger.removeHandler(handler)
+    assert seen == ["lookup_failed tc=10000000146"]
+    assert "10000000146" not in capsys.readouterr().err

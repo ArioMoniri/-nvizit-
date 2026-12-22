@@ -4,10 +4,12 @@
 # wet work, eczema or atopy, and the red flag fever with a widespread rash.
 # Pack revision 16 (clinical owner "Approve all 18", 2026-12-15; sim review r17 m7): a skin problem on a
 # hand or between the fingers keeps the eczema or atopy question (item 8).
+# Pack revision 29 (clinical owner approval of 2026-12-22, decision 130, sim review r29 S2; clinician role):
+# the YELLOW rule `y_red_flag_unknown` names the unanswered red flags to the staff ("Yanıtlanmadı: {yanitlar}").
 dsl_version: 2
 kind: department
 pack_id: dermatoloji
-version: "0.1.6"
+version: "0.1.7"
 department: {code: dermatoloji, name_tr: "Dermatoloji"}
 includes: [common, ddx_chest_pain, ddx_headache, ddx_abdominal_pain]
 budget:
@@ -153,6 +155,9 @@ red_rules:
     script_id: s_red_dermatoloji
 yellow_rules:
   - id: y_red_flag_unknown
+    # Pack revision 29 (decision 130, sim review r29 S2): staff only, Turkish, never shown or spoken to the
+    # patient, never triage; the signed label of each red flag left unknown fills {yanitlar}.
+    staff_note_tr: "Yanıtlanmadı: {yanitlar}"
     when:
       any:
         - {item: rash_with_mouth_eye_sores, eq: "unknown"}
