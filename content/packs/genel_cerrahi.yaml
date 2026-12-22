@@ -1,10 +1,12 @@
 # All wording and every numeric value require clinical sign-off before the pilot (see README.md).
 # Pack revision 17 (clinical owner "Approve all 18", 2026-12-15; sim review r19 m6): the severe-pain and
 # rigid-abdomen question split in two, either RED (item 15).
+# Pack revision 29 (clinical owner approval of 2026-12-22, decision 130, sim review r29 S2; clinician role):
+# the YELLOW rule `y_red_flag_unknown` names the unanswered red flags to the staff ("Yanıtlanmadı: {yanitlar}").
 dsl_version: 2
 kind: department
 pack_id: genel_cerrahi
-version: "0.1.5"
+version: "0.1.6"
 department: {code: genel_cerrahi, name_tr: "Genel Cerrahi"}
 # Revision 11 (ddx-depth C11): abdominal pain and its discriminators (ddx_abdominal_pain).
 includes: [common, ddx_chest_pain, ddx_headache, ddx_abdominal_pain]
@@ -73,6 +75,9 @@ red_rules:
     script_id: s_red_genel_cerrahi
 yellow_rules:
   - id: y_red_flag_unknown
+    # Pack revision 29 (decision 130, sim review r29 S2): staff only, Turkish, never shown or spoken to the
+    # patient, never triage; the signed label of each red flag left unknown fills {yanitlar}.
+    staff_note_tr: "Yanıtlanmadı: {yanitlar}"
     when:
       any:
         - {item: severe_pain_rigid_abdomen, eq: "unknown"}

@@ -1,9 +1,11 @@
 # Translation (ru) of common_genel.yaml, drafted by an AI for pack revision 13 and signed off by Vivax Teknoloji on
 # 2026-12-13 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Re-pinned to pack revision 29 (owner decision 130, 2026-12-22): the Turkish pack gained a staff-only line
+# (staff_note_tr, never translated) only; no translated text changed.
 translation_version: 1
 pack_id: common_genel
 language: ru
-source_sha256: 2bb1db7992fb4ab845b5e25b0e860a0a1ae8248486e7c53137c9586da54ea2b9
+source_sha256: 25afe4775a620f98ed18940714448f2b7c715a16e6d8881cbe8e165e1bf1ab1f
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-13"}
 groups:

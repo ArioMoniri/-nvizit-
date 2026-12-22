@@ -10,10 +10,12 @@
 # of the review of revision 21; roles only): the reduced-urine red flag `low_urine` with
 # its RED and YELLOW rules (SC2); the fever-and-confusion staff line may read a told, unconfirmed value in a RED
 # session (SC6, `told_in_red`).
+# Pack revision 29 (clinical owner approval of 2026-12-22, decision 130, sim review r29 S2; clinician role):
+# the YELLOW rule `y_red_flag_unknown` names the unanswered red flags to the staff ("Yanıtlanmadı: {yanitlar}").
 dsl_version: 2
 kind: department
 pack_id: dahiliye
-version: "0.1.9"
+version: "0.1.10"
 department: {code: dahiliye, name_tr: "Dahiliye (İç Hastalıkları)"}
 # Revision 11 (ddx-depth): the abdominal-pain discriminators are the common pack ddx_abdominal_pain.
 includes: [common, ddx_chest_pain, ddx_headache, ddx_abdominal_pain]
@@ -343,6 +345,9 @@ yellow_rules:
   - id: y_long_fever
     when: {item: fever_days, gte: {value: 3, signoff: {by: "ArioMoniri", role: "clinician", at: "2026-12-10"}}}
   - id: y_red_flag_unknown
+    # Pack revision 29 (decision 130, sim review r29 S2): staff only, Turkish, never shown or spoken to the
+    # patient, never triage; the signed label of each red flag left unknown fills {yanitlar}.
+    staff_note_tr: "Yanıtlanmadı: {yanitlar}"
     when:
       any:
         - {item: blood_vomit_stool, eq: "unknown"}

@@ -1,9 +1,11 @@
 # Translation (ar) of dermatoloji.yaml, drafted by an AI for pack revision 16 and signed off by Vivax Teknoloji on
 # 2026-12-15 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Re-pinned to pack revision 29 (owner decision 130, 2026-12-22): the Turkish pack gained a staff-only line
+# (staff_note_tr, never translated) only; no translated text changed.
 translation_version: 1
 pack_id: dermatoloji
 language: ar
-source_sha256: c7e5643f03deb6318d5de244ad423de3c4d3267929d430e625c3e3b5203ab918
+source_sha256: 0b9565576dfa605d061ac05a08f75722a5c704e233fc23e7b3d1f68663be148c
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-15"}
 department_name: الأمراض الجلدية

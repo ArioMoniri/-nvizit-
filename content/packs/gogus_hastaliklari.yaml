@@ -9,10 +9,12 @@
 # Pack revision 19 (clinical owner "Approve all 12", 2026-12-18; sim review r22 C3): a reliever that no longer
 # helps opens the asthma-control questions too, so the night waking and the reliever uses that complete the
 # RED rule are asked next (item 1).
+# Pack revision 29 (clinical owner approval of 2026-12-22, decision 130, sim review r29 S2; clinician role):
+# the YELLOW rule `y_red_flag_unknown` names the unanswered red flags to the staff ("Yanıtlanmadı: {yanitlar}").
 dsl_version: 2
 kind: department
 pack_id: gogus_hastaliklari
-version: "0.1.8"
+version: "0.1.9"
 department: {code: gogus_hastaliklari, name_tr: "Göğüs Hastalıkları"}
 includes: [common, ddx_chest_pain, ddx_headache, ddx_abdominal_pain]
 budget:
@@ -246,6 +248,9 @@ yellow_rules:
         - {item: reliever_failing, eq: "yes"}
         - {item: reliever_per_week, gte: {value: 84, signoff: {by: "Vivax Teknoloji", role: "clinician", at: "2026-12-15"}}}
   - id: y_red_flag_unknown
+    # Pack revision 29 (decision 130, sim review r29 S2): staff only, Turkish, never shown or spoken to the
+    # patient, never triage; the signed label of each red flag left unknown fills {yanitlar}.
+    staff_note_tr: "Yanıtlanmadı: {yanitlar}"
     when:
       any:
         - {item: breathless_at_rest, eq: "unknown"}

@@ -1,9 +1,11 @@
 # Translation (en) of dis_hekimligi.yaml, drafted by an AI for pack revision 13 and signed off by Vivax Teknoloji on
 # 2026-12-13 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Re-pinned to pack revision 29 (owner decision 130, 2026-12-22): the Turkish pack gained a staff-only line
+# (staff_note_tr, never translated) only; no translated text changed.
 translation_version: 1
 pack_id: dis_hekimligi
 language: en
-source_sha256: b2073b8a776260218fc356bc9ed252ed65f15690b062d6f40e9d55021d0c55c3
+source_sha256: 48c041956ceb40e4ab27c8b2b92758561f804ce4dfeac51d2d2e3eebc720243b
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-13"}
 department_name: Dentistry (Oral and Dental Health)
