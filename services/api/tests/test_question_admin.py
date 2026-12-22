@@ -366,3 +366,28 @@ async def test_alerts_track_drafts_signed_changes_outdated_clips_switched_off_an
     assert alerts["deactivated"] == [{"kind": "item", "department": DEPT, "id": "smoking", "label": "Sigara"}]
     assert {s["kind"] for s in alerts["signed_since_kit"]} == {"wording", "structure"}
     assert alerts["unrouted"][0]["name"] == "Yeni Poliklinik"
+
+
+def test_a_revised_and_overlaid_department_still_masks_contacts_in_the_previsit_output():
+    """Privacy: a department running on a signed panel revision, with a medicine question reworded in the
+    panel, writes its pre-visit output through the same masking: no identity or phone number is kept."""
+    from onvizit_protocols import PackRegistry
+    from onvizit_protocols.overlay import Overlay, text_sha256
+    from onvizit_protocols.revision import SignedRevision
+
+    from tests import test_previsit_output as po
+
+    registry = PackRegistry.load(po.ROOT / "content" / "packs")
+    changes = StructureChanges(deactivate_items=["alcohol_use"])
+    base = registry.signed_pack_hash(DEPT)
+    registry.set_revisions([SignedRevision(DEPT, base, changes, revision_sha256(DEPT, base, changes))])
+    key = "item:medicine_list:text"
+    signed = registry.signed_localized(DEPT, "tr").clips[key].text
+    registry.set_overlays(
+        [Overlay(DEPT, "tr", key, text_sha256(signed), "Kullandığınız ilaçları yazar mısınız?")]
+    )
+    assert registry.revision(DEPT) is not None
+    said = "kumadin 5 mg, kimliğim 10000000146, tel 0532 000 00 00"
+    out, _ = po.made(pack=registry.pack(DEPT), answers={"medicine_list": said})
+    assert all("10000000146" not in text and "0532" not in text for text in po.shown(out))
+    assert "kumadin 5 mg, kimliğim [KİMLİK], tel [KİMLİK]" in out.content["frmnewcomplaint"]["9900_TC"]
