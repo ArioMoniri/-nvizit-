@@ -85,3 +85,65 @@ top	0.63	0.71	1.84
 vise	0.78	0.79	3.24	
 vomiting	0.46	0.46	2.24	
 glass-1	0.48	0.52	-	(B2 round; last frame vs glass-1-after)
+back-scratcher	0.2	0.23	4.44	
+balloon-tight	0.35	0.35	2.13	
+belly-glow	0.25	0.27	1.47	
+bolt	0.31	0.26	2.65	
+cal-dots-even	0.6	0.57	0.63	
+cal-dots-scattered	0.57	0.55	0.63	
+cal-every-day	0.65	0.66	1.08	
+cal-few-days	0.4	0.39	2.62	
+cal-month	0.44	0.44	1.64	
+cal-month-few	0.53	0.52	0.61	
+cal-one-dot	0.48	0.49	0.59	
+cal-today	0.51	0.5	0.81	
+cal-two-weeks	0.45	0.45	0.89	yes
+cal-week	0.3	0.28	0.67	yes
+cal-week-few	0.36	0.33	0.5	
+cal-year	0.4	0.37	4.3	
+caps-leaf	0.42	0.42	2.54	
+caps-wilted	0.28	0.29	1.09	
+clock-ring	0.41	0.41	0.55	yes
+cup-clear	0.32	0.33	3.65	yes
+cup-coloured	0.3	0.31	3.83	yes
+dart-pad	0.4	0.33	0.64	
+deep-pad	0.31	0.36	1.64	yes
+dial-high	0.47	0.48	1.61	
+dial-low	0.49	0.5	0.87	
+dial-mid	0.46	0.46	0.87	
+ecg-even	0.71	0.72	2.48	
+ecg-even-long	0.66	0.68	2.3	
+ecg-uneven	0.64	0.67	2.58	
+ecg-uneven-long	0.61	0.63	2.59	
+glass-shard	0.17	0.18	1.46	yes
+heart-ecg	0.42	0.43	0.81	
+heart-pillow	0.36	0.37	0.88	
+hourglass	0.4	0.39	18.4	yes
+lamp-blink	0.34	0.31	4.05	
+lamp-steady	0.31	0.31	0.5	
+liner-drop	0.32	0.25	0.51	yes
+mallet-pad	0.37	0.38	2.69	
+mannequin-arm	0.24	0.26	1.0	
+mannequin-cane	0.28	0.27	7.85	
+mannequin-fallen	0.32	0.33	2.66	
+mannequin-grip	0.29	0.29	3.49	
+mannequin-one-foot	0.29	0.29	2.21	
+peach-bruise	0.41	0.4	0.82	
+pin-pad	0.41	0.4	1.36	
+pulse-heart	0.5	0.52	6.35	
+ribbon	0.3	0.3	2.68	
+ripple-pad	0.32	0.33	2.93	
+skin-blister	0.37	0.36	0.61	yes
+skin-bump	0.38	0.37	1.58	yes
+skin-cracked	0.37	0.37	1.6	
+skin-red	0.39	0.39	1.0	
+skin-scab	0.43	0.4	0.62	
+skin-scaly	0.46	0.46	0.9	
+skin-spot	0.39	0.39	1.01	
+spirit-level	0.25	0.28	5.24	yes
+stairs-sofa	0.33	0.32	0.85	
+stopwatch	0.34	0.35	1.19	
+tingle-hand	0.26	0.27	0.59	
+tuning-fork	0.37	0.36	0.9	
+vax-card-full	0.7	0.71	1.3	
+vax-card-gaps	0.6	0.64	1.29	

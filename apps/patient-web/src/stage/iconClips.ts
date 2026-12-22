@@ -25,6 +25,16 @@ const CLIPS: Readonly<Record<string, IconClip>> = Object.fromEntries(
     "nausea", "nausea-face", "no-smoking", "pad", "peanuts", "pet-bowl", "pill-dial", "pillow", "plaster", "plate", "pregnancy-test",
     "ring", "rubbing-alcohol", "salad", "scale", "shirt", "shrimp", "sign-man", "sign-woman", "sneakers", "sofa", "softener",
     "speech-broken", "stairs", "stethoscope", "syringe", "tablets", "thermometer", "top", "vise", "vomiting",
+    // RB-69: the pictures of groups A, B and C (icon-coverage-2026-12-22.md)
+    "pulse-heart", "pin-pad", "dart-pad", "glass-shard", "mallet-pad", "deep-pad", "ripple-pad", "peach-bruise",
+    "balloon-tight", "tuning-fork", "ribbon", "mannequin-cane", "mannequin-fallen", "tingle-hand", "spirit-level",
+    "belly-glow", "liner-drop", "back-scratcher", "stairs-sofa", "heart-ecg", "heart-pillow", "mannequin-arm",
+    "mannequin-grip", "cal-today", "cal-few-days", "cal-week", "cal-two-weeks", "cal-month", "cal-year", "cal-one-dot",
+    "cal-month-few", "cal-week-few", "cal-every-day", "cal-dots-even", "cal-dots-scattered", "mannequin-one-foot",
+    "skin-cracked", "skin-blister", "skin-scaly", "skin-red", "skin-bump", "skin-spot", "skin-scab", "bolt",
+    "stopwatch", "hourglass", "clock-ring", "dial-low", "dial-mid", "dial-high", "lamp-blink", "lamp-steady",
+    "ecg-even", "ecg-uneven", "ecg-even-long", "ecg-uneven-long", "cup-clear", "cup-coloured", "caps-leaf",
+    "caps-wilted", "vax-card-full", "vax-card-gaps",
   ].map((n) => [n, {}]),
 );
 const AFTER: Readonly<Record<string, IconClip>> = { "glass-1": { after: "glass-1-after" } };

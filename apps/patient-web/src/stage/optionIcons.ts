@@ -172,6 +172,37 @@ const ICON_BY_ITEM: Readonly<Record<string, Readonly<Record<string, string>>>> =
   digestive_symptoms: { nausea: "nausea" },
   // child versions of the clay figure in the paediatric questions
   vomiting_diarrhoea: { kusma: "child-vomiting", ishal: "child-diarrhoea" },
+  // RB-69 (owner approval 2026-12-22, groups A, B and C of docs/review/icon-coverage-2026-12-22.md): the
+  // tiles of every question that showed a bead. Item-scoped, because several of these codes (surekli, normal,
+  // var, both) mean other things elsewhere. Families: pain qualities on one red clay pad, body positions on the
+  // wooden mannequin, times and counts on one tear-off calendar, skin on one round swatch.
+  pain_qualities: { zonklayici: "pulse-heart", batici: "pin-pad", saplanici: "dart-pad", keskin: "glass-shard", kunt: "mallet-pad", derin: "deep-pad", yayilan: "ripple-pad", hassasiyet: "peach-bruise", dolgunluk: "balloon-tight", sizlayici: "tuning-fork" },
+  headache_features: { throbbing: "pulse-heart" },
+  cp_character: { stabbing: "dart-pad" },
+  family_history: { cancer: "ribbon" },
+  fall_risk: { yurume_guclugu: "mannequin-cane", dusme_oykusu: "mannequin-fallen" },
+  cannot_bear_weight: { normal: "mannequin-stand", zor: "mannequin-cane", hic: "mannequin-one-foot" },
+  hyperglycaemia_symptoms: { karincalanma: "tingle-hand" },
+  aura_type: { his: "tingle-hand" },
+  ha_positional: { degismiyor: "spirit-level" },
+  gyn_visit_reason: { agri: "belly-glow", akinti: "liner-drop" },
+  skin_itch: { var: "back-scratcher" },
+  cp_trigger: { both: "stairs-sofa" },
+  heart_history: { rhythm: "heart-ecg", heart_failure: "heart-pillow" },
+  aggravating_activity_arm: { el_kol_hareket: "mannequin-arm", tutma: "mannequin-grip" },
+  onset_unit: { gun: "cal-today", hafta: "cal-week", ay: "cal-month", yil: "cal-year" },
+  weight_gain_period: { days_1_3: "cal-few-days", week_1: "cal-week", weeks_2_plus: "cal-two-weeks" },
+  headache_frequency: { first_time: "cal-one-dot", monthly: "cal-month-few", weekly: "cal-week-few", daily: "cal-every-day" },
+  periods_regular: { duzenli: "cal-dots-even", duzensiz: "cal-dots-scattered" },
+  skin_appearance: { kuru_catlak: "skin-cracked", su_toplamis: "skin-blister", pullu: "skin-scaly", kirmizi: "skin-red", kabarik: "skin-bump", duz_leke: "skin-spot", yara_kabuk: "skin-scab" },
+  cp_onset_speed: { birden_en_siddetli: "bolt", dakikalar_icinde: "stopwatch", yavas_yavas: "hourglass" },
+  ha_duration: { dakikalar: "stopwatch", saatler_gunler: "hourglass", surekli: "clock-ring" },
+  severity_verbal: { az: "dial-low", orta: "dial-mid", cok: "dial-high" },
+  pain_frequency: { aralikli: "lamp-blink", surekli: "lamp-steady" },
+  palpitation_pattern: { nobet_duzenli: "ecg-even", nobet_duzensiz: "ecg-uneven", surekli_duzenli: "ecg-even-long", surekli_duzensiz: "ecg-uneven-long" },
+  sputum: { clear: "cup-clear", coloured: "cup-coloured" },
+  antibiotic_course: { better: "caps-leaf", not_better: "caps-wilted" },
+  child_vaccines: { tam: "vax-card-full", eksik: "vax-card-gaps" },
 };
 
 /**

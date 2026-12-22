@@ -222,6 +222,8 @@ export const ru: Dict = {
     group: "Размер текста",
     // RB-68: DRAFT, awaiting sign-off (docs/review/rb68-strings.md); hidden until stage.icon_size_control is on.
     pictures: { group: "Размер картинок", smaller: "Мельче картинки", larger: "Крупнее картинки" },
+    // DRAFT, needs native review: the signed Turkish lines of owner decision 129 (text and pictures together).
+    both: { group: "Размер текста и картинок", smaller: "Уменьшить текст и картинки", larger: "Увеличить текст и картинки" },
   },
   // DRAFT — needs native review (RB-31).
   speechRate: {

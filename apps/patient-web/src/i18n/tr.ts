@@ -245,6 +245,8 @@ export const tr = {
     group: "Yazı boyutu",
     // RB-68: TASLAK, imza bekliyor (docs/review/rb68-strings.md); stage.icon_size_control açılana dek gösterilmez.
     pictures: { group: "Resim boyutu", smaller: "Resimleri küçült", larger: "Resimleri büyüt" },
+    // İmzalı (sahip kararı 129): yazı ile resimleri birlikte büyüten denetim; döşeme düzeni bunu kullanana dek boşta.
+    both: { group: "Yazı ve resim boyutu", smaller: "Yazıları ve resimleri küçültün", larger: "Yazıları ve resimleri büyütün" },
   },
   // Konuşma hızı (RB-31): beş kademe, en yavaştan en hızlıya; ortadaki varsayılan (1,2x).
   speechRate: {

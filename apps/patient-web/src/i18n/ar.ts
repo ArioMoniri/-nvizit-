@@ -218,6 +218,8 @@ export const ar: Dict = {
     group: "حجم النص",
     // RB-68: DRAFT, awaiting sign-off (docs/review/rb68-strings.md); hidden until stage.icon_size_control is on.
     pictures: { group: "حجم الصور", smaller: "تصغير الصور", larger: "تكبير الصور" },
+    // DRAFT, needs native review: the signed Turkish lines of owner decision 129 (text and pictures together).
+    both: { group: "حجم النص والصور", smaller: "تصغير النص والصور", larger: "تكبير النص والصور" },
   },
   // DRAFT — needs native review (RB-31).
   speechRate: {
