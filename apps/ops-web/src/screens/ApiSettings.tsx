@@ -1,5 +1,6 @@
 "use client";
-import { Button, InlineError, StatusBadge } from "@onvizit/ui";
+import { InlineError, StatusBadge } from "@onvizit/ui";
+import { Button } from "@/components/ui";
 import { fmtDateTime, fmtNumber } from "@onvizit/ui/format";
 import { useState, type FormEvent } from "react";
 import { DataCard } from "@/components/DataCard";
@@ -111,7 +112,7 @@ export function ApiSettingsScreen() {
                       <td>{p.updated_at ? fmtDateTime(p.updated_at) : "—"}</td>
                       <td>
                         <Button
-                          variant="ghost"
+                          variant="tertiary"
                           onClick={() => {
                             setMessage(null);
                             setEditing(p);
@@ -144,7 +145,7 @@ export function ApiSettingsScreen() {
             <Button type="submit" variant="primary" loading={sending}>
               Onaya gönder
             </Button>
-            <Button variant="ghost" onClick={() => setEditing(null)}>
+            <Button variant="tertiary" onClick={() => setEditing(null)}>
               Vazgeç
             </Button>
           </div>

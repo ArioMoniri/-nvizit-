@@ -118,7 +118,7 @@ export function PanelShell({ children, navigate = (href) => window.location.assi
         <div role="alert">
           <EmptyState compact icon="alert" title={t("app.sessionError.title")} description={t("app.sessionError.text")} />
         </div>
-        <button type="button" className="ov-btn ov-btn--primary ov-btn--md ops-primary" onClick={retry}>
+        <button type="button" className="ops-btn ops-btn--primary ops-btn--md" onClick={retry}>
           {t("app.retry")}
         </button>
       </main>
@@ -193,7 +193,7 @@ export function PanelShell({ children, navigate = (href) => window.location.assi
                 <span className="ops-logout__name">{info.username}</span>
                 <span className="ops-logout__role">{roleNames}</span>
               </span>
-              <button type="button" className="ops-logout__btn glass-pill glass-interactive" onClick={() => void signOut()} disabled={signingOut} aria-busy={signingOut}>
+              <button type="button" className="ops-btn ops-btn--secondary ops-btn--sm ops-logout__btn" onClick={() => void signOut()} disabled={signingOut} aria-busy={signingOut}>
                 {signingOut ? t("app.signingOut") : t("app.signOut")}
               </button>
             </div>
