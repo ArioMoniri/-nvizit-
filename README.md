@@ -79,23 +79,29 @@ That runs the same gates as CI except e2e, image scans and nightly jobs.
 
 ## Moving to the hospital's server (on-prem pod)
 
-One Linux x86-64 machine; no internet, Docker or PostgreSQL needed. Options and troubleshooting:
-`docs/ops/install.md`. `<v>` is the version, `<sha>` the media pack's hash.
+One Linux x86-64 machine; no internet, Docker or PostgreSQL needed. Run every command as root (a container
+often has no `sudo`; put `sudo` in front otherwise). Options and troubleshooting: `docs/ops/install.md`.
+`<v>` is the version.
 
-1. **Download** `onvizit-<v>-linux-x86_64.run` and its `.sha256` from the GitHub Release of `v<v>` (or the
-   `bundle` workflow's artifact for a main build), and the media pack `onvizit-media-<sha>.tar` with its
-   `.sha256` (voices and videos are not in git; making it: below). Copy all four to `/var/tmp` on the server.
-2. **Check:** `cd /var/tmp && sha256sum -c onvizit-<v>-linux-x86_64.run.sha256 onvizit-media-<sha>.tar.sha256`
-3. **Install:** `sudo sh onvizit-<v>-linux-x86_64.run --local-db --media onvizit-media-<sha>.tar`
-   It asks for the first admin's work alias, then prints the booth and admin panel links and a one-time
-   password. (`--local-db`: the bundled PostgreSQL; the hospital's own: `docs/ops/install.md`.)
+1. **Make the kit** on a computer signed in to GitHub (`gh`): `scripts/ops/move-kit.sh --bundle --to
+   <operator>@<server>` downloads the install file and the media pack (from the `v<v>` release, or the `bundle`
+   workflow of a main commit), checks them and copies one file, `onvizit-kit-<v>.tar`, to `/var/tmp` on the server.
+2. **Check and unpack:** `cd /var/tmp && sha256sum -c onvizit-kit-<v>.tar.sha256 && tar --no-same-owner -xf
+   onvizit-kit-<v>.tar`
+3. **Install:** `cd onvizit-kit-<v> && sh install.sh` (bundled PostgreSQL, voices and videos; the hospital's own
+   PostgreSQL: `docs/ops/install.md`); it prints the booth and admin panel links. Then
+   `onvizitctl admin create-first --username <alias>` prints a one-time password. Later kits: `sh install.sh --upgrade`.
 4. **Sign in** to the admin panel with that password; set a new one and the authenticator code.
 5. **Addresses:** *Ayarlar*: for speech-to-text, text-to-speech, the appointment service and the model, enter
    the address and key, press *Bağlantıyı dene*, then *Bunu kullan*.
 6. **Forms and ICD lists:** upload each department's examination form and the ICD-10 / ICD-11 lists.
-7. **Accept:** add the three test patients on *Test hastaları* (one per department), then
-   `sudo onvizitctl acceptance` prints a pass/fail table. Open the booth link on each kiosk in Chrome.
-8. **Find issues:** *Görüşme izleri* (admin role only) shows each conversation as an anonymised trace: the
+   Departments are learnt from the appointment lookups and routed on *Bölüm formları*.
+7. **Kiosks:** give the installer the address the kiosks type (`--public-booth-url`, `--public-admin-url`), trust
+   the kit's CA once per kiosk (`onvizitctl access ca`) and start Chrome with the kiosk flags:
+   `docs/handoff/kiosk-access.md` (with the SSH-tunnel fallback for a device that cannot reach the booth port).
+8. **Accept:** add the test patients on *Test hastaları* (one per department), then
+   `onvizitctl acceptance --identities <file>` prints a pass/fail table.
+9. **Find issues:** *Görüşme izleri* (admin role only) shows each conversation as an anonymised trace: the
    question asked, the patient's de-identified reply, how it was read, the model calls. Filters, the questions
    most often unread or re-asked, and a JSONL download; no link to the visit, kept 90 days (*Ayarlar*).
    *Gecikmeler* on the same page shows p50 / p95 per day for the model, clips, live speech and speech to text;
@@ -104,10 +110,10 @@ One Linux x86-64 machine; no internet, Docker or PostgreSQL needed. Options and 
 **After any container restart:** `/opt/onvizit/bin/onvizitctl boot` (owner decision 109; the services do not
 start on their own in a container without systemd).
 
-**Upgrade:** `sudo sh onvizit-<new>-linux-x86_64.run --upgrade` (add `--media <pack>` when the new version
-names another clip manifest). **Roll back:** `sudo /opt/onvizit/current/install.sh --rollback`.
-**Back up:** `sudo onvizitctl db backup`. **Voices or videos only:** `sudo onvizitctl media import - < <pack>`
-then `sudo onvizitctl restart`; the same pack again changes nothing.
+**Upgrade:** `sh install.sh --upgrade` from the new kit (or `sh onvizit-<new>-linux-x86_64.run --upgrade`, adding
+`--media <pack>` when the new version names another clip manifest). **Roll back:** `/opt/onvizit/current/install.sh --rollback`.
+**Back up:** `onvizitctl db backup`. **Voices or videos only:** `onvizitctl media import - < <pack>`
+then `onvizitctl restart`; the same pack again changes nothing.
 
 **Making the media pack** (once per clip manifest, on a machine with this checkout):
 
@@ -127,14 +133,15 @@ grows to hundreds of MB or more: `docs/ops/install.md`, *Voices and videos*).
 
 ## Models
 
-- Language model: `Qwen/Qwen3-30B-A3B-Instruct-2507` on vLLM with guided JSON decoding. It runs on a
-  Lambda Cloud GPU that starts when staff sign in and is terminated after 20 minutes idle.
-- Speech to text: ElevenLabs `scribe_v2_realtime`, Turkish.
-- Text to speech: ElevenLabs `eleven_multilingual_v2`. Every scripted sentence is rendered once and
-  cached by content hash; the booth never synthesises scripted text live. Every request, pre-rendered
-  or on demand, pins the same calm voice settings (stability 0.75, similarity 0.8, style 0, speaker
-  boost, speed 1.0, fixed seed; `ONVIZIT_TTS_*`), and a clip rendered with other settings is
-  re-rendered rather than reused.
+- **On the hospital's server** the bundle carries no model weights: Önvizit calls the language model,
+  speech-to-text and text-to-speech services the hospital already runs, entered in *Ayarlar*
+  (`docs/ops/install.md`, *Connecting the hospital's local services*).
+- **In the cloud flow** an open-weight instruction model runs on vLLM with guided JSON decoding, on a GPU that
+  starts when staff sign in and stops after 20 minutes idle; speech uses a hosted Turkish speech-to-text and
+  text-to-speech service.
+- Every scripted sentence is rendered once and cached by content hash; the booth never synthesises scripted
+  text live. Every request pins the same calm voice settings (`ONVIZIT_TTS_*`), and a clip rendered with
+  other settings is re-rendered rather than reused.
 
 Only anonymised text is sent to the model: names, protocol number, T.C. kimlik no, phone, e-mail,
 address and date of birth are removed first. See `docs/adr/0002-models.md`.
