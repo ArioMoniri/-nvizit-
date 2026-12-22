@@ -465,12 +465,16 @@ mid-sentence). `202 {"accepted": true}`; the take is stored after the answer.
 `GET /sessions/{id}/story` gives them as `sentences[].words`. With each kept take the api stores, in
 `research_word_timing`, the start and end of each word read (ms in the take): from `stt_words` matched to the
 sentence's words by their letters (`source: "stt"`; a word the STT missed is placed between its matched
-neighbours by its length), else the take's length shared out over the words by their length
-(`"proportional"`). For the booth's live highlight while a sentence is read,
+neighbours by its weight), else the take's length shared out over the words by their weight
+(`"proportional"`). A word's weight is its syllables (one per vowel, two per digit, at least one) and the pause
+after it (a comma one, the end of a sentence two). For the booth's reading guide while a sentence is read
+(RB-64b: `duration_ms` is the time the sentence takes at the patient's voice speed),
 `POST /api/v1/sessions/{id}/research/story-align` `{"story_sha256", "n", "duration_ms", "stt_words"?, "words_read"?}`
 answers `{"n", "source", "words_read", "words": [{"word_index", "start_ms", "end_ms"}]}` by the same rule and
 stores nothing; it needs `research.enabled` and the research line ticked on the consent screen
-(`403 consent_required` otherwise), `409 story_changed`, `422 chunk_unknown`.
+(`403 consent_required` otherwise), `409 story_changed`, `422 chunk_unknown`. While the story is read back to
+the patient, the booth lights the word the voice has reached by the clip's own position, the words shared out
+over the clip by the same weights (the speech service of section 7.1 answers with audio only, no word times).
 
 **Partial readings (RB-63).** A reading stopped mid-way keeps the takes sent so far. `research_reading` counts,
 per record: the story's sentences and words, the sentences and words read, the time taken, the pack code it

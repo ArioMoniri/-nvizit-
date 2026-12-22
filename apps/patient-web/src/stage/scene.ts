@@ -80,9 +80,9 @@ export function sceneClip(key: SceneClip, manifest: Manifest = MANIFEST): ClipIn
 }
 
 /**
- * RB-64 (word timings, built on its own branch): while the patient reads a sentence aloud, the api or the
- * on-prem STT may stream when each word was said. Coded against this shape only; with no source, or no
- * event yet, nothing is highlighted word by word (the sentence being read stays in ink, as before).
+ * RB-64 word timings: while the patient reads a sentence aloud at the table, a source sends when each word
+ * is reached (the reading guide of stage/readAlong.ts, from the api's `story-align`). With no source, or no
+ * event yet, nothing is highlighted word by word (the sentence being read stays marked, as before).
  * `word_index` counts the words of the sentence being read, split on white space, from 0.
  */
 export interface WordTiming {
@@ -92,11 +92,11 @@ export interface WordTiming {
 }
 
 export interface WordTimingSource {
-  /** Timings for the take of sentence `n`, as they come; the returned function stops them. */
-  subscribe(take: { sessionId: string; n: number }, on: (e: WordTiming) => void): () => void;
+  /** Timings for the take of sentence `n` (its text and the story's hash), as they come; the returned function stops them. */
+  subscribe(take: { sessionId: string; n: number; storySha256?: string; text?: string }, on: (e: WordTiming) => void): () => void;
 }
 
-/** No word timings (the default until RB-64 provides a source): no word is highlighted. */
+/** No word timings: no word is highlighted at the table. */
 export const NO_WORD_TIMINGS: WordTimingSource = { subscribe: () => () => undefined };
 
 /** How many words of the sentence have been read: one past the furthest word heard so far (0: none). */
@@ -106,8 +106,7 @@ export function wordsRead(events: readonly WordTiming[], words: number): number 
   return Math.min(n, words);
 }
 
-/** A sentence cut into its words for the word highlight (the same split the timings count by). */
-export const wordsOf = (text: string): string[] => text.split(/\s+/u).filter(Boolean);
+export { wordsOf } from "./readAlong";
 
 /**
  * The paper plane's three outlines, drawn in a 120 x 160 box with the same seven points each, so the
