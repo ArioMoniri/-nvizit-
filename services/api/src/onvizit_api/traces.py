@@ -24,6 +24,7 @@ import asyncio
 import hashlib
 import hmac
 import logging
+import re
 import uuid
 import weakref
 from collections.abc import Iterable, Mapping
@@ -35,7 +36,7 @@ from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from onvizit_api import audit
-from onvizit_api.anonymise import PLACEHOLDERS, anonymise
+from onvizit_api.anonymise import PLACEHOLDERS, anonymise, fold_tr
 from onvizit_api.canonical import sha256_hex, utcnow
 from onvizit_api.engine_adapter import department_code, triage_of
 from onvizit_api.models import ConversationTrace, ConversationTraceEvent, LineReport
@@ -84,10 +85,81 @@ _ANSWERS = ("premise_check_answered", "followup_answered", "closing_question_ans
 
 def deidentify(text: str, identifiers: Iterable[str] = ()) -> str:
     """``text`` as a trace keeps it: the cross-border anonymiser (the patient's own identifiers, names,
-    TC and other long numbers, phone numbers, e-mail and postal addresses, full dates) and an identity
-    number said in groups or digit by digit; at most :data:`TEXT_MAX` characters."""
+    TC and other long numbers, phone numbers, e-mail and postal addresses, full dates), an identity
+    number said in groups or digit by digit, and a third person's first name said in passing
+    (:func:`mask_names`); at most :data:`TEXT_MAX` characters."""
     out = identity_number.mask(anonymise(text, identifiers), PLACEHOLDERS["id"])
-    return out[:TEXT_MAX]
+    return mask_names(out)[:TEXT_MAX]
+
+
+# Sim review r28 R5: a third person's first name said in passing ("kızım Ayşe", "eşim Mehmet", "hemşire Ayşe
+# hanım", "Ali Bey'e sordum"). The anonymiser masks two capitalised words in a row and the patient's own
+# identifiers; a single name is found by its context. There is no name lexicon in the product, so a name is
+# a capitalised word right after a relative word or a title, or the word right before an honorific (any
+# case, except a role or a pronoun: "doktor bey", "hemşire hanım", "o hanım"). Folded words (``fold_tr``).
+_TOKEN = re.compile(r"[^\W\d_]+(?:['’][^\W\d_]+)?")
+#: A relative, possessed ("kızım", "eşimin", "annesi", "oğlumuz", "arkadaşıma").
+_KIN_POSSESSED = re.compile(
+    r"^(?:kiz|ogl|es|anne|baba|anneanne|babaanne|dede|nine|kardes|abla|abi|agabey|teyze|hala|amca|day"
+    r"|torun|yegen|kuzen|gelin|damad|nisanli|sevgili|arkadas|komsu|koca|kari|cocug|bebeg)"
+    r"(?:m|im|um|i|u|si|su|imiz|umuz|miz|muz)"
+    r"(?:nin|nun|in|un|e|a|ye|ya|i|u|yi|yu|de|da|den|dan|le|la|yle|yla)?$"
+)
+#: A title or role said before a name ("doktor Mehmet", "Dr. Ayşe", "hemşire Zeynep", "Sayın Ali").
+_TITLE = frozenset(
+    {"dr", "doktor", "doktorum", "hemsire", "hemsirem", "hoca", "hocam", "sayin", "ebe", "bay", "bayan"}
+)
+#: "Her name is" after a relative or a title ("eşimin adı Selin", "kızımın ismi Ece").
+_NAMED = frozenset({"adi", "ismi"})
+#: Honorifics said after a name ("Ayşe Hanım", "ali bey", "Fatma abla", "Hasan amca").
+_HONORIFIC = re.compile(
+    r"^(?:hanim|hanimefendi|bey|beyefendi|efendi|hoca|hocam|abla|abi|teyze|amca|dayi)(?:['’]\w+|\w{0,4})$"
+)
+#: Words before an honorific that are no name: a role, a pronoun, an article ("doktor bey", "o hanım").
+_NOT_NAME = frozenset(
+    {
+        "doktor", "dr", "hemsire", "hoca", "hocam", "ebe", "eczaci", "komsu", "komsumuz", "ev", "genc",
+        "yasli", "bir", "o", "bu", "su", "sayin", "kadin", "adam", "teyze", "amca", "abla", "abi", "hanim",
+        "bey", "ve", "ile", "de", "da", "ki", "ama", "nurse", "doctor", "gorevli", "kayit", "danisma",
+        "guvenlik",
+    }
+)  # fmt: skip
+
+
+def mask_names(text: str) -> str:
+    """Sim review r28 R5: ``text`` with a third person's first name said in passing replaced by the name
+    placeholder: a capitalised word right after a possessed relative word or a title ("kızım Ayşe", "eşim
+    Mehmet", "doktor Ali") or after their "adı" / "ismi" ("eşimin adı Selin"), and the word right before an
+    honorific ("Ayşe Hanım", "ali bey", "Mehmet Bey'e"; never a role or a pronoun: "doktor bey", "o hanım").
+    Clinical words are kept: a drug's brand name ("Coumadin") is never masked without such a context."""
+    tokens = list(_TOKEN.finditer(text))
+    folded = [fold_tr(m.group()).split("'")[0].split("’")[0] for m in tokens]
+    spans: list[tuple[int, int]] = []
+
+    def person(j: int) -> bool:
+        return j >= 0 and (_KIN_POSSESSED.match(folded[j]) is not None or folded[j] in _TITLE)
+
+    for k, m in enumerate(tokens):
+        gap = text[tokens[k - 1].end() : m.start()].strip() if k > 0 else None
+        if (
+            m.group()[0].isupper()
+            and (gap == "" or (gap == "." and folded[k - 1] == "dr"))  # never across a full stop but "Dr."
+            # "kızım Ayşe", "doktor Ali"; "eşimin adı Selin" (a relative's or a titled person's name)
+            and (person(k - 1) or (folded[k - 1] in _NAMED and person(k - 2)))
+        ):
+            spans.append((m.start(), m.end()))
+        elif (
+            k + 1 < len(tokens)
+            and _HONORIFIC.match(fold_tr(tokens[k + 1].group()))
+            and text[m.end() : tokens[k + 1].start()].strip() == ""
+            and folded[k] not in _NOT_NAME
+            and not _KIN_POSSESSED.match(folded[k])
+            and (m.group()[0].isupper() or folded[k + 1].startswith(("hanim", "bey", "efendi")))
+        ):
+            spans.append((m.start(), m.end()))
+    for start, end in reversed(spans):
+        text = f"{text[:start]}{PLACEHOLDERS['name']}{text[end:]}"
+    return text
 
 
 async def enabled(svc: BoothService) -> bool:

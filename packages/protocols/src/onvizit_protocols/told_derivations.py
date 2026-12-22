@@ -19,6 +19,12 @@ classes the API passes from the signed lexicon) states a diabetes. Each is a pen
 patient checks at the end (P2). ``chronic_conditions ⇒ chronic_illness`` (the review's m1) is not
 here: the clinical owner kept the general long-term-illness question asked after the department list
 (decision table E8, 2026-12-11); it needs a clinical sign-off.
+
+Sim review r28 R1 (owner decision 117, "a triage input is never covered"): a derivation never fills an item a
+RED or YELLOW rule of the pack reads (:func:`triage_inputs`): a severity of 7 copied into the 0-10 pain
+score kept uroloji's ``y_uncontrolled_colic`` from ever seeing the patient's own 9. The only way such an item
+gets an implied fact is a signed decision-table ``implies`` row that names the same source and item
+(``signed``: the API passes the department table's pairs); the code tables here are not signed text.
 """
 
 from __future__ import annotations
@@ -37,6 +43,7 @@ __all__ = [
     "same_site",
     "site_covers",
     "told_derivations",
+    "triage_inputs",
 ]
 
 #: ``pain_sites`` options that name exactly one ``pain_location`` option (ortopedi).
@@ -83,6 +90,22 @@ FEVER_FROM_C = 38.0
 _SPECIAL = frozenset({"unknown", "not_understood"})
 
 
+_TRIAGE_INPUTS: dict[str, frozenset[str]] = {}
+
+
+def triage_inputs(pack: CompiledPack) -> frozenset[str]:
+    """Sim review r28 R1: the items a RED or YELLOW rule of ``pack`` reads, from the signed rules themselves
+    (cached per pack hash). No code derivation fills one (decision 117)."""
+    cached = _TRIAGE_INPUTS.get(pack.hash)
+    if cached is None:
+        from .engine import _predicate_items
+
+        rules = [*pack.red_rules, *pack.yellow_rules]
+        cached = frozenset(i for r in rules for i in _predicate_items(r.when) if i in pack.items)
+        _TRIAGE_INPUTS[pack.hash] = cached
+    return cached
+
+
 def _value(answer: Any) -> Any:
     return answer.get("value") if isinstance(answer, Mapping) else answer
 
@@ -109,13 +132,16 @@ def told_derivations(
     state: Any,
     medicine_classes: Mapping[str, Collection[str]] | None = None,
     location_side: str | None = None,
+    signed: Collection[tuple[str, str]] = (),
 ) -> list[tuple[str, Any, str]]:
     """``[(item, value, source item)]`` the API writes as pending implied facts. ``state`` is an
     :class:`~onvizit_protocols.engine.EngineState` (or its plain form). A free-text value is the
     signed label of the item it names (the API vaults it like any free text). ``medicine_classes``:
     ``{medicine item: drug classes}`` of the medicines the patient told or answered (the API reads
     them with the signed lexicon; the log stays the record, P15). ``location_side``: ``sag`` or ``sol``
-    when the patient's words gave the pain's site exactly one side (sim review r13 m4)."""
+    when the patient's words gave the pain's site exactly one side (sim review r13 m4). ``signed``:
+    ``(source, item)`` pairs a signed decision-table ``implies`` row names; only those may fill an item a
+    triage rule reads (sim review r28 R1)."""
     if (
         _field(state, "red") is not None
         or _field(state, "final_check")
@@ -156,6 +182,8 @@ def told_derivations(
         return None if isinstance(value, str) and value in _SPECIAL else value
 
     out: list[tuple[str, Any, str]] = []
+    triage = triage_inputs(pack)
+    allowed = set(signed)
 
     def imply(item_id: str, value: Any, source: str) -> None:
         item = pack.items.get(item_id)
@@ -163,6 +191,8 @@ def told_derivations(
             item is None
             or item.red_flag
             or item.derived_from is not None
+            # Sim review r28 R1: a triage input is asked, never filled by a code derivation (decision 117).
+            or (item_id in triage and (source, item_id) not in allowed)
             or item_id not in active
             or item_id in taken
             or any(i == item_id for i, _, _ in out)

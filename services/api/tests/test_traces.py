@@ -289,3 +289,41 @@ async def test_the_operator_lists_filters_opens_and_exports_traces(app_factory, 
     async with aclosing(viewer):
         for path in ("/admin/v1/traces", "/admin/v1/traces/summary", f"/admin/v1/traces/{red}"):
             assert (await viewer.get(path)).status_code == 403, path
+
+
+# Sim review r28 R5: a third person's first name said in passing (synthetic names only).
+@pytest.mark.parametrize(
+    ("text", "gone", "kept"),
+    [
+        ("kızım Ayşe de geldi, onun da ateşi var", "Ayşe", "onun da ateşi var"),
+        ("eşim Mehmet ilaçlarımı biliyor", "Mehmet", "ilaçlarımı biliyor"),
+        ("Ayşe Hanım tansiyonumu ölçtü", "Ayşe", "tansiyonumu ölçtü"),
+        ("Ali Bey'e sordum", "Ali", "sordum"),
+        ("hemşire Zeynep hanım tansiyonumu ölçtü", "Zeynep", "tansiyonumu ölçtü"),
+        ("komşumuz ayşe hanım getirdi", "ayşe", "getirdi"),
+        ("doktor Selim baktı", "Selim", "baktı"),
+        ("Dr. Ahmet'e gittim", "Ahmet", "gittim"),
+        ("eşimin adı Selin, o da biliyor", "Selin", "o da biliyor"),
+        ("annem Fatma teyze ile geldim", "Fatma", "ile geldim"),
+    ],
+)
+def test_deidentify_masks_a_third_persons_first_name_after_kin_titles_and_before_honorifics(
+    text: str, gone: str, kept: str
+) -> None:
+    out = traces.deidentify(text)
+    assert gone not in out and kept in out, out
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Coumadin kullanıyorum, kızım ateşi var dedi",  # a brand name, a relative with no name
+        "doktor bey dedi ki ağrı geçer",  # a role before an honorific
+        "o hanım söyledi",
+        "Kızım. Ateşi var",  # never across a full stop
+        "ilacın adı Coumadin",  # "adı" after a thing, not a person
+    ],
+)
+def test_deidentify_keeps_clinical_words_roles_and_brands(text: str) -> None:
+    out = traces.deidentify(text)
+    assert "[AD]" not in out, out
