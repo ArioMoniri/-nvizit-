@@ -26,6 +26,7 @@ __all__ = [
     "composed_value",
     "condition_list_shown",
     "item_status",
+    "readback_gaps",
     "readback_text",
     "render_value",
     "told_from_pending",
@@ -295,6 +296,37 @@ def _shown_items(
 ) -> list[str]:
     shown = set(active) | set(answers) | set(skipped) | set(told)
     return [i for i in pack.item_order if i in shown]
+
+
+def readback_gaps(language: str) -> list[str]:
+    """The signed read-back template lines (patient voice) with no wording in ``language``: what its read-back
+    could not say in the patient's own language. Empty for a language the read-back covers whole. Nothing
+    falls back to Turkish: the startup gate refuses a booth language with a gap
+    (``onvizit_api.languages.check_startup``)."""
+    from . import story
+
+    tables: dict[str, Mapping[str, Any]] = {
+        "story.TEMPLATES.patient": story.TEMPLATES["patient"],
+        "story.CHILD_TEMPLATES.patient": story.CHILD_TEMPLATES["patient"],
+        "story.AGO": story.AGO,
+        "story.MED_LABELS": story.MED_LABELS,
+        "story.MED_CLAUSES": story.MED_CLAUSES,
+        "story._AND": story._AND,
+        "summary.YES_NO_TEXT": YES_NO_TEXT,
+        "summary.NOT_ASKED": NOT_ASKED,
+        "summary.SKIPPED_TEXT": SKIPPED_TEXT,
+        "summary.TOLD_PATIENT_TEXT": TOLD_PATIENT_TEXT,
+        "summary._WEEKS_DAYS": _WEEKS_DAYS,
+        "summary._BMI": _BMI,
+    }
+    gaps: list[str] = []
+    for name, by_language in tables.items():
+        turkish, own = by_language.get("tr"), by_language.get(language)
+        if own is None:
+            gaps.append(f"{name}: no {language} wording")
+        elif isinstance(turkish, Mapping) and isinstance(own, Mapping):
+            gaps += [f"{name}.{key}: no {language} wording" for key in sorted(set(turkish) - set(own))]
+    return gaps
 
 
 def build_patient_summary(

@@ -296,6 +296,12 @@ EXTRAS_SCHEMA: dict[str, Any] = {
                 "story_sha256": {
                     "oneOf": [{"type": "null"}, {"type": "string", "pattern": "^[0-9a-f]{64}$"}]
                 },
+                # The language of the story the patient read and approved (the session's), the hash of
+                # the Turkish text written for the doctor from the same facts (the note's "Öykü"), and
+                # the facts the story states (each one the note states too, with the same polarity).
+                "language": {"enum": ["tr", "en", "ar", "ru"]},
+                "note_sha256": {"oneOf": [{"type": "null"}, {"type": "string", "pattern": "^[0-9a-f]{64}$"}]},
+                "fact_ids": {"type": "array", "items": {"type": "string", "minLength": 1}},
             },
         },
         "used_previous_context": {"type": "boolean"},

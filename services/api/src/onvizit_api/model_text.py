@@ -274,23 +274,31 @@ async def note_and_story(
     identifiers: list[str],
     *,
     judge_votes: int = 1,
+    story_language: str = "tr",
 ) -> dict[str, dict[str, Any]]:
     """``{"note": ..., "story": ...}`` for the confirmed facts of ``sheets`` (the staff-voice sheet
-    under ``"note"``, the patient-voice sheet under ``"story"``). Never raises for a model failure."""
+    under ``"note"``, the patient-voice sheet under ``"story"``). Never raises for a model failure.
+
+    A story in another language than Turkish (``story_language``, the session's) is always the signed
+    template lines in that language (the packs' signed translations): the model lanes and their checks
+    read Turkish, so only the doctor's note (Turkish) is asked of a model then."""
     keys = {kind: text_key(kind, sheets[kind]) for kind in KINDS}
     stored = {kind: await store.get(session_id, keys[kind]) for kind in KINDS}
     if all(v is not None for v in stored.values()):
         return {kind: value for kind, value in stored.items() if value is not None}
 
+    asked = KINDS if story_language == "tr" else ("note",)
+    lanes = {"note": client.note, "story": client.story}
     results = await asyncio.gather(
-        client.note(session_id, sheets["note"], identifiers, judge_votes=judge_votes),
-        client.story(session_id, sheets["story"], identifiers, judge_votes=judge_votes),
+        *(lanes[kind](session_id, sheets[kind], identifiers, judge_votes=judge_votes) for kind in asked)
     )
     texts = {
         kind: result.body
-        for kind, result in zip(KINDS, results, strict=True)
+        for kind, result in zip(asked, results, strict=True)
         if result.ok and usable(kind, result.body, sheets[kind])
     }
+    if story_language != "tr":
+        texts["story"] = local_template("story", sheets["story"], identifiers)
     if len(texts) < len(KINDS) or not _agree(texts, sheets):
         # One text did not arrive or does not hold, or the two disagree on what was confirmed:
         # both are the signed templates.

@@ -6820,7 +6820,10 @@ class BoothService:
             raise conflict("document_changed", "Özet değişti. Lütfen yeniden kontrol edin.")
         before = triage_of(loaded.state), get(loaded.state, "screen")
         await self.append(
-            db, loaded, "summary_approved", {"section_ids": section_ids, "document_hash": document_hash}
+            db,
+            loaded,
+            "summary_approved",
+            {"section_ids": section_ids, "document_hash": document_hash, "language": current["language"]},
         )
         return await self.finish(db, loaded, *before)
 

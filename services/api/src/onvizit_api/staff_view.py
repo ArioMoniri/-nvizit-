@@ -23,6 +23,7 @@ from onvizit_protocols.narrative_fill import (
     concerns_from_narrative,
     is_medicine_item,
 )
+from onvizit_protocols.previsit import own_language_row
 from onvizit_protocols.red_detail import red_detail
 from onvizit_protocols.staff_lines import staff_lines_tr, told_for_lines
 from onvizit_protocols.story import TEMPLATES as STORY_TEMPLATES
@@ -223,6 +224,18 @@ async def staff_summary(svc: BoothService, db: AsyncSession, loaded: Loaded) -> 
                 # the neutral label stands in (doctor panel 1).
                 item["site_words_tr"] = said
                 item["value_tr"] = f"{item.get('value_tr')} ({note_label}: {said})"
+    if svc.language_of(loaded) != "tr":
+        # A session not held in Turkish: Turkish labels and coded answers, and the patient's own free-text
+        # words as said, marked "(hastanın kendi dilinde)" as in the pre-visit note.
+        dept = department_code(loaded.state)
+        kinds = (
+            {str(s["item_id"]): s.get("kind") for s in catalogue(svc.s.registry, dept, [])} if dept else {}
+        )
+        for section in out["sections"]:
+            section["items"] = [
+                own_language_row(kinds.get(str(item.get("item_id"))), item)
+                for item in section.get("items") or []
+            ]
     return out
 
 

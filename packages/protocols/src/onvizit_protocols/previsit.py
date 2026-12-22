@@ -33,6 +33,7 @@ from .summary import build_patient_summary
 from .triage import evaluate_predicate, matched_items
 
 __all__ = [
+    "OWN_LANGUAGE_TR",
     "Inputs",
     "Sheets",
     "build_inputs",
@@ -40,6 +41,7 @@ __all__ = [
     "diagnosis_entries",
     "icd_problems",
     "important",
+    "own_language_row",
     "problems",
     "red_sources",
     "sheets",
@@ -116,16 +118,41 @@ def sheets(
     note sheet never sees it: the examination form is Turkish, so its labels, option texts and
     template sentences are always the Turkish pack's."""
     active = list(active)
+    language = localized.language if localized is not None else "tr"
     staff = _rows(pack, answers, active, skipped, voice="staff", localized=None, told=told, lists=lists)
+    if language != "tr":
+        kinds = {item_id: item.kind for item_id, item in pack.items.items()}
+        staff = [own_language_row(kinds.get(str(row.get("item_id"))), row) for row in staff]
     patient = _rows(
         pack, answers, active, skipped, voice="patient", localized=localized, told=None, lists=lists
     )
-    language = localized.language if localized is not None else "tr"
     return Sheets(
         note=fact_sheet(pack, staff, answers, "tr", voice="staff", lists=lists),
         story=fact_sheet(pack, patient, answers, language, voice="patient", localized=localized, lists=lists),
         rows=staff,
     )
+
+
+#: The doctor's mark after a patient's own free-text words in a session not held in Turkish: the words
+#: are kept as said, never machine-translated into the note.
+OWN_LANGUAGE_TR = "hastanın kendi dilinde"
+
+
+def own_language_row(kind: str | None, row: Mapping[str, Any]) -> dict[str, Any]:
+    """``row`` of the staff summary (an item of ``kind``) with the doctor's mark after the patient's own
+    words: an answered free-text item of a session in another language reads "<words> (hastanın kendi
+    dilinde)". Labels, coded answers and numbers are the Turkish pack's already and are left as they are."""
+    out = dict(row)
+    value = row.get("value_tr")
+    if (
+        kind == "free_text"
+        and row.get("status") == "answered"
+        and isinstance(value, str)
+        and value.strip()
+        and not value.endswith(f"({OWN_LANGUAGE_TR})")
+    ):
+        out["value_tr"] = f"{value} ({OWN_LANGUAGE_TR})"
+    return out
 
 
 @dataclass(frozen=True)
@@ -279,6 +306,8 @@ def content(
     note: Mapping[str, Any] | None = None,
     story_sha256: str | None = None,
     approved_at: datetime | None = None,
+    note_sha256: str | None = None,
+    story_fact_ids: Iterable[str] = (),
     respondent: str = "patient",
     used_previous_context: bool = False,
     followups: Sequence[Mapping[str, Any]] = (),
@@ -328,6 +357,11 @@ def content(
             "story_approved": approved_at is not None,
             "approved_at": approved_at.isoformat() if approved_at is not None else None,
             "story_sha256": story_sha256,
+            # The patient approves the story in their own language; the doctor reads the Turkish note
+            # written from the same confirmed facts (model_text.note_and_story makes the two agree).
+            "language": language,
+            "note_sha256": note_sha256,
+            "fact_ids": sorted(set(story_fact_ids)),
         },
         "used_previous_context": used_previous_context,
         "written_at": written_at.isoformat(),

@@ -73,6 +73,10 @@ async def propose(
 
     if previsit_flow.flow_of(loaded) != previsit_flow.FLOW or svc.s.previsit is None:
         return False
+    if svc.language_of(loaded) != "tr":
+        # The follow-up lane writes a Turkish question and its guard reads Turkish: a visit in another
+        # language gets the signed questions only, never a Turkish line it cannot read.
+        return False
     if not isinstance(said, str) or not said.strip() or pending(loaded) is not None or is_followup(item_id):
         return False
     v = (await settings_store.snapshot(db)).values

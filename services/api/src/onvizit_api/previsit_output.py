@@ -132,6 +132,8 @@ def build(
         note=note.get("note"),
         story_sha256=str(story["story_sha256"]),
         approved_at=approved_at,
+        note_sha256=str(note["oyku_sha256"]) if note.get("oyku_sha256") else None,
+        story_fact_ids=[str(i) for sentence in story.get("sentences") or () for i in sentence["fact_ids"]],
         respondent=respondent,
         used_previous_context=used_previous_context,
         followups=followups,
