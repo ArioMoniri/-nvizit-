@@ -64,6 +64,25 @@ export const sizedRows = (cols: number): number => Math.ceil(4 / Math.max(1, col
  */
 export const cardCap = (refRoom: number, gap: number, rows = 2, reserve = 0): number => Math.max(0, (refRoom - reserve - (rows - 1) * gap) / Math.max(1, rows));
 
+/** The text's factor per size step (stage.css --tz). */
+export const STEP_TZ = [1, 1.15, 1.3] as const;
+
+/**
+ * The picture area per size step, never smaller at a larger step (the owner: the patient makes the pictures AND the
+ * text bigger). `fit[t]` is what step t gives with her figure as designed, `most[t]` with her figure at its smallest
+ * (she gives way first, only at a larger step). Each step takes the most it can that every larger step can still
+ * match: the normal step keeps her figure, a larger one asks her to give way only for what it needs.
+ */
+export function stepWells(fit: readonly number[], most: readonly number[]): number[] {
+  const out: number[] = [];
+  for (let t = 0; t < fit.length; t += 1) {
+    const ahead = Math.min(...most.slice(t + 1), Infinity);
+    const own = t === 0 ? fit[0]! : Math.max(out[t - 1]!, fit[t]!);
+    out.push(Math.min(own, ahead, t === 0 ? Infinity : most[t]!));
+  }
+  return out;
+}
+
 /**
  * The picture area's share (`--pf`) that brings a card of natural height `card` (its picture area `well` tall at
  * share 1) down to `cap`, never under `floor` nor a well of `minWell`; 1 when it already fits. Rounded down to

@@ -6,7 +6,7 @@ import type { Lang } from "@/i18n";
 import { useIconLevel, useTextLevel } from "@/lib/textSize";
 import { CheckBadge, Glyph, Ico, glyphFor } from "./icons";
 import { ICON_BOX } from "./iconBoxes";
-import { cardCap, columnsFor, fitPicture, initialOf, pictureFloor, pictureShare, rowsBox, sizedRows, wholeRows } from "./optionFit";
+import { PICTURE_STEP, STEP_TZ, cardCap, columnsFor, fitPicture, initialOf, pictureFloor, pictureShare, rowsBox, sizedRows, stepWells, wholeRows } from "./optionFit";
 import { motionFor, playMotion } from "./iconMotion";
 import { CLIP_MS, clipSrc, iconClip } from "./iconClips";
 import { iconSrc, optionIcon } from "./optionIcons";
@@ -334,7 +334,8 @@ function measureFit(sc: HTMLDivElement | null, g: HTMLDivElement | null, foot: H
   const givenRef = parseFloat(own.getPropertyValue("--opt-ref"));
   const ref = Number.isFinite(givenRef) && givenRef > 0 ? givenRef : room;
   const width = Math.round(g.clientWidth);
-  const stamp = `${p.key}/${landscape}/${width}/${Math.round(room)}/${Math.round(ref)}`;
+  const steps = [0, 1, 2].map((n) => `${own.getPropertyValue(`--opt-ref${n}`)}:${own.getPropertyValue(`--opt-free${n}`)}`).join(",");
+  const stamp = `${p.key}/${landscape}/${width}/${Math.round(room)}/${Math.round(ref)}/${steps}`;
   if (stamp === since) return null;
   g.dataset.fit = "";
   sc.style.maxHeight = "none";
@@ -360,16 +361,14 @@ function measureFit(sc: HTMLDivElement | null, g: HTMLDivElement | null, foot: H
     setLbs(lbs);
   }
   const brk = labels.some(wide);
-  // the screen's card: the tallest that shows two whole rows in the reference room (cardCap), the pictures giving
-  // way where the designed card is taller; then, for a question longer than the reference, four answers or fewer
-  // still all shown (the pictures give way further, pictureFloor); else whole rows only, with the bar
+  // the screen's card (below), then, for a question longer than the reference, four answers or fewer still all
+  // shown (the pictures give way further, pictureFloor); else whole rows only, with the bar
   const gap = parseFloat(getComputedStyle(g).rowGap) || 0;
   const pad = (parseFloat(own.paddingTop) || 0) + (parseFloat(own.paddingBottom) || 0);
   const inner = sc.parentElement?.parentElement;
   const dockGap = inner ? parseFloat(getComputedStyle(inner).rowGap) || 0 : 0;
   const keys = foot ? foot.offsetHeight + dockGap : 0;
   const avail = room - keys - pad;
-  const refAvail = ref - keys - pad;
   // the bar under the box (tiles.css .sg-more: its height and its gap)
   const bar = 2.75 * rem * tz + 0.5 * rem;
   const first = () => g.firstElementChild as HTMLElement | null;
@@ -379,14 +378,56 @@ function measureFit(sc: HTMLDivElement | null, g: HTMLDivElement | null, foot: H
     return { all: g.offsetHeight, card: first()?.offsetHeight ?? 0 };
   };
   let at = cardAt(1);
-  const w1 = wellOf();
-  const well1 = w1?.offsetHeight ?? 0;
+  const well1 = wellOf()?.offsetHeight ?? 0;
   const minWell = 3 * rem; // tiles.css .sg-well min-height
-  // four answers in the reference room (one row beside her in landscape, with the bar's room under it; two rows in
-  // portrait), and a picture area never taller than wide
-  const sized = sizedRows(cols);
-  const square = w1 ? at.card - well1 + w1.clientWidth : Infinity;
-  let pf = pictureShare(at.card, well1, Math.min(square, cardCap(refAvail, gap, sized, sized === 1 ? bar : 0)), 0, minWell);
+  // The picture area this step can have, and every larger step: four answers (sizedRows) in that step's reference
+  // room (useStageLayout.ts --opt-ref0..2), the area never taller than wide nor taller than designed. The cards'
+  // own measures at this step give the others: the names' room and the keys grow with the step's text factor, the
+  // columns come from columnsFor. A larger step never shows a smaller picture (stepWells): the normal step comes
+  // down to what the larger ones can match, and a larger one asks her figure to give way first (--opt-give).
+  const s = Math.max(0, STEP_TZ.findIndex((z) => Math.abs(z - tz) < 0.01));
+  const px = (v: string) => parseFloat(own.getPropertyValue(v));
+  const colGap = parseFloat(getComputedStyle(g).columnGap) || 0;
+  const gridW = g.clientWidth;
+  const nameRoom = (z: number) => 1.0625 * z * rem * 1.06 * 1.12 * 1.2 * 2; // tiles.css .sg-lb min-height
+  const keyRoom = (z: number) => Math.max(3.5, 3 * z) * rem; // tiles.css .sg-optfoot keys
+  const overhead = at.card - well1;
+  const refAt = (t: number) => {
+    const r = px(`--opt-ref${t}`);
+    return Number.isFinite(r) && r > 0 ? r : t === s ? ref : NaN;
+  };
+  const free = (t: number) => Math.max(0, px(`--opt-free${t}`) || 0);
+  const wellAt = (t: number, give: number) => {
+    const z = STEP_TZ[t]!;
+    const r = refAt(t);
+    const c = columnsFor(landscape, gridW, rem, z);
+    const rowsT = sizedRows(c);
+    const wide = (gridW - (c - 1) * colGap) / c - 1.2 * rem;
+    const designed = (well1 / PICTURE_STEP[s]!) * PICTURE_STEP[t]!;
+    if (!Number.isFinite(r)) return Math.min(wide, designed);
+    const avail = r + give - (keys - keyRoom(tz) + keyRoom(z)) - pad;
+    const cap = cardCap(avail, gap, rowsT, rowsT === 1 ? (2.75 * z + 0.5) * rem : 0) - (overhead - nameRoom(tz) + nameRoom(z));
+    return Math.min(cap, wide, designed);
+  };
+  // another step's area is foreseen from this one's measures: a few pixels kept in hand for its rounding, below
+  // for a larger step and more the further it is (so a step stays under every larger one however each foresees
+  // the others), above for a smaller one (this one stays over it)
+  const all = STEP_TZ.map((_, t) => t);
+  const hand = (t: number) => (t > s ? -3 - 3 * (t - s) : t < s ? 4 : 0);
+  const wells = stepWells(
+    all.map((t) => wellAt(t, 0) + hand(t)),
+    all.map((t) => wellAt(t, free(t)) + hand(t)),
+  );
+  const want = wells[s]!;
+  // what her figure gives at this step: just enough for the rows to reach the step's picture
+  const short = want - wellAt(s, 0);
+  const giveNow = short > 0.5 ? Math.min(free(s), Math.ceil(short * sizedRows(cols))) : 0;
+  const stage = sc.closest<HTMLElement>(".stg");
+  if (stage && Math.round(parseFloat(stage.style.getPropertyValue("--opt-give")) || 0) !== giveNow) {
+    stage.style.setProperty("--opt-give", `${giveNow}px`);
+    stage.dispatchEvent(new Event("sg:give"));
+  }
+  let pf = well1 > 0 ? Math.max(Math.min(1, minWell / well1), Math.min(1, Math.floor((want / well1) * 2000) / 2000)) : 1;
   at = cardAt(pf);
   const rows = Math.ceil(p.count / Math.max(1, cols));
   if (at.all > avail + 1 && at.card > 0 && pictureFloor(p.count) < 1) {

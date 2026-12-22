@@ -5,6 +5,8 @@ import { captionRoom, crossesBody, crossesHer, figureReserve, placeMascot, type 
 
 /** Her figure's height over the answer cards, as a share of the screen's, per size step (RB-68 round 11). */
 const FIGURE_SHARE = [0.12, 0.11, 0.1] as const;
+/** The text's factor per size step (stage.css --tz). */
+const STEP_TZ = [1, 1.15, 1.3] as const;
 
 const union = (a: Box | null, b: Box): Box => (a ? { left: Math.min(a.left, b.left), top: Math.min(a.top, b.top), right: Math.max(a.right, b.right), bottom: Math.max(a.bottom, b.bottom) } : b);
 
@@ -25,7 +27,7 @@ export function useStageLayout(character: "host" | "colleague", key: string): Re
   const measure = useRef<() => void>(() => undefined);
   const lastHair = useRef<number | null>(null);
   const lastRoom = useRef<number | null>(null);
-  const lastRef = useRef<number | null>(null);
+  const lastRef = useRef<string | null>(null);
 
   useEffect(() => {
     const el = root.current;
@@ -102,7 +104,11 @@ export function useStageLayout(character: "host" | "colleague", key: string): Re
         let top = ceiling;
         // The same room for a question of the reference height (a lead line and two lines of the question, the
         // probe .sg-sayref): the cards take their one size per screen and step from it, whatever this question's length.
-        let refTop = bandCeiling;
+        // It is given for every size step (--opt-ref0..2, the reference question scaled by the step), so the cards
+        // can keep their pictures no smaller at a larger step (Dock.tsx); --opt-free0..2 is how far her figure may
+        // still give way at that step (down to her smallest whole figure), and --opt-give what the cards ask of it now.
+        const step = Math.max(0, Math.min(2, Number(el.dataset.tz) || 0));
+        let refTops: number[] = [0, 1, 2].map(() => bandCeiling);
         if (say) {
           const s0 = box(say);
           const turn = say.querySelector<HTMLElement>(".sg-say__turn");
@@ -110,20 +116,30 @@ export function useStageLayout(character: "host" | "colleague", key: string): Re
           const ref = el.querySelector<HTMLElement>(".sg-sayref")?.offsetHeight ?? natural;
           if (d.left < s0.right && d.right > s0.left) {
             top = Math.max(top, s0.top + natural + 1.25 * rem);
-            refTop = Math.max(refTop, s0.top + ref + 1.25 * rem);
+            // the probe is a lead line's margin (0.9 rem) and lines that grow with the step
+            const lines = Math.max(0, ref - 0.9 * rem) / STEP_TZ[step]!;
+            refTops = STEP_TZ.map((z) => Math.max(bandCeiling, s0.top + 0.9 * rem + lines * z + 1.25 * rem));
           }
         }
         const under = crossesBody(rest, anchors, d.left, d.right);
-        const step = Math.max(0, Math.min(2, Number(el.dataset.tz) || 0));
-        const figure = under ? Math.max(figureReserve(anchors), FIGURE_SHARE[step]! * H) : 0;
-        const room = Math.max(120, Math.floor(d.bottom - top - pads - figure));
-        const refRoom = Math.max(120, Math.floor(d.bottom - refTop - pads - figure));
+        const least = under ? figureReserve(anchors) : 0;
+        const figures = FIGURE_SHARE.map((share) => (under ? Math.max(least, share * H) : 0));
+        const give = Math.max(0, Math.min(figures[step]! - least, parseFloat(el.style.getPropertyValue("--opt-give")) || 0));
+        const figure = figures[step]! - give;
+        // The tray stands at the reference question's room while her words fit it, so it does not move while they come
+        // in (a lead line, then the question): the cards and she keep still; a longer question takes room from it.
+        const room = Math.max(120, Math.floor(d.bottom - Math.max(top, refTops[step]!) - pads - figure));
+        const refs = refTops.map((t, n) => Math.max(120, Math.floor(d.bottom - t - pads - figures[n]!)));
+        const refRoom = refs[step]!;
         inner.style.minHeight = `${room + pads}px`;
-        if (room !== lastRoom.current || refRoom !== lastRef.current) {
+        const stamp = `${refs.join(",")}/${figures.map((f) => Math.floor(f - least)).join(",")}`;
+        if (room !== lastRoom.current || stamp !== lastRef.current) {
           lastRoom.current = room;
-          lastRef.current = refRoom;
+          lastRef.current = stamp;
           el.style.setProperty("--opt-room", `${room}px`);
           el.style.setProperty("--opt-ref", `${refRoom}px`);
+          refs.forEach((r, n) => el.style.setProperty(`--opt-ref${n}`, `${r}px`));
+          figures.forEach((f, n) => el.style.setProperty(`--opt-free${n}`, `${Math.floor(f - least)}px`));
           el.dispatchEvent(new Event("sg:room"));
         }
       } else {
@@ -131,8 +147,7 @@ export function useStageLayout(character: "host" | "colleague", key: string): Re
         if (lastRoom.current !== null) {
           lastRoom.current = null;
           lastRef.current = null;
-          el.style.removeProperty("--opt-room");
-          el.style.removeProperty("--opt-ref");
+          for (const v of ["--opt-room", "--opt-ref", "--opt-give", ...[0, 1, 2].flatMap((n) => [`--opt-ref${n}`, `--opt-free${n}`])]) el.style.removeProperty(v);
         }
       }
 
@@ -173,6 +188,8 @@ export function useStageLayout(character: "host" | "colleague", key: string): Re
     window.addEventListener("resize", schedule);
     window.addEventListener("orientationchange", schedule);
     el.addEventListener("transitionend", schedule);
+    // the answer cards ask her figure to give way (Dock.tsx, --opt-give)
+    el.addEventListener("sg:give", schedule);
     return () => {
       if (frame) window.cancelAnimationFrame(frame);
       ro?.disconnect();
@@ -180,6 +197,7 @@ export function useStageLayout(character: "host" | "colleague", key: string): Re
       window.removeEventListener("resize", schedule);
       window.removeEventListener("orientationchange", schedule);
       el.removeEventListener("transitionend", schedule);
+      el.removeEventListener("sg:give", schedule);
       measure.current = () => undefined;
     };
   }, []);

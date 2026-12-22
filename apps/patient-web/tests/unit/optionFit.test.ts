@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ICON_BOX } from "@/stage/iconBoxes";
 import { OPTION_ICON_FILES } from "@/stage/optionIcons";
-import { PICTURE_STEP, cardCap, columnsFor, sizedRows, fitPicture, holes, initialOf, pictureFloor, pictureShare, rowsBox, wholeRows } from "@/stage/optionFit";
+import { PICTURE_STEP, cardCap, columnsFor, sizedRows, stepWells, fitPicture, holes, initialOf, pictureFloor, pictureShare, rowsBox, wholeRows } from "@/stage/optionFit";
 
 describe("the answer cards' layout (RB-68 round 11)", () => {
   it("columns come from the screen and step alone: two on a phone, three on a tablet, kiosk and landscape, never more at a larger step", () => {
@@ -58,6 +58,25 @@ describe("the answer cards' layout (RB-68 round 11)", () => {
     // the same inputs give the same share (rounded down, so a card never ends a hair over its room)
     const v = pictureShare(347.3, 191.7, 288.9);
     expect(347.3 - 191.7 + 191.7 * v).toBeLessThanOrEqual(288.9);
+  });
+
+  it("a larger size step never shows a smaller picture: the normal step gives way, then her figure at a larger one", () => {
+    // room enough at every step: each keeps its own
+    expect(stepWells([100, 115, 130], [100, 120, 140])).toEqual([100, 115, 130]);
+    // the largest step has less room: the steps below come down to it, her figure gives way first (most)
+    expect(stepWells([123, 95, 85], [123, 100, 94])).toEqual([94, 94, 94]);
+    // her figure giving way brings a larger step up to the normal one
+    expect(stepWells([120, 110, 100], [120, 125, 130])).toEqual([120, 120, 120]);
+    for (const [fit, most] of [
+      [[307, 280, 266], [307, 280, 266]],
+      [[88, 94, 90], [88, 96, 99]],
+      [[184, 239, 239], [184, 260, 280]],
+    ] as const) {
+      const w = stepWells(fit, most);
+      expect(w[1]!).toBeGreaterThanOrEqual(w[0]!);
+      expect(w[2]!).toBeGreaterThanOrEqual(w[1]!);
+      w.forEach((x, t) => expect(x).toBeLessThanOrEqual(t === 0 ? fit[0]! : most[t]!));
+    }
   });
 
   it("a box that cannot hold every row shows whole rows only, at least one", () => {
