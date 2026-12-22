@@ -248,13 +248,15 @@ def test_signoff_records_revision_31(repo: PackRegistry) -> None:
     assert "revision 31 (the open sim findings" in head and "2026-12-22 (revisions 28–31)" in head
     status = text.split("## Status", 1)[1].split("## Signed pack hashes", 1)[0]
     para = next(p for p in status.split("\n\n") if p.startswith("Revision 31 "))
-    assert "owner decision 134" in para and all(
-        line in para for line in (*LINES.values(), CLOSING, FEVER_PROXY)
+    assert (
+        "owner decision 134" in para
+        and "owner decision 143" in para
+        and all(line in para for line in (*LINES.values(), CLOSING, FEVER_PROXY))
     )
     row = next(line for line in text.splitlines() if line.startswith("| 31 |"))
     assert "decision 134" in row and row.endswith(
-        "| The clinician (role only), 2026-12-22, decision 134; recorded by `Vivax Teknoloji` on the "
-        "clinical owner's instruction |"
+        "| The clinician (role only), 2026-12-22, decisions 134 and 143; recorded by `Vivax Teknoloji` on "
+        "the clinical owner's instruction |"
     )
     table = text.split("## Signed pack hashes", 1)[1].split("## Pending re-signoff", 1)[0]
     signed = set(re.findall(r"^\| `([a-z_]+)` \| `([0-9a-f]{64})` \|$", table, re.M))
@@ -270,3 +272,4 @@ def test_the_signed_draft_and_decision_are_untouched() -> None:
     assert "owner decision 134, as revision 31" in draft.split("\n\n", 2)[1]
     decisions = (root / "docs" / "handoff" / "owner-decisions.md").read_text(encoding="utf-8")
     assert "134. (owner, 2026-12-22, clinician role) Signed revision 31" in decisions
+    assert "143. (owner, 2026-12-22, clinician role) Revision 31 amended" in decisions

@@ -2,6 +2,8 @@
 #
 # SIGNED (clinician, 2026-12-19; owner decision 86 item 9), recorded by role only, as reviewed in
 # docs/review/child-wording-rb47-2026-12-19.md. Turkish only: en/ar/ru sessions keep the signed pack text.
+# Pack revision 31: seven child forms signed by the clinical owner (clinician role, 2026-12-22, owner decision 143),
+# recorded by role only with their hashes, at the end of the file.
 #
 # The gate stays: `onvizit_protocols.answerer.active_wordings` returns no wording unless `approved: true`
 # with a `signoff` record, and then only entries whose words still hash to `approved_sha256` (exactly
@@ -82,9 +84,6 @@ items:
     source_sha256: ecbc33e9ece11a19c63d9f3369e9ef5456e2700ba51af124ab6745da0173fffa
     approved_sha256: 46722a21b06ff297e74b79448d833568f5a2955ea77bc8cf8ca9b6e0ae54eda4
     child_tr: "Nefes almakta zorlanıyor musun, ya da nefes alırken kaburgalarının arası içeri çekiliyor mu?"
-  # child_dehydration: the signed child form asked both halves of the question, which pack revision 31 split
-  # (decision 134, L1); it no longer matches the signed pack text and is left out until a child form of each
-  # half is signed (the child hears the signed parent wording meanwhile).
   child_seizure:
     source_sha256: aacd3e0538ba879033179ea21b6aea4e2450eab2dcea020f4931e6f3cc534d1a
     approved_sha256: 28edba946e9257e85143abf0c11077dff81be10dd936dca02302266f8534a45c
@@ -152,3 +151,33 @@ items:
       tam: "Evet, tam"
       eksik: "Eksik aşım var"
       bilmiyorum: "Bilmiyorum"
+  # Pack revision 31 child forms, signed by the clinical owner (clinician role, 2026-12-22, owner decision 143):
+  # the new belly questions and the two halves of the split dehydration question.
+  child_belly_pain:
+    source_sha256: 432bf3a90a0c8b061b7f42a7f36d88abf476333b69c31046576af01fc8176277
+    approved_sha256: 14195f3c79b9a40450eadb333ac797409d9737a8bfaa40076093d598577730b7
+    child_tr: "Karnın ağrıyor mu?"
+  child_bilious_vomit:
+    source_sha256: c14c94cb579c3fcf08f9c8c3091960769a3de99b0064e1dfcbb7596dee6697e0
+    approved_sha256: 88f170d710c91b8ec096d630b8622c1f3f52bdafb488d8a8a308185d51d531d9
+    child_tr: "Yeşil renkte kustun mu?"
+  child_stool_blood:
+    source_sha256: 68c3cc5cd056dcf4f84eaa5642333b65154c55dcedb52360e2b4e4f638db51c4
+    approved_sha256: 210bc0afe4c8e9e19bccf932b1083ae0e0a00d3e7afefd4a0b6e63cc845eda3f
+    child_tr: "Kakanda kan ya da kapkara renk gördün mü?"
+  child_belly_distension:
+    source_sha256: 0378590d9a054317a2724b9fa53d6c79a1e40bf0a0fc5b9dd002f64f1d4436b8
+    approved_sha256: a669e715f110c94679db3816c86bfabb184e5fab31f8561fb2fe4676fe45fc00
+    child_tr: "Karnında belirgin bir şişlik ya da gerginlik var mı?"
+  child_pain_migration:
+    source_sha256: 47d0adfadd369d9126ca7a8e554a19b00ccec02c1687733c2ab531a12f6a8f24
+    approved_sha256: dcf5019afe9c909c6319bb6d08098ee4c5338d5a200b0851cd569370f13ed7bd
+    child_tr: "Ağrın önce göbeğinin çevresinde başlayıp sonra sağ alt tarafa mı geçti?"
+  child_dehydration:
+    source_sha256: e0c83d8fa9850150d4b3de2bffe6296199e23ea424fd1ce8eca53006f80ea736
+    approved_sha256: 6671a36aea806906178d621c7cf53432c9a7c3eddcf8a5379f4fb97e2fc74c58
+    child_tr: "Her zamankinden çok daha az çiş yapıyor musun?"
+  child_dry_mouth:
+    source_sha256: 00ed08670c6fa5a98005f268167e4b6df2f537b5c8deae7dced180f87146e493
+    approved_sha256: 245707c8415b4dfcdcc3e8c899175833b25010414e0f5b674372176eaf081deb
+    child_tr: "Ağzın çok kuru mu, ya da ağlarken gözyaşın gelmiyor mu?"
