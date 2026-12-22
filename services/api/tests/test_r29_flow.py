@@ -313,7 +313,10 @@ async def test_r4_contact_details_are_masked_before_anything_is_stored(make_app,
     async with client_for(make_app(decision_model=True)) as client:
         sid, state = await _story(client, staff_headers, "dahiliye", [CONTACT])
         told = _told(state)
-        assert "[KİMLİK]" in str(told.get("chief_complaint")), told  # the masked token is kept
+        # Sim review r30 (T3): the masked contact and the request to use it are no complaint; the story
+        # keeps the masked token (vault, below).
+        assert str(told.get("chief_complaint")).startswith("karnım ağrıyor"), told
+        assert "[KİMLİK]" not in str(told.get("chief_complaint")), told
         # A reply says one more: a free-text answer, its quote and note.
         q = state["question"]
         await interpret(client, sid, q["item_id"], f"bilmiyorum, beni {PHONE} arayın")

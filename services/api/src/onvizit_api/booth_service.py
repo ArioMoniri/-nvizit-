@@ -1289,13 +1289,24 @@ class BoothService:
     ) -> None:
         """Sim review r29 (N12): the verbal severity a 0-10 reply said ("orta") is the told answer of
         ``severity_verbal`` (which that "Bilmiyorum" opens): a pending fact checked at the end (P2), so the
-        verbal question is not asked cold. Never over an answer, a skip or a told value."""
+        verbal question is not asked cold. Never over an answer or a skip.
+
+        Sim review r30 (T4): a told verbal severity ("hafif" in the story or a follow prompt: "Az") waiting
+        for the end check is replaced by the word confirmed at the 0-10 read-back ("Yani: Orta, doğru mu?"),
+        last confirmed wins (``Fact.replaces``); the same word again adds nothing, and the word said to
+        another 0-10 item ("orta" to the severity, then "hafif" to the worst severity) stays."""
         validate = getattr(self.s.engine, "validate_answer", None)
         answers = to_plain(get(loaded.state, "answers")) or {}
         skipped = set(to_plain(get(loaded.state, "skipped")) or [])
-        waiting = {str(f.get("item_id")) for f in to_plain(get(loaded.state, "pending_confirmations")) or []}
         item = SEVERITY_VERBAL_ITEM
-        if item in answers or item in skipped or item in waiting or get(loaded.state, "final_check"):
+        waiting = [
+            f.get("value")
+            for f in to_plain(get(loaded.state, "pending_confirmations")) or []
+            if f.get("item_id") == item
+        ]
+        if item in answers or item in skipped or get(loaded.state, "final_check") or code in waiting:
+            return
+        if waiting and self._verbal_from_other_item(loaded, answered):
             return
         if not callable(validate) or not validate(loaded.state, item, code):
             return
@@ -1308,6 +1319,7 @@ class BoothService:
             "source_text_ref": ref,
             "run_id": None,
             "filled_by": "reply_text",
+            **({"replaces": True} if waiting else {}),
         }
         payload = {
             "run_id": None,
@@ -1320,6 +1332,17 @@ class BoothService:
             "source": "voice" if mode == "voice" else "typed",
         }
         await self.append(db, loaded, "facts_extracted", payload)
+
+    @staticmethod
+    def _verbal_from_other_item(loaded: Loaded, answered: str) -> bool:
+        """Sim review r30 (T4): the last told verbal severity came from a reply to another 0-10 item."""
+        for e in reversed(loaded.events):
+            if e.type != "facts_extracted":
+                continue
+            if any(f.get("item_id") == SEVERITY_VERBAL_ITEM for f in e.payload.get("facts") or []):
+                to = e.payload.get("reply_to")
+                return e.payload.get("origin") == "reply" and to in _ZERO_TO_TEN and to != answered
+        return False
 
     async def _told_injury_kept(
         self, db: AsyncSession, loaded: Loaded, item_id: str, text: str | None, earlier_text: str | None
