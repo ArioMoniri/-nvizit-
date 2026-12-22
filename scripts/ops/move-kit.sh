@@ -18,9 +18,11 @@
 # Needs: gh (signed in, with access to the repository), unzip, sha256sum or shasum (macOS), scp for --to.
 # Runs on Linux and macOS. On macOS the kit is packed without AppleDouble (._*) files and extended
 # attributes, and every file in it is owned by root (uid and gid 0), whichever account packed it.
-# The media pack comes from the branch media/pack: the one named after the install file's clip manifest
-# (media/pack keeps the current pack and the one before, and media deltas). The installer refuses a pack
-# that does not fit, so a wrong pair can never be installed.
+# The media pack comes from the branch media/pack: only the one the install file pins (media/pack keeps the
+# current pack, the next one and media deltas; a pack over 100 MB is kept in parts and joined here). The
+# installer refuses a pack that does not fit, so a wrong pair can never be installed. Only the pack the install
+# file pins (CLIP_MANIFEST_SHA256 in its BUNDLE.env) is checked, packed and copied: older packs and older
+# install files never travel (a download first clears the ones an earlier run left in --out).
 set -euo pipefail
 repo=ArioMoniri/-nvizit-
 out=./onvizit-kit
@@ -59,7 +61,12 @@ pack() { # pack DIR NAME OUT.tar
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
+die() { echo "move-kit: $*" >&2; exit 1; }
 # 1. The install file (.run) and its .sha256 (REST calls only).
+if [[ $offline -eq 0 ]]; then # an earlier run's files are another version: never mixed into this kit
+  rm -f "$out"/onvizit-*.run "$out"/onvizit-*.run.sha256 "$out"/onvizit-media-*.tar "$out"/onvizit-media-*.tar.sha256 \
+    "$out"/onvizit-media-*.tar.parts "$out"/onvizit-media-*.tar.part-* "$out"/onvizit-kit-*.tar "$out"/onvizit-kit-*.tar.sha256
+fi
 if [[ $offline -eq 1 ]]; then
   echo "move-kit: --offline, using the files in $out"
 elif [[ -n "$release" ]]; then
@@ -79,32 +86,28 @@ else
   (cd "$out" && unzip -o -q "$tmp/bundle.zip")
 fi
 
+# The install file and the clip manifest it pins (BUNDLE.env), read before any media is fetched.
 cd "$out"
-# The media pack for this release: media/pack keeps more than one (the current one and the one before),
-# so the kit takes the one named after the clip manifest the install file was built from (BUNDLE.json).
-bundle_manifest() {
-  local lines
-  lines=$(grep -a -m1 -oE '^lines=[0-9]+' "$1" | cut -d= -f2)
+runs=(onvizit-*-linux-x86_64.run)
+[[ -f "${runs[0]}" ]] || die "no onvizit-<v>-linux-x86_64.run in $out"
+[[ ${#runs[@]} -eq 1 ]] || die "more than one install file in $out (${runs[*]}): keep the one to install"
+run_file=${runs[0]}
+version=${run_file#onvizit-}
+version=${version%-linux-x86_64.run}
+# The clip manifest the install file was built for, read from its payload (selfextract.sh: lines=N).
+pinned_sha() {
+  local lines env
+  lines=$(head -n 40 "$run_file" | sed -n 's/^lines=\([0-9][0-9]*\)$/\1/p' | head -n 1)
   [[ -n "$lines" ]] || return 0
-  if tar --version 2>/dev/null | grep -q GNU; then
-    tail -n +"$lines" "$1" | tar -xzOf - --wildcards '*BUNDLE.json' 2>/dev/null || true
-  else
-    tail -n +"$lines" "$1" | tar -xzOf - '*BUNDLE.json' 2>/dev/null || true
-  fi | grep -oE '"clip_manifest_sha256": *"[0-9a-f]{64}"' | grep -oE '[0-9a-f]{64}' | head -1
+  env=$({ tail -n +"$lines" "$run_file" | tar -xzOf - "onvizit-$version/BUNDLE.env"; } 2>/dev/null || true)
+  sed -n 's/^CLIP_MANIFEST_SHA256=\([0-9a-f]\{64\}\)$/\1/p' <<<"$env" | head -n 1
 }
-run_file=$(ls onvizit-*-linux-x86_64.run | head -1)
-want=$(bundle_manifest "$run_file")
-[[ -n "$want" ]] || { echo "move-kit: $run_file does not name its clip manifest" >&2; exit 1; }
-media_pack="onvizit-media-${want:0:12}.tar"
-[[ $offline -eq 0 || -f "$media_pack" ]] || {
-  echo "move-kit: no media pack for clip manifest ${want:0:12} (branch media/pack has: $(ls onvizit-media-*.tar 2>/dev/null | tr '\n' ' '))" >&2
-  exit 1
-}
-
-# 2. The media pack for this release from the branch media/pack: only that one (not every pack there).
-# Large files come from the raw file host, resumed after a dropped connection and retried until the pack
-# matches its .sha256 (a cut stream never ends up in the kit).
-# fetch NAME SUMFILE: one file from media/pack, resumed and retried until it matches its line in SUMFILE.
+sha=$(pinned_sha)
+# 2. The media pack it pins, from the branch media/pack: only that one. It comes from the raw file host,
+# resumed after a dropped connection and retried until it matches its sum, so a cut stream never reaches
+# the kit. A pack over GitHub's 100 MB file limit is kept in parts (<pack>.parts: each part's sha256 and the
+# whole file's): each part is checked, then they are joined and the whole file is checked.
+# fetch NAME SUMFILE: one file, resumed and retried until it matches its line in SUMFILE.
 fetch() {
   local name=$1 sums=$2 attempt
   for attempt in 1 2 3 4; do
@@ -118,56 +121,60 @@ fetch() {
     echo "move-kit: $name incomplete or damaged (attempt $attempt), downloading again" >&2
     rm -f "$name"
   done
-  echo "move-kit: could not download $name intact" >&2
-  return 1
+  die "could not download $name intact"
 }
 raw() { gh api -H "Accept: application/vnd.github.raw" "repos/$repo/contents/$1?ref=$commit" 2>/dev/null; }
 if [[ $offline -eq 0 ]]; then
+  [[ -n "$sha" ]] || die "$run_file names no clip manifest (BUNDLE.env CLIP_MANIFEST_SHA256): which media pack is unknown"
+  want="onvizit-media-${sha:0:12}.tar"
   commit=$(gh api "repos/$repo/branches/media/pack" --jq '.commit.sha')
-  if raw "$media_pack.sha256" > "$media_pack.sha256" && [[ -s "$media_pack.sha256" ]]; then
-    fetch "$media_pack" "$media_pack.sha256" || exit 1
-  elif raw "$media_pack.parts" > "$media_pack.parts" && [[ -s "$media_pack.parts" ]]; then
-    # A pack over GitHub's 100 MB file limit is kept in parts: each part checked, then joined and checked whole.
-    rm -f "$media_pack.sha256"
-    parts=$(grep -oE "  $media_pack\.part-[0-9]+$" "$media_pack.parts" | sed 's/^  //' | LC_ALL=C sort)
-    [[ -n "$parts" ]] || { echo "move-kit: $media_pack.parts lists no parts" >&2; exit 1; }
-    for part in $parts; do fetch "$part" "$media_pack.parts" || exit 1; done
-    # shellcheck disable=SC2086 # the part names have no spaces
-    cat $parts > "$media_pack"
-    grep -E "  $media_pack$" "$media_pack.parts" > "$media_pack.sha256"
-    sha256 -c "$media_pack.sha256" >/dev/null || { echo "move-kit: joined $media_pack differs from its sum" >&2; exit 1; }
+  if raw "$want.sha256" > "$want.sha256" && [[ -s "$want.sha256" ]]; then
+    fetch "$want" "$want.sha256"
+  elif raw "$want.parts" > "$want.parts" && [[ -s "$want.parts" ]]; then
+    rm -f "$want.sha256"
+    parts=$(grep -oE "  $want\.part-[0-9]+$" "$want.parts" | sed 's/^  //' | LC_ALL=C sort)
+    [[ -n "$parts" ]] || die "$want.parts lists no parts"
+    for part in $parts; do fetch "$part" "$want.parts"; done
+    # shellcheck disable=SC2086 # part names have no spaces
+    cat $parts > "$want"
+    grep -E "  $want$" "$want.parts" > "$want.sha256"
+    sha256 -c "$want.sha256" >/dev/null || die "the joined $want differs from its sum"
     # shellcheck disable=SC2086
-    rm -f $parts "$media_pack.parts"
+    rm -f $parts "$want.parts"
   else
-    rm -f "$media_pack.sha256" "$media_pack.parts"
-    echo "move-kit: media/pack has no $media_pack for clip manifest ${want:0:12}" >&2
-    exit 1
+    rm -f "$want.sha256" "$want.parts"
+    die "media/pack has no $want (the media pack of clip manifest ${sha:0:12})"
   fi
 fi
-[[ -f "$media_pack" ]] || {
-  echo "move-kit: no media pack for clip manifest ${want:0:12} in $out ($(ls onvizit-media-*.tar 2>/dev/null | tr '\n' ' '))" >&2
-  exit 1
-}
 
-# 3. Check the install file and the media pack against their .sha256.
-sha256 -c ./onvizit-*.run.sha256 "./$media_pack.sha256"
-echo "move-kit: ready in $out (media pack $media_pack)"
-ls -l "$out"
+# 3. Both against their .sha256 (the pack the install file pins; any other pack in --out is left out).
+packs=(onvizit-media-*.tar)
+if [[ -n "$sha" ]]; then
+  media_file="onvizit-media-${sha:0:12}.tar"
+  [[ -f "$media_file" ]] || die "no $media_file in $out: the install file needs the media pack of clip manifest ${sha:0:12}"
+elif [[ -f "${packs[0]}" && ${#packs[@]} -eq 1 ]]; then
+  media_file=${packs[0]}
+else
+  die "the install file names no clip manifest and $out holds ${#packs[@]} media packs: keep the one to install"
+fi
+for other in "${packs[@]}"; do
+  [[ "$other" == "$media_file" || ! -f "$other" ]] || echo "move-kit: left out $other (not the pack $run_file pins)"
+done
+sha256 -c "./$run_file.sha256" "./$media_file.sha256"
+echo "move-kit: ready in $out ($run_file, $media_file)"
 
 # 4. One file for the server: the install file, the media pack, their checksums and install.sh.
 if [[ $bundle -eq 1 ]]; then
-  run_file=$(ls onvizit-*-linux-x86_64.run | head -1)
-  version=${run_file#onvizit-}
-  version=${version%-linux-x86_64.run}
   kit="onvizit-kit-$version"
   rm -rf "${tmp:?}/$kit" && mkdir "$tmp/$kit"
-  cp ./onvizit-*.run ./onvizit-*.run.sha256 "./$media_pack" "./$media_pack.sha256" "$tmp/$kit/"
+  cp "./$run_file" "./$run_file.sha256" "./$media_file" "./$media_file.sha256" "$tmp/$kit/"
   cat > "$tmp/$kit/install.sh" <<'KIT'
 #!/bin/sh
 # Install Önvizit from this kit on the hospital server, offline (no GitHub, no internet needed).
 # Run it as root (logged in as root: no sudo needed; otherwise put sudo in front):
 #   sh install.sh                   first install: bundled PostgreSQL, voices and videos
 #   sh install.sh --upgrade         a newer kit over an installed pod (keeps the previous version)
+#   sh install.sh --upgrade --remove-kit   ... and, once healthy, delete this kit folder and its .tar
 # Any other option is passed to the installer (docs/ops/install.md), e.g. --prefix /data/onvizit.
 # After a container restart: <prefix>/bin/onvizitctl boot (default prefix /opt/onvizit)
 set -eu
@@ -203,9 +210,9 @@ fi
 # 5. Copy to the server.
 if [[ -n "$dest" ]]; then
   if [[ $bundle -eq 1 ]]; then
-    scp ./onvizit-kit-*.tar ./onvizit-kit-*.tar.sha256 "$dest:/var/tmp/"
+    scp "./$kit.tar" "./$kit.tar.sha256" "$dest:/var/tmp/"
   else
-    scp ./onvizit-*.run ./onvizit-*.run.sha256 "./$media_pack" "./$media_pack.sha256" "$dest:/var/tmp/"
+    scp "./$run_file" "./$run_file.sha256" "./$media_file" "./$media_file.sha256" "$dest:/var/tmp/"
   fi
   echo "move-kit: copied to $dest:/var/tmp"
 fi
