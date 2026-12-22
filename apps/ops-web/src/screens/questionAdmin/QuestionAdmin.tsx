@@ -1,5 +1,6 @@
 "use client";
-import { Button, Card, CardHeader, EmptyState, InlineError, PageHeader, SegmentedControl, Skeleton } from "@onvizit/ui";
+import { Card, CardHeader, EmptyState, InlineError, PageHeader, SegmentedControl, Skeleton } from "@onvizit/ui";
+import { Button } from "@/components/ui";
 import { fmtNumber } from "@onvizit/ui/format";
 import { useCallback, useEffect, useState } from "react";
 import { adminApi, type SessionInfo } from "@/lib/adminApi";
@@ -104,7 +105,7 @@ export function QuestionAdminScreen() {
         title="Soru yönetimi"
         subtitle="Her bölümün soruları, ek soruları, kırmızı bayrakları ve karar kuralları. İmzalı içerik yerinde değişmez: her değişiklik bir taslaktır ve klinisyen panelde imzalayana kadar hastaya ulaşmaz."
         primaryAction={
-          <Button variant="primary" className="ops-primary" onClick={reload}>
+          <Button variant="secondary" onClick={reload}>
             Yenile
           </Button>
         }

@@ -1,5 +1,6 @@
 "use client";
-import { Button, Card, CardHeader, EmptyState, InlineError, Skeleton, StatusBadge } from "@onvizit/ui";
+import { Card, CardHeader, EmptyState, InlineError, Skeleton, StatusBadge } from "@onvizit/ui";
+import { Button } from "@/components/ui";
 import { fmtDateTime, fmtNumber } from "@onvizit/ui/format";
 import { useMemo, useState } from "react";
 import { ShortId } from "@/components/ShortId";
@@ -94,7 +95,7 @@ function Loaded({ s, t, roles, busy, onSave, onDiscard, onSign, onRollback }: Lo
               <p className="ops-sub">Bölüm, bu revizyondan önce imzalanmış yapıyla (yoksa imzalı paketle) çalışır. Kayıt silinmez; geri alma da imzanızla kaydedilir.</p>
               <div className="ops-actions">
                 <Button
-                  variant="accent"
+                  variant="danger"
                   disabled={busy}
                   onClick={() => {
                     setRolling(false);
@@ -103,7 +104,7 @@ function Loaded({ s, t, roles, busy, onSave, onDiscard, onSign, onRollback }: Lo
                 >
                   Geri al
                 </Button>
-                <Button variant="ghost" onClick={() => setRolling(false)}>
+                <Button variant="tertiary" onClick={() => setRolling(false)}>
                   Vazgeç
                 </Button>
               </div>
@@ -142,12 +143,12 @@ function Loaded({ s, t, roles, busy, onSave, onDiscard, onSign, onRollback }: Lo
             )}
             <div className="ops-actions">
               {approver ? (
-                <Button variant="accent" disabled={busy || !draft.signable || signing || dirty} onClick={() => setSigning(true)}>
+                <Button variant="primary" disabled={busy || !draft.signable || signing || dirty} onClick={() => setSigning(true)}>
                   İmzaya geç
                 </Button>
               ) : null}
               {editor || approver ? (
-                <Button variant="ghost" disabled={busy} onClick={() => void onDiscard()}>
+                <Button variant="danger" disabled={busy} onClick={() => void onDiscard()}>
                   Taslağı sil
                 </Button>
               ) : null}
@@ -217,7 +218,7 @@ function Loaded({ s, t, roles, busy, onSave, onDiscard, onSign, onRollback }: Lo
             <Button variant="primary" disabled={busy || !dirty} onClick={() => void onSave(changes)}>
               Taslağı kaydet
             </Button>
-            <Button variant="ghost" disabled={busy || !dirty} onClick={() => setChanges(start)}>
+            <Button variant="tertiary" disabled={busy || !dirty} onClick={() => setChanges(start)}>
               Seçimi geri al
             </Button>
           </div>

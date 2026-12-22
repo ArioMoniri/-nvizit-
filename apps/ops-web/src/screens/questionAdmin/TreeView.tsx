@@ -1,5 +1,6 @@
 "use client";
 import { Card, CardHeader, EmptyState, InlineError, SegmentedControl, Skeleton, StatusBadge, type Status } from "@onvizit/ui";
+import { Button, ButtonLink } from "@/components/ui";
 import { fmtDateTime, fmtNumber } from "@onvizit/ui/format";
 import { useState } from "react";
 import { ShortId } from "@/components/ShortId";
@@ -102,9 +103,9 @@ export function TreeView({ tree, search, language, languages, onSearch, onLangua
               ))}
             </select>
           </label>
-          <button type="submit" className="qa-btn">
+          <Button type="submit" variant="secondary">
             Ara
-          </button>
+          </Button>
         </form>
         <SegmentedControl<Show> label="Göster" options={SHOW} value={show} onChange={setShow} />
         {search ? (
@@ -264,9 +265,9 @@ function ItemNode({ item, triggers, labels, wordingHref }: { item: TreeItem; tri
               <LineNode key={l.key} line={l} />
             ))}
           </ul>
-          <a className="qa-link" href={wordingHref(item.item_id)}>
+          <ButtonLink variant="secondary" href={wordingHref(item.item_id)}>
             Metni düzenle (Sorular)
-          </a>
+          </ButtonLink>
         </div>
       </details>
     </li>

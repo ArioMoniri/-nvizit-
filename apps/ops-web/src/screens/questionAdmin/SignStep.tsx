@@ -1,5 +1,5 @@
 "use client";
-import { Button } from "@onvizit/ui";
+import { Button } from "@/components/ui";
 import { fmtDateTime } from "@onvizit/ui/format";
 import { useId, useState, type ReactNode } from "react";
 
@@ -74,10 +74,10 @@ export function SignStep({ title, children, role, sha256, facts = [], redFlag = 
         </label>
       ) : null}
       <div className="ops-actions">
-        <Button variant="accent" disabled={busy || blocked || !read || (redFlag && !ack)} onClick={() => onSign(redFlag && ack)}>
+        <Button variant="primary" disabled={busy || blocked || !read || (redFlag && !ack)} onClick={() => onSign(redFlag && ack)}>
           İmzala
         </Button>
-        <Button variant="ghost" disabled={busy} onClick={onCancel}>
+        <Button variant="tertiary" disabled={busy} onClick={onCancel}>
           Vazgeç
         </Button>
       </div>

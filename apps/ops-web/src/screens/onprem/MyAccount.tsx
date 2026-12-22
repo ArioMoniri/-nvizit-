@@ -2,6 +2,7 @@
 import { Card, PageHeader } from "@onvizit/ui";
 import { fmtTime } from "@onvizit/ui/format";
 import { useId, useState, type FormEvent } from "react";
+import { CodeInput } from "@/components/ui";
 import { adminApi, isAdminApiError, type Enrolment } from "@/lib/adminApi";
 import { errorText, translateOr, useI18n, type MessageKey } from "@/onprem/i18n";
 import { QrCode } from "@/onprem/QrCode";
@@ -11,13 +12,9 @@ type Message = { ok: boolean; text: string };
 const MIN_PASSWORD = 14;
 const CODE = /^\d{6}$/;
 
-function CodeInput({ id, value, onChange }: { id: string; value: string; onChange: (v: string) => void }) {
-  return <input id={id} className="onp-code" type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required value={value} onChange={(e) => onChange(e.target.value.replace(/\D/g, "").slice(0, 6))} />;
-}
-
 function Result({ message }: { message: Message | null }) {
   return (
-    <div role={message && !message.ok ? "alert" : "status"} className={message ? (message.ok ? "onp-ok" : "onp-alert") : undefined}>
+    <div role={message && !message.ok ? "alert" : "status"} className={message ? (message.ok ? "ops-msg ops-msg--success" : "ops-msg ops-msg--danger") : undefined}>
       {message?.text}
     </div>
   );
@@ -103,7 +100,7 @@ export function MyAccountScreen() {
           </p>
           <Result message={sessionMsg} />
           <div className="ops-actions">
-            <button type="button" className="ov-btn ov-btn--secondary ov-btn--md" disabled={busy} onClick={() => void endOthers()}>
+            <button type="button" className="ops-btn ops-btn--secondary ops-btn--md" disabled={busy} onClick={() => void endOthers()}>
               {t("me.session.endOthers")}
             </button>
           </div>
@@ -135,7 +132,7 @@ export function MyAccountScreen() {
             </label>
             <Result message={pwMsg} />
             <div className="ops-actions">
-              <button type="submit" className="ov-btn ov-btn--primary ov-btn--md ops-primary" disabled={busy}>
+              <button type="submit" className="ops-btn ops-btn--primary ops-btn--md" disabled={busy}>
                 {t("me.password.submit")}
               </button>
             </div>
@@ -161,7 +158,7 @@ export function MyAccountScreen() {
               </label>
               <Result message={moveMsg} />
               <div className="ops-actions">
-                <button type="submit" className="ov-btn ov-btn--primary ov-btn--md ops-primary" disabled={busy}>
+                <button type="submit" className="ops-btn ops-btn--primary ops-btn--md" disabled={busy}>
                   {t("me.code.complete")}
                 </button>
               </div>
@@ -178,7 +175,7 @@ export function MyAccountScreen() {
               </label>
               <Result message={moveMsg} />
               <div className="ops-actions">
-                <button type="submit" className="ov-btn ov-btn--secondary ov-btn--md" disabled={busy}>
+                <button type="submit" className="ops-btn ops-btn--secondary ops-btn--md" disabled={busy}>
                   {t("me.code.begin")}
                 </button>
               </div>

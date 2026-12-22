@@ -43,8 +43,8 @@ export function ErrorsScreen() {
       meta={metaLine(errors.status === "ready" ? errors.data.updated_at : null, "API, hasta ekranı, izleme merkezi", d?.configured ? `${fmtNumber(d.issues.length)} hata türü` : null)}
       primary={
         d?.link ? (
-          <a className="ov-btn ov-btn--primary ov-btn--md ops-primary" href={d.link} target="_blank" rel="noopener noreferrer">
-            <span className="ov-btn__label">GlitchTip&apos;te aç</span>
+          <a className="ops-btn ops-btn--primary ops-btn--md" href={d.link} target="_blank" rel="noopener noreferrer">
+            <span className="ops-btn__label">GlitchTip&apos;te aç</span>
           </a>
         ) : undefined
       }
