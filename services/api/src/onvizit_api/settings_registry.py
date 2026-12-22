@@ -142,7 +142,8 @@ _RB67 = (
     _spec(
         "stt.language",
         "string",
-        "language code (`tr-TR`, `en-GB`), sent for visits in its own language only; empty = the visit's language",
+        "language code (`tr-TR`, `en-GB`), sent for visits in its own language only; "
+        "empty = the visit's language",
         "Settings › Speech to text",
         "live",
         INFERENCE,
@@ -178,7 +179,8 @@ _RB67 = (
     _spec(
         "tts.language",
         "string",
-        "language code (`tr-TR`, `en-GB`), sent for visits in its own language only; empty = the visit's language",
+        "language code (`tr-TR`, `en-GB`), sent for visits in its own language only; "
+        "empty = the visit's language",
         "Settings › Text to speech",
         "live",
         INFERENCE,
