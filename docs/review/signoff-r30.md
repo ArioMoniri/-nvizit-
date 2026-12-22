@@ -1,8 +1,7 @@
 # Sign-off draft: sim round 30 (T1)
 
-**Status: draft, not signed.** The shipped signed packs and decision tables stay in use until the clinical owner
-signs. Nothing in `content/` is changed by this draft. `content/packs/SIGNOFF.md` is left for the owner: no
-row, no hash and no signature is recorded here. The revision number is given when it is signed.
+**Status: signed by the clinical owner (clinician role), 2026-12-22, owner decision 131, as revision 30.** T1 is
+applied as listed below; no new patient-facing wording.
 
 Found in sim round 30 (`docs/handoff/sim-review-r30.md`, PR #278). The code-only fixes of the same round (T2
 contact masking, T3 contact clauses in the complaint, T4 a confirmed severity word, T5 the staff story wording
