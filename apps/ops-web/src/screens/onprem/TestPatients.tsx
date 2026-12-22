@@ -1,6 +1,7 @@
 "use client";
 import { Card, InlineError, PageHeader, Skeleton } from "@onvizit/ui";
 import { useEffect, useId, useState } from "react";
+import { Button, Field, Input } from "@/components/ui";
 import { adminApi, isAdminApiError, type TestPatient, type TestPatientInput } from "@/lib/adminApi";
 import { errorText, useI18n, type MessageKey } from "@/onprem/i18n";
 
@@ -83,9 +84,8 @@ export function TestPatientsScreen() {
   };
 
   const field = (key: keyof Form, type = "text") => (
-    <p key={key}>
-      <label htmlFor={`${ids}-${key}`}>{t(`testPatients.field.${key}` as MessageKey)}</label>
-      <input
+    <Field key={key} id={`${ids}-${key}`} label={t(`testPatients.field.${key}` as MessageKey)} className={`onp-tp__${key}`}>
+      <Input
         id={`${ids}-${key}`}
         type={type}
         value={form[key]}
@@ -93,7 +93,7 @@ export function TestPatientsScreen() {
         inputMode={key === "tc" || key === "age_years" ? "numeric" : undefined}
         onChange={(e) => setForm((f) => ({ ...f, [key]: e.target.value }))}
       />
-    </p>
+    </Field>
   );
 
   return (
@@ -139,7 +139,7 @@ export function TestPatientsScreen() {
                       <td>
                         <button
                           type="button"
-                          className="ov-btn ov-btn--secondary ov-btn--sm"
+                          className="ops-btn ops-btn--danger ops-btn--sm"
                           disabled={busy}
                           aria-label={t("testPatients.removeLabel", { label: p.label })}
                           onClick={() => void run(() => adminApi.testPatients.remove(p.id))}
@@ -159,6 +159,7 @@ export function TestPatientsScreen() {
             {t("testPatients.add")}
           </h2>
           <form
+            className="ops-form onp-tp"
             onSubmit={(e) => {
               e.preventDefault();
               void add();
@@ -168,9 +169,11 @@ export function TestPatientsScreen() {
             {field("sex")}
             {field("age_years", "number")}
             {field("appointment_time", "time")}
-            <button type="submit" className="ov-btn ov-btn--primary ov-btn--sm" disabled={busy}>
-              {t("testPatients.save")}
-            </button>
+            <div className="ops-actions onp-tp__actions">
+              <Button type="submit" variant="primary" loading={busy}>
+                {t("testPatients.save")}
+              </Button>
+            </div>
           </form>
         </Card>
       </div>

@@ -267,7 +267,7 @@ function SettingRow({ item, limits, value, changed, canWrite, notice, save }: Ro
                 onChange={(e) => setLine(i, e.target.value)}
               />
               {editable ? (
-                <button type="button" className="ov-btn ov-btn--secondary ov-btn--md" disabled={saving || lines.length <= 1} onClick={() => remove(i)} aria-label={`${t("settings.lines.remove", { n: i + 1 })}: ${label}`}>
+                <button type="button" className="ops-btn ops-btn--secondary ops-btn--sm" disabled={saving || lines.length <= 1} onClick={() => remove(i)} aria-label={`${t("settings.lines.remove", { n: i + 1 })}: ${label}`}>
                   {t("settings.lines.remove", { n: i + 1 })}
                 </button>
               ) : null}
@@ -275,7 +275,7 @@ function SettingRow({ item, limits, value, changed, canWrite, notice, save }: Ro
           ))}
         </ol>
         {editable ? (
-          <button type="button" className="ov-btn ov-btn--secondary ov-btn--md onp-lines__add" disabled={saving || full} onClick={() => onText(`${draft}\n`)} aria-label={`${t("settings.lines.add")}: ${label}`}>
+          <button type="button" className="ops-btn ops-btn--secondary ops-btn--sm onp-lines__add" disabled={saving || full} onClick={() => onText(`${draft}\n`)} aria-label={`${t("settings.lines.add")}: ${label}`}>
             {t("settings.lines.add")}
           </button>
         ) : null}
@@ -335,10 +335,10 @@ function SettingRow({ item, limits, value, changed, canWrite, notice, save }: Ro
       ) : null}
       {editable ? (
         <div className="ops-actions">
-          <button type="submit" className="ov-btn ov-btn--primary ov-btn--md ops-primary" disabled={!dirty || saving} aria-label={`${t("settings.save")}: ${label}`}>
+          <button type="submit" className="ops-btn ops-btn--primary ops-btn--sm" disabled={!dirty || saving} aria-label={`${t("settings.save")}: ${label}`}>
             {saving ? t("settings.saving") : t("settings.save")}
           </button>
-          <button type="button" className="ov-btn ov-btn--secondary ov-btn--md" disabled={saving || atDefault} aria-label={`${t("settings.reset")}: ${label}`} onClick={() => onText(toDraft(kind, item.default))}>
+          <button type="button" className="ops-btn ops-btn--tertiary ops-btn--sm" disabled={saving || atDefault} aria-label={`${t("settings.reset")}: ${label}`} onClick={() => onText(toDraft(kind, item.default))}>
             {t("settings.reset")}
           </button>
         </div>

@@ -5,9 +5,10 @@
  * authenticator setup. The page never learns whether a username exists: the code step is always shown
  * and every refusal has the same text.
  */
-import { Card } from "@onvizit/ui";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { NavIcon } from "@/components/NavIcon";
+import { Button, Card, CodeInput, Field, Input } from "@/components/ui";
 import { adminApi, type AuthInfo, type Enrolment } from "@/lib/adminApi";
 import { safeReturnTo } from "@/server/returnTo";
 import { errorText, LanguageSwitch, useI18n, type MessageKey } from "./i18n";
@@ -15,6 +16,8 @@ import { QrCode } from "./QrCode";
 import { ClockSkewNote, Warnings } from "./session";
 
 type Step = "checking" | "credentials" | "code" | "enrol";
+/** The field a "please fill this in" message is about: it is marked invalid and points at the message. */
+type Need = "username" | "password" | "code" | "newPassword" | "repeat";
 const MIN_PASSWORD = 14;
 const CODE = /^\d{6}$/;
 
@@ -41,6 +44,7 @@ export function SignIn({ info, navigate = (href) => window.location.assign(href)
   const [repeat, setRepeat] = useState("");
   const [enrolment, setEnrolment] = useState<Enrolment | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [invalid, setInvalid] = useState<Need | null>(null);
   const [busy, setBusy] = useState(false);
   const ids = useId();
   const heading = useRef<HTMLHeadingElement>(null);
@@ -96,24 +100,32 @@ export function SignIn({ info, navigate = (href) => window.location.assign(href)
   }, [error]);
 
   const fail = (e: unknown, to?: Step) => {
+    setInvalid(null);
     setError(errorText(t, lang, e));
     if (to) setStep(to);
   };
-  const need = (key: MessageKey) => setError(t(key));
+  const need = (key: MessageKey, field: Need) => {
+    setInvalid(field);
+    setError(t(key));
+  };
+  const clear = () => {
+    setInvalid(null);
+    setError(null);
+  };
 
   const toCode = (e: FormEvent) => {
     e.preventDefault();
-    if (!username.trim()) return need("signIn.need.username");
-    if (!password) return need("signIn.need.password");
-    setError(null);
+    if (!username.trim()) return need("signIn.need.username", "username");
+    if (!password) return need("signIn.need.password", "password");
+    clear();
     setCode("");
     setStep("code");
   };
 
   const signIn = async (withCode: boolean) => {
-    if (withCode && !CODE.test(code)) return need("signIn.need.code");
+    if (withCode && !CODE.test(code)) return need("signIn.need.code", "code");
     setBusy(true);
-    setError(null);
+    clear();
     try {
       const opened = await adminApi.signIn(username.trim(), password, withCode ? code : undefined);
       setPassword("");
@@ -131,11 +143,11 @@ export function SignIn({ info, navigate = (href) => window.location.assign(href)
 
   const enrol = async (e: FormEvent) => {
     e.preventDefault();
-    if (newPassword.length < MIN_PASSWORD) return need("enrol.need.length");
-    if (newPassword !== repeat) return need("enrol.need.match");
-    if (!CODE.test(code)) return need("signIn.need.code");
+    if (newPassword.length < MIN_PASSWORD) return need("enrol.need.length", "newPassword");
+    if (newPassword !== repeat) return need("enrol.need.match", "repeat");
+    if (!CODE.test(code)) return need("signIn.need.code", "code");
     setBusy(true);
-    setError(null);
+    clear();
     try {
       await adminApi.firstLoginComplete(newPassword, code);
       navigate(back);
@@ -149,52 +161,129 @@ export function SignIn({ info, navigate = (href) => window.location.assign(href)
 
   const notice = !error && step === "credentials" && (reason === "sure" || reason === "cikis") ? t(`signIn.reason.${reason}` as MessageKey) : null;
   const title = step === "enrol" ? t("enrol.title") : step === "code" ? t("signIn.code.title") : t("signIn.title");
+  const msgId = `${ids}-msg`;
+  /** A field's state: invalid, and described by the message, when the message is about it. */
+  const mark = (field: Need, hint?: string) => ({
+    "aria-invalid": invalid === field ? true : undefined,
+    "aria-describedby": [hint, invalid === field ? msgId : null].filter(Boolean).join(" ") || undefined,
+  });
+  const edit = (field: Need) => {
+    if (invalid === field) clear();
+  };
+  /* One live region for the card, inside the form beside the fields: a refusal or a notice is announced
+   * as soon as it appears, and takes focus. Only one form is shown at a time. */
+  const message = (
+    <div
+      id={msgId}
+      className={error ? "ops-msg ops-msg--danger" : notice ? "ops-msg ops-msg--info" : "ops-msg"}
+      role={error ? "alert" : "status"}
+      tabIndex={-1}
+      ref={alert}
+    >
+      {error ?? notice}
+    </div>
+  );
+  const stepNo = step === "code" ? 2 : 1;
 
   return (
     <main className="ops-login ambient onp-signin" id="icerik-ana" aria-busy={step === "checking" || busy}>
-      <Card variant="focal" padding="lg" className={step === "enrol" ? "ops-login__card glass-thick onp-signin__card--wide" : "ops-login__card glass-thick"}>
+      <Card variant="focal" padding="lg" className={step === "enrol" ? "ops-login__card onp-signin__card onp-signin__card--wide" : "ops-login__card onp-signin__card"}>
         <div className="onp-signin__top">
-          <p className="ops-login__meta">
-            {t("app.name")} · {t("app.panel")}
+          <p className="onp-signin__brand">
+            <span className="onp-signin__mark" aria-hidden="true">
+              <NavIcon id="api-ayarlari" size={16} />
+            </span>
+            <span>
+              {t("app.name")} <span className="onp-signin__product">· {t("app.panel")}</span>
+            </span>
           </p>
           <LanguageSwitch />
         </div>
-        <h1 className="ops-login__title" tabIndex={-1} ref={heading}>
-          {title}
-        </h1>
+
+        <div className="onp-signin__head">
+          {step === "credentials" || step === "code" ? (
+            <div className="onp-signin__progress">
+              {step === "code" ? (
+                <Button
+                  variant="tertiary"
+                  size="sm"
+                  className="onp-signin__back"
+                  disabled={busy}
+                  icon={<NavIcon id="geri" size={16} />}
+                  onClick={() => {
+                    clear();
+                    setStep("credentials");
+                  }}
+                >
+                  {t("signIn.back")}
+                </Button>
+              ) : null}
+              <p className="onp-step">{t("signIn.step", { n: stepNo })}</p>
+              <span className="onp-signin__bar" data-step={stepNo} aria-hidden="true">
+                <span />
+                <span />
+              </span>
+            </div>
+          ) : null}
+          <h1 className="ops-login__title" tabIndex={-1} ref={heading}>
+            {title}
+          </h1>
+        </div>
         <Warnings codes={info.warnings.map((w) => w.code)} />
         <ClockSkewNote skewS={info.clock_skew_s} />
         {probeState ? (
-          <p className={probeState === "sent" ? "onp-ok" : "onp-alert"} role="status">
+          <p className={probeState === "sent" ? "ops-msg ops-msg--success" : "ops-msg ops-msg--danger"} role="status">
             {t(probeState === "sent" ? "signIn.clockProbe.sent" : "signIn.clockProbe.failed")}
           </p>
         ) : null}
-        {/* One live region for the whole card: a refusal or a notice is announced as soon as it appears. */}
-        <div className={error ? "onp-alert" : notice ? "onp-notice" : undefined} role={error ? "alert" : "status"} tabIndex={-1} ref={alert}>
-          {error ?? notice}
-        </div>
 
         {step === "credentials" ? (
-          <form className="ops-form" onSubmit={toCode} noValidate>
+          <form className="onp-signin__form" onSubmit={toCode} noValidate>
             <p className="ops-login__text">{t("signIn.lead")}</p>
-            <p className="onp-step">{t("signIn.step", { n: 1 })}</p>
-            <label htmlFor={`${ids}-u`}>
-              {t("signIn.username")}
-              <input id={`${ids}-u`} name="username" type="text" autoComplete="username" autoCapitalize="none" spellCheck={false} maxLength={64} required value={username} onChange={(e) => setUsername(e.target.value)} />
-            </label>
-            <label htmlFor={`${ids}-p`}>
-              {t("signIn.password")}
-              <input id={`${ids}-p`} name="password" type="password" autoComplete="current-password" maxLength={256} required value={password} onChange={(e) => setPassword(e.target.value)} />
-            </label>
-            <button type="submit" className="ov-btn ov-btn--primary ov-btn--md ops-primary ops-login__btn">
+            {message}
+            <Field id={`${ids}-u`} label={t("signIn.username")}>
+              <Input
+                id={`${ids}-u`}
+                name="username"
+                type="text"
+                autoComplete="username"
+                autoCapitalize="none"
+                spellCheck={false}
+                maxLength={64}
+                required
+                value={username}
+                onChange={(e) => {
+                  edit("username");
+                  setUsername(e.target.value);
+                }}
+                {...mark("username")}
+              />
+            </Field>
+            <Field id={`${ids}-p`} label={t("signIn.password")}>
+              <Input
+                id={`${ids}-p`}
+                name="password"
+                type="password"
+                autoComplete="current-password"
+                maxLength={256}
+                required
+                value={password}
+                onChange={(e) => {
+                  edit("password");
+                  setPassword(e.target.value);
+                }}
+                {...mark("password")}
+              />
+            </Field>
+            <Button type="submit" variant="primary" size="lg" fullWidth>
               {t("signIn.continue")}
-            </button>
+            </Button>
           </form>
         ) : null}
 
         {step === "code" ? (
           <form
-            className="ops-form"
+            className="onp-signin__form"
             onSubmit={(e) => {
               e.preventDefault();
               void signIn(true);
@@ -202,107 +291,117 @@ export function SignIn({ info, navigate = (href) => window.location.assign(href)
             noValidate
           >
             <p className="ops-login__text">{t("signIn.code.lead")}</p>
-            <p className="onp-step">{t("signIn.step", { n: 2 })}</p>
-            <label htmlFor={`${ids}-c`}>
-              {t("signIn.code")}
-              <input
+            {message}
+            <Field id={`${ids}-c`} label={t("signIn.code")} hint={t("signIn.code.hint")}>
+              <CodeInput
                 id={`${ids}-c`}
                 name="code"
-                className="onp-code"
-                type="text"
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                pattern="[0-9]{6}"
-                maxLength={6}
-                required
-                aria-describedby={`${ids}-ch`}
                 value={code}
-                onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
-              />
-            </label>
-            <p className="onp-hint" id={`${ids}-ch`}>
-              {t("signIn.code.hint")}
-            </p>
-            <div className="ops-actions">
-              <button type="submit" className="ov-btn ov-btn--primary ov-btn--md ops-primary" disabled={busy}>
-                {busy ? t("signIn.submitting") : t("signIn.submit")}
-              </button>
-              <button
-                type="button"
-                className="ov-btn ov-btn--secondary ov-btn--md"
-                disabled={busy}
-                onClick={() => {
-                  setError(null);
-                  setStep("credentials");
+                onChange={(v) => {
+                  edit("code");
+                  setCode(v);
                 }}
-              >
-                {t("signIn.back")}
-              </button>
+                {...mark("code", `${ids}-c-hint`)}
+              />
+            </Field>
+            <Button type="submit" variant="primary" size="lg" fullWidth loading={busy}>
+              {busy ? t("signIn.submitting") : t("signIn.submit")}
+            </Button>
+            <div className="onp-signin__alt">
+              <p className="onp-signin__alt-lead">{t("signIn.firstTime.lead")}</p>
+              <Button variant="tertiary" size="sm" disabled={busy} onClick={() => void signIn(false)}>
+                {t("signIn.firstTime")}
+              </Button>
             </div>
-            <button type="button" className="onp-link" disabled={busy} onClick={() => void signIn(false)}>
-              {t("signIn.firstTime")}
-            </button>
           </form>
         ) : null}
 
         {step === "enrol" && enrolment ? (
-          <form className="ops-form" onSubmit={(e) => void enrol(e)} noValidate>
+          <form className="onp-signin__form" onSubmit={(e) => void enrol(e)} noValidate>
             <p className="ops-login__text">{t("enrol.lead")}</p>
             <div className="onp-enrol">
-              <div className="onp-enrol__qr">
-                <p className="onp-enrol__step">{t("enrol.step1")}</p>
-                <QrCode value={enrolment.otpauth_uri} label={t("enrol.qrAlt")} />
+              <section className="onp-enrol__qr" aria-labelledby={`${ids}-s1`}>
+                <h2 className="onp-enrol__step" id={`${ids}-s1`}>
+                  {t("enrol.step1")}
+                </h2>
+                <div className="onp-enrol__code">
+                  <QrCode value={enrolment.otpauth_uri} label={t("enrol.qrAlt")} size={176} />
+                </div>
                 <p className="onp-hint">{t("enrol.manual")}</p>
-                <p>
+                <p className="onp-enrol__secret">
                   <span className="ops-visually-hidden">{t("enrol.secret")}: </span>
                   <code className="onp-secret">{enrolment.totp_secret.replace(/(.{4})/g, "$1 ").trim()}</code>
                 </p>
-                <button
-                  type="button"
-                  className="onp-link"
-                  disabled={busy}
-                  onClick={() => {
-                    setError(null);
-                    void beginEnrolment(true).catch((e: unknown) => fail(e));
-                  }}
-                >
-                  {t("enrol.newCode")}
-                </button>
-                <p className="onp-hint">{t("enrol.newCode.hint")}</p>
-              </div>
+                <div className="onp-enrol__renew">
+                  <Button
+                    variant="tertiary"
+                    size="sm"
+                    disabled={busy}
+                    aria-describedby={`${ids}-nc`}
+                    onClick={() => {
+                      clear();
+                      void beginEnrolment(true).catch((e: unknown) => fail(e));
+                    }}
+                  >
+                    {t("enrol.newCode")}
+                  </Button>
+                  <p className="onp-hint" id={`${ids}-nc`}>
+                    {t("enrol.newCode.hint")}
+                  </p>
+                </div>
+              </section>
               <div className="onp-enrol__fields">
-                <p className="onp-enrol__step">{t("enrol.step2")}</p>
-                <label htmlFor={`${ids}-n`}>
-                  {t("enrol.newPassword")}
-                  <input id={`${ids}-n`} name="new-password" type="password" autoComplete="new-password" minLength={MIN_PASSWORD} maxLength={256} required aria-describedby={`${ids}-nh`} value={newPassword} onChange={(e) => setNewPassword(e.target.value)} />
-                </label>
-                <p className="onp-hint" id={`${ids}-nh`}>
-                  {t("enrol.newPassword.hint")}
-                </p>
-                <label htmlFor={`${ids}-r`}>
-                  {t("enrol.repeat")}
-                  <input id={`${ids}-r`} name="new-password-repeat" type="password" autoComplete="new-password" maxLength={256} required value={repeat} onChange={(e) => setRepeat(e.target.value)} />
-                </label>
-                <p className="onp-enrol__step">{t("enrol.step3")}</p>
-                <label htmlFor={`${ids}-ec`}>
-                  {t("signIn.code")}
-                  <input
+                <h2 className="onp-enrol__step">{t("enrol.step2")}</h2>
+                <Field id={`${ids}-n`} label={t("enrol.newPassword")} hint={t("enrol.newPassword.hint")}>
+                  <Input
+                    id={`${ids}-n`}
+                    name="new-password"
+                    type="password"
+                    autoComplete="new-password"
+                    minLength={MIN_PASSWORD}
+                    maxLength={256}
+                    required
+                    value={newPassword}
+                    onChange={(e) => {
+                      edit("newPassword");
+                      setNewPassword(e.target.value);
+                    }}
+                    {...mark("newPassword", `${ids}-n-hint`)}
+                  />
+                </Field>
+                <Field id={`${ids}-r`} label={t("enrol.repeat")}>
+                  <Input
+                    id={`${ids}-r`}
+                    name="new-password-repeat"
+                    type="password"
+                    autoComplete="new-password"
+                    maxLength={256}
+                    required
+                    value={repeat}
+                    onChange={(e) => {
+                      edit("repeat");
+                      setRepeat(e.target.value);
+                    }}
+                    {...mark("repeat")}
+                  />
+                </Field>
+                <h2 className="onp-enrol__step">{t("enrol.step3")}</h2>
+                <Field id={`${ids}-ec`} label={t("signIn.code")}>
+                  <CodeInput
                     id={`${ids}-ec`}
                     name="code"
-                    className="onp-code"
-                    type="text"
-                    inputMode="numeric"
-                    autoComplete="one-time-code"
-                    pattern="[0-9]{6}"
-                    maxLength={6}
-                    required
                     value={code}
-                    onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                    onChange={(v) => {
+                      edit("code");
+                      setCode(v);
+                    }}
+                    {...mark("code")}
                   />
-                </label>
-                <button type="submit" className="ov-btn ov-btn--primary ov-btn--md ops-primary ops-login__btn" disabled={busy}>
+                </Field>
+                {message}
+                <Button type="submit" variant="primary" size="lg" fullWidth loading={busy}>
                   {t("enrol.submit")}
-                </button>
+                </Button>
               </div>
             </div>
           </form>

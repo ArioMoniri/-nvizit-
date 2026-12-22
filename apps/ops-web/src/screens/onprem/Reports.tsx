@@ -109,7 +109,7 @@ export function ReportsScreen() {
               </label>
             </div>
             <div className="ops-actions">
-              <button type="submit" className="ov-btn ov-btn--primary ov-btn--md ops-primary">
+              <button type="submit" className="ops-btn ops-btn--primary ops-btn--md">
                 {t("traces.filter.apply")}
               </button>
               <a className="onp-link" href="/bildirimler/">
@@ -170,7 +170,7 @@ export function ReportsScreen() {
                             </a>
                           ) : null}
                           {r.handled_at ? <span className="onp-trace-chip">{t("reports.handledOn", { at: r.handled_at.slice(0, 10) })}</span> : null}
-                          <button type="button" className="ov-btn ov-btn--secondary ov-btn--sm" disabled={busy === r.id} onClick={() => void mark(r)}>
+                          <button type="button" className="ops-btn ops-btn--secondary ops-btn--sm" disabled={busy === r.id} onClick={() => void mark(r)}>
                             {r.handled_at ? t("reports.reopen") : t("reports.markHandled")}
                           </button>
                         </div>
