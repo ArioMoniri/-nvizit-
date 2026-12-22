@@ -12,3 +12,17 @@ Check and install on the hospital server (docs/ops/install.md):
     sudo sh onvizit-<v>-linux-x86_64.run --local-db --media onvizit-media-5f82d1007a8f.tar
 
 A release with another clip manifest needs its own pack.
+
+## Media deltas
+
+`onvizit-media-delta-5f82d1007a8f-ad80e025c000.tar` (3,481,600 bytes) adds 43 Viva clips (Turkish help, why and
+simple wordings; PR #316) to the pack above: clip manifest 5f82d1007a8f → ad80e025c000. It holds only the new
+clips, their manifest entries, `DELTA.json` and `SHA256SUMS`. Apply it on a pod that runs pack 5f82d1007a8f
+(needs `onvizitctl media apply-delta`, PR #317):
+
+    sha256sum -c onvizit-media-delta-5f82d1007a8f-ad80e025c000.tar.sha256
+    sudo /opt/onvizit/bin/onvizitctl media apply-delta onvizit-media-delta-5f82d1007a8f-ad80e025c000.tar
+    sudo /opt/onvizit/bin/onvizitctl restart
+
+A kit made by `scripts/ops/move-kit.sh --bundle` carries the deltas, and its `install.sh` applies them after the
+install. A delta is refused, with nothing changed, by a pod whose pack is not its `from`.
