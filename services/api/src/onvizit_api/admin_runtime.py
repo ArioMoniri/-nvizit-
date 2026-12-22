@@ -61,6 +61,24 @@ CODES = frozenset(
 )
 
 
+def availability(name: str, values: dict[str, Any], settings: Settings) -> dict[str, str] | None:
+    """What "Bağlantılar" says of an endpoint of this process that is off or not set on this install, with
+    a closed reason the panel turns into one line (site N5): never "Çağrı yok" for something off on
+    purpose. None: nothing to add, its calls say it all."""
+    if name == "who_map":
+        if not values.get("icd.enabled", False):
+            return {"mode": "off", "reason": "icd_disabled"}
+        return {"mode": "on_demand", "reason": "who_map_on_demand"}
+    if name == "tsa" and not settings.tsa_url:
+        return {"mode": "not_configured", "reason": "tsa_not_set"}
+    if name == "deid":
+        if values.get("research.deid_mode", "off") == "off":
+            return {"mode": "off", "reason": "deid_off"}
+        if not values.get("research.deid_url"):
+            return {"mode": "not_configured", "reason": "deid_url_not_set"}
+    return None
+
+
 def outbound_names(settings: Settings) -> dict[str, str]:
     """``host:port`` (or host) -> endpoint name for the fixed addresses of this process. The appointment
     service is tagged on its requests instead, because its address is a setting that changes while the

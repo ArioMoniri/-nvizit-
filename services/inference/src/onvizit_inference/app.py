@@ -773,11 +773,14 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
     async def endpoint_telemetry() -> dict[str, Any]:
         assert svc.telemetry is not None  # built with the services
         applied = svc.endpoints.applied if svc.endpoints is not None else {}
-        rows = svc.telemetry.report(TELEMETRY_ENDPOINTS)
-        for row in rows:
+        rows = []
+        for row in svc.telemetry.report(TELEMETRY_ENDPOINTS):
             note = connections.availability(str(row["endpoint"]), settings, applied)
+            if note is not None and note["mode"] == "not_applicable" and not row["calls_24h"]:
+                continue  # a part of the cloud deployment only, never called here: not listed
             if note is not None:
                 row["availability"] = note
+            rows.append(row)
         return {"endpoints": rows}
 
     @app.get("/internal/prompts", dependencies=callers(STATUS_CALLERS))

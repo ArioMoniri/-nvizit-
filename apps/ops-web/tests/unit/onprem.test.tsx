@@ -1519,6 +1519,39 @@ describe("connections (RB-38)", () => {
     expect(rowState({ state: "up", calls_24h: 3, availability: standby })).toEqual(["ok", "Çalışıyor"]);
   });
 
+  it("site N5: what is off on purpose or not set says so with one line, never \"Çağrı yok\"", async () => {
+    const row = { last_success_at: null, last_error_at: null, last_error_code: null, p50_ms: null, p95_ms: null, calls_1h: 0, calls_24h: 0, error_rate_1h: null, error_rate_24h: null, recent: [], state: "unknown" };
+    const marked = (service: string, endpoint: string, mode: string, reason: string) => ({ ...row, service, endpoint, availability: { mode, reason } });
+    renderInShell(<ConnectionsScreen />, {}, {
+      "GET /eval-runs": json({ lanes: ["extraction"], runs: [] }),
+      "GET /telemetry/endpoints": json({
+        inference_reachable: true,
+        endpoints: [
+          marked("inference", "elevenlabs", "off_onprem", "paid_cloud"),
+          marked("inference", "higgsfield", "off_onprem", "paid_cloud"),
+          marked("api", "who_map", "off", "icd_disabled"),
+          marked("api", "tsa", "not_configured", "tsa_not_set"),
+          marked("api", "deid", "off", "deid_off"),
+          marked("inference", "object_store", "not_configured", "store_not_set"),
+          marked("inference", "openbao", "not_configured", "vault_not_set"),
+          marked("inference", "mascot_generator", "not_configured", "video_not_set"),
+        ],
+      }),
+    });
+    const table = await screen.findByRole("table", { name: "Uç noktalar" });
+    const text = (name: RegExp) => within(table).getByRole("row", { name }).textContent ?? "";
+    expect(text(/ElevenLabs/)).toMatch(/Kapalı \(kurum içi\).*Ücretli bulut hizmeti/);
+    expect(text(/Higgsfield/)).toMatch(/Kapalı \(kurum içi\)/);
+    expect(text(/WHO ICD/)).toMatch(/Kapalı.*ICD önerileri kapalı/);
+    expect(text(/Zaman damgası/)).toMatch(/Yapılandırılmadı.*zaman damgası hizmeti girilmedi/);
+    expect(text(/Kimliksizleştirme/)).toMatch(/Kapalı.*research\.deid_mode = off/);
+    expect(text(/Nesne deposu/)).toMatch(/Yapılandırılmadı/);
+    expect(text(/Anahtar kasası/)).toMatch(/Yapılandırılmadı/);
+    expect(text(/Kurum içi video/)).toMatch(/Yapılandırılmadı/);
+    expect(table.textContent).not.toMatch(/Çağrı yok/);
+    expect(within(table).queryByRole("button", { name: /Test et/ })).toBeNull();
+  });
+
   it("site N3: the state is judged on the failed share of five minutes, with p95 and the success share beside it", async () => {
     const row = { last_success_at: null, last_error_at: "2026-12-19T09:00:00Z", last_error_code: "timeout", p50_ms: 3000, calls_1h: 70, calls_24h: 70, error_rate_1h: 0.014, error_rate_24h: 0.014, recent: [] };
     renderInShell(<ConnectionsScreen />, {}, {

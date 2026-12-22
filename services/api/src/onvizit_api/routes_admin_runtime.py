@@ -153,7 +153,13 @@ async def telemetry(request: Request, response: Response) -> dict[str, Any]:
     call counts over 1 h and 24 h, and the latest calls (time, route, status, ms; never content)."""
     await admin_principal(request)
     svc = services(request)
+    async with tx(request) as db:
+        values = (await settings_store.snapshot(db)).values
     rows = [{"service": "api"} | s for s in svc.telemetry.report(admin_runtime.API_ENDPOINTS)]
+    for row in rows:
+        note = admin_runtime.availability(str(row["endpoint"]), values, svc.settings)
+        if note is not None:
+            row["availability"] = note
     answer = await svc.inference.admin("GET", "/internal/telemetry", timeout=5.0)
     remote = answer[1] if answer is not None and answer[0] == 200 and isinstance(answer[1], dict) else None
     reported = remote.get("endpoints") if remote else None

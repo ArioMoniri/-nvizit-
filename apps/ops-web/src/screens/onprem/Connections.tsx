@@ -334,9 +334,36 @@ const STATE: Record<EndpointRow["state"], [Status, string]> = {
   down: ["alarm", "Hata"],
   unknown: ["neutral", "Çağrı yok"],
 };
-/** The badge of a row: its calls decide, except for an endpoint the service marks (a fallback never used yet). */
+/** The badge of an endpoint with no call that the service marks: off on purpose or not set, never "Çağrı yok". */
+const MODE_TR: Record<string, string> = {
+  standby: "Yedek (kullanılmadı)",
+  off_onprem: "Kapalı (kurum içi)",
+  not_configured: "Yapılandırılmadı",
+  off: "Kapalı",
+  on_demand: "İstek üzerine",
+};
+/** One line on why (the service's closed reason). */
+export const AVAILABILITY_REASON_TR: Record<string, string> = {
+  secondary_fallback: "Yalnızca ilk seslendirme sunucusu yanıt vermediğinde kullanılır.",
+  secondary_not_set: "İkinci seslendirme sunucusunun adresi girilmedi (Ayarlar › Ses).",
+  paid_cloud: "Ücretli bulut hizmeti; kurum içi kurulumda kullanılmaz.",
+  video_not_set: "Kurum içi video üreticinin adresi girilmedi; hazır videolar kullanılır.",
+  store_not_set: "Nesne deposu bu kurulumda yok; dosyalar sunucunun diskinde tutulur.",
+  vault_not_set: "Anahtar kasası bu kurulumda yok; anahtarlar şifreli olarak veritabanında tutulur.",
+  managed_gpu_cloud: "Yönetilen GPU yalnızca bulut kurulumunda vardır.",
+  icd_disabled: "ICD önerileri kapalı (icd.enabled); WHO eşlemesi indirilmez.",
+  who_map_on_demand: "Yalnızca ICD sayfasında WHO eşlemesi indirilirken çağrılır.",
+  tsa_not_set: "Nitelikli zaman damgası hizmeti girilmedi; denetim zinciri yine her gün mühürlenir.",
+  deid_off: "Kimliksizleştirme kapalı (research.deid_mode = off).",
+  deid_url_not_set: "Kimliksizleştirme hizmetinin adresi girilmedi (research.deid_url).",
+};
+/** A marked endpoint is not probed: off on purpose, or nothing to call. */
+const NOT_PROBED = new Set(["off_onprem", "not_configured", "off"]);
+
+/** The badge of a row: its calls decide, except for an endpoint the service marks while it has none. */
 export function rowState(e: Pick<EndpointRow, "state" | "calls_24h" | "availability">): [Status, string] {
-  if (e.availability?.mode === "standby" && e.calls_24h === 0) return ["neutral", "Yedek (kullanılmadı)"];
+  const mode = e.availability?.mode;
+  if (mode && MODE_TR[mode] && e.calls_24h === 0) return ["neutral", MODE_TR[mode]!];
   return STATE[e.state];
 }
 const WINDOW_TR: Record<number, string> = { 300: "son 5 dk", 3600: "son 1 sa", 86400: "son 24 sa" };
@@ -407,6 +434,7 @@ export function ConnectionsScreen() {
                         <td>
                           <StatusBadge status={status} label={label} size="sm" />
                           {stateBasis(e) ? <span className="onp-hint"> {stateBasis(e)}</span> : null}
+                          {e.availability && AVAILABILITY_REASON_TR[e.availability.reason] ? <span className="onp-hint"> {AVAILABILITY_REASON_TR[e.availability.reason]}</span> : null}
                         </td>
                         <td>{when(e.last_success_at)}</td>
                         <td>{e.last_error_code ? `${e.last_error_code} · ${when(e.last_error_at)}` : "—"}</td>
@@ -437,7 +465,7 @@ export function ConnectionsScreen() {
                             </ul>
                           ) : null}
                         </td>
-                        {canProbe ? <td>{ROW_PROBES.has(e.endpoint) ? <RowProbe target={e.endpoint} /> : "—"}</td> : null}
+                        {canProbe ? <td>{ROW_PROBES.has(e.endpoint) && !NOT_PROBED.has(e.availability?.mode ?? "") ? <RowProbe target={e.endpoint} /> : "—"}</td> : null}
                       </tr>
                     );
                   })}
