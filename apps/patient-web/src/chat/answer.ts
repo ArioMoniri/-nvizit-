@@ -21,6 +21,15 @@ export const OPTIONS_ALL = 8;
 export const EXAMPLE_LIMIT = 5;
 
 /** Scale questions without options are 0–10. */
+/** The unit word agreeing with `n` in the session language ("2 дня", "3 أيام", "1 day"): the api's `forms` by
+ * CLDR plural category (`Intl.PluralRules`), else the signed word. */
+export function unitWord(unit: NonNullable<Question["unit"]>, n: number, lang: Lang): string {
+  const forms = unit.forms;
+  if (!forms) return unit.text_tr;
+  const found = Number.isInteger(n) ? new Intl.PluralRules(intlLocale(lang)).select(n) : "other";
+  return forms[found] ?? forms.other ?? unit.text_tr;
+}
+
 export function isZeroToTen(q: Question): boolean {
   return q.kind === "scale" && q.options.length === 0;
 }
@@ -53,7 +62,7 @@ export function valueLabel(q: Question, value: unknown, t: Dict, lang: Lang): st
   if (Array.isArray(value)) return value.map((v) => valueLabel(q, v, t, lang)).join(", ");
   if (isDuration(value)) return value.amount === 0 && value.unit === "day" ? t.chat.today : t.chat.ago(t.chat.units[value.unit](fmtNumber(value.amount, lang)));
   if (q.kind === "date" && typeof value === "string") return dateLabel(value, lang);
-  if (q.kind === "number" && typeof value === "number") return `${fmtNumber(value, lang)}${q.unit ? ` ${q.unit.text_tr}` : ""}`;
+  if (q.kind === "number" && typeof value === "number") return `${fmtNumber(value, lang)}${q.unit ? ` ${unitWord(q.unit, value, lang)}` : ""}`;
   const opt = scaleOptions(q).find((o) => o.code === String(value));
   return opt?.text_tr ?? String(value);
 }

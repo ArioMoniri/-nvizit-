@@ -1942,6 +1942,10 @@ class SessionEngine:
             acc.answerer or "patient",
             getattr(self.registry, "answerer_wordings", EMPTY_WORDINGS),
             red_core=acc.red is not None,
+            # Arabic speaks to a child in a gendered form: the recorded sex (the appointment's), the
+            # masculine when it is not known.
+            girl=(acc.answers.get("sex") or {}).get("value") == "kadin",
+            source_tr=item.text_tr,
         )
         labels = worded.options or {}
         # Same keys in every language: ``*_tr`` fields carry the session language's text.
@@ -1960,7 +1964,7 @@ class SessionEngine:
                 {"code": o.code, "text_tr": labels.get(o.code) or loc.options[item.id][o.code]}
                 for o in item.options
             ],
-            "unit": None if item.unit is None else {"code": item.unit.code, "text_tr": loc.units[item.id]},
+            "unit": None if item.unit is None else _unit(item.unit.code, loc.units[item.id], loc.language),
             "allow_skip": item.allow_skip and not item.red_flag,
             "allow_unknown": item.allow_unknown,
             "tier": item.tier,
@@ -2561,3 +2565,12 @@ def _conflict(acc: _Acc, pack: CompiledPack) -> list[str]:
         if told_yes and (acc.answers.get(f.item_id) or {}).get("value") == "no":
             return [STORY_CONFLICT_CODE]
     return []
+
+
+def _unit(code: str, text: str, language: str) -> dict[str, Any]:
+    """A question's unit in the session language; ``forms`` (by CLDR plural category) when the word agrees
+    with its number, so the booth's receipt reads "2 дня", never "2 дней"."""
+    from .plurals import unit_forms
+
+    forms = unit_forms(text, language)
+    return {"code": code, "text_tr": text, **({"forms": forms} if forms else {})}

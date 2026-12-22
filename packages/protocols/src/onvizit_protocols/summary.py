@@ -11,9 +11,10 @@ from onvizit_schemas import NOT_ASKED, PatientSummary
 from .compiler import CompiledPack
 from .dsl import Item
 from .i18n import LocalizedPack
+from .plurals import unit_word
 from .story import AGO as _AGO
 from .story import TEMPLATES as _TEMPLATES
-from .story import brief_text, story_text
+from .story import ago, brief_text, story_text
 
 __all__ = [
     "COLLECTED_STATUSES",
@@ -87,7 +88,8 @@ def render_value(item: Item, value: Any, localized: LocalizedPack | None = None)
         unit = (localized.units.get(item.id) if localized is not None else None) or (
             item.unit.text_tr if item.unit else None
         )
-        return f"{_number(value, lang)} {unit}" if unit else _number(value, lang)
+        # The unit agrees with the number ("2 дня", "3 أيام", "1 day"): the signed word's own forms.
+        return f"{_number(value, lang)} {unit_word(unit, value, lang)}" if unit else _number(value, lang)
     return str(value)
 
 
@@ -135,11 +137,11 @@ def composed_value(
         unit = _value(answers, "onset_unit")
         code = _value(answers, "onset")
         if unit in _AGO[language] and code == _onset_bucket(float(n) * _UNIT_DAYS[unit]):
-            return _AGO[language][unit].format(n=_number(n, language))
+            return ago(language, unit, n)
     if item_id == "onset_amount" and (n := _value(answers, "onset_amount")) is not None:
         unit = _value(answers, "onset_unit")
         if unit in _AGO[language]:
-            return _AGO[language][unit].format(n=_number(n, language))
+            return ago(language, unit, n)
     if item_id == "lmp_days_ago" and (n := _value(answers, "lmp_days_ago")) is not None:
         days = int(n)
         return _WEEKS_DAYS[language].format(w=days // 7, d=days % 7)
