@@ -268,12 +268,12 @@ metrics:
     emitted_by: [api]
   - name: onvizit_api_prefetch_total
     type: counter
-    help: Lane calls made ahead of the patient's answer for its likely values (prefetch), by lane and how each ended (started; hit = the answer's own call took it; cancelled or unused = a different answer was given; dropped = too many in flight; expired; failed). Counts only, never patient text.
+    help: Lane calls made ahead of the patient's answer for its likely values (prefetch), by lane and how each ended (started; hit = the answer's own call took it; cancelled or unused = a different answer was given; dropped = too many in flight; expired; failed); lane tts counts the next questions' live lines made ready ahead. Counts only, never patient text.
     labels: [lane, outcome]
     emitted_by: [api]
   - name: onvizit_api_narrative_extraction_total
     type: counter
-    help: Story turn readings by how the booth waited for the model (wait = before the booth went on; streamed = the rules' reading at once and the model's applied when it answers; red_flag = the words name a red flag, so the booth waited) and how a streamed one ended (applied, taken = applied by the request that ended the questions, failed, stale).
+    help: Story turn readings by how the booth waited for the model (wait = before the booth went on; streamed = the rules' reading at once and the model's applied when it answers; red_flag = the rules see a red flag in the words, so the booth waited; wait_cut = that wait or the one at the end of the questions reached ONVIZIT_NARRATIVE_WAIT_S) and how a streamed one ended (applied, taken = applied by a request, failed, stale, plan_stale = the planner's answer came for a log that had moved on).
     labels: [mode]
     emitted_by: [api]
   - name: onvizit_api_inference_calls_total

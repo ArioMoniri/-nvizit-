@@ -52,6 +52,26 @@ screen ready", "→ its audio ready" (the clip fetched, or the line spoken live)
 the booth's `Server-Timing` header (W3C Server Timing [1]): `lane-<lane>` per model lane, `prefetch-<lane>` for
 the part of a call made ahead that was still running, `tts`, `db`, and `total`.
 
+### 1.1 The site run of 2026-12-22 and what this PR does about it
+
+253 steps: p50 0.12 s, p90 2.9 s, p95 19.3 s, max 30 s; 17 waits over 10 s, always at two points: after the
+story (extraction 17–19 s; calls of 21–25 s with several chunks at once, three cut at 25 s) and after the end
+check (about 21 s: the note and the story; the note cut at 20 s). One long ortopedi story failed after 30 s
+with no answer from the booth (`no_body`).
+
+| ask | done |
+|---|---|
+| a long story never fails | a turn the rules see no red flag in no longer waits at all (streamed); one they see a red flag in waits `ONVIZIT_NARRATIVE_WAIT_S` (8 s) at most, then the booth goes on with the rules' reading (the red flag asked first) and logs `narrative_wait_cut`; the model's reading lands later as the late read. The end of the questions waits the same at most. The booth always answers. |
+| the end summary in the background | `ONVIZIT_PREVISIT_TEXTS=background`: the request that ends the questions and the end check answers at once; the note and the story are made in the background (their own deadline, 60 s) and the row is written when they are in; the closing question goes on meanwhile and the read-back answers `story_not_ready`, which the booth already shows as its preparing view with Viva, until they are in. |
+| cap the extraction fan-out | `ONVIZIT_EXTRACT_FANOUT_PARALLEL` (speech service, default 2): at most that many chunks of one reading are asked at once; the rest wait their turn in the lane, not in the model server's queue. |
+| prefetch the next 2 questions | while the patient answers, the next two questions in the engine's order are played as presented on a copy of the log and their lines made ready as the booth would speak them (a pre-rendered clip is a local file; a live line is then in the speech service's cache), besides the lane calls of the likely answers (2.1). |
+
+The two lanes keep their own work: extraction chunking (`ONVIZIT_EXTRACT_FANOUT_ITEMS`), the reply budget and
+the late-fact rules of `claude/facts-accept` (#326, at most two model reads per story turn) are unchanged
+here; both touch `reextract_story`, which this PR only lets skip a turn whose streamed reading is running.
+
+SITE_TABLE
+
 ## 2. What the 2026 state of the art offers, ranked for this pod
 
 Ranked by expected gain on the booth's tail (p90–p99) over effort, safety first. "Done" means in this PR.

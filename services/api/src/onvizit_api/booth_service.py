@@ -5,7 +5,6 @@ from __future__ import annotations
 import asyncio
 import base64
 import binascii
-import contextlib
 import json
 import logging
 import re
@@ -223,6 +222,7 @@ from onvizit_api.metrics import (
     INTAKE_RECORDINGS,
     NARRATIVE_EXTRACTION,
     OPTIONAL_STEP_FAILED,
+    PREFETCH,
     RANK_PLAN,
     RANKER_FALLBACK,
     READBACK_DROPPED,
@@ -2723,8 +2723,25 @@ class BoothService:
                 db, loaded, text, ref, source, model=model and not streamed, owed=owed
             )
             if streamed and (red or await self._rules_red_flags(loaded, text)):
+                # Words the rules see a red flag in wait for the model's reading before the booth goes on,
+                # for ``ONVIZIT_NARRATIVE_WAIT_S`` at most (site run 2026-12-22: a long story's reading took
+                # 30 s and the booth's answer never came). The red flag the rules saw is asked first either
+                # way; a reading still running then lands as the turn's late read.
                 NARRATIVE_EXTRACTION.labels(mode="red_flag").inc()
-                await self.optional(db, loaded, "late_read", None, self._late_turn, db, loaded, ref, source)
+                job = await self.optional(
+                    db,
+                    loaded,
+                    "streamed_turn",
+                    None,
+                    self._start_streamed_turn,
+                    db,
+                    loaded,
+                    text,
+                    ref,
+                    source,
+                )
+                if job is not None:
+                    await self._wait_streamed(db, loaded, job)
             elif streamed:
                 await self.optional(
                     db,
@@ -3103,7 +3120,7 @@ class BoothService:
 
     async def _start_streamed_turn(
         self, db: AsyncSession, loaded: Loaded, text: str, ref: str, source: Any
-    ) -> None:
+    ) -> ReplyJob | None:
         """Start the model's reading of a streamed story turn; it is applied when it answers
         (:meth:`_apply_streamed`), or by the request that ends the questions (:meth:`settle_streamed_turns`).
         Until then the turn is owed to the model, as a turn told while the GPU warmed (R6-M1)."""
@@ -3118,15 +3135,43 @@ class BoothService:
         )
         specs = self._late_specs(loaded, dept) if dept else []
         if seq is None or not specs:
-            return
+            return None
         idents = await self.known_identifiers(db, loaded)
         call = self.s.inference.extract(
             loaded.session_id, anonymise(text, idents), dept, specs, idents, self.language_of(loaded)
         )
         task = asyncio.get_running_loop().create_task(call, context=step_timing.detached())
         job = ReplyJob(loaded.session_id, seq, "", text, ref, str(source or "typed"), list(specs), task)
-        if self.s.streamed_turns.start(job, self._apply_streamed):
-            NARRATIVE_EXTRACTION.labels(mode="streamed").inc()
+        if not self.s.streamed_turns.start(job, self._apply_streamed):
+            return None
+        NARRATIVE_EXTRACTION.labels(mode="streamed").inc()
+        return job
+
+    async def _wait_streamed(self, db: AsyncSession, loaded: Loaded, job: ReplyJob) -> bool:
+        """Wait for a streamed turn's reading in this request, ``narrative_wait_s`` at most, and apply it
+        here when it came. False when it did not: it is applied when it answers, the booth goes on with
+        the rules' reading and a ``narrative_wait_cut`` line (closed codes only) says so."""
+        try:
+            await asyncio.wait_for(
+                asyncio.shield(asyncio.gather(job.model, return_exceptions=True)),
+                self.s.settings.narrative_wait_s,
+            )
+        except TimeoutError:
+            NARRATIVE_EXTRACTION.labels(mode="wait_cut").inc()
+            logger.warning(
+                "narrative_wait_cut session_id=%s wait_s=%s",
+                loaded.session_id,
+                self.s.settings.narrative_wait_s,
+            )
+            return False
+        if job.applied:
+            return False
+        job.applied = True
+        return bool(
+            await self.optional(
+                db, loaded, "streamed_late_facts", False, self._apply_streamed_job, db, loaded, job, "taken"
+            )
+        )
 
     async def _apply_streamed(self, job: ReplyJob) -> None:
         """The model read a streamed turn: its facts are added in a transaction of their own, under the
@@ -3147,7 +3192,8 @@ class BoothService:
 
     async def settle_streamed_turns(self, db: AsyncSession, loaded: Loaded) -> None:
         """The questions end: a story turn's reading still running is waited for and applied in this
-        request, so its facts are in the end check. The wait is the lane's own deadline."""
+        request, so its facts are in the end check; ``narrative_wait_s`` at most, then the end check
+        begins with what is in (the asked questions and the rules' reading)."""
         jobs = self.s.streamed_turns.pending(loaded.session_id)
         if not jobs:
             return
@@ -3156,14 +3202,8 @@ class BoothService:
             loaded.events[:] = await eventstore.load(db, loaded.session_id)
             loaded.state = self.replay(loaded.events)
         for job in jobs:
-            if job.applied:
-                continue
-            job.applied = True
-            with contextlib.suppress(Exception):
-                await asyncio.shield(job.model)
-            await self.optional(
-                db, loaded, "streamed_late_facts", False, self._apply_streamed_job, db, loaded, job, "taken"
-            )
+            if not job.applied:
+                await self._wait_streamed(db, loaded, job)
 
     async def _apply_streamed_job(self, db: AsyncSession, loaded: Loaded, job: ReplyJob, how: str) -> bool:
         """A streamed turn's reading on the log as it is now (:meth:`_late_turn`, the R6-M1 late read):
@@ -3253,6 +3293,35 @@ class BoothService:
                     if get(state, "red") is not None or triage_of(state)["level"] != level:
                         continue
                 await self._prefetch_future(db, loaded, future, seq)
+            await self._warm_next_lines(db, loaded)
+
+    async def _warm_next_lines(self, db: AsyncSession, loaded: Loaded) -> None:
+        """The next two questions in the engine's order, while the patient answers this one: each is played
+        on a copy of the log as presented (nothing written) and its line is made ready as the booth would
+        speak it (``speak``): its pre-rendered clip, or the live line, which the speech service then has
+        cached when the kiosk asks for it. Only what this session may speak (``session_speech``)."""
+        if get(loaded.state, "screen") != "question":
+            return
+        shown = (to_plain(get(loaded.state, "question")) or {}).get("item_id")
+        eligible = set(eligible_ids(loaded.state))
+        order = [c for c in to_plain(get(loaded.state, "candidates")) or [] if c in eligible and c != shown]
+        language = self.language_of(loaded)
+        for item_id in order[:NEXT_LINES]:
+            events = self._ahead(loaded, [("question_presented", {"item_id": item_id, "chosen_by": "ahead"})])
+            state = await asyncio.to_thread(self.replay, events)
+            question = to_plain(get(state, "question")) or {}
+            text = question.get("text_tr")
+            if question.get("item_id") != item_id or not isinstance(text, str) or not text:
+                continue
+            rendered = self.render_question(question, language, department_code(state))
+            if rendered.get("clip_url"):
+                continue  # a pre-rendered clip: the kiosk fetches a file
+            try:
+                said, lang = await self.session_speech(db, loaded.session_id, text)
+                await self.speak(db, loaded.session_id, said, lang)
+                PREFETCH.labels(lane="tts", outcome="started").inc()
+            except Exception:  # noqa: BLE001 - not allowed or no voice: the kiosk asks when it needs it
+                PREFETCH.labels(lane="tts", outcome="failed").inc()
 
     def _futures(self, loaded: Loaded) -> list[list[StoredEvent]]:
         """The logs after the screen's likely answers: "that's all" to the story once it was read;
@@ -8374,6 +8443,8 @@ def waited_s(loaded: Loaded) -> float:
 AI_WARMING = "ai_warming"
 #: Booth latency: a story turn the rules read at once while the model reads it as the booth goes on.
 STREAMED = "streamed"
+#: Booth latency: the lines of this many next questions are made ready while the patient answers.
+NEXT_LINES = 2
 #: Story turns the model still owes a reading: told while the GPU warmed, or with the lane down.
 _OWED = frozenset({AI_WARMING, STREAMED, "lane_unavailable"})
 

@@ -273,12 +273,13 @@ async def test_a_call_made_ahead_for_another_answer_is_cancelled(pod_factory) ->
     pod.inference.path_s = {"/internal/note": 2.0, "/internal/story": 2.0}
     booth = BoothService(pod.services)
     pod.services.prefetch.spawn(booth.lookahead(uuid.UUID(sid)))
-    for _ in range(200):
-        if len(pod.services.prefetch.pending(uuid.UUID(sid))) == 2:
+    for _ in range(200):  # the note and the story for "no" (and "I don't know") are asked ahead
+        if len(pod.services.prefetch.pending(uuid.UUID(sid))) >= 2:
             break
         await asyncio.sleep(0.01)
+    await asyncio.sleep(0.3)
     made = [e.task for e in pod.services.prefetch.pending(uuid.UUID(sid))]
-    assert len(made) == 2 and not any(t.done() for t in made), "the note and the story for 'no'"
+    assert len(made) >= 2 and not any(t.done() for t in made), "the note and the story for 'no'"
     r = await pod.client.post(
         f"/api/v1/sessions/{sid}/answers",
         json={"item_id": q["item_id"], "value": "yes", "mode": "typed", "client_ts": "last"},
@@ -286,7 +287,7 @@ async def test_a_call_made_ahead_for_another_answer_is_cancelled(pod_factory) ->
     assert r.status_code == 200 and r.json()["screen"] == "question", r.text
     await pod.services.prefetch.drain()
     assert all(t.cancelled() for t in made), "the calls made for 'no' are cancelled"
-    assert sorted(pod.inference.cancelled) == ["/internal/note", "/internal/story"]
+    assert set(pod.inference.cancelled) == {"/internal/note", "/internal/story"}
     assert pod.services.prefetch.pending(uuid.UUID(sid)) == [] or all(
         e.task not in made for e in pod.services.prefetch.pending(uuid.UUID(sid))
     )
@@ -347,7 +348,8 @@ async def test_prefetch_never_skips_a_red_flag_and_changes_nothing_asked(pod_fac
 
 
 async def test_the_end_check_takes_the_note_and_story_made_ahead(pod_factory) -> None:
-    pod, ids = _pod(pod_factory, 5105, ("dahiliye",), narrative_extraction="wait")
+    # The write waits for the texts here (``wait``), so the request shows what it took.
+    pod, ids = _pod(pod_factory, 5105, ("dahiliye",), narrative_extraction="wait", previsit_texts="wait")
     pod.inference.call_s = 0.2
     sid, _ = await pod.begin(ids["dahiliye"]["tc"])
     state = (await _narrative(pod, sid, "Üç gündür başım ağrıyor.", done=True)).json()
@@ -410,7 +412,7 @@ async def test_a_story_turn_naming_a_red_flag_still_waits_for_the_model(pod_fact
 async def test_the_answer_that_ends_the_questions_applies_a_reading_still_running(pod_factory) -> None:
     """The model is slower than the rest of the questions: the answer that ends them waits for the story
     turn's reading still running, and its told fact is in the end check."""
-    pod, ids = _pod(pod_factory, 5108, ("dahiliye",), prefetch="off")
+    pod, ids = _pod(pod_factory, 5108, ("dahiliye",), prefetch="off", narrative_wait_s=60.0)
     words = "Birkaç gündür halsizim, iştahım yok, bir de sigara içiyorum."
     pod.inference.extract_facts = [
         {
@@ -444,6 +446,64 @@ async def test_the_answer_that_ends_the_questions_applies_a_reading_still_runnin
     assert pod.services.streamed_turns.pending(uuid.UUID(sid)) == []
 
 
+async def test_a_long_story_naming_a_red_flag_never_leaves_the_booth_without_an_answer(pod_factory) -> None:
+    """Site run 2026-12-22 (s5): a long, detailed story whose reading took 30 s ended the visit with no answer
+    (``no_body``). The rules see a red flag in it, so the booth waits for the model, but never longer than
+    ``ONVIZIT_NARRATIVE_WAIT_S``; it then goes on with the rules' reading, the red flag asked first, and the
+    model's reading lands as the turn's late read when it comes."""
+    pod, ids = _pod(pod_factory, 5109, ("dahiliye",), narrative_wait_s=2.0)
+    pod.inference.call_s, pod.inference.path_s = 0.0, {"/internal/extract": 30.0}
+    sid, _ = await pod.begin(ids["dahiliye"]["tc"])
+    words = (
+        "Üç haftadır sırtımda ve belimde ağrı var, sabahları daha kötü, merdiven çıkarken artıyor. "
+        "Dün akşamdan beri dışkım simsiyah geliyor, biraz da başım dönüyor. Ağrı kesici kullandım, "
+        "ilk günler iyi geldi ama son bir haftadır hiç geçmiyor, geceleri uyanıyorum, iştahım da azaldı."
+    )
+    started = time.perf_counter()
+    r = await _narrative(pod, sid, words)
+    took = time.perf_counter() - started
+    assert r.status_code == 200 and isinstance(r.json(), dict), r.text
+    assert 2.0 <= took < 6.0, took
+    state = r.json()
+    assert state["screen"] in ("narrative", "question"), state["screen"]
+    assert len(pod.services.streamed_turns.pending(uuid.UUID(sid))) == 1, "the model's reading goes on"
+    await pod.services.streamed_turns.close()
+
+
+async def test_the_end_texts_are_made_in_the_background(pod_factory) -> None:
+    """Site run 2026-12-22: about 21 s after the end check. The note and the story are made in the background
+    (``ONVIZIT_PREVISIT_TEXTS=background``): the end check answers at once, the closing screens go on, the
+    story's read-back says ``story_not_ready`` (the booth's preparing view) until they are in, and the row
+    is then written with them."""
+    pod, ids = _pod(pod_factory, 5110, ("dahiliye",), narrative_extraction="wait", prefetch="off")
+    pod.inference.call_s, pod.inference.path_s = 0.0, {"/internal/note": 3.0, "/internal/story": 3.0}
+    tc = ids["dahiliye"]["tc"]
+    sid, _ = await pod.begin(tc)
+    state = (await _narrative(pod, sid, "Üç gündür başım ağrıyor.", done=True)).json()
+    for n in range(120):
+        if state["screen"] != "question":
+            break
+        body = {**acceptance.answer_for(state["question"], False), "client_ts": f"t{n}"}
+        state = (await pod.client.post(f"/api/v1/sessions/{sid}/answers", json=body)).json()
+    assert state["screen"] == "confirm", state["screen"]
+    decisions = [{"fact_id": f["fact_id"], "decision": "confirm"} for f in state["pending_confirmations"]]
+    started = time.perf_counter()
+    r = await pod.client.post(f"/api/v1/sessions/{sid}/confirmations", json={"decisions": decisions})
+    # The two texts take 12 s on the one background slot; the end check answers long before.
+    assert r.status_code == 200 and time.perf_counter() - started < 5.0, "the end check does not wait"
+    story = await pod.story(sid)
+    if r.json()["screen"] == "story":
+        assert story.status_code == 409 and story.json()["error"]["code"] == "story_not_ready"
+    await pod.settle()
+    rows = await pod.fetch("SELECT status FROM previsit_record WHERE tc = $1", tc)
+    assert [x["status"] for x in rows] == ["filled"], "the row is written once the texts are in"
+    assert (
+        pod.inference.model_calls("/internal/note") == 1 and pod.inference.model_calls("/internal/story") == 1
+    )
+    if r.json()["screen"] == "story":
+        assert (await pod.story(sid)).status_code == 200
+
+
 # ── the table ────────────────────────────────────────────────────────────────────────────────────────
 
 
@@ -451,15 +511,20 @@ async def test_the_answer_that_ends_the_questions_applies_a_reading_still_runnin
 async def test_latency_table_before_and_after(pod_factory, capsys) -> None:
     think_s = float(os.environ.get("ONVIZIT_LATENCY_THINK_S", "3"))
     departments = tuple(os.environ.get("ONVIZIT_LATENCY_DEPARTMENTS", "dahiliye,kadin_dogum").split(","))
+    # ``site``: the latencies of the site run of 2026-12-22 (an extraction 22 s, the note and the story 20 s
+    # each: a draft and a judge of 10 s); default: every model call 6 s.
+    site = os.environ.get("ONVIZIT_LATENCY_PROFILE") == "site"
+    path_s = {"/internal/extract": 22.0, "/internal/note": 10.0, "/internal/story": 10.0} if site else {}
     reports = {}
     modes = os.environ.get("ONVIZIT_LATENCY_MODES", "before,after").split(",")
     for name, settings in (
-        ("before", {"prefetch": "off", "narrative_extraction": "wait"}),
+        ("before", {"prefetch": "off", "narrative_extraction": "wait", "previsit_texts": "wait"}),
         ("after", {}),
     ):
         if name not in modes:
             continue
-        pod, ids = _pod(pod_factory, 5200, departments, **settings)
+        pod, ids = _pod(pod_factory, 5200 + len(reports), departments, **settings)
+        pod.inference.path_s = dict(path_s)
         reports[name] = await _visits(pod, ids, think_s)
         await pod.services.prefetch.drain()
         await pod.services.streamed_turns.drain()

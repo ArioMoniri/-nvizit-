@@ -204,6 +204,8 @@ class PrevisitFlow:
         #: The department forms imported in the admin panel, beside the signed file maps.
         self.forms = forms_admin.Forms(self.maps)
         self._tasks: set[asyncio.Task[Any]] = set()
+        #: Booth latency: sessions whose note and story are being made in the background (``write_texts``).
+        self._writing: set[uuid.UUID] = set()
         self._icd_running: set[tuple[uuid.UUID, str]] = set()
         self.last_write = "none"
 
@@ -466,6 +468,13 @@ class PrevisitFlow:
             loaded = await svc.load(db, loaded.session_id)
             if not self.finished(loaded):
                 return False
+        if self.s.settings.previsit_texts == "background" and not await self._texts_ready(
+            svc, db, loaded, previsit_id
+        ):
+            # Booth latency (site run 2026-12-22: ~21 s after the end check): the note and the story are
+            # made in the background while the closing screens go on; the row is written when they are in.
+            self.write_texts(loaded.session_id)
+            return False
         try:
             async with db.begin_nested():
                 written = await self._write(svc, db, loaded, previsit_id)
@@ -611,9 +620,13 @@ class PrevisitFlow:
         *,
         models: bool = True,
         ahead: int | None = None,
+        ready: bool = False,
+        deadline_s: float | None = None,
     ) -> _Materials | None:
         """Everything one write is made from. ``ahead`` (an event seq): ``loaded`` is a future of the
-        session played ahead (prefetch.py); its note and story are only asked ahead and None is returned."""
+        session played ahead (prefetch.py); its note and story are only asked ahead and None is returned.
+        ``ready``: None when the note and the story would need a model call now (they are not stored).
+        ``deadline_s``: the wait for them (default ``ONVIZIT_PREVISIT_TEXT_DEADLINE_S``)."""
         from onvizit_api import staff_view
 
         state = loaded.state
@@ -664,7 +677,13 @@ class PrevisitFlow:
                         loaded.session_id, sheets.story, identifiers, judge_votes=votes
                     )
             return None
-        lanes = _TextLanes(self.s.inference, self.s.settings.previsit_text_deadline_s, allowed and models)
+        if ready and allowed and models:
+            store = VaultTextStore(db, self.s.vault)
+            made = {"note": sheets.note, "story": sheets.story}
+            if any([await store.get(loaded.session_id, text_key(k, made[k])) is None for k in KINDS]):
+                return None
+        wait_s = self.s.settings.previsit_text_deadline_s if deadline_s is None else deadline_s
+        lanes = _TextLanes(self.s.inference, wait_s, allowed and models)
         texts = await note_and_story(
             VaultTextStore(db, self.s.vault),
             lanes,  # type: ignore[arg-type]
@@ -686,6 +705,46 @@ class PrevisitFlow:
             allowed,
             choice.selectors,
         )
+
+    async def _texts_ready(
+        self, svc: BoothService, db: AsyncSession, loaded: Loaded, previsit_id: uuid.UUID
+    ) -> bool:
+        """Can the row be written now without a model call (the note and the story for what the log holds
+        are stored, or no model may word them)? A failure to tell is "yes": the write reports it."""
+        try:
+            return bool(await self._materials(svc, db, loaded, previsit_id, ready=True))
+        except Exception:  # noqa: BLE001 - the write itself records what is wrong
+            return True
+
+    def write_texts(self, session_id: uuid.UUID) -> None:
+        """Make the note and the story in the background (once per session at a time), then write the row.
+        The calls made ahead for them (prefetch.py) are kept for this until it has taken them."""
+        if session_id in self._writing:
+            return
+        self._writing.add(session_id)
+        self.s.prefetch.pin(session_id)
+        self._spawn(self._write_texts(session_id))
+
+    async def _write_texts(self, session_id: uuid.UUID) -> None:
+        svc = self._booth()
+        made = False
+        try:
+            async with self.s.sessionmaker() as db, db.begin():
+                loaded = await svc.load(db, session_id)
+                previsit_id = previsit_id_of(loaded)
+                if previsit_id is not None and self.finished(loaded):
+                    # Nobody's request waits on this: the lanes' own deadline, not the booth's.
+                    deadline = self.s.settings.previsit_text_background_s
+                    await self._materials(svc, db, loaded, previsit_id, deadline_s=deadline)
+                    made = True
+        except Exception as exc:  # noqa: BLE001 - background work: the retry loop writes the row later
+            logger.warning("previsit_texts_failed session_id=%s error=%s", session_id, type(exc).__name__)
+        finally:
+            self._writing.discard(session_id)
+            self.s.prefetch.unpin(session_id)
+        if made:
+            async with self.s.sessionmaker() as db, db.begin():
+                await self.checkpoint(svc, db, await svc.load(db, session_id))
 
     async def prefetch_texts(self, svc: BoothService, db: AsyncSession, future: Loaded, seq: int) -> None:
         """Booth latency (prefetch.py): ``future`` is the session played ahead to the end of its questions
@@ -789,9 +848,15 @@ class PrevisitFlow:
 
     async def story(self, svc: BoothService, db: AsyncSession, session_id: uuid.UUID) -> dict[str, Any]:
         """The patient's story for the read-back: their own account, sentence by sentence, with the
-        facts each sentence states (for "Düzelt"). Never the doctor's note, a code or the red value."""
+        facts each sentence states (for "Düzelt"). Never the doctor's note, a code or the red value. While
+        it is being made in the background, ``409 story_not_ready`` (the booth shows its preparing view)."""
         loaded = await svc.load(db, session_id)
         previsit_id = self._require_story(loaded)
+        if self.s.settings.previsit_texts == "background" and not await self._texts_ready(
+            svc, db, loaded, previsit_id
+        ):
+            self.write_texts(session_id)
+            raise _refused("story_not_ready", "Öykünüz henüz hazır değil.")
         m = await self._materials(svc, db, loaded, previsit_id)
         assert m is not None
         return _story_view(loaded, m)

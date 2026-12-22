@@ -69,6 +69,9 @@ class LanePrefetch:
         #: Per session, the event seq the patient's last step reached: older futures are not started.
         self._floor: dict[uuid.UUID, int] = {}
         self._spawners: set[asyncio.Task[Any]] = set()
+        #: Sessions whose calls are kept from :meth:`prune` (their note and story are being written and
+        #: will take what was made ahead).
+        self._pinned: set[uuid.UUID] = set()
 
     def in_flight(self) -> int:
         held = (*self._entries.values(), *self._stale.values())
@@ -136,7 +139,7 @@ class LanePrefetch:
     def prune(self, session_id: uuid.UUID, seq: int) -> None:
         """The futures of the screen at event ``seq`` are played: the calls made for another answer and not
         made again are cancelled. Not when a newer step has been taken since (its own pass prunes)."""
-        if self._floor.get(session_id, -1) > seq:
+        if self._floor.get(session_id, -1) > seq or session_id in self._pinned:
             return
         for entry in (self._stale.pop(session_id, None) or {}).values():
             if entry.task.done():
@@ -144,6 +147,14 @@ class LanePrefetch:
             else:
                 entry.task.cancel()
                 PREFETCH.labels(lane=entry.lane, outcome="cancelled").inc()
+
+    def pin(self, session_id: uuid.UUID) -> None:
+        self._pinned.add(session_id)
+
+    def unpin(self, session_id: uuid.UUID) -> None:
+        """Calls of the session not taken by now are pruned as usual."""
+        self._pinned.discard(session_id)
+        self.prune(session_id, self._floor.get(session_id, -1))
 
     def _expire(self) -> None:
         now = time.monotonic()

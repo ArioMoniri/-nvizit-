@@ -93,6 +93,9 @@ class Settings(BaseSettings):
     # on; its facts join the end check when the model answers (P2). Words that name a red flag still wait.
     # ``wait`` = every turn waits for the model's reading (the earlier behaviour).
     narrative_extraction: Literal["streamed", "wait"] = "streamed"
+    # The longest a request waits for a streamed story turn's reading (words the rules see a red flag in;
+    # the end of the questions) before the booth goes on with the rules' reading (ONVIZIT_NARRATIVE_WAIT_S).
+    narrative_wait_s: float = Field(default=8.0, ge=0.0, le=60.0)
     # Booth latency (ONVIZIT_SERVER_TIMING): the ``Server-Timing`` header on booth routes (durations by cause,
     # step_timing.py), read by ``onvizitctl latency-sim``.
     server_timing: bool = True
@@ -304,6 +307,12 @@ class Settings(BaseSettings):
     # (ONVIZIT_PREVISIT_TEXT_DEADLINE_S) before both are the signed template texts. The patient is
     # never kept waiting longer than this for their story.
     previsit_text_deadline_s: float = Field(default=12.0, ge=0.1, le=120.0)
+    # Booth latency (ONVIZIT_PREVISIT_TEXTS): ``background`` = once the questions and the end check are done,
+    # the note and the story are made in the background while the closing screens go on (the story's
+    # read-back shows its preparing view until they are in), then the row is written; ``wait`` = the request
+    # that ends them waits up to ``previsit_text_deadline_s`` (the earlier behaviour).
+    previsit_texts: Literal["background", "wait"] = "background"
+    previsit_text_background_s: float = Field(default=60.0, ge=1.0, le=600.0)
     # How often the api writes again the pre-visit rows whose write failed
     # (ONVIZIT_PREVISIT_RETRY_INTERVAL_S); 0 switches the loop off (tests drive it by hand).
     previsit_retry_interval_s: float = Field(default=30.0, ge=0.0, le=3600.0)

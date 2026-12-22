@@ -489,7 +489,12 @@ Booth latency (`ONVIZIT_NARRATIVE_EXTRACTION=streamed`, the default): a turn the
 nothing in is logged with the rules' reading at once (`skipped: "streamed"`, owed to the model) and the
 model reads it while the booth goes on; its facts are the turn's late read (`origin: "late"`, the R6-M1 path)
 when the model answers, or in the request that ends the questions. A turn the rules see a red flag in waits
-for the model, as before. `wait` is the earlier behaviour. Every booth route answers with a `Server-Timing`
+for the model before the booth goes on, `ONVIZIT_NARRATIVE_WAIT_S` (8 s) at most, as does the request that ends
+the questions; past that the booth goes on with the rules' reading (`narrative_wait_cut` in the api log) and the
+model's reading lands as the late read while facts are still taken. The booth never goes without an answer.
+With `ONVIZIT_PREVISIT_TEXTS=background` (the default) the request that ends the questions and the end check
+does not wait for the note and the story: they are made in the background and the row is written when they are
+in; `GET /sessions/{id}/story` answers `409 story_not_ready` until then (the booth's preparing view). `wait` is the earlier behaviour. Every booth route answers with a `Server-Timing`
 header (durations by cause only: `lane-<lane>`, `prefetch-<lane>`, `tts`, `db`, `total`), read by
 `onvizitctl latency-sim`; `ONVIZIT_SERVER_TIMING=false` leaves it out.
 

@@ -315,6 +315,9 @@ async def test_follow_up_carries_a_signed_lead_in_context(real_app, staff_header
         inference.extract_facts = [fact("pain_present", "yes")]
         state = (await say(client, sid, text="Çok ağrım var.", done=True)).json()
         assert state["screen"] == "question"  # the facts wait for the check at the end
+        # The model reads the turn while the booth goes on (booth latency, ``streamed``): its facts are in
+        # once it has answered, as the booth reads its state again.
+        state = (await client.get(f"/api/v1/sessions/{sid}/state")).json()
         assert {f["item_id"] for f in state["pending_confirmations"]} == {"pain_present", "chief_complaint"}
         n = 0
         seen = None
