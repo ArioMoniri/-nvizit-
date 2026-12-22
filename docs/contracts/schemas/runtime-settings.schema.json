@@ -832,6 +832,22 @@
       "maximum": 2,
       "default": 1.0
     },
+    "localisation.enabled": {
+      "type": "boolean",
+      "default": true
+    },
+    "localisation.body_map": {
+      "type": "boolean",
+      "default": true
+    },
+    "localisation.ddx": {
+      "type": "boolean",
+      "default": true
+    },
+    "localisation.modes": {
+      "type": "boolean",
+      "default": true
+    },
     "ui.mode": {
       "enum": [
         "stage",
