@@ -62,8 +62,9 @@ KINDS = (
     "timing",
 )
 #: What the booth measures and sends as ``timing`` events (RB-57): a pre-made clip's or a live line's time
-#: to first audio, and a speech-to-text turn (the last words heard to their final text).
-TIMING_ROUTES = ("clip", "live_tts", "stt")
+#: to first audio, a speech-to-text turn (the last words heard to their final text), and a line heard neither
+#: from its clip nor live (`silent`, ms 0).
+TIMING_ROUTES = ("clip", "live_tts", "stt", "silent")
 #: Categories of a line report (RB-57).
 REPORT_CATEGORIES = ("pronunciation", "question", "media", "other")
 NOTE_MAX = 280

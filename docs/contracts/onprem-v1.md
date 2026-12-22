@@ -2874,7 +2874,8 @@ CREATE TABLE conversation_trace_event (
 measured for a line, kept as `timing` events of the session's trace (nothing when there is none): `route`
 `clip` (a pre-made clip, `cached: true`; the time from asking it to play to its first audio), `live_tts` (a
 line said live, `cached: false`; from asking for it to its first audio), `stt` (a speech-to-text turn: the
-last words heard to their final text), `ms` (0–120000), and the line's `item_id`, `wording_id`, `clip_id` and
+last words heard to their final text), `silent` (a line heard neither from its clip nor live: the booth showed its text
+only; `ms` 0), `ms` (0–120000), and the line's `item_id`, `wording_id`, `clip_id` and
 `speaker` where known. Ids only, never text. Model calls carry their own latency (section 16).
 
 **Latency view.** `GET /admin/v1/traces/latency?from=&to=` (default the last 14 days; `platform_operator`):

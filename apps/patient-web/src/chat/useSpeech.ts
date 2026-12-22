@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { Lang } from "@/i18n";
 import { api } from "@/lib/api";
 import type { Speaker } from "@/lib/schemas";
-import { lineStarted } from "@/lib/lineTiming";
+import { lineSilent, lineStarted } from "@/lib/lineTiming";
 import { applySpeechRate } from "@/lib/speechRate";
 import { readLevel } from "@/hooks/audioLevel";
 import { setVoiceElement } from "@/lib/voiceClock";
@@ -74,23 +74,28 @@ export function useSpeech(enabled: boolean, lang: Lang, hold: boolean) {
     const q = new SpeechQueue({
       resolve: (item, signal) => tts(item.text, signal),
       play: (url, current) =>
-        new Promise<void>((resolve) => {
-          if (typeof Audio === "undefined") return resolve();
+        new Promise<boolean>((resolve) => {
+          if (typeof Audio === "undefined") return resolve(false);
           let a = audio.current;
           if (!a) {
             a = audio.current = new Audio();
             setVoiceElement(a); // the line video follows this player's time (lib/voiceClock)
           }
           meter.current ??= playbackMeter(a);
+          let failed = false;
           const done = () => {
             a.onended = null;
             a.onerror = null;
             settle.current = null;
-            resolve();
+            resolve(!failed);
           };
           settle.current = done;
           a.onended = done;
-          a.onerror = done;
+          // The clip is not on this pod or cannot be decoded: reported, so the line is said live instead.
+          a.onerror = () => {
+            failed = true;
+            done();
+          };
           if (!current()) return done();
           // RB-57: this line's first audio (an older line's listener that never fired is dropped first).
           if (typeof a.addEventListener === "function") {
@@ -106,14 +111,22 @@ export function useSpeech(enabled: boolean, lang: Lang, hold: boolean) {
             const playing = a.play() as Promise<void> | undefined;
             // A play() that resolves after a newer turn started is silenced at once.
             if (playing && typeof playing.then === "function")
-              playing.then(() => {
-                if (!current()) {
-                  a.pause();
+              playing.then(
+                () => {
+                  if (!current()) {
+                    a.pause();
+                    done();
+                  }
+                },
+                (err: unknown) => {
+                  // NotAllowedError (no gesture yet) is not a missing clip: a live line would be refused too.
+                  failed = !(err instanceof DOMException && err.name === "NotAllowedError");
                   done();
-                }
-              }, done);
+                },
+              );
             else done();
           } catch {
+            failed = true;
             done();
           }
         }),
@@ -125,6 +138,7 @@ export function useSpeech(enabled: boolean, lang: Lang, hold: boolean) {
         }
         settle.current?.();
       },
+      onSilent: (item) => lineSilent(item.text, item.clip),
       onSpeaking: (id) => {
         const item = id === null ? undefined : byId.current.get(id);
         speakingItem.current = item ?? null;
