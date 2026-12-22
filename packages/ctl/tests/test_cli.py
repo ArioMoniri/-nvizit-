@@ -311,6 +311,16 @@ def test_admin_and_device_commands_run_the_api_tool_with_the_api_environment(
     assert argv3[1:] == ["-m", "onvizit_api.migrate"]
 
 
+def test_ops_red_runs_the_api_tool_with_the_since(tree, capsys, monkeypatch) -> None:
+    """`onvizitctl ops red --since 24h`: the dashboard's red counts from the database (no caller token)."""
+    path = tree()
+    calls: list[list[str]] = []
+    monkeypatch.setattr(cli.subprocess, "call", lambda argv, env: calls.append(argv) or 0)
+    assert run(capsys, "--config", path, "ops", "red")[0] == 0
+    assert run(capsys, "--config", path, "ops", "red", "--since", "7d")[0] == 0
+    assert calls[0][-4:] == ["ops", "red", "--since", "24h"] and calls[1][-1] == "7d"
+
+
 def test_run_refuses_stand_ins_that_are_not_installed(tree, capsys, monkeypatch: pytest.MonkeyPatch) -> None:
     path = tree(stubs=("model",))
     monkeypatch.setattr(cli, "_module_installed", lambda name: name != "onvizit_devtools")

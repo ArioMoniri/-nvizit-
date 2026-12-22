@@ -12,8 +12,10 @@ import { safetyHealth, safetySentence } from "@/lib/sentence";
 import type { Safety } from "@/lib/types";
 import { useOps } from "@/lib/useOps";
 
-const LEVELS = ["GREEN", "YELLOW", "RED"] as const;
-const LEVEL_TR: Record<string, string> = { GREEN: "YEŞİL", YELLOW: "SARI", RED: "KIRMIZI" };
+// Owner decision 145: severity is red or non-red only. Any other grade reads "KIRMIZI DEĞİL".
+const LEVELS = ["RED", "NON_RED"] as const;
+const LEVEL_TR: Record<string, string> = { RED: "KIRMIZI", NON_RED: "KIRMIZI DEĞİL" };
+const severityOf = (level: string): string => (level === "RED" ? "RED" : "NON_RED");
 const PROP_BADGE: Record<string, { status: Status; label: string }> = {
   pass: { status: "ok", label: "Geçti" },
   fail: { status: "alarm", label: "Kaldı" },
@@ -133,9 +135,9 @@ export function SafetyScreen() {
                       <ShortId id={u.session_id} />
                     </th>
                     <td>{departmentLabel(u.department)}</td>
-                    <td>{LEVEL_TR[u.rules_level] ?? u.rules_level}</td>
+                    <td>{LEVEL_TR[severityOf(u.rules_level)]}</td>
                     <td>
-                      <StatusBadge status={u.ek4_grade === "RED" ? "alarm" : "waiting"} label={LEVEL_TR[u.ek4_grade] ?? u.ek4_grade} size="sm" />
+                      <StatusBadge status={u.ek4_grade === "RED" ? "alarm" : "waiting"} label={LEVEL_TR[severityOf(u.ek4_grade)]} size="sm" />
                     </td>
                     <td>{fmtDateTime(u.at)}</td>
                   </tr>
@@ -222,7 +224,10 @@ export function SafetyScreen() {
       <DataCard title="Kurallar ve EK-4 uyumu" meta="Satır: kurallar motoru · sütun: hemşire EK-4" state={safety} skeleton="row">
         {(s) => {
           if (!s.agreement.length) return <p>Bu aralıkta karşılaştırılabilir EK-4 değerlendirmesi yok.</p>;
-          const cell = (r: string, g: string) => s.agreement.find((a) => a.rules_level === r && a.ek4_grade === g)?.count ?? 0;
+          const cell = (r: string, g: string) =>
+            s.agreement
+              .filter((a) => severityOf(a.rules_level) === r && severityOf(a.ek4_grade) === g)
+              .reduce((n, a) => n + a.count, 0);
           return (
             <table className="ops-table">
               <caption>

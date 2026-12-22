@@ -64,9 +64,9 @@ def test_f19_no_red_note_without_red_or_for_another_rule(repo) -> None:
     assert _notes(repo, "kardiyoloji", ["r_cp_breathless"], "RED") == []
 
 
-def test_f1_exertional_breathlessness_yellow_note(repo) -> None:
+def test_f1_exertional_breathlessness_rule_note(repo) -> None:
     got = _notes(repo, "kardiyoloji", ["y_cp_exertional_breathless"], "YELLOW")
-    assert got == [{"code": "yellow_note", "text_tr": EXERTIONAL}]
+    assert got == [{"code": "rule_note", "text_tr": EXERTIONAL}]
 
 
 def test_red_note_is_a_schema_prompt_code() -> None:
