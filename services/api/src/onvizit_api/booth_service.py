@@ -11,7 +11,7 @@ import re
 import time
 import uuid
 from collections.abc import Collection, Iterable, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from functools import cache
 from pathlib import Path
@@ -260,6 +260,15 @@ _REPLY_RED_FLAGS = {
     ("urinary_retention", "uro_low_urine"): low_urine_said,
     (_ANY_QUESTION, "low_urine"): low_urine_named,
 }
+#: Site P0 2026-12-22 (a long complaint ended in ``no_body`` after ~30 s): the story words the model was
+#: already asked to read, per session (a hash only; this process only). The same words told again (the booth
+#: resends a turn whose answer it never got) are read by the rules at once, never sent to the model twice.
+_STORY_SENT: dict[uuid.UUID, set[str]] = {}
+#: Site P0 2026-12-22 (two booths, short complaints, ``no_body``): the visits with an extraction call in
+#: flight (one at a time per visit: a second is read by the rules), and the process-wide slots that share
+#: the model server between the kiosks (``extract_max_concurrent``; first come, first served), per loop.
+_EXTRACT_BUSY: set[uuid.UUID] = set()
+_EXTRACT_SLOTS: dict[tuple[int, int], asyncio.Semaphore] = {}
 #: R6-M1: when a late story read last failed, per session (monotonic seconds; this process only), so
 #: a lane that reports ready but fails does not hold every request for its timeout.
 _LATE_FAILED: dict[uuid.UUID, float] = {}
@@ -374,6 +383,9 @@ class Loaded:
     state: Any
     # The planner already ran in this request (it runs once, when the narrative closes).
     planned: bool = False
+    # Site P0 2026-12-22: when this request began (monotonic seconds): its model calls share one budget,
+    # ``extract_request_deadline_s``, so the booth always gets its answer before its own 30 s.
+    started: float = field(default_factory=time.monotonic)
 
     @property
     def closed(self) -> bool:
@@ -3274,9 +3286,14 @@ class BoothService:
         async def opt(step: str, default: Any, fn: Any, *args: Any) -> Any:
             return await self.optional(db, loaded, step, default, fn, *args)
 
-        if model:
+        if model and self._story_first_sent(loaded, text):
             read = await opt("extraction", None, self._extract, db, loaded, text, specs, ref)
             facts, yellow, run_id, skipped = read if read is not None else ([], [], None, "lane_unavailable")
+        elif model:
+            # Site P0 2026-12-22: the same words were sent already (their answer never reached the booth):
+            # the rules read them now, and the model never again (the earlier turn's reading, or its one
+            # late read, has them): ``repeated_words`` is not owed to the late read.
+            facts, yellow, run_id, skipped = [], [], None, "repeated_words"
         else:
             facts, yellow, run_id, skipped = [], [], None, AI_WARMING
         facts = [
@@ -3823,6 +3840,26 @@ class BoothService:
         ]
         return covered_by_items(words, others)
 
+    def _model_budget(self, loaded: Loaded) -> float | None:
+        """Site P0 2026-12-22: the seconds this request may still wait for a model (None: no budget set)."""
+        budget = float(getattr(self.s.settings, "extract_request_deadline_s", 0.0) or 0.0)
+        if budget <= 0:
+            return None
+        return budget - (time.monotonic() - loaded.started)
+
+    @staticmethod
+    def _story_first_sent(loaded: Loaded, text: str) -> bool:
+        """Site P0 2026-12-22: True the first time these story words go to the model in this visit (they
+        are marked sent); False when the same words were sent already (see :data:`_STORY_SENT`)."""
+        if len(_STORY_SENT) > 10_000:
+            _STORY_SENT.clear()
+        sent = _STORY_SENT.setdefault(loaded.session_id, set())
+        digest = sha256_hex(fold(" ".join(text.split())).encode())
+        if digest in sent:
+            return False
+        sent.add(digest)
+        return True
+
     async def _extract(
         self, db: AsyncSession, loaded: Loaded, text: str, specs: list[dict[str, Any]], ref: str
     ) -> tuple[list[dict[str, Any]], list[Any], str | None, str | None]:
@@ -3834,11 +3871,57 @@ class BoothService:
             return [], [], None, "empty_catalogue"
         dept = department_code(loaded.state) or ""
         idents = await self.known_identifiers(db, loaded)
-        res = await self.s.inference.extract(
-            session_id, anonymise(text, idents), dept, specs, idents, self.language_of(loaded)
-        )
+        deadline = self._model_budget(loaded)
+        if deadline is not None and deadline <= 0:
+            logger.warning("extraction_deadline session_id=%s deadline_s=0", session_id)
+            OPTIONAL_STEP_FAILED.labels(step="extraction_deadline").inc()
+            _LATE_FAILED[session_id] = time.monotonic()
+            return [], [], None, "lane_unavailable"
+        if session_id in _EXTRACT_BUSY:
+            # Site P0 2026-12-22: this visit already waits for the model (a parallel request): the rules
+            # read these words; never a second call of the same visit on the model server.
+            logger.warning("extraction_busy session_id=%s", session_id)
+            OPTIONAL_STEP_FAILED.labels(step="extraction_busy").inc()
+            return [], [], None, "lane_unavailable"
+        limit = int(getattr(self.s.settings, "extract_max_concurrent", 0) or 0)
+        language = self.language_of(loaded)
+
+        async def guarded() -> Any:
+            try:
+                slots = _extract_slots(limit)
+                if slots is None:
+                    return await self.s.inference.extract(
+                        session_id, anonymise(text, idents), dept, specs, idents, language
+                    )
+                async with slots:
+                    return await self.s.inference.extract(
+                        session_id, anonymise(text, idents), dept, specs, idents, language
+                    )
+            finally:
+                _EXTRACT_BUSY.discard(session_id)
+
+        _EXTRACT_BUSY.add(session_id)
+        # The call (its wait for a slot included) is cancelled at the deadline and never waited for (its
+        # transport may take a while to give up): the request answers in time whatever the model server
+        # does.
+        task = asyncio.ensure_future(guarded())
+        done, _ = await asyncio.wait({task}, timeout=deadline)
+        if not done:
+            task.cancel()
+            task.add_done_callback(_quiet)
+            # Site P0 2026-12-22: the reading ran past the booth's 30 s (a long complaint, or the model
+            # server queueing two kiosks' calls) and the booth got no answer at all (``no_body``). The
+            # request goes on with the rules' reading (the complaint kept in the patient's own words), the
+            # turn owed to the model's late read, which waits its pause, so the same request never asks
+            # the model again. Logged with the session and the deadline only.
+            logger.warning("extraction_deadline session_id=%s deadline_s=%.1f", session_id, deadline or 0.0)
+            OPTIONAL_STEP_FAILED.labels(step="extraction_deadline").inc()
+            _LATE_FAILED[session_id] = time.monotonic()
+            return [], [], None, "lane_unavailable"
+        res = task.result()
         run_id = str(res.run_id)
         if not res.ok:
+            _LATE_FAILED[session_id] = time.monotonic()  # no second call in this request (Site P0)
             await self.medlog_lane(db, loaded, res, False, None)
             return [], [], run_id, "lane_unavailable"
         facts, yellow, valid = await self._accept_facts(
@@ -4377,7 +4460,18 @@ class BoothService:
             if c["item_id"] not in planned and not c.get("derived_from")
         ]
         context = {"department": dept, "triage_level": triage_of(loaded.state)["level"]}
-        res = await self.s.inference.plan(loaded.session_id, dept, specs, planned, context)
+        budget = self._model_budget(loaded)
+        task = asyncio.ensure_future(self.s.inference.plan(loaded.session_id, dept, specs, planned, context))
+        done, _ = await asyncio.wait({task}, timeout=None if budget is None else max(0.0, budget))
+        if not done:
+            # Site P0 2026-12-22: the request's model budget is spent (the story's reading took it): the
+            # planner only adds questions, so it is left out and the booth gets its answer in time.
+            task.cancel()
+            task.add_done_callback(_quiet)
+            logger.warning("planner_deadline session_id=%s", loaded.session_id)
+            OPTIONAL_STEP_FAILED.labels(step="planner_deadline").inc()
+            return
+        res = task.result()
         add = [a for a in (res.body or {}).get("add_items") or [] if isinstance(a, str)]
         if not res.ok:
             await self.medlog_lane(db, loaded, res, False, None)
@@ -7851,6 +7945,26 @@ def core_words(text: str) -> bool:
     """Sim review r23 M6: a RED-core reply that says more than a bare yes, no, "I don't know" or number."""
     said = text.strip()
     return bool(said) and yes_no_reply(said) is None and not re.fullmatch(r"[\d\s.,]+", said)
+
+
+def _extract_slots(limit: int) -> asyncio.Semaphore | None:
+    """Site P0 2026-12-22: the process-wide extraction slots of this event loop (None: no cap)."""
+    if limit <= 0:
+        return None
+    key = (id(asyncio.get_running_loop()), limit)
+    slots = _EXTRACT_SLOTS.get(key)
+    if slots is None:
+        if len(_EXTRACT_SLOTS) > 64:
+            _EXTRACT_SLOTS.clear()
+        slots = _EXTRACT_SLOTS[key] = asyncio.Semaphore(limit)
+    return slots
+
+
+def _quiet(task: asyncio.Future[Any]) -> None:
+    """Site P0 2026-12-22: read the outcome of an extraction call cut at its deadline, so its cancellation
+    or error is never reported as an unretrieved task exception (it carries no patient words)."""
+    if not task.cancelled():
+        task.exception()
 
 
 def ai_waiting(loaded: Loaded) -> bool:
