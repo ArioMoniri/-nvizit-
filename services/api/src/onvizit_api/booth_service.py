@@ -147,6 +147,7 @@ from onvizit_protocols.understand import (
     bare_flank_said,
     bounded_number,
     fall_only_denied,
+    injury_denied,
     low_urine_named,
     low_urine_said,
     negated_symptom_said,
@@ -187,7 +188,7 @@ from onvizit_api import (
     voice_identity,
 )
 from onvizit_api.ai_readiness import READY, UNAVAILABLE, WARMING
-from onvizit_api.anonymise import anonymise
+from onvizit_api.anonymise import anonymise, mask_contacts
 from onvizit_api.canonical import canonical_json, hash_obj, iso, sha256_hex, utcnow
 from onvizit_api.catalogue import shipped_clips
 from onvizit_api.chain import lock_chain
@@ -1220,6 +1221,80 @@ class BoothService:
         story = await self.narrative_text(db, loaded)
         pediatric = bool(_PEDIATRIC.search(fold(department_code(loaded.state) or ""))) or proxy_story(story)
         return injury_verb_told(story, pediatric)
+
+    def _verbal_severity(self, loaded: Loaded, text: str) -> str | None:
+        """Sim review r29 (N12): the one verbal severity option (``az`` / ``orta`` / ``cok``) ``text`` names
+        by the signed words of ``severity_verbal`` (its options and reader aliases), and no number; else
+        None (also in a pack without the verbal item)."""
+        if any(ch.isdigit() for ch in text) or bounded_number(text) or number_words_kept(text):
+            return None
+        try:
+            spec = self.item_spec(loaded, SEVERITY_VERBAL_ITEM)
+        except SafeError:
+            return None
+        read = understand(item_terms_of(spec, {"text_tr": spec.get("text_tr")}), text, lexicon=self.lexicons)
+        codes = {str(o.get("code")) for o in spec.get("options") or []}
+        values = {c.value for c in read.candidates}
+        if read.intent or len(values) != 1:
+            return None
+        value = next(iter(values))
+        return value if isinstance(value, str) and value in codes else None
+
+    async def _verbal_severity_fact(
+        self, db: AsyncSession, loaded: Loaded, answered: str, code: str, text: str, mode: str
+    ) -> None:
+        """Sim review r29 (N12): the verbal severity a 0-10 reply said ("orta") is the told answer of
+        ``severity_verbal`` (which that "Bilmiyorum" opens): a pending fact checked at the end (P2), so the
+        verbal question is not asked cold. Never over an answer, a skip or a told value."""
+        validate = getattr(self.s.engine, "validate_answer", None)
+        answers = to_plain(get(loaded.state, "answers")) or {}
+        skipped = set(to_plain(get(loaded.state, "skipped")) or [])
+        waiting = {str(f.get("item_id")) for f in to_plain(get(loaded.state, "pending_confirmations")) or []}
+        item = SEVERITY_VERBAL_ITEM
+        if item in answers or item in skipped or item in waiting or get(loaded.state, "final_check"):
+            return
+        if not callable(validate) or not validate(loaded.state, item, code):
+            return
+        ref = await self.s.vault.put_text(db, loaded.session_id, "reply", text)
+        fact = {
+            "fact_id": str(uuid7()),
+            "item_id": item,
+            "value": code,
+            "spans": [{"start": 0, "end": len(text)}],
+            "source_text_ref": ref,
+            "run_id": None,
+            "filled_by": "reply_text",
+        }
+        payload = {
+            "run_id": None,
+            "facts": [fact],
+            "yellow_review": [],
+            "skipped": None,
+            "origin": "reply",
+            "reply_to": answered,
+            "text_ref": ref,
+            "source": "voice" if mode == "voice" else "typed",
+        }
+        await self.append(db, loaded, "facts_extracted", payload)
+
+    async def _told_injury_kept(
+        self, db: AsyncSession, loaded: Loaded, item_id: str, text: str | None, earlier_text: str | None
+    ) -> bool:
+        """Sim review r29 S1 (``R29_TOLD_INJURY_KEPT``, off until the owner signs it): an "I don't know" to
+        the recent-injury told-check, after a bare "düşmedim" there was not read and the check was asked again
+        (``earlier_text``), keeps the sprain or blow the story told (``_injury_verb_told``) as the answer,
+        unless a reply denies the injury itself with a signed verb ("burkmadım", ``injury_denied``)."""
+        if not R29_TOLD_INJURY_KEPT or item_id != _INJURY_ITEM:
+            return False
+        told = to_plain(get(loaded.state, "pending_confirmations")) or []
+        if not any(f.get("item_id") == item_id and f.get("value") == "yes" for f in told):
+            return False
+        replies = [t for t in (earlier_text or "").splitlines() if t.strip()]
+        if not any(fall_only_denied(item_id, t) for t in replies):
+            return False
+        if any(injury_denied(t) for t in [*replies, text or ""]):
+            return False
+        return await self._injury_verb_told(db, loaded)
 
     async def _told_location_side(self, db: AsyncSession, loaded: Loaded) -> str | None:
         """Sim review r13 m4: the one side (``sag``/``sol``) the patient gave the told or answered
@@ -2509,6 +2584,8 @@ class BoothService:
         if source == "voice" and text is not None:
             await self.require_scope(db, session_id, consent.VOICE)
         self.require_screen(loaded, "narrative")
+        if text is not None:
+            text = mask_contacts(text)  # sim review r29 (R4): read and stored without contact details
         # RB-47: in a paediatric visit with child mode on, who answers is chosen before the first words.
         await answerer_view.ensure(self, db, loaded)
         before = triage_of(loaded.state), get(loaded.state, "screen")
@@ -4499,6 +4576,10 @@ class BoothService:
         residue (vaulted); never the answer itself."""
         loaded = await self.load_open(db, session_id)
         await self.require_scope(db, session_id, consent.HEALTH_DATA)
+        # Sim review r29 (R4): the patient's words are read and stored without contact details.
+        text, earlier_text = (mask_contacts(t) if isinstance(t, str) else t for t in (text, earlier_text))
+        if isinstance(value, str):
+            value = mask_contacts(value)
         for e in loaded.events:
             if (
                 e.type == "answer_recorded"
@@ -4565,6 +4646,15 @@ class BoothService:
             else:
                 value = self.list_text(item_id, self.display_text(loaded, value))
         stored = await self._validate_answer(db, session_id, question, value, skipped)
+        told_kept = (
+            not skipped
+            and stored == "unknown"
+            and await self._told_injury_kept(db, loaded, item_id, text, earlier_text)
+        )
+        if told_kept:
+            # Sim review r29 S1 (behind R29_TOLD_INJURY_KEPT, off until signed): after "düşmedim" was asked
+            # again, the told sprain or blow stays the answer; checked again at the end.
+            stored = "yes"
         payload: dict[str, Any] = {
             "item_id": item_id,
             "value": stored,
@@ -4572,6 +4662,13 @@ class BoothService:
             "mode": mode,
             "client_ts": client_ts,
         }
+        if told_kept:
+            payload |= {"told_kept": True, "check": True, "uncertain": True}
+        verbal = (
+            self._verbal_severity(loaded, text)
+            if not skipped and stored == "unknown" and item_id in _ZERO_TO_TEN and isinstance(text, str)
+            else None
+        )
         if isinstance(verbatim, str) and verbatim != value:
             payload["quote"] = await self.s.vault.put_text(db, session_id, "answer_quote", verbatim)
         if (
@@ -4677,6 +4774,8 @@ class BoothService:
             await self.optional(
                 db, loaded, "core_reply_facts", None, self._core_reply_facts, db, loaded, item_id, heard, mode
             )
+        if verbal is not None:
+            await self._verbal_severity_fact(db, loaded, item_id, verbal, str(text), mode)
         if not skipped and item_id == SEVERITY_ITEM and isinstance(text, str) and no_pain_said(text):
             # Sim review r23 M11 (P8: "agrim yok ki. ama cok korkuyorum, 10", then "… en kötü olduğunda ne
             # kadar şiddetli?" twice): the patient said there is no pain; the worst-severity follow-up
@@ -5732,6 +5831,31 @@ class BoothService:
             # is asked again (a combined read-back line would need sign-off).
             out = [c for c in out if c.get("code") != "no"]
             source = "rules"
+        if (
+            not out
+            and not intent
+            and not correction
+            and item_id in _ZERO_TO_TEN
+            and spec.get("allow_unknown")
+        ):
+            if self._verbal_severity(loaded, text) is not None and (
+                shown := render_value(spec, question, "unknown")
+            ):
+                # Sim review r29 (N12): "orta" / "hafif" to a 0-10 question, read with the signed words of
+                # the verbal severity: no number is given, so the reply is the signed "Bilmiyorum" (it opens
+                # the verbal question, t_severity_verbal), the words go with it; never asked in a loop.
+                out = [
+                    {
+                        "code": "unknown",
+                        "value": None,
+                        "label": shown,
+                        "quote": text.strip(),
+                        "confirm_explicitly": False,
+                        "confidence": "needs_check",
+                        "related": [],
+                    }
+                ]
+                source, abstain = "rules", None
         if item_id == _SITE_ITEM and department_code(loaded.state) == _FLANK_DEPT and bare_flank_said(text):
             # Pack revision 22 (P6, option (i)): a bare "böğrüm" in urology is the flank, never the chest.
             out = [c for c in out if c.get("code") != _CHEST_CODE]
@@ -7856,8 +7980,14 @@ _SHOWN_YES_NO = {
 }
 
 
+#: Sim review r29 (N12): the 0-10 items a verbal severity word ("orta", "hafif") is said to.
+_ZERO_TO_TEN = frozenset({"severity", "severity_worst", "pain_score"})
 #: Sim review r28 (N9 remainder): the recent-injury question, whose bare "düşmedim" denies a fall only.
 _INJURY_ITEM = "recent_injury"
+#: Sim review r29 S1: an "I don't know" after a re-asked "düşmedim" keeps the told sprain or blow as the
+#: answer (``BoothService._told_injury_kept``). Off: it records a value the patient did not confirm, which
+#: a YELLOW rule reads (ortopedi ``y_injury_blood_thinner``); docs/review/signoff-r29.md, item S1.
+R29_TOLD_INJURY_KEPT = False
 
 
 #: Sim review r13 m4: the items the code derivations newly fill (``told_derivations``); a table that waives

@@ -133,3 +133,14 @@ def scrub_for_record(text: str, known_identifiers: Iterable[str] = (), *, keep_n
     out = identity_number.mask(out, PLACEHOLDERS["id"])
     out = _PHONE.sub(PLACEHOLDERS["id"], out)
     return out if keep_numbers else _LONG_NUMBER_NO_DOSE.sub(PLACEHOLDERS["id"], out)
+
+
+def mask_contacts(text: str) -> str:
+    """Sim review r29 (R4): ``text`` as the patient's free text is stored (the vault, the complaint, the staff
+    story) and as a trace keeps it: every e-mail address, phone number and TC-like 11-digit or identity
+    number (also said in groups or digit by digit) replaced by the identity placeholder, which is kept in
+    the text. Nothing else changes: clinical words, durations, doses and dates stay."""
+    out = _EMAIL.sub(PLACEHOLDERS["id"], text)
+    out = identity_number.mask(out, PLACEHOLDERS["id"])
+    out = _TC_KIMLIK.sub(PLACEHOLDERS["id"], out)
+    return _PHONE.sub(PLACEHOLDERS["id"], out)
