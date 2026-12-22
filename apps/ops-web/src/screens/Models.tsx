@@ -1,5 +1,6 @@
 "use client";
-import { Button, Card, CardHeader, CompareTable, Drawer, KpiCard, Skeleton, SourceFooter, StatusBadge, type Status } from "@onvizit/ui";
+import { Card, CardHeader, CompareTable, Drawer, KpiCard, Skeleton, SourceFooter, StatusBadge, type Status } from "@onvizit/ui";
+import { Button } from "@/components/ui";
 import { fmtDateTime, fmtDuration, fmtNumber } from "@onvizit/ui/format";
 import { useState, type FormEvent } from "react";
 import { DataCard, OpsErrorBox } from "@/components/DataCard";
@@ -126,7 +127,7 @@ export function ModelsScreen() {
                         <td className="num">{(["1h", "24h", "7d"] as const).map((w) => p95Text(l.usage[w])).join(" · ")}</td>
                         <td>{l.last_used_at ? fmtDateTime(l.last_used_at) : "kullanılmadı"}</td>
                         <td>
-                          <Button variant="ghost" onClick={() => setEditing(l)} aria-label={`${laneLabel(l.lane)} hattını düzenle`}>
+                          <Button variant="tertiary" onClick={() => setEditing(l)} aria-label={`${laneLabel(l.lane)} hattını düzenle`}>
                             Düzenle
                           </Button>
                         </td>
@@ -277,7 +278,7 @@ function GpuCard({ state }: { state: ReturnType<typeof useOps<Gpu>> }) {
                     <Button variant="danger" onClick={() => act("terminate")} disabled={busy !== null}>
                       Evet, kapat
                     </Button>
-                    <Button variant="ghost" onClick={() => setConfirming(false)}>
+                    <Button variant="tertiary" onClick={() => setConfirming(false)}>
                       Vazgeç
                     </Button>
                   </div>
@@ -465,7 +466,7 @@ function GpuScheduleCard({ state }: { state: ReturnType<typeof useOps<Gpu>> }) {
                       Bitiş
                       <input type="time" aria-label={`${i + 1}. pencere bitiş`} value={w.end} onChange={(e) => setWindow(i, { end: e.currentTarget.value })} required />
                     </label>
-                    <Button variant="ghost" onClick={() => setDraft({ ...draft, windows: draft.windows.filter((_, j) => j !== i) })}>
+                    <Button variant="tertiary" onClick={() => setDraft({ ...draft, windows: draft.windows.filter((_, j) => j !== i) })}>
                       Pencereyi kaldır
                     </Button>
                   </fieldset>
@@ -496,7 +497,7 @@ function GpuScheduleCard({ state }: { state: ReturnType<typeof useOps<Gpu>> }) {
                   <Button type="submit" variant="primary" loading={sending}>
                     Onaya gönder
                   </Button>
-                  <Button variant="ghost" onClick={() => setDraft(null)}>
+                  <Button variant="tertiary" onClick={() => setDraft(null)}>
                     Vazgeç
                   </Button>
                 </div>

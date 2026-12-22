@@ -2,6 +2,8 @@ import type { Metadata, Viewport } from "next";
 import { headers } from "next/headers";
 import type { ReactNode } from "react";
 import "@onvizit/ui/tokens.css";
+import "./tokens.css";
+import "@/components/ui/ui.css";
 import "./ops.css";
 
 export const metadata: Metadata = {

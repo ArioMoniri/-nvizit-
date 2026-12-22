@@ -1,5 +1,5 @@
 "use client";
-import { Button } from "@onvizit/ui";
+import { Button } from "@/components/ui";
 import { fmtDateTime } from "@onvizit/ui/format";
 import { useState } from "react";
 import type { StatsGroup, StatsReset } from "@/lib/types";
@@ -43,13 +43,13 @@ export function ResetStats({ group, reset }: { group: StatsGroup; reset: StatsRe
             <Button variant="danger" onClick={send} disabled={busy}>
               Evet, sıfırla
             </Button>
-            <Button variant="ghost" onClick={() => setConfirming(false)}>
+            <Button variant="tertiary" onClick={() => setConfirming(false)}>
               Vazgeç
             </Button>
           </div>
         </div>
       ) : (
-        <Button variant="ghost" onClick={() => setConfirming(true)} loading={busy}>
+        <Button variant="tertiary" onClick={() => setConfirming(true)} loading={busy}>
           İstatistikleri sıfırla
         </Button>
       )}
