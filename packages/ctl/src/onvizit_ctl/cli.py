@@ -30,7 +30,16 @@
     onvizitctl ports assign              free ports for the two panels and the two inner processes
     onvizitctl access links [--write]    the two access links (and the kiosk command line)
     onvizitctl admin ... | device ...    local admin accounts and kiosk tokens (the api's own tool);
-                                         `admin reset --username A` restarts an account's enrolment
+                                         `admin reset --username A` restarts an account's enrolment;
+                                         `admin enrol --username A` finishes it at this terminal (root)
+    onvizitctl department-route set --match CODE|NAME --pack P | list | remove --match CODE|NAME
+                                         department routing from the appointment service, and the
+                                         departments that reached the general pack in the last 7 days
+    onvizitctl acceptance-patient add --label L --tc-file F --department CODE [--time HH:MM] | list | remove
+                                         acceptance test patients (owner decision 99); F holds the T.C.
+                                         number (- reads it from standard input)
+    onvizitctl log-level [LOGGER LEVEL]  the api's application log levels (default onvizit=INFO, in
+                                         var/log/api.log); setting one restarts the api
     onvizitctl auth clock-offset [S | --from-browser]
                                          root only: seconds added to this clock for one-time codes on a
                                          server whose clock is behind (no NTP yet); --from-browser measures
@@ -84,6 +93,8 @@ _ADMIN_COMMANDS = {
     ("admin", "create-first"): "create-first-admin",
     ("admin", "create"): "create-admin",
     ("admin", "reset"): "reset-admin",
+    ("admin", "enrol"): "enrol-admin",
+    ("admin", "disable"): "disable-admin",
     ("device", "add"): "device-add",
     ("device", "revoke"): "device-revoke",
 }
@@ -166,11 +177,20 @@ def cmd_run(cfg: Bootstrap, _args: argparse.Namespace) -> int:
     def ready(spec: processes.ProcessSpec) -> Any:
         return (lambda: health.probe(spec)) if READY_PROBE else None
 
+    def fresh_env(name: str) -> Any:
+        # Read at every start: `auth clock-offset`, `log-level` and the like change the file, then restart.
+        def build() -> dict[str, str]:
+            now = config.load(cfg.path)
+            return config.render_env(now, name, config.read_secrets(now))
+
+        return build
+
     programs = [
         supervisor.Program(
             name=spec.name,
             argv=spec.argv,
             env=config.render_env(cfg, spec.name, secrets),
+            env_factory=fresh_env(spec.name),
             after=spec.after,
             ready=ready(spec),
             cwd=cfg.prefix,
@@ -572,6 +592,59 @@ def cmd_admin(cfg: Bootstrap, args: argparse.Namespace) -> int:
         argv += ["--role", role]
     if getattr(args, "valid_hours", None):
         argv += ["--valid-hours", str(args.valid_hours)]
+    if getattr(args, "new_code", False):
+        argv.append("--new-code")
+    if (args.command, args.action) == ("admin", "enrol") and not _as_root(cfg):
+        raise ConfigError("admin enrol is for root: run it as root")
+    return _api_tool(cfg, argv)
+
+
+def _read_tc_file(source: str) -> str:
+    """The T.C. number from a file (``-``: standard input, e.g. ``< /root/tc.txt`` as root): one line,
+    never a command-line argument, so it stays out of the shell history and the process list."""
+    try:
+        text = sys.stdin.read() if source == "-" else Path(source).read_text(encoding="utf-8")
+    except OSError:
+        raise ConfigError(
+            "--tc-file cannot be read by the service account; give it as `--tc-file - < FILE`"
+        ) from None
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    if len(lines) != 1:
+        raise ConfigError("--tc-file: one line with the T.C. number")
+    return lines[0]
+
+
+def cmd_acceptance_patient(cfg: Bootstrap, args: argparse.Namespace) -> int:
+    """The admin panel's acceptance test patients (owner decision 99) from the shell: the booth answers
+    their T.C. number from this table and never asks the appointment service."""
+    argv = [sys.executable, "-c", _ADMIN_TOOL, "acceptance", args.action]
+    if args.action in ("add", "remove"):
+        if not args.label:
+            raise ConfigError(f"acceptance-patient {args.action} needs --label")
+        argv += ["--label", args.label]
+    if args.action != "add":
+        return _api_tool(cfg, argv)
+    if not (args.tc_file and args.department):
+        raise ConfigError("acceptance-patient add needs --tc-file and --department")
+    number = _read_tc_file(args.tc_file)
+    argv += ["--department", args.department]
+    for option in ("time", "first_name", "last_name", "doctor", "department_name"):
+        if getattr(args, option):
+            argv += [f"--{option.replace('_', '-')}", getattr(args, option)]
+    env = _process_env(cfg, "api", config.read_secrets(cfg))
+    done = subprocess.run(argv, env=env, input=number + "\n", text=True, check=False)  # noqa: S603
+    return done.returncode
+
+
+def cmd_department_route(cfg: Bootstrap, args: argparse.Namespace) -> int:
+    """The "Bölüm formları" routing from the shell: a code or name of the appointment service -> a pack."""
+    argv = [sys.executable, "-c", _ADMIN_TOOL, "department-route", args.action]
+    if args.action in ("set", "remove"):
+        if not args.match or (args.action == "set" and not args.pack):
+            raise ConfigError("department-route set needs --match and --pack; remove needs --match")
+        argv += ["--match", args.match]
+        if args.action == "set":
+            argv += ["--pack", args.pack]
     return _api_tool(cfg, argv)
 
 
@@ -775,6 +848,30 @@ def cmd_auth(cfg: Bootstrap, args: argparse.Namespace) -> int:
     return _apply_clock_offset(cfg, measured)
 
 
+def cmd_log_level(cfg: Bootstrap, args: argparse.Namespace) -> int:
+    """``onvizitctl log-level [LOGGER LEVEL]``: show, or set one of, the api's application log levels."""
+    levels = config.log_levels(cfg.log_levels)
+    if args.logger is None:
+        for name, level in sorted(levels.items()):
+            _say(f"{name:<32} {level}")
+        return 0
+    if args.level is None:
+        raise ConfigError(
+            "log-level needs a LOGGER and a LEVEL, e.g. onvizitctl log-level onvizit.local_auth DEBUG"
+        )
+    levels.update(config.log_levels(f"{args.logger}={args.level}", "the log level"))
+    text = config.format_log_levels(levels)
+    ports.update_file(cfg.path, {("logging", "levels"): text}, add_sections=True)
+    _say(f"logging.levels = {text}")
+    if supervisor.request_restart(cfg.run_dir, ["api"]):
+        _say("the api restarts with it")
+        return 0
+    if _run_by_systemd(cfg):
+        return subprocess.call(systemd.restart_command("api", user_units=_user_units()))  # noqa: S603
+    _say("nothing runs now: it applies at the next start (onvizitctl boot)")
+    return 0
+
+
 def cmd_knowledge_manifest(args: argparse.Namespace) -> int:
     doc = verify.write_manifest(args.dir, pack_revision=args.pack_revision, requires_app=args.requires_app)
     _say(doc["knowledge_hash"])
@@ -837,10 +934,14 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--min-calls", type=int, default=10, help="fewer calls in a window: no_data")
 
     p = add("admin", cmd_admin, "local admin accounts")
-    p.add_argument("action", choices=["create-first", "create", "reset"])
+    p.add_argument("action", choices=["create-first", "create", "reset", "enrol", "disable"])
     p.add_argument("--username", required=True, help="a work alias, not a person's name")
     p.add_argument("--role", action="append", help="repeatable")
     p.add_argument("--valid-hours", type=int, help="how long the one-time password works")
+    p.add_argument("--new-code", action="store_true", help="enrol: a new authenticator secret")
+    p = add("log-level", cmd_log_level, "the api's application log levels (var/log/api.log)")
+    p.add_argument("logger", nargs="?", help="onvizit, or a logger below it such as onvizit.local_auth")
+    p.add_argument("level", nargs="?", help="DEBUG, INFO, WARNING, ERROR or CRITICAL")
     p = add("auth", cmd_auth, "admin sign-in: the clock offset for one-time codes (root only)")
     p.add_argument("action", choices=["clock-offset"])
     p.add_argument("seconds", nargs="?", type=int, help="seconds added to this clock (-3600..3600; 0 = none)")
@@ -848,6 +949,26 @@ def build_parser() -> argparse.ArgumentParser:
         "--from-browser", action="store_true", help="measure it from a browser; asks before applying"
     )
     p.add_argument("--wait", type=float, default=PROBE_SECONDS, help="how long the link works (seconds)")
+    p = add(
+        "acceptance-patient",
+        cmd_acceptance_patient,
+        "acceptance test patients (never the appointment service)",
+    )
+    p.add_argument("action", choices=["add", "list", "remove"])
+    p.add_argument("--label", help="add, remove: a-z, 0-9 and - (the appointment is TEST-<label>)")
+    p.add_argument("--tc-file", help="add: a file with the T.C. number (- for standard input)")
+    p.add_argument("--department", help="add: the question pack's code")
+    p.add_argument("--department-name", help="add: default the pack's Turkish name")
+    p.add_argument("--time", help="add: HH:MM of today's appointment")
+    p.add_argument("--first-name", help="add: default Test")
+    p.add_argument("--last-name", help="add: default Hasta")
+    p.add_argument("--doctor", help="add: default Test Hekim")
+    p = add("department-route", cmd_department_route, "department routing: code or name -> question pack")
+    p.add_argument("action", choices=["set", "list", "remove"])
+    p.add_argument(
+        "--match", help="set, remove: the department code or name as the appointment service sends it"
+    )
+    p.add_argument("--pack", help="set: the question pack's code")
     p = add("device", cmd_admin, "kiosk device tokens")
     p.add_argument("action", choices=["add", "revoke"])
     p.add_argument("--label", help="for add")

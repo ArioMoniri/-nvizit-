@@ -96,6 +96,11 @@ appointment = 8793
 # `onvizitctl auth clock-offset`; health warns while it is not 0. Fix the clock, then set it back to 0.
 totp_clock_offset_s = 0
 
+[logging]
+# The api's application log levels, logger=LEVEL pairs (onvizit and below), comma separated; the lines go
+# to var/log/api.log. `onvizitctl log-level onvizit.local_auth DEBUG` sets one and restarts the api.
+levels = "onvizit=INFO"
+
 [access]
 # Mirrors of the admin panel's Access settings; `onvizitctl ports assign` writes the ports it found free.
 scheme = "https"         # https | http (http: the kiosk browser needs the flag the gateway prints)

@@ -101,6 +101,33 @@ describe("Bölüm formları", () => {
     await waitFor(() => expect(calls.find((c) => c.method === "PUT")).toEqual({ method: "PUT", path: "/admin/v1/forms/35/route", body: { department: "uroloji" } }));
   });
 
+  it("lists the departments that reached the general pack and maps a code, a name or an alias", async () => {
+    PAGE.unmapped = [
+      { match_key: "4401", code: "4401", name: "Nükleer Tıp Polikliniği", count: 3, last_seen: "2099-01-10" },
+      { match_key: "goz", code: "", name: "Göz", count: 1, last_seen: "2099-01-09" },
+    ];
+    PAGE.aliases = [{ match_key: "kalp damar", label: "Kalp Damar Polikliniği", department: "kardiyoloji", updated_at: "2099-01-10T09:00:00Z" }];
+    try {
+      renderScreen();
+      const warning = await screen.findByRole("note", { name: "Eşlenmemiş bölümler" });
+      expect(warning).toHaveTextContent("4401 (Nükleer Tıp Polikliniği): 3 kez");
+      expect(warning).toHaveTextContent("Göz: 1 kez");
+      fireEvent.change(within(warning).getByRole("combobox", { name: "4401 (Nükleer Tıp Polikliniği) soru seti" }), { target: { value: "genel" } });
+      await waitFor(() => expect(calls.find((c) => c.path === "/admin/v1/forms/aliases")?.body).toEqual({ label: "4401", department: "genel" }));
+      const aliases = screen.getByRole("table", { name: "Bölüm eşlemeleri" });
+      expect(within(aliases).getByRole("row", { name: /Kalp Damar Polikliniği/ })).toHaveTextContent("Kardiyoloji");
+      fireEvent.click(within(aliases).getByRole("button", { name: "Kaldır" }));
+      await waitFor(() => expect(calls.find((c) => c.path === "/admin/v1/forms/aliases/remove")?.body).toEqual({ label: "Kalp Damar Polikliniği" }));
+      fireEvent.change(screen.getByLabelText("Kod ya da ad"), { target: { value: "ÜROLOJİ POLİKLİNİĞİ" } });
+      fireEvent.change(screen.getByLabelText("Soru seti"), { target: { value: "uroloji" } });
+      fireEvent.click(screen.getByRole("button", { name: "Eşle" }));
+      await waitFor(() => expect(calls.filter((c) => c.path === "/admin/v1/forms/aliases").map((c) => c.body)).toContainEqual({ label: "ÜROLOJİ POLİKLİNİĞİ", department: "uroloji" }));
+    } finally {
+      delete PAGE.unmapped;
+      delete PAGE.aliases;
+    }
+  });
+
   it("words versions and plans in counts only", () => {
     expect(versionLine({ ...VERSION, summary: { ...VERSION.summary, history_fields: 0, diagnosis: "popup" } })).toBe("24 alan (7 bölüme özel); genel tanı bloğu");
     expect(mediaLine({ department: "genel", kind: "video", state: "provider_unavailable" })).toBe("Video (genel): bağlı sağlayıcı yok");

@@ -131,6 +131,8 @@ async def auth_info(request: Request) -> dict[str, Any]:
         "scheme": settings.access_scheme,
         "warnings": warnings(settings),
         "server_time": now.isoformat(timespec="milliseconds").replace("+00:00", "Z"),
+        # The offset this running process adds for one-time codes (onvizitctl health compares it).
+        "totp_clock_offset_s": _auth(request).clock_offset_s,
     }
 
 
@@ -161,11 +163,19 @@ async def login(body: LoginBody, request: Request, response: Response) -> dict[s
     return _opened(response, services(request).settings, opened)
 
 
+class BeginBody(BaseModel):
+    new: bool = False  # a new QR code instead of the one already shown
+
+
 @router.post("/auth/first-login/begin")
-async def first_login_begin(request: Request, response: Response) -> dict[str, str]:
+async def first_login_begin(
+    request: Request, response: Response, body: BeginBody | None = None
+) -> dict[str, str]:
+    """The account's pending one-time-code secret: the same one on every call (a reload or a second tab
+    keeps the QR code that was scanned working) until ``{"new": true}`` asks for a new one."""
     session = await admin_session(request, "enrol")
     response.headers["Cache-Control"] = "no-store"
-    return await _auth(request).begin_first_login(session)
+    return await _auth(request).begin_first_login(session, fresh=bool(body and body.new))
 
 
 @router.post("/auth/first-login/complete")

@@ -245,6 +245,45 @@ def check_table_owner(cfg: Bootstrap, password: str, timeout: float) -> Check:
     return _check(name, "ok", "owns_tables", **detail)
 
 
+MISSES_SQL = """
+SELECT match_key, max(code) AS code, sum(count)::int AS count
+  FROM department_route_misses
+ WHERE seen_on >= current_date - 6
+ GROUP BY match_key
+ ORDER BY count DESC, match_key
+"""
+
+
+def check_department_routes(cfg: Bootstrap, password: str, timeout: float) -> Check:
+    """Departments of the appointment service that matched no route, alias or pack in the last 7 days and
+    were interviewed with the general pack (codes and counts only; map them in Bölüm formları or with
+    ``onvizitctl department-route set``)."""
+    name = "department_routes"
+    driver = _load_driver()
+    if driver is None:
+        return _check(name, "skipped", "driver_missing", required=False)
+
+    async def rows() -> Any:
+        connection = await driver.connect(dsn=cfg.dsn, password=password or None, timeout=timeout)
+        try:
+            return await connection.fetch(MISSES_SQL, timeout=timeout)
+        finally:
+            await connection.close()
+
+    try:
+        found = asyncio.run(rows())
+    except driver.UndefinedTableError:
+        return _check(name, "skipped", "not_migrated", required=False)
+    except (OSError, TimeoutError, driver.PostgresError, driver.InterfaceError):
+        return _check(name, "skipped", "unreachable", required=False)
+    if not found:
+        return _check(name, "ok", "all_mapped", required=False, days=7)
+    listed = ", ".join(f"{r['code'] or r['match_key']} ({r['count']})" for r in found[:10])
+    more = f" and {len(found) - 10} more" if len(found) > 10 else ""
+    return _check(name, "warn", "unmapped_codes", required=False, days=7, codes=len(found),
+                  unmapped=listed + more)  # fmt: skip
+
+
 def check_libc() -> Check:
     """The pod's C library against what the installed wheels were built for (:mod:`onvizit_ctl.libc`)."""
     verdict = libc.check()
@@ -281,12 +320,33 @@ def check_disk(cfg: Bootstrap) -> Check:
     return _check("disk", "ok", "enough_space", required=False, free_percent=free)
 
 
-def check_clock_offset(cfg: Bootstrap) -> Check:
-    """A warning while root's clock offset for one-time codes is in use: the clock itself needs fixing."""
+def running_clock_offset(cfg: Bootstrap, timeout: float) -> int | None:
+    """The clock offset the running api uses for one-time codes (``GET /admin/v1/auth/info`` on its
+    loopback address); None when it does not answer or does not say."""
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    try:
+        with opener.open(f"{cfg.api.url}/admin/v1/auth/info", timeout=timeout) as answer:  # noqa: S310
+            value = json.loads(answer.read(65536)).get("totp_clock_offset_s")
+    except (OSError, ValueError, AttributeError):
+        return None
+    return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+
+def check_clock_offset(cfg: Bootstrap, timeout: float = 3.0) -> Check:
+    """The clock offset for one-time codes: a FAIL when the running api uses another one than the
+    bootstrap file says (it was not restarted, or the value did not reach it), a warning while one is in
+    use (the clock itself needs fixing)."""
+    running = running_clock_offset(cfg, timeout)
+    if running is not None and running != cfg.totp_clock_offset_s:
+        return _check("clock_offset", "fail", "offset_not_applied", required=True,
+                      offset_s=cfg.totp_clock_offset_s, running_offset_s=running,
+                      note="the running api uses another offset: onvizitctl restart api")  # fmt: skip
+    seen = {"running_offset_s": running} if running is not None else {}
     if cfg.totp_clock_offset_s:
+        note = "clock offset in use; fix NTP"
         return _check("clock_offset", "warn", "offset_in_use", required=False,
-                      offset_s=cfg.totp_clock_offset_s, note="clock offset in use; fix NTP")  # fmt: skip
-    return _check("clock_offset", "ok", "none", required=False, offset_s=0)
+                      offset_s=cfg.totp_clock_offset_s, note=note, **seen)  # fmt: skip
+    return _check("clock_offset", "ok", "none", required=False, offset_s=0, **seen)
 
 
 def overall(checks: list[Check]) -> str:
@@ -311,13 +371,14 @@ def collect(cfg: Bootstrap, *, database: bool = True, timeout: float = 3.0) -> d
         password = secrets.get("ONVIZIT_DATABASE_PASSWORD", "")
         checks.append(_timed(partial(check_database, cfg, password, timeout)))
         checks.append(_timed(partial(check_table_owner, cfg, password, timeout)))
+        checks.append(_timed(partial(check_department_routes, cfg, password, timeout)))
     checks.append(_timed(partial(check_keys, cfg)))
     checks.append(_timed(partial(check_knowledge, cfg)))
     for name, endpoint in config.endpoints(cfg).items():
         probe = partial(check_endpoint, name, endpoint, commissioning=cfg.commissioning, timeout=timeout)
         checks.append(_timed(probe))
     checks += [_timed(check_libc), _timed(partial(check_tls, cfg)), _timed(partial(check_disk, cfg))]
-    checks.append(_timed(partial(check_clock_offset, cfg)))
+    checks.append(_timed(partial(check_clock_offset, cfg, timeout)))
     return {
         "schema": SCHEMA_ID,
         "phase": cfg.phase,

@@ -10,8 +10,14 @@ export type FormVersion = {
   summary: { fields: number; own_fields: number; history_fields: number; diagnosis: "list" | "popup"; skipped: Record<string, number> };
 };
 export type FormService = { service_code: string; service_name: string; department: string | null; active: string | null; versions: FormVersion[] };
+/** A code or a name of the appointment service and the pack it is routed to (admin aliases). */
+export type RouteAlias = { match_key: string; label: string; department: string; updated_at: string };
+/** A department that matched no route, alias or pack in the last 7 days (interviewed with the general pack). */
+export type Unmapped = { match_key: string; code: string; name: string; count: number; last_seen: string };
 export type FormsPage = {
   services: FormService[];
+  aliases?: RouteAlias[];
+  unmapped?: Unmapped[];
   packs: { code: string; name: string }[];
   last_import: { at: string; by: string; summary: { departments: number; fields: number } } | null;
 };

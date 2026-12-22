@@ -494,7 +494,9 @@ export const adminApi = {
     }
   },
   session: (signal?: AbortSignal) => adminRequest<SessionInfo>("GET", "/auth/session", { signal }),
-  firstLoginBegin: () => adminRequest<Enrolment>("POST", "/auth/first-login/begin", { body: {} }),
+  /** The pending authenticator secret: the same one on every call (a reload keeps the scanned QR code
+   * working) unless `fresh` asks for a new one. */
+  firstLoginBegin: (fresh = false) => adminRequest<Enrolment>("POST", "/auth/first-login/begin", { body: fresh ? { new: true } : {} }),
   firstLoginComplete: (new_password: string, code: string) => adminRequest<Opened>("POST", "/auth/first-login/complete", { body: { new_password, code } }),
   signOut: async (): Promise<void> => {
     try {

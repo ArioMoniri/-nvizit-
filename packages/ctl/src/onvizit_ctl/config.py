@@ -136,6 +136,8 @@ class Bootstrap:
     #: server whose clock is behind and has no time server yet. Root sets it (``onvizitctl auth
     #: clock-offset``); 0 = none.
     totp_clock_offset_s: int = 0
+    #: The api's log levels (``[logging] levels``, logger=LEVEL pairs), set with ``onvizitctl log-level``.
+    log_levels: str = "onvizit=INFO"
 
     @property
     def commissioning(self) -> bool:
@@ -210,6 +212,30 @@ def clock_offset(value: Any, name: str = "auth.totp_clock_offset_s") -> int:
             f"{name}: a whole number of seconds between -{MAX_CLOCK_OFFSET_S} and {MAX_CLOCK_OFFSET_S}"
         )
     return value
+
+
+LOG_LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL")
+_LOGGER = re.compile(r"^onvizit(\.[a-z0-9_]+)*$")
+
+
+def log_levels(text: str, name: str = "logging.levels") -> dict[str, str]:
+    """``logger=LEVEL`` pairs for the api's loggers (``onvizit`` and below), checked."""
+    found: dict[str, str] = {}
+    for part in (p.strip() for p in text.split(",")):
+        if not part:
+            continue
+        logger, _, level = part.partition("=")
+        logger, level = logger.strip(), level.strip().upper()
+        if not _LOGGER.match(logger) or level not in LOG_LEVELS:
+            raise ConfigError(
+                f"{name}: expected onvizit[.name]=DEBUG|INFO|WARNING|ERROR|CRITICAL, comma separated"
+            )
+        found[logger] = level
+    return found
+
+
+def format_log_levels(levels: dict[str, str]) -> str:
+    return ",".join(f"{k}={v}" for k, v in sorted(levels.items()))
 
 
 def public_url(value: str, name: str) -> str:
@@ -351,6 +377,9 @@ def load(path: Path | str) -> Bootstrap:
         scheme=_choice(access, "scheme", "access.scheme", "https", SCHEMES),
         public_host=_text(access, "public_host", "access.public_host", ""),
         totp_clock_offset_s=clock_offset(_table(doc, "auth").get("totp_clock_offset_s", 0)),
+        log_levels=format_log_levels(
+            {"onvizit": "INFO", **log_levels(_text(_table(doc, "logging"), "levels", "logging.levels", ""))}
+        ),
         public_booth_url=public_url(
             _text(access, "public_booth_url", "access.public_booth_url", ""), "access.public_booth_url"
         ),
@@ -484,6 +513,8 @@ def render_env(cfg: Bootstrap, process: str, secrets: Mapping[str, str]) -> dict
             "ONVIZIT_ACCESS_LINKS_FILE": str(cfg.run_dir.parent / "access-links.hosts.json"),
             # One-time codes on a server whose clock is behind (root's `onvizitctl auth clock-offset`).
             "ONVIZIT_ADMIN_TOTP_CLOCK_OFFSET_S": str(cfg.totp_clock_offset_s),
+            # The application's own log lines (why a sign-in step failed, ...) in var/log/api.log.
+            "ONVIZIT_LOG_LEVELS": cfg.log_levels,
             "ONVIZIT_ADMIN_CLOCK_PROBE_FILE": str(cfg.run_dir / CLOCK_PROBE_FILE),
             # Over plain HTTP a Secure cookie is never sent back, and the booth would lose its session.
             "ONVIZIT_COOKIE_SECURE": "true" if cfg.scheme == "https" else "false",

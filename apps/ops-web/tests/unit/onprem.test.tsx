@@ -396,6 +396,10 @@ describe("SignIn", () => {
     await waitFor(() => expect(screen.getByRole("img", { name: "Doğrulama uygulaması için kare kod" })).toBeTruthy());
     expect(calls.find((c) => c.key === "POST /auth/login")!.body).toEqual({ username: "yonetici-b", password: "tek-kullanimlik-deneme-degeri" });
     expect(screen.getByText("JBSW Y3DP EHPK 3PXP JBSW Y3DP EHPK 3PXP")).toBeTruthy();
+    const begins = calls.filter((c) => c.key === "POST /auth/first-login/begin");
+    expect(begins.map((c) => c.body)).toEqual([{}]); // once, and without asking for a new secret
+    fireEvent.click(screen.getByRole("button", { name: "Yeni kare kod oluştur" }));
+    await waitFor(() => expect(calls.filter((c) => c.key === "POST /auth/first-login/begin").map((c) => c.body)).toEqual([{}, { new: true }]));
     type("Yeni şifre", PASSWORD);
     type("Yeni şifre (tekrar)", `${PASSWORD}x`);
     type("6 haneli kod", "654321");
@@ -431,11 +435,11 @@ function renderShell(children = <p>ekran</p>, navigate = vi.fn(), now?: () => nu
 describe("PanelShell", () => {
   it("shows only the pages the roles cover", async () => {
     const open = ["baglantilar", "adresler", "istemler", "hesabim"];
-    expect(pagesFor(["platform_operator"]).map((p) => p.id)).toEqual(["ayarlar", "hesaplar", "kayitlar", "arastirma", "izler", "katilim", "bildirimler", "test-hastalari", "sorular", "icd", ...open]);
-    expect(pagesFor(["records_viewer"]).map((p) => p.id)).toEqual(["ayarlar", "kayitlar", "sorular", "icd", ...open]);
-    expect(pagesFor(["auditor"]).map((p) => p.id)).toEqual(["ayarlar", "hesaplar", "kayitlar", "sorular", "icd", ...open]);
-    expect(pagesFor(["content_author"]).map((p) => p.id)).toEqual(["ayarlar", "sorular", "icd", ...open]);
-    expect(pagesFor(["clinical_approver"]).map((p) => p.id)).toEqual(["ayarlar", "sorular", "icd", ...open]);
+    expect(pagesFor(["platform_operator"]).map((p) => p.id)).toEqual(["ayarlar", "hesaplar", "kayitlar", "arastirma", "izler", "katilim", "bildirimler", "test-hastalari", "sorular", "icd", "formlar", ...open]);
+    expect(pagesFor(["records_viewer"]).map((p) => p.id)).toEqual(["ayarlar", "kayitlar", "sorular", "icd", "formlar", ...open]);
+    expect(pagesFor(["auditor"]).map((p) => p.id)).toEqual(["ayarlar", "hesaplar", "kayitlar", "sorular", "icd", "formlar", ...open]);
+    expect(pagesFor(["content_author"]).map((p) => p.id)).toEqual(["ayarlar", "sorular", "icd", "formlar", ...open]);
+    expect(pagesFor(["clinical_approver"]).map((p) => p.id)).toEqual(["ayarlar", "sorular", "icd", "formlar", ...open]);
     expect(pageAt("/hesaplar")?.id).toBe("hesaplar");
     expect(pageAt("/kapasite/")).toBeUndefined();
 

@@ -459,7 +459,12 @@ async def test_cookie_is_host_prefixed_and_secure_over_https(pod):
     secret = await _enrol(app, clock)
     async with client_for(app) as c:
         info = (await c.get("/admin/v1/auth/info")).json()
-        assert info == {"scheme": "https", "warnings": [], "server_time": "2026-12-19T09:00:30.000Z"}
+        assert info == {
+            "scheme": "https",
+            "warnings": [],
+            "server_time": "2026-12-19T09:00:30.000Z",
+            "totp_clock_offset_s": 0,
+        }
         r = await _login(c, USER, NEW_PASSWORD, _code(secret, clock))
         cookie = _cookie(r)
         assert cookie.startswith("__Host-onvizit_admin=")
@@ -848,3 +853,151 @@ async def test_the_browser_clock_probe_takes_one_report_with_its_token(app_facto
     async with client_for(app) as c:
         late = await c.post(url, json={"token": token, "browser_time_ms": 1}, headers={"Origin": ORIGIN})
         assert late.status_code == 404
+
+
+@pytest_integration
+async def test_the_offset_from_the_pod_environment_reaches_every_code_check(
+    app_factory, monkeypatch, raw_dsn
+):
+    """The pod runner passes the offset as ONVIZIT_ADMIN_TOTP_CLOCK_OFFSET_S (not as a setting given in
+    code): first-login begin -> complete and a later login take a code at now + offset, refuse one at the
+    raw clock, /auth/info says the offset this process uses, and a second begin shows the same secret."""
+    monkeypatch.setenv("ONVIZIT_ADMIN_TOTP_CLOCK_OFFSET_S", "633")
+    app, clock = _onprem_app(app_factory)
+    assert app.state.services.settings.admin_totp_clock_offset_s == 633
+    assert app.state.services.local_auth.clock_offset_s == 633
+    ahead = 633 // 30  # the phone's step, 21 steps (633 s) ahead of this clock
+    one_time = await _provision(app)
+    async with client_for(app) as c:
+        info = (await c.get("/admin/v1/auth/info")).json()
+        assert info["totp_clock_offset_s"] == 633
+        r = await _login(c, USER, one_time)
+        h = {"Origin": ORIGIN, "X-CSRF": r.json()["csrf_token"]}
+        first = (await c.post("/admin/v1/auth/first-login/begin", headers=h)).json()["totp_secret"]
+        # A reload, a second tab or a remount begins again: the same secret, so the QR scanned still works.
+        again = (await c.post("/admin/v1/auth/first-login/begin", headers=h)).json()["totp_secret"]
+        assert again == first
+        raw = await c.post(
+            "/admin/v1/auth/first-login/complete",
+            json={"new_password": NEW_PASSWORD, "code": _code(first, clock)},
+            headers=h,
+        )
+        assert raw.status_code == 401, "a code at the raw clock is refused while the offset is set"
+        done = await c.post(
+            "/admin/v1/auth/first-login/complete",
+            json={"new_password": NEW_PASSWORD, "code": _code(first, clock, ahead)},
+            headers=h,
+        )
+        assert done.status_code == 200, done.text
+    clock.forward(seconds=30)
+    async with client_for(app) as c:
+        assert (await _login(c, USER, NEW_PASSWORD, _code(first, clock))).status_code == 401
+        assert (await _login(c, USER, NEW_PASSWORD, _code(first, clock, ahead))).status_code == 200
+
+
+@pytest_integration
+async def test_a_new_code_is_made_only_when_asked_for(pod):
+    app, clock = pod
+    one_time = await _provision(app)
+    async with client_for(app) as c:
+        r = await _login(c, USER, one_time)
+        h = {"Origin": ORIGIN, "X-CSRF": r.json()["csrf_token"]}
+        first = (await c.post("/admin/v1/auth/first-login/begin", headers=h)).json()["totp_secret"]
+        fresh = (await c.post("/admin/v1/auth/first-login/begin", json={"new": True}, headers=h)).json()
+        assert fresh["totp_secret"] != first
+        assert (await c.post("/admin/v1/auth/first-login/begin", headers=h)).json()["totp_secret"] == fresh[
+            "totp_secret"
+        ]
+        old = await c.post(
+            "/admin/v1/auth/first-login/complete",
+            json={"new_password": NEW_PASSWORD, "code": _code(first, clock)},
+            headers=h,
+        )
+        assert old.status_code == 401
+        ok = await c.post(
+            "/admin/v1/auth/first-login/complete",
+            json={"new_password": NEW_PASSWORD, "code": _code(fresh["totp_secret"], clock)},
+            headers=h,
+        )
+        assert ok.status_code == 200, ok.text
+
+
+@pytest_integration
+def test_terminal_enrolment_uses_the_same_checks_and_the_offset(
+    db_url, raw_dsn, tmp_path, monkeypatch, capsys
+):
+    """`onvizitctl admin enrol`: the pending secret (the panel's QR code), a hidden new password twice,
+    one code at this clock plus the offset; audited like the panel path; `admin disable` closes it."""
+    import io
+
+    monkeypatch.setenv("ONVIZIT_ADMIN_TOTP_CLOCK_OFFSET_S", "633")
+    settings = make_settings(db_url, tmp_path, deployment="onprem", keycloak_admin_client_id="")
+    monkeypatch.setattr("onvizit_api.config.get_settings", lambda: settings)
+    assert _cli(db_url, "create-first-admin", "--username", USER) == 0
+    capsys.readouterr()
+    answers = iter([NEW_PASSWORD, NEW_PASSWORD])
+    monkeypatch.setattr("getpass.getpass", lambda prompt="": next(answers))
+
+    secret_box: dict[str, str] = {}
+    real_begin = local_auth.LocalAuth.begin_terminal_enrolment
+
+    async def begin(self, username, *, fresh=False):
+        out = await real_begin(self, username, fresh=fresh)
+        secret_box["b32"] = out["totp_secret"]
+        return out
+
+    monkeypatch.setattr(local_auth.LocalAuth, "begin_terminal_enrolment", begin)
+
+    class Codes(io.StringIO):
+        """The phone: first a code at the raw clock (refused), then one at now + 633 s."""
+
+        def __init__(self) -> None:
+            super().__init__()
+            self.n = 0
+
+        def readline(self, *_a) -> str:
+            self.n += 1
+            now = datetime.now(UTC) + timedelta(seconds=0 if self.n == 1 else 633)
+            return (
+                local_auth.totp_code(base64.b32decode(secret_box["b32"]), int(now.timestamp()) // 30) + "\n"
+            )
+
+    monkeypatch.setattr("sys.stdin", Codes())
+    assert _cli(db_url, "enrol-admin", "--username", USER) == 0
+    out = capsys.readouterr()
+    assert "enrolment complete" in out.out and "not accepted" in out.err
+    assert NEW_PASSWORD not in out.out + out.err
+    row = (asyncio.run(_rows(raw_dsn, "SELECT * FROM admin_users")))[0]
+    assert (
+        row["must_change_password"] is False
+        and row["totp_pending"] in (None, "null")
+        and row["totp_secret"] is not None
+    )
+    assert local_auth.verify_password(NEW_PASSWORD, row["password_hash"])
+    sql = "SELECT action, details::text AS d FROM audit_log WHERE action = 'admin.first_login'"
+    audit = asyncio.run(_rows(raw_dsn, sql))
+    assert len(audit) == 1 and '"via": "terminal"' in audit[0]["d"] and '"offset_s": 633' in audit[0]["d"]
+    # Done once: a second enrolment is refused; `admin disable` closes the account.
+    assert _cli(db_url, "enrol-admin", "--username", USER) == 2
+    assert "already_enrolled" in capsys.readouterr().err
+    assert _cli(db_url, "disable-admin", "--username", USER) == 0
+    assert (asyncio.run(_rows(raw_dsn, "SELECT disabled_at FROM admin_users")))[0]["disabled_at"] is not None
+    assert _cli(db_url, "disable-admin", "--username", "kimse-yok") == 2
+
+
+def test_the_application_loggers_write_at_info(monkeypatch):
+    from onvizit_api import logs
+
+    assert logs.parse("onvizit=INFO, onvizit.local_auth=debug") == {
+        "onvizit": "INFO",
+        "onvizit.local_auth": "DEBUG",
+    }
+    for bad in ("uvicorn=INFO", "onvizit=LOUD", "onvizit"):
+        with pytest.raises(ValueError):
+            logs.parse(bad)
+    logs.configure("onvizit.local_auth=WARNING")
+    assert logging.getLogger("onvizit").getEffectiveLevel() == logging.INFO
+    assert logging.getLogger("onvizit.local_auth").level == logging.WARNING
+    logs.configure()
+    logging.getLogger("onvizit.local_auth").setLevel(logging.NOTSET)
+    assert logging.getLogger("onvizit.local_auth").getEffectiveLevel() == logging.INFO

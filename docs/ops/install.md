@@ -320,11 +320,32 @@ onvizitctl auth clock-offset 630              # or give the seconds yourself (-3
 onvizitctl auth clock-offset 0                # once the clock is right
 ```
 
-It is written to `etc/onvizit.toml` (`[auth] totp_clock_offset_s`) and the API restarts with it. The
+It is written to `etc/onvizit.toml` (`[auth] totp_clock_offset_s`) and the API restarts with it (the built-in
+supervisor reads the bootstrap file again at every start of a process, so a restart takes the new value).
+`onvizitctl health` compares it with the offset the running API reports (`GET /admin/v1/auth/info`) and fails
+with `offset_not_applied` when they differ (then `onvizitctl restart api`). The
 measured value is never applied without the typed `yes`. While it is not 0, `onvizitctl health` shows
 `clock_offset offset_in_use ... note=clock offset in use; fix NTP`, and every sign-in audit row records
 `offset_s`. Only root may set it (`onvizitctl` on the machine runs as the service account and tells it
 that root called it).
+
+**Finishing the enrolment at the terminal.** When the panel's first sign-in does not finish, root can do it on
+the server, with the same checks (password rules, the code at this clock plus the offset, the lock after
+repeated failures), audited as the panel's first sign-in (`via: terminal`):
+
+```sh
+onvizitctl admin enrol --username <alias>    # new password twice (hidden), then the key/address for the app, then one code
+onvizitctl admin disable --username <alias>  # close an account (a throw-away one, for example); its sessions end
+```
+
+The authenticator secret of an unfinished enrolment is made once and shown again on every visit (a reload, a
+second tab and the terminal show the same QR code and key), so the code already added to the app keeps
+working; the panel's *Yeni kare kod oluştur* (or `admin enrol --new-code`) makes a new one.
+
+**Why a step failed** is in `var/log/api.log` (`totp_rejected ... nearest_drift_steps=...`, `password_rejected`,
+`otp_expired`, `enrol_pending`; never a code, password or secret). The api's application log level is
+`onvizit=INFO`; `onvizitctl log-level onvizit.local_auth DEBUG` changes one (`[logging] levels`) and restarts the
+api, `onvizitctl log-level` lists them.
 
 **Restarting an account's enrolment.** When the first admin could not finish (codes refused, phone lost,
 the one-time password expired):
@@ -488,6 +509,34 @@ compiler is the `ziglang` wheel from PyPI) and kept in `dist/.cache` (or `$ONVIZ
 write `SHA256SUMS.sig`, for example a script that runs
 `openssl dgst -sha256 -sign <private key> -out SHA256SUMS.sig SHA256SUMS` on a signing machine. On the
 server, `--verify-key <public key>` makes the installer refuse a bundle whose signature does not verify.
+
+## Test patients and department routing from the shell
+
+While the panel cannot be signed into (see *Clock behind and no NTP yet*), both can be set as root:
+
+```sh
+# acceptance test patients (owner decision 99): the booth answers them itself, never the appointment service
+onvizitctl acceptance-patient add --label kabul-1 --department kardiyoloji --time 10:30 --tc-file - < /root/tc-1.txt
+onvizitctl acceptance-patient list          # T.C. masked: the last two digits only
+onvizitctl acceptance-patient remove --label kabul-1
+```
+
+The T.C. number comes from a file (`-` reads standard input; the root shell opens the file, so it may stay
+root's own), never as an argument, and must pass the checksum, on a test pod too. `--department` is a question
+pack's code; the appointment is `TEST-<label>` today, with an optional `--first-name`, `--last-name`, `--doctor`.
+
+The appointment service sends its own department code and name. They are matched to a question pack whatever the
+capitals or Turkish letters ("KARDİYOLOJİ" = "kardiyoloji"), without "Polikliniği", "Kliniği", "Bölümü" and the
+like, and a numeric code without its leading zeros. A department that matches nothing is interviewed with the
+general pack (the requested code stays in the record), and `onvizitctl health` and the panel's *Bölüm formları*
+page list those of the last 7 days with counts. Map them there or here:
+
+```sh
+onvizitctl department-route list                                         # aliases, routes, unmapped (7 days)
+onvizitctl department-route set --match "KALP DAMAR POLİKLİNİĞİ" --pack kardiyoloji
+onvizitctl department-route set --match 0731 --pack dahiliye             # a numeric service code
+onvizitctl department-route remove --match 0731
+```
 
 ## Acceptance (go-live check)
 

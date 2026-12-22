@@ -204,6 +204,9 @@ class Settings(BaseSettings):
     # ONVIZIT_ACCESS_LINKS_FILE: the access links of every pod address, written by the installer
     # (``onvizitctl ports assign``); the admin panel's Erişim page shows them.
     access_links_file: str = ""
+    # ONVIZIT_LOG_LEVELS: ``logger=LEVEL`` pairs for the application's loggers (onvizit_api.logs); on the pod
+    # ``[logging] levels`` of the bootstrap file (``onvizitctl log-level``).
+    log_levels: str = "onvizit=INFO"
     admin_idle_minutes: int = Field(default=30, ge=1, le=240)
     admin_session_hours: int = Field(default=8, ge=1, le=24)
     # ONVIZIT_ADMIN_TOTP_CLOCK_OFFSET_S mirrors ``auth.totp_clock_offset_s`` of the bootstrap file: seconds

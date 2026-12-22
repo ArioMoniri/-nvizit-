@@ -1055,8 +1055,14 @@ profile_hook() { # the login hook of docs/ops/install.md, for this prefix
 install_profile_hook() { # idempotent; never replaces the hook of another prefix
   local target=$PROFILE_DIR/$PROFILE_HOOK
   if [[ -f "$target" ]] && ! grep -qF "# onvizit boot hook ($PREFIX)," "$target"; then
-    warn "$target holds another boot hook (not of $PREFIX) and is left as it is: run $PREFIX/bin/onvizitctl boot after each restart"
-    return 0
+    # A hook written by hand from docs/ops/install.md for this prefix is ours: kept as .bak, then managed.
+    if grep -qE "(^|[[:space:];])$(printf '%s' "$PREFIX" | sed 's/[][\\.^$*+?(){}|]/\\&/g')/bin/onvizitctl boot([[:space:];>]|$)" "$target"; then
+      cp -p "$target" "$target.bak" || die "$EXIT_FAIL" "$target could not be kept as $target.bak"
+      say "    $target was written by hand for $PREFIX: kept as $target.bak, replaced by the managed hook"
+    else
+      warn "$target holds another boot hook (not of $PREFIX) and is left as it is: run $PREFIX/bin/onvizitctl boot after each restart"
+      return 0
+    fi
   fi
   if ! profile_hook | cmp -s - "$target"; then
     mkdir -p "$PROFILE_DIR"

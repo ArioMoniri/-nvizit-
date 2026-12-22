@@ -46,8 +46,8 @@ export function SignIn({ info, navigate = (href) => window.location.assign(href)
   const heading = useRef<HTMLHeadingElement>(null);
   const alert = useRef<HTMLDivElement>(null);
 
-  const beginEnrolment = async () => {
-    setEnrolment(await adminApi.firstLoginBegin());
+  const beginEnrolment = async (fresh = false) => {
+    setEnrolment(await adminApi.firstLoginBegin(fresh));
     setCode("");
     setStep("enrol");
   };
@@ -257,6 +257,18 @@ export function SignIn({ info, navigate = (href) => window.location.assign(href)
                   <span className="ops-visually-hidden">{t("enrol.secret")}: </span>
                   <code className="onp-secret">{enrolment.totp_secret.replace(/(.{4})/g, "$1 ").trim()}</code>
                 </p>
+                <button
+                  type="button"
+                  className="onp-link"
+                  disabled={busy}
+                  onClick={() => {
+                    setError(null);
+                    void beginEnrolment(true).catch((e: unknown) => fail(e));
+                  }}
+                >
+                  {t("enrol.newCode")}
+                </button>
+                <p className="onp-hint">{t("enrol.newCode.hint")}</p>
               </div>
               <div className="onp-enrol__fields">
                 <p className="onp-enrol__step">{t("enrol.step2")}</p>

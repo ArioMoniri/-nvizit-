@@ -179,71 +179,6 @@ def test_supervisor_mode_over_http_with_a_given_login(
     _assert_no_secret(pod, out)
 
 
-def test_container_without_cron_or_sudo_public_urls_and_the_login_hook(
-    bundles: Bundles, database: Database, pod: Pod, install: Runner, tmp_path: Path
-) -> None:
-    """The hospital's container: sshd is PID 1, no systemd, no cron daemon, root with no sudo, only the
-    ports the platform maps reachable. No dead @reboot line is installed (a clear warning instead), the
-    outside addresses are the links, and --boot-hook profile writes the login hook for this prefix."""
-    (pod.root / "proc" / "1" / "comm").write_text("sshd\n")  # no cron daemon runs
-    profile = tmp_path / "profile.d"
-    booth, admin = "https://192.0.2.10:30443", "https://192.0.2.10:30444"
-    first = install(bundles.first, *_db_args(database), "--public-booth-url", booth, "--public-admin-url",
-                    admin, manager="none")  # fmt: skip
-    out = first.stdout + first.stderr
-    assert first.returncode == 0, out[-4000:]
-    assert "warning: no cron daemon runs on this machine, so no @reboot line is installed" in first.stderr
-    assert "--boot-hook profile" in first.stderr
-    assert not pod.crontab.exists(), "no @reboot line that would never fire"
-    assert f"Hasta kabini   : {booth}\n" in first.stdout and f"Yönetim paneli : {admin}\n" in first.stdout
-    assert "kabin (iç)   : https://127.0.0.1:" in first.stdout
-    assert "Outside access" not in out
-    toml = (pod.prefix / "etc" / "onvizit.toml").read_text()
-    assert f'public_booth_url = "{booth}"' in toml and f'public_admin_url = "{admin}"' in toml
-    links = (pod.prefix / "var" / "access-links.txt").read_text()
-    assert booth in links and admin in links
-    assert json.loads(pod.ctl("access", "links", "--json").stdout)["booth_url"] == booth
-    if os.geteuid() == 0:
-        assert "sudo" not in out, "a root login with no sudo is told commands without it"
-
-    # The login hook: written for this prefix, the public URLs kept without being given again.
-    hooked = install(bundles.first, "--boot-hook", "profile", "--profile-dir", str(profile), manager="none")
-    assert hooked.returncode == 0, (hooked.stdout + hooked.stderr)[-4000:]
-    hook = profile / "onvizit-boot.sh"
-    body = hook.read_text()
-    assert f"# onvizit boot hook ({pod.prefix})," in body
-    assert f"[ ! -e /run/onvizit-boot.done ] && [ -x {pod.prefix}/bin/onvizitctl ]" in body
-    assert (
-        f'if [ "$(id -u)" = 0 ]; then touch /run/onvizit-boot.done; {pod.prefix}/bin/onvizitctl boot' in body
-    )
-    assert subprocess.run(["sh", "-n", str(hook)], check=False).returncode == 0  # noqa: S603, S607
-    assert hook.stat().st_mode & 0o777 == 0o644
-    assert f"Start at boot   : {hook}" in hooked.stdout and "no cron daemon" not in hooked.stderr
-    assert f'public_booth_url = "{booth}"' in (pod.prefix / "etc" / "onvizit.toml").read_text()
-    assert "boot_hook=profile" in (pod.prefix / "var" / "install-state").read_text()
-    again = install(bundles.first, manager="none")  # the hook and its folder are remembered
-    assert again.returncode == 0 and hook.read_text() == body
-
-    # A hook of another prefix is never replaced.
-    other = tmp_path / "other.d"
-    other.mkdir()
-    (other / "onvizit-boot.sh").write_text("# onvizit boot hook (/data/onvizit), written by install.sh\n")
-    kept = install(bundles.first, "--boot-hook", "profile", "--profile-dir", str(other), manager="none")
-    assert kept.returncode == 0 and "holds another boot hook" in kept.stderr
-    assert (other / "onvizit-boot.sh").read_text().startswith("# onvizit boot hook (/data/onvizit)")
-
-    # --boot-hook cron asked for anyway: the line is added, with the warning that it will not fire.
-    cron = install(bundles.first, "--boot-hook", "cron", manager="none")
-    assert cron.returncode == 0 and "the @reboot line fires only if cron runs" in cron.stderr
-    assert pod.crontab.read_text().count("# onvizit boot hook") == 1
-
-    gone = install(bundles.first, "--uninstall", "--profile-dir", str(profile), manager="none")
-    assert gone.returncode == 0, gone.stderr[-2000:]
-    assert not hook.exists() and pod.crontab.read_text().strip() == ""
-    bad = install(bundles.first, "--public-booth-url", "https://192.0.2.10:30443/kabin", manager="none")
-    assert bad.returncode == 2 and "a public URL looks like" in bad.stderr
-
-
 def test_a_wrong_database_password_changes_nothing(
     bundles: Bundles, database: Database, pod: Pod, install: Runner, tmp_path: Path
 ) -> None:
@@ -538,3 +473,113 @@ def test_local_database_install_rerun_upgrade_rollback_restart_uninstall(
     assert purged.returncode == 0, purged.stderr[-2000:]
     assert not data.exists() and not superuser.exists()
     assert (pod.prefix / "etc" / "secrets.env").exists(), "keys and secrets stay"
+
+
+def test_container_without_cron_or_sudo_public_urls_and_the_login_hook(
+    bundles: Bundles, database: Database, pod: Pod, install: Runner, tmp_path: Path
+) -> None:
+    """The hospital's container: sshd is PID 1, no systemd, no cron daemon, root with no sudo, only the
+    ports the platform maps reachable. No dead @reboot line is installed (a clear warning instead), the
+    outside addresses are the links, and --boot-hook profile writes the login hook for this prefix."""
+    (pod.root / "proc" / "1" / "comm").write_text("sshd\n")  # no cron daemon runs
+    profile = tmp_path / "profile.d"
+    booth, admin = "https://192.0.2.10:30443", "https://192.0.2.10:30444"
+    first = install(bundles.first, *_db_args(database), "--public-booth-url", booth, "--public-admin-url",
+                    admin, manager="none")  # fmt: skip
+    out = first.stdout + first.stderr
+    assert first.returncode == 0, out[-4000:]
+    assert "warning: no cron daemon runs on this machine, so no @reboot line is installed" in first.stderr
+    assert "--boot-hook profile" in first.stderr
+    assert not pod.crontab.exists(), "no @reboot line that would never fire"
+    assert f"Hasta kabini   : {booth}\n" in first.stdout and f"Yönetim paneli : {admin}\n" in first.stdout
+    assert "kabin (iç)   : https://127.0.0.1:" in first.stdout
+    assert "Outside access" not in out
+    toml = (pod.prefix / "etc" / "onvizit.toml").read_text()
+    assert f'public_booth_url = "{booth}"' in toml and f'public_admin_url = "{admin}"' in toml
+    links = (pod.prefix / "var" / "access-links.txt").read_text()
+    assert booth in links and admin in links
+    assert json.loads(pod.ctl("access", "links", "--json").stdout)["booth_url"] == booth
+    if os.geteuid() == 0:
+        assert "sudo" not in out, "a root login with no sudo is told commands without it"
+    _first_sign_in_refusal_is_logged(pod)
+
+    # The login hook: written for this prefix, the public URLs kept without being given again. One made
+    # by hand from docs/ops/install.md for this prefix is recognised, kept as .bak and replaced.
+    hook = profile / "onvizit-boot.sh"
+    profile.mkdir()
+    by_hand = (
+        "# Start Önvizit once per container start, at the first login.\n"
+        f"if [ ! -e /run/onvizit-boot.done ] && [ -x {pod.prefix}/bin/onvizitctl ]; then\n"
+        '  if [ "$(id -u)" = 0 ]; then touch /run/onvizit-boot.done; '
+        f"{pod.prefix}/bin/onvizitctl boot >/dev/null 2>&1; fi\n"
+        "fi\n"
+    )
+    hook.write_text(by_hand)
+    hooked = install(bundles.first, "--boot-hook", "profile", "--profile-dir", str(profile), manager="none")
+    assert hooked.returncode == 0, (hooked.stdout + hooked.stderr)[-4000:]
+    assert "holds another boot hook" not in hooked.stderr and "written by hand" in hooked.stdout
+    assert (profile / "onvizit-boot.sh.bak").read_text() == by_hand
+    body = hook.read_text()
+    assert f"# onvizit boot hook ({pod.prefix})," in body
+    assert f"[ ! -e /run/onvizit-boot.done ] && [ -x {pod.prefix}/bin/onvizitctl ]" in body
+    assert (
+        f'if [ "$(id -u)" = 0 ]; then touch /run/onvizit-boot.done; {pod.prefix}/bin/onvizitctl boot' in body
+    )
+    assert subprocess.run(["sh", "-n", str(hook)], check=False).returncode == 0  # noqa: S603, S607
+    assert hook.stat().st_mode & 0o777 == 0o644
+    assert f"Start at boot   : {hook}" in hooked.stdout and "no cron daemon" not in hooked.stderr
+    assert f'public_booth_url = "{booth}"' in (pod.prefix / "etc" / "onvizit.toml").read_text()
+    assert "boot_hook=profile" in (pod.prefix / "var" / "install-state").read_text()
+    again = install(bundles.first, manager="none")  # the hook and its folder are remembered
+    assert again.returncode == 0 and hook.read_text() == body
+
+    # A hook of another prefix is never replaced.
+    other = tmp_path / "other.d"
+    other.mkdir()
+    (other / "onvizit-boot.sh").write_text("# onvizit boot hook (/data/onvizit), written by install.sh\n")
+    kept = install(bundles.first, "--boot-hook", "profile", "--profile-dir", str(other), manager="none")
+    assert kept.returncode == 0 and "holds another boot hook" in kept.stderr
+    assert (other / "onvizit-boot.sh").read_text().startswith("# onvizit boot hook (/data/onvizit)")
+
+    # --boot-hook cron asked for anyway: the line is added, with the warning that it will not fire.
+    cron = install(bundles.first, "--boot-hook", "cron", manager="none")
+    assert cron.returncode == 0 and "the @reboot line fires only if cron runs" in cron.stderr
+    assert pod.crontab.read_text().count("# onvizit boot hook") == 1
+
+    gone = install(bundles.first, "--uninstall", "--profile-dir", str(profile), manager="none")
+    assert gone.returncode == 0, gone.stderr[-2000:]
+    assert not hook.exists() and pod.crontab.read_text().strip() == ""
+    bad = install(bundles.first, "--public-booth-url", "https://192.0.2.10:30443/kabin", manager="none")
+    assert bad.returncode == 2 and "a public URL looks like" in bad.stderr
+
+
+def _first_sign_in_refusal_is_logged(pod: Pod) -> None:
+    """Under the pod runner (`onvizitctl run`), why a sign-in step failed reaches var/log/api.log (never the
+    code, the password or the secret), and a second begin shows the same secret (the QR code scanned)."""
+    import httpx
+
+    made = pod.ctl("admin", "create-first", "--username", "yonetici-1")
+    assert made.returncode == 0, made.stderr
+    one_time = re.search(r"^one-time password: (\S+)$", made.stdout, re.M)[1]
+    port = int(re.search(r"^admin_port = (\d+)", (pod.prefix / "etc" / "onvizit.toml").read_text(), re.M)[1])
+    origin = f"https://127.0.0.1:{port}"
+    with httpx.Client(base_url=origin, verify=False, timeout=30, trust_env=False) as c:  # noqa: S501 - self-signed
+        r = c.post("/admin/v1/auth/login", json={"username": "yonetici-1", "password": one_time},
+                   headers={"Origin": origin})  # fmt: skip
+        assert r.status_code == 200, r.text
+        h = {"Origin": origin, "X-CSRF": r.json()["csrf_token"]}
+        first = c.post("/admin/v1/auth/first-login/begin", json={}, headers=h).json()["totp_secret"]
+        assert c.post("/admin/v1/auth/first-login/begin", json={}, headers=h).json()["totp_secret"] == first
+        new_password = "".join(chr(97 + i % 26) for i in range(20))  # test-only, built at run time
+        body = {"new_password": new_password, "code": "000000"}
+        wrong = c.post("/admin/v1/auth/first-login/complete", json=body, headers=h)
+        assert wrong.status_code == 401
+    log = pod.prefix / "var" / "log" / "api.log"
+    deadline = time.monotonic() + 20
+    while time.monotonic() < deadline and "totp_rejected step=first_login" not in log.read_text(
+        errors="replace"
+    ):
+        time.sleep(0.5)
+    text = log.read_text(errors="replace")
+    assert "totp_rejected step=first_login reason=" in text and "enrol_pending step=login" in text
+    assert one_time not in text and first not in text and "abcdefghijklmnopqrst" not in text

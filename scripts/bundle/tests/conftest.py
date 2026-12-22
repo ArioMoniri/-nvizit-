@@ -239,7 +239,11 @@ def local_pod(tmp_path: Path) -> Iterator[Pod]:
     user = _me()
     if os.geteuid() == 0:
         user = f"onvz{secrets.token_hex(3)}"
-        subprocess.run(["useradd", "--system", "--no-create-home", "--shell", "/bin/false", user], check=True)  # noqa: S603, S607
+        # A uid no process runs as: the teardown kills every process of this account, and a uid that
+        # `useradd --system` picks (999 on the CI runner) can be the uid of the PostgreSQL service
+        # container's server, which then dies with the test's processes.
+        add = ["useradd", "--system", "--uid", str(unused_uid()), "--no-create-home", "--shell", "/bin/false"]
+        subprocess.run([*add, user], check=True)  # noqa: S603
     base = Path(tempfile.mkdtemp(prefix="onvizit-localdb-", dir="/tmp"))
     base.chmod(0o755)
     made = _make_pod(tmp_path, base / "opt" / "onvizit", user)
@@ -251,6 +255,41 @@ def local_pod(tmp_path: Path) -> Iterator[Pod]:
             subprocess.run(["pkill", "-KILL", "-u", user], check=False)  # noqa: S603, S607
             subprocess.run(["userdel", user], check=False)  # noqa: S603, S607
         shutil.rmtree(base, ignore_errors=True)
+
+
+def _process_uids() -> set[int]:
+    """The real uids of every process on the machine, containers' included (they share the kernel)."""
+    found: set[int] = set()
+    for status in Path("/proc").glob("[0-9]*/status"):
+        try:
+            for line in status.read_text().splitlines():
+                if line.startswith("Uid:"):
+                    found.update(int(v) for v in line.split()[1:])
+                    break
+        except OSError:
+            continue
+    return found
+
+
+def unused_uid(start: int = 61000, end: int = 62000) -> int:
+    """A uid no account has and no process runs as, for a throw-away test account."""
+    import pwd
+
+    taken = {entry.pw_uid for entry in pwd.getpwall()} | _process_uids()
+    return next(uid for uid in range(start, end) if uid not in taken)
+
+
+@pytest.fixture(autouse=True)
+def shared_database_survives() -> Iterator[None]:
+    """Order independence: after each test and its teardown, the shared PostgreSQL (ONVIZIT_TEST_PG)
+    still answers, so no test can break the ones that run after it."""
+    yield
+    if not PG:
+        return
+    try:
+        _admin_sql("SELECT 1")
+    except OSError as exc:
+        pytest.fail(f"the shared PostgreSQL ({urlsplit(PG).port}) stopped answering after this test: {exc}")
 
 
 Runner = Callable[..., subprocess.CompletedProcess[str]]

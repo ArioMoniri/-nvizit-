@@ -350,6 +350,24 @@ async def reset_user(
     return user, await reset_account(db, user, now=now, valid_hours=valid_hours)
 
 
+async def disable_user(db: AsyncSession, username: str, *, now: datetime | None = None) -> int:
+    """Close an account from the pod's terminal (as the panel's lock does): it signs in no more and its
+    open sessions end. Returns how many sessions were open."""
+    now = now or utcnow()
+    user = (
+        await db.execute(
+            select(AdminUser).where(AdminUser.username == normalise_username(username)).with_for_update()
+        )
+    ).scalar_one_or_none()
+    if user is None:
+        raise AccountError("unknown_account")
+    if user.disabled_at is None:
+        user.disabled_at = now
+    ended = await end_sessions(db, user.id, now)
+    await account_audit(db, None, "admin.user_closed", "admin_user", str(user.id), sessions_ended=ended)
+    return ended
+
+
 async def reset_account(
     db: AsyncSession,
     user: AdminUser,
@@ -724,17 +742,93 @@ class LocalAuth:
 
     # -- first login: new password and a one-time-code secret, both or neither --
 
-    async def begin_first_login(self, session: SessionInfo) -> dict[str, str]:
-        """A fresh one-time-code secret for the account, shown once; it counts only after
-        :meth:`complete_first_login` has seen a code made from it."""
+    async def _pending_secret(self, db: AsyncSession, user: AdminUser, *, fresh: bool) -> bytes:
+        """The account's pending one-time-code secret: the one already shown (a reload, a second tab or a
+        remount shows the same QR code again, so the one scanned keeps working), or a new one when asked
+        for (``fresh``) or when there is none yet."""
+        if user.totp_pending is not None and not fresh:
+            return await self._open(user.id, user.totp_pending)
         secret = secrets.token_bytes(TOTP_SECRET_BYTES)
+        user.totp_pending = await self._seal(user.id, secret)
+        logger.info("enrol_secret_made fresh=%s", "yes" if fresh else "first")
+        return secret
+
+    async def begin_first_login(self, session: SessionInfo, *, fresh: bool = False) -> dict[str, str]:
+        """The account's pending one-time-code secret, made once and shown again on every call until
+        ``fresh`` asks for a new one; it counts only after :meth:`complete_first_login` has seen a code
+        made from it."""
         async with self.sessionmaker() as db, db.begin():
             user = (
                 await db.execute(select(AdminUser).where(AdminUser.id == session.user_id).with_for_update())
             ).scalar_one()
-            user.totp_pending = await self._seal(user.id, secret)
+            secret = await self._pending_secret(db, user, fresh=fresh)
         b32 = base64.b32encode(secret).decode()
         return {"totp_secret": b32, "otpauth_uri": otpauth_uri(session.username, b32)}
+
+    async def begin_terminal_enrolment(self, username: str, *, fresh: bool = False) -> dict[str, str]:
+        """``onvizitctl admin enrol``: the pending secret of an account that has not finished enrolment."""
+        async with self.sessionmaker() as db, db.begin():
+            user = (
+                await db.execute(
+                    select(AdminUser)
+                    .where(AdminUser.username == normalise_username(username))
+                    .with_for_update()
+                )
+            ).scalar_one_or_none()
+            if user is None or user.disabled_at is not None:
+                raise AccountError("unknown_account")
+            if not user.must_change_password and user.totp_secret is not None:
+                raise AccountError("already_enrolled")
+            secret = await self._pending_secret(db, user, fresh=fresh)
+        b32 = base64.b32encode(secret).decode()
+        return {"totp_secret": b32, "otpauth_uri": otpauth_uri(user.username, b32)}
+
+    async def complete_terminal_enrolment(self, username: str, new_password: str, code: str) -> None:
+        """Finish an enrolment at the pod's terminal (root): the same checks as the panel's first sign-in
+        (new password rules, the code at this clock plus the offset, the lock after repeated failures),
+        audited as ``admin.first_login`` with ``via: terminal``. Every session of the account ends."""
+        now = self.clock()
+        error: str | None = None
+        async with self.sessionmaker() as db, db.begin():
+            user = (
+                await db.execute(
+                    select(AdminUser)
+                    .where(AdminUser.username == normalise_username(username))
+                    .with_for_update()
+                )
+            ).scalar_one_or_none()
+            if user is None or user.disabled_at is not None:
+                raise AccountError("unknown_account")
+            if user.totp_pending is None:
+                logger.info("enrol_pending step=terminal reason=not_begun")
+                raise AccountError("first_login_not_begun")
+            if weak_password(new_password, user.username) or await asyncio.to_thread(
+                verify_password, new_password, user.password_hash
+            ):
+                logger.info("password_rejected step=terminal reason=weak_password")
+                raise AccountError("weak_password")
+            step = self._verify_code(
+                await self._open(user.id, user.totp_pending), code, now, None, "terminal"
+            )
+            if step is None:
+                error = "code_rejected"
+                if self._count_failure(user, now):
+                    await end_sessions(db, user.id, now)
+                    await self._audit(db, user, "admin.locked", minutes=LOCK_MINUTES)
+            else:
+                user.password_hash = await asyncio.to_thread(hash_password, new_password)
+                user.must_change_password = False
+                user.password_expires_at = None
+                user.totp_secret, user.totp_pending = user.totp_pending, None
+                user.totp_version += 1
+                user.totp_last_step = step
+                user.failed_count = 0
+                user.locked_until = None
+                await end_sessions(db, user.id, now)
+                await self._audit(db, user, "admin.first_login", via="terminal")
+        if error is not None:
+            raise AccountError(error)
+        logger.info("admin_first_login_ok via=terminal")
 
     async def complete_first_login(self, session: SessionInfo, new_password: str, code: str) -> Opened:
         now = self.clock()
