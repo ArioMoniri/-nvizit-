@@ -226,6 +226,12 @@ function PanelFrame({ info, clockSkewS, current, landingHref, roleNames, signing
             </span>
           </a>
           <PanelNav roles={info.roles} current={current} />
+          {/* On a phone the top bar has no room for it: the language is chosen in the drawer. */}
+          {isDrawer ? (
+            <div className="onp-nav__lang">
+              <LanguageSwitch />
+            </div>
+          ) : null}
         </nav>
       </div>
       {drawer ? <button type="button" className="onp-backdrop" aria-label={t("app.menuClose")} tabIndex={-1} onClick={closeDrawer} /> : null}
@@ -254,7 +260,7 @@ function PanelFrame({ info, clockSkewS, current, landingHref, roleNames, signing
           </div>
           <div className="ops-logout">
             <NotificationsButton notices={notices} open={noticesOpen} onToggle={() => setNoticesOpen((x) => !x)} controls="onp-notices" />
-            <LanguageSwitch />
+            {isDrawer ? null : <LanguageSwitch />}
             <span className="ops-avatar" aria-hidden="true">
               {initials(info.username)}
             </span>

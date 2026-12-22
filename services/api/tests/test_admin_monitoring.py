@@ -1,7 +1,7 @@
-"""The admin panel's monitoring on PostgreSQL: the per-minute rollups the api writes itself (counters, outbound
-calls, the model pool's usage rows, the media queue), ``/admin/v1/metrics/series`` reading them back, and the
-endpoint drill-down ``/admin/v1/endpoints/calls`` with its filters. A planted identity number, phone number
-and name never reach a stored row or an answer."""
+"""The admin panel's monitoring on PostgreSQL: the per-minute rollups the api writes itself (counters,
+outbound calls, the model pool's usage rows, the media queue), ``/admin/v1/metrics/series`` reading them
+back, and the endpoint drill-down ``/admin/v1/endpoints/calls`` with its filters. A planted identity number,
+phone number and name never reach a stored row or an answer."""
 
 from __future__ import annotations
 
@@ -58,9 +58,11 @@ async def _seed_tables(dsn: str, now: float) -> None:
             )
         for status in ("queued", "queued", "running", "done"):
             await conn.execute(
-                "INSERT INTO media_job (id, kind, provider, paid, status, items, item_count, done_count,"
-                " failed_count, characters, requested_by, requested_role, created_at, upgrade)"
-                " VALUES ($1, 'voice', 'on_prem', false, $2, '[]'::jsonb, 1, 0, 0, 1, 'a', 'platform_operator',"
+                "INSERT INTO media_job (id, kind, provider, paid, status, items, item_count,"
+                " done_count, failed_count, characters, requested_by, requested_role, created_at,"
+                " upgrade)"
+                " VALUES ($1, 'voice', 'on_prem', false, $2, '[]'::jsonb, 1, 0, 0, 1, 'a',"
+                " 'platform_operator',"
                 " $3, false)",
                 uuid.uuid4(),
                 status,
@@ -128,7 +130,9 @@ async def test_rollup_round_and_series(app_factory, raw_dsn):
     INFERENCE_CALLS.labels(lane="extraction", outcome="ok").inc(4)
     INFERENCE_CALLS.labels(lane="extraction", outcome="deadline").inc()
     INFERENCE_CALLS.labels(lane="extraction", outcome="skipped").inc(7)
-    detail = CallDetail(method="POST", query="tc=…", caller="lookup", request_shape=shape_of({"tc": CANARY_TC}))
+    detail = CallDetail(
+        method="POST", query="tc=…", caller="lookup", request_shape=shape_of({"tc": CANARY_TC})
+    )
     svc.telemetry.record("appointments", "POST /lookup", 200, 80, detail)
     svc.telemetry.record("appointments", "POST /lookup", 503, 30, detail)
     svc.telemetry.record("database", "SQL SELECT", 200, 1)  # one per statement: never kept one by one
@@ -236,7 +240,12 @@ async def test_endpoint_calls_filters_redaction_and_retention(app_factory, raw_d
 
         everything = await calls()
         names = {(e["service"], e["endpoint"]) for e in everything["endpoints"]}
-        assert {("api", "appointments"), ("inference", "model"), ("inference", "stt"), ("api", "api")} <= names
+        assert {
+            ("api", "appointments"),
+            ("inference", "model"),
+            ("inference", "stt"),
+            ("api", "api"),
+        } <= names
         assert all(x["endpoint"] != "database" for x in everything["calls"])
         login = next(x for x in everything["calls"] if x["route"] == "POST /admin/v1/auth/login")
         assert login["service"] == "api" and login["caller"] == "login" and login["query"] == "phone=…"

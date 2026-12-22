@@ -247,11 +247,17 @@ export function MonitoringScreen({ now = () => Date.now() }: { now?: () => numbe
           >
             <label>
               <span>Başlangıç</span>
-              <input className="ov-input" type="datetime-local" value={draft.from} onChange={(e) => setDraft((d) => ({ ...d, from: e.currentTarget.value }))} aria-invalid={customError || undefined} />
+              <input className="ov-input" type="datetime-local" value={draft.from} onChange={(e) => {
+                  const from = e.currentTarget.value;
+                  setDraft((d) => ({ ...d, from }));
+                }} aria-invalid={customError || undefined} />
             </label>
             <label>
               <span>Bitiş</span>
-              <input className="ov-input" type="datetime-local" value={draft.to} onChange={(e) => setDraft((d) => ({ ...d, to: e.currentTarget.value }))} aria-invalid={customError || undefined} />
+              <input className="ov-input" type="datetime-local" value={draft.to} onChange={(e) => {
+                  const to = e.currentTarget.value;
+                  setDraft((d) => ({ ...d, to }));
+                }} aria-invalid={customError || undefined} />
             </label>
             <Button type="submit" variant="primary">
               Uygula
@@ -346,6 +352,7 @@ export function MonitoringScreen({ now = () => Date.now() }: { now?: () => numbe
                 lines={d.series.map((s) => ({ key: s.key, label: "Kırmızı", points: s.points }))}
                 roles={{ red: "red" }}
                 format={countText}
+                yMax={5}
                 empty={{ title: "Bu aralıkta kırmızı yok", description: "Bir ziyarette kırmızı kural tuttuğunda burada sayılır." }}
               />
             )}

@@ -24,7 +24,7 @@ import threading
 import time
 from collections import deque
 from collections.abc import Callable, Iterator, Mapping
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from contextvars import ContextVar
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -232,10 +232,9 @@ class EndpointTelemetry:
             else:
                 self._last_error[endpoint] = (now, code)
         for listener in list(self.listeners):
-            try:
+            # A listener never fails the call it hears about.
+            with suppress(Exception):
                 listener(endpoint, call)
-            except Exception:  # noqa: BLE001, S110 - a listener never fails the call it hears about
-                pass
 
     def calls_since(self, since: float, limit: int = 5000) -> list[dict[str, object]]:
         """Every call recorded after ``since`` (epoch seconds), oldest first, with its drill-down."""
