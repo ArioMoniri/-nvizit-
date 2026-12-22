@@ -607,8 +607,10 @@ Field map keys (`onvizit_api.appointments.CANONICAL_FIELDS`): `patient.first_nam
 `patient.sex`, `patient.age_years`, `patient.birth_date`, `patient.patient_id`, `appointments` (where the list
 is), and inside each list element `appointments[].appointment_id`, `appointments[].date`, `appointments[].time`,
 `appointments[].starts_at` (one ISO date-time, for a service that sends date and time together),
-`appointments[].department.name`, `appointments[].department.code`, `appointments[].doctor.name`,
-`appointments[].doctor.id` and `appointments[].identifiers`. A value is the service's dotted path; a key that is
+`appointments[].department.name`, `appointments[].department.code`, `appointments[].department.id` (the
+service's numeric department id, when it sends one beside or in place of the service code; it is kept apart
+from the code because the two overlap, section 10.5), `appointments[].doctor.name`, `appointments[].doctor.id`
+and `appointments[].identifiers`. A value is the service's dotted path; a key that is
 left out is read at its canonical path. `sex` values `K`/`E` are read as `F`/`M`; a date may be `YYYY-MM-DD` or
 `DD.MM.YYYY`; an age is worked out from the birth date when the service sends none. The stand-in server of
 `onvizit_devtools` answers with flat names; its map is `onvizit_api.appointments.STUB_FIELD_MAP`.
@@ -1925,16 +1927,42 @@ appointment's department code is the service code: it selects the active form, a
 (`department_form_routes`, a default from the service name) selects the question pack; an unknown code uses the
 general pack and the general map. Department matching (`onvizit_api.department_routes`) folds case
 Turkish-aware ("KARDİYOLOJİ" = "kardiyoloji"), leaves out unit words ("Polikliniği", "Kliniği", "Bölümü",
-"Servisi", "Birimi", "Anabilim Dalı") and a numeric code's leading zeros, and tries, in order: the route of the
-exact service code, a route whose code folds the same, the admin aliases (`department_route_aliases`: a code or
+"Servisi", "Birimi", "Anabilim Dalı") and a numeric code's leading zeros, and tries, in order: the route whose
+numeric id is the appointment's `department.id`, the route of the exact service code, a route whose code folds
+the same, the admin aliases (`department_route_aliases`: a code or
 a name and its pack; `PUT /admin/v1/forms/aliases {label, department}`, `POST /admin/v1/forms/aliases/remove
 {label}`, `onvizitctl department-route set|list|remove`), then a pack whose code or Turkish name folds the same.
+A route of the imported department list (below) always wins over an automatic alias of discovery: it is
+matched first, the import replaces any automatic alias of the same name with its own, marks the discovered
+departments it routes `routed`, and discovery never adds an alias for a department a route already matches
+(by its id or its code). The route that matched also selects the form: the active form of
+its `form_code` when the department list linked one, else of its own service code.
 No match: the general pack, the requested code kept in `_onvizit.pack.requested`, and one count per day in
 `department_route_misses` (code and name as sent, no patient data); `GET /admin/v1/forms` lists the last 7 days
 as `unmapped` (`{match_key, code, name, count, last_seen}`) with the `aliases`, and `onvizitctl health` warns
 (`department_routes unmapped_codes`). Mapping a code or name (alias or route) clears its counts. Activating a form plans the voice clips and videos its pack still lacks with
 the catalogue's media jobs: queued at once on a free provider, quoted and left for the admin's confirm on a paid
 one.
+
+**The appointment service's department list.** `onvizitctl department-route import FILE [--dry-run]
+[--columns code=SERVISKODU,id=ID,name=SERVISADI,active=AKTIF] [--pack-column COLUMN]` reads the service's list
+of departments (CSV, comma, semicolon or tab, UTF-8 or Windows-1254; at most 1 MiB and 5000 rows) and, for each
+department in use (a row whose active column is `0`, `hayır` or `pasif` is skipped): chooses its pack (the pack
+column's value, `general` for the general pack, empty or `none` for no decision; else `exact`, the pack whose
+code or Turkish name its name is; `alias`, an admin alias or a part of a pack name; `partial`, the default a
+form import would give it); finds its imported form (the form of the same service code, else the one whose
+`medicalServiceId` is its id, else the one form of the same folded name); and writes its route
+(`department_form_routes` with `service_id` and `form_code`, migration `0026_department_services`) and an alias
+of its name. A department with a form but no pack is routed to the general pack; one with neither gets no
+route. An automatic pack never changes a route's pack set in the panel; the pack column does. A code or an id
+listed twice, or an unknown pack, refuses the whole file. The dry run prints one line per department (code,
+id, name, pack, how, form, action) and the counts and changes nothing; the real run writes one
+`admin_audit.v1` row `forms.service_import` (counts and the file's hash) and one `department_service_imports`
+row, whose summary `GET /admin/v1/forms` returns as `service_import` (`{at, by, summary: {rows, inactive,
+routes, aliases, id_overlaps, by_pack, matched, without_form, without_pack, forms_without_service}}`) and the
+panel's "Bölüm formları" page shows. The file is never kept. Codes and ids of one list overlap (code "33" and
+id 33 are two departments), so the id is matched only from `appointments[].department.id`, never from
+`department.code`; the dry run counts the overlaps.
 
 ### 10.6 When the row is written, and the story read-back
 

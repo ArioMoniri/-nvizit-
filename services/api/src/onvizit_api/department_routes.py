@@ -1,8 +1,10 @@
 """Which question pack an appointment's department is interviewed with (the "Bölüm formları" routing).
 
 The appointment service sends its own department code and name, spelled its own way ("KARDİYOLOJİ
-POLİKLİNİĞİ", "Kardiyoloji Kliniği", code "0012"). A department is matched, in this order, against:
+POLİKLİNİĞİ", "Kardiyoloji Kliniği", code "0012"), and may send its numeric department id as well
+(``appointments[].department.id``). A department is matched, in this order, against:
 
+0. the route whose service id is the department's id (``onvizitctl department-route import``);
 1. the panel's route of the exact service code (``department_form_routes``, owner decisions 88-91);
 2. a route whose code matches after folding (case, Turkish letters, a numeric code's leading zeros);
 3. the admin's aliases (``department_route_aliases``: a code or a name and its pack), by match key;
@@ -75,31 +77,62 @@ def match_key(text: str) -> str:
     return folded
 
 
+def name_keys(text: str) -> set[str]:
+    """The match keys of a name and of its parts: the words in brackets, the words outside them and each
+    side of a slash or a dash ("Dahiliye (İç Hastalıkları)": the whole, "dahiliye",
+    "ic hastaliklari")."""
+    whole = match_key(text)
+    parts = [re.sub(r"\([^)]*\)", " ", text), *re.findall(r"\(([^)]*)\)", text)]
+    parts += [p for piece in list(parts) for p in re.split(r"/| - ", piece)]
+    return {k for k in (whole, *(match_key(p) for p in parts)) if k}
+
+
+def service_id_key(value: str | None) -> str:
+    """A numeric department id as a route keeps it: digits only, no leading zeros ("" for none)."""
+    text = (value or "").strip()
+    return str(int(text)) if text.isdigit() and len(text) <= 16 else ""
+
+
 @dataclass(frozen=True)
 class Resolution:
     pack: str | None
     matched: bool  # False: the general pack because nothing matched (or no pack at all)
-    via: str  # route | route_folded | alias | pack | fallback | none
+    via: str  # route_id | route | route_folded | alias | pack | fallback | none
+    #: The service code of the route that matched (selects the department's form); None otherwise.
+    service_code: str | None = None
 
 
-def _key_of_pack(code: str, name: str) -> set[str]:
+def pack_keys(code: str, name: str) -> set[str]:
+    """The keys a pack matches by itself: its code and its whole Turkish name. A part of the name
+    ("İç Hastalıkları" of "Dahiliye (İç Hastalıkları)") is matched through an alias (discovery's
+    automatic one, or the department list's), so the admin can take it back."""
     return {k for k in (match_key(code), match_key(code.replace("_", " ")), match_key(name)) if k}
 
 
 async def resolve(
-    db: AsyncSession, code: str | None, name: str | None, packs: Mapping[str, str]
+    db: AsyncSession,
+    code: str | None,
+    name: str | None,
+    packs: Mapping[str, str],
+    service_id: str | None = None,
 ) -> Resolution:
-    """The pack for an appointment's department code and name; ``packs`` maps pack code to Turkish name
-    (empty: any routed or aliased pack is taken as it is)."""
+    """The pack for an appointment's department code, name and (optional) numeric id; ``packs`` maps pack
+    code to Turkish name (empty: any routed or aliased pack is taken as it is)."""
     code, name = (code or "").strip(), (name or "").strip()
 
     def usable(pack: str | None) -> bool:
         return pack is not None and (pack in packs or not packs)
 
+    if ident := service_id_key(service_id):
+        route = (
+            await db.execute(select(DepartmentFormRoute).where(DepartmentFormRoute.service_id == ident))
+        ).scalar_one_or_none()
+        if route is not None and usable(route.department):
+            return Resolution(route.department, True, "route_id", route.service_code)
     if code:
         route = await db.get(DepartmentFormRoute, code[:8]) if len(code) <= 8 else None
         if route is not None and usable(route.department):
-            return Resolution(route.department, True, "route")
+            return Resolution(route.department, True, "route", route.service_code)
     wanted = [k for k in (match_key(code), match_key(name)) if k]
     if not wanted:
         return Resolution(FALLBACK if usable(FALLBACK) else None, False, "fallback")
@@ -107,14 +140,14 @@ async def resolve(
         key = match_key(code)
         for route in (await db.execute(select(DepartmentFormRoute))).scalars():
             if match_key(route.service_code) == key and usable(route.department):
-                return Resolution(route.department, True, "route_folded")
+                return Resolution(route.department, True, "route_folded", route.service_code)
     for key in wanted:
         alias = await db.get(DepartmentRouteAlias, key)
         if alias is not None and usable(alias.department):
             return Resolution(alias.department, True, "alias")
     for key in wanted:
         for pack, pack_name in packs.items():
-            if key in _key_of_pack(pack, pack_name):
+            if key in pack_keys(pack, pack_name):
                 return Resolution(pack, True, "pack")
     return Resolution(FALLBACK if usable(FALLBACK) else None, False, "fallback")
 
