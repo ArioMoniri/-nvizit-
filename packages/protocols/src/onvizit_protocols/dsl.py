@@ -196,6 +196,13 @@ class Item(_Strict):
     #: relative's session: the API marks the story turn (``narrative_submitted.informant``, from its
     #: ``proxy_story``) and the engine then asks the item with this wording.
     text_proxy_tr: TextTr | None = None
+    #: Pack revision 33 (owner decision 152, pending sign-off): a yes/no item the story told "yes" is put as a
+    #: confirmation of what was told ("Göğsünüzde ağrı, baskı ya da sıkışma olduğunu söylediniz. Doğru anladım
+    #: mı?"), in place of the generic told check (``told_confirm``). Same item, same answers, same rules:
+    #: "Evet" is the told "yes", "Hayır" asks the signed question as before. Absent (None): the generic check.
+    text_told_tr: TextTr | None = None
+    #: Pack revision 33: the same confirmation for a relative who types for the patient (``text_proxy_tr``).
+    text_told_proxy_tr: TextTr | None = None
     #: Pack revision 11, "shorten the core" (owner decision 2026-12-12): an examination-page field the
     #: doctor or nurse fills at the visit (measured, held by the hospital system or low-value for the
     #: booth). Never asked, active or planned; the staff handoff lists it as "Doktor tamamlar". Never a

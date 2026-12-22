@@ -4,10 +4,13 @@
 # no translated text changed.
 # Re-pinned to pack revision 29 (owner decision 130, 2026-12-22): the Turkish pack gained a staff-only line
 # (staff_note_tr, never translated) only; no translated text changed.
+# Re-pinned to pack revision 33 (DRAFT, pending the owner's sign-off; decisions 151 and 152, 2026-12-22): the `told`/`told_proxy` lines (decision 152)
+# and any new item of this revision are drafts awaiting sign-off; no other translated text changed.
+# Revision 33 also adds the red-flag audit's must-add items here (owner decision 155), drafts awaiting sign-off.
 translation_version: 1
 pack_id: uroloji
 language: en
-source_sha256: 3eac32adfb209f93176284b332832deadd76345633e86e0e8eaf50efb6eedd18
+source_sha256: b1938bb29b028a30dc54e32f1f81dd7a116375d98d2bbbfa909167fce75e5b5b
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-19"}
 department_name: Urology
@@ -22,9 +25,13 @@ items:
   urinary_retention:
     label: Cannot pass urine
     text: Right now, do you need to pass urine but cannot pass any at all?
+    told: "You said that right now you cannot pass urine at all, although you want to. Is that right?"
+    told_proxy: "You said that right now the patient cannot pass urine at all, although they want to. Is that right?"
   sudden_testicular_pain:
     label: Sudden pain in a testicle
     text: Do you have strong pain in one of your testicles that started suddenly?
+    told: "You said you have severe pain in one testicle that started suddenly. Is that right?"
+    told_proxy: "You said the patient has severe pain in one testicle that started suddenly. Is that right?"
   fever_present:
     label: Fever
     text: "Do you have a fever, or have you had one in the last few days?"
@@ -45,6 +52,7 @@ items:
     label: "Confusion or great sleepiness with the fever"
     text: "Along with the fever, have you been confused or very sleepy?"
     proxy: "Along with the fever, has the patient been confused or very sleepy?"
+    told: "You said that with your fever you have been confused or very drowsy. Is that right?"
   uro_faint_standing:
     label: "Fainting or dizziness on standing up"
     text: "When you stand up, do you faint or feel dizzy?"
@@ -54,5 +62,11 @@ items:
   uro_low_urine:
     label: "Passing very little urine"
     text: "In the last day, have you been passing much less urine than usual?"
+  priapism:
+    label: "Painful erection that will not go down"
+    text: "Do you have a painful erection that has lasted more than four hours and will not go down?"
+    proxy: "Does the patient have a painful erection that has lasted more than four hours and will not go down?"
+    told: "You said you have a painful erection that has lasted more than four hours and will not go down. Is that right?"
+    told_proxy: "You said the patient has a painful erection that has lasted more than four hours and will not go down. Is that right?"
 red_scripts:
   s_red_uroloji: A staff member has been informed. Someone will come to you straight away. Please sit and rest in the meantime.

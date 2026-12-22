@@ -2,10 +2,13 @@
 # 2026-12-14 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 # Re-pinned to pack revision 29 (owner decision 130, 2026-12-22): the Turkish pack gained a staff-only line
 # (staff_note_tr, never translated) only; no translated text changed.
+# Re-pinned to pack revision 33 (DRAFT, pending the owner's sign-off; decisions 151 and 152, 2026-12-22): the `told`/`told_proxy` lines (decision 152)
+# and any new item of this revision are drafts awaiting sign-off; no other translated text changed.
+# Revision 33 also adds the red-flag audit's must-add items here (owner decision 155), drafts awaiting sign-off.
 translation_version: 1
 pack_id: kadin_dogum
 language: ru
-source_sha256: 7e51c19a8bf99dac72b7d0be27a38dbc84c3e44d1eab4483b2d2930575dc82ab
+source_sha256: 431460d0967ca4106ff8f052d43bc2252e43434a99cf1a3520ceee3a3fee1c6a
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-14"}
 department_name: Акушерство и гинекология
@@ -19,15 +22,27 @@ items:
   preg_vaginal_bleeding:
     label: Кровотечение из влагалища при беременности
     text: Есть ли у Вас сейчас кровотечение из влагалища?
+    told: "Вы сказали, что сейчас у Вас кровотечение из влагалища. Это так?"
+    told_proxy: "Вы сказали, что сейчас у пациентки кровотечение из влагалища. Это так?"
   preg_severe_abdominal_pain:
     label: Сильная боль в животе при беременности
     text: Есть ли у Вас очень сильная боль в животе?
   preg_reduced_movements:
     label: Ребёнок шевелится меньше
     text: Ваш ребёнок шевелится заметно меньше, чем обычно?
+    told: "Вы сказали, что ребёнок шевелится заметно меньше обычного. Это так?"
+    told_proxy: "Вы сказали, что ребёнок пациентки шевелится заметно меньше обычного. Это так?"
     help: Если Вы ещё не чувствуете шевелений ребёнка, можете ответить «Не знаю».
   preg_fluid_leak:
     label: Подтекание жидкости при беременности
     text: Подтекает ли у Вас из влагалища жидкость, похожая на воду?
+    told: "Вы сказали, что из влагалища выделяется водянистая жидкость. Это так?"
+    told_proxy: "Вы сказали, что у пациентки из влагалища выделяется водянистая жидкость. Это так?"
+  shoulder_tip_pain:
+    label: "Боль в надплечье вместе с болью в животе"
+    text: "Вместе с болью в животе болит ли у Вас ещё и в области надплечья?"
+    proxy: "Вместе с болью в животе болит ли у пациентки ещё и в области надплечья?"
+    told: "Вы сказали, что вместе с болью в животе у Вас болит и в области надплечья. Это так?"
+    told_proxy: "Вы сказали, что вместе с болью в животе у пациентки болит и в области надплечья. Это так?"
 red_scripts:
   s_red_kadin_dogum: Сотруднику уже сообщили. К Вам сейчас же подойдут. А пока сядьте и отдохните.

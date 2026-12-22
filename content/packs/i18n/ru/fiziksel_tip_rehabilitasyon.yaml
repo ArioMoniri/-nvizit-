@@ -1,9 +1,11 @@
 # Translation (ru) of fiziksel_tip_rehabilitasyon.yaml, drafted by an AI and signed off by Vivax Teknoloji on 2026-12-10
 # on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Re-pinned to pack revision 33 (DRAFT, pending the owner's sign-off, 2026-12-22): new lines of this revision are
+# drafts awaiting sign-off; no other translated text changed.
 translation_version: 1
 pack_id: fiziksel_tip_rehabilitasyon
 language: ru
-source_sha256: d15bd57a33e5df7142c16ff011294b8c930c8ba7607c38741a9724f973e42e8e
+source_sha256: 372a9f02cac47e0f7388fcc7a759b3e0aaa9b28c5ef3d97ccb864f1c0489192e
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
 department_name: Физическая медицина и реабилитация
@@ -11,3 +13,22 @@ triage_texts:
   GREEN: Большое спасибо, это всё. Пожалуйста, дождитесь своей очереди, мы Вас позовём.
   YELLOW: Большое спасибо, это всё. Пожалуйста, дождитесь своей очереди, мы Вас позовём.
   RED: Пожалуйста, сразу сообщите сотруднику. Мы сразу Вам поможем.
+items:
+  bladder_bowel_change:
+    label: Новые проблемы с удержанием мочи или стула при боли в пояснице
+    text: Вместе с болью в пояснице появились новые трудности с удержанием мочи или стула?
+    told: "Вы сказали, что вместе с болью в пояснице у Вас появились новые трудности с удержанием мочи или кала. Это так?"
+    told_proxy: "Вы сказали, что вместе с болью в пояснице у пациента появились новые трудности с удержанием мочи или кала. Это так?"
+    simple: Вместе с болью в спине появилась ли новая проблема с удержанием мочи или кала?
+  saddle_anaesthesia:
+    label: Онемение в области промежности
+    text: Есть ли новое онемение между ног или в области, на которой Вы сидите?
+    told: "Вы сказали, что у Вас появилось онемение в промежности или в области, на которой Вы сидите. Это так?"
+  weakness_progressive:
+    label: Нарастающая слабость в ноге
+    text: Слабость в ноге постепенно усиливается?
+    told: "Вы сказали, что слабость в ноге всё усиливается. Это так?"
+modules:
+  back_pain_screen: "Боль в пояснице"
+red_scripts:
+  s_red_fiziksel_tip_rehabilitasyon: "Сотруднику уже сообщили. К Вам сейчас же подойдут. А пока сядьте и отдохните."

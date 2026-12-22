@@ -1,10 +1,12 @@
 # All wording and every numeric value require clinical sign-off before the pilot (see README.md).
 # Pack revision 29 (clinical owner approval of 2026-12-22, decision 130, sim review r29 S2; clinician role):
 # the YELLOW rule `y_red_flag_unknown` names the unanswered red flags to the staff ("Yanıtlanmadı: {yanitlar}").
+# Pack revision 33 (DRAFT, pending the owner's sign-off, 2026-12-22): the red flag `retinal_detachment_signs` with its
+# RED rule (on-site sim item 2) and the told-flag confirmations (decision 152).
 dsl_version: 2
 kind: department
 pack_id: goz_hastaliklari
-version: "0.1.4"
+version: "0.1.5"
 department: {code: goz_hastaliklari, name_tr: "Göz Hastalıkları"}
 includes: [common, ddx_chest_pain, ddx_headache, ddx_abdominal_pain]
 budget:
@@ -31,6 +33,9 @@ items:
     section: warning_signs
     label_tr: "Ani görme kaybı"
     text_tr: "Bir ya da iki gözünüzde aniden görme kaybı oldu mu?"
+    # Pack revision 33 (owner decision 152, pending sign-off): the confirmation of a told "yes".
+    text_told_tr: "Bir ya da iki gözünüzde aniden görme kaybı olduğunu söylediniz. Doğru anladım mı?"
+    text_told_proxy_tr: "Hastanın bir ya da iki gözünde aniden görme kaybı olduğunu söylediniz. Doğru anladım mı?"
   - id: painful_red_eye_vision
     kind: yes_no
     tier: T0
@@ -38,6 +43,9 @@ items:
     section: warning_signs
     label_tr: "Ağrılı kızarık gözle görme değişikliği"
     text_tr: "Gözünüzde ağrı ve kızarıklıkla birlikte görmenizde bir değişiklik var mı?"
+    # Pack revision 33 (owner decision 152, pending sign-off): the confirmation of a told "yes".
+    text_told_tr: "Gözünüzde ağrı ve kızarıklıkla birlikte görmenizde bir değişiklik olduğunu söylediniz. Doğru anladım mı?"
+    text_told_proxy_tr: "Hastanın gözünde ağrı ve kızarıklıkla birlikte görmesinde bir değişiklik olduğunu söylediniz. Doğru anladım mı?"
   - id: chemical_eye_injury
     kind: yes_no
     tier: T0
@@ -45,12 +53,45 @@ items:
     section: warning_signs
     label_tr: "Göze kimyasal madde kaçması"
     text_tr: "Gözünüze kimyasal bir madde, örneğin çamaşır suyu ya da kireç çözücü kaçtı mı?"
+    # Pack revision 33 (owner decision 152, pending sign-off): the confirmation of a told "yes".
+    text_told_tr: "Gözünüze kimyasal bir madde kaçtığını söylediniz. Doğru anladım mı?"
+    text_told_proxy_tr: "Hastanın gözüne kimyasal bir madde kaçtığını söylediniz. Doğru anladım mı?"
+  # Pack revision 33 (DRAFT, pending the owner's sign-off; on-site sim item 2): the signs of a retinal tear or
+  # detachment, a curtain or shadow over the vision, new flashes of light, a sudden shower of floaters. RED.
+  - id: retinal_detachment_signs
+    kind: yes_no
+    tier: T0
+    red_flag: true
+    section: warning_signs
+    label_tr: "Görmede perde, ışık çakması ya da uçuşan cisimler"
+    text_tr: "Görüşünüzün bir kısmını kapatan perde ya da gölge gibi bir şey, yeni başlayan ışık çakmaları ya da birden çoğalan uçuşan noktalar oldu mu?"
+    text_proxy_tr: "Hastanın görüşünün bir kısmını kapatan perde ya da gölge gibi bir şey, yeni başlayan ışık çakmaları ya da birden çoğalan uçuşan noktalar oldu mu?"
+    # Pack revision 33 (owner decision 152, pending sign-off): the confirmation of a told "yes".
+    text_told_tr: "Görüşünüzün bir kısmını kapatan perde ya da gölge, ışık çakmaları ya da birden çoğalan uçuşan noktalar olduğunu söylediniz. Doğru anladım mı?"
+    text_told_proxy_tr: "Hastanın görüşünün bir kısmını kapatan perde ya da gölge, ışık çakmaları ya da birden çoğalan uçuşan noktalar olduğunu söylediniz. Doğru anladım mı?"
+    help_tr: "Örneğin görüşünüzün bir kenarından perde iniyor gibi olması ya da karanlıkta şimşek çakar gibi ışıklar görmeniz."
+  # Pack revision 33 (DRAFT, pending the owner's sign-off; owner decision 155, red-flag audit must-add).
+  - id: penetrating_eye_injury
+    kind: yes_no
+    tier: T0
+    red_flag: true
+    section: warning_signs
+    label_tr: "Göze sivri cisim batması ya da hızla parça kaçması"
+    text_tr: "Gözünüze sivri bir şey battı mı, ya da taşlama gibi bir işte gözünüze hızla bir parça kaçtı mı?"
+    text_proxy_tr: "Hastanın gözüne sivri bir şey battı mı, ya da taşlama gibi bir işte gözüne hızla bir parça kaçtı mı?"
+    # Pack revision 33 (owner decision 152, pending sign-off): the confirmation of a told "yes".
+    text_told_tr: "Gözünüze sivri bir şey battığını ya da taşlama gibi bir işte gözünüze hızla bir parça kaçtığını söylediniz. Doğru anladım mı?"
+    text_told_proxy_tr: "Hastanın gözüne sivri bir şey battığını ya da taşlama gibi bir işte gözüne hızla bir parça kaçtığını söylediniz. Doğru anladım mı?"
 precedence:
   # Revision 10 (round-8 F18): the universal bleeding screen is asked after this department's own red
   # flags (and the T0 questions that open them) while the story told no bleeding; still always asked (P6).
   - {before: sudden_vision_loss, after: severe_bleeding, unless_told: [severe_bleeding]}
   - {before: painful_red_eye_vision, after: severe_bleeding, unless_told: [severe_bleeding]}
   - {before: chemical_eye_injury, after: severe_bleeding, unless_told: [severe_bleeding]}
+  # Pack revision 33 (DRAFT, on-site sim item 2).
+  - {before: retinal_detachment_signs, after: severe_bleeding, unless_told: [severe_bleeding]}
+  # Pack revision 33 (DRAFT, pending the owner's sign-off; owner decision 155, red-flag audit must-add).
+  - {before: penetrating_eye_injury, after: severe_bleeding, unless_told: [severe_bleeding]}
 red_rules:
   - id: r_sudden_vision_loss
     when: {item: sudden_vision_loss, eq: "yes"}
@@ -60,6 +101,15 @@ red_rules:
     script_id: s_red_goz_hastaliklari
   - id: r_chemical_eye_injury
     when: {item: chemical_eye_injury, eq: "yes"}
+    script_id: s_red_goz_hastaliklari
+  # Pack revision 33 (DRAFT, pending sign-off; on-site sim item 2): staff only, Turkish, never shown or spoken.
+  - id: r_retinal_detachment_signs
+    when: {item: retinal_detachment_signs, eq: "yes"}
+    script_id: s_red_goz_hastaliklari
+    staff_note_tr: "Görmede ani perde/gölge, ışık çakması ya da uçuşan cisimler bildirildi: aynı gün göz muayenesi"
+  # Pack revision 33 (DRAFT, pending the owner's sign-off; owner decision 155, red-flag audit must-add).
+  - id: r_penetrating_eye_injury
+    when: {item: penetrating_eye_injury, eq: "yes"}
     script_id: s_red_goz_hastaliklari
 yellow_rules:
   - id: y_red_flag_unknown
@@ -71,6 +121,10 @@ yellow_rules:
         - {item: sudden_vision_loss, eq: "unknown"}
         - {item: painful_red_eye_vision, eq: "unknown"}
         - {item: chemical_eye_injury, eq: "unknown"}
+        # Pack revision 33 (DRAFT, on-site sim item 2).
+        - {item: retinal_detachment_signs, eq: "unknown"}
+        # Pack revision 33 (DRAFT, owner decision 155).
+        - {item: penetrating_eye_injury, eq: "unknown"}
 # Pack revision 13 (sim review r12 M10; owner decision 2026-12-13): the staff alert is sent by the booth
 # itself, so the RED script says the staff have been told (no longer asks the patient to tell them).
 red_scripts:

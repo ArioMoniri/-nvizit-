@@ -2,10 +2,13 @@
 # 2026-12-13 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 # Re-pinned to pack revision 29 (owner decision 130, 2026-12-22): the Turkish pack gained a staff-only line
 # (staff_note_tr, never translated) only; no translated text changed.
+# Re-pinned to pack revision 33 (DRAFT, pending the owner's sign-off; decisions 151 and 152, 2026-12-22): the `told`/`told_proxy` lines (decision 152)
+# and any new item of this revision are drafts awaiting sign-off; no other translated text changed.
+# Revision 33 also adds the red-flag audit's must-add items here (owner decision 155), drafts awaiting sign-off.
 translation_version: 1
 pack_id: goz_hastaliklari
 language: ru
-source_sha256: e248de3a5ca4efba81ad12d226817bfa83f4d8fb6e7c4f6f97e7bdfa0c4de67a
+source_sha256: 73bdc5dba4e00b47d2b5be5693e9f68c66c59a8b759866acc07828e40f9b7acd
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-13"}
 department_name: Офтальмология
@@ -17,11 +20,30 @@ items:
   sudden_vision_loss:
     label: Внезапная потеря зрения
     text: Вы внезапно потеряли зрение на одном или обоих глазах?
+    told: "Вы сказали, что у Вас внезапно пропало зрение на одном или обоих глазах. Это так?"
+    told_proxy: "Вы сказали, что у пациента внезапно пропало зрение на одном или обоих глазах. Это так?"
   painful_red_eye_vision:
     label: Болезненный красный глаз с изменением зрения
     text: Вместе с болью и покраснением глаза изменилось ли у Вас зрение?
+    told: "Вы сказали, что у Вас боль и покраснение глаза и изменилось зрение. Это так?"
+    told_proxy: "Вы сказали, что у пациента боль и покраснение глаза и изменилось зрение. Это так?"
   chemical_eye_injury:
     label: Попадание химического вещества в глаз
     text: Попало ли Вам в глаз химическое вещество, например отбеливатель или средство от накипи?
+    told: "Вы сказали, что Вам в глаз попало химическое вещество. Это так?"
+    told_proxy: "Вы сказали, что пациенту в глаз попало химическое вещество. Это так?"
+  retinal_detachment_signs:
+    label: "Шторка, вспышки или плавающие точки перед глазами"
+    text: "Не появилось ли у Вас что-то вроде шторки или тени, закрывающей часть поля зрения, новые вспышки света или внезапно много плавающих точек?"
+    help: "Например, как будто с края поля зрения опускается шторка, или видны вспышки, похожие на молнию в темноте."
+    proxy: "Не появилось ли у пациента что-то вроде шторки или тени, закрывающей часть поля зрения, новые вспышки света или внезапно много плавающих точек?"
+    told: "Вы сказали, что часть поля зрения закрыло что-то вроде шторки или тени, или появились вспышки света либо внезапно много плавающих точек. Это так?"
+    told_proxy: "Вы сказали, что у пациента часть поля зрения закрыло что-то вроде шторки или тени, или появились вспышки света либо внезапно много плавающих точек. Это так?"
+  penetrating_eye_injury:
+    label: "Острый предмет или осколок, попавший в глаз"
+    text: "Не попал ли Вам в глаз острый предмет или быстро летящий осколок, например при шлифовке?"
+    proxy: "Не попал ли пациенту в глаз острый предмет или быстро летящий осколок, например при шлифовке?"
+    told: "Вы сказали, что Вам в глаз попал острый предмет или быстро летящий осколок. Это так?"
+    told_proxy: "Вы сказали, что пациенту в глаз попал острый предмет или быстро летящий осколок. Это так?"
 red_scripts:
   s_red_goz_hastaliklari: Сотруднику уже сообщили. К Вам сейчас же подойдут. А пока сядьте и отдохните.

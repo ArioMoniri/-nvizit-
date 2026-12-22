@@ -26,8 +26,10 @@
 # words of the movement row ("bebis", "yavru", "ikiz", "cocu", "haftali", "torun"), 30 more fluid-leak cues
 # and the guard `not_after: ["safra", "burn", "agz", "goz"]` on the fluid row. No prior, likelihood or
 # dedupe rule changed.
+# Table for pack revision 33 (DRAFT, pending the owner's sign-off, owner decision 155, 2026-12-22): the red-flag audit's must-add
+# items (new wording, rules and told-flag cues; reused signed items), drafted and not yet signed.
 department: kadin_dogum
-version: "0.1.5"
+version: "0.1.6"
 status: signed
 signoff: {role: "clinician", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-19", revision: 22}
 sources:
@@ -105,6 +107,9 @@ alerts:
   - cues: ["pihti", "pihti geliyor"]
     items: [preg_vaginal_bleeding]
     reader: false
+  # Pack revision 33 (DRAFT, pending sign-off; owner decision 155): the red-flag audit's must-add items.
+  - cues: ["omzuma vuruyor", "omzumun ucu agri"]
+    items: [shoulder_tip_pain]
 likelihoods:
   pregnancy:
     p_yes: {pregnancy_routine: 0.97, early_pregnancy_complication: 0.95, menstrual_disorder: 0.03, pelvic_infection: 0.08, pelvic_mass: 0.05, menopause: 0.01}

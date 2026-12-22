@@ -23,11 +23,11 @@ WITH_SPECIFIC_QUESTIONS = {
     "psikiyatri", "tibbi_onkoloji", "dis_hekimligi", "pediatri", "endokrinoloji",
 }  # fmt: skip
 # Only the common core plus the generic content of genel, awaiting department-specific clinical content.
-GENERIC_ONLY = {
-    "genel", "plastik_cerrahi", "nefroloji", "romatoloji",
-    "fiziksel_tip_rehabilitasyon", "hematoloji",
-}  # fmt: skip
-EXPECTED = WITH_SPECIFIC_QUESTIONS | GENERIC_ONLY
+# Pack revision 33 (draft, decision 155; test_signoff_r33): nefroloji, romatoloji, FTR and hematoloji
+# gained their own red flags.
+GENERIC_ONLY = {"genel", "plastik_cerrahi"}  # fmt: skip
+R33_SPECIFIC = {"nefroloji", "romatoloji", "fiziksel_tip_rehabilitasyon", "hematoloji"}
+EXPECTED = WITH_SPECIFIC_QUESTIONS | GENERIC_ONLY | R33_SPECIFIC
 # Patient copy must not diagnose or prescribe.
 FORBIDDEN = re.compile(
     r"\b(teşhis|tanı(nız|sı)?|tedavi|reçete|ilacınızı (alın|bırakın)"

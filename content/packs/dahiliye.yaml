@@ -19,7 +19,7 @@
 dsl_version: 2
 kind: department
 pack_id: dahiliye
-version: "0.1.11"
+version: "0.1.12"
 department: {code: dahiliye, name_tr: "Dahiliye (İç Hastalıkları)"}
 # Revision 11 (ddx-depth): the abdominal-pain discriminators are the common pack ddx_abdominal_pain.
 includes: [common, ddx_chest_pain, ddx_headache, ddx_abdominal_pain]
@@ -60,6 +60,9 @@ items:
     # Pack revision 15 (sign-off items 15 and 31, sim review r14 M11): staff label; plain wording.
     label_tr: "Kusmukta kan / dışkıda kan ya da kapkara (siyah) dışkı"
     text_tr: "Kusmuğunuzda kan veya dışkınızda kan ya da kapkara renk gördünüz mü?"
+    # Pack revision 33 (owner decision 152, pending sign-off): the confirmation of a told "yes".
+    text_told_tr: "Kusmuğunuzda kan ya da dışkınızda kan veya kapkara renk gördüğünüzü söylediniz. Doğru anladım mı?"
+    text_told_proxy_tr: "Hastanın kusmuğunda kan ya da dışkısında kan veya kapkara renk görüldüğünü söylediniz. Doğru anladım mı?"
     text_simple_tr: "Kustuğunuzda kan geldi mi, ya da büyük tuvalette kan ya da kapkara bir kaka gördünüz mü?"
   # Pack revision 30 (sign-off item A1.2, decision 131): the signed gogus_hastaliklari item, recorded from the
   # story and asked only as its told-check (module `cough_told`, opened by a told or answered cough).
@@ -109,6 +112,9 @@ items:
     label_tr: "Çok az idrar yapma"
     text_tr: "Son bir günde her zamankinden çok daha az idrar mı yapıyorsunuz?"
     text_proxy_tr: "Hasta son bir günde her zamankinden çok daha az idrar mı yapıyor?"
+    # Pack revision 33 (owner decision 152, pending sign-off): the confirmation of a told "yes".
+    text_told_tr: "Son bir günde her zamankinden çok daha az idrar yaptığınızı söylediniz. Doğru anladım mı?"
+    text_told_proxy_tr: "Hastanın son bir günde her zamankinden çok daha az idrar yaptığını söylediniz. Doğru anladım mı?"
   - id: abd_sudden_severe
     kind: yes_no
     tier: T0
@@ -117,6 +123,9 @@ items:
     section: warning_signs
     label_tr: "Ani ve çok şiddetli karın ağrısı"
     text_tr: "Karın ağrınız birden başladı ve çok mu şiddetli?"
+    # Pack revision 33 (owner decision 152, pending sign-off): the confirmation of a told "yes".
+    text_told_tr: "Karın ağrınızın birden başladığını ve çok şiddetli olduğunu söylediniz. Doğru anladım mı?"
+    text_told_proxy_tr: "Hastanın karın ağrısının birden başladığını ve çok şiddetli olduğunu söylediniz. Doğru anladım mı?"
   - id: digestive_symptoms
     kind: multi_choice
     tier: T2
@@ -196,6 +205,9 @@ items:
     # Pack revision 19 (sign-off item 7): the wording for a relative who types; pack revision 20 (sign-off
     # item 7): shown in a relative's session.
     text_proxy_tr: "Hastada son günlerde aşırı uykululuk ya da kafa karışıklığı oldu mu?"
+    # Pack revision 33 (owner decision 152, pending sign-off): the confirmation of a told "yes".
+    text_told_tr: "Son günlerde kendinizi aşırı uykulu ya da kafanız karışık hissettiğinizi söylediniz. Doğru anladım mı?"
+    text_told_proxy_tr: "Hastada son günlerde aşırı uykululuk ya da kafa karışıklığı olduğunu söylediniz. Doğru anladım mı?"
     # Pack revision 15 (sign-off item 15): the plain wording on a not-understood reply.
     text_simple_tr: "Son günlerde çok uykulu oldunuz mu, ya da ne yaptığınızı, nerede olduğunuzu karıştırdınız mı?"
   - id: dka_vomiting
@@ -310,6 +322,10 @@ triggers:
     when: {item: cough_present, eq: "yes"}
     activate_modules: [cough_told]
     activate_items: [breathless_at_rest, chest_pain_present, coughing_blood]
+  # Pack revision 33 (DRAFT, pending the owner's sign-off; owner decision 155, red-flag audit must-add).
+  - id: t_fever_confused
+    when: {item: fever_present, eq: "yes"}
+    activate_items: [drowsy_confused]
 precedence:
   - {before: fever_max, after: fever_days}
   - {before: hyperglycaemia_symptoms, after: known_glucose}
@@ -422,6 +438,10 @@ tier_overrides:
   # Pack revision 12 (sim review r11b m3; owner decision 2026-12-13): whether the periods have stopped
   # is required here (optional in common), asked when the menstrual module opens (a woman not pregnant).
   - {item: periods_stopped, tier: T1}
+  # Pack revision 33 (owner decision 151, DRAFT pending sign-off): the family history (soygeçmiş) is asked
+  # here, in its signed wording and order (common `doctor_completes` elsewhere).
+  - {item: family_history, tier: T1, doctor_completes: false}
+  - {item: family_history_detail, tier: T1, doctor_completes: false}
 # Pack revision 19 (sign-off item 3, sim review r22 C13): a staff-only "Doktor dikkatine" line (Turkish, never
 # shown or spoken to the patient, never translated, never triage); confirmed answers only.
 staff_lines:

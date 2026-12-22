@@ -6,8 +6,10 @@
 # docs/review/clinical-signoff-r3-2026-12-11.md; see below).
 # Signed (status: signed) on 2026-12-11 by the clinician, recorded by Vivax Teknoloji on the clinical
 # owner's instruction (content/packs/SIGNOFF.md, revision 7). No prior, likelihood, cue or rule changed.
+# Table for pack revision 33 (DRAFT, pending the owner's sign-off, owner decision 155, 2026-12-22): the red-flag audit's must-add
+# items (new wording, rules and told-flag cues; reused signed items), drafted and not yet signed.
 department: nefroloji
-version: "0.1.1"
+version: "0.1.2"
 status: signed
 signoff: {role: "clinician", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-11", revision: 7}
 sources:
@@ -51,6 +53,11 @@ alerts:
     items: [self_harm_thoughts]
   - cues: ["cok kan kaybed", "kanama durmuyor", "durmayan kanama"]
     items: [severe_bleeding]
+  # Pack revision 33 (DRAFT, pending sign-off; owner decision 155): the red-flag audit's must-add items.
+  - cues: ["diyalize giremedim", "diyalizi kacirdim", "seansa gitmedim"]
+    items: [dialysis_missed]
+  - cues: ["idrari az", "idrarim az", "idrar az", "idrari da az", "idrarim da az", "cisi az", "cisim az", "cis az", "cisi de az", "cisim de az", "idrar da az", "cis de az", "az idrar", "az cis", "idrari azaldi", "idrarim azaldi", "cisi azaldi", "cisim azaldi", "idrar yapmiyo", "idrar yapmadi", "cis yapmiyo", "cis yapmadi", "idrari damla damla", "cisi damla damla", "hic idrar yapmadi", "hic cis yapmadi", "hic idrar yapmiyo", "hic cis yapmiyo", "idrari cok az", "idrarim cok az", "cisi cok az", "cisim cok az"]
+    items: [low_urine]
 likelihoods:
   hypertension:
     p_yes: {renal_hypertension: 0.9, ckd_followup: 0.7, glomerular_disease: 0.5, default: 0.3}

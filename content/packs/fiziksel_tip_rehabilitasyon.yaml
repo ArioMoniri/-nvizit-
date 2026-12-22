@@ -1,8 +1,10 @@
 # All wording and every numeric value require clinical sign-off before the pilot (see README.md).
+# Pack revision 33 (DRAFT, pending the owner's sign-off, owner decision 155, 2026-12-22): the red-flag audit's must-add
+# items (new wording, rules and told-flag cues; reused signed items), drafted and not yet signed.
 dsl_version: 2
 kind: department
 pack_id: fiziksel_tip_rehabilitasyon
-version: "0.1.1"
+version: "0.1.2"
 department: {code: fiziksel_tip_rehabilitasyon, name_tr: "Fiziksel Tıp ve Rehabilitasyon"}
 includes: [common, common_genel, ddx_chest_pain, ddx_headache, ddx_abdominal_pain]
 budget:
@@ -21,3 +23,79 @@ triage_texts:
   GREEN: "Çok teşekkür ederiz, hepsi bu kadar. Lütfen sıranızı bekleyin, sizi çağıracağız."
   YELLOW: "Çok teşekkür ederiz, hepsi bu kadar. Lütfen sıranızı bekleyin, sizi çağıracağız."
   RED: "Lütfen hemen görevliye haber verin. Size hemen yardımcı olacağız."
+items:
+  # Pack revision 33 (DRAFT, owner decision 155): the signed beyin_cerrahisi item, reused here.
+  - id: bladder_bowel_change
+    kind: yes_no
+    tier: T0
+    red_flag: true
+    module: back_pain_screen
+    section: warning_signs
+    label_tr: "Bel ağrısıyla idrar veya dışkı tutmada yeni sorun"
+    text_tr: "Bel ağrınızla birlikte idrarınızı ya da dışkınızı tutmakta yeni bir sorun başladı mı?"
+    # Pack revision 33 (owner decision 152, pending sign-off): the confirmation of a told "yes".
+    text_told_tr: "Bel ağrınızla birlikte idrarınızı ya da dışkınızı tutmakta yeni bir sorun başladığını söylediniz. Doğru anladım mı?"
+    text_told_proxy_tr: "Hastanın bel ağrısıyla birlikte idrarını ya da dışkısını tutmakta yeni bir sorun başladığını söylediniz. Doğru anladım mı?"
+    # Pack revision 15 (sign-off item 15): the plain wording on a not-understood reply.
+    text_simple_tr: "Bel ağrınızla birlikte çişinizi ya da büyük tuvaletinizi tutmakta yeni bir sorun başladı mı?"
+  # Pack revision 33 (DRAFT, owner decision 155): the signed ortopedi item, reused here.
+  - id: saddle_anaesthesia
+    kind: yes_no
+    tier: T0
+    red_flag: true
+    module: back_pain_screen
+    section: warning_signs
+    label_tr: "Apış arasında uyuşma"
+    text_tr: "Apış aranızda ya da oturduğunuz bölgede yeni başlayan bir uyuşma var mı?"
+    # Pack revision 33 (owner decision 152, pending sign-off): the confirmation of a told "yes".
+    text_told_tr: "Apış aranızda ya da oturduğunuz bölgede yeni başlayan bir uyuşma olduğunu söylediniz. Doğru anladım mı?"
+  # Pack revision 33 (DRAFT, owner decision 155): the signed ortopedi item, reused here.
+  - id: weakness_progressive
+    kind: yes_no
+    tier: T0
+    red_flag: true
+    module: back_pain_screen
+    section: warning_signs
+    label_tr: "Artan bacak güçsüzlüğü"
+    text_tr: "Bacağınızdaki güçsüzlük gittikçe artıyor mu?"
+    # Pack revision 33 (owner decision 152, pending sign-off): the confirmation of a told "yes".
+    text_told_tr: "Bacağınızdaki güçsüzlüğün gittikçe arttığını söylediniz. Doğru anladım mı?"
+modules:
+  # Pack revision 33 (DRAFT, pending the owner's sign-off; owner decision 155, red-flag audit must-add).
+  - {id: back_pain_screen, title_tr: "Bel ağrısı"}
+triggers:
+  # Pack revision 33 (DRAFT, pending the owner's sign-off; owner decision 155, red-flag audit must-add).
+  - id: t_back_pain_screen
+    when: {any: [{item: pain_sites, contains: bel}, {item: pain_sites, contains: sag_bacak}, {item: pain_sites, contains: sol_bacak}]}
+    activate_modules: [back_pain_screen]
+red_scripts:
+  # Pack revision 33 (DRAFT, pending the owner's sign-off; owner decision 155, red-flag audit must-add).
+  - id: s_red_fiziksel_tip_rehabilitasyon
+    text_tr: "Görevliye haber verildi. Birisi hemen yanınıza gelecek. Bu arada oturup dinlenin."
+red_rules:
+  # Pack revision 33 (DRAFT, pending the owner's sign-off; owner decision 155, red-flag audit must-add).
+  - id: r_bladder_bowel_change
+    when: {item: bladder_bowel_change, eq: "yes"}
+    script_id: s_red_fiziksel_tip_rehabilitasyon
+  # Pack revision 33 (DRAFT, pending the owner's sign-off; owner decision 155, red-flag audit must-add).
+  - id: r_saddle_anaesthesia
+    when: {item: saddle_anaesthesia, eq: "yes"}
+    script_id: s_red_fiziksel_tip_rehabilitasyon
+  # Pack revision 33 (DRAFT, pending the owner's sign-off; owner decision 155, red-flag audit must-add).
+  - id: r_weakness_progressive
+    when: {item: weakness_progressive, eq: "yes"}
+    script_id: s_red_fiziksel_tip_rehabilitasyon
+precedence:
+  # Pack revision 33 (DRAFT, pending the owner's sign-off; owner decision 155, red-flag audit must-add).
+  - {before: bladder_bowel_change, after: severe_bleeding, unless_told: [severe_bleeding]}
+  - {before: saddle_anaesthesia, after: severe_bleeding, unless_told: [severe_bleeding]}
+  - {before: weakness_progressive, after: severe_bleeding, unless_told: [severe_bleeding]}
+yellow_rules:
+  # Pack revision 33 (DRAFT, pending the owner's sign-off; owner decision 155, red-flag audit must-add).
+  - id: y_red_flag_unknown
+    staff_note_tr: "Yanıtlanmadı: {yanitlar}"
+    when:
+      any:
+        - {item: bladder_bowel_change, eq: "unknown"}
+        - {item: saddle_anaesthesia, eq: "unknown"}
+        - {item: weakness_progressive, eq: "unknown"}

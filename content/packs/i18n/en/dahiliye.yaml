@@ -4,10 +4,13 @@
 # (staff_note_tr, never translated) only; no translated text changed.
 # Re-pinned to pack revision 30 (owner decision 131, 2026-12-22): `cough_present` and the module title `cough_told`
 # copied from gogus_hastaliklari with their signed translations; no new translated text.
+# Re-pinned to pack revision 33 (DRAFT, pending the owner's sign-off; decisions 151 and 152, 2026-12-22): the `told`/`told_proxy` lines (decision 152)
+# and any new item of this revision are drafts awaiting sign-off; no other translated text changed.
+# Revision 33 also adds the red-flag audit's must-add items here (owner decision 155), drafts awaiting sign-off.
 translation_version: 1
 pack_id: dahiliye
 language: en
-source_sha256: 62fb4c1d0cd86ea18dfc41fe2c75c0e62640235f6d1b80152a62a67762a43a87
+source_sha256: daa438f952c9455cc599a631f5379739763c7b565dea58f6a3d8c4c384fa29a1
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-19"}
 department_name: Internal Medicine
@@ -28,6 +31,8 @@ items:
   blood_vomit_stool:
     label: Blood in vomit / blood in stool or pitch-black (black) stool
     text: Have you seen blood in your vomit, or blood or a pitch-black colour in your stool?
+    told: "You said you have seen blood in your vomit, or blood or a pitch-black colour in your stool. Is that right?"
+    told_proxy: "You said blood was seen in the patient's vomit, or blood or a pitch-black colour in their stool. Is that right?"
     clarify: When you vomited, was there blood, or have you seen blood or jet-black stool in the toilet?
     simple: When you vomited, was there blood, or have you seen blood or very dark black poo when you went to the toilet?
   cough_present:
@@ -48,9 +53,13 @@ items:
     label: "Passing very little urine"
     text: "In the last day, have you been passing much less urine than usual?"
     proxy: "In the last day, has the patient been passing much less urine than usual?"
+    told: "You said that over the last day you have passed much less urine than usual. Is that right?"
+    told_proxy: "You said that over the last day the patient has passed much less urine than usual. Is that right?"
   abd_sudden_severe:
     label: Sudden, very strong tummy pain
     text: Did your tummy pain start suddenly, and is it very strong?
+    told: "You said your tummy pain started suddenly and is very severe. Is that right?"
+    told_proxy: "You said the patient's tummy pain started suddenly and is very severe. Is that right?"
     clarify: Did your abdominal pain start all at once, and is it very strong?
   digestive_symptoms:
     label: Stomach and bowel complaints
@@ -87,6 +96,8 @@ items:
     label: Very drowsy or muddled
     text: In the last few days, have you felt very drowsy or muddled?
     proxy: "In the last few days, has the patient been very drowsy or muddled?"
+    told: "You said that in the last few days you have felt extremely sleepy or confused. Is that right?"
+    told_proxy: "You said that in the last few days the patient has been extremely sleepy or confused. Is that right?"
     simple: In the last few days, have you been very sleepy, or mixed up what you were doing or where you were?
     clarify: Are you confused, or is it very hard for you to stay awake?
   dka_vomiting:

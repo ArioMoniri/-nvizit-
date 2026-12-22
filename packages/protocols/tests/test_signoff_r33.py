@@ -1,0 +1,573 @@
+"""Pack revision 33 (DRAFT, pending the owner's sign-off; docs/review/signoff-r33.md). Nothing here is signed.
+
+* Decision 151: the family block (soygeçmiş) is asked only in the departments that need it, in its signed
+words.
+* Decision 152: a red flag the story told "yes" is put as its own confirmation; the check itself is unchanged.
+* On-site sim item 2 and decision 155: the red-flag audit's must-add items (new wording, rules, told cues;
+reused
+  signed items).
+* On-site sim item 6: the psikiyatri gentle path after "Konuşmak istemiyorum" (switch off until signed).
+"""
+
+from __future__ import annotations
+
+import re
+import sys
+from pathlib import Path
+from typing import Any
+
+import pytest
+import yaml
+from conftest import REPO_PACKS
+from eventlog import Log
+
+from onvizit_protocols import PackRegistry, SessionEngine, declined
+from onvizit_protocols.compiler import PackCompileError, compile_pack
+from onvizit_protocols.decision_model import load_tables
+from onvizit_protocols.dsl import PackSpec
+from onvizit_protocols.frontier import FrontierInput, compute_frontier
+from onvizit_protocols.narrative_fill import CUE_RED_FLAGS
+from onvizit_protocols.signoff import read_signoff_record, wording_status
+from onvizit_protocols.triage import evaluate
+
+sys.path.insert(0, str(Path(__file__).parent))
+import previsit_synthetic as ps  # noqa: E402
+
+SIGNOFF = REPO_PACKS / "SIGNOFF.md"
+DECISION = REPO_PACKS.parent / "decision"
+REVIEW = REPO_PACKS.parents[1] / "docs" / "review" / "signoff-r33.md"
+
+FAMILY = ("family_history", "family_history_detail")
+CHILDREN = ("children_any", "children_daughters", "children_sons", "children_health", "children_health_list")
+SIBLINGS = ("siblings_sisters", "siblings_brothers")
+BLOCK = (*SIBLINGS, *CHILDREN, *FAMILY)
+KEEP_FAMILY = {
+    "kardiyoloji",
+    "kalp_damar_cerrahisi",
+    "dahiliye",
+    "endokrinoloji",
+    "nefroloji",
+    "noroloji",
+    "tibbi_onkoloji",
+    "hematoloji",
+    "psikiyatri",
+    "gastroenteroloji",
+    "kadin_dogum",
+}
+KEEP_CHILDREN = {"kadin_dogum"}
+#: The signed words of the adult block (revision 23), unchanged.
+SIGNED_TEXT = {
+    "siblings_sisters": "Kaç kız kardeşiniz var?",
+    "siblings_brothers": "Kaç erkek kardeşiniz var?",
+    "children_any": "Çocuğunuz var mı?",
+    "children_daughters": "Kaç kız çocuğunuz var?",
+    "children_sons": "Kaç erkek çocuğunuz var?",
+    "family_history": (
+        "Anne, baba ya da kardeşlerinizde bunlardan biri var mı? Birden fazlasını seçebilirsiniz."
+    ),
+}
+
+
+@pytest.fixture(scope="module")
+def repo() -> PackRegistry:
+    return PackRegistry.load(REPO_PACKS)
+
+
+@pytest.fixture(scope="module")
+def engine(repo: PackRegistry) -> SessionEngine:
+    return SessionEngine(repo)
+
+
+def _raw(name: str) -> dict[str, Any]:
+    return yaml.safe_load((REPO_PACKS / f"{name}.yaml").read_text(encoding="utf-8"))
+
+
+def _adults(repo: PackRegistry) -> list[str]:
+    return [d.code for d in repo.departments() if d.code != "pediatri"]
+
+
+def _active(repo: PackRegistry, dept: str, answers: dict[str, Any]) -> set[str]:
+    frontier = compute_frontier(
+        repo.pack(dept),
+        FrontierInput(
+            answers=answers,
+            skipped=frozenset(),
+            planner_added=(),
+            elapsed_s=0.0,
+            questions_answered=0,
+            finish_early=False,
+        ),
+    )
+    return set(frontier.active)
+
+
+def _start(
+    dept: str, facts: dict[str, Any] | None = None, language: str = "tr", informant: str | None = None
+) -> Log:
+    log = Log()
+    log.add("session_started", department_booked=dept, language=language)
+    log.add("consent_given", scopes=["care"], terms_version="v1")
+    log.add("department_set", code=dept)
+    mark = {} if informant is None else {"informant": informant}
+    log.add("narrative_submitted", text_ref="t1", source="typed", max_turns=1, time_cap_s=600, **mark)
+    log.add(
+        "facts_extracted",
+        text_ref="t1",
+        source="typed",
+        facts=[
+            {"fact_id": f"s{n}", "item_id": i, "value": v, "spans": [{"start": 0, "end": 4}]}
+            for n, (i, v) in enumerate((facts or {}).items())
+        ],
+    )
+    return log
+
+
+def _default(repo: PackRegistry, dept: str, item_id: str) -> Any:
+    item = repo.pack(dept).items[item_id]
+    if item.kind == "yes_no":
+        return "no"
+    if item.kind == "single_choice":
+        return item.options[0].code
+    if item.kind == "multi_choice":
+        return [item.options[-1].code]
+    if item.kind in ("number", "scale"):
+        return 40 if item_id == "age_years" else (item.min if item.min is not None else 1)
+    return "metin"
+
+
+def _walk(
+    engine: SessionEngine, log: Log, dept: str, answers: dict[str, Any], limit: int = 90
+) -> tuple[list[str], Any]:
+    asked: list[str] = []
+    state = engine.replay(log.events)
+    for _ in range(limit):
+        if state.screen != "question" or state.question is None:
+            break
+        item = state.question["item_id"]
+        asked.append(item)
+        log.answer(item, answers.get(item, _default(engine.registry, dept, item)))
+        state = engine.replay(log.events)
+    return asked, state
+
+
+# --------------------------------------------------------------------------- the record
+
+
+def test_revision_33_is_pending_and_nothing_of_it_is_signed(repo: PackRegistry) -> None:
+    record = read_signoff_record(SIGNOFF)
+    hashes = {d.code: repo.pack_hash(d.code) for d in repo.departments()}
+    status = wording_status(hashes, record)
+    assert set(status.values()) == {"pending"}, status
+    text = SIGNOFF.read_text(encoding="utf-8")
+    pending = text.split("## Pending re-signoff", 1)[1].split("## Revisions", 1)[0]
+    assert "**Revision 33 (DRAFT), pending the owner's sign-off.**" in pending
+    for code, digest in hashes.items():
+        assert f"| `{code}` | `{digest}` | pending |" in pending, code
+    status_par = text.split("## Status", 1)[1].split("## Signed pack hashes", 1)[0]
+    para = next(p for p in status_par.split("\n\n") if p.startswith("Revision 33 "))
+    assert "pending the owner's sign-off" in para and "signoff: none" in para
+    row = next(line for line in text.splitlines() if line.startswith("| 33 |"))
+    assert row.endswith("| Pending the owner's sign-off (none recorded) |")
+    assert "awaiting clinical re-signoff" in REVIEW.read_text(encoding="utf-8")
+
+
+def test_the_translations_are_current_and_their_new_lines_marked_as_drafts(repo: PackRegistry) -> None:
+    for lang in ("en", "ar", "ru"):
+        assert repo.language_status(lang).complete, repo.language_status(lang).problems
+        raw = (REPO_PACKS / "i18n" / lang / "common.yaml").read_text(encoding="utf-8")
+        assert "Re-pinned to pack revision 33 (DRAFT, pending the owner's sign-off" in raw
+
+
+# --------------------------------------------------------------------------- decision 151: the family block
+
+
+def test_the_family_block_keeps_its_signed_words_and_is_doctor_completes_in_common() -> None:
+    items = {i["id"]: i for i in _raw("common")["items"]}
+    for item_id in BLOCK:
+        assert items[item_id]["doctor_completes"] is True and items[item_id]["tier"] == "T1", item_id
+    for item_id, text in SIGNED_TEXT.items():
+        assert items[item_id]["text_tr"] == text, item_id
+    order = {r["id"]: r for r in _raw("common")["order_last"]}
+    assert order["ol_family_block"]["items"] == list(BLOCK)
+
+
+def test_question_set_sweep_which_departments_ask_what(repo: PackRegistry) -> None:
+    """The sweep: an adult of 40 in every department, then a child in pediatri."""
+    answers = {"chief_complaint": "Şikâyetim var", "age_years": 40, "sex": "kadin", "children_any": "yes"}
+    sweep: dict[str, tuple[bool, bool, bool]] = {}
+    for dept in _adults(repo):
+        active = _active(repo, dept, answers)
+        sweep[dept] = (
+            set(SIBLINGS) <= active,
+            set(CHILDREN[:4]) <= active,
+            "family_history" in active,
+        )
+    for dept, (siblings, children, family) in sweep.items():
+        assert not siblings, dept
+        assert children == (dept in KEEP_CHILDREN), dept
+        assert family == (dept in KEEP_FAMILY), dept
+    child = _active(repo, "pediatri", {"chief_complaint": "Ateşi var", "age_years": 6, "sex": "erkek"})
+    assert {"siblings_sisters", "siblings_brothers", "family_history"} <= child
+    print("\n".join(f"{d}: siblings={s} children={c} family={f}" for d, (s, c, f) in sorted(sweep.items())))
+
+
+def test_a_dropped_item_is_doctor_completes_in_the_department_and_never_asked(repo: PackRegistry) -> None:
+    pack = repo.pack("dermatoloji")
+    for item_id in BLOCK:
+        assert pack.items[item_id].doctor_completes, item_id
+    for dept in KEEP_FAMILY:
+        assert not repo.pack(dept).items["family_history"].doctor_completes, dept
+        assert repo.pack(dept).items["siblings_sisters"].doctor_completes, dept
+
+
+@pytest.mark.parametrize(
+    ("dept", "complaint", "family"),
+    [("kardiyoloji", "Göğsümde ağrı oluyor", True), ("dermatoloji", "Kolumda kaşıntı var", False)],
+)
+def test_sim_flow_adult(engine: SessionEngine, dept: str, complaint: str, family: bool) -> None:
+    log = _start(dept)
+    asked, state = _walk(engine, log, dept, {"chief_complaint": complaint, "sex": "erkek", "age_years": 45})
+    assert ("family_history" in asked) is family, asked
+    assert not set(SIBLINGS) & set(asked) and "children_any" not in asked
+    assert state.screen != "question"
+
+
+def test_sim_flow_pediatri(engine: SessionEngine) -> None:
+    log = _start("pediatri")
+    asked, state = _walk(engine, log, "pediatri", {"sex": "kadin", "age_years": 6, "child_fever": "no"})
+    assert {"siblings_sisters", "siblings_brothers", "family_history"} <= set(asked)
+    assert state.screen != "question"
+
+
+def _form(dept: str) -> ps.Output:
+    """The output chain with every asked item answered and the department's unasked family block left out."""
+    pack = ps.packs().pack(dept)
+    answers = {k: v for k, v in ps.answers_of(pack, "pos").items() if not pack.items[k].doctor_completes}
+    orig = ps.answers_of
+    try:
+        ps.answers_of = lambda p, kind: answers  # type: ignore[assignment]
+        run = ps.Output(dept, "pos")
+    finally:
+        ps.answers_of = orig  # type: ignore[assignment]
+    return run
+
+
+@pytest.mark.parametrize(
+    ("dept", "soygecmis"), [("kardiyoloji", True), ("dermatoloji", False), ("pediatri", True)]
+)
+def test_the_examination_form_is_valid_and_soygecmis_follows_the_department(
+    dept: str, soygecmis: bool
+) -> None:
+    from onvizit_protocols import previsit
+
+    run = _form(dept)
+    assert (
+        previsit.problems(run.content, run.map, visit_date=ps.VISIT, pack=run.pack, red_column=bool(run.red))
+        == []
+    )
+    assert any(line.startswith("Soygeçmiş: ") for line in run.story.splitlines()) is soygecmis, run.story
+
+
+# --------------------------------------------------------------------------- decision 152: told confirmations
+
+
+def test_every_told_flag_of_the_lexicon_has_a_confirmation(repo: PackRegistry) -> None:
+    tables = load_tables(DECISION, repo)
+    missing = []
+    for d in repo.departments():
+        pack = repo.pack(d.code)
+        table = tables.get(d.code)
+        alerted = {i for a in getattr(table, "alerts", ()) for i in a.items} if table else set()
+        for item_id in alerted | (CUE_RED_FLAGS & set(pack.items)):
+            item = pack.items.get(item_id)
+            if item is not None and item.red_flag and item.kind == "yes_no" and not item.text_told_tr:
+                missing.append((d.code, item_id))
+    assert not missing, missing
+
+
+def test_a_told_red_flag_is_asked_as_its_confirmation(engine: SessionEngine, repo: PackRegistry) -> None:
+    item = repo.pack("noroloji").items["sudden_one_side_weakness"]
+    q = engine.replay(_start("noroloji", {"sudden_one_side_weakness": "yes"}).events).question
+    assert q is not None and q["item_id"] == "sudden_one_side_weakness"
+    assert q["confirm_tr"] == item.text_told_tr
+    assert q["confirm_tr"].endswith("söylediniz. Doğru anladım mı?")
+    assert q["text_tr"] == item.text_tr  # the signed question stays for "Hayır"
+
+
+def test_the_relatives_and_the_english_confirmation(engine: SessionEngine, repo: PackRegistry) -> None:
+    item = repo.pack("noroloji").items["sudden_one_side_weakness"]
+    q = engine.replay(
+        _start("noroloji", {"sudden_one_side_weakness": "yes"}, informant="proxy").events
+    ).question
+    assert q is not None and q["confirm_tr"] == item.text_told_proxy_tr
+    q = engine.replay(_start("noroloji", {"sudden_one_side_weakness": "yes"}, language="en").events).question
+    assert (
+        q is not None
+        and q["confirm_tr"].startswith("You said ")
+        and q["confirm_tr"].endswith("Is that right?")
+    )
+
+
+def test_an_untold_red_flag_is_asked_with_its_signed_question(
+    engine: SessionEngine, repo: PackRegistry
+) -> None:
+    q = engine.question_for(_start("noroloji").events, "sudden_one_side_weakness")
+    assert q["confirm_tr"] is None
+    assert q["text_tr"] == repo.pack("noroloji").items["sudden_one_side_weakness"].text_tr
+
+
+def test_a_told_no_is_still_asked_as_its_own_question(engine: SessionEngine) -> None:
+    q = engine.replay(_start("noroloji", {"sudden_one_side_weakness": "no"}).events).question
+    assert q is not None and q["confirm_tr"] is None
+
+
+@pytest.mark.parametrize("value", ["yes", "no", "unknown"])
+@pytest.mark.parametrize(
+    ("dept", "item_id"),
+    [
+        ("noroloji", "sudden_one_side_weakness"),
+        ("kardiyoloji", "cp_cold_sweat"),
+        ("goz_hastaliklari", "retinal_detachment_signs"),
+    ],
+)
+def test_the_severity_outcome_is_the_same_told_or_not(
+    engine: SessionEngine, dept: str, item_id: str, value: str
+) -> None:
+    told, plain = _start(dept, {item_id: "yes"}), _start(dept)
+    for log in (told, plain):
+        log.answer(item_id, value)
+    a, b = engine.replay(told.events), engine.replay(plain.events)
+    assert a.triage["level"] == b.triage["level"]
+    assert (a.red is None) == (b.red is None)
+    assert set(a.triage["rules_fired"]) == set(b.triage["rules_fired"])
+
+
+def test_a_confirmation_only_on_a_yes_no_item() -> None:
+    spec = PackSpec.model_validate(_raw("noroloji"))
+    commons = {n: PackSpec.model_validate(_raw(n)) for n in spec.includes}
+    bad = spec.model_copy(deep=True)
+    onset = next(i for i in commons["common"].items if i.id == "onset")
+    commons["common"] = commons["common"].model_copy(
+        update={
+            "items": [
+                i if i.id != "onset" else onset.model_copy(update={"text_told_tr": "X."})
+                for i in commons["common"].items
+            ]
+        }
+    )
+    with pytest.raises(PackCompileError, match="only for yes/no items"):
+        compile_pack(bad, commons)
+
+
+# --------------------------------------------------------------------------- decision 155 and sim item 2: new
+# red flags
+
+#: dept -> (item, what else the rule needs)
+NEW_FLAGS = {
+    ("noroloji", "sudden_vision_double"): {},
+    ("gogus_hastaliklari", "sudden_breathless_onset"): {},
+    ("genel_cerrahi", "hernia_incarcerated"): {},
+    ("uroloji", "priapism"): {},
+    ("kulak_burun_bogaz", "sudden_hearing_loss"): {},
+    ("goz_hastaliklari", "penetrating_eye_injury"): {},
+    ("goz_hastaliklari", "retinal_detachment_signs"): {},
+    ("pediatri", "child_face_swelling"): {},
+    ("pediatri", "child_colour"): {},
+    ("pediatri", "child_green_vomit"): {},
+    ("pediatri", "child_testicular_pain"): {},
+    ("pediatri", "child_ingestion"): {},
+    ("psikiyatri", "self_harm_act"): {},
+    ("dermatoloji", "skin_spreading_painful"): {},
+    ("ortopedi", "rising_pain_after_injury"): {},
+    ("ortopedi", "open_fracture"): {},
+    ("endokrinoloji", "hypo_now"): {},
+    ("nefroloji", "dialysis_missed"): {},
+    ("hematoloji", "sickle_crisis"): {},
+    ("tibbi_onkoloji", "mscc_symptoms"): {},
+    ("romatoloji", "gca_visual"): {},
+    ("kalp_damar_cerrahisi", "aaa_pain"): {},
+}
+#: Reused signed items: (dept, item, source pack).
+REUSED = [
+    ("noroloji", "bladder_bowel_change", "beyin_cerrahisi"),
+    ("noroloji", "saddle_anaesthesia", "ortopedi"),
+    ("noroloji", "weakness_progressive", "ortopedi"),
+    ("beyin_cerrahisi", "saddle_anaesthesia", "ortopedi"),
+    ("beyin_cerrahisi", "weakness_progressive", "ortopedi"),
+    ("beyin_cerrahisi", "fall_head_strike", "ortopedi"),
+    ("beyin_cerrahisi", "head_injury_loc", "ortopedi"),
+    ("beyin_cerrahisi", "head_injury_drowsy", "ortopedi"),
+    ("beyin_cerrahisi", "head_injury_vomiting", "ortopedi"),
+    ("genel_cerrahi", "blood_vomit_stool", "dahiliye"),
+    ("nefroloji", "low_urine", "dahiliye"),
+    ("hematoloji", "fever_after_chemo", "tibbi_onkoloji"),
+    ("enfeksiyon_hastaliklari", "uro_confused", "uroloji"),
+    ("fiziksel_tip_rehabilitasyon", "bladder_bowel_change", "beyin_cerrahisi"),
+    ("fiziksel_tip_rehabilitasyon", "saddle_anaesthesia", "ortopedi"),
+    ("fiziksel_tip_rehabilitasyon", "weakness_progressive", "ortopedi"),
+]
+
+
+@pytest.mark.parametrize(("dept", "item_id"), sorted(NEW_FLAGS))
+def test_each_new_red_flag(repo: PackRegistry, dept: str, item_id: str) -> None:
+    pack = repo.pack(dept)
+    item = pack.items[item_id]
+    assert item.red_flag and item.kind == "yes_no" and item.tier == "T0" and not item.allow_skip
+    assert (
+        item.text_tr.count("?") == 1 and item.text_told_tr and item.text_told_tr.endswith("Doğru anladım mı?")
+    )
+    assert evaluate(pack, {item_id: "yes"}).level == "RED"
+    assert evaluate(pack, {item_id: "no"}).level != "RED"
+    unknown = evaluate(pack, {item_id: "unknown"})
+    assert unknown.level == "YELLOW" and any("unknown" in r for r in unknown.rules_fired), unknown
+    for lang in ("en", "ar", "ru"):
+        loc = repo.localized(dept, lang)
+        assert loc.clips[f"item:{item_id}:text"].text and loc.clips[f"item:{item_id}:told"].text, lang
+    if dept != "pediatri":
+        assert item.text_told_proxy_tr and item.text_proxy_tr
+    table = load_tables(DECISION, repo)[dept]
+    assert any(item_id in a.items for a in table.alerts), "no told-flag cue"
+    # asked before the universal bleeding screen unless a bleeding was told
+    assert "severe_bleeding" in pack.items
+
+
+def test_the_arabic_drafts_use_the_formal_plural(repo: PackRegistry) -> None:
+    for dept, item_id in NEW_FLAGS:
+        if dept == "pediatri":
+            continue
+        told = repo.localized(dept, "ar").clips[f"item:{item_id}:told"].text
+        assert told.startswith("ذكرتم"), (dept, item_id)
+        ru = repo.localized(dept, "ru").clips[f"item:{item_id}:told"].text
+        assert ru.startswith("Вы сказали"), (dept, item_id)
+
+
+@pytest.mark.parametrize(("dept", "item_id", "source"), REUSED)
+def test_reused_items_keep_their_signed_words(
+    repo: PackRegistry, dept: str, item_id: str, source: str
+) -> None:
+    mine = next(i for i in _raw(dept)["items"] if i["id"] == item_id)
+    theirs = next(i for i in _raw(source)["items"] if i["id"] == item_id)
+    for key in ("text_tr", "label_tr", "kind", "tier", "text_proxy_tr", "text_told_tr"):
+        assert mine.get(key) == theirs.get(key), (dept, item_id, key)
+    pack = repo.pack(dept)
+    if pack.items[item_id].red_flag:
+        assert evaluate(pack, {item_id: "yes"}).level == "RED", (dept, item_id)
+
+
+def test_the_gates_open_their_modules(repo: PackRegistry) -> None:
+    base = {"chief_complaint": "Kontrol", "age_years": 40, "sex": "erkek"}
+    assert "dialysis_missed" not in _active(repo, "nefroloji", base)
+    assert "dialysis_missed" in _active(repo, "nefroloji", {**base, "on_dialysis": "yes"})
+    assert "fever_after_chemo" in _active(repo, "hematoloji", {**base, "low_immunity": "unknown"})
+    assert "sickle_crisis" in _active(repo, "hematoloji", {**base, "sickle_cell": "yes"})
+    assert "hypo_now" in _active(repo, "endokrinoloji", {**base, "diabetes": "yes"})
+    assert "child_testicular_pain" in _active(
+        repo, "pediatri", {"chief_complaint": "Ağrı", "age_years": 8, "sex": "erkek"}
+    )
+    assert "child_testicular_pain" not in _active(
+        repo, "pediatri", {"chief_complaint": "Ağrı", "age_years": 8, "sex": "kadin"}
+    )
+    assert "priapism" in _active(repo, "uroloji", {**base, "sex": "erkek"})
+    assert "drowsy_confused" in _active(repo, "dahiliye", {**base, "fever_present": "yes"})
+
+
+def test_the_combination_rules(repo: PackRegistry) -> None:
+    kd = repo.pack("kadin_dogum")
+    assert evaluate(kd, {"abd_period_late": "yes", "shoulder_tip_pain": "yes"}).level == "RED"
+    assert (
+        "r_ectopic_signs"
+        in evaluate(kd, {"abd_period_late": "yes", "abd_vaginal_bleeding": "yes"}).rules_fired
+    )
+    assert evaluate(kd, {"abd_period_late": "no", "shoulder_tip_pain": "yes"}).level != "RED"
+    ortho = repo.pack("ortopedi")
+    assert evaluate(ortho, {"hot_swollen_joint": "yes", "joint_fever": "yes"}).level == "RED"
+    assert evaluate(ortho, {"hot_swollen_joint": "yes", "joint_fever": "no"}).level != "RED"
+    bc = repo.pack("beyin_cerrahisi")
+    assert evaluate(bc, {"on_blood_thinner": "yes", "fall_head_strike": "yes"}).level == "RED"
+
+
+def test_the_pre_eclampsia_rule_is_left_to_its_hotfix() -> None:
+    """The signed hotfix (claude/hotfix-preeclampsia) owns ddx_obgyn: revision 33 does not touch it."""
+    raw = (REPO_PACKS / "ddx_obgyn.yaml").read_text(encoding="utf-8")
+    assert "Pack revision 33" not in raw
+
+
+def test_the_retinal_cues_tell_the_new_flag(repo: PackRegistry) -> None:
+    table = load_tables(DECISION, repo)["goz_hastaliklari"]
+    row = next(a for a in table.alerts if "retinal_detachment_signs" in a.items)
+    for cue in ("perde in", "golge in", "isik cak", "ucusan cisim", "sinek ucus"):
+        assert tuple(cue.split()) in row.cues
+    rule = next(r for r in repo.pack("goz_hastaliklari").red_rules if r.id == "r_retinal_detachment_signs")
+    assert rule.staff_note_tr and rule.script_id == "s_red_goz_hastaliklari"
+
+
+# --------------------------------------------------------------------------- sim item 6: the gentle path
+
+
+@pytest.mark.parametrize(
+    ("text", "declines"),
+    [
+        ("Konuşmak istemiyorum.", True),
+        ("konusmak istemiyorum", True),
+        ("Hiç anlatmak istemiyorum", True),
+        ("Şu an bir şey söylemek istemiyorum", True),
+        ("Cevap vermek istemem", True),
+        ("Konuşmak istemiyorum ama çok kötüyüm, uyuyamıyorum", False),
+        ("Doktorla konuşmak istiyorum", False),
+        ("Uyuyamıyorum, çok sıkıntılıyım", False),
+        ("", False),
+    ],
+)
+def test_the_refusal_is_read_from_the_words(text: str, declines: bool) -> None:
+    assert declined.declines_to_talk(text) is declines
+
+
+def test_safety_only_keeps_the_red_flags(repo: PackRegistry) -> None:
+    pack = repo.pack("psikiyatri")
+    answers = {"chief_complaint": "Konuşmak istemiyorum", "age_years": 30, "sex": "kadin"}
+    full = compute_frontier(
+        pack,
+        FrontierInput(
+            answers=answers,
+            skipped=frozenset(),
+            planner_added=(),
+            elapsed_s=0.0,
+            questions_answered=0,
+            finish_early=False,
+        ),
+    )
+    safe = compute_frontier(
+        pack,
+        FrontierInput(
+            answers=answers,
+            skipped=frozenset(),
+            planner_added=(),
+            elapsed_s=0.0,
+            questions_answered=0,
+            finish_early=True,
+            safety_only=True,
+        ),
+    )
+    assert set(safe.askable) == {i for i in full.askable if pack.items[i].red_flag}
+    assert {"self_harm_thoughts", "harm_to_others", "self_harm_act"} <= set(safe.askable)
+
+
+def test_the_gentle_path_asks_only_the_safety_questions_then_ends(engine: SessionEngine) -> None:
+    log = _start("psikiyatri")
+    log.add("finish_early_requested", reason=declined.REASON)
+    asked, state = _walk(engine, log, "psikiyatri", {})
+    pack = engine.registry.pack("psikiyatri")
+    assert asked and all(pack.items[i].red_flag for i in asked), asked
+    assert "self_harm_thoughts" in asked and state.screen != "question"
+
+
+def test_the_drafts_are_in_four_languages_and_the_switch_is_off() -> None:
+    from onvizit_protocols.declined import DRAFT_LINES, STAFF_LINE_TR
+
+    for lines in DRAFT_LINES.values():
+        assert set(lines) == {"tr", "en", "ar", "ru"}
+    assert STAFF_LINE_TR == "Hasta konuşmak istemediğini belirtti; yalnızca güvenlik soruları soruldu."
+    assert re.search(
+        r"R33_DECLINED_PATH = False",
+        (REPO_PACKS.parents[1] / "services" / "api" / "src" / "onvizit_api" / "booth_service.py").read_text(),
+    )

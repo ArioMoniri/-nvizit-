@@ -3,10 +3,12 @@
 # All wording and every numeric value require clinical sign-off before the pilot (see README.md).
 # Pack revision 29 (clinical owner approval of 2026-12-22, decision 130, sim review r29 S2; clinician role):
 # the YELLOW rule `y_self_harm_unknown` names the unanswered red flags to the staff ("Yanıtlanmadı: {yanitlar}").
+# Pack revision 33 (DRAFT, pending the owner's sign-off, decision 152, 2026-12-22): the told red flags get a
+# confirmation wording (`text_told_tr`, `text_told_proxy_tr`); no rule, threshold or signed question changed.
 dsl_version: 2
 kind: common
 pack_id: common_genel
-version: "0.1.3"
+version: "0.1.4"
 groups:
   - {id: g_general_symptoms, title_tr: "Genel şikâyetler", multi_select: true}
 items:
@@ -17,6 +19,9 @@ items:
     section: warning_signs
     label_tr: "Kendine zarar verme düşüncesi"
     text_tr: "Bu soruyu herkese soruyoruz. Son zamanlarda kendinize zarar vermeyi ya da hayatınıza son vermeyi düşündüğünüz oldu mu?"
+    # Pack revision 33 (owner decision 152, pending sign-off): the confirmation of a told "yes".
+    text_told_tr: "Son zamanlarda kendinize zarar vermeyi ya da hayatınıza son vermeyi düşündüğünüzü söylediniz. Doğru anladım mı?"
+    text_told_proxy_tr: "Hastanın son zamanlarda kendine zarar vermeyi ya da hayatına son vermeyi düşündüğünü söylediniz. Doğru anladım mı?"
     help_tr: "Yanıtınızı yalnızca sizinle ilgilenecek sağlık ekibi görür. İsterseniz bunu bir görevliyle yüz yüze de konuşabilirsiniz."
     # Revision 9 (round-4 C6): the help text is also the answer to "neden soruyorsunuz?".
     why_tr: "Yanıtınızı yalnızca sizinle ilgilenecek sağlık ekibi görür. İsterseniz bunu bir görevliyle yüz yüze de konuşabilirsiniz."

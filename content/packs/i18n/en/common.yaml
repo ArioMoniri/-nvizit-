@@ -6,10 +6,12 @@
 # script `s_red_cough` moved here from gogus_hastaliklari with their signed translations; no new translated text.
 # Re-pinned to pack revision 32 (owner decision 140, 2026-12-22): `smoking` and `fall_risk` asked again and
 # `alcohol_use` T1 in the Turkish pack, asked last outside the limit (decision 141); no translated text changed.
+# Re-pinned to pack revision 33 (DRAFT, pending the owner's sign-off; decisions 151 and 152, 2026-12-22): the `told`/`told_proxy` lines (decision 152)
+# and any new item of this revision are drafts awaiting sign-off; no other translated text changed.
 translation_version: 1
 pack_id: common
 language: en
-source_sha256: c8f272feb3f63dd1171fa43e6ea47f330901f66f8abd947b0e1bb4dd1d5b283c
+source_sha256: acb4699f5c743b09148f30f89df57fedf12fa76e3b3d85fb29373dc85cc20251
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-19"}
 sections:
@@ -113,6 +115,8 @@ items:
   severe_bleeding:
     label: Bleeding that does not stop
     text: Right now, is there bleeding anywhere on your body that will not stop?
+    told: "You said that right now you are bleeding somewhere on your body and it will not stop. Is that right?"
+    told_proxy: "You said that right now the patient is bleeding somewhere on their body and it will not stop. Is that right?"
     why: We ask because what you have told us may raise the risk of bleeding, so that we do not miss anything urgent.
     clarify: Is any part of your body bleeding right now and not stopping?
   onset_unit:
@@ -418,13 +422,19 @@ items:
   sudden_face_swelling:
     label: Sudden swelling of the face, lips or tongue
     text: Do you have swelling of your face, lips or tongue that started suddenly?
+    told: "You said you have swelling of your face, lips or tongue that started suddenly. Is that right?"
+    told_proxy: "You said the patient has swelling of the face, lips or tongue that started suddenly. Is that right?"
   breathless_at_rest:
     label: Severe breathlessness at rest
     text: Right now, is it very hard to breathe even while sitting?
+    told: "You said that right now you find it very hard to breathe, even sitting still. Is that right?"
+    told_proxy: "You said that right now the patient finds it very hard to breathe, even sitting still. Is that right?"
     clarify: Even when you sit completely still, is breathing very hard for you?
   coughing_blood:
     label: Coughing up blood
     text: Have you coughed up blood?
+    told: "You said blood came out of your mouth when you coughed. Is that right?"
+    told_proxy: "You said blood came out of the patient's mouth when they coughed. Is that right?"
   allergy_drug_reaction:
     label: "Itching, rash or swelling after a medicine"
     text: "After starting the medicine, did you get itching, a rash or swelling?"

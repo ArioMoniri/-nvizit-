@@ -79,6 +79,10 @@ class ItemTranslation(_Strict):
     variants: list[Text] | None = None
     #: Pack revision 19 (sign-off item 7): the relative's (third-person) wording (``text_proxy_tr``).
     proxy: Text | None = None
+    #: Pack revision 33 (owner decision 152, pending sign-off): the confirmation of a told "yes"
+    #: (``text_told_tr``) and the relative's (``text_told_proxy_tr``).
+    told: Text | None = None
+    told_proxy: Text | None = None
 
 
 class PackTranslation(_Strict):
@@ -158,6 +162,8 @@ def translation_problems(spec: PackSpec, tr: PackTranslation) -> list[str]:
             ("clarify", item.id in clarified, t.clarify is not None),
             ("simple", item.text_simple_tr is not None, t.simple is not None),
             ("proxy", item.text_proxy_tr is not None, t.proxy is not None),
+            ("told", item.text_told_tr is not None, t.told is not None),
+            ("told_proxy", item.text_told_proxy_tr is not None, t.told_proxy is not None),
         ):
             if has_tr != has_t:
                 problems.append(f"{iw}: {name} {'missing' if has_tr else 'not in the Turkish pack'}")
@@ -270,6 +276,10 @@ def localize(pack: CompiledPack, translations: list[PackTranslation], language: 
             clips[f"item:{item_id}:variant:{n}"] = localized_clip(variant, language)
         if t.proxy:
             clips[f"item:{item_id}:proxy"] = localized_clip(t.proxy, language)
+        if t.told:
+            clips[f"item:{item_id}:told"] = localized_clip(t.told, language)
+        if t.told_proxy:
+            clips[f"item:{item_id}:told_proxy"] = localized_clip(t.told_proxy, language)
         for code in (o.code for o in pack.items[item_id].options):
             clips[f"item:{item_id}:option:{code}"] = localized_clip(t.options[code], language)
         if t.clarify:

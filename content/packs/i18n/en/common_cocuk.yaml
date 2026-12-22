@@ -4,10 +4,12 @@
 # only; no translated text changed.
 # Re-pinned to pack revision 29 (owner decision 130, 2026-12-22): the Turkish pack gained a staff-only line
 # (staff_note_tr, never translated) only; no translated text changed.
+# Re-pinned to pack revision 33 (DRAFT, pending the owner's sign-off; decisions 151 and 152, 2026-12-22): the `told`/`told_proxy` lines (decision 152)
+# and any new item of this revision are drafts awaiting sign-off; no other translated text changed.
 translation_version: 1
 pack_id: common_cocuk
 language: en
-source_sha256: 255dbcc8adca82e876e14f528598cce90b421818c3cbcbb1f06d2edb91f4159d
+source_sha256: b342895955fe313a4884f6d415f77cdbf8c39483c2ef2fdf47f6704feaf56a56
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-19"}
 sections:
@@ -94,23 +96,28 @@ items:
   severe_bleeding:
     label: Bleeding that does not stop
     text: Right now, is there bleeding anywhere on your child's body that will not stop?
+    told: "You said that right now your child is bleeding somewhere on their body and it will not stop. Is that right?"
     why: We ask this about every child, so that we do not miss anything urgent.
     clarify: Is any part of your child's body bleeding right now and not stopping?
   child_lethargy:
     label: Very sleepy, hard to wake
     text: Is your child much sleepier and floppier than usual, or is it hard to wake them?
+    told: "You said your child is much sleepier and floppier than usual, or is hard to wake up. Is that right?"
     why: We ask this about every child, so that we do not miss anything urgent.
   child_breathing_difficulty:
     label: Trouble breathing
     text: Is your child struggling to breathe, or does the skin between the ribs pull in with each breath?
+    told: "You said your child has trouble breathing, or the skin between the ribs pulls in with each breath. Is that right?"
     why: We ask this about every child, so that we do not miss anything urgent.
   child_dehydration:
     label: Signs of not having enough fluid
     text: Is your child weeing much less than usual, or is their mouth very dry with no tears when crying?
+    told: "You said your child is weeing much less than usual, or their mouth is very dry and no tears come when they cry. Is that right?"
     why: We ask this about every child, so that we do not miss anything urgent.
   child_seizure:
     label: Fit (stiffening or shaking)
     text: During this illness, has your child had a fit, with stiffening or shaking and not responding?
+    told: "You said that during this illness your child had a fit with loss of consciousness and stiffening or shaking. Is that right?"
     why: We ask this about every child, so that we do not miss anything urgent.
   child_stiff_neck:
     label: Fever with a stiff neck

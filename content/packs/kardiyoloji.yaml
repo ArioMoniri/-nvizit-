@@ -15,7 +15,7 @@
 dsl_version: 2
 kind: department
 pack_id: kardiyoloji
-version: "0.1.11"
+version: "0.1.12"
 department: {code: kardiyoloji, name_tr: "Kardiyoloji"}
 # Revision 11 (ddx-depth): the chest-pain discriminators are the common pack ddx_chest_pain.
 includes: [common, ddx_chest_pain, ddx_headache, ddx_abdominal_pain]
@@ -61,6 +61,9 @@ items:
     section: warning_signs
     label_tr: "Dinlenirken 20 dakikadan uzun göğüs ağrısı"
     text_tr: "Göğüs ağrınız dinlenirken başladı ve 20 dakikadan uzun sürdü mü?"
+    # Pack revision 33 (owner decision 152, pending sign-off): the confirmation of a told "yes".
+    text_told_tr: "Göğüs ağrınızın dinlenirken başladığını ve 20 dakikadan uzun sürdüğünü söylediniz. Doğru anladım mı?"
+    text_told_proxy_tr: "Hastanın göğüs ağrısının dinlenirken başladığını ve 20 dakikadan uzun sürdüğünü söylediniz. Doğru anladım mı?"
     help_tr: "Otururken ya da yatarken başlayıp bir türlü geçmeyen bir ağrıyı düşünün."
   # Revision 9 (round-4 A1): the combined sweat-or-breath item is split; both halves are RED as before.
   - id: cp_cold_sweat
@@ -71,6 +74,9 @@ items:
     section: warning_signs
     label_tr: "Göğüs ağrısıyla soğuk ter"
     text_tr: "Göğüs ağrınızla birlikte soğuk soğuk terlediğiniz oldu mu?"
+    # Pack revision 33 (owner decision 152, pending sign-off): the confirmation of a told "yes".
+    text_told_tr: "Göğüs ağrınızla birlikte soğuk soğuk terlediğinizi söylediniz. Doğru anladım mı?"
+    text_told_proxy_tr: "Hastanın göğüs ağrısıyla birlikte soğuk soğuk terlediğini söylediniz. Doğru anladım mı?"
   # Revision 10 (round-8 F1): no longer a red flag on its own. Still T0 and asked directly (a RED rule
   # reads it): RED only with rest pain, pain now, a crescendo pattern or breathlessness that does not
   # ease with rest (r_cp_breathless, r_cp_breathless_rest); breathlessness that eases with rest is
@@ -108,6 +114,9 @@ items:
     section: warning_signs
     label_tr: "Bayılma"
     text_tr: "Son günlerde bayıldığınız ya da kısa bir süre kendinizden geçtiğiniz oldu mu?"
+    # Pack revision 33 (owner decision 152, pending sign-off): the confirmation of a told "yes".
+    text_told_tr: "Son günlerde bayıldığınızı ya da kısa bir süre kendinizden geçtiğinizi söylediniz. Doğru anladım mı?"
+    text_told_proxy_tr: "Hastanın son günlerde bayıldığını ya da kısa bir süre kendinden geçtiğini söylediniz. Doğru anladım mı?"
   - id: cp_trigger
     kind: single_choice
     tier: T1
@@ -449,6 +458,10 @@ tier_overrides:
   - {item: chest_pain_present, tier: T0, ask_always: true}
   # Revision 11, shorten the core: smoking is asked in cardiology (doctor_completes elsewhere).
   - {item: smoking, tier: T1, doctor_completes: false}
+  # Pack revision 33 (owner decision 151, DRAFT pending sign-off): the family history (soygeçmiş) is asked
+  # here, in its signed wording and order (common `doctor_completes` elsewhere).
+  - {item: family_history, tier: T1, doctor_completes: false}
+  - {item: family_history_detail, tier: T1, doctor_completes: false}
 protected:
   # Pack revision 15 (sign-off item 3): exertional chest pain relieved by rest: radiation and duration
   # are never cut (confirmed answers only).

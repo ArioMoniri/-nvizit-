@@ -7,10 +7,12 @@
 # a child's dehydration, lethargy, breathing or seizure red flag left unknown is YELLOW `y_child_red_flag_unknown`.
 # Pack revision 29 (clinical owner approval of 2026-12-22, decision 130, sim review r29 S2; clinician role):
 # the YELLOW rule `y_child_red_flag_unknown` names the unanswered red flags to the staff ("Yanıtlanmadı: {yanitlar}").
+# Pack revision 33 (DRAFT, pending the owner's sign-off, decision 152, 2026-12-22): the told red flags get a
+# confirmation wording (`text_told_tr`, `text_told_proxy_tr`); no rule, threshold or signed question changed.
 dsl_version: 2
 kind: common
 pack_id: common_cocuk
-version: "0.1.7"
+version: "0.1.8"
 sections:
   - {id: complaint, title_tr: "Çocuğunuzun şikâyeti"}
   - {id: history, title_tr: "Çocuğunuzun sağlık bilgileri"}
@@ -174,6 +176,8 @@ items:
     section: warning_signs
     label_tr: "Durmayan kanama"
     text_tr: "Şu anda çocuğunuzun vücudunun herhangi bir yerinde durmayan bir kanama var mı?"
+    # Pack revision 33 (owner decision 152, pending sign-off): the confirmation of a told "yes".
+    text_told_tr: "Şu anda çocuğunuzun vücudunun bir yerinde durmayan bir kanama olduğunu söylediniz. Doğru anladım mı?"
     why_tr: "Bu soruyu her çocuk için soruyoruz, acil bir durumu kaçırmamak için."
   - id: child_lethargy
     kind: yes_no
@@ -182,6 +186,8 @@ items:
     section: warning_signs
     label_tr: "Aşırı uykulu, uyandırılması zor"
     text_tr: "Çocuğunuz her zamankinden çok daha uykulu ve gevşek mi, ya da onu uyandırmakta zorlanıyor musunuz?"
+    # Pack revision 33 (owner decision 152, pending sign-off): the confirmation of a told "yes".
+    text_told_tr: "Çocuğunuzun her zamankinden çok daha uykulu ve gevşek olduğunu ya da onu uyandırmakta zorlandığınızı söylediniz. Doğru anladım mı?"
     why_tr: "Bu soruyu her çocuk için soruyoruz, acil bir durumu kaçırmamak için."
   - id: child_breathing_difficulty
     kind: yes_no
@@ -190,6 +196,8 @@ items:
     section: warning_signs
     label_tr: "Nefes almada zorluk"
     text_tr: "Çocuğunuz nefes almakta zorlanıyor mu, ya da nefes alırken kaburgaların arası içeri çekiliyor mu?"
+    # Pack revision 33 (owner decision 152, pending sign-off): the confirmation of a told "yes".
+    text_told_tr: "Çocuğunuzun nefes almakta zorlandığını ya da nefes alırken kaburgalarının arasının içeri çekildiğini söylediniz. Doğru anladım mı?"
     why_tr: "Bu soruyu her çocuk için soruyoruz, acil bir durumu kaçırmamak için."
   - id: child_dehydration
     kind: yes_no
@@ -198,6 +206,8 @@ items:
     section: warning_signs
     label_tr: "Sıvı kaybı belirtileri"
     text_tr: "Çocuğunuz her zamankinden çok daha az çiş yapıyor mu, ya da ağzı çok kuru ve ağlarken gözyaşı gelmiyor mu?"
+    # Pack revision 33 (owner decision 152, pending sign-off): the confirmation of a told "yes".
+    text_told_tr: "Çocuğunuzun her zamankinden çok daha az çiş yaptığını ya da ağzının çok kuru olduğunu ve ağlarken gözyaşı gelmediğini söylediniz. Doğru anladım mı?"
     why_tr: "Bu soruyu her çocuk için soruyoruz, acil bir durumu kaçırmamak için."
   - id: child_seizure
     kind: yes_no
@@ -206,6 +216,8 @@ items:
     section: warning_signs
     label_tr: "Nöbet (kasılma veya titreme)"
     text_tr: "Bu hastalık sırasında çocuğunuzda bilinç kaybıyla birlikte kasılma ya da titreme nöbeti oldu mu?"
+    # Pack revision 33 (owner decision 152, pending sign-off): the confirmation of a told "yes".
+    text_told_tr: "Bu hastalık sırasında çocuğunuzda bilinç kaybıyla birlikte kasılma ya da titreme nöbeti olduğunu söylediniz. Doğru anladım mı?"
     why_tr: "Bu soruyu her çocuk için soruyoruz, acil bir durumu kaçırmamak için."
   # Revision 9 (round-4 A3, A4): child meningism and non-blanching rash, RED; an unknown answer is
   # YELLOW (y_child_red_flag_unknown). No glass-test help text.

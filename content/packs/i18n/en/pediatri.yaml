@@ -1,9 +1,11 @@
 # Translation (en) of pediatri.yaml, drafted by an AI for pack revision 11 and signed off by Vivax Teknoloji on
 # 2026-12-12 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Re-pinned to pack revision 33 (DRAFT, pending the owner's sign-off, 2026-12-22): new lines of this revision are
+# drafts awaiting sign-off; no other translated text changed.
 translation_version: 1
 pack_id: pediatri
 language: en
-source_sha256: da3b2ae70785cf3dd59ef2e813450cf79110438baa2ade5f0251561f68beef2a
+source_sha256: 704b8ce8cdc9715ea4ac67b3a54cc1d34be32e61058312da43dcd4943636c87f
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
 department_name: Paediatrics (Child Health)
@@ -15,6 +17,7 @@ modules:
   ear: Ear pain
   fever_detail: Fever
   antipyretic_detail: Fever medicine given
+  child_testis: "Testicle pain"
 items:
   ear_pain:
     label: Ear pain
@@ -60,3 +63,23 @@ items:
       tam: Yes, all of them
       eksik: Some are missing
       bilmiyorum: I do not know
+  child_face_swelling:
+    label: "Sudden swelling of the face, lips or tongue"
+    text: "Does your child have swelling of the face, lips or tongue that started suddenly?"
+    told: "You said your child has swelling of the face, lips or tongue that started suddenly. Is that right?"
+  child_colour:
+    label: "Very pale or mottled skin, blue lips"
+    text: "Is your child's skin very pale or mottled, or have their lips turned blue?"
+    told: "You said your child's skin is very pale or mottled, or their lips have turned blue. Is that right?"
+  child_green_vomit:
+    label: "Green vomit"
+    text: "Is your child vomiting green?"
+    told: "You said your child is vomiting green. Is that right?"
+  child_testicular_pain:
+    label: "Sudden severe pain in a testicle"
+    text: "Does your child have severe pain in one testicle that started suddenly?"
+    told: "You said your child has severe pain in one testicle that started suddenly. Is that right?"
+  child_ingestion:
+    label: "Swallowed a medicine, chemical or button battery"
+    text: "Could your child have swallowed a medicine, a chemical or a button battery?"
+    told: "You said your child may have swallowed a medicine, a chemical or a button battery. Is that right?"

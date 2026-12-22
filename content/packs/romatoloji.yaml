@@ -1,8 +1,10 @@
 # All wording and every numeric value require clinical sign-off before the pilot (see README.md).
+# Pack revision 33 (DRAFT, pending the owner's sign-off, owner decision 155, 2026-12-22): the red-flag audit's must-add
+# items (new wording, rules and told-flag cues; reused signed items), drafted and not yet signed.
 dsl_version: 2
 kind: department
 pack_id: romatoloji
-version: "0.1.1"
+version: "0.1.2"
 department: {code: romatoloji, name_tr: "Romatoloji"}
 includes: [common, common_genel, ddx_chest_pain, ddx_headache, ddx_abdominal_pain]
 budget:
@@ -21,3 +23,36 @@ triage_texts:
   GREEN: "Çok teşekkür ederiz, hepsi bu kadar. Lütfen sıranızı bekleyin, sizi çağıracağız."
   YELLOW: "Çok teşekkür ederiz, hepsi bu kadar. Lütfen sıranızı bekleyin, sizi çağıracağız."
   RED: "Lütfen hemen görevliye haber verin. Size hemen yardımcı olacağız."
+items:
+  # Pack revision 33 (DRAFT, pending the owner's sign-off; owner decision 155, red-flag audit must-add).
+  - id: gca_visual
+    kind: yes_no
+    tier: T0
+    red_flag: true
+    module: ha_ddx_over_50
+    section: warning_signs
+    label_tr: "Baş ağrısıyla görme bozukluğu (50 yaş ve üstü)"
+    text_tr: "Son günlerde bir ya da iki gözünüzde bulanık görme, çift görme ya da gelip geçen görme kaybı oldu mu?"
+    text_proxy_tr: "Son günlerde hastanın bir ya da iki gözünde bulanık görme, çift görme ya da gelip geçen görme kaybı oldu mu?"
+    # Pack revision 33 (owner decision 152, pending sign-off): the confirmation of a told "yes".
+    text_told_tr: "Son günlerde bir ya da iki gözünüzde bulanık görme, çift görme ya da gelip geçen görme kaybı olduğunu söylediniz. Doğru anladım mı?"
+    text_told_proxy_tr: "Son günlerde hastanın bir ya da iki gözünde bulanık görme, çift görme ya da gelip geçen görme kaybı olduğunu söylediniz. Doğru anladım mı?"
+red_scripts:
+  # Pack revision 33 (DRAFT, pending the owner's sign-off; owner decision 155, red-flag audit must-add).
+  - id: s_red_romatoloji
+    text_tr: "Görevliye haber verildi. Birisi hemen yanınıza gelecek. Bu arada oturup dinlenin."
+red_rules:
+  # Pack revision 33 (DRAFT, pending the owner's sign-off; owner decision 155, red-flag audit must-add).
+  - id: r_gca_visual
+    when: {item: gca_visual, eq: "yes"}
+    script_id: s_red_romatoloji
+precedence:
+  # Pack revision 33 (DRAFT, pending the owner's sign-off; owner decision 155, red-flag audit must-add).
+  - {before: gca_visual, after: severe_bleeding, unless_told: [severe_bleeding]}
+yellow_rules:
+  # Pack revision 33 (DRAFT, pending the owner's sign-off; owner decision 155, red-flag audit must-add).
+  - id: y_red_flag_unknown
+    staff_note_tr: "Yanıtlanmadı: {yanitlar}"
+    when:
+      any:
+        - {item: gca_visual, eq: "unknown"}

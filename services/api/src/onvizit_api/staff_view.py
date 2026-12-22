@@ -13,6 +13,7 @@ import re
 from collections.abc import Iterable, Mapping
 from typing import TYPE_CHECKING, Any
 
+from onvizit_protocols import declined
 from onvizit_protocols import medicine_clarify as mc
 from onvizit_protocols.answer_support import fold
 from onvizit_protocols.decision_model import alert_cues, alert_rows, match_alerts
@@ -1111,6 +1112,12 @@ async def handoff(
     told_values = told_for_lines(to_plain(get(state, "pending_confirmations")) or [])
     notes = staff_notes(pack, answers, rules_fired, level, bleeding, told_values) if pack is not None else []
     notes += await medicine_prompts(svc, db, stored, told, answers, label)
+    if any(
+        e.type == "finish_early_requested" and (e.payload or {}).get("reason") == declined.REASON
+        for e in loaded.events
+    ):
+        # Pack revision 33 (DRAFT, pending sign-off; on-site sim item 6): the gentle path was taken.
+        notes.append({"code": "staff_line", "text_tr": declined.STAFF_LINE_TR})
 
     def missing(item_id: str) -> dict[str, Any] | None:
         # S3: on a RED, age and sex the booth did not ask are named for staff to ask.

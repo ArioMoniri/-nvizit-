@@ -2,10 +2,13 @@
 # 2026-12-15 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 # Re-pinned to pack revision 29 (owner decision 130, 2026-12-22): the Turkish pack gained a staff-only line
 # (staff_note_tr, never translated) only; no translated text changed.
+# Re-pinned to pack revision 33 (DRAFT, pending the owner's sign-off; decisions 151 and 152, 2026-12-22): the `told`/`told_proxy` lines (decision 152)
+# and any new item of this revision are drafts awaiting sign-off; no other translated text changed.
+# Revision 33 also adds the red-flag audit's must-add items here (owner decision 155), drafts awaiting sign-off.
 translation_version: 1
 pack_id: dermatoloji
 language: en
-source_sha256: 0b9565576dfa605d061ac05a08f75722a5c704e233fc23e7b3d1f68663be148c
+source_sha256: fc9fa31b2f429e395c01dd3ffe825135d7e8b5f82a6b3ab8aa3b3d8d8683fb46
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-15"}
 department_name: Dermatology (Skin)
@@ -17,6 +20,8 @@ items:
   rash_with_mouth_eye_sores:
     label: Rash with sores in the mouth or eyes
     text: Along with the rash on your skin, do you have sores or blisters in your mouth, eyes or private parts?
+    told: "You said that with your skin rash you have sores or blisters in your mouth, eyes or genital area. Is that right?"
+    told_proxy: "You said that with the patient's skin rash they have sores or blisters in the mouth, eyes or genital area. Is that right?"
   rash_fever_widespread:
     label: Fever with a widespread rash
     text: Do you have a fever together with a rash that has spread over many parts of your body?
@@ -82,5 +87,11 @@ items:
     label: Eczema, asthma or hay fever in yourself or the family
     text: Do you or anyone in your family have eczema, asthma or hay fever?
     help: Hay fever is also called a spring allergy.
+  skin_spreading_painful:
+    label: "Fast-spreading, very painful redness"
+    text: "Do you have redness or swelling of the skin that is spreading fast and is very painful?"
+    proxy: "Does the patient have redness or swelling of the skin that is spreading fast and is very painful?"
+    told: "You said you have redness or swelling of the skin that is spreading fast and is very painful. Is that right?"
+    told_proxy: "You said the patient has redness or swelling of the skin that is spreading fast and is very painful. Is that right?"
 red_scripts:
   s_red_dermatoloji: A staff member has been informed. Someone will come to you straight away. Please sit and rest in the meantime.

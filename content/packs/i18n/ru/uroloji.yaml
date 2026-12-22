@@ -4,10 +4,13 @@
 # no translated text changed.
 # Re-pinned to pack revision 29 (owner decision 130, 2026-12-22): the Turkish pack gained a staff-only line
 # (staff_note_tr, never translated) only; no translated text changed.
+# Re-pinned to pack revision 33 (DRAFT, pending the owner's sign-off; decisions 151 and 152, 2026-12-22): the `told`/`told_proxy` lines (decision 152)
+# and any new item of this revision are drafts awaiting sign-off; no other translated text changed.
+# Revision 33 also adds the red-flag audit's must-add items here (owner decision 155), drafts awaiting sign-off.
 translation_version: 1
 pack_id: uroloji
 language: ru
-source_sha256: 3eac32adfb209f93176284b332832deadd76345633e86e0e8eaf50efb6eedd18
+source_sha256: b1938bb29b028a30dc54e32f1f81dd7a116375d98d2bbbfa909167fce75e5b5b
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-19"}
 department_name: Урология
@@ -22,9 +25,13 @@ items:
   urinary_retention:
     label: Не получается помочиться
     text: Вам сейчас нужно помочиться, но совсем не получается?
+    told: "Вы сказали, что сейчас совсем не можете помочиться, хотя хотите. Это так?"
+    told_proxy: "Вы сказали, что пациент сейчас совсем не может помочиться, хотя хочет. Это так?"
   sudden_testicular_pain:
     label: Внезапная боль в яичке
     text: Есть ли у Вас сильная боль в одном из яичек, которая началась внезапно?
+    told: "Вы сказали, что у Вас внезапно началась сильная боль в одном яичке. Это так?"
+    told_proxy: "Вы сказали, что у пациента внезапно началась сильная боль в одном яичке. Это так?"
   fever_present:
     label: Температура
     text: "Есть ли у Вас температура, или была ли она в последние дни?"
@@ -45,6 +52,7 @@ items:
     label: "Спутанность или сильная сонливость при температуре"
     text: "Вместе с температурой у Вас была спутанность сознания или сильная сонливость?"
     proxy: "Вместе с температурой у пациента была спутанность сознания или сильная сонливость?"
+    told: "Вы сказали, что вместе с температурой у Вас была спутанность или сильная сонливость. Это так?"
   uro_faint_standing:
     label: "Обморок или головокружение при вставании"
     text: "Когда Вы встаёте, Вы теряете сознание или у Вас кружится голова?"
@@ -54,5 +62,11 @@ items:
   uro_low_urine:
     label: "Очень мало мочи"
     text: "За последние сутки Вы мочитесь намного меньше обычного?"
+  priapism:
+    label: "Болезненная эрекция, которая не проходит"
+    text: "Есть ли у Вас болезненная эрекция, которая длится больше четырёх часов и не проходит?"
+    proxy: "Есть ли у пациента болезненная эрекция, которая длится больше четырёх часов и не проходит?"
+    told: "Вы сказали, что у Вас болезненная эрекция, которая длится больше четырёх часов и не проходит. Это так?"
+    told_proxy: "Вы сказали, что у пациента болезненная эрекция, которая длится больше четырёх часов и не проходит. Это так?"
 red_scripts:
   s_red_uroloji: Сотруднику уже сообщили. К Вам сейчас же подойдут. А пока сядьте и отдохните.

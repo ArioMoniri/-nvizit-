@@ -2,10 +2,13 @@
 # 2026-12-15 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 # Re-pinned to pack revision 29 (owner decision 130, 2026-12-22): the Turkish pack gained a staff-only line
 # (staff_note_tr, never translated) only; no translated text changed.
+# Re-pinned to pack revision 33 (DRAFT, pending the owner's sign-off; decisions 151 and 152, 2026-12-22): the `told`/`told_proxy` lines (decision 152)
+# and any new item of this revision are drafts awaiting sign-off; no other translated text changed.
+# Revision 33 also adds the red-flag audit's must-add items here (owner decision 155), drafts awaiting sign-off.
 translation_version: 1
 pack_id: kulak_burun_bogaz
 language: ar
-source_sha256: e6bd00dbc2acf96ecd96db8e291be96099c3818515540b0959b387715651a631
+source_sha256: da500257745b2bf6d3757fbaa097dd05bcbd1449775991be50843338a6e39952
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-15"}
 department_name: الأنف والأذن والحنجرة
@@ -17,9 +20,13 @@ items:
   breathing_difficulty_noisy:
     label: صعوبة في التنفس أو صوت صفير
     text: هل تجدون صعوبة في التنفس، أو يصدر صوت يشبه الصفير عند الشهيق؟
+    told: "ذكرتم أنكم تجدون صعوبة في التنفس، أو يصدر صوت يشبه الصفير عند التنفس. هل هذا صحيح؟"
+    told_proxy: "ذكرتم أن المريض يجد صعوبة في التنفس، أو يصدر صوت يشبه الصفير عند تنفسه. هل هذا صحيح؟"
   cannot_swallow_saliva:
     label: عدم القدرة على بلع اللعاب
     text: هل تجدون صعوبة في بلع لعابكم، أو يسيل من فمكم؟
+    told: "ذكرتم أنكم تجدون صعوبة في بلع اللعاب، أو أنه يسيل من فمكم. هل هذا صحيح؟"
+    told_proxy: "ذكرتم أن المريض يجد صعوبة في بلع لعابه، أو أنه يسيل من فمه. هل هذا صحيح؟"
   voice_change:
     label: بحّة أو تغيّر في الصوت
     text: في الأيام الأخيرة، هل أصبح صوتكم مبحوحًا أو تغيّر؟
@@ -36,5 +43,11 @@ items:
       "no": لا، لم أتناول
       better: نعم، وأنا أتحسّن
       not_better: نعم، لكن الشكوى لم تزُل
+  sudden_hearing_loss:
+    label: "فقدان مفاجئ للسمع"
+    text: "هل فقدتم السمع فجأة في أذن واحدة أو في الأذنين خلال الثلاثين يومًا الأخيرة؟"
+    proxy: "هل فقد المريض السمع فجأة في أذن واحدة أو في الأذنين خلال الثلاثين يومًا الأخيرة؟"
+    told: "ذكرتم أنكم فقدتم السمع فجأة في أذن واحدة أو في الأذنين خلال الثلاثين يومًا الأخيرة. هل هذا صحيح؟"
+    told_proxy: "ذكرتم أن المريض فقد السمع فجأة في أذن واحدة أو في الأذنين خلال الثلاثين يومًا الأخيرة. هل هذا صحيح؟"
 red_scripts:
   s_red_kulak_burun_bogaz: تم إبلاغ أحد الموظفين. سيأتي إليكم أحد على الفور. يُرجى الجلوس والاستراحة في هذه الأثناء.

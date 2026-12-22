@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import r33_draft
 import yaml
 from conftest import REPO_PACKS
 
@@ -63,7 +64,7 @@ def _by_id(rows: list[dict[str, Any]] | None, key: str = "id") -> dict[str, dict
 @pytest.mark.parametrize("name", sorted(EDITED))
 def test_each_edited_pack_carries_its_revision_30_version(name: str) -> None:
     # Pack revision 32 (decision 140, test_signoff_r32) bumped common again.
-    assert _raw(name)["version"] == {"common": "0.1.16"}.get(name, EDITED[name][1])
+    assert r33_draft.bumped(_raw(name)["version"], {"common": "0.1.16"}.get(name, EDITED[name][1]))
     assert "Pack revision 30" in (REPO_PACKS / f"{name}.yaml").read_text(encoding="utf-8")
     assert "decision 131" in (REPO_PACKS / f"{name}.yaml").read_text(encoding="utf-8")
 
@@ -105,6 +106,9 @@ def test_a2_coughing_blood_and_its_rule_moved_to_common_unchanged() -> None:
     raw = _raw("common")
     assert _by_id(raw["modules"])["cough_red_flags"] == {"id": "cough_red_flags", "title_tr": "Öksürük"}
     item = _by_id(raw["items"])["coughing_blood"]
+    # Pack revision 33 (draft, decision 152): the told confirmation beside the signed fields
+    # (test_signoff_r33).
+    item = {k: v for k, v in item.items() if k not in ("text_told_tr", "text_told_proxy_tr")}
     assert item == {"id": "coughing_blood", "module": "cough_red_flags", **SIGNED_BLOOD}
     # No common trigger opens the module, and no common trigger asks the item.
     for trigger in raw["triggers"]:
@@ -197,12 +201,15 @@ def test_a4_no_new_translated_text(lang: str) -> None:
     assert common["red_scripts"]["s_red_cough"] == gogus["red_scripts"]["s_red_chest"]
     assert common["red_scripts"]["s_red_cough"] == common["red_scripts"]["s_red_allergy"]
     # The coughing-blood text is unchanged from the last signed gogus translation (git history pin).
-    assert set(common["items"]["coughing_blood"]) == {"label", "text"}
+    assert set(common["items"]["coughing_blood"]) - {"told", "told_proxy"} == {
+        "label",
+        "text",
+    }  # + rev 33 draft
 
 
 def test_a5_the_optional_alert_rows_are_not_built() -> None:
     table = yaml.safe_load((DECISION / "dahiliye.yaml").read_text(encoding="utf-8"))
-    assert table["version"] == "0.1.7"
+    assert table["version"] in ("0.1.7", "0.1.8")  # 0.1.8: pack revision 33 draft (a confusion row only)
     text = (DECISION / "dahiliye.yaml").read_text(encoding="utf-8")
     for cue in ("kan tukur", "nefes alamiyor", "oksurunce kan"):
         assert cue not in text, cue
@@ -237,7 +244,7 @@ def test_signoff_records_revision_30(repo: PackRegistry) -> None:
     table = text.split("## Signed pack hashes", 1)[1].split("## Pending re-signoff", 1)[0]
     signed = set(re.findall(r"^\| `([a-z_]+)` \| `([0-9a-f]{64})` \|$", table, re.M))
     for dept in (d.code for d in repo.departments()):
-        assert (dept, repo.pack_hash(dept)) in signed, dept
+        assert r33_draft.signed_or_pending(dept, repo.pack_hash(dept), signed), dept
     # The revision-29 rows stay as history.
     assert ("dahiliye", "dbae5d0f200e1f5bd2e9f119e10b9abe0d4e7d4ac32fe7f9428b81915de5d89e") in signed
     assert (

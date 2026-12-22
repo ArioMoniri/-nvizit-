@@ -2,10 +2,13 @@
 # 2026-12-18 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 # Re-pinned to pack revision 29 (owner decision 130, 2026-12-22): the Turkish pack gained a staff-only line
 # (staff_note_tr, never translated) only; no translated text changed.
+# Re-pinned to pack revision 33 (DRAFT, pending the owner's sign-off; decisions 151 and 152, 2026-12-22): the `told`/`told_proxy` lines (decision 152)
+# and any new item of this revision are drafts awaiting sign-off; no other translated text changed.
+# Revision 33 also adds the red-flag audit's must-add items here (owner decision 155), drafts awaiting sign-off.
 translation_version: 1
 pack_id: endokrinoloji
 language: ru
-source_sha256: 56bd04a0f67ef9628584a17a2ced25cf5306500e341f4cc94da7db6495b7c1cd
+source_sha256: 815e6754bf81352115a64b8d7e984bc1ae84172f2f7a652e8564201bbffec8d3
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-18"}
 department_name: Эндокринология и метаболизм
@@ -15,6 +18,7 @@ triage_texts:
   RED: Пожалуйста, сразу сообщите сотруднику. Мы сразу Вам поможем.
 modules:
   hyperglycaemia: Признаки, связанные с сахаром
+  hypo: "Низкий сахар"
 items:
   polyuria:
     label: Частое мочеиспускание
@@ -29,6 +33,8 @@ items:
     label: Сильная сонливость или спутанность
     text: В последние дни Вы чувствовали сильную сонливость или спутанность мыслей?
     proxy: "В последние дни у пациента была сильная сонливость или спутанность мыслей?"
+    told: "Вы сказали, что в последние дни чувствовали сильную сонливость или спутанность мыслей. Это так?"
+    told_proxy: "Вы сказали, что в последние дни у пациента была сильная сонливость или спутанность мыслей. Это так?"
     simple: В последние дни Вы были очень сонливы или путали, что делаете и где находитесь?
     clarify: Вы чувствуете спутанность или Вам очень трудно не засыпать?
   dka_vomiting:
@@ -43,5 +49,11 @@ items:
   polyphagia:
     label: Повышенный аппетит
     text: В последнее время Вы едите намного больше обычного?
+  hypo_now:
+    label: "Признаки низкого сахара сейчас"
+    text: "Чувствуете ли Вы сейчас, что сахар упал: дрожь, холодный пот или головокружение?"
+    proxy: "Чувствует ли пациент сейчас, что сахар упал: дрожь, холодный пот или головокружение?"
+    told: "Вы сказали, что сейчас чувствуете, что сахар упал: дрожь, холодный пот или головокружение. Это так?"
+    told_proxy: "Вы сказали, что пациент сейчас чувствует, что сахар упал: дрожь, холодный пот или головокружение. Это так?"
 red_scripts:
   s_red_endokrinoloji: Сотруднику уже сообщили. К Вам сейчас же подойдут. А пока сядьте и отдохните.

@@ -4,10 +4,13 @@
 # (staff_note_tr, never translated) only; no translated text changed.
 # Re-pinned to pack revision 30 (owner decision 131, 2026-12-22): `cough_present` and the module title `cough_told`
 # copied from gogus_hastaliklari with their signed translations; no new translated text.
+# Re-pinned to pack revision 33 (DRAFT, pending the owner's sign-off; decisions 151 and 152, 2026-12-22): the `told`/`told_proxy` lines (decision 152)
+# and any new item of this revision are drafts awaiting sign-off; no other translated text changed.
+# Revision 33 also adds the red-flag audit's must-add items here (owner decision 155), drafts awaiting sign-off.
 translation_version: 1
 pack_id: dahiliye
 language: ru
-source_sha256: 62fb4c1d0cd86ea18dfc41fe2c75c0e62640235f6d1b80152a62a67762a43a87
+source_sha256: daa438f952c9455cc599a631f5379739763c7b565dea58f6a3d8c4c384fa29a1
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-19"}
 department_name: Терапия (внутренние болезни)
@@ -28,6 +31,8 @@ items:
   blood_vomit_stool:
     label: Кровь в рвоте / кровь в стуле или чёрный как дёготь (чёрный) стул
     text: Замечали ли Вы кровь в рвоте, или кровь либо чёрный как дёготь цвет стула?
+    told: "Вы сказали, что видели кровь в рвоте или кровь либо чёрный цвет кала. Это так?"
+    told_proxy: "Вы сказали, что у пациента была кровь в рвоте или кровь либо чёрный цвет кала. Это так?"
     clarify: Была ли кровь при рвоте, или Вы видели в туалете кровь или совсем чёрный стул?
     simple: Была ли кровь при рвоте, или Вы видели в туалете кровь или совсем чёрный кал?
   cough_present:
@@ -48,9 +53,13 @@ items:
     label: "Очень мало мочи"
     text: "За последние сутки Вы мочитесь намного меньше обычного?"
     proxy: "За последние сутки пациент мочится намного меньше обычного?"
+    told: "Вы сказали, что за последние сутки мочились намного меньше обычного. Это так?"
+    told_proxy: "Вы сказали, что за последние сутки пациент мочился намного меньше обычного. Это так?"
   abd_sudden_severe:
     label: Внезапная и очень сильная боль в животе
     text: Боль в животе началась внезапно и она очень сильная?
+    told: "Вы сказали, что боль в животе началась внезапно и она очень сильная. Это так?"
+    told_proxy: "Вы сказали, что боль в животе у пациента началась внезапно и она очень сильная. Это так?"
     clarify: Боль в животе началась внезапно и она очень сильная?
   digestive_symptoms:
     label: Жалобы со стороны желудка и кишечника
@@ -87,6 +96,8 @@ items:
     label: Сильная сонливость или спутанность
     text: В последние дни Вы чувствовали сильную сонливость или спутанность мыслей?
     proxy: "В последние дни у пациента была сильная сонливость или спутанность мыслей?"
+    told: "Вы сказали, что в последние дни чувствовали сильную сонливость или спутанность мыслей. Это так?"
+    told_proxy: "Вы сказали, что в последние дни у пациента была сильная сонливость или спутанность мыслей. Это так?"
     simple: В последние дни Вы были очень сонливы или путали, что делаете и где находитесь?
     clarify: Вы чувствуете спутанность или Вам очень трудно не засыпать?
   dka_vomiting:

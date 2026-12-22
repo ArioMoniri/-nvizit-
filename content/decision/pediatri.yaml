@@ -6,8 +6,10 @@
 # docs/review/clinical-signoff-r3-2026-12-11.md; see below).
 # Signed (status: signed) on 2026-12-11 by the clinician, recorded by Vivax Teknoloji on the clinical
 # owner's instruction (content/packs/SIGNOFF.md, revision 7). No prior, likelihood, cue or rule changed.
+# Table for pack revision 33 (DRAFT, pending the owner's sign-off, owner decision 155, 2026-12-22): the red-flag audit's must-add
+# items (new wording, rules and told-flag cues; reused signed items), drafted and not yet signed.
 department: pediatri
-version: "0.1.1"
+version: "0.1.2"
 status: signed
 signoff: {role: "clinician", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-11", revision: 7}
 sources:
@@ -62,6 +64,17 @@ alerts:
     items: [child_dehydration]
   - cues: ["cok kan kaybed", "kanama durmuyor", "durmayan kanama"]
     items: [severe_bleeding]
+  # Pack revision 33 (DRAFT, pending sign-off; owner decision 155): the red-flag audit's must-add items.
+  - cues: ["dudagi sisti", "yuzu sisti", "dili sisti", "gozleri sisti"]
+    items: [child_face_swelling]
+  - cues: ["bembeyaz", "alacali", "dudaklari mor", "rengi atti"]
+    items: [child_colour]
+  - cues: ["yesil kus", "safra kus"]
+    items: [child_green_vomit]
+  - cues: ["testisi agri", "yumurtasi agri", "torbasi sisti"]
+    items: [child_testicular_pain]
+  - cues: ["pil yuttu", "ilac icti", "ilac yuttu", "camasir suyu icti", "bir sey yuttu"]
+    items: [child_ingestion]
 likelihoods:
   child_fever:
     p_yes: {viral_uri: 0.7, gastroenteritis: 0.45, lower_respiratory: 0.75, otitis_pharyngitis: 0.7, serious_bacterial_infection: 0.95, routine_development: 0.02, febrile_seizure_neuro: 0.9}

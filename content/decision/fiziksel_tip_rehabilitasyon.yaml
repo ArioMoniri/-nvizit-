@@ -6,8 +6,10 @@
 # docs/review/clinical-signoff-r3-2026-12-11.md; see below).
 # Signed (status: signed) on 2026-12-11 by the clinician, recorded by Vivax Teknoloji on the clinical
 # owner's instruction (content/packs/SIGNOFF.md, revision 7). No prior, likelihood, cue or rule changed.
+# Table for pack revision 33 (DRAFT, pending the owner's sign-off, owner decision 155, 2026-12-22): the red-flag audit's must-add
+# items (new wording, rules and told-flag cues; reused signed items), drafted and not yet signed.
 department: fiziksel_tip_rehabilitasyon
-version: "0.1.1"
+version: "0.1.2"
 status: signed
 signoff: {role: "clinician", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-11", revision: 7}
 sources:
@@ -51,6 +53,9 @@ alerts:
     items: [self_harm_thoughts]
   - cues: ["cok kan kaybed", "kanama durmuyor", "durmayan kanama"]
     items: [severe_bleeding]
+  # Pack revision 33 (DRAFT, pending sign-off; owner decision 155): the red-flag audit's must-add items.
+  - cues: ["idrar kacir", "idrarimi tutam", "idrar yapam", "diskimi tutam", "tuvaletimi tutam", "eyer"]
+    items: [bladder_bowel_change]
 likelihoods:
   pain_present:
     p_yes: {mechanical_spine: 0.95, osteoarthritis: 0.95, soft_tissue_myofascial: 0.9, neuro_rehabilitation: 0.5, inflammatory_arthritis: 0.85, fibromyalgia: 0.95}

@@ -2,10 +2,13 @@
 # 2026-12-15 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 # Re-pinned to pack revision 29 (owner decision 130, 2026-12-22): the Turkish pack gained a staff-only line
 # (staff_note_tr, never translated) only; no translated text changed.
+# Re-pinned to pack revision 33 (DRAFT, pending the owner's sign-off; decisions 151 and 152, 2026-12-22): the `told`/`told_proxy` lines (decision 152)
+# and any new item of this revision are drafts awaiting sign-off; no other translated text changed.
+# Revision 33 also adds the red-flag audit's must-add items here (owner decision 155), drafts awaiting sign-off.
 translation_version: 1
 pack_id: noroloji
 language: en
-source_sha256: a98bd0aad1cf43aabc63c1ec94f9c428bd07f53fd8649ced5a1b45a1df08bbb9
+source_sha256: 48594a58616b1f4419e9d579834a6f73e8caff49a08ef808a49852d9ba03a231
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-15"}
 department_name: Neurology
@@ -19,14 +22,19 @@ modules:
   headache: Headache
   aura: Passing signs before the headache
   aura_contraception: Hormonal contraception
+  back_pain_screen: "Lower back pain"
 items:
   sudden_one_side_weakness:
     label: Sudden weakness or numbness on one side
     text: Have you suddenly had weakness or numbness on one side of your face, arm or leg?
+    told: "You said you suddenly had weakness or numbness on one side of your face, arm or leg. Is that right?"
+    told_proxy: "You said the patient suddenly had weakness or numbness on one side of the face, arm or leg. Is that right?"
     clarify: On one side of your body, for example in one arm, did you suddenly lose strength or feeling?
   sudden_speech_difficulty:
     label: Sudden trouble speaking
     text: Have you suddenly had trouble speaking or understanding what people say to you?
+    told: "You said you suddenly had trouble speaking or understanding what was said to you. Is that right?"
+    told_proxy: "You said the patient suddenly had trouble speaking or understanding what was said to them. Is that right?"
   worst_headache:
     label: "Worst headache of their life"
     text: "Is this headache the worst headache you have ever had?"
@@ -87,5 +95,25 @@ items:
   memory_change:
     label: Forgetfulness
     text: Lately, have you noticed that you forget things more than before?
+  sudden_vision_double:
+    label: "Sudden loss of vision or double vision"
+    text: "Have you suddenly lost vision in one or both eyes, or started seeing double?"
+    proxy: "Has the patient suddenly lost vision in one or both eyes, or started seeing double?"
+    told: "You said you suddenly lost vision in one or both eyes, or started seeing double. Is that right?"
+    told_proxy: "You said the patient suddenly lost vision in one or both eyes, or started seeing double. Is that right?"
+  bladder_bowel_change:
+    label: New bladder or bowel control problem with back pain
+    text: Along with your back pain, have you started having new trouble holding in urine or stool?
+    told: "You said that, with your back pain, a new problem holding your urine or stool has started. Is that right?"
+    told_proxy: "You said that, with the patient's back pain, a new problem holding urine or stool has started. Is that right?"
+    simple: Together with your back pain, has a new problem started with holding in your wee or your poo?
+  saddle_anaesthesia:
+    label: Numbness in the saddle area
+    text: Is there new numbness between your legs or in the area you sit on?
+    told: "You said you have new numbness between your legs or in the area you sit on. Is that right?"
+  weakness_progressive:
+    label: Leg weakness getting worse
+    text: Is the weakness in your leg getting worse?
+    told: "You said the weakness in your leg is getting worse. Is that right?"
 red_scripts:
   s_red_neuro: A staff member has been informed. Someone will come to you straight away. Please sit and rest in the meantime.

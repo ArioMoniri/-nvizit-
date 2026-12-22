@@ -18,6 +18,7 @@ from . import events as ev
 from .answer_support import guards_red_flag
 from .answerer import EMPTY_WORDINGS, child_pack, select_wording
 from .compiler import CompiledPack, derived_sources
+from .declined import REASON as DECLINED_REASON
 from .dsl import Predicate
 from .frontier import (
     Frontier,
@@ -268,6 +269,8 @@ class _Acc:
     presented: list[dict[str, str]] = field(default_factory=list)
     questions_answered: int = 0
     finish_early: bool = False
+    #: Pack revision 33 (DRAFT, on-site sim item 6): the patient declined to talk; only red flags are asked.
+    safety_only: bool = False
     red: tuple[str, str] | None = None
     progress_max: float = 0.0
     #: The question count's estimated total as shown once the questions began (sim review r9 m5: "37 →
@@ -878,6 +881,8 @@ class SessionEngine:
                 acc.planner_added += apply_plan(pack, already, e.added)
             case ev.FinishEarlyRequested():
                 acc.finish_early = True
+                if e.reason == DECLINED_REASON:
+                    acc.safety_only = True
             case ev.ToldCheckRequested():
                 if (
                     pack is not None
@@ -1621,6 +1626,7 @@ class SessionEngine:
             elapsed_s=elapsed,
             questions_answered=acc.questions_answered,
             finish_early=acc.finish_early,
+            safety_only=acc.safety_only,
             deferred=self._deferred(acc, pack),
             related=self._related(acc, pack) if planned else frozenset(),
             urgent=self._urgent(acc, pack) if planned else frozenset(),
@@ -1975,7 +1981,9 @@ class SessionEngine:
             # the signed template, the item's signed label and the told value's signed text. The
             # signed question (``text_tr``) stays as it is: "Hayır" rejects the told fact and the
             # question is asked as usual. Null when nothing is told.
-            "confirm_tr": None if clarified else self._confirm_text(item, told, loc.language, pack),
+            "confirm_tr": None
+            if clarified
+            else self._confirm_text(item, told, loc.language, pack, loc=loc, acc=acc),
         }
         if acc.answerer is not None:
             question |= {"audience": worded.audience, "wording": worded.source}
@@ -2011,7 +2019,14 @@ class SessionEngine:
         return f"item:{item_id}:text", False
 
     def _confirm_text(
-        self, item: Any, told: dict[str, Any] | None, language: str, pack: CompiledPack | None = None
+        self,
+        item: Any,
+        told: dict[str, Any] | None,
+        language: str,
+        pack: CompiledPack | None = None,
+        *,
+        loc: LocalizedPack | None = None,
+        acc: _Acc | None = None,
     ) -> str | None:
         """The told-confirm text, or None: nothing told, a yes/no item told other than "yes" or "no"
         ("Evet" must mean the told value), or no phrase file with the template. Pack revision 22 (sign-off
@@ -2020,8 +2035,13 @@ class SessionEngine:
         asked as its own question (a check invites "evet", and a wrong "no" on a red flag must never be
         confirmed by habit). Review of revision 22: nor an item a RED rule reads whose "yes" opens a red flag
         (``guards_red_flag``: dahiliye's fever opens ``low_urine``), read as carefully as a red flag."""
+        if told is None:
+            return None
+        own = self._told_wording(item, told, loc, acc)
+        if own is not None:
+            return own
         directory = getattr(self.registry, "phrases_dir", None)
-        if told is None or directory is None:
+        if directory is None:
             return None
         if item.kind == "yes_no" and told["value"] == "no":
             if item.red_flag or (pack is not None and guards_red_flag(pack, item.id)):
@@ -2030,6 +2050,25 @@ class SessionEngine:
         if item.kind == "yes_no" and told["value"] != "yes":
             return None
         return told_confirm_text(directory, language, told["label_tr"], told["value_tr"])
+
+    @staticmethod
+    def _told_wording(
+        item: Any, told: Mapping[str, Any], loc: LocalizedPack | None, acc: _Acc | None
+    ) -> str | None:
+        """Pack revision 33 (owner decision 152, pending sign-off): the item's own confirmation of a told
+        "yes" ("Göğsünüzde ağrı, baskı ya da sıkışma olduğunu söylediniz. Doğru anladım mı?") in the session
+        language, the relative's in a relative's session; None for anything else (no wording, a told "no" or
+        another value, a child answering: the child's own words are signed for the question only). Wording
+        only: "Evet" is the told "yes", "Hayır" asks the signed question, triage reads the answer (P2)."""
+        if loc is None or item.kind != "yes_no" or told.get("value") != "yes":
+            return None
+        if acc is not None and acc.answerer == "child":
+            return None
+        keys = [f"item:{item.id}:told"]
+        if acc is not None and acc.proxy:
+            keys.insert(0, f"item:{item.id}:told_proxy")
+        clip = next((loc.clips[k] for k in keys if k in loc.clips), None)
+        return None if clip is None else clip.text
 
     @staticmethod
     def _fact_value_tr(pack: CompiledPack, fact: _Fact, loc: LocalizedPack) -> str:

@@ -4,10 +4,12 @@
 # (staff_note_tr, never translated) only; no translated text changed.
 # Re-pinned to pack revision 30 (owner decision 131, 2026-12-22): `coughing_blood` moved to common with its
 # signed translation; no new translated text.
+# Re-pinned to pack revision 33 (DRAFT, pending the owner's sign-off, 2026-12-22): new lines of this revision are
+# drafts awaiting sign-off; no other translated text changed.
 translation_version: 1
 pack_id: gogus_hastaliklari
 language: ar
-source_sha256: 5227579e6f3e5b76cfdff723dc9133547be8d676675f23aa4e16df8726a2434e
+source_sha256: dd3a8161516e2dcedcf5763c0fb2618dea887cd10bcb949ebe5cd6cf1ac62b0e
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-18"}
 department_name: الأمراض الصدرية
@@ -83,5 +85,11 @@ items:
   reliever_failing:
     label: "ضعف مفعول بخاخ الإسعاف"
     text: "هل قلّ مفعول بخاخ موسّع القصبات (بخاخ الإسعاف) في الأيام الأخيرة؟"
+  sudden_breathless_onset:
+    label: "ضيق نفس بدأ فجأة"
+    text: "هل بدأ ضيق التنفس لديكم فجأة، اليوم أو خلال الأيام القليلة الماضية؟"
+    proxy: "هل بدأ ضيق التنفس لدى المريض فجأة، اليوم أو خلال الأيام القليلة الماضية؟"
+    told: "ذكرتم أن ضيق التنفس لديكم بدأ فجأة، اليوم أو خلال الأيام القليلة الماضية. هل هذا صحيح؟"
+    told_proxy: "ذكرتم أن ضيق التنفس لدى المريض بدأ فجأة، اليوم أو خلال الأيام القليلة الماضية. هل هذا صحيح؟"
 red_scripts:
   s_red_chest: تم إبلاغ أحد الموظفين. سيأتي إليكم أحد على الفور. يُرجى الجلوس والاستراحة في هذه الأثناء.

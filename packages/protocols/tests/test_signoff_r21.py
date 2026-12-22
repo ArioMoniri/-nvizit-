@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import r33_draft
 import yaml
 from conftest import REPO_PACKS
 from eventlog import Log
@@ -242,7 +243,7 @@ def test_only_the_two_tables_of_the_approved_items_changed() -> None:
 def test_uroloji_carries_its_revision_21_version_and_translations(repo: PackRegistry) -> None:
     # Pack revisions 22 (item SC3), 25 (decision 117) and 29 (decision 130) changed uroloji again
     # (test_signoff_r22, _r25, _r29).
-    assert _raw("uroloji")["version"] in ("0.1.10", "0.1.11", "0.1.12")
+    assert _raw("uroloji")["version"] in ("0.1.10", "0.1.11", "0.1.12", "0.1.13")  # 0.1.13: rev 33 draft
     assert "Pack revision 21" in (REPO_PACKS / "uroloji.yaml").read_text(encoding="utf-8")
     section = _section()
     for lang in ("en", "ar", "ru"):
@@ -261,7 +262,8 @@ def test_no_other_pack_changed(repo: PackRegistry) -> None:
     revision 22 changed common and ortopedi (test_signoff_r22), pack revision 23 common again
     (test_signoff_r23), pack revision 29 both (the S2 staff line, test_signoff_r29), pack revision 30 common
     (coughing_blood moved, test_signoff_r30); the last hashes in the table are its."""
-    assert _raw("common")["version"] == "0.1.16" and _raw("ortopedi")["version"] == "0.1.12"
+    # Pack revision 33 (draft, pending sign-off) changed both again (test_signoff_r33).
+    assert _raw("common")["version"] == "0.1.17" and _raw("ortopedi")["version"] == "0.1.13"
     text = SIGNOFF.read_text(encoding="utf-8")
     r20 = text[text.index("## Packs, lexicons, decision tables, staff text and UI phrases — revision 20") :]
     before = text[: text.index("## Pending re-signoff")]
@@ -270,7 +272,8 @@ def test_no_other_pack_changed(repo: PackRegistry) -> None:
         last[name] = sha
     assert r20  # the revision-20 section is still there, as written
     for d in repo.departments():
-        assert last[d.code] == repo.pack_hash(d.code), d.code
+        digest = repo.pack_hash(d.code)
+        assert last[d.code] == digest or (d.code, digest) in r33_draft.pending_hashes(), d.code
 
 
 # --------------------------------------------------------------------------- N1: fluid-leak cues
@@ -283,7 +286,7 @@ def test_n1_the_fluid_row_has_the_ten_new_cues() -> None:
     assert row.items == ("pregnancy", FLUID) and row.reader
     assert not row.deny and not row.story_subject and not row.third_person
     assert validate_table(OBS, REG.pack("kadin_dogum")) == []
-    assert len(OBS.alerts) == 5
+    assert len(OBS.alerts) == 6  # pack revision 33 (draft, decision 155): the shoulder-tip row
 
 
 @pytest.mark.parametrize(
@@ -382,7 +385,9 @@ def test_n2_the_second_reliever_row_is_the_proposed_109_cues() -> None:
     # A RED-rule input, not a red flag: the rows close the story and ask first; no staff alert (cloud flow).
     pack = REG.pack("gogus_hastaliklari")
     assert not pack.items[RELIEVER].red_flag and RELIEVER in red_rule_inputs(pack)
-    assert len(CHEST.alerts) == 6  # pack revision 22 (SC4): the speech-limiting breathlessness row
+    assert (
+        len(CHEST.alerts) == 7
+    )  # pack revision 22 (SC4) row, and revision 33 (draft): sudden breathlessness
 
 
 @pytest.mark.parametrize(

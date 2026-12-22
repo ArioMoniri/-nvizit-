@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from onvizit_obs import SafeError
-from onvizit_protocols import ddx, dialogue
+from onvizit_protocols import ddx, declined, dialogue
 from onvizit_protocols import medicine_clarify as mc
 from onvizit_protocols.allergy_recall import recall_for
 from onvizit_protocols.answer_support import (
@@ -2722,6 +2722,18 @@ class BoothService:
             # ready (reextract_story), instead of a lane call that cannot answer yet.
             model = not await self._warming_after_wait(db, loaded)
             await self._extract_turn(db, loaded, text, ref, source, model=model)
+        if (
+            R33_DECLINED_PATH
+            and text is not None
+            and get(loaded.state, "screen") == "narrative"
+            and department_code(loaded.state) in declined.DEPARTMENTS
+            and declined.declines_to_talk(text)
+        ):
+            # Pack revision 33 (DRAFT, pending sign-off; on-site sim item 6): "Konuşmak istemiyorum" in
+            # psikiyatri ends the story; only the open red flags are asked (``declined.py``), and the staff
+            # are told.
+            await self.append(db, loaded, "finish_early_requested", {"reason": declined.REASON})
+            done = True
         if done and get(loaded.state, "screen") == "narrative":
             # While the AI wait is open the engine holds the narrative until the queued turns are in.
             await self.append(db, loaded, "narrative_finished", {"reason": "patient_done"})
@@ -8119,6 +8131,10 @@ _INJURY_ITEM = "recent_injury"
 #: in revision 29 (decision 130, docs/review/signoff-r29.md item S1; content/packs/SIGNOFF.md). Escalation
 #: only.
 R29_TOLD_INJURY_KEPT = True
+#: Pack revision 33 (DRAFT, pending the owner's sign-off; on-site sim item 6, ``onvizit_protocols.declined``):
+#: a psikiyatri patient who only says they do not want to talk gets the safety questions only. Off until
+#: signed.
+R33_DECLINED_PATH = False
 
 
 #: Sim review r13 m4: the items the code derivations newly fill (``told_derivations``); a table that waives

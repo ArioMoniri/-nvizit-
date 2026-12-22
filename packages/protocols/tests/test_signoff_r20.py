@@ -226,7 +226,8 @@ def test_comment_only_packs_keep_their_version(name: str, version: str) -> None:
     # Pack revision 22 changed dahiliye (sign-off items SC2 and SC6; test_signoff_r22), pack revision 29 both
     # (decision 130, the S2 staff line; test_signoff_r29), pack revision 30 dahiliye (decision 131, the cough
     # red flags; test_signoff_r30).
-    assert _raw(name)["version"] == {"dahiliye": "0.1.11", "endokrinoloji": "0.1.7"}[name]
+    # Pack revision 33 (draft, pending sign-off; test_signoff_r33) changed both again.
+    assert _raw(name)["version"] == {"dahiliye": "0.1.12", "endokrinoloji": "0.1.8"}[name]
     assert "Pack revision 20" in (REPO_PACKS / f"{name}.yaml").read_text(encoding="utf-8")
 
 
@@ -348,7 +349,7 @@ def test_item_1_the_three_rows_name_their_own_red_flag(repo: PackRegistry, table
     # The two rows the item leaves as they were.
     assert rows[("cok kan kaybed", "kanama durmuyor", "durmayan kanama")].items == ("severe_bleeding",)
     assert rows[("pihti", "pihti geliyor")].items == ("preg_vaginal_bleeding",)
-    assert len(table.alerts) == 5
+    assert len(table.alerts) == 6  # pack revision 33 (draft, decision 155): the shoulder-tip row
     # The positive stems are gone: no cue of the table starts with "bebegim hareket" or "bebek kipirda".
     said = {" ".join(c) for a in table.alerts for c in a.cues}
     assert not {"bebegim hareket", "bebek kipirda"} & said
@@ -502,7 +503,8 @@ def test_item_2_the_reliever_row(repo: PackRegistry, tables: dict[str, Any]) -> 
         for middle in ("", "pek ", "artik ")
     }
     assert {" ".join(c) for c in row.cues} == want and len(row.cues) == 45
-    assert len(table.alerts) == 6  # the three signed rows, this one, the revision-21 and the revision-22 row
+    # the three signed rows, this one, the revision-21 and the revision-22 row; revision 33 (draft): one more
+    assert len(table.alerts) == 7
     assert validate_table(table, repo.pack("gogus_hastaliklari")) == []
     # A RED-rule input, not a red flag: asked first, no staff alert of its own.
     pack = repo.pack("gogus_hastaliklari")
@@ -614,7 +616,12 @@ def test_item_4_the_reliever_threshold_is_not_lowered(repo: PackRegistry) -> Non
     assert signed["y_reliever_failing"][0]["signoff"]["at"] == "2026-12-15"
     # 0.1.9: pack revision 29 (decision 130), the S2 staff line only (test_signoff_r29); 0.1.10: pack
     # revision 30 (decision 131), coughing_blood moved to common (test_signoff_r30).
-    assert _raw("gogus_hastaliklari")["version"] in ("0.1.8", "0.1.9", "0.1.10")
+    assert _raw("gogus_hastaliklari")["version"] in (
+        "0.1.8",
+        "0.1.9",
+        "0.1.10",
+        "0.1.11",
+    )  # 0.1.11: rev 33 draft
     failing = {"reliever_failing": "yes"}
     assert _fires(repo, "gogus_hastaliklari", {**failing, "reliever_per_week": 84})[0] == "RED"
     level, fired = _fires(repo, "gogus_hastaliklari", {**failing, "reliever_per_week": 83})
@@ -890,8 +897,9 @@ def test_item_11_the_bridging_sentence_and_the_unchanged_red_scripts(repo: PackR
     # pack revision 30, decision 131: common's `s_red_cough`, the same signed text; test_signoff_r30).
     files = sorted(REPO_PACKS.glob("*.yaml"))
     texts = [s["text_tr"] for p in files for s in _raw(p.stem).get("red_scripts") or []]
-    assert texts.count(RED_SCRIPT) == 24
-    assert sum(RED_SCRIPT in p.read_text(encoding="utf-8") for p in files) == 22
+    # Pack revision 33 (draft, decision 155): four departments' first RED scripts, the same signed text.
+    assert texts.count(RED_SCRIPT) == 28
+    assert sum(RED_SCRIPT in p.read_text(encoding="utf-8") for p in files) == 26
     assert not any("bulunduğunuz yerde bekleyin" in t for t in texts)
     for d in repo.departments():
         assert repo.pack(d.code).red_scripts, d.code

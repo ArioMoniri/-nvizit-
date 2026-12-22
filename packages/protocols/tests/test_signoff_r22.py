@@ -32,6 +32,7 @@ from dataclasses import replace
 from typing import Any
 
 import pytest
+import r33_draft
 import yaml
 from conftest import REPO_PACKS
 from eventlog import Log
@@ -198,6 +199,9 @@ def test_changed_decision_tables_are_signed_in_revision_22(name: str, version: s
     if name == "uroloji" and data["signoff"]["revision"] == 25:  # signed again (test_signoff_r25)
         assert data["version"] > version and data["signoff"]["at"] == "2026-12-21", name
         return
+    if r33_draft.draft_file(DECISION / f"{name}.yaml"):  # pack revision 33 draft rows (test_signoff_r33)
+        assert data["version"] > version and data["status"] == "signed", name
+        return
     assert data["version"] == version and data["status"] == "signed"
     assert data["signoff"] == {
         "role": "clinician",
@@ -227,8 +231,9 @@ def test_changed_packs_carry_their_revision_22_version_and_translations(
     # Pack revision 23 changed common again (sign-off items H1 to H9; test_signoff_r23), pack revision 25
     # uroloji (decision 117; test_signoff_r25), and pack revision 29 all five (decision 130, the S2 staff
     # line; test_signoff_r29), pack revision 30 common and dahiliye (decision 131; test_signoff_r30).
-    later = {"common": "0.1.16", "dahiliye": "0.1.11", "kardiyoloji": "0.1.11", "ortopedi": "0.1.12"}
-    later["uroloji"] = "0.1.12"
+    # Pack revision 33 (draft, pending sign-off; test_signoff_r33) changed all five again.
+    later = {"common": "0.1.17", "dahiliye": "0.1.12", "kardiyoloji": "0.1.12", "ortopedi": "0.1.13"}
+    later["uroloji"] = "0.1.13"
     assert yaml.safe_load(raw)["version"] == later.get(name, version)
     assert "Pack revision 22" in raw
     section = _section()

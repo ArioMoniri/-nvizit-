@@ -14,8 +14,10 @@
 # 0.1.4 (2026-12-15, pack revision 17, sign-off item 16, sim review r19 M5): the headache's visual question
 # and the general vision question state each other (pending, checked at the end). No prior, likelihood,
 # alert or deny cue changed.
+# Table for pack revision 33 (DRAFT, pending the owner's sign-off, owner decision 155, 2026-12-22): the red-flag audit's must-add
+# items (new wording, rules and told-flag cues; reused signed items), drafted and not yet signed.
 department: noroloji
-version: "0.1.4"
+version: "0.1.5"
 status: signed
 signoff: {role: "clinician", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-15", revision: 17}
 sources:
@@ -68,6 +70,11 @@ alerts:
     items: [headache_present]
   - cues: ["cok kan kaybed", "kanama durmuyor", "durmayan kanama"]
     items: [severe_bleeding]
+  # Pack revision 33 (DRAFT, pending sign-off; owner decision 155): the red-flag audit's must-add items.
+  - cues: ["cift gor", "iki tane gor", "birden gormez", "aniden goremiyor"]
+    items: [sudden_vision_double]
+  - cues: ["idrar kacir", "idrarimi tutam", "idrar yapam", "diskimi tutam", "tuvaletimi tutam", "eyer"]
+    items: [bladder_bowel_change]
 # R7-1 (pack revision 9): the recurrent pattern said beside a "no" to `worst_headache`, with A2's
 # semantics. Stricter rule 3: any finding below, negated or not, still makes the reply abstain.
 deny_cues:

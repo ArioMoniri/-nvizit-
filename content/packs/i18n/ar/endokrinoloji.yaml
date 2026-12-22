@@ -2,10 +2,13 @@
 # 2026-12-18 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 # Re-pinned to pack revision 29 (owner decision 130, 2026-12-22): the Turkish pack gained a staff-only line
 # (staff_note_tr, never translated) only; no translated text changed.
+# Re-pinned to pack revision 33 (DRAFT, pending the owner's sign-off; decisions 151 and 152, 2026-12-22): the `told`/`told_proxy` lines (decision 152)
+# and any new item of this revision are drafts awaiting sign-off; no other translated text changed.
+# Revision 33 also adds the red-flag audit's must-add items here (owner decision 155), drafts awaiting sign-off.
 translation_version: 1
 pack_id: endokrinoloji
 language: ar
-source_sha256: 56bd04a0f67ef9628584a17a2ced25cf5306500e341f4cc94da7db6495b7c1cd
+source_sha256: 815e6754bf81352115a64b8d7e984bc1ae84172f2f7a652e8564201bbffec8d3
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-18"}
 department_name: الغدد الصماء والاستقلاب
@@ -15,6 +18,7 @@ triage_texts:
   RED: يُرجى إبلاغ أحد الموظفين فورًا. سنساعدكم على الفور.
 modules:
   hyperglycaemia: علامات مرتبطة بسكر الدم
+  hypo: "انخفاض السكر"
 items:
   polyuria:
     label: كثرة التبول
@@ -29,6 +33,8 @@ items:
     label: نعاس شديد أو تشوّش
     text: هل شعرتم في الأيام الأخيرة بنعاس شديد أو بتشوّش في التفكير؟
     proxy: "هل ظهر على المريض في الأيام الأخيرة نعاس شديد أو تشوّش في التفكير؟"
+    told: "ذكرتم أنكم شعرتم في الأيام الأخيرة بنعاس شديد أو بتشوّش في التفكير. هل هذا صحيح؟"
+    told_proxy: "ذكرتم أن المريض ظهر عليه في الأيام الأخيرة نعاس شديد أو تشوّش في التفكير. هل هذا صحيح؟"
     simple: في الأيام الأخيرة، هل كنتم نعسانين جدًا، أو اختلط عليكم ما تفعلونه أو أين أنتم؟
     clarify: هل تشعرون بالتشوش، أو تجدون صعوبة كبيرة في البقاء مستيقظين؟
   dka_vomiting:
@@ -43,5 +49,11 @@ items:
   polyphagia:
     label: كثرة الأكل
     text: في الفترة الأخيرة، هل تأكلون أكثر بكثير من المعتاد؟
+  hypo_now:
+    label: "علامات انخفاض السكر الآن"
+    text: "هل تشعرون الآن بانخفاض السكر مع ارتجاف أو عرق بارد أو دوخة؟"
+    proxy: "هل يشعر المريض الآن بانخفاض السكر مع ارتجاف أو عرق بارد أو دوخة؟"
+    told: "ذكرتم أنكم تشعرون الآن بانخفاض السكر مع ارتجاف أو عرق بارد أو دوخة. هل هذا صحيح؟"
+    told_proxy: "ذكرتم أن المريض يشعر الآن بانخفاض السكر مع ارتجاف أو عرق بارد أو دوخة. هل هذا صحيح؟"
 red_scripts:
   s_red_endokrinoloji: تم إبلاغ أحد الموظفين. سيأتي إليكم أحد على الفور. يُرجى الجلوس والاستراحة في هذه الأثناء.
