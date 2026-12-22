@@ -242,10 +242,90 @@ def _pieces(text: str) -> list[_Piece]:
     for m in _PIECE.finditer(text):
         cut = _concern_cut(m.group())
         if cut is None:
-            out.append(_Piece(text, m.start(), m.end()))
+            out += _contact_split(_Piece(text, m.start(), m.end()))
         else:
             out += [_Piece(text, m.start(), m.start() + cut[0]), _Piece(text, m.start() + cut[1], m.end())]
     return out
+
+
+# Sim review r30 (T3): a contact the patient gave in the story ("telefonum 0500 …", "e-posta adresim …") is
+# masked before anything reads it (the API's ``mask_contacts``, the identity placeholder kept). The phrase
+# around the placeholder and a request to use it ("sonuçları oraya da yazabilirsiniz") are no complaint.
+#: The identity placeholder the API masks a contact with.
+CONTACT_PLACEHOLDER = "[KİMLİK]"
+#: Folded words that name a contact: "telefonum", "numaram", "mailim", "e-postam", "adresim", "tc".
+_CONTACT_NOUN = re.compile(
+    r"^(?:telefon\w*|tel|numara\w*|cep\w*|gsm|mail\w*|email\w*|eposta\w*|posta\w*|adres\w*|iletisim\w*"
+    r"|whatsapp\w*|watsap\w*|sms|tc|kimlik\w*)$"
+)
+#: A request to use a contact ("yazabilirsiniz", "arayın", "gönderin", "ulaşabilirsiniz", "bildirin").
+_CONTACT_REQUEST = re.compile(
+    r"^(?:yaz|gonder|yolla|ara|ulas|bildir|ilet|mesaj|haber)\w*(?:siniz|sin|in|un|yin|yun|iniz|unuz|yiniz)$"
+)
+#: Words of a contact phrase around the placeholder ("benim cep telefonum …", "… numarasından da").
+_CONTACT_GLUE = frozenset("benim bana bize e ev is no da de olur dur dir tur tir ki ya yani".split())
+#: A request that points at a contact ("oraya", "buraya", "o numaraya").
+_CONTACT_THERE = frozenset("oraya buraya suraya oradan buradan ona".split())
+
+
+def _contact_word(word: str) -> bool:
+    return bool(_CONTACT_NOUN.match(word) or _CONTACT_REQUEST.match(word))
+
+
+def _contact_split(piece: _Piece) -> list[_Piece]:
+    """Sim review r30 (T3): ``piece`` cut around a contact phrase (the placeholder with the contact words
+    and requests beside it, ``_CONTACT_NOUN`` / ``_CONTACT_REQUEST``): the words before and after it stay
+    pieces of their own, so a symptom said in the same clause stays in the complaint ("telefonum
+    [KİMLİK] öksürüğüm var" → "öksürüğüm var"). A placeholder with no contact word beside it is kept."""
+    raw = piece.group()
+    at = raw.find(CONTACT_PLACEHOLDER)
+    if at < 0:
+        return [piece]
+    spans = list(_WORD_SPAN.finditer(raw))
+    keys = [fold(m.group()) for m in spans]
+    inside = [k for k, m in enumerate(spans) if at <= m.start() < at + len(CONTACT_PLACEHOLDER)]
+    if not inside:
+        return [piece]
+    first, last = inside[0], inside[-1]
+    while first > 0 and (_contact_word(keys[first - 1]) or keys[first - 1] in _CONTACT_GLUE):
+        first -= 1
+    while last + 1 < len(keys) and (_contact_word(keys[last + 1]) or keys[last + 1] in _CONTACT_GLUE):
+        last += 1
+    if not any(_contact_word(k) for k in keys[first : last + 1]):
+        return [piece]
+    a = piece.a + spans[first].start() if first < inside[0] else piece.a + at
+    b = piece.a + spans[last].end() if last > inside[-1] else piece.a + at + len(CONTACT_PLACEHOLDER)
+    if last + 1 == len(keys):
+        b = piece.b  # the clause's own punctuation goes with the contact
+    out = [_Piece(piece.text, piece.a, a)] if piece.text[piece.a : a].strip(" \t,;:-") else []
+    out.append(_Piece(piece.text, piece.a if not out else a, b))
+    if piece.text[b : piece.b].strip(" \t,;:-.!?\n"):
+        out.append(_Piece(piece.text, b, piece.b))
+    elif b < piece.b:
+        out[-1] = _Piece(piece.text, out[-1].a, piece.b)
+    return out
+
+
+def _contact_piece(piece: _Piece) -> bool:
+    """Sim review r30 (T3): a piece that is only a masked contact ("telefonum [KİMLİK]", "e-posta adresim
+    [KİMLİK]"): the placeholder with a contact word, and no symptom or site."""
+    words = [w for w in tokens(piece.group()) if w != "?"]
+    return (
+        CONTACT_PLACEHOLDER in piece.group()
+        and any(_contact_word(w) for w in words)
+        and not _symptom_words(words)
+    )
+
+
+def _contact_request(piece: _Piece, contact_said: bool) -> bool:
+    """Sim review r30 (T3): a request to use a contact ("sonuçları oraya da yazabilirsiniz", "beni arayın")
+    in a turn that gave one (``contact_said``) or pointing at one ("oraya yazın"); never with a symptom."""
+    words = [w for w in tokens(piece.group()) if w != "?"]
+    return (
+        any(_CONTACT_REQUEST.match(w) for w in words)
+        and (contact_said or any(w in _CONTACT_THERE for w in words))
+        and not _symptom_words(words)
+    )
 
 
 _WORD = re.compile(r"[^\W_]+")
@@ -451,6 +531,11 @@ def complaint_from_narrative(
     Outside pediatrics (``pediatric=False``) a vocative at a clause's edge ("kızım, …", sim review r10
     M10) is left out, and a turn of vocatives alone gives no complaint."""
     pieces = [m for m in _pieces(text) if m.group().strip()]
+    # Sim review r30 (T3): a masked contact and a request to use it are left out wherever they stand; the
+    # words around them stay one complaint.
+    said = any(_contact_piece(p) for p in pieces)
+    contacts = [p for p in pieces if _contact_piece(p) or _contact_request(p, said)]
+    pieces = [p for p in pieces if p not in contacts]
 
     def aside(piece: _Piece) -> bool:
         words = [w for w in tokens(piece.group()) if w != "?"]
@@ -565,13 +650,30 @@ def complaint_from_narrative(
     if lead and lead < len(inner):
         start = inner[lead].start()
     words = text[start:end].rstrip().rstrip(",;:-").rstrip()
-    if yes_no_reply(words) is not None or " ".join(tokens(words)) in _CLOSING:
+    inside = [p for p in contacts if p.a < start + len(words) and p.b > start]
+    shown = _without(text, start, start + len(words), inside) if inside else words
+    if yes_no_reply(shown) is not None or " ".join(tokens(shown)) in _CLOSING:
         return None
+    if shown != words:
+        return shown[:limit].rstrip(), start, start + len(words)
     words = words[:limit].rstrip()
     lone = tokens(words)
     if not history_alone and len(lone) < _CLAUSE_WORDS_MIN and all(_SUBCLAUSE.match(w) for w in lone):
         return None  # Sim review r17 M9: a later turn's lone sub-clause word ("kalkınca") is no complaint
     return words, start, start + len(words)
+
+
+def _without(text: str, start: int, end: int, cut: Sequence[_Piece]) -> str:
+    """Sim review r30 (T3): ``text[start:end]`` without the pieces ``cut`` (a masked contact inside the
+    complaint), the words around them joined as written."""
+    out, at = "", start
+    for p in sorted(cut, key=lambda p: p.a):
+        if p.a >= at and p.b <= end:
+            out, at = out + text[at : p.a], p.b
+        elif p.a < end < p.b and p.a >= at:
+            out, at = out + text[at : p.a], end
+    out += text[at:end]
+    return re.sub(r"\s+([,;:.])", r"\1", re.sub(r"\s{2,}", " ", out)).strip().rstrip(",;:-").rstrip()
 
 
 #: Sim review r17 M9: a complaint piece of fewer words is a fragment, not a clause.

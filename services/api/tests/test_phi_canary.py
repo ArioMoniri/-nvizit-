@@ -127,6 +127,31 @@ def test_other_numbers_and_words_are_not_the_canary(canary: Canary) -> None:
     assert canary.kinds_in(text) == set()
 
 
+#: The digit words the booth may hear a number in (sim review r30 T2).
+_DIGIT_WORDS = ("sıfır", "bir", "iki", "üç", "dört", "beş", "altı", "yedi", "sekiz", "dokuz")
+
+
+def test_the_canary_number_said_aloud_is_masked_in_stored_and_traced_text(canary: Canary) -> None:
+    """Sim review r30 (T2): the TC-shaped canary as speech-to-text gives it (digit by digit, in groups, in
+    number words) never stays in the patient text that is stored (``mask_contacts``: the story, replies,
+    answers and the vault) or traced (``traces.deidentify``). Synthetic values only."""
+    from onvizit_api import traces
+    from onvizit_api.anonymise import mask_contacts
+
+    tc = canary.tc
+    said = [
+        " ".join(tc),
+        " ".join([tc[:3], tc[3:6], tc[6:9], tc[9:]]),
+        " ".join(_DIGIT_WORDS[int(d)] for d in tc),
+    ]
+    for text in said:
+        for masked in (mask_contacts(f"kimlik numaram {text}, öksürüğüm var"), traces.deidentify(text)):
+            assert "tc" not in canary.kinds_in(masked), said.index(text)
+            assert "[KİMLİK]" in masked
+            assert not any(w in masked.split() for w in _DIGIT_WORDS[1:]), canary.mask(masked)
+        assert "öksürüğüm var" in mask_contacts(f"kimlik numaram {text}, öksürüğüm var")
+
+
 def test_a_finding_never_repeats_the_canary_value(canary: Canary) -> None:
     scan = CanaryScan(canary)
     scan.text("log", f"line about {canary.tc}", f"tc={canary.tc} name={canary.last_name}")

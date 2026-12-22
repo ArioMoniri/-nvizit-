@@ -26,10 +26,14 @@
 # its detail, the family block last; the pregnancy question for women from 18 to 60 (was 12 to 55).
 # Pack revision 29 (clinical owner approval of 2026-12-22, decision 130, sim review r29 S2; clinician role):
 # the YELLOW rule `y_allergy_reaction_unknown` names the unanswered red flags to the staff ("Yanıtlanmadı: {yanitlar}").
+# Pack revision 30 (clinical owner approval of 2026-12-22, decision 131, sim review r30 T1; clinician role): the
+# signed red flag `coughing_blood` and its RED rule `r_coughing_blood` moved here from gogus_hastaliklari (module
+# `cough_red_flags`, opened by no common trigger; script `s_red_cough`, the signed RED script text). No new
+# patient-facing wording.
 dsl_version: 2
 kind: common
 pack_id: common
-version: "0.1.14"
+version: "0.1.15"
 sections:
   - {id: complaint, title_tr: "Şikâyetiniz"}
   - {id: pain, title_tr: "Ağrınız"}
@@ -68,6 +72,9 @@ modules:
   - {id: children_health_detail, title_tr: "Çocuklarınızın sağlığı"}
   # Pack revision 23 (sign-off item H8).
   - {id: family_detail, title_tr: "Ailede hastalık hakkında"}
+  # Pack revision 30 (sign-off item A2, decision 131): no common trigger opens it; gogus_hastaliklari asks its
+  # item always (`tier_overrides`), dahiliye after a told cough (`t_cough_breathing`).
+  - {id: cough_red_flags, title_tr: "Öksürük"}
 items:
   - id: chief_complaint
     kind: free_text
@@ -272,6 +279,16 @@ items:
     section: warning_signs
     label_tr: "Dinlenirken ağır nefes darlığı"
     text_tr: "Şu anda otururken bile nefes almakta çok zorlanıyor musunuz?"
+  # Pack revision 30 (sign-off item A2, decision 131): moved from gogus_hastaliklari, same id, label, wording,
+  # tier and flag.
+  - id: coughing_blood
+    kind: yes_no
+    tier: T0
+    red_flag: true
+    module: cough_red_flags
+    section: warning_signs
+    label_tr: "Öksürükle kan gelmesi"
+    text_tr: "Öksürürken ağzınızdan kan geldi mi?"
   # Pack revision 16 (sign-off item 15, sim review r18 M7): after an allergy-group clash, whether the
   # medicine has caused a reaction; not a red flag (the current-reaction red flags above are), a yes is a
   # staff priority (`y_allergy_drug_reaction`).
@@ -1134,6 +1151,10 @@ red_rules:
   - id: r_breathless_at_rest
     when: {item: breathless_at_rest, eq: "yes"}
     script_id: s_red_allergy
+  # Pack revision 30 (sign-off item A2, decision 131): moved from gogus_hastaliklari with its item; same `when`.
+  - id: r_coughing_blood
+    when: {item: coughing_blood, eq: "yes"}
+    script_id: s_red_cough
 yellow_rules:
   # Pack revision 17 (sign-off item 11, sim review r20 C12): a pregnancy with its week answered is a known
   # pregnancy (y_pregnancy_known), no longer the "possible" one; the level stays YELLOW.
@@ -1183,4 +1204,7 @@ red_scripts:
   - id: s_red_bleeding
     text_tr: "Görevliye haber verildi. Birisi hemen yanınıza gelecek. Bu arada oturup dinlenin."
   - id: s_red_allergy
+    text_tr: "Görevliye haber verildi. Birisi hemen yanınıza gelecek. Bu arada oturup dinlenin."
+  # Pack revision 30 (sign-off item A2, decision 131): the signed RED script text (as `s_red_chest`); same clip.
+  - id: s_red_cough
     text_tr: "Görevliye haber verildi. Birisi hemen yanınıza gelecek. Bu arada oturup dinlenin."

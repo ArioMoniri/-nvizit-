@@ -2,10 +2,12 @@
 # 2026-12-19 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 # Re-pinned to pack revision 29 (owner decision 130, 2026-12-22): the Turkish pack gained a staff-only line
 # (staff_note_tr, never translated) only; no translated text changed.
+# Re-pinned to pack revision 30 (owner decision 131, 2026-12-22): `cough_present` and the module title `cough_told`
+# copied from gogus_hastaliklari with their signed translations; no new translated text.
 translation_version: 1
 pack_id: dahiliye
 language: en
-source_sha256: 25a6e38c4eef2a9bdf601f9c8e0ba4ea4b1b1bf94ae95aac0426bf714b60cfad
+source_sha256: 62fb4c1d0cd86ea18dfc41fe2c75c0e62640235f6d1b80152a62a67762a43a87
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-19"}
 department_name: Internal Medicine
@@ -21,12 +23,16 @@ modules:
   abdominal: Tummy pain
   hyperglycaemia: Signs linked to blood sugar
   weight_loss_detail: Weight loss without trying
+  cough_told: Cough
 items:
   blood_vomit_stool:
     label: Blood in vomit / blood in stool or pitch-black (black) stool
     text: Have you seen blood in your vomit, or blood or a pitch-black colour in your stool?
     clarify: When you vomited, was there blood, or have you seen blood or jet-black stool in the toilet?
     simple: When you vomited, was there blood, or have you seen blood or very dark black poo when you went to the toilet?
+  cough_present:
+    label: Cough
+    text: Do you have a cough?
   fever_present:
     label: Fever
     text: Do you have a fever, or have you had one in the last few days?
