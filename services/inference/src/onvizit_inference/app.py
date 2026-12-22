@@ -20,7 +20,7 @@ import httpx
 from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException, Request, WebSocket
 from fastapi.responses import JSONResponse, Response
 from onvizit_obs import onnet
-from onvizit_obs.endpoints import EndpointTelemetry
+from onvizit_obs.endpoints import DELIBERATE_HEADER, EndpointTelemetry
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -609,7 +609,10 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
                     "latency_ms": outcome.record.latency_ms,
                 },
             )
-        return JSONResponse(outcome.body, status_code=outcome.status_code)
+        # A lane switched off on purpose says so in a header: the caller's endpoint telemetry does not count
+        # the answer as a failure (onvizit_obs.endpoints.DELIBERATE_HEADER).
+        headers = {DELIBERATE_HEADER: "disabled"} if outcome.record.outcome == "disabled" else None
+        return JSONResponse(outcome.body, status_code=outcome.status_code, headers=headers)
 
     @app.exception_handler(Exception)
     async def unhandled(request: Request, exc: Exception) -> JSONResponse:

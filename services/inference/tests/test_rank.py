@@ -253,6 +253,8 @@ def test_a_ranker_switched_off_answers_lane_disabled_and_is_not_logged_as_a_fail
     client = make_client(ranker_enabled=False)
     resp = client.post("/internal/rank", json=rank_body(), headers=AUTH)
     assert resp.status_code == 503 and resp.json()["error"]["code"] == "lane_disabled"
+    # Site N2: the answer says it is deliberate, so the api's endpoint telemetry counts no failure for it.
+    assert resp.headers["x-onvizit-deliberate"] == "disabled"
     assert not [r for r in caplog.records if r.getMessage() == "lane_failed"]
     models = client.get("/internal/models", headers=AUTH).json()["lanes"]
     assert {m["lane"]: m["enabled"] for m in models}["ranker"] is False

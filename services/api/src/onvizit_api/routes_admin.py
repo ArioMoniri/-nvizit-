@@ -539,6 +539,8 @@ async def settings_write(key: str, body: SettingBody, request: Request) -> dict[
         snap = await settings_store.put(
             db, key, body.value, expected_version=expected, actor=who, force=body.force
         )
+    # A setting changed: which lanes the speech service has on is read again (a lane off is never called).
+    services(request).inference.forget_lanes()
     return {"key": key, "value": snap.values[key], "version": snap.version}
 
 

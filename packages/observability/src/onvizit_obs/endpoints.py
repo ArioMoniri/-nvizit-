@@ -32,6 +32,11 @@ RECENT = 50
 MAX_SAMPLES = 50_000
 #: The closed codes a failed call is recorded with (besides an HTTP status).
 ERROR_CODES = ("timeout", "unreachable", "denied", "error")
+#: A call answered by a part switched off on purpose (a model lane that is off on this install): recorded,
+#: never counted as a failure.
+DISABLED = "disabled"
+#: The response header with which a service says its answer is such a deliberate refusal.
+DELIBERATE_HEADER = "x-onvizit-deliberate"
 _ID_SEGMENT = re.compile(r"^(?!v\d{1,2}$).*\d|^.{25,}$")
 
 
@@ -81,8 +86,12 @@ class EndpointTelemetry:
         self._last_error: dict[str, tuple[float, str]] = {}
 
     def record(self, endpoint: str, route: str, status: int | str, ms: float) -> None:
-        ok = isinstance(status, int) and status < 400 and status not in (401, 403)
-        code = str(status) if isinstance(status, int) else (status if status in ERROR_CODES else "error")
+        ok = status == DISABLED or (isinstance(status, int) and status < 400 and status not in (401, 403))
+        code = (
+            str(status)
+            if isinstance(status, int)
+            else (status if status in (*ERROR_CODES, DISABLED) else "error")
+        )
         now = self._clock()
         call = Call(now, route[:96], code, max(0, round(ms)), ok)
         with self._lock:
@@ -90,7 +99,9 @@ class EndpointTelemetry:
             samples.append(call)
             while samples and samples[0].at < now - DAY_S:
                 samples.popleft()
-            if ok:
+            if code == DISABLED:
+                pass  # neither a success nor a failure of the endpoint
+            elif ok:
                 self._last_ok[endpoint] = now
             else:
                 self._last_error[endpoint] = (now, code)
@@ -119,7 +130,8 @@ class EndpointTelemetry:
         latest = calls[-1] if calls else None
 
         def rate(window: list[Call]) -> float | None:
-            return None if not window else round(sum(not c.ok for c in window) / len(window), 4)
+            counted = [c for c in window if c.status != DISABLED]  # a deliberate refusal is no failure
+            return None if not counted else round(sum(not c.ok for c in counted) / len(counted), 4)
 
         return {
             "endpoint": endpoint,
@@ -187,7 +199,8 @@ class TelemetryTransport(httpx.AsyncBaseTransport):
                 start,
             )
             raise
-        self._note(endpoint, request, response.status_code, start)
+        deliberate = response.headers.get(DELIBERATE_HEADER) == DISABLED
+        self._note(endpoint, request, DISABLED if deliberate else response.status_code, start)
         return response
 
     def _note(self, endpoint: object, request: httpx.Request, status: int | str, start: float) -> None:
