@@ -298,6 +298,9 @@ class PrevisitFlow:
                 department=str(department.get("name") or "") or None,
                 department_code=pack_code,
                 doctor=str((doc.get("doctor") or {}).get("name") or "") or None,
+                patient_number=_text_of(doc.get("patient"), "patient_id"),
+                doctor_code=_text_of(doc.get("doctor"), "id"),
+                branch_code=_text_of(appointment, "branch_code"),
                 takeover=takeover,
                 test=acceptance_patients.is_test(doc),
             )
@@ -1043,6 +1046,12 @@ def _when(value: Any) -> dt.datetime | None:
         return dt.datetime.fromisoformat(str(value).replace("Z", "+00:00")) if value else None
     except ValueError:
         return None
+
+
+def _text_of(block: Any, key: str) -> str | None:
+    """``block[key]`` of the ticket's identifiers document as text, None when it is not there."""
+    value = block.get(key) if isinstance(block, Mapping) else None
+    return (value.strip() or None) if isinstance(value, str) else None
 
 
 def _identifiers(row: previsit_store.PrevisitRow) -> list[str]:

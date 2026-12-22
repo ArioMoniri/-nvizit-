@@ -34,6 +34,7 @@ SECRET_NAMES = (
     "stt.api_key",
     "tts.api_key",
     "appointments.api_key",
+    "previsit_query.token",
     "mascot.generator_key",
     "elevenlabs.api_key",
     "higgsfield.api_key",

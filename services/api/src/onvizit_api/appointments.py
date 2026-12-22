@@ -38,6 +38,7 @@ __all__ = [
     "LookupUnavailable",
     "NotConfiguredLookup",
     "Patient",
+    "UnavailableReason",
     "Wire",
     "build_lookup",
     "identifiers_document",
@@ -79,6 +80,10 @@ CANONICAL_FIELDS: tuple[str, ...] = (
     "appointments[].doctor.id",
     "appointments[].identifiers",
     "appointments[].previous_context",
+    "appointments[].branch_code",
+    "appointments[].facility",
+    "appointments[].slot",
+    "appointments[].cancelled",
 )
 
 #: The field map for the wave-1 stand-in server (``onvizit_devtools.appointment``), which answers with
@@ -97,6 +102,14 @@ STUB_FIELD_MAP: dict[str, str] = {
 }
 
 _PATH = re.compile(r"[^.\s]+(?:\.[^.\s]+)*")
+#: Fields never kept from an answer, whatever the field map says: the identity number again (the row has
+#: it in its own column) and any phone number (nothing here needs one). Matched on the folded field name.
+_NOT_KEPT = re.compile(
+    r"(^|_)(tc|tckn|tckimlik|tckimlikno|kimlik|kimlikno|identity|national|nationalid)(_|$)"
+    r"|phone|telefon|gsm|mobile|(^|_)(tel|cep|ceptel|ceptelefon)(_|$)"
+)
+#: A ``cancelled`` value that says the appointment is cancelled.
+_CANCELLED = frozenset({"1", "true", "e", "evet", "y", "yes", "iptal", "cancelled", "canceled"})
 _SEX = {"F": "F", "K": "F", "M": "M", "E": "M"}
 UnavailableReason = Literal[
     "unavailable", "unauthorized", "request_rejected", "bad_response", "not_configured"
@@ -320,6 +333,15 @@ class Appointment:
     #: Only when a service sends one. The contract's source for the context is the owner's SQL write
     #: (section 3.5); this value is never stored in the lookup ticket.
     previous_context: Any = None
+    #: The branch (şube) code, the facility name and the service's own slot value, when it sends them.
+    branch_code: str | None = None
+    facility: str | None = None
+    slot: str | None = None
+
+    @property
+    def synthesized(self) -> bool:
+        """The service sent no appointment number (PAS no): the id is the stable ``OV1-`` one."""
+        return bool(self.extra.get("onvizit_synthesized_id"))
 
 
 @dataclass(frozen=True)
@@ -488,6 +510,32 @@ def _sex(value: Any) -> str | None:
     return _SEX.get(value.strip().upper()[:1]) if isinstance(value, str) and value.strip() else None
 
 
+def _cancelled(value: Any) -> bool:
+    if isinstance(value, bool):
+        return value
+    text = _text(value)
+    return text is not None and text.casefold() in _CANCELLED
+
+
+def _folded_key(key: Any) -> str:
+    text = str(key).replace("İ", "i").replace("I", "ı").lower()
+    text = text.translate(str.maketrans("çğıöşü", "cgiosu"))
+    return re.sub(r"[^a-z0-9]+", "_", text).strip("_")
+
+
+def _kept(source: dict[str, Any], tc: str | None) -> dict[str, Any]:
+    """``source`` without what is never kept: an identity number or phone field by its name, any value
+    equal to the number looked up, and empty values. Nested objects are cleaned the same way."""
+    out: dict[str, Any] = {}
+    for key, value in source.items():
+        if value is None or _NOT_KEPT.search(_folded_key(key)):
+            continue
+        if tc is not None and isinstance(value, (str, int)) and str(value).strip() == tc:
+            continue
+        out[key] = _kept(value, tc) if isinstance(value, dict) else value
+    return out
+
+
 def map_response(
     payload: Any,
     on: dt.date,
@@ -535,18 +583,26 @@ def map_response(
     appointments: list[Appointment] = []
     for item in items:
         appt = _appointment(item, on, field_map, wire, tc)
+        if appt is None:
+            continue  # cancelled: not offered, and its record is not returned (section 17)
         if wire.synthesize_id and any(a.appointment_id == appt.appointment_id for a in appointments):
             continue  # the same day, time and department twice: one appointment
         appointments.append(appt)
-    return LookupResult(patient=patient, appointments=tuple(appointments), extra=rest)
+    if not appointments:
+        raise LookupNoMatch
+    return LookupResult(patient=patient, appointments=tuple(appointments), extra=_kept(rest, tc))
 
 
 def _appointment(
     item: dict[str, Any], on: dt.date, field_map: Mapping[str, str], wire: Wire, tc: str | None
-) -> Appointment:
+) -> Appointment | None:
+    """One appointment of the answer; None when the service marks it cancelled."""
+
     def take(name: str) -> Any:
         return _take(item, _path(field_map, _PER_APPOINTMENT + name))
 
+    if _cancelled(take("cancelled")):
+        return None
     appointment_id = _text(take("appointment_id"))
     if appointment_id is None and not wire.synthesize_id:
         raise _bad()
@@ -569,7 +625,9 @@ def _appointment(
     doctor_name = _text(doctor) if wire.doctor_optional else _required(doctor)
     doctor_id = _text(take("doctor.id"))
     previous_context = take("previous_context")
-    extra = {key: value for key, value in item.items() if value is not None}
+    branch_code, facility, slot = (_text(take(name)) for name in ("branch_code", "facility", "slot"))
+    identifiers = _kept(identifiers, tc)
+    extra = _kept(item, tc)
     if appointment_id is None:
         if tc is None:
             raise _bad()
@@ -587,6 +645,9 @@ def _appointment(
         identifiers=identifiers,
         previous_context=previous_context,
         extra=extra,
+        branch_code=branch_code,
+        facility=facility,
+        slot=slot,
     )
 
 
@@ -610,6 +671,9 @@ def identifiers_document(result: LookupResult, appointment: Appointment) -> dict
         "appointment": {
             "date": appointment.date.isoformat(),
             "time": appointment.time.strftime("%H:%M") if appointment.time else None,
+            "slot": appointment.slot,
+            "branch_code": appointment.branch_code,
+            "facility": appointment.facility,
         },
         "extra": {**result.extra, **appointment.extra, **appointment.identifiers},
     }

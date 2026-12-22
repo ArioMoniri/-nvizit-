@@ -45,6 +45,7 @@ type SecretItem = { name: string; used_by: string; paired: boolean; set: boolean
 
 export const SECRET_TR: Record<string, string> = {
   "appointments.api_key": "Randevu hizmeti anahtarı",
+  "previsit_query.token": "Ön anamnez sorgu anahtarı (hastane sistemleri)",
   "model.api_key": "Model uç noktası anahtarı",
   "stt.api_key": "Konuşmayı yazıya çevirme (STT) anahtarı",
   "tts.api_key": "Yazıyı konuşmaya çevirme (TTS) anahtarı",
@@ -265,7 +266,8 @@ type EndpointRow = {
   error_rate_24h: number | null;
   recent: Call[];
 };
-type Telemetry = { inference_reachable: boolean; endpoints: EndpointRow[] };
+type Warning = { endpoint: string; code: string; text_tr: string };
+type Telemetry = { inference_reachable: boolean; endpoints: EndpointRow[]; warnings?: Warning[] };
 
 const STATE: Record<EndpointRow["state"], [Status, string]> = { up: ["ok", "Çalışıyor"], down: ["alarm", "Hata"], unknown: ["neutral", "Çağrı yok"] };
 const pct = (v: number | null) => (v === null ? "—" : `%${fmtNumber(v * 100, { digits: 1 })}`);
@@ -293,6 +295,11 @@ export function ConnectionsScreen() {
                 Yenile
               </Button>
             </div>
+            {(load.data.warnings ?? []).map((w) => (
+              <p className="onp-alert" role="alert" key={`${w.endpoint}-${w.code}`}>
+                {ENDPOINT_TR[w.endpoint] ?? w.endpoint}: {w.text_tr}. Randevu numarası yerine Önvizit&apos;in ürettiği kimlik (OV1-…) kullanılıyor.
+              </p>
+            ))}
             {load.data.inference_reachable ? null : (
               <p className="onp-alert" role="alert">
                 Konuşma ve model hizmetine ulaşılamadı; onun uç noktaları gösterilemiyor.

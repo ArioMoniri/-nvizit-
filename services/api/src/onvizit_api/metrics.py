@@ -138,6 +138,13 @@ APPOINTMENT_LOOKUPS = Counter(
     "onvizit_api_appointment_lookups", "Booth appointment lookups by outcome", ["outcome"]
 )
 
+# The query API of the hospital's systems (contract section 17): one count per answer, closed outcomes.
+PREVISIT_QUERIES = Counter(
+    "onvizit_api_previsit_queries",
+    "Pre-visit queries of the hospital's systems by outcome",
+    ["outcome"],
+)
+
 # Flow 2 (the pod): sessions from a lookup ticket and the pre-visit row they write. Closed label sets;
 # never a department, an identity number, a code or a text.
 PREVISIT_SESSIONS = Counter(

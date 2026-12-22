@@ -632,10 +632,19 @@ A text setting takes the value as typed; every other kind is JSON. The value is 
 checks it (bounds, rules across keys, addresses on the pod's own network); a refused value changes nothing
 and says why (`refused: out_of_bounds (appointments.url)`). A live setting applies within 15 seconds; the
 `access.*` and `database.*` keys are applied by a restart and stay with the installer. `secrets set` with a
-dotted name (`appointments.api_key`, `model.api_key`, `stt.api_key`, `tts.api_key`, `mascot.generator_key`,
+dotted name (`appointments.api_key`, `previsit_query.token`, `model.api_key`, `stt.api_key`, `tts.api_key`, `mascot.generator_key`,
 `elevenlabs.api_key`, `higgsfield.api_key`) writes the panel's write-only store, read from a file or a hidden
 prompt, never an argument, and never shown again; an `ONVIZIT_*` name writes the bootstrap secrets file as
 before. Each change is audited like the panel's, with the realm `local-cli`.
+
+The hospital's systems fetch the approved pre-visit record with `GET /api/v1/previsit` (contract section 17),
+from the hospital network only, with the token `previsit_query.token` (at least 32 characters) as
+`Authorization: Bearer <token>`:
+
+```sh
+head -c 32 /dev/urandom | base64 | tr -d '/+=' > /root/previsit-query.token
+onvizitctl secrets set previsit_query.token --from-file /root/previsit-query.token
+```
 
 ## What the bundle holds
 

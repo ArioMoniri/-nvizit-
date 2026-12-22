@@ -1309,7 +1309,8 @@ class LookupAppointment(BaseModel):
     sex: Literal["F", "M"] | None
     age_years: int | None
     department: str
-    doctor: str
+    #: None only where ``appointments.doctor_optional`` lets the service leave the name out.
+    doctor: str | None
     date: str
     time: str | None
     existing: LookupExisting | None

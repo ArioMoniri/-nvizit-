@@ -182,7 +182,13 @@ def test_the_identifiers_document_keeps_every_identifier_and_matches_the_contrac
         },
         "department": {"name": "Kardiyoloji", "code": "kardiyoloji"},
         "doctor": {"name": "Hekim A", "id": "D-0001"},
-        "appointment": {"date": DAY.isoformat(), "time": "10:30"},
+        "appointment": {
+            "date": DAY.isoformat(),
+            "time": "10:30",
+            "slot": None,
+            "branch_code": None,
+            "facility": None,
+        },
         "extra": {"site": "S-1", "queue_no": "12", "protocol_no": "PR-000001"},
     }
     json.dumps(doc)  # goes into a jsonb column as it is

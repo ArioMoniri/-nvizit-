@@ -191,6 +191,11 @@ metrics:
     help: Booth appointment lookups by outcome (found, no_match, unavailable, unauthorized, request_rejected, bad_response, not_configured, tc_invalid, rate_limited or rejected).
     labels: [outcome]
     emitted_by: [api]
+  - name: onvizit_api_previsit_queries_total
+    type: counter
+    help: Pre-visit queries of the hospital's systems (found, kayit_yok, unverified, unauthorized, forbidden_network, invalid, not_configured).
+    labels: [outcome]
+    emitted_by: [api]
   - name: onvizit_api_previsit_sessions_total
     type: counter
     help: Sessions started from a lookup ticket (created, restarted, resumed).

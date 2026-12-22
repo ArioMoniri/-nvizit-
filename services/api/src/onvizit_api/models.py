@@ -403,6 +403,7 @@ class PrevisitRecord(Base):
         UniqueConstraint("tc", "appointment_id", name="previsit_one_per_appointment"),
         Index("previsit_by_person_day", "tc", "visit_date"),
         Index("previsit_by_day", "visit_date", "department_code"),
+        Index("previsit_by_patient_day", "patient_number", "visit_date"),
     )
     id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")
@@ -443,6 +444,13 @@ class PrevisitRecord(Base):
     #: where a stopped pre-visit ended (reason, screen, item, minute, questions asked and answered).
     completion: Mapped[str | None] = mapped_column(Text)
     stopped_at: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
+    #: Migration 0024 (the query API, contract section 17): the hospital's patient number, the doctor's
+    #: staff code and the branch (şube) code as the appointment service sent them, and when a query found
+    #: the appointment gone from the service's answer (cancelled; cleared when it is back).
+    patient_number: Mapped[str | None] = mapped_column(Text)
+    doctor_code: Mapped[str | None] = mapped_column(Text)
+    branch_code: Mapped[str | None] = mapped_column(Text)
+    link_cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class PrevisitRevision(Base):

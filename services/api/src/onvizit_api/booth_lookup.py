@@ -18,7 +18,7 @@ import uuid
 from collections import deque
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, cast
 
 import httpx
 from onvizit_obs import SafeError
@@ -31,6 +31,7 @@ from onvizit_api.appointments import (
     LookupNoMatch,
     LookupResult,
     LookupUnavailable,
+    UnavailableReason,
     identifiers_document,
     lookup_for,
     start_values,
@@ -66,6 +67,8 @@ APPOINTMENT_KEYS = (
 #: date formats, a missing id or doctor).
 FAULTS = {"unauthorized": "auth", "request_rejected": "request", "bad_response": "response"}
 API_KEY = "appointments.api_key"
+#: The health and panel warning when the service never sends its own appointment number.
+PAS_MISSING = "pas_missing"
 _MINUTE, _HOUR = 60.0, 3600.0
 #: Top-level keys of the form JSON that are not parts of the form.
 _NOT_PARTS = frozenset({"schema", "form_map_version"})
@@ -190,6 +193,10 @@ class LookupService:
         self.now = now
         self.limiter = RateLimiter()
         self.last_outcome = "none"
+        #: Appointments seen since the process started with the service's own number (PAS no) and with
+        #: a synthesised one: only synthesised ones is the panel's warning "PAS no gelmiyor".
+        self.ids_from_service = 0
+        self.ids_synthesized = 0
         # Today's cloud deployment has no appointment lookup: unless a service is set there, the route
         # answers "no result" without reading or writing anything.
         self.enabled = settings.deployment == "onprem" or settings.appointments_adapter == "http"
@@ -198,13 +205,42 @@ class LookupService:
         """For the health profile: ``appointments`` is ``http``, ``fake`` (the in-process double, or an
         http address answered by the stand-in server) or ``not_configured``; ``appointments_last`` is the
         outcome code of the latest call, and ``appointments_fault`` the configuration fault it shows
-        (``auth`` on 401/403, ``request`` on 400/405/415/422, ``response`` on an unreadable answer)."""
+        (``auth`` on 401/403, ``request`` on 400/405/415/422, ``response`` on an unreadable answer);
+        ``appointments_warning`` is ``pas_missing`` when every appointment seen since the start came
+        without the service's own number (the id was synthesised), else ``none``."""
         name = "fake" if getattr(self.adapter, "stand_in", False) else self.adapter.name
         return {
             "appointments": name,
             "appointments_last": self.last_outcome,
             "appointments_fault": FAULTS.get(self.last_outcome, "none"),
+            "appointments_warning": self.warning(),
         }
+
+    def warning(self) -> str:
+        return PAS_MISSING if self.ids_synthesized and not self.ids_from_service else "none"
+
+    def _seen(self, result: LookupResult) -> None:
+        for appointment in result.appointments:
+            if appointment.synthesized:
+                self.ids_synthesized += 1
+            else:
+                self.ids_from_service += 1
+
+    async def find(self, number: str, on: dt.date) -> LookupResult:
+        """The service's answer for one person and day, for the query API (contract section 17): the
+        adapter the settings select now, and the outcome kept for the health profile. Raises
+        :class:`LookupNoMatch` or :class:`LookupUnavailable` (``not_configured`` without a service)."""
+        if not self.enabled:
+            raise LookupUnavailable("not_configured")
+        async with self.sessionmaker() as db, db.begin():
+            await self._configure(db)
+        outcome, result = await self._ask(number, on)
+        self.last_outcome = outcome
+        if result is not None:
+            return result
+        if outcome == "no_match":
+            raise LookupNoMatch
+        raise LookupUnavailable(cast("UnavailableReason", outcome))
 
     # ── lookup ──────────────────────────────────────────────────────────────────────────────────────
 
@@ -284,11 +320,13 @@ class LookupService:
 
     async def _ask(self, number: str, today: dt.date) -> tuple[str, LookupResult | None]:
         try:
-            return "found", await self.adapter.find(number, today)
+            result = await self.adapter.find(number, today)
         except LookupNoMatch:
             return "no_match", None
         except LookupUnavailable as exc:
             return exc.reason, None
+        self._seen(result)
+        return "found", result
 
     @staticmethod
     async def _existing(db: AsyncSession, number: str, today: dt.date) -> dict[str, dict[str, Any]]:
