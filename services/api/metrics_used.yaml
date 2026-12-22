@@ -140,6 +140,11 @@ metrics:
     help: "Reply facts outside the answered question's scope"
     labels: [reason]
     service: api
+  - name: onvizit_api_reply_extraction_total
+    type: counter
+    help: "Reply extractions by how the answer waited for them and how a later one ended"
+    labels: [mode]
+    service: api
   - name: onvizit_api_inference_calls_total
     type: counter
     help: "Inference lane calls"
