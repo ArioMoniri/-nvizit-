@@ -162,7 +162,7 @@ not restarted.
 | `/opt/onvizit/<v>/` | one release: `runtime/` (Python), `postgres/` (PostgreSQL 16), `venv/`, `web/`, `knowledge/`, `media/`, `installer/`, `install.sh` |
 | `/opt/onvizit/current`, `previous` | links to the running and the previous release |
 | `/opt/onvizit/etc/` | `onvizit.toml`, `secrets.env`, `keys/`, `tls/`, `postgres-superuser.secret` with `--local-db` (owned by the service account, 0700) |
-| `/opt/onvizit/var/` | recordings (`objects/`), `backups/`, `log/`, `run/`, `access-links.txt`, `pgdata/` (the bundled database), `media/` (the imported media pack) |
+| `/opt/onvizit/var/` | recordings (`objects/`), `backups/`, `log/` (with `release-audit.jsonl`, every prune and rollback), `run/`, `access-links.txt`, `pgdata/` (the bundled database), `media/` (the imported media pack) |
 | `/opt/onvizit/bin/onvizitctl` | the command for this machine (also linked as `/usr/local/bin/onvizitctl`) |
 
 ## Upgrade and rollback
@@ -176,7 +176,24 @@ When the new version brings database migrations, `onvizitctl db backup` writes `
 first (the bundle's `pg_dump` for the bundled database, the machine's otherwise; `--no-backup` skips it when a
 backup was taken another way). Then the services stop, the migrations run,
 `current` switches atomically, and the services start. If they do not become ready, `current` switches
-back. Releases older than the previous one are removed.
+back, `previous` stays the release that ran before, and nothing is removed.
+
+Once every process is ready and the health check passes, the upgrade prunes (`onvizitctl release prune
+--keep 1`): the new release and exactly one previous release (the rollback target) stay; older release
+folders (with their `venv/`), half-copied releases of an interrupted run, unpacked bundles a cut-off `.run`
+left in `/var/tmp`, `etc/.check-*.toml` copies, an interrupted media import and the pip cache go. Never
+touched: `etc/` (bootstrap file, keys, secrets, certificates), `var/pgdata`, `var/objects`, `var/media`,
+`var/backups`, `var/log` and the database. Each prune is a line in `var/log/release-audit.jsonl`.
+
+```sh
+onvizitctl release list                 # every release folder: current, previous, older, half-copied
+onvizitctl release prune --dry-run      # what a prune would remove
+sudo onvizitctl release prune --keep 2  # keep two previous releases instead of one
+sudo onvizitctl release rollback        # = /opt/onvizit/current/install.sh --rollback
+sudo onvizitctl release rollback --to <v>   # another installed release (see release list)
+```
+
+A prune never removes the running release or the rollback target, and refuses while an `install.sh` runs.
 
 ```sh
 /opt/onvizit/current/install.sh --rollback
@@ -187,6 +204,20 @@ fits the running release's clip manifest, so an upgrade to a version with anothe
 `--media <its pack>` too (until then the booth speaks those lines through the text-to-speech service). When the upgrade had migrated the database, the rollback refuses
 and names the dump to restore first (`onvizitctl stop; onvizitctl db restore var/backups/pre-<new>.dump --yes`),
 because the older code expects the older schema. Upgrade and rollback never touch `var/pgdata`.
+
+### The kit after the install
+
+The server needs nothing of the kit once the install or the upgrade is healthy: the release folder under
+`/opt/onvizit` holds its own copy of the installer (`current/install.sh`, used for `--rollback` and
+`--uninstall`). Delete `onvizit-<v>-linux-x86_64.run`, the media pack and their `.sha256` files (or the
+`onvizit-kit-<v>.tar` and its unpacked folder) from `/var/tmp`, or let the installer do it:
+
+```sh
+sh onvizit-<new>-linux-x86_64.run --upgrade --remove-kit      # or: sh install.sh --upgrade --remove-kit
+```
+
+`--remove-kit` deletes them only after a healthy run (a failed one keeps everything), never anything under
+the prefix, and an `onvizit-kit-<v>` folder only when it holds nothing but kit files.
 
 ## Uninstall
 
@@ -492,10 +523,15 @@ are still checked. A valid certificate is used as always. Clear the pin once the
 | `knowledge/` | signed packs, clip manifest, lexicons, ICD tables with their licence and source files, prompt index, eval datasets; `KNOWLEDGE.json` lists every file with its hash |
 | `media/clips/` | the voice clips named in the clip manifest (empty in a `--no-clips` bundle such as the CI one, whose manifest is empty too; the media pack brings them) |
 | `config/onvizit.example.toml`, `install.sh`, `installer/` | the installer and the bootstrap template |
+| `README-install.md`, `docs/` | this guide, the on-prem runbook, kiosk access and admin sign-in |
 | `BUNDLE.json`, `BUNDLE.env`, `SHA256SUMS` | version, minimum glibc, Python, schema head, clip count, knowledge hash, the clip manifest and video index a media pack must match; checksums of every file |
 
 Never in a bundle: secrets, keys, certificates, hospital data, model weights, the raw examination form.
-The build fails when its forbidden-content scan finds any of them.
+The build fails when its forbidden-content scan finds any of them. Only what the server runs: no tests,
+fixtures, sourcemaps, TypeScript sources, development packages, cloud-only configuration (Keycloak,
+GlitchTip, Unleash, Caddy, OpenBao, compose files) or media packs, and the Python runtime without its test
+suite, Tcl/Tk, headers, static and shared libpython, pip, 2to3 and pydoc topics. `bundle_tools.py contents`
+(an allow/deny list) fails the build when such a path comes back.
 
 ## Building a bundle (build machine, with network)
 

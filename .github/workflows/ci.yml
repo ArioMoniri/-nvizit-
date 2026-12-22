@@ -538,6 +538,13 @@ jobs:
       - name: mutmut (triage + frontier; every mutant must be killed)
         working-directory: packages/protocols
         run: |
+          # mutmut runs the tests from a copy one folder deeper (packages/protocols/mutants/tests), so a
+          # test's <repo>/<folder> (parents[3]: content/packs, evals/datasets, ...) resolves to
+          # packages/<folder> there: link each top-level folder for this run only (never committed).
+          for folder in ../../*/; do
+            name=$(basename "$folder")
+            [ -e "../$name" ] || ln -s "../$name" "../$name"
+          done
           uv run --no-sync mutmut run
           uv run --no-sync mutmut results > mutmut-results.txt || true
           cat mutmut-results.txt
