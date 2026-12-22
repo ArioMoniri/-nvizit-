@@ -100,13 +100,16 @@ class Forms:
         return found if found is not None else self.files().by_version(version)
 
     async def choose(self, db: AsyncSession, service_code: str, department: str | None) -> Choice:
-        """The active form of ``service_code``; without one, the department's file map or the general
-        map, with the general form's selectors for the fields it has."""
-        active = await _active(db, service_code) if service_code else None
+        """The active form of ``service_code`` (of the form its route is linked to, when the department
+        list linked one: ``department_services``); without one, the department's file map or the
+        general map, with the general form's selectors for the fields it has."""
+        route = await db.get(DepartmentFormRoute, service_code) if 0 < len(service_code) <= 8 else None
+        form_code = route.form_code if route is not None and route.form_code else service_code
+        active = await _active(db, form_code) if form_code else None
         if active is not None:
             await self.refresh(db)
             if active in self._maps:
-                return Choice(self._maps[active], self._selectors[active], service_code)
+                return Choice(self._maps[active], self._selectors[active], form_code)
         chosen = self.files().select(department)
         latest = (
             await db.execute(
@@ -156,6 +159,8 @@ async def view(db: AsyncSession, packs: Mapping[str, str]) -> dict[str, Any]:
                 "service_code": code,
                 "service_name": route.service_name if route else "",
                 "department": route.department if route else None,
+                "service_id": route.service_id if route else None,
+                "form_code": route.form_code if route else None,
                 "active": await _active(db, code),
                 "versions": [
                     {
@@ -300,6 +305,9 @@ async def import_export(
                             1 for f in fields if f.source is not None and f.source.rule == "section"
                         ),
                         "diagnosis": stored.diagnosis.kind,
+                        # For linking the appointment service's department list to its form.
+                        "service_name": form.service_name,
+                        "medical_service_id": form.medical_service_id,
                         "skipped": dict(form.skipped),
                     },
                     created_at=now,
