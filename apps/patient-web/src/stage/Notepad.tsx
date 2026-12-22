@@ -130,6 +130,7 @@ export function Notepad({
       if (mode === "show" && at.camera >= 1 && !clock.current.arrived) {
         clock.current.arrived = true;
         sheet.dataset.arrived = "";
+        root.dataset.padHold = "";
         sheet.querySelector<HTMLElement>(".sg-x")?.focus({ preventScroll: true });
       }
       if (mode === "hide" && !hidden && (t >= end - 0.06 || v?.ended || late)) {
@@ -140,7 +141,10 @@ export function Notepad({
       cancelAnimationFrame(raf);
       raf = requestAnimationFrame(tick);
     };
+    // She holds it still: the sharper picture of the held pose is laid over her figure (never while she moves).
+    if (mode === "hide") delete root.dataset.padHold;
     if (mode === "still") {
+      root.dataset.padHold = "";
       sheet.dataset.arrived = "";
       sheet.querySelector<HTMLElement>(".sg-x")?.focus({ preventScroll: true });
     }
@@ -152,6 +156,7 @@ export function Notepad({
   // Her figure is hers again once the notepad has gone.
   useEffect(
     () => () => {
+      if (rootRef.current) delete rootRef.current.dataset.padHold;
       const el = rootRef.current?.querySelector<HTMLElement>(".sg-viva:not(.sg-rest)");
       if (el) {
         el.style.transform = "";

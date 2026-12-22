@@ -127,10 +127,19 @@ for (const layout of LAYOUTS) {
       await expect(page.locator(".sg-sheet h2")).toBeVisible();
       await expectClean(page, "history sheet");
       await page.locator(".sg-x").click();
+      // RB-62: with her on the stage the summary is on her notepad, a close-up of the page she holds (her
+      // eyes leave the frame by design, the rest of the stage steps back): the page lies on the screen, whole.
       await page.locator(".sg-bar button").click();
-      await expect(page.locator(".sg-sheet h2")).toBeVisible();
-      await expectClean(page, "summary sheet");
-      await page.locator(".sg-x").click();
+      const pad = page.locator(".sg-note");
+      await expect(pad).toHaveAttribute("data-arrived", "", { timeout: 8000 });
+      await expect(pad.locator("h2")).toBeVisible();
+      const box = (await pad.boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.y).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(layout.width + 0.5);
+      expect(box.y + box.height).toBeLessThanOrEqual(layout.height + 0.5);
+      await pad.locator(".sg-x").click();
+      await expect(pad).toHaveCount(0, { timeout: 6000 });
 
       await kbKey(page).click();
       await expect(page.locator(".sg-field")).toBeVisible();

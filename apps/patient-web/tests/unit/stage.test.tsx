@@ -486,9 +486,10 @@ describe("journey, summary and history", () => {
     expect(fixed).toEqual(["a1"]);
     // A row that cannot be reopened is not a dead button with a pencil.
     expect(screen.getByText(/→ Günde iki/).closest("button")).toBeDisabled();
-    // A tap folds a section and opens it again.
+    // Every section has one compact row (its state and count), then its part below; a tap on a row goes there.
+    expect([...document.querySelectorAll(".sg-index > li")].map((li) => li.getAttribute("data-state"))).toEqual(["done", "cur", "next"]);
     await userEvent.click(screen.getByRole("button", { name: /Şikâyetiniz/ }));
-    expect(screen.queryByText("Baş ağrısı")).toBeNull();
+    expect(screen.getByText("Baş ağrısı")).toBeInTheDocument();
     rerender(
       <I18nProvider lang="tr">
         <SummaryBody sheet={sheet} sub={null} fixFor={() => null} onFix={(run) => run()} onClose={() => undefined} words={NOTEPAD_WORDS.tr} />
@@ -496,6 +497,50 @@ describe("journey, summary and history", () => {
     );
     expect(screen.getByRole("heading", { name: NOTEPAD_WORDS.tr.gaps(1) })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: NOTEPAD_WORDS.tr.toCome })).toBeInTheDocument();
+    expect(screen.getByText(NOTEPAD_WORDS.tr.skippedNext)).toBeInTheDocument();
+  });
+
+  it("after a skip moves the visit on, only the section of the question on screen is asked now; the one passed over has gaps (RB-62 round 2)", async () => {
+    // Round 2 (users and artist): "Ağrınız" read as asked now while the aspirin question, in a later
+    // section, was on screen. The section asked is the one holding the question; told rows wait to be checked.
+    const moved = Collected.parse({
+      sections: [
+        { section_id: "a", title_tr: "Şikâyetiniz", progress: { done: 1, total: 1 }, items: [{ item_id: "a1", label_tr: "Ana şikâyet", value_tr: "Göğsümde baskı var", status: "done" }] },
+        { section_id: "p", title_tr: "Ağrınız", progress: { done: 0, total: 2 }, items: [
+          { item_id: "p1", label_tr: "Göğüs ağrısı", value_tr: "Evet", status: "to_check" },
+          { item_id: "p2", label_tr: "Ağrı şiddeti", status: "skipped" },
+        ] },
+        { section_id: "m", title_tr: "İlaçlarınız", progress: { done: 1, total: 2 }, items: [
+          { item_id: "m1", label_tr: "Düzenli ilaç", value_tr: "Evet", status: "done" },
+          { item_id: "m2", label_tr: "Aspirin dozu", status: "asking" },
+        ] },
+        { section_id: "h", title_tr: "Geçmişiniz", progress: { done: 0, total: 1 }, items: [{ item_id: "h1", label_tr: "Ameliyat", status: "upcoming" }] },
+      ],
+      progress: { done: 2, total: 6 },
+    });
+    const sheet = padSheetOf(moved);
+    expect(sheet.sections.map((x) => x.state)).toEqual(["done", "open", "cur", "next"]);
+    expect(sheet.sections[1]).toMatchObject({ skipped: 1, check: 1, upcoming: [] });
+    // Without a question on screen (the check of what was told): the first section with something to check.
+    const checking = structuredClone(moved);
+    checking.sections[2]!.items[1]!.status = "upcoming";
+    expect(padSheetOf(checking).sections.map((x) => x.state)).toEqual(["done", "cur", "next", "next"]);
+    render(
+      <I18nProvider lang="tr">
+        <SummaryBody sheet={sheet} sub={null} fixFor={() => null} onFix={(run) => run()} onClose={() => undefined} />
+      </I18nProvider>,
+    );
+    const st = tr.collected.status;
+    // One "asked now" for the section and one for its row, both in the same place; never two places.
+    expect(document.querySelectorAll('[aria-current="step"]')).toHaveLength(2);
+    expect(screen.getByRole("button", { name: /İlaçlarınız/ })).toHaveAttribute("aria-current", "step");
+    expect(document.querySelector('[data-detail="m"] [data-row="asking"]')).toHaveTextContent("Aspirin dozu");
+    // The section passed over says what is missing (signed words), and what the patient told is there, to check.
+    expect(document.querySelector('[data-section="p"]')).toHaveTextContent(`Ağrınız${st.to_check}0/2`);
+    expect(document.querySelector('[data-detail="p"] [data-row="check"]')).toHaveTextContent(`Göğüs ağrısıEvet${st.to_check}`);
+    expect(document.querySelector('[data-detail="p"]')).not.toHaveTextContent(/Sırada/);
+    // The bar marks the section asked now (blue) and the one with gaps.
+    expect([...document.querySelectorAll(".sg-prog__bar i")].map((i) => i.className)).toEqual(["is-done", "is-gap", "is-cur", "is-next"]);
   });
 
   it("history: answers in order, the off-screen asker named, a correction shown on the answer it corrected", async () => {

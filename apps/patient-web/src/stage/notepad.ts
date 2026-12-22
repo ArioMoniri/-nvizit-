@@ -20,18 +20,25 @@ export interface Rect {
 export const LIFT_RATE = 1.25;
 /** Playback rate of the way down. */
 export const LOWER_RATE = 1.4;
-/** The camera move in (clip seconds after the page faces the screen) and its length (clip seconds). */
-export const CAMERA_IN = { after: 0.25, length: 0.8 } as const;
-/** On close: the writing goes first, then the camera moves out while she starts lowering it (clip seconds). */
-export const CAMERA_OUT = { ink: 0.16, length: 0.6 } as const;
+/**
+ * The camera move in. It starts with the lift itself (`lead` clip seconds before the page faces the screen),
+ * eased over the whole raise, so her hand lifting the notepad plays at a readable size and the screen never
+ * stands mostly empty; it arrives just after the page has turned flat.
+ */
+export const CAMERA_IN = { lead: 0.88, length: 1.8 } as const;
+/** On close: the writing goes first, then the camera moves out over most of the way down (clip seconds). */
+export const CAMERA_OUT = { ink: 0.16, length: 1.25 } as const;
 /** The writing comes onto the page as it turns flat (clip seconds after `shown`). */
 export const INK_IN = 0.3;
 
 const clamp01 = (n: number) => Math.min(1, Math.max(0, n));
-/** Smooth in and out (the camera never jerks at either end). */
+/**
+ * The camera's ease: under way at once (it starts with her hands, so the screen is never left mostly empty
+ * while she lifts it) yet without a jolt, and a long soft landing on the page.
+ */
 export const ease = (n: number) => {
   const t = clamp01(n);
-  return t * t * (3 - 2 * t);
+  return (t * t * (3 - 2 * t)) ** 0.6;
 };
 
 /** The page's place in the frame at clip time `t` (fractions of the frame), from the tracked samples. */
@@ -53,19 +60,29 @@ export function pageAt(page: PageTrack, t: number): Rect {
   return flat;
 }
 
+/** Her smile, as a share of the square frame from the top (the RB-62 clip; the manifest's `chin` is lower). */
+const SMILE = 0.395;
+
 /**
- * Where the page ends up on the screen: centred, as large as the screen allows at the page's own shape,
- * no wider than a comfortable reading width (a phone: the whole width less a margin).
+ * Where the page ends up on the screen, at the page's own shape. A phone keeps her in the picture: the page
+ * at about three quarters of the width, so both hands hold it in view, and low enough that her smile and
+ * chin stay above it (the type stays large; the page scrolls). A tablet: about seven tenths of the width.
+ * A portrait kiosk: about four fifths of the width (large type at standing distance), centred. A landscape
+ * screen: the height less a margin.
  */
 export function pageTarget(view: { w: number; h: number }, page: PageTrack): Rect {
   const aspect = page.rect[2] / page.rect[3];
-  const side = view.w < 600 ? 12 : 32;
-  const vpad = view.w < 600 ? 16 : 24;
-  // A landscape kiosk keeps a little more of her in the frame (the type is the same size either way).
-  const max = view.w < 600 ? Infinity : view.h > view.w ? (view.w < 1000 ? 540 : 680) : 600;
-  const w = Math.max(160, Math.min(view.w - 2 * side, (view.h - 2 * vpad) * aspect, max));
+  const phone = view.w < 600;
+  const portrait = view.h > view.w;
+  const vpad = phone ? 16 : 24;
+  const share = phone ? 0.78 : portrait ? (view.w < 1000 ? 0.7 : 0.8) : 0.62;
+  const w = Math.max(160, Math.min(view.w * share, (view.h - 2 * vpad) * aspect, portrait ? 900 : 760));
   const h = w / aspect;
-  return { x: (view.w - w) / 2, y: Math.max(vpad / 2, (view.h - h) / 2), w, h };
+  const centred = (view.h - h) / 2;
+  // Her smile a little below the top edge, when the page still fits under it; else centred.
+  const smile = view.h * 0.05 + ((page.rect[1] - SMILE) / page.rect[2]) * w;
+  const y = smile + h <= view.h - vpad ? Math.max(centred, smile) : centred;
+  return { x: (view.w - w) / 2, y: Math.max(vpad / 2, y), w, h };
 }
 
 export type PadMode = "show" | "hide" | "still";
@@ -75,7 +92,7 @@ export function padAt(mode: PadMode, page: PageTrack, t: number): { camera: numb
   if (mode === "still") return { camera: 1, ink: 1, page: pageAt(page, page.flat) };
   if (mode === "show") {
     return {
-      camera: ease((t - page.shown - CAMERA_IN.after) / CAMERA_IN.length),
+      camera: ease((t - (page.shown - CAMERA_IN.lead)) / CAMERA_IN.length),
       ink: clamp01((t - page.shown) / INK_IN),
       page: pageAt(page, t),
     };
@@ -90,7 +107,7 @@ export function padAt(mode: PadMode, page: PageTrack, t: number): { camera: numb
 }
 
 /** The clip time at which the scene has fully arrived (the camera on the page): a tap skips to here. */
-export const arrivedAt = (page: PageTrack) => page.shown + CAMERA_IN.after + CAMERA_IN.length + 0.05;
+export const arrivedAt = (page: PageTrack) => page.shown - CAMERA_IN.lead + CAMERA_IN.length + 0.05;
 
 /**
  * The camera: a scale about the page's resting centre and a move of that centre to the target's, both at

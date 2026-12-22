@@ -46,7 +46,7 @@ export function newlyComplete(before: Collected | null | undefined, after: Colle
 /** The value of a row as the summary shows it: structured entries, chips, else the text. */
 export function itemValue(item: CollectedItem, t: Dict, lang: Lang): string {
   if (item.entries?.length) return item.entries.map((e) => entryText(e, t, lang)).join(", ");
-  if (item.chips.length) return item.chips.join(", ");
+  if (item.chips.length) return item.chips.join(lang === "ar" ? "، " : ", ");
   return item.value_tr?.trim() ?? "";
 }
 
@@ -59,10 +59,16 @@ export interface PadRow {
   item: CollectedItem;
   kind: PadKind;
 }
+/**
+ * A section's state on the notepad. `cur`: the section of the question being asked now (one at most);
+ * `open`: a section passed over with something still missing (a skip moved the visit on; told rows still
+ * to check), never "asked now"; `done`: complete; `next`: still to come.
+ */
+export type PadState = "done" | "cur" | "open" | "next";
 export interface PadSection {
   id: string;
   title: string;
-  state: StationState;
+  state: PadState;
   done: number;
   total: number;
   /** Every row that is not still to come, in the pack's order. */
@@ -71,6 +77,9 @@ export interface PadSection {
   upcoming: string[];
   more: number;
   changed: boolean;
+  /** Rows skipped and rows told but still to check (what is missing here). */
+  skipped: number;
+  check: number;
 }
 export interface PadSheet {
   done: number;
@@ -86,26 +95,37 @@ const KIND: Partial<Record<CollectedItem["status"], PadKind>> = { done: "told", 
  * RB-62, the notepad she holds up: every section in order with its state, what the patient told in each
  * (their own words, as the summary renders them), what is being asked now, what was skipped or is still
  * to check, and what is still to come. Signed labels and the patient's values only; nothing is worded here.
+ *
+ * The section being asked is the one that holds the question on screen (round 2: a skip can move the visit
+ * into a later section while an earlier one is unfinished); without a question on screen (the story, the
+ * check of what was told), the first section with something to check, else the first unfinished one.
+ * An unfinished section before it reads as `open` (something missing), never as asked now.
  */
 export function padSheetOf(collected: Collected | null | undefined): PadSheet {
-  const stations = journeyOf(collected);
-  const sections = (collected?.sections ?? []).map((s, i): PadSection => {
+  const all = collected?.sections ?? [];
+  let cur = all.findIndex((s) => s.items.some((it) => it.status === "asking"));
+  if (cur < 0) cur = all.findIndex((s) => s.items.some((it) => it.status === "to_check"));
+  if (cur < 0) cur = all.findIndex((s) => !complete(s));
+  const sections = all.map((s, i): PadSection => {
     const next = s.items
       .map((item, n) => ({ item, n }))
       .filter(({ item }) => item.status === "upcoming")
       .sort((a, b) => (a.item.rank ?? Number.MAX_SAFE_INTEGER) - (b.item.rank ?? Number.MAX_SAFE_INTEGER) || a.n - b.n)
       .map(({ item }) => item.label_tr);
     const rows = s.items.flatMap((item) => (KIND[item.status] ? [{ item, kind: KIND[item.status]! }] : []));
+    const state: PadState = complete(s) ? "done" : i === cur ? "cur" : cur >= 0 && i < cur ? "open" : "next";
     return {
       id: s.section_id,
       title: s.title_tr,
-      state: stations[i]!.state,
+      state,
       done: Math.min(s.progress.done, s.progress.total),
       total: s.progress.total,
       rows,
       upcoming: next.slice(0, PAD_UPCOMING),
       more: Math.max(0, next.length - PAD_UPCOMING),
       changed: rows.some((r) => !!r.item.previous_value_tr),
+      skipped: rows.filter((r) => r.kind === "skipped").length,
+      check: rows.filter((r) => r.kind === "check").length,
     };
   });
   const reached = sections.filter((s) => s.state !== "next");

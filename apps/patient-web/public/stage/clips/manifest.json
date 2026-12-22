@@ -362,7 +362,16 @@
           0.11,
           0.16
         ],
-        "still": "/stage/viva-notepad.jpg"
+        "still": "/stage/viva-notepad.jpg",
+        "detail": {
+          "src": "/stage/viva-notepad-hold.jpg",
+          "box": [
+            0.30556,
+            0.41667,
+            0.40278,
+            0.44167
+          ]
+        }
       }
     }
   }

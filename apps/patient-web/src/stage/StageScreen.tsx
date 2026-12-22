@@ -960,6 +960,7 @@ export default function StageScreen({
       <SummaryBody
         sheet={padSheetOf(collected)}
         words={presentation.notepad.new_words ? NOTEPAD_WORDS[lang] : null}
+        proxy={state.answerer?.value === "parent" || state.presentation?.audience === "parent" ? "child" : state.informant === "proxy" ? "other" : null}
         sub={allDone ? s.summary.allDone : mins != null ? s.summary.left(Math.max(1, mins)) : null}
         fixFor={convo.fixFor}
         onFix={(run) => editFrom("summary", run)}
@@ -1178,7 +1179,7 @@ export default function StageScreen({
 /** RB-62: while the summary is on her notepad she plays her notepad clip (the lift, or the way down), or holds its still. */
 function padFrame(f: Frame, mode: PadMode, clip: ClipInfo): Frame {
   // One fixed state while the notepad is up: what the turn asks of her meanwhile never restarts the clip.
-  const base = { ...f, state: "idle" as const, fit: undefined, volume: 0 };
+  const base = { ...f, state: "idle" as const, fit: undefined, volume: 0, detail: clip.page?.detail };
   if (mode === "still") return { ...base, clip: null, src: null, loop: false, from: 0, to: undefined, rate: 1, still: clip.page?.still ?? f.still };
   if (mode === "hide") return { ...base, src: clip.file, loop: false, from: clip.page?.back[0] ?? 0, to: undefined, rate: LOWER_RATE };
   return { ...base, src: clip.file, loop: false, from: clip.from ?? 0, to: clip.to, rate: LIFT_RATE };

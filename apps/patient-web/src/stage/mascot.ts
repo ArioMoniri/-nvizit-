@@ -47,7 +47,9 @@ export interface ClipInfo {
  * x, y, width, height), from `flat` it holds still at `rect`. `back` is the stretch at the end of the file
  * that plays the lift backwards (she lowers it again when the summary closes). `inset`: the share of the
  * page width her fingers cover at the left and right edges (nothing is written there). `still`: the same
- * pose as an image (reduced motion, clips off, the clip broken).
+ * pose as an image (reduced motion, clips off, the clip broken). `detail`: a sharper picture of the held
+ * pose around the page (twice the clip's resolution, `box` its place in the frame), laid over her figure
+ * while she holds it still, so the close-up on a large screen is not a blurred enlargement of the video.
  */
 export interface PageTrack {
   shown: number;
@@ -57,6 +59,7 @@ export interface PageTrack {
   back: [number, number];
   inset: [number, number];
   still: string;
+  detail?: { src: string; box: [number, number, number, number] };
 }
 
 export interface Manifest {
@@ -219,6 +222,8 @@ export interface Frame {
   /** 0..1 at the loudest; the view multiplies by `penGate` as the clip plays. Speech clips are silent. */
   volume: number;
   still: string;
+  /** RB-62: a sharper picture of part of the frame, laid over her figure while the view asks for it. */
+  detail?: { src: string; box: [number, number, number, number] };
 }
 
 /** What to show for a state: the clip with its rate and sound, or the still when clips are off or broken. */
