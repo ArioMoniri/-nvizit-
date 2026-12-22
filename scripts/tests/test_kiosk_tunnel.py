@@ -80,8 +80,11 @@ def test_the_windows_script_keeps_the_same_forward_and_options() -> None:
                    "[Math]::Min($wait * 2, 60)", "--kiosk"):  # fmt: skip
         assert needle in text, needle
     if shutil.which("pwsh"):
+        # The path is part of the command: with -Command, pwsh passes no $args to the script block.
+        path = str(PS1).replace("'", "''")
         parse = (
-            "$null = [System.Management.Automation.Language.Parser]::ParseFile("
-            "$args[0], [ref]$null, [ref]$e); if ($e) { exit 1 }"
+            "$e = $null; $null = [System.Management.Automation.Language.Parser]::ParseFile("
+            f"'{path}', [ref]$null, [ref]$e); "
+            "if ($e) { $e | ForEach-Object { $_.Message, $_.Extent.StartLineNumber }; exit 1 }"
         )
-        subprocess.run(["pwsh", "-NoProfile", "-Command", parse, str(PS1)], check=True)  # noqa: S603, S607
+        subprocess.run(["pwsh", "-NoProfile", "-NonInteractive", "-Command", parse], check=True)  # noqa: S603, S607
