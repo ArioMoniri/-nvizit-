@@ -6,7 +6,7 @@ import json
 import httpx
 import pytest
 
-from tests.conftest import AUTH, LLM, chat_response, llm_bodies, medlog_bodies
+from tests.conftest import AUTH, LLM, chat_response, llm_bodies, medlog_bodies, sent_choices, sent_schema
 
 ELIGIBLE = ["chest_pain_onset", "chest_pain_radiation", "dyspnea"]
 
@@ -52,7 +52,7 @@ def test_rank_returns_eligible_choice_from_a_reasoned_json_output(client, router
     assert resp.status_code == 200
     assert resp.json()["item_id"] == "chest_pain_radiation"
     sent = llm_bodies(router)[0]
-    schema = sent["structured_outputs"]["json"]
+    schema = sent_schema(sent)
     assert schema["properties"]["pick"]["enum"] == ELIGIBLE
     assert schema["properties"]["hypotheses"]["maxItems"] == 5
     assert sent["temperature"] == 0.0
@@ -123,7 +123,7 @@ def test_already_answered_items_are_never_picked(client, router):
     body = rank_body(context={"department": "kardiyoloji", "answered": {"dyspnea": "no"}})
     resp = client.post("/internal/rank", json=body, headers=AUTH)
     assert resp.status_code == 502 and resp.json()["error"]["code"] == "invalid_choice"
-    schema = llm_bodies(router)[0]["structured_outputs"]["json"]
+    schema = sent_schema(llm_bodies(router)[0])
     assert "dyspnea" not in schema["properties"]["pick"]["enum"]
 
 
@@ -147,7 +147,7 @@ def test_frontier_precedence_is_kept(client, router):
     )
     resp = client.post("/internal/rank", json=body, headers=AUTH)
     assert resp.status_code == 502  # picked outside the slice: api falls back to static order (P3)
-    schema = llm_bodies(router)[0]["structured_outputs"]["json"]
+    schema = sent_schema(llm_bodies(router)[0])
     assert schema["properties"]["pick"]["enum"] == ["chest_pain_radiation", "dyspnea"]
 
 
@@ -167,7 +167,7 @@ def test_ranker_v1_rollback_uses_guided_choice(client, router, monkeypatch):
     assert set(resp.json()) == {"item_id", "run_id"}
     assert resp.json()["item_id"] == "chest_pain_radiation"
     sent = llm_bodies(router)[0]
-    assert sent["structured_outputs"] == {"choice": ELIGIBLE}
+    assert sent_choices(sent) == ELIGIBLE and "structured_outputs" not in sent
     assert sent["max_tokens"] <= 32
     assert "+prompt:ranker.v1:" in medlog_bodies(router)[0]["model_version"]
 

@@ -14,7 +14,7 @@ from onvizit_inference.config import Settings, load_settings
 from onvizit_inference.lanes.catalogue import CatalogueItem
 from onvizit_inference.lanes.extract import fanout_chunks, merge_chunks
 
-from tests.conftest import AUTH, LLM, chat_response, llm_bodies, medlog_bodies
+from tests.conftest import AUTH, LLM, chat_response, llm_bodies, medlog_bodies, sent_schema
 
 TEXT = "İki gündür göğsümde ağrı var. Babamın nefes darlığı vardı. Ağrıya 7 veririm. Ateşim yok."
 
@@ -108,7 +108,7 @@ def test_fanout_sends_short_catalogues_in_parallel_and_merges(make_client, route
     # Each chunk's schema lets the model name only the items it was shown.
     for b in llm_bodies(router):
         shown = [c["item_id"] for c in json.loads(b["messages"][1]["content"])["katalog"]]
-        schema = b["structured_outputs"]["json"]
+        schema = sent_schema(b)
         assert schema["properties"]["facts"]["items"]["properties"]["item_id"]["enum"] == shown
     facts = {f["item_id"]: f for f in resp.json()["facts"]}
     assert set(facts) == {"chest_pain", "fever"}

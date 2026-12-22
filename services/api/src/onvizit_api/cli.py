@@ -472,7 +472,14 @@ async def _settings(args: argparse.Namespace, database_url: str, text: str | Non
                     db, args.key, value, expected_version=snap.version, actor=_cli_actor()
                 )
             except SafeError as exc:
-                return 2, [f"refused: {exc.code}" + (f" ({args.key})" if exc.code == "out_of_bounds" else "")]
+                lines = [f"refused: {exc.code}" + (f" ({args.key})" if exc.code == "out_of_bounds" else "")]
+                if exc.code == "out_of_bounds" and args.key in reg.URL_KEYS:
+                    lines.append(
+                        "an address must be http(s), with no user name or password, on loopback or a private "
+                        "address; a host name must resolve to such addresses only (and be listed in "
+                        "[network] allowed_hosts when that is set)"
+                    )
+                return 2, lines
             if done.version == snap.version:
                 return 0, [f"{args.key} unchanged: {_shown(old)}"]
             spec = reg.REGISTRY[args.key]
@@ -642,6 +649,10 @@ def admin_main(argv: list[str] | None = None) -> int:
         sys.stdout.write(f"stored {n} lane run(s)\n")
         return 0
     if args.command == "settings":
+        from onvizit_obs import onnet
+
+        # The panel's rule for endpoint host names, with this pod's ``[network] allowed_hosts``.
+        onnet.GUARD.configure(allowed_hosts=get_settings().network_allowed_hosts.split(","))
         text = sys.stdin.read() if args.settings_command == "set" else None
         code, lines = asyncio.run(_settings(args, url, text))
         (sys.stdout if code == 0 else sys.stderr).write("\n".join(lines) + "\n")

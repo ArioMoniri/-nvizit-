@@ -59,7 +59,10 @@ class ModelRequest:
     job: str  # the lane or task name; a metric label, so a short fixed word
     instructions: str  # the prompt file text
     input: str  # the user payload (already scrubbed), usually a JSON string
-    schema: dict[str, Any] | None = None  # JSON Schema the answer must satisfy
+    schema: dict[str, Any] | None = None  # JSON Schema the answer must satisfy (also sent to the endpoint)
+    # What our side checks instead of ``schema``, when the lane's own checks cover the rest (the note and the
+    # story check every sentence's length themselves, so one long sentence does not void the answer).
+    check_schema: dict[str, Any] | None = None
     choices: tuple[str, ...] | None = None  # or: the answer must be exactly one of these
     max_output_tokens: int = 512
     timeout_s: float | None = None  # default: the lane's timeout

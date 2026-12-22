@@ -152,6 +152,10 @@ class Bootstrap:
     #: offset from it hourly and uses that instead (``onvizitctl auth clock-offset --from-ntp`` once).
     #: Empty: none.
     ntp_host: str = ""
+    #: ``[network] allowed_hosts``: exact host names an endpoint address (``*.url``) may use. Empty: any name
+    #: that resolves to loopback or private addresses only. Set: only these names, which may also resolve to
+    #: link-local addresses. A public address is refused either way, at set time and on every connection.
+    allowed_hosts: tuple[str, ...] = ()
     #: The api's log levels (``[logging] levels``, logger=LEVEL pairs), set with ``onvizitctl log-level``.
     log_levels: str = "onvizit=INFO"
 
@@ -233,6 +237,22 @@ def ntp_host(value: Any, name: str = "auth.ntp_host") -> str:
     except ValueError:
         raise ConfigError(f"{name}: a host name or an address, optionally with :port") from None
     return value.strip()
+
+
+_HOST_LABEL = re.compile(r"^[A-Za-z0-9_]([A-Za-z0-9_-]{0,61}[A-Za-z0-9_])?$")
+
+
+def allowed_hosts(value: Any, name: str = "network.allowed_hosts") -> tuple[str, ...]:
+    """Exact host names (no scheme, port or wildcard), lower case; an empty list = none."""
+    if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
+        raise ConfigError(f'{name}: expected a list of host names in quotes, such as ["stt.example"]')
+    out: list[str] = []
+    for raw in value:
+        host = raw.strip().lower().rstrip(".")
+        if not host or len(host) > 253 or not all(_HOST_LABEL.match(label) for label in host.split(".")):
+            raise ConfigError(f"{name}: {raw!r} is not a host name (no scheme, port, path or wildcard)")
+        out.append(host)
+    return tuple(dict.fromkeys(out))
 
 
 def clock_offset(value: Any, name: str = "auth.totp_clock_offset_s") -> int:
@@ -407,6 +427,7 @@ def load(path: Path | str) -> Bootstrap:
         public_host=_text(access, "public_host", "access.public_host", ""),
         totp_clock_offset_s=clock_offset(_table(doc, "auth").get("totp_clock_offset_s", 0)),
         ntp_host=ntp_host(_table(doc, "auth").get("ntp_host", "")),
+        allowed_hosts=allowed_hosts(_table(doc, "network").get("allowed_hosts", [])),
         log_levels=format_log_levels(
             {"onvizit": "INFO", **log_levels(_text(_table(doc, "logging"), "levels", "logging.levels", ""))}
         ),
@@ -554,6 +575,8 @@ def render_env(cfg: Bootstrap, process: str, secrets: Mapping[str, str]) -> dict
         }
         if cfg.ntp_host:  # the api's hourly offset from the hospital's time server
             env["ONVIZIT_ADMIN_NTP_HOST"] = cfg.ntp_host
+        if cfg.allowed_hosts:  # the only host names an endpoint address may use
+            env["ONVIZIT_NETWORK_ALLOWED_HOSTS"] = ",".join(cfg.allowed_hosts)
         if secrets.get("ONVIZIT_DATABASE_PASSWORD"):
             env["ONVIZIT_DATABASE_PASSWORD"] = secrets["ONVIZIT_DATABASE_PASSWORD"]
         return env
@@ -574,6 +597,8 @@ def render_env(cfg: Bootstrap, process: str, secrets: Mapping[str, str]) -> dict
         # Where the ICD tables activated in the admin panel are kept after they were fetched from the API.
         "ONVIZIT_ICD_CACHE_DIR": str(cfg.run_dir / "icd-tables"),
     }
+    if cfg.allowed_hosts:
+        env["ONVIZIT_NETWORK_ALLOWED_HOSTS"] = ",".join(cfg.allowed_hosts)
     lines = media.booth_lines(cfg)
     if lines is not None:
         # The booth's line videos: a voice regenerated in the admin panel marks its old video stale there.

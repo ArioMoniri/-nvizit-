@@ -231,7 +231,7 @@ async def test_lane_timeout_is_the_default(server, http):
     server.script = [Reply(body={"output_text": "late"}, delay_s=0.5)]
     with pytest.raises(LlmError) as err:
         await gateway(http).complete(
-            lane(server, timeout_ms=100), ModelRequest(job="note", instructions="I", input="X")
+            lane(server, timeout_ms=100), ModelRequest(job="probe", instructions="I", input="X")
         )
     assert err.value.code == "timeout"
 

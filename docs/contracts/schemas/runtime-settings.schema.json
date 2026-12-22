@@ -93,6 +93,32 @@
       "maximum": 120000,
       "default": 20000
     },
+    "model.timeout_ms.planner": {
+      "type": "integer",
+      "minimum": 1000,
+      "maximum": 120000,
+      "default": 20000
+    },
+    "model.timeout_ms.extraction": {
+      "type": "integer",
+      "minimum": 1000,
+      "maximum": 120000,
+      "default": 25000
+    },
+    "model.timeout_ms.summary": {
+      "type": "integer",
+      "minimum": 1000,
+      "maximum": 120000,
+      "default": 45000
+    },
+    "model.json_mode": {
+      "enum": [
+        "json_schema",
+        "json_object",
+        "off"
+      ],
+      "default": "json_schema"
+    },
     "model.retries.interactive": {
       "type": "integer",
       "minimum": 0,

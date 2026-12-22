@@ -94,6 +94,25 @@ def sentence_schema(ids: list[str], max_len: int = MAX_SENTENCE) -> dict[str, An
     }
 
 
+def without_text_limits(schema: Any) -> Any:
+    """``schema`` without ``maxLength`` on the sentence texts (``text``), at every level."""
+    if isinstance(schema, list):
+        return [without_text_limits(item) for item in schema]
+    if not isinstance(schema, dict):
+        return schema
+    out = {k: without_text_limits(v) for k, v in schema.items() if k != "properties"}
+    if isinstance(schema.get("properties"), dict):
+        out["properties"] = {
+            name: (
+                {k: v for k, v in sub.items() if k != "maxLength"}
+                if name == "text" and isinstance(sub, dict)
+                else without_text_limits(sub)
+            )
+            for name, sub in schema["properties"].items()
+        }
+    return out
+
+
 def model_input(req: TextRequest) -> dict[str, Any]:
     """The user payload: every confirmed fact as data, the template-only ones marked ``sabit``."""
     return {
@@ -141,6 +160,9 @@ async def draft(
                 instructions=prompt.text,
                 input=json.dumps(model_input(req), ensure_ascii=False),
                 schema=schema,
+                # Each sentence's length is checked by the guards (check_sentence): a sentence that is too
+                # long is dropped there, and the others stay.
+                check_schema=without_text_limits(schema),
                 max_output_tokens=max_tokens,
                 priority="background",
             ),

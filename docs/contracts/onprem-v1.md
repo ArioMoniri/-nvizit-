@@ -1197,6 +1197,10 @@ and the database connection are needed before the table can be read.
 | `model.background_reserve` | integer | 0–64, below `model.max_parallel` | `16` | Settings › Model | live |
 | `model.timeout_ms.interactive` | integer | 500–60000 | `8000` | Settings › Model | live |
 | `model.timeout_ms.background` | integer | 1000–120000 | `20000` | Settings › Model | live |
+| `model.timeout_ms.planner` | integer | 1000–120000 | `20000` | Settings › Model | live |
+| `model.timeout_ms.extraction` | integer | 1000–120000 | `25000` | Settings › Model | live |
+| `model.timeout_ms.summary` | integer | 1000–120000 | `45000` | Settings › Model | live |
+| `model.json_mode` | enum | one of `json_schema`, `json_object`, `off` | `"json_schema"` | Settings › Model | live |
 | `model.retries.interactive` | integer | 0–3 | `1` | Settings › Model | live |
 | `model.retries.background` | integer | 0–3 | `2` | Settings › Model | live |
 | `model.queue_timeout_ms.interactive` | integer | 100–60000 | `1500` | Settings › Model | live |
@@ -1404,7 +1408,11 @@ setting while one is sent (`presentation.celebration_level`).
 Endpoint addresses (`model.base_url`, `stt.url`, `tts.url`, `tts.secondary_url`, `appointments.url`,
 `mascot.generator_url`, `research.deid_url`) may be
 typed in the panel. In the on-prem profile only a loopback or private-range address is accepted, so a typing
-mistake cannot send patient text off the pod.
+mistake cannot send patient text off the pod. A host name is accepted when every address it resolves to is
+loopback, RFC 1918 or a unique local IPv6 address (link-local only for a name listed in `[network]
+allowed_hosts` of the bootstrap file; with that list set, only the names on it). The name is resolved and every
+address checked when it is set and again on every connection, which goes to a checked address with TLS and the
+`Host` header still on the name.
 
 Takes effect: `live` means within one settings pull (15 s) with no restart; `gateway restart` restarts only the
 two gateways; `api restart, automatic rollback` tests the new connection first, restarts the API, and returns to
@@ -1433,6 +1441,10 @@ Defaults as one document (what `GET /admin/v1/settings` returns under `values` o
   "model.background_reserve": 16,
   "model.timeout_ms.interactive": 8000,
   "model.timeout_ms.background": 20000,
+  "model.timeout_ms.planner": 20000,
+  "model.timeout_ms.extraction": 25000,
+  "model.timeout_ms.summary": 45000,
+  "model.json_mode": "json_schema",
   "model.retries.interactive": 1,
   "model.retries.background": 2,
   "model.queue_timeout_ms.interactive": 1500,

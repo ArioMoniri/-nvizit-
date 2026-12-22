@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import time
 import uuid
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -31,6 +32,10 @@ class LaneResult:
     model_version: str = "unknown"
     remote_run: bool = False
 
+
+#: The api waits this much longer than a lane's model timeout (``model.timeout_ms.<lane>``), so the lane's
+#: own answer (its fallback, or its 504) arrives before the api gives up.
+LANE_MARGIN_MS = 3000
 
 #: A clip is one request; a video is submitted and polled by the speech service until it is done.
 MEDIA_RENDER_TIMEOUT_S = {"voice": 60.0, "video": 600.0}
@@ -71,6 +76,25 @@ class InferenceClient:
         self.icd_deadline_ms = icd_deadline_ms
         self.activity_interval_s = 30.0
         self._last_activity = float("-inf")
+        #: The runtime settings as they stand now (``LiveValues.get``); the per-lane model timeouts are read
+        #: from them. None: the registry defaults.
+        self.settings: Callable[[], Awaitable[Mapping[str, Any]]] | None = None
+
+    async def lane_deadline_ms(self, lane: str, floor_ms: int) -> int:
+        """How long to wait for a ``planner``, ``extraction`` or ``summary`` call: the lane's model timeout
+        (``model.timeout_ms.<lane>``, live) plus :data:`LANE_MARGIN_MS`, and never less than ``floor_ms``.
+        A summary call is a draft and then the judge: two model calls."""
+        from onvizit_api import settings_registry as reg
+
+        key = f"model.timeout_ms.{lane}"
+        timeout_ms = reg.REGISTRY[key].default
+        if self.settings is not None:
+            try:
+                timeout_ms = int((await self.settings())[key])
+            except Exception:  # noqa: BLE001 - the settings table unreachable: the default stands
+                timeout_ms = reg.REGISTRY[key].default
+        calls = 2 if lane == "summary" else 1
+        return max(floor_ms, calls * timeout_ms + LANE_MARGIN_MS)
 
     def _headers(self) -> dict[str, str]:
         return {"Authorization": f"Bearer {self._token}", "X-Onvizit-Actor-Role": ACTOR_ROLE}
@@ -212,7 +236,8 @@ class InferenceClient:
             "context": context,
             "ai_processing_cross_border": True,
         }
-        return await self.call("planner", "/internal/plan", body, self.lane_timeout_ms, body)
+        deadline = await self.lane_deadline_ms("planner", self.lane_timeout_ms)
+        return await self.call("planner", "/internal/plan", body, deadline, body)
 
     async def extract(
         self,
@@ -238,7 +263,7 @@ class InferenceClient:
             "extraction",
             "/internal/extract",
             body,
-            self.lane_timeout_ms,
+            await self.lane_deadline_ms("extraction", self.lane_timeout_ms),
             {"text_sha256": hash_obj(text), "department": department},
         )
 
@@ -263,7 +288,7 @@ class InferenceClient:
             "extraction",
             "/internal/interpret",
             body,
-            self.lane_timeout_ms,
+            await self.lane_deadline_ms("extraction", self.lane_timeout_ms),
             {"text_sha256": hash_obj(text), "item_id": item.get("item_id"), "language": language},
         )
 
@@ -291,7 +316,7 @@ class InferenceClient:
             "extraction",
             "/internal/list-name",
             body,
-            self.lane_timeout_ms,
+            await self.lane_deadline_ms("extraction", self.lane_timeout_ms),
             {"text_sha256": hash_obj(words), "kind": kind, "language": language},
         )
 
@@ -543,7 +568,7 @@ class InferenceClient:
             "summary",
             f"/internal/{kind}",
             body,
-            self.text_deadline_ms,
+            await self.lane_deadline_ms("summary", self.text_deadline_ms),
             {"kind": kind, "facts_sha256": hash_obj(sheet["facts"])},
             metric_lane=kind,
         )

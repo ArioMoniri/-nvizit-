@@ -16,6 +16,7 @@ import boto3
 import httpx
 from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException, Request, WebSocket
 from fastapi.responses import JSONResponse, Response
+from onvizit_obs import onnet
 from onvizit_obs.endpoints import EndpointTelemetry
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from pydantic import BaseModel, ConfigDict, Field
@@ -53,7 +54,7 @@ from onvizit_inference.lanes.story_text import StoryRequest, patient_story
 from onvizit_inference.lanes.summarise import SummariseRequest, summarise
 from onvizit_inference.lanes.translate import JOB as TRANSLATE_PROMPT
 from onvizit_inference.lanes.translate import TranslateRequest, translate
-from onvizit_inference.logsafe import filter_server_logs
+from onvizit_inference.logsafe import configure_app_logging, filter_server_logs
 from onvizit_inference.mascot.higgsfield import CLOUD_DEFAULTS, HiggsfieldLipSync
 from onvizit_inference.mascot.http_generator import HttpVideoGenerator
 from onvizit_inference.media import KINDS as MEDIA_KINDS
@@ -261,6 +262,8 @@ def build_services(
     gpu_controller_factory: Callable[..., GpuController] = GpuController,
 ) -> Services:
     metrics = Metrics()
+    # Endpoint addresses by host name (``[network] allowed_hosts``): see onvizit_obs.onnet.
+    onnet.GUARD.configure(allowed_hosts=settings.network_allowed_hosts)
     policy = EgressPolicy.from_settings(settings)
     policy.on_deny = metrics.egress_denied.inc
     telemetry = EndpointTelemetry()
@@ -508,6 +511,7 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
         # Here and not at import: the web server sets its log handlers up before it starts the
         # application, in every launch form.
         filter_server_logs()
+        configure_app_logging()
         tasks: list[asyncio.Task[None]] = []
         if svc.gpu.enabled:
             await svc.gpu.try_reconcile()  # failure is retried by the loop; LLM lanes use static fallback

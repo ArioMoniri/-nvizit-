@@ -107,7 +107,20 @@ class Settings:
     llm_api_key: str = ""
     llm_model: str = "Qwen/Qwen3-30B-A3B-Instruct-2507"
     llm_extra_allowed_hosts: tuple[str, ...] = ()
+    # ``[network] allowed_hosts`` of the bootstrap file (ONVIZIT_NETWORK_ALLOWED_HOSTS): when set, the only
+    # host names an endpoint address set in the panel may use (onvizit_obs.onnet). Empty: any name that
+    # resolves to the pod network only.
+    network_allowed_hosts: tuple[str, ...] = ()
     llm_timeout_ms: int = 20000
+    # Per-lane model call timeouts (``model.timeout_ms.planner`` / ``.extraction`` / ``.summary`` in the
+    # panel): sized for a model that takes about 6 s to answer, with room for a long prompt. The api waits
+    # 3 s longer than the lane, so the lane's own answer (a fallback) arrives first.
+    llm_timeout_ms_planner: int = 20000
+    llm_timeout_ms_extraction: int = 25000
+    llm_timeout_ms_summary: int = 45000
+    # How a chat_completions endpoint is asked for JSON (``model.json_mode``, llm.py): json_schema,
+    # json_object or off; a 400 steps an endpoint down by itself.
+    llm_json_mode: str = "json_schema"
     # Wire format of the env-fallback endpoint: openai_compatible (chat completions) or
     # openai_responses (POST …/responses with {model, instructions, input}; the on-prem endpoint).
     llm_provider: str = "openai_compatible"
@@ -306,6 +319,8 @@ class Settings:
 
 PATIENT_LANGUAGES = ("tr", "en", "ar", "ru")
 LLM_PROVIDERS = ("openai_compatible", "openai_responses")
+#: ``model.json_mode`` (llm.JSON_MODES; kept here so the settings need no import of the client).
+JSON_MODES = ("json_schema", "json_object", "off")
 DEPLOYMENTS = ("cloud", "onprem")
 SPEECH_ADAPTERS = ("elevenlabs", "http", "fake")
 LLM_MAX_PARALLEL_LIMIT = 256
@@ -335,7 +350,12 @@ def load_settings() -> Settings:
         llm_api_key=_env("ONVIZIT_LLM_API_KEY"),
         llm_model=_env("ONVIZIT_LLM_MODEL", "Qwen/Qwen3-30B-A3B-Instruct-2507"),
         llm_extra_allowed_hosts=_env_list("ONVIZIT_LLM_ALLOWED_HOSTS"),
+        network_allowed_hosts=_env_list("ONVIZIT_NETWORK_ALLOWED_HOSTS"),
         llm_timeout_ms=_env_int("ONVIZIT_LLM_TIMEOUT_MS", 20000),
+        llm_timeout_ms_planner=int(_env_bounded("ONVIZIT_LLM_TIMEOUT_MS_PLANNER", 20000, 1000, 120000)),
+        llm_timeout_ms_extraction=int(_env_bounded("ONVIZIT_LLM_TIMEOUT_MS_EXTRACTION", 25000, 1000, 120000)),
+        llm_timeout_ms_summary=int(_env_bounded("ONVIZIT_LLM_TIMEOUT_MS_SUMMARY", 45000, 1000, 120000)),
+        llm_json_mode=_env_choice("ONVIZIT_LLM_JSON_MODE", "json_schema", JSON_MODES),
         llm_provider=_env_choice("ONVIZIT_LLM_PROVIDER", "openai_compatible", LLM_PROVIDERS),
         llm_max_parallel=int(_env_bounded("ONVIZIT_LLM_MAX_PARALLEL", 64, 1, LLM_MAX_PARALLEL_LIMIT)),
         llm_retries=int(_env_bounded("ONVIZIT_LLM_RETRIES", 1, 0, 5)),

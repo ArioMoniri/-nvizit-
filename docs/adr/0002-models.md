@@ -26,8 +26,11 @@ streaming Turkish speech-to-text and Turkish text-to-speech at a hospital booth.
   cache serve the whole session.
 * Served by vLLM (OpenAI-compatible API) with:
   * `--enable-prefix-caching`: system prompts and catalogues repeat across calls in a session;
-  * structured outputs (`structured_outputs: {"choice": [...]}` for the ranker, `{"json": schema}`
-    for the others). The ranker can only emit one eligible id, typically 1–5 tokens; extraction
+  * structured outputs, asked for with the OpenAI field `response_format` (`json_schema`, strict; a
+    closed choice such as the ranker's id is the object `{"answer": <one of the ids>}`), so any
+    OpenAI-compatible server takes the request (the vLLM-only `structured_outputs` field is not sent;
+    `model.json_mode` steps down to `json_object` or to the schema in the prompt, see
+    `services/inference/.../llm.py`). The ranker can only emit one eligible id, typically 1–5 tokens; extraction
     item ids are an enum over the catalogue; the planner can only name unplanned catalogue ids;
     the summary must cite fact ids per sentence.
   * temperature 0.

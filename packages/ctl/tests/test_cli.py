@@ -85,6 +85,34 @@ def test_secrets_set_reads_a_file_or_a_prompt(
     assert config.read_secrets(config.load(path))["ONVIZIT_LLM_API_KEY"] == "from-prompt-canary"
 
 
+def test_secrets_set_from_file_dash_reads_standard_input(
+    tree, capsys, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """``--from-file -``: what the machine's onvizitctl hands over after it opened the file itself (as
+    root), so a root-owned 0600 file works although the command runs as the service account."""
+    import io
+
+    path = tree()
+    monkeypatch.setattr(sys, "stdin", io.StringIO("stdin-canary\n"))
+    code, out, err = run(
+        capsys, "--config", path, "secrets", "set", "ONVIZIT_LLM_API_KEY", "--from-file", "-"
+    )
+    assert code == 0 and "stdin-canary" not in out + err
+    assert config.read_secrets(config.load(path))["ONVIZIT_LLM_API_KEY"] == "stdin-canary"
+    unreadable = tmp_path / "missing"
+    code, _, err = run(
+        capsys, "--config", path, "secrets", "set", "ONVIZIT_LLM_API_KEY", "--from-file", unreadable
+    )
+    assert code == 2 and "--from-file - < FILE" in err and "machine's onvizitctl" in err
+
+
+def test_the_help_says_who_opens_the_file(capsys) -> None:
+    assert "root's 0600 file works" in (cli.__doc__ or "")
+    with pytest.raises(SystemExit):
+        cli.main(["secrets", "--help"])
+    assert "root-owned 0600" in " ".join(capsys.readouterr().out.split())
+
+
 def test_keys_init_check_export(tree, capsys, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     path = tree(secrets=False)
     code, _, err = run(capsys, "--config", path, "keys", "check")

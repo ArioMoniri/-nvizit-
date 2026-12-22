@@ -75,3 +75,56 @@ def filter_server_logs() -> None:
         for handler in logging.getLogger(name).handlers:
             if not any(isinstance(f, ServerLogFilter) for f in handler.filters):
                 handler.addFilter(ServerLogFilter())
+
+
+#: The structured fields an application log line may carry (closed words and numbers, never text).
+FIELDS = (
+    "lane",
+    "json_mode",
+    "from_mode",
+    "to_mode",
+    "http_status",
+    "error",
+    "latency_ms",
+    "attempts",
+    "outcome",
+    "pointer",
+    "keyword",
+    "keys",
+    "side",
+    "kind",
+    "deleted",
+    "visits",
+)
+APP_LOGGER = "onvizit.inference"
+_MARK = "_onvizit_inference_handler"
+
+
+class FieldsFormatter(logging.Formatter):
+    """``time LEVEL logger event key=value …`` with the :data:`FIELDS` a record carries."""
+
+    def __init__(self) -> None:
+        super().__init__("%(asctime)s %(levelname)s %(name)s %(message)s")
+
+    def format(self, record: logging.LogRecord) -> str:
+        line = super().format(record)
+        extra = " ".join(
+            f"{name}={getattr(record, name)}" for name in FIELDS if getattr(record, name, None) is not None
+        )
+        return f"{line} {extra}" if extra else line
+
+
+def configure_app_logging(level: int = logging.INFO) -> None:
+    """The application's own lines (``onvizit.inference.*``: a model call, an endpoint applied) on stderr,
+    which ``onvizitctl run`` keeps in var/log/inference.log. uvicorn configures only its own loggers, so
+    without this they were never written. Through the redacting filter; added once."""
+    logger = logging.getLogger(APP_LOGGER)
+    if any(getattr(h, _MARK, False) for h in logger.handlers):
+        return
+    handler = logging.StreamHandler()
+    handler.setFormatter(FieldsFormatter())
+    handler.addFilter(ServerLogFilter())
+    setattr(handler, _MARK, True)
+    logger.addHandler(handler)
+    if logger.level == logging.NOTSET or logger.level > level:
+        logger.setLevel(level)

@@ -168,6 +168,50 @@
     },
     {
       "applied_by": "inference",
+      "bounds": "1000–120000",
+      "default": 20000,
+      "editable": true,
+      "key": "model.timeout_ms.planner",
+      "last_probe": null,
+      "page": "Settings › Model",
+      "takes_effect": "live",
+      "type": "integer"
+    },
+    {
+      "applied_by": "inference",
+      "bounds": "1000–120000",
+      "default": 25000,
+      "editable": true,
+      "key": "model.timeout_ms.extraction",
+      "last_probe": null,
+      "page": "Settings › Model",
+      "takes_effect": "live",
+      "type": "integer"
+    },
+    {
+      "applied_by": "inference",
+      "bounds": "1000–120000",
+      "default": 45000,
+      "editable": true,
+      "key": "model.timeout_ms.summary",
+      "last_probe": null,
+      "page": "Settings › Model",
+      "takes_effect": "live",
+      "type": "integer"
+    },
+    {
+      "applied_by": "inference",
+      "bounds": "one of `json_schema`, `json_object`, `off`",
+      "default": "json_schema",
+      "editable": true,
+      "key": "model.json_mode",
+      "last_probe": null,
+      "page": "Settings › Model",
+      "takes_effect": "live",
+      "type": "enum"
+    },
+    {
+      "applied_by": "inference",
       "bounds": "0–3",
       "default": 1,
       "editable": true,
@@ -1885,6 +1929,13 @@
       "minimum": 1,
       "type": "integer"
     },
+    "model.json_mode": {
+      "enum": [
+        "json_schema",
+        "json_object",
+        "off"
+      ]
+    },
     "model.max_parallel": {
       "maximum": 256,
       "minimum": 1,
@@ -1920,9 +1971,24 @@
       "minimum": 1000,
       "type": "integer"
     },
+    "model.timeout_ms.extraction": {
+      "maximum": 120000,
+      "minimum": 1000,
+      "type": "integer"
+    },
     "model.timeout_ms.interactive": {
       "maximum": 60000,
       "minimum": 500,
+      "type": "integer"
+    },
+    "model.timeout_ms.planner": {
+      "maximum": 120000,
+      "minimum": 1000,
+      "type": "integer"
+    },
+    "model.timeout_ms.summary": {
+      "maximum": 120000,
+      "minimum": 1000,
       "type": "integer"
     },
     "options.icons": {
@@ -2302,6 +2368,7 @@
     "model.base_url": "http://127.0.0.1:8790",
     "model.breaker.failures": 5,
     "model.breaker.open_s": 15,
+    "model.json_mode": "json_schema",
     "model.max_parallel": 64,
     "model.name": "local-model",
     "model.queue_timeout_ms.background": 30000,
@@ -2309,7 +2376,10 @@
     "model.retries.background": 2,
     "model.retries.interactive": 1,
     "model.timeout_ms.background": 20000,
+    "model.timeout_ms.extraction": 25000,
     "model.timeout_ms.interactive": 8000,
+    "model.timeout_ms.planner": 20000,
+    "model.timeout_ms.summary": 45000,
     "options.icons": true,
     "pen_sound.enabled": true,
     "pen_sound.volume": 0.15,

@@ -11,12 +11,13 @@ Secrets are not settings (:data:`SECRET_NAMES`): they are write-only and never p
 
 from __future__ import annotations
 
-import ipaddress
 import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any
 from urllib.parse import urlsplit
+
+from onvizit_obs import onnet
 
 API, INFERENCE, GATEWAY, BOOTH = "api", "inference", "gateway", "booth"
 #: The process that reads a key and acts on it.
@@ -384,6 +385,42 @@ _SPECS = (
         "live",
         INFERENCE,
         {"type": "integer", "minimum": 1000, "maximum": 120000, "default": 20000},
+    ),
+    _spec(
+        "model.timeout_ms.planner",
+        "integer",
+        "1000–120000",
+        "Settings › Model",
+        "live",
+        INFERENCE,
+        {"type": "integer", "minimum": 1000, "maximum": 120000, "default": 20000},
+    ),
+    _spec(
+        "model.timeout_ms.extraction",
+        "integer",
+        "1000–120000",
+        "Settings › Model",
+        "live",
+        INFERENCE,
+        {"type": "integer", "minimum": 1000, "maximum": 120000, "default": 25000},
+    ),
+    _spec(
+        "model.timeout_ms.summary",
+        "integer",
+        "1000–120000",
+        "Settings › Model",
+        "live",
+        INFERENCE,
+        {"type": "integer", "minimum": 1000, "maximum": 120000, "default": 45000},
+    ),
+    _spec(
+        "model.json_mode",
+        "enum",
+        "one of `json_schema`, `json_object`, `off`",
+        "Settings › Model",
+        "live",
+        INFERENCE,
+        {"enum": ["json_schema", "json_object", "off"], "default": "json_schema"},
     ),
     _spec(
         "model.retries.interactive",
@@ -1486,26 +1523,17 @@ def _fits(value: Any, schema: Mapping[str, Any]) -> bool:
     return True
 
 
-def on_pod_network(url: str) -> bool:
-    """An ``http(s)`` address on loopback or a private range, with no user name or password in it.
-    The empty string (not set) passes. A typing mistake cannot send patient text off the pod."""
-    if url == "":
-        return True
-    try:
-        parts = urlsplit(url)
-        host = parts.hostname or ""
-        parts.port  # noqa: B018 - raises on a port that is not a number
-    except ValueError:
-        return False
-    if parts.scheme not in {"http", "https"} or not host or parts.username or parts.password:
-        return False
-    if host == "localhost":
-        return True
-    try:
-        address = ipaddress.ip_address(host)
-    except ValueError:
-        return False
-    return address.is_loopback or address.is_private
+def on_pod_network(url: str, *, resolve: bool = True) -> bool:
+    """An ``http(s)`` address on loopback or a private range, with no user name or password in it: an address
+    literal, or a host name every address of which is loopback, RFC 1918 or ULA (``onvizit_obs.onnet``; with
+    ``[network] allowed_hosts`` only the names listed). The empty string (not set) passes. A typing mistake
+    or a name in public DNS cannot send patient text off the pod. Without ``resolve`` a name is checked for
+    its shape and the allow list only (a stored value read back); every connection to it is checked again.
+    A name that passes is registered so its connections are checked when they are made."""
+    ok = onnet.GUARD.url_on_net(url, resolve=resolve)
+    if ok and url:
+        onnet.GUARD.require(url)
+    return ok
 
 
 def host_of(url: str) -> str:
@@ -1584,15 +1612,23 @@ def check_rules(values: Mapping[str, Any]) -> None:
         raise SettingRefused("out_of_bounds", broken[0])
 
 
-def validate(key: str, value: Any, *, current: Mapping[str, Any] | None = None, rules: bool = True) -> Any:
+def validate(
+    key: str,
+    value: Any,
+    *,
+    current: Mapping[str, Any] | None = None,
+    rules: bool = True,
+    resolve: bool = True,
+) -> Any:
     """``value`` when it may be stored under ``key``; :class:`SettingRefused` otherwise.
 
     ``current`` is every value as it stands now (defaults when omitted): with ``rules`` the new value must
-    also keep the rules that span keys, so a refused change leaves a valid whole behind."""
+    also keep the rules that span keys, so a refused change leaves a valid whole behind. Without ``resolve``
+    an address's host name is not looked up (a stored value read back: each connection checks it)."""
     spec = REGISTRY.get(key)
     if spec is None:
         raise SettingRefused("unknown_key", key)
-    if not _fits(value, spec.schema) or (key in URL_KEYS and not on_pod_network(value)):
+    if not _fits(value, spec.schema) or (key in URL_KEYS and not on_pod_network(value, resolve=resolve)):
         raise SettingRefused("out_of_bounds", key)
     if rules:
         merged = {**defaults(), **(current or {}), key: value}

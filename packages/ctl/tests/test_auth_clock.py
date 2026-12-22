@@ -141,10 +141,10 @@ def test_from_the_browser_it_is_measured_and_applied_only_after_a_typed_yes(
     thread.join()
     assert code == 0, out
     assert "/giris/?saat=" in out and "clock is 630 s behind the browser's" in out
-    assert "nothing applied. To apply it: onvizitctl auth clock-offset 630" in out
+    assert "nothing applied. To apply it: onvizitctl auth clock-offset 630 (or add --yes)" in out
     assert config.load(path).totp_clock_offset_s == 0 and restarts == [] and not probe.exists()
-    # At a terminal, anything but "yes" changes nothing.
-    monkeypatch.setattr(sys, "stdin", _Tty("y"))
+    # At a terminal, anything but "y" or "yes" changes nothing.
+    monkeypatch.setattr(sys, "stdin", _Tty("n"))
     thread = _browser(probe, 630_000)
     code, out, _ = run(capsys, "--config", path, "auth", "clock-offset", "--from-browser", "--wait", "10")
     thread.join()
@@ -162,6 +162,49 @@ def test_from_the_browser_it_is_measured_and_applied_only_after_a_typed_yes(
     code, _, err = run(capsys, "--config", path, "auth", "clock-offset", "--from-browser", "--wait", "10")
     thread.join()
     assert code == 1 and "set the clock instead" in err
+
+
+class _Pipe:
+    """Standard input from a pipe (``echo y | onvizitctl ...``)."""
+
+    def __init__(self, text: str) -> None:
+        self.text = text
+
+    def isatty(self) -> bool:
+        return False
+
+    def readline(self) -> str:
+        text, self.text = self.text, ""
+        return text
+
+
+@pytest.mark.parametrize(
+    ("stdin", "extra", "applied"),
+    [
+        (_Pipe("y\n"), [], True),
+        (_Pipe("YES\n"), [], True),
+        (_Pipe("no\n"), [], False),
+        (_Pipe(""), [], False),
+        (_Pipe(""), ["--yes"], True),
+        (_Tty("y"), [], True),
+    ],
+    ids=["piped-y", "piped-yes", "piped-no", "nothing-piped", "yes-flag", "typed-y"],
+)
+def test_from_ntp_applies_after_y_typed_or_piped_or_with_yes(
+    tree, capsys, as_root, restarts, monkeypatch: pytest.MonkeyPatch, stdin, extra, applied
+) -> None:
+    from onvizit_ctl import sntp
+
+    path = tree()
+    monkeypatch.setattr(sntp, "offset", lambda server, timeout: 634.2)
+    monkeypatch.setattr(sys, "stdin", stdin)
+    code, out, _ = run(capsys, "--config", path, "auth", "clock-offset", "--from-ntp", "ntp.pod.test", *extra)
+    assert code == 0, out
+    assert "measured: +634.200 s from the time server ntp.pod.test" in out
+    assert config.load(path).totp_clock_offset_s == (634 if applied else 0)
+    assert restarts == ([["api"]] if applied else [])
+    if not applied:
+        assert "onvizitctl auth clock-offset 634" in out and "--yes" in out
 
 
 def test_admin_reset_restarts_enrolment_through_the_api_tool(tree, capsys, monkeypatch) -> None:
@@ -374,6 +417,35 @@ def test_the_time_server_is_bounded_and_reaches_the_api_only_when_set(tree) -> N
         path.write_text(path.read_text().replace(f"ntp_host = {bad}", f'ntp_host = "{good}"'))
 
 
+def test_network_allowed_hosts_reaches_the_api_and_the_speech_service_only_when_set(tree) -> None:
+    cfg = config.load(tree())
+    assert cfg.allowed_hosts == ()
+    for process in ("api", "inference"):
+        assert "ONVIZIT_NETWORK_ALLOWED_HOSTS" not in config.render_env(
+            cfg, process, config.read_secrets(cfg)
+        )
+    path = tree()
+    text = path.read_text()
+    assert "\nallowed_hosts = []\n" in text
+    listed = 'allowed_hosts = ["STT.pod.test", "appointments.pod.test."]'
+    path.write_text(text.replace("allowed_hosts = []", listed, 1))
+    cfg = config.load(path)
+    assert cfg.allowed_hosts == ("stt.pod.test", "appointments.pod.test")
+    for process in ("api", "inference"):
+        env = config.render_env(cfg, process, config.read_secrets(cfg))
+        assert env["ONVIZIT_NETWORK_ALLOWED_HOSTS"] == "stt.pod.test,appointments.pod.test"
+    for bad in (
+        '"stt.pod.test"',
+        '["https://stt.pod.test"]',
+        '["*.pod.test"]',
+        '["stt.pod.test:443"]',
+        "[1]",
+    ):
+        path.write_text(text.replace("allowed_hosts = []", f"allowed_hosts = {bad}", 1))
+        with pytest.raises(ConfigError, match="network.allowed_hosts"):
+            config.load(path)
+
+
 def test_from_a_time_server_it_is_measured_and_applied_only_after_a_typed_yes(
     tree, capsys, as_root, restarts, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -383,7 +455,7 @@ def test_from_a_time_server_it_is_measured_and_applied_only_after_a_typed_yes(
         code, out, _ = run(capsys, "--config", path, "auth", "clock-offset", "--from-ntp", server.address)
         assert code == 0, out
         assert f"from the time server {server.address}" in out and "630 s behind the time server's" in out
-        assert "nothing applied. To apply it: onvizitctl auth clock-offset 630" in out
+        assert "nothing applied. To apply it: onvizitctl auth clock-offset 630 (or add --yes)" in out
         assert config.load(path).totp_clock_offset_s == 0 and restarts == []
         monkeypatch.setattr(sys, "stdin", _Tty("no"))
         assert run(capsys, "--config", path, "auth", "clock-offset", "--from-ntp", server.address)[0] == 0

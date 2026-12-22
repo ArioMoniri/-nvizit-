@@ -4,9 +4,13 @@
     onvizitctl config check              read the bootstrap file and list the processes
     onvizitctl env <process>             the environment a process gets (secret values shown as <set>)
     onvizitctl keys init|check|export    key files and internal tokens, made on this machine
-    onvizitctl secrets set <NAME>        one entry of the secrets file, from a prompt or a file; a dotted
+    onvizitctl secrets set <NAME> [--from-file F]
+                                         one entry of the secrets file, from a prompt or a file; a dotted
                                          name (appointments.api_key, ...) is the admin panel's write-only
-                                         store instead, audited as the panel's change
+                                         store instead, audited as the panel's change. F is opened by the
+                                         one who runs the command (root's 0600 file works: the machine's
+                                         onvizitctl opens it before it switches to the service account);
+                                         - reads standard input
     onvizitctl settings get [KEY]        the admin panel's runtime settings (all, or one as JSON)
     onvizitctl settings set KEY VALUE | KEY --from-file F
                                          one runtime setting, checked and audited as the panel does it
@@ -46,11 +50,12 @@
                                          number (- reads it from standard input)
     onvizitctl log-level [LOGGER LEVEL]  the api's application log levels (default onvizit=INFO, in
                                          var/log/api.log); setting one restarts the api
-    onvizitctl auth clock-offset [S | --from-browser | --from-ntp [HOST]]
+    onvizitctl auth clock-offset [S | --from-browser | --from-ntp [HOST]] [--yes]
                                          root only: seconds added to this clock for one-time codes on a
                                          server whose clock is behind; --from-browser measures it from a
                                          browser, --from-ntp from a time server (SNTP, UDP 123; HOST
                                          defaults to auth.ntp_host), and both ask before applying it
+                                         (y or yes, typed or piped); --yes applies it without asking
 
 The bootstrap file is ``--config``, else ``ONVIZIT_CONFIG_FILE``, else ``etc/onvizit.toml``.
 A secret is never an argument: it is typed at a prompt or read from a file.
@@ -656,12 +661,23 @@ def cmd_department_route(cfg: Bootstrap, args: argparse.Namespace) -> int:
     return _api_tool(cfg, argv)
 
 
-def _secret_input(source: Path | None, prompt: str) -> str:
+def _secret_input(source: Path | str | None, prompt: str) -> str:
+    """A secret from ``source`` (``-``: standard input), else from a prompt.
+
+    The machine's ``onvizitctl`` opens a ``--from-file`` file as the one who runs it (root included) and
+    hands it over on standard input, so a root-owned 0600 file works although this process runs as the
+    service account. Run directly as the service account, the file must be readable by it."""
     if source is not None:
+        if str(source) == "-":
+            return sys.stdin.read().rstrip("\r\n")
         try:
-            return source.read_text(encoding="utf-8").rstrip("\r\n")
+            return Path(source).read_text(encoding="utf-8").rstrip("\r\n")
         except OSError:
-            raise ConfigError("the file to read the value from cannot be read") from None
+            raise ConfigError(
+                "the file to read the value from cannot be read by the account this runs as; run it "
+                "through the machine's onvizitctl (it opens the file first), or give it as "
+                "`--from-file - < FILE`"
+            ) from None
     return getpass.getpass(prompt)
 
 
@@ -895,12 +911,23 @@ def cmd_auth(cfg: Bootstrap, args: argparse.Namespace) -> int:
     except ConfigError as exc:
         _warn(f"{exc}: set the clock instead; nothing was changed")
         return 1
-    if not sys.stdin.isatty():
-        _say(f"nothing applied. To apply it: onvizitctl auth clock-offset {measured}")
-        return 0
-    answer = input(f"Apply {measured} s for one-time codes? Type yes to confirm: ").strip().lower()
-    if answer != "yes":
-        _say(f"nothing applied. Later: onvizitctl auth clock-offset {measured}")
+    if args.yes:
+        return _apply_clock_offset(cfg, measured)
+    # A terminal is asked; a pipe is read the same way (`echo y | onvizitctl auth clock-offset --from-ntp`).
+    # Nothing on standard input (a timer, a script) applies nothing.
+    prompt = f"Apply {measured} s for one-time codes? Type y or yes to confirm: "
+    if sys.stdin.isatty():
+        answer = input(prompt)
+    else:
+        try:
+            answer = sys.stdin.readline()
+        except (OSError, ValueError):  # no standard input at all
+            answer = ""
+        if not answer:
+            _say(f"nothing applied. To apply it: onvizitctl auth clock-offset {measured} (or add --yes)")
+            return 0
+    if answer.strip().lower() not in ("y", "yes"):
+        _say(f"nothing applied. Later: onvizitctl auth clock-offset {measured} (or add --yes)")
         return 0
     return _apply_clock_offset(cfg, measured)
 
@@ -1013,6 +1040,11 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="HOST",
         help="measure it from a time server (UDP 123; default auth.ntp_host); asks before applying",
     )
+    p.add_argument(
+        "--yes",
+        action="store_true",
+        help="--from-ntp, --from-browser: apply the measured offset without asking",
+    )
     p.add_argument("--ntp-timeout", type=float, default=3.0, help="seconds to wait for the time server")
     p = add(
         "acceptance-patient",
@@ -1046,14 +1078,22 @@ def build_parser() -> argparse.ArgumentParser:
     p = add("secrets", cmd_secrets, "the owner-only secrets file, or the admin panel's secrets store")
     p.add_argument("action", choices=["set"])
     p.add_argument("name", choices=config.SECRET_NAMES + config.RUNTIME_SECRET_NAMES, metavar="NAME")
-    p.add_argument("--from-file", type=Path, help="read the value from this file instead of a prompt")
+    p.add_argument(
+        "--from-file",
+        help="read the value from this file instead of a prompt (- for standard input). The machine's "
+        "onvizitctl opens it as you, before it switches to the service account, so a root-owned 0600 "
+        "file works",
+    )
     p = add("settings", cmd_settings, "the admin panel's runtime settings: get, or set one (audited)")
     p.add_argument("action", choices=["get", "set"])
     p.add_argument("setting", nargs="?", metavar="KEY", help="a key of the settings registry")
     p.add_argument(
         "new_value", nargs="?", metavar="VALUE", help="set: text as typed; other kinds as JSON (5000, true)"
     )
-    p.add_argument("--from-file", help="set: read the value from this file (- for standard input)")
+    p.add_argument(
+        "--from-file",
+        help="set: read the value from this file (- for standard input); opened as you, like secrets set",
+    )
 
     p = add("systemd", cmd_systemd, "unit files for a machine with systemd")
     p.add_argument("action", choices=["render"])

@@ -116,22 +116,82 @@ def check_process(spec: processes.ProcessSpec, timeout: float) -> Check:
     return _check(name, "ok", "ready", port=spec.port)
 
 
-def check_endpoint(name: str, endpoint: Endpoint, *, commissioning: bool, timeout: float) -> Check:
+def check_endpoint(
+    name: str, endpoint: Endpoint, *, commissioning: bool, timeout: float, source: str = "bootstrap"
+) -> Check:
     """One outside service. Anything short of a real, answering endpoint is ``warn`` while
-    commissioning and ``fail`` in production."""
+    commissioning and ``fail`` in production. ``source``: where the address came from (``settings``: the
+    live settings table, as the running services use it; ``bootstrap``: the bootstrap file)."""
     short = "warn" if commissioning else "fail"
     label = f"endpoint.{name}"
     if endpoint.adapter == "fake":
-        return _check(label, short, "stand_in", adapter="fake")
+        return _check(label, short, "stand_in", adapter="fake", source=source)
     if not endpoint.url:
-        return _check(label, short, "not_configured")
+        return _check(label, short, "not_configured", source=source)
     parts = urlsplit(endpoint.url)
     answer = _get(f"{parts.scheme}://{parts.netloc}/_stub", timeout)
     if answer is None:
-        return _check(label, short, "unreachable")
+        return _check(label, short, "unreachable", source=source)
     if answer[1]:
-        return _check(label, short, "stand_in", adapter="http")
-    return _check(label, "ok", "reachable")
+        return _check(label, short, "stand_in", adapter="http", source=source)
+    return _check(label, "ok", "reachable", source=source)
+
+
+#: The runtime settings that say where each outside service is (``onvizitctl settings set`` or the panel).
+ENDPOINT_SETTINGS = {
+    "model": (None, "model.base_url"),
+    "stt": ("stt.adapter", "stt.url"),
+    "tts": ("tts.adapter", "tts.url"),
+    "appointments": ("appointments.adapter", "appointments.url"),
+}
+SETTINGS_SQL = "SELECT key, value FROM runtime_settings WHERE key = ANY($1::text[])"
+
+
+def live_endpoint_settings(cfg: Bootstrap, password: str, timeout: float) -> dict[str, Any] | None:
+    """The endpoint keys set in the live settings table (as the running api and speech service read
+    them); None when the database cannot be asked."""
+    driver = _load_driver()
+    if driver is None:
+        return None
+    wanted = [k for pair in ENDPOINT_SETTINGS.values() for k in pair if k]
+
+    async def rows() -> Any:
+        connection = await driver.connect(dsn=cfg.dsn, password=password or None, timeout=timeout)
+        try:
+            return await connection.fetch(SETTINGS_SQL, wanted, timeout=timeout)
+        finally:
+            await connection.close()
+
+    try:
+        found = asyncio.run(rows())
+    except (OSError, TimeoutError, driver.PostgresError, driver.InterfaceError):
+        return None
+    out: dict[str, Any] = {}
+    for row in found:
+        value = row["value"]
+        if isinstance(value, str):
+            try:
+                value = json.loads(value)
+            except ValueError:
+                continue
+        out[str(row["key"])] = value
+    return out
+
+
+def live_endpoints(cfg: Bootstrap, values: dict[str, Any] | None) -> dict[str, tuple[Endpoint, str]]:
+    """Each outside endpoint as the services use it now: a key set in the settings table wins over the
+    bootstrap file (and its stand-ins), as it does in the running processes."""
+    out: dict[str, tuple[Endpoint, str]] = {}
+    for name, endpoint in config.endpoints(cfg).items():
+        adapter_key, url_key = ENDPOINT_SETTINGS.get(name, (None, None))
+        adapter, url, source = endpoint.adapter, endpoint.url, "bootstrap"
+        if values:
+            if adapter_key and isinstance(values.get(adapter_key), str):
+                adapter, source = values[adapter_key], "settings"
+            if url_key and isinstance(values.get(url_key), str):
+                url, source = values[url_key], "settings"
+        out[name] = (Endpoint(adapter, url), source)
+    return out
 
 
 def check_keys(cfg: Bootstrap) -> Check:
@@ -405,8 +465,15 @@ def collect(cfg: Bootstrap, *, database: bool = True, timeout: float = 3.0) -> d
         checks.append(_timed(partial(check_department_routes, cfg, password, timeout)))
     checks.append(_timed(partial(check_keys, cfg)))
     checks.append(_timed(partial(check_knowledge, cfg)))
-    for name, endpoint in config.endpoints(cfg).items():
-        probe = partial(check_endpoint, name, endpoint, commissioning=cfg.commissioning, timeout=timeout)
+    live = (
+        live_endpoint_settings(cfg, secrets.get("ONVIZIT_DATABASE_PASSWORD", ""), timeout)
+        if database
+        else None
+    )
+    for name, (endpoint, source) in live_endpoints(cfg, live).items():
+        probe = partial(
+            check_endpoint, name, endpoint, commissioning=cfg.commissioning, timeout=timeout, source=source
+        )
         checks.append(_timed(probe))
     checks += [_timed(check_libc), _timed(partial(check_tls, cfg)), _timed(partial(check_disk, cfg))]
     checks.append(_timed(partial(check_clock_offset, cfg, timeout)))

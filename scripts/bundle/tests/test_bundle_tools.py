@@ -246,3 +246,94 @@ def hashlib_sha(path: Path) -> str:
     import hashlib
 
     return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _wrapper(prefix: Path, service_user: str) -> Path:
+    """The machine's ``bin/onvizitctl`` as install.sh writes it, with a stand-in onvizitctl that prints its
+    arguments, its user and its standard input."""
+    import re as _re
+
+    script = (BUNDLE / "install.sh").read_text(encoding="utf-8")
+    body = _re.search(r"\nwrite_command\(\) \{.*?\n\}\n", script, _re.S)
+    assert body is not None
+    fake = prefix / "current" / "venv" / "bin" / "onvizitctl"
+    fake.parent.mkdir(parents=True)
+    fake.write_text(
+        "#!/bin/sh\n"
+        'printf "user=%s\\n" "$(id -un)"\n'
+        'for a in "$@"; do printf "arg=%s\\n" "$a"; done\n'
+        'printf "stdin=%s\\n" "$(cat)"\n'
+    )
+    fake.chmod(0o755)
+    head = f"PREFIX={prefix}\nSERVICE_USER={service_user}\nSAFE_PATH=/usr/bin:/bin\n"
+    run = f"{head}{body.group(0)}\nwrite_command\n"
+    subprocess.run(["bash", "-c", run], check=True)  # noqa: S603, S607
+    return prefix / "bin" / "onvizitctl"
+
+
+@pytest.mark.parametrize("form", ["separate", "joined"])
+def test_the_wrapper_opens_a_from_file_itself_and_hands_it_on_stdin(tmp_path: Path, form: str) -> None:
+    import getpass
+
+    wrapper = _wrapper(tmp_path / "pod", getpass.getuser())
+    secret = tmp_path / "key.txt"
+    secret.write_text("the-value\n")
+    secret.chmod(0o600)
+    flag = ["--from-file", str(secret)] if form == "separate" else [f"--from-file={secret}"]
+    done = subprocess.run(  # noqa: S603
+        [str(wrapper), "secrets", "set", "appointments.api_key", *flag],
+        capture_output=True, text=True, check=True, stdin=subprocess.DEVNULL,
+    )  # fmt: skip
+    lines = done.stdout.splitlines()
+    want = ["arg=--from-file", "arg=-"] if form == "separate" else ["arg=--from-file=-"]
+    assert lines[1:4] == ["arg=--config", f"arg={tmp_path}/pod/etc/onvizit.toml", "arg=secrets"]
+    assert lines[-1 - len(want) : -1] == want and lines[-1] == "stdin=the-value"
+    assert str(secret) not in done.stdout
+
+
+def test_the_wrapper_leaves_a_from_file_dash_and_other_arguments_alone(tmp_path: Path) -> None:
+    import getpass
+
+    wrapper = _wrapper(tmp_path / "pod", getpass.getuser())
+    done = subprocess.run(  # noqa: S603
+        [str(wrapper), "settings", "set", "stt.url", "--from-file", "-"],
+        capture_output=True, text=True, check=True, input="https://stt.pod.test/v1",
+    )  # fmt: skip
+    assert done.stdout.splitlines()[-3:] == ["arg=--from-file", "arg=-", "stdin=https://stt.pod.test/v1"]
+    missing = subprocess.run(  # noqa: S603
+        [str(wrapper), "secrets", "set", "x", "--from-file", str(tmp_path / "nope")],
+        capture_output=True, text=True, check=False, stdin=subprocess.DEVNULL,
+    )  # fmt: skip
+    assert missing.returncode != 0 and "arg=" not in missing.stdout
+
+
+@pytest.mark.skipif(
+    not hasattr(__import__("os"), "geteuid")
+    or __import__("os").geteuid() != 0
+    or shutil.which("runuser") is None,
+    reason="needs root and runuser",
+)
+def test_root_s_own_0600_file_reaches_the_service_account(tmp_path: Path) -> None:
+    """On the pod: root runs `onvizitctl secrets set NAME --from-file /tmp/key` with a root-owned 0600
+    file; the command runs as the service account and still gets the value."""
+    import os
+    import tempfile
+
+    base = Path(tempfile.mkdtemp(prefix="onvizit-wrapper-"))
+    try:
+        base.chmod(0o755)
+        wrapper = _wrapper(base / "pod", "nobody")
+        for folder in (base / "pod", *(p for p in (base / "pod").rglob("*") if p.is_dir())):
+            folder.chmod(0o755)
+        secret = tmp_path / "root-only.txt"
+        secret.write_text("root-value\n")
+        secret.chmod(0o600)
+        assert os.stat(secret).st_uid == 0
+        done = subprocess.run(  # noqa: S603
+            [str(wrapper), "secrets", "set", "x", "--from-file", str(secret)],
+            capture_output=True, text=True, check=True, stdin=subprocess.DEVNULL,
+        )  # fmt: skip
+        lines = done.stdout.splitlines()
+        assert lines[0] == "user=nobody" and lines[-1] == "stdin=root-value"
+    finally:
+        shutil.rmtree(base)

@@ -711,6 +711,28 @@ write_command() { # bin/onvizitctl: also rewritten by --upgrade, so an older pod
 # onvizitctl for this machine (written by install.sh): the current release, this bootstrap file, the
 # service account. Every onvizitctl command works through it, for example: onvizitctl health
 ctl='$PREFIX/current/venv/bin/onvizitctl'
+# A file named by --from-file (secrets set, settings set) is opened here, by whoever runs this (root
+# included), and handed over on standard input as "--from-file -": the command itself runs as the service
+# account, which cannot read root's 0600 file.
+n=\$#
+while [ "\$n" -gt 0 ]; do
+  a=\$1
+  shift
+  n=\$((n - 1))
+  case \$a in
+    --from-file=*)
+      if [ "\${a#--from-file=}" != - ]; then exec <"\${a#--from-file=}" || exit 2; a=--from-file=-; fi ;;
+    --from-file)
+      if [ "\$n" -gt 0 ] && [ "\$1" != - ]; then
+        exec <"\$1" || exit 2
+        shift
+        n=\$((n - 1))
+        set -- "\$@" "\$a"
+        a=-
+      fi ;;
+  esac
+  set -- "\$@" "\$a"
+done
 # Root is told to the command (ONVIZIT_INVOKED_AS_ROOT): some steps, such as auth clock-offset, are root's.
 if [ "\$(id -u)" = 0 ] && [ '$SERVICE_USER' != "\$(id -un)" ]; then
   exec runuser -u '$SERVICE_USER' -- env -i PATH='$SAFE_PATH' HOME='$PREFIX/var' LANG=C.UTF-8 \\

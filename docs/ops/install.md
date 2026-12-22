@@ -316,10 +316,11 @@ browser, or given in seconds:
 ```sh
 onvizitctl auth clock-offset --from-ntp <time server>   # asks the time server once (SNTP, UDP 123)
 # shows "measured: +630.214 s from the time server ..." and asks:
-#   Apply 630 s for one-time codes? Type yes to confirm:
+#   Apply 630 s for one-time codes? Type y or yes to confirm:
+onvizitctl auth clock-offset --from-ntp --yes  # the same without asking (a script; `echo y |` works too)
 onvizitctl auth clock-offset --from-browser   # prints a one-time link to the sign-in page
 # open it once on a computer whose clock is right; the command shows the measured offset and asks:
-#   Apply 630 s for one-time codes? Type yes to confirm:
+#   Apply 630 s for one-time codes? Type y or yes to confirm:
 onvizitctl auth clock-offset 630              # or give the seconds yourself (-3600 to 3600)
 onvizitctl auth clock-offset 0                # once the clock is right
 ```
@@ -460,12 +461,57 @@ endpoint on the GPU, with its MIG instance assigned there); its weights stay in 
 and are loaded by it. Önvizit only calls its address, which is entered in the admin panel (*Ayarlar →
 Model*). Until then the health report lists the model as `not configured`.
 
+### What each lane sends (API style `chat_completions`)
+
+Every call is `POST <model.base_url>/v1/chat/completions` with OpenAI fields only: `model` (*Model adı*),
+`messages` (one `system` message with the lane's prompt, one `user` message with the lane's JSON payload),
+`temperature: 0`, `max_tokens` and, for structured output, `response_format`. No vLLM-only field
+(`structured_outputs`, `guided_json`) is sent.
+
+| Lane (log `lane=`) | `max_tokens` | Structured output | Timeout setting (default) |
+|---|---|---|---|
+| ranker | 24 (v1) / reasoned plan | `{"answer": <one eligible id>}` or the plan schema | its own deadline (0.8 s; static order after) |
+| planner | 256 | `{"add_items": [ids]}`, ids an enum of unplanned items | `model.timeout_ms.planner` (20000) |
+| extraction, interpret, list_name | 1500 (extraction) | facts with `item_id` enums and quotes | `model.timeout_ms.extraction` (25000) |
+| note, story, summary | 1500 | sentences that cite fact ids | `model.timeout_ms.summary` (45000) |
+| judge | 8 | `{"answer": "evet" \| "hayir"}` | `model.timeout_ms.summary` |
+
+How the schema is asked for is `model.json_mode`: `json_schema` (default; `response_format` `json_schema`,
+`strict: true`), `json_object` (`response_format` `json_object` and the schema in the system message) or
+`off` (the schema in the system message only). The schema sent leaves out keywords guided decoding refuses
+(`uniqueItems`, `format`, `minProperties`, ...); the whole schema is still checked on our side. When the
+server answers 400 to a `response_format`, that lane steps down one mode by itself (logged as
+`model_json_mode_stepped_down`) and keeps the lower mode once it answers. An answer is read after a
+`<think>` block or a ```json fence. The api waits for a lane 3 s longer than its timeout (twice the timeout
+for the note and the story: the draft and the judge), so the lane's own answer, or its fallback, arrives
+first.
+
+Every model call is one line in `var/log/inference.log`, with no prompt or answer text:
+
+```
+... INFO onvizit.inference.model model_call lane=planner json_mode=json_schema http_status=200 latency_ms=6120 attempts=1
+... WARNING onvizit.inference.model model_call lane=extraction json_mode=json_schema http_status=400 error=http_400 latency_ms=95 attempts=3
+... WARNING onvizit.inference.model model_schema_invalid lane=note pointer=/sentences/2/fact_ids/0 keyword=enum
+```
+
 ## Connecting the hospital's local services
 
 Önvizit loads no model of its own on the pod: it calls the speech and model services the hospital already
 runs, usually on loopback. Ask the hospital which address and port each service listens on; everything below
 is entered in the admin panel (*Ayarlar*) and applies within 15 seconds, with no restart. `<port>` stands for
 the service's own port.
+
+An address may be a host name, such as an HTTPS name behind a wildcard certificate: it is taken when every
+address the name resolves to is loopback or private (`10/8`, `172.16/12`, `192.168/16`, `fc00::/7`). A name
+with a public address among its answers, or a link-local one (`169.254/16`), is refused when it is set
+(`refused: out_of_bounds`) and again on every connection, so DNS cannot move it off the pod; the connection
+goes to the checked address and TLS still verifies the certificate for the name. To accept only certain
+names, list them in the bootstrap file and restart:
+
+```toml
+[network]
+allowed_hosts = ["<speech service name>", "<appointment service name>"]   # exact names; empty: any private name
+```
 
 1. **Model** (*Ayarlar → Model*): the OpenAI-style endpoint chosen for Önvizit, `http://127.0.0.1:<port>`, its
    API style and model name; its key, if any, under *Anahtarlar*.
@@ -549,6 +595,9 @@ onvizitctl settings set stt.timeout_ms 9000     # numbers, true/false, null, lis
 onvizitctl settings set tts.body_template --from-file /root/tts-body.json   # - reads standard input
 onvizitctl secrets set stt.api_key --from-file /root/stt.key                # a key of the panel's store
 ```
+
+`--from-file` is opened by whoever runs `onvizitctl` (root included) before the command switches to the
+service account, so a root-owned 0600 file works.
 
 A text setting takes the value as typed; every other kind is JSON. The value is checked exactly as the panel
 checks it (bounds, rules across keys, addresses on the pod's own network); a refused value changes nothing

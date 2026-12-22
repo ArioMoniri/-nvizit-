@@ -101,6 +101,13 @@ totp_clock_offset_s = 0
 # `onvizitctl auth clock-offset --from-ntp`.
 ntp_host = ""
 
+[network]
+# Endpoint addresses (`*.url` in the admin panel or `onvizitctl settings set`) may name a host when every
+# address it resolves to is loopback or private (10/8, 172.16/12, 192.168/16, fc00::/7); a public answer is
+# refused when the address is set and again on every connection. Leave empty to accept any such name, or
+# list the exact names to accept only those (they may also resolve to link-local addresses).
+allowed_hosts = []
+
 [logging]
 # The api's application log levels, logger=LEVEL pairs (onvizit and below), comma separated; the lines go
 # to var/log/api.log. `onvizitctl log-level onvizit.local_auth DEBUG` sets one and restarts the api.

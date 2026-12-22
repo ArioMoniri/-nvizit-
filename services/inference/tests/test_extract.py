@@ -8,7 +8,7 @@ from onvizit_inference.lanes.catalogue import CatalogueItem
 from onvizit_inference.lanes.extract import locate, normalise_value, validate_output
 from onvizit_inference.pii import scrub
 
-from tests.conftest import AUTH, LLM, chat_response, llm_bodies, load_fixture, medlog_bodies
+from tests.conftest import AUTH, LLM, chat_response, llm_bodies, load_fixture, medlog_bodies, sent_schema
 
 TEXT = (
     "Merhaba, ben Ayşe Demir. İki gündür göğsümde baskı şeklinde bir ağrı var, "
@@ -128,7 +128,7 @@ def test_extract_without_consent_is_degraded_and_skips_llm(client, router):
 def test_extract_schema_constrains_item_ids(client, router):
     router.post(f"{LLM}/chat/completions").mock(return_value=chat_response(model_output()))
     client.post("/internal/extract", json=extract_body(), headers=AUTH)
-    schema = llm_bodies(router)[0]["structured_outputs"]["json"]
+    schema = sent_schema(llm_bodies(router)[0])
     enum = schema["properties"]["facts"]["items"]["properties"]["item_id"]["enum"]
     assert "chest_pain" in enum and len(enum) == 7
     assert "level" not in json.dumps(schema)

@@ -21,11 +21,11 @@ import hashlib
 import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, fields
-from ipaddress import ip_address
 from typing import Any, Literal, Protocol
 from urllib.parse import urlsplit
 
 import httpx
+from onvizit_obs import onnet
 
 __all__ = [
     "CANONICAL_FIELDS",
@@ -362,18 +362,17 @@ def validate_field_map(value: Any) -> dict[str, str]:
 
 def validate_url(url: str) -> str:
     """The service address: http(s); an address literal must be loopback or private (the pod has no
-    internet, and a public address here is a mistake). A host name is taken as given."""
+    internet, and a public address here is a mistake). A host name must have a host name's shape (and be on
+    ``[network] allowed_hosts`` when that is set); every connection to it checks that it resolves to the pod
+    network only (``onvizit_obs.onnet``)."""
     parts = urlsplit(url)
     if parts.scheme not in ("http", "https") or not parts.hostname:
         raise ValueError("appointments.url must be an http(s) URL")
     if parts.query or parts.fragment:
         raise ValueError("appointments.url takes no query string")
-    try:
-        address = ip_address(parts.hostname)
-    except ValueError:
-        return url
-    if not (address.is_loopback or address.is_private):
+    if not onnet.GUARD.url_on_net(url, resolve=False):
         raise ValueError("appointments.url must be a loopback or private address")
+    onnet.GUARD.require(url)
     return url
 
 
@@ -735,6 +734,7 @@ def lookup_for(
 ) -> AppointmentLookup:
     """The adapter the ``appointments.*`` settings select (the start values or the panel's)."""
     if values["appointments.adapter"] == "http" and values["appointments.url"]:
+        onnet.GUARD.require(values["appointments.url"])  # every connection checks the name again
         return HttpAppointmentLookup(
             values["appointments.url"],
             timeout_s=values["appointments.timeout_ms"] / 1000,

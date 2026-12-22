@@ -10,7 +10,7 @@ import time
 import httpx
 from onvizit_devtools.identities import IdentityGenerator
 
-from tests.conftest import AUTH, LLM, chat_response, llm_bodies, medlog_bodies
+from tests.conftest import AUTH, LLM, chat_response, llm_bodies, medlog_bodies, sent_schema
 
 TEXT = "Dünden beri göğsümde baskı var, bayılacak gibi oldum. Babamın nefes darlığı vardı."
 CATALOGUE = [
@@ -65,7 +65,7 @@ def test_returns_only_signed_red_flag_ids_with_located_quotes(client, router):
     sent = llm_bodies(router)[0]
     shown = json.loads(sent["messages"][1]["content"])
     assert [m["item_id"] for m in shown["maddeler"]] == ["chest_pain", "dyspnea", "syncope"]
-    schema = sent["structured_outputs"]["json"]
+    schema = sent_schema(sent)
     assert schema["properties"]["items"]["items"]["properties"]["item_id"]["enum"] == [
         "chest_pain",
         "dyspnea",

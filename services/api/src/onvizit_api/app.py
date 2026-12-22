@@ -15,6 +15,7 @@ from onvizit_obs import (
     health_router,
     install_exception_handlers,
     install_http_metrics,
+    onnet,
     setup_error_tracking,
     setup_telemetry,
 )
@@ -207,8 +208,10 @@ def create_app(
     if engine is None or registry is None:
         engine, registry = build_protocol_engine(settings)
     endpoint_telemetry = EndpointTelemetry()
+    # Endpoint addresses by host name: only names on the pod network, checked again on every connection.
+    onnet.GUARD.configure(allowed_hosts=settings.network_allowed_hosts.split(","))
     http = http_client or httpx.AsyncClient(
-        transport=TelemetryTransport(httpx.AsyncHTTPTransport(), endpoint_telemetry, outbound_names(settings))
+        transport=TelemetryTransport(onnet.OnNetTransport(), endpoint_telemetry, outbound_names(settings))
     )
     db_engine = make_engine(settings.database_url, settings.db_pool)
     record_database_calls(db_engine, endpoint_telemetry)
@@ -291,6 +294,8 @@ def create_app(
         )
         services.lookup.client, services.lookup.secrets = http, services.secrets
         services.live = LiveValues(services.sessionmaker)
+        # The api waits for a model lane as long as its model timeout allows (model.timeout_ms.<lane>).
+        services.inference.settings = services.live.get
         services.catalogue = Catalogue(registry, services.sessionmaker, settings.clips_manifest)
         services.media = MediaRunner(
             services.sessionmaker, services.catalogue, InferenceMedia(services.inference)

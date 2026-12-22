@@ -301,3 +301,49 @@ def test_table_owner_check_is_skipped_without_a_driver_or_a_server(
     monkeypatch.setattr(health, "_load_driver", lambda: None)
     assert health.check_table_owner(cfg, "", 1.0)["code"] == "driver_missing"
     assert "database.owner" in by_name(health.collect(cfg, timeout=1.0))
+
+
+def test_endpoints_follow_the_live_settings_table(pod, serve, monkeypatch: pytest.MonkeyPatch) -> None:
+    """``onvizitctl settings set`` changes the running services within 15 s: health reads the same table,
+    so an endpoint set there is checked, not the bootstrap file's stand-in or empty value."""
+    port = serve({"/": (404, {}, b"{}")})  # a real service: answers, not a stand-in
+    cfg = pod(phase="production")
+    table = {
+        "model.base_url": f"http://127.0.0.1:{port}",
+        "stt.adapter": "http",
+        "stt.url": f"http://127.0.0.1:{port}/v1/audio/transcriptions",
+        "tts.adapter": "http",
+        "tts.url": f"http://127.0.0.1:{port}/v1/audio/speech",
+    }
+    asked: list[str] = []
+
+    def live(cfg_: config.Bootstrap, password: str, timeout: float) -> dict:
+        asked.append(cfg_.dsn)
+        return table
+
+    monkeypatch.setattr(health, "live_endpoint_settings", live)
+    for name in ("check_database", "check_table_owner", "check_department_routes"):
+        monkeypatch.setattr(
+            health, name, lambda *a, n=name, **k: health._check(n, "skipped", "test", required=False)
+        )
+    checks = by_name(health.collect(cfg, database=True))
+    assert asked == [cfg.dsn]
+    for name in ("model", "stt", "tts"):
+        assert checks[f"endpoint.{name}"]["code"] == "reachable", name
+        assert checks[f"endpoint.{name}"]["detail"]["source"] == "settings"
+    assert checks["endpoint.appointments"]["detail"]["source"] == "bootstrap"
+    assert checks["endpoint.appointments"]["status"] == "fail", "still the bootstrap file's fake"
+
+
+def test_without_the_table_the_bootstrap_file_is_checked(pod) -> None:
+    cfg = pod()
+    endpoints = health.live_endpoints(cfg, None)
+    assert {name: source for name, (_, source) in endpoints.items()} == dict.fromkeys(
+        ("model", "stt", "tts", "appointments"), "bootstrap"
+    )
+    assert endpoints["stt"][0] == config.endpoints(cfg)["stt"]
+    switched = health.live_endpoints(
+        cfg, {"stt.adapter": "fake", "tts.url": "http://10.0.0.5:9/v1/audio/speech"}
+    )
+    assert switched["stt"] == (config.Endpoint("fake", config.endpoints(cfg)["stt"].url), "settings")
+    assert switched["tts"][0].url == "http://10.0.0.5:9/v1/audio/speech" and switched["tts"][1] == "settings"

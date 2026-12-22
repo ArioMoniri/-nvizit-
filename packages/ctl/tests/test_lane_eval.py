@@ -22,7 +22,7 @@ class _Blank(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:  # noqa: N802 - the http.server hook
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-        schema = body.get("structured_outputs", {}).get("json", {})
+        schema = ((body.get("response_format") or {}).get("json_schema") or {}).get("schema") or {}
         props = schema.get("properties", {})
         content = {
             k: [] if props.get(k, {}).get("type") == "array" else None for k in schema.get("required", [])

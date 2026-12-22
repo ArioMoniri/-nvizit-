@@ -8,6 +8,7 @@ import re
 from pathlib import Path
 from typing import Any
 
+import httpx
 import pytest
 
 from onvizit_api import settings_registry as reg
@@ -195,6 +196,60 @@ def test_endpoint_addresses_stay_on_the_pod_network(key: str):
     for bad in ("http://8.8.8.8:80", "https://api.example.com/v1", "ftp://127.0.0.1", "127.0.0.1:8790"):
         assert _refused(key, bad, rules=False) == "out_of_bounds"
     assert _refused(key, "http://user:pw@127.0.0.1:1/", rules=False) == "out_of_bounds"  # no credentials
+
+
+@pytest.mark.parametrize("key", sorted(reg.URL_KEYS))
+def test_an_address_may_name_a_host_that_resolves_to_the_pod_network_only(key: str):
+    """The hospital's services are HTTPS names (a public wildcard certificate, a private address behind
+    it): a name is taken when every address it resolves to is loopback or private."""
+    from onvizit_obs import onnet
+
+    for good in (
+        "https://stt.pod.test/v1/audio/transcriptions",
+        "https://appointments.pod.test:8443/api",
+        "http://model.pod.test:8790",
+    ):
+        assert reg.validate(key, good, rules=False) == good
+        assert onnet.GUARD.required(good.split("/")[2].split(":")[0]), "its connections are checked"
+    for bad in (
+        "https://public.pod.test/v1",  # a public address
+        "https://moved.pod.test/v1",  # one private, one public: refused
+        "https://meta.pod.test/latest",  # link-local (a metadata service)
+        "https://unknown.pod.test/v1",  # does not resolve
+        "https://user:pw@stt.pod.test/v1",
+    ):
+        assert _refused(key, bad, rules=False) == "out_of_bounds", bad
+
+
+def test_a_stored_name_is_read_back_without_a_lookup_and_checked_when_connecting():
+    from onvizit_obs import onnet
+
+    assert reg.validate("stt.url", "https://public.pod.test/v1", rules=False, resolve=False)
+    assert onnet.GUARD.required("public.pod.test")
+    assert _refused("stt.url", "https://8.8.8.8/v1", rules=False, resolve=False) == "out_of_bounds"
+
+
+def test_network_allowed_hosts_takes_only_the_names_listed():
+    from onvizit_obs import onnet
+
+    onnet.GUARD.configure(allowed_hosts=["stt.pod.test", "meta.pod.test"])
+    assert reg.validate("stt.url", "https://STT.pod.test/v1", rules=False)
+    assert _refused("appointments.url", "https://appointments.pod.test/api", rules=False) == "out_of_bounds"
+    assert reg.validate("stt.url", "https://meta.pod.test/v1", rules=False), "listed: may be link-local"
+    onnet.GUARD.configure(allowed_hosts=["public.pod.test"])
+    assert _refused("stt.url", "https://public.pod.test/v1", rules=False) == "out_of_bounds", "never public"
+
+
+async def test_the_api_client_refuses_a_name_dns_moved_off_the_pod():
+    """The api's own outbound client (the appointment service, the de-identifier) checks a panel name on
+    every connection: a public answer is refused before anything is sent."""
+    from onvizit_obs import onnet
+
+    assert reg.validate("appointments.url", "https://appointments.pod.test/api", rules=False)
+    onnet.GUARD.configure(resolver=lambda host: ["203.0.113.7"])
+    async with httpx.AsyncClient(transport=onnet.OnNetTransport()) as client:
+        with pytest.raises(onnet.OffNetError):
+            await client.get("https://appointments.pod.test/api")
 
 
 def test_an_address_is_audited_by_host_only():

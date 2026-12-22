@@ -226,6 +226,10 @@ class Settings(BaseSettings):
     # Extra origins allowed to post to /admin/v1 (comma separated ``scheme://host[:port]``). Empty: only
     # the address the request itself was sent to, which is what a panel opened by IP and port needs.
     admin_allowed_origins: str = ""
+    # ONVIZIT_NETWORK_ALLOWED_HOSTS mirrors ``[network] allowed_hosts`` of the bootstrap file (comma separated
+    # exact host names). Empty: an endpoint address (``*.url``) may name any host that resolves to the pod
+    # network only. Set: only these names, which may also resolve to link-local addresses (onvizit_obs.onnet).
+    network_allowed_hosts: str = ""
     # Two-person approval of sensitive admin actions (ONVIZIT_TWO_PERSON_APPROVAL). Unset: required in the
     # cloud profile, off on the pod, where there may be one administrator. The cloud profile ignores false.
     two_person_approval: bool | None = None
