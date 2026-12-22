@@ -3,3 +3,5 @@
 18e5313326ccf06202b5f09221fc544e746e007f:services/metrics/tests/test_auth_and_writes.py:generic-api-key:193
 2c6347aa78cc902b3dd8ac1672160a95cbd3f577:services/api/tests/test_local_auth.py:generic-api-key:30
 77c4e0bdfec2988b435b6248c1ad8182fe129ac1:services/api/tests/test_local_auth.py:generic-api-key:30
+# Test-only fixture password in the local-accounts tests (made up, not a credential).
+77c4e0bdfec2988b435b6248c1ad8182fe129ac1:services/api/tests/test_local_auth.py:generic-api-key:30
