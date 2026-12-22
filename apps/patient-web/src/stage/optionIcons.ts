@@ -149,6 +149,8 @@ const ICON_BY_CODE: Readonly<Record<string, string>> = {
   lifting: "box",
   dressing: "shirt",
   sitting_driving: "car",
+  // bending forward (bel ağrısı): a desk lamp bowed forward on its hinges, no person
+  bending: "lamp-bent",
   yardimci_cihaz: "cane",
   // who, why
   kadin: "sign-woman",
@@ -156,6 +158,8 @@ const ICON_BY_CODE: Readonly<Record<string, string>> = {
   kanama: "pad",
   gebelik_istegi: "pregnancy-test",
   kontrol: "stethoscope",
+  // "Belirtmek istemiyorum": a closed envelope under a plain wax seal, kept private, neutral to both
+  belirtmek_istemiyorum: "envelope-sealed",
 };
 
 /** Pictures that hold only inside one question (a series of one object in changed states). */
