@@ -15,9 +15,12 @@ export interface SpeechIo {
   resolve: (item: SpeechItem, signal: AbortSignal) => Promise<string | null>;
   /**
    * Plays a clip; settles when it ends, fails or is stopped. `current()` is false once a newer turn (or
-   * a stop) has taken over: a play() that resolves late must not keep sounding.
+   * a stop) has taken over: a play() that resolves late must not keep sounding. Settles with `false` when
+   * the clip could not be played at all (missing on this pod, unreadable): the line is then said live.
    */
-  play: (url: string, current: () => boolean) => Promise<void>;
+  play: (url: string, current: () => boolean) => Promise<boolean | void>;
+  /** Neither the line's clip nor live speech could be heard: the text stays on screen (and can be replayed). */
+  onSilent?: (item: SpeechItem) => void;
   /** Stops whatever is playing now. */
   stop: () => void;
   /** The item being spoken (null when quiet). */
@@ -96,12 +99,20 @@ export class SpeechQueue {
     const live = () => gen === this.gen;
     this.current = item;
     this.io.onSpeaking?.(item.id);
+    let heard = false;
     try {
       const url = item.clip ?? (await this.io.resolve(item, this.abort.signal));
-      if (url && live()) await this.io.play(url, live);
+      heard = !!url && live() && (await this.io.play(url, live)) !== false;
+      // The line's own clip is not on this pod (no matching media pack, a 404): it is said live instead,
+      // never left silent.
+      if (!heard && item.clip && live()) {
+        const said = await this.io.resolve({ ...item, clip: null }, this.abort.signal);
+        heard = !!said && live() && (await this.io.play(said, live)) !== false;
+      }
     } catch {
       // unplayable or aborted: go on with the next bubble
     }
+    if (!heard && live()) this.io.onSilent?.(item);
     if (!live()) return;
     this.current = null;
     this.io.onSpeaking?.(null);

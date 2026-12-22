@@ -10,6 +10,8 @@ class FakeMedia extends EventTarget {
   ended = false;
   readyState = 4;
   duration = 5;
+  src = "";
+  currentSrc = "";
   plays = 0;
   play(): Promise<void> {
     this.paused = false;
@@ -82,6 +84,28 @@ describe("the lips follow the voice (lib/voiceClock)", () => {
     video.fire("waiting");
     vi.advanceTimersByTime(LATE_MS + 10);
     expect(late).toHaveBeenCalledTimes(1);
+  });
+
+  it("a line said live (its clip missing here) never gets the lips made for the clip", () => {
+    const key = "a".repeat(64);
+    const video = new FakeMedia();
+    video.src = `/media/mascot/lines/${key}.mp4`;
+    const voice = new FakeMedia();
+    voice.src = "/api/v1/clips/" + "b".repeat(64) + ".mp3"; // the live answer's clip
+    const late = vi.fn();
+    followVoice(asVideo(video), asAudio(voice), late);
+    voice.paused = false;
+    voice.fire("play");
+    expect(late).toHaveBeenCalledTimes(1);
+    expect(video.plays).toBe(0);
+    const own = new FakeMedia();
+    own.src = `/api/v1/clips/${key}.mp3`;
+    const ok = vi.fn();
+    followVoice(asVideo(video), asAudio(own), ok);
+    own.paused = false;
+    own.fire("play");
+    expect(ok).not.toHaveBeenCalled();
+    expect(video.plays).toBe(1);
   });
 
   it("the reducer drops the late line's video for this line only, unlike a failed one", () => {

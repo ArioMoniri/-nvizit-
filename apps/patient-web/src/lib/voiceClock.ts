@@ -7,6 +7,13 @@
 let element: HTMLAudioElement | null = null;
 const listeners = new Set<() => void>();
 
+const KEY = /([0-9a-f]{64})\.(?:mp4|mp3)(?:[?#]|$)/;
+/** The clip key in a line video's or a clip's address (sha256 of the spoken text), or null. */
+export function keyOf(url: string | null | undefined): string | null {
+  const m = url ? KEY.exec(url) : null;
+  return m ? m[1]! : null;
+}
+
 /** Called by the speech hook when it makes its player. */
 export function setVoiceElement(a: HTMLAudioElement | null): void {
   element = a;
@@ -81,6 +88,11 @@ export function followVoice(video: HTMLVideoElement, voice: HTMLAudioElement, on
   };
   const start = () => {
     if (stopped || late) return;
+    // The lips were made for the line's own clip. Another voice for the line (live speech, because the clip
+    // is missing on this pod) gets the generic speaking loop: never lips that say other timings.
+    const lips = keyOf(video.currentSrc || video.src);
+    const said = keyOf(voice.currentSrc || voice.src);
+    if (lips && said !== lips) return giveUp();
     align();
     armLate();
     void (video.play() as Promise<void> | undefined)?.catch(() => undefined);
