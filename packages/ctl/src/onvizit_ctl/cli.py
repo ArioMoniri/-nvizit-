@@ -4,7 +4,13 @@
     onvizitctl config check              read the bootstrap file and list the processes
     onvizitctl env <process>             the environment a process gets (secret values shown as <set>)
     onvizitctl keys init|check|export    key files and internal tokens, made on this machine
-    onvizitctl secrets set <NAME>        one entry of the secrets file, from a prompt or a file
+    onvizitctl secrets set <NAME>        one entry of the secrets file, from a prompt or a file; a dotted
+                                         name (appointments.api_key, ...) is the admin panel's write-only
+                                         store instead, audited as the panel's change
+    onvizitctl settings get [KEY]        the admin panel's runtime settings (all, or one as JSON)
+    onvizitctl settings set KEY VALUE | KEY --from-file F
+                                         one runtime setting, checked and audited as the panel does it
+                                         (text as typed; other kinds as JSON: 5000, true, {"a": "b"})
     onvizitctl migrate                   apply the database migrations
     onvizitctl db backup [--to FILE]     pg_dump of the pod's database (default: var/backups, owner-only)
     onvizitctl db restore FILE --yes     pg_restore of such a dump, with the services stopped
@@ -40,10 +46,11 @@
                                          number (- reads it from standard input)
     onvizitctl log-level [LOGGER LEVEL]  the api's application log levels (default onvizit=INFO, in
                                          var/log/api.log); setting one restarts the api
-    onvizitctl auth clock-offset [S | --from-browser]
+    onvizitctl auth clock-offset [S | --from-browser | --from-ntp [HOST]]
                                          root only: seconds added to this clock for one-time codes on a
-                                         server whose clock is behind (no NTP yet); --from-browser measures
-                                         it from a browser and asks before applying it
+                                         server whose clock is behind; --from-browser measures it from a
+                                         browser, --from-ntp from a time server (SNTP, UDP 123; HOST
+                                         defaults to auth.ntp_host), and both ask before applying it
 
 The bootstrap file is ``--config``, else ``ONVIZIT_CONFIG_FILE``, else ``etc/onvizit.toml``.
 A secret is never an argument: it is typed at a prompt or read from a file.
@@ -79,6 +86,7 @@ from onvizit_ctl import (
     media,
     ports,
     processes,
+    sntp,
     supervisor,
     systemd,
     verify,
@@ -681,9 +689,43 @@ def cmd_keys(cfg: Bootstrap, args: argparse.Namespace) -> int:
 
 
 def cmd_secrets(cfg: Bootstrap, args: argparse.Namespace) -> int:
-    keys.set_secret(cfg, args.name, _secret_input(args.from_file, f"Value for {args.name}: "))
+    value = _secret_input(args.from_file, f"Value for {args.name}: ")
+    if args.name in config.RUNTIME_SECRET_NAMES:
+        # The panel's store: sealed with the installation key and audited by the api's own tool; the
+        # value goes on standard input, never on a command line.
+        argv = [sys.executable, "-c", _ADMIN_TOOL, "secret", "set", args.name]
+        env = _process_env(cfg, "api", config.read_secrets(cfg))
+        done = subprocess.run(argv, env=env, input=value + "\n", text=True, check=False)  # noqa: S603
+        return done.returncode
+    keys.set_secret(cfg, args.name, value)
     _say(f"set {args.name}; restart the processes that use it")
     return 0
+
+
+def _value_text(source: str) -> str:
+    """A setting's value from a file (``-``: standard input), for a JSON template or a long address."""
+    try:
+        return sys.stdin.read() if source == "-" else Path(source).read_text(encoding="utf-8")
+    except OSError:
+        raise ConfigError(
+            "--from-file cannot be read by the service account; give it as `--from-file - < FILE`"
+        ) from None
+
+
+def cmd_settings(cfg: Bootstrap, args: argparse.Namespace) -> int:
+    """``onvizitctl settings get [KEY] | set KEY VALUE``: the admin panel's runtime settings from the shell,
+    through the api's own tool, which applies the panel's bounds and rules and writes its audit row."""
+    argv = [sys.executable, "-c", _ADMIN_TOOL, "settings", args.action]
+    if args.action == "get":
+        if args.new_value is not None or args.from_file is not None:
+            raise ConfigError("settings get takes a KEY only")
+        return _api_tool(cfg, argv + ([args.setting] if args.setting else []))
+    if not args.setting or (args.new_value is None) == (args.from_file is None):
+        raise ConfigError("settings set needs a KEY and either a VALUE or --from-file FILE")
+    text = args.new_value if args.new_value is not None else _value_text(args.from_file)
+    env = _process_env(cfg, "api", config.read_secrets(cfg))
+    done = subprocess.run([*argv, args.setting], env=env, input=text, text=True, check=False)  # noqa: S603
+    return done.returncode
 
 
 def cmd_systemd(cfg: Bootstrap, args: argparse.Namespace) -> int:
@@ -819,19 +861,34 @@ def cmd_auth(cfg: Bootstrap, args: argparse.Namespace) -> int:
             "(`onvizitctl` on the machine switches account itself)"
         )
         return 2
-    if args.from_browser == (args.seconds is not None):
-        _warn("give the offset in seconds, or --from-browser to measure it")
+    if [args.seconds is not None, args.from_browser, args.from_ntp is not None].count(True) != 1:
+        _warn("give the offset in seconds, --from-browser or --from-ntp HOST to measure it")
         return 2
     if args.seconds is not None:
         return _apply_clock_offset(cfg, args.seconds)
-    measured = _measure_from_browser(cfg, args.wait)
-    if measured is None:
-        _warn("no browser answered in time; nothing was changed")
-        return 1
-    _say(
-        f"measured: this machine's clock is {abs(measured)} s "
-        f"{'behind' if measured >= 0 else 'ahead of'} the browser's"
-    )
+    if args.from_ntp is not None:
+        server = args.from_ntp or cfg.ntp_host
+        if not server:
+            _warn("--from-ntp needs a HOST, or auth.ntp_host in the bootstrap file")
+            return 2
+        try:
+            seconds = sntp.offset(server, timeout=args.ntp_timeout)
+        except ValueError as exc:
+            _warn(f"--from-ntp: {exc}")
+            return 2
+        except sntp.SntpError as exc:
+            _warn(f"the time server gave no usable time ({exc}); nothing was changed")
+            return 1
+        measured, against = round(seconds), f"the time server's ({server})"
+        _say(f"measured: {seconds:+.3f} s from the time server {server}")
+    else:
+        found = _measure_from_browser(cfg, args.wait)
+        if found is None:
+            _warn("no browser answered in time; nothing was changed")
+            return 1
+        measured, against = found, "the browser's"
+    side = "behind" if measured >= 0 else "ahead of"
+    _say(f"measured: this machine's clock is {abs(measured)} s {side} {against}")
     _say(f"current offset: {cfg.totp_clock_offset_s} s; proposed: {measured} s")
     try:
         config.clock_offset(measured, "the measured offset")
@@ -949,6 +1006,14 @@ def build_parser() -> argparse.ArgumentParser:
         "--from-browser", action="store_true", help="measure it from a browser; asks before applying"
     )
     p.add_argument("--wait", type=float, default=PROBE_SECONDS, help="how long the link works (seconds)")
+    p.add_argument(
+        "--from-ntp",
+        nargs="?",
+        const="",
+        metavar="HOST",
+        help="measure it from a time server (UDP 123; default auth.ntp_host); asks before applying",
+    )
+    p.add_argument("--ntp-timeout", type=float, default=3.0, help="seconds to wait for the time server")
     p = add(
         "acceptance-patient",
         cmd_acceptance_patient,
@@ -978,10 +1043,17 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("action", choices=["init", "check", "export"])
     p.add_argument("--to", type=Path, help="export: the file to write")
     p.add_argument("--passphrase-file", type=Path, help="export: read the passphrase from this file")
-    p = add("secrets", cmd_secrets, "the owner-only secrets file")
+    p = add("secrets", cmd_secrets, "the owner-only secrets file, or the admin panel's secrets store")
     p.add_argument("action", choices=["set"])
-    p.add_argument("name", choices=config.SECRET_NAMES, metavar="NAME")
+    p.add_argument("name", choices=config.SECRET_NAMES + config.RUNTIME_SECRET_NAMES, metavar="NAME")
     p.add_argument("--from-file", type=Path, help="read the value from this file instead of a prompt")
+    p = add("settings", cmd_settings, "the admin panel's runtime settings: get, or set one (audited)")
+    p.add_argument("action", choices=["get", "set"])
+    p.add_argument("setting", nargs="?", metavar="KEY", help="a key of the settings registry")
+    p.add_argument(
+        "new_value", nargs="?", metavar="VALUE", help="set: text as typed; other kinds as JSON (5000, true)"
+    )
+    p.add_argument("--from-file", help="set: read the value from this file (- for standard input)")
 
     p = add("systemd", cmd_systemd, "unit files for a machine with systemd")
     p.add_argument("action", choices=["render"])

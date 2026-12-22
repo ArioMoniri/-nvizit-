@@ -15,7 +15,15 @@ from fastapi import APIRouter, Request, Response
 from onvizit_obs import SafeError
 from pydantic import BaseModel, Field
 
-from onvizit_api import admin_runtime, deid, prompt_store, secrets_store, settings_store, slo_burn
+from onvizit_api import (
+    admin_runtime,
+    booth_lookup,
+    deid,
+    prompt_store,
+    secrets_store,
+    settings_store,
+    slo_burn,
+)
 from onvizit_api.deps import admin_principal, require_internal, services, tx
 
 router = APIRouter(prefix="/admin/v1", tags=["admin"])
@@ -99,7 +107,7 @@ async def probe(target: str, request: Request) -> dict[str, Any]:
         return await deid.probe(svc.http, values)
     if target == "appointments":
         async with tx(request) as db:
-            values = (await settings_store.snapshot(db)).values
+            values = booth_lookup.appointment_values(await settings_store.snapshot(db), svc.settings)
         key = ""
         if svc.secrets is not None:
             await svc.secrets.refresh()

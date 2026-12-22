@@ -780,6 +780,87 @@ _SPECS = (
         API,
         {"type": "object", "additionalProperties": {"type": "string"}, "maxProperties": 64, "default": {}},
     ),
+    # A service of another shape (contract section 5.1, "Services of another shape"). Every default is the
+    # canonical shape, so a service that already answers it needs none of these.
+    _spec(
+        "appointments.method",
+        "enum",
+        "one of `POST`, `GET`; the body is sent either way, the number never in the address",
+        "Settings › Appointment service",
+        "live",
+        API,
+        {"enum": ["POST", "GET"], "default": "POST"},
+    ),
+    _spec(
+        "appointments.auth_header",
+        "string",
+        "HTTP header name, 1–64 chars; carries `appointments.api_key`",
+        "Settings › Appointment service",
+        "live",
+        API,
+        {"type": "string", "minLength": 1, "maxLength": 64, "pattern": _HEADER, "default": "Authorization"},
+    ),
+    _spec(
+        "appointments.auth_prefix",
+        "string",
+        "≤ 32 chars, letters, digits, `-` and `_`; put before the key with a space; empty = the key alone",
+        "Settings › Appointment service",
+        "live",
+        API,
+        {"type": "string", "maxLength": 32, "pattern": "^[A-Za-z0-9_-]*$", "default": "Bearer"},
+    ),
+    _spec(
+        "appointments.request_template",
+        "object",
+        "JSON object with `{tc}`, optionally `{date}` and `{date_fmt:<strftime>}`; ≤ 32 fields, ≤ 64 values, "
+        "depth ≤ 4; empty = the canonical body",
+        "Settings › Appointment service",
+        "live",
+        API,
+        {"type": "object", "maxProperties": 32, "default": {}},
+    ),
+    _spec(
+        "appointments.patient_scope",
+        "enum",
+        "one of `root`, `appointment` (patient fields inside each appointment, else at the root)",
+        "Settings › Appointment service",
+        "live",
+        API,
+        {"enum": ["root", "appointment"], "default": "root"},
+    ),
+    _spec(
+        "appointments.date_formats",
+        "list",
+        "≤ 8 entries: `iso`, `iso_datetime` or a strptime format with day, month and year; "
+        "empty = `iso`, `%d.%m.%Y`",
+        "Settings › Appointment service",
+        "live",
+        API,
+        {
+            "type": "array",
+            "items": {"type": "string", "minLength": 2, "maxLength": 32},
+            "maxItems": 8,
+            "default": [],
+        },
+    ),
+    _spec(
+        "appointments.doctor_optional",
+        "boolean",
+        "true or false",
+        "Settings › Appointment service",
+        "live",
+        API,
+        {"type": "boolean", "default": False},
+    ),
+    _spec(
+        "appointments.synthesize_id",
+        "boolean",
+        "true or false",
+        "Settings › Appointment service",
+        "live",
+        API,
+        {"type": "boolean", "default": False},
+    ),
     _spec(
         "lookup.ticket_ttl_s",
         "integer",
@@ -1471,9 +1552,28 @@ def _broken_rules(v: Mapping[str, Any]) -> list[str]:
             isinstance(x, str) and TEXT_MARK in x for x in template.values()
         ):
             broken.append(key)
+    broken += _appointment_shape(v)
     for key in ("host.intro_lines", "colleague.handover_line", "colleague.return_line"):
         lines = v[key] if isinstance(v[key], list) else [v[key]]
         if any(_PLACEHOLDER.search(line.replace(COLLEAGUE_PLACEHOLDER, "")) for line in lines):
+            broken.append(key)
+    return broken
+
+
+def _appointment_shape(v: Mapping[str, Any]) -> list[str]:
+    """The appointment service's field map, body template and date formats, read as the adapter reads
+    them, so a value the lookup could not use is refused when it is set, not at the next lookup."""
+    from onvizit_api import appointments as ap
+
+    broken = []
+    for key, check in (
+        ("appointments.field_map", ap.validate_field_map),
+        ("appointments.request_template", ap.validate_request_template),
+        ("appointments.date_formats", ap.validate_date_formats),
+    ):
+        try:
+            check(v[key])
+        except ValueError:
             broken.append(key)
     return broken
 

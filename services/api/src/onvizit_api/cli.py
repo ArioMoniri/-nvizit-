@@ -16,6 +16,14 @@ numbers only, anything else is refused) for the admin panel's "Model değerlendi
 ``onvizit-admin slo [--json] [--min-calls N]``: the model and speech lanes' service-level burn over 1 h and
 6 h from the MEDLOG table (:mod:`onvizit_api.slo_burn`), for ``onvizitctl slo``; exit 1 when one burns.
 
+``onvizit-admin settings get [KEY] | set KEY``: the runtime settings of the admin panel from the shell
+(``onvizitctl settings``), for on-site staff who cannot use the panel yet. ``set`` reads the value from
+standard input and writes it as the panel does: the same bounds and rules, one ``settings.update`` audit row
+(realm ``local-cli``).
+
+``onvizit-admin secret set NAME``: one write-only secret of the panel's store (``onvizitctl secrets set``),
+read from standard input; audited as the panel's ``secret.set`` / ``secret.rotate``, the value never shown.
+
 ``onvizit-admin previsit verify | erase | retention``: the pre-visit rows (docs/contracts/previsit-sql.md).
 ``erase`` is the privileged erasure procedure for one person. It reads the TC number from standard input,
 never from an argument, and prints counts only.
@@ -395,6 +403,110 @@ async def _department_route(args: argparse.Namespace, database_url: str) -> tupl
         await engine.dispose()
 
 
+# --- onvizit-admin settings | secret -----------------------------------------------------------------
+
+
+def _cli_actor() -> Any:
+    from onvizit_api import local_auth
+    from onvizit_api.auth import Principal
+
+    return Principal(sub="installer", realm=local_auth.CLI_REALM, roles=frozenset({"platform_operator"}))
+
+
+def parse_setting(key: str, text: str) -> Any:
+    """The value ``text`` stands for under ``key``: a text setting takes the text as it is (a JSON string
+    literal is read too); every other setting is JSON (``5000``, ``true``, ``null``, ``{"a": "b"}``,
+    ``["%d.%m.%Y"]``). Raises ValueError for a key that does not exist or text that is not JSON."""
+    from onvizit_api import settings_registry as reg
+
+    spec = reg.REGISTRY.get(key)
+    if spec is None:
+        raise ValueError("unknown_key")
+    text = text.removesuffix("\n").removesuffix("\r")
+    options = spec.schema.get("enum")
+    textual = spec.schema.get("type") == "string" or (options and all(isinstance(o, str) for o in options))
+    if textual:
+        if text.startswith('"'):
+            try:
+                decoded = json.loads(text)
+            except ValueError:
+                return text
+            return decoded if isinstance(decoded, str) else text
+        return text
+    try:
+        return json.loads(text)
+    except ValueError:
+        raise ValueError("not_json") from None
+
+
+def _shown(value: Any) -> str:
+    return json.dumps(value, ensure_ascii=False, sort_keys=True)
+
+
+async def _settings(args: argparse.Namespace, database_url: str, text: str | None) -> tuple[int, list[str]]:
+    from onvizit_obs import SafeError
+
+    from onvizit_api import settings_registry as reg
+    from onvizit_api import settings_store
+
+    engine = make_engine(database_url, "null")
+    try:
+        async with make_sessionmaker(engine)() as db, db.begin():
+            snap = await settings_store.snapshot(db)
+            if args.settings_command == "get":
+                if args.key is None:
+                    return 0, [
+                        f"{key} = {_shown(snap.values[key])}" + ("  (changed)" if key in snap.changed else "")
+                        for key in reg.REGISTRY
+                    ]
+                if args.key not in reg.REGISTRY:
+                    return 2, ["refused: unknown_key"]
+                return 0, [_shown(snap.values[args.key])]
+            try:
+                value = parse_setting(args.key, text or "")
+            except ValueError as exc:
+                return 2, [f"refused: {exc}"]
+            old = snap.values[args.key]
+            try:
+                done = await settings_store.put(
+                    db, args.key, value, expected_version=snap.version, actor=_cli_actor()
+                )
+            except SafeError as exc:
+                return 2, [f"refused: {exc.code}" + (f" ({args.key})" if exc.code == "out_of_bounds" else "")]
+            if done.version == snap.version:
+                return 0, [f"{args.key} unchanged: {_shown(old)}"]
+            spec = reg.REGISTRY[args.key]
+            return 0, [
+                f"{args.key} = {_shown(value)} (was {_shown(old)}; version {done.version})",
+                f"applied by the {spec.applied_by} within 15 s"
+                if spec.takes_effect == reg.LIVE
+                else spec.takes_effect,
+            ]
+    finally:
+        await engine.dispose()
+
+
+async def _secret_set(name: str, value: str, settings: Any) -> tuple[int, list[str]]:
+    from onvizit_obs import SafeError
+
+    from onvizit_api import secrets_store
+    from onvizit_api.app import build_key_provider
+
+    engine = make_engine(settings.database_url, "null")
+    try:
+        async with make_sessionmaker(engine)() as db, db.begin():
+            try:
+                view = await secrets_store.put(db, build_key_provider(settings), name, value, _cli_actor())
+            except SafeError as exc:
+                return 2, [f"refused: {exc.code}"]
+            return 0, [
+                f"{name} set (version {view['version']}, fingerprint {view['fingerprint']}); "
+                f"the {view['used_by']} reads it within 15 s"
+            ]
+    finally:
+        await engine.dispose()
+
+
 async def _acceptance_identities(database_url: str) -> dict[str, dict[str, str]]:
     from onvizit_api import acceptance_patients
 
@@ -499,6 +611,16 @@ def admin_main(argv: list[str] | None = None) -> int:
     evals = sub.add_parser("eval", help="model evaluation runs (onvizitctl eval)")
     esub = evals.add_subparsers(dest="eval_command", required=True)
     esub.add_parser("record", parents=[common], help="store a lane_eval document read from standard input")
+    settings_p = sub.add_parser("settings", help="runtime settings, as the admin panel sets them")
+    ssub = settings_p.add_subparsers(dest="settings_command", required=True)
+    p = ssub.add_parser("get", parents=[common], help="one setting's value as JSON, or every setting")
+    p.add_argument("key", nargs="?")
+    p = ssub.add_parser("set", parents=[common], help="one setting; the value is read from standard input")
+    p.add_argument("key")
+    secret_p = sub.add_parser("secret", help="the panel's write-only secrets store")
+    xsub = secret_p.add_subparsers(dest="secret_command", required=True)
+    p = xsub.add_parser("set", parents=[common], help="one secret; the value is read from standard input")
+    p.add_argument("name")
     p = sub.add_parser("slo", parents=[common], help="service-level burn of the lanes over 1 h and 6 h")
     p.add_argument("--json", action="store_true")
     p.add_argument("--min-calls", type=int, default=10, help="fewer calls in a window: no_data")
@@ -519,6 +641,19 @@ def admin_main(argv: list[str] | None = None) -> int:
             return 2
         sys.stdout.write(f"stored {n} lane run(s)\n")
         return 0
+    if args.command == "settings":
+        text = sys.stdin.read() if args.settings_command == "set" else None
+        code, lines = asyncio.run(_settings(args, url, text))
+        (sys.stdout if code == 0 else sys.stderr).write("\n".join(lines) + "\n")
+        return code
+    if args.command == "secret":
+        settings = get_settings()
+        if args.database_url:
+            settings = settings.model_copy(update={"database_url": url})
+        value = sys.stdin.readline().strip()
+        code, lines = asyncio.run(_secret_set(args.name, value, settings))
+        (sys.stdout if code == 0 else sys.stderr).write("\n".join(lines) + "\n")
+        return code
     if args.command == "department-route":
         code, lines = asyncio.run(_department_route(args, url))
         (sys.stdout if code == 0 else sys.stderr).write("\n".join(lines) + "\n")

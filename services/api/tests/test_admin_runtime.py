@@ -269,6 +269,32 @@ async def test_the_booth_lookup_follows_the_panel_settings_and_key(pod):
     assert lookup.adapter._url == "http://127.0.0.1:8090/lookup" and lookup.adapter._api_key() == KEY
 
 
+async def test_the_booth_lookup_takes_the_wire_settings_and_keeps_its_start_address(pod):
+    """Only the key header and the body template are set in the panel: the address the process was
+    started with stays, and a template the lookup could not use is refused when it is set."""
+    from onvizit_api.appointments import HttpAppointmentLookup
+
+    app, _ = pod
+    lookup = app.state.services.lookup
+    lookup.settings = lookup.settings.model_copy(
+        update={"appointments_adapter": "http", "appointments_url": "http://127.0.0.1:8090/lookup"}
+    )
+    c, h = await _operator(pod)
+    async with aclosing(c):
+        version = (await c.get("/admin/v1/settings")).json()["version"]
+        assert (await _put(c, h, "appointments.auth_header", "X-Gecit-Anahtar", version)).status_code == 200
+        template = {"sorgu": {"no": "{tc}", "gun": "{date_fmt:%d.%m.%Y}"}}
+        assert (await _put(c, h, "appointments.request_template", template, version + 1)).status_code == 200
+        refused = await _put(c, h, "appointments.request_template", {"sorgu": "{hasta}"}, version + 2)
+        assert (refused.status_code, refused.json()["error"]["code"]) == (422, "out_of_bounds")
+    async with app.state.services.sessionmaker() as db:
+        await lookup._configure(db)
+    assert isinstance(lookup.adapter, HttpAppointmentLookup)
+    assert lookup.adapter._url == "http://127.0.0.1:8090/lookup"
+    assert lookup.adapter.wire.auth_header == "X-Gecit-Anahtar"
+    assert lookup.adapter.wire.request_template == template
+
+
 async def test_research_capture_follows_the_panel_switch(pod):
     from onvizit_api.booth_service import BoothService
 

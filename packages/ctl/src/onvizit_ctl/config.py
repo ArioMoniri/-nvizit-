@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
-from . import media
+from . import media, sntp
 
 PHASES = ("commissioning", "production")
 ENVS = ("test", "dev", "staging", "production")
@@ -45,6 +45,18 @@ SECRET_NAMES = (
     "ONVIZIT_LLM_API_KEY",
     "ONVIZIT_STT_API_KEY",
     "ONVIZIT_TTS_API_KEY",
+)
+#: The admin panel's write-only secrets (contract section 9, ``runtime_secret``): ``onvizitctl secrets set``
+#: hands them to the api's own tool, which seals and audits them as the panel does. The api's tests check
+#: this list against its store.
+RUNTIME_SECRET_NAMES = (
+    "appointments.api_key",
+    "model.api_key",
+    "stt.api_key",
+    "tts.api_key",
+    "mascot.generator_key",
+    "elevenlabs.api_key",
+    "higgsfield.api_key",
 )
 #: Rendered variables whose value is a secret; ``format_env`` prints ``<set>`` for them.
 SECRET_VARS = frozenset(
@@ -136,6 +148,10 @@ class Bootstrap:
     #: server whose clock is behind and has no time server yet. Root sets it (``onvizitctl auth
     #: clock-offset``); 0 = none.
     totp_clock_offset_s: int = 0
+    #: The hospital's time server (``auth.ntp_host``, ``host`` or ``host:port``): the api measures the
+    #: offset from it hourly and uses that instead (``onvizitctl auth clock-offset --from-ntp`` once).
+    #: Empty: none.
+    ntp_host: str = ""
     #: The api's log levels (``[logging] levels``, logger=LEVEL pairs), set with ``onvizitctl log-level``.
     log_levels: str = "onvizit=INFO"
 
@@ -204,6 +220,19 @@ def _url(value: str, name: str, *, path_allowed: bool) -> str:
 
 #: The largest clock offset for one-time codes, either way (an hour).
 MAX_CLOCK_OFFSET_S = 3600
+
+
+def ntp_host(value: Any, name: str = "auth.ntp_host") -> str:
+    """A time server as ``host``, ``host:port`` or an address; empty = none."""
+    if not isinstance(value, str):
+        raise ConfigError(f"{name}: expected text in quotes")
+    if value.strip() == "":
+        return ""
+    try:
+        sntp.split_host(value)
+    except ValueError:
+        raise ConfigError(f"{name}: a host name or an address, optionally with :port") from None
+    return value.strip()
 
 
 def clock_offset(value: Any, name: str = "auth.totp_clock_offset_s") -> int:
@@ -377,6 +406,7 @@ def load(path: Path | str) -> Bootstrap:
         scheme=_choice(access, "scheme", "access.scheme", "https", SCHEMES),
         public_host=_text(access, "public_host", "access.public_host", ""),
         totp_clock_offset_s=clock_offset(_table(doc, "auth").get("totp_clock_offset_s", 0)),
+        ntp_host=ntp_host(_table(doc, "auth").get("ntp_host", "")),
         log_levels=format_log_levels(
             {"onvizit": "INFO", **log_levels(_text(_table(doc, "logging"), "levels", "logging.levels", ""))}
         ),
@@ -522,6 +552,8 @@ def render_env(cfg: Bootstrap, process: str, secrets: Mapping[str, str]) -> dict
             "ONVIZIT_INFERENCE_TOKEN": _need(secrets, TOKEN_API),
             "ONVIZIT_INTERNAL_TOKENS": f"inference={_need(secrets, TOKEN_INFERENCE)}",
         }
+        if cfg.ntp_host:  # the api's hourly offset from the hospital's time server
+            env["ONVIZIT_ADMIN_NTP_HOST"] = cfg.ntp_host
         if secrets.get("ONVIZIT_DATABASE_PASSWORD"):
             env["ONVIZIT_DATABASE_PASSWORD"] = secrets["ONVIZIT_DATABASE_PASSWORD"]
         return env

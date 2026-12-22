@@ -283,7 +283,8 @@ async def test_no_authorization_header_without_a_key():
 @pytest.mark.parametrize(
     ("status", "reason"),
     [(401, "unauthorized"), (403, "unauthorized"), (429, "unavailable"), (500, "unavailable"),
-     (503, "unavailable"), (302, "bad_response"), (400, "bad_response")],
+     (503, "unavailable"), (302, "bad_response"), (400, "request_rejected"), (405, "request_rejected"),
+     (415, "request_rejected"), (422, "request_rejected"), (409, "bad_response")],
 )  # fmt: skip
 async def test_statuses_map_to_the_contracts_outcomes(status, reason):
     service = Service(httpx.Response(status, json={"error": {"code": "x"}}))

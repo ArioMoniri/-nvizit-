@@ -310,9 +310,13 @@ password and code yet), `account_locked`.
 
 The fix is the clock: ask the platform team to run NTP from the hospital's time server. Until then, root
 can set a bounded offset that is added to the server's clock for one-time codes only (the window stays
-one step either way; nothing else uses it):
+one step either way; nothing else uses it). It can be measured from the hospital's time server, from a
+browser, or given in seconds:
 
 ```sh
+onvizitctl auth clock-offset --from-ntp <time server>   # asks the time server once (SNTP, UDP 123)
+# shows "measured: +630.214 s from the time server ..." and asks:
+#   Apply 630 s for one-time codes? Type yes to confirm:
 onvizitctl auth clock-offset --from-browser   # prints a one-time link to the sign-in page
 # open it once on a computer whose clock is right; the command shows the measured offset and asks:
 #   Apply 630 s for one-time codes? Type yes to confirm:
@@ -328,6 +332,33 @@ measured value is never applied without the typed `yes`. While it is not 0, `onv
 `clock_offset offset_in_use ... note=clock offset in use; fix NTP`, and every sign-in audit row records
 `offset_s`. Only root may set it (`onvizitctl` on the machine runs as the service account and tells it
 that root called it).
+
+### The offset from the time server, kept up to date
+
+When the hospital's time server answers the pod but the platform cannot run NTP on it, give the server to
+Önvizit in `etc/onvizit.toml` and restart the API:
+
+```toml
+[auth]
+ntp_host = "<time server>"   # a host name or address, optionally :port; empty = none
+```
+
+```sh
+onvizitctl restart api
+onvizitctl auth clock-offset --from-ntp        # once, by hand: HOST defaults to auth.ntp_host
+```
+
+The API then asks the time server at start and every hour (SNTP over UDP 123, nothing but the standard
+library). When the measured offset differs from the one in use by more than 5 seconds it takes the measured
+one: never beyond -3600..3600 s (a clock further off must be set instead), with a log line
+(`ntp_offset_applied old_s=0 new_s=630`) and an admin audit row (`auth.clock_offset`, old and new value,
+source `ntp`). When the time server does not answer, or answers with no usable time, the last offset stays
+and the log warns (`ntp_failed reason=timeout offset_s=630 kept`). `GET /admin/v1/auth/info` shows
+`clock_offset_source` (`none`, `bootstrap`, `ntp`) and `ntp_status` (`off`, `pending`, `ok`, `failed`,
+`out_of_range`); `onvizitctl health` shows the source in its `clock_offset` line, warns with
+`ntp_failed` or `ntp_out_of_range`, and does not count an offset from the time server as `offset_not_applied`.
+UDP 123 to the time server must be open from the pod; the time server's address is a setting of the pod,
+never a value in the release.
 
 **Finishing the enrolment at the terminal.** When the panel's first sign-in does not finish, root can do it on
 the server, with the same checks (password rules, the code at this clock plus the offset, the lock after
@@ -463,6 +494,70 @@ Keys for any of them go under *Anahtarlar*; *Anahtar başlığı* says which hea
 *Bağlantılar* page then shows each service's calls, latency and errors (`stt`, `tts`, `tts_secondary`,
 `deid`). Use only services the hospital assigned to Önvizit; never point Önvizit at a service set aside for
 something else.
+
+## The appointment service by settings
+
+The booth finds the patient's appointments of the day from the hospital's appointment service (contract
+section 5). Its address, key and shape are runtime settings: *Ayarlar → Randevu servisi* in the panel, or
+`onvizitctl settings set` on the server (next section). Nothing about the service is in the release, and
+every default is the canonical shape, so a service that already answers it needs only the first three
+lines below. Ask the hospital's integration team for the address, the key and one example request and
+answer (with a test identity), then set:
+
+```sh
+onvizitctl settings set appointments.adapter http
+onvizitctl settings set appointments.url http://<address>:<port>/<path>     # loopback or the hospital network only
+onvizitctl secrets set appointments.api_key --from-file /root/appointments.key   # write-only; never on a command line
+# a gateway that drops Authorization: the header it keeps, and the word before the key (empty: the key alone)
+onvizitctl settings set appointments.auth_header <Header-Name>
+onvizitctl settings set appointments.auth_prefix ""
+# a body of its own: {tc} is the number, {date} the day (YYYY-MM-DD), {date_fmt:%d.%m.%Y} the day in that form
+onvizitctl settings set appointments.request_template --from-file /root/request-template.json
+onvizitctl settings set appointments.method POST                             # or GET (the body is still sent)
+# where its answer keeps each field: canonical path -> its path (contract section 5.1)
+onvizitctl settings set appointments.field_map --from-file /root/field-map.json
+onvizitctl settings set appointments.patient_scope appointment               # patient fields inside each appointment
+onvizitctl settings set appointments.date_formats '["%d.%m.%Y", "iso"]'       # iso, iso_datetime or strptime formats
+onvizitctl settings set appointments.doctor_optional true                    # it sends no doctor name
+onvizitctl settings set appointments.synthesize_id true                      # it sends no appointment id
+```
+
+A template file holds one JSON object, for example `{"query": {"idNo": "{tc}", "day":
+"{date_fmt:%d.%m.%Y}"}}` (made-up names: use the service's own). In `appointments.field_map` the `patient.*`
+paths are read inside each appointment when `patient_scope` is `appointment`, and at the root where an
+appointment has none. Without an appointment id each appointment gets a stable one made from the number,
+the day, the time and the department (`OV1-…`, contract section 5.1), so one row per appointment still holds;
+the owner's side can compute the same id.
+
+Check it with *Bağlantıyı dene* (the request without a number: `401`/`403` is a refused key, `405` a wrong
+method), then with an acceptance test identity at the booth. `GET /healthz/profile` shows
+`appointments_last` and `appointments_fault`: `auth` (401/403: key or key header), `request` (400, 405, 415,
+422: body template or method) or `response` (the answer could not be read: field map, date formats, a
+missing id or doctor). Every change, from the panel or the shell, is an admin audit row (`settings.update`,
+an address by its host only; `secret.set` / `secret.rotate` with the name only).
+
+## Settings from the shell
+
+The panel's runtime settings can be read and set on the server, for on-site staff who cannot sign in to the
+panel yet (see *Clock behind and no NTP yet*):
+
+```sh
+onvizitctl settings get                         # every key and its value; (changed) marks the panel's
+onvizitctl settings get appointments.url        # one value as JSON
+onvizitctl settings set model.base_url http://127.0.0.1:<port>
+onvizitctl settings set stt.timeout_ms 9000     # numbers, true/false, null, lists and objects are JSON
+onvizitctl settings set tts.body_template --from-file /root/tts-body.json   # - reads standard input
+onvizitctl secrets set stt.api_key --from-file /root/stt.key                # a key of the panel's store
+```
+
+A text setting takes the value as typed; every other kind is JSON. The value is checked exactly as the panel
+checks it (bounds, rules across keys, addresses on the pod's own network); a refused value changes nothing
+and says why (`refused: out_of_bounds (appointments.url)`). A live setting applies within 15 seconds; the
+`access.*` and `database.*` keys are applied by a restart and stay with the installer. `secrets set` with a
+dotted name (`appointments.api_key`, `model.api_key`, `stt.api_key`, `tts.api_key`, `mascot.generator_key`,
+`elevenlabs.api_key`, `higgsfield.api_key`) writes the panel's write-only store, read from a file or a hidden
+prompt, never an argument, and never shown again; an `ONVIZIT_*` name writes the bootstrap secrets file as
+before. Each change is audited like the panel's, with the realm `local-cli`.
 
 ## What the bundle holds
 

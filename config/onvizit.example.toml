@@ -95,6 +95,11 @@ appointment = 8793
 # clock is behind and has no time server (NTP) yet, between -3600 and 3600. Root sets it with
 # `onvizitctl auth clock-offset`; health warns while it is not 0. Fix the clock, then set it back to 0.
 totp_clock_offset_s = 0
+# The hospital's time server, "host" or "host:port" (SNTP, UDP 123); empty = none. Set: the api measures
+# the offset from it at start and every hour and uses that one when it differs by more than 5 s (bounded to
+# -3600..3600, logged and audited; a failed query keeps the last value). Once by hand:
+# `onvizitctl auth clock-offset --from-ntp`.
+ntp_host = ""
 
 [logging]
 # The api's application log levels, logger=LEVEL pairs (onvizit and below), comma separated; the lines go

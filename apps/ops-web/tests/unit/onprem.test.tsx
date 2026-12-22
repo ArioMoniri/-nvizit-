@@ -562,6 +562,13 @@ describe("settings model", () => {
     expect(parse("host.intro_lines", "<b>x</b>")).toMatchObject({ ok: false, problem: { key: "settings.invalid.pattern" } });
     expect(parse("appointments.field_map", '{"a": "b"}')).toEqual({ ok: true, value: { a: "b" } });
     expect(parse("appointments.field_map", '{"a": 1}')).toMatchObject({ ok: false, problem: { key: "settings.invalid.json" } });
+    // A request body template may be nested; the API checks its placeholders.
+    const template = '{"sorgu": {"kimlikNo": "{tc}", "tarih": "{date_fmt:%d.%m.%Y}"}, "kanal": "kiosk", "sayfa": 1}';
+    expect(parse("appointments.request_template", template)).toEqual({ ok: true, value: JSON.parse(template) });
+    expect(parse("appointments.request_template", "[]")).toMatchObject({ ok: false, problem: { key: "settings.invalid.json" } });
+    expect(parse("appointments.date_formats", "%d.%m.%Y\n\n%Y%m%d")).toEqual({ ok: true, value: ["%d.%m.%Y", "%Y%m%d"] });
+    expect(parse("appointments.method", "GET")).toEqual({ ok: true, value: "GET" });
+    expect(parse("appointments.synthesize_id", "true")).toEqual({ ok: true, value: true });
     expect(parse("colleague.name", "x".repeat(41))).toMatchObject({ ok: false, problem: { key: "settings.invalid.maxLength" } });
     expect(toDraft("list", ["a", "b"])).toBe("a\nb");
     expect(toDraft("integer", null)).toBe("");

@@ -28,6 +28,7 @@ from onvizit_api.auth import TokenValidator
 from onvizit_api.booth_lookup import LookupService
 from onvizit_api.catalogue import Catalogue
 from onvizit_api.checkpoints import CheckpointJob
+from onvizit_api.clock_sync import ClockSync
 from onvizit_api.codehash import CodeHasher, LocalCodeHasher, OpenBaoCodeHasher
 from onvizit_api.config import Settings, get_settings
 from onvizit_api.container import Services
@@ -279,6 +280,12 @@ def create_app(
     background: list[asyncio.Task[None]] = []
     if settings.local_accounts:  # on-prem: login lives here, there is no identity server
         services.local_auth = LocalAuth(settings, services.sessionmaker, pii_keys)
+        services.clock_sync = ClockSync(
+            services.local_auth,
+            services.sessionmaker,
+            settings.admin_ntp_host,
+            interval_s=settings.admin_ntp_refresh_s,
+        )
         services.secrets = LiveSecrets(
             services.sessionmaker, pii_keys, {"appointments.api_key": settings.appointments_api_key}
         )
@@ -303,6 +310,8 @@ def create_app(
             background.append(asyncio.create_task(research_story.run_retention(services)))  # RB-37
         if services.live is not None:
             background.append(asyncio.create_task(traces.run_retention(services)))  # RB-50
+        if services.clock_sync is not None and services.clock_sync.host:
+            background.append(asyncio.create_task(services.clock_sync.run()))  # offset from the time server
         if services.catalogue is not None and services.media is not None:
             await services.media.recover()  # a job the last process left unfinished is marked failed
             await services.catalogue.refresh()  # approved wording overlays on top of the signed packs

@@ -320,28 +320,59 @@ def check_disk(cfg: Bootstrap) -> Check:
     return _check("disk", "ok", "enough_space", required=False, free_percent=free)
 
 
-def running_clock_offset(cfg: Bootstrap, timeout: float) -> int | None:
-    """The clock offset the running api uses for one-time codes (``GET /admin/v1/auth/info`` on its
-    loopback address); None when it does not answer or does not say."""
+def _auth_info(cfg: Bootstrap, timeout: float) -> dict[str, Any] | None:
+    """``GET /admin/v1/auth/info`` of the running api on its loopback address; None without an answer."""
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     try:
         with opener.open(f"{cfg.api.url}/admin/v1/auth/info", timeout=timeout) as answer:  # noqa: S310
-            value = json.loads(answer.read(65536)).get("totp_clock_offset_s")
-    except (OSError, ValueError, AttributeError):
+            doc = json.loads(answer.read(65536))
+    except (OSError, ValueError):
         return None
+    return doc if isinstance(doc, dict) else None
+
+
+def running_clock_offset(cfg: Bootstrap, timeout: float) -> int | None:
+    """The clock offset the running api uses for one-time codes; None when it does not answer or say."""
+    value = (_auth_info(cfg, timeout) or {}).get("totp_clock_offset_s")
     return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+
+def running_clock_source(cfg: Bootstrap, timeout: float) -> dict[str, str]:
+    """Where the running api's offset comes from (``none``, ``bootstrap`` or ``ntp``) and how its last
+    time-server check went (``off``, ``ok``, ``failed``, ``out_of_range``); empty when it does not say."""
+    doc = _auth_info(cfg, timeout) or {}
+    found = {"source": doc.get("clock_offset_source"), "ntp": doc.get("ntp_status")}
+    return {k: v for k, v in found.items() if isinstance(v, str)}
 
 
 def check_clock_offset(cfg: Bootstrap, timeout: float = 3.0) -> Check:
     """The clock offset for one-time codes: a FAIL when the running api uses another one than the
     bootstrap file says (it was not restarted, or the value did not reach it), a warning while one is in
-    use (the clock itself needs fixing)."""
+    use (the clock itself needs fixing) or while the time server does not answer. With ``auth.ntp_host``
+    the api takes the offset from the time server, so it may differ from the file's: the source says so."""
     running = running_clock_offset(cfg, timeout)
+    source = running_clock_source(cfg, timeout)
+    seen: dict[str, Any] = {"running_offset_s": running} if running is not None else {}
+    if "source" in source:
+        seen["source"] = source["source"]
+    if "ntp" in source:
+        seen["ntp_status"] = source["ntp"]
+    if source.get("ntp") in ("failed", "out_of_range"):
+        server = cfg.ntp_host or "auth.ntp_host"
+        return _check("clock_offset", "warn", f"ntp_{source['ntp']}", required=False,
+                      offset_s=running if running is not None else cfg.totp_clock_offset_s,
+                      note=f"time server {server} gave no usable time; the last offset is kept",
+                      **seen)  # fmt: skip
+    if source.get("source") == "ntp" and running is not None:
+        if running:
+            note = "clock offset from the time server in use; fix the clock (NTP)"
+            return _check("clock_offset", "warn", "offset_in_use", required=False, offset_s=running,
+                          note=note, **seen)  # fmt: skip
+        return _check("clock_offset", "ok", "none", required=False, offset_s=0, **seen)
     if running is not None and running != cfg.totp_clock_offset_s:
         return _check("clock_offset", "fail", "offset_not_applied", required=True,
-                      offset_s=cfg.totp_clock_offset_s, running_offset_s=running,
-                      note="the running api uses another offset: onvizitctl restart api")  # fmt: skip
-    seen = {"running_offset_s": running} if running is not None else {}
+                      offset_s=cfg.totp_clock_offset_s,
+                      note="the running api uses another offset: onvizitctl restart api", **seen)  # fmt: skip
     if cfg.totp_clock_offset_s:
         note = "clock offset in use; fix NTP"
         return _check("clock_offset", "warn", "offset_in_use", required=False,
