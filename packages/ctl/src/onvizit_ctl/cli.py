@@ -29,6 +29,9 @@
                                          department through the booth, the written rows; a pass/fail table
     onvizitctl ports assign              free ports for the two panels and the two inner processes
     onvizitctl access links [--write]    the two access links (and the kiosk command line)
+    onvizitctl kiosk add NAME --pubkey LINE | list [--json] | remove NAME
+                                         the kiosks' SSH keys for the tunnel to http://localhost:8080,
+                                         each limited to that one forward (docs/handoff/kiosk-access.md)
     onvizitctl admin ... | device ...    local admin accounts and kiosk tokens (the api's own tool);
                                          `admin reset --username A` restarts an account's enrolment;
                                          `admin enrol --username A` finishes it at this terminal (root)
@@ -73,6 +76,7 @@ from onvizit_ctl import (
     drill,
     health,
     keys,
+    kiosk,
     lane_eval,
     libc,
     localdb,
@@ -747,6 +751,40 @@ def cmd_access(cfg: Bootstrap, args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_kiosk(cfg: Bootstrap, args: argparse.Namespace) -> int:
+    path = args.authorized_keys or kiosk.default_file()
+    if args.action == "list":
+        found = kiosk.kiosks(path)
+        if args.json:
+            _say(json.dumps([k.__dict__ for k in found], indent=1))
+            return 0
+        if not found:
+            _say(f"no kiosk keys in {path}")
+        for k in found:
+            _say(f"{k.name:<20} {k.key_type:<12} {k.fingerprint}  permitopen={k.permitopen}")
+        return 0
+    if not args.name:
+        raise ConfigError(f"kiosk {args.action} needs the kiosk's name")
+    if args.action == "remove":
+        if not kiosk.remove(path, args.name):
+            _warn(f"kiosk {args.name}: not in {path}")
+            return 1
+        _say(f"kiosk {args.name} removed from {path}; its tunnel stops at its next connection")
+        return 0
+    if bool(args.pubkey) == bool(args.pubkey_file):
+        raise ConfigError("kiosk add needs --pubkey LINE or --pubkey-file FILE (the kiosk's .pub file)")
+    public_key = args.pubkey or args.pubkey_file.read_text(encoding="utf-8").strip()
+    if args.print:
+        _say(kiosk.authorized_line(args.name, public_key, cfg.booth_loopback_port))
+        return 0
+    kiosk.add(path, args.name, public_key, cfg.booth_loopback_port)
+    account = getpass.getuser()
+    _say(f"kiosk {args.name} added to {path}")
+    _say(f"it may only open the booth's tunnel (127.0.0.1:{cfg.booth_loopback_port}); on the kiosk use")
+    _say(f"  the account {account}@<pod address> (the address and SSH port you reach this machine on)")
+    return 0
+
+
 PROBE_SECONDS = 600
 
 
@@ -1021,6 +1059,19 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("action", choices=["links", "ca"])
     p.add_argument("--write", action="store_true", help="also write var/access-links.txt and .json")
     p.add_argument("--json", action="store_true")
+
+    p = add("kiosk", cmd_kiosk, "the kiosks' SSH keys for the tunnel to the booth (no certificate)")
+    p.add_argument("action", choices=["list", "add", "remove"])
+    p.add_argument("name", nargs="?", help="add, remove: the kiosk's name, such as kiosk-3")
+    p.add_argument("--pubkey", help="add: the public key line the kiosk's setup printed")
+    p.add_argument("--pubkey-file", type=Path, help="add: or the kiosk's .pub file")
+    p.add_argument(
+        "--authorized-keys",
+        type=Path,
+        help="the file to change (default: ~/.ssh/authorized_keys of the account running this)",
+    )
+    p.add_argument("--print", action="store_true", help="add: print the line only, change nothing")
+    p.add_argument("--json", action="store_true", help="list: as JSON")
 
     p = sub.add_parser("knowledge", help="build-machine helper for the knowledge directory")
     p.add_argument("action", choices=["manifest"])

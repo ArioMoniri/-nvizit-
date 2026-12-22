@@ -82,6 +82,8 @@ def assign(
     if len(set(forced.values())) != len(forced):
         raise ConfigError("access.booth_port and access.admin_port: the two panels need different ports")
     taken = set(cfg.stub_ports.values())  # stand-in servers keep theirs
+    if cfg.booth_loopback_port:
+        taken.add(cfg.booth_loopback_port)  # the kiosk tunnel's end: the kiosks' scripts name this port
     now = current(cfg)
     chosen: dict[str, int] = {}
 

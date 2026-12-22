@@ -719,6 +719,10 @@ write_command() { # bin/onvizitctl: also rewritten by --upgrade, so an older pod
 # service account. Every onvizitctl command works through it, for example: onvizitctl health
 ctl='$PREFIX/current/venv/bin/onvizitctl'
 # Root is told to the command (ONVIZIT_INVOKED_AS_ROOT): some steps, such as auth clock-offset, are root's.
+# \`kiosk\` stays root's: it edits the authorized_keys of the account the kiosks' SSH tunnels log in as.
+if [ "\$(id -u)" = 0 ] && [ "\${1:-}" = kiosk ]; then
+  exec "\$ctl" --config '$PREFIX/etc/onvizit.toml' "\$@"
+fi
 if [ "\$(id -u)" = 0 ] && [ '$SERVICE_USER' != "\$(id -un)" ]; then
   exec runuser -u '$SERVICE_USER' -- env -i PATH='$SAFE_PATH' HOME='$PREFIX/var' LANG=C.UTF-8 \\
     ONVIZIT_INVOKED_AS_ROOT=1 "\$ctl" --config '$PREFIX/etc/onvizit.toml' "\$@"

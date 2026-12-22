@@ -111,6 +111,10 @@ public_booth_url = ""
 public_admin_url = ""
 booth_port = 8443
 admin_port = 8444
+# The booth again, as plain HTTP on 127.0.0.1 only: the far end of the kiosks' SSH tunnel. A kiosk opens
+# http://localhost:8080, a secure context in every browser, so the microphone works with no certificate
+# (docs/handoff/kiosk-access.md). Never on another address, never the admin panel; 0 turns it off.
+booth_loopback_port = 8080
 
 [gateway]
 bind = "0.0.0.0"                       # listen address of both panels
