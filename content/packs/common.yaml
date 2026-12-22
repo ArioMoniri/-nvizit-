@@ -30,8 +30,9 @@
 # signed red flag `coughing_blood` and its RED rule `r_coughing_blood` moved here from gogus_hastaliklari (module
 # `cough_red_flags`, opened by no common trigger; script `s_red_cough`, the signed RED script text). No new
 # patient-facing wording.
-# Pack revision 32 (owner decision 140, 2026-12-22, clinician role; docs/review/signoff-r31-forms.md P1 to P3): smoking
-# and the fall-risk question asked again (no longer `doctor_completes`), alcohol use T1. No new wording.
+# Pack revision 32 (owner decisions 140 and 141, 2026-12-22, clinician role; docs/review/signoff-r31-forms.md P1 to
+# P3): smoking and the fall-risk question asked again (no longer `doctor_completes`), alcohol use T1, the three
+# asked at the end and outside the question limit (`ol_habits_fall_risk`). No new wording.
 dsl_version: 2
 kind: common
 pack_id: common
@@ -1123,6 +1124,11 @@ order_last:
     items: [high_cholesterol, hypertension, diabetes]
     when: {item: age_years, lt: {value: 40, signoff: {by: "Vivax Teknoloji", role: "clinician", at: "2026-12-14"}}}
     except_departments: [kardiyoloji, endokrinoloji, nefroloji]
+  # Pack revision 32 (owner decisions 140 and 141): smoking, alcohol and the fall-risk question at the end of the
+  # interview, outside the question limit (`frontier.HISTORY_BLOCK`), so no complaint question is pushed out.
+  - id: ol_habits_fall_risk
+    items: [smoking, alcohol_use, fall_risk]
+    when: {item: age_years, answered: true}
   # Pack revision 23 (sign-off items H1 to H8): the family block after every other question of the department
   # (an answered age is "always" on the pod, where age comes from the appointment).
   - id: ol_family_block

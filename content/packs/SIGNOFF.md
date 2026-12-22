@@ -53,7 +53,7 @@ Revision 29 (2026-12-22, sim review r29) signs two changes. S1: when the story t
 
 Revision 30 (2026-12-22, sim review r30 T1) signs T1 as listed in docs/review/signoff-r30.md (option A, items A1 to A4; the optional A5 alert rows were not part of the signed T1 and are not built). In dahiliye a told cough is recorded on the signed gogus_hastaliklari item `cough_present` ("Öksürüğünüz var mı?", label "Öksürük", T2, module `cough_told` "Öksürük"), asked only as its told-check; a "yes" (told or answered) fires the trigger `t_cough_breathing`, which asks `breathless_at_rest`, `chest_pain_present` and `coughing_blood` before prompt 2, both red flags before the bleeding screen unless a bleeding was told. A "yes" to coughing blood (`r_coughing_blood`) or to breathlessness at rest (`r_breathless_at_rest`) is RED with the signed RED script; `coughing_blood` left unknown fires `y_red_flag_unknown` ("Yanıtlanmadı: {yanitlar}"). `coughing_blood` and `r_coughing_blood` move unchanged from gogus_hastaliklari to `common` (module `cough_red_flags` "Öksürük", opened by no common trigger; script `s_red_cough`, the signed RED script text, so the same clip), and gogus_hastaliklari keeps it always asked (`tier_overrides`, T0). No new patient-facing wording, no new clip and no new translated text (en/ar/ru moved with the items and re-pinned). Approved by the clinical owner in the clinician role in this session and recorded by Vivax Teknoloji (owner decision 131).
 
-Revision 32 (2026-12-22, examination form) signs P1 to P3 of docs/review/signoff-r31-forms.md with the form rules F1 to F5 (owner decision 140). `common` 0.1.15 → 0.1.16: P1 `smoking` ("Sigara içiyor musunuz?") and P3 `fall_risk` ("Bunlardan sizin için geçerli olan var mı? Birden fazlasını seçebilirsiniz.") are asked of every adult again (no longer `doctor_completes`); P2 `alcohol_use` ("Alkol kullanıyor musunuz?") is T1, so the time budget never drops it. Their signed wording and options are unchanged, so there is no new clip and no new translated text (en/ar/ru `common` re-pinned to the new Turkish pack, `7c199ec8eed418667959adb73e2e8cb1f1a493d4f58ab104869eac6957417d73`). The 25 adult department hashes change with `common` (new rows in the table above; the old rows are kept). `pediatri` is unchanged: smoking, alcohol and similar sensitive topics are not asked of children, and no paediatric fall-risk line is added, so those fields stay empty for children. No RED or YELLOW rule, red flag, threshold or option changed. Approved by the clinical owner in the clinician role in this session and recorded by Vivax Teknoloji (owner decision 140).
+Revision 32 (2026-12-22, examination form) signs P1 to P3 of docs/review/signoff-r31-forms.md with the form rules F1 to F5 (owner decision 140). `common` 0.1.15 → 0.1.16: P1 `smoking` ("Sigara içiyor musunuz?") and P3 `fall_risk` ("Bunlardan sizin için geçerli olan var mı? Birden fazlasını seçebilirsiniz.") are asked of every adult again (no longer `doctor_completes`); P2 `alcohol_use` ("Alkol kullanıyor musunuz?") is T1, so the time budget never drops it. Owner decision 141 amends it: the three are asked at the end of the interview and outside the question limit (the family-block approach: the `common` row `ol_habits_fall_risk` and `frontier.HISTORY_BLOCK`), so no complaint question is pushed out. Their signed wording and options are unchanged, so there is no new clip and no new translated text (en/ar/ru `common` re-pinned to the new Turkish pack, `c8f272feb3f63dd1171fa43e6ea47f330901f66f8abd947b0e1bb4dd1d5b283c`). The 25 adult department hashes change with `common` (new rows in the table above; the old rows are kept). `pediatri` is unchanged: smoking, alcohol and similar sensitive topics are not asked of children, and no paediatric fall-risk line is added, so those fields stay empty for children. No RED or YELLOW rule, red flag, threshold or option changed. Approved by the clinical owner in the clinician role in this session and recorded by Vivax Teknoloji (owner decisions 140 and 141).
 
 ## Signed pack hashes
 
@@ -533,31 +533,31 @@ Hashes of the last signed wording (`PackRegistry.pack_hash`, includes the `commo
 | `romatoloji` | `2e5897c2bd2db33e58fb9c22254e574199e61b5d8a6d9a2fd93735c32915d3db` |
 | `tibbi_onkoloji` | `100e9febfdfedf42fc8b94c8a33ec54f407a835b767247d608e50d409896a6a2` |
 | `uroloji` | `d2427c4df5ffddd32208623d23339f32b1a8ec93590a823a28967342140002fc` |
-| `beyin_cerrahisi` | `4bb4b0900d7e78bd31cd3205f3079183627a83943b784a31d49e3d60241c621a` |
-| `dahiliye` | `5e1f95422ca549b09a918dc178abb7957a296dd454400b0e44486ca8e79638cd` |
-| `dermatoloji` | `46bb78e890abbbeefee46a8fc81c9405db565860a6ef0716b58386c35d1059f1` |
-| `dis_hekimligi` | `5f108aed54829819c727a13b79af9806572ef2b942e01091ffb8fba9472a591e` |
-| `endokrinoloji` | `e38e96e7c4a21e99ed4b4cd685ed71af48230ca7faf512baa4ff29f283fbc134` |
-| `enfeksiyon_hastaliklari` | `f6db5d4ecfaad60df73d3390eb44c02a0dd3f1c249aa69c7f2ea85a46341d6fa` |
-| `fiziksel_tip_rehabilitasyon` | `e2087a7c85c6ef63812d790354a53feb210fe8c67cee6a2f6446becf5ab4b4d8` |
-| `gastroenteroloji` | `ab303240a5e83d2f36851adc31f0e806d28b40a71a5d34aee330655fdd67590d` |
-| `genel` | `8e50f2fe6b843fa916512a44dfc3f10e3f60080c3101162d6ed257ab02a86c6a` |
-| `genel_cerrahi` | `0b4f8803b861658be0db49617e2f41e03a5c624582355dfbb58fa1648da35249` |
-| `gogus_hastaliklari` | `7adb9f8d21da13063771ce37853a8457a61c8a314a27f383956aee8f9c5c88bc` |
-| `goz_hastaliklari` | `90f7fe1d894ec056e303e8e1665c173df5b1951661d9d2a8457ab252e2dbb419` |
-| `hematoloji` | `90241c2a643dc0e4c59480a75d9ef8a39dceb7756756e6f55bd11a9f98caa7e4` |
-| `kadin_dogum` | `cf14123887c4d763bd65273668383392c21b23620c7c8a27555648da2600d1f4` |
-| `kalp_damar_cerrahisi` | `c4fa6e19f1c0297aef2e543a39d4685d52bdd737991294263dfa6ecbf9e5a8fb` |
-| `kardiyoloji` | `645229412d14d519c7305edc833c3bff19f1bbd336e3634ffd3255f575bd11e0` |
-| `kulak_burun_bogaz` | `6494645a11d2b2e000fee85484341bccd3c36765ce61abaadc12941e2e1a1a82` |
-| `nefroloji` | `1fdb112b08063c91f8f2797d14c27065679c7c87c9530e487fe2dca9dddf954d` |
-| `noroloji` | `2198b6548484fa9a56b91281d40146a7ea1d6883922bd962d973eaa62519a4c7` |
-| `ortopedi` | `0b711fb38ff572a98b771e62accadbb9a15ca36a37183637d8cccbf911bc8eac` |
-| `plastik_cerrahi` | `71abcb295f01bf091956e722281bb0f577a811ba1f604773f9c78f3ecd98a9c9` |
-| `psikiyatri` | `bde30c2967869f8d5abed425284484766d5314224cb2d51c658ede331abfe14b` |
-| `romatoloji` | `2d5cc489dc3c936d108c77a21a86159466496ee7d89e9ffb741811acc46c68af` |
-| `tibbi_onkoloji` | `a7743e17d8b253c34f3f9c0ddd975eaeb2e434ee31d99192a435d2b11dc44a71` |
-| `uroloji` | `376534555e04828c98723860052104af178b13998083130bba535317733ab69c` |
+| `beyin_cerrahisi` | `6ed6861e34394f02c07d16e182b91d73ed4ae193796b7ad0af6660f75c46dbc2` |
+| `dahiliye` | `406cbe95812950505013dbf5d9ccf957b26a99879611d155cea493708002aea0` |
+| `dermatoloji` | `512b1ef429ab8ac9f0c056bf07c41173c6e909c6742d213a0d120f452f8a7ba6` |
+| `dis_hekimligi` | `8a923f029e2203eb5e5964c1594a2a510d786fa4314531accb68b7abe78e1120` |
+| `endokrinoloji` | `956ded05207789159152579e65b4d941e8cf92a5e7736c46691facb2bb45ec04` |
+| `enfeksiyon_hastaliklari` | `de23b4c8208f61a39846a084a8037f4bdf48fd0103f4c9e885cd975e5259251e` |
+| `fiziksel_tip_rehabilitasyon` | `f27d8829510696c2299956dda848e2f1f201811c04a8ae37c9793494e52e87c1` |
+| `gastroenteroloji` | `aefab75dc6b86ea2532658a280ba75a346e2bd6159e023d9617ccfea06af0955` |
+| `genel` | `3accd813e62056dbcaca3dbcd6525fba5cc0b1f1b3dfc3fb6694c2eba214889c` |
+| `genel_cerrahi` | `4ae3c56ead2d28d5e832ff1526291c9835275759fb1b4395d65995b6664ed66e` |
+| `gogus_hastaliklari` | `c074011c7db727714e5c6a6585a70fb0fb15ecf53952dd4bb643a1d9e7cc454d` |
+| `goz_hastaliklari` | `405a31d5300ec75b90141b4cf6152a34ca15e3d40d8336e2a824e16666a34ca8` |
+| `hematoloji` | `be33e52140d01ee4712486b8c51e534d23524ebd646e2d762806bda1e8c06486` |
+| `kadin_dogum` | `165702bee40cabdb1c3e9f2c15eb88444b167c5c121bc6841e5d899b1cd66183` |
+| `kalp_damar_cerrahisi` | `7e303190d6b7409de6d7bd7e695b4f4c653f7af6ad7e8753d0bd71dc1db6542c` |
+| `kardiyoloji` | `a263cc11b838fca882c46459d9a707e8532c3f929ffa3207ce17ada4910faca7` |
+| `kulak_burun_bogaz` | `d6b31c33dd071c33274ba4ba99d3253715783b8780be6ed90457fffb95fe2a2d` |
+| `nefroloji` | `af8fd2394b5a3bd634ae7d20eaa99808a702b6d639684f2c9ddad75521501b64` |
+| `noroloji` | `b2290bc24cce70cdc19bc67f107a0f91a5479ce9bfcc94b9cb95de56b8f70909` |
+| `ortopedi` | `1ea4b46a90b0244a64c6b6e8e8ca6f19b73e2e3fb26d027a42dcf0fbf991afdd` |
+| `plastik_cerrahi` | `76a556d10f438deb34022ef777d31658a0c760400e0636c0b44f8b7306aeabde` |
+| `psikiyatri` | `083b28603f3b6a88ba2916d120189f48a837e36c732f2b5b2f325307eb2b5dc0` |
+| `romatoloji` | `66f9d214729b947a9a52fb1b2a301dde2c53516f1bd4fd599ef0f13f72bc7f4f` |
+| `tibbi_onkoloji` | `3170735401dfba67b2fd65491bbf971d094f25035433df96a7c0c0aa6bd2f267` |
+| `uroloji` | `f152e5b8c764e2ca4c08c75464846ad5fa193af7325134a236d0b41901840d7b` |
 
 ## Pending re-signoff
 
@@ -599,7 +599,7 @@ the signed table and add a revision row in the same PR. Never add a signature on
 | 28 | Sim review r28 R2, owner decision 128 (docs/review/signoff-r28-ped.md). P1: the pediatric YELLOW `y_child_red_flag_unknown` also reads `child_dehydration`, `child_lethargy`, `child_breathing_difficulty` and `child_seizure` = `unknown` (`common_cocuk` 0.1.6; `pediatri` hash above, it replaces `3cf4fd73712b7a4447f765ec859819c837cde14882ba369fdf2e2cfaca18d74d`). Reader words: L2 "gözyaşı"/"gözyaşları" with "geliyor"/"geliyo"/"akıyor"/"akıyo" denies the tears part of `child_dehydration`; V1 "incit" is a recent-injury verb. L1 not signed. Translations en/ar/ru of `common_cocuk` re-pinned (`source_sha256`); no translated text changed. No patient-facing text changed (no clip); no RED or YELLOW rule lowered or removed; no red flag added | The clinician (role only), 2026-12-22, decision 128; recorded by `Vivax Teknoloji` on the clinical owner's instruction |
 | 29 | Sim review r29, owner decision 130 (docs/review/signoff-r29.md). S1: the booth switch `booth_service.R29_TOLD_INJURY_KEPT` is on: after a sprain or blow told in the story and at least one unread "düşmedim" at the recent-injury told-check, a "Bilmiyorum" keeps the told injury as the answer (`recent_injury` = `yes`, marked `told_kept`, checked again in the end check); never after a signed denial of the injury itself (revision 24 W4 / revision 28 V1 verbs in the negative), never without a told injury verb, never for a told fall. S2: the staff line `staff_note_tr: "Yanıtlanmadı: {yanitlar}"` (staff only, Turkish) on the eight YELLOW rules raised by an unanswered red flag: `y_child_red_flag_unknown` (`common_cocuk` 0.1.7), `y_red_flag_unknown` (beyin_cerrahisi 0.1.6, dahiliye 0.1.10, dermatoloji 0.1.7, dis_hekimligi 0.1.4, endokrinoloji 0.1.7, enfeksiyon_hastaliklari 0.1.4, gastroenteroloji 0.1.6, genel_cerrahi 0.1.6, gogus_hastaliklari 0.1.9, goz_hastaliklari 0.1.4, kadin_dogum 0.1.6, kalp_damar_cerrahisi 0.1.4, kardiyoloji 0.1.11, kulak_burun_bogaz 0.1.5, noroloji 0.1.8, ortopedi 0.1.12, tibbi_onkoloji 0.1.4, uroloji 0.1.12), `y_allergy_reaction_unknown` (`common` 0.1.14), `y_self_harm_unknown` (`common_genel` 0.1.3), `y_harm_to_others_unknown` (psikiyatri 0.1.4), `y_cp_ddx_red_flag_unknown` (`ddx_chest_pain` 0.1.3), `y_ha_ddx_red_flag_unknown` (`ddx_headache` 0.1.6), `y_abd_ddx_red_flag_unknown` (`ddx_abdominal_pain` 0.1.7); every department hash above changes (the 26 rows after the revision-28 `pediatri` row replace the earlier rows of each department). L1 and the optional read-back line not signed. Translations en/ar/ru of the 25 edited packs re-pinned (`source_sha256`); no translated text changed. No rule's `when` or level changed; no patient-facing text changed (no clip); no RED or YELLOW rule lowered or removed; no red flag added | The clinician (role only), 2026-12-22, decision 130; recorded by `Vivax Teknoloji` on the clinical owner's instruction |
 | 30 | Sim review r30 T1, owner decision 131 (docs/review/signoff-r30.md, items A1 to A4; A5 not built). A1 `dahiliye` 0.1.10 → 0.1.11: module `cough_told` "Öksürük"; item `cough_present` (the signed gogus_hastaliklari label "Öksürük" and text "Öksürüğünüz var mı?", T2, module `cough_told`); trigger `t_cough_breathing` (`cough_present` = yes → module `cough_told`, items `breathless_at_rest`, `chest_pain_present`, `coughing_blood`); precedence `breathless_at_rest` and `coughing_blood` before `severe_bleeding` unless told; `y_red_flag_unknown` also reads `coughing_blood` = unknown. A2 `common` 0.1.14 → 0.1.15: `coughing_blood` moved from gogus_hastaliklari (same id, label, wording, tier and red flag; module `cough_red_flags` "Öksürük", opened by no common trigger) with `r_coughing_blood` (same `when`; script `s_red_cough`, the signed RED script text "Görevliye haber verildi. Birisi hemen yanınıza gelecek. Bu arada oturup dinlenin.", same clip). A3 `gogus_hastaliklari` 0.1.9 → 0.1.10: the item and rule removed (from common now); `tier_overrides` `{item: coughing_blood, tier: T0, ask_always: true}`. A4: translations en/ar/ru of the three packs moved with the items (no new translated text) and re-pinned (`source_sha256`). Every department hash but `pediatri` changes (the 25 rows after the revision-29 `uroloji` row replace the earlier rows of each department). Escalation only: no rule lowered or removed, no new patient-facing text (no clip) | The clinician (role only), 2026-12-22, decision 131; recorded by `Vivax Teknoloji` on the clinical owner's instruction |
-| 32 | Examination form, owner decision 140 (docs/review/signoff-r31-forms.md P1 to P3, with the general form map `muayene-2`, F1 to F5). `common` 0.1.16: `smoking` and `fall_risk` asked of every adult (no longer `doctor_completes`), `alcohol_use` T2 → T1; signed wording and options unchanged; en/ar/ru re-pinned, no translated text changed. `pediatri` unchanged: no smoking, alcohol or fall-risk question for children. | the clinician (role only), recorded by Vivax Teknoloji on the clinical owner's instruction, 2026-12-22, decision 140 |
+| 32 | Examination form, owner decision 140 (docs/review/signoff-r31-forms.md P1 to P3, with the general form map `muayene-2`, F1 to F5). `common` 0.1.16: `smoking` and `fall_risk` asked of every adult (no longer `doctor_completes`), `alcohol_use` T2 → T1, the three asked last and outside the question limit (`ol_habits_fall_risk`, decision 141); signed wording and options unchanged; en/ar/ru re-pinned, no translated text changed. `pediatri` unchanged: no smoking, alcohol or fall-risk question for children. | the clinician (role only), recorded by Vivax Teknoloji on the clinical owner's instruction, 2026-12-22, decisions 140 and 141 |
 
 ## Lexicons, decision tables and UI phrases — revision 7
 

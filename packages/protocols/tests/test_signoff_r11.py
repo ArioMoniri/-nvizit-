@@ -503,8 +503,8 @@ def test_settled_once_the_differential_is_separated(engine: SessionEngine) -> No
     ]:
         log.answer(item, value)
     state = engine.replay(log.events)
-    # Pack revision 17 (item 2): with leg swelling required (T1) the 25-question budget is taken by the
-    # required questions here, so no optional question is left for the stop to settle (before revision 17:
-    # optional questions eligible and settled).
-    assert not any(pack.items[i].tier == "T2" for i in state.eligible)
-    assert not ddx.settled(model, pack, state)
+    # Pack revision 17 (item 2) took the 25-question budget with leg swelling (T1); pack revision 32 (decision
+    # 141) moved smoking, asked here, outside the budget, so the room is back: optional questions are eligible
+    # and the adaptive stop settles them, as before revision 17.
+    assert any(pack.items[i].tier == "T2" for i in state.eligible)
+    assert ddx.settled(model, pack, state)

@@ -316,8 +316,14 @@ def follow_up_order(pack: CompiledPack, ids: Iterable[str], related: frozenset[s
 
 #: Pack revision 23 (sign-off items H1 to H8, P1 to P3): the family and history block every adult and
 #: paediatric pack asks last (``ol_family_block``, ``ol_child_history_block``). Outside the question budget.
+#: Pack revision 32 (owner decisions 140 and 141): smoking, alcohol and the fall-risk question, asked of
+#: every adult (never of a child), last too (``ol_habits_fall_risk``) and outside the budget, so no
+#: complaint question is pushed out.
 HISTORY_BLOCK = frozenset(
     {
+        "smoking",
+        "alcohol_use",
+        "fall_risk",
         "siblings_sisters",
         "siblings_brothers",
         "children_any",

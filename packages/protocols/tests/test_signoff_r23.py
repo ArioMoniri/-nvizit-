@@ -317,7 +317,8 @@ def test_the_family_block_is_last_and_outside_the_budget() -> None:
     pack = REG.pack("kardiyoloji")
     assert set(ADULT) <= order_last_items(pack, {"age_years": 30})
     assert set(CHILD) <= order_last_items(REG.pack("pediatri"), {"age_years": 6})
-    assert HISTORY_BLOCK == frozenset(ADULT)
+    # Pack revision 32 (decisions 140, 141; test_signoff_r32): smoking, alcohol and fall risk join the block.
+    assert HISTORY_BLOCK == frozenset(ADULT) | {"smoking", "alcohol_use", "fall_risk"}
     answers = {"age_years": 50, "sex": "erkek", "chest_pain_present": "yes"}
     frontier = _frontier("kardiyoloji", answers)
     eligible = list(frontier.eligible)

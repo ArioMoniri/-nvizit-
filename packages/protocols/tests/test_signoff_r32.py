@@ -133,6 +133,32 @@ def test_signoff_records_revision_32(repo: PackRegistry) -> None:
 def test_the_signed_list_and_decision_are_the_owners() -> None:
     root = Path(REPO_PACKS).parents[1]
     draft = (root / "docs" / "review" / "signoff-r31-forms.md").read_text(encoding="utf-8")
-    assert "owner decision 140, as revision 32" in draft
+    assert "as revision 32" in draft and "owner decisions 140 and 141" in draft
     decisions = (root / "docs" / "handoff" / "owner-decisions.md").read_text(encoding="utf-8")
     assert "140. (owner, 2026-12-22, clinician role) Signed revision 32" in decisions
+
+
+def test_decision_141_asks_the_three_last_and_outside_the_question_limit(repo: PackRegistry) -> None:
+    from onvizit_protocols.frontier import HISTORY_BLOCK, order_last_items
+
+    raw = {row["id"]: row for row in _raw("common")["order_last"]}
+    assert raw["ol_habits_fall_risk"]["items"] == list(ASKED)
+    assert set(ASKED) <= HISTORY_BLOCK
+    for dept in _adults(repo):
+        assert set(ASKED) <= order_last_items(repo.pack(dept), {"age_years": 40}), dept
+    assert not set(ASKED) & order_last_items(repo.pack("pediatri"), {"age_years": 15})
+    # Outside the limit: the department's optional questions keep their room while the three are open.
+    frontier = compute_frontier(
+        repo.pack("dahiliye"),
+        FrontierInput(
+            answers={"chief_complaint": "Karnım ağrıyor", "age_years": 40, "sex": "kadin"},
+            skipped=frozenset(),
+            planner_added=(),
+            elapsed_s=0.0,
+            questions_answered=0,
+            finish_early=False,
+        ),
+    )
+    assert frontier.t2_allowed and not set(frontier.candidates[:1]) & set(ASKED)
+    text = SIGNOFF.read_text(encoding="utf-8")
+    assert "decisions 140 and 141" in next(line for line in text.splitlines() if line.startswith("| 32 |"))
