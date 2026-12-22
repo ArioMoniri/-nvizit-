@@ -717,6 +717,19 @@ class InferenceClient:
         body = _json_or_none(resp)
         return body if resp.status_code == 200 and isinstance(body, dict) else None
 
+    async def media_import(self, body: dict[str, Any]) -> dict[str, Any] | None:
+        """Store a clip or video from an offline clip kit (``/internal/media/import``). The answer is
+        ``{"status": "done", …}`` or ``{"status": "failed", "reason": <closed code>}``; None when the service
+        did not answer."""
+        try:
+            resp = await self._client.post(
+                f"{self.base_url}/internal/media/import", json=body, headers=self._headers(), timeout=60.0
+            )
+        except httpx.HTTPError:
+            return None
+        found = _json_or_none(resp)
+        return found if resp.status_code == 200 and isinstance(found, dict) else None
+
     async def media_file(self, kind: str, clip_sha256: str) -> tuple[bytes, str] | None:
         """The rendered clip or video of a clip key, with its content type; None when there is none."""
         try:

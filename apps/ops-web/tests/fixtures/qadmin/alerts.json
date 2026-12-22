@@ -17,7 +17,7 @@
    "label": "Ailede hastalık",
    "red_flag": false,
    "author_role": "content_author",
-   "updated_at": "2026-12-22T12:03:48.105785Z"
+   "updated_at": "2026-12-22T12:43:00.286476Z"
   },
   {
    "kind": "structure",
@@ -25,7 +25,7 @@
    "revision_sha256": "c32f562c93053d2a9753f4f69d75169f018ad690781dd837723a259a5c381ff0",
    "changes": 2,
    "author_role": "content_author",
-   "updated_at": "2026-12-22T12:03:48.032138Z",
+   "updated_at": "2026-12-22T12:43:00.113713Z",
    "signable": true
   },
   {
@@ -34,7 +34,7 @@
    "revision_sha256": "88f7310c725aa65f33daf9f455b51e96aee8289da7bad4158c168dcc287d44ae",
    "changes": 1,
    "author_role": "content_author",
-   "updated_at": "2026-12-22T12:03:48.129237Z",
+   "updated_at": "2026-12-22T12:43:00.340050Z",
    "signable": false
   }
  ],
@@ -44,7 +44,7 @@
    "department": "kardiyoloji",
    "action": "sign",
    "role": "clinical_approver",
-   "at": "2026-12-22T12:03:47.978694Z"
+   "at": "2026-12-22T12:42:59.954926Z"
   },
   {
    "kind": "wording",
@@ -53,7 +53,7 @@
    "key": "item:smoking:text",
    "action": "approve",
    "role": "clinical_approver",
-   "at": "2026-12-22T12:03:46.241535Z"
+   "at": "2026-12-22T12:42:56.981922Z"
   }
  ],
  "outdated_clips": [

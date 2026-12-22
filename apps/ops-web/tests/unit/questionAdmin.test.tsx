@@ -37,6 +37,12 @@ function serve(over: Partial<World> = {}) {
       if (/^catalogue\/departments\/[a-z_]+\/tree$/.test(path)) return json(fixture("tree"));
       if (path === "catalogue/departments/dahiliye/structure") return json(fixture("structure_dahiliye"));
       if (/^catalogue\/departments\/[a-z_]+\/structure$/.test(path)) return json(fixture("structure"));
+      if (path === "catalogue/alerts") return json(fixture("alerts"));
+      if (path === "catalogue/clips") return json(fixture("clips"));
+      if (path === "catalogue/clips/request") return json({ format: "onvizit.clip-request", version: 1, request_id: "0193d2c4-7a10-7c3e-9b1a-5f2e8c4d6a0d", lines: [{ line_id: "a".repeat(64) }] });
+      if (path === "catalogue/clips/delta") {
+        return json({ kit_id: "k1", accepted: 1, refused: 1, results: [{ line_id: "a".repeat(64), kind: "voice", key: "item:smoking:text", status: "accepted", reason: null }, { line_id: "a".repeat(64), kind: "video", key: "item:smoking:text", status: "refused", reason: "hash_mismatch" }] });
+      }
       if (method !== "GET") return json({ ok: true });
       return refused("not_found", 404);
     }),
@@ -160,6 +166,43 @@ describe("Soru yönetimi", () => {
     expect(within(draft).getByRole("alert").textContent).toContain("P10: bu kırmızı bayrak artık sorulamaz (coughing_blood)");
     expect((within(draft).getByRole("button", { name: "İmzaya geç" }) as HTMLButtonElement).disabled).toBe(true);
     window.history.replaceState(null, "", "/");
+  });
+
+  it("tracks what waits: a dashboard card with the counts, and the alert lists", async () => {
+    serve();
+    render(<QuestionAdminScreen />);
+    const card = await screen.findByRole("region", { name: "Soru yönetimi özeti" });
+    const tiles = within(card).getByRole("list", { name: "Soru yönetimi uyarıları" });
+    expect(within(tiles).getByText("İmza bekleyen taslak").closest("li")?.textContent).toMatch(/^3/);
+    expect(within(tiles).getByText("Protokol denetiminden geçmeyen").closest("li")?.className).toContain("is-hot");
+    fireEvent.click(screen.getByRole("radio", { name: "Uyarılar" }));
+    expect(await screen.findByRole("region", { name: "Protokol denetiminden geçmeyen" })).toHaveTextContent("P10: bu kırmızı bayrak artık sorulamaz (coughing_blood)");
+    expect(screen.getByRole("region", { name: "Yönlendirmesi olmayan bölüm" })).toHaveTextContent("Algoloji Polikliniği");
+    expect(screen.getByRole("region", { name: "Kapatılan soru ve kural" })).toHaveTextContent("Alkol kullanımı");
+  });
+
+  it("exports the clip request as a file and imports a media delta, naming what it refused", async () => {
+    serve();
+    const made: string[] = [];
+    URL.createObjectURL = vi.fn(() => "blob:kit") as typeof URL.createObjectURL;
+    URL.revokeObjectURL = vi.fn();
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+      made.push(this.download);
+    });
+    render(<QuestionAdminScreen />);
+    await screen.findByRole("region", { name: "Paket" });
+    fireEvent.click(screen.getByRole("radio", { name: "Klipler" }));
+    const outdated = await screen.findByRole("region", { name: "Klibi güncel olmayan satırlar" });
+    expect(within(outdated).getByText("Klip güncel değil")).toBeTruthy();
+    fireEvent.click(within(outdated).getByRole("button", { name: "Klip talebi dışa aktar" }));
+    await waitFor(() => expect(made).toEqual(["klip-talebi-0193d2c4.json"]));
+    const input = within(screen.getByRole("region", { name: "Medya paketini içe aktar" })).getByLabelText("Medya paketi (JSON)");
+    const delta = new File([JSON.stringify({ format: "onvizit.media-delta", version: 1, request_id: "x", items: [] })], "medya.json", { type: "application/json" });
+    fireEvent.change(input, { target: { files: [delta] } });
+    await waitFor(() => expect(calls.some((c) => c.method === "POST" && c.path === "catalogue/clips/delta")).toBe(true));
+    expect(await screen.findByText(/1 dosya alındı, 1 dosya geri çevrildi/)).toBeTruthy();
+    expect(screen.getByText(/dosyanın özeti tutmuyor/)).toBeTruthy();
+    click.mockRestore();
   });
 
   it("names problems and toggles a change set", () => {

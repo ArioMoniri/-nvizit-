@@ -5,17 +5,33 @@ import { useCallback, useEffect, useState } from "react";
 import { adminApi, type SessionInfo } from "@/lib/adminApi";
 import { changeCatalogue, codeOf, messageOf, type Departments } from "@/lib/catalogue";
 import { roleLabel } from "@/lib/labels";
-import type { Changes, Structure, Tree } from "@/lib/questionAdmin";
+import type { AlertCounts, Alerts, Changes, Clips, DeltaResult, Structure, Tree } from "@/lib/questionAdmin";
 import { useCatalogue, type Load } from "@/lib/useCatalogue";
+import { AlertTiles, AlertsView } from "./AlertsView";
 import { ChangesView } from "./ChangesView";
+import { ClipsView } from "./ClipsView";
 import { TreeView } from "./TreeView";
 
-type View = "tree" | "changes";
+type View = "tree" | "changes" | "clips" | "alerts";
 type Notice = { ok: boolean; text: string } | null;
 const VIEWS = [
   { value: "tree" as const, label: "Soru ağacı" },
   { value: "changes" as const, label: "Değişiklikler ve imza" },
+  { value: "clips" as const, label: "Klipler" },
+  { value: "alerts" as const, label: "Uyarılar" },
 ];
+/** Where each dashboard tile leads. */
+const TILE_VIEW: Record<keyof AlertCounts, View> = { drafts: "alerts", check_failures: "alerts", outdated_clips: "clips", signed_since_kit: "alerts", deactivated: "alerts", unrouted: "alerts" };
+
+/** Hands the browser a file to save (the clip request carried to a connected machine). */
+function download(name: string, body: unknown) {
+  const url = URL.createObjectURL(new Blob([JSON.stringify(body)], { type: "application/json" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  a.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 
 /** Soru yönetimi: every department's questions and follow-ups as a tree, with their signed status, hashes
  * and clip status. Signed content is never edited in place: a change is a draft that a clinician signs. */
@@ -37,7 +53,8 @@ export function QuestionAdminScreen() {
         setSession(data ? { status: "ready", data } : { status: "error", message: "Oturum yok.", code: "no_session" });
         const here = new URLSearchParams(window.location.search);
         if (here.get("department")) setDepartment(here.get("department"));
-        if (here.get("view") === "changes") setView("changes");
+        const asked = here.get("view");
+        if (asked === "changes" || asked === "clips" || asked === "alerts") setView(asked);
       })
       .catch((e: unknown) => setSession({ status: "error", message: messageOf(e), code: codeOf(e) }));
   }, []);
@@ -46,6 +63,8 @@ export function QuestionAdminScreen() {
   const departments = useCatalogue<Departments>(signedIn ? "departments" : null, {}, nonce);
   const current = department ?? (departments.status === "ready" ? (departments.data.departments[0]?.code ?? null) : null);
   const tree = useCatalogue<Tree>(current ? `departments/${current}/tree` : null, { language, q: view === "tree" ? search : undefined }, nonce);
+  const alerts = useCatalogue<Alerts>(signedIn ? "alerts" : null, {}, nonce);
+  const clips = useCatalogue<Clips>(signedIn && view === "clips" ? "clips" : null, {}, nonce);
   const structure = useCatalogue<Structure>(current && view === "changes" ? `departments/${current}/structure` : null, {}, nonce);
 
   if (session.status !== "ready") {
@@ -95,6 +114,12 @@ export function QuestionAdminScreen() {
           {notice.text}
         </p>
       ) : null}
+      {alerts.status === "ready" ? (
+        <Card as="section" aria-label="Soru yönetimi özeti" className="ops-card glass-thick qa-dash">
+          <CardHeader label="Takip" icon="bell" tone="accent" meta={alerts.data.total ? `${fmtNumber(alerts.data.total)} kayıt` : "Bekleyen bir şey yok"} />
+          <AlertTiles alerts={alerts.data} href={(k) => `?view=${TILE_VIEW[k]}`} />
+        </Card>
+      ) : null}
       <div className="ops-catalogue">
         <Card as="nav" aria-label="Bölümler" className="ops-card glass-thick ops-catalogue__departments">
           <CardHeader label="Bölümler" icon="hospital" tone="accent" />
@@ -123,6 +148,30 @@ export function QuestionAdminScreen() {
         </Card>
         <div className="ops-catalogue__main">
           <SegmentedControl<View> label="Görünüm" options={VIEWS} value={view} onChange={setView} />
+          {view === "alerts" ? <AlertsView alerts={alerts} onRetry={reload} /> : null}
+          {view === "clips" ? (
+            <ClipsView
+              clips={clips}
+              roles={roles}
+              busy={busy}
+              onRetry={reload}
+              onExport={() =>
+                act(async () => {
+                  const body = await changeCatalogue<{ request_id: string; lines: unknown[] }>("POST", "clips/request", {});
+                  download(`klip-talebi-${body.request_id.slice(0, 8)}.json`, body);
+                  return `Klip talebi indirildi (${body.lines.length} satır). İnternet bağlantısı olan bilgisayarda betikle üretin.`;
+                })
+              }
+              onImport={async (delta) => {
+                let out: DeltaResult | null = null;
+                await act(async () => {
+                  out = await changeCatalogue<DeltaResult>("POST", "clips/delta", delta);
+                  return `Medya paketi içe aktarıldı: ${out.accepted} dosya alındı, ${out.refused} geri çevrildi.`;
+                });
+                return out;
+              }}
+            />
+          ) : null}
           {current && view === "changes" ? (
             <ChangesView
               structure={structure}

@@ -10,7 +10,7 @@
   "pack_hash": "c38421dbc2e4f24722249c991e31259431f389c5ad7b4be9254d7bf93b6b0aa2",
   "signer_role": "clinical_approver",
   "author_role": "content_author",
-  "decided_at": "2026-12-22T12:03:47.978694Z",
+  "decided_at": "2026-12-22T12:42:59.954926Z",
   "changes": {
    "deactivate_items": [
     "alcohol_use"
@@ -22,11 +22,11 @@
  },
  "active_applies": true,
  "draft": {
-  "id": "01a29da2-e4c1-719f-b574-375cf5e15e70",
+  "id": "01a29dc6-c893-740a-8a3c-deb74549e644",
   "revision_sha256": "c32f562c93053d2a9753f4f69d75169f018ad690781dd837723a259a5c381ff0",
   "base_pack_hash": "ca38c49a153fe79bd786e209c2bf74cc09becfda1dfc4f6c6cdd2e10649ab9cf",
   "author_role": "content_author",
-  "updated_at": "2026-12-22T12:03:48.032138Z",
+  "updated_at": "2026-12-22T12:43:00.113713Z",
   "changes": {
    "deactivate_items": [
     "alcohol_use",
@@ -61,7 +61,7 @@
    "pack_hash": "c38421dbc2e4f24722249c991e31259431f389c5ad7b4be9254d7bf93b6b0aa2",
    "signer_role": "clinical_approver",
    "author_role": "content_author",
-   "decided_at": "2026-12-22T12:03:47.978694Z",
+   "decided_at": "2026-12-22T12:42:59.954926Z",
    "changes": {
     "deactivate_items": [
      "alcohol_use"

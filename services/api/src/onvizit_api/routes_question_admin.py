@@ -14,6 +14,7 @@ from fastapi import APIRouter, Query, Request, Response
 from pydantic import BaseModel, Field
 
 from onvizit_api import catalogue as cat
+from onvizit_api import clip_kit, media
 from onvizit_api import question_admin as qa
 from onvizit_api.catalogue import Catalogue
 from onvizit_api.deps import admin_principal, services, tx
@@ -25,6 +26,11 @@ Sha = Field(pattern=r"^[0-9a-f]{64}$")
 
 class StructureBody(BaseModel):
     changes: dict[str, Any]
+
+
+class ClipRequestBody(BaseModel):
+    # ``department/language/key`` of the lines to ask for; none: every outdated line.
+    lines: list[str] | None = Field(default=None, max_length=clip_kit.MAX_LINES)
 
 
 class SignBody(BaseModel):
@@ -123,3 +129,50 @@ async def alerts(request: Request, response: Response) -> dict[str, Any]:
         view = await qa.alerts_view(db, catalogue)
     _no_store(response)
     return view
+
+
+# --- clip kits (P3) -------------------------------------------------------------------------------------
+
+
+@router.get("/clips")
+async def clips(request: Request, response: Response) -> dict[str, Any]:
+    """The lines whose clip in Viva's voice is not current, and the kits exported and imported."""
+    await admin_principal(request)
+    catalogue = _catalogue(request)
+    async with tx(request) as db:
+        lines = await qa.outdated_lines(db, catalogue)
+        kits = await clip_kit.kits_view(db)
+    _no_store(response)
+    return {
+        "outdated": lines,
+        "count": len(lines),
+        "kits": kits,
+        "voice": clip_kit.voice_settings(catalogue.manifest),
+    }
+
+
+@router.post("/clips/request")
+async def clip_request(body: ClipRequestBody, request: Request) -> Response:
+    """The clip request as a file to carry to a connected machine (no patient data)."""
+    who = await admin_principal(request, *media.MEDIA_ROLES)
+    catalogue = _catalogue(request)
+    async with tx(request) as db:
+        found = await clip_kit.build_request(db, catalogue, who, only=body.lines)
+    name = f"klip-talebi-{found['request_id'][:8]}.json"
+    return Response(
+        clip_kit.canonical_bytes(found),
+        media_type="application/json",
+        headers={"Content-Disposition": f'attachment; filename="{name}"', "Cache-Control": "no-store"},
+    )
+
+
+@router.post("/clips/delta")
+async def clip_delta(body: dict[str, Any], request: Request) -> dict[str, Any]:
+    """Import a media delta rendered from a clip request: hashes checked, clips stored, lines current."""
+    who = await admin_principal(request, *media.MEDIA_ROLES)
+    catalogue = _catalogue(request)
+    runner = services(request).media
+    if runner is None:
+        raise cat.unavailable()
+    async with tx(request) as db:
+        return await clip_kit.import_delta(db, catalogue, runner.backend, who, body)

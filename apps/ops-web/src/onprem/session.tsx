@@ -10,6 +10,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { NavIcon } from "@/components/NavIcon";
 import { adminApi, isAdminApiError, lastActivityAt, signInPath, type SessionInfo } from "@/lib/adminApi";
 import { MediaBanner } from "@/screens/onprem/Connections";
+import { QuestionAlertsBanner } from "@/screens/questionAdmin/AlertsView";
 import { CLOCK_SKEW_WARN_S } from "./authMode";
 import { LanguageSwitch, translateOr, useI18n } from "./i18n";
 import { hasRole, pageAt, pagesFor } from "./nav";
@@ -202,6 +203,7 @@ export function PanelShell({ children, navigate = (href) => window.location.assi
             <Warnings codes={info.warnings.map((w) => w.code)} />
             <ClockSkewNote skewS={clockSkewS} />
             <MediaBanner />
+            <QuestionAlertsBanner />
             {allowed ? (
               children
             ) : (

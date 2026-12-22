@@ -5,11 +5,11 @@
  "active": null,
  "active_applies": true,
  "draft": {
-  "id": "01a29da2-e521-759f-bef4-bdeb7ea73eb0",
+  "id": "01a29dc6-c975-7bb1-a84a-dd7bdce31540",
   "revision_sha256": "88f7310c725aa65f33daf9f455b51e96aee8289da7bad4158c168dcc287d44ae",
   "base_pack_hash": "f55fb60598ba4843ac3320b7db4d651e63a69cbfa34757dfc121aa2cea7a5220",
   "author_role": "content_author",
-  "updated_at": "2026-12-22T12:03:48.129237Z",
+  "updated_at": "2026-12-22T12:43:00.340050Z",
   "changes": {
    "deactivate_items": [
     "cough_present"

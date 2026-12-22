@@ -68,6 +68,15 @@ export type Alerts = {
   unrouted: { match_key: string; code: string; name: string; count: number; last_seen: string }[];
 };
 
+export type OutdatedLine = { department: string; language: string; key: string; item_id: string; label: string; red_flag: boolean; clip: Clip };
+export type Clips = {
+  outdated: OutdatedLine[];
+  count: number;
+  kits: { id: string; direction: "export" | "import"; request_id: string | null; lines: number; accepted: number; file_sha256: string; role: string; at: string }[];
+  voice: { voice_id: string | null; model_id: string | null; settings_sha: string | null; output_format: string };
+};
+export type DeltaResult = { kit_id: string; accepted: number; refused: number; results: { line_id: string | null; kind: string | null; key: string | null; status: string; reason: string | null }[] };
+
 export const EMPTY_CHANGES: Changes = { deactivate_items: [], deactivate_triggers: [], trigger_edits: {} };
 
 export const CLIP_TR: Record<ClipState, string> = { current: "Klip güncel", outdated: "Klip güncel değil", missing: "Klip yok" };
