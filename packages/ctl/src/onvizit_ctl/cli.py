@@ -29,7 +29,12 @@
                                          department through the booth, the written rows; a pass/fail table
     onvizitctl ports assign              free ports for the two panels and the two inner processes
     onvizitctl access links [--write]    the two access links (and the kiosk command line)
-    onvizitctl admin ... | device ...    local admin accounts and kiosk tokens (the api's own tool)
+    onvizitctl admin ... | device ...    local admin accounts and kiosk tokens (the api's own tool);
+                                         `admin reset --username A` restarts an account's enrolment
+    onvizitctl auth clock-offset [S | --from-browser]
+                                         root only: seconds added to this clock for one-time codes on a
+                                         server whose clock is behind (no NTP yet); --from-browser measures
+                                         it from a browser and asks before applying it
 
 The bootstrap file is ``--config``, else ``ONVIZIT_CONFIG_FILE``, else ``etc/onvizit.toml``.
 A secret is never an argument: it is typed at a prompt or read from a file.
@@ -633,7 +638,14 @@ def cmd_systemd(cfg: Bootstrap, args: argparse.Namespace) -> int:
 def cmd_ports(cfg: Bootstrap, args: argparse.Namespace) -> int:
     forced = {name: port for name, port in (("booth", args.booth_port), ("admin", args.admin_port)) if port}
     assignment = ports.assign(cfg, forced)
-    ports.write(cfg, assignment, scheme=args.scheme or "", public_host=args.public_host or "")
+    ports.write(
+        cfg,
+        assignment,
+        scheme=args.scheme or "",
+        public_host=args.public_host or "",
+        public_booth_url=args.public_booth_url or "",
+        public_admin_url=args.public_admin_url or "",
+    )
     for name, port in assignment.ports.items():
         moved = (
             "  (moved: the previous port is held by another program)" if name in assignment.changed else ""
@@ -651,6 +663,116 @@ def cmd_access(cfg: Bootstrap, args: argparse.Namespace) -> int:
     else:
         sys.stdout.write(access.text(cfg, addresses))
     return 0
+
+
+PROBE_SECONDS = 600
+
+
+def _as_root(cfg: Bootstrap) -> bool:
+    """Root, or root through the machine's ``onvizitctl`` wrapper (which runs us as the service account
+    and says so), or the owner of a pod installed without root (the prefix is theirs)."""
+    if os.geteuid() == 0 or os.environ.get("ONVIZIT_INVOKED_AS_ROOT") == "1":
+        return True
+    try:
+        return cfg.prefix.stat().st_uid == os.geteuid() != 0 and cfg.path.stat().st_uid == os.geteuid()
+    except OSError:
+        return False
+
+
+def _apply_clock_offset(cfg: Bootstrap, seconds: int) -> int:
+    config.clock_offset(seconds, "the offset")
+    ports.update_file(cfg.path, {("auth", "totp_clock_offset_s"): seconds}, add_sections=True)
+    _say(f"auth.totp_clock_offset_s = {seconds} written to {cfg.path.name}")
+    if seconds:
+        _say(
+            "one-time codes are checked at this clock plus the offset; fix the clock (NTP), then set it to 0"
+        )
+    if supervisor.request_restart(cfg.run_dir, ["api"]):
+        _say("the api restarts with it")
+        return 0
+    if _run_by_systemd(cfg):
+        return subprocess.call(systemd.restart_command("api", user_units=_user_units()))  # noqa: S603
+    _say("nothing runs now: it applies at the next start (onvizitctl boot)")
+    return 0
+
+
+def _probe_link(cfg: Bootstrap, token: str) -> str:
+    if cfg.public_admin_url:
+        base = access.with_port(cfg.public_admin_url)
+    else:
+        base = access.document(cfg, access.hosts(cfg)[0])["admin_url"]
+    return f"{base}/giris/?saat={token}"
+
+
+def _measure_from_browser(cfg: Bootstrap, wait_s: float) -> int | None:
+    """Writes a one-time token, prints the sign-in link that reports the browser's time once, and waits for
+    it. Returns the measured offset in seconds (browser minus this machine), or None."""
+    import hashlib
+    import secrets as token_source
+
+    token = token_source.token_urlsafe(24)
+    probe = cfg.run_dir / config.CLOCK_PROBE_FILE
+    probe.parent.mkdir(parents=True, exist_ok=True)
+    doc = {
+        "token_sha256": hashlib.sha256(token.encode()).hexdigest(),
+        "expires_at": int(time.time()) + int(wait_s),
+    }
+    tmp = probe.with_name(probe.name + ".tmp")
+    tmp.write_text(json.dumps(doc), encoding="utf-8")
+    os.chmod(tmp, 0o600)
+    os.replace(tmp, probe)
+    _say("Open this link once, in a browser on a computer whose clock is right (the phone with the")
+    _say("authenticator app shows the same time), and leave the page open until this command answers:")
+    _say(f"    {_probe_link(cfg, token)}")
+    deadline = time.monotonic() + wait_s
+    try:
+        while time.monotonic() < deadline:
+            try:
+                seen = json.loads(probe.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                seen = {}
+            if "browser_time_ms" in seen:
+                return round((int(seen["browser_time_ms"]) - int(seen["server_time_ms"])) / 1000)
+            time.sleep(1)
+        return None
+    finally:
+        probe.unlink(missing_ok=True)
+
+
+def cmd_auth(cfg: Bootstrap, args: argparse.Namespace) -> int:
+    if not _as_root(cfg):
+        _warn(
+            "auth clock-offset is for root: run it as root "
+            "(`onvizitctl` on the machine switches account itself)"
+        )
+        return 2
+    if args.from_browser == (args.seconds is not None):
+        _warn("give the offset in seconds, or --from-browser to measure it")
+        return 2
+    if args.seconds is not None:
+        return _apply_clock_offset(cfg, args.seconds)
+    measured = _measure_from_browser(cfg, args.wait)
+    if measured is None:
+        _warn("no browser answered in time; nothing was changed")
+        return 1
+    _say(
+        f"measured: this machine's clock is {abs(measured)} s "
+        f"{'behind' if measured >= 0 else 'ahead of'} the browser's"
+    )
+    _say(f"current offset: {cfg.totp_clock_offset_s} s; proposed: {measured} s")
+    try:
+        config.clock_offset(measured, "the measured offset")
+    except ConfigError as exc:
+        _warn(f"{exc}: set the clock instead; nothing was changed")
+        return 1
+    if not sys.stdin.isatty():
+        _say(f"nothing applied. To apply it: onvizitctl auth clock-offset {measured}")
+        return 0
+    answer = input(f"Apply {measured} s for one-time codes? Type yes to confirm: ").strip().lower()
+    if answer != "yes":
+        _say(f"nothing applied. Later: onvizitctl auth clock-offset {measured}")
+        return 0
+    return _apply_clock_offset(cfg, measured)
 
 
 def cmd_knowledge_manifest(args: argparse.Namespace) -> int:
@@ -719,6 +841,13 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--username", required=True, help="a work alias, not a person's name")
     p.add_argument("--role", action="append", help="repeatable")
     p.add_argument("--valid-hours", type=int, help="how long the one-time password works")
+    p = add("auth", cmd_auth, "admin sign-in: the clock offset for one-time codes (root only)")
+    p.add_argument("action", choices=["clock-offset"])
+    p.add_argument("seconds", nargs="?", type=int, help="seconds added to this clock (-3600..3600; 0 = none)")
+    p.add_argument(
+        "--from-browser", action="store_true", help="measure it from a browser; asks before applying"
+    )
+    p.add_argument("--wait", type=float, default=PROBE_SECONDS, help="how long the link works (seconds)")
     p = add("device", cmd_admin, "kiosk device tokens")
     p.add_argument("action", choices=["add", "revoke"])
     p.add_argument("--label", help="for add")
@@ -749,6 +878,11 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--admin-port", type=int, help="force this port for the admin panel")
     p.add_argument("--scheme", choices=config.SCHEMES, help="https (default) or http")
     p.add_argument("--public-host", help="the address shown in the links (default: every interface)")
+    p.add_argument(
+        "--public-booth-url",
+        help="the booth's address as seen from outside (https://<address>:<port>) where a platform maps it",
+    )
+    p.add_argument("--public-admin-url", help="the admin panel's address as seen from outside")
     p = add("access", cmd_access, "the two access links")
     p.add_argument("action", choices=["links"])
     p.add_argument("--write", action="store_true", help="also write var/access-links.txt and .json")

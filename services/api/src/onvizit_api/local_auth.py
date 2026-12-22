@@ -70,6 +70,11 @@ TOTP_DIGITS = 6
 TOTP_SECRET_BYTES = 20
 #: Steps of clock difference accepted on either side (the pod has no time server).
 TOTP_SKEW_STEPS = 1
+#: How far the failure log looks for the step a wrong code belongs to (an hour each way). Only for the
+#: log line: a code outside the window is never accepted.
+TOTP_DIAGNOSE_STEPS = 120
+#: The largest clock offset root may set for one-time codes (``auth.totp_clock_offset_s``).
+TOTP_MAX_CLOCK_OFFSET_S = 3600
 
 THROTTLE_FAILURES = 5
 THROTTLE_SOURCE_FAILURES = 30
@@ -158,6 +163,23 @@ def verify_totp(secret: bytes, code: str | None, now: datetime, last_step: int |
         if hmac.compare_digest(totp_code(secret, step), code) and (last_step is None or step > last_step):
             found = step if found is None else found
     return found
+
+
+def totp_rejection(
+    secret: bytes, code: str | None, now: datetime, last_step: int | None
+) -> tuple[str, int | None]:
+    """Why ``verify_totp`` refused ``code``, for the log only: ``bad_format``, ``reused`` (a spent step in
+    the window) or ``no_match``, and the nearest step within :data:`TOTP_DIAGNOSE_STEPS` the code belongs
+    to, counted from now (``-21``: the code is from 21 steps, about ten minutes, behind this clock; the
+    phone's clock is behind, or this server's is ahead). The code itself is never returned or logged."""
+    if not isinstance(code, str) or not re.fullmatch(rf"\d{{{TOTP_DIGITS}}}", code):
+        return "bad_format", None
+    current = int(now.timestamp()) // TOTP_STEP_S
+    for drift in sorted(range(-TOTP_DIAGNOSE_STEPS, TOTP_DIAGNOSE_STEPS + 1), key=lambda d: (abs(d), d)):
+        if hmac.compare_digest(totp_code(secret, current + drift), code):
+            spent = abs(drift) <= TOTP_SKEW_STEPS and last_step is not None and current + drift <= last_step
+            return ("reused" if spent else "no_match"), drift
+    return "no_match", None
 
 
 def otpauth_uri(username: str, secret_b32: str) -> str:
@@ -481,6 +503,16 @@ def _sealed_doc(sealed: Sealed) -> dict[str, str]:
     }
 
 
+#: Login refusals with their own log line (the reason words the operator searches the log for).
+_STEP_FAILURES = {
+    "password": "password_rejected",
+    "password_expired": "otp_expired",
+    "locked": "account_locked",
+    "disabled": "account_disabled",
+    "unknown": "unknown_account",
+}
+
+
 class LocalAuth:
     def __init__(
         self, settings: Settings, sessionmaker: async_sessionmaker[AsyncSession], keys: KeyProvider
@@ -490,6 +522,10 @@ class LocalAuth:
         self.keys = keys
         self.clock: Callable[[], datetime] = utcnow
         self.throttle = LoginThrottle(lambda: self.clock())
+        #: Seconds added to the clock for one-time codes only (``auth.totp_clock_offset_s``, set by root).
+        self.clock_offset_s = max(
+            -TOTP_MAX_CLOCK_OFFSET_S, min(TOTP_MAX_CLOCK_OFFSET_S, settings.admin_totp_clock_offset_s)
+        )
 
     # -- helpers --
 
@@ -529,7 +565,26 @@ class LocalAuth:
         user.locked_until = now + timedelta(minutes=LOCK_MINUTES)
         return True
 
+    def _verify_code(
+        self, secret: bytes, code: str | None, now: datetime, last_step: int | None, where: str
+    ) -> int | None:
+        """``verify_totp`` at this machine's time plus the clock offset root set; a refusal is logged with
+        its reason and the nearest drift in steps, never with the code."""
+        at = now + timedelta(seconds=self.clock_offset_s)
+        step = verify_totp(secret, code, at, last_step)
+        if step is None:
+            reason, drift = totp_rejection(secret, code, at, last_step)
+            logger.info(
+                "totp_rejected step=%s reason=%s nearest_drift_steps=%s offset_s=%d",
+                where,
+                reason,
+                "none" if drift is None else drift,
+                self.clock_offset_s,
+            )
+        return step
+
     async def _audit(self, db: AsyncSession, user: AdminUser, action: str, **details: Any) -> None:
+        details.setdefault("offset_s", self.clock_offset_s)
         await audit.write(
             db,
             audit.ADMIN,
@@ -577,7 +632,7 @@ class LocalAuth:
                     scope = "enrol"
                 else:
                     secret = await self._open(user.id, user.totp_secret)
-                    step = verify_totp(secret, code, now, user.totp_last_step)
+                    step = self._verify_code(secret, code, now, user.totp_last_step, "login")
                     reason = None if step is not None else "code"
             if user is not None and reason is None:
                 user.failed_count = 0
@@ -593,9 +648,13 @@ class LocalAuth:
             self.throttle.failed(source, username)
             AUTH_FAILURES.labels(realm=REALM, reason=reason or "unknown").inc()
             logger.info("admin_login_refused reason=%s", reason)
+            if reason in _STEP_FAILURES:
+                logger.info("%s step=login offset_s=%d", _STEP_FAILURES[reason], self.clock_offset_s)
             raise invalid_credentials()
         self.throttle.cleared(source, username)
         logger.info("admin_login_ok scope=%s", opened.scope)
+        if opened.scope == "enrol":
+            logger.info("enrol_pending step=login: the account still has to set its password and code")
         return opened
 
     @staticmethod
@@ -697,7 +756,9 @@ class LocalAuth:
                     status_code=422,
                 )
             else:
-                step = verify_totp(await self._open(user.id, user.totp_pending), code, now, None)
+                step = self._verify_code(
+                    await self._open(user.id, user.totp_pending), code, now, None, "first_login"
+                )
                 if step is None:
                     error = invalid_credentials()
                     if self._count_failure(user, now):
@@ -717,6 +778,10 @@ class LocalAuth:
                     await self._audit(db, user, "admin.first_login")
         if opened is None:
             logger.info("admin_first_login_refused code=%s", error.code if error else "unknown")
+            if error is not None and error.code == "first_login_not_begun":
+                logger.info("enrol_pending step=first_login reason=not_begun")
+            elif error is not None and error.code == "weak_password":
+                logger.info("password_rejected step=first_login reason=weak_password")
             raise error or invalid_credentials()
         logger.info("admin_first_login_ok")
         return opened
@@ -734,8 +799,13 @@ class LocalAuth:
         ).scalar_one()
         password_ok = await asyncio.to_thread(verify_password, password[:MAX_PASSWORD], user.password_hash)
         step = None
-        if password_ok and user.totp_secret is not None:
-            step = verify_totp(await self._open(user.id, user.totp_secret), code, now, user.totp_last_step)
+        if not password_ok:
+            logger.info("password_rejected step=reauth")
+        elif user.totp_secret is None:
+            logger.info("enrol_pending step=reauth")
+        else:
+            secret = await self._open(user.id, user.totp_secret)
+            step = self._verify_code(secret, code, now, user.totp_last_step, "reauth")
         if step is None:
             if self._count_failure(user, now):
                 await end_sessions(db, user.id, now)
@@ -799,7 +869,9 @@ class LocalAuth:
                     "code_change_not_begun", "Önce yeni doğrulama kodu kurulmalı.", status_code=409
                 )
             else:
-                step = verify_totp(await self._open(user.id, user.totp_pending), code, now, None)
+                step = self._verify_code(
+                    await self._open(user.id, user.totp_pending), code, now, None, "code_change"
+                )
                 if step is None:
                     error = reauth_failed()
                     if self._count_failure(user, now):

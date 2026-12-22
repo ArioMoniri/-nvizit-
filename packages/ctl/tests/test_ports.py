@@ -104,6 +104,8 @@ def test_write_updates_every_place_that_names_a_port(tree) -> None:
     assert doc["access"] == {
         "scheme": "http",
         "public_host": "127.0.0.1",
+        "public_booth_url": "",
+        "public_admin_url": "",
         "booth_port": 9443,
         "admin_port": 9444,
     }
@@ -185,3 +187,71 @@ def test_links_list_every_address_and_are_written(tree, capsys) -> None:
 def test_interface_addresses_are_never_loopback() -> None:
     for address in access.interface_addresses():
         assert not address.startswith("127.")
+
+
+def test_public_urls_are_written_kept_and_checked(tree, capsys) -> None:
+    """A container platform maps the panels to another address and port: the bootstrap file keeps the
+    outside addresses (install.sh --public-booth-url/--public-admin-url) and a later run without them
+    keeps them too."""
+    chosen = _four()
+    path = _tree_with_ports(tree, **chosen)
+    argv = ["--config", str(path), "ports", "assign", "--public-booth-url", "https://192.0.2.10:30443/",
+            "--public-admin-url", "https://192.0.2.10:30444"]  # fmt: skip
+    assert cli.main(argv) == 0
+    capsys.readouterr()
+    doc = tomllib.loads(path.read_text())["access"]
+    assert doc["public_booth_url"] == "https://192.0.2.10:30443"
+    assert doc["public_admin_url"] == "https://192.0.2.10:30444"
+    assert (doc["booth_port"], doc["admin_port"]) == (chosen["booth"], chosen["admin"]), "inner ports stay"
+    assert cli.main(["--config", str(path), "ports", "assign"]) == 0
+    cfg = config.load(path)
+    assert (cfg.public_booth_url, cfg.public_admin_url) == (
+        "https://192.0.2.10:30443",
+        "https://192.0.2.10:30444",
+    )
+    for bad in (
+        "ftp://192.0.2.10:1",
+        "https://192.0.2.10:30443/kabin",
+        "https://user@192.0.2.10:1",
+        "https://h:99999",
+    ):
+        with pytest.raises(ConfigError, match="public_booth_url"):
+            ports.write(cfg, ports.Assignment(ports.current(cfg), ()), public_booth_url=bad)
+
+
+def test_links_show_the_outside_address_and_the_inner_one(tree, capsys) -> None:
+    jsonschema = pytest.importorskip("jsonschema")
+    schema = json.loads(SCHEMA.read_text())
+    cfg = config.load(tree())
+    mapped = cfg.__class__(
+        **{
+            **cfg.__dict__,
+            "public_booth_url": "https://192.0.2.10:30443",
+            "public_admin_url": "https://kiosk.example",
+        }
+    )
+    doc = access.document(mapped, "10.0.0.5")
+    jsonschema.validate(doc, schema)
+    assert doc["booth_url"] == "https://192.0.2.10:30443"
+    assert doc["admin_url"] == "https://kiosk.example:443", "the port is always written (contract section 2)"
+    assert (doc["public_host"], doc["booth_port"], doc["admin_port"]) == ("192.0.2.10", 8443, 8444)
+    text = access.text(mapped, ["10.0.0.5", "10.0.0.6"])
+    assert text.count("Hasta kabini   : https://192.0.2.10:30443\n") == 1
+    assert "Yönetim paneli : https://kiosk.example:443\n" in text
+    assert (
+        "  kabin (iç)   : https://10.0.0.5:8443\n" in text
+        and "  panel (iç)   : https://10.0.0.6:8444\n" in text
+    )
+    assert (
+        "--autoplay-policy=no-user-gesture-required --user-data-dir=<profile-dir> https://192.0.2.10:30443"
+        in text
+    )
+    target = access.write(mapped, ["10.0.0.5", "10.0.0.6"])
+    every = json.loads((target.parent / "access-links.hosts.json").read_text())
+    assert [link["booth_url"] for link in every["links"]] == ["https://192.0.2.10:30443"]
+    # Only the booth mapped: the admin link stays the inner one.
+    booth_only = cfg.__class__(**{**cfg.__dict__, "public_booth_url": "http://192.0.2.10:30080"})
+    doc = access.document(booth_only, "10.0.0.5")
+    assert doc["admin_url"] == "https://10.0.0.5:8444" and doc["microphone"] == "kiosk_flag_required"
+    assert "--unsafely-treat-insecure-origin-as-secure=http://192.0.2.10:30080" in doc["kiosk_command"]
+    jsonschema.validate(doc, schema)

@@ -10,6 +10,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { NavIcon } from "@/components/NavIcon";
 import { adminApi, isAdminApiError, lastActivityAt, signInPath, type SessionInfo } from "@/lib/adminApi";
 import { MediaBanner } from "@/screens/onprem/Connections";
+import { CLOCK_SKEW_WARN_S } from "./authMode";
 import { LanguageSwitch, translateOr, useI18n } from "./i18n";
 import { hasRole, pageAt, pagesFor } from "./nav";
 
@@ -35,9 +36,9 @@ const initials = (name: string) =>
 
 const IDLE_CHECK_MS = 15_000;
 
-type Props = { children: ReactNode; navigate?: (href: string) => void; now?: () => number };
+type Props = { children: ReactNode; navigate?: (href: string) => void; now?: () => number; clockSkewS?: number | null };
 
-export function PanelShell({ children, navigate = (href) => window.location.assign(href), now = () => Date.now() }: Props) {
+export function PanelShell({ children, navigate = (href) => window.location.assign(href), now = () => Date.now(), clockSkewS = null }: Props) {
   const { t, lang } = useI18n();
   const pathname = usePathname();
   const [state, setState] = useState<State>({ status: "loading" });
@@ -199,6 +200,7 @@ export function PanelShell({ children, navigate = (href) => window.location.assi
           </header>
           <main id="icerik-ana" className="ops-main" tabIndex={-1}>
             <Warnings codes={info.warnings.map((w) => w.code)} />
+            <ClockSkewNote skewS={clockSkewS} />
             <MediaBanner />
             {allowed ? (
               children
@@ -211,6 +213,19 @@ export function PanelShell({ children, navigate = (href) => window.location.assi
         </div>
       </div>
     </SessionContext.Provider>
+  );
+}
+
+/** A quiet note when the server's clock and this browser's differ by more than a minute (measured when the
+ * page loaded): the one-time codes of the sign-in depend on the server's clock. */
+export function ClockSkewNote({ skewS }: { skewS: number | null | undefined }) {
+  const { t } = useI18n();
+  if (skewS == null || Math.abs(skewS) <= CLOCK_SKEW_WARN_S) return null;
+  const minutes = Math.max(1, Math.round(Math.abs(skewS) / 60));
+  return (
+    <p className="onp-notice onp-clock" role="note" data-skew-s={skewS}>
+      {t(skewS < 0 ? "warn.clock_skew.behind" : "warn.clock_skew.ahead", { n: minutes })}
+    </p>
   );
 }
 

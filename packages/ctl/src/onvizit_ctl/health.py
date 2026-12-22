@@ -281,6 +281,14 @@ def check_disk(cfg: Bootstrap) -> Check:
     return _check("disk", "ok", "enough_space", required=False, free_percent=free)
 
 
+def check_clock_offset(cfg: Bootstrap) -> Check:
+    """A warning while root's clock offset for one-time codes is in use: the clock itself needs fixing."""
+    if cfg.totp_clock_offset_s:
+        return _check("clock_offset", "warn", "offset_in_use", required=False,
+                      offset_s=cfg.totp_clock_offset_s, note="clock offset in use; fix NTP")  # fmt: skip
+    return _check("clock_offset", "ok", "none", required=False, offset_s=0)
+
+
 def overall(checks: list[Check]) -> str:
     if any(c["status"] == "fail" and c["required"] for c in checks):
         return "fail"
@@ -309,6 +317,7 @@ def collect(cfg: Bootstrap, *, database: bool = True, timeout: float = 3.0) -> d
         probe = partial(check_endpoint, name, endpoint, commissioning=cfg.commissioning, timeout=timeout)
         checks.append(_timed(probe))
     checks += [_timed(check_libc), _timed(partial(check_tls, cfg)), _timed(partial(check_disk, cfg))]
+    checks.append(_timed(partial(check_clock_offset, cfg)))
     return {
         "schema": SCHEMA_ID,
         "phase": cfg.phase,

@@ -202,6 +202,10 @@ def _make_pod(tmp_path: Path, prefix: Path, service_user: str) -> Pod:
     for name, text in (("systemctl", FAKE_SYSTEMCTL), ("crontab", FAKE_CRONTAB)):
         (fake / name).write_text(text)
         (fake / name).chmod(0o755)
+    # The processes install.sh looks at for a cron daemon: one that runs, unless a test takes it away.
+    proc = tmp_path / "proc"
+    (proc / "1").mkdir(parents=True)
+    (proc / "1" / "comm").write_text("cron\n")
     env = {
         **os.environ,
         "PATH": f"{fake}:{os.environ['PATH']}",
@@ -209,6 +213,7 @@ def _make_pod(tmp_path: Path, prefix: Path, service_user: str) -> Pod:
         "FAKE_SYSTEMCTL_LOG": str(tmp_path / "systemctl.log"),
         "FAKE_SYSTEMCTL_PREFIX": str(prefix),
         "FAKE_CRONTAB": str(tmp_path / "crontab"),
+        "ONVIZIT_PROC_ROOT": str(proc),
     }
     env.pop("ONVIZIT_CONFIG_FILE", None)
     env.pop("VIRTUAL_ENV", None)

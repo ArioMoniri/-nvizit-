@@ -12,7 +12,7 @@ import { adminApi, type AuthInfo, type Enrolment } from "@/lib/adminApi";
 import { safeReturnTo } from "@/server/returnTo";
 import { errorText, LanguageSwitch, useI18n, type MessageKey } from "./i18n";
 import { QrCode } from "./QrCode";
-import { Warnings } from "./session";
+import { ClockSkewNote, Warnings } from "./session";
 
 type Step = "checking" | "credentials" | "code" | "enrol";
 const MIN_PASSWORD = 14;
@@ -31,6 +31,8 @@ export function SignIn({ info, navigate = (href) => window.location.assign(href)
   const sp = useSearchParams();
   const back = returnTarget(sp.get("geri"));
   const reason = sp.get("neden");
+  const probe = sp.get("saat");
+  const [probeState, setProbeState] = useState<"sent" | "failed" | null>(null);
   const [step, setStep] = useState<Step>("checking");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -62,6 +64,22 @@ export function SignIn({ info, navigate = (href) => window.location.assign(href)
         setStep("credentials");
       })
       .catch(() => live && setStep("credentials"));
+    return () => {
+      live = false;
+    };
+    // Once per visit.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Opened from root's `onvizitctl auth clock-offset --from-browser` link: report this browser's time once.
+  // It changes nothing on the server; root decides at the terminal.
+  useEffect(() => {
+    if (!probe || !/^[A-Za-z0-9_-]{20,128}$/.test(probe)) return;
+    let live = true;
+    adminApi
+      .clockProbe(probe, Date.now())
+      .then(() => live && setProbeState("sent"))
+      .catch(() => live && setProbeState("failed"));
     return () => {
       live = false;
     };
@@ -145,6 +163,12 @@ export function SignIn({ info, navigate = (href) => window.location.assign(href)
           {title}
         </h1>
         <Warnings codes={info.warnings.map((w) => w.code)} />
+        <ClockSkewNote skewS={info.clock_skew_s} />
+        {probeState ? (
+          <p className={probeState === "sent" ? "onp-ok" : "onp-alert"} role="status">
+            {t(probeState === "sent" ? "signIn.clockProbe.sent" : "signIn.clockProbe.failed")}
+          </p>
+        ) : null}
         {/* One live region for the whole card: a refusal or a notice is announced as soon as it appears. */}
         <div className={error ? "onp-alert" : notice ? "onp-notice" : undefined} role={error ? "alert" : "status"} tabIndex={-1} ref={alert}>
           {error ?? notice}

@@ -459,7 +459,7 @@ async def test_cookie_is_host_prefixed_and_secure_over_https(pod):
     secret = await _enrol(app, clock)
     async with client_for(app) as c:
         info = (await c.get("/admin/v1/auth/info")).json()
-        assert info == {"scheme": "https", "warnings": []}
+        assert info == {"scheme": "https", "warnings": [], "server_time": "2026-12-19T09:00:30.000Z"}
         r = await _login(c, USER, NEW_PASSWORD, _code(secret, clock))
         cookie = _cookie(r)
         assert cookie.startswith("__Host-onvizit_admin=")
@@ -705,3 +705,146 @@ def test_0009_round_trip_leaves_the_other_tables_alone(db_url, raw_dsn):
 def test_settings_reject_an_unknown_scheme(tmp_path):
     with pytest.raises(ValueError):
         Settings(env="test", access_scheme="ftp")
+
+
+# --- a server whose clock is behind: root's clock offset for one-time codes --------------------------
+
+
+def test_the_failure_log_finds_the_drift_without_widening_the_window():
+    secret = b"s" * 20
+    step = int(START.timestamp()) // 30
+
+    def why(offset: int, last_step: int | None = None) -> tuple[str, int | None]:
+        return local_auth.totp_rejection(
+            secret, local_auth.totp_code(secret, step + offset), START, last_step
+        )
+
+    assert why(21) == ("no_match", 21)  # the phone is 21 steps (10.5 min) ahead of this clock
+    assert why(-120) == ("no_match", -120)
+    assert why(121) == ("no_match", None)  # past the diagnosis range: no drift claimed
+    assert why(0, last_step=step) == ("reused", 0)
+    assert local_auth.totp_rejection(secret, "12a456", START, None) == ("bad_format", None)
+    # The diagnosis never accepts: verify_totp still allows one step either side only.
+    assert local_auth.TOTP_SKEW_STEPS == 1
+    assert local_auth.verify_totp(secret, local_auth.totp_code(secret, step + 21), START, None) is None
+
+
+def test_the_clock_offset_is_bounded(tmp_path):
+    from pydantic import ValidationError
+
+    for bad in (3601, -3601):
+        with pytest.raises(ValidationError):
+            make_settings("postgresql+asyncpg://u:p@127.0.0.1/x", tmp_path, admin_totp_clock_offset_s=bad)
+    for good in (3600, -3600, 0):
+        assert (
+            make_settings(
+                "postgresql+asyncpg://u:p@127.0.0.1/x", tmp_path, admin_totp_clock_offset_s=good
+            ).admin_totp_clock_offset_s
+            == good
+        )
+
+
+async def _enrol_at(app, clock: Clock, phone_ahead_s: int) -> str:
+    """First login with codes from a phone whose clock is ``phone_ahead_s`` ahead of the server's."""
+    one_time = await _provision(app)
+    async with client_for(app) as c:
+        r = await _login(c, USER, one_time)
+        assert r.status_code == 200, r.text
+        h = {"Origin": ORIGIN, "X-CSRF": r.json()["csrf_token"]}
+        secret = (await c.post("/admin/v1/auth/first-login/begin", headers=h)).json()["totp_secret"]
+        done = await c.post(
+            "/admin/v1/auth/first-login/complete",
+            json={"new_password": NEW_PASSWORD, "code": _code(secret, clock, phone_ahead_s // 30)},
+            headers=h,
+        )
+        assert done.status_code == 200, done.text
+    clock.forward(seconds=30)
+    return secret
+
+
+@pytest_integration
+async def test_without_the_offset_every_code_is_refused_and_the_log_says_why(app_factory, caplog):
+    """The hospital's case: the server's clock is 10.5 minutes behind the phone's. With no offset the code
+    is refused, and the log names the drift (never the code)."""
+    caplog.set_level(logging.INFO, logger="onvizit.local_auth")
+    app, clock = _onprem_app(app_factory)
+    one_time = await _provision(app)
+    async with client_for(app) as c:
+        r = await _login(c, USER, one_time)
+        h = {"Origin": ORIGIN, "X-CSRF": r.json()["csrf_token"]}
+        secret = (await c.post("/admin/v1/auth/first-login/begin", headers=h)).json()["totp_secret"]
+        code = _code(secret, clock, 21)
+        done = await c.post(
+            "/admin/v1/auth/first-login/complete",
+            json={"new_password": NEW_PASSWORD, "code": code},
+            headers=h,
+        )
+        assert done.status_code == 401
+        wrong = await _login(c, USER, "not-the-password-at-all")
+        assert wrong.status_code == 401
+    text = caplog.text
+    assert "totp_rejected step=first_login reason=no_match nearest_drift_steps=21 offset_s=0" in text
+    assert "password_rejected step=login" in text
+    assert "enrol_pending step=login" in text
+    assert code not in text and secret not in text and one_time not in text
+
+
+@pytest_integration
+async def test_with_the_offset_the_code_is_accepted_and_the_window_stays_one_step(
+    app_factory, raw_dsn, caplog
+):
+    caplog.set_level(logging.INFO, logger="onvizit.local_auth")
+    app, clock = _onprem_app(app_factory, admin_totp_clock_offset_s=630)
+    assert app.state.services.local_auth.clock_offset_s == 630
+    secret = await _enrol_at(app, clock, 630)
+    async with client_for(app) as c:
+        ok = await _login(c, USER, NEW_PASSWORD, _code(secret, clock, 21))  # the phone's code, 630 s ahead
+        assert ok.status_code == 200, ok.text
+    clock.forward(seconds=30)
+    async with client_for(app) as c:
+        # The window is still one step either side of the corrected time: two steps off is refused.
+        assert (await _login(c, USER, NEW_PASSWORD, _code(secret, clock, 23))).status_code == 401
+        assert (await _login(c, USER, NEW_PASSWORD, _code(secret, clock, 0))).status_code == 401
+        assert (await _login(c, USER, NEW_PASSWORD, _code(secret, clock, 22))).status_code == 200
+    assert "nearest_drift_steps=2 offset_s=630" in caplog.text
+    audit = await _rows(raw_dsn, "SELECT action, details FROM audit_log WHERE action LIKE 'admin.%login'")
+    assert audit and all('"offset_s": 630' in a["details"] for a in audit), audit
+
+
+@pytest_integration
+async def test_the_browser_clock_probe_takes_one_report_with_its_token(app_factory, tmp_path):
+    import hashlib
+    import json as jsonlib
+
+    probe = tmp_path / "clock-probe.json"
+    app, clock = _onprem_app(app_factory, admin_clock_probe_file=str(probe))
+    token = "t" * 24  # test-only, fixed length
+    expires = int(clock.now.timestamp()) + 600
+    probe.write_text(
+        jsonlib.dumps({"token_sha256": hashlib.sha256(token.encode()).hexdigest(), "expires_at": expires})
+    )
+    browser_ms = int(clock.now.timestamp() * 1000) + 630_000
+    async with client_for(app) as c:
+        url = "/admin/v1/auth/clock-probe"
+        assert (await c.post(url, json={"token": token, "browser_time_ms": browser_ms})).status_code == 403
+        wrong = await c.post(
+            url, json={"token": "x" * 24, "browser_time_ms": browser_ms}, headers={"Origin": ORIGIN}
+        )
+        assert wrong.status_code == 404
+        r = await c.post(
+            url, json={"token": token, "browser_time_ms": browser_ms}, headers={"Origin": ORIGIN}
+        )
+        assert r.status_code == 204, r.text
+        again = await c.post(url, json={"token": token, "browser_time_ms": 1}, headers={"Origin": ORIGIN})
+        assert again.status_code == 404, "used once"
+    seen = jsonlib.loads(probe.read_text())
+    assert seen["browser_time_ms"] - seen["server_time_ms"] == 630_000
+    assert token not in probe.read_text()
+    # An expired token is refused.
+    probe.write_text(
+        jsonlib.dumps({"token_sha256": hashlib.sha256(token.encode()).hexdigest(), "expires_at": expires})
+    )
+    clock.forward(seconds=601)
+    async with client_for(app) as c:
+        late = await c.post(url, json={"token": token, "browser_time_ms": 1}, headers={"Origin": ORIGIN})
+        assert late.status_code == 404
