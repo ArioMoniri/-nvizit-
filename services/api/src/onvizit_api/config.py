@@ -141,6 +141,11 @@ class Settings(BaseSettings):
     ai_warm_interval_s: float = Field(default=30.0, ge=0.0, le=600.0)
     ai_typical_eta_s: int = Field(default=510, ge=0, le=3600)
     lane_timeout_ms: int = 8000
+    # Site retest 2026-12-22 (finding 5: 36 extraction calls of up to 13.7 s in one visit): the model reads
+    # at most this many question-phase replies per visit (ONVIZIT_EXTRACT_MAX_REPLY_READS; 0: none, the
+    # rules read them all). A bare yes, no, "bilmiyorum" or number is never sent, nor the same words twice;
+    # a story turn is read at the time and, once, again (the late read), never more.
+    extract_max_reply_reads: int = Field(default=8, ge=0, le=200)
 
     vault_backend: Literal["openbao", "local"] = "openbao"
     openbao_addr: str = "http://openbao:8200"
