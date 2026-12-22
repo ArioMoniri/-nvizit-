@@ -36,6 +36,30 @@ passes 1 s (the end check `confirmations` reaches 3 s). The hospital server has 
 upper bound, not the pod's figure: **rerun it there before go-live**; if p95 stays over 1 s at the expected
 number of kiosks, the API needs more worker processes (a supervisor change, not made here).
 
+## On the pod: `onvizitctl load-test`
+
+The kit carries the same run as a command of its own, so nothing has to be copied onto the server:
+
+```sh
+onvizitctl load-test --kiosks 10                      # 120 s of visits, the table below at the end
+onvizitctl load-test --kiosks 10 --duration 300 --json-out /root/load.json
+```
+
+- **Test patients only.** It adds one temporary acceptance test patient per kiosk (`load-01`, `load-02`, ...,
+  made-up T.C. numbers with the stand-ins' 990 prefix, `--department`, default `dahiliye`), runs the visits,
+  and removes them again, after Ctrl-C too. The booth answers their lookups from the admin panel's table and
+  never asks the appointment service; their pre-visit rows are marked test. Answers are typed: nothing goes
+  to the speech service.
+- **The model is the pod's own.** In the production phase the hospital's model takes the load as well, so
+  the command asks for `--force` there: run it outside clinic hours. While commissioning it runs against the
+  stand-ins (their latency is that of the devtools stand-in model).
+- Each virtual kiosk calls from its own loopback address (127.0.0.2, ...) because the pod limits T.C. lookups
+  per kiosk; lookups are paced to `--lookups-per-min` (4; the pod allows 5).
+- The table: visits started and done, calls, errors, calls per second, the visit length p50/p95, and per route
+  the calls, errors and p50/p95/p99 in ms. `load-test: PASS` when errors ≤ 1 % (`--max-error-ratio`) and every
+  interactive route's p95 ≤ 1000 ms (`--max-p95-ms`; the story poll waits for the model and is reported, not
+  judged). Exit 0 on PASS, 1 on FAIL, 2 when refused.
+
 ## Rerun on the hospital server
 
 ```sh

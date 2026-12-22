@@ -25,6 +25,7 @@ Exit 0 when every row passes, 1 otherwise. Standard library only.
 from __future__ import annotations
 
 import hashlib
+import http.client
 import json
 import ssl
 import subprocess
@@ -34,6 +35,7 @@ import urllib.error
 import urllib.request
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -54,6 +56,25 @@ class Row:
     code: str
 
 
+class _BoundHttps(urllib.request.HTTPSHandler):
+    def __init__(self, context: ssl.SSLContext, bound: dict[str, Any]) -> None:
+        super().__init__(context=context)
+        self.bound = bound
+
+    def https_open(self, req: urllib.request.Request) -> Any:
+        connection = partial(http.client.HTTPSConnection, **self.bound)
+        return self.do_open(connection, req, context=self._context)  # type: ignore[attr-defined]
+
+
+class _BoundHttp(urllib.request.HTTPHandler):
+    def __init__(self, bound: dict[str, Any]) -> None:
+        super().__init__()
+        self.bound = bound
+
+    def http_open(self, req: urllib.request.Request) -> Any:
+        return self.do_open(partial(http.client.HTTPConnection, **self.bound), req)
+
+
 @dataclass
 class Booth:
     """The booth panel as a kiosk calls it: JSON over HTTP(S), the booth cookie kept between calls."""
@@ -61,6 +82,20 @@ class Booth:
     base: str
     timeout: float = 30.0
     cookies: dict[str, str] = field(default_factory=dict)
+    #: The address the calls leave from (``onvizitctl load-test``: one loopback address per kiosk); None:
+    #: the system's choice.
+    source: str | None = None
+
+    def _opener(self) -> urllib.request.OpenerDirector:
+        context = ssl.create_default_context()
+        context.check_hostname = False
+        context.verify_mode = ssl.CERT_NONE  # the pod's own panel on loopback; its certificate names others
+        if self.source is None:
+            handlers: list[Any] = [urllib.request.HTTPSHandler(context=context)]
+        else:
+            bound = {"source_address": (self.source, 0)}
+            handlers = [_BoundHttps(context, bound), _BoundHttp(bound)]
+        return urllib.request.build_opener(urllib.request.ProxyHandler({}), *handlers)
 
     def call(self, method: str, path: str, body: Any = None) -> tuple[int, Any]:
         data = json.dumps(body).encode() if body is not None else None
@@ -70,16 +105,8 @@ class Booth:
             req.add_header("Content-Type", "application/json")
         if self.cookies:
             req.add_header("Cookie", "; ".join(f"{k}={v}" for k, v in self.cookies.items()))
-        context = ssl.create_default_context()
-        context.check_hostname = False
-        context.verify_mode = (
-            ssl.CERT_NONE
-        )  # the pod's own panel on loopback; its certificate names other hosts
-        opener = urllib.request.build_opener(
-            urllib.request.ProxyHandler({}), urllib.request.HTTPSHandler(context=context)
-        )
         try:
-            with opener.open(req, timeout=self.timeout) as res:
+            with self._opener().open(req, timeout=self.timeout) as res:
                 status, raw, headers = res.status, res.read(), res.headers
         except urllib.error.HTTPError as exc:
             status, raw, headers = exc.code, exc.read(), exc.headers
