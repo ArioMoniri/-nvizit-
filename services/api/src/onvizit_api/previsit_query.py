@@ -553,13 +553,17 @@ def _severity(row: PrevisitRow) -> str:
 
 
 def _red_reasons(row: PrevisitRow, extras: Mapping[str, Any]) -> list[str]:
-    """Why the visit is red: the labels of the red sources (the signed rules' answers); empty when
-    the clinical severity is ``non_red``. Severity has two values only (owner decision 145)."""
+    """Why the visit is red: each red source's signed label with the answer given (``label: answer``,
+    contract 10.3); empty when the clinical severity is ``non_red`` (two values only, owner decision 145)."""
     if _severity(row) != "red":
         return []
-    sources = [_map(source) for source in _list(_map(extras.get("red")).get("sources"))]
-    reasons = list(dict.fromkeys(str(s["label_tr"]) for s in sources if s.get("label_tr")))
-    return reasons or [KIND_TR["red_flag"]]
+    reasons: list[str] = []
+    for source in map(_map, _list(_map(extras.get("red")).get("sources"))):
+        label = str(source.get("label") or source.get("label_tr") or "").strip()
+        answer = str(source.get("answer") or "").strip()
+        if label:
+            reasons.append(f"{label}: {answer}" if answer else label)
+    return list(dict.fromkeys(reasons)) or [KIND_TR["red_flag"]]
 
 
 #: The history topics a map writes as values of their own (``_onvizit.history``, form map muayene-2):

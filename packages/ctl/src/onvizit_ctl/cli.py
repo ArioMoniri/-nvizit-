@@ -49,6 +49,7 @@
                                          [--pack-column P]
                                          the appointment service's department list (CSV): a route per
                                          department in use, its pack, its numeric id and its form
+    onvizitctl ops red [--since 24h]     the red sessions by department (clinical severity), from the database
     onvizitctl acceptance-patient add --label L --tc-file F --department CODE [--time HH:MM]
         [--sex F|M] [--age N | --birth-date YYYY-MM-DD] | list | remove
                                          acceptance test patients (owner decision 99); F holds the T.C.
@@ -656,6 +657,11 @@ def cmd_acceptance_patient(cfg: Bootstrap, args: argparse.Namespace) -> int:
     return done.returncode
 
 
+def cmd_ops(cfg: Bootstrap, args: argparse.Namespace) -> int:
+    """The dashboard's counts from the database (``onvizitctl ops red --since 24h``): no caller token."""
+    return _api_tool(cfg, [sys.executable, "-c", _ADMIN_TOOL, "ops", args.action, "--since", args.since])
+
+
 def cmd_department_route(cfg: Bootstrap, args: argparse.Namespace) -> int:
     """The "Bölüm formları" routing from the shell: a code or name of the appointment service -> a pack;
     ``import FILE``: the service's whole department list (read here and passed on standard input, so the
@@ -1098,6 +1104,9 @@ def build_parser() -> argparse.ArgumentParser:
         "--age", type=int, help="add: age in years (under 18: a child's visit, a parent answers)"
     )
     when.add_argument("--birth-date", help="add: YYYY-MM-DD; the age in years as of today")
+    p = add("ops", cmd_ops, "the dashboard's counts: red sessions by department (clinical severity)")
+    p.add_argument("action", choices=["red"])
+    p.add_argument("--since", default="24h", help="how far back: <N>h or <N>d (default 24h)")
     p = add("department-route", cmd_department_route, "department routing: code or name -> question pack")
     p.add_argument("action", choices=["set", "list", "discovered", "remove", "import"])
     p.add_argument("file", nargs="?", help="import: the department list (CSV; - for standard input)")

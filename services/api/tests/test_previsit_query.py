@@ -654,3 +654,66 @@ def test_a_reply_that_tells_nothing_is_no_chip_and_an_allergy_item_is_an_allergy
         {"type": "Alerji", "label": "Başka alerjiler", "value": "Lateks"},
         {"type": "İlaç", "label": "Kullanılan ilaçlar", "value": "folik asit"},
     ]
+
+
+def test_red_reasons_carry_the_label_and_the_answer_of_each_source() -> None:
+    from onvizit_api.previsit_query import _red_reasons
+
+    sources = [
+        {
+            "kind": "rule",
+            "rule_id": "r_preg_vaginal_bleeding",
+            "item_id": "preg_vaginal_bleeding",
+            "label": "Gebelikte vajinal kanama",
+            "label_tr": "Gebelikte vajinal kanama",
+            "answer": "Evet",
+        },
+        {"kind": "rule", "rule_id": "r_old", "label_tr": "Eski kayıt"},
+        {
+            "kind": "rule",
+            "rule_id": "r_preg_vaginal_bleeding",
+            "label": "Gebelikte vajinal kanama",
+            "answer": "Evet",
+        },
+    ]
+    extras = {"red": {"value": True, "sources": sources}}
+    red = _row_with(clinical_severity="red", red=True)
+    assert _red_reasons(red, extras) == ["Gebelikte vajinal kanama: Evet", "Eski kayıt"]
+    # A legacy row backfilled to red by 0027a with no labelled source still says why.
+    assert _red_reasons(_row_with(clinical_severity="red", red=False), {}) == ["Kırmızı bayrak"]
+    assert _red_reasons(_row_with(clinical_severity="non_red", red=False), extras) == []
+
+
+def _row_with(**values: Any) -> Any:
+    from onvizit_api.previsit_store import PrevisitRow
+
+    now = dt.datetime.now(dt.UTC)
+    base: dict[str, Any] = dict(
+        id=uuid.uuid4(),
+        tc="0" * 11,
+        appointment_id="PAS-1",
+        identifiers={},
+        visit_date=now.date(),
+        appointment_time=None,
+        department=None,
+        department_code=None,
+        doctor=None,
+        previous_context=None,
+        previous_context_at=None,
+        status="filled",
+        revision=1,
+        session_id=None,
+        content_json={},
+        html="",
+        patient_story=None,
+        patient_story_approved_at=now,
+        red=False,
+        red_at=None,
+        research_refs=None,
+        created_at=now,
+        updated_at=now,
+        written_on=now.date(),
+        written_at=now,
+        erased=False,
+    )
+    return PrevisitRow(**{**base, **values})

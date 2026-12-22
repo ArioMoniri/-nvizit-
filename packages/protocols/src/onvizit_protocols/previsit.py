@@ -29,7 +29,7 @@ from .form_map import EXTRAS_KEY, Diagnosis, FieldMap, FormBuild, Problem
 from .i18n import LANGUAGES, LocalizedPack
 from .narrative_fill import is_medicine_item
 from .story import CATEGORY, NOTE_HEADINGS, fact_sheet
-from .summary import build_patient_summary
+from .summary import build_patient_summary, render_value
 from .triage import evaluate_predicate, matched_items
 
 __all__ = [
@@ -194,23 +194,102 @@ ANSWERS_SLOT_TR = "{yanitlar}"
 UNKNOWN_MARK_TR = "bilinmiyor"
 
 
-def unanswered_lines(pack: CompiledPack, values: Mapping[str, Any]) -> list[dict[str, str]]:
-    """Clinical sign-off revision 29 S2 (decision 130) on the pod: the signed staff line of every YELLOW
-    rule with the ``{yanitlar}`` slot the confirmed ``values`` satisfy ("Yanıtlanmadı: {yanitlar}", the
-    red flags left unknown: ``y_red_flag_unknown``, ``y_child_red_flag_unknown``, ...), the slot filled
-    with each matched answer's signed label and "(bilinmiyor)", as the cloud staff view writes it. Staff
-    only, Turkish; never a level, never red. Read from the signed rules alone, whatever the booth's
-    flags (decision model, rank planner, ranker) are."""
+#: Owner decision 148 (2026-12-22, site retest k1/k2b): a red flag the story told and the patient then
+#: answered "no" is non-red, with this staff line showing both sides. ``{bulgu}`` is the item's signed
+#: label. Signed (content/packs/SIGNOFF.md); ``approved_sha256`` pins exactly the words signed.
+TOLD_DENIED_TEMPLATE_TR = "Şikâyette anlatıldı: {bulgu}. Soruya yanıtı: hayır."
+TOLD_DENIED_SIGNOFF: dict[str, str] = {
+    "by": "Vivax Teknoloji",
+    "role": "clinician",
+    "at": "2026-12-22",
+    "decision": "148",
+    "approved_sha256": "63b119b43e50b0ac659d74405edb6217f55cf8937dedeba4e2e1d87be00a0150",
+}
+#: ``_onvizit.told_denied[].kind`` and the prefix of the line's own id (``told_denied_<item_id>``).
+TOLD_DENIED = "told_denied"
+
+
+def told_denied_line(label_tr: str) -> str:
+    """The staff line of a told red flag then denied, in the template's words and the item's signed label."""
+    return TOLD_DENIED_TEMPLATE_TR.replace("{bulgu}", label_tr)
+
+
+def told_denied(pack: CompiledPack, marks: Iterable[Mapping[str, Any]]) -> list[dict[str, str]]:
+    """``_onvizit.told_denied``: one audit entry per red flag the story told and the patient denied
+    (``told_denied_marks`` of the engine), shaped like a red source: ``kind``, ``item_id``, the signed
+    ``label``, the ``answer`` ("Hayır") and ``at``. Kept although the visit is non-red."""
     out: list[dict[str, str]] = []
+    for mark in marks:
+        item = pack.items.get(str(mark.get("item_id")))
+        if item is None or not item.red_flag:
+            continue
+        out.append(
+            {
+                "kind": TOLD_DENIED,
+                "item_id": item.id,
+                "label": item.label_tr,
+                "answer": render_value(item, "no"),
+                "at": str(mark.get("at")),
+            }
+        )
+    return out
+
+
+def with_told_denied(story: str, entries: Iterable[Mapping[str, Any]]) -> str:
+    """The doctor's note with each told-then-denied line first in its complaint line ("Şikâyet ve seyir:
+    …", owner decision 148: the first finding the doctor reads); the note keeps one line per heading. A
+    note without that line gets one."""
+    said = " ".join(told_denied_line(str(e["label"])) for e in entries)
+    if not said:
+        return story
+    head = f"{NOTE_HEADINGS['complaint']}: "
+    lines = story.splitlines()
+    for n, line in enumerate(lines):
+        if line.startswith(head):
+            lines[n] = f"{head}{said} {line[len(head) :].lstrip()}".rstrip()
+            return "\n".join(lines)
+    return "\n".join([f"{head}{said}", *lines])
+
+
+def told_denied_lines(entries: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """The staff lines of :func:`told_denied`, each with its own id ``told_denied_<item_id>``."""
+    return [
+        {
+            "rule_id": f"{TOLD_DENIED}_{e['item_id']}",
+            "item_ids": [str(e["item_id"])],
+            "text_tr": told_denied_line(str(e["label"])),
+        }
+        for e in entries
+    ]
+
+
+def unanswered_lines(pack: CompiledPack, values: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """Clinical sign-off revision 29 S2 (decision 130) on the pod: the signed staff line "Yanıtlanmadı:
+    {yanitlar}" of the rules with that slot the confirmed ``values`` satisfy (the red flags left unknown:
+    ``y_red_flag_unknown``, ``y_child_red_flag_unknown``, ``y_allergy_reaction_unknown``, ...), the slot
+    filled with each matched answer's signed label and "(bilinmiyor)", as the cloud staff view writes it.
+    Rules that share one signed note give one line, and every item is named once, in pack order (site
+    retest 2026-12-22, k2c: the resting breathlessness two rules read was named twice). ``item_ids``
+    are the items named. Staff only, Turkish; never a level, never red, whatever the booth's flags."""
+    lines: dict[str, list[tuple[str, Any]]] = {}
+    named: set[str] = set()
     for rule in pack.yellow_rules:
         note = rule.staff_note_tr
         if not note or ANSWERS_SLOT_TR not in note or not evaluate_predicate(rule.when, values):
             continue
-        shown = []
         for item, value in matched_items(rule.when, values):
+            if item not in named:
+                named.add(item)
+                lines.setdefault(note, []).append((item, value))
+    out: list[dict[str, Any]] = []
+    for note, items in lines.items():
+        shown = []
+        for item, value in items:
             label = pack.items[item].label_tr if item in pack.items else item
             shown.append(f"{label} ({UNKNOWN_MARK_TR})" if value == "unknown" else label)
-        out.append({"rule_id": rule.id, "text_tr": note.replace(ANSWERS_SLOT_TR, ", ".join(shown))})
+        out.append(
+            {"item_ids": [i for i, _ in items], "text_tr": note.replace(ANSWERS_SLOT_TR, ", ".join(shown))}
+        )
     return out
 
 
@@ -336,6 +415,7 @@ def content(
     diagnosis: Diagnosis | None = None,
     completion: Mapping[str, Any] | None = None,
     staff_lines: Sequence[Mapping[str, Any]] = (),
+    told_denied_entries: Sequence[Mapping[str, Any]] = (),
 ) -> dict[str, Any]:
     """``build.content`` with the whole ``_onvizit`` block.
 
@@ -380,7 +460,13 @@ def content(
         ],
         # Revision 29 S2: the signed "Yanıtlanmadı: …" staff lines (:func:`unanswered_lines`), present only
         # when a red flag was left unknown.
-        **({"staff_lines": [dict(line) for line in staff_lines]} if staff_lines else {}),
+        **(
+            {"staff_lines": [*told_denied_lines(told_denied_entries), *(dict(x) for x in staff_lines)]}
+            if staff_lines or told_denied_entries
+            else {}
+        ),
+        # The told red flags the patient denied (owner: non-red), for audit; present only when any.
+        **({"told_denied": [dict(e) for e in told_denied_entries]} if told_denied_entries else {}),
         "unconfirmed_told": [_row(r, "value_tr") for r in rows if r.get("status") == "told_unconfirmed"],
         "narrative_verbatim": list(narrative_verbatim),
         "respondent": {"kind": respondent},
@@ -473,7 +559,7 @@ def _red_problems(red: Any, red_column: bool | None) -> list[Problem]:
             and _time_ok(s.get("at"))
             and (
                 (
-                    s.get("kind") in ("rule", "unknown_red_flag")
+                    s.get("kind") in ("rule", "unknown_red_flag", TOLD_DENIED)
                     and isinstance(s.get("rule_id"), str)
                     and s["rule_id"]
                 )

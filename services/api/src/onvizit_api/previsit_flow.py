@@ -42,7 +42,7 @@ from onvizit_obs import SafeError
 from onvizit_protocols import previsit
 from onvizit_protocols.form_map import FieldMap, FieldMapError
 from onvizit_protocols.form_maps import FormMapRegistry
-from onvizit_protocols.summary import told_from_pending
+from onvizit_protocols.summary import render_value, told_from_pending
 from sqlalchemy import event as sa_event
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -81,7 +81,7 @@ from onvizit_api.model_text import KINDS, VaultTextStore, for_record, local_temp
 from onvizit_api.models import Event, PrevisitRecord, SessionProjection
 from onvizit_api.previsit_output import OutputRefused
 from onvizit_api.previsit_store import PrevisitError
-from onvizit_api.projections import SYSTEM_STOPS, unknown_red_flag_is_red
+from onvizit_api.projections import SYSTEM_STOPS, red_switches
 
 if TYPE_CHECKING:
     from onvizit_api.booth_service import BoothService, Loaded
@@ -540,6 +540,7 @@ class PrevisitFlow:
             red=red,
             approved_at=approved_at,
             respondent=respondent_of(state),
+            told_denied_entries=previsit.told_denied(m.pack, to_plain(get(state, "told_denied_marks")) or []),
             used_previous_context=bool(start.get("has_context")),
             followups=await followups.records(svc, db, loaded),
             side_replies=await side_replies.records(svc, db, loaded),
@@ -1108,8 +1109,19 @@ async def red_marks_of(db: AsyncSession, state: Any) -> list[dict[str, Any]]:
     site counts a red flag left unknown as red (``triage.unknown_red_flag = red``), every signed
     "Yanıtlanmadı" rule that held (``unknown_marks``, recorded as ``unknown_red_flag`` sources)."""
     marks = [dict(m) for m in to_plain(get(state, "red_marks")) or []]
-    if await unknown_red_flag_is_red(db):
+    switches = await red_switches(db)
+    if switches.unknown:
         marks += [{**m, "kind": UNKNOWN_KIND} for m in to_plain(get(state, "unknown_marks")) or []]
+    if switches.told_then_denied:
+        marks += [
+            {
+                **m,
+                "kind": previsit.TOLD_DENIED,
+                "rule_id": f"told_denied_{m['item_id']}",
+                "items": [m["item_id"]],
+            }
+            for m in to_plain(get(state, "told_denied_marks")) or []
+        ]
     return sorted(marks, key=lambda m: int(m.get("seq") or 0))
 
 
@@ -1127,6 +1139,43 @@ def respondent_of(state: Any) -> str:
 UNKNOWN_KIND = "unknown_red_flag"
 
 
+def _expected(when: Any, item_id: str) -> Any:
+    """The value a rule's leaf on ``item_id`` asks for (``eq``, else the first of ``in``), or None."""
+    if when is None:
+        return None
+    if getattr(when, "item", None) == item_id:
+        return when.eq if when.eq is not None else (when.in_[0] if when.in_ else None)
+    for child in (*(when.all_ or ()), *(when.any_ or ())):
+        found = _expected(child, item_id)
+        if found is not None:
+            return found
+    return None
+
+
+def _reason(pack: Any, rule_id: str, items: list[str]) -> dict[str, str]:
+    """A red source's reason in signed words only (site retest 2026-12-22, finding 1): the first item
+    that satisfied the rule (``item_id``), the signed labels of every such item (``label``, also
+    ``label_tr``) and the answer each gave as the pack words it (``answer``: "Evet", an option text)."""
+    if not items:
+        return {}
+    rule = next((r for r in (*pack.red_rules, *pack.yellow_rules) if r.id == rule_id), None)
+    answers = []
+    for i in items:
+        value = _expected(rule.when, i) if rule is not None else None
+        if value is not None:
+            try:
+                answers.append(render_value(pack.items[i], value))
+            except (KeyError, TypeError, ValueError):
+                answers.append(str(value))
+    label = ", ".join(pack.items[i].label_tr for i in items)
+    return {
+        "item_id": items[0],
+        "label": label,
+        "label_tr": label,
+        **({"answer": ", ".join(answers)} if answers else {}),
+    }
+
+
 def _red_sources(
     pack: Any, marks: list[dict[str, Any]], row: previsit_store.PrevisitRow
 ) -> list[dict[str, Any]]:
@@ -1142,14 +1191,15 @@ def _red_sources(
         at = _when(mark.get("at"))
         if at is None or not mark.get("rule_id"):
             continue
-        source: dict[str, Any] = {
-            "kind": str(mark.get("kind") or "rule"),
-            "rule_id": str(mark["rule_id"]),
-            "at": at.isoformat(),
-        }
-        labels = [pack.items[i].label_tr for i in mark.get("items") or [] if i in pack.items]
-        if labels:
-            source["label_tr"] = ", ".join(labels)
+        kind = str(mark.get("kind") or "rule")
+        items = [i for i in mark.get("items") or [] if i in pack.items]
+        source: dict[str, Any] = {"kind": kind, "rule_id": str(mark["rule_id"]), "at": at.isoformat()}
+        if kind == previsit.TOLD_DENIED and items:
+            label = pack.items[items[0]].label_tr
+            source |= {"item_id": items[0], "label": label, "label_tr": label}
+            source["answer"] = render_value(pack.items[items[0]], "no")
+        else:
+            source |= _reason(pack, str(mark["rule_id"]), items)
         out.setdefault(source["rule_id"], source)
     if not out and row.red and row.red_at is not None:
         # Latched by a session that ended before it wrote: the value stays, its rule was not kept.

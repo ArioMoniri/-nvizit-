@@ -191,3 +191,56 @@ async def _as_app_role() -> None:
 
 def test_worm_holds_for_the_owning_application_role():
     asyncio.run(_as_app_role())
+
+
+async def _seed_levels(dsn: str) -> dict[str, str]:
+    """Three projected sessions of before 0027: two of the pod (flow 2, RED and YELLOW), one staff-started."""
+    import json
+    import uuid
+
+    ids = {"pod_red": str(uuid.uuid4()), "pod_yellow": str(uuid.uuid4()), "cloud": str(uuid.uuid4())}
+    conn = await asyncpg.connect(dsn)
+    try:
+        for name, sid in ids.items():
+            payload = {"language": "tr", **({"flow": 2} if name.startswith("pod") else {})}
+            await conn.execute(
+                "INSERT INTO events (session_id, seq, type, payload, at, prev_hash, hash)"
+                " VALUES ($1, 1, 'session_started', $2::jsonb, now(), $3, $4)",
+                uuid.UUID(sid), json.dumps(payload), "0" * 64, f"{len(name):064d}",
+            )  # fmt: skip
+            level = {"pod_red": "RED", "pod_yellow": "YELLOW", "cloud": "YELLOW"}[name]
+            await conn.execute(
+                "INSERT INTO session_projection (session_id, status, screen, triage_level, red, answered,"
+                " estimated_total, progress_fraction, finish_early, furthest_screen, started_at,"
+                " last_event_at, resume_until, last_seq, language)"
+                " VALUES ($1, 'completed', 'done', $2, false, 3, 3, 1.0, false, 'done', now(), now(),"
+                " now(), 1, 'tr')",
+                uuid.UUID(sid), level,
+            )  # fmt: skip
+    finally:
+        await conn.close()
+    return ids
+
+
+async def _levels(dsn: str) -> dict[str, tuple[str | None, str]]:
+    conn = await asyncpg.connect(dsn)
+    try:
+        rows = await conn.fetch("SELECT session_id, triage_level, clinical_severity FROM session_projection")
+    finally:
+        await conn.close()
+    return {str(r["session_id"]): (r["triage_level"], r["clinical_severity"]) for r in rows}
+
+
+def test_0027a_backfills_the_pods_severity_and_clears_its_levels(db_url, raw_dsn):
+    """Owner decision 145: the pod's sessions projected before 0027 (GREEN 20 / YELLOW 3 / RED 2 on the
+    hospital server) get ``clinical_severity`` from their level and no level; the cloud's keep theirs."""
+    cfg = alembic_config(db_url)
+    command.downgrade(cfg, "0027_clinical_severity")
+    ids = asyncio.run(_seed_levels(raw_dsn))
+    command.upgrade(cfg, "head")
+    found = asyncio.run(_levels(raw_dsn))
+    assert found[ids["pod_red"]] == (None, "red")
+    assert found[ids["pod_yellow"]] == (None, "non_red")
+    assert found[ids["cloud"]] == ("YELLOW", "non_red")
+    pod = [found[ids["pod_red"]], found[ids["pod_yellow"]]]
+    assert not any(level in ("GREEN", "YELLOW") for level, _ in pod)

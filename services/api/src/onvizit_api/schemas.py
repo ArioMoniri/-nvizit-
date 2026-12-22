@@ -887,7 +887,7 @@ class StaffPrompt(BaseModel):
 
     code: Literal[
         "orthostatic",
-        "yellow_note",
+        "rule_note",
         "glucose",
         "pack_years",
         "bleeding_risk",
@@ -899,6 +899,8 @@ class StaffPrompt(BaseModel):
         "medicine_check",
         # Pack revision 18 (sign-off item 4): a pack's signed "Doktor dikkatine" line (``staff_lines``).
         "staff_line",
+        # Owner decision 148: a red flag the story told and the patient then denied, both sides.
+        "told_denied",
     ]
     text_tr: str
 
@@ -917,6 +919,10 @@ class StaffHandoff(BaseModel):
     """Staff-only (Turkish) handoff: never part of the patient's summary or signed document."""
 
     level: str | None
+    #: Owner decision 145 (the pod): the severity, red or non-red; ``level`` is then null.
+    clinical_severity: Literal["red", "non_red"] | None = None
+    #: Sim review r11 C3: no department red flag was asked (an empty or failed intake), for staff review.
+    red_flags_not_asked: bool = False
     trigger: StaffTrigger | None
     complaint: StaffEntry | None
     medicines: list[StaffEntry]

@@ -598,7 +598,8 @@
                     "enum": [
                       "rule",
                       "model_unconfirmed",
-                      "unknown_red_flag"
+                      "unknown_red_flag",
+                      "told_denied"
                     ]
                   },
                   "rule_id": {
@@ -610,6 +611,14 @@
                     "minLength": 1
                   },
                   "label_tr": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "label": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "answer": {
                     "type": "string",
                     "minLength": 1
                   },
@@ -922,18 +931,62 @@
           "items": {
             "type": "object",
             "required": [
-              "rule_id",
+              "item_ids",
               "text_tr"
             ],
             "additionalProperties": false,
             "properties": {
               "rule_id": {
                 "type": "string",
-                "minLength": 1
+                "pattern": "^told_denied_[a-z0-9_]+$"
+              },
+              "item_ids": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
               },
               "text_tr": {
                 "type": "string",
                 "minLength": 1
+              }
+            }
+          }
+        },
+        "told_denied": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": [
+              "kind",
+              "item_id",
+              "label",
+              "answer",
+              "at"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "const": "told_denied"
+              },
+              "item_id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "label": {
+                "type": "string",
+                "minLength": 1
+              },
+              "answer": {
+                "type": "string",
+                "minLength": 1
+              },
+              "at": {
+                "type": "string",
+                "format": "date-time"
               }
             }
           }

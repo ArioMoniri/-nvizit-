@@ -7,14 +7,14 @@ service's answer; cleared when it is back). All four are new nullable columns: n
 updated. ``previsit_by_patient_day`` is the query's index.
 
 Revision ID: 0028_previsit_query
-Revises: 0027_clinical_severity
+Revises: 0027a_backfill_severity
 Create Date: 2026-12-22
 """
 
 from alembic import op
 
 revision = "0028_previsit_query"
-down_revision = "0027_clinical_severity"
+down_revision = "0027a_backfill_severity"
 branch_labels = None
 depends_on = None
 

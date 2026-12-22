@@ -175,8 +175,8 @@ export function TreeView({ tree, search, language, languages, onSearch, onLangua
 
       <Card as="section" aria-label="Karar kuralları" className="ops-card glass-thick qa-group">
         <CardHeader label="Karar kuralları" icon="alert" tone="neutral" meta="Salt okunur" />
-        <p className="ops-sub">RED kuralları ve betikleri panelden kapatılamaz ve değiştirilemez; değişiklik yeni bir imzalı paket revizyonu gerektirir.</p>
-        <h3 className="qa-subhead">RED kuralları</h3>
+        <p className="ops-sub">KIRMIZI kuralları ve betikleri panelden kapatılamaz ve değiştirilemez; değişiklik yeni bir imzalı paket revizyonu gerektirir.</p>
+        <h3 className="qa-subhead">KIRMIZI kuralları</h3>
         <ul className="qa-rules">
           {t.rules.red.map((r) => (
             <li key={r.rule_id} className="qa-rule qa-rule--red">
@@ -191,11 +191,11 @@ export function TreeView({ tree, search, language, languages, onSearch, onLangua
             </li>
           ))}
         </ul>
-        <h3 className="qa-subhead">YELLOW kuralları</h3>
+        <h3 className="qa-subhead">Ek bilgi kuralları (kırmızı değil)</h3>
         <ul className="qa-rules">
-          {t.rules.yellow.map((r) => (
+          {t.rules.non_red.map((r) => (
             <li key={r.rule_id} className="qa-rule">
-              <code>{r.rule_id}</code>
+              <code>{r.name}</code>
               <p className="ops-sub">Koşul: {conditionTr(r.when)}</p>
             </li>
           ))}
