@@ -120,7 +120,7 @@ export function QuestionAdminScreen() {
           <AlertTiles alerts={alerts.data} href={(k) => `?view=${TILE_VIEW[k]}`} />
         </Card>
       ) : null}
-      <div className="ops-catalogue">
+      <div className="ops-catalogue qa-layout">
         <Card as="nav" aria-label="Bölümler" className="ops-card glass-thick ops-catalogue__departments">
           <CardHeader label="Bölümler" icon="hospital" tone="accent" />
           {departments.status === "loading" ? <Skeleton variant="row" label="Bölümler yükleniyor" /> : null}
