@@ -16,6 +16,7 @@ import errno
 import ipaddress
 import logging
 import os
+import re
 import socket
 import sys
 import time
@@ -155,6 +156,22 @@ class Envelope:
         )
 
 
+_TRACEPARENT = re.compile(r"^00-([0-9a-f]{32})-[0-9a-f]{16}-[0-9a-f]{2}$")
+
+
+def _noted(request: Request, response: Response) -> Response:
+    """A page the export does not have is the step tracer's ``gateway.static`` failing its
+    ``gateway.route_known`` check (onvizit_obs.verifiers): one line with the booth's trace id, so
+    ``onvizitctl trace explain`` and the log agree on where a booth address broke."""
+    if response.status_code == 404:
+        found = _TRACEPARENT.match(request.headers.get("traceparent", "").strip().lower())
+        logger.warning(
+            "step_check_failed step=gateway.static check=gateway.route_known trace_id=%s",
+            found.group(1) if found else "none",
+        )
+    return response
+
+
 def create_app(
     settings: GatewaySettings, *, upstream_transport: httpx.AsyncBaseTransport | None = None
 ) -> Callable[[Scope, Receive, Send], Awaitable[None]]:
@@ -210,8 +227,8 @@ def create_app(
         request.scope[KIND] = "static"
         for url, folder in mounts:
             if path.startswith(url + "/"):
-                return static.serve(request, folder, path[len(url) :], not_found_page=False)
-        return static.serve(request, settings.web_root, path)
+                return _noted(request, static.serve(request, folder, path[len(url) :], not_found_page=False))
+        return _noted(request, static.serve(request, settings.web_root, path))
 
     async def socket_relay(websocket: WebSocket) -> None:
         path = websocket.scope["path"]

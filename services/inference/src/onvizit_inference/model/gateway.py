@@ -27,6 +27,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 import httpx
+from onvizit_obs import verifiers
 
 from onvizit_inference.config import Settings
 from onvizit_inference.llm import LlmClient, LlmError, LlmResult
@@ -378,6 +379,8 @@ class ModelGateway:
             # Cancelled (a lane deadline) or an unexpected failure: give the slot back, count once.
             self._leave(ticket, "error", cancelled=isinstance(exc, asyncio.CancelledError))
             raise
+        if req.schema is not None:
+            verifiers.output_schema(reject is None, lane=job)  # structured output, checked per step
         upstream_s = self._leave(ticket, "ok" if reject is None else "schema_invalid", tokens_in, tokens_out)
         return ModelResult(
             text=text,

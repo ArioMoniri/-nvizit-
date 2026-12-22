@@ -604,6 +604,7 @@ production unless `--force`). Each runbook has the recorded run, its numbers and
 | Chaos: model lane and speech-to-text unreachable | `scripts/ops/chaos_drill.py` | [docs/runbooks/chaos-drill.md](../runbooks/chaos-drill.md) |
 | Restore: backup, canary rows, restore, checks | `onvizitctl db drill --yes` | [docs/runbooks/restore-drill.md](../runbooks/restore-drill.md) |
 | Alerting without Prometheus: error and latency burn over 1 h and 6 h | `onvizitctl slo` | [docs/runbooks/slo-burn.md](../runbooks/slo-burn.md) |
+| Where a visit broke: the step chain and the first failing check of a trace | `onvizitctl trace explain <trace-id>` | [contract section 17](../contracts/onprem-v1.md) |
 
 The two scripts are not in the bundle: copy `scripts/ops/podclient.py`, `load_test.py` and `chaos_drill.py`
 to the server with the bundle and run them with the bundle's Python (`/opt/onvizit/current/venv/bin/python`).

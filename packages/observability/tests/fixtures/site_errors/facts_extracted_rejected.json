@@ -1,0 +1,76 @@
+{
+ "name": "facts_extracted_rejected",
+ "expected_origin_step": "engine.extraction",
+ "expected_check": "extraction.turn_current",
+ "spans": [
+  {
+   "trace_id": "5a1e0000000000000000000000000003",
+   "span_id": "0000000000000002",
+   "parent_id": "0000000000000001",
+   "service": "api",
+   "step": "engine.extraction",
+   "started_at": 1766400000.01,
+   "duration_ms": 0.001,
+   "status": "ok",
+   "error_class": null,
+   "error_code": null,
+   "check": null,
+   "check_at": null,
+   "origin_step": null,
+   "origin": false,
+   "fingerprint": null,
+   "links": [],
+   "attrs": {
+    "endpoint": "inference",
+    "status_code": 200
+   }
+  },
+  {
+   "trace_id": "5a1e0000000000000000000000000003",
+   "span_id": "0000000000000003",
+   "parent_id": "0000000000000001",
+   "service": "api",
+   "step": "engine.merge",
+   "started_at": 1766400000.02,
+   "duration_ms": 2.424,
+   "status": "error",
+   "error_class": "RuntimeError",
+   "error_code": "invalid_transition",
+   "check": "extraction.turn_current",
+   "check_at": 1766400000.03,
+   "origin_step": "engine.extraction",
+   "origin": true,
+   "fingerprint": "3c7940c28afecb15",
+   "links": [],
+   "attrs": {
+    "event": "facts_extracted",
+    "offered": 2,
+    "rejected": 1,
+    "accepted": 1,
+    "checks": 1,
+    "reason": "final_check_started"
+   }
+  },
+  {
+   "trace_id": "5a1e0000000000000000000000000003",
+   "span_id": "0000000000000001",
+   "parent_id": "00000000000000aa",
+   "service": "api",
+   "step": "api.route",
+   "started_at": 1766400000.0,
+   "duration_ms": 2.48,
+   "status": "ok",
+   "error_class": null,
+   "error_code": null,
+   "check": null,
+   "check_at": null,
+   "origin_step": null,
+   "origin": false,
+   "fingerprint": null,
+   "links": [],
+   "attrs": {
+    "method": "POST"
+   }
+  }
+ ]
+}

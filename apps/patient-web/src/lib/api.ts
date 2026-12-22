@@ -2,6 +2,7 @@ import { apiUrl, credentialsMode, wsUrl } from "@onvizit/ui/runtime";
 import { z } from "./zod";
 import type { Lang } from "@/i18n";
 import { Presentation } from "./presentation";
+import { traceHeaders } from "./trace";
 import {
   ApiErrorBody,
   BoothContext,
@@ -114,6 +115,7 @@ async function request<S extends z.ZodTypeAny>(
       headers: {
         Accept: "application/json",
         ...(init?.body && !(init.body instanceof FormData) ? { "Content-Type": "application/json" } : {}),
+        ...traceHeaders(),
         ...init?.headers,
       },
     });
@@ -166,7 +168,7 @@ export function createApi(fetcher: Fetcher = (...a) => fetch(...a)) {
     /** "This is not me" on the verification screen: the ticket is deleted, nothing is created (204). */
     lookupReject: async (lookupId: string): Promise<void> => {
       try {
-        await fetcher(apiUrl(`${API_PREFIX}/booth/lookup/${enc(lookupId)}/reject`), { method: "POST", credentials: credentialsMode(), cache: "no-store" });
+        await fetcher(apiUrl(`${API_PREFIX}/booth/lookup/${enc(lookupId)}/reject`), { method: "POST", credentials: credentialsMode(), cache: "no-store", headers: traceHeaders() });
       } catch {
         // The ticket expires on its own; the screen goes back to the number either way.
       }

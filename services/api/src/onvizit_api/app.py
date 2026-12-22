@@ -22,7 +22,7 @@ from onvizit_obs import (
 from onvizit_obs.endpoints import EndpointTelemetry, TelemetryTransport
 from onvizit_obs.tlspin import PinnedTransport
 
-from onvizit_api import __version__, errors_i18n, research_story, traces
+from onvizit_api import __version__, errors_i18n, research_story, step_wiring, traces
 from onvizit_api.admin_runtime import outbound_names, record_database_calls
 from onvizit_api.ai_readiness import AiReadiness
 from onvizit_api.appointments import build_lookup
@@ -54,6 +54,7 @@ from onvizit_api.routes_admin_reports import router as admin_reports_router
 from onvizit_api.routes_admin_research import router as admin_research_router
 from onvizit_api.routes_admin_runtime import internal_router as admin_internal_router
 from onvizit_api.routes_admin_runtime import router as admin_runtime_router
+from onvizit_api.routes_admin_steps import router as admin_steps_router
 from onvizit_api.routes_admin_telemetry import router as admin_telemetry_router
 from onvizit_api.routes_admin_traces import router as admin_traces_router
 from onvizit_api.routes_booth import router as booth_router
@@ -218,8 +219,9 @@ def create_app(
     # (``appointments.tls_pin_sha256``; onvizit_obs.tlspin); without a pin it fails closed.
     pins: dict[str, str] = {}
     http = http_client or httpx.AsyncClient(
-        transport=TelemetryTransport(
-            PinnedTransport(lambda: pins), endpoint_telemetry, outbound_names(settings)
+        transport=step_wiring.transport(
+            TelemetryTransport(PinnedTransport(lambda: pins), endpoint_telemetry, outbound_names(settings)),
+            outbound_names(settings),
         )
     )
     db_engine = make_engine(settings.database_url, settings.db_pool)
@@ -322,6 +324,7 @@ def create_app(
             background.append(asyncio.create_task(research_story.run_retention(services)))  # RB-37
         if services.live is not None:
             background.append(asyncio.create_task(traces.run_retention(services)))  # RB-50
+        background.extend(step_wiring.start(app, services.sessionmaker))  # failed traces -> step_spans
         if services.catalogue is not None and services.media is not None:
             await services.media.recover()  # a job the last process left unfinished is marked failed
             await services.catalogue.refresh()  # approved wording overlays on top of the signed packs
@@ -350,6 +353,8 @@ def create_app(
     errors_i18n.install(app)  # after the defaults: patient-language messages on session routes
 
     install_http_metrics(app, version=__version__, git_sha=settings.commit)
+    # Step tracer: traceparent, verifiers; failed traces kept in step_spans on the pod only.
+    step_wiring.install(app, services.sessionmaker if settings.local_accounts else None)
 
     app.include_router(
         health_router(
@@ -374,6 +379,7 @@ def create_app(
         app.include_router(admin_runtime_router)
         app.include_router(admin_research_router)
         app.include_router(admin_traces_router)
+        app.include_router(admin_steps_router)  # "Hata kaynağı": where a trace broke
         app.include_router(admin_telemetry_router)  # RB-65: participation and drop-off
         app.include_router(admin_reports_router)
         app.include_router(admin_acceptance_router)

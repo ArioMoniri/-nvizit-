@@ -35,7 +35,9 @@ from typing import Any
 from urllib.parse import urljoin, urlsplit
 
 import httpx
+from onvizit_obs import verifiers
 
+from onvizit_inference import step_wiring
 from onvizit_inference.hashing import sha256_json
 from onvizit_inference.provider_keys import KeyRef, key_value
 from onvizit_inference.voice.adapters.base import (
@@ -103,6 +105,12 @@ class TtsShape:
         return {
             k: v for k, v in (("model", self.model), ("speed", self.speed), ("language", self.language)) if v
         }
+
+    def wire_extra(self) -> tuple[str, ...]:
+        """Fields the wire's contract does not name that these settings add on purpose (the field check)."""
+        if self.wire == "template":
+            return tuple(self.body_template)
+        return tuple(k for k, v in (("model", self.model), ("speed", self.speed)) if v)
 
     def body(self, text: str, language: str, voice: str, fmt: str) -> dict[str, Any]:
         language = self.language or language
@@ -235,8 +243,9 @@ class HttpTts:
     ) -> tuple[bytes, str, dict[str, Any]]:
         """(audio as ``fmt``, its MIME type, what the answer looked like) from one endpoint."""
         # Telemetry records the call under the endpoint's name: the local services may share one host.
-        tag = {"onvizit_endpoint": "tts" if which == "primary" else "tts_secondary"}
+        tag: dict[str, Any] = {"onvizit_endpoint": "tts" if which == "primary" else "tts_secondary"}
         body = shape.body(text, language, voice, fmt)
+        tag.update(step_wiring.wire_tag(shape.wire, shape.wire_extra()))  # its fields checked as it leaves
         seen: dict[str, Any] = {"request": {"wire": shape.wire, "fields": sorted(body)}}
         try:
             resp = await self._client.post(
@@ -258,6 +267,7 @@ class HttpTts:
         except AdapterError as exc:
             raise _Seen(exc.code, seen) from None
         seen["audio"] = {"format": sniff(raw), "bytes": len(raw)}
+        verifiers.tts_audio(out_mime, len(data))
         return data, out_mime, seen
 
     async def _audio_of(
@@ -267,7 +277,7 @@ class HttpTts:
         url: str,
         shape: TtsShape,
         seen: dict[str, Any],
-        tag: dict[str, str],
+        tag: dict[str, Any],
     ) -> bytes:
         if len(resp.content) > MAX_AUDIO_BYTES:
             raise AdapterError("not_audio")
@@ -298,7 +308,7 @@ class HttpTts:
             return await self._fetch(url, value, tag)
         return await asyncio.to_thread(_read_under, value, shape.file_root)
 
-    async def _fetch(self, endpoint: str, value: str, tag: dict[str, str]) -> bytes:
+    async def _fetch(self, endpoint: str, value: str, tag: dict[str, Any]) -> bytes:
         """``value`` (absolute, or relative to the endpoint) fetched only from the endpoint's own origin."""
         target = urljoin(endpoint, value)
         here, there = urlsplit(endpoint), urlsplit(target)

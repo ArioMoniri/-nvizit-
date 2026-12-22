@@ -1,0 +1,99 @@
+{
+ "name": "tts_wire_extra_fields",
+ "expected_origin_step": "adapter.tts",
+ "expected_check": "wire.fields_allowed",
+ "spans": [
+  {
+   "trace_id": "5a1e0000000000000000000000000005",
+   "span_id": "0000000000000004",
+   "parent_id": "0000000000000003",
+   "service": "inference",
+   "step": "adapter.tts",
+   "started_at": 1766400000.03,
+   "duration_ms": 0.051,
+   "status": "error",
+   "error_class": null,
+   "error_code": "http_422",
+   "check": "wire.fields_allowed",
+   "check_at": 1766400000.04,
+   "origin_step": "adapter.tts",
+   "origin": true,
+   "fingerprint": "a8be346c4f37baca",
+   "links": [],
+   "attrs": {
+    "endpoint": "tts",
+    "status_code": 422,
+    "wire": "tts.contract",
+    "fields": 1
+   }
+  },
+  {
+   "trace_id": "5a1e0000000000000000000000000005",
+   "span_id": "0000000000000003",
+   "parent_id": "0000000000000002",
+   "service": "inference",
+   "step": "lane.tts",
+   "started_at": 1766400000.02,
+   "duration_ms": 0.064,
+   "status": "error",
+   "error_class": "RuntimeError",
+   "error_code": "http_Nxx",
+   "check": null,
+   "check_at": null,
+   "origin_step": null,
+   "origin": false,
+   "fingerprint": "8c27e4148cb423b3",
+   "links": [
+    "0000000000000004"
+   ],
+   "attrs": {
+    "method": "POST"
+   }
+  },
+  {
+   "trace_id": "5a1e0000000000000000000000000005",
+   "span_id": "0000000000000002",
+   "parent_id": "0000000000000001",
+   "service": "api",
+   "step": "call.tts",
+   "started_at": 1766400000.01,
+   "duration_ms": 0.177,
+   "status": "error",
+   "error_class": null,
+   "error_code": "http_502",
+   "check": null,
+   "check_at": null,
+   "origin_step": null,
+   "origin": false,
+   "fingerprint": "659963362008b41b",
+   "links": [
+    "0000000000000004"
+   ],
+   "attrs": {
+    "endpoint": "inference",
+    "status_code": 502
+   }
+  },
+  {
+   "trace_id": "5a1e0000000000000000000000000005",
+   "span_id": "0000000000000001",
+   "parent_id": "00000000000000aa",
+   "service": "api",
+   "step": "api.route",
+   "started_at": 1766400000.0,
+   "duration_ms": 0.192,
+   "status": "ok",
+   "error_class": null,
+   "error_code": null,
+   "check": null,
+   "check_at": null,
+   "origin_step": null,
+   "origin": false,
+   "fingerprint": null,
+   "links": [],
+   "attrs": {
+    "method": "POST"
+   }
+  }
+ ]
+}

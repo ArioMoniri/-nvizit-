@@ -339,6 +339,14 @@ export async function startPanelServer(opts: { out: string; settingsFixture: str
       else target.roles = (body.roles as string[]) ?? target.roles;
       return { status: 200, body: { status: "applied", account: view(target) } };
     }
+    // Hata kaynağı (the step tracer): made-up error groups and one trace (tests/fixtures/onprem/steps.json).
+    if (path.startsWith("/steps/") && method === "GET") {
+      if (!me.roles.includes("platform_operator")) return error(403, "forbidden");
+      const steps = JSON.parse(readFileSync(join(process.cwd(), "tests/fixtures/onprem/steps.json"), "utf8")) as { groups: Record<string, unknown>; traces: Record<string, unknown> };
+      if (path === "/steps/groups") return { status: 200, body: { ...steps.groups, days: Number(url.searchParams.get("days") ?? 7) } };
+      const trace = steps.traces[path.slice("/steps/traces/".length)];
+      return trace ? { status: 200, body: trace } : error(404, "not_found");
+    }
     return error(404, "not_found");
   };
 

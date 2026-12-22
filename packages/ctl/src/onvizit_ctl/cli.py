@@ -359,6 +359,13 @@ def cmd_slo(cfg: Bootstrap, args: argparse.Namespace) -> int:
     return _api_tool(cfg, argv + (["--json"] if args.json else []))
 
 
+def cmd_trace(cfg: Bootstrap, args: argparse.Namespace) -> int:
+    """Where a trace broke: its step chain and first failing verifier (``python -m onvizit_api.step_spans``,
+    the admin panel's Hata kaynağı). Exit 0: nothing failed, 1: no spans kept, 3: a failing step named."""
+    argv = [sys.executable, "-m", "onvizit_api.step_spans", args.action, args.trace_id]
+    return _api_tool(cfg, argv + (["--json"] if args.json else []))
+
+
 def cmd_status(cfg: Bootstrap, args: argparse.Namespace) -> int:
     state = supervisor.status(cfg.run_dir)
     if state is None:
@@ -958,6 +965,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--yes", action="store_true", help="restore, drill: confirm that every table is replaced")
     p.add_argument("--force", action="store_true", help="drill: run in the production phase too")
     p.add_argument("--keep-dump", action="store_true", help="drill: keep the drill's dump")
+    p = add("trace", cmd_trace, "where a trace broke: its step chain and first failing check")
+    p.add_argument("action", choices=["explain"])
+    p.add_argument("trace_id", help="32 hex characters (the traceresponse header, Hata kaynağı)")
+    p.add_argument("--json", action="store_true")
     p = add("slo", cmd_slo, "the lanes' service-level burn over 1 h and 6 h: pass/fail")
     p.add_argument("--json", action="store_true")
     p.add_argument("--min-calls", type=int, default=10, help="fewer calls in a window: no_data")

@@ -21,6 +21,7 @@ import httpx
 from onvizit_obs.endpoints import EndpointTelemetry, TelemetryTransport
 from onvizit_obs.tlspin import PinnedTransport
 
+from onvizit_inference import step_wiring
 from onvizit_inference.config import Settings
 
 
@@ -154,6 +155,7 @@ def guarded_client(
     if telemetry is not None:
         table = names or {}
         transport = TelemetryTransport(transport, telemetry, table, default="other")
+    transport = step_wiring.transport(transport, names or {})  # a span per call made inside a trace
     return httpx.AsyncClient(
         transport=transport,
         timeout=timeout,

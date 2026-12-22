@@ -2890,3 +2890,52 @@ in the range (with or without a reading; null under a department filter); the ch
 readings not `complete`; `stop_words` buckets `stopped_at_word` by 10 words (`100+` last) and `stop_share` by the
 share of the story read (tenths).
 
+
+## 17 Step spans: where a trace broke
+
+Every request of a visit is traced by step (`onvizit_obs.steps`; research and ranking in
+`docs/handoff/error-localisation-research.md`), so an error is named by the step it **began** at, not the one
+it showed in. On the pod and in the cloud alike; the table and the panel page are the pod's only.
+
+**Steps.** `booth.<screen>` -> `gateway.static` / `gateway.proxy` -> `api.route` -> `engine.frontier`,
+`engine.planner`, `engine.extraction`, `engine.judge`, `engine.merge`, `engine.projection`, `engine.note`,
+`engine.story` -> `call.<endpoint>` -> `lane.<name>` (speech service) -> `adapter.model`, `adapter.stt`,
+`adapter.tts`, `adapter.appointments` -> `db.write`, `log.write`.
+
+**Wire.** The booth sends W3C `traceparent` on every API call (one trace id per visit, a new span id per call)
+and `tracestate: onvizit=s:booth.<screen>`; the api sends both to the speech service, naming its own step.
+Each response carries `traceresponse` (`00-<trace id>-<span id>-01`). The speech service hands the spans it
+recorded back in `onvizit-steps` (base64url JSON, at most 48 spans and 12 000 bytes). The gateway passes them
+through; a static page it does not have logs `step_check_failed step=gateway.static check=gateway.route_known
+trace_id=<id>`.
+
+**A span** (`onvizit.step_span`): `trace_id` (32 hex), `span_id`, `parent_id` (16 hex), `service`, `step`,
+`started_at`, `duration_ms`, `status` (`ok` | `error`), `error_class`, `error_code` (a closed code: digits
+folded to `N`), `check` (the first verifier that failed in it), `check_at`, `origin_step` (the step a check
+blames, such as the caller for a request the contract does not know), `origin`, `fingerprint`, `links` (span
+ids the error came from) and `attrs` (`route` as its template, `method`, `status_code`, `lane`, `endpoint`,
+`wire`, `adapter`, `configured`, `event`, `reason`, `offered`, `accepted`, `rejected`, `fields`, `outcome`,
+`bytes`, `mime`, `logger`, `checks`, `value`). Every string is a closed token (`[A-Za-z0-9_.:/{}-]`, at most 96
+characters, never five digits in a row) or `redacted`; no session id, no patient text, no message.
+
+**Checks** (`onvizit_obs.verifiers.CHECKS`): `openapi.route_known`, `openapi.request_shape`,
+`gateway.route_known`, `wire.fields_allowed`, `adapter.matches_config`, `lane.output_schema`,
+`extraction.fact_schema`, `extraction.turn_current`, `merge.accounted`, `engine.event_accepted`,
+`projection.severity_binary`, `tts.audio`, `log.reachable`. A check never blocks the patient's flow.
+
+**Origin.** The trace's first failing check (by `check_at`); with none, the deepest step an exception surfaced in
+first; with none, the earliest error. Later errors link to it. **Group** = origin step + error class + check +
+normalised code (16 hex).
+
+**Table** `step_spans` (migration `0032_step_spans`): the spans of traces in which something failed, from the
+first failure on, with the ones held before it; a trace where nothing failed is never written. Kept 14 days and
+at most 200 000 rows (hourly).
+
+| Route (`platform_operator`) | Answer |
+| --- | --- |
+| `GET /admin/v1/steps/groups?days=1..14` (default 7) | `{days, groups: [{fingerprint, origin_step, origin_label, check, check_label, error_class, error_code, count, first_seen, last_seen, example_trace_id, timeline: [{day, count}]}], steps, checks, retention_days}` |
+| `GET /admin/v1/steps/traces/{trace_id}` | `{trace_id, status, origin_step, origin_label, surfaced_step, check, check_label, error_class, error_code, fingerprint, chain, downstream, waterfall: [{span_id, parent_id, service, step, label, depth, offset_ms, duration_ms, status, check, error_class, error_code, origin, links, attrs}]}`; `404 not_found` for an unknown or malformed id |
+
+The panel's page is **Hata kaynağı** (`/hata-kaynagi/`). On the server: `onvizitctl trace explain <trace-id>
+[--json]` prints the chain and the first failing check (exit 0 nothing failed, 1 no spans kept, 3 an origin
+named).
