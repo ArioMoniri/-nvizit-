@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field
 
 from onvizit_api import (
     admin_runtime,
+    audit,
     booth_lookup,
     deid,
     endpoint_certs,
@@ -96,12 +97,39 @@ async def secrets_for_inference(request: Request, response: Response) -> dict[st
 
 @router.post("/probe/{target}")
 async def probe(target: str, request: Request) -> dict[str, Any]:
-    await admin_principal(request, *secrets_store.WRITERS)
+    """The "Test et" of an endpoint: a fixed request with no patient data (the appointment service's
+    ``GET /health``, never a T.C. number; a second of silence to STT; a fixed word to TTS; the model's
+    canary). Every probe is audited (``endpoint.probed``: who, which endpoint, the closed result)."""
+    who = await admin_principal(request, *secrets_store.WRITERS)
     if target not in admin_runtime.TARGETS:
         raise SafeError("unknown_target", "Böyle bir bağlantı yok.", status_code=404)
+    result = await _probe(target, request)
+    async with tx(request) as db:
+        await audit.write(
+            db,
+            audit.ADMIN,
+            actor_sub=who.sub,
+            actor_realm=who.realm,
+            action="endpoint.probed",
+            target_type="endpoint",
+            target_id=target,
+            details={
+                "ok": result.get("ok"),
+                "code": result.get("code"),
+                "latency_ms": result.get("latency_ms"),
+                **({"via": result["via"]} if result.get("via") else {}),
+                "assertion": who.assertion(),
+            },
+        )
+    return result
+
+
+async def _probe(target: str, request: Request) -> dict[str, Any]:
     svc = services(request)
     if target == "database":
         return await admin_runtime.probe_database(svc.db_engine)
+    if target == "inference":
+        return await admin_runtime.probe_inference(svc.http, svc.settings.inference_url)
     if target == "deid":
         async with tx(request) as db:
             values = (await settings_store.snapshot(db)).values

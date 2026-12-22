@@ -19,6 +19,8 @@ import { adminRequest, isAdminApiError, type SettingValue } from "@/lib/adminApi
 import { describeDetail, detectedSettings, type ProbeDetail } from "@/onprem/probeDetail";
 import { UPGRADE_TR, type MissingVideos, type Quote } from "@/lib/catalogue";
 import { QuoteDialog } from "@/screens/QuoteDialog";
+import { SETTINGS_WRITERS } from "@/onprem/nav";
+import { useAdminSession } from "@/onprem/session";
 
 type Load<T> = { status: "loading" } | { status: "error"; text: string } | { status: "ready"; data: T };
 
@@ -178,6 +180,58 @@ export const PROBE_CODE_TR: Record<string, string> = {
 };
 
 const PROBE_TARGETS = ["model", "stt", "tts", "tts_secondary", "deid", "appointments", "database", "elevenlabs", "higgsfield", "mascot_generator"];
+/** The endpoints of "Bağlantılar" a "Test et" can probe (the speech and model service's readiness besides the rest). */
+const ROW_PROBES = new Set([...PROBE_TARGETS, "inference"]);
+/** What the "Test et" of an endpoint sends: nothing a patient said, no T.C. number, nothing paid. */
+export const PROBE_WHAT_TR: Record<string, string> = {
+  appointments: "GET /health (T.C. numarası gönderilmez)",
+  inference: "hazır olma denetimi",
+  model: "sabit, içeriksiz bir istem",
+  stt: "1 saniyelik sessizlik",
+  tts: "tek bir sabit sözcük",
+  tts_secondary: "tek bir sabit sözcük",
+  database: "tek bir sorgu",
+  deid: "sabit, kişisiz bir metin",
+  elevenlabs: "abonelik bilgisi (ücretsiz)",
+  higgsfield: "var olmayan bir işin durumu (ücretsiz)",
+  mascot_generator: "var olmayan bir işin durumu",
+};
+
+/** "Çalışıyor 41 ms" or the closed reason, for a probe's answer. */
+function probeLine(r: ProbeResult): string {
+  const label = r.ok ? "Çalışıyor" : (PROBE_CODE_TR[r.code ?? ""] ?? "Hata");
+  return `${label}${r.latency_ms !== null ? ` · ${fmtNumber(r.latency_ms)} ms` : ""}`;
+}
+
+/** "Test et" in a row of "Bağlantılar": the endpoint's safe probe, audited by the api (`endpoint.probed`). */
+function RowProbe({ target }: { target: string }) {
+  const [result, setResult] = useState<ProbeResult | string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const run = async () => {
+    setBusy(true);
+    try {
+      setResult(await adminRequest<ProbeResult>("POST", `/probe/${target}`));
+    } catch (e) {
+      setResult(failText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const name = ENDPOINT_TR[target] ?? target;
+  return (
+    <div className="ops-actions">
+      <Button variant="secondary" disabled={busy} onClick={() => void run()} aria-label={`Test et: ${name}`} title={PROBE_WHAT_TR[target]}>
+        {busy ? "Deneniyor…" : "Test et"}
+      </Button>
+      {typeof result === "string" ? <span role="alert">{result}</span> : null}
+      {result && typeof result !== "string" ? (
+        <span role="status">
+          <StatusBadge status={result.ok ? "ok" : "alarm"} label={probeLine(result)} size="sm" />
+        </span>
+      ) : null}
+    </div>
+  );
+}
 
 /**
  * `onUse` saves the settings a probe found (the request shape, the transcript or audio field) when the
@@ -297,6 +351,7 @@ export function ConnectionsScreen() {
   // Read on demand, never polled: a poll would keep an unattended session alive.
   const [load, reload] = useAdmin<Telemetry>("/telemetry/endpoints");
   const [open, setOpen] = useState<string | null>(null);
+  const canProbe = useAdminSession().can(...SETTINGS_WRITERS);
   return (
     <>
       <PageHeader className="ops-header" module="ops" meta="Dış bağlantılar" title="Bağlantılar" />
@@ -332,6 +387,7 @@ export function ConnectionsScreen() {
                     <th scope="col">Hata oranı 1 sa / 24 sa</th>
                     <th scope="col">Çağrı 1 sa / 24 sa</th>
                     <th scope="col">Son çağrılar</th>
+                    {canProbe ? <th scope="col">Deneme</th> : null}
                   </tr>
                 </thead>
                 <tbody>
@@ -374,6 +430,7 @@ export function ConnectionsScreen() {
                             </ul>
                           ) : null}
                         </td>
+                        {canProbe ? <td>{ROW_PROBES.has(e.endpoint) ? <RowProbe target={e.endpoint} /> : "—"}</td> : null}
                       </tr>
                     );
                   })}
