@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 import { I18nProvider } from "@/i18n/context";
 import { Options } from "@/stage/Dock";
 import { MOTIONS, motionFor } from "@/stage/iconMotion";
+import { LAYERED } from "@/stage/itemMotion";
 import { OPTION_ICON_FILES, iconSrc, optionIcon } from "@/stage/optionIcons";
 
 const PUBLIC = join(__dirname, "../../public");
@@ -161,6 +162,48 @@ describe("option icons (bundled object pictures, mapped by signed code)", () => 
         expect(screen.getByRole("button", { name: "Bulantı" }).querySelector("img")).toHaveAttribute("data-anim", "puff");
         act(() => void vi.advanceTimersByTime(MOTIONS.puff.ms));
         expect(picked).toHaveBeenLastCalledWith("nausea");
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+  });
+
+  describe("prototype A: item-level movements from layers (itemMotion.ts, GSAP)", () => {
+    const set = (animate: boolean) =>
+      render(
+        <I18nProvider lang="tr">
+          <Options label="Alkol" item="alcohol_use" picked={[]} animate={animate} options={[{ code: "ara_sira", label: "Ara sıra" }, { code: "ishal", label: "İshal" }, { code: "her_gun", label: "Her gün" }]} onPick={() => undefined} />
+        </I18nProvider>,
+      );
+
+    it("off: the plain picture; on: the glass and the roll as layers, all decorative; others stay one picture", () => {
+      const { unmount } = set(false);
+      expect(screen.getByRole("button", { name: "Ara sıra" }).querySelector("img.sg-gl--obj")).toHaveAttribute("data-icon", "glass-1");
+      expect(document.querySelector(".sg-layers")).toBeNull();
+      unmount();
+      set(true);
+      const glass = screen.getByRole("button", { name: "Ara sıra" }).querySelector(".sg-layers")!;
+      expect([...glass.querySelectorAll("img")].map((i) => i.dataset.part)).toEqual(["glass", "wine"]);
+      expect(glass.querySelector('[data-part="stream"]')).not.toBeNull();
+      for (const img of document.querySelectorAll(".sg-layers img")) expect(img).toHaveAttribute("alt", "");
+      expect([...screen.getByRole("button", { name: "İshal" }).querySelectorAll(".sg-layers img")].map((i) => (i as HTMLElement).dataset.part)).toEqual(["sheet", "roll"]);
+      expect(screen.getByRole("button", { name: "Her gün" }).querySelector("img.sg-gl--obj")).toHaveAttribute("data-icon", "glass-7");
+    });
+
+    it("on: a tap plays the item movement on the layers, then the answer goes", () => {
+      vi.useFakeTimers();
+      try {
+        const picked = vi.fn();
+        render(
+          <I18nProvider lang="tr">
+            <Options label="Alkol" item="alcohol_use" picked={[]} animate options={[{ code: "ara_sira", label: "Ara sıra" }]} onPick={(o) => picked(o.code)} />
+          </I18nProvider>,
+        );
+        fireEvent.click(screen.getByRole("button", { name: "Ara sıra" }));
+        expect(document.querySelector(".sg-layers")).toHaveAttribute("data-anim", "glass-1");
+        expect(picked).not.toHaveBeenCalled();
+        act(() => void vi.advanceTimersByTime(LAYERED["glass-1"]!.ms));
+        expect(picked).toHaveBeenCalledWith("ara_sira");
       } finally {
         vi.useRealTimers();
       }

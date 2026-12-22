@@ -64,7 +64,7 @@ importers:
         version: 9.39.5
       eslint-config-next:
         specifier: ^16.5.1
-        version: 16.5.1(@typescript-eslint/parser@8.75.0(eslint@9.39.5)(typescript@5.9.3))(eslint@9.39.5)(typescript@5.9.3)
+        version: 16.5.1(eslint@9.39.5)(typescript@5.9.3)
       jsdom:
         specifier: ^31.0.1
         version: 31.0.1
@@ -80,6 +80,9 @@ importers:
       '@onvizit/ui':
         specifier: workspace:*
         version: link:../../packages/ui
+      gsap:
+        specifier: ^3.15.1
+        version: 3.15.1
       next:
         specifier: ^16.5.1
         version: 16.5.1(@playwright/test@1.63.0)(@types/node@22.20.7)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -134,7 +137,7 @@ importers:
         version: 9.39.5
       eslint-config-next:
         specifier: ^16.5.1
-        version: 16.5.1(eslint@9.39.5)(typescript@5.9.3)
+        version: 16.5.1(@typescript-eslint/parser@8.75.0(eslint@9.39.5)(typescript@5.9.3))(eslint@9.39.5)(typescript@5.9.3)
       jsdom:
         specifier: ^31.0.1
         version: 31.0.1
@@ -2684,6 +2687,9 @@ packages:
   gopd@1.2.0:
     resolution: {integrity: sha512-ZUKRh6/kUFoAiTAtTYPZJ3hw9wNxx+BIBOijnlG9PnrJsCcSjs1wyyD6vJpaYtgnzDrKYRSqf3OO6Rfa93xsRg==}
     engines: {node: '>= 0.4'}
+
+  gsap@3.15.1:
+    resolution: {integrity: sha512-63yjWRFWj3QRP1UOuD8kcidCcy3nxb1mMRpwHr/xJRvPfm9GtWOXFAYUiL0ro1fgPq2nY53LR+98pAgy9BumBg==}
 
   has-bigints@1.1.0:
     resolution: {integrity: sha512-R3pbpkcIqv2Pm3dUwgjclDRVmWpTJW2DcMzcIhEXEx1oh/CEMObMm3KLmRJOdvhM7o4uQBnwr8pzRK2sJWIqfg==}
@@ -6586,6 +6592,8 @@ snapshots:
       gopd: 1.2.0
 
   gopd@1.2.0: {}
+
+  gsap@3.15.1: {}
 
   has-bigints@1.1.0: {}
 

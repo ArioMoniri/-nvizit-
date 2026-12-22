@@ -16,6 +16,7 @@
   },
   "dependencies": {
     "@onvizit/ui": "workspace:*",
+    "gsap": "^3.15.1",
     "next": "^16.5.1",
     "openid-client": "^6.9.1",
     "react": "^19.3.1",

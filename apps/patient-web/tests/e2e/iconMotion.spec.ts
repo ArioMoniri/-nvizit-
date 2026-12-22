@@ -67,7 +67,7 @@ for (const on of [true, false]) {
     await tile.click();
     const gaps = await during;
     await page.waitForTimeout(150);
-    expect(await page.evaluate(() => (window as unknown as { __anims: string[] }).__anims)).toEqual(on ? ["pour"] : []);
+    expect(await page.evaluate(() => (window as unknown as { __anims: string[] }).__anims)).toEqual(on ? ["glass-1"] : []) // the glass of Ara sıra plays the item-level pour (itemMotion.ts);
     const after = await metric();
     if (TRACE && on) await browser.stopTracing();
     await expect(tile).toHaveAttribute("aria-pressed", "true");

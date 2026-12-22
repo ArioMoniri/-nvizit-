@@ -144,3 +144,38 @@ test("tap movements on the key questions (stage.icon_animations on), as WebMs", 
     await video.saveAs(`${DIR}/${PREFIX}animations-${set.item}.webm`);
   }
 });
+
+test("prototype A: item-level movements (the wine pours, the paper unrolls), kiosk size, as WebMs", async ({ browser }) => {
+  test.skip(process.env.OPTION_ICON_ITEM_VIDEO !== "1", "set OPTION_ICON_ITEM_VIDEO=1 to record prototype A");
+  test.setTimeout(240_000);
+  // the signed options (content/packs); many-choice here only so the tiles stay after each tap
+  const sets: { item: string; text: string; options: string[][]; tap: string }[] = [
+    { item: "alcohol_use", text: "Alkol kullanıyor musunuz?", options: [["hic", "Hiç kullanmıyorum"], ["ara_sira", "Ara sıra"], ["haftada_birkac", "Haftada birkaç kez"], ["her_gun", "Her gün ya da hemen her gün"]], tap: "Ara sıra" },
+    { item: "digestive_symptoms", text: "Bunlardan hangileri sizde var? Birden fazlasını seçebilirsiniz.", options: [["nausea", "Bulantı"], ["vomiting", "Kusma"], ["diarrhoea", "İshal"], ["constipation", "Kabızlık"]], tap: "İshal" },
+  ];
+  for (const set of sets) {
+    const question = { ...base, item_id: set.item, label_tr: set.item, text_tr: set.text, options: set.options.map(([code, text_tr]) => ({ code, text_tr })) };
+    // headless Chrome rasters in software: the stage's light mode (no glass blur, the mascot still) keeps the
+    // recording near real frame rate, so the movements are seen at their real speed
+    const api = new FixtureApi({ resumeAt: "question_1", language: "tr", firstQuestion: question, presentation: { stage: { icon_animations: true }, mascot: { enabled: true, clips_enabled: false } } });
+    const size = { width: 1080, height: 1920 };
+    const ctx = await browser.newContext({ viewport: size, hasTouch: true, locale: "tr-TR", serviceWorkers: "block", recordVideo: { dir: `${DIR}/video-tmp`, size } });
+    const page = await ctx.newPage();
+    await api.install(page);
+    await page.addInitScript(() => window.sessionStorage.setItem("onvizit.consents", JSON.stringify(["health_data_processing", "ai_processing_cross_border"])));
+    await page.addInitScript(() => Object.defineProperty(navigator, "hardwareConcurrency", { get: () => 2 }));
+    await page.goto("/");
+    await page.getByRole("button", { name: tr.stage.ready }).click({ timeout: 60_000 });
+    const tile = page.getByRole("button", { name: set.tap });
+    await expect(tile.locator(".sg-layers")).toBeVisible({ timeout: 60_000 });
+    await page.waitForFunction(() => [...document.querySelectorAll<HTMLImageElement>(".sg-opt img")].every((i) => i.complete && i.naturalWidth > 0));
+    await page.waitForTimeout(1500);
+    for (let n = 0; n < 3; n++) {
+      await tile.click();
+      await page.waitForTimeout(1300);
+    }
+    const video = page.video()!;
+    await ctx.close();
+    await video.saveAs(`${DIR}/item-anim-A-${set.item}.webm`);
+  }
+});

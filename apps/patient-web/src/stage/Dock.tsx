@@ -5,6 +5,7 @@ import { useI18n } from "@/i18n/context";
 import type { Lang } from "@/i18n";
 import { Glyph, Ico, Tick, glyphFor } from "./icons";
 import { motionFor, playMotion } from "./iconMotion";
+import { LAYERED, layerSrc, playLayered } from "./itemMotion";
 import { iconSrc, optionIcon } from "./optionIcons";
 
 const i = (n: number) => ({ "--i": n }) as CSSProperties;
@@ -75,11 +76,13 @@ export function Options({
   // the answer waits for the picture's movement (≤ 400 ms), so a one-choice answer still shows it
   const wait = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => void (wait.current && clearTimeout(wait.current)), []);
+  const moving = animate && !reduced;
   const pick = (o: Option, tile: HTMLElement, icon: string | null) => {
-    const img = icon ? tile.querySelector<HTMLElement>("img.sg-gl--obj") : null;
-    if (!animate || reduced || !img || !icon) return onPick(o);
+    const img = icon ? tile.querySelector<HTMLElement>(".sg-gl--obj") : null;
+    if (!moving || !img || !icon) return onPick(o);
     if (wait.current) return; // one movement at a time; a second tap while it runs is the same tap
-    const ms = playMotion(img, motionFor(o.code, icon));
+    // prototype A: an item-level movement where the picture has layers (itemMotion.ts), else the whole picture
+    const ms = LAYERED[icon] && img.dataset.layers !== undefined ? playLayered(img, icon) : playMotion(img, motionFor(o.code, icon));
     wait.current = setTimeout(() => {
       wait.current = null;
       onPick(o);
@@ -103,11 +106,19 @@ export function Options({
   };
   return (
     <>
-      <div className="sg-grid" role="group" aria-label={label} data-n={options.length} data-motion={animate && !reduced ? "" : undefined}>
+      <div className="sg-grid" role="group" aria-label={label} data-n={options.length} data-motion={moving ? "" : undefined}>
         {options.map((o, n) => (
           <button key={o.code} type="button" className="sg-opt" style={i(n)} aria-pressed={picked.includes(o.code)} disabled={disabled} onClick={(e) => pick(o, e.currentTarget, pics[n] ?? null)}>
             <span className="sg-well">
-              {pics[n] ? (
+              {pics[n] && moving && LAYERED[pics[n]!] ? (
+                <span className="sg-gl sg-gl--obj sg-layers" data-icon={pics[n]!} data-layers="">
+                  {LAYERED[pics[n]!]!.layers.map((l) => (
+                    // eslint-disable-next-line @next/next/no-img-element -- bundled layers of one decorative picture
+                    <img key={l.file} src={layerSrc(l.file)} alt="" width={128} height={128} draggable={false} decoding="async" data-part={l.part} />
+                  ))}
+                  {LAYERED[pics[n]!]!.stream ? <span className="sg-stream" data-part="stream" /> : null}
+                </span>
+              ) : pics[n] ? (
                 // eslint-disable-next-line @next/next/no-img-element -- a bundled icon, decorative (the label names the tile)
                 <img
                   className="sg-gl sg-gl--obj"
