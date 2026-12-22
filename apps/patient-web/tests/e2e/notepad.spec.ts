@@ -114,7 +114,7 @@ test("notepad: she lifts it, the summary is written on its page, the camera move
   await expect(tools).toBeInViewport();
   expect((await tools.boundingBox())!.y).toBeGreaterThanOrEqual(box.y + box.height - 1);
   // The way on is a row of its own under what scrolls, labelled as what it does; it goes to the answers.
-  const more = note(page).locator(".sg-more");
+  const more = note(page).locator(".sg-more:not(.sg-back)");
   await expect(more).toHaveAttribute("data-on", "");
   await expect(more).toContainText("Yanıtlarınız");
   const scrollBox = (await note(page).locator(".sg-scroll").boundingBox())!;
@@ -254,10 +254,10 @@ if (SHOTS) {
         await page.waitForTimeout(300);
         await shot(page, k("2-open"));
         // On to the answers (the button under what scrolls), then once more, then to the end.
-        await note(page).locator(".sg-more").click();
+        await note(page).locator(".sg-more:not(.sg-back)").click();
         await page.waitForTimeout(700);
         await shot(page, k("3-open-answers"));
-        await note(page).locator(".sg-more").click();
+        await note(page).locator(".sg-more:not(.sg-back)").click();
         await page.waitForTimeout(700);
         await shot(page, k("3-open-on"));
         await note(page).locator(".sg-scroll").evaluate((el) => el.scrollTo({ top: el.scrollHeight }));
@@ -294,10 +294,10 @@ if (SHOTS) {
         await page.waitForTimeout(400);
         await shot(page, `${size.name}-${lang}-6-words`);
         // The way on keeps its own row: it never covers the last section row.
-        const more = (await note(page).locator(".sg-more").boundingBox())!;
+        const more = (await note(page).locator(".sg-more:not(.sg-back)").boundingBox())!;
         const scroll = (await note(page).locator(".sg-scroll").boundingBox())!;
         expect(more.y).toBeGreaterThanOrEqual(scroll.y + scroll.height - 1);
-        await note(page).locator(".sg-more").click();
+        await note(page).locator(".sg-more:not(.sg-back)").click();
         await page.waitForTimeout(700);
         await shot(page, `${size.name}-${lang}-6-words-answers`);
         await page.context().close();

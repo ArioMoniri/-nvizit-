@@ -599,6 +599,11 @@ export function collectedFor(current: StateName, s: Json, skipped: readonly stri
     chest_pain: { label: ["Kulak ağrısı", "ألم الأذن"] },
     exertional: { label: ["Kulak akıntısı", "إفرازات من الأذن"] },
     pain_score: { label: ["Hangi kulak", "الأذن المصابة"] },
+    // Round 4: no adult row under a child's ear pain (the Arabic child answers showed "pain spreading to the
+    // arm" under "his ear has hurt for two days"): the child pack's own rows in their place.
+    cp_radiation_arm: { label: ["Ateş", "الحمى"] },
+    med_aspirin_dose: { label: ["Ateş düşürücü dozu", "جرعة خافض الحرارة"] },
+    hypertension: { label: ["Aşıları", "التطعيمات"] },
   };
   type Row = { item_id: string; label_tr: string; value_tr: string | null; chips?: string[]; at: number; told?: boolean; ar: { label: string; value?: string; chips?: string[] } };
   const sections: { section_id: string; title_tr: string; title_ar: string; rows: Row[] }[] = [

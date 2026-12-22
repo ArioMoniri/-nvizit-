@@ -19,6 +19,11 @@ export interface NotepadWords {
   skippedNext: string;
   /** On a row told in the story and not yet checked, over the patient's words (off: "Kontrol edilecek"). */
   toldCheck: string;
+  /**
+   * Round 4: the chip of a row told and not yet checked, in a section's row and in the missing box: what
+   * happens, not who checks (off: "Kontrol edilecek", which read as the patient's mistake).
+   */
+  again: string;
   /** Under the title when someone answers for the patient: a parent for a child, or another person. */
   proxy: { child: string; other: string };
 }
@@ -30,6 +35,7 @@ export const NOTEPAD_WORDS: Record<Lang, NotepadWords> = {
     answers: "Verdiğiniz yanıtlar",
     skippedNext: "Sonunda özetinizde ekleyebilirsiniz",
     toldCheck: "Anlattınız, birlikte kontrol edeceğiz",
+    again: "Tekrar sorulacak",
     proxy: { child: "Çocuğunuz için verdiğiniz yanıtlar", other: "Hasta adına verdiğiniz yanıtlar" },
   },
   ar: {
@@ -38,6 +44,7 @@ export const NOTEPAD_WORDS: Record<Lang, NotepadWords> = {
     answers: "إجاباتكم",
     skippedNext: "يمكنكم إضافته في ملخصكم في النهاية",
     toldCheck: "ذكرتم ذلك، وسنتحقق منه معكم",
+    again: "سنسأل عنه مجددًا",
     proxy: { child: "إجاباتكم عن طفلكم", other: "إجاباتكم نيابةً عن المريض" },
   },
   en: {
@@ -46,6 +53,7 @@ export const NOTEPAD_WORDS: Record<Lang, NotepadWords> = {
     answers: "The answers you gave",
     skippedNext: "You can add it in your summary at the end",
     toldCheck: "You told us this; we will check it together",
+    again: "We will ask again",
     proxy: { child: "Your answers for your child", other: "Your answers for the patient" },
   },
   ru: {
@@ -54,6 +62,7 @@ export const NOTEPAD_WORDS: Record<Lang, NotepadWords> = {
     answers: "Ваши ответы",
     skippedNext: "Вы сможете добавить это в сводке в конце",
     toldCheck: "Вы это рассказали, мы проверим это вместе",
+    again: "Спросим ещё раз",
     proxy: { child: "Ваши ответы за ребёнка", other: "Ваши ответы за пациента" },
   },
 };

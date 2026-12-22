@@ -167,18 +167,23 @@ export function SummaryBody({
   const st = t.collected.status;
   const scroller = useRef<HTMLDivElement>(null);
   /** Where the scroll is: something above (the top fades), more below, and the answers still below the fold. */
-  const [at, setAt] = useState({ top: false, more: false, answersBelow: false });
+  const [at, setAt] = useState({ top: false, more: false, answersBelow: false, page: 1, pages: 1 });
   useEffect(() => {
     const el = scroller.current;
     if (!el) return;
     const check = () => {
       const h = el.querySelector<HTMLElement>(".sg-answers");
+      const more = el.scrollHeight - el.scrollTop - el.clientHeight > 6;
+      // Round 4: where the patient is, as pages of the scroller's height ("2/4"), always in words he can see.
+      const pages = Math.max(1, Math.ceil((el.scrollHeight - 6) / Math.max(1, el.clientHeight)));
       const next = {
         top: el.scrollTop > 2,
-        more: el.scrollHeight - el.scrollTop - el.clientHeight > 6,
+        more,
         answersBelow: !!h && topIn(el, h) - el.scrollTop > el.clientHeight - 8,
+        pages,
+        page: more ? Math.min(pages, 1 + Math.round(el.scrollTop / Math.max(1, el.clientHeight))) : pages,
       };
-      setAt((p) => (p.top === next.top && p.more === next.more && p.answersBelow === next.answersBelow ? p : next));
+      setAt((p) => (p.top === next.top && p.more === next.more && p.answersBelow === next.answersBelow && p.page === next.page && p.pages === next.pages ? p : next));
     };
     /**
      * Where the scroll comes to rest, nothing is cut at the top: a row, the missing box or an answer that
@@ -241,6 +246,12 @@ export function SummaryBody({
     const head = next.closest(".sg-part")?.querySelector<HTMLElement>(".sg-part__h");
     scrollTo(next, next.classList.contains("sg-part") || !head ? 0 : head.offsetHeight);
   };
+  /** Back, a page at a time (round 4: a control as large as the way on). */
+  const backward = () => {
+    const el = scroller.current;
+    if (!el) return;
+    el.scrollTo?.({ top: Math.max(0, el.scrollTop - el.clientHeight + 24), behavior: "smooth" });
+  };
   const valueOf = (it: CollectedItem) => itemValue(it, t, lang) || st[it.status === "to_check" ? "to_check" : "done"];
   const told = (it: CollectedItem, kind: PadKind, n: number) => {
     const fix = fixFor(it);
@@ -298,11 +309,12 @@ export function SummaryBody({
   const chipsOf = (sec: PadSection): [Chip, string][] => [
     ...(sec.state === "done" ? [["done", st.done] as [Chip, string]] : []),
     ...(sec.state === "cur" ? [["asking", st.asking] as [Chip, string]] : []),
-    ...(sec.check > 0 ? [["check", `${st.to_check} (${sec.check})`] as [Chip, string]] : []),
+    ...(sec.check > 0 ? [["check", `${words ? words.again : st.to_check} (${sec.check})`] as [Chip, string]] : []),
     ...(sec.skipped > 0 ? [["skipped", `${st.skipped} (${sec.skipped})`] as [Chip, string]] : []),
     ...(sec.state === "next" ? [["next", st.upcoming] as [Chip, string]] : []),
   ];
-  const gapKinds = [...new Set(sheet.gaps.map((g) => (g.status === "skipped" ? st.skipped : st.to_check)))];
+  const checkWord = words ? words.again : st.to_check;
+  const gapKinds = [...new Set(sheet.gaps.map((g) => (g.status === "skipped" ? st.skipped : checkWord)))];
   const gapsTitle = words ? words.gaps(sheet.gaps.length) : `${gapKinds.join(" · ")} (${sheet.gaps.length})`;
   const firstNext = sheet.sections.findIndex((x) => x.state === "next");
   const answers = words ? words.answers : t.finish.answersTitle;
@@ -322,15 +334,8 @@ export function SummaryBody({
             {sheet.gaps.length ? (
               <button type="button" className="sg-gapchip" onClick={() => scrollTo(scroller.current?.querySelector<HTMLElement>(".sg-gaps"))}>
                 <i aria-hidden="true">!</i>
-                {/* With the signed words only, the count (the box below says what it holds); else its heading. */}
-                {words ? (
-                  <span>{gapsTitle}</span>
-                ) : (
-                  <>
-                    <span aria-hidden="true">{sheet.gaps.length}</span>
-                    <span className="sg-sr">{gapsTitle}</span>
-                  </>
-                )}
+                {/* Round 4: in words in every mode (a bare "! 3" said nothing): the box's own heading. */}
+                <span>{gapsTitle}</span>
                 <Ico name="up" className="sg-ico dn" />
               </button>
             ) : null}
@@ -371,7 +376,7 @@ export function SummaryBody({
               {sheet.gaps.map((it) => (
                 <li key={it.item_id} data-row={it.status}>
                   <span className="lb">{it.label_tr}</span>
-                  <em className={`sg-tag ${it.status === "skipped" ? "is-skipped" : "is-check"}`}>{it.status === "skipped" ? st.skipped : st.to_check}</em>
+                  <em className={`sg-tag ${it.status === "skipped" ? "is-skipped" : "is-check"}`}>{it.status === "skipped" ? st.skipped : checkWord}</em>
                 </li>
               ))}
             </ul>
@@ -410,9 +415,19 @@ export function SummaryBody({
         )}
       </div>
       {/* A row of its own under what scrolls (it never covers a row): to the answers, then on; gone at the end. */}
-      <div className="sg-onward">
+      {/* Round 4: back and on as large as each other, and where the patient is in pages ("2/4"), so the elderly
+          patient sees there is more below; the way on says what it does (the answers, then "Devam"). */}
+      <div className="sg-onward" data-pages={at.pages > 1 ? "" : undefined}>
+        <button type="button" className="sg-more sg-back" data-on={at.top ? "" : undefined} tabIndex={at.top ? 0 : -1} aria-hidden={at.top ? undefined : true} aria-label={t.intro.back} onPointerDown={(e) => e.stopPropagation()} onClick={backward}>
+          <Ico name="up" />
+        </button>
+        {at.pages > 1 ? (
+          <span className="sg-pageno" aria-hidden="true">
+            {`${at.page}/${at.pages}`}
+          </span>
+        ) : null}
         <button type="button" className="sg-more" data-on={at.more ? "" : undefined} tabIndex={at.more ? 0 : -1} aria-hidden={at.more ? undefined : true} onPointerDown={(e) => e.stopPropagation()} onClick={onward}>
-          {at.answersBelow ? <span>{answers}</span> : <span className="sg-sr">{answers}</span>}
+          <span>{at.answersBelow ? answers : t.common.continue}</span>
           <Ico name="up" />
         </button>
       </div>
