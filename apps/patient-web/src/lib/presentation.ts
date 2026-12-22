@@ -17,6 +17,8 @@ const Voice = z.object({
   rate_max: z.number().positive().catch(1.6).default(1.6),
   rate_step: z.number().positive().catch(0.1).default(0.1),
   barge_in: z.boolean().catch(true).default(true),
+  /** RB-67, "what we heard": a spoken reply stands in the field for the patient to correct or send. */
+  confirm_heard: z.boolean().catch(true).default(true),
 });
 /** Owner decisions 103, 104: the off-screen character's name for the caption ("Vela soruyor"). */
 const Vela = z.object({ name: z.string().min(1).catch("Vela").default("Vela") });
@@ -29,6 +31,14 @@ const Research = z.object({ enabled: z.boolean().catch(false).default(false) });
  * a booth that cannot read the field keeps it off. */
 const Reports = z.object({ enabled: z.boolean().catch(false).default(false) });
 const Celebrations = z.object({ level: z.enum(["off", "subtle", "full"]).catch("subtle").default("subtle") });
+/** RB-67: the booth's timers (seconds), the read-back's fewer taps and the answer tiles' icons. */
+const Booth = z.object({
+  idle_s: z.number().int().min(30).max(1800).catch(120).default(120),
+  idle_warn_s: z.number().int().min(10).max(120).catch(30).default(30),
+  done_reset_s: z.number().int().min(10).max(600).catch(45).default(45),
+});
+const Readback = z.object({ lean_confirm: z.boolean().catch(false).default(false) });
+const Options = z.object({ icons: z.boolean().catch(true).default(true) });
 
 export const Presentation = z.object({
   version: z.number().optional(),
@@ -42,6 +52,9 @@ export const Presentation = z.object({
   celebrations: Celebrations.catch(Celebrations.parse({})).default(Celebrations.parse({})),
   research: Research.catch(Research.parse({})).default(Research.parse({})),
   reports: Reports.catch(Reports.parse({})).default(Reports.parse({})),
+  booth: Booth.catch(Booth.parse({})).default(Booth.parse({})),
+  readback: Readback.catch(Readback.parse({})).default(Readback.parse({})),
+  options: Options.catch(Options.parse({})).default(Options.parse({})),
 });
 export type Presentation = z.infer<typeof Presentation>;
 

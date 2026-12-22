@@ -51,10 +51,18 @@ class Key:
     #: A JSON object of ≤ 16 entries: string values only (``strings``) or strings, numbers and booleans.
     obj: bool = False
     strings: bool = False
+    #: A number (whole or not) in ``span``.
+    span: tuple[float, float] | None = None
 
     def fits(self, value: Any) -> bool:
         if self.flag:
             return type(value) is bool
+        if self.span is not None:
+            return (
+                type(value) in (int, float)
+                and value == value  # not NaN
+                and self.span[0] <= value <= self.span[1]
+            )
         if self.obj:
             return (
                 isinstance(value, dict)
@@ -90,6 +98,8 @@ _PATH = r"|[A-Za-z0-9_]+(\[\])?(\.[A-Za-z0-9_]+(\[\])?)*"
 _FOLDER = r"|/[^\r\n\x00]*"
 _FIELD = r"[A-Za-z_][A-Za-z0-9_.-]{0,63}"
 _INPUT = r"[a-z][a-z0-9_]{0,63}"  # an input name of the cloud video model (mascot/higgsfield.py)
+_NAME = r"[^\s{}<>]*"  # a model or format name, sent as it is
+_LANGUAGE = r"|[a-z]{2,3}(-[A-Za-z0-9]{2,8})?"
 
 
 #: The keys this service applies. Every other key in the answer belongs to another process.
@@ -140,6 +150,17 @@ KEYS: dict[str, Key] = {
     "icd.seats": Key(3, 9),
     "icd.quorum": Key(2, 9),
     "icd.max_suggestions": Key(1, 3),
+    # RB-67: the rest of each endpoint's request, the model's key header and the model call timeouts.
+    "model.auth_header": Key(pattern=_HEADER),
+    "model.timeout_ms.interactive": Key(500, 60000),
+    "model.timeout_ms.background": Key(1000, 120000),
+    "stt.model": Key(min_len=0, max_len=128, pattern=_NAME),
+    "stt.language": Key(min_len=0, max_len=12, pattern=_LANGUAGE),
+    "stt.response_format": Key(min_len=0, max_len=32, pattern=_NAME),
+    "tts.model": Key(min_len=0, max_len=128, pattern=_NAME),
+    "tts.language": Key(min_len=0, max_len=12, pattern=_LANGUAGE),
+    # 0 = not sent; services/api refuses 0 < speed < 0.25.
+    "tts.speed": Key(span=(0.0, 4.0)),
 }
 ICD_KEYS = tuple(name for name in KEYS if name.startswith("icd."))
 #: The keys :class:`Endpoints` applies (addresses, the model, the cloud video model).
@@ -173,6 +194,13 @@ ENDPOINT_KEYS = (
     "tts.auth_header",
     "tts.secondary_body_template",
     "tts.secondary_audio_path",
+    "stt.model",
+    "stt.language",
+    "stt.response_format",
+    "tts.model",
+    "tts.language",
+    "tts.speed",
+    "model.auth_header",
 )
 
 
@@ -217,6 +245,12 @@ def apply_settings(
         interactive_ms=get("model.queue_timeout_ms.interactive"),
         background_ms=get("model.queue_timeout_ms.background"),
     )
+    set_call_timeouts = getattr(gateway, "set_call_timeouts", None)
+    if set_call_timeouts is not None:
+        set_call_timeouts(
+            interactive_ms=get("model.timeout_ms.interactive"),
+            background_ms=get("model.timeout_ms.background"),
+        )
     failures, open_s = get("model.breaker.failures"), get("model.breaker.open_s")
     if failures is not None or open_s is not None:
         breaker = gateway.breaker_limits

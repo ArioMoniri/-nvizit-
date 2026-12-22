@@ -25,6 +25,7 @@ import { DatePick, OnsetStrip, ScaleRow, Stepper, isOnset } from "@/chat/widgets
 import { Key, Listening, Options, TypeTray, YesNo, type Option } from "./Dock";
 import { CelebrationLayer } from "./Celebration";
 import { Glass } from "./Glass";
+import { sentFromField, type HeardDraft } from "./heardDraft";
 import { PARTICLE_GAP_MS, answerKind, minutesShown, reward, ringFill, type Gate, type Reward } from "./celebrate";
 import { Mascot } from "./Mascot";
 import { ReportLine } from "./ReportLine";
@@ -125,6 +126,10 @@ export default function StageScreen({
   const [sheet, setSheet] = useState<Sheets>(null);
   const [kb, setKb] = useState(false);
   const [typed, setTyped] = useState("");
+  // What we heard (RB-67): the transcript waiting in the field for the patient to correct or send. It goes
+  // with the field: closed any other way than by sending, the field's words are the patient's own.
+  const [heardDraft, setHeardDraft] = useState<HeardDraft | null>(null);
+  if (!kb && heardDraft) setHeardDraft(null);
   const [focusKey, setFocusKey] = useState(0);
   const [tired, setTired] = useState(false);
   // RB-57: the "report a problem" sheet (with `reports.enabled`); the lines measured belong to this session.
@@ -316,7 +321,14 @@ export default function StageScreen({
     setIntroDone(true);
   }, [hush, sessionId]);
 
-  // ── the patient's spoken words, sent after a pause or on "Bitirdim" ──
+  /** What we heard (RB-67): the transcript in the field, the keyboard open, nothing sent yet. */
+  const holdInField = (draft: HeardDraft) => {
+    setHeardDraft(draft);
+    setTyped(draft.text);
+    setKb(true);
+    setFocusKey((n) => n + 1);
+  };
+  // ── the patient's spoken words, sent after a pause or on "Bitirdim" (or held in the field, RB-67) ──
   const { onSend } = convo;
   const outbox = turn.outbox;
   useEffect(() => {
@@ -336,6 +348,14 @@ export default function StageScreen({
     }
     // A voice recording kept for research was made in this visit (the finish thanks for it, only then).
     if (convo.recordIntake) markRecorded(sessionId);
+    // What we heard (RB-67): with the setting on, the transcript stands in the field, not sent yet.
+    if (presentation.voice.confirm_heard && !(chat.ask?.kind === "question" && chat.ask.offer)) {
+      const draft: HeardDraft = { text, sttRunId: r.sttRunId, audio: r.audio, words };
+      send({ type: "settled" });
+      // Outside the effect's own pass, as `begin` above: the field opens with the words in it.
+      window.setTimeout(() => holdInField(draft), 0);
+      return;
+    }
     void onSend({ text, via: "voice", sttRunId: r.sttRunId, audio: [r.audio], words });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- one send per outbox
   }, [outbox]);
@@ -355,7 +375,14 @@ export default function StageScreen({
     setTyped("");
     setKb(false);
     send({ type: "sent" });
-    void onSend({ text, via: "typed", sttRunId: null, audio: [] });
+    setHeardDraft(null);
+    void onSend(sentFromField(text, heardDraft));
+  };
+  /** Back to the microphone: a transcript waiting in the field is dropped, the patient says it again. */
+  const dropDraftToSpeak = () => {
+    if (heardDraft) setTyped("");
+    setHeardDraft(null);
+    setKb(false);
   };
   const openKb = () => {
     hush();
@@ -591,7 +618,19 @@ export default function StageScreen({
     node: (
       <>
         {extra}
-        <TypeTray value={typed} onChange={setTyped} onSend={sendTyped} onVoice={voiceAllowed ? () => setKb(false) : undefined} osk={wide} lang={lang} busy={busy} focusKey={focusKey} />
+        {heardDraft ? <p className="sg-heardnote">{s.heardCheck}</p> : null}
+        <TypeTray
+          value={typed}
+          onChange={setTyped}
+          onSend={sendTyped}
+          onVoice={voiceAllowed ? dropDraftToSpeak : undefined}
+          osk={wide}
+          lang={lang}
+          busy={busy}
+          focusKey={focusKey}
+          sendLabel={heardDraft ? s.heardSend : undefined}
+          voiceLabel={heardDraft ? s.heardAgain : undefined}
+        />
       </>
     ),
   });
@@ -951,7 +990,7 @@ export default function StageScreen({
       level={micLive ? Math.min(1, stt.level * 2.2) : 0}
       vars={{ "--dh": `${dock.kind === "none" ? 0 : size.dh}px`, "--dkw": `${size.dkw}px` }}
       label={s.call}
-      flags={{ quiet: quiet ? "" : undefined, level, thinking: thinking ? "" : undefined }}
+      flags={{ quiet: quiet ? "" : undefined, level, thinking: thinking ? "" : undefined, icons: presentation.options.icons ? undefined : "off" }}
     >
       {({ lens, still }) => (
         <>

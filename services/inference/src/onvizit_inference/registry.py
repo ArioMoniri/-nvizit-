@@ -56,6 +56,19 @@ class ResolvedLane:
     base_url: str
     api_key: str
     managed: bool
+    #: The header the key goes in (``model.auth_header``); a managed GPU always takes a bearer token.
+    auth_header: str = "Authorization"
+
+
+def lane_headers(lane: ResolvedLane) -> dict[str, str]:
+    """The key in ``lane.auth_header``: ``Authorization: Bearer <key>`` (a key that already names its scheme
+    is sent as it is), any other header with the bare key. No key: no header."""
+    if not lane.api_key:
+        return {}
+    header = lane.auth_header or "Authorization"
+    if header.lower() == "authorization":
+        return {header: lane.api_key if " " in lane.api_key else f"Bearer {lane.api_key}"}
+    return {header: lane.api_key}
 
 
 def env_lanes(settings: Settings) -> dict[str, LaneConfig]:
@@ -117,6 +130,8 @@ class ModelRegistry:
         self.managed_endpoint = managed_endpoint
         self.monotonic = monotonic
         self._fallback = env_lanes(settings)
+        #: ``model.auth_header``, set in the admin panel.
+        self.auth_header = "Authorization"
         self._cache: dict[str, LaneConfig] | None = None
         self._fetched_at = -1e18
 
@@ -134,6 +149,10 @@ class ModelRegistry:
                 provider=cfg.provider if provider is None else provider,
             )
         self._cache = None
+
+    def set_auth_header(self, header: str) -> None:
+        """The header the model key goes in (``model.auth_header``); applies to the next call."""
+        self.auth_header = header or "Authorization"
 
     async def lanes(self) -> dict[str, LaneConfig]:
         if not self.remote:
@@ -182,4 +201,4 @@ class ModelRegistry:
                 return None
             return ResolvedLane(cfg, ep[0], ep[1], managed=True)
         key = os.environ.get(f"ONVIZIT_LLM_API_KEY_{name.upper()}", "") or self.llm_key()
-        return ResolvedLane(cfg, cfg.endpoint.rstrip("/"), key, managed=False)
+        return ResolvedLane(cfg, cfg.endpoint.rstrip("/"), key, managed=False, auth_header=self.auth_header)
