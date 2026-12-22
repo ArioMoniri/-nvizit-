@@ -2,8 +2,8 @@ import type { PageTrack } from "./mascot";
 
 /**
  * RB-62, the notepad scene as pure functions: Viva lifts her notepad and turns it to the screen (her own
- * clip), the summary is laid onto its page, and the stage camera moves in until the page is large enough
- * to read; on close the camera moves out and she lowers it again (the end of the same file plays the lift
+ * clip), the summary is laid onto its page, and the stage camera moves in until her face and the notepad
+ * fill the screen (`framing`: her eyes in view, never past `ZOOM_CAP`); on close the camera moves out and she lowers it again (the end of the same file plays the lift
  * backwards). Everything is a function of the clip's own time, so the page and the writing on it move with
  * her hands even when the video runs late; the view (stage/Notepad.tsx) only reads the clip's clock and
  * applies the numbers.
@@ -16,29 +16,41 @@ export interface Rect {
   h: number;
 }
 
-/** Playback rate of the lift: a little quicker than she was filmed, so the page is up in about 1.4 s. */
-export const LIFT_RATE = 1.25;
+/** Playback rate of the lift: about as she was filmed, so the turn of the notepad reads as a turn. */
+export const LIFT_RATE = 1.1;
 /** Playback rate of the way down. */
 export const LOWER_RATE = 1.4;
 /**
- * The camera move in. It starts with the lift itself (`lead` clip seconds before the page faces the screen),
- * eased over the whole raise, so her hand lifting the notepad plays at a readable size and the screen never
- * stands mostly empty; it arrives just after the page has turned flat.
+ * The camera move in: from the start of the lift (`lead` clip seconds before the page faces the screen) to
+ * just after the page has turned flat, one even ease over the whole raise (round 3: no step at the turn).
  */
-export const CAMERA_IN = { lead: 0.88, length: 1.8 } as const;
+export const CAMERA_IN = { lead: 0.9, length: 1.85 } as const;
 /** On close: the writing goes first, then the camera moves out over most of the way down (clip seconds). */
 export const CAMERA_OUT = { ink: 0.16, length: 1.25 } as const;
-/** The writing comes onto the page as it turns flat (clip seconds after `shown`). */
-export const INK_IN = 0.3;
+/**
+ * The writing comes onto the page only once the page is square to the screen: from `lead` clip seconds
+ * before it holds flat, over `length` (round 3: it came while the notepad was still angled).
+ */
+export const INK_IN = { lead: 0.25, length: 0.3 } as const;
+
+/**
+ * Round 3 (artist): the clip is never shown above this many times its own resolution (the scarf weave, the
+ * jacket and her fingers stay as sharp as the type over them), and her eyes stay in the picture.
+ */
+export const ZOOM_CAP = 1.35;
+/** The clip's own resolution (px per side of its square frame). */
+export const CLIP_PX = 1440;
+/**
+ * Her face and her notepad in the clip's frame (shares of the square, from the top): the top of the
+ * picture just over her eyes (0.30), the top of her head, and the foot of the notepad with her fingers.
+ */
+export const FRAME = { eyesTop: 0.268, head: 0.07, padFoot: 0.83, handsWide: 0.29 } as const;
 
 const clamp01 = (n: number) => Math.min(1, Math.max(0, n));
-/**
- * The camera's ease: under way at once (it starts with her hands, so the screen is never left mostly empty
- * while she lifts it) yet without a jolt, and a long soft landing on the page.
- */
+/** The camera's ease: an even start and landing (smoothstep). */
 export const ease = (n: number) => {
   const t = clamp01(n);
-  return (t * t * (3 - 2 * t)) ** 0.6;
+  return t * t * (3 - 2 * t);
 };
 
 /** The page's place in the frame at clip time `t` (fractions of the frame), from the tracked samples. */
@@ -60,29 +72,30 @@ export function pageAt(page: PageTrack, t: number): Rect {
   return flat;
 }
 
-/** Her smile, as a share of the square frame from the top (the RB-62 clip; the manifest's `chin` is lower). */
-const SMILE = 0.395;
-
 /**
- * Where the page ends up on the screen, at the page's own shape. A phone keeps her in the picture: the page
- * at about three quarters of the width, so both hands hold it in view, and low enough that her smile and
- * chin stay above it (the type stays large; the page scrolls). A tablet: about seven tenths of the width.
- * A portrait kiosk: about four fifths of the width (large type at standing distance), centred. A landscape
- * screen: the height less a margin.
+ * Her figure on the screen with the notepad up: `s` the side of her square frame, `x`, `y` its top left.
+ * As large as the room allows with her eyes in the picture over the notepad and the notepad above the tools
+ * (`reserve` px kept free at the foot of the screen), never more than `ZOOM_CAP` times the clip's own
+ * resolution, and no wider than the notepad and her fingers across the screen. Centred across; down the
+ * screen her head to the notepad's foot centred when it all fits, else the notepad's foot on the tools
+ * (her eyes then at the top).
  */
-export function pageTarget(view: { w: number; h: number }, page: PageTrack): Rect {
-  const aspect = page.rect[2] / page.rect[3];
-  const phone = view.w < 600;
-  const portrait = view.h > view.w;
-  const vpad = phone ? 16 : 24;
-  const share = phone ? 0.78 : portrait ? (view.w < 1000 ? 0.7 : 0.8) : 0.62;
-  const w = Math.max(160, Math.min(view.w * share, (view.h - 2 * vpad) * aspect, portrait ? 900 : 760));
-  const h = w / aspect;
-  const centred = (view.h - h) / 2;
-  // Her smile a little below the top edge, when the page still fits under it; else centred.
-  const smile = view.h * 0.05 + ((page.rect[1] - SMILE) / page.rect[2]) * w;
-  const y = smile + h <= view.h - vpad ? Math.max(centred, smile) : centred;
-  return { x: (view.w - w) / 2, y: Math.max(vpad / 2, y), w, h };
+export function framing(view: { w: number; h: number }, reserve = 0): { s: number; x: number; y: number } {
+  const vpad = view.w < 600 ? 8 : 16;
+  const room = Math.max(120, view.h - reserve - 2 * vpad);
+  const s = Math.max(240, Math.min(ZOOM_CAP * CLIP_PX, room / (FRAME.padFoot - FRAME.eyesTop), view.w / FRAME.handsWide));
+  const fits = s * (FRAME.padFoot - FRAME.head) <= room;
+  const y = fits ? vpad + (room - s * (FRAME.padFoot - FRAME.head)) / 2 - FRAME.head * s : vpad + room - FRAME.padFoot * s;
+  return { s, x: view.w / 2 - 0.5 * s, y };
+}
+
+/** Where the page ends up on the screen with her figure framed (`framing`): its place in her frame, scaled. */
+export function pageTarget(view: { w: number; h: number }, page: PageTrack, reserve = 0): Rect {
+  const f = framing(view, reserve);
+  const [, py, pw, ph] = page.rect;
+  // Across, the page itself is centred (her frame is centred on her, the page a little to one side).
+  const x = view.w / 2 - (pw * f.s) / 2;
+  return { x, y: f.y + py * f.s, w: pw * f.s, h: ph * f.s };
 }
 
 export type PadMode = "show" | "hide" | "still";
@@ -93,7 +106,7 @@ export function padAt(mode: PadMode, page: PageTrack, t: number): { camera: numb
   if (mode === "show") {
     return {
       camera: ease((t - (page.shown - CAMERA_IN.lead)) / CAMERA_IN.length),
-      ink: clamp01((t - page.shown) / INK_IN),
+      ink: clamp01((t - (page.flat - INK_IN.lead)) / INK_IN.length),
       page: pageAt(page, t),
     };
   }

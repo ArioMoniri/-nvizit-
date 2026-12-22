@@ -214,7 +214,9 @@ html:has(.stg) {
     --ay: 12vh;
     --sl: 41.5vw;
     --sw: 55vw;
-    --st: 9vh;
+    /* under the top band (1rem + a 3.25rem control), even when a long section name pushes the round
+       controls over this column (RB-62 round 3: the capsule names the section asked now) */
+    --st: max(9vh, 4.6rem);
     --dl: calc(100vw - var(--dkw, 0px) - 1.25rem);
   }
   .stg[data-stage="hv"] {

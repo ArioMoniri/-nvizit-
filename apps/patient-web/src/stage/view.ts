@@ -22,10 +22,24 @@ export interface Station {
 
 const complete = (s: CollectedSection) => s.progress.total > 0 && s.progress.done >= s.progress.total;
 
-/** The journey: finished sections, the one in progress (the first unfinished), and those to come. */
+/**
+ * The section being asked now: the one that holds the question on screen (a skip can move the visit into a
+ * later section while an earlier one is unfinished); without a question on screen (the story, the check of
+ * what was told), the first section with something to check, else the first unfinished one. The journey
+ * capsule and the notepad name the same one (RB-62 round 3: the capsule said "Ağrınız" over the aspirin
+ * question the notepad had just shown as asked now).
+ */
+export function currentSectionIndex(sections: readonly CollectedSection[]): number {
+  let cur = sections.findIndex((s) => s.items.some((it) => it.status === "asking"));
+  if (cur < 0) cur = sections.findIndex((s) => s.items.some((it) => it.status === "to_check"));
+  if (cur < 0) cur = sections.findIndex((s) => !complete(s));
+  return cur;
+}
+
+/** The journey: finished sections, the one asked now (`currentSectionIndex`), and the others to come. */
 export function journeyOf(collected: Collected | null | undefined): Station[] {
   const sections = collected?.sections ?? [];
-  const cur = sections.findIndex((s) => !complete(s));
+  const cur = currentSectionIndex(sections);
   return sections.map((s, i) => ({
     id: s.section_id,
     title: s.title_tr,
@@ -71,6 +85,12 @@ export interface PadSection {
   state: PadState;
   done: number;
   total: number;
+  /**
+   * Rows the patient has answered: done plus told and still to check (round 3: "Ağrınız 0/3" over two
+   * answers on the same page read as "why is it 0?"). The count on the row is `told/total`, with the
+   * rows still to check named beside it.
+   */
+  told: number;
   /** Every row that is not still to come, in the pack's order. */
   rows: PadRow[];
   /** Signed labels of the next rows to come, in the asking order, and how many more there are. */
@@ -103,9 +123,7 @@ const KIND: Partial<Record<CollectedItem["status"], PadKind>> = { done: "told", 
  */
 export function padSheetOf(collected: Collected | null | undefined): PadSheet {
   const all = collected?.sections ?? [];
-  let cur = all.findIndex((s) => s.items.some((it) => it.status === "asking"));
-  if (cur < 0) cur = all.findIndex((s) => s.items.some((it) => it.status === "to_check"));
-  if (cur < 0) cur = all.findIndex((s) => !complete(s));
+  const cur = currentSectionIndex(all);
   const sections = all.map((s, i): PadSection => {
     const next = s.items
       .map((item, n) => ({ item, n }))
@@ -114,18 +132,21 @@ export function padSheetOf(collected: Collected | null | undefined): PadSheet {
       .map(({ item }) => item.label_tr);
     const rows = s.items.flatMap((item) => (KIND[item.status] ? [{ item, kind: KIND[item.status]! }] : []));
     const state: PadState = complete(s) ? "done" : i === cur ? "cur" : cur >= 0 && i < cur ? "open" : "next";
+    const done = Math.min(s.progress.done, s.progress.total);
+    const check = rows.filter((r) => r.kind === "check").length;
     return {
       id: s.section_id,
       title: s.title_tr,
       state,
-      done: Math.min(s.progress.done, s.progress.total),
+      done,
       total: s.progress.total,
+      told: Math.min(s.progress.total, done + check),
       rows,
       upcoming: next.slice(0, PAD_UPCOMING),
       more: Math.max(0, next.length - PAD_UPCOMING),
       changed: rows.some((r) => !!r.item.previous_value_tr),
       skipped: rows.filter((r) => r.kind === "skipped").length,
-      check: rows.filter((r) => r.kind === "check").length,
+      check,
     };
   });
   const reached = sections.filter((s) => s.state !== "next");

@@ -8,12 +8,13 @@ import type { Lang } from "@/i18n";
  * setting off each of these places falls back to a signed status word (named per key below).
  */
 export interface NotepadWords {
-  /** Heading over what is still missing in the sections already reached (skipped, still to check). */
+  /** Heading over what is still missing in the sections already reached (skipped, still to check); off: the
+   * signed status words of what it holds, "Atlandı · Kontrol edilecek (3)". */
   gaps: (n: number) => string;
   /** Heading over the sections still to come. */
   toCome: string;
-  /** The tag of a section passed over with something missing (off: "Kontrol edilecek", else "Atlandı"). */
-  open: string;
+  /** The button over the patient's answers, below the section rows (off: the signed "Yanıtlarınız"). */
+  answers: string;
   /** After "Atlandı" on a skipped row: what happens next (off: "Atlandı" alone). */
   skippedNext: string;
   /** On a row told in the story and not yet checked, over the patient's words (off: "Kontrol edilecek"). */
@@ -26,7 +27,7 @@ export const NOTEPAD_WORDS: Record<Lang, NotepadWords> = {
   tr: {
     gaps: (n) => `Eksik kalanlar (${n})`,
     toCome: "Sıradaki bölümler",
-    open: "Eksik kaldı",
+    answers: "Verdiğiniz yanıtlar",
     skippedNext: "Sonunda özetinizde ekleyebilirsiniz",
     toldCheck: "Anlattınız, birlikte kontrol edeceğiz",
     proxy: { child: "Çocuğunuz için verdiğiniz yanıtlar", other: "Hasta adına verdiğiniz yanıtlar" },
@@ -34,7 +35,7 @@ export const NOTEPAD_WORDS: Record<Lang, NotepadWords> = {
   ar: {
     gaps: (n) => `ما زال ناقصًا (${n})`,
     toCome: "الأقسام التالية",
-    open: "ما زال ناقصًا",
+    answers: "إجاباتكم",
     skippedNext: "يمكنكم إضافته في ملخصكم في النهاية",
     toldCheck: "ذكرتم ذلك، وسنتحقق منه معكم",
     proxy: { child: "إجاباتكم عن طفلكم", other: "إجاباتكم نيابةً عن المريض" },
@@ -42,7 +43,7 @@ export const NOTEPAD_WORDS: Record<Lang, NotepadWords> = {
   en: {
     gaps: (n) => `Still missing (${n})`,
     toCome: "Sections still to come",
-    open: "Incomplete",
+    answers: "The answers you gave",
     skippedNext: "You can add it in your summary at the end",
     toldCheck: "You told us this; we will check it together",
     proxy: { child: "Your answers for your child", other: "Your answers for the patient" },
@@ -50,7 +51,7 @@ export const NOTEPAD_WORDS: Record<Lang, NotepadWords> = {
   ru: {
     gaps: (n) => `Ещё не заполнено (${n})`,
     toCome: "Следующие разделы",
-    open: "Не завершено",
+    answers: "Ваши ответы",
     skippedNext: "Вы сможете добавить это в сводке в конце",
     toldCheck: "Вы это рассказали, мы проверим это вместе",
     proxy: { child: "Ваши ответы за ребёнка", other: "Ваши ответы за пациента" },

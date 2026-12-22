@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { HOST_CLIPS, MANIFEST } from "@/stage/mascot";
-import { CAMERA_IN, arrivedAt, cameraAt, padAt, pageAt, pageTarget } from "@/stage/notepad";
+import { CAMERA_IN, CLIP_PX, FRAME, INK_IN, ZOOM_CAP, arrivedAt, cameraAt, framing, padAt, pageAt, pageTarget } from "@/stage/notepad";
 import { sceneClip } from "@/stage/scene";
 
 const pub = (path: string) => resolve(__dirname, "../../public", `.${path}`);
@@ -35,39 +35,49 @@ describe("RB-62: Viva shows her notepad", () => {
     expect(mid.y).toBeCloseTo((a[2] + b[2]) / 2, 5);
   });
 
-  it("the page ends up large enough to read: her hands and smile kept on a phone, four fifths of the portrait kiosk", () => {
+  it("her face stays in the picture over the notepad, and the clip is never shown past 1.35 times its own resolution (round 3)", () => {
     const aspect = page.rect[2] / page.rect[3];
-    const phone = pageTarget({ w: 390, h: 844 }, page);
-    // A phone: about three quarters of the width (both hands hold it in view), low enough that her smile
-    // stays above it.
-    expect(phone.w).toBeCloseTo(390 * 0.78, 5);
-    expect(phone.w / phone.h).toBeCloseTo(aspect, 5);
-    expect(phone.x + phone.w / 2).toBeCloseTo(195, 5);
-    const smileAbove = ((page.rect[1] - 0.395) / page.rect[2]) * phone.w;
-    expect(phone.y - smileAbove).toBeGreaterThan(0);
-    expect(phone.y + phone.h).toBeLessThanOrEqual(844);
-    // A portrait kiosk: four fifths of the width, centred top to bottom (never in the upper half alone).
-    const kiosk = pageTarget({ w: 1080, h: 1920 }, page);
-    expect(kiosk.w).toBeCloseTo(864, 5);
-    expect(kiosk.x + kiosk.w / 2).toBeCloseTo(540, 5);
-    expect(kiosk.y + kiosk.h / 2).toBeCloseTo(960, 0);
-    const land = pageTarget({ w: 1920, h: 1080 }, page);
-    expect(land.y + land.h).toBeLessThanOrEqual(1080);
-    expect(pageTarget({ w: 820, h: 1180 }, page).w).toBeCloseTo(574, 5);
+    for (const view of [
+      { w: 390, h: 844, reserve: 68 },
+      { w: 820, h: 1180, reserve: 80 },
+      { w: 1080, h: 1920, reserve: 96 },
+      { w: 1920, h: 1080, reserve: 80 },
+    ]) {
+      const f = framing(view, view.reserve);
+      const target = pageTarget(view, page, view.reserve);
+      // Never past the cap: on a large screen her scarf and fingers stay as sharp as the type over them.
+      expect(f.s).toBeLessThanOrEqual(ZOOM_CAP * CLIP_PX + 1e-6);
+      // Her eyes (0.30 of her frame) in the picture, below the top edge.
+      expect(f.y + FRAME.eyesTop * f.s).toBeGreaterThanOrEqual(-0.5);
+      // The page at its own shape, centred across, and the notepad's foot above the tools.
+      expect(target.w / target.h).toBeCloseTo(aspect, 5);
+      expect(target.x + target.w / 2).toBeCloseTo(view.w / 2, 5);
+      expect(f.y + FRAME.padFoot * f.s).toBeLessThanOrEqual(view.h - view.reserve + 0.5);
+      expect(target.w).toBeCloseTo(page.rect[2] * f.s, 5);
+    }
+    // A phone: about the framing of her lift at 2.95 s (page about 220 px wide); a tablet and a portrait
+    // kiosk at the cap (page about 310 to 320 px wide), her whole head in view on the kiosk.
+    const phone = pageTarget({ w: 390, h: 844 }, page, 68);
+    expect(phone.w).toBeGreaterThan(205);
+    expect(phone.w).toBeLessThan(240);
+    const kiosk = framing({ w: 1080, h: 1920 }, 96);
+    expect(kiosk.s).toBeCloseTo(ZOOM_CAP * CLIP_PX, 5);
+    expect(kiosk.y + FRAME.head * kiosk.s).toBeGreaterThan(0);
   });
 
-  it("the camera moves with the lift itself, the writing comes as the page turns flat, and the way back reverses", () => {
+  it("the camera moves over the whole lift in one even ease, the writing comes only once the page is square, and the way back reverses", () => {
     const start = page.shown - CAMERA_IN.lead;
-    expect(clip.from!).toBeLessThanOrEqual(start);
+    expect(clip.from!).toBeLessThanOrEqual(start + 1e-9);
     expect(padAt("show", page, clip.from!)).toMatchObject({ camera: 0, ink: 0 });
-    // Half way through the raise the camera is already moving in (no empty screen while her hands lift).
-    const mid = padAt("show", page, start + CAMERA_IN.length / 2);
-    expect(mid.camera).toBeGreaterThan(0.5);
-    // Under way at once: a fifth of the way through the raise, the camera has covered about a quarter.
-    expect(padAt("show", page, start + CAMERA_IN.length * 0.2).camera).toBeGreaterThan(0.2);
-    expect(mid.ink).toBeGreaterThan(0);
-    expect(padAt("show", page, page.shown - 0.01).ink).toBe(0);
-    expect(padAt("show", page, page.shown + 0.1).ink).toBeGreaterThan(0);
+    // Even: half way through the raise, half way in; no step anywhere (small moves between near times).
+    expect(padAt("show", page, start + CAMERA_IN.length / 2).camera).toBeCloseTo(0.5, 5);
+    for (let t = start; t < start + CAMERA_IN.length; t += 0.04) {
+      expect(padAt("show", page, t + 0.04).camera - padAt("show", page, t).camera).toBeLessThan(0.04);
+    }
+    // Nothing written while the notepad is still angled: only from just before it holds flat.
+    expect(padAt("show", page, page.shown + 0.2).ink).toBe(0);
+    expect(padAt("show", page, page.flat - INK_IN.lead - 0.01).ink).toBe(0);
+    expect(padAt("show", page, page.flat).ink).toBeGreaterThan(0.5);
     expect(arrivedAt(page)).toBeGreaterThan(page.flat);
     expect(arrivedAt(page)).toBeLessThan(clip.to!);
     expect(padAt("show", page, arrivedAt(page))).toMatchObject({ camera: 1, ink: 1 });
@@ -91,7 +101,7 @@ describe("RB-62: Viva shows her notepad", () => {
 
   it("at rest the camera puts the page exactly on its target and the sheet stands untransformed", () => {
     const box = { x: -95, y: 89, s: 581 };
-    const target = pageTarget({ w: 390, h: 844 }, page);
+    const target = pageTarget({ w: 390, h: 844 }, page, 68);
     const flat = pageAt(page, page.flat);
     const on = cameraAt(box, page, flat, target, 1);
     expect(on.sheet).toBe("none");

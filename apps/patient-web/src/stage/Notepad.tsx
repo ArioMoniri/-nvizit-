@@ -5,13 +5,21 @@ import { arrivedAt, cameraAt, padAt, pageTarget, type PadMode } from "./notepad"
 
 /**
  * RB-62: Viva shows her notepad. Her own clip plays (the view swaps it in for her figure): she stops writing,
- * lifts the notepad with both hands and turns it to the screen. As the page faces the screen the summary is
- * written onto it (it multiplies into the page, so her fingers and the paper's shading stay), and the stage
- * camera moves in until the page fills the reading area; she holds it there while it is open. Closing, the
- * camera moves out and she lowers it again (the end of her clip). Everything follows the clip's own clock.
+ * lifts the notepad with both hands and turns it to the screen. Once the page is square to the screen the
+ * summary is written onto it (it multiplies into the page, so her fingers and the paper's shading stay),
+ * and the stage camera moves in, over the whole lift, until her face and the notepad fill the screen
+ * (never past ZOOM_CAP times the clip's resolution, her eyes always in the picture); she holds it there
+ * while it is open. The reading speed and "Yoruldum, burada bitirelim" stand under the notepad, on the
+ * stage. Closing, the camera moves out and she lowers it again (the end of her clip).
  *
- * `still` (reduced motion, a weak device, clips off or broken): the same close-up at once, with a short fade.
- * A tap during the motion skips it; once arrived, a tap beside the page or Escape closes it.
+ * Everything follows the clip's own clock, and only while her notepad clip is the picture on screen: until
+ * it has painted (it may still be loading, or the clip before it may still show) nothing is written and
+ * the camera waits, so the summary is never seen over her writing pose (round 3, the floating card); a
+ * clip that does not paint in time hands over to `onStall` (the view then shows the still).
+ *
+ * `still` (reduced motion, a weak device, clips off or broken): the same close-up at once, with a short fade,
+ * once her still of the held pose is the picture. A tap during the motion skips it; once arrived, a tap
+ * beside the page or Escape closes it.
  */
 export function Notepad({
   mode,
@@ -24,6 +32,8 @@ export function Notepad({
   labelledBy,
   onClose,
   onHidden,
+  onStall,
+  tools,
   children,
 }: {
   mode: PadMode;
@@ -39,12 +49,17 @@ export function Notepad({
   onClose: () => void;
   /** The way down has ended: the view takes her figure back. */
   onHidden: () => void;
+  /** Her clip did not come on screen in time: the view shows her still instead. */
+  onStall?: () => void;
+  /** The reading speed and "Yoruldum, burada bitirelim": under the notepad, on the stage. */
+  tools?: ReactNode;
   children: ReactNode;
 }) {
   const paper = useRef<HTMLDivElement>(null);
-  const cb = useRef({ onClose, onHidden });
+  const toolsRef = useRef<HTMLDivElement>(null);
+  const cb = useRef({ onClose, onHidden, onStall });
   useEffect(() => {
-    cb.current = { onClose, onHidden };
+    cb.current = { onClose, onHidden, onStall };
   });
   /** The scene's clock, shared with the tap handler: skipping moves it on. */
   const clock = useRef({ arrived: false, skip: () => undefined as void });
@@ -55,6 +70,17 @@ export function Notepad({
     if (!root || !sheet) return;
     const figure = () => root.querySelector<HTMLElement>(".sg-viva:not(.sg-rest)");
     const video = () => figure()?.querySelector<HTMLVideoElement>(`video[data-src="${clip}"]`) ?? null;
+    /** Her clip has been the picture at least once (a seek's short gap later is no stall, and no blank page). */
+    let came = false;
+    /** Her notepad (the clip, or the still of the held pose) is the picture on screen now. */
+    const onScreen = (v: HTMLVideoElement | null) => {
+      if (mode === "still") {
+        const img = figure()?.querySelector<HTMLImageElement>("img.is-on");
+        return !!img && img.complete && img.naturalWidth > 0 && img.getAttribute("src") === page.still;
+      }
+      // Painted once, it stays the picture through a seek (the video keeps its last frame meanwhile).
+      return !!v && (v.readyState >= 2 || came) && v.classList.contains("is-on") && !v.classList.contains("is-under");
+    };
     const start = mode === "hide" ? page.back[0] : from;
     const end = mode === "hide" ? page.back[1] : hold;
     const speed = mode === "hide" ? rate.hide : rate.show;
@@ -64,44 +90,63 @@ export function Notepad({
     /** The clip's last time once seen: a seek or a short stall holds the scene there, never the wall clock. */
     let at0 = start;
     let hidden = false;
+    let stalled = false;
+    /** A tap before her clip was on screen: it skips as soon as it is. */
+    let wantSkip = false;
     let raf = 0;
     const last = { fig: "", sheet: "", box: "", ink: "" };
-    clock.current.arrived = mode === "still";
+    clock.current.arrived = false;
+    const seek = (v: HTMLVideoElement, to: number) => {
+      try {
+        v.currentTime = to;
+      } catch {
+        // not seekable yet: the clip's own clock moves on instead
+      }
+      seen = true;
+      at0 = to;
+    };
     clock.current.skip = () => {
       const v = video();
       const to = mode === "hide" ? end : arrivedAt(page);
-      if (v && v.readyState >= 1) {
-        try {
-          v.currentTime = to;
-        } catch {
-          // not seekable yet: the wall clock below moves on instead
-        }
-        seen = true;
-        at0 = to;
-      }
+      if (mode === "still") return;
+      if (v && onScreen(v)) seek(v, to);
+      else wantSkip = true;
       offset = Math.max(offset, (to - start) / speed - (performance.now() - t0) / 1000);
     };
 
     const tick = (now: number) => {
       const el = figure();
-      // The clip's own time; until the clip has been moved to the start, the wall clock stands in.
+      const v = mode === "still" ? null : video();
+      const vis = onScreen(v);
+      if (vis) came = true;
+      // The wall clock stands in only on the way down (the clip was on screen already) and for a clip that never comes back.
       const wall = Math.min(end, start + ((now - t0) / 1000 + offset) * speed);
-      const v = video();
-      let t = wall;
-      if (mode !== "still" && v) {
-        if (v.readyState >= 2 && !seen && v.currentTime >= start - 0.05 && v.currentTime <= start + 0.7) seen = true;
-        if (seen) {
-          if (v.readyState >= 2) at0 = v.currentTime;
-          t = at0;
+      let t = mode === "show" ? start : wall;
+      if (mode !== "still" && v && vis) {
+        if (wantSkip) {
+          wantSkip = false;
+          seek(v, mode === "hide" ? end : arrivedAt(page));
         }
+        if (!seen && v.currentTime >= start - 0.05 && v.currentTime <= start + 0.7) seen = true;
+        if (seen) at0 = v.currentTime;
+        t = seen ? at0 : mode === "show" ? start : wall;
         // She holds it still: never on into the way down at the end of the file.
         if (mode === "show" && t >= hold && !v.paused) v.pause();
+      }
+      // Her clip not on screen in time: the still stands in (the view switches to it).
+      if (mode === "show" && !came && !stalled && now - t0 > 3000) {
+        stalled = true;
+        cb.current.onStall?.();
       }
       // A clip that never comes back: the way down ends by the clock, a little after it would have.
       const late = mode === "hide" && now - t0 > (((end - start) / speed) + 2.5) * 1000;
       const at = padAt(mode, page, t);
+      // Nothing is written on a page that is not on screen (the still's own fade, a missing still: after 1.5 s).
+      const shown = vis || (mode === "still" && now - t0 > 1500);
+      const ink = shown ? at.ink : 0;
       const view = { w: root.clientWidth, h: root.clientHeight };
-      const target = pageTarget(view, page);
+      const reserve = toolsRef.current?.offsetHeight ? toolsRef.current.offsetHeight + (view.w < 600 ? 8 : 16) : 0;
+      const target = pageTarget(view, page, reserve);
       const box = `${target.x.toFixed(1)},${target.y.toFixed(1)},${target.w.toFixed(1)},${target.h.toFixed(1)}`;
       if (box !== last.box) {
         last.box = box;
@@ -121,16 +166,17 @@ export function Notepad({
           sheet.style.transform = cam.sheet;
         }
       }
-      const ink = at.ink.toFixed(3);
-      if (ink !== last.ink) {
-        last.ink = ink;
-        sheet.style.opacity = ink;
+      const inkS = ink.toFixed(3);
+      if (inkS !== last.ink) {
+        last.ink = inkS;
+        sheet.style.opacity = inkS;
       }
-      sheet.dataset.ink = at.ink >= 1 ? "on" : at.ink > 0 ? "coming" : "off";
-      if (mode === "show" && at.camera >= 1 && !clock.current.arrived) {
+      sheet.dataset.ink = ink >= 1 ? "on" : ink > 0 ? "coming" : "off";
+      if (mode !== "hide" && shown && at.camera >= 1 && ink >= 1 && !clock.current.arrived) {
         clock.current.arrived = true;
         sheet.dataset.arrived = "";
         root.dataset.padHold = "";
+        if (toolsRef.current) toolsRef.current.dataset.on = "";
         sheet.querySelector<HTMLElement>(".sg-x")?.focus({ preventScroll: true });
       }
       if (mode === "hide" && !hidden && (t >= end - 0.06 || v?.ended || late)) {
@@ -142,11 +188,9 @@ export function Notepad({
       raf = requestAnimationFrame(tick);
     };
     // She holds it still: the sharper picture of the held pose is laid over her figure (never while she moves).
-    if (mode === "hide") delete root.dataset.padHold;
-    if (mode === "still") {
-      root.dataset.padHold = "";
-      sheet.dataset.arrived = "";
-      sheet.querySelector<HTMLElement>(".sg-x")?.focus({ preventScroll: true });
+    if (mode === "hide") {
+      delete root.dataset.padHold;
+      if (toolsRef.current) delete toolsRef.current.dataset.on;
     }
     // The first frame now (no blank frame before the page is placed); it schedules the next itself.
     tick(performance.now());
@@ -183,8 +227,15 @@ export function Notepad({
   return (
     <>
       <div className="sg-note-scrim" data-testid="notepad-skip" aria-hidden="true" onPointerDown={tap} />
-      <div ref={paper} className="sg-note" role="dialog" aria-modal="true" aria-labelledby={labelledBy} data-mode={mode} data-ink="off">
-        <div className="sg-note__page">{children}</div>
+      <div className="sg-note-dlg" role="dialog" aria-modal="true" aria-labelledby={labelledBy}>
+        <div ref={paper} className="sg-note" data-mode={mode} data-ink="off">
+          <div className="sg-note__page">{children}</div>
+        </div>
+        {tools ? (
+          <div ref={toolsRef} className="sg-note-tools" data-mode={mode}>
+            {tools}
+          </div>
+        ) : null}
       </div>
     </>
   );

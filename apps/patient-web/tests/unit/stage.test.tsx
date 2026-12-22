@@ -480,8 +480,13 @@ describe("journey, summary and history", () => {
     // Done stations carry the Önvizit mark; the current one is marked as the step.
     expect(document.querySelector('.is-done .g [data-mark="onvizit"]')).not.toBeNull();
     expect(screen.getByRole("button", { name: /İlaçlarınız/ })).toHaveAttribute("aria-current", "step");
-    // The unsigned words stay off unless the setting is on.
-    expect(document.querySelector(".sg-gaps")).toBeNull();
+    // What is missing shows in every mode, under the section rows, in signed words with its reason (round 3);
+    // the unsigned words stay off unless the setting is on.
+    expect(screen.getByRole("heading", { name: `${tr.collected.status.skipped} (1)` })).toBeInTheDocument();
+    expect(document.querySelector('.sg-gaps [data-row="skipped"]')).toHaveTextContent(`Ateş${tr.collected.status.skipped}`);
+    expect(document.querySelector(".sg-tocome, .sg-then, .sg-proxy")).toBeNull();
+    // The way to the answers, labelled as what it does (signed "Yanıtlarınız").
+    expect(document.querySelector(".sg-answers")).toHaveTextContent(tr.finish.answersTitle);
     await userEvent.click(screen.getByRole("button", { name: /Ana şikâyet.*Baş ağrısı.*Düzelt/ }));
     expect(fixed).toEqual(["a1"]);
     // A row that cannot be reopened is not a dead button with a pencil.
@@ -520,7 +525,10 @@ describe("journey, summary and history", () => {
     });
     const sheet = padSheetOf(moved);
     expect(sheet.sections.map((x) => x.state)).toEqual(["done", "open", "cur", "next"]);
-    expect(sheet.sections[1]).toMatchObject({ skipped: 1, check: 1, upcoming: [] });
+    expect(sheet.sections[1]).toMatchObject({ skipped: 1, check: 1, upcoming: [], told: 1 });
+    // Round 3: the journey capsule names the same section as asked now (it said "Ağrınız" over the aspirin question).
+    expect(journeyOf(moved).map((x) => x.state)).toEqual(["done", "next", "cur", "next"]);
+    expect(journeyOf(moved).find((x) => x.state === "cur")?.title).toBe("İlaçlarınız");
     // Without a question on screen (the check of what was told): the first section with something to check.
     const checking = structuredClone(moved);
     checking.sections[2]!.items[1]!.status = "upcoming";
@@ -536,7 +544,8 @@ describe("journey, summary and history", () => {
     expect(screen.getByRole("button", { name: /İlaçlarınız/ })).toHaveAttribute("aria-current", "step");
     expect(document.querySelector('[data-detail="m"] [data-row="asking"]')).toHaveTextContent("Aspirin dozu");
     // The section passed over says what is missing (signed words), and what the patient told is there, to check.
-    expect(document.querySelector('[data-section="p"]')).toHaveTextContent(`Ağrınız${st.to_check}0/2`);
+    // Round 3: what was told and waits to be checked counts as answered, and is named beside the count.
+    expect(document.querySelector('[data-section="p"]')).toHaveTextContent(`Ağrınız${st.to_check} (1)${st.skipped} (1)1/2`);
     expect(document.querySelector('[data-detail="p"] [data-row="check"]')).toHaveTextContent(`Göğüs ağrısıEvet${st.to_check}`);
     expect(document.querySelector('[data-detail="p"]')).not.toHaveTextContent(/Sırada/);
     // The bar marks the section asked now (blue) and the one with gaps.

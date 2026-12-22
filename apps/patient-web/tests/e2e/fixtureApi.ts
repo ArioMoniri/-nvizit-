@@ -590,7 +590,16 @@ export function collectedFor(current: StateName, s: Json, skipped: readonly stri
   const step = current === "question_1" ? 1 : current === "question_2" ? 2 : current === "question_3" ? 3 : current === "confirm" ? 4 : 0;
   const ar = s.language === "ar";
   // A paediatric visit: the signed child pack's titles (common_cocuk: "Çocuğunuzun şikâyeti", "شكوى طفلكم").
-  const kid: Record<string, [string, string]> = { complaint: ["Çocuğunuzun şikâyeti", "شكوى طفلكم"], medications: ["İlaçları ve alerjileri", "الأدوية والحساسية"], history: ["Çocuğunuzun sağlık bilgileri", "معلومات طفلكم الصحية"] };
+  // The child pack has no adult "Ağrınız" section (round 3: "Ağrınız" / "الألم لديكم" read as the mother's
+  // own pain): its place is taken by the signed paediatri ear module ("Kulak ağrısı", "ألم الأذن"), with
+  // its signed labels, and the child's complaint in a parent's words.
+  const kid: Record<string, [string, string]> = { complaint: ["Çocuğunuzun şikâyeti", "شكوى طفلكم"], pain: ["Kulak ağrısı", "ألم الأذن"], medications: ["İlaçları ve alerjileri", "الأدوية والحساسية"], history: ["Çocuğunuzun sağlık bilgileri", "معلومات طفلكم الصحية"] };
+  const kidRows: Record<string, { label: [string, string]; value?: [string, string] }> = {
+    chief_complaint: { label: ["Ana şikâyet", "الشكوى الرئيسية"], value: ["İki gündür kulağı ağrıyor, geceleri uyanıyor", "أذنه تؤلمه منذ يومين، ويستيقظ في الليل"] },
+    chest_pain: { label: ["Kulak ağrısı", "ألم الأذن"] },
+    exertional: { label: ["Kulak akıntısı", "إفرازات من الأذن"] },
+    pain_score: { label: ["Hangi kulak", "الأذن المصابة"] },
+  };
   type Row = { item_id: string; label_tr: string; value_tr: string | null; chips?: string[]; at: number; told?: boolean; ar: { label: string; value?: string; chips?: string[] } };
   const sections: { section_id: string; title_tr: string; title_ar: string; rows: Row[] }[] = [
     {
@@ -598,7 +607,7 @@ export function collectedFor(current: StateName, s: Json, skipped: readonly stri
       title_tr: "Şikâyetiniz",
       title_ar: "شكواكم",
       rows: [
-        { item_id: "chief_complaint", label_tr: "Ana şikâyet", value_tr: "Göğsümde baskı var, merdiven çıkınca artıyor", at: 1, ar: { label: "الشكوى الرئيسية" } },
+        { item_id: "chief_complaint", label_tr: "Ana şikâyet", value_tr: "Göğsümde baskı var, merdiven çıkınca artıyor", at: 1, ar: { label: "الشكوى الرئيسية", value: "أشعر بضغط في صدري، ويزداد عندما أصعد الدرج" } },
         { item_id: "onset", label_tr: "Başlangıç zamanı", value_tr: "2 gün önce", at: 1, ar: { label: "وقت البدء", value: "قبل يومين" } },
         { item_id: "cp_radiation_arm", label_tr: "Kola yayılan ağrı", value_tr: "Hayır", at: 2, ar: { label: "ألم يمتد إلى الذراع", value: "لا" } },
       ],
@@ -639,9 +648,11 @@ export function collectedFor(current: StateName, s: Json, skipped: readonly stri
   const out = sections.map((sec) => {
     const items = sec.rows.map((r) => {
       const status = r.item_id === asking ? "asking" : skipped.includes(r.item_id) ? "skipped" : r.told && step >= 1 ? "to_check" : r.at <= step && !r.told ? "done" : "upcoming";
-      const value = ar ? (r.ar.value ?? r.value_tr) : r.value_tr;
+      const k = child ? kidRows[r.item_id] : undefined;
+      const value = k?.value ? k.value[ar ? 1 : 0] : ar ? (r.ar.value ?? r.value_tr) : r.value_tr;
       const chips = ar ? (r.ar.chips ?? r.chips) : r.chips;
-      return { item_id: r.item_id, label_tr: ar ? r.ar.label : r.label_tr, value_tr: status === "done" || status === "to_check" ? value : null, status, chips: status === "done" ? (chips ?? []) : [] };
+      const label = k ? k.label[ar ? 1 : 0] : ar ? r.ar.label : r.label_tr;
+      return { item_id: r.item_id, label_tr: label, value_tr: status === "done" || status === "to_check" ? value : null, status, chips: status === "done" ? (chips ?? []) : [] };
     });
     const d = items.filter((i) => i.status === "done").length;
     done += d;

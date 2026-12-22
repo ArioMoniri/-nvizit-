@@ -110,18 +110,36 @@ export function SheetHead({ title, sub, note, onClose }: { title: string; sub?: 
 /** The class of a section's state (`open` is not `is-open`, which the plain sheet's journey uses). */
 const stateClass = (state: PadState) => (state === "open" ? "is-gap" : `is-${state}`);
 
+/** One status chip per state, one colour each, wherever it shows (the rows, the missing box, the answers). */
+type Chip = "done" | "check" | "asking" | "skipped" | "next";
+
 /**
- * The summary as Viva's notepad (RB-62, round 2). Three parts, so the end of the visit is never below the
- * fold: the head (title, time left, close), then what scrolls, then the tools (reading speed, "Yoruldum,
- * burada bitirelim"), which stay in place. What scrolls starts with how far the visit is (one bar, a
- * segment per section, the one asked now in blue, and the signed "6/12 tamamlandı") and one compact row
- * per section with its state and count, so every section is seen at once; a tap on a row goes to its
- * part. Then each section's part: what the patient told, in their own words (label small, answer large, a
- * pencil when it can be reopened; a corrected answer shows the old value struck), what was told and is
- * still to check, what is being asked now, what was skipped, what is no longer needed, and the next rows
- * to come. A cue at the foot says there is more below. With `words` (the unsigned RB-62 words, off by
- * default): the missing rows gathered at the top, what follows a skip, the told rows' own note, the tag of a
- * section passed over, and who answers when it is not the patient.
+ * Where an element sits in the scroller's content (layout offsets: right while the notepad is still scaled
+ * on its way up, where screen boxes are not).
+ */
+const topIn = (el: HTMLElement, to: HTMLElement) => {
+  let y = 0;
+  let n: HTMLElement | null = to;
+  while (n && n !== el) {
+    y += n.offsetTop;
+    n = n.offsetParent as HTMLElement | null;
+  }
+  return n === el ? y : to.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop;
+};
+
+/**
+ * The summary as Viva's notepad (RB-62, round 3). The head (title, time left, who answers, close) and how
+ * far the visit is (one bar, a segment per section, the one asked now in blue; the signed "6/12
+ * tamamlandı"; and, when something is missing, a chip that goes to it) stay in place. What scrolls: one
+ * row per section with its state and its count of rows answered (rows told and still to check count as
+ * answered and are named beside it: "2/3", "Kontrol edilecek (2)"), then the box of what is still missing
+ * (each row with its reason: Atlandı, Kontrol edilecek) in every mode, then the patient's answers by
+ * section (each section's name pinned while its answers scroll, so no answer is seen without its
+ * question), what is asked now and what is still to come. Under what scrolls, in a row of its own, a
+ * button goes to the answers ("Yanıtlarınız ↓") and then on, a field at a time. The tools (reading speed,
+ * "Yoruldum, burada bitirelim") come after, or, on her notepad, under it on the stage (stage/Notepad.tsx).
+ * With `words` (the unsigned RB-62 words, off by default): the box's own heading, what follows a skip,
+ * the told rows' own note, the answers button's own words, and who answers when it is not the patient.
  */
 export function SummaryBody({
   sheet,
@@ -148,25 +166,80 @@ export function SummaryBody({
   const live = t.collectedLive;
   const st = t.collected.status;
   const scroller = useRef<HTMLDivElement>(null);
-  const [more, setMore] = useState(false);
+  /** Where the scroll is: something above (the top fades), more below, and the answers still below the fold. */
+  const [at, setAt] = useState({ top: false, more: false, answersBelow: false });
   useEffect(() => {
     const el = scroller.current;
     if (!el) return;
-    const check = () => setMore(el.scrollHeight - el.scrollTop - el.clientHeight > 6);
+    const check = () => {
+      const h = el.querySelector<HTMLElement>(".sg-answers");
+      const next = {
+        top: el.scrollTop > 2,
+        more: el.scrollHeight - el.scrollTop - el.clientHeight > 6,
+        answersBelow: !!h && topIn(el, h) - el.scrollTop > el.clientHeight - 8,
+      };
+      setAt((p) => (p.top === next.top && p.more === next.more && p.answersBelow === next.answersBelow ? p : next));
+    };
+    /**
+     * Where the scroll comes to rest, nothing is cut at the top: a row, the missing box or an answer that
+     * straddles the top edge (or the section name pinned over its answers) is brought down whole, so no
+     * answer is ever seen without its question (round 3: an orphaned "Evet" under the pinned name).
+     */
+    let idle = 0;
+    const settle = () => {
+      window.clearTimeout(idle);
+      const top = el.scrollTop;
+      if (top <= 0) return;
+      for (const f of el.querySelectorAll<HTMLElement>(".sg-index > li, .sg-gaps li, .sg-answers, .sg-part li, .sg-part .sg-miss")) {
+        const head = f.closest(".sg-part")?.querySelector<HTMLElement>(".sg-part__h");
+        const pin = head ? head.offsetHeight : 0;
+        const y = topIn(el, f);
+        if (y < top + pin - 1 && y + f.offsetHeight > top + pin + 1) {
+          el.scrollTo?.({ top: Math.max(0, y - pin), behavior: "smooth" });
+          return;
+        }
+      }
+    };
+    const onScroll = () => {
+      check();
+      window.clearTimeout(idle);
+      idle = window.setTimeout(settle, 160);
+    };
     check();
-    el.addEventListener("scroll", check, { passive: true });
+    el.addEventListener("scroll", onScroll, { passive: true });
+    el.addEventListener("scrollend", settle);
     const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(check);
     ro?.observe(el);
     return () => {
-      el.removeEventListener("scroll", check);
+      window.clearTimeout(idle);
+      el.removeEventListener("scroll", onScroll);
+      el.removeEventListener("scrollend", settle);
       ro?.disconnect();
     };
   }, [sheet]);
-  const jump = (id: string) => {
+  const scrollTo = (to: HTMLElement | null | undefined, pin = 0) => {
     const el = scroller.current;
-    const to = el?.querySelector<HTMLElement>(`[data-detail="${id}"]`);
     if (!el || !to) return;
-    el.scrollTo?.({ top: Math.max(0, to.offsetTop - el.offsetTop - 4), behavior: "smooth" });
+    el.scrollTo?.({ top: Math.max(0, topIn(el, to) - pin), behavior: "smooth" });
+  };
+  const jump = (id: string) => scrollTo(scroller.current?.querySelector<HTMLElement>(`[data-detail="${id}"]`));
+  /** On, a field at a time: the first field not wholly in view, under the section name pinned over it. */
+  const onward = () => {
+    const el = scroller.current;
+    if (!el) return;
+    if (at.answersBelow) {
+      scrollTo(el.querySelector<HTMLElement>(".sg-answers"));
+      return;
+    }
+    const bottom = el.scrollTop + el.clientHeight;
+    const fields = [...el.querySelectorAll<HTMLElement>(".sg-part li, .sg-part .sg-miss, .sg-part")];
+    const next = fields.find((f) => topIn(el, f) + f.offsetHeight > bottom - 2 && topIn(el, f) > el.scrollTop + 4);
+    if (!next) {
+      el.scrollTo?.({ top: el.scrollHeight, behavior: "smooth" });
+      return;
+    }
+    const head = next.closest(".sg-part")?.querySelector<HTMLElement>(".sg-part__h");
+    scrollTo(next, next.classList.contains("sg-part") || !head ? 0 : head.offsetHeight);
   };
   const valueOf = (it: CollectedItem) => itemValue(it, t, lang) || st[it.status === "to_check" ? "to_check" : "done"];
   const told = (it: CollectedItem, kind: PadKind, n: number) => {
@@ -221,54 +294,90 @@ export function SummaryBody({
         {sec.more > 0 ? ` ${live.more(sec.more)}` : ""}
       </p>
     ) : null;
-  const tagOf = (sec: PadSection) =>
-    sec.state === "done" ? st.done : sec.state === "cur" ? st.asking : sec.state === "next" ? st.upcoming : words ? words.open : sec.check > 0 ? st.to_check : st.skipped;
+  /** A section's chips, always on the line under its name: its state, and what is missing in it with a count. */
+  const chipsOf = (sec: PadSection): [Chip, string][] => [
+    ...(sec.state === "done" ? [["done", st.done] as [Chip, string]] : []),
+    ...(sec.state === "cur" ? [["asking", st.asking] as [Chip, string]] : []),
+    ...(sec.check > 0 ? [["check", `${st.to_check} (${sec.check})`] as [Chip, string]] : []),
+    ...(sec.skipped > 0 ? [["skipped", `${st.skipped} (${sec.skipped})`] as [Chip, string]] : []),
+    ...(sec.state === "next" ? [["next", st.upcoming] as [Chip, string]] : []),
+  ];
+  const gapKinds = [...new Set(sheet.gaps.map((g) => (g.status === "skipped" ? st.skipped : st.to_check)))];
+  const gapsTitle = words ? words.gaps(sheet.gaps.length) : `${gapKinds.join(" · ")} (${sheet.gaps.length})`;
   const firstNext = sheet.sections.findIndex((x) => x.state === "next");
+  const answers = words ? words.answers : t.finish.answersTitle;
   return (
     <>
       <SheetHead title={s.title} sub={sub} note={words && proxy ? words.proxy[proxy] : null} onClose={onClose} />
-      <div className="sg-scroll" ref={scroller}>
-        {sheet.sections.length ? (
-          <div className="sg-prog">
-            <div className="sg-prog__bar" aria-hidden="true">
-              {sheet.sections.map((sec) => (
-                <i key={sec.id} className={stateClass(sec.state)} style={{ "--n": Math.max(1, sec.total), "--f": sec.total ? sec.done / sec.total : 0 } as CSSProperties} />
-              ))}
-            </div>
-            <p>{t.collected.progress(sheet.done, sheet.total)}</p>
+      {/* How far the visit is stays in place while the rest scrolls. */}
+      {sheet.sections.length ? (
+        <div className="sg-prog">
+          <div className="sg-prog__bar" aria-hidden="true">
+            {sheet.sections.map((sec) => (
+              <i key={sec.id} className={stateClass(sec.state)} style={{ "--n": Math.max(1, sec.total), "--f": sec.total ? sec.done / sec.total : 0 } as CSSProperties} />
+            ))}
           </div>
-        ) : (
-          <p className="sg-miss">{t.collected.empty}</p>
-        )}
-        {/* Every section at once, one compact row each: where the visit is, at a glance. */}
+          <div className="sg-prog__n">
+            <p>{t.collected.progress(sheet.done, sheet.total)}</p>
+            {sheet.gaps.length ? (
+              <button type="button" className="sg-gapchip" onClick={() => scrollTo(scroller.current?.querySelector<HTMLElement>(".sg-gaps"))}>
+                <i aria-hidden="true">!</i>
+                {/* With the signed words only, the count (the box below says what it holds); else its heading. */}
+                {words ? (
+                  <span>{gapsTitle}</span>
+                ) : (
+                  <>
+                    <span aria-hidden="true">{sheet.gaps.length}</span>
+                    <span className="sg-sr">{gapsTitle}</span>
+                  </>
+                )}
+                <Ico name="up" className="sg-ico dn" />
+              </button>
+            ) : null}
+          </div>
+        </div>
+      ) : (
+        <p className="sg-miss">{t.collected.empty}</p>
+      )}
+      <div className="sg-scroll" ref={scroller} data-top={at.top ? "" : undefined} data-more={at.more ? "" : undefined}>
+        {/* Every section at once, one row each: where the visit is, at a glance. */}
         <ol className="sg-path sg-index">
           {sheet.sections.map((sec) => (
             <li key={sec.id} className={stateClass(sec.state)} data-section={sec.id} data-state={sec.state}>
               <button type="button" className="sg-st" aria-current={sec.state === "cur" ? "step" : undefined} onClick={() => jump(sec.id)}>
-                <span className="g" style={{ "--f": sec.total ? sec.done / sec.total : 0 } as CSSProperties}>
+                <span className="g" style={{ "--f": sec.total ? sec.told / sec.total : 0 } as CSSProperties}>
                   {sec.state === "done" ? <Tick className="" color={INK} /> : null}
                 </span>
                 <span className="nm">
                   <span className="t">{sec.title}</span>
-                  <em className="sg-tag">{tagOf(sec)}</em>
+                  <span className="sg-chips">
+                    {chipsOf(sec).map(([kind, text]) => (
+                      <em key={kind} className={`sg-tag is-${kind}`}>
+                        {text}
+                      </em>
+                    ))}
+                  </span>
                 </span>
-                <span className="ct">{`${sec.done}/${sec.total}`}</span>
+                <span className="ct">{`${sec.told}/${sec.total}`}</span>
               </button>
             </li>
           ))}
         </ol>
-        {words && sheet.gaps.length ? (
+        {/* What is still missing, in every mode, under the section rows: each row with its reason. */}
+        {sheet.gaps.length ? (
           <section className="sg-gaps" aria-labelledby="sg-gaps-h">
-            <h3 id="sg-gaps-h">{words.gaps(sheet.gaps.length)}</h3>
+            <h3 id="sg-gaps-h">{gapsTitle}</h3>
             <ul>
               {sheet.gaps.map((it) => (
                 <li key={it.item_id} data-row={it.status}>
-                  {it.label_tr} · {it.status === "skipped" ? st.skipped : st.to_check}
+                  <span className="lb">{it.label_tr}</span>
+                  <em className={`sg-tag ${it.status === "skipped" ? "is-skipped" : "is-check"}`}>{it.status === "skipped" ? st.skipped : st.to_check}</em>
                 </li>
               ))}
             </ul>
           </section>
         ) : null}
+        <h3 className="sg-answers">{answers}</h3>
         {/* Each section's part: what was told, asked now, skipped, still to check, and what is to come. */}
         {sheet.sections.map((sec, n) =>
           sec.rows.length || sec.upcoming.length ? (
@@ -300,19 +409,13 @@ export function SummaryBody({
           ) : null,
         )}
       </div>
-      {/* More below: a quiet cue at the foot of what scrolls (a tap moves it on); gone at the end. */}
-      <span
-        className="sg-more"
-        aria-hidden="true"
-        data-on={more ? "" : undefined}
-        onPointerDown={(e) => {
-          e.stopPropagation();
-          const el = scroller.current;
-          el?.scrollBy?.({ top: el.clientHeight * 0.7, behavior: "smooth" });
-        }}
-      >
-        <Ico name="up" />
-      </span>
+      {/* A row of its own under what scrolls (it never covers a row): to the answers, then on; gone at the end. */}
+      <div className="sg-onward">
+        <button type="button" className="sg-more" data-on={at.more ? "" : undefined} tabIndex={at.more ? 0 : -1} aria-hidden={at.more ? undefined : true} onPointerDown={(e) => e.stopPropagation()} onClick={onward}>
+          {at.answersBelow ? <span>{answers}</span> : <span className="sg-sr">{answers}</span>}
+          <Ico name="up" />
+        </button>
+      </div>
       {tools ? <div className="sg-tools">{tools}</div> : null}
     </>
   );

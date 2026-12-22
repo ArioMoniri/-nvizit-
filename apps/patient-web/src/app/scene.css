@@ -438,17 +438,19 @@
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
-/* the page: it multiplies into her clip, so the paper's shading and her fingers stay as they are. The type
-   follows the page's width: about 15px on a phone, 23px on a tablet, 34px on the portrait kiosk (labels
-   28px and more there: read standing, at arm's length). */
+.sg-note-dlg {
+  display: contents;
+}
+/* the page: it multiplies into her clip, so the paper's shading and her fingers stay as they are. Round 3:
+   the page is as large as her framing allows (her eyes in the picture, the clip never past 1.35 times its
+   own resolution), so the type follows the page's width: 14px on a phone, about 18px on a tablet or a
+   portrait kiosk; what does not fit scrolls. */
 .sg-note {
   position: absolute;
   z-index: 7;
   transform-origin: 0 0;
   mix-blend-mode: multiply;
   container-type: inline-size;
-  font-size: clamp(15px, 4cqi, 34px);
-  line-height: 1.3;
   color: var(--ink);
   opacity: 0;
   pointer-events: none;
@@ -456,27 +458,40 @@
 .sg-note[data-arrived] {
   pointer-events: auto;
 }
-/* written inside the page's margins; nothing where her fingers hold it (left and right, physical sides).
-   Three parts: the head and the tools stay in place, the middle scrolls. */
+/* written inside the page's margins; nothing where her fingers hold it (measured on her held pose: the left
+   fingers reach 6% into the page, the right ones 9%; physical sides, the same in Arabic). The head and how
+   far the visit is stay in place, the middle scrolls, a row under it moves on. */
 .sg-note__page {
   position: absolute;
-  top: calc(var(--th, 0px) * 0.045);
-  bottom: calc(var(--th, 0px) * 0.03);
-  left: calc(var(--tw, 0px) * 0.11);
-  right: calc(var(--tw, 0px) * 0.16);
+  top: calc(var(--th, 0px) * 0.04);
+  bottom: calc(var(--th, 0px) * 0.05);
+  left: calc(var(--tw, 0px) * 0.075);
+  right: calc(var(--tw, 0px) * 0.105);
   display: flex;
   flex-direction: column;
-  padding: 0.35em 0.15em 0;
+  padding: 0.3em 0 0;
+  /* the page's own width (the .sg-note container), not the screen's */
+  font-size: clamp(13px, 5.9cqi, 30px);
+  line-height: 1.28;
 }
 .sg-note .sg-scroll {
+  --ft: 0px;
+  --fb: 0px;
+  position: relative;
   flex: 1;
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: none;
-  padding-bottom: 1.6em;
-  -webkit-mask: linear-gradient(#000, #000 calc(100% - 1.6em), transparent);
-  mask: linear-gradient(#000, #000 calc(100% - 1.6em), transparent);
+  /* fades at the edges that have more beyond them, so nothing is cut mid-line without a cue */
+  -webkit-mask: linear-gradient(transparent, #000 var(--ft), #000 calc(100% - var(--fb)), transparent);
+  mask: linear-gradient(transparent, #000 var(--ft), #000 calc(100% - var(--fb)), transparent);
+}
+.sg-note .sg-scroll[data-top] {
+  --ft: 0.3em;
+}
+.sg-note .sg-scroll[data-more] {
+  --fb: 1.2em;
 }
 .sg-note .sg-scroll::-webkit-scrollbar {
   display: none;
@@ -485,45 +500,67 @@
   flex: none;
   display: flex;
   align-items: flex-start;
-  gap: 0.6em;
-  margin-bottom: 0.55em;
+  gap: 0.5em;
+  margin-bottom: 0.45em;
 }
 .sg-note header div {
   flex: 1;
   min-width: 0;
 }
 .sg-note h2 {
-  font: 700 1.42em/1.12 "Inter Stage", Inter, sans-serif;
+  font: 700 1.14em/1.15 "Inter Stage", Inter, sans-serif;
   letter-spacing: -0.02em;
 }
 .sg-note header p {
   color: var(--ink-2);
-  font-size: 0.86em;
-  margin-top: 0.25em;
+  font-size: max(11.5px, 0.8em);
+  line-height: 1.25;
+  margin-top: 0.15em;
 }
 /* the close button sits inside the page, whole (never cut by what scrolls) */
 .sg-note .sg-x {
-  width: max(48px, 2.2em);
-  height: max(48px, 2.2em);
-  margin: 0;
+  flex: none;
+  width: max(40px, 1.9em);
+  height: max(40px, 1.9em);
+  margin: -0.15em 0 0;
 }
 .sg-note .sg-x svg {
   width: 52%;
   height: 52%;
 }
+.sg-note .sg-prog {
+  flex: none;
+  margin: 0 0 0.3em;
+}
+.sg-note .sg-prog__bar {
+  height: 0.36em;
+}
 .sg-note .sg-st {
-  min-height: max(44px, 1.95em);
-  gap: 0.55em;
+  min-height: 0;
+  gap: 0.45em;
   font-size: 1em;
 }
+.sg-note .sg-index .sg-st {
+  padding: 0.22em 0.3em;
+}
+.sg-note .sg-index .nm .t {
+  font-size: 0.95em;
+}
 .sg-note .sg-st .g {
-  width: 1.15em;
-  height: 1.15em;
+  width: 1.1em;
+  height: 1.1em;
+}
+.sg-note .is-cur > .sg-st .g {
+  box-shadow: inset 0 0 0 0.14em var(--sg-accent);
+}
+.sg-note .is-cur > .sg-st .g::after {
+  width: 0.42em;
+  height: 0.42em;
 }
 .sg-note .sg-it {
-  min-height: 2.1em;
+  min-height: 2em;
   padding: 0.25em 0;
-  gap: 0.5em;
+  gap: 0.45em;
 }
 .sg-note .sg-it small,
 .sg-note .sg-it em,
@@ -532,7 +569,7 @@
 .sg-note .sg-st .ct,
 .sg-note .sg-prog p,
 .sg-note .sg-part__h {
-  font-size: 0.84em;
+  font-size: max(11.5px, 0.84em);
 }
 .sg-note .sg-it .v {
   font-size: 1em;
@@ -542,41 +579,49 @@
   height: 1.05em;
 }
 .sg-note .sg-tag {
-  font-size: 0.7em;
+  font-size: max(10.5px, 0.7em);
 }
 .sg-note .sg-part {
   padding-inline-start: 0;
 }
-/* more below: a quiet chevron at the foot of what scrolls */
-.sg-more {
+/* the row under what scrolls: to the answers, then on (its own row: it never covers one of the rows) */
+.sg-onward {
   display: none;
 }
-.sg-note .sg-more {
+.sg-note .sg-onward {
   flex: none;
-  display: grid;
-  place-items: center;
-  align-self: flex-end;
-  width: 2.2em;
-  height: 1.5em;
-  margin-top: -1.55em;
-  margin-bottom: 0.05em;
+  display: flex;
+  justify-content: flex-end;
+  min-height: max(38px, 1.8em);
+  align-items: center;
+}
+.sg-note .sg-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35em;
+  min-height: max(36px, 1.7em);
+  min-width: max(44px, 2.2em);
+  justify-content: center;
+  padding: 0 0.65em;
   border-radius: 1em;
-  background: rgba(29, 29, 31, 0.08);
-  color: var(--ink-2);
+  background: rgba(29, 29, 31, 0.07);
+  color: var(--ink);
+  font: 600 0.84em/1.2 "Inter Stage", Inter, sans-serif;
+  visibility: hidden;
   opacity: 0;
-  pointer-events: none;
-  transition: opacity 160ms linear;
-  position: relative;
-  z-index: 1;
+  transition:
+    opacity 160ms linear,
+    visibility 0s linear 160ms;
 }
 .sg-note .sg-more[data-on] {
+  visibility: visible;
   opacity: 1;
-  pointer-events: auto;
+  transition: opacity 160ms linear;
   cursor: pointer;
 }
 .sg-note .sg-more svg {
-  width: 1em;
-  height: 1em;
+  width: 1.05em;
+  height: 1.05em;
   transform: rotate(180deg);
   fill: none;
   stroke: currentColor;
@@ -584,32 +629,98 @@
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-.sg-note .sg-tools {
-  flex: none;
-  margin-top: 0.15em;
-  padding-top: 0.45em;
-  border-top: 1px solid rgba(29, 29, 31, 0.1);
-  gap: 0.35em;
-  font-size: 0.84em;
+/* the tools stand under her notepad, on the stage: solid, never seen through, in reach */
+.sg-note-tools {
+  position: absolute;
+  z-index: 8;
+  left: 50%;
+  bottom: max(8px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  width: min(calc(100% - 16px), 46rem);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px;
+  border-radius: 30px;
+  background: #fff;
+  font-size: 17px;
+  box-shadow:
+    0 0 0 1px rgba(29, 29, 31, 0.08),
+    0 8px 28px rgba(29, 29, 31, 0.14);
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 200ms linear,
+    visibility 0s linear 200ms;
 }
-.sg-note .sg-tools .sg-row {
-  min-height: 0;
+.sg-note-tools[data-on] {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 200ms linear;
+}
+.sg-note-tools .sg-row {
+  flex: 1 1 15rem;
+  display: flex;
   align-items: center;
+  gap: 8px;
+  min-height: 0;
 }
-.sg-note .sg-tools .sg-live {
+.sg-note-tools .sg-live {
   min-height: 0;
   padding: 0;
-  font-size: 1em;
+  font-weight: 600;
+  white-space: nowrap;
 }
-.sg-note .sg-tools .sg-key {
-  min-height: 0;
-  height: max(44px, 2.2em);
-  font-size: 1em;
+.sg-note-tools > .sg-key {
+  flex: 1 1 15rem;
+  min-height: 48px;
   white-space: normal;
   line-height: 1.15;
 }
-.sg-note .sg-tools .sg-key--sq {
-  width: max(44px, 2.2em);
+.sg-note-tools .sg-key--sq {
+  width: 48px;
+  height: 48px;
+  min-height: 48px;
+}
+@media (max-width: 599px) {
+  .sg-note-tools {
+    gap: 6px;
+    padding: 6px;
+    font-size: 13px;
+  }
+  .sg-note-tools .sg-row,
+  .sg-note-tools > .sg-key {
+    flex: 1 1 10rem;
+    gap: 4px;
+  }
+  .sg-note-tools .sg-live {
+    white-space: normal;
+    text-align: center;
+    line-height: 1.15;
+  }
+  .sg-note-tools > .sg-key {
+    padding-inline: 10px;
+  }
+}
+@media (min-width: 1000px) and (orientation: portrait) {
+  .sg-note-tools {
+    padding: 10px;
+    gap: 10px;
+    font-size: 24px;
+  }
+  .sg-note-tools > .sg-key,
+  .sg-note-tools .sg-key--sq {
+    min-height: 60px;
+    height: 60px;
+  }
+  .sg-note-tools .sg-key--sq {
+    width: 60px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sg-note-tools {
+    transition: none;
+  }
 }
 
 /* the summary's parts, on the notepad and on the plain sheet alike */
@@ -654,6 +765,53 @@
   font-weight: 600;
   color: var(--ink-2);
 }
+.sg-prog__n {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 0.5em;
+  row-gap: 0.15em;
+}
+.sg-prog__n p {
+  margin-top: 0.3em;
+}
+/* what is still missing, from the top of the page: a chip that goes to the box */
+.sg-gapchip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3em;
+  margin-top: 0.3em;
+  min-height: 1.6em;
+  padding: 0.1em 0.45em 0.1em 0.2em;
+  border-radius: 1em;
+  font: 600 0.74em/1.2 "Inter Stage", Inter, sans-serif;
+  color: #7a4d00;
+  background: rgba(214, 140, 0, 0.16);
+  cursor: pointer;
+  text-align: start;
+}
+.sg-gapchip .dn {
+  width: 1em;
+  height: 1em;
+  transform: rotate(180deg);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.sg-gapchip i {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 1.3em;
+  height: 1.3em;
+  border-radius: 50%;
+  background: #b77400;
+  color: #fff;
+  font: 800 0.86em/1 "Inter Stage", Inter, sans-serif;
+  font-style: normal;
+}
 .sg-st .nm {
   flex: 1;
   min-width: 0;
@@ -686,16 +844,21 @@
 .sg-it .c > .sg-tag.is-check {
   display: table;
 }
-.is-cur > .sg-st .sg-tag,
+/* one colour per state, wherever the chip shows: done grey, to check amber, asked now blue, skipped a dark
+   outline, still to come a light one */
 .sg-tag.is-asking {
   color: var(--sg-accent);
   background: rgba(26, 102, 224, 0.11);
+}
+.sg-tag.is-check {
+  color: #7a4d00;
+  background: rgba(214, 140, 0, 0.16);
 }
 .sg-tag.is-skipped {
   background: transparent;
   box-shadow: inset 0 0 0 0.09em rgba(29, 29, 31, 0.42);
 }
-.is-next > .sg-st .sg-tag {
+.sg-tag.is-next {
   background: transparent;
   box-shadow: inset 0 0 0 0.09em rgba(29, 29, 31, 0.22);
 }
@@ -727,26 +890,39 @@
 .sg-it.is-skipped .lb {
   color: var(--ink-2);
 }
+/* asked now and skipped carry the same 1em glyph as the section rows: a ring with a dot, an empty ring */
 .sg-dot {
   flex: none;
-  width: 0.62em;
-  height: 0.62em;
-  margin-top: 0.36em;
+  display: grid;
+  place-items: center;
+  width: 1.1em;
+  height: 1.1em;
+  margin-top: 0.08em;
   border-radius: 50%;
 }
 .is-asking > .sg-dot {
+  box-shadow: inset 0 0 0 0.14em var(--sg-accent);
+}
+.is-asking > .sg-dot::after {
+  content: "";
+  width: 0.42em;
+  height: 0.42em;
+  border-radius: 50%;
   background: var(--sg-accent);
-  box-shadow: 0 0 0 0.22em rgba(26, 102, 224, 0.16);
   animation: sg-ask-dot 1800ms ease-in-out infinite;
 }
 @keyframes sg-ask-dot {
   50% {
-    box-shadow: 0 0 0 0.38em rgba(26, 102, 224, 0.06);
+    transform: scale(0.7);
   }
 }
-/* skipped: an empty ring (nothing written there yet) */
+@media (prefers-reduced-motion: reduce) {
+  .is-asking > .sg-dot::after {
+    animation: none;
+  }
+}
 .is-skipped > .sg-dot {
-  box-shadow: inset 0 0 0 0.12em rgba(29, 29, 31, 0.5);
+  box-shadow: inset 0 0 0 0.12em rgba(29, 29, 31, 0.45);
 }
 .sg-gaps {
   margin: 0.2em 0 0.8em;
@@ -763,8 +939,31 @@
   margin: 0.25em 0 0;
 }
 .sg-gaps li {
-  font-size: 0.82em;
-  color: var(--ink-2);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 0.45em;
+  row-gap: 0.1em;
+  margin-top: 0.3em;
+  font-size: 0.86em;
+}
+.sg-gaps li .lb {
+  font-weight: 600;
+}
+.sg-gaps li .sg-tag {
+  margin: 0;
+  font-size: 0.8em;
+}
+/* over the patient's answers: a heading of its own (it never reads as one more section) */
+.sg-answers {
+  margin: 0.7em 0 0;
+  padding-top: 0.55em;
+  border-top: 1px solid rgba(29, 29, 31, 0.14);
+  font: 700 0.9em/1.25 "Inter Stage", Inter, sans-serif;
+}
+.sg-answers + .sg-part {
+  border-top: 0;
+  margin-top: 0;
 }
 .sg-tocome {
   margin: 0.9em 0 0.15em;
@@ -772,33 +971,54 @@
   color: var(--ink-3);
 }
 
-/* round 2: one compact row per section (all of them seen at once), then each section's part */
+/* the scroller is the offset parent of what it holds (stage/Panels.tsx measures by layout offsets) */
+.sg-scroll {
+  position: relative;
+}
+/* round 3: one row per section, its name on the first line and its chips always on the second (one
+   baseline for all), the count by the name; the row asked now on a band inside its own padding, with room
+   between it and its neighbours */
 .sg-index {
-  margin: 0.2em 0 0.4em;
+  margin: 0.1em 0 0.3em;
+}
+.sg-index > li + li {
+  margin-top: 0.35em;
 }
 .sg-index .sg-st {
   width: 100%;
+  align-items: flex-start;
+  padding: 0.3em 0.35em;
   text-align: start;
-  border-radius: 0.5em;
+  border-radius: 0.55em;
+}
+.sg-index .sg-st .g {
+  margin-top: 0.06em;
 }
 .sg-index .nm {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  column-gap: 0.45em;
-  row-gap: 0.1em;
+  display: block;
 }
 .sg-index .nm .t {
+  display: block;
   min-width: 0;
+  line-height: 1.2;
+}
+.sg-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25em;
+  margin-top: 0.25em;
 }
 .sg-index .sg-tag {
-  margin-inline-start: 0;
+  margin: 0;
+  vertical-align: 0;
+}
+.sg-index .ct {
+  line-height: 1.45;
 }
 .sg-index .is-cur > .sg-st {
-  background: rgba(26, 102, 224, 0.07);
-  box-shadow: 0 0 0 0.3em rgba(26, 102, 224, 0.07);
+  background: rgba(26, 102, 224, 0.08);
 }
-/* a section passed over with something missing: a ring filled as far as it got (a warm tag says why) */
+/* a section passed over with something missing: a ring filled as far as it was answered */
 .is-gap > .sg-st {
   color: var(--ink);
 }
@@ -807,10 +1027,6 @@
   background: conic-gradient(rgba(183, 116, 0, 0.55) calc(var(--f, 0) * 360deg), transparent 0);
   -webkit-mask: radial-gradient(circle, transparent 0 34%, #000 35%);
   mask: radial-gradient(circle, transparent 0 34%, #000 35%);
-}
-.is-gap > .sg-st .sg-tag {
-  color: #7a4d00;
-  background: rgba(214, 140, 0, 0.14);
 }
 .sg-part {
   padding-top: 0.55em;
@@ -826,6 +1042,15 @@
   font: 700 var(--t-s) / 1.25 "Inter Stage", Inter, sans-serif;
   color: var(--ink-2);
   margin-bottom: 0.1em;
+}
+/* on the notepad a section's name stays pinned over its answers while they scroll (white: it multiplies
+   into the paper, and hides what passes under it) */
+.sg-note .sg-part__h {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 0.15em 0 0.2em;
+  background: #fff;
 }
 .sg-part.is-cur .sg-part__h {
   color: var(--sg-accent);

@@ -128,6 +128,9 @@ export default function StageScreen({
   /** RB-62: the summary is closing and she is lowering her notepad (it goes once she has). */
   const [padOut, setPadOut] = useState(false);
   if (padOut && sheet !== "summary") setPadOut(false);
+  /** Her notepad clip did not come on screen in time: the still of the held pose stands in for this showing. */
+  const [padStall, setPadStall] = useState(false);
+  if (padStall && sheet !== "summary") setPadStall(false);
   const [weak] = useState(lowPower);
   const [kb, setKb] = useState(false);
   const [typed, setTyped] = useState("");
@@ -575,7 +578,7 @@ export default function StageScreen({
   const padPage = padClip?.page ?? null;
   const padOn = sheet === "summary" && presentation.mascot.enabled && !!padPage;
   const padBroken = !padClip || mascot.failed.includes(padClip.file) || mascot.failed.includes("notepad_show");
-  const padMode: PadMode | null = !padOn ? null : reduced || weak || padBroken || !presentation.mascot.clips_enabled ? "still" : padOut ? "hide" : "show";
+  const padMode: PadMode | null = !padOn ? null : reduced || weak || padBroken || !presentation.mascot.clips_enabled || padStall ? "still" : padOut ? "hide" : "show";
   const padModeRef = useRef(padMode);
   useEffect(() => {
     padModeRef.current = padMode;
@@ -955,6 +958,29 @@ export default function StageScreen({
   const osk = dock.kind === "type" && wide;
   const rootRef = useStageLayout(withHim ? "colleague" : "host", [dock.kind, padOn ? "" : (sheet ?? ""), size.dh, size.dkw, heardShown ? 1 : 0, line?.id ?? 0, lead.length, moment?.title ?? "", withHim ? 1 : 0].join("|"));
 
+  const summaryTools = (
+    <>
+      {speechAllowed ? (
+        <div className="sg-row" role="group" aria-label={t.speechRate.group}>
+          <Key kind="quiet" sq aria-label={t.speechRate.slower} onClick={() => stepSpeechRate(-1)}>
+            <Ico name="minus" />
+          </Key>
+          <span className="sg-live sg-grow" style={{ justifyContent: "center" }}>
+            {t.speechRate.group}
+          </span>
+          <Key kind="quiet" sq aria-label={t.speechRate.faster} onClick={() => stepSpeechRate(1)}>
+            <Ico name="plus" />
+          </Key>
+        </div>
+      ) : null}
+      {state.can_finish_early ? (
+        <Key kind="quiet" disabled={busy} onClick={() => setTired(true)}>
+          {s.summary.tired}
+        </Key>
+      ) : null}
+    </>
+  );
+  const hasTools = speechAllowed || !!state.can_finish_early;
   const summaryBody =
     sheet === "summary" ? (
       <SummaryBody
@@ -965,28 +991,7 @@ export default function StageScreen({
         fixFor={convo.fixFor}
         onFix={(run) => editFrom("summary", run)}
         onClose={closeSheet}
-        tools={
-          <>
-            {speechAllowed ? (
-              <div className="sg-row" role="group" aria-label={t.speechRate.group}>
-                <Key kind="quiet" sq aria-label={t.speechRate.slower} onClick={() => stepSpeechRate(-1)}>
-                  <Ico name="minus" />
-                </Key>
-                <span className="sg-live sg-grow" style={{ justifyContent: "center" }}>
-                  {t.speechRate.group}
-                </span>
-                <Key kind="quiet" sq aria-label={t.speechRate.faster} onClick={() => stepSpeechRate(1)}>
-                  <Ico name="plus" />
-                </Key>
-              </div>
-            ) : null}
-            {state.can_finish_early ? (
-              <Key kind="quiet" disabled={busy} onClick={() => setTired(true)}>
-                {s.summary.tired}
-              </Key>
-            ) : null}
-          </>
-        }
+        tools={!padOn && hasTools ? summaryTools : undefined}
       />
     ) : null;
 
@@ -1117,6 +1122,8 @@ export default function StageScreen({
               labelledBy="sg-sheet-title"
               onClose={closeSheet}
               onHidden={padHidden}
+              onStall={() => setPadStall(true)}
+              tools={hasTools ? summaryTools : undefined}
             >
               {summaryBody}
             </Notepad>
