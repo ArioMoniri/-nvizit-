@@ -131,8 +131,12 @@ export type TurnEvent =
   | { type: "stepDone"; at: number }
   /** Whether the question on screen takes words. */
   | { type: "expect"; on: boolean }
-  /** A microphone level reading. */
-  | { type: "level"; level: number; at: number; settings: TurnSettings }
+  /**
+   * A microphone reading: its level and, from the booth's voice activity detector (lib/vad.ts), whether
+   * it is speech. With `speech` the patient speaks only when the detector says so (a loud room, a door or
+   * a cough is not the patient's turn); without it (an older caller) the level alone decides.
+   */
+  | { type: "level"; level: number; at: number; settings: TurnSettings; speech?: boolean }
   /** The transcript so far (partial or final), whole. */
   | { type: "heard"; text: string; at: number; settings: TurnSettings }
   /** A touch or a key anywhere in the conversation. */
@@ -150,7 +154,9 @@ export type TurnEvent =
   | { type: "drop" }
   /** The server answered or the request failed: the floor is free again. */
   | { type: "settled" }
-  | { type: "mute"; on: boolean };
+  | { type: "mute"; on: boolean }
+  /** What was heard is dropped unsent: it was heard too poorly (the patient is asked to say it again). */
+  | { type: "drop" };
 
 /** Letters and digits only, lower case: enough to tell an echo of the host's own line from an answer. */
 function bare(text: string): string {
@@ -300,7 +306,9 @@ export function turnReducer(st: TurnState, e: TurnEvent): TurnState {
       if (st.muted) return st;
       const speaking = speakingText(st) !== null;
       const bar = speaking ? BARGE_LEVEL : VOICE_LEVEL;
-      const loud = e.level > bar ? st.loud + 1 : 0;
+      // With the detector, speech is its decision (its own onset is already ~40 ms); while she speaks it
+      // must also clear the barge-in level, so her own voice through the speaker never cuts her off.
+      const loud = e.speech === undefined ? (e.level > bar ? st.loud + 1 : 0) : e.speech && (!speaking || e.level > BARGE_LEVEL) ? VOICE_FRAMES : 0;
       const voiced = loud >= VOICE_FRAMES;
       if (!voiced) return loud === st.loud && !st.voiced ? st : { ...st, loud, voiced: false };
       const s = speaking && e.settings.bargeIn ? bargeIn(st) : st;
@@ -333,5 +341,7 @@ export function turnReducer(st: TurnState, e: TurnEvent): TurnState {
       return st.heard || st.outbox !== null || st.voiced || st.loud || st.lastVoiceAt !== null ? { ...st, heard: "", outbox: null, voiced: false, loud: 0, lastVoiceAt: null } : st;
     case "settled":
       return st.waiting ? { ...st, waiting: false } : st;
+    case "drop":
+      return st.heard || st.outbox || st.voiced ? { ...st, heard: "", outbox: null, voiced: false, loud: 0, lastVoiceAt: null } : st;
   }
 }

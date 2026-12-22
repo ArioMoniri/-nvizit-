@@ -54,6 +54,11 @@ export const en: Dict = {
       family_bridge: "Finally, I will ask you a few short questions about your family.",
       // Owner decisions 103, 104: the caption while Vela, off screen, says a line (signed phrase; shown only).
       offscreen_asks: "{name} is asking",
+      /** Hearing (AI draft pending sign-off, `hearing.prompts`). */
+      hearing_far: "I could not quite hear you. Could you speak a little closer, please?",
+      hearing_close: "Your voice is coming through a little loud. Could you speak from a little further back, please?",
+      hearing_noisy: "It is a little noisy here. Could you speak a little closer, please?",
+      hearing_unclear: "I did not quite understand you. Could you say that once more, please?",
       confirm_absent_ending: "no, is that right?",
       confirm_present_ending: "yes, is that right?",
     },
@@ -714,6 +719,14 @@ export const en: Dict = {
     },
     micOn: "Turn the microphone on",
     micDenied: "I could not reach the microphone. You can type your answer.",
+    /** Hearing (AI draft pending sign-off, `hearing.prompts`). */
+    hearing: {
+      meter: "Voice level",
+      far: "Come a little closer",
+      close: "Move back a little",
+      qualityGood: "Sound quality good",
+      qualityPoor: "Sound quality low",
+    },
     finished: "I am done",
     send: "Send",
     typeAnswer: "Answer by typing",
