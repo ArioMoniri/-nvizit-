@@ -52,3 +52,38 @@ def test_n17_a_child_said_to_be_playing(text: str, read: list[tuple[object, str]
 
 def test_other_items_are_not_read_by_these_rules() -> None:
     assert _read(term("pediatri", "child_breathing_difficulty"), "biraz halsiz ama oynuyor") == []
+
+
+# Signed revision 31 (decision 134): M2 option (a) and L1 option (b).
+AT_REST = term("gogus_hastaliklari", "breathless_at_rest")
+URINE = term("pediatri", "child_dehydration")
+
+
+@pytest.mark.parametrize(
+    ("text", "read", "abstain"),
+    [
+        ("evet merdivende", [], "episodic"),
+        ("evet merdiven çıkınca", [], "episodic"),
+        ("evet yürürken", [], "episodic"),
+        ("evet yokuşta", [], "episodic"),
+        ("evet", [("yes", "needs_check")], None),
+        ("evet merdivende de otururken de", [("yes", "needs_check")], None),
+    ],
+)
+def test_m2_a_contradicting_activity_word_abstains(
+    text: str, read: list[tuple[object, str]], abstain
+) -> None:
+    got = understand(AT_REST, text)
+    assert ([(u.value, u.confidence) for u in got.candidates], got.abstain) == (read, abstain)
+
+
+@pytest.mark.parametrize(
+    ("text", "read"),
+    [
+        ("çişi normal, su içiyor", [("no", "needs_check")]),
+        ("çişini yapıyor", [("no", "needs_check")]),
+        ("çişi az", [("yes", "needs_check")]),  # the urine part affirmed (U1, as before the split)
+    ],
+)
+def test_l1_the_urine_said_normal_is_a_checked_no(text: str, read: list[tuple[object, str]]) -> None:
+    assert _read(URINE, text) == read

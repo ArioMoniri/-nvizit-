@@ -21,11 +21,12 @@ WITH_SPECIFIC_QUESTIONS = {
     "genel_cerrahi", "uroloji", "kulak_burun_bogaz", "goz_hastaliklari", "beyin_cerrahisi",
     "kalp_damar_cerrahisi", "dermatoloji", "gastroenteroloji", "enfeksiyon_hastaliklari",
     "psikiyatri", "tibbi_onkoloji", "dis_hekimligi", "pediatri", "endokrinoloji",
+    # Pack revision 31 (decision 134, N18): the signed ortopedi back module.
+    "fiziksel_tip_rehabilitasyon",
 }  # fmt: skip
 # Only the common core plus the generic content of genel, awaiting department-specific clinical content.
 GENERIC_ONLY = {
-    "genel", "plastik_cerrahi", "nefroloji", "romatoloji",
-    "fiziksel_tip_rehabilitasyon", "hematoloji",
+    "genel", "plastik_cerrahi", "nefroloji", "romatoloji", "hematoloji",
 }  # fmt: skip
 EXPECTED = WITH_SPECIFIC_QUESTIONS | GENERIC_ONLY
 # Patient copy must not diagnose or prescribe.

@@ -2364,15 +2364,34 @@ class SessionEngine:
                 return None
             return self._offered(acc, acc.follow_open, entries[acc.follow_open - 1])
         told, urgent = self._follow_told(acc), self.urgent_items(pack)
+        alerted = self._story_red_flag_told(acc, pack)
         for n in range(max(acc.follow_asked, default=0) + 1, len(entries) + 1):
             entry = entries[n - 1]
             if urgent & set(entry.covers):
                 continue
+            if n == 1 and alerted:
+                continue  # pack revision 31 (decision 134, N6): the red-flag checks come next
             if entry.after_red_flags:
                 return None  # waits for the red flags (``follow_waiting``)
             if not set(entry.covers) <= told:
                 return self._offered(acc, n, entry)
         return None
+
+    def _story_red_flag_told(self, acc: _Acc, pack: CompiledPack) -> bool:
+        """Pack revision 31 (decision 134, sim review r26 N6): the story told a red flag that a RED rule reads
+        as "yes", still waiting for its check: the case the booth alerts the staff for at once
+        (``story_red_flag_alerted``). Follow prompt 1 is then not offered; prompt 2 stays."""
+        inputs: set[str] = set()
+        for rule in pack.red_rules:
+            inputs |= _predicate_items(rule.when)
+        return any(
+            f.value == "yes"
+            and f.status == "pending"
+            and f.item_id in inputs
+            and f.item_id in pack.items
+            and pack.items[f.item_id].red_flag
+            for f in self._described(acc)
+        )
 
     @staticmethod
     def _offered(acc: _Acc, n: int, entry: Any) -> dict[str, Any] | None:

@@ -82,10 +82,9 @@ items:
     source_sha256: ecbc33e9ece11a19c63d9f3369e9ef5456e2700ba51af124ab6745da0173fffa
     approved_sha256: 46722a21b06ff297e74b79448d833568f5a2955ea77bc8cf8ca9b6e0ae54eda4
     child_tr: "Nefes almakta zorlanıyor musun, ya da nefes alırken kaburgalarının arası içeri çekiliyor mu?"
-  child_dehydration:
-    source_sha256: 059382c49c91fc2ec2aed742bceba8499c2db2d31f648d6a134ad681884770c5
-    approved_sha256: 6e513300ee90485f297c1fd7c76ecb31a07825b30f06eda4902d4352bc67d85b
-    child_tr: "Her zamankinden çok daha az çiş yapıyor musun, ya da ağzın çok kuru ve ağlarken gözyaşın gelmiyor mu?"
+  # child_dehydration: the signed child form asked both halves of the question, which pack revision 31 split
+  # (decision 134, L1); it no longer matches the signed pack text and is left out until a child form of each
+  # half is signed (the child hears the signed parent wording meanwhile).
   child_seizure:
     source_sha256: aacd3e0538ba879033179ea21b6aea4e2450eab2dcea020f4931e6f3cc534d1a
     approved_sha256: 28edba946e9257e85143abf0c11077dff81be10dd936dca02302266f8534a45c
