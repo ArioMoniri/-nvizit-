@@ -12,7 +12,9 @@ This service does not install that package, so it carries this small one.
 from __future__ import annotations
 
 import logging
+import sys
 import traceback
+from typing import Any
 
 from onvizit_inference.pii import scrub
 
@@ -122,16 +124,43 @@ class FieldsFormatter(logging.Formatter):
         return f"{line} {extra}" if extra else line
 
 
+class AppLogHandler(logging.StreamHandler):  # type: ignore[type-arg]
+    """stderr as it is when a line is written (never a stream kept from start), through
+    :class:`ServerLogFilter` applied to a copy of each record, so other handlers (a capture, the PHI canary
+    gate) get the record as the code wrote it. A line that cannot be written is dropped with a fixed notice:
+    logging's own error report prints the exception being handled, message and all."""
+
+    def __init__(self) -> None:
+        super().__init__(sys.stderr)
+        self.setFormatter(FieldsFormatter())
+        self.addFilter(ServerLogFilter())
+
+    @property  # type: ignore[override]
+    def stream(self) -> Any:
+        return sys.stderr
+
+    @stream.setter
+    def stream(self, _value: Any) -> None:
+        return
+
+    def handle(self, record: logging.LogRecord) -> bool:
+        return super().handle(logging.makeLogRecord(dict(vars(record))))
+
+    def handleError(self, record: logging.LogRecord) -> None:  # noqa: N802 - the logging hook
+        try:
+            sys.stderr.write(f"logging error: a line of {record.name} was not written\n")
+        except Exception:  # noqa: BLE001, S110 - nothing else can be done
+            pass
+
+
 def configure_app_logging(level: int = logging.INFO) -> None:
     """The application's own lines (``onvizit.inference.*``: a model call, an endpoint applied) on stderr,
     which ``onvizitctl run`` keeps in var/log/inference.log. uvicorn configures only its own loggers, so
-    without this they were never written. Through the redacting filter; added once."""
+    without this they were never written. Through the redacting filter, on a copy; added once."""
     logger = logging.getLogger(APP_LOGGER)
     if any(getattr(h, _MARK, False) for h in logger.handlers):
         return
-    handler = logging.StreamHandler()
-    handler.setFormatter(FieldsFormatter())
-    handler.addFilter(ServerLogFilter())
+    handler = AppLogHandler()
     setattr(handler, _MARK, True)
     logger.addHandler(handler)
     if logger.level == logging.NOTSET or logger.level > level:
