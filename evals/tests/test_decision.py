@@ -56,6 +56,19 @@ def test_owner_story_asks_the_exertional_chest_pain_follow_ups(result: dict) -> 
     assert {"cp_character", "cp_radiation"} & set(asked)
 
 
+def test_site_stairs_story_asks_the_red_flags_and_never_what_was_told(result: dict) -> None:
+    """Site walkthrough 2026-12-22: with one refused fact among the story's facts (the RED core's closing
+    item), the rest stays told; the red flags are asked, the onset, trigger, relief and length never."""
+    by_id = {c["id"]: c for c in result["cases"]}
+    assert by_id["kardiyo_site_stairs_two_weeks"]["hit"], by_id["kardiyo_site_stairs_two_weeks"]
+    run = next(s for s in result["scripts"] if s["id"] == "kardiyo_site_stairs_two_weeks")
+    asked = set(run["after_asked"]) | set(run["after_checked"])
+    assert not {"onset", "cp_trigger", "cp_relief_rest", "cp_duration", "red_core_anything_else"} & asked, (
+        asked
+    )
+    assert {"cp_rest_20min", "cp_cold_sweat", "cp_crescendo", "syncope"} <= set(run["after_asked"])
+
+
 def test_fewer_questions_on_average_and_never_more(result: dict) -> None:
     assert result["mean_questions_after"] < result["mean_questions_before"]
     for run in result["scripts"]:

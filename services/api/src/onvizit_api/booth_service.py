@@ -131,6 +131,7 @@ from onvizit_protocols.told_derivations import (
     gate_of,
     gate_retractions,
     itch_covers,
+    same_concept_covers,
     site_covers,
     told_derivations,
     triage_inputs,
@@ -262,6 +263,13 @@ _REPLY_RED_FLAGS = {
 #: R6-M1: when a late story read last failed, per session (monotonic seconds; this process only), so
 #: a lane that reports ready but fails does not hold every request for its timeout.
 _LATE_FAILED: dict[uuid.UUID, float] = {}
+#: Site retest 2026-12-22 (finding 5): the model's failed late reads per story turn (session, text ref).
+#: A turn is read by the model at most twice in all (its own reading and one retry); once they are spent,
+#: the turn is logged as read with nothing (``skipped: "lane_unavailable"``), so no request waits on it.
+_LATE_TRIES: dict[tuple[uuid.UUID, str], int] = {}
+#: The words of the question-phase replies the model read in this process, per session (a hash only), so
+#: the same words are never sent twice.
+_REPLY_READ: dict[uuid.UUID, set[str]] = {}
 _LATE_RETRY_S = 60.0
 
 
@@ -491,6 +499,8 @@ class BoothService:
         return loaded
 
     async def append(self, db: AsyncSession, loaded: Loaded, type_: str, payload: dict[str, Any]) -> None:
+        if type_ == "facts_extracted" and payload.get("facts"):
+            payload = self._admitted_facts(loaded, payload)
         event = await eventstore.append(db, loaded.session_id, type_, payload)
         loaded.events.append(event)
         rejected_before = len(get(loaded.state, "rejected_events") or [])
@@ -502,6 +512,52 @@ class BoothService:
         if len(get(loaded.state, "rejected_events") or []) > rejected_before:
             logger.info("engine_rejected_event session_id=%s type=%s", loaded.session_id, type_)
             raise conflict("invalid_transition")
+
+    def _admitted_facts(self, loaded: Loaded, payload: dict[str, Any]) -> dict[str, Any]:
+        """The ``facts_extracted`` payload without the facts the engine refuses one by one (site
+        walkthrough 2026-12-22: one fact the engine refused, an item no story may tell, made it refuse
+        the event and cost the turn's other facts, at the time and again at the late read). The event
+        is tried on the log as it stands; each fact the engine drops is left out (a derived value it
+        drops: that value only), and only the reasons are logged. A refusal of the whole event (the
+        story closed, the end check begun) is left to :meth:`append` as before; so is a log the engine
+        cannot read. The facts kept are pending as any told fact (P2), and red flags among them are
+        asked directly (P6/P9), so nothing closes a red-flag check without the patient's answer."""
+        seq = (loaded.events[-1].seq if loaded.events else 0) + 1
+        trial = {**payload, "type": "facts_extracted", "seq": seq, "at": iso(utcnow())}
+        events = [e.as_engine_dict() for e in loaded.events if e.type not in eventstore.API_ONLY_EVENTS]
+        try:
+            state = self.s.engine.replay([*events, trial])
+        except (ValueError, KeyError, TypeError):
+            return payload
+        refused = [
+            r
+            for r in get(state, "rejected_events") or []
+            if isinstance(r, dict) and r.get("seq") == seq and isinstance(r.get("fact"), int)
+        ]
+        if not refused:
+            return payload
+        facts = [dict(f) if isinstance(f, dict) else f for f in payload["facts"]]
+        gone: set[int] = set()
+        for r in refused:
+            n = r["fact"]
+            if not 0 <= n < len(facts):
+                continue
+            related = r.get("related")
+            if isinstance(related, list) and isinstance(facts[n], dict):
+                drop = {k for k in related if isinstance(k, int)}
+                facts[n]["related"] = [
+                    v for k, v in enumerate(facts[n].get("related") or []) if k not in drop
+                ]
+            else:
+                gone.add(n)
+        logger.info(
+            "engine_dropped_facts session_id=%s origin=%s reasons=%s kept=%d",
+            loaded.session_id,
+            payload.get("origin", "narrative"),
+            ",".join(sorted(str(r.get("reason")) for r in refused)),
+            len(facts) - len(gone),
+        )
+        return {**payload, "facts": [f for n, f in enumerate(facts) if n not in gone]}
 
     async def optional(
         self, db: AsyncSession | None, loaded: Loaded, step: str, default: Any, fn: Any, *args: Any, **kw: Any
@@ -1182,6 +1238,10 @@ class BoothService:
         # question; the one told or answered covers the other (``item_covered``, P15).
         for item_id, by in site_covers(pack, loaded.state):
             payload = {"item_id": item_id, "by": list(by), "rule": "code:site_concept"}
+            await self.append(db, loaded, "item_covered", payload)
+        # Site retest 2026-12-22 (finding 4): the red flag answered "no" covers its optional variant.
+        for item_id, by in same_concept_covers(pack, loaded.state):
+            payload = {"item_id": item_id, "by": list(by), "rule": "code:same_concept"}
             await self.append(db, loaded, "item_covered", payload)
         # Sim review r17 m6: an itch-only story (dermatology) is not asked the generic "a pain now".
         if itch_covers(pack, loaded.state, True):
@@ -2933,12 +2993,29 @@ class BoothService:
             if get(loaded.state, "final_check"):
                 return
             if not await self._late_turn(db, loaded, ref, source):
-                # The lane failed: the turn stays owed and is tried again after a pause.
+                # The lane failed: the turn stays owed and is tried again after a pause, once in all
+                # with its own reading (site retest 2026-12-22, finding 5); then it is given up.
                 if len(_LATE_FAILED) > 10_000:
                     _LATE_FAILED.clear()
+                    _LATE_TRIES.clear()
+                key = (loaded.session_id, ref)
+                _LATE_TRIES[key] = _LATE_TRIES.get(key, 0) + 1
+                if _LATE_TRIES[key] >= late_tries_allowed(loaded, ref):
+                    await self._late_given_up(db, loaded, ref, source)
+                    continue
                 _LATE_FAILED[loaded.session_id] = time.monotonic()
                 return
         _LATE_FAILED.pop(loaded.session_id, None)
+
+    async def _late_given_up(self, db: AsyncSession, loaded: Loaded, ref: str, source: Any) -> None:
+        """The model could not read the owed turn ``ref`` in its tries: the turn is logged as read with
+        nothing (its rules facts stand), so it is no longer owed and no request waits on the model."""
+        _LATE_TRIES.pop((loaded.session_id, ref), None)
+        payload = {"run_id": None, "facts": [], "yellow_review": [], "skipped": "lane_unavailable"}
+        await self.append(
+            db, loaded, "facts_extracted", {**payload, "origin": "late", "text_ref": ref, "source": source}
+        )
+        AI_LATE_READS.labels(outcome="given_up").inc()
 
     async def _late_turn(self, db: AsyncSession, loaded: Loaded, ref: str, source: Any) -> bool:
         """Read one owed story turn with the model (see :meth:`reextract_story`); False when the
@@ -3342,7 +3419,9 @@ class BoothService:
         fact covers the onset, fill its bucket from the patient's words: pending facts for the
         batched check (P2), so the booth does not ask again what the patient already said. The
         derived unit and amount the same clause states ride on the onset fact as ``related`` and are
-        recorded only when the patient confirms it (pack revision 7, A4a). No model run."""
+        recorded only when the patient confirms it (pack revision 7, A4a). No model run. Site walkthrough
+        2026-12-22: when the model read the same start ("iki haftadır": ``weeks``), the number it left
+        out ("Başlayalı geçen hafta": 2) is still filled, so it is not asked again."""
         if not any(c["item_id"] == ONSET_ITEM and c.get("kind") == "single_choice" for c in specs):
             return []
         earlier = (
@@ -3351,15 +3430,18 @@ class BoothService:
             if e.type == "facts_extracted" and e.payload.get("origin", "narrative") == "narrative"
             for f in e.payload.get("facts") or []
         )
-        if any(f.get("item_id") == ONSET_ITEM for f in [*facts, *earlier]):
+        if any(f.get("item_id") == ONSET_ITEM for f in earlier):
             return []
+        found = onset_facts_from_narrative(text)
+        model = {str(f.get("value")) for f in facts if f.get("item_id") == ONSET_ITEM}
+        if model and model != {str(v) for i, v, _s, _e in found if i == ONSET_ITEM}:
+            return []  # the model read another start, or the words say none the rules can read
         # Items derived from an answer (onset unit and amount, ``derived_from: onset``) are never
         # story facts of their own: they ride on the onset fact (README "Derived items").
         dept = department_code(loaded.state) or ""
         known = self.pack_items(dept, derived=False)
         derived = self.pack_items(dept) - known
         taken = {f.get("item_id") for f in facts}
-        found = onset_facts_from_narrative(text)
         out: list[dict[str, Any]] = []
         for item_id, value, start, end in found:
             if item_id not in known or item_id in taken:
@@ -3809,7 +3891,10 @@ class BoothService:
         if not specs:
             return
         ref = await self.s.vault.put_text(db, loaded.session_id, "reply", text)
-        facts, yellow, run_id, skipped_reason = await self._extract(db, loaded, text, specs, ref)
+        if self._reply_for_model(loaded, text):
+            facts, yellow, run_id, skipped_reason = await self._extract(db, loaded, text, specs, ref)
+        else:
+            facts, yellow, run_id, skipped_reason = [], [], None, "not_sent"
         facts = [f for f in facts if validate(loaded.state, f["item_id"], f["value"])]
         by_id = {c["item_id"]: c for c in specs}
         facts = self._in_answer_scope(loaded, dept, answered, text, facts, by_id)
@@ -3876,6 +3961,29 @@ class BoothService:
         if site_note is not None:
             payload[site_localise.NOTE_KEY] = site_note.payload()
         await self.append(db, loaded, "facts_extracted", payload)
+
+    def _reply_for_model(self, loaded: Loaded, text: str) -> bool:
+        """Site retest 2026-12-22 (finding 5: a typed "hayır" to each question cost a 13.7 s model call):
+        is a question-phase reply sent to the extraction model? Never a bare yes, no, "bilmiyorum" or
+        number (``core_words``: it names no other item), never words the model already read in this
+        visit, and at most ``extract_max_reply_reads`` replies a visit. The rules read every reply."""
+        if not core_words(text):
+            return False
+        limit = getattr(self.s.settings, "extract_max_reply_reads", 8)
+        read = sum(
+            1
+            for e in loaded.events
+            if e.type == "facts_extracted" and e.payload.get("origin") == "reply" and e.payload.get("run_id")
+        )
+        seen = _REPLY_READ.setdefault(loaded.session_id, set())
+        digest = sha256_hex(fold(" ".join(text.split())).encode())
+        if max(read, len(seen)) >= limit or digest in seen:
+            return False
+        if len(_REPLY_READ) > 10_000:
+            _REPLY_READ.clear()
+            _REPLY_READ[loaded.session_id] = seen
+        seen.add(digest)
+        return True
 
     def _reply_red_flags(
         self,
@@ -7847,6 +7955,20 @@ def owed_turns(loaded: Loaded) -> list[tuple[str, Any]]:
         and e.payload.get("text_ref")
         and e.payload.get("text_ref") not in read
     ]
+
+
+def late_tries_allowed(loaded: Loaded, ref: str) -> int:
+    """Site retest 2026-12-22 (finding 5): the late reads a story turn may have: one when the model was
+    already asked at the time (the lane failed: ``skipped: "lane_unavailable"``), two when it was not (the
+    GPU was warming), so the model reads a turn at most twice in all."""
+    asked = any(
+        e.type == "facts_extracted"
+        and e.payload.get("text_ref") == ref
+        and e.payload.get("origin", "narrative") == "narrative"
+        and e.payload.get("skipped") == "lane_unavailable"
+        for e in loaded.events
+    )
+    return 1 if asked else 2
 
 
 def late_read_possible(loaded: Loaded) -> bool:
