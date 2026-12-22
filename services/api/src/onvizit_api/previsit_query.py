@@ -438,7 +438,7 @@ class QueryService:
                     "appointment_time": who["time"],
                     "branch_code": who["branch_code"],
                     "verified": hit.verified,
-                    "clinical_severity": row.clinical_severity,
+                    "clinical_severity": _severity(row),
                     "red_at": _iso(row.red_at),
                     "revision": row.revision,
                     "written_at": _iso(row.written_at),
@@ -476,7 +476,7 @@ class QueryService:
             "writtenAt": _iso(row.written_at),
             "revision": row.revision,
             "verified": hit.verified,
-            "clinicalSeverity": row.clinical_severity,
+            "clinicalSeverity": _severity(row),
             "form": form,
             "summary": self._summary(row, extras, version),
             "icd": _icd(extras, content),
@@ -547,10 +547,15 @@ class QueryService:
         return [labels.get(str(i), str(i)) for i in ids]
 
 
+def _severity(row: PrevisitRow) -> str:
+    """``red`` or ``non_red``: the column, which is ``red`` exactly when ``red`` is (contract 3.1)."""
+    return "red" if row.red or row.clinical_severity == "red" else "non_red"
+
+
 def _red_reasons(row: PrevisitRow, extras: Mapping[str, Any]) -> list[str]:
     """Why the visit is red: the labels of the red sources (the signed rules' answers); empty when
     the clinical severity is ``non_red``. Severity has two values only (owner decision 145)."""
-    if row.clinical_severity != "red":
+    if _severity(row) != "red":
         return []
     sources = [_map(source) for source in _list(_map(extras.get("red")).get("sources"))]
     reasons = list(dict.fromkeys(str(s["label_tr"]) for s in sources if s.get("label_tr")))

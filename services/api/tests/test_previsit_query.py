@@ -280,9 +280,9 @@ async def plant(
             "INSERT INTO previsit_record (tc, appointment_id, identifiers, visit_date, appointment_time,"
             " department, department_code, status, revision, session_id, content_json, html, patient_story,"
             " patient_story_approved_at, red, red_at, written_on, written_at, completion, patient_number,"
-            " doctor_code, branch_code)"
+            " doctor_code, branch_code, clinical_severity)"
             " VALUES ($1, $2, $3::jsonb, $4, $5, $6, 'kadin_dogum', 'filled', $7, $8, $9::jsonb,"
-            " '<html></html>', $10, $11, $12, $13, $14, $15, 'complete', 'TEST-0001', $16, $17)"
+            " '<html></html>', $10, $11, $12, $13, $14, $15, 'complete', 'TEST-0001', $16, $17, $18)"
             " RETURNING id",
             tc,
             appointment_id,
@@ -301,6 +301,7 @@ async def plant(
             written,
             doctor,
             branch,
+            "red" if red else "non_red",
         )
     finally:
         await conn.close()
