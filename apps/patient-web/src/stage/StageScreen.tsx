@@ -420,6 +420,9 @@ export default function StageScreen({
   const velaTurn = shownBy === "vela" || voiceAt(step) === "vela";
   const withHim = video && vidaTurn && (phase === "lookaway" || phase === "colleague" || (phase === "lookback" && !turn.interrupted));
   const lip = step?.kind === "say" && voiceAt(step) === "host" ? (step.line.video ?? null) : null;
+  // The turn's line videos load while the lines before them are said, so each starts with its voice.
+  const turnVideos = turn.steps.flatMap((x) => (x.kind === "say" && x.line.video ? [x.line.video] : [])).join("\n");
+  const hostPreload = useMemo(() => [...HOST_CLIPS, ...(turnVideos ? turnVideos.split("\n") : [])], [turnVideos]);
   useEffect(() => {
     // On video the colleague is seen, so she does not look off-frame: she waits in the corner.
     toMascot({ type: "turn", phase: withHim || (video && vidaTurn && phase === "lookback") ? "idle" : phase, lip });
@@ -1067,11 +1070,12 @@ export default function StageScreen({
           {presentation.mascot.enabled ? (
             <Mascot
               className="sg-viva"
-              preload={HOST_CLIPS}
+              preload={hostPreload}
               frame={padMode && padClip ? padFrame(frame(mascot, mascotSettings), padMode, padClip) : frame(mascot, mascotSettings)}
               onEnded={() => toMascot({ type: "ended" })}
               onWrapped={() => toMascot({ type: "wrapped" })}
               onFailed={(clip) => toMascot({ type: "failed", clip })}
+              onLate={(clip) => toMascot({ type: "late", clip })}
             />
           ) : null}
           {/* The colleague is seen only on video; by voice he is a caption with his name, never an avatar. */}

@@ -1,8 +1,13 @@
 "use client";
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
+import { followVoice, onVoiceElement, voiceElement } from "@/lib/voiceClock";
+import { LINE_VIDEO_BASE } from "./lineVideos";
 import { MANIFEST, penGate, type ClipInfo, type Frame } from "./mascot";
 
 type Pitched = HTMLVideoElement & { webkitPreservesPitch?: boolean };
+
+/** A lip-synced line video (it follows the voice's clock), as opposed to one of her own clips. */
+const isLine = (src: string | null | undefined): boolean => !!src && src.startsWith(`${LINE_VIDEO_BASE}/`);
 
 /** A clip framed differently is brought to the common framing (its own scale and offset from the manifest). */
 function fitOf(src: string): CSSProperties {
@@ -24,6 +29,7 @@ export function Mascot({
   onEnded,
   onWrapped,
   onFailed,
+  onLate,
 }: {
   frame: Frame;
   className: string;
@@ -32,12 +38,18 @@ export function Mascot({
   onEnded?: () => void;
   onWrapped?: () => void;
   onFailed?: (clip: string) => void;
+  /** A line video that could not follow its voice in time: the generic speaking loop plays this line. */
+  onLate?: (src: string) => void;
 }) {
   // Every clip asked for so far keeps its element (preloaded, instant to return to).
   const [srcs, setSrcs] = useState<string[]>(() => [...new Set([...(frame.src ? [frame.src] : []), ...(frame.src ? preload : [])])]);
   /** Clips that would not load here: the still stands in, whatever the caller does with the report. */
   const [broken, setBroken] = useState<readonly string[]>([]);
-  if (frame.src && !srcs.includes(frame.src) && !broken.includes(frame.src)) setSrcs([...srcs, frame.src]);
+  // Clips asked for later (the turn's line videos) get their element now, so a line video has loaded by the
+  // time its voice starts.
+  const ahead = frame.src ? preload.filter((s) => s !== frame.src && !srcs.includes(s) && !broken.includes(s)) : [];
+  const current = frame.src && !srcs.includes(frame.src) && !broken.includes(frame.src) ? [frame.src] : [];
+  if (current.length + ahead.length > 0) setSrcs([...srcs, ...current, ...ahead]);
   const [painted, setPaintedNow] = useState<string | null>(null);
   /** The clip painted before: it stays up under the new one until the new one has faded in (no see-through moment). */
   const [under, setUnder] = useState<string | null>(null);
@@ -58,9 +70,9 @@ export function Mascot({
   const videos = useCallback((): [string, HTMLVideoElement][] => [...(host.current?.querySelectorAll<HTMLVideoElement>("video[data-src]") ?? [])].map((v) => [v.dataset.src ?? "", v]), []);
   const video = useCallback((src: string | null) => (src ? (videos().find(([s]) => s === src)?.[1] ?? null) : null), [videos]);
   const last = useRef(0);
-  const cb = useRef({ onEnded, onWrapped, onFailed });
+  const cb = useRef({ onEnded, onWrapped, onFailed, onLate });
   useEffect(() => {
-    cb.current = { onEnded, onWrapped, onFailed };
+    cb.current = { onEnded, onWrapped, onFailed, onLate };
   });
   /** Chromium refuses sound before a gesture: she then plays silently and the first touch gives the pen back. */
   const audible = useRef(true);
@@ -108,6 +120,22 @@ export function Mascot({
     }
     last.current = frame.from;
     v.volume = sound && meta ? frame.volume * penGate(meta, frame.from) : 0;
+    if (isLine(src)) {
+      // The lips follow the voice (lib/voiceClock): started when it is heard, on its time, never ahead.
+      let stop: (() => void) | null = null;
+      const follow = () => {
+        stop?.();
+        const voice = voiceElement();
+        stop = voice ? followVoice(v, voice, () => cb.current.onLate?.(src)) : null;
+        if (!voice) void (v.play() as Promise<void> | undefined)?.catch(() => undefined);
+      };
+      follow();
+      const off = onVoiceElement(follow);
+      return () => {
+        off();
+        stop?.();
+      };
+    }
     const started = v.play() as Promise<void> | undefined;
     if (started && typeof started.catch === "function") {
       started.catch(() => {

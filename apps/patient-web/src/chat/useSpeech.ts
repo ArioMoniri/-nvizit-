@@ -6,6 +6,7 @@ import type { Speaker } from "@/lib/schemas";
 import { lineStarted } from "@/lib/lineTiming";
 import { applySpeechRate } from "@/lib/speechRate";
 import { readLevel } from "@/hooks/audioLevel";
+import { setVoiceElement } from "@/lib/voiceClock";
 import { SpeechQueue, type SpeechItem } from "./speech";
 
 /**
@@ -69,12 +70,17 @@ export function useSpeech(enabled: boolean, lang: Lang, hold: boolean) {
 
   // One queue per mounted page, made after render (it holds the player).
   useEffect(() => {
+    if (audio.current) setVoiceElement(audio.current);
     const q = new SpeechQueue({
       resolve: (item, signal) => tts(item.text, signal),
       play: (url, current) =>
         new Promise<void>((resolve) => {
           if (typeof Audio === "undefined") return resolve();
-          const a = (audio.current ??= new Audio());
+          let a = audio.current;
+          if (!a) {
+            a = audio.current = new Audio();
+            setVoiceElement(a); // the line video follows this player's time (lib/voiceClock)
+          }
           meter.current ??= playbackMeter(a);
           const done = () => {
             a.onended = null;
@@ -131,6 +137,7 @@ export function useSpeech(enabled: boolean, lang: Lang, hold: boolean) {
     return () => {
       q.clear();
       queue.current = null;
+      if (audio.current) setVoiceElement(null);
     };
   }, [tts]);
 
