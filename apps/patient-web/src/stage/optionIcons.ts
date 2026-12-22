@@ -158,6 +158,9 @@ const ICON_BY_CODE: Readonly<Record<string, string>> = {
   kanama: "pad",
   gebelik_istegi: "pregnancy-test",
   kontrol: "stethoscope",
+  // regular / irregular: the tear-off calendar, its days marked evenly or scattered (as periods_regular)
+  duzenli: "cal-dots-even",
+  duzensiz: "cal-dots-scattered",
   // "Belirtmek istemiyorum": a closed envelope under a plain wax seal, kept private, neutral to both
   belirtmek_istemiyorum: "envelope-sealed",
 };

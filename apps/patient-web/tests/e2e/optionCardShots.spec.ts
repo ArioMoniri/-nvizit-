@@ -1,15 +1,19 @@
-import { mkdirSync } from "node:fs";
+import { appendFileSync, mkdirSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { ar } from "../../src/i18n/ar";
 import { tr } from "../../src/i18n/tr";
 import { FixtureApi } from "./fixtureApi";
 
 /**
- * Review shots of the answer cards (RB-68 round 9), deviceScaleFactor 1: questions with 3, 4, 5 and 8 answers
- * and one that mixes pictures with cards that have none ("Diğer", "Hiçbiri", "Bilmiyorum"), in Turkish and
- * Arabic, at the designed and the largest size, on a phone, the portrait kiosk, the landscape kiosk and a tablet.
+ * Review shots of the answer cards (RB-68 rounds 9 to 11), deviceScaleFactor 1: questions with 3, 4, 5 and 8
+ * answers and one that mixes pictures with cards that have none ("Diğer", "Hiçbiri", "Bilmiyorum"), in Turkish and
+ * Arabic, at the designed size and the top step of the size control ("largest", step 3 of 3), on a phone, the
+ * portrait kiosk, the landscape kiosk and a tablet.
  * Runs only when CARD_SHOTS_DIR names a folder:  CARD_SHOTS_DIR=/path pnpm e2e optionCardShots
- * Also checks, on every shot, that the cards of a question have one size and no name is cut.
+ * Also checks, on every shot, that the cards of a question have one size, no name is cut or takes a third line,
+ * every name is ink at full strength, and a hidden row is announced by the labelled bar; the measures go to
+ * metrics.jsonl beside the shots, for the checks across shots (the same grid in Turkish and Arabic, pictures
+ * no smaller at a larger step, one figure size per screen).
  * The texts are the signed ones (content/packs, content/packs/i18n/ar), but for the mixed set, a test fixture.
  */
 const DIR = process.env.CARD_SHOTS_DIR;
@@ -72,14 +76,16 @@ async function settle(page: Page, question: string): Promise<void> {
 }
 
 const VIEWS = (process.env.CARD_SHOT_VIEWS ?? "390x844,1080x1920,1920x1080,820x1180,1366x768").split(",").map((v) => v.split("x").map(Number) as [number, number]);
+/** The size steps (textSize.ts): normal = step 1 of 3, large = 2 of 3, larger = 3 of 3 (named "largest" in the shots). */
 const TEXTS = (process.env.CARD_SHOT_TEXTS ?? "normal,larger").split(",");
+const shotName = (t: string) => (t === "larger" ? "largest" : t);
 const ITEMS = process.env.CARD_SHOT_ITEMS?.split(",");
 
 for (const q of QUESTIONS.filter((x) => !ITEMS || ITEMS.includes(x.item))) {
   for (const lang of ["tr", "ar"] as const) {
     for (const [width, height] of VIEWS) {
       for (const text of TEXTS) {
-        const name = `${q.item}-n${q[lang].options.length + (q.unknown ? 1 : 0)}-${lang}-${width}x${height}-${text}`;
+        const name = `${q.item}-n${q[lang].options.length + (q.unknown ? 1 : 0)}-${lang}-${width}x${height}-${shotName(text)}`;
         test(`cards ${name}`, async ({ browser }) => {
           test.setTimeout(120_000);
           const side = q[lang];
@@ -105,37 +111,58 @@ for (const q of QUESTIONS.filter((x) => !ITEMS || ITEMS.includes(x.item))) {
           await page.screenshot({ path: `${DIR}/${name}.png`, animations: "disabled" });
           const r = await page.evaluate(() => {
             const sc = document.querySelector<HTMLElement>(".sg-scroll")!.getBoundingClientRect();
-            const more = document.querySelector(".sg-optwrap")!.hasAttribute("data-more");
+            const bar = document.querySelector<HTMLElement>(".sg-more");
             const grid = document.querySelector<HTMLElement>(".sg-grid")!;
             const cols = Number(grid.dataset.cols);
             const all = [...grid.querySelectorAll<HTMLElement>(".sg-opt")];
             const cards = all.map((e) => {
               const b = e.getBoundingClientRect();
               const lb = e.querySelector<HTMLElement>(".sg-lb")!;
+              const well = e.querySelector<HTMLElement>(".sg-well")!.getBoundingClientRect();
+              const lh = parseFloat(getComputedStyle(lb).lineHeight);
               const shown = b.top >= sc.top - 1 && b.bottom <= sc.bottom + 1 && b.bottom <= window.innerHeight;
+              const half = b.bottom > sc.top + 1 && b.top < sc.bottom - 1 && !shown;
               const mid = document.elementFromPoint(b.left + b.width / 2, b.top + b.height * 0.75);
-              return { kb: e.classList.contains("sg-opt--kb"), w: Math.round(b.width), h: Math.round(b.height), cut: lb.scrollHeight > lb.clientHeight + 1 || lb.scrollWidth > lb.clientWidth + 1, shown, free: !shown || e.contains(mid) };
+              return {
+                w: Math.round(b.width),
+                h: Math.round(b.height),
+                wellH: Math.round(well.height),
+                lines: Math.round(lb.offsetHeight / lh),
+                ink: getComputedStyle(lb).color,
+                cut: lb.scrollHeight > lb.clientHeight + 1 || lb.scrollWidth > lb.clientWidth + 1,
+                shown,
+                half,
+                free: !shown || e.contains(mid),
+              };
             });
-            const avatar = !!document.querySelector(".sg-viva :is(img, video).is-on");
+            const avatar = document.querySelector<HTMLElement>(".sg-viva :is(img, video).is-on");
             const unlit = document.querySelectorAll(".sg-say .sg-line .sg-w:not(.is-on)").length;
             // her words whole above the cards: not capped to scroll, and the cards' top under them
             const turn = document.querySelector<HTMLElement>(".sg-say__turn")!;
             const words = turn.getBoundingClientRect();
             const dock = document.querySelector<HTMLElement>(".sg-dock")!.getBoundingClientRect();
             const sayWhole = turn.scrollHeight <= turn.clientHeight + 4 && (words.right <= dock.left || words.left >= dock.right || words.bottom <= sc.top + 1);
-            return { cards, cols, more, avatar, unlit, sayWhole, holes: (cols - (all.length % cols)) % cols };
+            const kb = [...document.querySelectorAll<HTMLElement>(".sg-optfoot .sg-key")].map((k) => ({ text: k.textContent?.trim() ?? "", h: Math.round(k.getBoundingClientRect().height), r: getComputedStyle(k).borderTopLeftRadius }));
+            const viva = avatar?.getBoundingClientRect();
+            return { cards, cols, bar: !!bar, avatar: !!avatar, figure: viva ? Math.round(viva.height) : 0, unlit, sayWhole, kb, gap: Math.round(sc.top - words.bottom) };
           });
-          const answers = r.cards.filter((c) => !c.kb);
-          expect(answers.length).toBe(side.options.length + (q.unknown ? 1 : 0));
+          appendFileSync(`${DIR}/metrics.jsonl`, JSON.stringify({ name, item: q.item, lang, view: `${width}x${height}`, text: shotName(text), cols: r.cols, card: [r.cards[0]!.w, r.cards[0]!.h], well: r.cards[0]!.wellH, lines: Math.max(...r.cards.map((c) => c.lines)), shown: r.cards.filter((c) => c.shown).length, n: r.cards.length, bar: r.bar, figure: r.figure, keys: r.kb }) + "\n");
+          expect(r.cards.length).toBe(side.options.length + (q.unknown ? 1 : 0));
           for (const c of r.cards) {
-            expect({ w: c.w, h: c.h }, "one size").toEqual({ w: r.cards[0]!.w, h: r.cards[0]!.h });
+            expect({ w: c.w, h: c.h, wellH: c.wellH }, "one size").toEqual({ w: r.cards[0]!.w, h: r.cards[0]!.h, wellH: r.cards[0]!.wellH });
             expect(c.cut, "name cut").toBe(false);
+            expect(c.lines, "two lines at most").toBeLessThanOrEqual(2);
+            expect(c.ink, "every name in the same ink").toBe(r.cards[0]!.ink);
             expect(Math.min(c.w, c.h)).toBeGreaterThanOrEqual(48);
             expect(c.free, "nothing lies over a shown card").toBe(true);
+            // a card cut by the box's end only when the labelled bar says there are more
+            if (c.half) expect(r.bar, "a cut card without the bar").toBe(true);
           }
-          // every card shows whole, or the grid says there are more (the fade and the chevron)
-          expect(r.cards.every((c) => c.shown) || r.more, "hidden cards without a sign").toBe(true);
-          expect(r.holes, "a hole in the last row").toBe(0);
+          // every card shows whole, or the labelled bar says there are more
+          expect(r.cards.every((c) => c.shown) || r.bar, "hidden cards without a sign").toBe(true);
+          // "Yazarak yanıtla": one form, a key with its name under the grid, as tall as Devam
+          expect(r.kb.some((k) => k.text === (lang === "ar" ? ar : tr).stage.typeAnswer), "the typing key with its name").toBe(true);
+          expect(new Set(r.kb.map((k) => k.r)).size, "the keys share one corner").toBe(1);
           expect(r.avatar, "she shows").toBe(true);
           expect(r.unlit, "the question is read out whole").toBe(0);
           expect(r.sayWhole, "her words whole, above the cards").toBe(true);
@@ -170,9 +197,18 @@ for (const lang of ["tr", "ar"] as const) {
     await expect(page.locator(".stg")).toHaveAttribute("data-iz", "1");
     await expect(group.locator(".sg-size__steps i[data-on]")).toHaveCount(2);
     await expect(page.locator(".sg-sheet").getByRole("group", { name: t.speechRate.group }).locator(".sg-size__value")).toHaveText(t.speechRate.names[2]!);
+    // the live sample in the sheet: one card at the current step
+    await expect(page.locator(".sg-sheet .sg-size__card img")).toBeVisible();
     await page.waitForTimeout(700);
     mkdirSync(DIR!, { recursive: true });
-    await page.screenshot({ path: `${DIR}/size-control-${lang}-390x844.png`, animations: "disabled" });
+    await page.screenshot({ path: `${DIR}/size-control-${lang}-390x844-step2.png`, animations: "disabled" });
+    const small = await page.locator(".sg-sheet .sg-size__card img").evaluate((e) => e.getBoundingClientRect().height);
+    await group.getByRole("button", { name: t.textSize.both.larger }).click();
+    await expect(page.locator(".stg")).toHaveAttribute("data-iz", "2");
+    await expect(group.locator(".sg-size__steps i[data-on]")).toHaveCount(3);
+    await page.waitForTimeout(500);
+    expect(await page.locator(".sg-sheet .sg-size__card img").evaluate((e) => e.getBoundingClientRect().height)).toBeGreaterThan(small);
+    await page.screenshot({ path: `${DIR}/size-control-${lang}-390x844-step3.png`, animations: "disabled" });
     await page.getByRole("button", { name: t.stage.close }).click();
     await page.waitForTimeout(900);
     await page.screenshot({ path: `${DIR}/size-control-after-${lang}-390x844.png`, animations: "disabled" });

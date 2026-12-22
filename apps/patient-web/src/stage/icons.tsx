@@ -155,6 +155,7 @@ export type GlyphName = keyof typeof GLYPH;
 const CODE_HINTS: readonly [string, readonly string[]][] = [
   ["none", ["none", "no", "yok", "never", "hicbiri"]],
   ["other", ["other", "baska", "diger", "else"]],
+  ["unknown", ["unknown", "bilmiyorum"]],
   ["medicine", ["drug", "drugs", "medicine", "medicines", "medication", "ilac", "pill", "tablet", "penicillin", "antibiotic", "aspirin"]],
   ["food", ["food", "gida", "yiyecek", "nut", "nuts", "milk", "egg", "fish", "meal"]],
   ["plant", ["pollen", "polen", "plant", "grass", "tree", "dust", "mold", "flower"]],

@@ -71,11 +71,18 @@ describe("option icons (bundled object pictures, mapped by signed code)", () => 
     expect(pill.querySelector('[data-mark="check"]')).not.toBeNull();
     // the picture brought to the common optical size (iconBoxes.ts, fitPicture)
     expect((pill.querySelector(".sg-pic") as HTMLElement).style.getPropertyValue("--ps")).not.toBe("");
+    // "Düzensiz" has the calendar with scattered days (as periods_regular), not a letter placeholder
+    expect(screen.getByRole("button", { name: "Düzensiz" }).querySelector("img.sg-gl--obj")).toHaveAttribute("data-icon", "cal-dots-scattered");
     // no category and no picture: the name's first letter on the neutral disc, hidden from the name
-    const irregular = screen.getByRole("button", { name: "Düzensiz" }).querySelector(".sg-tok")!;
-    expect(irregular).toHaveAttribute("data-glyph", "letter");
-    expect(irregular).toHaveAttribute("aria-hidden", "true");
-    expect(irregular).toHaveTextContent("D");
+    render(
+      <I18nProvider lang="tr">
+        <Options label="Süre" picked={[]} options={[{ code: "dakikalar", label: "Dakikalar" }, { code: "degisken", label: "Değişken" }]} item="ha_duration" onPick={() => undefined} />
+      </I18nProvider>,
+    );
+    const varies = screen.getByRole("button", { name: "Değişken" }).querySelector(".sg-tok")!;
+    expect(varies).toHaveAttribute("data-glyph", "letter");
+    expect(varies).toHaveAttribute("aria-hidden", "true");
+    expect(varies).toHaveTextContent("D");
     expect(screen.getByRole("button", { name: "Yok" }).querySelector(".sg-tok svg.sg-gl")).toHaveAttribute("data-glyph", "none");
     expect(screen.getByRole("button", { name: "Diğer" }).querySelector(".sg-tok svg.sg-gl")).toHaveAttribute("data-glyph", "other");
   });

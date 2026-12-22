@@ -1,37 +1,41 @@
 import { describe, expect, it } from "vitest";
 import { ICON_BOX } from "@/stage/iconBoxes";
 import { OPTION_ICON_FILES } from "@/stage/optionIcons";
-import { PICTURE_RATIOS, columnChoices, fitPicture, holes, initialOf, keyboardInGrid, scrollBox } from "@/stage/optionFit";
+import { PICTURE_STEP, columnsFor, fitPicture, holes, initialOf, rowsBox, wholeRows } from "@/stage/optionFit";
 
-describe("the answer cards' fit (RB-68 round 10)", () => {
-  it("never a row with a hole: column counts that leave two or more places empty are not tried, the keyboard fills one", () => {
-    for (let n = 2; n <= 12; n++) {
-      for (const landscape of [false, true]) {
-        const choices = columnChoices(n, landscape);
-        expect(choices.length, `${n}`).toBeGreaterThan(0);
-        for (const c of choices) {
-          expect(c, `${n} ${c}`).toBeLessThanOrEqual(n);
-          expect(holes(n, c), `${n} cards in ${c} columns`).toBeLessThanOrEqual(1);
-        }
-      }
+describe("the answer cards' layout (RB-68 round 11)", () => {
+  it("columns come from the screen alone: two in portrait, three or four in landscape, never more at a larger step", () => {
+    // portrait: two, whatever the width, the step or the count
+    for (const w of [350, 600, 790]) for (const tz of [1, 1.15, 1.3]) expect(columnsFor(false, w, 16, tz)).toBe(2);
+    // landscape 16:9 (the root size follows the height): three at every step
+    expect(columnsFor(true, 731, 17.5, 1)).toBe(3);
+    expect(columnsFor(true, 1027, 24.6, 1)).toBe(3);
+    expect(columnsFor(true, 1027, 24.6, 1.3)).toBe(3);
+    // a very wide landscape screen: four at the designed size, three at the largest
+    expect(columnsFor(true, 800, 17.5, 1)).toBe(4);
+    expect(columnsFor(true, 800, 17.5, 1.3)).toBe(3);
+    for (const w of [700, 900, 1100, 1400]) for (const rem of [16, 20, 24]) {
+      const at = [1, 1.15, 1.3].map((tz) => columnsFor(true, w, rem, tz));
+      expect(at[1]!).toBeLessThanOrEqual(at[0]!);
+      expect(at[2]!).toBeLessThanOrEqual(at[1]!);
     }
-    // portrait: two columns first; landscape: whole rows first (three for 3, 5, 6, 9; four for 4, 8)
-    expect(columnChoices(3, false)[0]).toBe(2);
-    expect(columnChoices(8, false)[0]).toBe(2);
-    expect(columnChoices(3, true)[0]).toBe(3);
-    expect(columnChoices(4, true)[0]).toBe(4);
-    expect(columnChoices(5, true)[0]).toBe(3);
-    expect(columnChoices(8, true)[0]).toBe(4);
-    // three answers in two columns: the keyboard is the fourth card; four in two: it stays below
-    expect(keyboardInGrid(3, 2, true)).toBe(true);
-    expect(keyboardInGrid(4, 2, true)).toBe(false);
-    expect(keyboardInGrid(3, 2, false)).toBe(false);
+    // an odd count leaves the end of the last row empty (no centred orphan, no keyboard filler)
+    expect(holes(3, 2)).toBe(1);
+    expect(holes(5, 3)).toBe(1);
+    expect(holes(8, 3)).toBe(1);
   });
 
-  it("a scrolling grid shows whole rows and a peek of the next, at least one row", () => {
-    // 400 px of room, cards 150 tall with a 10 px gap: two whole rows (320) and 42% of the next
-    expect(scrollBox(400, 150, 10, 8)).toBe(Math.round(8 + 2 * 160 + 0.42 * 150));
-    expect(scrollBox(100, 150, 10, 8)).toBe(Math.round(8 + 160 + 0.42 * 150));
+  it("the pictures grow with the size step by the text's own factor", () => {
+    expect([...PICTURE_STEP]).toEqual([1, 1.15, 1.3]);
+  });
+
+  it("a box that cannot hold every row shows whole rows only, at least one", () => {
+    // 400 px of room, cards 150 tall with a 10 px gap: two whole rows (310)
+    expect(wholeRows(400, 150, 10)).toBe(2);
+    expect(wholeRows(310, 150, 10)).toBe(2);
+    expect(wholeRows(100, 150, 10)).toBe(1);
+    expect(rowsBox(2, 150, 10, 8)).toBe(8 + 2 * 150 + 10);
+    expect(rowsBox(1, 150, 10, 8)).toBe(158);
   });
 
   it("brings every picture to one optical size and centre, never blowing a small one up far", () => {
@@ -41,7 +45,7 @@ describe("the answer cards' fit (RB-68 round 10)", () => {
       const f = fitPicture(ICON_BOX[name], ratio);
       return { a: w * h * f.scale * f.scale, w: w * f.scale, h: h * f.scale, f };
     };
-    for (const ratio of PICTURE_RATIOS) {
+    for (const ratio of [1, 4 / 3, 3 / 2, 2, 3]) {
       for (const name of OPTION_ICON_FILES) {
         const { w, h, f } = area(name, ratio);
         expect(w, name).toBeLessThanOrEqual(0.9 * ratio + 1e-3);

@@ -12,21 +12,21 @@ const app = resolve(__dirname, "../../src/app");
 const pub = resolve(__dirname, "../../public");
 const css = (f: string) => readFileSync(resolve(app, f), "utf8");
 
-describe("option cards: one shape for every answer, picture and name inside (RB-68 round 10)", () => {
+describe("option cards: one shape for every answer, picture and name inside (RB-68 round 11)", () => {
   const tiles = css("tiles.css");
   const stage = css("stage.css");
 
-  it("one predictable grid: equal columns and rows set by the fit, a scrolling box around it with a sign for more", () => {
+  it("one predictable grid: equal columns and rows, a scrolling box around it with a labelled bar for more", () => {
     expect(stage).toMatch(/\.sg-grid \{[^}]*--cols: 2;[^}]*grid-template-columns: repeat\(var\(--cols\), minmax\(0, 1fr\)\);[^}]*grid-auto-rows: 1fr;/);
     expect(tiles).toMatch(/\.stg \.sg-grid \{\s*grid-template-columns: repeat\(var\(--cols, 2\), minmax\(0, 1fr\)\);\s*grid-auto-rows: 1fr;/);
     // the box around the grid scrolls; the grid itself has no height limit, which would squeeze its equal rows
-    expect(tiles).toMatch(/\.stg \.sg-scroll \{[^}]*overflow-y: auto;[^}]*padding: 0\.45rem;\s*margin: -0\.45rem -0\.45rem 0;/);
+    expect(tiles).toMatch(/\.stg \.sg-scroll \{[^}]*overflow-y: auto;[^}]*padding: 0\.55rem;\s*margin: -0\.55rem -0\.55rem 0;/);
     expect(stage + tiles).not.toMatch(/\.sg-grid(\[[^\]]*\])* \{[^}]*max-height/);
-    // columns are the fit's (Dock.tsx), never a stylesheet guess per screen
+    // columns are the layout's (Dock.tsx, optionFit.ts), never a stylesheet guess per screen
     expect(tiles).not.toMatch(/--cols: [0-9]/);
-    // more below: the peeking row fades and the chevron (in a strip of its own, over no card) shows while there is more
-    expect(tiles).toMatch(/\.stg \.sg-optwrap\[data-more\] \.sg-scroll \{[^}]*mask-image: linear-gradient/);
-    expect(tiles).toMatch(/\.stg \.sg-optwrap\[data-more\] \.sg-more \{\s*opacity: 1;/);
+    // more below: a labelled bar of its own; no card is faded
+    expect(tiles).not.toMatch(/mask-image/);
+    expect(tiles).toMatch(/\.stg \.sg-more \{[^}]*width: 100%;[^}]*border-radius: var\(--r-tile\);/);
     // no orphan is centred or stretched over a row, no card lies on its side, none goes one per row
     for (const css of [stage, tiles]) {
       expect(css).not.toMatch(/justify-self: center|grid-column: 1 \/ -1/);
@@ -35,21 +35,26 @@ describe("option cards: one shape for every answer, picture and name inside (RB-
     expect(tiles).not.toMatch(/\.sg-opt[^{]*\{[^}]*flex-direction: row/);
   });
 
-  it("the card is the button on the page: one radius, padding and picture area; the name below, never cut", () => {
-    expect(tiles).toMatch(/\.stg \.sg-opt \{[^}]*flex-direction: column;[^}]*padding: 0\.55rem 0\.55rem 0\.75rem;[^}]*border-radius: var\(--r-tile\);[^}]*background: var\(--card\);/);
+  it("the card is the button on the page: one radius, padding and picture height; the name below, never cut or grey", () => {
+    expect(tiles).toMatch(/\.stg \.sg-opt \{[^}]*flex-direction: column;[^}]*padding: 0\.6rem 0\.6rem 0\.8rem;[^}]*border-radius: var\(--r-tile\);[^}]*background: var\(--card\);/);
     // two layers, not three: no tray behind the cards
     expect(tiles).toMatch(/\.stg \.sg-dock\[data-d="opts"\] \{\s*background: none;\s*box-shadow: none;/);
-    expect(tiles).toMatch(/\.stg \.sg-well \{[^}]*aspect-ratio: var\(--wa, 1\.3333\);/);
-    // the pictures at one optical size and centre; the marks as discs at the same size
+    // the picture area: one height per screen times the size step, which grows with the text
+    expect(tiles).toMatch(/\.stg \.sg-well \{[^}]*height: var\(--pic\);/);
+    expect(tiles).toMatch(/--pic: calc\(var\(--pic0\) \* var\(--pz\)\);/);
+    expect(tiles).toMatch(/\.stg\[data-iz="1"\] \{\s*--pz: 1\.15;/);
+    expect(tiles).toMatch(/\.stg\[data-iz="2"\] \{\s*--pz: 1\.3;/);
+    // the pictures at one optical size and centre; the neutral marks as pebbles at the same size, in ink
     expect(tiles).toMatch(/\.stg \.sg-pic \{[^}]*transform: scale\(var\(--ps, 1\)\) translate\(var\(--pdx, 0%\), var\(--pdy, 0%\)\);/);
-    expect(tiles).toMatch(/\.stg \.sg-tok \{[^}]*height: 74%;[^}]*border-radius: 50%;/);
+    expect(tiles).toMatch(/\.stg \.sg-tok \{[^}]*height: 80%;[^}]*border-radius: 50%;[^}]*color: var\(--ink\);/);
     expect(tiles).not.toMatch(/data-glyph="dot"/);
     expect(tiles).not.toMatch(/line-clamp|text-overflow/);
-    // a word breaks only when the fit found no layout that holds it whole
-    expect(tiles).toMatch(/\.stg \.sg-lb \{[^}]*overflow-wrap: normal;/);
+    // every name in full ink: no grey "quiet" or keyboard names
+    expect(tiles).not.toMatch(/sg-opt--quiet \.sg-lb|sg-opt--kb/);
+    expect(tiles).toMatch(/\.stg \.sg-lb \{[^}]*color: var\(--ink\);[^}]*overflow-wrap: normal;[^}]*text-wrap: balance;/);
     expect(tiles).toMatch(/\.stg \.sg-grid\[data-break\]:not\(\[data-fit\]\) \.sg-lb \{\s*overflow-wrap: anywhere;/);
     // the keys below share the radius and the surface
-    expect(tiles).toMatch(/\.sg-optfoot > :is\(\.sg-key, \.sg-live\) \{\s*border-radius: var\(--r-tile\);/);
+    expect(tiles).toMatch(/\.sg-optfoot > :is\(\.sg-key, \.sg-live\) \{[^}]*border-radius: var\(--r-tile\);/);
   });
 
   it("chosen, pressed, focus, reduced-motion, contrast and forced-colour states on the whole card", () => {

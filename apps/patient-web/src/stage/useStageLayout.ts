@@ -3,6 +3,9 @@ import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 import { MANIFEST } from "./mascot";
 import { captionRoom, crossesBody, crossesHer, figureReserve, placeMascot, type Box } from "./place";
 
+/** Her figure's height over the answer cards, as a share of the screen's, per size step (RB-68 round 11). */
+const FIGURE_SHARE = [0.12, 0.11, 0.1] as const;
+
 const union = (a: Box | null, b: Box): Box => (a ? { left: Math.min(a.left, b.left), top: Math.min(a.top, b.top), right: Math.max(a.right, b.right), bottom: Math.max(a.bottom, b.bottom) } : b);
 
 /**
@@ -22,7 +25,6 @@ export function useStageLayout(character: "host" | "colleague", key: string): Re
   const measure = useRef<() => void>(() => undefined);
   const lastHair = useRef<number | null>(null);
   const lastRoom = useRef<number | null>(null);
-  const lastMost = useRef<number | null>(null);
 
   useEffect(() => {
     const el = root.current;
@@ -82,40 +84,41 @@ export function useStageLayout(character: "host" | "colleague", key: string): Re
         if (under && s1.bottom > s1.top) ceiling = Math.max(ceiling, s1.bottom + 8);
       }
 
-      // The answer cards' room (RB-68 round 10): from the tray's fixed bottom up to her words as they are
-      // (not as capped) and, where the tray stands under her, her smallest whole figure between them. The cards
-      // (Dock.tsx, `Options`) fit themselves into it, so every answer shows or the grid says there are more.
+      // The answer cards' room (RB-68 round 11): from the tray's fixed bottom up to her words as they are (not as
+      // capped), a fixed gap under them, and, where the tray stands under her, ONE figure size per screen and size
+      // step (a share of the height, smaller at a larger step, never under her smallest whole figure). The tray is
+      // held at that full height, so she is the same size on every question and in every language; the cards sit
+      // at its top (right under her, or right under the question beside her) and the keys at its bottom.
       const opts = dock?.dataset.d === "opts" ? dock : null;
-      const inner = opts?.querySelector<HTMLElement>(":scope > .sg-in");
+      const inner = dock?.querySelector<HTMLElement>(":scope > .sg-in") ?? null;
       if (opts && inner) {
         const d = box(opts);
         const st = getComputedStyle(inner);
         const pads = (parseFloat(st.paddingTop) || 0) + (parseFloat(st.paddingBottom) || 0);
+        const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
         let top = ceiling;
         if (say) {
           const s0 = box(say);
           const turn = say.querySelector<HTMLElement>(".sg-say__turn");
           const natural = s0.bottom - s0.top + (turn ? Math.max(0, turn.scrollHeight - turn.clientHeight) : 0);
-          if (d.left < s0.right && d.right > s0.left) top = Math.max(top, s0.top + natural + 12);
+          if (d.left < s0.right && d.right > s0.left) top = Math.max(top, s0.top + natural + 1.25 * rem);
         }
-        // under her: her smallest whole figure, and on a tall screen an eighth of it, so she stays a person in the call
-        // and not a mark above the cards (`--opt-room`); only when the cards would not all show otherwise, her
-        // smallest figure (`--opt-room-max`)
         const under = crossesBody(rest, anchors, d.left, d.right);
-        const room = Math.max(120, Math.floor(d.bottom - top - pads - (under ? Math.max(figureReserve(anchors), 0.125 * H) : 0)));
-        const most = Math.max(room, Math.floor(d.bottom - top - pads - (under ? figureReserve(anchors) : 0)));
-        if (room !== lastRoom.current || most !== lastMost.current) {
+        const step = Math.max(0, Math.min(2, Number(el.dataset.tz) || 0));
+        const figure = under ? Math.max(figureReserve(anchors), FIGURE_SHARE[step]! * H) : 0;
+        const room = Math.max(120, Math.floor(d.bottom - top - pads - figure));
+        inner.style.minHeight = `${room + pads}px`;
+        if (room !== lastRoom.current) {
           lastRoom.current = room;
-          lastMost.current = most;
           el.style.setProperty("--opt-room", `${room}px`);
-          el.style.setProperty("--opt-room-max", `${most}px`);
           el.dispatchEvent(new Event("sg:room"));
         }
-      } else if (lastRoom.current !== null) {
-        lastRoom.current = null;
-        lastMost.current = null;
-        el.style.removeProperty("--opt-room");
-        el.style.removeProperty("--opt-room-max");
+      } else {
+        for (const n of el.querySelectorAll<HTMLElement>(".sg-dock > .sg-in")) n.style.removeProperty("min-height");
+        if (lastRoom.current !== null) {
+          lastRoom.current = null;
+          el.style.removeProperty("--opt-room");
+        }
       }
 
       const p = placeMascot({ rest, anchors, viewport: { width: W, height: H }, ceiling, cover, controls });

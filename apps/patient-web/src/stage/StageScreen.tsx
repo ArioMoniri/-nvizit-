@@ -36,6 +36,7 @@ import { SpeakerCard } from "./Voice";
 import { noteSound, useTabletTaps } from "./tablet";
 import { StageRoot, Words } from "./StageRoot";
 import { Ico } from "./icons";
+import { iconSrc } from "./optionIcons";
 import { HOST_CLIPS, MANIFEST, colleagueFrame, frame, initialMascot, mascotReducer, type MascotSettings } from "./mascot";
 import { markQuiet, markRecorded, markStageIntro, stageIntroSeen, toldQuiet } from "./session";
 import { currentStep, heardVoice, initialTurn, phaseOf, shownStep, turnReducer, voiceOf, type Line, type Step, type TurnSettings, type Voice } from "./turn";
@@ -57,6 +58,9 @@ const OSK_MIN_WIDTH = 700;
 const INTRO_BASE = -1000;
 /** She nods at the first settled item and then at most once every this many. */
 const NOD_EVERY = 3;
+
+/** The size sample's letters, in the session's script (a sample of letters, not a word). */
+const SIZE_SAMPLE: Partial<Record<string, string>> = { tr: "Aa", en: "Aa", ru: "Аа", ar: "أ ب" };
 
 type Sheets = "summary" | "history" | "size" | null;
 interface DockSpec {
@@ -989,6 +993,14 @@ export default function StageScreen({
         <Key kind="quiet" sq aria-label={t.textSize.both.larger} disabled={textLv === 2} onClick={() => stepTextLevel(1)}>
           <Ico name="plus" />
         </Key>
+      </div>
+      {/* a live sample: one answer card at the current step, so the patient sees what the control changes */}
+      <div className="sg-size__preview" aria-hidden="true">
+        <span className="sg-size__card">
+          {/* eslint-disable-next-line @next/next/no-img-element -- a bundled icon, decorative */}
+          <img src={iconSrc("tablets")} alt="" width={128} height={128} draggable={false} decoding="async" />
+          <b lang={lang}>{SIZE_SAMPLE[lang] ?? "Aa"}</b>
+        </span>
       </div>
       {speechAllowed ? (
         <div className="sg-row sg-size" role="group" aria-label={t.speechRate.group} data-size="rate" data-level={rateAt}>

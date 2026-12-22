@@ -9,7 +9,9 @@ import { FixtureApi } from "./fixtureApi";
  * shows its whole square and its whole name within the grid's visible box, and the point at the middle of
  * both is the tile itself (nothing, such as the Devam bar, lies over it: every part of the tile takes the tap).
  * The list is the signed allergy recall words (SIGNOFF.md), eight tiles, the longest names of the packs.
- * Every card is the same size, and the grid fills its rows from the start with no hole (RB-68 rounds 9, 10).
+ * Every card is the same size, and the grid fills its rows from the start; an odd count leaves the end of the last
+ * row empty, nothing is centred on its own (RB-68 rounds 9 to 11). The columns come from the screen alone: the
+ * same in Turkish and Arabic.
  */
 const VIEWPORTS = [
   { name: "landscape kiosk", width: 1366, height: 900 },
@@ -81,9 +83,8 @@ async function check(browser: Browser, viewport: { width: number; height: number
     expect(r, `${code}`).toEqual({ label: true, well: true, hitLabel: true, hitWell: true, wellH: r.wellH });
     expect(r.wellH, `${code} target`).toBeGreaterThanOrEqual(48);
   }
-  // RB-68 rounds 9 and 10: every card of the question has the same size, the picture area too, and the grid
-  // fills its rows from the start (the right in Arabic): no card is centred on its own or stretched over a row,
-  // and the last row has no hole (the keyboard card fills one)
+  // RB-68 rounds 9 to 11: every card of the question has the same size, the picture area too, and the grid
+  // fills its rows from the start (the right in Arabic): no card is centred on its own or stretched over a row
   const cards = await page.locator(".sg-grid .sg-opt").evaluateAll((els) =>
     els.map((e) => {
       const r = e.getBoundingClientRect();
@@ -96,7 +97,12 @@ async function check(browser: Browser, viewport: { width: number; height: number
   const columns = [...new Set(starts)];
   expect(columns.length, "columns").toBeGreaterThanOrEqual(2);
   expect(starts[starts.length - 1], "the last card in the first column of its row or after").toBe(starts[(cards.length - 1) % columns.length]);
-  expect(cards.length % columns.length, "no hole in the last row").toBe(0);
+  // two columns in portrait, three or four beside her in landscape
+  if (viewport.width < viewport.height) expect(columns.length, "portrait columns").toBe(2);
+  else expect(columns.length, "landscape columns").toBeGreaterThanOrEqual(3);
+  // "Yazarak yanıtla" is a key with its name under the grid, never a card
+  await expect(page.locator(".sg-grid .sg-opt")).toHaveCount(w.words.length);
+  await expect(page.locator(".sg-optfoot .sg-key").filter({ hasText: (language === "ar" ? ar : tr).stage.typeAnswer })).toBeVisible();
   await ctx.close();
 }
 
