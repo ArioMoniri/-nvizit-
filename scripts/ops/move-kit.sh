@@ -18,8 +18,9 @@
 # Needs: gh (signed in, with access to the repository), unzip, sha256sum or shasum (macOS), scp for --to.
 # Runs on Linux and macOS. On macOS the kit is packed without AppleDouble (._*) files and extended
 # attributes, and every file in it is owned by root (uid and gid 0), whichever account packed it.
-# The media pack comes from the branch media/pack and must fit the install file's clip manifest; the
-# installer refuses one that does not, so a wrong pair can never be installed.
+# The media pack comes from the branch media/pack: the one named after the install file's clip manifest
+# (media/pack keeps the current pack and the one before, and media deltas). The installer refuses a pack
+# that does not fit, so a wrong pair can never be installed.
 set -euo pipefail
 repo=ArioMoniri/-nvizit-
 out=./onvizit-kit
@@ -88,7 +89,28 @@ fi
 # 3. Check every file against its .sha256.
 cd "$out"
 sha256 -c ./onvizit-*.run.sha256 ./onvizit-media-*.tar.sha256
-echo "move-kit: ready in $out"
+
+# The media pack for this release: media/pack keeps more than one (the current one and the one before),
+# so the kit takes the one named after the clip manifest the install file was built from (BUNDLE.json).
+bundle_manifest() {
+  local lines
+  lines=$(grep -a -m1 -oE '^lines=[0-9]+' "$1" | cut -d= -f2)
+  [[ -n "$lines" ]] || return 0
+  if tar --version 2>/dev/null | grep -q GNU; then
+    tail -n +"$lines" "$1" | tar -xzOf - --wildcards '*BUNDLE.json' 2>/dev/null || true
+  else
+    tail -n +"$lines" "$1" | tar -xzOf - '*BUNDLE.json' 2>/dev/null || true
+  fi | grep -oE '"clip_manifest_sha256": *"[0-9a-f]{64}"' | grep -oE '[0-9a-f]{64}' | head -1
+}
+run_file=$(ls onvizit-*-linux-x86_64.run | head -1)
+want=$(bundle_manifest "$run_file")
+[[ -n "$want" ]] || { echo "move-kit: $run_file does not name its clip manifest" >&2; exit 1; }
+media_pack="onvizit-media-${want:0:12}.tar"
+[[ -f "$media_pack" ]] || {
+  echo "move-kit: no media pack for clip manifest ${want:0:12} (branch media/pack has: $(ls onvizit-media-*.tar 2>/dev/null | tr '\n' ' '))" >&2
+  exit 1
+}
+echo "move-kit: ready in $out (media pack $media_pack)"
 ls -l "$out"
 
 # 4. One file for the server: the install file, the media pack, their checksums and install.sh.
@@ -98,7 +120,7 @@ if [[ $bundle -eq 1 ]]; then
   version=${version%-linux-x86_64.run}
   kit="onvizit-kit-$version"
   rm -rf "${tmp:?}/$kit" && mkdir "$tmp/$kit"
-  cp ./onvizit-*.run ./onvizit-*.run.sha256 ./onvizit-media-*.tar ./onvizit-media-*.tar.sha256 "$tmp/$kit/"
+  cp ./onvizit-*.run ./onvizit-*.run.sha256 "./$media_pack" "./$media_pack.sha256" "$tmp/$kit/"
   cat > "$tmp/$kit/install.sh" <<'KIT'
 #!/bin/sh
 # Install Önvizit from this kit on the hospital server, offline (no GitHub, no internet needed).
@@ -142,7 +164,7 @@ if [[ -n "$dest" ]]; then
   if [[ $bundle -eq 1 ]]; then
     scp ./onvizit-kit-*.tar ./onvizit-kit-*.tar.sha256 "$dest:/var/tmp/"
   else
-    scp ./onvizit-*.run ./onvizit-*.run.sha256 ./onvizit-media-*.tar ./onvizit-media-*.tar.sha256 "$dest:/var/tmp/"
+    scp ./onvizit-*.run ./onvizit-*.run.sha256 "./$media_pack" "./$media_pack.sha256" "$dest:/var/tmp/"
   fi
   echo "move-kit: copied to $dest:/var/tmp"
 fi

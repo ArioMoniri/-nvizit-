@@ -20,8 +20,27 @@ RUN = "onvizit-t9-linux-x86_64.run"
 MEDIA = "onvizit-media-0123456789ab.tar"
 KIT = "onvizit-kit-t9"
 
-# The stand-in install file: records the options install.sh hands it.
-FAKE_RUN = '#!/bin/sh\nprintf "%s\\n" "$@" > "$KIT_ARGS"\n'
+# The stand-in install file: records the options install.sh hands it. Like the real one, a shell header
+# (``lines=``: where the payload starts) and then a gzip tar that holds BUNDLE.json, which names the clip
+# manifest the media pack must match.
+MANIFEST_SHA = "0123456789ab" + "c" * 52
+FAKE_HEADER = '#!/bin/sh\nlines=5\nprintf "%s\\n" "$@" > "$KIT_ARGS"\nexit 0\n'
+
+
+def _payload(manifest_sha: str = MANIFEST_SHA) -> bytes:
+    import io
+    import json
+
+    body = json.dumps({"clip_manifest_sha256": manifest_sha}, indent=1).encode()
+    out = io.BytesIO()
+    with tarfile.open(fileobj=out, mode="w:gz") as archive:
+        member = tarfile.TarInfo("onvizit-t9/BUNDLE.json")
+        member.size = len(body)
+        archive.addfile(member, io.BytesIO(body))
+    return out.getvalue()
+
+
+FAKE_RUN = FAKE_HEADER.encode() + _payload()
 
 
 def _write_sum(folder: Path, name: str) -> None:
@@ -32,7 +51,7 @@ def _write_sum(folder: Path, name: str) -> None:
 def _downloads(folder: Path) -> Path:
     """What move-kit.sh leaves after a download: the install file, the media pack and their sums."""
     folder.mkdir(parents=True, exist_ok=True)
-    (folder / RUN).write_text(FAKE_RUN)
+    (folder / RUN).write_bytes(FAKE_RUN)
     (folder / MEDIA).write_bytes(b"media pack stand-in\n" * 64)
     for name in (RUN, MEDIA):
         _write_sum(folder, name)
@@ -193,3 +212,28 @@ def test_kit_install_refuses_a_damaged_file(tmp_path: Path) -> None:
     (kit / f"._{RUN}.sha256").write_bytes(b"\x00\x05\x16\x07")
     ran = _kit_sh(kit / "install.sh", env={**os.environ, "KIT_ARGS": str(args)})
     assert ran.returncode == 11 and "missing" in ran.stderr and not args.exists()
+
+
+def test_the_kit_takes_the_pack_of_the_install_file_s_clip_manifest(tmp_path: Path) -> None:
+    """media/pack keeps the current pack and the one before (and deltas): the kit carries only the pack
+    named after the clip manifest in the install file's BUNDLE.json, whatever sorts first."""
+    out = _downloads(tmp_path / "kit")
+    for other in ("onvizit-media-00aaaaaaaaaa.tar", "onvizit-media-delta-00aaaaaaaaaa-0123456789ab.tar"):
+        (out / other).write_bytes(b"another pack\n")
+        _write_sum(out, other)
+    result = _move_kit(out)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert f"media pack {MEDIA}" in result.stdout
+    with tarfile.open(out / f"{KIT}.tar") as kit:
+        names = {Path(n).name for n in kit.getnames()}
+    assert MEDIA in names and not any(n.startswith("onvizit-media-00") or "-delta-" in n for n in names)
+
+
+def test_without_the_release_s_pack_the_kit_is_not_made(tmp_path: Path) -> None:
+    out = _downloads(tmp_path / "kit")
+    (out / MEDIA).rename(out / "onvizit-media-00aaaaaaaaaa.tar")
+    (out / f"{MEDIA}.sha256").unlink()
+    _write_sum(out, "onvizit-media-00aaaaaaaaaa.tar")
+    result = _move_kit(out)
+    assert result.returncode != 0 and "no media pack for clip manifest 0123456789ab" in result.stderr
+    assert not (out / f"{KIT}.tar").exists()
