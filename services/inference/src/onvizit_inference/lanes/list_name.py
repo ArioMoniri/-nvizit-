@@ -95,7 +95,9 @@ async def list_name(deps: LaneDeps, req: ListNameRequest, prompt: Prompt | None 
         return done(degraded, "degraded", True)
     if deps.gpu is not None and resolved.managed:
         deps.gpu.touch()
-    user = {"kelime": scrubbed.text, "tur": req.kind, "adlar": names, "dil": req.language}
+    # Booth latency: what is the same for every call first and the patient's words last, so the model
+    # server's prefix cache holds the prompt and the name list (tests/test_prompt_prefix.py).
+    user = {"tur": req.kind, "adlar": names, "dil": req.language, "kelime": scrubbed.text}
     messages = [
         {"role": "system", "content": prompt.text},
         {"role": "user", "content": json.dumps(user, ensure_ascii=False)},

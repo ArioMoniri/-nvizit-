@@ -185,6 +185,8 @@ async def app_factory(db_url: str, tmp_path: Any, issuer: IssuerDouble, inferenc
     yield factory
     for app, net in created:
         await app.state.services.reply_extractions.close()
+        await app.state.services.streamed_turns.close()
+        await app.state.services.prefetch.close()
         await app.state.services.db_engine.dispose()
         await net.aclose()
 

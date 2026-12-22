@@ -577,9 +577,12 @@ def validate_output(
 def build_messages(
     system_prompt: str, text: str, department: str, catalogue: list[CatalogueItem], language: str = "tr"
 ) -> list[dict[str, str]]:
-    user = {"bolum": department, "katalog": [c.prompt_view() for c in catalogue], "metin": text}
+    # Booth latency: the department and its catalogue first, the patient's words last, so the model server's
+    # prefix cache holds the prompt and the catalogue across calls (tests/test_prompt_prefix.py).
+    user: dict[str, Any] = {"bolum": department, "katalog": [c.prompt_view() for c in catalogue]}
     if language != "tr":
         user["dil"] = language
+    user["metin"] = text
     return [
         {"role": "system", "content": system_prompt},
         {"role": "user", "content": json.dumps(user, ensure_ascii=False)},

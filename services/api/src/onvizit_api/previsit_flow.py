@@ -77,7 +77,14 @@ from onvizit_api.metrics import (
     PREVISIT_TEXTS,
     PREVISIT_WRITES,
 )
-from onvizit_api.model_text import KINDS, VaultTextStore, for_record, local_template, note_and_story
+from onvizit_api.model_text import (
+    KINDS,
+    VaultTextStore,
+    for_record,
+    local_template,
+    note_and_story,
+    text_key,
+)
 from onvizit_api.models import Event, PrevisitRecord, SessionProjection
 from onvizit_api.previsit_output import OutputRefused
 from onvizit_api.previsit_store import PrevisitError
@@ -485,6 +492,7 @@ class PrevisitFlow:
         end is written now (``abandoned``, ``timeout``): the signed template texts, no model call and no
         ICD suggestions, ``completion = incomplete``."""
         m = await self._materials(svc, db, loaded, previsit_id, models=stop is None)
+        assert m is not None
         state = loaded.state
         if stop is None:
             icd, icd_key, icd_facts = await self._icd(db, loaded, m)
@@ -602,7 +610,10 @@ class PrevisitFlow:
         previsit_id: uuid.UUID,
         *,
         models: bool = True,
-    ) -> _Materials:
+        ahead: int | None = None,
+    ) -> _Materials | None:
+        """Everything one write is made from. ``ahead`` (an event seq): ``loaded`` is a future of the
+        session played ahead (prefetch.py); its note and story are only asked ahead and None is returned."""
         from onvizit_api import staff_view
 
         state = loaded.state
@@ -637,6 +648,22 @@ class PrevisitFlow:
         )
         values = (await settings_store.snapshot(db)).values
         allowed = consent.AI_CROSS_BORDER in await consent.current_scopes(db, loaded.session_id)
+        if ahead is not None:
+            # Booth latency (prefetch.py): the note and the story this future is written with, asked ahead
+            # exactly as ``note_and_story`` asks them, unless they are stored already.
+            store = VaultTextStore(db, self.s.vault)
+            made = {"note": sheets.note, "story": sheets.story}
+            stored = [await store.get(loaded.session_id, text_key(k, made[k])) for k in KINDS]
+            if allowed and models and any(v is None for v in stored):
+                votes = int(values.get("guard.judge_votes") or 0)
+                with self.s.inference.speculating(loaded.session_id, ahead):
+                    await self.s.inference.note(
+                        loaded.session_id, sheets.note, identifiers, judge_votes=votes
+                    )
+                    await self.s.inference.story(
+                        loaded.session_id, sheets.story, identifiers, judge_votes=votes
+                    )
+            return None
         lanes = _TextLanes(self.s.inference, self.s.settings.previsit_text_deadline_s, allowed and models)
         texts = await note_and_story(
             VaultTextStore(db, self.s.vault),
@@ -659,6 +686,14 @@ class PrevisitFlow:
             allowed,
             choice.selectors,
         )
+
+    async def prefetch_texts(self, svc: BoothService, db: AsyncSession, future: Loaded, seq: int) -> None:
+        """Booth latency (prefetch.py): ``future`` is the session played ahead to the end of its questions
+        (never stored); the note and the story its row would be written with are asked ahead."""
+        previsit_id = previsit_id_of(future)
+        if previsit_id is None or not self.finished(future):
+            return
+        await self._materials(svc, db, future, previsit_id, ahead=seq)
 
     # ── ICD suggestions ─────────────────────────────────────────────────────────────────────────────
 
@@ -758,6 +793,7 @@ class PrevisitFlow:
         loaded = await svc.load(db, session_id)
         previsit_id = self._require_story(loaded)
         m = await self._materials(svc, db, loaded, previsit_id)
+        assert m is not None
         return _story_view(loaded, m)
 
     async def decide(
@@ -776,6 +812,7 @@ class PrevisitFlow:
         if get(loaded.state, "screen") != "story":
             raise _refused("invalid_screen", "Bu adım şu an yapılamaz.")
         m = await self._materials(svc, db, loaded, previsit_id)
+        assert m is not None
         if str(m.texts["story"]["story_sha256"]) != story_sha256:
             raise _refused("story_changed", "Öykünüz değişti. Lütfen yeniden dinleyin.")
         await svc.append(db, loaded, "story_decided", {"decision": decision, "story_sha256": story_sha256})

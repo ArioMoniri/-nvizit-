@@ -266,6 +266,16 @@ metrics:
     help: Reply extractions by how the answer waited for the model's reading of its words (skip = the rules read every word, no model call; now = read before the next question, the reply names a red flag; later = read after the answer was stored) and how a later one ended (applied, taken = applied by the request that ended the questions, empty, stale, failed, dropped).
     labels: [mode]
     emitted_by: [api]
+  - name: onvizit_api_prefetch_total
+    type: counter
+    help: Lane calls made ahead of the patient's answer for its likely values (prefetch), by lane and how each ended (started; hit = the answer's own call took it; cancelled or unused = a different answer was given; dropped = too many in flight; expired; failed). Counts only, never patient text.
+    labels: [lane, outcome]
+    emitted_by: [api]
+  - name: onvizit_api_narrative_extraction_total
+    type: counter
+    help: Story turn readings by how the booth waited for the model (wait = before the booth went on; streamed = the rules' reading at once and the model's applied when it answers; red_flag = the words name a red flag, so the booth waited) and how a streamed one ended (applied, taken = applied by the request that ended the questions, failed, stale).
+    labels: [mode]
+    emitted_by: [api]
   - name: onvizit_api_inference_calls_total
     type: counter
     help: Inference lane calls made by api.

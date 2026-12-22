@@ -22,7 +22,7 @@ from onvizit_obs import (
 )
 from onvizit_obs.endpoints import EndpointTelemetry, TelemetryTransport
 
-from onvizit_api import __version__, errors_i18n, research_story, traces
+from onvizit_api import __version__, errors_i18n, research_story, step_timing, traces
 from onvizit_api.admin_runtime import outbound_names, record_database_calls
 from onvizit_api.ai_readiness import AiReadiness
 from onvizit_api.appointments import build_lookup
@@ -45,6 +45,7 @@ from onvizit_api.keycloak_admin import KeycloakCredentialResolver
 from onvizit_api.local_auth import LocalAuth
 from onvizit_api.media import InferenceMedia, MediaRunner
 from onvizit_api.openbao_token import OpenBaoToken
+from onvizit_api.prefetch import LanePrefetch
 from onvizit_api.previsit_flow import PrevisitFlow
 from onvizit_api.routes_admin import device_router as admin_device_router
 from onvizit_api.routes_admin import presentation_router as booth_presentation_router
@@ -235,6 +236,7 @@ def create_app(
     )
     db_engine = make_engine(settings.database_url, settings.db_pool)
     record_database_calls(db_engine, endpoint_telemetry)
+    step_timing.watch_database(db_engine)
     # Built only when the process talks to OpenBao itself (tests inject local providers).
     openbao = (
         build_openbao_token(settings)
@@ -249,6 +251,8 @@ def create_app(
         rank_plan_deadline_ms=settings.rank_plan_deadline_ms,
         lane_timeout_ms=settings.lane_timeout_ms,
     )
+    prefetch = LanePrefetch(max_inflight=settings.prefetch_max_inflight)
+    inference.prefetch = prefetch if settings.prefetch == "on" else None
     pii_keys = key_provider or build_key_provider(settings, openbao)
     sessionmaker = make_sessionmaker(db_engine)
     services = Services(
@@ -295,6 +299,7 @@ def create_app(
         provider_keys=provider_keys or build_provider_keys(settings, openbao),
         code_hasher=code_hasher or build_code_hasher(settings, openbao),
         telemetry=endpoint_telemetry,
+        prefetch=prefetch,
     )
     checkpoint_job = CheckpointJob(
         services.sessionmaker,
@@ -360,6 +365,8 @@ def create_app(
                 await openbao.stop()
             await services.rank_plans.close()
             await services.reply_extractions.close()
+            await services.streamed_turns.close()
+            await services.prefetch.close()
             await db_engine.dispose()
             if http_client is None:
                 await http.aclose()
@@ -372,6 +379,8 @@ def create_app(
     errors_i18n.install(app)  # after the defaults: patient-language messages on session routes
 
     install_http_metrics(app, version=__version__, git_sha=settings.commit)
+    if settings.server_timing:
+        app.add_middleware(step_timing.ServerTimingMiddleware)
 
     app.include_router(
         health_router(

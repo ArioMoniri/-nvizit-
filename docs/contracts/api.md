@@ -485,6 +485,14 @@ fails as a whole is logged rules-only (`facts_extracted` with the told cues only
 see it in the handoff at once. A failing pick falls back to the engine's static order, so `done` always
 reaches the first question.
 
+Booth latency (`ONVIZIT_NARRATIVE_EXTRACTION=streamed`, the default): a turn the story's red-flag rules see
+nothing in is logged with the rules' reading at once (`skipped: "streamed"`, owed to the model) and the
+model reads it while the booth goes on; its facts are the turn's late read (`origin: "late"`, the R6-M1 path)
+when the model answers, or in the request that ends the questions. A turn the rules see a red flag in waits
+for the model, as before. `wait` is the earlier behaviour. Every booth route answers with a `Server-Timing`
+header (durations by cause only: `lane-<lane>`, `prefetch-<lane>`, `tts`, `db`, `total`), read by
+`onvizitctl latency-sim`; `ONVIZIT_SERVER_TIMING=false` leaves it out.
+
 `ExtractedFact`:
 ```json
 { "fact_id": "uuid", "item_id": "string", "label_tr": "Göğüs ağrısı", "value_tr": "Var, 2 gündür",

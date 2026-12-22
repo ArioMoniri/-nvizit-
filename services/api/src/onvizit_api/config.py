@@ -82,6 +82,20 @@ class Settings(BaseSettings):
     # its words only when they name a red flag; words the rules read in full get no model call, any other
     # free text is read after the answer is stored. ``always`` = every reply waits (the earlier behaviour).
     reply_extraction: Literal["auto", "always"] = "auto"
+    # Booth latency (ONVIZIT_PREFETCH): ``on`` = while the patient reads a screen, the lane calls of its
+    # likely answers ("that's all" after the story, "no"/"yes" to the last question, "confirm all" at the
+    # end check) are made ahead at background priority and taken by the answer only when its call is
+    # exactly the same (prefetch.py); ``off`` = every call is made when the answer comes (as before).
+    prefetch: Literal["on", "off"] = "on"
+    prefetch_max_inflight: int = Field(default=4, ge=1, le=64)
+    # Booth latency (ONVIZIT_NARRATIVE_EXTRACTION): ``streamed`` = a story turn whose words name no red flag
+    # of the department is stored with the rules' reading at once and read by the model while the booth goes
+    # on; its facts join the end check when the model answers (P2). Words that name a red flag still wait.
+    # ``wait`` = every turn waits for the model's reading (the earlier behaviour).
+    narrative_extraction: Literal["streamed", "wait"] = "streamed"
+    # Booth latency (ONVIZIT_SERVER_TIMING): the ``Server-Timing`` header on booth routes (durations by cause,
+    # step_timing.py), read by ``onvizitctl latency-sim``.
+    server_timing: bool = True
     # Decision model (ONVIZIT_DECISION_MODEL=on|off, default off; on in compose and tests): a
     # deterministic Bayesian question selector over the signed tables of content/decision (empty
     # ONVIZIT_DECISION_DIR means content/decision beside packs_dir). It orders questions after red

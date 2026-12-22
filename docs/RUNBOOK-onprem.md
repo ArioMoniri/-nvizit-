@@ -195,3 +195,20 @@ patient story, red, the ICD suggestions and every revision, each with the checks
 form JSON against its signed map, page hash, red, story approval, ICD block). A failed check means the row was
 changed outside the booth or a write went wrong: report the check name and its code. Every list, opened row,
 opened revision and identity reveal is recorded in the admin audit.
+
+## Booth latency: measure it, and the model server's prefix cache
+
+`onvizitctl latency-sim [--visits N] [--think-s 3] [--steps] [--json-out F]` drives the admin panel's
+acceptance test patients through the booth as `onvizitctl acceptance` does, with a pause on every screen as a
+patient reads it, and prints the wait per step ("answer submitted → next screen ready" and "→ its audio
+ready") as p50/p90/p95/p99 per department, split by cause (planner, extraction, judge, TTS, DB, other) from
+the booth's `Server-Timing` header. Run it in the commissioning phase; it writes test rows only.
+
+The hospital runs the model server, so we only recommend this setting there: **automatic prefix caching**
+(vLLM `--enable-prefix-caching`; on by default in vLLM's V1 engine, check `vllm serve --help` for the
+installed version; `--no-enable-prefix-caching` turns it off). Every lane sends its signed prompt first and the
+patient's words last (`services/inference/tests/test_prompt_prefix.py`), so the cached prefix is reused across
+calls and visits. Lane calls the booth makes ahead of an answer (`ONVIZIT_PREFETCH=on`) are sent at the
+speech service's background priority (`model.background_reserve` keeps a slot for a patient's own call).
+See `docs/handoff/latency-research.md`.
+

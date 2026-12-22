@@ -37,6 +37,9 @@
     onvizitctl selfcheck [--json]        configuration, keys, knowledge and health in one go
     onvizitctl acceptance [--identities F] the go-live check: health, both panels, a scripted interview per
                                          department through the booth, the written rows; a pass/fail table
+    onvizitctl latency-sim [--identities F] [--visits N] [--think-s S] [--steps] [--json-out F]
+                                         the booth's wait per step (answer → next screen, → its audio)
+                                         over scripted visits, p50/p90/p95/p99 per department, by cause
     onvizitctl ports assign              free ports for the two panels and the two inner processes
     onvizitctl access links [--write]    the two access links (and the kiosk command line)
     onvizitctl admin ... | device ...    local admin accounts and kiosk tokens (the api's own tool);
@@ -90,6 +93,7 @@ from onvizit_ctl import (
     health,
     keys,
     lane_eval,
+    latency,
     libc,
     localdb,
     media,
@@ -631,6 +635,26 @@ def _read_tc_file(source: str) -> str:
     return lines[0]
 
 
+def cmd_latency_sim(cfg: Bootstrap, args: argparse.Namespace) -> int:
+    """The booth's wait per step over scripted visits, split by cause (see :mod:`onvizit_ctl.latency`)."""
+    env = _process_env(cfg, "api", config.read_secrets(cfg))
+    argv_for = lambda a: [sys.executable, "-c", _ADMIN_TOOL, *a]  # noqa: E731
+    try:
+        if args.identities:
+            identities = acceptance.load_identities(args.identities)
+        else:  # the admin panel's acceptance test patients (owner decision 99)
+            identities = acceptance.db_identities(argv_for, env)
+    except (OSError, ValueError) as exc:
+        _warn(f"latency-sim: {exc}")
+        return 2
+    if not identities:
+        _warn("latency-sim: no identities (add acceptance test patients, or pass --identities)")
+        return 2
+    booth_url = f"{cfg.scheme}://127.0.0.1:{cfg.booth_port}"
+    report = latency.run(lambda: acceptance.Booth(booth_url), identities, args.visits, args.think_s)
+    return latency.main_output(report, args.steps, args.json_out)
+
+
 def cmd_acceptance_patient(cfg: Bootstrap, args: argparse.Namespace) -> int:
     """The admin panel's acceptance test patients (owner decision 99) from the shell: the booth answers
     their T.C. number from this table and never asks the appointment service."""
@@ -1025,6 +1049,18 @@ def build_parser() -> argparse.ArgumentParser:
         help='JSON outside the bundle: {"<label>": {"tc": "..."}}; default: the admin panel\'s test patients',
     )
     p.add_argument("--evals", action="store_true", help="also every model lane against evals/thresholds.yaml")
+    p = add("latency-sim", cmd_latency_sim, "the booth's wait per step by cause, over scripted visits")
+    p.add_argument(
+        "--identities",
+        type=Path,
+        help='JSON outside the bundle: {"<department>": {"tc": "..."}}; default: the admin test patients',
+    )
+    p.add_argument("--visits", type=int, default=1, help="visits per identity, one after another (default 1)")
+    p.add_argument(
+        "--think-s", type=float, default=3.0, help="seconds a patient reads each screen (default 3)"
+    )
+    p.add_argument("--steps", action="store_true", help="also one line per step")
+    p.add_argument("--json-out", type=Path, help="write every step and the percentiles as JSON")
     p = add("media", cmd_media, "voice clips and line videos from a media pack")
     p.add_argument("action", choices=["import", "status"])
     p.add_argument("file", nargs="?", type=Path, help="import: the pack (onvizit-media-*.tar), - for stdin")
