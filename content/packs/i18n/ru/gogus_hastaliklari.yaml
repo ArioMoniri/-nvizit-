@@ -2,10 +2,12 @@
 # 2026-12-18 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 # Re-pinned to pack revision 29 (owner decision 130, 2026-12-22): the Turkish pack gained a staff-only line
 # (staff_note_tr, never translated) only; no translated text changed.
+# Re-pinned to pack revision 30 (owner decision 131, 2026-12-22): `coughing_blood` moved to common with its
+# signed translation; no new translated text.
 translation_version: 1
 pack_id: gogus_hastaliklari
 language: ru
-source_sha256: aca760c1e2bbe47dd0d5246297ac7f9a190e95d064f4c00895138009574942bc
+source_sha256: 5227579e6f3e5b76cfdff723dc9133547be8d676675f23aa4e16df8726a2434e
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-18"}
 department_name: Пульмонология
@@ -19,9 +21,6 @@ modules:
   cough: Кашель
   asthma_control: Контроль астмы
 items:
-  coughing_blood:
-    label: Кровь при кашле
-    text: Была ли у Вас кровь изо рта при кашле?
   cough_present:
     label: Кашель
     text: Есть ли у Вас кашель?

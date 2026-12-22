@@ -12,11 +12,25 @@ from onvizit_protocols.triage import evaluate
 from properties.machine import ENGINE, REGISTRY, SessionMachine
 from properties.settings import MACHINE
 
+
+def _reachable(pack, item_id: str) -> bool:
+    """A red flag the department can ask: outside a module, in a module a trigger opens, or asked by a
+    trigger's ``activate_items``. Pack revision 30 (decision 131): common's ``coughing_blood`` sits in
+    ``cough_red_flags``, which no trigger opens, so only gogus_hastaliklari (always asked) and dahiliye (after
+    a told cough, ``t_cough_breathing``) ask it."""
+    module = pack.items[item_id].module
+    return (
+        not module
+        or any(module in t.activate_modules for t in pack.triggers)
+        or any(item_id in (t.activate_items or ()) for t in pack.triggers)
+    )
+
+
 RED_ITEMS = [
     (d.code, i)
     for d in REGISTRY.departments()
     for i, it in REGISTRY.pack(d.code).items.items()
-    if it.red_flag
+    if it.red_flag and _reachable(REGISTRY.pack(d.code), i)
 ]
 
 
@@ -66,8 +80,11 @@ def test_p10_every_red_flag_yes_is_red_immediately(target: tuple[str, str], fill
         module = pack.items[item].module
         if not module or depth > 2:
             return
-        for trig in pack.triggers:
-            if module not in trig.activate_modules:
+        # A trigger that opens its module first, else one that asks the item itself (pack revision 30:
+        # common's `coughing_blood` in dahiliye, asked by `t_cough_breathing` only).
+        opening = sorted(pack.triggers, key=lambda t: module not in t.activate_modules)
+        for trig in opening:
+            if module not in trig.activate_modules and item not in (trig.activate_items or ()):
                 continue
             # A trigger is a single condition or an `any` of them; one satisfied branch opens the module.
             cond = trig.when if trig.when.item else next(iter(trig.when.any_ or []), None)

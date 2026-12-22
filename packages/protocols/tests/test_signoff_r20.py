@@ -181,7 +181,7 @@ def _staff_alerted(repo: PackRegistry, tables: dict[str, Any], dept: str, story:
 def test_signoff_records_revision_20_by_role_only(repo: PackRegistry) -> None:
     text = SIGNOFF.read_text(encoding="utf-8")
     assert any(
-        f"**Signed (revision {n}).**" in text for n in (20, 21, 22, 23, 24, 25, 28, 29)
+        f"**Signed (revision {n}).**" in text for n in (20, 21, 22, 23, 24, 25, 28, 29, 30)
     )  # 21, 22: the later lists
     row = next(line for line in text.splitlines() if line.startswith("| 20 |"))
     assert row.endswith(
@@ -224,8 +224,9 @@ def test_changed_packs_carry_their_revision_20_version(name: str, version: str) 
 @pytest.mark.parametrize(("name", "version"), sorted(COMMENT_ONLY.items()))
 def test_comment_only_packs_keep_their_version(name: str, version: str) -> None:
     # Pack revision 22 changed dahiliye (sign-off items SC2 and SC6; test_signoff_r22), pack revision 29 both
-    # (decision 130, the S2 staff line; test_signoff_r29).
-    assert _raw(name)["version"] == {"dahiliye": "0.1.10", "endokrinoloji": "0.1.7"}[name]
+    # (decision 130, the S2 staff line; test_signoff_r29), pack revision 30 dahiliye (decision 131, the cough
+    # red flags; test_signoff_r30).
+    assert _raw(name)["version"] == {"dahiliye": "0.1.11", "endokrinoloji": "0.1.7"}[name]
     assert "Pack revision 20" in (REPO_PACKS / f"{name}.yaml").read_text(encoding="utf-8")
 
 
@@ -611,8 +612,9 @@ def test_item_4_the_reliever_threshold_is_not_lowered(repo: PackRegistry) -> Non
     # The signed marks are the earlier ones: the number was not signed again.
     assert signed["r_reliever_failing_severe"][0]["signoff"]["at"] == "2026-12-16"
     assert signed["y_reliever_failing"][0]["signoff"]["at"] == "2026-12-15"
-    # 0.1.9: pack revision 29 (decision 130), the S2 staff line only (test_signoff_r29).
-    assert _raw("gogus_hastaliklari")["version"] in ("0.1.8", "0.1.9")
+    # 0.1.9: pack revision 29 (decision 130), the S2 staff line only (test_signoff_r29); 0.1.10: pack
+    # revision 30 (decision 131), coughing_blood moved to common (test_signoff_r30).
+    assert _raw("gogus_hastaliklari")["version"] in ("0.1.8", "0.1.9", "0.1.10")
     failing = {"reliever_failing": "yes"}
     assert _fires(repo, "gogus_hastaliklari", {**failing, "reliever_per_week": 84})[0] == "RED"
     level, fired = _fires(repo, "gogus_hastaliklari", {**failing, "reliever_per_week": 83})
@@ -884,10 +886,11 @@ def test_item_11_the_bridging_sentence_and_the_unchanged_red_scripts(repo: PackR
     assert bridge.kind == "transition" and not bridge.template and bridge.pending_review
     assert BRIDGE in PHRASES_SIGNOFF.read_text(encoding="utf-8")
     # The RED scripts are as signed: the optional rewording ("Lütfen bulunduğunuz yerde bekleyin.") was
-    # not taken, and the 23 scripts of 22 pack files that say "Bu arada oturup dinlenin." still do.
+    # not taken, and the 23 scripts of 22 pack files that say "Bu arada oturup dinlenin." still do (24 since
+    # pack revision 30, decision 131: common's `s_red_cough`, the same signed text; test_signoff_r30).
     files = sorted(REPO_PACKS.glob("*.yaml"))
     texts = [s["text_tr"] for p in files for s in _raw(p.stem).get("red_scripts") or []]
-    assert texts.count(RED_SCRIPT) == 23
+    assert texts.count(RED_SCRIPT) == 24
     assert sum(RED_SCRIPT in p.read_text(encoding="utf-8") for p in files) == 22
     assert not any("bulunduğunuz yerde bekleyin" in t for t in texts)
     for d in repo.departments():

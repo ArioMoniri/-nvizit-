@@ -32,7 +32,8 @@ from tests import test_confirm_redflag as redflag
 from tests.conftest import client_for
 from tests.phi_canary import make_canary
 from tests.pod import case
-from tests.replay_r21 import interpret, replay
+from tests.replay_r21 import answer_text, interpret, replay
+from tests.test_medicine_clarify_api import staff
 from tests.test_r29_flow import _finish, _rows, _story, _told
 from tests.test_traces import _dump, _trace_rows
 
@@ -40,6 +41,7 @@ pytestmark = pytest.mark.integration
 make_app = redflag.make_app
 
 ID = "[KİMLİK]"
+RED_SCRIPT = "Görevliye haber verildi. Birisi hemen yanınıza gelecek. Bu arada oturup dinlenin."
 
 
 async def _vault_texts(client, sid: str) -> list[str]:
@@ -296,3 +298,79 @@ async def test_t5_a_plain_unknown_is_still_listed_as_not_known(make_app, staff_h
         story = (await _finish(client, sid, state, staff_headers))["story_text_tr"]
         assert "Hastanın sözleri: bilmiyorum" not in story, story
         assert "bilmediğini söylüyor: şikâyetin şiddeti" in story, story
+
+
+# ------------------------------------------------------------------ T1, signed revision 30 (decision 131)
+
+#: P43 without the contacts: the cough story of sim round 30 (``docs/review/signoff-r30.md`` T1).
+COUGH = ["üç gündür öksürüğüm var, balgam çıkarıyorum"]
+COUGH_FLAGS = ("breathless_at_rest", "chest_pain_present", "coughing_blood")
+YES_COUGH = {"cough_present": "evet"}
+
+
+async def _until_prompt_2(client, sid: str, state: dict[str, Any], replies: dict[str, str]) -> list[str]:
+    """The story's prompt 1 closed with "done", then the questions up to prompt 2."""
+    assert state["narrative"]["follow_prompt"]["n"] == 1, state["narrative"]
+    state = await say(client, sid, done=True)
+    state, asked = await replay(client, sid, state, replies, limit=80)
+    assert state["screen"] == "narrative" and state["narrative"]["follow_prompt"]["n"] == 2, state["screen"]
+    return asked
+
+
+@pytest.mark.follow_prompts_on
+async def test_t1_a_told_cough_asks_the_three_questions_before_prompt_2(make_app, staff_headers, inference):
+    async with client_for(make_app(decision_model=True)) as client:
+        sid, state = await redflag.at_narrative(client, staff_headers, "dahiliye")
+        state = await say(client, sid, COUGH[0])
+        assert _told(state).get("cough_present") == "yes", _told(state)  # recorded from the story
+        asked = await _until_prompt_2(client, sid, state, YES_COUGH)
+        assert asked[0] == "cough_present", asked  # its told-check
+        assert set(COUGH_FLAGS) <= set(asked), asked
+        # Both red flags before the bleeding screen (no bleeding told), and asked once each.
+        assert "severe_bleeding" not in asked[: asked.index("coughing_blood")], asked
+        assert all(asked.count(i) == 1 for i in ("cough_present", *COUGH_FLAGS)), asked
+
+
+@pytest.mark.parametrize(
+    ("flag", "rule"), [("coughing_blood", "r_coughing_blood"), ("breathless_at_rest", "r_breathless_at_rest")]
+)
+async def test_t1_a_yes_to_a_cough_red_flag_is_red(make_app, staff_headers, inference, flag, rule):
+    async with client_for(make_app(decision_model=True)) as client:
+        sid, state = await _story(client, staff_headers, "dahiliye", COUGH)
+        state, asked = await replay(client, sid, state, YES_COUGH, stop=flag, limit=80)
+        assert state["question"]["item_id"] == flag, asked
+        state, value = await answer_text(client, sid, state["question"], "evet", "t1")
+        assert value == "yes" and state["screen"] in ("red", "red_core"), state["screen"]
+        assert state["red"]["text_tr"] == RED_SCRIPT, state["red"]
+        summary = await staff(client, sid, staff_headers)
+        assert summary["triage"]["level"] == "RED", summary["triage"]
+        assert summary["triage"]["rules_fired"][0] == rule, summary["triage"]
+
+
+async def test_t1_coughing_blood_unknown_is_yellow_with_the_staff_line(make_app, staff_headers, inference):
+    async with client_for(make_app(decision_model=True)) as client:
+        sid, state = await _story(client, staff_headers, "dahiliye", COUGH)
+        state, asked = await replay(
+            client, sid, state, {**YES_COUGH, "coughing_blood": "bilmiyorum"}, limit=80
+        )
+        assert "coughing_blood" in asked, asked
+        summary = await _finish(client, sid, state, staff_headers)
+        assert summary["triage"]["level"] == "YELLOW", summary["triage"]
+        assert "y_red_flag_unknown" in summary["triage"]["rules_fired"], summary["triage"]
+        assert "Yanıtlanmadı: Öksürükle kan gelmesi (bilinmiyor)" in str(summary), summary["triage"]
+
+
+async def test_t1_a_dahiliye_story_with_no_cough_asks_no_cough_question(make_app, staff_headers, inference):
+    async with client_for(make_app(decision_model=True)) as client:
+        sid, state = await _story(client, staff_headers, "dahiliye", INTERNAL)
+        state, asked = await replay(client, sid, state, {}, limit=80)
+        assert not {"cough_present", "coughing_blood"} & set(asked), asked
+
+
+async def test_t1_gogus_still_asks_coughing_blood_with_no_cough(make_app, staff_headers, inference):
+    async with client_for(make_app(decision_model=True)) as client:
+        sid, state = await _story(client, staff_headers, "gogus_hastaliklari", ["yürürken nefesim daralıyor"])
+        state, asked = await replay(client, sid, state, {"cough_present": "hayır"}, limit=80)
+        assert "coughing_blood" in asked and "breathless_at_rest" in asked, asked
+        summary = await _finish(client, sid, state, staff_headers)
+        assert _rows(summary)["coughing_blood"]["status"] != "not_asked", _rows(summary)["coughing_blood"]

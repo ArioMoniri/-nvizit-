@@ -2,10 +2,12 @@
 # 2026-12-19 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 # Re-pinned to pack revision 29 (owner decision 130, 2026-12-22): the Turkish pack gained a staff-only line
 # (staff_note_tr, never translated) only; no translated text changed.
+# Re-pinned to pack revision 30 (owner decision 131, 2026-12-22): `cough_present` and the module title `cough_told`
+# copied from gogus_hastaliklari with their signed translations; no new translated text.
 translation_version: 1
 pack_id: dahiliye
 language: ru
-source_sha256: 25a6e38c4eef2a9bdf601f9c8e0ba4ea4b1b1bf94ae95aac0426bf714b60cfad
+source_sha256: 62fb4c1d0cd86ea18dfc41fe2c75c0e62640235f6d1b80152a62a67762a43a87
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-19"}
 department_name: Терапия (внутренние болезни)
@@ -21,12 +23,16 @@ modules:
   abdominal: Боль в животе
   hyperglycaemia: Признаки, связанные с сахаром
   weight_loss_detail: Потеря веса без причины
+  cough_told: Кашель
 items:
   blood_vomit_stool:
     label: Кровь в рвоте / кровь в стуле или чёрный как дёготь (чёрный) стул
     text: Замечали ли Вы кровь в рвоте, или кровь либо чёрный как дёготь цвет стула?
     clarify: Была ли кровь при рвоте, или Вы видели в туалете кровь или совсем чёрный стул?
     simple: Была ли кровь при рвоте, или Вы видели в туалете кровь или совсем чёрный кал?
+  cough_present:
+    label: Кашель
+    text: Есть ли у Вас кашель?
   fever_present:
     label: Температура
     text: Есть ли у Вас температура, или была ли она в последние дни?
