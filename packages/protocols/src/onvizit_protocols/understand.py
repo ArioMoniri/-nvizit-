@@ -7594,13 +7594,12 @@ def _opposite_said(part: dict[str, bool], clause: Sequence[str]) -> bool | None:
             return not any(
                 w in _NOT_WORDS or w in _NONE_WORDS or w in _NO_WORDS or _TR_NEG_VERB(w) for w in clause
             )
-    if item_vocab.R28_WORDS_SIGNED:  # sim review r28 R2: draft words, read only once signed (L1, L2)
-        for stem, subject, verbs in item_vocab.R28_PART_OPPOSITES:
-            said = any(w in subject for w in clause) and any(w.startswith(verbs) for w in clause)
-            if stem in part and said:
-                return not any(
-                    w in _NOT_WORDS or w in _NONE_WORDS or w in _NO_WORDS or _TR_NEG_VERB(w) for w in clause
-                )
+    for stem, subject, verbs in item_vocab.R28_PART_OPPOSITES:  # revision 28 (decision 128): L2
+        said = any(w in subject for w in clause) and any(w.startswith(verbs) for w in clause)
+        if stem in part and said:
+            return not any(
+                w in _NOT_WORDS or w in _NONE_WORDS or w in _NO_WORDS or _TR_NEG_VERB(w) for w in clause
+            )
     return None
 
 
@@ -7638,15 +7637,7 @@ def _either_reading(item: ItemTerms, text: str) -> str | None:
                 return "yes"
     if any(_opposite_said(part, c) is False for c in clauses for part in parts):
         return "unread"
-    denied = [
-        any(
-            (_part_hits(part, c) and _clause_denies(part, c))
-            # Sim review r28 R2 (draft L1, read only once signed): "su içiyor" names none of the part's words.
-            or (item_vocab.R28_WORDS_SIGNED and _opposite_said(part, c) is True)
-            for c in clauses
-        )
-        for part in parts
-    ]
+    denied = [any(_part_hits(part, c) and _clause_denies(part, c) for c in clauses) for part in parts]
     return "no" if all(denied) and len(denied) == len(_EITHER.split(fold(item.question))) else None
 
 

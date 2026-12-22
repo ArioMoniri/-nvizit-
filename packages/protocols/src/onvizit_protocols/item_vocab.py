@@ -243,19 +243,16 @@ R25_CUE_STEMS: dict[str, tuple[tuple[str, ...], ...]] = {
     "abdominal_pain": (("mide", "agri"), ("mide", "sanci")),
 }
 #: W4: injury verbs (folded word starts) that, affirmed, answer the recent-injury question "yes" (checked).
-R25_INJURY_VERBS = ("burk", "incin", "sakatlan", "carp")
+#: Revision 28 (decision 128, V1): "incit" ("ayağımı incittim").
+R25_INJURY_VERBS = ("burk", "incin", "sakatlan", "carp", "incit")
 #: W5: {a two-part red-flag question's own word start: (its subject's word starts, the opposite's word
 #: start)}: "ağzı (da) ıslak" denies "ağzı çok kuru" (``child_dehydration``); "gözü ıslak" is not signed.
 R25_PART_OPPOSITES: dict[str, tuple[tuple[str, ...], str]] = {"kur": (("agz", "agiz"), "islak")}
-#: Sim review r28 R2: DRAFT reader words, NOT signed (docs/review/signoff-r28-ped.md, items L1 and L2).
-#: Nothing below is read while this is False; only the clinical owner's word-for-word sign-off may set it
-#: (and then the flag is removed, as revision 24 removed ``R25_WORDS_SIGNED``).
-R28_WORDS_SIGNED = False
-#: (a part's own word start, its subject (exact folded words), the opposite's verb word starts): L1 "su
-#: içiyor" denies the "ağzı çok kuru" part of ``child_dehydration``; L2 "gözyaşı geliyor" / "gözyaşı akıyor"
-#: denies its "ağlarken gözyaşı gelmiyor" part. A negated verb ("su içmiyor") never denies.
+#: Revision 28 (decision 128, sim review r28 R2, docs/review/signoff-r28-ped.md), signed word for word: (a
+#: part's own word start, its subject (exact folded words), the opposite's verb word starts). L2 "gözyaşı
+#: geliyor" / "gözyaşı akıyor" denies the "ağlarken gözyaşı gelmiyor" part of ``child_dehydration``; a negated
+#: verb ("gözyaşı gelmiyor") never denies. L1 ("su içiyor") was not signed and is not read.
 R28_PART_OPPOSITES: tuple[tuple[str, frozenset[str], tuple[str, ...]], ...] = (
-    ("kur", frozenset({"su", "suyu", "suyunu", "sivi", "siviyi"}), ("iciy", "icio", "icebil")),
     ("goz", frozenset({"gozyasi", "gozyaslari"}), ("geliy", "gelio", "akiy", "akio")),
 )
 

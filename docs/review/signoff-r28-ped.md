@@ -28,17 +28,16 @@ Not proposed: `severe_bleeding` `unknown` (no adult pack lists it in `y_red_flag
 no RED rule changed, no patient-facing text, so no clip and no translation text changes (the i18n `source_sha256`
 of `common_cocuk` is re-pinned when P1 is signed).
 
-## Where the draft is
+## Where it is built (revision 28, after signing)
 
-- P1: `docs/review/signoff-r28-ped/common_cocuk.yaml`, the whole pack at 0.1.6 with the four rule lines added. It is
-  outside `content/packs/`, so neither the API nor the clip build reads it. On signing it replaces
-  `content/packs/common_cocuk.yaml` (without its draft header), and the new hash goes into `SIGNOFF.md`.
-- L1, L2: `onvizit_protocols.item_vocab.R28_PART_OPPOSITES`, read only while `R28_WORDS_SIGNED` is `True` (it is
-  `False`); on signing the flag is removed, as revision 24 removed `R25_WORDS_SIGNED`.
-- Tests: `packages/protocols/tests/test_r28_safety.py` (the shipped pack and reader unchanged; the draft pack
-  compiles and each of the four unknowns is YELLOW at severity 5; L1 and L2 with the flag on).
+- P1: `content/packs/common_cocuk.yaml` 0.1.6 (the draft file was moved there and deleted); the `pediatri` hash is
+  in the signed table of `content/packs/SIGNOFF.md`, and the en/ar/ru `source_sha256` of `common_cocuk` is re-pinned.
+- L2: `onvizit_protocols.item_vocab.R28_PART_OPPOSITES` (the tears words only), read always; the
+  `R28_WORDS_SIGNED` gate is removed. L1's water and fluid words are not built.
+- V1: `"incit"` in `item_vocab.R25_INJURY_VERBS` (replies) and the story's first-person W4 forms ("incittim").
+- Tests: `packages/protocols/tests/test_r28_safety.py` and `services/api/tests/test_r28_flow.py`.
 
-## Also needs a word sign-off (not pediatric)
+## Also signed (not pediatric)
 
-- W4 has no "incit…" verb: "ayağımı incittim" in the story tells no recent injury today (the signed verbs are
-  "burk", "incin", "sakatlan", "carp"). Adding "incit" would be a new signed reader word.
+- V1: "incit…" ("ayağımı incittim") is a recent-injury verb next to "burk", "incin", "sakatlan" and "carp".
+  Before revision 28 it told no injury.

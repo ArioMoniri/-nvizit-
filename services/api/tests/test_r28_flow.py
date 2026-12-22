@@ -179,3 +179,15 @@ async def test_n9_a_told_fall_is_still_denied_by_dusmedim(make_app, staff_header
         body = await interpret(client, sid, "recent_injury", "düşmedim")
         assert [c.get("code") for c in body["candidates"]] == ["no"], body
         assert all(c["confidence"] == "needs_check" for c in body["candidates"])
+
+
+async def test_v1_incittim_in_the_story_opens_the_limb_red_flags(make_app, staff_headers, inference):
+    """Revision 28 (decision 128, V1): "incit" is a signed recent-injury verb, so "ayağımı incittim" in the
+    story tells the injury (a told yes for the patient's check) and opens the limb red flags."""
+    async with client_for(make_app(decision_model=True)) as client:
+        story = ["dün halı sahada ayağımı incittim, şişti"]
+        sid, state = await _story(client, staff_headers, "ortopedi", story)
+        assert _told(state).get("recent_injury") == "yes", _told(state)
+        replies = {"recent_injury": "evet", "limb_cold_numb": "yok", "severe_bleeding": "yok"}
+        state, asked = await replay(client, sid, state, replies, limit=60)
+        assert "limb_cold_numb" in asked, asked

@@ -6,18 +6,18 @@
   item may fill one. The other packs where a code derivation reached a triage input are pinned below.
 - N9 remainder: a bare "düşmedim" denies a fall only (``fall_only_denied``); a sprain or a blow told in the
   story (``injury_verb_told``) is never overturned by it (the API keeps the told yes and asks again).
-- R2 (DRAFT, not signed): the child red flags left unknown in ``y_child_red_flag_unknown`` and the reader
-  words "su içiyor" / "gözyaşı geliyor" are drafts (docs/review/signoff-r28-ped.md). The shipped signed pack
-  and reader stay as they are until the clinical owner signs; the draft compiles and does what the list says.
+- R2, signed as revision 28 (decision 128, docs/review/signoff-r28-ped.md): P1 a child's dehydration,
+  lethargy, breathing or seizure red flag left unknown is YELLOW ``y_child_red_flag_unknown``
+  (``common_cocuk`` 0.1.6); L2 "gözyaşı geliyor" denies the tears part of ``child_dehydration``; V1 "incit" is
+  a recent-injury verb. L1 ("su içiyor") was not signed and is not read.
 """
 
 from __future__ import annotations
 
-import shutil
-from pathlib import Path
 from typing import Any
 
 import pytest
+import yaml
 from conftest import REPO_PACKS
 
 from onvizit_protocols import PackRegistry, item_vocab
@@ -28,7 +28,6 @@ from onvizit_protocols.told_derivations import told_derivations, triage_inputs
 from onvizit_protocols.triage import evaluate
 from onvizit_protocols.understand import fall_only_denied, understand
 
-DRAFT = REPO_PACKS.parents[1] / "docs" / "review" / "signoff-r28-ped" / "common_cocuk.yaml"
 #: The packs whose signed rules read an item a code derivation used to fill (sim review r28, the R1 sweep):
 #: {department: {item: source}}.
 AFFECTED = {
@@ -164,7 +163,9 @@ def test_n9_a_fall_denial_beside_the_injury_verb_is_still_a_checked_yes() -> Non
     assert not fall_only_denied("recent_injury", "düşmedim ama dizim burkuldu")
 
 
-# --------------------------------------------------------------------------- R2 draft
+# --------------------------------------------------------------------------- R2, revision 28
+
+UNKNOWN_FLAGS = ("child_dehydration", "child_lethargy", "child_breathing_difficulty", "child_seizure")
 
 
 def _dehydration(repo: PackRegistry) -> ItemTerms:
@@ -176,31 +177,47 @@ def _read(terms: ItemTerms, text: str) -> list[object]:
     return [c.value for c in understand(terms, text).candidates]
 
 
-def test_r2_the_shipped_pack_and_reader_are_unchanged_until_signed(repo: PackRegistry) -> None:
-    assert item_vocab.R28_WORDS_SIGNED is False
+def test_p1_the_shipped_pack_raises_the_yellow_for_each_unknown_child_red_flag(repo: PackRegistry) -> None:
+    raw = yaml.safe_load((REPO_PACKS / "common_cocuk.yaml").read_text(encoding="utf-8"))
+    assert raw["version"] == "0.1.6"
     pack = repo.pack("pediatri")
-    for item in ("child_dehydration", "child_lethargy", "child_breathing_difficulty", "child_seizure"):
-        assert evaluate(pack, {item: "unknown"}).level == "GREEN", item
-    assert _read(_dehydration(repo), "çişi normal, su içiyor") == []
-
-
-def test_r2_the_draft_pack_compiles_and_raises_the_yellow_for_each_unknown(tmp_path: Path) -> None:
-    packs = tmp_path / "packs"
-    shutil.copytree(REPO_PACKS, packs)
-    shutil.copy(DRAFT, packs / "common_cocuk.yaml")
-    pack = PackRegistry.load(packs).pack("pediatri")
-    for item in ("child_dehydration", "child_lethargy", "child_breathing_difficulty", "child_seizure"):
+    for item in UNKNOWN_FLAGS:
         result = evaluate(pack, {item: "unknown", "severity": 5})
         assert result.level == "YELLOW" and "y_child_red_flag_unknown" in result.rules_fired, item
+    for item in ("child_stiff_neck", "child_non_fading_rash"):  # as before
+        assert "y_child_red_flag_unknown" in evaluate(pack, {item: "unknown", "severity": 5}).rules_fired
     assert evaluate(pack, {"child_dehydration": "no", "severity": 5}).level == "GREEN"
 
 
-def test_r2_the_draft_reader_words_once_signed(repo: PackRegistry, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(item_vocab, "R28_WORDS_SIGNED", True)
+def test_l2_tears_that_come_deny_the_tears_part(repo: PackRegistry) -> None:
     terms = _dehydration(repo)
-    assert _read(terms, "çişi normal, su içiyor") == ["no"]  # L1, checked
-    assert _read(terms, "çişi normal, ağlayınca gözyaşı geliyor") == ["no"]  # L2, checked
-    assert _read(terms, "çişi normal, su içmiyor") == []  # negated: no reading
-    assert _read(terms, "su içiyor") == []  # the urine part unsaid
-    assert _read(terms, "çişi az ama su içiyor") == ["yes"]
-    assert all(c.confidence == "needs_check" for c in understand(terms, "çişi normal, su içiyor").candidates)
+    assert _read(terms, "çişi normal, ağlayınca gözyaşı geliyor") == ["no"]
+    assert all(
+        c.confidence == "needs_check"
+        for c in understand(terms, "çişi normal, ağlayınca gözyaşı geliyor").candidates
+    )
+    assert _read(terms, "ağlayınca gözyaşı geliyor") == []  # the urine part unsaid: no reading
+    assert _read(terms, "ağzı kuru, gözyaşı gelmiyor") in ([], ["yes"])  # never a no
+    assert "no" not in _read(terms, "çişi normal, gözyaşı gelmiyor")
+    assert _read(terms, "çişi normal, ağzı da ıslak") == ["no"]  # W5 as before
+
+
+def test_l1_is_not_signed_water_drunk_denies_nothing(repo: PackRegistry) -> None:
+    assert not hasattr(item_vocab, "R28_WORDS_SIGNED")
+    assert all(not ({"su", "suyu", "sivi"} & subject) for _, subject, _ in item_vocab.R28_PART_OPPOSITES)
+    terms = _dehydration(repo)
+    assert _read(terms, "su içiyor") == []
+    assert _read(terms, "çişi normal, su içiyor") == []
+
+
+@pytest.mark.parametrize("story", ["ayağımı incittim", "dün dizimi incittim, şişti"])
+def test_v1_incit_in_the_story_is_a_told_injury(story: str) -> None:
+    assert "incit" in item_vocab.R25_INJURY_VERBS
+    assert injury_verb_told(story), story
+
+
+def test_v1_incit_in_a_reply_to_the_injury_question_is_a_checked_yes() -> None:
+    from test_r27_reader import INJURY, read
+
+    assert read(INJURY, "ayağımı incittim") == [("yes", "needs_check")]
+    assert read(INJURY, "incitmedim") != [("yes", "needs_check")]

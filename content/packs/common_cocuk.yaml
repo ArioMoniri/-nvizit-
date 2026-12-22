@@ -3,10 +3,12 @@
 # Pack revision 17 (clinical owner "Approve all 18", 2026-12-15): the onset option "Dün" (item 10).
 # Pack revision 23 (clinical owner approval of 2026-12-19, decisions 84 and 85, sign-off items P1 to P3; roles
 # only): the child's sisters and brothers, past history (long-term illness, surgery) and family history, last.
+# Pack revision 28 (clinical owner approval of 2026-12-22, decision 128, sim review r28 R2, item P1; clinician role):
+# a child's dehydration, lethargy, breathing or seizure red flag left unknown is YELLOW `y_child_red_flag_unknown`.
 dsl_version: 2
 kind: common
 pack_id: common_cocuk
-version: "0.1.5"
+version: "0.1.6"
 sections:
   - {id: complaint, title_tr: "Çocuğunuzun şikâyeti"}
   - {id: history, title_tr: "Çocuğunuzun sağlık bilgileri"}
@@ -395,6 +397,12 @@ yellow_rules:
       any:
         - {item: child_stiff_neck, eq: "unknown"}
         - {item: child_non_fading_rash, eq: "unknown"}
+        # Pack revision 28 (decision 128, sim review r28 R2, item P1): the other child red flags left unknown
+        # raise the YELLOW too, as the adult packs list theirs in `y_red_flag_unknown`.
+        - {item: child_dehydration, eq: "unknown"}
+        - {item: child_lethargy, eq: "unknown"}
+        - {item: child_breathing_difficulty, eq: "unknown"}
+        - {item: child_seizure, eq: "unknown"}
   - id: y_high_severity
     when: {item: severity, gte: {value: 8, signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-10"}}}
 # Pack revision 13 (sim review r12 M10; owner decision 2026-12-13): the staff alert is sent by the booth

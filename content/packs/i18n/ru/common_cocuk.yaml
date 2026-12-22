@@ -1,9 +1,11 @@
 # Translation (ru) of common_cocuk.yaml, drafted by an AI for pack revision 23 and signed off by Vivax Teknoloji on
 # 2026-12-19 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Re-pinned to pack revision 28 (owner decision 128, 2026-12-22): the Turkish pack gained four rule conditions
+# only; no translated text changed.
 translation_version: 1
 pack_id: common_cocuk
 language: ru
-source_sha256: 0708556d5c8ca8cc85a3dcf62b332c34d09929c121a6f342ce87b26df75e8c39
+source_sha256: dc0518df194c8aaad66656ae432ef0088e414761d462d46b31b0014cf514c78c
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-19"}
 sections:

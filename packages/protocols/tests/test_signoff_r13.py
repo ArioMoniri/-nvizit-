@@ -93,7 +93,8 @@ def test_signoff_records_revision_13(repo: PackRegistry) -> None:
     )
     # revision 14: lexicons; revision 15: the 2026-12-14 approved list
     assert any(
-        f"**Signed (revision {n}).**" in text for n in (13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25)
+        f"**Signed (revision {n}).**" in text
+        for n in (13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 28)
     )
     section = _section()
     for words in (

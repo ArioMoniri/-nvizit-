@@ -3252,7 +3252,9 @@ _FALL_THIRD = re.compile(r"^(?:dus(?:tu|mus|mustu|tuler)|carp(?:ti|mis|misti)|bu
 #: own injury in the story, first person ("maçta sakatlandım", "kapıya çarptım"), or the verb of the
 #: patient's own body part ("dizim burkuldu", "ayağım burkuldu", "dizim incindi"; ``_own_site_said``).
 _W4_OWN = re.compile(
-    r"^(?:burk(?:tum|uldum)|incin(?:dim|mistim)|sakatlan(?:dim|dik|mistim)|carp(?:tim|tik))$"
+    r"^(?:burk(?:tum|uldum)|incin(?:dim|mistim)|sakatlan(?:dim|dik|mistim)|carp(?:tim|tik)"
+    # Revision 28 (decision 128, V1): "incittim" ("ayağımı incittim").
+    r"|incit(?:tim|tik|mistim))$"
 )
 _W4_OF_SITE = re.compile(r"^(?:burkul(?:du|mus)|incin(?:di|mis)|sakatlan(?:di|mis))$")
 #: Things that fall or hit that are no injury ("ateşim düştü", "tansiyonu düştü", "kalbim çarptı").
