@@ -263,9 +263,11 @@ def test_presentation_resolves_the_colleague_in_the_intro():
     # Answer-tile picture movements: off until the owner approves them.
     sizes = {"text_size_default": "normal", "icon_size_default": "normal"}
     assert shown["stage"] == {"icon_animations": False} | sizes
-    assert reg.presentation(values | {"stage.icon_animations": True})["stage"] == {"icon_animations": True} | sizes
+    animated = reg.presentation(values | {"stage.icon_animations": True})["stage"]
+    assert animated == {"icon_animations": True} | sizes
     # The patient's sizes (RB-68): the booth's starting point; one control moves the text and the pictures.
-    assert reg.presentation(values | {"stage.text_size_default": "larger"})["stage"]["text_size_default"] == "larger"
+    larger = reg.presentation(values | {"stage.text_size_default": "larger"})["stage"]
+    assert larger["text_size_default"] == "larger"
     with pytest.raises(reg.SettingRefused):
         reg.validate("stage.text_size_default", "huge")
     assert "stage.icon_size_control" not in reg.REGISTRY
