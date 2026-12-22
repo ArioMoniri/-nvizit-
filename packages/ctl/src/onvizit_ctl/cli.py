@@ -32,7 +32,7 @@
     onvizitctl admin ... | device ...    local admin accounts and kiosk tokens (the api's own tool);
                                          `admin reset --username A` restarts an account's enrolment;
                                          `admin enrol --username A` finishes it at this terminal (root)
-    onvizitctl department-route set --match CODE|NAME --pack P | list | remove --match CODE|NAME
+    onvizitctl department-route set --match CODE|NAME --pack P | list | discovered | remove --match CODE|NAME
                                          department routing from the appointment service, and the
                                          departments that reached the general pack in the last 7 days
     onvizitctl acceptance-patient add --label L --tc-file F --department CODE [--time HH:MM] | list | remove
@@ -973,7 +973,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--last-name", help="add: default Hasta")
     p.add_argument("--doctor", help="add: default Test Hekim")
     p = add("department-route", cmd_department_route, "department routing: code or name -> question pack")
-    p.add_argument("action", choices=["set", "list", "remove"])
+    p.add_argument("action", choices=["set", "list", "discovered", "remove"])
     p.add_argument(
         "--match", help="set, remove: the department code or name as the appointment service sends it"
     )

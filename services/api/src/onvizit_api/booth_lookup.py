@@ -25,7 +25,7 @@ from onvizit_obs import SafeError
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from onvizit_api import acceptance_patients, audit, settings_store, tc
+from onvizit_api import acceptance_patients, audit, department_discovery, settings_store, tc
 from onvizit_api.appointments import (
     AppointmentLookup,
     LookupNoMatch,
@@ -160,8 +160,11 @@ class LookupService:
         now: Callable[[], dt.datetime] = utcnow,
         client: httpx.AsyncClient | None = None,
         secrets: LiveSecrets | None = None,
+        packs: Callable[[], Mapping[str, str]] | None = None,
     ) -> None:
         self.sessionmaker = sessionmaker
+        # The question packs (code -> Turkish name) department discovery suggests from; None: no discovery.
+        self.packs = packs
         self.settings = settings
         self.adapter = adapter
         self.client = client
@@ -224,6 +227,10 @@ class LookupService:
             details: dict[str, Any] = {"outcome": outcome}
             if result is not None:
                 body = await self._issue(db, kiosk, number, today, result, existing, now, limits)
+                if outcome == "found" and self.packs is not None:
+                    # The departments only (code and name), never who asked or for which appointment.
+                    departments = [(a.department_code, a.department_name) for a in result.appointments]
+                    await department_discovery.record(db, departments, self.packs())
                 details["appointments"] = len(body["appointments"])
                 details["existing"] = sum(1 for a in body["appointments"] if a["existing"] is not None)
             await audit.write(

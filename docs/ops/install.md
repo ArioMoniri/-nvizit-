@@ -539,7 +539,16 @@ onvizitctl department-route list                                         # alias
 onvizitctl department-route set --match "KALP DAMAR POLİKLİNİĞİ" --pack kardiyoloji
 onvizitctl department-route set --match 0731 --pack dahiliye             # a numeric service code
 onvizitctl department-route remove --match 0731
+onvizitctl department-route discovered                                   # departments learnt from lookups
 ```
+
+No department list is needed from the hospital: every lookup that returns appointments records each
+department they name (its code and name only, with the first and last day seen and a count; nothing of the
+patient, the appointment, its time or the doctor). A department whose name is a pack's name or part of it
+("İç Hastalıkları" of "Dahiliye (İç Hastalıkları)") or a known other name ("Cildiye", "KBB", "Göğüs
+Hastalıkları ve Tüberküloz") is routed at once by an automatic alias (audited as `forms.alias_auto`; *Geri al*
+on *Bölüm formları* takes it back for good). The others stay on the general pack and are listed there as
+*Yeni görülen bölümler*, with the suggested pack one click away.
 
 ## Acceptance (go-live check)
 

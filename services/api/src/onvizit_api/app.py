@@ -6,6 +6,7 @@ import asyncio
 import logging
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -36,7 +37,7 @@ from onvizit_api.db import make_engine, make_sessionmaker, ping
 from onvizit_api.decision import DdxWeights, DecisionTables
 from onvizit_api.deps import booth_device_guard
 from onvizit_api.disk import data_dir_encryption
-from onvizit_api.engine_adapter import EngineFacade, RegistryFacade
+from onvizit_api.engine_adapter import EngineFacade, RegistryFacade, departments_list
 from onvizit_api.inference import InferenceClient
 from onvizit_api.keycloak_admin import KeycloakCredentialResolver
 from onvizit_api.local_auth import LocalAuth
@@ -181,6 +182,11 @@ def build_protocol_engine(settings: Settings) -> tuple[EngineFacade, RegistryFac
     return SessionEngine(registry), registry
 
 
+def _pack_names(registry: RegistryFacade) -> dict[str, str]:
+    """Question pack code -> Turkish name, for department discovery's suggestions."""
+    return {str(d["code"]): str(d["name_tr"]) for d in departments_list(registry)}
+
+
 def create_app(
     settings: Settings | None = None,
     *,
@@ -231,7 +237,9 @@ def create_app(
         settings=settings,
         db_engine=db_engine,
         sessionmaker=sessionmaker,
-        lookup=LookupService(sessionmaker, settings, build_lookup(settings, http)),
+        lookup=LookupService(
+            sessionmaker, settings, build_lookup(settings, http), packs=partial(_pack_names, registry)
+        ),
         engine=engine,
         registry=registry,
         vault=PiiVault(pii_keys),
