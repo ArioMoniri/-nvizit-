@@ -8,3 +8,8 @@
 # W3C trace-context example ids in the step-tracer tests, and a made-up session token in the panel unit tests.
 fa6840c63479cdf3aea941f828cf25ceb7954f04:services/inference/tests/test_step_trace.py:generic-api-key:21
 31f46454b244b2da37e967adc100c1d9dd14c2b1:apps/ops-web/tests/unit/onprem.test.tsx:generic-api-key:290
+# Test-only fixtures on older unmerged branches (claude/onprem-fixes-1, claude/hardening-15).
+31f46454b244b2da37e967adc100c1d9dd14c2b1:services/api/tests/test_local_auth.py:generic-api-key:821
+58f3ba6f125aa1ac616df5d0bfb77b0b9e3fba87:scripts/tests/test_podclient.py:generic-api-key:67
+58f3ba6f125aa1ac616df5d0bfb77b0b9e3fba87:scripts/tests/test_podclient.py:generic-api-key:270
+58f3ba6f125aa1ac616df5d0bfb77b0b9e3fba87:scripts/tests/test_podclient.py:generic-api-key:296
