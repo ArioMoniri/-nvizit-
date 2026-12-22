@@ -69,7 +69,9 @@ async function questionRoutes(page: Page, replies: Record<string, unknown> = {})
             ? fixture("structure")
             : path === "alerts"
               ? fixture("alerts")
-              : null);
+              : path === "clips"
+                ? fixture("clips")
+                : null);
     if (body === null) return route.fulfill({ status: 404, json: { error: { code: "not_found", message_tr: "Yok.", retryable: false } } });
     return route.fulfill({ status: 200, json: body, headers: { "Cache-Control": "no-store" } });
   });
@@ -128,4 +130,32 @@ test("the edit and sign step: a structure draft with its diff, checks, role, tim
   await expect(failing.getByRole("button", { name: "İmzaya geç" })).toBeDisabled();
   await axe(page);
   await shot(page, "qa-04-p10-refused");
+});
+
+test("tracking: the dashboard card, the reminder on every page, the alert lists and the clip kit", async ({ page }) => {
+  await signIn(page, "yazar-b", ["content_author"]);
+  const sent = await questionRoutes(page, {
+    "POST clips/request": { format: "onvizit.clip-request", version: 1, request_id: "0193d2c4-7a10-7c3e-9b1a-5f2e8c4d6a0d", lines: [{ line_id: "a".repeat(64) }] },
+    "POST clips/delta": { kit_id: "k1", accepted: 1, refused: 0, results: [{ line_id: "a".repeat(64), kind: "voice", key: "item:smoking:text", status: "accepted", reason: null }] },
+  });
+  await page.reload();
+  await expect(page.getByRole("complementary", { name: "Soru yönetimi uyarısı" })).toContainText("imza bekleyen taslak");
+  await page.goto(`${server.origin}/soru-yonetimi/?view=alerts`);
+  await expect(page.getByRole("region", { name: "Soru yönetimi özeti" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Protokol denetiminden geçmeyen" })).toContainText("coughing_blood");
+  await axe(page);
+  await shot(page, "qa-05-alerts", true);
+  await page.getByRole("radio", { name: "Klipler" }).click();
+  const outdated = page.getByRole("region", { name: "Klibi güncel olmayan satırlar" });
+  await expect(outdated.getByText("Klip güncel değil")).toBeVisible();
+  const download = page.waitForEvent("download");
+  await outdated.getByRole("button", { name: "Klip talebi dışa aktar" }).click();
+  expect((await download).suggestedFilename()).toBe("klip-talebi-0193d2c4.json");
+  await page.getByLabel("Medya paketi (JSON)").setInputFiles({ name: "medya.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify({ format: "onvizit.media-delta", version: 1, request_id: "x", items: [] })) });
+  await expect(page.getByRole("status").filter({ hasText: "1 dosya alındı" }).first()).toBeVisible();
+  await axe(page);
+  await shot(page, "qa-06-clips");
+  const posts = sent.filter((s) => s.method === "POST").map((s) => s.path);
+  expect(posts).toEqual(["clips/request", "clips/delta"]);
+  expect(sent.filter((s) => s.method === "POST").every((s) => s.csrf)).toBe(true);
 });
