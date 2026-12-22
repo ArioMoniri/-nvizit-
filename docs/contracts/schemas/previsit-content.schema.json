@@ -789,10 +789,44 @@
                 "type": "string",
                 "minLength": 1
               },
+              "text_tr": {
+                "type": "string",
+                "minLength": 1
+              },
+              "machine_translated": {
+                "type": "boolean"
+              },
               "at": {
                 "type": "string",
                 "format": "date-time"
               }
+            },
+            "dependentSchemas": {
+              "text_tr": {
+                "required": [
+                  "machine_translated"
+                ],
+                "properties": {
+                  "machine_translated": {
+                    "const": true
+                  }
+                }
+              }
+            },
+            "if": {
+              "required": [
+                "machine_translated"
+              ],
+              "properties": {
+                "machine_translated": {
+                  "const": true
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "text_tr"
+              ]
             }
           }
         },
@@ -1377,6 +1411,53 @@
             "version"
           ],
           "additionalProperties": false
+        },
+        "completion": {
+          "type": "object",
+          "required": [
+            "reason",
+            "status"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "status": {
+              "const": "incomplete"
+            },
+            "reason": {
+              "enum": [
+                "finish_early",
+                "abandoned",
+                "timeout"
+              ]
+            },
+            "screen": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "item_id": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "minute": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "minimum": 0
+            },
+            "asked": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "answered": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
         }
       }
     }

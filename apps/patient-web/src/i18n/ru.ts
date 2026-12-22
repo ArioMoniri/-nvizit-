@@ -220,8 +220,6 @@ export const ru: Dict = {
     label: "Крупный текст",
     smaller: "Мельче текст",
     group: "Размер текста",
-    // RB-68: DRAFT, awaiting sign-off (docs/review/rb68-strings.md); hidden until stage.icon_size_control is on.
-    pictures: { group: "Размер картинок", smaller: "Мельче картинки", larger: "Крупнее картинки" },
     // DRAFT, needs native review: the signed Turkish lines of owner decision 129 (text and pictures together).
     both: { group: "Размер текста и картинок", smaller: "Уменьшить текст и картинки", larger: "Увеличить текст и картинки" },
   },
@@ -665,6 +663,21 @@ export const ru: Dict = {
     waiting: "Записываю",
     muted: "Микрофон выключен",
     micOff: "Выключить микрофон",
+    /** RB-57: the "report a problem" control (`reports.enabled`). Signed 2026-12-21 by the owner in tr/en/ar/ru (owner decision 121). */
+    report: {
+      open: "Сообщить о проблеме с этой фразой",
+      title: "Что-то не так?",
+      body: "Что случилось с тем, что сейчас прозвучало? Беседа продолжается; ваше сообщение нужно только для исправления.",
+      pronunciation: "Неправильное произношение",
+      question: "Неверный или непонятный вопрос",
+      media: "Проблема со звуком или видео",
+      other: "Другое",
+      noteLabel: "Короткая заметка (по желанию)",
+      send: "Отправить",
+      cancel: "Отмена",
+      thanks: "Спасибо, мы передали.",
+      failed: "Сейчас не удалось отправить; ничего страшного, можно продолжать.",
+    },
     micOn: "Включить микрофон",
     micDenied: "Не удалось включить микрофон. Вы можете напечатать ответ.",
     finished: "Я закончил",
@@ -678,6 +691,10 @@ export const ru: Dict = {
     noted: "Записано",
     corrected: "Исправлено",
     heard: "Ваши слова",
+    // RB-67 "what we heard" (Turkish signed, decision 127). DRAFT — needs native review.
+    heardCheck: "Вот как мы вас поняли. Если всё верно, отправьте; если нет, исправьте.",
+    heardSend: "Отправить так",
+    heardAgain: "Сказать ещё раз",
     sectionDone: (name: string) => `${name}: готово`,
     close: "Закрыть",
     skipped: "Оставлено пустым",

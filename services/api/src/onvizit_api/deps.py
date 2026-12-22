@@ -152,6 +152,20 @@ async def destroy_cookies(db: AsyncSession, session_id: uuid.UUID, reason: str) 
         BOOTH_COOKIES_EXPIRED.labels(reason=reason).inc()
 
 
+async def end_booth_cookie(db: AsyncSession, token: str | None, reason: str) -> uuid.UUID | None:
+    """Destroys every live cookie of the session ``token`` belongs to; the session id, or None when the
+    token names no live cookie. Holding the cookie is the right to end it: no other credential is asked."""
+    if not token:
+        return None
+    row = (
+        await db.execute(select(BoothCookie).where(BoothCookie.token_hash == sha256_hex(token.encode())))
+    ).scalar_one_or_none()
+    if row is None or row.destroyed_at is not None:
+        return None
+    await destroy_cookies(db, row.session_id, reason)
+    return row.session_id
+
+
 async def check_booth_cookie(svc: Services, session_id: uuid.UUID, token: str | None) -> str | None:
     """Returns ``None`` when the cookie is valid for this session, else an error code."""
     if not token:

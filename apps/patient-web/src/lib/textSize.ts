@@ -2,16 +2,15 @@
 import { useCallback, useSyncExternalStore } from "react";
 
 /**
- * The patient's own sizes, kept for this patient's session only (sessionStorage, wiped by `resetBooth()`,
- * RB-66): the TEXT size ("Yazıyı büyüt" / "Yazıyı küçült") in three stops, and the size of the answer
- * pictures. Until the patient picks, the booth's defaults apply (`stage.text_size_default`,
- * `stage.icon_size_default`). The pictures follow the text unless the booth also shows the separate picture
- * control (`stage.icon_size_control`) and the patient used it.
+ * The patient's own size, kept for this patient's session only (sessionStorage, wiped by `resetBooth()`,
+ * RB-66): ONE control ("Yazı boyutu", −/+) in three stops that moves the text AND the answer pictures
+ * together (the owner, RB-68 round 9). Until the patient picks, the booth's defaults apply
+ * (`stage.text_size_default`, `stage.icon_size_default`); the pictures follow the text, never below their
+ * own default.
  *
  * Stops: 0 as designed, 1 large, 2 larger. The chat view knows only on / off (`useLargeText`: stop ≥ 1).
  */
 export const TEXT_SIZE_KEY = "onvizit.text_size";
-export const ICON_SIZE_KEY = "onvizit.icon_size";
 const EVENT = "onvizit:text-size";
 export const SIZE_STOPS = ["normal", "large", "larger"] as const;
 export type SizeName = (typeof SIZE_STOPS)[number];
@@ -65,12 +64,12 @@ export function textLevel(): SizeLevel {
   return levelOf(stored(TEXT_SIZE_KEY)) ?? textDefault;
 }
 
-/** The pictures: the patient's own pick, else they follow the text, never below the booth's picture default. */
+/** The pictures follow the text, never below the booth's picture default. */
 export function iconLevel(): SizeLevel {
-  return levelOf(stored(ICON_SIZE_KEY)) ?? (Math.max(iconDefault, textLevel()) as SizeLevel);
+  return Math.max(iconDefault, textLevel()) as SizeLevel;
 }
 
-/** One stop smaller or larger; the text control moves the pictures with it unless they were set on their own. */
+/** One stop smaller or larger: the text and the pictures with it. */
 export function stepTextLevel(d: -1 | 1): void {
   storeText(clamp(textLevel() + d));
 }
@@ -78,10 +77,6 @@ export function stepTextLevel(d: -1 | 1): void {
 /** Back at the booth's default the pick is dropped (nothing of the patient is kept that says nothing). */
 function storeText(level: SizeLevel): void {
   store(TEXT_SIZE_KEY, level === textDefault ? null : level);
-}
-
-export function stepIconLevel(d: -1 | 1): void {
-  store(ICON_SIZE_KEY, clamp(iconLevel() + d));
 }
 
 export function setLargeText(large: boolean): void {

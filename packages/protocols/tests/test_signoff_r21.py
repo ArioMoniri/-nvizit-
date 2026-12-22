@@ -167,7 +167,7 @@ def _lines(dept: str, answers: dict[str, Any]) -> list[str]:
 
 def test_signoff_records_revision_21_by_role_only(repo: PackRegistry) -> None:
     text = SIGNOFF.read_text(encoding="utf-8")
-    assert any(f"**Signed (revision {n}).**" in text for n in (21, 22, 23, 24))  # 22: the later list
+    assert any(f"**Signed (revision {n}).**" in text for n in (21, 22, 23, 24, 25, 28))  # 22: the later list
     row = next(line for line in text.splitlines() if line.startswith("| 21 |"))
     assert row.endswith(
         "| `Vivax Teknoloji`, 2026-12-19, on the clinical owner's instruction (clinician and Vivax Teknoloji,"
@@ -227,7 +227,10 @@ def test_only_the_two_tables_of_the_approved_items_changed() -> None:
     for path in sorted(DECISION.glob("*.yaml")):
         data = yaml.safe_load(path.read_text(encoding="utf-8"))
         want = 21 if path.stem in TABLE_VERSIONS else None
-        if data["signoff"]["revision"] == 22:  # pack revision 22 (test_signoff_r22)
+        if data["signoff"]["revision"] in (
+            22,
+            25,
+        ):  # pack revisions 22, 25 (test_signoff_r22, test_signoff_r25)
             continue
         if want is None:
             assert data["signoff"]["revision"] < 21, path.stem
@@ -236,8 +239,8 @@ def test_only_the_two_tables_of_the_approved_items_changed() -> None:
 
 
 def test_uroloji_carries_its_revision_21_version_and_translations(repo: PackRegistry) -> None:
-    # Pack revision 22 (sign-off item SC3) changed uroloji again (test_signoff_r22).
-    assert _raw("uroloji")["version"] == "0.1.10"
+    # Pack revisions 22 (item SC3) and 25 (decision 117) changed uroloji again (test_signoff_r22, _r25).
+    assert _raw("uroloji")["version"] in ("0.1.10", "0.1.11")
     assert "Pack revision 21" in (REPO_PACKS / "uroloji.yaml").read_text(encoding="utf-8")
     section = _section()
     for lang in ("en", "ar", "ru"):
@@ -515,7 +518,13 @@ def test_n3_the_colic_line_needs_a_flank_pain() -> None:
     line = next(x for x in _raw("uroloji")["staff_lines"] if x["id"] == "d_uncontrolled_colic")
     assert line["line_tr"] == "Kontrolsüz kolik ağrısı: erken analjezi/antiemetik"
     severity, nausea, flank = line["when"]["all"]
-    assert [a["item"] for a in severity["any"]] == ["severity_peak", "severity_worst", "severity"]
+    # Pack revision 25 (decision 117): the 0-10 pain score too (test_signoff_r25).
+    assert [a["item"] for a in severity["any"]] == [
+        "severity_peak",
+        "severity_worst",
+        "severity",
+        "pain_score",
+    ]
     assert nausea == {"item": "uro_nausea", "eq": "yes"}
     assert flank == {"any": FLANK}
     # The sites are those the signed fever rule reads.

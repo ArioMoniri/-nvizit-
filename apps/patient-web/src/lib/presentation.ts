@@ -17,6 +17,8 @@ const Voice = z.object({
   rate_max: z.number().positive().catch(1.6).default(1.6),
   rate_step: z.number().positive().catch(0.1).default(0.1),
   barge_in: z.boolean().catch(true).default(true),
+  /** RB-67, "what we heard": a spoken reply stands in the field for the patient to correct or send. */
+  confirm_heard: z.boolean().catch(true).default(true),
 });
 /** Owner decisions 103, 104: the off-screen character's name for the caption ("Vela soruyor"). */
 const Vela = z.object({ name: z.string().min(1).catch("Vela").default("Vela") });
@@ -25,20 +27,28 @@ const PenSound = z.object({ enabled: z.boolean().catch(true).default(true), volu
 const Ui = z.object({ mode: z.enum(["stage", "chat"]).catch("chat").default("chat") });
 /** Research capture (owner decision 86 item 5): offered on the pod only when switched on in the admin panel. */
 const Research = z.object({ enabled: z.boolean().catch(false).default(false) });
-/** A tapped answer tile's picture makes its short movement (owner's idea; off until approved). */
 const Size = z.enum(["normal", "large", "larger"]).catch("normal").default("normal");
 /**
  * The stage's answer tiles: the tap clips (owner's idea; off until approved), and the patient's sizes. The
- * defaults apply until the patient picks (textSize.ts); the separate picture-size control shows only when
- * switched on, its words waiting for sign-off (docs/review/rb68-strings.md).
+ * defaults apply until the patient picks (textSize.ts): one control moves the text and the pictures together.
  */
 const Stage = z.object({
   icon_animations: z.boolean().catch(false).default(false),
   text_size_default: Size,
   icon_size_default: Size,
-  icon_size_control: z.boolean().catch(false).default(false),
 });
+/** RB-57: the "report a problem" control of the stage view (on by default in the registry, owner decision 121);
+ * a booth that cannot read the field keeps it off. */
+const Reports = z.object({ enabled: z.boolean().catch(false).default(false) });
 const Celebrations = z.object({ level: z.enum(["off", "subtle", "full"]).catch("subtle").default("subtle") });
+/** RB-67: the booth's timers (seconds), the read-back's fewer taps and the answer tiles' icons. */
+const Booth = z.object({
+  idle_s: z.number().int().min(30).max(1800).catch(120).default(120),
+  idle_warn_s: z.number().int().min(10).max(120).catch(30).default(30),
+  done_reset_s: z.number().int().min(10).max(600).catch(45).default(45),
+});
+const Readback = z.object({ lean_confirm: z.boolean().catch(false).default(false) });
+const Options = z.object({ icons: z.boolean().catch(true).default(true) });
 
 export const Presentation = z.object({
   version: z.number().optional(),
@@ -52,6 +62,10 @@ export const Presentation = z.object({
   celebrations: Celebrations.catch(Celebrations.parse({})).default(Celebrations.parse({})),
   stage: Stage.catch(Stage.parse({})).default(Stage.parse({})),
   research: Research.catch(Research.parse({})).default(Research.parse({})),
+  reports: Reports.catch(Reports.parse({})).default(Reports.parse({})),
+  booth: Booth.catch(Booth.parse({})).default(Booth.parse({})),
+  readback: Readback.catch(Readback.parse({})).default(Readback.parse({})),
+  options: Options.catch(Options.parse({})).default(Options.parse({})),
 });
 export type Presentation = z.infer<typeof Presentation>;
 

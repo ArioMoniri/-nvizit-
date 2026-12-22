@@ -215,8 +215,6 @@ export const en: Dict = {
     label: "Larger text",
     smaller: "Smaller text",
     group: "Text size",
-    // RB-68: DRAFT, awaiting sign-off (docs/review/rb68-strings.md); hidden until stage.icon_size_control is on.
-    pictures: { group: "Picture size", smaller: "Smaller pictures", larger: "Larger pictures" },
     // DRAFT, needs native review: the signed Turkish lines of owner decision 129 (text and pictures together).
     both: { group: "Text and picture size", smaller: "Make text and pictures smaller", larger: "Make text and pictures larger" },
   },
@@ -660,6 +658,21 @@ export const en: Dict = {
     waiting: "Taking notes",
     muted: "Microphone off",
     micOff: "Turn the microphone off",
+    /** RB-57: the "report a problem" control (`reports.enabled`). Signed 2026-12-21 by the owner in tr/en/ar/ru (owner decision 121). */
+    report: {
+      open: "Report a problem with this line",
+      title: "Something wrong?",
+      body: "What happened with what was just said? The talk goes on; your report is only used to fix it.",
+      pronunciation: "Wrong pronunciation",
+      question: "Wrong or confusing question",
+      media: "Sound or video problem",
+      other: "Something else",
+      noteLabel: "A short note (optional)",
+      send: "Send",
+      cancel: "Cancel",
+      thanks: "Thank you, we passed it on.",
+      failed: "It could not be sent just now; that is fine, you can go on.",
+    },
     micOn: "Turn the microphone on",
     micDenied: "I could not reach the microphone. You can type your answer.",
     finished: "I am done",
@@ -673,6 +686,10 @@ export const en: Dict = {
     noted: "Noted",
     corrected: "Corrected",
     heard: "What you said",
+    // RB-67 "what we heard" (Turkish signed, decision 127). DRAFT — needs native review.
+    heardCheck: "This is what we understood. If it is right, send it; if not, correct it.",
+    heardSend: "Send as it is",
+    heardAgain: "Say it again",
     sectionDone: (name: string) => `${name}: done`,
     close: "Close",
     skipped: "Left empty",

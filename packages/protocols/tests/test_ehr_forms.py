@@ -5,6 +5,7 @@ three departments, a few fields of each kind, a diagnosis list and an ICD catalo
 
 from __future__ import annotations
 
+import copy
 import json
 from datetime import date
 from pathlib import Path
@@ -243,7 +244,10 @@ def _fact(item: str, polarity: str, kind: str) -> dict[str, Any]:
     return {"id": item, "label_tr": item, "value_tr": polarity, "polarity": polarity, "classes": [kind]}
 
 
-def test_the_page_has_the_red_banner_then_the_important_items_and_the_story_last() -> None:
+def test_the_card_has_the_reason_the_red_alert_then_the_chips_and_leaves_the_form_to_the_json() -> None:
+    """Owner decisions 115, 118 and 119: the hover card shows the reason for the visit, the red alert and
+    one chip per must-know kind, no identity line; the form's parts, the ICD suggestions, the story and
+    the red-flag answers (the red alert names them) stay in the JSON."""
     cardio = mapped("33")
     content = _content(
         cardio, "Şikâyet ve seyir: Göğüs ağrısı.\nAlerjiler: Penisilin.\nSoygeçmiş: Babada kalp hastalığı."
@@ -260,35 +264,31 @@ def test_the_page_has_the_red_banner_then_the_important_items_and_the_story_last
         icd_suggestions=ICD,
         important=previsit.important(facts),
     )
-    html = previsit_html.render(content, cardio, {}, content_sha256="a" * 64)
-    markers = (
-        'data-red="true"',
-        "<header>",
-        'data-block="important"',
-        'data-part="frmnewcomplaint"',
-        f'data-part="{ehr_forms.DEPARTMENT_PART}"',
-        'data-block="icd"',
-        'data-block="story"',
-        "<footer>",
-    )
+    before = copy.deepcopy(content)
+    html = previsit_html.render(content, cardio, content_sha256="a" * 64)
+    assert content == before  # the JSON is not changed by its page
+    markers = ('data-block="reason"', 'data-red="true"', 'data-block="important"', "<footer>")
     order = [html.index(marker) for marker in markers]
     assert order == sorted(order)
     start = html.index('data-block="important"')
     important = html[start : html.index("</section>", start)]
-    kinds = ["k-red_flag", "k-blood_thinner", "k-allergy", "k-child_reported"]
+    kinds = [f"k-{k}" for k in previsit_html.CHIP_KINDS if f"k-{k}" in important]
+    assert kinds[:1] == ["k-blood_thinner"] and "k-child_reported" in kinds
     assert sorted(kinds, key=important.index) == kinds
+    assert "k-red_flag" not in important and 'data-item="chest_pain_rest"' not in important
     assert 'data-item="fever"' not in important  # a red-flag question answered no is not important
-    assert icd_import.WHO_CITATION in html and "<script" not in html and "http-equiv" not in html
+    for gone in ("data-part", "data-field", 'data-block="icd"', 'data-block="story"', "Penisilin."):
+        assert gone not in html, gone
+    assert icd_import.WHO_CITATION not in html and "<script" not in html and "http-equiv" not in html
     lowered = html.lower()
     assert not [w for w in ("triage", "seviye", "yeşil", "sarı", "turuncu", "esi ") if w in lowered]
 
 
 def test_without_red_there_is_no_banner() -> None:
     cardio = mapped("33")
-    html = previsit_html.render(
-        _content(cardio, "Şikâyet ve seyir: Ağrı."), cardio, {}, content_sha256="a" * 64
-    )
-    assert "data-red" not in html and html.index("<header>") < html.index('data-part="frmnewcomplaint"')
+    html = previsit_html.render(_content(cardio, "Şikâyet ve seyir: Ağrı."), cardio, content_sha256="a" * 64)
+    assert "data-red" not in html and "<header" not in html
+    assert '<body><section class="why" data-block="reason">' in html and "</section><main>" in html
 
 
 def test_a_diagnosis_list_refuses_unknown_keys_and_rows_that_are_not_entries() -> None:

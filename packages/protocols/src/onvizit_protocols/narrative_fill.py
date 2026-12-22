@@ -98,6 +98,7 @@ if TYPE_CHECKING:
 
 __all__ = [
     "follow_answer_facts",
+    "injury_verb_told",
     "asthma_story",
     "proxy_story",
     "alert_without_symptom",
@@ -3251,7 +3252,9 @@ _FALL_THIRD = re.compile(r"^(?:dus(?:tu|mus|mustu|tuler)|carp(?:ti|mis|misti)|bu
 #: own injury in the story, first person ("maçta sakatlandım", "kapıya çarptım"), or the verb of the
 #: patient's own body part ("dizim burkuldu", "ayağım burkuldu", "dizim incindi"; ``_own_site_said``).
 _W4_OWN = re.compile(
-    r"^(?:burk(?:tum|uldum)|incin(?:dim|mistim)|sakatlan(?:dim|dik|mistim)|carp(?:tim|tik))$"
+    r"^(?:burk(?:tum|uldum)|incin(?:dim|mistim)|sakatlan(?:dim|dik|mistim)|carp(?:tim|tik)"
+    # Revision 28 (decision 128, V1): "incittim" ("ayağımı incittim").
+    r"|incit(?:tim|tik|mistim))$"
 )
 _W4_OF_SITE = re.compile(r"^(?:burkul(?:du|mus)|incin(?:di|mis)|sakatlan(?:di|mis))$")
 #: Things that fall or hit that are no injury ("ateşim düştü", "tansiyonu düştü", "kalbim çarptı").
@@ -3318,6 +3321,25 @@ def _w4_injury_said(words: list[str]) -> bool:
     from .body_sites import load_body_sites
 
     return any(words[h.end - 1].endswith("m") for h in load_body_sites().sites_in(words))
+
+
+def injury_verb_told(text: str, pediatric: bool = False) -> bool:
+    """Sim review r28 (N9 remainder): an own clause of the story ``text`` tells an injury that is no fall: a
+    signed W4 verb ("dizim burkuldu", "maçta sakatlandım", "kapıya çarptım", ``_w4_injury_said``) or the
+    sprain, blow or accident words that tell ``recent_injury`` ("burktum", "çarptım", "kaza"; the third
+    person only in a story written for the patient). A bare "düşmedim" denies the fall only, so it never
+    overturns such an injury. Never a fall itself ("düştüm"), a slip, a denied or someone else's clause."""
+    for _, _, words in _clauses(text):
+        if not _own_words(words, pediatric) or any(w.startswith(_NOT_FALL) for w in words):
+            continue
+        if _w4_injury_said(words):
+            return True
+        if any(
+            (_FALL_OWN.match(w) or (pediatric and _FALL_THIRD.match(w))) and not w.startswith(("dus", "kay"))
+            for w in words
+        ):
+            return True
+    return False
 
 
 def _r20_story_cues(

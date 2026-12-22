@@ -194,4 +194,16 @@
 
 116. (owner, 2026-12-21) The booth's buttons use the space better and never overlap the characters (RB-49, issue 231). This work stays off the earlier handoff session's branches.
 
+117. (owner, 2026-12-21, clinician role) Signed revision 25: the uncontrolled-colic rule (uroloji) also reads a 0–10 pain score of 8 or more; the urology decision table no longer covers the pain score by the severity, so it is asked after a told severity too (sim review r27, N11).
+118. (owner, 2026-12-21) The hover card leaves out what the appointment service passes (name, age, sex, appointment time: already in the EHR), and shows the patient's questions in Turkish: a session in another language gets a machine translation for the doctor, the patient's own words kept beside it.
+
+119. (owner, 2026-12-21) The pre-visit hover card leads with the reason for today's visit (the chief complaint in the patient's words with its onset) and what is red; then the patient's questions and must-know chips. Design: 'Calm health' with end-to-end banners.
 120. (owner, 2026-12-21, clinician role) Signed the N12 severity read-back line word for word (docs/review/signoff-r27-n12.md, Turkish with en/ar/ru): after a told verbal severity the 0–10 question confirms the told word and asks for the number. Switched on.
+
+121. (owner, 2026-12-21) Signed the booth's line-report texts (RB-57) in tr/en/ar/ru; the report control is on.
+
+126. (owner, 2026-12-21) Signed the doctor-card mark "Tamamlanmadı" for a pre-visit saved before its end (RB-63), and partial saves are on at install: `previsit.save_incomplete` defaults on.
+
+127. (owner, 2026-12-21) Signed the "what we heard" lines (RB-67, docs/review/rb67-strings.md): "Söylediklerinizi böyle anladık. Doğruysa gönderin, değilse düzeltin." above the answer field, and the accessible names "Böyle gönderin" and "Yeniden söyleyin". A spoken reply waits in the field for the patient to correct or send, and exactly that text goes to the model. `voice.confirm_heard` is on at install.
+
+128. (owner, 2026-12-22, clinician role) Signed revision 28, the pediatric set from sim round 28 (docs/review/signoff-r28-ped.md). P1: a child's dehydration, lethargy, breathing-difficulty or seizure red flag left unknown raises the YELLOW `y_child_red_flag_unknown` (`common_cocuk` 0.1.6). L2: "gözyaşı … geliyor/akıyor" denies the tears part of the dehydration red flag. V1: "incittim" is a recent-injury verb. L1 ("su içiyor" as a no) was not signed.

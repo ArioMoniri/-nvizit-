@@ -286,9 +286,113 @@ export type SettingSaved = { key: string; value: SettingValue; version: number }
 
 export type PrevisitStatus = "empty" | "in_progress" | "filled";
 /** One record of `GET /research`: its random id and date only, never a visit. */
-export type ResearchSummary = { research_id: string; created_at: string; language: string; chunks: number; delete_after: string | null };
+export type ResearchSummary = {
+  research_id: string;
+  created_at: string;
+  language: string;
+  chunks: number;
+  delete_after: string | null;
+  /** RB-63: how far the story was read aloud (null for a record from before the count). */
+  completion?: "complete" | "incomplete" | null;
+  stopped_at_word?: number | null;
+  words_total?: number | null;
+  words_read?: number | null;
+};
 export type ResearchList = { items: ResearchSummary[]; total: number; offset: number; limit: number; retention_days: number | null };
 /** `GET /research/{id}`: the sentences read aloud (anonymised when stored); `text` is null when unreadable. */
+/** RB-50: one conversation trace of `GET /traces` (random id and day only, never a visit) and its counts. */
+export type TraceSummary = {
+  trace_id: string;
+  started_on: string;
+  department: string | null;
+  language: string;
+  red: boolean;
+  closed: boolean;
+  open: boolean;
+  end_reason: string | null;
+  questions: number;
+  replies: number;
+  unread: number;
+  reasks: number;
+  premise_denials: number;
+  side_questions: number;
+  model_calls: number;
+  model_errors: number;
+};
+/** The list's filters (the page address); a flag keeps the traces whose count is above zero. */
+export type TraceFilters = Partial<Record<"from" | "to" | "department" | "red" | "unread" | "reasks" | "premise_denials" | "model_errors", string>>;
+export type TraceList = { items: TraceSummary[]; total: number; offset: number; limit: number; enabled: boolean; retention_days: number | null; departments: string[] };
+export type TraceTop = Array<{ item_id: string; n: number }>;
+export type TraceStats = { traces: number; red: number; counts: Record<string, number>; most_unread: TraceTop; most_reasked: TraceTop; most_premise_denied: TraceTop };
+/** One event: de-identified text only; `t_ms` counts from the trace's start. */
+export type TraceEvent = { seq: number; kind: string; t_ms: number; item_id: string | null; wording_id: string | null; speaker: "viva" | "vida" | "vela" | null; data: Record<string, unknown> };
+export type TraceDetail = TraceSummary & { events: TraceEvent[] };
+/** RB-57: `GET /traces/latency`: p50 / p95 per day and route, and the slowest lines. */
+export type LatencyRow = { day: string; route: string; n: number; p50: number; p95: number; max: number };
+export type SlowLine = { day: string; route: string; ms: number; item_id: string | null; wording_id: string | null; speaker: string | null; trace_id: string };
+export type Latency = { from: string; to: string; days: LatencyRow[]; slowest: SlowLine[] };
+/** RB-57: a problem reported with a line at the booth: the line and the trace id only. */
+export type LineReport = {
+  id: string;
+  trace_id: string | null;
+  reported_on: string;
+  category: "pronunciation" | "question" | "media" | "other";
+  department: string | null;
+  item_id: string | null;
+  wording_id: string | null;
+  clip_id: string | null;
+  live: boolean;
+  speaker: string | null;
+  language: string;
+  note: string | null;
+  handled_at: string | null;
+  handled_by: string | null;
+};
+/** RB-65: participation and drop-off (`GET /telemetry/previsit`, `/telemetry/research`), anonymised counts only. */
+export type TelemetryFilters = Partial<Record<"from" | "to" | "department", string>>;
+export type Bucket = { bucket: string; n: number };
+export type DropItem = { item_id: string | null; n: number; minute_p50: number | null; asked_mean: number | null; answered_mean: number | null; screens: Record<string, number> };
+export type StoppedTrace = { trace_id: string; day: string; department: string | null; item_id: string | null; minute: number; asked: number; answered: number; outcome: "left" | "timed_out" };
+export type PrevisitTelemetry = {
+  from: string;
+  to: string;
+  department: string | null;
+  departments: string[];
+  sessions: number;
+  completed: number;
+  left: number;
+  timed_out: number;
+  in_progress: number;
+  churn_rate: number | null;
+  stopped: { minute_histogram: Bucket[]; minute_p50: number | null; asked_mean: number | null; answered_mean: number | null; by_item: DropItem[]; recent: StoppedTrace[] };
+  completion: { minute_histogram: Bucket[]; minute_p50: number | null; minute_p90: number | null; asked_mean: number | null; answered_mean: number | null };
+  days: Array<{ day: string; completed: number; left: number; timed_out: number; in_progress: number }>;
+};
+export type ResearchTelemetry = {
+  from: string;
+  to: string;
+  department: string | null;
+  departments: string[];
+  joined: number | null;
+  participants: number;
+  complete: number;
+  stopped: number;
+  churn_rate: number | null;
+  recordings: number;
+  minutes: number;
+  words_read: number;
+  words_total: number;
+  words_per_minute: number | null;
+  words_per_minute_p50: number | null;
+  duration_p50_s: number | null;
+  stop_words: Bucket[];
+  stop_share: Bucket[];
+  stop_word_p50: number | null;
+  days: Array<{ day: string; participants: number; complete: number; minutes: number; words_read: number }>;
+};
+export type LineReportFilters = Partial<Record<"category" | "speaker" | "clip" | "language" | "from" | "to" | "handled", string>>;
+export type LineReportList = { items: LineReport[]; total: number; offset: number; limit: number; counts: Record<string, number> };
+
 /** One acceptance test patient (owner decision 99); the T.C. number comes back masked only. */
 export type TestPatient = {
   id: string;
@@ -437,6 +541,47 @@ export const adminApi = {
     audio: (researchId: string, n: number, signal?: AbortSignal) => adminBlob(`/research/${id(researchId)}/chunks/${n}`, signal),
     /** One zip of the selected records' dated folders with a `manifest.json` (decision 55); audited by the API. */
     download: (selection: ResearchSelection) => adminBlob("/research/download", undefined, selection),
+  },
+
+  /** RB-50: anonymised conversation traces (`platform_operator` only); opening one and exporting are audited. */
+  traces: {
+    list: (filters: TraceFilters & { offset?: number }, signal?: AbortSignal) => {
+      const q = new URLSearchParams(Object.entries(filters).filter(([, v]) => v !== undefined && v !== "" && v !== 0).map(([k, v]) => [k, String(v)])).toString();
+      return adminRequest<TraceList>("GET", `/traces${q ? `?${q}` : ""}`, { signal });
+    },
+    summary: (filters: TraceFilters, signal?: AbortSignal) => {
+      const q = new URLSearchParams(Object.entries(filters).filter(([, v]) => v)).toString();
+      return adminRequest<TraceStats>("GET", `/traces/summary${q ? `?${q}` : ""}`, { signal });
+    },
+    open: (traceId: string, signal?: AbortSignal) => adminRequest<TraceDetail>("GET", `/traces/${id(traceId)}`, { signal }),
+    /** The filtered traces as JSON Lines, one trace with its events per line. */
+    export: (filters: TraceFilters) => adminBlob("/traces/export", undefined, filters),
+    /** RB-57: p50 / p95 per day and route between two days (default the last 14), and the slowest lines. */
+    latency: (range: { from?: string; to?: string }, signal?: AbortSignal) => {
+      const q = new URLSearchParams(Object.entries(range).filter((e): e is [string, string] => Boolean(e[1]))).toString();
+      return adminRequest<Latency>("GET", `/traces/latency${q ? `?${q}` : ""}`, { signal });
+    },
+  },
+
+  /** RB-65: participation and drop-off of the pre-visit and the research read-aloud (`platform_operator` only). */
+  telemetry: {
+    previsit: (filters: TelemetryFilters, signal?: AbortSignal) => {
+      const q = new URLSearchParams(Object.entries(filters).filter((e): e is [string, string] => Boolean(e[1]))).toString();
+      return adminRequest<PrevisitTelemetry>("GET", `/telemetry/previsit${q ? `?${q}` : ""}`, { signal });
+    },
+    research: (filters: TelemetryFilters, signal?: AbortSignal) => {
+      const q = new URLSearchParams(Object.entries(filters).filter((e): e is [string, string] => Boolean(e[1]))).toString();
+      return adminRequest<ResearchTelemetry>("GET", `/telemetry/research${q ? `?${q}` : ""}`, { signal });
+    },
+  },
+
+  /** RB-57: line reports from the booth (`platform_operator` only); the handled mark is audited by the API. */
+  lineReports: {
+    list: (filters: LineReportFilters & { offset?: number }, signal?: AbortSignal) => {
+      const q = new URLSearchParams(Object.entries(filters).filter(([, v]) => v !== undefined && v !== "" && v !== 0).map(([k, v]) => [k, String(v)])).toString();
+      return adminRequest<LineReportList>("GET", `/line-reports${q ? `?${q}` : ""}`, { signal });
+    },
+    handled: (reportId: string, handled: boolean) => adminRequest<LineReport>("POST", `/line-reports/${id(reportId)}/handled`, { body: { handled } }),
   },
 
   /** Acceptance test patients (`platform_operator` only; every change is audited by the API). */

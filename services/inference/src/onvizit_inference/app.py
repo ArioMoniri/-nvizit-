@@ -51,6 +51,8 @@ from onvizit_inference.lanes.side_reply import JOB as SIDE_REPLY_PROMPT
 from onvizit_inference.lanes.side_reply import SideReplyRequest, side_reply
 from onvizit_inference.lanes.story_text import StoryRequest, patient_story
 from onvizit_inference.lanes.summarise import SummariseRequest, summarise
+from onvizit_inference.lanes.translate import JOB as TRANSLATE_PROMPT
+from onvizit_inference.lanes.translate import TranslateRequest, translate
 from onvizit_inference.logsafe import filter_server_logs
 from onvizit_inference.mascot.higgsfield import CLOUD_DEFAULTS, HiggsfieldLipSync
 from onvizit_inference.mascot.http_generator import HttpVideoGenerator
@@ -103,6 +105,7 @@ PROMPT_LANES = (
     CONTEXT_QUESTIONS_PROMPT,
     FOLLOWUP_PROMPT,
     SIDE_REPLY_PROMPT,
+    TRANSLATE_PROMPT,
 )
 LANE_CALLERS = frozenset({"api"})
 STATUS_CALLERS = frozenset({"api", "metrics"})
@@ -619,6 +622,10 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
     @app.post("/internal/side-reply", dependencies=internal)
     async def side_reply_ep(req: SideReplyRequest, background: BackgroundTasks) -> JSONResponse:
         return respond(await side_reply(svc.deps, req), background)
+
+    @app.post("/internal/translate", dependencies=internal)
+    async def translate_ep(req: TranslateRequest, background: BackgroundTasks) -> JSONResponse:
+        return respond(await translate(svc.deps, req), background)
 
     @app.post("/internal/context-questions", dependencies=internal)
     async def context_questions_ep(req: ContextQuestionsRequest, background: BackgroundTasks) -> JSONResponse:

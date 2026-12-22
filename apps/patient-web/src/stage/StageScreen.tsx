@@ -5,7 +5,7 @@ import { useI18n } from "@/i18n/context";
 import type { ScreenProps } from "@/booth/types";
 import type { Presentation } from "@/lib/presentation";
 import type { Question } from "@/lib/schemas";
-import { configureSizes, stepIconLevel, stepTextLevel, useIconLevel, useTextLevel } from "@/lib/textSize";
+import { configureSizes, stepTextLevel, useTextLevel } from "@/lib/textSize";
 import { configureSpeechRate, stepSpeechRate, useSpeechRate } from "@/lib/speechRate";
 import { api } from "@/lib/api";
 import { useStt } from "@/hooks/useStt";
@@ -13,6 +13,7 @@ import { usePublishPresence } from "@/components/presence";
 import { Dialog } from "@/components/Dialog";
 import { DepartmentPicker } from "@/components/DepartmentPicker";
 import { StaffCall } from "@/components/StaffCall";
+import { bindLineTiming, setLineItem } from "@/lib/lineTiming";
 import { exampleChips, isStepper, isZeroToTen, replyYesNo, toldConfirm, valueLabel } from "@/chat/answer";
 import { FactsCard } from "@/chat/ChatScreen";
 import { EntryChips } from "@/chat/EntryChips";
@@ -25,8 +26,10 @@ import { DatePick, OnsetStrip, ScaleRow, Stepper, isOnset } from "@/chat/widgets
 import { Key, Listening, Options, TypeTray, YesNo, type Option } from "./Dock";
 import { CelebrationLayer } from "./Celebration";
 import { Glass } from "./Glass";
+import { sentFromField, type HeardDraft } from "./heardDraft";
 import { PARTICLE_GAP_MS, answerKind, minutesShown, reward, ringFill, type Gate, type Reward } from "./celebrate";
 import { Mascot } from "./Mascot";
+import { ReportLine } from "./ReportLine";
 import { HistoryBody, Journey, Sheet, SummaryBody, type Note } from "./Panels";
 import { NoteNotch } from "./Notch";
 import { SpeakerCard } from "./Voice";
@@ -96,7 +99,6 @@ export default function StageScreen({
   useEffect(() => configureSpeechRate(presentation.voice), [presentation.voice]);
   useEffect(() => configureSizes(presentation.stage), [presentation.stage]);
   const textLv = useTextLevel();
-  const iconLv = useIconLevel();
   const rate = useSpeechRate();
 
   // Lip-synced videos of the lines she says, where the pod has one (played with the voice clip, same rate).
@@ -127,8 +129,20 @@ export default function StageScreen({
   const [sheet, setSheet] = useState<Sheets>(null);
   const [kb, setKb] = useState(false);
   const [typed, setTyped] = useState("");
+  // What we heard (RB-67): the transcript waiting in the field for the patient to correct or send. It goes
+  // with the field: closed any other way than by sending, the field's words are the patient's own.
+  const [heardDraft, setHeardDraft] = useState<HeardDraft | null>(null);
+  if (!kb && heardDraft) setHeardDraft(null);
   const [focusKey, setFocusKey] = useState(0);
   const [tired, setTired] = useState(false);
+  // RB-57: the "report a problem" sheet (with `reports.enabled`); the lines measured belong to this session.
+  const [reporting, setReporting] = useState(false);
+  useEffect(() => {
+    bindLineTiming(sessionId);
+    return () => bindLineTiming(null);
+  }, [sessionId]);
+  const questionId = state.question?.item_id ?? null;
+  useEffect(() => setLineItem(questionId), [questionId]);
   const [staffAsk, setStaffAsk] = useState(0);
   const [size, setSize] = useState({ dh: 0, dkw: 0 });
   const [wide] = useState(() => typeof window !== "undefined" && window.innerWidth >= OSK_MIN_WIDTH);
@@ -140,7 +154,7 @@ export default function StageScreen({
 
   // ── the microphone: open for the whole conversation unless muted, typing or reading a sheet ──
   const stt = useStt(sessionId, { record: convo.recordIntake });
-  const micWanted = voiceAllowed && !turn.muted && !kb && sheet === null;
+  const micWanted = voiceAllowed && !turn.muted && !kb && sheet === null && !reporting;
   const { start: sttStart, stop: sttStop, reset: sttReset, status: sttStatus } = stt;
   useEffect(() => {
     if (micWanted && sttStatus === "idle") void sttStart();
@@ -310,7 +324,14 @@ export default function StageScreen({
     setIntroDone(true);
   }, [hush, sessionId]);
 
-  // ── the patient's spoken words, sent after a pause or on "Bitirdim" ──
+  /** What we heard (RB-67): the transcript in the field, the keyboard open, nothing sent yet. */
+  const holdInField = (draft: HeardDraft) => {
+    setHeardDraft(draft);
+    setTyped(draft.text);
+    setKb(true);
+    setFocusKey((n) => n + 1);
+  };
+  // ── the patient's spoken words, sent after a pause or on "Bitirdim" (or held in the field, RB-67) ──
   const { onSend } = convo;
   const outbox = turn.outbox;
   useEffect(() => {
@@ -330,6 +351,14 @@ export default function StageScreen({
     }
     // A voice recording kept for research was made in this visit (the finish thanks for it, only then).
     if (convo.recordIntake) markRecorded(sessionId);
+    // What we heard (RB-67): with the setting on, the transcript stands in the field, not sent yet.
+    if (presentation.voice.confirm_heard && !(chat.ask?.kind === "question" && chat.ask.offer)) {
+      const draft: HeardDraft = { text, sttRunId: r.sttRunId, audio: r.audio, words };
+      send({ type: "settled" });
+      // Outside the effect's own pass, as `begin` above: the field opens with the words in it.
+      window.setTimeout(() => holdInField(draft), 0);
+      return;
+    }
     void onSend({ text, via: "voice", sttRunId: r.sttRunId, audio: [r.audio], words });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- one send per outbox
   }, [outbox]);
@@ -349,7 +378,14 @@ export default function StageScreen({
     setTyped("");
     setKb(false);
     send({ type: "sent" });
-    void onSend({ text, via: "typed", sttRunId: null, audio: [] });
+    setHeardDraft(null);
+    void onSend(sentFromField(text, heardDraft));
+  };
+  /** Back to the microphone: a transcript waiting in the field is dropped, the patient says it again. */
+  const dropDraftToSpeak = () => {
+    if (heardDraft) setTyped("");
+    setHeardDraft(null);
+    setKb(false);
   };
   const openKb = () => {
     hush();
@@ -585,7 +621,19 @@ export default function StageScreen({
     node: (
       <>
         {extra}
-        <TypeTray value={typed} onChange={setTyped} onSend={sendTyped} onVoice={voiceAllowed ? () => setKb(false) : undefined} osk={wide} lang={lang} busy={busy} focusKey={focusKey} />
+        {heardDraft ? <p className="sg-heardnote">{s.heardCheck}</p> : null}
+        <TypeTray
+          value={typed}
+          onChange={setTyped}
+          onSend={sendTyped}
+          onVoice={voiceAllowed ? dropDraftToSpeak : undefined}
+          osk={wide}
+          lang={lang}
+          busy={busy}
+          focusKey={focusKey}
+          sendLabel={heardDraft ? s.heardSend : undefined}
+          voiceLabel={heardDraft ? s.heardAgain : undefined}
+        />
       </>
     ),
   });
@@ -705,7 +753,6 @@ export default function StageScreen({
       const exclusive: Option[] = chips.filter((c) => c.quiet).map((c) => ({ code: String(c.value ?? c.key), label: c.label }));
       const picked = multi ? a.picked : fixingThis ? main.filter((c) => c.label === old).map((c) => String(c.value ?? c.key)) : [];
       const labels = main.filter((c) => a.picked.includes(String(c.value))).map((c) => c.label).join(", ");
-      const lone = !multi && !voiceAllowed && exclusive.length > 0;
       const pickOne = (o: Option) => {
         const c = chips.find((x) => String(x.value ?? x.key) === o.code);
         if (!c) return;
@@ -717,20 +764,18 @@ export default function StageScreen({
         alt: cancel,
         node: (
           <>
-            {/* With nothing beside it, the keyboard key joins the quiet row instead of a row of its own. */}
-            <Options options={options} exclusive={exclusive} picked={picked} label={q.text_tr} onPick={pickOne} aside={lone ? kbKey(options.length + exclusive.length) : undefined} animate={presentation.stage.icon_animations} item={q.item_id} />
-            {lone ? null : (
-              <div className="sg-row">
-                {kbKey(options.length + exclusive.length)}
-                {multi ? (
-                  <Key kind="pri" grow n={options.length + exclusive.length + 1} disabled={a.picked.length === 0} onClick={() => tapAnswer(labels, () => void convo.submit(q, a.picked, labels, "typed"))}>
-                    {s.next}
-                  </Key>
-                ) : voiceAllowed ? (
-                  listening
-                ) : null}
-              </div>
-            )}
+            {/* every answer one card of the grid, "I do not know" included; the keyboard and Devam below */}
+            <Options options={options} exclusive={exclusive} picked={picked} label={q.text_tr} onPick={pickOne} animate={presentation.stage.icon_animations} item={q.item_id} />
+            <div className="sg-row">
+              {kbKey(options.length + exclusive.length)}
+              {multi ? (
+                <Key kind="pri" grow n={options.length + exclusive.length + 1} disabled={a.picked.length === 0} onClick={() => tapAnswer(labels, () => void convo.submit(q, a.picked, labels, "typed"))}>
+                  {s.next}
+                </Key>
+              ) : voiceAllowed ? (
+                listening
+              ) : null}
+            </div>
           </>
         ),
       };
@@ -945,7 +990,7 @@ export default function StageScreen({
       level={micLive ? Math.min(1, stt.level * 2.2) : 0}
       vars={{ "--dh": `${dock.kind === "none" ? 0 : size.dh}px`, "--dkw": `${size.dkw}px` }}
       label={s.call}
-      flags={{ quiet: quiet ? "" : undefined, level, thinking: thinking ? "" : undefined }}
+      flags={{ quiet: quiet ? "" : undefined, level, thinking: thinking ? "" : undefined, icons: presentation.options.icons ? undefined : "off" }}
     >
       {({ lens, still }) => (
         <>
@@ -1016,6 +1061,13 @@ export default function StageScreen({
               </button>
             </Glass>
           ) : null}
+          {presentation.reports.enabled ? (
+            <Glass lens={lens} className="sg-hist sg-flag">
+              <button type="button" aria-label={s.report.open} aria-haspopup="dialog" onClick={() => setReporting(true)}>
+                <Ico name="flag" />
+              </button>
+            </Glass>
+          ) : null}
           </div>
 
           <div ref={heardRef}>
@@ -1070,32 +1122,24 @@ export default function StageScreen({
                         </Key>
                       </div>
                     ) : null}
-                    {/* the patient's text size, the pictures with it (textSize.ts; kept for this session only) */}
-                    <div className="sg-row" role="group" aria-label={t.textSize.group} data-size="text">
+                    {/* ONE size control: the text and the answer pictures together, three stops (textSize.ts; this
+                        session only). The row names it with the signed "Yazı boyutu"; the stop names come later. */}
+                    <div className="sg-row sg-size" role="group" aria-label={t.textSize.group} data-size="text" data-level={textLv}>
                       <Key kind="quiet" sq aria-label={t.textSize.smaller} disabled={textLv === 0} onClick={() => stepTextLevel(-1)}>
                         <Ico name="minus" />
                       </Key>
-                      <span className="sg-live sg-grow" style={{ justifyContent: "center" }}>
-                        {t.textSize.group}
+                      <span className="sg-live sg-grow sg-size__name">
+                        <span>{t.textSize.group}</span>
+                        <span className="sg-size__pips" aria-hidden="true">
+                          {[0, 1, 2].map((n) => (
+                            <i key={n} data-on={n <= textLv ? "" : undefined} />
+                          ))}
+                        </span>
                       </span>
                       <Key kind="quiet" sq aria-label={t.textSize.label} disabled={textLv === 2} onClick={() => stepTextLevel(1)}>
                         <Ico name="plus" />
                       </Key>
                     </div>
-                    {presentation.stage.icon_size_control ? (
-                      // the pictures on their own: words awaiting sign-off (RB-68), so behind a setting that is off
-                      <div className="sg-row" role="group" aria-label={t.textSize.pictures.group} data-size="icons">
-                        <Key kind="quiet" sq aria-label={t.textSize.pictures.smaller} disabled={iconLv === 0} onClick={() => stepIconLevel(-1)}>
-                          <Ico name="minus" />
-                        </Key>
-                        <span className="sg-live sg-grow" style={{ justifyContent: "center" }}>
-                          {t.textSize.pictures.group}
-                        </span>
-                        <Key kind="quiet" sq aria-label={t.textSize.pictures.larger} disabled={iconLv === 2} onClick={() => stepIconLevel(1)}>
-                          <Ico name="plus" />
-                        </Key>
-                      </div>
-                    ) : null}
                     {state.can_finish_early ? (
                       <Key kind="quiet" disabled={busy} onClick={() => setTired(true)}>
                         {s.summary.tired}
@@ -1128,6 +1172,7 @@ export default function StageScreen({
             </div>
           ) : null}
           {children}
+          <ReportLine open={reporting} onClose={() => setReporting(false)} speaker={state.question?.speaker ?? null} />
           <Dialog open={tired} title={t.common.tiredConfirmTitle} onClose={() => setTired(false)}>
             <p className="pw-lead">{t.common.tiredConfirmBody}</p>
             <div className="ov-btnpair">

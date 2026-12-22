@@ -97,6 +97,9 @@ def security_headers(
     kept = list(headers)
     is_page = any(k.lower() == b"content-type" and v.lower().startswith(b"text/html") for k, v in kept)
     ours["Content-Security-Policy"] = html_csp if is_page else STRUCTURAL_CSP
+    if is_page:
+        # RB-66: no HTML document is kept by the browser, whoever served it.
+        ours["Cache-Control"] = "no-store"
     if scheme == "https" and hsts_max_age > 0:
         ours["Strict-Transport-Security"] = f"max-age={hsts_max_age}"
     replaced = {name.lower().encode("ascii") for name in ours} | _DROPPED | {b"strict-transport-security"}

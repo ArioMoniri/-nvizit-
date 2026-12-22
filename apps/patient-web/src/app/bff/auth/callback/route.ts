@@ -1,7 +1,8 @@
 import { NextResponse, after, type NextRequest } from "next/server";
-import { acknowledgeRed } from "@/server/booth";
+import { acknowledgeRed, endBooth } from "@/server/booth";
 import { OIDC_TX_COOKIE, clear, clearBooth, readBooth, readTx, writeStaff } from "@/server/cookies";
 import { env } from "@/server/env";
+import { ENDED_PARAM } from "@/lib/ended";
 import { completeLogin } from "@/server/oidc";
 import { warmGpu } from "@/server/upstream";
 
@@ -25,8 +26,12 @@ export async function GET(req: NextRequest) {
       if (booth) {
         const { res } = await acknowledgeRed(booth, staff.access_token);
         if (!res.ok) return NextResponse.redirect(new URL("/?signin=failed", origin), 303);
+        await endBooth(booth);
       }
       await clearBooth();
+      after(warmGpu);
+      // RB-66: the booth wipes what is left of the patient in the browser (resetBooth), staff stays signed in.
+      return NextResponse.redirect(new URL(`/?${ENDED_PARAM}=1`, origin), 303);
     }
     after(warmGpu);
     return NextResponse.redirect(new URL("/", origin), 303);

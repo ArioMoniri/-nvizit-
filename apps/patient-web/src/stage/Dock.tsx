@@ -44,10 +44,11 @@ export interface Option {
 }
 
 /**
- * Option tiles (the owner's reference cards): a pale rounded square with one object (or a filled icon) large
- * in it, the name below, an optional quiet line under it. The whole tile is the button. Selected = a 2 px
- * accent ring on the square and the small Önvizit mark as the tick. `exclusive` options ("none of these", "I do not know") sit in
- * a quiet row of their own; `aside` (a small key) shares the last of those rows instead of a row alone.
+ * Option cards (the owner's reference cards, RB-68 round 9): every answer of a question is the same card, the
+ * picture above and the name below INSIDE it, the whole card the button. One grid holds them all, the
+ * "I do not know" answers (`exclusive`) as cards of the same shape with a neutral mark, so no card is the odd
+ * one out and nothing is centred on its own: an odd last card stays in its column at the start of the row.
+ * Selected = an accent wash and ring on the card and the Önvizit mark as the tick in its top end corner.
  */
 export function Options({
   options,
@@ -56,7 +57,6 @@ export function Options({
   disabled,
   onPick,
   label,
-  aside,
   animate = false,
   item,
 }: {
@@ -66,7 +66,6 @@ export function Options({
   disabled?: boolean;
   onPick: (o: Option) => void;
   label: string;
-  aside?: ReactNode;
   /** `stage.icon_animations`: a tapped picture makes its short movement (optionIcons.ts), never with reduced motion. */
   animate?: boolean;
   /** The question's item id: a series of pictures (the drinking days, the smoking answers) holds only there. */
@@ -103,15 +102,8 @@ export function Options({
       onPick(o);
     }, ms);
   };
-  const quiet = (o: Option, n: number, grow = false) => (
-    <button key={o.code} type="button" className={grow ? "sg-opt sg-opt--none sg-grow" : "sg-opt sg-opt--none"} style={i(options.length + n)} aria-pressed={picked.includes(o.code)} disabled={disabled} onClick={() => onPick(o)}>
-      <Glyph name={o.glyph ?? "none"} />
-      <span>{o.label}</span>
-    </button>
-  );
-  const last = aside && exclusive.length ? exclusive.length - 1 : -1;
   // An object picture where the code has an honest one (optionIcons.ts); a set that shows any picture gives
-  // its other tiles the clean bead (or the "none" / "other" mark), never a flat category glyph beside them.
+  // its other cards the clean bead (or the "none" / "other" / "unknown" mark), never a flat category glyph.
   const pics = options.map((o) => (o.glyph ? null : optionIcon(o.code, item)));
   const mixed = pics.some(Boolean);
   const glyph = (o: Option) => {
@@ -119,65 +111,64 @@ export function Options({
     const g = glyphFor(o.code);
     return mixed && g !== "none" && g !== "other" ? "dot" : g;
   };
+  const picture = (icon: string) =>
+    moving && iconClip(icon) ? (
+      <span className="sg-gl sg-gl--obj sg-clip" data-icon={icon} data-after={iconClip(icon)!.after ? "" : undefined}>
+        {/* eslint-disable-next-line @next/next/no-img-element -- a bundled icon, decorative (the label names the tile) */}
+        <img className="sg-still" src={iconSrc(icon)} alt="" width={128} height={128} draggable={false} decoding="async" />
+        {iconClip(icon)!.after ? (
+          // eslint-disable-next-line @next/next/no-img-element -- the selected tile keeps the clip's last frame
+          <img className="sg-still sg-after" src={iconSrc(iconClip(icon)!.after!)} alt="" width={128} height={128} draggable={false} decoding="async" />
+        ) : null}
+        <video muted playsInline preload="auto" disablePictureInPicture aria-hidden="true" tabIndex={-1}>
+          <source src={clipSrc(icon, "webm")} type='video/webm; codecs="vp9"' />
+          <source src={clipSrc(icon, "mp4")} type="video/mp4" />
+        </video>
+      </span>
+    ) : (
+      // eslint-disable-next-line @next/next/no-img-element -- a bundled icon, decorative (the label names the tile)
+      <img className="sg-gl sg-gl--obj" src={iconSrc(icon)} alt="" width={128} height={128} draggable={false} decoding="async" data-icon={icon} />
+    );
+  const card = (o: Option, n: number, icon: string | null, quiet: boolean) => (
+    <button
+      key={o.code}
+      type="button"
+      className={quiet ? "sg-opt sg-opt--quiet" : "sg-opt"}
+      style={i(n)}
+      aria-pressed={picked.includes(o.code)}
+      disabled={disabled}
+      onClick={(e) => (quiet ? onPick(o) : pick(o, e.currentTarget, icon))}
+    >
+      <span className="sg-well">{icon ? picture(icon) : <Glyph name={quiet ? (o.glyph ?? "unknown") : glyph(o)} />}</span>
+      <span className="sg-lb">
+        {o.label}
+        {o.note ? (
+          <>
+            {" "}
+            <span className="sg-sub">{o.note}</span>
+          </>
+        ) : null}
+      </span>
+      <Tick />
+    </button>
+  );
+  const count = options.length + exclusive.length;
+  // the box around the grid scrolls (stage.css): a grid that scrolled itself would squeeze its equal rows
   return (
-    <>
-      <div className="sg-grid" role="group" aria-label={label} data-n={options.length} data-pics={mixed ? "" : undefined} data-motion={moving ? "" : undefined}>
-        {options.map((o, n) => (
-          <button key={o.code} type="button" className="sg-opt" style={i(n)} aria-pressed={picked.includes(o.code)} disabled={disabled} onClick={(e) => pick(o, e.currentTarget, pics[n] ?? null)}>
-            <span className="sg-well">
-              {pics[n] && moving && iconClip(pics[n]!) ? (
-                <span className="sg-gl sg-gl--obj sg-clip" data-icon={pics[n]!} data-after={iconClip(pics[n]!)!.after ? "" : undefined}>
-                  {/* eslint-disable-next-line @next/next/no-img-element -- a bundled icon, decorative (the label names the tile) */}
-                  <img className="sg-still" src={iconSrc(pics[n]!)} alt="" width={128} height={128} draggable={false} decoding="async" />
-                  {iconClip(pics[n]!)!.after ? (
-                    // eslint-disable-next-line @next/next/no-img-element -- the selected tile keeps the clip's last frame
-                    <img className="sg-still sg-after" src={iconSrc(iconClip(pics[n]!)!.after!)} alt="" width={128} height={128} draggable={false} decoding="async" />
-                  ) : null}
-                  <video muted playsInline preload="auto" disablePictureInPicture aria-hidden="true" tabIndex={-1}>
-                    <source src={clipSrc(pics[n]!, "webm")} type='video/webm; codecs="vp9"' />
-                    <source src={clipSrc(pics[n]!, "mp4")} type="video/mp4" />
-                  </video>
-                </span>
-              ) : pics[n] ? (
-                // eslint-disable-next-line @next/next/no-img-element -- a bundled icon, decorative (the label names the tile)
-                <img
-                  className="sg-gl sg-gl--obj"
-                  src={iconSrc(pics[n]!)}
-                  alt=""
-                  width={128}
-                  height={128}
-                  draggable={false}
-                  decoding="async"
-                  data-icon={pics[n]!}
-                />
-              ) : (
-                <Glyph name={glyph(o)} />
-              )}
-              <Tick />
-            </span>
-            <span className="sg-lb">
-              {o.label}
-              {o.note ? (
-                <>
-                  {" "}
-                  <span className="sg-sub">{o.note}</span>
-                </>
-              ) : null}
-            </span>
-          </button>
-        ))}
+    <div className="sg-scroll">
+      <div
+        className="sg-grid"
+        role="group"
+        aria-label={label}
+        data-n={count}
+        data-many={count >= 7 ? "" : undefined}
+        data-pics={mixed ? "" : undefined}
+        data-motion={moving ? "" : undefined}
+      >
+        {options.map((o, n) => card(o, n, pics[n] ?? null, false))}
+        {exclusive.map((o, n) => card(o, options.length + n, null, true))}
       </div>
-      {exclusive.map((o, n) =>
-        n === last ? (
-          <div className="sg-row" key={o.code}>
-            {quiet(o, n, true)}
-            {aside}
-          </div>
-        ) : (
-          quiet(o, n)
-        ),
-      )}
-    </>
+    </div>
   );
 }
 
@@ -262,6 +253,8 @@ export function TypeTray({
   lang,
   busy,
   focusKey,
+  sendLabel,
+  voiceLabel,
 }: {
   value: string;
   onChange: (v: string) => void;
@@ -273,6 +266,9 @@ export function TypeTray({
   busy?: boolean;
   /** Bumped to put the caret in the field (the patient asked to type). */
   focusKey?: number;
+  /** The send and microphone keys' names when the field holds what was heard (RB-67). */
+  sendLabel?: string;
+  voiceLabel?: string;
 }) {
   const { t } = useI18n();
   const s = t.stage;
@@ -289,7 +285,7 @@ export function TypeTray({
     <>
       <div className="sg-row">
         {onVoice ? (
-          <button type="button" className="sg-key sg-key--quiet sg-key--sq" aria-label={s.speakAnswer} onClick={onVoice}>
+          <button type="button" className="sg-key sg-key--quiet sg-key--sq" aria-label={voiceLabel ?? s.speakAnswer} onClick={onVoice}>
             <Ico name="mic" />
           </button>
         ) : null}
@@ -311,7 +307,7 @@ export function TypeTray({
             }
           }}
         />
-        <button type="button" className="sg-key sg-key--pri sg-key--sq" aria-label={s.send} disabled={busy || !value.trim()} onClick={onSend}>
+        <button type="button" className="sg-key sg-key--pri sg-key--sq" aria-label={sendLabel ?? s.send} disabled={busy || !value.trim()} onClick={onSend}>
           <Ico name="up" />
         </button>
       </div>

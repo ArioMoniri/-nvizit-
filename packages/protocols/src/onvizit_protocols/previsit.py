@@ -13,7 +13,7 @@ The steps, in order:
 4. :func:`content`: the form JSON with the ``_onvizit`` block: red and why, the pack, the language,
    the time of writing, what was not answered;
 5. :func:`problems`: every reason the result may not be written; an empty list means it may;
-6. ``previsit_html.render``: the page, from that content, its map and the row's identity columns.
+6. ``previsit_html.render``: the page, from that content and its map (no identity, owner decision 118).
 """
 
 from __future__ import annotations
@@ -289,6 +289,7 @@ def content(
     facts: Iterable[Mapping[str, Any]] = (),
     selectors: Mapping[str, Any] | None = None,
     diagnosis: Diagnosis | None = None,
+    completion: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """``build.content`` with the whole ``_onvizit`` block.
 
@@ -299,7 +300,9 @@ def content(
     is not the pack's own, i.e. when the department had no pack and the fallback pack was used.
     ``facts`` are the note sheet's facts (:func:`important` is made from them); ``selectors`` the
     filler's map of the form (``ehr_forms.selector_map``), empty when none was imported; with a
-    ``list`` ``diagnosis`` the ICD suggestions also fill the form's diagnosis list."""
+    ``list`` ``diagnosis`` the ICD suggestions also fill the form's diagnosis list. ``completion``
+    (RB-63) is where a pre-visit stopped before its end (``{"status": "incomplete", "reason", "screen",
+    "item_id", "minute", "asked", "answered"}``); the block is left out of a whole pre-visit."""
     rows = list(rows)
     sources = [dict(source) for source in red]
     extras: dict[str, Any] = {
@@ -341,6 +344,8 @@ def content(
         }
     if note is not None:
         extras["note"] = {key: note[key] for key in ("mode", "prompt", "run_id")}
+    if completion is not None:
+        extras["completion"] = dict(completion)
     if requested_department and requested_department != pack.department_code:
         extras["pack"]["requested"] = requested_department
     return {**body, EXTRAS_KEY: extras}
@@ -354,6 +359,45 @@ def _time_ok(value: Any) -> bool:
         return isinstance(value, str) and datetime.fromisoformat(value).tzinfo is not None
     except ValueError:
         return False
+
+
+def _questions_ok(found: Any) -> bool:
+    """Owner decisions 106 and 118: each question in the patient's words; a Turkish translation only
+    with its mark (``machine_translated: true``), and the mark only with a translation."""
+
+    def ok(q: Any) -> bool:
+        if not (isinstance(q, Mapping) and isinstance(q.get("text"), str) and q["text"].strip()):
+            return False
+        marked, turkish = q.get("machine_translated"), q.get("text_tr")
+        if "machine_translated" in q and not isinstance(marked, bool):
+            return False
+        has_turkish = isinstance(turkish, str) and bool(turkish.strip())
+        return ("text_tr" not in q or has_turkish) and (marked is True) == has_turkish
+
+    return isinstance(found, list) and all(ok(q) for q in found)
+
+
+#: RB-63: why a pre-visit stopped before its end.
+STOP_REASONS = ("finish_early", "abandoned", "timeout")
+
+
+def _completion_ok(found: Any) -> bool:
+    """RB-63: an ``incomplete`` mark with a closed reason; the screen and item are ids, the counts whole."""
+    if not isinstance(found, Mapping) or found.get("status") != "incomplete":
+        return False
+    if found.get("reason") not in STOP_REASONS:
+        return False
+    for key in ("screen", "item_id"):
+        if found.get(key) is not None and not isinstance(found.get(key), str):
+            return False
+    for key in ("asked", "answered"):
+        value = found.get(key)
+        if value is not None and (not isinstance(value, int) or isinstance(value, bool) or value < 0):
+            return False
+    minute = found.get("minute")
+    return minute is None or (
+        isinstance(minute, int | float) and not isinstance(minute, bool) and minute >= 0
+    )
 
 
 def _red_problems(red: Any, red_column: bool | None) -> list[Problem]:
@@ -478,7 +522,8 @@ def problems(
     ``form_map.validate`` first; then the ``_onvizit`` block: every key the contract requires, a red
     block that agrees with itself and, when given, with the row's ``red`` column, a suggestion block that
     is one (every ICD-11 code with its WHO URI, no score), the pack that was
-    used (and that it is ``pack``), a time of writing, a known language; then the text fields: none
+    used (and that it is ``pack``), a time of writing, a known language, the patient's questions (a
+    Turkish translation only with its mark, owner decision 118); then the text fields: none
     holds an identity number (``identity_number``: in a row, in groups or digit by digit), none but the
     story field holds a line break, and the story field is one line per fixed sub-heading."""
     out = form_map.validate(body, field_map, visit_date=visit_date)
@@ -500,4 +545,8 @@ def problems(
         out.append(Problem("bad_time", f"{EXTRAS_KEY}.written_at"))
     if extras.get("language") not in LANGUAGES:
         out.append(Problem("bad_language", f"{EXTRAS_KEY}.language"))
+    if "patient_questions" in extras and not _questions_ok(extras["patient_questions"]):
+        out.append(Problem("bad_patient_questions", f"{EXTRAS_KEY}.patient_questions"))
+    if "completion" in extras and not _completion_ok(extras["completion"]):
+        out.append(Problem("bad_completion", f"{EXTRAS_KEY}.completion"))
     return out + _text_problems(body, field_map)

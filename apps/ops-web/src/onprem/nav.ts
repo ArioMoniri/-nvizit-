@@ -21,6 +21,12 @@ export const PANEL_PAGES: ReadonlyArray<PanelPage> = [
   { id: "kayitlar", href: "/kayitlar/", label: "nav.records", icon: "icerik", roles: ["platform_operator", "records_viewer", "auditor"] },
   // Research read-aloud recordings (RB-37): the admin role alone reads research (the API decides).
   { id: "arastirma", href: "/arastirma/", label: "nav.research", icon: "arastirma", roles: ["platform_operator"] },
+  // Conversation traces (RB-50): anonymised, the admin role only (the API decides).
+  { id: "izler", href: "/izler/", label: "nav.traces", icon: "izler", roles: ["platform_operator"] },
+  // Participation and drop-off (RB-65): anonymised counts, the admin role only (the API decides).
+  { id: "katilim", href: "/katilim/", label: "nav.telemetry", icon: "katilim", roles: ["platform_operator"] },
+  // Line reports from the booth (RB-57): the admin role only (the API decides).
+  { id: "bildirimler", href: "/bildirimler/", label: "nav.reports", icon: "hatalar", roles: ["platform_operator"] },
   // Acceptance test patients (owner decision 99): go-live identities with a same-day appointment.
   { id: "test-hastalari", href: "/test-hastalari/", label: "nav.testPatients", icon: "hasta-yuku", roles: ["platform_operator"] },
   // Question catalogue (decision 72): every signed-in admin may read it; editing, approving and media

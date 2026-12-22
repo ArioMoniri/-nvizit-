@@ -13,7 +13,7 @@ from typing import Any
 
 import httpx
 
-from onvizit_inference.registry import ResolvedLane
+from onvizit_inference.registry import ResolvedLane, lane_headers
 
 
 class LlmError(Exception):
@@ -52,7 +52,7 @@ class LlmClient:
         }
         if structured is not None:
             body["structured_outputs"] = structured
-        headers = {"Authorization": f"Bearer {lane.api_key}"} if lane.api_key else {}
+        headers = lane_headers(lane)
         timeout = timeout_s if timeout_s is not None else lane.config.timeout_ms / 1000.0
         url = lane.base_url.rstrip("/") + "/chat/completions"
         attempt = 0

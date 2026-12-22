@@ -130,10 +130,15 @@ async def test_a_visit_on_the_pod_leaves_the_canary_only_in_the_row_and_the_tick
     assert {("previsit_record", "tc", "tc"), ("lookup_ticket", "tc", "tc")} <= scan.allowed_hits
     for column in ("identifiers", "content_json", "html", "patient_story"):
         assert "tc" not in canary.kinds_in(str(row[column])), column
-    assert ("previsit_record", "html", "name") in scan.allowed_hits
+    # The hover card carries no identity (owner decision 118): what the appointment service passes is in
+    # the EHR already, so the name is in the row's identifiers and JSON, never in its page.
+    assert ("previsit_record", "html", "name") not in scan.allowed_hits
+    assert "name" not in canary.kinds_in(str(row["html"]))
     assert ("previsit_record", "content_json", "phrase") in scan.allowed_hits
     assert ("previsit_record", "patient_story", "phrase") in scan.allowed_hits
     assert set(ALLOWED_COLUMNS) >= {(t, c) for t, c, _ in scan.allowed_hits}
+    # RB-50: the conversation trace keeps the patient's words, de-identified, never the name or the number.
+    assert ("conversation_trace_event", "data", "phrase") in scan.allowed_hits
     # The inference lanes were sent the patient's words and never the identity number, in any field.
     calls = pod.inference.calls
     assert {"/internal/note", "/internal/story", "/internal/icd"} <= {path for path, _ in calls}

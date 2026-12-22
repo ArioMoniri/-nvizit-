@@ -216,8 +216,6 @@ export const ar: Dict = {
     label: "تكبير النص",
     smaller: "تصغير النص",
     group: "حجم النص",
-    // RB-68: DRAFT, awaiting sign-off (docs/review/rb68-strings.md); hidden until stage.icon_size_control is on.
-    pictures: { group: "حجم الصور", smaller: "تصغير الصور", larger: "تكبير الصور" },
     // DRAFT, needs native review: the signed Turkish lines of owner decision 129 (text and pictures together).
     both: { group: "حجم النص والصور", smaller: "تصغير النص والصور", larger: "تكبير النص والصور" },
   },
@@ -661,6 +659,21 @@ export const ar: Dict = {
     waiting: "أدوّن الملاحظات",
     muted: "الميكروفون مغلق",
     micOff: "أغلق الميكروفون",
+    /** RB-57: the "report a problem" control (`reports.enabled`). Signed 2026-12-21 by the owner in tr/en/ar/ru (owner decision 121). */
+    report: {
+      open: "الإبلاغ عن مشكلة في هذه العبارة",
+      title: "هل هناك مشكلة؟",
+      body: "ماذا حدث فيما قيل للتو؟ المحادثة مستمرة؛ يُستخدم بلاغك فقط للإصلاح.",
+      pronunciation: "نطق خاطئ",
+      question: "سؤال خاطئ أو مربك",
+      media: "مشكلة في الصوت أو الصورة",
+      other: "شيء آخر",
+      noteLabel: "ملاحظة قصيرة (اختيارية)",
+      send: "إرسال",
+      cancel: "إلغاء",
+      thanks: "شكرًا، أوصلنا بلاغك.",
+      failed: "تعذّر الإرسال الآن؛ لا بأس، يمكنك المتابعة.",
+    },
     micOn: "افتح الميكروفون",
     micDenied: "لم أستطع الوصول إلى الميكروفون. يمكنك كتابة إجابتك.",
     finished: "انتهيت",
@@ -674,6 +687,10 @@ export const ar: Dict = {
     noted: "تم التدوين",
     corrected: "تم التصحيح",
     heard: "ما قلته",
+    // RB-67 "what we heard" (Turkish signed, decision 127). DRAFT — needs native review.
+    heardCheck: "هذا ما فهمناه. إن كان صحيحًا فأرسلوه، وإلا فصحّحوه.",
+    heardSend: "أرسلوه كما هو",
+    heardAgain: "قولوه مرة أخرى",
     sectionDone: (name: string) => `${name}: تم`,
     close: "إغلاق",
     skipped: "تُرك فارغًا",

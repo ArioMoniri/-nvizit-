@@ -58,7 +58,7 @@ SURFACES = (
     "database",
 )
 
-# The closed list (docs/contracts/onprem-v1.md, sections 3 and 4). A column that is not here may hold
+# The closed list (docs/contracts/onprem-v1.md, sections 3, 4 and 16). A column that is not here may hold
 # none of the three values. Changing this list needs a change of the contract first; the TC number has
 # exactly two homes.
 ALLOWED_COLUMNS: dict[tuple[str, str], frozenset[str]] = {
@@ -66,13 +66,15 @@ ALLOWED_COLUMNS: dict[tuple[str, str], frozenset[str]] = {
     ("previsit_record", "identifiers"): frozenset({"name"}),
     ("previsit_record", "previous_context"): frozenset({"phrase"}),
     ("previsit_record", "content_json"): frozenset({"name", "phrase"}),
-    ("previsit_record", "html"): frozenset({"name", "phrase"}),
+    ("previsit_record", "html"): frozenset({"phrase"}),  # no identity on the card (owner decision 118)
     ("previsit_record", "patient_story"): frozenset({"phrase"}),
     ("previsit_revision", "content_json"): frozenset({"name", "phrase"}),
-    ("previsit_revision", "html"): frozenset({"name", "phrase"}),
+    ("previsit_revision", "html"): frozenset({"phrase"}),  # no identity on the card (owner decision 118)
     ("previsit_revision", "patient_story"): frozenset({"phrase"}),
     ("lookup_ticket", "tc"): frozenset({"tc"}),
     ("lookup_ticket", "result"): frozenset({"name"}),
+    # RB-50 (section 16): the patient's clinical words, de-identified, in a trace with no link to the visit.
+    ("conversation_trace_event", "data"): frozenset({"phrase"}),
 }
 
 # Today's flow (flow 1) seals the name, the protocol number and the patient's words (vault and sealed
@@ -507,7 +509,8 @@ async def plant_allowed_rows(conn: asyncpg.Connection, canary: Canary) -> None:
         "patient": {"first_name": canary.first_name, "last_name": canary.last_name},
     }
     content = {"_onvizit": {"patient": canary.last_name}, "frmnewcomplaint": {"story": canary.phrase}}
-    html = f"<html><body><h1>{canary.first_name} {canary.last_name}</h1><p>{canary.phrase}</p></body></html>"
+    # The hover card: the patient's words, never the name (owner decision 118).
+    html = f"<html><body><p>{canary.phrase}</p></body></html>"
     previsit_id = await conn.fetchval(
         "INSERT INTO previsit_record (tc, appointment_id, identifiers, visit_date, department,"
         " department_code, doctor, previous_context, status, revision, session_id, content_json, html,"

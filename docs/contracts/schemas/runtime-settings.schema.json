@@ -424,6 +424,10 @@
       "maximum": 36500,
       "default": null
     },
+    "previsit.save_incomplete": {
+      "type": "boolean",
+      "default": true
+    },
     "followup.enabled": {
       "type": "boolean",
       "default": false
@@ -539,6 +543,20 @@
       "maxLength": 2048,
       "pattern": "^(|https?://[^\\s/]+(/\\S*)?)$",
       "default": ""
+    },
+    "traces.enabled": {
+      "type": "boolean",
+      "default": true
+    },
+    "traces.retention_days": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 3650,
+      "default": 90
+    },
+    "reports.enabled": {
+      "type": "boolean",
+      "default": true
     },
     "mascot.enabled": {
       "type": "boolean",
@@ -753,9 +771,78 @@
       ],
       "default": "normal"
     },
-    "stage.icon_size_control": {
+    "stt.model": {
+      "type": "string",
+      "maxLength": 128,
+      "pattern": "^[^\\s{}<>]*$",
+      "default": ""
+    },
+    "stt.language": {
+      "type": "string",
+      "maxLength": 12,
+      "pattern": "^(|[a-z]{2,3}(-[A-Za-z0-9]{2,8})?)$",
+      "default": ""
+    },
+    "stt.response_format": {
+      "type": "string",
+      "maxLength": 32,
+      "pattern": "^[^\\s{}<>]*$",
+      "default": ""
+    },
+    "tts.model": {
+      "type": "string",
+      "maxLength": 128,
+      "pattern": "^[^\\s{}<>]*$",
+      "default": ""
+    },
+    "tts.speed": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 4,
+      "default": 0
+    },
+    "tts.language": {
+      "type": "string",
+      "maxLength": 12,
+      "pattern": "^(|[a-z]{2,3}(-[A-Za-z0-9]{2,8})?)$",
+      "default": ""
+    },
+    "model.auth_header": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[A-Za-z0-9-]{1,64}$",
+      "default": "Authorization"
+    },
+    "voice.confirm_heard": {
+      "type": "boolean",
+      "default": true
+    },
+    "booth.idle_s": {
+      "type": "integer",
+      "minimum": 30,
+      "maximum": 1800,
+      "default": 120
+    },
+    "booth.idle_warn_s": {
+      "type": "integer",
+      "minimum": 10,
+      "maximum": 120,
+      "default": 30
+    },
+    "booth.done_reset_s": {
+      "type": "integer",
+      "minimum": 10,
+      "maximum": 600,
+      "default": 45
+    },
+    "readback.lean_confirm": {
       "type": "boolean",
       "default": false
+    },
+    "options.icons": {
+      "type": "boolean",
+      "default": true
     }
   },
   "additionalProperties": false

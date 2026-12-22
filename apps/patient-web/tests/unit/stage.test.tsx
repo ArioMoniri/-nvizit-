@@ -409,7 +409,11 @@ describe("Evet / Hayır and option tiles", () => {
     expect(screen.getByRole("button", { name: "Yiyecek" }).querySelector("img.sg-gl--obj")).toHaveAttribute("data-icon", "plate");
     expect(screen.getByRole("button", { name: "Başka bir şey" }).querySelector("svg.sg-gl")).toHaveAttribute("data-glyph", "dot");
     expect(screen.getByRole("button", { name: "Yiyecek" })).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByRole("button", { name: "Bilmiyorum" })).toHaveClass("sg-opt--none");
+    // "I do not know" is a card of the same grid, with a neutral mark
+    const unknown = screen.getByRole("button", { name: "Bilmiyorum" });
+    expect(unknown).toHaveClass("sg-opt", "sg-opt--quiet");
+    expect(unknown.closest(".sg-grid")).toBe(screen.getByRole("button", { name: "Yiyecek" }).closest(".sg-grid"));
+    expect(unknown.querySelector("svg.sg-gl")).toHaveAttribute("data-glyph", "unknown");
   });
 });
 

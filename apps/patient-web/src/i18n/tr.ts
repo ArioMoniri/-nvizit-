@@ -243,8 +243,6 @@ export const tr = {
     label: "Yazıyı büyüt",
     smaller: "Yazıyı küçült",
     group: "Yazı boyutu",
-    // RB-68: TASLAK, imza bekliyor (docs/review/rb68-strings.md); stage.icon_size_control açılana dek gösterilmez.
-    pictures: { group: "Resim boyutu", smaller: "Resimleri küçült", larger: "Resimleri büyüt" },
     // İmzalı (sahip kararı 129): yazı ile resimleri birlikte büyüten denetim; döşeme düzeni bunu kullanana dek boşta.
     both: { group: "Yazı ve resim boyutu", smaller: "Yazıları ve resimleri küçültün", larger: "Yazıları ve resimleri büyütün" },
   },
@@ -765,6 +763,21 @@ export const tr = {
     waiting: "Not alıyorum",
     muted: "Mikrofon kapalı",
     micOff: "Mikrofonu kapat",
+    /** RB-57: the "report a problem" control (`reports.enabled`). Signed 2026-12-21 by the owner in tr/en/ar/ru (owner decision 121). */
+    report: {
+      open: "Bu satırla ilgili sorun bildir",
+      title: "Bir sorun mu var?",
+      body: "Az önce söylenenle ilgili ne oldu? Görüşme sürüyor; bildiriminiz yalnızca düzeltmek için kullanılır.",
+      pronunciation: "Yanlış telaffuz",
+      question: "Soru yanlış ya da kafa karıştırıcı",
+      media: "Ses ya da görüntü sorunu",
+      other: "Başka bir şey",
+      noteLabel: "Kısa bir not (isteğe bağlı)",
+      send: "Gönder",
+      cancel: "Vazgeç",
+      thanks: "Teşekkürler, ilettik.",
+      failed: "Şu an iletilemedi; sorun değil, devam edebilirsiniz.",
+    },
     micOn: "Mikrofonu aç",
     micDenied: "Mikrofona ulaşamadım. Yanıtınızı yazabilirsiniz.",
     finished: "Bitirdim",
@@ -778,6 +791,10 @@ export const tr = {
     noted: "Not alındı",
     corrected: "Düzeltildi",
     heard: "Söyledikleriniz",
+    /** RB-67 "what we heard": the transcript in the field before it is sent. Signed (owner decision 127, 2026-12-21). */
+    heardCheck: "Söylediklerinizi böyle anladık. Doğruysa gönderin, değilse düzeltin.",
+    heardSend: "Böyle gönderin",
+    heardAgain: "Yeniden söyleyin",
     sectionDone: (name: string) => `${name} tamam`,
     close: "Kapat",
     skipped: "Boş bırakıldı",

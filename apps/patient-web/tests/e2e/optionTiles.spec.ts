@@ -9,6 +9,7 @@ import { FixtureApi } from "./fixtureApi";
  * shows its whole square and its whole name within the grid's visible box, and the point at the middle of
  * both is the tile itself (nothing, such as the Devam bar, lies over it: every part of the tile takes the tap).
  * The list is the signed allergy recall words (SIGNOFF.md), eight tiles, the longest names of the packs.
+ * Every card is the same size, and the grid fills its rows from the start (RB-68 round 9).
  */
 const VIEWPORTS = [
   { name: "landscape kiosk", width: 1366, height: 900 },
@@ -68,7 +69,7 @@ async function check(browser: Browser, viewport: { width: number; height: number
     await tile.scrollIntoViewIfNeeded();
     await page.waitForTimeout(100);
     const r = await tile.evaluate((b) => {
-      const grid = b.closest(".sg-grid")!.getBoundingClientRect();
+      const grid = b.closest(".sg-scroll")!.getBoundingClientRect();
       const box = (el: Element) => el.getBoundingClientRect();
       const lb = box(b.querySelector(".sg-lb")!);
       const well = box(b.querySelector(".sg-well")!);
@@ -80,6 +81,20 @@ async function check(browser: Browser, viewport: { width: number; height: number
     expect(r, `${code}`).toEqual({ label: true, well: true, hitLabel: true, hitWell: true, wellH: r.wellH });
     expect(r.wellH, `${code} target`).toBeGreaterThanOrEqual(48);
   }
+  // RB-68 round 9: every card of the question has the same size, the picture area too, and the grid fills
+  // its rows from the start (the right in Arabic): no card is centred on its own or stretched over a row
+  const cards = await page.locator(".sg-grid .sg-opt").evaluateAll((els) =>
+    els.map((e) => {
+      const r = e.getBoundingClientRect();
+      const w = e.querySelector(".sg-well")!.getBoundingClientRect();
+      return { w: Math.round(r.width), h: Math.round(r.height), ww: Math.round(w.width), wh: Math.round(w.height), x: r.left, right: r.right };
+    }),
+  );
+  for (const c of cards) expect({ w: c.w, h: c.h, ww: c.ww, wh: c.wh }).toEqual({ w: cards[0]!.w, h: cards[0]!.h, ww: cards[0]!.ww, wh: cards[0]!.wh });
+  const starts = cards.map((c) => (language === "ar" ? Math.round(c.right) : Math.round(c.x)));
+  const columns = [...new Set(starts)];
+  expect(columns.length, "columns").toBeGreaterThanOrEqual(2);
+  expect(starts[starts.length - 1], "the last card in the first column of its row or after").toBe(starts[(cards.length - 1) % columns.length]);
   await ctx.close();
 }
 
