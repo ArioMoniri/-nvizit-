@@ -32,7 +32,9 @@ for (const on of [true, false]) {
     await page.addInitScript(() => window.sessionStorage.setItem("onvizit.consents", JSON.stringify(["health_data_processing", "ai_processing_cross_border"])));
     await page.goto("/");
     await page.getByRole("button", { name: tr.stage.ready }).click({ timeout: 60_000 });
-    const tile = page.getByRole("button", { name: "Ara sıra" });
+    // a whole-picture movement (Web Animations API); the layered prototype of Ara sıra (itemMotion.tsx) redraws
+    // SVG parts each frame and is measured on its own
+    const tile = page.getByRole("button", { name: "Haftada birkaç kez" });
     await expect(tile).toBeVisible({ timeout: 60_000 });
     await page.waitForTimeout(1500);
     const cdp = await ctx.newCDPSession(page);
@@ -67,7 +69,7 @@ for (const on of [true, false]) {
     await tile.click();
     const gaps = await during;
     await page.waitForTimeout(150);
-    expect(await page.evaluate(() => (window as unknown as { __anims: string[] }).__anims)).toEqual(on ? ["glass-1"] : []) // the glass of Ara sıra plays the item-level pour (itemMotion.ts);
+    expect(await page.evaluate(() => (window as unknown as { __anims: string[] }).__anims)).toEqual(on ? ["clink"] : []);
     const after = await metric();
     if (TRACE && on) await browser.stopTracing();
     await expect(tile).toHaveAttribute("aria-pressed", "true");

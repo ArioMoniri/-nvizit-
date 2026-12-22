@@ -5,7 +5,7 @@ import { useI18n } from "@/i18n/context";
 import type { Lang } from "@/i18n";
 import { Glyph, Ico, Tick, glyphFor } from "./icons";
 import { motionFor, playMotion } from "./iconMotion";
-import { LAYERED, layerSrc, playLayered } from "./itemMotion";
+import { LAYERED, LayerOverlay, layerSrc, playLayered } from "./itemMotion";
 import { iconSrc, optionIcon } from "./optionIcons";
 
 const i = (n: number) => ({ "--i": n }) as CSSProperties;
@@ -116,7 +116,7 @@ export function Options({
                     // eslint-disable-next-line @next/next/no-img-element -- bundled layers of one decorative picture
                     <img key={l.file} src={layerSrc(l.file)} alt="" width={128} height={128} draggable={false} decoding="async" data-part={l.part} />
                   ))}
-                  {LAYERED[pics[n]!]!.stream ? <span className="sg-stream" data-part="stream" /> : null}
+                  <LayerOverlay kind={LAYERED[pics[n]!]!.overlay} />
                 </span>
               ) : pics[n] ? (
                 // eslint-disable-next-line @next/next/no-img-element -- a bundled icon, decorative (the label names the tile)

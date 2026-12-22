@@ -75,17 +75,14 @@
   -webkit-user-drag: none;
   will-change: transform;
 }
-/* the pour: a thin stream of the same wine from above the glass to its surface, hidden at rest */
-.stg .sg-stream {
+/* the drawn overlay of a layered picture (the pour, the curl), hidden at rest */
+.stg .sg-layers > .sg-ov {
   position: absolute;
-  left: 48.2%;
-  top: -6%;
-  width: 3.6%;
-  height: 50%;
-  border-radius: 999px;
-  background-color: #7a1626;
-  opacity: 0;
-  will-change: transform, opacity;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
 }
 /* a tile with no picture of its own (the fallback "dot" glyph) beside tiles with pictures: a small quiet
    bead in the accent tint, never a solid black disc that reads as a missing picture */

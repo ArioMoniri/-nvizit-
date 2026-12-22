@@ -170,9 +170,11 @@ test("prototype A: item-level movements (the wine pours, the paper unrolls), kio
     await expect(tile.locator(".sg-layers")).toBeVisible({ timeout: 60_000 });
     await page.waitForFunction(() => [...document.querySelectorAll<HTMLImageElement>(".sg-opt img")].every((i) => i.complete && i.naturalWidth > 0));
     await page.waitForTimeout(1500);
+    const box = async (sel: string) => tile.locator(sel).first().boundingBox();
+    console.log(`[item-anim ${set.item}] well ${JSON.stringify(await box(".sg-well"))} pic ${JSON.stringify(await box(".sg-gl--obj"))}`);
     for (let n = 0; n < 3; n++) {
       await tile.click();
-      await page.waitForTimeout(1300);
+      await page.waitForTimeout(1500);
     }
     const video = page.video()!;
     await ctx.close();
