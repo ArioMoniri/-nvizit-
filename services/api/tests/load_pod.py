@@ -128,6 +128,7 @@ async def main(args: argparse.Namespace) -> None:
     app.state.services.lookup.adapter = HttpAppointmentLookup(
         "http://stub.invalid" + LOOKUP_PATH, client=wire, field_map=STUB_FIELD_MAP
     )
+
     @app.get("/load/model")
     async def model_counts() -> dict[str, int]:
         return dict(double.counts)
