@@ -209,8 +209,9 @@ def test_an_older_self_signed_certificate_is_replaced_by_a_ca_issued_one(tmp_pat
             serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()
         )
     )
-    assert ensure_certificate(cert, key, hosts=["192.0.2.10"], add_names=True) == "reissued"
+    assert ensure_certificate(cert, key, hosts=["localhost"], add_names=True) == "reissued", "no name missing"
     assert load(cert).issuer == load(tmp_path / "ca.crt").subject
+    assert ensure_certificate(cert, key, hosts=["localhost"], add_names=True) == "reused"
 
 
 def test_a_hospital_certificate_never_gets_names_added(tmp_path):

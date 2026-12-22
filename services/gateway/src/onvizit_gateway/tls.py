@@ -6,7 +6,7 @@ they are and never replaced) or issued here by the kit's own certificate authori
 ``ca.key`` beside the server pair, made once). A kiosk trusts ``ca.crt`` once; the installer can then
 issue the server certificate again for a new address (``--public-booth-url https://<ip>:<port>``,
 ``--bind``) without the kiosks noticing. A server certificate of an older kit (self-signed, no CA) is
-replaced the same way the first time a name is missing, and the kiosks then trust ``ca.crt`` instead.
+replaced by a CA-issued one at the installer's next run, and the kiosks then trust ``ca.crt`` instead.
 Plain HTTP is the other choice; the note then carries the kiosk browser command that marks this one
 address as secure (docs/contracts/onprem-v1.md, section 2).
 """
@@ -212,8 +212,9 @@ def ensure_certificate(
     add_names: bool = False,
 ) -> Literal["created", "reused", "reissued"]:
     """Uses the pair that is there, or issues one from the kit CA. A supplied pair is never replaced.
-    With ``add_names`` (the installer) a pair made here that lacks one of ``hosts`` is issued again by
-    the kit CA, with the names it had and the new ones; a gateway at start never does that."""
+    With ``add_names`` (the installer) a pair made here that lacks one of ``hosts``, or was self-signed by
+    an older kit, is issued again by the kit CA with the names it had and the new ones; a gateway at
+    start never does that."""
     hosts = [h for h in hosts if h]
     have_cert, have_key = cert_path.exists(), key_path.exists()
     if have_cert and have_key:
@@ -222,7 +223,8 @@ def ensure_certificate(
             return "reused"
         cert = x509.load_pem_x509_certificate(cert_path.read_bytes())
         wanted = {str(n.value) for n in _names(hosts)}
-        if wanted <= names_of(cert) or not _made_here(cert, cert_path.parent):
+        legacy = cert.issuer == cert.subject  # self-signed by an older kit: moved to the kit CA once
+        if not _made_here(cert, cert_path.parent) or (wanted <= names_of(cert) and not legacy):
             return "reused"
         ca = ensure_ca(cert_path.parent)
         key = ec.generate_private_key(ec.SECP256R1())

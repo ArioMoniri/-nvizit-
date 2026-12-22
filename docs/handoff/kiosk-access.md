@@ -23,8 +23,8 @@ from them, no change on the kiosks' network. Never post the pod's address, keys 
    the `--bind` address, the addresses in `--public-*-url`, `localhost` and `127.0.0.1`. Later, a new
    address only needs the installer run again: the server certificate is issued again by the same CA,
    and a kiosk that trusts the CA needs nothing new. A pod installed by an older kit had a self-signed
-   certificate; the first run that adds an address replaces it with a CA-issued one, so trust the CA
-   on each kiosk once more. A certificate given with `--tls-cert` is never changed.
+   certificate; the next installer run replaces it with a CA-issued one (trust the CA on each kiosk,
+   not the old certificate). A certificate given with `--tls-cert` is never changed.
 3. **Copy the CA to the kiosk.** On the pod, as root:
    ```sh
    /data/onvizit/bin/onvizitctl access ca > /var/tmp/onvizit-kit-ca.crt   # prints the SHA-256 fingerprint
