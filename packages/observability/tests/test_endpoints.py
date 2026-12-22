@@ -5,7 +5,7 @@ from __future__ import annotations
 import httpx
 import pytest
 
-from onvizit_obs.endpoints import EndpointTelemetry, TelemetryTransport, route_label
+from onvizit_obs.endpoints import DELIBERATE_HEADER, EndpointTelemetry, TelemetryTransport, route_label
 
 
 class Clock:
@@ -69,6 +69,31 @@ async def test_transport_records_status_and_transport_errors():
     assert [c["status"] for c in s["recent"]] == ["unreachable", "503"]
     assert "10000000146" not in repr(s)
     assert t.endpoints() == ["appointments"]
+
+
+async def test_a_deliberately_disabled_answer_is_recorded_but_never_a_failure():
+    """Site N2: a model lane switched off on purpose answers 503 ``lane_disabled`` with the deliberate
+    header; the panel counted 243 of them as errors (13 %). Recorded as ``disabled``: no error, no
+    success, and left out of the error rate."""
+    t = EndpointTelemetry(Clock())
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/internal/rank":
+            return httpx.Response(503, headers={DELIBERATE_HEADER: "disabled"}, json={})
+        return httpx.Response(200 if request.url.path == "/ok" else 503)
+
+    transport = TelemetryTransport(httpx.MockTransport(handler), t, {"inference.local": "inference"})
+    async with httpx.AsyncClient(transport=transport) as client:
+        for _ in range(3):
+            await client.post("http://inference.local/internal/rank")
+        await client.get("http://inference.local/ok")
+    s = t.summary("inference")
+    assert [c["status"] for c in s["recent"]] == ["200", "disabled", "disabled", "disabled"]
+    assert s["error_rate_1h"] == 0.0 and s["last_error_code"] is None
+    assert s["state"] == "up"
+    async with httpx.AsyncClient(transport=transport) as client:
+        await client.get("http://inference.local/fault")
+    assert t.summary("inference")["error_rate_1h"] == 0.5  # a real 503 still counts: 1 of 2
 
 
 async def test_endpoints_on_one_host_are_told_apart_by_port():
