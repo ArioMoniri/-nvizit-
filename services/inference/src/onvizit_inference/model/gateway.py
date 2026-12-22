@@ -340,6 +340,11 @@ class ModelGateway:
             slot = await pool.acquire(priority)
         except LlmError as exc:
             queue_s = time.perf_counter() - waited
+            # Refused before any model call (an open breaker, a full queue): no model_call line is written.
+            log.warning(
+                "model_call_refused",
+                extra={"lane": job, "error": exc.code, "latency_ms": int(queue_s * 1000)},
+            )
             self.metrics.model_latency.labels(lane=job, stage="queue").observe(queue_s)
             self._count(job, outcome_of(exc.code))
             self._usage(job, outcome_of(exc.code), queue_s, None)
@@ -360,7 +365,14 @@ class ModelGateway:
         """Give the slot back and record the call once. A cancelled call (a lane deadline) is no
         verdict on the endpoint, so the breaker is not told anything."""
         upstream_s = time.perf_counter() - ticket.started
+        before = ticket.pool.breaker.state
         ticket.pool.release(ticket.slot, ok=None if cancelled else outcome not in BREAKER_FAILURES)
+        if before != "open" and ticket.pool.breaker.state == "open":
+            # Every lane on this endpoint is refused for model.breaker.open_s from now: say why.
+            log.error(
+                "model_breaker_opened",
+                extra={"lane": ticket.job, "error": outcome, "attempts": ticket.pool.breaker.failures},
+            )
         job = ticket.job
         self.metrics.model_latency.labels(lane=job, stage="upstream").observe(upstream_s)
         self._tokens(job, tokens_in, tokens_out)

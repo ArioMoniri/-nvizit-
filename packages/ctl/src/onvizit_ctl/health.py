@@ -194,6 +194,46 @@ def live_endpoints(cfg: Bootstrap, values: dict[str, Any] | None) -> dict[str, t
     return out
 
 
+#: The processes that load the release's content (lexicons, packs) at run time.
+CONTENT_PROCESSES = ("api", "inference")
+
+
+def check_content(cfg: Bootstrap, secrets: dict[str, str], timeout: float = 60.0) -> Check:
+    """Each content-loading process's self-check (``onvizit_protocols.content_check``), run with that
+    process's own environment and from another working directory, as the service starts it: a lexicon it
+    cannot read fails here (``content_unreadable``) instead of as an HTTP 500 in a visit. The packs are
+    the api's own start check and ``onvizitctl verify``'s."""
+    import sys
+
+    for process in CONTENT_PROCESSES:
+        try:
+            env = config.render_env(cfg, process, secrets)
+        except ConfigError:
+            return _check("content", "fail", "content_unreadable", service=process, file="environment")
+        try:
+            done = subprocess.run(  # noqa: S603 - our interpreter, a fixed module
+                [sys.executable, "-I", "-m", "onvizit_protocols.content_check", "--no-packs", "--json"],
+                env={**env, "PATH": "/usr/bin:/bin"},
+                cwd="/",
+                capture_output=True,
+                text=True,
+                timeout=timeout,
+                check=False,
+            )
+            doc = json.loads(done.stdout.strip().splitlines()[-1]) if done.stdout.strip() else {}
+        except (OSError, subprocess.TimeoutExpired, ValueError):
+            return _check("content", "fail", "content_unreadable", service=process, file="self_check")
+        problems = doc.get("problems") if isinstance(doc, dict) else None
+        if not isinstance(problems, list) or done.returncode not in (0, 1):
+            return _check("content", "fail", "content_unreadable", service=process, file="self_check")
+        if problems:
+            first = problems[0]
+            return _check("content", "fail", "content_unreadable", service=process,
+                          file=str(first.get("file")), error=str(first.get("error")),
+                          problems=len(problems))  # fmt: skip
+    return _check("content", "ok", "readable", services=",".join(CONTENT_PROCESSES))
+
+
 def check_keys(cfg: Bootstrap) -> Check:
     problems = keys.check(cfg)
     if problems:
@@ -465,6 +505,8 @@ def collect(cfg: Bootstrap, *, database: bool = True, timeout: float = 3.0) -> d
         checks.append(_timed(partial(check_department_routes, cfg, password, timeout)))
     checks.append(_timed(partial(check_keys, cfg)))
     checks.append(_timed(partial(check_knowledge, cfg)))
+    if secrets:
+        checks.append(_timed(partial(check_content, cfg, secrets)))
     live = (
         live_endpoint_settings(cfg, secrets.get("ONVIZIT_DATABASE_PASSWORD", ""), timeout)
         if database

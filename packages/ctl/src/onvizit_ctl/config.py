@@ -557,6 +557,7 @@ def render_env(cfg: Bootstrap, process: str, secrets: Mapping[str, str]) -> dict
             "ONVIZIT_LOCAL_SIGNING_KEY_FILE": str(cfg.signing_key),
             "ONVIZIT_STORAGE_ROOT": str(cfg.objects),
             "ONVIZIT_PACKS_DIR": str(cfg.knowledge / "content" / "packs"),
+            "ONVIZIT_LEXICON_DIR": str(cfg.knowledge / "content" / "lexicon"),
             "ONVIZIT_CLIPS_MANIFEST": str(media.clip_paths(cfg)[1]),
             # The committed WHO ICD-11 list and the side list: the built-in ICD table set of the admin panel.
             "ONVIZIT_ICD_CODES_DIR": str(cfg.knowledge / "codes"),
@@ -596,6 +597,10 @@ def render_env(cfg: Bootstrap, process: str, secrets: Mapping[str, str]) -> dict
         "ONVIZIT_GPU_STATE_PATH": str(cfg.run_dir / "gpu-state.json"),
         # Where the ICD tables activated in the admin panel are kept after they were fetched from the API.
         "ONVIZIT_ICD_CACHE_DIR": str(cfg.run_dir / "icd-tables"),
+        # The release's content, as the api has it: the lexicons the extraction and medicine readers load
+        # (body sites, medicines, allergens), never a path relative to the working directory.
+        "ONVIZIT_PACKS_DIR": str(cfg.knowledge / "content" / "packs"),
+        "ONVIZIT_LEXICON_DIR": str(cfg.knowledge / "content" / "lexicon"),
     }
     if cfg.allowed_hosts:
         env["ONVIZIT_NETWORK_ALLOWED_HOSTS"] = ",".join(cfg.allowed_hosts)

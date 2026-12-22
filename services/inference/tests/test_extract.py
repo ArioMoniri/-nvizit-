@@ -297,3 +297,34 @@ def test_untranslated_free_text_is_shown_but_not_marked_translated():
         "original_language": "ru",
         "value_machine_translated": False,
     }
+
+
+def test_an_unreadable_lexicon_is_logged_at_start_and_a_500_names_its_class_and_site(
+    make_client, router, tmp_path, monkeypatch, caplog
+):
+    """The pod's speech service had no lexicon folder in its environment: extraction answered 500 with
+    the reason only in a traceback. Now the start self-check names the file, and any unhandled error is
+    one ERROR line with its class and where it was raised (never its message), plus the safe traceback."""
+    import logging
+
+    from onvizit_inference.app import content_self_check
+
+    empty = tmp_path / "lexicon"
+    empty.mkdir()
+    monkeypatch.setenv("ONVIZIT_LEXICON_DIR", str(empty))
+    caplog.set_level(logging.INFO, logger="onvizit.inference")
+    problems = content_self_check()
+    assert {p.file for p in problems} >= {"lexicon/body_sites_tr.yaml", "lexicon/medicines_tr.yaml"}
+    started = [r for r in caplog.records if r.getMessage() == "content_unreadable"]
+    assert started and all(r.levelno == logging.ERROR and r.lane == "startup" for r in started)
+    router.post(f"{LLM}/chat/completions").mock(return_value=chat_response(model_output()))
+    from fastapi.testclient import TestClient
+
+    # A test client re-raises server errors unless told not to; the pod's client gets the 500.
+    with TestClient(make_client().app, raise_server_exceptions=False) as quiet:
+        resp = quiet.post("/internal/extract", json=extract_body(), headers=AUTH)
+    assert resp.status_code == 500 and resp.json() == {"error": {"code": "internal", "retryable": True}}
+    (line,) = [r for r in caplog.records if r.getMessage() == "unhandled_exception"]
+    assert line.levelno == logging.ERROR and line.path == "/internal/extract"
+    assert line.exception in {"FileNotFoundError", "LexiconError", "OSError"} and ".py:" in line.file
+    assert "Ayşe" not in json.dumps([r.getMessage() for r in caplog.records])

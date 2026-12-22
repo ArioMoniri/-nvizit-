@@ -49,6 +49,9 @@ def sha(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
+REPO_ROOT = Path(__file__).resolve().parents[3]
+
+
 def make_knowledge(root: Path, clips: Path) -> None:
     """A small knowledge directory with every category and two clips, then its manifest."""
     from onvizit_ctl import verify
@@ -56,7 +59,6 @@ def make_knowledge(root: Path, clips: Path) -> None:
     files = {
         "content/packs/genel.yaml": b"id: genel\nrevision: 1\n",
         "content/packs/SIGNOFF.md": b"| pack | sha |\n",
-        "content/lexicon/medicines_tr.yaml": b"entries: []\n",
         "content/phrases/tr.yaml": b"greeting: merhaba\n",
         "fieldmap/form.json": b'{"fields": []}\n',
         "codes/icd10.csv": b"code,label\n",
@@ -69,6 +71,9 @@ def make_knowledge(root: Path, clips: Path) -> None:
         for key, body in clip_bodies.items()
     }
     files["content/clips/manifest.json"] = json.dumps(manifest, sort_keys=True).encode()
+    # The real lexicons: the services load them at start, and `health` checks that each can (content).
+    for lexicon in sorted((REPO_ROOT / "content" / "lexicon").glob("*.yaml")):
+        files[f"content/lexicon/{lexicon.name}"] = lexicon.read_bytes()
     for name, body in files.items():
         target = root / name
         target.parent.mkdir(parents=True, exist_ok=True)

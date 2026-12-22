@@ -26,6 +26,7 @@ from __future__ import annotations
 import hashlib
 import os
 import re
+import sys
 import unicodedata
 from collections import defaultdict
 from collections.abc import Callable, Iterable, Mapping, Sequence
@@ -403,21 +404,31 @@ class Lexicons:
 
 
 def _checkout_lexicon_dir() -> Path | None:
-    """``content/lexicon`` of the checkout this file sits in, or None when installed elsewhere."""
+    """The lexicon folder found from where this file is installed, or None: ``content/lexicon`` of the
+    checkout it sits in (tests, evals, the dev server), or ``knowledge/content/lexicon`` of the pod release
+    whose ``venv`` it is installed in (``<release>/venv/lib/…/onvizit_protocols`` beside
+    ``<release>/knowledge``)."""
     here = Path(__file__).resolve()
     for parent in here.parents:
-        if (parent / "content" / "lexicon").is_dir():
-            return parent / "content" / "lexicon"
+        for candidate in (parent / "content" / "lexicon", parent / "knowledge" / "content" / "lexicon"):
+            if candidate.is_dir():
+                return candidate
     return None
+
+
+def _release_lexicon_dir() -> Path:
+    """Where the pod release keeps the lexicons, from the interpreter's environment (``<release>/venv``):
+    a fixed place whatever the working directory, reported as missing when it is not there."""
+    return Path(sys.prefix).resolve().parent / "knowledge" / "content" / "lexicon"
 
 
 def default_lexicon_dir() -> Path:
     """The lexicon folder, never relative to the working directory.
 
     ``ONVIZIT_LEXICON_DIR`` when set; else ``content/lexicon`` beside ``ONVIZIT_PACKS_DIR`` (the image
-    sets ``/app/content/packs`` and copies the lexicons beside it); else this checkout's
-    ``content/lexicon`` (tests, evals, the dev server); else ``content/lexicon`` beside the default packs
-    folder, made absolute against the working directory once, at the call."""
+    sets ``/app/content/packs`` and copies the lexicons beside it; onvizitctl sets both for every process
+    on the pod); else the checkout's or the installed release's lexicon folder, found from this file; else
+    the release folder of the running interpreter (``<release>/knowledge/content/lexicon``)."""
     explicit = os.environ.get("ONVIZIT_LEXICON_DIR", "").strip()
     if explicit:
         return Path(explicit).resolve()
@@ -426,10 +437,10 @@ def default_lexicon_dir() -> Path:
         beside = Path(packs).resolve().parent / "lexicon"
         if beside.is_dir():
             return beside
-    checkout = _checkout_lexicon_dir()
-    if checkout is not None:
-        return checkout
-    return Path("content/lexicon").resolve()
+    found = _checkout_lexicon_dir()
+    if found is not None:
+        return found
+    return _release_lexicon_dir()
 
 
 def _words(text: str) -> tuple[str, ...]:

@@ -496,6 +496,20 @@ Every model call is one line in `var/log/inference.log`, with no prompt or answe
 ... WARNING onvizit.inference.extraction extraction_chunks_late lane=extraction late=1 chunks=3
 ```
 
+Errors the speech service did not handle, a lane's own 5xx, calls refused before they reached the model and an
+opened breaker are logged too (no text):
+
+```
+... ERROR onvizit.inference unhandled_exception path=/internal/extract exception=FileNotFoundError file=body_sites.py:372:_load
+... ERROR onvizit.inference lane_failed lane=ranker http_status=502 error=breaker_open outcome=error latency_ms=3
+... WARNING onvizit.inference.model model_call_refused lane=ranker error=breaker_open latency_ms=0
+... ERROR onvizit.inference.model model_breaker_opened lane=followup error=timeout attempts=5
+```
+
+Each service loads its lexicons at start (`content_unreadable file=... error=...` in its log when one cannot be
+read), and `onvizitctl health` runs the same check for the api and the speech service, each with its own
+environment and from another working directory (`content: fail content_unreadable service=... file=...`).
+
 The api logs every lane call and every note and story text it was given in `var/log/api.log`, with no text:
 
 ```

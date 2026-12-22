@@ -207,6 +207,14 @@ def create_app(
         logging.getLogger("onvizit.api").warning("log_levels_refused: the default onvizit=INFO is used")
     if engine is None or registry is None:
         engine, registry = build_protocol_engine(settings)
+    # The lexicons the readers load (medicines, allergens, body sites): any file this process cannot read is
+    # logged at start (name and error class), not found later as a 500 in a visit (onvizitctl health too).
+    from onvizit_protocols import content_check
+
+    for problem in content_check.check():
+        logging.getLogger("onvizit.api.content").error(
+            "content_unreadable service=api file=%s error=%s", problem.file, problem.error
+        )
     endpoint_telemetry = EndpointTelemetry()
     # Endpoint addresses by host name: only names on the pod network, checked again on every connection.
     onnet.GUARD.configure(allowed_hosts=settings.network_allowed_hosts.split(","))

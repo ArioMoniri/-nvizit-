@@ -228,7 +228,13 @@ async def test_note_and_story_are_schema_valid_and_keep_the_rest_of_a_long_answe
         assert row["outcome"] == "ok" and row["schema_valid"] is True
     assert story.body["mode"] == "mixed" and story.body["rejected"] == {"too_long": 1}
     assert [s["origin"] for s in story.body["sentences"]].count("model") == 2, "the long one alone dropped"
-    assert note.body["mode"] in {"model", "mixed"}
+    # Not degraded, several model sentences kept; the facts of the fixed classes (a negative, a "do not
+    # know", the medicine dose, the allergy, the red flag) are always the signed templates, so "mixed" is
+    # the most a visit with such facts can be.
+    for res in (note, story):
+        assert res.body["degraded"] is False and res.body["mode"] == "mixed"
+        assert [s["origin"] for s in res.body["sentences"]].count("model") >= 2
+    assert note.body["yakinma"]["origin"] == "model"
     for kind, res in (("note", note), ("story", story)):
         assert api_model_text.unusable(kind, res.body, sheet) is None, kind
     lines = [r.getMessage() for r in caplog.records if r.getMessage().startswith("inference_call")]

@@ -347,3 +347,27 @@ def test_without_the_table_the_bootstrap_file_is_checked(pod) -> None:
     )
     assert switched["stt"] == (config.Endpoint("fake", config.endpoints(cfg)["stt"].url), "settings")
     assert switched["tts"][0].url == "http://10.0.0.5:9/v1/audio/speech" and switched["tts"][1] == "settings"
+
+
+def test_every_content_process_gets_the_release_s_content_folders(pod) -> None:
+    """On the pod the speech service had no ONVIZIT_PACKS_DIR / ONVIZIT_LEXICON_DIR and looked for the
+    body-site lexicon relative to its working directory: extraction answered 500."""
+    cfg = pod()
+    secrets = config.read_secrets(cfg)
+    for process in health.CONTENT_PROCESSES:
+        env = config.render_env(cfg, process, secrets)
+        assert env["ONVIZIT_LEXICON_DIR"] == str(cfg.knowledge / "content" / "lexicon"), process
+        assert env["ONVIZIT_PACKS_DIR"] == str(cfg.knowledge / "content" / "packs"), process
+
+
+def test_health_runs_each_service_s_content_self_check_from_another_directory(pod) -> None:
+    cfg = pod()
+    checks = by_name(health.collect(cfg, database=False))
+    assert checks["content"]["status"] == "ok" and checks["content"]["detail"]["services"] == "api,inference"
+    (cfg.knowledge / "content" / "lexicon" / "body_sites_tr.yaml").unlink()
+    report = health.collect(cfg, database=False)
+    content = by_name(report)["content"]
+    assert content["status"] == "fail" and content["code"] == "content_unreadable" and content["required"]
+    assert content["detail"]["file"] == "lexicon/body_sites_tr.yaml" and content["detail"]["service"] == "api"
+    assert content["detail"]["error"] in {"FileNotFoundError", "OSError"}
+    assert report["status"] == "fail"
