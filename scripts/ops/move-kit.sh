@@ -79,17 +79,7 @@ else
   (cd "$out" && unzip -o -q "$tmp/bundle.zip")
 fi
 
-# 2. The media pack (voices and videos) from the branch media/pack.
-if [[ $offline -eq 0 ]]; then
-  for file in $(gh api "repos/$repo/contents?ref=media/pack" --jq '.[].name | select(startswith("onvizit-media-"))'); do
-    gh api -H "Accept: application/vnd.github.raw" "repos/$repo/contents/$file?ref=media/pack" > "$out/$file"
-  done
-fi
-
-# 3. Check every file against its .sha256.
 cd "$out"
-sha256 -c ./onvizit-*.run.sha256 ./onvizit-media-*.tar.sha256
-
 # The media pack for this release: media/pack keeps more than one (the current one and the one before),
 # so the kit takes the one named after the clip manifest the install file was built from (BUNDLE.json).
 bundle_manifest() {
@@ -106,10 +96,39 @@ run_file=$(ls onvizit-*-linux-x86_64.run | head -1)
 want=$(bundle_manifest "$run_file")
 [[ -n "$want" ]] || { echo "move-kit: $run_file does not name its clip manifest" >&2; exit 1; }
 media_pack="onvizit-media-${want:0:12}.tar"
-[[ -f "$media_pack" ]] || {
+[[ $offline -eq 0 || -f "$media_pack" ]] || {
   echo "move-kit: no media pack for clip manifest ${want:0:12} (branch media/pack has: $(ls onvizit-media-*.tar 2>/dev/null | tr '\n' ' '))" >&2
   exit 1
 }
+
+# 2. The media pack for this release from the branch media/pack: only that one (not every pack there).
+# Large files come from the raw file host, resumed after a dropped connection and retried until the pack
+# matches its .sha256 (a cut stream never ends up in the kit).
+if [[ $offline -eq 0 ]]; then
+  commit=$(gh api "repos/$repo/branches/media/pack" --jq '.commit.sha')
+  gh api -H "Accept: application/vnd.github.raw" "repos/$repo/contents/$media_pack.sha256?ref=$commit" > "$media_pack.sha256"
+  [[ -s "$media_pack.sha256" ]] || { echo "move-kit: media/pack has no $media_pack for clip manifest ${want:0:12}" >&2; exit 1; }
+  got=0
+  for attempt in 1 2 3 4; do
+    if command -v curl >/dev/null 2>&1; then
+      curl -fsSL --retry 8 --retry-delay 3 --retry-all-errors -C - -o "$media_pack" \
+        "https://raw.githubusercontent.com/$repo/$commit/$media_pack" || true
+    else
+      gh api -H "Accept: application/vnd.github.raw" "repos/$repo/contents/$media_pack?ref=$commit" > "$media_pack" || true
+    fi
+    if sha256 -c "$media_pack.sha256" >/dev/null 2>&1; then got=1; break; fi
+    echo "move-kit: $media_pack incomplete or damaged (attempt $attempt), downloading again" >&2
+    rm -f "$media_pack"
+  done
+  [[ $got -eq 1 ]] || { echo "move-kit: could not download $media_pack intact" >&2; exit 1; }
+fi
+[[ -f "$media_pack" ]] || {
+  echo "move-kit: no media pack for clip manifest ${want:0:12} in $out ($(ls onvizit-media-*.tar 2>/dev/null | tr '\n' ' '))" >&2
+  exit 1
+}
+
+# 3. Check the install file and the media pack against their .sha256.
+sha256 -c ./onvizit-*.run.sha256 "./$media_pack.sha256"
 echo "move-kit: ready in $out (media pack $media_pack)"
 ls -l "$out"
 
