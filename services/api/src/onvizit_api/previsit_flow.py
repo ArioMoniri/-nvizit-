@@ -532,6 +532,7 @@ class PrevisitFlow:
             requested_department=str(start.get("requested_department") or ""),
             red=red,
             approved_at=approved_at,
+            respondent=respondent_of(state),
             used_previous_context=bool(start.get("has_context")),
             followups=await followups.records(svc, db, loaded),
             side_replies=await side_replies.records(svc, db, loaded),
@@ -1086,6 +1087,16 @@ def _masked(answers: Mapping[str, Any], identifiers: list[str]) -> dict[str, Any
         ]
         out[item] = kept
     return out
+
+
+def respondent_of(state: Any) -> str:
+    """``_onvizit.respondent.kind``: who answered. A child's visit names the answerer chosen at its start
+    (``parent`` or ``child``; RB-47); a relative typing for an adult is ``relative``; else ``patient``. Site
+    test 2026-12-22, finding 4: a paediatric visit was recorded as answered by the patient."""
+    answerer = get(state, "answerer")
+    if answerer in ("parent", "child"):
+        return str(answerer)
+    return "relative" if get(state, "informant") == "proxy" else "patient"
 
 
 def _red_sources(

@@ -283,3 +283,22 @@ def test_research_recordings_are_kept_ten_years_on_the_pod_and_capture_stays_off
     assert onprem(tmp_path, research_retention_days=365).research_retention_days == 365
     assert Settings(env="production", database_url=PROD_DB).research_retention_days is None
     assert Settings.model_fields["research_retention_days"].default is None
+
+
+def test_the_pod_waits_20_s_for_the_note_and_story_and_the_bootstrap_file_can_change_it(
+    tmp_path, monkeypatch
+):
+    """Site test 2026-12-22: the on-site note lane answers in ~15 s at p95; at 12 s three visits of nine fell
+    back to the templates. The pod's default is 20 s, set by the bootstrap file's ``[api]`` table or the
+    variable; the cloud default stays 12 s."""
+    from onvizit_api.config import ONPREM_PREVISIT_TEXT_DEADLINE_S
+
+    assert onprem(tmp_path).previsit_text_deadline_s == ONPREM_PREVISIT_TEXT_DEADLINE_S == 20.0
+    assert onprem(tmp_path, previsit_text_deadline_s=12.0).previsit_text_deadline_s == 12.0
+    assert Settings(env="production", database_url=PROD_DB).previsit_text_deadline_s == 12.0
+    monkeypatch.setenv(
+        "ONVIZIT_CONFIG_FILE", str(write_toml(tmp_path, "[api]\nprevisit_text_deadline_s = 25\n"))
+    )
+    assert Settings().previsit_text_deadline_s == 25.0
+    monkeypatch.setenv("ONVIZIT_PREVISIT_TEXT_DEADLINE_S", "30")
+    assert Settings().previsit_text_deadline_s == 30.0

@@ -189,6 +189,31 @@ def red_sources(pack: CompiledPack, values: Mapping[str, Any], at: datetime) -> 
     return out
 
 
+#: The slot of a signed staff line that the labels of the answers that satisfied its rule fill.
+ANSWERS_SLOT_TR = "{yanitlar}"
+UNKNOWN_MARK_TR = "bilinmiyor"
+
+
+def unanswered_lines(pack: CompiledPack, values: Mapping[str, Any]) -> list[dict[str, str]]:
+    """Clinical sign-off revision 29 S2 (decision 130) on the pod: the signed staff line of every YELLOW
+    rule with the ``{yanitlar}`` slot the confirmed ``values`` satisfy ("Yanıtlanmadı: {yanitlar}", the
+    red flags left unknown: ``y_red_flag_unknown``, ``y_child_red_flag_unknown``, ...), the slot filled
+    with each matched answer's signed label and "(bilinmiyor)", as the cloud staff view writes it. Staff
+    only, Turkish; never a level, never red. Read from the signed rules alone, whatever the booth's
+    flags (decision model, rank planner, ranker) are."""
+    out: list[dict[str, str]] = []
+    for rule in pack.yellow_rules:
+        note = rule.staff_note_tr
+        if not note or ANSWERS_SLOT_TR not in note or not evaluate_predicate(rule.when, values):
+            continue
+        shown = []
+        for item, value in matched_items(rule.when, values):
+            label = pack.items[item].label_tr if item in pack.items else item
+            shown.append(f"{label} ({UNKNOWN_MARK_TR})" if value == "unknown" else label)
+        out.append({"rule_id": rule.id, "text_tr": note.replace(ANSWERS_SLOT_TR, ", ".join(shown))})
+    return out
+
+
 def _row(row: Mapping[str, Any], *keys: str) -> dict[str, Any]:
     return {
         "item_id": str(row["item_id"]),
@@ -267,6 +292,26 @@ def diagnosis_entries(icd: Mapping[str, Any] | None) -> list[dict[str, Any]]:
     return out
 
 
+def _unknown_leaves(p: Any) -> set[str]:
+    """The items a predicate reads as ``eq: unknown`` (not under a ``not``)."""
+    if p.item is not None:
+        return {p.item} if p.eq == "unknown" else set()
+    found: set[str] = set()
+    for child in (*(p.all_ or ()), *(p.any_ or ())):
+        found |= _unknown_leaves(child)
+    return found
+
+
+def unknown_is_unanswered(pack: CompiledPack) -> frozenset[str]:
+    """The items whose "Bilmiyorum" the record lists under ``unanswered`` (status ``unknown``): every red
+    flag of the pack, and every item a signed YELLOW rule reads as ``eq: unknown`` (``y_red_flag_unknown``,
+    ``y_self_harm_unknown``, ...). An unknown answer to any other question is an answer."""
+    flags = {i for i, item in pack.items.items() if item.red_flag}
+    for rule in pack.yellow_rules:
+        flags |= _unknown_leaves(rule.when)
+    return frozenset(flags)
+
+
 def content(
     build: FormBuild,
     *,
@@ -290,6 +335,7 @@ def content(
     selectors: Mapping[str, Any] | None = None,
     diagnosis: Diagnosis | None = None,
     completion: Mapping[str, Any] | None = None,
+    staff_lines: Sequence[Mapping[str, Any]] = (),
 ) -> dict[str, Any]:
     """``build.content`` with the whole ``_onvizit`` block.
 
@@ -304,6 +350,7 @@ def content(
     (RB-63) is where a pre-visit stopped before its end (``{"status": "incomplete", "reason", "screen",
     "item_id", "minute", "asked", "answered"}``); the block is left out of a whole pre-visit."""
     rows = list(rows)
+    unknown_red = unknown_is_unanswered(pack)
     sources = [dict(source) for source in red]
     extras: dict[str, Any] = {
         # Owner decision 106: "Hastanın doktora soruları" first (the side questions asked during the
@@ -320,7 +367,18 @@ def content(
         # Owner decisions 98, 99: the side questions the patient asked and the booth's replies (present
         # only when there were any).
         **({"side_replies": [dict(r) for r in side_replies]} if side_replies else {}),
-        "unanswered": [_row(r, "status") for r in rows if r.get("status") in ("skipped", "not_asked")],
+        # Site test 2026-12-22, finding 2: a red flag answered "Bilmiyorum" is no answer either
+        # (``unknown``), so the doctor sees it beside the questions skipped or not asked
+        # (signed rule ``y_red_flag_unknown``).
+        "unanswered": [
+            _row(r, "status")
+            for r in rows
+            if r.get("status") in ("skipped", "not_asked")
+            or (r.get("status") == "unknown" and str(r.get("item_id")) in unknown_red)
+        ],
+        # Revision 29 S2: the signed "Yanıtlanmadı: …" staff lines (:func:`unanswered_lines`), present only
+        # when a red flag was left unknown.
+        **({"staff_lines": [dict(line) for line in staff_lines]} if staff_lines else {}),
         "unconfirmed_told": [_row(r, "value_tr") for r in rows if r.get("status") == "told_unconfirmed"],
         "narrative_verbatim": list(narrative_verbatim),
         "respondent": {"kind": respondent},

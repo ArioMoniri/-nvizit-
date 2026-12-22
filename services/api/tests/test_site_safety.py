@@ -1,0 +1,544 @@
+"""The first sample-patient test on the hospital server (made-up patients, 2026-12-22), replayed through the
+very client the pod's go-live check drives (``onvizitctl acceptance``: ``onvizit_ctl.acceptance.interview``)
+against the pod's booth API, with the real engine, the signed packs and the stand-in appointment server.
+
+1. RED: a signed RED rule held by an answer is RED in ``session_projection`` (the worklist, the ops
+   dashboard's red count) in the transaction of that answer, latched like the row's red column; the row,
+   its page and the projection agree. YELLOW likewise for an unanswered red flag.
+2. "Bilmiyorum" to a red flag, typed (read by the interpret endpoint) or tapped, is YELLOW in the projection
+   (``y_red_flag_unknown``) and listed under ``_onvizit.unanswered`` with ``unknown``, in every pack that
+   has the rule.
+3. A red flag told in the story ("balgamımda kan var") is a told fact asked at once as the signed red-flag
+   question, by the model's reading (the stub model's facts) and by the rules alone; RED on "yes". Never an
+   answer by itself.
+4. A paediatric acceptance patient made with ``--age``/``--sex`` runs as a child's visit: a parent answers.
+
+Every identity is generated at run time; the tests compare codes, booleans and labels."""
+
+from __future__ import annotations
+
+import asyncio
+import dataclasses
+import io
+import json
+import time
+import uuid
+from collections.abc import Callable
+from typing import Any
+
+import pytest
+from onvizit_ctl import acceptance
+from onvizit_devtools.identities import IdentityGenerator
+from onvizit_protocols import PackRegistry, SessionEngine, previsit
+
+from onvizit_api import eventstore, ops_service
+from onvizit_api.cli import admin_main
+from tests.pod import PACKS, Pod, PodInference, case, safe_value
+
+pytestmark = pytest.mark.integration
+
+REGISTRY = PackRegistry.load(PACKS)
+UNKNOWN_RULE = "y_red_flag_unknown"
+
+
+@dataclasses.dataclass
+class AsgiBooth(acceptance.Booth):
+    """The go-live client speaking to the pod under test: each call goes through the pod's HTTP client on
+    the test's event loop (the client itself runs in a worker thread, as it blocks)."""
+
+    pod: Any = None
+    loop: Any = None
+
+    def call(self, method: str, path: str, body: Any = None) -> tuple[int, Any]:
+        coro = self.pod.client.request(method, "/api/v1" + path, json=body)
+        r = asyncio.run_coroutine_threadsafe(coro, self.loop).result(timeout=120)
+        try:
+            return r.status_code, r.json() if r.content else None
+        except ValueError:
+            return r.status_code, None
+
+    def run(self, coro: Any) -> Any:
+        """A coroutine of the test (a database read) from inside an answer policy."""
+        return asyncio.run_coroutine_threadsafe(coro, self.loop).result(timeout=60)
+
+
+class Stop(Exception):
+    """Raised by an answer policy to end the scripted visit where the test has seen enough."""
+
+
+async def visit(
+    pod: Pod, tc: str, answer: acceptance.Answer, complaint: str = acceptance.COMPLAINT
+) -> tuple[str | None, str]:
+    booth = AsgiBooth(base="", pod=pod, loop=asyncio.get_running_loop())
+    found = await asyncio.to_thread(acceptance.interview, booth, tc, answer, complaint)
+    await pod.settle()
+    return found
+
+
+def body_of(q: dict[str, Any], value: Any, text: str | None = None) -> dict[str, Any]:
+    body: dict[str, Any] = {"item_id": q["item_id"], "mode": "typed", "skipped": False, "value": value}
+    body["client_ts"] = time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime())
+    if text is not None:
+        body["text"] = text
+    return body
+
+
+def typed(booth: acceptance.Booth, s: str, q: dict[str, Any], words: str) -> dict[str, Any]:
+    """The kiosk's typed reply: the words read by the interpret endpoint, the reading sent back with them."""
+    status, read = booth.call("POST", f"{s}/answers/{q['item_id']}/interpret", {"text": words})
+    assert status == 200, read
+    first = read["candidates"][0]
+    return body_of(q, first["code"] if first.get("value") is None else first["value"], words)
+
+
+def policy(
+    yes: frozenset[str] = frozenset(),
+    unknown: Callable[[dict[str, Any]], bool] = lambda q: False,
+    how: str = "button",
+    seen: list[str] | None = None,
+    after: Callable[[acceptance.Booth, str, dict[str, Any]], None] | None = None,
+) -> acceptance.Answer:
+    """The site test's own answers: "yes" to ``yes``, "Bilmiyorum" (``how``: tapped or typed) where
+    ``unknown`` says, "no" (or the first option, the lowest number) to everything else."""
+
+    def answer(booth: acceptance.Booth, s: str, q: dict[str, Any], skip: bool) -> dict[str, Any]:
+        if after is not None:
+            after(booth, s, q)
+        if seen is not None:
+            seen.append(q["item_id"])
+        if skip:
+            return {**body_of(q, None), "skipped": True}
+        if q["item_id"] in yes:
+            return typed(booth, s, q, "Evet") if how == "typed" else body_of(q, "yes")
+        if unknown(q):
+            return typed(booth, s, q, "Bilmiyorum") if how == "typed" else body_of(q, "unknown")
+        value = safe_value(q)
+        return body_of(q, value, value if q["kind"] == "free_text" else None)
+
+    return answer
+
+
+async def projection(pod: Pod, sid: str) -> dict[str, Any]:
+    (row,) = await pod.fetch(
+        "SELECT triage_level, red FROM session_projection WHERE session_id = $1::uuid", sid
+    )
+    return dict(row)
+
+
+async def dashboard_red(pod: Pod) -> list[dict[str, Any]]:
+    async with pod.services.sessionmaker() as db:
+        return await ops_service.red_events(db, "day")
+
+
+def extras(row: Any) -> dict[str, Any]:
+    return json.loads(row["content_json"])["_onvizit"]
+
+
+async def staff_triage(pod: Pod, sid: str) -> dict[str, Any]:
+    """The engine's staff level of the session, replayed from its log as the API replays it."""
+    async with pod.services.sessionmaker() as db:
+        events = await eventstore.load(db, uuid.UUID(sid))
+    state = pod.services.engine.replay(
+        [e.as_engine_dict() for e in events if e.type not in eventstore.API_ONLY_EVENTS]
+    )
+    return dict(state.staff_triage or {})
+
+
+# ── 1. RED and YELLOW: the projection, the dashboard and the row agree ──────────────────────────────────
+
+
+async def test_red_is_in_the_projection_with_the_answer_and_agrees_with_the_row(pod_factory) -> None:
+    """Visit 1b of the site test: dahiliye, "yes" to blood in vomit or stool and to ongoing bleeding."""
+    one = case(IdentityGenerator(seed=22121), "dahiliye", age=58, sex="M")
+    pod = pod_factory(one)
+    red_items = frozenset({"blood_vomit_stool", "severe_bleeding"})
+    at_once: list[tuple[dict[str, Any], bool]] = []
+    seen: list[str] = []
+
+    def check(booth: acceptance.Booth, s: str, q: dict[str, Any]) -> None:
+        # The question after the first red answer: that answer's transaction is committed. The projection
+        # is RED and the row red already, before anything else is asked.
+        if not at_once and any(i in seen for i in red_items):
+            sid = s.rsplit("/", 1)[1]
+            row = booth.run(pod.row(one.person.tc))  # type: ignore[attr-defined]
+            at_once.append((booth.run(projection(pod, sid)), row["red"]))  # type: ignore[attr-defined]
+
+    sid, code = await visit(pod, one.person.tc, policy(yes=red_items, seen=seen, after=check))
+    assert code == "done" and sid is not None, code
+    assert at_once == [({"triage_level": "RED", "red": True}, True)], at_once
+    row = await pod.row(one.person.tc)
+    red = extras(row)["red"]
+    rules = {s["rule_id"] for s in red["sources"]}
+    assert row["red"] is True and red["value"] is True and "r_blood_vomit_stool" in rules, red
+    assert 'data-red="true"' in row["html"]
+    assert await projection(pod, sid) == {"triage_level": "RED", "red": True}
+    level = await staff_triage(pod, sid)
+    assert level["level"] == "RED" and rules <= set(level["rules_fired"]), level
+    assert {"department": "dahiliye", "sessions": 1} in await dashboard_red(pod)
+
+
+async def test_red_stays_in_the_projection_after_a_correction(pod_factory) -> None:
+    """Latched like the row: the red answer corrected to "no" right after takes nothing back."""
+    one = case(IdentityGenerator(seed=22128), "dahiliye", age=58, sex="M")
+    pod = pod_factory(one)
+    after: list[dict[str, Any]] = []
+
+    def answer(booth: acceptance.Booth, s: str, q: dict[str, Any], skip: bool) -> dict[str, Any]:
+        sid = s.rsplit("/", 1)[1]
+        if after:
+            fix = {"value": "no", "mode": "typed", "client_ts": "fix"}
+            status, _ = booth.call("PUT", f"{s}/answers/blood_vomit_stool", fix)
+            assert status == 200, status
+            after.append(booth.run(projection(pod, sid)))  # type: ignore[attr-defined]
+            raise Stop(sid)
+        if q["item_id"] == "blood_vomit_stool":
+            after.append({})
+            return body_of(q, "yes")
+        value = safe_value(q)
+        return body_of(q, value, value if q["kind"] == "free_text" else None)
+
+    with pytest.raises(Stop) as stop:
+        await visit(pod, one.person.tc, answer)
+    sid = str(stop.value)
+    assert after[-1] == {"triage_level": "RED", "red": True}, after
+    assert (await pod.row(one.person.tc))["red"] is True
+    assert (await staff_triage(pod, sid))["level"] == "RED"
+
+
+async def test_the_all_no_visit_is_green_everywhere(pod_factory) -> None:
+    one = case(IdentityGenerator(seed=22122), "dahiliye", age=58, sex="M")
+    pod = pod_factory(one)
+    sid, code = await visit(pod, one.person.tc, policy())
+    assert code == "done" and sid is not None, code
+    row = await pod.row(one.person.tc)
+    assert row["red"] is False and extras(row)["red"]["value"] is False
+    assert await projection(pod, sid) == {"triage_level": "GREEN", "red": False}
+    assert await dashboard_red(pod) == []
+    assert not [u for u in extras(row)["unanswered"] if u["status"] == "unknown"]
+    assert "staff_lines" not in extras(row)
+
+
+# ── 2. "Bilmiyorum" to the red flags ────────────────────────────────────────────────────────────────────
+
+
+def _unknown_leaves(p: Any) -> list[str]:
+    if p.item is not None:
+        return [p.item] if p.eq == "unknown" else []
+    return [i for c in (*(p.all_ or ()), *(p.any_ or ())) for i in _unknown_leaves(c)]
+
+
+def _rule_items(dept: str) -> list[str]:
+    rule = next(r for r in REGISTRY.pack(dept).yellow_rules if r.id == UNKNOWN_RULE)
+    return list(dict.fromkeys(_unknown_leaves(rule.when)))
+
+
+def _opening(p: Any) -> list[tuple[str, Any]]:
+    """(item, value) that make a trigger predicate hold: an ``eq`` or the first of an ``in`` list."""
+    if p.item is not None:
+        value = p.eq if p.eq is not None else (p.in_[0] if p.in_ else None)
+        return [(p.item, value)] if value is not None else []
+    return [x for c in (*(p.all_ or ()), *(p.any_ or ())) for x in _opening(c)]
+
+
+def _gates(dept: str) -> dict[str, Any]:
+    """The answers that open the modules of the rule's red flags (the fever before the fever signs, the
+    pregnancy before the obstetric warnings), none of them a red flag."""
+    pack = REGISTRY.pack(dept)
+    out: dict[str, Any] = {}
+    for item_id in _rule_items(dept):
+        item = pack.items[item_id]
+        for t in pack.triggers:
+            if item_id in t.activate_items or (item.module and item.module in t.activate_modules):
+                for gate, value in _opening(t.when):
+                    if gate in pack.items and not pack.items[gate].red_flag:
+                        out.setdefault(gate, value)
+    return out
+
+
+PACKS_WITH_RULE = sorted(
+    d.code
+    for d in REGISTRY.departments()
+    if any(r.id == UNKNOWN_RULE for r in REGISTRY.pack(d.code).yellow_rules)
+)
+
+
+#: The booth's flags as the hospital pod runs them (``onvizitctl env api`` sets none: the api's defaults,
+#: and the ranker lanes off in the speech service, ``lane_disabled``), and as the cloud sim pod of rounds
+#: 25–30 ran them (decision model and rank planner on). The signed rules hold under both.
+PROFILES = {
+    "pod": {"decision_model": False, "rank_planner": False, "med_clarify": True},
+    "simpod": {"decision_model": True, "rank_planner": True, "med_clarify": True},
+}
+
+
+@pytest.mark.parametrize(("how", "profile"), [("typed", "pod"), ("button", "pod"), ("typed", "simpod")])
+async def test_bilmiyorum_to_every_t0_yes_no_is_yellow_and_listed_as_unanswered(
+    pod_factory, how: str, profile: str
+) -> None:
+    """Visit 2c of the site test: gogus_hastaliklari, "Bilmiyorum" to every T0 yes/no question (resting
+    breathlessness and coughing blood among them). Signed revision 29 S2: YELLOW and the staff line
+    "Yanıtlanmadı: {yanitlar}", on the pod's own flags as much as on the sim pod's."""
+    seed = {"typed": 22123, "button": 22124}[how] + (10 if profile == "simpod" else 0)
+    one = case(IdentityGenerator(seed=seed), "gogus_hastaliklari", age=50)
+    inference = PodInference(rank_status=503, rank_plan_status=503) if profile == "pod" else PodInference()
+    pod = pod_factory(one, inference=inference, **PROFILES[profile])
+    flags = pod.services.settings
+    assert flags.deployment == "onprem"
+    assert {k: getattr(flags, k) for k in PROFILES[profile]} == PROFILES[profile]
+    if profile == "pod":
+        from onvizit_api.config import Settings
+
+        assert {k: Settings.model_fields[k].default for k in PROFILES["pod"]} == PROFILES["pod"]
+    seen: list[str] = []
+    t0 = lambda q: q["kind"] == "yes_no" and q.get("tier") == "T0"  # noqa: E731
+    sid, code = await visit(pod, one.person.tc, policy(unknown=t0, how=how, seen=seen))
+    assert code == "done" and sid is not None, code
+    asked_unknown = [i for i in _rule_items("gogus_hastaliklari") if i in seen]
+    assert {"coughing_blood", "breathless_at_rest"} <= set(asked_unknown), seen
+    recorded = await pod.fetch(
+        "SELECT payload->>'item_id' AS item, payload->>'value' AS value FROM events"
+        " WHERE session_id = $1::uuid AND type = 'answer_recorded'",
+        sid,
+    )
+    values = {r["item"]: r["value"] for r in recorded}
+    assert all(values[i] == "unknown" for i in asked_unknown), values
+    # The projection, the engine's staff level and the row agree: YELLOW for an unanswered red flag, no red.
+    assert await projection(pod, sid) == {"triage_level": "YELLOW", "red": False}
+    level = await staff_triage(pod, sid)
+    assert level["level"] == "YELLOW" and UNKNOWN_RULE in level["rules_fired"], level
+    row = await pod.row(one.person.tc)
+    found = extras(row)
+    assert row["red"] is False and found["red"]["value"] is False and 'data-red="true"' not in row["html"]
+    listed = {u["item_id"]: u for u in found["unanswered"] if u["status"] == "unknown"}
+    pack = REGISTRY.pack("gogus_hastaliklari")
+    for item in asked_unknown:
+        assert listed[item]["label_tr"] == pack.items[item].label_tr, (item, found["unanswered"])
+    (line,) = [x for x in found["staff_lines"] if x["rule_id"] == UNKNOWN_RULE]
+    assert line["text_tr"].startswith("Yanıtlanmadı: "), line
+    for item in asked_unknown:
+        assert f"{pack.items[item].label_tr} (bilinmiyor)" in line["text_tr"], line
+    assert await dashboard_red(pod) == []
+
+
+@pytest.mark.parametrize("dept", PACKS_WITH_RULE)
+async def test_bilmiyorum_typed_and_tapped_to_a_red_flag_is_yellow_at_once_in_every_pack(
+    pod_factory, dept: str
+) -> None:
+    """Every pack with ``y_red_flag_unknown``: the first red flag of the rule reached is answered by typing
+    "Bilmiyorum", the second by tapping it. Both are recorded "unknown"; the projection is YELLOW from the
+    first, in that answer's transaction."""
+    sex = "F" if dept == "kadin_dogum" else "M"
+    one = case(IdentityGenerator(seed=abs(hash(dept)) % 10_000), dept, age=40, sex=sex)
+    pod = pod_factory(one)
+    rule_items = set(_rule_items(dept))
+    gates = _gates(dept)
+    done: list[tuple[str, str]] = []
+    levels: list[dict[str, Any]] = []
+
+    def answer(booth: acceptance.Booth, s: str, q: dict[str, Any], skip: bool) -> dict[str, Any]:
+        sid = s.rsplit("/", 1)[1]
+        if done and not levels:
+            levels.append(booth.run(projection(pod, sid)))  # type: ignore[attr-defined]
+        if len(done) == 2:
+            raise Stop(sid)
+        if q["item_id"] in rule_items and not skip:
+            how = "typed" if not done else "button"
+            done.append((q["item_id"], how))
+            return typed(booth, s, q, "Bilmiyorum") if how == "typed" else body_of(q, "unknown")
+        if q["item_id"] in gates and not skip:
+            value = gates[q["item_id"]]
+            return body_of(q, [value] if q["kind"] == "multi_choice" else value)
+        value = safe_value(q)
+        return body_of(q, value, value if q["kind"] == "free_text" else None)
+
+    try:
+        sid, code = await visit(pod, one.person.tc, answer)
+    except Stop as stop:
+        sid, code = str(stop), "stopped"
+    assert done, (dept, code)
+    recorded = await pod.fetch(
+        "SELECT payload->>'item_id' AS item, payload->>'value' AS value FROM events"
+        " WHERE session_id = $1::uuid AND type = 'answer_recorded'",
+        sid,
+    )
+    values = {r["item"]: r["value"] for r in recorded}
+    assert all(values[i] == "unknown" for i, _ in done), (dept, done, values)
+    assert levels and levels[0] == {"triage_level": "YELLOW", "red": False}, (dept, levels)
+    assert await projection(pod, sid) == {"triage_level": "YELLOW", "red": False}
+
+
+@pytest.mark.parametrize("dept", PACKS_WITH_RULE)
+def test_every_red_flag_of_the_rule_left_unknown_is_listed_in_the_record(dept: str) -> None:
+    """The record side for every pack and every red flag ``y_red_flag_unknown`` reads: listed under
+    ``_onvizit.unanswered`` with ``unknown`` and its signed label; an unknown answer to another question is
+    not."""
+    pack = REGISTRY.pack(dept)
+    listed = previsit.unknown_is_unanswered(pack)
+    for item in _rule_items(dept):
+        assert item in listed, (dept, item)
+        rows = [{"item_id": item, "label_tr": pack.items[item].label_tr, "status": "unknown"}]
+        content = _content(pack, rows)
+        assert {"item_id": item, "label_tr": pack.items[item].label_tr, "status": "unknown"} in content[
+            "unanswered"
+        ]
+        (line,) = [
+            x for x in previsit.unanswered_lines(pack, {item: "unknown"}) if x["rule_id"] == UNKNOWN_RULE
+        ]
+        assert line["text_tr"] == f"Yanıtlanmadı: {pack.items[item].label_tr} (bilinmiyor)", line
+    assert not [x for x in previsit.unanswered_lines(pack, {}) if x["rule_id"] == UNKNOWN_RULE]
+    plain = next(
+        i for i, it in pack.items.items() if not it.red_flag and it.kind == "yes_no" and i not in listed
+    )
+    rows = [{"item_id": plain, "label_tr": pack.items[plain].label_tr, "status": "unknown"}]
+    assert _content(pack, rows)["unanswered"] == []
+
+
+def _content(pack: Any, rows: list[dict[str, Any]]) -> dict[str, Any]:
+    from datetime import UTC, datetime
+
+    from onvizit_protocols.form_map import EXTRAS_KEY
+
+    build = type("B", (), {"content": {EXTRAS_KEY: {}}})()
+    return previsit.content(
+        build, pack=pack, language="tr", written_at=datetime(2026, 12, 22, tzinfo=UTC), rows=rows
+    )[EXTRAS_KEY]
+
+
+def test_flow_2_has_a_staff_level_and_flow_1_none() -> None:
+    """The engine's ``staff_triage``: in flow 2 RED from the latched red marks and YELLOW for an unknown red
+    flag; never in flow 1, whose ``triage`` carries the level."""
+    engine = SessionEngine(REGISTRY)
+
+    def run(flow: int, answers: dict[str, str]) -> Any:
+        events: list[dict[str, Any]] = []
+
+        def add(kind: str, **payload: Any) -> None:
+            events.append(
+                {**payload, "type": kind, "seq": len(events) + 1, "at": "2026-12-22T10:00:00+00:00"}
+            )
+
+        add("session_started", language="tr", flow=flow)
+        add("consent_given", scopes=["care", "health_data_processing"], terms_version="t")
+        add("department_set", code="dahiliye")
+        for item, value in answers.items():
+            add("answer_recorded", item_id=item, value=value)
+        return engine.replay(events)
+
+    assert run(1, {"blood_vomit_stool": "unknown"}).staff_triage is None
+    two = run(2, {"blood_vomit_stool": "unknown"})
+    assert two.staff_triage["level"] == "YELLOW" and two.triage["level"] == "GREEN"
+    red = run(2, {"blood_vomit_stool": "yes"})
+    assert red.staff_triage["level"] == "RED" and red.red is None and red.triage["level"] == "GREEN"
+    assert red.staff_triage["rules_fired"][0] == "r_blood_vomit_stool"
+    assert [m["rule_id"] for m in red.red_marks] == ["r_blood_vomit_stool"]
+
+
+# ── 3. A red flag told in the story ─────────────────────────────────────────────────────────────────────
+
+TOLD = "Üç gündür öksürüyorum, balgamımda kan var."
+
+
+def _model_facts() -> list[dict[str, Any]]:
+    cough, blood = TOLD.index("öksürüyorum"), TOLD.index("balgamımda")
+    return [
+        {"item_id": "cough_present", "value": "yes", "spans": [{"start": cough, "end": cough + 11}]},
+        {"item_id": "coughing_blood", "value": "yes", "spans": [{"start": blood, "end": len(TOLD) - 1}]},
+    ]
+
+
+@pytest.mark.parametrize("reader", ["model", "rules"])
+@pytest.mark.parametrize("said", ["yes", "no"])
+async def test_a_red_flag_told_in_the_story_is_asked_at_once_and_red_on_yes(
+    pod_factory, reader: str, said: str
+) -> None:
+    """Visit 1 of the site test: dahiliye, the complaint tells a cough with blood in the sputum and the
+    patient answers "no" to the cough check. The signed coughing-blood question is still asked, among the
+    first, and a "yes" to it is RED; it is never answered from the story alone."""
+    inference = PodInference()
+    if reader == "model":
+        inference.extract_facts = _model_facts()  # the stub model's reading of the story
+    one = case(IdentityGenerator(seed=22125 if said == "yes" else 22126), "dahiliye", age=61, sex="M")
+    pod = pod_factory(one, inference=inference)
+    seen: list[str] = []
+    yes = frozenset({"coughing_blood"}) if said == "yes" else frozenset()
+    sid, code = await visit(pod, one.person.tc, policy(yes=yes, seen=seen), complaint=TOLD)
+    assert code == "done" and sid is not None, code
+    assert "coughing_blood" in seen[:3], seen
+    told = await pod.fetch(
+        "SELECT payload::text AS p FROM events WHERE session_id = $1::uuid AND type = 'facts_extracted'", sid
+    )
+    facts = [f for e in told for f in json.loads(e["p"])["facts"]]
+    assert {"item_id": "coughing_blood", "value": "yes"}.items() <= next(
+        f for f in facts if f["item_id"] == "coughing_blood"
+    ).items()
+    recorded = await pod.fetch(
+        "SELECT payload->>'value' AS value FROM events WHERE session_id = $1::uuid"
+        " AND type = 'answer_recorded' AND payload->>'item_id' = 'coughing_blood'",
+        sid,
+    )
+    assert [r["value"] for r in recorded] == [said]  # the patient's own answer, never the story's
+    row = await pod.row(one.person.tc)
+    want = said == "yes"
+    assert row["red"] is want and extras(row)["red"]["value"] is want
+    assert await projection(pod, sid) == {"triage_level": "RED" if want else "GREEN", "red": want}
+
+
+# ── 4. A child's acceptance patient ─────────────────────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize("child_mode", [True, False])
+async def test_a_paediatric_acceptance_patient_with_age_and_sex_runs_as_a_child(
+    pod_factory, monkeypatch, child_mode: bool
+) -> None:
+    """Visit 5 of the site test ran as an adult: no age, so the age and sex were asked and no parent was
+    offered. With ``--age``/``--sex`` the appointment gives them (never asked); with the panel's child mode
+    on (*Ayarlar › Çocuklar*, ``child.mode_enabled``) the parent answers, and the row says so."""
+    pod: Pod = pod_factory()
+    url = pod.services.settings.database_url
+    tc = IdentityGenerator(seed=22127 if child_mode else 22129).tc()
+    if child_mode:
+        await pod.execute(
+            "INSERT INTO runtime_settings (key, value, version, updated_at, updated_by)"
+            " VALUES ('child.mode_enabled', 'true'::jsonb, 1, now(), 'test')"
+        )
+
+    def add(*argv: str) -> int:
+        monkeypatch.setattr("sys.stdin", io.StringIO(tc + "\n"))
+        return admin_main(["acceptance", "add", "--department", "pediatri", *argv, "--database-url", url])
+
+    # A birth date in the future is refused; an age with a birth date is a usage error.
+    assert await asyncio.to_thread(add, "--label", "kabul-x", "--birth-date", "2999-01-01") == 2
+    with pytest.raises(SystemExit):
+        await asyncio.to_thread(add, "--label", "kabul-x", "--age", "6", "--birth-date", "2020-01-01")
+    assert await asyncio.to_thread(add, "--label", "kabul-cocuk", "--age", "6", "--sex", "F") == 0
+    (made,) = await pod.fetch("SELECT sex, age_years FROM acceptance_patient WHERE label = 'kabul-cocuk'")
+    assert (made["sex"], made["age_years"]) == ("F", 6)
+    seen: list[str] = []
+    sid, code = await visit(pod, tc, policy(seen=seen))
+    assert code == "done" and sid is not None, code
+    assert not {"age_years", "sex"} & set(seen), seen  # the appointment gave them
+    answerer = await pod.fetch(
+        "SELECT payload->>'answerer' AS who FROM events WHERE session_id = $1::uuid"
+        " AND type = 'answerer_set'",
+        sid,
+    )
+    row = await pod.row(tc)
+    assert row["is_test"] is True and uuid.UUID(sid)
+    if child_mode:
+        assert [a["who"] for a in answerer][:1] == ["parent"], answerer
+        assert extras(row)["respondent"] == {"kind": "parent"}, extras(row)["respondent"]
+    else:
+        assert answerer == [] and extras(row)["respondent"] == {"kind": "patient"}
+
+
+def test_the_admin_tool_reads_a_birth_date_as_the_age_today() -> None:
+    import datetime as dt
+
+    from onvizit_api import cli, previsit_store
+
+    today = dt.datetime.now(previsit_store.TZ).date()
+    born = today.replace(year=today.year - 7, day=min(today.day, 28))
+    assert cli._age_years(None, born.isoformat()) == 7
+    assert cli._age_years(None, (born + dt.timedelta(days=40)).isoformat()) == 6
+    assert cli._age_years(None, (today - dt.timedelta(days=1)).isoformat()) == 0
+    assert cli._age_years(5, None) == 5 and cli._age_years(None, None) is None

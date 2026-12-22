@@ -349,8 +349,9 @@ async def pods(db_url: str, raw_dsn: str, tmp_path: Any, issuer: Any) -> AsyncIt
         overrides.setdefault("appointments_adapter", "http")
         overrides.setdefault("appointments_url", "http://127.0.0.1:8090/lookup")
         overrides.setdefault("previsit_retry_interval_s", 0.0)
+        overrides.setdefault("decision_model", False)  # the pod's own default
         app = create_app(
-            make_settings(db_url, tmp_path, packs_dir=str(PACKS), decision_model=False, **overrides),
+            make_settings(db_url, tmp_path, packs_dir=str(PACKS), **overrides),
             engine=SessionEngine(registry),
             registry=registry,
             http_client=net,

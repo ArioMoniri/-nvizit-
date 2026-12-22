@@ -50,6 +50,21 @@ def progress_of(state: Any) -> tuple[int, int, float]:
     return answered, total, max(0.0, min(1.0, float(fraction)))
 
 
+def staff_triage_of(state: Any) -> dict[str, Any]:
+    """The level staff surfaces read: in flow 2 (the pod, where a RED rule only latches the row and the
+    patient's ``triage`` carries no level) the engine's ``staff_triage`` (RED once a rule of
+    ``red_marks`` held, YELLOW for an unanswered red flag); in flow 1 the session's own ``triage``.
+    Site test 2026-12-22, finding 1: the projection read GREEN for a session whose row was red."""
+    staff = to_plain(get(state, "staff_triage"))
+    if isinstance(staff, dict) and staff.get("level"):
+        return {
+            "level": staff["level"],
+            "rules_fired": list(staff.get("rules_fired") or []),
+            "yellow_review": staff.get("yellow_review") or [],
+        }
+    return triage_of(state)
+
+
 def build_row(
     session_id: uuid.UUID,
     events: list[StoredEvent],
@@ -63,7 +78,7 @@ def build_row(
     screen = str(get(state, "screen") or "consent")
     signed = next((e for e in events if e.type == "signed"), None)
     closed = next((e for e in events if e.type == "session_closed"), None)
-    triage = triage_of(state)
+    triage = staff_triage_of(state)
     furthest = screen
     if previous is not None and screen_rank(previous.furthest_screen) > screen_rank(screen):
         furthest = previous.furthest_screen
@@ -75,8 +90,12 @@ def build_row(
         "booked_department": first.payload.get("booked_department"),
         "language": first.payload.get("language") or "tr",
         "mode": get(state, "mode"),
-        "triage_level": triage["level"],
-        "red": bool(get(state, "red")) or triage["level"] == "RED" or bool(previous and previous.red),
+        # Latched like the row's red column: a later correction never takes RED back.
+        "triage_level": "RED" if previous is not None and previous.red else triage["level"],
+        "red": bool(get(state, "red"))
+        or triage["level"] == "RED"
+        or bool(to_plain(get(state, "red_marks")))
+        or bool(previous and previous.red),
         "answered": answered,
         "estimated_total": total,
         "progress_fraction": max(fraction, previous.progress_fraction if previous else 0.0),

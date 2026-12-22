@@ -42,6 +42,9 @@ objects = "var/objects"
 [api]
 # Any api setting by its field name (the ONVIZIT_<NAME> variable, lower case, without the prefix).
 inference_url = "http://127.0.0.1:8001"
+# How long the end of a visit waits for the model's doctor note and story before the signed templates
+# (default 20 on the pod, 0.1 to 120; the variable ONVIZIT_PREVISIT_TEXT_DEADLINE_S is the same setting).
+# previsit_text_deadline_s = 20
 
 [services]
 # Loopback listeners of the two inner processes; the gateways are the only doors from outside.

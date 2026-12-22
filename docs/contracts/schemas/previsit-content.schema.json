@@ -902,8 +902,31 @@
               "status": {
                 "enum": [
                   "skipped",
-                  "not_asked"
+                  "not_asked",
+                  "unknown"
                 ]
+              }
+            }
+          }
+        },
+        "staff_lines": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": [
+              "rule_id",
+              "text_tr"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "rule_id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "text_tr": {
+                "type": "string",
+                "minLength": 1
               }
             }
           }

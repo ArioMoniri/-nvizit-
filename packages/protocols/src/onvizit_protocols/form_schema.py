@@ -275,7 +275,25 @@ EXTRAS_SCHEMA: dict[str, Any] = {
                 },
             },
         },
-        "unanswered": {"type": "array", "items": _row("status", {"enum": ["skipped", "not_asked"]})},
+        "unanswered": {
+            "type": "array",
+            "items": _row("status", {"enum": ["skipped", "not_asked", "unknown"]}),
+        },
+        # Clinical sign-off revision 29 S2: the signed "Yanıtlanmadı: …" staff lines; present only when
+        # a red flag was left unknown.
+        "staff_lines": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+                "type": "object",
+                "required": ["rule_id", "text_tr"],
+                "additionalProperties": False,
+                "properties": {
+                    "rule_id": {"type": "string", "minLength": 1},
+                    "text_tr": {"type": "string", "minLength": 1},
+                },
+            },
+        },
         "unconfirmed_told": {"type": "array", "items": _row("value_tr", {"type": "string"})},
         "notable_findings": {"type": "array", "items": {"type": "object"}},
         "context_discrepancies": {"type": "array", "items": {"type": "object"}},

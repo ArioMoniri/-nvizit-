@@ -118,8 +118,16 @@ def answer_for(question: dict[str, Any], skip: bool) -> dict[str, Any]:
     return body
 
 
-def interview(booth: Booth, tc: str) -> tuple[str | None, str]:
-    """``(session id, code)``: one visit from the T.C. number to "done". The code names where it stopped."""
+#: An answer policy: ``(booth, session path, question, skip) -> body`` of ``POST /answers``.
+Answer = Callable[[Booth, str, dict[str, Any], bool], dict[str, Any]]
+
+
+def interview(
+    booth: Booth, tc: str, answer: Answer | None = None, complaint: str = COMPLAINT
+) -> tuple[str | None, str]:
+    """``(session id, code)``: one visit from the T.C. number to "done". The code names where it stopped.
+    ``answer`` replaces the fixed answers (:func:`answer_for`): the booth-level regression tests and the
+    simulations drive the very client of the go-live check with their own answers and ``complaint``."""
     status, found = booth.call("POST", "/booth/lookup", {"tc": tc})
     if status != 200 or not isinstance(found, dict) or not found.get("appointments"):
         return None, f"lookup:{_code(found)}"
@@ -155,7 +163,7 @@ def interview(booth: Booth, tc: str) -> tuple[str | None, str]:
             body = (
                 {"done": True, "source": "typed"}
                 if told
-                else {"text": COMPLAINT, "source": "typed", "stt_run_id": None}
+                else {"text": complaint, "source": "typed", "stt_run_id": None}
             )
             refused.add("narrative")
             status, state = booth.call("POST", f"{s}/narrative", body)
@@ -167,7 +175,9 @@ def interview(booth: Booth, tc: str) -> tuple[str | None, str]:
             status, state = booth.call("POST", f"{s}/confirmations", {"decisions": decisions})
         elif screen in ("question", "red_core") and isinstance(state.get("question"), dict):
             q = state["question"]
-            status, after = booth.call("POST", f"{s}/answers", answer_for(q, q["item_id"] in refused))
+            skip = q["item_id"] in refused
+            body = answer(booth, s, q, skip) if answer is not None else answer_for(q, skip)
+            status, after = booth.call("POST", f"{s}/answers", body)
             if status == 422 and q["item_id"] not in refused:
                 refused.add(q["item_id"])
                 status, after = 200, state
