@@ -97,8 +97,8 @@ async function check(browser: Browser, viewport: { width: number; height: number
   const columns = [...new Set(starts)];
   expect(columns.length, "columns").toBeGreaterThanOrEqual(2);
   expect(starts[starts.length - 1], "the last card in the first column of its row or after").toBe(starts[(cards.length - 1) % columns.length]);
-  // two columns in portrait, three or four beside her in landscape
-  if (viewport.width < viewport.height) expect(columns.length, "portrait columns").toBe(2);
+  // two columns on a phone, three on a tablet and the portrait kiosk, three or four beside her in landscape
+  if (viewport.width < viewport.height) expect(columns.length, "portrait columns").toBe(viewport.width >= 700 ? 3 : 2); // at the designed size
   else expect(columns.length, "landscape columns").toBeGreaterThanOrEqual(3);
   // "Yazarak yanıtla" is a key with its name under the grid, never a card
   await expect(page.locator(".sg-grid .sg-opt")).toHaveCount(w.words.length);

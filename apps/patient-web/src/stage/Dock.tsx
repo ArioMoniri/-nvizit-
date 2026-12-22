@@ -6,7 +6,7 @@ import type { Lang } from "@/i18n";
 import { useIconLevel, useTextLevel } from "@/lib/textSize";
 import { CheckBadge, Glyph, Ico, glyphFor } from "./icons";
 import { ICON_BOX } from "./iconBoxes";
-import { columnsFor, fitPicture, initialOf, rowsBox } from "./optionFit";
+import { columnsFor, fitPicture, initialOf, pictureFloor, rowsBox, wholeRows } from "./optionFit";
 import { motionFor, playMotion } from "./iconMotion";
 import { CLIP_MS, clipSrc, iconClip } from "./iconClips";
 import { iconSrc, optionIcon } from "./optionIcons";
@@ -53,8 +53,9 @@ export interface Option {
  * mark at the pictures' size. The layout follows fixed rules (optionFit.ts): the columns from the screen alone (two
  * in portrait, three or four beside her in landscape), one picture height per screen and size step (it grows with
  * the text), names on at most two balanced lines, every card of the grid as tall as the tallest. An odd count
- * leaves the end of the last row empty. Rows that do not fit scroll in a box as tall as the room (at least one
- * whole row; the next row shows its top as it is, never faded), with a labelled bar under it ("Diğer seçenekler").
+ * leaves the end of the last row empty. Rows that do not fit: the pictures give way first (four answers or fewer
+ * always show whole); past that a box of WHOLE rows (never half a card) with a labelled bar under it
+ * ("Diğer seçenekler").
  * Under the grid, in one row of keys of the same shape: "Yazarak yanıtla" with its keyboard picture AND its name
  * (one form on every question), then what goes there (`trailing`: Devam, or the listening bar).
  * Chosen = a light accent tint, one accent border inside the card's own edge (the card keeps its size) and a
@@ -132,7 +133,7 @@ export function Options({
   const scroll = useRef<HTMLDivElement | null>(null);
   const grid = useRef<HTMLDivElement | null>(null);
   const foot = useRef<HTMLDivElement | null>(null);
-  const [fit, setFit] = useState<Fit>(() => ({ cols: 2, ratio: 1.6, box: null, brk: false, lbs: 1 }));
+  const [fit, setFit] = useState<Fit>(() => ({ cols: 2, ratio: 1.6, box: null, brk: false, lbs: 1, pf: 1 }));
   const [more, setMore] = useState<"down" | "up" | null>(null);
   const last = useRef("");
   const hasTyping = !!typing;
@@ -149,7 +150,7 @@ export function Options({
       const r = measureFit(scroll.current, grid.current, foot.current, { count, key: keyOf }, force ? null : last.current);
       if (!r) return;
       last.current = r.stamp;
-      setFit((f) => (f.cols === r.fit.cols && f.ratio === r.fit.ratio && f.box === r.fit.box && f.brk === r.fit.brk && f.lbs === r.fit.lbs ? f : r.fit));
+      setFit((f) => (f.cols === r.fit.cols && f.ratio === r.fit.ratio && f.box === r.fit.box && f.brk === r.fit.brk && f.lbs === r.fit.lbs && f.pf === r.fit.pf ? f : r.fit));
       setMore(where());
     };
     again.current = run;
@@ -267,14 +268,14 @@ export function Options({
             data-pics={mixed ? "" : undefined}
             data-motion={moving ? "" : undefined}
             data-break={fit.brk ? "" : undefined}
-            style={{ "--cols": fit.cols, "--lbs": fit.lbs } as CSSProperties}
+            style={{ "--cols": fit.cols, "--lbs": fit.lbs, "--pf": fit.pf } as CSSProperties}
           >
             {options.map((o, n) => card(o, n, pics[n] ?? null, false))}
             {exclusive.map((o, n) => card(o, options.length + n, null, true))}
           </div>
         </div>
-        {/* more below: a labelled bar of its own under the box (never over a card, no card faded); it scrolls one
-            row on, and at the end back to the first; the cards themselves scroll by touch too */}
+        {/* more below: a labelled bar of its own under the box of whole rows (never over a card, no card cut); it
+            scrolls one row on, and at the end back to the first; the cards themselves scroll by touch too */}
         {fit.box !== null ? (
           <button type="button" className="sg-more" data-dir={more ?? "down"} onClick={scrollOn} tabIndex={-1} aria-hidden="true">
             <span>{t.chat.more}</span>
@@ -307,6 +308,8 @@ interface Fit {
   brk: boolean;
   /** The names' scale (1, or a little smaller where a name would take a third line). */
   lbs: number;
+  /** The picture area's share of its height (`--pf`): below 1 only where the pictures give way so every card fits. */
+  pf: number;
 }
 
 /** The smallest the names of one question are set (a name that would take a third line at 1). */
@@ -315,7 +318,8 @@ const MIN_LBS = 0.88;
 /**
  * Applies optionFit.ts in the page (before paint): the columns from the grid's width and the screen, the names
  * kept to two lines, and the box: every row when they fit in the room the stage gives the cards (`--opt-room`,
- * useStageLayout.ts) less the row of keys under them, else the room less the bar. Null when nothing changed
+ * useStageLayout.ts) less the row of keys under them, the pictures giving way first (`--pf`, at most to
+ * `pictureFloor`), else whole rows only and the bar. Null when nothing changed
  * since `since` (the same cards, width and room).
  */
 function measureFit(sc: HTMLDivElement | null, g: HTMLDivElement | null, foot: HTMLDivElement | null, p: { count: number; key: string }, since: string | null): { fit: Fit; more: boolean; stamp: string } | null {
@@ -349,28 +353,41 @@ function measureFit(sc: HTMLDivElement | null, g: HTMLDivElement | null, foot: H
     setLbs(lbs);
   }
   const brk = labels.some(wide);
-  // the picture's free width: the area less the check's corner at each side
-  const well = g.querySelector<HTMLElement>(".sg-well");
-  const ratio = well && well.clientHeight > 0 ? Math.round(((well.clientWidth - 2.5 * rem) / well.clientHeight) * 100) / 100 : 1.6;
-  // the rows: all of them, or the room less the bar
+  // the rows: all of them, the pictures giving way first (pictureFloor); else whole rows only, with the bar
   const gap = parseFloat(getComputedStyle(g).rowGap) || 0;
   const pad = (parseFloat(own.paddingTop) || 0) + (parseFloat(own.paddingBottom) || 0);
   const inner = sc.parentElement?.parentElement;
   const dockGap = inner ? parseFloat(getComputedStyle(inner).rowGap) || 0 : 0;
   const keys = foot ? foot.offsetHeight + dockGap : 0;
   const avail = room - keys - pad;
-  const cardH = (g.firstElementChild as HTMLElement | null)?.offsetHeight ?? 0;
-  let box: number | null = null;
-  if (g.offsetHeight > avail + 1 && cardH > 0) {
-    // the bar under the box (tiles.css .sg-more: its height and its gap)
-    const bar = 2.75 * rem * tz + 0.5 * rem;
-    // the box takes the room there is (the next row shows its top, never faded), at least one whole row
-    box = Math.max(rowsBox(1, cardH, gap, pad), Math.floor(avail - bar + pad));
+  // the bar under the box (tiles.css .sg-more: its height and its gap)
+  const bar = 2.75 * rem * tz + 0.5 * rem;
+  const cardAt = (v: number) => {
+    g.style.setProperty("--pf", String(v));
+    return { all: g.offsetHeight, card: (g.firstElementChild as HTMLElement | null)?.offsetHeight ?? 0 };
+  };
+  const floor = pictureFloor(p.count);
+  let pf = 1;
+  let at = cardAt(1);
+  if (at.all > avail + 1 && at.card > 0) {
+    // the largest picture at which every card fits; failing that, the pictures as they were and whole rows
+    for (let v = 0.95; v >= floor - 1e-6; v = Math.round((v - 0.05) * 100) / 100) {
+      if (cardAt(v).all <= avail + 1) {
+        pf = v;
+        break;
+      }
+    }
+    at = cardAt(pf);
   }
+  // the picture's free width: the area less the check's corner at each side
+  const well = g.querySelector<HTMLElement>(".sg-well");
+  const ratio = well && well.clientHeight > 0 ? Math.round(((well.clientWidth - 2.5 * rem) / well.clientHeight) * 100) / 100 : 1.6;
+  let box: number | null = null;
+  if (at.all > avail + 1 && at.card > 0) box = rowsBox(wholeRows(avail - bar, at.card, gap), at.card, gap, pad);
   delete g.dataset.fit;
   sc.style.maxHeight = box === null ? "none" : `${box}px`;
   const more = sc.scrollHeight > sc.clientHeight + 4 && sc.scrollTop + sc.clientHeight < sc.scrollHeight - 4;
-  return { fit: { cols, ratio, box, brk, lbs }, more, stamp };
+  return { fit: { cols, ratio, box, brk, lbs, pf }, more, stamp };
 }
 
 /** The patient has the floor: "Dinliyorum" with level bars in ink (a real minimum height, never a dotted line). */

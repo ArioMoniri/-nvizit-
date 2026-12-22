@@ -217,7 +217,7 @@ export const ar: Dict = {
     smaller: "تصغير النص",
     group: "حجم النص",
     // DRAFT, needs native review: the signed Turkish lines of owner decision 129 (text and pictures together).
-    both: { group: "حجم النص والصور", smaller: "تصغير النص والصور", larger: "تكبير النص والصور" },
+    both: { group: "حجم النص والصور", smaller: "تصغير النص والصور", larger: "تكبير النص والصور", names: ["عادي", "كبير", "الأكبر"] },
   },
   // DRAFT — needs native review (RB-31).
   speechRate: {

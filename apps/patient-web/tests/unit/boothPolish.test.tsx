@@ -26,7 +26,7 @@ describe("option cards: one shape for every answer, picture and name inside (RB-
     expect(tiles).not.toMatch(/--cols: [0-9]/);
     // more below: a labelled bar of its own; no card is faded
     expect(tiles).not.toMatch(/mask-image/);
-    expect(tiles).toMatch(/\.stg \.sg-more \{[^}]*width: 100%;[^}]*border-radius: var\(--r-tile\);/);
+    expect(tiles).toMatch(/\.stg \.sg-more \{[^}]*width: 100%;[^}]*border-radius: var\(--r-key\);[^}]*background: var\(--card\);/);
     // no orphan is centred or stretched over a row, no card lies on its side, none goes one per row
     for (const css of [stage, tiles]) {
       expect(css).not.toMatch(/justify-self: center|grid-column: 1 \/ -1/);
@@ -40,21 +40,22 @@ describe("option cards: one shape for every answer, picture and name inside (RB-
     // two layers, not three: no tray behind the cards
     expect(tiles).toMatch(/\.stg \.sg-dock\[data-d="opts"\] \{\s*background: none;\s*box-shadow: none;/);
     // the picture area: one height per screen times the size step, which grows with the text
-    expect(tiles).toMatch(/\.stg \.sg-well \{[^}]*height: var\(--pic\);/);
+    expect(tiles).toMatch(/\.stg \.sg-well \{[^}]*height: calc\(var\(--pic\) \* var\(--pf, 1\)\);/);
     expect(tiles).toMatch(/--pic: calc\(var\(--pic0\) \* var\(--pz\)\);/);
     expect(tiles).toMatch(/\.stg\[data-iz="1"\] \{\s*--pz: 1\.15;/);
     expect(tiles).toMatch(/\.stg\[data-iz="2"\] \{\s*--pz: 1\.3;/);
     // the pictures at one optical size and centre; the neutral marks as pebbles at the same size, in ink
     expect(tiles).toMatch(/\.stg \.sg-pic \{[^}]*transform: scale\(var\(--ps, 1\)\) translate\(var\(--pdx, 0%\), var\(--pdy, 0%\)\);/);
-    expect(tiles).toMatch(/\.stg \.sg-tok \{[^}]*height: 80%;[^}]*border-radius: 50%;[^}]*color: var\(--ink\);/);
+    expect(tiles).toMatch(/\.stg \.sg-tok \{[^}]*height: 72%;[^}]*border-radius: 50%;[^}]*box-shadow: none;[^}]*color: var\(--ink\);/);
     expect(tiles).not.toMatch(/data-glyph="dot"/);
     expect(tiles).not.toMatch(/line-clamp|text-overflow/);
     // every name in full ink: no grey "quiet" or keyboard names
     expect(tiles).not.toMatch(/sg-opt--quiet \.sg-lb|sg-opt--kb/);
     expect(tiles).toMatch(/\.stg \.sg-lb \{[^}]*color: var\(--ink\);[^}]*overflow-wrap: normal;[^}]*text-wrap: balance;/);
     expect(tiles).toMatch(/\.stg \.sg-grid\[data-break\]:not\(\[data-fit\]\) \.sg-lb \{\s*overflow-wrap: anywhere;/);
-    // the keys below share the radius and the surface
-    expect(tiles).toMatch(/\.sg-optfoot > :is\(\.sg-key, \.sg-live\) \{[^}]*border-radius: var\(--r-tile\);/);
+    // the keys below and the bar share one radius and the surface; a key's name never wraps (the keys stack)
+    expect(tiles).toMatch(/\.sg-optfoot > :is\(\.sg-key, \.sg-live\) \{[^}]*border-radius: var\(--r-key\);[^}]*white-space: nowrap;/);
+    expect(tiles).toMatch(/\.sg-optfoot \{\s*flex-wrap: wrap;/);
   });
 
   it("chosen, pressed, focus, reduced-motion, contrast and forced-colour states on the whole card", () => {

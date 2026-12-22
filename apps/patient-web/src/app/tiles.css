@@ -24,6 +24,8 @@
  */
 .stg {
   --r-tile: 1.35rem;
+  /* every key and bar under the cards (Yazarak yanıtla, Devam, Diğer seçenekler): one smaller radius, one scale */
+  --r-key: 1rem;
   --card: #fff;
   --card-on: #eef4fe;
   --card-press: #f4f4f2;
@@ -92,8 +94,8 @@
   display: block;
   flex: none;
   width: 100%;
-  height: var(--pic);
-  min-height: 3rem;
+  height: calc(var(--pic) * var(--pf, 1));
+  min-height: 2.75rem;
   padding: 0;
   border-radius: calc(var(--r-tile) - 0.5rem);
   background: none;
@@ -121,24 +123,22 @@
   user-select: none;
   -webkit-user-drag: none;
 }
-/* a neutral mark where there is no picture ("none", "other", "I do not know"): a soft rounded pebble as large as
-   the objects read, its mark in ink at full strength (never a small grey badge that looks switched off) */
+/* a neutral mark where there is no picture ("none", "other", "I do not know"): a quiet flat disc at the objects'
+   optical size, its mark in ink at full strength (no emboss or shadow, so it never reads as a button inside the
+   card, and never a small grey badge that looks switched off) */
 .stg .sg-tok {
   position: absolute;
   top: 50%;
   left: 50%;
-  height: 80%;
+  height: 72%;
   aspect-ratio: 1;
   translate: -50% -50%;
   display: grid;
   place-items: center;
   border-radius: 50%;
   container-type: size;
-  background: radial-gradient(circle at 34% 26%, #ffffff 0%, #f3f1ec 42%, #dedbd3 100%);
-  box-shadow:
-    inset 0 -0.3rem 0.6rem rgba(70, 60, 40, 0.12),
-    inset 0 0.15rem 0.15rem rgba(255, 255, 255, 0.95),
-    0 0.6rem 0.9rem -0.4rem rgba(70, 60, 40, 0.36);
+  background: #f1efea;
+  box-shadow: none;
   color: var(--ink);
 }
 .stg .sg-tok > .sg-gl,
@@ -161,7 +161,9 @@
 .stg .sg-lb {
   display: block;
   flex: 1 0 auto;
-  min-height: 1.2em;
+  /* two lines always kept, at the Arabic size (the larger), so a card is as tall on every question and in both
+     scripts on one screen and step */
+  min-height: calc(var(--t-b) * 1.06 * 1.12 * var(--lbs, 1) * 1.2 * 2);
   padding-inline: 0.15rem;
   font-size: calc(var(--t-b) * 1.06 * var(--lbs, 1));
   font-weight: 600;
@@ -260,8 +262,9 @@
   min-height: calc(2.75rem * var(--tz));
   margin-top: 0.5rem;
   padding: 0 1rem;
-  border-radius: var(--r-tile);
-  background: rgba(29, 29, 31, 0.055);
+  border-radius: var(--r-key);
+  background: var(--card);
+  box-shadow: var(--card-edge);
   color: var(--ink);
   font-weight: 650;
   font-size: var(--t-b);
@@ -277,7 +280,7 @@
   rotate: 180deg;
 }
 .stg .sg-more:active {
-  background: rgba(29, 29, 31, 0.1);
+  background: var(--card-press);
 }
 /* RB-67 `options.icons` off: the card holds its name only */
 .stg[data-icons="off"] .sg-opt .sg-well {
@@ -292,18 +295,24 @@
   min-height: 0;
 }
 
-/* ── the keys under the cards: the same corner radius, surface and height, side by side in equal widths (a long
-   name takes a second line inside its key) ────────────────────────────────────────────────────────────── */
+/* ── the keys under the cards: one corner radius (--r-key, the bar's too), surface and height, side by side, each
+   as wide as its name and the rest shared; a name never wraps inside its key: where the two do not fit side by
+   side they stack, full width ── */
+.stg .sg-dock[data-d="opts"] .sg-optfoot {
+  flex-wrap: wrap;
+}
 .stg .sg-dock[data-d="opts"] .sg-optfoot > :is(.sg-key, .sg-live) {
-  flex: 1 1 0;
+  flex: 1 1 auto;
   min-width: 0;
   min-height: max(3.5rem, calc(3rem * var(--tz)));
   padding-block: 0.4rem;
-  border-radius: var(--r-tile);
-  white-space: normal;
-  text-wrap: balance;
+  border-radius: var(--r-key);
+  white-space: nowrap;
   line-height: 1.15;
   text-align: center;
+}
+.stg .sg-dock[data-d="opts"] .sg-optfoot > .sg-key {
+  min-width: max-content;
 }
 .stg .sg-dock[data-d="opts"] .sg-key--quiet,
 .stg .sg-dock[data-d="opts"] .sg-live {
@@ -312,12 +321,13 @@
   color: var(--ink);
   font-weight: 650;
 }
-.stg .sg-dock[data-d="opts"] .sg-optfoot > .sg-key--quiet {
-  padding-inline: 1.1rem 1.35rem;
+.stg .sg-dock[data-d="opts"] .sg-optfoot > .sg-key {
+  gap: 0.4rem;
+  padding-inline: 0.85rem;
 }
 .stg .sg-dock[data-d="opts"] .sg-optfoot .sg-ico {
-  width: 1.5em;
-  height: 1.5em;
+  width: 1.4em;
+  height: 1.4em;
 }
 .stg .sg-dock[data-d="opts"] .sg-key--quiet:active:not(:disabled) {
   background: var(--card-press);
@@ -357,7 +367,25 @@
 }
 .stg .sg-size {
   align-items: center;
-  gap: 0.75rem;
+  gap: 0.5rem;
+  /* the round −/+ keys stand inside the sheet, clear of its edge, at every step: the middle gives way (its bars
+     narrow), never the keys */
+  padding-inline: 0.25rem;
+}
+.stg .sg-size > .sg-key--sq {
+  flex: none;
+}
+.stg .sg-size .sg-size__name {
+  min-width: 0;
+}
+/* the row's name keeps two lines' room at every step, so the bars under it never move when it wraps */
+.stg .sg-size .sg-size__name > span:first-child {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  min-height: 2.4em;
+  line-height: 1.2;
+  text-wrap: balance;
 }
 .stg .sg-size .sg-size__name {
   flex-direction: column;
@@ -374,11 +402,12 @@
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  gap: 0.4rem;
+  gap: min(0.4rem, 1.2vw);
   height: 2.25rem;
 }
 .stg .sg-size__steps i {
-  width: 1.05rem;
+  /* narrower on a phone, so the five-to-nine rate steps fit between the round keys */
+  width: min(1.05rem, 3.2vw);
   border-radius: 0.3rem;
   background: rgba(29, 29, 31, 0.16);
   transition: background var(--d-quick);
@@ -391,8 +420,8 @@
   font-weight: 600;
   color: var(--ink-2);
 }
-/* a live sample: one answer card at the current step (its picture and a sample of the letters), so the patient
-   sees what the control changes */
+/* a live sample: one real answer card at the current step (its picture and its name), so the patient sees what
+   the control changes */
 .stg .sg-size__preview {
   display: flex;
   justify-content: center;
@@ -411,7 +440,7 @@
   transition: none;
 }
 .stg .sg-size__card img {
-  height: calc(var(--pic) * 0.62);
+  height: calc(var(--pic) * 0.8);
   width: auto;
   aspect-ratio: 1;
   object-fit: contain;

@@ -5,18 +5,20 @@ import { tr } from "../../src/i18n/tr";
 import { FixtureApi } from "./fixtureApi";
 
 /**
- * Review shots of the answer cards (RB-68 rounds 9 to 11), deviceScaleFactor 1: questions with 3, 4, 5 and 8
+ * Review shots of the answer cards (RB-68 rounds 9 to 12), deviceScaleFactor 1 (CARD_SHOT_DSF=2 for sign-off): questions with 3, 4, 5 and 8
  * answers and one that mixes pictures with cards that have none ("Diğer", "Hiçbiri", "Bilmiyorum"), in Turkish and
  * Arabic, at the designed size and the top step of the size control ("largest", step 3 of 3), on a phone, the
  * portrait kiosk, the landscape kiosk and a tablet.
  * Runs only when CARD_SHOTS_DIR names a folder:  CARD_SHOTS_DIR=/path pnpm e2e optionCardShots
  * Also checks, on every shot, that the cards of a question have one size, no name is cut or takes a third line,
- * every name is ink at full strength, and a hidden row is announced by the labelled bar; the measures go to
+ * every name is ink at full strength, no card is ever shown cut (whole rows only), four answers or fewer always show
+ * all, and a hidden row is announced by the labelled bar; the measures go to
  * metrics.jsonl beside the shots, for the checks across shots (the same grid in Turkish and Arabic, pictures
  * no smaller at a larger step, one figure size per screen).
  * The texts are the signed ones (content/packs, content/packs/i18n/ar), but for the mixed set, a test fixture.
  */
 const DIR = process.env.CARD_SHOTS_DIR;
+const DSF = Number(process.env.CARD_SHOT_DSF ?? 1);
 test.skip(!DIR, "set CARD_SHOTS_DIR to take the review shots");
 
 type Side = { text: string; options: [string, string][] };
@@ -91,7 +93,7 @@ for (const q of QUESTIONS.filter((x) => !ITEMS || ITEMS.includes(x.item))) {
           const side = q[lang];
           const question = { kind: q.kind, tier: "T1", allow_skip: false, allow_unknown: !!q.unknown, unit: null, group_id: null, clip_url: null, help_tr: null, item_id: q.item, label_tr: q.item, text_tr: side.text, options: side.options.map(([code, text_tr]) => ({ code, text_tr })) };
           const api = new FixtureApi({ resumeAt: "question_1", language: lang, firstQuestion: question, presentation: {} });
-          const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1, hasTouch: true, locale: lang === "ar" ? "ar" : "tr-TR", serviceWorkers: "block" });
+          const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: DSF, hasTouch: true, locale: lang === "ar" ? "ar" : "tr-TR", serviceWorkers: "block" });
           const page = await ctx.newPage();
           await api.install(page);
           await page.addInitScript((size) => {
@@ -142,11 +144,11 @@ for (const q of QUESTIONS.filter((x) => !ITEMS || ITEMS.includes(x.item))) {
             const words = turn.getBoundingClientRect();
             const dock = document.querySelector<HTMLElement>(".sg-dock")!.getBoundingClientRect();
             const sayWhole = turn.scrollHeight <= turn.clientHeight + 4 && (words.right <= dock.left || words.left >= dock.right || words.bottom <= sc.top + 1);
-            const kb = [...document.querySelectorAll<HTMLElement>(".sg-optfoot .sg-key")].map((k) => ({ text: k.textContent?.trim() ?? "", h: Math.round(k.getBoundingClientRect().height), r: getComputedStyle(k).borderTopLeftRadius }));
+            const kb = [...document.querySelectorAll<HTMLElement>(".sg-optfoot .sg-key")].map((k) => ({ text: k.textContent?.trim() ?? "", h: Math.round(k.getBoundingClientRect().height), w: Math.round(k.getBoundingClientRect().width), top: Math.round(k.getBoundingClientRect().top), r: getComputedStyle(k).borderTopLeftRadius }));
             const viva = avatar?.getBoundingClientRect();
             return { cards, cols, bar: !!bar, avatar: !!avatar, figure: viva ? Math.round(viva.height) : 0, unlit, sayWhole, kb, gap: Math.round(sc.top - words.bottom) };
           });
-          appendFileSync(`${DIR}/metrics.jsonl`, JSON.stringify({ name, item: q.item, lang, view: `${width}x${height}`, text: shotName(text), cols: r.cols, card: [r.cards[0]!.w, r.cards[0]!.h], well: r.cards[0]!.wellH, lines: Math.max(...r.cards.map((c) => c.lines)), shown: r.cards.filter((c) => c.shown).length, n: r.cards.length, bar: r.bar, figure: r.figure, keys: r.kb }) + "\n");
+          appendFileSync(`${DIR}/metrics.jsonl`, JSON.stringify({ name, item: q.item, lang, view: `${width}x${height}`, text: shotName(text), cols: r.cols, card: [r.cards[0]!.w, r.cards[0]!.h], well: r.cards[0]!.wellH, lines: Math.max(...r.cards.map((c) => c.lines)), shown: r.cards.filter((c) => c.shown).length, half: r.cards.filter((c) => c.half).length, n: r.cards.length, bar: r.bar, figure: r.figure, keys: r.kb }) + "\n");
           expect(r.cards.length).toBe(side.options.length + (q.unknown ? 1 : 0));
           for (const c of r.cards) {
             expect({ w: c.w, h: c.h, wellH: c.wellH }, "one size").toEqual({ w: r.cards[0]!.w, h: r.cards[0]!.h, wellH: r.cards[0]!.wellH });
@@ -155,9 +157,11 @@ for (const q of QUESTIONS.filter((x) => !ITEMS || ITEMS.includes(x.item))) {
             expect(c.ink, "every name in the same ink").toBe(r.cards[0]!.ink);
             expect(Math.min(c.w, c.h)).toBeGreaterThanOrEqual(48);
             expect(c.free, "nothing lies over a shown card").toBe(true);
-            // a card cut by the box's end only when the labelled bar says there are more
-            if (c.half) expect(r.bar, "a cut card without the bar").toBe(true);
+            // never half a card: the box shows whole rows only
+            expect(c.half, "a card shown cut").toBe(false);
           }
+          // four answers or fewer: every one of them shows, the pictures give way first
+          if (r.cards.length <= 4) expect(r.cards.every((c) => c.shown), "a short question hides an answer").toBe(true);
           // every card shows whole, or the labelled bar says there are more
           expect(r.cards.every((c) => c.shown) || r.bar, "hidden cards without a sign").toBe(true);
           // "Yazarak yanıtla": one form, a key with its name under the grid, as tall as Devam
@@ -174,44 +178,56 @@ for (const q of QUESTIONS.filter((x) => !ITEMS || ITEMS.includes(x.item))) {
 }
 
 // The size controls on their own key in the top band ("Yazı ve resim boyutu", signed, decision 129): the one size control (text and pictures
-// together) and the speech rate, each with its value; one step moves the text and the pictures (data-tz, data-iz).
+// together) and the speech rate, each with its value; one step moves the text and the pictures (data-tz, data-iz). Shots at all three
+// stops on the phone and the portrait kiosk, each stop named under its bars, the sample card growing from stop to stop.
+const SIZE_VIEWS = (process.env.SIZE_SHOT_VIEWS ?? "390x844,1080x1920").split(",").map((v) => v.split("x").map(Number) as [number, number]);
 for (const lang of ["tr", "ar"] as const) {
-  test(`size control ${lang}`, async ({ browser }) => {
-    test.setTimeout(120_000);
-    const side = QUESTIONS[2]![lang];
-    const question = { kind: "multi_choice", tier: "T1", allow_skip: false, allow_unknown: false, unit: null, group_id: null, clip_url: null, help_tr: null, item_id: "digestive_symptoms", label_tr: "x", text_tr: side.text, options: side.options.map(([code, text_tr]) => ({ code, text_tr })) };
-    const api = new FixtureApi({ resumeAt: "question_1", language: lang, firstQuestion: question, presentation: {} });
-    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, hasTouch: true, locale: lang === "ar" ? "ar" : "tr-TR", serviceWorkers: "block" });
-    const page = await ctx.newPage();
-    await api.install(page);
-    await page.addInitScript(() => window.sessionStorage.setItem("onvizit.consents", JSON.stringify(["health_data_processing", "ai_processing_cross_border"])));
-    await page.goto("/");
-    const t = lang === "ar" ? ar : tr;
-    await page.getByRole("button", { name: t.stage.ready }).click({ timeout: 60_000 });
-    await expect(page.locator(".sg-opt img.sg-gl--obj").first()).toBeVisible({ timeout: 60_000 });
-    await page.locator(".sg-sizekey button").click();
-    const group = page.locator(".sg-sheet").getByRole("group", { name: t.textSize.both.group });
-    await expect(group).toBeVisible({ timeout: 10_000 });
-    await group.getByRole("button", { name: t.textSize.both.larger }).click();
-    await expect(page.locator(".stg")).toHaveAttribute("data-tz", "1");
-    await expect(page.locator(".stg")).toHaveAttribute("data-iz", "1");
-    await expect(group.locator(".sg-size__steps i[data-on]")).toHaveCount(2);
-    await expect(page.locator(".sg-sheet").getByRole("group", { name: t.speechRate.group }).locator(".sg-size__value")).toHaveText(t.speechRate.names[2]!);
-    // the live sample in the sheet: one card at the current step
-    await expect(page.locator(".sg-sheet .sg-size__card img")).toBeVisible();
-    await page.waitForTimeout(700);
-    mkdirSync(DIR!, { recursive: true });
-    await page.screenshot({ path: `${DIR}/size-control-${lang}-390x844-step2.png`, animations: "disabled" });
-    const small = await page.locator(".sg-sheet .sg-size__card img").evaluate((e) => e.getBoundingClientRect().height);
-    await group.getByRole("button", { name: t.textSize.both.larger }).click();
-    await expect(page.locator(".stg")).toHaveAttribute("data-iz", "2");
-    await expect(group.locator(".sg-size__steps i[data-on]")).toHaveCount(3);
-    await page.waitForTimeout(500);
-    expect(await page.locator(".sg-sheet .sg-size__card img").evaluate((e) => e.getBoundingClientRect().height)).toBeGreaterThan(small);
-    await page.screenshot({ path: `${DIR}/size-control-${lang}-390x844-step3.png`, animations: "disabled" });
-    await page.getByRole("button", { name: t.stage.close }).click();
-    await page.waitForTimeout(900);
-    await page.screenshot({ path: `${DIR}/size-control-after-${lang}-390x844.png`, animations: "disabled" });
-    await ctx.close();
-  });
+  for (const [width, height] of SIZE_VIEWS) {
+    test(`size control ${lang} ${width}x${height}`, async ({ browser }) => {
+      test.setTimeout(120_000);
+      const side = QUESTIONS[2]![lang];
+      const question = { kind: "multi_choice", tier: "T1", allow_skip: false, allow_unknown: false, unit: null, group_id: null, clip_url: null, help_tr: null, item_id: "digestive_symptoms", label_tr: "x", text_tr: side.text, options: side.options.map(([code, text_tr]) => ({ code, text_tr })) };
+      const api = new FixtureApi({ resumeAt: "question_1", language: lang, firstQuestion: question, presentation: {} });
+      const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: DSF, hasTouch: true, locale: lang === "ar" ? "ar" : "tr-TR", serviceWorkers: "block" });
+      const page = await ctx.newPage();
+      await api.install(page);
+      await page.addInitScript(() => window.sessionStorage.setItem("onvizit.consents", JSON.stringify(["health_data_processing", "ai_processing_cross_border"])));
+      await page.goto("/");
+      const t = lang === "ar" ? ar : tr;
+      await page.getByRole("button", { name: t.stage.ready }).click({ timeout: 60_000 });
+      await expect(page.locator(".sg-opt img.sg-gl--obj").first()).toBeVisible({ timeout: 60_000 });
+      await page.locator(".sg-sizekey button").click();
+      const group = page.locator(".sg-sheet").getByRole("group", { name: t.textSize.both.group });
+      await expect(group).toBeVisible({ timeout: 10_000 });
+      mkdirSync(DIR!, { recursive: true });
+      const sample = () => page.locator(".sg-sheet .sg-size__card img").evaluate((e) => e.getBoundingClientRect().height);
+      let before = 0;
+      for (const stop of [0, 1, 2]) {
+        if (stop > 0) await group.getByRole("button", { name: t.textSize.both.larger }).click();
+        if (stop > 0) await expect(page.locator(".stg")).toHaveAttribute("data-iz", String(stop));
+        await expect(group.locator(".sg-size__steps i[data-on]")).toHaveCount(stop + 1);
+        // the stop by name under its bars
+        await expect(group.locator(".sg-size__value")).toHaveText(t.textSize.both.names[stop]!);
+        await page.waitForTimeout(600);
+        const h = await sample();
+        expect(h, "the sample card grows").toBeGreaterThan(before);
+        before = h;
+        await page.screenshot({ path: `${DIR}/size-control-${lang}-${width}x${height}-step${stop + 1}.png`, animations: "disabled" });
+        // the −/+ keys inside the sheet, clear of its edge
+        const edge = await page.evaluate(() => {
+          const sh = document.querySelector<HTMLElement>(".sg-sheet")!.getBoundingClientRect();
+          return [...document.querySelectorAll<HTMLElement>(".sg-sheet .sg-size .sg-key--sq")].map((k) => {
+            const b = k.getBoundingClientRect();
+            return b.left >= sh.left + 4 && b.right <= sh.right - 4 ? "ok" : `${Math.round(b.left)}-${Math.round(b.right)} in ${Math.round(sh.left)}-${Math.round(sh.right)}`;
+          });
+        });
+        expect(edge.filter((x) => x !== "ok"), "the -/+ keys inside the sheet").toEqual([]);
+      }
+      await expect(group.getByRole("button", { name: t.textSize.both.larger })).toBeDisabled();
+      await page.getByRole("button", { name: t.stage.close }).click();
+      await page.waitForTimeout(900);
+      await page.screenshot({ path: `${DIR}/size-control-after-${lang}-${width}x${height}.png`, animations: "disabled" });
+      await ctx.close();
+    });
+  }
 }

@@ -60,7 +60,8 @@ const INTRO_BASE = -1000;
 const NOD_EVERY = 3;
 
 /** The size sample's letters, in the session's script (a sample of letters, not a word). */
-const SIZE_SAMPLE: Partial<Record<string, string>> = { tr: "Aa", en: "Aa", ru: "Аа", ar: "أ ب" };
+/** The size sheet's sample card: a real answer of the packs ("Hap", medicine_form) with its picture. */
+const SIZE_SAMPLE: Partial<Record<string, string>> = { tr: "Hap", en: "Tablets", ru: "Таблетки", ar: "حبوب" };
 
 type Sheets = "summary" | "history" | "size" | null;
 interface DockSpec {
@@ -989,6 +990,10 @@ export default function StageScreen({
         <span className="sg-live sg-grow sg-size__name">
           <span>{t.textSize.both.group}</span>
           {steps(3, textLv)}
+          {/* the current step by name, under the bars, as the speech rate names its stop */}
+          <span className="sg-size__value" role="status">
+            {t.textSize.both.names[textLv]}
+          </span>
         </span>
         <Key kind="quiet" sq aria-label={t.textSize.both.larger} disabled={textLv === 2} onClick={() => stepTextLevel(1)}>
           <Ico name="plus" />
