@@ -873,6 +873,32 @@ html:has(.stg) {
 .sg-bar {
   overflow: hidden;
 }
+/* the capsule gives way first when the row is full (a long section name and the report control beside the
+   logo): its name ends in an ellipsis, the round controls and the logo keep their places. The capsule's
+   glass follows its inner's measured size (Glass fit), so the limit is on the inner, from the screen. */
+.sg-bar button {
+  min-width: 0;
+  max-width: 100%;
+}
+.sg-bar .nm {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* in the call the logo stands at the top inline end, beside the row (a phone hides it): the row keeps clear
+   of it (the portrait kiosk's top band ran under it); one round control, or two with the report control */
+@media (min-width: 700px) {
+  .stg:is([data-stage="call"], [data-stage="hv"]) .sg-top {
+    --bar-max: calc(100vw - 2rem - var(--logo-w, 4.2rem) - 3.75rem);
+  }
+  .stg:is([data-stage="call"], [data-stage="hv"]) .sg-top:has(.sg-hist ~ .sg-hist) {
+    --bar-max: calc(100vw - 2rem - var(--logo-w, 4.2rem) - 7.5rem);
+  }
+  .stg:is([data-stage="call"], [data-stage="hv"]) .sg-top > .sg-bar .sg-in {
+    max-width: var(--bar-max);
+  }
+}
+
 .sg-hist {
   width: 3.25rem;
   height: 3.25rem;

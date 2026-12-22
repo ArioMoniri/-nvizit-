@@ -513,6 +513,8 @@ export default function StageScreen({
   }, [noteId]);
 
   const collected = state.collected ?? null;
+  /** The notepad's page, once per state of the visit (not a new object on every render of the stage). */
+  const padSheet = useMemo(() => padSheetOf(collected), [collected]);
   const [was, setWas] = useState(collected);
   const [moment, setMoment] = useState<{ title: string; ids: string[]; reward: Reward; n: number } | null>(null);
   /** The ring as shown per section: it never moves backwards when an answer opens follow-ups. */
@@ -1033,7 +1035,7 @@ export default function StageScreen({
   const summaryBody =
     sheet === "summary" ? (
       <SummaryBody
-        sheet={padSheetOf(collected)}
+        sheet={padSheet}
         words={presentation.notepad.new_words ? NOTEPAD_WORDS[lang] : null}
         proxy={state.answerer?.value === "parent" || state.presentation?.audience === "parent" ? "child" : state.informant === "proxy" ? "other" : null}
         sub={allDone ? s.summary.allDone : mins != null ? s.summary.left(Math.max(1, mins)) : null}

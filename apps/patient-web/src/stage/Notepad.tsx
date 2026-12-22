@@ -127,9 +127,14 @@ export function Notepad({
           wantSkip = false;
           seek(v, mode === "hide" ? end : arrivedAt(page));
         }
-        if (!seen && v.currentTime >= start - 0.05 && v.currentTime <= start + 0.7) seen = true;
+        // Her clip's own time once it is this showing's (not a time left from the showing before, at or past
+        // the hold, nor one still seeking). A busy screen may first see it on screen well into the lift: it
+        // was only taken within 0.7 s of the start, so the page stood at the start for good (the combined
+        // e2e run on the portrait kiosk).
+        if (!seen && !v.seeking && v.currentTime >= start - 0.05 && v.currentTime < hold - 0.02) seen = true;
         if (seen) at0 = v.currentTime;
-        t = seen ? at0 : mode === "show" ? start : wall;
+        // On screen and never read as this showing's (a clip that does not report its time): the wall clock.
+        t = seen ? at0 : mode === "show" ? (now - t0 > 3500 ? wall : start) : wall;
         // She holds it still: never on into the way down at the end of the file.
         if (mode === "show" && t >= hold && !v.paused) v.pause();
       }

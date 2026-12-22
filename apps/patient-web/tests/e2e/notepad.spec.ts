@@ -132,18 +132,28 @@ test("notepad: she lifts it, the summary is written on its page, the camera move
   const top0 = await note(page).locator(".sg-scroll").evaluate((el) => el.scrollTop);
   await more.click();
   await expect.poll(() => note(page).locator(".sg-scroll").evaluate((el) => el.scrollTop)).toBeGreaterThan(top0);
-  // Where the scroll rests, no line is cut at the top edge.
+  // Where the scroll comes to rest, no line is cut at the top edge (the scroller moves a straddling line
+  // down whole with a smooth scroll of its own: wait for it to come to rest, however long a busy machine takes).
   await note(page).locator(".sg-scroll").evaluate((el) => el.scrollTo({ top: Math.round(el.scrollHeight / 3) }));
-  await page.waitForTimeout(900);
-  const cut = await note(page).locator(".sg-scroll").evaluate((el) => {
-    const top = el.getBoundingClientRect().top;
-    if (el.scrollHeight - el.scrollTop - el.clientHeight <= 2) return 0;
-    return [...el.querySelectorAll<HTMLElement>(".sg-path > li > .sg-st, .sg-items li, .sg-items .sg-miss")].filter((li) => {
-      const r = li.getBoundingClientRect();
-      return r.top < top - 1 && r.bottom > top + 1;
-    }).length;
-  });
-  expect(cut).toBe(0);
+  const cut = () =>
+    note(page)
+      .locator(".sg-scroll")
+      .evaluate(async (el) => {
+        // At rest: the same scroll position over two frames.
+        for (let y = -1; y !== el.scrollTop; ) {
+          y = el.scrollTop;
+          await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+        }
+        const top = el.getBoundingClientRect().top;
+        if (el.scrollHeight - el.scrollTop - el.clientHeight <= 2) return [];
+        return [...el.querySelectorAll<HTMLElement>(".sg-path > li > .sg-st, .sg-items li, .sg-items .sg-miss")]
+          .filter((li) => {
+            const r = li.getBoundingClientRect();
+            return r.top < top - 1 && r.bottom > top + 1;
+          })
+          .map((li) => `${li.textContent} at ${(li.getBoundingClientRect().top - top).toFixed(1)} (scroll ${el.scrollTop} of ${el.scrollHeight - el.clientHeight})`);
+      });
+  await expect.poll(cut, { timeout: 5000, intervals: [400, 400, 800] }).toEqual([]);
   // A tap on a section's name folds its notes away and back.
   await note(page).locator(".sg-scroll").evaluate((el) => el.scrollTo({ top: 0 }));
   await page.waitForTimeout(500);
@@ -228,10 +238,24 @@ test("notepad: a tap skips the lift; a tap beside the page closes it", async ({ 
   const page = await open(browser, visit());
   await page.locator(".sg-bar button").click();
   await expect(root(page)).toHaveAttribute("data-notepad", "show");
-  const at = Date.now();
-  await page.getByTestId("notepad-skip").dispatchEvent("pointerdown");
-  await expect(note(page)).toHaveAttribute("data-arrived", "", { timeout: 2000 });
-  expect(Date.now() - at).toBeLessThan(1500);
+  // The tap and the arrival timed in the page (its own clock, not the test runner's round trips).
+  const ms = await page.evaluate(
+    () =>
+      new Promise<number>((done, fail) => {
+        const pad = document.querySelector(".sg-note");
+        if (!pad) return fail(new Error("no notepad"));
+        const t0 = performance.now();
+        const mo = new MutationObserver(() => {
+          if (!pad.hasAttribute("data-arrived")) return;
+          mo.disconnect();
+          done(performance.now() - t0);
+        });
+        mo.observe(pad, { attributes: true, attributeFilter: ["data-arrived"] });
+        document.querySelector('[data-testid="notepad-skip"]')!.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+        window.setTimeout(() => fail(new Error("not arrived")), 4000);
+      }),
+  );
+  expect(ms).toBeLessThan(1500);
   await page.getByTestId("notepad-skip").dispatchEvent("pointerdown");
   await expect(root(page)).toHaveAttribute("data-notepad", "hide");
   await page.getByTestId("notepad-skip").dispatchEvent("pointerdown");
