@@ -85,7 +85,8 @@ describe("dictionaries", () => {
     };
     const turkish = flat(patientTr);
     const own = flat(patientOnly(DICTS[lang]));
-    const left = Object.keys(turkish).filter((k) => !same.has(k) && own[k] === turkish[k] && /\p{L}{3,}/u.test(turkish[k]!));
+    // A sign-off record (who signed a legal text) is metadata, not patient text.
+    const left = Object.keys(turkish).filter((k) => !same.has(k) && !k.includes(".signoff.") && own[k] === turkish[k] && /\p{L}{3,}/u.test(turkish[k]!));
     expect(left).toEqual([]);
   });
 

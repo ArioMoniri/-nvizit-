@@ -20,6 +20,7 @@ export const ar: Dict = {
     tiredConfirmNo: "لنتابع",
     errorGeneric: "حدث خلل بسيط. لا تقلق، لم تُفقد معلوماتك.",
     errorNetwork: "انقطع الاتصال. لا تقلق، لم تُفقد معلوماتك.",
+    notFound: "تعذّر العثور على هذه الصفحة.",
     sessionExpired: "انتهى وقت هذه المحادثة. يُرجى إبلاغ أحد الموظفين.",
     callStaff: "استدعاء موظف",
     callStaffTitle: "أبلغ أحد الموظفين",

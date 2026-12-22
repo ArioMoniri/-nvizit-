@@ -19,6 +19,7 @@ export const en: Dict = {
     tiredConfirmNo: "Let us continue",
     errorGeneric: "Something small went wrong. Do not worry, your information is not lost.",
     errorNetwork: "The connection dropped. Do not worry, your information is not lost.",
+    notFound: "This page could not be found.",
     sessionExpired: "The time for this talk has run out. Please let a staff member know.",
     callStaff: "Call staff",
     callStaffTitle: "Let a staff member know",
