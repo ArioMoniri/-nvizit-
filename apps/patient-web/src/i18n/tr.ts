@@ -248,7 +248,7 @@ export const tr = {
       group: "Yazı ve resim boyutu",
       smaller: "Yazıları ve resimleri küçültün",
       larger: "Yazıları ve resimleri büyütün",
-      // TASLAK, sahip onayı bekliyor: üç kademenin adı, çubukların altında (RB-68 tur 12).
+      // Sahip onayı (karar 132, 2026-12-22): üç kademenin adı, çubukların altında.
       names: ["Normal", "Büyük", "En büyük"],
     },
   },
