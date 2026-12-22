@@ -12,50 +12,55 @@ const app = resolve(__dirname, "../../src/app");
 const pub = resolve(__dirname, "../../public");
 const css = (f: string) => readFileSync(resolve(app, f), "utf8");
 
-describe("option cards: one shape for every answer, picture and name inside (RB-68 round 9)", () => {
+describe("option cards: one shape for every answer, picture and name inside (RB-68 round 10)", () => {
   const tiles = css("tiles.css");
   const stage = css("stage.css");
 
-  it("one predictable grid: equal columns and rows, two per row on portrait screens, three or four in landscape, scrolling", () => {
+  it("one predictable grid: equal columns and rows set by the fit, a scrolling box around it with a sign for more", () => {
     expect(stage).toMatch(/\.sg-grid \{[^}]*--cols: 2;[^}]*grid-template-columns: repeat\(var\(--cols\), minmax\(0, 1fr\)\);[^}]*grid-auto-rows: 1fr;/);
+    expect(tiles).toMatch(/\.stg \.sg-grid \{\s*grid-template-columns: repeat\(var\(--cols, 2\), minmax\(0, 1fr\)\);\s*grid-auto-rows: 1fr;/);
     // the box around the grid scrolls; the grid itself has no height limit, which would squeeze its equal rows
-    expect(stage).toMatch(/\.sg-scroll \{[^}]*max-height: 46vh;[^}]*overflow-y: auto;/);
+    expect(tiles).toMatch(/\.stg \.sg-scroll \{[^}]*overflow-y: auto;[^}]*padding: 0\.45rem;\s*margin: -0\.45rem -0\.45rem 0;/);
     expect(stage + tiles).not.toMatch(/\.sg-grid(\[[^\]]*\])* \{[^}]*max-height/);
-    expect(tiles).toMatch(/@media \(min-aspect-ratio: 1\/1\) \{\s*\.stg \.sg-grid \{\s*--cols: 3;/);
-    expect(tiles).toMatch(/\.stg \.sg-grid:is\(\[data-n="4"\], \[data-many\]\) \{\s*--cols: 4;/);
+    // columns are the fit's (Dock.tsx), never a stylesheet guess per screen
+    expect(tiles).not.toMatch(/--cols: [0-9]/);
+    // more below: the peeking row fades and the chevron (in a strip of its own, over no card) shows while there is more
+    expect(tiles).toMatch(/\.stg \.sg-optwrap\[data-more\] \.sg-scroll \{[^}]*mask-image: linear-gradient/);
+    expect(tiles).toMatch(/\.stg \.sg-optwrap\[data-more\] \.sg-more \{\s*opacity: 1;/);
     // no orphan is centred or stretched over a row, no card lies on its side, none goes one per row
     for (const css of [stage, tiles]) {
-      expect(css).not.toMatch(/justify-self: center|grid-column: 1 \/ -1|flex-direction: row/);
+      expect(css).not.toMatch(/justify-self: center|grid-column: 1 \/ -1/);
       expect(css).not.toMatch(/grid-template-columns: 1fr;/);
     }
-    // the grid keeps room for the focus ring inside and takes it back at the top and sides, never at the end
-    expect(tiles).toMatch(/\.stg \.sg-scroll \{\s*padding: 0\.4rem;\s*margin: -0\.4rem -0\.4rem 0;/);
+    expect(tiles).not.toMatch(/\.sg-opt[^{]*\{[^}]*flex-direction: row/);
   });
 
-  it("the card is the button: the same radius, padding and picture area on every card; the name below, never cut", () => {
-    expect(tiles).toMatch(/\.stg \.sg-opt \{[^}]*flex-direction: column;[^}]*padding: 0\.4rem 0\.3rem 0\.6rem;[^}]*border-radius: var\(--r-tile\);[^}]*background: var\(--card\);/);
-    expect(tiles).toMatch(/\.stg \.sg-grid\[data-pics\] \.sg-well \{\s*aspect-ratio: 4 \/ 3;/);
-    expect(tiles).toMatch(/\.stg \.sg-lb \{[^}]*min-height: 2\.4em;/);
-    expect(tiles).not.toMatch(/line-clamp|text-overflow|overflow-wrap: anywhere/);
-    // a larger size: taller pictures in the same columns
-    expect(tiles).toMatch(/\.stg\[data-iz\] \.sg-grid\[data-pics\] \.sg-well \{\s*aspect-ratio: 1 \/ 1;/);
-    // the grid's end fades while it can still scroll down
-    expect(tiles).toMatch(/animation-timeline: scroll\(self\);\s*mask-image: linear-gradient/);
+  it("the card is the button on the page: one radius, padding and picture area; the name below, never cut", () => {
+    expect(tiles).toMatch(/\.stg \.sg-opt \{[^}]*flex-direction: column;[^}]*padding: 0\.55rem 0\.55rem 0\.75rem;[^}]*border-radius: var\(--r-tile\);[^}]*background: var\(--card\);/);
+    // two layers, not three: no tray behind the cards
+    expect(tiles).toMatch(/\.stg \.sg-dock\[data-d="opts"\] \{\s*background: none;\s*box-shadow: none;/);
+    expect(tiles).toMatch(/\.stg \.sg-well \{[^}]*aspect-ratio: var\(--wa, 1\.3333\);/);
+    // the pictures at one optical size and centre; the marks as discs at the same size
+    expect(tiles).toMatch(/\.stg \.sg-pic \{[^}]*transform: scale\(var\(--ps, 1\)\) translate\(var\(--pdx, 0%\), var\(--pdy, 0%\)\);/);
+    expect(tiles).toMatch(/\.stg \.sg-tok \{[^}]*height: 74%;[^}]*border-radius: 50%;/);
+    expect(tiles).not.toMatch(/data-glyph="dot"/);
+    expect(tiles).not.toMatch(/line-clamp|text-overflow/);
+    // a word breaks only when the fit found no layout that holds it whole
+    expect(tiles).toMatch(/\.stg \.sg-lb \{[^}]*overflow-wrap: normal;/);
+    expect(tiles).toMatch(/\.stg \.sg-grid\[data-break\]:not\(\[data-fit\]\) \.sg-lb \{\s*overflow-wrap: anywhere;/);
     // the keys below share the radius and the surface
-    expect(tiles).toMatch(/\.sg-dock\[data-d="opts"\] \.sg-key \{\s*border-radius: var\(--r-tile\);/);
-    // a card with no picture of its own shows a small accent bead, never the fallback as a solid black disc
-    expect(tiles).toMatch(/\.sg-gl:not\(\.sg-gl--obj\)\[data-glyph="dot"\] \{\s*width: 1\.15rem;\s*height: 1\.15rem;\s*color: #c3d6f6;/);
-    expect(tiles).not.toMatch(/drop-shadow|clay/);
+    expect(tiles).toMatch(/\.sg-optfoot > :is\(\.sg-key, \.sg-live\) \{\s*border-radius: var\(--r-tile\);/);
   });
 
   it("chosen, pressed, focus, reduced-motion, contrast and forced-colour states on the whole card", () => {
-    expect(tiles).toMatch(/\.stg \.sg-opt\[aria-pressed="true"\] \{[^}]*background: var\(--card-on\);[^}]*inset 0 0 0 0\.19rem var\(--sg-accent\),\s*0 0 0 0\.25rem rgba\(26, 102, 224, 0\.12\)/);
+    // ONE border inside the edge, no outer halo: the chosen card keeps its size
+    expect(tiles).toMatch(/\.stg \.sg-opt\[aria-pressed="true"\] \{[^}]*background: var\(--card-on\);[^}]*inset 0 0 0 0\.172rem var\(--sg-accent\),\s*0 10px/);
+    expect(tiles).not.toMatch(/0 0 0 0\.25rem rgba\(26, 102, 224/);
     expect(tiles).toContain(".stg .sg-opt:active:not(:disabled) {");
     expect(tiles).toContain(":focus-visible");
     expect(tiles).toContain("prefers-reduced-motion: reduce");
     expect(tiles).toContain("prefers-contrast: more");
     expect(tiles).toContain("forced-colors: active");
-    expect(stage).toContain("--r-in: 1.5rem;");
   });
 
   it("is loaded after the stage it refines", () => {

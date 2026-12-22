@@ -1,139 +1,177 @@
 /*
- * The answer cards (allergies and every other one- or many-choice question), RB-68 round 9, after the owner's
- * reference cards (Monogram, u4/u5) and his note that a button holds BOTH its picture and its name:
+ * The answer cards, RB-68 round 10, after the owner's reference cards (Monogram, u4/u5) and his note that a
+ * button holds BOTH its picture and its name:
  *
- *  - ONE card shape for every answer of a question: the whole card is the button, the picture area on top
- *    and the name below it, both inside the card. Same corner radius, padding and picture area on every card;
- *    "Hiçbiri", "Bilmiyorum" and "Diğer" are the same card with a neutral mark in the picture area.
- *  - ONE predictable grid: equal columns and equal rows (stage.css), so all cards of a question are the same
- *    size. Two columns on a phone, a tablet and the portrait kiosk; three or four beside her on the landscape
- *    kiosk. An odd last card stays in its column at the start of the row (the right in Arabic), never centred.
- *  - The name is never cut: it has room for two lines on every card, and a longer one wraps further and makes
- *    every row grow alike (equal rows). Larger text keeps two columns with taller cards, and the grid scrolls.
- *  - The keys below (keyboard, Devam) share the cards' corner radius and surface.
+ *  - ONE card shape for every answer of a question: a white card on the page (no tray around it, so there are
+ *    two layers, not three), the whole card the button, the picture on top and the name below it, both inside.
+ *    Same corner radius, padding and picture area on every card. "Hiçbiri", "Bilmiyorum", "Diğer" and the
+ *    keyboard card are the same card with a neutral mark at the pictures' optical size.
+ *  - The pictures are brought to one optical size and centre (iconBoxes.ts, optionFit.ts `fitPicture`).
+ *  - ONE predictable grid that fits its room (Dock.tsx `Options`, optionFit.ts): equal columns and rows, the
+ *    largest pictures that let every card show, then more columns, then whole rows that scroll with a peek of
+ *    the next under a fade and a "more" chevron. No hole: the keyboard card fills a last row one short.
+ *  - The name is never cut: two lines of room on every card, a longer name grows every row alike.
+ *  - The keys below (keyboard, Devam, the listening bar) share the cards' corner radius and surface.
  *
- * Chosen is calm but clear: an accent wash, a 3 px accent ring with a soft halo and the Önvizit check in the
- * top end corner. Targets stay ≥ 48 px, ink on a light surface (contrast > 12:1), the focus ring is the
- * stage's accent outline around the whole card, right-to-left mirrors by logical properties, reduced motion
- * keeps the states without movement, and more contrast / forced colours draw real borders.
+ * Chosen: a light accent tint, ONE accent border inside the card's own edge (the card keeps its size, nothing
+ * eats the gutter) and a filled check in the top end corner. Targets stay ≥ 48 px, ink on white (> 15:1), the
+ * focus ring is the stage's accent outline, right-to-left mirrors by logical properties, reduced motion keeps
+ * the states without movement, more contrast / forced colours draw real borders.
  */
 .stg {
-  --r-tile: 1.25rem;
-  --card: linear-gradient(180deg, #f8f7f4 0%, #efeee9 100%);
-  --card-press: linear-gradient(180deg, #efeee9 0%, #e7e6e1 100%);
-  --card-on: linear-gradient(180deg, #f3f7fe 0%, #e3ecfb 100%);
-  --card-edge:
-    inset 0 1px 0 rgba(255, 255, 255, 0.95), 0 0 0 0.5px rgba(70, 60, 40, 0.09), 0 1px 1px rgba(70, 60, 40, 0.05),
-    0 8px 16px -12px rgba(70, 60, 40, 0.4);
+  --r-tile: 1.35rem;
+  --card: #fff;
+  --card-on: #eef4fe;
+  --card-press: #f4f4f2;
+  --card-edge: 0 0 0 1px rgba(29, 29, 31, 0.075), 0 1px 2px rgba(29, 29, 31, 0.06), 0 10px 22px -14px rgba(29, 29, 31, 0.3);
+}
+
+/* ── no tray around the cards: they stand on the page ─────────────────────────────────────────────────── */
+.stg .sg-dock[data-d="opts"] {
+  background: none;
+  box-shadow: none;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+.stg .sg-dock[data-d="opts"]::before,
+.stg .sg-dock[data-d="opts"]::after,
+.stg .sg-dock[data-d="opts"] > .sg-plate {
+  display: none;
 }
 
 /* ── the card ─────────────────────────────────────────────────────────────────────────────────────────── */
 .stg .sg-opt {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: stretch;
   justify-content: flex-start;
-  gap: 0.3rem;
+  gap: 0.35rem;
   min-height: 3rem;
-  padding: 0.4rem 0.3rem 0.6rem;
+  padding: 0.55rem 0.55rem 0.75rem;
   border-radius: var(--r-tile);
   background: var(--card);
   box-shadow: var(--card-edge);
   color: var(--ink);
   text-align: center;
-  overflow-wrap: break-word;
   transition:
     background var(--d-quick),
     box-shadow var(--d-quick),
     transform var(--d-quick) var(--e-out);
 }
-/* the picture area: the same on every card of a question (a set with pictures: wider than tall, the object
-   filling it but for a small margin; a set without: a band for the mark) */
+/* the picture area: one ratio for every card of a question (--wa, chosen by the fit) */
 .stg .sg-well {
   position: relative;
-  display: grid;
-  place-items: center;
+  display: block;
   width: 100%;
-  min-height: 3.6rem;
-  padding: 0.25rem;
-  border-radius: calc(var(--r-tile) - 0.4rem);
+  min-height: 0;
+  aspect-ratio: var(--wa, 1.3333);
+  padding: 0;
+  border-radius: calc(var(--r-tile) - 0.5rem);
   background: none;
   box-shadow: none;
 }
-.stg .sg-grid[data-pics] .sg-well {
-  aspect-ratio: 4 / 3;
-  min-height: 0;
+/* an object picture: a square as tall as the area, the object scaled and centred to the common optical size
+   (--ps, --pdx, --pdy from fitPicture); the image inside it is never cropped and never draggable */
+.stg .sg-pic {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  height: 100%;
+  aspect-ratio: 1;
+  translate: -50% 0;
+  transform: scale(var(--ps, 1)) translate(var(--pdx, 0%), var(--pdy, 0%));
+  pointer-events: none;
 }
-/* an object picture (optionIcons.ts): laid over the picture area (whose height comes from its ratio, so the
-   picture can never push the name down), never cropped, never draggable */
-.stg .sg-opt .sg-gl--obj {
+.stg .sg-opt .sg-pic > .sg-gl--obj {
   position: absolute;
   inset: 0;
-  margin: auto;
-  width: 92%;
-  height: 92%;
+  margin: 0;
+  width: 100%;
+  height: 100%;
   object-fit: contain;
   user-select: none;
   -webkit-user-drag: none;
 }
-/* a mark instead of a picture: a category glyph in a set without pictures, the neutral marks beside pictures */
-.stg .sg-well .sg-gl:not(.sg-gl--obj) {
-  width: 2.5rem;
-  height: 2.5rem;
-  color: #3a3a3e;
-}
-.stg .sg-grid[data-pics] .sg-well .sg-gl:not(.sg-gl--obj) {
-  width: 34%;
-  height: auto;
+/* a neutral mark where there is no picture: a soft matte disc at the pictures' optical size, its mark in ink
+   ("none", "other", "I do not know", the keyboard, else the name's first letter) */
+.stg .sg-tok {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  height: 74%;
   aspect-ratio: 1;
-  max-width: 3.6rem;
+  translate: -50% -50%;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  container-type: size;
+  background: radial-gradient(circle at 34% 28%, #ffffff 0%, #f4f3f0 40%, #e1dfd9 100%);
+  box-shadow:
+    inset 0 -0.2rem 0.45rem rgba(70, 60, 40, 0.1),
+    inset 0 0.12rem 0.12rem rgba(255, 255, 255, 0.95),
+    0 0.45rem 0.7rem -0.3rem rgba(70, 60, 40, 0.32);
+  color: #55555b;
 }
-/* a card of a picture set with no picture of its own: a small quiet bead in the accent tint, never a solid
-   black disc that reads as a missing picture */
-.stg .sg-grid[data-pics] .sg-well .sg-gl:not(.sg-gl--obj)[data-glyph="dot"] {
-  width: 1.15rem;
-  height: 1.15rem;
-  color: #c3d6f6;
+.stg .sg-tok > .sg-gl,
+.stg .sg-tok > .sg-ico {
+  width: 52%;
+  height: 52%;
 }
-/* "none of these", "other", "I do not know": a quiet grey mark, the same card */
-.stg .sg-well .sg-gl:is([data-glyph="none"], [data-glyph="other"], [data-glyph="unknown"]) {
-  color: #b4b2ad;
+.stg .sg-tok > .sg-ico {
+  stroke-width: 1.8;
 }
-/* the name: semibold ink, centred, always room for two lines, so a one-line name does not make a short card */
+.stg .sg-tok > b {
+  font: 650 46cqh / 1 "Inter Stage", Inter, sans-serif;
+  letter-spacing: -0.02em;
+}
+/* a set without pictures (a flat band): the disc a little smaller */
+.stg .sg-grid:not([data-pics]) .sg-tok {
+  height: 82%;
+}
+/* the name: semibold ink, centred under the picture; a name that wraps makes every card of the grid grow alike
+   (equal rows), so a set of one-line names keeps its room for the pictures */
 .stg .sg-lb {
   display: block;
-  min-height: 2.4em;
-  padding-inline: 0.1rem;
-  font-size: calc(var(--t-b) * 1.02);
+  min-height: 1.2em;
+  padding-inline: 0.15rem;
+  font-size: calc(var(--t-b) * 1.06 * var(--lbs, 1));
   font-weight: 600;
   line-height: 1.2;
+  overflow-wrap: normal;
+  hyphens: manual;
 }
-.stg .sg-opt--quiet .sg-lb {
+/* a word longer than any column (the fit found none that holds it): it may break, never spill */
+.stg .sg-grid[data-break]:not([data-fit]) .sg-lb {
+  overflow-wrap: anywhere;
+}
+.stg .sg-opt--quiet .sg-lb,
+.stg .sg-opt--kb .sg-lb {
   color: var(--ink-2);
 }
-/* the check: the Önvizit mark in the card's top end corner */
+/* the check: a filled accent disc with a white check and rim, in the card's top end corner */
 .stg .sg-opt .sg-mk {
   position: absolute;
   top: 0.5rem;
   inset-inline-end: 0.5rem;
-  width: 1.5rem;
-  height: 1.5rem;
+  width: 1.9rem;
+  height: 1.9rem;
   z-index: 1;
+  filter: drop-shadow(0 1px 1.5px rgba(26, 102, 224, 0.35));
 }
 
 /* ── states ───────────────────────────────────────────────────────────────────────────────────────────── */
-/* chosen: an accent wash, a 3 px accent ring with a soft halo, the check; the picture stays as it is */
+/* chosen: the tint, ONE 2.75 px accent border inside the edge (the same outer size), the check */
 .stg .sg-opt[aria-pressed="true"] {
   background: var(--card-on);
   box-shadow:
-    inset 0 0 0 0.19rem var(--sg-accent),
-    0 0 0 0.25rem rgba(26, 102, 224, 0.12),
-    0 8px 16px -12px rgba(26, 102, 224, 0.45);
+    inset 0 0 0 0.172rem var(--sg-accent),
+    0 10px 22px -14px rgba(26, 102, 224, 0.5);
 }
 .stg .sg-opt[aria-pressed="true"] .sg-gl {
   transform: none;
 }
-.stg .sg-opt[aria-pressed="true"] .sg-gl:not(.sg-gl--obj) {
+.stg .sg-opt[aria-pressed="true"] .sg-tok {
   color: var(--sg-accent);
 }
 /* pressed: the whole card gives a little under the finger */
@@ -156,101 +194,58 @@
   outline-offset: 0.2rem;
 }
 
-/* ── the grid ─────────────────────────────────────────────────────────────────────────────────────────── */
+/* ── the grid (columns and the picture ratio come from the fit, Dock.tsx) ────────────────────────────── */
 .stg .sg-grid {
-  gap: 0.6rem;
+  grid-template-columns: repeat(var(--cols, 2), minmax(0, 1fr));
+  grid-auto-rows: 1fr;
+  gap: 0.7rem 0.65rem;
 }
-.stg .sg-grid[data-pics] {
-  gap: 0.7rem 0.6rem;
-}
-/* the landscape kiosk: three per row, four for four answers and for long lists (a slightly smaller name there,
-   so the longest single words still fit whole: "kullanmıyorum" 174 px at the designed size);
-   at a larger size three, two for four answers, with flatter pictures so a whole row stays in view */
-@media (min-aspect-ratio: 1/1) {
-  .stg .sg-grid {
-    --cols: 3;
-  }
-  .stg .sg-grid[data-n="2"] {
-    --cols: 2;
-  }
-  .stg .sg-grid:is([data-n="4"], [data-many]) {
-    --cols: 4;
-  }
-  .stg:not([data-iz]) .sg-grid:is([data-n="4"], [data-many]) .sg-lb {
-    font-size: calc(var(--t-b) * 0.96);
-  }
-  .stg[data-iz] .sg-grid:is([data-n="4"], [data-many]) {
-    --cols: 3;
-  }
-  .stg[data-iz] .sg-grid[data-n="4"] {
-    --cols: 2;
-  }
-  .stg .sg-dock[data-d="opts"]:has(.sg-grid[data-pics]) {
-    --dw: 35rem;
-  }
-  .stg .sg-dock[data-d="opts"] .sg-scroll:has(> .sg-grid[data-pics]) {
-    max-height: 40vh;
-  }
-  .stg[data-iz] .sg-grid[data-pics] .sg-well {
-    aspect-ratio: 16 / 10;
-  }
-  .stg[data-iz] .sg-grid[data-pics]:is([data-n="2"], [data-n="4"]) .sg-well {
-    aspect-ratio: 2 / 1;
-  }
-  .stg[data-tz="1"] .sg-dock[data-d="opts"] .sg-scroll:has(> .sg-grid[data-pics]) {
-    max-height: 34vh;
-  }
-  .stg[data-tz="2"] .sg-dock[data-d="opts"] .sg-scroll:has(> .sg-grid[data-pics]) {
-    max-height: 30vh;
-  }
-}
-/* a larger size on a portrait screen: taller pictures in the same two columns */
-@media (max-aspect-ratio: 1/1) {
-  .stg[data-iz] .sg-grid[data-pics] .sg-well {
-    aspect-ratio: 1 / 1;
-  }
-}
-/* the grid may scroll: on a portrait screen a little more of the tray for the cards before it does; larger
-   text needs room for her words above the tray, so the cards give it back and scroll a little sooner */
-@media (max-aspect-ratio: 1/1) {
-  .stg .sg-dock[data-d="opts"] .sg-scroll:has(> .sg-grid[data-pics]) {
-    max-height: 48vh;
-  }
-  .stg[data-tz="1"] .sg-dock[data-d="opts"] .sg-scroll:has(> .sg-grid[data-pics]) {
-    max-height: 42vh;
-  }
-  .stg[data-tz="2"] .sg-dock[data-d="opts"] .sg-scroll:has(> .sg-grid[data-pics]) {
-    max-height: 36vh;
-  }
-}
-/* more below: while the grid can still scroll down, its end fades out (a scroll timeline; where a browser has
-   none, or the grid does not scroll, nothing fades) */
-@property --sg-fade {
-  syntax: "<length>";
-  inherits: false;
-  initial-value: 0px;
-}
-@keyframes sg-more {
-  from {
-    --sg-fade: 2.6rem;
-  }
-  to {
-    --sg-fade: 0px;
-  }
-}
-@supports (animation-timeline: scroll()) {
-  .stg .sg-scroll {
-    animation: sg-more linear both;
-    animation-timeline: scroll(self);
-    mask-image: linear-gradient(to bottom, #000 calc(100% - var(--sg-fade)), transparent);
-  }
-}
-/* the grid's box scrolls, so it clips: room inside it for the focus ring and the chosen halo, given back outside at
-   the top and the sides only. The end is NOT given back: a negative end margin would let the scrolled cards
-   run under the Devam bar and hide the last names; this way the last row always scrolls fully into view. */
+/* the box around the grid scrolls (a grid with a height limit of its own would squeeze its equal rows); its
+   height is set by the fit. Room inside it for the focus ring, the chosen border's shadow and the cards' edge,
+   given back outside at the top and the sides; the end is not given back, so the last row scrolls fully into
+   view above the keys. */
 .stg .sg-scroll {
-  padding: 0.4rem;
-  margin: -0.4rem -0.4rem 0;
+  max-height: none;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  padding: 0.45rem;
+  margin: -0.45rem -0.45rem 0;
+}
+.stg .sg-scroll::-webkit-scrollbar {
+  display: none;
+}
+/* more below: while the grid can scroll further down, its peeking row fades out, and a round chevron stands in a
+   strip of its own under the box (it never lies over a card); at the end the chevron fades, the strip stays */
+.stg .sg-optwrap {
+  position: relative;
+  min-width: 0;
+}
+.stg .sg-optwrap[data-more] .sg-scroll {
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 4.5rem), rgba(0, 0, 0, 0.12) calc(100% - 0.2rem));
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 4.5rem), rgba(0, 0, 0, 0.12) calc(100% - 0.2rem));
+}
+.stg .sg-more {
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  margin: 0.25rem auto 0;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: var(--card-edge);
+  color: var(--ink);
+  opacity: 0.25;
+  transition: opacity var(--d-quick);
+}
+.stg .sg-more .sg-ico {
+  width: 1.4rem;
+  height: 1.4rem;
+  stroke-width: 2.4;
+}
+.stg .sg-optwrap[data-more] .sg-more {
+  opacity: 1;
+  cursor: pointer;
 }
 /* RB-67 `options.icons` off: the card holds its name only */
 .stg[data-icons="off"] .sg-opt .sg-well {
@@ -264,39 +259,93 @@
   min-height: 0;
 }
 
-/* ── the keys below the cards: the same corner radius and surface ────────────────────────────────────── */
-.stg .sg-dock[data-d="opts"] .sg-key {
+/* ── the keys under the cards: the same corner radius and surface ────────────────────────────────────── */
+.stg .sg-dock[data-d="opts"] .sg-optfoot > :is(.sg-key, .sg-live) {
   border-radius: var(--r-tile);
 }
-.stg .sg-dock[data-d="opts"] .sg-key--quiet {
+.stg .sg-dock[data-d="opts"] .sg-key--quiet,
+.stg .sg-dock[data-d="opts"] .sg-live {
   background: var(--card);
   box-shadow: var(--card-edge);
+  color: var(--ink);
+}
+.stg .sg-dock[data-d="opts"] .sg-optfoot > .sg-key--quiet:not(.sg-key--sq) {
+  padding-inline: 1.1rem 1.35rem;
 }
 .stg .sg-dock[data-d="opts"] .sg-key--quiet:active:not(:disabled) {
   background: var(--card-press);
 }
+.stg .sg-dock[data-d="opts"] .sg-key--pri {
+  box-shadow: 0 10px 22px -14px rgba(26, 102, 224, 0.6);
+}
+
+/* ── the landscape kiosk: she steps aside a little while the cards are up, so they get a wider column ──── */
+@media (min-aspect-ratio: 1/1) {
+  .stg[data-stage="call"]:not([data-kb]):not([data-sheet]):has(.sg-dock[data-d="opts"]:not(.is-gone)) {
+    --as: 96vh;
+    --ax: 22vw;
+    --ay: 6vh;
+    --sl: 43.5vw;
+    --sw: 53.5vw;
+    --st: 11vh;
+    --db: 1.5rem;
+    --dl: var(--sl);
+  }
+}
 
 /* ── the patient's size: ONE control, the text and the pictures together (textSize.ts) ───────────────── */
+.stg .sg-size {
+  align-items: stretch;
+}
 .stg .sg-size .sg-size__name {
   flex-direction: column;
   justify-content: center;
-  gap: 0.3rem;
-  padding-block: 0.3rem;
+  gap: 0.45rem;
+  padding-block: 0.45rem;
   text-align: center;
+  font-weight: 650;
 }
-.stg .sg-size__pips {
+/* the value: steps that grow toward +, the current ones in ink (the speech rate also names its stop) */
+.stg .sg-size__steps {
   display: flex;
-  gap: 0.35rem;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 0.3rem;
+  height: 1.35rem;
 }
-.stg .sg-size__pips i {
-  width: 0.5rem;
-  height: 0.5rem;
-  border-radius: 50%;
-  background: rgba(29, 29, 31, 0.18);
+.stg .sg-size__steps i {
+  width: 0.62rem;
+  border-radius: 0.2rem;
+  background: rgba(29, 29, 31, 0.2);
   transition: background var(--d-quick);
 }
-.stg .sg-size__pips i[data-on] {
+.stg .sg-size__steps i[data-on] {
   background: var(--ink);
+}
+.stg .sg-size__value {
+  font-size: var(--t-s);
+  font-weight: 550;
+  color: var(--ink-2);
+}
+/* the size sheet holds only the two controls: as tall as they are, no empty space under them */
+.stg[data-sheet="size"] .sg-sheet {
+  height: auto;
+  max-height: 74vh;
+}
+.stg[data-sheet="size"] .sg-sheet .sg-body {
+  height: auto;
+  max-height: calc(74vh - 0.85rem);
+  padding-bottom: 1.4rem;
+}
+.stg .sg-sizebody .sg-tools {
+  margin-top: 0;
+}
+.stg .sg-sizebody .sg-key--sq {
+  width: 4rem;
+  min-height: 4rem;
+}
+.stg .sg-sizebody .sg-size .sg-size__name {
+  min-height: 4rem;
 }
 
 /* ── the tap movements (stage.icon_animations, off by default) ───────────────────────────────────────── */
@@ -306,9 +355,8 @@
   will-change: transform;
 }
 /* the tap clip (iconClips.ts): the still, the selected after-frame (if any) and the clip stacked in the
-   picture area; the clip shows only while it plays, so at rest the card is the still */
+   picture's square; the clip shows only while it plays, so at rest the card is the still */
 .stg .sg-clip {
-  position: relative;
   display: block;
 }
 .stg .sg-clip > img,
@@ -337,11 +385,12 @@
 }
 
 /* ── preferences ──────────────────────────────────────────────────────────────────────────────────────── */
-/* right-to-left: nothing to name; the grid flows from the right by the stage's dir, the check and the padding
-   are logical properties */
+/* right-to-left: the grid flows from the right by the stage's dir; the check, the padding and the chevron are
+   logical; the size steps grow toward +, which stands on the left there */
 @media (prefers-reduced-motion: reduce) {
   .stg .sg-opt,
-  .stg .sg-size__pips i {
+  .stg .sg-size__steps i,
+  .stg .sg-more {
     transition: none;
   }
   .stg .sg-opt:active:not(:disabled) {
@@ -351,16 +400,26 @@
 /* more contrast / less transparency: real borders on white */
 @media (prefers-contrast: more) {
   .stg .sg-opt,
-  .stg .sg-dock[data-d="opts"] .sg-key--quiet {
+  .stg .sg-dock[data-d="opts"] .sg-key--quiet,
+  .stg .sg-dock[data-d="opts"] .sg-live,
+  .stg .sg-more {
     background: #fff;
-    box-shadow: inset 0 0 0 0.09rem var(--ink);
+    box-shadow: inset 0 0 0 0.125rem var(--ink);
   }
   .stg .sg-opt[aria-pressed="true"] {
     background: var(--sel);
-    box-shadow: inset 0 0 0 0.2rem var(--sg-accent);
+    box-shadow: inset 0 0 0 0.25rem var(--sg-accent);
   }
-  .stg .sg-opt--quiet .sg-lb {
+  .stg .sg-tok {
+    box-shadow: inset 0 0 0 0.125rem var(--ink);
     color: var(--ink);
+  }
+  .stg .sg-opt--quiet .sg-lb,
+  .stg .sg-opt--kb .sg-lb {
+    color: var(--ink);
+  }
+  .stg .sg-size__steps i {
+    background: rgba(29, 29, 31, 0.4);
   }
 }
 @media (forced-colors: active) {
@@ -369,5 +428,8 @@
   }
   .stg .sg-opt[aria-pressed="true"] {
     outline: 3px solid Highlight;
+  }
+  .stg .sg-size__steps i[data-on] {
+    background: CanvasText;
   }
 }

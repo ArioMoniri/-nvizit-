@@ -134,7 +134,7 @@ describe("the stage, wired to the same session", () => {
     // An object picture (bundled, decorative: the label is the name); a code with no honest picture keeps the bead.
     expect(sweat.querySelector("img.sg-gl--obj")).toHaveAttribute("src", "/stage/icons/droplets.webp");
     expect(sweat.querySelector("img.sg-gl--obj")).toHaveAttribute("alt", "");
-    expect(sweat.querySelector('[data-mark="onvizit"]')).not.toBeNull();
+    expect(sweat.querySelector('[data-mark="check"]')).not.toBeNull();
     expect(screen.getByRole("button", { name: tr.stage.next })).toBeDisabled();
     await userEvent.click(sweat);
     expect(sweat).toHaveAttribute("aria-pressed", "true");
@@ -407,7 +407,8 @@ describe("Evet / Hayır and option tiles", () => {
       </I18nProvider>,
     );
     expect(screen.getByRole("button", { name: "Yiyecek" }).querySelector("img.sg-gl--obj")).toHaveAttribute("data-icon", "plate");
-    expect(screen.getByRole("button", { name: "Başka bir şey" }).querySelector("svg.sg-gl")).toHaveAttribute("data-glyph", "dot");
+    // a card of a picture set with no picture and no category: the name's first letter on the neutral disc
+    expect(screen.getByRole("button", { name: "Başka bir şey" }).querySelector(".sg-tok")).toHaveAttribute("data-glyph", "letter");
     expect(screen.getByRole("button", { name: "Yiyecek" })).toHaveAttribute("aria-pressed", "true");
     // "I do not know" is a card of the same grid, with a neutral mark
     const unknown = screen.getByRole("button", { name: "Bilmiyorum" });

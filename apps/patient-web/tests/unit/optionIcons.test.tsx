@@ -59,7 +59,7 @@ describe("option icons (bundled object pictures, mapped by signed code)", () => 
     for (const code of ["bas", "gogus", "sag_kol", "back", "az", "cok", "gun", "surekli", "kunt", "batici", "stabbing", "a_rh_pozitif", "zz", "tree_nuts", "hazelnut"]) expect(optionIcon(code), code).toBeNull();
   });
 
-  it("a set with pictures: the picture is decorative (the label is the name); the others get the bead, never a flat glyph; selection keeps the mark", () => {
+  it("a set with pictures: the picture is decorative (the label is the name); the others get a neutral mark at the same size, never a tiny dot; selection shows the check", () => {
     render(
       <I18nProvider lang="tr">
         <Options label="İlaç" picked={["hap"]} options={[{ code: "hap", label: "Hap" }, { code: "duzensiz", label: "Düzensiz" }, { code: "diger", label: "Diğer" }, { code: "yok", label: "Yok" }]} onPick={() => undefined} />
@@ -68,9 +68,16 @@ describe("option icons (bundled object pictures, mapped by signed code)", () => 
     const pill = screen.getByRole("button", { name: "Hap" });
     expect(pill.querySelector("img")).toHaveAttribute("alt", "");
     expect(pill).toHaveAttribute("aria-pressed", "true");
-    expect(pill.querySelector('[data-mark="onvizit"]')).not.toBeNull();
-    expect(screen.getByRole("button", { name: "Düzensiz" }).querySelector("svg.sg-gl")).toHaveAttribute("data-glyph", "dot");
-    expect(screen.getByRole("button", { name: "Yok" }).querySelector("svg.sg-gl")).toHaveAttribute("data-glyph", "none");
+    expect(pill.querySelector('[data-mark="check"]')).not.toBeNull();
+    // the picture brought to the common optical size (iconBoxes.ts, fitPicture)
+    expect((pill.querySelector(".sg-pic") as HTMLElement).style.getPropertyValue("--ps")).not.toBe("");
+    // no category and no picture: the name's first letter on the neutral disc, hidden from the name
+    const irregular = screen.getByRole("button", { name: "Düzensiz" }).querySelector(".sg-tok")!;
+    expect(irregular).toHaveAttribute("data-glyph", "letter");
+    expect(irregular).toHaveAttribute("aria-hidden", "true");
+    expect(irregular).toHaveTextContent("D");
+    expect(screen.getByRole("button", { name: "Yok" }).querySelector(".sg-tok svg.sg-gl")).toHaveAttribute("data-glyph", "none");
+    expect(screen.getByRole("button", { name: "Diğer" }).querySelector(".sg-tok svg.sg-gl")).toHaveAttribute("data-glyph", "other");
   });
 
   it("a card is one button: the picture area on top, the name (and an optional quiet line) below it, the check in the card", () => {
@@ -82,7 +89,7 @@ describe("option icons (bundled object pictures, mapped by signed code)", () => 
     const tile = screen.getByRole("button", { name: "Bulantı Mide bulantısı" });
     const well = tile.querySelector(".sg-well")!;
     expect(well.querySelector("img.sg-gl--obj")).toHaveAttribute("alt", "");
-    expect(tile.querySelector(':scope > [data-mark="onvizit"]')).not.toBeNull();
+    expect(tile.querySelector(':scope > [data-mark="check"]')).not.toBeNull();
     expect(tile.querySelector(".sg-lb")).toHaveTextContent("Bulantı");
     expect(tile.querySelector(".sg-lb .sg-sub")).toHaveTextContent("Mide bulantısı");
     expect(well.compareDocumentPosition(tile.querySelector(".sg-lb")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -153,11 +160,11 @@ describe("option icons (bundled object pictures, mapped by signed code)", () => 
         const picked = vi.fn();
         render(
           <I18nProvider lang="tr">
-            <Options label="X" picked={[]} animate options={[{ code: "zz", label: "Z" }]} onPick={(o) => picked(o.code)} />
+            <Options label="X" picked={[]} animate options={[{ code: "zz", label: "Zed" }, { code: "yy", label: "Yed" }]} onPick={(o) => picked(o.code)} />
           </I18nProvider>,
         );
         // a code with no picture answers at once
-        fireEvent.click(screen.getByRole("button", { name: "Z" }));
+        fireEvent.click(screen.getByRole("button", { name: "Zed" }));
         expect(picked).toHaveBeenCalledWith("zz");
       } finally {
         vi.useRealTimers();

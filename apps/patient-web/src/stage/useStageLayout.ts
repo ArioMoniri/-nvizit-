@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 import { MANIFEST } from "./mascot";
-import { captionRoom, crossesBody, crossesHer, placeMascot, type Box } from "./place";
+import { captionRoom, crossesBody, crossesHer, figureReserve, placeMascot, type Box } from "./place";
 
 const union = (a: Box | null, b: Box): Box => (a ? { left: Math.min(a.left, b.left), top: Math.min(a.top, b.top), right: Math.max(a.right, b.right), bottom: Math.max(a.bottom, b.bottom) } : b);
 
@@ -21,6 +21,8 @@ export function useStageLayout(character: "host" | "colleague", key: string): Re
   });
   const measure = useRef<() => void>(() => undefined);
   const lastHair = useRef<number | null>(null);
+  const lastRoom = useRef<number | null>(null);
+  const lastMost = useRef<number | null>(null);
 
   useEffect(() => {
     const el = root.current;
@@ -78,6 +80,42 @@ export function useStageLayout(character: "host" | "colleague", key: string): Re
         el.style.setProperty("--cap", `${captionRoom(s0.top, below, under ? anchors : null)}px`);
         const s1 = box(say);
         if (under && s1.bottom > s1.top) ceiling = Math.max(ceiling, s1.bottom + 8);
+      }
+
+      // The answer cards' room (RB-68 round 10): from the tray's fixed bottom up to her words as they are
+      // (not as capped) and, where the tray stands under her, her smallest whole figure between them. The cards
+      // (Dock.tsx, `Options`) fit themselves into it, so every answer shows or the grid says there are more.
+      const opts = dock?.dataset.d === "opts" ? dock : null;
+      const inner = opts?.querySelector<HTMLElement>(":scope > .sg-in");
+      if (opts && inner) {
+        const d = box(opts);
+        const st = getComputedStyle(inner);
+        const pads = (parseFloat(st.paddingTop) || 0) + (parseFloat(st.paddingBottom) || 0);
+        let top = ceiling;
+        if (say) {
+          const s0 = box(say);
+          const turn = say.querySelector<HTMLElement>(".sg-say__turn");
+          const natural = s0.bottom - s0.top + (turn ? Math.max(0, turn.scrollHeight - turn.clientHeight) : 0);
+          if (d.left < s0.right && d.right > s0.left) top = Math.max(top, s0.top + natural + 12);
+        }
+        // under her: her smallest whole figure, and on a tall screen an eighth of it, so she stays a person in the call
+        // and not a mark above the cards (`--opt-room`); only when the cards would not all show otherwise, her
+        // smallest figure (`--opt-room-max`)
+        const under = crossesBody(rest, anchors, d.left, d.right);
+        const room = Math.max(120, Math.floor(d.bottom - top - pads - (under ? Math.max(figureReserve(anchors), 0.125 * H) : 0)));
+        const most = Math.max(room, Math.floor(d.bottom - top - pads - (under ? figureReserve(anchors) : 0)));
+        if (room !== lastRoom.current || most !== lastMost.current) {
+          lastRoom.current = room;
+          lastMost.current = most;
+          el.style.setProperty("--opt-room", `${room}px`);
+          el.style.setProperty("--opt-room-max", `${most}px`);
+          el.dispatchEvent(new Event("sg:room"));
+        }
+      } else if (lastRoom.current !== null) {
+        lastRoom.current = null;
+        lastMost.current = null;
+        el.style.removeProperty("--opt-room");
+        el.style.removeProperty("--opt-room-max");
       }
 
       const p = placeMascot({ rest, anchors, viewport: { width: W, height: H }, ceiling, cover, controls });

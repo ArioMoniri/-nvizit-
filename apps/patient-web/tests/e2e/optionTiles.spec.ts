@@ -9,7 +9,7 @@ import { FixtureApi } from "./fixtureApi";
  * shows its whole square and its whole name within the grid's visible box, and the point at the middle of
  * both is the tile itself (nothing, such as the Devam bar, lies over it: every part of the tile takes the tap).
  * The list is the signed allergy recall words (SIGNOFF.md), eight tiles, the longest names of the packs.
- * Every card is the same size, and the grid fills its rows from the start (RB-68 round 9).
+ * Every card is the same size, and the grid fills its rows from the start with no hole (RB-68 rounds 9, 10).
  */
 const VIEWPORTS = [
   { name: "landscape kiosk", width: 1366, height: 900 },
@@ -61,7 +61,7 @@ async function check(browser: Browser, viewport: { width: number; height: number
   await page.addInitScript(() => window.sessionStorage.setItem("onvizit.consents", JSON.stringify(["health_data_processing", "ai_processing_cross_border"])));
   await page.goto("/");
   await page.getByRole("button", { name: (language === "ar" ? ar : tr).stage.ready }).click({ timeout: 60_000 });
-  await expect(page.locator(".sg-grid .sg-opt")).toHaveCount(w.words.length, { timeout: 60_000 });
+  await expect(page.locator(".sg-grid .sg-opt:not(.sg-opt--kb)")).toHaveCount(w.words.length, { timeout: 60_000 });
   // let the tiles' entrance and the dock's morph settle
   await page.waitForTimeout(1500);
   for (const [code, label] of w.words) {
@@ -81,8 +81,9 @@ async function check(browser: Browser, viewport: { width: number; height: number
     expect(r, `${code}`).toEqual({ label: true, well: true, hitLabel: true, hitWell: true, wellH: r.wellH });
     expect(r.wellH, `${code} target`).toBeGreaterThanOrEqual(48);
   }
-  // RB-68 round 9: every card of the question has the same size, the picture area too, and the grid fills
-  // its rows from the start (the right in Arabic): no card is centred on its own or stretched over a row
+  // RB-68 rounds 9 and 10: every card of the question has the same size, the picture area too, and the grid
+  // fills its rows from the start (the right in Arabic): no card is centred on its own or stretched over a row,
+  // and the last row has no hole (the keyboard card fills one)
   const cards = await page.locator(".sg-grid .sg-opt").evaluateAll((els) =>
     els.map((e) => {
       const r = e.getBoundingClientRect();
@@ -95,6 +96,7 @@ async function check(browser: Browser, viewport: { width: number; height: number
   const columns = [...new Set(starts)];
   expect(columns.length, "columns").toBeGreaterThanOrEqual(2);
   expect(starts[starts.length - 1], "the last card in the first column of its row or after").toBe(starts[(cards.length - 1) % columns.length]);
+  expect(cards.length % columns.length, "no hole in the last row").toBe(0);
   await ctx.close();
 }
 

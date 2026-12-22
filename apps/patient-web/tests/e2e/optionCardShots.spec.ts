@@ -1,5 +1,5 @@
 import { mkdirSync } from "node:fs";
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { ar } from "../../src/i18n/ar";
 import { tr } from "../../src/i18n/tr";
 import { FixtureApi } from "./fixtureApi";
@@ -56,7 +56,22 @@ const QUESTIONS: { item: string; kind: string; unknown?: boolean; tr: Side; ar: 
   },
 ];
 
-const VIEWS = (process.env.CARD_SHOT_VIEWS ?? "390x844,1080x1920,1920x1080,820x1180").split(",").map((v) => v.split("x").map(Number) as [number, number]);
+/** She shows (her clip or still painted) and the question itself (not the line before it) is read out whole, or 25 s passed. */
+async function settle(page: Page, question: string): Promise<void> {
+  await page
+    .waitForFunction(
+      (text) => {
+        const line = document.querySelector<HTMLElement>(".sg-say .sg-line");
+        return !!document.querySelector(".sg-viva :is(img, video).is-on") && !!line?.querySelector(".sg-sr")?.textContent?.includes(text) && line.querySelectorAll(".sg-w:not(.is-on)").length === 0;
+      },
+      question,
+      { timeout: 25_000 },
+    )
+    .catch(() => undefined);
+  await page.waitForTimeout(900);
+}
+
+const VIEWS = (process.env.CARD_SHOT_VIEWS ?? "390x844,1080x1920,1920x1080,820x1180,1366x768").split(",").map((v) => v.split("x").map(Number) as [number, number]);
 const TEXTS = (process.env.CARD_SHOT_TEXTS ?? "normal,larger").split(",");
 const ITEMS = process.env.CARD_SHOT_ITEMS?.split(",");
 
@@ -81,25 +96,49 @@ for (const q of QUESTIONS.filter((x) => !ITEMS || ITEMS.includes(x.item))) {
           await page.getByRole("button", { name: (lang === "ar" ? ar : tr).stage.ready }).click({ timeout: 60_000 });
           await expect(page.locator(".sg-opt img.sg-gl--obj").first()).toBeVisible({ timeout: 60_000 });
           await page.waitForFunction(() => [...document.querySelectorAll<HTMLImageElement>(".sg-opt img")].every((i) => i.complete && i.naturalWidth > 0));
-          await page.waitForTimeout(1400);
+          // a sign-off shot is taken once she shows and her question is read out whole (no half-grey title)
+          await settle(page, side.text);
           // one card chosen in a many-choice question, so the chosen state is in the shot
           if (q.kind === "multi_choice") await page.getByRole("button", { name: side.options[1]![1], exact: true }).click();
-          await page.waitForTimeout(400);
+          await page.waitForTimeout(500);
           mkdirSync(DIR!, { recursive: true });
           await page.screenshot({ path: `${DIR}/${name}.png`, animations: "disabled" });
-          const cards = await page.locator(".sg-grid .sg-opt").evaluateAll((els) =>
-            els.map((e) => {
-              const r = e.getBoundingClientRect();
+          const r = await page.evaluate(() => {
+            const sc = document.querySelector<HTMLElement>(".sg-scroll")!.getBoundingClientRect();
+            const more = document.querySelector(".sg-optwrap")!.hasAttribute("data-more");
+            const grid = document.querySelector<HTMLElement>(".sg-grid")!;
+            const cols = Number(grid.dataset.cols);
+            const all = [...grid.querySelectorAll<HTMLElement>(".sg-opt")];
+            const cards = all.map((e) => {
+              const b = e.getBoundingClientRect();
               const lb = e.querySelector<HTMLElement>(".sg-lb")!;
-              return { w: Math.round(r.width), h: Math.round(r.height), cut: lb.scrollHeight > lb.clientHeight + 1 || lb.scrollWidth > lb.clientWidth + 1 };
-            }),
-          );
-          expect(cards.length).toBe(side.options.length + (q.unknown ? 1 : 0));
-          for (const c of cards) {
-            expect({ w: c.w, h: c.h }, "one size").toEqual({ w: cards[0]!.w, h: cards[0]!.h });
+              const shown = b.top >= sc.top - 1 && b.bottom <= sc.bottom + 1 && b.bottom <= window.innerHeight;
+              const mid = document.elementFromPoint(b.left + b.width / 2, b.top + b.height * 0.75);
+              return { kb: e.classList.contains("sg-opt--kb"), w: Math.round(b.width), h: Math.round(b.height), cut: lb.scrollHeight > lb.clientHeight + 1 || lb.scrollWidth > lb.clientWidth + 1, shown, free: !shown || e.contains(mid) };
+            });
+            const avatar = !!document.querySelector(".sg-viva :is(img, video).is-on");
+            const unlit = document.querySelectorAll(".sg-say .sg-line .sg-w:not(.is-on)").length;
+            // her words whole above the cards: not capped to scroll, and the cards' top under them
+            const turn = document.querySelector<HTMLElement>(".sg-say__turn")!;
+            const words = turn.getBoundingClientRect();
+            const dock = document.querySelector<HTMLElement>(".sg-dock")!.getBoundingClientRect();
+            const sayWhole = turn.scrollHeight <= turn.clientHeight + 4 && (words.right <= dock.left || words.left >= dock.right || words.bottom <= sc.top + 1);
+            return { cards, cols, more, avatar, unlit, sayWhole, holes: (cols - (all.length % cols)) % cols };
+          });
+          const answers = r.cards.filter((c) => !c.kb);
+          expect(answers.length).toBe(side.options.length + (q.unknown ? 1 : 0));
+          for (const c of r.cards) {
+            expect({ w: c.w, h: c.h }, "one size").toEqual({ w: r.cards[0]!.w, h: r.cards[0]!.h });
             expect(c.cut, "name cut").toBe(false);
             expect(Math.min(c.w, c.h)).toBeGreaterThanOrEqual(48);
+            expect(c.free, "nothing lies over a shown card").toBe(true);
           }
+          // every card shows whole, or the grid says there are more (the fade and the chevron)
+          expect(r.cards.every((c) => c.shown) || r.more, "hidden cards without a sign").toBe(true);
+          expect(r.holes, "a hole in the last row").toBe(0);
+          expect(r.avatar, "she shows").toBe(true);
+          expect(r.unlit, "the question is read out whole").toBe(0);
+          expect(r.sayWhole, "her words whole, above the cards").toBe(true);
           await ctx.close();
         });
       }
@@ -107,8 +146,8 @@ for (const q of QUESTIONS.filter((x) => !ITEMS || ITEMS.includes(x.item))) {
   }
 }
 
-// The one size control in the summary sheet: "Yazı boyutu" with − and + and three stop dots; one step moves the
-// text and the pictures together (data-tz, data-iz on the stage).
+// The size controls on their own key in the top band ("Yazı boyutu"): the one size control (text and pictures
+// together) and the speech rate, each with its value; one step moves the text and the pictures (data-tz, data-iz).
 for (const lang of ["tr", "ar"] as const) {
   test(`size control ${lang}`, async ({ browser }) => {
     test.setTimeout(120_000);
@@ -123,16 +162,20 @@ for (const lang of ["tr", "ar"] as const) {
     const t = lang === "ar" ? ar : tr;
     await page.getByRole("button", { name: t.stage.ready }).click({ timeout: 60_000 });
     await expect(page.locator(".sg-opt img.sg-gl--obj").first()).toBeVisible({ timeout: 60_000 });
-    await page.locator(".sg-bar button[aria-expanded]").click();
-    const group = page.getByRole("group", { name: t.textSize.group });
+    await page.locator(".sg-sizekey button").click();
+    const group = page.locator(".sg-sheet").getByRole("group", { name: t.textSize.group });
     await expect(group).toBeVisible({ timeout: 10_000 });
     await group.getByRole("button", { name: t.textSize.label }).click();
     await expect(page.locator(".stg")).toHaveAttribute("data-tz", "1");
     await expect(page.locator(".stg")).toHaveAttribute("data-iz", "1");
-    await expect(group.locator(".sg-size__pips i[data-on]")).toHaveCount(2);
-    await page.waitForTimeout(600);
+    await expect(group.locator(".sg-size__steps i[data-on]")).toHaveCount(2);
+    await expect(page.locator(".sg-sheet").getByRole("group", { name: t.speechRate.group }).locator(".sg-size__value")).toHaveText(t.speechRate.names[2]!);
+    await page.waitForTimeout(700);
     mkdirSync(DIR!, { recursive: true });
     await page.screenshot({ path: `${DIR}/size-control-${lang}-390x844.png`, animations: "disabled" });
+    await page.getByRole("button", { name: t.stage.close }).click();
+    await page.waitForTimeout(900);
+    await page.screenshot({ path: `${DIR}/size-control-after-${lang}-390x844.png`, animations: "disabled" });
     await ctx.close();
   });
 }

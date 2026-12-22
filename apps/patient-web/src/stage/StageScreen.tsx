@@ -6,7 +6,7 @@ import type { ScreenProps } from "@/booth/types";
 import type { Presentation } from "@/lib/presentation";
 import type { Question } from "@/lib/schemas";
 import { configureSizes, stepTextLevel, useTextLevel } from "@/lib/textSize";
-import { configureSpeechRate, stepSpeechRate, useSpeechRate } from "@/lib/speechRate";
+import { RATE_STEPS, configureSpeechRate, getRateStops, stepSpeechRate, useSpeechRate } from "@/lib/speechRate";
 import { api } from "@/lib/api";
 import { useStt } from "@/hooks/useStt";
 import { usePublishPresence } from "@/components/presence";
@@ -30,7 +30,7 @@ import { sentFromField, type HeardDraft } from "./heardDraft";
 import { PARTICLE_GAP_MS, answerKind, minutesShown, reward, ringFill, type Gate, type Reward } from "./celebrate";
 import { Mascot } from "./Mascot";
 import { ReportLine } from "./ReportLine";
-import { HistoryBody, Journey, Sheet, SummaryBody, type Note } from "./Panels";
+import { HistoryBody, Journey, Sheet, SizeBody, SummaryBody, type Note } from "./Panels";
 import { NoteNotch } from "./Notch";
 import { SpeakerCard } from "./Voice";
 import { noteSound, useTabletTaps } from "./tablet";
@@ -58,7 +58,7 @@ const INTRO_BASE = -1000;
 /** She nods at the first settled item and then at most once every this many. */
 const NOD_EVERY = 3;
 
-type Sheets = "summary" | "history" | null;
+type Sheets = "summary" | "history" | "size" | null;
 interface DockSpec {
   kind: "cta" | "listen" | "yn" | "opts" | "type" | "card" | "keys" | "none";
   node: ReactNode;
@@ -764,18 +764,27 @@ export default function StageScreen({
         alt: cancel,
         node: (
           <>
-            {/* every answer one card of the grid, "I do not know" included; the keyboard and Devam below */}
-            <Options options={options} exclusive={exclusive} picked={picked} label={q.text_tr} onPick={pickOne} animate={presentation.stage.icon_animations} item={q.item_id} />
-            <div className="sg-row">
-              {kbKey(options.length + exclusive.length)}
-              {multi ? (
-                <Key kind="pri" grow n={options.length + exclusive.length + 1} disabled={a.picked.length === 0} onClick={() => tapAnswer(labels, () => void convo.submit(q, a.picked, labels, "typed"))}>
-                  {s.next}
-                </Key>
-              ) : voiceAllowed ? (
-                listening
-              ) : null}
-            </div>
+            {/* every answer one card of the grid, "I do not know" included; the keyboard fills a hole of the last
+                row, else it stands below with Devam (many-choice) or the listening bar */}
+            <Options
+              options={options}
+              exclusive={exclusive}
+              picked={picked}
+              label={q.text_tr}
+              onPick={pickOne}
+              animate={presentation.stage.icon_animations}
+              item={q.item_id}
+              typing={{ label: s.typeAnswer, onClick: () => openKb() }}
+              trailing={
+                multi ? (
+                  <Key kind="pri" grow n={options.length + exclusive.length + 1} disabled={a.picked.length === 0} onClick={() => tapAnswer(labels, () => void convo.submit(q, a.picked, labels, "typed"))}>
+                    {s.next}
+                  </Key>
+                ) : voiceAllowed ? (
+                  listening
+                ) : undefined
+              }
+            />
           </>
         ),
       };
@@ -934,12 +943,14 @@ export default function StageScreen({
                 picked={ask.picked}
                 label={q.text}
                 onPick={(o) => (ask.site.multiple ? dispatch({ type: "siteToggle", key: o.code }) : tapAnswer(o.label, () => void convo.answerSite(ask.site.ask, [o.code])))}
+                trailing={
+                  ask.site.multiple ? (
+                    <Key kind="pri" grow n={options.length} disabled={ask.picked.length === 0} onClick={() => tapAnswer(ask.picked.map(label).join(", "), () => void convo.answerSite(ask.site.ask, ask.picked))}>
+                      {t.siteAsk.done}
+                    </Key>
+                  ) : undefined
+                }
               />
-              {ask.site.multiple ? (
-                <Key kind="pri" n={options.length} disabled={ask.picked.length === 0} onClick={() => tapAnswer(ask.picked.map(label).join(", "), () => void convo.answerSite(ask.site.ask, ask.picked))}>
-                  {t.siteAsk.done}
-                </Key>
-              ) : null}
             </>
           ),
         };
@@ -947,6 +958,59 @@ export default function StageScreen({
     }
   }
   const dock = dockFor();
+
+  // The patient's own sizes (RB-68 round 10): ONE size control (the text and the answer pictures together) and
+  // the speech rate, each with its value shown: steps that grow toward +, the rate also by its signed name. They
+  // have a round key of their own in the top band ("Yazı boyutu") and stay in the summary sheet as well.
+  const stops = getRateStops();
+  const rateAt = Math.max(0, stops.indexOf(rate));
+  // the signed names belong to the five RB-31 rates; a stop between them (the booth's own step) shows its steps only
+  const named = RATE_STEPS.findIndex((x) => Math.abs(x - rate) < 0.005);
+  const rateName = named >= 0 ? (t.speechRate.names[named] ?? null) : null;
+  const steps = (total: number, at: number) => (
+    <span className="sg-size__steps" aria-hidden="true">
+      {Array.from({ length: total }, (_, n) => (
+        <i key={n} style={{ height: `${Math.round(38 + (62 * n) / Math.max(1, total - 1))}%` }} data-on={n <= at ? "" : undefined} />
+      ))}
+    </span>
+  );
+  const sizeTools = (
+    <>
+      {/* ONE size control: the text and the answer pictures together, three stops (textSize.ts; this session only).
+          The row names it with the signed "Yazı boyutu"; the stop names come later. */}
+      <div className="sg-row sg-size" role="group" aria-label={t.textSize.group} data-size="text" data-level={textLv}>
+        <Key kind="quiet" sq aria-label={t.textSize.smaller} disabled={textLv === 0} onClick={() => stepTextLevel(-1)}>
+          <Ico name="minus" />
+        </Key>
+        <span className="sg-live sg-grow sg-size__name">
+          <span>{t.textSize.group}</span>
+          {steps(3, textLv)}
+        </span>
+        <Key kind="quiet" sq aria-label={t.textSize.label} disabled={textLv === 2} onClick={() => stepTextLevel(1)}>
+          <Ico name="plus" />
+        </Key>
+      </div>
+      {speechAllowed ? (
+        <div className="sg-row sg-size" role="group" aria-label={t.speechRate.group} data-size="rate" data-level={rateAt}>
+          <Key kind="quiet" sq aria-label={t.speechRate.slower} disabled={rateAt === 0} onClick={() => stepSpeechRate(-1)}>
+            <Ico name="minus" />
+          </Key>
+          <span className="sg-live sg-grow sg-size__name">
+            <span>{t.speechRate.group}</span>
+            {steps(stops.length, rateAt)}
+            {rateName ? (
+              <span className="sg-size__value" role="status">
+                {rateName}
+              </span>
+            ) : null}
+          </span>
+          <Key kind="quiet" sq aria-label={t.speechRate.faster} disabled={rateAt === stops.length - 1} onClick={() => stepSpeechRate(1)}>
+            <Ico name="plus" />
+          </Key>
+        </div>
+      ) : null}
+    </>
+  );
 
   // ── what is on screen ──
   const line = shown?.line ?? null;
@@ -1054,6 +1118,11 @@ export default function StageScreen({
               <Ico name="history" />
             </button>
           </Glass>
+          <Glass lens={lens} className="sg-hist sg-sizekey">
+            <button type="button" aria-label={t.textSize.group} aria-expanded={sheet === "size"} onClick={() => setSheet((x) => (x === "size" ? null : "size"))}>
+              <Ico name="size" />
+            </button>
+          </Glass>
           {voiceAllowed ? (
             <Glass lens={lens} className="sg-hist sg-mic">
               <button type="button" aria-label={turn.muted ? s.micOn : s.micOff} aria-pressed={!turn.muted} onClick={() => send({ type: "mute", on: !turn.muted })}>
@@ -1109,37 +1178,7 @@ export default function StageScreen({
                 onClose={closeSheet}
                 tools={
                   <>
-                    {speechAllowed ? (
-                      <div className="sg-row" role="group" aria-label={t.speechRate.group}>
-                        <Key kind="quiet" sq aria-label={t.speechRate.slower} onClick={() => stepSpeechRate(-1)}>
-                          <Ico name="minus" />
-                        </Key>
-                        <span className="sg-live sg-grow" style={{ justifyContent: "center" }}>
-                          {t.speechRate.group}
-                        </span>
-                        <Key kind="quiet" sq aria-label={t.speechRate.faster} onClick={() => stepSpeechRate(1)}>
-                          <Ico name="plus" />
-                        </Key>
-                      </div>
-                    ) : null}
-                    {/* ONE size control: the text and the answer pictures together, three stops (textSize.ts; this
-                        session only). The row names it with the signed "Yazı boyutu"; the stop names come later. */}
-                    <div className="sg-row sg-size" role="group" aria-label={t.textSize.group} data-size="text" data-level={textLv}>
-                      <Key kind="quiet" sq aria-label={t.textSize.smaller} disabled={textLv === 0} onClick={() => stepTextLevel(-1)}>
-                        <Ico name="minus" />
-                      </Key>
-                      <span className="sg-live sg-grow sg-size__name">
-                        <span>{t.textSize.group}</span>
-                        <span className="sg-size__pips" aria-hidden="true">
-                          {[0, 1, 2].map((n) => (
-                            <i key={n} data-on={n <= textLv ? "" : undefined} />
-                          ))}
-                        </span>
-                      </span>
-                      <Key kind="quiet" sq aria-label={t.textSize.label} disabled={textLv === 2} onClick={() => stepTextLevel(1)}>
-                        <Ico name="plus" />
-                      </Key>
-                    </div>
+                    {sizeTools}
                     {state.can_finish_early ? (
                       <Key kind="quiet" disabled={busy} onClick={() => setTired(true)}>
                         {s.summary.tired}
@@ -1148,6 +1187,10 @@ export default function StageScreen({
                   </>
                 }
               />
+            ) : sheet === "size" ? (
+              <SizeBody title={t.textSize.group} onClose={closeSheet}>
+                {sizeTools}
+              </SizeBody>
             ) : sheet === "history" ? (
               <HistoryBody
                 turns={turnsHistory}

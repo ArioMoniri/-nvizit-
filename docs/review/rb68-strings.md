@@ -19,3 +19,15 @@ words; until they are signed the row keeps "Yazı boyutu".
 
 - `stage.text_size_default`: `normal` / `large` / `larger`, the stage's text size before the patient changes it.
 - `stage.icon_size_default`: the smallest picture size; the pictures follow the text above it.
+
+## Round 10: the size key in the top band, values shown (no new words)
+
+- The size controls have a round key of their own in the top band, next to the history key, named with the signed
+  "Yazı boyutu". It opens a small sheet with the two rows: "Yazı boyutu" (the text and the pictures together) and
+  "Konuşma hızı". The rows stay in the summary sheet as well.
+- Each row shows its value: steps that grow toward the + key (mirrored in Arabic, where + stands on the left), the
+  current ones in ink. The speech rate also names its stop with the signed RB-31 names ("Yavaş", "Sakin",
+  "Önerilen", "Hızlı", "Çok hızlı"). The text size has no stop names until the owner signs them.
+- The answer grid's keyboard card and key reuse the signed "Yazarak yanıtla" (`stage.typeAnswer`).
+- A card with no picture and no category shows the first letter of its signed name on a neutral disc; "Hiçbiri",
+  "Diğer" and "Bilmiyorum" keep their neutral marks, drawn on the same disc at the pictures' size.

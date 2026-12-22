@@ -185,6 +185,16 @@ export function SummaryBody({ sections, sub, fixFor, onFix, onClose, tools }: { 
   );
 }
 
+/** The patient's sizes on their own (RB-68 round 10): the size control and the speech rate, nothing else. */
+export function SizeBody({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+  return (
+    <div className="sg-sizebody">
+      <SheetHead title={title} onClose={onClose} />
+      <div className="sg-tools">{children}</div>
+    </div>
+  );
+}
+
 /**
  * The history: every answer in order, grouped by section; the question small (with the name of who asked it
  * from off screen, the colleague or Vela), the answer in the patient's words with a pencil. A tap reopens it.

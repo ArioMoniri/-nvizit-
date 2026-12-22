@@ -196,8 +196,11 @@ function standClear(rest: Spot, a: Anchors, viewport: { width: number; height: n
  * How tall the words may be (they scroll inside this): down to the nearest thing under them, and, when
  * the character stands under the words, leaving its head and shoulders room above the cover.
  */
+/** The height of her smallest whole figure, with its margins (she never stands behind a control). */
+export const figureReserve = (a: Anchors): number => Math.max(1.6 * MIN_SIZE * (a.shoulders - a.head), MIN_SIZE * (FOOT - a.head)) + 2 * MARGIN;
+
 export function captionRoom(top: number, below: number, under: Anchors | null, floor = 56): number {
   // Room for her smallest whole figure (she never stands behind a control).
-  const reserve = under ? Math.max(1.6 * MIN_SIZE * (under.shoulders - under.head), MIN_SIZE * (FOOT - under.head)) + 2 * MARGIN : 0;
+  const reserve = under ? figureReserve(under) : 0;
   return Math.max(floor, Math.round(below - top - reserve - 8));
 }
