@@ -74,6 +74,8 @@ EDITED: dict[str, tuple[str, str, str]] = {
     "ddx_abdominal_pain": ("y_abd_ddx_red_flag_unknown", "0.1.6", "0.1.7"),
 }
 RULES = frozenset(rule for rule, _, _ in EDITED.values())
+#: Pack revision 30 (decision 131, the dahiliye cough red flags; test_signoff_r30) bumped these again.
+LATER = {"dahiliye": "0.1.11", "common": "0.1.15", "gogus_hastaliklari": "0.1.10"}
 
 
 @pytest.fixture(scope="module")
@@ -106,7 +108,7 @@ def test_the_list_is_the_signed_one() -> None:
 def test_s2_each_rule_carries_the_shorter_staff_line(name: str) -> None:
     rule_id, _, version = EDITED[name]
     raw = _raw(name)
-    assert raw["version"] == version
+    assert raw["version"] == LATER.get(name, version)
     rules = [r for r in raw["yellow_rules"] if r["id"] == rule_id]
     assert len(rules) == 1
     rule = rules[0]
@@ -162,13 +164,13 @@ def test_l1_and_the_read_back_line_are_not_built() -> None:
 
 def test_signoff_records_revision_29(repo: PackRegistry) -> None:
     text = SIGNOFF.read_text(encoding="utf-8")
-    assert "**Signed (revision 29).**" in text
+    assert any(f"**Signed (revision {n}).**" in text for n in (29, 30))  # 30: the dahiliye cough red flags
     head = text.split("## Status", 1)[0]
     assert (
         "revision 29 (the told injury kept and the unanswered red flag staff line) by the clinician "
         "(role only), recorded by Vivax Teknoloji on the clinical owner's instruction" in head
     )
-    assert "2026-12-22 (revisions 28–29)" in head
+    assert any(f"2026-12-22 (revisions 28–{n})" in head for n in (29, 30))
     row = next(line for line in text.splitlines() if line.startswith("| 29 |"))
     assert "decision 130" in row and NOTE in row and "R29_TOLD_INJURY_KEPT" in row
     assert row.endswith(

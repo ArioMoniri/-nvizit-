@@ -1056,6 +1056,7 @@ def story_text(
     localized: LocalizedPack | None = None,
     told: Mapping[str, str] | None = None,
     lists: Mapping[str, Sequence[Mapping[str, Any]]] | None = None,
+    said: Mapping[str, str] | None = None,
 ) -> str:
     """The story brief from the summary rows (``item_id``, ``label_tr``, ``value_tr``, ``status``, in the
     summary's language) and the confirmed answers (their codes and numbers).
@@ -1064,7 +1065,10 @@ def story_text(
     stated, least of all as a negative. ``told`` (staff voice only): ``{item_id: shown value}`` of facts
     told but not confirmed, read last in one sentence marked as unconfirmed. ``lists``: ``{item_id:
     entries}`` recorded with a list answer (the API reads them from the vault); an answered medicine list
-    is then read entry by entry (:func:`medicine_entry_text`) instead of as the reply's text."""
+    is then read entry by entry (:func:`medicine_entry_text`) instead of as the reply's text. ``said`` (staff
+    voice only, sim review r30 T5): ``{item_id: words}`` of "Bilmiyorum" answers the patient gave words to (a
+    0-10 question answered "orta"): the item is not listed as not known, it is read with the signed "fact"
+    template and the words under the signed staff label ("Şikâyetin şiddeti: Hastanın sözleri: orta.")."""
     if voice not in TEMPLATES:
         raise ValueError(f"unknown voice {voice!r}")
     by_lang = TEMPLATES[voice]
@@ -1151,7 +1155,11 @@ def story_text(
         label = str(r["label_tr"])
         value = value_of(item_id)
         if r.get("status") == "unknown":
-            unknown.append(_lower_first(label, lang))
+            words_said = (said or {}).get(item_id) if voice == "staff" else None
+            if words_said:
+                step.sentences.append(say("fact", label=label, value=words_said))
+            else:
+                unknown.append(_lower_first(label, lang))
             continue
         rendered = _clause(str(r["value_tr"]))
         if item_id == "onset" or (item_id == "onset_amount" and "onset" not in answered):

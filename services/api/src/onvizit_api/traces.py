@@ -36,7 +36,7 @@ from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from onvizit_api import audit
-from onvizit_api.anonymise import PLACEHOLDERS, anonymise, fold_tr
+from onvizit_api.anonymise import PLACEHOLDERS, anonymise, fold_tr, mask_contacts
 from onvizit_api.canonical import sha256_hex, utcnow
 from onvizit_api.engine_adapter import department_code, triage_of
 from onvizit_api.models import ConversationTrace, ConversationTraceEvent, LineReport
@@ -87,8 +87,10 @@ def deidentify(text: str, identifiers: Iterable[str] = ()) -> str:
     """``text`` as a trace keeps it: the cross-border anonymiser (the patient's own identifiers, names,
     TC and other long numbers, phone numbers, e-mail and postal addresses, full dates), an identity
     number said in groups or digit by digit, and a third person's first name said in passing
-    (:func:`mask_names`); at most :data:`TEXT_MAX` characters."""
-    out = identity_number.mask(anonymise(text, identifiers), PLACEHOLDERS["id"])
+    (:func:`mask_names`); at most :data:`TEXT_MAX` characters. Sim review r30 (T2): the contact masking of the
+    stored text first (:func:`~onvizit_api.anonymise.mask_contacts`), so an e-mail address said aloud or
+    with spaces around "@" and a phone number said digit by digit or in number words are masked too."""
+    out = identity_number.mask(anonymise(mask_contacts(text), identifiers), PLACEHOLDERS["id"])
     return mask_names(out)[:TEXT_MAX]
 
 

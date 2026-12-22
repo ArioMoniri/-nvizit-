@@ -168,21 +168,26 @@ async def staff_summary(svc: BoothService, db: AsyncSession, loaded: Loaded) -> 
     engine without one gives its patient summary."""
     engine = svc.s.engine
     fn = getattr(engine, "staff_summary", None)
+    proxy = getattr(svc, "proxy_informant", None)
+    # Pack revision 18 (sign-off item 7): a relative's words are labelled as theirs.
+    note_label = RELATIVE_NOTE_LABEL_TR if callable(proxy) and await proxy(db, loaded) else NOTE_LABEL_TR
+    residues = await answer_residues(svc, db, loaded)
     if callable(fn):
         lists = await list_entries_by_item(svc, db, loaded)
+        said = verbal_said(svc, loaded, residues, note_label)
         try:
-            raw = fn(loaded.state, lists=lists)
-        except TypeError:  # an engine without list entries in its story brief
-            raw = fn(loaded.state)
+            raw = fn(loaded.state, lists=lists, said=said) if said else fn(loaded.state, lists=lists)
+        except TypeError:  # an engine without the words or the list entries in its story brief
+            try:
+                raw = fn(loaded.state, lists=lists)
+            except TypeError:
+                raw = fn(loaded.state)
     else:
         raw = engine.patient_summary(loaded.state)
     raw = to_plain(raw) or {}
     raw.pop("document_hash", None)
     out = await svc.s.vault.resolve_refs(db, raw)
     out.setdefault("sections", [])
-    proxy = getattr(svc, "proxy_informant", None)
-    # Pack revision 18 (sign-off item 7): a relative's words are labelled as theirs.
-    note_label = RELATIVE_NOTE_LABEL_TR if callable(proxy) and await proxy(db, loaded) else NOTE_LABEL_TR
     for section in out["sections"]:
         for item in section.get("items") or []:
             notes = [
@@ -194,7 +199,6 @@ async def staff_summary(svc: BoothService, db: AsyncSession, loaded: Loaded) -> 
                 # Staff see the words an edit kept as a note next to the coded value (round 3, M3).
                 item["note_tr"] = "; ".join(svc.display_text(loaded, n) for n in notes)
                 item["value_tr"] = f"{item.get('value_tr')} ({note_label}: {item['note_tr']})"
-    residues = await answer_residues(svc, db, loaded)
     for section in out["sections"]:
         for item in section.get("items") or []:
             # Sim review r23 m9: the rest of a reply the note already shows (the note in standard
@@ -219,6 +223,25 @@ async def staff_summary(svc: BoothService, db: AsyncSession, loaded: Loaded) -> 
                 # the neutral label stands in (doctor panel 1).
                 item["site_words_tr"] = said
                 item["value_tr"] = f"{item.get('value_tr')} ({note_label}: {said})"
+    return out
+
+
+def verbal_said(
+    svc: BoothService, loaded: Loaded, residues: Mapping[str, str], note_label: str = NOTE_LABEL_TR
+) -> dict[str, str]:
+    """Sim review r30 (T5): ``{item_id: "Hastanın sözleri: orta"}`` for each 0-10 item whose answer is the
+    "Bilmiyorum" a verbal severity word was recorded as (``verbal_shown``): the staff story brief reads it
+    with the patient's words, under the signed label, never among the things the patient does not know.
+    The words are the reply as said (standard spelling), else the signed option label of the word."""
+    shown = getattr(svc, "verbal_shown", None)
+    if not callable(shown):
+        return {}
+    out: dict[str, str] = {}
+    for item_id, code in shown(loaded).items():
+        words = residues.get(item_id)
+        words = svc.display_text(loaded, words) if words else svc.verbal_label(loaded, code, "tr")
+        if words:
+            out[item_id] = f"{note_label}: {str(words).strip().rstrip('.')}"
     return out
 
 

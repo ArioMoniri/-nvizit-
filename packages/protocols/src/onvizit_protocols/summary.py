@@ -310,6 +310,7 @@ def build_patient_summary(
     told_related: Mapping[str, Mapping[str, Any]] | None = None,
     voice: str = "patient",
     lists: Mapping[str, Sequence[Mapping[str, Any]]] | None = None,
+    said: Mapping[str, str] | None = None,
 ) -> dict[str, Any]:
     """PatientSummary shape from api.md, without ``clip_url`` and ``document_hash``.
 
@@ -328,7 +329,10 @@ def build_patient_summary(
     and signs (:func:`~onvizit_protocols.story.brief_text`, owner report 2026-12; told facts never in
     it); in ``staff`` the story brief (:func:`~onvizit_protocols.story.story_text`,
     (third person; told facts read last in one sentence marked unconfirmed). ``lists``: the entries recorded
-    with list answers (``{item_id: entries}``), read by the story brief only."""
+    with list answers (``{item_id: entries}``), read by the story brief only. ``said`` (staff voice, sim
+    review r30 T5): ``{item_id: "Hastanın sözleri: orta"}`` of "Bilmiyorum" answers a verbal word was said
+    to, read by the staff story brief in place of "does not know"
+    (:func:`~onvizit_protocols.story.story_text`)."""
     lang = localized.language if localized is not None else "tr"
     told_shown: dict[str, str] = {}
     told_text: dict[str, str] = {}
@@ -403,6 +407,7 @@ def build_patient_summary(
                 localized=localized,
                 told=told_shown,
                 lists=lists,
+                said=said,
             ),
             "triage": {
                 "level": level,
