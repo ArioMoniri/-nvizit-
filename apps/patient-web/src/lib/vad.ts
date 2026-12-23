@@ -110,10 +110,12 @@ function fft(re: Float64Array, im: Float64Array): void {
   }
 }
 
-/** What the spectrum of the last 64 ms looks like: its harmonic peaks and the lowest of them. */
+/** What the spectrum of the last 64 ms looks like: its peaks (frequency and share of the energy). */
 export interface Spectrum {
   peaks: number;
   lowestHz: number | null;
+  /** Every peak, low to high: its frequency (Hz, interpolated between bins) and its share of the band's energy. */
+  list: { hz: number; share: number }[];
 }
 
 /**
@@ -166,24 +168,51 @@ export class Tonality {
       p[k] = re[k]! * re[k]! + im[k]! * im[k]!;
       if (k >= lo && k <= hi) total += p[k]!;
     }
-    if (total <= 0) return { peaks: 0, lowestHz: null };
-    let peaks = 0;
-    let lowest: number | null = null;
+    if (total <= 0) return { peaks: 0, lowestHz: null, list: [] };
+    const list: { hz: number; share: number }[] = [];
     for (let k = lo; k <= hi; k++) {
       const v = p[k]!;
       if (!(v > p[k - 1]! && v >= p[k + 1]! && v >= p[k - 2]! && v >= p[k + 2]!)) continue;
       const e = p[k - 2]! + p[k - 1]! + v + p[k + 1]! + p[k + 2]!;
       if (e < PEAK_SHARE * total) continue;
-      peaks += 1;
-      if (lowest === null) lowest = k * hz;
+      // Parabolic interpolation on the log power: the peak's frequency between bins.
+      const a = Math.log(p[k - 1]! + 1e-30);
+      const b = Math.log(v + 1e-30);
+      const c = Math.log(p[k + 1]! + 1e-30);
+      const d = a - 2 * b + c;
+      const off = d < 0 ? (0.5 * (a - c)) / d : 0;
+      list.push({ hz: (k + Math.max(-0.5, Math.min(0.5, off))) * hz, share: e / total });
     }
-    return { peaks, lowestHz: lowest };
+    return { peaks: list.length, lowestHz: list[0]?.hz ?? null, list };
   }
 }
 
-/** Whether a spectrum has the shape of a voice (harmonics, lowest one in the voice's range). */
+/**
+ * Whether a spectrum has the shape of a voice: a harmonic series on one fundamental F0 in the voice's range
+ * (`minF0Hz`..`maxF0Hz`), with at least three of its first four harmonics present (a voice has every harmonic;
+ * a monitor's square-wave beep has only the odd ones, so its 2nd and 4th are missing, and a tone has one) and
+ * that series holding most of the peaks' energy (`HARMONIC_SHARE`; the mains hum on 50 Hz leaves half of its
+ * peaks off any series in the range). The fundamental itself may be weak or missing (a small loudspeaker or
+ * microphone), as long as the series is there.
+ */
+const HARMONIC_SHARE = 0.7;
 export function voiceShaped(sp: Spectrum, opt: Pick<VadOptions, "minPeaks" | "minF0Hz" | "maxF0Hz"> = VAD_DEFAULTS): boolean {
-  return sp.peaks >= opt.minPeaks && sp.lowestHz !== null && sp.lowestHz >= opt.minF0Hz && sp.lowestHz <= opt.maxF0Hz;
+  if (sp.list.length < opt.minPeaks) return false;
+  const all = sp.list.reduce((t, x) => t + x.share, 0);
+  const strong = [...sp.list].sort((x, y) => y.share - x.share).slice(0, 6);
+  const near = (hz: number, h: number, f0: number) => Math.abs(hz - h * f0) <= Math.max(24, 0.03 * h * f0);
+  for (const pk of strong) {
+    for (let h = 1; h <= 4; h++) {
+      const f0 = pk.hz / h;
+      if (f0 < opt.minF0Hz || f0 > opt.maxF0Hz) continue;
+      let first = 0;
+      for (let k = 1; k <= 4; k++) if (sp.list.some((x) => near(x.hz, k, f0))) first += 1;
+      if (first < 3) continue;
+      const on = sp.list.reduce((t, x) => (near(x.hz, Math.max(1, Math.round(x.hz / f0)), f0) ? t + x.share : t), 0);
+      if (on >= HARMONIC_SHARE * all) return true;
+    }
+  }
+  return false;
 }
 
 /** One stretch of speech, as the booth heard it (the same numbers as the server's `hearing` event). */
@@ -216,7 +245,7 @@ export class Vad {
   private readonly tonality: Tonality;
   /**
    * `rate`: the samples' rate (Hz), for the spectrum. A frame that is loud and low in zero crossings but has
-   * no voice's shape (a beep, a tone, an alarm, a hum) is not speech, and the floor follows it like the room.
+   * no voice's shape (a beep, a tone, an alarm, a hum) is not speech, and it does not lift the room's floor.
    */
   constructor(
     private readonly opt: VadOptions = VAD_DEFAULTS,
@@ -253,7 +282,9 @@ export class Vad {
       this.clipped += f.clipped;
       this.samples += frame.length;
     }
-    if (!voiced) {
+    // The floor is the room between sounds: a loud sound that is not a voice (a beep, an alarm) does not
+    // lift it, or a voice that starts over the room would no longer stand out of it.
+    if (!loudLow) {
       const rate = db < this.noiseDb ? 0.3 : 0.05;
       const floor = powerOf(this.noiseDb);
       this.noiseDb = dbOf(floor + rate * (f.power - floor));
