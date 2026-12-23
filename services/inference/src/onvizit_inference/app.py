@@ -19,12 +19,12 @@ import boto3
 import httpx
 from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException, Request, WebSocket
 from fastapi.responses import JSONResponse, Response
-from onvizit_obs import onnet
+from onvizit_obs import onnet, verifiers
 from onvizit_obs.endpoints import DELIBERATE_HEADER, EndpointTelemetry
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from pydantic import BaseModel, ConfigDict, Field
 
-from onvizit_inference import __version__, connections
+from onvizit_inference import __version__, connections, step_wiring
 from onvizit_inference.ahead import AheadMiddleware
 from onvizit_inference.config import Settings, load_settings
 from onvizit_inference.connections import Endpoints, PromptSync, endpoint_names
@@ -595,6 +595,7 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
     app.state.services = svc
     # Booth latency: a lane call the api makes ahead of the answer is background work, cancelled with it.
     app.add_middleware(AheadMiddleware)
+    step_wiring.install(app)  # traceparent in, a span per lane and call, spans back in onvizit-steps
 
     def callers(allowed: frozenset[str]) -> list[Any]:
         def check(
@@ -863,6 +864,10 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
                 )
             url = f"{settings.clip_url_prefix}{said['clip_sha256']}.mp3?v={said['fingerprint'][:16]}"
             return JSONResponse({"clip_url": url, "speaker": "vela"})
+        # The adapter that speaks is the one the settings name (an on-prem /tts once spoke the cloud's).
+        verifiers.adapter_matches(
+            settings.tts_adapter, getattr(svc.clips.tts, "name", "elevenlabs"), kind="tts"
+        )
         try:
             sha, _, fingerprint = await svc.clips.ensure_clip(req.text_tr, voice, req.language)
         except TtsError as exc:

@@ -1,0 +1,141 @@
+{
+ "name": "late_read_safe_error",
+ "expected_origin_step": "lane.extract",
+ "expected_check": "lane.output_schema",
+ "spans": [
+  {
+   "trace_id": "5a1e0000000000000000000000000004",
+   "span_id": "0000000000000005",
+   "parent_id": "0000000000000004",
+   "service": "inference",
+   "step": "adapter.model",
+   "started_at": 1766400000.04,
+   "duration_ms": 0.012,
+   "status": "ok",
+   "error_class": null,
+   "error_code": null,
+   "check": null,
+   "check_at": null,
+   "origin_step": null,
+   "origin": false,
+   "fingerprint": null,
+   "links": [],
+   "attrs": {
+    "endpoint": "model",
+    "checks": 1
+   }
+  },
+  {
+   "trace_id": "5a1e0000000000000000000000000004",
+   "span_id": "0000000000000004",
+   "parent_id": "0000000000000003",
+   "service": "inference",
+   "step": "lane.extract",
+   "started_at": 1766400000.03,
+   "duration_ms": 7.659,
+   "status": "ok",
+   "error_class": null,
+   "error_code": null,
+   "check": "lane.output_schema",
+   "check_at": 1766400000.05,
+   "origin_step": "lane.extract",
+   "origin": true,
+   "fingerprint": "f18841718388df89",
+   "links": [],
+   "attrs": {
+    "method": "POST",
+    "lane": "extraction"
+   }
+  },
+  {
+   "trace_id": "5a1e0000000000000000000000000004",
+   "span_id": "0000000000000003",
+   "parent_id": "0000000000000002",
+   "service": "api",
+   "step": "engine.extraction",
+   "started_at": 1766400000.02,
+   "duration_ms": 7.859,
+   "status": "ok",
+   "error_class": null,
+   "error_code": null,
+   "check": null,
+   "check_at": null,
+   "origin_step": null,
+   "origin": false,
+   "fingerprint": null,
+   "links": [],
+   "attrs": {
+    "endpoint": "inference",
+    "status_code": 200
+   }
+  },
+  {
+   "trace_id": "5a1e0000000000000000000000000004",
+   "span_id": "0000000000000006",
+   "parent_id": "0000000000000002",
+   "service": "api",
+   "step": "engine.merge",
+   "started_at": 1766400000.06,
+   "duration_ms": 0.124,
+   "status": "error",
+   "error_class": "RuntimeError",
+   "error_code": "invalid_transition",
+   "check": "extraction.fact_schema",
+   "check_at": 1766400000.07,
+   "origin_step": "engine.extraction",
+   "origin": false,
+   "fingerprint": "8b7e961cb40d68bb",
+   "links": [
+    "0000000000000004"
+   ],
+   "attrs": {
+    "event": "facts_extracted",
+    "reason": "invalid_value"
+   }
+  },
+  {
+   "trace_id": "5a1e0000000000000000000000000004",
+   "span_id": "0000000000000002",
+   "parent_id": "0000000000000001",
+   "service": "api",
+   "step": "engine.story",
+   "started_at": 1766400000.01,
+   "duration_ms": 8.025,
+   "status": "error",
+   "error_class": "RuntimeError",
+   "error_code": "invalid_transition",
+   "check": null,
+   "check_at": null,
+   "origin_step": null,
+   "origin": false,
+   "fingerprint": "1b9a1bb4d8d3ddae",
+   "links": [
+    "0000000000000006"
+   ],
+   "attrs": {
+    "outcome": "late_read"
+   }
+  },
+  {
+   "trace_id": "5a1e0000000000000000000000000004",
+   "span_id": "0000000000000001",
+   "parent_id": "00000000000000aa",
+   "service": "api",
+   "step": "api.route",
+   "started_at": 1766400000.0,
+   "duration_ms": 8.04,
+   "status": "ok",
+   "error_class": null,
+   "error_code": null,
+   "check": null,
+   "check_at": null,
+   "origin_step": null,
+   "origin": false,
+   "fingerprint": null,
+   "links": [],
+   "attrs": {
+    "method": "POST"
+   }
+  }
+ ]
+}

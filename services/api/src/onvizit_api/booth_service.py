@@ -188,6 +188,7 @@ from onvizit_api import (
     staff_view,
     static_speech,
     step_timing,
+    step_wiring,
     traces,
     voice_identity,
 )
@@ -530,22 +531,26 @@ class BoothService:
     async def append(self, db: AsyncSession, loaded: Loaded, type_: str, payload: dict[str, Any]) -> None:
         if type_ == "facts_extracted" and payload.get("facts"):
             payload = self._admitted_facts(loaded, payload)
-        event = await eventstore.append(db, loaded.session_id, type_, payload)
-        if loaded.events and event.seq != loaded.events[-1].seq + 1:
-            # Sim review r31 F1: a reply's late facts were added since this request read the log (under the
-            # lock :func:`eventstore.append` now holds): read it again, so the state is the log's.
-            loaded.events[:] = await eventstore.load(db, loaded.session_id)
-        else:
-            loaded.events.append(event)
-        rejected_before = len(get(loaded.state, "rejected_events") or [])
-        try:
-            loaded.state = self.replay(loaded.events)
-        except (ValueError, KeyError, TypeError) as exc:
-            logger.info("engine_rejected_event session_id=%s type=%s", loaded.session_id, type_)
-            raise conflict("invalid_transition") from exc
-        if len(get(loaded.state, "rejected_events") or []) > rejected_before:
-            logger.info("engine_rejected_event session_id=%s type=%s", loaded.session_id, type_)
-            raise conflict("invalid_transition")
+        with step_wiring.write_step(type_):
+            event = await eventstore.append(db, loaded.session_id, type_, payload)
+            if loaded.events and event.seq != loaded.events[-1].seq + 1:
+                # Sim review r31 F1: a reply's late facts were added since this request read the log (under
+                # the lock :func:`eventstore.append` now holds): read it again, so the state is the log's.
+                loaded.events[:] = await eventstore.load(db, loaded.session_id)
+            else:
+                loaded.events.append(event)
+            rejected_before = len(get(loaded.state, "rejected_events") or [])
+            try:
+                loaded.state = self.replay(loaded.events)
+            except (ValueError, KeyError, TypeError) as exc:
+                logger.info("engine_rejected_event session_id=%s type=%s", loaded.session_id, type_)
+                step_wiring.check_append(type_, payload, [{"reason": "replay_error"}])
+                raise conflict("invalid_transition") from exc
+            rejected = (get(loaded.state, "rejected_events") or [])[rejected_before:]
+            step_wiring.check_append(type_, payload, rejected)
+            if rejected:
+                logger.info("engine_rejected_event session_id=%s type=%s", loaded.session_id, type_)
+                raise conflict("invalid_transition")
 
     def _admitted_facts(self, loaded: Loaded, payload: dict[str, Any]) -> dict[str, Any]:
         """The ``facts_extracted`` payload without the facts the engine refuses one by one (site
@@ -603,12 +608,13 @@ class BoothService:
         message); ``default`` is returned and the booth goes on with the rules."""
         n = len(loaded.events)
         try:
-            if db is None:
-                result = fn(*args, **kw)
-                return await result if asyncio.iscoroutine(result) else result
-            async with db.begin_nested():
-                result = fn(*args, **kw)
-                return await result if asyncio.iscoroutine(result) else result
+            with step_wiring.optional_step(step):  # the step's error is recorded on its span
+                if db is None:
+                    result = fn(*args, **kw)
+                    return await result if asyncio.iscoroutine(result) else result
+                async with db.begin_nested():
+                    result = fn(*args, **kw)
+                    return await result if asyncio.iscoroutine(result) else result
         except Exception as exc:  # noqa: BLE001 - the optional step's failure is the point
             self._step_failed(loaded, step, exc)
             if db is not None:

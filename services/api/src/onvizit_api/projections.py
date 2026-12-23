@@ -7,10 +7,12 @@ from dataclasses import dataclass
 from datetime import timedelta
 from typing import Any
 
+from onvizit_obs import steps
 from sqlalchemy import delete, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from onvizit_api import step_wiring
 from onvizit_api.engine_adapter import EngineFacade, department_code, get, to_plain, triage_of
 from onvizit_api.eventstore import StoredEvent, load
 from onvizit_api.models import Event, SessionProjection
@@ -162,12 +164,14 @@ async def session_language(db: AsyncSession, session_id: uuid.UUID) -> str:
 
 
 async def upsert(db: AsyncSession, row: dict[str, Any]) -> None:
-    stmt = insert(SessionProjection).values(**row)
-    stmt = stmt.on_conflict_do_update(
-        index_elements=[SessionProjection.session_id],
-        set_={k: stmt.excluded[k] for k in row if k != "session_id"},
-    )
-    await db.execute(stmt)
+    with steps.step("engine.projection"):
+        step_wiring.check_projection(row)
+        stmt = insert(SessionProjection).values(**row)
+        stmt = stmt.on_conflict_do_update(
+            index_elements=[SessionProjection.session_id],
+            set_={k: stmt.excluded[k] for k in row if k != "session_id"},
+        )
+        await db.execute(stmt)
 
 
 async def project(

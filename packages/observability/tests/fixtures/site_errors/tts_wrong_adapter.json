@@ -1,0 +1,94 @@
+{
+ "name": "tts_wrong_adapter",
+ "expected_origin_step": "lane.tts",
+ "expected_check": "adapter.matches_config",
+ "spans": [
+  {
+   "trace_id": "5a1e0000000000000000000000000002",
+   "span_id": "0000000000000004",
+   "parent_id": "0000000000000003",
+   "service": "inference",
+   "step": "adapter.tts",
+   "started_at": 1766400000.04,
+   "duration_ms": 0.003,
+   "status": "ok",
+   "error_class": null,
+   "error_code": null,
+   "check": null,
+   "check_at": null,
+   "origin_step": null,
+   "origin": false,
+   "fingerprint": null,
+   "links": [],
+   "attrs": {
+    "endpoint": "elevenlabs"
+   }
+  },
+  {
+   "trace_id": "5a1e0000000000000000000000000002",
+   "span_id": "0000000000000003",
+   "parent_id": "0000000000000002",
+   "service": "inference",
+   "step": "lane.tts",
+   "started_at": 1766400000.02,
+   "duration_ms": 0.071,
+   "status": "ok",
+   "error_class": null,
+   "error_code": null,
+   "check": "adapter.matches_config",
+   "check_at": 1766400000.03,
+   "origin_step": "lane.tts",
+   "origin": true,
+   "fingerprint": "27eb0ee60fa46782",
+   "links": [],
+   "attrs": {
+    "method": "POST",
+    "adapter": "elevenlabs",
+    "configured": "http",
+    "endpoint": "tts"
+   }
+  },
+  {
+   "trace_id": "5a1e0000000000000000000000000002",
+   "span_id": "0000000000000002",
+   "parent_id": "0000000000000001",
+   "service": "api",
+   "step": "call.tts",
+   "started_at": 1766400000.01,
+   "duration_ms": 0.29,
+   "status": "ok",
+   "error_class": null,
+   "error_code": null,
+   "check": null,
+   "check_at": null,
+   "origin_step": null,
+   "origin": false,
+   "fingerprint": null,
+   "links": [],
+   "attrs": {
+    "endpoint": "inference"
+   }
+  },
+  {
+   "trace_id": "5a1e0000000000000000000000000002",
+   "span_id": "0000000000000001",
+   "parent_id": "00000000000000aa",
+   "service": "api",
+   "step": "api.route",
+   "started_at": 1766400000.0,
+   "duration_ms": 0.304,
+   "status": "ok",
+   "error_class": null,
+   "error_code": null,
+   "check": null,
+   "check_at": null,
+   "origin_step": null,
+   "origin": false,
+   "fingerprint": null,
+   "links": [],
+   "attrs": {
+    "method": "POST"
+   }
+  }
+ ]
+}

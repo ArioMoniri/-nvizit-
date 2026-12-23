@@ -13,6 +13,7 @@ import { readConsents } from "@/lib/consents";
 import { introSeen } from "@/lib/intro";
 import { ENDED_PARAM } from "@/lib/ended";
 import { lockHistory, resetBooth } from "@/lib/reset";
+import { setTraceScreen } from "@/lib/trace";
 import { LanguageSelect, Shell } from "@/components/Shell";
 import { Dialog } from "@/components/Dialog";
 import { Milestone } from "@/components/Milestone";
@@ -382,6 +383,7 @@ function SessionView({ booth, sessionId, onLanguage, known }: { booth: BoothCont
   }, [state, voiceAllowed, sessionId]);
 
   const screen = state?.screen;
+  useEffect(() => setTraceScreen(screen ?? "start"), [screen]);
   // Which view shows the session (`ui.mode`); the chat view wherever the setting cannot be read.
   const presentation = usePresentation(known);
   // The language is fixed when the session starts (no change-language endpoint).
