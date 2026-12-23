@@ -279,6 +279,9 @@ jobs:
       - run: uv sync --all-packages --locked
       - run: uv run --no-sync ruff check .
       - run: uv run --no-sync ruff format --check .
+      # Owner rule: the repository is public, so no model name is in a tracked file (hashed tokens only).
+      - name: no model names in tracked files
+        run: python3 scripts/ci/check_no_model_names.py
 
   import-linter:
     runs-on: ubuntu-24.04

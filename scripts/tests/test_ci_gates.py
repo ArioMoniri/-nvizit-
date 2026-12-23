@@ -117,11 +117,19 @@ def test_the_phi_canary_also_serves_the_inference_service(jobs: dict[str, Any]) 
     assert "tests/test_server_logs.py" in MAKEFILE.read_text(encoding="utf-8")
 
 
+def test_the_lint_job_refuses_model_names(jobs: dict[str, Any]) -> None:
+    job = jobs["ruff"]
+    assert _always_runs(job)
+    assert "scripts/ci/check_no_model_names.py" in _script(job)
+    assert (ROOT / "scripts" / "tests" / "test_no_model_names.py").is_file()
+
+
 def test_makefile_offers_the_same_gates_locally() -> None:
     text = MAKEFILE.read_text(encoding="utf-8")
     for target in ("phi-canary:", "guards:"):
         assert f"\n{target}" in text
     assert "scripts/ci/check_no_raw_form.py" in text
+    assert "scripts/ci/check_no_model_names.py" in text
     assert "tests/test_phi_canary.py" in text
     for target in ("dev-up", "infra-up", "config-check"):
         line = next(line for line in text.splitlines() if line.startswith(f"{target}:"))

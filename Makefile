@@ -65,13 +65,15 @@ gates: ## Repository gates that need no project dependencies
 	scripts/ci/no_placeholders.sh
 	scripts/ci/allowlist_shrinks.sh
 	python3 scripts/ci/check_no_raw_form.py
+	python3 scripts/ci/check_no_model_names.py
 	$(PYRUN) scripts/ci/check_egress.py
 	$(PYRUN) scripts/ci/check_metrics_catalog.py
 	$(PYRUN) scripts/ci/gen_slo_rules.py --check
 
 .PHONY: guards
-guards: ## Repository guards: raw form, property index, rebuild documents, access logs, CI wiring
+guards: ## Repository guards: raw form, model names, property index, rebuild documents, access logs, CI wiring
 	python3 scripts/ci/check_no_raw_form.py
+	python3 scripts/ci/check_no_model_names.py
 	uv run pytest -q -o addopts="" scripts/tests --ignore=scripts/tests/test_apply_wording_proposal.py
 
 # Needs a PostgreSQL 16 the tests may create databases on. ONVIZIT_TEST_PG_LOG names its server log when
