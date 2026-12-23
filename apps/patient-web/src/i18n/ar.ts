@@ -326,7 +326,8 @@ export const ar: Dict = {
       },
       research: {
         details: [
-          "تُحفظ نسخة من مقابلتكم لأغراض البحث على خادم المستشفى.",
+          // Owner decision 170 (2026-12-23): the reading data named, as decision 163 signed it in Turkish.
+          "تُحفظ نسخة من مقابلتكم، ومعلومات عن استخدامكم للشاشة مثل المدة التي تستغرقونها في قراءة النصوص، لأغراض البحث على خادم المستشفى.",
           "يُحذف من النص اسمكم ورقم هويتكم ورقم البروتوكول الخاص بكم.",
           "يُحفظ تسجيل صوتكم دون تغيير، بصوتكم أنتم.",
           "لا تُربط هذه النسخة بهويتكم، وتُحذف عند انتهاء المدة المحددة للبحث.",
@@ -335,13 +336,13 @@ export const ar: Dict = {
         consent: "أوافق على حفظ نسخة غير مرتبطة بهويتي لأغراض البحث.",
         passageConsentHint: "هذا اختياري. إنه نص يومي مدته نحو 30 ثانية يقرؤه الجميع. يُحفظ التسجيل بصوتكم أنتم، ولا يُربط بهويتكم، ويمكنكم سحبه بالرمز نفسه. إذا لم تقرؤوه فلن يؤثر ذلك على رعايتكم.",
         /**
-         * Pins the text shown today, signed in owner decision 149 (`researchTextSha256`, src/lib/consentText.ts). The
-         * decision-163 translation of the first line is an unconfirmed AI draft held in src/i18n/drafts163.ts and is
-         * not shown until it is signed.
+         * The research screen's text as signed (`researchTextSha256`, src/lib/consentText.ts): revision 163 of the
+         * research text, the reading data named; this translation signed in owner decision 170 on the AI-draft basis
+         * of decision 144 (native review pending).
          */
         revision: {
-          signoff: { role: "owner", at: "2026-12-22", decision: "149, 154", review: "ai_draft_native_review_pending" },
-          approved_sha256: "08a4156c564716808762a80496efac09df164e82502b9781a3edd3d41f31dcaf",
+          signoff: { role: "clinician", at: "2026-12-23", decision: "170", review: "ai_draft_native_review_pending" },
+          approved_sha256: "fa77e3682d8e29bbdb9e8fc02839d6caebf003b6b9d3a1977d634e73a70fe152",
         },
       },
     },

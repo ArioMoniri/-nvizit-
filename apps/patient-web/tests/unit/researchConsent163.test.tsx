@@ -3,7 +3,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { BoothContext } from "@/lib/schemas";
 import { DICTS, LANGS, type Dict } from "@/i18n";
-import { READING_DATA_DRAFTS, READING_DATA_SIGNED } from "@/i18n/drafts163";
+import { READING_DATA_BEFORE, READING_DATA_SIGNED } from "@/i18n/drafts163";
 import { tr } from "@/i18n/tr";
 import { researchApproved, researchRevision, researchTextSha256 } from "@/lib/consentText";
 import ctx from "../fixtures/context_session.json";
@@ -19,7 +19,7 @@ const booth = { ...BoothContext.parse({ ...(ctx as Record<string, unknown>), fea
 const sid = booth.session_id ?? "";
 
 const NEW_LINE = "Görüşmenizin bir kopyası ve metinleri okuma süreniz gibi ekran kullanım bilgileriniz araştırma için hastanenin sunucusunda saklanır.";
-const OLD_LINE = "Görüşmenizin bir kopyası araştırma için hastanenin sunucusunda saklanır.";
+const OLD_LINE = READING_DATA_BEFORE.tr;
 
 async function researchState() {
   const done = (await import("../fixtures/states/done.json")).default as Record<string, unknown>;
@@ -107,15 +107,24 @@ describe("research consent revision 163 (reading data named)", () => {
     }
   });
 
-  it("the en/ar/ru drafts are held back: not in any dictionary, the decision-149 line still shown", () => {
+  it("each language shows its signed line (decision 163 in Turkish, decision 170 in en/ar/ru)", async () => {
+    const SIGNED: Record<"en" | "ar" | "ru", string> = {
+      en: "A copy of your talk and information on how you use the screen, such as how long you take to read the texts, are kept for research on the hospital's server.",
+      ar: "تُحفظ نسخة من مقابلتكم، ومعلومات عن استخدامكم للشاشة مثل المدة التي تستغرقونها في قراءة النصوص، لأغراض البحث على خادم المستشفى.",
+      ru: "Для исследования на сервере больницы сохраняются копия Вашей беседы и сведения о том, как Вы пользуетесь экраном, например сколько времени Вы читаете тексты.",
+    };
+    for (const lang of LANGS) expect(READING_DATA_SIGNED[lang], lang).toBe(true);
     for (const lang of ["en", "ar", "ru"] as const) {
-      expect(READING_DATA_SIGNED[lang]).toBe(false);
       const t = DICTS[lang];
-      expect(t.legal.onprem.research.details[0]).toBe(READING_DATA_DRAFTS[lang].before);
-      expect(JSON.stringify(t)).not.toContain(READING_DATA_DRAFTS[lang].draft);
-      expect(JSON.stringify(t)).not.toContain("okuma süreniz");
-      expect(READING_DATA_DRAFTS[lang].review).toBe("ai_draft_unconfirmed");
+      const r = t.legal.onprem.research;
+      expect(r.details[0], lang).toBe(SIGNED[lang]);
+      expect(r.revision.signoff, lang).toEqual({ role: "clinician", at: "2026-12-23", decision: "170", review: "ai_draft_native_review_pending" });
+      expect(r.revision.approved_sha256, lang).toBe(await researchTextSha256("onprem", t));
+      expect(JSON.stringify(t)).not.toContain("okuma süreniz"); // never the Turkish
+      // The decision-149 line it showed before is refused now.
+      const old = { ...t, legal: { ...t.legal, onprem: { ...t.legal.onprem, research: { ...r, details: [READING_DATA_BEFORE[lang], ...r.details.slice(1)] } } } } as Dict;
+      expect(await researchApproved("onprem", old), lang).toBe(false);
     }
-    expect(READING_DATA_SIGNED.tr).toBe(true);
+    expect(tr.legal.onprem.research.details[0]).not.toBe(READING_DATA_BEFORE.tr);
   });
 });

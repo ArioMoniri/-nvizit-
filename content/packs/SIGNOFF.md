@@ -2369,7 +2369,7 @@ consent text version is `kvkk-aydinlatma-v2`. Changing any of these texts needs 
 `tests/unit/legal.test.tsx` checks every shown text against `LEGAL_FACTS`.
 
 
-## On-prem research consent: reading data named (owner decision 163, 2026-12-23)
+## On-prem research consent: reading data named (owner decisions 163 and 170, 2026-12-23)
 
 Signed by role (clinician) on 2026-12-23, owner decision 163 (sign-off list item 7): the first line of the on-prem
 research screen's "what is kept" (`legal.onprem.research.details[0]` in `apps/patient-web/src/i18n/tr.ts`) now names
@@ -2382,13 +2382,24 @@ Record: `legal.onprem.research.revision` with `signoff: {role: "clinician", at: 
 `approved_sha256`, the sha256 of exactly the research text shown (`researchText("onprem", tr)`), taken from
 `researchTextSha256` in `apps/patient-web/src/lib/consentText.ts`. The booth offers joining only while the text it
 shows hashes to `approved_sha256` (`researchApproved`), so the old text or an unsigned edit is refused. en/ar/ru:
-the translations are AI drafts (decision 144 basis; Arabic in the formal plural, Russian with "Вы") held in
-`apps/patient-web/src/i18n/drafts163.ts`, not shown until they are confirmed and signed; until then en/ar/ru keep
-the line signed in decision 149, pinned by their own `revision` (decision "149, 154"). The cloud variant is unchanged.
+signed by the owner as drafted in owner decision 170 (2026-12-23), on the AI-draft basis of decision 144 (Arabic in
+the formal plural, Russian with "Вы"; native review pending), and shown from each dictionary's
+`legal.onprem.research.details[0]`:
+
+- en: "A copy of your talk and information on how you use the screen, such as how long you take to read the texts, are kept for research on the hospital's server."
+- ar: "تُحفظ نسخة من مقابلتكم، ومعلومات عن استخدامكم للشاشة مثل المدة التي تستغرقونها في قراءة النصوص، لأغراض البحث على خادم المستشفى."
+- ru: "Для исследования на сервере больницы сохраняются копия Вашей беседы и сведения о том, как Вы пользуетесь экраном, например сколько времени Вы читаете тексты."
+
+Record: `revision.signoff: {role: "clinician", at: "2026-12-23", decision: "170", review:
+"ai_draft_native_review_pending"}` with each language's `approved_sha256`. The cloud variant is unchanged.
 
 | Text | sha256 |
 |---|---|
 | `researchText("onprem", tr)` (revision 163) | `c12dad3342b5618667ec65ea0079356e4c84d5175265b8e1cc7685a4dcca52c3` |
-| `researchText("onprem", en)` (decision 149) | `dee78d84be5630adb4a66249274c5af2ee2cf1f143387b2261138ce196cc03e0` |
-| `researchText("onprem", ar)` (decision 149) | `08a4156c564716808762a80496efac09df164e82502b9781a3edd3d41f31dcaf` |
-| `researchText("onprem", ru)` (decision 149) | `d11454c5d720a34778a2d6fb2c2a992bd1e07552a6a7203ff8918f20b30acc70` |
+| `researchText("onprem", en)` (decision 170) | `5e343617f8f03b8f20ab686a2c704b8981e36d71348f6e4fc02b39dac0ead346` |
+| `researchText("onprem", ar)` (decision 170) | `fa77e3682d8e29bbdb9e8fc02839d6caebf003b6b9d3a1977d634e73a70fe152` |
+| `researchText("onprem", ru)` (decision 170) | `6c46b336ebaf2c00114e8928b0334e396231e086bd4d7b0cf3a97f0fe0585b07` |
+
+Replaced (decision 149, now refused): en `dee78d84be5630adb4a66249274c5af2ee2cf1f143387b2261138ce196cc03e0`, ar
+`08a4156c564716808762a80496efac09df164e82502b9781a3edd3d41f31dcaf`, ru
+`d11454c5d720a34778a2d6fb2c2a992bd1e07552a6a7203ff8918f20b30acc70`.
