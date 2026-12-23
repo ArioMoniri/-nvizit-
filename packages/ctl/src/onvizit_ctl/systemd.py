@@ -13,7 +13,7 @@ import signal
 from collections.abc import Callable
 from pathlib import Path
 
-from onvizit_ctl import processes
+from onvizit_ctl import processes, resources
 from onvizit_ctl.config import Bootstrap
 
 TARGET = "onvizit.target"
@@ -34,6 +34,7 @@ def unit_name(process: str) -> str:
 def _service(
     spec: processes.ProcessSpec,
     *,
+    limit: resources.Limit,
     prefix: str,
     config_path: str,
     ctl: str,
@@ -63,6 +64,12 @@ def _service(
         "UMask=0077",
         "NoNewPrivileges=true",
     ]
+    # [limits.<process>]: enforced by the kernel here (under `onvizitctl run` the supervisor restarts a
+    # process over its memory and reports its CPU).
+    if limit.memory_mb:
+        lines += [f"MemoryHigh={limit.memory_mb * 9 // 10}M", f"MemoryMax={limit.memory_mb}M"]
+    if limit.cpu_percent:
+        lines.append(f"CPUQuota={limit.cpu_percent}%")
     if not user_units:
         # Root-managed units only: a user manager cannot set up these namespaces everywhere.
         lines += [
@@ -92,7 +99,10 @@ def _target(specs: tuple[processes.ProcessSpec, ...], *, user_units: bool) -> st
 def _units(cfg: Bootstrap, **fields: object) -> dict[str, str]:
     specs = processes.table(cfg)
     user_units = bool(fields["user_units"])
-    units = {unit_name(spec.name): _service(spec, **fields) for spec in specs}  # type: ignore[arg-type]
+    units = {
+        unit_name(spec.name): _service(spec, limit=cfg.limit(spec.name), **fields)  # type: ignore[arg-type]
+        for spec in specs
+    }
     units[TARGET] = _target(specs, user_units=user_units)
     return units
 

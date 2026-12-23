@@ -5,6 +5,10 @@ Standard library only. It starts the processes in order (a process waits until t
 on to the children and waits for them, keeps a pid file and a rotated log file per process, and writes
 its state to ``<run>/supervisor.json`` for ``onvizitctl status``.
 
+Resources (:mod:`onvizit_ctl.resources`): every child's process group is sampled every 10 s (resident
+memory, CPU use) for ``onvizitctl status`` and health; a child over its ``memory_mb`` for three samples
+in a row is restarted (``child_over_memory``), with the growing wait of a crash.
+
 ``onvizitctl restart <name>`` leaves a request in ``<run>/restart.request`` and sends SIGHUP; the named
 child is stopped and started again at once, and that is not counted as a crash.
 
@@ -26,6 +30,8 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import IO, Any
+
+from onvizit_ctl import resources
 
 PID_FILE = "onvizitctl.pid"
 STATE_FILE = "supervisor.json"
@@ -53,6 +59,10 @@ class Program:
     #: now), so a setting changed and followed by ``onvizitctl restart <name>`` reaches the new process;
     #: ``env`` is used when it fails or is not given.
     env_factory: Callable[[], Mapping[str, str]] | None = None
+    #: ``[limits.<name>]``: resident memory of the whole process group (restart above it) and CPU (100 =
+    #: one core; reported, not enforced here); 0 = none.
+    memory_mb: int = 0
+    cpu_percent: int = 0
 
 
 def backoff_delay(failures: int, initial: float, maximum: float) -> float:
@@ -122,6 +132,11 @@ class _Child:
     ready: bool = False
     asked: bool = False  # the stop in progress was requested (restart), not a crash
     asked_at: float = 0.0
+    rss_mb: int | None = None  # resources: the group's resident memory at the last sample
+    cpu_pct: int | None = None  # resources: its CPU use since the sample before
+    cpu_seen: resources.Usage | None = None
+    over_memory: int = 0  # samples in a row over memory_mb
+    restarting_for_memory: bool = False
     log: RotatingLog | None = None
     pump: threading.Thread | None = None
 
@@ -142,6 +157,7 @@ class Supervisor:
         log_max_bytes: int = 10 * 1024 * 1024,
         log_keep: int = 3,
         out: IO[str] | None = None,
+        sample_s: float = resources.SAMPLE_S,
     ) -> None:
         names = [p.name for p in programs]
         if len(set(names)) != len(names):
@@ -154,6 +170,7 @@ class Supervisor:
         self.grace, self.ready_timeout, self.poll = grace, ready_timeout, poll
         self.log_max_bytes, self.log_keep = log_max_bytes, log_keep
         self.out = out
+        self.sample_s, self._sampled_at = sample_s, 0.0
         self._children = {p.name: _Child(p) for p in self._ordered(programs)}
         self._stop = threading.Event()
         self._reload = threading.Event()
@@ -198,6 +215,10 @@ class Supervisor:
                         "ready": child.ready,
                         "restarts": child.restarts,
                         "last_exit": child.last_exit,
+                        "rss_mb": child.rss_mb if child.state == "running" else None,
+                        "cpu_percent": child.cpu_pct if child.state == "running" else None,
+                        "memory_limit_mb": child.program.memory_mb,
+                        "cpu_limit_percent": child.program.cpu_percent,
                     }
                     for name, child in self._children.items()
                 },
@@ -241,8 +262,33 @@ class Supervisor:
             raise AlreadyRunning(f"a supervisor is already running (pid {other})")
         _write_atomic(path, f"{os.getpid()}\n")
 
+    def _sample(self, now: float) -> None:
+        """Memory and CPU of each running child's group; a child over its memory limit long enough is
+        stopped, and its exit counts as a failure."""
+        if now - self._sampled_at < self.sample_s:
+            return
+        elapsed, self._sampled_at = now - self._sampled_at, now
+        running = {c.proc.pid: c for c in self._children.values() if c.state == "running" and c.proc}
+        found = resources.sample(set(running))
+        for pid, child in running.items():
+            usage = found.get(pid)
+            if usage is None:
+                continue
+            with self._lock:
+                if child.cpu_seen is not None:
+                    child.cpu_pct = resources.cpu_percent(child.cpu_seen, usage, elapsed)
+                child.cpu_seen, child.rss_mb = usage, usage.rss_mb
+            limit = child.program.memory_mb
+            child.over_memory = child.over_memory + 1 if limit and usage.rss_mb > limit else 0
+            if child.over_memory >= resources.OVER_SAMPLES and not child.asked:
+                self._say("child_over_memory", name=child.program.name, rss_mb=usage.rss_mb, limit_mb=limit)
+                child.over_memory, child.restarting_for_memory = 0, True
+                child.asked, child.asked_at = True, now  # SIGKILL after the grace if it does not leave
+                _signal_group(child.proc, child.program.stop_signal)  # type: ignore[arg-type]
+
     def _tick(self) -> None:
         now = time.monotonic()
+        self._sample(now)
         for child in self._children.values():
             if child.state == "running":
                 self._watch(child, now)
@@ -288,6 +334,8 @@ class Supervisor:
         with self._lock:
             child.proc, child.state, child.started_at = proc, "running", now
             child.ready = program.ready is None
+            child.cpu_seen = child.cpu_pct = child.rss_mb = None
+            child.over_memory = 0
             child.asked = False
         _write_atomic(self.run_dir / f"{program.name}.pid", f"{proc.pid}\n")
         child.pump = threading.Thread(target=self._pump, args=(proc, child.log), daemon=True)
@@ -317,6 +365,12 @@ class Supervisor:
                 _signal_group(child.proc, signal.SIGKILL)  # asked to restart and did not leave in time
             return
         self._reap(child)
+        if child.restarting_for_memory:  # stopped for its memory: a failure, with the growing wait
+            child.asked = child.restarting_for_memory = False
+            if now - child.started_at >= self.stable_after:
+                child.failures = 0
+            self._failed(child, now, exit_code=code, reason="over_memory")
+            return
         if child.asked:
             with self._lock:
                 child.state, child.waiting_since, child.asked = "waiting", now, False

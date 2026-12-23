@@ -80,7 +80,11 @@ variables they read today; this tool is the only place that turns the bootstrap 
 - gives each child only the rendered environment (plus `PATH`, `HOME`, the locale and `TZ`);
 - writes `var/run/<name>.pid`, `var/run/supervisor.json` and one owner-only log per process under
   `var/log`, rotated at 10 MB with three older files kept;
-- switches core dumps off for itself and every child.
+- switches core dumps off for itself and every child;
+- samples each child's process group every 10 s (resident memory, CPU) for `onvizitctl status` and the
+  health line `resources`, and restarts a child that stays over its `[limits.<name>] memory_mb` for 30 s
+  (`child_over_memory`, the growing wait of a crash). `cpu_percent` (100 = one core) is reported against;
+  without writable cgroups user space cannot cap CPU. Under systemd both become `MemoryMax=`/`CPUQuota=`.
 
 `onvizitctl status`, `stop` and `restart [process]` talk to it. `restart <process>` is what the settings
 store calls after a change that needs one (a new port, a new database address).

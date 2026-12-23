@@ -13,12 +13,12 @@ import re
 import stat
 import tomllib
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
-from . import media, sntp
+from . import media, resources, sntp
 
 PHASES = ("commissioning", "production")
 ENVS = ("test", "dev", "staging", "production")
@@ -79,6 +79,27 @@ class Listener:
     @property
     def url(self) -> str:
         return f"http://{self.host}:{self.port}"
+
+
+def _limits(table: Mapping[str, Any]) -> Mapping[str, resources.Limit]:
+    """``[limits.<process>]``: ``memory_mb`` (0-1048576) and ``cpu_percent`` (0-25600, 100 = one core) over
+    the defaults of :data:`onvizit_ctl.resources.DEFAULTS`; 0 = no limit."""
+    out: dict[str, resources.Limit] = {}
+    known = (*PROCESS_NAMES, "postgres")
+    for name, values in table.items():
+        if name not in known and not name.startswith("stub-"):
+            raise ConfigError(f"limits.{name}: not a process (one of {', '.join(known)}, or stub-<kind>)")
+        if not isinstance(values, Mapping) or set(values) - {"memory_mb", "cpu_percent"}:
+            raise ConfigError(f"limits.{name}: memory_mb and cpu_percent only")
+        base = resources.default(name)
+        fields = {}
+        for key, high in (("memory_mb", 1_048_576), ("cpu_percent", 25_600)):
+            value = values.get(key, getattr(base, key))
+            if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= high:
+                raise ConfigError(f"limits.{name}.{key}: a whole number from 0 to {high} (0 = none)")
+            fields[key] = value
+        out[name] = resources.Limit(**fields)
+    return out
 
 
 @dataclass(frozen=True)
@@ -162,6 +183,12 @@ class Bootstrap:
     allowed_hosts: tuple[str, ...] = ()
     #: The api's log levels (``[logging] levels``, logger=LEVEL pairs), set with ``onvizitctl log-level``.
     log_levels: str = "onvizit=INFO"
+    #: ``[limits.<process>]`` set in the file (the rest: :data:`onvizit_ctl.resources.DEFAULTS`).
+    limit_overrides: Mapping[str, resources.Limit] = field(default_factory=dict)
+
+    def limit(self, process: str) -> resources.Limit:
+        """The memory and CPU limits of one process: the file's, else the default."""
+        return self.limit_overrides.get(process) or resources.default(process)
 
     @property
     def commissioning(self) -> bool:
@@ -453,6 +480,7 @@ def load(path: Path | str) -> Bootstrap:
             _text(access, "public_admin_url", "access.public_admin_url", ""), "access.public_admin_url"
         ),
         bind=bind_address(_text(_table(doc, "gateway"), "bind", "gateway.bind", ALL_INTERFACES)),
+        limit_overrides=_limits(_table(doc, "limits")),
         booth_port=booth_port,
         admin_port=admin_port,
         api=api,
