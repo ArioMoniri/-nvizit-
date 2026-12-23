@@ -298,6 +298,20 @@ def check_clips(cfg: Bootstrap, timeout: float) -> Check:
     return _check("voice.clips", "ok", "served", **detail)
 
 
+def check_favicons(cfg: Bootstrap, timeout: float) -> Check:
+    """#444: do both gateways (booth and admin) answer ``/favicon.ico`` and ``/favicon.svg`` with 200, an
+    image type and a body? The pages also carry the orb inline, so a missing file is a warning only."""
+    detail: dict[str, Any] = {}
+    for panel, port in (("booth", cfg.booth_port), ("admin", cfg.admin_port)):
+        for name in ("favicon.ico", "favicon.svg"):
+            detail[f"{panel}_{name.replace('.', '_')}"] = _servable(
+                f"{cfg.scheme}://127.0.0.1:{port}/{name}", "image", timeout
+            )
+    if all(v == "ok" for v in detail.values()):
+        return _check("web.favicons", "ok", "served", required=False, **detail)
+    return _check("web.favicons", "warn", "favicon_not_served", required=False, **detail)
+
+
 def check_keys(cfg: Bootstrap) -> Check:
     problems = keys.check(cfg)
     if problems:
@@ -705,6 +719,7 @@ def collect(cfg: Bootstrap, *, database: bool = True, timeout: float = 3.0) -> d
     checks.append(_timed(partial(check_keys, cfg)))
     checks.append(_timed(partial(check_knowledge, cfg)))
     checks.append(_timed(partial(check_clips, cfg, timeout)))
+    checks.append(_timed(partial(check_favicons, cfg, timeout)))
     if secrets:
         checks.append(_timed(partial(check_content, cfg, secrets)))
     live = (
