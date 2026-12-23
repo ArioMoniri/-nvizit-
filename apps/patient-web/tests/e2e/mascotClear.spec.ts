@@ -1,6 +1,8 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, test, type Browser, type Page } from "@playwright/test";
+import { ar } from "../../src/i18n/ar";
+import { tr } from "../../src/i18n/tr";
 import { FixtureApi, type Lang, type Scenario } from "./fixtureApi";
 
 /**
@@ -186,7 +188,8 @@ for (const size of SIZES) {
       await expect(dock(page).locator(".sg-key").first()).toBeVisible({ timeout: 30_000 });
       await page.waitForTimeout(600);
       await check(page, k("department"));
-      await dock(page).locator(".sg-key--pri").first().click();
+      // Two equal answers when other departments exist (neither is the primary key): "yes, I came here".
+      await dock(page).getByRole("button", { name: (lang === "ar" ? ar : tr).chat.deptYes, exact: true }).click();
       // The open question: the typing tray.
       await expect(page.locator(".sg-field")).toBeVisible({ timeout: 60_000 });
       await page.locator(".sg-field").fill(lang === "ar" ? "ألم في صدري منذ يومين" : "İki gündür göğsümde baskı var");
