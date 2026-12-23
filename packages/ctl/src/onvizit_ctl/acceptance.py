@@ -9,9 +9,17 @@
 4. the pre-visit row of each interview is ``filled`` and passes the checks the admin panel runs
    (form JSON against its field map, page, red, story, ICD block, revision history);
 4b. every question line the interview was asked can be heard: its own clip (``clip_url`` answers 200 with
-   ``audio/*``), else live speech (``POST /api/v1/tts`` answers 200 and its clip is ``audio/*``). A booth
-   that would show a question silently fails here (``voice <label>``, ``no_audio:<item>``);
-4c. the speech round trip (``stt round-trip``, :mod:`onvizit_ctl.voice_check`): the pod's voice says a fixed
+   ``audio/*``), else live speech by Vela (``POST /api/v1/tts`` with ``speaker: vela`` answers 200, says
+   ``speaker: vela`` and its clip is ``audio/*``). A booth that would show a question silently fails here
+   (``voice <label>``, ``no_audio:<item>``), and so does one that would say a missing clip in another voice
+   than Vela's (``not_vela:<item>``);
+4c. the booth's characters (owner addendum 2026-12-22, items 6 and 7): every character the opening names
+   (the host's intro lines and Vela's own line, ``vela_intro``) has a visual or a voice-only badge: Viva her
+   figure (``mascot.enabled``), Vida her figure on video (the booth serves her still) or her card by voice,
+   Vela her sound-wave badge (``intro cast``, ``no_visual:<character>``); and an unscripted line (a fixed
+   sentence no clip was ever made of) resolves to Vela with playable audio from the on-prem voice
+   (``vela <label>``, ``not_vela:unscripted`` / ``no_audio:unscripted``);
+4d. the speech round trip (``stt round-trip``, :mod:`onvizit_ctl.voice_check`): the pod's voice says a fixed
    sentence, the booth's speech socket hears it back, at least half its words must return;
 5. optional (``--evals``): every model lane's eval set against ``evals/thresholds.yaml``
    (``onvizitctl eval``).
@@ -31,6 +39,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import ssl
 import subprocess
 import sys
@@ -172,22 +181,91 @@ def _playable(status: int, content_type: str) -> bool:
     return status in (200, 206) and content_type.split(";")[0].strip().startswith("audio/")
 
 
+def _said_by_vela(booth: Booth, text: str, name: str, hint: bool) -> str:
+    """ "ok" when ``text`` said live is Vela's and can be heard, else ``not_vela:<name>`` or
+    ``no_audio:<name>``. ``hint``: the booth asks for Vela by name (its line has no playable clip), as
+    the kiosk does."""
+    body: dict[str, Any] = {"text_tr": text, "language": "tr"} | ({"speaker": "vela"} if hint else {})
+    status, said = booth.call("POST", "/tts", body)
+    live = said.get("clip_url") if status == 200 and isinstance(said, dict) else None
+    if not (isinstance(live, str) and live and _playable(*booth.audio(live))):
+        return f"no_audio:{name}"
+    return "ok" if said.get("speaker") == "vela" else f"not_vela:{name}"
+
+
 def voice_code(booth: Booth, lines: list[dict[str, Any]]) -> str:
-    """ "ok" when every question line can be heard (its own clip, else live speech), else the first line
-    that cannot: ``no_audio:<item>`` (or ``no_questions``)."""
+    """ "ok" when every question line can be heard (its own clip, else live speech by Vela), else the first
+    line that cannot: ``no_audio:<item>`` or ``not_vela:<item>`` (or ``no_questions``)."""
     if not lines:
         return "no_questions"
     for q in lines[:VOICE_LINES]:
         clip = q.get("clip_url")
         if isinstance(clip, str) and clip and _playable(*booth.audio(clip)):
             continue
-        status, said = booth.call(
-            "POST", "/tts", {"text_tr": q.get("text_tr") or q.get("text") or "", "language": "tr"}
+        code = _said_by_vela(
+            booth, q.get("text_tr") or q.get("text") or "", str(q.get("item_id") or "?"), True
         )
-        live = said.get("clip_url") if status == 200 and isinstance(said, dict) else None
-        if not (isinstance(live, str) and live and _playable(*booth.audio(live))):
-            return f"no_audio:{q.get('item_id') or '?'}"
+        if code != "ok":
+            return code
     return "ok"
+
+
+#: A fixed sentence no clip is ever made of: the acceptance's own unscripted line (no patient data).
+UNSCRIPTED = "Kabul denetimi: bu cümlenin önceden hazırlanmış bir kaydı yoktur."
+
+
+def vela_code(booth: Booth) -> str:
+    """An unscripted line, said as the pod decides by itself (no speaker asked): Vela's, and heard."""
+    return _said_by_vela(booth, UNSCRIPTED, "unscripted", False)
+
+
+def _names(text: str, name: str) -> bool:
+    """``text`` names ``name`` as a word (the booth's rule, stage/cast.ts)."""
+    name = name.strip()
+    return (
+        bool(name) and re.search(rf"(?<![^\W_]){re.escape(name)}(?![^\W_])", text, re.IGNORECASE) is not None
+    )
+
+
+def cast_code(booth: Booth, presentation: Any, phrases: Any) -> str:
+    """ "ok" when every character the opening names has a visual or a voice-only badge, else
+    ``no_visual:<character>`` (or ``no_presentation``)."""
+    if not isinstance(presentation, dict):
+        return "no_presentation"
+    colleague = presentation.get("colleague") if isinstance(presentation.get("colleague"), dict) else {}
+    mode = str(colleague.get("mode") or "voice_only")
+    vela = presentation.get("vela") if isinstance(presentation.get("vela"), dict) else {}
+    mascot = presentation.get("mascot") if isinstance(presentation.get("mascot"), dict) else {}
+    host = presentation.get("host") if isinstance(presentation.get("host"), dict) else {}
+    names = {
+        "viva": "Viva",
+        "vida": str(colleague.get("name") or "").strip(),
+        "vela": str(vela.get("name") or "Vela").strip(),
+    }
+    lines = [str(x) for x in host.get("intro_lines") or [] if isinstance(x, str)]
+    told = phrases.get("phrases") if isinstance(phrases, dict) else None
+    own = told.get("vela_intro") if isinstance(told, dict) else None
+    if isinstance(own, str) and own.strip():
+        lines.append(own.replace("{name}", names["vela"]))
+    for who in ("viva", "vida", "vela"):
+        if not any(_names(line, names[who]) for line in lines):
+            continue
+        if who == "viva":
+            seen = mascot.get("enabled", True) is not False
+        elif who == "vida":
+            # On video her figure (the booth must serve her still); by voice her card; switched off, nothing.
+            seen = mode == "voice_only" or (
+                mode == "video" and _shown(*booth.audio("/stage/colleague.jpg"), "image/")
+            )
+        else:
+            seen = True  # Vela's sound-wave badge needs no media: it is drawn on the glass
+        if not seen:
+            return f"no_visual:{who}"
+    return "ok"
+
+
+def _shown(status: int, content_type: str, kind: str) -> bool:
+    return status in (200, 206) and content_type.split(";")[0].strip().startswith(kind)
 
 
 def interview(booth: Booth, tc: str, lines: list[dict[str, Any]] | None = None) -> tuple[str | None, str]:
@@ -311,6 +389,7 @@ def run(cfg: Bootstrap, identities: dict[str, dict[str, Any]], row_check: RowChe
         rows.append(Row(name, code == "ok", code))
     if not identities:
         rows.append(Row("interview", False, "no_identities"))
+    cast: str | None = None
     for label, who in identities.items():
         booth, lines = Booth(booth_url), []
         sid, code = interview(booth, str(who.get("tc") or ""), lines)
@@ -318,6 +397,16 @@ def run(cfg: Bootstrap, identities: dict[str, dict[str, Any]], row_check: RowChe
         if sid is not None:
             heard = voice_code(booth, lines)
             rows.append(Row(f"voice {label}", heard == "ok", heard))
+            vela = vela_code(booth)
+            rows.append(Row(f"vela {label}", vela == "ok", vela))
+            if cast is None:
+                # The phrases are read with a booth's cookie, as the kiosk reads them.
+                cast = cast_code(
+                    booth,
+                    booth.call("GET", "/booth/presentation")[1],
+                    booth.call("GET", "/booth/phrases?lang=tr")[1],
+                )
+                rows.append(Row("intro cast", cast == "ok", cast))
         if sid is not None and code == "done":
             ok, detail = row_check(sid)
             rows.append(Row(f"row {label}", ok, detail))

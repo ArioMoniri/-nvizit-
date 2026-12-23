@@ -49,10 +49,12 @@ export function useSpeech(enabled: boolean, lang: Lang, hold: boolean) {
 
   // Dynamic TTS, fetched as soon as a bubble is queued and cached per text; an aborted fetch (its turn
   // is over) is forgotten so a later turn can ask again.
-  const tts = useCallback((text: string, signal?: AbortSignal): Promise<string | null> => {
-    const hit = clips.current.get(text);
+  const tts = useCallback((text: string, signal?: AbortSignal, speaker?: "vela"): Promise<string | null> => {
+    // Vela's live line is kept apart from the same text asked of the api without a speaker.
+    const key = speaker ? `${speaker}\u0000${text}` : text;
+    const hit = clips.current.get(key);
     if (hit) return hit;
-    const p = api.tts(text, langRef.current, signal).then(
+    const p = api.tts(text, langRef.current, signal, speaker).then(
       (r) => {
         const who = r.speaker ?? "viva";
         voiceOf.current.set(text, who);
@@ -60,11 +62,11 @@ export function useSpeech(enabled: boolean, lang: Lang, hold: boolean) {
         return r.clip_url;
       },
       () => {
-        if (signal?.aborted) clips.current.delete(text);
+        if (signal?.aborted) clips.current.delete(key);
         return null;
       },
     );
-    clips.current.set(text, p);
+    clips.current.set(key, p);
     return p;
   }, []);
 
@@ -72,7 +74,7 @@ export function useSpeech(enabled: boolean, lang: Lang, hold: boolean) {
   useEffect(() => {
     if (audio.current) setVoiceElement(audio.current);
     const q = new SpeechQueue({
-      resolve: (item, signal) => tts(item.text, signal),
+      resolve: (item, signal) => tts(item.text, signal, item.speaker),
       play: (url, current) =>
         new Promise<boolean>((resolve) => {
           if (typeof Audio === "undefined") return resolve(false);
@@ -170,7 +172,7 @@ export function useSpeech(enabled: boolean, lang: Lang, hold: boolean) {
       if (!enabledRef.current || !q) return;
       byId.current.set(item.id, item);
       q.enqueue(item);
-      if (!item.clip && q.pending > 0) void tts(item.text, q.signal);
+      if (!item.clip && q.pending > 0) void tts(item.text, q.signal, item.speaker);
     },
     [tts],
   );
