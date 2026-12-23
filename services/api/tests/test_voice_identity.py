@@ -4,6 +4,7 @@ on-prem voice; each character's voice is pinned when the session starts."""
 
 from __future__ import annotations
 
+import hashlib
 import json
 import uuid
 from datetime import UTC, datetime
@@ -244,3 +245,152 @@ async def test_a_follow_prompt_with_a_clip_is_spoken_as_vivas_clip_without_ai_co
             r = await client.post(f"/api/v1/sessions/{sid}/tts", json={"text_tr": text})
             assert r.status_code == 200, r.text
             assert r.json() == {"clip_url": f"/api/v1/clips/{sha}.mp3", "speaker": "viva"}
+
+
+# --- owner decision 177: Vida asks the department's prepared follow-up questions --------------------------
+
+VIDA = {"speaker": "vida", "provider": "cloud", "voice_id": "v2", "settings_sha": "f2"}
+
+
+def test_who_asks_each_kind_of_signed_question():
+    from onvizit_protocols import PackRegistry
+
+    from onvizit_api.booth_service import BoothService
+
+    packs = Path(__file__).resolve().parents[3] / "content" / "packs"
+    fake = SimpleNamespace(s=SimpleNamespace(registry=PackRegistry.load(packs)))
+    ask = lambda dept, item, colleague=True: BoothService.asker(fake, dept, item, colleague)  # noqa: E731
+    assert ask("kardiyoloji", "cp_duration") == "vida"  # the department's own detail question
+    assert ask("kardiyoloji", "cp_rest_20min") == "viva"  # a red flag
+    assert ask("kardiyoloji", "palpitations") == "viva"  # a core (T1) question
+    assert ask("kardiyoloji", "onset") == "viva"  # a common pack's question
+    assert ask("kardiyoloji", "cp_duration", colleague=False) == "viva"  # no colleague here
+    assert ask("kardiyoloji", "not_an_item") == "viva"
+    assert ask(None, "cp_duration") == "viva"
+
+
+def test_vidas_question_is_his_with_his_own_clip_else_velas(tmp_path):
+    early = datetime(2026, 12, 1, tzinfo=UTC)
+    his, hers = "d" * 64, "a" * 64
+    svc = _svc(tmp_path, {hers: VIVA, his: VIDA}, {"c" * 64: ("on_prem", "n1", early)})
+    pin = voice_identity.build_pin(svc)
+    assert pin.vida == Voice("cloud", "f2", "v2")
+    # His own clip of exactly that text: Vida, with it.
+    assert voice_identity.line(svc, pin, his, "tr", intended="vida") == (
+        voice_identity.Line("vida", True),
+        f"/api/v1/clips/{his}.mp3",
+    )
+    # Only Viva's clip of the text (his not rendered yet): never in her voice, Vela says it live.
+    assert voice_identity.line(svc, pin, hers, "tr", intended="vida") == (
+        voice_identity.Line("vela", False),
+        None,
+    )
+    # No clip at all: Vela, live.
+    assert voice_identity.line(svc, pin, None, "tr", intended="vida") == (
+        voice_identity.Line("vela", False),
+        None,
+    )
+    # Viva's question with his clip: not hers either.
+    assert voice_identity.line(svc, pin, his, "tr", intended="viva")[0].speaker == "vela"
+
+
+async def test_the_cloud_product_has_no_colleague():
+    from onvizit_api.booth_service import BoothService
+
+    fake = SimpleNamespace(s=SimpleNamespace(settings=SimpleNamespace(deployment="cloud")))
+    assert await BoothService.colleague_on(fake, None, None) is False  # type: ignore[arg-type]
+
+
+def test_vidas_clips_have_their_own_key_and_vivas_clip_of_the_same_text_stays():
+    from onvizit_protocols.compiler import clip_sha256, normalise_clip_text, speaker_clip_sha256
+
+    text = "Ağrınız ne kadar sürüyor?"
+    spoken = normalise_clip_text(text, "tr")
+    assert speaker_clip_sha256(spoken, "tr", "viva") == clip_sha256(spoken, "tr")
+    assert speaker_clip_sha256(spoken, "tr", "vida") == hashlib.sha256(f"vida:{spoken}".encode()).hexdigest()
+    en = normalise_clip_text("How long does the pain last?", "en")
+    assert speaker_clip_sha256(en, "en", "vida") == hashlib.sha256(f"vida:en:{en}".encode()).hexdigest()
+    assert speaker_clip_sha256(spoken, "tr", "vida") != clip_sha256(spoken, "tr")
+
+
+@pytest.mark.parametrize("has_his, has_hers", [(True, True), (True, False), (False, True), (False, False)])
+def test_the_asker_picks_the_key_his_or_hers(tmp_path, has_his, has_hers):
+    """Owner decision 177 with the voice agent's keys: Vida's question looks up his own key (Vela says it
+    while it is missing); Viva's the usual key; a text asked by both keeps both clips."""
+    from onvizit_protocols.compiler import clip_sha256, normalise_clip_text, speaker_clip_sha256
+
+    from onvizit_api.booth_service import BoothService
+
+    text = "Ağrınız ne kadar sürüyor?"
+    spoken = normalise_clip_text(text, "tr")
+    his, hers = speaker_clip_sha256(spoken, "tr", "vida"), clip_sha256(spoken, "tr")
+    entries = ({his: VIDA} if has_his else {}) | ({hers: VIVA} if has_hers else {})
+    svc = _svc(tmp_path, entries or {"0" * 64: VIVA})
+    svc.clip_url_for = lambda sha, language: f"/api/v1/clips/{sha}.mp3" if sha in entries else None
+    pin = voice_identity.build_pin(svc)
+    q = {"text_tr": text, "language": "tr", "clip_sha256": hers}
+    asked = lambda asker: voice_identity.line(  # noqa: E731
+        svc, pin, *BoothService.clip_of(svc, q, "tr", asker), intended=asker
+    )
+    # Vida asks: his own key only.
+    line, url = asked("vida")
+    assert (line.speaker, url) == (("vida", f"/api/v1/clips/{his}.mp3") if has_his else ("vela", None))
+    # Viva asks (the cloud, colleague.mode off, or her own questions): her key, never his clip.
+    line, url = asked("viva")
+    assert (line.speaker, url) == (("viva", f"/api/v1/clips/{hers}.mp3") if has_hers else ("vela", None))
+
+
+# --- owner decision 183: Viva's live lines on the pod in her own female on-prem voice ---------------------
+
+
+async def test_on_the_pod_a_host_line_is_asked_as_hers_and_the_speech_service_says_who(
+    app_factory, staff_headers
+):
+    """The read-back and the host's other live lines are asked with no speaker named: the pod's speech
+    service says them in Viva's own on-prem voice where one is set (speaker viva: her mouth moves), else
+    Vela's; a line the booth names Vela's stays hers."""
+    app = app_factory(deployment="onprem", keycloak_admin_client_id="")
+    inference = app.state.test_inference
+    async with client_for(app) as client:
+        sid, _ = await to_questions(client, staff_headers, scopes=[HEALTH_DATA, AI_CROSS_BORDER])
+        inference.unnamed_speaker = "viva"  # her female on-prem voice is set
+        r = await client.post(f"/api/v1/sessions/{sid}/tts", json={"text_tr": "Anladım, teşekkürler."})
+        assert r.status_code == 200 and r.json()["speaker"] == "viva"
+        assert "speaker" not in inference.tts_requests[-1]
+        inference.unnamed_speaker = "vela"  # none set: the pod gives the line to Vela
+        r = await client.post(f"/api/v1/sessions/{sid}/tts", json={"text_tr": "Peki, teşekkür ederim."})
+        assert r.status_code == 200 and r.json()["speaker"] == "vela"
+        inference.unnamed_speaker = "viva"
+        r = await client.post(f"/api/v1/sessions/{sid}/tts", json={"text_tr": "Tamam.", "speaker": "vela"})
+        assert r.json()["speaker"] == "vela" and inference.tts_requests[-1]["speaker"] == "vela"
+
+
+VELA_CLOUD = {"speaker": "vela", "provider": "cloud", "voice_id": "v3", "settings_sha": "f3"}
+
+
+def test_velas_shipped_cloud_clip_is_played_on_the_cloud_only_under_her_own_key(tmp_path):
+    """Owner decision 181: Vela's cloud clips are hers, under her own key (Viva's clip of the text stays),
+    played on the cloud profile only; on the pod, and without one, her line is said live."""
+    from onvizit_protocols.compiler import clip_sha256, normalise_clip_text, speaker_clip_sha256
+
+    from onvizit_api.booth_service import BoothService
+
+    text = "Bu sorunuzun en doğru cevabını doktorunuz verecek; ben not ettim."
+    spoken = normalise_clip_text(text, "tr")
+    hers, vivas = speaker_clip_sha256(spoken, "tr", "vela"), clip_sha256(spoken, "tr")
+    svc = _svc(tmp_path, {hers: VELA_CLOUD, vivas: VIVA}, deployment="cloud")
+    assert voice_identity.build_pin(svc).vela == Voice("cloud", "f3", "v3")
+    loaded = SimpleNamespace(events=[])
+    # No collision: Viva's clip of the same text is still hers.
+    assert hers != vivas
+    assert voice_identity.line(svc, voice_identity.build_pin(svc), vivas, "tr")[0].speaker == "viva"
+    assert BoothService.vela_clip(svc, loaded, text, "tr") == f"/api/v1/clips/{hers}.mp3"
+    # A text she has no clip of: live.
+    assert BoothService.vela_clip(svc, loaded, "Şimdi sorumuza dönelim.", "tr") is None
+    # On the pod she is the on-prem live voice only (decision 103): her cloud clip is never played there.
+    pod = _svc(tmp_path, {hers: VELA_CLOUD, vivas: VIVA}, deployment="onprem")
+    assert voice_identity.build_pin(pod).vela.provider == "on_prem"
+    assert BoothService.vela_clip(pod, loaded, text, "tr") is None
+    # Without a manifest (the cloud test stack): never a guessed clip.
+    svc.s.settings.clips_manifest = ""
+    assert BoothService.vela_clip(svc, loaded, text, "tr") is None

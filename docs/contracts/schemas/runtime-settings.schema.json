@@ -397,6 +397,12 @@
       "maxLength": 64,
       "default": "default"
     },
+    "voices.viva.on_prem_voice": {
+      "type": "string",
+      "maxLength": 64,
+      "pattern": "^[^\\s{}<>]*$",
+      "default": ""
+    },
     "tts.format": {
       "enum": [
         "mp3",
@@ -862,7 +868,7 @@
         "voice_only",
         "off"
       ],
-      "default": "voice_only"
+      "default": "video"
     },
     "colleague.handover_line": {
       "type": "string",

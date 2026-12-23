@@ -9,8 +9,8 @@ media pack: ``onvizit-media-<clip manifest sha>.tar``, made by ``scripts/bundle/
     onvizit-media-<sha12>/line_videos.json      the video index the videos were checked against (with videos)
     onvizit-media-<sha12>/clips/<sha>.mp3       every clip of that manifest
     onvizit-media-<sha12>/mascot/lines/...      <text sha>.mp4 and the booth's index.json (with videos)
-    onvizit-media-<sha12>/mascot/mouth/...      <clip sha>.json, each clip's mouth envelope
-                                                 (services/inference voice/mouth.py), naming its audio
+    onvizit-media-<sha12>/mascot/mouth/...      <clip sha>.json, each clip's mouth envelope (with videos;
+                                                 services/inference voice/mouth.py), naming its audio
     onvizit-media-<sha12>/masters/clips|videos/ the original masters (owner decision 110), for every entry
                                                  whose manifest or index line names one:
                                                  "master": {"object_key": "<file name>", "sha256": "<hex>"}

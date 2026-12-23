@@ -58,8 +58,11 @@ def build_pin(svc: BoothService) -> Pin:
         cloud = [a for a in assets.values() if a[0] == "cloud"]
         viva = Voice("cloud", max(cloud, key=lambda a: a[2])[1]) if cloud else None
     on_prem = [a for a in assets.values() if a[0] == "on_prem"]
-    vela = Voice("on_prem", max(on_prem, key=lambda a: a[2])[1] if on_prem else "")
+    # Owner decision 181: on the cloud profile Vela's shipped cloud clips are hers (pinned like Viva's);
+    # on the pod she stays the on-prem live voice (decision 103).
     cloud_profile = getattr(svc.s.settings, "deployment", "cloud") == "cloud"
+    cloud_vela = _cloud_voice(entries, "vela") if cloud_profile else None
+    vela = cloud_vela or Voice("on_prem", max(on_prem, key=lambda a: a[2])[1] if on_prem else "")
     live = "viva" if cloud_profile and viva is not None else "vela"
     return Pin(viva=viva, vida=_cloud_voice(entries, "vida"), vela=vela, live=live)
 

@@ -87,6 +87,8 @@ class LiveSpeech:
         #: voice/characters.py): given the adapter and ``voice`` (``tts.voice``), the voice to ask for; raises
         #: ``VoiceSexError`` for a voice of the other sex, and the line is then shown as text.
         self.choose = choose
+        #: Owner decision 183: Viva's female on-prem voice for her live lines on the pod ("" : none).
+        self.viva_voice = ""
         self.fmt = fmt
         self.deadline_ms = deadline_ms
         self.max_lines_per_visit = max_lines_per_visit

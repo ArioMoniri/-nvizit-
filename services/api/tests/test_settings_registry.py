@@ -265,7 +265,8 @@ def test_an_address_is_audited_by_host_only():
 
 def test_host_and_colleague_keys_and_their_defaults():
     d = reg.defaults()
-    assert d["colleague.mode"] == "voice_only"
+    # Owner request 2026-12-23: video and voice for Viva and Vida (his figure only while he speaks).
+    assert d["colleague.mode"] == "video"
     assert reg.REGISTRY["colleague.mode"].schema["enum"] == ["video", "voice_only", "off"]
     assert d["voice.rate_default"] == 1.2
     assert d["mascot.clips_enabled"] is True
@@ -286,7 +287,7 @@ def test_presentation_resolves_the_colleague_in_the_intro():
     assert reg.presentation(reg.defaults())["host"]["intro_lines"][2].startswith("Bu da ekip arkadaşım Vida.")
     assert shown["host"]["intro_lines"] == values["host.intro_lines"][:2]
     assert shown["colleague"] == {
-        "mode": "voice_only",
+        "mode": "video",
         "name": "",
         "handover_line": values["colleague.handover_line"],
         "return_line": values["colleague.return_line"],
@@ -497,6 +498,18 @@ def test_each_character_has_a_voice_setting_that_names_its_sex():
         assert reg.REGISTRY[key].page == "Settings › Voice" and reg.REGISTRY[key].takes_effect == reg.LIVE
     # The defaults: Viva's voice is the female one; Vela's `tts.voice` ("default") has no known sex yet.
     assert [(k, c.code) for k, c in reg.voice_checks(values)] == [("tts.voice", "voice_sex_unknown")]
+
+
+def test_a_male_on_prem_voice_for_viva_is_refused():
+    """Owner decisions 164 and 183: Viva's on-prem voice on the pod is checked by her sex, like her cloud
+    voice: a voice the pod lists as male (``voices.on_prem_sexes``) is refused when it is saved."""
+    current = reg.defaults() | {"voices.on_prem_sexes": {"erkek-1": "male", "kadin-1": "female"}}
+    with pytest.raises(reg.SettingRefused) as refused:
+        reg.validate("voices.viva.on_prem_voice", "erkek-1", current=current)
+    assert (refused.value.code, refused.value.key) == ("out_of_bounds", "voices.viva.on_prem_voice")
+    assert refused.value.message_tr.startswith("Viva kadın bir karakter")
+    assert reg.validate("voices.viva.on_prem_voice", "kadin-1", current=current) == "kadin-1"
+    assert reg.validate("voices.viva.on_prem_voice", "", current=current) == ""
 
 
 def test_a_voice_of_the_other_sex_is_refused_with_its_reason():

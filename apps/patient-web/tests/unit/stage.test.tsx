@@ -358,11 +358,12 @@ describe("settings applied", () => {
   it("a clip that fails to load is reported and removed: the still stays, never a broken video", () => {
     const failed: string[] = [];
     const settings = { clips: true, penSound: true, penVolume: 0.15, rate: 1.2 };
-    render(<Mascot className="sg-viva" frame={frame(initialMascot, settings)} onFailed={(c) => failed.push(c)} />);
+    const writing = { ...initialMascot, want: "listening_notes" as const, playing: "listening_notes" as const };
+    render(<Mascot className="sg-viva" frame={frame(writing, settings)} onFailed={(c) => failed.push(c)} />);
     const video = document.querySelector("video")!;
-    expect(video).toHaveAttribute("src", "/stage/clips/idle.mp4");
+    expect(video).toHaveAttribute("src", "/stage/clips/notes.mp4");
     video.dispatchEvent(new Event("error"));
-    expect(failed).toEqual(["idle"]);
+    expect(failed).toEqual(["notes"]);
     return waitFor(() => {
       expect(document.querySelector("video")).toBeNull();
       expect(document.querySelector(".sg-viva img")).toHaveClass("is-on");

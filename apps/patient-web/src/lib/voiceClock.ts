@@ -36,10 +36,35 @@ export function voiceSounding(a: HTMLAudioElement | null = element): boolean {
   return !!a && !a.paused && !a.ended && a.currentTime > 0;
 }
 
+/** The voice should be playing but cannot go on (its data has not come): no mouth may move meanwhile. */
+export function voiceStalled(a: HTMLAudioElement | null = element): boolean {
+  return !!a && !a.paused && !a.ended && a.readyState < 3;
+}
+
+let level: (() => number) | null = null;
+/** Called by the speech hook: the live playback level (0..1) of the voice player, its analyser. */
+export function setVoiceLevel(f: (() => number) | null): void {
+  level = f;
+}
+/** The live playback level (0..1), 0 where there is no analyser. */
+export function voiceLevel(): number {
+  return level?.() ?? 0;
+}
+
 /** The lips may be this far (seconds) from the voice; beyond half of it they play a little faster or slower. */
 export const MAX_OFFSET_S = 0.08;
-/** Beyond this offset the video jumps to the voice's time instead. */
+/**
+ * Beyond this offset the video jumps to the voice's time instead (at most once per `SEEK_GAP_MS`). A jump
+ * stalls the decoder for a moment, so smaller offsets are taken up by pace: measured on a loaded kiosk, a jump
+ * at 80 ms made the lips fall behind again and again (p98 offset 304 ms against 19 ms).
+ */
 export const SEEK_OFFSET_S = 0.3;
+/** Beyond the resync offset (80 ms) the lips catch up faster (16 %): back within it in about half a second. */
+export const RESYNC_OFFSET_S = 0.08;
+const CATCH_UP = 0.16;
+const SEEK_GAP_MS = 400;
+/** A voice stalled this long: the line video is taken off (the idle face with a closed mouth shows instead). */
+export const HOLD_MS = 100;
 /** How much faster or slower the lips play while they catch up (8 %: not seen as a change of pace). */
 const NUDGE = 0.08;
 /** The line video must be ready to play within this time of the voice starting, else the generic loop plays. */
@@ -50,9 +75,15 @@ export const LATE_MS = 350;
  * the stop function. `onLate` is called once when the video cannot follow (its lips have not moved `LATE_MS`
  * after the voice started, or after a stall while the voice plays): the caller shows the generic speaking loop.
  */
-export function followVoice(video: HTMLVideoElement, voice: HTMLAudioElement, onLate: () => void): () => void {
+export function followVoice(video: HTMLVideoElement, voice: HTMLAudioElement, onLate: () => void, onHold?: (held: boolean) => void): () => void {
   let stopped = false;
   let late = false;
+  let seekedAt = -Infinity;
+  /** When the voice stalled (performance.now), and whether the line video has been taken off for it. */
+  let stallSince: number | null = null;
+  let held = false;
+  /** The voice has really started (its "playing" event) since it was last paused. */
+  let sounded = false;
   let lateTimer: number | null = null;
   let frameId: number | null = null;
   const giveUp = () => {
@@ -75,14 +106,18 @@ export function followVoice(video: HTMLVideoElement, voice: HTMLAudioElement, on
     const behind = voice.currentTime - video.currentTime;
     // A small offset is taken up by playing a little faster or slower (no seek: a seek can stall the decoder);
     // only a large one is jumped over. One correction at a time: a seek in flight is let finish.
-    if (!video.seeking && Math.abs(behind) > SEEK_OFFSET_S) {
+    const now = performance.now();
+    if (!video.seeking && Math.abs(behind) > SEEK_OFFSET_S && now - seekedAt >= SEEK_GAP_MS) {
+      seekedAt = now;
       try {
         video.currentTime = Math.min(voice.currentTime, Number.isFinite(video.duration) ? video.duration : voice.currentTime);
       } catch {
         // not seekable yet: the next frame tries again
       }
     }
-    const nudge = behind > MAX_OFFSET_S / 2 ? 1 + NUDGE : behind < -MAX_OFFSET_S / 2 ? 1 - NUDGE : 1;
+    const off = Math.abs(behind);
+    const step = off > RESYNC_OFFSET_S ? CATCH_UP : off > MAX_OFFSET_S / 2 ? NUDGE : 0;
+    const nudge = behind > 0 ? 1 + step : 1 - step;
     const rate = voice.playbackRate * nudge;
     if (Math.abs(video.playbackRate - rate) > 1e-6) video.playbackRate = rate;
   };
@@ -98,14 +133,64 @@ export function followVoice(video: HTMLVideoElement, voice: HTMLAudioElement, on
     void (video.play() as Promise<void> | undefined)?.catch(() => undefined);
     if (frameId === null) tick();
   };
+  /** The voice is asked to play: the lips are put on its time, still, until it is really heard. */
+  const prime = () => {
+    if (stopped || late) return;
+    const lips = keyOf(video.currentSrc || video.src);
+    const said = keyOf(voice.currentSrc || voice.src);
+    if (lips && said !== lips) return giveUp();
+    if (Math.abs(video.currentTime - voice.currentTime) > 0.01) {
+      try {
+        video.currentTime = voice.currentTime;
+      } catch {
+        // not seekable yet
+      }
+    }
+  };
+  const heard = () => {
+    sounded = true;
+    start();
+  };
   const tick = () => {
     frameId = null;
     if (stopped || late) return;
-    align();
+    // A stalled voice: the lips stop at once, and after HOLD_MS the line video is taken off (never a frozen
+    // open mouth); they go on from the voice's time when it plays again.
+    if (sounded && voiceStalled(voice)) {
+      stallSince ??= performance.now();
+      if (!video.paused) video.pause();
+      if (!held && performance.now() - stallSince >= HOLD_MS) {
+        held = true;
+        onHold?.(true);
+      }
+    } else {
+      // Back from a stall: the paused lips are put on the voice's time before they go on (a jump costs
+      // nothing while they stand still).
+      if (stallSince !== null && Math.abs(video.currentTime - voice.currentTime) > MAX_OFFSET_S / 2) {
+        try {
+          video.currentTime = voice.currentTime;
+        } catch {
+          // not seekable yet: pace takes it up
+        }
+      }
+      stallSince = null;
+      if (held) {
+        held = false;
+        onHold?.(false);
+      }
+      if (video.paused && voiceSounding(voice)) void (video.play() as Promise<void> | undefined)?.catch(() => undefined);
+      align();
+    }
     frameId = window.requestAnimationFrame(tick);
   };
   const pause = () => {
     if (stopped || late) return;
+    if (held) {
+      held = false;
+      onHold?.(false);
+    }
+    stallSince = null;
+    sounded = false;
     video.pause();
     if (frameId !== null) window.cancelAnimationFrame(frameId);
     frameId = null;
@@ -113,17 +198,17 @@ export function followVoice(video: HTMLVideoElement, voice: HTMLAudioElement, on
   const waiting = () => {
     if (voiceSounding(voice)) armLate();
   };
-  // The lips start when the voice is asked to play: until it sounds they may lead by the output latency, the
-  // direction of offset viewers tolerate best (ITU-R BT.1359: sound up to 125 ms after the picture); "playing"
-  // starts them again after a pause.
-  voice.addEventListener("play", start);
-  voice.addEventListener("playing", start);
+  // The lips start when the voice is really heard ("playing": its time moves), on its time; "play" (asked to
+  // play, still loading) only puts them on that time. A video started on "play" ran ahead of a voice that took
+  // longer than the resync offset to load, and was jumped back.
+  voice.addEventListener("play", prime);
+  voice.addEventListener("playing", heard);
   voice.addEventListener("pause", pause);
   voice.addEventListener("ended", pause);
   video.addEventListener("waiting", waiting);
   video.addEventListener("stalled", waiting);
   video.pause();
-  if (voiceSounding(voice)) start();
+  if (voiceSounding(voice)) heard();
   else if (video.currentTime !== 0) {
     try {
       video.currentTime = 0;
@@ -133,8 +218,8 @@ export function followVoice(video: HTMLVideoElement, voice: HTMLAudioElement, on
   }
   return () => {
     stopped = true;
-    voice.removeEventListener("play", start);
-    voice.removeEventListener("playing", start);
+    voice.removeEventListener("play", prime);
+    voice.removeEventListener("playing", heard);
     voice.removeEventListener("pause", pause);
     voice.removeEventListener("ended", pause);
     video.removeEventListener("waiting", waiting);

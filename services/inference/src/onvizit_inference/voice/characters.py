@@ -4,8 +4,9 @@ Viva (female) and Vida (male) speak cloud voices only; Vela speaks the on-prem t
 103). Both generators ask this for the voice of the character they render, and both refuse a voice the
 catalogue (``onvizit_protocols.voices``) knows to be of the other sex: the cloud provider gets the
 character's voice id (``voices.viva.cloud_voice_id``, ``voices.vida.cloud_voice_id``), the on-prem endpoint
-the character's voice name (``voices.vela.on_prem_voice``, else ``tts.voice``). The on-prem engine's API lists
-no sex, so the voices installed on a pod are named in ``voices.on_prem_sexes``.
+the character's voice name (``voices.vela.on_prem_voice``, else ``tts.voice``; Viva's own female on-prem
+voice for her live lines on the pod, ``voices.viva.on_prem_voice``, owner decision 183). The on-prem engine's
+API lists no sex, so the voices installed on a pod are named in ``voices.on_prem_sexes``.
 
 Until the admin panel sets a key, the voices are the ones this process was started with: Viva's cloud voice
 ``ONVIZIT_TTS_VOICE_ID``, Vela's ``tts.voice``, Vida none.
@@ -35,7 +36,8 @@ class CharacterVoices:
 
     @classmethod
     def from_settings(cls, settings: Settings) -> CharacterVoices:
-        return cls(cloud={"viva": settings.tts_voice_id}, on_prem_default=settings.tts_voice)
+        on_prem = {"viva": settings.tts_voice_viva} if settings.tts_voice_viva else {}
+        return cls(cloud={"viva": settings.tts_voice_id}, on_prem=on_prem, on_prem_default=settings.tts_voice)
 
     def catalogue(self) -> voices.Catalogue:
         return voices.catalogue().with_on_prem(self.on_prem_sexes)
@@ -51,6 +53,11 @@ class CharacterVoices:
         voice = self.on_prem.get(character) or (self.on_prem_default if default is None else default)
         return voices.choose_voice(character, "on_prem", voice, self.catalogue())
 
+    def viva_on_prem(self) -> str:
+        """Viva's own on-prem voice for her live lines on the pod (owner decision 183); "" when none is set
+        (her live lines are then Vela's). Raises :class:`voices.VoiceSexError` for a male voice."""
+        return voices.choose_voice("viva", "on_prem", self.on_prem.get("viva", ""), self.catalogue())
+
     def live_voice(self, adapter: Any, voice: str) -> str:
         """The voice of a live line (``LiveSpeech.choose``). Through the cloud provider live lines are Viva's
         (the cloud profile); through the on-prem endpoint they are Vela's (owner decision 103), whose voice
@@ -65,8 +72,10 @@ class CharacterVoices:
             key = f"voices.{character}.cloud_voice_id"
             if isinstance(values.get(key), str):
                 self.cloud[character] = values[key]
-        if isinstance(values.get("voices.vela.on_prem_voice"), str):
-            self.on_prem["vela"] = values["voices.vela.on_prem_voice"]
+        for character in ("viva", "vela"):
+            key = f"voices.{character}.on_prem_voice"
+            if isinstance(values.get(key), str):
+                self.on_prem[character] = values[key]
         if isinstance(values.get("tts.voice"), str) and values["tts.voice"]:
             self.on_prem_default = values["tts.voice"]
         if isinstance(values.get("voices.on_prem_sexes"), Mapping):
@@ -75,6 +84,7 @@ class CharacterVoices:
             ("viva", "cloud", self.cloud.get("viva", "")),
             ("vida", "cloud", self.cloud.get("vida", "")),
             ("vela", "on_prem", self.on_prem.get("vela") or self.on_prem_default),
+            ("viva", "on_prem", self.on_prem.get("viva", "")),
         ):
             found = voices.check_voice(character, provider, voice, self.catalogue())
             if found is not None and found.severity == "error":

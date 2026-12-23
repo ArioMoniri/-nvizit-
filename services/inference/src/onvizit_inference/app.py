@@ -6,6 +6,7 @@ import asyncio
 import base64
 import contextlib
 import hmac
+import json
 import logging
 import time
 import traceback
@@ -22,6 +23,7 @@ from fastapi.responses import JSONResponse, Response
 from onvizit_obs import onnet, verifiers
 from onvizit_obs.endpoints import DELIBERATE_HEADER, EndpointTelemetry
 from onvizit_obs.jobruns import JobRuns
+from onvizit_protocols.voices import VoiceSexError
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -33,6 +35,7 @@ from onvizit_inference.egress import EgressPolicy, guarded_client
 from onvizit_inference.gpu.controller import GpuController, GpuUnavailableError
 from onvizit_inference.gpu.lambda_api import LambdaCloud
 from onvizit_inference.gpu.state import StateStore
+from onvizit_inference.hashing import clip_key
 from onvizit_inference.icd_sync import IcdSync
 from onvizit_inference.ids import uuid7
 from onvizit_inference.lanes.common import LaneDeps, LaneOutcome
@@ -255,6 +258,8 @@ class Services:
     secrets: SecretSource | None = None
     #: The addresses set in the admin panel (what "Bağlantılar" says of an endpoint that is not called).
     endpoints: Endpoints | None = None
+    #: Each character's voice, by the character's sex (owner decisions 164, 183).
+    characters: CharacterVoices | None = None
 
 
 def _error(status: int, code: str, retryable: bool = False) -> JSONResponse:
@@ -378,6 +383,7 @@ def build_services(
     # object as the live speech (an on-prem pod never asks ElevenLabs), swapped with it from the panel.
     clips.set_adapter(live.adapter)
     clips.voice_of = lambda: live.voice
+    live.viva_voice = settings.tts_voice_viva
     voice_changer = ElevenLabsVoiceChanger(
         http, settings.elevenlabs_base_url, el_key, settings.voice_anonymise_timeout_s
     )
@@ -450,6 +456,7 @@ def build_services(
         telemetry=telemetry,
         secrets=secrets,
         endpoints=endpoints,
+        characters=characters,
     )
 
 
@@ -892,16 +899,83 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
             status = 503 if exc.code == "no_api_key" else 502
             return _error(status, f"elevenlabs_{exc.code}", retryable=status == 502)
 
+    shipped_manifest: dict[str, Any] | None = None
+
+    def shipped_speakers() -> dict[str, Any]:
+        """The pod's clip manifest (``ONVIZIT_CLIPS_MANIFEST``), read once: clip key -> entry."""
+        nonlocal shipped_manifest
+        if shipped_manifest is None:
+            try:
+                raw = json.loads(Path(settings.clips_manifest).read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                raw = {}
+            shipped_manifest = raw if isinstance(raw, dict) else {}
+        return shipped_manifest
+
+    async def shipped_clip(text: str, language: str, speaker: str = "viva") -> str | None:
+        """The key of a character's pre-rendered clip of this text, or None: Viva's under the usual key,
+        Vela's (owner decision 181) under her own (``clip_key(..., "vela")``). With the clip manifest named,
+        the clip must be listed there as that character's (decision 103: another speaker's is not hers)."""
+        try:
+            sha = clip_key(svc.clips.spoken_text(text, language), language, speaker)
+        except TtsError:
+            return None
+        shipped = getattr(svc.store, "shipped", None)
+        if shipped is None or not await shipped(sha):
+            return None
+        if settings.clips_manifest:
+            entry = shipped_speakers().get(sha)
+            if not isinstance(entry, dict) or entry.get("speaker", "viva") != speaker:
+                return None
+        return sha
+
+    async def shipped_viva(text: str, language: str) -> str | None:
+        return await shipped_clip(text, language, "viva")
+
     @app.post("/tts", dependencies=callers(TTS_CALLERS))
     async def tts(req: TtsRequest) -> JSONResponse:
         cfg = await svc.registry.lane("tts")
         voice = Voice.from_settings(settings, voice_id=cfg.voice_id or "", model_id=cfg.model or "")
         if req.language not in settings.booth_languages:
             return _error(422, "language_unavailable")
+        # On the pod, a line that names no speaker (or Viva) is Viva's where her pre-rendered clip of exactly
+        # this text is here (the release's or the media pack's clips, which carry no voice side file): Vela
+        # says only what has no clip.
+        if req.speaker in (None, "viva") and settings.deployment == "onprem":
+            shipped = await shipped_viva(req.text_tr, req.language)
+            if shipped is not None:
+                return JSONResponse(
+                    {"clip_url": f"{settings.clip_url_prefix}{shipped}.mp3", "speaker": "viva"}
+                )
+            # Owner decision 183: no clip of hers, but her own female on-prem voice is set: she says it live.
+            # A voice of the other sex is never used for her (decision 164): her line is then Vela's.
+            viva_voice = ""
+            if svc.characters is not None:
+                try:
+                    viva_voice = svc.characters.viva_on_prem()
+                except VoiceSexError as exc:
+                    log.warning("voice refused: %s", exc.check.message)
+                    if req.speaker == "viva":
+                        return _error(503, "viva_voice_unavailable")
+            if viva_voice and "on_prem" in catalogue_media().voice:
+                said = await catalogue_media().speak_on_prem(req.text_tr, req.language, "viva", viva_voice)
+                if said["status"] == "done":
+                    url = f"{settings.clip_url_prefix}{said['clip_sha256']}.mp3?v={said['fingerprint'][:16]}"
+                    return JSONResponse({"clip_url": url, "speaker": "viva"})
+                if req.speaker == "viva":
+                    return _error(503, "viva_voice_unavailable", retryable=True)
         speaker = req.speaker or (
             "vela" if settings.deployment == "onprem" and "on_prem" in catalogue_media().voice else "viva"
         )
         if speaker == "vela":
+            # Owner decision 181: on the cloud profile her own shipped cloud clip of the text, under her own
+            # key; on the pod she is the on-prem live voice only (decision 103), whatever clips there are.
+            if settings.deployment != "onprem":
+                hers = await shipped_clip(req.text_tr, req.language, "vela")
+                if hers is not None:
+                    return JSONResponse(
+                        {"clip_url": f"{settings.clip_url_prefix}{hers}.mp3", "speaker": "vela"}
+                    )
             said = await catalogue_media().speak_offscreen(req.text_tr, req.language)
             if said["status"] != "done":
                 unavailable = said["reason"] == "provider_unavailable"

@@ -83,6 +83,7 @@ def test_import_switches_the_clips_and_the_same_pack_again_changes_nothing(pod: 
     booth = config.render_env(pod, "gateway-booth", SECRETS)
     assert api["ONVIZIT_CLIPS_MANIFEST"] == str(pod.media / "clips-manifest.json")
     assert inference["ONVIZIT_CLIP_FS_ROOT"] == str(pod.media / "clips")
+    assert inference["ONVIZIT_CLIPS_MANIFEST"] == str(pod.media / "clips-manifest.json")
     assert booth["ONVIZIT_GATEWAY_MASCOT_DIR"] == str(pod.media / "mascot")
     assert inference["ONVIZIT_MEDIA_BOOTH_LINES_DIR"] == str(pod.media / "mascot" / "lines")
     assert cli._verify(pod).counts["clips"] == 2

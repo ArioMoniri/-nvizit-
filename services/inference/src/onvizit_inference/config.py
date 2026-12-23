@@ -233,6 +233,10 @@ class Settings:
     tts_strict_fields: bool = True  # [tts.strict_fields] audio_speech sends only the fields that were set
     tts_secondary_url: str = ""  # [tts.secondary_url] tried when ``tts.url`` fails; empty = none
     tts_voice: str = "default"  # [tts.voice] sent as ``voice``
+    #: Owner decision 183: Viva's own female voice of the on-prem text-to-speech
+    #: (``voices.viva.on_prem_voice``), for her live lines on the pod (the summary read-back, a host line with
+    #: no clip). Empty: none, and her live lines are Vela's there.
+    tts_voice_viva: str = ""
     tts_format: str = "mp3"  # [tts.format] mp3 | wav
     tts_timeout_ms: int = 4000  # [tts.timeout_ms]
     tts_live_deadline_ms: int = 2500  # [tts.live_deadline_ms]
@@ -270,6 +274,9 @@ class Settings:
     s3_endpoint_url: str = ""
     s3_region: str = "eu-central-1"
     clip_url_prefix: str = "/api/v1/clips/"
+    # The clip manifest the pod's shipped clips (release or media pack) were checked against: who speaks each
+    # (owner decision 103). Empty: not on a pod, or not told.
+    clips_manifest: str = ""
     # Clips rendered on demand (session text) are deleted after this many days; static clips never.
     session_clip_retention_days: int = 30
     clip_purge_interval_s: float = 3600.0
@@ -466,6 +473,7 @@ def load_settings() -> Settings:
         tts_strict_fields=_env_bool("ONVIZIT_TTS_STRICT_FIELDS", True),
         tts_secondary_url=_env("ONVIZIT_TTS_SECONDARY_URL"),
         tts_voice=_env("ONVIZIT_TTS_VOICE", "default"),
+        tts_voice_viva=_env("ONVIZIT_TTS_VOICE_VIVA"),
         tts_format=_env_choice("ONVIZIT_TTS_FORMAT", "mp3", ("mp3", "wav")),
         tts_timeout_ms=int(_env_bounded("ONVIZIT_TTS_TIMEOUT_MS", 4000, 500, 30000)),
         tts_live_deadline_ms=int(_env_bounded("ONVIZIT_TTS_LIVE_DEADLINE_MS", 2500, 300, 10000)),
@@ -491,6 +499,7 @@ def load_settings() -> Settings:
         s3_endpoint_url=_env("ONVIZIT_S3_ENDPOINT_URL"),
         s3_region=_env("ONVIZIT_S3_REGION", "eu-central-1"),
         clip_url_prefix=_env("ONVIZIT_CLIP_URL_PREFIX", "/api/v1/clips/"),
+        clips_manifest=_env("ONVIZIT_CLIPS_MANIFEST"),
         session_clip_retention_days=int(_env_bounded("ONVIZIT_SESSION_CLIP_RETENTION_DAYS", 30, 1, 3650)),
         clip_purge_interval_s=_env_bounded("ONVIZIT_CLIP_PURGE_INTERVAL_S", 3600.0, 60.0, 86400.0),
         job_state_dir=_env("ONVIZIT_JOB_STATE_DIR"),

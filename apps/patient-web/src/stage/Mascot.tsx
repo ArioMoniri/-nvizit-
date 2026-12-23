@@ -2,7 +2,8 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { followVoice, onVoiceElement, voiceElement } from "@/lib/voiceClock";
 import { LINE_VIDEO_BASE } from "./lineVideos";
-import { MANIFEST, penGate, type ClipInfo, type Frame } from "./mascot";
+import { MANIFEST, MOUTHS, penGate, type ClipInfo, type Frame } from "./mascot";
+import { MouthLayer } from "./MouthLayer";
 
 type Pitched = HTMLVideoElement & { webkitPreservesPitch?: boolean };
 
@@ -31,6 +32,7 @@ export function Mascot({
   onFailed,
   onLate,
   eyes,
+  onHeld,
 }: {
   frame: Frame;
   className: string;
@@ -41,8 +43,10 @@ export function Mascot({
   onEnded?: () => void;
   onWrapped?: () => void;
   onFailed?: (clip: string) => void;
-  /** A line video that could not follow its voice in time: the generic speaking loop plays this line. */
+  /** A line video that could not follow its voice in time: the voice-driven mouth says this line. */
   onLate?: (src: string) => void;
+  /** A line video's voice stalled (`on`: it is taken off meanwhile, no frozen mouth) or plays again. */
+  onHeld?: (src: string, on: boolean) => void;
 }) {
   // Every clip asked for so far keeps its element (preloaded, instant to return to).
   const [srcs, setSrcs] = useState<string[]>(() => [...new Set([...(frame.src ? [frame.src] : []), ...(frame.src ? preload : [])])]);
@@ -73,9 +77,9 @@ export function Mascot({
   const videos = useCallback((): [string, HTMLVideoElement][] => [...(host.current?.querySelectorAll<HTMLVideoElement>("video[data-src]") ?? [])].map((v) => [v.dataset.src ?? "", v]), []);
   const video = useCallback((src: string | null) => (src ? (videos().find(([s]) => s === src)?.[1] ?? null) : null), [videos]);
   const last = useRef(0);
-  const cb = useRef({ onEnded, onWrapped, onFailed, onLate });
+  const cb = useRef({ onEnded, onWrapped, onFailed, onLate, onHeld });
   useEffect(() => {
-    cb.current = { onEnded, onWrapped, onFailed, onLate };
+    cb.current = { onEnded, onWrapped, onFailed, onLate, onHeld };
   });
   /** Chromium refuses sound before a gesture: she then plays silently and the first touch gives the pen back. */
   const audible = useRef(true);
@@ -129,14 +133,20 @@ export function Mascot({
       const follow = () => {
         stop?.();
         const voice = voiceElement();
-        stop = voice ? followVoice(v, voice, () => cb.current.onLate?.(src)) : null;
+        stop = voice ? followVoice(v, voice, () => cb.current.onLate?.(src), (on) => cb.current.onHeld?.(src, on)) : null;
         if (!voice) void (v.play() as Promise<void> | undefined)?.catch(() => undefined);
       };
       follow();
       const off = onVoiceElement(follow);
+      // The voice is over: so is the line video, even if it is longer or was cut (never its last frame left
+      // standing with an open mouth): her rest pose, mouth closed, takes over.
+      const voice = voiceElement();
+      const over = () => frameRef.current.src === src && cb.current.onEnded?.();
+      voice?.addEventListener("ended", over);
       return () => {
         off();
         stop?.();
+        voice?.removeEventListener("ended", over);
       };
     }
     const started = v.play() as Promise<void> | undefined;
@@ -185,8 +195,14 @@ export function Mascot({
 
   // The still shows until a clip has painted; the clip painted last stays up while the next one loads.
   const still = !frame.src || painted === null || broken.includes(frame.src);
+  // Only over her rest pose (her still): never over another clip or another still.
+  const mouth = frame.mouth && frame.src === null ? MOUTHS[frame.mouth] : undefined;
+  // Her mouth's place follows the clip it is laid over; over her still it stays where the track's first frame is.
+  const mouthSrc = frame.src;
+  const mouthBase = useCallback(() => video(mouthSrc), [video, mouthSrc]);
+  const talks = !!frame.talking && (frame.src === null || (!still && painted === frame.src));
   return (
-    <div ref={host} className={`sg-actor ${className}`} aria-hidden="true" data-mascot={frame.state} data-eyes={eyes} data-clip={still && frame.src && broken.includes(frame.src) ? "still" : (frame.clip ?? "still")}>
+    <div ref={host} className={`sg-actor ${className}`} aria-hidden="true" data-rest={frame.src === null ? "" : undefined} data-mascot={frame.state} data-eyes={eyes} data-clip={still && frame.src && broken.includes(frame.src) ? "still" : (frame.clip ?? "still")}>
       {/* eslint-disable-next-line @next/next/no-img-element -- a bundled still, composited with the clips */}
       <img className={still ? "is-on" : ""} src={frame.still} alt="" draggable={false} />
       {frame.detail ? (
@@ -199,6 +215,7 @@ export function Mascot({
           style={{ left: `${frame.detail.box[0] * 100}%`, top: `${frame.detail.box[1] * 100}%`, width: `${frame.detail.box[2] * 100}%`, height: `${frame.detail.box[3] * 100}%` }}
         />
       ) : null}
+      {mouth ? <MouthLayer track={mouth} base={mouthBase} on={talks} /> : null}
       {srcs.map((src) => (
         <video
           key={src}

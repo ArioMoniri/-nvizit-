@@ -168,6 +168,9 @@ class InferenceDouble:
     tts_requests: list[dict[str, Any]] = field(default_factory=list)
     # Owner decision 103: the speakers whose voice cannot be reached right now (``viva``: the cloud voice).
     tts_down: set[str] = field(default_factory=set)
+    #: Who the speech service answers speaks a line asked with no speaker (the pod's choice: Viva's own
+    #: on-prem voice or Vela, owner decision 183); None: it names none, as the cloud service.
+    unnamed_speaker: str | None = None
     calls: list[tuple[str, dict[str, Any]]] = field(default_factory=list)
     headers: list[dict[str, str]] = field(default_factory=list)
     activity: list[int] = field(default_factory=list)
@@ -246,7 +249,10 @@ class InferenceDouble:
             if body.get("speaker", "viva") in self.tts_down:
                 return httpx.Response(503, json={"error": {"code": "voice_unavailable"}})
             sha = hashlib.sha256(body["text_tr"].encode()).hexdigest()
-            return httpx.Response(200, json={"clip_url": f"/api/v1/clips/{sha}.mp3?v=fp"})
+            said = body.get("speaker") or self.unnamed_speaker
+            return httpx.Response(
+                200, json={"clip_url": f"/api/v1/clips/{sha}.mp3?v=fp"} | ({"speaker": said} if said else {})
+            )
         if path == "/internal/models":  # which lanes are on (the ranker is off on the pod by design)
             self.models_calls += 1
             lanes = [

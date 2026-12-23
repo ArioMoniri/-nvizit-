@@ -1267,7 +1267,7 @@ as `{"text": …}` and reads the answer's `text`, `deidentified_text`, `deidenti
 ran). `POST /admin/v1/probe/deid` sends "Merhaba" and reports `detail.request.mode` and
 `detail.response.text_path`; calls are recorded under the API's endpoint `deid`.
 
-### 7.6 Who speaks a line (owner decisions 103, 104)
+### 7.6 Who speaks a line (owner decisions 103, 104, 177, 178)
 
 A character only ever speaks in her own voice. Viva (the host, on screen) and Vida (the colleague) speak only
 clips made with their own cloud voices, and Viva's lip-sync videos are played only with the Viva clip they were
@@ -1301,6 +1301,19 @@ speaks as Viva or Vida.
   → that character; else Vela, with her clip when it was made with her pinned voice, else live. Lines the
   model phrased (follow-ups, side replies, previous-context questions) are always Vela's unless a cloud clip of
   that exact text exists.
+- **Who asks a signed question** (owner decision 177, `onvizit_protocols.voices.asker`, the single rule;
+  `question.speaker`). Viva asks the main questions. Vida, after the hand-over line ("Meslektaşımın size bir
+  sorusu var."), asks the department's **prepared follow-up questions**: an item written in the department
+  pack itself (`CompiledPack.own_items`: not one of the common or differential packs it includes), in its
+  `details` section, of tier T2 or T3, and not a red flag. Every other signed question (red flags, T0 and T1,
+  the complaint, history, medicines and warning-sign sections, and every item of `common*` and `ddx_*`) is
+  Viva's. Vela asks only the questions the model writes on the spot (follow-ups, previous-context questions).
+  Vida's question is then resolved like any line: his own cloud clip of exactly that text (voice
+  `voices.vida.cloud_voice_id`, decision 176), under a key of its own so that Viva's clip of the same text
+  stays (`onvizit_protocols.compiler.speaker_clip_sha256`: sha256 of `"vida:"` + the usual data, i.e.
+  `sha256("vida:" + spoken)` in Turkish, `sha256("vida:<lang>:" + spoken)` otherwise) → Vida, his figure shown (`colleague.mode: video`) or his card
+  (`voice_only`) only while he speaks; otherwise Vela says it, voice only, until his clip is rendered. On the
+  cloud profile, and with `colleague.mode: off`, every signed question is Viva's.
 - **Dialogue lines** (owner decisions 105, 106) use the same rule (`voice_identity.session_line`): the side
   replies, the off-topic redirect and the check of an earlier yes are written for Vela (`source: side`,
   `dialogue.VELA_PHRASES`; never rendered as the host's cloud clips, and `verify_manifest.py` fails on a
@@ -1311,6 +1324,22 @@ speaks as Viva or Vida.
   text when there is one, else live speech by the pinned live speaker. When Viva's cloud voice fails
   mid-session the line goes to Vela (services/inference `POST /tts` with `speaker: vela`: the on-prem provider
   only, under a key of her own); when no voice answers, 503 and the text stays on screen.
+- **Viva's live voice on the pod** (owner decision 183): `voices.viva.on_prem_voice` names a female voice of
+  the on-prem text-to-speech. A host line with no clip of hers (the summary read-back, a live line of hers)
+  is asked of `POST /tts` with no speaker; on the pod the speech service answers with her shipped clip, else
+  her own on-prem voice (`speaker: viva`, a visit clip under its own key), else Vela; the api's session speech
+  takes the speaker the service names. Empty: those lines are Vela's, as before.
+- **Vela's cloud clips** (owner decision 181): her fixed lines (side replies, the off-topic redirect, the check
+  of an earlier yes, `vela_intro`) may ship as cloud clips in her own voice, under her own key
+  (`speaker_clip_sha256(spoken, lang, "vela")` = sha256(`"vela:"` + the usual data)), `speaker: vela`,
+  `provider: cloud`. They are played on the **cloud profile only** (the api's session speech and
+  services/inference `POST /tts` with `speaker: vela`); on the pod Vela stays the on-prem live voice
+  (decision 103) and her cloud clips are never played. `verify_manifest.py` refuses a cloud clip of hers
+  under the host's key of the text.
+- **Mouths.** A line said by Viva (or Vida) with no lip-sync video moves the mouth from the voice itself
+  (the clip's mouth envelope on the audio clock, `mascot/mouth/<clip sha>.json`, else decoded in the booth),
+  only while it sounds; "Dinle" on the summary (the read-back of the patient's story) does the same
+  (decision 178) when the read-back is Viva's; Vela's voice moves no mouth.
 - **The booth.** While Vela speaks: no lip-sync; Viva in the listening / note-taking pose, turned toward the
   off-screen voice; a caption chip "Vela soruyor" (signed phrase `offscreen_asks`, `{name} soruyor`) with the
   audio-wave icon; the text bubble is attributed to Vela. Child mode the same.
@@ -1384,6 +1413,7 @@ and the database connection are needed before the table can be read.
 | `tts.url` | string | `http(s)` URL, loopback or private address; empty = not set | `""` | Settings › Text to speech | live |
 | `tts.tls_pin_sha256` | string | empty, or the SHA-256 (64 hex chars) of the key to keep using once the certificate expires | `""` | Settings › Text to speech | live |
 | `tts.voice` | string | 1–64 chars, sent as `voice` | `"default"` | Settings › Text to speech | live |
+| `voices.viva.on_prem_voice` | string | an on-prem voice name, ≤ 64 chars, of a female voice (Viva is female); empty = none (her live lines are Vela's) | `""` | Settings › Voice | live |
 | `tts.format` | enum | one of `mp3`, `wav` | `"mp3"` | Settings › Text to speech | live |
 | `tts.timeout_ms` | integer | 500–30000 | `4000` | Settings › Text to speech | live |
 | `tts.live_deadline_ms` | integer | 300–10000 | `2500` | Settings › Text to speech | live |
@@ -1453,7 +1483,7 @@ and the database connection are needed before the table can be read.
 | `mascot.generator_url` | string | `http(s)` URL, loopback or private address; empty = not set | `""` | Settings › Features | live |
 | `host.intro_lines` | list | 1–6 lines of 1–400 chars; `{colleague_name}` is the only placeholder | `["Merhaba, hoş geldiniz! Ben Viva.", "Doktorunuz sizi çağırana kadar birlikte biraz sohbet edelim. Siz anlatın, ben not alayım; doktorunuz her şeyi baştan sormak zorunda kalmasın.", "Bu da ekip arkadaşım {colleague_name}. Arada onun da aklına bir soru gelirse araya girer, şaşırmayın. Hazırsanız başlayalım mı?"]` | Settings › Host and colleague | live |
 | `colleague.name` | string | ≤ 40 chars, no line break; empty = not named | `"Vida"` | Settings › Host and colleague | live |
-| `colleague.mode` | enum | one of `video`, `voice_only`, `off` | `"voice_only"` | Settings › Host and colleague | live |
+| `colleague.mode` | enum | one of `video`, `voice_only`, `off` | `"video"` | Settings › Host and colleague | live |
 | `colleague.handover_line` | string | 1–200 chars, one line | `"Meslektaşımın size bir sorusu var."` | Settings › Host and colleague | live |
 | `colleague.return_line` | string | 1–200 chars, one line | `"Teşekkürler, not aldım. Devam edelim."` | Settings › Host and colleague | live |
 | `mascot.clips_enabled` | boolean | true or false | `true` | Settings › Mascot and sound | live |
@@ -1529,8 +1559,8 @@ trace of each booth session for the admin panel's "Görüşme izleri" page; `tra
 is how long a trace is kept. Both are read live. The cloud profile has no runtime settings and keeps no traces.
 
 Host and colleague (owner decisions 40 to 45 and 53 to 54): `host.intro_lines` is what the host says when the
-window opens; `colleague.mode` is `voice_only` by default (`video` is an enhancement, `off` removes the
-colleague); `colleague.handover_line` and `colleague.return_line` are what the host says before and after a
+window opens; `colleague.mode` is `video` by default (the owner's "video and voice for Viva and Vida", decision 177: his
+figure on screen only while he speaks; `voice_only` shows his card instead, `off` removes the colleague); `colleague.handover_line` and `colleague.return_line` are what the host says before and after a
 question the colleague asks. While `colleague.name` is empty or the mode is `off`, an intro line that carries
 `{colleague_name}` is left out. `mascot.clips_enabled` switches the pre-rendered clips, `pen_sound.enabled` and
 `pen_sound.volume` the writing sound (low by default). The booth reads these, with the `voice.*` keys, from
@@ -1692,6 +1722,7 @@ Defaults as one document (what `GET /admin/v1/settings` returns under `values` o
   "tts.url": "",
   "tts.tls_pin_sha256": "",
   "tts.voice": "default",
+  "voices.viva.on_prem_voice": "",
   "tts.format": "mp3",
   "tts.timeout_ms": 4000,
   "tts.live_deadline_ms": 2500,
@@ -1765,7 +1796,7 @@ Defaults as one document (what `GET /admin/v1/settings` returns under `values` o
     "Bu da ekip arkadaşım {colleague_name}. Arada onun da aklına bir soru gelirse araya girer, şaşırmayın. Hazırsanız başlayalım mı?"
   ],
   "colleague.name": "Vida",
-  "colleague.mode": "voice_only",
+  "colleague.mode": "video",
   "colleague.handover_line": "Meslektaşımın size bir sorusu var.",
   "colleague.return_line": "Teşekkürler, not aldım. Devam edelim.",
   "mascot.clips_enabled": true,

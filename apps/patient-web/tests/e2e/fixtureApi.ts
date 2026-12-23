@@ -88,6 +88,11 @@ export interface Scenario {
   localise?: "head" | "body" | "abdomen" | "hand" | "foot" | "leg" | "arm" | "neck" | "lower_back" | "face" | "upper_back" | "chest" | "all" | "handsigned" | "allsigned";
   /** The follow-up has Vida's cached clip (default); false: no clip, so Vela asks it. */
   followupClip?: boolean;
+  /**
+   * Owner decision 177: the question at this state is one of the department's prepared follow-up questions,
+   * asked by Vida (`question.speaker: vida`) with his own clip of it.
+   */
+  vidaAt?: StateName;
 }
 
 /** The settings registry's defaults as the presentation endpoint serves them, with the stage view on. */
@@ -100,7 +105,7 @@ export const STAGE_PRESENTATION: Json = {
       "Bu da ekip arkadaşım Vida. Arada onun da aklına bir soru gelirse araya girer, şaşırmayın. Hazırsanız başlayalım mı?",
     ],
   },
-  colleague: { mode: "voice_only", name: "Vida", handover_line: "Meslektaşımın size bir sorusu var.", return_line: "Teşekkürler, not aldım. Devam edelim." },
+  colleague: { mode: "video", name: "Vida", handover_line: "Meslektaşımın size bir sorusu var.", return_line: "Teşekkürler, not aldım. Devam edelim." },
   voice: { rate_default: 1.2, rate_min: 0.8, rate_max: 1.6, rate_step: 0.1, barge_in: true, confirm_heard: true, answer_max_s: 20 },
   mascot: { enabled: true, clips_enabled: true },
   pen_sound: { enabled: true, volume: 0.15 },
@@ -345,6 +350,7 @@ export class FixtureApi {
       // scenario asks for a follow-up without it (then Vela asks it).
       if (s.question && this.scenario.followupClip !== false) s.question = { ...(s.question as Json), clip_url: "/api/v1/clips/vida-followup.mp3" };
     }
+    if (this.scenario.vidaAt === this.current && s.question) s.question = { ...(s.question as Json), speaker: "vida", clip_url: "/api/v1/clips/vida-prepared.mp3" };
     // The api sends the patient's script and a Turkish copy for staff.
     if (s.red) s.red = { ...(s.red as Json), staff_text_tr: (s.red as Json).text_tr, language: this.language };
     if (this.language === "tr") return s;

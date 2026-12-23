@@ -11,9 +11,10 @@ Checks (P11/P12):
      format, seed, stability/similarity/style/speaker boost/speed);
   5. every entry records its provenance (owner decision 103, ``onvizit_protocols.voices``): ``speaker``
      (viva, vida or vela) and ``provider`` (cloud or on_prem) with its voice; a cloud-voiced speaker
-     (Viva, Vida) never has an on_prem clip and Vela never a cloud one; each cloud speaker has one voice
-     and no two speakers share one; a line of Vela's (``dialogue.VELA_PHRASES``) is never another
-     speaker's clip; a character's cloud voice is of the character's sex (owner decision 164,
+     (Viva, Vida) never has an on_prem clip; Vela's cloud clips (owner decision 181, played on the cloud
+     profile only) are under her own key (``clip_key(..., "vela")``), never the host's; each cloud speaker
+     has one voice and no two speakers share one; a line of Vela's (``dialogue.VELA_PHRASES``) is never
+     another speaker's clip; a character's cloud voice is of the character's sex (owner decision 164,
      ``voices.sex_problems``: the other sex fails, an unknown sex warns);
   6. every entry's ``master`` (owner decision 110, ``voice/quality.py``) is null (a clip rendered before
      masters existed) or a well-formed record; with --check-objects its bytes hash to its sha256 (a master
@@ -135,6 +136,10 @@ async def verify(
         entry = manifest.get(sha)
         if isinstance(entry, dict) and voices.Provenance.of_entry(entry).speaker != voices.OFFSCREEN:
             problems.append(f"{sha[:12]}: a line of Vela's has another speaker's clip")
+        elif isinstance(entry, dict) and entry.get("provider") == "cloud":
+            # Owner decision 181: her cloud clips have a key of their own (clip_key(..., "vela")), so they
+            # never take the host's key of the same text.
+            problems.append(f"{sha[:12]}: Vela's cloud clip is under the host's key, not her own")
     for sha, entry in manifest.items():
         if not SHA.match(sha):
             problems.append(f"manifest key is not a sha256: {sha!r}")

@@ -16,6 +16,9 @@
 #                  several times the size of one without
 #   --out DIR      default dist/
 #
+# With --videos the pack also carries mascot/mouth/<sha>.json, each clip's mouth envelope, made here from the
+# pack's own clips (needs ffmpeg).
+#
 # Output: onvizit-media-<first 12 of the clip manifest sha256>.tar and its .sha256. The pack fits every
 # release built from the same clip manifest (BUNDLE.json clip_manifest_sha256). Nothing is written unless
 # every clip and video verifies. Making one from the running cloud pod: docs/ops/install.md.
@@ -64,6 +67,10 @@ if [[ -n "$videos_dir" ]]; then
   cp "$index" "$pack/line_videos.json"
   videos=$(find "$pack/mascot/lines" -name '*.mp4' | wc -l)
   videos_sha=$(sha256sum "$index" | cut -d' ' -f1)
+  # The mouth envelope of every clip (services/inference voice/mouth.py): the booth opens the character's
+  # mouth with the voice of a line that has no lip-synced video, served at /media/mascot/mouth/<sha>.json.
+  # Only beside the videos: a pack with a mascot folder is what the booth's gateway serves at /media/mascot.
+  uv run --no-sync python -m onvizit_inference.voice.mouth --clips "$pack/clips" --out "$pack/mascot/mouth"
 fi
 # The original masters named in the manifest and the video index, each checked by hash.
 masters=$(python3 - "$manifest" "${videos_dir:+$index}" "${masters_dir:-$clips_dir/masters}" "$pack" <<'PY'

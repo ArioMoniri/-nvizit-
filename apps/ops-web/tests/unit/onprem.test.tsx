@@ -890,7 +890,7 @@ describe("SettingsScreen fields", () => {
     await waitFor(() => expect(row("colleague.mode")).toBeTruthy());
     const mode = within(row("colleague.mode")).getByRole("combobox", { name: "Ekip arkadaşı görünümü" }) as HTMLSelectElement;
     expect([...mode.options].map((o) => o.textContent)).toEqual(["Görüntülü", "Yalnız ses", "Kapalı"]);
-    expect(row("colleague.mode").textContent).toContain("Varsayılan: Yalnız ses");
+    expect(row("colleague.mode").textContent).toContain("Varsayılan: Görüntülü");
     expect(row("colleague.mode").querySelector("code.onp-key")?.textContent).toBe("colleague.mode");
     expect(row("database.host").textContent).toContain("API sunucusu");
     expect(row("database.host").textContent).toContain("API yeniden başlatılınca");

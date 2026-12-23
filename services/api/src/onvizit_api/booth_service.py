@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from onvizit_obs import SafeError
-from onvizit_protocols import ddx, dialogue
+from onvizit_protocols import ddx, dialogue, voices
 from onvizit_protocols import medicine_clarify as mc
 from onvizit_protocols.allergy_recall import recall_for
 from onvizit_protocols.answer_support import (
@@ -28,7 +28,7 @@ from onvizit_protocols.answer_support import (
     interpret_answer,
     keyword_fallback,
 )
-from onvizit_protocols.compiler import clip_sha256, normalise_clip_text
+from onvizit_protocols.compiler import clip_sha256, normalise_clip_text, speaker_clip_sha256
 from onvizit_protocols.decision_model import (
     Choice,
     alert_cues,
@@ -182,6 +182,7 @@ from onvizit_api import (
     premise_check,
     previsit_flow,
     research,
+    settings_store,
     severity_readback,
     side_replies,
     site_localise,
@@ -2437,7 +2438,15 @@ class BoothService:
             },
             "time_left_s": get(state, "time_left_s"),
             "mode": get(state, "mode") or "typed",
-            "question": self.render_question(question, language, dept, voice_identity.pin_of(self, loaded))
+            "question": self.render_question(
+                question,
+                language,
+                dept,
+                voice_identity.pin_of(self, loaded),
+                asker=self.asker(dept, question.get("item_id"), await self.colleague_on(db, loaded))
+                if question
+                else "viva",
+            )
             | child["question"]
             if question
             else None,
@@ -2527,18 +2536,79 @@ class BoothService:
                     item["entries"] = rows
         return collected
 
+    async def colleague_on(self, db: AsyncSession, loaded: Loaded) -> bool:
+        """The colleague is part of this booth: on the pod, with ``colleague.mode`` not ``off`` (owner
+        decision 177). The cloud product has no colleague: every signed question stays Viva's there."""
+        if self.s.settings.deployment != "onprem":
+            return False
+
+        async def mode() -> bool:
+            return (await settings_store.snapshot(db)).values.get("colleague.mode") != "off"
+
+        return bool(await self.optional(None, loaded, "colleague_mode", False, mode))
+
+    def asker(self, department: str | None, item_id: Any, colleague: bool = True) -> str:
+        """Who asks this signed question (owner decision 177, ``voices.asker``): Vida the department's
+        prepared follow-up questions, Viva every other; Viva too where there is no colleague."""
+        if not colleague:
+            return "viva"
+        try:
+            pack = self.s.registry.pack(department)  # type: ignore[attr-defined]
+            item = pack.items[item_id]
+        except (AttributeError, KeyError, TypeError, ValueError):
+            return "viva"  # a booth question or a test double
+        return voices.asker(item, item_id in getattr(pack, "own_items", frozenset()))
+
+    def vela_clip(self, loaded: Loaded, text: str, language: str) -> str | None:
+        """Vela's own shipped clip of a text (owner decision 181: her cloud voice, her own clip key) on the
+        cloud profile, when the manifest has it and it was made with the voice pinned for her this session;
+        else None (live). On the pod she is the on-prem live voice only (decision 103): never a clip."""
+        if self.s.settings.deployment == "onprem" or not self.s.settings.clips_manifest:
+            return None
+        try:
+            sha = speaker_clip_sha256(normalise_clip_text(text, language), language, "vela")
+        except Exception:  # noqa: BLE001 - a text the normaliser refuses: spoken live
+            return None
+        if sha not in shipped_clips(self.s.settings.clips_manifest):
+            return None
+        decided, url = voice_identity.line(
+            self, voice_identity.pin_of(self, loaded), sha, language, intended="vela"
+        )
+        return url if decided.speaker == "vela" and decided.clip else None
+
+    def clip_of(self, q: Mapping[str, Any], language: str, asker: str) -> tuple[Any, str]:
+        """The clip key (and its language) of the asker's own clip of the question as worded: Viva's is the
+        engine's key; Vida's has a key of its own (``speaker_clip_sha256``, owner decision 177), so Viva's
+        clip of the same text stays hers. None when the text cannot be keyed: the line is then said live."""
+        if asker != "vida":
+            return q.get("clip_sha256"), language
+        lang = str(q.get("language") or language)
+        text = q.get("text_tr")
+        if not isinstance(text, str) or not text.strip():
+            return None, lang
+        try:
+            return speaker_clip_sha256(normalise_clip_text(text, lang), lang, "vida"), lang
+        except Exception:  # noqa: BLE001 - a text the normaliser refuses: spoken live
+            return None, lang
+
     def render_question(
-        self, q: dict[str, Any], language: str = "tr", department: str | None = None, pin: Any = None
+        self,
+        q: dict[str, Any],
+        language: str = "tr",
+        department: str | None = None,
+        pin: Any = None,
+        asker: str = "viva",
     ) -> dict[str, Any]:
         """Patient texts (``text_tr``, ``help_tr``, ``why_tr``, options, unit) are in the session language.
-        ``speaker`` (owner decision 103): Viva with her own cloud clip, else Vela (``clip_url`` is then
-        Vela's clip made with her pinned voice, or null and the line is spoken live)."""
+        ``speaker`` (owner decisions 103, 177): who asks it (``asker``: Viva, or Vida for the department's
+        prepared follow-up questions) with their own cloud clip of exactly this text, else Vela (``clip_url``
+        is then Vela's clip made with her pinned voice, or null and the line is spoken live)."""
         spoken, clip = voice_identity.line(
             self,
             pin or voice_identity.build_pin(self),
-            q.get("clip_sha256"),
-            language,
-            clip_url=q.get("clip_url"),
+            *self.clip_of(q, language, asker),
+            intended=asker,
+            clip_url=None if asker == "vida" else q.get("clip_url"),
         )
         # The allergy list in dermatology, chest diseases and ENT: exposures people often forget, as
         # tap-to-add chips (signed text, ``allergy_recall``); a chip only adds words to the answer.
@@ -7779,7 +7849,11 @@ class BoothService:
         for the line (its own clip is missing on this pod, or the line is Vela's). Vela says it, live, with
         the on-prem voice only: never a stored clip of the text, never the host's voice in her place."""
         if speaker == "vela":
-            await self.load(db, session_id)
+            loaded = await self.load(db, session_id)
+            # Owner decision 181: her own shipped (cloud) clip of exactly this text, under her own key.
+            shipped = self.vela_clip(loaded, text, language)
+            if shipped is not None:
+                return {"clip_url": shipped, "speaker": "vela"}
             url = await self.s.inference.tts(text, language, "vela")
             if url is None:
                 raise SafeError(
@@ -7803,10 +7877,18 @@ class BoothService:
                 decided, url = voice_identity.line(self, pin, sha, language, clip_url=clip_url(sha))
                 if url is not None:
                     return {"clip_url": url, "speaker": decided.speaker}
-        for speaker in dict.fromkeys((decided.speaker, "vela")):
-            url = await self.s.inference.tts(text, language, speaker)
+        # Owner decision 183: on the pod a live line of the host is asked as hers first (no speaker named):
+        # the speech service answers with her shipped clip or her own female on-prem voice where there is
+        # one, else Vela, and says who.
+        first = "viva" if self.s.settings.deployment == "onprem" else decided.speaker
+        for speaker in dict.fromkeys((first, "vela")):
+            said = getattr(self.s.inference, "tts_said", None)
+            if said is not None:
+                url, who = await said(text, language, speaker)
+            else:
+                url, who = await self.s.inference.tts(text, language, speaker), speaker
             if url is not None:
-                return {"clip_url": url, "speaker": speaker}
+                return {"clip_url": url, "speaker": who}
         raise SafeError(
             "voice_unavailable", "Sesli okuma şu anda kullanılamıyor.", status_code=503, retryable=True
         )

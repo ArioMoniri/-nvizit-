@@ -324,7 +324,11 @@ export default function StageStory({
   const [atPrinter, setAtPrinter] = useState<"off" | "on" | "done">("off");
   if (phase === "gather" && atPrinter !== "off") setAtPrinter("off");
   if (atClip && (phase === "print" || phase === "settle") && atPrinter === "off") setAtPrinter("on");
-  const base = frame(initialMascot, { clips: clipsOn, penSound: false, penVolume: 0, rate: 1 });
+  // Owner decision 178: while her read-back ("Dinle") is heard, her mouth moves with it (the voice-driven
+  // mouth over her rest pose, as for her other lines without a lip-sync video); never with Vela's voice.
+  const readSentence = typeof speaking === "number" ? story?.sentences.find((x) => x.n === speaking) : undefined;
+  const reads = !!readSentence && speech.speakerOf(readSentence.text) !== "vela";
+  const base = frame(reads ? { ...initialMascot, want: "speaking", playing: "speaking" } : initialMascot, { clips: clipsOn, penSound: false, penVolume: 0, rate: 1 });
   const sceneFrame = (c: NonNullable<typeof walkClip>): Frame => ({ ...base, state: "idle", clip: "idle", src: c.file, loop: false, from: c.from ?? 0, to: c.to, fit: c.fit, rate: c.rate ?? 1, volume: 0 });
   const viva: Frame = walkClip && (phase === "gather" || phase === "walk") ? sceneFrame(walkClip) : atClip && atPrinter === "on" ? sceneFrame(atClip) : base;
   const vivaEnded = () => setAtPrinter((a) => (a === "on" && phase !== "gather" && phase !== "walk" ? "done" : a));

@@ -97,6 +97,9 @@ class CompiledPack:
     clips: Mapping[str, ClipText]
     #: Pack ids this department pack is built from (includes first, then itself).
     source_pack_ids: tuple[str, ...] = ()
+    #: The items written in the department pack itself, not in the common or differential packs it includes
+    #: (owner decision 177: Vida asks the department's prepared follow-up questions, ``voices.asker``).
+    own_items: frozenset[str] = frozenset()
     #: ``(before, after)`` → the yes/no items whose "yes" (answered or told) lifts that precedence row
     #: (``Precedence.unless_told``, pack revision 10).
     precedence_waivers: Mapping[tuple[str, str], tuple[str, ...]] = field(default_factory=dict)
@@ -154,6 +157,22 @@ def clip_sha256(spoken: str, language: str = "tr") -> str:
     every other language is domain-separated: sha256("<lang>:" + spoken)."""
     data = spoken if language == "tr" else f"{language}:{spoken}"
     return hashlib.sha256(data.encode("utf-8")).hexdigest()
+
+
+#: The characters whose shipped clips are keyed apart from Viva's (owner decisions 177, 181).
+OWN_KEY_SPEAKERS = frozenset({"vida", "vela"})
+
+
+def speaker_clip_sha256(spoken: str, language: str = "tr", speaker: str = "viva") -> str:
+    """The clip key of a character's own clip of a text. Viva's is :func:`clip_sha256`. Vida's (owner
+    decision 177) and Vela's cloud clips (decision 181) have keys of their own, so Viva's clip of the same
+    text stays: sha256("<speaker>:" + the same data), the data being ``spoken`` in Turkish and
+    ``"<lang>:" + spoken`` in any other language. So ``sha256("vida:" + spoken)`` (tr),
+    ``sha256("vida:en:" + spoken)`` (en), ``sha256("vela:" + spoken)``, ``sha256("vela:ru:" + spoken)``."""
+    if speaker not in OWN_KEY_SPEAKERS:
+        return clip_sha256(spoken, language)
+    data = spoken if language == "tr" else f"{language}:{spoken}"
+    return hashlib.sha256(f"{speaker}:{data}".encode()).hexdigest()
 
 
 def _clip(text: str) -> ClipText:
@@ -558,5 +577,6 @@ def compile_pack(spec: PackSpec, commons: Mapping[str, PackSpec]) -> CompiledPac
         hash=_canonical_hash(parts, spec),
         clips=clips,
         source_pack_ids=tuple(p.pack_id for p in parts),
+        own_items=frozenset(i.id for i in spec.items),
         _unsigned=_collect_unsigned(spec, parts),
     )

@@ -934,6 +934,12 @@ class InferenceClient:
         """Speech for the booth's "Dinle" read-back (``POST /tts``): the clip URL, or None when the speech
         service is unavailable. Only the text, the language and, for Vela (owner decisions 103, 104: the
         on-prem voice only), the speaker are sent, never the session id."""
+        return (await self.tts_said(text, language, speaker))[0]
+
+    async def tts_said(self, text: str, language: str, speaker: str = "viva") -> tuple[str | None, str]:
+        """:meth:`tts` and who the speech service says speaks it (``speaker`` of its answer; the one asked
+        for when it names none). On the pod a line asked without Vela is the host's: her shipped clip, her
+        own on-prem voice (owner decision 183), else Vela; the answer says which."""
         body = {"text_tr": text, "language": language} | ({"speaker": speaker} if speaker == "vela" else {})
         started = time.perf_counter()
         try:
@@ -950,11 +956,12 @@ class InferenceClient:
             step_timing.add("tts", time.perf_counter() - started)
         body = _json_or_none(resp)
         url = body.get("clip_url") if isinstance(body, dict) else None
+        said = body.get("speaker") if isinstance(body, dict) else None
         if resp.status_code == 200 and isinstance(url, str) and url.startswith("/"):
             INFERENCE_CALLS.labels(lane="tts", outcome="ok").inc()
-            return url
+            return url, said if said in ("viva", "vida", "vela") else speaker
         INFERENCE_CALLS.labels(lane="tts", outcome=f"http_{resp.status_code // 100}xx").inc()
-        return None
+        return None, speaker
 
     # ---- media regeneration for the question catalogue (admin panel; never on a patient's request)
     async def voice_subscription(self) -> dict[str, Any] | None:

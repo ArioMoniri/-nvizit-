@@ -117,12 +117,29 @@ class FsClipStore:
     def _path(self, sha: str) -> Path:
         return self.root / object_key(self.prefix, sha)
 
-    async def get(self, sha: str) -> bytes | None:
+    def _found(self, sha: str) -> Path:
+        """Where the clip is read from: under the prefix (what this store writes), else straight in the root.
+        The pod's shipped clips (a release's ``media/clips``, a media pack's ``clips``) are flat ``<sha>.mp3``
+        files, and ``ONVIZIT_CLIP_FS_ROOT`` names that folder; with the default prefix they would be looked
+        for in ``clips/clips/`` and never found."""
         path = self._path(sha)
+        if path.is_file() or not self.prefix:
+            return path
+        flat = self.root / object_key("", sha)
+        return flat if flat.is_file() else path
+
+    async def get(self, sha: str) -> bytes | None:
+        path = self._found(sha)
         return path.read_bytes() if path.is_file() else None
 
     async def exists(self, sha: str) -> bool:
-        return self._path(sha).is_file()
+        return self._found(sha).is_file()
+
+    async def shipped(self, sha: str) -> bool:
+        """A pre-rendered clip of this key is here: one that came with the release or the media pack, or that
+        the clip build stored, never one rendered on demand for a session."""
+        path = self._found(sha)
+        return path.is_file() and not path.with_suffix(".session").is_file()
 
     async def fingerprint(self, sha: str) -> str | None:
         path = self._path(sha)
@@ -150,7 +167,7 @@ class FsClipStore:
         return object_key(self.prefix, sha)
 
     async def is_session(self, sha: str) -> bool:
-        path = self._path(sha)
+        path = self._found(sha)
         return path.is_file() and path.with_suffix(".session").is_file()
 
     async def session_clips_before(self, cutoff: datetime) -> list[str]:

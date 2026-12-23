@@ -13,6 +13,7 @@ had neither route. Three checks keep the two sides together:
 
 from __future__ import annotations
 
+import json
 import re
 from pathlib import Path
 from typing import Any
@@ -161,7 +162,7 @@ class RealSpeech(PodInference):
         return await super().handle(request)
 
 
-def _speech_service(tmp_path: Path) -> Any:
+def _speech_service(tmp_path: Path, **extra: Any) -> Any:
     from onvizit_inference.app import create_app as speech_app
     from onvizit_inference.config import Settings as SpeechSettings
 
@@ -177,6 +178,7 @@ def _speech_service(tmp_path: Path) -> Any:
         clip_store="fs",
         clip_fs_root=str(tmp_path / "speech-clips"),
         gpu_state_path=str(tmp_path / "gpu-state.json"),
+        **extra,
     )
     return speech_app(settings, run_gpu_loop=False, spoken=lambda text: text)
 
@@ -206,3 +208,35 @@ async def test_a_question_is_spoken_by_the_hospital_endpoint_and_played_through_
         assert hospital.call_count == 1 and elevenlabs.call_count == 0
         sent = hospital.calls[0].request
         assert sent.content and b'"input"' in sent.content
+
+
+async def test_vivas_live_line_on_the_pod_is_hers_in_her_female_voice_through_the_api(pod_factory, tmp_path):
+    """The booth's own speech path on the pod (the gateway hands ``/api/v1/**`` to this api): ``POST
+    /api/v1/tts`` -> the speech service's ``/tts`` -> the hospital's endpoint. Owner decision 183: a host line
+    with no clip is said in Viva's own female on-prem voice, and the booth is told it is hers; a voice the pod
+    lists as male is never used for her (decision 164), and the line is then Vela's."""
+    double = RealSpeech()
+    double.speech = _speech_service(tmp_path, tts_voice_viva="viva-f")
+    pod = pod_factory(case(IdentityGenerator(seed=13), "dahiliye", age=47, sex="K"), inference=double)
+    with respx.mock(assert_all_called=False) as router:
+        hospital = router.post(TTS_STUB).mock(
+            return_value=httpx.Response(200, content=MP3, headers={"content-type": "audio/mpeg"})
+        )
+        router.route(host="api.elevenlabs.io").mock(return_value=httpx.Response(500))
+        router.route(host="127.0.0.1", port=9).mock(return_value=httpx.Response(503))
+        sid, _ = await pod.begin(pod.stub.cases[0].person.tc)
+        text = _question_text(await pod.narrate(sid))
+        said = await pod.client.post("/api/v1/tts", json={"text_tr": text})
+        assert said.status_code == 200, said.text
+        assert said.json()["speaker"] == "viva"
+        assert json.loads(hospital.calls[-1].request.content)["voice"] == "viva-f"
+        clip = await pod.client.get(said.json()["clip_url"])
+        assert clip.status_code == 200 and clip.content == MP3
+        # The pod lists her voice as male: it is refused for her, and the line is Vela's.
+        double.speech.state.services.characters.apply(
+            {"voices.on_prem_sexes": {"erkek-1": "male"}, "voices.viva.on_prem_voice": "erkek-1"}
+        )
+        other = await pod.client.post("/api/v1/tts", json={"text_tr": text + " Lütfen."})
+        assert other.status_code == 200, other.text
+        assert other.json()["speaker"] == "vela"
+        assert all(json.loads(c.request.content)["voice"] != "erkek-1" for c in hospital.calls)

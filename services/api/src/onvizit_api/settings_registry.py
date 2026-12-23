@@ -881,6 +881,18 @@ _SPECS = (
         INFERENCE,
         {"type": "string", "minLength": 1, "maxLength": 64, "default": "default"},
     ),
+    # Owner decision 183: Viva's own female voice of the on-prem text-to-speech, for her live lines on the pod
+    # (the summary read-back, a host line with no clip); empty: none, those lines are Vela's.
+    _spec(
+        "voices.viva.on_prem_voice",
+        "string",
+        "an on-prem voice name, ≤ 64 chars, of a female voice (Viva is female); empty = none (her live lines "
+        "are Vela's)",
+        "Settings › Voice",
+        "live",
+        INFERENCE,
+        {"type": "string", "maxLength": 64, "pattern": "^[^\\s{}<>]*$", "default": ""},
+    ),
     _spec(
         "tts.format",
         "enum",
@@ -1556,7 +1568,9 @@ _SPECS = (
         "Settings › Host and colleague",
         "live",
         BOOTH,
-        {"enum": ["video", "voice_only", "off"], "default": "voice_only"},
+        # Owner request 2026-12-23 ("video and voice for Viva and Vida"): his figure on video, shown only
+        # while he speaks; `voice_only` (his card) and `off` stay the admin's choices.
+        {"enum": ["video", "voice_only", "off"], "default": "video"},
     ),
     _spec(
         "colleague.handover_line",
@@ -2088,6 +2102,8 @@ VOICE_KEYS: tuple[tuple[str, str, str], ...] = (
     ("voices.viva.cloud_voice_id", "viva", "cloud"),
     ("voices.vida.cloud_voice_id", "vida", "cloud"),
     ("voices.vela.on_prem_voice", "vela", "on_prem"),
+    # Owner decision 183: Viva's own on-prem voice on the pod, of her sex like her cloud voice.
+    ("voices.viva.on_prem_voice", "viva", "on_prem"),
 )
 
 

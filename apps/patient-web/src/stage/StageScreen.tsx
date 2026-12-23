@@ -22,6 +22,7 @@ import { forFixing, hasVague, listKind } from "@/chat/entries";
 import { asksConfirm, deptName, type Ask, type Msg, type Phrases } from "@/chat/model";
 import { useConversation, type ConversationIo } from "@/chat/useConversation";
 import { useSpeech } from "@/chat/useSpeech";
+import { voiceSounding } from "@/lib/voiceClock";
 import { DatePick, OnsetStrip, ScaleRow, Stepper, isOnset } from "@/chat/widgets";
 import { Key, Listening, Options, TypeTray, YesNo, type Option } from "./Dock";
 import { BodyMap } from "./BodyMap";
@@ -314,14 +315,28 @@ export default function StageScreen({
       const f = p ?? Math.min(1, (performance.now() - t0) / read);
       setSaid({ at: stepAt, f });
     }, 80);
-    // Without a voice the line stays for its reading time; with one, this is only the safety net.
-    const cap = window.setTimeout(done, maySpeak ? read + 12_000 : read);
+    // Without a voice the line stays for its reading time; with one, this is only the safety net, and it waits
+    // while her voice still sounds (a long line is never cut visually while it is heard).
+    let cap = 0;
+    const net = (ms: number) => {
+      cap = window.setTimeout(() => (maySpeak && voiceSounding() ? net(1000) : done()), ms);
+    };
+    net(maySpeak ? read + 12_000 : read);
     return () => {
       window.clearInterval(tick);
       window.clearTimeout(cap);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- one run per step
   }, [stepAt, step?.kind, step?.kind === "say" ? step.line.id : 0]);
+  // The lines still to come in this turn load while this one is said: their clips and mouth envelopes, or their
+  // live speech, so each starts with its voice and its mouth.
+  const { preload } = speech;
+  useEffect(() => {
+    if (!maySpeak) return;
+    for (const x of turn.steps.slice(turn.at, turn.at + 3)) {
+      if (x.kind === "say") preload({ text: x.line.text, clip: x.line.clip ?? null, ...(heardVoice(x.by, x.line.clip) === "vela" ? { speaker: "vela" as const } : {}) });
+    }
+  }, [turn.steps, turn.at, maySpeak, preload]);
   // Her voice ended: the next step, but never before the line could be read.
   const voiced = useRef<{ id: number; since: number } | null>(null);
   useEffect(() => {
@@ -1476,12 +1491,13 @@ export default function StageScreen({
               onWrapped={() => toMascot({ type: "wrapped" })}
               onFailed={(clip) => toMascot({ type: "failed", clip })}
               onLate={(clip) => toMascot({ type: "late", clip })}
+              onHeld={(clip, on) => toMascot({ type: "held", clip, on })}
             />
           ) : null}
           {/* The colleague is seen only on video; by voice he is a caption with his name, never an avatar. */}
           {/* Vela is never seen: while she speaks the colleague's figure is not on the stage either. */}
           {video && !velaTurn && presentation.mascot.enabled ? (
-            <Mascot className="sg-col" frame={colleagueFrame(phase === "colleague", mascotSettings, colFailed)} onFailed={(clip) => setColFailed((f) => [...f, clip])} />
+            <Mascot className="sg-col" frame={colleagueFrame(phase === "colleague" && voiceAt(step) === "colleague", mascotSettings, colFailed)} onFailed={(clip) => setColFailed((f) => [...f, clip])} />
           ) : null}
 
           <main className="sg-say" onPointerDownCapture={() => send({ type: "tap", settings })}>
@@ -1684,7 +1700,7 @@ export default function StageScreen({
 /** RB-62: while the summary is on her notepad she plays her notepad clip (the lift, or the way down), or holds its still. */
 function padFrame(f: Frame, mode: PadMode, clip: ClipInfo): Frame {
   // One fixed state while the notepad is up: what the turn asks of her meanwhile never restarts the clip.
-  const base = { ...f, state: "idle" as const, fit: undefined, volume: 0, detail: clip.page?.detail };
+  const base = { ...f, state: "idle" as const, fit: undefined, volume: 0, detail: clip.page?.detail, mouth: undefined, talking: undefined };
   if (mode === "still") return { ...base, clip: null, src: null, loop: false, from: 0, to: undefined, rate: 1, still: clip.page?.still ?? f.still };
   if (mode === "hide") return { ...base, src: clip.file, loop: false, from: clip.page?.back[0] ?? 0, to: undefined, rate: LOWER_RATE };
   return { ...base, src: clip.file, loop: false, from: clip.from ?? 0, to: clip.to, rate: LIFT_RATE };

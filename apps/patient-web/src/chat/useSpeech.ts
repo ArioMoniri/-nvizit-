@@ -6,7 +6,8 @@ import type { Speaker } from "@/lib/schemas";
 import { lineSilent, lineStarted } from "@/lib/lineTiming";
 import { applySpeechRate } from "@/lib/speechRate";
 import { readLevel } from "@/hooks/audioLevel";
-import { setVoiceElement } from "@/lib/voiceClock";
+import { setVoiceElement, setVoiceLevel } from "@/lib/voiceClock";
+import { primeEnvelope } from "@/lib/mouthEnvelope";
 import { SpeechQueue, type SpeechItem } from "./speech";
 import { splitSentences } from "@/lib/readAlong";
 import { startReading, type ReadScreen, type ReadSource, type ReadingTracker } from "@/lib/readingLog";
@@ -101,6 +102,8 @@ export function useSpeech(enabled: boolean, lang: Lang, hold: boolean, log: Spee
         const who = r.speaker ?? "viva";
         voiceOf.current.set(text, who);
         setVoices((m) => (m.get(text) === who ? m : new Map([...m, [text, who]])));
+        // Its mouth envelope (and the clip itself) load now, so the mouth is ready when the voice starts.
+        if (r.clip_url) void primeEnvelope(r.clip_url);
         return r.clip_url;
       },
       () => {
@@ -126,6 +129,8 @@ export function useSpeech(enabled: boolean, lang: Lang, hold: boolean, log: Spee
             setVoiceElement(a); // the line video follows this player's time (lib/voiceClock)
           }
           meter.current ??= playbackMeter(a);
+          setVoiceLevel(() => meter.current?.read() ?? 0);
+          void primeEnvelope(url);
           let failed = false;
           const done = () => {
             a.onended = null;
@@ -201,6 +206,7 @@ export function useSpeech(enabled: boolean, lang: Lang, hold: boolean, log: Spee
       q.clear();
       queue.current = null;
       if (audio.current) setVoiceElement(null);
+      setVoiceLevel(null);
     };
   }, [tts, endReading, beginReading]);
 
@@ -219,7 +225,9 @@ export function useSpeech(enabled: boolean, lang: Lang, hold: boolean, log: Spee
       if (!enabledRef.current || !q) return;
       byId.current.set(item.id, item);
       q.enqueue(item);
-      if (!item.clip && q.pending > 0) void tts(item.text, q.signal, item.speaker);
+      // The next lines load while this one is said: their clip (and its mouth envelope), or their live speech.
+      if (item.clip) void primeEnvelope(item.clip);
+      else if (q.pending > 0) void tts(item.text, q.signal, item.speaker);
     },
     [tts],
   );
@@ -237,6 +245,18 @@ export function useSpeech(enabled: boolean, lang: Lang, hold: boolean, log: Spee
     },
     [],
   );
+  /**
+   * A line said soon (the turn's next steps): its clip and mouth envelope load now, or its live speech is asked
+   * for now, so it starts with its voice and its mouth without waiting for the network or the decoder.
+   */
+  const preload = useCallback(
+    (item: Pick<SpeechItem, "text" | "clip" | "speaker">) => {
+      if (!enabledRef.current) return;
+      if (item.clip) void primeEnvelope(item.clip);
+      else if (queue.current) void tts(item.text, queue.current.signal, item.speaker);
+    },
+    [tts],
+  );
   const stop = useCallback(() => queue.current?.clear(), []);
   const level = useCallback(() => meter.current?.read() ?? 0, []);
   /** How far the clip being spoken has played (0..1), for words lit in time with the voice; null when unknown. */
@@ -249,7 +269,7 @@ export function useSpeech(enabled: boolean, lang: Lang, hold: boolean, log: Spee
   /** Who speaks a text spoken live, once the api has answered; undefined until then. */
   const speakerOf = useCallback((text: string): Speaker | undefined => voices.get(text), [voices]);
 
-  return { say, replay, stop, speaking, level, progress, speakerOf };
+  return { say, replay, stop, preload, speaking, level, progress, speakerOf };
 }
 
 type Capturable = HTMLAudioElement & { captureStream?: () => MediaStream; mozCaptureStream?: () => MediaStream };
