@@ -274,6 +274,9 @@ R4 = {  # as typed
     # Constructed: live, the vomiting was told in the story ("bi kere kustum sabah") and confirmed at the
     # end check; should the booth ask it as a told check instead, the patient says yes.
     "uro_nausea": "evet",
+    # Pack revision 33 (owner decision 160, on-site round 4): the told flank, read by `r_uro_fever_colic` and
+    # `r_colic_single_kidney`, is checked at once (P10); the patient confirms it in their words.
+    "pain_sites": "evet dedim ya sag bogrum",
 }
 
 
@@ -300,21 +303,26 @@ async def test_p4_nine_in_a_wave_and_vomiting_once_fire_the_colic_rule_and_its_l
 async def test_p2_the_red_core_asks_weight_bearing_after_the_head_injury_questions(
     make_app, staff_headers, inference
 ):
-    replies = {**R2, "cannot_bear_weight": "hic basamiyorum"}
+    # Pack revision 33 (owner decision 160, on-site round 4): the told hip and the told "hiç basamıyorum" are
+    # RED-rule inputs of `r_fall_hip_cannot_bear`, so both are checked at once, before the RED (P10); the
+    # patient confirms what they told. The weight-bearing answer is therefore confirmed even earlier than
+    # revision 20 item 5's core slot, and the core does not ask it again.
+    replies = {**R2, "pain_location": "evet dedim ya sag kalcam", "cannot_bear_weight": "hic basamiyorum"}
     app = make_app(decision_model=True)
     async with client_for(app) as client:
         sid, state = await _story(client, staff_headers, "ortopedi", P2)
-        state, _ = await replay(client, sid, state, replies, stop="age_years")
+        state, before = await replay(client, sid, state, replies, stop="age_years")
         assert state["screen"] == "red_core", state["screen"]
+        assert before[:2] == ["pain_location", "cannot_bear_weight"], before
         state, core = await replay(client, sid, state, replies, limit=6)
-        assert core == [
+        assert core[:5] == [
             "age_years",
             "sex",
             "head_injury_vomiting",
             "head_injury_loc",
             "head_injury_drowsy",
-            "cannot_bear_weight",
         ], core
+        assert "cannot_bear_weight" not in core, core
         body = await staff(client, sid, staff_headers)
         rows = _rows(body)
         assert rows["cannot_bear_weight"]["value_tr"].startswith("Hiç basamıyorum"), rows[

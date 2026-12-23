@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from eventlog import Log
-from hypothesis import given
+from hypothesis import example, given
 from hypothesis import strategies as st
 from hypothesis.stateful import invariant, precondition
 
@@ -82,7 +84,23 @@ TestP10Machine = P10Machine.TestCase
 TestP10Machine.settings = MACHINE
 
 
+def _satisfying(cond: Any) -> Any:
+    """An answer that makes the single condition ``cond`` hold."""
+    if cond.contains:
+        return [cond.contains]
+    if cond.eq:
+        return cond.eq
+    if cond.in_:
+        return cond.in_[0]
+    if cond.gte is not None:
+        return cond.gte.value
+    if cond.gt is not None:
+        return cond.gt.value + 1
+    return "yes"
+
+
 @given(target=st.sampled_from(RED_ITEMS), filler=st.integers(0, 4))
+@example(target=("romatoloji", "gca_visual"), filler=0)  # the red flag behind an `all` trigger (revision 33)
 def test_p10_every_red_flag_yes_is_red_immediately(target: tuple[str, str], filler: int) -> None:
     department, item_id = target
     pack = REGISTRY.pack(department)
@@ -101,12 +119,19 @@ def test_p10_every_red_flag_yes_is_red_immediately(target: tuple[str, str], fill
         for trig in opening:
             if module not in trig.activate_modules and item not in (trig.activate_items or ()):
                 continue
-            # A trigger is a single condition or an `any` of them; one satisfied branch opens the module.
-            cond = trig.when if trig.when.item else next(iter(trig.when.any_ or []), None)
-            if cond is not None and cond.item:
-                open_module(cond.item, depth + 1)
-                value = [cond.contains] if cond.contains else cond.eq or (cond.in_ or ["yes"])[0]
-                log.answer(cond.item, value)
+            # A trigger is a single condition, an `any` of them (one satisfied branch opens the module) or,
+            # since pack revision 33 (decision 160: romatoloji's `gca_visual` in ddx_headache's
+            # `ha_ddx_over_50`, opened by a headache at 50 or over), an `all` of them: every one is answered.
+            if trig.when.item:
+                conds = [trig.when]
+            elif trig.when.all_:
+                conds = list(trig.when.all_)
+            else:
+                conds = list(trig.when.any_ or [])[:1]
+            if conds and all(c.item for c in conds):
+                for cond in conds:
+                    open_module(cond.item, depth + 1)
+                    log.answer(cond.item, _satisfying(cond))
                 return
 
     open_module(item_id)

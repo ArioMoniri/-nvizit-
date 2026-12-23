@@ -51,9 +51,14 @@ PACKS = Path(__file__).resolve().parents[3] / "content" / "packs"
 # Regenerated for pack revision 32 (2026-12-22, owner decisions 140 and 141): alcohol use and the fall-risk
 # question are asked of every adult, at the end and outside the question limit (smoking was already asked in
 # cardiology), so their answers and summary rows are new and the answer events after them shift.
+# Regenerated for pack revision 33 (2026-12-23, owner decision 160; decision 151): the adult sibling
+# counts (`siblings_sisters`, `siblings_brothers`) are asked nowhere, so their two answered rows leave this
+# cardiology summary and the answer events after them shift; the family history is still asked here
+# (kardiyoloji's `tier_overrides`). Every other row, value and the read-back are identical to the
+# revision-32 golden.
 # Regenerated for the draft pack revision 38 (revisions 31 and 33 reconciled).
-GOLDEN_SUMMARY_SHA256 = "1475f70e850210814d5687dcec7f1d14877519f9c6d283940b4f37b497d0bd7b"
-GOLDEN_DOCUMENT_HASH = "6e8c097f59a9e060c84d40506f439d9e6036c6e8a848df78a2642512ce729fa3"
+GOLDEN_SUMMARY_SHA256 = "93e87fb879bc91adde0bde472d98f41acbb309e08243e79162af553ca07b8aa3"
+GOLDEN_DOCUMENT_HASH = "5151fb4460bd55d300fe93f41c08f08d995bd595bf8f43b5be85098d3de63851"
 STATUSES = {"done", "to_check", "asking", "upcoming", "skipped", "not_needed"}
 STAFF_ONLY = ("triage", "level", "red_flag", "tier", "rules_fired", "handoff", "staff", "conflict", "score")
 
