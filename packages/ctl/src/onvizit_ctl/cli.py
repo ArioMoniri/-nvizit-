@@ -29,6 +29,9 @@
     onvizitctl systemd render --out DIR  unit files, where the operator has systemd
     onvizitctl exec <process>            become one process (what a systemd unit runs)
     onvizitctl health [--json]           exit 0 unless a required check fails
+    onvizitctl health --ready [--require-external]
+                                         exit 0 once our own processes and data are ready (the installer's
+                                         gate); outside endpoints are listed, and block only when required
     onvizitctl slo [--json]              the model and speech lanes' service-level burn over 1 h and 6 h
                                          (from the MEDLOG table); exit 1 when one burns at its paging rate
     onvizitctl verify [--json]           the knowledge directory against its index
@@ -414,8 +417,24 @@ def cmd_restart(cfg: Bootstrap, args: argparse.Namespace) -> int:
 
 def cmd_health(cfg: Bootstrap, args: argparse.Namespace) -> int:
     report = health.collect(cfg)
-    _say(json.dumps(report, indent=1) if args.json else health.format_text(report))
-    return health.exit_code(report)
+    if not getattr(args, "ready", False):
+        _say(json.dumps(report, indent=1) if args.json else health.format_text(report))
+        return health.exit_code(report)
+    # --ready: the installer's gate. Our own processes and data decide; the hospital's services are
+    # reported and decide only with --require-external.
+    gate = health.ready_gate(report, require_external=args.require_external)
+    if args.json:
+        _say(json.dumps(report, indent=1))
+    else:
+        text = health.format_text(report)
+        lines = [f"ready: {'yes' if gate['ready'] else 'no'} (own processes and data"
+                 f"{', and the outside services' if args.require_external else ''})"]  # fmt: skip
+        lines += [f"  not ready: {e['name']} {e['status']} ({e['code']})" for e in gate["own_failing"]]
+        waited = "waited on: --require-external" if args.require_external else "not waited on"
+        lines += [f"  outside service: {e['name']} {e['status']} ({e['code']}); {waited}"
+                  for e in gate["external_down"]]  # fmt: skip
+        _say(text + "\n".join(lines) + "\n")
+    return 0 if gate["ready"] else 1
 
 
 def _verify(cfg: Bootstrap) -> verify.Result:
@@ -1076,7 +1095,19 @@ def build_parser() -> argparse.ArgumentParser:
     add("status", cmd_status, "what is running").add_argument("--json", action="store_true")
     add("stop", cmd_stop, "stop every process")
     add("restart", cmd_restart, "restart one process, or all").add_argument("process", nargs="?")
-    add("health", cmd_health, "the health report").add_argument("--json", action="store_true")
+    p = add("health", cmd_health, "the health report")
+    p.add_argument("--json", action="store_true")
+    p.add_argument(
+        "--ready",
+        action="store_true",
+        help="exit by the installer's ready gate: our own processes and data only (process.*, secrets, "
+        "database, database.owner, keys, content, knowledge); outside endpoints are reported, not waited on",
+    )
+    p.add_argument(
+        "--require-external",
+        action="store_true",
+        help="with --ready: an outside endpoint (model, stt, tts, appointments) that fails also blocks",
+    )
     add("verify", cmd_verify, "check the knowledge directory").add_argument("--json", action="store_true")
     add("selfcheck", cmd_selfcheck, "every check in one report").add_argument("--json", action="store_true")
     p = add("acceptance", cmd_acceptance, "the go-live check: a pass/fail table")
