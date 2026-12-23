@@ -168,7 +168,7 @@ def _lines(dept: str, answers: dict[str, Any]) -> list[str]:
 def test_signoff_records_revision_21_by_role_only(repo: PackRegistry) -> None:
     text = SIGNOFF.read_text(encoding="utf-8")
     # 22: the later list
-    assert any(f"**Signed (revision {n}).**" in text for n in (21, 22, 23, 24, 25, 28, 29, 30, 32, 33))
+    assert any(f"**Signed (revision {n}).**" in text for n in (21, 22, 23, 24, 25, 28, 29, 30, 32, 33, 36))
     row = next(line for line in text.splitlines() if line.startswith("| 21 |"))
     assert row.endswith(
         "| `Vivax Teknoloji`, 2026-12-19, on the clinical owner's instruction (clinician and Vivax Teknoloji,"

@@ -3,10 +3,13 @@
 # asks only the worst-ever half; the sudden half is the signed ha_thunderclap (item 15).
 # Pack revision 29 (clinical owner approval of 2026-12-22, decision 130, sim review r29 S2; clinician role):
 # the YELLOW rule `y_red_flag_unknown` names the unanswered red flags to the staff ("Yanıtlanmadı: {yanitlar}").
+# Pack revision 36 (owner decision 167, 2026-12-23; clinician role): the back-pain screen `t_back_pain_screen`
+# reads the pain sites only for a back or lower-back pain (`sirt`, `bel`; `told_opens_only`), so a headache visit
+# gets no extra pain-site check. No wording, option, rule or other trigger changed.
 dsl_version: 2
 kind: department
 pack_id: noroloji
-version: "0.1.9"
+version: "0.1.10"
 department: {code: noroloji, name_tr: "Nöroloji"}
 # Revision 11 (ddx-depth): the headache discriminators are the common pack ddx_headache.
 includes: [common, ddx_chest_pain, ddx_headache, ddx_abdominal_pain]
@@ -248,10 +251,13 @@ triggers:
         - {item: sex, eq: kadin}
         - {item: aura_present, eq: "yes"}
     activate_modules: [aura_contraception]
-  # Pack revision 33 (signed, owner decision 160; owner decision 155, red-flag audit must-add).
+  # Pack revision 33 (signed, owner decision 160; owner decision 155, red-flag audit must-add). Pack revision 36
+  # (owner decision 167, 2026-12-23): read only for a pain in the back or lower back (`sirt`, `bel`), and a told
+  # site that is neither (the head of a headache) waits for the end check instead of a check at once.
   - id: t_back_pain_screen
-    when: {any: [{item: pain_sites, contains: bel}, {item: pain_sites, contains: sag_bacak}, {item: pain_sites, contains: sol_bacak}]}
+    when: {any: [{item: pain_sites, contains: bel}, {item: pain_sites, contains: sirt}]}
     activate_modules: [back_pain_screen]
+    told_opens_only: true
 precedence:
   # Revision 11: the headache set's order next to this pack's worst_headache.
   - {before: worst_headache, after: ha_thunderclap}
