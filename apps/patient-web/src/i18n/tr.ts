@@ -361,6 +361,50 @@ export const tr = {
       pending: "Önce ebeveyn kontrolü gerekiyor.",
     },
   },
+  /**
+   * T.C. entry and lookup outcomes, and microphone faults (on-site report, items 1 and 2).
+   * Signed 2026-12-23 as drafted, clinician role, owner decision 162 (docs/review/signoff-162-tc-mic.md), except
+   * `tc.masked` and `mic.noSpeech`: not on the signed list, drafts still, never shown until signed
+   * (`BOOTH_ERRORS_UNSIGNED` in stage/tcErrors.ts).
+   */
+  boothErrors: {
+    tc: {
+      short: { title: "Numara eksik", body: (n: number) => `11 hanenin ${n} tanesini girdiniz; kalan haneleri tuşlayın.` },
+      checksum: { title: "Numara hatalı görünüyor", body: "Kimlik kartınıza bakarak numarayı kontrol edin ve düzeltin." },
+      notFound: { title: "Bugün için randevu bulunamadı", body: "Numaranızı kontrol edin; doğruysa görevliye başvurun." },
+      rateLimited: { title: "Lütfen biraz bekleyin", body: (s: number) => `Kısa sürede çok deneme yapıldı; ${s} saniye sonra yeniden deneyebilirsiniz.` },
+      network: { title: "Bağlantı kurulamadı", body: "Lütfen tekrar deneyin; sorun sürerse görevliye başvurun." },
+      server: { title: "Randevunuza şu anda bakılamıyor", body: "Birazdan tekrar deneyin; sorun sürerse görevliye başvurun." },
+      kiosk: { title: "Bu ekran şu anda kullanılamıyor", body: "Lütfen görevliye başvurun." },
+      expired: { title: "Süre doldu", body: "Güvenliğiniz için numaranızı yeniden tuşlayın." },
+      gone: { title: "Randevu artık görünmüyor", body: "Numaranızı yeniden tuşlayın; sorun sürerse görevliye başvurun." },
+      department: { title: "Bu randevu için burada ön görüşme yapılamıyor", body: "Lütfen görevliye başvurun." },
+      elsewhere: { title: "Bu randevu için başka bir ekranda görüşme sürüyor", body: "Lütfen görevliye başvurun." },
+      startFailed: { title: "Görüşme başlatılamadı", body: "Lütfen tekrar deneyin; sorun sürerse görevliye başvurun." },
+      notFoundHint: "Çocuğunuz için geldiyseniz çocuğunuzun T.C. kimlik numarasını tuşlayın.",
+      rateLimitedNow: "Şimdi yeniden deneyebilirsiniz.",
+      childFound: "Bu randevu bir çocuk adına.",
+      childMine: "Evet, bu randevu için geldik",
+      childNotMine: "Bu randevu bizim değil",
+      fix: "Numarayı düzelt",
+      retry: "Tekrar dene",
+      clear: "Baştan yaz",
+      again: "Numarayı yeniden tuşla",
+      // Draft, not signed (not in owner decision 162): never used until signed.
+      masked: (a: string, b: string) => `Girdiğiniz numaranın son iki hanesi: ${a} ${b}`,
+    },
+    mic: {
+      denied: { title: "Mikrofon izni yok", body: "Yanıtınızı yazabilirsiniz; sesli yanıt için görevliye başvurun." },
+      noDevice: { title: "Mikrofon bulunamadı", body: "Yanıtınızı yazabilirsiniz; sesli yanıt için görevliye başvurun." },
+      busy: { title: "Mikrofon başka bir uygulamada kullanılıyor", body: "Tekrar deneyin ya da yanıtınızı yazın." },
+      consent: { title: "Sesli yanıt için onayınız yok", body: "Yanıtınızı yazarak verebilirsiniz." },
+      relay: { title: "Ses tanıma şu anda çalışmıyor", body: "Tekrar deneyin ya da yanıtınızı yazın." },
+      // Draft, not signed (not in owner decision 162): never shown until signed.
+      noSpeech: { title: "Sesinizi duyamıyorum", body: "Mikrofona yakın konuşun ya da yanıtınızı yazın." },
+      type: "Yazarak yanıtla",
+      retry: "Tekrar dene",
+    },
+  },
   milestone: {
     questions: { title: "Sorular bitti", body: "Şimdi özetinize birlikte bakalım." },
     approved: { title: "Özetiniz onaylandı", body: "Son adım: okuyup imzalamak." },

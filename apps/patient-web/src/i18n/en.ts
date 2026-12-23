@@ -298,6 +298,50 @@ export const en: Dict = {
       pending: "A parent needs to check first.",
     },
   },
+  /**
+   * T.C. entry and lookup outcomes, microphone faults. Signed 2026-12-23 as drafted, clinician role, owner decision
+   * 162, on the AI-draft basis of decision 144 ("AI translation, to be reviewed by a native speaker"; review:
+   * ai_draft_native_review_pending), docs/review/signoff-162-tc-mic.md. Not signed:
+   * `tc.masked` and `mic.noSpeech` (drafts, never shown until signed).
+   */
+  boothErrors: {
+    tc: {
+      short: { title: "Number incomplete", body: (n: number) => `You have entered ${n} of 11 digits; enter the remaining digits.` },
+      checksum: { title: "This number looks wrong", body: "Check the number on your ID card and correct it." },
+      notFound: { title: "No appointment found for today", body: "Check your number; if it is correct, please ask a staff member." },
+      rateLimited: { title: "Please wait a moment", body: (s: number) => `There were too many attempts in a short time; you can try again in ${s} seconds.` },
+      network: { title: "Could not connect", body: "Please try again; if the problem continues, ask a staff member." },
+      server: { title: "Your appointment cannot be checked right now", body: "Try again in a moment; if the problem continues, ask a staff member." },
+      kiosk: { title: "This screen is not available right now", body: "Please ask a staff member." },
+      expired: { title: "Time ran out", body: "For your security, enter your number again." },
+      gone: { title: "The appointment is no longer shown", body: "Enter your number again; if the problem continues, ask a staff member." },
+      department: { title: "A pre-visit interview is not available here for this appointment", body: "Please ask a staff member." },
+      elsewhere: { title: "An interview for this appointment is already open on another screen", body: "Please ask a staff member." },
+      startFailed: { title: "The interview could not start", body: "Please try again; if the problem continues, ask a staff member." },
+      notFoundHint: "If you came for your child, enter your child's T.C. identity number.",
+      rateLimitedNow: "You can try again now.",
+      childFound: "This appointment is for a child.",
+      childMine: "Yes, we came for this appointment",
+      childNotMine: "This is not our appointment",
+      fix: "Correct the number",
+      retry: "Try again",
+      clear: "Start over",
+      again: "Enter the number again",
+      // Draft, not signed (not in owner decision 162): never used until signed.
+      masked: (a: string, b: string) => `The last two digits you entered: ${a} ${b}`,
+    },
+    mic: {
+      denied: { title: "No microphone permission", body: "You can type your answer; for spoken answers, please ask a staff member." },
+      noDevice: { title: "No microphone found", body: "You can type your answer; for spoken answers, please ask a staff member." },
+      busy: { title: "The microphone is in use by another app", body: "Try again or type your answer." },
+      consent: { title: "No consent for spoken answers", body: "You can give your answer by typing." },
+      relay: { title: "Speech recognition is not working right now", body: "Try again or type your answer." },
+      // Draft, not signed (not in owner decision 162): never shown until signed.
+      noSpeech: { title: "I cannot hear you", body: "Speak closer to the microphone or type your answer." },
+      type: "Type my answer",
+      retry: "Try again",
+    },
+  },
   milestone: {
     questions: { title: "The questions are done", body: "Now let us look at your summary together." },
     approved: { title: "Your summary is approved", body: "Last step: read and sign." },
