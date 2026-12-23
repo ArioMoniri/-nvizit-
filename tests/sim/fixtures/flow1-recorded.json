@@ -48,7 +48,6 @@
     "red_core",
     "screen",
     "session_id",
-    "staff_call",
     "time_left_s"
    ],
    "tc_echoed": false,
@@ -126,7 +125,6 @@
     "red_core",
     "screen",
     "session_id",
-    "staff_call",
     "time_left_s"
    ],
    "tc_echoed": false,
@@ -282,7 +280,6 @@
     "red_core.status",
     "screen",
     "session_id",
-    "staff_call",
     "time_left_s"
    ],
    "tc_echoed": false,
@@ -401,7 +398,6 @@
     "red_core.status",
     "screen",
     "session_id",
-    "staff_call",
     "time_left_s"
    ],
    "tc_echoed": false,

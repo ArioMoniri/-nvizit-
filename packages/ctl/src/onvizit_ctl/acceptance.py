@@ -1,7 +1,9 @@
 """``onvizitctl acceptance``: the pod's go-live self-check (RB-40), as one pass/fail table.
 
 1. every health check (``onvizitctl health``): processes, database, keys, knowledge, outside services;
-2. the booth panel and the admin panel answer on their ports, the admin panel asks for a sign-in;
+2. the booth panel and the admin panel answer on their ports, the admin panel asks for a sign-in; the
+   booth's served files (``web/patient``) carry no staff call (owner decision: the hospital has none, so a
+   kit that still shows "Görevli çağır" fails here);
 3. one scripted interview per identity of ``--identities`` (one per department; three for go-live) through
    the booth panel, exactly as a kiosk drives it (onprem-v1 sections 5.3, 5.4 and 10.6): T.C. → the day's
    appointment → consent → the complaint → every question → the end check → the story read back and
@@ -26,6 +28,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import ssl
 import subprocess
 import sys
@@ -208,6 +211,39 @@ def _story(booth: Booth, s: str) -> str:
     return "done" if status == 200 else f"done:{status}"
 
 
+#: Words of the removed staff call (the button, its strings, its route), in every booth language.
+STAFF_CALL_MARKERS = (
+    "görevli çağır",
+    "görevliyi yanıma çağır",
+    "callstaff",
+    "staffcall",
+    "call_staff",
+    "staff_call",
+    "staff-call",
+    "call staff",
+    "استدعاء موظف",
+    "позвать сотрудника",
+)
+_ESCAPE = re.compile(r"\\u([0-9a-fA-F]{4})")
+
+
+def staff_call_code(web: Path) -> str:
+    """``clean`` when no file the booth serves (its static export under ``web/patient``) names the removed
+    staff call; ``found:<n>`` (the number of files) otherwise, ``no_bundle`` without a bundle. A minifier's
+    ``\\uXXXX`` escapes are read as the letters they stand for. File names only, never the text."""
+    if not (web / "index.html").is_file():
+        return "no_bundle"
+    found = 0
+    for f in sorted(web.rglob("*")):
+        if not f.is_file() or f.suffix not in {".js", ".html", ".json", ".txt", ".css"}:
+            continue
+        text = f.read_text(encoding="utf-8", errors="replace")
+        text = _ESCAPE.sub(lambda m: chr(int(m.group(1), 16)), text).casefold()
+        if any(m in text for m in STAFF_CALL_MARKERS):
+            found += 1
+    return "clean" if found == 0 else f"found:{found}"
+
+
 def _reachable(url: str, want: set[int]) -> str:
     answer = health._get(url, 5.0)  # noqa: SLF001 - the same no-proxy, loopback-safe GET as health
     if answer is None:
@@ -234,6 +270,8 @@ def run(cfg: Bootstrap, identities: dict[str, dict[str, Any]], row_check: RowChe
     ):
         code = _reachable(url, want)
         rows.append(Row(name, code == "ok", code))
+    bundle = staff_call_code(cfg.prefix / "web" / "patient")
+    rows.append(Row("booth bundle: no staff call", bundle == "clean", bundle))
     if not identities:
         rows.append(Row("interview", False, "no_identities"))
     for label, who in identities.items():

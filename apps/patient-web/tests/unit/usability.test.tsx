@@ -78,7 +78,7 @@ describe("multi-choice 'Hiçbiri' is exclusive", () => {
   it("choosing it clears the others and choosing another clears it", async () => {
     const calls = mockApi(await stateFixture("question_3"));
     render(<SessionRunner booth={booth} sessionId={sid} />);
-    const group = await screen.findByRole("group", { name: /hangileri/ });
+    const group = await screen.findByRole("group", { name: "Yanıtınız" });
     const btn = (n: string) => within(group).getByRole("button", { name: n });
     await userEvent.click(btn("Terleme"));
     await userEvent.click(btn("Bulantı"));
