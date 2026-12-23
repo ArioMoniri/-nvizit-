@@ -1269,7 +1269,7 @@ and the database connection are needed before the table can be read.
 | `appointments.synthesize_id` | boolean | true or false | `false` | Settings › Appointment service | live |
 | `lookup.ticket_ttl_s` | integer | 60–3600 | `600` | Settings › Limits | live |
 | `lookup.rate_per_kiosk_per_min` | integer | 1–60 | `5` | Settings › Limits | live |
-| `lookup.rate_per_kiosk_per_hour` | integer | 1–1000 | `60` | Settings › Limits | live |
+| `lookup.rate_per_kiosk_per_hour` | integer | 1–1000 | `300` | Settings › Limits | live |
 | `lookup.rate_global_per_min` | integer | 1–10000 | `120` | Settings › Limits | live |
 | `previsit.retention_days` | integer or null | 30–36500, or null = rows are kept | `null` | Settings › Limits | live |
 | `previsit.save_incomplete` | boolean | true or false | `true` | Settings › Features | live |
@@ -1524,7 +1524,7 @@ Defaults as one document (what `GET /admin/v1/settings` returns under `values` o
   "appointments.synthesize_id": false,
   "lookup.ticket_ttl_s": 600,
   "lookup.rate_per_kiosk_per_min": 5,
-  "lookup.rate_per_kiosk_per_hour": 60,
+  "lookup.rate_per_kiosk_per_hour": 300,
   "lookup.rate_global_per_min": 120,
   "previsit.retention_days": null,
   "previsit.save_incomplete": true,
