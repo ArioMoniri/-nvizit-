@@ -25,6 +25,7 @@ from __future__ import annotations
 import asyncio
 import dataclasses
 import json
+import math
 import time
 from collections.abc import AsyncIterator, Mapping
 from dataclasses import dataclass, field
@@ -134,6 +135,33 @@ def _ms(value: Any) -> int | None:
     return int(value) if isinstance(value, int | float) and not isinstance(value, bool) else None
 
 
+def _unit(value: Any) -> float | None:
+    if isinstance(value, int | float) and not isinstance(value, bool) and 0.0 <= value <= 1.0:
+        return float(value)
+    return None
+
+
+def confidence_of_answer(raw: dict[str, Any]) -> float | None:
+    """The transcript's confidence as the endpoint states it: a top-level ``confidence`` (0..1), else
+    ``exp`` of the mean ``avg_logprob`` of its ``segments`` (the ``verbose_json`` answer of the common
+    ``/v1/audio/transcriptions`` services). None when it states none (most plain ``json`` answers)."""
+    if (given := _unit(raw.get("confidence"))) is not None:
+        return given
+    segments = raw.get("segments")
+    if isinstance(segments, list):
+        logs = [
+            s["avg_logprob"]
+            for s in segments
+            if isinstance(s, dict)
+            and isinstance(s.get("avg_logprob"), int | float)
+            and not isinstance(s.get("avg_logprob"), bool)
+            and s["avg_logprob"] <= 0
+        ]
+        if logs:
+            return round(math.exp(sum(logs) / len(logs)), 3)
+    return None
+
+
 def _event(raw: Any, kind: str, text_path: str = "") -> SttEvent:
     if not isinstance(raw, dict):
         raise AdapterError("bad_response")
@@ -143,6 +171,7 @@ def _event(raw: Any, kind: str, text_path: str = "") -> SttEvent:
         type="partial" if kind == "partial" else "final",
         text=text,
         words=tuple(w for w in map(_word, words) if w is not None),
+        confidence=confidence_of_answer(raw),
     )
 
 
@@ -352,6 +381,15 @@ class HttpSttSession:
             if not self._closed:
                 for event in events:
                     self._queue.put_nowait(event)
+
+    async def interim(self) -> SttEvent | None:
+        """The utterance so far, transcribed as a separate request (``hearing.interim_ms``). It does not
+        take the utterance queue: a final is never held up by it. None when nothing is buffered."""
+        if self._closed or not self._buffer:
+            return None
+        wav = pcm16_wav(bytes(self._buffer), self._sample_rate)
+        events = await self._adapter.transcribe(wav, self._language)
+        return events[-1] if events else None
 
     async def close(self) -> None:
         if not self._closed:

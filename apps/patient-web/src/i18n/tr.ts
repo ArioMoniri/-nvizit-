@@ -76,6 +76,11 @@ export const tr = {
       family_bridge: "Son olarak ailenizle ilgili birkaç kısa soru soracağım.",
       // Owner decisions 103, 104: the caption while Vela, off screen, says a line (signed phrase; shown only).
       offscreen_asks: "{name} soruyor",
+      /** Hearing (`hearing.prompts`): Viva could not hear the patient well. Signed 2026-12-23, clinician role, owner decision 162 (content/phrases/SIGNOFF.md). */
+      hearing_far: "Sizi tam duyamadım, biraz daha yakından konuşur musunuz?",
+      hearing_close: "Sesiniz biraz yüksek geliyor, biraz daha geriden konuşur musunuz?",
+      hearing_noisy: "Ortam biraz gürültülü. Biraz daha yakından konuşur musunuz?",
+      hearing_unclear: "Sizi tam anlayamadım, bir kez daha söyler misiniz?",
       /** Pack revision 20 (sign-off item 10): the endings of a yes/no read-back, after `confirm_prefix` and the item's signed label. */
       confirm_absent_ending: "yok, doğru mu?",
       confirm_present_ending: "var, doğru mu?",
@@ -821,6 +826,14 @@ export const tr = {
     },
     micOn: "Mikrofonu aç",
     micDenied: "Mikrofona ulaşamadım. Yanıtınızı yazabilirsiniz.",
+    /** Hearing (`hearing.prompts`): the voice meter and distance hint. Signed 2026-12-23, clinician role, owner decision 162 (docs/review/signoff-162-hearing.md). */
+    hearing: {
+      meter: "Ses düzeyi",
+      far: "Biraz yaklaşın",
+      close: "Biraz uzaklaşın",
+      qualityGood: "Ses kalitesi iyi",
+      qualityPoor: "Ses kalitesi düşük",
+    },
     finished: "Bitirdim",
     send: "Gönder",
     typeAnswer: "Yazarak yanıtla",

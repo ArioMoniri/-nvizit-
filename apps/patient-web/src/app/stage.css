@@ -1242,6 +1242,47 @@ html:has(.stg) {
   background: var(--ink);
   transition: height 90ms linear;
 }
+/* the voice meter (lib/vad.ts): "Dinliyorum…" only while a voice is heard; a dot for how well the last
+   answer was heard (never colour alone: the dot has a name, and the hint says what to do) */
+.sg-live__t {
+  white-space: nowrap;
+}
+.sg-live[data-speech] .sg-live__t::after {
+  content: "…";
+}
+.sg-qdot {
+  flex: none;
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: 50%;
+  background: rgba(29, 29, 31, 0.28);
+  box-shadow: 0 0 0 0.2rem rgba(255, 255, 255, 0.7);
+  transition: background-color var(--d-quick) linear;
+}
+/* on the round microphone control (relative in the top band): a badge at its edge, outside its one cell */
+.sg-hist > .sg-qdot--badge {
+  position: absolute;
+  inset-block-start: 0.2rem;
+  inset-inline-end: 0.2rem;
+  width: 0.7rem;
+  height: 0.7rem;
+  pointer-events: none;
+}
+.sg-qdot[data-q="good"] {
+  background: #2b8a52;
+}
+.sg-qdot[data-q="poor"] {
+  background: #b06200;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sg-qdot {
+    transition: none;
+  }
+}
+/* she leans in to hear: the line she says about it stands above the question, in her quieter type */
+.sg-aside {
+  font-weight: 650;
+}
 /* Evet / Hayır: same size, same weight (both filled); different by shape + icon + colour */
 .sg-dock[data-d="yn"] {
   --dw: 24rem;
