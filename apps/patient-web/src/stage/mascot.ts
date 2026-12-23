@@ -73,8 +73,8 @@ export interface PageTrack {
 }
 
 /** The scene clips the manifest may list (stage/scene.ts). */
-/** `notepad_turn` (#440): her turn of the notepad toward the patient, preferred to `notepad_show` when the media team adds it. */
-export type SceneClipKey = "walk_to_printer" | "at_printer" | "printer" | "notepad_show" | "notepad_turn";
+/** `notepad_turn` / `notepad_full` (#440): the sharp full-frame notepad clips, read by stage/turnPad.ts. */
+export type SceneClipKey = "walk_to_printer" | "at_printer" | "printer" | "notepad_show" | "notepad_turn" | "notepad_full";
 
 export interface Manifest {
   version: number;
@@ -307,7 +307,7 @@ export function colleagueFrame(speaking: boolean, settings: MascotSettings, fail
 export const HOST_CLIPS: readonly string[] = [
   ...(["idle", "speaking", "notes", "check", "lookaway", "hold", "lookback"] as const).map((k) => MANIFEST.clips[k].file),
   // RB-62: her notepad, shown on the first tap without waiting for the file.
-  ...((MANIFEST.scenes?.notepad_turn ?? MANIFEST.scenes?.notepad_show) ? [(MANIFEST.scenes.notepad_turn ?? MANIFEST.scenes.notepad_show)!.file] : []),
+  ...(MANIFEST.scenes?.notepad_show ? [MANIFEST.scenes.notepad_show.file] : []),
 ];
 
 /** The clip she closes the visit with: closing her notepad when that clip is bundled, else her idle loop. */
