@@ -485,6 +485,26 @@ async def test_m6_a_head_strike_red_still_asks_the_medicines_inside_the_core(
         assert "r_anticoag_head_strike" in summary["triage"]["rules_fired"], summary["triage"]
 
 
+async def test_m6_a_told_head_strike_after_a_no_to_the_recent_injury_is_still_asked(
+    make_app, staff_headers, inference
+):
+    """MED-DIRECTOR (kit 3f.1, #271): the story told the head strike and the patient then answered "no" to
+    the recent-injury question. Issue #438's deferral (728d7f41) pushed the told head strike to the end
+    check, so the head-injury flags were never asked and ``r_anticoag_head_strike`` did not fire with
+    Coumadin listed. The head strike opens the head-injury red flags: it is still asked, the flags follow
+    and the anticoagulated head strike is RED."""
+    replies = {**RH, "recent_injury": "hayir"}
+    async with client_for(make_app(decision_model=True)) as client:
+        sid, state = await _story(client, staff_headers, "ortopedi", HEAD)
+        state, asked = await replay(client, sid, state, replies, limit=40)
+        assert "recent_injury" in asked, asked
+        assert "fall_head_strike" in asked, asked
+        assert "head_injury_vomiting" in asked and "head_injury_drowsy" in asked, asked
+        summary = await staff(client, sid, staff_headers)
+        assert "r_anticoag_head_strike" in summary["triage"]["rules_fired"], summary["triage"]
+        assert summary["triage"]["level"] == "RED"
+
+
 async def test_m6_a_core_list_reply_is_never_told_as_another_list(make_app, staff_headers, inference):
     """Second review: "penisilin" to the core's allergy list question was kept as a told medicine list
     ("Kullanılan ilaçlar: Hasta anlattı (doğrulanmadı): penisilin", "Düzenli ilaç: … Evet")."""
