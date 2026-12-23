@@ -140,10 +140,10 @@
 }
 /* once approved, the head keeps room on its end for the seal */
 .sg-paperwrap:has(.sg-stamp) {
-  --seal-room: clamp(5.5rem, 20%, 7.5rem);
+  --seal-room: clamp(6rem, 22%, 8.5rem);
 }
 .sg-paperwrap:has(.sg-stamp) .sg-paper__doc {
-  min-height: 4.6rem;
+  min-height: 5rem;
 }
 
 /* the seal: at the head's inline end, tilted, in the booth's blue ink, pressed into the paper */
@@ -152,7 +152,7 @@
   top: -1.1rem;
   inset-inline-end: -0.9rem;
   z-index: 3;
-  width: clamp(6.5rem, 21%, 8.5rem);
+  width: clamp(7.5rem, 24%, 9.5rem);
   aspect-ratio: 1;
   pointer-events: none;
   transform: rotate(-14deg);
@@ -166,7 +166,7 @@
 }
 .sg-stamp__seal {
   stroke: var(--sg-accent);
-  opacity: 0.94;
+  opacity: 0.96;
   mix-blend-mode: multiply;
 }
 .sg-stamp__fill {
