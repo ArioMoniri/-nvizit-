@@ -244,10 +244,16 @@ class Group(_Strict):
 
 
 class Trigger(_Strict):
+    """``told_opens_only`` (pack revision 36, owner decision 167): a told value of an input of this trigger is
+    checked at once only when it makes the trigger hold ("Bel" for a back-pain screen); any other told value
+    ("Baş") waits for the end check like any told fact. Absent (None): every told input of a trigger that
+    opens a red flag is checked at once (sim review r13 follow-up), and the pack keeps its hash."""
+
     id: Ident
     when: Predicate
     activate_modules: list[Ident] = Field(default_factory=list)
     activate_items: list[Ident] = Field(default_factory=list)
+    told_opens_only: bool | None = None
 
 
 class Precedence(_Strict):

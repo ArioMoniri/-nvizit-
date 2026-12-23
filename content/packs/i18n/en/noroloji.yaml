@@ -7,10 +7,12 @@
 # AI-draft basis of decision 144 (AI translation, to be reviewed by a native speaker); no other translated text changed.
 # Revision 33 also adds the red-flag audit's must-add items here (owner decision 155), signed in decision 160 on the
 # same AI-draft basis.
+# Re-pinned to pack revision 36 (owner decision 167, 2026-12-23): the Turkish pack's back-pain trigger
+# changed only; no translated text changed.
 translation_version: 1
 pack_id: noroloji
 language: en
-source_sha256: 48594a58616b1f4419e9d579834a6f73e8caff49a08ef808a49852d9ba03a231
+source_sha256: cc01b0807fdd18b4c9161de88677b302686295c4c79f04decd4a032e0e6a6c22
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-15"}
 department_name: Neurology

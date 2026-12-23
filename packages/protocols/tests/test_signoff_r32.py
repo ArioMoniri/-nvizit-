@@ -10,7 +10,7 @@ from typing import Any
 import pytest
 import yaml
 from conftest import REPO_PACKS
-from test_signoff_r33 import PACK_VERSIONS as R33_VERSIONS
+from test_signoff_r33 import CURRENT_VERSIONS as R33_VERSIONS
 
 from onvizit_protocols import PackRegistry
 from onvizit_protocols.frontier import FrontierInput, compute_frontier
@@ -118,7 +118,7 @@ def test_the_translations_are_re_pinned_with_no_new_text(repo: PackRegistry) -> 
 
 def test_signoff_records_revision_32(repo: PackRegistry) -> None:
     text = SIGNOFF.read_text(encoding="utf-8")
-    assert any(f"**Signed (revision {n}).**" in text for n in (32, 33))  # 33: decision 160
+    assert any(f"**Signed (revision {n}).**" in text for n in (32, 33, 36))  # 33: decision 160
     status = text.split("## Status", 1)[1].split("## Signed pack hashes", 1)[0]
     para = next(p for p in status.split("\n\n") if p.startswith("Revision 32 "))
     assert "owner decision 140" in para and "`pediatri` is unchanged" in para

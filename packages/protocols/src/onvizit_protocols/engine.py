@@ -1517,7 +1517,37 @@ class SessionEngine:
             # Sim review r15 M8: the orthopaedic "where" and the pain sites are one question ("Diz" is
             # answered; the told "Sağ diz" is the same place): the told one waits for the end check.
             return False
+        if self._told_opens_nothing(acc, pack, fact):
+            return False
         return fact.item_id in self.urgent_items(pack)
+
+    def _told_opens_nothing(self, acc: _Acc, pack: CompiledPack, fact: _Fact) -> bool:
+        """Pack revision 36 (owner decision 167): ``fact`` is urgent only as an input of red-flag triggers
+        marked ``told_opens_only``, and its told value makes none of them hold on the confirmed answers
+        (noroloji's back-pain screen and a told "Baş"): it waits for the end check. Ordering only (P2)."""
+        item = pack.items.get(fact.item_id)
+        if (
+            item is None
+            or item.red_flag
+            or any(fact.item_id in _predicate_items(r.when) for r in pack.red_rules)
+        ):
+            return False
+        direct = getattr(self.registry, "ask_direct", None)
+        if callable(direct) and fact.item_id in direct(pack.department_code):
+            return False
+        opening = []
+        for t in pack.triggers:
+            if fact.item_id not in _predicate_items(t.when):
+                continue
+            opened = set(t.activate_items) | {
+                i for i, it in pack.items.items() if it.module in t.activate_modules
+            }
+            if any(pack.items[i].red_flag for i in opened if i in pack.items):
+                opening.append(t)
+        if not opening or not all(t.told_opens_only for t in opening):
+            return False
+        trial = {**{k: v["value"] for k, v in acc.answers.items()}, fact.item_id: fact.value}
+        return not any(evaluate_predicate(t.when, trial) for t in opening)
 
     @staticmethod
     def _module_shut(acc: _Acc, pack: CompiledPack, item_id: str) -> bool:
