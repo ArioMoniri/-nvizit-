@@ -153,6 +153,7 @@ from onvizit_protocols.understand import (
     low_urine_said,
     negated_symptom_said,
     number_words_kept,
+    off_topic_narrative,
     premise_label,
     proxied_relative,
     says_not_known,
@@ -6185,8 +6186,13 @@ class BoothService:
             topic = dialogue.side_question(text)
             if topic is not None:
                 intent = "side_question"
-            elif intent is None and dialogue.off_topic(text):
+            elif intent is None and (dialogue.off_topic(text) or off_topic_narrative(terms, text)):
+                # On-site round 17: "dün bizim sokakta düğün vardı" is a narrative, never a "yes".
                 intent, topic = "off_topic", "off_topic"
+            elif abstain != "question" and (topic := dialogue.question_back(text)) is not None:
+                # On-site round 17: a question put back to the staff ("…, sizin sistemde yok mu?") is never
+                # answered by its "yok"; "felç mi bu?" keeps the reader's ``question`` abstention.
+                intent = "side_question"
             if topic is not None:
                 candidates, abstain, correction = [], None, None
                 if intent == "side_question":
