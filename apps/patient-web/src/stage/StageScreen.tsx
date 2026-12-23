@@ -648,6 +648,49 @@ export default function StageScreen({
   const asked = scriptDone || !turn.steps.slice(turn.at).some((x) => x.kind === "lookaway" || (x.kind === "say" && x.role === "handover"));
   const canAnswer = !!copy && !!ask && !chat.waiting && !turn.waiting && chat.queue.length === 0 && asked && !inIntro;
   const micLost = voiceAllowed && (sttStatus === "denied" || sttStatus === "error");
+  // On-site spec D3 (voice stays primary): while an answer is asked and no field has the focus, any printable
+  // key opens the typed answer with that character already in it; the microphone and her listening pose
+  // pause while typing (`micWanted` above). Enter sends through the same path as speech; Escape closes the
+  // field and goes back to voice (or to the answer keys) from where it left off. With Ctrl/⌘/Alt held, or a
+  // key inside another field, nothing is taken.
+  const keyState = useRef({ kb, canAnswer, typeKey: (ch: string) => void ch, toVoice: () => undefined as void });
+  useEffect(() => {
+    keyState.current = {
+      kb,
+      canAnswer,
+      typeKey: (ch: string) => {
+        hush();
+        send({ type: "tap", settings });
+        setTyped((v) => v + ch);
+        setKb(true);
+        setFocusKey((n) => n + 1);
+      },
+      // Escape leaves the field: what was typed and not sent goes, the conversation goes on by voice.
+      toVoice: () => {
+        setTyped("");
+        dropDraftToSpeak();
+      },
+    };
+  });
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented || e.isComposing) return;
+      const k = keyState.current;
+      if (e.key === "Escape" && k.kb) {
+        e.preventDefault();
+        k.toVoice();
+        return;
+      }
+      const el = e.target as HTMLElement | null;
+      if (el && (el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName))) return;
+      if (e.key.length !== 1 || e.key === " " || k.kb || !k.canAnswer) return;
+      e.preventDefault();
+      k.typeKey(e.key);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
   const listening = <Listening label={turn.muted || micLost ? s.muted : phase === "thinking" ? s.waiting : s.listening} live={micLive} />;
   const kbKey = (n: number) => (
     <Key kind="quiet" n={n} sq aria-label={s.typeAnswer} onClick={() => openKb()}>

@@ -46,7 +46,7 @@ async function signIn(page: Page, username: string, roles: string[]) {
   await page.getByLabel("Şifre", { exact: true }).fill(PASSWORD);
   await page.getByRole("button", { name: "Devam" }).click();
   await page.getByLabel("6 haneli kod").fill(totp(secret));
-  await page.getByRole("button", { name: "Giriş yap" }).click();
+  // Six digits send the form by themselves (on-site spec D1): no press of "Giriş yap".
   // The dashboard reads its series first; on a busy runner that takes more than the default five seconds.
   await expect(page.getByRole("heading", { level: 1, name: "Gösterge paneli" })).toBeVisible({ timeout: 20_000 });
 }

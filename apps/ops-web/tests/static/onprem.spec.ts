@@ -54,7 +54,7 @@ async function credentials(page: Page, username: string, password: string) {
 async function signIn(page: Page, username = OPERATOR, password = PASSWORD, code = totp(secret)) {
   await credentials(page, username, password);
   await page.getByLabel("6 haneli kod").fill(code);
-  await page.getByRole("button", { name: "Giriş yap" }).click();
+  // Six digits send the form by themselves (on-site spec D1): no press of "Giriş yap".
 }
 
 test("sign-in, one-time code, a settings change and sign-out", async ({ page, context }) => {
@@ -75,7 +75,7 @@ test("sign-in, one-time code, a settings change and sign-out", async ({ page, co
   await axe(page);
   await shot(page, "02-one-time-code");
   await page.getByLabel("6 haneli kod").fill(totp(secret));
-  await page.getByRole("button", { name: "Giriş yap" }).click();
+  // Six digits send the form by themselves (on-site spec D1): no press of "Giriş yap".
 
   // The panel opens on its dashboard (İzleme › Gösterge paneli); Sistem › Ayarlar is one click away.
   await expect(page).toHaveURL(`${server.origin}/izleme/`);

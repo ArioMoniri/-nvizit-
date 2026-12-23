@@ -119,7 +119,7 @@ async function signIn(page: Page, username = "yonetici-a") {
   await page.getByLabel("Şifre", { exact: true }).fill(PASSWORD);
   await page.getByRole("button", { name: "Devam" }).click();
   await page.getByLabel("6 haneli kod").fill(totp(secret));
-  await page.getByRole("button", { name: "Giriş yap" }).click();
+  // Six digits send the form by themselves (on-site spec D1): no press of "Giriş yap".
   await expect(page).toHaveURL(`${server.origin}/izleme/`);
   return { seen, catalogue };
 }

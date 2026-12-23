@@ -190,7 +190,19 @@ export async function serveRouteFixtures(page: Page | BrowserContext, fixtures =
   await page.route("**/admin/v1/**", async (route) => {
     const req = route.request();
     if (req.method() !== "GET") return route.fallback();
-    const path = new URL(req.url()).pathname.replace("/admin/v1", "");
+    const url = new URL(req.url());
+    const path = url.pathname.replace("/admin/v1", "");
+    // Genel bakış: the release, today's visits (a one-day range) and the certificates.
+    if (path === "/about") return json(route, { version: "0.1.0", commit: "abc1234def56", deployment: "onprem", started_at: "2026-12-21T06:00:00Z" });
+    if (path === "/telemetry/previsit" && url.searchParams.get("from") && url.searchParams.get("from") === url.searchParams.get("to")) {
+      return json(route, { from: url.searchParams.get("from"), to: url.searchParams.get("to"), department: null, departments: [], sessions: 42, completed: 31, left: 6, timed_out: 2, in_progress: 3, churn_rate: 0.2, stopped: { minute_histogram: [], minute_p50: null, asked_mean: null, answered_mean: null, by_item: [], recent: [] }, completion: { minute_histogram: [], minute_p50: null, minute_p90: null, asked_mean: null, answered_mean: null }, days: [] });
+    }
+    if (path === "/telemetry/certificates") {
+      return json(route, { warn_days: [21, 7, 1], endpoints: [{ endpoint: "model", status: "warn", code: "expires_21d", pinned: false, days_left: 18, not_after: "2027-01-10T00:00:00Z" }, { endpoint: "appointments", status: "ok", code: "ok", pinned: false, days_left: 240, not_after: "2027-08-20T00:00:00Z" }] });
+    }
+    if (path === "/secrets") {
+      return json(route, { items: [{ name: "appointments.api_key", used_by: "api", paired: false, set: true, fingerprint: "ab12cd34", updated_at: "2026-12-19T09:00:00Z", version: 2 }, { name: "model.api_key", used_by: "inference", paired: false, set: false, fingerprint: null, updated_at: null, version: 0 }] });
+    }
     if (path === "/icd") return json(route, icd);
     if (path === "/forms") return json(route, forms);
     if (path === "/line-reports") return json(route, lineReports());

@@ -73,7 +73,7 @@ function buildEntries(lang: Lang, now: Date): Entry[] {
     const otherHelp = lang === "en" ? text(trT, `setting.${key}.help`) : text(en, `setting.${key}.help`);
     // "Ayarlar › Randevu servisi": the section it opens at (on-site spec B: "randevu süre" finds its field).
     const section = sectionOfKey(key);
-    const where = section ? `${translate(lang, "nav.settings")} › ${translate(lang, section.title)}` : key;
+    const where = section ? `${translate(lang, "nav.settings")} › ${translate(lang, section.title)} · ${key}` : key;
     const otherWhere = section ? translate(other, section.title) : "";
     add({ source: "setting", ref: key, title: label || key, detail: where, href: `/ayarlar/?hl=${encodeURIComponent(`setting:${key}`)}`, roles: [] }, [key, help, otherLabel, otherHelp, otherWhere]);
   }

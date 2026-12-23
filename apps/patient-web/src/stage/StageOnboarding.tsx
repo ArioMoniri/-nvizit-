@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { OrbHalo } from "@onvizit/ui/brand";
 import { OrbIntro } from "@/brand/OrbIntro";
 import { OrbWipe } from "@/brand/OrbWipe";
@@ -76,6 +76,35 @@ export function StageOnboarding({
       setBusy(false);
     }
   };
+  // On-site spec D2: digits from a physical keyboard or a card/barcode reader fill the eleven boxes without a
+  // tap; Backspace deletes, Enter sends, any other key is ignored; the on-screen pad keeps working. A field
+  // with the focus (none on this step) keeps its keys. The number stays in this component's state only.
+  const lookupRef = useRef(lookup);
+  useEffect(() => {
+    lookupRef.current = lookup;
+  });
+  const onNumberStep = !found;
+  useEffect(() => {
+    if (!onNumberStep) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return;
+      const el = e.target as HTMLElement | null;
+      if (el && (el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName))) return;
+      if (/^[0-9]$/.test(e.key)) {
+        e.preventDefault();
+        setNote(null);
+        setDigits((v) => (v.length < TC_DIGITS ? v + e.key : v));
+      } else if (e.key === "Backspace") {
+        e.preventDefault();
+        setDigits((v) => v.slice(0, -1));
+      } else if (e.key === "Enter") {
+        e.preventDefault();
+        void lookupRef.current();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onNumberStep]);
   const back = () => {
     setFound(null);
     setChoice(null);

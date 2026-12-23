@@ -9,20 +9,22 @@ import { serveRouteFixtures } from "./routeFixtures";
 import { CSP_PROBE } from "./staticServer";
 
 /**
- * The route matrix (owner item 14, point 3): every page of the on-prem admin panel, and the sign-in page, at
- * 360×640, 768×1024, 1280×800 and 1920×1080. On each: no page-level horizontal scroll, no two controls
- * (links, buttons, fields) drawn over each other, every control at least 44 px tall or wide where it is a
- * target, and axe at the narrowest and a laptop width. A 2x screenshot of each page is kept in
- * `ONVIZIT_ADMIN_MATRIX_SHOTS` (default test-results/route-matrix). Accounts and data are made up.
+ * The route matrix (owner item 14, point 3; the whole-panel redesign, on-site spec 7983156093): every page of
+ * the on-prem admin panel, and the sign-in page, at 360×640, 768×1024, 1280×800, 1920×1080 and 2560×1440. On
+ * each: no page-level horizontal scroll, no two controls (links, buttons, fields) drawn over each other, every
+ * control at least 24 px where it is a target, and axe (WCAG 2.2 AA) at every width. A screenshot of each page
+ * at device scale 1 is kept in `ONVIZIT_ADMIN_MATRIX_SHOTS` (default test-results/route-matrix). The cloud
+ * console's addresses answer a real 404 and the old addresses open where their page lives now. Accounts and
+ * data are made up.
  */
 const OUT = join(process.cwd(), "out");
 const SETTINGS = join(process.cwd(), "tests/fixtures/onprem/settings.json");
 const PREVISIT = join(process.cwd(), "tests/fixtures/onprem/previsit.json");
 const SHOTS = process.env.ONVIZIT_ADMIN_MATRIX_SHOTS ?? join(process.cwd(), "test-results/route-matrix");
 const PASSWORD = "deneme parolasi bir iki";
-const VIEWPORTS = CHECK_VIEWPORTS;
-/** Axe runs at these widths (the narrowest, and the width most admins use). */
-const AXE_AT = new Set([360, 1280]);
+const VIEWPORTS = [...CHECK_VIEWPORTS, { width: 2560, height: 1440 }];
+/** Axe runs at every width of the matrix. */
+const AXE_AT = new Set(VIEWPORTS.map((v) => v.width));
 
 let server: PanelServer;
 test.beforeAll(async () => {
@@ -125,14 +127,14 @@ async function signIn(page: Page, username: string, secret: string) {
   await page.getByLabel("Şifre", { exact: true }).fill(PASSWORD);
   await page.getByRole("button", { name: "Devam" }).click();
   await page.getByLabel("6 haneli kod").fill(totp(secret));
-  await page.getByRole("button", { name: "Giriş yap" }).click();
+  // Six digits send the form by themselves (on-site spec D1): no press of "Giriş yap".
   await expect(page.locator("h1").first()).toBeVisible({ timeout: 20_000 });
 }
 
-const slug = (href: string) => href.replace(/^\/|\/$/g, "").replace(/\//g, "-") || "giris";
+const slug = (href: string) => href.replace(/^\/|\/$/g, "").replace(/\//g, "-").replace(/[#?]/g, "-") || "genel-bakis";
 
 async function open(browser: Browser, viewport: { width: number; height: number }) {
-  const context = await browser.newContext({ viewport, deviceScaleFactor: 2, locale: "tr-TR", timezoneId: "Europe/Istanbul", serviceWorkers: "block", reducedMotion: "reduce" });
+  const context = await browser.newContext({ viewport, deviceScaleFactor: 1, locale: "tr-TR", timezoneId: "Europe/Istanbul", serviceWorkers: "block", reducedMotion: "reduce" });
   await context.addInitScript(CSP_PROBE);
   await serveRouteFixtures(context);
   return context;
@@ -164,7 +166,7 @@ for (const viewport of VIEWPORTS) {
       for (const s of found.small) problems.push(`${route}: target under 24px: ${s}`);
       if (AXE_AT.has(viewport.width)) for (const v of await axe(page)) problems.push(`${route}: axe ${v}`);
       for (const v of await page.evaluate(() => (window as unknown as { __cspViolations: string[] }).__cspViolations)) problems.push(`${route}: CSP ${v}`);
-      // The whole page at 2x, up to 4000 px tall (a taller capture can exhaust the browser's memory on a big
+      // The whole page, up to 4000 px tall (a taller capture can exhaust the browser's memory on a big
       // window); if the browser still cannot, the first 2000 px.
       const height = await page.evaluate(() => document.documentElement.scrollHeight);
       const capture = (cap: number) => page.screenshot({ path: join(dir, `${slug(route)}.png`), fullPage: true, ...(height <= cap ? {} : { clip: { x: 0, y: 0, width: viewport.width, height: cap } }) });
@@ -195,3 +197,23 @@ for (const viewport of VIEWPORTS) {
     expect(problems).toEqual([]);
   });
 }
+
+test("the cloud console's addresses answer a real 404; an old address opens where its page lives now", async ({ browser }) => {
+  server.reset();
+  const secret = server.addAccount("yonetici-a", ["platform_operator", "content_author", "clinical_approver", "records_viewer"], { password: PASSWORD }).secret!;
+  const context = await open(browser, { width: 1280, height: 800 });
+  const page = await context.newPage();
+  for (const dead of ["api-ayarlari", "erisim", "guvenlik", "hasta-yuku", "hatalar", "icerik", "kapasite", "medlog", "modeller", "ses"]) {
+    const answer = await page.goto(`${server.origin}/${dead}/`);
+    expect(answer?.status(), dead).toBe(404);
+    await expect(page.getByRole("heading", { level: 1, name: "Bu sayfa yok" })).toBeVisible();
+  }
+  await signIn(page, "yonetici-a", secret);
+  await page.goto(`${server.origin}/soru-yonetimi/?view=clips`);
+  await expect(page).toHaveURL(/\/sorular\/\?sekme=medya/);
+  await expect(page.getByRole("tab", { name: "Ses ve video" })).toHaveAttribute("aria-selected", "true");
+  await page.goto(`${server.origin}/anahtarlar/`);
+  await expect(page).toHaveURL(/\/ayarlar\/#bolum-randevu/);
+  await expect(page.getByRole("heading", { level: 2, name: "Randevu servisi" })).toBeVisible();
+  await context.close();
+});
