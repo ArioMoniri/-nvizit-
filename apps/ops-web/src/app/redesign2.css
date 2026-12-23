@@ -265,3 +265,6 @@
 
 /* The user menu's initials are drawn, so the button's name is its visible text (WCAG 2.5.3). */
 .onp-account__initials::before { content: attr(data-initials); }
+
+/* The sign-in halo reaches past the card; on a phone it must not widen the page. */
+.ops-login { overflow-x: clip; }

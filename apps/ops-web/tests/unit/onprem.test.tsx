@@ -1271,11 +1271,11 @@ describe("TestingScreen: Test ve kabul (issue 396)", () => {
     const failed = within(runs).getByRole("row", { name: /Kabul denetimi/ });
     expect(failed.textContent).toMatch(/Geçmedi · 1\/2 satır/);
     expect(failed.textContent).toContain("0.1.0+r33");
-    fireEvent.click(within(failed).getByRole("button", { name: /Satırları göster: Kabul denetimi/ }));
+    fireEvent.click(within(failed).getByRole("button", { name: /^2 satır: Kabul denetimi/ }));
     expect(screen.getByRole("list", { name: /Satırlar: Kabul denetimi/ }).textContent).toMatch(/Geçmedi.*interview kabul-1.*lookup_failed/);
     const devices = screen.getByRole("table", { name: "Kayıtlı kiosklar" });
     expect(within(devices).getByRole("row", { name: /sim-kiosk/ }).textContent).toContain("Test cihazı");
-    fireEvent.click(within(devices).getByRole("button", { name: "Test cihazı olarak işaretle: poliklinik-1" }));
+    fireEvent.click(within(devices).getByRole("button", { name: "Test cihazı yap: poliklinik-1" }));
     await waitFor(() => expect(calls.some((c) => c.key === "PUT /testing/devices/d2")).toBe(true));
     expect(calls.find((c) => c.key === "PUT /testing/devices/d2")!.body).toEqual({ test: true });
   });
@@ -1284,7 +1284,7 @@ describe("TestingScreen: Test ve kabul (issue 396)", () => {
     pathname = "/test-ve-kabul/";
     renderInShell(<TestingScreen />, { roles: ["auditor"] }, { "GET /testing": json(RUNS) });
     await screen.findByRole("table", { name: "Kayıtlı kiosklar" });
-    expect(screen.queryByRole("button", { name: /Test cihazı olarak işaretle/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Test cihazı yap/ })).toBeNull();
   });
 });
 

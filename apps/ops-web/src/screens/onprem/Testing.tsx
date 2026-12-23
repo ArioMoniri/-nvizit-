@@ -113,7 +113,7 @@ export function TestingScreen() {
                           <td className="ops-mono">{d.last_seen_at ? fmtDateTime(d.last_seen_at) : "—"}</td>
                           {editor ? (
                             <td>
-                              <button type="button" className="ops-btn ops-btn--secondary ops-btn--sm" onClick={() => void mark(d, !d.test)} aria-label={`${d.test ? "Test işaretini kaldır" : "Test cihazı olarak işaretle"}: ${d.label}`}>
+                              <button type="button" className="ops-btn ops-btn--secondary ops-btn--sm" onClick={() => void mark(d, !d.test)} aria-label={`${d.test ? "Test işaretini kaldır" : "Test cihazı yap"}: ${d.label}`}>
                                 {d.test ? "Test işaretini kaldır" : "Test cihazı yap"}
                               </button>
                             </td>
@@ -145,7 +145,7 @@ function RunRow({ run, open, onToggle }: { run: AcceptanceRun; open: boolean; on
           <span className={run.passed ? "ops-st" : "ops-st ops-st--bad"}>{run.passed ? "Geçti" : `Geçmedi · ${fmtNumber(run.failed)}/${fmtNumber(run.rows.length)} satır`}</span>
         </td>
         <td>
-          <button type="button" className="ops-linkbtn" aria-expanded={open} onClick={onToggle} aria-label={`${open ? "Satırları gizle" : "Satırları göster"}: ${label}`}>
+          <button type="button" className="ops-linkbtn" aria-expanded={open} onClick={onToggle} aria-label={open ? `Gizle: ${label} satırları` : `${fmtNumber(run.rows.length)} satır: ${label}`}>
             {open ? "Gizle" : `${fmtNumber(run.rows.length)} satır`}
           </button>
         </td>
