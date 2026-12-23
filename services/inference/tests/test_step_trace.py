@@ -85,7 +85,11 @@ def test_replay_tts_used_the_wrong_adapter(make_client, router) -> None:
         return_value=httpx.Response(200, content=MP3, headers={"content-type": "audio/mpeg"})
     )
     client = make_client(deployment="onprem", tts_adapter="http", tts_url="http://127.0.0.1:8792/tts")
-    resp = client.post("/tts", json={"text_tr": "Merhaba"}, headers=FROM_API)
+    # The regression replayed: the clip service lost its configured adapter and speaks the cloud's voice
+    # (#323 made clips follow tts.adapter, so the fault is put back by hand).
+    client.app.state.services.clips.set_adapter(None)
+    # Viva's line by name: an unnamed live line on the pod is Vela's on-prem voice (#354), not this lane.
+    resp = client.post("/tts", json={"text_tr": "Merhaba", "speaker": "viva"}, headers=FROM_API)
     ex = origin.explain(CALLER_TRACE, _spans(resp))
     assert ex.origin_step == "lane.tts"
     assert ex.origin is not None and ex.origin.check == "adapter.matches_config"

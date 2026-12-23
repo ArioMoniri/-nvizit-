@@ -36,7 +36,8 @@ def test_tts_uses_the_configured_http_endpoint_and_never_elevenlabs(make_client,
     client = make_client(
         deployment="onprem", tts_adapter="http", tts_url=TTS, tts_wire="audio_speech", elevenlabs_api_key=""
     )
-    r = client.post("/tts", json={"text_tr": "Ağrınız ne zaman başladı?"}, headers=AUTH)
+    # Viva's line by name (the booth names the speaker; an unnamed live line on the pod is Vela's, #354).
+    r = client.post("/tts", json={"text_tr": "Ağrınız ne zaman başladı?", "speaker": "viva"}, headers=AUTH)
     assert r.status_code == 200, r.text
     assert r.json()["speaker"] == "viva" and r.json()["clip_url"].startswith("/api/v1/clips/")
     assert speech.call_count == 1 and elevenlabs.call_count == 0
@@ -45,15 +46,20 @@ def test_tts_uses_the_configured_http_endpoint_and_never_elevenlabs(make_client,
     # The clip is kept and served; asked again, it is a cache hit with the same address.
     sha = r.json()["clip_url"].split("/")[-1].split(".")[0]
     assert client.get(f"/clips/{sha}.mp3").content == MP3
-    again = client.post("/tts", json={"text_tr": "Ağrınız ne zaman başladı?"}, headers=AUTH)
+    again = client.post(
+        "/tts", json={"text_tr": "Ağrınız ne zaman başladı?", "speaker": "viva"}, headers=AUTH
+    )
     assert again.json() == r.json() and speech.call_count == 1 and elevenlabs.call_count == 0
 
 
 def test_a_failing_endpoint_is_a_closed_error_never_a_fallback_to_elevenlabs(make_client, router, elevenlabs):
     router.post(TTS).mock(return_value=httpx.Response(503))
     client = make_client(deployment="onprem", tts_adapter="http", tts_url=TTS)
-    r = client.post("/tts", json={"text_tr": "Merhaba"}, headers=AUTH)
+    r = client.post("/tts", json={"text_tr": "Merhaba", "speaker": "viva"}, headers=AUTH)
     assert r.status_code == 502 and r.json()["error"]["code"] == "http_5xx"
+    # Unnamed on the pod: Vela's on-prem voice (#354, decisions 162 and 177), a closed error too.
+    unnamed = client.post("/tts", json={"text_tr": "Merhaba"}, headers=AUTH)
+    assert unnamed.status_code in (502, 503) and unnamed.json()["error"]["code"] == "vela_voice_unavailable"
     assert elevenlabs.call_count == 0
 
 

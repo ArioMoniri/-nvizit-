@@ -893,9 +893,10 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
             url = f"{settings.clip_url_prefix}{said['clip_sha256']}.mp3?v={said['fingerprint'][:16]}"
             return JSONResponse({"clip_url": url, "speaker": "vela"})
         # The adapter that speaks is the one the settings name (an on-prem /tts once spoke the cloud's).
-        verifiers.adapter_matches(
-            settings.tts_adapter, getattr(svc.clips.tts, "name", "elevenlabs"), kind="tts"
-        )
+        # The adapter that actually speaks the clip: the configured one (#323), else the cloud provider.
+        speaking = svc.clips.adapter
+        used = speaking.name if speaking is not None else getattr(svc.clips.tts, "name", "elevenlabs")
+        verifiers.adapter_matches(settings.tts_adapter, used, kind="tts")
         try:
             sha, _, fingerprint = await svc.clips.ensure_clip(req.text_tr, voice, req.language)
         except TtsError as exc:
