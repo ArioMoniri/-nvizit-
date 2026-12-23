@@ -336,6 +336,15 @@ def _me() -> str:
     return pwd.getpwuid(os.geteuid()).pw_name
 
 
+def tone_mp3(freq: int, seconds: float = 0.3) -> bytes:
+    """A short sine tone as mp3 bytes (ffmpeg), so a pack's clips decode like real ones."""
+    return subprocess.run(  # noqa: S603
+        ["ffmpeg", "-v", "error", "-f", "lavfi", "-i", f"sine=frequency={freq}:duration={seconds}",  # noqa: S607
+         "-ac", "1", "-ar", "22050", "-b:a", "32k", "-f", "mp3", "pipe:1"],
+        capture_output=True, check=True, timeout=60,
+    ).stdout  # fmt: skip
+
+
 def make_media_pack(tmp: Path, *, video: bool = True) -> tuple[Path, str]:
     """A media pack made by ``media_pack.sh`` from a small made-up clip manifest and video index.
 
@@ -360,9 +369,10 @@ def make_media_pack(tmp: Path, *, video: bool = True) -> tuple[Path, str]:
         return {"object_key": name, "sha256": hashlib.sha256(body).hexdigest()}
 
     manifest: dict[str, dict[str, object]] = {}
-    for text in ("Merhaba.", "Teşekkürler."):
+    for n, text in enumerate(("Merhaba.", "Teşekkürler.")):
         key = hashlib.sha256(text.encode()).hexdigest()
-        audio = f"audio of {text}".encode()
+        # A real (short) mp3: with videos the pack makes each clip's mouth envelope by decoding it (ffmpeg).
+        audio = tone_mp3(440 + 220 * n)
         (store / f"{key}.mp3").write_bytes(audio)
         manifest[key] = {"object_key": f"{key}.mp3", "speaker": "viva", "settings_sha": "0123456789abcdef",
                          "bytes": len(audio), "audio_sha256": hashlib.sha256(audio).hexdigest()}  # fmt: skip

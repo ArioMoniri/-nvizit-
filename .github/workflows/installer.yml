@@ -35,6 +35,9 @@ jobs:
       - uses: astral-sh/setup-uv@v6
         with: { version: "${{ env.UV_VERSION }}", python-version: "${{ env.PYTHON_VERSION }}", enable-cache: true }
       - run: uv sync --all-packages --locked
+      # The media pack makes each clip's mouth envelope by decoding the clip (ffmpeg, as on the build host).
+      - name: ffmpeg (media pack)
+        run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends ffmpeg
       - uses: actions/cache@v4
         with:
           path: .cache/postgres
