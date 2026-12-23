@@ -138,6 +138,8 @@ KEYS: dict[str, Key] = {
     "voices.vela.cloud_voice_id": Key(min_len=0, pattern=r"[A-Za-z0-9]*"),
     "voices.vela.on_prem_voice": Key(min_len=0, pattern=_NAME),
     "voices.on_prem_sexes": Key(obj=True, strings=True),
+    # Owner decision 202: Vida's male voice of the pod's text-to-speech; empty = the service's default male.
+    "voices.vida.on_prem_voice": Key(min_len=0, pattern=_NAME),
     "tts.format": Key(options=("mp3", "wav")),
     "tts.timeout_ms": Key(500, 30000),
     "tts.live_deadline_ms": Key(300, 10000),
@@ -346,6 +348,8 @@ def apply_settings(
         relay.interim_ms = interim
     if (voice := get("tts.voice")) is not None:
         live.voice = voice
+    if (vida := get("voices.vida.on_prem_voice")) is not None and getattr(live, "vida", None) is not None:
+        live.vida.set(vida)
     if (fmt := get("tts.format")) is not None:
         live.fmt = fmt
     if (deadline := get("tts.live_deadline_ms")) is not None:

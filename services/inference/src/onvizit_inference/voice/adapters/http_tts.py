@@ -55,7 +55,12 @@ from onvizit_inference.voice.adapters.shapes import (
     normalise,
     sniff,
 )
+from onvizit_inference.voice.vida import parse_voice_list
 
+#: Where a speech service lists its voices (owner decision 202), tried in this order: next to the endpoint,
+#: then at its origin.
+VOICE_LIST_PATHS = ("voices", "/v1/audio/voices", "/voices")
+MAX_LIST_BYTES = 256 * 1024
 # Fixed probe line: no patient-like text (contract section 6.3).
 PROBE_TEXT = "Merhaba"
 RESPONSES = ("auto", "audio", "base64", "url", "file")
@@ -222,13 +227,21 @@ class HttpTts:
             except AdapterError as exc:
                 last = AdapterError(exc.code)
                 continue
-            facts = {"adapter": self.name, "wire": shape.wire, "voice": voice, "fmt": fmt} | shape.facts()
-            if which == "secondary":  # another service, another voice: never mistaken for the primary's clip
-                facts |= {"endpoint": which, "template": dict(shape.body_template)}
-            elif shape.wire == "template":
-                facts["template"] = dict(shape.body_template)
-            return TtsAudio(data=data, mime=mime, fingerprint=sha256_json(facts)[:16])
+            return TtsAudio(data=data, mime=mime, fingerprint=self._fingerprint(which, shape, voice, fmt))
         raise last
+
+    def _fingerprint(self, which: str, shape: TtsShape, voice: str, fmt: str) -> str:
+        facts = {"adapter": self.name, "wire": shape.wire, "voice": voice, "fmt": fmt} | shape.facts()
+        if which == "secondary":  # another service, another voice: never mistaken for the primary's clip
+            facts |= {"endpoint": which, "template": dict(shape.body_template)}
+        elif shape.wire == "template":
+            facts["template"] = dict(shape.body_template)
+        return sha256_json(facts)[:16]
+
+    def fingerprint_for(self, voice: str, fmt: str) -> str:
+        """The fingerprint a line rendered now by the first endpoint gets: a kept clip with it is current
+        (owner decision 202: Vida's told confirmations play again from the pod's cache)."""
+        return self._fingerprint("primary", self.shape, voice, fmt)
 
     async def _one(
         self, url: str, shape: TtsShape, text: str, language: str, voice: str, fmt: str, which: str
@@ -318,6 +331,34 @@ class HttpTts:
         if not resp.content or len(resp.content) > MAX_AUDIO_BYTES:
             raise AdapterError("not_audio")
         return resp.content
+
+    async def voices(self) -> list[tuple[str, str | None]]:
+        """The voices the first endpoint's service lists, ``(name, sex or None)`` (owner decision 202: the
+        service's default male voice is Vida's when ``voices.vida.on_prem_voice`` is empty). Asked next to
+        the endpoint (``…/voices``), then at ``/v1/audio/voices`` and ``/voices`` of its own origin, with the
+        endpoint's key; [] when none of them answers with a list. No text is sent."""
+        if not self._url:
+            return []
+        tag = {"onvizit_endpoint": "tts"}
+        for target in dict.fromkeys(urljoin(self._url, p) for p in VOICE_LIST_PATHS):
+            try:
+                resp = await self._client.get(
+                    target,
+                    headers=auth_headers(key_value(self._key), self.shape.auth_header),
+                    timeout=min(self._timeout_s, 3.0),
+                    extensions=tag,
+                )
+            except httpx.HTTPError:
+                continue
+            if resp.status_code != 200 or len(resp.content) > MAX_LIST_BYTES:
+                continue
+            try:
+                found = parse_voice_list(resp.json())
+            except ValueError:
+                continue
+            if found:
+                return found
+        return []
 
     async def inspect(self, which: str = "primary") -> dict[str, Any]:
         """The admin probe of one endpoint: "Merhaba" with the configured shape. ``{ok, code, latency_ms,

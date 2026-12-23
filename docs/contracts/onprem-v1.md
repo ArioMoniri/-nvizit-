@@ -1201,6 +1201,20 @@ speaks as Viva or Vida.
   text when there is one, else live speech by the pinned live speaker. When Viva's cloud voice fails
   mid-session the line goes to Vela (services/inference `POST /tts` with `speaker: vela`: the on-prem provider
   only, under a key of her own); when no voice answers, 503 and the text stays on screen.
+- **Told confirmations: Vida, live on the pod (owner decision 202).** The check of what the story already
+  told (the signed templates `told_confirm` and `told_confirm_absent`, the told-list check, and a pack item's
+  own told line `text_told_tr` / `text_told_proxy_tr`, "…söylediniz. Doğru anladım mı?") is in no clip list.
+  The session speech endpoint (`/sessions/{id}/tts`, and the pod's `POST /api/v1/tts` where it exists) recognises it by its text and, in the on-prem profile with
+  `colleague.mode` not `off`, ask the speech service with `speaker: vida`: the on-prem provider says it in
+  Vida's own male voice (`voices.vida.on_prem_voice`; empty, not listed by the service or listed as female:
+  the first voice the service lists as male at `…/voices`, `/v1/audio/voices` or `/voices`). The clip is kept
+  on the pod as a visit clip under `speaker_clip_sha256(spoken, language, "vida")` with the voice's
+  fingerprint, so the same text, language and voice plays again at once. The answer is `{clip_url,
+  speaker: "vida"}`; with no male voice the line is Vela's, as before. The booth shows Vida speaking (his
+  figure with his mouth on the live audio's envelope on video, his card by voice) while Viva listens.
+  `GET /voice/vida` of the speech service and the health row `voice.vida_on_prem` say `set`, `default` or
+  `missing` (a warning), never a voice name. `verify_manifest.py --profile onprem` needs no clip of a told
+  line (it prints "N told lines live via Vida"); every other line still needs its clip.
 - **The booth.** While Vela speaks: no lip-sync; Viva in the listening / note-taking pose, turned toward the
   off-screen voice; a caption chip "Vela soruyor" (signed phrase `offscreen_asks`, `{name} soruyor`) with the
   audio-wave icon; the text bubble is attributed to Vela. Child mode the same.
@@ -1271,6 +1285,7 @@ and the database connection are needed before the table can be read.
 | `tts.url` | string | `http(s)` URL, loopback or private address; empty = not set | `""` | Settings › Text to speech | live |
 | `tts.tls_pin_sha256` | string | empty, or the SHA-256 (64 hex chars) of the key to keep using once the certificate expires | `""` | Settings › Text to speech | live |
 | `tts.voice` | string | 1–64 chars, sent as `voice` | `"default"` | Settings › Text to speech | live |
+| `voices.vida.on_prem_voice` | string | 0–64 chars, a male voice of the text-to-speech, sent as `voice`; empty = the service's default male voice | `""` | Settings › Voice | live |
 | `tts.format` | enum | one of `mp3`, `wav` | `"mp3"` | Settings › Text to speech | live |
 | `tts.timeout_ms` | integer | 500–30000 | `4000` | Settings › Text to speech | live |
 | `tts.live_deadline_ms` | integer | 300–10000 | `2500` | Settings › Text to speech | live |
@@ -1562,6 +1577,7 @@ Defaults as one document (what `GET /admin/v1/settings` returns under `values` o
   "tts.url": "",
   "tts.tls_pin_sha256": "",
   "tts.voice": "default",
+  "voices.vida.on_prem_voice": "",
   "tts.format": "mp3",
   "tts.timeout_ms": 4000,
   "tts.live_deadline_ms": 2500,
