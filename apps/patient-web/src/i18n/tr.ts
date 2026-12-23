@@ -590,6 +590,8 @@ export const tr = {
     confirmed: "Teşekkürler. Şimdi kutuları işaretleyip imzalayabilirsiniz.",
     fixTitle: "Birlikte düzeltelim",
     fixBody: "Özetinizi onayladığınız için artık buradan değiştiremiyoruz.",
+    /** The read-back's "Düzeltmek istiyorum" card: where a correction goes now (no staff call). Signed (owner decision 162, 2026-12-23). */
+    fixDoctor: "Özetinizde düzeltmek istediğiniz bir şey varsa muayenede doktorunuza söyleyebilirsiniz.",
     fixBack: "Vazgeçtim, bilgiler doğru",
     signHint: "Adınızı kutuya imzalayın.",
     undo: "Geri al",
