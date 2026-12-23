@@ -20,7 +20,7 @@ from hypothesis import strategies as st
 
 from onvizit_protocols.answer_support import item_terms
 from onvizit_protocols.decision_model import load_tables, table_terms
-from onvizit_protocols.understand import understand
+from onvizit_protocols.understand import change_question, understand
 from properties.machine import REGISTRY, REPO_PACKS
 
 TABLES = load_tables(REPO_PACKS.parent / "decision")
@@ -83,13 +83,19 @@ def _label(terms, lang: str) -> str:
     return (terms.labels[k] if k < len(terms.labels) else terms.labels[0]).lower()
 
 
+#: To a question whether the complaint grew ("… giderek daha sık hâle geldi mi?", ``change_question``) a
+#: bare "var" / "oldu" / "есть" says nothing of a change (sign-off r13 M2: no reading): only a yes word.
+CHANGE_YES = {"tr": ("evet", "aynen"), "en": ("yes", "yeah"), "ar": ("نعم",), "ru": ("да",)}
+
+
 def _sweep(dept: str, item_id: str) -> list[str]:
     """Every time word and every yes form of each language at least once per item (the shape and the yes
     form turn with the index), and the "yes, but not now" reply: the replies the test reads."""
     terms = _terms(dept, item_id)
     out: list[str] = []
     for lang in LANGS:
-        ys, ts, p = YES[lang], TIME[lang], _label(terms, lang)
+        ys = CHANGE_YES[lang] if change_question(terms) else YES[lang]
+        ts, p = TIME[lang], _label(terms, lang)
         for k, t in enumerate(ts):
             out.append(SHAPES[k % len(SHAPES)].format(y=ys[k % len(ys)], t=t, p=p))
         for k, y in enumerate(ys):
@@ -128,7 +134,8 @@ def test_an_explicit_yes_with_a_time_word_is_a_checked_yes_on_every_red_flag(dep
 )
 def test_any_explicit_yes_time_word_and_shape_is_a_checked_yes(flag, lang, y, t, shape) -> None:
     dept, item_id = flag
-    ys, ts = YES[lang], TIME[lang]
+    ys = CHANGE_YES[lang] if change_question(_terms(dept, item_id)) else YES[lang]
+    ts = TIME[lang]
     text = shape.format(y=ys[y % len(ys)], t=ts[t % len(ts)], p=_label(_terms(dept, item_id), lang))
     _is_checked_yes(dept, item_id, text)
 
