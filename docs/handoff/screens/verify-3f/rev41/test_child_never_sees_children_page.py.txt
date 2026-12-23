@@ -1,0 +1,29 @@
+"""C-VERIFY-3F (revision 41): a child answering in pediatri never meets the children page or its counts."""
+from __future__ import annotations
+
+import pytest
+
+from tests.conftest import client_for
+from tests.test_rb47_answerer import STORY, approve_wording, at_narrative, bind_age, choose, gate_app, setting, walk  # noqa: F401
+
+pytestmark = pytest.mark.integration
+
+
+@pytest.mark.parametrize("age", [9, 15])
+async def test_a_child_answerer_never_sees_the_children_page(gate_app, staff_headers, raw_dsn, age):  # noqa: F811
+    await setting(raw_dsn, child__mode_enabled=True)
+    app = gate_app()
+    approve_wording(app)
+    async with client_for(app) as client:
+        sid, state = await at_narrative(client, staff_headers)
+        r = await choose(client, sid, "child")
+        assert r.status_code == 200, r.text
+        state = await bind_age(app, client, sid, age)
+        r = await client.post(f"/api/v1/sessions/{sid}/narrative", json={"source": "typed", "text": STORY, "done": True})
+        assert r.status_code == 200, r.text
+        state, asked = await walk(client, sid, r.json())
+        ids = [q["item_id"] for q in asked]
+        print("asked", len(ids), "end screen", state["screen"])
+        assert ids, "no questions asked"
+        assert not [i for i in ids if i.startswith("children_")], ids
+        assert not [q for q in asked if q.get("page")], "a page was shown"
