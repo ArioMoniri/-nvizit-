@@ -461,3 +461,5 @@ pages:
     text: "كم ابنةً وكم ابنًا؟"
     labels: {children_daughters: "بنات", children_sons: "أبناء"}
     help: "إن لم يوجد، يمكنكم قول صفر."
+    # Option for the owner (#445): the line in a relative's session (AI draft, unsigned).
+    proxy: "كم بنتًا وكم ولدًا لدى المريض؟"

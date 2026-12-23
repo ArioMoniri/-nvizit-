@@ -90,8 +90,7 @@ export const Question = z.object({
       items: z.array(z.object({ item_id: z.string(), label_tr: z.string(), min: z.number().nullable().optional(), max: z.number().nullable().optional() })),
     })
     .nullable()
-    .optional()
-    .default(null),
+    .optional(),
   /** Plausible range for number questions (engine question dict); null when the item has none. */
   min: z.number().nullable().optional().default(null),
   max: z.number().nullable().optional().default(null),

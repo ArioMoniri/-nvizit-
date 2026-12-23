@@ -72,3 +72,22 @@ def test_a_child_who_died_keeps_todays_reading_on_the_page_gate(text: str) -> No
 
     got = understand(term("kadin_dogum", "children_any"), text)
     assert got.candidates == () and got.abstain == "past_event", text
+
+
+@pytest.mark.parametrize(
+    ("language", "patient", "relative"),
+    [
+        ("tr", "Kaç kız, kaç erkek?", "Kaç kız, kaç erkek?"),
+        ("en", "How many daughters, how many sons?", "How many daughters, how many sons?"),
+        ("ar", "كم ابنةً وكم ابنًا؟", "كم بنتًا وكم ولدًا لدى المريض؟"),
+        ("ru", "Сколько дочерей и сколько сыновей?", "Сколько у пациента дочерей и сколько сыновей?"),
+    ],
+)
+def test_the_relatives_line_is_an_option_in_ar_and_ru(
+    repo: PackRegistry, language: str, patient: str, relative: str
+) -> None:
+    """Option for the owner: a relative's session reads the third-person line where a language has one."""
+    log = _log(language)
+    assert SessionEngine(repo).question_for(log.events, "children_any")["page"]["text_tr"] == patient
+    log.add("narrative_submitted", text_ref="narr-1", source="typed", informant="proxy")
+    assert SessionEngine(repo).question_for(log.events, "children_any")["page"]["text_tr"] == relative

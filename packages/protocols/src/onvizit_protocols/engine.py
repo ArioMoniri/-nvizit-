@@ -2215,7 +2215,11 @@ class SessionEngine:
             # its own item: the booth answers the gate, then each number (P2: triage reads the answers).
             question["page"] = {
                 "id": page.id,
-                "text_tr": loc.clips[f"page:{page.id}:text"].text,
+                "text_tr": loc.clips[
+                    f"page:{page.id}:proxy"
+                    if acc.proxy and f"page:{page.id}:proxy" in loc.clips
+                    else f"page:{page.id}:text"
+                ].text,
                 "help_tr": loc.clips[f"page:{page.id}:help"].text
                 if f"page:{page.id}:help" in loc.clips
                 else None,

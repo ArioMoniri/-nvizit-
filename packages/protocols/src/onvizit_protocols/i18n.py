@@ -91,6 +91,8 @@ class PageTranslation(_Strict):
     text: Text
     labels: dict[str, Text]
     help: Text | None = None
+    #: Option for the owner (#445): the line in a relative's session, when the language needs one.
+    proxy: Text | None = None
 
 
 class PackTranslation(_Strict):
@@ -305,6 +307,8 @@ def localize(pack: CompiledPack, translations: list[PackTranslation], language: 
     for pg in pack.pages.values():
         pt = pages[pg.id]
         clips[f"page:{pg.id}:text"] = localized_clip(pt.text, language)
+        if pt.proxy:
+            clips[f"page:{pg.id}:proxy"] = localized_clip(pt.proxy, language)
         for i in pg.items:
             clips[f"page:{pg.id}:label:{i}"] = localized_clip(pt.labels[i], language)
         if pt.help:

@@ -461,3 +461,5 @@ pages:
     text: "Сколько дочерей и сколько сыновей?"
     labels: {children_daughters: "Дочери", children_sons: "Сыновья"}
     help: "Если нет, можно сказать «ноль»."
+    # Option for the owner (#445): the line in a relative's session (AI draft, unsigned).
+    proxy: "Сколько у пациента дочерей и сколько сыновей?"
