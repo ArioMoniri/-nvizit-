@@ -482,7 +482,7 @@ const tr = {
   "reports.counts": "{n} bildirim",
   "testPatients.title": "Test hastaları",
   "testPatients.intro":
-    "Canlıya geçiş testi için kimlikler. Her biri bakıldığı gün için bir randevuyla gelir; randevu servisine sorulmaz. Kayıtları test olarak işaretlenir: gerçek kayıtlarda, sayımlarda ve araştırmada yer almaz. Kimlik numarası yalnızca son iki hanesiyle gösterilir ve hiçbir günlüğe yazılmaz.",
+    "Canlıya geçiş testi için kimlikler. Her biri bakıldığı gün için bir randevuyla gelir; randevu servisine sorulmaz. Kayıtları test olarak işaretlenir: gerçek kayıtlarda, sayımlarda ve araştırmada yer almaz. Kimlik numarası son dört hanesiyle gösterilir; tamamı yalnızca Göster ile açılır, her açılış denetim kaydına yazılır ve hiçbir günlüğe yazılmaz.",
   "testPatients.empty": "Henüz test hastası yok.",
   "testPatients.add": "Test hastası ekle",
   "testPatients.save": "Kaydet",
@@ -1094,7 +1094,7 @@ const en: Record<MessageKey, string> = {
   "reports.counts": "{n} reports",
   "testPatients.title": "Test patients",
   "testPatients.intro":
-    "Identities for the go-live test. Each comes with an appointment on the day it is looked up; the appointment service is not asked. Their rows are marked as test: never in the real records, the counts or research. The identity number shows its last two digits only and is never written to a log.",
+    "Identities for the go-live test. Each comes with an appointment on the day it is looked up; the appointment service is not asked. Their rows are marked as test: never in the real records, the counts or research. The identity number shows its last four digits; the whole number opens only with Show, every reveal goes to the audit log, and it is never written to a log.",
   "testPatients.empty": "No test patient yet.",
   "testPatients.add": "Add a test patient",
   "testPatients.save": "Save",

@@ -48,7 +48,7 @@ async function signIn(page: Page, username: string, roles: string[]) {
   await page.getByLabel("6 haneli kod").fill(totp(secret));
   // Six digits send the form by themselves (on-site spec D1): no press of "Giriş yap".
   // The dashboard reads its series first; on a busy runner that takes more than the default five seconds.
-  await expect(page.getByRole("heading", { level: 1, name: "Gösterge paneli" })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("heading", { level: 1, name: "Genel bakış" })).toBeVisible({ timeout: 20_000 });
 }
 
 /** The question routes of the API, answered from the fixtures; every request is kept (bodies too). */

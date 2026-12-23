@@ -128,6 +128,7 @@ async function signIn(page: Page, username: string, secret: string) {
   await page.getByRole("button", { name: "Devam" }).click();
   await page.getByLabel("6 haneli kod").fill(totp(secret));
   // Six digits send the form by themselves (on-site spec D1): no press of "Giriş yap".
+  await page.waitForURL((u) => !u.pathname.startsWith("/giris"), { timeout: 20_000 });
   await expect(page.locator("h1").first()).toBeVisible({ timeout: 20_000 });
 }
 

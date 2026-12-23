@@ -165,7 +165,7 @@ export function testPatients(count = 12): { items: TestPatient[]; max: number } 
     items: Array.from({ length: count }, (_, i) => ({
       id: uuid(7000 + i),
       label: `kabul-${i + 1}`,
-      tc_masked: "*********46",
+      tc_masked: "*******0146",
       first_name: "Test",
       last_name: `Hasta ${i + 1}`,
       sex: i % 2 ? "F" : "M",
@@ -203,6 +203,22 @@ export async function serveRouteFixtures(page: Page | BrowserContext, fixtures =
     if (path === "/secrets") {
       return json(route, { items: [{ name: "appointments.api_key", used_by: "api", paired: false, set: true, fingerprint: "ab12cd34", updated_at: "2026-12-19T09:00:00Z", version: 2 }, { name: "model.api_key", used_by: "inference", paired: false, set: false, fingerprint: null, updated_at: null, version: 0 }] });
     }
+    if (path === "/telemetry/endpoints") {
+      const row = (service: string, endpoint: string, state: string, calls: number, extra: Record<string, unknown> = {}) => ({ service, endpoint, state, last_success_at: "2026-12-21T08:58:00Z", last_error_at: null, last_error_code: null, p50_ms: 120, p95_ms: 480, calls_1h: calls, calls_24h: calls * 12, error_rate_1h: 0, error_rate_24h: 0, recent: [], ...extra });
+      return json(route, {
+        inference_reachable: true,
+        endpoints: [
+          row("inference", "model", "down", 40, { last_success_at: "2026-12-21T02:56:00Z", last_error_at: "2026-12-21T08:59:00Z", last_error_code: "unreachable", error_rate_1h: 1, error_rate_24h: 0.6, down_since: "2026-12-21T02:56:00Z", down_for_s: 21600, down_code: "unreachable" }),
+          row("api", "appointments", "up", 30),
+          row("inference", "stt", "up", 25),
+          row("inference", "tts", "up", 25),
+          row("api", "database", "up", 400),
+          row("inference", "elevenlabs", "unknown", 0, { availability: { mode: "off_onprem", reason: "paid_cloud" } }),
+        ],
+      });
+    }
+    if (path === "/telemetry/alerts") return json(route, { outages: [{ endpoint: "model", code: "unreachable", since: "2026-12-21T02:56:00Z", for_s: 21600 }] });
+    if (path === "/catalogue/media/missing") return json(route, { total: 48, lines: 48, credits_per_line: 0, credits: 0, departments: [] });
     if (path === "/icd") return json(route, icd);
     if (path === "/forms") return json(route, forms);
     if (path === "/line-reports") return json(route, lineReports());

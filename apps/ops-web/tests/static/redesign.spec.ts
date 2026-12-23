@@ -120,7 +120,8 @@ async function signIn(page: Page, username = "yonetici-a") {
   await page.getByRole("button", { name: "Devam" }).click();
   await page.getByLabel("6 haneli kod").fill(totp(secret));
   // Six digits send the form by themselves (on-site spec D1): no press of "Giriş yap".
-  await expect(page).toHaveURL(`${server.origin}/izleme/`);
+  await expect(page).toHaveURL(`${server.origin}/`);
+  await page.goto(`${server.origin}/izleme/`);
   return { seen, catalogue };
 }
 const settle = async (page: Page) => {
@@ -133,10 +134,10 @@ const shot = async (page: Page, name: string) => {
   await page.screenshot({ path: join(SHOTS, `${name}.png`) });
 };
 
-test("the shell: the Önvizit mark, a glass top bar, the account in the sidebar's footer with its menu", async ({ page }) => {
+test("the shell: the Önvizit mark, a glass top bar, the user menu at the top right with Hesabım and Çıkış", async ({ page }) => {
   await signIn(page);
-  const nav = page.getByRole("navigation", { name: "Yönetim paneli bölümleri" });
-  await expect(nav.getByRole("link", { name: "Önvizit yönetim paneli, ana sayfa" }).locator('svg[data-mark="onvizit"]')).toBeVisible();
+  const nav = page.getByRole("navigation", { name: "Önvizit Yönetim bölümleri" });
+  await expect(nav.getByRole("link", { name: "Önvizit Yönetim, genel bakış" })).toBeVisible();
   // No colour wash and no uppercase labels anywhere in the shell.
   const shell = await page.evaluate(() => {
     const els = [...document.querySelectorAll<HTMLElement>(".ops-sidebar *, .ops-topbar *, .ops-header *")];
@@ -151,13 +152,14 @@ test("the shell: the Önvizit mark, a glass top bar, the account in the sidebar'
   expect(shell.wash).toBe("none");
   expect(shell.topbar).toContain("blur(24px)");
   expect(shell.weights.every((w) => ["400", "500", "600"].includes(w))).toBe(true);
-  // The account menu: opens, Escape closes and gives focus back; "Çıkış" signs out.
-  const account = page.getByRole("button", { name: /yonetici-a/ });
+  // The user menu: opens, Escape closes and gives focus back; "Hesabım" and "Çıkış" are in it.
+  const account = page.getByRole("button", { name: "Kullanıcı menüsü: yonetici-a" });
   await expect(account).toContainText("5 rol");
   await account.click();
   const menu = page.getByRole("region", { name: "Hesap: yonetici-a" });
   await expect(menu).toContainText("Platform operatörü");
-  await expect(menu.getByRole("button", { name: "Çıkış" })).toBeFocused();
+  await expect(menu.getByRole("link", { name: "Hesabım" })).toBeFocused();
+  await expect(menu.getByRole("button", { name: "Çıkış" })).toBeVisible();
   await axe(page);
   await page.keyboard.press("Escape");
   await expect(menu).toHaveCount(0);

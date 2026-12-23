@@ -1,11 +1,10 @@
 "use client";
-import { Card, CardHeader, Drawer, StatusBadge } from "@onvizit/ui";
+import { Card, CardHeader, Drawer, PageHeader, Skeleton, StatusBadge } from "@onvizit/ui";
 import { Button } from "@/components/ui";
 import { DataTable, DetailList, type Column } from "@/components/data";
 import { fmtDateTime, fmtNumber } from "@onvizit/ui/format";
 import { useCallback, useContext, useEffect, useRef, useState, type FormEvent } from "react";
 import { DataCard, OpsErrorBox } from "@/components/DataCard";
-import { Screen } from "@/components/Screen";
 import { adminApi, isAdminApiError } from "@/lib/adminApi";
 import {
   autoRouted,
@@ -24,7 +23,6 @@ import {
   type ServiceLine,
   type Unmapped,
 } from "@/lib/forms";
-import { metaLine } from "@/lib/meta";
 import { RefreshContext, type OpsError, type OpsState } from "@/lib/useOps";
 
 type Note = { ok: boolean; text: string; detail?: string };
@@ -93,55 +91,65 @@ export function FormsScreen({ part = "forms" }: { part?: "forms" | "routes" }) {
   // On-site spec C4: the upload opens in a side panel; the table stays in view.
   const [uploading, setUploading] = useState(false);
   const onPremOnly = page.status === "error" && (page.error.code === "not_found" || page.error.code === "http_404");
+  const title = part === "routes" ? "Bölüm eşlemesi" : "Bölüm formları";
+  // On-site spec C1, C4: a title, one line, one primary action; one stat strip; the table; upload in a side panel.
   return (
-    <Screen
-      title={part === "routes" ? "Bölüm eşlemesi" : "Bölüm formları"}
-      meta={metaLine(page.status === "ready" ? page.data.updated_at : null, "Muayene formları", d ? `${fmtNumber(d.services.length)} hizmet kodu` : null)}
-      source={page.status === "ready" ? page.data : null}
-      focal={
-        page.status === "error"
-          ? { state: "error", error: onPremOnly ? <p>Bölüm formları yalnızca kurum içi kurulumun yönetim panelinden yönetilir.</p> : <OpsErrorBox error={page.error} onRetry={page.reload} /> }
-          : d
-            ? {
-                state: "ready",
-                label: "Etkin formlar",
-                icon: "platform",
-                sentence: formsSentence(d),
-                kpis: [
-                  { label: "Hizmet kodu", value: fmtNumber(d.services.length), context: "dışa aktarımdan" },
-                  { label: "Etkin form", value: fmtNumber(d.services.filter((s) => s.active).length), context: "kendi formuyla" },
-                  { label: "Son yükleme", value: d.last_import ? fmtDateTime(d.last_import.at) : "—", context: d.last_import ? `${fmtNumber(d.last_import.summary.departments)} bölüm` : "yok" },
-                ],
-              }
-            : { state: "loading" }
-      }
-    >
-      {onPremOnly ? null : (
-        <>
-          {part === "forms" && d ? (
-            <div className="ops-actions onp-forms__tools">
-              <Button variant="secondary" onClick={() => setUploading(true)} aria-haspopup="dialog">
-                Form dosyası yükle
-              </Button>
+    <>
+      <PageHeader
+        className="ops-header"
+        module="ops"
+        title={title}
+        subtitle={part === "routes" ? "Randevu servisinin bölümleri ve soru setlerine yönlendirilmesi" : "Yeni sürüm etkinleştirilene kadar kullanılmaz · formu olmayan bölüm genel muayene formuyla yazılır"}
+        primaryAction={
+          part === "forms" && d ? (
+            <Button variant="primary" onClick={() => setUploading(true)} aria-haspopup="dialog">
+              Form dosyası yükle
+            </Button>
+          ) : undefined
+        }
+      />
+      <div className="onp-page onp-page--wide">
+        {page.status === "loading" ? <Skeleton variant="card" label="Yükleniyor" /> : null}
+        {page.status === "error" ? onPremOnly ? <p className="onp-notice">Bölüm formları yalnızca kurum içi kurulumun yönetim panelinden yönetilir.</p> : <OpsErrorBox error={page.error} onRetry={page.reload} /> : null}
+        {d && part === "forms" ? (
+          <dl className="ops-stat-strip onp-forms__stats">
+            <div className="ops-stat">
+              <dt className="ops-stat__label">Hizmet kodu</dt>
+              <dd className="ops-stat__value">{fmtNumber(d.services.length)}</dd>
+              <dd className="ops-stat__note">dışa aktarımdan</dd>
             </div>
-          ) : null}
-          {part === "forms" ? (
-            <Drawer open={uploading} onClose={() => setUploading(false)} title="Form dosyası yükle" description="Bölüm formları dışa aktarımı (json)" className="ops-drawer">
-              <ImportCard onDone={(plans) => (setMedia(plans), page.reload())} />
-            </Drawer>
-          ) : null}
-          {part === "forms" && media.length ? <MediaCard plans={media} onDone={setMedia} /> : null}
-          {part === "routes" && d ? <DiscoveredCard page={d} onDone={page.reload} /> : null}
-          {part === "routes" && d ? <ServiceImportCard page={d} /> : null}
-          {part === "routes" && d ? <RoutingCard page={d} onDone={page.reload} /> : null}
-          {part === "forms" ? (
-            <DataCard id="formlar" title="Hizmet kodları" meta="Yeni sürüm, etkinleştirilene kadar kullanılmaz; formu olmayan bölüm genel formla yazılır" state={page} skeleton="row">
-              {(p) => <Services page={p} onDone={page.reload} onMedia={setMedia} />}
-            </DataCard>
-          ) : null}
-        </>
-      )}
-    </Screen>
+            <div className="ops-stat">
+              <dt className="ops-stat__label">Kendi formu etkin</dt>
+              <dd className="ops-stat__value">{fmtNumber(d.services.filter((x) => x.active).length)}</dd>
+              <dd className="ops-stat__note">diğerleri genel muayene formuyla</dd>
+            </div>
+            <div className="ops-stat">
+              <dt className="ops-stat__label">Son yükleme</dt>
+              <dd className="ops-stat__value ops-stat__value--sm">{d.last_import ? fmtDateTime(d.last_import.at) : "—"}</dd>
+              <dd className="ops-stat__note">{d.last_import ? `${fmtNumber(d.last_import.summary.departments)} bölüm` : "yok"}</dd>
+            </div>
+          </dl>
+        ) : null}
+        {onPremOnly ? null : (
+          <>
+            {part === "forms" ? (
+              <Drawer open={uploading} onClose={() => setUploading(false)} title="Form dosyası yükle" description="Bölüm formları dışa aktarımı (json)" className="ops-drawer">
+                <ImportCard onDone={(plans) => (setMedia(plans), page.reload())} />
+              </Drawer>
+            ) : null}
+            {part === "forms" && media.length ? <MediaCard plans={media} onDone={setMedia} /> : null}
+            {part === "routes" && d ? <DiscoveredCard page={d} onDone={page.reload} /> : null}
+            {part === "routes" && d ? <ServiceImportCard page={d} /> : null}
+            {part === "routes" && d ? <RoutingCard page={d} onDone={page.reload} /> : null}
+            {part === "forms" ? (
+              <DataCard id="formlar" title="Hizmet kodları" meta={d ? formsSentence(d).map((x) => (typeof x === "string" ? x : x.text)).join("") : ""} state={page} skeleton="row">
+                {(p) => <Services page={p} onDone={page.reload} onMedia={setMedia} />}
+              </DataCard>
+            ) : null}
+          </>
+        )}
+      </div>
+    </>
   );
 }
 

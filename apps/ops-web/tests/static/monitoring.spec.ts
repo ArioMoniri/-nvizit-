@@ -50,8 +50,10 @@ async function signIn(page: Page, username = "yonetici-m", roles = ["platform_op
   await page.getByLabel("Şifre", { exact: true }).fill(PASSWORD);
   await page.getByRole("button", { name: "Devam" }).click();
   await page.getByLabel("6 haneli kod").fill(totp(secret));
-  // Six digits send the form by themselves (on-site spec D1): no press of "Giriş yap".
-  await expect(page).toHaveURL(`${server.origin}/izleme/`);
+  // Six digits send the form by themselves (on-site spec D1): no press of "Giriş yap". The panel opens on
+  // Genel bakış; the dashboard is one page away.
+  await expect(page).toHaveURL(`${server.origin}/`);
+  await page.goto(`${server.origin}/izleme/`);
   return seen;
 }
 
@@ -101,25 +103,13 @@ test("the dashboard: every series, the time range, a custom range and auto-refre
   expect(await violations(page)).toEqual([]);
 });
 
-test("grouped navigation: five groups, collapsible, the current page highlighted and the open groups remembered", async ({ page }) => {
+test("grouped navigation: four groups in sentence case, the current page highlighted, every page a file", async ({ page }) => {
   test.setTimeout(240_000); // every page of the panel is opened once
   await signIn(page);
-  const nav = page.getByRole("navigation", { name: "Yönetim paneli bölümleri" });
-  const groups = nav.locator(".onp-nav__toggle");
-  await expect(groups).toHaveText([/İzleme/, /Klinik içerik/, /Kayıtlar/, /Test ve kabul/, /Sistem/]);
+  const nav = page.getByRole("navigation", { name: "Önvizit Yönetim bölümleri" });
+  await expect(nav.locator(".onp-nav__heading")).toHaveText(["Bugün", "Görüşmeler", "İçerik", "Kurulum"]);
   await expect(nav.getByRole("link", { name: "Gösterge paneli" })).toHaveAttribute("aria-current", "page");
-  await expect(nav.locator('[data-group="test"] .onp-test-badge')).toHaveText("Test");
-  // By keyboard: collapse Klinik içerik, reload, it stays collapsed.
-  const clinical = nav.getByRole("button", { name: /Klinik içerik/ });
-  await clinical.focus();
-  await page.keyboard.press("Enter");
-  await expect(clinical).toHaveAttribute("aria-expanded", "false");
-  await expect(nav.getByRole("link", { name: "ICD tabloları" })).toBeHidden();
-  await page.reload();
-  await expect(nav.getByRole("button", { name: /Klinik içerik/ })).toHaveAttribute("aria-expanded", "false");
-  // The group of the current page is always open.
   await page.goto(`${server.origin}/icd/`);
-  await expect(nav.getByRole("button", { name: /Klinik içerik/ })).toHaveAttribute("aria-expanded", "true");
   await expect(nav.getByRole("link", { name: "ICD tabloları" })).toHaveAttribute("aria-current", "page");
   // A test page says so, apart from real data.
   await page.goto(`${server.origin}/test-hastalari/`);
@@ -127,11 +117,10 @@ test("grouped navigation: five groups, collapsible, the current page highlighted
   await axe(page);
   await shot(page, "02-test-group");
   // Every page of the panel is a file that loads, with its heading and its own link highlighted.
-  for (const path of ["izleme", "baglantilar", "hizmet-hedefleri", "izler", "katilim", "sorular", "soru-yonetimi", "formlar", "bolum-eslemesi", "icd", "istemler", "kayitlar", "bildirimler", "arastirma", "test-hastalari", "degerlendirmeler", "ayarlar", "hesaplar", "adresler", "anahtarlar", "hesabim"]) {
-    await page.goto(`${server.origin}/${path}/`);
-    await expect(page).toHaveURL(`${server.origin}/${path}/`);
+  for (const path of ["", "izleme/", "baglantilar/", "hizmet-hedefleri/", "izler/", "katilim/", "sorular/", "formlar/", "bolum-eslemesi/", "icd/", "istemler/", "kayitlar/", "bildirimler/", "arastirma/", "test-hastalari/", "degerlendirmeler/", "ayarlar/", "hesaplar/", "adresler/"]) {
+    await page.goto(`${server.origin}/${path}`);
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-    await expect(nav.locator('a[aria-current="page"]')).toHaveAttribute("href", `/${path}/`);
+    await expect(nav.locator('a[aria-current="page"]')).toHaveAttribute("href", new RegExp(`^/${path.replace(/[/]/g, "\\/")}(\\?|$)`));
   }
   expect(await violations(page)).toEqual([]);
 });
@@ -140,13 +129,14 @@ test("notifications: one bell, one list at the top of the page, never a banner o
   await signIn(page);
   await expect(page.locator(".onp-warning")).toHaveCount(0);
   // The count arrives with the reminders' own requests, after the dashboard's series on a busy runner.
-  const bell = page.getByRole("button", { name: /^Bildirimler: 3$/ });
+  // The API's warning and the question alerts; the clock is on Bağlantılar, the paid-media reminder is gone.
+  const bell = page.getByRole("button", { name: /^Bildirimler: 2$/ });
   await expect(bell).toHaveAttribute("aria-expanded", "false", { timeout: 20_000 });
   await bell.click();
   const list = page.getByRole("region", { name: "Bildirimler" });
   await expect(list.locator('[data-notice="warn-plain_http"]')).toContainText("şifrelenmemiş bağlantı (HTTP)");
   await expect(list.locator('[data-notice="questions"]')).toContainText("imza bekleyen taslak");
-  await expect(list.locator('[data-notice="media"]')).toContainText("Ses/video eksik: 12 satır");
+  await expect(list.locator('[data-notice="media"]')).toHaveCount(0);
   // In the flow of the page: the page's heading starts below the list, not under it.
   const listBox = (await list.boundingBox())!;
   const headBox = (await page.getByRole("heading", { level: 1 }).boundingBox())!;
@@ -198,7 +188,7 @@ test("connections: tabs, and the drill-down of an endpoint's calls with filters 
 
 test("the shell from 360 px to 2560 px: a drawer, a rail of icons, the sidebar; nothing scrolls sideways", async ({ page }) => {
   await signIn(page);
-  const nav = page.getByRole("navigation", { name: "Yönetim paneli bölümleri" });
+  const nav = page.getByRole("navigation", { name: "Önvizit Yönetim bölümleri" });
   // 360 px: the sidebar is a drawer behind the menu button.
   await page.setViewportSize({ width: BREAKPOINTS.min, height: 740 });
   await expect(page.locator(".onp-app")).toHaveAttribute("data-shell", "drawer");

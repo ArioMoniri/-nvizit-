@@ -317,6 +317,27 @@ function SettingsBody({ doc, secrets, canWrite, onSaved, onSecretsSaved, reload 
         ))}
       </nav>
       <div className="onp-settings2__main">
+        {/* On a phone the sub-navigation is one choice list (the same sections, the same address). */}
+        <label className="onp-subnav2__pick">
+          <span className="onp-subnav2__pick-label">{t("settings2.nav")}</span>
+          <select
+            className="ov-input"
+            value={section.id}
+            onChange={(e) => {
+              window.location.hash = `#${sectionAnchor(e.currentTarget.value)}`;
+            }}
+          >
+            {SETTINGS_SECTIONS.map((g) => (
+              <optgroup key={g.id} label={t(g.title)}>
+                {g.sections.map((x) => (
+                  <option key={x.id} value={x.id}>
+                    {t(x.title)}
+                  </option>
+                ))}
+              </optgroup>
+            ))}
+          </select>
+        </label>
         <div className="onp-settings2__tools" role="search">
           <label className="ops-search onp-settings2__search">
             <span className="ov-sr-only">{t("settings2.search")}</span>
