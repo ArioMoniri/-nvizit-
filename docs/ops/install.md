@@ -693,12 +693,24 @@ Only the answer (`message.content`, or the responses `output_text`) is read. A `
 counted in `onvizit_inference_model_tokens_total{kind="reasoning"}` only.
 
 Between two answers the patient waits at most `model.interactive_budget_ms` (3500) for a model call: the
-planner, the ranker, the reading of one answer, a list name, a follow-up or side reply, a translation. Past
+planner, the ranker, the reading of one answer, the reading of a reply's other words (the next question
+depends on it), a list name, a follow-up or side reply, a translation. Past
 it the booth goes on with its rules and the api log says
 `interactive_budget_cut lane=planner path=/internal/plan budget_ms=3500 latency_ms=...`; the speech service
-stops its model call 0.3 s earlier, so the slot is free again. The reading after the story is not bound by it
-(owner decision 159: it is waited for up to the extraction deadline), nor are the note, the story and the
-late readings, which keep their own timeouts.
+stops its model call 0.3 s earlier, so the slot is free again. In every booth request but the story turn
+(`POST /sessions/{id}/narrative`) a reading of the story (the late read of a turn the model had not read, a
+turn queued while the GPU warmed) is waited for no longer than the budget either, counted from the start of
+the request: the rules' reading stands, `interactive_budget_cut lane=extraction` is logged, and the model's
+reading is merged when it comes. The story turn's own reading is not bound by it (owner decision 159: it is
+waited for up to the extraction deadline).
+
+The end of the confirmations (the step to the story screen) waits for the model's note and story at most
+`model.summary_budget_ms` (6000; owner decision 207), not the lanes' `previsit_text_deadline_s`. Past it
+the api log says `summary_budget_cut lane=note budget_ms=6000 latency_ms=...` and the story screen shows the
+signed template text made from the answers; the patient approves that, and the row keeps exactly what was
+approved. The model's note, when it comes, is added to the row for staff only (`_onvizit.model_note`,
+marked "Model tarafından yazılmış not. Hastanın onayladığı metin değildir.", shown under the story in the
+admin panel's record view); it never replaces the approved text.
 
 All of these are also on the panel under *Ayarlar → Model* and apply within 15 seconds, with no restart.
 The bootstrap file's `[defaults.model]` (`name`, `allowed_names`, `thinking`) are first-start values only.
@@ -1064,6 +1076,18 @@ done; use one identity per department, three for go-live), and the admin panel's
 (form JSON against its field map, page, red, story, ICD block, revision history). The file stays outside the
 bundle: `{"kardiyoloji": {"tc": "<11 digits>"}, ...}`, people the appointment service (or its stand-in while
 commissioning) has an appointment for today. Numbers are never printed. Exit 0 only when every row passes.
+
+### Model evals (`onvizitctl eval --lane all`)
+
+Each model lane's shipped eval set against its bounds in `evals/thresholds.yaml` (`acceptance --evals` adds
+one row per lane). The model is called as the booth calls it: `model.base_url`, `model.name`,
+`model.api_style`, `model.thinking`, `model.extra_body`, `model.max_output` from the runtime settings (the
+panel or `onvizitctl settings set`) and the key of `onvizitctl secrets set model.api_key`; the api must be
+running. A name off `model.allowed_names` is refused (`model_not_allowed`), nothing is sent. To try another
+endpoint once, export `ONVIZIT_LLM_BASE_URL` and `ONVIZIT_LLM_MODEL` (also `ONVIZIT_LLM_API_KEY`,
+`ONVIZIT_LLM_PROVIDER`, `ONVIZIT_LLM_THINKING`) in the same shell: they win for that run (root's too, the
+wrapper hands them to the service account), the allow list still holds. The first line says which was used
+(`model endpoint: settings` or `env`); the key and the endpoint's address are never printed.
 
 ## Hardening drills
 

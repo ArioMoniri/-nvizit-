@@ -211,7 +211,7 @@ from onvizit_api.engine_adapter import (
 )
 from onvizit_api.eventstore import StoredEvent
 from onvizit_api.ids import uuid7
-from onvizit_api.inference import LaneResult
+from onvizit_api.inference import INTERACTIVE_MARGIN_MS, LaneResult
 from onvizit_api.medlog import MedlogConflict, MedlogEntry
 from onvizit_api.metrics import (
     AI_LANES_SKIPPED,
@@ -418,6 +418,10 @@ class Loaded:
     # Site P0 2026-12-22: when this request began (monotonic seconds): its model calls share one budget,
     # ``extract_request_deadline_s``, so the booth always gets its answer before its own 30 s.
     started: float = field(default_factory=time.monotonic)
+    # This request is a story turn (POST /narrative): its story readings keep the extraction deadline (owner
+    # decision 159). In every other request a story reading (an owed turn's late read, a turn queued while
+    # the GPU warmed) is waited for no longer than ``model.interactive_budget_ms`` and merged when it comes.
+    story: bool = False
 
     @property
     def closed(self) -> bool:
@@ -2999,6 +3003,7 @@ class BoothService:
         extracted after every turn and stay pending until the single batched check; the narrative
         ends on done, the signed turn limit or the signed time limit, whichever comes first."""
         loaded = await self.load_open(db, session_id)
+        loaded.story = True  # decision 159: the story's reading is waited for
         await self.require_scope(db, session_id, consent.HEALTH_DATA)
         if source == "voice" and text is not None:
             await self.require_scope(db, session_id, consent.VOICE)
@@ -3321,7 +3326,10 @@ class BoothService:
                 return
             if get(loaded.state, "final_check"):
                 return
-            if not await self._late_turn(db, loaded, ref, source):
+            read = await self._late_turn(db, loaded, ref, source)
+            if read and (loaded.session_id, ref) in _LATE_PENDING:
+                return  # cut at the budget, merged when it comes: one model call per request
+            if not read:
                 # The lane failed: the turn stays owed and is tried again after a pause, once in all
                 # with its own reading (site retest 2026-12-22, finding 5); then it is given up.
                 if len(_LATE_FAILED) > 10_000:
@@ -3496,6 +3504,9 @@ class BoothService:
                 return
             screen = get(loaded.state, "screen")
             if loaded.closed or get(loaded.state, "final_check") or screen not in {"narrative", "question"}:
+                # Owner decision 207 (T2-VERIFY note 3): never dropped silently. What the reading found
+                # that the patient can no longer be asked goes to the row's staff lines for a check.
+                await self._late_after_end(db, loaded, ref, res, specs)
                 logger.info("extraction_late_dropped session_id=%s reason=moved_on", session_id)
                 return
             run_id = str(res.run_id)
@@ -3903,6 +3914,66 @@ class BoothService:
         flow2 = self.s.previsit if previsit_flow.flow_of(future) == previsit_flow.FLOW else None
         if flow2 is not None and flow2.finished(future):
             await flow2.prefetch_texts(self, db, future, seq)
+
+    def late_alerts(
+        self, loaded: Loaded, body: Mapping[str, Any], specs: list[dict[str, Any]]
+    ) -> list[dict[str, Any]]:
+        """The items a late story reading found that the visit does not hold: a red flag told "yes"
+        that the patient's answer does not say, or any fact of an item nobody answered, skipped or
+        told. Item ids, signed labels and the red-flag mark only; never the patient's words."""
+        by_id = {c["item_id"]: c for c in specs}
+        answers = to_plain(get(loaded.state, "answers")) or {}
+        held = (
+            set(answers)
+            | set(to_plain(get(loaded.state, "skipped")) or [])
+            | {
+                f.get("item_id")
+                for e in loaded.events
+                if e.type == "facts_extracted"
+                for f in e.payload.get("facts") or []
+            }
+        )
+        validate = getattr(self.s.engine, "validate_answer", None)
+        out: dict[str, dict[str, Any]] = {}
+        for fact in body.get("facts") or []:
+            if not isinstance(fact, Mapping):
+                continue
+            item_id, value = str(fact.get("item_id") or ""), fact.get("value")
+            spec = by_id.get(item_id)
+            if spec is None or item_id in out:
+                continue
+            if callable(validate) and not validate(loaded.state, item_id, value):
+                continue
+            red = bool(spec.get("red_flag"))
+            found = answers.get(item_id)
+            said = found.get("value") if isinstance(found, dict) else found
+            if (red and str(value).lower() == "yes" and str(said).lower() != "yes") or item_id not in held:
+                out[item_id] = {
+                    "item_id": item_id,
+                    "label_tr": str(spec.get("label_tr") or item_id),
+                    "red_flag": red,
+                }
+        return list(out.values())
+
+    async def _late_after_end(
+        self, db: AsyncSession, loaded: Loaded, ref: str, res: Any, specs: list[dict[str, Any]]
+    ) -> None:
+        """A late story reading arrived after the end check began: what it found is kept for the staff
+        (``late_story_alert``) and the row is written again with it; the red column is never changed."""
+        items = self.late_alerts(loaded, res.body or {}, specs)
+        logger.warning(
+            "late_story_reading_after_end session_id=%s items=%d red_flags=%d",
+            loaded.session_id,
+            len(items),
+            sum(1 for i in items if i["red_flag"]),
+        )
+        if not items:
+            return
+        await self.append(
+            db, loaded, "late_story_alert", {"text_ref": ref, "run_id": str(res.run_id), "items": items}
+        )
+        if previsit_flow.flow_of(loaded) == previsit_flow.FLOW:
+            await self.s.previsit.checkpoint(self, db, loaded)
 
     async def skip_ai_wait(self, db: AsyncSession, session_id: uuid.UUID, staff_sub: str) -> dict[str, Any]:
         """Staff override: stop waiting for the AI and go on with the deterministic fallback (audited)."""
@@ -4667,6 +4738,14 @@ class BoothService:
             return None
         return budget - (time.monotonic() - loaded.started)
 
+    async def _story_budget_ms(self, loaded: Loaded) -> int | None:
+        """``model.interactive_budget_ms`` for a reading the patient waits on in a request other than a
+        story turn; None in POST /narrative (owner decision 159) or with a client that has no budget."""
+        if loaded.story:
+            return None
+        budget = getattr(self.s.inference, "interactive_budget_ms", None)
+        return int(await budget()) if callable(budget) else None
+
     @staticmethod
     def _story_first_sent(loaded: Loaded, text: str) -> bool:
         """Site P0 2026-12-22: True the first time these story words go to the model in this visit (they
@@ -4690,13 +4769,16 @@ class BoothService:
         late: tuple[str, Any] | None = None,
         origin: str = "narrative",
         res: LaneResult | None = None,
+        interactive: bool = False,
     ) -> tuple[list[dict[str, Any]], list[Any], str | None, str | None]:
         """Run the extraction lane over ``text`` → (facts, yellow candidates, run id, skipped reason).
         ``late`` (a story turn: its text ref and source): a reading cut at the request's budget goes on in
         the background and is merged as the turn's late read (skipped ``late_pending``); any other reading
         cut there goes on too, its answer unused, so the model server never sees a cancelled call.
         ``res``: the lane's answer already in hand (a streamed story turn's reading): checked the same way
-        against ``specs``, without calling the lane again."""
+        against ``specs``, without calling the lane again.
+        ``interactive`` (a reply the next question waits on): cut at ``model.interactive_budget_ms``
+        (``interactive_budget_cut``); the rules' reading stands then."""
         session_id = loaded.session_id
         if not await self.ai_allowed(db, session_id, "extraction"):
             return [], [], None, "no_ai_consent"
@@ -4726,21 +4808,57 @@ class BoothService:
                     slots = _extract_slots(limit)
                     if slots is None:
                         return await self.s.inference.extract(
-                            session_id, anonymise(text, idents), dept, specs, idents, language, origin
+                            session_id,
+                            anonymise(text, idents),
+                            dept,
+                            specs,
+                            idents,
+                            language,
+                            origin=origin,
+                            interactive=interactive,
                         )
                     async with slots:
                         return await self.s.inference.extract(
-                            session_id, anonymise(text, idents), dept, specs, idents, language, origin
+                            session_id,
+                            anonymise(text, idents),
+                            dept,
+                            specs,
+                            idents,
+                            language,
+                            origin=origin,
+                            interactive=interactive,
                         )
                 finally:
                     _EXTRACT_BUSY.discard(session_id)
 
+            # Kit 3c on the pod: outside POST /narrative a story reading (an owed turn's late read, a queued
+            # turn) blocked /confirmations and /answers for up to its 28 s; the patient waits for it, or for a
+            # reply's reading, no longer than the interactive budget; a story reading is merged when it comes
+            # (``late`` below), a reply's is left to the rules.
+            budget_ms = await self._story_budget_ms(loaded) if late is not None or interactive else None
+            wait = deadline
+            if budget_ms is not None:
+                # The budget counts from the start of the request (what it already spent is gone), less the
+                # margin the speech service is given too, so the booth has its answer within the budget.
+                spent = time.monotonic() - loaded.started
+                left = max(0.1, (budget_ms - INTERACTIVE_MARGIN_MS) / 1000 - spent)
+                wait = left if deadline is None else min(deadline, left)
             _EXTRACT_BUSY.add(session_id)
             # The call (its wait for a slot included) is cancelled at the deadline and never waited for (its
             # transport may take a while to give up): the request answers in time whatever the model server
             # does.
             task = asyncio.ensure_future(guarded())
-            done, _ = await asyncio.wait({task}, timeout=deadline)
+            asked = time.monotonic()
+            done, _ = await asyncio.wait({task}, timeout=wait)
+            if not done and budget_ms is not None and wait is not None and wait < (deadline or float("inf")):
+                # Codes and numbers only, as the api's own cut line (inference.py).
+                logger.warning(
+                    "interactive_budget_cut lane=extraction path=/internal/extract"
+                    " budget_ms=%d latency_ms=%d",
+                    budget_ms,
+                    int((time.monotonic() - asked) * 1000),
+                )
+                OPTIONAL_STEP_FAILED.labels(step="interactive_budget").inc()
             if not done:
                 # Site P0 2026-12-22: the reading ran past the booth's 30 s (a long complaint, or the model
                 # server queueing two kiosks' calls) and the booth got no answer at all (``no_body``). The
@@ -4837,8 +4955,9 @@ class BoothService:
         ref = await self.s.vault.put_text(db, loaded.session_id, "reply", text)
         REPLY_EXTRACTION.labels(mode=model).inc()
         if model == "now" and self._reply_for_model(loaded, text):
+            # The next question waits on this reading: cut at the interactive budget, the rules read it then.
             facts, yellow, run_id, skipped_reason = await self._extract(
-                db, loaded, text, specs, ref, origin="reply"
+                db, loaded, text, specs, ref, origin="reply", interactive=True
             )
         elif model == "now":
             facts, yellow, run_id, skipped_reason = [], [], None, "not_sent"

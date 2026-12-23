@@ -92,6 +92,8 @@ export const SETTING_TEXT_TR = {
   "setting.model.max_output": "İşe göre en çok yanıt uzunluğu (belirteç)",
   "setting.model.max_output.help": "Her işin isteğinde gönderilen max_tokens. Düşünen bir model bu sınırda durur; süre sınırını tüketemez.",
   "setting.model.interactive_budget_ms": "Hastanın en uzun bekleyişi (ms)",
+  "setting.model.summary_budget_ms": "Öykü ekranı için en uzun bekleyiş (ms)",
+  "setting.model.summary_budget_ms.help": "Onaylar bitince modelin notu ve öyküsü en çok bu kadar beklenir; gelmezse hasta yanıtlarından kurulan metin gösterilir ve hasta onu onaylar. Modelin notu sonra, model tarafından yazıldığı belirtilerek personele eklenir.",
   "setting.model.interactive_budget_ms.help": "Hasta iki yanıt arasında bir model çağrısını en çok bu kadar bekler (planlayıcı, sıradaki soru, yanıtın okunması); sonra kiosk kurallarla sürer. Anlatım sonrası okuma bu sınıra bağlı değildir.",
 
   "setting.stt.adapter": "Konuşma tanıma bağlantısı",
@@ -568,6 +570,8 @@ export const SETTING_TEXT_EN: Record<SettingTextKey, string> = {
   "setting.model.max_output": "Longest answer per job (tokens)",
   "setting.model.max_output.help": "The max_tokens each job's request is sent with. A thinking model stops at this length instead of running into the timeout.",
   "setting.model.interactive_budget_ms": "Longest wait for the patient (ms)",
+  "setting.model.summary_budget_ms": "Longest wait for the story screen (ms)",
+  "setting.model.summary_budget_ms.help": "At the end of the confirmations the model's note and story are waited for at most this long; if they are late, the text built from the patient's answers is shown and the patient approves that. The model's note is added for staff later, marked as model-written.",
   "setting.model.interactive_budget_ms.help": "Between two answers the patient waits at most this long for a model call (planner, next question, reading an answer); then the booth goes on with its rules. The reading after the story is not bound by it.",
 
   "setting.stt.adapter": "Speech recognition connection",

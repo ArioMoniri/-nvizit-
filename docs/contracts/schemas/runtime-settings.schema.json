@@ -124,6 +124,12 @@
       "maximum": 30000,
       "default": 3500
     },
+    "model.summary_budget_ms": {
+      "type": "integer",
+      "minimum": 1000,
+      "maximum": 60000,
+      "default": 6000
+    },
     "model.max_parallel": {
       "type": "integer",
       "minimum": 1,
