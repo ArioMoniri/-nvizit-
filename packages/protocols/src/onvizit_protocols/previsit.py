@@ -28,6 +28,7 @@ from .compiler import CompiledPack
 from .form_map import EXTRAS_KEY, Diagnosis, FieldMap, FormBuild, Problem
 from .i18n import LANGUAGES, LocalizedPack
 from .narrative_fill import is_medicine_item
+from .staff_lines import staff_line_entries
 from .story import CATEGORY, NOTE_HEADINGS, fact_sheet
 from .summary import build_patient_summary, render_value
 from .triage import evaluate_predicate, matched_items
@@ -42,6 +43,7 @@ __all__ = [
     "important",
     "problems",
     "red_sources",
+    "row_staff_lines",
     "sheets",
     "states_a_dose",
 ]
@@ -291,6 +293,25 @@ def with_told_denied_gates(story: str, pack: CompiledPack, entries: Iterable[Map
     return "\n".join([f"{head}{said}", *lines])
 
 
+#: Owner decision 207 (T2-VERIFY note 3): the staff line of an item a late story reading found once the
+#: patient could no longer be asked (new wording, for the Medical Directorate's sign-off).
+MODEL_STORY = "model_story"
+MODEL_STORY_LINE = "Modelin hikâye okuması: {label}: kontrol edin."
+
+
+def model_story_lines(items: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """One line per item, its own id ``model_story_<item_id>``; the item's signed label, never the
+    patient's words."""
+    return [
+        {
+            "rule_id": f"{MODEL_STORY}_{item['item_id']}",
+            "item_ids": [str(item["item_id"])],
+            "text_tr": MODEL_STORY_LINE.format(label=str(item.get("label_tr") or item["item_id"])),
+        }
+        for item in items
+    ]
+
+
 def told_denied_lines(entries: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:
     """The staff lines of :func:`told_denied`, each with its own id ``told_denied_<item_id>``."""
     return [
@@ -330,6 +351,35 @@ def unanswered_lines(pack: CompiledPack, values: Mapping[str, Any]) -> list[dict
         out.append(
             {"item_ids": [i for i, _ in items], "text_tr": note.replace(ANSWERS_SLOT_TR, ", ".join(shown))}
         )
+    return out
+
+
+def attention_lines(pack: CompiledPack, values: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """K3E-STAFFLINES (MED-VERIFY ruling 2026-12-23): the pack's signed "Doktor dikkatine" lines (the
+    ``d_*`` staff lines, :func:`~onvizit_protocols.staff_lines.staff_line_entries`) that hold on the
+    confirmed ``values``, in pack order, each with its own ``rule_id``, the items it read and the signed
+    text exactly as the cloud staff view shows it. Never a level, never red: the severity is the red
+    sources' alone. Confirmed answers only (the row is read from the answers alone), so a
+    ``told_in_red`` line that holds only with a told value is not here."""
+    return staff_line_entries(pack, values)
+
+
+def row_staff_lines(pack: CompiledPack, values: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """The row's ``_onvizit.staff_lines`` read from the confirmed ``values`` (the told-denied lines are
+    added by :func:`content`): the signed "Yanıtlanmadı" lines (:func:`unanswered_lines`), then the signed
+    "Doktor dikkatine" lines (:func:`attention_lines`), in pack order. A line is written once: a rule id
+    or a text already in the list is not added again."""
+    out: list[dict[str, Any]] = []
+    rules: set[str] = set()
+    texts: set[str] = set()
+    for line in [*unanswered_lines(pack, values), *attention_lines(pack, values)]:
+        rule = line.get("rule_id")
+        if line["text_tr"] in texts or (rule is not None and rule in rules):
+            continue
+        texts.add(line["text_tr"])
+        if rule is not None:
+            rules.add(rule)
+        out.append(line)
     return out
 
 
@@ -431,6 +481,11 @@ def unknown_is_unanswered(pack: CompiledPack) -> frozenset[str]:
     return frozenset(flags)
 
 
+#: Owner decision 207: the mark of the model's note added after the patient approved the template texts
+#: (new wording, listed for sign-off).
+MODEL_NOTE_LABEL = "Model tarafından yazılmış not. Hastanın onayladığı metin değildir."
+
+
 def content(
     build: FormBuild,
     *,
@@ -457,6 +512,8 @@ def content(
     staff_lines: Sequence[Mapping[str, Any]] = (),
     told_denied_entries: Sequence[Mapping[str, Any]] = (),
     told_denied_gate_entries: Sequence[Mapping[str, Any]] = (),
+    model_note: Mapping[str, Any] | None = None,
+    model_alerts: Sequence[Mapping[str, Any]] = (),
 ) -> dict[str, Any]:
     """``build.content`` with the whole ``_onvizit`` block.
 
@@ -469,7 +526,11 @@ def content(
     filler's map of the form (``ehr_forms.selector_map``), empty when none was imported; with a
     ``list`` ``diagnosis`` the ICD suggestions also fill the form's diagnosis list. ``completion``
     (RB-63) is where a pre-visit stopped before its end (``{"status": "incomplete", "reason", "screen",
-    "item_id", "minute", "asked", "answered"}``); the block is left out of a whole pre-visit."""
+    "item_id", "minute", "asked", "answered"}``); the block is left out of a whole pre-visit.
+    ``model_note`` (owner decision 207): the model's note that came after the template texts the patient
+    approved, for staff, marked as model-written (:data:`MODEL_NOTE_LABEL`); present only when there is
+    one. ``model_alerts``: the items a late story reading found once the patient could no longer be
+    asked, one staff line each after the others (:func:`model_story_lines`); never a change to red."""
     rows = list(rows)
     unknown_red = unknown_is_unanswered(pack)
     sources = [dict(source) for source in red]
@@ -499,8 +560,8 @@ def content(
             if r.get("status") in ("skipped", "not_asked")
             or (r.get("status") == "unknown" and str(r.get("item_id")) in unknown_red)
         ],
-        # Revision 29 S2: the signed "Yanıtlanmadı: …" staff lines (:func:`unanswered_lines`), present only
-        # when a red flag was left unknown.
+        # Revision 29 S2: the signed "Yanıtlanmadı: …" staff lines (:func:`unanswered_lines`) and the
+        # signed "Doktor dikkatine" lines (:func:`attention_lines`, K3E-STAFFLINES), present only when any.
         **(
             {"staff_lines": [*told_denied_lines(told_denied_entries), *(dict(x) for x in staff_lines)]}
             if staff_lines or told_denied_entries
@@ -540,6 +601,17 @@ def content(
         extras["note"] = {key: note[key] for key in ("mode", "prompt", "run_id")}
     if completion is not None:
         extras["completion"] = dict(completion)
+    if model_alerts:
+        extras["staff_lines"] = [*extras.get("staff_lines", []), *model_story_lines(model_alerts)]
+    if model_note is not None:
+        extras["model_note"] = {
+            "origin": "model",
+            "label_tr": MODEL_NOTE_LABEL,
+            "complaint": str((model_note.get("yakinma") or {}).get("text") or ""),
+            "oyku": str(model_note.get("oyku") or ""),
+            "prompt": str(model_note.get("prompt") or "none"),
+            "run_id": str(model_note.get("run_id")),
+        }
     if requested_department and requested_department != pack.department_code:
         extras["pack"]["requested"] = requested_department
     return {**body, EXTRAS_KEY: extras}

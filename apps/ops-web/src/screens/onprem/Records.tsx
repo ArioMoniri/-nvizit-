@@ -490,6 +490,14 @@ function TabBody({ name, row }: { name: Tab; row: PrevisitDetail }) {
       <div className="onp-story">
         <p className="onp-hint">{row.patient_story_approved_at ? t("records.story.approved", { at: fmtDateTime(row.patient_story_approved_at) }) : t("records.story.notApproved")}</p>
         <div className="onp-story__text">{row.patient_story}</div>
+        {row.model_note ? (
+          <section className="onp-story__model" data-origin="model" aria-label={t("records.story.modelNote")}>
+            <h3>{t("records.story.modelNote")}</h3>
+            <p className="onp-hint">{row.model_note.label_tr}</p>
+            {row.model_note.complaint ? <p>{row.model_note.complaint}</p> : null}
+            <div className="onp-story__text">{row.model_note.oyku}</div>
+          </section>
+        ) : null}
       </div>
     );
   }

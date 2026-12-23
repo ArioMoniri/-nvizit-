@@ -317,6 +317,13 @@ async def _row(db: AsyncSession, record_id: str) -> PrevisitRecord:
     return row
 
 
+def _model_note(content: Any) -> dict[str, Any] | None:
+    found = _onvizit(content).get("model_note")
+    if not isinstance(found, Mapping) or found.get("origin") != "model":
+        return None
+    return {k: str(found.get(k) or "") for k in ("label_tr", "complaint", "oyku")}
+
+
 def _map_of(content: Any, field_map: Callable[[str], FieldMap | None]) -> FieldMap | None:
     try:
         return field_map(str(_dict(content).get("form_map_version") or ""))
@@ -414,6 +421,9 @@ async def open_row(
             "rule_ids": red_rule_ids(row.content_json),
         },
         "icd": icd_block(row.content_json),
+        # Owner decision 207: the model's note added after the patient approved the template texts,
+        # marked as model-written (None when there is none).
+        "model_note": _model_note(row.content_json),
         "structure": structure(row.content_json, _map_of(row.content_json, field_map)),
         "checks": checks(row, chain, field_map),
         "revisions": [

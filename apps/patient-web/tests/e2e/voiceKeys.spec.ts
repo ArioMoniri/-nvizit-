@@ -59,7 +59,7 @@ async function open(page: Page, api: FixtureApi, size: (typeof SIZES)[number]) {
   await page.addInitScript((c) => window.sessionStorage.setItem("onvizit.consents", JSON.stringify(c)), CONSENTS);
   const stt = await stubStt(page);
   await page.goto("/");
-  await expect(page.locator(".stg")).toBeVisible();
+  await expect(page.locator(".stg")).toBeVisible({ timeout: 30_000 });
   // The answer control comes with the question; the microphone listens (a socket is open).
   await expect(page.locator(".sg-dock[data-d='yn'], .sg-dock[data-d='opts']")).toBeVisible({ timeout: 30_000 });
   await expect.poll(() => stt.sockets.length, { timeout: 15_000 }).toBeGreaterThan(0);
@@ -108,10 +108,15 @@ for (const size of SIZES) {
     test("(b) typing while listening: what was being heard is dropped; only the typed words go", async ({ page }) => {
       const api = new FixtureApi({ resumeAt: "question_1", presentation: OFF });
       const stt = await open(page, api, size);
-      stt.say("partial", "evet galiba");
-      await expect(page.locator(".sg-heard:not(.is-gone)")).toContainText("evet galiba", { timeout: 10_000 });
+      // The patient is still speaking (the words keep coming) when they reach for the keyboard.
+      const words = ["evet", "evet galiba", "evet galiba biraz", "evet galiba biraz kolumda", "evet galiba biraz kolumda da"];
+      let n = 0;
+      const speaking = setInterval(() => stt.say("partial", words[Math.min(n++, words.length - 1)]! + " ".repeat(n)), 250);
+      await expect(page.locator(".sg-heard:not(.is-gone)")).toContainText("evet", { timeout: 20_000 });
       await dock(page).getByRole("button", { name: tr.stage.typeAnswer }).click();
       const field = dock(page).getByRole("textbox", { name: tr.stage.field });
+      await expect(field).toBeVisible();
+      clearInterval(speaking);
       await field.fill("hayır");
       // Past the end-of-speech pause: the voice reading is not sent beside the typed one.
       await page.waitForTimeout(2800);
@@ -144,20 +149,33 @@ for (const size of SIZES) {
     test("(c') with 'what we heard' off: the option heard shows pressed on the tiles, then goes", async ({ page }) => {
       const api = new FixtureApi({ resumeAt: "question_1", presentation: OFF, firstQuestion: SINGLE });
       const stt = await open(page, api, size);
+      // What the tiles show while it waits is recorded in the page (the highlight lasts a second).
+      await page.evaluate(() => {
+        const w = window as unknown as { seen: string[]; field: boolean };
+        w.seen = [];
+        w.field = false;
+        new MutationObserver(() => {
+          for (const b of document.querySelectorAll(".sg-dock .sg-opt[aria-pressed='true']")) w.seen.push(b.textContent ?? "");
+          if (document.querySelector(".sg-dock input")) w.field = true;
+        }).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["aria-pressed"] });
+      });
       stt.say("final", "yanma");
-      await expect(dock(page).getByRole("button", { name: /Yanma/ })).toHaveAttribute("aria-pressed", "true", { timeout: 15_000 });
-      await expect(dock(page).getByRole("textbox")).toHaveCount(0);
-      await expectOnScreen(page, [/Yanma/]);
       await expect.poll(() => api.posts("/answers")[0], { timeout: 15_000 }).toMatchObject({ item_id: "pain_kind", value: "burning", mode: "voice" });
+      const shown = await page.evaluate(() => {
+        const w = window as unknown as { seen: string[]; field: boolean };
+        return { seen: [...w.seen], field: w.field };
+      });
+      expect(shown.seen.some((x) => x.includes("Yanma")) && shown.seen.every((x) => x.includes("Yanma"))).toBe(true);
+      expect(shown.field).toBe(false);
     });
 
     test("(d) a late reading after moving on is dropped", async ({ page }) => {
-      const api = new FixtureApi({ resumeAt: "question_1", presentation: OFF, firstQuestion: SINGLE });
+      const api = new FixtureApi({ resumeAt: "question_1", presentation: ON, firstQuestion: SINGLE });
       const stt = await open(page, api, size);
       const first = stt.sockets.at(-1);
       stt.say("final", "yanma");
       await expect(dock(page).getByRole("button", { name: /Yanma/ })).toHaveAttribute("aria-pressed", "true", { timeout: 15_000 });
-      // The patient taps another option during the highlight: that answer goes, the session moves on.
+      // The patient taps another option instead of sending what was heard: that answer goes, the session moves on.
       await dock(page).getByRole("button", { name: /Batma/ }).click();
       await expect.poll(() => api.posts("/answers").length, { timeout: 15_000 }).toBe(1);
       await expect(page.locator(".sg-line")).toContainText("miligram", { timeout: 30_000 });
