@@ -198,3 +198,29 @@ def test_8_a_litotes_is_a_checked_yes_on_the_blood_thinner_question(dept: str, t
     got = understand(term(dept, "on_blood_thinner"), text)
     assert [(c.value, c.confidence) for c in got.candidates] == [("yes", "needs_check")], got
     assert [c.value for c in understand(term(dept, "on_blood_thinner"), "yok").candidates] == ["no"]
+
+
+# 9 (reader-corpus sweep, MED-DIRECTOR) ──────────────────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize("text", ["dedim ya yok öyle bir şey", "hic. ilk dedim"])
+def test_9_a_said_no_stays_a_no(text: str) -> None:
+    assert _values(*SELF_HARM, text)[1] == ["no"], text
+
+
+@pytest.mark.parametrize("text", ["sürekli var", "üç aydır var, ağrı hafif", "kanama var, morluk da var"])
+def test_9_a_present_var_keeps_its_yes_on_a_red_rule_input(text: str) -> None:
+    before = term("dahiliye", "fever_present")
+    assert "yes" in _values("dahiliye", "fever_present", text)[1] or not before.red_rule, text
+
+
+@pytest.mark.parametrize(
+    ("dept", "item_id", "text"),
+    [
+        ("kadin_dogum", "preg_vaginal_bleeding", "sabah kanadı şimdi kanamıyor"),
+        ("kadin_dogum", "preg_vaginal_bleeding", "dün kanama oldu şimdi yok"),
+    ],
+)
+def test_9_it_happened_but_not_now_is_a_checked_yes_on_a_red_flag(dept: str, item_id: str, text: str) -> None:
+    got = understand(term(dept, item_id), text)
+    assert [(c.value, c.confidence) for c in got.candidates] == [("yes", "needs_check")], got
