@@ -301,6 +301,7 @@ def test_presentation_resolves_the_colleague_in_the_intro():
         "rate_step": 0.1,
         "barge_in": True,
         "confirm_heard": True,  # RB-67: signed, on at install (owner decision 127)
+        "answer_max_s": 20,  # the safety net: no sound holds a spoken answer open longer
         "heard_pick_ms": 1500,  # #429: a spoken option shown pressed before it is sent (owner decision 208)
     }
     assert shown["mascot"] == {"enabled": True, "clips_enabled": True}
@@ -324,7 +325,11 @@ def test_presentation_resolves_the_colleague_in_the_intro():
     assert reg.presentation(values | {"reports.enabled": False})["reports"] == {"enabled": False}
     # Owner decisions 103, 104: the off-screen character's name for the booth's caption.
     assert shown["vela"] == {"name": "Vela"}
+    # The hearing hint and lines: signed (owner decision 162), on by default; the pod may turn them off.
+    assert shown["hearing"] == {"prompts": True}
+    assert reg.presentation(values | {"hearing.prompts": False})["hearing"] == {"prompts": False}
     assert set(shown) == {
+        "hearing",
         "reports",
         "host",
         "colleague",

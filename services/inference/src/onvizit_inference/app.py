@@ -356,6 +356,7 @@ def build_services(
         metrics=metrics,
         record=medlog.write,
         silence_commit_ms=settings.stt_silence_commit_ms,
+        interim_ms=settings.hearing_interim_ms,
     )
     characters = CharacterVoices.from_settings(settings)
     live = LiveSpeech(

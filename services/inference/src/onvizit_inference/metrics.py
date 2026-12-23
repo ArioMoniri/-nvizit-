@@ -142,6 +142,12 @@ class Metrics:
             ["outcome"],
             registry=r,
         )
+        self.stt_hearing = Counter(
+            "onvizit_inference_stt_hearing_total",
+            "Hearing events (one per utterance) by verdict and its main reason",
+            ["result", "reason"],
+            registry=r,
+        )
         self.clip_cache = Counter(
             "onvizit_inference_clip_cache_total",
             "TTS clip lookups by result",

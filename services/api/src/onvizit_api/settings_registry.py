@@ -205,6 +205,17 @@ _RB67 = (
         BOOTH,
         {"type": "boolean", "default": True},
     ),
+    # The safety net of a spoken answer (patient-web stage/turn.ts): no sound (a monitor's beep, an alarm)
+    # holds an answer open longer than this.
+    _spec(
+        "voice.answer_max_s",
+        "integer",
+        "5–120 seconds; a spoken answer ends after this long whatever is heard (the open story four times)",
+        "Settings › Voice",
+        "live",
+        BOOTH,
+        {"type": "integer", "minimum": 5, "maximum": 120, "default": 20},
+    ),
     # #429, owner decision 208: with "what we heard" off, a spoken option is shown pressed this long before
     # it is sent, so an older patient has time to see it and tap another.
     _spec(
@@ -557,6 +568,79 @@ _SPECS = (
         "live",
         INFERENCE,
         {"type": "integer", "minimum": 300, "maximum": 2000, "default": 700},
+    ),
+    # The hearing service of the STT lane (services/inference voice/hearing.py) and the booth's hint.
+    _spec(
+        "hearing.quiet_dbfs",
+        "number",
+        "−70 to −20 dBFS; speech under it is too quiet (too far)",
+        "Settings › Speech to text",
+        "live",
+        INFERENCE,
+        {"type": "number", "minimum": -70, "maximum": -20, "default": -34},
+    ),
+    _spec(
+        "hearing.loud_dbfs",
+        "number",
+        "−20 to 0 dBFS; speech over it is too loud (too close)",
+        "Settings › Speech to text",
+        "live",
+        INFERENCE,
+        {"type": "number", "minimum": -20, "maximum": 0, "default": -8},
+    ),
+    _spec(
+        "hearing.min_snr_db",
+        "number",
+        "0–40 dB; speech less far over the room is heard poorly",
+        "Settings › Speech to text",
+        "live",
+        INFERENCE,
+        {"type": "number", "minimum": 0, "maximum": 40, "default": 12},
+    ),
+    _spec(
+        "hearing.max_clipping_pct",
+        "number",
+        "0–20 %; more clipped samples is too close",
+        "Settings › Speech to text",
+        "live",
+        INFERENCE,
+        {"type": "number", "minimum": 0, "maximum": 20, "default": 1},
+    ),
+    _spec(
+        "hearing.min_speech_ratio",
+        "number",
+        "0–1; a voice that is speech for less of its span keeps dropping out",
+        "Settings › Speech to text",
+        "live",
+        INFERENCE,
+        {"type": "number", "minimum": 0, "maximum": 1, "default": 0.35},
+    ),
+    _spec(
+        "hearing.min_confidence",
+        "number",
+        "0–1; a transcript the endpoint is less sure of is checked",
+        "Settings › Speech to text",
+        "live",
+        INFERENCE,
+        {"type": "number", "minimum": 0, "maximum": 1, "default": 0.55},
+    ),
+    _spec(
+        "hearing.interim_ms",
+        "integer",
+        "0–10000; 0 = no interim transcripts",
+        "Settings › Speech to text",
+        "live",
+        INFERENCE,
+        {"type": "integer", "minimum": 0, "maximum": 10000, "default": 0},
+    ),
+    _spec(
+        "hearing.prompts",
+        "boolean",
+        "true or false; the hearing hint and lines (signed, owner decision 162)",
+        "Settings › Voice",
+        "live",
+        BOOTH,
+        {"type": "boolean", "default": True},
     ),
     _spec(
         "stt.wire",
@@ -1926,4 +2010,6 @@ def presentation(values: Mapping[str, Any]) -> dict[str, Any]:
         "booth": group("booth"),
         "readback": group("readback"),
         "options": group("options"),
+        # The hearing hint and lines of the stage view (signed, owner decision 162: on at install).
+        "hearing": group("hearing"),
     }
