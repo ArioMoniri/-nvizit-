@@ -114,9 +114,9 @@ async def test_a_ranker_cut_mid_block_keeps_the_rules_order_to_the_blocks_end(
     pack = protocols.PackRegistry.load(protocols_packs()).pack("kardiyoloji")
     app = make_real_app()
 
-    def key(item: str) -> tuple[bool, str]:
+    def key(item: str) -> tuple[bool, str, str]:
         it = pack.items[item]
-        return bool(it.red_flag or it.tier == "T0"), block_key(pack, item)[1]
+        return (bool(it.red_flag or it.tier == "T0"), *block_key(pack, item)[1:])
 
     async with client_for(app) as client:
         sid, state = await chest_pain_questions(client, staff_headers, inference)
