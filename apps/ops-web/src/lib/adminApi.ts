@@ -396,6 +396,37 @@ export type ResearchTelemetry = {
 export type LineReportFilters = Partial<Record<"category" | "speaker" | "clip" | "language" | "from" | "to" | "handled", string>>;
 export type LineReportList = { items: LineReport[]; total: number; offset: number; limit: number; counts: Record<string, number> };
 
+/** A booth error ("Kiosk hataları"): its reference code, kiosk, time, class and endpoint; never patient data. */
+export type KioskErrorClass = "rate_limited" | "lookup_failed" | "start_failed" | "network" | "server" | "client";
+export type KioskError = {
+  id: number;
+  reference: string;
+  at: string;
+  kiosk: string;
+  kiosk_label: string;
+  error_class: KioskErrorClass;
+  endpoint: string;
+  method: string;
+  code: string;
+  status: number;
+  correlation_id: string;
+  source: "server" | "booth";
+};
+export type KioskErrorFilters = Partial<Record<"q" | "class" | "kiosk" | "window", string>>;
+export type KioskErrorList = {
+  items: KioskError[];
+  total: number;
+  offset: number;
+  limit: number;
+  counts: Record<KioskErrorClass, number>;
+  kiosks: { kiosk: string; kiosk_label: string; count: number }[];
+  /** Lookup-limit hits per kiosk in the window; `wait_s` > 0: the kiosk is held by the limit right now. */
+  rate_limits: { kiosk: string; kiosk_label: string; hits: number; last_at: string; wait_s: number }[];
+};
+/** Today's figures: the menu badge and Genel bakış. */
+export type KioskErrorSummary = { day: string; today: number; by_class: Record<KioskErrorClass, number>; last_24h: number; latest_at: string | null; kiosks_limited_now: number };
+export type KioskLimitReset = { kiosk: string; cleared: number; reset_by: string; reset_at: string };
+
 /** One acceptance test patient (owner decision 99); the T.C. number comes back masked only. */
 export type TestPatient = {
   id: string;
@@ -590,6 +621,16 @@ export const adminApi = {
       return adminRequest<LineReportList>("GET", `/line-reports${q ? `?${q}` : ""}`, { signal });
     },
     handled: (reportId: string, handled: boolean) => adminRequest<LineReport>("POST", `/line-reports/${id(reportId)}/handled`, { body: { handled } }),
+  },
+
+  /** Booth errors ("Kiosk hataları"): every signed-in admin reads them; the limit reset is `platform_operator`'s (audited). */
+  kioskErrors: {
+    list: (filters: KioskErrorFilters & { offset?: number }, signal?: AbortSignal) => {
+      const q = new URLSearchParams(Object.entries(filters).filter(([, v]) => v !== undefined && v !== "" && v !== 0).map(([k, v]) => [k, String(v)])).toString();
+      return adminRequest<KioskErrorList>("GET", `/kiosk-errors${q ? `?${q}` : ""}`, { signal });
+    },
+    summary: (signal?: AbortSignal) => adminRequest<KioskErrorSummary>("GET", "/kiosk-errors/summary", { signal }),
+    resetLimit: (kiosk: string) => adminRequest<KioskLimitReset>("POST", "/kiosk-errors/reset-limit", { body: { kiosk } }),
   },
 
   /** Acceptance test patients (`platform_operator` only; every change is audited by the API). */

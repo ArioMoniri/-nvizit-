@@ -1,7 +1,7 @@
 """Deterministic guards on extracted facts (live simulation 2026-12-11, review C7, C8, C9, M6).
 
 Every text below was typed by a simulated patient; every dropped fact was proposed by the extraction
-model (Qwen3-30B-A3B) in the narrative or in the reply-fact pass, which runs this same lane.
+model in the narrative or in the reply-fact pass, which runs this same lane.
 """
 
 from __future__ import annotations

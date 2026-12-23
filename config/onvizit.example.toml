@@ -70,7 +70,9 @@ log = "var/log"                   # one rotated log per process under `onvizitct
 [defaults.model]
 base_url = "http://127.0.0.1:8790"   # loopback example; the pod's address is typed in the admin panel
 api_style = "responses"              # responses | chat_completions
-name = "local-model"                 # sent as `model`
+name = ""                            # sent as `model`; empty = no model call (the booth runs on its rules)
+allowed_names = []                   # optional: when set, the only names that may be called
+thinking = "off"                     # off | on: chat_template_kwargs.enable_thinking
 max_parallel = 64                    # 1-256
 
 [defaults.stt]

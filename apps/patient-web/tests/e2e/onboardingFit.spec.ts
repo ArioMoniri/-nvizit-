@@ -43,6 +43,8 @@ const LOOKUP_REFUSALS: [string, (r: Route) => unknown][] = [
   ["lookup_rate_limited", err(429, "lookup_rate_limited")],
   ["network", (r) => r.abort("connectionrefused")],
 ];
+/** Owner decision 168: these show the calm screen. */
+const HALTS = new Set(["lookup_rate_limited", "network", "department_unavailable", "previsit_busy", "internal_error"]);
 const START_REFUSALS: [string, number][] = [
   ["lookup_expired", 410],
   ["choice_unknown", 422],
@@ -50,6 +52,7 @@ const START_REFUSALS: [string, number][] = [
   ["previsit_busy", 409],
   ["internal_error", 500],
   ["previsit_exists", 409],
+  ["previsit_done", 409],
 ];
 
 /** What is wrong with the screen as it stands; empty when it fits. */
@@ -180,7 +183,9 @@ for (const size of SIZES) {
         await expect(page.locator('.sg-dock[data-d="keypad"]')).toBeVisible({ timeout: 60_000 });
         await type(page, "10000000146");
         await page.locator('.sg-dock[data-d="keypad"] .sg-key--pri').click();
-        await expect(page.locator(".sg-tcnote[role='alert']")).toBeVisible({ timeout: 30_000 });
+        // Owner decision 168: a failure the patient cannot fix is the calm screen, the rest a signed line.
+        if (HALTS.has(code)) await expect(page.locator(".sg-halt")).toBeVisible({ timeout: 30_000 });
+        else await expect(page.locator(".sg-tcnote[role='alert']")).toBeVisible({ timeout: 30_000 });
         await check(page, size, `tc-${code}`);
       }
       await page.context().close();
@@ -209,7 +214,10 @@ for (const size of SIZES) {
         await page.locator('.sg-dock[data-d="keypad"] .sg-key--pri').click();
         await expect(page.locator(".sg-alt")).toBeVisible({ timeout: 30_000 });
         await page.locator(".sg-dock .sg-key--pri").click();
-        if (code === "previsit_exists") await expect(page.locator(".sg-say .sg-line")).toHaveText(tr.stage.onboarding.exists, { timeout: 30_000 });
+        // One pre-visit per appointment: a completed one says so (decision 168); a reopened one asks first.
+        if (code === "previsit_done") await expect(page.locator(".sg-say .sg-line")).toHaveText(tr.boothErrors.completed, { timeout: 30_000 });
+        else if (code === "previsit_exists") await expect(page.locator(".sg-say .sg-line")).toHaveText(tr.stage.onboarding.exists, { timeout: 30_000 });
+        else if (HALTS.has(code)) await expect(page.locator(".sg-halt")).toBeVisible({ timeout: 30_000 });
         else await expect(page.locator(".sg-tcnote[role='alert']")).toBeVisible({ timeout: 30_000 });
         await check(page, size, `start-${code}`);
       }

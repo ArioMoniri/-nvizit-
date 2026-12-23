@@ -70,9 +70,75 @@
     },
     "model.name": {
       "type": "string",
-      "minLength": 1,
       "maxLength": 128,
-      "default": "local-model"
+      "pattern": "^[^\\s{}<>]*$",
+      "default": ""
+    },
+    "model.allowed_names": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128,
+        "pattern": "^[^\\s{}<>]*$"
+      },
+      "maxItems": 16,
+      "default": []
+    },
+    "model.thinking": {
+      "enum": [
+        "off",
+        "on"
+      ],
+      "default": "off"
+    },
+    "model.thinking_lanes": {
+      "type": "object",
+      "additionalProperties": {
+        "enum": [
+          "off",
+          "on"
+        ]
+      },
+      "maxProperties": 32,
+      "default": {}
+    },
+    "model.extra_body": {
+      "type": "object",
+      "maxProperties": 32,
+      "default": {}
+    },
+    "model.max_output": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "integer",
+        "minimum": 8,
+        "maximum": 16384
+      },
+      "maxProperties": 32,
+      "default": {
+        "planner": 256,
+        "extraction": 1500,
+        "interpret": 400,
+        "list_name": 80,
+        "context_flags": 600,
+        "context_questions": 900,
+        "red_check": 600,
+        "followup": 200,
+        "side_reply": 120,
+        "summary": 900,
+        "note": 1500,
+        "story": 1500,
+        "judge": 8,
+        "icd": 700,
+        "icd_verify": 200
+      }
+    },
+    "model.interactive_budget_ms": {
+      "type": "integer",
+      "minimum": 1000,
+      "maximum": 30000,
+      "default": 3500
     },
     "model.max_parallel": {
       "type": "integer",
@@ -503,7 +569,7 @@
       "type": "integer",
       "minimum": 1,
       "maximum": 1000,
-      "default": 60
+      "default": 300
     },
     "lookup.rate_global_per_min": {
       "type": "integer",

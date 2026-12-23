@@ -14,7 +14,7 @@ from onvizit_evals.data import load_catalogues, load_extraction, load_ranker
 from onvizit_inference.prompts import PROMPT_DIR
 
 BASE = "https://llm.eval.invalid/v1"
-ENV = {"base": BASE, "key": "k", "model": "Qwen/Qwen3-30B-A3B-Instruct-2507"}
+ENV = {"base": BASE, "key": "k", "model": "test-model-a"}
 
 
 def structured_of(body: dict) -> dict:

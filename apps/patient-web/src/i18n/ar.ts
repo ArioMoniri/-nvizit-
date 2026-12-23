@@ -360,6 +360,11 @@ export const ar: Dict = {
       pending: "يجب أن يراجع أحد الوالدين أولًا.",
     },
   },
+  /** The calm error screen and the completed-visit line (decision 168); signed 2026-12-23 as drafted, owner decision 188. */
+  boothErrors: {
+    halt: { title: "لا يمكننا المتابعة الآن.", body: "يُرجى مراجعة أحد الموظفين.", home: "العودة إلى البداية", code: (k: string) => `الرمز: ${k}` },
+    completed: "اكتملت مقابلتكم المسبقة لهذا الموعد.",
+  },
   milestone: {
     questions: { title: "اكتملت الأسئلة", body: "لننظر الآن إلى ملخصك معًا." },
     approved: { title: "تمت الموافقة على ملخصك", body: "الخطوة الأخيرة: القراءة والتوقيع." },

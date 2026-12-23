@@ -401,6 +401,16 @@ class Loaded:
     def signed(self) -> bool:
         return any(e.type == "signed" for e in self.events)
 
+    @property
+    def renewal_pending(self) -> bool:
+        """A session resumed after a booth reset whose consent texts changed since: the consent screen
+        until the patient consents again (:meth:`BoothService.give_consent`)."""
+        last = {"consent_renewal_required": 0, "consent_renewed": 0}
+        for e in self.events:
+            if e.type in last:
+                last[e.type] = e.seq
+        return last["consent_renewal_required"] > last["consent_renewed"]
+
     def outstanding_question(self) -> str | None:
         """The last presented item while it is unanswered *and still eligible*. Finish-early, the
         time cap or a red-flag rule can shrink the eligible set under a presented item; it is then no
@@ -517,6 +527,9 @@ class BoothService:
         return loaded
 
     async def append(self, db: AsyncSession, loaded: Loaded, type_: str, payload: dict[str, Any]) -> None:
+        if loaded.renewal_pending and type_ not in eventstore.API_ONLY_EVENTS and type_ not in _RENEWAL_OPEN:
+            # Nothing of the interview goes on before the patient has consented to the texts shown now.
+            raise conflict("consent_renewal_required")
         if type_ == "facts_extracted" and payload.get("facts"):
             payload = self._admitted_facts(loaded, payload)
         event = await eventstore.append(db, loaded.session_id, type_, payload)
@@ -2245,6 +2258,8 @@ class BoothService:
         language = self.language_of(loaded)
         booked = loaded.events[0].payload.get("department_booked")
         screen = get(state, "screen") or "consent"
+        if loaded.renewal_pending:
+            screen = "consent"  # the consent texts changed since: asked again, then the interview goes on
         question = to_plain(get(state, "question"))
         # Sim review r23 M8: a told medicine list the lexicon reads exactly is put as one check.
         question = await self.optional(
@@ -2618,6 +2633,8 @@ class BoothService:
 
     async def state(self, db: AsyncSession, session_id: uuid.UUID) -> dict[str, Any]:
         loaded = await self.load(db, session_id)
+        if loaded.renewal_pending:
+            return await self.render_state(db, loaded)
         if not loaded.closed and get(loaded.state, "screen") == "narrative":
             # Polled while the booth waits for the AI: start or end the wait here.
             return await self.finish(db, loaded, triage_of(loaded.state), "narrative")
@@ -2636,7 +2653,8 @@ class BoothService:
         research_interest: bool = False,
     ) -> dict[str, Any]:
         loaded = await self.load_open(db, session_id)
-        self.require_screen(loaded, "consent")
+        if not loaded.renewal_pending:
+            self.require_screen(loaded, "consent")
         self.require_terms_language(loaded, terms_version)
         wanted = list(dict.fromkeys(scopes))
         unknown = [s for s in wanted if s not in consent.BOOTH_SCOPES]
@@ -2651,6 +2669,8 @@ class BoothService:
             )
         if any(not _HEX64.match(text_sha256.get(s, "")) for s in wanted):
             raise invalid("consent_text_hash_required")
+        if loaded.renewal_pending:
+            return await self._renew_consent(db, loaded, terms_version, wanted, text_sha256)
         triage_before, screen_before = triage_of(loaded.state), get(loaded.state, "screen")
         for scope in wanted:
             await consent.record(
@@ -2681,6 +2701,45 @@ class BoothService:
             # The department and what else the appointment gave are never asked.
             await self.s.previsit.enter_interview(self, db, loaded)
         return await self.finish(db, loaded, triage_before, screen_before)
+
+    async def _renew_consent(
+        self,
+        db: AsyncSession,
+        loaded: Loaded,
+        terms_version: str,
+        wanted: list[str],
+        text_sha256: dict[str, str],
+    ) -> dict[str, Any]:
+        """The consent asked again in a session resumed after a booth reset (its texts changed since):
+        the ledger gets the new grants, a scope granted before and not ticked now is withdrawn, and the
+        interview goes on where it stopped (the engine's state is untouched)."""
+        session_id = loaded.session_id
+        before = await self.scopes(db, session_id)
+        for scope in wanted:
+            await consent.record(
+                db,
+                session_id,
+                scope,
+                "granted",
+                actor="patient",
+                terms_version=terms_version,
+                text_sha256=text_sha256[scope],
+            )
+        dropped = [s for s in consent.BOOTH_SCOPES if s in before and s not in wanted]
+        for scope in dropped:
+            await consent.record(db, session_id, scope, "withdrawn", actor="patient")
+        await self.append(
+            db,
+            loaded,
+            "consent_renewed",
+            {"terms_version": terms_version, "text_sha256": {s: text_sha256[s] for s in wanted}},
+        )
+        if consent.VOICE in dropped:
+            await research.delete_session_intake(db, self.s.storage, session_id)
+            if get(loaded.state, "mode") == "voice":
+                await self.append(db, loaded, "mode_set", {"mode": "typed"})
+        projection = await project(db, session_id, loaded.events, loaded.state, self.s.settings.resume_days)
+        return await self.render_state(db, loaded, projection.progress_fraction)
 
     async def withdraw_consent(
         self, db: AsyncSession, session_id: uuid.UUID, scopes: list[str]
@@ -8501,6 +8560,9 @@ def clip_url(sha256: Any) -> str | None:
     return f"/api/v1/clips/{sha256}.mp3" if isinstance(sha256, str) and _HEX64.match(sha256) else None
 
 
+#: What a session waiting for its consent again may still record: the end of the session (consent
+#: withdrawn, the patient left) and the answer mode.
+_RENEWAL_OPEN = frozenset({"session_closed", "mode_set"})
 #: The RED screens: the RED core (core questions while staff come) and the RED takeover.
 RED_SCREENS = frozenset({"red_core", "red"})
 #: Screens the patient's ``GET /summary`` answers on: the end check and after (sim review r11, C3).

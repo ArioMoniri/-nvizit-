@@ -384,3 +384,33 @@ async def test_settings_read_carries_machine_readable_limits_for_the_panel(pod):
     assert limits["colleague.mode"] == {"enum": ["video", "voice_only", "off"]}
     assert limits["voice.rate_default"] == {"type": "number", "minimum": 0.5, "maximum": 2.0}
     assert all("default" not in v for v in limits.values())
+
+
+async def test_a_model_name_off_a_set_allow_list_is_refused_with_a_clear_message(pod, raw_dsn):
+    """Site P0 2026-12-23: no built-in name; the allow list is optional, and once set it is kept."""
+    c, h = await _operator(pod)
+    async with aclosing(c):
+        values = (await c.get("/admin/v1/settings")).json()["values"]
+        assert values["model.name"] == "" and values["model.allowed_names"] == []
+        assert (await _put(c, h, "model.name", "test-model-a", 0)).status_code == 200  # no list: any name
+        assert (await _put(c, h, "model.allowed_names", ["test-model-b"], 1)).status_code == 200
+        refused = await _put(c, h, "model.name", "test-model-c", 2)
+        assert _code_of(refused) == (422, "model_not_allowed")
+        assert "model.allowed_names" in refused.json()["error"]["message_tr"]
+        assert (await _put(c, h, "model.name", "test-model-b", 2)).status_code == 200
+        assert (await c.get("/admin/v1/settings")).json()["values"]["model.name"] == "test-model-b"
+
+
+async def test_the_extra_body_is_stored_whole_and_audited_with_its_secrets_hidden(pod, raw_dsn, caplog):
+    c, h = await _operator(pod)
+    body = {"chat_template_kwargs": {"enable_thinking": False}, "api_key": "gizli-anahtar"}
+    with caplog.at_level(logging.DEBUG):
+        async with aclosing(c):
+            assert _code_of(await _put(c, h, "model.extra_body", {"model": "x"}, 0)) == (422, "out_of_bounds")
+            assert (await _put(c, h, "model.extra_body", body, 0)).status_code == 200
+            served = (await c.get("/internal/settings", headers=INFERENCE)).json()["values"]
+            assert served["model.extra_body"] == body  # the speech service gets it whole
+    rows = await _rows(raw_dsn, "SELECT details::text AS d FROM audit_log WHERE action = 'settings.update'")
+    assert len(rows) == 1 and "gizli-anahtar" not in rows[0]["d"] and '"api_key": "***"' in rows[0]["d"]
+    logged = " ".join(rec.getMessage() + str(rec.__dict__) for rec in caplog.records)
+    assert "gizli-anahtar" not in logged

@@ -426,6 +426,14 @@ export const tr = {
       pending: "Önce ebeveyn kontrolü gerekiyor.",
     },
   },
+  /**
+   * Booth errors (owner decision 168, signed 2026-12-23; en/ar/ru signed by owner decision 188):
+   * one calm screen for every failure the patient cannot fix, and the completed-pre-visit line.
+   */
+  boothErrors: {
+    halt: { title: "Şu anda devam edemiyoruz.", body: "Lütfen bir görevliye başvurun.", home: "Başa dön", code: (k: string) => `Kod: ${k}` },
+    completed: "Bu randevu için ön görüşmeniz tamamlandı.",
+  },
   milestone: {
     questions: { title: "Sorular bitti", body: "Şimdi özetinize birlikte bakalım." },
     approved: { title: "Özetiniz onaylandı", body: "Son adım: okuyup imzalamak." },

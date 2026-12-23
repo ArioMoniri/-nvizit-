@@ -169,7 +169,7 @@ async def test_a_late_read_after_the_questions_began_keeps_what_still_applies(po
 
     caplog.set_level(logging.INFO)
     inference = FlakyLane()
-    inference.down = 2  # the turn's reading and the late read of the same request both fail
+    inference.down = 1  # the turn's reading fails; the late read waits its pause (never the same request)
     inference.extract_facts = lane_facts()
     one = case(IdentityGenerator(seed=2213), "kardiyoloji", age=61, sex="F")
     pod = pod_factory(one, inference=inference)

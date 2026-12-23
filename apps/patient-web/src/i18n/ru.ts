@@ -360,6 +360,11 @@ export const ru: Dict = {
       pending: "Сначала нужна проверка родителем.",
     },
   },
+  /** The calm error screen and the completed-visit line (decision 168); signed 2026-12-23 as drafted, owner decision 188. */
+  boothErrors: {
+    halt: { title: "Сейчас мы не можем продолжить.", body: "Пожалуйста, обратитесь к сотруднику.", home: "В начало", code: (k: string) => `Код: ${k}` },
+    completed: "Ваша предварительная беседа по этой записи завершена.",
+  },
   milestone: {
     questions: { title: "Вопросы завершены", body: "Теперь давайте вместе посмотрим Вашу сводку." },
     approved: { title: "Ваша сводка подтверждена", body: "Последний шаг: прочитать и подписать." },

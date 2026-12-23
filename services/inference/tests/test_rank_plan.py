@@ -77,7 +77,7 @@ _TOKEN = re.compile(r"\d|[^\W\d_]+|\s+|[^\w\s]+")
 
 
 def approx_tokens(text: str) -> int:
-    """A pessimistic stand-in for the Qwen tokenizer: every digit is a token (as in Qwen), every run
+    """A pessimistic stand-in for the model's tokenizer: every digit is a token, every run
     of punctuation one token per two characters, words one token per three characters."""
     n = 0
     for piece in _TOKEN.findall(text):

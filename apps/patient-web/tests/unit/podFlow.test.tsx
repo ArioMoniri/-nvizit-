@@ -55,7 +55,11 @@ describe("the pod: the session starts from the T.C. number", () => {
     render(<BoothApp />);
     await verify();
     await waitFor(() => expect(posts(calls, "/booth/sessions")).toHaveLength(1));
-    expect(posts(calls, "/booth/sessions")[0]).toEqual({ lookup_id: LOOKUP, choice_id: "c1", confirmed: true, on_existing: null, language: "tr", mode: "voice" });
+    const sent = posts(calls, "/booth/sessions")[0] as { consent_sha256: Record<string, string> };
+    expect(sent).toEqual({ lookup_id: LOOKUP, choice_id: "c1", confirmed: true, on_existing: null, language: "tr", mode: "voice", consent_sha256: expect.any(Object) });
+    // The hashes of the consent texts shown now: a session given back after a reset asks again if they changed.
+    expect(Object.keys(sent.consent_sha256).sort()).toEqual(["ai_processing_cross_border", "health_data_processing", "voice_recording"]);
+    expect(Object.values(sent.consent_sha256).every((h) => /^[0-9a-f]{64}$/.test(h))).toBe(true);
     await waitFor(() => expect(calls.some((c) => c.url.endsWith(`/sessions/${SID}/state`))).toBe(true));
     // The T.C. number never travels anywhere but the lookup.
     expect(calls.filter((c) => JSON.stringify(c.body ?? "").includes("10000000146")).map((c) => c.url.replace(/^.*\/api\/v1/, ""))).toEqual(["/booth/lookup"]);
@@ -69,6 +73,8 @@ describe("the pod: the session starts from the T.C. number", () => {
     });
     render(<BoothApp />);
     await verify();
+    // previsit_exists: a pre-visit an admin reopened (a completed one is previsit_done, below): the booth asks
+    // before it starts over.
     await screen.findByText(o.exists);
     await userEvent.click(screen.getByRole("button", { name: o.restart }));
     // The ticket expired meanwhile: back to the number, said plainly.
@@ -77,15 +83,100 @@ describe("the pod: the session starts from the T.C. number", () => {
     expect(screen.getByRole("img", { name: /0\/11/ })).toBeInTheDocument();
   });
 
-  it.each([
-    ["department_unavailable", 422, o.unavailable],
-    ["previsit_busy", 409, o.elsewhere],
-    ["choice_unknown", 422, o.gone],
-  ])("%s is said in plain words", async (code, status, text) => {
+  it("a completed pre-visit is said with its signed line and only Başa dön (owner decision 168)", async () => {
+    const calls = mockApi({ "/booth/lookup": () => json(ONE), "/booth/sessions": () => err("previsit_done", 409) });
+    render(<BoothApp />);
+    await verify();
+    expect(await screen.findByRole("heading", { name: "Bu randevu için ön görüşmeniz tamamlandı." })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: o.notMine })).toBeNull();
+    expect(screen.queryByRole("button", { name: o.restart })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Başa dön" }));
+    expect(await screen.findByRole("img", { name: /0\/11/ })).toBeInTheDocument();
+    expect(posts(calls, "/booth/sessions")).toHaveLength(1);
+  });
+
+  it("a pre-visit left mid-way comes back at its next question (resumed)", async () => {
+    const q = await stateFixture("question_2");
+    mockApi({
+      "/booth/lookup": () => json(ONE),
+      "/booth/sessions": () => json({ session_id: SID, resume_until: "2026-12-26T10:00:00Z", state: q, resumed: true }, 201),
+      [`/sessions/${SID}/state`]: () => json(q),
+    });
+    render(<BoothApp />);
+    await verify();
+    // The stage greets a session given back ("Kaldığımız yerden devam edelim.") and goes on at its question.
+    expect((await screen.findAllByText(/Kaldığımız yerden devam edelim|Bugün kaç miligram aspirin aldınız\?/, undefined, { timeout: 15_000 })).length).toBeGreaterThan(0);
+  });
+
+  it.each([["choice_unknown", 422, o.gone]])("%s is said in plain words", async (code, status, text) => {
     mockApi({ "/booth/lookup": () => json(ONE), "/booth/sessions": () => err(code, status) });
     render(<BoothApp />);
     await verify();
     expect(await screen.findByRole("alert")).toHaveTextContent(text);
+  });
+});
+
+/** Owner decision 168: a failure the patient cannot fix is one calm screen with the admin panel's code. */
+describe("the calm screen", () => {
+  const h = tr.boothErrors.halt;
+  const withRef = (code: string, status: number, reference?: string) => json({ error: { code, message_tr: "x", retryable: false, ...(reference ? { reference } : {}) } }, status);
+
+  it.each([
+    ["department_unavailable", 422],
+    ["previsit_busy", 409],
+    ["internal_error", 500],
+    ["forbidden", 403],
+  ])("the start's %s: the calm lines, the code, one 'Başa dön', and back to the start", async (code, status) => {
+    const calls = mockApi({ "/booth/lookup": () => json(ONE), "/booth/sessions": () => withRef(code, status, "B-7K3Q"), "/reject": () => new Response(null, { status: 204 }) });
+    render(<BoothApp />);
+    await verify();
+    await screen.findByRole("heading", { name: h.title });
+    expect(screen.getByText(h.body)).toBeInTheDocument();
+    expect(screen.getByText(h.code("B-7K3Q"))).toBeInTheDocument();
+    const main = document.body.textContent ?? "";
+    expect(main).not.toContain(code);
+    expect(main).not.toMatch(/\b[45]\d\d\b/);
+    await userEvent.click(screen.getByRole("button", { name: h.home }));
+    await screen.findByText(o.ask);
+    expect(screen.getByRole("img", { name: /0\/11/ })).toBeInTheDocument();
+    // The lookup ticket is not left for the next person.
+    expect(calls.some((c) => c.method === "POST" && c.url.endsWith(`/booth/lookup/${LOOKUP}/reject`))).toBe(true);
+  });
+
+  it("no connection: the booth reports it, shows the code it gets, and returns to the start after 30 s", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      let online = false;
+      const calls = mockApi({
+        "/booth/errors": () => (online ? json({ reference: "B-AB12" }, 201) : Promise.reject(new TypeError("offline")) as never),
+        "/booth/lookup": () => Promise.reject(new TypeError("offline")) as never,
+      });
+      render(<BoothApp />);
+      for (const d of "10000000146") await userEvent.click(await screen.findByRole("button", { name: d }));
+      await userEvent.click(screen.getByRole("button", { name: o.go }));
+      await screen.findByRole("heading", { name: h.title });
+      expect(screen.queryByText(/Kod:/)).toBeNull();
+      online = true;
+      await vi.advanceTimersByTimeAsync(5_000);
+      await screen.findByText(h.code("B-AB12"));
+      const report = posts(calls, "/booth/errors").at(-1);
+      expect(report).toEqual({ error_class: "network", endpoint: "/api/v1/booth/lookup", method: "POST", code: "network", status: 0 });
+      expect(JSON.stringify(posts(calls, "/booth/errors"))).not.toContain("10000000146");
+      await vi.advanceTimersByTimeAsync(30_000);
+      await screen.findByText(o.ask);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("too many attempts: the calm screen, no count and no wait", async () => {
+    mockApi({ "/booth/lookup": () => withRef("lookup_rate_limited", 429, "B-QMVD") });
+    render(<BoothApp />);
+    for (const d of "10000000146") await userEvent.click(await screen.findByRole("button", { name: d }));
+    await userEvent.click(screen.getByRole("button", { name: o.go }));
+    await screen.findByRole("heading", { name: h.title });
+    expect(screen.getByText(h.code("B-QMVD"))).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/deneme|saniye|tries/);
   });
 });
 
@@ -181,4 +272,30 @@ describe("the story read-back", () => {
     await userEvent.click(screen.getByRole("button", { name: tr.stage.story.approve }));
     await waitFor(() => expect(posts(calls, "/story/decision")).toEqual([{ decision: "approved", story_sha256: NEW.story_sha256 }]));
   }, 20_000);
+});
+
+describe("the calm screen's lines (owner decisions 168 and 188)", () => {
+  const SIGNED: Record<string, string> = {
+    tr: "2ca5de679e47d79c1a104bef85e4907cac73372e982b1d9f8549b8b7116b9788",
+    en: "6534ba5c2c18b3433a914162f174f8a0e7ed1d8a2745f675048829ed6ee1fb30",
+    ar: "1bf22de835ea0028cd834734e6ee075cf5bf6abb99b470787a39f889ed4cd0cc",
+    ru: "1a7a11e8797134184a30df666e8d7da1b31ba7d364e662b5eefd8a7d47ff685d",
+  };
+  it.each(["tr", "en", "ar", "ru"] as const)("%s: the signed lines, shown in its own language; a completed visit never asks to start again", async (lang) => {
+    const { createHash } = await import("node:crypto");
+    const { haltLines, completedLine, haltSigned, BOOTH_ERRORS_SIGNED_168 } = await import("@/stage/halt");
+    const { DICTS } = await import("@/i18n");
+    const t = DICTS[lang];
+    const b = t.boothErrors;
+    const lines = [["halt.title", b.halt.title], ["halt.body", b.halt.body], ["halt.home", b.halt.home], ["halt.code", b.halt.code("{kod}")], ["completed", b.completed]];
+    expect(createHash("sha256").update(JSON.stringify(lines)).digest("hex")).toBe(SIGNED[lang]);
+    for (const k of Object.keys(BOOTH_ERRORS_SIGNED_168)) expect(haltSigned(k, lang)).toBe(true);
+    expect(haltLines(t, lang)).toBe(b.halt);
+    expect(completedLine(t, lang)).toBe(b.completed);
+    expect(completedLine(t, lang)).not.toBe(t.stage.onboarding.exists);
+  });
+  it("tr is decision 168's wording", () => {
+    expect([tr.boothErrors.halt.title, tr.boothErrors.halt.body, tr.boothErrors.halt.home, tr.boothErrors.halt.code("B-7K3Q"), tr.boothErrors.completed]).toEqual(["Şu anda devam edemiyoruz.", "Lütfen bir görevliye başvurun.", "Başa dön", "Kod: B-7K3Q", "Bu randevu için ön görüşmeniz tamamlandı."]);
+    expect(en.boothErrors.halt.title).toBe("We cannot continue right now.");
+  });
 });

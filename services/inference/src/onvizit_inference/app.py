@@ -777,7 +777,7 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
         applied = svc.endpoints.applied if svc.endpoints is not None else {}
         rows = []
         for row in svc.telemetry.report(TELEMETRY_ENDPOINTS):
-            note = connections.availability(str(row["endpoint"]), settings, applied)
+            note = connections.availability(str(row["endpoint"]), settings, applied, svc.deps.llm.guard)
             if note is not None and note["mode"] == "not_applicable" and not row["calls_24h"]:
                 continue  # a part of the cloud deployment only, never called here: not listed
             if note is not None:

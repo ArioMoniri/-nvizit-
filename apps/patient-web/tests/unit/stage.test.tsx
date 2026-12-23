@@ -692,7 +692,7 @@ describe("the first screens: T.C. number and the appointment", () => {
     await userEvent.click(screen.getByRole("button", { name: tr.stage.onboarding.notMine }));
     await screen.findByText(tr.stage.onboarding.ask);
     expect(calls.some((c) => c.method === "POST" && c.url.endsWith(`/booth/lookup/${two.lookup_id}/reject`))).toBe(true);
-    for (const [code, status, text] of [["tc_invalid", 422, tr.stage.onboarding.invalid], ["lookup_no_result", 404, tr.stage.onboarding.notFound], ["lookup_rate_limited", 429, tr.stage.onboarding.busy]] as const) {
+    for (const [code, status, text] of [["tc_invalid", 422, tr.stage.onboarding.invalid], ["lookup_no_result", 404, tr.stage.onboarding.notFound]] as const) {
       answer = () => json({ error: { code, message_tr: "x", retryable: false } }, status);
       await key("10000000146");
       await userEvent.click(screen.getByRole("button", { name: tr.stage.onboarding.go }));

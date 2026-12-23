@@ -19,7 +19,7 @@ from pydantic import BaseModel, Field
 
 from onvizit_inference.ids import uuid7
 from onvizit_inference.lanes.catalogue import CatalogueItem
-from onvizit_inference.lanes.common import LaneDeps, LaneOutcome, Timer, finish
+from onvizit_inference.lanes.common import LaneDeps, LaneOutcome, Timer, finish, within
 from onvizit_inference.lanes.extract import locate, normalise_value
 from onvizit_inference.lanes.guards import has_terms, is_negative, negated_term_score
 from onvizit_inference.model import LlmError, parse_json_object
@@ -36,6 +36,8 @@ class InterpretRequest(BaseModel):
     language: Literal["tr", "en", "ar", "ru"] = "tr"
     identifiers: list[str] = Field(default_factory=list, max_length=10, repr=False)
     ai_processing_cross_border: bool = False
+    # The booth's interactive budget (services/api ``model.interactive_budget_ms``): the patient waits on it.
+    deadline_ms: int | None = Field(default=None, ge=100, le=120000)
 
 
 def interpret_schema(item: CatalogueItem) -> dict[str, Any]:
@@ -150,8 +152,11 @@ async def interpret(deps: LaneDeps, req: InterpretRequest, prompt: Prompt | None
         {"role": "user", "content": json.dumps(user, ensure_ascii=False)},
     ]
     try:
-        result = await deps.llm.chat(
-            resolved, messages, structured={"json": interpret_schema(req.item)}, max_tokens=400
+        result = await within(
+            req.deadline_ms,
+            deps.llm.chat(
+                resolved, messages, structured={"json": interpret_schema(req.item)}, max_tokens=400
+            ),
         )
     except LlmError as exc:
         return done(degraded, "timeout" if exc.code == "timeout" else "error", True, resolved)
