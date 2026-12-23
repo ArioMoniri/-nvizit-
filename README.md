@@ -123,14 +123,15 @@ bc76af73d4f3 media (again: unchanged).
 ## The T.C. screen's 8 lines (kit 3f, release train; #425 booth_phrase_clips.py, decision 162)
 
 The 8 signed T.C.-screen lines (ask, pick, found, exists, notFound, invalid, expired, gone) in tr/en/ar/ru: 32 Viva
-clips (1,769 characters), keyed as `booth_phrase_clips.clip_of` looks them up, with their studio masters (pcm_44100 WAV)
-and mouth envelopes. Format and loudness as the pack's other clips (MP3 44.1 kHz mono 128 kb/s; integrated loudness
--20.8 to -17.5 LUFS, inside the range of Viva's existing clips).
-- **Kit 3f:** `onvizit-media-delta-df07fc0a0a17-baa2de24907c.tar` (13,752,320 bytes, sha256 05150c2a…c990): clip
-  manifest df07fc0a0a17 → baa2de24907c. Applies with kit 3b/3f's `onvizitctl` (clips and masters; the envelopes need
-  PR #411's). Checked on a copy of the df07 media without 3 clips not held here, with a delta of the same files.
-- **Release train:** `onvizit-media-6d1f88c263c9.tar` (103,639,040 bytes, sha256 cb4b3c8d…6edc, two parts, `.parts`):
-  the train's manifest 9d2af5355311 plus the 32 = 6d1f88c263c9; 1,128 clips, 76 line videos, 425 masters,
-  1,100 mouth envelopes (none for Vela). Checked with the train's own `media.check`.
-Master entries name a bare file name (`<sha>.<hash>.wav`), the pack format's (a clip build on the new account writes
-`masters/<name>`, which the pack check refuses).
+clips (1,769 characters), keyed as `booth_phrase_clips.clip_of` looks them up, with mouth envelopes. MP3 44.1 kHz mono
+128 kb/s, -20.8 to -17.5 LUFS (inside the range of Viva's other clips). Each entry's `master` is its playback MP3, the
+same form as the other 1,096 entries, so `verify_manifest --check-objects` and the pack check both pass (the studio WAV
+masters the new account returned are kept outside the repository).
+- **Kit 3f:** `onvizit-media-delta-df07fc0a0a17-7cb455621c0f.tar` (2,263,040 bytes, sha256 ef62a2bf…dadd): clip
+  manifest df07fc0a0a17 → 7cb455621c0f. Applies with kit 3b/3f's `onvizitctl` (the envelopes need PR #411's).
+  Checked with both on a copy of the df07 media (less 3 clips not held here) with a delta of the same files.
+- **Release train:** `onvizit-media-a8ccd1c9c4fc.tar` (92,231,680 bytes, sha256 f6def355…81fe, one file): the
+  train's manifest 9d2af5355311 plus the 32 = a8ccd1c9c4fc; 1,128 clips, 76 line videos, 425 masters, 1,100 mouth
+  envelopes (none for Vela). Checked with the train's own `media.check` and `verify_manifest --check-objects`.
+  It replaces 6d1f88c263c9 and the delta df07 → baa2de24907c (their master entries were refused by
+  --check-objects), removed from this branch.
