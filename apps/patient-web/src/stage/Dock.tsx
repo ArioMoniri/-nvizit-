@@ -104,22 +104,44 @@ export interface VoiceMeter {
   qualityLabel: string;
 }
 
+/** Each bar's share of the level (a voice rises in the middle first), seven rounded bars. */
+const BAR_SHAPE = [0.45, 0.7, 0.9, 1, 0.9, 0.7, 0.45] as const;
+
 /**
- * The patient has the floor: "Dinliyorum" with level bars in ink (a real minimum height, never a dotted
- * line). With a meter the bars follow the live voice, the word gets its ellipsis only while a voice is
- * heard, and a dot says how well the last answer was heard; the label is the distance hint when there is one.
+ * How well the last answer was heard (#473): a round mark that differs by shape as well as by colour (a tick
+ * for good, an exclamation for poor), named for assistive technology with the signed words of the meter.
+ * Nothing before the first answer.
+ */
+export function QualityMark({ q, label, className = "" }: { q: "good" | "poor" | null; label: string; className?: string }) {
+  if (!q) return null;
+  return (
+    <i className={`sg-qmark ${className}`} data-q={q} role="img" aria-label={label}>
+      <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+        <circle cx="10" cy="10" r="9" />
+        {q === "good" ? <path d="m6 10.4 2.7 2.7L14.2 7.4" /> : <path d="M10 5.6v5.4M10 14.3v.1" />}
+      </svg>
+    </i>
+  );
+}
+
+/**
+ * The patient has the floor: "Dinliyorum" with its live level (#473): seven rounded bars in a soft pill, in
+ * the stage's accent while a voice is heard (ink at rest), rising with the microphone (the stage's own --lv,
+ * by transform: 60 fps on the kiosk). The word gets its ellipsis only while a voice is heard; the mark says
+ * how well the last answer was heard; the label is the distance hint when there is one. It takes the old
+ * row's place and size exactly, so nothing on the stage moves.
  */
 export function Listening({ label, live, meter }: { label: string; live: boolean; meter?: VoiceMeter }) {
   const gain = meter && live ? (meter.speech ? 0.35 + 0.65 * Math.min(1, meter.level * 2.2) : 0.3) : 1;
   return (
     <div className="sg-live sg-grow" role="status" data-live={live || undefined} data-speech={(live && meter?.speech) || undefined}>
       <span className="sg-live__t">{label}</span>
-      <span className="sg-bars" aria-hidden="true">
-        {Array.from({ length: 14 }, (_, n) => (
-          <i key={n} style={{ "--k": live ? (0.25 + 0.75 * Math.abs(Math.sin(n * 0.9) * Math.sin(n * 0.37 + 1))) * gain : 0 } as CSSProperties} />
+      <span className="sg-bars" aria-hidden="true" data-testid="voice-meter">
+        {BAR_SHAPE.map((k, n) => (
+          <i key={n} style={{ "--k": live ? k * gain : 0 } as CSSProperties} />
         ))}
       </span>
-      {meter && live ? <i className="sg-qdot" data-q={meter.quality ?? "none"} role="img" aria-label={meter.quality ? meter.qualityLabel : meter.label} /> : null}
+      {meter && live ? <QualityMark q={meter.quality} label={meter.qualityLabel} /> : null}
     </div>
   );
 }
