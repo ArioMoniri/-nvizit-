@@ -16,6 +16,7 @@ import pytest
 from test_r9_reader import REG, term
 from test_r14_facts import _specs
 
+from onvizit_protocols.answer_support import guards_red_flag
 from onvizit_protocols.medicines import load_lexicons
 from onvizit_protocols.narrative_fill import cue_facts_from_narrative
 from onvizit_protocols.understand import understand
@@ -73,12 +74,16 @@ def test_n9_a_bare_fall_denial_is_no_confident_no_to_the_injury_question(text: s
 @pytest.mark.parametrize(
     ("text", "want"),
     [
-        ("hayır", [("no", "confident")]),
-        ("yok", [("no", "confident")]),
+        # Pack revision 33 (on-site round 4, decision 160): `recent_injury` is read by the RED rule
+        # `r_fall_hip_cannot_bear` and opens red flags, so it guards one (``guards_red_flag``) and a bare no
+        # is checked like a red flag's, never confident.
+        ("hayır", [("no", "needs_check")]),
+        ("yok", [("no", "needs_check")]),
         ("düşmedim ama dizim burkuldu", [("yes", "needs_check")]),
     ],
 )
 def test_n9_a_plain_no_and_a_told_injury_read_as_before(text: str, want: list[tuple[object, str]]) -> None:
+    assert guards_red_flag(REG.pack("ortopedi"), "recent_injury")
     assert read(INJURY, text) == want
 
 
@@ -218,6 +223,9 @@ ASKED = {
     "fever_present": "no",
     "abd_red_urine": "no",
     "kidney_stone_history": "yes",
+    # Pack revision 33 (on-site round 4, decision 160): the colic risk question a flank pain opens, a RED-rule
+    # input asked first (red completion), so it is answered long before the 24th question.
+    "single_kidney": "no",
 }
 
 

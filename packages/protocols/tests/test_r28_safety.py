@@ -38,6 +38,9 @@ AFFECTED = {
     "beyin_cerrahisi": {"diabetes": "chronic_illness"},
     "dahiliye": {"abd_vomiting": "dka_vomiting", "dka_vomiting": "abd_vomiting"},
     "endokrinoloji": {"abd_vomiting": "dka_vomiting", "dka_vomiting": "abd_vomiting"},
+    # Pack revision 33 (on-site round 4, decision 160): `r_fall_hip_cannot_bear` reads both sites. Only the
+    # signed decision-table rows (pain_sites -> pain_location) may still fill them (``signed``).
+    "ortopedi": {"pain_location": "pain_sites", "pain_sites": "pain_location"},
 }
 
 
@@ -92,6 +95,7 @@ def test_r1_a_signed_implication_naming_the_pair_may_fill_a_triage_input(repo: P
         ("dahiliye", {"dka_vomiting": "no"}, "abd_vomiting"),
         ("dahiliye", {"abd_vomiting": "yes"}, "dka_vomiting"),
         ("endokrinoloji", {"dka_vomiting": "no"}, "abd_vomiting"),
+        ("ortopedi", {"pain_sites": ["bel"]}, "pain_location"),
     ],
 )
 def test_r1_no_pack_fills_a_triage_input_by_a_code_derivation(
@@ -182,7 +186,8 @@ def test_p1_the_shipped_pack_raises_the_yellow_for_each_unknown_child_red_flag(r
     assert raw["version"] in (
         "0.1.6",
         "0.1.7",
-    )  # 0.1.7: pack revision 29 S2, the staff line; test_signoff_r29
+        "0.1.8",
+    )  # 0.1.7: pack revision 29 S2, the staff line; test_signoff_r29; 0.1.8: revision 33 (decision 160)
     pack = repo.pack("pediatri")
     for item in UNKNOWN_FLAGS:
         result = evaluate(pack, {item: "unknown", "severity": 5})

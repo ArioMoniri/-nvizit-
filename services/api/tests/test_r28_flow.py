@@ -87,9 +87,14 @@ async def test_r1_colic_pain_9_with_vomiting_asks_the_pain_score_and_is_yellow(
 ):
     async with client_for(make_app(decision_model=True)) as client:
         replies = {**dict.fromkeys(SEVERITY, "7"), "pain_score": "9", "age_years": "45", "sex": "erkek"}
+        # Pack revision 33 (on-site round 4, decision 160): the flank site is read by the RED rules
+        # `r_uro_fever_colic` and `r_colic_single_kidney`, so it is asked (never filled by a code
+        # derivation, decision 117); the persona says the side of the story again.
+        replies["pain_sites"] = "sol böğrümde"
         sid, state, asked = await _colic(client, staff_headers, PAIN9, replies)
         assert "severity" in asked and "pain_score" in asked, asked
         assert asked.index("severity") < asked.index("pain_score"), asked
+        assert "pain_sites" in asked, asked
         summary = await _finish(client, sid, state, staff_headers)
         assert summary["triage"]["level"] == "YELLOW", summary["triage"]
         assert "y_uncontrolled_colic" in summary["triage"]["rules_fired"], summary["triage"]
