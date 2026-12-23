@@ -282,3 +282,4 @@
 196. (owner, 2026-12-23) The environment's connected-service settings are left unchanged; OpenRouter is simply never used.
 197. (owner, 2026-12-23) Admin panel (#419): Kayıtlar opens on the last 24 hours; the "Sunucu ve ekip arkadaşı" page moves from Sistem to Kiosk in the menu; pages the redesign's menu didn't name stay in their current groups.
 198. (owner, 2026-12-23) The booth is only a screen: a web view of the pod's internal address. All computing runs on the pod. Every video and voice, pre-rendered clips and live-generated speech alike (Viva, Vida, Vela, the read-back), is served by the pod and must play on the booth monitor inside that web view.
+199. (owner, 2026-12-23) Viva's voice (and the other characters' cloud voices: Vida's, Vela's) is added to the new ElevenLabs account, and future recordings use the new account (33M characters), once a test line sounds the same as on the current account.
