@@ -1593,7 +1593,50 @@ describe("connections (RB-38)", () => {
     expect(within(table).queryByRole("button")).toBeNull(); // read-only
   });
 
-  it("issue 15: shows each lane objective's burn over 1 h and 6 h, a burning one in red", async () => {
+  it("site review P0: the model down is one impact banner with the cause, the owner and a message for the team", async () => {
+    const write = vi.fn(async () => undefined);
+    vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText: write } });
+    const row = { last_success_at: null, last_error_at: null, last_error_code: null, p50_ms: null, p95_ms: null, calls_1h: 0, calls_24h: 0, error_rate_1h: null, error_rate_24h: null, recent: [] };
+    renderInShell(<ConnectionsScreen />, {}, {
+      "GET /eval-runs": json({ lanes: ["extraction"], runs: [] }),
+      "GET /telemetry/endpoints": json({
+        inference_reachable: true,
+        endpoints: [
+          { ...row, service: "inference", endpoint: "model", state: "down", down_since: "2026-12-22T23:56:00Z", down_for_s: 24840, down_code: "denied", calls_24h: 400 },
+          { ...row, service: "api", endpoint: "database", state: "up", calls_24h: 900 },
+        ],
+      }),
+    });
+    const banner = (await screen.findByRole("heading", { name: "Kiosk yedek soru sırasıyla çalışıyor" })).closest("section")!;
+    expect(banner.getAttribute("role")).toBe("status");
+    expect(banner.textContent).toContain("Kiosk yedek soru sırasıyla çalışıyor. Neden: hastanenin model sunucusu ~6 sa 54 dk yanıt vermiyor (sorumlu: hastane model ekibi). Bizim hizmetlerimiz çalışıyor.");
+    fireEvent.click(within(banner).getByRole("button", { name: "Ekip için mesajı kopyala" }));
+    await waitFor(() => expect(write).toHaveBeenCalledTimes(1));
+    expect((write.mock.calls[0] as unknown as [string])[0]).not.toMatch(/https?:|\d+\.\d+\.\d+\.\d+|anahtar/);
+  });
+
+  it("site review P0: \"Test et\" notes a health path that does not take the key", async () => {
+    const row = { last_success_at: null, last_error_at: null, last_error_code: null, p50_ms: null, p95_ms: null, calls_1h: 0, calls_24h: 0, error_rate_1h: null, error_rate_24h: null, recent: [], state: "unknown" };
+    renderInShell(<ConnectionsScreen />, {}, {
+      "GET /eval-runs": json({ lanes: ["extraction"], runs: [] }),
+      "GET /telemetry/endpoints": json({ inference_reachable: true, endpoints: [{ ...row, service: "api", endpoint: "appointments" }] }),
+      "POST /probe/appointments": json({ target: "appointments", ok: true, latency_ms: 70, code: null, checked_at: "2026-12-23T09:00:00Z", via: "lookup", health_status: 401 }),
+    });
+    const appt = within(await screen.findByRole("table", { name: "Uç noktalar" })).getByRole("row", { name: /Randevu hizmeti/ });
+    fireEvent.click(within(appt).getByRole("button", { name: "Test et: Randevu hizmeti" }));
+    expect((await within(appt).findByRole("status")).textContent).toMatch(/Çalışıyor · 70 ms Sağlık adresi anahtarı kabul etmedi \(401\); gerçek sorgular ayrıca izleniyor\./);
+    expect(appt.textContent).not.toMatch(/anahtar reddedildi/);
+  });
+
+  it("site review P0, on-prem: with both paid providers off the banner has no credits and no generate button", async () => {
+    renderInShell(<p>ekran</p>, {}, { "GET /catalogue/media/missing": json({ total: 4829, credits_per_line: 18.48, credits: 89240, lines: 4829, departments: [], cloud_generation: "off" }) });
+    const note = await screen.findByRole("note", { name: "Eksik ses ve videolar" });
+    expect(note.textContent).toBe("Eksik ses/video satırları kurum içi seslendirmeyle karşılanıyor; tam kit birleşik paketi getirir. Bulut üretimi bu kurulumda kapalıdır.");
+    expect(within(note).queryByRole("button")).toBeNull();
+    expect(within(note).queryByRole("link")).toBeNull();
+  });
+
+  it("issue 15, site review P0: each lane objective in plain words with the cause, too few calls against the minimum", async () => {
     const w = (window: string, calls: number, bad: number, burn: number | null, status: string) => ({ window, calls, bad, burn, page_at: window === "1h" ? 14.4 : 6, status });
     renderInShell(<ConnectionsScreen />, {}, {
       "GET /telemetry/endpoints": json({ inference_reachable: true, endpoints: [] }),
@@ -1610,9 +1653,10 @@ describe("connections (RB-38)", () => {
     });
     const table = await screen.findByRole("table", { name: "Hizmet hedefleri" });
     const stt = within(table).getByRole("row", { name: /Konuşmayı yazıya çevirme/ });
-    expect(stt.textContent).toMatch(/Bütçe hızla tükeniyor/);
-    expect(within(stt).getByRole("list").textContent).toMatch(/1h: 12\/12 · hız 50,0 \(sınır 14,4\)/);
-    expect(within(table).getByRole("row", { name: /800 ms/ }).textContent).toMatch(/Yeterli çağrı yok/);
+    expect(stt.textContent).toMatch(/Karşılanmıyor/);
+    expect(stt.textContent).toContain("Karşılanmıyor · STT: son 1 saatte isteklerin tamamı yanıtsız kaldı (hedef %98,0).");
+    expect(within(table).getByRole("row", { name: /800 ms/ }).textContent).toMatch(/Henüz ölçülemiyor · Soru sıralama hızı 2\/10 asgari/);
+    expect(table.textContent).not.toMatch(/hız 50|sınır 14|Yeterli çağrı yok/);
   });
 
   it("warns 21/7/1 days before an endpoint certificate expires and says when a pin keeps an expired one in use", async () => {
