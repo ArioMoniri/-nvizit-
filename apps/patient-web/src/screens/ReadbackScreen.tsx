@@ -251,6 +251,7 @@ export default function ReadbackScreen({ sessionId, refresh, voiceAllowed, mode,
           <Card padding="lg" className="fin-fix glass-thick">
             <h2 className="pw-card-title">{t.finish.fixTitle}</h2>
             <p className="pw-lead">{t.finish.fixBody}</p>
+            <p className="pw-lead">{t.finish.fixDoctor}</p>
             <div className="pw-row">
               <Button variant="ghost" size="lg" onClick={() => setChoice(null)}>
                 {t.finish.fixBack}
