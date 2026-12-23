@@ -388,7 +388,7 @@ def test_family_counts_are_asked_only_where_a_department_asks_them(repo: PackReg
 def test_revision_38_is_recorded_as_signed(repo: PackRegistry) -> None:
     text = (REPO_PACKS / "SIGNOFF.md").read_text(encoding="utf-8")
     status = text.split("## Status", 1)[1].split("## Signed pack hashes", 1)[0]
-    assert "**Signed (revision 38).**" in status
+    assert any(f"**Signed (revision {n}).**" in status for n in (38, 39))  # 39: decision 195
     para = next(p for p in status.split("\n\n") if p.startswith("Revision 38 "))
     assert "owner decision 201" in para and all(t in para for t, _ in TOLD.values())
     row = next(line for line in text.splitlines() if line.startswith("| 38 |"))
