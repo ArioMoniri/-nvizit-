@@ -1,4 +1,6 @@
 node_modules/
+# A node_modules link (a second worktree) is never tracked either.
+node_modules
 .next/
 dist/
 storybook-static/

@@ -331,6 +331,17 @@ _RB67 = (
         BOOTH,
         {"type": "integer", "minimum": 5, "maximum": 120, "default": 20},
     ),
+    # #429, owner decision 208: with "what we heard" off, a spoken option is shown pressed this long before
+    # it is sent, so an older patient has time to see it and tap another.
+    _spec(
+        "voice.heard_pick_ms",
+        "integer",
+        "500–5000 ms",
+        "Settings › Voice",
+        "live",
+        BOOTH,
+        {"type": "integer", "minimum": 500, "maximum": 5000, "default": 1500},
+    ),
     _spec(
         "booth.idle_s",
         "integer",
@@ -985,6 +996,18 @@ _SPECS = (
         "string",
         "an on-prem voice name, ≤ 64 chars, of a female voice (Viva is female); empty = none (her live lines "
         "are Vela's)",
+        "Settings › Voice",
+        "live",
+        INFERENCE,
+        {"type": "string", "maxLength": 64, "pattern": "^[^\\s{}<>]*$", "default": ""},
+    ),
+    # Owner decision 202: Vida's own male voice of the pod's text-to-speech, for his live told confirmations;
+    # empty = the speech service's default male voice (the first it lists as male), else his lines are Vela's.
+    _spec(
+        "voices.vida.on_prem_voice",
+        "string",
+        "0–64 chars, a male voice of the text-to-speech, sent as `voice`; "
+        "empty = the service's default male voice",
         "Settings › Voice",
         "live",
         INFERENCE,
@@ -2242,6 +2265,8 @@ VOICE_KEYS: tuple[tuple[str, str, str], ...] = (
     ("voices.vela.on_prem_voice", "vela", "on_prem"),
     # Owner decision 183: Viva's own on-prem voice on the pod, of her sex like her cloud voice.
     ("voices.viva.on_prem_voice", "viva", "on_prem"),
+    # Owner decision 202: Vida's live told confirmations on the pod, in a male on-prem voice.
+    ("voices.vida.on_prem_voice", "vida", "on_prem"),
 )
 
 

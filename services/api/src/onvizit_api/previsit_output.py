@@ -13,6 +13,7 @@ Nothing here logs a value: a refusal carries problem codes and field paths only.
 
 from __future__ import annotations
 
+import hashlib
 import re
 import uuid
 from collections.abc import Mapping, Sequence
@@ -94,6 +95,25 @@ def _followup_notes(
     return out
 
 
+def written_oyku(
+    oyku: str,
+    pack: Any,
+    told_denied_entries: Sequence[Mapping[str, Any]] = (),
+    told_denied_gate_entries: Sequence[Mapping[str, Any]] = (),
+) -> str:
+    """The doctor's öykü as the row writes it: the note's text with the told-and-denied lines of the site
+    retest (a red flag) and of owner decision 161 (a red-flag gate)."""
+    return previsit.with_told_denied_gates(
+        previsit.with_told_denied(oyku, told_denied_entries), pack, told_denied_gate_entries
+    )
+
+
+def oyku_sha256(text: str) -> str:
+    """The hash the approval records of the doctor's Turkish text (:func:`written_oyku`): what the row's
+    öykü says, so it is checked against the row itself (#314)."""
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
 def build(
     *,
     pack: CompiledPack,
@@ -140,6 +160,7 @@ def build(
     added for staff, marked as model-written, and never replaces a text of the row. Raises
     :class:`OutputRefused` when the result breaks a promise of the contract."""
     note, story = texts["note"], texts["story"]
+    oyku = written_oyku(str(note["oyku"]), pack, told_denied_entries, told_denied_gate_entries)
     inputs = previsit.build_inputs(answers)
     placed = _for_record(inputs, field_map, identifiers)
     built = form_map.build_form(
@@ -150,9 +171,7 @@ def build(
         # Owner (site retest 2026-12-22): a red flag the story told and the patient denied is named in
         # the doctor's note too, in the staff line's words. Owner decision 161: a red-flag gate (the chest
         # pain) told and denied is a note in the öykü only, in the same words.
-        story=previsit.with_told_denied_gates(
-            previsit.with_told_denied(str(note["oyku"]), told_denied_entries), pack, told_denied_gate_entries
-        ),
+        story=oyku,
         obstetric=form_map.obstetric_visit(inputs.values, pack.department_code, field_map),
         statuses=placed.statuses,
         placed_status="template" if note["yakinma"].get("origin") == "template" else "model",
@@ -177,7 +196,7 @@ def build(
         note=note.get("note"),
         story_sha256=str(story["story_sha256"]),
         approved_at=approved_at,
-        note_sha256=str(note["oyku_sha256"]) if note.get("oyku_sha256") else None,
+        note_sha256=oyku_sha256(oyku) if note.get("oyku_sha256") else None,
         story_fact_ids=[str(i) for sentence in story.get("sentences") or () for i in sentence["fact_ids"]],
         respondent=respondent,
         used_previous_context=used_previous_context,
@@ -185,7 +204,12 @@ def build(
         side_replies=side_replies,
         patient_questions=patient_questions,
         icd_suggestions=icd_suggestions,
-        staff_lines=previsit.unanswered_lines(pack, inputs.values),
+        # Revision 29 S2's "Yanıtlanmadı" lines, then the pack's signed "Doktor dikkatine" d_* lines
+        # (K3E-STAFFLINES, Medical Directorate ruling 2026-12-23).
+        staff_lines=[
+            *previsit.unanswered_lines(pack, inputs.values),
+            *previsit.attention_lines(pack, inputs.values),
+        ],
         told_denied_entries=told_denied_entries,
         told_denied_gate_entries=told_denied_gate_entries,
         facts=[

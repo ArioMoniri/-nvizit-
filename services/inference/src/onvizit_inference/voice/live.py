@@ -28,6 +28,7 @@ from onvizit_protocols.voices import VoiceSexError
 
 from onvizit_inference.voice.adapters.base import ADAPTER_ERROR_CODES, AdapterError, TtsAdapter, TtsAudio
 from onvizit_inference.voice.adapters.elevenlabs import TtsError
+from onvizit_inference.voice.vida import VidaVoice
 
 log = logging.getLogger("onvizit.inference.live_speech")
 
@@ -98,6 +99,8 @@ class LiveSpeech:
         self.deadline_ms = deadline_ms
         self.max_lines_per_visit = max_lines_per_visit
         self._visits: dict[str, _Visit] = {}
+        #: Owner decision 202: Vida's own male voice of this speech service (``voices.vida.on_prem_voice``).
+        self.vida = VidaVoice()
 
     @property
     def configured(self) -> bool:

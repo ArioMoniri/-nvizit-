@@ -389,7 +389,8 @@ async def test_each_line_is_spoken_in_its_own_language_with_its_own_voice():
             for n, lang in enumerate(("tr", "en", "ar", "ru")):
                 await live.prepare("visit1", f"line{n}", "Merhaba", lang)
                 body = server.seen[-1].json
-                sent[lang] = (body["language"], body["voice"])
+                # tts.strict_fields (on by default) sends no voice for ``default``: the service's own.
+                sent[lang] = (body["language"], body.get("voice", "default"))
     # An Arabic or Russian line is never sent as Turkish; a language with no voice of its own uses tts.voice.
     assert sent == {
         "tr": ("tr-TR", "tr-voice"),

@@ -1341,6 +1341,20 @@ speaks as Viva or Vida.
   (the clip's mouth envelope on the audio clock, `mascot/mouth/<clip sha>.json`, else decoded in the booth),
   only while it sounds; "Dinle" on the summary (the read-back of the patient's story) does the same
   (decision 178) when the read-back is Viva's; Vela's voice moves no mouth.
+- **Told confirmations: Vida, live on the pod (owner decision 202).** The check of what the story already
+  told (the signed templates `told_confirm` and `told_confirm_absent`, the told-list check, and a pack item's
+  own told line `text_told_tr` / `text_told_proxy_tr`, "…söylediniz. Doğru anladım mı?") is in no clip list.
+  The session speech endpoint (`/sessions/{id}/tts`, and the pod's `POST /api/v1/tts` where it exists) recognises it by its text and, in the on-prem profile with
+  `colleague.mode` not `off`, ask the speech service with `speaker: vida`: the on-prem provider says it in
+  Vida's own male voice (`voices.vida.on_prem_voice`; empty, not listed by the service or listed as female:
+  the first voice the service lists as male at `…/voices`, `/v1/audio/voices` or `/voices`). The clip is kept
+  on the pod as a visit clip under `speaker_clip_sha256(spoken, language, "vida")` with the voice's
+  fingerprint, so the same text, language and voice plays again at once. The answer is `{clip_url,
+  speaker: "vida"}`; with no male voice the line is Vela's, as before. The booth shows Vida speaking (his
+  figure with his mouth on the live audio's envelope on video, his card by voice) while Viva listens.
+  `GET /voice/vida` of the speech service and the health row `voice.vida_on_prem` say `set`, `default` or
+  `missing` (a warning), never a voice name. `verify_manifest.py --profile onprem` needs no clip of a told
+  line (it prints "N told lines live via Vida"); every other line still needs its clip.
 - **The booth.** While Vela speaks: no lip-sync; Viva in the listening / note-taking pose, turned toward the
   off-screen voice; a caption chip "Vela soruyor" (signed phrase `offscreen_asks`, `{name} soruyor`) with the
   audio-wave icon; the text bubble is attributed to Vela. Child mode the same.
@@ -1416,6 +1430,7 @@ and the database connection are needed before the table can be read.
 | `tts.tls_pin_sha256` | string | empty, or the SHA-256 (64 hex chars) of the key to keep using once the certificate expires | `""` | Settings › Text to speech | live |
 | `tts.voice` | string | 1–64 chars, sent as `voice` | `"default"` | Settings › Text to speech | live |
 | `voices.viva.on_prem_voice` | string | an on-prem voice name, ≤ 64 chars, of a female voice (Viva is female); empty = none (her live lines are Vela's) | `""` | Settings › Voice | live |
+| `voices.vida.on_prem_voice` | string | 0–64 chars, a male voice of the text-to-speech, sent as `voice`; empty = the service's default male voice | `""` | Settings › Voice | live |
 | `tts.format` | enum | one of `mp3`, `wav` | `"mp3"` | Settings › Text to speech | live |
 | `tts.timeout_ms` | integer | 500–30000 | `4000` | Settings › Text to speech | live |
 | `tts.live_deadline_ms` | integer | 300–10000 | `2500` | Settings › Text to speech | live |
@@ -1532,6 +1547,7 @@ and the database connection are needed before the table can be read.
 | `model.auth_header` | string | HTTP header name, 1–64 chars; carries `model.api_key` | `"Authorization"` | Settings › Model | live |
 | `voice.confirm_heard` | boolean | true or false | `true` | Settings › Voice | live |
 | `voice.answer_max_s` | integer | 5–120 seconds; a spoken answer ends after this long whatever is heard (the open story four times) | `20` | Settings › Voice | live |
+| `voice.heard_pick_ms` | integer | 500–5000 ms | `1500` | Settings › Voice | live |
 | `booth.idle_s` | integer | 30–1800, above `booth.idle_warn_s` | `120` | Settings › Limits | live |
 | `booth.idle_warn_s` | integer | 10–120, below `booth.idle_s` | `30` | Settings › Limits | live |
 | `booth.done_reset_s` | integer | 10–600 | `45` | Settings › Limits | live |
@@ -1629,6 +1645,12 @@ What we heard (RB-67, `voice.confirm_heard`, on at install; its words are signed
 (`POST /answers/{item_id}/interpret` `text`, then the answer's `text`) is exactly the field's content, which is
 what the text-only model reads. Unchanged, it goes as a spoken reply with its words (`stt_words`); corrected,
 as a mixed reply without them (the words no longer describe it). The chat view always works this way: dictation lands in the field, the patient sends.
+
+On a choice question (yes/no, single or multi choice) the options always stay on screen (#429). The option a
+spoken reply names is shown pressed: with `voice.confirm_heard` on, the words stand in the field under the
+options until the patient sends them or taps an option; with it off, the option is sent after
+`voice.heard_pick_ms` (default 1500 ms, owner decision 208) unless a tap or the keyboard replaces it. A
+multi-choice tick waits for the patient's "İleri".
 
 Previous-visit context questions (owner decisions 73 and 74, section 13): `context.questions_mode` says which
 kinds are asked (`off` none, `medicines_only` the "still used?" questions, `all` also earlier health problems
@@ -1740,6 +1762,7 @@ Defaults as one document (what `GET /admin/v1/settings` returns under `values` o
   "tts.tls_pin_sha256": "",
   "tts.voice": "default",
   "voices.viva.on_prem_voice": "",
+  "voices.vida.on_prem_voice": "",
   "tts.format": "mp3",
   "tts.timeout_ms": 4000,
   "tts.live_deadline_ms": 2500,
@@ -1861,6 +1884,7 @@ Defaults as one document (what `GET /admin/v1/settings` returns under `values` o
   "model.auth_header": "Authorization",
   "voice.confirm_heard": true,
   "voice.answer_max_s": 20,
+  "voice.heard_pick_ms": 1500,
   "booth.idle_s": 120,
   "booth.idle_warn_s": 30,
   "booth.done_reset_s": 45,
@@ -2118,7 +2142,7 @@ Keys under `_onvizit` are ours; a form filler ignores them.
 | `patient_questions` | Owner decision 106, first in the block and in the page (after the red banner): "Hastanın doktora soruları": each side question the patient asked during the interview (`source: side`) and the answer to the closing question "Doktorunuza sormak istediğiniz bir soru var mı? Varsa söyleyin, not alayım." (`source: closing`), the patient's own words with the time. Absent when there are none. Never an answer, never red. In a session not in Turkish (owner decision 118) each entry also has `machine_translated`: `true` with `text_tr`, the Turkish translation the model lane wrote for the doctor (`/internal/translate`, a translation only, checked by `onvizit_protocols.translation.check`: not empty, at most 200 characters or twice the question's length, no markup or address, no added sentences, no identifier), `text` staying the patient's words; `false` without `text_tr` when there is none (no AI consent, the lane off, down, refused or later than 2.5 s; the write never waits longer and never fails for it). A translation is asked once per question and session and kept. A Turkish session's entries carry neither key. A translation without its mark, or the mark without one, is refused at the write (`bad_patient_questions`). |
 | `side_replies` | Present only when the patient asked a side question ("bu ciddi mi?") or went off topic: the question asked at, the patient's words, the booth's reply (the signed line, or the pod's checked variation of it, which never answers the substance and guides to the doctor), its source and the guard version. Never an answer, never red. |
 | `unanswered` | Questions that were open to the patient and have no answer, each with its Turkish label and `skipped` or `not_asked`, so the doctor can tell "not asked" from "nothing to report". A red flag (or an item a signed YELLOW rule reads as unknown, such as `y_red_flag_unknown`) answered "Bilmiyorum" is listed too, with `unknown`: a red flag left open is never an answer. |
-| `staff_lines` | Present only when there is a line. The signed "Yanıtlanmadı: {yanitlar}" line of the rules with that slot the answers satisfy (clinical sign-off revision 29 S2, decision 130: a red flag left unknown), one line per signed note with every unknown item named once, in pack order, with `item_ids` ("Yanıtlanmadı: Öksürükle kan gelmesi (bilinmiyor)"); then one line per red flag the story told and the patient then answered "no" (owner, site retest 2026-12-22), with its own `rule_id` `told_denied_<item_id>`: "Şikâyette anlatıldı: {bulgu}. Soruya yanıtı: hayır.", `{bulgu}` the item's signed label (wording sign-off pending). Staff only, Turkish; read from the answers alone, whatever the booth's flags. Then one line per item a late story reading of the model found once the patient could no longer be asked (owner decision 207: a red flag told "yes" the answers do not say, or a fact of an item nobody answered, skipped or told), `rule_id` `model_story_<item_id>`, `item_ids`, `text_tr` "Modelin hikâye okuması: {label}: kontrol edin." (wording for the Medical Directorate's sign-off). It never makes the row red. |
+| `staff_lines` | Present only when there is a line. The signed "Yanıtlanmadı: {yanitlar}" line of the rules with that slot the answers satisfy (clinical sign-off revision 29 S2, decision 130: a red flag left unknown), one line per signed note with every unknown item named once, in pack order, with `item_ids` ("Yanıtlanmadı: Öksürükle kan gelmesi (bilinmiyor)"); then one line per red flag the story told and the patient then answered "no" (owner, site retest 2026-12-22), with its own `rule_id` `told_denied_<item_id>`: "Şikâyette anlatıldı: {bulgu}. Soruya yanıtı: hayır.", `{bulgu}` the item's signed label (wording sign-off pending). Staff only, Turkish; read from the answers alone, whatever the booth's flags. Then one line per item a late story reading of the model found once the patient could no longer be asked (owner decision 207: a red flag told "yes" the answers do not say, or a fact of an item nobody answered, skipped or told), `rule_id` `model_story_<item_id>`, `item_ids`, `text_tr` "Modelin hikâye okuması: {label}: kontrol edin." (wording for the Medical Directorate's sign-off). Then one line per signed "Doktor dikkatine" staff line of the pack that holds on the confirmed answers (the `d_*` lines, such as ortopedi's `d_fall_hip_no_weight` and `d_anticoag_head_strike`; K3E-STAFFLINES, Medical Directorate ruling 2026-12-23), in pack order, with its own `rule_id` (the line's signed id), `item_ids` (the items it read) and the signed text exactly as the staff view shows it ("Doktor dikkatine: Düşme + kalça ağrısı + basamama: kırık açısından değerlendirin"); the page shows them in a "Dikkat" block (`data-block="doctor_attention"`, one `data-rule` per line) after the severity. A line is written once. Staff only, Turkish; read from the answers alone, whatever the booth's flags. No line has a level, and none makes the row red or changes the severity. The kit line also writes `told_denied_*` and `model_story_*` lines here. It never makes the row red. |
 | `told_denied` | Present only when the patient denied a red flag the story told: one entry per item, shaped like a red source (`kind` `told_denied`, `item_id`, `label`, `answer`, `at`), for audit. The visit stays non-red unless `triage.told_then_denied` is `red` (then the same entry is also a red source). |
 | `told_denied_gate` | Present only when the patient denied a red-flag gate the story told (a yes/no item that is no red flag itself but opens red-flag questions, such as kardiyoloji's chest pain; owner decision 161): one entry per item, `kind` `told_denied_gate`, `item_id` and `at` only, never the patient's words, for audit. No staff line and no change to severity, whatever `triage.told_then_denied` says; the doctor's öykü (the story field of the form map) closes its "Şikâyet ve seyir" line with "Şikâyette anlatıldı: {bulgu}. Soruya yanıtı: hayır.", `{bulgu}` the item's signed label. |
 | `unconfirmed_told` | Facts the patient told that were not confirmed: label and what was told. They are never in the note, the story or a field. |

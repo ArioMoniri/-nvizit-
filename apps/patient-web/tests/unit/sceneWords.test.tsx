@@ -14,7 +14,8 @@ const voice: { speaking: number | null; at: number | null } = { speaking: null, 
 const quiet = () => undefined;
 const position = () => voice.at;
 vi.mock("@/chat/useSpeech", () => ({
-  useSpeech: () => ({ say: quiet, stop: quiet, speaking: voice.speaking, progress: position }),
+  // `speakerOf` (owner decision 178): her read-back is her own voice, so her mouth moves with it.
+  useSpeech: () => ({ say: quiet, stop: quiet, speaking: voice.speaking, progress: position, speakerOf: () => undefined }),
 }));
 
 const SID = "0193d2c4-7a10-7c3e-9b1a-5f2e8c4d6a0e";

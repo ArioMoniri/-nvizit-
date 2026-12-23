@@ -50,7 +50,8 @@ describe("Readback: checklist, confirm, then sign", () => {
     const play = vi.fn().mockResolvedValue(undefined);
     const pause = vi.fn();
     vi.stubGlobal("Audio", function FakeAudio(this: Record<string, unknown>) {
-      Object.assign(this, { play, pause, onended: null });
+      // An element's listeners, as every Audio has (the read-along waits for its metadata).
+      Object.assign(this, { play, pause, onended: null, addEventListener: () => undefined, removeEventListener: () => undefined });
     });
     const state = { ...(await stateFixture("readback")), consents: ["health_data_processing", "ai_processing_cross_border"] };
     const calls = mockApi(state, { "/summary": summary, "/summary/tts": { clip_url: "/clips/x.mp3" } });

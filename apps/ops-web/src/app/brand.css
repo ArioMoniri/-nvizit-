@@ -14,10 +14,15 @@
   box-shadow: none;
   border-radius: 50%;
 }
+/* The monitoring console's rail (ops.css, under 1360 px) and the admin panel's (src/layout/breakpoints.ts,
+   768–1279 px) hide the words: the orb stands in. */
 @media (max-width: 1359px) {
-  .ops-brand__mark:has(> .ob-mark) {
+  .ops-app:not(.onp-app) .ops-brand__mark:has(> .ob-mark) {
     display: inline-grid;
   }
+}
+.onp-app[data-shell="rail"] .ops-brand__mark:has(> .ob-mark) {
+  display: inline-grid;
 }
 .ops-brand__name > .ob-wm {
   display: flex;
@@ -40,8 +45,17 @@
 /* The halo: a band around the card, behind the page's content, never under the card's text. */
 .ops-login {
   isolation: isolate;
+  /* what is left of the halo past a phone's edge is clipped, never a sideways scroll */
+  overflow-x: clip;
 }
 .ops-login__card > .ops-login__halo {
   --ob-halo-out: 30px;
   border-radius: calc(var(--ops-r-xl, 24px) + 30px);
+}
+
+/* The sign-in card stands from the top, not centred: when the form arrives under the check (the step after
+   "checking") the card grows downward and nothing already drawn moves (no layout shift). */
+.ops-login.onp-signin {
+  place-items: start center;
+  padding-block-start: clamp(24px, 9vh, 104px);
 }

@@ -558,6 +558,31 @@ def check_endpoint_certificates(cfg: Bootstrap, panel: dict[str, Any], timeout: 
     return checks
 
 
+#: Owner decision 202: what the speech service says of Vida's on-prem voice, and the row it gives.
+VIDA_STATES = {"set": "ok", "default": "ok", "missing": "warn"}
+
+
+def check_vida_voice(cfg: Bootstrap, timeout: float) -> Check:
+    """``voice.vida_on_prem`` (owner decision 202): Vida says the told confirmations live on the pod, in a
+    male voice of its text-to-speech. ``set``: ``voices.vida.on_prem_voice`` is used; ``default``: it is
+    empty (or not one the service lists) and the service's default male voice is used; ``missing``: no male
+    voice is known and those lines are Vela's (a warning: set ``voices.vida.on_prem_voice``). Advisory; asked
+    of the speech service's ``GET /voice/vida`` (a state only, never a voice name)."""
+    spec = next((s for s in processes.table(cfg) if s.name == "inference"), None)
+    if spec is None:
+        return _check("voice.vida_on_prem", "skipped", "unknown", required=False)
+    url = f"{spec.scheme}://{spec.host}:{spec.port}/voice/vida"
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    try:
+        with opener.open(url, timeout=timeout) as response:  # the pod's own loopback service
+            state = json.loads(response.read(4096) or b"{}").get("state")
+    except (OSError, ValueError, AttributeError):
+        state = None
+    if state not in VIDA_STATES:
+        return _check("voice.vida_on_prem", "skipped", "unknown", required=False)
+    return _check("voice.vida_on_prem", VIDA_STATES[state], state, required=False)
+
+
 def check_libc() -> Check:
     """The pod's C library against what the installed wheels were built for (:mod:`onvizit_ctl.libc`)."""
     verdict = libc.check()
@@ -940,6 +965,7 @@ def collect(cfg: Bootstrap, *, database: bool = True, timeout: float = 3.0) -> d
         )
         checks.append(_timed(probe))
     checks += check_endpoint_certificates(cfg, panel, timeout)
+    checks.append(_timed(partial(check_vida_voice, cfg, timeout)))
     checks += [_timed(check_libc), _timed(partial(check_tls, cfg)), _timed(partial(check_disk, cfg))]
     checks.append(_timed(partial(check_backup, cfg)))
     checks.append(_timed(partial(check_resources, cfg)))

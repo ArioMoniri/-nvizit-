@@ -696,6 +696,17 @@
     },
     {
       "applied_by": "inference",
+      "bounds": "0–64 chars, a male voice of the text-to-speech, sent as `voice`; empty = the service's default male voice",
+      "default": "",
+      "editable": true,
+      "key": "voices.vida.on_prem_voice",
+      "last_probe": null,
+      "page": "Settings › Voice",
+      "takes_effect": "live",
+      "type": "string"
+    },
+    {
+      "applied_by": "inference",
       "bounds": "one of `mp3`, `wav`",
       "default": "mp3",
       "editable": true,
@@ -1978,6 +1989,17 @@
     },
     {
       "applied_by": "booth",
+      "bounds": "500–5000 ms",
+      "default": 1500,
+      "editable": true,
+      "key": "voice.heard_pick_ms",
+      "last_probe": null,
+      "page": "Settings › Voice",
+      "takes_effect": "live",
+      "type": "integer"
+    },
+    {
+      "applied_by": "booth",
       "bounds": "30–1800, above `booth.idle_warn_s`",
       "default": 120,
       "editable": true,
@@ -3026,6 +3048,11 @@
     "voice.confirm_heard": {
       "type": "boolean"
     },
+    "voice.heard_pick_ms": {
+      "maximum": 5000,
+      "minimum": 500,
+      "type": "integer"
+    },
     "voice.rate_default": {
       "maximum": 2.0,
       "minimum": 0.5,
@@ -3064,6 +3091,11 @@
     "voices.vida.cloud_voice_id": {
       "maxLength": 64,
       "pattern": "^[A-Za-z0-9]*$",
+      "type": "string"
+    },
+    "voices.vida.on_prem_voice": {
+      "maxLength": 64,
+      "pattern": "^[^\\s{}<>]*$",
       "type": "string"
     },
     "voices.viva.cloud_voice_id": {
@@ -3260,6 +3292,7 @@
     "voice.answer_max_s": 20,
     "voice.barge_in": true,
     "voice.confirm_heard": true,
+    "voice.heard_pick_ms": 1500,
     "voice.rate_default": 1.2,
     "voice.rate_max": 1.6,
     "voice.rate_min": 0.8,
@@ -3267,6 +3300,7 @@
     "voices.on_prem_sexes": {},
     "voices.vela.on_prem_voice": "",
     "voices.vida.cloud_voice_id": "",
+    "voices.vida.on_prem_voice": "",
     "voices.viva.cloud_voice_id": "NNn9dv8zq2kUo7d3JSGG",
     "voices.viva.on_prem_voice": ""
   },

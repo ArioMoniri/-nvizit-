@@ -16,7 +16,7 @@ from typing import Any
 from .red_core import predicate_items
 from .triage import evaluate_predicate
 
-__all__ = ["STAFF_LINE_PREFIX_TR", "TOLD_MARK_TR", "staff_lines_tr", "told_for_lines"]
+__all__ = ["STAFF_LINE_PREFIX_TR", "TOLD_MARK_TR", "staff_line_entries", "staff_lines_tr", "told_for_lines"]
 
 #: The signed prefix of the staff-only lines (the medicine checks' "Doktor dikkatine", revision 11).
 STAFF_LINE_PREFIX_TR = "Doktor dikkatine"
@@ -52,12 +52,26 @@ def staff_lines_tr(
     told: Mapping[str, Any] | None = None,
     red: bool = False,
 ) -> list[str]:
+    """The texts of :func:`staff_line_entries`, in pack order (the cloud staff view's prompts)."""
+    return [e["text_tr"] for e in staff_line_entries(pack, answers, told, red)]
+
+
+def staff_line_entries(
+    pack: Any,
+    answers: Mapping[str, Any],
+    told: Mapping[str, Any] | None = None,
+    red: bool = False,
+) -> list[dict[str, Any]]:
     """The pack's staff lines that hold on ``answers`` (item → value, or → ``{"value": …}``), in pack
     order: "Doktor dikkatine: <text>", with ", <qualifier label>: a, b" for the qualifiers that hold.
     Pack revision 22 (sign-off item SC6): with ``red`` (the session's level is RED), a line marked
     ``told_in_red`` that does not hold on ``answers`` alone may hold with ``told`` (:func:`told_for_lines`;
     a confirmed answer always wins over a told value): it then ends "(doğrulanmadı: <labels>)", the signed
-    labels of the told items its ``when`` reads."""
+    labels of the told items its ``when`` reads.
+
+    Each entry is ``{"rule_id", "item_ids", "text_tr"}``: the line's signed id, the items its ``when``
+    reads that have an answer (or the told value it used), in the pack's item order, and the
+    text. Never a level."""
     values = {k: (v.get("value") if isinstance(v, Mapping) else v) for k, v in answers.items()}
     values = {k: v for k, v in values.items() if v is not None}
     extra = {
@@ -66,16 +80,17 @@ def staff_lines_tr(
         if k not in values and v is not None and not (isinstance(v, str) and v in _NOT_USED)
     }
     items = getattr(pack, "items", {}) or {}
-    out: list[str] = []
+    out: list[dict[str, Any]] = []
     for line in getattr(pack, "staff_lines", ()) or ():
         unconfirmed: list[str] = []
+        used = values
         if not evaluate_predicate(line.when, values):
             if not (red and getattr(line, "told_in_red", False) and extra):
                 continue
             if not evaluate_predicate(line.when, {**values, **extra}):
                 continue
             read = [k for k in extra if k in predicate_items(line.when)]
-            both = {**values, **extra}
+            both = used = {**values, **extra}
             # The told items the line needs (without one of them it does not hold); all of them read
             # when no single one is needed.
             needed = [
@@ -90,5 +105,8 @@ def staff_lines_tr(
             text += f", {line.qualifier_label_tr}: {', '.join(dict.fromkeys(held))}"
         if unconfirmed:
             text += f" ({TOLD_MARK_TR}: {', '.join(dict.fromkeys(unconfirmed))})"
-        out.append(text)
+        reads = predicate_items(line.when)
+        read_items = [k for k in items if k in reads] + sorted(k for k in reads if k not in items)
+        item_ids = [k for k in read_items if k in used] or read_items
+        out.append({"rule_id": str(line.id), "item_ids": item_ids, "text_tr": text})
     return out

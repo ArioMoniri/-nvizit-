@@ -177,6 +177,8 @@ class InferenceDouble:
     activity: list[int] = field(default_factory=list)
     # GET /internal/telemetry?since=: the calls this service made (the admin panel's endpoint drill-down).
     telemetry_calls: list[dict[str, Any]] = field(default_factory=list)
+    #: The endpoint rows its GET /internal/telemetry reports (the real service lists each of its endpoints).
+    telemetry_endpoints: list[dict[str, Any]] = field(default_factory=list)
     # GET /internal/gpu/status and POST /internal/gpu/warm (the on-demand GPU controller).
     gpu_state: str = "ready"
     gpu_enabled: bool = True
@@ -263,7 +265,11 @@ class InferenceDouble:
         if path == "/internal/telemetry":
             since = float(request.url.params.get("since") or 0)
             return httpx.Response(
-                200, json={"endpoints": [], "calls": [c for c in self.telemetry_calls if c["ts"] > since]}
+                200,
+                json={
+                    "endpoints": list(self.telemetry_endpoints),
+                    "calls": [c for c in self.telemetry_calls if c["ts"] > since],
+                },
             )
         if path == "/internal/gpu/activity":
             self.activity.append(int(body["active_sessions"]))

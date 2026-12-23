@@ -173,7 +173,8 @@ describe("Soru yönetimi", () => {
     serve();
     render(<QuestionAdminScreen />);
     const card = await screen.findByRole("region", { name: "Soru yönetimi özeti" });
-    const tiles = within(card).getByRole("list", { name: "Soru yönetimi uyarıları" });
+    // The card stands at once with its placeholder (owner decision 190); the tiles come with the data.
+    const tiles = await within(card).findByRole("list", { name: "Soru yönetimi uyarıları" });
     expect(within(tiles).getByText("İmza bekleyen taslak").closest("li")?.textContent).toMatch(/^3/);
     expect(within(tiles).getByText("Protokol denetiminden geçmeyen").closest("li")?.className).toContain("is-hot");
     fireEvent.click(screen.getByRole("radio", { name: "Uyarılar" }));

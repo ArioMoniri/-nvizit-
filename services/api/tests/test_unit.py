@@ -530,3 +530,16 @@ def test_a_not_understood_answer_keeps_the_presented_question_outstanding():
     assert _loaded(shown, nu).outstanding_question() == "current_medicines"
     assert _loaded(shown, nu, nu).outstanding_question() == "current_medicines"
     assert _loaded(shown, nu, no).outstanding_question() is None
+
+
+def test_a_short_numbered_identifier_never_masks_a_clinical_number() -> None:
+    """Train, #314's all-languages visit: an appointment or extra identifier "1" masked every "1" of the
+    doctor's note ("Şikâyeti [KİMLİK] gün önce başlamış"). A numbered identifier of fewer than four
+    characters identifies no one and is masked nowhere; a protocol number still is."""
+    from onvizit_api.anonymise import MIN_NUMBERED_ID, PLACEHOLDERS, scrub_for_record
+
+    assert MIN_NUMBERED_ID == 4
+    note = "Şikâyeti 1 gün önce başlamış. Günde 12 kez. Protokol 4815162."
+    out = scrub_for_record(note, ["Ayşe", "1", "12", "4815162"])
+    assert "Şikâyeti 1 gün önce" in out and "Günde 12 kez" in out
+    assert "4815162" not in out and PLACEHOLDERS["id"] in out

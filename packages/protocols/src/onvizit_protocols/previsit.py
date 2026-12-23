@@ -28,6 +28,7 @@ from .compiler import CompiledPack
 from .form_map import EXTRAS_KEY, Diagnosis, FieldMap, FormBuild, Problem
 from .i18n import LANGUAGES, LocalizedPack
 from .narrative_fill import is_medicine_item
+from .staff_lines import staff_line_entries
 from .story import CATEGORY, NOTE_HEADINGS, fact_sheet
 from .summary import build_patient_summary, render_value
 from .triage import evaluate_predicate, matched_items
@@ -36,6 +37,7 @@ __all__ = [
     "OWN_LANGUAGE_TR",
     "Inputs",
     "Sheets",
+    "attention_lines",
     "build_inputs",
     "content",
     "diagnosis_entries",
@@ -377,6 +379,23 @@ def model_story_lines(items: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]
         }
         for item in items
     ]
+
+
+def attention_lines(pack: CompiledPack, values: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """K3E-STAFFLINES (Medical Directorate ruling 2026-12-23): the pack's signed "Doktor dikkatine" lines
+    (the ``d_*`` staff lines, :func:`~onvizit_protocols.staff_lines.staff_line_entries`) that hold on the
+    confirmed ``values``, in pack order, each with its own ``rule_id``, the items it read and the signed
+    text exactly as the cloud staff view shows it, each once. Never a level, never red: the severity is the
+    red sources' alone. Confirmed answers only (the row is read from the answers alone), so a
+    ``told_in_red`` line that holds only with a told value is not here."""
+    out: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for line in staff_line_entries(pack, values):
+        if line["rule_id"] in seen or line["text_tr"] in seen:
+            continue
+        seen |= {line["rule_id"], line["text_tr"]}
+        out.append(line)
+    return out
 
 
 def _row(row: Mapping[str, Any], *keys: str) -> dict[str, Any]:

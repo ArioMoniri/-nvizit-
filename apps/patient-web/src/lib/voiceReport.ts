@@ -19,7 +19,7 @@ const last = new Map<string, number>();
 /** The address as the report keeps it: the path only (no query, no host). */
 function pathOf(url: string): string {
   try {
-    return new URL(url, typeof window !== "undefined" ? window.location.href : "http://booth.invalid/").pathname;
+    return new URL(url, typeof window !== "undefined" ? window.location.href : "http://onvizit.invalid/").pathname;
   } catch {
     return "/api/v1/clips";
   }

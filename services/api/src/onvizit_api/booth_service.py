@@ -104,7 +104,7 @@ from onvizit_protocols.narrative_fill import (
     weight_plausible,
 )
 from onvizit_protocols.normalise_tr import normalise_tr
-from onvizit_protocols.phrases import PhraseFileError, cached_phrases, told_confirm_text
+from onvizit_protocols.phrases import PhraseFileError, cached_phrases, is_told_confirm, told_confirm_text
 from onvizit_protocols.rank_plan import plan_pick
 from onvizit_protocols.red_core import (
     RED_CORE_CLOSING_BEYOND_MAX,
@@ -145,6 +145,7 @@ from onvizit_protocols.understand import (
     PAIN,
     PREMISE_DENIED,
     Premise,
+    answer_beside_said,
     asks_now,
     bare_flank_said,
     bounded_number,
@@ -154,6 +155,7 @@ from onvizit_protocols.understand import (
     low_urine_said,
     negated_symptom_said,
     number_words_kept,
+    off_topic_narrative,
     premise_label,
     proxied_relative,
     says_not_known,
@@ -3837,8 +3839,10 @@ class BoothService:
         """The logs after the screen's likely answers: "that's all" to the story once it was read;
         "no", "yes" (and "I don't know" where it is allowed) to a yes/no question, the first two options of
         a single choice; of a checklist (revisions 31 and 32 end the questions with the history block's
-        checklists) its first option alone and its "none of these" (``none``); "all correct" to the end
-        check."""
+        checklists) its "none of these" (``none``), its "I don't know" where it is allowed, and its first
+        option alone, in that order (the last history checklist answered "Bilmiyorum" had no future, and
+        its end check's note and story were asked again once it was answered); "I don't know" to a single
+        choice that allows it, after its two options; "all correct" to the end check."""
         state = loaded.state
         screen = get(state, "screen")
         if screen == "narrative":
@@ -3856,9 +3860,15 @@ class BoothService:
             values = [o.get("code") for o in question.get("options") or [] if isinstance(o, dict)][:2]
         elif question.get("kind") == "multi_choice":
             codes = [o.get("code") for o in question.get("options") or [] if isinstance(o, dict)]
-            values = [[c] for c in dict.fromkeys([*codes[:1], *(["none"] if "none" in codes else [])]) if c]
+            # The likeliest first: "none of these", then "I don't know" where allowed, then the first option;
+            # the prefetch cap (``prefetch_max_inflight``) may drop the last future's calls.
+            values = [["none"]] if "none" in codes else []
+            values += ["unknown"] if question.get("allow_unknown") else []
+            values += [[c] for c in codes[:1] if c and c != "none"]
         else:
             return []
+        if question.get("kind") == "single_choice" and question.get("allow_unknown"):
+            values.append("unknown")
         mode = get(state, "mode") or "typed"
         return [
             self._ahead(
@@ -7150,8 +7160,13 @@ class BoothService:
             topic = dialogue.side_question(text)
             if topic is not None:
                 intent = "side_question"
-            elif intent is None and dialogue.off_topic(text):
+            elif intent is None and (dialogue.off_topic(text) or off_topic_narrative(terms, text)):
+                # On-site round 17: "dün bizim sokakta düğün vardı" is a narrative, never a "yes".
                 intent, topic = "off_topic", "off_topic"
+            elif abstain != "question" and (topic := dialogue.question_back(text)) is not None:
+                # On-site round 17: a question put back to the staff ("…, sizin sistemde yok mu?") is never
+                # answered by its "yok"; "felç mi bu?" keeps the reader's ``question`` abstention.
+                intent = "side_question"
             if topic is not None:
                 candidates, abstain, correction = [], None, None
                 if intent == "side_question":
@@ -7492,6 +7507,8 @@ class BoothService:
         rest = dialogue.answer_part(text)
         if not rest or rest == text.strip():
             return []
+        if not red_flag and not answer_beside_said(terms, rest):
+            return []  # on-site r17: "doktorum emekli oldu dediler, kim bakacak?" answers nothing
         got = understand(terms, rest, self.answered_terms(loaded, item_id), self.lexicons)
         if got.intent is not None or got.abstain is not None or got.corrects_item or not got.candidates:
             return []
@@ -7998,9 +8015,22 @@ class BoothService:
 
         ``speaker="vela"`` (owner addendum 2026-12-22, item 7): the booth has no playable pre-rendered clip
         for the line (its own clip is missing on this pod, or the line is Vela's). Vela says it, live, with
-        the on-prem voice only: never a stored clip of the text, never the host's voice in her place."""
+        the on-prem voice only: never a stored clip of the text, never the host's voice in her place.
+
+        Owner decision 202: a told confirmation (:meth:`told_confirmation`) is Vida's. On the pod, with the
+        colleague part of the booth, he says it live in his own male voice of the pod's text-to-speech (the
+        speech service keeps it, so a repeat plays at once); when he has no such voice it is Vela's, as
+        before."""
+        loaded = await self.load(db, session_id)
+        if (
+            self.s.settings.deployment == "onprem"
+            and self.told_confirmation(text, language)
+            and await self.colleague_on(db, loaded)
+        ):
+            url = await self.s.inference.tts(text, language, voices.TOLD_CONFIRM_SPEAKER)
+            if url is not None:
+                return {"clip_url": url, "speaker": voices.TOLD_CONFIRM_SPEAKER}
         if speaker == "vela":
-            loaded = await self.load(db, session_id)
             # Owner decision 181: her own shipped (cloud) clip of exactly this text, under her own key.
             shipped = self.vela_clip(loaded, text, language)
             if shipped is not None:
@@ -8014,7 +8044,7 @@ class BoothService:
                     retryable=True,
                 )
             return {"clip_url": url, "speaker": "vela"}
-        pin = voice_identity.pin_of(self, await self.load(db, session_id))
+        pin = voice_identity.pin_of(self, loaded)
         decided = pin.resolve("viva", None)
         if not live and (self.s.settings.clips_manifest or self.s.catalogue is not None):
             try:
@@ -8043,6 +8073,20 @@ class BoothService:
         raise SafeError(
             "voice_unavailable", "Sesli okuma şu anda kullanılamıyor.", status_code=503, retryable=True
         )
+
+    def told_confirmation(self, text: str, language: str) -> bool:
+        """Owner decision 202: ``text`` is a told confirmation, the check of what the story already told: the
+        signed templates ``told_confirm`` ("Anlattığınıza göre: …: …. Doğru mu?", the told-list check too)
+        and ``told_confirm_absent``, or a pack item's own signed told line (``item:<id>:told``,
+        ``item:<id>:told_proxy``: "…söylediniz. Doğru anladım mı?") in the session language."""
+        directory = getattr(self.s.registry, "phrases_dir", None)
+        if directory is not None and is_told_confirm(directory, language, text):
+            return True
+        try:
+            key = clip_sha256(normalise_clip_text(text, language), language)
+        except (ValueError, KeyError):
+            return False
+        return key in told_line_keys(self.s.registry, language)
 
     async def summary(
         self, db: AsyncSession, session_id: uuid.UUID, loaded: Loaded | None = None
@@ -9424,6 +9468,33 @@ def told_absent_check(question: Mapping[str, Any]) -> bool:
 
 #: Review of pack revision 22 (SC8): the plain confirmations of a told "no" taken without a read-back.
 _PLAIN_ABSENT_CONFIRM = frozenset({"evet", "dogru", "dogrudur", "aynen", "tamam", "tamamdir"})
+
+
+_TOLD_KEYS: dict[tuple[int, str], frozenset[str]] = {}
+
+
+def told_line_keys(registry: Any, language: str) -> frozenset[str]:
+    """The clip keys of every pack item's own told line in ``language`` (owner decision 202; pack revision
+    38's ``text_told_tr`` / ``text_told_proxy_tr``), across the departments; read once per registry."""
+    key = (id(registry), language)
+    if key not in _TOLD_KEYS:
+        found: set[str] = set()
+        try:
+            codes = [d.code for d in registry.departments()]
+        except (AttributeError, TypeError):
+            codes = []
+        for code in codes:
+            try:
+                clips = (
+                    registry.pack(code).clips
+                    if language == "tr"
+                    else registry.localized(code, language).clips
+                )
+            except (AttributeError, KeyError, ValueError):
+                continue
+            found |= {c.sha256 for k, c in clips.items() if k.endswith((":told", ":told_proxy"))}
+        _TOLD_KEYS[key] = frozenset(found)
+    return _TOLD_KEYS[key]
 
 
 def told_check_confirmed(
