@@ -288,6 +288,8 @@ def test_decision_tables_and_lexicon_changed_only_in_revision_9() -> None:
             want = 22  # pack revision 22 (2026-12-19): SC2-SC4 and P1-P5 rows; test_signoff_r22
         if path.stem == "uroloji":
             want = 25  # pack revision 25 (2026-12-21): the pain-score cover removed; test_signoff_r25
+        if path.stem == "goz_hastaliklari":
+            want = 39  # pack revision 39 (2026-12-23, decision 195): "gorme kayb"; test_signoff_r39
         assert doc["signoff"]["revision"] == want, path.name
     lex = yaml.safe_load((ROOT / "content" / "lexicon" / "medicines_tr.yaml").read_text(encoding="utf-8"))
     assert lex["version"] == "1.1.0" and lex["signoff"]["revision"] == 14  # 13: "glukofen"; 14: ATC codes

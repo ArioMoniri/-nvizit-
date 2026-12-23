@@ -233,7 +233,8 @@ def test_only_the_two_tables_of_the_approved_items_changed() -> None:
         if data["signoff"]["revision"] in (
             22,
             25,
-        ):  # pack revisions 22, 25 (test_signoff_r22, test_signoff_r25)
+            39,
+        ):  # pack revisions 22, 25, 39 (test_signoff_r22, test_signoff_r25, test_signoff_r39)
             continue
         if want is None:
             assert data["signoff"]["revision"] < 21, path.stem

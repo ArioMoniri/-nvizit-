@@ -694,6 +694,7 @@ the signed table and add a revision row in the same PR. Never add a signature on
 | 32 | Examination form, owner decision 140 (docs/review/signoff-r31-forms.md P1 to P3, with the general form map `muayene-2`, F1 to F5). `common` 0.1.16: `smoking` and `fall_risk` asked of every adult (no longer `doctor_completes`), `alcohol_use` T2 → T1, the three asked last and outside the question limit (`ol_habits_fall_risk`, decision 141); signed wording and options unchanged; en/ar/ru re-pinned, no translated text changed. `pediatri` unchanged: no smoking, alcohol or fall-risk question for children. | the clinician (role only), recorded by Vivax Teknoloji on the clinical owner's instruction, 2026-12-22, decisions 140 and 141 |
 | 34 | Hotfix, owner decision 155 (red-flag audit item 1). `kadin_dogum` 0.1.6 → 0.1.7: RED rules `r_obs_preeclampsia_headache_vision`, `r_obs_preeclampsia_upper_abdominal_pain` and `r_obs_preeclampsia_sudden_swelling` on the signed ddx_obgyn items `obs_severe_headache_vision`, `obs_upper_abdominal_pain` and `obs_sudden_swelling` (wording unchanged), each with `gestation_weeks` ≥ 20 (asked only after `pregnancy` = yes); script `s_red_kadin_dogum` (same clip). Precedence: the four `preg_*` red flags before the three items and `gestation_weeks` (ordering only, so a told obstetric red flag still comes first). `y_obs_preeclampsia_symptom` unchanged (before 20 weeks or with no week: non-red staff note). Translations en/ar/ru re-pinned (`source_sha256`), no translated text changed. Only the `kadin_dogum` hash changes (the row after the revision-30 `uroloji` row). Escalation only | The clinician (role only), 2026-12-22, decision 155; recorded by `Vivax Teknoloji` on the clinical owner's instruction |
 | 35 | Owner decision 158 (extends decision 155). `kadin_dogum` 0.1.7 → 0.1.8: the RED rules `r_obs_preeclampsia_headache_vision`, `r_obs_preeclampsia_upper_abdominal_pain` and `r_obs_preeclampsia_sudden_swelling` also fire with `gestation_weeks` = "unknown" (a real "Bilmiyorum"; a week never asked never counts), the same as `gestation_weeks` ≥ 20; sudden swelling stays red. Same script, same red-source label, wording unchanged. Translations en/ar/ru re-pinned (`source_sha256`), no translated text changed. Only the `kadin_dogum` hash changes (the row after the revision-34 `kadin_dogum` row). Escalation only | The clinician (role only), 2026-12-23, decision 158 |
+| 39 | Owner decision 195. Decision table `goz_hastaliklari` 0.1.1 → 0.1.2: the sudden vision loss alert row (`sudden_vision_loss`) also says "gorme kayb" ("görme kaybı", "görme kaybım", "aniden görme kaybı oldu"; as a word start also "görmemi kaybettim"), so a story that tells it is a told red flag (asked first; where the decision-148 line is built, told then denied gives its staff line). Read by the reply reader too. No pack, prior, likelihood, other cue, alert or dedupe rule changed; no pack hash and no translation changes; no patient-facing text changed (no clip). Escalation only | The clinician (role only), 2026-12-23, decision 195 |
 
 ## Lexicons, decision tables and UI phrases — revision 7
 
@@ -1154,6 +1155,19 @@ by an AI and signed off by Vivax Teknoloji on 2026-12-13 on the instruction of t
 
 **Voice clips.** No clip was generated: the new Turkish texts are listed for the clip build
 (`python -m onvizit_inference.clipbuild --dry-run`), to be built by the owner.
+
+## Decision table — revision 39 (owner decision 195, 2026-12-23)
+
+Signed by the clinician (role only) on 2026-12-23 on the clinical owner's instruction (owner decision 195): "görme
+kaybı" (loss of sight) joins the göz department's sudden vision loss alert cues, so a story saying "aniden görme
+kaybı oldu" is recognised as told. No person's name is recorded on anyone's behalf.
+
+**Decision table.** `content/decision/goz_hastaliklari.yaml` v0.1.2 (sha256 `c2484e2e735a6af5fd91411d8508d1e1395d5408737d7329cc6c56e9a3ed2147`; it replaces the revision-7 file
+v0.1.1, sha256 `9b69ac98fdfd04262a55772ff9b69077b4965233aa10d48a71443345e156e3df`): the `sudden_vision_loss` alert row gains the cue "gorme kayb" (folded word stems, each a word
+start). The row's four signed cues are unchanged. A denied clause ("görme kaybı olmadı", "görme kaybı yok") or someone
+else's ("annemde görme kaybı oldu") is no told fact, as for every alert cue. No pack changed: `goz_hastaliklari` keeps
+its version and hash; no translation is re-pinned. The en/ar/ru readers have no alert cue lists, so nothing is added
+for them. `validate_table` is clean.
 
 ## Packs — revision 25
 
