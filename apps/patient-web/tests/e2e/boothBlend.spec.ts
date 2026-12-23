@@ -5,9 +5,10 @@ import { FixtureApi } from "./fixtureApi";
 /**
  * Kit 3f.1 (owner report): Viva's clip must melt into the stage, no rectangle at its edge, at every booth size
  * and also where the browser does not multiply the video into the page (Safari colour-manages video apart
- * from the page and may not blend a video layer). The clip's every edge feathers into the page (stage.css
- * `.sg-actor` mask), so across each edge of her box the page changes by no visible step, with the blend on and
- * with it forced off. Frames go to BLEND_SHOTS when it is set.
+ * from the page and may not blend a video layer). Her tone is set by a filter (white to the page's 245), not
+ * by blending, and every edge of the clip feathers into the page (stage.css `.sg-actor`), so across each edge
+ * of her box the page changes by no visible step (also with blending forced off, as a guard). Frames go to
+ * BLEND_SHOTS when it is set.
  */
 const SHOTS = process.env.BLEND_SHOTS;
 const SIZES = [
@@ -98,6 +99,8 @@ async function edgeSteps(page: Page): Promise<{ left: number; right: number; top
 for (const [name, size] of SIZES) {
   test(`her clip melts into the page, no edge, ${name}`, async ({ browser }) => {
     const page = await open(browser, size);
+    // Her tone comes from a filter, never from blending into the page (Safari may not blend a video layer).
+    expect(await page.locator(".sg-viva").evaluate((el) => getComputedStyle(el).mixBlendMode)).toBe("normal");
     if (SHOTS) {
       mkdirSync(SHOTS, { recursive: true });
       await page.screenshot({ path: `${SHOTS}/blend-${name}.png` });
