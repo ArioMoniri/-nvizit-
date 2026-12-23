@@ -38,12 +38,12 @@ class LaneResult:
 #: The api waits this much longer than a lane's model timeout (``model.timeout_ms.<lane>``), so the lane's
 #: own answer (its fallback, or its 504) arrives before the api gives up.
 LANE_MARGIN_MS = 3000
-#: A call the patient waits on between answers (the planner, the ranker, the reading of one answer, a
-#: follow-up or side reply, a translation) is cut at ``model.interactive_budget_ms`` (site round 16,
-#: 2026-12-23: a thinking model kept the booth waiting up to the planner's 20 s). The speech service is told
-#: to stop its model call this much earlier, so its own answer (the fallback) still comes in the budget. The
-#: one exception is the reading after the story, which owner decision 159 waits for (the extraction
-#: deadline); background lanes keep their own timeouts.
+#: A call the patient waits on between answers (the planner, the ranker, the reading of one answer or of a
+#: reply's other words, a follow-up or side reply, a translation) is cut at ``model.interactive_budget_ms``
+#: (site round 16, 2026-12-23: a thinking model kept the booth waiting up to the planner's 20 s). The speech
+#: service is told to stop its model call this much earlier, so its own answer (the fallback) still comes in
+#: the budget. The one exception is the reading after the story, which owner decision 159 waits for (the
+#: extraction deadline); background lanes keep their own timeouts.
 INTERACTIVE_MARGIN_MS = 300
 #: The speech service's lane list (which lanes are on) is read at the first lane call after start (the boot
 #: itself calls nothing but the database). While it is not known (the service did not answer), it is asked
@@ -410,10 +410,13 @@ class InferenceClient:
         catalogue: list[dict[str, Any]],
         identifiers: list[str],
         language: str = "tr",
+        interactive: bool = False,
     ) -> LaneResult:
         """``text`` is already anonymised; ``identifiers`` travel transiently for a second scrub and are
-        never part of the MEDLOG input hash or any log line."""
-        body = {
+        never part of the MEDLOG input hash or any log line. ``interactive``: the patient waits on this
+        reading for the next question (a reply between questions): it is cut at the interactive budget like
+        the planner. The reading of the story (owner decision 159) keeps the extraction deadline."""
+        body: dict[str, Any] = {
             "session_id": str(session_id),
             "text": text,
             "department": department,
@@ -422,12 +425,18 @@ class InferenceClient:
             "ai_processing_cross_border": True,
             "language": language,
         }
+        wait = await self.lane_deadline_ms("extraction", self.lane_timeout_ms)
+        capped = False
+        if interactive:
+            wait, cut, capped = await self._interactive(wait)
+            body["deadline_ms"] = cut
         return await self.call(
             "extraction",
             "/internal/extract",
             body,
-            await self.lane_deadline_ms("extraction", self.lane_timeout_ms),
+            wait,
             {"text_sha256": hash_obj(text), "department": department},
+            interactive=capped,
         )
 
     async def interpret(
