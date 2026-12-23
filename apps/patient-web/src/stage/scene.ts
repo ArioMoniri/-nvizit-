@@ -13,9 +13,12 @@ import { MANIFEST, type ClipInfo, type Manifest, type SceneClipKey } from "./mas
  * - `plane`: approved without research: the sheet folds into a paper plane that flies to the doctor.
  * - `drift`: approved with research: the sheet drifts down like paper in the wind onto the table, and
  *   the camera zooms in for the read-aloud.
+ * - `stamp` (#449, decision 211): approved, before the plane or the drift: the round "approved" seal slams
+ *   down onto the sheet, then a short sparkle and a star. Under reduced motion it is the fade, then the seal
+ *   rests on the sheet.
  */
-export type Scene = "print" | "plane" | "drift";
-export type Phase = "gather" | "walk" | "print" | "settle" | "fold" | "fly" | "drift" | "land" | "zoom";
+export type Scene = "print" | "plane" | "drift" | "stamp";
+export type Phase = "gather" | "walk" | "print" | "settle" | "fold" | "fly" | "drift" | "land" | "zoom" | "stamp";
 
 export interface Step {
   phase: Phase;
@@ -42,6 +45,8 @@ export const TIMELINES: Record<Scene, readonly Step[]> = {
     { phase: "land", ms: 300 },
     { phase: "zoom", ms: 650 },
   ],
+  // About a second: the slam takes the first 40 %, the sparkle and the star the rest.
+  stamp: [{ phase: "stamp", ms: 950 }],
 };
 
 /** Under reduced motion or on a weak device a scene is one fade of this long. */
