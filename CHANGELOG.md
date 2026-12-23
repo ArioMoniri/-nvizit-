@@ -1016,6 +1016,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Changed
 
+- Admin Ayarlar: "Sunucu ve ekip arkadaşı" is under Kiosk, not Sistem (owner decision 197).
 - **Pack revision 15 (owner-approved, 2026-12-14).** The 35 items of the consolidated sign-off list, signed by
   roles only (the clinician, the pharmacist and Vivax Teknoloji) on the clinical owner's instruction
   (docs/review/clinical-signoff-r15-2026-12-14.md, content/packs/SIGNOFF.md). An allergy-group clash between a

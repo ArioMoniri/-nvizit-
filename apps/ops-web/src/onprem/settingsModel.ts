@@ -273,6 +273,8 @@ export const SETTINGS_SECTIONS: ReadonlyArray<SettingsSectionGroup> = [
       { id: "sorular-medya", title: "settings2.section.sorularMedya", pages: ["Settings › Questions and media", "Settings › Voice and video"] },
       { id: "cocuklar", title: "settings2.section.cocuklar", pages: ["Settings › Children"] },
       { id: "ozellikler", title: "settings2.section.ozellikler", pages: ["Settings › Features", "Settings › Interview"], secrets: ["mascot.generator_key"] },
+      // Owner decision 197: the host and colleague are the kiosk's, not the system's.
+      { id: "sunucu", title: "settings2.section.sunucu", pages: ["Settings › Host and colleague"] },
     ],
   },
   {
@@ -282,7 +284,6 @@ export const SETTINGS_SECTIONS: ReadonlyArray<SettingsSectionGroup> = [
       { id: "erisim", title: "settings2.section.erisim", pages: ["Access"] },
       { id: "veritabani", title: "settings2.section.veritabani", pages: ["Database"], probe: "database" },
       { id: "sinirlar", title: "settings2.section.sinirlar", pages: ["Settings › Limits"] },
-      { id: "sunucu", title: "settings2.section.sunucu", pages: ["Settings › Host and colleague"] },
     ],
   },
 ];

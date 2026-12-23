@@ -801,9 +801,11 @@ describe("SettingsScreen (on-site spec C2)", () => {
     for (const g of ["Hastane hizmetleri", "Kiosk", "Sistem"]) expect(within(nav).getByRole("list", { name: g })).toBeTruthy();
     expect(within(nav).getAllByRole("link").map((l) => l.textContent?.replace(/\d+ farklı$/, ""))).toEqual([
       "Randevu servisi", "Model", "Konuşmadan metne (STT)", "Metinden konuşmaya (TTS)",
-      "Ses ve maskot", "Sorular ve medya", "Çocuklar", "Özellikler",
-      "Erişim", "Veritabanı", "Sınırlar", "Sunucu ve ekip arkadaşı",
+      "Ses ve maskot", "Sorular ve medya", "Çocuklar", "Özellikler", "Sunucu ve ekip arkadaşı",
+      "Erişim", "Veritabanı", "Sınırlar",
     ]);
+    // Owner decision 197: the host and colleague are under Kiosk.
+    expect(within(within(nav).getByRole("list", { name: "Kiosk" })).getByRole("link", { name: /Sunucu ve ekip arkadaşı/ })).toBeTruthy();
     // The first section opens; the others' rows are not on the page.
     expect(screen.getByRole("heading", { level: 2, name: "Randevu servisi" })).toBeTruthy();
     expect(within(nav).getByRole("link", { name: "Randevu servisi" }).getAttribute("aria-current")).toBe("true");
