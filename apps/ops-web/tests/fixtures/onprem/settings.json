@@ -2000,6 +2000,17 @@
     },
     {
       "applied_by": "booth",
+      "bounds": "0.03–0.6 (microphone level, 0..1)",
+      "default": 0.12,
+      "editable": true,
+      "key": "voice.barge_level",
+      "last_probe": null,
+      "page": "Settings › Voice",
+      "takes_effect": "live",
+      "type": "number"
+    },
+    {
+      "applied_by": "booth",
       "bounds": "30–1800, above `booth.idle_warn_s`",
       "default": 120,
       "editable": true,
@@ -3053,6 +3064,11 @@
       "minimum": 500,
       "type": "integer"
     },
+    "voice.barge_level": {
+      "maximum": 0.6,
+      "minimum": 0.03,
+      "type": "number"
+    },
     "voice.rate_default": {
       "maximum": 2.0,
       "minimum": 0.5,
@@ -3293,6 +3309,7 @@
     "voice.barge_in": true,
     "voice.confirm_heard": true,
     "voice.heard_pick_ms": 1500,
+    "voice.barge_level": 0.12,
     "voice.rate_default": 1.2,
     "voice.rate_max": 1.6,
     "voice.rate_min": 0.8,

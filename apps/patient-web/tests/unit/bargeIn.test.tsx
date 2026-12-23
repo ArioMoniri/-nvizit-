@@ -1,0 +1,292 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { SessionRunner, podContext } from "@/booth/BoothApp";
+import { tr } from "@/i18n/tr";
+import { Presentation } from "@/lib/presentation";
+import type { BoothContext } from "@/lib/schemas";
+import { resetVoiceUnlockForTests } from "@/lib/voiceUnlock";
+import { BARGE_LEVEL, BARGE_SPEECH_LEVEL, initialTurn, overHer, phaseOf, turnReducer, type TurnSettings, type TurnState } from "@/stage/turn";
+import ctx from "../fixtures/context_session.json";
+
+/**
+ * #443 (owner decision 210): Viva's voice stops at once when the patient starts speaking, taps an option,
+ * types or skips; her options are on screen with the question, not after her voice. The stage as the pod runs
+ * it (SessionRunner, pod context), her voice a fake audio element that plays until it is paused, the
+ * microphone driven by the test. Fake timers: every stop is measured on the test's clock (300 ms is the bar).
+ */
+
+const mic = {
+  say: (_text: string) => undefined as void,
+  voice: (_speech: boolean, _level: number) => undefined as void,
+  status: () => "idle",
+};
+vi.mock("@/hooks/useStt", async (importOriginal) => {
+  const React = await import("react");
+  const real = await importOriginal<typeof import("@/hooks/useStt")>();
+  return {
+    ...real,
+    useStt: () => {
+      const [status, setStatus] = React.useState<"idle" | "listening">("idle");
+      const [text, setText] = React.useState("");
+      const [v, setV] = React.useState({ speech: false, level: 0 });
+      const latest = React.useRef("");
+      latest.current = text;
+      mic.say = setText;
+      mic.voice = (speech, level) => setV({ speech, level });
+      mic.status = () => status;
+      return {
+        status,
+        text,
+        finalText: text,
+        partial: "",
+        level: status === "listening" ? v.level : 0,
+        voice: { speech: status === "listening" && v.speech, db: -30, noiseDb: -65, heard: null, heardAt: 0, nods: 0 },
+        hearing: null,
+        start: async () => setStatus("listening"),
+        stop: () => {
+          setStatus("idle");
+          return { text: latest.current, sttRunId: "run-1", audio: Promise.resolve(null) };
+        },
+        reset: () => setText(""),
+        sttRunId: { current: "run-1" },
+        words: { current: [] },
+        analyser: { current: null },
+      };
+    },
+  };
+});
+
+/** Her voice: one element that sounds from play() until pause(), as a long line does. */
+const voice = { sounding: false, pausedAt: null as number | null, plays: 0, dockAtPlay: [] as boolean[] };
+const OPTIONS_DOCK = ".sg-dock:is([data-d='opts'], [data-d='yn']):not(.is-gone)";
+
+const SID = (ctx as BoothContext).session_id ?? "";
+const STAGE = { ui: { mode: "stage" }, host: { intro_lines: [] }, mascot: { enabled: false, clips_enabled: false }, voice: { confirm_heard: true } };
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+
+const SINGLE = {
+  item_id: "pain_kind",
+  kind: "single_choice",
+  text_tr: "Ağrı nasıl bir ağrı? Baskı mı, yanma mı, batma mı?",
+  help_tr: null,
+  options: [
+    { code: "pressing", text_tr: "Baskı" },
+    { code: "burning", text_tr: "Yanma" },
+    { code: "stabbing", text_tr: "Batma" },
+  ],
+  unit: null,
+  allow_skip: false,
+  allow_unknown: true,
+  tier: "T0",
+  clip_url: null,
+  group_id: null,
+};
+const MULTI = {
+  ...SINGLE,
+  item_id: "assoc_symptoms",
+  kind: "multi_choice",
+  text_tr: "Ağrıyla birlikte bunlardan hangileri oluyor?",
+  options: [
+    { code: "sweating", text_tr: "Terleme" },
+    { code: "nausea", text_tr: "Bulantı" },
+    { code: "palpitations", text_tr: "Çarpıntı" },
+  ],
+};
+/** "Geç" sits in the quiet row of a question answered in the patient's own words (a choice question has none). */
+const SKIPPABLE = { ...SINGLE, item_id: "pain_story_skip", kind: "free_text", text_tr: "Ağrınızı biraz anlatır mısınız?", options: [], allow_skip: true, allow_unknown: false };
+
+async function stateFixture(name: string) {
+  return structuredClone((await import(`../fixtures/states/${name}.json`)).default) as Record<string, unknown>;
+}
+
+async function open(question: Record<string, unknown>, presentation: unknown = STAGE) {
+  window.sessionStorage.setItem(`onvizit.stage.intro.${SID}`, "1");
+  const base = { ...(await stateFixture("question_1")), consents: ["health_data_processing", "voice_recording"], mode: "voice" };
+  const after = { ...(await stateFixture("question_2")), consents: base.consents, mode: "voice" };
+  let current: Record<string, unknown> = { ...base, question };
+  const posts: { url: string; body: unknown }[] = [];
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+    const url = String(input);
+    const method = init?.method ?? "GET";
+    const body = init?.body && typeof init.body === "string" ? JSON.parse(init.body) : null;
+    if (method === "POST") posts.push({ url, body });
+    if (url.includes("/booth/presentation")) return json(presentation);
+    if (url.endsWith("/tts")) return json({ clip_url: "/api/v1/clips/line.wav", speaker: "viva" });
+    if (method === "POST" && /\/answers$/.test(url)) current = after;
+    if (url.includes("/interpret")) return json({ item_id: "x", language: "tr", candidates: [], needs_confirmation: true, intent: null, source: "none", display: body?.text ?? "" });
+    if (url.includes("/booth/phrases")) return json({ error: { code: "not_found", message_tr: "Yok", retryable: false } }, 404);
+    return json(current);
+  });
+  render(<SessionRunner booth={podContext(Presentation.parse(presentation), SID)} sessionId={SID} />);
+  await waitFor(() => expect(document.querySelector(".stg")).not.toBeNull(), { timeout: 9000 });
+  await waitFor(() => expect(voice.sounding).toBe(true), { timeout: 15000 });
+  await waitFor(() => expect(mic.status()).toBe("listening"), { timeout: 5000 });
+  const answers = () => posts.filter((p) => /\/answers$/.test(p.url)).map((p) => p.body as { item_id: string; value: unknown; mode: string });
+  return { answers };
+}
+
+/** The trigger at the test clock's now; her voice must be quiet within `ms` of it on the same clock. */
+async function stopsWithin(ms: number, trigger: () => void | Promise<void>) {
+  expect(voice.sounding).toBe(true);
+  const t0 = performance.now();
+  await act(async () => {
+    await trigger();
+  });
+  // Nothing more than the bar's own time passes on the clock before she must be quiet.
+  if (voice.sounding) await act(() => vi.advanceTimersByTimeAsync(ms));
+  expect(voice.sounding).toBe(false);
+  expect(voice.pausedAt! - t0).toBeLessThanOrEqual(ms);
+}
+
+beforeEach(() => {
+  vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "performance", "Date", "requestAnimationFrame", "cancelAnimationFrame"] });
+  resetVoiceUnlockForTests();
+  Object.assign(voice, { sounding: false, pausedAt: null, plays: 0, dockAtPlay: [] });
+  vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(function (this: HTMLMediaElement) {
+    voice.plays += 1;
+    voice.sounding = true;
+    voice.pausedAt = null;
+    voice.dockAtPlay.push(!!document.querySelector(OPTIONS_DOCK));
+    queueMicrotask(() => this.dispatchEvent(new Event("playing")));
+    return Promise.resolve();
+  });
+  vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(function (this: HTMLMediaElement) {
+    if (!voice.sounding) return;
+    voice.sounding = false;
+    voice.pausedAt = performance.now();
+    this.dispatchEvent(new Event("pause"));
+  });
+});
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+  window.sessionStorage.clear();
+});
+
+describe("#443: her options come with the question", () => {
+  it("the options are on screen when her voice starts, and stay while she speaks", async () => {
+    await open(SINGLE);
+    expect(voice.dockAtPlay[0]).toBe(true);
+    expect(document.querySelector(OPTIONS_DOCK)).not.toBeNull();
+    expect(screen.getByRole("button", { name: /Yanma/ })).toBeEnabled();
+  }, 40_000);
+});
+
+describe("#443: her voice stops within 300 ms", () => {
+  it("when the patient starts speaking at a normal level (the booth's voice activity), not at her echo's", async () => {
+    await open(SINGLE);
+    // Below the barge-in level: what is left of her own voice in the microphone never cuts her off.
+    act(() => mic.voice(true, BARGE_SPEECH_LEVEL - 0.04));
+    await act(() => vi.advanceTimersByTimeAsync(400));
+    expect(voice.sounding).toBe(true);
+    act(() => mic.voice(false, 0));
+    // The patient speaks normally: well under the old level-only bar, and she stops.
+    await stopsWithin(300, () => mic.voice(true, (BARGE_SPEECH_LEVEL + BARGE_LEVEL) / 2));
+  }, 40_000);
+
+  it("when the patient taps an option (the answer is sent)", async () => {
+    const { answers } = await open(SINGLE);
+    await stopsWithin(300, () => {
+      const yanma = screen.getByRole("button", { name: /Yanma/ });
+      fireEvent.pointerDown(yanma);
+      fireEvent.click(yanma);
+    });
+    await waitFor(() => expect(answers()[0]).toMatchObject({ item_id: "pain_kind", value: "burning" }));
+  }, 40_000);
+
+  it("on the touch itself, before a tick of a multi-choice answer (nothing is sent yet)", async () => {
+    const { answers } = await open(MULTI);
+    await stopsWithin(300, () => {
+      fireEvent.pointerDown(screen.getByRole("button", { name: /Terleme/ }));
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Terleme/ }));
+    await act(() => vi.advanceTimersByTimeAsync(500));
+    expect(answers()).toEqual([]);
+  }, 40_000);
+
+  it("when the patient types: a key in the answer dock", async () => {
+    await open(SINGLE);
+    await stopsWithin(300, () => {
+      fireEvent.keyDown(screen.getByRole("button", { name: /Baskı/ }), { key: "Enter" });
+    });
+  }, 40_000);
+
+  it("when the patient opens the keyboard to type", async () => {
+    await open(SINGLE);
+    await stopsWithin(300, () => {
+      fireEvent.click(screen.getByRole("button", { name: tr.stage.typeAnswer }));
+    });
+  }, 40_000);
+
+  it("when the patient skips the question", async () => {
+    const { answers } = await open(SKIPPABLE);
+    await stopsWithin(300, () => {
+      const skip = screen.getByRole("button", { name: tr.chat.skip });
+      fireEvent.pointerDown(skip);
+      fireEvent.click(skip);
+    });
+    await waitFor(() => expect(answers()[0]).toMatchObject({ item_id: "pain_story_skip" }));
+  }, 40_000);
+
+  it("when the speech service hears words that are not her own", async () => {
+    await open(SINGLE);
+    // Her own words back from the speech service are not the patient: she goes on.
+    // (The fixture's session resumes: her first line is "Kaldığımız yerden devam edelim.")
+    act(() => mic.say("kaldığımız yerden devam"));
+    await act(() => vi.advanceTimersByTimeAsync(400));
+    expect(voice.sounding).toBe(true);
+    await stopsWithin(300, () => mic.say("galiba yanıyor"));
+  }, 40_000);
+
+  it("with barge-in switched off in the admin panel, a touch or a voice does not cut her line", async () => {
+    await open(SINGLE, { ...STAGE, voice: { confirm_heard: true, barge_in: false } });
+    act(() => mic.voice(true, 0.5));
+    fireEvent.pointerDown(screen.getByRole("button", { name: /Baskı/ }));
+    await act(() => vi.advanceTimersByTimeAsync(400));
+    expect(voice.sounding).toBe(true);
+  }, 40_000);
+});
+
+describe("#443: the turn — the patient's detected speech over her voice", () => {
+  const settings: TurnSettings = { colleagueMode: "off", handoverLine: "", returnLine: "", bargeIn: true };
+  const asking = (): TurnState =>
+    [
+      { type: "expect" as const, on: true },
+      { type: "lines" as const, lines: [{ id: 1, text: "Ağrı nasıl bir ağrı?", question: true, source: "signed" as const }], settings },
+      { type: "stepDone" as const, at: 0 },
+    ].reduce(turnReducer, initialTurn);
+
+  it("speech at the barge-in level cuts her line, and her speaking pose goes with it", () => {
+    const st = asking();
+    expect(phaseOf(st)).toBe("speaking");
+    const cut = turnReducer(st, { type: "level", level: BARGE_SPEECH_LEVEL + 0.01, speech: true, at: 0, settings });
+    expect(cut.interrupted).toBe(true);
+    expect(cut.at).toBe(cut.steps.length);
+    expect(phaseOf(cut)).toBe("hearing");
+  });
+
+  it("speech under it, or a loud sound that is not speech, does not", () => {
+    const st = asking();
+    expect(turnReducer(st, { type: "level", level: BARGE_SPEECH_LEVEL - 0.01, speech: true, at: 0, settings }).interrupted).toBe(false);
+    expect(turnReducer(st, { type: "level", level: 0.9, speech: false, at: 0, settings }).interrupted).toBe(false);
+  });
+
+  it("`voice.barge_level` from the admin panel moves the bar", () => {
+    const st = asking();
+    const high = { ...settings, bargeLevel: 0.4 };
+    expect(turnReducer(st, { type: "level", level: 0.3, speech: true, at: 0, settings: high }).interrupted).toBe(false);
+    expect(turnReducer(st, { type: "level", level: 0.45, speech: true, at: 0, settings: high }).interrupted).toBe(true);
+    expect(overHer(0.2, true, { bargeLevel: 0.1 })).toBe(true);
+    // Without the detector the level alone keeps its higher bar.
+    expect(overHer(0.2, undefined, {})).toBe(false);
+    expect(overHer(BARGE_LEVEL + 0.01, undefined, {})).toBe(true);
+  });
+
+  it("the setting's default and bounds", () => {
+    expect(Presentation.parse({}).voice.barge_level).toBe(BARGE_SPEECH_LEVEL);
+    expect(Presentation.parse({ voice: { barge_level: 0.2 } }).voice.barge_level).toBe(0.2);
+    expect(Presentation.parse({ voice: { barge_level: 0.9 } }).voice.barge_level).toBe(BARGE_SPEECH_LEVEL);
+  });
+});
