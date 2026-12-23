@@ -119,8 +119,10 @@ def test_signoff_records_revision_36(repo: PackRegistry) -> None:
     table = text.split("## Signed pack hashes", 1)[1].split("## Pending re-signoff", 1)[0]
     rows = re.findall(r"^\| `([a-z_]+)` \| `([0-9a-f]{64})` \|$", table, re.M)
     # Revision 37's row follows; revision 38 (decision 201; test_signoff_r38) added one row per department.
+    # Revision 41 (owner decision 214) added one more row per department after them.
     noro = [h for code, h in rows if code == "noroloji"]
-    assert noro[-3:-1] == [R36_NOROLOJI, R37_NOROLOJI]
+    at = noro.index(R36_NOROLOJI)
+    assert noro[at : at + 2] == [R36_NOROLOJI, R37_NOROLOJI] and len(noro) - at in (3, 4)
     assert ("noroloji", R33_NOROLOJI) in rows  # revision 33's row is kept
     hashes = {d.code: repo.pack_hash(d.code) for d in repo.departments()}
     assert set(wording_status(hashes, read_signoff_record(SIGNOFF)).values()) == {"signed"}

@@ -274,8 +274,8 @@ def test_no_other_pack_changed(repo: PackRegistry) -> None:
     (coughing_blood moved, test_signoff_r30), pack revision 31 common (decision 134, test_signoff_r31);
     the last hashes in the table are revision 38's (test_signoff_r38)."""
     # Pack revision 33 (decision 160) changed both again (test_signoff_r33), revision 38 (decision 201)
-    # common.
-    assert _raw("common")["version"] == "0.1.18" and _raw("ortopedi")["version"] == "0.1.13"
+    # common, revision 41 (owner decision 214; test_signoff_r41) common.
+    assert _raw("common")["version"] == "0.1.19" and _raw("ortopedi")["version"] == "0.1.13"
     text = SIGNOFF.read_text(encoding="utf-8")
     r20 = text[text.index("## Packs, lexicons, decision tables, staff text and UI phrases — revision 20") :]
     before = text[: text.index("## Pending re-signoff")]

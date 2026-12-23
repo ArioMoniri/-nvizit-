@@ -10,6 +10,7 @@ import pytest
 import yaml
 from conftest import REPO_PACKS
 from test_signoff_r36 import R37_NOROLOJI, SCREEN, _active, _told_site
+from test_signoff_r38 import R38_HASHES
 
 from onvizit_protocols import PackRegistry, SessionEngine
 
@@ -61,5 +62,8 @@ def test_signoff_records_revision_37(repo: PackRegistry) -> None:
     # test_signoff_r38).
     table = text.split("## Signed pack hashes", 1)[1].split("## Pending re-signoff", 1)[0]
     rows = re.findall(r"^\| `([a-z_]+)` \| `([0-9a-f]{64})` \|$", table, re.M)
+    # Revision 41 (owner decision 214; test_signoff_r41) added the current row after revision 38's.
     noro = [h for code, h in rows if code == "noroloji"]
-    assert noro[-2:] == [R37_NOROLOJI, repo.pack_hash("noroloji")]
+    at = noro.index(R37_NOROLOJI)
+    assert noro[at + 1] == R38_HASHES["noroloji"] and noro[-1] == repo.pack_hash("noroloji")
+    assert len(noro) - at in (2, 3)
