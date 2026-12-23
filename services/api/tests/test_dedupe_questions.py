@@ -118,9 +118,10 @@ async def test_p1_chest_pain_story_asks_no_duplicate_pain_questions(make_app, st
         assert len(implied_items) == len(set(implied_items))
         assert state["screen"] == "confirm"
         # Sim round 10 (M1): "sıkışıyor" is a pain word, so the story itself told the chest as the pain
-        # site (before: implied by the decision table from the chest pain).
-        sites = next(f for f in state["pending_confirmations"] if f["item_id"] == "pain_sites")
-        assert sites["value"] == ["gogus"] and sites["origin"] in {"narrative", "implied"}
+        # site (before: implied by the decision table from the chest pain). Owner decision 203: the told
+        # "Göğüs" is the same fact as the confirmed chest pain, so it is confirmed through that "Evet" and
+        # is neither asked nor put on the end-check card a second time; the summary still has it (below).
+        assert "pain_sites" not in {f["item_id"] for f in state["pending_confirmations"]}
         r = await confirm(client, sid, confirm_all(state))
         assert r.status_code == 200, r.text
         await answer_all(client, sid, r.json(), "b")
@@ -176,6 +177,17 @@ async def test_p5_child_fever_told_in_the_story_is_a_check(make_app, staff_heade
         state = await say(client, sid, text="oglumun 3 gundur atesi var, oksuruyor", done=True)
         child = [f for f in state["pending_confirmations"] if f["item_id"] == "child_fever"]
         assert [f["value"] for f in child] == ["yes"]
+        first = state["question"]
+        if first["item_id"] != "child_fever":
+            # Kit 3f (pack revision 38's hospital line): "oğlumun" tells the child's sex, and the told sex
+            # opens the testis red-flag questions, so it is urgent too (sim review r24 S8: red flags,
+            # RED-rule inputs and told values that open a red flag come first, in the signed order). Only
+            # that told check may come before the told fever, never any other question.
+            assert first["item_id"] == "sex" and first["told"]["value"] == "erkek", first
+            body = {"item_id": "sex", "value": "erkek", "mode": "typed", "client_ts": "s0"}
+            r = await client.post(f"/api/v1/sessions/{sid}/answers", json=body)
+            assert r.status_code == 200, r.text
+            state = r.json()
         assert state["question"]["item_id"] == "child_fever"
         assert state["question"]["told"]["value_tr"] == "Evet"
         state, asked = await answer_through(client, sid, state, {"child_fever": "yes"}, "a")
