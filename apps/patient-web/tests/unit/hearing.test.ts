@@ -134,6 +134,21 @@ function beeps(seconds: number, amp = 0.3, hz = 400): Float32Array {
   }
   return out;
 }
+/**
+ * Chromium's fake microphone, as captured from it (the e2e default): a 400 Hz square-ish beep, its odd
+ * harmonics (1.2, 2, 2.8, 3.6 kHz) at 1/h, 60 ms then a fading tail, twice a second.
+ */
+function squareBeeps(seconds: number, amp = 0.3): Float32Array {
+  const out = new Float32Array(Math.round(seconds * RATE));
+  for (let i = 0; i < out.length; i++) {
+    const t = (i / RATE) % 0.5;
+    const env = t < 0.06 ? 1 : Math.exp(-(t - 0.06) / 0.03);
+    let v = 0;
+    for (let h = 1; h <= 11; h += 2) v += Math.sin((2 * Math.PI * 400 * h * i) / RATE) / h;
+    out[i] = amp * env * v;
+  }
+  return out;
+}
 /** A medium-priority alarm: three 150 ms pulses (880 Hz with two overtones), 100 ms apart, every 2.5 s. */
 function alarm(seconds: number, amp = 0.2): Float32Array {
   const out = new Float32Array(Math.round(seconds * RATE));
@@ -179,6 +194,9 @@ describe("a beep, a tone, an alarm or a hum is not a voice (a hospital is full o
   it("a monitor beeping twice a second (Chromium's fake microphone): never speech", () => {
     expect(speechOf(add(beeps(6), room(6)))).toBe(0);
   });
+  it("Chromium's fake microphone, a square-wave beep with its odd harmonics: never speech", () => {
+    expect(speechOf(add(squareBeeps(6), room(6)))).toBe(0);
+  });
   it("a 1 kHz tone, held: never speech", () => {
     expect(speechOf(add(sine(5, 1000, 0.1), room(5)))).toBe(0);
   });
@@ -203,7 +221,7 @@ describe("a beep, a tone, an alarm or a hum is not a voice (a hospital is full o
     expect(ms).toBeLessThan(2500);
   });
   it("a voice over the beeps is heard, and the stretch still ends when the voice does", () => {
-    const voiceThenBeeps = add(join(room(0.5), kitVoice(1.2, 0.3), new Float32Array(RATE * 3.3)), add(beeps(5, 0.2), room(5)));
+    const voiceThenBeeps = add(join(room(0.5), kitVoice(1.2, 0.3), new Float32Array(RATE * 3.3)), add(squareBeeps(5, 0.2), room(5)));
     const { states, ended } = listen(voiceThenBeeps);
     const speech = states.flatMap((s, i) => (s.speech ? [i * FRAME_MS] : []));
     expect(speech.length * FRAME_MS).toBeGreaterThan(900);
@@ -321,7 +339,7 @@ describe("the answer's safety net: no sound holds an answer open", () => {
     expect(sentAt!).toBeLessThan(4 * ANSWER_MAX_MS + 300);
   });
   it("a voice over a monitor's beeps: the detector hears the voice, and the answer ends at the pause after it", () => {
-    const audio = add(join(noise(0.5, -60, 41), kitVoice(1.2, 0.3), new Float32Array(RATE * 6.3)), add(beeps(8, 0.2), noise(8, -60, 43)));
+    const audio = add(join(noise(0.5, -60, 41), kitVoice(1.2, 0.3), new Float32Array(RATE * 6.3)), add(squareBeeps(8, 0.2), noise(8, -60, 43)));
     const vad = new Vad();
     let st = asking;
     let sentAt: number | null = null;
