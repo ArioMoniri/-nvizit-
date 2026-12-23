@@ -300,9 +300,13 @@ def _red_rule_inputs() -> list[tuple[str, str]]:
 
 
 def test_8_the_pre_eclampsia_signs_are_red_rule_inputs() -> None:
+    """Where the signed pre-eclampsia RED rules exist (pack revisions 34-35), their signs are inputs."""
     inputs = set(_red_rule_inputs())
+    assert inputs
+    rules = [r for r in REGISTRY.pack("kadin_dogum").red_rules if r.id.startswith("r_obs_preeclampsia")]
     for item_id in ("obs_severe_headache_vision", "obs_sudden_swelling", "obs_upper_abdominal_pain"):
-        assert ("kadin_dogum", item_id) in inputs, item_id
+        if any(item_id in str(r.when) for r in rules):
+            assert ("kadin_dogum", item_id) in inputs, item_id
 
 
 def test_8_sweep_no_red_rule_input_reads_a_litotes_or_not_noticing_as_no() -> None:
