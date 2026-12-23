@@ -43,7 +43,7 @@ import { StageRoot, Words, lowPower } from "./StageRoot";
 import { Ico } from "./icons";
 import { HOST_CLIPS, MANIFEST, colleagueFrame, frame, initialMascot, mascotReducer, type ClipInfo, type Frame, type MascotSettings } from "./mascot";
 import { markQuiet, markRecorded, markStageIntro, stageIntroSeen, toldQuiet } from "./session";
-import { BARGE_LEVEL, currentStep, heardVoice, initialTurn, phaseOf, shownStep, turnReducer, voiceOf, type Line, type Step, type TurnSettings, type Voice } from "./turn";
+import { BARGE_LEVEL, currentStep, heardVoice, initialTurn, isEcho, phaseOf, shownStep, turnReducer, voiceOf, type Line, type Step, type TurnSettings, type Voice } from "./turn";
 import { distanceHint, hearingLine, type HearingKey, type HearingVerdict } from "./hearing";
 import { countHearing } from "./hearingCount";
 import { distanceOf, qualityOf } from "@/lib/vad";
@@ -353,8 +353,15 @@ export default function StageScreen({
     if (micLive) send({ type: "level", level: stt.level, speech: vadSpeech, at: performance.now(), settings });
   }, [stt.level, vadSpeech, micLive, settings]);
   useEffect(() => {
-    if (micLive) send({ type: "heard", text: stt.text, at: performance.now(), settings });
-  }, [stt.text, micLive, settings]);
+    if (!micLive) return;
+    // Her hearing aside (below) comes back through the microphone while it is open: those words are hers,
+    // never the patient's answer. They are dropped and the transcript starts afresh (as with the turn's lines).
+    if (aside && stt.text.trim() && isEcho(stt.text, aside.text)) {
+      sttReset();
+      return;
+    }
+    send({ type: "heard", text: stt.text, at: performance.now(), settings });
+  }, [stt.text, micLive, settings, aside, sttReset]);
   const story = chat.ask?.kind === "narrative";
   const hearing = turn.heard !== "";
   // `voice.answer_max_s`: the safety net's length cap (stage/turn.ts), so no sound holds an answer open.

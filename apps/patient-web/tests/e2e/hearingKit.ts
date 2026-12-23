@@ -46,8 +46,11 @@ export function verdict(quality: "good" | "poor", distance: "far" | "good" | "cl
   return { type: "hearing", stt_run_id: RUN, utterance: 0, rms_dbfs: rms, noise_dbfs: rms - snr, snr_db: snr, clipping_pct: 0, speech_ratio: 0.9, speech_ms: 1100, confidence: null, quality, distance, reason };
 }
 
-/** The fixture relay: what the booth sent as text, and, after a few frames, a final and the verdict. */
-export async function relay(page: Page, text: string, heard: object): Promise<string[]> {
+/**
+ * The fixture relay: what the booth sent as text, and, after a few frames, a final and the verdict.
+ * `echo`: a later final, at that frame, of words the microphone picked up from the booth's own speaker.
+ */
+export async function relay(page: Page, text: string, heard: object, echo?: { frame: number; text: string }): Promise<string[]> {
   const control: string[] = [];
   await page.routeWebSocket(/\/api\/v1\/sessions\/[^/]+\/stt$/, (ws: WebSocketRoute) => {
     let frames = 0;
@@ -61,6 +64,7 @@ export async function relay(page: Page, text: string, heard: object): Promise<st
         ws.send(JSON.stringify({ type: "final", text, words: [], stt_run_id: RUN }));
         ws.send(JSON.stringify(heard));
       }
+      if (echo && frames === echo.frame) ws.send(JSON.stringify({ type: "final", text: echo.text, words: [], stt_run_id: RUN }));
     });
   });
   return control;
