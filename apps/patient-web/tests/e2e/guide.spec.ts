@@ -116,7 +116,7 @@ test("'A− | A+': küçült is disabled at the default, büyüt at the maximum;
   await expect(page.locator(".pw-shell")).not.toHaveAttribute("data-text", "large");
 });
 
-test("P7 composer: [+] [field] [mic]; '+' holds text size, read aloud and skip; header keeps 'Görevli çağır'; RTL mirrors", async ({ page }) => {
+test("P7 composer: [+] [field] [mic]; '+' holds text size, read aloud and skip; no staff-call button in the header; RTL mirrors", async ({ page }) => {
   const api = new FixtureApi({ resumeAt: "question_2" });
   await api.install(page);
   // Read aloud is offered only with the AI / abroad consent (owner decision, G14).
@@ -126,7 +126,7 @@ test("P7 composer: [+] [field] [mic]; '+' holds text size, read aloud and skip; 
   await page.goto("/");
   await expect(said(page, "Bugün kaç miligram aspirin aldınız?")).toBeVisible();
   const header = page.locator("header");
-  await expect(header.getByRole("button", { name: "Görevli çağır" })).toBeVisible();
+  await expect(header.getByRole("button", { name: /görevli/i })).toHaveCount(0);
   await expect(header.getByRole("button", { name: "Yazıyı büyüt" })).toHaveCount(0);
   const plus = page.getByRole("button", { name: "Diğer seçenekler" });
   const field = composer(page);

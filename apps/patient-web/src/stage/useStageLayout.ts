@@ -87,7 +87,10 @@ export function useStageLayout(character: "host" | "colleague", key: string): Re
         const under = crossesHer(rest, s0.left, s0.right);
         let below = H - 12;
         for (const c of sheetBox ? [...covers, sheetBox] : covers) if (c.left < s0.right && c.right > s0.left && c.top > s0.top) below = Math.min(below, c.top);
-        el.style.setProperty("--cap", `${captionRoom(s0.top, below, under && !away ? anchors : null)}px`);
+        // The patient's echoed answer stands above her words, in the same region (walkthrough item 10).
+        const echo = say.querySelector<HTMLElement>(".sg-echo");
+        const echoH = echo ? echo.offsetHeight + parseFloat(getComputedStyle(echo).marginBottom || "0") : 0;
+        el.style.setProperty("--cap", `${captionRoom(s0.top + echoH, below, under && !away ? anchors : null)}px`);
         const s1 = box(say);
         if (under && s1.bottom > s1.top) ceiling = Math.max(ceiling, s1.bottom + 8);
       }

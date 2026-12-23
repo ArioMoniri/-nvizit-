@@ -851,7 +851,8 @@ appointment service sends the numeric id, map that field to `appointments[].depa
 onvizitctl acceptance --identities /root/acceptance-ids.json
 ```
 
-One pass/fail table: every health check, both panels and the admin sign-in, one scripted interview per entry
+One pass/fail table: every health check, both panels and the admin sign-in, the booth bundle (`booth bundle: no staff
+call` fails if any file the booth serves still names the removed "Görevli çağır"), one scripted interview per entry
 of the file through the booth (T.C. → appointment → consent → complaint → every question → story approved →
 done; use one identity per department, three for go-live), and the admin panel's checks of each written row
 (form JSON against its field map, page, red, story, ICD block, revision history). The file stays outside the

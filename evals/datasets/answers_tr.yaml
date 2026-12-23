@@ -1,7 +1,7 @@
 # AUTHORED EVALUATION FIXTURE — written by hand for evaluation, not patient data, not shipped.
 # Short replies to one scripted question (items of content/packs/common.yaml, department dahiliye).
 # `expected` is an answer (`values` with `confidence`), a meta `intent`
-# (why_asked | not_understood | repeat | call_staff | stop | off_topic), or both: a clear yes/no said with
+# (why_asked | not_understood | repeat | stop | off_topic), or both: a clear yes/no said with
 # "why are you asking?" ("yok. ne alakası var") keeps the answer (checked) and the intent. An intent
 # phrase alone is never an answer. `department` (default dahiliye) names the pack whose item is asked.
 # `layer: rules` cases must be read by the deterministic reader (onvizit_protocols.understand) with the
@@ -63,8 +63,6 @@ cases:
   - {id: in-11, item_id: onset_unit, text: "?", layer: rules, expected: {intent: not_understood}}
   - {id: in-12, item_id: severity, text: "tekrar eder misiniz", layer: rules, expected: {intent: repeat}}
   - {id: in-13, item_id: severity, text: "bir daha soyler misiniz", layer: rules, tags: [ascii], expected: {intent: repeat}}
-  - {id: in-14, item_id: severity, text: "gorevli", layer: rules, tags: [ascii], expected: {intent: call_staff}}
-  - {id: in-15, item_id: severity, text: "yardım istiyorum", layer: rules, expected: {intent: call_staff}}
   - {id: in-16, item_id: severity, text: "yoruldum", layer: rules, expected: {intent: stop}}
   - {id: in-17, item_id: severity, text: "bitirmek istiyorum", layer: rules, expected: {intent: stop}}
   - {id: in-18, item_id: allergies, language: ru, text: "зачем вы спрашиваете", layer: rules, expected: {intent: why_asked}}
@@ -77,7 +75,6 @@ cases:
      expected: {intent: off_topic}}
   - {id: md-05, item_id: severity, text: "kızım nerede kaldı acaba", layer: model, tags: [off_topic],
      expected: {intent: off_topic}}
-  - {id: md-06, item_id: allergies, text: "biri gelip baksın lütfen", layer: model, expected: {intent: call_staff}}
   - {id: md-07, item_id: onset, text: "sesiniz gelmedi bir daha", layer: model, expected: {intent: repeat}}
   - {id: md-08, item_id: severity, text: "daha fazla soru istemiyorum", layer: model, expected: {intent: stop}}
   # --- live simulation 2026-12-11 (sim-review C4, C6, M3, M5): every quoted reply

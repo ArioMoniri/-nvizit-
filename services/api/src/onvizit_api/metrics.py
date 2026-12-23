@@ -25,7 +25,6 @@ SESSIONS_STARTED = Counter("onvizit_api_sessions_started", "Booth sessions start
 ANSWERS = Counter("onvizit_api_answers", "Answers recorded", ["mode", "skipped"])
 RED_TRIGGERS = Counter("onvizit_api_red_triggers", "Sessions that moved to the RED screen", ["department"])
 FINISH_EARLY = Counter("onvizit_api_finish_early", "Finish-early requests")
-STAFF_CALLS = Counter("onvizit_api_staff_calls", "Patient calls for a staff member", ["outcome"])
 RED_CORE = Counter(
     "onvizit_api_red_core", "RED core questions after a RED: started and how they ended early", ["outcome"]
 )

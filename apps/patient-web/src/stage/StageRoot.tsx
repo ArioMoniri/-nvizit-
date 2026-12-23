@@ -95,17 +95,15 @@ export function StageRoot({
 /** The host's line with its words lit in time with her voice (spoken words in ink, coming words in grey). */
 export function Words({ text, lit, className }: { text: string; lit: number; className: string }) {
   const words = text.split(/\s+/).filter(Boolean);
+  // One copy of the sentence (walkthrough item 11): the words themselves, read whole by a screen reader
+  // (plain spans, no hidden duplicate); lighting a word only changes its class, so nothing is announced again.
   return (
-    <>
-      {/* Screen readers get the sentence whole, once; the lit words are a visual read-along. */}
-      <span className="sg-sr">{text}</span>
-      <span className={className} aria-hidden="true">
-        {words.map((w, i) => (
-          <span key={i}>
-            <span className={i < lit ? "sg-w is-on" : "sg-w"}>{w}</span>{" "}
-          </span>
-        ))}
-      </span>
-    </>
+    <span className={className || undefined}>
+      {words.map((w, i) => (
+        <span key={i} className={i < lit ? "sg-w is-on" : "sg-w"}>
+          {i ? ` ${w}` : w}
+        </span>
+      ))}
+    </span>
   );
 }
