@@ -278,6 +278,11 @@ def test_media_pack_install_rerun_and_import_without_reinstall(
 
     again = install(tree, "--media", str(pack), manager="none")
     assert again.returncode == 0 and "media: unchanged" in again.stdout, (again.stdout + again.stderr)[-4000:]
+    # No pack given (a kit made with move-kit.sh --no-media): the installed one is kept, and said so.
+    kept = install(tree, manager="none")
+    assert kept.returncode == 0, (kept.stdout + kept.stderr)[-4000:]
+    assert f"no media pack given: kept the installed one ({sha[:12]}" in kept.stdout
+    assert "2 clips" in pod.ctl("media", "status").stdout
 
     # Without the bundle: onvizitctl alone; a changed pack is refused and the media in place stays.
     assert "media: unchanged" in pod.ctl("media", "import", str(pack)).stdout
