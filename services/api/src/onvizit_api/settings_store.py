@@ -42,10 +42,10 @@ def unknown_key() -> SafeError:
     return SafeError("unknown_key", "Böyle bir ayar yok.", status_code=404)
 
 
-def out_of_bounds() -> SafeError:
-    return SafeError(
-        "out_of_bounds", "Değer bu ayarın sınırları dışında. Önceki değer korundu.", status_code=422
-    )
+def out_of_bounds(why: str = "") -> SafeError:
+    """422 with the old value kept; ``why`` (a voice of the other sex) goes before the standard words."""
+    words = "Değer bu ayarın sınırları dışında. Önceki değer korundu."
+    return SafeError("out_of_bounds", f"{why} Önceki değer korundu." if why else words, status_code=422)
 
 
 def version_conflict() -> SafeError:
@@ -114,7 +114,7 @@ async def put(
         reg.validate(key, value, current=current.values)
         reg.check_server_folder(key, value, backups_dir=backups_dir)
     except reg.SettingRefused as refused:
-        raise out_of_bounds() from refused
+        raise out_of_bounds(refused.message_tr) from refused
     old = current.values[key]
     if old == value and type(old) is type(value):
         return current
