@@ -1177,8 +1177,8 @@ describe("KioskErrorsScreen (booth errors under their reference codes)", () => {
     expect(ids.indexOf("kiosk-hatalari")).toBe(ids.indexOf("baglantilar") + 1);
     for (const role of ["records_viewer", "auditor", "platform_operator"]) expect(pagesFor([role]).map((p) => p.id)).toContain("kiosk-hatalari");
     renderInShell(<p>ekran</p>, {}, { "GET /kiosk-errors/summary": json({ day: "2026-12-23", today: 4, by_class: {}, last_24h: 5, latest_at: null, kiosks_limited_now: 1 }) });
-    const link = await screen.findByRole("link", { name: /Kiosk hataları/ });
-    await waitFor(() => expect(within(link).getByRole("status", { name: "Bugün 4 kiosk hatası" }).textContent).toBe("4"));
+    await waitFor(() => expect(screen.getByRole("link", { name: /^Kiosk hataları\s*Bugün 4 kiosk hatası$/ })).toBeTruthy());
+    expect(document.querySelector(".onp-nav-badge [aria-hidden]")?.textContent).toBe("4");
   });
 
   it("searches by code, filters by class, kiosk and window, and the operator resets one kiosk's limit", async () => {

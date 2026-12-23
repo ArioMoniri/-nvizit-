@@ -236,8 +236,9 @@ export function KioskErrorBadge() {
   }, []);
   if (n <= 0) return null;
   return (
-    <span className="onp-nav-badge" role="status" aria-label={t("nav.kioskErrors.badge", { n })}>
-      {n > 99 ? "99+" : n}
+    <span className="onp-nav-badge" data-count={n}>
+      <span aria-hidden="true">{n > 99 ? "99+" : n}</span>
+      <span className="ops-visually-hidden">{t("nav.kioskErrors.badge", { n })}</span>
     </span>
   );
 }
