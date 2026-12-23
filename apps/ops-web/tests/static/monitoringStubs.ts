@@ -66,12 +66,22 @@ export function seriesDoc(url: URL) {
   return { metric, kind: spec.kind, unit: spec.unit, from: new Date(from).toISOString(), to: new Date(to).toISOString(), step, bucket_s: 60, series: lines };
 }
 
-const row = { last_success_at: "2026-12-22T09:00:00Z", last_error_at: null, last_error_code: null, calls_1h: 120, calls_24h: 2400, error_rate_1h: 0, error_rate_24h: 0.002, recent: [] };
+/**
+ * Times are relative to the moment the tests run, never fixed dates: the panel shows the last 24 hours, so a
+ * fixed date falls out of the window a day later and the tests fail by the calendar.
+ */
+const NOW = Date.now();
+/** The time `s` seconds before the run started (negative: after it), as the API writes it. */
+export const ago = (s: number) => new Date(NOW - s * 1000).toISOString().replace(/\.\d{3}Z$/, "Z");
+/** When the appointment service last failed (503): three minutes before the run. */
+export const APPOINTMENTS_ERROR_AT = ago(180);
+
+const row = { last_success_at: ago(60), last_error_at: null, last_error_code: null, calls_1h: 120, calls_24h: 2400, error_rate_1h: 0, error_rate_24h: 0.002, recent: [] };
 export const TELEMETRY = {
   inference_reachable: true,
   endpoints: [
     { ...row, service: "api", endpoint: "api", state: "up", p50_ms: 38, p95_ms: 240 },
-    { ...row, service: "api", endpoint: "appointments", state: "down", last_error_code: "503", last_error_at: "2026-12-22T08:58:00Z", p50_ms: 120, p95_ms: 640, error_rate_1h: 0.08 },
+    { ...row, service: "api", endpoint: "appointments", state: "down", last_error_code: "503", last_error_at: APPOINTMENTS_ERROR_AT, p50_ms: 120, p95_ms: 640, error_rate_1h: 0.08 },
     { ...row, service: "api", endpoint: "database", state: "up", p50_ms: 2, p95_ms: 9 },
     { ...row, service: "inference", endpoint: "model", state: "up", p50_ms: 1300, p95_ms: 4100 },
     { ...row, service: "inference", endpoint: "stt", state: "up", p50_ms: 420, p95_ms: 980 },
@@ -83,15 +93,15 @@ export function callsDoc(url: URL) {
   const endpoint = url.searchParams.get("endpoint");
   const status = url.searchParams.get("status");
   const all = [
-    { id: 9, at: "2026-12-22T08:59:30Z", service: "api", endpoint: "appointments", method: "POST", route: "POST /api/appointments/lookup", query: "tarih=…", status: "503", ok: false, ms: 640, bytes: 96, retries: 1, caller: "lookup", error_code: "upstream_unavailable", error_shape: { error: { code: "text", message: "text" } }, request_shape: { tc: "text", date: "text" } },
-    { id: 8, at: "2026-12-22T08:59:00Z", service: "inference", endpoint: "model", method: "POST", route: "POST /v1/responses", query: null, status: "200", ok: true, ms: 1320, bytes: 2210, retries: 0, caller: "extraction", error_code: null, error_shape: null, request_shape: { model: "text", input: "text", max_output_tokens: "number" } },
-    { id: 7, at: "2026-12-22T08:58:40Z", service: "inference", endpoint: "stt", method: "POST", route: "POST /v1/audio/transcriptions", query: "language=…", status: "200", ok: true, ms: 410, bytes: 180, retries: 0, caller: "stt", error_code: null, error_shape: null, request_shape: null },
-    { id: 6, at: "2026-12-22T08:58:10Z", service: "api", endpoint: "api", method: "POST", route: "POST /sessions/{session_id}/answers", query: null, status: "200", ok: true, ms: 280, bytes: 3120, retries: 0, caller: "answers", error_code: null, error_shape: null, request_shape: { item_id: "text", value: "text", mode: "text" } },
+    { id: 9, at: ago(90), service: "api", endpoint: "appointments", method: "POST", route: "POST /api/appointments/lookup", query: "tarih=…", status: "503", ok: false, ms: 640, bytes: 96, retries: 1, caller: "lookup", error_code: "upstream_unavailable", error_shape: { error: { code: "text", message: "text" } }, request_shape: { tc: "text", date: "text" } },
+    { id: 8, at: ago(120), service: "inference", endpoint: "model", method: "POST", route: "POST /v1/responses", query: null, status: "200", ok: true, ms: 1320, bytes: 2210, retries: 0, caller: "extraction", error_code: null, error_shape: null, request_shape: { model: "text", input: "text", max_output_tokens: "number" } },
+    { id: 7, at: ago(140), service: "inference", endpoint: "stt", method: "POST", route: "POST /v1/audio/transcriptions", query: "language=…", status: "200", ok: true, ms: 410, bytes: 180, retries: 0, caller: "stt", error_code: null, error_shape: null, request_shape: null },
+    { id: 6, at: ago(170), service: "api", endpoint: "api", method: "POST", route: "POST /sessions/{session_id}/answers", query: null, status: "200", ok: true, ms: 280, bytes: 3120, retries: 0, caller: "answers", error_code: null, error_shape: null, request_shape: { item_id: "text", value: "text", mode: "text" } },
   ];
   const limit = Number(url.searchParams.get("limit") ?? 100);
   const calls = all.filter((c) => (!endpoint || c.endpoint === endpoint) && (!status || (status === "error" ? !c.ok : status === "ok" ? c.ok : c.status.startsWith(status[0]!))));
-  const from = Date.parse(url.searchParams.get("from") ?? "2026-12-21T09:00:00Z");
-  const to = Date.parse(url.searchParams.get("to") ?? "2026-12-22T09:00:00Z");
+  const from = Date.parse(url.searchParams.get("from") ?? ago(60 + 86_400));
+  const to = Date.parse(url.searchParams.get("to") ?? ago(60));
   const step = 900;
   const points = [];
   for (let t = Math.floor(from / 1000 / step) * step, i = 0; t <= to / 1000; t += step, i++)
@@ -224,7 +234,7 @@ export async function catalogueRoutes(page: Page): Promise<string[]> {
     if (path === "alerts") return answer(route, { counts: { drafts: 2, check_failures: 0, outdated_clips: 1, signed_since_kit: 0, deactivated: 0, unrouted: 0 }, drafts: [], check_failures: [], outdated_clips: [], signed_since_kit: [], deactivated: [], unrouted: [] });
     if (path === "media/missing") return answer(route, { total: 12, credits_per_line: 18.48, credits: 221.76, lines: 12, departments: [{ department: "kardiyoloji", missing: 12 }] });
     if (path === "media/quote") {
-      return answer(route, { kind: "voice", provider: "cloud", paid: true, item_count: 2, characters: 58, credits: null, cap: { limit: 5000, used: 0, remaining: 5000 }, within_cap: true, confirm_token: "onay-kodu-".padEnd(43, "x"), expires_at: "2026-12-22T10:10:00Z" });
+      return answer(route, { kind: "voice", provider: "cloud", paid: true, item_count: 2, characters: 58, credits: null, cap: { limit: 5000, used: 0, remaining: 5000 }, within_cap: true, confirm_token: "onay-kodu-".padEnd(43, "x"), expires_at: ago(-600) });
     }
     const m = /^departments\/([a-z_]+)\/questions$/.exec(path);
     if (m) {
