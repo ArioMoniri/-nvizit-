@@ -694,6 +694,22 @@ copy the SHA-256 shown on *Bağlantılar* (or in `onvizitctl health`) into *Ayar
 every setting). Then only that key is accepted past expiry; the host name and the chain to a trusted root
 are still checked. A valid certificate is used as always. Clear the pin once the new certificate is in.
 
+### Retention rounds
+
+The API deletes research records past `research.retention_days` (every 6 hours) and conversation traces and
+line reports past `traces.retention_days` (hourly); the speech service deletes session clips past
+`ONVIZIT_SESSION_CLIP_RETENTION_DAYS` (hourly). Each round leaves its last run in `var/run/jobs/<job>.json`
+(times, outcome, counts and an error class name only), and `onvizitctl health` has one advisory check per
+round: `retention.research`, `retention.traces`, `retention.session_clips`. `ok ran` gives the last run
+without an error (`last_ok_at`, `hours_since`, what it deleted); `warn overdue` means no good run within the
+round's period plus one hour; `warn last_round_failed` means the latest round failed after an earlier good
+one; `fail never_ran` / `fail never_succeeded` means there is no good run at all (the service is down, or the
+folder cannot be written); `skipped not_scheduled` is a round this installation does not run (the research
+round without the pre-visit flow). The checks never change the exit code. The admin panel shows the same as
+pod alerts and lists every round's last run under *Bağlantılar* → *Sunucu durumu* → *Saklama süresi işleri*.
+Look in `var/log/api.log` (`research_retention_round_failed`, `trace_retention_round_failed`) or
+`var/log/inference.log` (`session_clip_purge_failed`) for the cause.
+
 ## What the bundle holds
 
 | Part | Notes |
