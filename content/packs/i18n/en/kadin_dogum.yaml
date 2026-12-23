@@ -6,10 +6,16 @@
 # signed items with the signed RED script, and precedence rows, only; no translated text changed.
 # Re-pinned to pack revision 35 (owner decision 158, 2026-12-23): the Turkish pack's three pre-eclampsia RED
 # rules also read a "Bilmiyorum" to the week question, only; no translated text changed.
+# Re-pinned to pack revision 33 (decisions 151 and 152, 2026-12-22): the `told`/`told_proxy` lines (decision 152)
+# and any new item of this revision, signed by the owner in the clinician role on 2026-12-23 (decision 160) on the
+# AI-draft basis of decision 144 (AI translation, to be reviewed by a native speaker); no other translated text changed.
+# Revision 33 also adds the red-flag audit's must-add items here (owner decision 155), signed in decision 160 on the
+# same AI-draft basis.
+# Re-pinned to the combined pack on the hospital line (revisions 33, 34 and 35); no translated text changed.
 translation_version: 1
 pack_id: kadin_dogum
 language: en
-source_sha256: 03d6932001c6db09a52dc8d7758f8ffc278c3eb38d064653b80c727afacee8f3
+source_sha256: 340aa4de11c141e55b8ff89187ac1c89a59f60afe9870326183a7710e97101a4
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-14"}
 department_name: Obstetrics and Gynaecology
@@ -23,15 +29,27 @@ items:
   preg_vaginal_bleeding:
     label: Vaginal bleeding in pregnancy
     text: Do you have any bleeding from the vagina right now?
+    told: "You said you are bleeding from your vagina right now. Is that right?"
+    told_proxy: "You said the patient is bleeding from the vagina right now. Is that right?"
   preg_severe_abdominal_pain:
     label: Severe tummy pain in pregnancy
     text: Do you have very strong pain in your tummy?
   preg_reduced_movements:
     label: Baby moving less
     text: Is your baby moving clearly less than usual?
+    told: "You said your baby is moving clearly less than usual. Is that right?"
+    told_proxy: "You said the patient's baby is moving clearly less than usual. Is that right?"
     help: If you cannot feel your baby move yet, you can answer I don't know.
   preg_fluid_leak:
     label: Fluid leaking in pregnancy
     text: Is a watery fluid coming from your vagina?
+    told: "You said a watery fluid is coming from your vagina. Is that right?"
+    told_proxy: "You said a watery fluid is coming from the patient's vagina. Is that right?"
+  shoulder_tip_pain:
+    label: "Shoulder-tip pain with tummy pain"
+    text: "With your tummy pain, do you also have pain at the tip of your shoulder?"
+    proxy: "With the patient's tummy pain, do they also have pain at the tip of the shoulder?"
+    told: "You said that with your tummy pain you also have pain at the tip of your shoulder. Is that right?"
+    told_proxy: "You said that with the patient's tummy pain they also have pain at the tip of the shoulder. Is that right?"
 red_scripts:
   s_red_kadin_dogum: A staff member has been informed. Someone will come to you straight away. Please sit and rest in the meantime.

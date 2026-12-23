@@ -46,7 +46,7 @@ def test_signoff_records_revision_11(repo: PackRegistry) -> None:
         r"^\| 11 \| .*`Vivax Teknoloji`, 2026-12-12, on the clinical owner's explicit instruction", text, re.M
     )
     assert re.search(
-        r"\*\*Signed \(revision (1[1-9]|2[0-589]|30|34|35)\)\.\*\*", text
+        r"\*\*Signed \(revision (1[1-9]|2[0-589]|3[0-9])\)\.\*\*", text
     )  # revisions 12 to 14 signed on top of it
     section = text[
         text.index("## Lexicons, decision tables, DDx weights, staff text and UI strings — revision 11") :
@@ -97,15 +97,17 @@ def test_c12_core_tiers(repo: PackRegistry) -> None:
     pack = repo.pack("dahiliye")
     for item in ("onset_days_count", "pregnancy_confirmed"):
         assert pack.items[item].tier == "T1", item
-    for item in ("pain_frequency", "pain_qualities", "alcohol_use", "high_cholesterol"):
+    for item in ("pain_frequency", "pain_qualities", "high_cholesterol"):
         assert pack.items[item].tier == "T2", item
+    # Pack revision 32 (decision 140, P2; test_signoff_r32): alcohol use is asked of every adult.
+    assert pack.items["alcohol_use"].tier == "T1"
     assert repo.pack("noroloji").items["dizziness"].tier == "T2"
 
 
 #: "Shorten the core" (coordinator relay of the owner decision, 2026-12-12): examination-page fields the
 #: doctor or nurse fills at the visit, never asked by the booth.
 DOCTOR_COMPLETES = (
-    "fall_risk",
+    # "fall_risk": asked of every adult since pack revision 32 (decision 140, P3; test_signoff_r32).
     "height_cm",
     "weight_kg",
     "blood_group",
@@ -127,7 +129,8 @@ def test_doctor_completes_fields_are_never_asked(repo: PackRegistry) -> None:
             if item_id in pack.items:
                 assert pack.items[item_id].doctor_completes, (dept.code, item_id)
         if "smoking" in pack.items:
-            assert bool(pack.items["smoking"].doctor_completes) is (dept.code not in SMOKING_ASKED), dept.code
+            # Pack revision 32 (decision 140, P1): asked of every adult, not only in SMOKING_ASKED.
+            assert not pack.items["smoking"].doctor_completes, dept.code
 
 
 def test_complaint_discriminators_are_optional(repo: PackRegistry) -> None:
@@ -500,8 +503,8 @@ def test_settled_once_the_differential_is_separated(engine: SessionEngine) -> No
     ]:
         log.answer(item, value)
     state = engine.replay(log.events)
-    # Pack revision 17 (item 2): with leg swelling required (T1) the 25-question budget is taken by the
-    # required questions here, so no optional question is left for the stop to settle (before revision 17:
-    # optional questions eligible and settled).
-    assert not any(pack.items[i].tier == "T2" for i in state.eligible)
-    assert not ddx.settled(model, pack, state)
+    # Pack revision 17 (item 2) took the 25-question budget with leg swelling (T1); pack revision 32 (decision
+    # 141) moved smoking, asked here, outside the budget, so the room is back: optional questions are eligible
+    # and the adaptive stop settles them, as before revision 17.
+    assert any(pack.items[i].tier == "T2" for i in state.eligible)
+    assert ddx.settled(model, pack, state)

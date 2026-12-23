@@ -30,10 +30,24 @@
 # signed red flag `coughing_blood` and its RED rule `r_coughing_blood` moved here from gogus_hastaliklari (module
 # `cough_red_flags`, opened by no common trigger; script `s_red_cough`, the signed RED script text). No new
 # patient-facing wording.
+# Pack revision 31 (clinical owner approval of 2026-12-22, decision 134, docs/review/signoff-r31.md; clinician role): reader
+# words of `alcohol_use` "hiç" (R6) and `severity_verbal` "çok" (R10); the allergy question's own reason (M4, `why_tr`);
+# the sister, brother and children counts optional (D6: T2, still asked last, in the family block).
+# Pack revision 32 (owner decisions 140 and 141, 2026-12-22, clinician role; docs/review/signoff-r31-forms.md P1 to
+# P3): smoking and the fall-risk question asked again (no longer `doctor_completes`), alcohol use T1, the three
+# asked at the end and outside the question limit (`ol_habits_fall_risk`). No new wording.
+# Pack revision 33 (signed, owner decision 160; owner decisions 151 and 152, 2026-12-22): the family block
+# (siblings, children, family history) is `doctor_completes` here and asked only in the departments that need it
+# (each department's `tier_overrides`; signed wording unchanged); the told red flags of this pack get a confirmation
+# wording (`text_told_tr`, `text_told_proxy_tr`, decision 152), signed in decision 160.
+# Pack revision 38 (signed, owner decision 201, 2026-12-23, clinician role; docs/review/signoff-r38.md): revisions 31 and 33 reconciled.
+# The family block follows revision 33 (decision 151: `doctor_completes` here, asked only where a department's
+# `tier_overrides` asks it); revision 31's D6 tier (T2) is kept on the sister, brother and children counts, which
+# only matters where a department asks them without naming a tier. No wording changed.
 dsl_version: 2
 kind: common
 pack_id: common
-version: "0.1.15"
+version: "0.1.18"
 sections:
   - {id: complaint, title_tr: "Şikâyetiniz"}
   - {id: pain, title_tr: "Ağrınız"}
@@ -121,7 +135,8 @@ items:
       # aliases_tr: reader synonyms only, never shown or spoken.
       - {code: az, text_tr: "Az", aliases_tr: ["biraz", "hafif", "çok değil"]}
       - {code: orta, text_tr: "Orta", aliases_tr: ["orta derecede", "idare eder"]}
-      - {code: cok, text_tr: "Çok", aliases_tr: ["epey", "çok fazla", "fena", "dayanılmaz"]}
+      # Pack revision 31 (sign-off item R10, decision 134): "çok şiddetli", "şiddetli", "kıvranıyorum", "çok kötü".
+      - {code: cok, text_tr: "Çok", aliases_tr: ["epey", "çok fazla", "fena", "dayanılmaz", "çok şiddetli", "şiddetli", "kıvranıyorum", "çok kötü"]}
   # Revision 9 (round-4 C1): never asked; filled only when the severity reply itself states a peak.
   # Record only: y_high_severity does not read it.
   - id: severity_peak
@@ -189,6 +204,8 @@ items:
     # Pack revision 19 (sign-off item 7): the wording for a relative who types; pack revision 20 (sign-off
     # item 7): shown in a relative's session.
     text_proxy_tr: "Hastanın herhangi bir ilaca, yiyeceğe ya da başka bir şeye alerjisi var mı?"
+    # Pack revision 31 (sign-off item M4, decision 134): its own reason (it sits in the medicines section).
+    why_tr: "Size zarar verebilecek bir ilacın ya da yiyeceğin verilmemesi için soruyoruz."
   - id: allergy_list
     kind: free_text
     tier: T1
@@ -271,6 +288,9 @@ items:
     section: warning_signs
     label_tr: "Yüzde, dudakta veya dilde ani şişlik"
     text_tr: "Yüzünüzde, dudaklarınızda ya da dilinizde aniden başlayan bir şişlik var mı?"
+    # Pack revision 33 (owner decision 152, signed in decision 160): the confirmation of a told "yes".
+    text_told_tr: "Yüzünüzde, dudaklarınızda ya da dilinizde aniden başlayan bir şişlik olduğunu söylediniz. Doğru anladım mı?"
+    text_told_proxy_tr: "Hastanın yüzünde, dudaklarında ya da dilinde aniden başlayan bir şişlik olduğunu söylediniz. Doğru anladım mı?"
   - id: breathless_at_rest
     kind: yes_no
     tier: T0
@@ -279,6 +299,9 @@ items:
     section: warning_signs
     label_tr: "Dinlenirken ağır nefes darlığı"
     text_tr: "Şu anda otururken bile nefes almakta çok zorlanıyor musunuz?"
+    # Pack revision 33 (owner decision 152, signed in decision 160): the confirmation of a told "yes".
+    text_told_tr: "Şu anda otururken bile nefes almakta çok zorlandığınızı söylediniz. Doğru anladım mı?"
+    text_told_proxy_tr: "Hastanın şu anda otururken bile nefes almakta çok zorlandığını söylediniz. Doğru anladım mı?"
   # Pack revision 30 (sign-off item A2, decision 131): moved from gogus_hastaliklari, same id, label, wording,
   # tier and flag.
   - id: coughing_blood
@@ -289,6 +312,9 @@ items:
     section: warning_signs
     label_tr: "Öksürükle kan gelmesi"
     text_tr: "Öksürürken ağzınızdan kan geldi mi?"
+    # Pack revision 33 (owner decision 152, signed in decision 160): the confirmation of a told "yes".
+    text_told_tr: "Öksürürken ağzınızdan kan geldiğini söylediniz. Doğru anladım mı?"
+    text_told_proxy_tr: "Hastanın öksürürken ağzından kan geldiğini söylediniz. Doğru anladım mı?"
   # Pack revision 16 (sign-off item 15, sim review r18 M7): after an allergy-group clash, whether the
   # medicine has caused a reaction; not a red flag (the current-reaction red flags above are), a yes is a
   # staff priority (`y_allergy_drug_reaction`).
@@ -309,6 +335,9 @@ items:
     section: warning_signs
     label_tr: "Durmayan kanama"
     text_tr: "Şu anda vücudunuzun herhangi bir yerinde durmayan bir kanama var mı?"
+    # Pack revision 33 (owner decision 152, signed in decision 160): the confirmation of a told "yes".
+    text_told_tr: "Şu anda vücudunuzun bir yerinde durmayan bir kanama olduğunu söylediniz. Doğru anladım mı?"
+    text_told_proxy_tr: "Şu anda hastanın vücudunun bir yerinde durmayan bir kanama olduğunu söylediniz. Doğru anladım mı?"
     # Pack revision 15: owner-approved wording 2026-12-14 (the question is no longer asked of everyone).
     why_tr: "Anlattıklarınız kanama riskini artırabileceği için soruyoruz, acil bir durumu kaçırmamak için."
   # Never asked: filled only from the patient's own words in the onset answer ("6 gündür").
@@ -487,7 +516,11 @@ items:
   # reads them. Story: Soygeçmiş.
   - id: siblings_sisters
     kind: number
-    tier: T1
+    # Pack revision 31 (sign-off item D6, decision 134): optional (was T1), still last in `ol_family_block`.
+    # Pack revision 33 (owner decision 151, signed in decision 160): family history (soygeçmiş), asked only in the
+    # departments that need it (their `tier_overrides`); elsewhere "Doktor tamamlar". Pack revision 38 (signed, decision 201): both.
+    tier: T2
+    doctor_completes: true
     section: history
     label_tr: "Kız kardeş sayısı"
     text_tr: "Kaç kız kardeşiniz var?"
@@ -498,7 +531,11 @@ items:
     max: 20
   - id: siblings_brothers
     kind: number
-    tier: T1
+    # Pack revision 31 (sign-off item D6, decision 134): optional (was T1), still last in `ol_family_block`.
+    # Pack revision 33 (owner decision 151, signed in decision 160): family history (soygeçmiş), asked only in the
+    # departments that need it (their `tier_overrides`); elsewhere "Doktor tamamlar". Pack revision 38 (signed, decision 201): both.
+    tier: T2
+    doctor_completes: true
     section: history
     label_tr: "Erkek kardeş sayısı"
     text_tr: "Kaç erkek kardeşiniz var?"
@@ -511,7 +548,11 @@ items:
   # are children.
   - id: children_any
     kind: yes_no
-    tier: T1
+    # Pack revision 31 (sign-off item D6, decision 134): optional (was T1), still last in `ol_family_block`.
+    # Pack revision 33 (owner decision 151, signed in decision 160): family history (soygeçmiş), asked only in the
+    # departments that need it (their `tier_overrides`); elsewhere "Doktor tamamlar". Pack revision 38 (signed, decision 201): both.
+    tier: T2
+    doctor_completes: true
     module: children_core
     section: history
     label_tr: "Çocuk sahibi"
@@ -521,6 +562,9 @@ items:
   - id: children_daughters
     kind: number
     tier: T1
+    # Pack revision 33 (owner decision 151, signed in decision 160): family history (soygeçmiş), asked only in the
+    # departments that need it (their `tier_overrides`); elsewhere "Doktor tamamlar".
+    doctor_completes: true
     module: children_detail
     section: history
     label_tr: "Kız çocuk sayısı"
@@ -532,6 +576,9 @@ items:
   - id: children_sons
     kind: number
     tier: T1
+    # Pack revision 33 (owner decision 151, signed in decision 160): family history (soygeçmiş), asked only in the
+    # departments that need it (their `tier_overrides`); elsewhere "Doktor tamamlar".
+    doctor_completes: true
     module: children_detail
     section: history
     label_tr: "Erkek çocuk sayısı"
@@ -545,6 +592,9 @@ items:
   - id: children_health
     kind: yes_no
     tier: T1
+    # Pack revision 33 (owner decision 151, signed in decision 160): family history (soygeçmiş), asked only in the
+    # departments that need it (their `tier_overrides`); elsewhere "Doktor tamamlar".
+    doctor_completes: true
     module: children_detail
     section: history
     label_tr: "Çocuklarda süregen sağlık sorunu"
@@ -567,6 +617,9 @@ items:
   - id: children_health_list
     kind: free_text
     tier: T1
+    # Pack revision 33 (owner decision 151, signed in decision 160): family history (soygeçmiş), asked only in the
+    # departments that need it (their `tier_overrides`); elsewhere "Doktor tamamlar".
+    doctor_completes: true
     module: children_health_detail
     section: history
     label_tr: "Çocuklardaki sağlık sorunları"
@@ -579,6 +632,9 @@ items:
   - id: family_history
     kind: multi_choice
     tier: T1
+    # Pack revision 33 (owner decision 151, signed in decision 160): family history (soygeçmiş), asked only in the
+    # departments that need it (their `tier_overrides`); elsewhere "Doktor tamamlar".
+    doctor_completes: true
     section: history
     label_tr: "Ailede hastalık"
     text_tr: "Anne, baba ya da kardeşlerinizde bunlardan biri var mı? Birden fazlasını seçebilirsiniz."
@@ -607,6 +663,9 @@ items:
   - id: family_history_detail
     kind: free_text
     tier: T1
+    # Pack revision 33 (owner decision 151, signed in decision 160): family history (soygeçmiş), asked only in the
+    # departments that need it (their `tier_overrides`); elsewhere "Doktor tamamlar".
+    doctor_completes: true
     module: family_detail
     section: history
     label_tr: "Ailedeki hastalık (ayrıntı)"
@@ -617,8 +676,9 @@ items:
     kind: multi_choice
     # Revision 11 (ddx-depth C1): required, EHR 'Düşme riski var mı?'.
     # Revision 11, shorten the core (owner decision 2026-12-12): filled by the doctor or nurse at the visit, never asked.
+    # Pack revision 32 (owner decision 140, P3, docs/review/signoff-r31-forms.md): asked of every adult again, in
+    # its signed wording, so the form's fall-risk field (281008_LS) is filled.
     tier: T1
-    doctor_completes: true
     section: history
     label_tr: "Düşme riski"
     text_tr: "Bunlardan sizin için geçerli olan var mı? Birden fazlasını seçebilirsiniz."
@@ -768,8 +828,10 @@ items:
   - id: smoking
     kind: single_choice
     # Revision 11, shorten the core (owner decision 2026-12-12): filled by the doctor or nurse at the visit, never asked.
+    # Pack revision 32 (owner decision 140, P1: "these to be asked from all patients"): asked of every
+    # adult in every department, in its signed wording (kardiyoloji, gogus_hastaliklari and
+    # kalp_damar_cerrahisi already asked it).
     tier: T1
-    doctor_completes: true
     section: history
     label_tr: "Sigara"
     text_tr: "Sigara içiyor musunuz?"
@@ -900,14 +962,17 @@ items:
     why_tr: "Kolesterol, kalp ve damar sağlığınızı değerlendirmek için önemli bir bilgi, bu yüzden soruyoruz."
   - id: alcohol_use
     kind: single_choice
-    tier: T2
+    # Pack revision 32 (owner decision 140, P2): T2 to T1, so it is asked of every adult and never
+    # dropped by the time budget.
+    tier: T1
     section: history
     label_tr: "Alkol kullanımı"
     text_tr: "Alkol kullanıyor musunuz?"
     why_tr: "Bazı şikâyetleri doğru anlamak için herkese soruyoruz. Yanıtınızı yalnızca sağlık ekibi görür."
     options:
       # Pack revision 22 (sign-off item SC9, sim review r24 R2): "içmem" is never; with a quantifier it is not.
-      - {code: hic, text_tr: "Hiç kullanmıyorum", aliases_tr: ["içmem", "hiç içmem", "kullanmam", "hiç kullanmam"]}
+      # Pack revision 31 (sign-off item R6, decision 134): "yok", "hayır", "hiç", "kullanmıyorum", "içmiyorum".
+      - {code: hic, text_tr: "Hiç kullanmıyorum", aliases_tr: ["içmem", "hiç içmem", "kullanmam", "hiç kullanmam", "yok", "hayır", "hiç", "kullanmıyorum", "içmiyorum"]}
       - {code: ara_sira, text_tr: "Ara sıra", aliases_tr: ["pek içmem", "içmem pek", "pek de içmem", "fazla içmem", "çok içmem", "her gün içmem", "her zaman içmem", "sık içmem", "pek kullanmam", "fazla kullanmam", "çok kullanmam", "her gün kullanmam"]}
       - {code: haftada_birkac, text_tr: "Haftada birkaç kez"}
       - {code: her_gun, text_tr: "Her gün ya da hemen her gün"}
@@ -1116,6 +1181,11 @@ order_last:
     items: [high_cholesterol, hypertension, diabetes]
     when: {item: age_years, lt: {value: 40, signoff: {by: "Vivax Teknoloji", role: "clinician", at: "2026-12-14"}}}
     except_departments: [kardiyoloji, endokrinoloji, nefroloji]
+  # Pack revision 32 (owner decisions 140 and 141): smoking, alcohol and the fall-risk question at the end of the
+  # interview, outside the question limit (`frontier.HISTORY_BLOCK`), so no complaint question is pushed out.
+  - id: ol_habits_fall_risk
+    items: [smoking, alcohol_use, fall_risk]
+    when: {item: age_years, answered: true}
   # Pack revision 23 (sign-off items H1 to H8): the family block after every other question of the department
   # (an answered age is "always" on the pod, where age comes from the appointment).
   - id: ol_family_block

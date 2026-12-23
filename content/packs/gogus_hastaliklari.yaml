@@ -13,10 +13,12 @@
 # the YELLOW rule `y_red_flag_unknown` names the unanswered red flags to the staff ("Yanıtlanmadı: {yanitlar}").
 # Pack revision 30 (clinical owner approval of 2026-12-22, decision 131, sim review r30 T1; clinician role):
 # `coughing_blood` and `r_coughing_blood` moved to common (unchanged); still always asked here (`tier_overrides`).
+# Pack revision 33 (signed, owner decision 160; owner decision 155, 2026-12-22): the red-flag audit's must-add
+# items (new wording, rules and told-flag cues; reused signed items), signed as drafted on 2026-12-23.
 dsl_version: 2
 kind: department
 pack_id: gogus_hastaliklari
-version: "0.1.10"
+version: "0.1.11"
 department: {code: gogus_hastaliklari, name_tr: "Göğüs Hastalıkları"}
 includes: [common, ddx_chest_pain, ddx_headache, ddx_abdominal_pain]
 budget:
@@ -180,6 +182,18 @@ items:
       # Pack revision 15 (sign-off item 21).
       - {code: animals, text_tr: "Kedi, köpek, kuş ya da başka hayvan"}
       - {code: none, text_tr: "Hiçbiri"}
+  # Pack revision 33 (signed, owner decision 160; owner decision 155, red-flag audit must-add).
+  - id: sudden_breathless_onset
+    kind: yes_no
+    tier: T0
+    red_flag: true
+    section: warning_signs
+    label_tr: "Aniden başlayan nefes darlığı"
+    text_tr: "Nefes darlığınız bugün ya da son birkaç gün içinde aniden mi başladı?"
+    text_proxy_tr: "Hastanın nefes darlığı bugün ya da son birkaç gün içinde aniden mi başladı?"
+    # Pack revision 33 (owner decision 152, signed in decision 160): the confirmation of a told "yes".
+    text_told_tr: "Nefes darlığınızın bugün ya da son birkaç gün içinde aniden başladığını söylediniz. Doğru anladım mı?"
+    text_told_proxy_tr: "Hastanın nefes darlığının bugün ya da son birkaç gün içinde aniden başladığını söylediniz. Doğru anladım mı?"
 triggers:
   # Pack revision 15 (sign-off items 9 and 11).
   - id: t_asthma_control
@@ -203,6 +217,8 @@ precedence:
   # flags (and the T0 questions that open them) while the story told no bleeding; still always asked (P6).
   - {before: breathless_at_rest, after: severe_bleeding, unless_told: [severe_bleeding]}
   - {before: coughing_blood, after: severe_bleeding, unless_told: [severe_bleeding]}
+  # Pack revision 33 (signed, owner decision 160; owner decision 155, red-flag audit must-add).
+  - {before: sudden_breathless_onset, after: severe_bleeding, unless_told: [severe_bleeding]}
 red_rules:
   # Pack revision 15 (sign-off item 1): r_breathless_at_rest moved to common with its item.
   # Pack revision 30 (sign-off item A3, decision 131): r_coughing_blood moved to common with its item.
@@ -215,6 +231,10 @@ red_rules:
         - any:
             - {item: night_waking_per_week, gte: {value: 1, signoff: {by: "Vivax Teknoloji", role: "clinician", at: "2026-12-16"}}}
             - {item: reliever_per_week, gte: {value: 84, signoff: {by: "Vivax Teknoloji", role: "clinician", at: "2026-12-16"}}}
+    script_id: s_red_chest
+  # Pack revision 33 (signed, owner decision 160; owner decision 155, red-flag audit must-add).
+  - id: r_sudden_breathless_onset
+    when: {item: sudden_breathless_onset, eq: "yes"}
     script_id: s_red_chest
 yellow_rules:
   - id: y_long_cough
@@ -250,6 +270,8 @@ yellow_rules:
       any:
         - {item: breathless_at_rest, eq: "unknown"}
         - {item: coughing_blood, eq: "unknown"}
+        # Pack revision 33 (signed, owner decision 160; owner decision 155).
+        - {item: sudden_breathless_onset, eq: "unknown"}
 # Pack revision 13 (sim review r12 M10; owner decision 2026-12-13): the staff alert is sent by the booth
 # itself, so the RED script says the staff have been told (no longer asks the patient to tell them).
 red_scripts:

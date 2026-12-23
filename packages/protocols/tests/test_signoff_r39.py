@@ -82,7 +82,9 @@ def _told(text: str) -> Any:
 def test_the_goz_table_is_signed_in_revision_39() -> None:
     raw = (DECISION / f"{DEPT}.yaml").read_text(encoding="utf-8")
     data = yaml.safe_load(raw)
-    assert data["version"] == "0.1.2" and data["status"] == "signed"
+    # 0.1.3: revision 33's 0.1.2 and this revision's 0.1.2, combined at integration on the hospital line (no
+    # wording change), carrying this revision's signature; this revision's own 0.1.2 hash stays in its section.
+    assert data["version"] == "0.1.3" and data["status"] == "signed"
     assert data["signoff"] == {
         "role": "clinician",
         "recorded_by": "Vivax Teknoloji",
@@ -92,7 +94,14 @@ def test_the_goz_table_is_signed_in_revision_39() -> None:
         "decision": 195,
     }
     section = _section()
-    assert hashlib.sha256(raw.encode("utf-8")).hexdigest() in section
+    assert (
+        "c2484e2e735a6af5fd91411d8508d1e1395d5408737d7329cc6c56e9a3ed2147" in section
+    )  # this revision's 0.1.2
+    combined = SIGNOFF.read_text(encoding="utf-8").split("Combined at integration on the hospital line", 1)[1]
+    assert (
+        f"`content/decision/{DEPT}.yaml` is 0.1.3 (sha256 `{hashlib.sha256(raw.encode('utf-8')).hexdigest()}`"
+        in (combined.split("\n\n", 1)[0])
+    )
     rows = [line for line in SIGNOFF.read_text(encoding="utf-8").splitlines() if line.startswith("| 39 |")]
     assert len(rows) == 1 and "decision 195" in rows[0] and "The clinician (role only), 2026-12-23" in rows[0]
 
@@ -112,8 +121,11 @@ def test_only_the_goz_table_changed_in_revision_39() -> None:
 
 
 def test_the_goz_pack_is_unchanged() -> None:
-    assert REG.pack_hash(DEPT) == PACK_HASH
-    assert PACK_HASH in SIGNOFF.read_text(encoding="utf-8")
+    """This revision changed no pack: its goz hash stays in the record, and the current one (revision 38's common
+    packs, decision 201) is signed."""
+    text = SIGNOFF.read_text(encoding="utf-8")
+    assert PACK_HASH in text
+    assert f"| `{DEPT}` | `{REG.pack_hash(DEPT)}` |" in text
 
 
 def test_the_revision_7_cues_missed_the_story() -> None:

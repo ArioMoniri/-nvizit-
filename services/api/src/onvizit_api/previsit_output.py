@@ -23,6 +23,7 @@ from typing import Any
 from onvizit_protocols import form_map, previsit, previsit_html
 from onvizit_protocols.compiler import CompiledPack
 from onvizit_protocols.form_map import FieldMap, Problem
+from onvizit_protocols.story import note_step
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from onvizit_api import previsit_store
@@ -70,6 +71,29 @@ def _for_record(inputs: previsit.Inputs, field_map: FieldMap, identifiers: Seque
     return previsit.Inputs(values, inputs.statuses, other)
 
 
+def _followup_notes(
+    pack: CompiledPack, followups: Sequence[Mapping[str, Any]], identifiers: Sequence[str]
+) -> list[tuple[str, str, str]]:
+    """The answered follow-ups as (the story step of the first fact each followed from, the question,
+    the answer), the patient's words scrubbed for the record as every text that reaches a field."""
+    out = []
+    for record in followups:
+        answer, question = record.get("answer"), record.get("text")
+        if not (isinstance(answer, str) and answer.strip() and isinstance(question, str)):
+            continue
+        facts = [str(i) for i in record.get("fact_ids") or () if str(i) in pack.items]
+        step = note_step(facts[0], pack.items[facts[0]].section) if facts else ""
+        keep = previsit.states_a_dose(facts)
+        out.append(
+            (
+                step,
+                scrub_for_record(question, identifiers),
+                scrub_for_record(answer, identifiers, keep_numbers=keep),
+            )
+        )
+    return out
+
+
 def build(
     *,
     pack: CompiledPack,
@@ -95,6 +119,7 @@ def build(
     completion: Mapping[str, Any] | None = None,
     told_denied_entries: Sequence[Mapping[str, Any]] = (),
     told_denied_gate_entries: Sequence[Mapping[str, Any]] = (),
+    regions: Mapping[str, Sequence[str]] | None = None,
 ) -> Output:
     """The row's content, page and patient story for one finished interview.
 
@@ -104,7 +129,9 @@ def build(
     patient's known identifiers, as given to ``model_text.note_and_story``: one that carries a digit is
     masked in the patient's own words before they fill a field. ``selectors`` is the filler's map of
     the department's form (``forms_admin.FormChoice``). ``completion`` is the ``_onvizit.completion``
-    block of a pre-visit stopped before its end (RB-63; the card then carries its mark). Raises
+    block of a pre-visit stopped before its end (RB-63; the card then carries its mark). ``regions``
+    maps a pack item to the body-map regions the patient tapped for it (RB-59; a map with a region
+    table writes them, any other map reads nothing of it). Raises
     :class:`OutputRefused` when the result breaks a promise of the contract."""
     note, story = texts["note"], texts["story"]
     inputs = previsit.build_inputs(answers)
@@ -126,6 +153,11 @@ def build(
         icd_version=icd_version,
         stated={item for sentence in note["sentences"] for item in sentence["fact_ids"]},
         other_texts=placed.other_texts,
+        sentences=[
+            (tuple(s.get("fact_ids") or ()), str(s.get("text") or "")) for s in note.get("sentences") or ()
+        ],
+        followups=_followup_notes(pack, followups, identifiers),
+        regions=regions,
     )
     sources = list(red) if red is not None else previsit.red_sources(pack, inputs.values, written_at)
     content = previsit.content(

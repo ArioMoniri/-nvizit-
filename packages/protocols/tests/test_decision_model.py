@@ -17,6 +17,7 @@ import pytest
 import yaml
 from hypothesis import given, settings
 from hypothesis import strategies as st
+from test_signoff_r33 import TABLE_VERSIONS as R33_TABLE_VERSIONS
 
 from onvizit_protocols import PackRegistry, SessionEngine
 from onvizit_protocols.decision_model import (
@@ -70,6 +71,8 @@ def test_every_department_has_a_valid_signed_table(repo, tables):
         assert validate_table(table, repo.pack(code)) == [], code
 
 
+#: Tables changed in pack revision 33 (decision 160): told-flag alert rows, the new items' likelihoods.
+R33_TABLES = frozenset(R33_TABLE_VERSIONS)
 #: Tables changed in pack revision 9 (2026-12-12): A1, A2, B3 kardiyoloji; R7-1, D1 noroloji; R7-2 ortopedi.
 REVISION_9_TABLES = {"kardiyoloji", "noroloji", "ortopedi"}
 #: Tables changed in pack revision 11 (2026-12-12, ddx-depth C12 covers and implies).
@@ -106,11 +109,14 @@ def test_every_table_carries_the_clinician_signoff_of_revision_7(tables):
         revision = 22 if code in {"dahiliye", "gogus_hastaliklari", "kadin_dogum", "uroloji"} else revision
         # revision 25: the uroloji cover of the pain score by the severity removed (decision 117)
         revision = 25 if code == "uroloji" else revision
-        # revision 39: the goz sudden vision loss cue "gorme kayb" (owner decision 195)
+        # revision 33: told-flag alert rows and the new items' likelihoods (decision 160; test_signoff_r33)
+        revision = 33 if code in R33_TABLES else revision
+        # revision 38: the tears cue names child_dry_mouth (decision 201; test_signoff_r38)
+        revision = 38 if code == "pediatri" else revision
+        # revision 39: the goz sudden vision loss cue "gorme kayb" (owner decision 195); the goz table of
+        # revisions 33 and 39 combined at integration (0.1.3) carries revision 39's signature
         revision = 39 if code == "goz_hastaliklari" else revision
-        decision = {"decision": 195} if revision == 39 else {}
-        assert table.signoff == {
-            **decision,
+        want = {
             "role": "clinician",
             "recorded_by": "Vivax Teknoloji",
             "on_instruction_of": "clinical owner",
@@ -126,10 +132,19 @@ def test_every_table_carries_the_clinician_signoff_of_revision_7(tables):
                 21: "2026-12-19",
                 22: "2026-12-19",
                 25: "2026-12-21",
+                33: "2026-12-23",
+                38: "2026-12-23",
                 39: "2026-12-23",
             }.get(revision, "2026-12-12"),
             "revision": revision,
-        }, code
+        }
+        if revision == 33:
+            want["decision"] = 160
+        if revision == 38:
+            want["decision"] = 201
+        if revision == 39:
+            want["decision"] = 195
+        assert table.signoff == want, code
         text = (DECISION_DIR / f"{code}.yaml").read_text(encoding="utf-8")
         assert "AWAIT" not in text and "DRAFT" not in text and "pending clinical review" not in text, code
     readme = (DECISION_DIR / "README.md").read_text(encoding="utf-8")
@@ -395,7 +410,8 @@ def test_settled_only_drops_t2_items_no_rule_reads(tables, repo):
     state = engine.replay(owner_session())
     assert not settled(t, pack, state)  # T0/T1 items are still eligible
     assert not settled(t, pack, state.model_copy(update={"eligible": []}))
-    only_t2 = state.model_copy(update={"eligible": ["alcohol_use", "smoking_years"]})
+    # alcohol_use is T1 since pack revision 32 (decision 140): high_cholesterol is the T2 item here.
+    only_t2 = state.model_copy(update={"eligible": ["high_cholesterol", "smoking_years"]})
     assert settled(t, pack, only_t2)
     # cp_trigger is read by a YELLOW rule: never dropped by the decision model.
     assert not settled(t, pack, state.model_copy(update={"eligible": ["blood_group", "cp_trigger"]}))

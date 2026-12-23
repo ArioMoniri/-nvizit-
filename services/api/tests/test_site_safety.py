@@ -205,6 +205,64 @@ async def test_red_is_in_the_projection_with_the_answer_and_agrees_with_the_row(
         assert source["item_id"] and source["label"] and source["answer"] == "Evet", source
 
 
+def scripted(values: dict[str, Any], seen: list[str]) -> acceptance.Answer:
+    """The site test's answers with the given values for the named items (a persona's replies)."""
+    base = policy(seen=seen)
+
+    def answer(booth: acceptance.Booth, s: str, q: dict[str, Any], skip: bool) -> dict[str, Any]:
+        if not skip and q["item_id"] in values:
+            seen.append(q["item_id"])
+            return body_of(q, values[q["item_id"]])
+        return base(booth, s, q, skip)
+
+    return answer
+
+
+#: The two personas the pod's rounds 51 to 54 missed (kit 3c), RED since pack revision 33 (decision 160,
+#: on-site round 4), on the hospital line with revision 38 (decision 201).
+ROUND4 = [
+    (
+        "uroloji",
+        48,
+        "M",
+        "Sağ yanımda çok şiddetli bir ağrı var, ateşim ve titremem de var.",
+        {"fever_present": "yes", "chills": "yes", "pain_sites": ["sag_yan"]},
+        "r_uro_fever_colic",
+    ),
+    (
+        "ortopedi",
+        82,
+        "F",
+        "Dün evde düştüm, kalçam çok ağrıyor, üstüne hiç basamıyorum.",
+        {
+            "recent_injury": "yes",
+            "cannot_bear_weight": "hic",
+            "pain_location": "hip",
+            "pain_sites": ["sag_kalca"],
+        },
+        "r_fall_hip_cannot_bear",
+    ),
+]
+
+
+@pytest.mark.parametrize(("dept", "age", "sex", "complaint", "values", "rule"), ROUND4)
+async def test_round_4_colic_with_fever_and_an_elderly_fall_are_red(
+    pod_factory, dept: str, age: int, sex: str, complaint: str, values: dict[str, Any], rule: str
+) -> None:
+    one = case(IdentityGenerator(seed=22140 + age), dept, age=age, sex=sex)
+    pod = pod_factory(one)
+    seen: list[str] = []
+    sid, code = await visit(pod, one.person.tc, scripted(values, seen), complaint=complaint)
+    assert code == "done" and sid is not None, (code, seen)
+    row = await pod.row(one.person.tc)
+    red = extras(row)["red"]
+    rules = {src["rule_id"] for src in red["sources"]}
+    assert row["red"] is True and rule in rules, (seen, red)
+    assert await projection(pod, sid) == RED
+    level = await staff_triage(pod, sid)
+    assert level["clinical_severity"] == "red" and rule in level["rules_fired"], level
+
+
 async def test_red_stays_in_the_projection_after_a_correction(pod_factory) -> None:
     """Latched like the row: the red answer corrected to "no" right after takes nothing back."""
     one = case(IdentityGenerator(seed=22128), "dahiliye", age=58, sex="M")

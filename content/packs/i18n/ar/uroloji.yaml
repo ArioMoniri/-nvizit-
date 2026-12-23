@@ -4,10 +4,18 @@
 # no translated text changed.
 # Re-pinned to pack revision 29 (owner decision 130, 2026-12-22): the Turkish pack gained a staff-only line
 # (staff_note_tr, never translated) only; no translated text changed.
+# Re-pinned to pack revision 31 (owner decision 134, 2026-12-22): the relative's line of `fever_present` (AI draft,
+# native review pending).
+# Re-pinned to pack revision 33 (decisions 151 and 152, 2026-12-22): the `told`/`told_proxy` lines (decision 152)
+# and any new item of this revision, signed by the owner in the clinician role on 2026-12-23 (decision 160) on the
+# AI-draft basis of decision 144 (AI translation, to be reviewed by a native speaker); no other translated text changed.
+# Revision 33 also adds the red-flag audit's must-add items here (owner decision 155), signed in decision 160 on the
+# same AI-draft basis.
+# Re-pinned to pack revision 38 (signed by the owner in the clinician role on 2026-12-23, decision 201): revisions 31 and 33 reconciled; no line is new.
 translation_version: 1
 pack_id: uroloji
 language: ar
-source_sha256: 3eac32adfb209f93176284b332832deadd76345633e86e0e8eaf50efb6eedd18
+source_sha256: 6bf81c138f42d7ae3304f02b81b408322ca633564506d57e1d80c49089fef82e
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-19"}
 department_name: المسالك البولية
@@ -18,16 +26,22 @@ triage_texts:
 modules:
   testis: شكاوى الخصية
   uro_fever: الحمّى
+  colic_risk: "كليتاكم"
 items:
   urinary_retention:
     label: عدم القدرة على التبول
     text: هل تحتاجون إلى التبول الآن ولكن لا تستطيعون التبول إطلاقًا؟
+    told: "ذكرتم أنكم لا تستطيعون التبول الآن أبدًا مع أنكم تريدون ذلك. هل هذا صحيح؟"
+    told_proxy: "ذكرتم أن المريض لا يستطيع التبول الآن أبدًا مع أنه يريد ذلك. هل هذا صحيح؟"
   sudden_testicular_pain:
     label: ألم مفاجئ في الخصية
     text: هل لديكم ألم شديد بدأ فجأة في إحدى الخصيتين؟
+    told: "ذكرتم أن لديكم ألمًا شديدًا بدأ فجأة في إحدى الخصيتين. هل هذا صحيح؟"
+    told_proxy: "ذكرتم أن لدى المريض ألمًا شديدًا بدأ فجأة في إحدى الخصيتين. هل هذا صحيح؟"
   fever_present:
     label: الحمّى
     text: هل لديكم حمّى، أو أُصبتم بها في الأيام الأخيرة؟
+    proxy: "هل لدى المريض حمّى، أو أُصيب بها في الأيام الأخيرة؟"
   chills:
     label: قشعريرة ورجفة
     text: مع الحمّى، هل تصابون بالقشعريرة والرجفة؟
@@ -45,6 +59,7 @@ items:
     label: "تشوّش أو نعاس شديد مع الحمى"
     text: "هل أصابكم تشوّش أو نعاس شديد مع الحمى؟"
     proxy: "هل أصاب المريض تشوّش أو نعاس شديد مع الحمى؟"
+    told: "ذكرتم أنه مع الحمى حدث لديكم تشوش أو نعاس شديد. هل هذا صحيح؟"
   uro_faint_standing:
     label: "الإغماء أو الدوخة عند الوقوف"
     text: "عندما تقفون، هل يُغمى عليكم أو تشعرون بالدوخة؟"
@@ -54,5 +69,17 @@ items:
   uro_low_urine:
     label: "التبول بكمية قليلة جدًا"
     text: "في اليوم الأخير، هل تتبولون أقل بكثير من المعتاد؟"
+  priapism:
+    label: "انتصاب مؤلم لا يزول"
+    text: "هل لديكم انتصاب مؤلم مستمر منذ أكثر من أربع ساعات ولا يزول؟"
+    proxy: "هل لدى المريض انتصاب مؤلم مستمر منذ أكثر من أربع ساعات ولا يزول؟"
+    told: "ذكرتم أن لديكم انتصابًا مؤلمًا مستمرًا منذ أكثر من أربع ساعات ولا يزول. هل هذا صحيح؟"
+    told_proxy: "ذكرتم أن لدى المريض انتصابًا مؤلمًا مستمرًا منذ أكثر من أربع ساعات ولا يزول. هل هذا صحيح؟"
+  single_kidney:
+    label: "كلية واحدة أو كلية مزروعة"
+    text: "هل لديكم كلية واحدة فقط، أو خضعتم لزراعة كلية؟"
+    proxy: "هل لدى المريض كلية واحدة فقط، أو خضع لزراعة كلية؟"
+    told: "ذكرتم أن لديكم كلية واحدة فقط أو أنكم خضعتم لزراعة كلية. هل هذا صحيح؟"
+    told_proxy: "ذكرتم أن لدى المريض كلية واحدة فقط أو أنه خضع لزراعة كلية. هل هذا صحيح؟"
 red_scripts:
   s_red_uroloji: تم إبلاغ أحد الموظفين. سيأتي إليكم أحد على الفور. يُرجى الجلوس والاستراحة في هذه الأثناء.

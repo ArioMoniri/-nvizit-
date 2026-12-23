@@ -19,6 +19,7 @@ from typing import Any
 import pytest
 import yaml
 from conftest import REPO_PACKS
+from test_signoff_r33 import CURRENT_VERSIONS as R33_VERSIONS
 
 from onvizit_protocols import PackRegistry
 from onvizit_protocols.i18n import source_sha256
@@ -75,7 +76,14 @@ EDITED: dict[str, tuple[str, str, str]] = {
 }
 RULES = frozenset(rule for rule, _, _ in EDITED.values())
 #: Pack revision 30 (decision 131, the dahiliye cough red flags; test_signoff_r30) bumped these again.
-LATER = {"dahiliye": "0.1.11", "common": "0.1.15", "gogus_hastaliklari": "0.1.10", "kadin_dogum": "0.1.8"}
+#: Pack revision 31 (decision 134, the open sim findings; test_signoff_r31) bumped these again.
+LATER = {"dahiliye": "0.1.12", "common": "0.1.16", "gogus_hastaliklari": "0.1.10"}
+LATER |= {"common_cocuk": "0.1.8", "enfeksiyon_hastaliklari": "0.1.5", "uroloji": "0.1.13"}
+#: Pack revision 33 (decision 155, signed in decision 160; test_signoff_r33): the new departments' unknown
+#: rules.
+R33_UNKNOWN = ("fiziksel_tip_rehabilitasyon", "hematoloji", "nefroloji", "psikiyatri", "romatoloji")
+#: Pack revisions 34 and 35 (decisions 155 and 158, the pre-eclampsia hotfix) on the hospital line.
+LATER |= {"kadin_dogum": "0.1.8"}
 
 
 @pytest.fixture(scope="module")
@@ -101,14 +109,18 @@ def test_the_list_is_the_signed_one() -> None:
         for name in files
         if any(r.get("id") == "y_red_flag_unknown" for r in _raw(name).get("yellow_rules") or ())
     }
-    assert having == set(DEPARTMENTS_WITH_UNKNOWN_RULE)
+    # Pack revision 31 (decision 134, N18) and pack revision 33 (decision 155, signed in decision 160): the
+    # departments that gained the rule with the signed line (FTR in both; one rule since the draft revision
+    # 38).
+    assert having == set(DEPARTMENTS_WITH_UNKNOWN_RULE) | set(R33_UNKNOWN)
 
 
 @pytest.mark.parametrize("name", sorted(EDITED))
 def test_s2_each_rule_carries_the_shorter_staff_line(name: str) -> None:
     rule_id, _, version = EDITED[name]
     raw = _raw(name)
-    assert raw["version"] == LATER.get(name, version)
+    # Pack revision 33 (decision 160; test_signoff_r33) changed every edited pack again.
+    assert raw["version"] == R33_VERSIONS.get(name, LATER.get(name, version))
     rules = [r for r in raw["yellow_rules"] if r["id"] == rule_id]
     assert len(rules) == 1
     rule = rules[0]
@@ -124,7 +136,12 @@ def test_s2_only_the_eight_rules_gained_the_line() -> None:
         for kind in ("red_rules", "yellow_rules"):
             for rule in yaml.safe_load(path.read_text(encoding="utf-8")).get(kind) or ():
                 if rule.get("staff_note_tr") == NOTE:
-                    assert kind == "yellow_rules" and rule["id"] in RULES, (path.stem, rule["id"])
+                    assert kind == "yellow_rules" and rule["id"] in RULES | {
+                        "y_r33_red_flag_unknown",
+                        "y_child_r33_red_flag_unknown",
+                    }, (path.stem, rule["id"])
+                    if path.stem in R33_UNKNOWN or rule["id"].startswith(("y_r33", "y_child_r33")):
+                        continue  # pack revision 33 (decision 160): test_signoff_r33
                     assert EDITED[path.stem][0] == rule["id"]
 
 
@@ -165,14 +182,14 @@ def test_l1_and_the_read_back_line_are_not_built() -> None:
 def test_signoff_records_revision_29(repo: PackRegistry) -> None:
     text = SIGNOFF.read_text(encoding="utf-8")
     assert any(
-        f"**Signed (revision {n}).**" in text for n in (29, 30, 34, 35)
-    )  # 30: cough red flags; 34, 35: pre-eclampsia
+        f"**Signed (revision {n}).**" in text for n in (29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39)
+    )  # 30: the dahiliye cough red flags; 31: decision 134; 32: decision 140; 34, 35: pre-eclampsia
     head = text.split("## Status", 1)[0]
     assert (
         "revision 29 (the told injury kept and the unanswered red flag staff line) by the clinician "
         "(role only), recorded by Vivax Teknoloji on the clinical owner's instruction" in head
     )
-    assert any(f"2026-12-22 (revisions 28–{n})" in head for n in (29, "30", "30 and 34"))
+    assert any(f"2026-12-22 (revisions 28–{n})" in head for n in (29, "30", "30 and 34", "31", "31 and 34"))
     row = next(line for line in text.splitlines() if line.startswith("| 29 |"))
     assert "decision 130" in row and NOTE in row and "R29_TOLD_INJURY_KEPT" in row
     assert row.endswith(

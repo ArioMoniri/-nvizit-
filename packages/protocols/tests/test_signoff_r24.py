@@ -52,7 +52,8 @@ def test_the_words_are_read_without_a_flag() -> None:
 def test_signoff_records_revision_24_by_role_only() -> None:
     text = SIGNOFF.read_text(encoding="utf-8")
     assert any(
-        f"**Signed (revision {n}).**" in text for n in (24, 25, 28, 29, 30, 34, 35)
+        f"**Signed (revision {n}).**" in text
+        for n in (24, 25, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39)
     )  # 25: the colic pain score
     row = next(line for line in text.splitlines() if line.startswith("| 24 |"))
     assert row.endswith("| The clinician (role only), 2026-12-21, decision 114 |")
@@ -147,27 +148,26 @@ def test_w4_a_plain_denial_is_still_a_no(text: str) -> None:
 # --------------------------------------------------------------------------- W5, a reply
 
 
-@pytest.mark.parametrize(
-    "text", ["çişi normal, ağzı da ıslak", "cisi normal agzi da islak", "çişi normal, ağzı ıslak"]
-)
+# Pack revision 31 (decision 134, L1 option b): the question is split. The urine said normal is now a
+# full answer to `child_dehydration`; the wet-mouth reading of W5 is `child_dry_mouth`'s.
+@pytest.mark.parametrize("text", ["ağzı da ıslak", "agzi da islak", "ağzı ıslak"])
 def test_w5_a_wet_mouth_denies_the_dry_mouth(text: str) -> None:
+    assert "yes" not in [v for v, _ in read(term("pediatri", "child_dry_mouth"), text)], text
+
+
+@pytest.mark.parametrize("text", ["çişi normal, ağzı da ıslak", "cisi normal agzi da islak", "çişi normal"])
+def test_w5_the_urine_said_normal_denies_the_urine_question(text: str) -> None:
     assert read(term("pediatri", "child_dehydration"), text) == [("no", N)], text
 
 
-@pytest.mark.parametrize(
-    "text",
-    [
-        "ağzı da ıslak",  # one part only: the urine part is still unsaid
-        "çişi normal, ağzı ıslak değil",  # a denied wet mouth is never a denied dry mouth
-        "çişi normal, gözü ıslak",
-    ],
-)
-def test_w5_never_a_no_without_both_parts_denied(text: str) -> None:
-    assert "no" not in [v for v, _ in read(term("pediatri", "child_dehydration"), text)], text
+@pytest.mark.parametrize("text", ["ağzı ıslak değil", "gözü ıslak"])
+def test_w5_never_a_no_without_the_part_denied(text: str) -> None:
+    assert "no" not in [v for v, _ in read(term("pediatri", "child_dry_mouth"), text)], text
 
 
 def test_w5_the_affirmed_part_is_still_a_yes() -> None:
     assert read(term("pediatri", "child_dehydration"), "bugün az yaptı") == [("yes", N)]
+    assert read(term("pediatri", "child_dry_mouth"), "ağzı kurumuş") == [("yes", N)]
 
 
 # --------------------------------------------------------------------------- W6, the body site

@@ -4,11 +4,12 @@
 # pack revision 22; family_bridge: 2026-12-19, pack revision 23; offscreen_asks: 2026-12-20, owner decision 103,
 # by role clinician; side_reply_*, side_return, off_topic_redirect, restate_ack, why_* and premise_confirm*:
 # 2026-12-20, signed by the clinician role, owner decision 105; closing_question: owner decision 106) on the instruction of the
-# clinical owner. source_sha256 is the hash of the Turkish phrases it translates.
+# clinical owner (declined_ack, declined_close: 2026-12-23, signed by the clinician role, owner decision 160,
+# on the AI-draft basis of decision 144, review: ai_draft_native_review_pending). source_sha256 is the hash of the Turkish phrases it translates.
 language: ru
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-19"}
-source_sha256: "a40e04e5d52e8e6430bb735151ba0af11500d482e4b17ff804f8fb09e7aec398"
+source_sha256: "4c40fd03f6f2447e20792e6b10e2682d61cd7b7d79889970c1a33abc2a306941"
 phrases:
   - id: greeting
     text: "Здравствуйте, добро пожаловать."
@@ -125,3 +126,7 @@ phrases:
     text: "Раньше Вы сказали, что у Вас болит голова; сейчас боли нет?"
   - id: closing_question
     text: "Есть ли у Вас вопрос, который Вы хотели бы задать врачу? Если есть, скажите, я запишу."
+  - id: declined_ack
+    text: "Я понимаю, ничего страшного, если Вы не хотите разговаривать. Ради Вашей безопасности я задам всего несколько коротких вопросов."
+  - id: declined_close
+    text: "Спасибо. Это всё. Врач поговорит с Вами лично; пожалуйста, подождите, пока Вас вызовут."

@@ -318,7 +318,7 @@ async def test_red_latched_by_a_session_that_left_stays_on_the_row_the_next_sess
     assert (row["status"], row["red"], red["value"]) == ("filled", True, True)
     assert [s["rule_id"] for s in red["sources"]] == ["earlier_session"]
     assert 'data-red="true"' in row["html"]
-    assert sorted(e.message for e in validator("muayene-1").iter_errors(content_of(row))) == []
+    assert sorted(e.message for e in validator("muayene-2").iter_errors(content_of(row))) == []
 
 
 @pytest.mark.parametrize("ending", ["abandoned", "timeout"])
@@ -365,7 +365,7 @@ async def test_red_of_a_session_that_left_is_written_with_its_rule_and_kept_by_t
     assert red["value"] is True and [s["rule_id"] for s in red["sources"]] == rules
     assert 'data-red="true"' in row["html"] and "Tamamlanmadı" not in row["html"]
     assert [r["red"] for r in await pod.revisions(one.person.tc)] == [True, True]
-    assert sorted(e.message for e in validator("muayene-1").iter_errors(content_of(row))) == []
+    assert sorted(e.message for e in validator("muayene-2").iter_errors(content_of(row))) == []
 
 
 async def test_the_same_answer_ends_the_questions_in_the_cloud_profile(
@@ -435,8 +435,8 @@ async def test_a_finished_interview_is_the_row_the_contract_describes(
     content = content_of(row)
     assert (row["status"], row["department_code"], row["red"]) == ("filled", department, red)
     assert row["written_on"] == today() and row["written_at"] is not None
-    assert content["form_map_version"] == "muayene-1"
-    assert sorted(e.message for e in validator("muayene-1").iter_errors(content)) == []
+    assert content["form_map_version"] == "muayene-2"
+    assert sorted(e.message for e in validator("muayene-2").iter_errors(content)) == []
     extras = content["_onvizit"]
     assert extras["pack"]["department"] == department and "requested" not in extras["pack"]
     assert extras["red"]["value"] is red and bool(extras["red"]["sources"]) is red
@@ -535,7 +535,7 @@ async def test_icd_off_or_unavailable_is_no_section_and_no_error(pod_factory, mo
     }
     assert 'data-block="icd"' not in row["html"] and row["status"] == "filled"
     assert bool(pod.inference.icd_requests) is (mode in ("off", "bad"))
-    assert sorted(e.message for e in validator("muayene-1").iter_errors(content_of(row))) == []
+    assert sorted(e.message for e in validator("muayene-2").iter_errors(content_of(row))) == []
 
 
 # ── 3. texts within the deadline, retries ───────────────────────────────────────────────────────────
@@ -638,7 +638,7 @@ async def test_a_failed_write_keeps_the_session_and_is_written_by_the_retry(
         "1",
         "write_error",
     )
-    assert health["form_map"] == "muayene-1"
+    assert health["form_map"] == "muayene-2"
     for record in caplog.records:
         assert one.person.tc not in record.getMessage() and one.person.last_name not in record.getMessage()
     failed = await pod.fetch(

@@ -16,10 +16,12 @@
 # 0.1.3 (2026-12-14, pack revision 15, sign-off item 20): the option "Kırmızı ve kabarık" is split into
 # "Kırmızı" (kirmizi) and "Kabarık" (kabarik); each keeps the likelihoods of the old option. No other
 # prior, likelihood, cue or rule changed. Signed on the clinical owner's instruction (revision 15).
+# Table for pack revision 33 (owner decision 155, 2026-12-22; signed by the owner in the clinician role, decision 160): the red-flag audit's must-add
+# items (new wording, rules and told-flag cues; reused signed items), signed as drafted on 2026-12-23.
 department: dermatoloji
-version: "0.1.3"
+version: "0.1.4"
 status: signed
-signoff: {role: "clinician", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-14", revision: 15}
+signoff: {role: "clinician", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-23", revision: 33, decision: 160}
 sources:
   - "AAD 2023 Guidelines of care for the management of atopic dermatitis in adults"
   - "AAD-NPF 2019 Joint guidelines of care for the management of psoriasis"
@@ -69,6 +71,9 @@ alerts:
     items: [sudden_face_swelling]
   - cues: ["cok kan kaybed", "kanama durmuyor", "durmayan kanama"]
     items: [severe_bleeding]
+  # Pack revision 33 (signed, owner decision 160; owner decision 155): the red-flag audit's must-add items.
+  - cues: ["hizla yayil", "kizariklik yayiliyor", "morariyor", "karariyor", "dayanilmaz agri kizar"]
+    items: [skin_spreading_painful]
 likelihoods:
   rash_with_mouth_eye_sores:
     p_yes: {severe_drug_reaction: 0.7, default: 0.02}

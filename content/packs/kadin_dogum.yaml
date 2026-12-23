@@ -8,7 +8,10 @@
 dsl_version: 2
 kind: department
 pack_id: kadin_dogum
-version: "0.1.8"
+# Combined at integration on the hospital line (2026-12-23; no wording or rule changed): revisions 34 and 35 (the
+# pre-eclampsia hotfix, decisions 155 and 158) and revision 33 (decision 160) each made this pack one step on; 0.1.9
+# carries all three.
+version: "0.1.9"
 department: {code: kadin_dogum, name_tr: "Kadın Hastalıkları ve Doğum"}
 # Revision 11 (ddx-depth): visit reason and pregnancy symptoms are the common pack ddx_obgyn.
 includes: [common, ddx_chest_pain, ddx_headache, ddx_abdominal_pain, ddx_obgyn]
@@ -39,6 +42,9 @@ items:
     section: warning_signs
     label_tr: "Gebelikte vajinal kanama"
     text_tr: "Şu anda vajinanızdan kanama var mı?"
+    # Pack revision 33 (owner decision 152, signed in decision 160): the confirmation of a told "yes".
+    text_told_tr: "Şu anda vajinanızdan kanama olduğunu söylediniz. Doğru anladım mı?"
+    text_told_proxy_tr: "Hastanın şu anda vajinasından kanaması olduğunu söylediniz. Doğru anladım mı?"
   - id: preg_severe_abdominal_pain
     kind: yes_no
     tier: T0
@@ -55,6 +61,9 @@ items:
     section: warning_signs
     label_tr: "Bebek hareketlerinde azalma"
     text_tr: "Bebeğinizin hareketleri her zamankinden belirgin şekilde azaldı mı?"
+    # Pack revision 33 (owner decision 152, signed in decision 160): the confirmation of a told "yes".
+    text_told_tr: "Bebeğinizin hareketlerinin her zamankinden belirgin şekilde azaldığını söylediniz. Doğru anladım mı?"
+    text_told_proxy_tr: "Hastanın bebeğinin hareketlerinin her zamankinden belirgin şekilde azaldığını söylediniz. Doğru anladım mı?"
     help_tr: "Bebeğinizin hareketlerini henüz hissetmiyorsanız Bilmiyorum diyebilirsiniz."
   - id: preg_fluid_leak
     kind: yes_no
@@ -64,6 +73,21 @@ items:
     section: warning_signs
     label_tr: "Gebelikte su gelmesi"
     text_tr: "Vajinanızdan su gibi bir sıvı geliyor mu?"
+    # Pack revision 33 (owner decision 152, signed in decision 160): the confirmation of a told "yes".
+    text_told_tr: "Vajinanızdan su gibi bir sıvı geldiğini söylediniz. Doğru anladım mı?"
+    text_told_proxy_tr: "Hastanın vajinasından su gibi bir sıvı geldiğini söylediniz. Doğru anladım mı?"
+  # Pack revision 33 (signed, owner decision 160; owner decision 155, red-flag audit must-add).
+  - id: shoulder_tip_pain
+    kind: yes_no
+    tier: T1
+    module: abd_ddx_gyn
+    section: warning_signs
+    label_tr: "Karın ağrısıyla omuz ucunda ağrı"
+    text_tr: "Karın ağrınızla birlikte omzunuzun ucunda da ağrı var mı?"
+    text_proxy_tr: "Hastanın karın ağrısıyla birlikte omzunun ucunda da ağrı var mı?"
+    # Pack revision 33 (owner decision 152, signed in decision 160): the confirmation of a told "yes".
+    text_told_tr: "Karın ağrınızla birlikte omzunuzun ucunda da ağrı olduğunu söylediniz. Doğru anladım mı?"
+    text_told_proxy_tr: "Hastanın karın ağrısıyla birlikte omzunun ucunda da ağrı olduğunu söylediniz. Doğru anladım mı?"
 triggers:
   - id: t_kd_obstetric
     when: {item: sex, in: [kadin, belirtmek_istemiyorum]}
@@ -162,6 +186,10 @@ red_rules:
             - {item: gestation_weeks, gte: {value: 20, signoff: {by: "Vivax Teknoloji", role: "clinician", at: "2026-12-22"}}}
             - {item: gestation_weeks, eq: "unknown"}
     script_id: s_red_kadin_dogum
+  # Pack revision 33 (signed, owner decision 160; owner decision 155, red-flag audit must-add).
+  - id: r_ectopic_signs
+    when: {all: [{item: abd_period_late, eq: "yes"}, {any: [{item: shoulder_tip_pain, eq: "yes"}, {item: abd_faint, eq: "yes"}, {item: abd_vaginal_bleeding, eq: "yes"}]}]}
+    script_id: s_red_kadin_dogum
 yellow_rules:
   - id: y_red_flag_unknown
     # Pack revision 29 (decision 130, sim review r29 S2): staff only, Turkish, never shown or spoken to the
@@ -185,3 +213,12 @@ red_scripts:
 # is required here (optional in common), asked when the menstrual module opens (a woman not pregnant).
 tier_overrides:
   - {item: periods_stopped, tier: T1}
+  # Pack revision 33 (owner decision 151, signed in decision 160): the family history (soygeçmiş) is asked
+  # here, in its signed wording and order (common `doctor_completes` elsewhere).
+  - {item: family_history, tier: T1, doctor_completes: false}
+  - {item: family_history_detail, tier: T1, doctor_completes: false}
+  - {item: children_any, tier: T1, doctor_completes: false}
+  - {item: children_daughters, tier: T1, doctor_completes: false}
+  - {item: children_sons, tier: T1, doctor_completes: false}
+  - {item: children_health, tier: T1, doctor_completes: false}
+  - {item: children_health_list, tier: T1, doctor_completes: false}

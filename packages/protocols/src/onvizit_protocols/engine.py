@@ -6,7 +6,11 @@ clock: time budget uses event ``at`` values, so the same log always yields the s
 
 from __future__ import annotations
 
+import copy
+import hashlib
+import json
 import math
+from collections import OrderedDict
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
@@ -18,6 +22,7 @@ from . import events as ev
 from .answer_support import guards_red_flag
 from .answerer import EMPTY_WORDINGS, child_pack, select_wording
 from .compiler import CompiledPack, derived_sources
+from .declined import REASON as DECLINED_REASON
 from .dsl import Predicate
 from .frontier import (
     Frontier,
@@ -321,6 +326,9 @@ class _Acc:
     presented: list[dict[str, str]] = field(default_factory=list)
     questions_answered: int = 0
     finish_early: bool = False
+    #: Pack revision 33 (signed, owner decision 160; on-site sim item 6): the patient declined to talk; only
+    #: red flags are asked.
+    safety_only: bool = False
     red: tuple[str, str] | None = None
     progress_max: float = 0.0
     #: The question count's estimated total as shown once the questions began (sim review r9 m5: "37 →
@@ -477,12 +485,82 @@ _CHIEF_COMPLAINT = "chief_complaint"
 _COMPLAINT_FOLLOW_UPS = frozenset({"onset", "severity", "severity_peak"})
 
 
+#: Replays kept to resume from (issue 15, the 10-kiosk load test): one per open session, with room to spare.
+RESUME_KEEP = 256
+
+
+@dataclass
+class _Resume:
+    """Where a replay of a log ended, before its projection: resumed by a replay of the same log plus newer
+    events (the next answer appends one or two), so a turn derives only its new events. ``turn`` and
+    ``before`` are the last panel turn among those events and the panel's snapshot just before it;
+    ``token`` what the packs were (a reloaded pack starts again from the first event)."""
+
+    acc: _Acc
+    frontier: Frontier | None
+    turn: int | None
+    before: dict[str, Any] | None
+    token: tuple[Any, ...]
+
+
+def _event_digests(raw: Sequence[Mapping[str, Any]]) -> list[bytes]:
+    """The digest of each prefix of the log: event ``i``'s whole content chained onto the digest before it."""
+    out: list[bytes] = []
+    last = b""
+    for e in raw:
+        body = json.dumps(e, sort_keys=True, separators=(",", ":"), default=str).encode()
+        last = hashlib.blake2b(last + body, digest_size=16).digest()
+        out.append(last)
+    return out
+
+
 class SessionEngine:
-    """Stateless engine over a :class:`PackRegistry`; all state lives in the event log."""
+    """Stateless engine over a :class:`PackRegistry`; all state lives in the event log.
+
+    A replay is a pure function of the log (P15). To keep a turn's cost flat as a visit grows (each event
+    derives the frontier again), the end of a replay is remembered by the digest of the events it read,
+    and a later replay of the same events plus newer ones carries on from there with a copy of it. The
+    answer is the same as from the first event (``tests/test_engine_resume.py``)."""
 
     def __init__(self, registry: PackRegistry) -> None:
         self.registry = registry
         self._urgent_cache: dict[str, frozenset[str]] = {}
+        self._resumes: OrderedDict[bytes, _Resume] = OrderedDict()
+
+    def _token(self, acc: _Acc) -> tuple[Any, ...]:
+        """What a resumed replay depends on besides the log: the session's pack and its ask-direct list."""
+        if acc.department is None or not self.registry.has(acc.department):
+            return (acc.department,)
+        pack = self.registry.pack(acc.department)
+        direct = getattr(self.registry, "ask_direct", None)
+        extra = direct(pack.department_code) if callable(direct) else frozenset()
+        return (acc.department, pack.hash, tuple(sorted(extra)))
+
+    def _resume(self, digests: Sequence[bytes]) -> tuple[int, _Resume | None]:
+        for k in range(len(digests), 0, -1):
+            found = self._resumes.get(digests[k - 1])
+            if found is None:
+                continue
+            if found.token != self._token(found.acc):
+                del self._resumes[digests[k - 1]]
+                return 0, None
+            self._resumes.move_to_end(digests[k - 1])
+            return k, found
+        return 0, None
+
+    def _remember(
+        self,
+        digest: bytes,
+        acc: _Acc,
+        frontier: Frontier | None,
+        turn: int | None,
+        before: dict[str, Any] | None,
+    ) -> None:
+        kept = (copy.deepcopy(acc), copy.deepcopy(frontier), copy.deepcopy(before))
+        self._resumes[digest] = _Resume(kept[0], kept[1], turn, kept[2], self._token(acc))
+        self._resumes.move_to_end(digest)
+        while len(self._resumes) > RESUME_KEEP:
+            self._resumes.popitem(last=False)
 
     def urgent_items(self, pack: CompiledPack) -> frozenset[str]:
         """Items a mention never defers: they are asked directly, first. Red flags (P6, P9), items a
@@ -559,12 +637,21 @@ class SessionEngine:
 
     # ----------------------------------------------------------------- replay
     def replay(self, events: Sequence[Mapping[str, Any]]) -> EngineState:
-        parsed = sorted((ev.parse_event(e) for e in events), key=lambda e: e.seq)
-        acc = _Acc()
-        frontier: Frontier | None = None
+        pairs = sorted(((ev.parse_event(e), e) for e in events), key=lambda p: p[0].seq)
+        parsed = [p for p, _ in pairs]
+        digests = _event_digests([raw for _, raw in pairs])
         turn = max((i for i, e in enumerate(parsed) if e.type in PANEL_TURN_EVENTS), default=None)
+        start, resumed = self._resume(digests)
+        if resumed is not None and turn is not None and turn < start and resumed.turn != turn:
+            start, resumed = 0, None
+        acc = copy.deepcopy(resumed.acc) if resumed else _Acc()
+        frontier: Frontier | None = copy.deepcopy(resumed.frontier) if resumed else None
         before: dict[str, Any] | None = None
-        for i, e in enumerate(parsed):
+        if resumed is not None and turn is not None and turn < start:
+            # The last panel turn was among the events resumed: its snapshot was taken then.
+            before = copy.deepcopy(resumed.before)
+        for i in range(start, len(parsed)):
+            e = parsed[i]
             if i == turn:
                 before = self._panel_snapshot(acc, frontier)
             acc.first_at = acc.first_at or e.at
@@ -572,6 +659,8 @@ class SessionEngine:
             acc.last_seq = e.seq
             self._apply(acc, e)
             frontier = self._derive(acc)
+        if digests and start < len(parsed):
+            self._remember(digests[-1], acc, frontier, turn, before)
         if before is not None:
             old = before.pop("answers")
             before["changed"] = {
@@ -949,6 +1038,8 @@ class SessionEngine:
                 acc.planner_added += apply_plan(pack, already, e.added)
             case ev.FinishEarlyRequested():
                 acc.finish_early = True
+                if e.reason == DECLINED_REASON:
+                    acc.safety_only = True
             case ev.ToldCheckRequested():
                 if (
                     pack is not None
@@ -1582,7 +1673,37 @@ class SessionEngine:
             # Sim review r15 M8: the orthopaedic "where" and the pain sites are one question ("Diz" is
             # answered; the told "Sağ diz" is the same place): the told one waits for the end check.
             return False
+        if self._told_opens_nothing(acc, pack, fact):
+            return False
         return fact.item_id in self.urgent_items(pack)
+
+    def _told_opens_nothing(self, acc: _Acc, pack: CompiledPack, fact: _Fact) -> bool:
+        """Pack revision 36 (owner decision 167): ``fact`` is urgent only as an input of red-flag triggers
+        marked ``told_opens_only``, and its told value makes none of them hold on the confirmed answers
+        (noroloji's back-pain screen and a told "Baş"): it waits for the end check. Ordering only (P2)."""
+        item = pack.items.get(fact.item_id)
+        if (
+            item is None
+            or item.red_flag
+            or any(fact.item_id in _predicate_items(r.when) for r in pack.red_rules)
+        ):
+            return False
+        direct = getattr(self.registry, "ask_direct", None)
+        if callable(direct) and fact.item_id in direct(pack.department_code):
+            return False
+        opening = []
+        for t in pack.triggers:
+            if fact.item_id not in _predicate_items(t.when):
+                continue
+            opened = set(t.activate_items) | {
+                i for i, it in pack.items.items() if it.module in t.activate_modules
+            }
+            if any(pack.items[i].red_flag for i in opened if i in pack.items):
+                opening.append(t)
+        if not opening or not all(t.told_opens_only for t in opening):
+            return False
+        trial = {**{k: v["value"] for k, v in acc.answers.items()}, fact.item_id: fact.value}
+        return not any(evaluate_predicate(t.when, trial) for t in opening)
 
     @staticmethod
     def _module_shut(acc: _Acc, pack: CompiledPack, item_id: str) -> bool:
@@ -1692,6 +1813,7 @@ class SessionEngine:
             elapsed_s=elapsed,
             questions_answered=acc.questions_answered,
             finish_early=acc.finish_early,
+            safety_only=acc.safety_only,
             deferred=self._deferred(acc, pack),
             related=self._related(acc, pack) if planned else frozenset(),
             urgent=self._urgent(acc, pack) if planned else frozenset(),
@@ -2081,7 +2203,9 @@ class SessionEngine:
             # the signed template, the item's signed label and the told value's signed text. The
             # signed question (``text_tr``) stays as it is: "Hayır" rejects the told fact and the
             # question is asked as usual. Null when nothing is told.
-            "confirm_tr": None if clarified else self._confirm_text(item, told, loc.language, pack),
+            "confirm_tr": None
+            if clarified
+            else self._confirm_text(item, told, loc.language, pack, loc=loc, acc=acc),
         }
         if acc.answerer is not None:
             question |= {"audience": worded.audience, "wording": worded.source}
@@ -2117,7 +2241,14 @@ class SessionEngine:
         return f"item:{item_id}:text", False
 
     def _confirm_text(
-        self, item: Any, told: dict[str, Any] | None, language: str, pack: CompiledPack | None = None
+        self,
+        item: Any,
+        told: dict[str, Any] | None,
+        language: str,
+        pack: CompiledPack | None = None,
+        *,
+        loc: LocalizedPack | None = None,
+        acc: _Acc | None = None,
     ) -> str | None:
         """The told-confirm text, or None: nothing told, a yes/no item told other than "yes" or "no"
         ("Evet" must mean the told value), or no phrase file with the template. Pack revision 22 (sign-off
@@ -2126,8 +2257,13 @@ class SessionEngine:
         asked as its own question (a check invites "evet", and a wrong "no" on a red flag must never be
         confirmed by habit). Review of revision 22: nor an item a RED rule reads whose "yes" opens a red flag
         (``guards_red_flag``: dahiliye's fever opens ``low_urine``), read as carefully as a red flag."""
+        if told is None:
+            return None
+        own = self._told_wording(item, told, loc, acc)
+        if own is not None:
+            return own
         directory = getattr(self.registry, "phrases_dir", None)
-        if told is None or directory is None:
+        if directory is None:
             return None
         if item.kind == "yes_no" and told["value"] == "no":
             if item.red_flag or (pack is not None and guards_red_flag(pack, item.id)):
@@ -2136,6 +2272,26 @@ class SessionEngine:
         if item.kind == "yes_no" and told["value"] != "yes":
             return None
         return told_confirm_text(directory, language, told["label_tr"], told["value_tr"])
+
+    @staticmethod
+    def _told_wording(
+        item: Any, told: Mapping[str, Any], loc: LocalizedPack | None, acc: _Acc | None
+    ) -> str | None:
+        """Pack revision 33 (owner decision 152, signed in decision 160): the item's own confirmation of a
+        told "yes" ("Göğsünüzde ağrı, baskı ya da sıkışma olduğunu söylediniz. Doğru anladım mı?") in the
+        session language, the relative's in a relative's session; None for anything else (no wording, a told
+        "no" or another value, a child answering: the child's own words are signed for the question only).
+        Wording only: "Evet" is the told "yes", "Hayır" asks the signed question, triage reads the answer
+        (P2)."""
+        if loc is None or item.kind != "yes_no" or told.get("value") != "yes":
+            return None
+        if acc is not None and acc.answerer == "child":
+            return None
+        keys = [f"item:{item.id}:told"]
+        if acc is not None and acc.proxy:
+            keys.insert(0, f"item:{item.id}:told_proxy")
+        clip = next((loc.clips[k] for k in keys if k in loc.clips), None)
+        return None if clip is None else clip.text
 
     @staticmethod
     def _fact_value_tr(pack: CompiledPack, fact: _Fact, loc: LocalizedPack) -> str:
@@ -2419,15 +2575,34 @@ class SessionEngine:
                 return None
             return self._offered(acc, acc.follow_open, entries[acc.follow_open - 1])
         told, urgent = self._follow_told(acc), self.urgent_items(pack)
+        alerted = self._story_red_flag_told(acc, pack)
         for n in range(max(acc.follow_asked, default=0) + 1, len(entries) + 1):
             entry = entries[n - 1]
             if urgent & set(entry.covers):
                 continue
+            if n == 1 and alerted:
+                continue  # pack revision 31 (decision 134, N6): the red-flag checks come next
             if entry.after_red_flags:
                 return None  # waits for the red flags (``follow_waiting``)
             if not set(entry.covers) <= told:
                 return self._offered(acc, n, entry)
         return None
+
+    def _story_red_flag_told(self, acc: _Acc, pack: CompiledPack) -> bool:
+        """Pack revision 31 (decision 134, sim review r26 N6): the story told a red flag that a RED rule reads
+        as "yes", still waiting for its check: the case the booth alerts the staff for at once
+        (``story_red_flag_alerted``). Follow prompt 1 is then not offered; prompt 2 stays."""
+        inputs: set[str] = set()
+        for rule in pack.red_rules:
+            inputs |= _predicate_items(rule.when)
+        return any(
+            f.value == "yes"
+            and f.status == "pending"
+            and f.item_id in inputs
+            and f.item_id in pack.items
+            and pack.items[f.item_id].red_flag
+            for f in self._described(acc)
+        )
 
     @staticmethod
     def _offered(acc: _Acc, n: int, entry: Any) -> dict[str, Any] | None:

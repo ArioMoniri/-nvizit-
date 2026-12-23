@@ -4,10 +4,18 @@
 # (staff_note_tr, never translated) only; no translated text changed.
 # Re-pinned to pack revision 30 (owner decision 131, 2026-12-22): `coughing_blood`, its module title and the RED
 # script `s_red_cough` moved here from gogus_hastaliklari with their signed translations; no new translated text.
+# Re-pinned to pack revision 31 (owner decision 134, 2026-12-22): the allergy question's own reason (`allergies` why,
+# AI draft, native review pending); reader words and a tier only otherwise.
+# Re-pinned to pack revision 32 (owner decision 140, 2026-12-22): `smoking` and `fall_risk` asked again and
+# `alcohol_use` T1 in the Turkish pack, asked last outside the limit (decision 141); no translated text changed.
+# Re-pinned to pack revision 33 (decisions 151 and 152, 2026-12-22): the `told`/`told_proxy` lines (decision 152)
+# and any new item of this revision, signed by the owner in the clinician role on 2026-12-23 (decision 160) on the
+# AI-draft basis of decision 144 (AI translation, to be reviewed by a native speaker); no other translated text changed.
+# Re-pinned to pack revision 38 (signed by the owner in the clinician role on 2026-12-23, decision 201): revisions 31 and 33 reconciled; no line is new.
 translation_version: 1
 pack_id: common
 language: ar
-source_sha256: 8ecc6600c6f53f71f5761c194e11692d8266a8b454115665c618cd0422d2dc08
+source_sha256: 02079e531a0622c962f7a2efc8c970ba2b8e0ecab74b43cb10823f5cd1a9885d
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-19"}
 sections:
@@ -94,6 +102,7 @@ items:
     text: هل لديكم حساسية من أي دواء أو طعام أو أي شيء آخر؟
     proxy: "هل لدى المريض حساسية من أي دواء أو طعام أو أي شيء آخر؟"
     clarify: هل سبّب لكم دواء أو طعام في أي وقت حكة أو احمرارًا أو ضيقًا في التنفس؟
+    why: "نسأل حتى لا يُعطى لكم دواء أو طعام قد يضركم."
   allergy_list:
     label: أنواع الحساسية
     text: ممّ لديكم حساسية؟ يمكنكم قول ما تتذكرونه أو كتابته.
@@ -111,6 +120,8 @@ items:
   severe_bleeding:
     label: نزيف لا يتوقف
     text: هل يوجد الآن نزيف لا يتوقف في أي مكان من جسمكم؟
+    told: "ذكرتم أن لديكم الآن نزيفًا في مكان ما من الجسم لا يتوقف. هل هذا صحيح؟"
+    told_proxy: "ذكرتم أن لدى المريض الآن نزيفًا في مكان ما من جسمه لا يتوقف. هل هذا صحيح؟"
     why: نسأل لأن ما ذكرتموه قد يزيد من خطر النزيف، حتى لا يفوتنا أي أمر عاجل.
     clarify: هل يوجد الآن مكان في جسمكم ينزف ولا يتوقف نزيفه؟
   onset_unit:
@@ -416,13 +427,19 @@ items:
   sudden_face_swelling:
     label: تورم مفاجئ في الوجه أو الشفتين أو اللسان
     text: هل لديكم تورم بدأ فجأة في الوجه أو الشفتين أو اللسان؟
+    told: "ذكرتم أن لديكم تورمًا بدأ فجأة في الوجه أو الشفتين أو اللسان. هل هذا صحيح؟"
+    told_proxy: "ذكرتم أن لدى المريض تورمًا بدأ فجأة في الوجه أو الشفتين أو اللسان. هل هذا صحيح؟"
   breathless_at_rest:
     label: ضيق شديد في التنفس أثناء الراحة
     text: هل تجدون الآن صعوبة كبيرة في التنفس حتى وأنتم جالسون؟
+    told: "ذكرتم أنكم تجدون الآن صعوبة كبيرة في التنفس حتى وأنتم جالسون. هل هذا صحيح؟"
+    told_proxy: "ذكرتم أن المريض يجد الآن صعوبة كبيرة في التنفس حتى وهو جالس. هل هذا صحيح؟"
     clarify: حتى وأنتم جالسون دون أي حركة، هل تجدون التنفس صعبًا جدًا؟
   coughing_blood:
     label: خروج دم مع السعال
     text: هل خرج دم من فمكم أثناء السعال؟
+    told: "ذكرتم أن دمًا خرج من فمكم عند السعال. هل هذا صحيح؟"
+    told_proxy: "ذكرتم أن دمًا خرج من فم المريض عند السعال. هل هذا صحيح؟"
   allergy_drug_reaction:
     label: حكة أو طفح جلدي أو تورّم بعد دواء
     text: بعد البدء بالدواء، هل ظهرت لديكم حكة أو طفح جلدي أو تورّم؟
