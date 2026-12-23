@@ -119,6 +119,7 @@ KEYS: dict[str, Key] = {
     # Owner decision 164: each character's voice (voice/characters.py), by the character's sex.
     "voices.viva.cloud_voice_id": Key(min_len=0, pattern=r"[A-Za-z0-9]*"),
     "voices.vida.cloud_voice_id": Key(min_len=0, pattern=r"[A-Za-z0-9]*"),
+    "voices.vela.cloud_voice_id": Key(min_len=0, pattern=r"[A-Za-z0-9]*"),
     "voices.vela.on_prem_voice": Key(min_len=0, pattern=_NAME),
     "voices.on_prem_sexes": Key(obj=True, strings=True),
     "tts.format": Key(options=("mp3", "wav")),

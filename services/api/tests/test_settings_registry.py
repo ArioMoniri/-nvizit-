@@ -474,6 +474,9 @@ def test_each_character_has_a_voice_setting_that_names_its_sex():
         and values["voices.vela.on_prem_voice"] == ""
     )
     assert values["voices.on_prem_sexes"] == {}
+    # Decision 181: Vela's cloud voice, listed as female in the catalogue.
+    assert values["voices.vela.cloud_voice_id"] == "9Hlhs8vhmiUvbP4rTY7C"
+    assert "female" in reg.REGISTRY["voices.vela.cloud_voice_id"].bounds
     assert "female" in reg.REGISTRY["voices.viva.cloud_voice_id"].bounds
     assert "male" in reg.REGISTRY["voices.vida.cloud_voice_id"].bounds
     assert "female" in reg.REGISTRY["voices.vela.on_prem_voice"].bounds

@@ -1157,7 +1157,8 @@ speaks as Viva or Vida.
 - **Voices by sex** (owner decision 164). Each character has a sex and is never given a voice of the other
   sex: Viva is female, Vida is male, Vela is female (decision 172; `onvizit_protocols.voices.CHARACTER_SEX`).
   Each character's voice is a setting of *Settings › Voice*: `voices.viva.cloud_voice_id`,
-  `voices.vida.cloud_voice_id` (cloud voice ids) and `voices.vela.on_prem_voice` (an on-prem voice name; empty:
+  `voices.vida.cloud_voice_id`, `voices.vela.cloud_voice_id` (cloud voice ids; Vela's, decision 181, for her
+  pre-rendered cloud clips) and `voices.vela.on_prem_voice` (an on-prem voice name; empty:
   `tts.voice`). The sex of a voice comes from the voice catalogue
   (`packages/protocols/src/onvizit_protocols/voice_catalogue.json`: cloud voice ids and on-prem voice names), to
   which `voices.on_prem_sexes` adds the voices installed on this pod (the on-prem endpoint's API reports no
@@ -1260,6 +1261,7 @@ and the database connection are needed before the table can be read.
 | `vela.name` | string | 1–40 chars, one line | `"Vela"` | Settings › Voice | live |
 | `voices.viva.cloud_voice_id` | string | cloud voice id, ≤ 64 chars of `A-Za-z0-9`, a female voice (Viva is female); empty = the build's | `"NNn9dv8zq2kUo7d3JSGG"` | Settings › Voice | live |
 | `voices.vida.cloud_voice_id` | string | cloud voice id, ≤ 64 chars of `A-Za-z0-9`, a male voice (Vida is male); empty = none (Vela speaks) | `"2PwDxni9MpXdYqgALrBh"` | Settings › Voice | live |
+| `voices.vela.cloud_voice_id` | string | cloud voice id, ≤ 64 chars of `A-Za-z0-9`, a female voice (Vela is female); empty = none | `"9Hlhs8vhmiUvbP4rTY7C"` | Settings › Voice | live |
 | `voices.vela.on_prem_voice` | string | an on-prem voice name, ≤ 64 chars, of a female voice (Vela is female); empty = `tts.voice` | `""` | Settings › Voice | live |
 | `voices.on_prem_sexes` | object | ≤ 16 on-prem voice names (as sent as `voice`), each `female` or `male`; adds to the voice catalogue | `{}` | Settings › Voice | live |
 | `appointments.adapter` | enum | one of `fake`, `http` | `"fake"` | Settings › Appointment service | live |
@@ -1516,6 +1518,7 @@ Defaults as one document (what `GET /admin/v1/settings` returns under `values` o
   "vela.name": "Vela",
   "voices.viva.cloud_voice_id": "NNn9dv8zq2kUo7d3JSGG",
   "voices.vida.cloud_voice_id": "2PwDxni9MpXdYqgALrBh",
+  "voices.vela.cloud_voice_id": "9Hlhs8vhmiUvbP4rTY7C",
   "voices.vela.on_prem_voice": "",
   "voices.on_prem_sexes": {},
   "appointments.adapter": "fake",

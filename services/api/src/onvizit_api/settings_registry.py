@@ -840,6 +840,21 @@ _SPECS = (
         },
     ),
     _spec(
+        "voices.vela.cloud_voice_id",
+        "string",
+        "cloud voice id, ≤ 64 chars of `A-Za-z0-9`, a female voice (Vela is female); empty = none",
+        "Settings › Voice",
+        "live",
+        INFERENCE,
+        # Owner decision 181: "Meloxia - Calm Professional Narration", the voice the owner approved.
+        {
+            "type": "string",
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9]*$",
+            "default": "9Hlhs8vhmiUvbP4rTY7C",
+        },
+    ),
+    _spec(
         "voices.vela.on_prem_voice",
         "string",
         "an on-prem voice name, ≤ 64 chars, of a female voice (Vela is female); empty = `tts.voice`",
@@ -1719,6 +1734,7 @@ def _broken_rules(v: Mapping[str, Any]) -> list[str]:
 VOICE_KEYS: tuple[tuple[str, str, str], ...] = (
     ("voices.viva.cloud_voice_id", "viva", "cloud"),
     ("voices.vida.cloud_voice_id", "vida", "cloud"),
+    ("voices.vela.cloud_voice_id", "vela", "cloud"),
     ("voices.vela.on_prem_voice", "vela", "on_prem"),
 )
 
@@ -1731,7 +1747,7 @@ def voice_checks(v: Mapping[str, Any]) -> list[tuple[str, voices.VoiceCheck]]:
     found = []
     for key, character, provider in VOICE_KEYS:
         voice, where = str(v.get(key) or ""), key
-        if not voice and character == "vela":
+        if not voice and character == "vela" and provider == "on_prem":
             voice, where = str(v.get("tts.voice") or ""), "tts.voice"
         check = voices.check_voice(character, provider, voice, cat)
         if check is not None:

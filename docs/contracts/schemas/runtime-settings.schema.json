@@ -417,6 +417,12 @@
       "pattern": "^[A-Za-z0-9]*$",
       "default": "2PwDxni9MpXdYqgALrBh"
     },
+    "voices.vela.cloud_voice_id": {
+      "type": "string",
+      "maxLength": 64,
+      "pattern": "^[A-Za-z0-9]*$",
+      "default": "9Hlhs8vhmiUvbP4rTY7C"
+    },
     "voices.vela.on_prem_voice": {
       "type": "string",
       "maxLength": 64,

@@ -698,6 +698,17 @@
     },
     {
       "applied_by": "inference",
+      "bounds": "cloud voice id, ≤ 64 chars of `A-Za-z0-9`, a female voice (Vela is female); empty = none",
+      "default": "9Hlhs8vhmiUvbP4rTY7C",
+      "editable": true,
+      "key": "voices.vela.cloud_voice_id",
+      "last_probe": null,
+      "page": "Settings › Voice",
+      "takes_effect": "live",
+      "type": "string"
+    },
+    {
+      "applied_by": "inference",
       "bounds": "an on-prem voice name, ≤ 64 chars, of a female voice (Vela is female); empty = `tts.voice`",
       "default": "",
       "editable": true,
@@ -2459,6 +2470,11 @@
       "maxProperties": 16,
       "type": "object"
     },
+    "voices.vela.cloud_voice_id": {
+      "maxLength": 64,
+      "pattern": "^[A-Za-z0-9]*$",
+      "type": "string"
+    },
     "voices.vela.on_prem_voice": {
       "maxLength": 64,
       "pattern": "^[^\\s{}<>]*$",
@@ -2630,6 +2646,7 @@
     "voice.rate_min": 0.8,
     "voice.rate_step": 0.1,
     "voices.on_prem_sexes": {},
+    "voices.vela.cloud_voice_id": "9Hlhs8vhmiUvbP4rTY7C",
     "voices.vela.on_prem_voice": "",
     "voices.vida.cloud_voice_id": "2PwDxni9MpXdYqgALrBh",
     "voices.viva.cloud_voice_id": "NNn9dv8zq2kUo7d3JSGG"

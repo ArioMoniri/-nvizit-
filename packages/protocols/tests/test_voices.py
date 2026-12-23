@@ -169,3 +169,12 @@ def test_vidas_approved_voice_is_listed_male_and_accepted_for_him() -> None:
     assert v.catalogue().sex_of("cloud", "2PwDxni9MpXdYqgALrBh") == "male"
     assert v.check_voice("vida", "cloud", "2PwDxni9MpXdYqgALrBh") is None
     assert v.check_voice("viva", "cloud", "2PwDxni9MpXdYqgALrBh").code == "voice_sex_mismatch"
+
+
+def test_velas_approved_cloud_voice_is_listed_female() -> None:
+    """Owner decision 181: Vela's cloud voice is "Meloxia", known to the catalogue as female."""
+    from onvizit_protocols import voices as v
+
+    assert v.catalogue().sex_of("cloud", "9Hlhs8vhmiUvbP4rTY7C") == "female"
+    assert v.check_voice("vela", "cloud", "9Hlhs8vhmiUvbP4rTY7C") is None
+    assert v.check_voice("vida", "cloud", "9Hlhs8vhmiUvbP4rTY7C").code == "voice_sex_mismatch"

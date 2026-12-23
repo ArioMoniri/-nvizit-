@@ -61,7 +61,7 @@ class CharacterVoices:
 
     def apply(self, values: Mapping[str, Any]) -> None:
         """The keys set from the panel (``changed``); an absent key keeps its value."""
-        for character in ("viva", "vida"):
+        for character in ("viva", "vida", "vela"):
             key = f"voices.{character}.cloud_voice_id"
             if isinstance(values.get(key), str):
                 self.cloud[character] = values[key]
@@ -74,6 +74,7 @@ class CharacterVoices:
         for character, provider, voice in (
             ("viva", "cloud", self.cloud.get("viva", "")),
             ("vida", "cloud", self.cloud.get("vida", "")),
+            ("vela", "cloud", self.cloud.get("vela", "")),
             ("vela", "on_prem", self.on_prem.get("vela") or self.on_prem_default),
         ):
             found = voices.check_voice(character, provider, voice, self.catalogue())
