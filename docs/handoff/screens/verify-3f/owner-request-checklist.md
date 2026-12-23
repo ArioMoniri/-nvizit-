@@ -1,4 +1,4 @@
-## C-VERIFY-3F: owner-request checklist (v2, 23 Dec ~23:15 UTC; v2 adds the new logo)
+## C-VERIFY-3F: owner-request checklist (v3, 23 Dec ~23:25 UTC; v3: A5 and A6 verified)
 
 **Heads checked**
 - **3f.1 base:** `claude/kit-3f` @ 7b6d7f8e. `claude/kit-3f1` is not pushed yet.
@@ -16,8 +16,8 @@
 | A2 | Retraction keeps unrelated RED inputs | ready (`k3f-retract-keep@398db87b`) | **missing** (`train-retract-keep@86ee059f` not merged) | — |
 | A3 | Head strike (P1, 728d7f41) | ready (`k3f-defer-red@28043d99`) | **missing** (`train-defer-red@d63d10d8` not merged) | — |
 | A4 | #463: an absent function read as no | interim `c771bd98` (approved by both medical reviewers); `k3f-deficit-inv` is now at 5b1cca3f | **missing** (`train-deficit-inv@cc8154b9` not merged) | — |
-| A5 | Team intro: Viva introduces Vida with his clip; Vela speaks voice-only | **missing** | **missing** | no branch (queued after A1) |
-| A6 | Video edge and background blend (stage and notepad); speed-label duplicate | partial: `claude/booth-blend-3f@c17c72ab` exists, no READY, not merged | **missing** | — |
+| A5 | Team intro: Viva introduces Vida with his clip; Vela speaks voice-only | **ready, PASS** (T: 3 sizes × video/voice_only, 4/4 each; #271 8012739739) | **missing** (train has #354; the builder is checking it for the cache fix) | `claude/k3f1-intro@e248f4ba` |
+| A6 | Video edge and background blend; speed-label duplicate | **ready, Chromium PASS; Safari unverified** (T: no box, ≤7 levels from the page; speed shows "1,2×"; e2e 66/66; #271 8012833701) | **missing** | `claude/booth-blend-3f@c17c72ab` |
 | A7 | Notepad turn → page continuity (a zoom, not a snap) | partial: 3f has the turn → page (T, `notepad_turn`, `fullTarget`) | partial (G) | no branch for the zoom continuity (queued) |
 | A8 | Safari wheel and trackpad scroll | ready, Chromium side only (T); **real WebKit not verified** (needs the on-site Mac) | **missing** | `booth-scroll-3f@56b04e7d`, #468 |
 | A9 | T.C. paste | **missing** | **missing** | no branch |
@@ -54,7 +54,7 @@
 | #328 "Sorun bildir" redesign | **ON THE TRAIN** (`476dfb18` is an ancestor of release-train), but it waits for the owner's signature of its labels | **C-TRAIN, please check** |
 
 ### Missing, with no builder or branch on the remote
-A1 (`voice-p0-3f`), A5 (team intro), A9 (T.C. paste), A10 (`stt-carryover-3f`), A11 (`voice-meter-3f`), A12 (`viva-motion-3f`) and #467. (The new logo is found: it's on the train, see section C.)
+A1 (`voice-p0-3f`), A9 (T.C. paste), A10 (`stt-carryover-3f`), A11 (`voice-meter-3f`), A12 (`viva-motion-3f`) and #467. (The new logo is found: it's on the train, see section C.)
 
 I'll re-check and update this when `claude/kit-3f1` is pushed and as READY branches land.
 
