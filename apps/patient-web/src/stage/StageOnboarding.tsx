@@ -106,8 +106,15 @@ export function StageOnboarding({
   const lookup = async () => {
     if (busy || digits.length === 0) return;
     // Checked here first: a wrong length or check digit is said at once and costs no lookup.
-    if (digits.length !== TC_DIGITS) return fail("short", "tc_short", null, { n: digits.length });
-    if (!tcChecksumOk(digits)) return fail("checksum", "tc_checksum", null);
+    // #413: a refused number shakes the slots once, the booth's own checks too.
+    if (digits.length !== TC_DIGITS) {
+      setRefused((n) => n + 1);
+      return fail("short", "tc_short", null, { n: digits.length });
+    }
+    if (!tcChecksumOk(digits)) {
+      setRefused((n) => n + 1);
+      return fail("checksum", "tc_checksum", null);
+    }
     setBusy(true);
     setNote(null);
     try {

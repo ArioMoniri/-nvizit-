@@ -129,6 +129,27 @@
   .rp-sheet[open] {
     animation: rp-in 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
   }
+  /* the exit: the sheet slides down and fades while it stays in the top layer (allow-discrete), the backdrop too */
+  .rp-sheet {
+    transition:
+      transform 180ms ease-in,
+      opacity 180ms ease-in,
+      overlay 180ms allow-discrete,
+      display 180ms allow-discrete;
+  }
+  .rp-sheet:not([open]) {
+    transform: translateY(1.5rem);
+    opacity: 0;
+  }
+  .rp-sheet::backdrop {
+    transition:
+      background-color 180ms ease-in,
+      overlay 180ms allow-discrete,
+      display 180ms allow-discrete;
+  }
+  .rp-sheet:not([open])::backdrop {
+    background-color: transparent;
+  }
 }
 @keyframes rp-in {
   from {

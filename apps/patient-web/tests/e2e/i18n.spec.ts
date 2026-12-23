@@ -213,7 +213,7 @@ test("Russian session: started from P2, Russian patient screens left-to-right, R
   await expectNoAxeViolations(page, "P2 Onay (ru)");
   await page.getByRole("checkbox").first().check();
   await page.getByRole("button", { name: ru.consent.accept }).click();
-  await expect.poll(() => (api.posts("/consent")[0] as { terms_version?: string } | undefined)?.terms_version).toBe("kvkk-aydinlatma-v1:ru");
+  await expect.poll(() => (api.posts("/consent")[0] as { terms_version?: string } | undefined)?.terms_version).toBe("kvkk-aydinlatma-v2:ru"); // owner decision 149: the signed consent texts are v2
   await expect(said(page, ru.chat.deptBooked("Кардиология"))).toBeVisible();
   await page.getByRole("button", { name: ru.chat.deptYes }).click();
   await page.getByRole("textbox", { name: ru.chat.composer.label }).fill("Два дня болит в груди.");

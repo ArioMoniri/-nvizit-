@@ -147,7 +147,7 @@ export function Options({
   };
   useLayoutEffect(() => {
     const run = (force = false) => {
-      const r = measureFit(scroll.current, grid.current, foot.current, { count, key: keyOf }, force ? null : last.current);
+      const r = measureFit(scroll.current, grid.current, foot.current, { count, key: keyOf }, force ? null : last.current, last.current);
       if (!r) return;
       last.current = r.stamp;
       setFit((f) => (f.cols === r.fit.cols && f.ratio === r.fit.ratio && f.box === r.fit.box && f.brk === r.fit.brk && f.lbs === r.fit.lbs && f.pf === r.fit.pf ? f : r.fit));
@@ -322,7 +322,7 @@ const MIN_LBS = 0.88;
  * `pictureFloor`), else whole rows only and the bar. Null when nothing changed
  * since `since` (the same cards, width and room).
  */
-function measureFit(sc: HTMLDivElement | null, g: HTMLDivElement | null, foot: HTMLDivElement | null, p: { count: number; key: string }, since: string | null): { fit: Fit; more: boolean; stamp: string } | null {
+function measureFit(sc: HTMLDivElement | null, g: HTMLDivElement | null, foot: HTMLDivElement | null, p: { count: number; key: string }, since: string | null, prev: string = ""): { fit: Fit; more: boolean; stamp: string } | null {
   if (!sc || !g || typeof window === "undefined") return null;
   const landscape = window.matchMedia?.("(min-aspect-ratio: 1/1)").matches ?? window.innerWidth >= window.innerHeight;
   const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
@@ -337,6 +337,9 @@ function measureFit(sc: HTMLDivElement | null, g: HTMLDivElement | null, foot: H
   const steps = [0, 1, 2].map((n) => `${own.getPropertyValue(`--opt-ref${n}`)}:${own.getPropertyValue(`--opt-free${n}`)}`).join(",");
   const stamp = `${p.key}/${landscape}/${width}/${Math.round(room)}/${Math.round(ref)}/${steps}`;
   if (stamp === since) return null;
+  // the same question measured again (the stage's room changed): the rows the patient scrolled to stay in
+  // view; lifting the height limit to measure would clamp the box back to its first row
+  const keep = prev.startsWith(`${p.key}/`) ? sc.scrollTop : 0;
   g.dataset.fit = "";
   sc.style.maxHeight = "none";
   const cols = columnsFor(landscape, g.clientWidth, rem, tz);
@@ -444,6 +447,7 @@ function measureFit(sc: HTMLDivElement | null, g: HTMLDivElement | null, foot: H
   if (at.all > avail + 1 && at.card > 0) box = rowsBox(wholeRows(avail - bar, at.card, gap), at.card, gap, pad);
   delete g.dataset.fit;
   sc.style.maxHeight = box === null ? "none" : `${box}px`;
+  if (keep > 0) sc.scrollTop = keep;
   const more = sc.scrollHeight > sc.clientHeight + 4 && sc.scrollTop + sc.clientHeight < sc.scrollHeight - 4;
   return { fit: { cols, ratio, box, brk, lbs, pf }, more, stamp };
 }

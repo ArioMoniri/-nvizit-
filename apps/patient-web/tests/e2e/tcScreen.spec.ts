@@ -79,7 +79,9 @@ async function measure(page: Page) {
       lineAlign: getComputedStyle(document.querySelector(".sg-say .sg-line")!).textAlign,
       slots: box(".sg-tc"),
       pad: box('.sg-dock[data-d="keypad"] > .sg-in'),
+      langs: box('[role="radiogroup"]'),
       note: box(".sg-tcnote"),
+      card: box(".sg-tcerr"),
       viva: box(".sg-viva:not(.sg-rest)"),
       brand: box(".ob-tcbrand .ob-wm"),
       vivax: box(".sg-foot"),
@@ -146,24 +148,29 @@ for (const size of SIZES) {
     // No dead bands: between the greeting, the slots and the keypad, at most a tenth of the screen.
     const band = Math.max(0.1 * m.H, 90);
     expect(m.slots!.t - m.line!.b, `${size.name}: greeting to slots`).toBeLessThanOrEqual(band);
-    expect(m.pad!.t - m.slots!.b, `${size.name}: slots to keypad`).toBeLessThanOrEqual(band);
+    // #314 (all languages, the Medical Directorate's ruling): the language row stands between the slots and
+    // the keypad on a pod with more than one language; it is content, not a dead band.
+    const below = m.langs ?? m.pad!;
+    expect(below.t - m.slots!.b, `${size.name}: slots to ${m.langs ? "the language row" : "keypad"}`).toBeLessThanOrEqual(band);
+    if (m.langs) expect(m.pad!.t - m.langs.b, `${size.name}: the language row to the keypad`).toBeLessThanOrEqual(band);
     // In portrait, her figure stands right above her words.
     if (size.height >= size.width) expect(m.say!.t - m.viva!.b, `${size.name}: Viva to her words`).toBeLessThanOrEqual(band);
     expect(m.sideways).toBe(false);
 
-    // A refused number: the line stands directly under the slots, in the column, clear of the keypad; the row shook.
+    // A refused number (owner decision 162, TcNotice.tsx): the signed state card takes the keypad's place in the
+    // tray, under the slots and in the column; the slots stay where they were and the row shook.
     for (const d of "8901") await keypad.getByRole("button", { name: d, exact: true }).click();
     await keypad.locator(".sg-key--pri").click();
-    await expect(page.locator(".sg-tcnote[role='alert']")).toBeVisible({ timeout: 15_000 });
+    await expect(page.locator(".sg-tcerr")).toBeVisible({ timeout: 15_000 });
     await expect(page.locator(".sg-tc")).toHaveAttribute("data-shake", "1");
+    await page.waitForTimeout(600); // the tray's morph to the card
     const e = await measure(page);
-    expect(e.note!.t - e.slots!.b, `${size.name}: the answer right under the slots`).toBeGreaterThanOrEqual(0);
-    expect(e.note!.t - e.slots!.b).toBeLessThanOrEqual(24);
-    expect(e.note!.l).toBeGreaterThanOrEqual(e.say!.l - 1);
-    expect(e.note!.r).toBeLessThanOrEqual(e.say!.r + 1);
-    expect(e.note!.b, `${size.name}: the answer clear of the keypad`).toBeLessThanOrEqual(e.pad!.t);
-    // Kept room: the keypad did not move when the line came.
-    expect(Math.abs(e.pad!.t - m.pad!.t), `${size.name}: the keypad stays put`).toBeLessThanOrEqual(2);
+    expect(e.card!.t - e.slots!.b, `${size.name}: the card under the slots`).toBeGreaterThanOrEqual(0);
+    expect(Math.abs(cx(e.card!) - cx(e.say!)), `${size.name}: the card on the column's centre`).toBeLessThanOrEqual(2);
+    expect(e.card!.l).toBeGreaterThanOrEqual(0);
+    expect(e.card!.r).toBeLessThanOrEqual(e.W);
+    expect(e.card!.b, `${size.name}: the card on the screen`).toBeLessThanOrEqual(e.H);
+    expect(Math.abs(e.slots!.t - m.slots!.t), `${size.name}: the slots stay put`).toBeLessThanOrEqual(2);
     await page.waitForTimeout(500);
     await shot("tc-refused");
     await page.context().close();

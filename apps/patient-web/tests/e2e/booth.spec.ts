@@ -533,7 +533,8 @@ test("readback 'Dinle': the sentence being read is highlighted, followed, and cl
       if (text && seen[seen.length - 1] !== text) seen.push(text);
     }).observe(root, { subtree: true, attributes: true, attributeFilter: ["aria-current"] });
   });
-  await page.getByRole("button", { name: "Dinle" }).click();
+  // exact: the read-along sentences are buttons too (#307), and one says "dinlenince"
+  await page.getByRole("button", { name: "Dinle", exact: true }).click();
   await expect(current).toHaveText("İki gündür göğsümde baskı gibi bir ağrı var.");
   await expect(current).toHaveCount(0, { timeout: 5000 });
   const seen = await page.evaluate(() => (window as unknown as { __readAlong: string[] }).__readAlong);
