@@ -81,7 +81,8 @@ def test_import_switches_the_clips_and_the_same_pack_again_changes_nothing(pod: 
     inference = config.render_env(pod, "inference", SECRETS)
     booth = config.render_env(pod, "gateway-booth", SECRETS)
     assert api["ONVIZIT_CLIPS_MANIFEST"] == str(pod.media / "clips-manifest.json")
-    assert inference["ONVIZIT_CLIP_FS_ROOT"] == str(pod.media / "clips")
+    assert inference["ONVIZIT_CLIP_FS_ROOT"] == str(pod.clip_store)
+    assert inference["ONVIZIT_CLIP_STATIC_DIRS"] == str(pod.media / "clips")
     assert booth["ONVIZIT_GATEWAY_MASCOT_DIR"] == str(pod.media / "mascot")
     assert inference["ONVIZIT_MEDIA_BOOTH_LINES_DIR"] == str(pod.media / "mascot" / "lines")
     assert cli._verify(pod).counts["clips"] == 2
@@ -282,3 +283,50 @@ def test_cli_apply_delta(pod: config.Bootstrap, tmp_path: Path, capsys: pytest.C
     assert cli.main([*args, "apply-delta", str(delta)]) == 0 and "1 clips added" in capsys.readouterr().out
     assert cli.main([*args, "apply-delta", str(delta)]) == 0 and "already applied" in capsys.readouterr().out
     assert cli.main([*args, "status"]) == 0 and "3 clips" in capsys.readouterr().out
+
+
+def _served(pod: config.Bootstrap, key: str) -> bytes | None:
+    """What the speech service's ``GET /clips/<key>.mp3`` reads, with the environment onvizitctl gives it."""
+    import asyncio
+    import os
+    from unittest import mock
+
+    from onvizit_inference.config import load_settings
+    from onvizit_inference.voice.storage import FsClipStore
+
+    env = config.render_env(pod, "inference", SECRETS)
+    with mock.patch.dict(os.environ, env, clear=False):
+        settings = load_settings()
+    store = FsClipStore(settings.clip_fs_root, settings.clip_prefix, settings.clip_static_dirs)
+    return asyncio.run(store.get(key))
+
+
+def test_the_speech_service_serves_the_packs_clips_and_writes_outside_the_pack(pod: config.Bootstrap) -> None:
+    """The pod's silent booth (kits 3b/3c): the pack's clips sit flat in var/media/clips/<sha>.mp3, and the
+    speech service looked for <root>/clips/<sha>.mp3 under that folder. Every pre-rendered clip 404'd."""
+    media.import_pack(pod, io.BytesIO(make_pack()))
+    for key, body in CLIPS.items():
+        assert _served(pod, key) == body
+    # A clip the service renders (live text, a regenerated voice) goes to var/clip-store and wins over
+    # the pack's copy; the pack folder stays exactly as imported.
+    import asyncio
+
+    from onvizit_inference.voice.storage import FsClipStore
+
+    env = config.render_env(pod, "inference", SECRETS)
+    asyncio.run(FsClipStore(env["ONVIZIT_CLIP_FS_ROOT"]).put("a" * 64, b"regenerated", "fp", session=True))
+    assert _served(pod, "a" * 64) == b"regenerated"
+    media.check(pod.media)
+    assert media.import_pack(pod, io.BytesIO(make_pack()))[0] is False, "the pack in place is untouched"
+    # An import that replaces the pack (here: a damaged folder in place) never touches the rendered clips.
+    (pod.media / "clips" / f"{'b' * 64}.mp3").write_bytes(b"damaged")
+    assert media.import_pack(pod, io.BytesIO(make_pack()))[0] is True
+    assert (pod.clip_store / "clips" / f"{'a' * 64}.mp3").read_bytes() == b"regenerated"
+    assert _served(pod, "b" * 64) == CLIPS["b" * 64]
+
+
+def test_without_a_pack_the_release_clips_are_served(pod: config.Bootstrap) -> None:
+    pod.clips.mkdir(parents=True, exist_ok=True)
+    (pod.clips / f"{'a' * 64}.mp3").write_bytes(b"release-clip")
+    assert _served(pod, "a" * 64) == b"release-clip"
+    assert _served(pod, "b" * 64) is None

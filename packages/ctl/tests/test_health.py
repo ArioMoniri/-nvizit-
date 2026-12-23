@@ -508,3 +508,22 @@ def test_ready_gate_shuts_on_any_own_check(pod) -> None:
     assert [health.scope(n) for n in ("process.api", "knowledge", "endpoint.tts", "tls")] == [
         "own", "own", "external", "other",
     ]  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("answer", "status", "code"),
+    [
+        ((200, {}, b'{"state":"set"}'), "ok", "set"),
+        ((200, {}, b'{"state":"default"}'), "ok", "default"),
+        ((200, {}, b'{"state":"missing"}'), "warn", "missing"),
+        ((404, {}, b"{}"), "skipped", "unknown"),  # a speech service from before decision 202
+    ],
+)
+def test_vida_on_prem_voice_row(pod, serve, answer, status, code) -> None:
+    """Owner decision 202: Vida's male voice of the pod's text-to-speech is set, the service's default, or
+    missing (his told confirmations are then Vela's). Advisory, never a voice name."""
+    cfg = pod(ready=False)
+    serve({**READY, "/voice/vida": answer}, cfg.inference.port)
+    check = by_name(health.collect(cfg, database=False, timeout=1.0))["voice.vida_on_prem"]
+    assert (check["status"], check["code"], check["required"]) == (status, code, False)
+    assert check["detail"] == {}
