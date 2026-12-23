@@ -23,7 +23,7 @@ from onvizit_obs import (
 from onvizit_obs.endpoints import EndpointTelemetry, TelemetryTransport
 from onvizit_obs.jobruns import JobRuns
 
-from onvizit_api import __version__, errors_i18n, research_story, traces
+from onvizit_api import __version__, endpoint_history, errors_i18n, research_story, search, traces
 from onvizit_api.admin_runtime import outbound_names, record_database_calls
 from onvizit_api.ai_readiness import AiReadiness
 from onvizit_api.appointments import build_lookup
@@ -45,6 +45,7 @@ from onvizit_api.inference import InferenceClient
 from onvizit_api.keycloak_admin import KeycloakCredentialResolver
 from onvizit_api.local_auth import LocalAuth
 from onvizit_api.media import InferenceMedia, MediaRunner
+from onvizit_api.metric_rollup import Rollup
 from onvizit_api.openbao_token import OpenBaoToken
 from onvizit_api.pod_health import PodHealth
 from onvizit_api.previsit_flow import PrevisitFlow
@@ -53,11 +54,16 @@ from onvizit_api.routes_admin import presentation_router as booth_presentation_r
 from onvizit_api.routes_admin import router as admin_router
 from onvizit_api.routes_admin_acceptance import router as admin_acceptance_router
 from onvizit_api.routes_admin_evals import router as admin_evals_router
+from onvizit_api.routes_admin_monitoring import ServedCalls
+from onvizit_api.routes_admin_monitoring import router as admin_monitoring_router
 from onvizit_api.routes_admin_reports import router as admin_reports_router
 from onvizit_api.routes_admin_research import router as admin_research_router
+from onvizit_api.routes_admin_runtime import endpoint_rows
 from onvizit_api.routes_admin_runtime import internal_router as admin_internal_router
 from onvizit_api.routes_admin_runtime import router as admin_runtime_router
+from onvizit_api.routes_admin_search import router as admin_search_router
 from onvizit_api.routes_admin_telemetry import router as admin_telemetry_router
+from onvizit_api.routes_admin_testing import router as admin_testing_router
 from onvizit_api.routes_admin_traces import router as admin_traces_router
 from onvizit_api.routes_booth import router as booth_router
 from onvizit_api.routes_catalogue import router as catalogue_router
@@ -201,6 +207,7 @@ def create_app(
     signer: Signer | None = None,
     storage: ObjectStorage | None = None,
     http_client: httpx.AsyncClient | None = None,
+    http_transport: httpx.AsyncBaseTransport | None = None,
     telemetry: bool = True,
     stt_connect: Callable[[str, dict[str, str]], Any] | None = None,
     provider_keys: ProviderKeyStore | None = None,
@@ -230,9 +237,12 @@ def create_app(
     # admin pinned (``appointments.tls_pin_sha256``; onvizit_obs.tlspin); without a pin it fails closed.
     onnet.GUARD.configure(allowed_hosts=settings.network_allowed_hosts.split(","))
     pins: dict[str, str] = {}
+    # ``http_transport`` (tests) stands in for the network under the same telemetry as in production.
     http = http_client or httpx.AsyncClient(
         transport=TelemetryTransport(
-            onnet.pinned_transport(lambda: pins), endpoint_telemetry, outbound_names(settings)
+            http_transport or onnet.pinned_transport(lambda: pins),
+            endpoint_telemetry,
+            outbound_names(settings),
         )
     )
     db_engine = make_engine(settings.database_url, settings.db_pool)
@@ -330,6 +340,9 @@ def create_app(
         services.media = MediaRunner(
             services.sessionmaker, services.catalogue, InferenceMedia(services.inference)
         )
+        # The panel's monitoring: per-minute rollups and the recent calls of every endpoint (RB-38).
+        services.rollup = Rollup(services)
+        endpoint_telemetry.listeners.append(services.rollup.hear)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
@@ -341,6 +354,9 @@ def create_app(
         checkpoint_job.start()  # daily chain-head checkpoint (+ qualified time-stamp), hourly check
         if previsit.enabled and settings.previsit_retry_interval_s > 0:
             background.append(asyncio.create_task(previsit.run()))  # failed pre-visit writes, again
+        if previsit.enabled and settings.previsit_backfill_interval_s > 0:
+            # Site N7: the model's note and story for the visits completed while it did not answer.
+            background.append(asyncio.create_task(previsit.run_backfill()))
         if previsit.enabled:
             background.append(asyncio.create_task(research_story.run_retention(services)))  # RB-37
         else:  # no research records without the pre-visit flow: `onvizitctl health` skips the check
@@ -351,12 +367,19 @@ def create_app(
             services.jobs.not_scheduled(traces.RETENTION_JOB, "no_live_settings")
         if services.pod_health is not None and services.pod_health.configured:
             background.append(asyncio.create_task(services.pod_health.run()))  # the panel's pod alerts
+        if services.live is not None:
+            # Bağlantılar: hourly counts, last success and outage start written down every minute.
+            background.append(asyncio.create_task(endpoint_history.run(lambda: endpoint_rows(services))))
         if services.clock_sync is not None and services.clock_sync.host:
             background.append(asyncio.create_task(services.clock_sync.run()))  # offset from the time server
         if services.catalogue is not None and services.media is not None:
             await services.media.recover()  # a job the last process left unfinished is marked failed
             await services.catalogue.refresh()  # approved wording overlays on top of the signed packs
             background.append(asyncio.create_task(services.catalogue.keep_fresh()))
+        if services.rollup is not None and settings.metrics_rollup_interval_s > 0:
+            background.append(asyncio.create_task(services.rollup.run()))
+        if settings.local_accounts:  # the admin search's index of questions and ICD codes
+            background.append(asyncio.create_task(search.index_of(app.state, services).keep_fresh()))
         try:
             yield
         finally:
@@ -386,6 +409,8 @@ def create_app(
     errors_i18n.install(app)  # after the defaults: patient-language messages on session routes
 
     install_http_metrics(app, version=__version__, git_sha=settings.commit)
+    if settings.local_accounts:
+        app.add_middleware(ServedCalls, telemetry=endpoint_telemetry)  # the api's own routes, for Bağlantılar
 
     app.include_router(
         health_router(
@@ -412,8 +437,11 @@ def create_app(
         app.include_router(admin_traces_router)
         app.include_router(admin_telemetry_router)  # RB-65: participation and drop-off
         app.include_router(admin_reports_router)
+        app.include_router(admin_search_router)  # owner request 13: the panel's global search
         app.include_router(admin_acceptance_router)
         app.include_router(admin_evals_router)
+        app.include_router(admin_testing_router)  # issue 396: "Test ve kabul"
+        app.include_router(admin_monitoring_router)
         app.include_router(admin_internal_router)
         app.include_router(admin_icd_router)
         app.include_router(admin_forms_router)

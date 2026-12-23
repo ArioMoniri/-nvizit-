@@ -35,6 +35,9 @@
     onvizitctl slo [--json]              the model and speech lanes' service-level burn over 1 h and 6 h
                                          (from the MEDLOG table); exit 1 when one burns at its paging rate
     onvizitctl verify [--json]           the knowledge directory against its index
+    onvizitctl release list | prune [--keep N] | rollback [--to V]
+                                         the installed releases; prune removes the old ones (default: keep
+                                         1 previous for rollback), audited in var/log/release-audit.jsonl
     onvizitctl media import FILE|-       voice clips and line videos from a media pack (hash-checked;
                                          the same pack again changes nothing); media status: what is used
     onvizitctl selfcheck [--json]        configuration, keys, knowledge and health in one go
@@ -42,6 +45,9 @@
                                          department through the booth, the written rows; a pass/fail table
     onvizitctl ports assign              free ports for the two panels and the two inner processes
     onvizitctl access links [--write]    the two access links (and the kiosk command line)
+    onvizitctl kiosk add NAME --pubkey LINE | list [--json] | remove NAME
+                                         the kiosks' SSH keys for the tunnel to http://localhost:8080,
+                                         each limited to that one forward (docs/handoff/kiosk-access.md)
     onvizitctl admin ... | device ...    local admin accounts and kiosk tokens (the api's own tool);
                                          `admin reset --username A` restarts an account's enrolment;
                                          `admin enrol --username A` finishes it at this terminal (root)
@@ -93,12 +99,14 @@ from onvizit_ctl import (
     drill,
     health,
     keys,
+    kiosk,
     lane_eval,
     libc,
     localdb,
     media,
     ports,
     processes,
+    releases,
     sntp,
     supervisor,
     systemd,
@@ -537,6 +545,7 @@ def cmd_acceptance(cfg: Bootstrap, args: argparse.Namespace) -> int:
         _warn(f"acceptance: {exc}")
         return 2
     check = acceptance.api_row_check(argv_for, env)
+    started = time.time()
     rows = acceptance.run(cfg, identities, check)
     rows.append(acceptance.voice_row(argv_for, env))
     if args.evals:  # RB-40, optional: every model lane against its thresholds
@@ -547,6 +556,10 @@ def cmd_acceptance(cfg: Bootstrap, args: argparse.Namespace) -> int:
             ]
         except lane_eval.EvalError as exc:
             rows.append(acceptance.Row("eval", False, str(exc)))
+    # Issue 396: the run on the admin panel's "Test ve kabul" page.
+    doc = acceptance.run_document("acceptance", acceptance.kit_version(cfg.prefix), cfg.phase, started, rows)
+    if not acceptance.record(argv_for, env, doc):
+        _warn("acceptance: the result was not stored for the admin panel")
     return acceptance.main_output(rows)
 
 
@@ -605,8 +618,12 @@ def cmd_drill(cfg: Bootstrap, args: argparse.Namespace) -> int:
         settle_s=args.settle, max_answer_ms=args.max_answer_ms, say=_say,
     )  # fmt: skip
     _say(f"chaos drill ({cfg.phase}): {', '.join(outages)} down one at a time")
+    started = time.time()
     rows = run.run(outages)
     _say(chaos.table(rows).rstrip())
+    doc = acceptance.run_document("drill", acceptance.kit_version(cfg.prefix), cfg.phase, started, rows)
+    if not acceptance.record(argv_for, env, doc):
+        _warn("drill: the result was not stored for the admin panel")
     return 0 if all(r.ok for r in rows) else 1
 
 
@@ -906,6 +923,40 @@ def cmd_access(cfg: Bootstrap, args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_kiosk(cfg: Bootstrap, args: argparse.Namespace) -> int:
+    path = args.authorized_keys or kiosk.default_file()
+    if args.action == "list":
+        found = kiosk.kiosks(path)
+        if args.json:
+            _say(json.dumps([k.__dict__ for k in found], indent=1))
+            return 0
+        if not found:
+            _say(f"no kiosk keys in {path}")
+        for k in found:
+            _say(f"{k.name:<20} {k.key_type:<12} {k.fingerprint}  permitopen={k.permitopen}")
+        return 0
+    if not args.name:
+        raise ConfigError(f"kiosk {args.action} needs the kiosk's name")
+    if args.action == "remove":
+        if not kiosk.remove(path, args.name):
+            _warn(f"kiosk {args.name}: not in {path}")
+            return 1
+        _say(f"kiosk {args.name} removed from {path}; its tunnel stops at its next connection")
+        return 0
+    if bool(args.pubkey) == bool(args.pubkey_file):
+        raise ConfigError("kiosk add needs --pubkey LINE or --pubkey-file FILE (the kiosk's .pub file)")
+    public_key = args.pubkey or args.pubkey_file.read_text(encoding="utf-8").strip()
+    if args.print:
+        _say(kiosk.authorized_line(args.name, public_key, cfg.booth_loopback_port))
+        return 0
+    kiosk.add(path, args.name, public_key, cfg.booth_loopback_port)
+    account = getpass.getuser()
+    _say(f"kiosk {args.name} added to {path}")
+    _say(f"it may only open the booth's tunnel (127.0.0.1:{cfg.booth_loopback_port}); on the kiosk use")
+    _say(f"  the account {account}@<pod address> (the address and SSH port you reach this machine on)")
+    return 0
+
+
 PROBE_SECONDS = 600
 
 
@@ -1141,6 +1192,12 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--yes", action="store_true", help="restore, drill: confirm that every table is replaced")
     p.add_argument("--force", action="store_true", help="drill: run in the production phase too")
     p.add_argument("--keep-dump", action="store_true", help="drill: keep the drill's dump")
+    p = add("release", releases.command, "the installed releases: list, prune old ones, roll back")
+    p.add_argument("action", choices=["list", "prune", "rollback"])
+    p.add_argument("--keep", type=int, default=1, help="prune: previous releases to keep (default 1)")
+    p.add_argument("--dry-run", action="store_true", help="prune: only show what would go")
+    p.add_argument("--to", help="rollback: an installed version other than the previous one")
+    p.add_argument("--json", action="store_true")
     p = add("slo", cmd_slo, "the lanes' service-level burn over 1 h and 6 h: pass/fail")
     p.add_argument("--json", action="store_true")
     p.add_argument("--min-calls", type=int, default=10, help="fewer calls in a window: no_data")
@@ -1258,6 +1315,19 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("action", choices=["links", "ca"])
     p.add_argument("--write", action="store_true", help="also write var/access-links.txt and .json")
     p.add_argument("--json", action="store_true")
+
+    p = add("kiosk", cmd_kiosk, "the kiosks' SSH keys for the tunnel to the booth (no certificate)")
+    p.add_argument("action", choices=["list", "add", "remove"])
+    p.add_argument("name", nargs="?", help="add, remove: the kiosk's name, such as kiosk-3")
+    p.add_argument("--pubkey", help="add: the public key line the kiosk's setup printed")
+    p.add_argument("--pubkey-file", type=Path, help="add: or the kiosk's .pub file")
+    p.add_argument(
+        "--authorized-keys",
+        type=Path,
+        help="the file to change (default: ~/.ssh/authorized_keys of the account running this)",
+    )
+    p.add_argument("--print", action="store_true", help="add: print the line only, change nothing")
+    p.add_argument("--json", action="store_true", help="list: as JSON")
 
     p = sub.add_parser("knowledge", help="build-machine helper for the knowledge directory")
     p.add_argument("action", choices=["manifest"])

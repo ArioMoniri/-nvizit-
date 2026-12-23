@@ -1030,6 +1030,28 @@ _SPECS = (
         API,
         {"type": "integer", "minimum": 1, "maximum": 1000, "default": 60},
     ),
+    # Site N6 follow-up: a busy polyclinic kiosk at 08:30 may need more than 60 an hour. Per kiosk (its
+    # address ``addr:<ip>`` or its enrolled device ``device:<id>``), the two limits above, raised or lowered;
+    # a kiosk not named keeps them. The limit stays on: 1 is the floor of each.
+    _spec(
+        "lookup.kiosk_limits",
+        "object",
+        "kiosk (`addr:<ip>` or `device:<id>`) → `{per_min: 1–60, per_hour: 1–1000}`, either or both; "
+        "≤ 64 kiosks",
+        "Settings › Limits",
+        "live",
+        API,
+        {
+            "type": "object",
+            "additionalProperties": {
+                "type": "object",
+                "additionalProperties": {"type": "integer", "minimum": 1, "maximum": 1000},
+                "maxProperties": 2,
+            },
+            "maxProperties": 64,
+            "default": {},
+        },
+    ),
     _spec(
         "lookup.rate_global_per_min",
         "integer",
@@ -1583,6 +1605,38 @@ _SPECS = (
         BOOTH,
         {"enum": ["off", "subtle", "full"], "default": "subtle"},
     ),
+    # A short movement of the object picture when an answer tile is tapped (the owner's idea: glasses
+    # clinking, a drink poured). Off until the owner approves each; reduced motion always keeps it still.
+    _spec(
+        "stage.icon_animations",
+        "boolean",
+        "true or false",
+        "Settings › Mascot and sound",
+        "live",
+        BOOTH,
+        {"type": "boolean", "default": False},
+    ),
+    # The patient's sizes (RB-68): what the stage starts with until the patient picks a size herself
+    # ("Yazı boyutu" in the summary sheet; her pick lasts her session only). The pictures follow the text,
+    # never below their own default: ONE control ("Yazı boyutu" −/+) moves both (RB-68 round 9).
+    _spec(
+        "stage.text_size_default",
+        "enum",
+        "one of `normal`, `large`, `larger`",
+        "Settings › Mascot and sound",
+        "live",
+        BOOTH,
+        {"enum": ["normal", "large", "larger"], "default": "normal"},
+    ),
+    _spec(
+        "stage.icon_size_default",
+        "enum",
+        "one of `normal`, `large`, `larger`",
+        "Settings › Mascot and sound",
+        "live",
+        BOOTH,
+        {"enum": ["normal", "large", "larger"], "default": "normal"},
+    ),
     *_RB67,
 )
 REGISTRY: dict[str, Spec] = {s.key: s for s in _SPECS}
@@ -1722,6 +1776,12 @@ def _broken_rules(v: Mapping[str, Any]) -> list[str]:
         ):
             broken.append(key)
     broken += _appointment_shape(v)
+    from onvizit_api.booth_lookup import validate_kiosk_limits
+
+    try:
+        validate_kiosk_limits(v["lookup.kiosk_limits"])
+    except ValueError:
+        broken.append("lookup.kiosk_limits")
     broken += list(_voice_sexes(v))
     for key in ("host.intro_lines", "colleague.handover_line", "colleague.return_line"):
         lines = v[key] if isinstance(v[key], list) else [v[key]]
@@ -1862,6 +1922,7 @@ def presentation(values: Mapping[str, Any]) -> dict[str, Any]:
         "pen_sound": group("pen_sound"),
         "ui": group("ui"),
         "celebrations": group("celebrations"),
+        "stage": group("stage"),
         # Whether the booth offers research capture (owner decision 86 item 5); the switch itself.
         "research": {"enabled": bool(values["research.enabled"])},
         # RB-57: whether the stage view shows the "report a problem" control.

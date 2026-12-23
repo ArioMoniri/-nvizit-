@@ -116,6 +116,8 @@ async def test_the_place_is_asked_after_the_red_flags_and_written_to_the_record(
     view = state["localise"]
     assert view is not None and view["kind"] == "place" and view["area"] == "head" and view["map"] is True
     assert view["view"] == "head" and state["question"] is None
+    # owner decision 135: the body map's finer names and its own words wait for their own signature
+    assert view["fine"] == [] and not any(k.startswith("bm_") for k in view["ui"])
     assert view["text"] == "Ağrı başınızın neresinde? Tek tarafta mı, iki tarafta mı?"  # "siz" (decision 125)
     # Owner decisions 103, 123: a signed line with Viva's clip is hers (the test stack ships every Turkish
     # clip); the map invitation is her clip too.
@@ -349,3 +351,32 @@ async def test_a_parent_or_a_relative_is_asked_about_the_patients_body(pod_facto
     view2 = (await _until_localise(pod2, sid2, state2, []))["localise"]
     assert view2 is not None and view2["area"] == "head", view2
     assert view2["text"] == "Ağrı yakınınızın başının neresinde? Tek tarafta mı, iki tarafta mı?"
+
+
+async def test_the_body_maps_own_words_come_once_signed_on_their_own(pod_factory) -> None:
+    """Owner decision 135: the block is signed on its own (in memory here, never on someone's behalf); the
+    overlay's own signature is untouched."""
+    import datetime as dt
+
+    from onvizit_protocols.localisation import body_map_words_sha256
+    from onvizit_protocols.open_prompts import RoleSignOff
+
+    one = case(IdentityGenerator(seed=583), "dahiliye", age=40, sex="F")
+    pod = pod_factory(one, localise=True)
+    await _settings(pod, **{"localisation.ddx": False})
+    reg = pod.services.registry
+    words = reg.localisation.body_map_words
+    signed = words.model_copy(
+        update={
+            "approved": True,
+            "signoff": RoleSignOff(role="clinician", at=dt.date(2026, 12, 22), decision=135),
+            "approved_sha256": body_map_words_sha256(words),
+        }
+    )
+    reg.localisation = reg.localisation.model_copy(update={"body_map_words": signed})
+    sid, _ = await pod.begin(one.person.tc)
+    state = await pod.narrate(sid, "İki gündür başım ağrıyor.")
+    state = await _until_localise(pod, sid, state, [])
+    view = state["localise"]
+    assert view["ui"]["bm_thumb_side"] == "Başparmak tarafı"
+    assert view["fine"] == []  # the head question offers no part of the hand

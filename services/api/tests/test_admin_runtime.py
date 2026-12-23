@@ -145,6 +145,94 @@ async def test_appointment_probe_follows_the_panel_settings_and_key(pod):
     assert (r["ok"], r["code"]) == (True, None)
 
 
+async def test_test_et_asks_the_appointment_service_for_its_health_without_a_number_and_is_audited(
+    db_url, tmp_path, issuer, inference, raw_dsn
+):
+    """Site N1: "Test et" asks the appointment service's GET /health (no T.C. number, no body); the
+    lookups the booth makes in this process are on the api's "appointments" row of "Bağlantılar"; every
+    probe writes an ``endpoint.probed`` audit row."""
+    from onvizit_obs import SafeError
+
+    from onvizit_api.app import create_app
+    from tests.conftest import make_settings
+    from tests.engine_double import ProtocolEngineDouble, RegistryDouble
+    from tests.stubs import network
+    from tests.test_local_auth import Clock
+
+    seen: list[httpx.Request] = []
+    net = network(issuer, inference)
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.port == 8090:
+            seen.append(request)
+            if request.url.path == "/health":
+                return httpx.Response(200, json={"status": "ok"})
+            return httpx.Response(404)  # no appointment for the number
+        return await net._transport.handle_async_request(request)
+
+    app = create_app(
+        make_settings(db_url, tmp_path, deployment="onprem", keycloak_admin_client_id=""),
+        engine=ProtocolEngineDouble(),
+        registry=RegistryDouble(),
+        http_transport=httpx.MockTransport(handler),
+        telemetry=False,
+    )
+    app.state.test_inference = inference
+    clock = Clock()
+    app.state.services.local_auth.clock = clock
+    app.state.services.local_auth.throttle.clock = clock
+    pod = (app, clock)
+    try:
+        c, h = await _operator(pod)
+        async with aclosing(c):
+            version = (await c.get("/admin/v1/settings")).json()["version"]
+            await _put(c, h, "appointments.adapter", "http", version)
+            await _put(c, h, "appointments.url", "http://127.0.0.1:8090/lookup", version + 1)
+            r = (await c.post("/admin/v1/probe/appointments", headers=h)).json()
+            assert (r["ok"], r["code"], r["via"]) == (True, None, "health")
+            assert [(q.method, q.url.path, q.content) for q in seen] == [("GET", "/health", b"")]
+            # A booth lookup in this process: on the appointments row; the probe is not (an active
+            # check is kept out of the traffic statistics).
+            with pytest.raises(SafeError):  # no appointment: the route's closed "no result"
+                await app.state.services.lookup.lookup("kiosk-1", "10000000146")
+            rows = (await c.get("/admin/v1/telemetry/endpoints")).json()["endpoints"]
+    finally:
+        await app.state.services.db_engine.dispose()
+        await net.aclose()
+    appt = next(e for e in rows if (e["service"], e["endpoint"]) == ("api", "appointments"))
+    assert appt["calls_1h"] == 1 and {c["route"] for c in appt["recent"]} == {"POST /lookup"}
+    assert "10000000146" not in json.dumps(appt)
+    audited = await _rows(
+        raw_dsn, "SELECT target_id, details::text AS d FROM audit_log WHERE action = 'endpoint.probed'"
+    )
+    assert [a["target_id"] for a in audited] == ["appointments"]
+    assert json.loads(audited[0]["d"])["via"] == "health" and json.loads(audited[0]["d"])["ok"] is True
+
+
+async def test_a_service_without_a_health_route_is_asked_the_lookup_without_a_number(pod):
+    """The test network answers 404 to /health: the lookup request without a number decides."""
+    c, h = await _operator(pod)
+    async with aclosing(c):
+        version = (await c.get("/admin/v1/settings")).json()["version"]
+        await _put(c, h, "appointments.adapter", "http", version)
+        await _put(c, h, "appointments.url", "http://127.0.0.1:8090/lookup", version + 1)
+        r = (await c.post("/admin/v1/probe/appointments", headers=h)).json()
+        assert (r["ok"], r["via"]) == (True, "lookup")
+        ready = (await c.post("/admin/v1/probe/inference", headers=h)).json()
+    assert ready["target"] == "inference" and ready["code"] in (None, "http_4xx")
+
+
+async def test_the_home_page_reads_the_installed_version_and_nothing_else(pod):
+    """Genel bakış (on-site spec C6): the release's version, its build and when this process started."""
+    c, _ = await _operator(pod)
+    async with aclosing(c):
+        r = await c.get("/admin/v1/about")
+    assert r.status_code == 200 and r.headers["cache-control"] == "no-store"
+    body = r.json()
+    assert set(body) == {"version", "commit", "deployment", "started_at"}
+    assert body["version"] and body["deployment"] == "onprem" and body["started_at"].endswith("Z")
+
+
 async def test_telemetry_lists_every_endpoint_of_both_services(pod):
     app, _ = pod
     app.state.services.telemetry.record("appointments", "POST /lookup", 503, 12)
@@ -168,6 +256,60 @@ async def test_telemetry_lists_every_endpoint_of_both_services(pod):
     database = next(e for e in body["endpoints"] if e["endpoint"] == "database")
     assert database["calls_24h"] > 0 and all(c["route"].startswith("SQL ") for c in database["recent"])
     assert body["inference_reachable"] is True
+
+
+async def test_what_is_off_on_this_install_says_so_on_the_api_rows(pod):
+    """Site N5: the WHO map with ICD off, a time-stamping service never set and de-identification off
+    are marked with a closed reason, never left as "Çağrı yok"."""
+    _inference(pod[0], {"/internal/telemetry": (200, {"endpoints": []})})
+    c, h = await _operator(pod)
+    async with aclosing(c):
+        rows = (await c.get("/admin/v1/telemetry/endpoints")).json()["endpoints"]
+        notes = {e["endpoint"]: e.get("availability") for e in rows if e["service"] == "api"}
+        assert notes["who_map"] == {"mode": "off", "reason": "icd_disabled"}
+        assert notes["tsa"] == {"mode": "not_configured", "reason": "tsa_not_set"}
+        assert notes["deid"] == {"mode": "off", "reason": "deid_off"}
+        assert notes["appointments"] is None and notes["database"] is None
+        version = (await c.get("/admin/v1/settings")).json()["version"]
+        assert (
+            await _put(c, h, "research.deid_url", "http://127.0.0.1:8095/deid", version)
+        ).status_code == 200
+        assert (await _put(c, h, "research.deid_mode", "json", version + 1)).status_code == 200
+        rows = (await c.get("/admin/v1/telemetry/endpoints")).json()["endpoints"]
+    assert next(e for e in rows if e["endpoint"] == "deid").get("availability") is None
+
+
+async def test_a_core_endpoint_down_for_more_than_five_minutes_is_an_outage(pod):
+    """Site N7: the hospital's model service refused connections for 45 minutes. Its row says since when
+    and for how long; the alerts list it (the red banner of every page); a short failure is no outage."""
+    app = pod[0]
+    model = {
+        "endpoint": "model",
+        "state": "down",
+        "down_since": "2026-12-22T23:56:36Z",
+        "down_for_s": 2700,
+        "down_code": "unreachable",
+        "calls_1h": 59,
+        "recent": [],
+    }
+    stt = {"endpoint": "stt", "state": "down", "down_since": "x", "down_for_s": 120, "down_code": "timeout"}
+    hf = {"endpoint": "higgsfield", "state": "down", "down_for_s": 9000, "down_code": "denied"}
+    _inference(app, {"/internal/telemetry": (200, {"endpoints": [model, stt, hf]})})
+    c, _ = await _operator(pod)
+    async with aclosing(c):
+        rows = (await c.get("/admin/v1/telemetry/endpoints")).json()["endpoints"]
+        alerts = (await c.get("/admin/v1/telemetry/alerts")).json()
+    row = next(e for e in rows if e["endpoint"] == "model")
+    assert (row["down_since"], row["down_for_s"], row["down_code"]) == (
+        "2026-12-22T23:56:36Z",
+        2700,
+        "unreachable",
+    )
+    assert alerts == {
+        "outages": [
+            {"endpoint": "model", "code": "unreachable", "since": "2026-12-22T23:56:36Z", "for_s": 2700}
+        ]
+    }
 
 
 async def test_access_links_come_from_the_installer_file(pod):
@@ -362,3 +504,138 @@ async def test_the_deid_probe_follows_the_panel_settings(pod):
         on = (await c.post("/admin/v1/probe/deid", headers=h)).json()
     assert (on["ok"], on["detail"]["response"]["text_path"]) == (True, "deidentified_text")
     assert str(seen[0].url) == url
+
+
+async def test_the_backfill_progress_is_read_by_the_panel(pod):
+    """Site N7: counts only; nothing waits on a fresh pod."""
+    c, _ = await _operator(pod)
+    async with aclosing(c):
+        r = await c.get("/admin/v1/telemetry/backfill")
+    assert r.status_code == 200 and r.headers["cache-control"] == "no-store"
+    assert r.json() == {"pending": 0, "skipped": 0, "done": 0, "last_round_at": None, "last_outcome": "none"}
+
+
+async def test_a_refused_health_route_falls_back_to_the_lookup_and_the_probe_is_not_traffic(
+    db_url, tmp_path, issuer, inference
+):
+    """P0 (site, confirmed): the hospital's /health refused the key (401) while the lookups take it (a
+    real lookup of a made-up number answered 404 "no result"). "Test et" asks the lookup without a number,
+    reports ``health_status`` 401 beside its own result (the panel: the health path does not take the
+    key), none of its calls is traffic, and the real lookup's 404 "no result" keeps the row healthy."""
+    from onvizit_obs import SafeError
+
+    from onvizit_api.app import create_app
+    from tests.conftest import make_settings
+    from tests.engine_double import ProtocolEngineDouble, RegistryDouble
+    from tests.stubs import network
+    from tests.test_local_auth import Clock
+
+    seen: list[httpx.Request] = []
+    net = network(issuer, inference)
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.port == 8090:
+            seen.append(request)
+            return httpx.Response(401 if request.url.path == "/health" else 404)
+        return await net._transport.handle_async_request(request)
+
+    app = create_app(
+        make_settings(db_url, tmp_path, deployment="onprem", keycloak_admin_client_id=""),
+        engine=ProtocolEngineDouble(),
+        registry=RegistryDouble(),
+        http_transport=httpx.MockTransport(handler),
+        telemetry=False,
+    )
+    app.state.test_inference = inference
+    clock = Clock()
+    app.state.services.local_auth.clock = clock
+    app.state.services.local_auth.throttle.clock = clock
+    try:
+        c, h = await _operator((app, clock))
+        async with aclosing(c):
+            version = (await c.get("/admin/v1/settings")).json()["version"]
+            await _put(c, h, "appointments.adapter", "http", version)
+            await _put(c, h, "appointments.url", "http://127.0.0.1:8090/lookup", version + 1)
+            r = (await c.post("/admin/v1/probe/appointments", headers=h)).json()
+            probed = (await c.get("/admin/v1/telemetry/endpoints")).json()["endpoints"]
+            with pytest.raises(SafeError) as no_result:  # a real lookup: no appointment for the number
+                await app.state.services.lookup.lookup("kiosk-1", "10000000146")
+            rows = (await c.get("/admin/v1/telemetry/endpoints")).json()["endpoints"]
+    finally:
+        await app.state.services.db_engine.dispose()
+        await net.aclose()
+    assert (r["ok"], r["code"], r["via"], r["health_status"]) == (True, None, "lookup", 401)
+    assert [q.url.path for q in seen] == ["/health", "/lookup", "/lookup"]
+    appt = next(e for e in probed if (e["service"], e["endpoint"]) == ("api", "appointments"))
+    assert (appt["state"], appt["calls_24h"], appt["recent"]) == ("unknown", 0, [])
+    assert appt["last_error_code"] is None
+    assert no_result.value.code == "lookup_no_result"
+    appt = next(e for e in rows if (e["service"], e["endpoint"]) == ("api", "appointments"))
+    assert (appt["state"], appt["calls_24h"], appt["error_rate_24h"]) == ("up", 1, 0.0)
+    assert appt["last_error_code"] is None and appt["recent"][0]["status"] == "404"
+
+
+async def test_the_endpoint_history_survives_a_restart_with_its_outage_start(pod, raw_dsn):
+    """The model has refused connections since 02:56. After a restart (a new run, nothing in memory) the
+    row keeps its last success, its outage start and the 24 hourly bars from the store; the outage log
+    lists it; the first success after it closes it."""
+    from datetime import UTC, datetime, timedelta
+
+    from onvizit_api import endpoint_history
+
+    app = pod[0]
+    now = datetime.now(UTC).replace(microsecond=0)
+    hour = now.replace(minute=0, second=0)
+    since = now - timedelta(hours=6, minutes=54)
+    ok_at = since - timedelta(minutes=1)
+    model = {
+        "endpoint": "model",
+        "state": "down",
+        "down_since": endpoint_history.iso(since),
+        "down_for_s": int((now - since).total_seconds()),
+        "down_code": "denied",
+        "last_success_at": endpoint_history.iso(ok_at),
+        "last_error_at": endpoint_history.iso(now),
+        "last_error_code": "denied",
+        "calls_1h": 40,
+        "calls_24h": 300,
+        "recent": [],
+        "hourly": [
+            {"hour": endpoint_history.iso(hour - timedelta(hours=2)), "ok": 0, "bad": 30, "client_error": 0},
+            {"hour": endpoint_history.iso(hour), "ok": 0, "bad": 40, "client_error": 0, "disabled": 0},
+        ],
+    }
+    _inference(app, {"/internal/telemetry": (200, {"endpoints": [model], "boot": "run1", "started_at": 1})})
+    c, _ = await _operator(pod)
+    async with aclosing(c):
+        first = (await c.get("/admin/v1/telemetry/endpoints")).json()["endpoints"]
+        # A restart of the speech service: a new run, nothing in memory yet.
+        fresh = {"endpoint": "model", "state": "unknown", "calls_1h": 0, "calls_24h": 0, "recent": []}
+        fresh["hourly"] = [{"hour": endpoint_history.iso(hour), "ok": 0, "bad": 5, "client_error": 0}]
+        _inference(app, {"/internal/telemetry": (200, {"endpoints": [fresh], "boot": "run2"})})
+        after = (await c.get("/admin/v1/telemetry/endpoints")).json()["endpoints"]
+        log = (await c.get("/admin/v1/telemetry/incidents")).json()["incidents"]
+        # The model answers again.
+        back = fresh | {"state": "up", "last_success_at": endpoint_history.iso(now), "hourly": []}
+        _inference(app, {"/internal/telemetry": (200, {"endpoints": [back], "boot": "run2"})})
+        healed = (await c.get("/admin/v1/telemetry/endpoints")).json()["endpoints"]
+        closed = (await c.get("/admin/v1/telemetry/incidents")).json()["incidents"]
+    row = next(e for e in first if e["endpoint"] == "model")
+    assert len(row["hours"]) == 24 and row["hours"][-1]["bad"] == 40 and row["hours"][-3]["bad"] == 30
+    assert row["hours"][0]["ok"] == row["hours"][0]["bad"] == 0  # no calls: the grey bar
+    row = next(e for e in after if e["endpoint"] == "model")
+    assert row["down_since"] == endpoint_history.iso(since) and row["down_code"] == "denied"
+    assert row["last_success_at"] == endpoint_history.iso(ok_at)
+    assert row["hours"][-1]["bad"] == 45 and row["calls_24h"] == 75  # both runs of the hour add up
+    assert row["error_rate_24h"] == 1.0
+    assert log == [
+        {"service": "inference", "endpoint": "model", "started_at": endpoint_history.iso(since),
+         "ended_at": None, "code": "denied"}
+    ]  # fmt: skip
+    row = next(e for e in healed if e["endpoint"] == "model")
+    assert row["down_since"] is None and row["last_success_at"] == endpoint_history.iso(now)
+    assert closed[0]["ended_at"] == endpoint_history.iso(now)
+    stored = await _rows(
+        raw_dsn, "SELECT endpoint, down_since FROM endpoint_state WHERE endpoint = 'inference:model'"
+    )
+    assert stored[0]["down_since"] is None

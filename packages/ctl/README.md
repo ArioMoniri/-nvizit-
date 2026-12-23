@@ -27,6 +27,17 @@ onvizitctl health
 A secret is never a command-line argument. `secrets set` and `keys export` read from a prompt or a file,
 and no command prints a secret: `onvizitctl env <process>` shows `<set>` in its place.
 
+## Releases: `release list | prune | rollback`
+
+`onvizitctl release list` shows the release folders under the prefix (current, previous, older,
+half-copied). `release prune [--keep N] [--dry-run]` keeps the running release and N previous ones (default
+1, the rollback target always among them) and removes the rest with the leftovers of interrupted steps;
+`install.sh --upgrade` runs it after a healthy upgrade. `release rollback [--to V]` runs the current
+release's `install.sh --rollback`. Prune and rollback are lines in `var/log/release-audit.jsonl`; the
+machine's `bin/onvizitctl` runs `release` as its caller (root for a root install), never as the service
+account, because the release folders are root's. See `src/onvizit_ctl/releases.py` for what is never
+removed.
+
 ## The machine: `preflight`
 
 The pod's C library is not known before the move, so it is detected on the pod and never assumed.

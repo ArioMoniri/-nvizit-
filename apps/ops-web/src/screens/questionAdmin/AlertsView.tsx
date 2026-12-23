@@ -56,7 +56,7 @@ export function AlertsView({ alerts, onRetry }: { alerts: Load<Alerts>; onRetry:
           <li key={n} className="qa-rule">
             <div className="qa-rule__head">
               <StatusBadge status="waiting" label={d.kind === "wording" ? "Metin taslağı" : "Yapı taslağı"} size="sm" />
-              <a href={d.kind === "wording" ? `/sorular/?department=${d.department}&item=${d.item_id ?? ""}` : `/soru-yonetimi/?department=${d.department}&view=changes`}>
+              <a href={d.kind === "wording" ? `/sorular/?department=${d.department}&item=${d.item_id ?? ""}` : `/sorular/?sekme=imza&department=${d.department}`}>
                 {d.department}
                 {d.kind === "wording" ? ` · ${d.label}` : ` · ${fmtNumber(d.changes)} değişiklik`}
               </a>
@@ -73,7 +73,7 @@ export function AlertsView({ alerts, onRetry }: { alerts: Load<Alerts>; onRetry:
         {a.check_failures.map((f, n) => (
           <li key={n} className="qa-rule qa-rule--red">
             <div className="qa-rule__head">
-              <a href={`/soru-yonetimi/?department=${f.department}&view=changes`}>{f.department}</a>
+              <a href={`/sorular/?sekme=imza&department=${f.department}`}>{f.department}</a>
               <span className="ops-sub">{f.where === "draft" ? "taslak" : "yürürlükteki revizyon"}</span>
             </div>
             <ul>
@@ -88,7 +88,7 @@ export function AlertsView({ alerts, onRetry }: { alerts: Load<Alerts>; onRetry:
         {a.outdated_clips.map((x) => (
           <li key={`${x.department}/${x.language}/${x.key}`} className="qa-rule">
             <div className="qa-rule__head">
-              <a href="/soru-yonetimi/?view=clips">
+              <a href="/sorular/?sekme=medya">
                 {x.department} · {x.label}
               </a>
               <span className="ops-sub">{x.language}</span>
@@ -153,7 +153,8 @@ function Section({ id, title, count, children }: { id: string; title: string; co
 }
 
 /** On every page of the panel while something waits in question management: one line with the counts. */
-export function QuestionAlertsBanner() {
+/** The urgent question-management counts (`GET /catalogue/alerts`); null until known or when none is urgent. */
+export function useQuestionAlerts(): Alerts | null {
   const [alerts, setAlerts] = useState<Alerts | null>(null);
   useEffect(() => {
     const ctrl = new AbortController();
@@ -163,12 +164,16 @@ export function QuestionAlertsBanner() {
     return () => ctrl.abort();
   }, []);
   if (!alerts || !alerts.counts) return null;
+  return ORDER.some((k) => URGENT.has(k) && alerts.counts[k] > 0) ? alerts : null;
+}
+
+/** The notification of {@link useQuestionAlerts}, in the panel's notifications area (session.tsx). */
+export function QuestionAlertsNotice({ alerts }: { alerts: Alerts }) {
   const urgent = ORDER.filter((k) => URGENT.has(k) && alerts.counts[k] > 0);
-  if (!urgent.length) return null;
   return (
-    <aside className="ops-note ops-note--warn qa-banner" aria-label="Soru yönetimi uyarısı">
+    <div className="qa-banner" role="note" aria-label="Soru yönetimi uyarısı">
       <strong>Soru yönetimi:</strong> {urgent.map((k) => `${fmtNumber(alerts.counts[k])} ${ALERT_TR[k].toLocaleLowerCase("tr")}`).join(" · ")}.{" "}
-      <a href="/soru-yonetimi/?view=alerts">Uyarıları aç</a>
-    </aside>
+      <a href="/sorular/?sekme=imza">Uyarıları aç</a>
+    </div>
   );
 }

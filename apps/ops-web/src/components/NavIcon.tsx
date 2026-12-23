@@ -1,4 +1,4 @@
-/** Sidebar glyphs for the console sections: 20 px, 1.75 px stroke, currentColor. Decorative only. */
+/** Line glyphs (lucide-shaped): the sidebar at 16 px with a 1.5 px stroke (redesign.css), elsewhere 14–20 px; currentColor. Decorative only. */
 const PATHS: Record<string, string[]> = {
   izleme: ["M3 12h4l2.5-6 5 12 2.5-6H21"],
   kapasite: ["M4.5 17a8 8 0 1 1 15 0", "M12 13l3.5-4", "M12 13h.01"],
@@ -17,6 +17,18 @@ const PATHS: Record<string, string[]> = {
   izler: ["M5 5.5h.01", "M5 12h.01", "M5 18.5h.01", "M9 5.5h10", "M9 12h7", "M9 18.5h10"],
   katilim: ["M4 19.5h16", "M7 16V11", "M12 16V6", "M17 16v-3"],
   geri: ["M15 5l-7 7 7 7"],
+  baglantilar: ["M9 15l6-6", "M11 6.5l1.2-1.2a4 4 0 0 1 5.6 5.6L16.5 12", "M13 17.5l-1.2 1.2a4 4 0 0 1-5.6-5.6L7.5 12"],
+  eslesme: ["M4 6.5h6l4 11h6", "M4 17.5h6l1.5-4", "M14.5 6.5H20", "M17.5 4L20 6.5 17.5 9", "M17.5 15L20 17.5 17.5 20"],
+  anahtar: ["M14.5 9.5a4.5 4.5 0 1 1-3 4.24", "M11.5 13.74L4 21.24", "M6.5 18.74l2 2", "M15.5 8.5h.01"],
+  hesap: ["M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z", "M4.5 20.5c.8-3.6 3.8-6 7.5-6s6.7 2.4 7.5 6"],
+  zil: ["M6 16.5V11a6 6 0 1 1 12 0v5.5l1.5 2h-15l1.5-2Z", "M10 20.5a2 2 0 0 0 4 0"],
+  menu: ["M4 7h16", "M4 12h16", "M4 17h16"],
+  kapat: ["M6 6l12 12", "M18 6L6 18"],
+  asagi: ["M6 9l6 6 6-6"],
+  ileri: ["M9 5l7 7-7 7"],
+  yenile: ["M20.5 12a8.5 8.5 0 1 1-2.5-6l2.5 2.5", "M20.5 3.5v5h-5"],
+  ara: ["M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14Z", "M20 20l-3.8-3.8"],
+  sutunlar: ["M5 4.5h14a.5.5 0 0 1 .5.5v14a.5.5 0 0 1-.5.5H5a.5.5 0 0 1-.5-.5V5a.5.5 0 0 1 .5-.5Z", "M9.5 4.5v15", "M14.5 4.5v15"],
   erisim: ["M8 20a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9Z", "M11.2 12.3L20 3.5", "M16.5 7l2.5 2.5", "M14 9.5l2 2"],
 };
 

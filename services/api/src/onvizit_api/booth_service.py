@@ -596,6 +596,8 @@ class BoothService:
                 return await result if asyncio.iscoroutine(result) else result
         except Exception as exc:  # noqa: BLE001 - the optional step's failure is the point
             self._step_failed(loaded, step, exc)
+            if db is not None:
+                consent.forget_scopes(db)  # a ledger row the step wrote is rolled back with it
             if len(loaded.events) != n:
                 del loaded.events[n:]
                 loaded.state = self.replay(loaded.events)
@@ -7706,7 +7708,10 @@ class BoothService:
         if not loaded.closed:
             before = triage_of(loaded.state), get(loaded.state, "screen")
             if not _terminal_recorded(loaded):
-                record_terminal(loaded, "abandoned")
+                # The pod's pre-visit has no signature: one whose questions are done is complete.
+                record_terminal(
+                    loaded, "completed" if previsit_flow.PrevisitFlow.finished(loaded) else "abandoned"
+                )
             if self.s.previsit is not None:
                 await self.s.previsit.close(self, db, loaded)
             await self.append(db, loaded, "session_closed", {"reason": "done"})

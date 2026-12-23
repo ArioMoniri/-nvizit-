@@ -3,18 +3,20 @@
 from __future__ import annotations
 
 import uuid
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, BackgroundTasks, File, Form, Request, Response, UploadFile, status
 from onvizit_obs import SafeError
+from pydantic import BaseModel
 
 from onvizit_api import answerer as answerer_view
-from onvizit_api import consent, languages, patient_records, research, traces
+from onvizit_api import consent, hearing_events, languages, patient_records, research, traces
 from onvizit_api.booth_service import BoothService, conflict, not_found
 from onvizit_api.canonical import iso, utcnow
 from onvizit_api.deps import (
-    COOKIE_NAME,
+    booth_cookie_secure,
     booth_guard,
+    booth_token,
     clear_booth_cookie,
     destroy_cookies,
     end_booth_cookie,
@@ -26,6 +28,7 @@ from onvizit_api.deps import (
     tx,
 )
 from onvizit_api.engine_adapter import departments_list
+from onvizit_api.metrics import ANSWER_NEXT_QUESTION
 from onvizit_api.projections import get_projection
 from onvizit_api.schemas import (
     AnswerBody,
@@ -194,8 +197,8 @@ async def reset_booth(request: Request, response: Response) -> dict[str, Any]:
     every other cookie of its session, stop working at once, so a replayed request gets 401. Answers 200
     with or without a cookie; it never says whether one was live."""
     async with tx(request) as db:
-        await end_booth_cookie(db, request.cookies.get(COOKIE_NAME), "reset")
-    clear_booth_cookie(response, services(request).settings.cookie_secure)
+        await end_booth_cookie(db, booth_token(request), "reset")
+    clear_booth_cookie(response, booth_cookie_secure(request))
     response.headers["Cache-Control"] = "no-store"
     return {"ok": True}
 
@@ -215,7 +218,7 @@ async def start_session(body: StartSession, request: Request, response: Response
             body.mode,
         )
         token = await issue_cookie(db, sid)
-    set_booth_cookie(response, token, services(request).settings.cookie_secure, cookie_age(request))
+    set_booth_cookie(response, token, booth_cookie_secure(request), cookie_age(request))
     return {"session_id": str(sid), "resume_until": iso(resume_until), "state": state}
 
 
@@ -241,7 +244,7 @@ async def resume_session(session_id: uuid.UUID, request: Request, response: Resp
             target_id=str(session_id),
         )
         state = await svc.render_state(db, loaded)
-    set_booth_cookie(response, token, services(request).settings.cookie_secure, cookie_age(request))
+    set_booth_cookie(response, token, booth_cookie_secure(request), cookie_age(request))
     return state
 
 
@@ -276,7 +279,7 @@ async def withdraw_consent(
         if consent.HEALTH_DATA in body.scopes:
             await destroy_cookies(db, session_id, "consent_withdrawn")
     if consent.HEALTH_DATA in body.scopes:
-        clear_booth_cookie(response, services(request).settings.cookie_secure)
+        clear_booth_cookie(response, booth_cookie_secure(request))
     return state
 
 
@@ -308,6 +311,11 @@ async def post_confirmations(
 @router.post("/sessions/{session_id}/answers", response_model=SessionState)
 async def post_answer(session_id: uuid.UUID, body: AnswerBody, request: Request) -> dict[str, Any]:
     await booth_guard(request, session_id)
+    with ANSWER_NEXT_QUESTION.time():  # the admin panel's "answer submitted -> next question ready"
+        return await _answer(session_id, body, request)
+
+
+async def _answer(session_id: uuid.UUID, body: AnswerBody, request: Request) -> dict[str, Any]:
     async with tx(request) as db:
         return await booth(request).answer(
             db,
@@ -334,6 +342,21 @@ async def post_timings(session_id: uuid.UUID, body: TimingsBody, request: Reques
         loaded = await svc.load(db, session_id)
         await traces.timings(svc, db, loaded, [x.model_dump() for x in body.samples])
     return {"accepted": len(body.samples)}
+
+
+class HearingBody(BaseModel):
+    """#353: the hearing prompt the booth showed (no audio, no words)."""
+
+    kind: Literal["far", "close", "noisy", "unclear"]
+
+
+@router.post("/sessions/{session_id}/hearing", status_code=status.HTTP_202_ACCEPTED)
+async def post_hearing(session_id: uuid.UUID, body: HearingBody, request: Request) -> dict[str, Any]:
+    """Issue 396: one hearing prompt, counted per kiosk and minute for the panel's İzleme (hearing_events)."""
+    await booth_guard(request, session_id)
+    async with tx(request) as db:
+        await hearing_events.record(db, body.kind, kiosk_id(request))
+    return {"counted": True}
 
 
 @router.post("/sessions/{session_id}/line-reports", status_code=status.HTTP_201_CREATED)
@@ -650,5 +673,5 @@ async def get_done(session_id: uuid.UUID, request: Request, response: Response) 
     async with tx(request) as db:
         result = await booth(request).done(db, session_id)
         await destroy_cookies(db, session_id, "done")
-    clear_booth_cookie(response, services(request).settings.cookie_secure)
+    clear_booth_cookie(response, booth_cookie_secure(request))
     return result

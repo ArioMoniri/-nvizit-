@@ -243,6 +243,14 @@ export const tr = {
     label: "Yazıyı büyüt",
     smaller: "Yazıyı küçült",
     group: "Yazı boyutu",
+    // İmzalı (sahip kararı 129): yazı ile resimleri birlikte büyüten denetim; döşeme düzeni bunu kullanana dek boşta.
+    both: {
+      group: "Yazı ve resim boyutu",
+      smaller: "Yazıları ve resimleri küçültün",
+      larger: "Yazıları ve resimleri büyütün",
+      // Sahip onayı (karar 132, 2026-12-22): üç kademenin adı, çubukların altında.
+      names: ["Normal", "Büyük", "En büyük"],
+    },
   },
   // Konuşma hızı (RB-31): beş kademe, en yavaştan en hızlıya; ortadaki varsayılan (1,2x).
   speechRate: {
@@ -901,6 +909,9 @@ export const tr = {
       exists: "Bu randevu için ön görüşmeyi daha önce doldurdunuz. Baştan yapmak ister misiniz?",
       restart: "Baştan başla",
       keep: "Vazgeç",
+      /** Site N6 (Signed (owner decision 162, 2026-12-23). Shown while BoothApp.LANGUAGE_FALLBACK_LINE_SIGNED): the chosen
+       *  language is not installed or offered on this server and the visit goes on in Turkish. */
+      languageFallback: "Seçtiğiniz dil bu cihazda şu anda kullanılamıyor. Görüşmeye Türkçe devam ediyoruz.",
     },
     done: {
       title: "Tamamlandı",

@@ -5,7 +5,7 @@ prompt versions replace the shipped files."""
 from __future__ import annotations
 
 import httpx
-from onvizit_inference import prompts
+from onvizit_inference import connections, prompts
 from onvizit_inference.connections import PromptSync
 from onvizit_inference.provider_keys import SecretSource
 
@@ -80,10 +80,18 @@ def test_probe_and_telemetry_routes(make_client, router):
     hf = client.post("/internal/endpoint-probe/higgsfield", headers=AUTH).json()
     assert (hf["ok"], hf["code"]) == (False, "not_configured")
     assert client.post("/internal/endpoint-probe/nothing", headers=AUTH).status_code == 404
-    rows = {r["endpoint"]: r for r in client.get("/internal/telemetry", headers=AUTH).json()["endpoints"]}
-    assert rows["tts"]["state"] == "down" and rows["tts"]["recent"][0]["status"] == "401"
-    assert rows["tts"]["recent"][0]["route"] == "POST /tts"
+    doc = client.get("/internal/telemetry", headers=AUTH).json()
+    rows = {r["endpoint"]: r for r in doc["endpoints"]}
+    # The "Test et" probe is an active check: its refused call is kept out of the traffic statistics.
+    assert rows["tts"]["state"] == "unknown" and rows["tts"]["calls_24h"] == 0 and rows["tts"]["recent"] == []
+    assert rows["tts"]["hourly"] == [] and len(doc["boot"]) == 16
     assert rows["higgsfield"]["state"] == "unknown"
+    # With ``since`` every call after it comes too (the api keeps them); the probe's own call is not one of
+    # them, as it is not in the counts above (on-site P0: "Test et" stays out of the traffic). The shape of a
+    # kept call is covered in packages/observability/tests/test_endpoints.py.
+    assert "calls" not in client.get("/internal/telemetry", headers=AUTH).json()
+    calls = client.get("/internal/telemetry?since=0", headers=AUTH).json()["calls"]
+    assert not [c for c in calls if c["endpoint"] == "tts"]
 
 
 def test_prompt_files_are_listed_with_their_kind(client):
@@ -184,7 +192,7 @@ def test_speech_shapes_from_the_panel_reach_every_adapter(make_client):
         assert url == "http://10.0.0.9:9100/synthesize" and secondary.audio_path == "result.wav"
 
 
-def test_the_speech_probes_answer_with_what_they_found(make_client, router):
+async def test_the_speech_probes_answer_with_what_they_found(make_client, router):
     stt_url, second = "http://127.0.0.1:8793/transcribe", "http://127.0.0.1:8794/synthesize"
     router.post(stt_url).mock(return_value=httpx.Response(200, json={"segments": [{"text": ""}]}))
     router.post(second).mock(
@@ -200,8 +208,15 @@ def test_the_speech_probes_answer_with_what_they_found(make_client, router):
     tts2 = client.post("/internal/endpoint-probe/tts_secondary", headers=AUTH).json()
     assert (tts2["ok"], tts2["code"]) == (False, "not_audio")
     rows = {r["endpoint"]: r for r in client.get("/internal/telemetry", headers=AUTH).json()["endpoints"]}
+    # The route's probes are untracked: none of them counts as traffic.
+    assert (rows["stt"]["calls_1h"], rows["tts_secondary"]["calls_1h"], rows["tts"]["calls_1h"]) == (0, 0, 0)
+    svc = client.app.state.services
+    await connections.probe("stt", svc)  # the same requests, outside an active check
+    await connections.probe("tts_secondary", svc)
+    rows = {r["endpoint"]: r for r in client.get("/internal/telemetry", headers=AUTH).json()["endpoints"]}
     # All three share one loopback host; each call is still recorded under its own endpoint.
     assert (rows["stt"]["calls_1h"], rows["tts_secondary"]["calls_1h"], rows["tts"]["calls_1h"]) == (1, 1, 0)
+    assert rows["stt"]["hourly"][-1]["ok"] == 1
 
 
 def test_the_adapter_kind_changes_from_the_panel_with_no_restart(make_client):
@@ -233,3 +248,34 @@ def test_the_adapter_kind_changes_from_the_panel_with_no_restart(make_client):
     assert on_prem._url == tts._url and on_prem.shape.wire == "template", "the clip renderer follows too"
     svc.runtime.apply({"stt.adapter": "fake", "tts.adapter": "http"})
     assert svc.relay.adapter.name == "fake" and svc.live.adapter is tts
+
+
+def test_the_second_voice_server_is_a_standby_until_it_is_used(make_client):
+    """Site N4: the second TTS server is a fallback (used only when the first fails); it is reported as
+    ``standby`` so the panel says "Yedek (kullanılmadı)" instead of "Çağrı yok"."""
+    client = make_client(deployment="onprem", tts_adapter="http", tts_url=TTS)
+    rows = {r["endpoint"]: r for r in client.get("/internal/telemetry", headers=AUTH).json()["endpoints"]}
+    assert "availability" not in rows["tts_secondary"] or rows["tts_secondary"]["availability"]["mode"] != (
+        "standby"
+    )
+    client.app.state.services.runtime.apply({"tts.secondary_url": "http://127.0.0.1:8793/tts"})
+    rows = {r["endpoint"]: r for r in client.get("/internal/telemetry", headers=AUTH).json()["endpoints"]}
+    assert rows["tts_secondary"]["availability"] == {"mode": "standby", "reason": "secondary_fallback"}
+    assert rows["tts_secondary"]["state"] == "unknown" and "availability" not in rows["tts"]
+
+
+def test_on_prem_what_is_off_on_purpose_or_not_set_says_so(make_client):
+    """Site N5: on the on-prem profile the paid cloud services are off_onprem, an address nobody set is
+    not_configured (with a closed reason), and the managed GPU of the cloud deployment is not listed."""
+    client = make_client(deployment="onprem")
+    rows = {r["endpoint"]: r for r in client.get("/internal/telemetry", headers=AUTH).json()["endpoints"]}
+    modes = {name: (row.get("availability") or {}).get("mode") for name, row in rows.items()}
+    assert modes["elevenlabs"] == modes["higgsfield"] == "off_onprem"
+    assert rows["elevenlabs"]["availability"]["reason"] == "paid_cloud"
+    for name in ("mascot_generator", "object_store", "openbao", "tts_secondary"):
+        assert modes[name] == "not_configured", name
+    assert "lambda" not in rows
+    assert modes.get("model") is None  # its calls say it all
+    cloud = make_client()
+    rows = {r["endpoint"]: r for r in cloud.get("/internal/telemetry", headers=AUTH).json()["endpoints"]}
+    assert "lambda" in rows and "availability" not in rows["elevenlabs"]

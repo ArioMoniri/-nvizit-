@@ -319,6 +319,43 @@ def eval_code(run: dict[str, Any]) -> str:
     return "within_thresholds" if not bad else "below:" + ",".join(bad)
 
 
+def kit_version(prefix: Path) -> str:
+    """The installed release's version (``BUNDLE.json``), "" when none is there."""
+    for path in (prefix / "current" / "BUNDLE.json", prefix / "BUNDLE.json"):
+        try:
+            return str(json.loads(path.read_text(encoding="utf-8")).get("version", ""))[:64]
+        except (OSError, ValueError, AttributeError):
+            continue
+    return ""
+
+
+def run_document(kind: str, kit: str, phase: str, started: float, rows: list[Any]) -> dict[str, Any]:
+    """Issue 396: one run for the admin panel's "Test ve kabul" (names, pass/fail and codes only)."""
+    stamp = lambda t: time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(t))  # noqa: E731
+    return {
+        "schema": "onvizit.acceptance_run/1",
+        "kind": kind,
+        "kit": kit,
+        "phase": phase if phase in ("commissioning", "production") else "",
+        "started_at": stamp(started),
+        "finished_at": stamp(time.time()),
+        "rows": [{"name": r.name[:64].lower(), "ok": bool(r.ok), "code": str(r.code)[:64]} for r in rows],
+    }
+
+
+def record(argv_for: Callable[[list[str]], list[str]], env: dict[str, str], doc: dict[str, Any]) -> bool:
+    """Store the run for the admin panel (``onvizit-admin acceptance record``, the document on stdin)."""
+    done = subprocess.run(  # noqa: S603 - this interpreter, a fixed module and fixed arguments
+        argv_for(["acceptance", "record"]),
+        env=env,
+        input=json.dumps(doc),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return done.returncode == 0
+
+
 def table(rows: list[Row]) -> str:
     width = max(len(r.name) for r in rows)
     lines = [f"{'PASS' if r.ok else 'FAIL'}  {r.name:<{width}}  {r.code}" for r in rows]

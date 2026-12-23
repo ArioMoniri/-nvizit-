@@ -20,6 +20,7 @@ import {
   SignatureResponse,
   StaffCallAccepted,
   StartSessionResponse,
+  StoryAlign,
   StoryView,
   TtsResponse,
   type Attestation,
@@ -224,6 +225,8 @@ export function createApi(fetcher: Fetcher = (...a) => fetch(...a)) {
     /** RB-57: latencies measured for lines (ids and milliseconds only), kept in the session's anonymised trace. */
     timings: (id: string, samples: LineTiming[]) => request(fetcher, `${s(id)}/timings`, z.object({ accepted: z.number() }), post({ samples })),
     /** RB-57: a problem with the line just spoken: the line's ids and an optional short note (de-identified by the api). */
+    /** Issue 396 (#353): one hearing prompt the booth showed, counted for the panel's İzleme; no audio, no words. */
+    hearing: (id: string, kind: "far" | "close" | "noisy" | "unclear") => request(fetcher, `${s(id)}/hearing`, z.object({ counted: z.literal(true) }), post({ kind })),
     lineReport: (id: string, b: LineReport) => request(fetcher, `${s(id)}/line-reports`, z.object({ reported: z.literal(true) }), post(b)),
     /** Candidate readings of a free-text answer; the booth confirms one with the patient before `answer`. */
     // `checkShown`: the question was shown as the check of a told "no" (review of pack revision 22, SC8).
@@ -297,6 +300,9 @@ export function createApi(fetcher: Fetcher = (...a) => fetch(...a)) {
     /** The patient's decision on the story they heard; `409 story_changed` when it changed since. */
     storyDecision: (id: string, decision: "approved" | "not_approved", story_sha256: string) =>
       request(fetcher, `${s(id)}/story/decision`, SessionState, post({ decision, story_sha256 })),
+    /** The word times of sentence `n` for the reading guide at the table (RB-64); nothing is stored. */
+    storyAlign: (id: string, b: { story_sha256: string; n: number; duration_ms: number }) =>
+      request(fetcher, `${s(id)}/research/story-align`, StoryAlign, post(b)),
     /** One story sentence the patient read aloud for research on the pod (16 kHz mono WAV), sent after
      *  they joined with the withdrawal code (RB-37). */
     researchStoryChunk: (id: string, wav: Blob, b: { withdrawal_code: string; story_sha256: string; n: number }) => {

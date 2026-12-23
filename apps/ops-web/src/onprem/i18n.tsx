@@ -3,9 +3,11 @@
  * Texts of the on-prem admin panel pages, in Turkish (default) and English. The language is the
  * administrator's own choice, kept in this browser; it is not an account setting.
  */
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useState, type ReactNode } from "react";
 import type { AdminApiError } from "@/lib/adminApi";
 import { SETTING_TEXT_EN, SETTING_TEXT_TR } from "./settingTexts";
+import { SHELL_TEXT_EN, SHELL_TEXT_TR } from "./shellTexts";
+import { TABLE_TEXT_EN, TABLE_TEXT_TR } from "./tableTexts";
 
 export type Lang = "tr" | "en";
 export const LANGS: ReadonlyArray<{ id: Lang; label: string }> = [
@@ -16,9 +18,10 @@ const STORE_KEY = "onvizit.admin.lang";
 
 const tr = {
   "app.name": "Önvizit",
-  "app.panel": "Yönetim paneli",
+  "app.account": "Hesap: {name}",
+  "app.rolesCount": "{n} rol",
+  "app.rolesTitle": "Roller",
   "app.skip": "İçeriğe geç",
-  "app.nav": "Yönetim paneli bölümleri",
   "app.language": "Dil",
   "app.loading": "Yükleniyor",
   "app.retry": "Yeniden dene",
@@ -34,18 +37,35 @@ const tr = {
     "Bu panel şifrelenmemiş bağlantı (HTTP) üzerinden açık: şifreniz ve tek kullanımlık kodunuz ağ üzerinden açık olarak iletilir. Yalnızca güvenilen hastane ağında kullanın; kalıcı çözüm HTTPS'tir.",
   "warn.title": "Uyarı",
   "warn.clock_skew.behind":
-    "Sunucunun saati bu bilgisayarınkinden yaklaşık {n} dakika geride. Tek kullanımlık kodlar saate bağlıdır: kodunuz kabul edilmezse sunucunun saatini düzeltin (NTP) ya da sistem yöneticisine bildirin.",
+    "Sunucunun saati bu bilgisayarınkinden yaklaşık {n} dakika geride; uygulama farkı ölçüp düzeltiyor; kod reddedilirse 30 sn bekleyip yeniden deneyin; kalıcı düzeltme hastane BT'de.",
   "warn.clock_skew.ahead":
-    "Sunucunun saati bu bilgisayarınkinden yaklaşık {n} dakika ileride. Tek kullanımlık kodlar saate bağlıdır: kodunuz kabul edilmezse sunucunun saatini düzeltin (NTP) ya da sistem yöneticisine bildirin.",
+    "Sunucunun saati bu bilgisayarınkinden yaklaşık {n} dakika ileride; uygulama farkı ölçüp düzeltiyor; kod reddedilirse 30 sn bekleyip yeniden deneyin; kalıcı düzeltme hastane BT'de.",
   "signIn.clockProbe.sent": "Bu tarayıcının saati sunucuya bildirildi. Terminale dönün; sapma orada onayınızla uygulanır.",
   "signIn.clockProbe.failed": "Saat bildirilemedi: bağlantının süresi dolmuş ya da kullanılmış. Komutu yeniden çalıştırın.",
 
   "nav.group.manage": "Yönetim",
+  "nav.group.monitoring": "İzleme",
+  "nav.group.clinical": "Klinik içerik",
+  "nav.group.records": "Kayıtlar",
+  "nav.group.test": "Test ve kabul",
+  "nav.group.system": "Sistem",
+  "nav.dashboard": "Gösterge paneli",
+  "nav.slo": "Hizmet hedefleri",
+  "nav.departmentMap": "Bölüm eşlemesi",
+  "nav.evalRuns": "Değerlendirme çalıştırmaları",
+  "nav.keys": "Anahtarlar",
+  "app.menu": "Menü",
+  "app.menuClose": "Menüyü kapat",
+  "app.notifications": "Bildirimler",
+  "app.notifications.open": "Bildirimler: {n}",
+  "app.notifications.none": "Şu an bildirim yok.",
+  "app.notifications.close": "Bildirimleri kapat",
+  "app.testBadge": "Test",
+  "app.testBand": "Test ve kabul: bu sayfa yalnızca test verisi gösterir; gerçek hasta kayıtlarıyla karışmaz.",
   "nav.settings": "Ayarlar",
   "nav.accounts": "Hesaplar",
   "nav.myAccount": "Hesabım",
   "nav.records": "Kayıtlar",
-  "nav.research": "Araştırma",
   "nav.icd": "ICD tabloları",
   "nav.forms": "Bölüm formları",
   "nav.questions": "Sorular",
@@ -238,6 +258,12 @@ const tr = {
   "accounts.col.sessions": "Açık oturum",
   "accounts.col.actions": "İşlemler",
   "accounts.you": "siz",
+  "accounts.detail.code": "Doğrulama kodu",
+  "accounts.detail.code.yes": "Kurulu",
+  "accounts.detail.code.no": "Kurulmadı",
+  "accounts.detail.created": "Oluşturulma",
+  "accounts.detail.otpUntil": "Tek kullanımlık şifre geçerliliği",
+  "accounts.detail.lockedUntil": "Kilit bitişi",
   "accounts.never": "Hiç",
   "accounts.status.active": "Etkin",
   "accounts.status.first_login": "İlk giriş bekleniyor",
@@ -456,7 +482,7 @@ const tr = {
   "reports.counts": "{n} bildirim",
   "testPatients.title": "Test hastaları",
   "testPatients.intro":
-    "Canlıya geçiş testi için kimlikler. Her biri bakıldığı gün için bir randevuyla gelir; randevu servisine sorulmaz. Kayıtları test olarak işaretlenir: gerçek kayıtlarda, sayımlarda ve araştırmada yer almaz. Kimlik numarası yalnızca son iki hanesiyle gösterilir ve hiçbir günlüğe yazılmaz.",
+    "Canlıya geçiş testi için kimlikler. Her biri bakıldığı gün için bir randevuyla gelir; randevu servisine sorulmaz. Kayıtları test olarak işaretlenir: gerçek kayıtlarda, sayımlarda ve araştırmada yer almaz. Kimlik numarası son dört hanesiyle gösterilir; tamamı yalnızca Göster ile açılır, her açılış denetim kaydına yazılır ve hiçbir günlüğe yazılmaz.",
   "testPatients.empty": "Henüz test hastası yok.",
   "testPatients.add": "Test hastası ekle",
   "testPatients.save": "Kaydet",
@@ -596,15 +622,18 @@ const tr = {
   "records.kind.part": "Bölüm düzeltmesi",
   "records.kind.restart": "Yeniden başlama",
   ...SETTING_TEXT_TR,
+  ...TABLE_TEXT_TR,
+  ...SHELL_TEXT_TR,
 } as const;
 
 export type MessageKey = keyof typeof tr;
 
 const en: Record<MessageKey, string> = {
   "app.name": "Önvizit",
-  "app.panel": "Admin panel",
+  "app.account": "Account: {name}",
+  "app.rolesCount": "{n} roles",
+  "app.rolesTitle": "Roles",
   "app.skip": "Skip to content",
-  "app.nav": "Admin panel sections",
   "app.language": "Language",
   "app.loading": "Loading",
   "app.retry": "Try again",
@@ -620,18 +649,35 @@ const en: Record<MessageKey, string> = {
     "This panel is open over an unencrypted connection (HTTP): your password and one-time code cross the network in the clear. Use it only on the trusted hospital network; the lasting fix is HTTPS.",
   "warn.title": "Warning",
   "warn.clock_skew.behind":
-    "The server's clock is about {n} minutes behind this computer's. One-time codes depend on the time: if your code is refused, have the server's clock set (NTP) or tell the system administrator.",
+    "The server's clock is about {n} minutes behind this computer's; the app measures and corrects the offset; if a code is refused, wait 30 s and try again; the lasting fix is with the hospital's IT.",
   "warn.clock_skew.ahead":
-    "The server's clock is about {n} minutes ahead of this computer's. One-time codes depend on the time: if your code is refused, have the server's clock set (NTP) or tell the system administrator.",
+    "The server's clock is about {n} minutes ahead of this computer's; the app measures and corrects the offset; if a code is refused, wait 30 s and try again; the lasting fix is with the hospital's IT.",
   "signIn.clockProbe.sent": "This browser's time was sent to the server. Go back to the terminal; the offset is applied there only when you confirm it.",
   "signIn.clockProbe.failed": "The time could not be sent: the link has expired or was used. Run the command again.",
 
   "nav.group.manage": "Administration",
+  "nav.group.monitoring": "Monitoring",
+  "nav.group.clinical": "Clinical content",
+  "nav.group.records": "Records",
+  "nav.group.test": "Testing and acceptance",
+  "nav.group.system": "System",
+  "nav.dashboard": "Dashboard",
+  "nav.slo": "Service objectives",
+  "nav.departmentMap": "Department mapping",
+  "nav.evalRuns": "Evaluation runs",
+  "nav.keys": "Keys",
+  "app.menu": "Menu",
+  "app.menuClose": "Close the menu",
+  "app.notifications": "Notifications",
+  "app.notifications.open": "Notifications: {n}",
+  "app.notifications.none": "No notifications right now.",
+  "app.notifications.close": "Close notifications",
+  "app.testBadge": "Test",
+  "app.testBand": "Testing and acceptance: this page shows test data only; it is never mixed with real patient records.",
   "nav.settings": "Settings",
   "nav.accounts": "Accounts",
   "nav.myAccount": "My account",
   "nav.records": "Records",
-  "nav.research": "Research",
   "nav.icd": "ICD tables",
   "nav.forms": "Department forms",
   "nav.questions": "Questions",
@@ -824,6 +870,12 @@ const en: Record<MessageKey, string> = {
   "accounts.col.sessions": "Open sessions",
   "accounts.col.actions": "Actions",
   "accounts.you": "you",
+  "accounts.detail.code": "Authenticator code",
+  "accounts.detail.code.yes": "Set up",
+  "accounts.detail.code.no": "Not set up",
+  "accounts.detail.created": "Created",
+  "accounts.detail.otpUntil": "One-time password valid until",
+  "accounts.detail.lockedUntil": "Locked until",
   "accounts.never": "Never",
   "accounts.status.active": "Active",
   "accounts.status.first_login": "Waiting for first sign-in",
@@ -1042,7 +1094,7 @@ const en: Record<MessageKey, string> = {
   "reports.counts": "{n} reports",
   "testPatients.title": "Test patients",
   "testPatients.intro":
-    "Identities for the go-live test. Each comes with an appointment on the day it is looked up; the appointment service is not asked. Their rows are marked as test: never in the real records, the counts or research. The identity number shows its last two digits only and is never written to a log.",
+    "Identities for the go-live test. Each comes with an appointment on the day it is looked up; the appointment service is not asked. Their rows are marked as test: never in the real records, the counts or research. The identity number shows its last four digits; the whole number opens only with Show, every reveal goes to the audit log, and it is never written to a log.",
   "testPatients.empty": "No test patient yet.",
   "testPatients.add": "Add a test patient",
   "testPatients.save": "Save",
@@ -1182,6 +1234,8 @@ const en: Record<MessageKey, string> = {
   "records.kind.part": "Part correction",
   "records.kind.restart": "Restart",
   ...SETTING_TEXT_EN,
+  ...TABLE_TEXT_EN,
+  ...SHELL_TEXT_EN,
 };
 
 export const MESSAGES: Record<Lang, Record<MessageKey, string>> = { tr, en };
@@ -1230,7 +1284,9 @@ export function I18nProvider({ children, initial }: { children: ReactNode; initi
   // The provider is mounted in the browser only, after the sign-in mode is known, so reading the
   // stored choice here cannot disagree with a server-rendered page.
   const [lang, setLangState] = useState<Lang>(() => initial ?? storedLang());
-  useEffect(() => {
+  // Before the first paint: an English label under lang="tr" would be upper-cased the Turkish way
+  // ("Administration" → "ADMİNİSTRATİON").
+  useLayoutEffect(() => {
     document.documentElement.lang = lang;
   }, [lang]);
   const setLang = useCallback((next: Lang) => {
@@ -1248,13 +1304,29 @@ export function I18nProvider({ children, initial }: { children: ReactNode; initi
 export const useI18n = () => useContext(I18nContext);
 
 /** The language choice, as two buttons with the language's own name. */
-export function LanguageSwitch() {
+export function LanguageSwitch({ compact = false }: { compact?: boolean }) {
   const { lang, setLang, t } = useI18n();
+  // Compact (the top bar): "TR EN" as text, each button still named by the language's own name.
   return (
-    <div className="onp-lang" role="group" aria-label={t("app.language")}>
+    <div className={compact ? "onp-lang onp-lang--text" : "onp-lang"} role="group" aria-label={t("app.language")}>
       {LANGS.map((l) => (
-        <button key={l.id} type="button" lang={l.id} className={l.id === lang ? "onp-lang__btn is-on" : "onp-lang__btn"} aria-pressed={l.id === lang} onClick={() => setLang(l.id)}>
-          {l.label}
+        <button
+          key={l.id}
+          type="button"
+          lang={l.id}
+          className={l.id === lang ? "onp-lang__btn is-on" : "onp-lang__btn"}
+          aria-pressed={l.id === lang}
+          title={compact ? l.label : undefined}
+          onClick={() => setLang(l.id)}
+        >
+          {compact ? (
+            <>
+              {l.id.toLocaleUpperCase("tr")}
+              <span className="ov-sr-only"> {l.label}</span>
+            </>
+          ) : (
+            l.label
+          )}
         </button>
       ))}
     </div>

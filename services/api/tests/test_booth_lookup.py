@@ -426,6 +426,94 @@ async def test_another_kiosk_is_not_held_back(booth_factory):
         assert (await wire.post(URL, json={"tc": tc}, headers=two)).status_code == 200
 
 
+async def _set(app: Any, key: str, value: Any) -> None:
+    from onvizit_api import settings_store
+    from onvizit_api.auth import Principal
+
+    who = Principal(sub="op", realm="ops", roles=frozenset({"platform_operator"}))
+    async with app.state.services.sessionmaker() as db, db.begin():
+        version = (await settings_store.snapshot(db)).version
+        await settings_store.put(db, key, value, expected_version=version, actor=who)
+
+
+async def test_a_busy_kiosk_gets_its_own_limit_from_the_panel_and_the_others_keep_theirs(booth_factory):
+    """Owner ask (round 1): 60 an hour per kiosk may be too low for a busy polyclinic kiosk at 08:30. The
+    panel sets a kiosk's own limits (``lookup.kiosk_limits``); the limit stays on, the defaults stand."""
+    booth = booth_factory()
+    tc = booth.case("single").person.tc
+    busy, quiet = {"x-forwarded-for": "192.0.2.10"}, {"x-forwarded-for": "192.0.2.11"}
+    wire = httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=booth.app, client=("127.0.0.1", 5000)),
+        base_url="https://testserver",
+    )
+    await _set(booth.app, "lookup.kiosk_limits", {"addr:192.0.2.10": {"per_min": 7, "per_hour": 8}})
+    async with wire:
+        for n in range(7):
+            assert (await wire.post(URL, json={"tc": tc}, headers=busy)).status_code == 200, n
+        assert (await wire.post(URL, json={"tc": tc}, headers=busy)).status_code == 429  # its own 7/min
+        for _ in range(5):  # the default 5 a minute for every other kiosk
+            assert (await wire.post(URL, json={"tc": tc}, headers=quiet)).status_code == 200
+        assert (await wire.post(URL, json={"tc": tc}, headers=quiet)).status_code == 429
+        booth.clock.advance(61)
+        assert (await wire.post(URL, json={"tc": tc}, headers=busy)).status_code == 200  # 8 in the hour
+        assert (await wire.post(URL, json={"tc": tc}, headers=busy)).status_code == 429
+        # The limit for every kiosk, changed in the panel, applies at once (it was never read before).
+        await _set(booth.app, "lookup.rate_per_kiosk_per_min", 6)
+        assert (await wire.post(URL, json={"tc": tc}, headers=quiet)).status_code == 200
+
+
+def test_a_kiosk_s_own_limits_are_bounded_and_never_switch_the_limit_off():
+    from onvizit_api import settings_registry as reg
+
+    good = {"addr:10.0.0.21": {"per_min": 10, "per_hour": 200}, "device:0193d2c4-7a10": {"per_hour": 1000}}
+    assert reg.validate("lookup.kiosk_limits", good) == good
+    for bad in (
+        {"addr:10.0.0.21": {"per_min": 0}},
+        {"addr:10.0.0.21": {"per_min": 61}},
+        {"addr:10.0.0.21": {"per_hour": 1001}},
+        {"addr:10.0.0.21": {}},
+        {"addr:10.0.0.21": {"per_day": 5}},
+        {"addr:10.0.0.21": {"per_min": True}},
+        {"10.0.0.21": {"per_min": 5}},
+        {"addr:10.0.0.21": {"per_min": None}},
+    ):
+        with pytest.raises(reg.SettingRefused):
+            reg.validate("lookup.kiosk_limits", bad)
+    assert reg.defaults()["lookup.kiosk_limits"] == {}
+
+
+async def test_kiosks_on_the_ssh_tunnel_are_told_apart_by_their_label(booth_factory):
+    """Through the tunnel every kiosk is the pod's own loopback address: the gateway's per-browser label
+    keeps them apart. No label, or the label off the tunnel, counts by the address."""
+    booth = booth_factory(lookup_rate_per_kiosk_per_min=1)
+    tc = booth.case("single").person.tc
+    tunnel = {"x-onvizit-listener": "loopback-http", "x-forwarded-for": "127.0.0.1"}
+    one = {**tunnel, "cookie": "onvizit_kiosk=kiosk-one-0123456789"}
+    two = {**tunnel, "cookie": "onvizit_kiosk=kiosk-two-0123456789"}
+    wire = httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=booth.app, client=("127.0.0.1", 5000)),
+        base_url="http://localhost:8080",
+    )
+    async with wire:
+        assert (await wire.post(URL, json={"tc": tc}, headers=one)).status_code == 200
+        assert (await wire.post(URL, json={"tc": tc}, headers=one)).status_code == 429
+        assert (await wire.post(URL, json={"tc": tc}, headers=two)).status_code == 200
+        # A malformed label, or none, counts by the one shared address.
+        bad = {**tunnel, "cookie": "onvizit_kiosk=x"}
+        assert (await wire.post(URL, json={"tc": tc}, headers=bad)).status_code == 200
+        assert (await wire.post(URL, json={"tc": tc}, headers=tunnel)).status_code == 429
+    outside = httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=booth.app, client=("192.0.2.60", 5000)),
+        base_url="https://testserver",
+    )
+    async with outside:
+        # Off the tunnel the label is ignored: the address counts, whatever the cookie says.
+        spoofed = {**tunnel, "cookie": "onvizit_kiosk=kiosk-three-0123456789"}
+        assert (await outside.post(URL, json={"tc": tc}, headers=spoofed)).status_code == 200
+        spoofed = {**tunnel, "cookie": "onvizit_kiosk=kiosk-four-0123456789"}
+        assert (await outside.post(URL, json={"tc": tc}, headers=spoofed)).status_code == 429
+
+
 def test_rate_limiter_windows_with_an_injected_clock():
     limits = lookup_limits(
         Settings(

@@ -20,7 +20,7 @@ import httpx
 from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException, Request, WebSocket
 from fastapi.responses import JSONResponse, Response
 from onvizit_obs import onnet
-from onvizit_obs.endpoints import EndpointTelemetry
+from onvizit_obs.endpoints import DELIBERATE_HEADER, EndpointTelemetry, untracked
 from onvizit_obs.jobruns import JobRuns
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from pydantic import BaseModel, ConfigDict, Field
@@ -249,6 +249,8 @@ class Services:
     # Outbound calls (admin panel, "Bağlantılar") and the provider keys.
     telemetry: EndpointTelemetry | None = None
     secrets: SecretSource | None = None
+    #: The addresses set in the admin panel (what "Bağlantılar" says of an endpoint that is not called).
+    endpoints: Endpoints | None = None
 
 
 def _error(status: int, code: str, retryable: bool = False) -> JSONResponse:
@@ -435,6 +437,7 @@ def build_services(
         media=media,
         telemetry=telemetry,
         secrets=secrets,
+        endpoints=endpoints,
     )
 
 
@@ -645,7 +648,10 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
                     "latency_ms": outcome.record.latency_ms,
                 },
             )
-        return JSONResponse(outcome.body, status_code=outcome.status_code)
+        # A lane switched off on purpose says so in a header: the caller's endpoint telemetry does not count
+        # the answer as a failure (onvizit_obs.endpoints.DELIBERATE_HEADER).
+        headers = {DELIBERATE_HEADER: "disabled"} if outcome.record.outcome == "disabled" else None
+        return JSONResponse(outcome.body, status_code=outcome.status_code, headers=headers)
 
     @app.exception_handler(Exception)
     async def unhandled(request: Request, exc: Exception) -> JSONResponse:
@@ -791,13 +797,35 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
     # ---- connections (admin panel: probes, telemetry, prompts)
     @app.post("/internal/endpoint-probe/{target}", dependencies=callers(STATUS_CALLERS))
     async def endpoint_probe(target: str) -> JSONResponse:
-        answer = await connections.probe(target, svc)
+        # An active check: its calls are kept out of the endpoint's traffic statistics.
+        with untracked():
+            answer = await connections.probe(target, svc)
         return _code(404, "unknown_target") if answer is None else JSONResponse(answer)
 
     @app.get("/internal/telemetry", dependencies=callers(STATUS_CALLERS))
-    async def endpoint_telemetry() -> dict[str, Any]:
+    async def endpoint_telemetry(since: float | None = None) -> dict[str, Any]:
+        """Each endpoint's summary; with ``since`` (epoch seconds) also every call after it, with its
+        content-free drill-down (the api keeps them for the admin panel's "Bağlantılar")."""
         assert svc.telemetry is not None  # built with the services
-        return {"endpoints": svc.telemetry.report(TELEMETRY_ENDPOINTS)}
+        applied = svc.endpoints.applied if svc.endpoints is not None else {}
+        rows = []
+        for row in svc.telemetry.report(TELEMETRY_ENDPOINTS):
+            note = connections.availability(str(row["endpoint"]), settings, applied)
+            if note is not None and note["mode"] == "not_applicable" and not row["calls_24h"]:
+                continue  # a part of the cloud deployment only, never called here: not listed
+            if note is not None:
+                row["availability"] = note
+            # Per clock hour, for the api's persisted history (the panel's 24 hourly bars).
+            row["hourly"] = svc.telemetry.hourly(str(row["endpoint"]))
+            rows.append(row)
+        doc: dict[str, Any] = {
+            "endpoints": rows,
+            "boot": svc.telemetry.boot,
+            "started_at": svc.telemetry.started_at,
+        }
+        if since is not None:
+            doc["calls"] = svc.telemetry.calls_since(since)
+        return doc
 
     @app.get("/internal/prompts", dependencies=callers(STATUS_CALLERS))
     async def prompt_baselines() -> dict[str, Any]:

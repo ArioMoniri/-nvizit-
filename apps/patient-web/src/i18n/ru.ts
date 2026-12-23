@@ -220,6 +220,8 @@ export const ru: Dict = {
     label: "Крупный текст",
     smaller: "Мельче текст",
     group: "Размер текста",
+    // DRAFT, needs native review: the signed Turkish lines of owner decision 129 (text and pictures together).
+    both: { group: "Размер текста и картинок", smaller: "Уменьшить текст и картинки", larger: "Увеличить текст и картинки", names: ["Обычный", "Крупный", "Самый крупный"] },
   },
   // DRAFT — needs native review (RB-31).
   speechRate: {
@@ -802,6 +804,9 @@ export const ru: Dict = {
       exists: "Вы уже заполнили предварительную беседу по этой записи. Хотите начать заново?",
       restart: "Начать заново",
       keep: "Отмена",
+      /** Site N6 (Signed (owner decision 162, 2026-12-23), AI translation to be reviewed by a native speaker. Shown while BoothApp.LANGUAGE_FALLBACK_LINE_SIGNED): the chosen
+       *  language is not installed or offered on this server and the visit goes on in Turkish. */
+      languageFallback: "Выбранный Вами язык сейчас недоступен на этом устройстве. Мы продолжим на турецком языке.",
     },
     done: {
       title: "Готово",

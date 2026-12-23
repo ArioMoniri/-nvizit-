@@ -16,6 +16,8 @@ htmlcov/
 *.mp3
 *.wav
 *.webm
+# the bundled tap clips of the answer tiles (iconClips.ts) are part of the app
+!apps/patient-web/public/stage/icons/clips/*.webm
 # The orb loop of the booth's welcome (owner decision 156) is a bundled asset, not a recording.
 !apps/patient-web/public/brand/orb-loop.webm
 .DS_Store

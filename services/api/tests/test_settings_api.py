@@ -340,7 +340,11 @@ async def test_the_booth_reads_its_presentation_and_nothing_else(pod):
     assert body["vela"] == {"name": "Vela"}
     # RB-57: the "report a problem" control, on by default (its texts are signed, owner decision 121).
     assert body["reports"] == {"enabled": True}
+    # RB-51/68: the tap animations (off by default) and the patient's starting sizes.
+    sizes = {"text_size_default": "normal", "icon_size_default": "normal"}
+    assert body["stage"] == {"icon_animations": False} | sizes
     assert set(body) == {
+        "stage",
         "reports",
         "version",
         "host",

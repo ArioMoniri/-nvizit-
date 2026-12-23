@@ -11,6 +11,7 @@ ONVIZIT_CONFIG_FILE=/opt/onvizit/etc/onvizit.toml onvizit-gateway --panel admin
 | | Patient booth | Admin panel |
 | --- | --- | --- |
 | Port (preferred) | `access.booth_port` (8443) | `access.admin_port` (8444) |
+| Kiosk tunnel end (plain HTTP, `127.0.0.1` only) | `access.booth_loopback_port` (8080; 0: off) | none |
 | Files | `web/patient` (export of `apps/patient-web`) | `web/admin` (export of `apps/ops-web`) |
 | Handed to the API | `/api/v1/**`, and any WebSocket under it | `/admin/v1/**` |
 | Microphone permission | this origin | none |
@@ -33,6 +34,22 @@ What it does:
 - **Address list** (optional): `allowed_cidrs` per panel. The peer address of the connection is
   checked; forwarding headers are never believed. Loopback is always allowed (local health checks).
 - **Own endpoints**: `GET /healthz`, `GET /readyz` (asks the API's `/readyz`), `GET /version`.
+
+## The kiosk tunnel: plain HTTP on loopback
+
+The booth process also listens on `127.0.0.1:8080` (`access.booth_loopback_port`, `--loopback-http-port`,
+`ONVIZIT_GATEWAY_LOOPBACK_HTTP_PORT`; 0 turns it off). The kiosks reach it through an SSH local forward and
+open `http://localhost:8080`, which every browser treats as a secure context: the microphone works and no
+certificate is trusted anywhere (`docs/handoff/kiosk-access.md`, `scripts/kiosk/`).
+
+- It only ever binds a loopback address (`gateway.booth.loopback_http_bind`, `127.0.0.1` or `::1`;
+  anything else is refused at start) and serves loopback peers only. The admin panel has none.
+- Its requests reach the API marked `X-Onvizit-Listener: loopback-http` (a browser's copy is dropped on
+  every listener): the API then sets the booth cookie without `Secure` and without the `__Host-` name.
+  No `Strict-Transport-Security` is sent on it.
+- Every kiosk arrives from the pod's own address there, so pages give each kiosk browser a random
+  `onvizit_kiosk` cookie that the API counts its per-kiosk lookup limits by.
+- A taken port leaves the booth's own port up and prints one line naming the setting.
 
 ## HTTPS or plain HTTP
 
@@ -69,7 +86,7 @@ is off and the HTTP client libraries are kept above INFO for the same reason.
 Bootstrap file sections `[access]`, `[gateway]`, `[gateway.booth]`, `[gateway.admin]`, `[tls]`
 (`infra/onprem/onvizit.example.toml`). Each has an `ONVIZIT_GATEWAY_*` variable that wins: `PANEL`,
 `PORT`, `SCHEME`, `BIND`, `PUBLIC_HOST`, `WEB_ROOT`, `API_URL`, `TLS_CERT`, `TLS_KEY`, `ALLOWED_CIDRS`,
-`UPSTREAM_TIMEOUT_S`, `HSTS_MAX_AGE`. `api_url` must be a loopback address. Nothing is re-read while
+`UPSTREAM_TIMEOUT_S`, `HSTS_MAX_AGE`, `LOOPBACK_HTTP_PORT`, `LOOPBACK_HTTP_BIND`. `api_url` must be a loopback address. Nothing is re-read while
 running: a change of port or scheme in the admin panel rewrites the file and restarts the gateways.
 
 ## Not here

@@ -110,6 +110,19 @@ textarea,
   display: inline-flex;
   padding: 4px;
 }
+/* Site N6: "the language you chose is not available here; we go on in Turkish", over the first screen. */
+.pw-lang-notice {
+  position: fixed;
+  inset-block-start: var(--s-4);
+  inset-inline: 0;
+  margin-inline: auto;
+  inline-size: fit-content;
+  max-inline-size: min(90vw, 40rem);
+  padding: var(--s-3) var(--s-5);
+  z-index: 40;
+  text-align: center;
+}
+
 .pw-lang--single {
   margin: 0;
   align-items: center;

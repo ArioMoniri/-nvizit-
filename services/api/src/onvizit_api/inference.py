@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from typing import Any
 
 import httpx
+from onvizit_obs.endpoints import calling
 
 from onvizit_api.canonical import hash_obj
 from onvizit_api.ids import uuid7
@@ -38,8 +39,17 @@ class LaneResult:
 #: The api waits this much longer than a lane's model timeout (``model.timeout_ms.<lane>``), so the lane's
 #: own answer (its fallback, or its 504) arrives before the api gives up.
 LANE_MARGIN_MS = 3000
-#: Seconds the speech service's lane list (which lanes are on) is reused.
-LANES_TTL_S = 60.0
+#: The speech service's lane list (which lanes are on) is read at the first lane call after start (the boot
+#: itself calls nothing but the database). While it is not known (the service did not answer), it is asked
+#: again at most this often. Once known it is read again only when a setting changes
+#: (:meth:`InferenceClient.forget_lanes`).
+LANES_RETRY_S = 60.0
+#: After a setting changed, the lane list is read again at once and once more this many seconds later: the
+#: speech service applies the panel's settings on its own pull (every 15 s).
+LANES_SETTLE_S = 20.0
+#: Paths the speech service answers ``lane_disabled`` while their lane is off; the api never calls them then.
+#: Any other path that answers ``lane_disabled`` once is added for as long as its lane stays off.
+LANE_GATED_PATHS = {"/internal/rank": "ranker", "/internal/rank/plan": "ranker"}
 
 #: A clip is one request; a video is submitted and polled by the speech service until it is done.
 MEDIA_RENDER_TIMEOUT_S = {"voice": 60.0, "video": 600.0}
@@ -86,33 +96,69 @@ class InferenceClient:
         #: Which lanes the speech service has switched on (``lane_enabled``); None: not known yet.
         self._lanes: dict[str, bool] | None = None
         self._lanes_at = float("-inf")
+        #: Whether the lane list was ever read (a ``lane_disabled`` answer alone does not make it known).
+        self._lanes_read = False
+        #: When the lane list is to be read again (a setting changed); empty: only while it is unknown.
+        self._lanes_due: list[float] = []
+        #: Paths that answered ``lane_disabled`` -> their lane; not called while that lane stays off.
+        self._off_paths: dict[str, str] = dict(LANE_GATED_PATHS)
+        self.clock: Callable[[], float] = time.monotonic
+
+    async def refresh_lanes(self) -> bool:
+        """Reads which lanes the speech service has switched on (``GET /internal/models``) now: at the first
+        lane call after start, and again when a setting changes. False when the service did not answer (the
+        list stays as it was; unknown until it answers)."""
+        self._lanes_at = self.clock()
+        try:
+            resp = await self._client.get(
+                f"{self.base_url}/internal/models", headers=self._headers(), timeout=2.0
+            )
+            body = resp.json() if resp.status_code == 200 else None
+        except (httpx.HTTPError, ValueError):
+            return False
+        lanes = body.get("lanes") if isinstance(body, dict) else None
+        if not isinstance(lanes, list):
+            return False
+        self._lanes = {
+            str(item["lane"]): bool(item.get("enabled", True))
+            for item in lanes
+            if isinstance(item, dict) and "lane" in item
+        }
+        self._lanes_read = True
+        return True
+
+    def forget_lanes(self) -> None:
+        """A setting changed in the panel: the lane list is read again at the next call, and once more
+        :data:`LANES_SETTLE_S` seconds later (the speech service applies settings on its own pull)."""
+        now = self.clock()
+        self._lanes_due = [now, now + LANES_SETTLE_S]
 
     async def lane_enabled(self, lane: str) -> bool:
-        """Whether the speech service has ``lane`` switched on (``GET /internal/models``, read at most every
-        :data:`LANES_TTL_S` seconds). The ranker is off on the pod by design (its 0.8 s deadline is shorter
-        than the pod model's answers): a lane that is off is not called at all. True when the service does
-        not say (the call is made, as before)."""
-        now = time.monotonic()
-        if self._lanes is None or now - self._lanes_at >= LANES_TTL_S:
-            self._lanes_at = now
-            try:
-                resp = await self._client.get(
-                    f"{self.base_url}/internal/models", headers=self._headers(), timeout=2.0
-                )
-                body = resp.json() if resp.status_code == 200 else None
-                lanes = body.get("lanes") if isinstance(body, dict) else None
-                self._lanes = (
-                    {
-                        str(item["lane"]): bool(item.get("enabled", True))
-                        for item in lanes or []
-                        if isinstance(item, dict) and "lane" in item
-                    }
-                    if isinstance(lanes, list)
-                    else None
-                )
-            except (httpx.HTTPError, ValueError):
-                self._lanes = None
+        """Whether the speech service has ``lane`` switched on. The list is read once, at the first call
+        after start (:meth:`refresh_lanes`), and again after a setting changes; while it is unknown it is
+        asked at most every :data:`LANES_RETRY_S` seconds. The ranker is off on the pod by design (its 0.8 s
+        deadline is shorter than the pod model's answers): a lane that is off is not called at all. True
+        when the service does not say (the call is made, as before)."""
+        now = self.clock()
+        due = bool(self._lanes_due) and now >= self._lanes_due[0]
+        if due:
+            self._lanes_due = [t for t in self._lanes_due if t > now]
+        if due or (not self._lanes_read and now - self._lanes_at >= LANES_RETRY_S):
+            await self.refresh_lanes()
         return True if self._lanes is None else self._lanes.get(lane, True)
+
+    async def _lane_off(self, path: str) -> bool:
+        """A call to a path its lane gates while that lane is off is not made."""
+        gate = self._off_paths.get(path)
+        return gate is not None and not await self.lane_enabled(gate)
+
+    def _learn_off(self, lane: str, path: str) -> None:
+        """``path`` answered ``lane_disabled``: its lane is off now (whatever the list said), until the list
+        is read again."""
+        self._off_paths[path] = lane
+        if self._lanes is None:
+            self._lanes = {}
+        self._lanes[lane] = False
 
     async def lane_deadline_ms(self, lane: str, floor_ms: int) -> int:
         """How long to wait for a ``planner``, ``extraction`` or ``summary`` call: the lane's model timeout
@@ -142,24 +188,38 @@ class InferenceClient:
         input_ref_obj: Any,
         metric_lane: str | None = None,
     ) -> LaneResult:
-        """``lane`` is the MEDLOG lane; ``metric_lane`` (default ``lane``) labels the metrics."""
+        """``lane`` is the MEDLOG lane; ``metric_lane`` (default ``lane``) labels the metrics. A lane the
+        speech service has switched off is not called: the answer is the outcome ``disabled`` at once (the
+        caller's deterministic fallback), never an error and never a round trip."""
         run_id = uuid7()
         payload = {**body, "run_id": str(run_id)}
         input_ref = f"sha256:{hash_obj(input_ref_obj)}"
+        if await self._lane_off(path):
+            INFERENCE_CALLS.labels(lane=metric_lane or lane, outcome="disabled").inc()
+            return LaneResult(
+                lane=lane,
+                run_id=run_id,
+                ok=False,
+                body=None,
+                latency_ms=0,
+                outcome="disabled",
+                input_ref=input_ref,
+            )
         started = time.perf_counter()
         outcome = "ok"
         data: dict[str, Any] | None = None
         error_body: Any = None
         try:
-            resp = await asyncio.wait_for(
-                self._client.post(
-                    f"{self.base_url}{path}",
-                    json=payload,
+            with calling(metric_lane or lane):  # the lane, in the drill-down of the endpoint's calls
+                resp = await asyncio.wait_for(
+                    self._client.post(
+                        f"{self.base_url}{path}",
+                        json=payload,
+                        timeout=deadline_ms / 1000,
+                        headers=self._headers(),
+                    ),
                     timeout=deadline_ms / 1000,
-                    headers=self._headers(),
-                ),
-                timeout=deadline_ms / 1000,
-            )
+                )
             if resp.status_code == 504:
                 outcome = "deadline"
             elif resp.status_code >= 400:
@@ -168,6 +228,7 @@ class InferenceClient:
                 code = (error_body or {}).get("error", {}) if isinstance(error_body, dict) else {}
                 if isinstance(code, dict) and code.get("code") == "lane_disabled":
                     outcome = "disabled"  # switched off on purpose: the deterministic order is used
+                    self._learn_off(lane, path)
             else:
                 parsed = resp.json()
                 if isinstance(parsed, dict):

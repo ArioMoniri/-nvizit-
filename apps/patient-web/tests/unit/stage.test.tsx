@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { SessionRunner } from "@/booth/BoothApp";
 import { I18nProvider } from "@/i18n/context";
@@ -126,14 +126,36 @@ describe("the stage, wired to the same session", () => {
     await line(/miligram/);
   }, 20_000);
 
+  it("on-site spec D3: a key typed outside any field opens the typed answer with it; Enter sends, Escape goes back to voice", async () => {
+    started();
+    const q2 = await stateFixture("question_2");
+    const calls = mockApi(await stateFixture("question_1"), STAGE, { "/answers": () => json(q2) });
+    render(<SessionRunner booth={booth} sessionId={sid} />);
+    await line(/kolunuza/);
+    await screen.findByRole("button", { name: "Evet" });
+    // "y": the field opens with the first character kept.
+    fireEvent.keyDown(window, { key: "y" });
+    const field = await screen.findByRole("textbox", { name: tr.stage.field });
+    expect((field as HTMLInputElement).value).toBe("y");
+    expect(document.activeElement).toBe(field);
+    // Escape: back to voice, the answer buttons again.
+    fireEvent.keyDown(field, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("textbox", { name: tr.stage.field })).toBeNull());
+    fireEvent.keyDown(window, { key: "y" });
+    await userEvent.type(await screen.findByRole("textbox", { name: tr.stage.field }), "ok{Enter}");
+    await waitFor(() => expect(posts(calls, "/answers")).toEqual([expect.objectContaining({ item_id: "cp_radiation_arm", value: "no", text: "yok" })]));
+  }, 20_000);
+
   it("options are tiles with an icon each; a multi-choice is sent with 'Devam'", async () => {
     started();
     const calls = mockApi(await stateFixture("question_3"));
     render(<SessionRunner booth={booth} sessionId={sid} />);
     await line(/hangileri/);
     const sweat = await screen.findByRole("button", { name: "Terleme" });
-    expect(sweat.querySelector("svg.sg-gl")).not.toBeNull();
-    expect(sweat.querySelector('[data-mark="onvizit"]')).not.toBeNull();
+    // An object picture (bundled, decorative: the label is the name); a code with no honest picture keeps the bead.
+    expect(sweat.querySelector("img.sg-gl--obj")).toHaveAttribute("src", "/stage/icons/droplets.webp");
+    expect(sweat.querySelector("img.sg-gl--obj")).toHaveAttribute("alt", "");
+    expect(sweat.querySelector('[data-mark="check"]')).not.toBeNull();
     expect(screen.getByRole("button", { name: tr.stage.next })).toBeDisabled();
     await userEvent.click(sweat);
     expect(sweat).toHaveAttribute("aria-pressed", "true");
@@ -405,10 +427,15 @@ describe("Evet / Hayır and option tiles", () => {
         <Options label="Alerji" picked={["food"]} options={[{ code: "food", label: "Yiyecek" }, { code: "zz", label: "Başka bir şey" }]} exclusive={[{ code: "unknown", label: "Bilmiyorum" }]} onPick={() => undefined} />
       </I18nProvider>,
     );
-    expect(screen.getByRole("button", { name: "Yiyecek" }).querySelector("svg.sg-gl")).toHaveAttribute("data-glyph", "food");
-    expect(screen.getByRole("button", { name: "Başka bir şey" }).querySelector("svg.sg-gl")).toHaveAttribute("data-glyph", "dot");
+    expect(screen.getByRole("button", { name: "Yiyecek" }).querySelector("img.sg-gl--obj")).toHaveAttribute("data-icon", "plate");
+    // a card of a picture set with no picture and no category: the name's first letter on the neutral disc
+    expect(screen.getByRole("button", { name: "Başka bir şey" }).querySelector(".sg-tok")).toHaveAttribute("data-glyph", "letter");
     expect(screen.getByRole("button", { name: "Yiyecek" })).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByRole("button", { name: "Bilmiyorum" })).toHaveClass("sg-opt--none");
+    // "I do not know" is a card of the same grid, with a neutral mark
+    const unknown = screen.getByRole("button", { name: "Bilmiyorum" });
+    expect(unknown).toHaveClass("sg-opt", "sg-opt--quiet");
+    expect(unknown.closest(".sg-grid")).toBe(screen.getByRole("button", { name: "Yiyecek" }).closest(".sg-grid"));
+    expect(unknown.querySelector("svg.sg-gl")).toHaveAttribute("data-glyph", "unknown");
   });
 });
 
@@ -656,6 +683,23 @@ describe("the first screens: T.C. number and the appointment", () => {
   const key = async (digits: string) => {
     for (const d of digits) await userEvent.click(screen.getByRole("button", { name: d }));
   };
+
+  it("on-site spec D2: digits from a physical keyboard or a card reader fill the boxes without a tap", async () => {
+    const calls = mockApi({}, null, { "/booth/lookup": () => json(two) });
+    mount();
+    // A reader types fast: eleven digits, a letter it may add (ignored), a Backspace, the digit again, Enter.
+    for (const k of [..."1000000014", "x", "7"]) fireEvent.keyDown(window, { key: k });
+    expect(screen.getByRole("img", { name: /11\/11/ })).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: "Backspace" });
+    expect(screen.getByRole("img", { name: /10\/11/ })).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: "6" });
+    fireEvent.keyDown(window, { key: "Enter" });
+    await screen.findByText(tr.stage.onboarding.pick);
+    expect(posts(calls, "/booth/lookup")).toEqual([{ tc: "10000000146" }]);
+    // The number never reaches the address.
+    expect(window.location.href).not.toContain("10000000146");
+    // The on-screen pad works beside it (the number step again after "Benim değil" is covered below).
+  });
 
   it("eleven digits, the lookup, a choice between two appointments, the verification screen", async () => {
     const calls = mockApi({}, null, { "/booth/lookup": () => json(two) });

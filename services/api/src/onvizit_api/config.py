@@ -42,6 +42,10 @@ class Settings(BaseSettings):
     deployment: Literal["cloud", "onprem"] = "cloud"
     version: str = "0.1.0"
     commit: str | None = None
+    # Paid cloud voice and video generation (the cloud providers) from the admin panel (ONVIZIT_PAID_MEDIA).
+    # Unset: allowed in the cloud profile, refused on-prem (owner rule: the pod buys nothing; on-site P0).
+    # ``true`` allows it on a pod on purpose, ``false`` refuses it anywhere.
+    paid_media: bool | None = None
 
     # ``postgresql://`` and ``postgres://`` connection strings are accepted and run on asyncpg.
     database_url: str = DEV_DATABASE_URL
@@ -310,6 +314,10 @@ class Settings(BaseSettings):
     # How often the api writes again the pre-visit rows whose write failed
     # (ONVIZIT_PREVISIT_RETRY_INTERVAL_S); 0 switches the loop off (tests drive it by hand).
     previsit_retry_interval_s: float = Field(default=30.0, ge=0.0, le=3600.0)
+    # Site N7: visits completed while the model did not answer get its note and story once it is back:
+    # a round every interval (0 = off), at most per_round visits a round, one after the other.
+    previsit_backfill_interval_s: float = Field(default=60.0, ge=0.0, le=3600.0)
+    previsit_backfill_per_round: int = Field(default=3, ge=1, le=50)
     # Most research records one batch download may hold (ONVIZIT_RESEARCH_BATCH_MAX_RECORDS). A larger
     # selection is refused with a message that says the limit; the operator narrows the date range.
     research_batch_max_records: int = Field(default=200, ge=1, le=5000)
@@ -326,6 +334,12 @@ class Settings(BaseSettings):
     # Daily audit chain-head checkpoints (onvizit_api.checkpoints): how often the api checks that today's
     # checkpoint exists (and time-stamps pending ones). 0 turns the job off (tests).
     audit_checkpoint_interval_s: float = Field(default=3600, ge=0, le=24 * 3600)
+    # The admin panel's monitoring (onvizit_api.metric_rollup): how often the per-minute rollups and the
+    # recent endpoint calls are written (0 turns the writer off), how long rollups are kept, and the most
+    # recent calls kept (besides their 7 days).
+    metrics_rollup_interval_s: float = Field(default=60.0, ge=0.0, le=600.0)
+    metrics_retention_days: int = Field(default=90, ge=1, le=3660)
+    endpoint_calls_max_rows: int = Field(default=200_000, ge=1000, le=5_000_000)
     # RFC 3161 time-stamp authority for the checkpoints: a qualified provider (a Turkish ESHS authorised
     # by BTK). Empty: time-stamping is off ("not configured"). Basic-auth credentials, when the provider
     # uses them, come from OpenBao secret/onvizit/tsa through the container shim, never from .env.
@@ -400,6 +414,11 @@ class Settings(BaseSettings):
                 "the fake appointment adapter is a test double: set ONVIZIT_APPOINTMENTS_ADAPTER=http and "
                 "ONVIZIT_APPOINTMENTS_URL, or leave the adapter unset until the service is handed over"
             )
+
+    @property
+    def paid_media_allowed(self) -> bool:
+        """Whether a quote or a job may go to a paid cloud media provider (see ``paid_media``)."""
+        return self.paid_media if self.paid_media is not None else self.deployment != "onprem"
 
     def _onprem_profile(self) -> None:
         """Pick the on-prem backends and refuse what the profile drops. Outside test/dev: key files only."""

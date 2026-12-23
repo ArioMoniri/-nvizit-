@@ -311,6 +311,13 @@ EXTRAS_SCHEMA: dict[str, Any] = {
             },
         },
         "language": {"enum": ["tr", "en", "ar", "ru"]},
+        # Site N7: present only when the visit ran without the model (the note and story are templates).
+        "degraded": {
+            "type": "object",
+            "properties": {"model": {"type": "boolean"}},
+            "required": ["model"],
+            "additionalProperties": False,
+        },
         # RB-63: present only when the pre-visit stopped before its end (``previsit.save_incomplete``).
         "completion": {
             "type": "object",

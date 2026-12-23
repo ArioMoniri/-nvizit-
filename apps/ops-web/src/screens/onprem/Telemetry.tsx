@@ -5,6 +5,7 @@ import { useCallback, useEffect, useId, useState } from "react";
 import { adminApi, isAdminApiError, type Bucket, type PrevisitTelemetry, type ResearchTelemetry, type TelemetryFilters } from "@/lib/adminApi";
 import { errorText, useI18n, type MessageKey } from "@/onprem/i18n";
 import { shortId } from "@/onprem/recordsModel";
+import { VisitFilterBar } from "@/onprem/visitFilter";
 
 /**
  * Participation and drop-off (`/admin/v1/telemetry/*`, RB-65), for `platform_operator` only: how far the
@@ -51,7 +52,6 @@ function Kpi({ label, value, hint }: { label: string; value: string; hint?: stri
 export function TelemetryScreen() {
   const params = useSearchParams();
   const { t, lang } = useI18n();
-  const ids = useId();
   const filters: TelemetryFilters = {};
   for (const name of FILTERS) {
     const v = params.get(name);
@@ -81,42 +81,15 @@ export function TelemetryScreen() {
       <PageHeader className="ops-header" module="ops" title={t("telemetry.title")} />
       <div className="onp-page">
         <p className="ops-lead">{t("telemetry.intro")}</p>
-        <Card as="section" className="ops-card glass-thick" aria-labelledby={`${ids}-fh`}>
-          <h2 className="onp-group__title" id={`${ids}-fh`}>
-            {t("traces.filters")}
-          </h2>
-          <form className="ops-form onp-filters" method="get" action="/katilim/">
-            <div className="onp-filters__grid">
-              <label>
-                <span>{t("traces.filter.from")}</span>
-                <input type="date" name="from" defaultValue={filters.from ?? ""} />
-              </label>
-              <label>
-                <span>{t("traces.filter.to")}</span>
-                <input type="date" name="to" defaultValue={filters.to ?? ""} />
-              </label>
-              <label>
-                <span>{t("traces.filter.department")}</span>
-                <select name="department" key={departments.join(",")} defaultValue={filters.department ?? ""}>
-                  <option value="">{t("telemetry.department.all")}</option>
-                  {departments.map((d) => (
-                    <option key={d} value={d}>
-                      {d}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
-            <div className="ops-actions">
-              <button type="submit" className="ops-btn ops-btn--primary ops-btn--md">
-                {t("traces.filter.apply")}
-              </button>
-              <a className="onp-link" href="/katilim/">
-                {t("traces.filter.clear")}
-              </a>
-            </div>
-          </form>
-        </Card>
+        {/* The range the API answered for when the address names none (its own default). */}
+        <VisitFilterBar
+          key={`${state.status}:${departments.join(",")}`}
+          action="/katilim/"
+          from={filters.from ?? (state.status === "ready" ? state.data.previsit.from : "")}
+          to={filters.to ?? (state.status === "ready" ? state.data.previsit.to : "")}
+          department={filters.department}
+          departments={departments.map((d) => ({ code: d }))}
+        />
         {state.status === "loading" ? <Skeleton variant="card" label={t("app.loading")} /> : null}
         {state.status === "error" ? <InlineError title={t("telemetry.title")} reason={state.text} onRetry={retry} retryLabel={t("app.retry")} /> : null}
         {state.status === "ready" ? <Previsit data={state.data.previsit} /> : null}

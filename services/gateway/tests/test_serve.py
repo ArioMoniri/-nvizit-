@@ -29,6 +29,7 @@ def env_for(tmp_path, **extra: str) -> dict[str, str]:
         "ONVIZIT_GATEWAY_BIND": "127.0.0.1",
         "ONVIZIT_GATEWAY_TLS_CERT": str(tmp_path / "tls" / "server.crt"),
         "ONVIZIT_GATEWAY_TLS_KEY": str(tmp_path / "tls" / "server.key"),
+        "ONVIZIT_GATEWAY_LOOPBACK_HTTP_PORT": "0",  # the tunnel listener's tests choose a free port
         **extra,
     }
 

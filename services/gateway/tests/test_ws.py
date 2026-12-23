@@ -34,6 +34,7 @@ def test_echo_text_and_binary_with_cookie_and_query(gateway_port):
                 "query": "lang=tr",
                 "cookie": "__Host-onvizit_booth=tok-1",
                 "forwarded_proto": "http",
+                "listener": None,
             }
             assert ws.subprotocol == "stt.v1"
             await ws.send("merhaba")

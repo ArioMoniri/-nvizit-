@@ -28,6 +28,13 @@ SCOPES = (HEALTH_DATA, AI_CROSS_BORDER, VOICE, RESEARCH, RESEARCH_PASSAGE)
 BOOTH_SCOPES = (HEALTH_DATA, AI_CROSS_BORDER, VOICE)
 REQUIRED_SCOPES = (HEALTH_DATA,)
 _CODE_ALPHABET = "ABCDEFGHJKLMNPRSTUVYZ23456789"
+#: The scopes read in this transaction (``db.info``), per session: a booth turn asks three times (issue 15).
+#: Cleared by every ledger write and by a step rolled back to its savepoint (``forget_scopes``).
+_SCOPES_READ = "onvizit.consent_scopes"
+
+
+def forget_scopes(db: AsyncSession) -> None:
+    db.info.pop(_SCOPES_READ, None)
 
 
 def new_withdrawal_code() -> str:
@@ -65,6 +72,7 @@ async def record(
         withdrawal_code_hash=code_hash,
         at=utcnow(),
     )
+    forget_scopes(db)
     db.add(row)
     await db.flush()
     await audit.write(
@@ -137,6 +145,9 @@ async def verify_against_audit(db: AsyncSession, rows: list[ConsentRecord]) -> d
 
 
 async def current_scopes(db: AsyncSession, session_id: uuid.UUID) -> set[str]:
+    read: dict[uuid.UUID, frozenset[str]] = db.info.setdefault(_SCOPES_READ, {})
+    if session_id in read:
+        return set(read[session_id])
     rows = (
         await db.execute(
             select(ConsentRecord).where(ConsentRecord.session_id == session_id).order_by(ConsentRecord.id)
@@ -145,7 +156,9 @@ async def current_scopes(db: AsyncSession, session_id: uuid.UUID) -> set[str]:
     state: dict[str, str] = {}
     for r in rows:
         state[r.scope] = r.action
-    return {scope for scope, action in state.items() if action == "granted"}
+    granted = {scope for scope, action in state.items() if action == "granted"}
+    read[session_id] = frozenset(granted)
+    return granted
 
 
 async def latest(db: AsyncSession, session_id: uuid.UUID, scope: str) -> ConsentRecord | None:

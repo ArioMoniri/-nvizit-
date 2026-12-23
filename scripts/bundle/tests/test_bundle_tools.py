@@ -458,3 +458,24 @@ def test_tls_puts_the_kiosk_ip_and_the_listen_address_in_the_certificate(tmp_pat
     assert {"198.51.100.7", "198.51.100.8"} <= ips()
     assert (tmp_path / "tls/ca.crt").read_bytes() == ca
     assert helper.tls(cfg(scheme="http"), [])["tls"] == "plain_http"
+
+
+def test_every_patient_language_of_the_repository_is_in_the_bundle_knowledge(tmp_path: Path, capsys) -> None:  # type: ignore[no-untyped-def]
+    """Site N6: the booth offers a language only when its pack translations and booth texts are installed.
+    The build copies content/ whole; this check fails the build should a language's files go missing."""
+    repo = BUNDLE.parents[1]
+    tree = tmp_path / "tree"
+    shutil.copytree(repo / "content", tree / "knowledge" / "content")
+    assert tools.languages(tree) == (["tr", "en", "ar", "ru"], [])
+    assert tools.main(["languages", str(tree)]) == 0
+    assert capsys.readouterr().out.strip() == "tr,en,ar,ru"
+    (tree / "knowledge/content/packs/i18n/en/dahiliye.yaml").unlink()
+    (tree / "knowledge/content/phrases/ui_phrases_ru.yaml").unlink()
+    installed, missing = tools.languages(tree)
+    assert installed == ["tr", "ar"]
+    assert missing == [
+        "knowledge/content/packs/i18n/en/dahiliye.yaml",
+        "knowledge/content/phrases/ui_phrases_ru.yaml",
+    ]
+    assert tools.main(["languages", str(tree)]) == 1
+    assert "dahiliye.yaml" in capsys.readouterr().err

@@ -907,6 +907,17 @@
     },
     {
       "applied_by": "api",
+      "bounds": "kiosk (`addr:<ip>` or `device:<id>`) → `{per_min: 1–60, per_hour: 1–1000}`, either or both; ≤ 64 kiosks",
+      "default": {},
+      "editable": true,
+      "key": "lookup.kiosk_limits",
+      "last_probe": null,
+      "page": "Settings › Limits",
+      "takes_effect": "live",
+      "type": "object"
+    },
+    {
+      "applied_by": "api",
       "bounds": "1–10000",
       "default": 120,
       "editable": true,
@@ -1537,6 +1548,39 @@
       "type": "enum"
     },
     {
+      "applied_by": "booth",
+      "bounds": "true or false",
+      "default": false,
+      "editable": true,
+      "key": "stage.icon_animations",
+      "last_probe": null,
+      "page": "Settings › Mascot and sound",
+      "takes_effect": "live",
+      "type": "boolean"
+    },
+    {
+      "applied_by": "booth",
+      "bounds": "one of `normal`, `large`, `larger`",
+      "default": "normal",
+      "editable": true,
+      "key": "stage.text_size_default",
+      "last_probe": null,
+      "page": "Settings › Mascot and sound",
+      "takes_effect": "live",
+      "type": "enum"
+    },
+    {
+      "applied_by": "booth",
+      "bounds": "one of `normal`, `large`, `larger`",
+      "default": "normal",
+      "editable": true,
+      "key": "stage.icon_size_default",
+      "last_probe": null,
+      "page": "Settings › Mascot and sound",
+      "takes_effect": "live",
+      "type": "enum"
+    },
+    {
       "applied_by": "inference",
       "bounds": "≤ 128 chars, no spaces; sent as `model`; empty = not sent",
       "default": "",
@@ -1961,6 +2005,19 @@
     "localisation.modes": {
       "type": "boolean"
     },
+    "lookup.kiosk_limits": {
+      "additionalProperties": {
+        "additionalProperties": {
+          "maximum": 1000,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "maxProperties": 2,
+        "type": "object"
+      },
+      "maxProperties": 64,
+      "type": "object"
+    },
     "lookup.rate_global_per_min": {
       "maximum": 10000,
       "minimum": 1,
@@ -2203,6 +2260,23 @@
       "type": [
         "integer",
         "null"
+      ]
+    },
+    "stage.icon_animations": {
+      "type": "boolean"
+    },
+    "stage.icon_size_default": {
+      "enum": [
+        "normal",
+        "large",
+        "larger"
+      ]
+    },
+    "stage.text_size_default": {
+      "enum": [
+        "normal",
+        "large",
+        "larger"
       ]
     },
     "stt.adapter": {
@@ -2551,6 +2625,7 @@
     "localisation.ddx": true,
     "localisation.enabled": true,
     "localisation.modes": true,
+    "lookup.kiosk_limits": {},
     "lookup.rate_global_per_min": 120,
     "lookup.rate_per_kiosk_per_hour": 60,
     "lookup.rate_per_kiosk_per_min": 5,
@@ -2598,6 +2673,9 @@
     "research.deid_url": "",
     "research.enabled": false,
     "research.retention_days": 3650,
+    "stage.icon_animations": false,
+    "stage.icon_size_default": "normal",
+    "stage.text_size_default": "normal",
     "stt.adapter": "fake",
     "stt.audio_format": "wav16k",
     "stt.auth_header": "Authorization",

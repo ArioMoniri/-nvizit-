@@ -79,7 +79,7 @@ export interface Scenario {
   /** The question at this state was phrased live (`utterance.source: followup`): the colleague asks it. */
   followupAt?: StateName;
   /** RB-58/59: the place question (body map) at question_1, from tests/fixtures/localise.json, until answered. */
-  localise?: "head" | "body" | "abdomen";
+  localise?: "head" | "body" | "abdomen" | "hand" | "foot" | "leg" | "arm" | "neck" | "lower_back" | "face" | "upper_back" | "chest" | "all" | "handsigned" | "allsigned";
   /** The follow-up has Vida's cached clip (default); false: no clip, so Vela asks it. */
   followupClip?: boolean;
 }
@@ -100,6 +100,7 @@ export const STAGE_PRESENTATION: Json = {
   pen_sound: { enabled: true, volume: 0.15 },
   ui: { mode: "stage" },
   celebrations: { level: "subtle" },
+  stage: { icon_animations: false },
   reports: { enabled: true },
 };
 

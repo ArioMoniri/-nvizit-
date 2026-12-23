@@ -5,7 +5,8 @@ import { useI18n } from "@/i18n/context";
 import type { ScreenProps } from "@/booth/types";
 import type { Presentation } from "@/lib/presentation";
 import type { Question } from "@/lib/schemas";
-import { configureSpeechRate, stepSpeechRate, useSpeechRate } from "@/lib/speechRate";
+import { configureSizes, stepTextLevel, useTextLevel } from "@/lib/textSize";
+import { RATE_STEPS, configureSpeechRate, getRateStops, stepSpeechRate, useSpeechRate } from "@/lib/speechRate";
 import { api } from "@/lib/api";
 import { useStt } from "@/hooks/useStt";
 import { usePublishPresence } from "@/components/presence";
@@ -32,7 +33,7 @@ import { Mascot } from "./Mascot";
 import { ReportLine } from "./ReportLine";
 import { MicNotice } from "./MicNotice";
 import { boothErrorSigned } from "./tcErrors";
-import { HistoryBody, Journey, Sheet, SummaryBody, type Note } from "./Panels";
+import { HistoryBody, Journey, Sheet, SizeBody, SummaryBody, type Note } from "./Panels";
 import { Notepad } from "./Notepad";
 import { LIFT_RATE, LOWER_RATE, type PadMode } from "./notepad";
 import { NOTEPAD_WORDS } from "./notepadWords";
@@ -42,6 +43,7 @@ import { SpeakerCard } from "./Voice";
 import { noteSound, useTabletTaps } from "./tablet";
 import { StageRoot, Words, lowPower } from "./StageRoot";
 import { Ico } from "./icons";
+import { iconSrc } from "./optionIcons";
 import { HOST_CLIPS, MANIFEST, colleagueFrame, frame, initialMascot, mascotReducer, type ClipInfo, type Frame, type MascotSettings } from "./mascot";
 import { markQuiet, markRecorded, markStageIntro, stageIntroSeen, toldQuiet } from "./session";
 import { currentStep, heardVoice, initialTurn, phaseOf, shownStep, turnReducer, voiceOf, type Line, type Step, type TurnSettings, type Voice } from "./turn";
@@ -64,7 +66,11 @@ const INTRO_BASE = -1000;
 /** She nods at the first settled item and then at most once every this many. */
 const NOD_EVERY = 3;
 
-type Sheets = "summary" | "history" | null;
+/** The size sample's letters, in the session's script (a sample of letters, not a word). */
+/** The size sheet's sample card: a real answer of the packs ("Hap", medicine_form) with its picture. */
+const SIZE_SAMPLE: Partial<Record<string, string>> = { tr: "Hap", en: "Tablets", ru: "Таблетки", ar: "حبوب" };
+
+type Sheets = "summary" | "history" | "size" | null;
 interface DockSpec {
   kind: "cta" | "listen" | "yn" | "opts" | "type" | "card" | "keys" | "none";
   node: ReactNode;
@@ -103,6 +109,8 @@ export default function StageScreen({
   const speech = useSpeech(speechAllowed, lang, false);
   const { say: speak, stop: hush, progress: voiceProgress } = speech;
   useEffect(() => configureSpeechRate(presentation.voice), [presentation.voice]);
+  useEffect(() => configureSizes(presentation.stage), [presentation.stage]);
+  const textLv = useTextLevel();
   const rate = useSpeechRate();
 
   // Lip-synced videos of the lines she says, where the pod has one (played with the voice clip, same rate).
@@ -642,6 +650,49 @@ export default function StageScreen({
   const asked = scriptDone || !turn.steps.slice(turn.at).some((x) => x.kind === "lookaway" || (x.kind === "say" && x.role === "handover"));
   const canAnswer = !!copy && !!ask && !chat.waiting && !turn.waiting && chat.queue.length === 0 && asked && !inIntro;
   const micLost = voiceAllowed && (sttStatus === "denied" || sttStatus === "error");
+  // On-site spec D3 (voice stays primary): while an answer is asked and no field has the focus, any printable
+  // key opens the typed answer with that character already in it; the microphone and her listening pose
+  // pause while typing (`micWanted` above). Enter sends through the same path as speech; Escape closes the
+  // field and goes back to voice (or to the answer keys) from where it left off. With Ctrl/⌘/Alt held, or a
+  // key inside another field, nothing is taken.
+  const keyState = useRef({ kb, canAnswer, typeKey: (ch: string) => void ch, toVoice: () => undefined as void });
+  useEffect(() => {
+    keyState.current = {
+      kb,
+      canAnswer,
+      typeKey: (ch: string) => {
+        hush();
+        send({ type: "tap", settings });
+        setTyped((v) => v + ch);
+        setKb(true);
+        setFocusKey((n) => n + 1);
+      },
+      // Escape leaves the field: what was typed and not sent goes, the conversation goes on by voice.
+      toVoice: () => {
+        setTyped("");
+        dropDraftToSpeak();
+      },
+    };
+  });
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented || e.isComposing) return;
+      const k = keyState.current;
+      if (e.key === "Escape" && k.kb) {
+        e.preventDefault();
+        k.toVoice();
+        return;
+      }
+      const el = e.target as HTMLElement | null;
+      if (el && (el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName))) return;
+      if (e.key.length !== 1 || e.key === " " || k.kb || !k.canAnswer) return;
+      e.preventDefault();
+      k.typeKey(e.key);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
   const listening = <Listening label={turn.muted || micLost ? s.muted : phase === "thinking" ? s.waiting : s.listening} live={micLive} />;
   const kbKey = (n: number) => (
     <Key kind="quiet" n={n} sq aria-label={s.typeAnswer} onClick={() => openKb()}>
@@ -785,7 +836,6 @@ export default function StageScreen({
       const exclusive: Option[] = chips.filter((c) => c.quiet).map((c) => ({ code: String(c.value ?? c.key), label: c.label }));
       const picked = multi ? a.picked : fixingThis ? main.filter((c) => c.label === old).map((c) => String(c.value ?? c.key)) : [];
       const labels = main.filter((c) => a.picked.includes(String(c.value))).map((c) => c.label).join(", ");
-      const lone = !multi && !voiceAllowed && exclusive.length > 0;
       const pickOne = (o: Option) => {
         const c = chips.find((x) => String(x.value ?? x.key) === o.code);
         if (!c) return;
@@ -797,20 +847,27 @@ export default function StageScreen({
         alt: cancel,
         node: (
           <>
-            {/* With nothing beside it, the keyboard key joins the quiet row instead of a row of its own. */}
-            <Options options={options} exclusive={exclusive} picked={picked} label={q.text_tr} onPick={pickOne} aside={lone ? kbKey(options.length + exclusive.length) : undefined} />
-            {lone ? null : (
-              <div className="sg-row">
-                {kbKey(options.length + exclusive.length)}
-                {multi ? (
+            {/* every answer one card of the grid, "I do not know" included; the keyboard fills a hole of the last
+                row, else it stands below with Devam (many-choice) or the listening bar */}
+            <Options
+              options={options}
+              exclusive={exclusive}
+              picked={picked}
+              label={q.text_tr}
+              onPick={pickOne}
+              animate={presentation.stage.icon_animations}
+              item={q.item_id}
+              typing={{ label: s.typeAnswer, onClick: () => openKb() }}
+              trailing={
+                multi ? (
                   <Key kind="pri" grow n={options.length + exclusive.length + 1} disabled={a.picked.length === 0} onClick={() => tapAnswer(labels, () => void convo.submit(q, a.picked, labels, "typed"))}>
                     {s.next}
                   </Key>
                 ) : voiceAllowed ? (
                   listening
-                ) : null}
-              </div>
-            )}
+                ) : undefined
+              }
+            />
           </>
         ),
       };
@@ -997,7 +1054,16 @@ export default function StageScreen({
             kind: "opts",
             node: (
               <>
-                <BodyMap regions={pl.regions} view={pl.view} picked={ask.picked} ui={pl.ui} onToggle={(code) => dispatch({ type: "placeToggle", code })} onSet={(codes) => dispatch({ type: "placeSet", codes })} />
+                <BodyMap
+                  regions={pl.regions}
+                  view={pl.view}
+                  picked={ask.picked}
+                  ui={pl.ui}
+                  fine={pl.fine}
+                  child={!!state.answerer && state.answerer.age_band !== "teen"}
+                  proxy={state.answerer?.value === "parent"}
+                  onSet={(codes) => dispatch({ type: "placeSet", codes })}
+                />
                 {done}
               </>
             ),
@@ -1027,12 +1093,14 @@ export default function StageScreen({
                 picked={ask.picked}
                 label={q.text}
                 onPick={(o) => (ask.site.multiple ? dispatch({ type: "siteToggle", key: o.code }) : tapAnswer(o.label, () => void convo.answerSite(ask.site.ask, [o.code])))}
+                trailing={
+                  ask.site.multiple ? (
+                    <Key kind="pri" grow n={options.length} disabled={ask.picked.length === 0} onClick={() => tapAnswer(ask.picked.map(label).join(", "), () => void convo.answerSite(ask.site.ask, ask.picked))}>
+                      {t.siteAsk.done}
+                    </Key>
+                  ) : undefined
+                }
               />
-              {ask.site.multiple ? (
-                <Key kind="pri" n={options.length} disabled={ask.picked.length === 0} onClick={() => tapAnswer(ask.picked.map(label).join(", "), () => void convo.answerSite(ask.site.ask, ask.picked))}>
-                  {t.siteAsk.done}
-                </Key>
-              ) : null}
             </>
           ),
         };
@@ -1040,6 +1108,71 @@ export default function StageScreen({
     }
   }
   const dock = dockFor();
+
+  // The patient's own sizes (RB-68 round 10): ONE size control (the text and the answer pictures together) and
+  // the speech rate, each with its value shown: steps that grow toward +, the rate also by its signed name. They
+  // have a round key of their own in the top band ("Yazı ve resim boyutu") and stay in the summary sheet as well.
+  const stops = getRateStops();
+  const rateAt = Math.max(0, stops.indexOf(rate));
+  // the signed names belong to the five RB-31 rates; a stop between them (the booth's own step) shows its steps only
+  const named = RATE_STEPS.findIndex((x) => Math.abs(x - rate) < 0.005);
+  const rateName = named >= 0 ? (t.speechRate.names[named] ?? null) : null;
+  const steps = (total: number, at: number) => (
+    <span className="sg-size__steps" aria-hidden="true">
+      {Array.from({ length: total }, (_, n) => (
+        <i key={n} style={{ height: `${Math.round(38 + (62 * n) / Math.max(1, total - 1))}%` }} data-on={n <= at ? "" : undefined} />
+      ))}
+    </span>
+  );
+  const sizeTools = (
+    <>
+      {/* ONE size control: the text and the answer pictures together, three stops (textSize.ts; this session only),
+          named with the owner-signed words of decision 129 ("Yazı ve resim boyutu", textSize.both). */}
+      <div className="sg-row sg-size" role="group" aria-label={t.textSize.both.group} data-size="text" data-level={textLv}>
+        <Key kind="quiet" sq aria-label={t.textSize.both.smaller} disabled={textLv === 0} onClick={() => stepTextLevel(-1)}>
+          <Ico name="minus" />
+        </Key>
+        <span className="sg-live sg-grow sg-size__name">
+          <span>{t.textSize.both.group}</span>
+          {steps(3, textLv)}
+          {/* the current step by name, under the bars, as the speech rate names its stop */}
+          <span className="sg-size__value" role="status">
+            {t.textSize.both.names[textLv]}
+          </span>
+        </span>
+        <Key kind="quiet" sq aria-label={t.textSize.both.larger} disabled={textLv === 2} onClick={() => stepTextLevel(1)}>
+          <Ico name="plus" />
+        </Key>
+      </div>
+      {/* a live sample: one answer card at the current step, so the patient sees what the control changes */}
+      <div className="sg-size__preview" aria-hidden="true">
+        <span className="sg-size__card">
+          {/* eslint-disable-next-line @next/next/no-img-element -- a bundled icon, decorative */}
+          <img src={iconSrc("tablets")} alt="" width={128} height={128} draggable={false} decoding="async" />
+          <b lang={lang}>{SIZE_SAMPLE[lang] ?? "Aa"}</b>
+        </span>
+      </div>
+      {speechAllowed ? (
+        <div className="sg-row sg-size" role="group" aria-label={t.speechRate.group} data-size="rate" data-level={rateAt}>
+          <Key kind="quiet" sq aria-label={t.speechRate.slower} disabled={rateAt === 0} onClick={() => stepSpeechRate(-1)}>
+            <Ico name="minus" />
+          </Key>
+          <span className="sg-live sg-grow sg-size__name">
+            <span>{t.speechRate.group}</span>
+            {steps(stops.length, rateAt)}
+            {rateName ? (
+              <span className="sg-size__value" role="status">
+                {rateName}
+              </span>
+            ) : null}
+          </span>
+          <Key kind="quiet" sq aria-label={t.speechRate.faster} disabled={rateAt === stops.length - 1} onClick={() => stepSpeechRate(1)}>
+            <Ico name="plus" />
+          </Key>
+        </div>
+      ) : null}
+    </>
+  );
 
   // ── what is on screen ──
   const line = shown?.line ?? null;
@@ -1073,7 +1206,20 @@ export default function StageScreen({
   const osk = dock.kind === "type" && wide;
   const rootRef = useStageLayout(withHim ? "colleague" : "host", [dock.kind, padOn ? "" : (sheet ?? ""), size.dh, size.dkw, heardShown ? 1 : 0, line?.id ?? 0, lead.length, moment?.title ?? "", withHim ? 1 : 0].join("|"));
 
+  // the summary sheet: the one size control (with the speech rate) and the way to finish early
   const summaryTools = (
+    <>
+      {sizeTools}
+      {state.can_finish_early ? (
+        <Key kind="quiet" disabled={busy} onClick={() => setTired(true)}>
+          {s.summary.tired}
+        </Key>
+      ) : null}
+    </>
+  );
+  // under her notepad (RB-62): only the reading speed and the way to finish early, so the page keeps its room (the
+  // size control has its own key in the top band)
+  const padTools = (
     <>
       {speechAllowed ? (
         <div className="sg-row" role="group" aria-label={t.speechRate.group}>
@@ -1095,7 +1241,7 @@ export default function StageScreen({
       ) : null}
     </>
   );
-  const hasTools = speechAllowed || !!state.can_finish_early;
+  const hasPadTools = speechAllowed || !!state.can_finish_early;
   const summaryBody =
     sheet === "summary" ? (
       <SummaryBody
@@ -1106,7 +1252,7 @@ export default function StageScreen({
         fixFor={convo.fixFor}
         onFix={(run) => editFrom("summary", run)}
         onClose={closeSheet}
-        tools={!padOn && hasTools ? summaryTools : undefined}
+        tools={!padOn ? summaryTools : undefined}
       />
     ) : null;
 
@@ -1188,6 +1334,11 @@ export default function StageScreen({
               <Ico name="history" />
             </button>
           </Glass>
+          <Glass lens={lens} className="sg-hist sg-sizekey">
+            <button type="button" aria-label={t.textSize.both.group} aria-expanded={sheet === "size"} onClick={() => setSheet((x) => (x === "size" ? null : "size"))}>
+              <Ico name="size" />
+            </button>
+          </Glass>
           {voiceAllowed ? (
             <Glass lens={lens} className="sg-hist sg-mic">
               <button type="button" aria-label={turn.muted ? s.micOn : s.micOff} aria-pressed={!turn.muted} onClick={() => send({ type: "mute", on: !turn.muted })}>
@@ -1246,7 +1397,7 @@ export default function StageScreen({
               onClose={closeSheet}
               onHidden={padHidden}
               onStall={() => setPadStall(true)}
-              tools={hasTools ? summaryTools : undefined}
+              tools={hasPadTools ? padTools : undefined}
             >
               {summaryBody}
             </Notepad>
@@ -1254,6 +1405,10 @@ export default function StageScreen({
           <Sheet open={sheet !== null && !padOn} lens={lens} onClose={closeSheet}>
             {sheet === "summary" && !padOn ? (
               summaryBody
+            ) : sheet === "size" ? (
+              <SizeBody title={t.textSize.both.group} onClose={closeSheet}>
+                {sizeTools}
+              </SizeBody>
             ) : sheet === "history" ? (
               <HistoryBody
                 turns={turnsHistory}

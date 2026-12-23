@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import type { AddressInfo } from "node:net";
+import type { AddressInfo, Socket } from "node:net";
 import { extname, join, normalize } from "node:path";
 
 /**
@@ -19,7 +19,9 @@ const TYPES: Record<string, string> = {
   ".woff2": "font/woff2",
 };
 
-export type Stub = (req: IncomingMessage, url: URL) => { status: number; body: unknown } | null;
+export type Stub = (req: IncomingMessage, url: URL) => { status: number; body: unknown; headers?: Record<string, string> } | null;
+/** Takes a WebSocket upgrade (the speech socket), as the pod's gateway relays it. */
+export type Upgrade = (req: IncomingMessage, socket: Socket, head: Buffer) => void;
 
 export interface StaticServer {
   origin: string;
@@ -48,7 +50,17 @@ export function contentSecurityPolicy(out: string, connectExtra: string[] = []):
   ].join("; ");
 }
 
-export async function startStaticServer(opts: { out: string; stub?: Stub; runtimeConfig?: unknown; connectExtra?: () => string[] }): Promise<StaticServer> {
+export async function startStaticServer(opts: {
+  out: string;
+  stub?: Stub;
+  runtimeConfig?: unknown;
+  connectExtra?: () => string[];
+  /** The host name of the returned origin: `localhost` is how a kiosk opens the booth through its SSH tunnel. */
+  host?: "127.0.0.1" | "localhost";
+  upgrade?: Upgrade;
+  /** Extra headers on every page (the gateway's kiosk label cookie). */
+  pageHeaders?: Record<string, string>;
+}): Promise<StaticServer> {
   const calls: StaticServer["calls"] = [];
   const send = (res: ServerResponse, status: number, type: string, body: string | Buffer, extra: Record<string, string> = {}) => {
     res.writeHead(status, { "Content-Type": type, "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", ...extra });
@@ -64,7 +76,7 @@ export async function startStaticServer(opts: { out: string; stub?: Stub; runtim
     const stubbed = opts.stub?.(req, url) ?? null;
     if (stubbed) {
       calls.push({ method: req.method ?? "GET", path: url.pathname, origin });
-      return send(res, stubbed.status, "application/json", JSON.stringify(stubbed.body), cors);
+      return send(res, stubbed.status, "application/json", JSON.stringify(stubbed.body), { ...cors, ...stubbed.headers });
     }
     if (url.pathname === "/runtime-config.json" && opts.runtimeConfig !== undefined) {
       return send(res, 200, "application/json", JSON.stringify(opts.runtimeConfig));
@@ -79,18 +91,30 @@ export async function startStaticServer(opts: { out: string; stub?: Stub; runtim
     }
     const type = TYPES[extname(file)] ?? "application/octet-stream";
     const html = type.startsWith("text/html");
-    const headers = html ? { "Content-Security-Policy": contentSecurityPolicy(opts.out, opts.connectExtra?.() ?? []) } : undefined;
+    const headers = html ? { "Content-Security-Policy": contentSecurityPolicy(opts.out, opts.connectExtra?.() ?? []), ...opts.pageHeaders } : undefined;
     if (!existsSync(file)) return send(res, 404, TYPES[".html"]!, readFileSync(join(opts.out, "404.html")), { "Content-Security-Policy": contentSecurityPolicy(opts.out) });
     return send(res, 200, type, readFileSync(file), headers);
   });
 
+  if (opts.upgrade) server.on("upgrade", opts.upgrade);
+  else server.on("upgrade", (_req, socket: Socket) => socket.destroy());
+  const sockets = new Set<Socket>();
+  server.on("connection", (s: Socket) => {
+    sockets.add(s);
+    s.on("close", () => sockets.delete(s));
+  });
+  // Loopback only, like the gateway's tunnel listener: `localhost` resolves to it.
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const { port } = server.address() as AddressInfo;
   return {
-    origin: `http://127.0.0.1:${port}`,
+    origin: `http://${opts.host ?? "127.0.0.1"}:${port}`,
     port,
     calls,
-    close: () => new Promise<void>((resolve) => server.close(() => resolve())),
+    close: () =>
+      new Promise<void>((resolve) => {
+        for (const s of sockets) s.destroy();
+        server.close(() => resolve());
+      }),
   };
 }
 

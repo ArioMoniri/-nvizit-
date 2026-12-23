@@ -215,6 +215,8 @@ export const en: Dict = {
     label: "Larger text",
     smaller: "Smaller text",
     group: "Text size",
+    // DRAFT, needs native review: the signed Turkish lines of owner decision 129 (text and pictures together).
+    both: { group: "Text and picture size", smaller: "Make text and pictures smaller", larger: "Make text and pictures larger", names: ["Normal", "Large", "Largest"] },
   },
   // DRAFT — needs native review (RB-31).
   speechRate: {
@@ -797,6 +799,9 @@ export const en: Dict = {
       exists: "You have already filled in the pre-visit for this appointment. Would you like to start again?",
       restart: "Start again",
       keep: "Cancel",
+      /** Site N6 (Signed (owner decision 162, 2026-12-23), AI translation to be reviewed by a native speaker. Shown while BoothApp.LANGUAGE_FALLBACK_LINE_SIGNED): the chosen
+       *  language is not installed or offered on this server and the visit goes on in Turkish. */
+      languageFallback: "The language you chose is not available on this kiosk right now. We will continue in Turkish.",
     },
     done: {
       title: "Completed",

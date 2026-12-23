@@ -694,7 +694,12 @@ class HttpAppointmentLookup:
                     json=body,
                     headers=headers,
                     timeout=self._timeout_s,
-                    extensions={"onvizit_endpoint": "appointments"},
+                    # A 404 is the service's "no appointment for this number": an answer, not a failure.
+                    extensions={
+                        "onvizit_endpoint": "appointments",
+                        "onvizit_attempt": attempt - 1,
+                        "onvizit_answered": (404,),
+                    },
                 )
             except httpx.ConnectError:
                 failed = attempt == 2

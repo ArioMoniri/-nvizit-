@@ -6,6 +6,7 @@ import { adminApi, isAdminApiError, type Account, type AccountChange, type Accou
 import { errorText, translateOr, useI18n, type MessageKey } from "@/onprem/i18n";
 import { ACCOUNT_MANAGERS } from "@/onprem/nav";
 import { useAdminSession } from "@/onprem/session";
+import { DataTable, DetailList } from "@/components/data";
 
 type Load = { status: "loading" } | { status: "error"; text: string } | { status: "ready"; data: AccountList };
 type Message = { ok: boolean; text: string };
@@ -262,38 +263,87 @@ export function AccountsScreen() {
             <h2 className="onp-group__title" id={`${ids}-tb`}>
               {t("accounts.table")}
             </h2>
-            <div className="ops-table-scroll" tabIndex={0} role="region" aria-labelledby={`${ids}-tb`}>
-              <table className="ops-table onp-accounts">
-                <thead>
-                  <tr>
-                    <th scope="col">{t("accounts.col.username")}</th>
-                    <th scope="col">{t("accounts.col.roles")}</th>
-                    <th scope="col">{t("accounts.col.status")}</th>
-                    <th scope="col">{t("accounts.col.lastLogin")}</th>
-                    <th scope="col" className="num">
-                      {t("accounts.col.sessions")}
-                    </th>
-                    {canManage ? <th scope="col">{t("accounts.col.actions")}</th> : null}
-                  </tr>
-                </thead>
-                <tbody>
-                  {data.accounts.map((a) => {
-                    const self = a.id === me;
-                    const act = (key: MessageKey) => t("accounts.action.for", { action: t(key), username: a.username });
-                    return (
-                      <tr key={a.id}>
-                        <th scope="row">
-                          <code>{a.username}</code>
-                          {self ? <span className="onp-chip">{t("accounts.you")}</span> : null}
-                        </th>
-                        <td>{a.roles.map(roleName).join(", ")}</td>
-                        <td>
-                          <StatusBadge status={BADGE[a.status] ?? "neutral"} label={t(`accounts.status.${a.status}` as MessageKey)} />
-                        </td>
-                        <td>{when(a.last_login_at)}</td>
-                        <td className="num">{a.open_sessions}</td>
-                        {canManage ? (
-                          <td>
+            <DataTable
+              id="hesaplar"
+              title={t("accounts.table")}
+              rows={data.accounts}
+              rowKey={(a) => a.id}
+              noun="accounts"
+              openLabel={(a) => a.username}
+              drawer={{
+                title: (a) => a.username,
+                description: (a) => t(`accounts.status.${a.status}` as MessageKey),
+                body: (a) => (
+                  <DetailList
+                    items={[
+                      [t("accounts.col.username"), <code key="u">{a.username}</code>],
+                      [t("accounts.col.roles"), a.roles.map(roleName).join(", ")],
+                      [t("accounts.col.status"), t(`accounts.status.${a.status}` as MessageKey)],
+                      [t("accounts.detail.code"), a.code_enrolled ? t("accounts.detail.code.yes") : t("accounts.detail.code.no")],
+                      [t("accounts.col.lastLogin"), when(a.last_login_at)],
+                      [t("accounts.detail.created"), fmtDateTime(a.created_at)],
+                      [t("accounts.col.sessions"), String(a.open_sessions)],
+                      [t("accounts.detail.otpUntil"), a.one_time_password_expires_at ? fmtDateTime(a.one_time_password_expires_at) : ""],
+                      [t("accounts.detail.lockedUntil"), a.locked_until ? fmtDateTime(a.locked_until) : ""],
+                    ]}
+                  />
+                ),
+              }}
+              bulk={
+                canManage
+                  ? [
+                      {
+                        id: "sessions",
+                        label: t("accounts.action.endSessions"),
+                        confirm: true,
+                        enabled: (rows) => rows.some((a) => a.open_sessions > 0 && a.id !== me),
+                        run: async (rows) => {
+                          const targets = rows.filter((a) => a.open_sessions > 0 && a.id !== me);
+                          let ok = 0;
+                          for (const a of targets) {
+                            try {
+                              await adminApi.accounts.endSessions(a.id);
+                              ok += 1;
+                            } catch {
+                              // counted below
+                            }
+                          }
+                          reload();
+                          return { ok, failed: targets.length - ok };
+                        },
+                      },
+                    ]
+                  : undefined
+              }
+              columns={[
+                {
+                  id: "username",
+                  header: t("accounts.col.username"),
+                  value: (a) => a.username,
+                  cell: (a) => <code>{a.username}</code>,
+                  sub: (a) => (a.id === me ? <span className="onp-chip">{t("accounts.you")}</span> : null),
+                },
+                { id: "roles", header: t("accounts.col.roles"), value: (a) => a.roles.map(roleName).join(", "), filter: "text" },
+                {
+                  id: "status",
+                  header: t("accounts.col.status"),
+                  value: (a) => t(`accounts.status.${a.status}` as MessageKey),
+                  filter: "select",
+                  cell: (a) => <StatusBadge status={BADGE[a.status] ?? "neutral"} label={t(`accounts.status.${a.status}` as MessageKey)} />,
+                },
+                { id: "login", header: t("accounts.col.lastLogin"), value: (a) => when(a.last_login_at), sortValue: (a) => a.last_login_at ?? "", nowrap: true },
+                { id: "sessions", header: t("accounts.col.sessions"), value: (a) => a.open_sessions, align: "end" },
+                ...(canManage
+                  ? [
+                      {
+                        id: "actions",
+                        header: t("accounts.col.actions"),
+                        sortable: false,
+                        csv: false,
+                        cell: (a: Account) => {
+                          const self = a.id === me;
+                          const act = (key: MessageKey) => t("accounts.action.for", { action: t(key), username: a.username });
+                          return (
                             <div className="onp-rowactions">
                               <button type="button" className="ops-btn ops-btn--tertiary ops-btn--sm" disabled={busy} aria-label={act("accounts.action.reset")} onClick={() => setConfirm({ kind: "reset", account: a })}>
                                 {t("accounts.action.reset")}
@@ -328,20 +378,19 @@ export function AccountsScreen() {
                                 </button>
                               ) : null}
                             </div>
-                          </td>
-                        ) : null}
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+                          );
+                        },
+                      },
+                    ]
+                  : []),
+              ]}
+            />
             <p className="onp-hint">{t("accounts.recover")}</p>
           </Card>
         ) : null}
 
         {data && canManage ? (
-          <Card as="section" className="ops-card glass-thick" aria-labelledby={`${ids}-ad`}>
+          <Card as="section" className="ops-card glass-thick" aria-labelledby={`${ids}-ad`} data-search-anchor="action:add-account">
             <h2 className="onp-group__title" id={`${ids}-ad`}>
               {t("accounts.add.title")}
             </h2>

@@ -315,6 +315,19 @@ def test_presentation_resolves_the_colleague_in_the_intro():
     assert reg.presentation(values | {"celebrations.level": "off"})["celebrations"] == {"level": "off"}
     with pytest.raises(reg.SettingRefused):
         reg.validate("celebrations.level", "loud")
+    # Answer-tile picture movements: off until the owner approves them.
+    sizes = {"text_size_default": "normal", "icon_size_default": "normal"}
+    assert shown["stage"] == {"icon_animations": False} | sizes
+    animated = reg.presentation(values | {"stage.icon_animations": True})["stage"]
+    assert animated == {"icon_animations": True} | sizes
+    # The patient's sizes (RB-68): the booth's starting point; one control moves the text and the pictures.
+    larger = reg.presentation(values | {"stage.text_size_default": "larger"})["stage"]
+    assert larger["text_size_default"] == "larger"
+    with pytest.raises(reg.SettingRefused):
+        reg.validate("stage.text_size_default", "huge")
+    assert "stage.icon_size_control" not in reg.REGISTRY
+    with pytest.raises(reg.SettingRefused):
+        reg.validate("stage.icon_animations", "yes")
     # Research capture: the switch only (owner decision 86 item 5), off by default.
     assert shown["research"] == {"enabled": False}
     assert reg.presentation(values | {"research.enabled": True})["research"] == {"enabled": True}
@@ -333,6 +346,7 @@ def test_presentation_resolves_the_colleague_in_the_intro():
         "pen_sound",
         "ui",
         "celebrations",
+        "stage",
         "research",
         "booth",
         "readback",

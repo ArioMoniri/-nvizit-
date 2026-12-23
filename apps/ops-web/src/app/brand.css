@@ -1,0 +1,47 @@
+/*
+ * The Önvizit logo in the admin panel (owner decision 156): the Ö-orb wordmark in the side bar and on the
+ * sign-in card, the orb alone where the rail hides the words, and the halo around the sign-in card.
+ * Only the mark and the login halo: the shell's tokens and layout are ops.css (claude/admin-redesign).
+ */
+
+/* The side bar: the wordmark is the name; the orb icon stands in only where the words are hidden
+   (the rail and the phone strip, the breakpoints of ops.css). */
+.ops-brand__mark:has(> .ob-mark) {
+  display: none;
+  width: 32px;
+  height: 32px;
+  background: none;
+  box-shadow: none;
+  border-radius: 50%;
+}
+@media (max-width: 1359px) {
+  .ops-brand__mark:has(> .ob-mark) {
+    display: inline-grid;
+  }
+}
+.ops-brand__name > .ob-wm {
+  display: flex;
+}
+
+/* The sign-in card: the wordmark on the first line, the product beside it. */
+.onp-signin__brand > .ob-wm,
+.ops-login__meta > .ob-wm {
+  vertical-align: baseline;
+}
+.ops-login__meta {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+}
+.ops-login__product {
+  font-weight: 500;
+}
+
+/* The halo: a band around the card, behind the page's content, never under the card's text. */
+.ops-login {
+  isolation: isolate;
+}
+.ops-login__card > .ops-login__halo {
+  --ob-halo-out: 30px;
+  border-radius: calc(var(--ops-r-xl, 24px) + 30px);
+}

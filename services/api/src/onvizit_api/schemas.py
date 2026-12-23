@@ -534,6 +534,13 @@ class LocaliseRegion(BaseModel):
     zone: int | None = None
 
 
+class LocaliseFine(BaseModel):
+    """A finer part of the hand on the body map and its signed name; it records as its booth region."""
+
+    code: str
+    label: str
+
+
 class Localise(BaseModel):
     """RB-58/59/60 (settings ``localisation.*``, on; signed, decision 123): the booth's place question.
     ``kind``: ``place`` | ``side`` | ``check`` (a place the story told, preselected) | ``question`` (a yes/no
@@ -554,6 +561,8 @@ class Localise(BaseModel):
     multiple: bool = True
     map: bool = False
     ui: dict[str, str] = {}
+    #: Owner decision 135: the body map's finer hand names (``el_parmak2_sag`` …), sent only once signed.
+    fine: list[LocaliseFine] = []
     speaker: str = "vela"
     clip_url: str | None = None
     clip_sha256: str | None = None
@@ -719,6 +728,9 @@ class TicketSessionBody(Strict):
 class TicketSessionCreated(SessionCreated):
     # True when the booth got back the session it had already started for this appointment.
     resumed: bool = False
+    # Site N6: the language asked for is not installed or offered here; the session is in Turkish and the
+    # booth says so. None: the session is in the language asked for.
+    language_fallback: str | None = None
 
 
 class StorySentence(BaseModel):

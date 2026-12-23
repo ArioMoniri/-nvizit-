@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { OrbHalo } from "@onvizit/ui/brand";
 import { OrbIntro } from "@/brand/OrbIntro";
 import { OrbWipe } from "@/brand/OrbWipe";
@@ -7,7 +7,8 @@ import { useI18n } from "@/i18n/context";
 import { api, ApiError } from "@/lib/api";
 import { logBoothEvent } from "@/lib/boothEvents";
 import type { Presentation } from "@/lib/presentation";
-import type { LookupAppointment, LookupResponse } from "@/lib/schemas";
+import type { LanguageInfo, LookupAppointment, LookupResponse } from "@/lib/schemas";
+import { LanguageSelect } from "@/components/Shell";
 import { Key, Keypad } from "./Dock";
 import { Glass } from "./Glass";
 import { Mascot } from "./Mascot";
@@ -37,7 +38,20 @@ export interface Verified {
  * to redo a pre-visit already filled). Every refusal is one clear state (stage/tcErrors.ts, TcNotice.tsx);
  * the api's code goes to the booth event log only.
  */
-export function StageOnboarding({ presentation, onVerified }: { presentation: Presentation; onVerified: (v: Verified, restart: boolean) => Promise<void> }) {
+export function StageOnboarding({
+  presentation,
+  onVerified,
+  languages = [],
+  lang = "tr",
+  onLanguage,
+}: {
+  presentation: Presentation;
+  onVerified: (v: Verified, restart: boolean) => Promise<void>;
+  /** Site N6: the languages installed and offered on this server (`GET /booth/languages`); a picker only with more than Turkish. */
+  languages?: readonly LanguageInfo[];
+  lang?: string;
+  onLanguage?: (code: string) => void;
+}) {
   const { t } = useI18n();
   const o = t.stage.onboarding;
   const [digits, setDigits] = useState("");
@@ -90,6 +104,38 @@ export function StageOnboarding({ presentation, onVerified }: { presentation: Pr
     }, KEEP_MS);
     return () => window.clearTimeout(id);
   }, [note, digits]);
+  // On-site spec D2: digits from a physical keyboard or a card/barcode reader fill the eleven boxes without a
+  // tap; Backspace deletes, Enter sends, any other key is ignored; the on-screen pad keeps working. A field
+  // with the focus (none on this step) keeps its keys. The number stays in this component's state only.
+  const lookupRef = useRef(lookup);
+  const noteRef = useRef(note);
+  useEffect(() => {
+    lookupRef.current = lookup;
+    noteRef.current = note;
+  });
+  const onNumberStep = !found;
+  useEffect(() => {
+    if (!onNumberStep) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return;
+      const el = e.target as HTMLElement | null;
+      if (el && (el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName))) return;
+      if (/^[0-9]$/.test(e.key)) {
+        e.preventDefault();
+        setNote(null);
+        setDigits((v) => (v.length < TC_DIGITS ? v + e.key : v));
+      } else if (e.key === "Backspace") {
+        e.preventDefault();
+        setDigits((v) => v.slice(0, -1));
+      } else if (e.key === "Enter" && !noteRef.current && !(el && ["BUTTON", "A"].includes(el.tagName))) {
+        // A refusal's card (and a focused button) keeps its own Enter.
+        e.preventDefault();
+        void lookupRef.current();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onNumberStep]);
   const back = () => {
     setFound(null);
     setChoice(null);
@@ -153,6 +199,7 @@ export function StageOnboarding({ presentation, onVerified }: { presentation: Pr
                       ))}
                     </div>
                     {busy ? <p className="sg-tcwait" role="status">{o.looking}</p> : null}
+                    {languages.length > 1 && onLanguage ? <LanguageSelect languages={languages} value={lang} onChange={onLanguage} label={t.language.label} /> : null}
                   </>
                 ) : step === "appt2" && found ? (
                   <div className="sg-pick" role="radiogroup" aria-label={o.pick}>

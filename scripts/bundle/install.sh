@@ -6,6 +6,7 @@
 #   ./install.sh --local-db -y            install with the bundled PostgreSQL, no questions
 #   ./install.sh --upgrade                switch to the version in this bundle (keeps the previous one)
 #   ./install.sh --rollback               switch back to the previous version
+#   ./install.sh --upgrade --remove-kit   ... and, once it is healthy, delete the kit files it came from
 #   ./install.sh --media FILE             add or refresh the voices and videos (a media pack); also with --upgrade
 #   ./install.sh --uninstall              stop and remove the programs; keys, settings and data stay
 #   ./install.sh --uninstall --purge-data      also delete the bundled database's data
@@ -30,7 +31,7 @@ MODE=install
 PREFIX=""
 SERVICE_USER=""
 SERVICE_MANAGER=auto
-SYSTEMD_DIR=/etc/systemd/system
+SYSTEMD_DIR=""
 BIN_DIR=""
 INTERACTIVE=auto
 DB_DSN=""
@@ -64,6 +65,8 @@ HEALTH_TIMEOUT=240
 REQUIRE_EXTERNAL=0
 MEDIA_PACK=""
 MEDIA_CHANGED=0
+REMOVE_KIT=0
+ROLLBACK_TO=""
 LOG=""
 
 usage() {
@@ -71,8 +74,10 @@ usage() {
 Usage: install.sh [MODE] [OPTIONS]
 
 Modes (default: install, or re-run an installed version with no change):
-  --upgrade                 install this bundle's version next to the running one and switch to it
-  --rollback                switch back to the previous version
+  --upgrade                 install this bundle's version next to the running one and switch to it;
+                            once it is healthy, releases older than the previous one are removed
+                            (`onvizitctl release prune`)
+  --rollback [--to VERSION] switch back to the previous version (or another installed one)
   --uninstall [--purge-data] [--purge --purge]
                             stop and remove the programs; --purge-data also the bundled database's data,
                             --purge twice also keys, secrets, recordings and backups
@@ -124,6 +129,9 @@ Other:
   --media FILE              voices and lip-synced videos from a media pack (onvizit-media-*.tar, made with
                             scripts/bundle/media_pack.sh): every hash checked, the same pack again changes nothing
   --health-timeout SECONDS  how long to wait for the services (default 240)
+  --remove-kit              after a healthy install or upgrade, delete the .run file, the media pack, their
+                            .sha256 files and an onvizit-kit-<v> folder and .tar they came in (never
+                            anything under the prefix); a failed run deletes nothing
   --require-external        also wait on the hospital's outside services (model, speech to text, text to
                             speech, appointments): one that does not answer then blocks the switch and causes
                             a rollback. Off by default: they are reported in a WARNING block, never waited on
@@ -183,6 +191,8 @@ parse_args() {
     case "$1" in
       --upgrade) MODE=upgrade ;;
       --rollback) MODE=rollback ;;
+      --to) need_value "$@"; ROLLBACK_TO="$2"; shift ;;
+      --remove-kit) REMOVE_KIT=1 ;;
       --uninstall) MODE=uninstall ;;
       --purge) PURGE=$((PURGE + 1)) ;;
       --purge-data) PURGE_DATA=1 ;;
@@ -240,6 +250,9 @@ parse_args() {
   [[ "$HEALTH_TIMEOUT" =~ ^[0-9]+$ ]] || die "$EXIT_USAGE" "--health-timeout is a number of seconds"
   [[ -z "$MEDIA_PACK" || -f "$MEDIA_PACK" && -r "$MEDIA_PACK" ]] || die "$EXIT_USAGE" "--media: $MEDIA_PACK is not a readable file"
   [[ -z "$MEDIA_PACK" || "$MODE" == install || "$MODE" == upgrade ]] || die "$EXIT_USAGE" "--media goes with an install or --upgrade"
+  [[ $REMOVE_KIT -eq 0 || "$MODE" == install || "$MODE" == upgrade ]] || die "$EXIT_USAGE" "--remove-kit goes with an install or --upgrade"
+  [[ -z "$ROLLBACK_TO" || "$MODE" == rollback ]] || die "$EXIT_USAGE" "--to goes with --rollback"
+  [[ -z "$ROLLBACK_TO" || "$ROLLBACK_TO" =~ ^[A-Za-z0-9._+-]+$ ]] || die "$EXIT_USAGE" "--to: a version (letters, digits, . _ + -)"
   [[ -z "$TLS_CERT" && -z "$TLS_KEY" ]] || [[ -f "$TLS_CERT" && -f "$TLS_KEY" ]] ||
     die "$EXIT_USAGE" "--tls-cert and --tls-key go together and must both be readable files"
   for dsn in "$DB_DSN" "$DB_ADMIN_DSN"; do
@@ -383,7 +396,22 @@ media_pairing() { # warn before anything changes when --media names a pack made 
 
 # ── 2. defaults and the existing installation ───────────────────────────────────────────────────────
 
+state_value() { # state_value KEY: what the last run recorded in var/install-state
+  [[ -f "$PREFIX/var/install-state" ]] || return 0
+  sed -n "s#^$1=\(.*\)\$#\1#p" "$PREFIX/var/install-state" | head -n 1
+}
+
 settle_defaults() {
+  if [[ -z "$PREFIX" ]]; then
+    if is_root; then PREFIX=/opt/onvizit; else PREFIX=$HOME/onvizit; fi
+  fi
+  PREFIX=${PREFIX%/}
+  # An installed pod keeps its service account and folders (what the last run recorded), so that a later
+  # --rollback or `onvizitctl release rollback` needs no options.
+  if is_root; then SERVICE_USER=${SERVICE_USER:-$(state_value service_user)}; fi
+  SYSTEMD_DIR=${SYSTEMD_DIR:-$(state_value systemd_dir)}
+  SYSTEMD_DIR=${SYSTEMD_DIR:-/etc/systemd/system}
+  BIN_DIR=${BIN_DIR:-$(state_value bin_dir)}
   if is_root; then
     PREFIX=${PREFIX:-/opt/onvizit}
     SERVICE_USER=${SERVICE_USER:-onvizit}
@@ -743,6 +771,12 @@ write_command() { # bin/onvizitctl: also rewritten by --upgrade, so an older pod
 #!/bin/sh
 # onvizitctl for this machine (written by install.sh): the current release, this bootstrap file, the
 # service account. Every onvizitctl command works through it, for example: onvizitctl health
+# The release command (list, prune, rollback) changes the release folders, which are the installer's (root):
+# it runs as whoever calls it, with a clean environment, never as the service account.
+if [ "\${1:-}" = release ]; then
+  exec env -i PATH='$SAFE_PATH' LANG=C.UTF-8 TMPDIR="\${TMPDIR:-/tmp}" \\
+    '$PREFIX/current/venv/bin/onvizitctl' --config '$PREFIX/etc/onvizit.toml' "\$@"
+fi
 ctl='$PREFIX/current/venv/bin/onvizitctl'
 # A file named by --from-file (secrets set, settings set) is opened here, by whoever runs this (root
 # included), and handed over on standard input as "--from-file -": the command itself runs as the service
@@ -767,6 +801,10 @@ while [ "\$n" -gt 0 ]; do
   set -- "\$@" "\$a"
 done
 # Root is told to the command (ONVIZIT_INVOKED_AS_ROOT): some steps, such as auth clock-offset, are root's.
+# \`kiosk\` stays root's: it edits the authorized_keys of the account the kiosks' SSH tunnels log in as.
+if [ "\$(id -u)" = 0 ] && [ "\${1:-}" = kiosk ]; then
+  exec "\$ctl" --config '$PREFIX/etc/onvizit.toml' "\$@"
+fi
 if [ "\$(id -u)" = 0 ] && [ '$SERVICE_USER' != "\$(id -un)" ]; then
   exec runuser -u '$SERVICE_USER' -- env -i PATH='$SAFE_PATH' HOME='$PREFIX/var' LANG=C.UTF-8 \\
     ONVIZIT_INVOKED_AS_ROOT=1 "\$ctl" --config '$PREFIX/etc/onvizit.toml' "\$@"
@@ -1216,9 +1254,9 @@ remove_cron_hook() {
 }
 
 record_state() {
-  printf 'version=%s\nmode=%s\nservice_manager=%s\nservice_user=%s\nboot_hook=%s\nprofile_dir=%s\nlocal_db=%s\ntime=%s\n' \
+  printf 'version=%s\nmode=%s\nservice_manager=%s\nservice_user=%s\nboot_hook=%s\nprofile_dir=%s\nlocal_db=%s\nsystemd_dir=%s\nbin_dir=%s\ntime=%s\n' \
     "$(installed_version)" "$MODE" "$SERVICE_MANAGER" "$SERVICE_USER" "$BOOT_HOOK" "$PROFILE_DIR" "$LOCAL_DB" \
-    "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >"$PREFIX/var/install-state"
+    "$SYSTEMD_DIR" "$BIN_DIR" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >"$PREFIX/var/install-state"
 }
 
 # ── modes ───────────────────────────────────────────────────────────────────────────────────────────
@@ -1270,6 +1308,7 @@ do_install() {
   report_health
   install_boot_hook
   record_state
+  remove_kit
   print_links
   first_admin
   report_external
@@ -1375,6 +1414,8 @@ do_upgrade() {
   local_db_down
   rm -f "$tmp"
   COMMITTED=1
+  local before_previous
+  before_previous=$(previous_version)
   switch_link previous "$installed"
   switch_link current "$VERSION"
   write_command
@@ -1389,7 +1430,13 @@ do_upgrade() {
       *) warn "$why. Switching back to $installed" ;;
     esac
     switch_link current "$installed"
-    switch_link previous "$VERSION"
+    # The rollback target stays the release that ran before; the failed one is kept, nothing is pruned.
+    if [[ -n "$before_previous" && -f "$PREFIX/$before_previous/.complete" ]]; then
+      switch_link previous "$before_previous"
+    else
+      switch_link previous "$VERSION"
+    fi
+    write_command
     start_services 1
     if [[ "$revision" != "$head" ]]; then
       die "$EXIT_HEALTH" "$why; its migrations changed the database; restore $PREFIX/var/backups/pre-$VERSION.dump (onvizitctl stop; onvizitctl db restore FILE --yes) before relying on $installed"
@@ -1403,25 +1450,76 @@ do_upgrade() {
     report_external
     die "$EXIT_HEALTH" "$why; $installed runs again (its own processes and data are ready)"
   fi
-  # Keep the current and the previous release; older ones go.
-  local entry
-  for entry in "$PREFIX"/*/; do
-    entry=$(basename "$entry")
-    [[ -L "$PREFIX/$entry" ]] && continue # current, previous
-    case "$entry" in "$VERSION" | "$installed" | etc | var | bin) ;; *) [[ -f "$PREFIX/$entry/.complete" ]] && rm -rf "${PREFIX:?}/$entry" ;; esac
-  done
   report_health
+  prune_releases
   install_boot_hook
   record_state
+  remove_kit
   print_links
   report_external
+}
+
+prune_releases() { # after a healthy upgrade: the current release and one previous one stay, the rest goes
+  step "Removing old releases (onvizitctl release prune --keep 1)"
+  local out
+  # As the installing account (the release folders are root's), under the installer's own lock.
+  if out=$(env -i "PATH=$SAFE_PATH" "LANG=C.UTF-8" "TMPDIR=${TMPDIR:-}" ONVIZIT_INSTALL_LOCK_HELD=1 \
+    "ONVIZIT_BUNDLE_DIR=$BUNDLE_DIR" "$PREFIX/current/venv/bin/onvizitctl" --config "$PREFIX/etc/onvizit.toml" \
+    release prune --keep 1 2>&1); then
+    log_line "$out"
+    say "    ${out##*$'\n'}"
+  else
+    log_line "$out"
+    warn "old releases were not removed (${out##*onvizitctl: }); run onvizitctl release prune later"
+  fi
+}
+
+remove_kit() { # --remove-kit: the kit files this healthy run came from; never anything under the prefix
+  [[ $REMOVE_KIT -eq 1 ]] || return 0
+  step "Removing the kit files (--remove-kit)"
+  local run=${ONVIZIT_RUN_FILE:-} dir name files=() entry
+  if [[ -z "$run" || ! -f "$run" || "$(basename "$run")" != onvizit-*-linux-x86_64.run ]]; then
+    warn "--remove-kit: this run did not start from an onvizit-<v>-linux-x86_64.run file; nothing removed"
+    return 0
+  fi
+  dir=$(cd "$(dirname "$run")" && pwd)
+  case "$dir/" in "$PREFIX"/*) warn "--remove-kit: the kit is inside $PREFIX; nothing removed"; return 0 ;; esac
+  files=("$dir/$(basename "$run")" "$dir/$(basename "$run").sha256")
+  if [[ -n "$MEDIA_PACK" && "$(basename "$MEDIA_PACK")" == onvizit-media-*.tar ]]; then
+    local media
+    media="$(cd "$(dirname "$MEDIA_PACK")" && pwd)/$(basename "$MEDIA_PACK")"
+    case "$media" in "$PREFIX"/*) ;; *) files+=("$media" "$media.sha256") ;; esac
+  fi
+  # The one-file kit (scripts/ops/move-kit.sh --bundle): its folder, when it holds nothing but kit files,
+  # and the onvizit-kit-<v>.tar it was unpacked from.
+  name=$(basename "$dir")
+  if [[ "$name" == onvizit-kit-* && -f "$dir/install.sh" ]]; then
+    local only_kit=1
+    for entry in "$dir"/* "$dir"/.[!.]*; do
+      [[ -e "$entry" || -L "$entry" ]] || continue
+      case "$(basename "$entry")" in
+        install.sh | onvizit-*-linux-x86_64.run | onvizit-*.run.sha256 | onvizit-media-*.tar | onvizit-media-*.tar.sha256 | ._*) ;;
+        *) only_kit=0 ;;
+      esac
+    done
+    if [[ $only_kit -eq 1 ]]; then
+      files=("$dir" "$(dirname "$dir")/$name.tar" "$(dirname "$dir")/$name.tar.sha256")
+    fi
+  fi
+  local path
+  for path in "${files[@]}"; do
+    [[ -e "$path" ]] || continue
+    if rm -rf -- "$path"; then say "    removed $path"; else warn "could not remove $path"; fi
+  done
 }
 
 do_rollback() {
   local installed previous
   installed=$(installed_version)
-  previous=$(previous_version)
-  [[ -n "$previous" && -f "$PREFIX/$previous/.complete" ]] || die "$EXIT_USAGE" "there is no previous version to go back to"
+  previous=${ROLLBACK_TO:-$(previous_version)}
+  [[ "$previous" != "$installed" ]] || die "$EXIT_USAGE" "$previous is the current version already"
+  [[ -n "$previous" && -f "$PREFIX/$previous/.complete" ]] ||
+    die "$EXIT_USAGE" "there is no installed version ${previous:-(previous)} to go back to (onvizitctl release list)"
   if [[ $LOCAL_DB -eq 1 && ! -x "$PREFIX/$previous/postgres/bin/postgres" ]]; then
     die "$EXIT_USAGE" "$previous carries no bundled PostgreSQL, and this pod's database is the bundled one"
   fi
