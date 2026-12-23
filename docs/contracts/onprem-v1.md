@@ -1713,7 +1713,7 @@ fixed sub-heading it belongs to, never a line of its own.
 
 | Field id | Label | Values | Filled by the booth |
 | --- | --- | --- | --- |
-| `281008_LS` | Düşme riski var mı? | `1` Evet, `2` Hayır | Only `1`. A negative is never written; empty means not established. |
+| `281008_LS` | Düşme riski var mı? | `1` Evet, `2` Hayır | `1` for a listed problem, `2` for "Hiçbiri" (`muayene-2`; `muayene-1` wrote only `1`); empty means not established. Asked of every adult (pack revision 32), never of a child. |
 | `633_LS` | Ağrısı var mı? | `1` Evet, `2` Hayır | Yes. |
 | `4229_LS` | Ağrı skoru | `0` to `10` | Only when `633_LS` is `1`. |
 | `4232_LS` | Ağrı sıklığı | `1` Aralıklı, `2` Sürekli | Only when `633_LS` is `1`. |
@@ -2081,6 +2081,25 @@ the doctor's note, a code suggestion or the red value. It is spoken through the 
 - `not_approved` finishes without approving. The row is written either way, with the approval state.
 - The decision event holds the decision and the hash, nothing of the text.
 - `409 story_not_ready` before the questions are done; `404` for a session that was not started from a lookup.
+
+### 10.7 General map `muayene-2` (signed, owner decision 140)
+
+`content/forms/muayene.yaml` is `muayene-2` (signed 2026-12-22, docs/review/signoff-r31-forms.md): the rules
+above, with these changes (a row written with `muayene-1` keeps that version and its rules):
+
+- `_onvizit.history`: `{allergies, medicines, surgeries, smoking, alcohol}`, each one line of the story's
+  sentences of its items (`""` when none, and smoking and alcohol always `""` for a child, who is not asked);
+  the general form has no field for them. The story keeps them. A
+  department form imported on `muayene-2` fills its own history field of one of these topics with the same
+  sentences (rule `facts`, `items`); a field for a whole sub-heading keeps rule `section`.
+- `4231_LM`: `999` is ticked whenever `4231_LM_D` holds words (`other_value`); a content with words in
+  `4231_LM_D` and no `999` is refused (`other_without_option`). The body-map regions the patient tapped
+  (RB-59) are read through the map's region table (`regions`): the region's option, or `999` with the region's
+  plain name.
+- `281008_LS`: `1` Evet for a positive answer, `2` Hayır for "Hiçbiri", empty otherwise.
+- `9900_TC`: each answered follow-up question is `Ek soru: <question> <answer>.` under the heading of the fact
+  it followed from, else "Eşlik eden belirtiler" (`followups`).
+- On import, a general field takes the department page's own option values for the same labels.
 
 ## 11 ICD suggestion block
 

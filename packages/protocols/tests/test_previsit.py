@@ -466,11 +466,13 @@ def test_the_card_never_carries_what_the_appointment_service_passes() -> None:
 
 def test_the_contract_schema_is_the_general_maps_schema() -> None:
     written = json.loads(CONTRACT.read_text(encoding="utf-8"))
-    made = form_schema.content_schema(maps().general)
+    # The signed general map in use (muayene-2, decision 140); the fixtures keep the muayene-1 rules.
+    general = form_map.load(REPO_ROOT / "content" / "forms" / "muayene.yaml")
+    made = form_schema.content_schema(general)
     assert written["properties"]["_onvizit"] == form_schema.EXTRAS_SCHEMA
     assert set(written["properties"]) == set(made["properties"])
     assert set(written["required"]) == set(made["required"])
-    for part in [p.id for p in maps().general.parts] + [maps().general.diagnosis.part]:
+    for part in [p.id for p in general.parts] + [general.diagnosis.part]:
         ours, theirs = made["properties"][part], written["properties"][part]
         assert (
             set(ours["required"])

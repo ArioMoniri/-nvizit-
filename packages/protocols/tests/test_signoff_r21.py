@@ -168,7 +168,7 @@ def _lines(dept: str, answers: dict[str, Any]) -> list[str]:
 def test_signoff_records_revision_21_by_role_only(repo: PackRegistry) -> None:
     text = SIGNOFF.read_text(encoding="utf-8")
     # 22: the later list
-    assert any(f"**Signed (revision {n}).**" in text for n in (21, 22, 23, 24, 25, 28, 29, 30, 31))
+    assert any(f"**Signed (revision {n}).**" in text for n in (21, 22, 23, 24, 25, 28, 29, 30, 31, 32))
     row = next(line for line in text.splitlines() if line.startswith("| 21 |"))
     assert row.endswith(
         "| `Vivax Teknoloji`, 2026-12-19, on the clinical owner's instruction (clinician and Vivax Teknoloji,"
@@ -260,7 +260,8 @@ def test_no_other_pack_changed(repo: PackRegistry) -> None:
     """The common pack and every other department pack keep their revision-20 version and hash. Pack
     revision 22 changed common and ortopedi (test_signoff_r22), pack revision 23 common again
     (test_signoff_r23), pack revision 29 both (the S2 staff line, test_signoff_r29), pack revision 30 common
-    (coughing_blood moved, test_signoff_r30), pack revision 31 common (decision 134, test_signoff_r31);
+    (coughing_blood moved, test_signoff_r30), pack revision 31 common (decision 134, test_signoff_r31),
+    pack revision 32 common (decision 140, test_signoff_r32);
     the last hashes in the table are its."""
     assert _raw("common")["version"] == "0.1.16" and _raw("ortopedi")["version"] == "0.1.12"
     text = SIGNOFF.read_text(encoding="utf-8")

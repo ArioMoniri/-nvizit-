@@ -78,6 +78,18 @@ _HISTORY = (
     (("kullandigi ilac", "ilac oykusu", "kullanilan ilac"), "medicines"),
     (("aliskanlik", "sigara", "alkol"), "social"),
 )
+#: From the general map ``muayene-2`` on (it has a ``history`` block): folded label words of a field for
+#: one history topic of the map, which takes the story's sentences of the topic's items (rule ``facts``)
+#: while the story keeps them. A field for a whole sub-heading (Özgeçmiş, Soygeçmiş, Alışkanlıklar)
+#: still takes its line (rule ``section``).
+_TOPICS = (
+    (("alerji", "allerji"), "allergies"),
+    (("kullandigi ilac", "ilac oykusu", "kullanilan ilac", "ilaclar"), "medicines"),
+    (("ameliyat", "operasyon", "cerrahi oyku"), "surgeries"),
+    (("sigara", "tutun"), "smoking"),
+    (("alkol",), "alcohol"),
+)
+_WHOLE = (("soygecmis", "aile oykusu", "aile hikayesi", "aile anamnezi"), ("ozgecmis",), ("aliskanlik",))
 
 
 class FormsError(ValueError):
@@ -268,13 +280,27 @@ def _history_heading(label: str) -> str:
     return next((heading for words, heading in _HISTORY if any(w in folded for w in words)), "")
 
 
-def _own_field(f: EhrField) -> dict[str, Any]:
+def _topic_items(label: str, base: FieldMap) -> list[str]:
+    """The items of the history topics a field's label names (``muayene-2`` on); empty for a field of a
+    whole sub-heading, or with a map that has no history topics."""
+    folded = _fold(label)
+    if base.history is None or any(w in folded for words in _WHOLE for w in words):
+        return []
+    named = {topic for words, topic in _TOPICS if any(w in folded for w in words)}
+    return [item for t in base.history.topics if t.id in named for item in t.items]
+
+
+def _own_field(f: EhrField, base: FieldMap) -> dict[str, Any]:
     kind = _KINDS[f.type] if f.options or f.type == "calendar" else "text"
     entry: dict[str, Any] = {"id": f.key, "label": f.label, "kind": kind, "fill": "never"}
     if f.options:
         entry["options"] = [{"value": value, "label": label} for value, label, _ in f.options]
+    items = _topic_items(f.label, base) if kind == "text" else []
     heading = _history_heading(f.label) if kind == "text" else ""
-    if heading:
+    if items:
+        # r31 F1: the topic's sentences, the story keeping them.
+        entry.update(fill="always", source={"rule": "facts", "items": items})
+    elif heading:
         # A structured history field takes the story's line of that heading whole (decision 84/89).
         entry.update(fill="always", source={"rule": "section", "heading": heading})
     return entry
@@ -304,7 +330,9 @@ def field_map(form: DepartmentForm, base: FieldMap, *, version: str) -> FieldMap
             kept.append(entry)
         if kept:
             parts.append({"id": part.id, "label": part.label, "fields": kept})
-    own = [_own_field(f) for f in form.fields if f.key not in base_ids and f.type != DIAGNOSIS_TYPE]
+    if base.history is not None:
+        parts = _page_values(parts, keys)
+    own = [_own_field(f, base) for f in form.fields if f.key not in base_ids and f.type != DIAGNOSIS_TYPE]
     if own:
         parts.append({"id": DEPARTMENT_PART, "label": form.title, "fields": own})
     listed = next((f for f in form.fields if f.type == DIAGNOSIS_TYPE), None)
@@ -334,6 +362,57 @@ def field_map(form: DepartmentForm, base: FieldMap, *, version: str) -> FieldMap
         raise FormsError(f"service {form.service_code}: {form_map.shape_error(exc)}") from None
     except FieldMapError as exc:
         raise FormsError(f"service {form.service_code}: {exc}") from None
+
+
+def _translated(entry: dict[str, Any], to_page: Mapping[str, str]) -> dict[str, Any]:
+    def one(value: str) -> str:
+        return to_page.get(value, value)
+
+    out = {**entry, "options": [{**o, "value": one(o["value"])} for o in entry["options"]]}
+    if "writable" in entry:
+        out["writable"] = [one(v) for v in entry["writable"]]
+    source = dict(entry.get("source") or {})
+    if source:
+        if "values" in source:
+            source["values"] = {code: one(v) for code, v in source["values"].items()}
+        for table in ("options", "regions"):
+            if table in source:
+                source[table] = {code: {**t, "value": one(t["value"])} for code, t in source[table].items()}
+        if "other_value" in source:
+            source["other_value"] = one(source["other_value"])
+        out["source"] = source
+    return out
+
+
+def _page_values(parts: list[dict[str, Any]], keys: Mapping[str, EhrField]) -> list[dict[str, Any]]:
+    """r31 F5: a general field whose page lists the same option labels under other values ("Hayır" as
+    ``0`` where the general form has ``2``) takes the page's values, in every rule that names them, so
+    what is written is an option the page has. A page whose labels do not match one to one keeps the
+    general values."""
+    to_page: dict[str, dict[str, str]] = {}
+    for part in parts:
+        for entry in part["fields"]:
+            page = keys[entry["id"]]
+            labels = {_fold(label): value for value, label, _ in page.options}
+            mine = {o["value"]: labels.get(_fold(o["label"])) for o in entry.get("options", [])}
+            if mine and None not in mine.values() and len(set(mine.values())) == len(mine):
+                to_page[entry["id"]] = {k: v for k, v in mine.items() if v is not None and k != v}
+    out = []
+    for part in parts:
+        fields = []
+        for entry in part["fields"]:
+            if to_page.get(entry["id"]):
+                entry = _translated(entry, to_page[entry["id"]])
+            condition = entry.get("only_if")
+            if condition and to_page.get(condition["field"]):
+                value = condition["value"]
+                entry = {
+                    **entry,
+                    "only_if": {**condition, "value": to_page[condition["field"]].get(value, value)},
+                }
+            fields.append(entry)
+        out.append({**part, "fields": fields})
+    return out
 
 
 def _filler(f: EhrField) -> dict[str, Any]:

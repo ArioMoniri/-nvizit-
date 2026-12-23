@@ -101,7 +101,7 @@ def test_signoff_records_revision_15_by_role_only(repo: PackRegistry) -> None:
     text = SIGNOFF.read_text(encoding="utf-8")
     assert any(
         f"**Signed (revision {n}).**" in text
-        for n in (15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 28, 29, 30, 31)
+        for n in (15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 28, 29, 30, 31, 32)
     )  # 16, 17: the 2026-12-15 lists
     row = next(line for line in text.splitlines() if line.startswith("| 15 |"))
     assert row.endswith(
