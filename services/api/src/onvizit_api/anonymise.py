@@ -111,6 +111,11 @@ def anonymise(text: str, known_identifiers: Iterable[str] = ()) -> str:
     return anonymise_report(text, known_identifiers)[0]
 
 
+#: The shortest identifier token with a digit (a protocol, patient or appointment number) that
+#: :func:`scrub_for_record` masks in a kept text.
+MIN_NUMBERED_ID = 4
+
+
 def scrub_for_record(text: str, known_identifiers: Iterable[str] = (), *, keep_numbers: bool = False) -> str:
     """``text`` as the pre-visit row keeps it: no identity number, phone number, e-mail address or other
     long number, and none of the patient's identifiers that carry a digit (a protocol or patient number).
@@ -123,8 +128,15 @@ def scrub_for_record(text: str, known_identifiers: Iterable[str] = (), *, keep_n
     A dose is never masked: a long number followed by a unit is kept in every text, and with
     ``keep_numbers`` (a medicine or allergy fact, ``previsit.states_a_dose``) the long-number rule does
     not run at all. The other rules always run."""
+    # A numbered identifier of fewer than MIN_NUMBERED_ID characters identifies no one and is the shape of a
+    # clinical value ("2 gündür", "3 kez", a score): the appointment service's every field is an identifier
+    # here (a queue or room number "2", "B1"), and masking it wiped those from the doctor's note.
     numbered = [
-        token for i in known_identifiers if i for token in i.split() if any(c.isdigit() for c in token)
+        token
+        for i in known_identifiers
+        if i
+        for token in i.split()
+        if any(c.isdigit() for c in token) and len(token) >= MIN_NUMBERED_ID
     ]
     out = text
     for token in sorted(numbered, key=len, reverse=True):
