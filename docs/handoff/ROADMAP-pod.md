@@ -4,7 +4,7 @@ The hospital pod is managed by the on-site session (PR #271). Everything below i
 branch, installed with `move-kit.sh`. Updated 2026-12-23.
 
 ## Now on the pod: kit 3c (`claude/kit-hotfix-3b` at c876cdd7)
-- The designated Qwen model, thinking off, the allowed-models list, the 3.5 s cap on the planner (decision 174).
+- The designated on-prem model, thinking off, the allowed-models list, the 3.5 s cap on the planner (decision 174).
 - The calm error screen (Turkish), kiosk error codes, one pre-visit per appointment, the safe test-data cleanup.
 - **Known gaps on 3c:** the reader misses below (#423), the flow (#424), pre-visit voice (#425), and revision 33 isn't in.
 
@@ -38,7 +38,7 @@ Everything on the stack plus every open PR, built and installed as one kit:
 - the kiosk errors (#408), one visit per appointment (#378), the model guard (#414), the reader fixes (#418);
 - the release-train merge fixes: one migration chain, the semgrep rewrites (#319, #327), N8's wording.
 
-**Gate:** CI green on #407; the full kit installed on the pod; 20-visit rounds on the designated Qwen with valid severities (round 51 on); the booth monitor's sound and video checked by a person (decision 198).
+**Gate:** CI green on #407; the full kit installed on the pod; 20-visit rounds on the designated on-prem model with valid severities (round 51 on); the booth monitor's sound and video checked by a person (decision 198).
 
 ## Deadline: 2026-12-24 09:00 UTC (owner decision 206)
 | By (UTC) | Milestone |
@@ -55,5 +55,5 @@ Everything on the stack plus every open PR, built and installed as one kit:
 - **Site:** certificate pins (decision 185), the restart policy (decision 187), clock sync (+634 s), the booth monitor check.
 
 ## Rules (from the decisions file)
-- **Live-model testing:** only the designated Qwen on the hospital pod, through the on-site session (decisions 192, 200). No outside model service, ever.
+- **Live-model testing:** only the designated on-prem model on the hospital pod, through the on-site session (decisions 192, 200). No outside model service, ever.
 - **Signed content** changes only in a signed revision; new lines come to the owner as a short list.

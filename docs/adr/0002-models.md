@@ -17,11 +17,15 @@ streaming Turkish speech-to-text and Turkish text-to-speech at a hospital booth.
 
 ## Decision
 
-### Main LLM and ranker: `Qwen/Qwen3-30B-A3B-Instruct-2507`
+### Main LLM and ranker: the designated on-prem model
 
-* Apache-2.0; strong multilingual instruction following including Turkish; the 2507 Instruct
-  release is non-thinking only, so no reasoning tokens inflate latency.
-* Mixture of experts with ~3B active parameters out of 30B: decode speed of a small dense model
+No model, checkpoint or family name is written in this repository (owner rule: the repository is
+public). The served name is `ONVIZIT_LLM_MODEL` (`defaults.model.name` on the pod) and the managed
+GPU's checkpoints are `ONVIZIT_GPU_CHECKPOINTS`; both are set at install time, never committed.
+
+* Apache-2.0; strong multilingual instruction following including Turkish; the instruct
+  release used is non-thinking only, so no reasoning tokens inflate latency.
+* Mixture of experts with a small active parameter count: decode speed of a small dense model
   with the knowledge of a large one. One model serves all four lanes, so one GPU and one prefix
   cache serve the whole session.
 * Served by vLLM (OpenAI-compatible API) with:
@@ -31,22 +35,22 @@ streaming Turkish speech-to-text and Turkish text-to-speech at a hospital booth.
     item ids are an enum over the catalogue; the planner can only name unplanned catalogue ids;
     the summary must cite fact ids per sentence.
   * temperature 0.
-* Checkpoints per GPU (revision-pinned): `cyankiwi/Qwen3-30B-A3B-Instruct-2507-AWQ-4bit` on 24–48 GB
-  Ampere cards (A10, A6000, A100 40 GB), the official `Qwen/Qwen3-30B-A3B-Instruct-2507-FP8` on
+* Checkpoints per GPU (revision-pinned, from `ONVIZIT_GPU_CHECKPOINTS`): a 4-bit (AWQ) checkpoint on
+  24–48 GB Ampere cards (A10, A6000, A100 40 GB), the official FP8 checkpoint on
   Hopper. MEDLOG `model_id` is the logical id; `model_version` records checkpoint@revision plus the
   prompt file hash (`extraction.v1:<sha12>`).
 * Per-lane swap through the model registry (`GET /internal/models` from services/api, 15 s cache,
-  env fallback): e.g. `google/medgemma-27b-text-it` for extraction/summary, or
-  `Qwen/Qwen3-4B-Instruct-2507` as a dedicated low-latency ranker. A lane points either at the
+  env fallback): e.g. a medical-domain model for extraction/summary, or a small model of the
+  same family as a dedicated low-latency ranker. A lane points either at the
   managed GPU (`provider: lambda_managed`) or at any allow-listed OpenAI-compatible endpoint.
 
 #### Alternatives considered
 
 | Option | Why not (now) |
 |---|---|
-| MedGemma 27B text | Better English medical knowledge, weaker Turkish colloquial understanding, dense 27B is ~3–4× slower to decode than A3B on the same GPU, Health AI Developer Foundations terms rather than Apache-2.0. Kept as a registry swap for extraction/summary experiments. |
-| Llama 3.x 70B / Qwen2.5 72B | Do not fit a 24 GB card; 2× the hourly cost for little gain on constrained extraction. |
-| Qwen3-4B / 8B for everything | Fast and cheap; noticeably weaker on Turkish negation/hedging in extraction. Good ranker candidate. |
+| A dense 27B medical-domain model | Better English medical knowledge, weaker Turkish colloquial understanding, dense 27B is ~3–4× slower to decode than the mixture-of-experts model on the same GPU, a narrower licence rather than Apache-2.0. Kept as a registry swap for extraction/summary experiments. |
+| Dense 70B-class models | Do not fit a 24 GB card; 2× the hourly cost for little gain on constrained extraction. |
+| A 4B / 8B model of the same family for everything | Fast and cheap; noticeably weaker on Turkish negation/hedging in extraction. Good ranker candidate. |
 | Hosted APIs (OpenAI, Anthropic, Google) | Cross-border transfer to another processor with broader data use terms; no per-token cost control; harder to pin versions. |
 | "Abliterated"/"uncensored" variants | Rejected. Refusal removal is weight surgery that also degrades calibration, instruction following and safety behaviour; standard instruct models take clinical histories without refusing (the eval harness reports refusals as invalid outputs, so this is measured on the golden sets once the GPU is up), and the LLM never makes triage decisions, so there is nothing a refusal could block that we need. |
 
