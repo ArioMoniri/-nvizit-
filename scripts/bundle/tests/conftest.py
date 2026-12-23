@@ -97,7 +97,7 @@ def build(out: Path, version: str, *extra: str) -> subprocess.CompletedProcess[s
         env["ONVIZIT_POSTGRES_CACHE"] = str(Path(os.environ["ONVIZIT_TEST_BUNDLE_CACHE"]) / "postgres")
     return subprocess.run(  # noqa: S603
         ["bash", script, "--version", version, "--out", str(out), "--no-clips",  # noqa: S607
-         "--keep-tree", *extra],
+         "--keep-tree", "--no-dep-scan", *extra],
         cwd=REPO, capture_output=True, text=True, timeout=3600, check=False, env=env,
     )  # fmt: skip
 
