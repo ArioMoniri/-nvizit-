@@ -27,6 +27,7 @@ import { CelebrationLayer } from "./Celebration";
 import { Glass } from "./Glass";
 import { sentFromField, type HeardDraft } from "./heardDraft";
 import { PARTICLE_GAP_MS, answerKind, minutesShown, reward, ringFill, type Gate, type Reward } from "./celebrate";
+import { keyAction } from "./keyboardFirst";
 import { Mascot } from "./Mascot";
 import { ReportLine } from "./ReportLine";
 import { MicNotice } from "./MicNotice";
@@ -1229,6 +1230,64 @@ export default function StageScreen({
   const dockRef = useRef<HTMLDivElement>(null);
   const barRef = useRef<HTMLDivElement>(null);
   const allDone = stations.length > 0 && stations.every((x) => x.state === "done");
+
+  // Keyboard-first input (stage/keyboardFirst.ts): a physical keyboard gives every answer; voice stays primary.
+  const keysLive = useRef({ kb, voiceAllowed, alt: dock.alt, kind: dock.kind, sheet, reporting, typeLabel: s.typeAnswer, openKb, dropDraftToSpeak });
+  useEffect(() => {
+    keysLive.current = { kb, voiceAllowed, alt: dock.alt, kind: dock.kind, sheet, reporting, typeLabel: s.typeAnswer, openKb, dropDraftToSpeak };
+  });
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const k = keysLive.current;
+      const tray = dockRef.current;
+      if (e.defaultPrevented || !tray || k.sheet !== null || k.reporting) return;
+      const target = e.target instanceof Element ? e.target : null;
+      const keys = [...tray.querySelectorAll<HTMLElement>("button:not(:disabled), [role='checkbox'], [role='button']")].filter((el) => el.offsetParent !== null && !el.closest(".sg-osk"));
+      const tiles = [...tray.querySelectorAll<HTMLButtonElement>(".sg-opt:not(:disabled)")].filter((el) => el.offsetParent !== null);
+      const offersTyping = k.kind === "type" || !!tray.querySelector(`[aria-label="${CSS.escape(k.typeLabel)}"]`);
+      const action = keyAction(e, target, {
+        typing: k.kb,
+        canType: offersTyping,
+        voice: k.voiceAllowed,
+        back: !!k.alt,
+        tiles: tiles.length,
+        keys: keys.length,
+        rtl: getComputedStyle(tray).direction === "rtl",
+      });
+      if (!action) return;
+      e.preventDefault();
+      switch (action.do) {
+        case "type":
+          // The first character is kept: it is in the field when it opens, the caret after it.
+          setTyped((v) => v + action.ch);
+          if (k.kb) setFocusKey((n) => n + 1);
+          else k.openKb();
+          break;
+        case "tile":
+          tiles[action.n - 1]?.click();
+          break;
+        case "confirm": {
+          const primary = [...tray.querySelectorAll<HTMLButtonElement>(".sg-key--pri:not(:disabled), .sg-card .ov-btn--primary:not(:disabled)")].filter((el) => el.offsetParent !== null);
+          if (primary.length === 1) primary[0]!.click();
+          break;
+        }
+        case "voice":
+          k.dropDraftToSpeak();
+          break;
+        case "back":
+          k.alt?.onClick();
+          break;
+        case "move": {
+          const at = keys.indexOf(document.activeElement as HTMLElement);
+          const next = keys[at < 0 ? (action.by > 0 ? 0 : keys.length - 1) : Math.min(keys.length - 1, Math.max(0, at + action.by))];
+          next?.focus();
+          break;
+        }
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   // The kiosk's keyboard sheet is up (a phone types on its own keyboard, in the ordinary tray).
   const osk = dock.kind === "type" && wide;
