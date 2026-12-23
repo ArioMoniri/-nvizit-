@@ -75,19 +75,19 @@ def test_a_child_who_died_keeps_todays_reading_on_the_page_gate(text: str) -> No
 
 
 @pytest.mark.parametrize(
-    ("language", "patient", "relative"),
+    ("language", "line"),
     [
-        ("tr", "Kaç kız, kaç erkek?", "Kaç kız, kaç erkek?"),
-        ("en", "How many daughters, how many sons?", "How many daughters, how many sons?"),
-        ("ar", "كم ابنةً وكم ابنًا؟", "كم بنتًا وكم ولدًا لدى المريض؟"),
-        ("ru", "Сколько дочерей и сколько сыновей?", "Сколько у пациента дочерей и сколько сыновей?"),
+        ("tr", "Kaç kız, kaç erkek?"),
+        ("en", "How many daughters, how many sons?"),
+        ("ar", "كم ابنةً وكم ابنًا؟"),
+        ("ru", "Сколько дочерей и сколько сыновей?"),
     ],
 )
-def test_the_relatives_line_is_an_option_in_ar_and_ru(
-    repo: PackRegistry, language: str, patient: str, relative: str
+def test_one_neutral_line_serves_a_relatives_session_too(
+    repo: PackRegistry, language: str, line: str
 ) -> None:
-    """Option for the owner: a relative's session reads the third-person line where a language has one."""
+    """The relative's-session option (``proxy`` on a page translation) is off: one wording for both."""
     log = _log(language)
-    assert SessionEngine(repo).question_for(log.events, "children_any")["page"]["text_tr"] == patient
+    assert SessionEngine(repo).question_for(log.events, "children_any")["page"]["text_tr"] == line
     log.add("narrative_submitted", text_ref="narr-1", source="typed", informant="proxy")
-    assert SessionEngine(repo).question_for(log.events, "children_any")["page"]["text_tr"] == relative
+    assert SessionEngine(repo).question_for(log.events, "children_any")["page"]["text_tr"] == line
