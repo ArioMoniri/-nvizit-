@@ -45,3 +45,18 @@ for (const size of SIZES) {
     });
   });
 }
+
+// Her aside is said over the open question with the microphone open: the speech service may hear it back. Those
+// words are hers, never the patient's answer: nothing is sent and nothing stands in the field (T3-VERIFY D2).
+test("her aside heard back through the microphone is never taken as the answer", async ({ page }) => {
+  const line = "Sizi tam duyamadım, biraz daha yakından konuşur musunuz?";
+  await relay(page, "hıı", verdict("poor", "far", "quiet", -48, 9), { frame: 24, text: line });
+  const api = await open(page);
+  await expect(page.locator(".sg-aside")).toHaveText(line, { timeout: 30_000 });
+  // Long enough for the echo (frame 24, about 6 s of audio) to come back and for any answer to be taken.
+  await page.waitForTimeout(9000);
+  expect(api.posts("/answers")).toEqual([]);
+  await expect(dock(page).getByRole("textbox", { name: "Yanıtınız" })).toHaveCount(0);
+  // Her words are in her aside only, never shown as what the patient said.
+  await expect(page.locator(".sg-heard:not(.is-gone)", { hasText: "yakından konuşur" })).toHaveCount(0);
+});

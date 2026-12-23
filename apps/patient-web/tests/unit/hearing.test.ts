@@ -331,6 +331,18 @@ describe("the answer's safety net: no sound holds an answer open", () => {
     // The cap is the pod's setting.
     expect(run(60_000, () => true, words, { maxMs: 8000 }).sentAt!).toBeLessThan(8300);
   });
+  it("a voice with no words long before the answer does not start the cap's clock (T3-VERIFY D1)", () => {
+    const words: [number, string][] = [
+      [25_600, "hayır"],
+      [26_400, "hayır hiç"],
+      [27_200, "hayır hiç yayılmıyor"],
+    ];
+    const { st, sentAt } = run(40_000, (at) => at < 500 || (at >= 25_000 && at < 28_000), words);
+    expect(st.outbox).toBe("hayır hiç yayılmıyor");
+    // The usual pause after the voice ends at 28 s, never the cap at the first word.
+    expect(sentAt!).toBeGreaterThanOrEqual(28_000 + COMMIT_PAUSE_MS);
+    expect(sentAt!).toBeLessThan(28_000 + COMMIT_PAUSE_MS + 300);
+  });
   it("the open story gets four times the cap", () => {
     expect(run(60_000, () => true, [[1600, "üç gündür başım ağrıyor"]], { story: true }).sentAt).toBeNull();
     const words: [number, string][] = Array.from({ length: 100 }, (_, i) => [1000 + i * 1000, `söz ${"ve ".repeat(i)}`.trim()]);
