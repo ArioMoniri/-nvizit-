@@ -8987,12 +8987,7 @@ def _no_but_item(item: ItemTerms, text: str, got: Understanding) -> Understandin
     ):
         # a generic "ağrı" alone names no item; MED-DIRECTOR: "hayır ama başım ağrıdı" to the chest-pain
         # question read yes (the "ağrı" of the head): a pain of another body part is no reading, never a yes
-        if [u.value for u in got.candidates] == ["yes"] and any(
-            w.startswith(_GENERIC_SYMPTOM)
-            and (o := next((p for p in reversed(after[:k]) if _content_word(p)), None)) is not None
-            and not _item_word(o, item)
-            for k, w in enumerate(after)
-        ):
+        if [u.value for u in got.candidates] == ["yes"] and _pain_of_another_site(item, after):
             return Understanding(abstain="episodic")
         return got
 
@@ -9016,3 +9011,20 @@ def _no_but_item(item: ItemTerms, text: str, got: Understanding) -> Understandin
         # a "yes" read beside the leading "hayır": the patient confirms it (never a confident one)
         return replace(got, candidates=tuple(replace(u, confidence="needs_check") for u in got.candidates))
     return Understanding(candidates=(Understood("yes", text.strip(), "needs_check"),))
+
+
+def _pain_of_another_site(item: ItemTerms, words: Sequence[str]) -> bool:
+    """MED-DIRECTOR: "hayır ama başım ağrıdı" to the chest-pain question: the pain of a body site other than
+    the one the question names. Only on a question that names its site(s) and is no red flag or RED-rule
+    input (there a yes is never taken away: "hayır ama başım ağrıdı" stays a yes to the severe headache
+    sign); a question with no site of its own ("Ağrınız var mı?") keeps any pain."""
+    if item.red_flag or item.red_rule:
+        return False
+    from .body_sites import load_body_sites
+
+    table = load_body_sites()
+    own = {h.code for h in table.sites_in(tokens(" ".join([*item.labels[:1], item.question or ""])))}
+    said = {h.code for h in table.sites_in(list(words))}
+    if not own or not said or own & said:
+        return False
+    return any(w.startswith(_GENERIC_SYMPTOM) for w in words)
