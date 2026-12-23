@@ -143,6 +143,8 @@ def test_no_but_the_item_itself_is_a_checked_yes(dept: str, item_id: str, text: 
     [
         ("kardiyoloji", "syncope", "hayır, ama göğüs ağrısı oldu"),
         ("kardiyoloji", "chest_pain_present", "hayır ama göğüs ağrım yok"),
+        ("noroloji", "vision_change", "hayır kusmadım ama midem bulanıyor, bir kere kustum"),
+        ("goz_hastaliklari", "painful_red_eye_vision", "yok ancak merdivende göğsüm ağrıyor"),
     ],
 )
 def test_no_but_something_else_or_a_denial_is_no_yes(dept: str, item_id: str, text: str) -> None:
