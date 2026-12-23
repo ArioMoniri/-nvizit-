@@ -7868,11 +7868,14 @@ class BoothService:
         language: str,
         *,
         speaker: str | None = None,
+        live: bool = False,
     ) -> dict[str, str]:
         """One line spoken in this session, and who speaks it (owner decision 103). The intended speaker is
         the host: her own cloud clip of the exact text when it exists (with a clip manifest), else live
         speech by the session's live speaker. When Viva's cloud voice fails mid-session the line goes to
         Vela, never to an on-prem imitation of Viva; when no voice answers, 503 and the text stays.
+        ``live``: the booth could not play the stored clip (#425: a pod whose clip files are missing
+        answers every clip with 503), so the line is spoken live and the stored clip is not offered again.
 
         ``speaker="vela"`` (owner addendum 2026-12-22, item 7): the booth has no playable pre-rendered clip
         for the line (its own clip is missing on this pod, or the line is Vela's). Vela says it, live, with
@@ -7894,7 +7897,7 @@ class BoothService:
             return {"clip_url": url, "speaker": "vela"}
         pin = voice_identity.pin_of(self, await self.load(db, session_id))
         decided = pin.resolve("viva", None)
-        if self.s.settings.clips_manifest or self.s.catalogue is not None:
+        if not live and (self.s.settings.clips_manifest or self.s.catalogue is not None):
             try:
                 sha = clip_sha256(normalise_clip_text(text, language), language)
             except (ValueError, KeyError):

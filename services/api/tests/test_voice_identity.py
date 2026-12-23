@@ -394,3 +394,24 @@ def test_velas_shipped_cloud_clip_is_played_on_the_cloud_only_under_her_own_key(
     # Without a manifest (the cloud test stack): never a guessed clip.
     svc.s.settings.clips_manifest = ""
     assert BoothService.vela_clip(svc, loaded, text, "tr") is None
+@pytest.mark.integration
+@pytest.mark.follow_prompts_on
+async def test_a_line_whose_clip_cannot_be_played_here_is_spoken_live_on_request(
+    overlay_app, staff_headers, inference
+):
+    """#425: a pod whose clip files are missing answers every stored clip with 503. The booth then asks for
+    the line again with ``live``: it is spoken by the live voice, never the same stored clip once more."""
+    _, follows = overlay_app.state.overlay_texts
+    text = follows[0]
+    shipped = f"/api/v1/clips/{clip_sha256(normalise_clip_text(text))}.mp3"
+    async with client_for(overlay_app) as client:
+        sid = await start(client, staff_headers, booked_department="dahiliye")
+        await give_consent(client, sid, [HEALTH_DATA])
+        await client.post(f"/api/v1/sessions/{sid}/department", json={"code": "dahiliye"})
+        stored = await client.post(f"/api/v1/sessions/{sid}/tts", json={"text_tr": text})
+        assert stored.status_code == 200 and stored.json()["clip_url"] == shipped
+        before = len(inference.tts_requests)
+        said = await client.post(f"/api/v1/sessions/{sid}/tts", json={"text_tr": text, "live": True})
+        assert said.status_code == 200, said.text
+        assert said.json()["clip_url"] != shipped
+        assert [r["text_tr"] for r in inference.tts_requests[before:]] == [text]

@@ -696,6 +696,8 @@ class SpeechBody(BaseModel):
     text_tr: str = Field(min_length=1, max_length=2000)
     language: str | None = Field(default=None, max_length=8)
     speaker: Literal["vela"] | None = None
+    # #425: the booth could not play the line's stored clip here; speak it live instead of offering it again.
+    live: bool = False
 
 
 class SpeechClip(BaseModel):
