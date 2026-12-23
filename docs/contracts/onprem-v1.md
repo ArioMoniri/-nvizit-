@@ -1170,7 +1170,9 @@ speaks as Viva or Vida.
   the complaint, history, medicines and warning-sign sections, and every item of `common*` and `ddx_*`) is
   Viva's. Vela asks only the questions the model writes on the spot (follow-ups, previous-context questions).
   Vida's question is then resolved like any line: his own cloud clip of exactly that text (voice
-  `voices.vida.cloud_voice_id`, decision 176) → Vida, his figure shown (`colleague.mode: video`) or his card
+  `voices.vida.cloud_voice_id`, decision 176), under a key of its own so that Viva's clip of the same text
+  stays (`onvizit_protocols.compiler.speaker_clip_sha256`: sha256 of `"vida:"` + the usual data, i.e.
+  `sha256("vida:" + spoken)` in Turkish, `sha256("vida:<lang>:" + spoken)` otherwise) → Vida, his figure shown (`colleague.mode: video`) or his card
   (`voice_only`) only while he speaks; otherwise Vela says it, voice only, until his clip is rendered. On the
   cloud profile, and with `colleague.mode: off`, every signed question is Viva's.
 - **Dialogue lines** (owner decisions 105, 106) use the same rule (`voice_identity.session_line`): the side
