@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useI18n } from "@/i18n/context";
 import { api, ApiError } from "@/lib/api";
 import type { Presentation } from "@/lib/presentation";
-import type { LookupAppointment, LookupResponse } from "@/lib/schemas";
+import type { LanguageInfo, LookupAppointment, LookupResponse } from "@/lib/schemas";
 import { Key, Keypad } from "./Dock";
 import { Glass } from "./Glass";
 import { Mascot } from "./Mascot";
@@ -29,8 +29,19 @@ const BACK_TO_NUMBER = new Set(["lookup_expired", "choice_unknown", "department_
  * "Evet, benim randevum" calls `onVerified` (the caller starts the session; `restart` once the patient chose
  * to redo a pre-visit already filled); its refusals are said here in plain words.
  */
-export function StageOnboarding({ presentation, onVerified }: { presentation: Presentation; onVerified: (v: Verified, restart: boolean) => Promise<void> }) {
-  const { t } = useI18n();
+export function StageOnboarding({
+  presentation,
+  onVerified,
+  languages = [],
+  onLanguage,
+}: {
+  presentation: Presentation;
+  onVerified: (v: Verified, restart: boolean) => Promise<void>;
+  /** The languages offered (the api's list); with more than one the T.C. page lets the patient pick. */
+  languages?: LanguageInfo[];
+  onLanguage?: (code: string) => void;
+}) {
+  const { t, lang } = useI18n();
   const o = t.stage.onboarding;
   const [digits, setDigits] = useState("");
   const [busy, setBusy] = useState(false);
@@ -106,6 +117,15 @@ export function StageOnboarding({ presentation, onVerified }: { presentation: Pr
               <div className="sg-content">
                 {step === "tc" ? (
                   <>
+                    {languages.length > 1 && onLanguage ? (
+                      <div className="sg-langs" role="radiogroup" aria-label={t.language.label}>
+                        {languages.map((l) => (
+                          <button key={l.code} type="button" role="radio" aria-checked={l.code === lang} lang={l.code} dir={l.dir} onClick={() => onLanguage(l.code)}>
+                            {l.name}
+                          </button>
+                        ))}
+                      </div>
+                    ) : null}
                     <div className="sg-tc" role="img" aria-label={`${o.tc}. ${o.tcProgress(digits.length)}`}>
                       {Array.from({ length: TC_DIGITS }, (_, i) => (
                         <i key={i} className={i < digits.length ? "is-f" : i === digits.length ? "is-c" : ""} />

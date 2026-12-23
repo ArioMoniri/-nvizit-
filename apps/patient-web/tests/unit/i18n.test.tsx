@@ -90,6 +90,30 @@ describe("dictionaries", () => {
     expect(left).toEqual([]);
   });
 
+  it("Arabic addresses the patient in the formal plural, never the singular (owner decision 157)", () => {
+    // Singular second-person markers: imperatives, "you", and the singular pronoun on the words the booth
+    // uses most. The patient's own words (the voice word lists) are what a patient may say: left out.
+    const markers = ["يمكنك", "ويمكنك", "لك", "بك", "أنت", "معك", "إليك", "عليك", "لديك", "اكتب", "المس", "اضغط", "فاضغط", "فالمس", "اختر", "ابحث", "راجع", "استمع", "حاول", "اقرأ", "ابدأ", "أدخل", "اطلب", "ضع", "أجب", "تحدّث", "تقلق", "ملخصك", "موعدك", "طبيبك", "إجابتك", "إجاباتك", "هويتك", "صوتك", "اسمك", "رعايتك", "سلامتك", "معلوماتك", "كلماتك", "مقابلتك", "شكواك", "فضلك"];
+    const word = new RegExp(`(?<![\\u0621-\\u064A])(${markers.join("|")})(?![\\u0621-\\u064A\\u064B-\\u0652])`);
+    const strings: [string, string][] = [];
+    const walk = (v: unknown, path: string) => {
+      if (path === "voice" || path.startsWith("voice.")) return;
+      if (typeof v === "string") strings.push([path, v]);
+      else if (typeof v === "function") {
+        try {
+          strings.push([path, String((v as (...a: unknown[]) => string)("X", "Y", 3))]);
+        } catch {
+          // a template that needs a list argument
+        }
+      } else if (Array.isArray(v)) v.forEach((x, i) => walk(x, `${path}[${i}]`));
+      else if (v && typeof v === "object") Object.entries(v).forEach(([k, x]) => walk(x, path ? `${path}.${k}` : k));
+    };
+    walk(patientOnly(DICTS.ar), "");
+    // The read-the-help words the patient says to the booth ("why", "repeat") are theirs too.
+    const said = (path: string) => /(^|\.)(why|repeat|notUnderstood)\[/.test(path);
+    expect(strings.filter(([path, text]) => !said(path) && word.test(text)).map(([path, text]) => `${path}: ${text}`)).toEqual([]);
+  });
+
   it("legal texts keep one sentence per Turkish sentence", () => {
     for (const lang of LANGS) {
       expect(DICTS[lang].consent.text).toHaveLength(tr.consent.text.length);
@@ -191,7 +215,7 @@ describe("RTL and the document language", () => {
     await userEvent.click(await screen.findByRole("button", { name: "خيارات أخرى" }));
     expect(await screen.findByRole("button", { name: "تكبير النص" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "لا أعرف" })).toBeInTheDocument();
-    expect(screen.getByRole("textbox", { name: "رسالتك" })).toHaveAttribute("placeholder", "اكتب هنا");
+    expect(screen.getByRole("textbox", { name: "رسالتكم" })).toHaveAttribute("placeholder", "اكتبوا هنا");
     // Patients never see the draft-translation marker.
     expect(screen.queryByText("taslak çeviri")).toBeNull();
     unmount();
