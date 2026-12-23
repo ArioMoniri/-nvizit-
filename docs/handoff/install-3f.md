@@ -2,8 +2,8 @@
 
 **Kit:** `<kit name>` (bundle `<sha>`), built from `claude/kit-hotfix-3b`. **Upgrades:** kit 3c or kit 3e
 on the pod. **Media:** one delta from `media/pack` (719c8915), applied on a pod whose pack is `df07fc0a0a17`
-(kits 3c and 3e). **Which one depends on the kit's own clip manifest**: read it before anything else, and
-take the row that matches.
+(kits 3c and 3e). Kit 3f's clip manifest is **`082bddd31a7c`** (`claude/kit-3f` at c9c21f5f, with
+revision 41). Read the kit's own manifest before anything else, and go on only if it is that one.
 
 ```sh
 cd /var/tmp/onvizit-kit-<kit name>          # the unpacked kit (step 1)
@@ -14,15 +14,14 @@ tail -n +"$lines" "$run" | tar -xzOf - "onvizit-$v/BUNDLE.env" | grep '^CLIP_MAN
 
 | Kit's clip manifest | Delta to apply | Adds | Size | sha256 | Result |
 |---|---|---|---|---|---|
-| `082bddd31a7c` (revision 41 in the kit) | `onvizit-media-delta-df07fc0a0a17-082bddd31a7c.tar` | 121 clips: T.C. lines 32, revision 38 port 64, revision 40 5, hearing 16, revision 41's "Kaç kız, kaç erkek?" 4 (decision 214) | 9,953,280 | `1a80b7c3…6239` | 893 clips, 38 videos, 190 masters |
-| `767cccd2edb9` (revision 41 not in the kit) | `onvizit-media-delta-df07fc0a0a17-767cccd2edb9.tar` | the same without revision 41: 117 clips | 9,768,960 | `ac0aa821…f79f` | 889 clips, 38 videos, 186 masters |
+| `082bddd31a7c` | `onvizit-media-delta-df07fc0a0a17-082bddd31a7c.tar` | 121 clips: T.C. lines 32, revision 38 port 64, revision 40 5, hearing 16, revision 41's "Kaç kız, kaç erkek?" 4 (decision 214) | 9,953,280 | `1a80b7c3…6239` | 893 clips, 38 videos, 190 masters |
 | anything else | **stop**: ask the media agent before installing | | | | |
 
-Each delta also has a two-step form (`df07fc0a0a17-767cccd2edb9`, then `767cccd2edb9-082bddd31a7c`,
-`e596020c…fc69`), which gives the same media. Checked on the real `df07fc0a0a17` pack with the hotfix line's
-`onvizitctl`, for each row, single delta and steps alike: the counts above, with the same files both ways. Each
-delta a second time changes nothing. The media stays bound to the release it was imported for, and a release
-with the row's manifest uses it too. Below, `<X>` is the row's manifest (`082bddd31a7c` or `767cccd2edb9`).
+The delta also has a two-step form (`df07fc0a0a17-767cccd2edb9`, `ac0aa821…f79f`, then
+`767cccd2edb9-082bddd31a7c`, `e596020c…fc69`), which gives the same media. Checked on the real `df07fc0a0a17` pack with the hotfix line's
+`onvizitctl`, single delta and steps alike: the counts above, with the same files both ways. Each
+delta a second time changes nothing. The media stays bound to the release it was imported for, and a `082bddd31a7c`
+release uses it too.
 
 The summary notepad clips (`scenes.notepad_turn`, `scenes.notepad_full`, decision 210) ship inside the
 booth app, not in the media pack, so they need no media step.
@@ -50,14 +49,14 @@ file. Run every command as root on the pod, like install.md.
 
 Apply the delta **before** `install.sh --upgrade`. The ready gate now includes `voice.clips`: in
 production, an upgrade whose release can't serve a clip doesn't become ready, and it switches back. So the
-new release's clip manifest (`<X>`) must already be the media in place when it starts.
+new release's clip manifest (`082bddd31a7c`) must already be the media in place when it starts.
 
 ```sh
 cd /var/tmp && sha256sum -c onvizit-kit-<kit name>.tar.sha256 && tar --no-same-owner -xf onvizit-kit-<kit name>.tar
 cd onvizit-kit-<kit name>
-sha256sum -c onvizit-media-delta-df07fc0a0a17-<X>.tar.sha256
-onvizitctl media apply-delta onvizit-media-delta-df07fc0a0a17-<X>.tar   # the running kit's onvizitctl
-onvizitctl media status                                                        # now: clip manifest <X>
+sha256sum -c onvizit-media-delta-df07fc0a0a17-082bddd31a7c.tar.sha256
+onvizitctl media apply-delta onvizit-media-delta-df07fc0a0a17-082bddd31a7c.tar   # the running kit's onvizitctl
+onvizitctl media status                                                        # now: clip manifest 082bddd31a7c
 ```
 
 - With the two-step form, apply them in order: each delta's `from` must be the media in place. A delta for another `from` is refused,
@@ -161,5 +160,5 @@ onvizitctl release rollback        # back to the previous kit
 ```
 
 When the upgrade migrated the database, the rollback names the dump to restore first (`onvizitctl stop;
-onvizitctl db restore var/backups/pre-<kit>.dump --yes`). The media stays at `<X>`. It is still bound to
+onvizitctl db restore var/backups/pre-<kit>.dump --yes`). The media stays at `082bddd31a7c`. It is still bound to
 the release it was imported for, so the previous kit keeps its clips. Check `voice.clips` after the rollback.
