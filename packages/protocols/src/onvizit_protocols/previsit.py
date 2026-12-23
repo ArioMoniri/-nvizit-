@@ -215,13 +215,14 @@ def told_denied_line(label_tr: str) -> str:
 
 
 def told_denied(pack: CompiledPack, marks: Iterable[Mapping[str, Any]]) -> list[dict[str, str]]:
-    """``_onvizit.told_denied``: one audit entry per red flag the story told and the patient denied
-    (``told_denied_marks`` of the engine), shaped like a red source: ``kind``, ``item_id``, the signed
-    ``label``, the ``answer`` ("Hayır") and ``at``. Kept although the visit is non-red."""
+    """``_onvizit.told_denied``: one audit entry per red flag (or red-flag gate: the chest pain) the
+    story told and the patient denied (``told_denied_marks`` of the engine), shaped like a red source:
+    ``kind``, ``item_id``, the signed ``label``, the ``answer`` ("Hayır") and ``at``. Kept although the
+    visit is non-red."""
     out: list[dict[str, str]] = []
     for mark in marks:
         item = pack.items.get(str(mark.get("item_id")))
-        if item is None or not item.red_flag:
+        if item is None or item.kind != "yes_no":
             continue
         out.append(
             {
