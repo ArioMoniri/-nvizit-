@@ -256,3 +256,4 @@
 170. (owner, 2026-12-23) The en/ar/ru research-consent sentence of decision 163 is signed as drafted, on the AI-draft basis of decision 144 (docs: consent-163).
 171. (owner, 2026-12-23) The masculine en/ar/ru lines for Vida (decision 164) are signed as drafted: intro line 3 in en/ar/ru and the hand-over line in ar/ru; the 5 clips are re-rendered.
 172. (owner, 2026-12-23) Vela is a woman. Her voice follows the voices-by-sex check of decision 164; the Russian lines Viva or Vela say in the first person with masculine forms come back to the owner as a short list of feminine corrections.
+173. (owner, 2026-12-23) No "Görevli çağır" button anywhere in the booth. Where the patient needs a staff member, the booth shows a banner asking them to go and talk to one, using the signed line "Lütfen bir görevliye başvurun." (decision 168); it never pages or calls staff.
