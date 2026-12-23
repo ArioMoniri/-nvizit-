@@ -38,7 +38,14 @@ CALLER_CLAIMS = {
     "x-forwarded-proto",
     "x-forwarded-port",
     "x-real-ip",
+    "x-onvizit-listener",
 }
+#: Set by the gateway on what reached its plain-HTTP loopback listener (the kiosks' SSH tunnel), so the API
+#: knows the page is http://localhost: its cookies carry no ``Secure`` flag and no ``__Host-`` name there.
+LISTENER_HEADER = "x-onvizit-listener"
+LOOPBACK_LISTENER = "loopback-http"
+#: The scope key the gateway marks such a connection with.
+LISTENER_SCOPE = "onvizit.listener"
 _NOT_FORWARDED = HOP_BY_HOP | CALLER_CLAIMS | {"host"}
 _NOT_RETURNED = HOP_BY_HOP | {"server", "x-powered-by"}
 
@@ -68,6 +75,8 @@ def caller_headers(scope: dict, scheme: str) -> dict[str, str]:
         out["x-forwarded-for"] = str(client[0])
     if host:
         out["x-forwarded-host"] = host
+    if scope.get(LISTENER_SCOPE) == LOOPBACK_LISTENER:
+        out[LISTENER_HEADER] = LOOPBACK_LISTENER
     return out
 
 
