@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button, Card, Checkbox, Icon, InlineError, SignaturePad, Skeleton, SuccessMark, VoiceOrb, usePrefersReducedMotion, type SignatureValue } from "@onvizit/ui";
 import { useI18n } from "@/i18n/context";
+import { DICTS, type Lang } from "@/i18n";
 import { api } from "@/lib/api";
 import { shortHash } from "@/lib/hash";
 import type { Attestation, PatientSummary, SignatureResponse } from "@/lib/schemas";
@@ -26,6 +27,18 @@ import type { ScreenProps } from "@/booth/types";
  */
 /** How long "✓ İmzalandı" stays on the button before the signed view (motion2 P4). */
 export const SIGNED_HOLD_MS = 700;
+
+/**
+ * Where `finish.fixDoctor` (the "Düzeltmek istiyorum" card's line) is signed. Owner decision 162 signed the
+ * Turkish only; the en/ar/ru drafts stay in the dictionaries but are not shown (no extra line, never the
+ * Turkish) until the owner signs them: flip the language here.
+ */
+export const FIX_DOCTOR_SIGNED: Readonly<Record<Lang, boolean>> = { tr: true, en: false, ar: false, ru: false };
+
+/** The signed correction line for `lang`, or null while its translation is unsigned. */
+export function fixDoctorLine(lang: Lang, signed: Readonly<Record<Lang, boolean>> = FIX_DOCTOR_SIGNED): string | null {
+  return signed[lang] ? DICTS[lang].finish.fixDoctor : null;
+}
 
 export default function ReadbackScreen({ sessionId, refresh, voiceAllowed, mode, consents, booth }: ScreenProps) {
   const { t, lang } = useI18n();
@@ -251,7 +264,7 @@ export default function ReadbackScreen({ sessionId, refresh, voiceAllowed, mode,
           <Card padding="lg" className="fin-fix glass-thick">
             <h2 className="pw-card-title">{t.finish.fixTitle}</h2>
             <p className="pw-lead">{t.finish.fixBody}</p>
-            <p className="pw-lead">{t.finish.fixDoctor}</p>
+            {fixDoctorLine(lang) ? <p className="pw-lead">{fixDoctorLine(lang)}</p> : null}
             <div className="pw-row">
               <Button variant="ghost" size="lg" onClick={() => setChoice(null)}>
                 {t.finish.fixBack}
