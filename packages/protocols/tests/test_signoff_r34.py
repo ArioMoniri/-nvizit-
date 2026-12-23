@@ -80,7 +80,9 @@ def _pregnant(weeks: int | None, **symptoms: str) -> dict[str, Any]:
 
 def test_the_rules_read_the_signed_items_gated_at_20_weeks_with_the_signed_red_script() -> None:
     raw = _raw(DEPT)
-    assert raw["version"] == "0.1.8"  # pack revision 35 (decision 158; test_signoff_r35) bumped it again
+    # pack revision 35 (decision 158; test_signoff_r35) bumped it again; 0.1.9: combined at integration with
+    # revision 33 (decision 160) on the hospital line, no wording change
+    assert raw["version"] == "0.1.9"
     text = (REPO_PACKS / f"{DEPT}.yaml").read_text(encoding="utf-8")
     assert "Pack revision 34" in text and "decision 155" in text
     rules = _by_id(raw["red_rules"])
@@ -257,7 +259,9 @@ def test_translations_are_re_pinned_with_no_new_text() -> None:
 
 def test_signoff_records_revision_34() -> None:
     text = SIGNOFF.read_text(encoding="utf-8")
-    assert any(f"**Signed (revision {n}).**" in text for n in (34, 35))  # 35: the week unknown
+    assert any(
+        f"**Signed (revision {n}).**" in text for n in (34, 35, 36, 37, 38, 39)
+    )  # 35: the week unknown; later revisions
     head = text.split("## Status", 1)[0]
     assert (
         "revision 34 (hotfix: the pre-eclampsia warning signs red from 20 weeks) by the clinician "

@@ -118,7 +118,9 @@ def test_the_translations_are_re_pinned_with_no_new_text(repo: PackRegistry) -> 
 
 def test_signoff_records_revision_32(repo: PackRegistry) -> None:
     text = SIGNOFF.read_text(encoding="utf-8")
-    assert any(f"**Signed (revision {n}).**" in text for n in (32, 33, 36, 37, 38))  # 33: decision 160
+    assert any(
+        f"**Signed (revision {n}).**" in text for n in (32, 33, 34, 35, 36, 37, 38, 39)
+    )  # 33: decision 160
     status = text.split("## Status", 1)[1].split("## Signed pack hashes", 1)[0]
     para = next(p for p in status.split("\n\n") if p.startswith("Revision 32 "))
     assert "owner decision 140" in para and "`pediatri` is unchanged" in para
