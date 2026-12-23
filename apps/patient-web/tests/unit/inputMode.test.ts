@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { tr } from "@/i18n/tr";
 import type { Question } from "@/lib/schemas";
-import { heardCodes, micOpen, routeHeard, stillCurrent, tcKey, type ShownChoice } from "@/stage/inputMode";
+import { DEFAULT_PRESENTATION, Presentation } from "@/lib/presentation";
+import { HEARD_PICK_MS, heardCodes, micOpen, routeHeard, stillCurrent, tcKey, type ShownChoice } from "@/stage/inputMode";
 import { COMMIT_PAUSE_MS, initialTurn, turnReducer, type TurnEvent, type TurnSettings, type TurnState } from "@/stage/turn";
 
 /** #429: one input at a time on the stage (voice, the keyboard, a tap), as a pure state model. */
@@ -142,5 +143,15 @@ describe("the T.C. number from a physical keyboard", () => {
     expect(tcKey(key("1", { ctrlKey: true }), "", 11)).toBeNull();
     expect(tcKey(key("1", { target: { tagName: "select" } as unknown as EventTarget }), "", 11)).toBeNull();
     expect(tcKey(key("1", { isComposing: true }), "", 11)).toBeNull();
+  });
+});
+
+describe("voice.heard_pick_ms (owner decision 208)", () => {
+  it("1.5 s by default; the panel's value within 500–5000 ms, else the default", () => {
+    expect(HEARD_PICK_MS).toBe(1500);
+    expect(DEFAULT_PRESENTATION.voice.heard_pick_ms).toBe(1500);
+    expect(Presentation.parse({ voice: { heard_pick_ms: 2500 } }).voice.heard_pick_ms).toBe(2500);
+    expect(Presentation.parse({ voice: { heard_pick_ms: 100 } }).voice.heard_pick_ms).toBe(1500);
+    expect(Presentation.parse({ voice: { heard_pick_ms: 9000 } }).voice.heard_pick_ms).toBe(1500);
   });
 });
