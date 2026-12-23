@@ -21,7 +21,7 @@ import { forFixing, hasVague, listKind } from "@/chat/entries";
 import { asksConfirm, deptName, type Ask, type Msg, type Phrases } from "@/chat/model";
 import { useConversation, type ConversationIo } from "@/chat/useConversation";
 import { useSpeech } from "@/chat/useSpeech";
-import { DatePick, OnsetStrip, ScaleRow, Stepper, isOnset } from "@/chat/widgets";
+import { DatePick, OnsetStrip, PageCounts, ScaleRow, Stepper, isOnset } from "@/chat/widgets";
 import { Key, Listening, Options, TypeTray, YesNo, type Option } from "./Dock";
 import { CelebrationLayer } from "./Celebration";
 import { Glass } from "./Glass";
@@ -158,6 +158,17 @@ export default function StageScreen({
   }, [sessionId]);
   const questionId = state.question?.item_id ?? null;
   useEffect(() => setLineItem(questionId), [questionId]);
+  // DRAFT (#445): a page's counts given with its gate are the answers of the numbers that follow it; each is
+  // sent as its own answer when the server puts it on screen (never shown again).
+  const pageCounts = useRef(new Map<string, number>());
+  const [pageOpen, setPageOpen] = useState<string | null>(null);
+  useEffect(() => {
+    const q = state.question;
+    if (!q || !pageCounts.current.has(q.item_id)) return;
+    const n = pageCounts.current.get(q.item_id) as number;
+    pageCounts.current.delete(q.item_id);
+    convo.pick(q, n, String(n));
+  }, [state.question, convo]);
   // #429: a reading kept for a question that is no longer on screen is dropped, never sent to the next one.
   if (heardPick && !stillCurrent(heardPick, questionId)) setHeardPick(null);
   if (heardDraft?.itemId != null && !stillCurrent({ itemId: heardDraft.itemId }, questionId)) {
@@ -875,6 +886,22 @@ export default function StageScreen({
         ),
       };
     }
+    if (q.kind === "yes_no" && q.page && pageOpen === q.item_id) {
+      const page = q.page;
+      return {
+        ...card(
+          <PageCounts
+            page={page}
+            onDone={(counts) => {
+              for (const [item, n] of Object.entries(counts)) pageCounts.current.set(item, n);
+              setPageOpen(null);
+              tapAnswer(t.chat.yes, () => convo.pick(q, "yes", t.chat.yes));
+            }}
+          />,
+        ),
+        alt: cancel,
+      };
+    }
     if (q.kind === "yes_no" && !q.examples?.length) {
       const shown: ShownChoice = { itemId: q.item_id, kind: "yn", codes: ["yes", "no"], multi: false };
       const pressed = heardPressed(heardHere) ?? (fixingThis ? (old === t.chat.yes ? "yes" : old === t.chat.no ? "no" : null) : null);
@@ -890,6 +917,8 @@ export default function StageScreen({
               onPick={(v) => {
                 // A red-flag fact told: from here on nothing celebrates.
                 if (v === "yes" && q.red_flag) hushRewards();
+                // DRAFT (#445): "Evet" to a page's gate shows its counts on the same screen; "Hayır" leaves them.
+                if (v === "yes" && q.page) return setPageOpen(q.item_id);
                 tapAnswer(v === "yes" ? t.chat.yes : t.chat.no, () => convo.pick(q, v, v === "yes" ? t.chat.yes : t.chat.no));
               }}
             />

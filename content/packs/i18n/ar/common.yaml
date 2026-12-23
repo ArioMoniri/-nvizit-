@@ -15,7 +15,7 @@
 translation_version: 1
 pack_id: common
 language: ar
-source_sha256: 02079e531a0622c962f7a2efc8c970ba2b8e0ecab74b43cb10823f5cd1a9885d
+source_sha256: dd6e0ad793856a48ed2eef2a7cfd6e4476c5e814adbe2cf018d7514771b48cae
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-19"}
 sections:
@@ -455,3 +455,9 @@ red_scripts:
   s_red_bleeding: تم إبلاغ أحد الموظفين. سيأتي إليكم أحد على الفور. يُرجى الجلوس والاستراحة في هذه الأثناء.
   s_red_allergy: تم إبلاغ أحد الموظفين. سيأتي إليكم أحد على الفور. يُرجى الجلوس والاستراحة في هذه الأثناء.
   s_red_cough: تم إبلاغ أحد الموظفين. سيأتي إليكم أحد على الفور. يُرجى الجلوس والاستراحة في هذه الأثناء.
+# DRAFT (#445; not signed): the children page, AI draft (to be reviewed by a native speaker).
+pages:
+  p_children:
+    text: "كم بنتًا وكم ولدًا لديكم؟"
+    labels: {children_daughters: "البنات", children_sons: "الأولاد"}
+    help: "إن لم يكن لديكم، يمكنكم قول صفر."

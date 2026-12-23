@@ -1278,3 +1278,12 @@ red_scripts:
   # Pack revision 30 (sign-off item A2, decision 131): the signed RED script text (as `s_red_chest`); same clip.
   - id: s_red_cough
     text_tr: "Görevliye haber verildi. Birisi hemen yanınıza gelecek. Bu arada oturup dinlenin."
+# DRAFT (#445, owner decision 210; not signed, for the owner): the children questions on one screen. "Çocuğunuz var
+# mı?" with "Kaç kız, kaç erkek?" under it; "Hayır" leaves the counts unasked, as before. Same items, ids and records.
+pages:
+  - id: p_children
+    gate: children_any
+    items: [children_daughters, children_sons]
+    text_tr: "Kaç kız, kaç erkek?"
+    labels_tr: {children_daughters: "Kız", children_sons: "Erkek"}
+    help_tr: "Yoksa sıfır diyebilirsiniz."

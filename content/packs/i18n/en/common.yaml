@@ -15,7 +15,7 @@
 translation_version: 1
 pack_id: common
 language: en
-source_sha256: 02079e531a0622c962f7a2efc8c970ba2b8e0ecab74b43cb10823f5cd1a9885d
+source_sha256: dd6e0ad793856a48ed2eef2a7cfd6e4476c5e814adbe2cf018d7514771b48cae
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-19"}
 sections:
@@ -455,3 +455,9 @@ red_scripts:
   s_red_bleeding: A staff member has been informed. Someone will come to you straight away. Please sit and rest in the meantime.
   s_red_allergy: A staff member has been informed. Someone will come to you straight away. Please sit and rest in the meantime.
   s_red_cough: A staff member has been informed. Someone will come to you straight away. Please sit and rest in the meantime.
+# DRAFT (#445; not signed): the children page, AI draft (to be reviewed by a native speaker).
+pages:
+  p_children:
+    text: "How many daughters, how many sons?"
+    labels: {children_daughters: "Daughters", children_sons: "Sons"}
+    help: "If none, you can say zero."
