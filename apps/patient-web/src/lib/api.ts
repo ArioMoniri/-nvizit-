@@ -325,8 +325,8 @@ export function createApi(fetcher: Fetcher = (...a) => fetch(...a)) {
     },
     /** Spoken clip for `text` in `language` (`text_tr` is the api's historical field name). `live`: the
      *  stored clip of this text could not be played here, so it is spoken live (#425). */
-    tts: (text: string, language: Lang, signal?: AbortSignal, live = false) =>
-      request(fetcher, `${API_PREFIX}/tts`, TtsResponse, { ...post({ text_tr: text, language, ...(live ? { live: true } : {}) }), ...(signal ? { signal } : {}) }),
+    tts: (text: string, language: Lang, signal?: AbortSignal, live = false, speaker?: "vela") =>
+      request(fetcher, `${API_PREFIX}/tts`, TtsResponse, { ...post({ text_tr: text, language, ...(live ? { live: true } : {}), ...(speaker ? { speaker } : {}) }), ...(signal ? { signal } : {}) }),
     /** "Dinle": the read-back spoken in the session language. The api builds the text itself and refuses
      *  without the AI / abroad consent (403 `consent_required`), so the booth sends no text here. */
     summaryTts: (id: string, signal?: AbortSignal) =>

@@ -13,6 +13,11 @@ export interface SpeechItem {
    * played here: a pod without its clip files answers them with 503).
    */
   live?: boolean;
+  /**
+   * Owner decision 162 (PR 354): Vela's own line (her introduction): asked of her voice by name, live, never
+   * a stored clip of the text.
+   */
+  speaker?: "vela";
 }
 
 /** How a play went: heard (true or nothing said), not playable (false), or refused by the autoplay policy. */

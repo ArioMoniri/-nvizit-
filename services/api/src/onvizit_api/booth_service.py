@@ -7210,7 +7210,14 @@ class BoothService:
         raise consent_required(consent.AI_CROSS_BORDER)
 
     async def speak(
-        self, db: AsyncSession, session_id: uuid.UUID, text: str, language: str, *, live: bool = False
+        self,
+        db: AsyncSession,
+        session_id: uuid.UUID,
+        text: str,
+        language: str,
+        *,
+        live: bool = False,
+        speaker: str | None = None,
     ) -> dict[str, str]:
         """One line spoken in this session, and who speaks it (owner decision 103). The intended speaker is
         the host: her own cloud clip of the exact text when it exists (with a clip manifest), else live
@@ -7222,7 +7229,21 @@ class BoothService:
         Owner decision 202: a told confirmation (:meth:`told_confirmation`) is Vida's. On the pod, with the
         colleague part of the booth, he says it live in his own male voice of the pod's text-to-speech (the
         speech service keeps it, so a repeat plays at once); when he has no such voice it is Vela's, as
-        before."""
+        before.
+
+        ``speaker="vela"`` (owner decision 162, PR 354): Vela's own line (her introduction): she says it live
+        with the on-prem voice only, never a stored clip of the text, never the host's voice in her place."""
+        if speaker == "vela":
+            await self.load(db, session_id)
+            url = await self.s.inference.tts(text, language, "vela")
+            if url is None:
+                raise SafeError(
+                    "voice_unavailable",
+                    "Sesli okuma şu anda kullanılamıyor.",
+                    status_code=503,
+                    retryable=True,
+                )
+            return {"clip_url": url, "speaker": "vela"}
         loaded = await self.load(db, session_id)
         if (
             self.s.settings.deployment == "onprem"
