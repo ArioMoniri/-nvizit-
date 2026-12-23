@@ -61,6 +61,9 @@ export const ar: Dict = {
       family_bridge: "أخيرًا سأطرح عليكم بضعة أسئلة قصيرة عن عائلتكم.",
       // Owner decisions 103, 104: the caption while Vela, off screen, says a line (signed phrase; shown only).
       offscreen_asks: "{name} تسأل",
+      // Vela's own line in the opening (owner decision 162, signed 2026-12-23, clinician role; AI-draft basis of
+      // decision 144, review: ai_draft_native_review_pending; formal plural).
+      vela_intro: "وأنا {name}. لن تروني على الشاشة، بل ستسمعون صوتي فقط: وإذا طُرح سؤال لم يُعَدّ مسبقًا فأنا من يطرحه عليكم.",
       confirm_absent_ending: "لا، هل هذا صحيح؟",
       confirm_present_ending: "نعم، هل هذا صحيح؟",
     },

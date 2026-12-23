@@ -101,6 +101,27 @@ async def test_session_speech_says_who_speaks_and_a_lost_cloud_voice_goes_to_vel
         assert r.status_code == 503
 
 
+async def test_a_line_with_no_playable_clip_is_said_by_vela_never_the_host(app_factory, staff_headers):
+    """Owner addendum 2026-12-22, item 7 (#318's fallback): the booth could not play the line's own clip (it
+    is missing on this pod) and asks Vela by name. Vela says it live in the on-prem voice, even where the
+    host would speak live lines herself, and never the host's voice in her place: no voice, 503."""
+    app = app_factory()
+    inference = app.state.test_inference
+    async with client_for(app) as client:
+        sid, state = await to_questions(client, staff_headers, scopes=[HEALTH_DATA, AI_CROSS_BORDER])
+        text = state["question"]["text_tr"]
+        r = await client.post(f"/api/v1/sessions/{sid}/tts", json={"text_tr": text, "speaker": "vela"})
+        assert r.status_code == 200 and r.json()["speaker"] == "vela"
+        assert inference.tts_requests[-1] == {"text_tr": text, "language": "tr", "speaker": "vela"}
+        assert r.json()["clip_url"] != state["question"].get("clip_url")
+        inference.tts_down.add("vela")
+        r = await client.post(f"/api/v1/sessions/{sid}/tts", json={"text_tr": text, "speaker": "vela"})
+        assert r.status_code == 503
+        assert all(x.get("speaker") == "vela" for x in inference.tts_requests[-2:])
+        r = await client.post(f"/api/v1/sessions/{sid}/tts", json={"text_tr": text, "speaker": "viva"})
+        assert r.status_code == 422, "the booth names Vela only; the host's voice is never asked by name"
+
+
 def test_clip_keys_are_the_ones_the_booth_uses():
     text = "Ağrınız 3 gündür mü?"
     assert clip_sha256(normalise_clip_text(text, "tr"), "tr") == clip_sha256(normalise_clip_text(text))

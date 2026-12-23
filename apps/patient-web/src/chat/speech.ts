@@ -8,6 +8,12 @@ export interface SpeechItem {
    * once and drops its backlog. Items without a turn join the current one.
    */
   turn?: number;
+  /**
+   * Who must say it when it is said live (owner addendum 2026-12-22, item 7): `vela`, the off-screen voice of
+   * the on-prem text-to-speech, for every line that has no playable pre-rendered clip. Absent: the api decides
+   * (on the pod: Vela as well).
+   */
+  speaker?: "vela";
 }
 
 export interface SpeechIo {
@@ -104,9 +110,9 @@ export class SpeechQueue {
       const url = item.clip ?? (await this.io.resolve(item, this.abort.signal));
       heard = !!url && live() && (await this.io.play(url, live)) !== false;
       // The line's own clip is not on this pod (no matching media pack, a 404): it is said live instead,
-      // never left silent.
+      // never left silent, and by Vela (the voice of lines with no clip), never in the host's voice.
       if (!heard && item.clip && live()) {
-        const said = await this.io.resolve({ ...item, clip: null }, this.abort.signal);
+        const said = await this.io.resolve({ ...item, clip: null, speaker: "vela" }, this.abort.signal);
         heard = !!said && live() && (await this.io.play(said, live)) !== false;
       }
     } catch {

@@ -303,9 +303,10 @@ export function createApi(fetcher: Fetcher = (...a) => fetch(...a)) {
       fd.append("n", String(b.n));
       return request(fetcher, `${s(id)}/research/story-chunks`, ResearchPassageResponse, { method: "POST", body: fd });
     },
-    /** Spoken clip for `text` in `language` (`text_tr` is the api's historical field name). */
-    tts: (text: string, language: Lang, signal?: AbortSignal) =>
-      request(fetcher, `${API_PREFIX}/tts`, TtsResponse, { ...post({ text_tr: text, language }), ...(signal ? { signal } : {}) }),
+    /** Spoken clip for `text` in `language` (`text_tr` is the api's historical field name). `speaker: "vela"`:
+     *  the line has no playable pre-rendered clip, so it is said live by Vela with the on-prem voice. */
+    tts: (text: string, language: Lang, signal?: AbortSignal, speaker?: "vela") =>
+      request(fetcher, `${API_PREFIX}/tts`, TtsResponse, { ...post({ text_tr: text, language, ...(speaker ? { speaker } : {}) }), ...(signal ? { signal } : {}) }),
     /** "Dinle": the read-back spoken in the session language. The api builds the text itself and refuses
      *  without the AI / abroad consent (403 `consent_required`), so the booth sends no text here. */
     summaryTts: (id: string, signal?: AbortSignal) =>

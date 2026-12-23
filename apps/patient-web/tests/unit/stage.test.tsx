@@ -235,7 +235,7 @@ describe("the colleague", () => {
     const who = document.querySelector(".sg-who")!;
     expect(who).toHaveAttribute("data-speaker", "vela");
     expect(who).toHaveTextContent("Vela soruyor");
-    expect(who.querySelector(".vox")).not.toBeNull();
+    expect(who.querySelector(".wv")).not.toBeNull();
     expect(who.querySelector(".tab")).toBeNull();
   }, 25_000);
 
