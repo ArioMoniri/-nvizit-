@@ -291,10 +291,19 @@ _EXTRACT_SLOTS: dict[tuple[int, int], asyncio.Semaphore] = {}
 #: R6-M1: when a late story read last failed, per session (monotonic seconds; this process only), so
 #: a lane that reports ready but fails does not hold every request for its timeout.
 _LATE_FAILED: dict[uuid.UUID, float] = {}
-#: When the extraction lane itself last failed for a session (an error, not a reading cut at its deadline):
-#: the wait cut's background re-read waits the late read's pause after a failure only (Site P0: a story
-#: turn is read at most twice), while a reading that was merely slow is read again at once (decision 159).
+#: When the extraction lane last failed for a session, or the request's model budget cut its reading while the
+#: call still runs (Site P0: never asked again in the same request): the wait cut's background re-read waits
+#: the late read's pause then. A reading that ended at the lane's own deadline (slow, its call over) is read
+#: again in the background at once (decision 159).
 _LANE_FAILED: dict[uuid.UUID, float] = {}
+
+
+def _mark_lane_failed(session_id: uuid.UUID) -> None:
+    if len(_LANE_FAILED) > 10_000:
+        _LANE_FAILED.clear()
+    _LANE_FAILED[session_id] = time.monotonic()
+
+
 #: Site retest 2026-12-22 (finding 5): the model's failed late reads per story turn (session, text ref).
 #: A turn is read by the model at most twice in all (its own reading and one retry); once they are spent,
 #: the turn is logged as read with nothing (``skipped: "lane_unavailable"``), so no request waits on it.
@@ -4701,6 +4710,7 @@ class BoothService:
                 logger.warning("extraction_deadline session_id=%s deadline_s=0", session_id)
                 OPTIONAL_STEP_FAILED.labels(step="extraction_deadline").inc()
                 _LATE_FAILED[session_id] = time.monotonic()
+                _mark_lane_failed(session_id)  # the budget is spent: not asked again in this request
                 return [], [], None, "lane_unavailable"
             if session_id in _EXTRACT_BUSY:
                 # Site P0 2026-12-22: this visit already waits for the model (a parallel request): the rules
@@ -4740,6 +4750,9 @@ class BoothService:
                 logger.info("extraction_deadline session_id=%s deadline_s=%.1f", session_id, deadline or 0.0)
                 OPTIONAL_STEP_FAILED.labels(step="extraction_deadline").inc()
                 _LATE_FAILED[session_id] = time.monotonic()
+                # Site P0: the request's model budget is spent and the call still runs in the background;
+                # the model is never asked again in this request (no background re-read either).
+                _mark_lane_failed(session_id)
                 if late is None:
                     task.add_done_callback(_quiet)
                     return [], [], None, "lane_unavailable"
@@ -4757,9 +4770,10 @@ class BoothService:
         run_id = str(res.run_id)
         if not res.ok:
             _LATE_FAILED[session_id] = time.monotonic()  # no second call in this request (Site P0)
-            if len(_LANE_FAILED) > 10_000:
-                _LANE_FAILED.clear()
-            _LANE_FAILED[session_id] = time.monotonic()
+            if res.outcome != "deadline":
+                # A lane that failed waits its pause; one that only ran past its own deadline (the call has
+                # ended: slow, not failed) is read again in the background at once (decision 159).
+                _mark_lane_failed(session_id)
             await self.medlog_lane(db, loaded, res, False, None)
             return [], [], run_id, "lane_unavailable"
         facts, yellow, valid = await self._accept_facts(
