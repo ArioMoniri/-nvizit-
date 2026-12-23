@@ -15,7 +15,7 @@ from onvizit_api.engine_adapter import catalogue
 from onvizit_api.staff_view import ONSET_FOR_TR, PREMISE_NOTE_TR, onset_for
 from tests import test_confirm_redflag as redflag
 from tests.conftest import client_for
-from tests.test_answer_integrity import OPEN, reply, to_question
+from tests.test_answer_integrity import OPEN, answer_in_any_order, reply, start_visit, to_question
 from tests.test_confirm_redflag import confirm, confirm_all, safe_value, summary_items
 
 pytestmark = pytest.mark.integration
@@ -84,11 +84,16 @@ async def test_a_blood_thinner_opens_the_bleeding_question(make_app, staff_heade
 
 
 async def test_an_allergy_group_clash_asks_the_current_reaction(make_app, staff_headers, inference):
+    """Issue #424: the medicine and allergy lists are answered in whichever order the booth asks them (the
+    rules ask the allergy list first); once both are told, the clash asks the current reaction."""
     async with client_for(make_app()) as client:
-        sid, _ = await to_question(client, staff_headers, inference, "medicine_list")
-        state = await reply(client, sid, "medicine_list", "Largopen", "Largopen kullanıyorum", "a1")
-        state = await _until(client, sid, state, "allergy_list", "a")
-        state = await reply(client, sid, "allergy_list", "penisilin", "penisilin alerjim var", "a2")
+        sid, state = await start_visit(client, staff_headers, inference)
+        said = {
+            "medicine_list": ("Largopen", "Largopen kullanıyorum"),
+            "allergy_list": ("penisilin", "penisilin alerjim var"),
+        }
+        state, done = await answer_in_any_order(client, sid, state, said, "a")
+        assert done == set(said), done  # both lists were asked
         asked, _ = await _finish(client, sid, state, "d")
         assert {"allergy_hives", "sudden_face_swelling", "breathless_at_rest"} <= set(asked), asked
 
