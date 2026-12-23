@@ -76,7 +76,10 @@ def test_the_map_loads_and_says_it_is_signed() -> None:
 
 def test_map_field_ids_and_option_values_match_the_contract_schema() -> None:
     schema = json.loads(CONTRACT.read_text(encoding="utf-8"))["properties"]
-    for part in MAP.parts:
+    # The contract publishes the signed general map in use (muayene-2, decision 140); MAP keeps muayene-1's
+    # rules, which differ only in the fall-risk negative.
+    signed = form_map.load(REPO_ROOT / "content" / "forms" / "muayene.yaml")
+    for part in signed.parts:
         properties = schema[part.id]["properties"]
         assert {f.id for f in part.fields} == set(properties)
         for field in part.fields:

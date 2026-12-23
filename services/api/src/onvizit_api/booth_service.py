@@ -2476,6 +2476,19 @@ class BoothService:
                 value = shown.get(str(item.get("item_id")))
                 if item.get("status") in {"to_check", "asking"} and isinstance(value, str):
                     item["value_tr"] = value
+        if self.language_of(loaded) == "tr":
+            # The medicine, allergy and condition rows as ``/summary`` shows them (``list_rows_shown``):
+            # a condition list implied by another answer ("Yüksek tansiyon") reads as the lexicon writes it.
+            done = [
+                item
+                for section in collected.get("sections") or []
+                for item in section.get("items") or []
+                if item.get("status") == "done" and isinstance(item.get("value_tr"), str)
+            ]
+            rows = [{**item, "status": "answered"} for item in done]
+            self.list_rows_shown(rows)
+            for item, row in zip(done, rows, strict=True):
+                item["value_tr"] = row["value_tr"]
         # Medicines, allergies, conditions: the entries the patient confirmed, corrected or typed,
         # read from the vault (never logged), shown as chips beside the answer's own text.
         lists = await staff_view.panel_entries(self, db, loaded)

@@ -33,6 +33,9 @@
 # Pack revision 31 (clinical owner approval of 2026-12-22, decision 134, docs/review/signoff-r31.md; clinician role): reader
 # words of `alcohol_use` "hiç" (R6) and `severity_verbal` "çok" (R10); the allergy question's own reason (M4, `why_tr`);
 # the sister, brother and children counts optional (D6: T2, still asked last, in the family block).
+# Pack revision 32 (owner decisions 140 and 141, 2026-12-22, clinician role; docs/review/signoff-r31-forms.md P1 to
+# P3): smoking and the fall-risk question asked again (no longer `doctor_completes`), alcohol use T1, the three
+# asked at the end and outside the question limit (`ol_habits_fall_risk`). No new wording.
 dsl_version: 2
 kind: common
 pack_id: common
@@ -626,8 +629,9 @@ items:
     kind: multi_choice
     # Revision 11 (ddx-depth C1): required, EHR 'Düşme riski var mı?'.
     # Revision 11, shorten the core (owner decision 2026-12-12): filled by the doctor or nurse at the visit, never asked.
+    # Pack revision 32 (owner decision 140, P3, docs/review/signoff-r31-forms.md): asked of every adult again, in
+    # its signed wording, so the form's fall-risk field (281008_LS) is filled.
     tier: T1
-    doctor_completes: true
     section: history
     label_tr: "Düşme riski"
     text_tr: "Bunlardan sizin için geçerli olan var mı? Birden fazlasını seçebilirsiniz."
@@ -777,8 +781,10 @@ items:
   - id: smoking
     kind: single_choice
     # Revision 11, shorten the core (owner decision 2026-12-12): filled by the doctor or nurse at the visit, never asked.
+    # Pack revision 32 (owner decision 140, P1: "these to be asked from all patients"): asked of every
+    # adult in every department, in its signed wording (kardiyoloji, gogus_hastaliklari and
+    # kalp_damar_cerrahisi already asked it).
     tier: T1
-    doctor_completes: true
     section: history
     label_tr: "Sigara"
     text_tr: "Sigara içiyor musunuz?"
@@ -909,7 +915,9 @@ items:
     why_tr: "Kolesterol, kalp ve damar sağlığınızı değerlendirmek için önemli bir bilgi, bu yüzden soruyoruz."
   - id: alcohol_use
     kind: single_choice
-    tier: T2
+    # Pack revision 32 (owner decision 140, P2): T2 to T1, so it is asked of every adult and never
+    # dropped by the time budget.
+    tier: T1
     section: history
     label_tr: "Alkol kullanımı"
     text_tr: "Alkol kullanıyor musunuz?"
@@ -1126,6 +1134,11 @@ order_last:
     items: [high_cholesterol, hypertension, diabetes]
     when: {item: age_years, lt: {value: 40, signoff: {by: "Vivax Teknoloji", role: "clinician", at: "2026-12-14"}}}
     except_departments: [kardiyoloji, endokrinoloji, nefroloji]
+  # Pack revision 32 (owner decisions 140 and 141): smoking, alcohol and the fall-risk question at the end of the
+  # interview, outside the question limit (`frontier.HISTORY_BLOCK`), so no complaint question is pushed out.
+  - id: ol_habits_fall_risk
+    items: [smoking, alcohol_use, fall_risk]
+    when: {item: age_years, answered: true}
   # Pack revision 23 (sign-off items H1 to H8): the family block after every other question of the department
   # (an answered age is "always" on the pod, where age comes from the appointment).
   - id: ol_family_block
