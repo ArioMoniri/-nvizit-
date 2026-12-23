@@ -20,7 +20,8 @@ import { TestPatientsScreen, validTc } from "@/screens/onprem/TestPatients";
 import { TracesScreen, turnsOf } from "@/screens/onprem/Traces";
 import { ReportsScreen } from "@/screens/onprem/Reports";
 import { TelemetryScreen } from "@/screens/onprem/Telemetry";
-import { AccessLinksScreen, ConnectionsScreen, outageLength, rowState } from "@/screens/onprem/Connections";
+import { AccessLinksScreen, outageLength } from "@/screens/onprem/Connections";
+import { ConnectionsScreen } from "@/screens/onprem/ConnectionsBoard";
 import { alertText, PodHealthSection, seesPodHealth, type PodHealthDoc } from "@/screens/onprem/PodHealth";
 import { PromptsScreen } from "@/screens/onprem/Prompts";
 import { SettingsScreen } from "@/screens/onprem/Settings";
@@ -1455,169 +1456,223 @@ describe("connections (RB-38)", () => {
     expect(screen.queryByRole("button", { name: "Bağlantıyı dene" })).toBeNull();
   });
 
-  it("lists every endpoint with state, latency, error rate, counts and the latest calls", async () => {
-    const row = { last_success_at: null, last_error_at: null, last_error_code: null, p50_ms: null, p95_ms: null, calls_1h: 0, calls_24h: 0, error_rate_1h: null, error_rate_24h: null, recent: [] };
-    renderInShell(<ConnectionsScreen />, {}, {
-      "GET /eval-runs": json({ lanes: ["extraction"], runs: [] }),
-      "GET /telemetry/endpoints": json({
-        inference_reachable: true,
-        endpoints: [
-          { ...row, service: "api", endpoint: "appointments", state: "down", last_error_code: "503", last_error_at: "2026-12-19T09:00:00Z", p50_ms: 40, p95_ms: 90, calls_1h: 4, calls_24h: 10, error_rate_1h: 0.25, error_rate_24h: 0.1, recent: [{ at: "2026-12-19T09:00:00Z", route: "POST /lookup", status: "503", ms: 90 }] },
-          { ...row, service: "inference", endpoint: "higgsfield", state: "unknown" },
-        ],
-      }),
-    });
-    const table = await screen.findByRole("table", { name: "Uç noktalar" });
-    const appt = within(table).getByRole("row", { name: /Randevu hizmeti/ });
-    expect(appt.textContent).toMatch(/Hata/);
-    expect(appt.textContent).toMatch(/40 ms \/ 90 ms/);
-    expect(appt.textContent).toMatch(/%25.*%10/);
-    fireEvent.click(within(appt).getByRole("button", { name: "1 çağrı" }));
-    expect(within(appt).getByRole("list").textContent).toMatch(/POST \/lookup · 503 · 90 ms/);
-    expect(within(table).getByRole("row", { name: /Higgsfield/ }).textContent).toMatch(/Çağrı yok/);
+  const T0 = "2026-12-23T09:50:00Z";
+  const hours = (bad: number, ok = 0) =>
+    Array.from({ length: 24 }, (_, i) => ({ hour: new Date(Date.parse("2026-12-22T10:00:00Z") + i * 3600_000).toISOString().replace(".000", ""), ok: i < 17 ? 20 : ok, bad: i < 17 ? 0 : bad, client_error: 0, disabled: 0 }));
+  const base = { last_success_at: null, last_error_at: null, last_error_code: null, p50_ms: null, p95_ms: null, calls_1h: 0, calls_24h: 0, error_rate_1h: null, error_rate_24h: null, recent: [], state: "unknown" };
+  const marked = (service: string, endpoint: string, mode: string, reason: string) => ({ ...base, service, endpoint, availability: { mode, reason } });
+  /** The site on 2026-12-23: the hospital's model refuses connections since 02:56; the rest of ours is up. */
+  const SITE = {
+    inference_reachable: true,
+    endpoints: [
+      { ...base, service: "inference", endpoint: "model", state: "down", down_since: "2026-12-22T23:56:00Z", down_for_s: 24840, down_code: "denied", last_success_at: "2026-12-22T23:55:00Z", last_error_at: T0, last_error_code: "denied", calls_24h: 480, error_rate_24h: 0.29, hours: hours(40), recent: [{ at: T0, route: "POST /v1/responses", status: "denied", ms: 2 }] },
+      { ...base, service: "api", endpoint: "database", state: "up", p95_ms: 4, calls_24h: 9000, hours: hours(0, 20) },
+      { ...base, service: "api", endpoint: "appointments", state: "up", calls_24h: 2, hours: hours(0, 1), last_success_at: T0, recent: [{ at: T0, route: "POST /lookup", status: "404", ms: 70 }] },
+      { ...base, service: "inference", endpoint: "stt", state: "up", p95_ms: 131, calls_24h: 40, hours: hours(0, 2) },
+      { ...base, service: "inference", endpoint: "tts", state: "up", p95_ms: 141, calls_24h: 40, hours: hours(0, 2) },
+      { ...base, service: "inference", endpoint: "tts_secondary", availability: { mode: "standby", reason: "secondary_fallback" } },
+      marked("inference", "elevenlabs", "off_onprem", "paid_cloud"),
+      marked("inference", "higgsfield", "off_onprem", "paid_cloud"),
+      marked("api", "who_map", "off", "icd_disabled"),
+      marked("api", "tsa", "not_configured", "tsa_not_set"),
+    ],
+  };
+  const HEALTHY = { inference_reachable: true, endpoints: SITE.endpoints.slice(1) };
+  const board = (doc: unknown, extra: Record<string, Route | Response> = {}, session: Partial<SessionInfo> = {}) =>
+    renderInShell(<ConnectionsScreen />, session, { "GET /telemetry/endpoints": json(doc), "GET /eval-runs": json({ lanes: ["extraction"], runs: [] }), ...extra });
+
+  it("site: the model down 6 sa 54 dk is one impact banner in the kiosk's terms, with the owner and a message for the team", async () => {
+    const write = vi.fn(async () => undefined);
+    vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText: write } });
+    board(SITE);
+    const banner = (await screen.findByRole("heading", { name: "Kiosk yedek soru sırasıyla çalışıyor" })).closest("section")!;
+    expect(banner.getAttribute("role")).toBe("status");
+    expect(banner.textContent).toContain("Neden: hastanenin model sunucusu ~6 sa 54 dk yanıt vermiyor (sorumlu: hastane model ekibi). Bizim hizmetlerimiz çalışıyor.");
+    expect(banner.textContent).toMatch(/'dan beri \(6 sa 54 dk\) bağlantıyı reddediyor\. Hastalar ve hekimler: sorular sabit sırayla, not özetsiz\./);
+    expect(banner.textContent).toContain("Sorumlu: Hastane model ekibi · Bizim hizmetlerimiz çalışıyor · yeniden kurulum gerekmez");
+    fireEvent.click(within(banner).getByRole("button", { name: "Ekip için mesajı kopyala" }));
+    await waitFor(() => expect(write).toHaveBeenCalledTimes(1));
+    const message = (write.mock.calls[0] as unknown as [string])[0];
+    expect(message).toMatch(/model sunucusu .*\(6 sa 54 dk\) bağlantıyı reddediyor/);
+    expect(message).toContain("Sorumlu: Hastane model ekibi");
+    expect(message).not.toMatch(/https?:|\d+\.\d+\.\d+\.\d+|:\d{4,5}\b|anahtar|localhost/); // no host, address, port or key
+    fireEvent.click(within(banner).getByRole("button", { name: "Ayrıntıyı aç" }));
+    const detail = await screen.findByRole("complementary", { name: "Model sunucusu" });
+    expect(within(detail).getByRole("note", { name: "Ne yapmalı" }).textContent).toMatch(/Hastane model ekibine haber verin/);
+    expect(detail.textContent).toMatch(/Kiosk ne yapıyor.*Sorular yedek sırayla soruluyor/);
+    expect(within(detail).getByRole("list", { name: "Model sunucusu: son çağrılar" }).textContent).toMatch(/denied · 2 ms/);
   });
 
-  it("site N1: every row has a \"Test et\" that runs the endpoint's safe probe; an auditor has none", async () => {
-    const row = { last_success_at: null, last_error_at: null, last_error_code: null, p50_ms: null, p95_ms: null, calls_1h: 0, calls_24h: 0, error_rate_1h: null, error_rate_24h: null, recent: [], state: "unknown" };
-    const doc = {
-      inference_reachable: true,
-      endpoints: [
-        { ...row, service: "api", endpoint: "appointments" },
-        { ...row, service: "api", endpoint: "inference" },
-        { ...row, service: "api", endpoint: "tsa" },
-      ],
-    };
-    const calls = renderInShell(<ConnectionsScreen />, {}, {
-      "GET /eval-runs": json({ lanes: ["extraction"], runs: [] }),
-      "GET /telemetry/endpoints": json(doc),
-      "POST /probe/appointments": json({ target: "appointments", ok: true, latency_ms: 70, code: null, checked_at: "2026-12-22T09:00:00Z", via: "health" }),
-    });
+  it("counts, sorts hata → kontrol → çalışıyor, collapses what is off on purpose, and draws 24 hourly bars (grey: no calls)", async () => {
+    board(SITE);
+    const counts = await screen.findByRole("list", { name: "Özet" });
+    const items = within(counts).getAllByRole("listitem").map((li) => li.textContent);
+    expect(items[0]).toMatch(/Hata1Model sunucusu/);
+    expect(items[2]).toMatch(/Çalışıyor5Veritabanı/);
+    expect(items[3]).toMatch(/Bilerek kapalı4.*ElevenLabs/);
+    const table = screen.getByRole("table", { name: "Uç noktalar" });
+    const names = within(table).getAllByRole("row").slice(1).map((r) => r.querySelector(".cx-row__name")?.textContent ?? r.textContent);
+    expect(names[0]).toBe("Model sunucusu");
+    const group = within(table).getByRole("button", { name: /4 hizmet bilerek kapalı/ });
+    expect(group.getAttribute("aria-expanded")).toBe("false");
+    expect(within(table).queryByRole("button", { name: /ElevenLabs/ })).toBeNull();
+    fireEvent.click(group);
+    const who = within(table).getByRole("button", { name: /WHO ICD/ }).closest("tr")!;
+    expect(who.textContent).toMatch(/Bilerek kapalı.*ICD önerileri kapalı/);
+    expect(who.textContent).not.toContain("icd.enabled"); // the key is in the tooltip
+    expect(who.querySelector("td[title]")?.getAttribute("title")).toBe("Ayar: icd.enabled");
+    const model = within(table).getByRole("button", { name: /Model sunucusu/ }).closest("tr")!;
+    expect(within(model).getByRole("img").getAttribute("aria-label")).toBe("Son 24 saat: 7 saat hatalı, 17 saat çalıştı");
+    expect(model.querySelectorAll(".cx-bar")).toHaveLength(24);
+    expect(within(table).getByRole("button", { name: /İkinci seslendirme/ }).closest("tr")!.textContent).toMatch(/Çalışıyor.*Yedek; yalnızca ilk seslendirme/);
+    expect(screen.getByText(/“Test et” çağrıları istatistiğe katılmaz/)).toBeTruthy();
+    expect(table.textContent).not.toMatch(/Çağrı yok/);
+  });
+
+  it("filters by chip (aria-pressed) and searches by name or owner", async () => {
+    board(SITE);
     const table = await screen.findByRole("table", { name: "Uç noktalar" });
-    const appt = within(table).getByRole("row", { name: /Randevu hizmeti/ });
-    const test = within(appt).getByRole("button", { name: "Test et: Randevu hizmeti" });
+    const chip = screen.getByRole("button", { name: "Sorunlu" });
+    fireEvent.click(chip);
+    expect(chip.getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("button", { name: "Tümü" }).getAttribute("aria-pressed")).toBe("false");
+    expect(within(table).getAllByRole("row")).toHaveLength(2);
+    fireEvent.click(screen.getByRole("button", { name: "Tümü" }));
+    fireEvent.change(screen.getByLabelText("Hizmet ya da sorumlu ara"), { target: { value: "bt · randevu" } });
+    expect(within(table).getAllByRole("row").slice(1).map((r) => r.querySelector(".cx-row__name")?.textContent)).toEqual(["Randevu hizmeti"]);
+  });
+
+  it("a healthy pod is one green line; the clock is a small info line on this page, not the warning on top", async () => {
+    pathname = "/baglantilar/";
+    api({ "GET /auth/session": json(SESSION), "GET /telemetry/endpoints": json(HEALTHY), "GET /eval-runs": json({ lanes: [], runs: [] }) });
+    render(
+      <I18nProvider initial="tr">
+        <PanelShell navigate={vi.fn()} clockSkewS={-630}>
+          <ConnectionsScreen />
+        </PanelShell>
+      </I18nProvider>,
+    );
+    expect((await screen.findByText("Tüm hizmetler çalışıyor")).closest("[role=status]")).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: /Kiosk/ })).toBeNull();
+    const notes = screen.getAllByRole("note").filter((n) => /saati/.test(n.textContent ?? ""));
+    expect(notes).toHaveLength(1);
+    expect(notes[0]!.textContent).toContain("yaklaşık 10,5 dk geride; uygulama farkı ölçüp düzeltiyor; kod reddedilirse 30 sn bekleyip yeniden deneyin; kalıcı düzeltme hastane BT'de.");
+    expect(notes[0]!.textContent).not.toMatch(/NTP/);
+    expect(screen.getByText(/Son güncelleme \d\d:\d\d · her 30 sn yenilenir/)).toBeTruthy();
+    pathname = "/ayarlar/";
+  });
+
+  it("\"Şimdi yenile\" reads again; \"Olay kaydı\" lists the outages", async () => {
+    const calls = board(SITE, { "GET /telemetry/incidents": json({ incidents: [{ service: "inference", endpoint: "model", started_at: "2026-12-22T23:56:00Z", ended_at: null, code: "denied" }, { service: "api", endpoint: "appointments", started_at: "2026-12-21T08:00:00Z", ended_at: "2026-12-21T08:45:00Z", code: "timeout" }] }) });
+    await screen.findByRole("table", { name: "Uç noktalar" });
+    fireEvent.click(screen.getByRole("button", { name: "Şimdi yenile" }));
+    await waitFor(() => expect(calls.filter((c) => c.key === "GET /telemetry/endpoints")).toHaveLength(2));
+    fireEvent.click(screen.getByRole("button", { name: "Olay kaydı" }));
+    const log = await screen.findByRole("list", { name: "Kesintiler" });
+    expect(log.textContent).toMatch(/Model sunucusu · sürüyor · denied/);
+    expect(log.textContent).toMatch(/Randevu hizmeti · 45 dk sürdü · timeout/);
+  });
+
+  it("P0: \"Test et\" says when the health path does not take the key, and is kept out of the statistics; an auditor has none", async () => {
+    const calls = board(SITE, { "POST /probe/appointments": json({ target: "appointments", ok: true, latency_ms: 70, code: null, checked_at: T0, via: "lookup", health_status: 401 }) });
+    const table = await screen.findByRole("table", { name: "Uç noktalar" });
+    const appt = within(table).getByRole("button", { name: /Randevu hizmeti/ });
+    fireEvent.click(appt);
+    expect(appt.getAttribute("aria-pressed")).toBe("true");
+    const detail = screen.getByRole("complementary", { name: "Randevu hizmeti" });
+    expect(detail.textContent).toMatch(/Durum✓Çalışıyor/); // the real lookup's 404 "no result" is healthy
+    const test = within(detail).getByRole("button", { name: "Test et: Randevu hizmeti" });
+    expect(test.textContent).toBe("Test et (istatistiğe katılmaz)");
     expect(test.getAttribute("title")).toMatch(/GET \/health \(T\.C\. numarası gönderilmez\)/);
     fireEvent.click(test);
-    expect((await within(appt).findByRole("status")).textContent).toMatch(/Çalışıyor · 70 ms/);
+    const status = await within(detail).findByRole("status");
+    expect(status.textContent).toMatch(/Çalışıyor 70 ms Sağlık adresi anahtarı kabul etmedi \(401\); gerçek sorgular ayrıca izleniyor\./);
     expect(calls.filter((c) => c.key === "POST /probe/appointments")).toHaveLength(1);
-    expect(within(table).getByRole("button", { name: "Test et: Konuşma ve model hizmeti" })).toBeTruthy();
-    expect(within(within(table).getByRole("row", { name: /Zaman damgası/ })).queryByRole("button", { name: /Test et/ })).toBeNull();
-  });
-
-  it("site N1: an auditor reads the connections but has no \"Test et\"", async () => {
-    renderInShell(<ConnectionsScreen />, { roles: ["auditor"] }, {
-      "GET /eval-runs": json({ lanes: ["extraction"], runs: [] }),
-      "GET /telemetry/endpoints": json({ inference_reachable: true, endpoints: [{ service: "api", endpoint: "appointments", state: "unknown", last_success_at: null, last_error_at: null, last_error_code: null, p50_ms: null, p95_ms: null, calls_1h: 0, calls_24h: 0, error_rate_1h: null, error_rate_24h: null, recent: [] }] }),
-    });
-    await screen.findByRole("table", { name: "Uç noktalar" });
+    cleanup();
+    board(SITE, {}, { roles: ["auditor"] });
+    fireEvent.click(within(await screen.findByRole("table", { name: "Uç noktalar" })).getByRole("button", { name: /Randevu hizmeti/ }));
     expect(screen.queryByRole("button", { name: /Test et/ })).toBeNull();
   });
 
-  it("site N4: the second voice server is \"Yedek (kullanılmadı)\" until it is used, then its calls decide", async () => {
-    const row = { last_success_at: null, last_error_at: null, last_error_code: null, p50_ms: null, p95_ms: null, error_rate_1h: null, error_rate_24h: null, recent: [] };
-    const standby = { mode: "standby", reason: "secondary_fallback" };
-    renderInShell(<ConnectionsScreen />, {}, {
-      "GET /eval-runs": json({ lanes: ["extraction"], runs: [] }),
-      "GET /telemetry/endpoints": json({
-        inference_reachable: true,
-        endpoints: [
-          { ...row, service: "inference", endpoint: "tts_secondary", state: "unknown", calls_1h: 0, calls_24h: 0, availability: standby },
-          { ...row, service: "inference", endpoint: "tts", state: "unknown", calls_1h: 0, calls_24h: 0 },
+  it("a row whose counts restarted with the process says \"yeniden başlatmadan beri\"; the persisted ones \"son 24 sa\"", async () => {
+    const fresh = { ...SITE.endpoints[3]!, process_started_at: new Date(Date.now() - 600_000).toISOString(), history_since: null };
+    const kept = { ...SITE.endpoints[4]!, process_started_at: new Date(Date.now() - 600_000).toISOString(), history_since: "2026-12-01T00:00:00Z" };
+    board({ inference_reachable: true, endpoints: [fresh, kept] });
+    fireEvent.click(within(await screen.findByRole("table", { name: "Uç noktalar" })).getByRole("button", { name: /STT/ }));
+    expect(screen.getByRole("complementary", { name: /STT/ }).textContent).toContain("Çağrı (yeniden başlatmadan beri)");
+    fireEvent.click(screen.getByRole("button", { name: /^Yazıyı konuşmaya/ }));
+    expect(screen.getByRole("complementary", { name: /TTS/ }).textContent).toContain("Çağrı (son 24 sa)");
+  });
+
+  it("P0: the service objectives in plain Turkish with the cause, and the count against the minimum", async () => {
+    const w = (window: string, calls: number, bad: number, burn: number | null, status: string) => ({ window, calls, bad, burn, page_at: window === "1h" ? 14.4 : 6, status });
+    board(SITE, {
+      "GET /telemetry/slo": json({
+        status: "fail",
+        min_calls: 10,
+        slos: [
+          { name: "ranker-fallback", kind: "availability", objective: 97, threshold_ms: null, status: "fail", windows: [w("1h", 15, 15, 33.3, "burning"), w("6h", 40, 40, 33.3, "burning")] },
+          { name: "model-availability", kind: "availability", objective: 99, threshold_ms: null, status: "fail", windows: [w("1h", 327, 327, 100, "burning"), w("6h", 900, 900, 100, "burning")] },
+          { name: "stt-availability", kind: "availability", objective: 98, threshold_ms: null, status: "no_data", windows: [w("1h", 4, 0, 0, "no_data"), w("6h", 4, 0, 0, "no_data")] },
         ],
       }),
     });
-    const table = await screen.findByRole("table", { name: "Uç noktalar" });
-    expect(within(table).getByRole("row", { name: /İkinci seslendirme/ }).textContent).toMatch(/Yedek \(kullanılmadı\)/);
-    expect(within(table).getByRole("row", { name: /^Yazıyı konuşmaya/ }).textContent).toMatch(/Çağrı yok/);
-    expect(rowState({ state: "up", calls_24h: 3, availability: standby })).toEqual(["ok", "Çalışıyor"]);
+    const list = await screen.findByRole("list", { name: "Hizmet hedefleri" });
+    const lines = within(list).getAllByRole("listitem").map((li) => li.textContent);
+    expect(lines[0]).toBe("Karşılanmıyor · Soru sıralama: son 1 saatte oturumların tamamı yedek sırada (hedef %97,0). Neden: model erişilemiyor.");
+    expect(lines[1]).toBe("Karşılanmıyor · Model görevleri: son 1 saatte isteklerin tamamı yanıtsız kaldı (hedef %99,0). Neden: model erişilemiyor.");
+    expect(lines[2]).toBe("Henüz ölçülemiyor · STT 4/10 asgari");
+    expect(list.textContent).not.toMatch(/hız|sınır|Yeterli çağrı yok/);
   });
 
-  it("site N5: what is off on purpose or not set says so with one line, never \"Çağrı yok\"", async () => {
-    const row = { last_success_at: null, last_error_at: null, last_error_code: null, p50_ms: null, p95_ms: null, calls_1h: 0, calls_24h: 0, error_rate_1h: null, error_rate_24h: null, recent: [], state: "unknown" };
-    const marked = (service: string, endpoint: string, mode: string, reason: string) => ({ ...row, service, endpoint, availability: { mode, reason } });
-    renderInShell(<ConnectionsScreen />, {}, {
-      "GET /eval-runs": json({ lanes: ["extraction"], runs: [] }),
-      "GET /telemetry/endpoints": json({
-        inference_reachable: true,
+  it("certificates show the date, the days left and \"Hastane BT'den yenilenmesini isteyin\"", async () => {
+    board(SITE, {
+      "GET /telemetry/certificates": json({
+        warn_days: [21, 7, 1],
         endpoints: [
-          marked("inference", "elevenlabs", "off_onprem", "paid_cloud"),
-          marked("inference", "higgsfield", "off_onprem", "paid_cloud"),
-          marked("api", "who_map", "off", "icd_disabled"),
-          marked("api", "tsa", "not_configured", "tsa_not_set"),
-          marked("api", "deid", "off", "deid_off"),
-          marked("inference", "object_store", "not_configured", "store_not_set"),
-          marked("inference", "openbao", "not_configured", "vault_not_set"),
-          marked("inference", "mascot_generator", "not_configured", "video_not_set"),
+          { endpoint: "stt", status: "warn", code: "expires_21d", pinned: false, days_left: 18, not_after: "2027-01-09T00:00:00Z", spki_sha256: "a".repeat(64) },
+          { endpoint: "appointments", status: "fail", code: "expired", pinned: false, days_left: -1, not_after: "2026-12-22T00:00:00Z", spki_sha256: "c".repeat(64) },
+          { endpoint: "model", status: "ok", code: "valid", pinned: false, days_left: 300, not_after: "2027-10-19T00:00:00Z" },
         ],
       }),
     });
-    const table = await screen.findByRole("table", { name: "Uç noktalar" });
-    const text = (name: RegExp) => within(table).getByRole("row", { name }).textContent ?? "";
-    expect(text(/ElevenLabs/)).toMatch(/Kapalı \(kurum içi\).*Ücretli bulut hizmeti/);
-    expect(text(/Higgsfield/)).toMatch(/Kapalı \(kurum içi\)/);
-    expect(text(/WHO ICD/)).toMatch(/Kapalı.*ICD önerileri kapalı/);
-    expect(text(/Zaman damgası/)).toMatch(/Yapılandırılmadı.*zaman damgası hizmeti girilmedi/);
-    expect(text(/Kimliksizleştirme/)).toMatch(/Kapalı.*research\.deid_mode = off/);
-    expect(text(/Nesne deposu/)).toMatch(/Yapılandırılmadı/);
-    expect(text(/Anahtar kasası/)).toMatch(/Yapılandırılmadı/);
-    expect(text(/Kurum içi video/)).toMatch(/Yapılandırılmadı/);
-    expect(table.textContent).not.toMatch(/Çağrı yok/);
-    expect(within(table).queryByRole("button", { name: /Test et/ })).toBeNull();
+    const items = within(await screen.findByRole("list", { name: "Sertifikalar" })).getAllByRole("listitem").map((li) => li.textContent);
+    expect(items[0]).toMatch(/STT.*9 Ocak 2027 tarihinde bitiyor \(18 gün kaldı\)\. Hastane BT'den yenilenmesini isteyin\./);
+    expect(items[1]).toMatch(/Süresi doldu \(22 Aralık 2026\); bağlantı kullanılmıyor\. Hastane BT'den yenilenmesini isteyin\..*c{64}/);
+    expect(items[2]).toMatch(/Geçerli; 19 Ekim 2027 tarihinde bitiyor \(300 gün kaldı\)\./);
+    expect(items.join(" ")).not.toMatch(/a{64}/);
   });
 
-  it("site N7: a down endpoint says how and for how long, and since when", async () => {
-    const row = { last_success_at: "2026-12-22T23:56:36Z", last_error_at: "2026-12-23T00:41:00Z", last_error_code: "unreachable", p50_ms: 1, p95_ms: 2, calls_1h: 59, calls_24h: 80, error_rate_1h: 1, error_rate_24h: 0.7, recent: [] };
-    renderInShell(<ConnectionsScreen />, {}, {
-      "GET /eval-runs": json({ lanes: ["extraction"], runs: [] }),
-      "GET /telemetry/endpoints": json({
-        inference_reachable: true,
-        endpoints: [{ ...row, service: "inference", endpoint: "model", state: "down", down_since: "2026-12-22T23:56:36Z", down_for_s: 2700, down_code: "unreachable" }],
-      }),
-    });
-    const table = await screen.findByRole("table", { name: "Uç noktalar" });
-    expect(within(table).getByRole("row", { name: /Model uç noktası/ }).textContent).toMatch(/Ulaşılamıyor · 45 dk.*beri/);
+  it("P0, on-prem: the voice and video card and the banner have no credits and no generate button", async () => {
+    const off = { total: 4829, credits_per_line: 18.48, credits: 89240, lines: 4829, voice: { lines: 900, characters: 60000, booth_lines: 3 }, balance: { voice_characters: null, video_credits: null }, affordable: { voice: null, video: null }, departments: [], cloud_generation: "off" };
+    board(SITE, { "GET /catalogue/media/missing": json(off) });
+    const card = (await screen.findByRole("heading", { name: "Ses ve video" })).closest("section")!;
+    await waitFor(() => expect(card.textContent).toContain("Eksik ses/video satırları kurum içi seslendirmeyle karşılanıyor; tam kit birleşik paketi getirir. Bulut üretimi bu kurulumda kapalıdır."));
+    const note = await screen.findByRole("note", { name: "Eksik ses ve videolar" });
+    expect(note.textContent).toBe("Eksik ses/video satırları kurum içi seslendirmeyle karşılanıyor; tam kit birleşik paketi getirir. Bulut üretimi bu kurulumda kapalıdır.");
+    for (const where of [card, note]) {
+      expect(where.textContent).not.toMatch(/kredi|ElevenLabs|Higgsfield/);
+      expect(within(where).queryByRole("button")).toBeNull();
+      expect(within(where).queryByRole("link", { name: "Kalanları tamamla" })).toBeNull();
+    }
+  });
+
+  it("the model evaluation waits for the model; the backfill of visits without it shows its progress", async () => {
+    board(SITE, { "GET /telemetry/backfill": json({ pending: 12, skipped: 3, done: 5, last_round_at: "2026-12-23T00:50:00Z", last_outcome: "model_unavailable" }) });
+    expect(await screen.findByText(/Model erişilebilir olduğunda çalıştırılır/)).toBeTruthy();
+    const card = (await screen.findByRole("heading", { name: "Model olmadan tamamlanan görüşmeler" })).closest("section")!;
+    expect(within(card).getByRole("status").textContent).toMatch(/12 bekliyor · 5 tamamlandı · 3 atlandı/);
+    expect(card.textContent).toMatch(/model hâlâ yanıt vermiyor/);
     expect(outageLength(7500)).toBe("2 sa 5 dk");
     expect(outageLength(20)).toBe("1 dk'dan az");
   });
 
-  it("site N7: the backfill of visits completed without the model shows its progress", async () => {
-    renderInShell(<ConnectionsScreen />, {}, {
-      "GET /eval-runs": json({ lanes: ["extraction"], runs: [] }),
-      "GET /telemetry/endpoints": json({ inference_reachable: true, endpoints: [] }),
-      "GET /telemetry/backfill": json({ pending: 12, skipped: 3, done: 5, last_round_at: "2026-12-23T00:50:00Z", last_outcome: "model_unavailable" }),
-    });
-    const card = (await screen.findByRole("heading", { name: "Model olmadan tamamlanan görüşmeler" })).closest("section")!;
-    expect(within(card).getByRole("status").textContent).toMatch(/12 bekliyor · 5 tamamlandı · 3 atlandı/);
-    expect(card.textContent).toMatch(/model hâlâ yanıt vermiyor/);
-  });
-
-  it("site N3: the state is judged on the failed share of five minutes, with p95 and the success share beside it", async () => {
-    const row = { last_success_at: null, last_error_at: "2026-12-19T09:00:00Z", last_error_code: "timeout", p50_ms: 3000, calls_1h: 70, calls_24h: 70, error_rate_1h: 0.014, error_rate_24h: 0.014, recent: [] };
-    renderInShell(<ConnectionsScreen />, {}, {
-      "GET /eval-runs": json({ lanes: ["extraction"], runs: [] }),
-      "GET /telemetry/endpoints": json({
-        inference_reachable: true,
-        endpoints: [
-          { ...row, service: "inference", endpoint: "model", state: "up", state_window_s: 300, success_rate: 0.986, p95_ms: 21700 },
-          { ...row, service: "inference", endpoint: "stt", state: "degraded", state_window_s: 3600, success_rate: 0.8, p95_ms: 300 },
-        ],
-      }),
-    });
-    const table = await screen.findByRole("table", { name: "Uç noktalar" });
-    const model = within(table).getByRole("row", { name: /Model uç noktası/ });
-    expect(model.textContent).toMatch(/Çalışıyor/);
-    expect(model.textContent).not.toMatch(/Hata\b/);
-    expect(model.textContent).toMatch(/p95 21[.,]?700 ms · %98,6 başarılı \(son 5 dk\)/);
-    const stt = within(table).getByRole("row", { name: /STT/ });
-    expect(stt.textContent).toMatch(/Kısmen hatalı.*%80(,0)? başarılı \(son 1 sa\)/);
-  });
-
-  it("RB-40: shows the last model evaluation of each lane, read-only, with its telemetry", async () => {
-    renderInShell(<ConnectionsScreen />, {}, {
-      "GET /telemetry/endpoints": json({ inference_reachable: true, endpoints: [] }),
+  it("RB-40: shows the last model evaluation of each lane, read-only", async () => {
+    board(HEALTHY, {
       "GET /eval-runs": json({
         lanes: ["extraction", "followup"],
         runs: [
-          { lane: "extraction", passed: false, ran_at: "2026-12-20T09:00:00Z", metrics: [{ metric: "item_f1", value: 0.5, op: "min", bound: 0.75, passed: false }, { metric: "trap_hits", value: 0, op: "max", bound: 0, passed: true }], telemetry: { cases: 80, errors: 2, latency_p95_ms: 900, duration_ms: 41000 } },
+          { lane: "extraction", passed: false, ran_at: "2026-12-20T09:00:00Z", metrics: [{ metric: "item_f1", value: 0.5, op: "min", bound: 0.75, passed: false }, { metric: "trap_hits", value: 0, op: "max", bound: 0, passed: true }], telemetry: { cases: 80, errors: 2 } },
           { lane: "followup", passed: true, ran_at: "2026-12-20T09:01:00Z", metrics: [{ metric: "guard_escapes", value: 0, op: "max", bound: 0, passed: true }], telemetry: { cases: 19, errors: 0 } },
         ],
       }),
@@ -1627,61 +1682,7 @@ describe("connections (RB-38)", () => {
     expect(ext.textContent).toMatch(/Eşik altında/);
     expect(within(ext).getByRole("list", { name: "Bilgi çıkarma: ölçüler" }).textContent).toMatch(/✗ item_f1: 0,5 \(≥ 0,75\).*✓ trap_hits/);
     expect(ext.textContent).toMatch(/80 \/ 2/);
-    expect(within(table).getByRole("row", { name: /Ek soru/ }).textContent).toMatch(/Geçti/);
-    expect(within(table).queryByRole("button")).toBeNull(); // read-only
-  });
-
-  it("issue 15: shows each lane objective's burn over 1 h and 6 h, a burning one in red", async () => {
-    const w = (window: string, calls: number, bad: number, burn: number | null, status: string) => ({ window, calls, bad, burn, page_at: window === "1h" ? 14.4 : 6, status });
-    renderInShell(<ConnectionsScreen />, {}, {
-      "GET /telemetry/endpoints": json({ inference_reachable: true, endpoints: [] }),
-      "GET /eval-runs": json({ lanes: ["extraction"], runs: [] }),
-      "GET /telemetry/slo": json({
-        schema: "onvizit.slo/1",
-        status: "fail",
-        min_calls: 10,
-        slos: [
-          { name: "stt-availability", kind: "availability", objective: 98, threshold_ms: null, status: "fail", windows: [w("1h", 12, 12, 50, "burning"), w("6h", 12, 12, 50, "burning")] },
-          { name: "ranker-latency", kind: "latency", objective: 99, threshold_ms: 800, status: "no_data", windows: [w("1h", 2, 0, 0, "no_data"), w("6h", 2, 0, 0, "no_data")] },
-        ],
-      }),
-    });
-    const table = await screen.findByRole("table", { name: "Hizmet hedefleri" });
-    const stt = within(table).getByRole("row", { name: /Konuşmayı yazıya çevirme/ });
-    expect(stt.textContent).toMatch(/Bütçe hızla tükeniyor/);
-    expect(within(stt).getByRole("list").textContent).toMatch(/1h: 12\/12 · hız 50,0 \(sınır 14,4\)/);
-    expect(within(table).getByRole("row", { name: /800 ms/ }).textContent).toMatch(/Yeterli çağrı yok/);
-  });
-
-  it("warns 21/7/1 days before an endpoint certificate expires and says when a pin keeps an expired one in use", async () => {
-    renderInShell(<ConnectionsScreen />, {}, {
-      "GET /telemetry/endpoints": json({ inference_reachable: true, endpoints: [] }),
-      "GET /eval-runs": json({ lanes: ["extraction"], runs: [] }),
-      "GET /telemetry/certificates": json({
-        warn_days: [21, 7, 1],
-        endpoints: [
-          { endpoint: "stt", status: "warn", code: "expires_21d", pinned: false, days_left: 18, not_after: "2027-01-09T00:00:00Z", spki_sha256: "a".repeat(64) },
-          { endpoint: "tts", status: "warn", code: "expired_pinned", pinned: true, days_left: -2, spki_sha256: "b".repeat(64) },
-          { endpoint: "appointments", status: "fail", code: "expired", pinned: false, days_left: -1, spki_sha256: "c".repeat(64) },
-          { endpoint: "model", status: "ok", code: "valid", pinned: false, days_left: 300 },
-        ],
-      }),
-    });
-    const list = await screen.findByRole("list", { name: "Sertifikalar" });
-    const items = within(list).getAllByRole("listitem");
-    expect(items[0]!.textContent).toMatch(/Konuşmayı yazıya çevirme \(STT\).*18 gün içinde doluyor/);
-    expect(items[1]!.textContent).toMatch(/Sabitlendi.*sabitlenen anahtarla kullanılmaya devam ediyor/);
-    expect(within(list).getByRole("alert").textContent).toMatch(/bağlantı kullanılmıyor.*yazarak devam eder.*c{64}/);
-    expect(items[3]!.textContent).toMatch(/Geçerli; 300 gün kaldı/);
-    expect(list.textContent).not.toMatch(/a{64}|b{64}/); // the key is shown only where it is needed to pin
-  });
-
-  it("says when no evaluation has run yet", async () => {
-    renderInShell(<ConnectionsScreen />, {}, {
-      "GET /telemetry/endpoints": json({ inference_reachable: true, endpoints: [] }),
-      "GET /eval-runs": json({ lanes: ["extraction"], runs: [] }),
-    });
-    expect(await screen.findByText("Henüz çalıştırılmadı.")).toBeTruthy();
+    expect(within(table).queryByRole("button")).toBeNull();
   });
 
   it("shows the booth and admin links of every address and the kiosk line", async () => {

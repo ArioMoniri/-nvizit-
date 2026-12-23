@@ -34,9 +34,9 @@ const tr = {
     "Bu panel şifrelenmemiş bağlantı (HTTP) üzerinden açık: şifreniz ve tek kullanımlık kodunuz ağ üzerinden açık olarak iletilir. Yalnızca güvenilen hastane ağında kullanın; kalıcı çözüm HTTPS'tir.",
   "warn.title": "Uyarı",
   "warn.clock_skew.behind":
-    "Sunucunun saati bu bilgisayarınkinden yaklaşık {n} dakika geride. Tek kullanımlık kodlar saate bağlıdır: kodunuz kabul edilmezse sunucunun saatini düzeltin (NTP) ya da sistem yöneticisine bildirin.",
+    "Sunucunun saati bu bilgisayarınkinden yaklaşık {n} dakika geride; uygulama farkı ölçüp düzeltiyor; kod reddedilirse 30 sn bekleyip yeniden deneyin; kalıcı düzeltme hastane BT'de.",
   "warn.clock_skew.ahead":
-    "Sunucunun saati bu bilgisayarınkinden yaklaşık {n} dakika ileride. Tek kullanımlık kodlar saate bağlıdır: kodunuz kabul edilmezse sunucunun saatini düzeltin (NTP) ya da sistem yöneticisine bildirin.",
+    "Sunucunun saati bu bilgisayarınkinden yaklaşık {n} dakika ileride; uygulama farkı ölçüp düzeltiyor; kod reddedilirse 30 sn bekleyip yeniden deneyin; kalıcı düzeltme hastane BT'de.",
   "signIn.clockProbe.sent": "Bu tarayıcının saati sunucuya bildirildi. Terminale dönün; sapma orada onayınızla uygulanır.",
   "signIn.clockProbe.failed": "Saat bildirilemedi: bağlantının süresi dolmuş ya da kullanılmış. Komutu yeniden çalıştırın.",
 
@@ -620,9 +620,9 @@ const en: Record<MessageKey, string> = {
     "This panel is open over an unencrypted connection (HTTP): your password and one-time code cross the network in the clear. Use it only on the trusted hospital network; the lasting fix is HTTPS.",
   "warn.title": "Warning",
   "warn.clock_skew.behind":
-    "The server's clock is about {n} minutes behind this computer's. One-time codes depend on the time: if your code is refused, have the server's clock set (NTP) or tell the system administrator.",
+    "The server's clock is about {n} minutes behind this computer's; the app measures and corrects the offset; if a code is refused, wait 30 s and try again; the lasting fix is with the hospital's IT.",
   "warn.clock_skew.ahead":
-    "The server's clock is about {n} minutes ahead of this computer's. One-time codes depend on the time: if your code is refused, have the server's clock set (NTP) or tell the system administrator.",
+    "The server's clock is about {n} minutes ahead of this computer's; the app measures and corrects the offset; if a code is refused, wait 30 s and try again; the lasting fix is with the hospital's IT.",
   "signIn.clockProbe.sent": "This browser's time was sent to the server. Go back to the terminal; the offset is applied there only when you confirm it.",
   "signIn.clockProbe.failed": "The time could not be sent: the link has expired or was used. Run the command again.",
 

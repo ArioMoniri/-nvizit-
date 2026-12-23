@@ -16,7 +16,14 @@ import { CLOCK_SKEW_WARN_S } from "./authMode";
 import { LanguageSwitch, translateOr, useI18n } from "./i18n";
 import { hasRole, pageAt, pagesFor } from "./nav";
 
-export type AdminSession = { info: SessionInfo; roles: ReadonlyArray<string>; can: (...roles: string[]) => boolean; refresh: () => void };
+export type AdminSession = {
+  info: SessionInfo;
+  roles: ReadonlyArray<string>;
+  can: (...roles: string[]) => boolean;
+  refresh: () => void;
+  /** The server clock's offset from this browser, measured when the page loaded (seconds; null: unknown). */
+  clockSkewS?: number | null;
+};
 const SessionContext = createContext<AdminSession | null>(null);
 
 /** The session of the page. Only inside {@link PanelShell}. */
@@ -100,8 +107,8 @@ export function PanelShell({ children, navigate = (href) => window.location.assi
   }, [info]);
 
   const session = useMemo<AdminSession | null>(
-    () => (info ? { info, roles: info.roles, can: (...roles) => hasRole(info.roles, roles), refresh: retry } : null),
-    [info, retry],
+    () => (info ? { info, roles: info.roles, can: (...roles) => hasRole(info.roles, roles), refresh: retry, clockSkewS } : null),
+    [info, retry, clockSkewS],
   );
 
   const pages = info ? pagesFor(info.roles) : [];
@@ -202,7 +209,8 @@ export function PanelShell({ children, navigate = (href) => window.location.assi
           </header>
           <main id="icerik-ana" className="ops-main" tabIndex={-1}>
             <Warnings codes={info.warnings.map((w) => w.code)} />
-            <ClockSkewNote skewS={clockSkewS} />
+            {/* Bağlantılar shows the clock as its own small info line. */}
+            {here?.id === "baglantilar" ? null : <ClockSkewNote skewS={clockSkewS} />}
             <OutageBanner />
             <PodHealthBanner roles={info.roles} />
             <MediaBanner />

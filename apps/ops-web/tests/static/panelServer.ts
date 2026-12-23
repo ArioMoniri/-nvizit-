@@ -80,6 +80,8 @@ export interface PanelServer {
   settings: () => SettingsDoc;
   /** A change made "in another session": the version moves without this browser knowing. */
   changeElsewhere: (key: string, value: unknown) => void;
+  /** A canned answer to `GET /admin/v1<path>` for a signed-in caller (the telemetry pages); cleared by reset. */
+  answer: (path: string, body: unknown) => void;
   reset: () => void;
   close: () => Promise<void>;
 }
@@ -105,8 +107,10 @@ export async function startPanelServer(opts: { out: string; settingsFixture: str
   let reveals = new Map<string, number>();
   let settings: SettingsDoc = JSON.parse(readFileSync(opts.settingsFixture, "utf8")) as SettingsDoc;
   const idleS = (opts.idleMinutes ?? 30) * 60;
+  let canned = new Map<string, unknown>();
 
   const reset = () => {
+    canned = new Map();
     accounts = [];
     sessions = [];
     failures = new Map();
@@ -243,6 +247,7 @@ export async function startPanelServer(opts: { out: string; settingsFixture: str
       return open(me, "full");
     }
 
+    if (method === "GET" && canned.has(path)) return { status: 200, body: canned.get(path), headers: { "Cache-Control": "no-store" } };
     if (path === "/settings" && method === "GET") return { status: 200, body: settings, headers: { "Cache-Control": "no-store" } };
     const setting = /^\/settings\/([^/]+)$/.exec(path);
     if (setting && method === "PUT") {
@@ -406,6 +411,9 @@ export async function startPanelServer(opts: { out: string; settingsFixture: str
       settings.version += 1;
       settings.values[key] = value;
       if (!settings.changed.includes(key)) settings.changed.push(key);
+    },
+    answer: (path, body) => {
+      canned.set(path, body);
     },
     reset,
     close: () => new Promise<void>((resolve) => server.close(() => resolve())),
