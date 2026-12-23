@@ -21,6 +21,7 @@ import { TracesScreen, turnsOf } from "@/screens/onprem/Traces";
 import { ReportsScreen } from "@/screens/onprem/Reports";
 import { TelemetryScreen } from "@/screens/onprem/Telemetry";
 import { AccessLinksScreen, ConnectionsScreen, outageLength, rowState } from "@/screens/onprem/Connections";
+import { alertText, PodHealthSection, seesPodHealth, type PodHealthDoc } from "@/screens/onprem/PodHealth";
 import { PromptsScreen } from "@/screens/onprem/Prompts";
 import { SettingsScreen } from "@/screens/onprem/Settings";
 
@@ -538,8 +539,8 @@ describe("PanelShell", () => {
     clock += 30_000;
     await act(() => vi.advanceTimersByTimeAsync(15_000));
     expect(navigate.mock.calls).toEqual([["/giris/?neden=sure&geri=%2Fayarlar%2F"]]);
-    // No poll kept the session alive meanwhile (the missing-videos and question-alert reminders are read once, at load).
-    expect(calls.map((c) => c.key)).toEqual(["GET /auth/session", "GET /telemetry/alerts", "GET /catalogue/media/missing", "GET /catalogue/alerts"]);
+    // No poll kept the session alive meanwhile (the outage, pod-health, missing-videos and question-alert reminders are read once, at load).
+    expect(calls.map((c) => c.key)).toEqual(["GET /auth/session", "GET /telemetry/alerts", "GET /telemetry/pod-health", "GET /catalogue/media/missing", "GET /catalogue/alerts"]);
     window.history.replaceState(null, "", "/");
   });
 
@@ -1761,5 +1762,75 @@ describe("connections (RB-38)", () => {
     await waitFor(() => expect(calls.find((c) => c.key === "POST /prompts/note/drafts")?.body).toEqual({ text: "Daha kısa not yaz.", note: "" }));
     fireEvent.click(await screen.findByRole("button", { name: "Sürümle gelene dön" }));
     await waitFor(() => expect(calls.find((c) => c.key === "POST /prompts/note/activate")?.body).toEqual({ version: 1 }));
+  });
+});
+
+
+describe("pod health alerts", () => {
+  const DOC: PodHealthDoc = {
+    configured: true,
+    status: "fail",
+    generated_at: "2026-12-22T11:50:00Z",
+    stale: false,
+    alerts: [
+      { kind: "migration_pending", check: "database", status: "fail", required: true, code: "schema_differs", expected: "0028_y" },
+      { kind: "clock", check: "host_clock", status: "warn", required: false, code: "skew", skew_s: 634, note: "this machine's clock is 634 s behind" },
+      { kind: "backup", check: "backup", status: "warn", required: false, code: "stale", age_h: 40.5 },
+      { kind: "certificate", check: "certificate.stt", status: "warn", required: false, code: "expires_21d", days_left: 18 },
+      { kind: "disk", check: "disk", status: "warn", required: false, code: "low_space", free_percent: 7 },
+      { kind: "service_down", check: "process.inference", status: "fail", required: true, code: "unreachable" },
+    ],
+  };
+
+  it("names each alert with its telling number", () => {
+    const texts = DOC.alerts.map(alertText);
+    expect(texts[0]).toBe("Veritabanı güncellemesi bekliyor (database): beklenen sürüm 0028_y; sunucuda onvizitctl migrate");
+    expect(texts[1]).toContain("634 sn geride");
+    expect(texts[2]).toContain("son yedek 40.5 saat önce");
+    expect(texts[3]).toContain("18 gün kaldı");
+    expect(texts[4]).toContain("%7 boş");
+    expect(texts[5]).toBe("Hizmet çalışmıyor (process.inference): unreachable");
+  });
+
+  it("shows a banner on every page, once, with a link to the list", async () => {
+    const calls = api({ "GET /auth/session": json(SESSION), "GET /telemetry/pod-health": json(DOC) });
+    renderShell();
+    const banner = await screen.findByRole("complementary", { name: "Sunucu durumu uyarısı" });
+    expect(banner.textContent).toContain("6 uyarı, 2 tanesi acil");
+    expect(banner.textContent).toContain("Veritabanı güncellemesi bekliyor");
+    expect(within(banner).getByRole("link", { name: "Tümünü göster" }).getAttribute("href")).toBe("/baglantilar/#sunucu-durumu");
+    expect(calls.filter((c) => c.key === "GET /telemetry/pod-health")).toHaveLength(1); // read once, never polled
+  });
+
+  it("is an operator's concern: other roles neither ask for it nor see it", async () => {
+    expect(seesPodHealth(["platform_operator"]) && seesPodHealth(["auditor"])).toBe(true);
+    expect(seesPodHealth(["records_viewer", "content_author", "clinical_approver"])).toBe(false);
+    const calls = api({ "GET /auth/session": json({ ...SESSION, roles: ["records_viewer"] }), "GET /telemetry/pod-health": json(DOC) });
+    renderShell();
+    await waitFor(() => expect(screen.getByText("ekran")).toBeTruthy());
+    expect(screen.queryByRole("complementary", { name: "Sunucu durumu uyarısı" })).toBeNull();
+    expect(calls.some((c) => c.key === "GET /telemetry/pod-health")).toBe(false);
+    cleanup();
+    const none = api({ "GET /telemetry/pod-health": json(DOC) });
+    const { container } = render(<PodHealthSection roles={["records_viewer"]} />);
+    await waitFor(() => expect(container.innerHTML).toBe(""));
+    expect(none).toEqual([]);
+  });
+
+  it("shows nothing when all is well or off the pod, and the full list on Bağlantılar", async () => {
+    api({ "GET /auth/session": json(SESSION), "GET /telemetry/pod-health": json({ ...DOC, alerts: [] }) });
+    renderShell();
+    await waitFor(() => expect(screen.getByText("ekran")).toBeTruthy());
+    expect(screen.queryByRole("complementary", { name: "Sunucu durumu uyarısı" })).toBeNull();
+    cleanup();
+    api({ "GET /telemetry/pod-health": json(DOC) });
+    render(<PodHealthSection roles={["auditor"]} />);
+    const items = await screen.findAllByRole("listitem");
+    expect(items).toHaveLength(6);
+    expect(items[0]?.textContent).toContain("Acil");
+    cleanup();
+    api({ "GET /telemetry/pod-health": json({ configured: false, alerts: [] }) });
+    const { container } = render(<PodHealthSection roles={["platform_operator"]} />);
+    await waitFor(() => expect(container.innerHTML).toBe(""));
   });
 });

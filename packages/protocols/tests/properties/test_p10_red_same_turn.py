@@ -7,7 +7,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 from hypothesis.stateful import invariant, precondition
 
-from onvizit_protocols.red_core import RED_CORE_SLOTS, predicate_items
+from onvizit_protocols.red_core import predicate_items
 from onvizit_protocols.triage import evaluate
 from properties.machine import ENGINE, REGISTRY, SessionMachine
 from properties.settings import MACHINE
@@ -68,7 +68,9 @@ class P10Machine(SessionMachine):
                 assert s.red_core is not None and s.red_core["closed_reason"] is None
                 assert s.question is not None and s.question["item_id"] == s.red_core["item_id"]
                 item_id = s.question["item_id"]
-                assert any(item_id in slot for slot in RED_CORE_SLOTS)
+                # A slot of the plan the API wrote (``red_core_started``): the common slots, a department's
+                # own (kardiyoloji ``cp_radiation``) or an adversarial extra the guard let through.
+                assert any(item_id in slot for slot in s.red_core["slots"])
                 assert not self.p.items[item_id].red_flag
                 assert item_id not in s.answers and item_id not in s.skipped
                 assert len(s.red_core["asked"]) < s.red_core["max_questions"]

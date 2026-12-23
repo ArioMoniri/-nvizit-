@@ -45,6 +45,7 @@ from onvizit_api.keycloak_admin import KeycloakCredentialResolver
 from onvizit_api.local_auth import LocalAuth
 from onvizit_api.media import InferenceMedia, MediaRunner
 from onvizit_api.openbao_token import OpenBaoToken
+from onvizit_api.pod_health import PodHealth
 from onvizit_api.previsit_flow import PrevisitFlow
 from onvizit_api.routes_admin import device_router as admin_device_router
 from onvizit_api.routes_admin import presentation_router as booth_presentation_router
@@ -319,6 +320,7 @@ def create_app(
             settings.admin_ntp_host,
             interval_s=settings.admin_ntp_refresh_s,
         )
+        services.pod_health = PodHealth(settings.pod_bootstrap_file, settings.pod_health_file)
         services.secrets = LiveSecrets(
             services.sessionmaker, pii_keys, {"appointments.api_key": settings.appointments_api_key}
         )
@@ -348,6 +350,8 @@ def create_app(
             background.append(asyncio.create_task(research_story.run_retention(services)))  # RB-37
         if services.live is not None:
             background.append(asyncio.create_task(traces.run_retention(services)))  # RB-50
+        if services.pod_health is not None and services.pod_health.configured:
+            background.append(asyncio.create_task(services.pod_health.run()))  # the panel's pod alerts
         if services.clock_sync is not None and services.clock_sync.host:
             background.append(asyncio.create_task(services.clock_sync.run()))  # offset from the time server
         if services.catalogue is not None and services.media is not None:
