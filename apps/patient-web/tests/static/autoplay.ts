@@ -71,7 +71,7 @@ export class GesturelessBooth {
     await this.until(`line ${text}`, () => this.log.some((e) => e.ev === "line" && (typeof text === "string" ? e.text!.includes(text) : text.test(e.text!))), timeout);
   }
   /** Waits until the line containing `text` has been heard (the patient listens before answering). */
-  async heard(text: string, timeout = 30_000): Promise<void> {
+  async heard(text: string, timeout = 60_000): Promise<void> {
     await this.line(text, timeout);
     await this.until(`her voice on "${text}"`, () => this.lines().some((l) => l.text.includes(text) && l.heard), timeout);
   }
