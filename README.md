@@ -1,5 +1,21 @@
 # Media pack (not code)
 
+**Release train (#407), full pack: `onvizit-media-9d2af5355311.tar`** (118,845,440 bytes, sha256 872d5261…1a68,
+two parts; join and check with its `.parts` as below): the whole pack for clip manifest `9d2af5355311`, the
+train's manifest as of 2026-12-23 14:00 UTC (`3a90606ebee5` re-saved in sorted key order). 1,096 voice clips:
+Viva's 884 (the ad80 pack, revision 31's 15, the 16 hearing lines), Vida's 184 (decision 182) and Vela's 28
+cloud clips (decision 181), 76 line videos, 393 masters, and a mouth envelope for every clip. Assembled from
+this branch's base pack 586721cdac27 and the deltas 586721→752d, 586721→09bd, f23a→8803 and bc76→9d2a (the 16
+hearing envelopes and Vela's 28 made with `onvizit_inference.voice.mouth`); checked with `onvizit_ctl.media.check`,
+an import into the installer tests' pod (`media.import_pack`: 1,096 clips, 76 videos, 393 masters; the same pack
+again changes nothing) and `verify_manifest.py --check-objects` against its clips. **The train's manifest does
+not hold #314 (en/ar/ru), #350/#420 (revisions 33 and 38) or the decision-191 child forms yet**: once they are
+merged in, the manifest changes and a new full pack is made from the same sources (all their clips are on this
+branch already).
+
+    cat onvizit-media-9d2af5355311.tar.part-* > onvizit-media-9d2af5355311.tar
+    grep -E '  onvizit-media-9d2af5355311.tar$' onvizit-media-9d2af5355311.tar.parts | sha256sum -c -
+
 **Next: `onvizit-media-586721cdac27.tar`** (193,525,760 bytes, sha256 d65bfe32…bf80): the pack for clip
 manifest `586721cdac27` (#314: en/ar/ru, decisions 144, 147 and 171). 2,859 voice clips: Turkish plus the en/ar/ru
 pack and booth lines, the 15 settings host lines, and Viva's 5 re-rendered lines that name Vida in the masculine
