@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { act, render, screen } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import { I18nProvider } from "@/i18n/context";
 import { Presentation } from "@/lib/presentation";
 import { podContext } from "@/booth/BoothApp";
@@ -34,7 +34,8 @@ describe("the read-aloud's word highlight", () => {
       </I18nProvider>,
     );
     expect(await screen.findByText(STORY.sentences[0]!.text)).toBeInTheDocument();
-    expect(takes).toEqual([1]);
+    // The subscription is a passive effect: it can run just after the sentence's first paint on a loaded runner.
+    await waitFor(() => expect(takes).toEqual([1]));
     expect(screen.queryByTestId("story-words")).toBeNull();
     act(() => {
       send?.({ word_index: 0, start_ms: 0, end_ms: 300 });
