@@ -8615,7 +8615,7 @@ def _item_word(w: str, item: ItemTerms) -> bool:
     urine question "gözyaşı gelmiyor" names nothing of the item."""
     if _own_item_word(w, item) or w.startswith(_DISTRESS_STEMS) or _vowel_dropped_label_word(w, item):
         return True
-    if len(w) >= 4 and any(len(q) >= 4 and q[:4] == w[:4] for q in _question_words(item)):
+    if len(w) >= 4 and any(q == w or (len(q) >= 5 and q[:5] == w[:5]) for q in _question_words(item)):
         return True  # the question's own words ("ağzı çok kuru mu" to "Sıvı kaybı belirtileri")
     stems = [st for cue, _ in _flag_cues(item) for st in cue]
     stems += [st for cue in YES_CUES.get(item.item_id, ()) for st in cue]
@@ -8634,7 +8634,7 @@ def _foreign_negation(item: ItemTerms, text: str, got: Understanding) -> Underst
     if not _red_reading_item(item) or got.intent is not None or [u.value for u in got.candidates] != ["no"]:
         return got
     toks = [t for t in tokens(text) if t not in ("?", ",", ".", ";", "!")]
-    if not toks or re.search(r"\d", text) or has_kin(toks):
+    if not toks or re.search(r"\d", text):
         return got
     labels = list(item.labels)
     negs = {k for k, w in enumerate(toks) if _is_negation(w, labels)}
@@ -8665,8 +8665,22 @@ def _foreign_negation(item: ItemTerms, text: str, got: Understanding) -> Underst
         return got
     if any(_in_answer_slot(cl) for cl in _clause_words(text)):
         return got
-    if not any(w.isascii() and _content_word(w) for k, w in enumerate(toks) if k not in negs):
+
+    def foreign(w: str) -> bool:
+        # a relative ("annem gelmedi") or "işe" is something else too; "oğlum" / "kızım" address the listener
+        return w.isascii() and (_content_word(w) or w == "ise" or bool(KIN.match(w) and w not in _GLUE))
+
+    # each negation with the words before it ("annemde de yok | bende de yok"): one of only frame words
+    # ("bende de yok", "hiç olmadı") is a bare no of the patient's
+    order = sorted(k for k in negs if toks[k] not in ("hic", "hicbir"))  # "hiç" qualifies the negation
+    if not order:
         return got
+    start = 0
+    for n, k in enumerate(order):
+        end = len(toks) if n == len(order) - 1 else k  # the words after the last negation are its own
+        if not any(foreign(w) for j, w in enumerate(toks[start:end], start) if j not in negs):
+            return got
+        start = k + 1
     return Understanding(abstain="symptom_negation")
 
 
