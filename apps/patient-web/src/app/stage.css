@@ -526,6 +526,28 @@ html:has(.stg) {
   animation-delay: calc(var(--i, 0) * var(--stagger) + 80ms);
 }
 /* T.C. number */
+/* The patient's language on the T.C. page: four squircle chips, the chosen one in ink. */
+.sg-langs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-block-end: 1rem;
+}
+.sg-langs button {
+  min-height: 3rem;
+  padding-inline: 1.1rem;
+  border: 1px solid color-mix(in oklab, currentColor 18%, transparent);
+  border-radius: 1.1rem;
+  background: color-mix(in oklab, white 55%, transparent);
+  font: inherit;
+  font-size: 1.05rem;
+  color: inherit;
+}
+.sg-langs button[aria-checked="true"] {
+  background: var(--ink, #1d2a3a);
+  color: white;
+  border-color: transparent;
+}
 .sg-tc {
   display: flex;
   gap: 0.42rem;

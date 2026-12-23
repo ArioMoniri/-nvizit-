@@ -6,7 +6,7 @@ import { tr } from "@/i18n/tr";
 import { AUTONYMS, dirOf, toLang, type Lang } from "@/i18n";
 import { I18nProvider, useI18n } from "@/i18n/context";
 import { api, ApiError, type Api } from "@/lib/api";
-import { CONSENT_SCOPES, type BoothContext, type ConsentScope, type Mode, type Screen, type SessionState } from "@/lib/schemas";
+import { CONSENT_SCOPES, type BoothContext, type ConsentScope, type LanguageInfo, type Mode, type Screen, type SessionState } from "@/lib/schemas";
 import { readConsents } from "@/lib/consents";
 import { introSeen } from "@/lib/intro";
 import { ENDED_PARAM } from "@/lib/ended";
@@ -105,13 +105,7 @@ export function BoothApp() {
   const idle = useIdle(!!booth && !booth.session_id && !!booth.staff, () => void resetBooth(), STAFF_IDLE_MS, IDLE_WARN_MS);
 
   if (pod && podSession) return <SessionRunner booth={podContext(presentation, podSession)} sessionId={podSession} />;
-  if (pod && (booth || error) && !booth?.session_id) {
-    return (
-      <I18nProvider lang="tr">
-        <PodStart presentation={presentation} onStarted={setPodSession} />
-      </I18nProvider>
-    );
-  }
+  if (pod && (booth || error) && !booth?.session_id) return <PodStart presentation={presentation} onStarted={setPodSession} />;
   if (error && presentation) {
     return (
       <I18nProvider lang="tr">
@@ -150,16 +144,29 @@ export function podContext(presentation: Presentation, sessionId: string): Booth
   return { staff: null, session_id: sessionId, features: { research_enabled: presentation.research.enabled, lean_confirm: presentation.readback.lean_confirm }, terms_version: DEFAULT_TERMS_VERSION, departments: [] };
 }
 
-/** The pod's first screens; the session starts once the patient confirms the appointment. */
+/**
+ * The pod's first screens; the session starts once the patient confirms the appointment. The patient picks
+ * their language on the T.C. page (the languages the api offers, Turkish first): from then on the page, the
+ * keypad, the errors and Viva speak it, and the session starts in it.
+ */
 function PodStart({ presentation, onStarted }: { presentation: Presentation; onStarted: (sessionId: string) => void }) {
+  const [lang, setLang] = useState<Lang>("tr");
+  const [languages, setLanguages] = useState<LanguageInfo[]>([]);
+  useEffect(() => {
+    api.languages().then(setLanguages, () => setLanguages([]));
+  }, []);
   return (
-    <StageOnboarding
-      presentation={presentation}
-      onVerified={async (v, restart) => {
-        const r = await api.startFromLookup({ lookup_id: v.lookupId, choice_id: v.appointment.choice_id, language: "tr", mode: "voice", ...(restart ? { on_existing: "restart" as const } : {}) });
-        onStarted(r.session_id);
-      }}
-    />
+    <I18nProvider lang={lang}>
+      <StageOnboarding
+        presentation={presentation}
+        languages={languages}
+        onLanguage={(code) => setLang(toLang(code))}
+        onVerified={async (v, restart) => {
+          const r = await api.startFromLookup({ lookup_id: v.lookupId, choice_id: v.appointment.choice_id, language: lang, mode: "voice", ...(restart ? { on_existing: "restart" as const } : {}) });
+          onStarted(r.session_id);
+        }}
+      />
+    </I18nProvider>
   );
 }
 

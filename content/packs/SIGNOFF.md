@@ -546,6 +546,14 @@ Turkish words and their hashes are unchanged; the packs' translation pins (`sour
 - `content/overlays/open_prompts_tr.yaml` `translations.approved_sha256` (the words of 144 and 147):
   `98c6165efdece74183c9345606d94d9d19cc9e561d76a32436d2bdb600b954ba`.
 
+## Booth Arabic UI strings in the formal plural — owner decision 157 (2026-12-22)
+
+The booth's Arabic patient strings (`apps/patient-web/src/i18n/ar.ts`) address the patient in the formal plural
+("يمكنكم", "لا تقلقوا", "معلوماتكم") instead of the singular, on the AI-draft basis of decision 144
+(`review: ai_draft_native_review_pending`); meanings unchanged. The patient's own words (the voice word lists,
+the first-person buttons and attestations) stay as a patient says them. A unit test fails on a singular
+second-person marker in those strings.
+
 ## Pending re-signoff
 
 None.
@@ -2043,7 +2051,7 @@ with the specific condition names to tap and "Bilmiyorum" (keeps the vague condi
 
 - Turkish: "Hangisi? Bilmiyorsanız da olur."
 - English: "Which one? It's fine if you don't know."
-- Arabic: "أيّها؟ لا بأس إن كنت لا تعرف."
+- Arabic: "أيّها؟ لا بأس إن كنتم لا تعرفون." (formal plural, owner decision 157; before: "أيّها؟ لا بأس إن كنت لا تعرف.")
 - Russian: "Какое именно? Ничего страшного, если не знаете."
 
 The translations were drafted by an AI and signed off by Vivax Teknoloji on 2026-12-13 on the clinical owner's
