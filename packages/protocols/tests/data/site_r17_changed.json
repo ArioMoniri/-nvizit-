@@ -33,5 +33,6 @@
  "noroloji/vision_change tansiyon hapı mı?": "a question put back to the staff (on-site r17): the side line, never an answer",
  "noroloji/vision_change tansiyonum yüksek mi": "a question put back to the staff (on-site r17): the side line, never an answer",
  "noroloji/vision_change çişi az mı acaba?": "a question put back to the staff (on-site r17): the side line, never an answer",
- "noroloji/vision_change Şikâyetiniz başladığından beri nasıl seyretti?": "a question put back to the staff (on-site r17): the side line, never an answer"
+ "noroloji/vision_change Şikâyetiniz başladığından beri nasıl seyretti?": "a question put back to the staff (on-site r17): the side line, never an answer",
+ "goz_hastaliklari/painful_red_eye_vision termometreyle bakmadık ama sıcak": "kit 3e (verifier probe): \"bakmadık\" (did not look) to a red flag is a checked unknown, never a no"
 }

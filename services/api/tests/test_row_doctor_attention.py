@@ -271,3 +271,72 @@ async def test_the_all_no_visit_has_no_attention_line(pod_factory) -> None:
     assert code == "done" and sid is not None, code
     row = await pod.row(one.person.tc)
     assert _d_lines(extras(row)) == [] and 'data-block="doctor_attention"' not in row["html"]
+
+
+def test_a_red_row_carries_a_told_in_red_line_with_the_signed_unconfirmed_mark() -> None:
+    """MED-DIRECTOR (2026-12-23): a RED visit stops before the told facts are confirmed, so a ``told_in_red``
+    line that holds only with a told value is in the red row as the staff view writes it, "(doğrulanmadı:
+    <signed labels>)". A non-red row never reads a told value."""
+    pack = REGISTRY.pack("ortopedi")
+    # Red by r_anticoag_head_strike; the head strike is the injury, the hip confirmed, the weight told.
+    values = {"on_blood_thinner": "yes", "fall_head_strike": "yes", "pain_location": "hip"}
+    told = {"cannot_bear_weight": "hic"}
+    assert previsit.red_sources(pack, values, WRITTEN_AT)
+    lines = {x["rule_id"]: x for x in previsit.row_staff_lines(pack, values, told, red=True)}
+    hip = lines["d_fall_hip_no_weight"]
+    label = pack.items["cannot_bear_weight"].label_tr
+    assert hip["text_tr"] == f"{HIP} (doğrulanmadı: {label})", hip
+    assert hip["text_tr"] in staff_lines_tr(pack, values, told, red=True)  # as the staff view
+    assert "cannot_bear_weight" in hip["item_ids"], hip
+    assert lines["d_anticoag_head_strike"]["text_tr"] == ANTICOAG
+    # Not red: a told value never completes a line.
+    plain = {"fall_head_strike": "yes", "pain_location": "hip"}
+    assert "d_fall_hip_no_weight" not in [
+        x.get("rule_id") for x in previsit.row_staff_lines(pack, plain, told)
+    ]
+    # A told "no" or "unknown" never adds a line, even in red.
+    for nope in ("no", "unknown"):
+        got = previsit.row_staff_lines(pack, values, {"cannot_bear_weight": nope}, red=True)
+        assert "d_fall_hip_no_weight" not in [x.get("rule_id") for x in got], got
+
+
+@pytest.mark.parametrize("status", ["unknown", "skipped", "not_asked", "told_unconfirmed"])
+def test_a_red_flag_that_ends_without_an_answer_writes_its_signed_unanswered_line(status: str) -> None:
+    """Decision 145, P0 from the pod evaluation (#271): a bleeding-only kadın doğum visit whose red flag
+    ``preg_vaginal_bleeding`` ends without a confirmed answer (a reading held back, "Bilmiyorum", skipped, or
+    the visit cut) is non-red with the signed "Yanıtlanmadı" line in the row, once."""
+    pack = REGISTRY.pack("kadin_dogum")
+    item = "preg_vaginal_bleeding"
+    label = pack.items[item].label_tr
+    values = {item: "unknown"} if status == "unknown" else {}
+    rows = [{"item_id": item, "label_tr": label, "status": status}]
+    if status == "told_unconfirmed":
+        rows[0]["value_tr"] = "Evet"
+    build = type("B", (), {"content": {EXTRAS_KEY: {}}})()
+    found = previsit.content(
+        build,
+        pack=pack,
+        language="tr",
+        written_at=WRITTEN_AT,
+        rows=rows,
+        red=previsit.red_sources(pack, values, WRITTEN_AT),
+        staff_lines=previsit.row_staff_lines(pack, values, rows=rows),
+    )[EXTRAS_KEY]
+    want = f"Yanıtlanmadı: {label} (bilinmiyor)"
+    assert [x["text_tr"] for x in found["staff_lines"]] == [want], found["staff_lines"]
+    assert found["staff_lines"][0]["item_ids"] == [item]
+    assert found["red"]["value"] is False and found["clinicalSeverity"] == "non_red"
+
+
+def test_every_red_flag_of_every_pack_left_open_is_named_once() -> None:
+    """The same net for every red flag of every pack, those no signed rule names included (the signed
+    ``y_red_flag_unknown`` note); a question that is no red flag is never named; nothing turns red."""
+    for dept in DEPARTMENTS:
+        pack = REGISTRY.pack(dept)
+        flags = [i for i, it in pack.items.items() if it.red_flag]
+        rows = [{"item_id": i, "label_tr": pack.items[i].label_tr, "status": "skipped"} for i in pack.items]
+        lines = previsit.row_staff_lines(pack, {}, rows=rows)
+        named = [i for x in lines for i in x["item_ids"]]
+        assert sorted(named) == sorted(flags) and len(named) == len(set(named)), (dept, lines)
+        assert all(x["text_tr"].startswith(("Yanıtlanmadı: ", "Kafa içi basınç")) for x in lines), lines
+        assert not previsit.red_sources(pack, {}, WRITTEN_AT)
