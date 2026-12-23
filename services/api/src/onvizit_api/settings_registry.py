@@ -961,6 +961,28 @@ _SPECS = (
         API,
         {"type": "integer", "minimum": 1, "maximum": 1000, "default": 60},
     ),
+    # Site N6 follow-up: a busy polyclinic kiosk at 08:30 may need more than 60 an hour. Per kiosk (its
+    # address ``addr:<ip>`` or its enrolled device ``device:<id>``), the two limits above, raised or lowered;
+    # a kiosk not named keeps them. The limit stays on: 1 is the floor of each.
+    _spec(
+        "lookup.kiosk_limits",
+        "object",
+        "kiosk (`addr:<ip>` or `device:<id>`) → `{per_min: 1–60, per_hour: 1–1000}`, either or both; "
+        "≤ 64 kiosks",
+        "Settings › Limits",
+        "live",
+        API,
+        {
+            "type": "object",
+            "additionalProperties": {
+                "type": "object",
+                "additionalProperties": {"type": "integer", "minimum": 1, "maximum": 1000},
+                "maxProperties": 2,
+            },
+            "maxProperties": 64,
+            "default": {},
+        },
+    ),
     _spec(
         "lookup.rate_global_per_min",
         "integer",
@@ -1653,6 +1675,12 @@ def _broken_rules(v: Mapping[str, Any]) -> list[str]:
         ):
             broken.append(key)
     broken += _appointment_shape(v)
+    from onvizit_api.booth_lookup import validate_kiosk_limits
+
+    try:
+        validate_kiosk_limits(v["lookup.kiosk_limits"])
+    except ValueError:
+        broken.append("lookup.kiosk_limits")
     for key in ("host.intro_lines", "colleague.handover_line", "colleague.return_line"):
         lines = v[key] if isinstance(v[key], list) else [v[key]]
         if any(_PLACEHOLDER.search(line.replace(COLLEAGUE_PLACEHOLDER, "")) for line in lines):

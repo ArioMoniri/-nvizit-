@@ -14,6 +14,7 @@ from __future__ import annotations
 import datetime as dt
 import json
 import math
+import re
 import uuid
 from collections import deque
 from collections.abc import Callable, Mapping
@@ -94,13 +95,56 @@ class LookupLimits:
     global_per_min: int
 
 
-def lookup_limits(settings: Any) -> LookupLimits:
-    """The limits as they are set now; read on every lookup, so a changed setting applies at once."""
+#: Panel key -> start setting of each limit.
+LIMIT_KEYS = {
+    "lookup.ticket_ttl_s": "lookup_ticket_ttl_s",
+    "lookup.rate_per_kiosk_per_min": "lookup_rate_per_kiosk_per_min",
+    "lookup.rate_per_kiosk_per_hour": "lookup_rate_per_kiosk_per_hour",
+    "lookup.rate_global_per_min": "lookup_rate_global_per_min",
+}
+KIOSK_LIMITS_KEY = "lookup.kiosk_limits"
+#: What a kiosk is counted by (``deps.kiosk_id``): its enrolled device, else its source address.
+_KIOSK = re.compile(r"^(addr|device):[A-Za-z0-9.:_%\[\]-]{1,80}$")
+#: The bounds of a kiosk's own limits: the same as the limits for every kiosk.
+KIOSK_BOUNDS = {"per_min": (1, 60), "per_hour": (1, 1000)}
+
+
+def validate_kiosk_limits(value: Any) -> dict[str, dict[str, int]]:
+    """``lookup.kiosk_limits``: kiosk (``addr:<ip>`` or ``device:<id>``) -> ``{per_min, per_hour}`` (either
+    or both, each within the bounds of the limit for every kiosk). ValueError otherwise."""
+    if not isinstance(value, dict) or len(value) > 64:
+        raise ValueError("lookup.kiosk_limits: an object of at most 64 kiosks")
+    for kiosk, limits in value.items():
+        if not isinstance(kiosk, str) or not _KIOSK.match(kiosk):
+            raise ValueError("lookup.kiosk_limits: a kiosk is addr:<address> or device:<id>")
+        if not isinstance(limits, dict) or not limits or set(limits) - set(KIOSK_BOUNDS):
+            raise ValueError("lookup.kiosk_limits: per_min and/or per_hour for each kiosk")
+        for name, n in limits.items():
+            low, high = KIOSK_BOUNDS[name]
+            if type(n) is not int or not low <= n <= high:
+                raise ValueError(f"lookup.kiosk_limits: {name} is {low}-{high}")
+    return value
+
+
+def lookup_limits(
+    settings: Any, snap: settings_store.Snapshot | None = None, kiosk: str | None = None
+) -> LookupLimits:
+    """The limits as they are set now, read on every lookup so a change applies at once: a key set in the
+    admin panel wins over the start setting, and a kiosk named in ``lookup.kiosk_limits`` has its own
+    per-minute and per-hour limit (the others keep the limit for every kiosk). The limit is never off."""
+    values = {attr: getattr(settings, attr) for attr in LIMIT_KEYS.values()}
+    if snap is not None:
+        values |= {attr: snap.values[key] for key, attr in LIMIT_KEYS.items() if key in snap.changed}
+    own: Mapping[str, int] = {}
+    if snap is not None and kiosk is not None:
+        table = snap.values.get(KIOSK_LIMITS_KEY) or {}
+        found = table.get(kiosk) if isinstance(table, dict) else None
+        own = found if isinstance(found, dict) else {}
     return LookupLimits(
-        ticket_ttl_s=settings.lookup_ticket_ttl_s,
-        per_kiosk_per_min=settings.lookup_rate_per_kiosk_per_min,
-        per_kiosk_per_hour=settings.lookup_rate_per_kiosk_per_hour,
-        global_per_min=settings.lookup_rate_global_per_min,
+        ticket_ttl_s=values["lookup_ticket_ttl_s"],
+        per_kiosk_per_min=int(own.get("per_min", values["lookup_rate_per_kiosk_per_min"])),
+        per_kiosk_per_hour=int(own.get("per_hour", values["lookup_rate_per_kiosk_per_hour"])),
+        global_per_min=values["lookup_rate_global_per_min"],
     )
 
 
@@ -219,7 +263,9 @@ class LookupService:
 
     async def lookup(self, kiosk: str, number: str) -> dict[str, Any]:
         """The body of ``200``; raises the ``SafeError`` of section 5.3 otherwise."""
-        limits = lookup_limits(self.settings)
+        async with self.sessionmaker() as db:
+            snap = await settings_store.snapshot(db)
+        limits = lookup_limits(self.settings, snap, kiosk)
         now = self.now()
         wait = self.limiter.acquire(kiosk, now.timestamp(), limits)
         if wait is not None:
