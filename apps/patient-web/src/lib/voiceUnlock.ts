@@ -57,6 +57,11 @@ export function voicePlayer(): HTMLAudioElement | null {
   return element;
 }
 
+/** Whether a play of the voice element has been allowed on this page. */
+export function voiceUnlocked(): boolean {
+  return unlocked;
+}
+
 /** A play of the voice element was allowed: no unlock is needed any more. */
 export function markUnlocked(): void {
   unlocked = true;
@@ -90,8 +95,8 @@ function onTouch(): void {
   if (unlocked) return;
   const a = voicePlayer();
   const src = silent();
-  // Never over a line: only an element that is quiet and holds no line of its own.
-  if (!a || !src || !a.paused || (a.currentSrc && !a.ended && !isUnlockSound(a))) return;
+  // Never over a line that is playing (a line the browser refused waits in `waiting`, handled above).
+  if (!a || !src || !a.paused) return;
   a.src = src;
   try {
     const p = a.play() as Promise<void> | undefined;

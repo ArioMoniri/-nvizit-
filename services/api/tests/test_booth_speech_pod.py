@@ -29,7 +29,7 @@ pytestmark = pytest.mark.integration
 REPO = Path(__file__).resolve().parents[3]
 CLIENT = REPO / "apps" / "patient-web" / "src" / "lib" / "api.ts"
 #: Addresses the booth plays that come from the services' answers, not from the client file.
-ANSWERED = [("GET", "/api/v1/clips/{x}")]
+ANSWERED = [("GET", "/api/v1/clips/{x}"), ("GET", "/api/v1/booth/phrase-clips/{x}")]
 _CALL = re.compile(r"(?:request\(fetcher,|fetcher\(apiUrl\(|wsUrl\()\s*`([^`]+)`")
 _EXPR = re.compile(r"\$\{[^}]+\}")
 _NEXT = re.compile(r"\n    (?:/\*\*|[A-Za-z]+: )")

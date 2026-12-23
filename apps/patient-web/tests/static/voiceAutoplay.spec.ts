@@ -142,3 +142,51 @@ test("no touch at all: the line is tried once more, she never mouths it, a 'Dinl
     report(booth);
   }
 });
+
+/** A 1 s silent WAV, standing in for a stored clip. */
+function wav(seconds = 1): Buffer {
+  const n = Math.round(8000 * seconds);
+  const b = Buffer.alloc(44 + n * 2);
+  b.write("RIFF", 0);
+  b.writeUInt32LE(36 + n * 2, 4);
+  b.write("WAVEfmt ", 8);
+  b.writeUInt32LE(16, 16);
+  b.writeUInt16LE(1, 20);
+  b.writeUInt16LE(1, 22);
+  b.writeUInt32LE(8000, 24);
+  b.writeUInt32LE(16000, 28);
+  b.writeUInt16LE(2, 32);
+  b.writeUInt16LE(16, 34);
+  b.write("data", 36);
+  b.writeUInt32LE(n * 2, 40);
+  return b;
+}
+
+test("the T.C. screen: its signed lines are said from their stored clips by key, after the first touch", async ({ page }) => {
+  test.setTimeout(200_000);
+  // The pod before any session: the T.C. keypad. The pod has the clip of "Randevunuz bulundu." only.
+  await new FixtureApi({ presentation: {} }).install(page);
+  const asked: string[] = [];
+  await page.route("**/api/v1/booth/phrase-clips/*", (r) => {
+    const url = new URL(r.request().url());
+    asked.push(`${url.pathname.split("/").pop()}?${url.searchParams.get("language")}`);
+    return url.pathname.endsWith("/found") ? r.fulfill({ status: 200, contentType: "audio/wav", body: wav() }) : r.fulfill({ status: 404, contentType: "application/json", body: '{"error":{"code":"not_found"}}' });
+  });
+  const ONE = { lookup_id: "0193d2c4-7a10-7c3e-9b1a-5f2e8c4d6a0c", expires_at: "2026-12-19T09:40:00+03:00", appointments: [{ choice_id: "c1", display_name: "Deneme Hasta", sex: "F", age_years: 47, department: "Kardiyoloji", doctor: "Dr. Deneme Hekim", date: "2026-12-19", time: "10:30", existing: null }] };
+  await page.route("**/api/v1/booth/lookup", (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(ONE) }));
+  const booth = new GesturelessBooth(page);
+  await booth.install();
+  await page.goto(`${srv.origin}/`);
+  try {
+    await booth.line("Başlamak için T.C. kimlik numaranızı tuşlayın");
+    // Her greeting is asked for by its key (this pod has no clip of it: it stays text only).
+    await booth.until("the greeting's clip asked", () => asked.includes("ask?tr"), 30_000);
+    for (const d of "10000000146") await booth.tap(d);
+    await booth.tap(/^Devam/);
+    await booth.heard("Randevunuz bulundu");
+  } finally {
+    report(booth);
+  }
+  expect(asked).toEqual(["ask?tr", "found?tr"]);
+  expect(booth.log.filter((e) => e.ev === "audio_playing").map((e) => e.src)).toEqual([expect.stringContaining("found")]);
+});
