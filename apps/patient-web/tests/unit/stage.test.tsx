@@ -666,12 +666,17 @@ describe("the first screens: T.C. number and the appointment", () => {
     const go = screen.getByRole("button", { name: tr.stage.onboarding.go });
     expect(go).toBeDisabled();
     await key("1000000014");
-    expect(go).toBeDisabled();
+    // Ten digits: "Devam" says what is missing instead of doing nothing (no lookup is sent).
+    await userEvent.click(go);
+    expect(await screen.findByRole("alert")).toHaveTextContent(tr.boothErrors.tc.short.title);
+    expect(posts(calls, "/booth/lookup")).toEqual([]);
+    // "Numarayı düzelt" brings the keypad back with the ten digits kept.
+    await userEvent.click(screen.getByRole("button", { name: tr.boothErrors.tc.fix }));
     await key("6");
     // The number is shown as dots only, never as digits.
     expect(screen.getByRole("img", { name: /11\/11/ })).toBeInTheDocument();
     expect(document.querySelector(".sg-tc")!.textContent).toBe("");
-    await userEvent.click(go);
+    await userEvent.click(screen.getByRole("button", { name: tr.stage.onboarding.go }));
     await screen.findByText(tr.stage.onboarding.pick);
     expect(posts(calls, "/booth/lookup")).toEqual([{ tc: "10000000146" }]);
     const next = screen.getByRole("button", { name: tr.stage.onboarding.go });
@@ -695,12 +700,21 @@ describe("the first screens: T.C. number and the appointment", () => {
     await userEvent.click(screen.getByRole("button", { name: tr.stage.onboarding.notMine }));
     await screen.findByText(tr.stage.onboarding.ask);
     expect(calls.some((c) => c.method === "POST" && c.url.endsWith(`/booth/lookup/${two.lookup_id}/reject`))).toBe(true);
-    for (const [code, status, text] of [["tc_invalid", 422, tr.stage.onboarding.invalid], ["lookup_no_result", 404, tr.stage.onboarding.notFound], ["lookup_rate_limited", 429, tr.stage.onboarding.busy]] as const) {
+    const e = tr.boothErrors.tc;
+    for (const [code, status, text] of [["tc_invalid", 422, e.checksum.title], ["lookup_no_result", 404, e.notFound.title], ["lookup_rate_limited", 429, e.rateLimited.title]] as const) {
       answer = () => json({ error: { code, message_tr: "x", retryable: false } }, status);
       await key("10000000146");
       await userEvent.click(screen.getByRole("button", { name: tr.stage.onboarding.go }));
-      expect(await screen.findByRole("alert")).toHaveTextContent(text);
-      expect(screen.getByRole("img", { name: /0\/11/ })).toBeInTheDocument();
+      const alert = await screen.findByRole("alert");
+      expect(alert).toHaveTextContent(text);
+      expect(alert).not.toHaveTextContent(code);
+      // The number stays for a correction, masked but for its last two digits.
+      expect(screen.getByRole("img", { name: /11\/11/ })).toBeInTheDocument();
+      // The screen reader is told its last two digits (signed, owner decision 166).
+      expect(screen.getByRole("img", { name: /11\/11/ }).getAttribute("aria-label")).toContain(e.masked("4", "6"));
+      expect(document.querySelector(".sg-tc")!.textContent).toBe("46");
+      await userEvent.click(within(alert).getByRole("button", { name: e.fix }));
+      for (let i = 0; i < 11; i += 1) await userEvent.click(screen.getByRole("button", { name: tr.stage.onboarding.erase }));
     }
   });
 });
