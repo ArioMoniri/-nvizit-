@@ -1,8 +1,20 @@
-# Kit 3f: install note for the hospital pod (draft)
+# Kit 3f and 3f.1: install note for the hospital pod (draft)
 
-**Kit:** `<kit name>` (bundle `<sha>`), built from `claude/kit-hotfix-3b`. **Upgrades:** kit 3c or kit 3e
-on the pod. **Media:** one delta from `media/pack` (719c8915), applied on a pod whose pack is `df07fc0a0a17`
-(kits 3c and 3e). Kit 3f's clip manifest is **`082bddd31a7c`** (`claude/kit-3f` at c9c21f5f, with
+**Kit:** `<kit name>` (bundle `<sha>`), the kit named in the build side's comment on #271: kit 3f (built
+from `claude/kit-3f` at 21:00 UTC) or kit 3f.1 (kit 3f plus the P0 reader fix #463: an absent function,
+such as no urine, no vision or no feeling, is never read as "no" on a red flag). Both have the same clip
+manifest, so this note is the same for both.
+
+| On the pod now | Install | Media step (section 1) |
+|---|---|---|
+| kit 3c or 3e (pack `df07fc0a0a17`) | **kit 3f.1 if it is out**, else kit 3f | the delta below, before the upgrade |
+| kit 3f (pack `082bddd31a7c`) | kit 3f.1 | none: `onvizitctl media status` already shows `082bddd31a7c`, so skip section 1's `apply-delta` |
+
+Rounds (section 6) run on whichever kit is installed. After 3f.1, rerun the red-flag personas with an
+absent function ("idrar yapamıyorum", "göremiyorum", "hissetmiyorum").
+
+**Upgrades:** kit 3c, 3e or 3f on the pod. **Media:** one delta from `media/pack` (719c8915), applied on a pod whose pack is `df07fc0a0a17`
+(kits 3c and 3e). Kit 3f's and 3f.1's clip manifest is **`082bddd31a7c`** (`claude/kit-3f` at c9c21f5f, with
 revision 41). Read the kit's own manifest before anything else, and go on only if it is that one.
 
 ```sh
