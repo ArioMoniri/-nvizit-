@@ -159,7 +159,7 @@ describe("voice P0: her hearing line never loops", () => {
   }, 90_000);
 
   it("a verdict with no final before the patient answers: the next question plays its own clip, never her hearing line in its place", async () => {
-    const q2 = { ...(await stateFixture("question_2")), consents: ["health_data_processing", "voice_recording"], mode: "voice" };
+    const q2: Record<string, unknown> = { ...(await stateFixture("question_2")), consents: ["health_data_processing", "voice_recording"], mode: "voice" };
     (q2.question as Record<string, unknown>).clip_url = "/api/v1/clips/" + "2".repeat(64) + ".mp3";
     const { tts } = await open("question_1", q2);
     act(() => mic.level(0.2));
