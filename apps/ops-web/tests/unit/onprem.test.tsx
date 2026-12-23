@@ -1125,7 +1125,28 @@ describe("TracesScreen (RB-50)", () => {
 describe("ReportsScreen (RB-57)", () => {
   const RID = "0193d2c4-7a10-4c3e-9b1a-5f2e8c4d6a0e";
   const TID = "0193d2c4-7a10-4c3e-9b1a-5f2e8c4d6a0d";
-  const R = { id: RID, trace_id: TID, reported_on: "2026-12-21", category: "pronunciation", department: "dahiliye", item_id: "chest_pain_present", wording_id: "7b8d42d9d4ab357e", clip_id: "a".repeat(64), live: false, speaker: "viva", language: "tr", note: "[AD] ses bozuk", handled_at: null, handled_by: null };
+  const R = { id: RID, trace_id: TID, reported_on: "2026-12-21", reported_at: "2026-12-21T09:41:07Z", screen: "question", app_version: "0.1.0", kit_version: "abcdef0123456789", line_key: "f".repeat(32), category: "pronunciation", department: "dahiliye", item_id: "chest_pain_present", wording_id: "7b8d42d9d4ab357e", clip_id: "a".repeat(64), live: false, speaker: "viva", language: "tr", note: "[AD] ses bozuk", handled_at: null, handled_by: null };
+  const LINE = {
+    line_key: "f".repeat(32),
+    count: 4,
+    open: 3,
+    first_at: "2026-12-20T08:00:00Z",
+    last_at: "2026-12-21T09:41:07Z",
+    categories: { no_sound: 3, pronunciation: 1 },
+    department: "dahiliye",
+    item_id: "chest_pain_present",
+    label: "Göğüs ağrısı",
+    wording_id: "7b8d42d9d4ab357e",
+    clip_id: "a".repeat(64),
+    live: false,
+    language: "tr",
+    speaker: "viva",
+    screens: ["question"],
+    app_versions: ["0.1.0"],
+    kit_versions: ["abcdef0123456789"],
+    notes: [{ at: "2026-12-21T09:41:07Z", category: "no_sound", note: "[AD] hiç ses yok" }],
+    trace_ids: [TID],
+  };
   beforeEach(() => {
     pathname = "/bildirimler/";
   });
@@ -1136,13 +1157,16 @@ describe("ReportsScreen (RB-57)", () => {
   });
 
   it("lists reports with the filters in the address, links the line to the catalogue and marks one handled", async () => {
-    search = "category=pronunciation&clip=clip";
+    search = "view=all&category=pronunciation&clip=clip";
     const calls = renderInShell(<ReportsScreen />, {}, {
       "GET /line-reports?category=pronunciation&clip=clip": json({ items: [R], total: 1, offset: 0, limit: 50, counts: { pronunciation: 1 } }),
       [`POST /line-reports/${RID}/handled`]: json({ ...R, handled_at: "2026-12-21T10:00:00Z", handled_by: "yonetici-a" }),
     });
     const table = await screen.findByRole("table", { name: "Satır bildirimleri" });
-    expect(within(table).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Tarih", "Tür", "Satır", "Konuşan", "Ses", "Not", "Durum"]);
+    expect(within(table).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Zaman", "Tür", "Satır", "Konuşan", "Ses", "Ekran ve sürüm", "Not", "Durum"]);
+    // The full time, the screen and the booth build.
+    expect(within(table).getByText("21 Aralık 2026 12:41")).toBeTruthy();
+    expect(within(table).getByText("question · 0.1.0")).toBeTruthy();
     expect(screen.getByText("[AD] ses bozuk")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Katalogda aç" }).getAttribute("href")).toBe("/sorular/?department=dahiliye&item=chest_pain_present");
     expect(screen.getByRole("link", { name: "İzi aç 0193d2c4" }).getAttribute("href")).toBe(`/izler/?id=${TID}`);
@@ -1151,6 +1175,58 @@ describe("ReportsScreen (RB-57)", () => {
     expect(await screen.findByRole("button", { name: "Yeniden aç" })).toBeTruthy();
     expect(calls.find((c) => c.key === `POST /line-reports/${RID}/handled`)?.body).toEqual({ handled: true });
     expect(screen.getByText("Ele alındı: 2026-12-21")).toBeTruthy();
+  });
+
+  it("lists by line (the default): the count, the reasons, the clip to play, the question in Sorular, the notes", async () => {
+    search = "";
+    const calls = renderInShell(<ReportsScreen />, {}, {
+      "GET /line-reports/lines": json({ items: [LINE], total: 1, offset: 0, limit: 50 }),
+      [`POST /line-reports/lines/${"f".repeat(32)}/handled`]: json({ line_key: "f".repeat(32), changed: 3, count: 4, open: 0 }),
+    });
+    const item = await screen.findByRole("heading", { name: "Göğüs ağrısı" });
+    const card = item.closest("li")!;
+    expect(screen.getByRole("link", { name: "Satırlara göre" }).getAttribute("aria-current")).toBe("page");
+    expect(within(card).getByLabelText("4 bildirim").textContent).toBe("4");
+    expect(card.textContent).toMatch(/3 bekleyen/);
+    expect(within(card).getByText("Ses yok: 3")).toBeTruthy();
+    expect(within(card).getByText("Telaffuz: 1")).toBeTruthy();
+    expect(within(card).getByText("[AD] hiç ses yok")).toBeTruthy();
+    const audio = card.querySelector("audio")!;
+    expect(audio.getAttribute("src")).toContain(`/catalogue/media/file/voice/${"a".repeat(64)}`);
+    expect(audio.getAttribute("aria-label")).toBe("Satırın sesi: Göğüs ağrısı");
+    expect(within(card).getByRole("link", { name: "Katalogda aç" }).getAttribute("href")).toBe("/sorular/?department=dahiliye&item=chest_pain_present");
+    fireEvent.click(within(card).getByRole("button", { name: "Tümü ele alındı" }));
+    expect(await within(card).findByRole("button", { name: "Yeniden aç" })).toBeTruthy();
+    expect(calls.find((c) => c.key === `POST /line-reports/lines/${"f".repeat(32)}/handled`)?.body).toEqual({ handled: true });
+  });
+
+  it("re-renders a line: finds its catalogue text by the clip, shows the quote, starts only on confirm", async () => {
+    search = "view=lines";
+    const detail = {
+      department: "dahiliye",
+      language: "tr",
+      languages: ["tr"],
+      item: { item_id: "chest_pain_present", label: "Göğüs ağrısı", kind: "yes_no", tier: "T0", section: "s", module: null, red_flag: true, options: [] },
+      texts: [
+        { key: "item:chest_pain_present:text", field: "text", part: "", text: "Göğsünüzde ağrı var mı?", voice: { state: "ready", clip_sha256: "b".repeat(64) } },
+        { key: "item:chest_pain_present:help", field: "help", part: "", text: "Yardım", voice: { state: "ready", clip_sha256: "a".repeat(64) } },
+      ],
+      followups: { signed: [], live: { enabled: false, allowed: false, recent: [], records_available: false } },
+    };
+    const quote = { kind: "voice", provider: "cloud", paid: true, item_count: 1, characters: 6, credits: null, cap: null, within_cap: true, confirm_token: "t".repeat(32), expires_at: null };
+    const calls = renderInShell(<ReportsScreen />, {}, {
+      "GET /line-reports/lines": json({ items: [LINE], total: 1, offset: 0, limit: 50 }),
+      "GET /catalogue/departments/dahiliye/questions/chest_pain_present?language=tr": json(detail),
+      "POST /catalogue/media/quote": json(quote),
+      "POST /catalogue/media/regenerate": json({ id: "j1", status: "queued" }),
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Bu satırı yeniden üret" }));
+    expect(await screen.findByRole("alertdialog", { name: "Yenileme onayı" })).toBeTruthy();
+    expect(calls.find((c) => c.key === "POST /catalogue/media/quote")?.body).toEqual({ kind: "voice", department: "dahiliye", language: "tr", keys: ["item:chest_pain_present:help"] });
+    expect(calls.find((c) => c.key === "POST /catalogue/media/regenerate")).toBeUndefined();
+    fireEvent.click(screen.getByRole("button", { name: "Onayla ve başlat" }));
+    expect(await screen.findByText("Yenileme işi başlatıldı. Durumu Sorular sayfasından izleyebilirsiniz.")).toBeTruthy();
+    expect(calls.find((c) => c.key === "POST /catalogue/media/regenerate")?.body).toEqual({ confirm_token: "t".repeat(32) });
   });
 });
 
@@ -1464,6 +1540,22 @@ describe("connections (RB-38)", () => {
     fireEvent.click(within(appt).getByRole("button", { name: "1 çağrı" }));
     expect(within(appt).getByRole("list").textContent).toMatch(/POST \/lookup · 503 · 90 ms/);
     expect(within(table).getByRole("row", { name: /Higgsfield/ }).textContent).toMatch(/Çağrı yok/);
+  });
+
+  it("RB-57: the booth's “Ses yok” reports raise an alert on the speech (TTS) row", async () => {
+    const row = { last_success_at: null, last_error_at: null, last_error_code: null, p50_ms: null, p95_ms: null, calls_1h: 0, calls_24h: 0, error_rate_1h: null, error_rate_24h: null, recent: [] };
+    const booth = { no_sound_1h: 3, no_sound_24h: 5, lines_24h: 2, last_at: "2026-12-21T09:41:07Z", alert: "alarm" };
+    renderInShell(<ConnectionsScreen />, {}, {
+      "GET /eval-runs": json({ lanes: [], runs: [] }),
+      "GET /telemetry/endpoints": json({ inference_reachable: true, booth_reports: booth, endpoints: [{ ...row, service: "inference", endpoint: "tts", state: "up", booth_reports: booth }] }),
+    });
+    const table = await screen.findByRole("table", { name: "Uç noktalar" });
+    const tts = within(table).getByRole("row", { name: /Yazıyı konuşmaya çevirme/ });
+    expect(tts.textContent).toMatch(/Kabin: ses yok \(3\)/);
+    expect(tts.textContent).toMatch(/son 1 saatte 3, son 24 saatte 5 \(2 satır\)/);
+    const alert = screen.getAllByRole("alert").find((a) => a.getAttribute("data-booth-alert"))!;
+    expect(alert.getAttribute("data-booth-alert")).toBe("alarm");
+    expect(within(alert).getByRole("link", { name: "Satır bildirimleri" }).getAttribute("href")).toBe("/bildirimler/?view=lines&category=no_sound");
   });
 
   it("RB-40: shows the last model evaluation of each lane, read-only, with its telemetry", async () => {

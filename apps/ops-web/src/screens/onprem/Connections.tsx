@@ -3,7 +3,8 @@
  * The connection pages of the on-prem admin panel (RB-38):
  * - `SecretsCard` and `ProbeCard` on the Settings page: write-only keys (`/admin/v1/secrets`) and the
  *   "test connection" probe of each endpoint (`/admin/v1/probe/{target}`);
- * - `ConnectionsScreen` ("Bağlantılar"): telemetry of every outbound endpoint (`/admin/v1/telemetry/endpoints`)
+ * - `ConnectionsScreen` ("Bağlantılar"): telemetry of every outbound endpoint (`/admin/v1/telemetry/endpoints`),
+ *   with the booth's "Ses yok" reports raised on the speech (TTS) row (RB-57)
  *   and `ModelEvalCard` ("Model değerlendirmesi"): the last `onvizitctl eval` run of each lane (`/admin/v1/eval-runs`);
  *   `SloCard` ("Hizmet hedefleri"): the lanes' error and latency burn over 1 h and 6 h (`/admin/v1/telemetry/slo`,
  *   the same report as `onvizitctl slo`);
@@ -268,7 +269,12 @@ type EndpointRow = {
   error_rate_24h: number | null;
   recent: Call[];
 };
-type Telemetry = { inference_reachable: boolean; endpoints: EndpointRow[] };
+/** RB-57: the booth's "Ses yok" reports, raised on the speech (TTS) row: `warn` from one in the last hour, `alarm` from three. */
+type BoothReports = { no_sound_1h: number; no_sound_24h: number; lines_24h: number; last_at: string | null; alert: "warn" | "alarm" | null };
+type Telemetry = { inference_reachable: boolean; endpoints: EndpointRow[]; booth_reports?: BoothReports };
+const BOOTH_ALERT: Record<"warn" | "alarm", Status> = { warn: "waiting", alarm: "alarm" };
+const boothLine = (b: BoothReports) =>
+  `Kabinden “Ses yok” bildirimi: son 1 saatte ${fmtNumber(b.no_sound_1h)}, son 24 saatte ${fmtNumber(b.no_sound_24h)} (${fmtNumber(b.lines_24h)} satır)${b.last_at ? `; son ${fmtDateTime(b.last_at)}` : ""}.`;
 
 const STATE: Record<EndpointRow["state"], [Status, string]> = { up: ["ok", "Çalışıyor"], down: ["alarm", "Hata"], unknown: ["neutral", "Çağrı yok"] };
 const pct = (v: number | null) => (v === null ? "—" : `%${fmtNumber(v * 100, { digits: 1 })}`);
@@ -298,6 +304,15 @@ export function ConnectionsScreen() {
                 Yenile
               </Button>
             </div>
+            {load.data.booth_reports?.alert ? (
+              <p className="onp-alert" role="alert" data-booth-alert={load.data.booth_reports.alert}>
+                {boothLine(load.data.booth_reports)} Seslendirme sunucusunu (TTS) denetleyin; satırlar{" "}
+                <a className="onp-link" href="/bildirimler/?view=lines&category=no_sound">
+                  Satır bildirimleri
+                </a>{" "}
+                sayfasında.
+              </p>
+            ) : null}
             {load.data.inference_reachable ? null : (
               <p className="onp-alert" role="alert">
                 Konuşma ve model hizmetine ulaşılamadı; onun uç noktaları gösterilemiyor.
@@ -322,11 +337,20 @@ export function ConnectionsScreen() {
                   {load.data.endpoints.map((e) => {
                     const id = `${e.service}:${e.endpoint}`;
                     const [status, label] = STATE[e.state];
+                    // The speech row also carries the booth's "Ses yok" reports, and their alert.
+                    const booth = e.endpoint === "tts" ? load.data.booth_reports : undefined;
                     return (
                       <tr key={id}>
                         <th scope="row">{ENDPOINT_TR[e.endpoint] ?? e.endpoint}</th>
                         <td>
                           <StatusBadge status={status} label={label} size="sm" />
+                          {booth?.alert ? (
+                            <>
+                              {" "}
+                              <StatusBadge status={BOOTH_ALERT[booth.alert]} label={`Kabin: ses yok (${fmtNumber(booth.no_sound_1h)})`} size="sm" />
+                            </>
+                          ) : null}
+                          {booth && booth.no_sound_24h ? <span className="ops-sub onp-booth-reports">{boothLine(booth)}</span> : null}
                         </td>
                         <td>{when(e.last_success_at)}</td>
                         <td>{e.last_error_code ? `${e.last_error_code} · ${when(e.last_error_at)}` : "—"}</td>

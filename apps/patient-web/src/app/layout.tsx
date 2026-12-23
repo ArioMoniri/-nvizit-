@@ -22,6 +22,8 @@ import "./voice.css";
 // Owner decision 156: the orb logo, its welcome, wipe and halo (own files, after the stage).
 import "@onvizit/ui/brand.css";
 import "@/brand/booth-orb.css";
+// RB-57: the "Sorun bildir" entry and sheet (own file, so the stage layout merges cleanly).
+import "./report.css";
 
 export const metadata: Metadata = {
   title: "Önvizit",

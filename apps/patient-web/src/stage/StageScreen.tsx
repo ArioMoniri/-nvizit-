@@ -11,7 +11,7 @@ import { useStt } from "@/hooks/useStt";
 import { usePublishPresence } from "@/components/presence";
 import { Dialog } from "@/components/Dialog";
 import { DepartmentPicker } from "@/components/DepartmentPicker";
-import { bindLineTiming, setLineItem } from "@/lib/lineTiming";
+import { bindLineTiming, lineShown, setLineItem } from "@/lib/lineTiming";
 import { exampleChips, isStepper, isZeroToTen, replyYesNo, toldConfirm, valueLabel } from "@/chat/answer";
 import { FactsCard } from "@/chat/ChatScreen";
 import { EntryChips } from "@/chat/EntryChips";
@@ -31,6 +31,7 @@ import { Mascot } from "./Mascot";
 import { ReportLine } from "./ReportLine";
 import { MicNotice } from "./MicNotice";
 import { boothErrorSigned } from "./tcErrors";
+import { ReportIssueButton } from "./ReportIssueButton";
 import { HistoryBody, Journey, Sheet, SummaryBody, type Note } from "./Panels";
 import { Notepad } from "./Notepad";
 import { LIFT_RATE, LOWER_RATE, type PadMode } from "./notepad";
@@ -159,6 +160,7 @@ export default function StageScreen({
   /** What she says about how she hears the patient (`hearing.prompts`), spoken over the open question. */
   const [aside, setAside] = useState<{ id: number; text: string } | null>(null);
   const asideSeq = useRef(ASIDE_BASE);
+  const reportEntry = useRef<HTMLButtonElement | null>(null);
   useEffect(() => {
     bindLineTiming(sessionId);
     return () => bindLineTiming(null);
@@ -1184,6 +1186,12 @@ export default function StageScreen({
 
   // ── what is on screen ──
   const line = shown?.line ?? null;
+  // RB-57: the line on screen is the one "Sorun bildir" quotes (said aloud or not).
+  const lineText = line?.text ?? null;
+  const lineClip = line?.clip ?? null;
+  useEffect(() => {
+    if (lineText) lineShown(lineText, lineClip);
+  }, [lineText, lineClip]);
   const count = line ? line.text.split(/\s+/).filter(Boolean).length : 0;
   const speakingNow = step?.kind === "say" && step.line.id === line?.id;
   const lit = line ? (speakingNow ? litWords(count, said.at === stepAt ? said.f : 0) : count) : 0;
@@ -1372,11 +1380,9 @@ export default function StageScreen({
               {micLive && quality ? <i className="sg-qdot sg-qdot--badge" data-q={quality} role="img" aria-label={quality === "good" ? s.hearing.qualityGood : s.hearing.qualityPoor} /> : null}
             </Glass>
           ) : null}
-          {presentation.reports.enabled ? (
-            <Glass lens={lens} className="sg-hist sg-flag">
-              <button type="button" aria-label={s.report.open} aria-haspopup="dialog" onClick={() => setReporting(true)}>
-                <Ico name="flag" />
-              </button>
+          {presentation.reports.enabled && state.screen !== "red" ? (
+            <Glass lens={lens} className="rp-slot">
+              <ReportIssueButton ref={reportEntry} open={reporting} onOpen={() => setReporting(true)} />
             </Glass>
           ) : null}
           </div>
@@ -1450,7 +1456,16 @@ export default function StageScreen({
             {note ? `${note.title}${note.label ? `: ${note.label}` : ""}` : ""}
           </p>
           {children}
-          <ReportLine open={reporting} onClose={() => setReporting(false)} speaker={state.question?.speaker ?? null} />
+          <ReportLine
+            open={reporting}
+            onClose={() => setReporting(false)}
+            // Sent: back to the question (its answer controls); cancelled: back to "Sorun bildir".
+            focusAfter={(how) => (how === "sent" ? dockRef.current?.querySelector<HTMLElement>("button:not([disabled]), input, textarea") : null) ?? reportEntry.current}
+            speaker={state.question?.speaker ?? null}
+            screen={state.screen}
+            itemId={questionId}
+            onReplay={speechAllowed ? (l) => speech.replay({ id: Date.now(), text: l.text, clip: l.clipUrl }) : undefined}
+          />
           <Dialog open={tired} title={t.common.tiredConfirmTitle} onClose={() => setTired(false)}>
             <p className="pw-lead">{t.common.tiredConfirmBody}</p>
             <div className="ov-btnpair">

@@ -124,7 +124,8 @@ async def probe(target: str, request: Request) -> dict[str, Any]:
 @router.get("/telemetry/endpoints")
 async def telemetry(request: Request, response: Response) -> dict[str, Any]:
     """Every outbound endpoint of both services: state, last success and error, p50/p95, error rate and
-    call counts over 1 h and 24 h, and the latest calls (time, route, status, ms; never content)."""
+    call counts over 1 h and 24 h, and the latest calls (time, route, status, ms; never content). The speech
+    (TTS) row also carries the booth's "Ses yok" reports (:func:`admin_runtime.booth_sound_reports`)."""
     await admin_principal(request)
     svc = services(request)
     rows = [{"service": "api"} | s for s in svc.telemetry.report(admin_runtime.API_ENDPOINTS)]
@@ -136,8 +137,13 @@ async def telemetry(request: Request, response: Response) -> dict[str, Any]:
     else:
         empty = admin_runtime.EndpointTelemetry().report(admin_runtime.INFERENCE_ENDPOINTS)
         rows += [{"service": "inference"} | s for s in empty]
+    async with tx(request) as db:
+        booth = await admin_runtime.booth_sound_reports(db)
+    for row in rows:
+        if row.get("endpoint") == "tts":
+            row["booth_reports"] = booth
     _no_store(response)
-    return {"inference_reachable": isinstance(reported, list), "endpoints": rows}
+    return {"inference_reachable": isinstance(reported, list), "endpoints": rows, "booth_reports": booth}
 
 
 @router.get("/telemetry/certificates")
