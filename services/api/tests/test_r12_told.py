@@ -200,13 +200,17 @@ async def test_m1_cholesterol_said_to_the_heart_history_question_is_not_asked_ag
             text="bogrumda sikisma var aylardir, merdiven cikarken geliyi, durunca geciyi",
             done=True,
         )
+        # Kit 3f: the cholesterol question now comes before the heart history (the rules' blocks, #424), so
+        # the history is also said to the question before it (previous surgery), where it can still be told.
+        words = "tansiyon. bi de kolestrol yuksek dedi doktor"
         replies: dict[str, Reply] = {
-            "heart_history": (["hypertension"], "tansiyon. bi de kolestrol yuksek dedi doktor"),
-            "chronic_illness": ("yes", "tansiyon. bi de kolestrol yuksek dedi doktor"),
+            "previous_surgery": ("no", "ameliyat olmadim. " + words),
+            "heart_history": (["hypertension"], words),
+            "chronic_illness": ("yes", words),
         }
         state = await answer_rest(client, sid, state, replies)
         questions = await asked(app, sid)
-        said_at = [q for q in ("heart_history", "chronic_illness") if q in questions]
+        said_at = [q for q in ("previous_surgery", "heart_history", "chronic_illness") if q in questions]
         assert said_at, "a history question is asked"
         assert "high_cholesterol" not in questions[questions.index(said_at[0]) :]
         assert told(state).get("high_cholesterol") == "yes"

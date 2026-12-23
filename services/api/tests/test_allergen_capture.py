@@ -92,9 +92,11 @@ async def test_recall_chips_with_the_allergy_question(make_app, staff_headers, i
 
 async def test_an_exposure_in_another_reply_is_a_told_allergy(make_app, staff_headers, inference):
     async with client_for(make_app()) as client:
-        sid, _ = await to_question(client, staff_headers, inference, "current_medicines")
-        text = "ilaç kullanmıyorum. ama yeni deterjan kullanınca kaşınıyorum"
-        state = await reply(client, sid, "current_medicines", "no", text, "t1")
+        # Kit 3f: the allergy question now comes before the medicines one (the rules' blocks, #424), so the
+        # exposure is said to a question asked before it, where it can still be told.
+        sid, _ = await to_question(client, staff_headers, inference, "severity")
+        text = "5 diyeyim. ama yeni deterjan kullanınca kaşınıyorum"
+        state = await reply(client, sid, "severity", 5, text, "t1")
         told = pending(state)
         assert told["allergies"]["value"] == "yes"
         # told, not answered: it reaches triage only once the patient confirms it (P2)

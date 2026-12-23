@@ -223,6 +223,28 @@ class EngineState(BaseModel):
 _GATES: dict[str, frozenset[str]] = {}
 
 
+_FLAG_MODULE_GATES: dict[str, frozenset[str]] = {}
+
+
+def _flag_module_gates(pack: CompiledPack) -> frozenset[str]:
+    """MED-DIRECTOR (kit 3f.1, #271): the items (any kind) a trigger that opens a red-flag question reads
+    ("Başınızı çarptınız mı?" opens the head-injury flags). Issue #438's deferral of a told item whose
+    module a "no" shut never applies to them: the flags behind them would never be asked."""
+    cached = _FLAG_MODULE_GATES.get(pack.hash)
+    if cached is not None:
+        return cached
+    found: set[str] = set()
+    for trigger in pack.triggers:
+        opened = set(trigger.activate_items) | {
+            i for i, item in pack.items.items() if item.module in trigger.activate_modules
+        }
+        if any(pack.items[i].red_flag for i in opened if i in pack.items):
+            found |= _predicate_items(trigger.when)
+    result = frozenset(i for i in found if i in pack.items)
+    _FLAG_MODULE_GATES[pack.hash] = result
+    return result
+
+
 def red_flag_gates(pack: CompiledPack) -> frozenset[str]:
     """The yes/no items whose "yes" opens a red-flag question (kardiyoloji's chest pain opens the chest-pain
     red flags). One the story told and the patient then denied (site round 5, "Göğsümde sıkışma oluyor ama
@@ -1775,6 +1797,7 @@ class SessionEngine:
         if (
             fact.item_id in self.urgent_items(pack)
             and not pack.items[fact.item_id].red_flag
+            and fact.item_id not in _flag_module_gates(pack)
             and _module_shut_for_good(pack, answers, fact.item_id)
             and not self._red_partner_known(acc, pack, fact.item_id, answers)
         ):
@@ -1783,6 +1806,10 @@ class SessionEngine:
             # haftalık gebesiniz?"). A told item whose module the confirmed answers shut for good is not
             # asked first: it waits for the end check, with the rest of the story (ordering only, P2).
             # A told red flag, or an item that would complete a half-armed RED rule, is still asked first.
+            # MED-DIRECTOR (kit 3f.1, #271): never a trigger input of a red-flag module either, and a RED
+            # rule's partner counts as known when it is derived from a told or answered source: the told
+            # head strike after a "no" to the recent injury is still asked first, so the head-injury flags
+            # are asked and r_anticoag_head_strike fires with the told Coumadin.
             return False
         return fact.item_id in self.urgent_items(pack)
 
@@ -1795,6 +1822,13 @@ class SessionEngine:
         after a "no" to pregnancy is still asked at once (P10)."""
         told = {k: v for k, v in self._told_values(acc).items() if k != item_id}
         known = set(answers) | set(told)
+        # MED-DIRECTOR (kit 3f.1): a derived partner is known once a source it is derived from is (the
+        # blood thinner from the told medicine list "Coumadin").
+        known |= {
+            i
+            for i, item in pack.items.items()
+            if i != item_id and any(src in known for src in derived_sources(item))
+        }
         for rule in pack.red_rules:
             reads = set(_predicate_items(rule.when))
             if item_id in reads and (reads - {item_id}) & known:
