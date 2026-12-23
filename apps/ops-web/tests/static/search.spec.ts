@@ -49,7 +49,10 @@ async function signIn(page: Page, username: string, roles: string[], at = "/ayar
   await page.getByRole("button", { name: "Devam" }).click();
   await page.getByLabel("6 haneli kod").fill(totp(secret!));
   // Six digits send the form by themselves (on-site spec D1): no press of "Giriş yap".
+  await expect(page).toHaveURL(`${server.origin}${at}`);
   await expect(page.getByRole("button", { name: /^Ara/ })).toBeVisible();
+  await expect(page.locator("h1").first()).toBeVisible();
+  await page.waitForLoadState("networkidle");
 }
 
 const RECORD = "0b7e4a51-0000-4000-8000-00000000000a";

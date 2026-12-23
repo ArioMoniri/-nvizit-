@@ -1554,6 +1554,11 @@ describe("RecordsScreen", () => {
     expect(pager.getByRole("link", { name: "Önceki sayfa" }).getAttribute("href")).toBe("/kayitlar/?from=2026-12-01&to=2026-12-19&status=filled");
     expect(pager.getByRole("link", { name: "Sonraki sayfa" }).getAttribute("href")).toBe("/kayitlar/?from=2026-12-01&to=2026-12-19&status=filled&offset=50");
     expect((screen.getByRole("combobox", { name: "Aralık" }) as HTMLSelectElement).value).toBe("custom");
+    // Typing a date keeps the page (the value is read before the update runs).
+    fireEvent.change(screen.getByLabelText("Başlangıç"), { target: { value: "2026-12-02" } });
+    fireEvent.change(screen.getByLabelText("Bitiş"), { target: { value: "2026-12-20" } });
+    expect((screen.getByLabelText("Başlangıç") as HTMLInputElement).value).toBe("2026-12-02");
+    expect((screen.getByLabelText("Bitiş") as HTMLInputElement).value).toBe("2026-12-20");
     cleanupAll();
     search = "from=2026-12-01&to=2026-12-19&status=empty";
     renderInShell(<RecordsScreen />, {}, { "GET /previsit?from=2026-12-01&to=2026-12-19&status=empty": json({ ...PREVISIT.list, items: [], total: 0 }) });

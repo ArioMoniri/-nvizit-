@@ -74,7 +74,7 @@ export const TELEMETRY = {
   inference_reachable: true,
   endpoints: [
     { ...row, service: "api", endpoint: "api", state: "up", p50_ms: 38, p95_ms: 240 },
-    { ...row, service: "api", endpoint: "appointments", state: "down", last_error_code: "503", last_error_at: "2026-12-22T08:58:00Z", p50_ms: 120, p95_ms: 640, error_rate_1h: 0.08 },
+    { ...row, service: "api", endpoint: "appointments", state: "down", last_error_code: "503", last_error_at: new Date(Date.now() - 62 * 60_000).toISOString(), p50_ms: 120, p95_ms: 640, error_rate_1h: 0.08 },
     { ...row, service: "api", endpoint: "database", state: "up", p50_ms: 2, p95_ms: 9 },
     { ...row, service: "inference", endpoint: "model", state: "up", p50_ms: 1300, p95_ms: 4100 },
     { ...row, service: "inference", endpoint: "stt", state: "up", p50_ms: 420, p95_ms: 980 },
@@ -193,7 +193,7 @@ export function questionRows(department: string) {
       overlays: n === 4 ? 1 : 0,
       drafts_pending: n % 25 === 1 ? 1 : 0,
       stale_media: stale ? 1 : 0,
-      voice: stale ? "stale" : "ready",
+      voice: stale ? "stale" : n % 11 === 5 ? "missing" : "ready",
       video: n % 7 === 0 ? "lip_sync" : "plate",
       followups: n % 5,
       live_followups: n % 2 === 0,
@@ -212,14 +212,15 @@ export async function catalogueRoutes(page: Page): Promise<string[]> {
       return answer(route, {
         departments: DEPARTMENTS.map(([code, name, questions]) => ({ code, name, questions, drafts_pending: code === "dahiliye" ? 6 : 0, overlays: 0 })),
         languages: ["tr", "en", "ar", "ru"],
-        filters: ["stale_media", "drafts_pending", "no_video"],
+        filters: ["no_voice", "red_flag", "stale_media", "drafts_pending", "no_video"],
       });
     }
     if (path === "media/providers") {
       const cap = { limit: 5000, used: 0, remaining: 5000 };
       return answer(route, {
         reachable: true,
-        voice: { choice: "auto", selected: "cloud", cloud: { connected: true }, on_prem: { configured: true }, cap },
+        // The pod renders voices itself (on-prem): the cloud is off there.
+        voice: { choice: "auto", selected: "on_prem", cloud: { connected: false }, on_prem: { configured: true }, cap },
         video: { choice: "auto", selected: "voice_only", cloud: { connected: false, needs_vendor_details: true }, on_prem: { configured: false }, cap },
       });
     }
@@ -227,7 +228,7 @@ export async function catalogueRoutes(page: Page): Promise<string[]> {
     if (path === "alerts") return answer(route, { counts: { drafts: 2, check_failures: 0, outdated_clips: 1, signed_since_kit: 0, deactivated: 0, unrouted: 0 }, drafts: [], check_failures: [], outdated_clips: [], signed_since_kit: [], deactivated: [], unrouted: [] });
     if (path === "media/missing") return answer(route, { total: 12, credits_per_line: 18.48, credits: 221.76, lines: 12, departments: [{ department: "kardiyoloji", missing: 12 }] });
     if (path === "media/quote") {
-      return answer(route, { kind: "voice", provider: "cloud", paid: true, item_count: 2, characters: 58, credits: null, cap: { limit: 5000, used: 0, remaining: 5000 }, within_cap: true, confirm_token: "onay-kodu-".padEnd(43, "x"), expires_at: "2026-12-22T10:10:00Z" });
+      return answer(route, { kind: "voice", provider: "on_prem", paid: false, item_count: 2, characters: 58, credits: null, cap: { limit: 5000, used: 0, remaining: 5000 }, within_cap: true, confirm_token: "onay-kodu-".padEnd(43, "x"), expires_at: "2026-12-22T10:10:00Z" });
     }
     const m = /^departments\/([a-z_]+)\/questions$/.exec(path);
     if (m) {
@@ -235,7 +236,7 @@ export async function catalogueRoutes(page: Page): Promise<string[]> {
       const q = (url.searchParams.get("q") ?? "").toLocaleLowerCase("tr");
       const searched = q ? all.filter((r) => `${r.item_id} ${r.label} ${r.text}`.toLocaleLowerCase("tr").includes(q)) : all;
       const only = url.searchParams.get("only");
-      const items = searched.filter((r) => (only === "stale_media" ? r.stale_media > 0 : only === "drafts_pending" ? r.drafts_pending > 0 : only === "no_video" ? r.video !== "lip_sync" : true));
+      const items = searched.filter((r) => (only === "stale_media" ? r.stale_media > 0 : only === "drafts_pending" ? r.drafts_pending > 0 : only === "no_video" ? r.video !== "lip_sync" : only === "no_voice" ? r.voice === "missing" : only === "red_flag" ? r.red_flag : true));
       const name = DEPARTMENTS.find((d) => d[0] === m[1])?.[1] ?? m[1]!;
       return answer(route, {
         department: { code: m[1], name, pack_hash: "9f3c1a2b".padEnd(64, "0") },
@@ -243,6 +244,8 @@ export async function catalogueRoutes(page: Page): Promise<string[]> {
         languages: ["tr", "en", "ar", "ru"],
         counts: {
           all: searched.length,
+          no_voice: searched.filter((r) => r.voice === "missing").length,
+          red_flag: searched.filter((r) => r.red_flag).length,
           drafts_pending: searched.filter((r) => r.drafts_pending > 0).length,
           stale_media: searched.filter((r) => r.stale_media > 0).length,
           no_video: searched.filter((r) => r.video !== "lip_sync").length,

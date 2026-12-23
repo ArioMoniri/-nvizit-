@@ -51,9 +51,9 @@ test("shows the console after asking the gateway who is signed in", async ({ pag
   expect(await violations(page)).toEqual([]);
 });
 
-test("every console page is a file that loads under the hash-only policy", async ({ page }) => {
+test("every console page in the pod's export is a file that loads under the hash-only policy", async ({ page }) => {
   await page.addInitScript(CSP_PROBE);
-  for (const path of ["kapasite", "hasta-yuku", "guvenlik", "hatalar", "arastirma", "medlog", "icerik", "sorular", "ses", "modeller", "erisim", "api-ayarlari", "icd"]) {
+  for (const path of ["arastirma", "sorular", "icd"]) {
     // Without the trailing slash, as the sidebar links are written: the file server redirects to the directory.
     await page.goto(`${server.origin}/${path}`);
     await expect(page).toHaveURL(`${server.origin}/${path}/`);
@@ -61,15 +61,20 @@ test("every console page is a file that loads under the hash-only policy", async
     await expect(page.locator("#icerik-ana h1")).toBeVisible();
     expect(await violations(page), path).toEqual([]);
   }
+  // On-site spec A: the cloud console's own screens are not in the pod's export (the server build keeps them).
+  for (const path of ["kapasite", "hasta-yuku", "guvenlik", "hatalar", "medlog", "icerik", "ses", "modeller", "erisim", "api-ayarlari"]) {
+    const answer = await page.goto(`${server.origin}/${path}/`);
+    expect(answer?.status(), path).toBe(404);
+  }
 });
 
 test("without a session the browser goes to the login page and shows nothing of the console", async ({ page }) => {
   signedIn = false;
   await page.addInitScript(CSP_PROBE);
-  await page.goto(`${server.origin}/kapasite/`);
-  await expect(page).toHaveURL(`${server.origin}/giris/?neden=sure&geri=%2Fkapasite%2F`);
+  await page.goto(`${server.origin}/sorular/`);
+  await expect(page).toHaveURL(`${server.origin}/giris/?neden=sure&geri=%2Fsorular%2F`);
   await expect(page.getByRole("alert").filter({ hasText: "Oturumunuz sona erdi" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Güvenlik anahtarıyla giriş yap" })).toHaveAttribute("href", "/bff/auth/login?geri=%2Fkapasite%2F");
+  await expect(page.getByRole("link", { name: "Güvenlik anahtarıyla giriş yap" })).toHaveAttribute("href", "/bff/auth/login?geri=%2Fsorular%2F");
   await expect(page.locator(".ops-sidebar")).toHaveCount(0);
   expect(server.calls.every((c) => c.path === "/bff/session")).toBe(true);
   expect(await violations(page)).toEqual([]);

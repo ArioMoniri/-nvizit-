@@ -64,7 +64,7 @@ test("the dashboard: every series, the time range, a custom range and auto-refre
     await expect(page.getByRole("heading", { level: 2, name: title, exact: true })).toBeVisible();
   }
   const metrics = new Set(seen.filter((s) => s.startsWith("series:")).map((s) => s.slice(7)));
-  expect([...metrics].sort()).toEqual(["answer_next", "completion", "endpoint_health", "errors", "lane_latency", "media_queue", "red", "visits"]);
+  expect([...metrics].sort()).toEqual(["answer_next", "completion", "endpoint_health", "errors", "hearing", "lane_latency", "media_queue", "red", "visits"]);
   await expect(page.getByRole("list", { name: "Özet" })).toContainText("Ziyaret");
   // No yellow or green severity anywhere (owner decision 145): the red count is the only severity shown.
   await expect(page.locator("#icerik-ana")).not.toContainText(/sarı|yeşil/i);
@@ -147,22 +147,14 @@ test("notifications: one bell, one list at the top of the page, never a banner o
   await expect(list).toHaveCount(0);
 });
 
-test("connections: tabs, and the drill-down of an endpoint's calls with filters and a timeline", async ({ page }) => {
+test("connections: below the board, an endpoint's calls with filters and a timeline, and the certificates", async ({ page }) => {
   const seen = await signIn(page);
   await page.goto(`${server.origin}/baglantilar/`);
-  const tabs = page.getByRole("tablist", { name: "Bağlantılar bölümleri" });
-  await expect(tabs.getByRole("tab", { name: "Uç noktalar" })).toHaveAttribute("aria-selected", "true");
-  const table = page.getByRole("table", { name: "Uç noktalar" });
-  await expect(table.getByRole("row", { name: /Önvizit API/ })).toBeVisible();
-  await axe(page);
-  await shot(page, "04-connections");
-  // A row opens its drawer; "Tüm çağrılar" opens the calls tab filtered to it.
-  await table.getByRole("button", { name: "Ayrıntılar: Randevu hizmeti" }).click();
-  await page.getByRole("dialog", { name: "Randevu hizmeti" }).getByRole("button", { name: "Tüm çağrılar" }).click();
-  await expect(tabs.getByRole("tab", { name: "Çağrı ayrıntıları" })).toHaveAttribute("aria-selected", "true");
-  await expect(page).toHaveURL(/sekme=cagrilar&uc=appointments/);
-  const filters = page.getByRole("form", { name: "Çağrı süzgeçleri" });
-  await expect(filters.getByLabel("Uç nokta")).toHaveValue("appointments");
+  // The board (claude/connections-honest) on top; the calls drill-down (#327) and the certificates below it.
+  await expect(page.getByRole("heading", { level: 1, name: "Bağlantılar" })).toBeVisible();
+  const card = page.locator("section", { has: page.getByRole("heading", { name: "Çağrı ayrıntıları" }) });
+  const filters = card.getByRole("form", { name: "Çağrı süzgeçleri" });
+  await filters.getByLabel("Uç nokta").selectOption("appointments");
   await expect.poll(() => seen.some((s) => s.startsWith("calls:") && s.includes("endpoint=appointments"))).toBe(true);
   const calls = page.getByRole("table", { name: "Çağrılar, yeniden eskiye" });
   const row = calls.getByRole("row").filter({ hasText: "POST /api/appointments/lookup" });
@@ -176,14 +168,10 @@ test("connections: tabs, and the drill-down of an endpoint's calls with filters 
   await filters.getByLabel("Yol içinde").fill("/lookup");
   await filters.getByRole("button", { name: "Süz" }).click();
   await expect.poll(() => seen.some((s) => s.includes("route=%2Flookup"))).toBe(true);
-  await expect(page.getByRole("figure").first()).toBeVisible();
+  await expect(card.getByRole("figure").first()).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Uç nokta sertifikaları" })).toBeVisible();
   await axe(page);
   await shot(page, "05-calls", true);
-  // Arrow keys move between tabs.
-  await tabs.getByRole("tab", { name: "Çağrı ayrıntıları" }).focus();
-  await page.keyboard.press("ArrowRight");
-  await expect(tabs.getByRole("tab", { name: "Sertifikalar" })).toHaveAttribute("aria-selected", "true");
-  await expect(tabs.getByRole("tab", { name: "Sertifikalar" })).toBeFocused();
 });
 
 test("the shell from 360 px to 2560 px: a drawer, a rail of icons, the sidebar; nothing scrolls sideways", async ({ page }) => {
@@ -193,7 +181,7 @@ test("the shell from 360 px to 2560 px: a drawer, a rail of icons, the sidebar; 
   await page.setViewportSize({ width: BREAKPOINTS.min, height: 740 });
   await expect(page.locator(".onp-app")).toHaveAttribute("data-shell", "drawer");
   await expect(nav).toBeHidden();
-  const menu = page.getByRole("button", { name: "Menü" });
+  const menu = page.getByRole("button", { name: "Menü", exact: true });
   await menu.click();
   await expect(nav).toBeVisible();
   await expect(nav.getByRole("link").first()).toBeFocused();

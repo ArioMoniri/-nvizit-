@@ -93,86 +93,74 @@ test("sign-in, one-time code, a settings change and sign-out", async ({ page, co
   expect(stored).not.toContain(cookie!.value);
   expect(stored).not.toMatch(/[0-9a-f]{64}/);
 
-  // One group at a time from the left sub-navigation; the first group opens. Settings that apply at a restart
-  // are set apart under their own heading.
-  const groups = page.getByRole("navigation", { name: "Ayar grupları" });
-  await expect(groups.getByRole("link", { name: /^Erişim/ })).toHaveAttribute("aria-current", "true");
-  await expect(page.getByRole("heading", { level: 2, name: "Erişim", exact: true })).toBeVisible();
+  // On-site spec C2: one section at a time from the left sub-menu (three groups); the first section opens.
+  const groups = page.getByRole("navigation", { name: "Ayar bölümleri" });
+  const section = (name: RegExp) => groups.getByRole("link", { name }).click();
+  await expect(groups.getByRole("link", { name: /^Randevu servisi/ })).toHaveAttribute("aria-current", "true");
+  await expect(page.getByRole("heading", { level: 2, name: "Randevu servisi", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { level: 2, name: "Model", exact: true })).toBeHidden();
-  await expect(page.getByRole("heading", { level: 3, name: "Yeniden başlatmada uygulananlar" }).first()).toBeVisible();
-  // A search looks in every group; "changed only" keeps the settings off their default.
-  await page.getByRole("searchbox", { name: "Ayarlarda ara" }).fill("konuşma hızı");
-  await expect(page.locator('form[data-key="voice.rate_default"]')).toBeVisible();
-  await expect(page.locator('form[data-key="access.booth_port"]')).toBeHidden();
-  await page.getByRole("searchbox", { name: "Ayarlarda ara" }).fill("");
-  await page.getByLabel("Yalnızca değiştirilenleri göster").check();
-  await expect(page.getByText("Bu aramaya ya da süzgece uyan ayar yok.")).toBeVisible();
-  await page.getByLabel("Yalnızca değiştirilenleri göster").uncheck();
-  await groups.getByRole("link", { name: /^Yeniden başlatma gerektirenler/ }).click();
-  await expect(page).toHaveURL(/#yeniden-baslatma$/);
-  await expect(page.locator('form[data-key="access.booth_port"]')).toBeVisible();
-  await expect(page.locator('form[data-key="voice.rate_default"]')).toBeHidden();
+  // A search looks in every section; "only changed" keeps the settings off their default.
+  const search = page.getByRole("searchbox", { name: "Ayarlarda ara" });
+  await search.fill("konuşma hızı");
+  await expect(page.locator('[data-key="voice.rate_default"]')).toBeVisible();
+  await expect(page.locator('[data-key="access.booth_port"]')).toBeHidden();
+  await search.fill("");
+  await page.getByLabel("Yalnızca varsayılandan farklı olanlar").check();
+  await expect(page.locator(".onp-row2:not(:has(.onp-chip2--on))")).toHaveCount(0);
+  await page.getByLabel("Yalnızca varsayılandan farklı olanlar").uncheck();
+  // A setting applied at a restart says so, and a read-only one cannot be typed into.
+  await section(/^Erişim/);
+  await expect(page).toHaveURL(/#bolum-erisim$/);
+  const port = page.locator('[data-key="access.booth_port"]');
+  await expect(port).toContainText("yeniden başlatma ister");
+  await expect(port.locator("input")).toBeDisabled();
+  await expect(page.locator('[data-key="voice.rate_default"]')).toBeHidden();
   await axe(page);
-  await groups.getByRole("link", { name: /^Tüm ayarlar/ }).click();
-  await expect(page).toHaveURL(/#tum$/);
-
-  // Every group of the registry is on the page, each field with its bounds and when it applies.
-  for (const group of ["Model", "Ses", "Sunucu ve ekip arkadaşı", "Maskot ve ses efektleri", "Özellikler"]) {
-    await expect(page.getByRole("heading", { level: 2, name: group, exact: true })).toBeVisible();
-  }
-  const rate = page.locator('form[data-key="voice.rate_default"]');
+  // Each field: its label, one help line, its bounds, and the key and default under "Teknik ayrıntı".
+  await section(/^Ses ve maskot/);
+  const rate = page.locator('[data-key="voice.rate_default"]');
   await expect(rate).toContainText("Varsayılan konuşma hızı");
-  await expect(rate).toContainText("Sınır: 0,5 ile 2 arasında bir sayı");
-  await expect(rate).toContainText("Uygulanma: Anında");
-  await expect(page.locator('form[data-key="access.booth_port"]')).toContainText("Uygulanma: Yeniden başlatmada");
-  await expect(page.locator('form[data-key="access.booth_port"] input')).toBeDisabled();
+  await expect(rate).toContainText("0,5 ile 2 arasında");
+  await rate.getByText("Teknik ayrıntı").click();
+  await expect(rate.locator(".onp-tech__list")).toContainText("voice.rate_default");
   await axe(page);
-  // The settings page is too long for one full-page capture: the top, and one group.
   await shot(page, "04-settings", false);
-  if (SHOTS) {
-    // The way a reader gets there: the group link, then down to the welcome lines (the top bar must not cover them).
-    await groups.getByRole("link", { name: /^Sunucu ve ekip arkadaşı/ }).click();
-    await page.locator('form[data-key="host.intro_lines"]').evaluate((el) => el.scrollIntoView({ block: "start" }));
-    const bar = await page.locator(".ops-topbar").boundingBox();
-    const first = await page.locator('form[data-key="host.intro_lines"]').boundingBox();
-    expect(first!.y).toBeGreaterThanOrEqual(bar!.y + bar!.height);
-    await shot(page, "04b-settings-host-and-colleague", false);
-    await groups.getByRole("link", { name: /^Tüm ayarlar/ }).click();
-    await page.evaluate(() => window.scrollTo(0, 0));
-  }
 
-  // Out of bounds is caught on the page; nothing is sent.
+  // Out of bounds is caught on the page; nothing is sent. Every change goes through the one save bar.
+  const bar = page.getByRole("region", { name: "Kaydet" });
   const before = server.calls.length;
-  await rate.getByRole("spinbutton").fill("3");
-  await rate.getByRole("button", { name: "Kaydet: Varsayılan konuşma hızı" }).click();
+  await rate.getByRole("textbox").fill("3");
+  await bar.getByRole("button", { name: "Kaydet" }).click();
   await expect(rate.getByRole("alert")).toHaveText("En çok 2 olmalı.");
   expect(server.calls.length).toBe(before);
 
-  await rate.getByRole("spinbutton").fill("1.4");
-  await rate.getByRole("button", { name: "Kaydet: Varsayılan konuşma hızı" }).click();
-  await expect(rate.getByRole("status")).toHaveText("Varsayılan konuşma hızı kaydedildi.");
-  await expect(rate).toContainText("Değiştirildi");
+  await rate.getByRole("textbox").fill("1.4");
+  await expect(bar).toContainText("1 değişiklik kaydedilmedi");
+  await page.keyboard.press("Control+s");
+  await expect(bar.getByRole("status")).toContainText("1 değişiklik kaydedildi");
+  await expect(rate).toContainText("varsayılandan farklı");
   expect(server.settings().values["voice.rate_default"]).toBe(1.4);
   expect(server.settings().version).toBe(1);
   const put = server.calls.find((c) => c.method === "PUT");
   expect(put).toEqual({ method: "PUT", path: "/admin/v1/settings/voice.rate_default", csrf: true });
 
   // A change made in another session meanwhile: the save is refused, the current values arrive, the draft stays.
-  const mode = page.locator('form[data-key="colleague.mode"]');
+  await section(/^Sunucu ve ekip arkadaşı/);
+  const mode = page.locator('[data-key="colleague.mode"]');
   server.changeElsewhere("pen_sound.volume", 0.3);
   await expect(mode.getByRole("combobox")).toHaveValue("voice_only");
-  await expect(mode.getByRole("combobox").locator("option:checked")).toHaveText("Yalnız ses");
   await mode.getByRole("combobox").selectOption("off");
-  await mode.getByRole("button", { name: "Kaydet: Ekip arkadaşı görünümü" }).click();
+  await bar.getByRole("button", { name: "Kaydet" }).click();
   await expect(mode.getByRole("alert")).toContainText("başka bir oturumda değişti");
-  await expect(page.locator('form[data-key="pen_sound.volume"]').getByRole("spinbutton")).toHaveValue("0.3");
   await expect(mode.getByRole("combobox")).toHaveValue("off");
-  await mode.getByRole("button", { name: "Kaydet: Ekip arkadaşı görünümü" }).click();
-  await expect(mode.getByRole("status")).toHaveText("Ekip arkadaşı görünümü kaydedildi.");
+  await section(/^Ses ve maskot/);
+  await expect(page.locator('[data-key="pen_sound.volume"]').getByRole("textbox")).toHaveValue("0.3");
+  await section(/^Sunucu ve ekip arkadaşı/);
+  await bar.getByRole("button", { name: "Kaydet" }).click();
+  await expect(bar.getByRole("status")).toContainText("1 değişiklik kaydedildi");
   expect(server.settings().values["colleague.mode"]).toBe("off");
 
-  // The account menu in the sidebar's footer signs out (owner decision 150).
-  await page.getByRole("button", { name: new RegExp(OPERATOR) }).click();
+  // The user menu at the top right signs out (on-site spec B).
   await page.getByRole("button", { name: /^Kullanıcı menüsü/ }).click();
   await page.getByRole("button", { name: "Çıkış" }).click();
   await expect(page).toHaveURL(`${server.origin}/giris/?neden=cikis`);
@@ -187,8 +175,8 @@ test("sign-in, one-time code, a settings change and sign-out", async ({ page, co
 test("sign-in by keyboard alone: the fields in order, a pasted code in the six boxes, Enter to sign in", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.goto(`${server.origin}/giris/`);
-  await expect(page.getByRole("heading", { level: 1, name: "Giriş" })).toBeFocused();
-  await page.getByLabel("Kullanıcı adı").focus();
+  // On-site spec D1: each step puts the focus in its first empty field.
+  await expect(page.getByLabel("Kullanıcı adı")).toBeFocused();
   await page.keyboard.type(OPERATOR);
   await page.keyboard.press("Tab");
   await expect(page.getByLabel("Şifre", { exact: true })).toBeFocused();
@@ -196,16 +184,14 @@ test("sign-in by keyboard alone: the fields in order, a pasted code in the six b
   await page.keyboard.press("Tab");
   await expect(page.getByRole("button", { name: "Devam" })).toBeFocused();
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("heading", { level: 1, name: "Tek kullanımlık kod" })).toBeFocused();
+  await expect(page.getByRole("heading", { level: 1, name: "Tek kullanımlık kod" })).toBeVisible();
   const code = page.getByLabel("6 haneli kod");
+  await expect(code).toBeFocused();
+  await axe(page);
   const now = totp(secret);
   await page.evaluate((text) => navigator.clipboard.writeText(text), `${now.slice(0, 3)} ${now.slice(3)}`);
-  await code.focus();
+  // A pasted code fills the six boxes and, complete, signs in by itself.
   await page.keyboard.press("ControlOrMeta+V");
-  await expect(code).toHaveValue(now);
-  await expect(page.locator(".ops-otp__cell.is-filled")).toHaveCount(6);
-  await axe(page);
-  await page.keyboard.press("Enter");
   await expect(page).toHaveURL(`${server.origin}/`);
 });
 
@@ -327,15 +313,15 @@ test("an auditor sees what the role covers, read-only, in the chosen language", 
   await page.getByLabel("Username").fill("denetci-b");
   await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
   await page.getByRole("button", { name: "Continue" }).click();
+  // Six digits sign in by themselves (on-site spec D1).
   await page.getByLabel("6-digit code").fill(totp(auditor.secret!));
-  await page.getByRole("button", { name: "Sign in" }).click();
 
-  await expect(page.getByRole("heading", { level: 1, name: "Genel bakış" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Overview" })).toBeVisible();
   await page.getByRole("link", { name: "Settings" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Settings" })).toBeVisible();
-  await expect(page.getByRole("note").filter({ hasText: "cannot change settings" })).toBeVisible();
-  await page.getByRole("navigation", { name: "Setting groups" }).getByRole("link", { name: /^All settings/ }).click();
-  await expect(page.locator('form[data-key="voice.rate_default"]').getByRole("spinbutton")).toBeDisabled();
+  await expect(page.getByRole("note").filter({ hasText: "cannot change the settings" })).toBeVisible();
+  await page.getByRole("navigation", { name: "Settings sections" }).getByRole("link", { name: /^Voice and mascot/ }).click();
+  await expect(page.locator('[data-key="voice.rate_default"]').getByRole("textbox")).toBeDisabled();
   await expect(page.getByRole("button", { name: /^Save/ })).toHaveCount(0);
   await axe(page);
 
@@ -345,14 +331,13 @@ test("an auditor sees what the role covers, read-only, in the chosen language", 
   await expect(page.getByRole("columnheader", { name: "Actions" })).toHaveCount(0);
 
   // A role outside account management does not get the link, and the address alone opens nothing.
-  await page.getByRole("button", { name: /^denetci-b/ }).click(); // the account menu (the table row opens with "Open details: …")
+  await page.getByRole("button", { name: /^User menu: denetci-b/ }).click(); // the user menu at the top right
   await page.getByRole("button", { name: "Sign out" }).click();
   const author = server.addAccount("icerik-a", ["content_author"], { password: PASSWORD });
   await page.getByLabel("Username").fill("icerik-a");
   await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
   await page.getByRole("button", { name: "Continue" }).click();
   await page.getByLabel("6-digit code").fill(totp(author.secret!));
-  await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByRole("link", { name: "Settings" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Accounts" })).toHaveCount(0);
   await page.goto(`${server.origin}/hesaplar/`);
@@ -365,8 +350,9 @@ test("the console's cloud screens are not reachable on the pod", async ({ page }
   await page.goto(`${server.origin}/giris/`);
   await signIn(page);
   await expect(page).toHaveURL(`${server.origin}/`);
+  // On-site spec A: a cloud screen's address is a real 404 on the pod, not a redirect.
   await page.goto(`${server.origin}/kapasite/`);
-  await expect(page).toHaveURL(`${server.origin}/`);
+  await expect(page.getByRole("heading", { level: 1, name: "Bu sayfa yok" })).toBeVisible();
   expect(server.calls.every((c) => c.path.startsWith("/admin/v1/"))).toBe(true);
 });
 
@@ -379,6 +365,12 @@ test("records: a records viewer checks what was written, opens one row and sees 
   // The role opens the records and nothing of the management.
   await expect(page.getByRole("link", { name: "Kayıtlar" })).toHaveAttribute("aria-current", "page");
   await expect(page.getByRole("link", { name: "Hesaplar" })).toHaveCount(0);
+  // The list opens on the last 24 hours (the shared date filter); the made-up visits are a few days older.
+  await expect(page.getByLabel("Aralık")).toHaveValue("24h");
+  await page.getByLabel("Başlangıç").fill("2026-12-01");
+  await page.getByLabel("Bitiş").fill("2026-12-31");
+  await page.getByRole("button", { name: "Uygula", exact: true }).click();
+  await expect(page).toHaveURL(/\/kayitlar\/\?.*from=2026-12-01/);
   const table = page.getByRole("table");
   await expect(table.getByRole("row")).toHaveCount(4);
   await expect(table.getByRole("row", { name: /0b7e4a51/ })).toContainText("*********47 · D. K.");

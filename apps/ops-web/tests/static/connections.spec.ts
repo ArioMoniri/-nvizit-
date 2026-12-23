@@ -104,8 +104,9 @@ async function open(page: Page) {
   await page.getByLabel("Kullanıcı adı").fill(OPERATOR);
   await page.getByLabel("Şifre", { exact: true }).fill(PASSWORD);
   await page.getByRole("button", { name: "Devam" }).click();
+  // Six digits send the form by themselves (on-site spec D1).
   await page.getByLabel("6 haneli kod").fill(totp(secret));
-  await page.getByRole("button", { name: "Giriş yap" }).click();
+  await page.waitForURL((u) => !u.pathname.startsWith("/giris"), { timeout: 20_000 });
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   await page.goto(`${server.origin}/baglantilar/`);
   await expect(page.getByRole("heading", { level: 1, name: "Bağlantılar" })).toBeVisible();

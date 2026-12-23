@@ -4,6 +4,7 @@ import type { BrowserContext, Page, Route } from "@playwright/test";
 import type { LineReport, TestPatient } from "@/lib/adminApi";
 import type { QuestionRow } from "@/lib/catalogue";
 import type { FormService, FormsPage } from "@/lib/forms";
+import { seriesDoc } from "./monitoringStubs";
 
 /**
  * Answers for the admin API routes the panel stand-in (panelServer.ts) does not serve, so every page of the
@@ -219,6 +220,11 @@ export async function serveRouteFixtures(page: Page | BrowserContext, fixtures =
     }
     if (path === "/telemetry/alerts") return json(route, { outages: [{ endpoint: "model", code: "unreachable", since: "2026-12-21T02:56:00Z", for_s: 21600 }] });
     if (path === "/catalogue/media/missing") return json(route, { total: 48, lines: 48, credits_per_line: 0, credits: 0, departments: [] });
+    // İzleme's charts: the made-up series of the monitoring spec (the hearing prompts included).
+    if (path === "/metrics/series") {
+      const doc = seriesDoc(url);
+      if (doc) return json(route, doc);
+    }
     if (path === "/testing") {
       const rows = (n: number, bad: number) => Array.from({ length: n }, (_, i) => ({ name: i < 3 ? ["process.api", "process.inference", "database"][i]! : `interview kabul-${i - 2}`, ok: i >= bad, code: i >= bad ? "ok" : "lookup_failed" }));
       return json(route, {

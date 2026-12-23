@@ -112,11 +112,19 @@ export function VisitFilterBar({ action, from, to, department, departments, red,
       </label>
       <label className="onp-vfilter__field">
         <span>{t("filter.from")}</span>
-        <input className="ov-input" type="date" name="from" value={range.from} onChange={(e) => setRange((r) => ({ ...r, from: e.currentTarget.value }))} />
+        <input className="ov-input" type="date" name="from" value={range.from} onChange={(e) => {
+            // Read now: the event is not there any more when the update runs.
+            const value = e.currentTarget.value;
+            setRange((r) => ({ ...r, from: value }));
+          }} />
       </label>
       <label className="onp-vfilter__field">
         <span>{t("filter.to")}</span>
-        <input className="ov-input" type="date" name="to" value={range.to} onChange={(e) => setRange((r) => ({ ...r, to: e.currentTarget.value }))} />
+        <input className="ov-input" type="date" name="to" value={range.to} onChange={(e) => {
+            // Read now: the event is not there any more when the update runs.
+            const value = e.currentTarget.value;
+            setRange((r) => ({ ...r, to: value }));
+          }} />
       </label>
       {departments ? (
         <label className="onp-vfilter__field">

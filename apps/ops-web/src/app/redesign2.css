@@ -268,3 +268,26 @@
 
 /* The sign-in halo reaches past the card; on a phone it must not widen the page. */
 .ops-login { overflow-x: clip; }
+.onp-testing .ops-table th[scope="row"], .onp-testing .ops-table td { white-space: nowrap; }
+
+/* Bağlantılar: the calls and the certificates below the board. */
+.onp-conn-more { display: grid; gap: 16px; padding-top: 0; }
+
+/* Bağlantılar in dark (the board's own tokens are for white): text at least 4.5:1 on the dark card. */
+[data-theme="dark"] .cx-page {
+  --cx-ink: var(--c-text);
+  --cx-ink-2: var(--c-text-2);
+  --cx-muted: var(--c-text-2);
+  --cx-line: rgba(242, 242, 247, 0.1);
+  --cx-line-2: rgba(242, 242, 247, 0.18);
+  --cx-accent: var(--c-blue-fg);
+  --cx-ok-ink: var(--c-green-fg);
+  --cx-warn-ink: var(--c-orange-fg);
+  --cx-err-ink: var(--c-red-fg);
+}
+
+/* In the phone's drawer the search keeps its words (search.css hides them for a top-bar trigger). */
+@media (max-width: 720px) {
+  .onp-nav__search .gs-trigger__label { display: block; }
+}
+.onp-conn-more > * { min-width: 0; }

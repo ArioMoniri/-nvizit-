@@ -374,7 +374,7 @@ function UserMenu({ username, roleNames, signingOut, onSignOut, onShortcuts }: {
       >
         {/* The name is the visible text (WCAG 2.5.3): the initials are drawn, not text. */}
         <span className="ops-avatar onp-account__initials" aria-hidden="true" data-initials={initials(username)} />
-        <span className="ov-sr-only">{t("app.userMenu", { name: "" }).trim()} </span>
+        <span className="ov-sr-only">{t("app.userMenu", { name: "" }).trim()}</span>{" "}
         <span className="onp-account__who">
           <span className="ops-logout__name">{username}</span>{" "}
           <span className="onp-account__sum">{summary}</span>

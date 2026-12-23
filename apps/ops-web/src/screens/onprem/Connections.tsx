@@ -411,7 +411,7 @@ export function CallsCard({ initialEndpoint }: { initialEndpoint?: string }) {
             {fmtNumber(calls.length)} çağrı gösteriliyor{next ? " (daha fazlası var)" : ""}.
           </p>
           {calls.length ? (
-            <div className="ops-table-wrap">
+            <div className="ops-table-wrap ops-table-scroll" role="region" aria-label="Çağrılar tablosu" tabIndex={0}>
               <table className="ops-table">
                 <caption className="ov-sr-only">Çağrılar, yeniden eskiye</caption>
                 <thead>

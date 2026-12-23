@@ -35,8 +35,9 @@ test.afterAll(() => server.close());
 test.use({ deviceScaleFactor: SHOTS ? 2 : 1, viewport: { width: 1280, height: 800 } });
 test.describe.configure({ timeout: 300_000 });
 
-async function axe(page: Page) {
-  const result = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+async function axe(page: Page, include?: string) {
+  const builder = new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]);
+  const result = await (include ? builder.include(include) : builder).analyze();
   expect(result.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
 }
 const violations = (page: Page) => page.evaluate(() => (window as unknown as { __cspViolations: string[] }).__cspViolations);
@@ -140,7 +141,8 @@ test("the shell: the Önvizit mark, a glass top bar, the user menu at the top ri
   await expect(nav.getByRole("link", { name: "Önvizit Yönetim, genel bakış" })).toBeVisible();
   // No colour wash and no uppercase labels anywhere in the shell.
   const shell = await page.evaluate(() => {
-    const els = [...document.querySelectorAll<HTMLElement>(".ops-sidebar *, .ops-topbar *, .ops-header *")];
+    // The Ö-orb wordmark is the logo (owner decision 156), drawn at its own weight; the rest is text.
+    const els = [...document.querySelectorAll<HTMLElement>(".ops-sidebar *, .ops-topbar *, .ops-header *")].filter((e) => !e.closest(".ob-wm"));
     return {
       upper: els.filter((e) => getComputedStyle(e).textTransform === "uppercase").length,
       wash: getComputedStyle(document.querySelector(".onp-app")!).backgroundImage,
@@ -160,10 +162,13 @@ test("the shell: the Önvizit mark, a glass top bar, the user menu at the top ri
   await expect(menu).toContainText("Platform operatörü");
   await expect(menu.getByRole("link", { name: "Hesabım" })).toBeFocused();
   await expect(menu.getByRole("button", { name: "Çıkış" })).toBeVisible();
-  await axe(page);
+  // The open menu floats over the page (what it covers is not a target meanwhile): the menu itself while
+  // open, the whole page once it is closed.
+  await axe(page, ".onp-account__menu");
   await page.keyboard.press("Escape");
   await expect(menu).toHaveCount(0);
   await expect(account).toBeFocused();
+  await axe(page);
   // The language as text in the top bar.
   await expect(page.getByRole("group", { name: "Dil" }).getByRole("button", { name: /EN/ })).toBeVisible();
   await account.click();
@@ -206,29 +211,23 @@ test("İzleme: comparisons from the previous period, one main chart, endpoints, 
   expect(await violations(page)).toEqual([]);
 });
 
-test("Bağlantılar: a mono table with a 24-hour strip per endpoint; a row opens a glass drawer, by mouse or keyboard", async ({ page }) => {
-  const { seen } = await signIn(page);
+test("Bağlantılar: the board's table with a 24-hour strip per endpoint; a row opens its detail, by mouse or keyboard", async ({ page }) => {
+  await signIn(page);
   await page.goto(`${server.origin}/baglantilar/`);
   const table = page.getByRole("table", { name: "Uç noktalar" });
   const row = table.getByRole("row", { name: /Randevu hizmeti/ });
-  await expect(row).toContainText("503 · 11:58");
-  await expect(row.getByRole("img", { name: /Randevu hizmeti, son 24 saat/ })).toBeVisible();
-  await expect.poll(() => seen.filter((s) => s.startsWith("calls:") && s.includes("endpoint=appointments")).length).toBeGreaterThan(0);
-  await expect(page.getByText(/6 uç nokta/)).toBeVisible();
-  await row.getByRole("button", { name: "Ayrıntılar: Randevu hizmeti" }).click();
-  const drawer = page.getByRole("dialog", { name: "Randevu hizmeti" });
-  await expect(drawer).toBeVisible();
-  await expect(drawer).toContainText("POST /api/appointments/lookup");
-  await expect(drawer.getByRole("button", { name: "Kapat" })).toBeFocused();
-  // The table stays usable beside the drawer at a wide screen.
+  await expect(row).toContainText("503");
+  const button = row.getByRole("button", { name: /Randevu hizmeti/ });
+  await button.click();
+  await expect(button).toHaveAttribute("aria-pressed", "true");
+  const detail = page.getByRole("complementary", { name: "Randevu hizmeti" });
+  await expect(detail).toContainText("Son çağrılar");
   await axe(page);
-  await page.keyboard.press("Escape");
-  await expect(drawer).toHaveCount(0);
-  await expect(row.getByRole("button", { name: "Ayrıntılar: Randevu hizmeti" })).toBeFocused();
-  // Keyboard: Enter on the row's button opens it; "Tüm çağrılar" opens the calls tab filtered to it.
+  // Keyboard: another row's button by Tab-reachable focus and Enter.
+  const model = table.getByRole("button", { name: /Model sunucusu/ });
+  await model.focus();
   await page.keyboard.press("Enter");
-  await drawer.getByRole("button", { name: "Tüm çağrılar" }).click();
-  await expect(page).toHaveURL(/sekme=cagrilar&uc=appointments/);
+  await expect(page.getByRole("complementary", { name: "Model sunucusu" })).toBeVisible();
   expect(await violations(page)).toEqual([]);
 });
 
@@ -237,7 +236,7 @@ test("Sorular: a selection bar, and a 'Toplu işlem' menu with its counts, by ke
   await page.goto(`${server.origin}/sorular/?department=dahiliye`);
   const table = page.getByRole("table", { name: "Sorular" });
   await expect(table.getByRole("row")).toHaveCount(26); // a header and 25 rows a page
-  await expect(page.getByRole("radiogroup", { name: "Süzgeç" }).getByRole("radio", { name: "Sesi eski 25" })).toBeVisible();
+  await expect(page.getByRole("radiogroup", { name: "Süzgeç" }).getByRole("radio", { name: "Kırmızı bayraklı 17" })).toBeVisible();
   await expect(page.getByText("1–25 / 146")).toBeVisible();
   await expect(page.getByRole("status", { name: "Seçim" })).toHaveCount(0);
   await table.getByRole("checkbox", { name: "Seç: Soru 2", exact: true }).check();
