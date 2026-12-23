@@ -464,3 +464,126 @@ def test_health_reads_the_panel_address_over_the_file_and_skips_http(tree, tmp_p
     report = {"schema": health.SCHEMA_ID, "phase": "commissioning", "status": "warn",
               "generated_at": "2026-12-22T00:00:00Z", "checks": checks}  # fmt: skip
     jsonschema.validate(report, health.schema())
+
+
+def test_ready_gate_waits_on_own_checks_and_reports_the_outside_services(pod) -> None:
+    """N8: in production an endpoint that does not answer is a required failure of the report, and the
+    report fails; the installer's gate still opens, because every check of ours is fine."""
+    cfg = pod(phase="production")  # the example model address: nothing listens there
+    report = health.collect(cfg, database=False, timeout=0.5)
+    checks = by_name(report)
+    assert checks["endpoint.model"] == {**checks["endpoint.model"], "status": "fail", "code": "unreachable"}
+    assert report["status"] == "fail" and health.exit_code(report) == 1
+    gate = health.ready_gate(report)
+    assert gate["ready"] is True and gate["blocked_by"] is None and gate["own_failing"] == []
+    down = {e["name"]: e["code"] for e in gate["external_down"]}
+    assert down["endpoint.model"] == "unreachable" and set(down) <= {
+        "endpoint.model", "endpoint.stt", "endpoint.tts", "endpoint.appointments",
+    }  # fmt: skip
+    blocked = health.ready_gate(report, require_external=True)
+    assert blocked["ready"] is False and blocked["blocked_by"] == "external"
+
+
+def test_ready_gate_shuts_on_any_own_check(pod) -> None:
+    report = health.collect(pod(ready=False, phase="production"), database=False, timeout=0.5)
+    gate = health.ready_gate(report)
+    assert gate["ready"] is False and gate["blocked_by"] == "own"
+    assert {"name": "process.api", "status": "fail", "code": "unreachable"} in gate["own_failing"]
+    assert gate["external_down"], "the outside services are still listed"
+    for own in ("secrets", "database", "database.owner", "keys", "content", "knowledge"):
+        doc = {"checks": [
+            {"name": "process.api", "status": "ok", "code": "ready", "required": True},
+            {"name": own, "status": "fail", "code": "x", "required": True},
+        ]}  # fmt: skip
+        assert health.ready_gate(doc)["blocked_by"] == "own", own
+        doc["checks"][1]["status"] = "warn"
+        assert health.ready_gate(doc)["ready"], f"{own}: a warning does not shut the gate"
+    advisory = {"checks": [
+        {"name": "process.api", "status": "ok", "code": "ready", "required": True},
+        {"name": "clock_offset", "status": "fail", "code": "offset_not_applied", "required": True},
+        {"name": "certificate.model", "status": "fail", "code": "expired", "required": False},
+    ]}  # fmt: skip
+    assert health.ready_gate(advisory)["ready"], "only the checks of our own processes and data gate"
+    assert health.ready_gate({"checks": []})["own_failing"][0]["code"] == "no_process_reported"
+    assert [health.scope(n) for n in ("process.api", "knowledge", "endpoint.tts", "tls")] == [
+        "own", "own", "external", "other",
+    ]  # fmt: skip
+
+
+def _job(cfg, job: str, **doc) -> None:
+    folder = cfg.run_dir / config.JOBS_DIR
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / f"{job}.json").write_text(json.dumps(doc), encoding="utf-8")
+
+
+def test_each_retention_round_s_last_run_is_a_check(pod) -> None:
+    import datetime as dt
+
+    cfg = pod()
+    now = dt.datetime(2026, 12, 23, 12, 0, tzinfo=dt.UTC)
+    # Never ran: a failure, advisory (it never stops the pod from serving patients).
+    checks = {c["name"]: c for c in health.check_jobs(cfg, now)}
+    assert set(checks) == {"retention.research", "retention.traces", "retention.session_clips"}
+    never = ("fail", "never_ran", False)
+    assert all((c["status"], c["code"], c["required"]) == never for c in checks.values())
+    _job(
+        cfg,
+        "traces",
+        scheduled=True,
+        interval_s=3600,
+        last_run_at="2026-12-23T11:30:00Z",
+        last_ok_at="2026-12-23T11:30:00Z",
+        last_outcome="ok",
+        last_counts={"sealed": 1, "deleted": 4},
+    )
+    ok = health.check_job(cfg, "traces", now)
+    assert (ok["status"], ok["code"]) == ("ok", "ran")
+    assert ok["detail"] == {
+        "interval_s": 3600,
+        "outcome": "ok",
+        "last_run_at": "2026-12-23T11:30:00Z",
+        "last_ok_at": "2026-12-23T11:30:00Z",
+        "hours_since": 0.5,
+        "sealed": 1,
+        "deleted": 4,
+    }
+    # Within its period plus the grace hour: still fine; past it: overdue.
+    _job(cfg, "traces", scheduled=True, interval_s=3600, last_ok_at="2026-12-23T10:01:00Z", last_outcome="ok")
+    assert health.check_job(cfg, "traces", now)["code"] == "ran"
+    _job(cfg, "traces", scheduled=True, interval_s=3600, last_ok_at="2026-12-23T09:59:00Z", last_outcome="ok")
+    late = health.check_job(cfg, "traces", now)
+    assert (late["status"], late["code"], late["detail"]["hours_since"]) == ("warn", "overdue", 2.0)
+    # A failed round after a recent good one; a round that never succeeded.
+    _job(
+        cfg,
+        "research",
+        scheduled=True,
+        interval_s=21600,
+        last_ok_at="2026-12-23T08:00:00Z",
+        last_run_at="2026-12-23T11:00:00Z",
+        last_outcome="failed",
+        last_error="OSError",
+    )
+    failed = health.check_job(cfg, "research", now)
+    assert (failed["status"], failed["code"]) == ("warn", "last_round_failed")
+    assert failed["detail"]["error"] == "OSError"
+    _job(cfg, "research", scheduled=True, interval_s=21600, last_outcome="failed", last_error="TimeoutError")
+    assert health.check_job(cfg, "research", now)["code"] == "never_succeeded"
+    # Not run in this configuration; an unreadable record.
+    _job(cfg, "research", scheduled=False, reason="previsit_off")
+    off = health.check_job(cfg, "research", now)
+    assert (off["status"], off["code"]) == ("skipped", "not_scheduled")
+    assert off["detail"] == {"reason": "previsit_off"}
+    (cfg.run_dir / config.JOBS_DIR / "session_clips.json").write_text("{", encoding="utf-8")
+    assert health.check_job(cfg, "session_clips", now)["code"] == "unreadable"
+
+
+def test_the_report_carries_the_retention_checks_and_they_never_fail_the_exit_code(pod) -> None:
+    cfg = pod()
+    report = health.collect(cfg, database=False)
+    jsonschema.validate(report, health.schema())
+    checks = by_name(report)
+    assert checks["retention.traces"]["code"] == "never_ran"
+    assert health.scope("retention.traces") == "other"
+    assert health.exit_code(report) == 0
+    assert "retention.traces" in health.format_text(report)

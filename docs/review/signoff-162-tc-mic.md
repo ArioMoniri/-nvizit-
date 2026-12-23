@@ -74,16 +74,28 @@ lines of each language, as `JSON.stringify` of `[key, text]` pairs in the order 
 
 A changed signed text changes its hash and fails that test: a new wording needs a new decision.
 
-## Not signed: drafts, not shown
+## Signed by owner decision 166: the two lines beyond the list
 
-Two lines of the same block were not on the list the owner signed. They stay drafts and the booth does not
-show them (`BOOTH_ERRORS_UNSIGNED` in `stage/tcErrors.ts`): the no-speech notice does not come up after 15 s of
-listening with no voice (the fault is still logged as `mic_no_speech`), and the screen reader's name of the kept
-number does not carry the last-two-digits sentence (the two digits are still drawn). They wait for a later
-decision.
+Two lines of the same block were not on the list decision 162 signed (the no-speech notice, and the screen
+reader's sentence on the kept number's last two digits). Until they were signed the booth did not show them.
+Owner decision 166 (2026-12-23) signed them as shipped, with one change: the Russian title capitalises the polite
+"Вас" ("Я Вас не слышу"). en/ar/ru on the AI-draft basis of decision 144. The no-speech notice comes up after
+15 s of listening with no voice, with typing offered; the screen reader's name of the kept number ends with the
+last-two-digits sentence. Every line is now in `BOOTH_ERRORS_SIGNED` (`stage/tcErrors.ts`) with its decision; a
+line not there is never shown.
 
 | Key | tr | en | ar | ru |
 | --- | --- | --- | --- | --- |
 | `tc.masked` | Girdiğiniz numaranın son iki hanesi: {a} {b} | The last two digits you entered: {a} {b} | آخر رقمين أدخلتموهما: {a} {b} | Последние две введённые цифры: {a} {b} |
-| `mic.noSpeech.title` | Sesinizi duyamıyorum | I cannot hear you | لا أسمع صوتكم | Я вас не слышу |
+| `mic.noSpeech.title` | Sesinizi duyamıyorum | I cannot hear you | لا أسمع صوتكم | Я Вас не слышу |
 | `mic.noSpeech.body` | Mikrofona yakın konuşun ya da yanıtınızı yazın. | Speak closer to the microphone or type your answer. | تحدَّثوا بالقرب من الميكروفون أو اكتبوا إجابتكم. | Говорите ближе к микрофону или напишите ответ. |
+
+Pinned in `tests/unit/tcErrors.test.tsx` (sha256 of `[["tc.masked", …], ["mic.noSpeech.title", …],
+["mic.noSpeech.body", …]]`, slots as `{a}` / `{b}`):
+
+| Language | sha256 |
+| --- | --- |
+| tr | `cf266ab03941d2b0e52b4025e56c20232d29927a5c58e0403be43b15e7dfe95e` |
+| en | `352e05fd65b0b7a297e74f4f8a97056e6fda56edfb578a71c4208b2e8cacd88e` |
+| ar | `5a5b193edded805eac446f981fe2f710baee930754f9c620adaeede5410533ef` |
+| ru | `414fb6a3812d85f06e15bd3798a66d60c9aee9ae060ed5424883b73c41472f41` |

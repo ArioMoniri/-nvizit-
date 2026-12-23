@@ -530,6 +530,66 @@ def check_disk(cfg: Bootstrap) -> Check:
     return _check("disk", "ok", "enough_space", required=False, free_percent=free)
 
 
+#: The pod's retention rounds (``onvizit_obs.jobruns``): job -> the process that runs it. Each leaves
+#: ``<run>/jobs/<job>.json`` after every round; the ``retention.<job>`` check reads it.
+RETENTION_JOBS = {"research": "api", "traces": "api", "session_clips": "inference"}
+#: How long past its period a round may be late before the check warns.
+JOB_GRACE_S = 3600
+
+
+def _parse_at(value: Any) -> dt.datetime | None:
+    try:
+        return dt.datetime.strptime(str(value), "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=dt.UTC)
+    except ValueError:
+        return None
+
+
+def check_job(cfg: Bootstrap, job: str, now: dt.datetime | None = None) -> Check:
+    """Whether the retention round ``job`` ran within its period plus :data:`JOB_GRACE_S`: ``fail`` when
+    it never ran (or never without an error), ``warn`` when it is overdue or its last round failed.
+    Advisory: a late deletion is the operator's to fix, not a reason to stop serving patients."""
+    name = f"retention.{job}"
+    path = cfg.run_dir / config.JOBS_DIR / f"{job}.json"
+    try:
+        doc = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return _check(name, "fail", "never_ran", required=False, process=RETENTION_JOBS.get(job, ""))
+    except (OSError, ValueError):
+        return _check(name, "warn", "unreadable", required=False)
+    if not isinstance(doc, dict):
+        return _check(name, "warn", "unreadable", required=False)
+    if doc.get("scheduled") is False:
+        reason = str(doc.get("reason", ""))[:64]
+        return _check(name, "skipped", "not_scheduled", required=False, reason=reason)
+    now = now or dt.datetime.now(dt.UTC)
+    interval = int(doc.get("interval_s") or 0)
+    detail: dict[str, Any] = {"interval_s": interval, "outcome": str(doc.get("last_outcome", ""))[:16]}
+    if doc.get("last_run_at"):
+        detail["last_run_at"] = str(doc["last_run_at"])[:20]
+    if doc.get("last_error"):
+        detail["error"] = str(doc["last_error"])[:64]
+    last_ok = _parse_at(doc.get("last_ok_at"))
+    if last_ok is None:
+        return _check(name, "fail", "never_succeeded", required=False, **detail)
+    detail["last_ok_at"] = str(doc["last_ok_at"])[:20]
+    age_s = max(0, int((now - last_ok).total_seconds()))
+    detail["hours_since"] = round(age_s / 3600, 1)
+    counts = doc.get("last_counts")
+    if isinstance(counts, dict):  # what the last round removed: "deleted", "sealed"
+        for key in ("deleted", "sealed"):
+            if isinstance(counts.get(key), int) and not isinstance(counts.get(key), bool):
+                detail[key] = counts[key]
+    if age_s > interval + JOB_GRACE_S:
+        return _check(name, "warn", "overdue", required=False, **detail)
+    if doc.get("last_outcome") == "failed":
+        return _check(name, "warn", "last_round_failed", required=False, **detail)
+    return _check(name, "ok", "ran", required=False, **detail)
+
+
+def check_jobs(cfg: Bootstrap, now: dt.datetime | None = None) -> list[Check]:
+    return [_timed(partial(check_job, cfg, job, now)) for job in RETENTION_JOBS]
+
+
 def _auth_info(cfg: Bootstrap, timeout: float) -> dict[str, Any] | None:
     """``GET /admin/v1/auth/info`` of the running api on its loopback address; None without an answer."""
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
@@ -631,6 +691,7 @@ def collect(cfg: Bootstrap, *, database: bool = True, timeout: float = 3.0) -> d
     checks += check_endpoint_certificates(cfg, panel, timeout)
     checks += [_timed(check_libc), _timed(partial(check_tls, cfg)), _timed(partial(check_disk, cfg))]
     checks.append(_timed(partial(check_clock_offset, cfg, timeout)))
+    checks += check_jobs(cfg)
     return {
         "schema": SCHEMA_ID,
         "phase": cfg.phase,
@@ -642,6 +703,66 @@ def collect(cfg: Bootstrap, *, database: bool = True, timeout: float = 3.0) -> d
 
 def exit_code(report: dict[str, Any]) -> int:
     return 1 if report["status"] == "fail" else 0
+
+
+#: The checks of our own processes and data. The installer's ready gate (``install.sh`` switching to a
+#: release, or back) waits on these alone: every ``process.*`` answers, and none of the others fails.
+OWN_CHECKS = ("secrets", "database", "database.owner", "keys", "content", "knowledge")
+OWN_PREFIXES = ("process.",)
+#: The hospital's services, run by other teams. Reported, never waited on unless asked for.
+EXTERNAL_PREFIXES = ("endpoint.",)
+
+
+def scope(name: str) -> str:
+    """``own``, ``external`` or ``other`` (advisory checks such as ``tls``, ``disk``, ``certificate.*``)."""
+    if name in OWN_CHECKS or name.startswith(OWN_PREFIXES):
+        return "own"
+    if name.startswith(EXTERNAL_PREFIXES):
+        return "external"
+    return "other"
+
+
+def ready_gate(report: dict[str, Any], *, require_external: bool = False) -> dict[str, Any]:
+    """Is the release ready to keep? Our own processes and data only (an outage of the hospital's model,
+    speech or appointment service is the booth's to ride out, not a reason to switch back); with
+    ``require_external`` the endpoints must not fail either. Works on any release's report: it goes by
+    the check names alone.
+
+    ``{"ready": bool, "blocked_by": "own" | "external" | None, "own_failing": [...],
+    "external_down": [...]}``; each entry is ``{"name", "status", "code"}``. ``external_down`` lists every
+    endpoint that is not ``ok``, whether or not it blocks."""
+    checks = [c for c in report.get("checks", []) if isinstance(c, dict) and "name" in c]
+
+    def entry(check: dict[str, Any]) -> dict[str, str]:
+        return {
+            "name": str(check["name"]),
+            "status": str(check.get("status")),
+            "code": str(check.get("code")),
+        }
+
+    processes = [c for c in checks if str(c["name"]).startswith(OWN_PREFIXES)]
+    own_failing = [entry(c) for c in processes if c.get("status") != "ok"]
+    own_failing += [
+        entry(c)
+        for c in checks
+        if c["name"] in OWN_CHECKS and c.get("status") == "fail" and c.get("required", True)
+    ]
+    if not processes:
+        own_failing.insert(0, {"name": "process.*", "status": "fail", "code": "no_process_reported"})
+    external_down = [
+        entry(c) for c in checks if scope(str(c["name"])) == "external" and c.get("status") != "ok"
+    ]
+    blocked_by = None
+    if own_failing:
+        blocked_by = "own"
+    elif require_external and any(e["status"] == "fail" for e in external_down):
+        blocked_by = "external"
+    return {
+        "ready": blocked_by is None,
+        "blocked_by": blocked_by,
+        "own_failing": own_failing,
+        "external_down": external_down,
+    }
 
 
 def format_text(report: dict[str, Any]) -> str:

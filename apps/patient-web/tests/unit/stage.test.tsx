@@ -710,8 +710,8 @@ describe("the first screens: T.C. number and the appointment", () => {
       expect(alert).not.toHaveTextContent(code);
       // The number stays for a correction, masked but for its last two digits.
       expect(screen.getByRole("img", { name: /11\/11/ })).toBeInTheDocument();
-      // Its last-two-digits sentence is a draft (not in owner decision 162): the screen reader is not given it.
-      expect(screen.getByRole("img", { name: /11\/11/ }).getAttribute("aria-label")).not.toContain(e.masked("4", "6"));
+      // The screen reader is told its last two digits (signed, owner decision 166).
+      expect(screen.getByRole("img", { name: /11\/11/ }).getAttribute("aria-label")).toContain(e.masked("4", "6"));
       expect(document.querySelector(".sg-tc")!.textContent).toBe("46");
       await userEvent.click(within(alert).getByRole("button", { name: e.fix }));
       for (let i = 0; i < 11; i += 1) await userEvent.click(screen.getByRole("button", { name: tr.stage.onboarding.erase }));

@@ -9,7 +9,7 @@ import { clearBoothEvents, logBoothEvent, recentBoothEvents } from "@/lib/boothE
 import { closeFault, micFaultOf } from "@/hooks/useStt";
 import { Dialog } from "@/components/Dialog";
 import { GlassButton, GlassNotice, SquircleChip } from "@/stage/GlassUi";
-import { BACK_TO_NUMBER, BOOTH_ERRORS_UNSIGNED, boothErrorSigned, lookupOutcome, maskTc, startOutcome, tcChecksumOk, tcState, type TcOutcome } from "@/stage/tcErrors";
+import { BACK_TO_NUMBER, BOOTH_ERRORS_SIGNED, boothErrorSigned, lookupOutcome, maskTc, startOutcome, tcChecksumOk, tcState, type TcOutcome } from "@/stage/tcErrors";
 
 /** Every outcome of the T.C. entry, the lookup and the session start, as the api and the browser give them. */
 const LOOKUP: [string, unknown, TcOutcome][] = [
@@ -180,8 +180,8 @@ describe("the shared glass + squircle primitives", () => {
 /**
  * Owner decision 162 (2026-12-23, clinician role) signed these lines as drafted: Turkish, and en/ar/ru on the
  * AI-draft basis of decision 144 (docs/review/signoff-162-tc-mic.md). A changed signed text changes its hash
- * here; a new line must be signed (added to the list and the hash) or listed as unsigned, and an unsigned line
- * is never shown.
+ * here; a new line must be signed (added to BOOTH_ERRORS_SIGNED with its decision and pinned here), and a line
+ * that is not signed is never shown. Decision 166 signed the two lines added beyond the list.
  */
 describe("T.C. and microphone lines: signed under owner decision 162 and shown", () => {
   const TC_STATES = ["short", "checksum", "notFound", "rateLimited", "network", "server", "kiosk", "expired", "gone", "department", "elsewhere", "startFailed"] as const;
@@ -213,16 +213,33 @@ describe("T.C. and microphone lines: signed under owner decision 162 and shown",
     expect(hash).toBe(SIGNED_SHA256[lang]);
     for (const [key] of lines) expect(boothErrorSigned(key.split(".").slice(0, 2).join("."))).toBe(true);
   });
-  it.each(LANGS)("%s: every boothErrors line is either signed or listed as an unsigned draft", (lang) => {
+  it.each(LANGS)("%s: every boothErrors line is signed (decision 162 or 166), none left as a draft", (lang) => {
     const e = DICTS[lang].boothErrors;
     const keys = [...Object.keys(e.tc).map((k) => `tc.${k}`), ...Object.keys(e.mic).map((k) => `mic.${k}`)].sort();
-    const signedKeys = new Set(signed(lang).map(([k]) => k.split(".").slice(0, 2).join(".")));
-    expect(keys).toEqual([...new Set([...signedKeys, ...BOOTH_ERRORS_UNSIGNED])].sort());
+    expect(keys).toEqual(Object.keys(BOOTH_ERRORS_SIGNED).sort());
+    const signed162 = new Set(signed(lang).map(([k]) => k.split(".").slice(0, 2).join(".")));
+    for (const k of keys) expect(BOOTH_ERRORS_SIGNED[k]).toBe(signed162.has(k) ? 162 : 166);
   });
-  it("an unsigned line is refused: the drafts not on decision 162's list are never shown", () => {
-    expect([...BOOTH_ERRORS_UNSIGNED]).toEqual(["tc.masked", "mic.noSpeech"]);
-    for (const k of BOOTH_ERRORS_UNSIGNED) expect(boothErrorSigned(k)).toBe(false);
+  const SIGNED_166_SHA256: Record<(typeof LANGS)[number], string> = {
+    tr: "cf266ab03941d2b0e52b4025e56c20232d29927a5c58e0403be43b15e7dfe95e",
+    en: "352e05fd65b0b7a297e74f4f8a97056e6fda56edfb578a71c4208b2e8cacd88e",
+    ar: "5a5b193edded805eac446f981fe2f710baee930754f9c620adaeede5410533ef",
+    ru: "414fb6a3812d85f06e15bd3798a66d60c9aee9ae060ed5424883b73c41472f41",
+  };
+  it.each(LANGS)("%s: the no-speech notice and the last-two-digits sentence are the texts decision 166 signed", (lang) => {
+    const e = DICTS[lang].boothErrors;
+    const lines = [
+      ["tc.masked", e.tc.masked("{a}", "{b}")],
+      ["mic.noSpeech.title", e.mic.noSpeech.title],
+      ["mic.noSpeech.body", e.mic.noSpeech.body],
+    ];
+    expect(createHash("sha256").update(JSON.stringify(lines)).digest("hex")).toBe(SIGNED_166_SHA256[lang]);
+    expect(boothErrorSigned("tc.masked") && boothErrorSigned("mic.noSpeech")).toBe(true);
+  });
+  it("an unsigned line is refused: a line not in the signed registry is never shown", () => {
     expect(boothErrorSigned("tc.notFound")).toBe(true);
-    expect(boothErrorSigned("mic.denied")).toBe(true);
+    expect(boothErrorSigned("mic.noSpeech")).toBe(true);
+    expect(boothErrorSigned("mic.someNewDraft")).toBe(false);
+    expect(boothErrorSigned("tc.toString")).toBe(false);
   });
 });

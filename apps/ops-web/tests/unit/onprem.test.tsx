@@ -1780,4 +1780,26 @@ describe("pod health alerts", () => {
     const { container } = render(<PodHealthSection roles={["platform_operator"]} />);
     await waitFor(() => expect(container.innerHTML).toBe(""));
   });
+  it("lists every retention round's last run, and an overdue one is an alert", async () => {
+    const overdue = { kind: "retention", check: "retention.traces", status: "warn" as const, required: false, code: "overdue", hours_since: 5.5, last_ok_at: "2026-12-22T06:20:00Z" };
+    expect(alertText(overdue)).toBe("Saklama süresi (silme işi) (Konuşma izleri ve satır bildirimleri): gecikti: son hatasız çalışma 5.5 saat önce");
+    expect(alertText({ ...overdue, check: "retention.research", status: "fail", code: "never_ran" })).toBe("Saklama süresi (silme işi) (Araştırma kayıtları): hiç çalışmadı");
+    const doc: PodHealthDoc = {
+      ...DOC,
+      alerts: [overdue],
+      jobs: [
+        { job: "research", status: "ok", code: "ran", hours_since: 1.2, last_ok_at: "2026-12-22T10:40:00Z", interval_s: 21600, deleted: 0 },
+        { job: "session_clips", status: "skipped", code: "not_scheduled", reason: "previsit_off" },
+        { job: "traces", status: "warn", code: "overdue", hours_since: 5.5, last_ok_at: "2026-12-22T06:20:00Z", interval_s: 3600 },
+      ],
+    };
+    api({ "GET /telemetry/pod-health": json(doc) });
+    render(<PodHealthSection roles={["platform_operator"]} />);
+    await screen.findByText("Saklama süresi işleri");
+    const items = screen.getAllByRole("listitem").map((li) => li.textContent);
+    expect(items).toHaveLength(4);
+    expect(items[1]).toBe("Araştırma kayıtları: son hatasız çalışma 1.2 saat önce (2026-12-22T10:40:00Z)");
+    expect(items[2]).toBe("Oturum için üretilen ses klipleri: bu kurulumda çalışmıyor");
+    expect(items[3]).toContain("Konuşma izleri ve satır bildirimleri: gecikti");
+  });
 });

@@ -1219,7 +1219,7 @@ export default function StageScreen({
   const offName = shownBy === "vela" ? (inIntro ? presentation.vela.name : (copy?.p.offscreen_asks ?? t.chat.phrases.offscreen_asks).replace("{name}", presentation.vela.name)) : presentation.colleague.name;
   // The tile over her torso: the patient's words as they are heard, or why they cannot be heard.
   // Why she cannot hear: one state per fault (MicNotice), typing always offered; none while muted or typing.
-  // The no-speech notice is a draft (not in owner decision 162): not shown until signed.
+  // A notice is shown only once its line is signed (the no-speech notice: owner decision 166).
   const micFault = voiceAllowed && !turn.muted && stt.fault && (micLost || (micLive && stt.fault.fault === "no_speech" && boothErrorSigned("mic.noSpeech"))) && dock.kind !== "type" ? stt.fault : null;
   // The distance hint stands in the listening bar where the dock has one, else in this tile (no words yet).
   const barHint = dock.kind === "listen" || dock.kind === "keys";

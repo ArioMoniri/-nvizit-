@@ -314,8 +314,8 @@ export const ru: Dict = {
   /**
    * T.C. entry and lookup outcomes, microphone faults. Signed 2026-12-23 as drafted, clinician role, owner decision
    * 162, on the AI-draft basis of decision 144 ("AI translation, to be reviewed by a native speaker"; review:
-   * ai_draft_native_review_pending), docs/review/signoff-162-tc-mic.md. Not signed:
-   * `tc.masked` and `mic.noSpeech` (drafts, never shown until signed).
+   * ai_draft_native_review_pending), docs/review/signoff-162-tc-mic.md. `tc.masked` and
+   * `mic.noSpeech`, not on that list: signed by owner decision 166 the same day, on the same basis.
    */
   boothErrors: {
     tc: {
@@ -340,7 +340,7 @@ export const ru: Dict = {
       retry: "Повторить",
       clear: "Начать заново",
       again: "Ввести номер заново",
-      // Draft, not signed (not in owner decision 162): never used until signed.
+      // Signed 2026-12-23 as shipped, owner decision 166.
       masked: (a: string, b: string) => `Последние две введённые цифры: ${a} ${b}`,
     },
     mic: {
@@ -349,8 +349,8 @@ export const ru: Dict = {
       busy: { title: "Микрофон занят другим приложением", body: "Попробуйте ещё раз или напишите ответ." },
       consent: { title: "Нет вашего согласия на ответы голосом", body: "Вы можете дать ответ письменно." },
       relay: { title: "Распознавание речи сейчас не работает", body: "Попробуйте ещё раз или напишите ответ." },
-      // Draft, not signed (not in owner decision 162): never shown until signed.
-      noSpeech: { title: "Я вас не слышу", body: "Говорите ближе к микрофону или напишите ответ." },
+      // Signed 2026-12-23, owner decision 166 (the polite "Вас" capitalised).
+      noSpeech: { title: "Я Вас не слышу", body: "Говорите ближе к микрофону или напишите ответ." },
       type: "Написать ответ",
       retry: "Повторить",
     },

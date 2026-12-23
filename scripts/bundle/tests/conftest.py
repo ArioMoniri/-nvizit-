@@ -43,7 +43,13 @@ printf '%s\n' "$*" >>"$FAKE_SYSTEMCTL_LOG"
 ctl="$FAKE_SYSTEMCTL_PREFIX/bin/onvizitctl"
 up() { "$ctl" status >/dev/null 2>&1; }
 out="$FAKE_SYSTEMCTL_PREFIX/var/log/fake-systemd.out"
-start() { up || (setsid nohup "$ctl" run >>"$out" 2>&1 </dev/null &); }
+# FAKE_SYSTEMCTL_DEAD_RELEASE=<version>: while `current` is that release, a start starts nothing (a release
+# whose own processes never become ready, for the installer's switch back).
+dead() {
+  [ -n "${FAKE_SYSTEMCTL_DEAD_RELEASE:-}" ] &&
+    [ "$(basename "$(readlink "$FAKE_SYSTEMCTL_PREFIX/current")")" = "$FAKE_SYSTEMCTL_DEAD_RELEASE" ]
+}
+start() { dead || up || (setsid nohup "$ctl" run >>"$out" 2>&1 </dev/null &); }
 stop() {
   "$ctl" stop >/dev/null 2>&1
   i=0
@@ -91,7 +97,7 @@ def build(out: Path, version: str, *extra: str) -> subprocess.CompletedProcess[s
         env["ONVIZIT_POSTGRES_CACHE"] = str(Path(os.environ["ONVIZIT_TEST_BUNDLE_CACHE"]) / "postgres")
     return subprocess.run(  # noqa: S603
         ["bash", script, "--version", version, "--out", str(out), "--no-clips",  # noqa: S607
-         "--keep-tree", *extra],
+         "--keep-tree", "--no-dep-scan", *extra],
         cwd=REPO, capture_output=True, text=True, timeout=3600, check=False, env=env,
     )  # fmt: skip
 
