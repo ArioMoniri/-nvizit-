@@ -108,7 +108,7 @@ def test_every_table_carries_the_clinician_signoff_of_revision_7(tables):
         revision = 25 if code == "uroloji" else revision
         # revision 39: the goz sudden vision loss cue "gorme kayb" (owner decision 195)
         revision = 39 if code == "goz_hastaliklari" else revision
-        decision = {"decision": "195"} if revision == 39 else {}
+        decision = {"decision": 195} if revision == 39 else {}
         assert table.signoff == {
             **decision,
             "role": "clinician",
