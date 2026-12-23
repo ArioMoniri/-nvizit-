@@ -166,10 +166,101 @@ def test_the_health_summary_names_what_is_left_for_the_panel() -> None:
     assert "    not configured yet: speech to text (stand_in); set it in the admin panel" in lines
     assert not any("text to speech" in line for line in lines)
     assert "    FAILED: database (not_migrated)" in lines and not any("tls" in line for line in lines)
-    assert helper.health_ready(report)
+    # The gate: our own processes and data (N8). The database is ours, so its failure shuts it.
+    assert not helper.health_ready(report)
+    assert helper.health_why(report) == "own: database not_migrated"
+    report["checks"][-1]["status"] = "ok"
+    assert helper.health_ready(report), "outside services not set yet and an advisory tls do not gate"
     report["checks"][0]["status"] = "fail"
     assert not helper.health_ready(report)
     assert not helper.health_ready({"checks": []})
+
+
+def _report(phase: str, model: tuple[str, str], api: str = "ok") -> dict:
+    def check(name: str, status: str, code: str) -> dict:
+        return {"name": name, "status": status, "code": code, "required": True, "ms": 0, "detail": {}}
+
+    return {
+        "status": "fail",
+        "phase": phase,
+        "generated_at": "2026-12-23T01:02:03Z",
+        "checks": [
+            check("process.api", api, "ready" if api == "ok" else "unreachable"),
+            check("database", "ok", "reachable"),
+            check("keys", "ok", "usable"),
+            check("knowledge", "ok", "verified"),
+            check("content", "ok", "readable"),
+            check("endpoint.model", *model),
+            check("endpoint.stt", "ok", "reachable"),
+            check("endpoint.appointments", "fail", "not_configured"),
+        ],
+    }
+
+
+def test_an_outside_service_down_in_production_never_shuts_the_ready_gate(tmp_path: Path) -> None:
+    """N8: the hospital's model service refusing connections fails the production report, yet the gate
+    opens (our own processes and data are ready); the WARNING block names it, since when, and what the
+    booth does meanwhile. --require-external shuts the gate and says it is the outside service."""
+    report = _report("production", ("fail", "unreachable"))
+    assert helper.health_ready(report)
+    assert helper.health_why(report) == "none"
+    assert not helper.health_ready(report, require_external=True)
+    assert helper.health_why(report, require_external=True) == (
+        "external: endpoint.model unreachable, endpoint.appointments not_configured"
+    )
+    outages = tmp_path / "outside-services.json"
+    first = helper.track_outages(report, str(outages))
+    assert first == {"endpoint.model": {"since": "2026-12-23T01:02:03Z", "code": "unreachable"}}
+    later = {**report, "generated_at": "2026-12-23T09:00:00Z"}
+    assert helper.track_outages(later, str(outages))["endpoint.model"]["since"] == "2026-12-23T01:02:03Z"
+    block = helper.health_external(later, helper.track_outages(later, str(outages)))
+    text = "\n".join(block)
+    assert "WARNING: outside services that do not answer" in text
+    assert "never cause a rollback" in text and "--require-external" in text
+    assert (
+        "  - model (endpoint.model unreachable), not answering since at least 2026-12-23 01:02:03 UTC" in text
+    )
+    assert "    meanwhile: visits go on; the booth asks its questions in the fixed order" in text
+    assert "appointment" not in text, "a service not set yet is the summary's 'not configured yet' line"
+    lines = helper.health_summary(later)
+    assert (
+        lines[0]
+        == "    health: fail (production); our own processes and data are ready, see the WARNING below"
+    )
+    assert "    not configured yet: appointment service (not_configured); set it in the admin panel" in lines
+    assert not any("model" in line for line in lines), "an outage is not 'not configured yet'"
+    back = {**later, "checks": [{**c, "status": "ok"} if c["name"] == "endpoint.model" else c
+                                for c in later["checks"]]}  # fmt: skip
+    assert helper.track_outages(back, str(outages)) == {} and helper.health_external(back) == []
+    assert "192." not in outages.read_text() and "http" not in outages.read_text(), "names and times only"
+
+
+def test_an_own_process_not_ready_shuts_the_gate_and_is_named(tmp_path: Path) -> None:
+    report = _report("production", ("fail", "unreachable"), api="fail")
+    assert not helper.health_ready(report)
+    assert helper.health_why(report) == "own: process.api unreachable"
+
+
+def test_the_helper_gate_commands_read_standard_input(tmp_path: Path) -> None:
+    def run(command: str, doc: object, *extra: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(  # noqa: S603
+            [sys.executable, "-I", str(BUNDLE / "install_helper.py"), command, *extra],
+            input=json.dumps(doc) if not isinstance(doc, str) else doc,
+            capture_output=True, text=True, check=False,
+        )  # fmt: skip
+
+    down = _report("production", ("fail", "unreachable"))
+    outages = str(tmp_path / "o.json")
+    assert run("health-ready", down, "--outages", outages).returncode == 0
+    assert run("health-ready", down, "--require-external").returncode == 1
+    assert run("health-ready", _report("production", ("ok", "reachable"), api="fail")).returncode == 1
+    assert run("health-why", down, "--require-external").stdout.startswith("external: endpoint.model")
+    assert (
+        "since at least 2026-12-23 01:02:03 UTC" in run("health-external", down, "--outages", outages).stdout
+    )
+    assert run("health-external", _report("production", ("ok", "reachable"))).stdout == ""
+    empty = run("health-why", "")
+    assert empty.returncode == 2 and empty.stdout.startswith("own: onvizitctl health gave no report")
 
 
 def test_the_installer_refuses_bad_options_before_anything(tmp_path: Path) -> None:

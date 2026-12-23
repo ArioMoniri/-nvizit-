@@ -843,6 +843,66 @@ def exit_code(report: dict[str, Any]) -> int:
     return 1 if report["status"] == "fail" else 0
 
 
+#: The checks of our own processes and data. The installer's ready gate (``install.sh`` switching to a
+#: release, or back) waits on these alone: every ``process.*`` answers, and none of the others fails.
+OWN_CHECKS = ("secrets", "database", "database.owner", "keys", "content", "knowledge")
+OWN_PREFIXES = ("process.",)
+#: The hospital's services, run by other teams. Reported, never waited on unless asked for.
+EXTERNAL_PREFIXES = ("endpoint.",)
+
+
+def scope(name: str) -> str:
+    """``own``, ``external`` or ``other`` (advisory checks such as ``tls``, ``disk``, ``certificate.*``)."""
+    if name in OWN_CHECKS or name.startswith(OWN_PREFIXES):
+        return "own"
+    if name.startswith(EXTERNAL_PREFIXES):
+        return "external"
+    return "other"
+
+
+def ready_gate(report: dict[str, Any], *, require_external: bool = False) -> dict[str, Any]:
+    """Is the release ready to keep? Our own processes and data only (an outage of the hospital's model,
+    speech or appointment service is the booth's to ride out, not a reason to switch back); with
+    ``require_external`` the endpoints must not fail either. Works on any release's report: it goes by
+    the check names alone.
+
+    ``{"ready": bool, "blocked_by": "own" | "external" | None, "own_failing": [...],
+    "external_down": [...]}``; each entry is ``{"name", "status", "code"}``. ``external_down`` lists every
+    endpoint that is not ``ok``, whether or not it blocks."""
+    checks = [c for c in report.get("checks", []) if isinstance(c, dict) and "name" in c]
+
+    def entry(check: dict[str, Any]) -> dict[str, str]:
+        return {
+            "name": str(check["name"]),
+            "status": str(check.get("status")),
+            "code": str(check.get("code")),
+        }
+
+    processes = [c for c in checks if str(c["name"]).startswith(OWN_PREFIXES)]
+    own_failing = [entry(c) for c in processes if c.get("status") != "ok"]
+    own_failing += [
+        entry(c)
+        for c in checks
+        if c["name"] in OWN_CHECKS and c.get("status") == "fail" and c.get("required", True)
+    ]
+    if not processes:
+        own_failing.insert(0, {"name": "process.*", "status": "fail", "code": "no_process_reported"})
+    external_down = [
+        entry(c) for c in checks if scope(str(c["name"])) == "external" and c.get("status") != "ok"
+    ]
+    blocked_by = None
+    if own_failing:
+        blocked_by = "own"
+    elif require_external and any(e["status"] == "fail" for e in external_down):
+        blocked_by = "external"
+    return {
+        "ready": blocked_by is None,
+        "blocked_by": blocked_by,
+        "own_failing": own_failing,
+        "external_down": external_down,
+    }
+
+
 def format_text(report: dict[str, Any]) -> str:
     lines = [f"health: {report['status']} ({report['phase']})"]
     for check in report["checks"]:
