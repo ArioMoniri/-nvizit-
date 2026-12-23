@@ -18,6 +18,18 @@ Two kinds of adapter (``SttAdapter.streaming``, see ``voice/adapters/base.py``):
 
 Barge-in: the booth stops its own playback when the patient starts to speak; nothing here waits for a
 line to finish, so a new utterance is taken while an earlier one is still being transcribed.
+
+Hearing (``voice/hearing.py``): a client that sends ``{"type": "hearing", "on": true}`` also gets, right
+after each utterance's ``final``, ``{"type": "hearing", ...}`` with that utterance's level, noise floor,
+SNR, clipping, speech ratio and the endpoint's confidence, and the verdict on them (``quality``,
+``distance``, ``reason``) under the ``hearing.*`` thresholds. Numbers and words only, never logged with
+anything that names the patient. A client that does not ask gets the protocol above unchanged.
+
+Interim transcripts (``hearing.interim_ms``, off at 0): a request/response endpoint gives no partials while
+the patient speaks. With the setting on, every ``interim_ms`` of an utterance in progress its audio so far
+is posted as a separate request, and the answer is sent as a ``partial`` (replaced by the utterance's
+``final``); it never holds up a final (it does not wait in the utterance queue), and at most one is in
+flight. Measured with a stub in docs/speech-adapters.md ("Interim transcripts").
 """
 
 from __future__ import annotations
@@ -48,6 +60,14 @@ from onvizit_inference.voice.adapters.elevenlabs import (
     upstream_url,
     words_from,
 )
+from onvizit_inference.voice.hearing import (
+    HearingMeter,
+    HearingThresholds,
+    UtteranceQuality,
+    assess,
+    confidence_of,
+)
+from onvizit_inference.voice.hearing import event as hearing_event
 
 __all__ = [
     "Connector",
@@ -167,6 +187,35 @@ class RelayStats:
     latencies_ms: list[float] = field(default_factory=list)
     failed_utterances: int = 0
     last_failure: str = ""
+    #: Bytes handed to the adapter since the last commit (0: a commit has nothing to post).
+    utterance_bytes: int = 0
+    #: ``utterance_bytes`` when the last interim request was made.
+    interim_at: int = 0
+    commits: int = 0
+
+
+@dataclass
+class HearingState:
+    """One connection's hearing service: off until the client asks (``{"type": "hearing", "on": true}``)."""
+
+    on: bool = False
+    meter: HearingMeter = field(default_factory=HearingMeter)
+    #: Utterance numbers committed and waiting for their final, with their numbers (None: no speech in it).
+    pending: dict[int, UtteranceQuality | None] = field(default_factory=dict)
+    failed: set[int] = field(default_factory=set)
+    interim: asyncio.Task[None] | None = None
+    #: Finals given a hearing event (the utterance number of a streaming adapter, which has no commits).
+    heard: int = 0
+
+    def next_pending(self) -> tuple[int, UtteranceQuality | None] | None:
+        """The oldest committed utterance whose request did not fail: the one a ``final`` belongs to."""
+        for index in sorted(self.pending):
+            quality = self.pending.pop(index)
+            if index in self.failed:
+                self.failed.discard(index)
+                continue
+            return index, quality
+        return None
 
 
 class SttRelay:
@@ -179,6 +228,8 @@ class SttRelay:
         metrics: Metrics,
         record: Callable[[MedlogRecord], Awaitable[Any]],
         silence_commit_ms: int = 700,
+        hearing: HearingThresholds | None = None,
+        interim_ms: int = 0,
     ) -> None:
         self.adapter = adapter
         self.model_id = model_id
@@ -186,6 +237,9 @@ class SttRelay:
         self.metrics = metrics
         self.record = record
         self.silence_commit_ms = silence_commit_ms
+        #: The ``hearing.*`` thresholds; replaced whole from the admin panel (``runtime_settings``).
+        self.hearing = hearing or HearingThresholds()
+        self.interim_ms = interim_ms
 
     async def serve(self, client: WebSocket, session_id: str, language: str | None = None) -> None:
         await client.accept()
@@ -196,17 +250,34 @@ class SttRelay:
         outcome = "ok"
         session = self.adapter.session(language=language)
         commits: set[asyncio.Task[None]] = set()
+        hearing = HearingState()
 
         def commit() -> None:
-            task = asyncio.create_task(self._commit(client, session, stats, run_id))
+            index = stats.commits
+            stats.commits += 1
+            if hearing.on and stats.utterance_bytes:
+                hearing.pending[index] = hearing.meter.take()
+            stats.utterance_bytes = stats.interim_at = 0
+            task = asyncio.create_task(self._commit(client, session, stats, run_id, hearing, index))
             commits.add(task)
             task.add_done_callback(commits.discard)
 
-        pump = asyncio.create_task(self._events_to_client(client, session, stats, run_id))
-        reader = asyncio.create_task(self._client_to_session(client, session, commit, stats))
+        def interim() -> None:
+            ask = getattr(session, "interim", None)
+            if ask is None or (hearing.interim is not None and not hearing.interim.done()):
+                return
+            stats.interim_at = stats.utterance_bytes
+            hearing.interim = asyncio.create_task(self._interim(client, ask, stats, run_id, stats.commits))
+
+        pump = asyncio.create_task(self._events_to_client(client, session, stats, run_id, hearing))
+        reader = asyncio.create_task(
+            self._client_to_session(client, session, commit, stats, hearing, interim)
+        )
         tasks = (reader, pump)
         try:
             await asyncio.wait({reader, pump}, return_when=asyncio.FIRST_COMPLETED)
+            if hearing.interim is not None:
+                hearing.interim.cancel()
             if reader.done() and not reader.cancelled() and not reader.exception() and reader.result():
                 # The client asked to end: commits already made deliver their finals, then we close.
                 with contextlib.suppress(TimeoutError):
@@ -228,7 +299,7 @@ class SttRelay:
                     )
                     break
         finally:
-            for task in (*tasks, *commits):
+            for task in (*tasks, *commits, *([hearing.interim] if hearing.interim else [])):
                 task.cancel()
             if outcome == "ok" and stats.failed_utterances and not stats.finals:
                 # Every utterance of a buffered session failed: the provider was down for this patient
@@ -270,9 +341,16 @@ class SttRelay:
             await client.send_text(json.dumps(payload, ensure_ascii=False))
 
     async def _client_to_session(
-        self, client: WebSocket, session: SttSession, commit: Callable[[], None], stats: RelayStats
+        self,
+        client: WebSocket,
+        session: SttSession,
+        commit: Callable[[], None],
+        stats: RelayStats,
+        hearing: HearingState | None = None,
+        interim: Callable[[], None] | None = None,
     ) -> bool:
         """Returns True when the client sent ``end``, False when it went away."""
+        hearing = hearing or HearingState()
         streaming = self.adapter.streaming
         gate = None if streaming else SilenceGate(self.silence_commit_ms)
         while True:
@@ -285,8 +363,11 @@ class SttRelay:
                     continue
                 stats.audio_hash.update(data)
                 stats.audio_bytes += len(data)
+                if hearing.on:
+                    hearing.meter.feed(data)
                 if gate is None:
                     stats.segment_bytes += len(data)
+                    stats.utterance_bytes += len(data)
                     stats.last_chunk_at = time.perf_counter()
                     await session.send(data)
                     continue
@@ -295,8 +376,13 @@ class SttRelay:
                     heard, ended = gate.feed(more)
                     if heard:
                         stats.segment_bytes += len(heard)
+                        stats.utterance_bytes += len(heard)
                         stats.last_chunk_at = time.perf_counter()
                         await session.send(heard)
+                        step = self.interim_ms * BYTES_PER_SECOND // 1000
+                        grown = stats.utterance_bytes - stats.interim_at
+                        if interim and step and not ended and grown >= step:
+                            interim()
                     if ended:
                         commit()
                         # The adapter takes its samples before its first await: one turn of the loop
@@ -309,6 +395,9 @@ class SttRelay:
             except ValueError:
                 continue
             kind = control.get("type") if isinstance(control, dict) else None
+            if kind == "hearing":
+                hearing.on = control.get("on") is True
+                continue
             if kind in {"commit", "end"}:
                 stats.last_chunk_at = time.perf_counter()
                 if gate is None:
@@ -316,25 +405,58 @@ class SttRelay:
                 else:
                     if tail := gate.flush():
                         stats.segment_bytes += len(tail)
+                        stats.utterance_bytes += len(tail)
                         await session.send(tail)
                     commit()
                     await asyncio.sleep(0)
             if kind == "end":
                 return True
 
-    async def _commit(self, client: WebSocket, session: SttSession, stats: RelayStats, run_id: str) -> None:
+    async def _commit(
+        self,
+        client: WebSocket,
+        session: SttSession,
+        stats: RelayStats,
+        run_id: str,
+        hearing: HearingState | None = None,
+        index: int = 0,
+    ) -> None:
         """One utterance of a non-streaming adapter, off the reading task: a request that takes seconds
         must not stop the microphone. Its failure is that utterance's alone."""
         try:
             await session.commit()
         except AdapterError as exc:
+            if hearing is not None and index in hearing.pending:
+                hearing.failed.add(index)
             stats.failed_utterances += 1
             stats.last_failure = exc.code
             stats.segment_bytes = 0
             await self._send(client, {"type": "error", "code": exc.code, "stt_run_id": run_id})
 
+    async def _interim(
+        self,
+        client: WebSocket,
+        ask: Callable[[], Awaitable[SttEvent | None]],
+        stats: RelayStats,
+        run_id: str,
+        commits: int,
+    ) -> None:
+        """An interim transcript of the utterance in progress, sent as a ``partial`` only while that
+        utterance is still open (its final replaces it). A failure is dropped: the final still comes."""
+        with contextlib.suppress(AdapterError):
+            event = await ask()
+            if event is not None and event.text and stats.commits == commits:
+                await self._send(
+                    client, {"type": "partial", "text": event.text, "words": [], "stt_run_id": run_id}
+                )
+
     async def _events_to_client(
-        self, client: WebSocket, session: SttSession, stats: RelayStats, run_id: str
+        self,
+        client: WebSocket,
+        session: SttSession,
+        stats: RelayStats,
+        run_id: str,
+        hearing: HearingState | None = None,
     ) -> None:
         async for event in session.events():
             if event.type == "final":
@@ -343,6 +465,26 @@ class SttRelay:
                 client,
                 {"type": event.type, "text": event.text, "words": list(event.words), "stt_run_id": run_id},
             )
+            if event.type == "final" and hearing is not None and hearing.on:
+                await self._send_hearing(client, event, hearing, run_id)
+
+    async def _send_hearing(
+        self, client: WebSocket, event: SttEvent, hearing: HearingState, run_id: str
+    ) -> None:
+        if self.adapter.streaming:
+            index, quality = hearing.heard, hearing.meter.take()
+        else:
+            found = hearing.next_pending()
+            if found is None:
+                return
+            index, quality = found
+        if quality is None:
+            return
+        quality = quality.with_confidence(confidence_of(event.words, event.confidence))
+        hearing.heard += 1
+        verdict = assess(quality, self.hearing)
+        self.metrics.stt_hearing.labels(result=verdict.quality, reason=verdict.reason).inc()
+        await self._send(client, hearing_event(quality, verdict, run_id, index))
 
     def _observe_final(self, event: SttEvent, stats: RelayStats) -> None:
         now = time.perf_counter()
