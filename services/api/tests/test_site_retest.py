@@ -172,7 +172,10 @@ async def test_the_history_block_in_cardiology_is_the_signed_block_asked_last(po
     state = await pod.narrate(sid, "iki haftadır merdivende göğsüm sıkışıyor")
     state, asked = await _typed_visit(pod, sid, state, answers={"chest_pain_present": "yes"})
     block = [i for i in asked if i in HISTORY_BLOCK]
-    assert {"siblings_sisters", "children_any"} <= set(block), asked
+    # Pack revision 32 (decisions 140, 141): smoking and alcohol are asked of every adult, in this block;
+    # revision 31 (decision 134, D6) made the sibling and children counts optional (T2): asked only while
+    # the question budget leaves room, and then here, last, too.
+    assert {"smoking", "alcohol_use"} <= set(block), asked
     first = asked.index(block[0])
     assert set(asked[first:]) <= HISTORY_BLOCK, asked  # last, after every other question
     assert "chief_complaint" not in asked, asked  # the complaint the story told is never asked
