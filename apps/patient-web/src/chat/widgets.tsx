@@ -158,6 +158,53 @@ export function Stepper({ q, onDone }: { q: Question; onDone: (n: number) => voi
   );
 }
 
+/**
+ * Pack revision 41 (owner decision 214, #445): the counts of a yes/no gate's page, one stepper row each, and one "Tamam" for all.
+ * `onDone` gets item id → number.
+ */
+export function PageCounts({
+  page,
+  onDone,
+}: {
+  page: { text_tr: string; help_tr: string | null; items: { item_id: string; label_tr: string; min?: number | null; max?: number | null }[] };
+  onDone: (counts: Record<string, number>) => void;
+}) {
+  const { t } = useI18n();
+  const [n, setN] = useState<Record<string, number>>(() => Object.fromEntries(page.items.map((i) => [i.item_id, i.min ?? 0])));
+  const id = useId();
+  return (
+    <div className="pw-pagecounts" role="group" aria-labelledby={id}>
+      <p id={id} className="pw-pagecounts__text">
+        {page.text_tr}
+      </p>
+      {page.items.map((i) => {
+        const v = n[i.item_id] ?? 0;
+        const min = i.min ?? 0;
+        const max = i.max ?? 99;
+        return (
+          <div key={i.item_id} className="pw-stepper" role="group" aria-label={i.label_tr}>
+            <span className="pw-pagecounts__label">{i.label_tr}</span>
+            <button type="button" className="pw-stepper__btn" aria-label={t.chat.stepperLess} disabled={v <= min} onClick={() => setN({ ...n, [i.item_id]: v - 1 })}>
+              −
+            </button>
+            <output className="pw-stepper__value" aria-live="polite">
+              {v}
+            </output>
+            <button type="button" className="pw-stepper__btn" aria-label={t.chat.stepperMore} disabled={v >= max} onClick={() => setN({ ...n, [i.item_id]: v + 1 })}>
+              +
+            </button>
+          </div>
+        );
+      })}
+      {page.help_tr ? <p className="pw-pagecounts__help">{page.help_tr}</p> : null}
+      <button type="button" className="pw-chip pw-chip--primary" onClick={() => onDone(n)}>
+        <Icon name="check" size={22} />
+        {t.chat.done}
+      </button>
+    </div>
+  );
+}
+
 /** A large native date field (keyboard and screen-reader friendly), never in the future. */
 export function DatePick({ onDone, today = new Date() }: { onDone: (iso: string) => void; today?: Date }) {
   const { t } = useI18n();

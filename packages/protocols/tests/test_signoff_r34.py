@@ -260,7 +260,7 @@ def test_translations_are_re_pinned_with_no_new_text() -> None:
 def test_signoff_records_revision_34() -> None:
     text = SIGNOFF.read_text(encoding="utf-8")
     assert any(
-        f"**Signed (revision {n}).**" in text for n in (34, 35, 36, 37, 38, 39, 40)
+        f"**Signed (revision {n}).**" in text for n in (34, 35, 36, 37, 38, 39, 40, 41)
     )  # 35: the week unknown; later revisions
     head = text.split("## Status", 1)[0]
     assert (

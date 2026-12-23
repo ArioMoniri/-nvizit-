@@ -1,0 +1,57 @@
+import { describe, expect, it, vi } from "vitest";
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { PageCounts } from "@/chat/widgets";
+import { I18nProvider } from "@/i18n/context";
+import { tr } from "@/i18n/tr";
+import { Question } from "@/lib/schemas";
+
+// Pack revision 41 (owner decision 214): the children questions on one screen.
+const page = {
+  id: "p_children",
+  text_tr: "Kaç kız, kaç erkek?",
+  help_tr: "Yoksa sıfır diyebilirsiniz.",
+  items: [
+    { item_id: "children_daughters", label_tr: "Kız", min: 0, max: 15 },
+    { item_id: "children_sons", label_tr: "Erkek", min: 0, max: 15 },
+  ],
+};
+
+describe("PageCounts (pack revision 41)", () => {
+  it("shows the signed lines and gives every count with one Tamam", async () => {
+    const onDone = vi.fn();
+    render(
+      <I18nProvider lang="tr">
+        <PageCounts page={page} onDone={onDone} />
+      </I18nProvider>,
+    );
+    expect(screen.getByText("Kaç kız, kaç erkek?")).toBeTruthy();
+    expect(screen.getByText("Yoksa sıfır diyebilirsiniz.")).toBeTruthy();
+    const [girls, boys, ...rest] = screen.getAllByRole("button", { name: tr.chat.stepperMore });
+    expect(rest).toHaveLength(0);
+    if (!girls || !boys) throw new Error("two counters");
+    await userEvent.click(girls);
+    await userEvent.click(girls);
+    await userEvent.click(boys);
+    await userEvent.click(screen.getByRole("button", { name: new RegExp(tr.chat.done) }));
+    expect(onDone).toHaveBeenCalledWith({ children_daughters: 2, children_sons: 1 });
+  });
+
+  it("starts at zero and never goes below the item's minimum", async () => {
+    const onDone = vi.fn();
+    render(
+      <I18nProvider lang="tr">
+        <PageCounts page={page} onDone={onDone} />
+      </I18nProvider>,
+    );
+    for (const less of screen.getAllByRole("button", { name: tr.chat.stepperLess })) expect((less as HTMLButtonElement).disabled).toBe(true);
+    await userEvent.click(screen.getByRole("button", { name: new RegExp(tr.chat.done) }));
+    expect(onDone).toHaveBeenCalledWith({ children_daughters: 0, children_sons: 0 });
+  });
+
+  it("reads a question with or without a page (older api)", () => {
+    const base = { item_id: "x", kind: "yes_no", text_tr: "", help_tr: null, options: [], unit: null, allow_skip: false, allow_unknown: true, tier: "T1" };
+    expect(Question.parse(base).page).toBeUndefined();
+    expect(Question.parse({ ...base, page }).page?.items.map((i) => i.label_tr)).toEqual(["Kız", "Erkek"]);
+  });
+});

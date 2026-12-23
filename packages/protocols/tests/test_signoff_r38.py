@@ -62,6 +62,35 @@ SPLIT = {
     ),
 }
 D6 = ("siblings_sisters", "siblings_brothers", "children_any")
+#: Revision 38's 26 signed hashes (decision 201), as recorded; later revisions (40, 41) add rows after them.
+R38_HASHES = {
+    "beyin_cerrahisi": "5f339d0e012799ee15dec99245e8dfb44fd02a8e0e38b80f7aa83b6aea598192",
+    "dahiliye": "2d3c5c0cde1736af48d0b6e24a365cbe12cb374f2beecd522513de67cd48e353",
+    "dermatoloji": "369c95133f59a117f6ff4b12533f13992a7102935f748eec67981e5893bb699c",
+    "dis_hekimligi": "3a3cc24697e0b381735195c88fb9dcf1aa2032c50c8f79ca484222554b720317",
+    "endokrinoloji": "b32dd5f799ae8f48a3670ef9ae2610540649d503830e46eb7f5bb72fed178775",
+    "enfeksiyon_hastaliklari": "35f055e2d051707289cf2fcd6f19d66aa3bd77da64c060d655100b866cf2bca1",
+    "fiziksel_tip_rehabilitasyon": "74cc4cb1e966d0d6e60199fe40814a464cfeaae2fc2ed3a5a6538c2091a934b7",
+    "gastroenteroloji": "478b9fd3e3388d63208b870d9527cd33cb6590fec7bce215e08464b840c75308",
+    "genel": "231437b1c7e1992a0c5cc54a0bb61dffdfe6e244777b433d17764c939174044b",
+    "genel_cerrahi": "093dbcbdeb214cac498ebfb81636db7e201e4bb347762a11549082b1950df239",
+    "gogus_hastaliklari": "443e1a7f251a72b9ee7e75831aa51a0891e9c2c0bc743fc6a6b11bbaceb1e527",
+    "goz_hastaliklari": "71b45a6f44d89530899af721ca9582562aa63dce2449e3f04585fd5ae96cb6f9",
+    "hematoloji": "0328b441e804935cafd3b24d06a8aa36ebe7356d9b67410315a1e8b156fabc3f",
+    "kadin_dogum": "c8ecf97f78dccff85b388ce5c6e61e35d05ced2807002e06a9d19f25ef394bc6",
+    "kalp_damar_cerrahisi": "5f0d6405b32536a23555fd717301c15d94b5209bad447fc227f26564aac631ce",
+    "kardiyoloji": "1b5a007c58951a545b140be2669d313502ee637ec9d841990d0ac44d5379315f",
+    "kulak_burun_bogaz": "5044b0370befaadc2ae1aea2429e8c7cb7b846dda14400bbce82c071c52354c8",
+    "nefroloji": "5e5d04d69fd1b6cf9abdc979566d836decea4454572a6673d24e98cd0b9ad018",
+    "noroloji": "42671c00d63eafb8e773e2c377d2e6d87059f866ceb35e774b56f0df33cd788e",
+    "ortopedi": "db3aa5e9a452bafe3e12aa88137026d1e6042e90d9e3083d70f5f467b1676cb4",
+    "pediatri": "3fbfb38388ffed2ff95520009bc549479a55ca571232189958197b824650d7aa",
+    "plastik_cerrahi": "282039726dddb3b5ad4b47ebda7f0ad839be2b52176954254484b1ff9ba0b456",
+    "psikiyatri": "512d60efff66db12b7dbcc65f5ec5ef4e897b89127d76ad3eb9157adfc909b2c",
+    "romatoloji": "e64d529ca8c28215cedaedaf4c50b6df5f4e8ad0fdb284cb1fa54be622b90c6a",
+    "tibbi_onkoloji": "51cb0cb13f1994be088d3eeea825a2825e7beacddcb3d72a74687ece6b20b13f",
+    "uroloji": "caccc96e64d86ecfcc8409b09a119876e47a200f5e4aa1babb0d92af31bbcb58",
+}
 #: Revision 38's pediatri hash (decision 201), before revision 40 (owner decision 212) changed the pack.
 R38_PEDIATRI = "3fbfb38388ffed2ff95520009bc549479a55ca571232189958197b824650d7aa"
 #: Revision 38's kadin_dogum hash, before the hospital line combined it with revisions 34 and 35.
@@ -394,7 +423,7 @@ def test_family_counts_are_asked_only_where_a_department_asks_them(repo: PackReg
 def test_revision_38_is_recorded_as_signed(repo: PackRegistry) -> None:
     text = (REPO_PACKS / "SIGNOFF.md").read_text(encoding="utf-8")
     status = text.split("## Status", 1)[1].split("## Signed pack hashes", 1)[0]
-    assert any(f"**Signed (revision {n}).**" in status for n in (38, 39, 40))  # 39: decision 195
+    assert any(f"**Signed (revision {n}).**" in status for n in (38, 39, 40, 41))  # 39: decision 195
     para = next(p for p in status.split("\n\n") if p.startswith("Revision 38 "))
     assert "owner decision 201" in para and all(t in para for t, _ in TOLD.values())
     row = next(line for line in text.splitlines() if line.startswith("| 38 |"))
@@ -410,10 +439,10 @@ def test_revision_38_is_recorded_as_signed(repo: PackRegistry) -> None:
     at = rows.index(("noroloji", R37_NOROLOJI)) + 1
     r38 = dict(rows[at : at + 26])
     assert sorted(r38) == sorted(hashes)
-    # Revision 38's own hashes: the current ones, except the packs a later step changed (revision 40's
-    # pediatri, and kadin_dogum combined at integration on the hospital line).
-    later = {"pediatri": R38_PEDIATRI, "kadin_dogum": R38_KADIN_DOGUM}
-    assert {code: r38[code] for code in hashes} == {**hashes, **later}
+    # Revision 38's own hashes, by value: revision 40 changed pediatri, the hospital line combined
+    # kadin_dogum at integration, and revision 41 (owner decision 214) every pack that includes common.
+    assert r38 == R38_HASHES
+    assert (r38["pediatri"], r38["kadin_dogum"]) == (R38_PEDIATRI, R38_KADIN_DOGUM)
     assert dict(rows) == {**dict(rows), **hashes}  # every current hash is its department's last row
     for name in VERSIONS:
         raw = (REPO_PACKS / f"{name}.yaml").read_text(encoding="utf-8")

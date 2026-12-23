@@ -94,10 +94,13 @@ COMBINED_TABLE_VERSIONS = {"goz_hastaliklari": "0.1.3"}
 #: test_signoff_r37), and the draft revision 38 (the reconciliation with revision 31; test_signoff_r38).
 #: Pack revision 40 (owner decision 212; test_signoff_r40): pediatri's green-vomit question.
 R40_VERSIONS = {"pediatri": "0.1.5"}
+#: Pack revision 41 (owner decision 214; test_signoff_r41): the children questions on one screen.
+R41_VERSIONS = {"common": "0.1.19"}
 LATER_VERSIONS = {
     "noroloji": "0.1.11",
     **R38_VERSIONS,
     **R40_VERSIONS,
+    **R41_VERSIONS,
     "kadin_dogum": "0.1.9",
 }  # kadin_dogum: combined at
 # integration with revisions 34 and 35 on the hospital line
@@ -283,7 +286,7 @@ def test_revision_33_is_signed_under_decision_160(repo: PackRegistry) -> None:
     assert text.split("## Pending re-signoff", 1)[1].split("## Revisions", 1)[0].strip().startswith("None.")
     status_par = text.split("## Status", 1)[1].split("## Signed pack hashes", 1)[0]
     # 36: decision 167; 37: 169; 38: 201
-    assert any(f"**Signed (revision {n}).**" in status_par for n in (33, 36, 37, 38, 39, 40))
+    assert any(f"**Signed (revision {n}).**" in status_par for n in (33, 36, 37, 38, 39, 40, 41))
     para = next(p for p in status_par.split("\n\n") if p.startswith("Revision 33 "))
     assert "owner decision 160" in para and "`R33_DECLINED_PATH` on" in para
     assert "replaces revision 20 item 5's YELLOW" in para
