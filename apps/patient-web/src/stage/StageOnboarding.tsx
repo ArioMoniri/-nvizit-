@@ -125,7 +125,6 @@ export function StageOnboarding({
                         <i key={i} className={i < digits.length ? "is-f" : i === digits.length ? "is-c" : ""} />
                       ))}
                     </div>
-                    {busy ? <p className="sg-note">{o.looking}</p> : note ? <p className="sg-note" role="alert">{note}</p> : null}
                     {languages.length > 1 && onLanguage ? <LanguageSelect languages={languages} value={lang} onChange={onLanguage} label={t.language.label} /> : null}
                   </>
                 ) : step === "appt2" && found ? (
@@ -155,13 +154,19 @@ export function StageOnboarding({
                     <p className="sg-sub" style={{ "--i": 3 } as React.CSSProperties} data-who>
                       {[mine.display_name, mine.sex === "F" || mine.sex === "M" ? o.sex[mine.sex] : null, mine.age_years != null ? o.age(mine.age_years) : null].filter(Boolean).join(" · ")}
                     </p>
-                    {busy ? <p className="sg-note">{o.starting}</p> : note ? <p className="sg-note" role="alert">{note}</p> : null}
                   </div>
                 ) : null}
               </div>
             </div>
           </main>
           <Glass fit lens={lens} variant="tray" className={step === "tc" ? "sg-dock is-flat" : "sg-dock"} data-d={step === "tc" ? "keypad" : "cta"} onSize={setSize}>
+            {/* The lookup's (and the start's) answer stands in the tray, above the keys, where nothing lies over it. Its own class:
+                `.sg-note` is her notepad page (scene.css), which drew this line 0 px wide and transparent. */}
+            {(step === "tc" || step === "appt") && (busy || note) ? (
+              <p className="sg-tcnote" role={busy ? "status" : "alert"}>
+                {busy ? (step === "tc" ? o.looking : o.starting) : note}
+              </p>
+            ) : null}
             {step === "tc" ? (
               <Keypad
                 busy={busy}
