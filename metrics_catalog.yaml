@@ -468,7 +468,7 @@ metrics:
   - name: onvizit_inference_model_requests_total
     type: counter
     help: Model calls through the model client seam, by job and outcome code. No prompt or response text, ids, hosts or model names.
-    labels: [lane, outcome]   # ok|schema_invalid|timeout|unreachable|http_4xx|http_5xx|bad_response|queue_timeout|breaker_open|error
+    labels: [lane, outcome]   # ok|schema_invalid|timeout|unreachable|http_4xx|http_5xx|bad_response|queue_timeout|breaker_open|model_not_configured|model_not_allowed|error
     emitted_by: [inference]
   - name: onvizit_inference_model_latency_seconds
     type: histogram
@@ -477,7 +477,7 @@ metrics:
     emitted_by: [inference]
   - name: onvizit_inference_model_tokens_total
     type: counter
-    help: Tokens the model endpoint reported, by job and kind (input, output). Nothing is counted when the endpoint reports none.
+    help: Tokens the model endpoint reported, by job and kind (input, output, reasoning = the part of the output spent thinking; the thinking itself is never kept). Nothing is counted when the endpoint reports none.
     labels: [lane, kind]
     emitted_by: [inference]
   - name: onvizit_inference_model_in_flight

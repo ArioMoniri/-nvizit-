@@ -188,6 +188,10 @@ class ModelRegistry:
         self._fetched_at = self.monotonic()
         return merged
 
+    def known(self, name: str) -> LaneConfig:
+        """The lane as last read (the cached registry, else the start values and the panel's); no fetch."""
+        return (self._cache or self._fallback).get(name) or self._fallback[name]
+
     async def lane(self, name: str) -> LaneConfig:
         lanes = await self.lanes()
         return lanes.get(name) or self._fallback[name]

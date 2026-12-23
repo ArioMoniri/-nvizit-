@@ -66,7 +66,14 @@ async def test_gateway_is_a_model_client_and_posts_the_owner_request_shape(serve
     assert result.model == MODEL and result.attempts == 1
     assert result.input_tokens is None and result.output_tokens is None  # unknown, never estimated
     assert server.paths == ["/v1/responses"]
-    assert server.requests == [{"model": MODEL, "instructions": "I", "input": "X"}]
+    assert server.requests == [
+        {
+            "model": MODEL,
+            "instructions": "I",
+            "input": "X",
+            "chat_template_kwargs": {"enable_thinking": False},
+        }
+    ]
 
 
 async def test_endpoint_may_be_the_full_responses_url(server, http):
@@ -99,7 +106,7 @@ async def test_schema_is_sent_as_a_prompt_hint_not_as_a_server_side_constraint(s
     )
     assert result.data == {"pick": "b"}
     body = server.requests[0]
-    assert set(body) == {"model", "instructions", "input"}
+    assert set(body) == {"model", "instructions", "input", "chat_template_kwargs"}
     assert body["instructions"].startswith("I") and '"enum":["a","b"]' in body["instructions"]
     assert body["input"] == "X"
 

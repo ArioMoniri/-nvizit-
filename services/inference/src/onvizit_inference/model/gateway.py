@@ -9,7 +9,10 @@ name and a closed outcome code, and (when switched on) one usage row per call. N
 response text, ids, hosts or model names.
 
 It is also the last line before text leaves: a TC identity number still in a lane's payload is
-replaced by a tag here (``pii.scrub_tc``), whatever the lane did or did not scrub.
+replaced by a tag here (``pii.scrub_tc``), whatever the lane did or did not scrub. And no call leaves for a
+model name that is empty, or not on ``model.allowed_names`` when that list is set
+(:mod:`~onvizit_inference.model.guard`): it is refused before it takes a slot, with nothing sent. The guard
+also sets each call's thinking switch, extra body fields and output budget.
 
 Existing lanes keep calling :meth:`chat`; for an ``openai_compatible`` lane that is the unchanged
 chat client (same request, same answer), now counted and limited like every other call.
@@ -34,6 +37,7 @@ from onvizit_inference.llm import LlmClient, LlmError, LlmResult
 from onvizit_inference.metrics import Metrics
 from onvizit_inference.model.base import (
     ERROR_CODES,
+    GUARD_CODES,
     JOBS,
     MAX_RETRIES_LIMIT,
     POOL_CODES,
@@ -42,6 +46,7 @@ from onvizit_inference.model.base import (
     ProviderAdapter,
 )
 from onvizit_inference.model.chat import ChatAdapter
+from onvizit_inference.model.guard import DEFAULT_MAX_TOKENS, GUARD_JOBS, ModelGuard
 from onvizit_inference.model.jsonout import check, failure, first_object, strip_reasoning
 from onvizit_inference.model.pool import (
     BREAKER_STATES,
@@ -78,7 +83,7 @@ def log_schema_failure(job: str, data: Any, schema: dict[str, Any] | None) -> No
 
 def outcome_of(code: str) -> str:
     """A closed metric label for an error code (the chat client raises exact ``http_<status>``)."""
-    if code in ERROR_CODES or code in POOL_CODES:
+    if code in ERROR_CODES or code in POOL_CODES or code in GUARD_CODES:
         return code
     if code.startswith("http_4"):
         return "http_4xx"
@@ -108,6 +113,16 @@ MAX_POOLS = 16
 BREAKER_FAILURES = frozenset({"timeout", "unreachable", "http_5xx"})
 
 
+def guard_from_settings(settings: Settings) -> ModelGuard:
+    """The guard's start values: ``ONVIZIT_LLM_ALLOWED_NAMES`` and ``ONVIZIT_LLM_THINKING``; the panel's
+    ``model.*`` keys replace them while running (runtime_settings.apply_settings)."""
+    return ModelGuard(
+        allowed=frozenset(settings.llm_allowed_names),
+        thinking=settings.llm_thinking if settings.llm_thinking in ("off", "on") else "off",
+        max_tokens=dict(DEFAULT_MAX_TOKENS),
+    )
+
+
 @dataclass
 class _Ticket:
     """One admitted call: its slot, and what was measured so far."""
@@ -131,6 +146,8 @@ class ModelGateway:
     ) -> None:
         self.metrics = metrics
         self.repair = settings.llm_repair
+        #: Which names may be called, thinking, extra body fields, output budgets (model/guard.py).
+        self.guard = guard_from_settings(settings)
         self._chat = LlmClient(client, json_mode=settings.llm_json_mode)
         self.responses = ResponsesAdapter(
             client, retries=settings.llm_retries, backoff_ms=settings.llm_backoff_ms
@@ -260,6 +277,11 @@ class ModelGateway:
                 out.update(dict.fromkeys(LANE_TIMEOUT_JOBS[lane], max(0.1, ms / 1000.0)))
         return out
 
+    def set_guard(self, **values: Any) -> None:
+        """``model.allowed_names``, ``model.thinking``, ``model.thinking_lanes``, ``model.extra_body`` and
+        ``model.max_output`` set in the panel (a key that is absent or does not fit changes nothing)."""
+        self.guard.set(**values, jobs=GUARD_JOBS)
+
     def set_json_mode(self, mode: str) -> None:
         """``model.json_mode`` of the ``chat_completions`` style (see ``llm.py``)."""
         self._chat.set_json_mode(mode)
@@ -300,11 +322,27 @@ class ModelGateway:
     def _count(self, job: str, outcome: str) -> None:
         self.metrics.model_requests.labels(lane=job, outcome=outcome).inc()
 
-    def _tokens(self, job: str, tokens_in: int | None, tokens_out: int | None) -> None:
+    def _tokens(
+        self, job: str, tokens_in: int | None, tokens_out: int | None, thought: int | None = None
+    ) -> None:
         if tokens_in:
             self.metrics.model_tokens.labels(lane=job, kind="input").inc(tokens_in)
         if tokens_out:
             self.metrics.model_tokens.labels(lane=job, kind="output").inc(tokens_out)
+        if thought:  # of the output, the tokens spent thinking: a count only, the thinking is never kept
+            self.metrics.model_tokens.labels(lane=job, kind="reasoning").inc(thought)
+
+    def _check(self, lane: ResolvedLane, job: str) -> None:
+        """Refuse, before a slot is taken and with nothing sent, a call whose model name is empty or (the list
+        set) not on ``model.allowed_names``. Counted, a usage row and one log line (codes only, never the
+        name)."""
+        code = self.guard.refusal(lane.config.model)
+        if code is None:
+            return
+        log.warning("model_call_refused", extra={"lane": job, "error": code, "latency_ms": 0})
+        self._count(job, code)
+        self._usage(job, code, 0.0, None)
+        raise LlmError(code)
 
     def _usage(
         self,
@@ -361,6 +399,7 @@ class ModelGateway:
         tokens_out: int | None = None,
         *,
         cancelled: bool = False,
+        thought: int | None = None,
     ) -> float:
         """Give the slot back and record the call once. A cancelled call (a lane deadline) is no
         verdict on the endpoint, so the breaker is not told anything."""
@@ -375,7 +414,7 @@ class ModelGateway:
             )
         job = ticket.job
         self.metrics.model_latency.labels(lane=job, stage="upstream").observe(upstream_s)
-        self._tokens(job, tokens_in, tokens_out)
+        self._tokens(job, tokens_in, tokens_out, thought)
         self._count(job, outcome)
         self._usage(job, outcome, ticket.queue_s, upstream_s, tokens_in, tokens_out)
         return upstream_s
@@ -390,6 +429,12 @@ class ModelGateway:
     # ---- the seam
     async def complete(self, lane: ResolvedLane, req: ModelRequest) -> ModelResult:
         job = job_label(req.job)
+        self._check(lane, job)
+        req = replace(
+            req,
+            max_output_tokens=self.guard.output_tokens(job, req.max_output_tokens),
+            body_extra=self.guard.body_extra(job),
+        )
         guarded = self._guard(req.input)
         if guarded != req.input:
             req = replace(req, input=guarded)
@@ -411,6 +456,7 @@ class ModelGateway:
         attempts = 0
         tokens_in: int | None = None
         tokens_out: int | None = None
+        thought: int | None = None
         try:
             reject: str | None = None
             repaired = False
@@ -432,6 +478,8 @@ class ModelGateway:
                     tokens_in = (tokens_in or 0) + out.input_tokens
                 if out.output_tokens is not None:
                     tokens_out = (tokens_out or 0) + out.output_tokens
+                if out.reasoning_tokens is not None:
+                    thought = (thought or 0) + out.reasoning_tokens
                 text = strip_reasoning(out.text)
                 data: dict[str, Any] | None = None
                 if req.schema is not None:
@@ -463,13 +511,16 @@ class ModelGateway:
                 tokens_in,
                 tokens_out,
                 cancelled=exc.code == "timeout" and own_deadline,
+                thought=thought,
             )
             raise
         except BaseException as exc:
             # Cancelled (a lane deadline) or an unexpected failure: give the slot back, count once.
             self._leave(ticket, "error", cancelled=isinstance(exc, asyncio.CancelledError))
             raise
-        upstream_s = self._leave(ticket, "ok" if reject is None else "schema_invalid", tokens_in, tokens_out)
+        upstream_s = self._leave(
+            ticket, "ok" if reject is None else "schema_invalid", tokens_in, tokens_out, thought=thought
+        )
         return ModelResult(
             text=text,
             data=data,
@@ -501,7 +552,7 @@ class ModelGateway:
         ``priority=None`` means the class of the lane's name (see ``pool.priority_of``).
         """
         job = job_label(lane.config.lane)
-        if lane.config.provider in self._adapters:
+        if lane.config.provider in self._adapters:  # complete() checks the name and sets the budget
             instructions, user = _split_messages(messages)
             schema = structured.get("json") if structured else None
             choices = structured.get("choice") if structured else None
@@ -522,6 +573,8 @@ class ModelGateway:
             # The lanes parse the text themselves; give them the extracted object when there is one.
             text = json.dumps(result.data, ensure_ascii=False) if result.data is not None else result.text
             return LlmResult(text, result.model, result.output_tokens)
+        self._check(lane, job)
+        max_tokens = self.guard.output_tokens(job, max_tokens)
         messages = [
             m if m.get("role") == "system" else {**m, "content": self._guard(m.get("content", ""))}
             for m in messages
@@ -540,6 +593,7 @@ class ModelGateway:
                 timeout_s=timeout_s,
                 retries=1 if retries is None else retries,
                 job=job,
+                body_extra=self.guard.body_extra(job),
             )
         except LlmError as exc:
             self._leave(ticket, outcome_of(exc.code), cancelled=exc.code == "timeout" and own_deadline)
@@ -550,5 +604,5 @@ class ModelGateway:
         schema = structured.get("json") if structured else None
         if isinstance(schema, dict):
             log_schema_failure(job, first_object(answer.text), schema)
-        self._leave(ticket, "ok", None, answer.completion_tokens)
+        self._leave(ticket, "ok", None, answer.completion_tokens, thought=answer.reasoning_tokens)
         return answer

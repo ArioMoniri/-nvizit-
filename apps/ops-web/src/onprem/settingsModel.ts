@@ -100,7 +100,7 @@ export function parseDraft(kind: InputKind, draft: string, limits: SettingLimits
     const types = each.type === undefined ? ["string"] : Array.isArray(each.type) ? each.type : [each.type];
     const fits = (v: unknown) =>
       (typeof v === "string" && types.includes("string") && (each.maxLength === undefined || v.length <= each.maxLength)) ||
-      (typeof v === "number" && Number.isFinite(v) && types.includes("number")) ||
+      (typeof v === "number" && Number.isFinite(v) && (types.includes("number") || (types.includes("integer") && Number.isInteger(v)))) ||
       (typeof v === "boolean" && types.includes("boolean"));
     if (!entries.every(([, v]) => fits(v))) return bad("settings.invalid.json");
     return { ok: true, value: Object.fromEntries(entries) as Record<string, string | number | boolean> };

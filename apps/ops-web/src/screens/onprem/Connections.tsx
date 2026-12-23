@@ -267,10 +267,28 @@ type EndpointRow = {
   error_rate_1h: number | null;
   error_rate_24h: number | null;
   recent: Call[];
+  /** What the service says of the model row besides its calls (site P0 2026-12-23: no name, or one off the allow list). */
+  availability?: { mode: string; reason: string } | null;
 };
 type Telemetry = { inference_reachable: boolean; endpoints: EndpointRow[] };
 
 const STATE: Record<EndpointRow["state"], [Status, string]> = { up: ["ok", "Çalışıyor"], down: ["alarm", "Hata"], unknown: ["neutral", "Çağrı yok"] };
+/** The model row's marks: the service makes no model call at all while one stands. */
+const MODE_TR: Record<string, [Status, string]> = {
+  not_allowed: ["alarm", "Model izinli değil"],
+  not_configured: ["neutral", "Yapılandırılmadı"],
+};
+/** One line on why (the service's closed reason). */
+export const AVAILABILITY_REASON_TR: Record<string, string> = {
+  model_not_allowed: "Model adı İzinli modeller listesinde (model.allowed_names) yok; model çağrılmıyor, kiosk kurallarla sürüyor.",
+  model_name_not_set: "Model adı girilmedi (model.name); model çağrılmıyor, kiosk kurallarla sürüyor.",
+};
+
+/** The badge of a row: a model mark wins over the row's earlier calls; else its calls decide. */
+export function rowState(e: Pick<EndpointRow, "state" | "availability">): [Status, string] {
+  const mode = e.availability?.mode;
+  return (mode && MODE_TR[mode]) || STATE[e.state];
+}
 const pct = (v: number | null) => (v === null ? "—" : `%${fmtNumber(v * 100, { digits: 1 })}`);
 const ms = (v: number | null) => (v === null ? "—" : `${fmtNumber(v)} ms`);
 const when = (v: string | null) => (v ? fmtDateTime(v) : "—");
@@ -321,12 +339,14 @@ export function ConnectionsScreen() {
                 <tbody>
                   {load.data.endpoints.map((e) => {
                     const id = `${e.service}:${e.endpoint}`;
-                    const [status, label] = STATE[e.state];
+                    const [status, label] = rowState(e);
+                    const why = e.availability ? AVAILABILITY_REASON_TR[e.availability.reason] : undefined;
                     return (
                       <tr key={id}>
                         <th scope="row">{ENDPOINT_TR[e.endpoint] ?? e.endpoint}</th>
                         <td>
                           <StatusBadge status={status} label={label} size="sm" />
+                          {why ? <span className="onp-hint"> {why}</span> : null}
                         </td>
                         <td>{when(e.last_success_at)}</td>
                         <td>{e.last_error_code ? `${e.last_error_code} · ${when(e.last_error_at)}` : "—"}</td>
