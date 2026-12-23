@@ -28,6 +28,8 @@ import { PATIENT_IDLE_MS, STAFF_IDLE_MS, IDLE_WARN_MS, useIdle, useKioskHardenin
 import { errorText, needsStaff } from "./errors";
 import type { ScreenProps } from "./types";
 import type { Presentation } from "@/lib/presentation";
+import { getSpeechRate } from "@/lib/speechRate";
+import { readingGuide } from "@/stage/readAlong";
 
 /** Chunk-loading placeholder, announced in the language of the screen it stands in for. */
 function Loading() {
@@ -46,6 +48,8 @@ const IntroScreen = dynamic(() => import("@/screens/IntroScreen"), { loading });
 const StageScreen = dynamic(() => import("@/stage/StageScreen"), { loading });
 const StageDone = dynamic(() => import("@/stage/StageDone"), { loading });
 const StageStory = dynamic(() => import("@/stage/StageStory"), { loading });
+/** RB-64b: the reading guide at the table, timed by the api at the patient's voice speed. */
+const READING_GUIDE = readingGuide({ align: (id, b) => api.storyAlign(id, b), rate: getSpeechRate });
 const StageOnboarding = dynamic(() => import("@/stage/StageOnboarding").then((m) => m.StageOnboarding), { loading });
 const ResearchScreen = dynamic(() => import("@/screens/ResearchScreen"), { loading });
 const SCREENS: Record<Exclude<Screen, "department" | "narrative" | "confirm" | "question" | "red_core" | "story">, ComponentType<ScreenProps>> = {
@@ -380,7 +384,7 @@ function SessionView({ booth, sessionId, onLanguage }: { booth: BoothContext; se
   const table = stage && screen === "research" && !tableDone && presentation.research.enabled && consents.includes("research");
   if (screen === "story" || table)
     return (
-      <StageStory {...props} presentation={presentation} onRead={() => setTableDone(true)}>
+      <StageStory {...props} presentation={presentation} onRead={() => setTableDone(true)} words={READING_GUIDE}>
         {overlays}
       </StageStory>
     );

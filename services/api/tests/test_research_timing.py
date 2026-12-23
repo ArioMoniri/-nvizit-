@@ -61,3 +61,22 @@ def test_bad_stt_words_are_passed_over_and_times_stay_inside_the_take():
     assert all(0 <= w["start_ms"] <= w["end_ms"] <= 1000 for w in words)
     assert [w["start_ms"] for w in words] == sorted(w["start_ms"] for w in words)
     assert rt.align([], 1000, stt) == ("proportional", 0, [])
+
+
+def test_the_proportional_share_is_by_syllables_and_pauses_as_the_booth_guide():
+    # The same weights as apps/patient-web/src/stage/readAlong.ts (tests/unit/readAlong.test.ts).
+    tokens = rt.words("Üç gündür, başım ağrıyor. 2 kez kustum!")
+    assert [rt.syllables(t) for t in tokens] == [1, 2, 2, 3, 2, 1, 2]
+    assert [rt.pause_after(t) for t in tokens] == [0, 1, 0, 2, 0, 0, 2]
+    assert rt.syllables("—") == 1 and rt.pause_after("dedi.”") == 2
+    _, _, words = rt.align(tokens, 1600)
+    # Weights 1, 3, 2, 5, 2, 1, 4 (18) over 1600 ms.
+    assert [(w["start_ms"], w["end_ms"]) for w in words] == [
+        (0, 89),
+        (89, 356),
+        (356, 533),
+        (533, 978),
+        (978, 1156),
+        (1156, 1244),
+        (1244, 1600),
+    ]

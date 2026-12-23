@@ -4,6 +4,7 @@ import { apiUrl } from "@onvizit/ui/runtime";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import { RefreshProvider } from "@/lib/useOps";
+import { BrandMark } from "@onvizit/ui/brand";
 import { NavIcon } from "./NavIcon";
 
 export const TABS: ReadonlyArray<NavTab & { href: string }> = [
@@ -58,11 +59,14 @@ export function Shell({ name, roles, children }: { name: string; roles: string; 
             {/* Full page loads, as the section links below and the previous GlassNav did. */}
             {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
             <a className="ops-brand" href="/">
+              {/* Owner decision 156: the Ö-orb logo; the orb alone where the rail hides the words. */}
               <span className="ops-brand__mark" aria-hidden="true">
-                <NavIcon id="izleme" size={18} />
+                <BrandMark variant="icon" size={30} />
               </span>
               <span className="ops-brand__text">
-                <span className="ops-brand__name">Önvizit</span>{" "}
+                <span className="ops-brand__name">
+                  <BrandMark variant="wordmark" size={19} />
+                </span>{" "}
                 <span className="ops-brand__sub">İzleme merkezi</span>
               </span>
             </a>

@@ -60,6 +60,10 @@ describe("dialogue (reducer)", () => {
     const s = await question();
     const st = shown(run([{ type: "server", state: s, copy }, { type: "side", q: s.question!, text: tr.dialogue.side_reply_1, copy }]));
     expect(texts(st).slice(-3)).toEqual([tr.dialogue.side_reply_1, tr.dialogue.side_return, s.question!.text_tr]);
+    // Sim review r25 M3: after the off-topic redirect (which itself returns to the questions) no second return line.
+    const off = shown(run([{ type: "server", state: s, copy }, { type: "side", q: s.question!, text: tr.dialogue.off_topic_redirect, copy, returns: false }]));
+    expect(texts(off).slice(-2)).toEqual([tr.dialogue.off_topic_redirect, s.question!.text_tr]);
+    expect(texts(off)).not.toContain(tr.dialogue.side_return);
     expect(st.msgs.at(-3)).toMatchObject({ by: "vela" });
     expect(st.ask).toMatchObject({ kind: "question", q: { item_id: s.question!.item_id } });
   });
