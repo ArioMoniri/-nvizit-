@@ -84,16 +84,62 @@ export interface Scenario {
   followupClip?: boolean;
 }
 
+/** The host's default intro (Turkish), as the settings registry has it. */
+const HOST_INTRO_TR = [
+  "Merhaba, hoş geldiniz! Ben Viva.",
+  "Doktorunuz sizi çağırana kadar birlikte biraz sohbet edelim. Siz anlatın, ben not alayım; doktorunuz her şeyi baştan sormak zorunda kalmasın.",
+  "Bu da ekip arkadaşım Vida. Arada onun da aklına bir soru gelirse araya girer, şaşırmayın. Hazırsanız başlayalım mı?",
+];
+/** The signed en/ar/ru lines of the host and the colleague (owner decision 144), as `settings_registry` has them. */
+const HOST_LINES: Record<"en" | "ar" | "ru", { intro: Record<string, string>; handover_line: string; return_line: string }> = {
+  en: {
+    intro: {
+      "Merhaba, hoş geldiniz! Ben Viva.": "Hello, welcome! I'm Viva.",
+      "Doktorunuz sizi çağırana kadar birlikte biraz sohbet edelim. Siz anlatın, ben not alayım; doktorunuz her şeyi baştan sormak zorunda kalmasın.": "Until your doctor calls you, let's have a little chat together. You tell me and I take notes, so your doctor does not have to ask everything again from the start.",
+      "Bu da ekip arkadaşım Vida. Arada onun da aklına bir soru gelirse araya girer, şaşırmayın. Hazırsanız başlayalım mı?": "And this is my teammate Vida. If a question comes to her mind along the way, she will step in, so don't be surprised. Shall we begin if you are ready?",
+    },
+    handover_line: "My colleague has a question for you.",
+    return_line: "Thank you, I have noted that. Let's continue.",
+  },
+  ar: {
+    intro: {
+      "Merhaba, hoş geldiniz! Ben Viva.": "مرحبًا، أهلًا وسهلًا بكم! أنا فيفا.",
+      "Doktorunuz sizi çağırana kadar birlikte biraz sohbet edelim. Siz anlatın, ben not alayım; doktorunuz her şeyi baştan sormak zorunda kalmasın.": "إلى أن يناديكم طبيبكم، لنتحدث قليلًا معًا. تحدثوا أنتم وأنا أدوّن الملاحظات، حتى لا يضطر طبيبكم إلى أن يسأل عن كل شيء من البداية.",
+      "Bu da ekip arkadaşım Vida. Arada onun da aklına bir soru gelirse araya girer, şaşırmayın. Hazırsanız başlayalım mı?": "وهذه زميلتي في الفريق Vida. إذا خطر لها سؤال في أثناء ذلك فستتدخل، فلا تتفاجؤوا. هل نبدأ إن كنتم مستعدين؟",
+    },
+    handover_line: "لدى زميلتي سؤال لكم.",
+    return_line: "شكرًا، دوّنت ذلك. لنتابع.",
+  },
+  ru: {
+    intro: {
+      "Merhaba, hoş geldiniz! Ben Viva.": "Здравствуйте, добро пожаловать! Я Вива.",
+      "Doktorunuz sizi çağırana kadar birlikte biraz sohbet edelim. Siz anlatın, ben not alayım; doktorunuz her şeyi baştan sormak zorunda kalmasın.": "Пока Ваш врач Вас не вызвал, давайте немного побеседуем. Вы рассказываете, а я записываю, чтобы врачу не пришлось расспрашивать обо всём заново.",
+      "Bu da ekip arkadaşım Vida. Arada onun da aklına bir soru gelirse araya girer, şaşırmayın. Hazırsanız başlayalım mı?": "А это моя коллега Vida. Если у неё по ходу возникнет вопрос, она вмешается, не удивляйтесь. Если Вы готовы, начнём?",
+    },
+    handover_line: "У моей коллеги есть к Вам вопрос.",
+    return_line: "Спасибо, я записала. Продолжим.",
+  },
+};
+/**
+ * `languages` as `settings_registry.presentation` serves it: the host's Turkish intro lines in each other booth
+ * language (a line with no signed translation left out), so a scenario's own `host.intro_lines` (none: no intro)
+ * holds in every language, as on the api.
+ */
+function hostLanguages(intro: unknown): Json {
+  const lines = Array.isArray(intro) ? (intro as string[]) : [];
+  return Object.fromEntries(
+    (Object.keys(HOST_LINES) as (keyof typeof HOST_LINES)[]).map((lang) => {
+      const own = HOST_LINES[lang];
+      return [lang, { intro_lines: lines.flatMap((l) => (own.intro[l] ? [own.intro[l]] : [])), handover_line: own.handover_line, return_line: own.return_line }];
+    }),
+  );
+}
+
 /** The settings registry's defaults as the presentation endpoint serves them, with the stage view on. */
 export const STAGE_PRESENTATION: Json = {
   version: 1,
-  host: {
-    intro_lines: [
-      "Merhaba, hoş geldiniz! Ben Viva.",
-      "Doktorunuz sizi çağırana kadar birlikte biraz sohbet edelim. Siz anlatın, ben not alayım; doktorunuz her şeyi baştan sormak zorunda kalmasın.",
-      "Bu da ekip arkadaşım Vida. Arada onun da aklına bir soru gelirse araya girer, şaşırmayın. Hazırsanız başlayalım mı?",
-    ],
-  },
+  host: { intro_lines: HOST_INTRO_TR },
+  languages: hostLanguages(HOST_INTRO_TR),
   colleague: { mode: "voice_only", name: "Vida", handover_line: "Meslektaşımın size bir sorusu var.", return_line: "Teşekkürler, not aldım. Devam edelim." },
   voice: { rate_default: 1.2, rate_min: 0.8, rate_max: 1.6, rate_step: 0.1, barge_in: true, confirm_heard: true },
   mascot: { enabled: true, clips_enabled: true },
@@ -415,7 +461,8 @@ export class FixtureApi {
     if (path === "/api/v1/booth/presentation") {
       const p = this.scenario.presentation;
       if (!p) return this.json(route, NOT_FOUND, 404);
-      return this.json(route, { ...STAGE_PRESENTATION, ...p });
+      const host = (p.host as Json | undefined) ?? (STAGE_PRESENTATION.host as Json);
+      return this.json(route, { ...STAGE_PRESENTATION, languages: hostLanguages(host.intro_lines), ...p });
     }
     if (path === "/api/v1/tts") return this.json(route, { clip_url: "/api/v1/clips/fixture.mp3" });
     if (path.startsWith("/api/v1/clips/")) return this.scenario.clips ? route.fulfill({ status: 200, contentType: "audio/wav", body: silentWav() }) : route.fulfill({ status: 404, body: "" });
