@@ -132,3 +132,18 @@ def test_a_headache_medicine_not_taken_is_no_no_on_the_headache_flags(item_id: s
                 d.code,
                 item_id,
             )
+
+
+@pytest.mark.parametrize(
+    ("dept", "item_id", "text"),
+    [
+        ("pediatri", "child_dehydration", "hiç çiş yok"),
+        ("pediatri", "child_dehydration", "çiş yok"),
+        ("ortopedi", "limb_cold_numb", "his yok"),
+        ("pediatri", "child_ingestion", "pil yok"),
+    ],
+)
+def test_a_bare_word_whose_absence_is_the_sign_is_never_a_no(dept: str, item_id: str, text: str) -> None:
+    """MED-VERIFY-2: the bare-noun no is only «kan» on the blood flags (sim review r3)."""
+    if item_id in REG.pack(dept).items:
+        assert "no" not in [v for v, _ in lanes(term(dept, item_id), text, LEX)[1]], (dept, item_id, text)

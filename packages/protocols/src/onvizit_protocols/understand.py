@@ -8765,26 +8765,14 @@ def _item_word(w: str, item: ItemTerms) -> bool:
     return any(len(st) >= 3 and w.startswith(st) for st in stems)
 
 
-_COMPOUND_END = re.compile(r"(?:[iu]m|[iu]n|[iu]|[iu]c[iu])$")
-
-
-def _label_heads(item: ItemTerms) -> set[str]:
-    """The Turkish label's words that stand for themselves: "kan" of "Kusmukta kan / dışkıda kan", never
-    the "kan" of "Kan sulandırıcı …" (it qualifies "sulandırıcı": the blood thinner, not blood)."""
-    out: set[str] = set()
-    for label in item.labels[:1]:
-        words = [t for t in tokens(label) if t not in (",", ".", "?")]
-        for i, t in enumerate(words):
-            nxt = words[i + 1] if i + 1 < len(words) else ""
-            compound = bool(
-                nxt
-                and _content_word(nxt)
-                and _COMPOUND_END.search(nxt)
-                and not re.search(r"m[ae]s[iu]$", nxt)  # "kan gelmesi": a verbal noun, kan is its subject
-            )
-            if len(t) >= 3 and not compound:
-                out.add(t)
-    return out
+#: Sim review r3 (MED-VERIFY-2): the only bare sign nouns a no word denies on its own («kan mafi», «kan yok»
+#: to the blood red flags); never a qualifier, a word whose absence is the sign («çiş yok», «his yok») or one
+#: alternative of a "ya da" label («pil yok» to child_ingestion).
+_BARE_SIGN: dict[str, frozenset[str]] = {
+    "coughing_blood": frozenset({"kan"}),
+    "vomiting_blood": frozenset({"kan"}),
+    "blood_vomit_stool": frozenset({"kan"}),
+}
 
 
 def _labelled(w: str, item: ItemTerms) -> bool:
@@ -8880,7 +8868,7 @@ def _foreign_negation(item: ItemTerms, text: str, got: Understanding, lexicon: A
     bare = [w for k, w in enumerate(toks) if k not in negs and _content_word(w)]
     if (
         len(bare) == 1
-        and bare[0] in _label_heads(item)
+        and bare[0] in _BARE_SIGN.get(item.item_id, ())
         and all(toks[k] in _NO_WORDS or k in _phrase_spans(toks, _NO_PHRASES) for k in negs)
     ):
         return got  # "kan mafi", "kan yok" (never "kan vermedim": a negated verb of something else)
