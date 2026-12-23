@@ -103,7 +103,7 @@ def test_put_model_validates_and_requires_operator(client, auth, upstreams):
     body = {
         "provider": "vllm",
         "endpoint": "http://llm-gpu:8000/v1",
-        "model": "qwen2.5-7b",
+        "model": "test-model-a",
         "timeout_ms": 700,
         "enabled": True,
     }

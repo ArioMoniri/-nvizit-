@@ -148,8 +148,9 @@ def test_partial_saves_are_on_at_install():
 
 
 def test_strings_lists_and_objects():
-    assert _refused("model.name", "") == "out_of_bounds"
+    assert reg.validate("model.name", "") == ""  # no built-in name: empty = no model call at all
     assert _refused("model.name", "m" * 129) == "out_of_bounds"
+    assert _refused("model.name", "two words") == "out_of_bounds"
     assert _refused("database.name", "drop table;") == "out_of_bounds"
     assert reg.validate("appointments.field_map", {"patient.first_name": "a.b"}) == {
         "patient.first_name": "a.b"
@@ -535,3 +536,81 @@ def test_the_rule_spans_keys_and_names_the_key_of_the_wrong_voice(monkeypatch):
     with pytest.raises(reg.SettingRefused) as whole:
         reg.check_rules(values)
     assert whole.value.key == "voices.viva.cloud_voice_id" and whole.value.message_tr
+
+
+# --- the model guard (site P0 2026-12-23) ---------------------------------------------------------------
+
+
+def test_no_model_name_is_built_in_and_the_allow_list_is_optional():
+    values = reg.defaults()
+    assert values["model.name"] == "" and values["model.allowed_names"] == []
+    assert values["model.thinking"] == "off" and values["model.thinking_lanes"] == {}
+    assert values["model.extra_body"] == {}
+    assert values["model.interactive_budget_ms"] == 3500
+    # No list: any name may be saved.
+    assert reg.validate("model.name", "test-model-a", current=values) == "test-model-a"
+
+
+def test_with_an_allow_list_set_a_name_off_it_is_refused_with_its_own_code():
+    allowed = reg.defaults() | {"model.allowed_names": ["test-model-a"]}
+    assert reg.validate("model.name", "test-model-a", current=allowed) == "test-model-a"
+    assert _refused("model.name", "test-model-b", current=allowed) == "model_not_allowed"
+    assert reg.validate("model.name", "", current=allowed) == ""
+    # Narrowing the list below the name in use is allowed: the service then refuses to call it.
+    in_use = allowed | {"model.name": "test-model-a"}
+    assert reg.validate("model.allowed_names", ["test-model-b"], current=in_use) == ["test-model-b"]
+    assert _refused("model.allowed_names", ["two words"]) == "out_of_bounds"
+    assert _refused("model.allowed_names", [f"m{i}" for i in range(17)]) == "out_of_bounds"
+
+
+def test_thinking_lanes_and_output_budgets_name_lanes_only():
+    assert reg.validate("model.thinking", "on") == "on"
+    assert _refused("model.thinking", "maybe") == "out_of_bounds"
+    assert reg.validate("model.thinking_lanes", {"note": "on", "story": "on"}) == {
+        "note": "on",
+        "story": "on",
+    }
+    assert _refused("model.thinking_lanes", {"note": "yes"}) == "out_of_bounds"
+    assert _refused("model.thinking_lanes", {"nope": "on"}) == "out_of_bounds"
+    assert reg.validate("model.max_output", {"note": 3000}) == {"note": 3000}
+    assert _refused("model.max_output", {"note": 4}) == "out_of_bounds"
+    assert _refused("model.max_output", {"note": 1.5}) == "out_of_bounds"
+    assert _refused("model.max_output", {"nope": 100}) == "out_of_bounds"
+    assert set(reg.REGISTRY["model.max_output"].default) <= reg.MODEL_JOBS
+
+
+def test_the_extra_body_is_json_small_and_never_sets_the_model():
+    body = {"chat_template_kwargs": {"enable_thinking": False}, "top_k": 20}
+    assert reg.validate("model.extra_body", body) == body
+    for reserved in ("model", "messages", "instructions", "input", "stream", "prompt"):
+        assert _refused("model.extra_body", {reserved: "x"}) == "out_of_bounds", reserved
+    assert _refused("model.extra_body", {"pad": "x" * 5000}) == "out_of_bounds"
+    assert _refused("model.extra_body", {"bad": float("nan")}) == "out_of_bounds"
+    assert _refused("model.extra_body", ["not", "an", "object"]) == "out_of_bounds"
+
+
+def test_the_extra_body_is_audited_with_its_secrets_hidden():
+    body = {"api_key": "s3cr3t", "nested": {"Auth-Token": "t0k3n", "top_k": 20}, "top_p": 0.9}
+    shown = reg.audit_value("model.extra_body", body)
+    assert shown == {"api_key": "***", "nested": {"Auth-Token": "***", "top_k": 20}, "top_p": 0.9}
+    assert "s3cr3t" not in json.dumps(shown) and "t0k3n" not in json.dumps(shown)
+
+
+def test_the_output_budgets_and_lane_names_are_the_speech_services_own():
+    """``model.max_output``'s default and the lane names are services/inference ``model/guard.py``'s."""
+    import ast
+
+    src = REPO / "services" / "inference" / "src" / "onvizit_inference" / "model"
+    guard = ast.parse((src / "guard.py").read_text(encoding="utf-8"))
+    base = ast.parse((src / "base.py").read_text(encoding="utf-8"))
+
+    def assigned(tree: ast.Module, name: str) -> Any:
+        for node in tree.body:
+            target = getattr(node, "target", None) or (getattr(node, "targets", None) or [None])[0]
+            if isinstance(target, ast.Name) and target.id == name:
+                return node.value
+        raise AssertionError(name)
+
+    assert ast.literal_eval(assigned(guard, "DEFAULT_MAX_TOKENS")) == reg.MODEL_MAX_TOKENS
+    jobs = ast.literal_eval(assigned(base, "JOBS").args[0])
+    assert set(jobs) - {"probe", "other"} == reg.MODEL_JOBS

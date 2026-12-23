@@ -2,8 +2,10 @@
 
 What it does, as the on-site team measured it on the pod:
 
-* It speaks the OpenAI chat fields only. A request with any other top-level field (``structured_outputs``,
-  ``guided_json``, ...) is refused with 400, as a server that forbids extra fields does.
+* It speaks the OpenAI chat fields only, and ``chat_template_kwargs`` (the site measured on 2026-12-23 that
+  its server takes ``{"enable_thinking": false}`` there). A request with any other top-level field
+  (``structured_outputs``, ``guided_json``, ...) is refused with 400, as a server that forbids extra fields
+  does; ``strict_openai=True`` refuses ``chat_template_kwargs`` too (a server that knows only OpenAI's).
 * ``model`` must be the served model name (404 otherwise, as vLLM answers); ``messages`` must be there.
 * ``response_format`` ``json_object`` and ``json_schema`` (strict or not) are accepted. A schema with a
   keyword its guided decoding cannot compile (``uniqueItems``, ``format``, ...; vLLM's xgrammar backend) is
@@ -55,6 +57,8 @@ KNOWN_FIELDS = frozenset(
         "parallel_tool_calls",
     }
 )
+#: What a vLLM-style server takes beyond the OpenAI fields (unless ``strict_openai``).
+TEMPLATE_FIELDS = frozenset({"chat_template_kwargs"})
 #: Keywords the guided-decoding backend cannot compile (vLLM, xgrammar backend).
 UNSUPPORTED_SCHEMA_KEYWORDS = frozenset(
     {"uniqueItems", "contains", "minContains", "maxContains", "format", "multipleOf", "patternProperties"}
@@ -105,8 +109,10 @@ class VllmLikeServer:
         max_concurrent: int | None = None,
         unenforced: frozenset[str] = frozenset(),
         honour_max_tokens: bool = False,
+        strict_openai: bool = False,
     ) -> None:
         self.answer = answer
+        self.known = KNOWN_FIELDS if strict_openai else KNOWN_FIELDS | TEMPLATE_FIELDS
         self.model = model
         #: Seconds per answer, or a function of the request (a lane's own time).
         self.latency_s = latency_s
@@ -159,7 +165,7 @@ class VllmLikeServer:
             return error(404, "not found")
         if not isinstance(body, dict):
             return error(400, "body is not JSON")
-        extra = sorted(set(body) - KNOWN_FIELDS)
+        extra = sorted(set(body) - self.known)
         if extra:
             return error(400, f"Extra inputs are not permitted: {extra}")
         if body.get("model") != self.model:

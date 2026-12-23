@@ -18,7 +18,7 @@ from onvizit_obs.endpoints import calling
 from onvizit_api import step_timing
 from onvizit_api.canonical import hash_obj
 from onvizit_api.ids import uuid7
-from onvizit_api.metrics import INFERENCE_CALLS, INFERENCE_LATENCY, PREFETCH
+from onvizit_api.metrics import INFERENCE_CALLS, INFERENCE_LATENCY, OPTIONAL_STEP_FAILED, PREFETCH
 from onvizit_api.prefetch import LanePrefetch, key_of
 
 ACTOR_ROLE = "api"
@@ -60,6 +60,14 @@ LANES_SETTLE_S = 20.0
 #: Paths the speech service answers ``lane_disabled`` while their lane is off; the api never calls them then.
 #: Any other path that answers ``lane_disabled`` once is added for as long as its lane stays off.
 LANE_GATED_PATHS = {"/internal/rank": "ranker", "/internal/rank/plan": "ranker"}
+
+#: A call the patient waits on between answers (the planner, the ranker, the reading of one answer, a
+#: follow-up or side reply, a translation) is cut at ``model.interactive_budget_ms`` (site round 16,
+#: 2026-12-23: a thinking model kept the booth waiting up to the planner's 20 s). The speech service is told
+#: to stop its model call this much earlier, so its own answer (the fallback) still comes in the budget. The
+#: one exception is the reading after the story, which owner decision 159 waits for (the extraction
+#: deadline); background lanes keep their own timeouts.
+INTERACTIVE_MARGIN_MS = 300
 
 #: A clip is one request; a video is submitted and polled by the speech service until it is done.
 MEDIA_RENDER_TIMEOUT_S = {"voice": 60.0, "video": 600.0}
@@ -172,6 +180,26 @@ class InferenceClient:
             self._lanes = {}
         self._lanes[lane] = False
 
+    async def interactive_budget_ms(self) -> int:
+        """``model.interactive_budget_ms`` (live; its default when the table cannot be read)."""
+        from onvizit_api import settings_registry as reg
+
+        key = "model.interactive_budget_ms"
+        budget = int(reg.REGISTRY[key].default)
+        if self.settings is not None:
+            try:
+                budget = int((await self.settings())[key])
+            except Exception:  # noqa: BLE001 - the settings table unreachable: the default stands
+                budget = int(reg.REGISTRY[key].default)
+        return budget
+
+    async def _interactive(self, own_ms: int) -> tuple[int, int, bool]:
+        """(the api's wait, the speech service's deadline, whether the budget shortened it) of a call the
+        patient waits on: its own wait, never longer than the interactive budget."""
+        budget = await self.interactive_budget_ms()
+        wait = min(own_ms, budget)
+        return wait, max(100, wait - INTERACTIVE_MARGIN_MS), budget < own_ms
+
     async def lane_deadline_ms(self, lane: str, floor_ms: int) -> int:
         """How long to wait for a ``planner``, ``extraction`` or ``summary`` call: the lane's model timeout
         (``model.timeout_ms.<lane>``, live) plus :data:`LANE_MARGIN_MS`, and never less than ``floor_ms``.
@@ -209,13 +237,18 @@ class InferenceClient:
         deadline_ms: int,
         input_ref_obj: Any,
         metric_lane: str | None = None,
+        interactive: bool = False,
     ) -> LaneResult:
         """``lane`` is the MEDLOG lane; ``metric_lane`` (default ``lane``) labels the metrics. A call whose
-        path and body are exactly those of a prefetched one takes that run's answer (``prefetch.py``)."""
+        path and body are exactly those of a prefetched one takes that run's answer (``prefetch.py``).
+        ``interactive``: the patient waits on it and ``deadline_ms`` is the interactive budget; a call that
+        ran into it is logged as cut (#414)."""
         name = metric_lane or lane
         prefetch = self.prefetch
         if prefetch is None:
-            return await self._call(lane, path, body, deadline_ms, input_ref_obj, metric_lane)
+            return await self._call(
+                lane, path, body, deadline_ms, input_ref_obj, metric_lane, interactive=interactive
+            )
         key = key_of(path, body)
         speculating = _SPECULATING.get()
         if speculating is not None:
@@ -245,7 +278,9 @@ class InferenceClient:
                 PREFETCH.labels(lane=name, outcome="hit").inc()
                 return res
             PREFETCH.labels(lane=name, outcome="failed").inc()
-        return await self._call(lane, path, body, deadline_ms, input_ref_obj, metric_lane)
+        return await self._call(
+            lane, path, body, deadline_ms, input_ref_obj, metric_lane, interactive=interactive
+        )
 
     async def _call(
         self,
@@ -256,6 +291,7 @@ class InferenceClient:
         input_ref_obj: Any,
         metric_lane: str | None = None,
         ahead: bool = False,
+        interactive: bool = False,
     ) -> LaneResult:
         """One lane call. ``ahead``: made before the patient's answer, at the model server's background
         priority (a patient's own call is never queued behind it). A lane the speech service has switched
@@ -340,6 +376,16 @@ class InferenceClient:
             "yes" if said else "no",
         )
         INFERENCE_LATENCY.labels(lane=metric_lane or lane).observe(latency_ms / 1000)
+        if interactive and (outcome == "deadline" or latency_ms >= deadline_ms - INTERACTIVE_MARGIN_MS):
+            # The booth goes on with its rules: what was cut, and where (codes and numbers only).
+            log.warning(
+                "interactive_budget_cut lane=%s path=%s budget_ms=%d latency_ms=%d",
+                metric_lane or lane,
+                path,
+                deadline_ms,
+                latency_ms,
+            )
+            OPTIONAL_STEP_FAILED.labels(step="interactive_budget").inc()
         rid = run_id
         remote = False
         echoed = (data or error_body or {}).get("run_id") if isinstance(data or error_body, dict) else None
@@ -371,11 +417,12 @@ class InferenceClient:
     ) -> LaneResult:
         """``eligible``: the ids the pick must come from; ``candidates`` (ranker.v2): the same ids with
         signed labels and follow-up precedence."""
+        wait = min(self.rank_deadline_ms, await self.interactive_budget_ms())
         body: dict[str, Any] = {
             "session_id": str(session_id),
             "eligible": eligible,
             "context": context,
-            "deadline_ms": self.rank_deadline_ms,
+            "deadline_ms": wait,
             "ai_processing_cross_border": True,
         }
         if candidates is not None:
@@ -384,8 +431,9 @@ class InferenceClient:
             "ranker",
             "/internal/rank",
             body,
-            self.rank_deadline_ms,
+            wait,
             {"eligible": eligible, "context": context, "candidates": candidates},
+            interactive=wait < self.rank_deadline_ms,
         )
 
     async def rank_plan(
@@ -430,8 +478,13 @@ class InferenceClient:
             "context": context,
             "ai_processing_cross_border": True,
         }
-        deadline = await self.lane_deadline_ms("planner", self.lane_timeout_ms)
-        return await self.call("planner", "/internal/plan", body, deadline, body)
+        wait, cut, capped = await self._interactive(
+            await self.lane_deadline_ms("planner", self.lane_timeout_ms)
+        )
+        ref = dict(body)  # the MEDLOG input: the planner's inputs, not the budget
+        return await self.call(
+            "planner", "/internal/plan", {**body, "deadline_ms": cut}, wait, ref, interactive=capped
+        )
 
     async def extract(
         self,
@@ -482,12 +535,16 @@ class InferenceClient:
             "identifiers": [i for i in identifiers if i][:10],
             "ai_processing_cross_border": True,
         }
+        wait, cut, capped = await self._interactive(
+            await self.lane_deadline_ms("extraction", self.lane_timeout_ms)
+        )
         return await self.call(
             "extraction",
             "/internal/interpret",
-            body,
-            await self.lane_deadline_ms("extraction", self.lane_timeout_ms),
+            {**body, "deadline_ms": cut},
+            wait,
             {"text_sha256": hash_obj(text), "item_id": item.get("item_id"), "language": language},
+            interactive=capped,
         )
 
     async def list_name(
@@ -510,12 +567,16 @@ class InferenceClient:
             "identifiers": [i for i in identifiers if i][:10],
             "ai_processing_cross_border": True,
         }
+        wait, cut, capped = await self._interactive(
+            await self.lane_deadline_ms("extraction", self.lane_timeout_ms)
+        )
         return await self.call(
             "extraction",
             "/internal/list-name",
-            body,
-            await self.lane_deadline_ms("extraction", self.lane_timeout_ms),
+            {**body, "deadline_ms": cut},
+            wait,
             {"text_sha256": hash_obj(words), "kind": kind, "language": language},
+            interactive=capped,
         )
 
     def _skipped(self, lane: str, body: dict[str, Any], input_ref_obj: Any) -> LaneResult:
@@ -599,8 +660,10 @@ class InferenceClient:
             "ai_processing_cross_border": True,
             "deadline_ms": deadline_ms,
         }
+        wait, cut, capped = await self._interactive(deadline_ms + 300)
+        body["deadline_ms"] = min(deadline_ms, cut) if capped else deadline_ms
         return await self.call(
-            "summary", "/internal/followup", body, deadline_ms + 300, ref, metric_lane="followup"
+            "summary", "/internal/followup", body, wait, ref, metric_lane="followup", interactive=capped
         )
 
     async def side_reply(
@@ -629,8 +692,10 @@ class InferenceClient:
             "ai_processing_cross_border": True,
             "deadline_ms": deadline_ms,
         }
+        wait, cut, capped = await self._interactive(deadline_ms + 200)
+        body["deadline_ms"] = min(deadline_ms, cut) if capped else deadline_ms
         return await self.call(
-            "summary", "/internal/side-reply", body, deadline_ms + 200, ref, metric_lane="side_reply"
+            "summary", "/internal/side-reply", body, wait, ref, metric_lane="side_reply", interactive=capped
         )
 
     async def translate(
@@ -654,8 +719,10 @@ class InferenceClient:
             "ai_processing_cross_border": True,
             "deadline_ms": deadline_ms,
         }
+        wait, cut, capped = await self._interactive(deadline_ms + 200)
+        body["deadline_ms"] = min(deadline_ms, cut) if capped else deadline_ms
         return await self.call(
-            "summary", "/internal/translate", body, deadline_ms + 200, ref, metric_lane="translate"
+            "summary", "/internal/translate", body, wait, ref, metric_lane="translate", interactive=capped
         )
 
     async def context_flags(

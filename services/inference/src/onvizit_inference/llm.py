@@ -1,7 +1,9 @@
 """OpenAI-compatible chat client (``POST …/chat/completions``) with structured output.
 
-The request carries only fields of the OpenAI chat API: ``model``, ``messages``, ``temperature``,
-``max_tokens`` and, for structured output, ``response_format``. How a schema is asked for is the JSON mode
+The request carries the fields of the OpenAI chat API: ``model``, ``messages``, ``temperature``,
+``max_tokens`` and, for structured output, ``response_format``; and what the model guard adds
+(``model/guard.py``): ``chat_template_kwargs.enable_thinking`` (off unless ``model.thinking`` says on) and
+``model.extra_body``. How a schema is asked for is the JSON mode
 (``model.json_mode``):
 
 * ``json_schema`` (default): ``response_format`` ``{"type": "json_schema", "json_schema": {"name", "schema",
@@ -15,7 +17,9 @@ An HTTP 400 to a request with ``response_format`` steps that endpoint down one m
 json_object -> off) and the call is sent again at once; the endpoint keeps the lower mode until the
 setting changes. The answer is read after any ``<think>`` block, a code fence or prose around the JSON
 object (the first complete object is taken), and a choice is read from ``{"answer": ...}``, a quoted or
-fenced word, any letter case.
+fenced word, any letter case. Only ``message.content`` is the answer: a ``reasoning_content`` (or
+``reasoning``) field is never read, logged or kept; only its token count is (``usage.completion_tokens_details
+.reasoning_tokens``, a metric).
 
 Retries only on connection failures and 502/503 (the request did not reach a model), never on timeouts.
 Every call is logged once (``model_call``): lane, mode, HTTP status, error class, latency, attempts, the
@@ -28,6 +32,7 @@ from __future__ import annotations
 import json
 import logging
 import time
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -59,6 +64,9 @@ class LlmResult:
     completion_tokens: int | None = None
     #: Why the server stopped (``stop``; ``length`` = cut at ``max_tokens``), when reported.
     finish_reason: str | None = None
+    # Of those, the tokens spent thinking (``usage.completion_tokens_details.reasoning_tokens``), when
+    # reported.
+    reasoning_tokens: int | None = None
 
 
 def _name(job: str) -> str:
@@ -74,6 +82,9 @@ class LlmClient:
         #: Per endpoint and lane, the mode a 400 stepped it down to and that then answered (cleared when the
         #: setting changes). A 400 no mode avoids (an over-long prompt) changes nothing.
         self._stepped: dict[tuple[str, str], str] = {}
+        #: Endpoints that refused the model guard's fields (``chat_template_kwargs``, ``model.extra_body``)
+        #: with a 400: they are not sent there again.
+        self._no_extra: set[str] = set()
 
     def set_json_mode(self, mode: str) -> None:
         if mode in JSON_MODES and mode != self.json_mode:
@@ -95,8 +106,26 @@ class LlmClient:
         max_tokens: int,
         mode: str,
         job: str,
+        body_extra: Mapping[str, Any] | None = None,
     ) -> dict[str, Any]:
-        """The request body for ``mode`` (see the module text)."""
+        """The request body for ``mode`` (see the module text), with ``body_extra`` merged in last."""
+        from onvizit_inference.model.guard import merge
+
+        body = LlmClient._body(
+            lane, messages, structured=structured, max_tokens=max_tokens, mode=mode, job=job
+        )
+        return merge(body, body_extra) if body_extra else body
+
+    @staticmethod
+    def _body(
+        lane: ResolvedLane,
+        messages: list[dict[str, str]],
+        *,
+        structured: dict[str, Any] | None,
+        max_tokens: int,
+        mode: str,
+        job: str,
+    ) -> dict[str, Any]:
         from onvizit_inference.model.jsonout import choice_schema, choices_hint, schema_hint, wire_schema
 
         body: dict[str, Any] = {
@@ -150,6 +179,7 @@ class LlmClient:
         timeout_s: float | None = None,
         retries: int = 1,
         job: str | None = None,
+        body_extra: Mapping[str, Any] | None = None,
     ) -> LlmResult:
         job = job or lane.config.lane
         base = lane.base_url.rstrip("/")
@@ -164,8 +194,15 @@ class LlmClient:
         try:
             while True:
                 calls += 1
+                sent_extra = body_extra if body_extra and base not in self._no_extra else None
                 body = self.body(
-                    lane, messages, structured=structured, max_tokens=max_tokens, mode=mode, job=job
+                    lane,
+                    messages,
+                    structured=structured,
+                    max_tokens=max_tokens,
+                    mode=mode,
+                    job=job,
+                    body_extra=sent_extra,
                 )
                 try:
                     resp = await self._client.post(url, json=body, headers=headers, timeout=timeout)
@@ -177,6 +214,12 @@ class LlmClient:
                         continue
                     raise LlmError("unreachable") from exc
                 status = resp.status_code
+                if status == 400 and sent_extra and (names_field(resp, sent_extra) or mode == JSON_MODES[-1]):
+                    # The endpoint refused the guard's fields (it named one, or no JSON mode is left to
+                    # blame): not sent there again, and the same request once more without them.
+                    self._no_extra.add(base)
+                    log.warning("model_extra_fields_refused", extra={"lane": job, "http_status": status})
+                    continue
                 if status == 400 and "response_format" in body:
                     # The endpoint refused how the schema was asked for: one mode down, at once.
                     lower = JSON_MODES[JSON_MODES.index(mode) + 1]
@@ -210,6 +253,9 @@ class LlmClient:
             choice = data["choices"][0]
             usage = data.get("usage")
             tokens = usage.get("completion_tokens") if isinstance(usage, dict) else None
+            details = usage.get("completion_tokens_details") if isinstance(usage, dict) else None
+            thought = details.get("reasoning_tokens") if isinstance(details, dict) else None
+            # The answer is ``content`` only; ``reasoning_content`` / ``reasoning`` are never read.
             text = str(choice["message"]["content"] or "")
             model = str(data.get("model", lane.config.model))
             finish = choice.get("finish_reason")
@@ -229,8 +275,9 @@ class LlmClient:
         return LlmResult(
             text=text,
             model=model,
-            completion_tokens=tokens if isinstance(tokens, int) and not isinstance(tokens, bool) else None,
+            completion_tokens=_count(tokens),
             finish_reason=finish if finish in FINISH_REASONS else None,
+            reasoning_tokens=_count(thought),
         )
 
     @staticmethod
@@ -258,6 +305,20 @@ class LlmClient:
             log.info("model_call", extra=extra)
         else:
             log.warning("model_call", extra=extra)
+
+
+def names_field(resp: httpx.Response, extra: Mapping[str, Any]) -> bool:
+    """A 400 whose error text names a top-level field of ``extra`` (the text is read here only, never
+    kept)."""
+    try:
+        text = resp.text[:4000]
+    except (UnicodeDecodeError, httpx.ResponseNotRead):
+        return False
+    return any(f'"{key}"' in text or f"'{key}'" in text or f" {key}" in text for key in extra)
+
+
+def _count(value: Any) -> int | None:
+    return value if isinstance(value, int) and not isinstance(value, bool) and value >= 0 else None
 
 
 def parse_json_object(text: str) -> dict[str, Any] | None:

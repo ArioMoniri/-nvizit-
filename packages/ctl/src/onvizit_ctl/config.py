@@ -205,6 +205,10 @@ class Bootstrap:
     #: The address both panels listen on (``gateway.bind``): every interface (``0.0.0.0``, the default)
     #: or one IPv4 address of this machine (``install.sh --bind``).
     bind: str = ALL_INTERFACES
+    #: ``[defaults.model] allowed_names``: when set, the only model names the speech service may call (empty:
+    #: no limit on the name); ``thinking``: ``off`` (default) or ``on``. First-start values, as the rest.
+    model_allowed_names: tuple[str, ...] = ()
+    model_thinking: str = "off"
     #: Seconds added to this machine's clock for one-time codes only (``auth.totp_clock_offset_s``): a
     #: server whose clock is behind and has no time server yet. Root sets it (``onvizitctl auth
     #: clock-offset``); 0 = none.
@@ -500,6 +504,14 @@ def load(path: Path | str) -> Bootstrap:
         seen[port] = name
 
     model = _table(defaults, "model")
+    names = model.get("allowed_names", [])
+    if not isinstance(names, list) or not all(
+        isinstance(n, str) and 0 < len(n) <= 128 and not re.search(r"[\s{}<>,]", n) for n in names
+    ):
+        raise ConfigError(
+            'defaults.model.allowed_names: a list of model names in quotes, such as ["<model-name>"] '
+            "(no spaces or commas)"
+        )
     max_parallel = model.get("max_parallel", 64)
     if isinstance(max_parallel, bool) or not isinstance(max_parallel, int) or not 1 <= max_parallel <= 256:
         raise ConfigError("defaults.model.max_parallel: a number between 1 and 256")
@@ -571,7 +583,10 @@ def load(path: Path | str) -> Bootstrap:
         model_api_style=_choice(
             model, "api_style", "defaults.model.api_style", "responses", tuple(API_STYLES)
         ),
-        model_name=_text(model, "name", "defaults.model.name", "local-model"),
+        # No built-in name: empty means the speech service calls no model at all (the rules path).
+        model_name=_text(model, "name", "defaults.model.name", ""),
+        model_allowed_names=tuple(dict.fromkeys(names)),
+        model_thinking=_choice(model, "thinking", "defaults.model.thinking", "off", ("off", "on")),
         model_max_parallel=max_parallel,
         stt=endpoint("stt"),
         tts=endpoint("tts"),
@@ -715,6 +730,7 @@ def render_env(cfg: Bootstrap, process: str, secrets: Mapping[str, str]) -> dict
         "ONVIZIT_INTERNAL_TOKENS": f"api={_need(secrets, TOKEN_API)}",
         "ONVIZIT_LLM_PROVIDER": API_STYLES[cfg.model_api_style],
         "ONVIZIT_LLM_MODEL": cfg.model_name,
+        "ONVIZIT_LLM_THINKING": cfg.model_thinking,
         "ONVIZIT_LLM_MAX_PARALLEL": str(cfg.model_max_parallel),
         "ONVIZIT_STT_ADAPTER": used["stt"].adapter,
         "ONVIZIT_TTS_ADAPTER": used["tts"].adapter,
@@ -733,6 +749,8 @@ def render_env(cfg: Bootstrap, process: str, secrets: Mapping[str, str]) -> dict
     }
     if cfg.allowed_hosts:
         env["ONVIZIT_NETWORK_ALLOWED_HOSTS"] = ",".join(cfg.allowed_hosts)
+    if cfg.model_allowed_names:
+        env["ONVIZIT_LLM_ALLOWED_NAMES"] = ",".join(cfg.model_allowed_names)
     lines = media.booth_lines(cfg)
     if lines is not None:
         # The booth's line videos: a voice regenerated in the admin panel marks its old video stale there.

@@ -627,12 +627,79 @@ endpoint on the GPU, with its MIG instance assigned there); its weights stay in 
 and are loaded by it. Önvizit only calls its address, which is entered in the admin panel (*Ayarlar →
 Model*). Until then the health report lists the model as `not configured`.
 
+### Model name, allow list, thinking and output budgets
+
+Önvizit has no built-in model name. Until `model.name` is set, no model call is made at all: every lane
+answers with its rules path (as when the model server is down), the inference log says
+`model_call_refused lane=<lane> error=model_not_configured` and *Bağlantılar* shows the model row as
+*Yapılandırılmadı*. Set the name the hospital gave for Önvizit (never another model on the same server):
+
+```sh
+onvizitctl settings set model.api_style chat_completions             # or responses; as the server speaks
+onvizitctl settings set model.name <model-name>                      # a text setting: as typed
+onvizitctl settings set model.thinking off                           # the default; see below
+```
+
+`model.allowed_names` is optional. Empty (the default) puts no limit on the name. Set it to pin the pod to
+the names it may use: from then on any other name is refused when it is saved (`refused: model_not_allowed`,
+in the panel "Bu model adı izinli modeller listesinde yok") and, should one arrive another way, refused
+before any request is sent (`error=model_not_allowed`; *Bağlantılar*: *Model izinli değil*). Set the list
+before the name:
+
+```sh
+onvizitctl settings set model.allowed_names '["<model-name>"]'      # a list: JSON
+onvizitctl settings set model.name <model-name>
+```
+
+A model that thinks before it answers spends most of a lane's timeout thinking. `model.thinking` (`off` by
+default) sends `chat_template_kwargs: {"enable_thinking": false}` with every request (chat completions and
+responses alike); `on` sends `true`. `model.thinking_lanes` turns it on or off for single lanes, ahead of
+`model.thinking`, for example for the doctor note and the story only, which have the long summary timeout:
+
+```sh
+onvizitctl settings set model.thinking_lanes '{"note": "on", "story": "on"}'
+```
+
+`model.extra_body` is a JSON object merged into every request (one level deep for objects), for a field the
+server needs that has no setting of its own. It may not set `model`, `messages`, `instructions`, `input`,
+`stream` or `prompt`, and is at most 4096 bytes. Its values under a key named like a key, token, secret or
+password are hidden in the audit log and in `onvizitctl settings get`. If the server refuses
+`chat_template_kwargs` or an extra field (an HTTP 400 that names it), those fields are dropped for that
+endpoint and the request is sent once more without them (`model_extra_fields_refused` in the inference
+log).
+
+`model.max_output` is the `max_tokens` each lane's request is sent with, so a model that runs on cannot use
+up the timeout. Its default is what the lanes asked for until now (planner 256, extraction 1500, interpret
+400, list_name 80, note and story 1500, summary 900, judge 8, ...); a lane not listed (the ranker, the rank
+plan, the translation) sizes its own per request. Turning thinking on for a lane needs room for the thinking
+too:
+
+```sh
+onvizitctl settings set model.max_output '{"planner": 256, "extraction": 1500, "note": 4000, "story": 4000}'
+```
+
+Only the answer (`message.content`, or the responses `output_text`) is read. A `reasoning_content` or
+`reasoning` field, and reasoning items of the responses API, are never read, logged or kept; their tokens are
+counted in `onvizit_inference_model_tokens_total{kind="reasoning"}` only.
+
+Between two answers the patient waits at most `model.interactive_budget_ms` (3500) for a model call: the
+planner, the ranker, the reading of one answer, a list name, a follow-up or side reply, a translation. Past
+it the booth goes on with its rules and the api log says
+`interactive_budget_cut lane=planner path=/internal/plan budget_ms=3500 latency_ms=...`; the speech service
+stops its model call 0.3 s earlier, so the slot is free again. The reading after the story is not bound by it
+(owner decision 159: it is waited for up to the extraction deadline), nor are the note, the story and the
+late readings, which keep their own timeouts.
+
+All of these are also on the panel under *Ayarlar → Model* and apply within 15 seconds, with no restart.
+The bootstrap file's `[defaults.model]` (`name`, `allowed_names`, `thinking`) are first-start values only.
+
 ### What each lane sends (API style `chat_completions`)
 
 Every call is `POST <model.base_url>/v1/chat/completions` with OpenAI fields only: `model` (*Model adı*),
 `messages` (one `system` message with the lane's prompt, one `user` message with the lane's JSON payload),
-`temperature: 0`, `max_tokens` and, for structured output, `response_format`. No vLLM-only field
-(`structured_outputs`, `guided_json`) is sent.
+`temperature: 0`, `max_tokens` (`model.max_output`), `chat_template_kwargs.enable_thinking` (`model.thinking`)
+and, for structured output, `response_format`. No other vLLM-only field (`structured_outputs`, `guided_json`)
+is sent unless `model.extra_body` adds it.
 
 | Lane (log `lane=`) | `max_tokens` | Structured output | Timeout setting (default) |
 |---|---|---|---|

@@ -4,7 +4,7 @@
 set -euo pipefail
 : "${LLM_HOST:?set LLM_HOST to <ip-dashed>.sslip.io}"
 : "${VLLM_API_KEY:?set VLLM_API_KEY}"
-MODEL="${MODEL:-Qwen/Qwen3-30B-A3B-Instruct-2507}"
+: "${MODEL:?set MODEL to the served model name (there is no built-in name)}"
 base="https://${LLM_HOST}/v1"
 
 models=$(curl -fsS --max-time 10 -H "Authorization: Bearer ${VLLM_API_KEY}" "${base}/models")

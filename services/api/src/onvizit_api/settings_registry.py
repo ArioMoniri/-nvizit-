@@ -11,6 +11,7 @@ Secrets are not settings (:data:`SECRET_NAMES`): they are write-only and never p
 
 from __future__ import annotations
 
+import json
 import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
@@ -46,8 +47,9 @@ _PLACEHOLDER = re.compile(r"[{}]")
 
 
 class SettingRefused(Exception):
-    """``code`` is ``unknown_key`` or ``out_of_bounds``; ``key`` names the setting, never its value.
-    ``message_tr``, when not empty, says why in words the panel shows (a voice of the other sex)."""
+    """``code`` is ``unknown_key``, ``out_of_bounds`` or ``model_not_allowed`` (a ``model.name`` that is not
+    on ``model.allowed_names``); ``key`` names the setting, never its value. ``message_tr``, when not empty,
+    says why in words the panel shows (a voice of the other sex)."""
 
     def __init__(self, code: str, key: str, *, message_tr: str = "") -> None:
         super().__init__(code)
@@ -122,6 +124,55 @@ TEXT_MARK = "{text}"
 _NAME = "^[^\\s{}<>]*$"
 _LANGUAGE = "^(|[a-z]{2,3}(-[A-Za-z0-9]{2,8})?)$"
 _SPEED_MIN = 0.25
+#: The model jobs ``model.thinking_lanes`` and ``model.max_output`` may name (services/inference
+#: ``model.guard.GUARD_JOBS``; the closed set of usage-row purposes without ``probe`` and ``other``).
+MODEL_JOBS = frozenset(
+    {
+        "ranker",
+        "rank_plan",
+        "planner",
+        "extraction",
+        "interpret",
+        "list_name",
+        "context_flags",
+        "context_questions",
+        "red_check",
+        "followup",
+        "side_reply",
+        "translate",
+        "why",
+        "summary",
+        "note",
+        "story",
+        "judge",
+        "icd",
+        "icd_verify",
+    }
+)
+#: The ``max_tokens`` each lane's model call is sent with (services/inference ``model.guard
+#: .DEFAULT_MAX_TOKENS``): what the lanes ask for, sized from their prompts' longest answer.
+MODEL_MAX_TOKENS = {
+    "planner": 256,
+    "extraction": 1500,
+    "interpret": 400,
+    "list_name": 80,
+    "context_flags": 600,
+    "context_questions": 900,
+    "red_check": 600,
+    "followup": 200,
+    "side_reply": 120,
+    "summary": 900,
+    "note": 1500,
+    "story": 1500,
+    "judge": 8,
+    "icd": 700,
+    "icd_verify": 200,
+}
+#: Fields of a model request an extra body may not set (the client writes them; the model name above all).
+MODEL_RESERVED_FIELDS = frozenset({"model", "messages", "instructions", "input", "stream", "prompt"})
+MODEL_EXTRA_MAX_BYTES = 4096
+#: Keys whose values an audit row or a printed value never shows (``model.extra_body``).
+_SECRET_FIELD = re.compile(r"key|token|secret|passw|auth|credential", re.IGNORECASE)
 
 # RB-67: the rest of each endpoint's request (model, language, speed, answer format, the model's key header)
 # and the booth's timers and switches that lived only in code or the environment. Blank defaults: nothing new
@@ -368,11 +419,84 @@ _SPECS = (
     _spec(
         "model.name",
         "string",
-        "1–128 chars, sent as `model`",
+        "≤ 128 chars, no spaces, sent as `model`; one of `model.allowed_names` when that is set; empty = no "
+        "model call",
         "Settings › Model",
         "live",
         INFERENCE,
-        {"type": "string", "minLength": 1, "maxLength": 128, "default": "local-model"},
+        {"type": "string", "maxLength": 128, "pattern": _NAME, "default": ""},
+    ),
+    # Site P0 2026-12-23: the hospital's model thinks before it answers. services/inference model/guard.py
+    # applies these five; an allow list is optional (empty: any configured name).
+    _spec(
+        "model.allowed_names",
+        "list",
+        "≤ 16 names, each 1–128 chars, no spaces; empty = no limit on `model.name`",
+        "Settings › Model",
+        "live",
+        INFERENCE,
+        {
+            "type": "array",
+            "items": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": _NAME},
+            "maxItems": 16,
+            "default": [],
+        },
+    ),
+    _spec(
+        "model.thinking",
+        "enum",
+        "one of `off`, `on`; sent as `chat_template_kwargs.enable_thinking`",
+        "Settings › Model",
+        "live",
+        INFERENCE,
+        {"enum": ["off", "on"], "default": "off"},
+    ),
+    _spec(
+        "model.thinking_lanes",
+        "object",
+        "lane name → `off` or `on`, ahead of `model.thinking`",
+        "Settings › Model",
+        "live",
+        INFERENCE,
+        {
+            "type": "object",
+            "additionalProperties": {"enum": ["off", "on"]},
+            "maxProperties": 32,
+            "default": {},
+        },
+    ),
+    _spec(
+        "model.extra_body",
+        "object",
+        "JSON object ≤ 4096 bytes merged into every model request; not `model`, `messages`, `instructions`, "
+        "`input`, `stream`, `prompt`",
+        "Settings › Model",
+        "live",
+        INFERENCE,
+        {"type": "object", "maxProperties": 32, "default": {}},
+    ),
+    _spec(
+        "model.max_output",
+        "object",
+        "lane name → 8–16384, the `max_tokens` its calls are sent with",
+        "Settings › Model",
+        "live",
+        INFERENCE,
+        {
+            "type": "object",
+            "additionalProperties": {"type": "integer", "minimum": 8, "maximum": 16384},
+            "maxProperties": 32,
+            "default": dict(MODEL_MAX_TOKENS),
+        },
+    ),
+    _spec(
+        "model.interactive_budget_ms",
+        "integer",
+        "1000–30000; the longest a patient waits for a model call between answers",
+        "Settings › Model",
+        "live",
+        API,
+        {"type": "integer", "minimum": 1000, "maximum": 30000, "default": 3500},
     ),
     _spec(
         "model.max_parallel",
@@ -1899,8 +2023,35 @@ def host_of(url: str) -> str:
         return ""
 
 
+def redacted(value: Any) -> Any:
+    """``value`` with everything under a key named like a key, token, secret or password replaced."""
+    if isinstance(value, dict):
+        return {k: "***" if _SECRET_FIELD.search(str(k)) else redacted(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [redacted(v) for v in value]
+    return value
+
+
 def audit_value(key: str, value: Any) -> Any:
+    if key == "model.extra_body":
+        return redacted(value)
     return host_of(value) if key in URL_KEYS and isinstance(value, str) else value
+
+
+def _model_object_ok(key: str, value: Any) -> bool:
+    """The model guard's objects, beyond their schema: lane names from the closed set; an extra body that is
+    JSON, small and sets no field the client writes itself."""
+    if key in ("model.thinking_lanes", "model.max_output"):
+        return isinstance(value, dict) and set(value) <= MODEL_JOBS
+    if key == "model.extra_body":
+        if not isinstance(value, dict) or set(value) & MODEL_RESERVED_FIELDS:
+            return False
+        try:
+            text = json.dumps(value, separators=(",", ":"), allow_nan=False)
+        except (TypeError, ValueError):
+            return False
+        return len(text.encode()) <= MODEL_EXTRA_MAX_BYTES
+    return True
 
 
 # --- rules that span keys -----------------------------------------------------------------------------
@@ -2019,7 +2170,11 @@ def validate(
     spec = REGISTRY.get(key)
     if spec is None:
         raise SettingRefused("unknown_key", key)
-    if not _fits(value, spec.schema) or (key in URL_KEYS and not on_pod_network(value, resolve=resolve)):
+    if (
+        not _fits(value, spec.schema)
+        or (key in URL_KEYS and not on_pod_network(value, resolve=resolve))
+        or not _model_object_ok(key, value)
+    ):
         raise SettingRefused("out_of_bounds", key)
     if rules:
         merged = {**defaults(), **(current or {}), key: value}
@@ -2027,6 +2182,11 @@ def validate(
             sexes = _voice_sexes(merged)
             why = sexes.get(key) or next(iter(sexes.values()), "")
             raise SettingRefused("out_of_bounds", key, message_tr=why)
+        # With an allow list set, saving a model name off it is refused (add the name first). Narrowing the
+        # list below the name in use is allowed: the service then refuses to call it ("Model izinli değil").
+        allowed = merged["model.allowed_names"]
+        if key == "model.name" and value and allowed and value not in allowed:
+            raise SettingRefused("model_not_allowed", key)
     return value
 
 

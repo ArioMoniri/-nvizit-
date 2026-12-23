@@ -14,7 +14,7 @@ from onvizit_evals.data import load_catalogues, load_extraction, load_ranker
 from onvizit_inference.prompts import PROMPT_DIR
 
 BASE = "https://llm.eval.invalid/v1"
-ENV = {"base": BASE, "key": "k", "model": "Qwen/Qwen3-30B-A3B-Instruct-2507"}
+ENV = {"base": BASE, "key": "k", "model": "test-model-a"}
 
 
 def structured_of(body: dict) -> dict:
@@ -258,10 +258,16 @@ def test_env_from_os(monkeypatch):
     import pytest
 
     monkeypatch.delenv("ONVIZIT_LLM_BASE_URL", raising=False)
+    monkeypatch.delenv("ONVIZIT_LLM_MODEL", raising=False)
     with pytest.raises(SystemExit):
         optimise.env_from_os()
     monkeypatch.setenv("ONVIZIT_LLM_BASE_URL", "https://x.example/v1/")
-    assert optimise.env_from_os()["base"] == "https://x.example/v1"
+    with pytest.raises(SystemExit):  # no built-in model name: the model must be given too
+        optimise.env_from_os()
+    monkeypatch.setenv("ONVIZIT_LLM_MODEL", "test-model")
+    env = optimise.env_from_os()
+    assert env["base"] == "https://x.example/v1"
+    assert env["model"] == "test-model"
 
 
 def test_planner_mode_picks_deterministically_from_the_plan():

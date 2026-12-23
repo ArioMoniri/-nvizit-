@@ -105,7 +105,15 @@ class Settings:
     # LLM env fallback (used when the registry is unreachable or has no entry for a lane)
     llm_base_url: str = ""
     llm_api_key: str = ""
-    llm_model: str = "Qwen/Qwen3-30B-A3B-Instruct-2507"
+    # The model name sent as ``model`` (``model.name`` in the panel). No built-in name: empty = no model call
+    # at all (the lanes take their rules path, as when the model is down).
+    llm_model: str = ""
+    # ``model.allowed_names``: when set, the only names a call may carry (ONVIZIT_LLM_ALLOWED_NAMES,
+    # comma-separated). Empty = no limit on the name (model/guard.py).
+    llm_allowed_names: tuple[str, ...] = ()
+    # ``model.thinking``: ``off`` (default) sends ``chat_template_kwargs.enable_thinking: false`` with every
+    # call.
+    llm_thinking: str = "off"
     llm_extra_allowed_hosts: tuple[str, ...] = ()
     # ``[network] allowed_hosts`` of the bootstrap file (ONVIZIT_NETWORK_ALLOWED_HOSTS): when set, the only
     # host names an endpoint address set in the panel may use (onvizit_obs.onnet). Empty: any name that
@@ -378,7 +386,9 @@ def load_settings() -> Settings:
         internal_tokens=_env_map("ONVIZIT_INTERNAL_TOKENS"),
         llm_base_url=_env("ONVIZIT_LLM_BASE_URL"),
         llm_api_key=_env("ONVIZIT_LLM_API_KEY"),
-        llm_model=_env("ONVIZIT_LLM_MODEL", "Qwen/Qwen3-30B-A3B-Instruct-2507"),
+        llm_model=_env("ONVIZIT_LLM_MODEL"),
+        llm_allowed_names=_env_list("ONVIZIT_LLM_ALLOWED_NAMES"),
+        llm_thinking=_env_choice("ONVIZIT_LLM_THINKING", "off", ("off", "on")),
         llm_extra_allowed_hosts=_env_list("ONVIZIT_LLM_ALLOWED_HOSTS"),
         network_allowed_hosts=_env_list("ONVIZIT_NETWORK_ALLOWED_HOSTS"),
         llm_timeout_ms=_env_int("ONVIZIT_LLM_TIMEOUT_MS", 20000),

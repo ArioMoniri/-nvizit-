@@ -572,6 +572,13 @@ def parse_setting(key: str, text: str) -> Any:
         raise ValueError("not_json") from None
 
 
+def _printable(key: str, value: Any) -> Any:
+    """A value as the terminal may show it: an extra request body with its keys, tokens and secrets hidden."""
+    from onvizit_api import settings_registry as reg
+
+    return reg.redacted(value) if key == "model.extra_body" else value
+
+
 def _shown(value: Any) -> str:
     return json.dumps(value, ensure_ascii=False, sort_keys=True)
 
@@ -615,12 +622,13 @@ async def _settings(args: argparse.Namespace, database_url: str, text: str | Non
             if args.settings_command == "get":
                 if args.key is None:
                     return 0, [
-                        f"{key} = {_shown(snap.values[key])}" + ("  (changed)" if key in snap.changed else "")
+                        f"{key} = {_shown(_printable(key, snap.values[key]))}"
+                        + ("  (changed)" if key in snap.changed else "")
                         for key in reg.REGISTRY
                     ]
                 if args.key not in reg.REGISTRY:
                     return 2, ["refused: unknown_key"]
-                return 0, [_shown(snap.values[args.key])]
+                return 0, [_shown(_printable(args.key, snap.values[args.key]))]
             try:
                 value = parse_setting(args.key, text or "")
             except ValueError as exc:
@@ -638,6 +646,12 @@ async def _settings(args: argparse.Namespace, database_url: str, text: str | Non
                         for key, c in reg.voice_checks({**snap.values, args.key: value})
                         if c.severity == "error"
                     ]
+                if exc.code == "model_not_allowed":
+                    lines.append(
+                        "model.allowed_names is set and does not list this name: add it there first "
+                        "(`onvizitctl settings set model.allowed_names '[\"<model-name>\"]'`), "
+                        "or empty that list"
+                    )
                 if exc.code == "out_of_bounds" and args.key in reg.URL_KEYS:
                     lines.append(
                         "an address must be http(s), with no user name or password, on loopback or a private "
@@ -646,10 +660,11 @@ async def _settings(args: argparse.Namespace, database_url: str, text: str | Non
                     )
                 return 2, lines
             if done.version == snap.version:
-                return 0, [f"{args.key} unchanged: {_shown(old)}"]
+                return 0, [f"{args.key} unchanged: {_shown(_printable(args.key, old))}"]
             spec = reg.REGISTRY[args.key]
+            shown_new, shown_old = (_shown(_printable(args.key, v)) for v in (value, old))
             return 0, [
-                f"{args.key} = {_shown(value)} (was {_shown(old)}; version {done.version})",
+                f"{args.key} = {shown_new} (was {shown_old}; version {done.version})",
                 f"applied by the {spec.applied_by} within 15 s"
                 if spec.takes_effect == reg.LIVE
                 else spec.takes_effect,

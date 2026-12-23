@@ -388,6 +388,8 @@ const MODE_TR: Record<string, string> = {
 };
 /** One line on why (the service's closed reason). */
 export const AVAILABILITY_REASON_TR: Record<string, string> = {
+  model_not_allowed: "Model adı İzinli modeller listesinde (model.allowed_names) yok; model çağrılmıyor, kiosk kurallarla sürüyor.",
+  model_name_not_set: "Model adı girilmedi (model.name); model çağrılmıyor, kiosk kurallarla sürüyor.",
   secondary_fallback: "Yalnızca ilk seslendirme sunucusu yanıt vermediğinde kullanılır.",
   secondary_not_set: "İkinci seslendirme sunucusunun adresi girilmedi (Ayarlar › Ses).",
   paid_cloud: "Ücretli bulut hizmeti; kurum içi kurulumda kullanılmaz.",
@@ -404,6 +406,11 @@ export const AVAILABILITY_REASON_TR: Record<string, string> = {
 /** A marked endpoint is not probed: off on purpose, or nothing to call. */
 const NOT_PROBED = new Set(["off_onprem", "not_configured", "off"]);
 
+/** The model row's marks (#414, site P0 2026-12-23): the service makes no model call at all while one stands. */
+const MODEL_MARK: Record<string, [Status, string]> = {
+  model_not_allowed: ["alarm", "Model izinli değil"],
+  model_name_not_set: ["neutral", "Yapılandırılmadı"],
+};
 /** "45 dk", "2 sa 5 dk", "1 dk'dan az". */
 export function outageLength(seconds: number): string {
   const minutes = Math.floor(seconds / 60);
@@ -420,7 +427,10 @@ function downLabel(e: Pick<EndpointRow, "down_for_s" | "down_code">): string {
 }
 
 /** The badge of a row: its calls decide, except for an endpoint the service marks while it has none. */
-export function rowState(e: Pick<EndpointRow, "state" | "calls_24h" | "availability"> & Partial<Pick<EndpointRow, "down_for_s" | "down_code">>): [Status, string] {
+export function rowState(e: Pick<EndpointRow, "state" | "availability"> & Partial<Pick<EndpointRow, "calls_24h" | "down_for_s" | "down_code">>): [Status, string] {
+  // #414: the model row's marks win over its earlier calls (the service makes no model call while one stands).
+  const model = e.availability ? MODEL_MARK[e.availability.reason] : undefined;
+  if (model) return model;
   const mode = e.availability?.mode;
   if (mode && MODE_TR[mode] && e.calls_24h === 0) return ["neutral", MODE_TR[mode]!];
   if (e.state === "down") return ["alarm", downLabel(e)];

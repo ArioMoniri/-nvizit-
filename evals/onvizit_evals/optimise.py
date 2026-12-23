@@ -315,13 +315,13 @@ def run(
 
 def env_from_os() -> dict[str, str]:
     base = os.environ.get("ONVIZIT_LLM_BASE_URL", "")
-    if not base:
-        raise SystemExit("set ONVIZIT_LLM_BASE_URL (and ONVIZIT_LLM_API_KEY) to the live vLLM endpoint")
-    return {
-        "base": base.rstrip("/"),
-        "key": os.environ.get("ONVIZIT_LLM_API_KEY", ""),
-        "model": os.environ.get("ONVIZIT_LLM_MODEL", "Qwen/Qwen3-30B-A3B-Instruct-2507"),
-    }
+    model = os.environ.get("ONVIZIT_LLM_MODEL", "")
+    if not base or not model:
+        raise SystemExit(
+            "set ONVIZIT_LLM_BASE_URL, ONVIZIT_LLM_MODEL (and ONVIZIT_LLM_API_KEY) to the live endpoint: "
+            "there is no built-in model name"
+        )
+    return {"base": base.rstrip("/"), "key": os.environ.get("ONVIZIT_LLM_API_KEY", ""), "model": model}
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
