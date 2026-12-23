@@ -8681,6 +8681,14 @@ def _foreign_negation(item: ItemTerms, text: str, got: Understanding) -> Underst
         if not any(foreign(w) for j, w in enumerate(toks[start:end], start) if j not in negs):
             return got
         start = k + 1
+    # the same per stretch after a yes word ("babamda var | bende yok")
+    yes_at = [k for k, w in enumerate(toks) if w in _YES_WORDS and k not in negs]
+    for k in order:
+        before = max((y for y in yes_at if y < k), default=-1)
+        if before >= 0 and not any(
+            foreign(w) for j, w in enumerate(toks[before + 1 : k], before + 1) if j not in negs
+        ):
+            return got
     return Understanding(abstain="symptom_negation")
 
 
