@@ -97,7 +97,8 @@ export function useStageLayout(character: "host" | "colleague", key: string): Re
       // step (a share of the height, smaller at a larger step, never under her smallest whole figure). The tray is
       // held at that full height, so she is the same size on every question and in every language; the cards sit
       // at its top (right under her, or right under the question beside her) and the keys at its bottom.
-      const opts = dock?.dataset.d === "opts" ? dock : null;
+      // (the body map keeps its own fixed height, owner decision 135: it is not an answer-cards tray)
+      const opts = dock?.dataset.d === "opts" && !dock.querySelector(".sg-bm") ? dock : null;
       const inner = dock?.querySelector<HTMLElement>(":scope > .sg-in") ?? null;
       if (opts && inner) {
         const d = box(opts);
