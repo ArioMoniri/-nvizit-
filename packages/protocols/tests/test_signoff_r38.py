@@ -28,6 +28,7 @@ import pytest
 import yaml
 from conftest import REPO_PACKS
 from eventlog import Log
+from test_signoff_r33 import CURRENT_VERSIONS, R37_NOROLOJI
 from test_signoff_r33 import R38_VERSIONS as VERSIONS
 
 from onvizit_protocols import PackRegistry, SessionEngine
@@ -350,7 +351,8 @@ def test_green_vomit_is_asked_once(repo: PackRegistry) -> None:
     assert "child_bilious_vomit" not in pack.items
     assert "r_child_bilious_vomit" not in {r.id for r in pack.red_rules}
     kept = pack.items["child_green_vomit"]
-    want = ("Çocuğunuz yeşil renkli kusuyor mu?", "T0", True, None)
+    # Revision 40 (owner decision 212; test_signoff_r40): the past and the present.
+    want = ("Çocuğunuz yeşil renkli kustu mu ya da kusuyor mu?", "T0", True, None)
     assert (kept.text_tr, kept.tier, kept.red_flag, kept.module) == want
     assert evaluate(pack, {"child_green_vomit": "yes", "severity": 3}).red_rule == "r_child_green_vomit"
     unknown = evaluate(pack, {"child_green_vomit": "unknown", "severity": 3})
@@ -388,7 +390,7 @@ def test_family_counts_are_asked_only_where_a_department_asks_them(repo: PackReg
 def test_revision_38_is_recorded_as_signed(repo: PackRegistry) -> None:
     text = (REPO_PACKS / "SIGNOFF.md").read_text(encoding="utf-8")
     status = text.split("## Status", 1)[1].split("## Signed pack hashes", 1)[0]
-    assert any(f"**Signed (revision {n}).**" in status for n in (38, 39))  # 39: decision 195
+    assert any(f"**Signed (revision {n}).**" in status for n in (38, 39, 40))  # 39: decision 195
     para = next(p for p in status.split("\n\n") if p.startswith("Revision 38 "))
     assert "owner decision 201" in para and all(t in para for t, _ in TOLD.values())
     row = next(line for line in text.splitlines() if line.startswith("| 38 |"))
@@ -400,8 +402,12 @@ def test_revision_38_is_recorded_as_signed(repo: PackRegistry) -> None:
     assert set(wording_status(hashes, record).values()) == {"signed"} and record.pending == {}
     table = text.split("## Signed pack hashes", 1)[1].split("## Pending re-signoff", 1)[0]
     rows = re.findall(r"^\| `([a-z_]+)` \| `([0-9a-f]{64})` \|$", table, re.M)
-    assert rows[-26:] == sorted(hashes.items())
-    for name, version in VERSIONS.items():
+    # Revision 38's 26 rows follow revision 37's noroloji row; later revisions add rows after them.
+    at = rows.index(("noroloji", R37_NOROLOJI)) + 1
+    r38 = dict(rows[at : at + 26])
+    assert sorted(r38) == sorted(hashes)
+    assert dict(rows) == {**dict(rows), **hashes}  # every current hash is its department's last row
+    for name in VERSIONS:
         raw = (REPO_PACKS / f"{name}.yaml").read_text(encoding="utf-8")
-        assert yaml.safe_load(raw)["version"] == version, name
+        assert yaml.safe_load(raw)["version"] == CURRENT_VERSIONS[name], name
         assert "Pack revision 38 (signed, owner decision 201" in raw and "DRAFT" not in raw, name

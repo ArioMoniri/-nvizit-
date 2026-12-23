@@ -5,6 +5,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 ## [Unreleased]
 
 ### Added
+- Pack revision 40 (owner decision 212, clinician role; reviewed by the Medical Directorate, decision 205): pediatri's green-vomit red flag asks the past and the present ("Çocuğunuz yeşil renkli kustu mu ya da kusuyor mu?"), with its child form and en/ar/ru; RED rule, unknown rule, precedence and cue unchanged; `pediatri` 0.1.5.
 - Göz, owner decision 195 (pack revision 39, clinician role, from #421): "görme kaybı" joins the sudden vision loss alert cues. With revision 33's göz rows the decision table is 0.1.3, combined at integration with no wording change (`content/packs/SIGNOFF.md`).
 - The mascot (lip-sync video) build collects the told confirmations (`text_told_tr`, `text_told_proxy_tr`) like the audio build, so both builders list the same lines (revisions 33 and 38).
 - Pack revision 38 signed (owner decision 201, clinician role): the revision-31/33 reconciliation as proposed, with the split dehydration items' told confirmations in the packs (tr, relative's, en/ar/ru), the told cue "gozyasi yok" naming `child_dry_mouth` (pediatri decision table 0.1.3), green vomit asked once (`child_green_vomit`; revision 31's `child_bilious_vomit` and its rule retired), children T1 in kadın doğum, FTR unchanged by decisions 167/169. Hashes in the signed table; `tests/r38_draft.py` removed, the signed-revision pins exact again; 14 new clips to render (1,064 characters).

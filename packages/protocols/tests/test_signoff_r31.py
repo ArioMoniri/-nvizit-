@@ -20,7 +20,7 @@ from typing import Any
 import pytest
 import yaml
 from conftest import REPO_PACKS
-from test_signoff_r38 import VERSIONS as R38_VERSIONS
+from test_signoff_r33 import CURRENT_VERSIONS
 
 from onvizit_protocols import PackRegistry
 from onvizit_protocols.i18n import source_sha256
@@ -70,7 +70,7 @@ def _by_id(rows: list[dict[str, Any]] | None) -> dict[str, dict[str, Any]]:
 def test_each_edited_pack_carries_its_revision_31_version(name: str) -> None:
     text = (REPO_PACKS / f"{name}.yaml").read_text(encoding="utf-8")
     # Revision 38 (the reconciliation with revision 33, decision 201; test_signoff_r38) is one step on.
-    assert _raw(name)["version"] == R38_VERSIONS.get(name, EDITED[name][1])
+    assert _raw(name)["version"] == CURRENT_VERSIONS.get(name, EDITED[name][1])
     assert "Pack revision 31" in text and "decision 134" in text
 
 
@@ -266,7 +266,7 @@ def test_copied_lines_carry_the_signed_translations(lang: str) -> None:
 def test_signoff_records_revision_31(repo: PackRegistry) -> None:
     text = SIGNOFF.read_text(encoding="utf-8")
     assert any(
-        f"**Signed (revision {n}).**" in text for n in (31, 32, 33, 36, 37, 38, 39)
+        f"**Signed (revision {n}).**" in text for n in (31, 32, 33, 36, 37, 38, 39, 40)
     )  # or a later revision
     head = text.split("## Status", 1)[0]
     assert "revision 31 (the open sim findings" in head and "2026-12-22 (revisions 28–31)" in head
