@@ -280,3 +280,4 @@
 194. (owner, 2026-12-23) PR #310 (the OpenRouter pilot) is closed without merging: the project never uses OpenRouter (decision 192).
 195. (owner, 2026-12-23) "görme kaybı" (loss of sight) joins the göz department's sudden-vision-loss alert cues, so a story saying "aniden görme kaybı oldu" is recognised as told (the decision-148 line). New signed content, in a signed revision.
 196. (owner, 2026-12-23) The environment's connected-service settings are left unchanged; OpenRouter is simply never used.
+197. (owner, 2026-12-23) Admin panel (#419): Kayıtlar opens on the last 24 hours; the "Sunucu ve ekip arkadaşı" page moves from Sistem to Kiosk in the menu; pages the redesign's menu didn't name stay in their current groups.
