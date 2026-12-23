@@ -622,6 +622,7 @@ def render_env(cfg: Bootstrap, process: str, secrets: Mapping[str, str]) -> dict
         # Clips this service renders go to a store of their own, outside the releases and the media pack;
         # the pre-rendered clips (the pack's, else the release's: flat <sha>.mp3) are read after it.
         "ONVIZIT_CLIP_FS_ROOT": str(cfg.clip_store),
+        "ONVIZIT_CLIP_PREFIX": media.CLIP_PREFIX,
         "ONVIZIT_CLIP_STATIC_DIRS": str(media.clip_paths(cfg)[0]),
         "ONVIZIT_GPU_STATE_PATH": str(cfg.run_dir / "gpu-state.json"),
         "ONVIZIT_JOB_STATE_DIR": str(cfg.run_dir / JOBS_DIR),

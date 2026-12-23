@@ -111,6 +111,8 @@ def test_each_purge_leaves_its_last_run_for_the_pod_s_health(make_client, tmp_pa
     assert (doc["last_outcome"], doc["interval_s"], doc["last_counts"]) == ("ok", 900, {"deleted": 0})
     monkeypatch.setenv("ONVIZIT_JOB_STATE_DIR", str(jobs))
     assert load_settings().job_state_dir == str(jobs)
+
+
 async def test_static_folders_are_read_after_the_store_and_never_written_or_purged(tmp_path, monkeypatch):
     """A pod's media pack keeps its clips flat (``<folder>/<sha>.mp3``) in a folder of its own: they are
     served, a clip rendered here wins over them, and a purge or a delete never touches them."""
