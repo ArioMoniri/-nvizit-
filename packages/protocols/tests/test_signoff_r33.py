@@ -92,7 +92,14 @@ R38_TABLE_VERSIONS = {"pediatri": "0.1.3"}
 COMBINED_TABLE_VERSIONS = {"goz_hastaliklari": "0.1.3"}
 #: Packs a later revision changed again: revisions 36 and 37 (owner decisions 167 and 169; test_signoff_r36,
 #: test_signoff_r37), and the draft revision 38 (the reconciliation with revision 31; test_signoff_r38).
-LATER_VERSIONS = {"noroloji": "0.1.11", **R38_VERSIONS, "kadin_dogum": "0.1.9"}  # kadin_dogum: combined at
+#: Pack revision 40 (owner decision 212; test_signoff_r40): pediatri's green-vomit question.
+R40_VERSIONS = {"pediatri": "0.1.5"}
+LATER_VERSIONS = {
+    "noroloji": "0.1.11",
+    **R38_VERSIONS,
+    **R40_VERSIONS,
+    "kadin_dogum": "0.1.9",
+}  # kadin_dogum: combined at
 # integration with revisions 34 and 35 on the hospital line
 #: The versions shipped now.
 CURRENT_VERSIONS = {**PACK_VERSIONS, **LATER_VERSIONS}
@@ -262,18 +269,21 @@ def test_revision_33_is_signed_under_decision_160(repo: PackRegistry) -> None:
     # The 26 rows of revision 33, one per department in order; revisions 36 and 37 (decisions 167 and 169)
     # each added a noroloji row after them and kept revision 33's.
     # Revision 38 (decision 201, test_signoff_r38) appended one row per department after them.
-    # On the hospital line the last row is kadin_dogum combined at integration (revisions 33, 34, 35 and 38).
-    assert rows[-1] == ("kadin_dogum", hashes["kadin_dogum"])
-    r33 = rows[-55:-29]
+    # On the hospital line kadin_dogum's last row is the pack combined at integration (revisions 33-35, 38).
+    assert [r for r in rows if r[0] == "kadin_dogum"][-1] == ("kadin_dogum", hashes["kadin_dogum"])
+    # Located by revision 36's noroloji row: revision 33's 26 rows before it, revision 37's after it, then
+    # revision 38's 26 rows (decision 201; test_signoff_r38). Later revisions add rows after those.
+    at = rows.index(("noroloji", R36_NOROLOJI))
+    r33 = rows[at - 26 : at]
     assert [code for code, _ in r33] == sorted(hashes) and ("noroloji", R33_NOROLOJI) in r33
-    assert rows[-29:-27] == [("noroloji", R36_NOROLOJI), ("noroloji", R37_NOROLOJI)]
-    r38 = dict(rows[-27:-1])
-    assert sorted(r38) == sorted(hashes)
-    assert all(r38[code] == digest for code, digest in hashes.items() if code != "kadin_dogum")
+    assert rows[at : at + 2] == [("noroloji", R36_NOROLOJI), ("noroloji", R37_NOROLOJI)]
+    assert [code for code, _ in rows[at + 2 : at + 28]] == sorted(hashes)
+    last = dict(rows)
+    assert all(last[code] == digest for code, digest in hashes.items())
     assert text.split("## Pending re-signoff", 1)[1].split("## Revisions", 1)[0].strip().startswith("None.")
     status_par = text.split("## Status", 1)[1].split("## Signed pack hashes", 1)[0]
     # 36: decision 167; 37: 169; 38: 201
-    assert any(f"**Signed (revision {n}).**" in status_par for n in (33, 36, 37, 38, 39))
+    assert any(f"**Signed (revision {n}).**" in status_par for n in (33, 36, 37, 38, 39, 40))
     para = next(p for p in status_par.split("\n\n") if p.startswith("Revision 33 "))
     assert "owner decision 160" in para and "`R33_DECLINED_PATH` on" in para
     assert "replaces revision 20 item 5's YELLOW" in para

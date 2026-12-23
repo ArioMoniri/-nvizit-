@@ -170,7 +170,7 @@ def test_signoff_records_revision_21_by_role_only(repo: PackRegistry) -> None:
     # 22: the later list
     assert any(
         f"**Signed (revision {n}).**" in text
-        for n in (21, 22, 23, 24, 25, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39)
+        for n in (21, 22, 23, 24, 25, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40)
     )
     row = next(line for line in text.splitlines() if line.startswith("| 21 |"))
     assert row.endswith(

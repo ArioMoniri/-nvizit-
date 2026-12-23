@@ -192,7 +192,7 @@ def test_translations_are_re_pinned_with_no_new_text() -> None:
 
 def test_signoff_records_revision_35() -> None:
     text = SIGNOFF.read_text(encoding="utf-8")
-    assert any(f"**Signed (revision {n}).**" in text for n in (35, 36, 37, 38, 39))  # or a later revision
+    assert any(f"**Signed (revision {n}).**" in text for n in (35, 36, 37, 38, 39, 40))  # or a later revision
     head = text.split("## Status", 1)[0]
     assert (
         "revision 35 (the pre-eclampsia warning signs red with the week unknown) by the clinician "
@@ -210,8 +210,9 @@ def test_signoff_records_revision_35() -> None:
     assert "decision 158" in row and row.endswith("| The clinician (role only), 2026-12-23, decision 158 |")
     table = text.split("## Signed pack hashes", 1)[1].split("## Pending re-signoff", 1)[0]
     rows = re.findall(r"^\| `([a-z_]+)` \| `([0-9a-f]{64})` \|$", table, re.M)
-    # The new hash is the last row, from PackRegistry.pack_hash; the revision-34 row stays as history.
-    assert rows[-1] == (DEPT, REG.pack_hash(DEPT))
+    # The new hash is the department's last row, from PackRegistry.pack_hash; the revision-34 row stays as
+    # history (later revisions add other departments' rows after it).
+    assert [r for r in rows if r[0] == DEPT][-1] == (DEPT, REG.pack_hash(DEPT))
     assert (DEPT, R34_HASH) in rows
     for dept in (d.code for d in REG.departments()):
         assert (dept, REG.pack_hash(dept)) in rows, dept

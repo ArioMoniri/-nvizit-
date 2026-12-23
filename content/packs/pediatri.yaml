@@ -14,7 +14,10 @@
 dsl_version: 2
 kind: department
 pack_id: pediatri
-version: "0.1.4"
+# Pack revision 40 (signed by the clinician, owner decision 212, 2026-12-23; reviewed by the Medical Directorate,
+# decision 205): the green-vomit
+# question asks the past and the present ("Çocuğunuz yeşil renkli kustu mu ya da kusuyor mu?").
+version: "0.1.5"
 department: {code: pediatri, name_tr: "Çocuk Sağlığı ve Hastalıkları (Pediatri)"}
 includes: [common_cocuk]
 budget:
@@ -154,7 +157,9 @@ items:
     red_flag: true
     section: warning_signs
     label_tr: "Yeşil renkli kusma"
-    text_tr: "Çocuğunuz yeşil renkli kusuyor mu?"
+    # Pack revision 40 (owner decision 212; reviewed by the Medical Directorate, decision 205): past and present, so a green vomit
+    # this morning still counts; the RED rule, unknown rule, precedence and told cue are unchanged.
+    text_tr: "Çocuğunuz yeşil renkli kustu mu ya da kusuyor mu?"
     # Pack revision 33 (owner decision 152, signed in decision 160): the confirmation of a told "yes".
     text_told_tr: "Çocuğunuzun yeşil renkli kustuğunu söylediniz. Doğru anladım mı?"
   # Pack revision 33 (signed, owner decision 160; owner decision 155, red-flag audit must-add).
