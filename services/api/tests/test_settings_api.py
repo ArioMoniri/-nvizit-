@@ -205,6 +205,20 @@ async def test_unknown_key_and_out_of_bounds_leave_the_old_value(pod, raw_dsn):
     assert len(await _rows(raw_dsn, "SELECT 1 FROM runtime_settings_history")) == 2
 
 
+async def test_a_voice_of_the_other_sex_is_refused_with_the_reason_and_nothing_stored(pod, raw_dsn):
+    """Owner decision 164: Vida is male, so Viva's female voice is refused for him; the panel says why."""
+    c, h = await _operator(pod)
+    async with aclosing(c):
+        r = await _put(c, h, "voices.vida.cloud_voice_id", "NNn9dv8zq2kUo7d3JSGG", 0)
+        assert _code_of(r) == (422, "out_of_bounds")
+        message = r.json()["error"]["message_tr"]
+        assert message.startswith("Vida erkek bir karakter") and message.endswith("Önceki değer korundu.")
+        assert (await _put(c, h, "voices.vida.cloud_voice_id", "unlistedMaleVoice", 0)).status_code == 200
+        body = (await c.get("/admin/v1/settings")).json()
+        assert body["values"]["voices.vida.cloud_voice_id"] == "unlistedMaleVoice"
+    assert len(await _rows(raw_dsn, "SELECT 1 FROM runtime_settings_history")) == 1
+
+
 async def test_keys_applied_by_a_restart_are_not_changed_from_the_table(pod, raw_dsn):
     c, h = await _operator(pod)
     async with aclosing(c):
