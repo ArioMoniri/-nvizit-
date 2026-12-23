@@ -102,3 +102,52 @@ def test_pages_are_never_stored_or_revalidated(client):
     assert again.status_code == 200 and again.headers["cache-control"] == "no-store"
     assert client.get("/kapasite/").headers["cache-control"] == "no-store"
     assert client.get("/olmayan/").headers["cache-control"] == "no-store"
+
+
+def test_a_new_release_is_seen_at_once_and_nothing_of_the_old_one_is_kept(settings):
+    """The booth never paints an earlier build first (the "old screen for a moment" report).
+
+    The page is never stored, so the next load after an update reads the new `index.html`; the new build's
+    files have new hashed names, immutable; an old hashed name is gone (404, never cached); files without a
+    hash in the name (settings, fonts, pictures) are checked on each use, also when answered 304.
+    """
+    root = settings.web_root
+    (root / "stage" / "fonts").mkdir(parents=True)
+    (root / "stage" / "fonts" / "InterVariable.woff2").write_bytes(b"wOF2old")
+    with TestClient(create_app(settings), follow_redirects=False) as c:
+        old_page = c.get("/")
+        assert old_page.headers["cache-control"] == "no-store"
+        font = c.get("/stage/fonts/InterVariable.woff2")
+        assert font.headers["cache-control"] == "no-cache"
+        revalidated = c.get(
+            "/stage/fonts/InterVariable.woff2", headers={"If-None-Match": font.headers["etag"]}
+        )
+        assert revalidated.status_code == 304 and revalidated.headers["cache-control"] == "no-cache"
+        hashed = c.get("/_next/static/chunks/app.js")
+        again = c.get("/_next/static/chunks/app.js", headers={"If-None-Match": hashed.headers["etag"]})
+        assert (
+            again.status_code == 304
+            and again.headers["cache-control"] == "public, max-age=31536000, immutable"
+        )
+        assert c.get("/index.txt").status_code == 404
+
+        # The update: new page, new hashed chunk, the old one removed, a changed font under the same name.
+        (root / "index.html").write_text("<!doctype html><title>kabin-yeni</title>", encoding="utf-8")
+        (root / "_next" / "static" / "chunks" / "app.js").unlink()
+        (root / "_next" / "static" / "chunks" / "app2.js").write_text("console.log(2)", encoding="utf-8")
+        (root / "index.txt").write_text("rsc", encoding="utf-8")
+        (root / "stage" / "fonts" / "InterVariable.woff2").write_bytes(b"wOF2new!")
+
+        page = c.get("/", headers={"If-None-Match": old_page.headers.get("etag", '"x"')})
+        assert page.status_code == 200 and "kabin-yeni" in page.text
+        assert page.headers["cache-control"] == "no-store"
+        gone = c.get("/_next/static/chunks/app.js")
+        assert gone.status_code == 404 and gone.headers["cache-control"] == "no-store"
+        assert (
+            c.get("/_next/static/chunks/app2.js").headers["cache-control"]
+            == "public, max-age=31536000, immutable"
+        )
+        # Payloads the router fetches beside the page carry no hash: checked on each use.
+        assert c.get("/index.txt").headers["cache-control"] == "no-cache"
+        changed = c.get("/stage/fonts/InterVariable.woff2", headers={"If-None-Match": font.headers["etag"]})
+        assert changed.status_code == 200 and changed.content == b"wOF2new!"
