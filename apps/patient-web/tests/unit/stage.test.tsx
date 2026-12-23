@@ -668,9 +668,12 @@ describe("the first screens: T.C. number and the appointment", () => {
     await key("1000000014");
     expect(go).toBeDisabled();
     await key("6");
-    // The number is shown as dots only, never as digits.
+    // The number in 11 slots (3-3-3-2), its digits shown (decision 9: no masking); a screen reader hears only
+    // how many digits are in, as before (the slots are presentational inside role="img").
     expect(screen.getByRole("img", { name: /11\/11/ })).toBeInTheDocument();
-    expect(document.querySelector(".sg-tc")!.textContent).toBe("");
+    expect(document.querySelectorAll(".sg-tc i")).toHaveLength(11);
+    expect(document.querySelector(".sg-tc")!.textContent).toBe("10000000146");
+    expect([...document.querySelectorAll(".sg-tc i")].map((c) => c.hasAttribute("data-g"))).toEqual([false, false, false, true, false, false, true, false, false, true, false]);
     await userEvent.click(go);
     await screen.findByText(tr.stage.onboarding.pick);
     expect(posts(calls, "/booth/lookup")).toEqual([{ tc: "10000000146" }]);

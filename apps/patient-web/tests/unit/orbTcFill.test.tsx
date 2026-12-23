@@ -191,7 +191,7 @@ describe("the fill in the view", () => {
     resetFrameGuard();
   });
 
-  it("full motion: the logo, then a 2 s fill of transform and opacity only, ending in the still logo", async () => {
+  it("full motion: the logo, then a 2.5 s glass fill of transform and opacity only, ending in the still logo", async () => {
     window.__ONVIZIT_ORB__ = "full";
     render(
       <div className="stg">
@@ -207,11 +207,24 @@ describe("the fill in the view", () => {
     await act(async () => vi.advanceTimersByTime(ORB_FILL.arrivalMs));
     expect(el.getAttribute("data-fill")).toBe("playing");
     const ends = made.map((m) => Number(m.options.delay ?? 0) + Number(m.options.duration));
-    expect(Math.max(...ends)).toBeGreaterThanOrEqual(1600);
-    expect(Math.max(...ends)).toBeLessThanOrEqual(2400);
+    expect(Math.max(...ends)).toBeGreaterThanOrEqual(2000);
+    expect(Math.max(...ends)).toBeLessThanOrEqual(2800);
     const props = new Set(made.flatMap((m) => m.keyframes.flatMap((k) => Object.keys(k).filter((p) => p !== "offset"))));
     expect([...props].sort()).toEqual(["opacity", "transform"]);
-    expect(made.map((m) => m.target)).toEqual(expect.arrayContaining(["ob-fill", "ob-fill__liquid", "ob-fill__swirl", "ob-fill__ring"]));
+    // The glass rocks, the liquid sloshes and rises, waves run on it (rough, then calm).
+    expect(made.map((m) => m.target)).toEqual(expect.arrayContaining(["ob-fill", "ob-fill__glass", "ob-fill__tilt", "ob-fill__level", "ob-fill__wave ob-fill__wave--rough", "ob-fill__wave ob-fill__wave--calm", "ob-fill__swirl"]));
+    // The rocking is a damped spring: it swings both ways, each swing smaller, and comes to rest.
+    const rock = made.find((m) => m.target === "ob-fill__glass")!.keyframes.map((k) => Number(/rotate\((-?[\d.]+)deg\)/.exec(String(k.transform))![1]));
+    expect(rock[0]).toBe(0);
+    expect(rock.at(-1)).toBe(0);
+    const swings = rock.slice(1, -1);
+    expect(Math.max(...swings.map(Math.abs))).toBeLessThanOrEqual(8);
+    for (let k = 1; k < swings.length; k += 1) {
+      expect(Math.sign(swings[k]!)).toBe(-Math.sign(swings[k - 1]!));
+      expect(Math.abs(swings[k]!)).toBeLessThan(Math.abs(swings[k - 1]!));
+    }
+    // The liquid ends over the brim (the Ö full of colour, as the logo).
+    expect(String(made.find((m) => m.target === "ob-fill__level")!.keyframes.at(-1)!.transform)).toMatch(/translateY\(-/);
     // The overlay ends at opacity 0: what remains is the still logo beneath it.
     const overlay = made.find((m) => m.target === "ob-fill")!;
     expect(overlay.keyframes.at(-1)).toMatchObject({ opacity: 0 });
@@ -278,6 +291,52 @@ describe("the fill in the view", () => {
       view.unmount();
       delete document.documentElement.dataset.motion;
       delete window.__ONVIZIT_ORB__;
+    }
+  });
+});
+
+describe("the T.C. digit slots", () => {
+  let shakes: number;
+  beforeEach(() => {
+    shakes = 0;
+    (Element.prototype as unknown as { animate: unknown }).animate = function animate(this: Element) {
+      if (this.classList.contains("sg-tc")) shakes += 1;
+      return { cancel: () => undefined, finished: Promise.resolve() };
+    };
+  });
+  afterEach(() => {
+    delete (Element.prototype as unknown as { animate?: unknown }).animate;
+    delete document.documentElement.dataset.motion;
+  });
+
+  it("11 cells, 3-3-3-2, the digits in theirs, the next one lit; the label is the screen reader's only text", async () => {
+    const { TcSlots } = await import("@/stage/TcSlots");
+    const view = render(<TcSlots digits="1234" length={11} label="T.C. kimlik numarası. 4/11 hane girildi" shake={0} />);
+    const row = view.getByRole("img", { name: "T.C. kimlik numarası. 4/11 hane girildi" });
+    const cells = [...row.querySelectorAll("i")];
+    expect(cells).toHaveLength(11);
+    expect(cells.map((c) => c.textContent)).toEqual(["1", "2", "3", "4", "", "", "", "", "", "", ""]);
+    expect(cells.map((c) => c.className)).toEqual(["is-f", "is-f", "is-f", "is-f", "is-c", "", "", "", "", "", ""]);
+    expect(cells.flatMap((c, i) => (c.hasAttribute("data-g") ? [i] : []))).toEqual([3, 6, 9]);
+    expect(shakes).toBe(0);
+  });
+
+  it("a refused number shakes the row once; reduced motion: no shake", async () => {
+    const { TcSlots } = await import("@/stage/TcSlots");
+    const view = render(<TcSlots digits="" length={11} label="x" shake={0} />);
+    view.rerender(<TcSlots digits="" length={11} label="x" shake={1} />);
+    expect(shakes).toBe(1);
+    view.unmount();
+    const before = window.matchMedia;
+    window.matchMedia = ((q: string) => ({ matches: q.includes("reduce"), media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, onchange: null, dispatchEvent: () => false })) as unknown as typeof window.matchMedia;
+    try {
+      const v2 = render(<TcSlots digits="" length={11} label="x" shake={0} />);
+      await act(async () => undefined);
+      v2.rerender(<TcSlots digits="" length={11} label="x" shake={2} />);
+      await act(async () => undefined);
+      expect(shakes).toBe(1);
+    } finally {
+      window.matchMedia = before;
     }
   });
 });

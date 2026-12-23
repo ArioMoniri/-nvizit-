@@ -4,11 +4,11 @@ import { BrandMark, EASE_IN_OUT, EASE_OUT, onOrbStill, runFrameGuard, useOrbMoti
 import { ORB_FILL, OrbFillSchedule } from "./orbFillSchedule";
 
 /**
- * The colourful Ö of the T.C. screen (owner request after decision 156): the Önvizit logo stands in the
- * screen's brand spot (the header corner opposite the Vivax mark), and now and then its Ö fills with a
- * flowing iridescent colour: the Ö drains to pearl, the colour rises in it with a living, irregular edge
- * while its hues turn, a sheen runs round the ring, the dots fill last, and it settles back into the still
- * logo (2 s, ease-in-out). When: orbFillSchedule.ts (on arrival, then every 25–40 s while idle).
+ * The colourful Ö of the T.C. screen (owner request after decision 156, then the owner's "a shaking glass,
+ * a moving fluid fill"): the Önvizit logo stands in the screen's brand spot (the top line, opposite the
+ * Vivax mark), and now and then its Ö becomes a small glass with colour inside: it rocks, the liquid
+ * sloshes with a wave on its surface and rises to the brim while its hues turn, the dots fill last, and it
+ * settles into the still logo (2.5 s). When: orbFillSchedule.ts (on arrival, then every 25–40 s while idle).
  *
  * Only `transform` and `opacity` animate (Web Animations, on the compositor); the gradients are painted
  * once. Reduced motion or a slow screen (the page's frame guard, or this fill's own first second over
@@ -62,7 +62,7 @@ export function OrbTcFill({ keys, notice, busy }: { keys: number; notice: boolea
     const s = new OrbFillSchedule({
       play: () => {
         clear();
-        anims = playFill(el);
+        anims = playFill(el, root.current?.querySelector<HTMLElement>(".ob-tcbrand__wm .ob-glyph") ?? null);
         setState("playing");
         const last = anims.reduce<Animation | null>((m, a) => (!m || end(a) > end(m) ? a : m), null);
         // No Web Animations here: nothing to play, the still logo stays.
@@ -150,21 +150,27 @@ export function OrbTcFill({ keys, notice, busy }: { keys: number; notice: boolea
       <BrandMark variant="wordmark" size={28} className="ob-tcbrand__wm" />
       <span className="ob-fill" ref={fill} style={geo ?? undefined} data-on={state === "playing" ? "" : undefined}>
         <span className="ob-fill__glow" />
-        <span className="ob-fill__body">
-          <span className="ob-fill__pearl" />
-          <span className="ob-fill__liquid">
-            <span className="ob-fill__swirl" />
+        <span className="ob-fill__glass">
+          <span className="ob-fill__clip">
+            <span className="ob-fill__level">
+              <span className="ob-fill__tilt">
+                <span className="ob-fill__wave ob-fill__wave--back" />
+                <span className="ob-fill__liquid">
+                  <span className="ob-fill__swirl" />
+                </span>
+                <span className="ob-fill__wave ob-fill__wave--rough" />
+                <span className="ob-fill__wave ob-fill__wave--calm" />
+              </span>
+            </span>
+            <span className="ob-fill__gloss" />
           </span>
-          <span className="ob-fill__gloss" />
-        </span>
-        <span className="ob-fill__ring" />
-        <span className="ob-fill__dot ob-fill__dot--l">
-          <span className="ob-fill__pearl" />
-          <span className="ob-fill__drop" />
-        </span>
-        <span className="ob-fill__dot ob-fill__dot--r">
-          <span className="ob-fill__pearl" />
-          <span className="ob-fill__drop" />
+          <span className="ob-fill__ring" />
+          <span className="ob-fill__dot ob-fill__dot--l">
+            <span className="ob-fill__drop" />
+          </span>
+          <span className="ob-fill__dot ob-fill__dot--r">
+            <span className="ob-fill__drop" />
+          </span>
         </span>
       </span>
     </div>
@@ -173,32 +179,54 @@ export function OrbTcFill({ keys, notice, busy }: { keys: number; notice: boolea
 
 const end = (a: Animation) => Number(a.effect?.getComputedTiming().endTime ?? 0);
 
-/** One fill, 2 s: every keyframe is `transform` or `opacity`. */
-function playFill(el: HTMLElement): Animation[] {
+/** Damped oscillation keyframes: `amp` degrees, `n` half-swings, each smaller by `decay` (a spring settling). */
+function swings(amp: number, n: number, decay: number, from = 0, to = 1): Keyframe[] {
+  const out: Keyframe[] = [{ transform: "rotate(0deg)", offset: 0 }];
+  for (let k = 0; k < n; k += 1) out.push({ transform: `rotate(${(k % 2 ? -1 : 1) * amp * decay ** k}deg)`, offset: from + ((to - from) * (k + 1)) / (n + 1) });
+  out.push({ transform: "rotate(0deg)", offset: 1 });
+  return out;
+}
+
+/**
+ * One fill, 2.5 s: the Ö is a small glass with colour inside. It rocks on its base (a few degrees, a damped
+ * spring) and the liquid sloshes the other way, a beat later, with waves running on its surface that calm
+ * as it rises to the brim; the dots fill last; it settles into the still logo. Every keyframe is `transform`
+ * or `opacity`.
+ */
+function playFill(el: HTMLElement, glyph: HTMLElement | null): Animation[] {
   const D = ORB_FILL.durationMs;
   const out: Animation[] = [];
   const q = (s: string) => [...el.querySelectorAll<HTMLElement>(s)];
   const run = (targets: HTMLElement[], kf: Keyframe[], delay: number, duration: number, easing = EASE_IN_OUT) => {
     for (const t of targets) if (typeof t.animate === "function") out.push(t.animate(kf, { delay, duration, easing, fill: "both" }));
   };
-  // The whole overlay: in at once over the still Ö, out at the end onto it (the last colours are the logo's).
-  run([el], [{ opacity: 0 }, { opacity: 1, offset: 0.06 }, { opacity: 1, offset: 0.8 }, { opacity: 0 }], 0, D, "linear");
-  // The Ö drains to pearl (the colour leaves), then the colour rises from below with a living edge.
-  run(q(".ob-fill__body > .ob-fill__pearl"), [{ opacity: 0 }, { opacity: 1 }], 0, 240, EASE_OUT);
-  run(q(".ob-fill__liquid"), [
-    { transform: "translateY(68%) rotate(-40deg) scale(.82)" },
-    { transform: "translateY(30%) rotate(70deg) scale(.92)", offset: 0.45 },
-    { transform: "translateY(0%) rotate(200deg) scale(1)" },
-  ], 160, 1360);
-  // Its hues flow round while it rises (the conic gradient turns inside the blob).
-  run(q(".ob-fill__swirl"), [{ transform: "rotate(0turn)" }, { transform: "rotate(-1.2turn)" }], 0, D, "linear");
-  // A sheen runs round the ring as the Ö fills.
-  run(q(".ob-fill__ring"), [{ opacity: 0, transform: "rotate(-90deg) scale(.96)" }, { opacity: 0.95, offset: 0.4 }, { opacity: 0.95, offset: 0.7 }, { opacity: 0, transform: "rotate(270deg) scale(1.02)" }], 360, 1300);
-  run(q(".ob-fill__glow"), [{ opacity: 0, transform: "rotate(0deg) scale(.7)" }, { opacity: 0.85, offset: 0.5 }, { opacity: 0, transform: "rotate(160deg) scale(1)" }], 200, 1600);
-  run(q(".ob-fill__gloss"), [{ opacity: 0 }, { opacity: 1 }], 1150, 400, EASE_OUT);
-  // The dots drain with the body, then fill last, one after the other.
-  run(q(".ob-fill__dot > .ob-fill__pearl"), [{ opacity: 0 }, { opacity: 1 }], 0, 240, EASE_OUT);
-  const drops = q(".ob-fill__drop");
-  drops.forEach((d, i) => run([d], [{ opacity: 0, transform: "scale(.2)" }, { opacity: 1, transform: "scale(1.18)", offset: 0.65 }, { opacity: 1, transform: "scale(1)" }], 1180 + i * 140, 360, EASE_OUT));
+  // The overlay: in over the still Ö, out onto it at the end (the brim-full colours are the logo's).
+  run([el], [{ opacity: 0 }, { opacity: 1, offset: 0.08 }, { opacity: 1, offset: 0.8 }, { opacity: 0 }], 0, D, "linear");
+  // The still Ö steps back while the glass rocks (so it never shows round its edge), and comes back under it.
+  if (glyph) run([glyph], [{ opacity: 1 }, { opacity: 0, offset: 0.08 }, { opacity: 0, offset: 0.8 }, { opacity: 1 }], 0, D, "linear");
+  // The glass rocks: -6° to +6°, settling in about 1.4 s.
+  run(q(".ob-fill__glass"), swings(-6, 6, 0.62), 120, 1400, "linear");
+  // The liquid lags it and swings the other way, a little wider, settling a little later.
+  run(q(".ob-fill__tilt"), swings(9, 7, 0.64), 220, 1650, "linear");
+  // It rises from a third full to over the brim.
+  run(q(".ob-fill__level"), [
+    { transform: "translateY(64%)" },
+    { transform: "translateY(58%)", offset: 0.15 },
+    { transform: "translateY(22%)", offset: 0.62 },
+    { transform: "translateY(-16%)", offset: 0.88 },
+    { transform: "translateY(-34%)" },
+  ], 0, D);
+  // Waves run on the surface (two tiles, seamless); rough at first, calm as it fills; the far wave the other way.
+  run(q(".ob-fill__wave--rough, .ob-fill__wave--calm"), [{ transform: "translateX(0)" }, { transform: "translateX(-50%)" }], 0, D, "cubic-bezier(.25,.6,.45,1)");
+  run(q(".ob-fill__wave--back"), [{ transform: "translateX(-50%)" }, { transform: "translateX(0)" }], 0, D, "cubic-bezier(.25,.6,.45,1)");
+  run(q(".ob-fill__wave--rough"), [{ opacity: 1 }, { opacity: 1, offset: 0.35 }, { opacity: 0 }], 0, 1900, "linear");
+  run(q(".ob-fill__wave--calm"), [{ opacity: 0 }, { opacity: 0, offset: 0.35 }, { opacity: 1 }], 0, 1900, "linear");
+  // Its hues turn inside.
+  run(q(".ob-fill__swirl"), [{ transform: "rotate(0turn)" }, { transform: "rotate(-1.1turn)" }], 0, D, "linear");
+  // A sheen round the rim and a soft glow while it moves.
+  run(q(".ob-fill__ring"), [{ opacity: 0, transform: "rotate(-90deg)" }, { opacity: 0.9, offset: 0.45 }, { opacity: 0.9, offset: 0.7 }, { opacity: 0, transform: "rotate(270deg)" }], 500, 1500);
+  run(q(".ob-fill__glow"), [{ opacity: 0, transform: "rotate(0deg) scale(.7)" }, { opacity: 0.8, offset: 0.5 }, { opacity: 0, transform: "rotate(160deg) scale(1)" }], 200, 1900);
+  // The dots fill last, one after the other.
+  q(".ob-fill__drop").forEach((d, i) => run([d], [{ opacity: 0, transform: "scale(.2)" }, { opacity: 1, transform: "scale(1.18)", offset: 0.65 }, { opacity: 1, transform: "scale(1)" }], 1500 + i * 140, 360, EASE_OUT));
   return out;
 }

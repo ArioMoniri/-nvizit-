@@ -12,6 +12,7 @@ import { Key, Keypad } from "./Dock";
 import { Glass } from "./Glass";
 import { Mascot } from "./Mascot";
 import { StageRoot } from "./StageRoot";
+import { TcSlots } from "./TcSlots";
 import { Tick } from "./icons";
 import { frame, initialMascot } from "./mascot";
 
@@ -46,6 +47,8 @@ export function StageOnboarding({ presentation, onVerified }: { presentation: Pr
   const [size, setSize] = useState({ h: 0, w: 0 });
   /** Keys pressed on the keypad (the colourful Ö waits while the patient types). */
   const [keys, setKeys] = useState(0);
+  /** Refused numbers so far (the slots shake once for each). */
+  const [refused, setRefused] = useState(0);
 
   const lookup = async () => {
     if (digits.length !== TC_DIGITS || busy) return;
@@ -60,6 +63,7 @@ export function StageOnboarding({ presentation, onVerified }: { presentation: Pr
     } catch (e) {
       const code = e instanceof ApiError ? e.code : "";
       setNote(code === "tc_invalid" ? o.invalid : code === "lookup_rate_limited" ? o.busy : o.notFound);
+      if (code !== "lookup_rate_limited") setRefused((n) => n + 1);
     } finally {
       setDigits("");
       setBusy(false);
@@ -117,12 +121,19 @@ export function StageOnboarding({ presentation, onVerified }: { presentation: Pr
               <div className="sg-content">
                 {step === "tc" ? (
                   <>
-                    <div className="sg-tc" role="img" aria-label={`${o.tc}. ${o.tcProgress(digits.length)}`}>
-                      {Array.from({ length: TC_DIGITS }, (_, i) => (
-                        <i key={i} className={i < digits.length ? "is-f" : i === digits.length ? "is-c" : ""} />
-                      ))}
+                    <TcSlots digits={digits} length={TC_DIGITS} label={`${o.tc}. ${o.tcProgress(digits.length)}`} shake={refused} />
+                    {/* The lookup's answer stands directly under the slots, in a line kept for it (nothing moves when it comes). */}
+                    <div className="sg-tcnote-slot">
+                      {busy ? (
+                        <p className="sg-tcnote" role="status">
+                          {o.looking}
+                        </p>
+                      ) : note ? (
+                        <p className="sg-tcnote" role="alert">
+                          {note}
+                        </p>
+                      ) : null}
                     </div>
-                    {busy ? <p className="sg-note">{o.looking}</p> : note ? <p className="sg-note" role="alert">{note}</p> : null}
                   </>
                 ) : step === "appt2" && found ? (
                   <div className="sg-pick" role="radiogroup" aria-label={o.pick}>
@@ -188,7 +199,7 @@ export function StageOnboarding({ presentation, onVerified }: { presentation: Pr
             )}
           </Glass>
           {/* Owner decision 156: the halo behind the tray (anchored to it, so after it in the page). */}
-          <OrbHalo className="ob-halo--dock" hollow={false} />
+          <OrbHalo className="ob-halo--dock" hollow={false} shape="panel" />
           {step === "appt" ? (
             <button type="button" className="sg-alt" onClick={notMine}>
               {exists ? o.keep : o.notMine}

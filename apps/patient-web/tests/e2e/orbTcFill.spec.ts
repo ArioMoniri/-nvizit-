@@ -46,7 +46,7 @@ async function open(browser: Browser, size: Size, o: { dsf?: number; reduced?: b
     await page.addInitScript(() => {
       new MutationObserver(() => {
         if (!document.querySelector("[data-testid='orb-tc-fill'][data-fill='playing']")) return;
-        for (const a of document.getAnimations()) if (((a.effect as KeyframeEffect | null)?.target as Element | null)?.closest(".ob-fill") && a.playState === "running") a.pause();
+        for (const a of document.getAnimations()) if (((a.effect as KeyframeEffect | null)?.target as Element | null)?.closest(".ob-tcbrand") && a.playState === "running") a.pause();
       }).observe(document, { subtree: true, attributes: true, attributeFilter: ["data-fill"] });
     });
   return page;
@@ -66,7 +66,7 @@ async function seek(page: Page, t: number): Promise<void> {
   await page.evaluate((t) => {
     for (const a of document.getAnimations()) {
       const el = (a.effect as KeyframeEffect | null)?.target as Element | null;
-      if (!el?.closest(".ob-fill")) continue;
+      if (!el?.closest(".ob-tcbrand")) continue;
       a.pause();
       a.currentTime = t;
     }
@@ -86,7 +86,20 @@ async function boxes(page: Page, head: { head: number; chin: number; half: numbe
     const union = (els: Element[]): Box | null =>
       els.map(rect).filter((b) => b.r - b.l > 0.5 && b.b - b.t > 0.5).reduce<Box | null>((u, b) => (u ? { l: Math.min(u.l, b.l), t: Math.min(u.t, b.t), r: Math.max(u.r, b.r), b: Math.max(u.b, b.b) } : b), null);
     const fill = document.querySelector(".ob-fill");
-    const anim = fill ? union([fill, ...fill.querySelectorAll("span")]) : null;
+    // What it paints: every layer, the liquid's wide layers cut by the round glass that clips them.
+    const painted = (el: Element): Box => {
+      const b = rect(el);
+      const clip = el.parentElement?.closest(".ob-fill__clip");
+      if (!clip) return b;
+      const c = rect(clip);
+      return { l: Math.max(b.l, c.l), t: Math.max(b.t, c.t), r: Math.min(b.r, c.r), b: Math.min(b.b, c.b) };
+    };
+    const anim = fill
+      ? [fill, ...fill.querySelectorAll("span")]
+          .map(painted)
+          .filter((b) => b.r - b.l > 0.5 && b.b - b.t > 0.5)
+          .reduce<Box | null>((u, b) => (u ? { l: Math.min(u.l, b.l), t: Math.min(u.t, b.t), r: Math.max(u.r, b.r), b: Math.max(u.b, b.b) } : b), null)
+      : null;
     const brand = union([...document.querySelectorAll("[data-testid='orb-tc-fill'], [data-testid='orb-tc-fill'] *")]);
     const one = (s: string) => {
       const el = document.querySelector(s);
@@ -125,7 +138,7 @@ for (const size of SIZES) {
     }
     expect(seen).toBeGreaterThan(4);
     // The error line: shown after a failed lookup (no fill plays while it stands; its place is clear anyway).
-    await page.evaluate(() => document.getAnimations().forEach((a) => a.finish()));
+    await page.evaluate(() => document.getAnimations().forEach((a) => ((a.effect as KeyframeEffect | null)?.target as Element | null)?.closest(".ob-tcbrand") && a.finish()));
     const keypad = page.locator('.sg-dock[data-d="keypad"]');
     for (const d of "10000000146") await keypad.getByRole("button", { name: d, exact: true }).click();
     await keypad.locator(".sg-key--pri").click();
@@ -202,7 +215,7 @@ test("frame timing: the fill's frames come as fast as the page's own, within the
   const props = await page.evaluate(() =>
     document
       .getAnimations()
-      .filter((a) => ((a.effect as KeyframeEffect | null)?.target as Element | null)?.closest(".ob-fill"))
+      .filter((a) => ((a.effect as KeyframeEffect | null)?.target as Element | null)?.closest(".ob-tcbrand"))
       .flatMap((a) => (a.effect as KeyframeEffect).getKeyframes().flatMap((k) => Object.keys(k).filter((p) => !["offset", "easing", "composite", "computedOffset"].includes(p)))),
   );
   expect([...new Set(props)].sort()).toEqual(["opacity", "transform"]);
@@ -244,7 +257,7 @@ test("reduced motion: the still logo, no fill ever", async ({ browser }) => {
   await expect(page.locator(FILL)).toHaveAttribute("data-motion", "still");
   await page.waitForTimeout(4_000);
   await expect(page.locator(FILL)).toHaveAttribute("data-fill", "idle");
-  const anims = await page.evaluate(() => document.getAnimations().filter((a) => ((a.effect as KeyframeEffect | null)?.target as Element | null)?.closest(".ob-fill")).length);
+  const anims = await page.evaluate(() => document.getAnimations().filter((a) => ((a.effect as KeyframeEffect | null)?.target as Element | null)?.closest(".ob-tcbrand")).length);
   expect(anims).toBe(0);
   await expect(page.locator(".ob-fill")).toBeHidden();
   await page.context().close();
@@ -274,11 +287,11 @@ test.describe("shots", () => {
       const spot = (await page.locator(FILL).boundingBox())!;
       const pad = 18;
       const clip = { x: Math.max(0, spot.x - pad), y: Math.max(0, spot.y - pad), width: spot.width + 2 * pad, height: spot.height + 2 * pad };
-      for (let t = 0; t <= 2000; t += 50) {
+      for (let t = 0; t <= 2500; t += 50) {
         await seek(page, t);
         const n = String(t).padStart(4, "0");
         await page.screenshot({ path: `${DIR}/${size.name}-close-${n}.png`, clip });
-        if (t === 0 || t === 1000) await page.screenshot({ path: `${DIR}/${size.name}-full-${n}.png` });
+        if (t === 0 || t === 900 || t === 1500) await page.screenshot({ path: `${DIR}/${size.name}-full-${n}.png` });
       }
       await page.context().close();
     });

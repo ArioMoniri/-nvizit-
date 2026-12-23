@@ -21,7 +21,7 @@ export const ORB_FILL = {
   /** After a hold clears (the notice went, she uncovered her eyes), the screen settles this long first. */
   settleMs: 1_500,
   /** One fill (the view's animation plays in this). */
-  durationMs: 2_000,
+  durationMs: 2_500,
 } as const;
 
 export type HoldReason = "notice" | "busy" | "eyes" | "intro" | "hidden" | (string & {});
