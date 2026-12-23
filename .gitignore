@@ -16,6 +16,8 @@ htmlcov/
 *.mp3
 *.wav
 *.webm
+# the bundled tap clips of the answer tiles (iconClips.ts) are part of the app
+!apps/patient-web/public/stage/icons/clips/*.webm
 .DS_Store
 playwright-report/
 test-results/

@@ -26,6 +26,9 @@ trap 'rm -rf "$work"' EXIT INT TERM
 # --no-same-owner: the files are the extracting account's, whoever packed them.
 tail -n +"$lines" "$self" | tar --no-same-owner -xzf - -C "$work"
 set +e
+# The installer's --remove-kit deletes this file (and the kit around it) after a healthy run.
+ONVIZIT_RUN_FILE=$self
+export ONVIZIT_RUN_FILE
 "$work/onvizit-@VERSION@/install.sh" "$@"
 code=$?
 exit "$code"

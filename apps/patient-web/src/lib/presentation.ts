@@ -27,6 +27,16 @@ const PenSound = z.object({ enabled: z.boolean().catch(true).default(true), volu
 const Ui = z.object({ mode: z.enum(["stage", "chat"]).catch("chat").default("chat") });
 /** Research capture (owner decision 86 item 5): offered on the pod only when switched on in the admin panel. */
 const Research = z.object({ enabled: z.boolean().catch(false).default(false) });
+const Size = z.enum(["normal", "large", "larger"]).catch("normal").default("normal");
+/**
+ * The stage's answer tiles: the tap clips (owner's idea; off until approved), and the patient's sizes. The
+ * defaults apply until the patient picks (textSize.ts): one control moves the text and the pictures together.
+ */
+const Stage = z.object({
+  icon_animations: z.boolean().catch(false).default(false),
+  text_size_default: Size,
+  icon_size_default: Size,
+});
 /**
  * RB-62: new patient words on her notepad, not signed yet (docs/review/rb62-strings.md). Off until the owner
  * signs them; the settings registry gains the key with the signing. Off, the notepad uses signed words only.
@@ -55,6 +65,7 @@ export const Presentation = z.object({
   pen_sound: PenSound.catch(PenSound.parse({})).default(PenSound.parse({})),
   ui: Ui.catch(Ui.parse({})).default(Ui.parse({})),
   celebrations: Celebrations.catch(Celebrations.parse({})).default(Celebrations.parse({})),
+  stage: Stage.catch(Stage.parse({})).default(Stage.parse({})),
   research: Research.catch(Research.parse({})).default(Research.parse({})),
   notepad: Notepad.catch(Notepad.parse({})).default(Notepad.parse({})),
   reports: Reports.catch(Reports.parse({})).default(Reports.parse({})),
