@@ -138,6 +138,7 @@ def build(
         side_replies=side_replies,
         patient_questions=patient_questions,
         icd_suggestions=icd_suggestions,
+        staff_lines=previsit.attention_lines(pack, inputs.values),
         facts=[
             {
                 **fact,

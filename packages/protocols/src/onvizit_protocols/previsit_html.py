@@ -127,6 +127,13 @@ _CSS = (
     ".red h2::first-letter{text-transform:uppercase}"
     ".red li{font-size:15px;font-weight:650;line-height:1.35}"
     ".red .more{font-weight:450;color:rgba(255,255,255,.86)}"
+    # K3E-STAFFLINES: the pack's signed "Doktor dikkatine" lines next to the severity, a non-red attention
+    # band (the ink, a warning sign), never red and never yellow
+    ".att{display:grid;grid-template-columns:24px 1fr;gap:0 10px;align-items:start;padding:10px 16px 11px;"
+    "background:var(--card);border-left:4px solid var(--ink);border-bottom:1px solid var(--line)}"
+    '.att::before{content:"\\26A0";grid-row:span 2;font-size:18px;line-height:24px;color:var(--ink)}'
+    ".att h2{margin:0;font-size:11.5px;color:var(--ink-2)}"
+    ".att li{font-size:15px;font-weight:650;line-height:1.35}"
     "main{display:grid;gap:14px;margin:14px 14px 0}main:empty{display:none}"
     # the questions: one white card, inset hairlines between them
     ".q ul{background:var(--card);border-radius:14px;padding:0 14px}"
@@ -186,6 +193,16 @@ def _count(n: int) -> str:
 def _entries(extras: Mapping[str, Any], key: str) -> list[Mapping[str, Any]]:
     found = extras.get(key)
     return [e for e in found if isinstance(e, Mapping)] if isinstance(found, Sequence) else []
+
+
+def _doctor_attention(extras: Mapping[str, Any]) -> str:
+    """K3E-STAFFLINES: the pack's signed "Doktor dikkatine" lines (``d_*`` rule ids) the row carries, in
+    the row's order, right after the severity. Never red, never a level. Absent when none."""
+    lines = [x for x in _entries(extras, "staff_lines") if str(x.get("rule_id") or "").startswith("d_")]
+    if not lines:
+        return ""
+    items = "".join(f'<li data-rule="{_e(x.get("rule_id"))}">{_e(x.get("text_tr"))}</li>' for x in lines)
+    return f'<section class="att" data-block="doctor_attention"><h2>Dikkat</h2><ul>{items}</ul></section>'
 
 
 def _red(extras: Mapping[str, Any]) -> str:
@@ -362,6 +379,7 @@ def render(content: Mapping[str, Any], field_map: FieldMap, *, content_sha256: s
         f'<meta name="{META_MAP}" content="{_e(field_map.version)}">'
         f"<title>Ön vizit özeti</title><style>{_CSS}</style></head><body>"
         f"{_reason(content, field_map, extras)}{_completion(extras)}{_red(extras)}"
+        f"{_doctor_attention(extras)}"
         f"<main>{_patient_questions(extras)}{_important(extras)}</main>"
         f"{_footer(extras)}</body></html>\n"
     )

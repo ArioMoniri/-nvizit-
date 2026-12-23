@@ -276,6 +276,23 @@ EXTRAS_SCHEMA: dict[str, Any] = {
             },
         },
         "unanswered": {"type": "array", "items": _row("status", {"enum": ["skipped", "not_asked"]})},
+        # K3E-STAFFLINES: the pack's signed "Doktor dikkatine" ``d_*`` lines; present only when any.
+        "staff_lines": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+                "type": "object",
+                "required": ["item_ids", "text_tr"],
+                "additionalProperties": False,
+                "properties": {
+                    # A line's own id (a signed ``d_*`` staff line; the kit line also writes told_denied_* and
+                    # model_story_* lines); never a level.
+                    "rule_id": {"type": "string", "pattern": "^(told_denied|model_story|d)_[a-z0-9_]+$"},
+                    "item_ids": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}},
+                    "text_tr": {"type": "string", "minLength": 1},
+                },
+            },
+        },
         "unconfirmed_told": {"type": "array", "items": _row("value_tr", {"type": "string"})},
         "notable_findings": {"type": "array", "items": {"type": "object"}},
         "context_discrepancies": {"type": "array", "items": {"type": "object"}},
