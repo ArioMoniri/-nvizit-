@@ -38,9 +38,10 @@ class LaneResult:
 #: The api waits this much longer than a lane's model timeout (``model.timeout_ms.<lane>``), so the lane's
 #: own answer (its fallback, or its 504) arrives before the api gives up.
 LANE_MARGIN_MS = 3000
-#: While the speech service's lane list (which lanes are on) is not known (the service was not up when this
-#: process started), it is asked again at most this often. Once known it is read again only when a setting
-#: changes (:meth:`InferenceClient.forget_lanes`).
+#: The speech service's lane list (which lanes are on) is read at the first lane call after start (the boot
+#: itself calls nothing but the database). While it is not known (the service did not answer), it is asked
+#: again at most this often. Once known it is read again only when a setting changes
+#: (:meth:`InferenceClient.forget_lanes`).
 LANES_RETRY_S = 60.0
 #: After a setting changed, the lane list is read again at once and once more this many seconds later: the
 #: speech service applies the panel's settings on its own pull (every 15 s).
@@ -103,9 +104,9 @@ class InferenceClient:
         self.clock: Callable[[], float] = time.monotonic
 
     async def refresh_lanes(self) -> bool:
-        """Reads which lanes the speech service has switched on (``GET /internal/models``) now: at start,
-        and again when a setting changes. False when the service did not answer (the list stays as it was;
-        unknown at start)."""
+        """Reads which lanes the speech service has switched on (``GET /internal/models``) now: at the first
+        lane call after start, and again when a setting changes. False when the service did not answer (the
+        list stays as it was; unknown until it answers)."""
         self._lanes_at = self.clock()
         try:
             resp = await self._client.get(
@@ -132,11 +133,11 @@ class InferenceClient:
         self._lanes_due = [now, now + LANES_SETTLE_S]
 
     async def lane_enabled(self, lane: str) -> bool:
-        """Whether the speech service has ``lane`` switched on. The list is read once at start
-        (:meth:`refresh_lanes`) and again after a setting changes; while it is unknown it is asked at most
-        every :data:`LANES_RETRY_S` seconds. The ranker is off on the pod by design (its 0.8 s deadline is
-        shorter than the pod model's answers): a lane that is off is not called at all. True when the
-        service does not say (the call is made, as before)."""
+        """Whether the speech service has ``lane`` switched on. The list is read once, at the first call
+        after start (:meth:`refresh_lanes`), and again after a setting changes; while it is unknown it is
+        asked at most every :data:`LANES_RETRY_S` seconds. The ranker is off on the pod by design (its 0.8 s
+        deadline is shorter than the pod model's answers): a lane that is off is not called at all. True
+        when the service does not say (the call is made, as before)."""
         now = self.clock()
         due = bool(self._lanes_due) and now >= self._lanes_due[0]
         if due:

@@ -339,8 +339,6 @@ def create_app(
         if openbao is not None:
             openbao.start()  # renew-self now and every ~12 h: the token is periodic (72 h)
         checkpoint_job.start()  # daily chain-head checkpoint (+ qualified time-stamp), hourly check
-        # Which lanes the speech service has on, read once now: a lane that is off is never called.
-        await services.inference.refresh_lanes()
         if previsit.enabled and settings.previsit_retry_interval_s > 0:
             background.append(asyncio.create_task(previsit.run()))  # failed pre-visit writes, again
         if previsit.enabled:

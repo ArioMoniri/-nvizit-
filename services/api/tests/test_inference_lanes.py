@@ -2,8 +2,9 @@
 
 On the pod the ranker lane is off by design (``ranker_enabled = not onprem``), yet the api called it on
 every turn: 243 answers of 503 ``lane_disabled`` in one round, every one counted as an error on the
-"Bağlantılar" page and a round trip per turn. The api now reads the lane list once at start and again
-after a setting changes, skips a lane that is off, and learns from a ``lane_disabled`` answer."""
+"Bağlantılar" page and a round trip per turn. The api now reads the lane list once (at the first lane call
+after start: the boot calls nothing but the database) and again after a setting changes, skips a lane
+that is off, and learns from a ``lane_disabled`` answer."""
 
 from __future__ import annotations
 
@@ -61,15 +62,14 @@ async def _rank(client: InferenceClient) -> Any:
     return await client.rank(uuid.uuid4(), ["a", "b"], {})
 
 
-async def test_a_lane_switched_off_is_read_once_at_start_and_never_called():
+async def test_a_lane_switched_off_is_read_once_and_never_called():
     speech = Speech(ranker=False)
     client, _ = _client(speech)
-    assert await client.refresh_lanes() is True
     for _ in range(5):
         res = await _rank(client)
         assert res.ok is False and res.outcome == "disabled" and res.latency_ms == 0
         assert (await client.rank_plan(uuid.uuid4(), ["a", "b"], {}, ["a", "b"])).outcome == "disabled"
-    assert speech.paths == ["/internal/models"], "one read at start, no ranker call, no re-read per turn"
+    assert speech.paths == ["/internal/models"], "one read at the first call, no ranker call, no re-read"
 
 
 async def test_a_setting_change_reads_the_list_again_and_a_lane_switched_on_is_called():
