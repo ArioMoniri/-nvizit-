@@ -44,6 +44,8 @@ paths = [
   '''(^|/)(node_modules|\.next|dist|coverage|\.venv)/''',
   '''^services/api/tests/fixtures/keycloak/[a-z_]+\.json$''',
   '''^content/clips/manifest\.json$''',
+  # The media pack's split archives (branch media/pack: hash-checked audio and video, never a text secret).
+  '''(^|/)onvizit-media-[0-9a-f]{12}\.tar\.part-[0-9]{2}$''',
 ]
 regexes = [
   '''\$\{[A-Z0-9_]+(:[^}]*)?\}''',
