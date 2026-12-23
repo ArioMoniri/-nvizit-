@@ -317,7 +317,8 @@ export const en: Dict = {
       },
       research: {
         details: [
-          "A copy of your talk is kept for research on the hospital's server.",
+          // Owner decision 170 (2026-12-23): the reading data named, as decision 163 signed it in Turkish.
+          "A copy of your talk and information on how you use the screen, such as how long you take to read the texts, are kept for research on the hospital's server.",
           "Your name, identity number and protocol number are removed from the text.",
           "Your voice recording is kept unchanged, in your own voice.",
           "This copy is not linked to your identity and is deleted when the period set for the research ends.",
@@ -326,13 +327,13 @@ export const en: Dict = {
         consent: "I agree that a copy not linked to my identity is kept for research.",
         passageConsentHint: "This is optional. It is an everyday text of about 30 seconds that everyone reads. The recording is kept in your own voice, it is not linked to your identity, and you can withdraw it with the same code. If you do not read it, your care is not affected.",
         /**
-         * Pins the text shown today, signed in owner decision 149 (`researchTextSha256`, src/lib/consentText.ts). The
-         * decision-163 translation of the first line is an unconfirmed AI draft held in src/i18n/drafts163.ts and is
-         * not shown until it is signed.
+         * The research screen's text as signed (`researchTextSha256`, src/lib/consentText.ts): revision 163 of the
+         * research text, the reading data named; this translation signed in owner decision 170 on the AI-draft basis
+         * of decision 144 (native review pending).
          */
         revision: {
-          signoff: { role: "owner", at: "2026-12-22", decision: "149, 154", review: "ai_draft_native_review_pending" },
-          approved_sha256: "dee78d84be5630adb4a66249274c5af2ee2cf1f143387b2261138ce196cc03e0",
+          signoff: { role: "clinician", at: "2026-12-23", decision: "170", review: "ai_draft_native_review_pending" },
+          approved_sha256: "5e343617f8f03b8f20ab686a2c704b8981e36d71348f6e4fc02b39dac0ead346",
         },
       },
     },
