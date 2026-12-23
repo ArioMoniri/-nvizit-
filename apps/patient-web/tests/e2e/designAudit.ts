@@ -14,7 +14,7 @@ const CHARACTERS = (JSON.parse(readFileSync(fileURLToPath(new URL("../../public/
  *               answer tray over her words; her figure (head and torso, from the clip manifest) over text;
  * - `offscreen` a control cut at a side, a page wider than the screen, or a control below the fold of a
  *               page that cannot scroll there;
- * - `target`    a control under 48 px on a side (64 px on the T.C. keypad);
+ * - `target`    a control under 48 px on a side (the T.C. keypad: 64 px, 48 px on a phone);
  * - `contrast`  text under 4.5:1 (axe-core's color-contrast rule, which follows the real backgrounds);
  * - `corner`    a filled or outlined control or pop-up with sharp corners, or a glass one not drawn as a
  *               squircle (`corner-shape`), where the design system says squircle.
@@ -132,7 +132,9 @@ export async function layoutFindings(page: Page): Promise<Finding[]> {
       const r = c.el.getBoundingClientRect();
       // The body map's regions are drawn shapes, kept at 48 px from the view's smallest drawn width up
       // (bodyMapShapes.ts VIEWS.minWidth, unit-tested); on a narrower tray (a 360 px phone) 44 px is the floor.
-      const min = c.el.closest('.sg-dock[data-d="keypad"]') && c.el.matches(".sg-key") ? 64 : c.el.matches(".sg-bm-r, .sg-bm-zoom") ? 44 : 48;
+      // The T.C. keypad's keys: 64 px, 48 px on a phone (under 600 px wide), as tcScreen.spec.ts (#413) has it.
+      const keypad = c.el.closest('.sg-dock[data-d="keypad"]') && c.el.matches(".sg-key") ? (W < 600 ? 48 : 64) : 0;
+      const min = keypad || (c.el.matches(".sg-bm-r, .sg-bm-zoom") ? 44 : 48);
       if (r.width < min - 0.5 || r.height < min - 0.5) out.push(`target: ${c.name} is ${Math.round(r.width)}×${Math.round(r.height)} (< ${min})`);
     }
 
