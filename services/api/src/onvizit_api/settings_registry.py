@@ -831,7 +831,7 @@ _SPECS = (
         "Settings › Voice",
         "live",
         INFERENCE,
-        # Owner decision 176: "Ozzano - Multilingual Corporate Voice", the male voice approved from the sample.
+        # Owner decision 176: "Ozzano - Multilingual Corporate Voice", the male voice the owner approved.
         {
             "type": "string",
             "maxLength": 64,
