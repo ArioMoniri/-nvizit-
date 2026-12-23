@@ -34,6 +34,9 @@ vi.mock("@/hooks/useStt", async (importOriginal) => {
         finalText: text,
         partial: "",
         level: 0,
+        // The hearing (#353): what the voice activity detector decided, and the server's verdict.
+        voice: { speech: false, db: -100, noiseDb: -65, heard: null, heardAt: 0, nods: 0 },
+        hearing: null,
         start: async () => setStatus("listening"),
         stop: () => {
           mic.stops += 1;
