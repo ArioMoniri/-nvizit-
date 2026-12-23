@@ -96,7 +96,7 @@ const HOST_LINES: Record<"en" | "ar" | "ru", { intro: Record<string, string>; ha
     intro: {
       "Merhaba, hoş geldiniz! Ben Viva.": "Hello, welcome! I'm Viva.",
       "Doktorunuz sizi çağırana kadar birlikte biraz sohbet edelim. Siz anlatın, ben not alayım; doktorunuz her şeyi baştan sormak zorunda kalmasın.": "Until your doctor calls you, let's have a little chat together. You tell me and I take notes, so your doctor does not have to ask everything again from the start.",
-      "Bu da ekip arkadaşım Vida. Arada onun da aklına bir soru gelirse araya girer, şaşırmayın. Hazırsanız başlayalım mı?": "And this is my teammate Vida. If a question comes to her mind along the way, she will step in, so don't be surprised. Shall we begin if you are ready?",
+      "Bu da ekip arkadaşım Vida. Arada onun da aklına bir soru gelirse araya girer, şaşırmayın. Hazırsanız başlayalım mı?": "And this is my teammate Vida. If a question comes to his mind along the way, he will step in, so don't be surprised. Shall we begin if you are ready?",
     },
     handover_line: "My colleague has a question for you.",
     return_line: "Thank you, I have noted that. Let's continue.",
@@ -105,18 +105,18 @@ const HOST_LINES: Record<"en" | "ar" | "ru", { intro: Record<string, string>; ha
     intro: {
       "Merhaba, hoş geldiniz! Ben Viva.": "مرحبًا، أهلًا وسهلًا بكم! أنا فيفا.",
       "Doktorunuz sizi çağırana kadar birlikte biraz sohbet edelim. Siz anlatın, ben not alayım; doktorunuz her şeyi baştan sormak zorunda kalmasın.": "إلى أن يناديكم طبيبكم، لنتحدث قليلًا معًا. تحدثوا أنتم وأنا أدوّن الملاحظات، حتى لا يضطر طبيبكم إلى أن يسأل عن كل شيء من البداية.",
-      "Bu da ekip arkadaşım Vida. Arada onun da aklına bir soru gelirse araya girer, şaşırmayın. Hazırsanız başlayalım mı?": "وهذه زميلتي في الفريق Vida. إذا خطر لها سؤال في أثناء ذلك فستتدخل، فلا تتفاجؤوا. هل نبدأ إن كنتم مستعدين؟",
+      "Bu da ekip arkadaşım Vida. Arada onun da aklına bir soru gelirse araya girer, şaşırmayın. Hazırsanız başlayalım mı?": "وهذا زميلي في الفريق Vida. إذا خطر له سؤال في أثناء ذلك فسيتدخل، فلا تتفاجؤوا. هل نبدأ إن كنتم مستعدين؟",
     },
-    handover_line: "لدى زميلتي سؤال لكم.",
+    handover_line: "لدى زميلي سؤال لكم.",
     return_line: "شكرًا، دوّنت ذلك. لنتابع.",
   },
   ru: {
     intro: {
       "Merhaba, hoş geldiniz! Ben Viva.": "Здравствуйте, добро пожаловать! Я Вива.",
       "Doktorunuz sizi çağırana kadar birlikte biraz sohbet edelim. Siz anlatın, ben not alayım; doktorunuz her şeyi baştan sormak zorunda kalmasın.": "Пока Ваш врач Вас не вызвал, давайте немного побеседуем. Вы рассказываете, а я записываю, чтобы врачу не пришлось расспрашивать обо всём заново.",
-      "Bu da ekip arkadaşım Vida. Arada onun da aklına bir soru gelirse araya girer, şaşırmayın. Hazırsanız başlayalım mı?": "А это моя коллега Vida. Если у неё по ходу возникнет вопрос, она вмешается, не удивляйтесь. Если Вы готовы, начнём?",
+      "Bu da ekip arkadaşım Vida. Arada onun da aklına bir soru gelirse araya girer, şaşırmayın. Hazırsanız başlayalım mı?": "А это мой коллега Vida. Если у него по ходу возникнет вопрос, он вмешается, не удивляйтесь. Если Вы готовы, начнём?",
     },
-    handover_line: "У моей коллеги есть к Вам вопрос.",
+    handover_line: "У моего коллеги есть к Вам вопрос.",
     return_line: "Спасибо, я записала. Продолжим.",
   },
 };
@@ -381,7 +381,7 @@ export class FixtureApi {
     }
     if (this.scenario.followupAt === this.current) {
       s.utterance = { id: "fu-1", source: "followup", mascot: { state: "checking_notes", video_url: null } };
-      // Vida speaks only her own cached clips (owner decision 103): the follow-up comes with one unless the
+      // Vida speaks only his own cached clips (owner decision 103): the follow-up comes with one unless the
       // scenario asks for a follow-up without it (then Vela asks it).
       if (s.question && this.scenario.followupClip !== false) s.question = { ...(s.question as Json), clip_url: "/api/v1/clips/vida-followup.mp3" };
     }

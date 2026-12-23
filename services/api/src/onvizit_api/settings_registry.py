@@ -104,7 +104,8 @@ _INTRO_LINES = (
 #: The host's and the colleague's signed default lines in en, ar and ru (owner decision 144: AI translations,
 #: to be reviewed by a native speaker). Keyed by the signed Turkish line: a line an administrator rewrote has
 #: no translation, so an en/ar/ru session skips it (an intro line) or says the signed default's translation
-#: (the colleague's two lines, which the turn needs), never the Turkish.
+#: (the colleague's two lines, which the turn needs), never the Turkish. Vida, the colleague, is a man (owner
+#: decision 164): intro line 3 (en/ar/ru) and the hand-over line (ar/ru) use masculine forms (decision 171).
 HOST_LINE_TRANSLATIONS: dict[str, dict[str, str]] = {
     _INTRO_LINES[0]: {
         "en": "Hello, welcome! I'm Viva.",
@@ -120,17 +121,17 @@ HOST_LINE_TRANSLATIONS: dict[str, dict[str, str]] = {
         " Вы рассказываете, а я записываю, чтобы врачу не пришлось расспрашивать обо всём заново.",
     },
     _INTRO_LINES[2]: {
-        "en": "And this is my teammate {colleague_name}. If a question comes to her mind along the way,"
-        " she will step in, so don't be surprised. Shall we begin if you are ready?",
-        "ar": "وهذه زميلتي في الفريق {colleague_name}."
-        " إذا خطر لها سؤال في أثناء ذلك فستتدخل، فلا تتفاجؤوا. هل نبدأ إن كنتم مستعدين؟",
-        "ru": "А это моя коллега {colleague_name}."
-        " Если у неё по ходу возникнет вопрос, она вмешается, не удивляйтесь. Если Вы готовы, начнём?",
+        "en": "And this is my teammate {colleague_name}. If a question comes to his mind along the way,"
+        " he will step in, so don't be surprised. Shall we begin if you are ready?",
+        "ar": "وهذا زميلي في الفريق {colleague_name}."
+        " إذا خطر له سؤال في أثناء ذلك فسيتدخل، فلا تتفاجؤوا. هل نبدأ إن كنتم مستعدين؟",
+        "ru": "А это мой коллега {colleague_name}."
+        " Если у него по ходу возникнет вопрос, он вмешается, не удивляйтесь. Если Вы готовы, начнём?",
     },
     "Meslektaşımın size bir sorusu var.": {
         "en": "My colleague has a question for you.",
-        "ar": "لدى زميلتي سؤال لكم.",
-        "ru": "У моей коллеги есть к Вам вопрос.",
+        "ar": "لدى زميلي سؤال لكم.",
+        "ru": "У моего коллеги есть к Вам вопрос.",
     },
     "Teşekkürler, not aldım. Devam edelim.": {
         "en": "Thank you, I have noted that. Let's continue.",

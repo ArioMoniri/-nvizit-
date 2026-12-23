@@ -180,8 +180,8 @@ export function voiceOf(line: Line, settings: TurnSettings): Voice {
 }
 
 /**
- * Who is really heard for a planned step (owner decisions 103, 104): Vida speaks only through one of her own
- * cached clips (she has them for a limited set of follow-up questions), so a colleague line without a clip is
+ * Who is really heard for a planned step (owner decisions 103, 104): Vida speaks only through one of his own
+ * cached clips (he has them for a limited set of follow-up questions), so a colleague line without a clip is
  * Vela's; a host line without a clip that the api had Vela voice (`tts`) is Vela's too. The speaker card and
  * the figures follow this, never the plan alone.
  */
