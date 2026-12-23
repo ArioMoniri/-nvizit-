@@ -504,7 +504,13 @@ def gate_retractions(pack: CompiledPack, state: Any, gate: str) -> list[str]:
     told "no", a denied pain), the items whose module only it opened and that nothing else opens now:
     their answers and pending facts no longer apply (P7). The API writes them as one
     ``answers_retracted`` event (P15); the engine checks them again. Never a red flag, the gate itself or
-    a module another trigger still opens (over the answers and the facts still pending)."""
+    a module another trigger still opens (over the answers and the facts still pending).
+
+    Medical Directorate (MED-VERIFY-2, kit 3f.1): never an input of a RED rule whose condition does not read
+    ``gate`` either: that rule never depended on the gate, so its input stays, on the record (kadin_dogum's
+    "Adet gecikti" under the abdominal pain feeds ``r_ectopic_signs``; kardiyoloji's ``cp_breathless``
+    under the chest pain feeds ``r_cp_breathless``, which reads ``pain_present``). A follow-up that only
+    qualifies the pain (``pain_qualities``) is still taken back."""
     from .engine import _predicate_items
     from .frontier import active_modules
 
@@ -522,11 +528,31 @@ def gate_retractions(pack: CompiledPack, state: Any, gate: str) -> list[str]:
     opened = {m for t in pack.triggers if gate in _predicate_items(t.when) for m in t.activate_modules}
     opened_items = {i for t in pack.triggers if gate in _predicate_items(t.when) for i in t.activate_items}
     modules, items = active_modules(pack, values)
+    kept = red_inputs_apart_from(pack, gate)
     out: list[str] = []
     for item_id in dict.fromkeys([*answers, *told]):
         item = pack.items.get(item_id)
-        if item is None or item.red_flag or item_id == gate or item_id in items:
+        if item is None or item.red_flag or item_id == gate or item_id in items or item_id in kept:
             continue
         if (item.module in opened and item.module not in modules) or item_id in opened_items:
             out.append(item_id)
     return out
+
+
+def red_inputs_apart_from(pack: CompiledPack, gate: str) -> frozenset[str]:
+    """The items a RED rule reads whose condition does not read ``gate`` (MED-VERIFY-2, kit 3f.1): a
+    retraction of ``gate`` never takes them back. A derived item a rule reads counts with its source."""
+    from .engine import _predicate_items
+
+    out: set[str] = set()
+    for rule in pack.red_rules:
+        reads = _predicate_items(rule.when)
+        if gate in reads:
+            continue
+        for i in reads:
+            out.add(i)
+            item = pack.items.get(i)
+            source = getattr(item, "derived_from", None) if item is not None else None
+            if isinstance(source, str):
+                out.add(source)
+    return frozenset(i for i in out if i in pack.items)

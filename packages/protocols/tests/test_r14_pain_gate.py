@@ -176,6 +176,74 @@ def test_m4_never_a_red_flag() -> None:
     assert "cp_palpation" in gone and "cp_abrupt_tearing" not in gone
 
 
+@pytest.mark.parametrize(
+    ("dept", "gate", "answers", "kept", "rule"),
+    [
+        # "Adet gecikti: Evet" and the vaginal bleeding, asked under the abdominal pain: r_ectopic_signs
+        # never reads the pain, so "no pain now" never closes the ectopic path.
+        (
+            "kadin_dogum",
+            "abdominal_pain",
+            {"abdominal_pain": "no", "abd_period_late": "yes", "abd_vaginal_bleeding": "yes"},
+            {"abd_period_late", "abd_vaginal_bleeding"},
+            "r_ectopic_signs",
+        ),
+        # Breathlessness with the chest pain feeds r_cp_breathless, which reads pain_present, not the gate.
+        (
+            "kardiyoloji",
+            "chest_pain_present",
+            {"chest_pain_present": "no", "cp_breathless": "yes", "cp_character": ["baski"]},
+            {"cp_breathless"},
+            "r_cp_breathless",
+        ),
+    ],
+    ids=["kadin_dogum_ectopic", "kardiyoloji_breathless"],
+)
+def test_m4_never_an_input_of_a_red_rule_that_does_not_read_the_gate(
+    dept: str, gate: str, answers: dict[str, Any], kept: set[str], rule: str
+) -> None:
+    """MED-VERIFY-2 (kit 3f.1): a retracted gate never takes back an input of a RED rule whose condition
+    does not read that gate; the answer stays on the record, and triage still reads it."""
+    from onvizit_protocols.engine import _predicate_items
+
+    pack = REG.pack(dept)
+    [red] = [r for r in pack.red_rules if r.id == rule]
+    reads = _predicate_items(red.when)
+    assert kept <= reads and gate not in reads
+    assert all(pack.items[i].module in _opened_by(pack, gate) for i in kept)  # the gate's own follow-ups
+    gone = gate_retractions(pack, _state(dept=dept, answers=answers), gate)
+    assert not kept & set(gone), gone
+
+
+def test_m4_a_follow_up_that_only_qualifies_the_pain_is_still_taken_back() -> None:
+    """The control: "no pain now" still takes back what only describes the pain (``pain_qualities``), and
+    the gate's own RED rule input (r_cp_breathless reads pain_present) too."""
+    pack = REG.pack("kardiyoloji")
+    state = _state(
+        dept="kardiyoloji",
+        answers={"pain_present": "no", "pain_qualities": ["baski"], "pain_frequency": "surekli"},
+    )
+    gone = gate_retractions(pack, state, "pain_present")
+    assert "pain_qualities" in gone
+    kadin = REG.pack("kadin_dogum")
+    state = _state(
+        dept="kadin_dogum",
+        answers={
+            "abdominal_pain": "no",
+            "abd_period_late": "yes",
+            "pain_present": "no",
+            "pain_qualities": ["kramp"],
+        },
+    )
+    assert "pain_qualities" in gate_retractions(kadin, state, "pain_present")
+
+
+def _opened_by(pack: Any, gate: str) -> set[str]:
+    from onvizit_protocols.engine import _predicate_items
+
+    return {m for t in pack.triggers if gate in _predicate_items(t.when) for m in t.activate_modules}
+
+
 # --------------------------------------------------------------------------- M5
 
 
