@@ -29,6 +29,8 @@ from .frontier import (
     follow_up_group,
 )
 from .frontier import may_hold as _may_hold
+from .frontier import module_shut as _module_shut_for_good
+from .frontier import red_completing_items as _red_completing
 from .i18n import LocalizedPack
 from .phrases import told_absent_text, told_confirm_text
 from .red_core import RED_CORE_ONLY_ITEMS
@@ -1581,6 +1583,19 @@ class SessionEngine:
         if self._site_answered(acc, fact):
             # Sim review r15 M8: the orthopaedic "where" and the pain sites are one question ("Diz" is
             # answered; the told "Sağ diz" is the same place): the told one waits for the end check.
+            return False
+        answers = {k: v["value"] for k, v in acc.answers.items()}
+        if (
+            fact.item_id in self.urgent_items(pack)
+            and not pack.items[fact.item_id].red_flag
+            and _module_shut_for_good(pack, answers, fact.item_id)
+            and not _red_completing(pack, answers, [fact.item_id])
+        ):
+            # Issue #438 (POD-EVAL, kit 3c): the story said "Hamileyim, 26 haftalığım", the patient then
+            # answered "no" to the pregnancy question, and the told week was still asked next ("Kaç
+            # haftalık gebesiniz?"). A told item whose module the confirmed answers shut for good is not
+            # asked first: it waits for the end check, with the rest of the story (ordering only, P2).
+            # A told red flag, or an item that would complete a half-armed RED rule, is still asked first.
             return False
         return fact.item_id in self.urgent_items(pack)
 
