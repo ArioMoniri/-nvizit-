@@ -5369,7 +5369,7 @@ def understand(
     got = _death_wish(item, text, _litotes(item, text, _not_known_said(item, text, got)))
     got = _not_noticed_red_flag(item, text, got)
     got = _foreign_presence(item, text, _foreign_negation(item, text, got), answered, lexicon)
-    got = _asked_back_no(item, text, got)
+    got = _asked_back_no(item, text, _past_yes_not_now(item, text, got))
     if item.red_rule and not item.red_flag and item.kind == "yes_no":
         # Kit 3e: a "no" to a RED rule's input is never confident: the patient confirms it.
         found = tuple(replace(u, confidence="needs_check") if u.value == "no" else u for u in got.candidates)
@@ -8719,7 +8719,18 @@ def _foreign_negation(item: ItemTerms, text: str, got: Understanding) -> Underst
         for k in negs
     ):
         return got
-    if any(_item_word(w, item) for k, w in enumerate(toks) if k not in negs):
+    from .body_sites import load_body_sites
+
+    table = load_body_sites()
+
+    def of_another_part(k: int) -> bool:
+        # "ağzı kuru değil" to the urine question: "kuru" is said of the mouth, not of the item
+        o = object_of(k)
+        return (
+            o is not None and not _item_word(o, item) and bool(table.sites_in([o]) or table.symptoms_in([o]))
+        )
+
+    if any(_item_word(w, item) and not of_another_part(k) for k, w in enumerate(toks) if k not in negs):
         return got
     if any(_in_answer_slot(cl) for cl in _clause_words(text)):
         return got
@@ -8797,3 +8808,45 @@ def _asked_back_no(item: ItemTerms, text: str, got: Understanding) -> Understand
     if words and (_negations(words, list(item.labels)) or any(w in _NO_WORDS for w in words)):
         return got
     return replace(got, candidates=tuple(u for u in got.candidates if u.value != "no"))
+
+
+def _past_yes_not_now(item: ItemTerms, text: str, got: Understanding) -> Understanding:
+    """Kit 3e.1 (MED-DIRECTOR, revision 40's green vomit asks past or present): "sabah yeşil kustu şimdi
+    kusmuyor" to a red flag abstained ("episodic"): it happened, not now. A reply whose part before a "now"
+    word reads a yes alone and whose part from it only denies the now ("şimdi kusmuyor", "şu an yok") is a
+    checked yes, as "evet dün oldu ama şimdi yok" is (P6). Never on a change question (sign-off r13 M2),
+    nor with a question, a hedge, "bilmiyorum" or someone else's words."""
+    if not item.red_flag or item.kind != "yes_no" or got.intent is not None or got.candidates:
+        return got
+    if got.abstain not in ("episodic", "past_event") or change_question(item):
+        return got
+    toks = [t for t in tokens(text) if t not in (",", ".", ";", "!")]
+    if "?" in toks or _other_voice(toks) or has_kin(toks):
+        return got
+    if (
+        _phrase_hits(toks, _UNKNOWN_PHRASES)
+        or _phrase_hits(toks, _HEDGE_PHRASES)
+        or any(w in _NEG_HEDGES for w in toks)
+    ):
+        return got
+    now = [k for k, w in enumerate(toks) if k and (w in _RED_NOW or (w == "su" and k + 1 < len(toks)))]
+    if not now:
+        return got
+    j = now[0]
+    before, after = toks[:j], toks[j:]
+    if before and before[-1] in ("ama", "fakat", "ancak"):
+        before = before[:-1]
+    if not before or _negations(before, list(item.labels)) or any(w in _NO_WORDS for w in before):
+        return got
+    allowed = _RED_NOW | _RED_NOW_AFTER_SU | _GLUE | _FILLERS | {"su", "ama", "artik"}
+    if not any(_is_negation(w, list(item.labels)) or w in _NO_WORDS for w in after):
+        return got
+    if any(
+        not (w in allowed or _is_negation(w, list(item.labels)) or w in _NO_WORDS or _own_item_word(w, item))
+        for w in after
+    ):
+        return got
+    alone = understand(item, " ".join(before))
+    if alone.intent is not None or [u.value for u in alone.candidates] != ["yes"]:
+        return got
+    return Understanding(candidates=(Understood("yes", text.strip(), "needs_check"),))
