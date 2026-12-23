@@ -406,7 +406,15 @@ jobs:
       - name: static export served as plain files (runtime config, hash-only CSP)
         run: |
           scripts/bundle/build_static.sh
-          pnpm -r --if-present e2e:static
+          BARGE_VIDEO=1 pnpm -r --if-present e2e:static
+      # The barge-in e2e's videos (#443): her voice and pose stopping at a tap, a skip and the patient's voice.
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bargein-videos
+          path: apps/patient-web/test-results/bargeIn-*/video.webm
+          if-no-files-found: ignore
+          retention-days: 14
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
