@@ -65,10 +65,33 @@ jobs:
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
+      - name: osv-scanner for the dependency scan (pinned, checked)
+        env:
+          OSV_VERSION: "2.2.2"
+          OSV_SHA256: c799274b682e0437c802d4714a136ad09b39c65547c460049ba5358d28afa576
+        run: |
+          bin="$RUNNER_TEMP/osv-scanner"
+          curl -fsSL --retry 3 -o "$bin" \
+            "https://github.com/google/osv-scanner/releases/download/v${OSV_VERSION}/osv-scanner_linux_amd64"
+          echo "$OSV_SHA256  $bin" | sha256sum -c -
+          chmod 0755 "$bin"
+          echo "OSV_SCANNER=$bin" >> "$GITHUB_ENV"
+
+      # The build scans the kit's wheels and the production npm packages (scripts/bundle/dep_scan.py) and
+      # stops on a critical or high finding that has a fix, unless scripts/bundle/dep-scan-allowlist.toml
+      # accepts it; the report is DEPENDENCY-SCAN.json in the kit and dist/*.dependency-scan.json.
       - name: build the bundle
         env:
           VERSION: ${{ steps.version.outputs.version }}
-        run: scripts/bundle/build_bundle.sh --no-clips --version "$VERSION" --out dist
+        run: |
+          scripts/bundle/build_bundle.sh --no-clips --version "$VERSION" --out dist
+          {
+            echo '### Dependency scan'
+            echo '```'
+            python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d["status"], d["counts"]); [print(f["status"], f["severity"], f["ecosystem"], f["package"], f["version"], f["id"]) for f in d["findings"]]' \
+              "dist/onvizit-$VERSION.dependency-scan.json"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: smoke install as root (install, health, uninstall)
         working-directory: dist
@@ -88,6 +111,7 @@ jobs:
           path: |
             dist/onvizit-*.run
             dist/onvizit-*.run.sha256
+            dist/onvizit-*.dependency-scan.json
           retention-days: 90
           compression-level: 0
 
