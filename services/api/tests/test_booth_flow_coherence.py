@@ -1,0 +1,156 @@
+"""Issue #424 (the pod, model wired: "no flow, it seems to ask random questions"): through the booth, a model
+lane only reorders the block the rules' order is in, a block that fell back to the rules keeps them, the
+rank plan a block began with orders it to its end, and the planner adds only the told complaint's
+questions. The sequence measures over the three fake-lane modes are in packages/protocols
+(tests/test_flow_coherence.py)."""
+
+# ruff: noqa: F811 (the fixture imported from test_rank_planner)
+from __future__ import annotations
+
+import uuid
+from typing import Any
+
+import pytest
+
+from tests.test_narrative_first import at_narrative, fact, presented_payloads, safe_value, say
+from tests.test_rank_planner import make_real_app  # noqa: F401 - the fixture
+
+protocols = pytest.importorskip("onvizit_protocols")
+pytestmark = pytest.mark.integration
+
+
+async def events_of(app, sid: str, type_: str) -> list[dict[str, Any]]:
+    from sqlalchemy import select
+
+    from onvizit_api.models import Event
+
+    async with app.state.services.sessionmaker() as db:
+        rows = await db.execute(
+            select(Event.payload)
+            .where(Event.session_id == uuid.UUID(sid), Event.type == type_)
+            .order_by(Event.seq)
+        )
+        return list(rows.scalars())
+
+
+async def chest_pain_questions(client, staff_headers, inference) -> tuple[str, dict[str, Any]]:
+    from tests.conftest import client_for  # noqa: F401 - the caller holds the client
+
+    sid = await at_narrative(client, staff_headers, "kardiyoloji")
+    inference.extract_facts = [fact("chest_pain_present", "yes")]
+    state = (await say(client, sid, text="Göğsümde ağrı var.", done=True)).json()
+    if state["screen"] == "confirm":
+        decisions = [{"fact_id": f["fact_id"], "decision": "confirm"} for f in state["pending_confirmations"]]
+        state = (
+            await client.post(f"/api/v1/sessions/{sid}/confirmations", json={"decisions": decisions})
+        ).json()
+    assert state["screen"] == "question"
+    return sid, state
+
+
+async def test_the_planner_adds_only_the_told_complaints_questions(make_real_app, staff_headers, inference):
+    from onvizit_protocols.flow import plan_scope
+
+    from tests.conftest import client_for
+
+    pack = protocols.PackRegistry.load(protocols_packs()).pack("kardiyoloji")
+    scope = plan_scope(pack, {"chest_pain_present"})
+    in_scope = sorted(scope)
+    # A headache red flag and an abdominal question in a chest pain visit: another complaint's questions.
+    inference.plan_items = ["ha_thunderclap", "abd_rlq", *in_scope[:2]]
+    app = make_real_app()
+    async with client_for(app) as client:
+        sid, state = await chest_pain_questions(client, staff_headers, inference)
+        for n in range(40):
+            if state["screen"] != "question":
+                break
+            q = state["question"]
+            r = await client.post(
+                f"/api/v1/sessions/{sid}/answers",
+                json={"item_id": q["item_id"], "value": safe_value(q), "mode": "typed", "client_ts": f"t{n}"},
+            )
+            assert r.status_code == 200, r.text
+            state = r.json()
+    body = next(b for p, b in inference.calls if p == "/internal/plan")
+    assert {c["item_id"] for c in body["catalogue"]} <= scope
+    assert "chest_pain_present" in body["context"]["told_items"]
+    added = [i for e in await events_of(app, sid, "plan_merged") for i in e["added"]]
+    assert set(added) <= scope and "ha_thunderclap" not in added and "abd_rlq" not in added
+    asked = {p["item_id"] for p in await presented_payloads(app, sid)}
+    assert not {"ha_thunderclap", "abd_rlq"} & asked
+
+
+async def test_nothing_told_with_a_module_means_no_planner_call(make_real_app, staff_headers, inference):
+    from tests.conftest import client_for
+
+    inference.plan_items = ["ha_thunderclap"]
+    inference.extract_facts = []
+    app = make_real_app()
+    async with client_for(app) as client:
+        sid = await at_narrative(client, staff_headers, "kardiyoloji")
+        state = (await say(client, sid, text="Kontrole geldim.", done=True)).json()
+        if state["screen"] == "confirm":
+            decisions = [
+                {"fact_id": f["fact_id"], "decision": "confirm"} for f in state["pending_confirmations"]
+            ]
+            await client.post(f"/api/v1/sessions/{sid}/confirmations", json={"decisions": decisions})
+    assert not any(p == "/internal/plan" for p, _ in inference.calls)
+    assert not await events_of(app, sid, "plan_merged")
+
+
+async def test_a_ranker_cut_mid_block_keeps_the_rules_order_to_the_blocks_end(
+    make_real_app, staff_headers, inference
+):
+    """The live ranker answers, then is cut (503) on one step: the rest of that block is the rules' order,
+    even once the ranker answers again; a new block is the model's again."""
+    from onvizit_protocols.flow import MODEL_CHOOSERS, block_key
+
+    from tests.conftest import client_for
+
+    pack = protocols.PackRegistry.load(protocols_packs()).pack("kardiyoloji")
+    app = make_real_app()
+
+    def key(item: str) -> tuple[bool, str]:
+        it = pack.items[item]
+        return bool(it.red_flag or it.tier == "T0"), block_key(pack, item)[1]
+
+    async with client_for(app) as client:
+        sid, state = await chest_pain_questions(client, staff_headers, inference)
+        for n in range(40):
+            if state["screen"] != "question":
+                break
+            inference.rank_status = 503 if n % 2 else 200  # cut on alternate steps
+            q = state["question"]
+            r = await client.post(
+                f"/api/v1/sessions/{sid}/answers",
+                json={"item_id": q["item_id"], "value": safe_value(q), "mode": "typed", "client_ts": f"c{n}"},
+            )
+            assert r.status_code == 200, r.text
+            state = r.json()
+    presented = await presented_payloads(app, sid)
+    assert any(p["chosen_by"] == "ranker" for p in presented), "the ranker was used"
+    for before, after in zip(presented, presented[1:], strict=False):
+        if key(before["item_id"]) == key(after["item_id"]) and before["chosen_by"] not in MODEL_CHOOSERS:
+            # The block fell back to the rules once: never handed back to the model mid-block.
+            assert after["chosen_by"] not in MODEL_CHOOSERS, (before, after)
+
+
+def test_a_rank_plan_is_pinned_to_its_block():
+    from onvizit_api.rank_planner import Plan, RankPlanner
+
+    planner = RankPlanner(max_sessions=1)
+    one, two = uuid.uuid4(), uuid.uuid4()
+    plan = Plan(seq=3, hash="h3", run_id="r", hypotheses=[], scores=[])
+    planner.pin(one, (0, "cp_ddx"), plan)
+    assert planner.pinned(one, (0, "cp_ddx")) is plan
+    assert planner.pinned(one, (1, "cp_ddx")) is None  # another block: no pin
+    planner.pin(two, (0, "cp_ddx"), plan)  # bounded: the oldest session's pin goes
+    assert planner.pinned(one, (0, "cp_ddx")) is None
+    planner.forget(two)
+    assert planner.pinned(two, (0, "cp_ddx")) is None
+
+
+def protocols_packs():
+    from pathlib import Path
+
+    return Path(__file__).resolve().parents[3] / "content" / "packs"
