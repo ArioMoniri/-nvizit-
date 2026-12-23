@@ -26,6 +26,7 @@ import { usePhrases } from "@/chat/usePhrases";
 import { usePresentation } from "@/hooks/usePresentation";
 import { DEFAULT_TERMS_VERSION } from "@/lib/localize";
 import { PATIENT_IDLE_MS, STAFF_IDLE_MS, IDLE_WARN_MS, useIdle, useKioskHardening, type Idle } from "@/hooks/useKiosk";
+import { BootSplash } from "./Boot";
 import { errorText, notRetryable } from "./errors";
 import type { ScreenProps } from "./types";
 import type { Presentation } from "@/lib/presentation";
@@ -36,6 +37,8 @@ function Loading() {
   return <Skeleton variant="card" label={t.common.loading} />;
 }
 const loading = () => <Loading />;
+// The stage's chunks wait on the boot splash (its page colour), never on the chat view's loading card.
+const stageLoading = () => <BootSplash />;
 
 // Route-level code splitting: each screen is its own chunk, loaded when the server asks for it.
 // The conversation (department → questions) is one page, kept mounted across those screens.
@@ -44,10 +47,10 @@ const IdentityScreen = dynamic(() => import("@/screens/IdentityScreen"), { loadi
 const ChatScreen = dynamic(() => import("@/chat/ChatScreen"), { loading });
 const IntroScreen = dynamic(() => import("@/screens/IntroScreen"), { loading });
 // The stage view (`ui.mode: stage`, on-prem): the same session, shown as a call with the host.
-const StageScreen = dynamic(() => import("@/stage/StageScreen"), { loading });
-const StageDone = dynamic(() => import("@/stage/StageDone"), { loading });
-const StageStory = dynamic(() => import("@/stage/StageStory"), { loading });
-const StageOnboarding = dynamic(() => import("@/stage/StageOnboarding").then((m) => m.StageOnboarding), { loading });
+const StageScreen = dynamic(() => import("@/stage/StageScreen"), { loading: stageLoading });
+const StageDone = dynamic(() => import("@/stage/StageDone"), { loading: stageLoading });
+const StageStory = dynamic(() => import("@/stage/StageStory"), { loading: stageLoading });
+const StageOnboarding = dynamic(() => import("@/stage/StageOnboarding").then((m) => m.StageOnboarding), { loading: stageLoading });
 const ResearchScreen = dynamic(() => import("@/screens/ResearchScreen"), { loading });
 const SCREENS: Record<Exclude<Screen, "department" | "narrative" | "confirm" | "question" | "red_core" | "story">, ComponentType<ScreenProps>> = {
   consent: dynamic(() => import("@/screens/ConsentScreen"), { loading }),
@@ -106,8 +109,24 @@ export function BoothApp() {
   // Staff signed in but no patient yet: lock back to staff sign-in after about 2 min idle.
   const idle = useIdle(!!booth && !booth.session_id && !!booth.staff, () => void resetBooth(), STAFF_IDLE_MS, IDLE_WARN_MS);
 
-  if (pod && podSession) return <SessionRunner booth={podContext(presentation, podSession)} sessionId={podSession} notice={podNotice} />;
-  if (pod && (booth || error) && !booth?.session_id) {
+  // A session under way loads its state at once, beside the settings; it waits on the splash for both.
+  // A server that answered the presentation is the pod: its profile picks the legal texts, whatever a context says.
+  if (booth?.session_id) {
+    return (
+      <SessionRunner
+        booth={presentation?.deployment ? { ...booth, deployment: presentation.deployment } : booth}
+        sessionId={booth.session_id}
+        presentation={presentation ?? null}
+      />
+    );
+  }
+  // Boot gate: nothing of either view until the settings say which one runs. Drawn with the defaults first,
+  // the pod showed the chat frame for a moment before its stage (the flash of the old screen).
+  if (!presentation) return <BootSplash />;
+  if (pod && podSession) return <SessionRunner booth={podContext(presentation, podSession)} sessionId={podSession} notice={podNotice} presentation={presentation} />;
+  // The pod has no BFF: its context call ends in an error, and the stage starts from the T.C. number.
+  if (pod && !booth && !error) return <BootSplash />;
+  if (pod) {
     return (
       <PodStart
         presentation={presentation}
@@ -118,7 +137,7 @@ export function BoothApp() {
       />
     );
   }
-  if (error && presentation) {
+  if (error) {
     return (
       <I18nProvider lang="tr">
       <Shell>
@@ -129,8 +148,6 @@ export function BoothApp() {
       </I18nProvider>
     );
   }
-  // A server that answered the presentation is the pod: its profile picks the legal texts, whatever a context says.
-  if (booth?.session_id) return <SessionRunner booth={presentation?.deployment ? { ...booth, deployment: presentation.deployment } : booth} sessionId={booth.session_id} />;
   // Staff screens (P1, P2) are Turkish whatever the patient's language.
   return (
     <I18nProvider lang="tr">
@@ -239,8 +256,21 @@ export function IdleWarning({ idle, who = "patient" }: { idle: Idle; who?: "pati
   );
 }
 
-/** Renders whatever `SessionState.screen` says. Every answer is a POST; the server decides what comes next. */
-export function SessionRunner({ booth, sessionId, notice = null }: { booth: BoothContext; sessionId: string; notice?: LanguageNotice | null }) {
+/**
+ * Renders whatever `SessionState.screen` says. Every answer is a POST; the server decides what comes next.
+ * `presentation`: the settings the boot read (`null` while it is still reading them); read here when absent.
+ */
+export function SessionRunner({
+  booth,
+  sessionId,
+  notice = null,
+  presentation,
+}: {
+  booth: BoothContext;
+  sessionId: string;
+  notice?: LanguageNotice | null;
+  presentation?: Presentation | null;
+}) {
   const [lang, setLang] = useState<Lang>("tr");
   const [shown, setShown] = useState(notice);
   useEffect(() => {
@@ -256,7 +286,7 @@ export function SessionRunner({ booth, sessionId, notice = null }: { booth: Boot
           {shown.text}
         </p>
       ) : null}
-      <SessionView booth={booth} sessionId={sessionId} onLanguage={setLang} />
+      <SessionView booth={booth} sessionId={sessionId} onLanguage={setLang} known={presentation} />
     </I18nProvider>
   );
 }
@@ -265,7 +295,7 @@ export function SessionRunner({ booth, sessionId, notice = null }: { booth: Boot
 const NOTICE_MS = 8000;
 
 /** The session in its own language: `onLanguage` lifts `SessionState.language` to the provider above. */
-function SessionView({ booth, sessionId, onLanguage }: { booth: BoothContext; sessionId: string; onLanguage: (l: Lang) => void }) {
+function SessionView({ booth, sessionId, onLanguage, known }: { booth: BoothContext; sessionId: string; onLanguage: (l: Lang) => void; known?: Presentation | null }) {
   const { t, lang } = useI18n();
   const [state, setState] = useState<SessionState | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -361,7 +391,7 @@ function SessionView({ booth, sessionId, onLanguage }: { booth: BoothContext; se
 
   const screen = state?.screen;
   // Which view shows the session (`ui.mode`); the chat view wherever the setting cannot be read.
-  const presentation = usePresentation();
+  const presentation = usePresentation(known);
   // The language is fixed when the session starts (no change-language endpoint).
   const sessionLang = state ? toLang(state.language) : null;
   const phrases = usePhrases(sessionLang);
@@ -394,7 +424,9 @@ function SessionView({ booth, sessionId, onLanguage }: { booth: BoothContext; se
       </Shell>
     );
   }
-  if (!state || !screen || !presentation) {
+  // The stage loads on its own page colour; the chat view keeps its frame with a loading card.
+  if (!presentation || ((!state || !screen) && presentation.ui.mode === "stage")) return <BootSplash />;
+  if (!state || !screen) {
     return (
       <Shell>
         <div className="pw-panel">
