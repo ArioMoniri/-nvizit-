@@ -216,8 +216,7 @@ def test_m4_never_an_input_of_a_red_rule_that_does_not_read_the_gate(
 
 
 def test_m4_a_follow_up_that_only_qualifies_the_pain_is_still_taken_back() -> None:
-    """The control: "no pain now" still takes back what only describes the pain (``pain_qualities``), and
-    the gate's own RED rule input (r_cp_breathless reads pain_present) too."""
+    """The control: "no pain now" still takes back what only describes the pain (``pain_qualities``)."""
     pack = REG.pack("kardiyoloji")
     state = _state(
         dept="kardiyoloji",
