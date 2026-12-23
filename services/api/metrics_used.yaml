@@ -50,6 +50,11 @@ metrics:
     help: "Session events appended"
     labels: [type]
     service: api
+  - name: onvizit_api_hearing_prompts_total
+    type: counter
+    help: "Hearing prompts the booth said"
+    labels: [kind]
+    service: api
   - name: onvizit_api_finish_early_total
     type: counter
     help: "Finish-early requests"
