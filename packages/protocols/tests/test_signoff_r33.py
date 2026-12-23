@@ -234,8 +234,10 @@ def _walk(
 def test_revision_33_is_signed_under_decision_160(repo: PackRegistry) -> None:
     record = read_signoff_record(SIGNOFF)
     hashes = {d.code: repo.pack_hash(d.code) for d in repo.departments()}
-    assert set(wording_status(hashes, record).values()) == {"signed"}
-    assert record.pending == {}
+    # The draft revision 38 (the reconciliation with revision 31; test_signoff_r38) is pending, nothing else.
+    signed = {(c, h) for c, hs in record.signed.items() for h in hs}
+    assert all(r38_draft.signed_or_pending(c, h, signed) for c, h in hashes.items())
+    assert {(c, h) for c, hs in record.pending.items() for h in hs} == r38_draft.pending_hashes()
     text = SIGNOFF.read_text(encoding="utf-8")
     table = text.split("## Signed pack hashes", 1)[1].split("## Pending re-signoff", 1)[0]
     rows = re.findall(r"^\| `([a-z_]+)` \| `([0-9a-f]{64})` \|$", table, re.M)
@@ -304,7 +306,8 @@ def test_changed_wording_is_unsigned_and_refused(tmp_path: Path) -> None:
     hashes = {d.code: changed.pack_hash(d.code) for d in changed.departments()}
     status = wording_status(hashes, read_signoff_record(packs / "SIGNOFF.md"))
     assert status["goz_hastaliklari"] == "unsigned"
-    assert {s for code, s in status.items() if code != "goz_hastaliklari"} == {"signed"}
+    # signed, or the draft revision 38 awaiting sign-off (test_signoff_r38)
+    assert {s for code, s in status.items() if code != "goz_hastaliklari"} <= {"signed", "pending"}
 
 
 def test_the_translations_are_current_and_signed_on_the_ai_draft_basis(repo: PackRegistry) -> None:
@@ -315,6 +318,8 @@ def test_the_translations_are_current_and_signed_on_the_ai_draft_basis(repo: Pac
             raw = path.read_text(encoding="utf-8")
             header = raw.split("translation_version:", 1)[0]
             part = " ".join(header.split("Re-pinned to pack revision 33", 1)[1].replace("#", " ").split())
+            # The draft revision 38's own line follows (test_signoff_r38).
+            part = part.split("Re-pinned to pack revision 38", 1)[0]
             assert "decision 160" in part and "pending" not in part, path
             # New translated text (the told lines, the new items) is signed on the AI-draft basis of decision
             # 144; a pack re-pinned for the family block only has none.
@@ -328,7 +333,9 @@ def test_the_translations_are_current_and_signed_on_the_ai_draft_basis(repo: Pac
 def test_the_family_block_keeps_its_signed_words_and_is_doctor_completes_in_common() -> None:
     items = {i["id"]: i for i in _raw("common")["items"]}
     for item_id in BLOCK:
-        assert items[item_id]["doctor_completes"] is True and items[item_id]["tier"] == "T1", item_id
+        # Revision 31's D6 tier (T2) on the counts, kept by the draft revision 38 (test_signoff_r38).
+        tier = "T2" if item_id in ("siblings_sisters", "siblings_brothers", "children_any") else "T1"
+        assert items[item_id]["doctor_completes"] is True and items[item_id]["tier"] == tier, item_id
     for item_id, text in SIGNED_TEXT.items():
         assert items[item_id]["text_tr"] == text, item_id
     order = {r["id"]: r for r in _raw("common")["order_last"]}
@@ -426,7 +433,10 @@ def test_every_told_flag_of_the_lexicon_has_a_confirmation(repo: PackRegistry) -
             item = pack.items.get(item_id)
             if item is not None and item.red_flag and item.kind == "yes_no" and not item.text_told_tr:
                 missing.append((d.code, item_id))
-    assert not missing, missing
+    # The draft revision 38 (test_signoff_r38): revision 31's split dehydration items wait for their
+    # re-drafted
+    # confirmations (docs/review/signoff-r38.md) and get the generic told check meanwhile.
+    assert set(missing) <= {("pediatri", item_id) for item_id in r38_draft.TOLD_PENDING}, missing
 
 
 def test_a_told_red_flag_is_asked_as_its_confirmation(engine: SessionEngine, repo: PackRegistry) -> None:

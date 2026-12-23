@@ -4,10 +4,13 @@ still waits for the end check (``told_opens_only``)."""
 
 from __future__ import annotations
 
+import re
+
 import pytest
+import r38_draft
 import yaml
 from conftest import REPO_PACKS
-from test_signoff_r36 import SCREEN, _active, _told_site
+from test_signoff_r36 import R37_NOROLOJI, SCREEN, _active, _told_site
 
 from onvizit_protocols import PackRegistry, SessionEngine
 
@@ -53,4 +56,9 @@ def test_signoff_records_revision_37(repo: PackRegistry) -> None:
     assert row.endswith(
         "| The clinician (role only), 2026-12-23, decision 169; signed by the clinical owner |"
     )
-    assert f"| `noroloji` | `{repo.pack_hash('noroloji')}` |" in text
+    # Revision 37's noroloji hash is the last signed noroloji row; the current one is it or the draft revision
+    # 38's pending one (test_signoff_r38).
+    table = text.split("## Signed pack hashes", 1)[1].split("## Pending re-signoff", 1)[0]
+    rows = re.findall(r"^\| `([a-z_]+)` \| `([0-9a-f]{64})` \|$", table, re.M)
+    assert [r for r in rows if r[0] == "noroloji"][-1] == ("noroloji", R37_NOROLOJI)
+    assert r38_draft.signed_or_pending("noroloji", repo.pack_hash("noroloji"), set(rows))

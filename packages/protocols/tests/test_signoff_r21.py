@@ -247,7 +247,8 @@ def test_only_the_two_tables_of_the_approved_items_changed() -> None:
 
 
 def test_uroloji_carries_its_revision_21_version_and_translations(repo: PackRegistry) -> None:
-    # Pack revisions 22 (item SC3), 25 (decision 117), 29 (decision 130), 31 (decision 134) and 33 (decision 160)
+    # Pack revisions 22 (item SC3), 25 (decision 117), 29 (decision 130), 31 (decision 134) and 33 (decision
+    # 160)
     # changed uroloji again (test_signoff_r22, _r25, _r29, _r31, _r33); 0.1.14 is the draft revision 38
     # (test_signoff_r38).
     assert _raw("uroloji")["version"] in ("0.1.10", "0.1.11", "0.1.12", "0.1.13", "0.1.14")

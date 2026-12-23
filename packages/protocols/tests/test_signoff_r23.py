@@ -24,6 +24,7 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
+import r38_draft
 import yaml
 from conftest import REPO_PACKS
 from test_r9_reader import REG, term
@@ -173,11 +174,13 @@ def test_signoff_records_revision_23_by_role_only(repo: PackRegistry) -> None:
     assert "No person's name is recorded" in record
     for doc in (record, text[text.index(SECTION) :][:6000]):
         assert "ArioMoniri" not in doc
-    # Every shipped hash is signed: the last row of each department in the table is its current hash.
+    # Every shipped hash is signed: the last row of each department in the table is its current hash, or the
+    # draft revision 38's pending one (test_signoff_r38).
     before = text[: text.index("## Pending re-signoff")]
     last = dict(re.findall(r"^\| `(\w+)` \| `([0-9a-f]{64})` \|$", before, re.M))
     for d in repo.departments():
-        assert last[d.code] == repo.pack_hash(d.code), d.code
+        digest = repo.pack_hash(d.code)
+        assert last[d.code] == digest or (d.code, digest) in r38_draft.pending_hashes(), d.code
     assert repo.unsigned_values() == []
 
 
@@ -189,7 +192,8 @@ def test_changed_packs_carry_their_revision_23_version_and_translations(
     # Pack revision 28 (decision 128): the child unknowns (test_r28_safety); pack revision 29 (decision
     # 130): the S2 staff line in all three (test_signoff_r29); pack revision 30 (decision 131): common, the
     # moved coughing_blood (test_signoff_r30); pack revision 31 (decision 134): common and common_cocuk
-    # (test_signoff_r31); pack revision 33 (decision 160; test_signoff_r33): all three again; the draft revision 38
+    # (test_signoff_r31); pack revision 33 (decision 160; test_signoff_r33): all three again; the draft
+    # revision 38
     # (test_signoff_r38): common and common_cocuk.
     later = {"common": "0.1.18", "common_cocuk": "0.1.9", "ddx_abdominal_pain": "0.1.8"}
     assert yaml.safe_load(raw)["version"] == later.get(name, version)
@@ -258,8 +262,10 @@ def test_adult_items_are_the_signed_words(item_id: str) -> None:
         item = REG.pack(d.code).items[item_id]
         assert (item.label_tr, item.text_tr, item.text_proxy_tr) == (label, text, proxy), d.code
         # Pack revision 33 (decision 151, signed in decision 160; test_signoff_r33): asked only where the
-        # department needs it (its `tier_overrides`, T1). Pack revision 31 (decision 134, D6): the sister, brother
-        # and children counts are optional (T2) elsewhere; the draft revision 38 keeps both (test_signoff_r38).
+        # department needs it (its `tier_overrides`, T1). Pack revision 31 (decision 134, D6): the sister,
+        # brother
+        # and children counts are optional (T2) elsewhere; the draft revision 38 keeps both
+        # (test_signoff_r38).
         d6 = item_id in ("siblings_sisters", "siblings_brothers", "children_any")
         assert item.tier == ("T2" if d6 and item.doctor_completes else "T1") and not item.red_flag
         assert item.section == "history"

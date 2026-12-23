@@ -17,6 +17,7 @@ import re
 from typing import Any
 
 import pytest
+import r38_draft
 import yaml
 from conftest import REPO_PACKS
 from test_signoff_r33 import CURRENT_VERSIONS as R33_VERSIONS
@@ -108,7 +109,8 @@ def test_the_list_is_the_signed_one() -> None:
         if any(r.get("id") == "y_red_flag_unknown" for r in _raw(name).get("yellow_rules") or ())
     }
     # Pack revision 31 (decision 134, N18) and pack revision 33 (decision 155, signed in decision 160): the
-    # departments that gained the rule with the signed line (FTR in both; one rule since the draft revision 38).
+    # departments that gained the rule with the signed line (FTR in both; one rule since the draft revision
+    # 38).
     assert having == set(DEPARTMENTS_WITH_UNKNOWN_RULE) | set(R33_UNKNOWN)
 
 
@@ -196,6 +198,7 @@ def test_signoff_records_revision_29(repo: PackRegistry) -> None:
     table = text.split("## Signed pack hashes", 1)[1].split("## Pending re-signoff", 1)[0]
     signed = set(re.findall(r"^\| `([a-z_]+)` \| `([0-9a-f]{64})` \|$", table, re.M))
     for dept in (d.code for d in repo.departments()):
-        assert (dept, repo.pack_hash(dept)) in signed, dept
+        # or the draft revision 38 awaiting sign-off (test_signoff_r38)
+        assert r38_draft.signed_or_pending(dept, repo.pack_hash(dept), signed), dept
     # The revision-28 rows stay as history.
     assert ("pediatri", "f7a8a22c4577efb0c0ef67add89ac6f78aee78c49cb187d535bbdef078fc1e6d") in signed

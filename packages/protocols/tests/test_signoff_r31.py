@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import r38_draft
 import yaml
 from conftest import REPO_PACKS
 
@@ -68,7 +69,8 @@ def _by_id(rows: list[dict[str, Any]] | None) -> dict[str, dict[str, Any]]:
 @pytest.mark.parametrize("name", sorted(EDITED))
 def test_each_edited_pack_carries_its_revision_31_version(name: str) -> None:
     text = (REPO_PACKS / f"{name}.yaml").read_text(encoding="utf-8")
-    assert _raw(name)["version"] == EDITED[name][1]
+    # The draft revision 38 (the reconciliation with revision 33; test_signoff_r38) is one step on.
+    assert _raw(name)["version"] == r38_draft.version(name, EDITED[name][1])
     assert "Pack revision 31" in text and "decision 134" in text
 
 
@@ -96,7 +98,10 @@ def test_r3_1_the_child_belly_module(repo: PackRegistry) -> None:
         ]
     reds = _by_id(raw["red_rules"])
     assert {r["script_id"] for r in reds.values()} == {"s_red_child"}
-    assert set(reds) == {"r_child_bilious_vomit", "r_child_belly_distension"}
+    # Revision 33's must-add child red flags (decision 155, signed in decision 160) sit beside them since the
+    # draft revision 38 (test_signoff_r38).
+    r33 = {"r_child_face_swelling", "r_child_colour", "r_child_green_vomit", "r_child_testicular_pain"}
+    assert set(reds) == {"r_child_bilious_vomit", "r_child_belly_distension", *r33, "r_child_ingestion"}
     assert set(_by_id(raw["yellow_rules"])) >= {"y_child_stool_blood", "y_child_pain_migration"}
     unknown = _by_id(_raw("common_cocuk")["yellow_rules"])["y_child_red_flag_unknown"]["when"]["any"]
     for flag in (*flags, "child_stool_blood", "child_dry_mouth"):
@@ -130,13 +135,21 @@ def test_r9_the_relatives_fever_line(name: str) -> None:
 def test_n18_ftr_has_the_signed_ortopedi_back_module() -> None:
     ftr, orto = _raw("fiziksel_tip_rehabilitasyon"), _raw("ortopedi")
     copied = ("bladder_bowel_change", "saddle_anaesthesia", "leg_weakness", "leg_numbness")
+
+    def signed(item: dict[str, Any]) -> dict[str, Any]:
+        return {k: v for k, v in item.items() if k != "module"}
+
     for item_id in copied:
-        assert _by_id(ftr["items"])[item_id] == _by_id(orto["items"])[item_id], item_id
-    assert _by_id(ftr["triggers"])["t_back_pain"]["when"] == {"item": "pain_sites", "contains": "bel"}
+        assert signed(_by_id(ftr["items"])[item_id]) == signed(_by_id(orto["items"])[item_id]), item_id
+    # The draft revision 38 (test_signoff_r38): revision 33's module and trigger hold them, a back pain opens
+    # it as here (and a leg pain, as revision 33), and revision 33's script has the same signed RED text.
+    assert {_by_id(ftr["items"])[i]["module"] for i in copied} == {"back_pain_screen"}
+    sites = _by_id(ftr["triggers"])["t_back_pain_screen"]["when"]["any"]
+    assert {"item": "pain_sites", "contains": "bel"} in sites
     for rule in ("r_bladder_bowel_change", "r_saddle_anaesthesia"):
         assert _by_id(ftr["red_rules"])[rule]["when"] == _by_id(orto["red_rules"])[rule]["when"]
     assert (
-        _by_id(ftr["red_scripts"])["s_red_ftr"]["text_tr"]
+        _by_id(ftr["red_scripts"])["s_red_fiziksel_tip_rehabilitasyon"]["text_tr"]
         == _by_id(orto["red_scripts"])["s_red_ortho"]["text_tr"]
     )
     assert (
@@ -234,7 +247,8 @@ def test_copied_lines_carry_the_signed_translations(lang: str) -> None:
     ftr, orto = load("fiziksel_tip_rehabilitasyon"), load("ortopedi")
     for item_id in ("bladder_bowel_change", "saddle_anaesthesia", "leg_weakness", "leg_numbness"):
         assert ftr["items"][item_id] == orto["items"][item_id], item_id
-    assert ftr["red_scripts"]["s_red_ftr"] == orto["red_scripts"]["s_red_ortho"]
+    # The draft revision 38: revision 33's script id, the same signed text (test_signoff_r38).
+    assert ftr["red_scripts"]["s_red_fiziksel_tip_rehabilitasyon"] == orto["red_scripts"]["s_red_ortho"]
     assert (
         load("common_cocuk")["items"]["red_core_anything_else"]["text"]
         == load("common")["items"]["red_core_anything_else"]["proxy"]
@@ -243,7 +257,7 @@ def test_copied_lines_carry_the_signed_translations(lang: str) -> None:
 
 def test_signoff_records_revision_31(repo: PackRegistry) -> None:
     text = SIGNOFF.read_text(encoding="utf-8")
-    assert "**Signed (revision 31).**" in text
+    assert any(f"**Signed (revision {n}).**" in text for n in (31, 32, 33, 36, 37))  # or a later revision
     head = text.split("## Status", 1)[0]
     assert "revision 31 (the open sim findings" in head and "2026-12-22 (revisions 28–31)" in head
     status = text.split("## Status", 1)[1].split("## Signed pack hashes", 1)[0]
@@ -261,7 +275,8 @@ def test_signoff_records_revision_31(repo: PackRegistry) -> None:
     table = text.split("## Signed pack hashes", 1)[1].split("## Pending re-signoff", 1)[0]
     signed = set(re.findall(r"^\| `([a-z_]+)` \| `([0-9a-f]{64})` \|$", table, re.M))
     for dept in (d.code for d in repo.departments()):
-        assert (dept, repo.pack_hash(dept)) in signed, dept
+        # or the draft revision 38 awaiting sign-off (test_signoff_r38)
+        assert r38_draft.signed_or_pending(dept, repo.pack_hash(dept), signed), dept
     # The revision-30 rows stay as history.
     assert ("dahiliye", "f55fb60598ba4843ac3320b7db4d651e63a69cbfa34757dfc121aa2cea7a5220") in signed
 

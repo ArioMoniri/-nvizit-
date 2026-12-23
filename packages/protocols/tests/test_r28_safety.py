@@ -194,8 +194,9 @@ def test_p1_the_shipped_pack_raises_the_yellow_for_each_unknown_child_red_flag(r
         "0.1.7",
         "0.1.8",
         "0.1.9",
-    )  # 0.1.7: pack revision 29 S2, the staff line; test_signoff_r29; 0.1.8: revisions 31 and 33 (test_signoff_r31,
-    # test_signoff_r33); 0.1.9: the draft revision 38 that reconciles them (test_signoff_r38)
+    )  # 0.1.7: pack revision 29 S2, the staff line; test_signoff_r29; 0.1.8: revisions 31 and 33
+    # (test_signoff_r31, test_signoff_r33); 0.1.9: the draft revision 38 that reconciles them, see
+    # test_signoff_r38
     pack = repo.pack("pediatri")
     for item in UNKNOWN_FLAGS:
         result = evaluate(pack, {item: "unknown", "severity": 5})

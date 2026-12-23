@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import r38_draft
 import yaml
 from conftest import REPO_PACKS
 from test_signoff_r33 import CURRENT_VERSIONS as R33_VERSIONS
@@ -67,7 +68,8 @@ LATER = {"dahiliye": "0.1.12", "common": "0.1.16"}
 
 @pytest.mark.parametrize("name", sorted(EDITED))
 def test_each_edited_pack_carries_its_revision_30_version(name: str) -> None:
-    # Pack revision 31 (decision 134, test_signoff_r31) bumped common and dahiliye, pack revision 32 (decision 140,
+    # Pack revision 31 (decision 134, test_signoff_r31) bumped common and dahiliye, pack revision 32 (decision
+    # 140,
     # test_signoff_r32) common again, pack revision 33 (decision 160, test_signoff_r33) all three; the current
     # versions (the draft revision 38's where it edited a pack) are test_signoff_r33's.
     assert _raw(name)["version"] == R33_VERSIONS.get(name, LATER.get(name, EDITED[name][1]))
@@ -255,7 +257,8 @@ def test_signoff_records_revision_30(repo: PackRegistry) -> None:
     table = text.split("## Signed pack hashes", 1)[1].split("## Pending re-signoff", 1)[0]
     signed = set(re.findall(r"^\| `([a-z_]+)` \| `([0-9a-f]{64})` \|$", table, re.M))
     for dept in (d.code for d in repo.departments()):
-        assert (dept, repo.pack_hash(dept)) in signed, dept
+        # or the draft revision 38 awaiting sign-off (test_signoff_r38)
+        assert r38_draft.signed_or_pending(dept, repo.pack_hash(dept), signed), dept
     # The revision-29 rows stay as history.
     assert ("dahiliye", "dbae5d0f200e1f5bd2e9f119e10b9abe0d4e7d4ac32fe7f9428b81915de5d89e") in signed
     assert (

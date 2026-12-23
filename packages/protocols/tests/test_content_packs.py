@@ -25,7 +25,8 @@ WITH_SPECIFIC_QUESTIONS = {
     "fiziksel_tip_rehabilitasyon",
 }  # fmt: skip
 # Only the common core plus the generic content of genel, awaiting department-specific clinical content. Pack
-# revision 33 (decision 155, signed in decision 160; test_signoff_r33): nefroloji, romatoloji and hematoloji gained
+# revision 33 (decision 155, signed in decision 160; test_signoff_r33): nefroloji, romatoloji and hematoloji
+# gained
 # their own red flags (fiziksel_tip_rehabilitasyon too, which had them since revision 31, above).
 GENERIC_ONLY = {"genel", "plastik_cerrahi"}  # fmt: skip
 R33_SPECIFIC = {"nefroloji", "romatoloji", "hematoloji"}

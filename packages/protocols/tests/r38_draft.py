@@ -1,7 +1,7 @@
-"""Pack revision 38 is a DRAFT pending the owner's sign-off (test_signoff_r38): the reconciliation of the signed
-revisions 31 and 33, which were drafted apart. Its pack hashes are listed under *Pending re-signoff* in SIGNOFF.md
-and the packs both revisions edited are one version step on. The tests of the signed revisions accept exactly
-that, and nothing else."""
+"""Pack revision 38 is a DRAFT pending the owner's sign-off (test_signoff_r38): the reconciliation of the
+signed revisions 31 and 33, which were drafted apart. Its pack hashes are listed under *Pending re-signoff*
+in SIGNOFF.md and the packs both revisions edited are one version step on. The tests of the signed
+revisions accept exactly that, and nothing else."""
 
 from __future__ import annotations
 
@@ -21,6 +21,10 @@ VERSIONS = {
     "pediatri": "0.1.4",
     "uroloji": "0.1.14",
 }
+
+#: Revision 31's split dehydration items: their told confirmations are re-drafted for the owner
+#: (docs/review/signoff-r38.md) and not in the packs, so a told "yes" gets the generic told check.
+TOLD_PENDING = frozenset({"child_dehydration", "child_dry_mouth"})
 
 
 def pending_hashes() -> set[tuple[str, str]]:
