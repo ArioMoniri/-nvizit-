@@ -223,7 +223,8 @@ test("her options are on screen on the question's first frame, and a tap on one 
   test.setTimeout(120_000);
   const { booth, barge } = await open(page, SINGLE);
   const q = await booth.until("the question", () => barge.first("line", -Infinity, (e) => e.text!.includes("Ağrı nasıl bir ağrı")), 30_000);
-  expect(q.opts).toEqual(expect.arrayContaining(["Baskı", "Yanma", "Batma"]));
+  // (An option's text may start with its key hint.)
+  for (const name of ["Baskı", "Yanma", "Batma"]) expect(q.opts!.some((o) => o.endsWith(name))).toBe(true);
   await booth.until("her voice on the question", () => barge.sounding() && barge.first("voice_on", q.t - 50), 20_000);
   await booth.wait(300);
   expect(barge.sounding()).toBe(true);
