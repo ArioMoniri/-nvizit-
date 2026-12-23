@@ -59,6 +59,8 @@ RATE = 16000
 MAX_CHUNKS = 200
 #: How often the pod's retention loop runs.
 RETENTION_INTERVAL_S = 6 * 3600
+#: The retention loop's name in the job records (``onvizit_obs.jobruns``).
+RETENTION_JOB = "research"
 _CHUNK = re.compile(r"^research/\d{4}/\d{2}/\d{2}/[0-9a-f-]{36}/chunks/(\d{3})\.(wav|txt)$")
 _DAY = re.compile(r"^\d{4}/\d{2}/\d{2}$")
 
@@ -428,10 +430,14 @@ async def retention_round(services: Any, today: dt.date | None = None) -> int:
 
 
 async def run_retention(services: Any) -> None:
-    """The retention loop of the api process (on-prem profile)."""
+    """The retention loop of the api process (on-prem profile). Each round's end is recorded
+    (``services.jobs``, job ``research``) for the ``retention.research`` check of ``onvizitctl health``."""
     while True:
         try:
-            await retention_round(services)
+            removed = await retention_round(services)
         except Exception as exc:  # noqa: BLE001 - the loop outlives a failed round
             logger.warning("research_retention_round_failed error=%s", type(exc).__name__)
+            services.jobs.record(RETENTION_JOB, interval_s=RETENTION_INTERVAL_S, error=exc)
+        else:
+            services.jobs.record(RETENTION_JOB, interval_s=RETENTION_INTERVAL_S, counts={"deleted": removed})
         await asyncio.sleep(RETENTION_INTERVAL_S)
