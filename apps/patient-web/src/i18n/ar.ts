@@ -348,9 +348,9 @@ export const ar: Dict = {
       type: "كتابة الإجابة",
       retry: "المحاولة مجددًا",
     },
-    /** DRAFT, held for the owner (decision 168 signed the Turkish only; formal plural): never shown; the signed lines stand in (tcErrors.haltLines). */
+    /** The calm error screen (decision 168); signed 2026-12-23 as drafted, owner decision 188 (AI-draft basis of decision 144). */
     halt: { title: "لا يمكننا المتابعة الآن.", body: "يُرجى مراجعة أحد الموظفين.", home: "العودة إلى البداية", code: (k: string) => `الرمز: ${k}` },
-    /** DRAFT, held for the owner (decision 168). */
+    /** A completed pre-visit for the same appointment; signed 2026-12-23, owner decision 188. */
     completed: "اكتملت مقابلتكم المسبقة لهذا الموعد.",
   },
   milestone: {

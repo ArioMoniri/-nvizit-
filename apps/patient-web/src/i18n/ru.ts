@@ -352,9 +352,9 @@ export const ru: Dict = {
       type: "Написать ответ",
       retry: "Повторить",
     },
-    /** DRAFT, held for the owner (decision 168 signed the Turkish only; polite "Вы"): never shown; the signed lines stand in (tcErrors.haltLines). */
+    /** The calm error screen (decision 168); signed 2026-12-23 as drafted, owner decision 188 (AI-draft basis of decision 144). */
     halt: { title: "Сейчас мы не можем продолжить.", body: "Пожалуйста, обратитесь к сотруднику.", home: "В начало", code: (k: string) => `Код: ${k}` },
-    /** DRAFT, held for the owner (decision 168). */
+    /** A completed pre-visit for the same appointment; signed 2026-12-23, owner decision 188. */
     completed: "Ваша предварительная беседа по этой записи завершена.",
   },
   milestone: {
