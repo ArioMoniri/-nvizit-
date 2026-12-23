@@ -214,4 +214,14 @@ test("the T.C. number from a physical keyboard: digits type, Backspace erases, E
   await page.keyboard.press("Enter");
   await expect.poll(() => looked.length).toBe(1);
   expect(looked[0]).toBe("12345678901");
+  // F2: a tap on "Sil" then the keyboard: Enter looks up, it never presses the key tapped last.
+  await expect(page.locator('.sg-dock[data-d="keypad"]')).toBeVisible();
+  await page.keyboard.type("12345678901");
+  await expect.poll(filled).toBe(11);
+  await page.locator('.sg-dock[data-d="keypad"]').getByRole("button", { name: tr.stage.onboarding.erase }).click();
+  await expect.poll(filled).toBe(10);
+  await page.keyboard.type("1");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => looked.length).toBe(2);
+  expect(looked[1]).toBe("12345678901");
 });
