@@ -135,3 +135,15 @@ masters the new account returned are kept outside the repository).
   envelopes (none for Vela). Checked with the train's own `media.check` and `verify_manifest --check-objects`.
   It replaces 6d1f88c263c9 and the delta df07 → baa2de24907c (their master entries were refused by
   --check-objects), removed from this branch.
+
+## Kit 3f revision-38 port and revision 40 (decision 212)
+
+- `onvizit-media-delta-df07fc0a0a17-cd89d5dee519.tar` (5,898,240 bytes, sha256 44e9cd9b…34ab): the 64 Viva clips of
+  revisions 31 and 33 the port adds (claude/rev38-port-3b's manifest cd89d5dee519), with mouth envelopes.
+- `onvizit-media-delta-cd89d5dee519-980c58c2111d.tar` (368,640 bytes, sha256 4f5ba6c6…84d3): revision 40's
+  `child_green_vomit` in Viva's voice, tr (and the child's form), en, ar, ru: 5 clips with envelopes.
+- `onvizit-media-delta-7cb455621c0f-2b633cbd0d03.tar` (6,256,640 bytes, sha256 b1b8cb12…092c): the same 69 clips on top
+  of kit 3f's T.C.-lines media (7cb455621c0f), for a kit that carries both: 2b633cbd0d03 = df07 + the 32 T.C. clips +
+  the 64 + the 5.
+Each checked by applying an equivalent delta with kit 3b's and the train's `onvizitctl` (again: unchanged); the 5
+masters are their playback MP3s (the form `verify_manifest --check-objects` accepts).
