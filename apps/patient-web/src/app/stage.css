@@ -102,7 +102,9 @@ html:has(.stg) {
 .stg :where(p, h1, h2, h3, ol, ul) {
   margin: 0;
 }
-.stg :where(button) {
+/* Pack revision 41 (#445): the counters' − / + and the chat widgets' chips keep their own shape; the stage
+   styles them below (.stg .pw-pagecounts, .stg .pw-stepper__btn, .stg .pw-chip). */
+.stg :where(button:not(.pw-stepper__btn, .pw-chip)) {
   font: inherit;
   color: inherit;
   letter-spacing: inherit;
@@ -3098,4 +3100,98 @@ html:has(.stg) {
 /* RB-67: `options.icons` off: an answer tile shows its name only */
 .stg[data-icons="off"] .sg-opt .sg-gl {
   display: none;
+}
+
+/* Pack revision 41 (owner decision 214, #445): the children counts on one screen. One label column of one width
+   so the counts line up in every language, 64 × 64 − / + keys, and "Tamam" as the stage's primary key. */
+.stg .pw-pagecounts {
+  display: grid;
+  gap: 0.75rem;
+  justify-items: start;
+}
+.stg .pw-pagecounts__text {
+  font-size: var(--t-d);
+  font-weight: 650;
+  color: var(--ink);
+}
+.stg .pw-pagecounts .pw-stepper {
+  display: grid;
+  /* the value column holds two digits at the value's size (the counts go up to 15) */
+  grid-template-columns: 7.5rem 64px calc(var(--t-xl) * 1.5) 64px;
+  align-items: center;
+  gap: 0.75rem;
+}
+.stg .pw-pagecounts__label {
+  font-size: var(--t-d);
+  font-weight: 600;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.stg .pw-stepper__btn {
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  border: 0;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--key);
+  color: var(--ink);
+  box-shadow: var(--edge);
+  font: inherit;
+  font-size: 2rem;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform var(--d-quick) var(--e-out);
+}
+.stg .pw-stepper__btn:active:not(:disabled) {
+  transform: scale(0.955);
+  transition-duration: var(--d-press);
+}
+.stg .pw-stepper__btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.stg .pw-stepper__value {
+  text-align: center;
+  font-size: var(--t-xl);
+  font-weight: 800;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+.stg .pw-pagecounts__help {
+  font-size: var(--t-b);
+  color: var(--ink-3);
+}
+.stg .pw-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 64px;
+  min-width: 64px;
+  padding: 0 1.75rem;
+  border: 0;
+  border-radius: 999px;
+  background: var(--key);
+  color: var(--ink);
+  box-shadow: var(--edge);
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform var(--d-quick) var(--e-out);
+}
+.stg .pw-chip:active:not(:disabled) {
+  transform: scale(0.955);
+  transition-duration: var(--d-press);
+}
+.stg .pw-chip--primary {
+  background: var(--sg-accent);
+  color: #fff;
+  box-shadow: none;
 }
