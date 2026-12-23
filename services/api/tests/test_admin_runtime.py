@@ -267,6 +267,39 @@ async def test_what_is_off_on_this_install_says_so_on_the_api_rows(pod):
     assert next(e for e in rows if e["endpoint"] == "deid").get("availability") is None
 
 
+async def test_a_core_endpoint_down_for_more_than_five_minutes_is_an_outage(pod):
+    """Site N7: the hospital's model service refused connections for 45 minutes. Its row says since when
+    and for how long; the alerts list it (the red banner of every page); a short failure is no outage."""
+    app = pod[0]
+    model = {
+        "endpoint": "model",
+        "state": "down",
+        "down_since": "2026-12-22T23:56:36Z",
+        "down_for_s": 2700,
+        "down_code": "unreachable",
+        "calls_1h": 59,
+        "recent": [],
+    }
+    stt = {"endpoint": "stt", "state": "down", "down_since": "x", "down_for_s": 120, "down_code": "timeout"}
+    hf = {"endpoint": "higgsfield", "state": "down", "down_for_s": 9000, "down_code": "denied"}
+    _inference(app, {"/internal/telemetry": (200, {"endpoints": [model, stt, hf]})})
+    c, _ = await _operator(pod)
+    async with aclosing(c):
+        rows = (await c.get("/admin/v1/telemetry/endpoints")).json()["endpoints"]
+        alerts = (await c.get("/admin/v1/telemetry/alerts")).json()
+    row = next(e for e in rows if e["endpoint"] == "model")
+    assert (row["down_since"], row["down_for_s"], row["down_code"]) == (
+        "2026-12-22T23:56:36Z",
+        2700,
+        "unreachable",
+    )
+    assert alerts == {
+        "outages": [
+            {"endpoint": "model", "code": "unreachable", "since": "2026-12-22T23:56:36Z", "for_s": 2700}
+        ]
+    }
+
+
 async def test_access_links_come_from_the_installer_file(pod):
     c, _ = await _operator(pod)
     async with aclosing(c):

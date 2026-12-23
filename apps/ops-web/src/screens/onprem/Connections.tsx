@@ -8,7 +8,8 @@
  *   `SloCard` ("Hizmet hedefleri"): the lanes' error and latency burn over 1 h and 6 h (`/admin/v1/telemetry/slo`,
  *   the same report as `onvizitctl slo`);
  * - `AccessLinksScreen` ("Erişim adresleri"): booth and admin links per pod address (`/admin/v1/access`);
- * - `MediaBanner`: "Videolar eksik: N satır" while any question line has no lip-synced video.
+ * - `MediaBanner`: "Videolar eksik: N satır" while any question line has no lip-synced video;
+ * - `OutageBanner`: a red line on every page while a core endpoint has failed for more than 5 minutes (site N7).
  * No key is ever shown or kept here: a key field is cleared as soon as it is sent.
  */
 import { Card, InlineError, PageHeader, Skeleton, StatusBadge, type Status } from "@onvizit/ui";
@@ -322,6 +323,10 @@ type EndpointRow = {
   error_rate_1h: number | null;
   error_rate_24h: number | null;
   recent: Call[];
+  /** Site N7: since when its latest calls have all failed, for how long (seconds) and the code of the latest failure. */
+  down_since?: string | null;
+  down_for_s?: number | null;
+  down_code?: string | null;
   /** What the service says of the endpoint besides its calls (`standby`: a fallback, used only when the first fails). */
   availability?: { mode: string; reason: string } | null;
 };
@@ -360,10 +365,26 @@ export const AVAILABILITY_REASON_TR: Record<string, string> = {
 /** A marked endpoint is not probed: off on purpose, or nothing to call. */
 const NOT_PROBED = new Set(["off_onprem", "not_configured", "off"]);
 
+/** "45 dk", "2 sa 5 dk", "1 dk'dan az". */
+export function outageLength(seconds: number): string {
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 1) return "1 dk'dan az";
+  if (minutes < 60) return `${fmtNumber(minutes)} dk`;
+  const rest = minutes % 60;
+  return `${fmtNumber(Math.floor(minutes / 60))} sa${rest ? ` ${fmtNumber(rest)} dk` : ""}`;
+}
+
+/** Site N7: a down endpoint says how and for how long ("Ulaşılamıyor · 45 dk"), not just "Hata". */
+function downLabel(e: Pick<EndpointRow, "down_for_s" | "down_code">): string {
+  const how = e.down_code === "unreachable" || e.down_code === "timeout" || e.down_code === "denied" ? "Ulaşılamıyor" : "Hata";
+  return e.down_for_s != null ? `${how} · ${outageLength(e.down_for_s)}` : how;
+}
+
 /** The badge of a row: its calls decide, except for an endpoint the service marks while it has none. */
-export function rowState(e: Pick<EndpointRow, "state" | "calls_24h" | "availability">): [Status, string] {
+export function rowState(e: Pick<EndpointRow, "state" | "calls_24h" | "availability"> & Partial<Pick<EndpointRow, "down_for_s" | "down_code">>): [Status, string] {
   const mode = e.availability?.mode;
   if (mode && MODE_TR[mode] && e.calls_24h === 0) return ["neutral", MODE_TR[mode]!];
+  if (e.state === "down") return ["alarm", downLabel(e)];
   return STATE[e.state];
 }
 const WINDOW_TR: Record<number, string> = { 300: "son 5 dk", 3600: "son 1 sa", 86400: "son 24 sa" };
@@ -433,6 +454,7 @@ export function ConnectionsScreen() {
                         <th scope="row">{ENDPOINT_TR[e.endpoint] ?? e.endpoint}</th>
                         <td>
                           <StatusBadge status={status} label={label} size="sm" />
+                          {e.state === "down" && e.down_since ? <span className="onp-hint"> {fmtDateTime(e.down_since)} beri</span> : null}
                           {stateBasis(e) ? <span className="onp-hint"> {stateBasis(e)}</span> : null}
                           {e.availability && AVAILABILITY_REASON_TR[e.availability.reason] ? <span className="onp-hint"> {AVAILABILITY_REASON_TR[e.availability.reason]}</span> : null}
                         </td>
@@ -842,6 +864,46 @@ export function MediaBanner() {
         )}{" "}
         {upgrade}
       </p>
+    </div>
+  );
+}
+
+// --- outages of the core endpoints (site N7) ---------------------------------------------------------------
+
+type Outage = { endpoint: string; code: string | null; since: string | null; for_s: number };
+
+/** What an outage means for the visits, in one line. */
+export function outageLine(o: Outage): string {
+  const length = outageLength(o.for_s);
+  if (o.endpoint === "model") return `Model hizmetine ulaşılamıyor: görüşmeler özet ve not olmadan tamamlanıyor (${length}).`;
+  if (o.endpoint === "inference") return `Konuşma ve model hizmetine ulaşılamıyor: görüşmeler sesli konuşma, özet ve not olmadan sürüyor (${length}).`;
+  if (o.endpoint === "appointments") return `Randevu hizmetine ulaşılamıyor: hastalar T.C. numarasıyla randevusunu bulamıyor (${length}).`;
+  if (o.endpoint === "database") return `Veritabanına ulaşılamıyor (${length}).`;
+  return `${ENDPOINT_TR[o.endpoint] ?? o.endpoint} ulaşılamıyor (${length}).`;
+}
+
+/** A red line on every page while a core endpoint has failed for more than 5 minutes. Read when the page loads,
+ * never polled (a poll would keep an unattended session alive). */
+export function OutageBanner() {
+  const [outages, setOutages] = useState<Outage[]>([]);
+  useEffect(() => {
+    const ctrl = new AbortController();
+    adminRequest<{ outages: Outage[] }>("GET", "/telemetry/alerts", { signal: ctrl.signal })
+      .then((d) => setOutages(d.outages ?? []))
+      .catch(() => undefined); // the banner is a reminder; "Bağlantılar" shows every endpoint
+    return () => ctrl.abort();
+  }, []);
+  if (outages.length === 0) return null;
+  return (
+    <div className="onp-alert" role="alert" aria-label="Kesinti">
+      {outages.map((o) => (
+        <p key={o.endpoint}>
+          {outageLine(o)}{" "}
+          <a className="onp-link" href="/baglantilar/">
+            Bağlantılar
+          </a>
+        </p>
+      ))}
     </div>
   );
 }

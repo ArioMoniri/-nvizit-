@@ -152,9 +152,20 @@ class EndpointTelemetry:
         elif calls:
             state = "up"  # only deliberate refusals: nothing failed
 
+        # Site N7: since when the endpoint has failed without a success in between (its latest counted
+        # calls all failed), and with which code: "Ulaşılamıyor · 45 dk" on the panel, the outage banner.
+        down_since = down_code = None
+        for c in reversed(counted):
+            if c.ok:
+                break
+            down_since, down_code = c.at, down_code or c.status
+
         return {
             "endpoint": endpoint,
             "state": state,
+            "down_since": _iso(down_since),
+            "down_for_s": None if down_since is None else max(0, int(now - down_since)),
+            "down_code": down_code,
             #: The window the state was judged over (seconds) and the share of its calls that succeeded.
             "state_window_s": None if window_s is None else int(window_s),
             "success_rate": None if failed is None else round(1 - failed, 4),

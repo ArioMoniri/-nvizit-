@@ -77,6 +77,23 @@ def test_the_state_is_the_failed_share_of_five_minutes_not_the_last_call():
     }
 
 
+def test_an_endpoint_failing_since_a_time_says_since_when_and_with_which_code():
+    """Site N7: the model service refused connections for 45 minutes: "Ulaşılamıyor · 45 dk"."""
+    clock = Clock()
+    t = EndpointTelemetry(clock)
+    t.record("model", "POST /v1/responses", 200, 900)
+    clock.now += 60
+    started = clock.now
+    for _ in range(3):
+        t.record("model", "POST /v1/responses", "unreachable", 1)
+        clock.now += 900
+    s = t.summary("model")
+    assert s["state"] == "down" and s["down_code"] == "unreachable"
+    assert s["down_since"] is not None and s["down_for_s"] == int(clock.now - started) == 2700
+    t.record("model", "POST /v1/responses", 200, 900)
+    assert (t.summary("model")["down_since"], t.summary("model")["down_for_s"]) == (None, None)
+
+
 def test_auth_refusal_and_unknown_codes_count_as_errors():
     t = EndpointTelemetry(Clock())
     t.record("tts", "GET /", 401, 5)

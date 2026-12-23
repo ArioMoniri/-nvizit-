@@ -152,6 +152,21 @@ async def telemetry(request: Request, response: Response) -> dict[str, Any]:
     """Every outbound endpoint of both services: state, last success and error, p50/p95, error rate and
     call counts over 1 h and 24 h, and the latest calls (time, route, status, ms; never content)."""
     await admin_principal(request)
+    _no_store(response)
+    return await _endpoint_rows(request)
+
+
+@router.get("/telemetry/alerts")
+async def telemetry_alerts(request: Request, response: Response) -> dict[str, Any]:
+    """Site N7: the core endpoints that have failed for longer than
+    :data:`admin_runtime.OUTAGE_AFTER_S` with no success in between (the red banner of every page)."""
+    await admin_principal(request)
+    _no_store(response)
+    doc = await _endpoint_rows(request)
+    return {"outages": admin_runtime.outages(doc["endpoints"])}
+
+
+async def _endpoint_rows(request: Request) -> dict[str, Any]:
     svc = services(request)
     async with tx(request) as db:
         values = (await settings_store.snapshot(db)).values
@@ -168,7 +183,6 @@ async def telemetry(request: Request, response: Response) -> dict[str, Any]:
     else:
         empty = admin_runtime.EndpointTelemetry().report(admin_runtime.INFERENCE_ENDPOINTS)
         rows += [{"service": "inference"} | s for s in empty]
-    _no_store(response)
     return {"inference_reachable": isinstance(reported, list), "endpoints": rows}
 
 

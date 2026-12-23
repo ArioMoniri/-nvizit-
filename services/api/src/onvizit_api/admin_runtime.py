@@ -79,6 +79,26 @@ def availability(name: str, values: dict[str, Any], settings: Settings) -> dict[
     return None
 
 
+#: Site N7: the endpoints a visit needs; one failing for longer than this puts a banner on every page.
+CORE_ENDPOINTS = ("model", "stt", "tts", "appointments", "database", "inference")
+OUTAGE_AFTER_S = 300
+
+
+def outages(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The core endpoints down for longer than :data:`OUTAGE_AFTER_S` (no success in between): endpoint,
+    the closed code of its latest failure, since when and for how long. An endpoint switched off or not
+    set is no outage."""
+    out = []
+    for row in rows:
+        name = row.get("endpoint")
+        if name not in CORE_ENDPOINTS or (row.get("availability") or {}).get("mode"):
+            continue
+        since, for_s = row.get("down_since"), row.get("down_for_s")
+        if row.get("state") == "down" and isinstance(for_s, int) and for_s >= OUTAGE_AFTER_S:
+            out.append({"endpoint": name, "code": row.get("down_code"), "since": since, "for_s": for_s})
+    return out
+
+
 def outbound_names(settings: Settings) -> dict[str, str]:
     """``host:port`` (or host) -> endpoint name for the fixed addresses of this process. The appointment
     service is tagged on its requests instead, because its address is a setting that changes while the

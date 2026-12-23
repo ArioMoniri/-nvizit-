@@ -20,7 +20,7 @@ import { TestPatientsScreen, validTc } from "@/screens/onprem/TestPatients";
 import { TracesScreen, turnsOf } from "@/screens/onprem/Traces";
 import { ReportsScreen } from "@/screens/onprem/Reports";
 import { TelemetryScreen } from "@/screens/onprem/Telemetry";
-import { AccessLinksScreen, ConnectionsScreen, rowState } from "@/screens/onprem/Connections";
+import { AccessLinksScreen, ConnectionsScreen, outageLength, rowState } from "@/screens/onprem/Connections";
 import { PromptsScreen } from "@/screens/onprem/Prompts";
 import { SettingsScreen } from "@/screens/onprem/Settings";
 
@@ -467,6 +467,17 @@ describe("PanelShell", () => {
     expect(screen.getByRole("note", { name: "Uyarı" }).textContent).toContain("şifrelenmemiş bağlantı");
   });
 
+  it("site N7: a core endpoint down for more than 5 minutes puts a red line on every page", async () => {
+    api({
+      "GET /auth/session": json(SESSION),
+      "GET /telemetry/alerts": json({ outages: [{ endpoint: "model", code: "unreachable", since: "2026-12-22T23:56:36Z", for_s: 2700 }] }),
+    });
+    renderShell();
+    const banner = await screen.findByRole("alert", { name: "Kesinti" });
+    expect(banner.textContent).toContain("Model hizmetine ulaşılamıyor: görüşmeler özet ve not olmadan tamamlanıyor (45 dk).");
+    expect(within(banner).getByRole("link", { name: "Bağlantılar" }).getAttribute("href")).toBe("/baglantilar/");
+  });
+
   it("does not render a page the role does not cover, even by its address", async () => {
     api({ "GET /auth/session": json({ ...SESSION, roles: ["content_author"] }) });
     pathname = "/hesaplar/";
@@ -528,7 +539,7 @@ describe("PanelShell", () => {
     await act(() => vi.advanceTimersByTimeAsync(15_000));
     expect(navigate.mock.calls).toEqual([["/giris/?neden=sure&geri=%2Fayarlar%2F"]]);
     // No poll kept the session alive meanwhile (the missing-videos and question-alert reminders are read once, at load).
-    expect(calls.map((c) => c.key)).toEqual(["GET /auth/session", "GET /catalogue/media/missing", "GET /catalogue/alerts"]);
+    expect(calls.map((c) => c.key)).toEqual(["GET /auth/session", "GET /telemetry/alerts", "GET /catalogue/media/missing", "GET /catalogue/alerts"]);
     window.history.replaceState(null, "", "/");
   });
 
@@ -1550,6 +1561,21 @@ describe("connections (RB-38)", () => {
     expect(text(/Kurum içi video/)).toMatch(/Yapılandırılmadı/);
     expect(table.textContent).not.toMatch(/Çağrı yok/);
     expect(within(table).queryByRole("button", { name: /Test et/ })).toBeNull();
+  });
+
+  it("site N7: a down endpoint says how and for how long, and since when", async () => {
+    const row = { last_success_at: "2026-12-22T23:56:36Z", last_error_at: "2026-12-23T00:41:00Z", last_error_code: "unreachable", p50_ms: 1, p95_ms: 2, calls_1h: 59, calls_24h: 80, error_rate_1h: 1, error_rate_24h: 0.7, recent: [] };
+    renderInShell(<ConnectionsScreen />, {}, {
+      "GET /eval-runs": json({ lanes: ["extraction"], runs: [] }),
+      "GET /telemetry/endpoints": json({
+        inference_reachable: true,
+        endpoints: [{ ...row, service: "inference", endpoint: "model", state: "down", down_since: "2026-12-22T23:56:36Z", down_for_s: 2700, down_code: "unreachable" }],
+      }),
+    });
+    const table = await screen.findByRole("table", { name: "Uç noktalar" });
+    expect(within(table).getByRole("row", { name: /Model uç noktası/ }).textContent).toMatch(/Ulaşılamıyor · 45 dk.*beri/);
+    expect(outageLength(7500)).toBe("2 sa 5 dk");
+    expect(outageLength(20)).toBe("1 dk'dan az");
   });
 
   it("site N3: the state is judged on the failed share of five minutes, with p95 and the success share beside it", async () => {
