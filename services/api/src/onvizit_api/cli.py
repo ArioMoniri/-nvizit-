@@ -495,11 +495,38 @@ def _shown(value: Any) -> str:
     return json.dumps(value, ensure_ascii=False, sort_keys=True)
 
 
+async def _voices_check(database_url: str) -> dict[str, Any]:
+    """Owner decision 164: each character's voice as the settings stand, against the character's sex.
+    ``ok`` is false when a voice is of the other sex; a voice of unknown sex is a warning."""
+    from onvizit_api import settings_registry as reg
+    from onvizit_api import settings_store
+
+    engine = make_engine(database_url, "null")
+    try:
+        async with make_sessionmaker(engine)() as db, db.begin():
+            snap = await settings_store.snapshot(db)
+    finally:
+        await engine.dispose()
+    found = [
+        {
+            "key": key,
+            "character": c.character,
+            "provider": c.provider,
+            "code": c.code,
+            "severity": c.severity,
+            "message": c.message,
+        }
+        for key, c in reg.voice_checks(snap.values)
+    ]
+    return {"ok": not any(f["severity"] == "error" for f in found), "findings": found}
+
+
 async def _settings(args: argparse.Namespace, database_url: str, text: str | None) -> tuple[int, list[str]]:
     from onvizit_obs import SafeError
 
     from onvizit_api import settings_registry as reg
     from onvizit_api import settings_store
+    from onvizit_api.config import get_settings
 
     engine = make_engine(database_url, "null")
     try:
@@ -521,8 +548,15 @@ async def _settings(args: argparse.Namespace, database_url: str, text: str | Non
                 return 2, [f"refused: {exc}"]
             old = snap.values[args.key]
             try:
+                profile = get_settings()
                 done = await settings_store.put(
-                    db, args.key, value, expected_version=snap.version, actor=_cli_actor()
+                    db,
+                    args.key,
+                    value,
+                    expected_version=snap.version,
+                    actor=_cli_actor(),
+                    deployment=profile.deployment,
+                    backups_dir=profile.backup_dir,
                 )
             except SafeError as exc:
                 lines = [f"refused: {exc.code}" + (f" ({args.key})" if exc.code == "out_of_bounds" else "")]
@@ -532,6 +566,17 @@ async def _settings(args: argparse.Namespace, database_url: str, text: str | Non
                         "(`onvizitctl settings set model.allowed_names '[\"<model-name>\"]'`), "
                         "or empty that list"
                     )
+                if exc.code == "out_of_bounds" and args.key in reg.SERVER_FOLDER_KEYS:
+                    lines.append(
+                        "a folder must be an absolute path that exists on this server now (another disk or "
+                        "a mounted share), outside var/backups; never a URL or a user name"
+                    )
+                if exc.code == "out_of_bounds":
+                    lines += [
+                        f"{c.message} ({key})"
+                        for key, c in reg.voice_checks({**snap.values, args.key: value})
+                        if c.severity == "error"
+                    ]
                 if exc.code == "out_of_bounds" and args.key in reg.URL_KEYS:
                     lines.append(
                         "an address must be http(s), with no user name or password, on loopback or a private "
@@ -545,7 +590,9 @@ async def _settings(args: argparse.Namespace, database_url: str, text: str | Non
             shown_new, shown_old = (_shown(_printable(args.key, v)) for v in (value, old))
             return 0, [
                 f"{args.key} = {shown_new} (was {shown_old}; version {done.version})",
-                f"applied by the {spec.applied_by} within 15 s"
+                "applied by the backup job at its next round (no restart)"
+                if spec.applied_by == reg.BACKUP
+                else f"applied by the {spec.applied_by} within 15 s"
                 if spec.takes_effect == reg.LIVE
                 else spec.takes_effect,
             ]
@@ -698,6 +745,13 @@ def admin_main(argv: list[str] | None = None) -> int:
     p.add_argument("key", nargs="?")
     p = ssub.add_parser("set", parents=[common], help="one setting; the value is read from standard input")
     p.add_argument("key")
+    voices_p = sub.add_parser(
+        "voices", help="each character's voice against the character's sex (decision 164)"
+    )
+    vsub = voices_p.add_subparsers(dest="voices_command", required=True)
+    vsub.add_parser(
+        "check", parents=[common], help="the voice settings as JSON; exit 1 on a voice of the other sex"
+    )
     secret_p = sub.add_parser("secret", help="the panel's write-only secrets store")
     xsub = secret_p.add_subparsers(dest="secret_command", required=True)
     p = xsub.add_parser("set", parents=[common], help="one secret; the value is read from standard input")
@@ -731,6 +785,10 @@ def admin_main(argv: list[str] | None = None) -> int:
         code, lines = asyncio.run(_settings(args, url, text))
         (sys.stdout if code == 0 else sys.stderr).write("\n".join(lines) + "\n")
         return code
+    if args.command == "voices":
+        doc = asyncio.run(_voices_check(url))
+        sys.stdout.write(json.dumps(doc, sort_keys=True) + "\n")
+        return 0 if doc["ok"] else 1
     if args.command == "secret":
         settings = get_settings()
         if args.database_url:

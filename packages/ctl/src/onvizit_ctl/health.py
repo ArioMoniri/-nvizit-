@@ -30,7 +30,7 @@ from types import ModuleType
 from typing import Any
 from urllib.parse import urlsplit
 
-from onvizit_ctl import config, keys, libc, processes, verify
+from onvizit_ctl import backups, config, keys, libc, processes, verify
 from onvizit_ctl.config import Bootstrap, ConfigError, Endpoint
 
 SCHEMA_ID = "onvizit.health/1"
@@ -518,6 +518,45 @@ def check_tls(cfg: Bootstrap) -> Check:
     return _check("tls", "ok", "valid", required=False, days_left=days)
 
 
+#: The backup line while no copy folder is set (``backup.copy_to`` in the admin panel or the file).
+NO_COPY_NOTE = "kopya yok: yedekler yalnızca sunucuda (backup.copy_to: Ayarlar › Yedekler)"
+
+
+def check_backup(cfg: Bootstrap, now: float | None = None) -> Check:
+    """The scheduled database backup (``var/backups/last.json``): a warning when there is none yet, when the
+    last round failed, when the last good one is older than the interval plus two hours, or when its copy
+    off the machine failed; advisory, so an upgrade is never rolled back for it."""
+    if not cfg.backup.enabled:
+        note = "backup.enabled = false: take backups yourself (onvizitctl db backup)"
+        return _check("backup", "warn", "scheduling_off", required=False, note=note)
+    state = backups.read_state(cfg)
+    if state is None:
+        note = "no scheduled backup yet (the first comes within the hour of the start)"
+        return _check("backup", "warn", "none_yet", required=False, note=note)
+    ok_at = backups._epoch(state.get("ok_at"))  # noqa: SLF001 - the module's own time format
+    age_h = round(((now or time.time()) - ok_at) / 3600, 1) if ok_at is not None else None
+    seen = {k: state[k] for k in ("kept", "tables", "bytes") if isinstance(state.get(k), int)}
+    if age_h is not None:
+        seen["age_h"] = age_h
+    if state.get("status") == "failed":
+        note = "the last scheduled backup failed: onvizitctl db backup --scheduled shows why"
+        reason = str(state.get("reason", ""))[:120]
+        return _check("backup", "warn", "failed", required=False, reason=reason, note=note, **seen)
+    if age_h is None or age_h > cfg.backup.interval_hours + 2:
+        note = "no good backup within the interval: is the supervisor (or onvizit-backup.timer) running?"
+        return _check("backup", "warn", "stale", required=False, note=note, **seen)
+    copied = state.get("copied", "off")
+    source = state.get("copy_source")
+    if isinstance(source, str) and source in ("settings", "file", "none"):
+        seen["copy_source"] = source
+    if isinstance(copied, str) and copied.startswith("failed"):
+        note = "the copy to backup.copy_to failed; the dump on this machine is good"
+        return _check("backup", "warn", "copy_failed", required=False, note=note, **seen)
+    if copied == "off":  # owner decision 186: the default, said plainly
+        seen["note"] = NO_COPY_NOTE
+    return _check("backup", "ok", "recent", required=False, copied=str(copied), **seen)
+
+
 def check_disk(cfg: Bootstrap) -> Check:
     folder: Path = cfg.objects if cfg.objects.is_dir() else cfg.prefix
     try:
@@ -528,6 +567,66 @@ def check_disk(cfg: Bootstrap) -> Check:
     if free < DISK_WARN_PERCENT:
         return _check("disk", "warn", "low_space", required=False, free_percent=free)
     return _check("disk", "ok", "enough_space", required=False, free_percent=free)
+
+
+#: The pod's retention rounds (``onvizit_obs.jobruns``): job -> the process that runs it. Each leaves
+#: ``<run>/jobs/<job>.json`` after every round; the ``retention.<job>`` check reads it.
+RETENTION_JOBS = {"research": "api", "traces": "api", "session_clips": "inference"}
+#: How long past its period a round may be late before the check warns.
+JOB_GRACE_S = 3600
+
+
+def _parse_at(value: Any) -> dt.datetime | None:
+    try:
+        return dt.datetime.strptime(str(value), "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=dt.UTC)
+    except ValueError:
+        return None
+
+
+def check_job(cfg: Bootstrap, job: str, now: dt.datetime | None = None) -> Check:
+    """Whether the retention round ``job`` ran within its period plus :data:`JOB_GRACE_S`: ``fail`` when
+    it never ran (or never without an error), ``warn`` when it is overdue or its last round failed.
+    Advisory: a late deletion is the operator's to fix, not a reason to stop serving patients."""
+    name = f"retention.{job}"
+    path = cfg.run_dir / config.JOBS_DIR / f"{job}.json"
+    try:
+        doc = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return _check(name, "fail", "never_ran", required=False, process=RETENTION_JOBS.get(job, ""))
+    except (OSError, ValueError):
+        return _check(name, "warn", "unreadable", required=False)
+    if not isinstance(doc, dict):
+        return _check(name, "warn", "unreadable", required=False)
+    if doc.get("scheduled") is False:
+        reason = str(doc.get("reason", ""))[:64]
+        return _check(name, "skipped", "not_scheduled", required=False, reason=reason)
+    now = now or dt.datetime.now(dt.UTC)
+    interval = int(doc.get("interval_s") or 0)
+    detail: dict[str, Any] = {"interval_s": interval, "outcome": str(doc.get("last_outcome", ""))[:16]}
+    if doc.get("last_run_at"):
+        detail["last_run_at"] = str(doc["last_run_at"])[:20]
+    if doc.get("last_error"):
+        detail["error"] = str(doc["last_error"])[:64]
+    last_ok = _parse_at(doc.get("last_ok_at"))
+    if last_ok is None:
+        return _check(name, "fail", "never_succeeded", required=False, **detail)
+    detail["last_ok_at"] = str(doc["last_ok_at"])[:20]
+    age_s = max(0, int((now - last_ok).total_seconds()))
+    detail["hours_since"] = round(age_s / 3600, 1)
+    counts = doc.get("last_counts")
+    if isinstance(counts, dict):  # what the last round removed: "deleted", "sealed"
+        for key in ("deleted", "sealed"):
+            if isinstance(counts.get(key), int) and not isinstance(counts.get(key), bool):
+                detail[key] = counts[key]
+    if age_s > interval + JOB_GRACE_S:
+        return _check(name, "warn", "overdue", required=False, **detail)
+    if doc.get("last_outcome") == "failed":
+        return _check(name, "warn", "last_round_failed", required=False, **detail)
+    return _check(name, "ok", "ran", required=False, **detail)
+
+
+def check_jobs(cfg: Bootstrap, now: dt.datetime | None = None) -> list[Check]:
+    return [_timed(partial(check_job, cfg, job, now)) for job in RETENTION_JOBS]
 
 
 def _auth_info(cfg: Bootstrap, timeout: float) -> dict[str, Any] | None:
@@ -630,7 +729,9 @@ def collect(cfg: Bootstrap, *, database: bool = True, timeout: float = 3.0) -> d
         checks.append(_timed(probe))
     checks += check_endpoint_certificates(cfg, panel, timeout)
     checks += [_timed(check_libc), _timed(partial(check_tls, cfg)), _timed(partial(check_disk, cfg))]
+    checks.append(_timed(partial(check_backup, cfg)))
     checks.append(_timed(partial(check_clock_offset, cfg, timeout)))
+    checks += check_jobs(cfg)
     return {
         "schema": SCHEMA_ID,
         "phase": cfg.phase,

@@ -19,10 +19,13 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from onvizit_obs import onnet
+from onvizit_protocols import voices
 
 API, INFERENCE, GATEWAY, BOOTH = "api", "inference", "gateway", "booth"
+#: The scheduled database backup of the installer tool (``onvizitctl``); it reads its keys at each round.
+BACKUP = "backup"
 #: The process that reads a key and acts on it.
-PROCESSES = (API, INFERENCE, GATEWAY, BOOTH)
+PROCESSES = (API, INFERENCE, GATEWAY, BOOTH, BACKUP)
 LIVE = "live"
 GATEWAY_RESTART = "gateway restart"
 API_RESTART = "api restart, automatic rollback"
@@ -46,12 +49,14 @@ _PLACEHOLDER = re.compile(r"[{}]")
 
 class SettingRefused(Exception):
     """``code`` is ``unknown_key``, ``out_of_bounds`` or ``model_not_allowed`` (a ``model.name`` that is not
-    on ``model.allowed_names``); ``key`` names the setting, never its value."""
+    on ``model.allowed_names``); ``key`` names the setting, never its value. ``message_tr``, when not empty,
+    says why in words the panel shows (a voice of the other sex)."""
 
-    def __init__(self, code: str, key: str) -> None:
+    def __init__(self, code: str, key: str, *, message_tr: str = "") -> None:
         super().__init__(code)
         self.code = code
         self.key = key
+        self.message_tr = message_tr
 
 
 @dataclass(frozen=True)
@@ -110,6 +115,9 @@ _HEADER = "^[A-Za-z0-9-]{1,64}$"
 _MIME = "^(|[a-z]+/[A-Za-z0-9.+-]+)$"
 _PATH = "^(|[A-Za-z0-9_]+(\\[\\])?(\\.[A-Za-z0-9_]+(\\[\\])?)*)$"
 _FOLDER = "^(|/[^\\r\\n\\x00]*)$"
+#: A folder on this server: absolute, one line; never a URL (``smb://``, ``//host/share``), never a user name
+#: or password (``@``), never a step up (``..``).
+_SERVER_FOLDER = "^(|/(?!/)(?!.*(?:://|@))(?!(?:.*/)?\\.\\.(?:/|$))[^\\r\\n\\x00\\\\]*)$"
 _TEMPLATE: dict[str, Any] = {
     "type": "object",
     "additionalProperties": {"type": ["string", "number", "boolean"], "maxLength": 256},
@@ -924,6 +932,72 @@ _SPECS = (
         BOOTH,
         {"type": "string", "minLength": 1, "maxLength": 40, "pattern": "^[^{}<>\\r\\n]*$", "default": "Vela"},
     ),
+    # Owner decision 164: each character's voice, chosen by the character's sex (onvizit_protocols.voices:
+    # Viva female, Vida male; decision 172: Vela female). Viva and Vida speak cloud voices only, Vela the
+    # on-prem text-to-speech (decision 103). A voice the catalogue knows to be of the other sex is refused
+    # (_voice_sexes).
+    _spec(
+        "voices.viva.cloud_voice_id",
+        "string",
+        "cloud voice id, ≤ 64 chars of `A-Za-z0-9`, a female voice (Viva is female); empty = the build's",
+        "Settings › Voice",
+        "live",
+        INFERENCE,
+        {"type": "string", "maxLength": 64, "pattern": "^[A-Za-z0-9]*$", "default": "NNn9dv8zq2kUo7d3JSGG"},
+    ),
+    _spec(
+        "voices.vida.cloud_voice_id",
+        "string",
+        "cloud voice id, ≤ 64 chars of `A-Za-z0-9`, a male voice (Vida is male); empty = none (Vela speaks)",
+        "Settings › Voice",
+        "live",
+        INFERENCE,
+        # Owner decision 176: "Ozzano - Multilingual Corporate Voice", the male voice the owner approved.
+        {
+            "type": "string",
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9]*$",
+            "default": "2PwDxni9MpXdYqgALrBh",
+        },
+    ),
+    _spec(
+        "voices.vela.cloud_voice_id",
+        "string",
+        "cloud voice id, ≤ 64 chars of `A-Za-z0-9`, a female voice (Vela is female); empty = none",
+        "Settings › Voice",
+        "live",
+        INFERENCE,
+        # Owner decision 181: "Meloxia - Calm Professional Narration", the voice the owner approved.
+        {
+            "type": "string",
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9]*$",
+            "default": "9Hlhs8vhmiUvbP4rTY7C",
+        },
+    ),
+    _spec(
+        "voices.vela.on_prem_voice",
+        "string",
+        "an on-prem voice name, ≤ 64 chars, of a female voice (Vela is female); empty = `tts.voice`",
+        "Settings › Voice",
+        "live",
+        INFERENCE,
+        {"type": "string", "maxLength": 64, "pattern": "^[^\\s{}<>]*$", "default": ""},
+    ),
+    _spec(
+        "voices.on_prem_sexes",
+        "object",
+        "≤ 16 on-prem voice names (as sent as `voice`), each `female` or `male`; adds to the voice catalogue",
+        "Settings › Voice",
+        "live",
+        INFERENCE,
+        {
+            "type": "object",
+            "additionalProperties": {"enum": ["female", "male"]},
+            "maxProperties": 16,
+            "default": {},
+        },
+    ),
     _spec(
         "appointments.adapter",
         "enum",
@@ -1631,6 +1705,18 @@ _SPECS = (
         {"enum": ["off", "subtle", "full"], "default": "subtle"},
     ),
     *_RB67,
+    # Owner decision 186: the dumps stay on this server's database volume unless an administrator names a
+    # folder on another disk or a mounted share here. The backup job reads it at each round (no restart).
+    _spec(
+        "backup.copy_to",
+        "string",
+        "absolute folder on this server (another disk or a mounted share), existing, ≤ 512 chars, "
+        "never a URL or a user name; empty = no copy off this server",
+        "Settings › Backups",
+        "live",
+        BACKUP,
+        {"type": "string", "maxLength": 512, "pattern": _SERVER_FOLDER, "default": ""},
+    ),
 )
 REGISTRY: dict[str, Spec] = {s.key: s for s in _SPECS}
 #: Endpoint addresses: typed in the panel, kept on the pod's own network, audited by host only.
@@ -1645,6 +1731,10 @@ URL_KEYS = frozenset(
         "research.deid_url",
     }
 )
+#: Keys only the on-prem profile has: a folder of the server the pod runs on (decision 186).
+ONPREM_ONLY_KEYS = frozenset({"backup.copy_to"})
+#: Keys naming a folder of this server, checked on the disk when they are set (:func:`check_server_folder`).
+SERVER_FOLDER_KEYS = frozenset({"backup.copy_to"})
 #: Keys a restart applies. They are mirrored into the bootstrap file, so the table alone cannot change them.
 RESTART_KEYS = frozenset(k for k, s in REGISTRY.items() if s.takes_effect != LIVE)
 #: What the booth screen may read (no address, no limit, nothing about the model).
@@ -1763,6 +1853,30 @@ def _model_object_ok(key: str, value: Any) -> bool:
     return True
 
 
+def check_server_folder(key: str, value: Any, *, backups_dir: str = "") -> None:
+    """A folder key being set: the folder must exist on this server now (a mounted share is a folder; an
+    unmounted mount point is refused rather than filled on the system disk) and must not be the backups
+    folder itself or under it. Empty (no copy) passes. Raises :class:`SettingRefused` (``out_of_bounds``).
+    Only on a change: a stored value read back is not checked again (the backup job reports a copy it
+    could not make)."""
+    if key not in SERVER_FOLDER_KEYS or value == "":
+        return
+    import os
+
+    if not isinstance(value, str) or not os.path.isabs(value) or any(ord(c) < 32 for c in value):
+        raise SettingRefused("out_of_bounds", key)
+    try:
+        real = os.path.realpath(value)
+        if not os.path.isdir(real) or real == "/":
+            raise SettingRefused("out_of_bounds", key)
+        if backups_dir:
+            own = os.path.realpath(backups_dir)
+            if real == own or real.startswith(own.rstrip("/") + "/") or own.startswith(real + "/"):
+                raise SettingRefused("out_of_bounds", key)
+    except (OSError, ValueError):
+        raise SettingRefused("out_of_bounds", key) from None
+
+
 # --- rules that span keys -----------------------------------------------------------------------------
 
 
@@ -1796,11 +1910,42 @@ def _broken_rules(v: Mapping[str, Any]) -> list[str]:
         ):
             broken.append(key)
     broken += _appointment_shape(v)
+    broken += list(_voice_sexes(v))
     for key in ("host.intro_lines", "colleague.handover_line", "colleague.return_line"):
         lines = v[key] if isinstance(v[key], list) else [v[key]]
         if any(_PLACEHOLDER.search(line.replace(COLLEAGUE_PLACEHOLDER, "")) for line in lines):
             broken.append(key)
     return broken
+
+
+#: Each character's voice setting: the key, the character and the provider its voice comes from.
+VOICE_KEYS: tuple[tuple[str, str, str], ...] = (
+    ("voices.viva.cloud_voice_id", "viva", "cloud"),
+    ("voices.vida.cloud_voice_id", "vida", "cloud"),
+    ("voices.vela.cloud_voice_id", "vela", "cloud"),
+    ("voices.vela.on_prem_voice", "vela", "on_prem"),
+)
+
+
+def voice_checks(v: Mapping[str, Any]) -> list[tuple[str, voices.VoiceCheck]]:
+    """Each character's voice as these values set it, checked against the character's sex (owner decision
+    164): ``(key, finding)`` for every voice of the other sex (an error) or of unknown sex (a warning). Vela's
+    voice is ``tts.voice`` while ``voices.vela.on_prem_voice`` is empty."""
+    cat = voices.catalogue().with_on_prem(v.get("voices.on_prem_sexes"))
+    found = []
+    for key, character, provider in VOICE_KEYS:
+        voice, where = str(v.get(key) or ""), key
+        if not voice and character == "vela" and provider == "on_prem":
+            voice, where = str(v.get("tts.voice") or ""), "tts.voice"
+        check = voices.check_voice(character, provider, voice, cat)
+        if check is not None:
+            found.append((where, check))
+    return found
+
+
+def _voice_sexes(v: Mapping[str, Any]) -> dict[str, str]:
+    """The keys whose voice is of the other sex than its character, with the message the panel shows."""
+    return {key: c.message_tr for key, c in voice_checks(v) if c.severity == "error"}
 
 
 def _appointment_shape(v: Mapping[str, Any]) -> list[str]:
@@ -1824,7 +1969,7 @@ def _appointment_shape(v: Mapping[str, Any]) -> list[str]:
 def check_rules(values: Mapping[str, Any]) -> None:
     broken = _broken_rules(values)
     if broken:
-        raise SettingRefused("out_of_bounds", broken[0])
+        raise SettingRefused("out_of_bounds", broken[0], message_tr=_voice_sexes(values).get(broken[0], ""))
 
 
 def validate(
@@ -1852,7 +1997,9 @@ def validate(
     if rules:
         merged = {**defaults(), **(current or {}), key: value}
         if _broken_rules(merged):
-            raise SettingRefused("out_of_bounds", key)
+            sexes = _voice_sexes(merged)
+            why = sexes.get(key) or next(iter(sexes.values()), "")
+            raise SettingRefused("out_of_bounds", key, message_tr=why)
         # With an allow list set, saving a model name off it is refused (add the name first). Narrowing the
         # list below the name in use is allowed: the service then refuses to call it ("Model izinli değil").
         allowed = merged["model.allowed_names"]

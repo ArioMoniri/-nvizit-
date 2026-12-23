@@ -222,6 +222,9 @@ class Settings(BaseSettings):
     # admin panel shows its warnings (onvizit_api.pod_health). Empty: no pod health (the cloud).
     pod_bootstrap_file: str = ""
     pod_health_file: str = ""
+    # ONVIZIT_JOB_STATE_DIR: where each retention round leaves its last run (var/run/jobs/<job>.json,
+    # onvizit_obs.jobruns) for the ``retention.*`` checks of `onvizitctl health`. Empty: not recorded.
+    job_state_dir: str = ""
     # ONVIZIT_LOG_LEVELS: ``logger=LEVEL`` pairs for the application's loggers (onvizit_api.logs); on the pod
     # ``[logging] levels`` of the bootstrap file (``onvizitctl log-level``).
     log_levels: str = "onvizit=INFO"
@@ -235,6 +238,10 @@ class Settings(BaseSettings):
     # ONVIZIT_ADMIN_CLOCK_PROBE_FILE: where ``onvizitctl auth clock-offset --from-browser`` leaves its
     # one-time token and reads back the browser's time (``var/run/clock-probe.json``). Empty: no probe.
     admin_clock_probe_file: str = ""
+    # ONVIZIT_BACKUP_DIR: the scheduled database backups of ``onvizitctl`` (``var/backups``) and its
+    # ``last.json``; the admin panel's backup view reads the last round from it and ``backup.copy_to`` may
+    # not point into it (owner decision 186). Empty: no backup view (the cloud profile).
+    backup_dir: str = ""
     # ONVIZIT_ADMIN_NTP_HOST mirrors ``auth.ntp_host`` of the bootstrap file: the hospital's time server
     # (``host`` or ``host:port``, SNTP over UDP). Set: the offset for one-time codes is measured from it at
     # start and every ``admin_ntp_refresh_s`` seconds, and replaces the one above when the two differ by

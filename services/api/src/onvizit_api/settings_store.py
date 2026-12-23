@@ -42,10 +42,10 @@ def unknown_key() -> SafeError:
     return SafeError("unknown_key", "Böyle bir ayar yok.", status_code=404)
 
 
-def out_of_bounds() -> SafeError:
-    return SafeError(
-        "out_of_bounds", "Değer bu ayarın sınırları dışında. Önceki değer korundu.", status_code=422
-    )
+def out_of_bounds(why: str = "") -> SafeError:
+    """422 with the old value kept; ``why`` (a voice of the other sex) goes before the standard words."""
+    words = "Değer bu ayarın sınırları dışında. Önceki değer korundu."
+    return SafeError("out_of_bounds", f"{why} Önceki değer korundu." if why else words, status_code=422)
 
 
 def model_not_allowed() -> SafeError:
@@ -93,12 +93,22 @@ async def put(
     expected_version: int,
     actor: Principal,
     force: bool = False,
+    deployment: str = "",
+    backups_dir: str = "",
 ) -> Snapshot:
     """Store ``value`` under ``key`` and return the new snapshot. Refused, with the old value kept, when
-    the key is unknown (404), a restart applies it (409), the caller's version is stale (409) or the value
-    breaks its bounds or a rule that spans keys (422). Saving the value already stored changes nothing."""
+    the key is unknown (404), a restart applies it (409), the key is the on-prem profile's and
+    ``deployment`` is not ``onprem`` (409), the caller's version is stale (409) or the value breaks its
+    bounds or a rule that spans keys (422); a folder of this server must exist and lie outside
+    ``backups_dir`` (422). Saving the value already stored changes nothing."""
     if key not in reg.REGISTRY:
         raise unknown_key()
+    if key in reg.ONPREM_ONLY_KEYS and deployment != "onprem":
+        raise SafeError(
+            "onprem_only",
+            "Bu ayar yalnızca hastane sunucusundaki kurulumda vardır.",
+            status_code=409,
+        )
     if key in reg.RESTART_KEYS:
         raise SafeError(
             "restart_apply_unavailable",
@@ -111,10 +121,11 @@ async def put(
         raise version_conflict()
     try:
         reg.validate(key, value, current=current.values)
+        reg.check_server_folder(key, value, backups_dir=backups_dir)
     except reg.SettingRefused as refused:
         if refused.code == "model_not_allowed":
             raise model_not_allowed() from refused
-        raise out_of_bounds() from refused
+        raise out_of_bounds(refused.message_tr) from refused
     old = current.values[key]
     if old == value and type(old) is type(value):
         return current

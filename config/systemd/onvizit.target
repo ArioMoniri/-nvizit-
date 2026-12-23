@@ -1,6 +1,6 @@
 [Unit]
 Description=Önvizit (all processes)
-Wants=onvizit-api.service onvizit-inference.service onvizit-gateway-booth.service onvizit-gateway-admin.service
+Wants=onvizit-api.service onvizit-inference.service onvizit-gateway-booth.service onvizit-gateway-admin.service onvizit-backup.timer
 After=network-online.target
 
 [Install]

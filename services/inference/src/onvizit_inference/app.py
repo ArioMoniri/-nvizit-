@@ -21,6 +21,7 @@ from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException, Re
 from fastapi.responses import JSONResponse, Response
 from onvizit_obs import onnet
 from onvizit_obs.endpoints import EndpointTelemetry
+from onvizit_obs.jobruns import JobRuns
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -82,6 +83,7 @@ from onvizit_inference.voice.anonymise import (
     VoiceAnonymiseError,
     media_type,
 )
+from onvizit_inference.voice.characters import CharacterVoices
 from onvizit_inference.voice.live import LiveSpeech, LiveSpeechError
 from onvizit_inference.voice.spoken import SpokenFn, resolve_spoken
 from onvizit_inference.voice.storage import (
@@ -99,6 +101,8 @@ from onvizit_inference.voice.tts import ClipService, ElevenLabsTts, TtsError, Vo
 # Internal callers. Each holds its own token (ONVIZIT_INTERNAL_TOKENS); the caller is the role.
 # `metrics` acts for the ops console, which checks the operator role and audits before calling.
 log = logging.getLogger("onvizit.inference")
+#: The session-clip purge in the job records (``onvizit_obs.jobruns``, ``retention.session_clips``).
+CLIP_RETENTION_JOB = "session_clips"
 
 # Prompt families that must load for the service to be ready (and are listed by /version).
 PROMPT_LANES = (
@@ -353,19 +357,23 @@ def build_services(
         record=medlog.write,
         silence_commit_ms=settings.stt_silence_commit_ms,
     )
+    characters = CharacterVoices.from_settings(settings)
     live = LiveSpeech(
         build_tts(settings, http, elevenlabs_tts, key=secrets.getter("tts")),
         clips.spoken_text,
         voice=settings.tts_voice,
         fmt=settings.tts_format,
         deadline_ms=settings.tts_live_deadline_ms,
+        choose=characters.live_voice,
     )
     voice_changer = ElevenLabsVoiceChanger(
         http, settings.elevenlabs_base_url, el_key, settings.voice_anonymise_timeout_s
     )
     icd_runtime = IcdRuntime(settings.icd_tables_dir, allow_synthetic=settings.icd_allow_synthetic)
     cloud_video = {**CLOUD_DEFAULTS, "media.video.cloud_model": settings.media_video_cloud_model}
-    media = build_media(settings, http, clips, clip_store, elevenlabs_tts, secrets, policy, cloud_video)
+    media = build_media(
+        settings, http, clips, clip_store, elevenlabs_tts, secrets, policy, cloud_video, characters
+    )
 
     def speech_adapter(side: str, kind: str) -> Any:
         """A blank adapter of ``kind`` (``stt.adapter`` / ``tts.adapter`` changed in the panel); the endpoints
@@ -385,7 +393,7 @@ def build_services(
         media,
         cloud_video,
         make_adapter=speech_adapter,
-        make_voice=lambda: on_prem_voice(replace(settings, tts_url=""), http, secrets),
+        make_voice=lambda: on_prem_voice(replace(settings, tts_url=""), http, secrets, characters),
     )
     runtime = icd_sync = None
     if onprem:
@@ -393,7 +401,13 @@ def build_services(
             settings,
             http,
             lambda values: apply_settings(
-                values, gateway=deps.llm, relay=relay, live=live, icd=icd_runtime, endpoints=endpoints.apply
+                values,
+                gateway=deps.llm,
+                relay=relay,
+                live=live,
+                icd=icd_runtime,
+                endpoints=endpoints.apply,
+                characters=characters,
             ),
             interval_s=settings.runtime_settings_interval_s,
             also=(secrets.refresh, PromptSync(settings, http).pull),
@@ -424,8 +438,14 @@ def build_services(
     )
 
 
-def on_prem_voice(settings: Settings, http: httpx.AsyncClient, secrets: SecretSource) -> VoiceProvider:
-    """The on-prem text-to-speech endpoint as a voice of the media catalogue (``tts.url``)."""
+def on_prem_voice(
+    settings: Settings,
+    http: httpx.AsyncClient,
+    secrets: SecretSource,
+    characters: CharacterVoices | None = None,
+) -> VoiceProvider:
+    """The on-prem text-to-speech endpoint as a voice of the media catalogue (``tts.url``). It renders Vela's
+    lines (owner decision 103) in her voice, chosen by her sex (``characters``, owner decision 164)."""
     adapter = HttpTts(
         http,
         settings.tts_url,
@@ -437,7 +457,8 @@ def on_prem_voice(settings: Settings, http: httpx.AsyncClient, secrets: SecretSo
         fmt="mp3",
         secondary_url=settings.tts_secondary_url,
     )
-    return VoiceProvider(adapter, settings.tts_voice, connected=lambda: adapter.configured)
+    choose = (lambda: characters.on_prem_voice("vela")) if characters is not None else None
+    return VoiceProvider(adapter, settings.tts_voice, connected=lambda: adapter.configured, choose=choose)
 
 
 def build_media(
@@ -449,6 +470,7 @@ def build_media(
     secrets: SecretSource,
     policy: EgressPolicy,
     cloud_video: dict[str, str],
+    characters: CharacterVoices | None = None,
 ) -> MediaService:
     """The providers a catalogue regeneration can use. Voice: the cloud provider while its key is present,
     the on-prem endpoint while its address is set. Video: the cloud provider (mascot/higgsfield.py) while
@@ -462,10 +484,12 @@ def build_media(
                 lambda: quality.parse_formats(settings.tts_quality_formats),
             ),
             connected=lambda: elevenlabs.has_key,
+            # The catalogue's cloud renders are the host's lines (voices.Provenance.of_asset): Viva's voice.
+            choose=(lambda: characters.cloud_voice("viva") or "default") if characters is not None else None,
         )
     }
     if settings.tts_adapter == "http":
-        voice["on_prem"] = on_prem_voice(settings, http, secrets)
+        voice["on_prem"] = on_prem_voice(settings, http, secrets, characters)
     cloud = HiggsfieldLipSync(
         http,
         policy,
@@ -521,14 +545,19 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
     svc = build_services(settings, **kwargs)
     content_self_check()
 
+    jobs = JobRuns(settings.job_state_dir)
+
     async def purge_clips() -> None:
         """Delete session clips past ``ONVIZIT_SESSION_CLIP_RETENTION_DAYS``. A failed pass is logged
-        (count and error class only) and retried at the next interval."""
+        (count and error class only) and retried at the next interval. Each pass's end is recorded for
+        the ``retention.session_clips`` check of ``onvizitctl health`` (on the pod)."""
         try:
             n = await purge_session_clips(svc.store, settings.session_clip_retention_days)
         except Exception as exc:  # storage errors must not stop the service
             log.warning("session_clip_purge_failed", extra={"error": type(exc).__name__})
+            jobs.record(CLIP_RETENTION_JOB, interval_s=settings.clip_purge_interval_s, error=exc)
             return
+        jobs.record(CLIP_RETENTION_JOB, interval_s=settings.clip_purge_interval_s, counts={"deleted": n})
         if n:
             log.info("session_clips_purged", extra={"deleted": n})
 
@@ -575,8 +604,15 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
             for close in svc.closers:
                 await close()
 
+    # No docs pages anywhere; on the pod not even the schema (/openapi.json answers 404, issue #401).
+    openapi_url = None if settings.deployment == "onprem" else "/openapi.json"
     app = FastAPI(
-        title="onvizit-inference", version=__version__, lifespan=lifespan, docs_url=None, redoc_url=None
+        title="onvizit-inference",
+        version=__version__,
+        lifespan=lifespan,
+        docs_url=None,
+        redoc_url=None,
+        openapi_url=openapi_url,
     )
     app.state.services = svc
 
