@@ -1,0 +1,82 @@
+import { expect, test, type Page } from "@playwright/test";
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
+import { FixtureApi } from "../e2e/fixtureApi";
+import { GesturelessBooth } from "./autoplay";
+import { startStaticServer, type StaticServer } from "./staticServer";
+
+/**
+ * C-VERIFY-3F check of #440 / #442 / #446 / #447 on the static pod export, with real taps only (the probe of
+ * tests/static/autoplay.ts lists what is on screen; no evaluate). VIEW = portrait | landscape | phone.
+ */
+const VIEWS = { portrait: { width: 1080, height: 1920 }, landscape: { width: 1920, height: 1080 }, phone: { width: 390, height: 844 } } as const;
+const VIEW = (process.env.VIEW ?? "portrait") as keyof typeof VIEWS;
+const SHOTS = join(process.cwd(), "../../docs/handoff/screens/verify-3f/boothui");
+mkdirSync(SHOTS, { recursive: true });
+test.use({ viewport: VIEWS[VIEW], hasTouch: VIEW === "phone", launchOptions: { args: ["--autoplay-policy=user-gesture-required"] } });
+
+let srv: StaticServer;
+test.beforeAll(async () => {
+  srv = await startStaticServer({ out: join(process.cwd(), "out") });
+});
+test.afterAll(() => srv.close());
+
+const BANNER = `(() => setInterval(() => {
+  const b = [...document.querySelectorAll("[role=alert], .ov-banner, .sg-err, .ov-error")].filter((e) => e.offsetParent !== null).map((e) => e.textContent.trim().slice(0, 80));
+  if (b.length) console.log("ALERT " + JSON.stringify(b));
+  const n = document.querySelector(".sg-heardnote, .sg-heard");
+  if (n && n.offsetParent !== null) console.log("NOTE " + JSON.stringify(n.textContent.trim().slice(0, 80)));
+}, 200))();`;
+
+async function open(page: Page, consents: string[]): Promise<{ booth: GesturelessBooth; alerts: string[]; notes: Set<string>; api: FixtureApi }> {
+  const alerts: string[] = [];
+  const notes = new Set<string>();
+  page.on("console", (m) => {
+    const s = m.text();
+    if (s.startsWith("ALERT ")) alerts.push(s.slice(6));
+    if (s.startsWith("NOTE ")) notes.add(s.slice(5));
+  });
+  const api = new FixtureApi({ resumeAt: "question_1", presentation: { host: { intro_lines: [] } }, collected: true, clips: true });
+  await api.install(page);
+  await page.addInitScript((c) => window.sessionStorage.setItem("onvizit.consents", JSON.stringify(c)), consents);
+  await page.addInitScript(BANNER);
+  const booth = new GesturelessBooth(page);
+  await booth.install();
+  await page.goto(`${srv.origin}/`);
+  await booth.line("Ağrı kolunuza", 60_000);
+  return { booth, alerts, notes, api };
+}
+
+test("mic refused (no permission): no red banner, a calm note, the answer typed", async ({ page }) => {
+  test.setTimeout(120_000);
+  // Voice consented, but the browser refuses the microphone (no permission, no fake device).
+  const { booth, alerts, notes, api } = await open(page, ["health_data_processing", "ai_processing_cross_border", "voice_recording"]);
+  await booth.wait(3000);
+  await page.screenshot({ path: join(SHOTS, `mic-refused-${VIEW}.png`) });
+  await booth.tap("Hayır");
+  await booth.until("answer", () => api.posts("/answers").length > 0, 20_000);
+  console.log("alerts:", JSON.stringify(alerts), "notes:", JSON.stringify([...notes]));
+  expect(alerts).toEqual([]);
+});
+
+test("#442/#440: the question page's tools (speech rate, 'Yoruldum') are one tap away; the summary has neither", async ({ page }) => {
+  test.setTimeout(120_000);
+  const { booth } = await open(page, ["health_data_processing", "ai_processing_cross_border"]);
+  await booth.tap(/^(Konuşma hızı|Yoruldum)/);
+  await booth.wait(800);
+  await page.screenshot({ path: join(SHOTS, `tools-${VIEW}.png`) });
+  expect(booth.shows(/Daha yavaş konuş|Daha hızlı konuş/)).toBe(true);
+  expect(booth.shows(/^Yoruldum/)).toBe(true);
+  // Close the sheet, open the summary through the journey bar.
+  await booth.tap(/^Kapat/);
+  await booth.wait(800);
+  await booth.tap(/^Görüşme özetini aç/);
+  await booth.wait(4500);
+  await page.screenshot({ path: join(SHOTS, `summary-${VIEW}.png`) });
+  expect(booth.shows(/^Kapat/)).toBe(true);
+  expect(booth.shows(/Daha yavaş konuş|Daha hızlı konuş/)).toBe(false);
+  expect(booth.shows(/^Yoruldum/)).toBe(false);
+  await booth.tap(/^Kapat/);
+  await booth.wait(1500);
+  expect(booth.shows(/^Görüşme özetini aç/)).toBe(true);
+});

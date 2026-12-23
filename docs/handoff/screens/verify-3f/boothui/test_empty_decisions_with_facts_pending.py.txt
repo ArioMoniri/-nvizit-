@@ -1,0 +1,30 @@
+"""C-VERIFY-3F (#446): an empty end check while facts still wait must neither move on nor drop them."""
+from __future__ import annotations
+
+import pytest
+
+from tests import test_confirm_redflag as redflag
+from tests.conftest import client_for
+from tests.test_confirm_redflag import at_narrative, fact, say  # noqa: F401
+from tests.test_staff_handoff import make_app  # noqa: F401
+
+pytestmark = pytest.mark.integration
+
+
+async def test_empty_decisions_with_facts_pending(make_app, staff_headers, inference):  # noqa: F811
+    async with client_for(make_app()) as client:
+        sid, _ = await at_narrative(client, staff_headers, "dahiliye")
+        inference.extract_facts = [fact("chief_complaint", "halsizim"), fact("diabetes", "yes")]
+        state = await say(client, sid, text="halsizim, şekerim var", done=True)
+        state = await redflag.answer_all(client, sid, state, "a")
+        assert state["screen"] == "confirm", state["screen"]
+        before = sorted(f["fact_id"] for f in state["pending_confirmations"])
+        assert before
+        r = await client.post(f"/api/v1/sessions/{sid}/confirmations", json={"decisions": []})
+        print("status", r.status_code, r.text[:300])
+        if r.status_code == 200:
+            after = r.json()
+            assert after["screen"] == "confirm", after["screen"]
+            assert sorted(f["fact_id"] for f in after["pending_confirmations"]) == before
+        else:
+            assert r.status_code == 409, r.text
