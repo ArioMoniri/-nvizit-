@@ -448,8 +448,18 @@ def test_health_warns_21_7_1_days_before_an_endpoint_certificate_expires(
     assert "localhost" not in repr(check) and str(port) not in repr(check)
     if graded[0] == "fail":
         assert check["detail"]["spki_sha256"] == pin, "the key to pin is shown"
-    other = health.check_endpoint_certificate("stt", f"https://localhost:{port}/", "f" * 64, 3.0)["code"]
-    assert other == (graded[1] if days > 0 else "pin_mismatch"), "a pin matters only past expiry"
+    other = health.check_endpoint_certificate("stt", f"https://localhost:{port}/", "f" * 64, 3.0)
+    if days > 0:
+        # Issue 439: a pin that is not the key of a certificate still valid (renewed with a new key) warns,
+        # with the new key to pin; left as it is, the service would be refused past the next expiry.
+        assert (other["status"], other["code"]) == ("warn", "pin_stale")
+        assert other["detail"]["spki_sha256"] == pin
+        assert other["detail"]["days_left"] == check["detail"]["days_left"]
+        # The pin set to the new key: graded on its expiry alone, as without a pin.
+        same = health.check_endpoint_certificate("stt", f"https://localhost:{port}/", pin, 3.0)
+        assert (same["status"], same["code"]) == graded
+    else:
+        assert other["code"] == "pin_mismatch"
 
 
 def test_health_reads_the_panel_address_over_the_file_and_skips_http(tree, tmp_path) -> None:

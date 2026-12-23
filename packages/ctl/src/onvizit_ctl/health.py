@@ -534,8 +534,10 @@ def peer_certificate(url: str, timeout: float) -> tuple[dt.datetime, str] | None
 
 def check_endpoint_certificate(name: str, url: str, pin: str, timeout: float) -> Check:
     """An https endpoint's certificate: a warning 21, 7 and 1 days before it expires; once expired a
-    fail (the endpoint is refused) unless the admin pinned the very key it still presents. Advisory:
-    the booth goes on without the service (typing instead of speech)."""
+    fail (the endpoint is refused) unless the admin pinned the very key it still presents. A pin that no
+    longer matches the key of a certificate still valid (it was renewed with a new key) is a warning,
+    ``pin_stale``, with the new key's SHA-256: left as it is, it would not let the service be used past
+    the next expiry. Advisory: the booth goes on without the service (typing instead of speech)."""
     label = f"certificate.{name}"
     found = peer_certificate(url, timeout)
     if found is None:
@@ -550,6 +552,9 @@ def check_endpoint_certificate(name: str, url: str, pin: str, timeout: float) ->
         code = "pin_mismatch" if pin else "expired"
         return _check(label, "fail", code, required=False, days_left=days, spki_sha256=spki,
                       note="refused; pin this key in the admin panel to keep using it")  # fmt: skip
+    if pin and pin != spki:
+        return _check(label, "warn", "pin_stale", required=False, days_left=days, spki_sha256=spki,
+                      note="the pinned key is not this certificate's; set the pin to this key")  # fmt: skip
     for limit in sorted(CERT_WARN):
         if days < limit:
             return _check(
