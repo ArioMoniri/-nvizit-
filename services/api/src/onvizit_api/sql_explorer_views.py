@@ -54,6 +54,7 @@ VIEWS: dict[str, dict[str, str]] = _parse(
     """
 acceptance_patient: id label tc=ref first_name=initial last_name=initial sex age_years
     department_code department_name doctor_name appointment_time created_at updated_at updated_by
+acceptance_run: id kind kit phase passed rows started_at finished_at
 admin_sessions: token_hash=omit user_id scope totp_version=omit created_at last_seen_at destroyed_at
 admin_users: id username roles password_hash=omit must_change_password password_expires_at
     totp_secret=omit totp_pending=omit totp_version=omit totp_last_step=omit failed_count
@@ -64,7 +65,7 @@ audit_checkpoints: id day heads digest created_at
 audit_log: id stream actor_sub actor_realm action target_type target_id details=redact at prev_hash
     hash
 booth_cookies: token_hash=omit session_id created_at last_seen_at destroyed_at
-booth_devices: id label token_hash=omit enrolled_at enrolled_by last_seen_at revoked_at
+booth_devices: id label token_hash=omit enrolled_at enrolled_by last_seen_at revoked_at is_test
 clip_kit: id direction file_sha256 request_id lines accepted details actor_sub actor_role created_at
 consent_ledger: id session_id scope action terms_version text_sha256 actor withdrawal_code_hash=omit
     at
@@ -86,6 +87,10 @@ department_form_versions: seq import_seq service_code version form_sha256 field_
 department_route_aliases: match_key label department updated_at updated_by source
 department_route_misses: match_key seen_on code name count
 department_service_imports: seq created_at created_by source_sha256 summary
+endpoint_hourly: endpoint hour boot ok bad client_error disabled
+endpoint_incident: id endpoint started_at ended_at code
+endpoint_state: endpoint last_success_at last_error_at last_error_code down_since down_code first_seen_at
+    updated_at
 endpoint_call: id at service endpoint method route query status ok ms bytes retries caller error_code
     error_shape request_shape
 eval_run: id lane passed metrics telemetry ran_at

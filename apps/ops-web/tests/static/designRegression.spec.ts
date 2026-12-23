@@ -90,7 +90,8 @@ async function findings(page: Page, minTarget: number): Promise<string[]> {
         .filter((el) => !(el.matches("input[type=checkbox], input[type=radio]") && el.closest("label")))
         // The drawer's backdrop is the whole screen behind it (a tap closes the drawer; not in the tab order).
         .filter((el) => !el.matches(".onp-backdrop"))
-        .map((el) => ({ el, box: clipped(el) }))
+        // Each element's layer once (the pairs below are many on the train's long pages).
+        .map((el) => ({ el, box: clipped(el), layer: floating(el) }))
         .filter((c) => area(c.box));
       const texts = [...document.querySelectorAll("h1, h2, h3, p, li, dt, dd, th, td, label")]
         .filter((el) => shown(el) && !el.closest(sel) && !el.querySelector(sel) && (el.textContent ?? "").trim())
@@ -99,17 +100,17 @@ async function findings(page: Page, minTarget: number): Promise<string[]> {
           range.selectNodeContents(el);
           const r = range.getBoundingClientRect();
           const c = clipped(el);
-          return { el, box: { l: Math.max(r.left, c.l), t: Math.max(r.top, c.t), r: Math.min(r.right, c.r), b: Math.min(r.bottom, c.b) } };
+          return { el, layer: floating(el), box: { l: Math.max(r.left, c.l), t: Math.max(r.top, c.t), r: Math.min(r.right, c.r), b: Math.min(r.bottom, c.b) } };
         })
         .filter((t) => area(t.box));
       for (let i = 0; i < controls.length; i += 1) {
         const a = controls[i]!;
         for (let j = i + 1; j < controls.length; j += 1) {
           const b = controls[j]!;
-          if (a.el.contains(b.el) || b.el.contains(a.el) || floating(a.el) !== floating(b.el)) continue;
-          if (hit(a.box, b.box)) out.push(`overlap: ${name(a.el)} over ${name(b.el)}`);
+          if (a.layer !== b.layer || !hit(a.box, b.box) || a.el.contains(b.el) || b.el.contains(a.el)) continue;
+          out.push(`overlap: ${name(a.el)} over ${name(b.el)}`);
         }
-        for (const t of texts) if (floating(a.el) === floating(t.el) && !t.el.contains(a.el) && hit(a.box, t.box)) out.push(`overlap: ${name(a.el)} over the text ${name(t.el)}`);
+        for (const t of texts) if (a.layer === t.layer && hit(a.box, t.box) && !t.el.contains(a.el)) out.push(`overlap: ${name(a.el)} over the text ${name(t.el)}`);
       }
       const doc = document.documentElement;
       if (doc.scrollWidth > W + 1) out.push(`offscreen: the page scrolls sideways by ${doc.scrollWidth - W} px`);
