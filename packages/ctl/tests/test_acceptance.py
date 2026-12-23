@@ -175,3 +175,16 @@ def test_identities_come_from_the_admin_panel_by_default() -> None:
     failing = lambda a: [sys.executable, "-c", "raise SystemExit(3)", *a]  # noqa: E731
     with pytest.raises(ValueError):
         acceptance.db_identities(failing, {})
+
+
+def test_the_staff_call_check_reads_the_installed_release(pod: config.Bootstrap) -> None:
+    """Site finding N9: an install serves the booth from ``<prefix>/current/web/patient``; the row read only
+    ``<prefix>/web/patient`` and reported ``no_bundle`` on a clean install."""
+    web = pod.prefix / "current" / "web" / "patient"
+    web.mkdir(parents=True, exist_ok=True)
+    (web / "index.html").write_text("<!doctype html><title>Önvizit</title>", encoding="utf-8")
+    rows = acceptance.run(pod, {}, lambda _sid: (True, "x"))
+    assert ("booth bundle: no staff call", True, "clean") in [(r.name, r.ok, r.code) for r in rows]
+    (web / "app.js").write_text('const t={callStaff:"Görevli çağır"};', encoding="utf-8")
+    rows = acceptance.run(pod, {}, lambda _sid: (True, "x"))
+    assert ("booth bundle: no staff call", False, "found:1") in [(r.name, r.ok, r.code) for r in rows]

@@ -254,6 +254,15 @@ def staff_call_code(web: Path) -> str:
     return "clean" if found == 0 else f"found:{found}"
 
 
+def booth_web(cfg: Bootstrap) -> Path:
+    """The booth's served static export: the installed release's ``current/web/patient``, else a dev tree's
+    ``web/patient`` under the prefix (site finding N9: the check looked only at the second)."""
+    for web in (cfg.prefix / "current" / "web" / "patient", cfg.prefix / "web" / "patient"):
+        if (web / "index.html").is_file():
+            return web
+    return cfg.prefix / "current" / "web" / "patient"
+
+
 def _reachable(url: str, want: set[int]) -> str:
     answer = health._get(url, 5.0)  # noqa: SLF001 - the same no-proxy, loopback-safe GET as health
     if answer is None:
@@ -280,7 +289,7 @@ def run(cfg: Bootstrap, identities: dict[str, dict[str, Any]], row_check: RowChe
     ):
         code = _reachable(url, want)
         rows.append(Row(name, code == "ok", code))
-    bundle = staff_call_code(cfg.prefix / "web" / "patient")
+    bundle = staff_call_code(booth_web(cfg))
     rows.append(Row("booth bundle: no staff call", bundle == "clean", bundle))
     if not identities:
         rows.append(Row("interview", False, "no_identities"))
