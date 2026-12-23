@@ -160,3 +160,14 @@ masters the new account returned are kept outside the repository).
   the 64 + the 5.
 Each checked by applying an equivalent delta with kit 3b's and the train's `onvizitctl` (again: unchanged); the 5
 masters are their playback MP3s (the form `verify_manifest --check-objects` accepts).
+
+## Kit 3f: clip manifest 767cccd2edb9 (the hearing lines added)
+
+767cccd2edb9 = 2b633cbd0d03 + Viva's 16 hearing clips (decision 162).
+- `onvizit-media-delta-df07fc0a0a17-767cccd2edb9.tar` (9,768,960 bytes, sha256 ac0aa821…f79f), **one step** from the df07
+  pack: all 117 clips (the 32 T.C. lines, the 64 of revisions 31/33, the 5 of revision 40, the 16 hearing lines) with
+  their mouth envelopes. Recommended on site.
+- `onvizit-media-delta-2b633cbd0d03-767cccd2edb9.tar` (1,269,760 bytes, sha256 a273e5ec…484b): the 16 hearing clips on
+  top of 2b633cbd0d03 (after df07 → 7cb4 → 2b63).
+Tested with kit-hotfix-3b's `onvizitctl` (bdffe9d1) on a copy of the df07 media with a delta of identical payload: the
+first apply added 117 clips, the second changed nothing.
