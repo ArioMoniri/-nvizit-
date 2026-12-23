@@ -1428,6 +1428,8 @@ export default function StageScreen({
               </button>
             </Glass>
           ) : null}
+          {/* #441: the note's Dynamic Island encloses this row (behind it) and opens under it: never over a control. */}
+          <NoteNotch note={note} moment={shownMoment ? { n: shownMoment.n, text: s.sectionDone(shownMoment.title), rewarded, ripple: shownMoment.reward.ripple, ms: MOMENT_MS } : null} />
           </div>
 
           <div ref={heardRef}>
@@ -1494,7 +1496,6 @@ export default function StageScreen({
             ) : null}
           </Sheet>
 
-          <NoteNotch note={note} moment={shownMoment ? { n: shownMoment.n, text: s.sectionDone(shownMoment.title), rewarded, ripple: shownMoment.reward.ripple, ms: MOMENT_MS } : null} />
           <p className="sg-sr" role="status">
             {note ? `${note.title}${note.label ? `: ${note.label}` : ""}` : ""}
           </p>
