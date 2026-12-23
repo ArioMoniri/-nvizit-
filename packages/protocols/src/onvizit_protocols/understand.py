@@ -8529,9 +8529,16 @@ class _LossOfFunction:
     nouns: str = ""
     noun_verbs: tuple[str, ...] = ()
     dry_nouns: str = ""
-    not_after: frozenset[str] = frozenset()
+    #: When set, a negated verb counts only first in the reply or after one of these words or an eye word
+    #: ("gözüm görmüyor", "birden göremiyorum", "hiçbir şey göremiyorum"; never "kan görmedim").
+    only_after: frozenset[str] = frozenset()
 
 
+#: The words a "göremiyorum" of lost sight follows ("birden", "hiçbir şey", "bir an", "net", "artık").
+_LOF_SIGHT_LEAD = frozenset(
+    "hic hicbir sey hicbirsey birden aniden ani bir an net iyi artik simdi pek tam dogru duzgun etrafi "
+    "onumu yazilari".split()
+)
 _LOF_URINE_WORDS = _LossOfFunction(
     verbs=("ise", "islan", "islat"), nouns=_LOF_URINE, noun_verbs=("yap", "gel", "cik", "ak")
 )
@@ -8551,8 +8558,8 @@ _LOSS_OF_FUNCTION: dict[str, _LossOfFunction] = {
         nouns=r"hareket(?:i|ini|leri|lerini)?|tekme\w*",
         noun_verbs=("et", "ed", "at"),
     ),
-    "sudden_vision_loss": _LossOfFunction(verbs=("gor",), not_after=frozenset({"cift", "bulanik", "iki"})),
-    "sudden_vision_double": _LossOfFunction(verbs=("gor",), not_after=frozenset({"cift", "bulanik", "iki"})),
+    "sudden_vision_loss": _LossOfFunction(verbs=("gor",), only_after=_LOF_SIGHT_LEAD),
+    "sudden_vision_double": _LossOfFunction(verbs=("gor",), only_after=_LOF_SIGHT_LEAD),
     "sudden_one_side_weakness": _LossOfFunction(
         verbs=(*_LOF_FEEL, "kaldir", "oynat", "kipirdat"), nouns=r"his(?:si|sim)?"
     ),
@@ -8565,6 +8572,7 @@ _LOSS_OF_FUNCTION: dict[str, _LossOfFunction] = {
 _LOF_GLUE = frozenset({"hic", "hicbir", "sey", "de", "da", "ki", "bile", "artik", "hep", "pek"})
 _LOF_ABSENT = frozenset({"yok", "yoktu", "yokki", "yokmus", "yoktur"})
 _LOF_LESS = frozenset({"az", "azicik", "biraz"})
+_LOF_IF = re.compile(r"s[ae](?:yd[iu]|n[iu]z|m)?$")
 
 
 def _lof_neg(word: str, stems: Sequence[str]) -> bool:
@@ -8585,7 +8593,10 @@ def _lof_hit(item: ItemTerms, words: Sequence[str]) -> tuple[bool, bool]:
         after = next((x for x in words[k + 1 :] if x not in _LOF_GLUE), "")
         if after.startswith("degil") or before in _LOF_LESS or before.startswith("azal"):
             continue  # "görmüyor değilim" (litotes), "az yapmıyor" (not less)
-        if _lof_neg(w, lof.verbs) and before not in lof.not_after:
+        if _LOF_IF.search(w):
+            continue  # "kıpırdamazsa diye korkuyorum": a worry about "if", never the sign said
+        lead = not lof.only_after or not before or before in lof.only_after or before.startswith("goz")
+        if _lof_neg(w, lof.verbs) and lead:
             hit = True
         elif nouns is not None and nouns.match(w):
             if after in _LOF_ABSENT or _lof_neg(after, lof.noun_verbs):
@@ -8596,8 +8607,8 @@ def _lof_hit(item: ItemTerms, words: Sequence[str]) -> tuple[bool, bool]:
         elif item.item_id in _LOF_URINE_ITEMS and _lof_neg(w, ("yap", "gel")):
             if before == "hic" or "hic" in words[k + 1 :]:
                 hit = True  # "hiç yapmıyor", "evet hiç yapmıyor"
-            else:
-                bare = True
+            elif [x for x in words if x not in _LOF_GLUE and x not in _FILLERS] == [w]:
+                bare = True  # the verb alone
         if item.item_id == "child_dry_mouth" and w == "yasi" and before == "goz":
             hit = hit or after in _LOF_ABSENT or _lof_neg(after, lof.noun_verbs)  # "göz yaşı yok"
     return hit, bare
