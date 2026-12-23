@@ -984,6 +984,15 @@ Default wire shape of the `http` speech-to-text adapter in `buffered` mode: `POS
   `{"type": "commit"}` and `{"type": "end"}`, events `partial` and `final`.
 - With `stt.mode = buffered` the relay buffers audio, commits on the client's `commit` or `end` or after
   `stt.silence_commit_ms` of silence, and emits one `final`. No partials is a supported mode.
+- Hearing: a booth that sends `{"type": "hearing", "on": true}` also gets `{"type": "hearing", "stt_run_id",
+  "utterance", "rms_dbfs", "noise_dbfs", "snr_db", "clipping_pct", "speech_ratio", "speech_ms", "confidence",
+  "quality", "distance", "reason"}` right after each utterance's `final`: the utterance's level, the room's
+  floor, SNR, clipping, speech ratio and the endpoint's confidence (null when it gives none), and the verdict
+  under the `hearing.*` thresholds (`quality` `good`|`poor`, `distance` `far`|`good`|`close`, `reason` one of
+  `ok`, `clipped`, `loud`, `quiet`, `noisy`, `choppy`, `low_confidence`). A booth that does not ask gets the
+  protocol above unchanged. Numbers and words only.
+- With `hearing.interim_ms` > 0 (off by default) a request/response endpoint is also posted the utterance so far
+  every `hearing.interim_ms` while the patient speaks; the answers arrive as `partial`, replaced by the `final`.
 - Text is normalised with the existing no-numeral rule before any adapter sees it.
 - Lines with no pre-rendered clip (model-phrased follow-up questions, the patient story) use the live path:
   synthesised on request within `tts.live_deadline_ms`, kept for that visit only, removed when the visit closes.
@@ -1216,6 +1225,14 @@ and the database connection are needed before the table can be read.
 | `stt.mode` | enum | one of `buffered`, `streaming` | `"buffered"` | Settings › Speech to text | live |
 | `stt.timeout_ms` | integer | 500–30000 | `8000` | Settings › Speech to text | live |
 | `stt.silence_commit_ms` | integer | 300–2000 | `700` | Settings › Speech to text | live |
+| `hearing.quiet_dbfs` | number | −70 to −20 dBFS; speech under it is too quiet (too far) | `-34` | Settings › Speech to text | live |
+| `hearing.loud_dbfs` | number | −20 to 0 dBFS; speech over it is too loud (too close) | `-8` | Settings › Speech to text | live |
+| `hearing.min_snr_db` | number | 0–40 dB; speech less far over the room is heard poorly | `12` | Settings › Speech to text | live |
+| `hearing.max_clipping_pct` | number | 0–20 %; more clipped samples is too close | `1` | Settings › Speech to text | live |
+| `hearing.min_speech_ratio` | number | 0–1; a voice that is speech for less of its span keeps dropping out | `0.35` | Settings › Speech to text | live |
+| `hearing.min_confidence` | number | 0–1; a transcript the endpoint is less sure of is checked | `0.55` | Settings › Speech to text | live |
+| `hearing.interim_ms` | integer | 0–10000; 0 = no interim transcripts | `0` | Settings › Speech to text | live |
+| `hearing.prompts` | boolean | true or false; the hearing hint and lines (signed, owner decision 162) | `true` | Settings › Voice | live |
 | `stt.wire` | enum | one of `contract`, `multipart`, `raw` | `"contract"` | Settings › Speech to text | live |
 | `stt.file_field` | string | form field name, 1–64 chars; `multipart` only | `"file"` | Settings › Speech to text | live |
 | `stt.form_fields` | object | ≤ 16 extra fields, text values ≤ 256 chars; form fields (`multipart`) or query parameters | `{}` | Settings › Speech to text | live |
@@ -1468,6 +1485,14 @@ Defaults as one document (what `GET /admin/v1/settings` returns under `values` o
   "stt.mode": "buffered",
   "stt.timeout_ms": 8000,
   "stt.silence_commit_ms": 700,
+  "hearing.quiet_dbfs": -34,
+  "hearing.loud_dbfs": -8,
+  "hearing.min_snr_db": 12,
+  "hearing.max_clipping_pct": 1,
+  "hearing.min_speech_ratio": 0.35,
+  "hearing.min_confidence": 0.55,
+  "hearing.interim_ms": 0,
+  "hearing.prompts": true,
   "stt.wire": "contract",
   "stt.file_field": "file",
   "stt.form_fields": {},
