@@ -1,0 +1,116 @@
+import { expect, test, type Page } from "@playwright/test";
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
+import { FixtureApi } from "../e2e/fixtureApi";
+import { startStaticServer, type StaticServer } from "./staticServer";
+
+/**
+ * C-VERIFY-3F check of #449 / #441 on the static pod export, driven by real taps only (no evaluate), at the
+ * kiosk's strict autoplay policy. A console probe reports the stage's data-scene, the stamp, the plane,
+ * the finish line and long animation frames.
+ */
+const VIEWS = { portrait: { width: 1080, height: 1920 }, landscape: { width: 1920, height: 1080 }, phone: { width: 390, height: 844 } } as const;
+const VIEW = (process.env.VIEW ?? "portrait") as keyof typeof VIEWS;
+const REDUCED = process.env.REDUCED === "1";
+const SHOTS = join(process.cwd(), "../../docs/handoff/screens/verify-3f/design");
+mkdirSync(SHOTS, { recursive: true });
+test.use({ viewport: VIEWS[VIEW], hasTouch: VIEW === "phone", reducedMotion: REDUCED ? "reduce" : "no-preference", launchOptions: { args: ["--autoplay-policy=user-gesture-required"] } });
+
+const PROBE = `(() => {
+  const t0 = performance.now();
+  const say = (e) => console.log("DPROBE " + JSON.stringify({ t: Math.round(performance.now() - t0), ...e }));
+  let scene = null, stamp = false, plane = false, fin = false, pri = "";
+  const look = () => {
+    const s = document.querySelector(".stg")?.getAttribute("data-scene") ?? null;
+    if (s !== scene) { scene = s; say({ ev: "scene", v: s }); }
+    const st = !!document.querySelector("[data-testid=approved-stamp]");
+    if (st !== stamp) { stamp = st; say({ ev: "stamp", v: st }); }
+    const pl = !!document.querySelector(".sg-plane");
+    if (pl !== plane) { plane = pl; say({ ev: "plane", v: pl }); }
+    const f = !!document.querySelector(".sg-fin h1");
+    if (f !== fin) { fin = f; say({ ev: "fin", v: f }); }
+    const b = document.querySelector(".sg-dock .sg-key--pri");
+    const p = b && !b.disabled ? JSON.stringify((() => { const r = b.getBoundingClientRect(); return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) }; })()) : "";
+    if (p !== pri) { pri = p; say({ ev: "pri", v: p }); }
+  };
+  new MutationObserver(look).observe(document, { subtree: true, childList: true, attributes: true });
+  let last = performance.now(), long = 0, frames = 0;
+  const raf = (now) => { if (scene) { frames++; if (now - last > 34) long++; } last = now; requestAnimationFrame(raf); };
+  requestAnimationFrame(raf);
+  setInterval(() => { if (frames) say({ ev: "frames", frames, long }); frames = 0; long = 0; }, 1000);
+})();`;
+
+type E = { t: number; ev: string; v?: unknown; frames?: number; long?: number };
+
+let srv: StaticServer;
+test.beforeAll(async () => {
+  srv = await startStaticServer({ out: join(process.cwd(), "out") });
+});
+test.afterAll(() => srv.close());
+
+async function run(page: Page, research: boolean, consent: boolean): Promise<E[]> {
+  const log: E[] = [];
+  page.on("console", (m) => m.text().startsWith("DPROBE ") && log.push(JSON.parse(m.text().slice(7)) as E));
+  await page.addInitScript(PROBE);
+  await new FixtureApi({ resumeAt: "story", research, presentation: { research: { enabled: research } } }).install(page);
+  const BASE = ["health_data_processing", "ai_processing_cross_border"];
+  await page.addInitScript((c) => window.sessionStorage.setItem("onvizit.consents", JSON.stringify(c)), consent ? [...BASE, "research"] : BASE);
+  await page.goto(`${srv.origin}/`);
+  const until = async (f: () => boolean, ms = 30_000) => {
+    const end = Date.now() + ms;
+    while (!f()) {
+      if (Date.now() > end) throw new Error("timeout; log: " + JSON.stringify(log.slice(-12)));
+      await new Promise((r) => setTimeout(r, 100));
+    }
+  };
+  // The print scene first; wait until it settled and "Evet, doğru" is enabled.
+  await until(() => log.some((e) => e.ev === "pri" && e.v) && log.filter((e) => e.ev === "scene").at(-1)?.v === null);
+  await new Promise((r) => setTimeout(r, 1200));
+  const pri = JSON.parse(log.filter((e) => e.ev === "pri" && e.v).at(-1)!.v as string) as { x: number; y: number };
+  await page.screenshot({ path: join(SHOTS, `sheet-${VIEW}${REDUCED ? "-reduced" : ""}.png`) });
+  const tapAt = log.at(-1)?.t ?? 0;
+  await page.mouse.click(pri.x, pri.y);
+  await new Promise((r) => setTimeout(r, REDUCED ? 500 : 380));
+  await page.screenshot({ path: join(SHOTS, `stamp-${VIEW}-${research && consent ? "drift" : "plane"}${REDUCED ? "-reduced" : ""}.png`) });
+  await new Promise((r) => setTimeout(r, 6000));
+  await page.screenshot({ path: join(SHOTS, `after-${VIEW}-${research && consent ? "drift" : "plane"}${REDUCED ? "-reduced" : ""}.png`) });
+  const out = log.filter((e) => e.t >= tapAt - 50);
+  console.log(`[${VIEW}${REDUCED ? " reduced" : ""} research=${research} consent=${consent}]`, out.filter((e) => e.ev !== "pri").map((e) => `${e.t - tapAt}:${e.ev}=${e.frames ? `${e.frames}/${e.long}` : JSON.stringify(e.v)}`).join(" "));
+  return out.map((e) => ({ ...e, t: e.t - tapAt }));
+}
+
+const scenes = (l: E[]) => l.filter((e) => e.ev === "scene" && e.v).map((e) => e.v as string);
+
+test("no research: stamp, then the plane, finish within ~3 s of the tap", async ({ page }) => {
+  test.setTimeout(120_000);
+  const l = await run(page, false, false);
+  const s = scenes(l);
+  expect(s[0]).toBe("stamp");
+  if (!REDUCED) {
+    expect(s).toContain("plane");
+    expect(s.indexOf("stamp")).toBeLessThan(s.indexOf("plane"));
+  } else expect(l.some((e) => e.ev === "plane" && e.v === true)).toBe(false);
+  expect(s).not.toContain("drift");
+  const fin = l.find((e) => e.ev === "fin" && e.v === true);
+  expect(fin, "finish shown").toBeTruthy();
+  expect(fin!.t).toBeLessThan(4000);
+});
+
+test("research consented: stamp, then the drift onto the table, no plane", async ({ page }) => {
+  test.setTimeout(120_000);
+  const l = await run(page, true, true);
+  const s = scenes(l);
+  expect(s[0]).toBe("stamp");
+  if (!REDUCED) expect(s).toContain("drift");
+  expect(s).not.toContain("plane");
+  expect(l.filter((e) => e.ev === "stamp").at(-1)?.v).toBe(true);
+});
+
+test("research on, not consented: stamp, then the plane, no drift", async ({ page }) => {
+  test.setTimeout(120_000);
+  const l = await run(page, true, false);
+  const s = scenes(l);
+  expect(s[0]).toBe("stamp");
+  expect(s).not.toContain("drift");
+  if (!REDUCED) expect(s).toContain("plane");
+});
