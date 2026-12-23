@@ -1103,12 +1103,13 @@ export default function StageScreen({
               onWrapped={() => toMascot({ type: "wrapped" })}
               onFailed={(clip) => toMascot({ type: "failed", clip })}
               onLate={(clip) => toMascot({ type: "late", clip })}
+              onHeld={(clip, on) => toMascot({ type: "held", clip, on })}
             />
           ) : null}
           {/* The colleague is seen only on video; by voice he is a caption with his name, never an avatar. */}
           {/* Vela is never seen: while she speaks the colleague's figure is not on the stage either. */}
           {video && !velaTurn && presentation.mascot.enabled ? (
-            <Mascot className="sg-col" frame={colleagueFrame(phase === "colleague", mascotSettings, colFailed)} onFailed={(clip) => setColFailed((f) => [...f, clip])} />
+            <Mascot className="sg-col" frame={colleagueFrame(phase === "colleague" && voiceAt(step) === "colleague", mascotSettings, colFailed)} onFailed={(clip) => setColFailed((f) => [...f, clip])} />
           ) : null}
 
           <main className="sg-say" aria-live="polite" onPointerDownCapture={() => send({ type: "tap", settings })}>

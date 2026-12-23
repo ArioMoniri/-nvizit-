@@ -1,4 +1,5 @@
 import manifestJson from "../../public/stage/clips/manifest.json";
+import mouthJson from "../../public/stage/clips/mouth/mouth.json";
 import type { Anchors } from "./place";
 import type { Phase } from "./turn";
 
@@ -83,6 +84,21 @@ export interface Manifest {
 
 export const MANIFEST = manifestJson as unknown as Manifest;
 
+/**
+ * The mouth of a character's idle loop, for the lines she says with no lip-synced video (stage/MouthLayer.tsx,
+ * made by scripts/media/mouth_sprites.py from her own clips): her open mouths, where they go in the loop's first
+ * frame (`box`, fractions of the frame), and the head's motion over the loop (`track[i]`: the affine map from
+ * the first frame to frame i, `[a, b, c, d, tx, ty]`, translation in fractions of the frame).
+ */
+export interface MouthTrack {
+  box: [number, number, number, number];
+  sprites: string[];
+  fps: number;
+  track: number[][];
+}
+export type Mouths = Partial<Record<ClipKey, MouthTrack>>;
+export const MOUTHS: Mouths = (mouthJson as unknown as { clips: Mouths }).clips;
+
 export interface MascotSettings {
   /** `mascot.clips_enabled`: false shows the still image only. */
   clips: boolean;
@@ -108,9 +124,11 @@ export interface MascotState {
   serious: boolean;
   /** A one-shot reaction in progress (a nod), over whatever she was doing; it ends by itself. */
   reaction: OptionalClip | null;
+  /** The line video taken off while its voice is stalled (no frozen mouth): her idle face, mouth closed. */
+  held: string | null;
 }
 
-export const initialMascot: MascotState = { want: "idle", playing: "idle", lip: null, pass: 0, failed: [], serious: false, reaction: null };
+export const initialMascot: MascotState = { want: "idle", playing: "idle", lip: null, pass: 0, failed: [], serious: false, reaction: null, held: null };
 
 export type MascotEvent =
   | { type: "turn"; phase: Phase; lip?: string | null }
@@ -119,8 +137,10 @@ export type MascotEvent =
   /** The loop in progress wrapped round. */
   | { type: "wrapped" }
   | { type: "failed"; clip: string }
-  /** The line video could not follow its voice in time: this line gets the generic speaking loop. */
+  /** The line video could not follow its voice in time: this line gets the voice-driven mouth. */
   | { type: "late"; clip: string }
+  /** The line video's voice stalled (`on`) or plays again: the video is taken off meanwhile. */
+  | { type: "held"; clip: string; on: boolean }
   /** The visit turned serious (a red-flag fact was told), for good. */
   | { type: "serious" }
   /** A small reaction to a settled answer; ignored when the clip is not there or she is busy. */
@@ -156,7 +176,7 @@ export function mascotReducer(st: MascotState, e: MascotEvent): MascotState {
       if (want === st.want && lip === st.lip) return st;
       // A turn-back in progress is not cut short by what comes next: it finishes, then she goes on.
       const playing = st.playing === "lookback" && !AWAY.has(want) && want !== "lookback" ? "lookback" : step(st.playing, want);
-      return { ...st, want, lip, playing, reaction: null, pass: playing === "listening_notes" && st.playing === "listening_notes" ? st.pass : 0 };
+      return { ...st, want, lip, playing, reaction: null, held: null, pass: playing === "listening_notes" && st.playing === "listening_notes" ? st.pass : 0 };
     }
     case "serious":
       return st.serious ? st : { ...st, serious: true, reaction: null };
@@ -174,15 +194,18 @@ export function mascotReducer(st: MascotState, e: MascotEvent): MascotState {
         case "checking_notes":
           return { ...st, playing: "look_up" };
         case "speaking":
-          // The lip-synced clip is over and she still speaks: the generic loop takes over.
-          return st.lip ? { ...st, lip: null } : st;
+          // The lip-synced clip is over: her idle face, the mouth following the voice (closed once it is over).
+          return st.lip ? { ...st, lip: null, held: null } : st;
         default:
           return st;
       }
     case "wrapped":
       return st.playing === "listening_notes" ? { ...st, pass: st.pass + 1 } : st;
     case "late":
-      return st.lip === e.clip ? { ...st, lip: null } : st;
+      return st.lip === e.clip ? { ...st, lip: null, held: null } : st;
+    case "held":
+      if (st.lip !== e.clip) return st.held === null ? st : { ...st, held: null };
+      return (st.held === e.clip) === e.on ? st : { ...st, held: e.on ? e.clip : null };
     case "failed":
       return st.failed.includes(e.clip) ? st : { ...st, failed: [...st.failed, e.clip], lip: st.lip === e.clip ? null : st.lip, reaction: st.reaction === e.clip ? null : st.reaction };
   }
@@ -234,17 +257,30 @@ export interface Frame {
   still: string;
   /** RB-62: a sharper picture of part of the frame, laid over her figure while the view asks for it. */
   detail?: { src: string; box: [number, number, number, number] };
+  /**
+   * She talks with no lip-synced video: `src` is this clip (her idle loop) and her mouth over it opens and closes
+   * with the voice (stage/MouthLayer.tsx, its track in `MOUTHS`). The loop goes on where it was (no restart).
+   */
+  mouth?: ClipKey;
 }
 
 /** What to show for a state: the clip with its rate and sound, or the still when clips are off or broken. */
-export function frame(st: MascotState, settings: MascotSettings, manifest: Manifest = MANIFEST): Frame {
+export function frame(st: MascotState, settings: MascotSettings, manifest: Manifest = MANIFEST, mouths: Mouths = MOUTHS): Frame {
   const key = CLIP[st.playing];
   const info = manifest.clips[key];
   const still = manifest.still.host;
   const base = { state: st.playing, still };
   if (!settings.clips) return { ...base, clip: null, src: null, loop: false, from: 0, rate: 1, volume: 0 };
-  const lip = st.playing === "speaking" && st.lip && !st.failed.includes(st.lip) ? st.lip : null;
+  const lip = st.playing === "speaking" && st.lip && !st.failed.includes(st.lip) && st.held !== st.lip ? st.lip : null;
   if (lip) return { ...base, clip: "speaking", src: lip, loop: false, from: 0, rate: settings.rate, volume: 0 };
+  // No lip-synced video for the line (or it is over, late or held): her idle loop with the voice's mouth over
+  // it, so the lips move while the voice sounds and only then. The generic speaking loop stays for a booth
+  // without the mouth (its mouth moves whatever the voice does).
+  const talk = mouths.idle;
+  if (st.playing === "speaking" && talk && !st.failed.includes("idle")) {
+    const idle = manifest.clips.idle;
+    return { ...base, clip: "speaking", src: idle.file, loop: idle.loop !== null, from: 0, rate: 1, volume: 0, mouth: "idle" };
+  }
   // A one-shot reaction, or the serious loop where she would idle: only when that clip is bundled and plays.
   const extra = st.reaction ?? (st.serious && (st.playing === "idle" || st.playing === "look_up") ? "serious" : null);
   const opt = extra && !st.failed.includes(extra) ? manifest.clips[extra] : undefined;
@@ -255,7 +291,11 @@ export function frame(st: MascotState, settings: MascotSettings, manifest: Manif
 }
 
 /** The colleague on video (`colleague.mode: video` only): his own two loops, or his still. */
-export function colleagueFrame(speaking: boolean, settings: MascotSettings, failed: readonly string[], manifest: Manifest = MANIFEST): Frame {
+export function colleagueFrame(speaking: boolean, settings: MascotSettings, failed: readonly string[], manifest: Manifest = MANIFEST, mouths: Mouths = MOUTHS): Frame {
+  // He speaks over his idle loop with the voice's mouth (as the host does with no lip-synced video).
+  const idle = manifest.clips.colleague_idle;
+  if (speaking && mouths.colleague_idle && settings.clips && !failed.includes("colleague_idle"))
+    return { state: "speaking", still: manifest.still.colleague, clip: "colleague_speaking", src: idle.file, loop: true, from: 0, rate: 1, volume: 0, mouth: "colleague_idle" };
   const key: ClipKey = speaking ? "colleague_speaking" : "colleague_idle";
   const info = manifest.clips[key];
   const base = { state: speaking ? ("speaking" as const) : ("idle" as const), still: manifest.still.colleague };

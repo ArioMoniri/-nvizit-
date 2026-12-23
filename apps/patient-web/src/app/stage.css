@@ -285,6 +285,25 @@ html:has(.stg) {
 .sg-actor > .is-on {
   opacity: 1;
 }
+/* her mouth while she says a line with no lip-synced video (stage/MouthLayer.tsx): one of her open mouths,
+   cut from her own speaking loop, over her idle loop, following her head; none while the voice is quiet */
+.sg-actor > .sg-mouth {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  transform-origin: 0 0;
+  pointer-events: none;
+}
+.sg-mouth > img {
+  position: absolute;
+  opacity: 0;
+  filter: brightness(1.03);
+}
+.sg-mouth[data-v="0"] > img[data-i="0"],
+.sg-mouth[data-v="1"] > img[data-i="1"],
+.sg-mouth[data-v="2"] > img[data-i="2"] {
+  opacity: 1;
+}
 /* the clip before stays whole under the new one while that one fades in */
 .sg-actor > .is-under {
   transition: none;

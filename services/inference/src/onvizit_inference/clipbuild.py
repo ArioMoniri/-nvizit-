@@ -54,7 +54,7 @@ from onvizit_protocols.phrases import load_phrases, phrases_dir_for
 from onvizit_inference.config import Settings, load_settings
 from onvizit_inference.egress import EgressPolicy, guarded_client, host_of
 from onvizit_inference.hashing import clip_key, sha256_bytes
-from onvizit_inference.voice import quality
+from onvizit_inference.voice import mouth, quality
 from onvizit_inference.voice.spoken import SpokenFn, resolve_spoken
 from onvizit_inference.voice.storage import ClipStore, FsClipStore, S3ClipStore, object_key
 from onvizit_inference.voice.tts import ElevenLabsTts, TtsError, Voice
@@ -334,7 +334,29 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     )
     p.add_argument("--upgrade", action="store_true", help="re-render clips whose master is below --quality")
     p.add_argument("--openbao-path", default=os.environ.get("ONVIZIT_ELEVENLABS_OPENBAO_PATH", ""))
+    p.add_argument(
+        "--mouth",
+        type=Path,
+        default=None,
+        help="also write each clip's mouth envelope (<sha>.json, voice/mouth.py) to this folder; no spend",
+    )
     return p.parse_args(argv)
+
+
+async def build_mouths(manifest: Mapping[str, Any], store: ClipStore, out: Path) -> tuple[int, int, int]:
+    """The mouth envelope of every clip of the manifest that is in the store (voice/mouth.py): the booth opens
+    the character's mouth with the voice of a line that has no lip-synced video. Returns (written, current,
+    not in the store)."""
+    found: list[tuple[str, bytes]] = []
+    missing = 0
+    for sha in sorted(manifest):
+        data = await store.get(sha)
+        if data is None:
+            missing += 1
+        else:
+            found.append((sha, data))
+    written, kept = await mouth.build(found, out)
+    return written, kept, missing
 
 
 async def run(
@@ -379,7 +401,14 @@ async def run(
         if not args.dry_run:
             save_manifest(args.manifest, manifest)
         print(f"pruned {len(plan.orphans)} orphan entries")
+    out_mouth = getattr(args, "mouth", None)
     if args.dry_run or not plan.render:
+        if out_mouth is not None and not args.dry_run:
+            print(
+                "mouth envelopes: {} written, {} current, {} clips not in the store".format(
+                    *await build_mouths(manifest, store, out_mouth)
+                )
+            )
         return 0
     if plan.characters > args.max_chars:
         print(f"refusing: {plan.characters} characters exceeds --max-chars {args.max_chars}", file=sys.stderr)
@@ -404,6 +433,12 @@ async def run(
             print(f"render stopped: {exc.code} (progress saved to manifest)", file=sys.stderr)
             return 5
     print(f"rendered {count} clips; manifest: {args.manifest}")
+    if out_mouth is not None:
+        print(
+            "mouth envelopes: {} written, {} current, {} clips not in the store".format(
+                *await build_mouths(manifest, store, out_mouth)
+            )
+        )
     return 0
 
 

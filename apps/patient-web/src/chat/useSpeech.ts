@@ -6,7 +6,8 @@ import type { Speaker } from "@/lib/schemas";
 import { lineSilent, lineStarted } from "@/lib/lineTiming";
 import { applySpeechRate } from "@/lib/speechRate";
 import { readLevel } from "@/hooks/audioLevel";
-import { setVoiceElement } from "@/lib/voiceClock";
+import { setVoiceElement, setVoiceLevel } from "@/lib/voiceClock";
+import { primeEnvelope } from "@/lib/mouthEnvelope";
 import { SpeechQueue, type SpeechItem } from "./speech";
 
 /**
@@ -59,6 +60,8 @@ export function useSpeech(enabled: boolean, lang: Lang, hold: boolean) {
         const who = r.speaker ?? "viva";
         voiceOf.current.set(text, who);
         setVoices((m) => (m.get(text) === who ? m : new Map([...m, [text, who]])));
+        // Its mouth envelope (and the clip itself) load now, so the mouth is ready when the voice starts.
+        if (r.clip_url) void primeEnvelope(r.clip_url);
         return r.clip_url;
       },
       () => {
@@ -84,6 +87,8 @@ export function useSpeech(enabled: boolean, lang: Lang, hold: boolean) {
             setVoiceElement(a); // the line video follows this player's time (lib/voiceClock)
           }
           meter.current ??= playbackMeter(a);
+          setVoiceLevel(() => meter.current?.read() ?? 0);
+          void primeEnvelope(url);
           let failed = false;
           const done = () => {
             a.onended = null;
@@ -154,6 +159,7 @@ export function useSpeech(enabled: boolean, lang: Lang, hold: boolean) {
       q.clear();
       queue.current = null;
       if (audio.current) setVoiceElement(null);
+      setVoiceLevel(null);
     };
   }, [tts]);
 
@@ -172,7 +178,9 @@ export function useSpeech(enabled: boolean, lang: Lang, hold: boolean) {
       if (!enabledRef.current || !q) return;
       byId.current.set(item.id, item);
       q.enqueue(item);
-      if (!item.clip && q.pending > 0) void tts(item.text, q.signal, item.speaker);
+      // The next lines load while this one is said: their clip (and its mouth envelope), or their live speech.
+      if (item.clip) void primeEnvelope(item.clip);
+      else if (q.pending > 0) void tts(item.text, q.signal, item.speaker);
     },
     [tts],
   );

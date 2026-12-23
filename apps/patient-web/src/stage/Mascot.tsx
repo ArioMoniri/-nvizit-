@@ -2,7 +2,8 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { followVoice, onVoiceElement, voiceElement } from "@/lib/voiceClock";
 import { LINE_VIDEO_BASE } from "./lineVideos";
-import { MANIFEST, penGate, type ClipInfo, type Frame } from "./mascot";
+import { MANIFEST, MOUTHS, penGate, type ClipInfo, type Frame } from "./mascot";
+import { MouthLayer } from "./MouthLayer";
 
 type Pitched = HTMLVideoElement & { webkitPreservesPitch?: boolean };
 
@@ -30,6 +31,7 @@ export function Mascot({
   onWrapped,
   onFailed,
   onLate,
+  onHeld,
 }: {
   frame: Frame;
   className: string;
@@ -38,8 +40,10 @@ export function Mascot({
   onEnded?: () => void;
   onWrapped?: () => void;
   onFailed?: (clip: string) => void;
-  /** A line video that could not follow its voice in time: the generic speaking loop plays this line. */
+  /** A line video that could not follow its voice in time: the voice-driven mouth says this line. */
   onLate?: (src: string) => void;
+  /** A line video's voice stalled (`on`: it is taken off meanwhile, no frozen mouth) or plays again. */
+  onHeld?: (src: string, on: boolean) => void;
 }) {
   // Every clip asked for so far keeps its element (preloaded, instant to return to).
   const [srcs, setSrcs] = useState<string[]>(() => [...new Set([...(frame.src ? [frame.src] : []), ...(frame.src ? preload : [])])]);
@@ -70,10 +74,12 @@ export function Mascot({
   const videos = useCallback((): [string, HTMLVideoElement][] => [...(host.current?.querySelectorAll<HTMLVideoElement>("video[data-src]") ?? [])].map((v) => [v.dataset.src ?? "", v]), []);
   const video = useCallback((src: string | null) => (src ? (videos().find(([s]) => s === src)?.[1] ?? null) : null), [videos]);
   const last = useRef(0);
-  const cb = useRef({ onEnded, onWrapped, onFailed, onLate });
+  const cb = useRef({ onEnded, onWrapped, onFailed, onLate, onHeld });
   useEffect(() => {
-    cb.current = { onEnded, onWrapped, onFailed, onLate };
+    cb.current = { onEnded, onWrapped, onFailed, onLate, onHeld };
   });
+  /** The frame before this one: a loop that goes on under her talking mouth (or back) is not restarted. */
+  const prevFrame = useRef<Frame | null>(null);
   /** Chromium refuses sound before a gesture: she then plays silently and the first touch gives the pen back. */
   const audible = useRef(true);
   const frameRef = useRef(frame);
@@ -113,12 +119,18 @@ export function Mascot({
     const sound = frame.volume > 0;
     v.muted = !sound || !audible.current;
     const meta = info(src);
-    try {
-      v.currentTime = frame.from;
-    } catch {
-      // not seekable yet: it starts from the beginning
+    const before = prevFrame.current;
+    prevFrame.current = frame;
+    // Her talking mouth is laid over the loop she was in (and taken off it again): the loop goes on.
+    const goesOn = frame.loop && !v.paused && before?.src === src && (!!frame.mouth || !!before.mouth);
+    if (!goesOn) {
+      try {
+        v.currentTime = frame.from;
+      } catch {
+        // not seekable yet: it starts from the beginning
+      }
+      last.current = frame.from;
     }
-    last.current = frame.from;
     v.volume = sound && meta ? frame.volume * penGate(meta, frame.from) : 0;
     if (isLine(src)) {
       // The lips follow the voice (lib/voiceClock): started when it is heard, on its time, never ahead.
@@ -126,7 +138,7 @@ export function Mascot({
       const follow = () => {
         stop?.();
         const voice = voiceElement();
-        stop = voice ? followVoice(v, voice, () => cb.current.onLate?.(src)) : null;
+        stop = voice ? followVoice(v, voice, () => cb.current.onLate?.(src), (on) => cb.current.onHeld?.(src, on)) : null;
         if (!voice) void (v.play() as Promise<void> | undefined)?.catch(() => undefined);
       };
       follow();
@@ -149,7 +161,7 @@ export function Mascot({
     // stand still, or show nothing at all). The state is in the key on purpose: the same clip asked
     // again (a new look-up) starts again.
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the frame's own fields are the key
-  }, [frame.src, frame.state, frame.loop, frame.rate, frame.from, frame.volume, info, video, videos]);
+  }, [frame.src, frame.state, frame.loop, frame.rate, frame.from, frame.volume, frame.mouth, info, video, videos]);
 
   // Pause what is covered once the new clip has painted.
   useEffect(() => {
@@ -182,6 +194,9 @@ export function Mascot({
 
   // The still shows until a clip has painted; the clip painted last stays up while the next one loads.
   const still = !frame.src || painted === null || broken.includes(frame.src);
+  const mouth = frame.mouth ? MOUTHS[frame.mouth] : undefined;
+  const mouthSrc = frame.src;
+  const mouthBase = useCallback(() => video(mouthSrc), [video, mouthSrc]);
   return (
     <div ref={host} className={`sg-actor ${className}`} aria-hidden="true" data-mascot={frame.state} data-clip={still && frame.src && broken.includes(frame.src) ? "still" : (frame.clip ?? "still")}>
       {/* eslint-disable-next-line @next/next/no-img-element -- a bundled still, composited with the clips */}
@@ -196,6 +211,7 @@ export function Mascot({
           style={{ left: `${frame.detail.box[0] * 100}%`, top: `${frame.detail.box[1] * 100}%`, width: `${frame.detail.box[2] * 100}%`, height: `${frame.detail.box[3] * 100}%` }}
         />
       ) : null}
+      {mouth ? <MouthLayer track={mouth} base={mouthBase} on={!still && painted === frame.src} /> : null}
       {srcs.map((src) => (
         <video
           key={src}
