@@ -617,6 +617,8 @@ def render_env(cfg: Bootstrap, process: str, secrets: Mapping[str, str]) -> dict
             # The application's own log lines (why a sign-in step failed, ...) in var/log/api.log.
             "ONVIZIT_LOG_LEVELS": cfg.log_levels,
             "ONVIZIT_ADMIN_CLOCK_PROBE_FILE": str(cfg.run_dir / CLOCK_PROBE_FILE),
+            # The scheduled backups' folder: the panel's backup view and the check of `backup.copy_to`.
+            "ONVIZIT_BACKUP_DIR": str(cfg.prefix / "var" / "backups"),
             # Over plain HTTP a Secure cookie is never sent back, and the booth would lose its session.
             "ONVIZIT_COOKIE_SECURE": "true" if cfg.scheme == "https" else "false",
             "ONVIZIT_INFERENCE_URL": cfg.inference.url,

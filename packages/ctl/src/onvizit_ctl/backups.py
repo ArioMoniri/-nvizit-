@@ -13,6 +13,12 @@ and renamed, so a half-copied file never has a dump's name), then the oldest sch
 kept for the newest :data:`KEEP_PRE_UPGRADE`; anything else in the folder (a drill's dump, a file the
 operator put there) is never touched.
 
+Where the copy goes (owner decision 186): the admin panel's ``backup.copy_to`` (``runtime_settings``), read
+at the start of every round, so a change applies to the next round with no restart; while the panel has no
+value, ``[backup] copy_to`` of the bootstrap file; with neither, there is no copy and the dumps stay on this
+server (``kopya yok``). A folder set in the panel must exist when the round runs (an unmounted share is not
+filled on the system disk) and is never a URL or a user name.
+
 ``var/backups/last.json`` says how the last round went; ``onvizitctl health`` reads it (the ``backup``
 line). It holds times, sizes, counts and codes only, never an address or a path outside the folder.
 """
@@ -31,7 +37,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from onvizit_ctl import localdb
+from onvizit_ctl import config, localdb
 from onvizit_ctl.config import Bootstrap, ConfigError
 
 STATE_FILE = "last.json"
@@ -74,6 +80,79 @@ def _epoch(text: Any) -> float | None:
         return dt.datetime.strptime(text, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=dt.UTC).timestamp()
     except ValueError:
         return None
+
+
+#: The panel's key for the copy folder (services/api settings_registry, owner decision 186).
+COPY_KEY = "backup.copy_to"
+COPY_SQL = "SELECT value::text AS value FROM runtime_settings WHERE key = $1"
+#: Where the copy folder of a round came from.
+FROM_PANEL, FROM_FILE, NO_COPY = "settings", "file", "none"
+
+
+def panel_copy_to(cfg: Bootstrap, timeout: float = 10.0) -> str | None:
+    """``backup.copy_to`` as the admin panel stored it (``""``: no copy); None when the panel has no value
+    or the database cannot be asked (the bootstrap file's value then stands)."""
+    try:
+        import asyncio
+
+        import asyncpg  # type: ignore[import-untyped]
+    except ImportError:
+        return None
+    password = config.read_secrets(cfg).get("ONVIZIT_DATABASE_PASSWORD", "")
+
+    async def row() -> Any:
+        connection = await asyncpg.connect(dsn=cfg.dsn, password=password or None, timeout=timeout)
+        try:
+            return await connection.fetchrow(COPY_SQL, COPY_KEY, timeout=timeout)
+        finally:
+            await connection.close()
+
+    try:
+        found = asyncio.run(row())
+        value = json.loads(found["value"]) if found is not None else None
+    except (
+        OSError,
+        TimeoutError,
+        ValueError,
+        KeyError,
+        TypeError,
+        asyncpg.PostgresError,
+        asyncpg.InterfaceError,
+    ):
+        return None
+    return value if isinstance(value, str) else None
+
+
+def panel_folder(cfg: Bootstrap, text: str) -> Path | None:
+    """A panel value as a folder the copy may go to; None when it is not one (relative, a URL, a user
+    name, a step up, the backups folder or under it)."""
+    if (
+        not text.startswith("/")
+        or text.startswith("//")
+        or "://" in text
+        or "@" in text
+        or "\\" in text
+        or any(ord(c) < 32 for c in text)
+        or ".." in Path(text).parts
+    ):
+        return None
+    target, own = Path(text), folder(cfg)
+    if target == own or own in target.parents or target in own.parents:
+        return None
+    return target
+
+
+def copy_target(cfg: Bootstrap, panel: Callable[[Bootstrap], str | None]) -> tuple[Path | None, str]:
+    """(folder, where it came from) for this round: the panel's value, else the bootstrap file's, else no
+    copy. A panel value that is not a usable folder is (None, ``settings``): the round's copy failed."""
+    text = panel(cfg)
+    if text is not None:
+        if text == "":
+            return None, NO_COPY
+        return panel_folder(cfg, text), FROM_PANEL
+    if cfg.backup.copy_to is not None:
+        return cfg.backup.copy_to, FROM_FILE
+    return None, NO_COPY
 
 
 def due(cfg: Bootstrap, now: float) -> bool:
@@ -150,9 +229,11 @@ def take(
     now: Callable[[], float] = time.time,
     backup: Callable[[Bootstrap, Path], Path] | None = None,
     check: Callable[[Bootstrap, Path], int] | None = None,
+    panel: Callable[[Bootstrap], str | None] | None = None,
 ) -> dict[str, Any]:
     """One backup now, verified, copied and pruned; the state written to ``last.json`` is returned.
-    Never raises for a failed backup: the state says ``failed`` and why."""
+    Never raises for a failed backup: the state says ``failed`` and why. ``panel`` reads the admin panel's
+    copy folder (:func:`panel_copy_to`); it is read for every round."""
     backup, check = backup or localdb.backup, check or verify
     started = now()
     state = read_state(cfg) or {}
@@ -170,10 +251,15 @@ def take(
         _write_state(cfg, state)
         return state
     copied: str = "off"
-    if cfg.backup.copy_to is not None:
+    target, source = copy_target(cfg, panel or panel_copy_to)
+    if source == FROM_PANEL and target is None:
+        copied = "failed:not_a_folder"
+    elif source == FROM_PANEL and target is not None and not target.is_dir():
+        copied = "failed:not_a_folder"  # an unmounted share: never filled on the system disk
+    elif target is not None:
         try:
-            _copy(dest, cfg.backup.copy_to)
-            prune(cfg.backup.copy_to, cfg.backup.keep)
+            _copy(dest, target)
+            prune(target, cfg.backup.keep)
             copied = "ok"
         except OSError as exc:
             copied = f"failed:{type(exc).__name__}"
@@ -189,6 +275,8 @@ def take(
         "seconds": round(now() - started, 1),
         "kept": kept,
         "copied": copied,
+        # Where the copy folder came from (settings, file, none); never the folder itself.
+        "copy_source": source,
     }
     _write_state(cfg, state)
     return state

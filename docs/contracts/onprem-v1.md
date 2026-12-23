@@ -1331,6 +1331,7 @@ and the database connection are needed before the table can be read.
 | `booth.done_reset_s` | integer | 10–600 | `45` | Settings › Limits | live |
 | `readback.lean_confirm` | boolean | true or false | `false` | Settings › Features | live |
 | `options.icons` | boolean | true or false | `true` | Settings › Features | live |
+| `backup.copy_to` | string | absolute folder on this server (another disk or a mounted share), existing, ≤ 512 chars, never a URL or a user name; empty = no copy off this server | `""` | Settings › Backups | live |
 
 Rules that span keys: `voice.rate_min` ≤ `voice.rate_default` ≤ `voice.rate_max`; `model.background_reserve` is
 below `model.max_parallel`; `icd.quorum` is not above `icd.seats`; the two access ports differ;
