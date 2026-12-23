@@ -72,7 +72,10 @@ class PodInference(InferenceDouble):
             if self.texts == "slow":
                 import asyncio
 
-                await asyncio.sleep(self.text_delay_s)
+                # ``text_delay_s`` seconds, or until a test sets it back to 0 (the model done thinking).
+                started = asyncio.get_running_loop().time()
+                while self.text_delay_s and asyncio.get_running_loop().time() - started < self.text_delay_s:
+                    await asyncio.sleep(0.05)
             kind = path.rsplit("/", 1)[1]
             sheet = {"facts": body["facts"], "templates": body["templates"]}
             out = local_template(kind, sheet, body["identifiers"])
