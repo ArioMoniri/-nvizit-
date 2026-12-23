@@ -24,7 +24,7 @@ section 5.4.
 
 On the pod the api connects with that same login (owner decision 67: the database is handed over empty and
 the pod's one login creates and owns everything). So today there is no separate runtime role without
-DELETE. What stops the api from removing a real row is the trigger, which a test runs as the owning
+DELETE. What stops the api from removing a real row is the trigger together with the row's `is_test` mark, which is set in the INSERT that makes the row and never changes (migration 0035a refuses any UPDATE of it); a one-time token would add nothing, since the same login could write it. The trigger is tested as the owning
 application role (`tests/test_migrations.py`, `tests/test_test_data.py`). The api code never sets
 `onvizit.purge_test_data`; only `onvizit_api.test_data` does.
 

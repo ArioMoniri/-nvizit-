@@ -19,6 +19,7 @@ from onvizit_devtools.identities import IdentityGenerator
 from sqlalchemy import delete, text
 
 from onvizit_api import checkpoints, cli, consent, eventstore, test_data
+from onvizit_api import models as store_models
 from onvizit_api import previsit_store as store
 from onvizit_api.canonical import utcnow
 from onvizit_api.db import make_engine, make_sessionmaker
@@ -234,6 +235,7 @@ GUARDED = (
     "pii_vault_append_only",
     "previsit_revision_append_only",
     "previsit_record_purge_guard",
+    "previsit_record_is_test_fixed",
 )
 STATE = (
     "SELECT tgname, tgenabled::text AS tgenabled FROM pg_trigger WHERE tgname = ANY($1::text[]) ORDER BY 1"
@@ -340,3 +342,42 @@ def test_only_the_purge_module_sets_the_purge_setting_and_only_the_admin_tool_im
         or "from onvizit_api.test_data" in p.read_text(encoding="utf-8")
     }
     assert importers == {"cli.py"}
+
+
+async def test_is_test_is_fixed_when_the_row_is_made_and_a_purge_after_a_refused_flip_deletes_nothing_real(
+    sm, raw_dsn
+) -> None:
+    """Migration 0035a: the api's login could set the purge setting (owner decision 67: one login), so a
+    row's mark is what keeps it out of a purge, and the mark never changes."""
+    real, real_session = await _visit(sm, test=False)
+    test_row, _ = await _visit(sm, test=True, label="kabul-1")
+    conn = await asyncpg.connect(raw_dsn)
+    try:
+        for setting in ("off", "on"):
+            for row, value in ((real, True), (test_row, False)):
+                async with conn.transaction():
+                    await conn.execute("SELECT set_config('onvizit.purge_test_data', $1, true)", setting)
+                    with pytest.raises(asyncpg.exceptions.InsufficientPrivilegeError, match="is_test"):
+                        await conn.execute(
+                            "UPDATE previsit_record SET is_test = $1 WHERE id = $2", value, row
+                        )
+        # Other columns still change as before; the mark stays.
+        await conn.execute("UPDATE previsit_record SET doctor = 'Dr. Deneme' WHERE id = $1", real)
+    finally:
+        await conn.close()
+    marks = await _fetch(raw_dsn, "SELECT id, is_test FROM previsit_record ORDER BY is_test")
+    assert [(r["id"], r["is_test"]) for r in marks] == [(real, False), (test_row, True)]
+    # A test session cannot take a real row, nor a real session a test row.
+    async with sm() as db, db.begin():
+        appointment = (await db.get(store_models.PrevisitRecord, real)).appointment_id
+        tc = (await db.get(store_models.PrevisitRecord, real)).tc
+    with pytest.raises(store.PrevisitTestMismatch):
+        async with sm() as db, db.begin():
+            await store.create_or_bind(
+                db, tc=tc, appointment_id=appointment, visit_date=DAY, session_id=uuid.uuid4(), test=True,
+                takeover=True,
+            )  # fmt: skip
+    async with sm() as db, db.begin():
+        assert (await test_data.purge(db, actor="op")).records == 1
+    assert [r["id"] for r in await _fetch(raw_dsn, "SELECT id FROM previsit_record")] == [real]
+    assert len(await _fetch(raw_dsn, "SELECT 1 FROM events WHERE session_id = $1", real_session)) == 2

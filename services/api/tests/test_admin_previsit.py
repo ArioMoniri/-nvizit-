@@ -48,7 +48,15 @@ def _content(*, red_rules: tuple[str, ...] = (), icd: dict[str, Any] | None = No
 
 
 async def _row(
-    app, case: SyntheticCase, appointment: int = 0, *, day: dt.date = DAY, write: bool = True, **content: Any
+    app,
+    case: SyntheticCase,
+    appointment: int = 0,
+    *,
+    day: dt.date = DAY,
+    write: bool = True,
+    test: bool = False,
+    department_code: str | None = None,
+    **content: Any,
 ) -> uuid.UUID:
     """What the booth does: bind the row for an appointment and, with ``write``, store one revision."""
     sm = app.state.services.sessionmaker
@@ -65,8 +73,9 @@ async def _row(
                 "patient": {"first_name": case.person.first_name, "last_name": case.person.last_name}
             },
             department=appt.department_name,
-            department_code=appt.department_code,
+            department_code=department_code or appt.department_code,
             doctor=appt.doctor_name,
+            test=test,
         )
         await eventstore.append(
             db, session_id, "session_started", {"language": "tr", **store.start_event_payload(binding)}
@@ -287,17 +296,14 @@ async def test_list_filters_and_pages(pod):
         assert await ids(department="yok-boyle-bolum") == []
         page = await v.get("/admin/v1/previsit", params={"limit": 2, "offset": 2})
         assert (page.json()["total"], len(page.json()["items"])) == (3, 1)
-        # Owner decision 99: an acceptance test patient's row is listed and counted only on its own.
-        async with app.state.services.sessionmaker() as db, db.begin():
-            row = await db.get(PrevisitRecord, old)
-            row.is_test = True
-        assert str(old) not in await ids() and await ids(test="true") == [str(old)]
+        # Owner decision 99: an acceptance test patient's row is listed and counted only on its own. (Its
+        # ``is_test`` is set when it is created and never changes: migration 0035a.)
+        test_row = await _row(app, _case(20), 0, write=False, test=True, department_code="yalniz_test")
+        assert str(test_row) not in await ids() and await ids(test="true") == [str(test_row)]
         r = await v.get("/admin/v1/previsit", params={"test": "true"})
         assert r.json()["total"] == 1 and r.json()["items"][0]["test"] is True
         row_codes = {d["code"] for d in (await v.get("/admin/v1/previsit")).json()["departments"]}
-        assert other.appointments[0].department_code not in row_codes
-        async with app.state.services.sessionmaker() as db, db.begin():
-            (await db.get(PrevisitRecord, old)).is_test = False
+        assert "yalniz_test" not in row_codes
         bad_filters = (
             {"red": "evet"},
             {"status": "done"},
