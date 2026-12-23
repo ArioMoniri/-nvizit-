@@ -9,6 +9,7 @@ from onvizit_inference import prompts
 from onvizit_inference.config import Settings, load_settings
 from onvizit_inference.gpu.profiles import (
     PROFILES,
+    CheckpointNotConfiguredError,
     TemplateError,
     render_template,
     render_user_data,
@@ -88,8 +89,19 @@ def test_state_store_roundtrip(tmp_path):
 
 def test_user_data_rendering():
     template = Settings().user_data_template_path
+    checkpoints = {
+        "int4": "test-org/test-model-int4@" + "a" * 40,
+        "fp8": "test-org/test-model-fp8@" + "b" * 40,
+    }
     for itype in PROFILES:
-        out = render_user_data(template, instance_type=itype, api_key="a" * 32, filesystem="onvizit-models")
+        out = render_user_data(
+            template,
+            instance_type=itype,
+            api_key="a" * 32,
+            filesystem="onvizit-models",
+            checkpoints=checkpoints,
+        )
+        assert f"--model test-org/test-model-{PROFILES[itype].weights}" in out
         assert "{{" not in out and out.startswith("#cloud-config")
         assert f"--max-model-len {PROFILES[itype].max_model_len}" in out
         assert "/lambda/nfs/onvizit-models" in out
@@ -97,10 +109,34 @@ def test_user_data_rendering():
         assert "disable_http_challenge" in out
         yaml.safe_load(out)
     with pytest.raises(TemplateError):
-        render_user_data(template, instance_type="gpu_1x_a10", api_key="short", filesystem="fs")
+        render_user_data(
+            template, instance_type="gpu_1x_a10", api_key="short", filesystem="fs", checkpoints=checkpoints
+        )
+    # No built-in checkpoint: a missing, unpinned or malformed entry fails closed.
+    for bad in ({}, {"int4": "test-org/test-model"}, {"int4": "not a checkpoint@" + "a" * 40}):
+        with pytest.raises(CheckpointNotConfiguredError, match="ONVIZIT_GPU_CHECKPOINTS"):
+            render_user_data(
+                template, instance_type="gpu_1x_a10", api_key="a" * 32, filesystem="fs", checkpoints=bad
+            )
+    with pytest.raises(TemplateError):
+        render_user_data(
+            template,
+            instance_type="gpu_1x_a10",
+            api_key="a" * 32,
+            filesystem="fs",
+            checkpoints=checkpoints,
+            served_model="x; rm -rf /",
+        )
     with pytest.raises(TemplateError):
         render_template("{{A}} {{B}}", {"A": "1"})
     assert tls_host_for_ip("1.2.3.4") == "1-2-3-4.sslip.io"
+
+
+def test_gpu_checkpoints_come_from_the_environment(monkeypatch):
+    monkeypatch.delenv("ONVIZIT_GPU_CHECKPOINTS", raising=False)
+    assert load_settings().gpu_checkpoints == {}  # no built-in checkpoint
+    monkeypatch.setenv("ONVIZIT_GPU_CHECKPOINTS", "int4=test-org/test-model@" + "c" * 40)
+    assert load_settings().gpu_checkpoints == {"int4": "test-org/test-model@" + "c" * 40}
 
 
 def test_load_tts_voice_settings_from_env(monkeypatch):

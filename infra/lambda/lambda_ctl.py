@@ -4,7 +4,9 @@ does all of this automatically; this CLI is for the lead/operator and for break-
 
 Uses only the standard library plus the user-data renderer from services/inference.
 Auth: HTTP basic with $LAMBDA_API_KEY as the username. Base: $LAMBDA_BASE_URL or
-https://cloud.lambdalabs.com. Nothing that costs money runs without --yes.
+https://cloud.lambdalabs.com. Nothing that costs money runs without --yes. The checkpoints come from
+$ONVIZIT_GPU_CHECKPOINTS (``int4=<org>/<repo>@<revision>,fp8=…``) and the served name from
+$ONVIZIT_LLM_MODEL (else a neutral name); there is no built-in model name.
 
     lambda_ctl.py types                       # prices and regions with capacity
     lambda_ctl.py list                        # our instances (name prefix onvizit-llm)
@@ -30,13 +32,35 @@ from typing import Any
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[1] / "services" / "inference" / "src"))
 
-from onvizit_inference.gpu.profiles import PROFILES, render_user_data  # noqa: E402
+from onvizit_inference.gpu.profiles import (  # noqa: E402
+    LOGICAL_MODEL,
+    PROFILES,
+    CheckpointNotConfiguredError,
+    parse_checkpoint_map,
+    render_user_data,
+)
 
 PREFIX = os.environ.get("ONVIZIT_GPU_NAME_PREFIX", "onvizit-llm")
 FS_NAME = os.environ.get("ONVIZIT_GPU_FILESYSTEM_NAME", "onvizit-models")
 RULESET = os.environ.get("ONVIZIT_GPU_FIREWALL_RULESET_NAME", "onvizit-llm-https")
 SSH_KEY = os.environ.get("ONVIZIT_GPU_SSH_KEY_NAME", "onvizit-llm")
 TEMPLATE = HERE / "cloud-init.yaml.tmpl"
+CHECKPOINTS = parse_checkpoint_map(os.environ.get("ONVIZIT_GPU_CHECKPOINTS", ""))
+SERVED_MODEL = os.environ.get("ONVIZIT_LLM_MODEL", "") or LOGICAL_MODEL
+
+
+def user_data(instance_type: str, api_key: str, filesystem: str) -> str:
+    try:
+        return render_user_data(
+            TEMPLATE,
+            instance_type=instance_type,
+            api_key=api_key,
+            filesystem=filesystem,
+            checkpoints=CHECKPOINTS,
+            served_model=SERVED_MODEL,
+        )
+    except CheckpointNotConfiguredError as exc:
+        raise SystemExit(str(exc)) from exc
 
 
 class Api:
@@ -116,7 +140,7 @@ def main(argv: list[str] | None = None) -> int:
     args = p.parse_args(argv)
 
     if args.cmd == "user-data":
-        text = render_user_data(TEMPLATE, instance_type=args.type, api_key="R" * 32, filesystem=args.fs)
+        text = user_data(args.type, "R" * 32, args.fs)
         print(text.replace("R" * 32, "<generated-at-launch>"))
         return 0
 
@@ -153,8 +177,9 @@ def main(argv: list[str] | None = None) -> int:
         fs = args.fs or (FS_NAME if args.region == "us-east-1" else f"{FS_NAME}-{args.region}")
         if not args.yes:
             raise SystemExit(f"would launch {args.type} in {args.region} with filesystem {fs}; add --yes")
-        ruleset = ensure(api, args.region, fs)
         api_key = os.environ.get("ONVIZIT_GPU_VLLM_API_KEY") or secrets.token_urlsafe(32)
+        rendered = user_data(args.type, api_key, fs)  # fails closed before anything is created
+        ruleset = ensure(api, args.region, fs)
         name = f"{PREFIX}-{datetime.now(UTC).strftime('%Y%m%d%H%M%S')}"
         data = api.call(
             "POST",
@@ -167,9 +192,7 @@ def main(argv: list[str] | None = None) -> int:
                 "name": name,
                 "tags": [{"key": "onvizit", "value": "llm"}],
                 "firewall_rulesets": [{"id": ruleset}],
-                "user_data": render_user_data(
-                    TEMPLATE, instance_type=args.type, api_key=api_key, filesystem=fs
-                ),
+                "user_data": rendered,
             },
         )
         print(json.dumps({"instance_ids": data["instance_ids"], "name": name}))

@@ -156,6 +156,9 @@ services:
       ONVIZIT_CLIP_FS_ROOT: /var/lib/onvizit/clips
       ONVIZIT_GPU_STATE_PATH: /var/lib/onvizit/state/gpu-state.json
       ONVIZIT_GPU_SCHEDULE_HOLD: ${ONVIZIT_GPU_SCHEDULE_HOLD:-true}
+      # What the managed GPU loads, per weight format: int4=<org>/<repo>@<revision>,fp8=… (no built-in
+      # checkpoint; empty = the GPU is never launched).
+      ONVIZIT_GPU_CHECKPOINTS: ${ONVIZIT_GPU_CHECKPOINTS:-}
       # Fixed synthetic voice for research audio anonymisation (empty = the TTS voice).
       ONVIZIT_RESEARCH_VOICE_ID: ${ONVIZIT_RESEARCH_VOICE_ID:-SAz9YHcvj6GT2YYXdXww}
       # Provider keys rotated from the ops panel are re-read from OpenBao (short cache, no redeploy);

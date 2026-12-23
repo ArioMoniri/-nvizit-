@@ -59,6 +59,14 @@ def test_gpu_endpoints_roles_and_flow(make_client, router):
     assert term.status_code == 202 and term.json()["state"] == "draining"
 
 
+def test_gpu_warm_fails_closed_without_a_configured_checkpoint(make_client, router):
+    router.get(f"{LAMBDA}/instances").mock(return_value=httpx.Response(200, json={"data": []}))
+    c = make_client(lambda_api_key="lk", gpu_checkpoints={})
+    warm = c.post("/internal/gpu/warm", headers=AUTH)
+    assert warm.status_code == 409 and warm.json()["error"]["code"] == "checkpoint_not_configured"
+    assert c.get("/internal/gpu/status", headers=AUTH).json()["state"] == "cold"
+
+
 def test_no_internal_token_configured_refuses_everything(make_client):
     c = make_client(internal_tokens={})
     assert c.post("/internal/gpu/activity", json={"active_sessions": 1}, headers=AUTH).status_code == 401

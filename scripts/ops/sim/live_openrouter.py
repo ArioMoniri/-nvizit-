@@ -1095,6 +1095,9 @@ def main(argv: list[str] | None = None) -> int:
         cfg["stack"]["database"] += f"_{args.port_offset}"
     if args.min_latency_ms is not None:
         cfg["model"]["min_latency_ms"] = args.min_latency_ms
+    cfg["model"]["name"] = os.environ.get("ONVIZIT_SIM_MODEL_NAME", "") or cfg["model"].get("name", "")
+    if not cfg["model"]["name"]:
+        raise SystemExit("set ONVIZIT_SIM_MODEL_NAME to the model name to call (there is no built-in name)")
     tag = cfg["run"]["round"] + ("-baseline" if args.baseline else "-live") + f"-{args.profile}"
     out = Path(args.out or HERE / "out" / tag)
     (out / "visits").mkdir(parents=True, exist_ok=True)

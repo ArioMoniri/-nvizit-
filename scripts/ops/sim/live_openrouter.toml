@@ -1,10 +1,10 @@
 # Live-model sim harness (r31): configuration. No key belongs here: the session's network proxy adds the
 # credential for the upstream host, so `api_key` is a dummy in the format the upstream expects.
-# The model id lives here only (harness config), never in product code.
+# No model name is written here (the repository is public): set ONVIZIT_SIM_MODEL_NAME for the run.
 
 [model]
 upstream = "https://openrouter.ai/api/v1"     # an OpenAI-compatible chat_completions endpoint
-name = "qwen/qwen3-30b-a3b-instruct-2507"     # closest served match to the hospital's text-only Qwen
+name = ""                                     # from ONVIZIT_SIM_MODEL_NAME at run time
 api_key = "sk-or-dummy"                       # dummy: replaced by the proxy, never a real key
 json_mode = "json_schema"                     # what the pod's vLLM takes: json_schema strict
 max_parallel = 2                              # the hospital endpoint serves 2 requests at once

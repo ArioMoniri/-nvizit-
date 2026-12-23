@@ -316,6 +316,10 @@ class Settings:
     gpu_tick_s: float = 10.0
     gpu_user_data_template: str = ""
     gpu_vllm_api_key: str = ""
+    # ONVIZIT_GPU_CHECKPOINTS: what vLLM loads per weight format (gpu/profiles.py), e.g.
+    # ``int4=<org>/<repo>@<revision>,fp8=<org>/<repo>@<revision>``. No built-in checkpoint: a weight
+    # format without an entry is never launched (fail closed).
+    gpu_checkpoints: dict[str, str] = field(default_factory=dict)
     # Lane limits
     rank_default_deadline_ms: int = 800
     # Background rank plan (POST /internal/rank/plan): its own generous deadline, never the ranker's.
@@ -533,6 +537,7 @@ def load_settings() -> Settings:
         gpu_tick_s=_env_float("ONVIZIT_GPU_TICK_S", 10.0),
         gpu_user_data_template=_env("ONVIZIT_GPU_USER_DATA_TEMPLATE"),
         gpu_vllm_api_key=_env("ONVIZIT_GPU_VLLM_API_KEY"),
+        gpu_checkpoints=_env_map("ONVIZIT_GPU_CHECKPOINTS"),
         rank_default_deadline_ms=_env_int("ONVIZIT_RANK_DEADLINE_MS", 800),
         rank_plan_deadline_ms=_env_int("ONVIZIT_RANK_PLAN_DEADLINE_MS", 15000),
         plan_max_additions=_env_int("ONVIZIT_PLAN_MAX_ADDITIONS", 5),

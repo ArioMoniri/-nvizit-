@@ -19,6 +19,11 @@ BASE = "https://cloud.lambdalabs.com/api/v1"
 IP = "203.0.113.7"
 HOST = "203-0-113-7.sslip.io"
 KEY = "k" * 43
+# Fake identifiers only (the repository is public: no model name is written in it).
+INT4_REV = "0123456789abcdef0123456789abcdef01234567"
+FP8_REV = "fedcba9876543210fedcba9876543210fedcba98"
+CHECKPOINTS = {"int4": f"test-org/test-model-int4@{INT4_REV}", "fp8": f"test-org/test-model-fp8@{FP8_REV}"}
+SERVED = "test-model"
 
 
 class Clock:
@@ -147,6 +152,8 @@ def lam():
 
 def make_controller(tmp_path: Path, router, **overrides) -> tuple[GpuController, Clock, list[float]]:
     overrides.setdefault("gpu_regions", ("us-east-1",))
+    overrides.setdefault("gpu_checkpoints", CHECKPOINTS)
+    overrides.setdefault("llm_model", SERVED)
     settings = Settings(lambda_api_key="lambda-key", gpu_state_path=str(tmp_path / "state.json"), **overrides)
     policy = EgressPolicy.from_settings(settings)
     metrics = Metrics()
@@ -172,7 +179,7 @@ def make_controller(tmp_path: Path, router, **overrides) -> tuple[GpuController,
     return ctl, clock, sleeps
 
 
-def ready_models(router, status=200, models=(LOGICAL_MODEL,)):
+def ready_models(router, status=200, models=(SERVED,)):
     router.get(f"https://{HOST}/v1/models").mock(
         return_value=httpx.Response(status, json={"data": [{"id": m} for m in models]})
     )
@@ -222,7 +229,10 @@ async def test_full_lifecycle_launch_ready_idle_terminate(tmp_path, lam):
     await ctl.tick()
     assert ctl.state.state == "ready"
     assert ctl.endpoint() == (f"https://{HOST}/v1", KEY)
-    assert ctl.model_version().startswith("cyankiwi/Qwen3-30B-A3B-Instruct-2507-AWQ-4bit@")
+    assert ctl.model_version() == f"test-org/test-model-int4@{INT4_REV[:12]}"
+    assert "--model test-org/test-model-int4" in body["user_data"]
+    assert f"--revision {INT4_REV}" in body["user_data"]
+    assert f"--served-model-name {SERVED}" in body["user_data"]
     st = ctl.status()
     assert st["instance_type"] == "gpu_1x_a10" and st["hourly_cents"] == 86
     assert st["idle_terminate_at"] is not None
@@ -671,3 +681,44 @@ async def test_r23_status_reports_the_observed_cold_start_while_cold(tmp_path, l
     await ctl.tick()
     again = ctl.status()
     assert again["state"] in {"cold", "draining"} and again["cold_start_s"] == learned != 500
+
+
+async def test_no_checkpoint_configured_fails_closed(tmp_path, lam):
+    """No model name in the source: without ONVIZIT_GPU_CHECKPOINTS nothing is launched, with a clear
+    error, by a warm, by the schedule and from a persisted launching state."""
+    d, router = lam
+    ctl, clock, _ = make_controller(tmp_path, router, gpu_checkpoints={})
+    with pytest.raises(GpuUnavailableError, match="checkpoint_not_configured"):
+        await ctl.warm()
+    assert ctl.status()["state"] == "cold" and ctl.status()["last_error"] == "checkpoint_not_configured"
+    ctl.state.state = "launching"
+    await ctl.tick()
+    assert ctl.state.state == "cold" and d.launch_bodies == []
+    sched, _, _ = make_controller(tmp_path, router, gpu_checkpoints={}, gpu_schedule="mon-fri 08:00-17:30")
+    await sched.tick()
+    assert sched.state.state == "cold" and d.launch_bodies == []
+
+
+async def test_only_types_with_a_configured_checkpoint_launch(tmp_path, lam):
+    """Only the fp8 checkpoint configured: the 4-bit types are skipped, the Hopper type launches."""
+    d, router = lam
+    d.capacity = {"gpu_1x_a10": ["us-east-1"], "gpu_1x_h100_pcie": ["us-east-1"]}
+    ctl, clock, _ = make_controller(
+        tmp_path,
+        router,
+        gpu_checkpoints={"fp8": CHECKPOINTS["fp8"]},
+        gpu_instance_types=("gpu_1x_a10", "gpu_1x_h100_pcie"),
+    )
+    await ctl.warm()
+    await ctl.tick()
+    assert [b["instance_type_name"] for b in d.launch_bodies] == ["gpu_1x_h100_pcie"]
+    assert ctl.state.model_version == f"test-org/test-model-fp8@{FP8_REV[:12]}"
+
+
+async def test_served_name_defaults_to_the_neutral_logical_name(tmp_path, lam):
+    d, router = lam
+    ctl, clock, _ = make_controller(tmp_path, router, llm_model="")
+    assert ctl.served_model == LOGICAL_MODEL == "designated-model"
+    await ctl.warm()
+    await ctl.tick()
+    assert f"--served-model-name {LOGICAL_MODEL}" in d.launch_bodies[0]["user_data"]

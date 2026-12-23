@@ -49,6 +49,11 @@ def load_fixture(name: str) -> Any:
 
 #: The stand-in model name of these tests (never a real model's).
 TEST_MODEL = "test-model-a"
+#: Stand-in checkpoints of the managed GPU (ONVIZIT_GPU_CHECKPOINTS; never a real checkpoint).
+TEST_CHECKPOINTS = {
+    "int4": "test-org/test-model-int4@" + "0" * 40,
+    "fp8": "test-org/test-model-fp8@" + "1" * 40,
+}
 
 
 @pytest.fixture
@@ -64,6 +69,7 @@ def settings(tmp_path: Path) -> Settings:
         clip_store="fs",
         clip_fs_root=str(tmp_path / "clips"),
         gpu_state_path=str(tmp_path / "gpu-state.json"),
+        gpu_checkpoints=TEST_CHECKPOINTS,
         registry_ttl_s=60.0,
         # The plain text-to-speech route the provider mocks answer; test_voice_alignment_clips.py turns the
         # letter timing (``/with-timestamps``) on.

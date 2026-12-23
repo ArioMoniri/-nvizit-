@@ -25,7 +25,14 @@ import httpx
 from onvizit_inference.config import Settings
 from onvizit_inference.egress import EgressPolicy
 from onvizit_inference.gpu.lambda_api import Instance, LambdaApiError, LambdaCloud
-from onvizit_inference.gpu.profiles import LOGICAL_MODEL, PROFILES, render_user_data, tls_host_for_ip
+from onvizit_inference.gpu.profiles import (
+    LOGICAL_MODEL,
+    PROFILES,
+    checkpoint_for,
+    has_checkpoint,
+    render_user_data,
+    tls_host_for_ip,
+)
 from onvizit_inference.gpu.schedule import ScheduleError, Window, in_window, parse_schedule
 from onvizit_inference.gpu.state import StateStore
 from onvizit_inference.metrics import Metrics
@@ -131,6 +138,19 @@ class GpuController:
     def model_version(self) -> str | None:
         return self.state.model_version
 
+    @property
+    def served_model(self) -> str:
+        """The name vLLM serves: ONVIZIT_LLM_MODEL when set, else the neutral logical name."""
+        return self.settings.llm_model or LOGICAL_MODEL
+
+    def launchable_types(self) -> list[str]:
+        """Configured instance types with a profile and a configured checkpoint (no checkpoint: never)."""
+        return [
+            t
+            for t in self.settings.gpu_instance_types
+            if t in PROFILES and has_checkpoint(t, self.settings.gpu_checkpoints)
+        ]
+
     def touch(self) -> None:
         """Record LLM traffic (keeps the instance from idling out)."""
         self.state.last_used_at = _iso(self.clock())
@@ -191,6 +211,14 @@ class GpuController:
         async with self._lock:
             self._roll_day(self.clock())
             if self.state.state == "cold":
+                if not self.launchable_types():
+                    self.state.last_error = "checkpoint_not_configured"
+                    self.store.save(self.state)
+                    log.error(
+                        "gpu warm refused: ONVIZIT_GPU_CHECKPOINTS has no checkpoint for any configured"
+                        " instance type (<format>=<org>/<repo>@<revision>)"
+                    )
+                    raise GpuUnavailableError("checkpoint_not_configured")
                 if self._cap_reached():
                     raise GpuUnavailableError("daily_runtime_cap_reached")
                 if self._cost_cap_reached():
@@ -328,6 +356,9 @@ class GpuController:
     async def _tick_cold(self, now: datetime) -> None:
         if not self.windows or self._cap_reached() or self._cost_cap_reached():
             return
+        if not self.launchable_types():
+            self.state.last_error = "checkpoint_not_configured"
+            return
         local = now.astimezone(self.tz)
         lead = timedelta(minutes=self.settings.gpu_prewarm_lead_minutes)
         today = local.date().isoformat()
@@ -340,6 +371,9 @@ class GpuController:
     async def _tick_launching(self, now: datetime) -> None:
         assert self.cloud is not None
         if self.state.instance_id is None:
+            if not self.launchable_types():
+                self._reset_cold("checkpoint_not_configured")
+                return
             requested = _parse(self.state.launch_requested_at) or now
             try:
                 await self._launch(now)
@@ -421,10 +455,11 @@ class GpuController:
                 await self.cloud.terminate(inst)
         offers = await self.cloud.offers()
         attempted = False
-        for itype in self.settings.gpu_instance_types:
+        for itype in self.launchable_types():
             offer = offers.get(itype)
-            if itype not in PROFILES or offer is None:
+            if offer is None:
                 continue
+            checkpoint = checkpoint_for(itype, self.settings.gpu_checkpoints)
             preferred = self.settings.gpu_regions or offer.regions
             for region in [r for r in preferred if r in offer.regions]:
                 if attempted:
@@ -441,7 +476,8 @@ class GpuController:
                     instance_type=itype,
                     api_key=api_key,
                     filesystem=fs,
-                    served_model=LOGICAL_MODEL,
+                    checkpoints=self.settings.gpu_checkpoints,
+                    served_model=self.served_model,
                 )
                 name = f"{self.settings.gpu_name_prefix}-{now.strftime('%Y%m%d%H%M%S')}"
                 try:
@@ -464,7 +500,7 @@ class GpuController:
                 s.instance_id, s.instance_name, s.instance_type, s.region = instance_id, name, itype, region
                 s.hourly_cents = offer.price_cents_per_hour
                 s.api_key = api_key
-                s.model_version = PROFILES[itype].model_version
+                s.model_version = checkpoint.model_version
                 s.launched_at = _iso(now)
                 s.last_tick_at = _iso(now)
                 s.last_error = None
@@ -489,7 +525,7 @@ class GpuController:
             ids = {m.get("id") for m in resp.json().get("data", [])}
         except ValueError:
             return False
-        return LOGICAL_MODEL in ids
+        return self.served_model in ids
 
     async def _begin_drain(self, reason: str) -> None:
         if self.state.state == "cold":
