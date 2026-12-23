@@ -63,6 +63,14 @@
     justify-self: start;
     margin: 0;
     margin-inline-start: calc(var(--colx) - var(--col) / 2);
+    /* Its place is the grid's here: it never glides in from where the verification page had it (it would
+       cross the screen's edge on the way). Its shape still morphs. */
+    transition:
+      width var(--d-morph) var(--sp-soft),
+      height var(--d-morph) var(--sp-soft),
+      border-radius var(--d-morph) var(--sp-soft),
+      transform var(--d-morph) var(--e-emph),
+      opacity var(--d-quick) linear;
   }
   .stg[data-stage="pip"][data-m="onb"] .sg-content {
     margin-top: var(--tc-gap);
@@ -205,22 +213,22 @@ html[data-motion="reduce"] .stg[data-m="onb"] .sg-tc i.is-f {
   }
 }
 
-/* ---------- The lookup's answer: directly under the slots, in a line kept for it ---------- */
-/* Two lines are kept for it (every signed answer fits in two), so nothing moves when it comes. */
+/* ---------- The lookup in progress: directly under the slots, in a line kept for it ---------- */
 .sg-tcnote-slot {
-  min-height: calc(1.125rem * 1.25 * 2);
+  min-height: calc(1.0625rem * 1.3);
   margin-top: clamp(6px, 1vh, 16px);
 }
-.sg-tcnote {
+.sg-tcnote-slot > .sg-tcwait {
   margin: 0;
-  font-size: 1.125rem;
-  font-weight: 600;
-  line-height: 1.25;
-  color: var(--ink);
-  text-wrap: pretty;
+  max-inline-size: none;
 }
-.sg-tcnote[role="alert"] {
-  color: #a3243d;
+
+/* ---------- A refusal takes the tray (TcNotice, decision 168): the state card is the column's width ---------- */
+.stg[data-m="onb"] .sg-dock[data-d="notice"] {
+  --dw: var(--col);
+}
+.stg[data-m="onb"] .sg-dock[data-d="notice"] > .sg-in {
+  width: var(--col);
 }
 
 /* ---------- The two marks on one line; at the column's edges on a wide portrait screen ---------- */

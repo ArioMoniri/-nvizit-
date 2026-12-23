@@ -12,9 +12,14 @@ import { usePrefersReducedMotion } from "@onvizit/ui";
 export function TcSlots({ digits, length, label, shake }: { digits: string; length: number; label: string; shake: number }) {
   const row = useRef<HTMLDivElement>(null);
   const reduced = usePrefersReducedMotion();
+  // Only a new refusal shakes (not the row coming back with an older count, e.g. after the session start sent
+  // the patient back to the number).
+  const seen = useRef(shake);
   useEffect(() => {
     const el = row.current;
-    if (!shake || reduced || !el || typeof el.animate !== "function") return;
+    const fresh = shake !== seen.current;
+    seen.current = shake;
+    if (!fresh || !shake || reduced || !el || typeof el.animate !== "function") return;
     const a = el.animate(
       [
         { transform: "translateX(0)" },

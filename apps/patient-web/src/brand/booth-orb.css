@@ -237,7 +237,8 @@
 .ob-fill__wave {
   left: 0;
   top: -7.7%;
-  width: 200%;
+  /* four glass-widths of four tiles: half of it (two tiles) is the seamless loop; no wider than it needs */
+  width: 133.333%;
   height: 19.2%;
   background-repeat: repeat-x;
   background-size: 25% 100%;

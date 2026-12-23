@@ -142,9 +142,9 @@ for (const size of SIZES) {
     const keypad = page.locator('.sg-dock[data-d="keypad"]');
     for (const d of "10000000146") await keypad.getByRole("button", { name: d, exact: true }).click();
     await keypad.locator(".sg-key--pri").click();
-    // The line stands under the number in the words (.sg-note) or, with kit hotfix 3b, in the tray above
-    // the keys (.sg-tcnote): the whole brand spot is clear of both places and of the line itself.
-    const line = page.locator(".sg-tcnote, .sg-note[role='alert']");
+    // A refusal takes the tray (the state card, decision 168): the whole brand spot is clear of it and of
+    // the words.
+    const line = page.locator(".sg-tcerr");
     await expect(line).toBeAttached({ timeout: 15_000 });
     const after = await boxes(page, manifest.characters.host);
     const spot = after.brand!;

@@ -1,11 +1,12 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { OrbHalo } from "@onvizit/ui/brand";
 import { OrbIntro } from "@/brand/OrbIntro";
 import { OrbTcFill } from "@/brand/OrbTcFill";
 import { OrbWipe } from "@/brand/OrbWipe";
 import { useI18n } from "@/i18n/context";
 import { api, ApiError } from "@/lib/api";
+import { logBoothEvent } from "@/lib/boothEvents";
 import type { Presentation } from "@/lib/presentation";
 import type { LookupAppointment, LookupResponse } from "@/lib/schemas";
 import { Key, Keypad } from "./Dock";
@@ -15,31 +16,37 @@ import { StageRoot } from "./StageRoot";
 import { TcSlots } from "./TcSlots";
 import { Tick } from "./icons";
 import { frame, initialMascot } from "./mascot";
+import { TcNotice } from "./TcNotice";
+import { BACK_TO_NUMBER, TC_DIGITS, boothErrorSigned, lookupOutcome, startOutcome, tcChecksumOk, tcState, type TcAction, type TcOutcome, type TcState } from "./tcErrors";
 
-const TC_DIGITS = 11;
+/** A failed lookup keeps the typed digits for a correction this long, then the screen forgets them. */
+const KEEP_MS = 60_000;
+/** Under this age the appointment is a child's: the verification screen speaks to the parent. */
+const ADULT_AGE = 18;
 
 export interface Verified {
   lookupId: string;
   appointment: LookupAppointment;
 }
 
-/** Refusals of the session start (onprem-v1 section 5.4) that send the patient back to the number. */
-const BACK_TO_NUMBER = new Set(["lookup_expired", "choice_unknown", "department_unavailable", "previsit_busy", "not_found"]);
-
 /**
  * The first screens of the on-prem booth (owner decisions 9, 15, 18): the T.C. number on a keypad, the
  * day's appointment(s) from `POST /booth/lookup`, and the verification screen that shows who the
  * appointment is for. "Benim değil" deletes the lookup (`…/reject`) and returns to the number. The number
- * lives only in this component's state until it is sent, and is cleared the moment the answer arrives.
+ * lives only in this component's state until it is sent; it is cleared once appointments are found, and a
+ * refused number is kept for a correction for at most a minute. Its digits show as typed in the 11 slots
+ * (owner decision 190, as decision 9); a screen reader hears how many are in, and after a refusal its last
+ * two digits (the signed line of decision 166).
  * "Evet, benim randevum" calls `onVerified` (the caller starts the session; `restart` once the patient chose
- * to redo a pre-visit already filled); its refusals are said here in plain words.
+ * to redo a pre-visit already filled). Every refusal is one clear state (stage/tcErrors.ts, TcNotice.tsx);
+ * the api's code goes to the booth event log only.
  */
 export function StageOnboarding({ presentation, onVerified }: { presentation: Presentation; onVerified: (v: Verified, restart: boolean) => Promise<void> }) {
   const { t } = useI18n();
   const o = t.stage.onboarding;
   const [digits, setDigits] = useState("");
   const [busy, setBusy] = useState(false);
-  const [note, setNote] = useState<string | null>(null);
+  const [note, setNote] = useState<(TcState & { trace: string }) | null>(null);
   const [found, setFound] = useState<LookupResponse | null>(null);
   const [choice, setChoice] = useState<string | null>(null);
   const [picked, setPicked] = useState(false);
@@ -50,25 +57,49 @@ export function StageOnboarding({ presentation, onVerified }: { presentation: Pr
   /** Refused numbers so far (the slots shake once for each). */
   const [refused, setRefused] = useState(0);
 
+  const fail = (outcome: TcOutcome, code: string, status: number | null, extra: { n?: number; wait?: number | null } = {}) => {
+    const trace = logBoothEvent("tc", code, status);
+    const state = tcState(outcome, code, t, extra);
+    if (!state.keep) setDigits("");
+    setNote({ ...state, trace });
+    // A number that is wrong (its length, its check digit, or no appointment for it): the slots shake once.
+    if (outcome === "short" || outcome === "checksum" || outcome === "notFound") setRefused((n) => n + 1);
+  };
   const lookup = async () => {
-    if (digits.length !== TC_DIGITS || busy) return;
+    if (busy || digits.length === 0) return;
+    // Checked here first: a wrong length or check digit is said at once and costs no lookup.
+    if (digits.length !== TC_DIGITS) return fail("short", "tc_short", null, { n: digits.length });
+    if (!tcChecksumOk(digits)) return fail("checksum", "tc_checksum", null);
     setBusy(true);
     setNote(null);
     try {
       const r = await api.lookup(digits);
+      setDigits("");
       setFound(r);
       const only = r.appointments.length === 1 ? r.appointments[0]! : null;
       setChoice(only?.choice_id ?? null);
       setPicked(!!only);
     } catch (e) {
-      const code = e instanceof ApiError ? e.code : "";
-      setNote(code === "tc_invalid" ? o.invalid : code === "lookup_rate_limited" ? o.busy : o.notFound);
-      if (code !== "lookup_rate_limited") setRefused((n) => n + 1);
+      const { outcome, code, status } = lookupOutcome(e);
+      fail(outcome, code, status, { wait: e instanceof ApiError ? e.retryAfter : null });
     } finally {
-      setDigits("");
       setBusy(false);
     }
   };
+  const act = (a: TcAction) => {
+    if (a === "retry") return void (found ? confirm(exists) : lookup());
+    if (a === "clear" || a === "again") setDigits("");
+    setNote(null);
+  };
+  // A refused number is not kept for the next person at the booth.
+  useEffect(() => {
+    if (!note || !digits) return;
+    const id = window.setTimeout(() => {
+      setDigits("");
+      setNote(null);
+    }, KEEP_MS);
+    return () => window.clearTimeout(id);
+  }, [note, digits]);
   const back = () => {
     setFound(null);
     setChoice(null);
@@ -87,12 +118,11 @@ export function StageOnboarding({ presentation, onVerified }: { presentation: Pr
     try {
       await onVerified({ lookupId: found.lookup_id, appointment: mine }, restart);
     } catch (e) {
-      const code = e instanceof ApiError ? e.code : "";
-      if (code === "previsit_exists") setExists(true);
+      const { outcome, code, status } = startOutcome(e);
+      if (outcome === "exists") setExists(true);
       else {
-        const text = { lookup_expired: o.expired, choice_unknown: o.gone, not_found: o.gone, department_unavailable: o.unavailable, previsit_busy: o.elsewhere }[code] ?? o.failed;
-        if (BACK_TO_NUMBER.has(code)) back();
-        setNote(text);
+        if (BACK_TO_NUMBER.has(outcome)) back();
+        fail(outcome, code, status);
       }
     } finally {
       setBusy(false);
@@ -101,9 +131,15 @@ export function StageOnboarding({ presentation, onVerified }: { presentation: Pr
 
   const step = !found ? "tc" : picked ? "appt" : "appt2";
   const mine = found?.appointments.find((a) => a.choice_id === choice) ?? null;
-  const settings = { clips: presentation.mascot.clips_enabled, penSound: false, penVolume: 0, rate: 1 };
+  // Nothing is said or asked on these screens, so she stands still (her pose, breathing; stage.css). Her idle
+  // loop (`idle.mp4`) dips her head and winks every 6 s, which read as a nod to nothing at the T.C. number.
+  const settings = { clips: false, penSound: false, penVolume: 0, rate: 1 };
   const who = (a: LookupAppointment) => [a.doctor, o.today].filter(Boolean).join(" · ");
-  const line = step === "tc" ? o.ask : step === "appt2" ? o.pick : exists ? o.exists : o.found;
+  const child = mine?.age_years != null && mine.age_years < ADULT_AGE;
+  const ce = t.boothErrors.tc;
+  const line = step === "tc" ? o.ask : step === "appt2" ? o.pick : exists ? o.exists : child ? ce.childFound : o.found;
+  // After a refusal the kept number stays in its slots; a screen reader is told its last two digits.
+  const shown = !!note?.keep && digits.length === TC_DIGITS;
 
   return (
     <StageRoot stage="pip" m={step === "tc" ? "onb" : step} alt={step === "appt"} label={t.stage.call} vars={{ "--dh": `${size.h}px`, "--dkw": `${size.w}px` }}>
@@ -121,16 +157,12 @@ export function StageOnboarding({ presentation, onVerified }: { presentation: Pr
               <div className="sg-content">
                 {step === "tc" ? (
                   <>
-                    <TcSlots digits={digits} length={TC_DIGITS} label={`${o.tc}. ${o.tcProgress(digits.length)}`} shake={refused} />
-                    {/* The lookup's answer stands directly under the slots, in a line kept for it (nothing moves when it comes). */}
+                    <TcSlots digits={digits} length={TC_DIGITS} label={`${o.tc}. ${o.tcProgress(digits.length)}${shown && boothErrorSigned("tc.masked") ? `. ${ce.masked(digits[9]!, digits[10]!)}` : ""}`} shake={refused} />
+                    {/* The lookup in progress is said right under the slots, in a line kept for it (nothing moves). */}
                     <div className="sg-tcnote-slot">
                       {busy ? (
-                        <p className="sg-tcnote" role="status">
+                        <p className="sg-tcwait" role="status">
                           {o.looking}
-                        </p>
-                      ) : note ? (
-                        <p className="sg-tcnote" role="alert">
-                          {note}
                         </p>
                       ) : null}
                     </div>
@@ -162,17 +194,21 @@ export function StageOnboarding({ presentation, onVerified }: { presentation: Pr
                     <p className="sg-sub" style={{ "--i": 3 } as React.CSSProperties} data-who>
                       {[mine.display_name, mine.sex === "F" || mine.sex === "M" ? o.sex[mine.sex] : null, mine.age_years != null ? o.age(mine.age_years) : null].filter(Boolean).join(" · ")}
                     </p>
-                    {busy ? <p className="sg-note">{o.starting}</p> : note ? <p className="sg-note" role="alert">{note}</p> : null}
+                    {busy ? <p className="sg-tcwait" role="status">{o.starting}</p> : null}
                   </div>
                 ) : null}
               </div>
             </div>
           </main>
-          <Glass fit lens={lens} variant="tray" className={step === "tc" ? "sg-dock is-flat" : "sg-dock"} data-d={step === "tc" ? "keypad" : "cta"} onSize={setSize}>
-            {step === "tc" ? (
+          {/* A refusal takes the tray: the keypad (or the confirm key) becomes the state card, on glass; "Numarayı
+              düzelt" brings the keypad back with the number kept. */}
+          <Glass fit lens={lens} variant="tray" className={step === "tc" && !note ? "sg-dock is-flat" : "sg-dock"} data-d={note ? "notice" : step === "tc" ? "keypad" : "cta"} onSize={setSize}>
+            {note ? (
+              <TcNotice key={note.trace} state={note} trace={note.trace} onAction={act} />
+            ) : step === "tc" ? (
               <Keypad
                 busy={busy}
-                canGo={digits.length === TC_DIGITS}
+                canGo={digits.length > 0}
                 onDigit={(d) => {
                   setNote(null);
                   setKeys((k) => k + 1);
@@ -194,7 +230,7 @@ export function StageOnboarding({ presentation, onVerified }: { presentation: Pr
               </Key>
             ) : (
               <Key kind="pri" disabled={busy} onClick={() => void confirm(false)}>
-                {o.mine}
+                {child ? ce.childMine : o.mine}
               </Key>
             )}
           </Glass>
@@ -202,7 +238,7 @@ export function StageOnboarding({ presentation, onVerified }: { presentation: Pr
           <OrbHalo className="ob-halo--dock" hollow={false} shape="panel" />
           {step === "appt" ? (
             <button type="button" className="sg-alt" onClick={notMine}>
-              {exists ? o.keep : o.notMine}
+              {exists ? o.keep : child ? ce.childNotMine : o.notMine}
             </button>
           ) : null}
         </>

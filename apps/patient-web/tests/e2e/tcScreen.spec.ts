@@ -5,7 +5,8 @@ import { FixtureApi } from "./fixtureApi";
 /**
  * The T.C. screen's layout (owner feedback on the portrait screenshot): her greeting, the 11 digit slots and
  * the keypad are one centred column of one width; the slots read 3-3-3-2 with the digits in them and the
- * next one lit; the lookup's answer stands directly under the slots; the Önvizit and Vivax marks share a
+ * next one lit (owner decision 190: the digits as typed); a refusal's state card takes the tray (decision
+ * 168), in the column, under the slots, which keep the number and shake once; the Önvizit and Vivax marks share a
  * baseline (at the column's edges on a wide portrait screen); the keys are large enough to touch; no dead
  * bands between the parts; nothing scrolls sideways. At the six sizes of the fluid layout.
  *
@@ -79,7 +80,7 @@ async function measure(page: Page) {
       lineAlign: getComputedStyle(document.querySelector(".sg-say .sg-line")!).textAlign,
       slots: box(".sg-tc"),
       pad: box('.sg-dock[data-d="keypad"] > .sg-in'),
-      note: box(".sg-tcnote"),
+      note: box(".sg-tcerr"),
       viva: box(".sg-viva:not(.sg-rest)"),
       brand: box(".ob-tcbrand .ob-wm"),
       vivax: box(".sg-foot"),
@@ -151,19 +152,20 @@ for (const size of SIZES) {
     if (size.height >= size.width) expect(m.say!.t - m.viva!.b, `${size.name}: Viva to her words`).toBeLessThanOrEqual(band);
     expect(m.sideways).toBe(false);
 
-    // A refused number: the line stands directly under the slots, in the column, clear of the keypad; the row shook.
+    // A wrong number (its check digit): the state card takes the tray, in the column under the slots; the
+    // slots keep the number, as typed, and shook once.
     for (const d of "8901") await keypad.getByRole("button", { name: d, exact: true }).click();
     await keypad.locator(".sg-key--pri").click();
-    await expect(page.locator(".sg-tcnote[role='alert']")).toBeVisible({ timeout: 15_000 });
+    await expect(page.locator(".sg-tcerr")).toBeVisible({ timeout: 15_000 });
     await expect(page.locator(".sg-tc")).toHaveAttribute("data-shake", "1");
+    await expect(page.locator(".sg-tc")).toHaveText("12345678901");
     const e = await measure(page);
-    expect(e.note!.t - e.slots!.b, `${size.name}: the answer right under the slots`).toBeGreaterThanOrEqual(0);
-    expect(e.note!.t - e.slots!.b).toBeLessThanOrEqual(24);
-    expect(e.note!.l).toBeGreaterThanOrEqual(e.say!.l - 1);
-    expect(e.note!.r).toBeLessThanOrEqual(e.say!.r + 1);
-    expect(e.note!.b, `${size.name}: the answer clear of the keypad`).toBeLessThanOrEqual(e.pad!.t);
-    // Kept room: the keypad did not move when the line came.
-    expect(Math.abs(e.pad!.t - m.pad!.t), `${size.name}: the keypad stays put`).toBeLessThanOrEqual(2);
+    expect(e.note!.t, `${size.name}: the card under the slots`).toBeGreaterThanOrEqual(e.slots!.b);
+    expect(e.note!.t - e.slots!.b, `${size.name}: no dead band above the card`).toBeLessThanOrEqual(band);
+    const card = (await page.locator(".sg-dock").boundingBox())!;
+    expect(Math.abs(card.width - w(e.say!)), `${size.name}: the card as wide as the column`).toBeLessThanOrEqual(1.5);
+    expect(Math.abs(card.x + card.width / 2 - cx(e.say!)), `${size.name}: the card on the column's centre`).toBeLessThanOrEqual(1.5);
+    expect(e.sideways).toBe(false);
     await page.waitForTimeout(500);
     await shot("tc-refused");
     await page.context().close();
