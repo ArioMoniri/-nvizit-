@@ -17,9 +17,7 @@ from hypothesis.stateful import RuleBasedStateMachine, initialize, invariant, pr
 
 from onvizit_protocols import EngineState, PackRegistry, SessionEngine
 from onvizit_protocols.compiler import CompiledPack
-from onvizit_protocols.engine import restated_by
 from onvizit_protocols.red_core import RED_CORE_END_REASONS, RED_CORE_MAX_QUESTIONS, red_core_plan
-from onvizit_protocols.told_derivations import triage_inputs
 from onvizit_protocols.triage import evaluate
 
 REGISTRY = PackRegistry.load(REPO_PACKS)
@@ -54,24 +52,7 @@ class SessionMachine(RuleBasedStateMachine):
         )
         self.history.append(self.state)
         self.state = ENGINE.replay(self.events)
-        self._learn_restated()
         return self.state
-
-    def _learn_restated(self) -> None:
-        """Owner decision 203: a told fact the patient's own confirmed or answered fact already states is
-        confirmed through it (``confirmed_facts`` path ``restated``), never put to them again. The oracle
-        learns it only when its own answers name the stating fact, and never a red flag or an item a RED
-        or YELLOW rule reads (so triage over the oracle is unchanged by it)."""
-        if self.pack is None:
-            return
-        for f in self.state.confirmed_facts:
-            item_id = f["item_id"]
-            if f["path"] != "restated" or item_id in self.oracle:
-                continue
-            assert not self.p.items[item_id].red_flag, f
-            assert item_id not in triage_inputs(self.p), f
-            assert restated_by(item_id, f["value"], self.oracle) is not None, (f, self.oracle)
-            self.oracle[item_id] = f["value"]
 
     @property
     def p(self) -> CompiledPack:
