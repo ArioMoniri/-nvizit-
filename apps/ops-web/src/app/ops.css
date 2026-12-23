@@ -6,7 +6,7 @@
  */
 :root {
   --ops-sidebar-w: 240px;
-  --ops-topbar-h: 60px;
+  --ops-topbar-h: 52px;
   --ops-gap: 20px;
   --ops-pad-x: 32px;
   --ops-card-pad: var(--ops-sp-6);
@@ -84,8 +84,6 @@ body {
   margin: 0 0 2px;
   padding: 0 10px;
   font: var(--ops-t-caption);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
   color: var(--c-text-3);
 }
 .ops-sidebar__list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
@@ -146,10 +144,10 @@ body {
   width: 32px;
   height: 32px;
   border-radius: 50%;
-  background: var(--c-indigo-bg);
-  color: var(--c-indigo-fg);
-  font: 800 12px/1 var(--font-sans);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c-indigo) 18%, transparent);
+  background: var(--ops-card);
+  color: var(--ops-t2);
+  font: 600 11px/1 var(--font-sans);
+  box-shadow: inset 0 0 0 1px var(--ops-line-strong);
 }
 .ops-logout__who { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
 .ops-logout__name { font: 700 13px/1.25 var(--font-sans); color: var(--c-text); white-space: nowrap; }
@@ -208,7 +206,7 @@ body {
 .ops-app .ops-range .ov-seg__opt { min-height: 38px; padding: 0 16px; }
 
 .ops-filterbar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.ops-filterbar__label { font: 700 12px/1 var(--font-sans); letter-spacing: 0.04em; text-transform: uppercase; color: var(--c-text-2); }
+.ops-filterbar__label { font: var(--ops-t-caption); color: var(--c-text-2); }
 
 /* Buttons drawn by shared @onvizit/ui components (an empty state's retry, a drawer's close) take the
  * console's one button family (src/components/ui/ui.css): same radius, height, type and colours. */
@@ -281,8 +279,9 @@ body {
 .ops-app .ov-kpi__value .ov-unit { font: 600 13px/1 var(--font-sans); color: var(--c-text-2); margin-left: 5px; }
 .ops-app .ov-kpi__context { font: 500 12px/1.4 var(--font-sans); color: var(--c-text-2); }
 .ops-app .ov-kpi__link { flex: 1; margin: -20px -22px; padding: 20px 22px; }
-.ops-app .ov-kpi--link { transition: transform var(--dur-2) var(--ease-spring), box-shadow var(--dur-2) var(--ease-out); }
-.ops-app .ov-kpi--link:hover { transform: translateY(-2px); box-shadow: inset 0 1px 0 var(--glass-rim), 0 2px 4px rgba(17, 17, 26, 0.04), 0 16px 40px rgba(17, 17, 26, 0.12); }
+/* Owner decision 150: no hover lift and no spring; a linked tile shows its hover by its border only. */
+.ops-app .ov-kpi--link { transition: box-shadow var(--ops-dur) var(--ops-ease); }
+.ops-app .ov-kpi--link:hover { box-shadow: 0 0 0 1px var(--ops-line-strong); }
 .ops-app .ov-kpi__link:focus-visible { outline: var(--ops-focus-outline); outline-offset: 2px; }
 
 /* Status pills: dot + text (text is the signal, colour supports it). */
@@ -586,7 +585,6 @@ body {
 
 /* Motion and transparency preferences: glass.css swaps the material; keep our own additions in step. */
 @media (prefers-reduced-motion: reduce) {
-  .ops-app .ov-kpi--link:hover { transform: none; }
   .ops-sidebar__link, .ops-table tbody tr { transition: none; }
 }
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
@@ -884,7 +882,7 @@ html:has(.onp-app) { scroll-padding-top: calc(var(--ops-topbar-h) + 16px); }
 .onp-monitor__custom label { display: grid; gap: 4px; font: var(--ops-t-label); }
 .onp-tiles { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
 .onp-tile { display: grid; gap: 2px; padding: 14px 16px; border-radius: var(--ops-r-lg); background: var(--ops-n-0); box-shadow: var(--ops-elev-1); min-width: 0; }
-.onp-tile__label { font: var(--ops-t-caption); text-transform: uppercase; letter-spacing: 0.05em; color: var(--ops-n-700); }
+.onp-tile__label { font: var(--ops-t-caption); color: var(--ops-n-700); }
 .onp-tile__value { font: 700 26px/1.2 var(--ops-font); color: var(--ops-n-900); font-variant-numeric: tabular-nums; }
 .onp-tile__context { font: var(--ops-t-small); color: var(--ops-n-700); }
 .onp-charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 520px), 1fr)); gap: 16px; }

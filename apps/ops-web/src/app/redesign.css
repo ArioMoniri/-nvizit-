@@ -1,0 +1,334 @@
+/*
+ * The admin redesign (owner decision 150, docs: the "unslop" pass): the shell, the shared controls on the
+ * panel's density, glass on floating layers only, and the pages moved so far (İzleme, Bağlantılar, Sorular).
+ * Every value comes from ./tokens.css. Loaded after ops.css and layout/shell.css, so it wins over them.
+ *
+ * Rules adapted from unslop by Damir Sokolovsky (@heydamir), CC BY 4.0 (https://github.com/heydamir/unslop):
+ * no colour wash, one accent, sentence case, weights 400–600, mono tabular figures, a status dot and a word
+ * instead of a filled pill, no hover lift, one motion curve. Liquid glass and squircles are the product's own
+ * language (packages/ui glass.css, tokens.css) and are kept, on floating layers only.
+ */
+
+/* ---------- Base ---------- */
+html:has(.ops-app, .ops-login) { background: var(--ops-bg); }
+:is(.ops-app, .ops-login) { background: var(--ops-bg); color: var(--ops-t1); font: var(--ops-t-body); }
+:is(.ops-app, .ops-login) .ambient { background: var(--ops-bg); }
+.ops-mono, .onp-mono { font-family: var(--ops-mono); font-size: 12px; font-variant-numeric: tabular-nums; letter-spacing: 0; }
+.ops-muted { color: var(--ops-t3); }
+.ops-num { font-family: var(--ops-mono); font-size: 12px; font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+
+/* Squircle corners where the browser draws them (the booth does the same). */
+@supports (corner-shape: squircle) {
+  :is(.ops-app, .ops-login, .ops-layer) :is(.ops-btn, .ov-btn, .ops-input, .ov-input, select, .ov-seg, .ov-seg__opt, .ov-seg__thumb, .ops-card, .ov-card, .ops-glass, .ops-plate, .ops-sidebar__link, .onp-account__btn, .onp-menuitem, .onp-strip, .ops-stat-strip, .onp-selbar, .onp-tag, .ops-search) {
+    corner-shape: var(--ops-squircle);
+  }
+}
+
+/* ---------- Glass: the top bar and floating layers only ---------- */
+.ops-glass {
+  -webkit-backdrop-filter: var(--ops-glass-filter);
+  backdrop-filter: var(--ops-glass-filter);
+  isolation: isolate;
+}
+.ops-glass--bar {
+  background: var(--ops-glass-bar);
+  box-shadow: var(--ops-glass-highlight), 0 1px 0 var(--ops-line);
+}
+.ops-glass--float {
+  background: var(--ops-glass-fill);
+  border-radius: var(--ops-r-float);
+  box-shadow: var(--ops-glass-highlight), var(--ops-elev-3);
+  color: var(--ops-t1);
+}
+/* Data inside glass sits on a solid plate. */
+.ops-plate { background: var(--ops-card); border-radius: var(--ops-r-plate); box-shadow: 0 0 0 1px var(--ops-line); }
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .ops-glass--bar, .ops-glass--float { background: var(--ops-card); }
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .ops-glass--bar, .ops-glass--float { background: var(--ops-card); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .ops-glass--bar { box-shadow: 0 1px 0 var(--ops-line-strong); }
+  .ops-glass--float { box-shadow: 0 0 0 1px var(--ops-line-strong), var(--ops-elev-3); }
+}
+[data-transparency="reduce"] :is(.ops-glass--bar, .ops-glass--float) { background: var(--ops-card); -webkit-backdrop-filter: none; backdrop-filter: none; }
+@media (forced-colors: active) {
+  .ops-glass--bar, .ops-glass--float, .ops-plate { background: Canvas; border: 1px solid CanvasText; }
+}
+
+/* ---------- Shell ---------- */
+.ops-app { grid-template-columns: var(--ops-sidebar-w) minmax(0, 1fr); }
+.ops-app .ops-sidebar { background: var(--ops-side); border: 0; box-shadow: inset -1px 0 0 var(--ops-line); -webkit-backdrop-filter: none; backdrop-filter: none; }
+.onp-app .ops-sidebar { position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; z-index: 30; }
+.onp-app .ops-sidebar__nav { position: static; flex: 1 1 auto; min-height: 0; max-height: none; overflow: hidden; display: flex; flex-direction: column; gap: 0; padding: 0 12px; }
+.ops-brand { min-height: var(--ops-topbar-h); margin: 0; padding: 0 8px; gap: 8px; border: 0; flex: none; }
+.ops-brand .ops-mark { flex: none; }
+.ops-brand__text { flex-direction: row; align-items: baseline; justify-content: space-between; flex: 1; gap: 8px; }
+.ops-brand__name { font: 600 15px/20px var(--ops-font); letter-spacing: 0; }
+.ops-brand__sub { font: 400 12px/16px var(--ops-font); color: var(--ops-t3); }
+.ops-brand:focus-visible { outline: var(--ops-focus-outline); outline-offset: -2px; border-radius: var(--ops-r-ctl); }
+
+.onp-app .onp-nav { flex: 1 1 auto; min-height: 0; overflow-y: auto; gap: 0; margin: 0 -4px; padding: 0 4px 12px; scrollbar-width: thin; }
+.onp-nav__group { gap: 2px; }
+.onp-app .onp-nav__toggle { min-height: 28px; margin-top: 12px; padding: 0 8px; border-radius: var(--ops-r-ctl); color: var(--ops-t3); font: 400 12px/16px var(--ops-font); }
+.onp-app .onp-nav__toggle:hover { background: transparent; color: var(--ops-t2); }
+.onp-app .onp-nav__toggle.has-active { color: var(--ops-t3); }
+.onp-nav__toggle .onp-nav__chev { opacity: 0; transition: opacity var(--ops-dur) var(--ops-ease), transform var(--ops-dur) var(--ops-ease); }
+.onp-nav__toggle:is(:hover, :focus-visible, [aria-expanded="false"]) .onp-nav__chev { opacity: 1; }
+.onp-nav__toggle .onp-nav__chev svg { width: 14px; height: 14px; }
+.ops-sidebar__list { gap: 2px; }
+.ops-app .ops-sidebar__link { min-height: var(--ops-nav-row); height: var(--ops-nav-row); gap: 10px; padding: 0 8px; border-radius: var(--ops-r-ctl); color: var(--ops-t2); font: 400 14px/20px var(--ops-font); transition: background-color var(--ops-dur) var(--ops-ease), color var(--ops-dur) var(--ops-ease); }
+.onp-app .onp-nav__list .ops-sidebar__link { min-height: var(--ops-nav-row); }
+.ops-app .ops-sidebar__link::after { content: none; }
+.ops-app .ops-sidebar__link svg { width: 16px; height: 16px; color: var(--ops-t3); }
+.ops-app .ops-sidebar__link svg path { stroke-width: 1.5px; }
+.ops-app .ops-sidebar__link:hover { background: color-mix(in srgb, var(--ops-t1) 4%, transparent); color: var(--ops-t1); }
+.ops-app .ops-sidebar__link.is-active { background: var(--ops-card); color: var(--ops-t1); font-weight: 500; box-shadow: var(--ops-elev-1); }
+.ops-app .ops-sidebar__link.is-active svg { color: var(--ops-accent); }
+.onp-nav__group.is-test .ops-sidebar__link.is-active { box-shadow: var(--ops-elev-1), inset 2px 0 0 var(--ops-warn); }
+.onp-test-badge { padding: 0 6px; border-radius: var(--ops-r-chip); background: var(--ops-raised); color: var(--ops-warn-ink); box-shadow: inset 0 0 0 1px var(--ops-line); font: 500 11px/16px var(--ops-font); }
+.onp-test-band { margin: 16px 0 0; padding: 8px 12px; border-radius: var(--ops-r-ctl); border-left: 0; background: var(--ops-card); color: var(--ops-t2); font: var(--ops-t-small); box-shadow: var(--ops-elev-0), inset 2px 0 0 var(--ops-warn); }
+
+/* The account in the sidebar's footer, and its glass panel. */
+.onp-account { position: relative; flex: none; margin: 0 12px; padding: 8px 0 12px; border-top: 1px solid var(--ops-line); }
+.onp-account__btn {
+  display: flex; align-items: center; gap: 8px; width: 100%; min-height: 40px; padding: 4px 8px; border: 0; border-radius: var(--ops-r-ctl);
+  background: transparent; color: var(--ops-t1); font: var(--ops-t-label); text-align: left; cursor: pointer;
+  transition: background-color var(--ops-dur) var(--ops-ease);
+}
+.onp-account__btn:hover, .onp-account__btn[aria-expanded="true"] { background: color-mix(in srgb, var(--ops-t1) 5%, transparent); }
+.onp-account__btn:focus-visible { outline: var(--ops-focus-outline); outline-offset: 2px; }
+.onp-account .ops-avatar { width: 28px; height: 28px; }
+.onp-account__who { display: grid; min-width: 0; }
+.onp-account .ops-logout__name { font: 500 13px/18px var(--ops-font); color: var(--ops-t1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.onp-account__sum { font: var(--ops-t-small); color: var(--ops-t2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.onp-account__menu { position: absolute; left: 0; right: 0; bottom: calc(100% + 4px); z-index: 40; display: grid; gap: 4px; padding: 8px; min-width: 220px; animation: ops-pop var(--ops-dur-menu) var(--ops-ease) both; }
+.onp-account__roles { padding: 8px 12px; }
+.onp-account__label { margin: 0 0 4px; font: var(--ops-t-small); color: var(--ops-t3); }
+.onp-account__roles ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; font: var(--ops-t-cell); color: var(--ops-t1); }
+
+/* Menu items (the account panel, "Toplu işlem"). */
+.onp-menuitem {
+  display: flex; align-items: center; gap: 8px; width: 100%; min-height: var(--ops-h-ctl); padding: 0 10px; border: 0; border-radius: var(--ops-r-ctl);
+  background: transparent; color: var(--ops-t1); font: var(--ops-t-cell); text-align: left; cursor: pointer;
+}
+.onp-menuitem:hover:not(:disabled), .onp-menuitem:focus-visible { background: color-mix(in srgb, var(--ops-t1) 6%, transparent); outline: none; }
+.onp-menuitem:focus-visible { box-shadow: inset 0 0 0 2px var(--ops-focus); }
+.onp-menuitem:disabled { color: var(--ops-t3); cursor: not-allowed; }
+.onp-menuitem__n { margin-left: auto; font: 400 11px/16px var(--ops-mono); color: var(--ops-t3); }
+@keyframes ops-pop { from { opacity: 0; transform: translateY(4px); } }
+
+/* Top bar: glass, 52 px. */
+.ops-app .ops-topbar { min-height: var(--ops-topbar-h); height: var(--ops-topbar-h); padding: 0 24px; gap: 12px; border: 0; border-radius: 0; z-index: 25; }
+.onp-app .ops-topbar { background: var(--ops-glass-bar); }
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) { .onp-app .ops-topbar { background: var(--ops-card); } }
+.ops-crumbs { gap: 6px; font: 400 13px/20px var(--ops-font); }
+.ops-crumbs__root { color: var(--ops-t3); }
+.ops-crumbs__sep { color: var(--ops-t4); }
+.ops-crumbs__here { color: var(--ops-t1); font-weight: 500; }
+.ops-logout { gap: 12px; }
+.onp-app .onp-iconbtn { width: var(--ops-h-ctl); height: var(--ops-h-ctl); border-radius: var(--ops-r-ctl); color: var(--ops-t2); }
+.onp-app .onp-iconbtn svg { width: 16px; height: 16px; }
+.onp-app .onp-iconbtn:hover { background: color-mix(in srgb, var(--ops-t1) 5%, transparent); }
+.onp-app .onp-iconbtn[aria-expanded="true"] { background: var(--ops-card); box-shadow: var(--ops-elev-1); }
+.onp-bell__count { top: 1px; right: -2px; min-width: 16px; height: 16px; padding: 0 4px; font: 600 10px/16px var(--ops-font); background: var(--ops-bad); color: #fff; }
+.onp-bell__count.is-warn { background: var(--ops-warn); color: #1c1c1e; }
+.onp-lang--text { padding: 0; gap: 2px; background: transparent; }
+.onp-lang--text .onp-lang__btn { min-height: 28px; padding: 0 6px; border-radius: var(--ops-r-chip); font: 400 13px/20px var(--ops-font); color: var(--ops-t3); background: transparent; box-shadow: none; }
+.onp-lang--text .onp-lang__btn.is-on { color: var(--ops-t1); font-weight: 500; background: transparent; box-shadow: none; }
+.onp-lang--text .onp-lang__btn:hover:not(.is-on) { color: var(--ops-t1); }
+
+/* Notifications: in the flow, a solid card. */
+.onp-notices { border-radius: var(--ops-r-card); background: var(--ops-card); box-shadow: var(--ops-elev-1); }
+.onp-notices__title { font: var(--ops-t-heading); }
+.onp-notices__item { border-radius: var(--ops-r-ctl); background: var(--ops-raised); }
+.onp-notices__item.is-info, .onp-notices__item.is-danger { background: var(--ops-raised); }
+.onp-notices__item > .onp-notices__dot { width: 7px; height: 7px; margin-top: 6px; }
+
+/* The page. */
+.onp-app .ops-main { padding: 0 var(--ops-pad-x) 48px; }
+.ops-app .ops-header { padding: 24px 0 20px; }
+.ops-app .ops-header .ov-page-header__meta { display: none; }
+.ops-app .ops-header .ov-page-header__row { align-items: flex-end; gap: 16px; }
+.ops-app .ops-header .ov-page-header__title { font: var(--ops-t-display); letter-spacing: var(--ops-tracking-tight); }
+.ops-app .ops-header .ov-page-header__subtitle { margin: 2px 0 0; font: 400 13px/20px var(--ops-font); color: var(--ops-t3); max-width: none; }
+.ops-app .ops-header .ov-page-header__controls { gap: 8px; }
+.ops-lead { font: 400 13px/20px var(--ops-font); color: var(--ops-t3); }
+.onp-page { gap: 16px; }
+.onp-group__title { font: var(--ops-t-heading); margin: 0 0 12px; letter-spacing: 0; }
+.ops-sub, .onp-hint { font: var(--ops-t-small); color: var(--ops-t3); }
+
+/* ---------- Controls: 32 px ---------- */
+.ops-btn { min-height: var(--ops-h-ctl); padding: 0 12px; gap: 6px; border-radius: var(--ops-r-ctl); font: var(--ops-t-button); letter-spacing: 0; }
+.ops-btn__icon svg { width: 14px; height: 14px; }
+.ops-btn--sm { min-height: var(--ops-h-sm); padding: 0 10px; border-radius: var(--ops-r-sm); font: var(--ops-t-button); }
+.ops-btn--sm::after { inset: -2px 0; }
+.ops-btn--lg { min-height: var(--ops-h-lg); padding: 0 16px; }
+.ops-btn--primary { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16); }
+.ops-btn--secondary { border-color: transparent; box-shadow: inset 0 0 0 1px var(--ops-line-strong), var(--ops-elev-control); background: var(--ops-card); }
+.ops-btn--secondary:hover:not(:disabled) { border-color: transparent; background: var(--ops-raised); }
+.ops-btn--secondary:focus-visible { box-shadow: var(--ops-focus-ring); }
+.ops-btn--tertiary { color: var(--ops-accent-ink); }
+:is(.ops-app, .ops-login, .ops-layer) .ov-btn { min-height: var(--ops-h-ctl); padding: 0 12px; border-radius: var(--ops-r-ctl); font: var(--ops-t-button); }
+.ops-input,
+:is(.ops-app, .ops-login) :is(.ops-form, .onp-form) :is(input:not([type="checkbox"], [type="radio"], [type="file"], .ops-otp__input), select),
+:is(.ops-app, .ops-login) .ov-input {
+  min-height: var(--ops-h-ctl);
+  padding: 0 10px;
+  border-radius: var(--ops-r-ctl);
+  border: 1px solid var(--ops-field-line);
+  background-color: var(--ops-card);
+  color: var(--ops-t1);
+  font: var(--ops-t-cell);
+  box-shadow: none;
+}
+:is(.ops-app, .ops-login) .ov-input:focus-visible { outline: none; border-color: var(--ops-focus); box-shadow: var(--ops-focus-field); }
+.ops-login .ops-input, .ops-login :is(.ops-form, .onp-form) input:not([type="checkbox"], [type="radio"], [type="file"], .ops-otp__input) { min-height: 40px; font: var(--ops-t-body); }
+.ops-field { gap: 4px; }
+.ops-field__label, .ops-form label { font: var(--ops-t-label); }
+.ops-form { gap: 12px; }
+.ops-form label { gap: 4px; }
+/* A native select gets the same chevron as the rest (no unstyled select next to custom controls). */
+:is(.ops-app, .ops-login) select:is(.ov-input, .ops-input),
+:is(.ops-app, .ops-login) :is(.ops-form, .onp-form) select {
+  appearance: none; -webkit-appearance: none; padding-right: 28px;
+  background-image: linear-gradient(45deg, transparent 50%, var(--ops-t3) 50%), linear-gradient(135deg, var(--ops-t3) 50%, transparent 50%);
+  background-position: calc(100% - 14px) 50%, calc(100% - 10px) 50%;
+  background-size: 4px 4px, 4px 4px;
+  background-repeat: no-repeat;
+}
+
+/* Segmented control: a compact squircle track, no pills. */
+.ops-app .ov-seg { padding: 2px; border: 0; border-radius: var(--ops-r-ctl); background: color-mix(in srgb, var(--ops-t1) 5%, transparent); }
+.ops-app .ov-seg__thumb { border-radius: var(--ops-r-sm); background: var(--ops-card); box-shadow: 0 0 0 1px var(--ops-line), 0 1px 2px rgba(17, 17, 26, 0.06); transition-timing-function: var(--ops-ease); }
+.ops-app .ov-seg__opt { min-height: 28px; padding: 0 10px; border-radius: var(--ops-r-sm); font: 400 13px/20px var(--ops-font); color: var(--ops-t2); }
+.ops-app .ov-seg__opt.is-selected { color: var(--ops-t1); font-weight: 500; }
+.ops-app .ov-seg--md .ov-seg__opt { min-height: 28px; }
+.ops-app .ops-range .ov-seg { padding: 2px; }
+.ops-app .ops-range .ov-seg__opt { min-height: 28px; padding: 0 10px; }
+.ops-app .ops-range { background: transparent; border: 0; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+
+/* Tabs: an underline under the header. */
+.ops-tabs { gap: 16px; }
+.ops-tabs__list { gap: 24px; padding: 0; border-radius: 0; background: transparent; box-shadow: inset 0 -1px 0 var(--ops-line); width: auto; }
+.ops-tabs__tab { position: relative; min-height: 36px; padding: 0 0 2px; border-radius: 0; background: transparent; color: var(--ops-t2); font: 400 13px/20px var(--ops-font); }
+.ops-tabs__tab.is-on { background: transparent; box-shadow: none; color: var(--ops-t1); font-weight: 500; }
+.ops-tabs__tab.is-on::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; border-radius: 1px; background: var(--ops-t1); }
+.ops-tabs__tab:focus-visible { outline-offset: 0; border-radius: var(--ops-r-chip); }
+.ops-tabs__badge { min-width: 0; padding: 0; background: transparent; font: 400 11px/16px var(--ops-mono); color: var(--ops-warn-ink); }
+.ops-tabs__count { font: 400 11px/16px var(--ops-mono); color: var(--ops-t3); }
+.ops-tabs__panel { gap: 16px; }
+.onp-tabs { gap: 24px; }
+.onp-tab { min-height: 36px; padding: 0 0 2px; font: 400 13px/20px var(--ops-font); }
+.onp-tab.is-on { font-weight: 500; border-bottom-color: var(--ops-t1); }
+
+/* ---------- Data surfaces: solid ---------- */
+.ops-app .ov-card,
+.onp-app :is(.glass, .glass-thick).ov-card,
+.onp-app .ov-card.ops-card {
+  background: var(--ops-card);
+  border: 0;
+  border-radius: var(--ops-r-card);
+  box-shadow: var(--ops-elev-1);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.ops-app .ov-card::before, .ops-app .ov-card::after { display: none; }
+.ops-app .ov-card.ov-pad--md, .ops-app .ov-card.ov-pad--lg { padding: 20px; }
+.ops-app .ov-card__label { font: var(--ops-t-heading); }
+.ops-app .ov-card__label svg { display: none; }
+.ops-app .ov-card__meta { font: var(--ops-t-small); color: var(--ops-t3); }
+
+/* Tables: 40 px rows, 13 px cells, quiet sentence-case heads, solid header. */
+.ops-table { font: var(--ops-t-cell); }
+.ops-table th, .ops-table td { padding: 10px 12px; border-bottom-color: var(--ops-line); }
+.ops-table tbody td, .ops-table tbody th { height: var(--ops-row); padding-top: 0; padding-bottom: 0; }
+.ops-table thead th { font: var(--ops-t-caption); color: var(--ops-t3); background: var(--ops-card); -webkit-backdrop-filter: none; backdrop-filter: none; letter-spacing: 0; white-space: nowrap; }
+.ops-table tbody th { font-weight: 500; }
+.ops-table tbody tr:hover { background: color-mix(in srgb, var(--ops-t1) 3%, transparent); }
+.ops-table code, .ops-kv code { font: 400 12px/16px var(--ops-mono); color: var(--ops-t2); }
+
+/* Status: a 7 px dot and a word, never a filled pill. */
+.ops-app .ov-badge, .ops-layer .ov-badge { gap: 6px; padding: 0; background: transparent; box-shadow: none; font: 400 13px/20px var(--ops-font); color: var(--ops-t2); white-space: nowrap; }
+.ops-app .ov-badge::before, .ops-layer .ov-badge::before { width: 7px; height: 7px; background: var(--ops-ok); }
+:is(.ops-app, .ops-layer) .ov-badge[data-role="green"] { color: var(--ops-t2); }
+:is(.ops-app, .ops-layer) .ov-badge[data-role="red"] { color: var(--ops-bad-ink); font-weight: 500; }
+:is(.ops-app, .ops-layer) .ov-badge[data-role="red"]::before { background: var(--ops-bad); box-shadow: 0 0 0 3px var(--ops-bad-wash); }
+:is(.ops-app, .ops-layer) .ov-badge[data-role="orange"] { color: var(--ops-warn-ink); }
+:is(.ops-app, .ops-layer) .ov-badge[data-role="orange"]::before { background: var(--ops-warn); }
+:is(.ops-app, .ops-layer) .ov-badge[data-role="blue"] { color: var(--ops-accent-ink); }
+:is(.ops-app, .ops-layer) .ov-badge[data-role="blue"]::before { background: var(--ops-accent); }
+:is(.ops-app, .ops-layer) .ov-badge[data-role="neutral"]::before { background: var(--ops-off); }
+.ops-st { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; color: var(--ops-t2); }
+.ops-st::before { content: ""; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--ops-ok); }
+.ops-st--bad { color: var(--ops-bad-ink); font-weight: 500; }
+.ops-st--bad::before { background: var(--ops-bad); box-shadow: 0 0 0 3px var(--ops-bad-wash); }
+.ops-st--warn { color: var(--ops-warn-ink); }
+.ops-st--warn::before { background: var(--ops-warn); }
+.ops-st--off { color: var(--ops-t3); }
+.ops-st--off::before { background: var(--ops-off); }
+/* Clinical red: its own small square, never confused with a technical error dot. */
+.ops-redsq { display: inline-block; flex: none; width: 10px; height: 10px; border-radius: 3px; background: var(--ops-bad); }
+.ops-redmark { display: inline-flex; align-items: center; gap: 4px; margin-left: 8px; font: 500 11px/16px var(--ops-font); color: var(--ops-bad-ink); vertical-align: middle; white-space: nowrap; }
+.ops-redmark::before { content: ""; width: 6px; height: 6px; border-radius: 2px; background: var(--ops-bad); }
+
+/* Inline messages: quieter, no boxes for an audit line. */
+.onp-alert, .onp-ok, .onp-notice, .onp-warning, .onp-audit, .ops-msg { border-radius: var(--ops-r-ctl); font: var(--ops-t-small); padding: 8px 12px; }
+.onp-audit { background: transparent; box-shadow: none; padding: 0; color: var(--ops-t3); }
+.ops-note { border-radius: var(--ops-r-ctl); background: var(--ops-card); border-color: var(--ops-line); font: var(--ops-t-cell); }
+
+/* Drawers and dialogs of the shared library: glass, a squircle, data on plates. */
+.ops-layer .ov-drawer, .ov-layer .ov-drawer.ops-drawer {
+  background: var(--ops-glass-fill);
+  -webkit-backdrop-filter: var(--ops-glass-filter);
+  backdrop-filter: var(--ops-glass-filter);
+  box-shadow: var(--ops-glass-highlight), var(--ops-elev-3);
+}
+.ov-layer .ov-drawer__title { font: 500 20px/28px var(--ops-font); }
+.ov-layer .ov-drawer__desc { font: var(--ops-t-small); color: var(--ops-t3); }
+
+/* ---------- Rail and drawer (768–1279 px, below 768 px) ---------- */
+@media (min-width: 768px) and (max-width: 1279px) {
+  .onp-app .ops-sidebar__nav { padding: 0 12px; align-items: stretch; }
+  .onp-app .ops-brand { justify-content: center; margin: 0 -12px; padding: 0; }
+  .onp-app .onp-nav { align-items: center; }
+  .onp-app .onp-nav__group + .onp-nav__group { border-top: 1px solid var(--ops-line); padding-top: 8px; margin-top: 8px; }
+  .onp-app .ops-sidebar__link { width: 44px; height: 40px; min-height: 40px; justify-content: center; padding: 0; }
+  .onp-app .onp-nav__list .ops-sidebar__link { min-height: 40px; }
+  .onp-app .ops-sidebar__link svg { width: 18px; height: 18px; }
+  .onp-account { margin: 0 8px; }
+  .onp-account__btn { justify-content: center; padding: 4px; }
+  .onp-account__who { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .onp-account__menu { left: calc(100% + 4px); right: auto; bottom: 0; }
+}
+@media (max-width: 767px) {
+  .onp-app .ops-sidebar { position: fixed; height: auto; background: var(--ops-side); }
+  .onp-app .ops-topbar { padding: 0 8px 0 4px; }
+  .onp-app .onp-menu-btn { width: 44px; height: 44px; }
+  .onp-app .ops-logout { gap: 4px; }
+}
+
+/* ---------- Reduced motion ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .onp-account__menu, .ops-menu, .onp-drawer { animation: none; }
+}
+
+/* ---------- Segments (src/components/ui/Segments) and icon buttons ---------- */
+.ops-seg { display: inline-flex; gap: 0; height: var(--ops-h-ctl); padding: 2px; box-sizing: border-box; border-radius: var(--ops-r-ctl); background: color-mix(in srgb, var(--ops-t1) 5%, transparent); }
+.ops-seg__opt { position: relative; display: inline-flex; align-items: center; gap: 0; height: 28px; padding: 0 10px; border: 0; border-radius: var(--ops-r-sm); background: transparent; color: var(--ops-t2); font: 400 13px/20px var(--ops-font); white-space: nowrap; cursor: pointer; transition: color var(--ops-dur) var(--ops-ease), background-color var(--ops-dur) var(--ops-ease); }
+.ops-seg__opt:hover:not(.is-on) { color: var(--ops-t1); }
+.ops-seg__opt.is-on { background: var(--ops-card); color: var(--ops-t1); font-weight: 500; box-shadow: 0 0 0 1px var(--ops-line), 0 1px 2px rgba(17, 17, 26, 0.06); }
+.ops-seg__opt:focus-visible { outline: var(--ops-focus-outline); outline-offset: 1px; }
+.ops-seg__n { margin-left: 6px; font: 400 11px/16px var(--ops-mono); color: var(--ops-t3); }
+.ops-iconbtn.ops-btn { width: var(--ops-h-ctl); padding: 0; }
+
+/* ---------- Menus (src/components/ui/Menu): glass ---------- */
+.ops-menuwrap { position: relative; display: inline-flex; }
+.ops-menu { position: absolute; top: calc(100% + 6px); z-index: 30; display: grid; gap: 2px; width: max-content; min-width: 240px; max-width: min(340px, calc(100vw - 32px)); padding: 6px; border-radius: var(--ops-r-card); animation: ops-pop var(--ops-dur-menu) var(--ops-ease) both; }
+.ops-menu--end { right: 0; }
+.ops-menu--start { left: 0; }
+.ops-menu__group { display: grid; gap: 2px; }
+.ops-menu__group + .ops-menu__group { margin-top: 2px; padding-top: 4px; border-top: 1px solid var(--ops-line); }
+.ops-menu__label { margin: 0; padding: 6px 10px 2px; font: var(--ops-t-small); color: var(--ops-t3); }
+.ops-menu .onp-menuitem { border-radius: var(--ops-r-ctl); }
+.ops-menu .onp-menuitem[aria-disabled="true"] { color: var(--ops-t3); cursor: not-allowed; }
+.ops-menu__check { display: inline-grid; place-items: center; width: 14px; color: var(--ops-accent-ink); font: 600 12px/1 var(--ops-font); }

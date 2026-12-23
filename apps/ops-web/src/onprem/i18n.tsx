@@ -17,6 +17,11 @@ const STORE_KEY = "onvizit.admin.lang";
 const tr = {
   "app.name": "Önvizit",
   "app.panel": "Yönetim paneli",
+  "app.panelShort": "Yönetim",
+  "app.account": "Hesap: {name}",
+  "app.rolesCount": "{n} rol",
+  "app.rolesTitle": "Roller",
+  "app.home": "Önvizit yönetim paneli, ana sayfa",
   "app.skip": "İçeriğe geç",
   "app.nav": "Yönetim paneli bölümleri",
   "app.language": "Dil",
@@ -621,6 +626,11 @@ export type MessageKey = keyof typeof tr;
 const en: Record<MessageKey, string> = {
   "app.name": "Önvizit",
   "app.panel": "Admin panel",
+  "app.panelShort": "Admin",
+  "app.account": "Account: {name}",
+  "app.rolesCount": "{n} roles",
+  "app.rolesTitle": "Roles",
+  "app.home": "Önvizit admin panel, home",
   "app.skip": "Skip to content",
   "app.nav": "Admin panel sections",
   "app.language": "Language",
@@ -1284,13 +1294,29 @@ export function I18nProvider({ children, initial }: { children: ReactNode; initi
 export const useI18n = () => useContext(I18nContext);
 
 /** The language choice, as two buttons with the language's own name. */
-export function LanguageSwitch() {
+export function LanguageSwitch({ compact = false }: { compact?: boolean }) {
   const { lang, setLang, t } = useI18n();
+  // Compact (the top bar): "TR EN" as text, each button still named by the language's own name.
   return (
-    <div className="onp-lang" role="group" aria-label={t("app.language")}>
+    <div className={compact ? "onp-lang onp-lang--text" : "onp-lang"} role="group" aria-label={t("app.language")}>
       {LANGS.map((l) => (
-        <button key={l.id} type="button" lang={l.id} className={l.id === lang ? "onp-lang__btn is-on" : "onp-lang__btn"} aria-pressed={l.id === lang} onClick={() => setLang(l.id)}>
-          {l.label}
+        <button
+          key={l.id}
+          type="button"
+          lang={l.id}
+          className={l.id === lang ? "onp-lang__btn is-on" : "onp-lang__btn"}
+          aria-pressed={l.id === lang}
+          title={compact ? l.label : undefined}
+          onClick={() => setLang(l.id)}
+        >
+          {compact ? (
+            <>
+              {l.id.toLocaleUpperCase("tr")}
+              <span className="ov-sr-only"> {l.label}</span>
+            </>
+          ) : (
+            l.label
+          )}
         </button>
       ))}
     </div>

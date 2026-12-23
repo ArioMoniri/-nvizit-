@@ -6,6 +6,7 @@ import "./tokens.css";
 import "@/components/ui/ui.css";
 import "./ops.css";
 import "@/layout/shell.css";
+import "./redesign.css";
 
 export const metadata: Metadata = {
   title: { default: "İzleme merkezi · Önvizit", template: "%s · İzleme merkezi" },
@@ -13,7 +14,7 @@ export const metadata: Metadata = {
   formatDetection: { telephone: false, email: false, address: false },
 };
 
-export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#F2F2F7" };
+export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#F6F6F7" };
 
 export default async function RootLayout({ children }: { children: ReactNode }) {
   // Reading request headers keeps every page dynamic so the per-request CSP nonce is applied.

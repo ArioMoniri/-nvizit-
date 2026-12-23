@@ -64,6 +64,6 @@ export function useAuthMode(): AuthMode | null {
 /** Renders one of two trees once the sign-in mode is known; nothing before that. */
 export function AuthModeSwitch({ local, bff }: { local: (info: AuthInfo) => ReactNode; bff: ReactNode }) {
   const mode = useAuthMode();
-  if (!mode) return <main className="ops-login ambient" id="icerik-ana" aria-busy="true" />;
+  if (!mode) return <main className="ops-login" id="icerik-ana" aria-busy="true" />;
   return <>{mode.mode === "local" ? local(mode.info) : bff}</>;
 }

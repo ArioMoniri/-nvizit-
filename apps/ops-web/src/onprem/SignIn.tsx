@@ -8,6 +8,7 @@
 import { useSearchParams } from "next/navigation";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { NavIcon } from "@/components/NavIcon";
+import { OnvizitMark } from "@/components/OnvizitMark";
 import { Button, Card, CodeInput, Field, Input } from "@/components/ui";
 import { adminApi, type AuthInfo, type Enrolment } from "@/lib/adminApi";
 import { safeReturnTo } from "@/server/returnTo";
@@ -186,13 +187,11 @@ export function SignIn({ info, navigate = (href) => window.location.assign(href)
   const stepNo = step === "code" ? 2 : 1;
 
   return (
-    <main className="ops-login ambient onp-signin" id="icerik-ana" aria-busy={step === "checking" || busy}>
+    <main className="ops-login onp-signin" id="icerik-ana" aria-busy={step === "checking" || busy}>
       <Card variant="focal" padding="lg" className={step === "enrol" ? "ops-login__card onp-signin__card onp-signin__card--wide" : "ops-login__card onp-signin__card"}>
         <div className="onp-signin__top">
           <p className="onp-signin__brand">
-            <span className="onp-signin__mark" aria-hidden="true">
-              <NavIcon id="api-ayarlari" size={16} />
-            </span>
+            <OnvizitMark size={24} />
             <span>
               {t("app.name")} <span className="onp-signin__product">· {t("app.panel")}</span>
             </span>

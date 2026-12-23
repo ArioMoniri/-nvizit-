@@ -522,6 +522,11 @@ describe("PanelShell", () => {
     const calls = api({ "GET /auth/session": json(SESSION), "POST /auth/logout": new Response(null, { status: 204 }) });
     const navigate = renderShell();
     await waitFor(() => expect(screen.getByText("ekran")).toBeTruthy());
+    // Owner decision 150: the account sits in the sidebar's footer; its menu holds the roles and "Çıkış".
+    const account = screen.getByRole("button", { name: /yonetici-a/ });
+    expect(account.textContent).toContain("Platform operatörü");
+    fireEvent.click(account);
+    expect(account.getAttribute("aria-expanded")).toBe("true");
     fireEvent.click(screen.getByRole("button", { name: "Çıkış" }));
     await waitFor(() => expect(navigate).toHaveBeenCalledWith("/giris/?neden=cikis"));
     // The shell's own background reads (the missing-media banner) may land after the sign-out; the
