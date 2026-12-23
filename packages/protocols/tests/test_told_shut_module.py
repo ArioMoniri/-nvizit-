@@ -73,3 +73,18 @@ def test_the_week_is_still_asked_when_she_is_pregnant() -> None:
     state = ENGINE.replay(log.events)
     # Still asked, after the pregnancy red flags (the pack's precedence holds it behind them).
     assert "gestation_weeks" in state.active_items and "gestation_weeks" not in state.answers
+
+
+def test_the_told_then_denied_pregnancy_is_the_decision_161_note() -> None:
+    """Owner decision 161: a red-flag gate told and then denied is a note in the doctor's öykü, not a re-ask
+    (no new confirmation), never a staff line nor a change to severity."""
+    from onvizit_protocols.engine import red_flag_gates
+
+    pack = REGISTRY.pack("kadin_dogum")
+    assert "pregnancy" in red_flag_gates(pack)
+    state, nxt = _next_after_no(
+        {"chief_complaint": "kasık ağrısı", "pregnancy": "yes", "gestation_weeks": 26}
+    )
+    assert [m["item_id"] for m in state.told_denied_gate_marks] == ["pregnancy"]
+    assert not state.told_denied_marks  # not a red flag: no decision-148 staff line
+    assert nxt != "pregnancy"  # never asked again
