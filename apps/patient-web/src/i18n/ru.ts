@@ -352,6 +352,10 @@ export const ru: Dict = {
       type: "Написать ответ",
       retry: "Повторить",
     },
+    /** DRAFT, held for the owner (decision 168 signed the Turkish only; polite "Вы"): never shown; the signed lines stand in (tcErrors.haltLines). */
+    halt: { title: "Сейчас мы не можем продолжить.", body: "Пожалуйста, обратитесь к сотруднику.", home: "В начало", code: (k: string) => `Код: ${k}` },
+    /** DRAFT, held for the owner (decision 168). */
+    completed: "Ваша предварительная беседа по этой записи завершена.",
   },
   milestone: {
     questions: { title: "Вопросы завершены", body: "Теперь давайте вместе посмотрим Вашу сводку." },

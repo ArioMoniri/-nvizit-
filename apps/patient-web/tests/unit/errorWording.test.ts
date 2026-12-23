@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DICTS, LANGS } from "@/i18n";
+import { HALT, haltLines } from "@/stage/tcErrors";
 
 /**
  * Owner request (booth errors): the patient never sees error details. No text the booth bundle renders, in
@@ -68,10 +69,24 @@ describe("booth error wording", () => {
     expect(STATUS.test("(500)")).toBe(true);
     expect(STATUS.test("1500 mg")).toBe(false);
     expect(STATUS.test("4.500")).toBe(false);
-    expect([...texts({ a: { b: "rate_limited oldu" }, c: (n: string) => `${n} 503` }, "")].map((t) => t.key)).toEqual(["a.b", "c"]);
+    expect(new Set([...texts({ a: { b: "rate_limited oldu" }, c: (n: string) => `${n} 503` }, "")].map((t) => t.key))).toEqual(new Set(["a.b", "c"]));
   });
 
   it("no rendered booth text carries an HTTP status code or an error class name", () => {
     expect(offending()).toEqual([]);
+  });
+
+  it("every failure the patient cannot fix is routed to the calm screen, whose lines carry no number or code (decision 168)", () => {
+    // The T.C. outcomes the patient can act on keep their signed notices; every other outcome is the calm screen.
+    const acts = ["short", "checksum", "notFound", "expired", "gone"];
+    const all = ["short", "checksum", "notFound", "rateLimited", "network", "server", "kiosk", "expired", "gone", "department", "elsewhere", "startFailed"];
+    expect(all.filter((o) => !acts.includes(o)).sort()).toEqual([...HALT].sort());
+    for (const lang of LANGS) {
+      const l = haltLines(DICTS[lang], lang);
+      for (const text of [l.title, l.body, l.home, l.code("{kod}")]) {
+        expect(text).not.toMatch(/\d/);
+        expect(NAMES.some((n) => text.toLowerCase().includes(n))).toBe(false);
+      }
+    }
   });
 });

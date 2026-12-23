@@ -59,6 +59,8 @@ const fail =
           code,
           message_tr: "Ham sunucu metni",
           retryable: status >= 500,
+          // The admin panel's reference code ("Kiosk hataları"); a no-result answer carries none.
+          ...(code === "lookup_no_result" || code === "tc_invalid" ? {} : { reference: "B-7K3Q" }),
         },
       }),
     });
@@ -131,8 +133,33 @@ async function expectNotice(page: Page, sel: string, title: string) {
   }
 }
 
+/**
+ * Owner decision 168: a failure the patient cannot fix is one calm screen: the two signed lines, the code in
+ * small text, one large "Başa dön" (no staff call), nothing raw; "Başa dön" goes back to an empty number.
+ */
+async function expectHalt(page: Page, reference: string) {
+  const h = tr.boothErrors.halt;
+  await expect(page.locator(".sg-line")).toHaveText(h.title, { timeout: 30_000 });
+  await expect(page.locator(".sg-halt__body")).toHaveText(h.body);
+  await expect(page.locator(".sg-halt__code")).toHaveText(h.code(reference), { timeout: 15_000 });
+  const home = page.locator('.sg-dock[data-d="halt"] .sg-key--pri');
+  await expect(home).toHaveText(h.home);
+  const box = (await home.boundingBox())!;
+  expect(box.height).toBeGreaterThanOrEqual(56);
+  expect(await page.locator(".sg-dock button").count()).toBe(1);
+  const text = await page.locator("body").innerText();
+  expect(text).not.toMatch(RAW);
+  expect(text).not.toMatch(/deneme|saniye|görevli çağır/i);
+}
+async function goHome(page: Page) {
+  await page.locator('.sg-dock[data-d="halt"] .sg-key--pri').click();
+  await expect(page.locator('.sg-dock[data-d="keypad"]')).toBeVisible();
+  await expect(page.locator(".sg-tc")).toHaveAttribute("aria-label", /0\/11/);
+}
+
 async function openTc(page: Page, lookup: (r: Route) => unknown, start?: (r: Route) => unknown) {
   await new FixtureApi({ presentation: {} }).install(page);
+  await page.route("**/api/v1/booth/errors", (r) => r.fulfill({ status: 201, contentType: "application/json", body: JSON.stringify({ reference: "B-AB12" }) }));
   await page.route("**/api/v1/booth/lookup", (r) => lookup(r));
   if (start) await page.route("**/api/v1/booth/sessions", (r) => start(r));
   await page.goto("/");
@@ -152,6 +179,8 @@ const LOOKUP_CASES: {
   route: (r: Route) => unknown;
   title: string;
   kept: boolean;
+  /** Decision 168: the calm screen, with this reference code. */
+  halt?: string;
 }[] = [
   {
     name: "short",
@@ -187,6 +216,7 @@ const LOOKUP_CASES: {
     route: fail(429, "lookup_rate_limited", { "Retry-After": "30" }),
     title: e.rateLimited.title,
     kept: true,
+    halt: "B-7K3Q",
   },
   {
     name: "network",
@@ -194,6 +224,7 @@ const LOOKUP_CASES: {
     route: (r) => r.abort("connectionrefused"),
     title: e.network.title,
     kept: true,
+    halt: "B-AB12",
   },
   {
     name: "server",
@@ -201,6 +232,7 @@ const LOOKUP_CASES: {
     route: fail(500, "internal_error"),
     title: e.server.title,
     kept: true,
+    halt: "B-7K3Q",
   },
   {
     name: "kiosk",
@@ -208,6 +240,7 @@ const LOOKUP_CASES: {
     route: fail(401, "unauthorized"),
     title: e.kiosk.title,
     kept: false,
+    halt: "B-7K3Q",
   },
 ];
 const START_CASES = [
@@ -216,24 +249,28 @@ const START_CASES = [
     status: 410,
     code: "lookup_expired",
     title: e.expired.title,
+    halt: false,
   },
   {
     name: "other-department",
     status: 422,
     code: "department_unavailable",
     title: e.department.title,
+    halt: true,
   },
   {
     name: "busy-elsewhere",
     status: 409,
     code: "previsit_busy",
     title: e.elsewhere.title,
+    halt: true,
   },
   {
     name: "start-failed",
     status: 500,
     code: "internal_error",
     title: e.startFailed.title,
+    halt: true,
   },
 ] as const;
 
@@ -248,6 +285,13 @@ for (const size of SIZES) {
           return c.route(r);
         });
         await key(page, c.digits);
+        if (c.halt) {
+          await expectHalt(page, c.halt);
+          await shot(page, `${size.name}-tc-${c.name}`);
+          await axe(page, `${c.name} (${size.name})`);
+          await goHome(page);
+          return;
+        }
         await expectNotice(page, ".sg-tcerr", c.title);
         // A wrong length or check digit is said at once: no lookup was spent on it.
         if (c.name === "short" || c.name === "checksum-local") expect(lookups).toBe(0);
@@ -266,6 +310,13 @@ for (const size of SIZES) {
         await openTc(page, ok(ONE()), fail(c.status, c.code));
         await key(page, VALID);
         await page.locator(".sg-dock .sg-key--pri").click();
+        if (c.halt) {
+          await expectHalt(page, "B-7K3Q");
+          await shot(page, `${size.name}-tc-${c.name}`);
+          await axe(page, `${c.name} (${size.name})`);
+          await goHome(page);
+          return;
+        }
         await expectNotice(page, ".sg-tcerr", c.title);
         await shot(page, `${size.name}-tc-${c.name}`);
         await axe(page, `${c.name} (${size.name})`);

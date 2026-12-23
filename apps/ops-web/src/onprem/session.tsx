@@ -169,6 +169,7 @@ export function PanelShell({ children, navigate = (href) => window.location.assi
                       <a className={on ? "ops-sidebar__link is-active" : "ops-sidebar__link"} href={p.href} aria-current={on ? "page" : undefined} title={t(p.label)}>
                         <NavIcon id={p.icon} />
                         <span className="ops-sidebar__label">{t(p.label)}</span>
+                        {p.badge === "kioskErrors" ? <KioskErrorBadge /> : null}
                       </a>
                     </li>
                   );
@@ -217,6 +218,27 @@ export function PanelShell({ children, navigate = (href) => window.location.assi
         </div>
       </div>
     </SessionContext.Provider>
+  );
+}
+
+/** Today's kiosk errors on the menu link ("Kiosk hataları"): read once per page load, never polled (a poll
+ * would keep an unattended session alive). Nothing is shown at zero or when the count cannot be read. */
+export function KioskErrorBadge() {
+  const { t } = useI18n();
+  const [n, setN] = useState(0);
+  useEffect(() => {
+    const ctrl = new AbortController();
+    adminApi.kioskErrors
+      .summary(ctrl.signal)
+      .then((s) => setN(s.today))
+      .catch(() => undefined);
+    return () => ctrl.abort();
+  }, []);
+  if (n <= 0) return null;
+  return (
+    <span className="onp-nav-badge" role="status" aria-label={t("nav.kioskErrors.badge", { n })}>
+      {n > 99 ? "99+" : n}
+    </span>
   );
 }
 

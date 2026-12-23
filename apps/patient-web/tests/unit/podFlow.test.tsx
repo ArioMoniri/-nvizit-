@@ -69,7 +69,8 @@ describe("the pod: the session starts from the T.C. number", () => {
     });
     render(<BoothApp />);
     await verify();
-    await screen.findByText(o.exists);
+    // Owner decision 168: a completed pre-visit for the same appointment says so (signed Turkish line).
+    await screen.findByText(tr.boothErrors.completed);
     await userEvent.click(screen.getByRole("button", { name: o.restart }));
     // The ticket expired meanwhile: back to the number, said plainly (a title and what to do, no code).
     const alert = await screen.findByRole("alert");
@@ -80,17 +81,78 @@ describe("the pod: the session starts from the T.C. number", () => {
     expect(screen.getByRole("img", { name: /0\/11/ })).toBeInTheDocument();
   });
 
-  it.each([
-    ["department_unavailable", 422, e.department.title],
-    ["previsit_busy", 409, e.elsewhere.title],
-    ["choice_unknown", 422, e.gone.title],
-  ])("%s is said in plain words", async (code, status, text) => {
+  it.each([["choice_unknown", 422, e.gone.title]])("%s is said in plain words", async (code, status, text) => {
     mockApi({ "/booth/lookup": () => json(ONE), "/booth/sessions": () => err(code, status) });
     render(<BoothApp />);
     await verify();
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent(text);
     expect(alert).not.toHaveTextContent(code);
+  });
+});
+
+/** Owner decision 168: a failure the patient cannot fix is one calm screen with the admin panel's code. */
+describe("the calm screen", () => {
+  const h = tr.boothErrors.halt;
+  const withRef = (code: string, status: number, reference?: string) => json({ error: { code, message_tr: "x", retryable: false, ...(reference ? { reference } : {}) } }, status);
+
+  it.each([
+    ["department_unavailable", 422],
+    ["previsit_busy", 409],
+    ["internal_error", 500],
+    ["forbidden", 403],
+  ])("the start's %s: the calm lines, the code, one 'Başa dön', and back to the start", async (code, status) => {
+    const calls = mockApi({ "/booth/lookup": () => json(ONE), "/booth/sessions": () => withRef(code, status, "B-7K3Q"), "/reject": () => new Response(null, { status: 204 }) });
+    render(<BoothApp />);
+    await verify();
+    await screen.findByRole("heading", { name: h.title });
+    expect(screen.getByText(h.body)).toBeInTheDocument();
+    expect(screen.getByText(h.code("B-7K3Q"))).toBeInTheDocument();
+    const main = document.body.textContent ?? "";
+    expect(main).not.toContain(code);
+    expect(main).not.toMatch(/\b[45]\d\d\b/);
+    expect(screen.queryByRole("button", { name: tr.common.callStaff })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: h.home }));
+    await screen.findByText(o.ask);
+    expect(screen.getByRole("img", { name: /0\/11/ })).toBeInTheDocument();
+    // The lookup ticket is not left for the next person.
+    expect(calls.some((c) => c.method === "POST" && c.url.endsWith(`/booth/lookup/${LOOKUP}/reject`))).toBe(true);
+  });
+
+  it("no connection: the booth reports it, shows the code it gets, and returns to the start after 30 s", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      let online = false;
+      const calls = mockApi({
+        "/booth/errors": () => (online ? json({ reference: "B-AB12" }, 201) : Promise.reject(new TypeError("offline")) as never),
+        "/booth/lookup": () => Promise.reject(new TypeError("offline")) as never,
+      });
+      render(<BoothApp />);
+      for (const d of "10000000146") await userEvent.click(await screen.findByRole("button", { name: d }));
+      await userEvent.click(screen.getByRole("button", { name: o.go }));
+      await screen.findByRole("heading", { name: h.title });
+      expect(screen.queryByText(/Kod:/)).toBeNull();
+      online = true;
+      await vi.advanceTimersByTimeAsync(5_000);
+      await screen.findByText(h.code("B-AB12"));
+      const report = posts(calls, "/booth/errors").at(-1);
+      expect(report).toEqual({ error_class: "network", endpoint: "/api/v1/booth/lookup", method: "POST", code: "network", status: 0 });
+      expect(JSON.stringify(posts(calls, "/booth/errors"))).not.toContain("10000000146");
+      await vi.advanceTimersByTimeAsync(30_000);
+      await screen.findByText(o.ask);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("too many attempts: the calm screen, no count and no wait", async () => {
+    mockApi({ "/booth/lookup": () => withRef("lookup_rate_limited", 429, "B-QMVD") });
+    render(<BoothApp />);
+    for (const d of "10000000146") await userEvent.click(await screen.findByRole("button", { name: d }));
+    await userEvent.click(screen.getByRole("button", { name: o.go }));
+    await screen.findByRole("heading", { name: h.title });
+    expect(screen.getByText(h.code("B-QMVD"))).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/deneme|saniye|\d+\/11/);
   });
 });
 

@@ -409,6 +409,14 @@ export const tr = {
       type: "Yazarak yanıtla",
       retry: "Tekrar dene",
     },
+    /**
+     * One calm screen for every failure the patient cannot fix (too many attempts, connection, server or start
+     * failure, another department, open on another screen, kiosk not available, unknown). Signed 2026-12-23 as
+     * drafted, owner decision 168 (Turkish only; en/ar/ru are drafts held for the owner).
+     */
+    halt: { title: "Şu anda devam edemiyoruz.", body: "Lütfen bir görevliye başvurun.", home: "Başa dön", code: (k: string) => `Kod: ${k}` },
+    /** A completed pre-visit for the same appointment (owner decision 168, signed 2026-12-23). */
+    completed: "Bu randevu için ön görüşmeniz tamamlandı.",
   },
   milestone: {
     questions: { title: "Sorular bitti", body: "Şimdi özetinize birlikte bakalım." },

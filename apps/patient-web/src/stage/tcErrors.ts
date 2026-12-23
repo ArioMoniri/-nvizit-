@@ -1,4 +1,4 @@
-import type { Dict } from "@/i18n";
+import type { Dict, Lang } from "@/i18n";
 import { ApiError } from "@/lib/api";
 
 /**
@@ -136,4 +136,61 @@ export function tcState(outcome: TcOutcome, code: string, t: Dict, opts: { n?: n
   const pick = e[outcome];
   const body = typeof pick.body === "function" ? (outcome === "short" ? pick.body(opts.n ?? 0) : pick.body(wait ?? 30)) : pick.body;
   return { outcome, code, title: pick.title, body, hint: outcome === "notFound" ? e.notFoundHint : null, actions: ACTIONS[outcome], keep: KEEP.has(outcome), wait };
+}
+
+/**
+ * Owner decision 168 (2026-12-23): every failure the patient cannot fix — too many attempts, connection,
+ * server or start failure, another department, open on another screen, kiosk not available, anything unknown
+ * (it reads as `server` or `startFailed`) — shows one calm screen instead of its own notice: "Şu anda devam
+ * edemiyoruz." / "Lütfen bir görevliye başvurun.", a large "Başa dön", a small "Kod: {kod}" line with the
+ * reference code the admin panel finds it by ("Kiosk hataları"), and a return to the start after 30 s. The
+ * signed T.C. notices stay where the patient can act (short, checksum, notFound, expired, gone).
+ */
+export const HALT: ReadonlySet<TcOutcome> = new Set(["rateLimited", "network", "server", "kiosk", "department", "elsewhere", "startFailed"]);
+export const HALT_RETURN_S = 30;
+
+/** Decision 168 signed the Turkish lines only; en/ar/ru are drafts held for the owner and never shown. */
+const D168 = 168;
+export const BOOTH_ERRORS_SIGNED_168: Readonly<Record<string, number>> = {
+  "halt.title": D168,
+  "halt.body": D168,
+  "halt.home": D168,
+  "halt.code": D168,
+  completed: D168,
+};
+export const SIGNED_168_LANGS: ReadonlySet<Lang> = new Set<Lang>(["tr"]);
+
+/** Whether a decision 168 line may be shown in `lang`. */
+export function haltSigned(key: string, lang: Lang): boolean {
+  return SIGNED_168_LANGS.has(lang) && Object.hasOwn(BOOTH_ERRORS_SIGNED_168, key);
+}
+
+export interface HaltLines {
+  title: string;
+  body: string;
+  home: string;
+  code: (k: string) => string;
+}
+
+/**
+ * The calm screen's lines in `lang`. Until the owner signs the en/ar/ru drafts, those screens show the signed
+ * lines of decision 162 closest in meaning, in their own language: the kiosk notice ("This screen is not
+ * available right now" / "Please ask a staff member."), "Enter the number again" for the button, and the
+ * code alone.
+ */
+export function haltLines(t: Dict, lang: Lang): HaltLines {
+  const h = t.boothErrors.halt;
+  if (["title", "body", "home", "code"].every((k) => haltSigned(`halt.${k}`, lang))) return h;
+  const e = t.boothErrors.tc;
+  return { title: e.kiosk.title, body: e.kiosk.body, home: e.again, code: (k) => k };
+}
+
+/** A completed pre-visit for the same appointment: decision 168's line where it is signed, else the signed `exists` line. */
+export function completedLine(t: Dict, lang: Lang): string {
+  return haltSigned("completed", lang) ? t.boothErrors.completed : t.stage.onboarding.exists;
+}
+
+/** What the booth reports itself when no server answer carried a reference (`POST /booth/errors`). */
+export function reportClass(code: string): "network" | "client" {
+  return code === "network" ? "network" : "client";
 }

@@ -347,6 +347,10 @@ export const en: Dict = {
       type: "Type my answer",
       retry: "Try again",
     },
+    /** DRAFT, held for the owner (decision 168 signed the Turkish only): never shown; the signed lines stand in (tcErrors.haltLines). */
+    halt: { title: "We cannot continue right now.", body: "Please ask a staff member.", home: "Back to the start", code: (k: string) => `Code: ${k}` },
+    /** DRAFT, held for the owner (decision 168). */
+    completed: "Your pre-visit for this appointment is complete.",
   },
   milestone: {
     questions: { title: "The questions are done", body: "Now let us look at your summary together." },
