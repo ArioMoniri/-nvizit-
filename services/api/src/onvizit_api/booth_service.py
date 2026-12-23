@@ -1285,7 +1285,14 @@ class BoothService:
         (``item_covered``), and a confirmed answer that states another item gives a pending implied
         fact (``facts_extracted`` origin ``implied``, checked at the end, P2). Both are written into
         the log, so replay never reads a table (P15). Never a red flag or a triage input."""
-        if get(loaded.state, "screen") not in ("question", "confirm"):
+        screen = get(loaded.state, "screen")
+        if screen == "narrative" and get(loaded.state, "presented"):
+            # The story reopened for its follow prompt right after the last told red flag was answered
+            # (RB-22): the code covers that read the answers still apply ("no" to coughing blood covers
+            # its T2 variant), so an answered red flag is never asked again. No table rule runs here.
+            await self._told_derivations(db, loaded)
+            return
+        if screen not in ("question", "confirm"):
             return
         entry = self.s.decision.get(department_code(loaded.state))
         text = ""
