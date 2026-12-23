@@ -104,7 +104,8 @@ def test_three_upgrades_a_failed_one_prune_and_rollback(
     run = _copy_run(bundles.run_file, tmp_path / "download-failed")
     failed = install(run, "--upgrade", "--remove-kit", "--health-timeout", "0", manager="none")
     assert failed.returncode == 13, (failed.stdout + failed.stderr)[-4000:]
-    assert "did not become ready" in failed.stderr
+    # N8 (#371): the message names the release that is not ready and its failing check, then the switch back.
+    assert " is not ready" in failed.stderr and "Switching back to t4" in failed.stderr, failed.stderr[-2000:]
     assert _links(pod) == ("t4", "t3"), "the rollback target stays the release that ran before"
     assert _releases(pod) == {"t4", "t3", "t1"}
     assert run.exists() and Path(f"{run}.sha256").exists()
