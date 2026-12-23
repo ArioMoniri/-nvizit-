@@ -409,6 +409,12 @@
       "pattern": "^[^\\s{}<>]*$",
       "default": ""
     },
+    "voices.vida.on_prem_voice": {
+      "type": "string",
+      "maxLength": 64,
+      "pattern": "^[^\\s{}<>]*$",
+      "default": ""
+    },
     "tts.format": {
       "enum": [
         "mp3",

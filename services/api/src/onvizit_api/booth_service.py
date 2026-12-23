@@ -104,7 +104,7 @@ from onvizit_protocols.narrative_fill import (
     weight_plausible,
 )
 from onvizit_protocols.normalise_tr import normalise_tr
-from onvizit_protocols.phrases import PhraseFileError, cached_phrases, told_confirm_text
+from onvizit_protocols.phrases import PhraseFileError, cached_phrases, is_told_confirm, told_confirm_text
 from onvizit_protocols.rank_plan import plan_pick
 from onvizit_protocols.red_core import (
     RED_CORE_CLOSING_BEYOND_MAX,
@@ -8015,9 +8015,22 @@ class BoothService:
 
         ``speaker="vela"`` (owner addendum 2026-12-22, item 7): the booth has no playable pre-rendered clip
         for the line (its own clip is missing on this pod, or the line is Vela's). Vela says it, live, with
-        the on-prem voice only: never a stored clip of the text, never the host's voice in her place."""
+        the on-prem voice only: never a stored clip of the text, never the host's voice in her place.
+
+        Owner decision 202: a told confirmation (:meth:`told_confirmation`) is Vida's. On the pod, with the
+        colleague part of the booth, he says it live in his own male voice of the pod's text-to-speech (the
+        speech service keeps it, so a repeat plays at once); when he has no such voice it is Vela's, as
+        before."""
+        loaded = await self.load(db, session_id)
+        if (
+            self.s.settings.deployment == "onprem"
+            and self.told_confirmation(text, language)
+            and await self.colleague_on(db, loaded)
+        ):
+            url = await self.s.inference.tts(text, language, voices.TOLD_CONFIRM_SPEAKER)
+            if url is not None:
+                return {"clip_url": url, "speaker": voices.TOLD_CONFIRM_SPEAKER}
         if speaker == "vela":
-            loaded = await self.load(db, session_id)
             # Owner decision 181: her own shipped (cloud) clip of exactly this text, under her own key.
             shipped = self.vela_clip(loaded, text, language)
             if shipped is not None:
@@ -8031,7 +8044,7 @@ class BoothService:
                     retryable=True,
                 )
             return {"clip_url": url, "speaker": "vela"}
-        pin = voice_identity.pin_of(self, await self.load(db, session_id))
+        pin = voice_identity.pin_of(self, loaded)
         decided = pin.resolve("viva", None)
         if not live and (self.s.settings.clips_manifest or self.s.catalogue is not None):
             try:
@@ -8060,6 +8073,20 @@ class BoothService:
         raise SafeError(
             "voice_unavailable", "Sesli okuma şu anda kullanılamıyor.", status_code=503, retryable=True
         )
+
+    def told_confirmation(self, text: str, language: str) -> bool:
+        """Owner decision 202: ``text`` is a told confirmation, the check of what the story already told: the
+        signed templates ``told_confirm`` ("Anlattığınıza göre: …: …. Doğru mu?", the told-list check too)
+        and ``told_confirm_absent``, or a pack item's own signed told line (``item:<id>:told``,
+        ``item:<id>:told_proxy``: "…söylediniz. Doğru anladım mı?") in the session language."""
+        directory = getattr(self.s.registry, "phrases_dir", None)
+        if directory is not None and is_told_confirm(directory, language, text):
+            return True
+        try:
+            key = clip_sha256(normalise_clip_text(text, language), language)
+        except (ValueError, KeyError):
+            return False
+        return key in told_line_keys(self.s.registry, language)
 
     async def summary(
         self, db: AsyncSession, session_id: uuid.UUID, loaded: Loaded | None = None
@@ -9441,6 +9468,33 @@ def told_absent_check(question: Mapping[str, Any]) -> bool:
 
 #: Review of pack revision 22 (SC8): the plain confirmations of a told "no" taken without a read-back.
 _PLAIN_ABSENT_CONFIRM = frozenset({"evet", "dogru", "dogrudur", "aynen", "tamam", "tamamdir"})
+
+
+_TOLD_KEYS: dict[tuple[int, str], frozenset[str]] = {}
+
+
+def told_line_keys(registry: Any, language: str) -> frozenset[str]:
+    """The clip keys of every pack item's own told line in ``language`` (owner decision 202; pack revision
+    38's ``text_told_tr`` / ``text_told_proxy_tr``), across the departments; read once per registry."""
+    key = (id(registry), language)
+    if key not in _TOLD_KEYS:
+        found: set[str] = set()
+        try:
+            codes = [d.code for d in registry.departments()]
+        except (AttributeError, TypeError):
+            codes = []
+        for code in codes:
+            try:
+                clips = (
+                    registry.pack(code).clips
+                    if language == "tr"
+                    else registry.localized(code, language).clips
+                )
+            except (AttributeError, KeyError, ValueError):
+                continue
+            found |= {c.sha256 for k, c in clips.items() if k.endswith((":told", ":told_proxy"))}
+        _TOLD_KEYS[key] = frozenset(found)
+    return _TOLD_KEYS[key]
 
 
 def told_check_confirmed(

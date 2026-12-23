@@ -497,7 +497,9 @@ jobs:
       - uses: astral-sh/setup-uv@v6
         with: { version: "${{ env.UV_VERSION }}", python-version: "${{ env.PYTHON_VERSION }}", enable-cache: true }
       - run: uv sync --all-packages --locked
-      - run: uv run --no-sync python services/inference/scripts/verify_manifest.py
+      # The kit ships the on-prem profile (owner decision 198): told confirmations are Vida's live lines
+      # there (decision 202) and need no clip; every other line still does.
+      - run: uv run --no-sync python services/inference/scripts/verify_manifest.py --profile onprem
 
   safety-properties:
     name: safety properties P1–P15 (Hypothesis ci profile)

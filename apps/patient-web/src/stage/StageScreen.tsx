@@ -523,7 +523,8 @@ export default function StageScreen({
   // Owner decision 110: a line whose lip-sync video no longer matches its regenerated voice is never lip-synced
   // with the generic loop either: she takes the listening pose while it plays.
   const listens = step?.kind === "say" && step.by === "host" && !!step.line.listen;
-  const phase = phased === "speaking" && (voiceAt(step) === "vela" || listens) ? "colleague" : phased;
+  // Owner decision 202: a host-planned line the api had Vida say live (a told confirmation) is his: she listens.
+  const phase = phased === "speaking" && (voiceAt(step) === "vela" || voiceAt(step) === "colleague" || listens) ? "colleague" : phased;
   const shown = shownStep(turn);
   const shownBy = voiceAt(shown);
   const video = settings.colleagueMode === "video";

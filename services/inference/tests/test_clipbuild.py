@@ -731,3 +731,45 @@ def test_the_committed_manifest_is_in_the_clip_builds_own_form(tmp_path) -> None
     assert vm.canonical_problems(shuffled)
     save_manifest(shuffled, json.loads(shuffled.read_text(encoding="utf-8")))
     assert shuffled.read_bytes() == committed.read_bytes()
+
+
+TOLD_LINE = "Göğsünüzde ağrı olduğunu söylediniz. Doğru anladım mı?"
+
+
+@pytest.mark.parametrize(
+    ("deployment", "told_speaker", "exempt"),
+    [("onprem", "vida", True), ("cloud", "vida", False), ("onprem", "viva", False)],
+)
+async def test_told_confirmations_need_no_clip_only_when_vida_says_them_live_on_the_pod(
+    tmp_path, capsys, deployment, told_speaker, exempt
+):
+    """Owner decision 202 (P11): a told confirmation (``text_told_tr``) without a clip passes only in the
+    on-prem profile with the live route naming Vida; a normal question without its clip still fails."""
+    packs = tmp_path / "packs"
+    packs.mkdir()
+    pack = (FIXTURES / "packs" / "kardiyoloji.yaml").read_text(encoding="utf-8")
+    pack = pack.replace(
+        '    help_tr: "Baskı, sıkışma veya yanma olabilir."\n',
+        f'    help_tr: "Baskı, sıkışma veya yanma olabilir."\n    text_told_tr: "{TOLD_LINE}"\n',
+    )
+    (packs / "kardiyoloji.yaml").write_text(pack, encoding="utf-8")
+    texts = clipbuild.collect_texts(packs, [])
+    assert texts[TOLD_LINE] == ["kardiyoloji.yaml.items[0].text_told_tr"]
+    manifest = tmp_path / "m.json"
+    manifest.write_text("{}")  # no clip at all: the normal questions must still fail
+    problems = await verify_manifest.verify(
+        packs,
+        manifest,
+        [],
+        spoken_double,
+        voice_id="NNn9dv8zq2kUo7d3JSGG",
+        model_id="eleven_v4",
+        deployment=deployment,
+        told_speaker=told_speaker,
+    )
+    told = clip_key(spoken_double(TOLD_LINE))[:12]
+    question = clip_key(spoken_double("Göğsünüzde ağrı var mı?"))[:12]
+    assert any(question in p and "no clip" in p for p in problems)
+    assert any(told in p for p in problems) is (not exempt)
+    out = capsys.readouterr().out
+    assert ("1 told lines live via Vida" in out) is exempt

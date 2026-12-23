@@ -36,7 +36,8 @@ def clip_key(spoken_text: str, language: str = "tr", speaker: str = "viva") -> s
     """Turkish keys are sha256(spoken) (the signed manifest predates other languages); other languages
     are domain-separated, sha256("<lang>:" + spoken). Matches onvizit_protocols.clip_sha256. Vida's and
     Vela's own shipped clips (owner decisions 177, 181) are keyed apart, sha256("<speaker>:" + that same
-    data), as onvizit_protocols.compiler.speaker_clip_sha256."""
+    data), as onvizit_protocols.compiler.speaker_clip_sha256 (owner decision 202: Vida's live told
+    confirmations)."""
     spoken = normalise_for_hash(spoken_text)
     data = spoken if language == "tr" else f"{language}:{spoken}"
     return sha256_text(f"{speaker}:{data}" if speaker in ("vida", "vela") else data)

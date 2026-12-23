@@ -942,14 +942,17 @@ class InferenceClient:
     async def tts(self, text: str, language: str, speaker: str = "viva") -> str | None:
         """Speech for the booth's "Dinle" read-back (``POST /tts``): the clip URL, or None when the speech
         service is unavailable. Only the text, the language and, for Vela (owner decisions 103, 104: the
-        on-prem voice only), the speaker are sent, never the session id."""
+        on-prem voice only) and Vida (decision 202: his told confirmations, his on-prem male voice), the
+        speaker are sent, never the session id."""
         return (await self.tts_said(text, language, speaker))[0]
 
     async def tts_said(self, text: str, language: str, speaker: str = "viva") -> tuple[str | None, str]:
         """:meth:`tts` and who the speech service says speaks it (``speaker`` of its answer; the one asked
         for when it names none). On the pod a line asked without Vela is the host's: her shipped clip, her
         own on-prem voice (owner decision 183), else Vela; the answer says which."""
-        body = {"text_tr": text, "language": language} | ({"speaker": speaker} if speaker == "vela" else {})
+        body = {"text_tr": text, "language": language} | (
+            {"speaker": speaker} if speaker in ("vela", "vida") else {}
+        )
         started = time.perf_counter()
         try:
             resp = await self._client.post(

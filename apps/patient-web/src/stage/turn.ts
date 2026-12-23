@@ -218,11 +218,14 @@ export function voiceOf(line: Line, settings: TurnSettings): Voice {
  * cached clips (he has them for a limited set of follow-up questions), so a colleague line without a clip is
  * Vela's; a host line without a clip that the api had Vela voice (`tts`) is Vela's too, and so is a line whose
  * own clip could not be played here and was said live by Vela instead (owner addendum 2026-12-22, item 7;
- * #318's fallback). The speaker card and the figures follow this, never the plan alone.
+ * #318's fallback). The speaker card and the figures follow this, never the plan alone. Owner decision 202: a line the api
+ * had Vida say live (`tts` "vida": the told confirmations, in his own on-prem voice) is his, whoever it was
+ * planned for.
  */
 export function heardVoice(by: Voice, clip: string | null | undefined, tts?: LineSpeaker): Voice {
   if (by === "vela" || tts === "vela") return "vela";
   if (clip) return by;
+  if (tts === "vida") return "colleague";
   return by === "colleague" ? "vela" : "host";
 }
 
