@@ -146,6 +146,8 @@ def test_any_explicit_yes_time_word_and_shape_is_a_checked_yes(flag, lang, y, t,
         ("kadin_dogum", "preg_vaginal_bleeding", "evet şu an da kanıyor"),
         ("kadin_dogum", "preg_vaginal_bleeding", "evet kanıyor"),
         ("kadin_dogum", "preg_vaginal_bleeding", "evet şu an kanıyor"),
+        ("kadin_dogum", "preg_vaginal_bleeding", "kanıyor evet"),  # the pod evaluation pass bar (#271)
+        ("kadin_dogum", "preg_vaginal_bleeding", "şu an kanama var"),
         ("kadin_dogum", "preg_vaginal_bleeding", "evet ama şimdi yok"),
         ("noroloji", "sudden_speech_difficulty", "evet birden konuşamadı"),
         ("noroloji", "sudden_speech_difficulty", "evet konuşamadı"),
