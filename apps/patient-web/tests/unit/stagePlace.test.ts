@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { MANIFEST } from "@/stage/mascot";
-import { FOOT, MARGIN, MIN_SIZE, bodyHalf, captionRoom, crossesHer, faceBox, figureBoxes, placeMascot, type Anchors, type Box, type Spot } from "@/stage/place";
+import { FOOT, MARGIN, MIN_SIZE, bodyHalf, captionRoom, crossesHer, faceBox, figureBoxes, placeMascot, wordsFirst, type Anchors, type Box, type Spot } from "@/stage/place";
 
 const host = MANIFEST.characters.host;
 const phone = { width: 390, height: 844 };
@@ -114,7 +114,7 @@ describe("where a character stands", () => {
       return seed / 2 ** 32;
     };
     const between = (lo: number, hi: number) => lo + rnd() * (hi - lo);
-    const modes = { rest: 0, under: 0, above: 0, side: 0, corner: 0, clear: 0 };
+    const modes = { rest: 0, under: 0, above: 0, side: 0, corner: 0, clear: 0, gone: 0 };
     for (let i = 0; i < 4000; i += 1) {
       const vp = [phone, { width: 1080, height: 1920 }, { width: 1366, height: 900 }, { width: 820, height: 1180 }][i % 4]!;
       const a: Anchors = { head: between(0.02, 0.16), eyes: 0, chin: 0, shoulders: 0, hands: 0, half: between(0.12, 0.24) };
@@ -219,5 +219,29 @@ describe("where a character stands", () => {
     expect(captionRoom(78, 400, null)).toBe(314);
     expect(captionRoom(78, 400, host)).toBeLessThan(314 - 70);
     expect(captionRoom(78, 90, host)).toBe(56);
+  });
+});
+
+describe("the words come first (a short screen)", () => {
+  const short = { width: 360, height: 640 };
+  const r: Spot = { x: 180, y: 120, size: 300 };
+  it("her smallest figure on the tray's edge would stand over the words: she leaves", () => {
+    // The end screen at 360 × 640: the words end at 477, the key's tray starts at 540.
+    const tray: Box = { left: 28, right: 332, top: 540, bottom: 600 };
+    const p = placeMascot({ rest: r, anchors: host, viewport: short, ceiling: 477, cover: null, controls: tray });
+    expect(p.size).toBe(MIN_SIZE);
+    expect(wordsFirst(p, host, 477, 0, 0, 0)).toBe(true);
+  });
+  it("the words would be squeezed under her figure and fit better without her: she leaves", () => {
+    const p = placeMascot({ rest: r, anchors: host, viewport: short, ceiling: 142, cover: null, controls: { left: 12, right: 348, top: 226, bottom: 600 } });
+    // The body map's tray: 56 px left for the words with her under them, 140 without her; they need 171.
+    expect(wordsFirst(p, host, 142, 171, 56, 140)).toBe(true);
+  });
+  it("room for both, or words that fit: she stays", () => {
+    const tray: Box = { left: 28, right: 332, top: 540, bottom: 600 };
+    const p = placeMascot({ rest: r, anchors: host, viewport: short, ceiling: 200, cover: null, controls: tray });
+    expect(p.mode).toBe("clear");
+    expect(wordsFirst(p, host, 200, 120, 160, 300)).toBe(false);
+    expect(wordsFirst({ ...rest, mode: "rest" }, host, header, 0, 0, 0)).toBe(false);
   });
 });

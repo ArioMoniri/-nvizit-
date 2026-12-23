@@ -235,7 +235,8 @@ html:has(.stg) {
     --my: calc(100vh - 44vh * 0.84);
   }
   .stg[data-stage="done"] {
-    --as: 86vh;
+    /* (on a square screen her torso would reach into the words' column: at most 74vw) */
+    --as: min(86vh, 74vw);
     --ax: 27vw;
     --ay: calc(100vh - var(--as) * 0.97);
     --sl: 50vw;
@@ -326,6 +327,16 @@ html:has(.stg) {
     height var(--d-morph) var(--e-emph),
     opacity var(--d-move) linear;
 }
+/* The words come first (stage/place.ts wordsFirst): on a screen too short for both, she fades out where she
+   stands and the words take the room; she comes back with the next layout that has room for her. */
+.stg[data-peek="gone"] > .sg-viva:not(.sg-rest),
+.stg[data-peek="gone"] > .sg-col {
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity var(--d-quick, 160ms) linear,
+    visibility 0s linear var(--d-quick, 160ms);
+}
 /* video hand-over (a setting): she steps to the corner first, then he fades in where she stood */
 .sg-col {
   opacity: 0;
@@ -406,7 +417,8 @@ html:has(.stg) {
   text-wrap: balance;
 }
 .sg-line .sg-w {
-  color: var(--ink-3);
+  /* the words still to be said: dimmed, yet 4.5:1 on the page (WCAG 1.4.3; her long lines are not "large") */
+  color: rgba(29, 29, 31, 0.64);
   transition: color 160ms linear;
 }
 .sg-line .sg-w.is-on {
@@ -925,7 +937,8 @@ html:has(.stg) {
    logo): its name ends in an ellipsis, the round controls and the logo keep their places. The capsule's
    glass follows its inner's measured size (Glass fit), so the limit is on the inner, from the screen. */
 .sg-bar button {
-  min-width: 0;
+  /* it gives way down to one round target (52 px), never less */
+  min-width: 3.25rem;
   max-width: 100%;
 }
 .sg-bar .nm {
@@ -1659,13 +1672,16 @@ html:has(.stg) {
 }
 @media (min-aspect-ratio: 1/1) {
   .sg-dock.is-kb {
-    --dw: 57vw;
+    /* wide enough for 48 px keys (thirteen to a row, with their gaps): a square or narrow landscape screen
+       (960 × 960) gives the sheet more of its width, and she stands clear of it (stage/place.ts) */
+    --kbw: max(57vw, min(46rem, 100vw - 2.5rem));
+    --dw: var(--kbw);
     inset-inline-start: var(--dl);
     bottom: 1.25rem;
     border-radius: var(--r-sheet) !important;
   }
   .sg-dock.is-kb > .sg-in {
-    width: 57vw;
+    width: var(--kbw);
     padding: 0.8rem;
   }
 }
@@ -3226,5 +3242,15 @@ html:has(.stg) {
 @media (prefers-reduced-motion: reduce) {
   .stg[data-stage="pip"] .sg-viva > img {
     animation: none;
+  }
+}
+
+/* Reduced motion: the tray's morph, her words' and her own glide do not run; the new size and place are
+   there at once and only colours and opacity fade (the entrances are already a single frame). */
+@media (prefers-reduced-motion: reduce) {
+  .stg .sg-glass,
+  .stg .sg-say,
+  .stg .sg-actor {
+    transition-property: opacity, background-color, color, box-shadow !important;
   }
 }

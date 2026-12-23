@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 import { MANIFEST } from "./mascot";
-import { captionRoom, crossesBody, crossesHer, figureReserve, placeMascot, type Box } from "./place";
+import { captionRoom, crossesBody, crossesHer, figureReserve, placeMascot, wordsFirst, type Box } from "./place";
 
 /** Her figure's height over the answer cards, as a share of the screen's, per size step (RB-68 round 11). */
 const FIGURE_SHARE = [0.12, 0.11, 0.1] as const;
@@ -76,6 +76,10 @@ export function useStageLayout(character: "host" | "colleague", key: string): Re
       // Her words: a region down to the nearest thing under them (and her head, when she stands below).
       const say = el.querySelector<HTMLElement>(".sg-say");
       let ceiling = 8;
+      // What her words need, the room they have with her under them, and without her.
+      let need = 0;
+      let room = 0;
+      let bare = 0;
       for (const n of el.querySelectorAll<HTMLElement>(".sg-bar, .sg-hist")) {
         const b = box(n);
         if (getComputedStyle(n).visibility !== "hidden" && crossesHer(rest, b.left, b.right)) ceiling = Math.max(ceiling, b.bottom + 4);
@@ -90,7 +94,13 @@ export function useStageLayout(character: "host" | "colleague", key: string): Re
         // The patient's echoed answer stands above her words, in the same region (walkthrough item 10).
         const echo = say.querySelector<HTMLElement>(".sg-echo");
         const echoH = echo ? echo.offsetHeight + parseFloat(getComputedStyle(echo).marginBottom || "0") : 0;
-        el.style.setProperty("--cap", `${captionRoom(s0.top + echoH, below, under && !away ? anchors : null)}px`);
+        room = captionRoom(s0.top + echoH, below, under && !away ? anchors : null);
+        bare = under ? captionRoom(s0.top + echoH, below, null) : room;
+        const turn = say.querySelector<HTMLElement>(".sg-say__turn");
+        need = turn ? turn.scrollHeight : 0;
+        // Squeezed under her smallest figure, the words take the room and she leaves (wordsFirst).
+        const squeezed = need > room + 1 && bare > room + 1;
+        el.style.setProperty("--cap", `${squeezed ? bare : room}px`);
         const s1 = box(say);
         if (under && s1.bottom > s1.top) ceiling = Math.max(ceiling, s1.bottom + 8);
       }
@@ -159,6 +169,11 @@ export function useStageLayout(character: "host" | "colleague", key: string): Re
       }
 
       const p = placeMascot({ rest, anchors, viewport: { width: W, height: H }, ceiling, cover, controls });
+      if (wordsFirst(p, anchors, ceiling, need, room, bare)) {
+        el.dataset.peek = "gone";
+        lastHair.current = null;
+        return;
+      }
       // Her words grew down toward her: she steps clear at once (no glide through the text), then glides again.
       const hair = p.y + anchors.head * p.size;
       if (lastHair.current !== null && hair > lastHair.current + 2 && p.mode !== "rest") {

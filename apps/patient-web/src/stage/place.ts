@@ -47,7 +47,8 @@ export interface Spot {
  * `under`: lowered to hang under the words above it; `above` / `side` / `corner`: peeking past a cover;
  * `clear`: moved and scaled, whole, out of the controls' way.
  */
-export type PeekMode = "rest" | "under" | "above" | "side" | "corner" | "clear";
+/** `gone`: no room for her whole smallest figure without her standing over the words (stage/useStageLayout.ts). */
+export type PeekMode = "rest" | "under" | "above" | "side" | "corner" | "clear" | "gone";
 export interface Placement extends Spot {
   mode: PeekMode;
 }
@@ -203,4 +204,15 @@ export function captionRoom(top: number, below: number, under: Anchors | null, f
   // Room for her smallest whole figure (she never stands behind a control).
   const reserve = under ? figureReserve(under) : 0;
   return Math.max(floor, Math.round(below - top - reserve - 8));
+}
+
+/**
+ * The words come first: on a short screen the words would be squeezed under her smallest figure (her words
+ * scroll inside `captionRoom`) or her smallest figure would stand over them. Then she leaves the screen and
+ * the words take the room: true when her figure, as placed, reaches above `ceiling` (the words' end), or when
+ * the words need more than `room` and less of them would be hidden without her (`bare`).
+ */
+export function wordsFirst(p: Placement, a: Anchors, ceiling: number, need: number, room: number, bare: number): boolean {
+  if (need > room + 1 && bare > room + 1) return true;
+  return p.mode === "clear" && p.y + a.head * p.size < ceiling - 1;
 }
