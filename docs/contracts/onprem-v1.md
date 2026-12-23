@@ -1521,6 +1521,7 @@ Defaults as one document (what `GET /admin/v1/settings` returns under `values` o
   "appointments.date_formats": [],
   "appointments.doctor_optional": false,
   "appointments.synthesize_id": false,
+  "backup.copy_to": "",
   "lookup.ticket_ttl_s": 600,
   "lookup.rate_per_kiosk_per_min": 5,
   "lookup.rate_per_kiosk_per_hour": 60,
