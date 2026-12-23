@@ -19,6 +19,13 @@ Checks (P11/P12):
      masters existed) or a well-formed record; with --check-objects its bytes hash to its sha256 (a master
      that is the playback copy itself must have the playback copy's hash).
 
+Owner decision 202: in the on-prem profile a told confirmation (a pack's ``text_told_tr`` /
+``text_told_proxy_tr``, decisions 152 and 201) needs no clip: the booth routes it to Vida
+(``voices.TOLD_CONFIRM_SPEAKER``), who says it live in his on-prem voice. A line is exempt only when every
+source of it is such a field, the live route names Vida and the profile is ``onprem``; the count is printed
+("N told lines live via Vida"). Every other line, and every told line in the cloud profile, still needs its
+clip.
+
 Exit 0 when clean, 1 otherwise. ``--allow-missing`` downgrades (1) to a warning for branches where
 clips have not been rendered yet.
 
@@ -41,7 +48,14 @@ import re
 import sys
 from pathlib import Path
 
-from onvizit_inference.clipbuild import UI_PHRASES, collect_texts, load_manifest, make_store, repo_root
+from onvizit_inference.clipbuild import (
+    UI_PHRASES,
+    collect_texts,
+    is_told_source,
+    load_manifest,
+    make_store,
+    repo_root,
+)
 from onvizit_inference.config import load_settings
 from onvizit_inference.hashing import clip_key, sha256_bytes
 from onvizit_inference.voice.quality import master_problems
@@ -93,15 +107,23 @@ async def verify(
     allow_missing: bool = False,
     settings_sha: str | None = None,
     strict_settings: bool = False,
+    deployment: str = "cloud",
+    told_speaker: str = voices.TOLD_CONFIRM_SPEAKER,
 ) -> list[str]:
-    """``settings_sha``: the configured voice fingerprint; None skips check (4)."""
+    """``settings_sha``: the configured voice fingerprint; None skips check (4). ``deployment`` and
+    ``told_speaker`` decide the told-confirmation exemption (owner decision 202, module docstring)."""
     problems: list[str] = []
     warnings: list[str] = []
     stale: list[str] = []
     manifest = load_manifest(manifest_path)
     awaiting = awaiting_review(packs)
     vela_texts = {dialogue.LINES_TR[p] for p in dialogue.VELA_PHRASES}
+    told_live = deployment == "onprem" and told_speaker == "vida"
+    live_by_vida = 0
     for text, sources in collect_texts(packs, [UI_PHRASES, *phrase_files]).items():
+        if told_live and sources and all(is_told_source(s) for s in sources):
+            live_by_vida += 1  # said live by Vida on the pod: no clip (owner decision 202)
+            continue
         normalised = " ".join(spoken(text).split())
         if any(ch.isdigit() for ch in normalised):
             problems.append(f"{sources[0]}: numeral survives normalisation")
@@ -161,6 +183,8 @@ async def verify(
     # Owner decision 164: a character's clips are in a voice of the character's sex.
     for check in voices.sex_problems(entries):
         (problems if check.severity == "error" else warnings).append(check.message)
+    if told_live:
+        print(f"verify_manifest: {live_by_vida} told lines live via Vida (owner decision 202, on-prem)")
     for w in warnings:
         print(f"WARN {w}", file=sys.stderr)
     if stale:
@@ -202,6 +226,13 @@ def main(argv: list[str] | None = None, spoken: SpokenFn | None = None) -> int:
         action="store_true",
         help="fail (not warn) when signed wording has a clip rendered with other voice settings",
     )
+    p.add_argument(
+        "--profile",
+        choices=("cloud", "onprem"),
+        default=None,
+        help="the deployment the clips are for (default: ONVIZIT_DEPLOYMENT); on-prem told lines are "
+        "Vida's, live",
+    )
     args = p.parse_args(argv)
     settings = load_settings()
     store = make_store(settings) if args.check_objects else None
@@ -217,6 +248,7 @@ def main(argv: list[str] | None = None, spoken: SpokenFn | None = None) -> int:
             allow_missing=args.allow_missing,
             settings_sha=Voice.from_settings(settings).fingerprint,
             strict_settings=args.strict_settings,
+            deployment=args.profile or settings.deployment,
         )
     )
     for problem in problems:
