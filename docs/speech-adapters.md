@@ -97,10 +97,11 @@ a quiet or older voice is heard as before (`tests/unit/hearing.test.ts`: the hea
 three-pulse alarm, white noise and the hum are never speech). The server's gate is unchanged (it ends an
 utterance at `max_utterance_ms`).
 
-**Safety net (the booth's turn).** Whatever the detector takes for a voice, an answer ends anyway: once its
-transcript has stayed the same for 2.5 s while "someone" is still heard, or once it has lasted
-`voice.answer_max_s` (default 20 s), whichever comes first; the open story, which the hospital's speech
-service transcribes only at its pauses, gets 8 s and four times the cap (`stage/turn.ts`). The e2e
+**Safety net (the booth's turn).** Whatever the detector takes for a voice, an answer ends anyway once it has
+lasted `voice.answer_max_s` (default 20 s; the open story four times as long), `stage/turn.ts`. Nothing ends
+it earlier while the patient is speaking: a sound that is not voice-like never counts as speaking, so the
+usual pause already ends the answer (an earlier "same words for 2.5 s" rule was dropped: on the hospital's
+speech service, which sends words only at the patient's pauses, it would have cut a patient mid-sentence). The e2e
 `tests/e2e/stageBeeps.spec.ts` runs a visit on Chromium's beeping fake microphone: the words are taken well
 within the cap, with and without "what we heard".
 

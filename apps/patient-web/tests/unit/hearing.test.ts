@@ -4,7 +4,7 @@ import { canonicalNumbers, digitsToWords, dropScaleEcho, wordsToDigits } from "@
 import { readNumber } from "@/chat/answer";
 import { distanceHint, hearingLine } from "@/stage/hearing";
 import { initialMascot, mascotReducer, frame, MANIFEST, type MascotSettings } from "@/stage/mascot";
-import { ANSWER_MAX_MS, COMMIT_PAUSE_MS, STABLE_MS, initialTurn, phaseOf, turnReducer, type TurnSettings, type TurnState } from "@/stage/turn";
+import { ANSWER_MAX_MS, COMMIT_PAUSE_MS, initialTurn, phaseOf, turnReducer, type TurnSettings, type TurnState } from "@/stage/turn";
 import type { Question } from "@/lib/schemas";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -298,11 +298,11 @@ describe("the answer's safety net: no sound holds an answer open", () => {
     expect(sentAt!).toBeGreaterThanOrEqual(1600 + COMMIT_PAUSE_MS);
     expect(sentAt!).toBeLessThan(1600 + COMMIT_PAUSE_MS + 300);
   });
-  it("a sound taken for a voice that never stops: the answer ends once its words stay the same for 2.5 s", () => {
+  it("the patient speaking on is never cut early, even with the same words: only the length cap ends it", () => {
     const { st, sentAt } = run(30_000, () => true, [[1600, "hayır"]]);
     expect(st.outbox).toBe("hayır");
-    expect(sentAt!).toBeGreaterThanOrEqual(1600 + STABLE_MS);
-    expect(sentAt!).toBeLessThan(1600 + STABLE_MS + 300);
+    expect(sentAt!).toBeGreaterThanOrEqual(ANSWER_MAX_MS);
+    expect(sentAt!).toBeLessThan(ANSWER_MAX_MS + 300);
   });
   it("words that keep changing over a sound that never stops: the answer ends at its length cap (voice.answer_max_s)", () => {
     const words: [number, string][] = Array.from({ length: 40 }, (_, i) => [1000 + i * 1000, `söz ${"ve ".repeat(i)}`.trim()]);
@@ -313,8 +313,8 @@ describe("the answer's safety net: no sound holds an answer open", () => {
     // The cap is the pod's setting.
     expect(run(60_000, () => true, words, { maxMs: 8000 }).sentAt!).toBeLessThan(8300);
   });
-  it("the open story gets longer: 8 s of the same words, and four times the cap", () => {
-    expect(run(30_000, () => true, [[1600, "üç gündür başım ağrıyor"]], { story: true }).sentAt!).toBeGreaterThanOrEqual(1600 + 8000);
+  it("the open story gets four times the cap", () => {
+    expect(run(60_000, () => true, [[1600, "üç gündür başım ağrıyor"]], { story: true }).sentAt).toBeNull();
     const words: [number, string][] = Array.from({ length: 100 }, (_, i) => [1000 + i * 1000, `söz ${"ve ".repeat(i)}`.trim()]);
     const { sentAt } = run(120_000, () => true, words, { story: true });
     expect(sentAt!).toBeGreaterThanOrEqual(4 * ANSWER_MAX_MS);
