@@ -101,21 +101,26 @@ describe("RB-52 Arabic font", () => {
 });
 
 describe("RB-53 the note notch", () => {
-  it("opens and settles in place: every frame is centred at the top, nothing travels", () => {
-    const k = notchKeyframes(48, 260);
+  it("#441: a Dynamic Island: it starts as the top row's outline, morphs open around it and back, nothing travels", () => {
+    const rest = { w: 400, h: 66 };
+    const open = { w: 460, h: 126 };
+    const k = notchKeyframes(rest, open);
     expect(k[0]).toMatchObject({ opacity: 0, offset: 0 });
     expect(k.at(-1)).toMatchObject({ opacity: 0, offset: 1 });
-    expect(k.map((f) => f.width)).toEqual(["48px", "48px", "260px", "260px", "48px", "48px"]);
-    for (const f of k) expect(String(f.transform)).toMatch(/^translate\(-50%, [-0-9.]+r?e?m?\) scale\([0-9.]+\)$/);
+    expect(k.map((f) => f.width)).toEqual(["400px", "400px", "460px", "460px", "400px", "400px"]);
+    expect(k.map((f) => f.height)).toEqual(["66px", "66px", "126px", "126px", "66px", "66px"]);
+    // Only its size and corners move: never a translation over the row.
+    for (const f of k) expect(String(f.transform)).toMatch(/^scale\([0-9.]+\)$/);
+    expect(k[1]!.borderRadius).toBe("33px");
     const offsets = k.map((f) => Number(f.offset));
     expect([...offsets].sort((a, b) => a - b)).toEqual(offsets);
   });
 
-  it("a section's moment holds open to the end (no settle back); still centred at the top", () => {
-    const k = notchKeyframes(48, 300, true);
-    expect(k.at(-2)).toMatchObject({ opacity: 1, width: "300px" });
+  it("a section's moment holds open to the end (no settle back)", () => {
+    const k = notchKeyframes({ w: 300, h: 60 }, { w: 380, h: 120 }, true);
+    expect(k.at(-2)).toMatchObject({ opacity: 1, width: "380px", height: "120px" });
     expect(k.at(-1)).toMatchObject({ opacity: 0, offset: 1 });
-    for (const f of k) expect(String(f.transform)).toMatch(/^translate\(-50%, /);
+    for (const f of k) expect(String(f.transform)).not.toMatch(/translate/);
   });
 
   it("keeps the chip's contract; a section's moment is the same notch (one confirmation), never a second line", () => {

@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 import { PLANE_PATHS, PLANE_WING, sceneClip } from "./scene";
 
 /**
@@ -165,9 +165,171 @@ export function PaperPlane({ from, rtl, skip, onDone, foldMs, flyMs }: { from: D
             {[18, 30, 42, 54, 66, 78, 90, 102, 114, 126].map((y, i) => (
               <rect key={y} x="12" y={y} width={i % 3 === 2 ? 64 : 96} height="4" rx="2" />
             ))}
+            {/* the approved seal on the sheet (#449) */}
+            <ellipse className="sg-plane__seal" cx="98" cy="20" rx="13" ry="10" />
           </g>
         </svg>
       </div>
+    </div>
+  );
+}
+
+/** A five-point star centred on (cx, cy) with outer radius r, as a path. */
+function starPath(cx: number, cy: number, r: number, inner = 0.45): string {
+  const pts: string[] = [];
+  for (let i = 0; i < 10; i += 1) {
+    const a = (Math.PI / 5) * i - Math.PI / 2;
+    const rr = i % 2 ? r * inner : r;
+    pts.push(`${(cx + Math.cos(a) * rr).toFixed(2)} ${(cy + Math.sin(a) * rr).toFixed(2)}`);
+  }
+  return `M${pts.join(" L")} Z`;
+}
+
+/** The six sparkle streaks around the seal (angles in degrees), drawn from just outside its ring outward. */
+const STREAKS = [-150, -100, -40, 20, 80, 140];
+
+/**
+ * The "approved" stamp (#449, decision 211): our own round seal in the booth's blue, in the manner of a
+ * rubber stamp (a double ring, the band across with the word, small stars), drawn as SVG and moved by the
+ * Web Animations API (no Lottie file, no player: the pod is offline and the reference animation's licence
+ * would bind a recolour). It slams down from about twice its size to its resting tilt (-14 degrees), the
+ * sheet gives under it once, an ink ring spreads, short streaks spark out and a star twinkles. The word
+ * is the signed "approved" line of the summary (no new words). `play` false: it rests in place (after the
+ * scene, or under reduced motion, where `still` makes it one fade). `skip` (a new number) ends it at once.
+ * Decorative: the decision itself is announced by the page.
+ */
+export function ApprovedStamp({ word, play, still, skip, ms, sheetRef }: { word: string; play: boolean; still: boolean; skip: number; ms: number; sheetRef?: RefObject<HTMLElement | null> }) {
+  const el = useRef<HTMLDivElement>(null);
+  const anims = useRef<Animation[]>([]);
+  useLayoutEffect(() => {
+    const c = el.current;
+    if (!c || !play || typeof c.animate !== "function") return;
+    const all = { duration: ms, fill: "both" as const };
+    const seal = c.querySelector<SVGGElement>(".sg-stamp__seal");
+    const ring = c.querySelector<SVGCircleElement>(".sg-stamp__ink");
+    const streaks = Array.from(c.querySelectorAll<SVGLineElement>(".sg-stamp__streak"));
+    const star = c.querySelector<SVGPathElement>(".sg-stamp__star");
+    const sheet = sheetRef?.current;
+    if (still) {
+      anims.current = [c.animate([{ opacity: 0 }, { opacity: 1 }], { ...all, easing: "linear" })];
+    } else {
+      const hit = 0.32;
+      anims.current = [
+        // The slam: from about twice its size, turning to its tilt, faster as it comes down; a small bounce.
+        c.animate(
+          [
+            { opacity: 0, transform: "scale(2.1) rotate(-4deg)", offset: 0, easing: "cubic-bezier(0.55, 0, 0.9, 0.4)" },
+            { opacity: 1, transform: "scale(2.05) rotate(-5deg)", offset: 0.08, easing: "cubic-bezier(0.6, 0, 0.95, 0.5)" },
+            { opacity: 1, transform: "scale(0.9) rotate(-14deg)", offset: hit, easing: "cubic-bezier(0.2, 0.9, 0.3, 1)" },
+            { opacity: 1, transform: "scale(1.05) rotate(-14deg)", offset: hit + 0.1, easing: "cubic-bezier(0.4, 0, 0.3, 1)" },
+            { opacity: 1, transform: "scale(1) rotate(-14deg)", offset: hit + 0.22 },
+            { opacity: 1, transform: "scale(1) rotate(-14deg)", offset: 1 },
+          ],
+          all,
+        ),
+        ...(seal ? [seal.animate([{ opacity: 0.55 }, { opacity: 0.55, offset: hit - 0.01 }, { opacity: 1, offset: hit + 0.04 }, { opacity: 0.94, offset: 1 }], all)] : []),
+        ...(ring
+          ? [
+              ring.animate(
+                [
+                  { opacity: 0, transform: "scale(0.92)", offset: 0 },
+                  { opacity: 0, transform: "scale(0.92)", offset: hit },
+                  { opacity: 0.45, transform: "scale(1)", offset: hit + 0.03 },
+                  { opacity: 0, transform: "scale(1.45)", offset: hit + 0.4, easing: "cubic-bezier(0.2, 0.6, 0.3, 1)" },
+                  { opacity: 0, transform: "scale(1.45)", offset: 1 },
+                ],
+                all,
+              ),
+            ]
+          : []),
+        ...streaks.map((s, i) =>
+          s.animate(
+            [
+              { opacity: 0, strokeDashoffset: 1, offset: 0 },
+              { opacity: 0, strokeDashoffset: 1, offset: hit + 0.02 + i * 0.012 },
+              { opacity: 1, strokeDashoffset: 0, offset: hit + 0.16 + i * 0.012, easing: "cubic-bezier(0.2, 0.8, 0.3, 1)" },
+              { opacity: 0, strokeDashoffset: -1, offset: hit + 0.38 + i * 0.012 },
+              { opacity: 0, strokeDashoffset: -1, offset: 1 },
+            ],
+            all,
+          ),
+        ),
+        ...(star
+          ? [
+              star.animate(
+                [
+                  { opacity: 0, transform: "scale(0) rotate(-60deg)", offset: 0 },
+                  { opacity: 0, transform: "scale(0) rotate(-60deg)", offset: hit + 0.2 },
+                  { opacity: 1, transform: "scale(1.25) rotate(10deg)", offset: hit + 0.38, easing: "cubic-bezier(0.2, 0.9, 0.3, 1.2)" },
+                  { opacity: 1, transform: "scale(1) rotate(0deg)", offset: hit + 0.5 },
+                  { opacity: 1, transform: "scale(0.9) rotate(0deg)", offset: 1 },
+                ],
+                all,
+              ),
+            ]
+          : []),
+        // The sheet gives once under the blow.
+        ...(sheet && typeof sheet.animate === "function"
+          ? [
+              sheet.animate(
+                [
+                  { transform: "none", offset: 0 },
+                  { transform: "none", offset: hit - 0.01 },
+                  { transform: "translateY(0.22rem) scale(0.992)", offset: hit + 0.03 },
+                  { transform: "none", offset: hit + 0.16, easing: "cubic-bezier(0.3, 0, 0.3, 1)" },
+                  { transform: "none", offset: 1 },
+                ],
+                { duration: ms },
+              ),
+            ]
+          : []),
+      ];
+    }
+    return () => {
+      for (const a of anims.current) a.cancel();
+      anims.current = [];
+    };
+    // Once per stamp.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [play]);
+  useEffect(() => {
+    if (skip) for (const a of anims.current) a.finish();
+  }, [skip]);
+
+  // The word fits the band: shorter words keep the full size, a long one (Russian) is set smaller.
+  const size = Math.min(30, 168 / Math.max(1, word.length * 0.64));
+  return (
+    <div ref={el} className="sg-stamp" aria-hidden="true" data-testid="approved-stamp" data-play={play || undefined}>
+      <svg viewBox="-30 -30 260 260" focusable="false">
+        <defs>
+          {/* a rubber stamp's ink: worn in places */}
+          <filter id="sg-stamp-ink" x="-5%" y="-5%" width="110%" height="110%">
+            <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="7" result="n" />
+            <feColorMatrix in="n" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -1.1 1.5" result="m" />
+            <feComposite in="SourceGraphic" in2="m" operator="in" />
+          </filter>
+        </defs>
+        <circle className="sg-stamp__ink" cx="100" cy="100" r="96" />
+        <g className="sg-stamp__seal" filter="url(#sg-stamp-ink)">
+          <circle cx="100" cy="100" r="92" fill="none" strokeWidth="7" />
+          <circle cx="100" cy="100" r="80" fill="none" strokeWidth="2.5" />
+          {[-28, 0, 28].map((dx) => (
+            <path key={dx} d={starPath(100 + dx, 50 + Math.abs(dx) * 0.18, dx ? 7 : 9)} className="sg-stamp__fill" />
+          ))}
+          {[-28, 0, 28].map((dx) => (
+            <path key={`b${dx}`} d={starPath(100 + dx, 150 - Math.abs(dx) * 0.18, dx ? 7 : 9)} className="sg-stamp__fill" />
+          ))}
+          <rect x="-6" y="76" width="212" height="48" rx="6" className="sg-stamp__band" />
+          <text x="100" y="101" textAnchor="middle" dominantBaseline="central" fontSize={size} className="sg-stamp__word">
+            {word}
+          </text>
+        </g>
+        {STREAKS.map((a) => {
+          const r = (a * Math.PI) / 180;
+          return <line key={a} className="sg-stamp__streak" x1={100 + Math.cos(r) * 108} y1={100 + Math.sin(r) * 108} x2={100 + Math.cos(r) * 128} y2={100 + Math.sin(r) * 128} pathLength={1} />;
+        })}
+        <path className="sg-stamp__star" d={starPath(186, 18, 16, 0.38)} />
+      </svg>
     </div>
   );
 }
