@@ -715,6 +715,41 @@
             }
           }
         },
+        "model_note": {
+          "type": "object",
+          "required": [
+            "complaint",
+            "label_tr",
+            "oyku",
+            "origin",
+            "prompt",
+            "run_id"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "origin": {
+              "const": "model"
+            },
+            "label_tr": {
+              "type": "string",
+              "minLength": 1
+            },
+            "complaint": {
+              "type": "string"
+            },
+            "oyku": {
+              "type": "string"
+            },
+            "prompt": {
+              "type": "string",
+              "minLength": 1
+            },
+            "run_id": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        },
         "followups": {
           "type": "array",
           "items": {
@@ -908,6 +943,36 @@
             }
           }
         },
+        "staff_lines": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": [
+              "item_ids",
+              "text_tr"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "rule_id": {
+                "type": "string",
+                "pattern": "^(told_denied|model_story|d)_[a-z0-9_]+$"
+              },
+              "item_ids": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "text_tr": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        },
         "unconfirmed_told": {
           "type": "array",
           "items": {
@@ -1032,6 +1097,53 @@
             "ar",
             "ru"
           ]
+        },
+        "completion": {
+          "type": "object",
+          "properties": {
+            "status": {
+              "const": "incomplete"
+            },
+            "reason": {
+              "enum": [
+                "finish_early",
+                "abandoned",
+                "timeout"
+              ]
+            },
+            "screen": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "item_id": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "minute": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "minimum": 0
+            },
+            "asked": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "answered": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "reason",
+            "status"
+          ],
+          "additionalProperties": false
         },
         "context_followups": {
           "type": "object",
@@ -1411,53 +1523,6 @@
             "version"
           ],
           "additionalProperties": false
-        },
-        "completion": {
-          "type": "object",
-          "required": [
-            "reason",
-            "status"
-          ],
-          "additionalProperties": false,
-          "properties": {
-            "status": {
-              "const": "incomplete"
-            },
-            "reason": {
-              "enum": [
-                "finish_early",
-                "abandoned",
-                "timeout"
-              ]
-            },
-            "screen": {
-              "type": [
-                "string",
-                "null"
-              ]
-            },
-            "item_id": {
-              "type": [
-                "string",
-                "null"
-              ]
-            },
-            "minute": {
-              "type": [
-                "number",
-                "null"
-              ],
-              "minimum": 0
-            },
-            "asked": {
-              "type": "integer",
-              "minimum": 0
-            },
-            "answered": {
-              "type": "integer",
-              "minimum": 0
-            }
-          }
         }
       }
     }

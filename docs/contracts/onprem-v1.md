@@ -1208,6 +1208,7 @@ and the database connection are needed before the table can be read.
 | `model.extra_body` | object | JSON object ≤ 4096 bytes merged into every model request; not `model`, `messages`, `instructions`, `input`, `stream`, `prompt` | `{}` | Settings › Model | live |
 | `model.max_output` | object | lane name → 8–16384, the `max_tokens` its calls are sent with (a lane not named keeps its own) | `{}` | Settings › Model | live |
 | `model.interactive_budget_ms` | integer | 1000–30000; the longest a patient waits for a model call between answers | `3500` | Settings › Model | live |
+| `model.summary_budget_ms` | integer | 1000–60000; the longest the end of the confirmations waits for the model's note and story (owner decision 207) | `6000` | Settings › Model | live |
 | `model.max_parallel` | integer | 1–256 | `64` | Settings › Model | live |
 | `model.background_reserve` | integer | 0–64, below `model.max_parallel` | `16` | Settings › Model | live |
 | `model.timeout_ms.interactive` | integer | 500–60000 | `8000` | Settings › Model | live |
@@ -1466,6 +1467,7 @@ Defaults as one document (what `GET /admin/v1/settings` returns under `values` o
   "model.extra_body": {},
   "model.max_output": {},
   "model.interactive_budget_ms": 3500,
+  "model.summary_budget_ms": 6000,
   "model.max_parallel": 64,
   "model.background_reserve": 16,
   "model.timeout_ms.interactive": 8000,
@@ -1855,7 +1857,9 @@ Keys under `_onvizit` are ours; a form filler ignores them.
 | `patient_questions` | Owner decision 106, first in the block and in the page (after the red banner): "Hastanın doktora soruları": each side question the patient asked during the interview (`source: side`) and the answer to the closing question "Doktorunuza sormak istediğiniz bir soru var mı? Varsa söyleyin, not alayım." (`source: closing`), the patient's own words with the time. Absent when there are none. Never an answer, never red. In a session not in Turkish (owner decision 118) each entry also has `machine_translated`: `true` with `text_tr`, the Turkish translation the model lane wrote for the doctor (`/internal/translate`, a translation only, checked by `onvizit_protocols.translation.check`: not empty, at most 200 characters or twice the question's length, no markup or address, no added sentences, no identifier), `text` staying the patient's words; `false` without `text_tr` when there is none (no AI consent, the lane off, down, refused or later than 2.5 s; the write never waits longer and never fails for it). A translation is asked once per question and session and kept. A Turkish session's entries carry neither key. A translation without its mark, or the mark without one, is refused at the write (`bad_patient_questions`). |
 | `side_replies` | Present only when the patient asked a side question ("bu ciddi mi?") or went off topic: the question asked at, the patient's words, the booth's reply (the signed line, or the pod's checked variation of it, which never answers the substance and guides to the doctor), its source and the guard version. Never an answer, never red. |
 | `unanswered` | Questions that were open to the patient and have no answer, each with its Turkish label and `skipped` or `not_asked`, so the doctor can tell "not asked" from "nothing to report". |
+| `staff_lines` | Present only when there is a line: one per item a late story reading of the model found once the patient could no longer be asked (owner decision 207: a red flag told "yes" the answers do not say, or a fact of an item nobody answered, skipped or told), `rule_id` `model_story_<item_id>`, `item_ids`, `text_tr` "Modelin hikâye okuması: {label}: kontrol edin." (wording for the Medical Directorate's sign-off). Staff only, Turkish. It never makes the row red. |
 | `unconfirmed_told` | Facts the patient told that were not confirmed: label and what was told. They are never in the note, the story or a field. |
+| `model_note` | Present only when the model's note came after the end of the confirmations had already shown the signed template texts (owner decision 207, `model.summary_budget_ms`): `origin` `model`, `label_tr` "Model tarafından yazılmış not. Hastanın onayladığı metin değildir.", `complaint`, `oyku`, `prompt`, `run_id`. For staff only; the patient approved the template story, and the form fields, the patient story and `approval` keep exactly that text: this block never replaces them. |
 | `notable_findings`, `context_discrepancies`, `narrative_verbatim` | Doctor-facing blocks built by RB-29. |
 | `language` | The language the session ran in (`tr`, `en`, `ar`, `ru`). Labels, option texts and the note's sentences are Turkish whatever it is; a patient's own words are kept as said and are not translated, except that the patient's questions also get a machine translation beside them (`patient_questions`, owner decision 118). |
 | `context_followups` | Present only when the row had a previous-visit context and questions were planned from it (section 13): the confirmed answers and the audit trail. Absent otherwise. |

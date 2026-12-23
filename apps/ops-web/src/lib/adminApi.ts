@@ -459,6 +459,8 @@ export type PrevisitDetail = PrevisitSummary & {
   patient_story_approved_at: string | null;
   red_detail: { value: boolean; at: string | null; rule_ids: string[] };
   icd: Record<string, unknown> | null;
+  /** Owner decision 207: the model's note added after the patient approved the template texts, marked as model-written. */
+  model_note?: { label_tr: string; complaint: string; oyku: string } | null;
   /** Which required parts of the content document are there (names only); null without content. */
   structure: { complete: boolean; missing: string[]; unknown: string[] } | null;
   /** What the write path checks, run again on what is stored now: codes and field paths, never values. */

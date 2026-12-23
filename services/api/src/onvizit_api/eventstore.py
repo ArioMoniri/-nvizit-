@@ -78,6 +78,9 @@ API_ONLY_EVENTS = frozenset(
         "premise_check_answered",
         # Owner decision 106: the reply to the closing question (vault reference, or skipped).
         "closing_question_answered",
+        # Owner decision 207 (T2-VERIFY note 3): a late story reading that came once the patient could no
+        # longer be asked: the items it found, for the staff lines of the row (never an answer).
+        "late_story_alert",
     }
 )
 EVENT_TYPES = ENGINE_EVENT_TYPES | API_ONLY_EVENTS
