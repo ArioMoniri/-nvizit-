@@ -502,7 +502,12 @@ export default function StageScreen({
   // is Vela's: Viva listens and takes notes, turned toward the voice, and never lip-syncs it.
   // Vida only through her own cached clips: her line without one is Vela's (RB-55).
   const voiceAt = (x: Step | null): Voice | null => (x?.kind !== "say" ? null : heardVoice(x.by, x.line.clip, speech.speakerOf(x.line.text)));
-  const phased = phaseOf(turn);
+  const scripted = phaseOf(turn);
+  // #425 ("she acts as if speaking, but there is no sound"): her mouth follows her voice actually sounding (its
+  // audio fired "playing" and has not paused or ended), never the script. Until the line's audio starts, and
+  // when it could not be heard at all, she is not shown speaking: the words stay, with a "Dinle".
+  const sounding = !maySpeak || speech.sounding !== null;
+  const phased = scripted === "speaking" && !sounding ? "idle" : scripted;
   // Owner decision 110: a line whose lip-sync video no longer matches its regenerated voice is never lip-synced
   // with the generic loop either: she takes the listening pose while it plays.
   const listens = step?.kind === "say" && step.by === "host" && !!step.line.listen;
@@ -531,7 +536,7 @@ export default function StageScreen({
   useTabletTaps(tablet && phase === "hearing" && presentation.pen_sound.enabled, presentation.pen_sound.volume);
   const [colFailed, setColFailed] = useState<string[]>([]);
 
-  usePublishPresence(presence, phase === "speaking" || phase === "colleague" ? "speaking" : phase === "thinking" ? "thinking" : micLive ? "listening" : "idle", micLive ? stt.level : 0);
+  usePublishPresence(presence, (phase === "speaking" || phase === "colleague") && sounding ? "speaking" : phase === "thinking" ? "thinking" : micLive ? "listening" : "idle", micLive ? stt.level : 0);
 
   // ── notes, moments, the journey ──
   // ── the motivation layer: every moving reward goes through ONE gate (stage/celebrate.ts) ──
@@ -1229,10 +1234,10 @@ export default function StageScreen({
           {/* The colleague is seen only on video; by voice he is a caption with his name, never an avatar. */}
           {/* Vela is never seen: while she speaks the colleague's figure is not on the stage either. */}
           {video && !velaTurn && presentation.mascot.enabled ? (
-            <Mascot className="sg-col" frame={colleagueFrame(phase === "colleague", mascotSettings, colFailed, MANIFEST, vidaLive)} onFailed={(clip) => setColFailed((f) => [...f, clip])} />
+            <Mascot className="sg-col" frame={colleagueFrame(phase === "colleague" && sounding, mascotSettings, colFailed, MANIFEST, vidaLive && sounding)} onFailed={(clip) => setColFailed((f) => [...f, clip])} />
           ) : null}
 
-          <main className="sg-say" aria-live="polite" onPointerDownCapture={() => send({ type: "tap", settings })}>
+          <main className="sg-say" aria-live="polite" onPointerDownCapture={(e) => (e.target as Element).closest?.(".sg-listen") || send({ type: "tap", settings })}>
             {/* The section's moment is the notch's fuller form (stage/Notch.tsx): one confirmation, never a second line here. */}
             {holding ? (
               <div className="sg-say__turn">
@@ -1242,7 +1247,7 @@ export default function StageScreen({
             ) : line ? (
               <div className={long ? "sg-say__turn is-long" : "sg-say__turn"} key={line.id} tabIndex={long ? 0 : undefined}>
                 {byCol ? (
-                  <SpeakerCard speaker={shownBy === "vela" ? "vela" : "vida"} name={offName} live={phase === "colleague"} level={speech.level} />
+                  <SpeakerCard speaker={shownBy === "vela" ? "vela" : "vida"} name={offName} live={phase === "colleague" && sounding} level={speech.level} />
                 ) : null}
                 {!byCol ? lead.map((l) => (
                   <p className="sg-pre" key={l.id}>
@@ -1252,6 +1257,12 @@ export default function StageScreen({
                 <h1 className="sg-line" data-line={shown?.role}>
                   <Words text={line.text} lit={lit} className="" />
                 </h1>
+                {/* #425: her voice could not be heard for this line (the retry included): one touch plays it. */}
+                {speech.missed && speech.missed.id === line.id ? (
+                  <button type="button" className="sg-alt sg-alt--inline sg-listen" onClick={() => speech.missed && speech.replay(speech.missed)}>
+                    {t.intro.listen}
+                  </button>
+                ) : null}
               </div>
             ) : null}
             {thinking && !holding ? (
