@@ -102,6 +102,8 @@ export const STAGE_PRESENTATION: Json = {
   celebrations: { level: "subtle" },
   stage: { icon_animations: false },
   reports: { enabled: true },
+  // Owner decision 162: the hearing hint and lines are signed, `hearing.prompts` on at install.
+  hearing: { prompts: true },
 };
 
 const PEDIATRI = { code: "pediatri", name_tr: "Çocuk Sağlığı ve Hastalıkları (Pediatri)" };

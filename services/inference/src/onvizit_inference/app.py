@@ -355,6 +355,7 @@ def build_services(
         metrics=metrics,
         record=medlog.write,
         silence_commit_ms=settings.stt_silence_commit_ms,
+        interim_ms=settings.hearing_interim_ms,
     )
     live = LiveSpeech(
         build_tts(settings, http, elevenlabs_tts, key=secrets.getter("tts")),

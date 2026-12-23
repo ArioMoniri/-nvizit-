@@ -177,8 +177,8 @@ describe("clip manifest", () => {
       else expect(c.from ?? 0, key).toBeLessThan(c.to ?? c.duration);
       expect(c.to ?? 0, key).toBeLessThanOrEqual(c.duration);
     }
-    // The T.C. screen's hand over her eyes (stage/eyes.ts) included, with its held still.
-    expect(Object.keys(MANIFEST.clips).sort()).toEqual(["check", "clap", "close_proud", "colleague_idle", "colleague_speaking", "cover_eyes", "hold", "idle", "lookaway", "lookback", "nod", "notes", "serious", "speaking", "uncover_eyes"]);
+    // The T.C. screen's hand over her eyes (stage/eyes.ts) included, with its held still; the hearing gestures (lean_in, cup_ear).
+    expect(Object.keys(MANIFEST.clips).sort()).toEqual(["check", "clap", "close_proud", "colleague_idle", "colleague_speaking", "cover_eyes", "cup_ear", "hold", "idle", "lean_in", "lookaway", "lookback", "nod", "notes", "serious", "speaking", "uncover_eyes"]);
     expect(existsSync(pub + MANIFEST.still.host)).toBe(true);
     expect(existsSync(pub + MANIFEST.still.colleague)).toBe(true);
     expect(existsSync(pub + MANIFEST.still.covered!)).toBe(true);

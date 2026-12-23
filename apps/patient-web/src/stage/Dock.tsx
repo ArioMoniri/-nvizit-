@@ -448,23 +448,35 @@ function measureFit(sc: HTMLDivElement | null, g: HTMLDivElement | null, foot: H
   return { fit: { cols, ratio, box, brk, lbs, pf }, more, stamp };
 }
 
-/** The patient has the floor: "Dinliyorum" with level bars in ink (a real minimum height, never a dotted line). */
-export function Listening({ label, live }: { label: string; live: boolean }) {
+/** The live voice meter of the listening bar: the level, whether a voice is heard, and the quality dot. */
+export interface VoiceMeter {
+  /** 0..1, the microphone's level now. */
+  level: number;
+  /** The voice activity detector hears speech (lib/vad.ts): the bars follow the voice, "Dinliyorum…". */
+  speech: boolean;
+  /** The last utterance's verdict (the server's, else the booth's own), or null before the first one. */
+  quality: "good" | "poor" | null;
+  /** Names the meter and the dot for assistive technology. */
+  label: string;
+  qualityLabel: string;
+}
+
+/**
+ * The patient has the floor: "Dinliyorum" with level bars in ink (a real minimum height, never a dotted
+ * line). With a meter the bars follow the live voice, the word gets its ellipsis only while a voice is
+ * heard, and a dot says how well the last answer was heard; the label is the distance hint when there is one.
+ */
+export function Listening({ label, live, meter }: { label: string; live: boolean; meter?: VoiceMeter }) {
+  const gain = meter && live ? (meter.speech ? 0.35 + 0.65 * Math.min(1, meter.level * 2.2) : 0.3) : 1;
   return (
-    <div className="sg-live sg-grow" role="status" data-live={live || undefined}>
-      <span>{label}</span>
+    <div className="sg-live sg-grow" role="status" data-live={live || undefined} data-speech={(live && meter?.speech) || undefined}>
+      <span className="sg-live__t">{label}</span>
       <span className="sg-bars" aria-hidden="true">
         {Array.from({ length: 14 }, (_, n) => (
-          <i
-            key={n}
-            style={
-              {
-                "--k": live ? 0.25 + 0.75 * Math.abs(Math.sin(n * 0.9) * Math.sin(n * 0.37 + 1)) : 0,
-              } as CSSProperties
-            }
-          />
+          <i key={n} style={{ "--k": live ? (0.25 + 0.75 * Math.abs(Math.sin(n * 0.9) * Math.sin(n * 0.37 + 1))) * gain : 0 } as CSSProperties} />
         ))}
       </span>
+      {meter && live ? <i className="sg-qdot" data-q={meter.quality ?? "none"} role="img" aria-label={meter.quality ? meter.qualityLabel : meter.label} /> : null}
     </div>
   );
 }

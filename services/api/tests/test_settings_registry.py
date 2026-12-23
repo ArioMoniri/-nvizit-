@@ -336,7 +336,11 @@ def test_presentation_resolves_the_colleague_in_the_intro():
     assert reg.presentation(values | {"reports.enabled": False})["reports"] == {"enabled": False}
     # Owner decisions 103, 104: the off-screen character's name for the booth's caption.
     assert shown["vela"] == {"name": "Vela"}
+    # The hearing hint and lines: signed (owner decision 162), on by default; the pod may turn them off.
+    assert shown["hearing"] == {"prompts": True}
+    assert reg.presentation(values | {"hearing.prompts": False})["hearing"] == {"prompts": False}
     assert set(shown) == {
+        "hearing",
         "reports",
         "host",
         "colleague",

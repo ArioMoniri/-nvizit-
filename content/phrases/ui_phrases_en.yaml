@@ -3,13 +3,13 @@
 # 2026-12-19, pack revision 20; red_script_proxy, red_core_bridge_proxy and told_confirm_absent*: 2026-12-19,
 # pack revision 22; family_bridge: 2026-12-19, pack revision 23; offscreen_asks: 2026-12-20, owner decision 103,
 # by role clinician; side_reply_*, side_return, off_topic_redirect, restate_ack, why_* and premise_confirm*:
-# 2026-12-20, signed by the clinician role, owner decision 105; closing_question: owner decision 106; vela_intro: 2026-12-23, signed by the clinician role, owner decision 162,
+# 2026-12-20, signed by the clinician role, owner decision 105; closing_question: owner decision 106; hearing_*: 2026-12-23, signed by the clinician role, owner decision 162; vela_intro: 2026-12-23, signed by the clinician role, owner decision 162,
 # on the AI-draft basis of decision 144, review: ai_draft_native_review_pending) on the instruction of the
 # clinical owner. source_sha256 is the hash of the Turkish phrases it translates.
 language: en
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-19"}
-source_sha256: "966fc6759d91f2eb0d540f4849d7cb9df4d91c9808c92b352c009c551f564fbd"
+source_sha256: "86d33a0d4a2e18467b4c5583bd16a0df57db179b2b7e401ffe4aea6f7940880f"
 phrases:
   - id: greeting
     text: "Hello, welcome."
@@ -126,5 +126,13 @@ phrases:
     text: "Earlier you said you had a headache; is there no pain now?"
   - id: closing_question
     text: "Is there a question you would like to ask your doctor? If so, tell me and I will note it."
+  - id: hearing_far
+    text: "I could not quite hear you. Could you speak a little closer, please?"
+  - id: hearing_close
+    text: "Your voice is coming through a little loud. Could you speak from a little further back, please?"
+  - id: hearing_noisy
+    text: "It is a little noisy here. Could you speak a little closer, please?"
+  - id: hearing_unclear
+    text: "I did not quite understand you. Could you say that once more, please?"
   - id: vela_intro
     text: "And I am {name}. You will not see me on the screen, only hear my voice: when a question comes up that was not prepared in advance, I am the one who asks it."

@@ -179,6 +179,26 @@
       "to": 1.6,
       "rate": 1.4,
       "paced": false
+    },
+    "lean_in": {
+      "file": "/stage/clips/lean_in.mp4",
+      "duration": 1.52,
+      "loop": null,
+      "paced": false,
+      "notepad": [
+        0.45,
+        0.77
+      ]
+    },
+    "cup_ear": {
+      "file": "/stage/clips/cup_ear.mp4",
+      "duration": 1.52,
+      "loop": null,
+      "paced": false,
+      "notepad": [
+        0.45,
+        0.77
+      ]
     }
   },
   "characters": {
