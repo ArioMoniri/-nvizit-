@@ -257,7 +257,6 @@ export function useSpeech(enabled: boolean, lang: Lang, hold: boolean, log: Spee
         endReading();
         if (item) beginReading(item);
         speakingItem.current = item ?? null;
-        speakingId.current = id;
         firstAudio.current = item ? lineStarted(item.text, item.clip) : null;
         setSpeaking(id);
       },

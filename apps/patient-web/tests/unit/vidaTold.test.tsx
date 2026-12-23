@@ -30,7 +30,8 @@ describe("his figure talks only while his audio sounds (chat/useSpeech `sounding
     const { act, renderHook, waitFor } = await import("@testing-library/react");
     const { useSpeech } = await import("@/chat/useSpeech");
     let el: HTMLAudioElement | null = null;
-    // The player is asked to play and stays playing until its events say otherwise (jsdom plays nothing).
+    // The player is asked to play and stays playing until its events say otherwise (jsdom plays nothing);
+    // its events are dispatched as the browser fires them (the train listens with addEventListener, #425).
     const spy = vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(function (this: HTMLMediaElement) {
       el = this as HTMLAudioElement;
       return new Promise<void>(() => undefined);
@@ -40,12 +41,12 @@ describe("his figure talks only while his audio sounds (chat/useSpeech `sounding
     await waitFor(() => expect(el).not.toBeNull());
     expect(result.current.speaking).toBe(7);
     expect(result.current.sounding).toBeNull(); // asked to play, not heard yet: no mouth
-    act(() => el!.onplaying?.(new Event("playing")));
+    act(() => el!.dispatchEvent(new Event("playing")));
     expect(result.current.sounding).toBe(7);
-    act(() => el!.onpause?.(new Event("pause")));
+    act(() => el!.dispatchEvent(new Event("pause")));
     expect(result.current.sounding).toBeNull();
-    act(() => el!.onplaying?.(new Event("playing")));
-    act(() => el!.onended?.(new Event("ended")));
+    act(() => el!.dispatchEvent(new Event("playing")));
+    act(() => el!.dispatchEvent(new Event("ended")));
     await waitFor(() => expect(result.current.sounding).toBeNull());
     spy.mockRestore();
   });
