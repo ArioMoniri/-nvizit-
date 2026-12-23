@@ -81,7 +81,8 @@ export function heardCodes(q: Question, shown: ShownChoice, heard: Heard, t: Dic
  * (RB-67, owner decision 127) nothing is sent until the patient says so: the words stand in the field under
  * the options, the option they name shown pressed (a tap on it, or "Böyle gönderin", sends). With it off,
  * a named option is shown pressed for HEARD_PICK_MS, then sent. A multi-choice tick always waits for
- * "İleri". Only the patient's own words (the listening dock) open the field alone, as before.
+ * "İleri". With it on, a card or keys of their own keep the field under them; only the patient's own words
+ * (the listening dock) open the field alone, as before.
  */
 export function routeHeard({ dock, shown, codes, confirmHeard, offer }: { dock: DockKind; shown: ShownChoice | null; codes: readonly string[]; confirmHeard: boolean; offer: boolean }): HeardRoute {
   const choice = !!shown && (dock === "yn" || dock === "opts");
@@ -91,8 +92,9 @@ export function routeHeard({ dock, shown, codes, confirmHeard, offer }: { dock: 
   if (choice && hold) return { to: "field", withOptions: true, codes: [...codes] };
   if (choice && codes.length > 0) return { to: "pick", codes: [...codes] };
   if (!hold) return { to: "send" };
-  // A card, a list or keys of their own: the words go to the reader; the field never covers them.
-  return dock === "listen" || dock === "type" ? { to: "field", withOptions: false, codes: [] } : { to: "send" };
+  // Owner decision 127 on every other control too: the words wait in the field, under a card or keys of
+  // their own (a scale, a date, the facts, the department) so they stay in view; alone for the patient's own words.
+  return { to: "field", withOptions: dock === "card" || dock === "keys" || dock === "yn" || dock === "opts", codes: [] };
 }
 
 /** A reading kept for a question is used only while that question is still the one on screen. */
@@ -126,6 +128,8 @@ export function tcKey(
   const n = /^[0-9]$/.test(k) ? k : EASTERN_DIGITS.includes(k) ? String(EASTERN_DIGITS.indexOf(k)) : PERSIAN_DIGITS.includes(k) ? String(PERSIAN_DIGITS.indexOf(k)) : null;
   if (n !== null && k.length === 1) return { digits: digits.length < length ? digits + n : digits, go: false };
   if (k === "Backspace") return { digits: digits.slice(0, -1), go: false };
+  // A focused key of the keypad keeps Enter (it presses that key, as Tab-and-Enter users expect).
+  if (k === "Enter" && (tag === "BUTTON" || tag === "A")) return null;
   if (k === "Enter") return { digits, go: digits.length === length };
   return null;
 }
