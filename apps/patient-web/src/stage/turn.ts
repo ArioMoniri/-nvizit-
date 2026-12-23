@@ -188,6 +188,23 @@ export function isEcho(heard: string, speaking: string): boolean {
   return h.split(" ").every((w) => words.has(w));
 }
 
+/** After her aside (a line outside the turn) stops sounding, how long its words may still come back from the speech service. */
+export const ECHO_TAIL_MS = 4000;
+
+/**
+ * The speech service gave back her own aside (her hearing line, said over the open question with the microphone
+ * open): while it sounds, any text made only of its words; for `ECHO_TAIL_MS` after it stopped (`sinceEnd`), the
+ * same but at least two of its words, so a patient's one-word answer that happens to be one of hers ("bir")
+ * still counts. Anything else (other words, or later) is the patient's. Never sounded: never an echo.
+ */
+export function isAsideEcho(heard: string, said: string, sounding: boolean, sinceEnd: number | null): boolean {
+  const h = bare(heard);
+  if (!h || !isEcho(heard, said)) return false;
+  if (sounding) return true;
+  if (sinceEnd === null || sinceEnd > ECHO_TAIL_MS) return false;
+  return h.split(" ").length >= Math.min(2, bare(said).split(" ").length);
+}
+
 /**
  * Who says a line on the stage (owner decisions 103, 104): Vela whenever the api says so (whatever the
  * colleague setting: the host never voices a line that is not hers); the colleague for her own lines and,
