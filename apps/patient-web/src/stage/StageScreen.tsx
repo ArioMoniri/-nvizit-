@@ -6,7 +6,7 @@ import { speechAllowed } from "@/i18n/legal";
 import type { ScreenProps } from "@/booth/types";
 import type { Presentation } from "@/lib/presentation";
 import type { Question } from "@/lib/schemas";
-import { configureSpeechRate, stepSpeechRate, useSpeechRate } from "@/lib/speechRate";
+import { configureSpeechRate, getRateStops, stepSpeechRate, useSpeechRate } from "@/lib/speechRate";
 import { api } from "@/lib/api";
 import { useStt } from "@/hooks/useStt";
 import { usePublishPresence } from "@/components/presence";
@@ -1370,6 +1370,11 @@ export default function StageScreen({
   const osk = dock.kind === "type" && wide;
   const rootRef = useStageLayout(withHim ? "colleague" : "host", [dock.kind, padOn ? "" : (sheet ?? ""), size.dh, size.dkw, heardShown ? 1 : 0, line?.id ?? 0, lead.length, moment?.title ?? "", withHim ? 1 : 0].join("|"));
 
+  const stops = getRateStops();
+  const rateLabel =
+    stops.length === t.speechRate.names.length
+      ? t.speechRate.names[Math.max(0, stops.findIndex((x) => Math.abs(x - rate) < 1e-6))]
+      : `${new Intl.NumberFormat(lang, { maximumFractionDigits: 1 }).format(rate)}×`;
   const summaryTools = (
     <>
       {maySpeak ? (
@@ -1377,8 +1382,10 @@ export default function StageScreen({
           <Key kind="quiet" sq aria-label={t.speechRate.slower} onClick={() => stepSpeechRate(-1)}>
             <Ico name="minus" />
           </Key>
-          <span className="sg-live sg-grow" style={{ justifyContent: "center" }}>
-            {t.speechRate.group}
+          {/* 3f.1: the sheet's title already says "Konuşma hızı": the stepper shows the speed itself (its signed
+              name when the five stops are in force, else the rate) */}
+          <span className="sg-live sg-grow" style={{ justifyContent: "center" }} aria-live="polite" data-testid="rate-now">
+            {rateLabel}
           </span>
           <Key kind="quiet" sq aria-label={t.speechRate.faster} onClick={() => stepSpeechRate(1)}>
             <Ico name="plus" />
