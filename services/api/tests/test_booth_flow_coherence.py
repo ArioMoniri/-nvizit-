@@ -57,7 +57,7 @@ async def test_the_planner_adds_only_the_told_complaints_questions(make_real_app
     scope = plan_scope(pack, {"chest_pain_present"})
     in_scope = sorted(scope)
     # A headache red flag and an abdominal question in a chest pain visit: another complaint's questions.
-    inference.plan_items = ["ha_thunderclap", "abd_rlq", *in_scope[:2]]
+    inference.plan_items = ["ha_thunderclap", "abd_faint", *in_scope[:2]]
     app = make_real_app()
     async with client_for(app) as client:
         sid, state = await chest_pain_questions(client, staff_headers, inference)
@@ -72,12 +72,16 @@ async def test_the_planner_adds_only_the_told_complaints_questions(make_real_app
             assert r.status_code == 200, r.text
             state = r.json()
     body = next(b for p, b in inference.calls if p == "/internal/plan")
-    assert {c["item_id"] for c in body["catalogue"]} <= scope
-    assert "chest_pain_present" in body["context"]["told_items"]
+    told = set(body["context"]["told_items"])
+    assert "chest_pain_present" in told
+    offered = {c["item_id"] for c in body["catalogue"]}
+    assert offered <= plan_scope(pack, told) and offered & scope
+    other = {i for i, it in pack.items.items() if str(it.module or "").startswith(("ha_", "abd_"))}
+    assert not offered & other  # never another complaint's questions
     added = [i for e in await events_of(app, sid, "plan_merged") for i in e["added"]]
-    assert set(added) <= scope and "ha_thunderclap" not in added and "abd_rlq" not in added
+    assert set(added) <= plan_scope(pack, told) and not set(added) & other
     asked = {p["item_id"] for p in await presented_payloads(app, sid)}
-    assert not {"ha_thunderclap", "abd_rlq"} & asked
+    assert not {"ha_thunderclap", "abd_faint"} & asked
 
 
 async def test_nothing_told_with_a_module_means_no_planner_call(make_real_app, staff_headers, inference):

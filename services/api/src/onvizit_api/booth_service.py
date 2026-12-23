@@ -2108,8 +2108,9 @@ class BoothService:
         and scores an item of the frontier slice; else None (the live ranker decides).
 
         Issue #424: a block's order comes from one plan. The first plan used in a block is pinned to it;
-        inside the block only the pinned plan is used after that (a newer plan never re-plans mid-block,
-        and a plan that missed a step never swaps the order back and forth)."""
+        inside the block the pinned plan is used while it scores what is left (a newer plan never
+        re-plans the block mid-way, and a plan that missed a step never swaps the order back and forth);
+        only when it scores nothing left does a newer plan take the rest of the block."""
         if not self.s.settings.rank_planner:
             return None
         planner = self.s.rank_plans
@@ -2118,11 +2119,12 @@ class BoothService:
         pinned = planner.pinned(loaded.session_id, block) if block is not None else None
         if pinned is not None and flow_order.block_run(pack, loaded.state):
             pick = plan_pick(pinned.scores, slice_ids)
-            if pick is None:
-                RANK_PLAN.labels(outcome="mid_block").inc()
-                return None  # the block's plan has no more to say: the live ranker, then the rules
-            RANK_PLAN.labels(outcome="pinned").inc()
-            return pick, pinned.run_id, bounded_reasoning(pinned.reasoning())
+            if pick is not None:
+                RANK_PLAN.labels(outcome="pinned").inc()
+                return pick, pinned.run_id, bounded_reasoning(pinned.reasoning())
+            # The block's plan scores none of what is left (an answer opened new items): a newer plan
+            # that applies orders the rest of the block, still inside it.
+            RANK_PLAN.labels(outcome="mid_block").inc()
         plan = planner.get(loaded.session_id)
         if plan is None:
             RANK_PLAN.labels(outcome="missing").inc()
