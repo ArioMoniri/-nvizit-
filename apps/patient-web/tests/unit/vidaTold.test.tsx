@@ -4,7 +4,7 @@
  * mouth on the live audio's envelope where the booth has it, claude/av-sync #377; his card by voice) while
  * Viva listens. Viva's own lines are unchanged.
  */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { heardVoice } from "@/stage/turn";
 
 describe("who is heard for a told confirmation (stage/turn heardVoice)", () => {
@@ -22,5 +22,31 @@ describe("who is heard for a told confirmation (stage/turn heardVoice)", () => {
     expect(heardVoice("host", null, "vela")).toBe("vela");
     expect(heardVoice("colleague", null, undefined)).toBe("vela"); // a colleague line without his clip or voice
     expect(heardVoice("vela", null, "vida")).toBe("vela");
+  });
+});
+
+describe("his figure talks only while his audio sounds (chat/useSpeech `sounding`)", () => {
+  it("is the line's id from its 'playing' event until it pauses or ends; null while it loads", async () => {
+    const { act, renderHook, waitFor } = await import("@testing-library/react");
+    const { useSpeech } = await import("@/chat/useSpeech");
+    let el: HTMLAudioElement | null = null;
+    // The player is asked to play and stays playing until its events say otherwise (jsdom plays nothing).
+    const spy = vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(function (this: HTMLMediaElement) {
+      el = this as HTMLAudioElement;
+      return new Promise<void>(() => undefined);
+    });
+    const { result } = renderHook(() => useSpeech(true, "tr", false));
+    act(() => result.current.say({ id: 7, text: "Anlattığınıza göre: Ateş: Evet. Doğru mu?", clip: "/clips/v.mp3" }));
+    await waitFor(() => expect(el).not.toBeNull());
+    expect(result.current.speaking).toBe(7);
+    expect(result.current.sounding).toBeNull(); // asked to play, not heard yet: no mouth
+    act(() => el!.onplaying?.(new Event("playing")));
+    expect(result.current.sounding).toBe(7);
+    act(() => el!.onpause?.(new Event("pause")));
+    expect(result.current.sounding).toBeNull();
+    act(() => el!.onplaying?.(new Event("playing")));
+    act(() => el!.onended?.(new Event("ended")));
+    await waitFor(() => expect(result.current.sounding).toBeNull());
+    spy.mockRestore();
   });
 });
