@@ -25,6 +25,7 @@ from onvizit_obs.jobruns import JobRuns
 
 from onvizit_api import (
     __version__,
+    endpoint_history,
     errors_i18n,
     kiosk_errors,
     research_story,
@@ -70,12 +71,14 @@ from onvizit_api.routes_admin_monitoring import router as admin_monitoring_route
 from onvizit_api.routes_admin_readalong import router as admin_readalong_router
 from onvizit_api.routes_admin_reports import router as admin_reports_router
 from onvizit_api.routes_admin_research import router as admin_research_router
+from onvizit_api.routes_admin_runtime import endpoint_rows
 from onvizit_api.routes_admin_runtime import internal_router as admin_internal_router
 from onvizit_api.routes_admin_runtime import router as admin_runtime_router
 from onvizit_api.routes_admin_search import router as admin_search_router
 from onvizit_api.routes_admin_sql import router as admin_sql_router
 from onvizit_api.routes_admin_steps import router as admin_steps_router
 from onvizit_api.routes_admin_telemetry import router as admin_telemetry_router
+from onvizit_api.routes_admin_testing import router as admin_testing_router
 from onvizit_api.routes_admin_traces import router as admin_traces_router
 from onvizit_api.routes_booth import router as booth_router
 from onvizit_api.routes_catalogue import router as catalogue_router
@@ -395,6 +398,9 @@ def create_app(
             services.jobs.not_scheduled(traces.RETENTION_JOB, "no_live_settings")
         if services.pod_health is not None and services.pod_health.configured:
             background.append(asyncio.create_task(services.pod_health.run()))  # the panel's pod alerts
+        if services.live is not None:
+            # Bağlantılar: hourly counts, last success and outage start written down every minute.
+            background.append(asyncio.create_task(endpoint_history.run(lambda: endpoint_rows(services))))
         if services.clock_sync is not None and services.clock_sync.host:
             background.append(asyncio.create_task(services.clock_sync.run()))  # offset from the time server
         background.extend(step_wiring.start(app, services.sessionmaker))  # failed traces -> step_spans
@@ -484,6 +490,7 @@ def create_app(
         app.include_router(kiosk_error_report_router, dependencies=[Depends(booth_device_guard)])
         app.include_router(admin_acceptance_router)
         app.include_router(admin_evals_router)
+        app.include_router(admin_testing_router)  # issue 396: "Test ve kabul"
         app.include_router(admin_monitoring_router)
         app.include_router(admin_internal_router)
         app.include_router(admin_icd_router)

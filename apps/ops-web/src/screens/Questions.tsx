@@ -1,14 +1,19 @@
 "use client";
-import { Card, CardHeader, Checkbox, Drawer, EmptyState, InlineError, PageHeader, SegmentedControl, Skeleton, StatusBadge, type Status } from "@onvizit/ui";
-import { Button } from "@/components/ui";
+import { Card, CardHeader, Checkbox, Drawer, EmptyState, InlineError, PageHeader, Skeleton, StatusBadge, type Status } from "@onvizit/ui";
+import { NavIcon } from "@/components/NavIcon";
+import { Button, Tabs } from "@/components/ui";
+import { MenuButton, MenuGroup, MenuItem } from "@/components/ui/Menu";
+import { Segments } from "@/components/ui/Segments";
 import { fmtDateTime, fmtNumber } from "@onvizit/ui/format";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import {
   FILTER_TR,
   JOB_TR,
+  KIND_TR,
   LANGUAGE_TR,
   PROVIDER_TR,
   QUALITY_TR,
+  SECTION_TR,
   SPEAKER_TR,
   UPGRADE_TR,
   VIDEO_TR,
@@ -25,6 +30,7 @@ import {
   type Filter,
   type Job,
   type MediaKind,
+  type MissingVideos,
   type Providers,
   type QuestionDetail,
   type QuestionRow,
@@ -37,6 +43,11 @@ import {
 import { adminApi, type SessionInfo } from "@/lib/adminApi";
 import { QuoteDialog } from "@/screens/QuoteDialog";
 import { SignStep } from "@/screens/questionAdmin/SignStep";
+import { AlertsView } from "@/screens/questionAdmin/AlertsView";
+import { ChangesView } from "@/screens/questionAdmin/ChangesView";
+import { ClipsView } from "@/screens/questionAdmin/ClipsView";
+import { FollowupRulesCard, RedRulesCard, TreeView } from "@/screens/questionAdmin/TreeView";
+import type { Alerts, Changes, Clips, DeltaResult, Structure, Tree } from "@/lib/questionAdmin";
 import { roleLabel } from "@/lib/labels";
 import { useCatalogue, type Load } from "@/lib/useCatalogue";
 
@@ -46,11 +57,36 @@ type Pending = { ask: QuoteAsk; quote: Quote };
 
 const VOICE_STATUS: Record<string, Status> = { ready: "ok", stale: "waiting", missing: "neutral" };
 const JOB_STATUS: Record<Job["status"], Status> = { queued: "neutral", running: "info", done: "ok", failed: "waiting" };
-const FILTERS = (["all", "drafts_pending", "stale_media", "no_video"] as const).map((value) => ({ value, label: FILTER_TR[value] }));
+const FILTERS = (["all", "no_voice", "red_flag", "drafts_pending", "no_video"] as const).map((value) => ({ value, label: FILTER_TR[value] }));
+/** The tabs of the merged page (on-site spec 7983156093 C3): Sorular with Soru yönetimi in one place. */
+type Tab = "sorular" | "kirmizi" | "ek-bilgi" | "medya" | "imza";
+const TABS: ReadonlyArray<{ value: Tab; label: string }> = [
+  { value: "sorular", label: "Sorular" },
+  { value: "kirmizi", label: "Kırmızı kurallar" },
+  { value: "ek-bilgi", label: "Ek bilgi kuralları" },
+  { value: "medya", label: "Ses ve video" },
+  { value: "imza", label: "İmza ve geçmiş" },
+];
+const isTab = (v: string | null): v is Tab => TABS.some((t) => t.value === v);
+/** On the pod nothing is bought (on-site P0): a regeneration is offered only where the pod's own server renders it. */
+export const rendersOnPod = (providers: Load<Providers>, kind: MediaKind) => providers.status === "ready" && providers.data.reachable && providers.data[kind].selected === "on_prem";
+const ON_PREM_MEDIA = "Eksik ses/video satırları kurum içi seslendirmeyle karşılanıyor; tam kit birleşik paketi getirir. Bulut üretimi bu kurulumda kapalıdır.";
+
+/** Hands the browser a file to save (the clip request carried to a connected machine). */
+function download(name: string, body: unknown) {
+  const url = URL.createObjectURL(new Blob([JSON.stringify(body)], { type: "application/json" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  a.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 const JOB_POLL_MS = 3000;
 
-/** Sorular: every department's questions with their wording, voice clip, video and follow-ups. Signed
- * wording is shown as it is; a change is a draft until a clinical approver approves it. */
+/** Sorular (merged with Soru yönetimi, on-site spec C3): the departments with a search on the left; on the right,
+ * tabs: Sorular (25 rows a page, an editor in a side panel), Kırmızı kurallar, Ek bilgi kuralları, Ses ve video,
+ * İmza ve geçmiş; the header counts the changes waiting for a signature and the lines without a ready video.
+ * Signed wording is shown as it is; a change is a draft until a clinical approver approves it. */
 export function QuestionsScreen() {
   const [session, setSession] = useState<Load<SessionInfo>>({ status: "loading" });
   const [department, setDepartment] = useState<string | null>(null);
@@ -64,6 +100,12 @@ export function QuestionsScreen() {
   const [notice, setNotice] = useState<Notice>(null);
   const [pending, setPending] = useState<Pending | null>(null);
   const [busy, setBusy] = useState(false);
+  const [deptQuery, setDeptQuery] = useState("");
+  const [page, setPage] = useState(0);
+  const [hidden, setHidden] = useState<Column[]>([]);
+  const [tab, setTabState] = useState<Tab>("sorular");
+  const [view, setView] = useState<"liste" | "agac">("liste");
+  const [treeSearch, setTreeSearch] = useState("");
   const reload = useCallback(() => setNonce((n) => n + 1), []);
 
   useEffect(() => {
@@ -76,6 +118,8 @@ export function QuestionsScreen() {
         const here = new URLSearchParams(window.location.search);
         if (here.get("department")) setDepartment(here.get("department"));
         if (here.get("item")) setOpen(here.get("item"));
+        if (isTab(here.get("sekme"))) setTabState(here.get("sekme") as Tab);
+        if (here.get("gorunum") === "agac") setView("agac");
       })
       .catch((e: unknown) => setSession({ status: "error", message: messageOf(e), code: codeOf(e) }));
   }, []);
@@ -88,6 +132,18 @@ export function QuestionsScreen() {
   const current = department ?? (departments.status === "ready" ? (departments.data.departments[0]?.code ?? null) : null);
   const table = useCatalogue<QuestionTable>(current ? `departments/${current}/questions` : null, { language, q: query, only: filter === "all" ? undefined : filter }, nonce);
   const detail = useCatalogue<QuestionDetail>(current && open ? `departments/${current}/questions/${open}` : null, { language }, nonce);
+  const rules = tab === "kirmizi" || tab === "ek-bilgi" || tab === "imza" || (tab === "sorular" && view === "agac");
+  const tree = useCatalogue<Tree>(current && rules ? `departments/${current}/tree` : null, { language, q: tab === "sorular" && view === "agac" ? treeSearch : undefined }, nonce);
+  const structure = useCatalogue<Structure>(current && tab === "imza" ? `departments/${current}/structure` : null, {}, nonce);
+  const clips = useCatalogue<Clips>(signedIn && tab === "medya" ? "clips" : null, {}, nonce);
+  const alerts = useCatalogue<Alerts>(signedIn ? "alerts" : null, {}, nonce);
+  const missing = useCatalogue<MissingVideos>(signedIn ? "media/missing" : null, {}, nonce);
+  const setTab = (next: Tab) => {
+    setTabState(next);
+    const q = new URLSearchParams(window.location.search);
+    q.set("sekme", next);
+    window.history.replaceState(window.history.state, "", `${window.location.pathname}?${q.toString()}`);
+  };
 
   const running = jobs.status === "ready" && jobs.data.jobs.some((j) => j.status === "queued" || j.status === "running");
   useEffect(() => {
@@ -150,19 +206,38 @@ export function QuestionsScreen() {
   const rows = table.status === "ready" ? table.data.items : [];
   const languages = departments.status === "ready" ? departments.data.languages : ["tr"];
   const scope = current ? { department: current, language } : null;
+  const deptName = table.status === "ready" ? table.data.department.name : (departments.status === "ready" ? departments.data.departments.find((d) => d.code === current)?.name : undefined) ?? "Sorular";
+  const counts = table.status === "ready" ? table.data.counts : undefined;
+  const allQuestions = departments.status === "ready" ? departments.data.departments.reduce((a, d) => a + d.questions, 0) : null;
+  const shownDepts = departments.status === "ready" ? departments.data.departments.filter((d) => !deptQuery || fold(d.name).includes(fold(deptQuery))) : [];
+  const pageRows = rows.slice(page * PAGE, page * PAGE + PAGE);
+  const pages = Math.max(1, Math.ceil(rows.length / PAGE));
+  const renderVoice = rendersOnPod(providers, "voice");
+  const renderVideo = rendersOnPod(providers, "video");
+  const mayRegenerate = can.regenerate(roles) && (renderVoice || renderVideo);
+  const waiting = alerts.status === "ready" ? alerts.data.counts.drafts : null;
+  const noVideo = missing.status === "ready" ? (missing.data.lines ?? missing.data.total) : null;
+  const base = current ? `departments/${current}/structure` : "";
+  const keysOf = (ids: string[]) => ids.map((i) => `item:${i}:text`);
 
   return (
     <>
       <PageHeader
         className="ops-header"
         module="ops"
-        meta={`Soru kataloğu · ${roles.map(roleLabel).join(", ")}`}
         title="Sorular"
-        subtitle="İmzalı metinler değişmez. Panelde yapılan değişiklik taslaktır; klinik onaylayıcı onaylayana kadar hastaya gösterilmez ve okunmaz."
+        subtitle="İmzalı metinler değişmez · panelde yapılan değişiklik klinik onaya kadar taslaktır ve hastaya gösterilmez"
         primaryAction={
-          <Button variant="secondary" onClick={reload}>
-            Yenile
-          </Button>
+          <div className="onp-head-tools">
+            <span className="ops-mono ops-muted" aria-live="polite">
+              {waiting !== null ? `${fmtNumber(waiting)} imza bekleyen` : ""}
+              {waiting !== null && noVideo !== null ? " · " : ""}
+              {noVideo !== null ? `${fmtNumber(noVideo)} satır hazır video yok` : ""}
+            </span>
+            <Button variant="secondary" icon={<NavIcon id="yenile" size={14} />} onClick={reload}>
+              Yenile
+            </Button>
+          </div>
         }
       />
       {notice ? (
@@ -172,14 +247,18 @@ export function QuestionsScreen() {
       ) : null}
       {pending ? <QuoteDialog quote={pending.quote} onConfirm={confirmQuote} onCancel={() => setPending(null)} /> : null}
 
-      <div className="ops-catalogue">
-        <Card as="nav" aria-label="Bölümler" className="ops-card glass-thick ops-catalogue__departments">
-          <CardHeader label="Bölümler" icon="hospital" tone="accent" />
+      <div className="ops-catalogue onp-catalogue">
+        <Card as="nav" aria-label="Bölümler" className="ops-card ops-catalogue__departments onp-depts">
+          <label className="ops-search">
+            <NavIcon id="ara" size={14} />
+            <span className="ov-sr-only">Bölüm ara</span>
+            <input type="search" placeholder="Bölüm ara" value={deptQuery} onChange={(e) => setDeptQuery(e.target.value)} />
+          </label>
           {departments.status === "loading" ? <Skeleton variant="row" label="Bölümler yükleniyor" /> : null}
           {departments.status === "error" ? <InlineError reason={departments.message} onRetry={reload} /> : null}
           {departments.status === "ready" ? (
-            <ul className="ops-catalogue__list">
-              {departments.data.departments.map((d) => (
+            <ul className="ops-catalogue__list onp-deplist">
+              {shownDepts.map((d) => (
                 <li key={d.code}>
                   <button
                     type="button"
@@ -189,13 +268,17 @@ export function QuestionsScreen() {
                       setDepartment(d.code);
                       setSelected([]);
                       setOpen(null);
+                      setPage(0);
                     }}
                   >
-                    <span>{d.name}</span>
-                    <span className="ops-sub">
-                      {fmtNumber(d.questions)} soru
-                      {d.drafts_pending ? ` · ${fmtNumber(d.drafts_pending)} taslak` : ""}
-                      {d.overlays ? ` · ${fmtNumber(d.overlays)} onaylı değişiklik` : ""}
+                    <span className="onp-deplist__name">{d.name}</span>{" "}
+                    <span className="ops-mono onp-deplist__n">
+                      {fmtNumber(d.questions)}
+                      <span className="ov-sr-only">
+                        {" "}
+                        soru{d.drafts_pending ? `, ${fmtNumber(d.drafts_pending)} taslak` : ""}
+                        {d.overlays ? `, ${fmtNumber(d.overlays)} onaylı değişiklik` : ""}
+                      </span>
                     </span>
                   </button>
                 </li>
@@ -205,23 +288,19 @@ export function QuestionsScreen() {
         </Card>
 
         <div className="ops-catalogue__main">
-          <Card as="section" aria-label="Sorular" className="ops-card glass-thick">
-            <CardHeader label={table.status === "ready" ? table.data.department.name : "Sorular"} icon="inbox" tone="accent" meta={table.status === "ready" ? `${fmtNumber(rows.length)} soru` : undefined} />
-            <form
-              className="ops-form ops-catalogue__toolbar"
-              role="search"
-              onSubmit={(e) => {
-                e.preventDefault();
-                setQuery(search.trim());
-              }}
-            >
-              <label>
-                Ara
-                <input type="search" value={search} maxLength={120} onChange={(e) => setSearch(e.target.value)} placeholder="Soru metni, etiket ya da kimlik" />
-              </label>
-              <label>
-                Dil
-                <select value={language} onChange={(e) => setLanguage(e.target.value)}>
+          <Card as="section" aria-labelledby="q-dept-h" className="ops-card onp-qcard">
+            <div className="ops-cardhead onp-qcard__head">
+              <h2 className="ops-cardhead__title onp-qcard__title" id="q-dept-h">
+                {deptName}
+              </h2>
+              {table.status === "ready" ? (
+                <span className="ops-mono ops-muted">
+                  {fmtNumber(counts?.all ?? rows.length)} soru · paket {table.data.department.pack_hash.slice(0, 7)}
+                </span>
+              ) : null}
+              <label className="ops-cardhead__end">
+                <span className="ov-sr-only">Dil</span>
+                <select className="ov-input" value={language} onChange={(e) => setLanguage(e.target.value)}>
                   {languages.map((l) => (
                     <option key={l} value={l}>
                       {LANGUAGE_TR[l] ?? l}
@@ -229,63 +308,252 @@ export function QuestionsScreen() {
                   ))}
                 </select>
               </label>
-              <Button type="submit" variant="secondary">
-                Ara
-              </Button>
-            </form>
-            <SegmentedControl<Filter | "all"> label="Süzgeç" options={FILTERS} value={filter} onChange={setFilter} />
+            </div>
             {providers.status === "ready" ? <ProviderLine providers={providers.data} /> : null}
-            {scope && can.regenerate(roles) ? (
-              <div className="ops-actions ops-catalogue__bulk">
-                <Button variant="secondary" disabled={busy} onClick={() => void askQuote({ kind: "voice", ...scope, stale_only: true })}>
-                  Eski sesleri yenile
-                </Button>
-                <Button variant="secondary" disabled={busy || !selected.length} onClick={() => void askQuote({ kind: "voice", ...scope, keys: selected.map((i) => `item:${i}:text`) })}>
-                  Seçilenlerin sesini yenile
-                </Button>
-                <Button variant="secondary" disabled={busy || !selected.length} onClick={() => void askQuote({ kind: "video", ...scope, keys: selected.map((i) => `item:${i}:text`) })}>
-                  Seçilenlerin videosunu yenile
-                </Button>
-                <Button variant="secondary" disabled={busy} onClick={() => void askQuote({ kind: "video", ...scope, stale_only: true })} data-search-anchor="action:complete-media">
-                  Kalanları tamamla
-                </Button>
-                {/* Owner decision 110: the department's clips made below the chosen quality, quoted first. */}
-                <Button variant="secondary" disabled={busy} onClick={() => void askQuote({ kind: "voice", ...scope, upgrade: true })}>
-                  Bölümü: {UPGRADE_TR.toLocaleLowerCase("tr")}
-                </Button>
-                <Button variant="secondary" disabled={busy} onClick={() => void askQuote({ kind: "voice", language: scope.language, upgrade: true })}>
-                  Tüm bölümler: {UPGRADE_TR.toLocaleLowerCase("tr")}
-                </Button>
+            <Tabs label="Sorular bölümleri" items={TABS} value={tab} onChange={setTab} className="onp-qtabs">
+            {tab === "sorular" ? (
+              <div className="onp-qview">
+                <Segments<"liste" | "agac">
+                  label="Görünüm"
+                  options={[
+                    { value: "liste", label: "Liste" },
+                    { value: "agac", label: "Soru ağacı" },
+                  ]}
+                  value={view}
+                  onChange={(v) => {
+                    setView(v);
+                    const q = new URLSearchParams(window.location.search);
+                    if (v === "agac") q.set("gorunum", "agac");
+                    else q.delete("gorunum");
+                    window.history.replaceState(window.history.state, "", `${window.location.pathname}?${q.toString()}`);
+                  }}
+                />
               </div>
+            ) : null}
+            {tab === "sorular" && view === "agac" && current ? (
+              <div className="onp-qpanel">
+                <TreeView
+                  key={current}
+                  tree={tree}
+                  search={treeSearch}
+                  language={language}
+                  languages={languages}
+                  onSearch={setTreeSearch}
+                  onLanguage={setLanguage}
+                  onRetry={reload}
+                  wordingHref={(dept, item) => `/sorular/?department=${encodeURIComponent(dept)}&item=${encodeURIComponent(item)}`}
+                />
+              </div>
+            ) : null}
+            {tab === "sorular" && view === "liste" ? (
+            <>
+            <div className="onp-qtools">
+              <form
+                className="ops-search onp-qtools__search"
+                role="search"
+                aria-label="Bu bölümde ara"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  setQuery(search.trim());
+                  setPage(0);
+                }}
+              >
+                <NavIcon id="ara" size={14} />
+                <input type="search" aria-label="Ara" placeholder="Ara" value={search} maxLength={120} onChange={(e) => setSearch(e.target.value)} />
+              </form>
+              <Segments<Filter | "all">
+                label="Süzgeç"
+                options={FILTERS.map((f) => ({ ...f, count: counts ? fmtNumber(counts[f.value]) : undefined }))}
+                value={filter}
+                onChange={(f) => {
+                  setFilter(f);
+                  setPage(0);
+                }}
+              />
+              <div className="onp-qtools__end">
+                <MenuButton label="Sütunlar" content={<><NavIcon id="sutunlar" size={14} /> Sütunlar</>}>
+                  {OPTIONAL_COLUMNS.map((c) => (
+                    <MenuItem key={c.id} checked={!hidden.includes(c.id)} onSelect={() => setHidden((h) => (h.includes(c.id) ? h.filter((x) => x !== c.id) : [...h, c.id]))}>
+                      {c.label}
+                    </MenuItem>
+                  ))}
+                </MenuButton>
+                {scope && mayRegenerate ? (
+                  <MenuButton label="Toplu işlem" content={<>Toplu işlem <NavIcon id="asagi" size={14} /></>}>
+                    <>
+                        <MenuGroup label="Seçilen">
+                          {renderVoice ? (
+                            <MenuItem disabled={busy || !selected.length} onSelect={() => void askQuote({ kind: "voice", ...scope, keys: keysOf(selected) })}>
+                              <span className="ov-sr-only">Seçilenlerin: </span>Sesi yenile <span className="onp-menuitem__n">{fmtNumber(selected.length)}</span>
+                            </MenuItem>
+                          ) : null}
+                          {renderVideo ? (
+                            <MenuItem disabled={busy || !selected.length} onSelect={() => void askQuote({ kind: "video", ...scope, keys: keysOf(selected) })}>
+                              <span className="ov-sr-only">Seçilenlerin: </span>Videoyu yenile <span className="onp-menuitem__n">{fmtNumber(selected.length)}</span>
+                            </MenuItem>
+                          ) : null}
+                        </MenuGroup>
+                        <MenuGroup label={deptName}>
+                          {renderVoice ? (
+                            <MenuItem disabled={busy} onSelect={() => void askQuote({ kind: "voice", ...scope, stale_only: true })}>
+                              Eski sesleri yenile {counts ? <span className="onp-menuitem__n">{fmtNumber(counts.stale_media)}</span> : null}
+                            </MenuItem>
+                          ) : null}
+                          {renderVideo ? (
+                            <MenuItem disabled={busy} onSelect={() => void askQuote({ kind: "video", ...scope, stale_only: true })}>
+                              Eksik videoları tamamla {counts ? <span className="onp-menuitem__n">{fmtNumber(counts.no_video)}</span> : null}
+                            </MenuItem>
+                          ) : null}
+                          {/* Owner decision 110: the department's clips made below the chosen quality, quoted first. */}
+                          {renderVoice ? (
+                            <MenuItem disabled={busy} onSelect={() => void askQuote({ kind: "voice", ...scope, upgrade: true })}>
+                              <span className="ov-sr-only">Bölümü: </span>
+                              {UPGRADE_TR}
+                            </MenuItem>
+                          ) : null}
+                        </MenuGroup>
+                        {renderVoice ? (
+                          <MenuGroup label="Tüm bölümler">
+                            <MenuItem disabled={busy} onSelect={() => void askQuote({ kind: "voice", language: scope.language, upgrade: true })}>
+                              <span className="ov-sr-only">Tüm bölümler: </span>
+                              {UPGRADE_TR} {allQuestions !== null ? <span className="onp-menuitem__n">{fmtNumber(allQuestions)}</span> : null}
+                            </MenuItem>
+                          </MenuGroup>
+                        ) : null}
+                    </>
+                  </MenuButton>
+                ) : null}
+              </div>
+            </div>
+            {selected.length ? (
+              <section className="onp-selbar" aria-label="Seçim">
+                <strong>{fmtNumber(selected.length)} seçili</strong>
+                {scope && renderVoice && can.regenerate(roles) ? (
+                  <button type="button" className="ops-linkbtn" disabled={busy} onClick={() => void askQuote({ kind: "voice", ...scope, keys: keysOf(selected) })}>
+                    Sesi yenile
+                  </button>
+                ) : null}
+                {scope && renderVideo && can.regenerate(roles) ? (
+                  <button type="button" className="ops-linkbtn" disabled={busy} onClick={() => void askQuote({ kind: "video", ...scope, keys: keysOf(selected) })}>
+                    Videoyu yenile
+                  </button>
+                ) : null}
+                <button type="button" className="ops-linkbtn" onClick={() => setSelected([])}>
+                  Seçimi kaldır
+                </button>
+              </section>
             ) : null}
             {table.status === "loading" ? <Skeleton variant="row" label="Sorular yükleniyor" /> : null}
             {table.status === "error" ? <InlineError reason={table.message} onRetry={reload} /> : null}
             {table.status === "ready" && !rows.length ? <EmptyState compact title="Bu süzgece uyan soru yok" description="Aramayı ya da süzgeci değiştirin." /> : null}
             {rows.length ? (
-              <QuestionRows
-                rows={rows}
-                selected={selected}
-                onToggle={(id) => setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]))}
-                onOpen={setOpen}
-              />
+              <>
+                <QuestionRows
+                  rows={pageRows}
+                  hidden={hidden}
+                  selected={selected}
+                  onToggle={(id) => setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]))}
+                  onToggleAll={(on) => setSelected((s) => (on ? [...new Set([...s, ...pageRows.map((r) => r.item_id)])] : s.filter((x) => !pageRows.some((r) => r.item_id === x))))}
+                  onOpen={setOpen}
+                />
+                <div className="onp-pager">
+                  <span className="ops-mono ops-muted">
+                    {fmtNumber(page * PAGE + 1)}–{fmtNumber(Math.min(rows.length, page * PAGE + PAGE))} / {fmtNumber(rows.length)}
+                  </span>
+                  <button type="button" className="onp-iconbtn" aria-label="Önceki sayfa" disabled={page === 0} onClick={() => setPage((n) => Math.max(0, n - 1))}>
+                    <NavIcon id="geri" size={14} />
+                  </button>
+                  <button type="button" className="onp-iconbtn" aria-label="Sonraki sayfa" disabled={page >= pages - 1} onClick={() => setPage((n) => Math.min(pages - 1, n + 1))}>
+                    <NavIcon id="ileri" size={14} />
+                  </button>
+                </div>
+              </>
             ) : null}
+            </>
+            ) : null}
+            {tab === "kirmizi" ? <TreePart tree={tree} onRetry={reload} render={(t) => <RedRulesCard t={t} />} /> : null}
+            {tab === "ek-bilgi" ? <TreePart tree={tree} onRetry={reload} render={(t) => <FollowupRulesCard t={t} />} /> : null}
+            {tab === "medya" ? (
+              <div className="onp-qpanel">
+                <p className="ops-sub onp-qcard__media">{ON_PREM_MEDIA}</p>
+                <ClipsView
+                  clips={clips}
+                  roles={roles}
+                  busy={busy}
+                  onRetry={reload}
+                  onExport={() =>
+                    act(async () => {
+                      const body = await changeCatalogue<{ request_id: string; lines: unknown[] }>("POST", "clips/request", {});
+                      download(`klip-talebi-${body.request_id.slice(0, 8)}.json`, body);
+                      return `Klip talebi indirildi (${body.lines.length} satır). İnternet bağlantısı olan bilgisayarda betikle üretin.`;
+                    })
+                  }
+                  onImport={async (delta) => {
+                    let out: DeltaResult | null = null;
+                    await act(async () => {
+                      out = await changeCatalogue<DeltaResult>("POST", "clips/delta", delta);
+                      return `Medya paketi içe aktarıldı: ${out.accepted} dosya alındı, ${out.refused} geri çevrildi.`;
+                    });
+                    return out;
+                  }}
+                />
+                <JobList jobs={jobs} onRetry={reload} />
+              </div>
+            ) : null}
+            {tab === "imza" && current ? (
+              <div className="onp-qpanel">
+                <ChangesView
+                  structure={structure}
+                  tree={tree}
+                  roles={roles}
+                  busy={busy}
+                  onRetry={reload}
+                  onSave={(changes: Changes) =>
+                    act(async () => {
+                      await changeCatalogue("PUT", `${base}/draft`, { changes });
+                      return "Taslak kaydedildi. Klinisyen imzalayana kadar hastaya ulaşmaz.";
+                    })
+                  }
+                  onDiscard={() =>
+                    act(async () => {
+                      await changeCatalogue("DELETE", `${base}/draft`);
+                      return "Taslak silindi.";
+                    })
+                  }
+                  onSign={(sha) =>
+                    act(async () => {
+                      await changeCatalogue("POST", `${base}/sign`, { revision_sha256: sha });
+                      return "Revizyon imzalandı ve yürürlüğe girdi.";
+                    })
+                  }
+                  onRollback={() =>
+                    act(async () => {
+                      await changeCatalogue("POST", `${base}/rollback`);
+                      return "Önceki imzalı revizyona dönüldü.";
+                    })
+                  }
+                />
+                <AlertsView alerts={alerts} onRetry={reload} />
+              </div>
+            ) : null}
+            </Tabs>
           </Card>
-
+          {/* Lines whose render failed and that still have no media (on-site report): kept in sight. */}
           <FailedList
             failed={failed}
             canRegenerate={can.regenerate(roles)}
             busy={busy}
             onRender={(g) => void askQuote({ kind: g.kind, department: g.department, language: g.language, keys: g.keys })}
           />
-          <JobList jobs={jobs} onRetry={reload} />
         </div>
       </div>
 
-      <Drawer open={open !== null} onClose={() => setOpen(null)} title={detail.status === "ready" ? detail.data.item.label : "Soru"} description={open ?? undefined} className="ops-catalogue__drawer">
+      <Drawer open={open !== null} onClose={() => setOpen(null)} title={detail.status === "ready" ? detail.data.item.label : "Soru"} description={open ?? undefined} className="ops-catalogue__drawer ops-drawer">
         {detail.status === "loading" ? <Skeleton variant="card" label="Soru yükleniyor" /> : null}
         {detail.status === "error" ? <InlineError reason={detail.message} onRetry={reload} /> : null}
         {detail.status === "ready" && scope ? (
           <QuestionDetailView
+            renders={{ voice: renderVoice, video: renderVideo }}
             detail={detail.data}
             roles={roles}
             busy={busy}
@@ -331,55 +599,133 @@ export function QuestionsScreen() {
 function ProviderLine({ providers }: { providers: Providers }) {
   const part = (name: string, p: Providers["voice"]) => `${name}: ${PROVIDER_TR[p.selected] ?? p.selected}`;
   return (
-    <p className="ops-sub" aria-label="Sağlayıcı durumu">
+    <p className="ops-sub onp-qcard__media" aria-label="Sağlayıcı durumu">
       {providers.reachable ? `${part("Ses", providers.voice)} · ${part("Video", providers.video)}` : "Ses servisine ulaşılamıyor; yenileme şu an yapılamaz."}
-      {providers.video.cloud.needs_vendor_details ? " · Bulut video sağlayıcısı bağlı değil (Ayarlar: anahtar ve dudak eşleme modeli)." : ""}
+      {" · "}
+      {ON_PREM_MEDIA}{" "}
+      <a className="ops-linkbtn" href="/ayarlar/#bolum-sorular-medya">
+        Ayarlar
+      </a>
     </p>
   );
 }
 
-function QuestionRows({ rows, selected, onToggle, onOpen }: { rows: QuestionRow[]; selected: string[]; onToggle: (id: string) => void; onOpen: (id: string) => void }) {
+/** A rules tab: the department's tree once it is read. */
+function TreePart({ tree, onRetry, render }: { tree: Load<Tree>; onRetry: () => void; render: (t: Tree) => ReactNode }) {
+  if (tree.status === "loading") return <Skeleton variant="card" label="Kurallar yükleniyor" />;
+  if (tree.status === "error") return <InlineError reason={tree.message} onRetry={onRetry} />;
+  return <div className="onp-qpanel">{render(tree.data)}</div>;
+}
+
+const PAGE = 25;
+type Column = "section" | "kind" | "text" | "video" | "followups";
+const OPTIONAL_COLUMNS: ReadonlyArray<{ id: Column; label: string }> = [
+  { id: "section", label: "Bölüm" },
+  { id: "kind", label: "Tür" },
+  { id: "text", label: "Taslak" },
+  { id: "video", label: "Video" },
+  { id: "followups", label: "Ek sorular" },
+];
+const VOICE_SHORT: Record<string, [string, string]> = { ready: ["Hazır", "ops-st"], stale: ["Eski", "ops-st ops-st--warn"], missing: ["Yok", "ops-st ops-st--off"] };
+const fold = (v: string) => v.toLocaleLowerCase("tr").normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+
+function QuestionRows({ rows, hidden, selected, onToggle, onToggleAll, onOpen }: { rows: QuestionRow[]; hidden: ReadonlyArray<Column>; selected: string[]; onToggle: (id: string) => void; onToggleAll: (on: boolean) => void; onOpen: (id: string) => void }) {
+  const show = (c: Column) => !hidden.includes(c);
+  const all = rows.length > 0 && rows.every((r) => selected.includes(r.item_id));
+  const some = rows.some((r) => selected.includes(r.item_id));
   return (
-    <div className="ops-table-scroll" role="region" aria-label="Sorular tablosu" tabIndex={0}>
-      <table className="ops-table">
+    <div className="ops-table-scroll onp-qscroll" role="region" aria-label="Sorular tablosu" tabIndex={0}>
+      <table className="ops-table onp-qtable">
         <caption className="ops-visually-hidden">Sorular</caption>
         <thead>
           <tr>
-            <th scope="col">
-              <span className="ops-visually-hidden">Seç</span>
+            <th scope="col" className="onp-qtable__check">
+              <label className="onp-check">
+                <input
+                  type="checkbox"
+                  aria-label="Bu sayfadakilerin hepsini seç"
+                  checked={all}
+                  ref={(el) => {
+                    if (el) el.indeterminate = some && !all;
+                  }}
+                  onChange={(e) => onToggleAll(e.currentTarget.checked)}
+                />
+              </label>
             </th>
+            <th scope="col">Kimlik</th>
             <th scope="col">Soru</th>
-            <th scope="col">Metin</th>
+            {show("section") ? <th scope="col" className="onp-qtable__opt">Bölüm</th> : null}
+            {show("kind") ? <th scope="col" className="onp-qtable__opt onp-qtable__wide">Tür</th> : null}
             <th scope="col">Ses</th>
-            <th scope="col">Video</th>
-            <th scope="col">Ek sorular</th>
+            {show("video") ? <th scope="col" className="onp-qtable__wide">Video</th> : null}
+            {show("text") ? <th scope="col">Taslak</th> : null}
+            {show("followups") ? <th scope="col" className="onp-qtable__wide">Ek sorular</th> : null}
+            <th scope="col">
+              <span className="ops-visually-hidden">Aç</span>
+            </th>
           </tr>
         </thead>
         <tbody>
-          {rows.map((r) => (
-            <tr key={r.item_id}>
-              <td>
-                <input type="checkbox" aria-label={`Seç: ${r.label}`} checked={selected.includes(r.item_id)} onChange={() => onToggle(r.item_id)} />
-              </td>
-              <th scope="row">
-                <button type="button" className="ops-catalogue__open" onClick={() => onOpen(r.item_id)}>
-                  {r.label}
-                </button>
-                <div className="ops-sub">{r.text}</div>
-              </th>
-              <td>
-                {r.drafts_pending ? <StatusBadge status="waiting" label="Taslak bekliyor" size="sm" /> : r.overlays ? <StatusBadge status="info" label="Onaylı değişiklik" size="sm" /> : <StatusBadge status="neutral" label="İmzalı" size="sm" />}
-              </td>
-              <td>
-                <StatusBadge status={VOICE_STATUS[r.voice] ?? "neutral"} label={VOICE_TR[r.voice]} size="sm" />
-              </td>
-              <td>{VIDEO_TR[r.video]}</td>
-              <td>
-                {fmtNumber(r.followups)}
-                {r.live_followups ? "" : " · canlı kapalı"}
-              </td>
-            </tr>
-          ))}
+          {rows.map((r) => {
+            const on = selected.includes(r.item_id);
+            const [voice, voiceClass] = VOICE_SHORT[r.voice] ?? ["—", "ops-st ops-st--off"];
+            return (
+              <tr key={r.item_id} className={on ? "is-selected" : undefined}>
+                <td className="onp-qtable__check">
+                  {/* The label around it is the 32 px target; the box itself is drawn at 16 px. */}
+                  <label className="onp-check">
+                    <input type="checkbox" aria-label={`Seç: ${r.label}`} checked={on} onChange={() => onToggle(r.item_id)} />
+                  </label>
+                </td>
+                <td>
+                  <span className="ops-mono ops-muted">{r.item_id}</span>
+                </td>
+                <th scope="row" className="onp-qtable__q">
+                  <span className="onp-qtable__qwrap">
+                    <span className="onp-qtable__text" title={`${r.label}: ${r.text}`}>
+                      {r.text}
+                    </span>
+                    {r.red_flag ? <span className="ops-redmark">Kırmızı</span> : null}
+                  </span>
+                </th>
+                {show("section") ? <td className="onp-qtable__opt">{SECTION_TR[r.section] ?? r.section}</td> : null}
+                {show("kind") ? <td className="onp-qtable__opt onp-qtable__wide">{KIND_TR[r.kind] ?? r.kind}</td> : null}
+                <td>
+                  <span className={voiceClass}>{voice}</span>
+                </td>
+                {show("video") ? <td className="onp-qtable__wide">{VIDEO_TR[r.video]}</td> : null}
+                {show("text") ? (
+                  <td>
+                    {r.drafts_pending ? (
+                      <span className="ops-mono onp-warn" title="Taslak bekliyor">
+                        {fmtNumber(r.drafts_pending)}
+                        <span className="ov-sr-only"> taslak bekliyor</span>
+                      </span>
+                    ) : r.overlays ? (
+                      <span className="ops-muted" title="Onaylı değişiklik">
+                        onaylı<span className="ov-sr-only"> değişiklik</span>
+                      </span>
+                    ) : (
+                      <span className="ops-muted" title="İmzalı metin">
+                        —<span className="ov-sr-only">imzalı</span>
+                      </span>
+                    )}
+                  </td>
+                ) : null}
+                {show("followups") ? (
+                  <td className="onp-qtable__wide">
+                    <span className="ops-mono">{fmtNumber(r.followups)}</span>
+                    {r.live_followups ? "" : " · canlı kapalı"}
+                  </td>
+                ) : null}
+                <td className="onp-eptable__go">
+                  <button type="button" className="onp-chev" aria-label={`Aç: ${r.label}`} onClick={() => onOpen(r.item_id)}>
+                    <NavIcon id="ileri" size={14} />
+                  </button>
+                </td>
+              </tr>
+            );
+          })}
         </tbody>
       </table>
     </div>
@@ -396,12 +742,14 @@ type DetailProps = {
   onRollback: (t: TextEntry) => Promise<void>;
   onRegenerate: (kind: MediaKind, t: TextEntry, upgrade?: boolean) => void;
   onFollowups: (allowed: boolean) => Promise<void>;
+  /** Which media the pod renders itself (on-site P0: nothing is bought, so only those are offered). */
+  renders: { voice: boolean; video: boolean };
 };
 
-function QuestionDetailView({ detail, roles, busy, onSave, onDiscard, onApprove, onRollback, onRegenerate, onFollowups }: DetailProps) {
+function QuestionDetailView({ detail, roles, busy, onSave, onDiscard, onApprove, onRollback, onRegenerate, onFollowups, renders }: DetailProps) {
   const { item, texts, followups } = detail;
   const [main, ...others] = [...texts].sort((a, b) => Number(b.field === "text") - Number(a.field === "text"));
-  const actions = { roles, busy, onSave, onDiscard, onApprove, onRollback, onRegenerate, redFlag: item.red_flag };
+  const actions = { roles, busy, onSave, onDiscard, onApprove, onRollback, onRegenerate, renders, redFlag: item.red_flag };
   return (
     <div className="ops-catalogue__detail">
       <p className="ops-sub">
@@ -468,9 +816,9 @@ function QuestionDetailView({ detail, roles, busy, onSave, onDiscard, onApprove,
   );
 }
 
-type EditorProps = Pick<DetailProps, "roles" | "busy" | "onSave" | "onDiscard" | "onApprove" | "onRollback" | "onRegenerate"> & { entry: TextEntry; redFlag: boolean };
+type EditorProps = Pick<DetailProps, "roles" | "busy" | "onSave" | "onDiscard" | "onApprove" | "onRollback" | "onRegenerate" | "renders"> & { entry: TextEntry; redFlag: boolean };
 
-function TextEditor({ entry, roles, busy, onSave, onDiscard, onApprove, onRollback, onRegenerate, redFlag }: EditorProps) {
+function TextEditor({ entry, roles, busy, onSave, onDiscard, onApprove, onRollback, onRegenerate, renders, redFlag }: EditorProps) {
   const [text, setText] = useState(entry.draft?.text ?? entry.text);
   const [signing, setSigning] = useState(false);
   const changed = text.trim() !== "" && text !== entry.text && text !== entry.draft?.text;
@@ -550,12 +898,12 @@ function TextEditor({ entry, roles, busy, onSave, onDiscard, onApprove, onRollba
           </ul>
         </SignStep>
       ) : null}
-      <MediaBlock entry={entry} canRegenerate={can.regenerate(roles)} busy={busy} onRegenerate={onRegenerate} />
+      <MediaBlock entry={entry} canVoice={can.regenerate(roles) && renders.voice} canVideo={can.regenerate(roles) && renders.video} busy={busy} onRegenerate={onRegenerate} />
     </section>
   );
 }
 
-function MediaBlock({ entry, canRegenerate, busy, onRegenerate }: { entry: TextEntry; canRegenerate: boolean; busy: boolean; onRegenerate: (kind: MediaKind, t: TextEntry, upgrade?: boolean) => void }) {
+function MediaBlock({ entry, canVoice, canVideo, busy, onRegenerate }: { entry: TextEntry; canVoice: boolean; canVideo: boolean; busy: boolean; onRegenerate: (kind: MediaKind, t: TextEntry, upgrade?: boolean) => void }) {
   const { voice, video } = entry;
   const name = fieldTr(entry);
   const facts: ReactNode[] = [];
@@ -586,7 +934,7 @@ function MediaBlock({ entry, canRegenerate, busy, onRegenerate }: { entry: TextE
             ))}
           </p>
         ) : null}
-        {canRegenerate ? (
+        {canVoice ? (
           <>
             <Button variant="tertiary" disabled={busy} onClick={() => onRegenerate("voice", entry)}>
               Sesi yenile
@@ -611,7 +959,7 @@ function MediaBlock({ entry, canRegenerate, busy, onRegenerate }: { entry: TextE
             {video.eligible === false ? "Seçenek metinleri için video üretilmez." : "Dudak eşlemeli video yok."} Kullanılan genel görüntü: <code>{video.plate}</code>
           </p>
         )}
-        {canRegenerate && video.eligible !== false ? (
+        {canVideo && video.eligible !== false ? (
           <>
             <Button variant="tertiary" disabled={busy} onClick={() => onRegenerate("video", entry)}>
               Videoyu yenile

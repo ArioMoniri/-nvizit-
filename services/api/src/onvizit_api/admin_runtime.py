@@ -167,8 +167,11 @@ async def probe_appointments(client: httpx.AsyncClient, values: dict[str, Any], 
     settings). A service without that route (404 or 405) is asked the lookup request without a number
     instead (the body template with ``{tc}`` empty): an answer that is not a refusal of the key or a server
     fault means the service is reached and accepts the key (a real lookup needs a number, so a 400 or 422
-    is expected). ``via`` says which was asked."""
-    from onvizit_api.appointments import Wire, render_request
+    is expected). A ``/health`` that refuses the key (401 or 403) is asked the same way: a health route
+    may want another key than the lookups, so only the lookup's own answer says whether the key works;
+    ``health_status`` then carries the health route's status for the panel ("Sağlık adresi anahtarı kabul
+    etmedi (401); gerçek sorgular ayrıca izleniyor"). ``via`` says which was asked."""
+    from onvizit_api.appointments import Wire
 
     started = time.monotonic()
     url = values["appointments.url"]
@@ -189,8 +192,20 @@ async def probe_appointments(client: httpx.AsyncClient, values: dict[str, Any], 
         return _result("appointments", False, started, "timeout") | {"via": "health"}
     except (httpx.HTTPError, httpx.InvalidURL):
         return _result("appointments", False, started, "unreachable") | {"via": "health"}
-    if health.status_code not in (404, 405):
+    refused = health.status_code in (401, 403)
+    if health.status_code not in (404, 405) and not refused:
         return _closed("appointments", health.status_code, started) | {"via": "health"}
+    lookup = await _lookup_probe(client, values, wire, key, started)
+    return lookup | {"health_status": health.status_code} if refused else lookup
+
+
+async def _lookup_probe(
+    client: httpx.AsyncClient, values: dict[str, Any], wire: Any, key: str, started: float
+) -> dict[str, Any]:
+    """The lookup request without a number: reached and the key accepted unless refused or a fault."""
+    from onvizit_api.appointments import render_request
+
+    url = values["appointments.url"]
     try:
         resp = await client.request(
             wire.method,

@@ -3,13 +3,22 @@
 from __future__ import annotations
 
 import uuid
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, BackgroundTasks, File, Form, Request, Response, UploadFile, status
 from onvizit_obs import SafeError
+from pydantic import BaseModel
 
 from onvizit_api import answerer as answerer_view
-from onvizit_api import consent, languages, patient_records, research, research_readalong, traces
+from onvizit_api import (
+    consent,
+    hearing_events,
+    languages,
+    patient_records,
+    research,
+    research_readalong,
+    traces,
+)
 from onvizit_api.booth_service import BoothService, conflict, not_found
 from onvizit_api.canonical import iso, utcnow
 from onvizit_api.deps import (
@@ -339,6 +348,21 @@ async def post_timings(session_id: uuid.UUID, body: TimingsBody, request: Reques
         loaded = await svc.load(db, session_id)
         await traces.timings(svc, db, loaded, [x.model_dump() for x in body.samples])
     return {"accepted": len(body.samples)}
+
+
+class HearingBody(BaseModel):
+    """#353: the hearing prompt the booth showed (no audio, no words)."""
+
+    kind: Literal["far", "close", "noisy", "unclear"]
+
+
+@router.post("/sessions/{session_id}/hearing", status_code=status.HTTP_202_ACCEPTED)
+async def post_hearing(session_id: uuid.UUID, body: HearingBody, request: Request) -> dict[str, Any]:
+    """Issue 396: one hearing prompt, counted per kiosk and minute for the panel's İzleme (hearing_events)."""
+    await booth_guard(request, session_id)
+    async with tx(request) as db:
+        await hearing_events.record(db, body.kind, kiosk_id(request))
+    return {"counted": True}
 
 
 @router.post("/sessions/{session_id}/line-reports", status_code=status.HTTP_201_CREATED)

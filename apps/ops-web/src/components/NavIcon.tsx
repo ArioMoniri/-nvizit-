@@ -1,4 +1,4 @@
-/** Sidebar glyphs for the console sections: 20 px, 1.75 px stroke, currentColor. Decorative only. */
+/** Line glyphs (lucide-shaped): the sidebar at 16 px with a 1.5 px stroke (redesign.css), elsewhere 14–20 px; currentColor. Decorative only. */
 const PATHS: Record<string, string[]> = {
   veritabani: ["M12 8c4.4 0 8-1.3 8-3s-3.6-3-8-3-8 1.3-8 3 3.6 3 8 3Z", "M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5", "M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"],
   izleme: ["M3 12h4l2.5-6 5 12 2.5-6H21"],
@@ -26,6 +26,10 @@ const PATHS: Record<string, string[]> = {
   menu: ["M4 7h16", "M4 12h16", "M4 17h16"],
   kapat: ["M6 6l12 12", "M18 6L6 18"],
   asagi: ["M6 9l6 6 6-6"],
+  ileri: ["M9 5l7 7-7 7"],
+  yenile: ["M20.5 12a8.5 8.5 0 1 1-2.5-6l2.5 2.5", "M20.5 3.5v5h-5"],
+  ara: ["M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14Z", "M20 20l-3.8-3.8"],
+  sutunlar: ["M5 4.5h14a.5.5 0 0 1 .5.5v14a.5.5 0 0 1-.5.5H5a.5.5 0 0 1-.5-.5V5a.5.5 0 0 1 .5-.5Z", "M9.5 4.5v15", "M14.5 4.5v15"],
   erisim: ["M8 20a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9Z", "M11.2 12.3L20 3.5", "M16.5 7l2.5 2.5", "M14 9.5l2 2"],
 };
 

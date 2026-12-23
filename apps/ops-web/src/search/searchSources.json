@@ -220,6 +220,13 @@
     }
   ],
   "pages": {
+    "genel-bakis": {
+      "roles": [],
+      "sources": [
+        "page"
+      ],
+      "note": "Genel bakış yalnızca sayıları gösterir; arama sayfayı bulur."
+    },
     "ayarlar": {
       "roles": [],
       "sources": [
@@ -303,13 +310,6 @@
         "action"
       ]
     },
-    "soru-yonetimi": {
-      "roles": [],
-      "sources": [
-        "page",
-        "question"
-      ]
-    },
     "icd": {
       "roles": [],
       "sources": [
@@ -358,14 +358,38 @@
       "sources": [
         "page"
       ],
-      "note": "Yalnızca sayılar ve süreler (dakikalık özetler): bulunacak bir satır yok, arama sayfayı bulur."
+      "note": "Yalnızca sayılar ve süreler: arama sayfayı bulur."
     },
     "hizmet-hedefleri": {
       "roles": [],
       "sources": [
         "page"
       ],
-      "note": "Yalnızca sayılar: hizmet hedeflerinin oranları; arama sayfayı bulur."
+      "note": "Hizmet hedefleri hesaplanır; arama sayfayı bulur."
+    },
+    "degerlendirmeler": {
+      "roles": [],
+      "sources": [
+        "page"
+      ],
+      "note": "Model değerlendirmeleri test verisidir; arama sayfayı bulur."
+    },
+    "bolum-eslemesi": {
+      "roles": [],
+      "sources": [
+        "page"
+      ],
+      "note": "Bölüm eşlemesi randevu hizmetinden okunur; arama sayfayı bulur."
+    },
+    "test-ve-kabul": {
+      "roles": [
+        "auditor",
+        "platform_operator"
+      ],
+      "sources": [
+        "page"
+      ],
+      "note": "Kabul çalıştırmaları ve test cihazları; arama sayfayı bulur."
     },
     "hata-kaynagi": {
       "roles": [
@@ -375,13 +399,6 @@
         "page"
       ],
       "note": "Hata grupları iz kimliğiyle açılır; izler İzler kaynağında aranır, arama sayfayı bulur."
-    },
-    "bolum-eslemesi": {
-      "roles": [],
-      "sources": [
-        "page"
-      ],
-      "note": "Bölüm eşlemeleri sayfada süzülür; arama sayfayı bulur."
     },
     "veritabani": {
       "roles": [
@@ -393,26 +410,19 @@
       ],
       "note": "Salt okunur SQL gezgini: arama yalnızca sayfayı bulur, hiçbir kayıt aranmaz."
     },
-    "degerlendirmeler": {
-      "roles": [],
-      "sources": [
-        "page"
-      ],
-      "note": "Değerlendirme çalıştırmaları yalnızca sayılardır; arama sayfayı bulur."
-    },
-    "anahtarlar": {
-      "roles": [],
-      "sources": [
-        "page"
-      ],
-      "note": "Anahtarların değerleri hiçbir zaman gösterilmez ya da aranmaz; arama sayfayı bulur."
-    },
     "kiosk-hatalari": {
       "roles": [],
       "sources": [
         "page"
       ],
       "note": "Kiosk hataları başvuru koduyla sayfada süzülür; arama sayfayı bulur."
+    },
+    "yedekler": {
+      "roles": [],
+      "sources": [
+        "page"
+      ],
+      "note": "Yalnızca durum: son yedek ve sunucu dışı kopyası; bulunacak bir satır yok, arama sayfayı bulur."
     }
   }
 }

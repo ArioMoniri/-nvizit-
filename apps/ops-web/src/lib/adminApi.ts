@@ -720,6 +720,8 @@ export const adminApi = {
     create: (body: TestPatientInput) => adminRequest<TestPatient>("POST", "/acceptance-patients", { body }),
     update: (patientId: string, body: TestPatientInput) => adminRequest<TestPatient>("PUT", `/acceptance-patients/${id(patientId)}`, { body }),
     remove: (patientId: string) => adminRequest<void>("DELETE", `/acceptance-patients/${id(patientId)}`),
+    /** The whole T.C. number of one test identity, on "Göster" only; the API audits every reveal. */
+    reveal: (patientId: string) => adminRequest<{ id: string; tc: string }>("POST", `/acceptance-patients/${id(patientId)}/reveal`),
   },
 
   /** Owner decision 186: the scheduled backups' last round and the copy folder (`backup.copy_to`, changed through `settings.write`). */

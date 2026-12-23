@@ -762,6 +762,19 @@ async def _eval_record(database_url: str, doc: Any) -> int:
         await engine.dispose()
 
 
+async def _acceptance_record(database_url: str, doc: Any) -> str:
+    from onvizit_api import acceptance_runs
+
+    engine = make_engine(database_url, "null")
+    try:
+        async with make_sessionmaker(engine)() as db, db.begin():
+            run = await acceptance_runs.record(db, doc)
+            verdict = "PASS" if run.passed else "FAIL"
+            return f"stored {run.kind} run {str(run.id)[:8]}: {verdict} ({len(run.rows)} rows)"
+    finally:
+        await engine.dispose()
+
+
 async def _slo(database_url: str, min_calls: int) -> dict[str, Any]:
     from onvizit_api import slo_burn
 
@@ -820,6 +833,9 @@ def admin_main(argv: list[str] | None = None) -> int:
     acceptance = sub.add_parser("acceptance", help="acceptance test patients (onvizitctl acceptance)")
     asub = acceptance.add_subparsers(dest="acceptance_command", required=True)
     asub.add_parser("identities", parents=[common], help="the test identities as JSON on standard output")
+    asub.add_parser(
+        "record", parents=[common], help="store one acceptance or drill run read from standard input (JSON)"
+    )
     p = asub.add_parser("add", parents=[common], help="a test patient; the T.C. number on standard input")
     p.add_argument(
         "--label", required=True, help="a-z, 0-9 and -, up to 32 (the appointment is TEST-<label>)"
@@ -951,6 +967,14 @@ def admin_main(argv: list[str] | None = None) -> int:
         code, lines = asyncio.run(_test_data(args, url))
         (sys.stdout if code == 0 else sys.stderr).write("\n".join(lines) + "\n")
         return code
+    if args.command == "acceptance" and args.acceptance_command == "record":
+        try:
+            line = asyncio.run(_acceptance_record(url, json.loads(sys.stdin.read())))
+        except ValueError as exc:
+            sys.stderr.write(f"refused: {exc}\n")
+            return 2
+        sys.stdout.write(line + "\n")
+        return 0
     if args.command == "acceptance" and args.acceptance_command != "identities":
         code, lines = asyncio.run(_acceptance_patient(args, url))
         (sys.stdout if code == 0 else sys.stderr).write("\n".join(lines) + "\n")

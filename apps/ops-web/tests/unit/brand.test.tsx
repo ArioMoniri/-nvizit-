@@ -65,9 +65,10 @@ describe("English labels are English", () => {
     );
     // A layout effect: already set when render returns (an effect would leave one frame under lang="tr").
     expect(document.documentElement.lang).toBe("en");
-    // The group headings moved into the grouped navigation (#327): each carries the page's language.
-    const src = readFileSync(resolve(APP, "src/onprem/PanelNav.tsx"), "utf8");
-    expect(src).toMatch(/className="onp-nav__toggle-text" lang=\{lang\}/);
+    // The side menu's group labels are sentence case (on-site spec B): no uppercase transform anywhere.
+    const css = readFileSync(resolve(APP, "src/app/redesign2.css"), "utf8");
+    expect(css).toMatch(/\.onp-nav__heading \{[^}]*text-transform: none/);
+    expect(readFileSync(resolve(APP, "src/onprem/PanelNav.tsx"), "utf8")).toMatch(/className="onp-nav__heading"/);
   });
 });
 

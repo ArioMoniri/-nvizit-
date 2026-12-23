@@ -3,6 +3,7 @@ import { Card, CardHeader, StatusBadge } from "@onvizit/ui";
 import { Button } from "@/components/ui";
 import { fmtDateTime, fmtNumber } from "@onvizit/ui/format";
 import { useCallback, useContext, useEffect, useRef, useState, type FormEvent } from "react";
+import { DataTable, DetailList } from "@/components/data";
 import { DataCard, OpsErrorBox } from "@/components/DataCard";
 import { Screen } from "@/components/Screen";
 import { adminApi, isAdminApiError } from "@/lib/adminApi";
@@ -231,6 +232,48 @@ function sourceLine(v: IcdVersion): string {
   return `${part.statement.publisher} · ${supplierLabel(part.statement.supplied_by)}`;
 }
 
+/** A version that can be deleted: not the built-in one, not the one in use. */
+const deletable = (v: IcdVersion) => !v.builtin && v.state !== "active";
+
+function VersionDetail({ version: v }: { version: IcdVersion }) {
+  const parts = (Object.keys(KIND_LABEL) as IcdKind[]).filter((k) => v.parts[k]);
+  return (
+    <>
+      <DetailList
+        items={[
+          ["Kimlik", <code key="id">{v.id}</code>],
+          ["Oluşturulma", v.created_at ? fmtDateTime(v.created_at) : "kurulumla gelir"],
+          ["Temel sürüm", v.base ? (v.base === "builtin" ? "Yerleşik" : v.base) : ""],
+          ["ICD-10", `${rowsText(v, "icd10")}${v.editions.icd10 ? ` · ${v.editions.icd10}` : ""}`],
+          ["ICD-11", `${rowsText(v, "icd11")}${v.editions.icd11 ? ` · ${v.editions.icd11}` : ""}`],
+          ["Eşleme", coverageText(v.map)],
+          ["Taraf bilgisi gereken", v.needs_side.icd10 || v.needs_side.icd11 ? `ICD-10: ${fmtNumber(v.needs_side.icd10)} · ICD-11: ${fmtNumber(v.needs_side.icd11)}` : ""],
+          ["Deneme sürümü", v.synthetic ? "Evet, yalnızca deneme" : ""],
+          ["Bildirim özeti", <code key="sha">{v.manifest_sha256.slice(0, 16)}…</code>],
+        ]}
+      />
+      {parts.map((k) => {
+        const part = v.parts[k]!;
+        return (
+          <section key={k} className="dt-section" aria-label={`${KIND_LABEL[k]} kaynağı`}>
+            <h3 className="dt-section__title">{KIND_LABEL[k]}</h3>
+            <DetailList
+              items={[
+                ["Sürüm adı", part.edition],
+                ["Yayıncı", part.statement.publisher],
+                ["Yayın", part.statement.release],
+                ["Lisans", part.statement.licence],
+                ["Sağlayan", supplierLabel(part.statement.supplied_by)],
+                ["Satır", fmtNumber(part.rows)],
+              ]}
+            />
+          </section>
+        );
+      })}
+    </>
+  );
+}
+
 function Versions({ page, onDone }: { page: IcdPage; onDone: () => void }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [note, setNote] = useState<Note | null>(null);
@@ -268,67 +311,89 @@ function Versions({ page, onDone }: { page: IcdPage; onDone: () => void }) {
 
   return (
     <>
-      <div className="ops-table-scroll" role="region" aria-label="Tablo sürümleri tablosu" tabIndex={0}>
-        <table className="ops-table">
-          <caption className="ops-visually-hidden">Tablo sürümleri</caption>
-          <thead>
-            <tr>
-              <th scope="col">Sürüm</th>
-              <th scope="col">Durum</th>
-              <th scope="col">ICD-10</th>
-              <th scope="col">ICD-11</th>
-              <th scope="col">Eşleme kapsamı</th>
-              <th scope="col">Kaynak</th>
-              <th scope="col">
-                <span className="ops-visually-hidden">İşlem</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {page.versions.map((v) => (
-              <tr key={v.id}>
-                <th scope="row">
-                  {versionName(v)}
-                  <div className="ops-sub">
-                    {v.created_at ? `${fmtDateTime(v.created_at)} · ` : ""}
-                    {v.changed ? `${KIND_LABEL[v.changed]} değişti${v.base ? ` (temel: ${v.base === "builtin" ? "yerleşik" : v.base})` : ""}` : "kurulumla gelir"}
-                  </div>
-                </th>
-                <td>
-                  <StatusBadge status={v.state === "active" ? "ok" : "neutral"} label={v.state === "active" ? "Etkin" : "Hazır"} size="sm" />
-                  {v.synthetic ? <div className="ops-sub">Yalnızca deneme</div> : null}
-                </td>
-                <td>
-                  {rowsText(v, "icd10")}
-                  <div className="ops-sub">{v.editions.icd10 ?? ""}</div>
-                </td>
-                <td>
-                  {rowsText(v, "icd11")}
-                  <div className="ops-sub">{v.editions.icd11 ?? ""}</div>
-                </td>
-                <td>{coverageText(v.map)}</td>
-                <td>{sourceLine(v)}</td>
-                <td>
-                  {v.state === "active" ? null : (
-                    <div className="ops-actions">
-                      <Button variant="secondary" loading={busy === `a:${v.id}`} disabled={busy !== null} onClick={() => activate(v)}>
-                        Etkinleştir
-                        <span className="ops-visually-hidden">: {versionName(v)}</span>
-                      </Button>
-                      {v.builtin ? null : (
-                        <Button variant="tertiary" loading={busy === `d:${v.id}`} disabled={busy !== null} onClick={() => remove(v)}>
-                          Sil
-                          <span className="ops-visually-hidden">: {v.id}</span>
-                        </Button>
-                      )}
-                    </div>
+      <DataTable
+        id="icd-surumler"
+        title="Tablo sürümleri"
+        rows={page.versions}
+        rowKey={(v) => v.id}
+        noun="versions"
+        openLabel={(v) => versionName(v)}
+        columns={[
+          {
+            id: "version",
+            header: "Sürüm",
+            value: (v) => versionName(v),
+            sortValue: (v) => v.created_at ?? "",
+            sub: (v) =>
+              `${v.created_at ? `${fmtDateTime(v.created_at)} · ` : ""}${v.changed ? `${KIND_LABEL[v.changed]} değişti${v.base ? ` (temel: ${v.base === "builtin" ? "yerleşik" : v.base})` : ""}` : "kurulumla gelir"}`,
+          },
+          {
+            id: "state",
+            header: "Durum",
+            value: (v) => (v.state === "active" ? "Etkin" : "Hazır"),
+            filter: "select",
+            cell: (v) => (
+              <>
+                <StatusBadge status={v.state === "active" ? "ok" : "neutral"} label={v.state === "active" ? "Etkin" : "Hazır"} size="sm" />
+                {v.synthetic ? <div className="ops-sub">Yalnızca deneme</div> : null}
+              </>
+            ),
+          },
+          { id: "icd10", header: "ICD-10", value: (v) => rowsText(v, "icd10"), sortValue: (v) => v.rows.icd10 ?? null, sub: (v) => v.editions.icd10 },
+          { id: "icd11", header: "ICD-11", value: (v) => rowsText(v, "icd11"), sortValue: (v) => v.rows.icd11 ?? null, sub: (v) => v.editions.icd11 },
+          { id: "map", header: "Eşleme kapsamı", value: (v) => coverageText(v.map), sortValue: (v) => v.map?.coverage ?? null },
+          { id: "source", header: "Kaynak", value: (v) => sourceLine(v), filter: "text" },
+          {
+            id: "actions",
+            header: "İşlem",
+            sortable: false,
+            csv: false,
+            cell: (v) =>
+              v.state === "active" ? null : (
+                <div className="ops-actions">
+                  <Button variant="secondary" loading={busy === `a:${v.id}`} disabled={busy !== null} onClick={() => activate(v)}>
+                    Etkinleştir
+                    <span className="ops-visually-hidden">: {versionName(v)}</span>
+                  </Button>
+                  {v.builtin ? null : (
+                    <Button variant="tertiary" loading={busy === `d:${v.id}`} disabled={busy !== null} onClick={() => remove(v)}>
+                      Sil
+                      <span className="ops-visually-hidden">: {v.id}</span>
+                    </Button>
                   )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+                </div>
+              ),
+          },
+        ]}
+        drawer={{
+          title: (v) => versionName(v),
+          description: (v) => (v.state === "active" ? "Etkin sürüm" : "Hazır; etkinleştirilene kadar kullanılmaz"),
+          body: (v) => <VersionDetail version={v} />,
+        }}
+        bulk={[
+          {
+            id: "delete",
+            label: "Seçilen sürümleri sil",
+            variant: "danger",
+            confirm: true,
+            enabled: (rows) => rows.some(deletable),
+            run: async (rows) => {
+              let ok = 0;
+              const targets = rows.filter(deletable);
+              for (const v of targets) {
+                try {
+                  await adminApi.delete(`/icd/versions/${encodeURIComponent(v.id)}`);
+                  ok += 1;
+                } catch {
+                  // counted below
+                }
+              }
+              onDone();
+              return { ok, failed: targets.length - ok };
+            },
+          },
+        ]}
+      />
       <div className="ops-actions">
         <Button variant="tertiary" loading={busy === "rollback"} disabled={busy !== null} onClick={rollback}>
           Önceki sürüme dön

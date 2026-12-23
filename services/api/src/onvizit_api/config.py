@@ -50,6 +50,10 @@ class Settings(BaseSettings):
     deployment: Literal["cloud", "onprem"] = "cloud"
     version: str = "0.1.0"
     commit: str | None = None
+    # Paid cloud voice and video generation (the cloud providers) from the admin panel (ONVIZIT_PAID_MEDIA).
+    # Unset: allowed in the cloud profile, refused on-prem (owner rule: the pod buys nothing; on-site P0).
+    # ``true`` allows it on a pod on purpose, ``false`` refuses it anywhere.
+    paid_media: bool | None = None
 
     # ``postgresql://`` and ``postgres://`` connection strings are accepted and run on asyncpg.
     database_url: str = DEV_DATABASE_URL
@@ -474,6 +478,11 @@ class Settings(BaseSettings):
                 "the fake appointment adapter is a test double: set ONVIZIT_APPOINTMENTS_ADAPTER=http and "
                 "ONVIZIT_APPOINTMENTS_URL, or leave the adapter unset until the service is handed over"
             )
+
+    @property
+    def paid_media_allowed(self) -> bool:
+        """Whether a quote or a job may go to a paid cloud media provider (see ``paid_media``)."""
+        return self.paid_media if self.paid_media is not None else self.deployment != "onprem"
 
     def _onprem_profile(self) -> None:
         """Pick the on-prem backends and refuse what the profile drops. Outside test/dev: key files only."""

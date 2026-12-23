@@ -283,13 +283,12 @@ async def test_activating_a_form_plans_the_missing_clips_without_spending(
     assert {d for d, _ in planned} == {a["department"] for a in made["activated"]}
     voice = planned[("kardiyoloji", "voice")]
     if where == "cloud":
-        # A paid provider: the quote and its token come back; nothing is queued or spent until confirmed.
-        assert voice["state"] == "needs_confirm" and voice["quote"]["paid"] is True
-        assert (
-            voice["quote"]["confirm_token"]
-            and planned[("kardiyoloji", "video")]["state"] == "provider_unavailable"
-        )
+        # A paid provider on the pod (on-site P0: the pod buys nothing): no quote is made or kept, the plan
+        # says so, and nothing is queued or spent.
+        assert voice["state"] == "cloud_media_off" and "quote" not in voice
+        assert planned[("kardiyoloji", "video")]["state"] == "provider_unavailable"
         assert await _rows(raw_dsn, "SELECT 1 FROM media_job") == []
+        assert await _rows(raw_dsn, "SELECT 1 FROM media_quote") == []
     else:
         # A free (on-prem) provider: the job is queued at once.
         assert voice["state"] == "queued" and voice["job"]["paid"] is False

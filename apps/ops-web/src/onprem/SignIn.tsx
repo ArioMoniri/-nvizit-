@@ -14,6 +14,7 @@ import { adminApi, type AuthInfo, type Enrolment } from "@/lib/adminApi";
 import { safeReturnTo } from "@/server/returnTo";
 import { errorText, LanguageSwitch, useI18n, type MessageKey } from "./i18n";
 import { QrCode } from "./QrCode";
+import { nextEmptyField, useTypeAnywhere } from "./typeAnywhere";
 import { ClockSkewNote, Warnings } from "./session";
 
 type Step = "checking" | "credentials" | "code" | "enrol";
@@ -50,6 +51,7 @@ export function SignIn({ info, navigate = (href) => window.location.assign(href)
   const ids = useId();
   const heading = useRef<HTMLHeadingElement>(null);
   const alert = useRef<HTMLDivElement>(null);
+  const card = useRef<HTMLElement>(null);
 
   const beginEnrolment = async (fresh = false) => {
     setEnrolment(await adminApi.firstLoginBegin(fresh));
@@ -92,10 +94,15 @@ export function SignIn({ info, navigate = (href) => window.location.assign(href)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Each step starts at its heading, and a refusal is read out and focused.
+  // On-site spec D1: the sign-in starts in its first empty field (kullanıcı adı, then şifre; the code step in
+  // the code); the first-sign-in step starts at its heading. A refusal is read out and focused.
   useEffect(() => {
-    if (step !== "checking") heading.current?.focus();
+    if (step === "checking") return;
+    const field = step === "enrol" ? null : card.current ? nextEmptyField(card.current, "0") : null;
+    (field ?? heading.current)?.focus();
   }, [step]);
+  // Keys typed while no field has the focus go to the next empty field, the first one kept.
+  useTypeAnywhere(card, step !== "checking");
   useEffect(() => {
     if (error) alert.current?.focus();
   }, [error]);
@@ -187,7 +194,7 @@ export function SignIn({ info, navigate = (href) => window.location.assign(href)
   const stepNo = step === "code" ? 2 : 1;
 
   return (
-    <main className="ops-login ambient onp-signin" id="icerik-ana" aria-busy={step === "checking" || busy}>
+    <main ref={card} className="ops-login onp-signin" id="icerik-ana" aria-busy={step === "checking" || busy}>
       <Card variant="focal" padding="lg" className={step === "enrol" ? "ops-login__card onp-signin__card onp-signin__card--wide" : "ops-login__card onp-signin__card"}>
         <OrbHalo className="ops-login__halo" />
         <div className="onp-signin__top">

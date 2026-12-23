@@ -86,6 +86,8 @@ METRICS: dict[str, Metric] = {
         Metric("red", "count", "visits", ("red",)),
         Metric("endpoint_health", "ratio", "ratio", HEALTH_ENDPOINTS),
         Metric("media_queue", "gauge", "jobs", ("queued", "running")),
+        # Issue 396: the booth's hearing prompts per kind and kiosk (hearing_events), series "<kind>|<kiosk>".
+        Metric("hearing", "count", "prompts"),
     )
 }
 

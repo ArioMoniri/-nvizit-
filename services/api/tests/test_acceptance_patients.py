@@ -48,8 +48,12 @@ async def test_the_operator_creates_changes_and_removes_test_patients(app_factor
         r = await c.post(PATH, json=_patient(tc), headers=h)
         assert r.status_code == 201, r.text
         made = r.json()
-        assert made["tc_masked"] == "*" * 9 + tc[-2:] and "tc" not in made
+        assert made["tc_masked"] == "*" * 7 + tc[-4:] and "tc" not in made
         assert made["appointment_id"] == "TEST-kabul-1" and made["appointment_time"] == "10:30"
+        # "Göster" (on-site spec A): the whole number of one test identity, on request, never cached.
+        shown = await c.post(f"{PATH}/{made['id']}/reveal", headers=h)
+        assert shown.status_code == 200 and shown.json()["tc"] == tc
+        assert shown.headers["cache-control"] == "no-store"
         # A number whose checksum fails is refused; so is a second row with the same label or number.
         bad = tc[:10] + str((int(tc[10]) + 1) % 10)
         r = await c.post(PATH, json=_patient(bad, "kabul-2"), headers=h)
@@ -67,6 +71,7 @@ async def test_the_operator_creates_changes_and_removes_test_patients(app_factor
     )
     assert [r["action"] for r in rows] == [
         "acceptance_patient.created",
+        "acceptance_patient.revealed",
         "acceptance_patient.updated",
         "acceptance_patient.deleted",
     ]
@@ -77,6 +82,8 @@ async def test_the_operator_creates_changes_and_removes_test_patients(app_factor
     async with aclosing(viewer):
         assert (await viewer.get(PATH)).status_code == 403
         r = await viewer.post(PATH, json=_patient(GEN.tc()), headers={"Origin": ORIGIN, "X-CSRF": csrf})
+        assert r.status_code == 403
+        r = await viewer.post(f"{PATH}/{made['id']}/reveal", headers={"Origin": ORIGIN, "X-CSRF": csrf})
         assert r.status_code == 403
 
 
@@ -140,7 +147,7 @@ def test_the_admin_tool_adds_lists_and_removes_test_patients_with_the_tc_on_stdi
         == 0
     )
     out = capsys.readouterr()
-    assert "added kabul-cli: *********" in out.out and "TEST-kabul-cli" in out.out
+    assert f"added kabul-cli: *******{tc[-4:]}" in out.out and "TEST-kabul-cli" in out.out
     assert tc not in out.out + out.err
     # A wrong check digit is refused, test pod or not: no bypass.
     wrong = tc[:-1] + str((int(tc[-1]) + 1) % 10)

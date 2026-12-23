@@ -225,6 +225,12 @@ ROLE_LABELS = {
 #: Who may open each admin page (the panel's ``PANEL_PAGES`` roles; empty: every signed-in admin). A result
 #: links to a page only for a role that may open it.
 PAGE_ROLES: dict[str, tuple[str, ...]] = {
+    "genel-bakis": (),
+    "izleme": (),
+    "hizmet-hedefleri": (),
+    "degerlendirmeler": (),
+    "test-ve-kabul": ("platform_operator", "auditor"),
+    "bolum-eslemesi": (),
     "ayarlar": (),
     "hesaplar": admin_accounts.READERS,
     "kayitlar": admin_previsit.VIEWERS,
@@ -234,22 +240,17 @@ PAGE_ROLES: dict[str, tuple[str, ...]] = {
     "bildirimler": OPERATOR,
     "test-hastalari": OPERATOR,
     "sorular": (),
-    "soru-yonetimi": (),
     "icd": (),
     "formlar": (),
     "baglantilar": (),
     "adresler": (),
     "istemler": (),
     "hesabim": (),
-    # Pages the release train added (#327 monitoring and groups, #325 error origin, #324 SQL explorer).
-    "izleme": (),
-    "hizmet-hedefleri": (),
+    # Pages the release train added (#325 error origin, #324 SQL explorer, #408 kiosk errors, backups).
     "hata-kaynagi": OPERATOR,
-    "bolum-eslemesi": (),
     "veritabani": ("platform_operator", "auditor"),
-    "degerlendirmeler": (),
-    "anahtarlar": (),
-    "kiosk-hatalari": (),  # #408
+    "kiosk-hatalari": (),
+    "yedekler": (),
 }
 
 

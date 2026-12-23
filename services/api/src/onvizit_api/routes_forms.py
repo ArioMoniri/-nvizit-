@@ -94,6 +94,8 @@ async def _media(
     """Plan the missing voice clips and videos of the newly active departments (one plan per pack and
     kind). Returns what the panel shows and the jobs to start after the commit."""
     catalogue, runner = services(request).catalogue, services(request).media
+    # On-site P0: on the pod a paid provider is never quoted; such a plan says "cloud_media_off".
+    paid_allowed = services(request).settings.paid_media_allowed
     departments = sorted({str(entry["department"]) for entry in activated if entry.get("department")})
     if catalogue is None or not catalogue.enabled or runner is None or not departments:
         return [], []
@@ -108,9 +110,12 @@ async def _media(
                     quote = await media.quote(
                         db, catalogue, runner.backend, values, who,
                         kind=kind, department=department, language="tr", keys=None, stale_only=True,
+                        paid_allowed=paid_allowed,
                     )  # fmt: skip
                     if quote["confirm_token"] and not quote["paid"]:
-                        job = await media.confirm(db, runner.backend, values, who, quote["confirm_token"])
+                        job = await media.confirm(
+                            db, runner.backend, values, who, quote["confirm_token"], paid_allowed=paid_allowed
+                        )
                         jobs.append(job.id)
                         entry.update(state="queued", job=media.job_view(job))
                     else:

@@ -4,9 +4,7 @@
  * The pod's own health in the admin panel (`/admin/v1/telemetry/pod-health`): the warnings of
  * `onvizitctl health`, which the API renews every 15 minutes, so nobody has to watch the server's terminal.
  *
- * - `PodHealthBanner`: one line at the top of every page when something needs attention (disk, backups,
- *   the clock, a certificate, a process down, a migration pending ...), with a link to the list. Read once
- *   when a page opens; it never polls (a poll would keep an unattended session alive).
+ * - on Genel bakış (screens/onprem/Home), the alerts in a short list (no banner in the chrome, on-site spec C1);
  * - `PodHealthSection`: the whole list on the Bağlantılar page, and the retention rounds' last runs.
  */
 
@@ -121,24 +119,6 @@ function usePodHealth(allowed: boolean): PodHealthDoc | null {
     return () => ctrl.abort();
   }, [allowed]);
   return allowed ? doc : null;
-}
-
-export function PodHealthBanner({ roles }: { roles: ReadonlyArray<string> }) {
-  const doc = usePodHealth(seesPodHealth(roles));
-  if (!doc || !doc.configured) return null;
-  const failing = doc.alerts.filter((a) => a.status === "fail");
-  if (!doc.alerts.length && !doc.stale) return null;
-  const head = doc.alerts.length
-    ? `${doc.alerts.length} uyarı${failing.length ? `, ${failing.length} tanesi acil` : ""}`
-    : "durum raporu güncel değil";
-  const first = failing[0] ?? doc.alerts[0];
-  return (
-    <aside className="ops-note ops-note--warn pod-health-banner" data-urgent={failing.length > 0} aria-label="Sunucu durumu uyarısı">
-      <strong>Sunucu durumu:</strong> {head}
-      {first ? `. ${alertText(first)}` : ""}.{" "}
-      <a href="/baglantilar/#sunucu-durumu">Tümünü göster</a>
-    </aside>
-  );
 }
 
 export function PodHealthSection({ roles }: { roles: ReadonlyArray<string> }) {

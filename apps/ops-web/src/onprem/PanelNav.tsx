@@ -1,108 +1,91 @@
 "use client";
 /**
- * The sidebar of the admin panel: the groups of {@link NAV_GROUPS}, each collapsible, the current page
- * highlighted (`aria-current="page"`) and its group always open. Which groups are open is remembered in
- * this browser. The test group carries a badge and a tint: its pages show test data only.
+ * The side menu of Önvizit Yönetim (on-site spec 7983156093 B): the search on top (⌘K, it finds pages and
+ * single settings), then four groups in sentence case, Bugün · Görüşmeler · İçerik · Kurulum, each item a 34 px
+ * row with its icon, the current page marked (`aria-current="page"`). Two items carry a live count, read once
+ * when the page opens (never polled: a poll would keep an unattended session alive): Bağlantılar, in red,
+ * the services that are down; Satır bildirimleri the reports nobody has handled yet. Groups and items are
+ * filtered by role; a group the role has no page of is not shown.
  */
-import { useEffect, useId, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { NavIcon } from "@/components/NavIcon";
-import { adminApi } from "@/lib/adminApi";
+import { adminRequest } from "@/lib/adminApi";
 import { useI18n } from "./i18n";
-import { groupOf, groupsFor } from "./nav";
+import { groupsFor, hasRole, REPORT_READERS } from "./nav";
+import { VISIT_PAGES, visitQuery } from "./visitFilter";
 
-const STORE_KEY = "onvizit.admin.nav.open";
+export type NavCounts = { down: number | null; pending: number | null; kioskErrors?: number | null };
 
-function storedOpen(): string[] | null {
-  try {
-    const raw = window.localStorage.getItem(STORE_KEY);
-    const parsed: unknown = raw ? JSON.parse(raw) : null;
-    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === "string") : null;
-  } catch {
-    return null;
-  }
+/** The two live counts of the menu. A count the role may not read, or one that fails, is not shown. */
+export function useNavCounts(roles: ReadonlyArray<string>): NavCounts {
+  const [counts, setCounts] = useState<NavCounts>({ down: null, pending: null, kioskErrors: null });
+  const reports = hasRole(roles, REPORT_READERS);
+  useEffect(() => {
+    const ctrl = new AbortController();
+    adminRequest<{ endpoints: Array<{ state: string; availability?: { mode: string } | null }> }>("GET", "/telemetry/endpoints", { signal: ctrl.signal })
+      .then((doc) => setCounts((c) => ({ ...c, down: doc.endpoints.filter((e) => e.state === "down").length })))
+      .catch(() => undefined);
+    // Today's booth errors (#408), on "Kiosk hataları".
+    adminRequest<{ today: number }>("GET", "/kiosk-errors/summary", { signal: ctrl.signal })
+      .then((doc) => setCounts((c) => ({ ...c, kioskErrors: doc.today })))
+      .catch(() => undefined);
+    if (reports) {
+      adminRequest<{ total: number }>("GET", "/line-reports?handled=false&limit=1", { signal: ctrl.signal })
+        .then((doc) => setCounts((c) => ({ ...c, pending: doc.total })))
+        .catch(() => undefined);
+    }
+    return () => ctrl.abort();
+  }, [reports]);
+  return counts;
 }
 
-export function PanelNav({ roles, current }: { roles: ReadonlyArray<string>; current: string | undefined }) {
-  const { t, lang } = useI18n();
-  const base = useId();
+export function PanelNav({ roles, current, counts, search }: { roles: ReadonlyArray<string>; current: string | undefined; counts: NavCounts; search?: ReactNode }) {
+  const { t } = useI18n();
   const groups = groupsFor(roles);
-  const here = current ? groupOf(current)?.id : undefined;
-  // Every group open until the browser says otherwise (the first visit sees the whole panel).
-  const [open, setOpen] = useState<ReadonlyArray<string>>(() => (typeof window === "undefined" ? null : storedOpen()) ?? groups.map((g) => g.id));
-  const toggle = (id: string) => {
-    const next = open.includes(id) ? open.filter((x) => x !== id) : [...open, id];
-    setOpen(next);
-    try {
-      window.localStorage.setItem(STORE_KEY, JSON.stringify(next));
-    } catch {
-      // private mode: the choice lasts for this page only
-    }
+  // The Görüşmeler group keeps one filter: its links carry the range last applied in this tab.
+  const visit = typeof window === "undefined" ? "" : visitQuery();
+  const badge = (id: string) => {
+    if (id === "baglantilar" && counts.down) return { n: counts.down, tone: "bad", label: t("app.count.down", { n: counts.down }) };
+    if (id === "kiosk-hatalari" && counts.kioskErrors) return { n: counts.kioskErrors, tone: "plain", label: t("nav.kioskErrors.badge", { n: counts.kioskErrors }) };
+    if (id === "bildirimler" && counts.pending) return { n: counts.pending, tone: "plain", label: t("app.count.pending", { n: counts.pending }) };
+    return null;
   };
   return (
     <div className="onp-nav">
-      {groups.map((g) => {
-        const listId = `${base}-${g.id}`;
-        const expanded = g.id === here || open.includes(g.id);
-        return (
-          <div key={g.id} className={g.test ? "onp-nav__group is-test" : "onp-nav__group"} data-group={g.id}>
-            <button
-              type="button"
-              className={g.id === here ? "onp-nav__toggle has-active" : "onp-nav__toggle"}
-              aria-expanded={expanded}
-              aria-controls={listId}
-              onClick={() => g.id !== here && toggle(g.id)}
-              aria-disabled={g.id === here || undefined}
-            >
-              <span className="onp-nav__toggle-text" lang={lang}>
-                {t(g.label)} {g.test ? <span className="onp-test-badge">{t("app.testBadge")}</span> : null}
-              </span>
-              <span className="onp-nav__chev" aria-hidden="true">
-                <NavIcon id="asagi" size={16} />
-              </span>
-            </button>
-            <ul id={listId} className={expanded ? "ops-sidebar__list onp-nav__list" : "ops-sidebar__list onp-nav__list is-collapsed"} aria-label={t(g.label)}>
-              {g.items.map((p) => {
+      {search ? <div className="onp-nav__search">{search}</div> : null}
+      {groups.map((g) => (
+        <div key={g.id} className="onp-nav__group" data-group={g.id}>
+          <p className="onp-nav__heading" id={`nav-${g.id}`}>
+            {t(g.label)}
+          </p>
+          <ul className="ops-sidebar__list onp-nav__list" aria-labelledby={`nav-${g.id}`}>
+            {g.items
+              .filter((p) => p.menu !== false)
+              .map((p) => {
                 const on = p.id === current;
                 const label = t(p.label);
+                const b = badge(p.id);
                 return (
                   <li key={p.id}>
-                    <a className={on ? "ops-sidebar__link is-active" : "ops-sidebar__link"} href={p.href} aria-current={on ? "page" : undefined} title={label}>
+                    <a className={on ? "ops-sidebar__link is-active" : "ops-sidebar__link"} href={VISIT_PAGES.includes(p.id) ? `${p.href}${visit}` : p.href} aria-current={on ? "page" : undefined} title={label} data-nav={p.id}>
                       <NavIcon id={p.icon} />
                       <span className="ops-sidebar__label">
                         {label}
-                        {g.test ? <span className="ov-sr-only"> ({t("app.testBadge")})</span> : null}
+                        {p.test ? <span className="ov-sr-only"> ({t("app.testBadge")})</span> : null}
+                        {b ? <span className="ov-sr-only">, {b.label}</span> : null}
                       </span>
-                      {p.badge === "kioskErrors" ? <KioskErrorBadge /> : null}
+                      {b ? (
+                        <span className={`onp-nav__count onp-nav__count--${b.tone}`} aria-hidden="true">
+                          {b.n}
+                        </span>
+                      ) : null}
                     </a>
                   </li>
                 );
               })}
-            </ul>
-          </div>
-        );
-      })}
+          </ul>
+        </div>
+      ))}
     </div>
-  );
-}
-
-/** Today's kiosk errors on the menu link ("Kiosk hataları", #408): read once per page load, never polled (a poll
- * would keep an unattended session alive). Nothing is shown at zero or when the count cannot be read. */
-export function KioskErrorBadge() {
-  const { t } = useI18n();
-  const [n, setN] = useState(0);
-  useEffect(() => {
-    const ctrl = new AbortController();
-    adminApi.kioskErrors
-      .summary(ctrl.signal)
-      .then((s) => setN(s.today))
-      .catch(() => undefined);
-    return () => ctrl.abort();
-  }, []);
-  if (n <= 0) return null;
-  return (
-    <span className="onp-nav-badge" data-count={n}>
-      <span aria-hidden="true">{n > 99 ? "99+" : n}</span>
-      <span className="ops-visually-hidden">{t("nav.kioskErrors.badge", { n })}</span>
-    </span>
   );
 }

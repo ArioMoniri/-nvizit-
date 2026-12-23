@@ -15,10 +15,11 @@ const APPS = [
   {
     name: "ops-web",
     pages: ["index.html", "404.html", "giris/index.html", "robots.txt"].concat(
-      ["api-ayarlari", "arastirma", "erisim", "guvenlik", "hasta-yuku", "hatalar", "icerik", "kapasite", "medlog", "modeller", "ses", "sorular"].map((p) => `${p}/index.html`),
-      // The on-prem admin panel: settings, accounts, records, ICD tables, own account, the SQL explorer (the sign-in page is giris/ above).
-      ["ayarlar", "hesaplar", "kayitlar", "icd", "hesabim", "veritabani"].map((p) => `${p}/index.html`),
+      // The on-prem admin panel's pages (the sign-in page is giris/ above).
+      ["arastirma", "sorular", "ayarlar", "hesaplar", "kayitlar", "icd", "hesabim", "baglantilar", "formlar", "izler", "katilim", "veritabani"].map((p) => `${p}/index.html`),
     ),
+    // The cloud console's own screens are not in the pod's export: their addresses answer 404 (on-site spec).
+    absent: ["api-ayarlari", "erisim", "guvenlik", "hasta-yuku", "hatalar", "icerik", "kapasite", "medlog", "modeller", "ses"].map((p) => `${p}/index.html`),
     // The panel signs in against the API's local accounts: the export must carry that client.
     adminApi: ["/admin/v1", "/auth/login", "/auth/session", "X-CSRF"],
   },
@@ -65,6 +66,7 @@ for (const app of APPS) {
 
   t("every page is a file", () => {
     for (const page of app.pages) assert.ok(existsSync(join(out, page)), `${page} is missing`);
+    for (const page of app.absent ?? []) assert.ok(!existsSync(join(out, page)), `${page} is in the export`);
   });
 
   t("no server route is emitted", () => {

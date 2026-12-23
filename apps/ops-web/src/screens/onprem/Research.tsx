@@ -2,9 +2,10 @@
 import { Card, InlineError, PageHeader, Skeleton } from "@onvizit/ui";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useId, useState } from "react";
-import { adminApi, isAdminApiError, type ReadalongSummary, type ResearchDetail, type ResearchList, type ResearchSelection } from "@/lib/adminApi";
+import { adminApi, isAdminApiError, type ReadalongSummary, type ResearchDetail, type ResearchList, type ResearchSelection, type ResearchSummary } from "@/lib/adminApi";
 import { errorText, useI18n } from "@/onprem/i18n";
 import { shortId } from "@/onprem/recordsModel";
+import { VisitFilterBar } from "@/onprem/visitFilter";
 
 /**
  * The pod's research read-aloud recordings (`/admin/v1/research`, RB-37), for `platform_operator` only.
@@ -47,11 +48,12 @@ function Retention({ days }: { days: number | null }) {
 }
 
 /** Ticked records or a date range, saved as one zip through a page-local object URL. */
-function BatchDownload({ selected }: { selected: string[] }) {
+function BatchDownload({ selected, range }: { selected: string[]; range: { from: string; to: string } }) {
   const { t, lang } = useI18n();
   const ids = useId();
-  const [from, setFrom] = useState("");
-  const [to, setTo] = useState("");
+  // The shared filter of the Görüşmeler group sets the range to download.
+  const [from, setFrom] = useState(range.from);
+  const [to, setTo] = useState(range.to);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const save = async (selection: ResearchSelection) => {
@@ -202,19 +204,24 @@ function ResearchRecords() {
   const ids = useId();
   const [selected, setSelected] = useState<string[]>([]);
   const toggle = (rid: string) => setSelected((s) => (s.includes(rid) ? s.filter((x) => x !== rid) : [...s, rid]));
-  const offset = Math.max(0, Number(useSearchParams().get("offset") ?? 0) || 0);
+  const params = useSearchParams();
+  const offset = Math.max(0, Number(params.get("offset") ?? 0) || 0);
+  const range = { from: params.get("from") ?? "", to: params.get("to") ?? "" };
   const [load, retry] = useLoaded<ResearchList>((signal) => adminApi.research.list(offset, signal), String(offset));
+  /** The rows of this page within the shared range (the list itself is paged by the API, newest first). */
+  const inRange = (r: ResearchSummary) => (!range.from || r.created_at.slice(0, 10) >= range.from) && (!range.to || r.created_at.slice(0, 10) <= range.to);
   return (
     <>
       <PageHeader className="ops-header" module="ops" title={t("research.title")} />
       <div className="onp-page">
         <p className="ops-lead">{t("research.intro")}</p>
+        <VisitFilterBar action="/arastirma/" from={range.from} to={range.to} />
         {load.status === "loading" ? <Skeleton variant="card" label={t("app.loading")} /> : null}
         {load.status === "error" ? <InlineError title={t("research.title")} reason={load.text} onRetry={retry} retryLabel={t("app.retry")} /> : null}
         {load.status === "ready" ? (
           <>
             <Retention days={load.data.retention_days} />
-            <BatchDownload selected={selected} />
+            <BatchDownload key={`${range.from}:${range.to}`} selected={selected} range={range} />
             <ReadingData />
             {load.data.items.length === 0 ? (
               <p className="onp-notice" role="status">
@@ -242,7 +249,7 @@ function ResearchRecords() {
                       </tr>
                     </thead>
                     <tbody>
-                      {load.data.items.map((r) => (
+                      {load.data.items.filter(inRange).map((r) => (
                         <tr key={r.research_id}>
                           <td>
                             <input

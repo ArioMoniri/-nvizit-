@@ -1,7 +1,7 @@
 "use client";
 import { useId, useRef, type KeyboardEvent, type ReactNode } from "react";
 
-export type TabItem<V extends string = string> = { value: V; label: ReactNode; badge?: ReactNode };
+export type TabItem<V extends string = string> = { value: V; label: ReactNode; badge?: ReactNode; count?: ReactNode };
 
 /**
  * Tabs for a long page (WAI-ARIA tabs, manual activation is not needed here: a tab shows its panel at once).
@@ -63,6 +63,7 @@ export function Tabs<V extends string>({
               onKeyDown={onKey}
             >
               {item.label}
+              {item.count !== undefined ? <span className="ops-tabs__count">{item.count}</span> : null}
               {item.badge !== undefined ? <span className="ops-tabs__badge">{item.badge}</span> : null}
             </button>
           );

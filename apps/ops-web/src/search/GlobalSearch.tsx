@@ -301,7 +301,7 @@ export function GlobalSearch({ roles, navigate = (href) => window.location.assig
         </svg>
         <span className="gs-trigger__label">{tx("open")}</span>
         <kbd className="gs-kbd" aria-hidden="true">
-          /
+          ⌘K
         </kbd>
       </button>
       {open ? (

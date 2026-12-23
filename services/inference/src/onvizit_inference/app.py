@@ -21,7 +21,7 @@ import httpx
 from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException, Request, WebSocket
 from fastapi.responses import JSONResponse, Response
 from onvizit_obs import onnet, verifiers
-from onvizit_obs.endpoints import DELIBERATE_HEADER, EndpointTelemetry
+from onvizit_obs.endpoints import DELIBERATE_HEADER, EndpointTelemetry, untracked
 from onvizit_obs.jobruns import JobRuns
 from onvizit_protocols.voices import VoiceSexError
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
@@ -823,7 +823,9 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
     # ---- connections (admin panel: probes, telemetry, prompts)
     @app.post("/internal/endpoint-probe/{target}", dependencies=callers(STATUS_CALLERS))
     async def endpoint_probe(target: str) -> JSONResponse:
-        answer = await connections.probe(target, svc)
+        # An active check: its calls are kept out of the endpoint's traffic statistics.
+        with untracked():
+            answer = await connections.probe(target, svc)
         if answer is None:
             return _code(404, "unknown_target")
         log.info(
@@ -852,11 +854,18 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
                 continue  # a part of the cloud deployment only, never called here: not listed
             if note is not None:
                 row["availability"] = note
+            # Per clock hour, for the api's persisted history (the panel's 24 hourly bars).
+            row["hourly"] = svc.telemetry.hourly(str(row["endpoint"]))
             rows.append(row)
         live = svc.deps.llm.live()
         # Sim review r31 F6: the model endpoint's 4xx answers per lane, for the panel's model card.
         model = {"client_errors": live["client_errors"], "warnings": live["warnings"]}
-        doc: dict[str, Any] = {"endpoints": rows, "model": model}
+        doc: dict[str, Any] = {
+            "endpoints": rows,
+            "model": model,
+            "boot": svc.telemetry.boot,
+            "started_at": svc.telemetry.started_at,
+        }
         if since is not None:
             doc["calls"] = svc.telemetry.calls_since(since)
         return doc

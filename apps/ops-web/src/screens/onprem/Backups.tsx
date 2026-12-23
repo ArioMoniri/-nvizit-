@@ -6,7 +6,7 @@ import { adminApi, isAdminApiError, type BackupView } from "@/lib/adminApi";
 import { errorText, translateOr, useI18n, type MessageKey } from "@/onprem/i18n";
 import { SETTINGS_WRITERS } from "@/onprem/nav";
 import { useAdminSession } from "@/onprem/session";
-import { groupAnchor } from "@/onprem/settingsModel";
+import { sectionAnchor } from "@/onprem/settingsModel";
 
 /**
  * The backup view (owner decision 186): the last scheduled database backup, the folder its copy goes to
@@ -16,7 +16,7 @@ import { groupAnchor } from "@/onprem/settingsModel";
  */
 
 const COPY_BADGE: Record<string, Status> = { ok: "ok", off: "neutral", failed: "action" };
-export const BACKUP_SETTINGS_HREF = `/ayarlar/#${groupAnchor("Settings › Backups")}`;
+export const BACKUP_SETTINGS_HREF = `/ayarlar/#${sectionAnchor("yedekler")}`;
 
 function size(bytes: number, lang: string): string {
   const units = ["B", "KB", "MB", "GB", "TB"];

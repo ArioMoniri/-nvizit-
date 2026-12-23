@@ -58,7 +58,7 @@ export function SessionShell({ children, navigate = (href) => window.location.as
   }
   if (state.status === "error") {
     return (
-      <main className="ops-login ambient" id="icerik-ana">
+      <main className="ops-login" id="icerik-ana">
         <div role="alert">
           <EmptyState compact icon="alert" title="Oturum bilgisi alınamadı" description="Sunucuya ulaşılamadı. Lütfen yeniden deneyin." />
         </div>
@@ -68,5 +68,5 @@ export function SessionShell({ children, navigate = (href) => window.location.as
       </main>
     );
   }
-  return <main className="ops-login ambient" id="icerik-ana" aria-busy="true" />;
+  return <main className="ops-login" id="icerik-ana" aria-busy="true" />;
 }

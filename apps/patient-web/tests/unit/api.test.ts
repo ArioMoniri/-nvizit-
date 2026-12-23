@@ -24,6 +24,15 @@ describe("api client", () => {
     expect(JSON.parse(String(init?.body))).toMatchObject({ item_id: "i", value: "no" });
   });
 
+  it("issue 396: a hearing prompt sends its kind only", async () => {
+    const f = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async () => ok({ counted: true }, 202));
+    const api = createApi(f as unknown as typeof fetch);
+    await api.hearing("s1", "noisy");
+    const [url, init] = f.mock.calls[0] ?? [];
+    expect(url).toBe("/api/v1/sessions/s1/hearing");
+    expect(JSON.parse(String(init?.body))).toEqual({ kind: "noisy" });
+  });
+
   it("maps the contract error body", async () => {
     const api = createApi((async () => ok({ error: { code: "conflict", message_tr: "Lütfen tekrar deneyin.", retryable: true } }, 409)) as unknown as typeof fetch);
     await expect(api.state("x")).rejects.toMatchObject({ status: 409, code: "conflict", messageTr: "Lütfen tekrar deneyin.", retryable: true });
