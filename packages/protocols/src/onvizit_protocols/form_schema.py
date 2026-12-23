@@ -213,6 +213,21 @@ EXTRAS_SCHEMA: dict[str, Any] = {
                 "run_id": {"type": "string", "format": "uuid"},
             },
         },
+        # Owner decision 207: the model's note added for staff after the patient approved the template
+        # texts; present only when there is one. It never replaces a text of the row.
+        "model_note": {
+            "type": "object",
+            "required": ["complaint", "label_tr", "oyku", "origin", "prompt", "run_id"],
+            "additionalProperties": False,
+            "properties": {
+                "origin": {"const": "model"},
+                "label_tr": {"type": "string", "minLength": 1},
+                "complaint": {"type": "string"},
+                "oyku": {"type": "string"},
+                "prompt": {"type": "string", "minLength": 1},
+                "run_id": {"type": "string", "format": "uuid"},
+            },
+        },
         "followups": {
             "type": "array",
             "items": {
@@ -297,7 +312,7 @@ EXTRAS_SCHEMA: dict[str, Any] = {
                 "additionalProperties": False,
                 "properties": {
                     # A line's own id where it has one (``told_denied_<item_id>``); never a level.
-                    "rule_id": {"type": "string", "pattern": "^told_denied_[a-z0-9_]+$"},
+                    "rule_id": {"type": "string", "pattern": "^(told_denied|model_story|d)_[a-z0-9_]+$"},
                     "item_ids": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}},
                     "text_tr": {"type": "string", "minLength": 1},
                 },
