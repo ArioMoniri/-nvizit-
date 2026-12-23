@@ -89,6 +89,10 @@ class AccountBody(BaseModel):
     roles: list[str] = Field(min_length=1, max_length=8)
 
 
+class ReopenBody(BaseModel):
+    reason: str = Field(min_length=1, max_length=32)
+
+
 class RolesBody(BaseModel):
     roles: list[str] = Field(min_length=1, max_length=8)
 
@@ -457,6 +461,19 @@ async def previsit_reveal(record_id: str, request: Request, response: Response) 
         )
     async with tx(request) as db:
         result = await admin_previsit.reveal(db, who, record_id)
+    response.headers["Cache-Control"] = "no-store"
+    return result
+
+
+@router.post("/previsit/{record_id}/reopen")
+async def previsit_reopen(
+    record_id: str, body: ReopenBody, request: Request, response: Response
+) -> dict[str, Any]:
+    """One pre-visit per appointment: a completed one blocks a new one at the booth. This lets the patient
+    do it again, once (``platform_operator`` or ``clinical_approver``; audited with who and why)."""
+    who = await admin_principal(request, *admin_previsit.REOPENERS)
+    async with tx(request) as db:
+        result = await admin_previsit.reopen(db, who, record_id, body.reason)
     response.headers["Cache-Control"] = "no-store"
     return result
 

@@ -28,7 +28,9 @@ export interface Verified {
  * appointment is for. "Benim değil" deletes the lookup (`…/reject`) and returns to the number. The number
  * lives only in this component's state until it is sent, and is cleared the moment the answer arrives.
  * "Evet, benim randevum" calls `onVerified` (the caller starts the session; `restart` once the patient chose
- * to redo a pre-visit already filled); its refusals are said here in plain words.
+ * to redo a pre-visit already filled); its refusals are said here in plain words. One pre-visit per
+ * appointment (owner decision 168): a completed one (`previsit_done`) is said with its signed line and
+ * "Başa dön" only, no detail of it and no staff call; a pre-visit left mid-way comes back by itself.
  */
 export function StageOnboarding({
   presentation,
@@ -53,6 +55,7 @@ export function StageOnboarding({
   const [choice, setChoice] = useState<string | null>(null);
   const [picked, setPicked] = useState(false);
   const [exists, setExists] = useState(false);
+  const [completed, setCompleted] = useState(false);
   const [size, setSize] = useState({ h: 0, w: 0 });
   /** Owner decision 168: a failure the patient cannot fix; the calm screen with its reference code. */
   const [halt, setHalt] = useState<{ trace: string; reference: string | null; report: BoothErrorReport | null } | null>(null);
@@ -86,6 +89,7 @@ export function StageOnboarding({
     setChoice(null);
     setPicked(false);
     setExists(false);
+    setCompleted(false);
   };
   /** "Başa dön", or 30 s on the calm screen: the start again, with no number and no ticket left behind. */
   const home = () => {
@@ -109,6 +113,7 @@ export function StageOnboarding({
     } catch (e) {
       const route = startRoute(e);
       if (route === "exists") setExists(true);
+      else if (route === "completed") setCompleted(true);
       else if (route === "halt") stop(e, "/api/v1/booth/sessions");
       else {
         back();
@@ -126,7 +131,8 @@ export function StageOnboarding({
   const settings = { clips: false, penSound: false, penVolume: 0, rate: 1 };
   const who = (a: LookupAppointment) => [a.doctor, o.today].filter(Boolean).join(" · ");
   const halted = halt ? haltLines(t, screenLang) : null;
-  const line = halted ? halted.title : step === "tc" ? o.ask : step === "appt2" ? o.pick : exists ? completedLine(t, screenLang) : o.found;
+  // One pre-visit per appointment (decision 168): a completed one says so; a reopened one asks to start over.
+  const line = halted ? halted.title : step === "tc" ? o.ask : step === "appt2" ? o.pick : completed ? completedLine(t, screenLang) : exists ? o.exists : o.found;
 
   return (
     <StageRoot stage="pip" m={step === "tc" ? "onb" : step} alt={step === "appt"} label={t.stage.call} vars={{ "--dh": `${size.h}px`, "--dkw": `${size.w}px` }}>
@@ -208,6 +214,10 @@ export function StageOnboarding({
               <Key kind="pri" disabled={!choice} onClick={() => setPicked(true)}>
                 {o.go}
               </Key>
+            ) : completed ? (
+              <Key kind="pri" grow onClick={home}>
+                {haltLines(t, screenLang).home}
+              </Key>
             ) : exists ? (
               <Key kind="pri" disabled={busy} onClick={() => void confirm(true)}>
                 {o.restart}
@@ -218,7 +228,7 @@ export function StageOnboarding({
               </Key>
             )}
           </Glass>
-          {step === "appt" && !halted ? (
+          {step === "appt" && !halted && !completed ? (
             <button type="button" className="sg-alt" onClick={notMine}>
               {exists ? o.keep : o.notMine}
             </button>

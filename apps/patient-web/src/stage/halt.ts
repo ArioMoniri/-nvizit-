@@ -12,7 +12,7 @@ import { ApiError } from "@/lib/api";
 export const HALT_RETURN_S = 30;
 
 export type LookupRoute = "invalid" | "notFound" | "halt";
-export type StartRoute = "exists" | "expired" | "gone" | "halt";
+export type StartRoute = "exists" | "completed" | "expired" | "gone" | "halt";
 
 /** The lookup's refusal: the signed line the patient can act on, or the calm screen. */
 export function lookupRoute(e: unknown): LookupRoute {
@@ -25,6 +25,8 @@ export function lookupRoute(e: unknown): LookupRoute {
 /** The session start's refusal: a filled pre-visit, the signed lines that send back to the number, or the calm screen. */
 export function startRoute(e: unknown): StartRoute {
   const code = e instanceof ApiError ? e.code : "";
+  // One pre-visit per appointment: a completed one (its line and "Başa dön" only); a reopened one asks first.
+  if (code === "previsit_done") return "completed";
   if (code === "previsit_exists") return "exists";
   if (code === "lookup_expired") return "expired";
   if (code === "choice_unknown" || code === "not_found") return "gone";
