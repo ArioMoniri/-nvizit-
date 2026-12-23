@@ -161,8 +161,9 @@ def run(visit: str, lane: Lane | None, *, coherent: bool = True) -> dict[str, An
         asked.append((item, chosen))
     else:
         pytest.fail("no stop")
+    # The topic the patient sees: the module (or section), red flags and T0 questions apart from the rest.
     keys = [
-        flow.block_key(pack, i)[1:] + (pack.items[i].red_flag or pack.items[i].tier == "T0",)
+        flow.block_key(pack, i)[2:] + (pack.items[i].red_flag or pack.items[i].tier == "T0",)
         for i, _ in asked
     ]
     switches = sum(1 for a, b in zip(keys, keys[1:], strict=False) if a != b)
@@ -170,9 +171,10 @@ def run(visit: str, lane: Lane | None, *, coherent: bool = True) -> dict[str, An
     for n, k in enumerate(keys):
         if n == 0 or keys[n - 1] != k:
             runs[k] = runs.get(k, 0) + 1
-    flips = 0  # inside one block run: a model pick after a rules pick
+    flips = 0  # inside one block run (``flow.block_key``, tier included): a model pick after a rules pick
+    bkeys = [flow.block_key(pack, i)[1:] + keys[n][-1:] for n, (i, _) in enumerate(asked)]
     for n in range(1, len(asked)):
-        same = keys[n] == keys[n - 1]
+        same = bkeys[n] == bkeys[n - 1]
         if same and asked[n][1] == "ranker" and asked[n - 1][1] != "ranker":
             flips += 1
     return {
@@ -249,7 +251,7 @@ def test_model_slice_is_the_head_block_and_locks_after_a_rules_pick() -> None:
     log.add("question_presented", item_id=head, chosen_by="static")
     log.add("answer_recorded", item_id=head, value=_value(pack, head, {**facts, **answers}))
     state = ENGINE.replay(log.events)
-    if flow.current_block(pack, state)[1] == block[1]:
+    if flow.current_block(pack, state)[1:] == block[1:]:
         assert flow.block_run(pack, state)
         assert flow.model_slice(pack, state) == []
 
