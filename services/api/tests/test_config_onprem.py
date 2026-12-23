@@ -283,3 +283,18 @@ def test_research_recordings_are_kept_ten_years_on_the_pod_and_capture_stays_off
     assert onprem(tmp_path, research_retention_days=365).research_retention_days == 365
     assert Settings(env="production", database_url=PROD_DB).research_retention_days is None
     assert Settings.model_fields["research_retention_days"].default is None
+
+
+def test_the_pod_allows_300_lookups_an_hour_per_kiosk_and_keeps_the_minute_limits(tmp_path):
+    """On-site request: one booth per site, so the owner never meets "çok fazla deneme". The per-minute
+    limits stay (5 per kiosk against T.C. enumeration, 120 for every kiosk), and the cloud keeps 60."""
+    from onvizit_api import settings_registry
+    from onvizit_api.config import ONPREM_LOOKUP_RATE_PER_KIOSK_PER_HOUR
+
+    pod = onprem(tmp_path)
+    assert pod.lookup_rate_per_kiosk_per_hour == ONPREM_LOOKUP_RATE_PER_KIOSK_PER_HOUR == 300
+    assert (pod.lookup_rate_per_kiosk_per_min, pod.lookup_rate_global_per_min) == (5, 120)
+    assert settings_registry.defaults()["lookup.rate_per_kiosk_per_hour"] == 300
+    assert onprem(tmp_path, lookup_rate_per_kiosk_per_hour=90).lookup_rate_per_kiosk_per_hour == 90
+    cloud = Settings(env="production", database_url=PROD_DB)
+    assert (cloud.lookup_rate_per_kiosk_per_hour, cloud.lookup_rate_per_kiosk_per_min) == (60, 5)

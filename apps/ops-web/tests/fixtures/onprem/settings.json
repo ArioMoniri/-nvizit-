@@ -842,7 +842,7 @@
     {
       "applied_by": "api",
       "bounds": "1–1000",
-      "default": 60,
+      "default": 300,
       "editable": true,
       "key": "lookup.rate_per_kiosk_per_hour",
       "last_probe": null,
@@ -2467,7 +2467,7 @@
     "localisation.enabled": true,
     "localisation.modes": true,
     "lookup.rate_global_per_min": 120,
-    "lookup.rate_per_kiosk_per_hour": 60,
+    "lookup.rate_per_kiosk_per_hour": 300,
     "lookup.rate_per_kiosk_per_min": 5,
     "lookup.ticket_ttl_s": 600,
     "mascot.clips_enabled": true,

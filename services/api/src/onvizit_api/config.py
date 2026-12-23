@@ -20,6 +20,11 @@ DEV_DATABASE_URL = "postgresql+asyncpg://onvizit:onvizit@localhost:5432/onvizit"
 #: Owner decision 69: on the pod research recordings are kept for 10 years. The same number is the default
 #: of the runtime setting ``research.retention_days``; a test keeps the two equal.
 ONPREM_RESEARCH_RETENTION_DAYS = 3650
+#: On-site request (one booth per site): on the pod a kiosk may look up 300 appointments an hour, so the
+#: owner never meets "çok fazla deneme"; the 5 a minute per kiosk (T.C. enumeration bursts) and the 120 a
+#: minute for every kiosk together stay. The same number is the default of the runtime setting
+#: ``lookup.rate_per_kiosk_per_hour``; a test keeps the two equal. The cloud default stays 60.
+ONPREM_LOOKUP_RATE_PER_KIOSK_PER_HOUR = 300
 # Internal callers and the role each token grants.
 CALLER_ROLES = {
     "patient-web": "booth",
@@ -407,6 +412,8 @@ class Settings(BaseSettings):
             self.storage_backend = "filesystem"
         if "research_retention_days" not in given:
             self.research_retention_days = ONPREM_RESEARCH_RETENTION_DAYS
+        if "lookup_rate_per_kiosk_per_hour" not in given:
+            self.lookup_rate_per_kiosk_per_hour = ONPREM_LOOKUP_RATE_PER_KIOSK_PER_HOUR
         if not self.oidc_credential_claim:
             # No identity-server admin API to ask: the token itself must carry the credential id.
             self.oidc_credential_claim = "cred_id"
