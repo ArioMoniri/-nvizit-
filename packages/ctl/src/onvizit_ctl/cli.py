@@ -570,11 +570,13 @@ def cmd_acceptance(cfg: Bootstrap, args: argparse.Namespace) -> int:
 
 
 def _lane_runs(cfg: Bootstrap, lane: str, thresholds: Path | None) -> tuple[int, dict[str, Any]]:
-    """RB-40: one lane (or ``all``) against the inference process's model settings, stored for the panel."""
+    """RB-40: one lane (or ``all``) against the model endpoint the inference process uses (its runtime
+    settings; the operator's ONVIZIT_LLM_* win), stored for the panel."""
     secrets = config.read_secrets(cfg)
-    code, doc = lane_eval.run(
-        lane, _process_env(cfg, "inference", secrets), lane_eval.evals_dir(cfg.knowledge), thresholds
-    )
+    # The inference process's environment is rendered from the bootstrap file alone, so the operator's own
+    # ONVIZIT_LLM_* (this shell's, or handed over by bin/onvizitctl) are put back over it for this run.
+    env = lane_eval.with_overrides(_process_env(cfg, "inference", secrets), lane_eval.shell_overrides())
+    code, doc = lane_eval.run(lane, env, lane_eval.evals_dir(cfg.knowledge), thresholds)
     argv_for = lambda a: [sys.executable, "-c", _ADMIN_TOOL, *a]  # noqa: E731
     if not lane_eval.record(argv_for, _process_env(cfg, "api", secrets), doc):
         _warn("eval: the result was not stored for the admin panel")
@@ -588,7 +590,8 @@ def cmd_eval(cfg: Bootstrap, args: argparse.Namespace) -> int:
     except lane_eval.EvalError as exc:
         _warn(f"eval: {exc}")
         return 2
-    _say(json.dumps(doc, indent=1, sort_keys=True) if args.json else lane_eval.table(doc).rstrip("\n"))
+    shown = lane_eval.printable(doc)
+    _say(json.dumps(shown, indent=1, sort_keys=True) if args.json else lane_eval.table(shown).rstrip("\n"))
     return code
 
 
