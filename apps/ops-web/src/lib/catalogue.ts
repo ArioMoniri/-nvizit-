@@ -31,7 +31,8 @@ export type QuestionRow = {
   followups: number;
   live_followups: boolean;
 };
-export type QuestionTable = { department: { code: string; name: string; pack_hash: string }; language: string; languages: string[]; items: QuestionRow[] };
+/** `counts`: the rows of each filter among the searched rows, before the filter (an older api has none). */
+export type QuestionTable = { department: { code: string; name: string; pack_hash: string }; language: string; languages: string[]; items: QuestionRow[]; counts?: Record<Filter | "all", number> };
 
 export type Voice = {
   state: VoiceState;
@@ -167,6 +168,8 @@ export const can = {
   switchFollowups: (roles: string[]) => roles.includes("clinical_approver") || roles.includes("platform_operator"),
 };
 
+export const SECTION_TR: Record<string, string> = { complaint: "Şikâyet", details: "Ayrıntı", warning_signs: "Uyarı belirtisi", history: "Öykü", medications: "İlaç", medication: "İlaç", pain: "Ağrı", abrupt: "Ani başlangıç", family: "Aile", allergy: "Alerji" };
+export const KIND_TR: Record<string, string> = { yes_no: "Evet / hayır", number: "Sayı", single_choice: "Tek seçim", single: "Tek seçim", multi_choice: "Çoklu seçim", free_text: "Serbest metin", text: "Metin", pain: "Ağrı ölçeği", scale: "Ölçek", instruction: "Yönerge", acknowledgement: "Onay" };
 export const LANGUAGE_TR: Record<string, string> = { tr: "Türkçe", en: "İngilizce", ar: "Arapça", ru: "Rusça" };
 export const FILTER_TR: Record<Filter | "all", string> = { all: "Tümü", drafts_pending: "Taslak bekleyen", stale_media: "Sesi eski", no_video: "Videosu yok" };
 export const VOICE_TR: Record<VoiceState, string> = { ready: "Ses hazır", stale: "Ses eski", missing: "Ses yok" };

@@ -454,7 +454,7 @@ class HttpAppointmentLookup:
                     json=body,
                     headers=headers,
                     timeout=self._timeout_s,
-                    extensions={"onvizit_endpoint": "appointments"},
+                    extensions={"onvizit_endpoint": "appointments", "onvizit_attempt": attempt - 1},
                 )
             except httpx.ConnectError:
                 failed = attempt == 2

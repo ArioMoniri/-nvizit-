@@ -4,6 +4,7 @@ import { useEffect, useId, useState } from "react";
 import { Button, Field, Input } from "@/components/ui";
 import { adminApi, isAdminApiError, type TestPatient, type TestPatientInput } from "@/lib/adminApi";
 import { errorText, useI18n, type MessageKey } from "@/onprem/i18n";
+import { DataTable, DetailList } from "@/components/data";
 
 /**
  * Acceptance test patients (owner decision 99), `platform_operator` only: the go-live identities the
@@ -113,45 +114,74 @@ export function TestPatientsScreen() {
             <h2 className="onp-group__title" id={`${ids}-list`}>
               {t("testPatients.title")}
             </h2>
-            <div className="ops-table-scroll" tabIndex={0} role="region" aria-labelledby={`${ids}-list`}>
-              <table className="ops-table">
-                <thead>
-                  <tr>
-                    <th scope="col">{t("testPatients.field.label")}</th>
-                    <th scope="col">{t("testPatients.field.tc")}</th>
-                    <th scope="col">{t("testPatients.field.department_name")}</th>
-                    <th scope="col">{t("testPatients.col.appointment")}</th>
-                    <th scope="col">
-                      <span className="ov-sr-only">{t("testPatients.remove")}</span>
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {items.map((p) => (
-                    <tr key={p.id}>
-                      <td>{p.label}</td>
-                      <td>{p.tc_masked}</td>
-                      <td>{p.department_name}</td>
-                      <td>
-                        {p.appointment_id}
-                        {p.appointment_time ? ` · ${p.appointment_time}` : ""}
-                      </td>
-                      <td>
-                        <button
-                          type="button"
-                          className="ops-btn ops-btn--danger ops-btn--sm"
-                          disabled={busy}
-                          aria-label={t("testPatients.removeLabel", { label: p.label })}
-                          onClick={() => void run(() => adminApi.testPatients.remove(p.id))}
-                        >
-                          {t("testPatients.remove")}
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            {/* Test identities stay in the panel: no CSV. */}
+            <DataTable
+              id="test-hastalari"
+              title={t("testPatients.title")}
+              rows={items}
+              rowKey={(p) => p.id}
+              noun="testPatients"
+              csv={false}
+              openLabel={(p) => p.label}
+              drawer={{
+                title: (p) => p.label,
+                description: () => t("testPatients.title"),
+                body: (p) => (
+                  <DetailList
+                    items={[
+                      [t("testPatients.field.label"), p.label],
+                      [t("testPatients.field.tc"), p.tc_masked],
+                      [t("testPatients.field.first_name"), p.first_name],
+                      [t("testPatients.field.last_name"), p.last_name],
+                      [t("testPatients.field.sex"), p.sex ?? ""],
+                      [t("testPatients.field.age_years"), p.age_years === null ? "" : String(p.age_years)],
+                      [t("testPatients.field.department_code"), p.department_code],
+                      [t("testPatients.field.department_name"), p.department_name],
+                      [t("testPatients.field.doctor_name"), p.doctor_name],
+                      [t("testPatients.col.appointment"), `${p.appointment_id}${p.appointment_time ? ` · ${p.appointment_time}` : ""}`],
+                    ]}
+                  />
+                ),
+              }}
+              bulk={[
+                {
+                  id: "remove",
+                  label: t("testPatients.remove"),
+                  variant: "danger",
+                  confirm: true,
+                  run: async (rows) => {
+                    let ok = 0;
+                    for (const p of rows) {
+                      try {
+                        await adminApi.testPatients.remove(p.id);
+                        ok += 1;
+                      } catch {
+                        // counted below
+                      }
+                    }
+                    setAttempt((n) => n + 1);
+                    return { ok, failed: rows.length - ok };
+                  },
+                },
+              ]}
+              columns={[
+                { id: "label", header: t("testPatients.field.label"), value: (p) => p.label },
+                { id: "tc", header: t("testPatients.field.tc"), value: (p) => p.tc_masked, sortable: false, searchable: false },
+                { id: "department", header: t("testPatients.field.department_name"), value: (p) => p.department_name, filter: "select" },
+                { id: "appointment", header: t("testPatients.col.appointment"), value: (p) => `${p.appointment_id}${p.appointment_time ? ` · ${p.appointment_time}` : ""}`, sortValue: (p) => p.appointment_time ?? "" },
+                {
+                  id: "remove",
+                  header: t("testPatients.remove"),
+                  sortable: false,
+                  csv: false,
+                  cell: (p) => (
+                    <button type="button" className="ops-btn ops-btn--danger ops-btn--sm" disabled={busy} aria-label={t("testPatients.removeLabel", { label: p.label })} onClick={() => void run(() => adminApi.testPatients.remove(p.id))}>
+                      {t("testPatients.remove")}
+                    </button>
+                  ),
+                },
+              ]}
+            />
           </Card>
         ) : null}
         <Card as="section" className="ops-card glass-thick" aria-labelledby={`${ids}-add`}>

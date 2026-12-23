@@ -1,51 +1,90 @@
 /*
  * Design tokens of the admin console and the on-prem admin panel: the one place for colour, radius,
- * spacing, type, elevation and focus. Everything in ops.css and in src/components/ui reads these;
- * no component sets its own hex value, radius or font size.
+ * spacing, type, elevation, glass and focus. Everything in ops.css, redesign.css and src/components/ui reads
+ * these; no component sets its own hex value, radius or font size.
  *
- * The values build on @onvizit/ui/tokens.css (the --c-* palette is checked for WCAG 2.2 AA there).
- * The brand colour is the patient screen's blue, so the panel and the booth read as one product.
+ * Owner decision 150 (the admin redesign): one neutral graphite ramp with three text roles, the brand blue as
+ * the single accent, semantic colours for meaning only, Manrope at 400/500/600, squircle radii scaled for a
+ * dense tool (6 / 10 / 16 / 22), 32 px controls and 40 px rows, glass on floating layers only.
+ * Values adapted from unslop by Damir Sokolovsky (@heydamir), CC BY 4.0 (https://github.com/heydamir/unslop),
+ * and the product's own liquid glass and squircles (packages/ui tokens.css, glass.css).
+ *
+ * The values build on @onvizit/ui/tokens.css (the --c-* palette is checked for WCAG 2.2 AA there). The brand
+ * colour is the patient screen's blue, so the panel and the booth read as one product. The on-prem panel
+ * follows the system's light or dark appearance (the cloud console stays light).
  */
 :root {
-  /* ---- Colour: neutrals, from the page to the strongest text ---- */
-  --ops-n-0: var(--c-surface);          /* cards, fields */
-  --ops-n-25: #FBFBFD;                  /* raised wells inside cards */
-  --ops-n-50: var(--c-surface-2);       /* hovered rows, quiet fills */
-  --ops-n-100: #EEEEF2;                 /* secondary button hover, disabled fill */
-  --ops-n-200: rgba(60, 60, 67, 0.14);  /* hairlines and dividers */
-  --ops-n-300: rgba(60, 60, 67, 0.26);  /* field borders at rest */
-  --ops-n-400: #8A8A90;                 /* strong borders (AA 3:1 for UI on white) */
-  --ops-n-600: var(--c-text-3);         /* placeholder, captions */
-  --ops-n-700: var(--c-text-2);         /* secondary text */
-  --ops-n-900: var(--c-text);           /* primary text */
-  --ops-canvas: var(--c-canvas);
+  /* ---- Surfaces and ink: one graphite ramp, no colour wash ---- */
+  --ops-bg: #F6F6F7;                       /* the page */
+  --ops-card: #FFFFFF;                     /* cards, tables, fields, plates inside glass */
+  --ops-raised: #F2F2F4;                   /* wells, tracks, hovered rows */
+  --ops-side: #F0F0F2;                     /* the sidebar */
+  --ops-line: rgba(23, 23, 26, 0.08);      /* hairlines */
+  --ops-line-strong: rgba(23, 23, 26, 0.15);
+  --ops-field-line: rgba(23, 23, 26, 0.22); /* a field's edge at rest */
+  --ops-t1: #18181B;                       /* primary text */
+  --ops-t2: #50505A;                       /* secondary text */
+  --ops-t3: #6B6B74;                       /* muted text: AA on white (5.3:1) and on the sidebar (4.7:1) */
+  --ops-t4: #A1A1AA;                       /* decoration only (axis rules, the previous-period line) */
 
-  /* ---- Colour: brand and status. -solid fills, -fg text, -bg tints, -on text on solid ---- */
-  --ops-brand: var(--c-blue);
+  /* ---- One accent and three meanings ---- */
+  --ops-accent: var(--c-blue);             /* #0062D6: primary action, active nav icon, selection, lead series */
+  --ops-accent-ink: #0055BA;               /* accent text on white and on the accent wash (AA) */
+  --ops-accent-wash: rgba(0, 98, 214, 0.07);
+  --ops-accent-wash-strong: rgba(0, 98, 214, 0.12);
+  --ops-ok: #1F9D4C;                       /* status dots and ticks */
+  --ops-ok-ink: #14753A;                   /* AA on white, the raised well and the tints */
+  --ops-ok-tick: #8FCFA4;                  /* a healthy tick in a 24-hour strip */
+  --ops-bad: #D92D2D;
+  --ops-bad-ink: #B91C1C;
+  --ops-bad-wash: rgba(217, 45, 45, 0.15);
+  --ops-warn: #D97706;                     /* dot */
+  --ops-warn-ink: #A34100;                 /* AA on white, the raised well and the tints */
+  --ops-off: #B4B4BC;                      /* no data */
+
+  /* ---- Former names, kept for the pages not yet moved to the new names ---- */
+  --ops-n-0: var(--ops-card);
+  --ops-n-25: #FAFAFB;
+  --ops-n-50: var(--ops-raised);
+  --ops-n-100: #EBEBEE;
+  --ops-n-200: var(--ops-line);
+  --ops-n-300: var(--ops-field-line);
+  --ops-n-400: #8A8A90;                    /* strong borders (AA 3:1 for UI on white) */
+  --ops-n-600: var(--ops-t3);
+  --ops-n-700: var(--ops-t2);
+  --ops-n-900: var(--ops-t1);
+  --ops-canvas: var(--ops-bg);
+  --ops-brand: var(--ops-accent);
   --ops-brand-hover: #0055BA;
   --ops-brand-press: #004AA3;
-  --ops-brand-fg: var(--c-blue-fg);
-  --ops-brand-bg: var(--c-blue-bg);
-  --ops-brand-on: var(--c-blue-on);
-  --ops-success: var(--c-green);
-  --ops-success-fg: var(--c-green-fg);
+  --ops-brand-fg: var(--ops-accent-ink);
+  --ops-brand-bg: var(--ops-accent-wash);
+  --ops-brand-on: #FFFFFF;
+  --ops-success: var(--ops-ok);
+  --ops-success-fg: var(--ops-ok-ink);
   --ops-success-bg: var(--c-green-bg);
-  --ops-warning: var(--c-orange);
-  --ops-warning-fg: var(--c-orange-fg);
+  --ops-warning: var(--ops-warn);
+  --ops-warning-fg: var(--ops-warn-ink);
   --ops-warning-bg: var(--c-orange-bg);
-  --ops-danger: var(--c-red);
-  --ops-danger-fg: var(--c-red-fg);
+  --ops-danger: var(--ops-bad);
+  --ops-danger-fg: var(--ops-bad-ink);
   --ops-danger-bg: var(--c-red-bg);
-  --ops-info-fg: var(--c-blue-fg);
-  --ops-info-bg: var(--c-blue-bg);
+  --ops-info-fg: var(--ops-accent-ink);
+  --ops-info-bg: var(--ops-accent-wash);
 
-  /* ---- Radius: one scale. Controls md, cards lg, the sign-in card xl, chips full ---- */
-  --ops-r-xs: 6px;
+  /* ---- Radius: squircles scaled for a dense tool. Nest them: radius inside = outside − padding ---- */
+  --ops-r-chip: 6px;
+  --ops-r-ctl: 10px;
+  --ops-r-card: 16px;
+  --ops-r-plate: 14px;                     /* a plate inside a 22 px glass layer with 8 px padding */
+  --ops-r-float: 22px;
+  --ops-squircle: var(--squircle-shape, superellipse(1.6));
+  --ops-r-xs: var(--ops-r-chip);
   --ops-r-sm: 8px;
-  --ops-r-md: 10px;
-  --ops-r-lg: 16px;
-  --ops-r-xl: 24px;
-  --ops-r-full: 999px;
+  --ops-r-md: var(--ops-r-ctl);
+  --ops-r-lg: var(--ops-r-card);
+  --ops-r-xl: var(--ops-r-float);
+  --ops-r-full: 999px;                     /* the notification count only */
 
   /* ---- Spacing: a 4 px grid ---- */
   --ops-sp-1: 4px;
@@ -58,36 +97,49 @@
   --ops-sp-10: 40px;
   --ops-sp-12: 48px;
 
-  /* ---- Control heights. Every target keeps 44 px of hit area (sm extends it with a pseudo-element) ---- */
-  --ops-h-sm: 34px;
-  --ops-h-md: 44px;
-  --ops-h-lg: 50px;
+  /* ---- Density. 32 px controls pass the 24 px target minimum; anything smaller gets a ::after hit area ---- */
+  --ops-h-ctl: 32px;
+  --ops-h-sm: 28px;
+  --ops-h-md: var(--ops-h-ctl);
+  --ops-h-lg: 40px;
+  --ops-row: 40px;
+  --ops-nav-row: 32px;
 
-  /* ---- Type scale ---- */
+  /* ---- Type: Manrope 400 / 500 / 600 only; figures, ids and times in mono with tabular figures ---- */
   --ops-font: var(--font-sans);
-  --ops-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-  --ops-t-display: 700 30px/1.15 var(--ops-font);   /* page titles */
-  --ops-t-title: 700 26px/1.2 var(--ops-font);      /* sign-in card title */
-  --ops-t-heading: 650 17px/1.35 var(--ops-font);   /* card titles */
-  --ops-t-subheading: 650 15px/1.4 var(--ops-font); /* field labels in long forms, step names */
-  --ops-t-body: 450 15px/1.5 var(--ops-font);
-  --ops-t-label: 600 13.5px/1.35 var(--ops-font);   /* field labels, button text sm */
-  --ops-t-button: 600 15px/1 var(--ops-font);
-  --ops-t-small: 500 13px/1.45 var(--ops-font);     /* hints, meta */
-  --ops-t-caption: 600 12px/1.35 var(--ops-font);   /* overlines, table heads */
-  --ops-tracking-tight: -0.02em;
+  --ops-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace;
+  --ops-t-display: 500 24px/32px var(--ops-font);   /* page titles */
+  --ops-t-title: 500 24px/32px var(--ops-font);     /* sign-in card title */
+  --ops-t-heading: 600 14px/20px var(--ops-font);   /* card titles */
+  --ops-t-subheading: 600 14px/20px var(--ops-font);
+  --ops-t-body: 400 14px/20px var(--ops-font);
+  --ops-t-cell: 400 13px/20px var(--ops-font);
+  --ops-t-label: 500 13px/20px var(--ops-font);     /* field labels, button text */
+  --ops-t-button: 500 13px/20px var(--ops-font);
+  --ops-t-small: 400 12px/16px var(--ops-font);     /* hints, meta */
+  --ops-t-caption: 500 12px/16px var(--ops-font);   /* table heads, group labels: sentence case */
+  --ops-t-figure: 500 28px/36px var(--ops-font);
+  --ops-t-axis: 400 11px/14px var(--ops-mono);
+  --ops-tracking-tight: -0.01em;
 
-  /* ---- Elevation ---- */
-  --ops-elev-0: 0 0 0 1px var(--ops-n-200);
-  --ops-elev-1: 0 0 0 1px var(--ops-n-200), 0 1px 2px rgba(17, 17, 26, 0.04), 0 2px 8px rgba(17, 17, 26, 0.04);
-  --ops-elev-2: 0 0 0 1px var(--ops-n-200), 0 2px 4px rgba(17, 17, 26, 0.04), 0 12px 32px rgba(17, 17, 26, 0.08);
-  --ops-elev-3: 0 0 0 1px var(--ops-n-200), 0 4px 8px rgba(17, 17, 26, 0.05), 0 24px 64px rgba(17, 17, 26, 0.14);
-  --ops-elev-control: 0 1px 2px rgba(17, 17, 26, 0.06);
+  /* ---- Elevation: solid surfaces have a hairline; only floating layers cast a shadow ---- */
+  --ops-elev-0: 0 0 0 1px var(--ops-line);
+  --ops-elev-1: 0 0 0 1px var(--ops-line), 0 1px 2px rgba(17, 17, 26, 0.03);
+  --ops-elev-2: 0 0 0 1px var(--ops-line), 0 2px 4px rgba(17, 17, 26, 0.04), 0 12px 32px rgba(17, 17, 26, 0.08);
+  --ops-elev-3: 0 0 0 1px var(--ops-line), 0 2px 6px rgba(17, 17, 26, 0.06), 0 24px 64px rgba(17, 17, 26, 0.16);
+  --ops-elev-control: 0 1px 2px rgba(17, 17, 26, 0.04);
+
+  /* ---- Glass: floating layers only (top bar, drawers, dialogs, menus, popovers, tooltips) ---- */
+  --ops-glass-bar: rgba(255, 255, 255, 0.72);
+  --ops-glass-fill: rgba(255, 255, 255, 0.8);
+  --ops-glass-filter: blur(24px) saturate(190%);
+  --ops-glass-highlight: var(--glass-highlight, inset 0 1px 0 rgba(255, 255, 255, 0.9), inset 0 0 0 1px rgba(255, 255, 255, 0.4));
+  --ops-scrim: rgba(24, 24, 27, 0.12);
 
   /* ---- Focus: a 2 px ring in the brand colour with a 2 px gap, the same on every control ---- */
   --ops-focus: var(--c-focus);
   --ops-focus-outline: 2px solid var(--ops-focus);
-  --ops-focus-ring: 0 0 0 2px var(--ops-n-0), 0 0 0 4px var(--ops-focus);
+  --ops-focus-ring: 0 0 0 2px var(--ops-card), 0 0 0 4px var(--ops-focus);
   --ops-focus-field: 0 0 0 1px var(--ops-focus), 0 0 0 4px color-mix(in srgb, var(--ops-focus) 22%, transparent);
 
   /* ---- Status glyphs of inline messages (16 px masks, drawn in currentColor) ---- */
@@ -96,15 +148,92 @@
   --ops-icon-success: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M8 1a7 7 0 1 1 0 14A7 7 0 0 1 8 1zm3.03 4.47a.75.75 0 0 0-1.06 0L7 8.44 6.03 7.47a.75.75 0 1 0-1.06 1.06l1.5 1.5a.75.75 0 0 0 1.06 0l3.5-3.5a.75.75 0 0 0 0-1.06z'/%3E%3C/svg%3E");
   --ops-icon-info: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M8 1a7 7 0 1 1 0 14A7 7 0 0 1 8 1zm0 6a.75.75 0 0 0-.75.75v3.5a.75.75 0 0 0 1.5 0v-3.5A.75.75 0 0 0 8 7zm0-2.75a.9.9 0 1 0 0 1.8.9.9 0 0 0 0-1.8z'/%3E%3C/svg%3E");
 
-  /* ---- Motion ---- */
-  --ops-dur: var(--dur-1);
-  --ops-ease: var(--ease-out);
+  /* ---- Motion: one curve. 150 ms hover, 200 ms menus, 300 ms drawers; no lift, no spring ---- */
+  --ops-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --ops-dur: 150ms;
+  --ops-dur-menu: 200ms;
+  --ops-dur-drawer: 300ms;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root { --ops-dur: 0ms; --ops-dur-menu: 0ms; --ops-dur-drawer: 0ms; }
 }
 
-/* The panel uses the brand blue for its accent everywhere (links, active nav, charts' accent). */
-:is(.ops-app, .ops-login) {
-  --accent: var(--ops-brand);
-  --accent-fg: var(--ops-brand-fg);
-  --accent-bg: var(--ops-brand-bg);
+/*
+ * Dark: the on-prem panel and its sign-in page follow the system appearance. The shared --c-* palette is
+ * re-pointed to its own dark values (packages/ui tokens.css) so shared components follow too.
+ */
+@media (prefers-color-scheme: dark) {
+  html:has(:is(.onp-app, .onp-signin)) {
+    color-scheme: dark;
+    --c-blue: #409CFF; --c-blue-fg: #6CB4FF; --c-blue-bg: #0A2540; --c-blue-on: #000000;
+    --c-green: #30D158; --c-green-fg: #5BE07C; --c-green-bg: #0C2E17; --c-green-on: #000000;
+    --c-orange: #FF9F0A; --c-orange-fg: #FFB23F; --c-orange-bg: #3A2608; --c-orange-on: #000000;
+    --c-red: #FF6961; --c-red-fg: #FF8A84; --c-red-bg: #3F1517; --c-red-on: #000000;
+    --c-focus: #6CB4FF;
+    --glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.1), inset 0 0 0 1px rgba(255, 255, 255, 0.05);
+
+    --ops-bg: #111113;
+    --ops-card: #1C1C1F;
+    --ops-raised: #26262A;
+    --ops-side: #161618;
+    --ops-line: rgba(255, 255, 255, 0.08);
+    --ops-line-strong: rgba(255, 255, 255, 0.15);
+    --ops-field-line: rgba(255, 255, 255, 0.22);
+    --ops-t1: #EDEDF0;
+    --ops-t2: #B4B4BC;
+    --ops-t3: #9A9AA4;
+    --ops-t4: #5C5C66;
+    --ops-accent-ink: #6CB4FF;
+    --ops-accent-wash: rgba(64, 156, 255, 0.12);
+    --ops-accent-wash-strong: rgba(64, 156, 255, 0.2);
+    --ops-ok: #30D158;
+    --ops-ok-ink: #5BE07C;
+    --ops-ok-tick: #2A7A45;
+    --ops-bad: #FF6961;
+    --ops-bad-ink: #FF8A84;
+    --ops-bad-wash: rgba(255, 105, 97, 0.2);
+    --ops-warn: #FF9F0A;
+    --ops-warn-ink: #FFB23F;
+    --ops-off: #4A4A52;
+    --ops-n-25: #1F1F22;
+    --ops-n-100: #2C2C31;
+    --ops-n-400: #8E8E93;
+    --ops-brand-hover: #5AAAFF;
+    --ops-brand-press: #2F8AF0;
+    --ops-brand-on: #000000;
+    --ops-elev-1: 0 0 0 1px var(--ops-line);
+    --ops-elev-2: 0 0 0 1px var(--ops-line), 0 12px 32px rgba(0, 0, 0, 0.5);
+    --ops-elev-3: 0 0 0 1px var(--ops-line-strong), 0 24px 64px rgba(0, 0, 0, 0.6);
+    --ops-elev-control: none;
+    --ops-glass-bar: rgba(22, 22, 24, 0.72);
+    --ops-glass-fill: rgba(30, 30, 34, 0.82);
+    --ops-scrim: rgba(0, 0, 0, 0.4);
+  }
+}
+
+/*
+ * The panel reads the graphite ramp everywhere, shared components included (drawers and dialogs are portalled
+ * to <body>, so this sits on the root): the --c-* text, surface and hairline roles and the module accent are
+ * pointed at the ops tokens. The booth keeps its own.
+ */
+:root,
+[data-module="ops"] {
+  --wash-a: var(--ops-accent);
+  --wash-b: var(--ops-accent);
+  --accent: var(--ops-accent);
+  --accent-fg: var(--ops-accent-ink);
+  --accent-bg: var(--ops-accent-wash);
   --accent-on: var(--ops-brand-on);
+  --c-canvas: var(--ops-bg);
+  --c-surface: var(--ops-card);
+  --c-surface-2: var(--ops-raised);
+  --c-hairline: var(--ops-line);
+  --c-hairline-strong: var(--ops-line-strong);
+  --c-text: var(--ops-t1);
+  --c-text-2: var(--ops-t2);
+  --c-text-3: var(--ops-t3);
+  --c-blue-fg: var(--ops-accent-ink);
+  --c-red-fg: var(--ops-bad-ink);
+  --c-green-fg: var(--ops-ok-ink);
+  --c-orange-fg: var(--ops-warn-ink);
 }

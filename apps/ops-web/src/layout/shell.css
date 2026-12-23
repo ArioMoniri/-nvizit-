@@ -1,0 +1,161 @@
+/*
+ * The admin panel's app shell (onprem/session.tsx): the sidebar with collapsible groups, the rail of icons,
+ * the drawer, the top bar and the one place for notifications. The numbers are those of ./breakpoints.ts
+ * (BREAKPOINTS, LAYOUT); tests/unit/layout.test.ts keeps them equal. Colours and type from ../app/tokens.css.
+ */
+.onp-app {
+  --onp-sidebar-w: 240px;
+  --onp-rail-w: 72px;
+  --onp-drawer-w: 304px;
+  --onp-topbar-h: 52px;
+  --onp-touch: 44px;
+  --ops-sidebar-w: var(--onp-sidebar-w);
+  --ops-topbar-h: var(--onp-topbar-h);
+  --ops-pad-x: 32px;
+}
+.onp-app .ops-main { max-width: 1840px; }
+
+/* ---------- groups ---------- */
+.onp-nav { display: flex; flex-direction: column; gap: 10px; }
+.onp-nav__group { display: grid; gap: 2px; }
+.onp-nav__toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-height: var(--onp-touch);
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--ops-r-md);
+  background: transparent;
+  color: var(--c-text-2);
+  font: var(--ops-t-caption);
+  cursor: pointer;
+}
+.onp-nav__toggle:hover { color: var(--c-text); background: var(--ops-well); }
+.onp-nav__toggle:focus-visible { outline: var(--ops-focus-outline); outline-offset: 2px; }
+.onp-nav__toggle .onp-nav__chev { transition: transform var(--ops-dur) var(--ops-ease); }
+.onp-nav__toggle[aria-expanded="false"] .onp-nav__chev { transform: rotate(-90deg); }
+.onp-nav__toggle.has-active { color: var(--c-text); }
+.onp-nav__list.is-collapsed { display: none; }
+.onp-nav__list .ops-sidebar__link { min-height: var(--onp-touch); }
+.onp-nav__group.is-test .ops-sidebar__link.is-active { box-shadow: var(--ops-elev-1), inset 3px 0 0 var(--ops-warning); }
+.onp-test-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: var(--ops-r-full);
+  background: var(--ops-warning-bg);
+  color: var(--ops-warning-fg);
+  font: 500 11px/16px var(--ops-font);
+}
+.onp-test-band {
+  margin: 16px 0 0;
+  padding: 10px 14px;
+  border-radius: var(--ops-r-md);
+  background: var(--ops-warning-bg);
+  color: var(--ops-warning-fg);
+  font: var(--ops-t-label);
+  border-left: 4px solid var(--ops-warning);
+}
+
+/* ---------- top bar: menu button, notifications ---------- */
+.onp-topbar__start { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.onp-iconbtn {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: var(--onp-touch);
+  height: var(--onp-touch);
+  border: 0;
+  border-radius: var(--ops-r-md);
+  background: transparent;
+  color: var(--c-text-2);
+  cursor: pointer;
+}
+.onp-iconbtn:hover { background: var(--ops-well); color: var(--c-text); }
+.onp-iconbtn:focus-visible { outline: var(--ops-focus-outline); outline-offset: 2px; }
+.onp-iconbtn[aria-expanded="true"] { background: var(--ops-n-0); color: var(--c-text); box-shadow: var(--ops-elev-1); }
+.onp-menu-btn { display: none; }
+.onp-bell__count {
+  position: absolute;
+  top: 4px;
+  right: 2px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  box-sizing: border-box;
+  border-radius: var(--ops-r-full);
+  background: var(--ops-danger);
+  color: #fff;
+  font: 700 11px/18px var(--ops-font);
+  text-align: center;
+}
+.onp-bell__count.is-warn { background: var(--ops-warning); color: #1c1c1e; }
+
+/* The notifications: one region at the top of the page, in the flow (it pushes the page down, never covers it). */
+.onp-notices { display: grid; gap: 10px; margin: 16px 0 0; padding: 14px; border-radius: var(--ops-r-lg); background: var(--ops-n-0); box-shadow: var(--ops-elev-1); }
+.onp-notices__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.onp-notices__title { margin: 0; font: var(--ops-t-heading); }
+.onp-notices__list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.onp-notices__item { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; align-items: start; padding: 10px 12px; border-radius: var(--ops-r-md); background: var(--ops-warning-bg); color: var(--c-text); }
+.onp-notices__item.is-info { background: var(--ops-info-bg); }
+.onp-notices__item.is-danger { background: var(--ops-danger-bg); }
+.onp-notices__item > .onp-notices__dot { width: 8px; height: 8px; margin-top: 7px; border-radius: 50%; background: var(--ops-warning); }
+.onp-notices__item.is-info > .onp-notices__dot { background: var(--ops-brand); }
+.onp-notices__item.is-danger > .onp-notices__dot { background: var(--ops-danger); }
+.onp-notices__item p { margin: 0; overflow-wrap: anywhere; }
+.onp-notices__item .onp-notices__name { font: var(--ops-t-label); }
+.onp-notices__empty { margin: 0; color: var(--c-text-2); }
+
+/* Grid and flex children shrink to the viewport (a chart re-measures to its new width). */
+.onp-app .onp-page > *, .onp-charts > *, .onp-app .ov-chart, .onp-app .ov-chart__plot { min-width: 0; }
+.onp-app .onp-monitor { max-width: none; }
+.onp-nav__lang { padding: 8px 4px 0; border-top: 1px solid var(--glass-edge); }
+
+/* ---------- drawer backdrop ---------- */
+.onp-backdrop { display: none; }
+
+/* ---------- rail: 768–1279 px ---------- */
+@media (min-width: 768px) and (max-width: 1279px) {
+  .onp-app { --ops-sidebar-w: var(--onp-rail-w); --ops-pad-x: 24px; }
+  .onp-app .ops-sidebar__nav { padding: 14px 12px 24px; align-items: center; }
+  .onp-app .ops-brand { justify-content: center; padding: 0; margin: -14px -12px 0; align-self: stretch; }
+  .onp-app .ops-brand__text,
+  .onp-app .ops-sidebar__label,
+  .onp-app .onp-nav__toggle-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .onp-app .onp-nav__toggle { display: none; }
+  .onp-app .onp-nav__list.is-collapsed { display: grid; }
+  .onp-app .onp-nav__group + .onp-nav__group { border-top: 1px solid var(--glass-edge); padding-top: 10px; }
+  .onp-app .ops-sidebar__link { justify-content: center; width: var(--onp-touch); min-height: var(--onp-touch); padding: 0; }
+  .onp-app .onp-nav__group.is-test .ops-sidebar__link { box-shadow: inset 0 -2px 0 var(--ops-warning); }
+}
+
+/* ---------- drawer: below 768 px (360 px and up) ---------- */
+@media (max-width: 767px) {
+  .onp-app { --ops-pad-x: 16px; grid-template-columns: minmax(0, 1fr); }
+  .onp-app .ops-sidebar {
+    position: fixed;
+    inset: 0 auto 0 0;
+    z-index: 60;
+    width: min(var(--onp-drawer-w), 86vw);
+    border-width: 0 1px 0 0;
+    transform: translateX(-102%);
+    visibility: hidden;
+    transition: transform var(--ops-dur) var(--ops-ease), visibility 0s linear var(--ops-dur);
+    background: var(--c-surface);
+  }
+  .onp-app.is-drawer-open .ops-sidebar { transform: none; visibility: visible; transition: transform var(--ops-dur) var(--ops-ease); }
+  .onp-app .ops-sidebar__nav { position: static; max-height: 100vh; height: 100%; }
+  .onp-app.is-drawer-open .onp-backdrop { display: block; position: fixed; inset: 0; z-index: 55; background: rgba(0, 0, 0, 0.32); border: 0; padding: 0; }
+  .onp-menu-btn { display: inline-grid; }
+  .onp-app .ops-topbar { padding: 0 8px 0 4px; gap: 8px; }
+  .onp-app .ops-crumbs__root, .onp-app .ops-crumbs__sep { display: none; }
+  .onp-app .ops-logout__who, .onp-app .ops-avatar { display: none; }
+  .onp-app .ops-logout { gap: 4px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .onp-app .ops-sidebar, .onp-nav__toggle .onp-nav__chev { transition: none; }
+}

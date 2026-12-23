@@ -6,6 +6,7 @@
 import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useState, type ReactNode } from "react";
 import type { AdminApiError } from "@/lib/adminApi";
 import { SETTING_TEXT_EN, SETTING_TEXT_TR } from "./settingTexts";
+import { TABLE_TEXT_EN, TABLE_TEXT_TR } from "./tableTexts";
 
 export type Lang = "tr" | "en";
 export const LANGS: ReadonlyArray<{ id: Lang; label: string }> = [
@@ -17,6 +18,11 @@ const STORE_KEY = "onvizit.admin.lang";
 const tr = {
   "app.name": "Önvizit",
   "app.panel": "Yönetim paneli",
+  "app.panelShort": "Yönetim",
+  "app.account": "Hesap: {name}",
+  "app.rolesCount": "{n} rol",
+  "app.rolesTitle": "Roller",
+  "app.home": "Önvizit yönetim paneli, ana sayfa",
   "app.skip": "İçeriğe geç",
   "app.nav": "Yönetim paneli bölümleri",
   "app.language": "Dil",
@@ -41,6 +47,24 @@ const tr = {
   "signIn.clockProbe.failed": "Saat bildirilemedi: bağlantının süresi dolmuş ya da kullanılmış. Komutu yeniden çalıştırın.",
 
   "nav.group.manage": "Yönetim",
+  "nav.group.monitoring": "İzleme",
+  "nav.group.clinical": "Klinik içerik",
+  "nav.group.records": "Kayıtlar",
+  "nav.group.test": "Test ve kabul",
+  "nav.group.system": "Sistem",
+  "nav.dashboard": "Gösterge paneli",
+  "nav.slo": "Hizmet hedefleri",
+  "nav.departmentMap": "Bölüm eşlemesi",
+  "nav.evalRuns": "Değerlendirme çalıştırmaları",
+  "nav.keys": "Anahtarlar",
+  "app.menu": "Menü",
+  "app.menuClose": "Menüyü kapat",
+  "app.notifications": "Bildirimler",
+  "app.notifications.open": "Bildirimler: {n}",
+  "app.notifications.none": "Şu an bildirim yok.",
+  "app.notifications.close": "Bildirimleri kapat",
+  "app.testBadge": "Test",
+  "app.testBand": "Test ve kabul: bu sayfa yalnızca test verisi gösterir; gerçek hasta kayıtlarıyla karışmaz.",
   "nav.settings": "Ayarlar",
   "nav.accounts": "Hesaplar",
   "nav.myAccount": "Hesabım",
@@ -238,6 +262,12 @@ const tr = {
   "accounts.col.sessions": "Açık oturum",
   "accounts.col.actions": "İşlemler",
   "accounts.you": "siz",
+  "accounts.detail.code": "Doğrulama kodu",
+  "accounts.detail.code.yes": "Kurulu",
+  "accounts.detail.code.no": "Kurulmadı",
+  "accounts.detail.created": "Oluşturulma",
+  "accounts.detail.otpUntil": "Tek kullanımlık şifre geçerliliği",
+  "accounts.detail.lockedUntil": "Kilit bitişi",
   "accounts.never": "Hiç",
   "accounts.status.active": "Etkin",
   "accounts.status.first_login": "İlk giriş bekleniyor",
@@ -596,6 +626,7 @@ const tr = {
   "records.kind.part": "Bölüm düzeltmesi",
   "records.kind.restart": "Yeniden başlama",
   ...SETTING_TEXT_TR,
+  ...TABLE_TEXT_TR,
 } as const;
 
 export type MessageKey = keyof typeof tr;
@@ -603,6 +634,11 @@ export type MessageKey = keyof typeof tr;
 const en: Record<MessageKey, string> = {
   "app.name": "Önvizit",
   "app.panel": "Admin panel",
+  "app.panelShort": "Admin",
+  "app.account": "Account: {name}",
+  "app.rolesCount": "{n} roles",
+  "app.rolesTitle": "Roles",
+  "app.home": "Önvizit admin panel, home",
   "app.skip": "Skip to content",
   "app.nav": "Admin panel sections",
   "app.language": "Language",
@@ -627,6 +663,24 @@ const en: Record<MessageKey, string> = {
   "signIn.clockProbe.failed": "The time could not be sent: the link has expired or was used. Run the command again.",
 
   "nav.group.manage": "Administration",
+  "nav.group.monitoring": "Monitoring",
+  "nav.group.clinical": "Clinical content",
+  "nav.group.records": "Records",
+  "nav.group.test": "Testing and acceptance",
+  "nav.group.system": "System",
+  "nav.dashboard": "Dashboard",
+  "nav.slo": "Service objectives",
+  "nav.departmentMap": "Department mapping",
+  "nav.evalRuns": "Evaluation runs",
+  "nav.keys": "Keys",
+  "app.menu": "Menu",
+  "app.menuClose": "Close the menu",
+  "app.notifications": "Notifications",
+  "app.notifications.open": "Notifications: {n}",
+  "app.notifications.none": "No notifications right now.",
+  "app.notifications.close": "Close notifications",
+  "app.testBadge": "Test",
+  "app.testBand": "Testing and acceptance: this page shows test data only; it is never mixed with real patient records.",
   "nav.settings": "Settings",
   "nav.accounts": "Accounts",
   "nav.myAccount": "My account",
@@ -824,6 +878,12 @@ const en: Record<MessageKey, string> = {
   "accounts.col.sessions": "Open sessions",
   "accounts.col.actions": "Actions",
   "accounts.you": "you",
+  "accounts.detail.code": "Authenticator code",
+  "accounts.detail.code.yes": "Set up",
+  "accounts.detail.code.no": "Not set up",
+  "accounts.detail.created": "Created",
+  "accounts.detail.otpUntil": "One-time password valid until",
+  "accounts.detail.lockedUntil": "Locked until",
   "accounts.never": "Never",
   "accounts.status.active": "Active",
   "accounts.status.first_login": "Waiting for first sign-in",
@@ -1182,6 +1242,7 @@ const en: Record<MessageKey, string> = {
   "records.kind.part": "Part correction",
   "records.kind.restart": "Restart",
   ...SETTING_TEXT_EN,
+  ...TABLE_TEXT_EN,
 };
 
 export const MESSAGES: Record<Lang, Record<MessageKey, string>> = { tr, en };
@@ -1250,13 +1311,29 @@ export function I18nProvider({ children, initial }: { children: ReactNode; initi
 export const useI18n = () => useContext(I18nContext);
 
 /** The language choice, as two buttons with the language's own name. */
-export function LanguageSwitch() {
+export function LanguageSwitch({ compact = false }: { compact?: boolean }) {
   const { lang, setLang, t } = useI18n();
+  // Compact (the top bar): "TR EN" as text, each button still named by the language's own name.
   return (
-    <div className="onp-lang" role="group" aria-label={t("app.language")}>
+    <div className={compact ? "onp-lang onp-lang--text" : "onp-lang"} role="group" aria-label={t("app.language")}>
       {LANGS.map((l) => (
-        <button key={l.id} type="button" lang={l.id} className={l.id === lang ? "onp-lang__btn is-on" : "onp-lang__btn"} aria-pressed={l.id === lang} onClick={() => setLang(l.id)}>
-          {l.label}
+        <button
+          key={l.id}
+          type="button"
+          lang={l.id}
+          className={l.id === lang ? "onp-lang__btn is-on" : "onp-lang__btn"}
+          aria-pressed={l.id === lang}
+          title={compact ? l.label : undefined}
+          onClick={() => setLang(l.id)}
+        >
+          {compact ? (
+            <>
+              {l.id.toLocaleUpperCase("tr")}
+              <span className="ov-sr-only"> {l.label}</span>
+            </>
+          ) : (
+            l.label
+          )}
         </button>
       ))}
     </div>

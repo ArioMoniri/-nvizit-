@@ -192,3 +192,52 @@ export function boundsText(t: Translate, lang: Lang, item: SettingItem, limits: 
 /** What applies a value, and when, in the language (the registry's own words for one this build has no text for). */
 export const processLabel = (lang: Lang, process: string) => translateOr(lang, `process.${process}`, process);
 export const effectLabel = (lang: Lang, takesEffect: string) => translateOr(lang, `effect.${takesEffect}`, takesEffect);
+
+// --- the settings page's sub-navigation, search and "changed only" ------------------------------------
+
+/** What the page shows: one registry page, every page, or only the settings that need a restart. */
+export type SettingsScope = { kind: "group"; page: string } | { kind: "all" } | { kind: "restart" };
+export const ALL_ANCHOR = "tum";
+export const RESTART_ANCHOR = "yeniden-baslatma";
+
+/** The scope an address fragment names (`#grup-ses`, `#tum`, `#yeniden-baslatma`); the first group otherwise. */
+export function scopeOf(hash: string, groups: ReadonlyArray<SettingGroup>): SettingsScope {
+  const anchor = hash.replace(/^#/, "");
+  if (anchor === ALL_ANCHOR) return { kind: "all" };
+  if (anchor === RESTART_ANCHOR) return { kind: "restart" };
+  const found = groups.find((g) => groupAnchor(g.page) === anchor);
+  if (found) return { kind: "group", page: found.page };
+  return groups[0] ? { kind: "group", page: groups[0].page } : { kind: "all" };
+}
+
+export const scopeAnchor = (scope: SettingsScope) => (scope.kind === "all" ? ALL_ANCHOR : scope.kind === "restart" ? RESTART_ANCHOR : groupAnchor(scope.page));
+
+const foldText = (text: string) =>
+  text
+    .toLocaleLowerCase("tr-TR")
+    .normalize("NFD")
+    .replace(/\p{M}+/gu, "")
+    .replace(/ı/g, "i");
+
+export type Visibility = { items: ReadonlySet<string>; groups: ReadonlySet<string> };
+
+/**
+ * Which settings and groups are shown. A search looks in every group (name, help text, key and group name,
+ * in the chosen language), whatever group is open; "changed only" keeps the settings off their default.
+ */
+export function visibleSettings(doc: SettingsDoc, scope: SettingsScope, query: string, onlyChanged: boolean, lang: Lang): Visibility {
+  const words = foldText(query).split(/\s+/).filter(Boolean);
+  const items = new Set<string>();
+  const groups = new Set<string>();
+  for (const item of doc.items) {
+    if (onlyChanged && !doc.changed.includes(item.key)) continue;
+    if (words.length) {
+      const hay = foldText([settingLabel(lang, item.key), settingHelp(lang, item.key), item.key, translateOr(lang, `page.${item.page}`, pageTail(item.page))].join(" "));
+      if (!words.every((w) => hay.includes(w))) continue;
+    } else if (scope.kind === "group" && item.page !== scope.page) continue;
+    if (scope.kind === "restart" && isLive(item.takes_effect)) continue;
+    items.add(item.key);
+    groups.add(item.page);
+  }
+  return { items, groups };
+}

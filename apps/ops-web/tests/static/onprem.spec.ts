@@ -58,6 +58,8 @@ async function signIn(page: Page, username = OPERATOR, password = PASSWORD, code
 }
 
 test("sign-in, one-time code, a settings change and sign-out", async ({ page, context }) => {
+  // Three axe passes and the settings sub-navigation: more than the default minute on a busy runner.
+  test.setTimeout(150_000);
   await page.goto(`${server.origin}/`);
   // No session: the shell sends the browser to the sign-in page and shows nothing of the panel.
   await expect(page).toHaveURL(`${server.origin}/giris/?neden=sure`);
@@ -75,6 +77,10 @@ test("sign-in, one-time code, a settings change and sign-out", async ({ page, co
   await page.getByLabel("6 haneli kod").fill(totp(secret));
   await page.getByRole("button", { name: "Giriş yap" }).click();
 
+  // The panel opens on its dashboard (İzleme › Gösterge paneli); Sistem › Ayarlar is one click away.
+  await expect(page).toHaveURL(`${server.origin}/izleme/`);
+  await expect(page.getByRole("heading", { level: 1, name: "Gösterge paneli" })).toBeVisible();
+  await page.getByRole("link", { name: "Ayarlar" }).click();
   await expect(page).toHaveURL(`${server.origin}/ayarlar/`);
   await expect(page.getByRole("heading", { level: 1, name: "Ayarlar" })).toBeVisible();
   await expect(page.locator(".ops-logout__name")).toHaveText(OPERATOR);
@@ -86,6 +92,29 @@ test("sign-in, one-time code, a settings change and sign-out", async ({ page, co
   const stored = await page.evaluate(() => JSON.stringify([Object.entries(window.localStorage), Object.entries(window.sessionStorage), document.cookie]));
   expect(stored).not.toContain(cookie!.value);
   expect(stored).not.toMatch(/[0-9a-f]{64}/);
+
+  // One group at a time from the left sub-navigation; the first group opens. Settings that apply at a restart
+  // are set apart under their own heading.
+  const groups = page.getByRole("navigation", { name: "Ayar grupları" });
+  await expect(groups.getByRole("link", { name: /^Erişim/ })).toHaveAttribute("aria-current", "true");
+  await expect(page.getByRole("heading", { level: 2, name: "Erişim", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: "Model", exact: true })).toBeHidden();
+  await expect(page.getByRole("heading", { level: 3, name: "Yeniden başlatmada uygulananlar" }).first()).toBeVisible();
+  // A search looks in every group; "changed only" keeps the settings off their default.
+  await page.getByRole("searchbox", { name: "Ayarlarda ara" }).fill("konuşma hızı");
+  await expect(page.locator('form[data-key="voice.rate_default"]')).toBeVisible();
+  await expect(page.locator('form[data-key="access.booth_port"]')).toBeHidden();
+  await page.getByRole("searchbox", { name: "Ayarlarda ara" }).fill("");
+  await page.getByLabel("Yalnızca değiştirilenleri göster").check();
+  await expect(page.getByText("Bu aramaya ya da süzgece uyan ayar yok.")).toBeVisible();
+  await page.getByLabel("Yalnızca değiştirilenleri göster").uncheck();
+  await groups.getByRole("link", { name: /^Yeniden başlatma gerektirenler/ }).click();
+  await expect(page).toHaveURL(/#yeniden-baslatma$/);
+  await expect(page.locator('form[data-key="access.booth_port"]')).toBeVisible();
+  await expect(page.locator('form[data-key="voice.rate_default"]')).toBeHidden();
+  await axe(page);
+  await groups.getByRole("link", { name: /^Tüm ayarlar/ }).click();
+  await expect(page).toHaveURL(/#tum$/);
 
   // Every group of the registry is on the page, each field with its bounds and when it applies.
   for (const group of ["Model", "Ses", "Sunucu ve ekip arkadaşı", "Maskot ve ses efektleri", "Özellikler"]) {
@@ -102,12 +131,13 @@ test("sign-in, one-time code, a settings change and sign-out", async ({ page, co
   await shot(page, "04-settings", false);
   if (SHOTS) {
     // The way a reader gets there: the group link, then down to the welcome lines (the top bar must not cover them).
-    await page.getByRole("link", { name: "Sunucu ve ekip arkadaşı" }).click();
+    await groups.getByRole("link", { name: /^Sunucu ve ekip arkadaşı/ }).click();
     await page.locator('form[data-key="host.intro_lines"]').evaluate((el) => el.scrollIntoView({ block: "start" }));
     const bar = await page.locator(".ops-topbar").boundingBox();
     const first = await page.locator('form[data-key="host.intro_lines"]').boundingBox();
     expect(first!.y).toBeGreaterThanOrEqual(bar!.y + bar!.height);
     await shot(page, "04b-settings-host-and-colleague", false);
+    await groups.getByRole("link", { name: /^Tüm ayarlar/ }).click();
     await page.evaluate(() => window.scrollTo(0, 0));
   }
 
@@ -141,6 +171,8 @@ test("sign-in, one-time code, a settings change and sign-out", async ({ page, co
   await expect(mode.getByRole("status")).toHaveText("Ekip arkadaşı görünümü kaydedildi.");
   expect(server.settings().values["colleague.mode"]).toBe("off");
 
+  // The account menu in the sidebar's footer signs out (owner decision 150).
+  await page.getByRole("button", { name: new RegExp(OPERATOR) }).click();
   await page.getByRole("button", { name: "Çıkış" }).click();
   await expect(page).toHaveURL(`${server.origin}/giris/?neden=cikis`);
   await expect(page.getByRole("status")).toHaveText("Çıkış yaptınız.");
@@ -173,7 +205,7 @@ test("sign-in by keyboard alone: the fields in order, a pasted code in the six b
   await expect(page.locator(".ops-otp__cell.is-filled")).toHaveCount(6);
   await axe(page);
   await page.keyboard.press("Enter");
-  await expect(page).toHaveURL(`${server.origin}/ayarlar/`);
+  await expect(page).toHaveURL(`${server.origin}/izleme/`);
 });
 
 test("a wrong password, a wrong code and an unknown account get the same answer", async ({ page }) => {
@@ -234,7 +266,7 @@ test("first sign-in: one-time password, authenticator setup, own password", asyn
   await page.getByLabel("Yeni şifre (tekrar)").fill(NEW_PASSWORD);
   await page.getByLabel("6 haneli kod").fill(totp(key));
   await page.getByRole("button", { name: "Kaydet ve paneli aç" }).click();
-  await expect(page).toHaveURL(`${server.origin}/ayarlar/`);
+  await expect(page).toHaveURL(`${server.origin}/izleme/`);
   await expect(page.locator(".ops-logout__name")).toHaveText("yonetici-b");
   expect(await violations(page)).toEqual([]);
 });
@@ -279,7 +311,7 @@ test("accounts: add one, hand over the one-time password, close and reopen", asy
   await page.getByRole("button", { name: "Evet, uygula" }).click();
   await expect(page.getByRole("status")).toHaveText("denetci-a hesabı kapatıldı.");
   await expect(page.getByRole("row", { name: /denetci-a/ })).toContainText("Kapalı");
-  await page.getByRole("button", { name: "Aç: denetci-a" }).click();
+  await page.getByRole("button", { name: "Aç: denetci-a", exact: true }).click();
   await expect(page.getByRole("status")).toContainText("denetci-a hesabı açıldı");
   // Nobody closes their own account from the list.
   await expect(page.getByRole("button", { name: "Kapat: yonetici-a" })).toHaveCount(0);
@@ -297,8 +329,11 @@ test("an auditor sees what the role covers, read-only, in the chosen language", 
   await page.getByLabel("6-digit code").fill(totp(auditor.secret!));
   await page.getByRole("button", { name: "Sign in" }).click();
 
+  await expect(page.getByRole("heading", { level: 1, name: "Gösterge paneli" })).toBeVisible();
+  await page.getByRole("link", { name: "Settings" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Settings" })).toBeVisible();
   await expect(page.getByRole("note").filter({ hasText: "cannot change settings" })).toBeVisible();
+  await page.getByRole("navigation", { name: "Setting groups" }).getByRole("link", { name: /^All settings/ }).click();
   await expect(page.locator('form[data-key="voice.rate_default"]').getByRole("spinbutton")).toBeDisabled();
   await expect(page.getByRole("button", { name: /^Save/ })).toHaveCount(0);
   await axe(page);
@@ -309,6 +344,7 @@ test("an auditor sees what the role covers, read-only, in the chosen language", 
   await expect(page.getByRole("columnheader", { name: "Actions" })).toHaveCount(0);
 
   // A role outside account management does not get the link, and the address alone opens nothing.
+  await page.getByRole("button", { name: /^denetci-b/ }).click(); // the account menu (the table row opens with "Open details: …")
   await page.getByRole("button", { name: "Sign out" }).click();
   const author = server.addAccount("icerik-a", ["content_author"], { password: PASSWORD });
   await page.getByLabel("Username").fill("icerik-a");
@@ -327,9 +363,9 @@ test("an auditor sees what the role covers, read-only, in the chosen language", 
 test("the console's cloud screens are not reachable on the pod", async ({ page }) => {
   await page.goto(`${server.origin}/giris/`);
   await signIn(page);
-  await expect(page).toHaveURL(`${server.origin}/ayarlar/`);
+  await expect(page).toHaveURL(`${server.origin}/izleme/`);
   await page.goto(`${server.origin}/kapasite/`);
-  await expect(page).toHaveURL(`${server.origin}/ayarlar/`);
+  await expect(page).toHaveURL(`${server.origin}/izleme/`);
   expect(server.calls.every((c) => c.path.startsWith("/admin/v1/"))).toBe(true);
 });
 
@@ -351,12 +387,17 @@ test("records: a records viewer checks what was written, opens one row and sees 
 
   // A filter is the page address; the list asks the API with it.
   await page.getByLabel("Kırmızı").selectOption("true");
-  await page.getByRole("button", { name: "Süz" }).click();
+  await page.getByRole("button", { name: "Süz", exact: true }).click();
   await expect(page).toHaveURL(/\/kayitlar\/\?.*red=true/);
   await expect(table.getByRole("row")).toHaveCount(2);
   expect(server.calls.some((c) => c.method === "GET" && c.path === "/admin/v1/previsit")).toBe(true);
 
-  await table.getByRole("link", { name: "Kaydı aç: 0b7e4a51" }).click();
+  // The row opens a side drawer with its fields; the whole row is one press further.
+  await table.getByRole("button", { name: "Ayrıntıyı aç: 0b7e4a51" }).click();
+  const drawer = page.getByRole("dialog", { name: "Kayıt 0b7e4a51" });
+  await expect(drawer).toContainText("Kardiyoloji");
+  await axe(page);
+  await drawer.getByRole("link", { name: "Kaydı aç: 0b7e4a51" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Kayıt 0b7e4a51" })).toBeVisible();
   await expect(page.getByLabel("Form JSON (son revizyon)")).toContainText('"rf_chest_pain"');
   await axe(page);

@@ -14,10 +14,9 @@
   box-shadow: none;
   border-radius: 50%;
 }
-@media (max-width: 1359px) {
-  .ops-brand__mark:has(> .ob-mark) {
-    display: inline-grid;
-  }
+/* The shell's rail (src/layout/breakpoints.ts, 768–1279 px) hides the words: the orb stands in. */
+.onp-app[data-shell="rail"] .ops-brand__mark:has(> .ob-mark) {
+  display: inline-grid;
 }
 .ops-brand__name > .ob-wm {
   display: flex;

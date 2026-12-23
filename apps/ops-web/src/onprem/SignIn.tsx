@@ -187,7 +187,7 @@ export function SignIn({ info, navigate = (href) => window.location.assign(href)
   const stepNo = step === "code" ? 2 : 1;
 
   return (
-    <main className="ops-login ambient onp-signin" id="icerik-ana" aria-busy={step === "checking" || busy}>
+    <main className="ops-login onp-signin" id="icerik-ana" aria-busy={step === "checking" || busy}>
       <Card variant="focal" padding="lg" className={step === "enrol" ? "ops-login__card onp-signin__card onp-signin__card--wide" : "ops-login__card onp-signin__card"}>
         <OrbHalo className="ops-login__halo" />
         <div className="onp-signin__top">
