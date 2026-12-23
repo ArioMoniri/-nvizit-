@@ -136,3 +136,63 @@ test("the speech-rate sheet names the speed once: the stepper shows the speed, n
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/rate-sheet-portrait.png` });
   await page.context().close();
 });
+
+/**
+ * The notepad turn and its sharp still (owner, desktop Safari): no rectangle where the frame is contained in the
+ * screen, and her arms or jacket, cut by the frame, fade out instead of ending in a line. Across every edge of
+ * the still that lies on the screen, the largest step between neighbouring pixels stays small (a cut through
+ * her jacket was a step of about 190).
+ */
+for (const [name, size] of [...SIZES, ["wide-desktop", { width: 1600, height: 1200 }] as const, ["tall-desktop", { width: 1000, height: 1200 }] as const]) {
+  test(`the notepad's frame melts into the page, no edge, ${name}`, async ({ browser }) => {
+    const page = await open(browser, size);
+    await page.locator(".sg-bar button").click();
+    await expect(page.locator(".sg-turnpad__still[data-on]")).toBeVisible({ timeout: 15_000 });
+    await page.waitForTimeout(500);
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/notepad-${name}.png` });
+    const still = (await page.locator(".sg-turnpad__still").boundingBox())!;
+    const view = page.viewportSize()!;
+    // the written page lies over the still's middle: measured on the frame alone
+    await addRule(page, ".sg-turnpad .sg-note, .sg-turnpad button, .sg-note-x { visibility: hidden !important; }");
+    await page.waitForTimeout(200);
+    const png = (await page.screenshot()).toString("base64");
+    const blank = await page.context().newPage();
+    const steps = await blank.evaluate(
+      async ({ png, b, view }) => {
+        const img = new Image();
+        img.src = `data:image/png;base64,${png}`;
+        await img.decode();
+        const c = document.createElement("canvas");
+        c.width = img.width;
+        c.height = img.height;
+        const g = c.getContext("2d")!;
+        g.drawImage(img, 0, 0);
+        const lum = (x: number, y: number) => {
+          const d = g.getImageData(Math.round(x), Math.round(y), 1, 1).data;
+          return 0.2126 * d[0]! + 0.7152 * d[1]! + 0.0722 * d[2]!;
+        };
+        const worst = (pts: [number, number][]) => {
+          let w = 0;
+          for (let i = 1; i < pts.length; i += 1) w = Math.max(w, Math.abs(lum(...pts[i]!) - lum(...pts[i - 1]!)));
+          return w;
+        };
+        const out: Record<string, number> = {};
+        const band = 40;
+        const inX = (x: number) => x > band && x < view.width - band;
+        const inY = (y: number) => y > band && y < view.height - band;
+        const ys = [0.3, 0.45, 0.6, 0.75].map((f) => b.y + b.height * f).filter((y) => y > 1 && y < view.height - 1);
+        const xs = [0.15, 0.25, 0.75, 0.85].map((f) => b.x + b.width * f).filter((x) => x > 1 && x < view.width - 1);
+        const line = (from: number, to: number, at: (t: number) => [number, number]) => Array.from({ length: Math.floor(to - from) }, (_, i) => at(from + i));
+        if (inX(b.x)) out.left = Math.max(0, ...ys.map((y) => worst(line(b.x - band, b.x + b.width * 0.06, (x) => [x, y]))));
+        if (inX(b.x + b.width)) out.right = Math.max(0, ...ys.map((y) => worst(line(b.x + b.width * 0.94, b.x + b.width + band, (x) => [x, y]))));
+        if (inY(b.y)) out.top = Math.max(0, ...xs.map((x) => worst(line(b.y - band, b.y + b.height * 0.06, (y) => [x, y]))));
+        if (inY(b.y + b.height)) out.bottom = Math.max(0, ...xs.map((x) => worst(line(b.y + b.height * 0.94, b.y + b.height + band, (y) => [x, y]))));
+        return out;
+      },
+      { png, b: still, view },
+    );
+    await blank.close();
+    for (const [k, v] of Object.entries(steps)) expect(v, `${k} edge of the notepad still`).toBeLessThanOrEqual(8);
+    await page.context().close();
+  });
+}
