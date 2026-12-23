@@ -8791,6 +8791,11 @@ def _foreign_negation(item: ItemTerms, text: str, got: Understanding, lexicon: A
     if not negs or any(toks[k] in _ENGLISH_NO or not toks[k].isascii() for k in negs):
         return got
 
+    if _medicine_not_taken_of_another(item, toks, negs):
+        # MED-DIRECTOR sweep: "ağrı kesici almadım", "nefes açıcı kullanmıyorum", "kalp ilacı kullanmıyorum":
+        # a medicine of something else not taken is no answer about the item, never its "no"
+        return Understanding(abstain="symptom_negation")
+
     def object_of(k: int) -> str | None:
         for w in reversed(toks[:k]):
             if w not in _GLUE and w not in _FILLERS and w not in ("hic", "hicbir"):
@@ -9152,3 +9157,31 @@ def _no_but_item(item: ItemTerms, text: str, got: Understanding) -> Understandin
         # a "yes" read beside the leading "hayır": the patient confirms it (never a confident one)
         return replace(got, candidates=tuple(replace(u, confidence="needs_check") for u in got.candidates))
     return Understanding(candidates=(Understood("yes", text.strip(), "needs_check"),))
+
+
+_TAKE_USE_NOT = re.compile(r"^(?:al|ic|kullan)m(?:[ae]d[iu]\w*|[ae]m[iu]s\w*|[iu]yo\w*|[ae]z\w*)$")
+#: The head of a medicine's name: "… ilacı", "… hapı", "… kesici", "… açıcı", "… düşürücü", "… sulandırıcı".
+_MEDICINE_HEAD = re.compile(
+    r"^(?:ilac\w*|hap\w*|\w+(?:ic|uc)[iu](?:si|lar\w*|ler\w*|yi|yu)?|damla\w*|surup\w*)$"
+)
+
+
+def _medicine_not_taken_of_another(item: ItemTerms, toks: Sequence[str], negs: set[int]) -> bool:
+    """MED-DIRECTOR (kit 3f, off-topic negations): «<X> ilacı / kesici / açıcı + almadım / kullanmıyorum»: a
+    medicine named by another word (its qualifier) not taken. To a medicine question it answers only when the
+    qualifier is the item's own ("kan sulandırıcı kullanmıyorum" to on_blood_thinner stays a no)."""
+    if _list_gate(item):
+        return False  # the list questions read medicine names through the lexicon (#457)
+    if not any(_TAKE_USE_NOT.match(toks[k]) for k in negs) or any(toks[k] in _NO_WORDS for k in negs):
+        return False
+    content = [w for k, w in enumerate(toks) if k not in negs and _content_word(w)]
+    for j in range(len(content) - 1):
+        qual, head = content[j], content[j + 1]
+        if not _MEDICINE_HEAD.match(head):
+            continue
+        labels = [t for label in item.labels[:1] for t in tokens(label)]
+        own = any(qual == t or (len(t) >= 4 and qual[:4] == t[:4]) for t in labels)
+        if item.item_id in _MEDICINE_QUESTION_ITEMS:
+            return not own
+        return True
+    return False
