@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { expectNoAxeViolations } from "./helpers";
 import { dock, open, relay, verdict, voiceWav } from "./hearingKit";
 
-/** Hearing (stage view, `hearing.prompts` on), a good voice: no hint, no line, the words wait in the field as usual. */
+/** Hearing (stage view, `hearing.prompts` at its signed default, on), a good voice: no hint, no line, the words wait in the field as usual. */
 test.use({
   launchOptions: { args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", `--use-file-for-fake-audio-capture=${voiceWav("good", 0.3)}`] },
   permissions: ["microphone"],

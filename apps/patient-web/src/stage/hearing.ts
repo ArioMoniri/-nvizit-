@@ -2,8 +2,8 @@ import type { Distance } from "@/lib/vad";
 
 /**
  * Which of her hearing lines fits a verdict on one utterance (the server's `hearing` event, or the
- * booth's own reading when the relay heard nothing). The lines are drafts pending the owner's sign-off
- * (`hearing.prompts`); their keys are phrase ids, so a signed text the api serves replaces the draft.
+ * booth's own reading when the relay heard nothing). The lines are signed (owner decision 162; `hearing.prompts`)
+ * and are phrase ids of content/phrases, so the api serves the same signed text.
  */
 export type HearingKey = "hearing_far" | "hearing_close" | "hearing_noisy" | "hearing_unclear";
 
