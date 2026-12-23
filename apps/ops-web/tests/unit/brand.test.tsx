@@ -65,8 +65,10 @@ describe("English labels are English", () => {
     );
     // A layout effect: already set when render returns (an effect would leave one frame under lang="tr").
     expect(document.documentElement.lang).toBe("en");
-    const src = readFileSync(resolve(APP, "src/onprem/session.tsx"), "utf8");
-    expect(src).toMatch(/className="ops-sidebar__heading" aria-hidden="true" lang=\{lang\}/);
+    // The side menu's group labels are sentence case (on-site spec B): no uppercase transform anywhere.
+    const css = readFileSync(resolve(APP, "src/app/redesign2.css"), "utf8");
+    expect(css).toMatch(/\.onp-nav__heading \{[^}]*text-transform: none/);
+    expect(readFileSync(resolve(APP, "src/onprem/PanelNav.tsx"), "utf8")).toMatch(/className="onp-nav__heading"/);
   });
 });
 

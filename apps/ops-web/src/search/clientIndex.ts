@@ -7,6 +7,7 @@
 import { PANEL_PAGES, ACCOUNT_MANAGERS, RECORD_VIEWERS, SETTINGS_WRITERS, hasRole } from "@/onprem/nav";
 import { translate, type Lang } from "@/onprem/i18n";
 import { SETTING_TEXT_EN, SETTING_TEXT_TR } from "@/onprem/settingTexts";
+import { sectionOfKey } from "@/onprem/settingsModel";
 import { ENDPOINT_TR, PROBE_TARGETS } from "@/screens/onprem/Connections";
 import { fold, words } from "./fold";
 import type { SourceId } from "./searchSources";
@@ -29,7 +30,6 @@ export type SearchResult = {
 type Entry = SearchResult & { roles: ReadonlyArray<string>; haystack: string; head: string };
 
 const OPERATOR = ["platform_operator"];
-const MEDIA = ["platform_operator", "content_author"];
 
 const settingKeys = (): string[] =>
   Object.keys(SETTING_TEXT_TR)
@@ -71,7 +71,11 @@ function buildEntries(lang: Lang, now: Date): Entry[] {
     const [label, help] = lang === "en" ? [text(en, `setting.${key}`), text(en, `setting.${key}.help`)] : [text(trT, `setting.${key}`), text(trT, `setting.${key}.help`)];
     const otherLabel = lang === "en" ? text(trT, `setting.${key}`) : text(en, `setting.${key}`);
     const otherHelp = lang === "en" ? text(trT, `setting.${key}.help`) : text(en, `setting.${key}.help`);
-    add({ source: "setting", ref: key, title: label || key, detail: key, href: `/ayarlar/?hl=${encodeURIComponent(`setting:${key}`)}`, roles: [] }, [help, otherLabel, otherHelp]);
+    // "Ayarlar › Randevu servisi": the section it opens at (on-site spec B: "randevu süre" finds its field).
+    const section = sectionOfKey(key);
+    const where = section ? `${translate(lang, "nav.settings")} › ${translate(lang, section.title)}` : key;
+    const otherWhere = section ? translate(other, section.title) : "";
+    add({ source: "setting", ref: key, title: label || key, detail: where, href: `/ayarlar/?hl=${encodeURIComponent(`setting:${key}`)}`, roles: [] }, [key, help, otherLabel, otherHelp, otherWhere]);
   }
 
   for (const [id, label] of Object.entries(ENDPOINT_TR)) {
@@ -84,7 +88,6 @@ function buildEntries(lang: Lang, now: Date): Entry[] {
   }
   const today = localDay(now);
   const actions: Array<[string, string, string, string, ReadonlyArray<string>, string[]]> = [
-    ["complete-media", lang === "en" ? "Complete the rest (missing videos)" : "Kalanları tamamla (eksik videolar)", lang === "en" ? "Paid: shows the cost first" : "Ücretli: önce tutarı gösterir", "/sorular/?hl=action%3Acomplete-media", MEDIA, ["Kalanları tamamla", "Complete the rest", "video", "lip-sync"]],
     ["add-account", lang === "en" ? "Add an account" : "Hesap ekle", translate(lang, "nav.accounts"), "/hesaplar/?hl=action%3Aadd-account", ACCOUNT_MANAGERS, ["Hesap ekle", "Add account"]],
     ["records-today", lang === "en" ? "Today's records" : "Bugünün kayıtları", today, `/kayitlar/?from=${today}&to=${today}`, RECORD_VIEWERS, ["Bugünün kayıtları", "Today's records", "bugun"]],
     ["red-traces", lang === "en" ? "Red traces" : "Kırmızı izler", translate(lang, "nav.traces"), "/izler/?red=true", OPERATOR, ["Kırmızı izler", "Red traces"]],

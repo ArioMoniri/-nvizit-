@@ -1,11 +1,7 @@
-import type { Metadata } from "next";
-import { notFound } from "next/navigation";
-import { KeysScreen } from "@/screens/onprem/Keys";
-
-export const metadata: Metadata = { title: "Anahtarlar" };
-
-/** A page of the on-prem admin panel. The cloud console has no `/admin/v1`, so the server build answers 404. */
+/**
+ * An old address of the admin panel, kept so a bookmark still works: the shell sends it on to where the page
+ * lives now (onprem/nav.ts MOVED). Nothing is drawn here.
+ */
 export default function Page() {
-  if (process.env.ONVIZIT_STATIC_EXPORT !== "1") notFound();
-  return <KeysScreen />;
+  return null;
 }

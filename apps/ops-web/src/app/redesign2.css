@@ -1,0 +1,215 @@
+/*
+ * The whole-panel redesign (on-site spec 7983156093, owner decision 150 tokens): the grouped side menu with its
+ * search and live counts, the user menu at the top right, the home page (Genel bakış), the page that is not
+ * there, the shared filter bar of the Görüşmeler group, the settings page's section layout and save bar, the
+ * merged Sorular page and visible focus everywhere. Loaded after redesign.css and brand.css; every value comes
+ * from ./tokens.css.
+ *
+ * Rules adapted from unslop by Damir Sokolovsky (@heydamir), CC BY 4.0 (https://github.com/heydamir/unslop):
+ * sentence-case group labels, 34 px menu rows, one accent (selection, focus, the primary action), status as a
+ * dot and a word, weights 400–600, no wash, no gradient, a 4 px grid, hairline borders.
+ */
+
+/* ---------- Visible focus on every control ---------- */
+.onp-app :is(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--ops-accent);
+  outline-offset: 2px;
+}
+.onp-app :is(input, select, textarea):focus-visible { outline-offset: 0; }
+
+/* ---------- Side menu ---------- */
+:root { --ops-nav-row: 34px; }
+.onp-nav__search { padding: 4px 0 4px; }
+.onp-nav__search .gs-trigger { width: 100%; min-width: 0; min-height: var(--ops-h-ctl); border-radius: var(--ops-r-ctl); border-color: var(--ops-line-strong); background: var(--ops-card); color: var(--ops-t3); font: 400 13px/20px var(--ops-font); }
+.onp-nav__search .gs-trigger:hover { color: var(--ops-t1); border-color: var(--ops-n-400); }
+.onp-nav__search .gs-kbd { height: 20px; min-width: 28px; font: 500 11px/1 var(--ops-mono); color: var(--ops-t3); background: var(--ops-raised); border-color: var(--ops-line); }
+.onp-nav__group { display: grid; gap: 2px; }
+.onp-nav__heading { margin: 16px 0 4px; padding: 0 8px; font: 500 12px/16px var(--ops-font); letter-spacing: 0; text-transform: none; color: var(--ops-t3); }
+.onp-nav__group:first-of-type .onp-nav__heading { margin-top: 12px; }
+.onp-app .onp-nav__list .ops-sidebar__link { min-height: var(--ops-nav-row); height: var(--ops-nav-row); }
+.onp-nav__count {
+  margin-left: auto;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: var(--ops-r-full);
+  display: inline-grid;
+  place-items: center;
+  font: 500 11px/1 var(--ops-mono);
+  font-variant-numeric: tabular-nums;
+}
+.onp-nav__count--plain { background: var(--ops-raised); color: var(--ops-t2); box-shadow: 0 0 0 1px var(--ops-line); }
+.onp-nav__count--bad { background: var(--ops-bad-ink); color: #FFFFFF; }
+
+/* ---------- Top bar: the user menu at the right ---------- */
+.ops-topbar .onp-account { margin: 0; padding: 0; border: 0; }
+.ops-topbar .onp-account__btn { min-height: var(--ops-h-ctl); padding: 0 8px 0 4px; gap: 8px; display: inline-flex; align-items: center; border: 0; border-radius: var(--ops-r-ctl); background: transparent; color: var(--ops-t1); cursor: pointer; }
+.ops-topbar .onp-account__btn:hover, .ops-topbar .onp-account__btn[aria-expanded="true"] { background: color-mix(in srgb, var(--ops-t1) 5%, transparent); }
+.ops-topbar .onp-account__menu { position: absolute; right: 0; left: auto; top: calc(100% + 6px); bottom: auto; min-width: 240px; }
+.onp-menuitem { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: var(--ops-h-ctl); padding: 0 12px; border: 0; border-radius: var(--ops-r-ctl); background: transparent; color: var(--ops-t1); font: 400 14px/20px var(--ops-font); text-decoration: none; text-align: left; cursor: pointer; }
+.onp-menuitem:hover { background: color-mix(in srgb, var(--ops-t1) 5%, transparent); }
+@media (max-width: 1279px) {
+  .ops-topbar .onp-account__who { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+}
+@media (min-width: 768px) and (max-width: 1279px) {
+  .onp-app .onp-nav__heading { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; margin: 0; }
+  .onp-app .onp-nav__group + .onp-nav__group { border-top: 1px solid var(--ops-line); padding-top: 8px; margin-top: 8px; }
+  .onp-nav__search .gs-trigger { width: 44px; height: 40px; padding: 0; justify-content: center; }
+  .onp-nav__search :is(.gs-trigger__label, .gs-kbd) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .onp-app .ops-sidebar__link { position: relative; }
+  .onp-nav__count { position: absolute; top: 2px; right: 0; min-width: 16px; height: 16px; padding: 0 4px; font-size: 10px; }
+}
+
+/* ---------- Keyboard shortcuts ---------- */
+.onp-shortcuts { width: min(520px, 100%); padding: 8px; border-radius: var(--ops-r-float); display: grid; gap: 8px; }
+.onp-shortcuts__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 8px; }
+.onp-shortcuts__title { margin: 0; font: 600 15px/20px var(--ops-font); }
+.onp-shortcuts__list { margin: 0; padding: 8px 12px; display: grid; gap: 0; max-height: 60vh; overflow-y: auto; }
+.onp-shortcuts__list > div { display: grid; grid-template-columns: 120px 1fr; gap: 12px; align-items: center; min-height: 32px; }
+.onp-shortcuts__list > div + div { box-shadow: inset 0 1px 0 var(--ops-line); }
+.onp-shortcuts__list dt { display: flex; gap: 4px; }
+.onp-shortcuts__list dd { margin: 0; font: var(--ops-t-cell); color: var(--ops-t2); }
+
+/* ---------- Genel bakış ---------- */
+.onp-home { display: grid; gap: 16px; }
+.onp-home__health { padding: 16px 20px; display: grid; gap: 8px; }
+.onp-home__health .ops-cardhead__title a, .onp-home__card .ops-cardhead__title a { color: inherit; text-decoration: none; }
+.onp-home__health .ops-cardhead__title a:hover, .onp-home__card .ops-cardhead__title a:hover { text-decoration: underline; }
+.onp-home__list, .onp-home__outages { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font: var(--ops-t-cell); }
+.onp-home__stats { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.onp-home__tile { color: inherit; text-decoration: none; border-radius: var(--ops-r-card); }
+.onp-home__tile:hover { background: var(--ops-n-25); }
+.ops-stat__label { font: 400 13px/20px var(--ops-font); color: var(--ops-t2); }
+.ops-stat__value { font: var(--ops-t-figure); font-variant-numeric: tabular-nums; color: var(--ops-t1); }
+.ops-stat__note { display: inline-flex; align-items: center; gap: 4px; font: var(--ops-t-small); color: var(--ops-t3); }
+.onp-home__red { color: var(--ops-bad-ink); }
+.onp-home__row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.onp-home__card { padding: 16px 20px; display: grid; gap: 8px; align-content: start; }
+.onp-home__card p { margin: 0; }
+@media (max-width: 1279px) {
+  .onp-home__stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .onp-home__stats .ops-stat:nth-child(4) { box-shadow: inset 0 1px 0 var(--ops-line); }
+  .onp-home__stats .ops-stat:nth-child(5) { box-shadow: inset 1px 0 0 var(--ops-line), inset 0 1px 0 var(--ops-line); }
+}
+@media (max-width: 767px) {
+  .onp-home__stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .onp-home__stats .ops-stat:nth-child(n) { box-shadow: inset 0 1px 0 var(--ops-line); }
+  .onp-home__stats .ops-stat:nth-child(even) { box-shadow: inset 1px 0 0 var(--ops-line), inset 0 1px 0 var(--ops-line); }
+  .onp-home__stats .ops-stat:nth-child(-n + 2) { box-shadow: none; }
+  .onp-home__stats .ops-stat:nth-child(2) { box-shadow: inset 1px 0 0 var(--ops-line); }
+  .onp-home__row { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* ---------- The page that is not there ---------- */
+.onp-notfound { display: grid; place-content: center; gap: 12px; min-height: 100vh; padding: 24px; text-align: center; }
+.onp-notfound h1 { margin: 0; font: 500 24px/32px var(--ops-font); }
+.onp-notfound p { margin: 0; color: var(--ops-t2); }
+
+/* ---------- Ayarlar: sub-navigation, two-column rows, chips, the save bar ---------- */
+.onp-settings2 { display: grid; grid-template-columns: 232px minmax(0, 1fr); gap: 24px; align-items: start; padding-bottom: 72px; }
+.onp-subnav2 { position: sticky; top: calc(var(--ops-topbar-h) + 16px); display: grid; gap: 4px; }
+.onp-subnav2__heading { margin: 12px 0 4px; padding: 0 8px; font: 500 12px/16px var(--ops-font); color: var(--ops-t3); }
+.onp-subnav2__group:first-child .onp-subnav2__heading { margin-top: 0; }
+.onp-subnav2 ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.onp-subnav2__link { display: flex; align-items: center; gap: 8px; min-height: var(--ops-nav-row); padding: 0 8px; border-radius: var(--ops-r-ctl); color: var(--ops-t2); font: 400 14px/20px var(--ops-font); text-decoration: none; }
+.onp-subnav2__link:hover { background: color-mix(in srgb, var(--ops-t1) 5%, transparent); color: var(--ops-t1); }
+.onp-subnav2__link[aria-current="true"] { background: var(--ops-card); color: var(--ops-t1); font-weight: 500; box-shadow: var(--ops-elev-1); }
+.onp-subnav2__n { margin-left: auto; font: 400 12px/16px var(--ops-font); color: var(--ops-t3); white-space: nowrap; }
+.onp-subnav2__dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ops-accent); flex: none; }
+.onp-settings2__main { display: grid; gap: 16px; min-width: 0; }
+.onp-settings2__tools { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.onp-settings2__search { flex: 1 1 280px; max-width: 420px; }
+.onp-settings2__section { padding: 0; overflow: hidden; }
+.onp-settings2__section > .ops-cardhead { padding: 16px 20px 12px; }
+.onp-settings2__section h2:focus { outline: none; }
+.onp-settings2__section h2:focus-visible { outline: 2px solid var(--ops-accent); outline-offset: 2px; }
+.onp-settings2__empty { padding: 0 20px 16px; margin: 0; }
+.onp-rows { display: grid; }
+.onp-row2 { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 8px 24px; padding: 16px 20px; box-shadow: inset 0 1px 0 var(--ops-line); }
+.onp-row2.is-edited { box-shadow: inset 0 1px 0 var(--ops-line), inset 2px 0 0 var(--ops-accent); }
+.onp-row2__name { display: grid; align-content: start; gap: 2px; min-width: 0; }
+.onp-row2__label { font: 500 14px/20px var(--ops-font); color: var(--ops-t1); }
+.onp-row2__where { font: 400 12px/16px var(--ops-font); color: var(--ops-t3); }
+.onp-row2__help { margin: 0; font: 400 13px/20px var(--ops-font); color: var(--ops-t2); }
+.onp-row2__chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.onp-chip2 { display: inline-flex; align-items: center; min-height: 20px; padding: 0 6px; border-radius: var(--ops-r-chip); background: var(--ops-raised); color: var(--ops-t2); font: 400 12px/16px var(--ops-font); }
+.onp-chip2--on { background: var(--ops-accent-wash); color: var(--ops-accent-ink); }
+.onp-row2__value { display: grid; align-content: start; gap: 4px; min-width: 0; }
+.onp-row2__value :is(input, select, textarea).ov-input { width: 100%; min-height: var(--ops-h-ctl); }
+.onp-row2__value textarea.ov-input { font-family: var(--ops-mono); font-size: 12px; line-height: 18px; }
+.onp-row2__limit { margin: 0; font: 400 12px/16px var(--ops-font); color: var(--ops-t3); }
+.onp-row2__problem { margin: 0; }
+.onp-row2__foot { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; }
+.onp-tech summary { display: inline-flex; align-items: center; min-height: 24px; cursor: pointer; color: var(--ops-t3); font: 400 12px/16px var(--ops-font); }
+.onp-tech summary:hover { color: var(--ops-t1); }
+.onp-tech[open] summary { color: var(--ops-t1); }
+.onp-tech__list { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 2px 12px; margin: 4px 0 0; font: 400 12px/18px var(--ops-font); color: var(--ops-t2); }
+.onp-tech__list dt { color: var(--ops-t3); }
+.onp-tech__list dd { margin: 0; overflow-wrap: anywhere; }
+.onp-tech__more { margin: 4px 0 0; font: 400 12px/18px var(--ops-font); color: var(--ops-t2); }
+.onp-secrets2 { display: grid; box-shadow: inset 0 1px 0 var(--ops-line-strong); }
+.onp-secrets2__title { margin: 0; padding: 16px 20px 0; font: 600 14px/20px var(--ops-font); }
+.onp-secrets2__note { margin: 0; padding: 4px 20px 12px; font: 400 12px/16px var(--ops-font); }
+.onp-savebar {
+  position: fixed;
+  z-index: 35;
+  left: calc(var(--ops-sidebar-w) + 32px);
+  right: 32px;
+  bottom: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  min-height: 48px;
+  padding: 8px 8px 8px 16px;
+  border-radius: var(--ops-r-float);
+  background: var(--ops-glass-fill);
+  -webkit-backdrop-filter: var(--ops-glass-filter);
+  backdrop-filter: var(--ops-glass-filter);
+  box-shadow: var(--ops-glass-highlight), var(--ops-elev-3);
+}
+.onp-savebar.is-done { justify-content: flex-start; }
+.onp-savebar__text { margin: 0; font: 500 14px/20px var(--ops-font); color: var(--ops-t1); }
+.onp-savebar__bad { color: var(--ops-bad-ink); font-weight: 400; }
+.onp-savebar__actions { display: flex; gap: 8px; }
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .onp-savebar { background: var(--ops-card); -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: 0 0 0 1px var(--ops-line-strong), var(--ops-elev-3); }
+}
+@media (min-width: 768px) and (max-width: 1279px) {
+  .onp-savebar { left: calc(var(--ops-rail-w, 72px) + 24px); right: 24px; }
+}
+@media (max-width: 1023px) {
+  .onp-settings2 { grid-template-columns: minmax(0, 1fr); }
+  .onp-subnav2 { position: static; display: flex; flex-wrap: wrap; gap: 4px 16px; }
+  .onp-subnav2__group { min-width: 0; }
+}
+@media (max-width: 767px) {
+  .onp-row2 { grid-template-columns: minmax(0, 1fr); }
+  .onp-savebar { left: 8px; right: 8px; bottom: 8px; }
+  .onp-subnav2 { display: grid; }
+}
+
+/* ---------- The Görüşmeler filter bar ---------- */
+.onp-vfilter { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; padding: 12px 16px; border-radius: var(--ops-r-card); background: var(--ops-card); box-shadow: var(--ops-elev-1); }
+.onp-vfilter__field { display: grid; gap: 4px; min-width: 0; }
+.onp-vfilter__field > span { font: 400 12px/16px var(--ops-font); color: var(--ops-t2); }
+.onp-vfilter__field :is(select, input).ov-input { min-height: var(--ops-h-ctl); min-width: 140px; }
+.onp-vfilter__flags { display: flex; flex-wrap: wrap; gap: 8px 16px; border: 0; margin: 0; padding: 0; align-self: center; }
+.onp-vfilter__go { align-self: flex-end; }
+.onp-vfilter__note { flex-basis: 100%; margin: 0; font: 400 12px/16px var(--ops-font); color: var(--ops-t3); }
+@media (max-width: 767px) {
+  .onp-vfilter__field { flex: 1 1 140px; }
+  .onp-vfilter__field :is(select, input).ov-input { width: 100%; min-width: 0; }
+}
+
+/* ---------- Sorular: the tabs of the merged page ---------- */
+.onp-qtabs { margin-top: 8px; }
+.onp-qtabs .ops-tabs__list { padding: 0 20px; box-shadow: inset 0 -1px 0 var(--ops-line); overflow-x: auto; }
+.onp-qview { padding: 12px 20px 0; }
+.onp-qpanel { display: grid; gap: 16px; padding: 16px 20px 20px; }
+.onp-head-tools { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+
+/* ---------- Bölüm formları, test patients ---------- */
+.onp-forms__tools { margin: 0 0 12px; }
+.onp-tc { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }

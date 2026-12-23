@@ -6,6 +6,7 @@
 import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useState, type ReactNode } from "react";
 import type { AdminApiError } from "@/lib/adminApi";
 import { SETTING_TEXT_EN, SETTING_TEXT_TR } from "./settingTexts";
+import { SHELL_TEXT_EN, SHELL_TEXT_TR } from "./shellTexts";
 import { TABLE_TEXT_EN, TABLE_TEXT_TR } from "./tableTexts";
 
 export type Lang = "tr" | "en";
@@ -17,14 +18,10 @@ const STORE_KEY = "onvizit.admin.lang";
 
 const tr = {
   "app.name": "Önvizit",
-  "app.panel": "Yönetim paneli",
-  "app.panelShort": "Yönetim",
   "app.account": "Hesap: {name}",
   "app.rolesCount": "{n} rol",
   "app.rolesTitle": "Roller",
-  "app.home": "Önvizit yönetim paneli, ana sayfa",
   "app.skip": "İçeriğe geç",
-  "app.nav": "Yönetim paneli bölümleri",
   "app.language": "Dil",
   "app.loading": "Yükleniyor",
   "app.retry": "Yeniden dene",
@@ -69,7 +66,6 @@ const tr = {
   "nav.accounts": "Hesaplar",
   "nav.myAccount": "Hesabım",
   "nav.records": "Kayıtlar",
-  "nav.research": "Araştırma",
   "nav.icd": "ICD tabloları",
   "nav.forms": "Bölüm formları",
   "nav.questions": "Sorular",
@@ -627,20 +623,17 @@ const tr = {
   "records.kind.restart": "Yeniden başlama",
   ...SETTING_TEXT_TR,
   ...TABLE_TEXT_TR,
+  ...SHELL_TEXT_TR,
 } as const;
 
 export type MessageKey = keyof typeof tr;
 
 const en: Record<MessageKey, string> = {
   "app.name": "Önvizit",
-  "app.panel": "Admin panel",
-  "app.panelShort": "Admin",
   "app.account": "Account: {name}",
   "app.rolesCount": "{n} roles",
   "app.rolesTitle": "Roles",
-  "app.home": "Önvizit admin panel, home",
   "app.skip": "Skip to content",
-  "app.nav": "Admin panel sections",
   "app.language": "Language",
   "app.loading": "Loading",
   "app.retry": "Try again",
@@ -685,7 +678,6 @@ const en: Record<MessageKey, string> = {
   "nav.accounts": "Accounts",
   "nav.myAccount": "My account",
   "nav.records": "Records",
-  "nav.research": "Research",
   "nav.icd": "ICD tables",
   "nav.forms": "Department forms",
   "nav.questions": "Questions",
@@ -1243,6 +1235,7 @@ const en: Record<MessageKey, string> = {
   "records.kind.restart": "Restart",
   ...SETTING_TEXT_EN,
   ...TABLE_TEXT_EN,
+  ...SHELL_TEXT_EN,
 };
 
 export const MESSAGES: Record<Lang, Record<MessageKey, string>> = { tr, en };

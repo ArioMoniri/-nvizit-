@@ -1076,6 +1076,7 @@ class EndpointCall(Base):
     error_shape: Mapped[Any] = mapped_column(JSONB)
     request_shape: Mapped[Any] = mapped_column(JSONB)
 
+
 class EndpointHourly(Base):
     """Calls of one endpoint in one clock hour by one process run (migration 0026a): counts only."""
 

@@ -47,11 +47,12 @@ def is_test(identifiers: Any) -> bool:
 
 
 def _mask(number: str) -> str:
-    return "*" * 9 + number[-2:]
+    """Test identities show their last four digits (on-site spec 7983156093 A); the rest on a reveal only."""
+    return "*" * 7 + number[-4:]
 
 
 def view(row: AcceptancePatient) -> dict[str, Any]:
-    """The panel's view: the T.C. number's last two digits only."""
+    """The panel's view: the T.C. number's last four digits only (the whole number only through a reveal)."""
     return {
         "id": str(row.id),
         "label": row.label,

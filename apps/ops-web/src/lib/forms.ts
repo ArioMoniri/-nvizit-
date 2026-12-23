@@ -89,6 +89,7 @@ const STATES: Record<string, string> = {
   over_cap: "günlük harcama sınırını aşıyor; sınır artırılmadan üretilmez",
   provider_unavailable: "bağlı sağlayıcı yok",
   nothing_to_render: "eksik klip yok",
+  cloud_media_off: "kurum içi seslendirmeyle karşılanıyor; bulut üretimi bu kurulumda kapalıdır",
 };
 
 /** One line of what the activation planned for a pack's clips. */

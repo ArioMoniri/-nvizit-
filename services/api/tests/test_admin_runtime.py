@@ -222,6 +222,17 @@ async def test_a_service_without_a_health_route_is_asked_the_lookup_without_a_nu
     assert ready["target"] == "inference" and ready["code"] in (None, "http_4xx")
 
 
+async def test_the_home_page_reads_the_installed_version_and_nothing_else(pod):
+    """Genel bakış (on-site spec C6): the release's version, its build and when this process started."""
+    c, _ = await _operator(pod)
+    async with aclosing(c):
+        r = await c.get("/admin/v1/about")
+    assert r.status_code == 200 and r.headers["cache-control"] == "no-store"
+    body = r.json()
+    assert set(body) == {"version", "commit", "deployment", "started_at"}
+    assert body["version"] and body["deployment"] == "onprem" and body["started_at"].endswith("Z")
+
+
 async def test_telemetry_lists_every_endpoint_of_both_services(pod):
     app, _ = pod
     app.state.services.telemetry.record("appointments", "POST /lookup", 503, 12)

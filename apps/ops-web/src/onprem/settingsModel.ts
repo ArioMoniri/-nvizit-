@@ -243,3 +243,110 @@ export function visibleSettings(doc: SettingsDoc, scope: SettingsScope, query: s
   }
   return { items, groups };
 }
+
+// --- the settings page's sections (on-site spec 7983156093 C2) ---------------------------------------------
+
+export type SettingsSection = { id: string; title: MessageKey; pages: ReadonlyArray<string>; secrets?: ReadonlyArray<string>; probe?: string };
+export type SettingsSectionGroup = { id: string; title: MessageKey; sections: ReadonlyArray<SettingsSection> };
+
+/**
+ * The left sub-navigation in three groups. Each section takes one or more of the registry's admin pages; a page
+ * the server adds later and no section names lands in "Sunucu" (the last one), so it is never lost. The keys
+ * (write-only secrets) sit in the section of the service that uses them.
+ */
+export const SETTINGS_SECTIONS: ReadonlyArray<SettingsSectionGroup> = [
+  {
+    id: "hizmetler",
+    title: "settings2.group.services",
+    sections: [
+      { id: "randevu", title: "settings2.section.randevu", pages: ["Settings › Appointment service"], secrets: ["appointments.api_key"], probe: "appointments" },
+      { id: "model", title: "settings2.section.model", pages: ["Settings › Model"], secrets: ["model.api_key"], probe: "model" },
+      { id: "stt", title: "settings2.section.stt", pages: ["Settings › Speech to text"], secrets: ["stt.api_key"], probe: "stt" },
+      { id: "tts", title: "settings2.section.tts", pages: ["Settings › Text to speech"], secrets: ["tts.api_key"], probe: "tts" },
+    ],
+  },
+  {
+    id: "kiosk",
+    title: "settings2.group.kiosk",
+    sections: [
+      { id: "ses-maskot", title: "settings2.section.sesMaskot", pages: ["Settings › Voice", "Settings › Mascot and sound"] },
+      { id: "sorular-medya", title: "settings2.section.sorularMedya", pages: ["Settings › Questions and media", "Settings › Voice and video"] },
+      { id: "cocuklar", title: "settings2.section.cocuklar", pages: ["Settings › Children"] },
+      { id: "ozellikler", title: "settings2.section.ozellikler", pages: ["Settings › Features", "Settings › Interview"], secrets: ["mascot.generator_key"] },
+    ],
+  },
+  {
+    id: "sistem",
+    title: "settings2.group.system",
+    sections: [
+      { id: "erisim", title: "settings2.section.erisim", pages: ["Access"] },
+      { id: "veritabani", title: "settings2.section.veritabani", pages: ["Database"], probe: "database" },
+      { id: "sinirlar", title: "settings2.section.sinirlar", pages: ["Settings › Limits"] },
+      { id: "sunucu", title: "settings2.section.sunucu", pages: ["Settings › Host and colleague"] },
+    ],
+  },
+];
+
+export const ALL_SECTIONS: ReadonlyArray<SettingsSection> = SETTINGS_SECTIONS.flatMap((g) => g.sections);
+const FALLBACK_SECTION = ALL_SECTIONS[ALL_SECTIONS.length - 1]!;
+
+/** The section a registry page belongs to. */
+export function sectionOfPage(page: string): SettingsSection {
+  return ALL_SECTIONS.find((s) => s.pages.includes(page)) ?? FALLBACK_SECTION;
+}
+
+/** The section a write-only key belongs to, or null (a key of a paid cloud provider: off on the pod). */
+export function sectionOfSecret(name: string): SettingsSection | null {
+  return ALL_SECTIONS.find((s) => s.secrets?.includes(name)) ?? null;
+}
+
+export const sectionAnchor = (id: string) => `bolum-${id}`;
+
+/** The section an address fragment (`#bolum-tts`) or a search link (`?hl=setting:tts.wire`) names. */
+export function sectionFromAddress(hash: string, search: string, items: ReadonlyArray<SettingItem>): SettingsSection {
+  const hl = new URLSearchParams(search).get("hl");
+  if (hl?.startsWith("setting:")) {
+    const item = items.find((i) => i.key === hl.slice("setting:".length));
+    if (item) return sectionOfPage(item.page);
+  }
+  const id = hash.replace(/^#/, "").replace(/^bolum-/, "");
+  return ALL_SECTIONS.find((s) => s.id === id) ?? ALL_SECTIONS[0]!;
+}
+
+/** The first sentence of a help text: the one line shown next to the label (the rest is under "Teknik ayrıntı"). */
+export function helpLine(help: string): { line: string; rest: string } {
+  const text = help.trim();
+  const m = /^(.+?[.!?])(\s+|$)/su.exec(text);
+  if (!m || m[1]!.length >= text.length) return { line: text, rest: "" };
+  return { line: m[1]!, rest: text.slice(m[0].length).trim() };
+}
+
+/** The settings matching a search (every section), or the section's own, with "only off their default". */
+export function sectionItems(doc: SettingsDoc, section: SettingsSection, query: string, onlyChanged: boolean, lang: Lang): SettingItem[] {
+  const words = foldText(query).split(/\s+/).filter(Boolean);
+  return doc.items.filter((item) => {
+    if (onlyChanged && !doc.changed.includes(item.key)) return false;
+    if (!words.length) return sectionOfPage(item.page).id === section.id;
+    const hay = foldText([settingLabel(lang, item.key), settingHelp(lang, item.key), item.key, translateOr(lang, `page.${item.page}`, pageTail(item.page))].join(" "));
+    return words.every((w) => hay.includes(w));
+  });
+}
+
+/** The section a key most likely sits in, from its name alone (the search's breadcrumb, before the registry is read). */
+export function sectionOfKey(key: string): SettingsSection | null {
+  const rules: Array<[RegExp, string]> = [
+    [/^appointments\./, "randevu"],
+    [/^model\./, "model"],
+    [/^stt\./, "stt"],
+    [/^tts\./, "tts"],
+    [/^(voice\.|vela\.|mascot\.clips_enabled$|pen_sound\.|ui\.|celebrations\.|stage\.)/, "ses-maskot"],
+    [/^(media\.|followup\.blocked_items$)/, "sorular-medya"],
+    [/^child\./, "cocuklar"],
+    [/^access\./, "erisim"],
+    [/^database\./, "veritabani"],
+    [/^(lookup\.|booth\.|previsit\.retention_days$)/, "sinirlar"],
+    [/^(host\.|colleague\.)/, "sunucu"],
+  ];
+  const id = rules.find(([re]) => re.test(key))?.[1] ?? "ozellikler";
+  return ALL_SECTIONS.find((s) => s.id === id) ?? null;
+}

@@ -56,7 +56,7 @@ export function AlertsView({ alerts, onRetry }: { alerts: Load<Alerts>; onRetry:
           <li key={n} className="qa-rule">
             <div className="qa-rule__head">
               <StatusBadge status="waiting" label={d.kind === "wording" ? "Metin taslağı" : "Yapı taslağı"} size="sm" />
-              <a href={d.kind === "wording" ? `/sorular/?department=${d.department}&item=${d.item_id ?? ""}` : `/soru-yonetimi/?department=${d.department}&view=changes`}>
+              <a href={d.kind === "wording" ? `/sorular/?department=${d.department}&item=${d.item_id ?? ""}` : `/sorular/?sekme=imza&department=${d.department}`}>
                 {d.department}
                 {d.kind === "wording" ? ` · ${d.label}` : ` · ${fmtNumber(d.changes)} değişiklik`}
               </a>
@@ -73,7 +73,7 @@ export function AlertsView({ alerts, onRetry }: { alerts: Load<Alerts>; onRetry:
         {a.check_failures.map((f, n) => (
           <li key={n} className="qa-rule qa-rule--red">
             <div className="qa-rule__head">
-              <a href={`/soru-yonetimi/?department=${f.department}&view=changes`}>{f.department}</a>
+              <a href={`/sorular/?sekme=imza&department=${f.department}`}>{f.department}</a>
               <span className="ops-sub">{f.where === "draft" ? "taslak" : "yürürlükteki revizyon"}</span>
             </div>
             <ul>
@@ -88,7 +88,7 @@ export function AlertsView({ alerts, onRetry }: { alerts: Load<Alerts>; onRetry:
         {a.outdated_clips.map((x) => (
           <li key={`${x.department}/${x.language}/${x.key}`} className="qa-rule">
             <div className="qa-rule__head">
-              <a href="/soru-yonetimi/?view=clips">
+              <a href="/sorular/?sekme=medya">
                 {x.department} · {x.label}
               </a>
               <span className="ops-sub">{x.language}</span>
@@ -173,7 +173,7 @@ export function QuestionAlertsNotice({ alerts }: { alerts: Alerts }) {
   return (
     <div className="qa-banner" role="note" aria-label="Soru yönetimi uyarısı">
       <strong>Soru yönetimi:</strong> {urgent.map((k) => `${fmtNumber(alerts.counts[k])} ${ALERT_TR[k].toLocaleLowerCase("tr")}`).join(" · ")}.{" "}
-      <a href="/soru-yonetimi/?view=alerts">Uyarıları aç</a>
+      <a href="/sorular/?sekme=imza">Uyarıları aç</a>
     </div>
   );
 }

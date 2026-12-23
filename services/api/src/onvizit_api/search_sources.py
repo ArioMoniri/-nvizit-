@@ -225,6 +225,11 @@ ROLE_LABELS = {
 #: Who may open each admin page (the panel's ``PANEL_PAGES`` roles; empty: every signed-in admin). A result
 #: links to a page only for a role that may open it.
 PAGE_ROLES: dict[str, tuple[str, ...]] = {
+    "genel-bakis": (),
+    "izleme": (),
+    "hizmet-hedefleri": (),
+    "degerlendirmeler": (),
+    "bolum-eslemesi": (),
     "ayarlar": (),
     "hesaplar": admin_accounts.READERS,
     "kayitlar": admin_previsit.VIEWERS,
@@ -234,7 +239,6 @@ PAGE_ROLES: dict[str, tuple[str, ...]] = {
     "bildirimler": OPERATOR,
     "test-hastalari": OPERATOR,
     "sorular": (),
-    "soru-yonetimi": (),
     "icd": (),
     "formlar": (),
     "baglantilar": (),

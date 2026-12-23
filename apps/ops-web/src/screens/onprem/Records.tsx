@@ -6,6 +6,7 @@ import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } f
 import { adminApi, isAdminApiError, type PrevisitDetail, type PrevisitFilters, type PrevisitIdentity, type PrevisitList, type PrevisitSummary } from "@/lib/adminApi";
 import { errorText, translateOr, useI18n, type Lang, type MessageKey } from "@/onprem/i18n";
 import { pageSrcdoc, shortId, visitDate } from "@/onprem/recordsModel";
+import { presetRange, VisitFilterBar } from "@/onprem/visitFilter";
 import { DataTable, DetailList } from "@/components/data";
 
 /**
@@ -58,12 +59,13 @@ const FILTERS = ["from", "to", "department", "red", "status"] as const;
 
 function RecordList({ params }: { params: URLSearchParams }) {
   const { t, lang } = useI18n();
-  const ids = useId();
   const filters: PrevisitFilters = {};
   for (const name of FILTERS) {
     const v = params.get(name);
     if (v) (filters as Record<string, string>)[name] = v;
   }
+  // On-site spec C5: with no range in the address the list opens on the last 24 hours, at once (no "Süz").
+  if (!filters.from && !filters.to) Object.assign(filters, presetRange("24h"));
   const offset = Math.max(0, Number(params.get("offset") ?? 0) || 0);
   if (offset) filters.offset = offset;
   const key = JSON.stringify(filters);
@@ -88,67 +90,28 @@ function RecordList({ params }: { params: URLSearchParams }) {
         <p className="onp-audit" role="note">
           {t("records.audit")}
         </p>
-        <Card as="section" className="ops-card glass-thick" aria-labelledby={`${ids}-fh`}>
-          <h2 className="onp-group__title" id={`${ids}-fh`}>
-            {t("records.filters")}
-          </h2>
-          {/* A plain GET form: the filters are the page address, nothing is sent to the API from here. */}
-          {/* Mounted again once the departments are known, so the chosen one shows as chosen. */}
-          <form key={load.status} className="ops-form onp-filters" method="get" action="/kayitlar/">
-            <div className="onp-filters__grid">
-              <label>
-                <span>{t("records.filter.from")}</span>
-                <input type="date" name="from" defaultValue={filters.from ?? ""} />
-              </label>
-              <label>
-                <span>{t("records.filter.to")}</span>
-                <input type="date" name="to" defaultValue={filters.to ?? ""} />
-              </label>
-              <label>
-                <span>{t("records.filter.department")}</span>
-                <select name="department" defaultValue={filters.department ?? ""}>
-                  <option value="">{t("records.filter.any")}</option>
-                  {(load.status === "ready" ? load.data.departments : []).map((d) => (
-                    <option key={d.code} value={d.code}>
-                      {d.name ?? d.code}
-                    </option>
-                  ))}
-                  {/* A code in the address that the list no longer knows stays choosable. */}
-                  {filters.department && load.status === "ready" && !load.data.departments.some((d) => d.code === filters.department) ? (
-                    <option value={filters.department}>{filters.department}</option>
-                  ) : null}
-                </select>
-              </label>
-              <label>
-                <span>{t("records.filter.red")}</span>
-                <select name="red" defaultValue={filters.red ?? ""}>
-                  <option value="">{t("records.filter.any")}</option>
-                  <option value="true">{t("records.yes")}</option>
-                  <option value="false">{t("records.no")}</option>
-                </select>
-              </label>
-              <label>
-                <span>{t("records.filter.status")}</span>
-                <select name="status" defaultValue={filters.status ?? ""}>
-                  <option value="">{t("records.filter.any")}</option>
-                  {(["empty", "in_progress", "filled"] as const).map((s) => (
-                    <option key={s} value={s}>
-                      {statusText(lang, s)}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
-            <div className="ops-actions">
-              <button type="submit" className="ops-btn ops-btn--primary ops-btn--md">
-                {t("records.filter.apply")}
-              </button>
-              <a className="onp-link" href="/kayitlar/">
-                {t("records.filter.clear")}
-              </a>
-            </div>
-          </form>
-        </Card>
+        {/* Mounted again once the departments are known, so the chosen one shows as chosen. */}
+        <VisitFilterBar
+          key={load.status}
+          action="/kayitlar/"
+          from={filters.from ?? ""}
+          to={filters.to ?? ""}
+          department={filters.department}
+          departments={load.status === "ready" ? load.data.departments : []}
+          red={filters.red ?? ""}
+        >
+          <label className="onp-vfilter__field">
+            <span>{t("records.filter.status")}</span>
+            <select className="ov-input" name="status" defaultValue={filters.status ?? ""}>
+              <option value="">{t("records.filter.any")}</option>
+              {(["empty", "in_progress", "filled"] as const).map((st) => (
+                <option key={st} value={st}>
+                  {statusText(lang, st)}
+                </option>
+              ))}
+            </select>
+          </label>
+        </VisitFilterBar>
 
         {load.status === "loading" ? <Skeleton variant="card" label={t("app.loading")} /> : null}
         {load.status === "error" ? <InlineError title={t("records.loadError")} reason={load.text} onRetry={retry} retryLabel={t("app.retry")} /> : null}

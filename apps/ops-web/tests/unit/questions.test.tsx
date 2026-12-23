@@ -42,12 +42,12 @@ const detail = (texts: TextEntry[], live = { enabled: false, allowed: true, rece
 
 const quote = (over: Partial<Quote> = {}): Quote => ({
   kind: "voice",
-  provider: "cloud",
-  paid: true,
+  provider: "on_prem",
+  paid: false,
   item_count: 1,
   characters: 29,
   credits: null,
-  cap: { limit: 5000, used: 100, remaining: 4900 },
+  cap: null,
   within_cap: true,
   confirm_token: TOKEN,
   expires_at: "2026-12-19T10:10:00Z",
@@ -73,7 +73,7 @@ const job: Job = {
 };
 
 type Call = { method: string; path: string; query: URLSearchParams; body: unknown; csrf: string | null };
-type World = { roles: string[]; texts: TextEntry[]; quote: Quote | { error: string }; jobs: Job[]; session: boolean; red?: boolean };
+type World = { roles: string[]; texts: TextEntry[]; quote: Quote | { error: string }; jobs: Job[]; session: boolean; red?: boolean; media?: "pod" | "cloud" };
 let calls: Call[] = [];
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -98,15 +98,24 @@ function serve(over: Partial<World> = {}) {
             { code: "noroloji", name: "Nöroloji", questions: 5, drafts_pending: 0, overlays: 2 },
           ],
           languages: ["tr", "en"],
-          filters: ["stale_media", "drafts_pending", "no_video"],
+          filters: ["stale_media", "drafts_pending", "no_video", "no_voice", "red_flag"],
         });
       }
       if (path === "catalogue/media/providers") {
         const cap = { limit: 5000, used: 0, remaining: 5000 };
         return json({
           reachable: true,
-          voice: { choice: "auto", selected: "cloud", cloud: { connected: true }, on_prem: { configured: true }, cap },
-          video: { choice: "auto", selected: "voice_only", cloud: { connected: false, needs_vendor_details: true }, on_prem: { configured: false }, cap },
+          // The pod renders on its own speech and video servers (on-site P0: nothing is bought); "cloud" is the
+          // install whose choice still names a paid provider: the panel offers it nothing.
+          ...(world.media === "cloud"
+            ? {
+                voice: { choice: "auto", selected: "cloud", cloud: { connected: true }, on_prem: { configured: true }, cap },
+                video: { choice: "auto", selected: "voice_only", cloud: { connected: false, needs_vendor_details: true }, on_prem: { configured: false }, cap },
+              }
+            : {
+                voice: { choice: "on_prem", selected: "on_prem", cloud: { connected: false }, on_prem: { configured: true }, cap },
+                video: { choice: "on_prem", selected: "on_prem", cloud: { connected: false, needs_vendor_details: true }, on_prem: { configured: true }, cap },
+              }),
         });
       }
       if (path === "catalogue/media/jobs") return json({ jobs: world.jobs });
@@ -118,7 +127,7 @@ function serve(over: Partial<World> = {}) {
           department: { code, name: code === "noroloji" ? "Nöroloji" : "Kardiyoloji", pack_hash: SIGNED },
           language: url.searchParams.get("language") ?? "tr",
           languages: ["tr", "en"],
-          counts: { all: 2, drafts_pending: 1, stale_media: 1, no_video: 2 },
+          counts: { all: 2, drafts_pending: 1, stale_media: 1, no_video: 2, no_voice: 0, red_flag: 0 },
           items: [
             { item_id: "onset", label: "Başlangıç", kind: "single_choice", tier: "T0", section: "complaint", module: null, red_flag: false, text: "Şikâyetiniz ne zaman başladı?", texts: 3, overlays: 0, drafts_pending: 1, stale_media: 0, voice: "ready", video: "plate", followups: 1, live_followups: true },
             { item_id: "severity", label: "Şiddet", kind: "scale", tier: "T0", section: "complaint", module: null, red_flag: false, text: "Şikâyetiniz ne kadar şiddetli?", texts: 1, overlays: 1, drafts_pending: 0, stale_media: 1, voice: "stale", video: "plate", followups: 0, live_followups: false },
@@ -150,6 +159,8 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   resetAdminApi();
+  // A tab or view chosen in one test is in the address; the next starts on the plain page.
+  window.history.replaceState(null, "", "/");
 });
 
 describe("Sorular screen", () => {
@@ -179,11 +190,12 @@ describe("Sorular screen", () => {
     expect(within(table).getByText("Hazır")).toBeTruthy();
     expect(within(table).getAllByText("Genel görüntü")).toHaveLength(2);
     expect(within(table).getAllByRole("row")[2]!.textContent).toMatch(/0 · canlı kapalı/);
-    expect(screen.getByLabelText("Sağlayıcı durumu").textContent).toMatch(/Ses: Bulut sağlayıcı · Video: Yalnızca ses/);
-    expect(screen.getByLabelText("Sağlayıcı durumu").textContent).toMatch(/anahtar ve dudak eşleme modeli/);
+    expect(screen.getByLabelText("Sağlayıcı durumu").textContent).toMatch(/Ses: Kurum içi uç nokta · Video: Kurum içi uç nokta/);
+    expect(screen.getByLabelText("Sağlayıcı durumu").textContent).toMatch(/Bulut üretimi bu kurulumda kapalıdır/);
     expect(document.body.textContent).toMatch(/klinik onaya kadar taslaktır ve hastaya gösterilmez/);
     // The filter segments carry the API's counts; no selection, no selection bar.
-    expect(screen.getByRole("radio", { name: /^Sesi eski\s*1$/ })).toBeTruthy();
+    expect(screen.getByRole("radio", { name: /^İmzasız değişiklik\s*1$/ })).toBeTruthy();
+    for (const name of ["Tümü", "Sesi eksik", "Kırmızı bayraklı", "Videosu yok"]) expect(screen.getByRole("radio", { name: new RegExp(`^${name}`) })).toBeTruthy();
     expect(screen.queryByRole("region", { name: "Seçim" })).toBeNull();
     expect(screen.getByText("1–2 / 2")).toBeTruthy();
   });
@@ -195,8 +207,10 @@ describe("Sorular screen", () => {
     fireEvent.change(screen.getByRole("searchbox", { name: "Ara" }), { target: { value: " göğüs " } });
     fireEvent.submit(screen.getByRole("search", { name: "Bu bölümde ara" }));
     await waitFor(() => expect(calls.some((c) => c.query.get("q") === "göğüs")).toBe(true));
-    fireEvent.click(screen.getByRole("radio", { name: /^Sesi eski/ }));
-    await waitFor(() => expect(calls.some((c) => c.query.get("only") === "stale_media")).toBe(true));
+    fireEvent.click(screen.getByRole("radio", { name: /^Kırmızı bayraklı/ }));
+    await waitFor(() => expect(calls.some((c) => c.query.get("only") === "red_flag")).toBe(true));
+    fireEvent.click(screen.getByRole("radio", { name: /^Sesi eksik/ }));
+    await waitFor(() => expect(calls.some((c) => c.query.get("only") === "no_voice")).toBe(true));
     fireEvent.change(screen.getByRole("combobox", { name: "Dil" }), { target: { value: "en" } });
     await waitFor(() => expect(calls.some((c) => c.query.get("language") === "en")).toBe(true));
     fireEvent.click(screen.getByRole("button", { name: /Nöroloji/ }));
@@ -334,8 +348,7 @@ describe("Sorular screen", () => {
     fireEvent.click((await within(drawer).findAllByRole("button", { name: "Sesi yenile" }))[0]!);
     const dialog = await screen.findByRole("alertdialog", { name: "Yenileme onayı" });
     expect(sent("POST", "media/quote")[0]!.body).toEqual({ kind: "voice", department: "kardiyoloji", language: "tr", keys: ["item:onset:text"] });
-    expect(dialog.textContent).toMatch(/1 ses kaydı yenilenecek \(29 karakter\)\. Sağlayıcı: Bulut sağlayıcı \(ücretli\)/);
-    expect(dialog.textContent).toMatch(/Günlük sınır: 5\.000 karakter · bugün kullanılan 100 · kalan 4\.900/);
+    expect(dialog.textContent).toMatch(/1 ses kaydı yenilenecek \(29 karakter\)\. Sağlayıcı: Kurum içi uç nokta \(ücretsiz, kurum içi\)/);
     expect(sent("POST", "media/regenerate")).toHaveLength(0);
     fireEvent.click(within(dialog).getByRole("button", { name: "Vazgeç" }));
     expect(screen.queryByRole("alertdialog")).toBeNull();
@@ -347,15 +360,15 @@ describe("Sorular screen", () => {
     expect(document.body.textContent).not.toContain(TOKEN);
   });
 
-  it("completes the department's missing videos after showing the credits", async () => {
-    serve({ quote: quote({ kind: "video", item_count: 12, characters: 0, credits: 221.76, vela_lines: { count: 2, keys: ["item:onset:text", "item:dose:text"] } }) });
+  it("completes the department's missing videos on the pod's own video server after showing the quote", async () => {
+    serve({ quote: quote({ kind: "video", item_count: 12, characters: 0, vela_lines: { count: 2, keys: ["item:onset:text", "item:dose:text"] } }) });
     render(<QuestionsScreen />);
     await screen.findByRole("table", { name: "Sorular" });
     await bulk(/^Eksik videoları tamamla\s*2$/);
     const dialog = await screen.findByRole("alertdialog");
     expect(sent("POST", "media/quote")[0]!.body).toEqual({ kind: "video", department: "kardiyoloji", language: "tr", stale_only: true });
-    expect(dialog.textContent).toMatch(/12 video yenilenecek/);
-    expect(dialog.textContent).toMatch(/221,76 kredi/);
+    expect(dialog.textContent).toMatch(/12 video yenilenecek\. Sağlayıcı: Kurum içi uç nokta \(ücretsiz, kurum içi\)/);
+    expect(dialog.textContent).not.toMatch(/kredi/);
     // Owner decisions 103, 104: the lines that stay Vela's while the cloud voice is off are named.
     expect(dialog.textContent).toMatch(/Bulut ses sağlayıcısı kapalı kalırsa bu satırlardan 2 tanesini Vela/);
     expect(dialog.textContent).toMatch(/item:onset:text, item:dose:text/);
@@ -418,12 +431,47 @@ describe("Sorular screen", () => {
   it("lists regeneration jobs with their state and a plain reason for what failed", async () => {
     serve({ jobs: [job, { ...job, id: "j2", status: "failed", failure_reason: "text_changed", done_count: 0, failed_count: 2 }] });
     render(<QuestionsScreen />);
+    // The jobs are under "Ses ve video", with the clip kits (the merged Soru yönetimi).
+    fireEvent.click(await screen.findByRole("tab", { name: "Ses ve video" }));
     const table = await screen.findByRole("table", { name: "Yenileme işleri" });
     expect(within(table).getByText("Bitti")).toBeTruthy();
     expect(within(table).getByText("Başarısız")).toBeTruthy();
     expect(table.textContent).toMatch(/1\/2 · 1 başarısız: Sağlayıcının kotası doldu/);
     expect(table.textContent).toMatch(/Metin bu arada değişti/);
     expect(table.textContent).toMatch(/Bulut sağlayıcı \(ücretli\)/);
+  });
+});
+
+describe("Sorular, merged with Soru yönetimi (on-site spec C3)", () => {
+  it("on-prem P0: offers no paid regeneration and says how missing lines are covered", async () => {
+    serve({ media: "cloud", roles: ["platform_operator"] });
+    render(<QuestionsScreen />);
+    await screen.findByRole("table", { name: "Sorular" });
+    expect(screen.getByLabelText("Sağlayıcı durumu").textContent).toMatch(/Eksik ses\/video satırları kurum içi seslendirmeyle karşılanıyor; tam kit birleşik paketi getirir\. Bulut üretimi bu kurulumda kapalıdır\./);
+    expect(screen.queryByRole("button", { name: "Toplu işlem" })).toBeNull();
+    const drawer = await openQuestion();
+    await within(drawer).findByLabelText("Ses kaydı: Soru metni");
+    for (const name of ["Sesi yenile", "Videoyu yenile", "Daha yüksek kalitede yeniden üret"]) expect(within(drawer).queryByRole("button", { name })).toBeNull();
+    expect(document.body.textContent).not.toMatch(/kredi|Kalanları tamamla|Tümünü:/);
+    expect(sent("POST", "media/quote")).toHaveLength(0);
+  });
+
+  it("has the five tabs, keeps the open one in the address, and counts what waits for a signature", async () => {
+    serve();
+    window.history.replaceState(null, "", "/sorular/?sekme=kirmizi");
+    render(<QuestionsScreen />);
+    const tabs = await screen.findByRole("tablist", { name: "Sorular bölümleri" });
+    expect(within(tabs).getAllByRole("tab").map((t) => t.textContent)).toEqual(["Sorular", "Kırmızı kurallar", "Ek bilgi kuralları", "Ses ve video", "İmza ve geçmiş"]);
+    expect(within(tabs).getByRole("tab", { name: "Kırmızı kurallar" }).getAttribute("aria-selected")).toBe("true");
+    await waitFor(() => expect(calls.some((c) => c.path === "catalogue/departments/kardiyoloji/tree")).toBe(true));
+    fireEvent.click(within(tabs).getByRole("tab", { name: "İmza ve geçmiş" }));
+    expect(window.location.search).toContain("sekme=imza");
+    await waitFor(() => expect(calls.some((c) => c.path === "catalogue/departments/kardiyoloji/structure")).toBe(true));
+    // The arrow keys move between the tabs.
+    fireEvent.keyDown(within(tabs).getByRole("tab", { name: "İmza ve geçmiş" }), { key: "ArrowLeft" });
+    expect(within(tabs).getByRole("tab", { name: "Ses ve video" }).getAttribute("aria-selected")).toBe("true");
+    expect(calls.some((c) => c.path === "catalogue/alerts")).toBe(true);
+    window.history.replaceState(null, "", "/");
   });
 });
 

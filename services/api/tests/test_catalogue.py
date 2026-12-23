@@ -37,6 +37,9 @@ TABLES = {"question_overlay_draft", "question_overlay_signoff", "media_quote", "
 
 
 def make_pod(db_url, tmp_path, issuer, inference, **overrides: Any):
+    # The cloud media flow (quotes, caps, paid jobs) is tested on a pod that allows paid media on purpose;
+    # the default pod refuses it (test_catalogue_media: test_the_pod_refuses_paid_media_by_default).
+    overrides.setdefault("paid_media", True)
     registry = PackRegistry.load(PACKS)
     net = network(issuer, inference)
     app = create_app(
@@ -233,12 +236,24 @@ async def test_search_and_filters(pod):
         assert len(no_video) == len(everything)
         # The counts of every filter, among the searched rows and before the filter (the panel's segments).
         stale = sum(bool(r["stale_media"]) for r in everything)
+        no_voice = [r for r in everything if r["voice"] == "missing"]
+        red = [r for r in everything if r["red_flag"]]
         assert pending_view["counts"] == {
             "all": len(everything),
             "stale_media": stale,
             "drafts_pending": 1,
             "no_video": len(no_video),
+            "no_voice": len(no_voice),
+            "red_flag": len(red),
         }
+        # On-site spec C3: "sesi eksik" and "kırmızı bayraklı" are filters of their own.
+        assert [r["item_id"] for r in (await c.get(url, params={"only": "red_flag"})).json()["items"]] == [
+            r["item_id"] for r in red
+        ]
+        assert red and all(r["red_flag"] for r in red)
+        assert [r["item_id"] for r in (await c.get(url, params={"only": "no_voice"})).json()["items"]] == [
+            r["item_id"] for r in no_voice
+        ]
         searched = (await c.get(url, params={"q": "kendi sözlerinizle ANLATIR", "only": "no_video"})).json()
         assert searched["counts"]["all"] == 1 and searched["counts"]["drafts_pending"] == 0
         assert (await c.get(url, params={"only": "bilinmeyen"})).status_code == 422

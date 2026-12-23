@@ -47,7 +47,7 @@ LOCK = "question_catalogue"
 EDIT_ROLES = ("content_author", "platform_operator")
 APPROVE_ROLES = ("clinical_approver",)
 SWITCH_ROLES = ("clinical_approver", "platform_operator")
-FILTERS = ("stale_media", "drafts_pending", "no_video")
+FILTERS = ("stale_media", "drafts_pending", "no_video", "no_voice", "red_flag")
 VOICE, VIDEO = "voice", "video"
 FOLLOWUP_BLOCK_KEY = "followup.blocked_items"
 
@@ -529,6 +529,12 @@ async def department_view(
         counts["stale_media"] += bool(row["stale_media"])
         counts["drafts_pending"] += bool(row["drafts_pending"])
         counts["no_video"] += row["video"] != "lip_sync"
+        counts["no_voice"] += row["voice"] == "missing"
+        counts["red_flag"] += bool(row["red_flag"])
+        if only == "no_voice" and row["voice"] != "missing":
+            continue
+        if only == "red_flag" and not row["red_flag"]:
+            continue
         if only == "stale_media" and not row["stale_media"]:
             continue
         if only == "drafts_pending" and not row["drafts_pending"]:

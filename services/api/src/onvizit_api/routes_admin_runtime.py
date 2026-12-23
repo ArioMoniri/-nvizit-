@@ -18,6 +18,7 @@ from onvizit_obs.endpoints import untracked
 from pydantic import BaseModel, Field
 
 from onvizit_api import (
+    __version__,
     admin_runtime,
     audit,
     booth_lookup,
@@ -33,6 +34,8 @@ from onvizit_api.canonical import iso
 from onvizit_api.deps import admin_principal, require_internal, services, tx
 
 router = APIRouter(prefix="/admin/v1", tags=["admin"])
+#: When this process started (the home page's "çalışıyor" line).
+_STARTED_AT = datetime.now(UTC)
 #: Who sees the pod's own health (the panel shows its banner to these roles only).
 POD_HEALTH_ROLES = ("platform_operator", "auditor")
 internal_router = APIRouter(prefix="/internal", tags=["internal"])
@@ -244,6 +247,21 @@ async def telemetry_certificates(request: Request, response: Response) -> dict[s
         values = (await settings_store.snapshot(db)).values
     _no_store(response)
     return await endpoint_certs.report(values)
+
+
+@router.get("/about")
+async def about(request: Request, response: Response) -> dict[str, Any]:
+    """The installed release for the panel's home page (Genel bakış): its version, the build it was made
+    from, the profile and when this process started. Every signed-in admin; nothing else is said."""
+    await admin_principal(request)
+    _no_store(response)
+    settings = services(request).settings
+    return {
+        "version": __version__,
+        "commit": (settings.commit or "")[:12] or None,
+        "deployment": settings.deployment,
+        "started_at": iso(_STARTED_AT),
+    }
 
 
 @router.get("/telemetry/pod-health")

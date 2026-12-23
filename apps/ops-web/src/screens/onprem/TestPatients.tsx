@@ -130,7 +130,7 @@ export function TestPatientsScreen() {
                   <DetailList
                     items={[
                       [t("testPatients.field.label"), p.label],
-                      [t("testPatients.field.tc"), p.tc_masked],
+                      [t("testPatients.field.tc"), <MaskedTc key="tc" patient={p} />],
                       [t("testPatients.field.first_name"), p.first_name],
                       [t("testPatients.field.last_name"), p.last_name],
                       [t("testPatients.field.sex"), p.sex ?? ""],
@@ -166,7 +166,7 @@ export function TestPatientsScreen() {
               ]}
               columns={[
                 { id: "label", header: t("testPatients.field.label"), value: (p) => p.label },
-                { id: "tc", header: t("testPatients.field.tc"), value: (p) => p.tc_masked, sortable: false, searchable: false },
+                { id: "tc", header: t("testPatients.field.tc"), value: (p) => p.tc_masked, cell: (p) => <MaskedTc patient={p} />, sortable: false, searchable: false, csv: false },
                 { id: "department", header: t("testPatients.field.department_name"), value: (p) => p.department_name, filter: "select" },
                 { id: "appointment", header: t("testPatients.col.appointment"), value: (p) => `${p.appointment_id}${p.appointment_time ? ` · ${p.appointment_time}` : ""}`, sortValue: (p) => p.appointment_time ?? "" },
                 {
@@ -208,5 +208,54 @@ export function TestPatientsScreen() {
         </Card>
       </div>
     </>
+  );
+}
+
+/** How long a revealed number stays on the screen before it is masked again. */
+export const REVEAL_MS = 30_000;
+
+/**
+ * A test identity's T.C. number masked to its last four digits (on-site spec 7983156093 A); "Göster" asks the
+ * API for the whole number (audited there), shows it for {@link REVEAL_MS} and masks it again; "Gizle" at once.
+ * The number is kept in this component only, never in the address, storage or a log.
+ */
+export function MaskedTc({ patient }: { patient: Pick<TestPatient, "id" | "label" | "tc_masked"> }) {
+  const { t, lang } = useI18n();
+  const [shown, setShown] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (!shown) return;
+    const id = window.setTimeout(() => setShown(null), REVEAL_MS);
+    return () => window.clearTimeout(id);
+  }, [shown]);
+  const reveal = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      setShown((await adminApi.testPatients.reveal(patient.id)).tc);
+    } catch (e) {
+      setError(errorText(t, lang, e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <span className="onp-tc">
+      <span className="ops-mono" aria-live="polite">
+        {shown ?? patient.tc_masked}
+      </span>{" "}
+      <button
+        type="button"
+        className="ops-linkbtn"
+        disabled={busy}
+        aria-pressed={shown !== null}
+        aria-label={shown ? t("testPatients.tc.hide", { label: patient.label }) : t("testPatients.tc.show", { label: patient.label })}
+        onClick={() => (shown ? setShown(null) : void reveal())}
+      >
+        {shown ? t("testPatients.tc.hideShort") : t("testPatients.tc.showShort")}
+      </button>
+      {error ? <span role="alert"> {error}</span> : null}
+    </span>
   );
 }

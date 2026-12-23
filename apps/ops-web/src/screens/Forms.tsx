@@ -1,5 +1,5 @@
 "use client";
-import { Card, CardHeader, StatusBadge } from "@onvizit/ui";
+import { Card, CardHeader, Drawer, StatusBadge } from "@onvizit/ui";
 import { Button } from "@/components/ui";
 import { DataTable, DetailList, type Column } from "@/components/data";
 import { fmtDateTime, fmtNumber } from "@onvizit/ui/format";
@@ -90,6 +90,8 @@ export function FormsScreen({ part = "forms" }: { part?: "forms" | "routes" }) {
   const page = useFormsPage();
   const d = page.status === "ready" ? page.data.data : null;
   const [media, setMedia] = useState<MediaPlan[]>([]);
+  // On-site spec C4: the upload opens in a side panel; the table stays in view.
+  const [uploading, setUploading] = useState(false);
   const onPremOnly = page.status === "error" && (page.error.code === "not_found" || page.error.code === "http_404");
   return (
     <Screen
@@ -116,7 +118,18 @@ export function FormsScreen({ part = "forms" }: { part?: "forms" | "routes" }) {
     >
       {onPremOnly ? null : (
         <>
-          {part === "forms" && d ? <ImportCard onDone={(plans) => (setMedia(plans), page.reload())} /> : null}
+          {part === "forms" && d ? (
+            <div className="ops-actions onp-forms__tools">
+              <Button variant="secondary" onClick={() => setUploading(true)} aria-haspopup="dialog">
+                Form dosyası yükle
+              </Button>
+            </div>
+          ) : null}
+          {part === "forms" ? (
+            <Drawer open={uploading} onClose={() => setUploading(false)} title="Form dosyası yükle" description="Bölüm formları dışa aktarımı (json)" className="ops-drawer">
+              <ImportCard onDone={(plans) => (setMedia(plans), page.reload())} />
+            </Drawer>
+          ) : null}
           {part === "forms" && media.length ? <MediaCard plans={media} onDone={setMedia} /> : null}
           {part === "routes" && d ? <DiscoveredCard page={d} onDone={page.reload} /> : null}
           {part === "routes" && d ? <ServiceImportCard page={d} /> : null}
@@ -521,6 +534,8 @@ function RoutingCard({ page, onDone }: { page: FormsPage; onDone: () => void }) 
 function Services({ page, onDone, onMedia }: { page: FormsPage; onDone: () => void; onMedia: (plans: MediaPlan[]) => void }) {
   const [note, setNote] = useState<Note | null>(null);
   const [bulkPack, setBulkPack] = useState(page.packs[0]?.code ?? "");
+  // On-site spec C4: "yalnızca istisnalar", the codes that differ from the general case.
+  const [onlyExceptions, setOnlyExceptions] = useState(false);
   const packName = (code: string | null) => (code ? (page.packs.find((p) => p.code === code)?.name ?? code) : "—");
   const run = async (work: () => Promise<Note>) => {
     setNote(null);
@@ -570,6 +585,9 @@ function Services({ page, onDone, onMedia }: { page: FormsPage; onDone: () => vo
     onDone();
     return { ok, failed: bad };
   };
+  /** A code that is not the general case: its own form, a newer version waiting, another form's code, or no route. */
+  const exception = (s: FormService) => s.active !== null || waiting(s) || s.department === null || Boolean(s.form_code && s.form_code !== s.service_code);
+  const rows = onlyExceptions ? page.services.filter(exception) : page.services;
   const columns: Column<FormService>[] = [
     {
       id: "code",
@@ -657,7 +675,7 @@ function Services({ page, onDone, onMedia }: { page: FormsPage; onDone: () => vo
       <DataTable
         id="formlar-hizmetler"
         title="Hizmet kodları"
-        rows={page.services}
+        rows={rows}
         rowKey={(s) => s.service_code}
         columns={columns}
         noun="departments"
@@ -668,6 +686,11 @@ function Services({ page, onDone, onMedia }: { page: FormsPage; onDone: () => vo
           body: (s) => <ServiceDetail service={s} packName={packName} />,
         }}
         toolbar={
+          <>
+          <label className="ops-check dt-inline">
+            <input type="checkbox" checked={onlyExceptions} onChange={(e) => setOnlyExceptions(e.currentTarget.checked)} />
+            Yalnızca istisnalar ({fmtNumber(page.services.filter(exception).length)})
+          </label>
           <label className="dt-inline">
             <span className="dt-label">Toplu yönlendirme</span>
             <select value={bulkPack} onChange={(e) => setBulkPack(e.currentTarget.value)}>
@@ -678,6 +701,7 @@ function Services({ page, onDone, onMedia }: { page: FormsPage; onDone: () => vo
               ))}
             </select>
           </label>
+          </>
         }
         bulk={[
           {

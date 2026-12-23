@@ -397,6 +397,38 @@ async def test_a_paid_provider_is_held_to_the_daily_cap_and_on_prem_is_not(pod):
     assert [c[1] for c in backend(app).calls] == ["cloud", "on_prem"]
 
 
+async def test_the_pod_refuses_paid_media_by_default_and_still_renders_on_its_own_server(
+    db_url, tmp_path, issuer, inference
+):
+    """On-site P0 (owner rule: the pod buys nothing): unless the install allows paid media on purpose, a quote
+    or a job for a paid cloud provider is refused before anything is planned, kept or sent; a render on the
+    pod's own speech server is still quoted and run."""
+    app, clock, net = make_pod(db_url, tmp_path, issuer, inference, paid_media=None)
+    app.state.services.media.backend = FakeBackend()
+    try:
+        assert app.state.services.settings.paid_media_allowed is False
+        key = f"item:{first_question(app)['item_id']}:text"
+        operator, oh = await signed_in(app, clock, "operator-p0", "platform_operator")
+        async with aclosing(operator):
+            r = await ask_quote(operator, oh, keys=[key])
+            assert code_of(r) == (403, "cloud_media_off")
+            assert r.json()["error"]["message_tr"] == "Bulut üretimi bu kurulumda kapalıdır."
+            r = await ask_quote(operator, oh, language="tr", upgrade=True)
+            assert code_of(r) == (403, "cloud_media_off")
+            await set_setting(operator, oh, "media.voice.provider", "on_prem")
+            free = (await ask_quote(operator, oh, keys=[key])).json()
+            assert (free["provider"], free["paid"]) == ("on_prem", False)
+            assert (await run(app, operator, oh, free["confirm_token"]))["provider"] == "on_prem"
+            # Chosen in the panel on purpose, the cloud is still refused.
+            await set_setting(operator, oh, "media.voice.provider", "cloud")
+            assert code_of(await ask_quote(operator, oh, keys=[key])) == (403, "cloud_media_off")
+        assert [c[1] for c in backend(app).calls] == ["on_prem"]
+    finally:
+        await app.state.services.media.wait()
+        await app.state.services.db_engine.dispose()
+        await net.aclose()
+
+
 # --- staleness and jobs -----------------------------------------------------------------------------------
 
 

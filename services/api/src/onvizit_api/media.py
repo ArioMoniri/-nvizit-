@@ -488,6 +488,7 @@ async def quote(
     keys: Sequence[str] | None,
     stale_only: bool,
     upgrade: bool = False,
+    paid_allowed: bool = True,
 ) -> dict[str, Any]:
     """What a regeneration would send and to whom, with a confirm token when it may run. No provider is
     called. Over the cap the answer says so and carries no token.
@@ -496,7 +497,10 @@ async def quote(
     (``keys`` of one department, a whole department, or every department when ``department`` is None)
     that was made below it. A voice keeps its speaker: a line is re-rendered only by its character's own
     provider (``other_speaker`` counts the lines left out). Every department at once takes the first
-    500 lines; ``more`` says how many are left for the next run."""
+    500 lines; ``more`` says how many are left for the next run.
+
+    ``paid_allowed`` false (the on-prem profile, on-site P0): a quote that would go to a paid cloud provider
+    is refused before anything is planned or kept; the pod renders on its own servers or not at all."""
     acting_role(actor, MEDIA_ROLES)
     if keys is None and not stale_only and not upgrade:
         raise SafeError("scope_required", "Neyin yenileneceği belirtilmeli.", status_code=422)
@@ -510,6 +514,8 @@ async def quote(
             db, cat, kind, dep, language, keys, stale_only, media, wanted if upgrade else None
         )
     selection = select_provider(kind, values[PROVIDER_KEYS[kind]], await backend.providers())
+    if selection.paid and not paid_allowed:
+        raise cloud_media_off()
     other = 0
     if upgrade and kind == VOICE and selection.provider is not None:
         mine = [
@@ -574,8 +580,18 @@ async def quote(
     return {**out, "confirm_token": token, "expires_at": iso(now + QUOTE_TTL)}
 
 
+def cloud_media_off() -> SafeError:
+    """The on-prem profile buys nothing: cloud voice and video generation is off there (on-site P0)."""
+    return SafeError("cloud_media_off", "Bulut üretimi bu kurulumda kapalıdır.", status_code=403)
+
+
 async def confirm(
-    db: AsyncSession, backend: MediaBackend, values: Mapping[str, Any], actor: Principal, token: str
+    db: AsyncSession,
+    backend: MediaBackend,
+    values: Mapping[str, Any],
+    actor: Principal,
+    token: str,
+    paid_allowed: bool = True,
 ) -> MediaJob:
     """Turn a quote into a queued job. The token is the admin's explicit yes to exactly what was quoted:
     it works once, for the admin who asked, within ten minutes, while the same provider is still the one
@@ -594,6 +610,8 @@ async def confirm(
     selection = select_provider(q.kind, values[PROVIDER_KEYS[q.kind]], await backend.providers())
     if selection.provider != q.provider:
         raise conflict("quote_outdated", "Sağlayıcı değişti. Yeniden fiyat alın.")
+    if (q.paid or selection.paid) and not paid_allowed:
+        raise cloud_media_off()
     if q.quality is not None and values[QUALITY_KEYS[q.kind]] != q.quality:
         raise conflict("quote_outdated", "Kalite ayarı değişti. Yeniden fiyat alın.")
     if q.paid:

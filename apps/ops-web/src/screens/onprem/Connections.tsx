@@ -1,7 +1,7 @@
 "use client";
 /**
  * The connection pages of the on-prem admin panel (RB-38):
- * - `SecretsCard` and `ProbeCard` on the Settings page: write-only keys (`/admin/v1/secrets`) and the
+ * - `SECRET_TR` and `ProbeCard` for the Settings page: the names of the write-only keys (`/admin/v1/secrets`) and the
  *   "test connection" probe of each endpoint (`/admin/v1/probe/{target}`);
  * - `ConnectionsScreen` ("Bağlantılar"), in tabs: telemetry of every endpoint (`/admin/v1/telemetry/endpoints`),
  *   `CallsCard`, the drill-down of each endpoint's recent calls (`/admin/v1/endpoints/calls`), and the certificates;
@@ -9,9 +9,9 @@
  *   the same report as `onvizitctl slo`);
  * - `EvalRunsScreen` ("Değerlendirme çalıştırmaları"): the last `onvizitctl eval` run of each lane (`/admin/v1/eval-runs`);
  * - `AccessLinksScreen` ("Erişim adresleri"): booth and admin links per pod address (`/admin/v1/access`);
- * - `useMissingMedia` and `MediaNotice`: "Ses/video eksik: N satır" while any question line has no clip or
- *   lip-synced video, shown in the panel's notifications.
- * - `OutageBanner`: a red line on every page while a core endpoint has failed for more than 5 minutes (site N7).
+ * - no paid-media reminder: on the pod nothing is bought (on-site P0); Sorular says how missing lines are covered.
+ * - `OutageBanner`: a red line on this page while a core endpoint has failed for more than 5 minutes (site N7);
+ * - `ClockLine`: the server clock's difference, as an info line at the foot of this page.
  * No key is ever shown or kept here: a key field is cleared as soon as it is sent.
  */
 import { Card, InlineError, PageHeader, SegmentedControl, Skeleton, StatusBadge, type Status } from "@onvizit/ui";
@@ -19,14 +19,13 @@ import { NavIcon } from "@/components/NavIcon";
 import { Button, Glass, Tabs } from "@/components/ui";
 import { callsPath, shapeText, type CallsDoc, type EndpointCall } from "@/lib/monitoring";
 import { fmtDateTime, fmtNumber, fmtTime } from "@onvizit/ui/format";
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { TimeSeries } from "@onvizit/ui/charts/TimeSeries";
-import { useAdminSession } from "@/onprem/session";
+import { CLOCK_SKEW_WARN_S } from "@/onprem/authMode";
+import { useAdminSession, useClockSkew } from "@/onprem/session";
 import { PodHealthSection } from "@/screens/onprem/PodHealth";
 import { adminRequest, isAdminApiError, type SettingValue } from "@/lib/adminApi";
 import { describeDetail, detectedSettings, type ProbeDetail } from "@/onprem/probeDetail";
-import { UPGRADE_TR, type MissingVideos, type Quote } from "@/lib/catalogue";
-import { QuoteDialog } from "@/screens/QuoteDialog";
 import { SETTINGS_WRITERS } from "@/onprem/nav";
 
 type Load<T> = { status: "loading" } | { status: "error"; text: string } | { status: "ready"; data: T; at?: Date };
@@ -51,7 +50,6 @@ export function useAdmin<T>(path: string): [Load<T>, () => void] {
 
 // --- secrets -----------------------------------------------------------------------------------------------
 
-type SecretItem = { name: string; used_by: string; paired: boolean; set: boolean; fingerprint: string | null; updated_at: string | null; version: number };
 
 export const SECRET_TR: Record<string, string> = {
   "appointments.api_key": "Randevu hizmeti anahtarı",
@@ -62,91 +60,6 @@ export const SECRET_TR: Record<string, string> = {
   "elevenlabs.api_key": "Bulut ses sağlayıcısı (ElevenLabs) anahtarı",
   "higgsfield.api_key": "Bulut video sağlayıcısı (Higgsfield) anahtarı",
 };
-
-export function SecretsCard({ canWrite }: { canWrite: boolean }) {
-  const [load, reload] = useAdmin<{ items: SecretItem[] }>("/secrets");
-  const [draft, setDraft] = useState<Record<string, string>>({});
-  const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
-  const [busy, setBusy] = useState(false);
-
-  const act = async (name: string, value: string | null) => {
-    setBusy(true);
-    setNotice(null);
-    try {
-      if (value === null) await adminRequest("DELETE", `/secrets/${name}`);
-      else await adminRequest("PUT", `/secrets/${name}`, { body: { value } });
-      setNotice({ ok: true, text: `${SECRET_TR[name] ?? name} ${value === null ? "silindi" : "kaydedildi"}. 15 saniye içinde kullanılır.` });
-      reload();
-    } catch (e) {
-      setNotice({ ok: false, text: failText(e) });
-    } finally {
-      setDraft((d) => ({ ...d, [name]: "" }));
-      setBusy(false);
-    }
-  };
-
-  return (
-    <Card as="section" className="ops-card glass-thick onp-group" id="anahtarlar" aria-labelledby="anahtarlar-h">
-      <h2 className="onp-group__title" id="anahtarlar-h">
-        Anahtarlar
-      </h2>
-      <p className="ops-sub">Anahtarlar yalnızca yazılır: kaydedildikten sonra hiçbir yerde gösterilmez. Yeniden başlatma gerekmez.</p>
-      {notice ? (
-        <p className={notice.ok ? "onp-ok" : "onp-alert"} role={notice.ok ? "status" : "alert"}>
-          {notice.text}
-        </p>
-      ) : null}
-      {load.status === "loading" ? <Skeleton variant="row" label="Anahtarlar yükleniyor" /> : null}
-      {load.status === "error" ? <InlineError reason={load.text} onRetry={reload} /> : null}
-      {load.status === "ready" ? (
-        <ul className="onp-fields onp-secrets">
-          {load.data.items.map((s) => {
-            const label = SECRET_TR[s.name] ?? s.name;
-            const submit = (ev: FormEvent) => {
-              ev.preventDefault();
-              if (draft[s.name]) void act(s.name, draft[s.name]!);
-            };
-            return (
-              <li key={s.name} className="onp-field">
-                <form onSubmit={submit} aria-label={label}>
-                  <label htmlFor={`secret-${s.name}`} className="onp-field__label">
-                    {label}
-                  </label>
-                  <p className="ops-sub">
-                    <StatusBadge status={s.set ? "ok" : "neutral"} label={s.set ? "Bağlı" : "Girilmedi"} size="sm" />
-                    {s.set && s.fingerprint ? ` · parmak izi ${s.fingerprint} · ${s.updated_at ? fmtDateTime(s.updated_at) : ""}` : ""}
-                  </p>
-                  {canWrite ? (
-                    <div className="ops-actions">
-                      <input
-                        id={`secret-${s.name}`}
-                        className="ov-input"
-                        type="password"
-                        autoComplete="off"
-                        spellCheck={false}
-                        placeholder={s.paired ? "anahtar-kimliği:anahtar-gizlisi" : s.set ? "Yeni anahtar" : "Anahtar"}
-                        value={draft[s.name] ?? ""}
-                        onChange={(e) => setDraft((d) => ({ ...d, [s.name]: e.target.value }))}
-                      />
-                      <Button type="submit" variant="secondary" disabled={busy || !draft[s.name]}>
-                        {s.set ? "Değiştir" : "Kaydet"}
-                      </Button>
-                      {s.set ? (
-                        <Button variant="tertiary" disabled={busy} onClick={() => void act(s.name, null)}>
-                          Sil
-                        </Button>
-                      ) : null}
-                    </div>
-                  ) : null}
-                </form>
-              </li>
-            );
-          })}
-        </ul>
-      ) : null}
-    </Card>
-  );
-}
 
 // --- probes ------------------------------------------------------------------------------------------------
 
@@ -245,7 +158,7 @@ function RowProbe({ target }: { target: string }) {
  * `onUse` saves the settings a probe found (the request shape, the transcript or audio field) when the
  * administrator presses "Bunu kullan"; it answers whether every one was saved.
  */
-export function ProbeCard({ canWrite, onUse }: { canWrite: boolean; onUse?: (values: Record<string, SettingValue>) => Promise<boolean> }) {
+export function ProbeCard({ canWrite, onUse, targets = PROBE_TARGETS, title = "Bağlantı testi" }: { canWrite: boolean; onUse?: (values: Record<string, SettingValue>) => Promise<boolean>; targets?: ReadonlyArray<string>; title?: string }) {
   const [results, setResults] = useState<Record<string, ProbeResult | string>>({});
   const [running, setRunning] = useState<string | null>(null);
   const [kept, setKept] = useState<Record<string, boolean>>({});
@@ -269,11 +182,11 @@ export function ProbeCard({ canWrite, onUse }: { canWrite: boolean; onUse?: (val
   return (
     <Card as="section" className="ops-card glass-thick onp-group" id="baglanti-testi" aria-labelledby="baglanti-testi-h">
       <h2 className="onp-group__title" id="baglanti-testi-h">
-        Bağlantı testi
+        {title}
       </h2>
       <p className="ops-sub">Her uç noktaya hasta bilgisi içermeyen sabit bir istek gönderilir; ücretli bir üretim yapılmaz.</p>
       <ul className="onp-fields">
-        {PROBE_TARGETS.map((target) => {
+        {targets.map((target) => {
           const r = results[target];
           const found = r && typeof r !== "string" && r.detail ? r.detail : undefined;
           const keep = found ? detectedSettings(target, found) : null;
@@ -470,6 +383,7 @@ export function ConnectionsScreen() {
         }
       />
       <div className="onp-page onp-page--wide">
+        <OutageBanner />
         <Tabs label="Bağlantılar bölümleri" items={tabs} value={tab} onChange={(t) => choose(t)}>
           {tab === "uc-noktalar" ? (
             <>
@@ -482,6 +396,7 @@ export function ConnectionsScreen() {
           {tab === "sertifikalar" ? <CertificatesCard /> : null}
         </Tabs>
         <p className="ops-foot ops-muted">İçerik ve hasta bilgisi tutulmaz. Çağrı ayrıntılarında gövdelerin yalnızca alan adları ve türleri görünür.</p>
+        <ClockLine />
       </div>
     </>
   );
@@ -1274,95 +1189,17 @@ export function AccessLinksScreen() {
   );
 }
 
-// --- media banner ------------------------------------------------------------------------------------------
+// --- the server clock (on-site spec: an info line on Bağlantılar, not a warning on every page) -----------
 
-/**
- * Shown on every page while any line meant for Viva lacks its cloud voice clip or its lip-sync video (owner
- * decisions 93, 106), with what completing costs and the providers' balance where known. "Kalanları tamamla" is
- * greyed out while a known balance is below the quote. Until completed, such a line is said by Vela (voice) or
- * by Viva without lip-sync (owner decision 103). Owner decision 110: lines whose lip-sync video was made from a
- * clip since regenerated are flagged "video yeniden gerekli", and every clip made below the chosen quality can be
- * regenerated higher from here, after its quote and the admin's confirm.
- */
-/** The missing clips and videos of the catalogue (`GET /catalogue/media/missing`); null until known or when none. */
-export function useMissingMedia(): MissingVideos | null {
-  const [missing, setMissing] = useState<MissingVideos | null>(null);
-  useEffect(() => {
-    const ctrl = new AbortController();
-    adminRequest<MissingVideos>("GET", "/catalogue/media/missing", { signal: ctrl.signal })
-      .then(setMissing)
-      .catch(() => undefined); // a reminder; the Sorular page shows the details
-    return () => ctrl.abort();
-  }, []);
-  const lines = missing ? (missing.lines ?? missing.total) : 0;
-  return missing && lines > 0 ? missing : null;
-}
-
-/** The notification of {@link useMissingMedia}, in the panel's notifications area (session.tsx). */
-export function MediaNotice({ missing }: { missing: MissingVideos }) {
-  const [quote, setQuote] = useState<Quote | null>(null);
-  const [note, setNote] = useState<string | null>(null);
-  const askUpgrade = async () => {
-    setNote(null);
-    try {
-      setQuote(await adminRequest<Quote>("POST", "/catalogue/media/quote", { body: { kind: "voice", language: "tr", upgrade: true } }));
-    } catch (e) {
-      setNote(isAdminApiError(e) && e.code === "nothing_to_render" ? "Tüm ses kayıtları seçili kalitede." : "Fiyat alınamadı.");
-    }
-  };
-  const confirmUpgrade = async () => {
-    const token = quote?.confirm_token;
-    setQuote(null);
-    if (!token) return;
-    try {
-      await adminRequest("POST", "/catalogue/media/regenerate", { body: { confirm_token: token } });
-      setNote("Yeniden üretim başlatıldı; durumu Sorular sayfasından izleyebilirsiniz.");
-    } catch {
-      setNote("Yeniden üretim başlatılamadı.");
-    }
-  };
-  const lines = missing.lines ?? missing.total;
-  const upgrade = (
-    <>
-      <Button variant="secondary" onClick={() => void askUpgrade()}>
-        Tümünü: {UPGRADE_TR.toLocaleLowerCase("tr")}
-      </Button>
-      {note ? <span role="status"> {note}</span> : null}
-      {quote ? <QuoteDialog quote={quote} onConfirm={() => void confirmUpgrade()} onCancel={() => setQuote(null)} /> : null}
-    </>
-  );
-  const voice = missing.voice;
-  const left = missing.balance?.voice_characters ?? null;
-  const credits = missing.balance?.video_credits ?? null;
-  const short = missing.affordable?.voice === false || missing.affordable?.video === false;
+/** The server clock's measured difference from this browser's, and what to do about it, in one quiet line. */
+export function ClockLine() {
+  const skew = useClockSkew();
+  if (skew == null || Math.abs(skew) <= CLOCK_SKEW_WARN_S) return null;
+  const minutes = Math.max(1, Math.round(Math.abs(skew) / 60));
   return (
-    <div role="note" aria-label="Eksik ses ve videolar">
-      <p>
-        Ses/video eksik: {fmtNumber(lines)} satır — kredi olduğunda tamamlayın.{" "}
-        {voice?.lines ? (
-          <>
-            ElevenLabs: {fmtNumber(voice.characters)} karakter{left !== null ? ` (kalan ${fmtNumber(left)} karakter)` : ""}.{" "}
-          </>
-        ) : null}
-        {missing.total ? (
-          <>
-            Higgsfield lip-sync: {fmtNumber(missing.credits, { digits: 2 })} kredi{credits !== null ? ` (kalan ${fmtNumber(credits, { digits: 2 })} kredi)` : ""}.{" "}
-          </>
-        ) : null}
-        {missing.video_redo ? <>Video yeniden gerekli: {fmtNumber(missing.video_redo)} satır (ses daha yüksek kalitede yeniden üretildi; video eski sese ait). </> : null}
-        Tamamlanana kadar bu satırları Vela söyler ya da Viva dudak hareketi olmadan dinler.{" "}
-        {short ? (
-          <span className="onp-link" aria-disabled="true" title="Bakiye bu iş için yetmiyor" style={{ opacity: 0.5, cursor: "not-allowed" }}>
-            Kalanları tamamla
-          </span>
-        ) : (
-          <a className="onp-link" href="/sorular/">
-            Kalanları tamamla
-          </a>
-        )}{" "}
-        {upgrade}
-      </p>
-    </div>
+    <p className="ops-foot ops-muted onp-clockline" role="note" data-skew-s={skew}>
+      Saat: sunucu bu tarayıcıdan yaklaşık {fmtNumber(minutes)} dk {skew < 0 ? "geride" : "ileride"}. Uygulama farkı ölçüp düzeltiyor; giriş kodu reddedilirse 30 sn bekleyip yeniden deneyin. Kalıcı düzeltme hastane BT&apos;de (sunucunun saat eşitlemesi).
+    </p>
   );
 }
 

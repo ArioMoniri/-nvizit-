@@ -1,12 +1,13 @@
 "use client";
 import { Card, PageHeader } from "@onvizit/ui";
 import { fmtTime } from "@onvizit/ui/format";
-import { useId, useState, type FormEvent } from "react";
+import { useId, useRef, useState, type FormEvent } from "react";
 import { CodeInput } from "@/components/ui";
 import { adminApi, isAdminApiError, type Enrolment } from "@/lib/adminApi";
 import { errorText, translateOr, useI18n, type MessageKey } from "@/onprem/i18n";
 import { QrCode } from "@/onprem/QrCode";
 import { useAdminSession } from "@/onprem/session";
+import { useTypeAnywhere } from "@/onprem/typeAnywhere";
 
 type Message = { ok: boolean; text: string };
 const MIN_PASSWORD = 14;
@@ -35,6 +36,9 @@ export function MyAccountScreen() {
   const [enrolment, setEnrolment] = useState<Enrolment | null>(null);
   const [moveMsg, setMoveMsg] = useState<Message | null>(null);
   const [busy, setBusy] = useState(false);
+  // On-site spec D1: keys typed while no field has the focus fill the next empty field of the forms here.
+  const page = useRef<HTMLDivElement>(null);
+  useTypeAnywhere(page);
 
   const guarded = async (work: () => Promise<void>, report: (m: Message | null) => void) => {
     setBusy(true);
@@ -90,7 +94,7 @@ export function MyAccountScreen() {
   return (
     <>
       <PageHeader className="ops-header" module="ops" meta={t("me.meta", { username: info.username, roles })} title={t("me.title")} />
-      <div className="onp-page">
+      <div className="onp-page" ref={page}>
         <Card as="section" className="ops-card glass-thick" aria-labelledby={`${ids}-s`}>
           <h2 className="onp-group__title" id={`${ids}-s`}>
             {t("me.session.title")}

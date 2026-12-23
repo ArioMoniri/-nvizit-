@@ -86,16 +86,12 @@ def test_probe_and_telemetry_routes(make_client, router):
     assert rows["tts"]["state"] == "unknown" and rows["tts"]["calls_24h"] == 0 and rows["tts"]["recent"] == []
     assert rows["tts"]["hourly"] == [] and len(doc["boot"]) == 16
     assert rows["higgsfield"]["state"] == "unknown"
-    # With ``since`` every call after it comes too, with its content-free drill-down (the api keeps them).
+    # With ``since`` every call after it comes too (the api keeps them); the probe's own call is not one of
+    # them, as it is not in the counts above (on-site P0: "Test et" stays out of the traffic). The shape of a
+    # kept call is covered in packages/observability/tests/test_endpoints.py.
     assert "calls" not in client.get("/internal/telemetry", headers=AUTH).json()
     calls = client.get("/internal/telemetry?since=0", headers=AUTH).json()["calls"]
-    tts_call = next(c for c in calls if c["endpoint"] == "tts")
-    assert (tts_call["status"], tts_call["ok"], tts_call["method"]) == ("401", False, "POST")
-    keys = {"ts", "route", "ms", "query", "bytes", "retries", "caller", "error_code", "request_shape"}
-    assert set(tts_call) >= keys
-    assert client.get(f"/internal/telemetry?since={tts_call['ts']}", headers=AUTH).json()["calls"] == [
-        c for c in calls if c["ts"] > tts_call["ts"]
-    ]
+    assert not [c for c in calls if c["endpoint"] == "tts"]
 
 
 def test_prompt_files_are_listed_with_their_kind(client):

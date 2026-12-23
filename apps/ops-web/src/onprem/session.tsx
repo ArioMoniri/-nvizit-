@@ -4,21 +4,21 @@
  * the account's roles cover, signs out, and goes back to the sign-in page (remembering this page) when
  * the session ends.
  */
-import { EmptyState } from "@onvizit/ui";
+import { EmptyState, PageHeader } from "@onvizit/ui";
 import { usePathname } from "next/navigation";
+import Link from "next/link";
 import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { BrandMark } from "@onvizit/ui/brand";
 import { NavIcon } from "@/components/NavIcon";
 import { Glass } from "@/components/ui";
 import { useShellMode } from "@/layout/useShellMode";
 import { adminApi, isAdminApiError, lastActivityAt, signInPath, type SessionInfo } from "@/lib/adminApi";
-import { OutageBanner } from "@/screens/onprem/Connections";
-import { PodHealthBanner } from "@/screens/onprem/PodHealth";
 import { GlobalSearch } from "@/search/GlobalSearch";
 import { LanguageSwitch, translateOr, useI18n } from "./i18n";
-import { groupOf, hasRole, NAV_GROUPS, pageAt, pagesFor } from "./nav";
+import { groupOf, hasRole, movedTo, PANEL_PAGES, pageAt, pagesFor } from "./nav";
 import { NotificationsButton, NotificationsPanel, useNotices } from "./Notifications";
-import { PanelNav } from "./PanelNav";
+import { PanelNav, useNavCounts } from "./PanelNav";
+import { ShortcutsDialog, usePanelShortcuts } from "./shortcuts";
 
 export type AdminSession = { info: SessionInfo; roles: ReadonlyArray<string>; can: (...roles: string[]) => boolean; refresh: () => void };
 const SessionContext = createContext<AdminSession | null>(null);
@@ -111,12 +111,12 @@ export function PanelShell({ children, navigate = (href) => window.location.assi
   const pages = info ? pagesFor(info.roles) : [];
   const here = pageAt(pathname);
   const landing = pages[0];
-  // The console's cloud screens are part of the same export but have no data source on the pod.
-  const elsewhere = info !== null && !here && landing !== undefined;
+  // An old address (Soru yönetimi, Anahtarlar) opens where its page lives now.
+  const moved = typeof window === "undefined" ? null : movedTo(pathname, window.location.search);
   useEffect(() => {
-    if (elsewhere && landing) navigate(landing.href);
+    if (info && moved) navigate(moved);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [elsewhere]);
+  }, [info, moved]);
 
   if (state.status === "error") {
     return (
@@ -130,7 +130,7 @@ export function PanelShell({ children, navigate = (href) => window.location.assi
       </main>
     );
   }
-  if (!info || !session || elsewhere) return <main className="ops-login" id="icerik-ana" aria-busy="true" />;
+  if (!info || !session || moved) return <main className="ops-login" id="icerik-ana" aria-busy="true" />;
 
   const allowed = here ? hasRole(info.roles, here.roles) : false;
   const signOut = async () => {
@@ -151,12 +151,15 @@ export function PanelShell({ children, navigate = (href) => window.location.assi
         info={info}
         clockSkewS={clockSkewS}
         current={here?.id}
-        landingHref={landing?.href ?? "/hesabim/"}
+        landingHref="/"
         roleNames={roleNames}
         signingOut={signingOut}
         onSignOut={() => void signOut()}
+        navigate={navigate}
       >
-        {allowed ? (
+        {!here ? (
+          <NotFound />
+        ) : allowed ? (
           children
         ) : (
           <div role="alert">
@@ -176,33 +179,34 @@ type FrameProps = {
   roleNames: ReadonlyArray<string>;
   signingOut: boolean;
   onSignOut: () => void;
+  navigate: (href: string) => void;
   children: ReactNode;
 };
 
 /**
- * The responsive frame (src/layout/breakpoints.ts): the sidebar with its groups and the account in its footer
- * (full), a rail of icons (tablet), or a drawer behind the menu button (phone); the glass top bar with the
- * breadcrumb, the notifications bell and the language; the page. Owner decision 150: the Önvizit mark, no
- * colour wash, glass on the top bar and on floating layers only.
+ * The responsive frame (src/layout/breakpoints.ts): the side menu with its search and groups (full), a rail
+ * of icons (tablet), or a drawer behind the menu button (phone); the glass top bar with the breadcrumb, the
+ * notifications bell, the language and the user menu (Hesabım, Çıkış); the page. No banner in the chrome
+ * (on-site spec C1): what is degraded is on Genel bakış and Bağlantılar, the clock on Bağlantılar' info line.
  */
-function PanelFrame({ info, clockSkewS, current, landingHref, roleNames, signingOut, onSignOut, children }: FrameProps) {
+function PanelFrame({ info, clockSkewS, current, landingHref, roleNames, signingOut, onSignOut, navigate, children }: FrameProps) {
   const { t } = useI18n();
   const mode = useShellMode();
   const [drawerWanted, setDrawer] = useState(false);
   const [noticesOpen, setNoticesOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
   const menuButton = useRef<HTMLButtonElement>(null);
   const navRef = useRef<HTMLElement>(null);
-  const notices = useNotices(
-    info.warnings.map((w) => w.code),
-    clockSkewS,
-  );
-  const page = current ? NAV_GROUPS.flatMap((g) => g.pages).includes(current) : false;
+  const notices = useNotices(info.warnings.map((w) => w.code));
+  const counts = useNavCounts(info.roles);
+  const here = current ? PANEL_PAGES.find((p) => p.id === current) : undefined;
   const group = current ? groupOf(current) : undefined;
-  const test = group?.test === true;
-  const here = current ? pagesFor(info.roles).find((p) => p.id === current) : undefined;
+  const test = here?.test === true;
   const isDrawer = mode === "drawer";
   // The drawer exists only on narrow screens; widening the window closes it.
   const drawer = drawerWanted && isDrawer;
+  const openHelp = useCallback(() => setHelpOpen(true), []);
+  usePanelShortcuts(info.roles, openHelp, navigate);
 
   const closeDrawer = useCallback(() => {
     setDrawer(false);
@@ -237,7 +241,7 @@ function PanelFrame({ info, clockSkewS, current, landingHref, roleNames, signing
               <span className="ops-brand__sub">{t("app.panelShort")}</span>
             </span>
           </a>
-          <PanelNav roles={info.roles} current={current} />
+          <PanelNav roles={info.roles} current={current} counts={counts} search={<GlobalSearch roles={info.roles} />} />
           {/* On a phone the top bar has no room for it: the language is chosen in the drawer. */}
           {isDrawer ? (
             <div className="onp-nav__lang">
@@ -245,7 +249,6 @@ function PanelFrame({ info, clockSkewS, current, landingHref, roleNames, signing
             </div>
           ) : null}
         </nav>
-        <AccountMenu username={info.username} roleNames={roleNames} signingOut={signingOut} onSignOut={onSignOut} />
       </div>
       {drawer ? <button type="button" className="onp-backdrop" aria-label={t("app.menuClose")} tabIndex={-1} onClick={closeDrawer} /> : null}
       <div className="ops-body">
@@ -272,32 +275,53 @@ function PanelFrame({ info, clockSkewS, current, landingHref, roleNames, signing
             </p>
           </div>
           <div className="ops-logout">
-            <GlobalSearch roles={info.roles} />
-            <NotificationsButton notices={notices} open={noticesOpen} onToggle={() => setNoticesOpen((x) => !x)} controls="onp-notices" />
+            {notices.length ? <NotificationsButton notices={notices} open={noticesOpen} onToggle={() => setNoticesOpen((x) => !x)} controls="onp-notices" /> : null}
             {isDrawer ? null : <LanguageSwitch compact />}
+            <UserMenu username={info.username} roleNames={roleNames} signingOut={signingOut} onSignOut={onSignOut} onShortcuts={() => setHelpOpen(true)} />
           </div>
         </Glass>
         <main id="icerik-ana" className="ops-main" tabIndex={-1}>
-          {noticesOpen ? <NotificationsPanel id="onp-notices" notices={notices} onClose={() => setNoticesOpen(false)} /> : null}
-          {test && page ? (
+          {noticesOpen && notices.length ? <NotificationsPanel id="onp-notices" notices={notices} onClose={() => setNoticesOpen(false)} /> : null}
+          {test ? (
             <p className="onp-test-band" role="note">
               {t("app.testBand")}
             </p>
           ) : null}
-          <OutageBanner />
-          <PodHealthBanner roles={info.roles} />
-          {children}
+          <ClockContext.Provider value={clockSkewS}>{children}</ClockContext.Provider>
         </main>
       </div>
+      {helpOpen ? <ShortcutsDialog onClose={() => setHelpOpen(false)} /> : null}
     </div>
   );
 }
 
+/** The server clock's difference from this browser's (seconds), for Bağlantılar' info line. */
+export const ClockContext = createContext<number | null>(null);
+export const useClockSkew = () => useContext(ClockContext);
+
+/** "Bu sayfa yok": an address that is no page of the panel, never a silent jump to another page. */
+export function NotFound() {
+  const { t } = useI18n();
+  return (
+    <>
+      <PageHeader className="ops-header" module="ops" title={t("notFound.title")} subtitle={t("notFound.text")} />
+      <div className="onp-page">
+        <p>
+          <Link className="ops-btn ops-btn--primary ops-btn--sm" href="/">
+            {t("notFound.home")}
+          </Link>
+        </p>
+      </div>
+    </>
+  );
+}
+
 /**
- * The account, in the sidebar's footer: who is signed in and how many roles; it opens a small glass panel with
- * the roles and "Çıkış". A disclosure: Escape or a click elsewhere closes it and focus goes back to the button.
+ * The user menu, at the top right: who is signed in and how many roles; it opens a small glass panel with the
+ * roles, "Hesabım", the keyboard shortcuts and "Çıkış". A disclosure: Escape or a click elsewhere closes it and
+ * focus goes back to the button; the arrow keys move between its items.
  */
-function AccountMenu({ username, roleNames, signingOut, onSignOut }: { username: string; roleNames: ReadonlyArray<string>; signingOut: boolean; onSignOut: () => void }) {
+function UserMenu({ username, roleNames, signingOut, onSignOut, onShortcuts }: { username: string; roleNames: ReadonlyArray<string>; signingOut: boolean; onSignOut: () => void; onShortcuts: () => void }) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
@@ -305,11 +329,19 @@ function AccountMenu({ username, roleNames, signingOut, onSignOut }: { username:
   const id = useId();
   useEffect(() => {
     if (!open) return;
-    panel.current?.querySelector<HTMLElement>("button")?.focus();
+    panel.current?.querySelector<HTMLElement>("a, button")?.focus();
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      setOpen(false);
-      button.current?.focus();
+      if (e.key === "Escape") {
+        setOpen(false);
+        button.current?.focus();
+        return;
+      }
+      if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+      const items = [...(panel.current?.querySelectorAll<HTMLElement>("a, button:not([disabled])") ?? [])];
+      const at = items.indexOf(document.activeElement as HTMLElement);
+      if (at < 0) return;
+      e.preventDefault();
+      items[(at + (e.key === "ArrowDown" ? 1 : items.length - 1)) % items.length]?.focus();
     };
     const onDown = (e: PointerEvent) => {
       const target = e.target as Node;
@@ -325,6 +357,23 @@ function AccountMenu({ username, roleNames, signingOut, onSignOut }: { username:
   const summary = roleNames.length === 1 ? roleNames[0]! : t("app.rolesCount", { n: roleNames.length });
   return (
     <div className="onp-account">
+      <button
+        ref={button}
+        type="button"
+        className="onp-account__btn"
+        aria-label={t("app.userMenu", { name: username })}
+        aria-expanded={open}
+        aria-controls={open ? id : undefined}
+        onClick={() => setOpen((x) => !x)}
+      >
+        <span className="ops-avatar" aria-hidden="true">
+          {initials(username)}
+        </span>
+        <span className="onp-account__who" aria-hidden="true">
+          <span className="ops-logout__name">{username}</span>
+          <span className="onp-account__sum">{summary}</span>
+        </span>
+      </button>
       {open ? (
         <Glass as="section" ref={panel} id={id} className="onp-account__menu" aria-label={t("app.account", { name: username })}>
           <div className="ops-plate onp-account__roles">
@@ -335,20 +384,24 @@ function AccountMenu({ username, roleNames, signingOut, onSignOut }: { username:
               ))}
             </ul>
           </div>
+          <a className="onp-menuitem" href="/hesabim/">
+            {t("app.myAccount")}
+          </a>
+          <button
+            type="button"
+            className="onp-menuitem"
+            onClick={() => {
+              setOpen(false);
+              onShortcuts();
+            }}
+          >
+            {t("app.shortcuts")} <kbd className="gs-kbd">?</kbd>
+          </button>
           <button type="button" className="onp-menuitem" onClick={onSignOut} disabled={signingOut} aria-busy={signingOut}>
             {signingOut ? t("app.signingOut") : t("app.signOut")}
           </button>
         </Glass>
       ) : null}
-      <button ref={button} type="button" className="onp-account__btn" aria-expanded={open} aria-controls={open ? id : undefined} onClick={() => setOpen((x) => !x)}>
-        <span className="ops-avatar" aria-hidden="true">
-          {initials(username)}
-        </span>
-        <span className="onp-account__who">
-          <span className="ops-logout__name">{username}</span>
-          <span className="onp-account__sum">{summary}</span>
-        </span>
-      </button>
     </div>
   );
 }

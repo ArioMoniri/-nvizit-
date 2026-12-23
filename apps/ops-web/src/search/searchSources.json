@@ -220,6 +220,13 @@
     }
   ],
   "pages": {
+    "genel-bakis": {
+      "roles": [],
+      "sources": [
+        "page"
+      ],
+      "note": "Genel bakış yalnızca sayıları gösterir; arama sayfayı bulur."
+    },
     "ayarlar": {
       "roles": [],
       "sources": [
@@ -303,13 +310,6 @@
         "action"
       ]
     },
-    "soru-yonetimi": {
-      "roles": [],
-      "sources": [
-        "page",
-        "question"
-      ]
-    },
     "icd": {
       "roles": [],
       "sources": [
@@ -352,6 +352,34 @@
         "page"
       ],
       "note": "Kendi hesabınız: arama sayfayı bulur."
+    },
+    "izleme": {
+      "roles": [],
+      "sources": [
+        "page"
+      ],
+      "note": "Yalnızca sayılar ve süreler: arama sayfayı bulur."
+    },
+    "hizmet-hedefleri": {
+      "roles": [],
+      "sources": [
+        "page"
+      ],
+      "note": "Hizmet hedefleri hesaplanır; arama sayfayı bulur."
+    },
+    "degerlendirmeler": {
+      "roles": [],
+      "sources": [
+        "page"
+      ],
+      "note": "Model değerlendirmeleri test verisidir; arama sayfayı bulur."
+    },
+    "bolum-eslemesi": {
+      "roles": [],
+      "sources": [
+        "page"
+      ],
+      "note": "Bölüm eşlemesi randevu hizmetinden okunur; arama sayfayı bulur."
     }
   }
 }

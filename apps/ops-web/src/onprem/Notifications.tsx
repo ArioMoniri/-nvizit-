@@ -2,12 +2,12 @@
 /**
  * The one place for the admin panel's warnings: a bell in the top bar with their count, and the list it opens
  * at the top of the page, in the flow (it pushes the page down and never covers it). Today: the API's standing
- * warnings (the panel over plain HTTP), a server clock that differs from this browser's, missing clips and
- * videos, and the urgent question-management counts. Each keeps its own text and actions.
+ * warnings (the panel over plain HTTP) and the urgent question-management counts. The server clock's difference
+ * is on Bağlantılar' info line, and the paid-media reminder is gone: on-prem nothing is bought (on-site P0).
+ * The bell is shown only while there is something in it.
  */
 import { useId, type ReactNode } from "react";
 import { NavIcon } from "@/components/NavIcon";
-import { MediaNotice, useMissingMedia } from "@/screens/onprem/Connections";
 import { QuestionAlertsNotice, useQuestionAlerts } from "@/screens/questionAdmin/AlertsView";
 import { CLOCK_SKEW_WARN_S } from "./authMode";
 import { translateOr, useI18n } from "./i18n";
@@ -15,9 +15,8 @@ import { translateOr, useI18n } from "./i18n";
 export type Notice = { id: string; tone: "warn" | "info" | "danger"; body: ReactNode };
 
 /** Every notification of the page, worst first. */
-export function useNotices(warnings: ReadonlyArray<string>, clockSkewS: number | null | undefined): Notice[] {
+export function useNotices(warnings: ReadonlyArray<string>): Notice[] {
   const { lang } = useI18n();
-  const media = useMissingMedia();
   const alerts = useQuestionAlerts();
   const out: Notice[] = warnings.map((code) => ({
     id: `warn-${code}`,
@@ -28,9 +27,7 @@ export function useNotices(warnings: ReadonlyArray<string>, clockSkewS: number |
       </p>
     ),
   }));
-  if (clockSkewS != null && Math.abs(clockSkewS) > CLOCK_SKEW_WARN_S) out.push({ id: "clock", tone: "warn", body: <ClockSkewNote skewS={clockSkewS} /> });
   if (alerts) out.push({ id: "questions", tone: "warn", body: <QuestionAlertsNotice alerts={alerts} /> });
-  if (media) out.push({ id: "media", tone: "info", body: <MediaNotice missing={media} /> });
   return out;
 }
 
