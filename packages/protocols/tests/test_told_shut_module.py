@@ -9,6 +9,8 @@ import datetime as dt
 from pathlib import Path
 from typing import Any
 
+import pytest
+
 from onvizit_protocols import PackRegistry, SessionEngine
 
 REPO = Path(__file__).resolve().parents[3]
@@ -88,3 +90,22 @@ def test_the_told_then_denied_pregnancy_is_the_decision_161_note() -> None:
     assert [m["item_id"] for m in state.told_denied_gate_marks] == ["pregnancy"]
     assert not state.told_denied_marks  # not a red flag: no decision-148 staff line
     assert nxt != "pregnancy"  # never asked again
+
+
+@pytest.mark.parametrize("sign", ["obs_severe_headache_vision", "obs_sudden_swelling"])
+def test_a_told_preeclampsia_sign_with_the_told_week_is_still_asked_first(sign: str) -> None:
+    """MED-VERIFY on #438: the pre-eclampsia RED rules read the sign and the week, not ``pregnancy``, so a
+    "no" to pregnancy never pushes a told sign and the told week to the end check: both come first, and
+    an "evet" to the sign is RED in the same turn (P10)."""
+    facts = {"chief_complaint": "baş ağrısı", "pregnancy": "yes", "gestation_weeks": 26, sign: "yes"}
+    state, nxt = _next_after_no(facts)
+    assert nxt in (sign, "gestation_weeks"), state.eligible[:6]
+    assert {sign, "gestation_weeks"} <= set(state.eligible[:4]), state.eligible[:6]
+    log = _story(facts)
+    log.add("question_presented", item_id="pregnancy", chosen_by="static")
+    log.add("answer_recorded", item_id="pregnancy", value="no")
+    for item, value in ((sign, "yes"), ("gestation_weeks", 26)):
+        log.add("question_presented", item_id=item, chosen_by="static")
+        log.add("answer_recorded", item_id=item, value=value)
+        state = ENGINE.replay(log.events)
+    assert state.red is not None or (state.staff_triage or {}).get("clinical_severity") == "red", state.triage
