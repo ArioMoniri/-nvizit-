@@ -1,10 +1,12 @@
 # All wording and every numeric value require clinical sign-off before the pilot (see README.md).
 # Pack revision 29 (clinical owner approval of 2026-12-22, decision 130, sim review r29 S2; clinician role):
 # the YELLOW rule `y_red_flag_unknown` names the unanswered red flags to the staff ("Yanıtlanmadı: {yanitlar}").
+# Pack revision 34 (hotfix, owner decision 155, 2026-12-22, clinician role): the signed pre-eclampsia warning
+# signs of ddx_obgyn make the visit RED from 20 weeks of pregnancy (red rules `r_obs_preeclampsia_*`).
 dsl_version: 2
 kind: department
 pack_id: kadin_dogum
-version: "0.1.6"
+version: "0.1.7"
 department: {code: kadin_dogum, name_tr: "Kadın Hastalıkları ve Doğum"}
 # Revision 11 (ddx-depth): visit reason and pregnancy symptoms are the common pack ddx_obgyn.
 includes: [common, ddx_chest_pain, ddx_headache, ddx_abdominal_pain, ddx_obgyn]
@@ -103,6 +105,32 @@ red_rules:
     script_id: s_red_kadin_dogum
   - id: r_preg_fluid_leak
     when: {item: preg_fluid_leak, eq: "yes"}
+    script_id: s_red_kadin_dogum
+  # Pack revision 34 (hotfix, owner decision 155, 2026-12-22, clinician role): the signed pre-eclampsia
+  # warning-sign items of ddx_obgyn (NICE NG133), wording unchanged, are RED from 20 weeks of pregnancy
+  # (`gestation_weeks`, the signed week question). Before 20 weeks, or with the week not answered, the
+  # signed `y_obs_preeclampsia_symptom` staff note still applies (non-red, decision 145). The symptom is
+  # the first leaf, so the red source's item and label are the symptom's signed label.
+  - id: r_obs_preeclampsia_headache_vision
+    when:
+      all:
+        - {item: obs_severe_headache_vision, eq: "yes"}
+        - {item: pregnancy, eq: "yes"}
+        - {item: gestation_weeks, gte: {value: 20, signoff: {by: "Vivax Teknoloji", role: "clinician", at: "2026-12-22"}}}
+    script_id: s_red_kadin_dogum
+  - id: r_obs_preeclampsia_upper_abdominal_pain
+    when:
+      all:
+        - {item: obs_upper_abdominal_pain, eq: "yes"}
+        - {item: pregnancy, eq: "yes"}
+        - {item: gestation_weeks, gte: {value: 20, signoff: {by: "Vivax Teknoloji", role: "clinician", at: "2026-12-22"}}}
+    script_id: s_red_kadin_dogum
+  - id: r_obs_preeclampsia_sudden_swelling
+    when:
+      all:
+        - {item: obs_sudden_swelling, eq: "yes"}
+        - {item: pregnancy, eq: "yes"}
+        - {item: gestation_weeks, gte: {value: 20, signoff: {by: "Vivax Teknoloji", role: "clinician", at: "2026-12-22"}}}
     script_id: s_red_kadin_dogum
 yellow_rules:
   - id: y_red_flag_unknown
