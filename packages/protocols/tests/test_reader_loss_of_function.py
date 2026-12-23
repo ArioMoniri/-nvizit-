@@ -255,6 +255,7 @@ def test_a_plain_denial_is_no_lost_function(dept: str, item_id: str, text: str) 
             "saddle_anaesthesia": ["oturunca hiçbir şey hissetmiyorum"],
             "urinary_retention": ["evet hiç çiş yok"],
             "child_dehydration": ["evet hiç çiş yok", "hiç yapamıyorum"],
+            "sudden_one_side_weakness": ["hiç hissetmiyorum"],
         }
     ),
 )
@@ -308,6 +309,8 @@ NAMED_AFTER_A_NO = {
         "yok, kolumu hiç hissetmiyorum",
     ],
     "limb_cold_numb": ["hayır his yok"],
+    # MED-DIRECTOR's refined ruling: "hiç" states the loss after a no word too.
+    "saddle_anaesthesia": ["hayır, hiç hissetmiyorum"],
 }
 
 

@@ -9197,6 +9197,10 @@ _LOF_BARE_SENSE = re.compile(r"^(?:hisset|gor)m(?:[iu]yo|[ae]d[iu]|[ae]z|[ae]m[i
 
 
 def _bare_sense(words: Sequence[str]) -> bool:
+    """A plain "hissetmiyorum" / "görmüyorum" alone (after a no word or not). With "hiç" it states the
+    loss ("hayır, hiç hissetmiyorum"; MED-DIRECTOR's refined ruling): never bare."""
+    if any(w in ("hic", "hicbir") for w in words):
+        return False
     said = [w for w in words if w not in _LOF_GLUE and w not in _FILLERS and w not in _LOF_NO_WORDS]
     return len(said) == 1 and bool(_LOF_BARE_SENSE.match(said[0]))
 
