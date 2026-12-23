@@ -14,8 +14,9 @@ import { useOps } from "@/lib/useOps";
 
 // Owner decision 145: severity is red or non-red only. Any other grade reads "KIRMIZI DEĞİL".
 const LEVELS = ["RED", "NON_RED"] as const;
-const LEVEL_TR: Record<string, string> = { RED: "KIRMIZI", NON_RED: "KIRMIZI DEĞİL" };
-const severityOf = (level: string): string => (level === "RED" ? "RED" : "NON_RED");
+type Severity = "RED" | "NON_RED";
+const LEVEL_TR: Record<Severity, string> = { RED: "KIRMIZI", NON_RED: "KIRMIZI DEĞİL" };
+const severityOf = (level: string): Severity => (level === "RED" ? "RED" : "NON_RED");
 const PROP_BADGE: Record<string, { status: Status; label: string }> = {
   pass: { status: "ok", label: "Geçti" },
   fail: { status: "alarm", label: "Kaldı" },
