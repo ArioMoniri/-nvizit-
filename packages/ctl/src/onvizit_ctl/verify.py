@@ -187,6 +187,29 @@ def _check_clips(manifest_path: Path, clips_dir: Path, result: Result) -> None:
     result.counts["clips"] = count
 
 
+def _check_voice_sexes(manifest_path: Path, result: Result) -> None:
+    """Owner decision 164: each character's clips are in a voice of the character's sex (Viva female, Vida
+    male), by the voice catalogue of ``onvizit_protocols.voices``. The other sex is an error
+    (``vida_voice_is_female_not_male``); a voice of unknown sex, or a character whose sex is not decided, a
+    warning. Nothing to check against (the catalogue is not installed): a warning, never a pass."""
+    try:
+        from onvizit_protocols import voices
+    except ImportError:
+        result.findings.append(Finding("voice_catalogue_unavailable", CLIP_MANIFEST, "warning"))
+        return
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        entries = {str(k): v for k, v in manifest.items() if isinstance(v, dict)}
+    except (OSError, ValueError, AttributeError):
+        return  # _check_clips reports the manifest itself
+    for check in voices.sex_problems(entries):
+        if check.code == "voice_sex_mismatch":
+            code = f"{check.character}_voice_is_{check.voice_sex}_not_{check.character_sex}"
+        else:
+            code = f"{check.character}_{check.code}"
+        result.findings.append(Finding(code, CLIP_MANIFEST, check.severity))
+
+
 def _check_prompts(root: Path, prompts_dir: Path, result: Result) -> None:
     try:
         index = json.loads((root / PROMPT_INDEX).read_text(encoding="utf-8"))
@@ -257,6 +280,9 @@ def knowledge(
         _check_clips(clip_manifest, clips_dir, result)
     elif clips_dir is not None and CLIP_MANIFEST in listed and (root / CLIP_MANIFEST).is_file():
         _check_clips(root / CLIP_MANIFEST, clips_dir, result)
+    in_use = clip_manifest if clip_manifest is not None else root / CLIP_MANIFEST
+    if in_use.is_file():
+        _check_voice_sexes(in_use, result)
     if prompts_dir is not None and PROMPT_INDEX in listed and (root / PROMPT_INDEX).is_file():
         _check_prompts(root, prompts_dir, result)
     return result

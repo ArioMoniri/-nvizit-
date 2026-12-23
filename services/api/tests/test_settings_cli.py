@@ -150,3 +150,28 @@ def test_onvizitctl_names_every_secret_of_the_store():
     from onvizit_ctl import config as ctl_config
 
     assert set(ctl_config.RUNTIME_SECRET_NAMES) == set(secrets_store.SECRETS)
+
+
+def test_voices_are_checked_against_each_character_s_sex(db_url, monkeypatch, capsys):
+    """Owner decision 164: ``settings set`` refuses a voice of the other sex and says why; ``voices check``
+    (``onvizitctl acceptance``) reports each character's voice."""
+    assert _run(db_url, monkeypatch, "voices", "check") == 0
+    doc = json.loads(capsys.readouterr().out)
+    assert doc["ok"] is True
+    assert [(f["key"], f["code"]) for f in doc["findings"]] == [("tts.voice", "character_sex_not_decided")]
+    text = '"NNn9dv8zq2kUo7d3JSGG"'
+    assert _run(db_url, monkeypatch, "settings", "set", "voices.vida.cloud_voice_id", stdin=text) == 2
+    err = capsys.readouterr().err
+    assert "refused: out_of_bounds (voices.vida.cloud_voice_id)" in err
+    assert (
+        "Vida is male; the cloud voice 'NNn9dv8zq2kUo7d3JSGG' is female. Choose a male voice for Vida." in err
+    )
+    assert (
+        _run(db_url, monkeypatch, "settings", "set", "voices.vida.cloud_voice_id", stdin='"maleVoice1"') == 0
+    )
+    capsys.readouterr()
+    assert _run(db_url, monkeypatch, "voices", "check") == 0
+    doc = json.loads(capsys.readouterr().out)
+    assert ("voices.vida.cloud_voice_id", "voice_sex_unknown") in [
+        (f["key"], f["code"]) for f in doc["findings"]
+    ]

@@ -675,6 +675,50 @@
       "type": "string"
     },
     {
+      "applied_by": "inference",
+      "bounds": "cloud voice id, ≤ 64 chars of `A-Za-z0-9`, a female voice (Viva is female); empty = the build's",
+      "default": "NNn9dv8zq2kUo7d3JSGG",
+      "editable": true,
+      "key": "voices.viva.cloud_voice_id",
+      "last_probe": null,
+      "page": "Settings › Voice",
+      "takes_effect": "live",
+      "type": "string"
+    },
+    {
+      "applied_by": "inference",
+      "bounds": "cloud voice id, ≤ 64 chars of `A-Za-z0-9`, a male voice (Vida is male); empty = none (Vela speaks)",
+      "default": "",
+      "editable": true,
+      "key": "voices.vida.cloud_voice_id",
+      "last_probe": null,
+      "page": "Settings › Voice",
+      "takes_effect": "live",
+      "type": "string"
+    },
+    {
+      "applied_by": "inference",
+      "bounds": "an on-prem voice name, ≤ 64 chars (Vela's sex is not decided yet); empty = `tts.voice`",
+      "default": "",
+      "editable": true,
+      "key": "voices.vela.on_prem_voice",
+      "last_probe": null,
+      "page": "Settings › Voice",
+      "takes_effect": "live",
+      "type": "string"
+    },
+    {
+      "applied_by": "inference",
+      "bounds": "≤ 16 on-prem voice names (as sent as `voice`), each `female` or `male`; adds to the voice catalogue",
+      "default": {},
+      "editable": true,
+      "key": "voices.on_prem_sexes",
+      "last_probe": null,
+      "page": "Settings › Voice",
+      "takes_effect": "live",
+      "type": "object"
+    },
+    {
       "applied_by": "api",
       "bounds": "one of `fake`, `http`",
       "default": "fake",
@@ -2404,6 +2448,31 @@
       "maximum": 0.25,
       "minimum": 0.05,
       "type": "number"
+    },
+    "voices.on_prem_sexes": {
+      "additionalProperties": {
+        "enum": [
+          "female",
+          "male"
+        ]
+      },
+      "maxProperties": 16,
+      "type": "object"
+    },
+    "voices.vela.on_prem_voice": {
+      "maxLength": 64,
+      "pattern": "^[^\\s{}<>]*$",
+      "type": "string"
+    },
+    "voices.vida.cloud_voice_id": {
+      "maxLength": 64,
+      "pattern": "^[A-Za-z0-9]*$",
+      "type": "string"
+    },
+    "voices.viva.cloud_voice_id": {
+      "maxLength": 64,
+      "pattern": "^[A-Za-z0-9]*$",
+      "type": "string"
     }
   },
   "values": {
@@ -2559,7 +2628,11 @@
     "voice.rate_default": 1.2,
     "voice.rate_max": 1.6,
     "voice.rate_min": 0.8,
-    "voice.rate_step": 0.1
+    "voice.rate_step": 0.1,
+    "voices.on_prem_sexes": {},
+    "voices.vela.on_prem_voice": "",
+    "voices.vida.cloud_voice_id": "",
+    "voices.viva.cloud_voice_id": "NNn9dv8zq2kUo7d3JSGG"
   },
   "version": 0
 }
