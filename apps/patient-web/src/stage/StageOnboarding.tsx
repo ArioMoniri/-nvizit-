@@ -121,7 +121,9 @@ export function StageOnboarding({ presentation, onVerified }: { presentation: Pr
 
   const step = !found ? "tc" : picked ? "appt" : "appt2";
   const mine = found?.appointments.find((a) => a.choice_id === choice) ?? null;
-  const settings = { clips: presentation.mascot.clips_enabled, penSound: false, penVolume: 0, rate: 1 };
+  // Nothing is said or asked on these screens, so she stands still (her pose, breathing; stage.css). Her idle
+  // loop (`idle.mp4`) dips her head and winks every 6 s, which read as a nod to nothing at the T.C. number.
+  const settings = { clips: false, penSound: false, penVolume: 0, rate: 1 };
   const who = (a: LookupAppointment) => [a.doctor, o.today].filter(Boolean).join(" · ");
   const child = mine?.age_years != null && mine.age_years < ADULT_AGE;
   const ce = t.boothErrors.tc;
