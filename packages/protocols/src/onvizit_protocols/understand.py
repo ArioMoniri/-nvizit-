@@ -8921,9 +8921,9 @@ def _no_but_item(item: ItemTerms, text: str, got: Understanding) -> Understandin
     own: a checked yes the patient confirms, never a "no" that closes the gate (or no reading on a red flag:
     "hayır, ama sol tarafımda güçsüzlük oldu"). A "no, but" naming something else ("hayır, ama göğüs ağrısı
     oldu" to the fainting question) is read as before. Every yes/no item; never toward a "no"."""
-    if item.kind != "yes_no" or got.intent is not None or "yes" in [u.value for u in got.candidates]:
+    if item.kind != "yes_no" or got.intent is not None:
         return got
-    if [u.value for u in got.candidates] not in (["no"], []) or got.corrects_item is not None:
+    if [u.value for u in got.candidates] not in (["no"], [], ["yes"]) or got.corrects_item is not None:
         return got
     if got.premise is not None or got.abstain in ("question", "other_person", "mixed_parts"):
         return got
@@ -8944,4 +8944,7 @@ def _no_but_item(item: ItemTerms, text: str, got: Understanding) -> Understandin
         return got  # "hayır ama göğüs ağrım yok"
     if not any(_item_word(w, item) for w in after):
         return got
+    if [u.value for u in got.candidates] == ["yes"]:
+        # a "yes" read beside the leading "hayır": the patient confirms it (never a confident one)
+        return replace(got, candidates=tuple(replace(u, confidence="needs_check") for u in got.candidates))
     return Understanding(candidates=(Understood("yes", text.strip(), "needs_check"),))
