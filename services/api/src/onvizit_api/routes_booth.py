@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 import uuid
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, BackgroundTasks, File, Form, Request, Response, UploadFile, status
 from onvizit_obs import SafeError
 
 from onvizit_api import answerer as answerer_view
-from onvizit_api import consent, languages, patient_records, research, traces
+from onvizit_api import consent, languages, metrics, patient_records, research, traces
 from onvizit_api.booth_service import BoothService, conflict, not_found
 from onvizit_api.canonical import iso, utcnow
 from onvizit_api.deps import (
@@ -69,6 +69,7 @@ from onvizit_api.schemas import (
     SpeechClip,
     StaffSummary,
     StartSession,
+    Strict,
     SummaryEditBody,
     TimingsBody,
     WarmResult,
@@ -335,6 +336,21 @@ async def post_timings(session_id: uuid.UUID, body: TimingsBody, request: Reques
         loaded = await svc.load(db, session_id)
         await traces.timings(svc, db, loaded, [x.model_dump() for x in body.samples])
     return {"accepted": len(body.samples)}
+
+
+class HearingBody(Strict):
+    """Issue 396: the hearing prompt the booth said, by kind only (no audio, no words, nothing else)."""
+
+    kind: Literal["far", "close", "noisy", "unclear"]
+
+
+@router.post("/sessions/{session_id}/hearing", status_code=status.HTTP_202_ACCEPTED)
+async def post_hearing(session_id: uuid.UUID, body: HearingBody, request: Request) -> dict[str, Any]:
+    """Issue 396 (voice P0, kit 3f.1): one hearing prompt, counted by kind in the api's metrics
+    (``onvizit_api_hearing_prompts_total``). No table, no session event: the kind is the only thing kept."""
+    await booth_guard(request, session_id)
+    metrics.HEARING_PROMPTS.labels(kind=body.kind).inc()
+    return {"counted": True}
 
 
 @router.post("/sessions/{session_id}/line-reports", status_code=status.HTTP_201_CREATED)
