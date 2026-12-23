@@ -133,3 +133,20 @@ export function tcKey(
   if (k === "Enter") return { digits, go: digits.length === length };
   return null;
 }
+
+/**
+ * Kit 3f.1 (owner): a T.C. number pasted (Cmd/Ctrl+V, the context menu, a tablet keyboard's suggestion bar) or
+ * typed into the number's field: its digits only (spaces, dashes, dots and any other mark dropped; Eastern Arabic
+ * and Persian digits read as digits), at most `length` of them. Never a lookup by itself: the checksum and the
+ * signed lines stay the lookup's, and the patient still presses "Devam" (or Enter).
+ */
+export function tcDigits(text: string, length: number): string {
+  let out = "";
+  for (const ch of text) {
+    const n = /^[0-9]$/.test(ch) ? ch : EASTERN_DIGITS.includes(ch) ? String(EASTERN_DIGITS.indexOf(ch)) : PERSIAN_DIGITS.includes(ch) ? String(PERSIAN_DIGITS.indexOf(ch)) : null;
+    if (n === null) continue;
+    out += n;
+    if (out.length >= length) break;
+  }
+  return out;
+}
