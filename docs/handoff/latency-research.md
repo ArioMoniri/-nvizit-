@@ -62,7 +62,7 @@ with no answer from the booth (`no_body`).
 | ask | done |
 |---|---|
 | a long story never fails | a turn the rules see no red flag in no longer waits at all (streamed); one they see a red flag in waits `ONVIZIT_NARRATIVE_WAIT_S` (8 s) at most, then the booth goes on with the rules' reading (the red flag asked first) and logs `narrative_wait_cut`; the model's reading lands later as the late read. The end of the questions waits the same at most. The booth always answers. |
-| the end summary in the background | `ONVIZIT_PREVISIT_TEXTS=background`: the request that ends the questions and the end check answers at once; the note and the story are made in the background (their own deadline, 60 s) and the row is written when they are in; the closing question goes on meanwhile and the read-back answers `story_not_ready`, which the booth already shows as its preparing view with Viva, until they are in. |
+| the end summary in the background | `ONVIZIT_PREVISIT_TEXTS=background`: the request that ends the questions and the end check answers at once; the note and the story are made in the background (within `ONVIZIT_PREVISIT_TEXT_DEADLINE_S` of the end check, as before; no transaction is held open meanwhile) and the row is written when they are in; the closing question goes on meanwhile and the read-back answers `story_not_ready`, which the booth already shows as its preparing view with Viva, until they are in. |
 | cap the extraction fan-out | `ONVIZIT_EXTRACT_FANOUT_PARALLEL` (speech service, default 2): at most that many chunks of one reading are asked at once; the rest wait their turn in the lane, not in the model server's queue. |
 | prefetch the next 2 questions | while the patient answers, the next two questions in the engine's order are played as presented on a copy of the log and their lines made ready as the booth would speak them (a pre-rendered clip is a local file; a live line is then in the speech service's cache), besides the lane calls of the likely answers (2.1). |
 
@@ -70,7 +70,26 @@ The two lanes keep their own work: extraction chunking (`ONVIZIT_EXTRACT_FANOUT_
 the late-fact rules of `claude/facts-accept` (#326, at most two model reads per story turn) are unchanged
 here; both touch `reextract_story`, which this PR only lets skip a turn whose streamed reading is running.
 
-SITE_TABLE
+The stand-in at the site's latencies (`ONVIZIT_LATENCY_PROFILE=site`: an extraction 22 s, the note and the
+story 20 s each, a draft and a judge of 10 s; the planner 6 s; two slots, one for background work), the same two
+visits, 3 s a screen, 12 s on the end check. "Before" is PR #313's behaviour (`ONVIZIT_PREFETCH=off`,
+`ONVIZIT_NARRATIVE_EXTRACTION=wait`, `ONVIZIT_PREVISIT_TEXTS=wait`):
+
+| all steps, seconds | p50 | p90 | p95 | p99 | max | over 1 s |
+|---|---|---|---|---|---|---|
+| before | 1.18 | 7.13 | 17.07 | 24.76 | 24.76 | 57% |
+| after | 0.78 | 2.54 | 8.55 | 30.05 | 30.05 | 31% |
+
+| step | before | after |
+|---|---|---|
+| a story turn | 22.7 / 24.8 s (extraction 22.0 / 23.9) | 0.85 / 0.46 s |
+| "that's all" | 7.5 / 6.8 s (planner 6.0) | 0.6 / 0.6 s |
+| the end check | 17.1 / 13.6 s (note and story cut at 12 s: the signed templates) | 2.3 / 2.6 s |
+| the read-back (after the closing question) | at once (the templates) | 13.0 / 30.1 s: the booth's preparing view while the model's texts are made; within the 12 s text deadline of the end check plus the closing question, and on this run up to 12.7 s of database waits from other test runs on the same server |
+
+This run shared its PostgreSQL and CPUs with other test runs: question steps of both runs show seconds of `db`
+time (up to 11 s in a step) that the pod does not have, which is what lifts p50–p95 and the last row. The
+model-bound rows (sleeps in the stand-in) are not affected by that.
 
 ## 2. What the 2026 state of the art offers, ranked for this pod
 

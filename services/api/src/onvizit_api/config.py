@@ -309,10 +309,10 @@ class Settings(BaseSettings):
     previsit_text_deadline_s: float = Field(default=12.0, ge=0.1, le=120.0)
     # Booth latency (ONVIZIT_PREVISIT_TEXTS): ``background`` = once the questions and the end check are done,
     # the note and the story are made in the background while the closing screens go on (the story's
-    # read-back shows its preparing view until they are in), then the row is written; ``wait`` = the request
-    # that ends them waits up to ``previsit_text_deadline_s`` (the earlier behaviour).
+    # read-back shows its preparing view until they are in), then the row is written; both within
+    # ``previsit_text_deadline_s`` of the end check, as before. ``wait`` = the request that ends them waits
+    # for them (the earlier behaviour).
     previsit_texts: Literal["background", "wait"] = "background"
-    previsit_text_background_s: float = Field(default=60.0, ge=1.0, le=600.0)
     # How often the api writes again the pre-visit rows whose write failed
     # (ONVIZIT_PREVISIT_RETRY_INTERVAL_S); 0 switches the loop off (tests drive it by hand).
     previsit_retry_interval_s: float = Field(default=30.0, ge=0.0, le=3600.0)

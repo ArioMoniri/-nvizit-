@@ -34,7 +34,7 @@ import logging
 import time
 import uuid
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -176,6 +176,22 @@ class _TextLanes:
 
     async def story(self, *args: Any, **kw: Any) -> LaneResult:
         return await self._call("story", self.client.story, *args, **kw)
+
+
+@dataclass
+class _HeldTexts:
+    """A text store that reads through to the stored texts and keeps what is made in memory."""
+
+    store: Any = None
+    made: dict[tuple[uuid.UUID, str], dict[str, Any]] = field(default_factory=dict)
+
+    async def get(self, session_id: uuid.UUID, key: str) -> dict[str, Any] | None:
+        if (session_id, key) in self.made:
+            return self.made[(session_id, key)]
+        return await self.store.get(session_id, key) if self.store is not None else None
+
+    async def put(self, session_id: uuid.UUID, key: str, value: dict[str, Any]) -> None:
+        self.made.setdefault((session_id, key), value)
 
 
 @dataclass
@@ -621,12 +637,13 @@ class PrevisitFlow:
         models: bool = True,
         ahead: int | None = None,
         ready: bool = False,
-        deadline_s: float | None = None,
+        held: _HeldTexts | None = None,
     ) -> _Materials | None:
         """Everything one write is made from. ``ahead`` (an event seq): ``loaded`` is a future of the
         session played ahead (prefetch.py); its note and story are only asked ahead and None is returned.
         ``ready``: None when the note and the story would need a model call now (they are not stored).
-        ``deadline_s``: the wait for them (default ``ONVIZIT_PREVISIT_TEXT_DEADLINE_S``)."""
+        ``held``: the texts made are kept there, not stored (the background writer stores them itself, in
+        a short transaction of its own)."""
         from onvizit_api import staff_view
 
         state = loaded.state
@@ -682,10 +699,13 @@ class PrevisitFlow:
             made = {"note": sheets.note, "story": sheets.story}
             if any([await store.get(loaded.session_id, text_key(k, made[k])) is None for k in KINDS]):
                 return None
-        wait_s = self.s.settings.previsit_text_deadline_s if deadline_s is None else deadline_s
-        lanes = _TextLanes(self.s.inference, wait_s, allowed and models)
+        lanes = _TextLanes(self.s.inference, self.s.settings.previsit_text_deadline_s, allowed and models)
+        store: Any = VaultTextStore(db, self.s.vault)
+        if held is not None:
+            held.store = store
+            store = held
         texts = await note_and_story(
-            VaultTextStore(db, self.s.vault),
+            store,
             lanes,  # type: ignore[arg-type]
             loaded.session_id,
             {"note": sheets.note, "story": sheets.story},
@@ -726,25 +746,29 @@ class PrevisitFlow:
         self._spawn(self._write_texts(session_id))
 
     async def _write_texts(self, session_id: uuid.UUID) -> None:
+        """The note and the story made with no transaction held open while the model works (the patient's
+        requests never wait on it), then stored and the row written in one short transaction."""
         svc = self._booth()
-        made = False
+        held = _HeldTexts()
         try:
-            async with self.s.sessionmaker() as db, db.begin():
+            async with self.s.sessionmaker() as db:
                 loaded = await svc.load(db, session_id)
                 previsit_id = previsit_id_of(loaded)
                 if previsit_id is not None and self.finished(loaded):
-                    # Nobody's request waits on this: the lanes' own deadline, not the booth's.
-                    deadline = self.s.settings.previsit_text_background_s
-                    await self._materials(svc, db, loaded, previsit_id, deadline_s=deadline)
-                    made = True
+                    await self._materials(svc, db, loaded, previsit_id, held=held)
+                await db.rollback()
         except Exception as exc:  # noqa: BLE001 - background work: the retry loop writes the row later
             logger.warning("previsit_texts_failed session_id=%s error=%s", session_id, type(exc).__name__)
         finally:
             self._writing.discard(session_id)
             self.s.prefetch.unpin(session_id)
-        if made:
-            async with self.s.sessionmaker() as db, db.begin():
-                await self.checkpoint(svc, db, await svc.load(db, session_id))
+        if not held.made:
+            return
+        async with self.s.sessionmaker() as db, db.begin():
+            store = VaultTextStore(db, self.s.vault)
+            for (sid, key), value in held.made.items():
+                await store.put(sid, key, value)
+            await self.checkpoint(svc, db, await svc.load(db, session_id))
 
     async def prefetch_texts(self, svc: BoothService, db: AsyncSession, future: Loaded, seq: int) -> None:
         """Booth latency (prefetch.py): ``future`` is the session played ahead to the end of its questions

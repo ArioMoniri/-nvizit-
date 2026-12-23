@@ -476,7 +476,7 @@ async def test_the_end_texts_are_made_in_the_background(pod_factory) -> None:
     story's read-back says ``story_not_ready`` (the booth's preparing view) until they are in, and the row
     is then written with them."""
     pod, ids = _pod(pod_factory, 5110, ("dahiliye",), narrative_extraction="wait", prefetch="off")
-    pod.inference.call_s, pod.inference.path_s = 0.0, {"/internal/note": 3.0, "/internal/story": 3.0}
+    pod.inference.call_s, pod.inference.path_s = 0.0, {"/internal/note": 1.5, "/internal/story": 1.5}
     tc = ids["dahiliye"]["tc"]
     sid, _ = await pod.begin(tc)
     state = (await _narrative(pod, sid, "Üç gündür başım ağrıyor.", done=True)).json()
@@ -489,8 +489,8 @@ async def test_the_end_texts_are_made_in_the_background(pod_factory) -> None:
     decisions = [{"fact_id": f["fact_id"], "decision": "confirm"} for f in state["pending_confirmations"]]
     started = time.perf_counter()
     r = await pod.client.post(f"/api/v1/sessions/{sid}/confirmations", json={"decisions": decisions})
-    # The two texts take 12 s on the one background slot; the end check answers long before.
-    assert r.status_code == 200 and time.perf_counter() - started < 5.0, "the end check does not wait"
+    # The two texts take 6 s on the one background slot; the end check answers before.
+    assert r.status_code == 200 and time.perf_counter() - started < 4.5, "the end check does not wait"
     story = await pod.story(sid)
     if r.json()["screen"] == "story":
         assert story.status_code == 409 and story.json()["error"]["code"] == "story_not_ready"
