@@ -5,8 +5,18 @@
     python -I install_helper.py db-owner     --config ETC/onvizit.toml
     python -I install_helper.py db-revision  --config ETC/onvizit.toml
     python -I install_helper.py tls          --config ETC/onvizit.toml [--host H ...]
-    onvizitctl health --json | python -I install_helper.py health-ready     exit 0 once every process answers
+    onvizitctl health --json | python -I install_helper.py health-ready [--require-external] [--outages F]
+                                       exit 0 once our own processes and data are ready (the ready gate)
+    onvizitctl health --json | python -I install_helper.py health-why [--require-external]
+                                       one line: what keeps the gate shut (own: ... | external: ... | none)
     onvizitctl health --json | python -I install_helper.py health-summary   lines for the operator
+    onvizitctl health --json | python -I install_helper.py health-external [--outages F]
+                                       the WARN block: outside services that do not answer, since when,
+                                       and what the booth does meanwhile (empty when every one answers)
+
+The ready gate is ``onvizit_ctl.health.ready_gate`` of the release this installer came with, so a switch
+back to an older release is judged by the same rule: an outside service (the hospital's model, speech or
+appointment service) never blocks the switch and never causes a rollback unless ``--require-external``.
 
 It runs as the service user, because the secrets file must be owned by the account that reads it. A
 password never arrives as an argument: the pod login's password is read from the secrets file, and the
@@ -233,23 +243,133 @@ _ENDPOINTS = {
     "endpoint.tts": "text to speech",
     "endpoint.appointments": "appointment service",
 }
+#: What the booth does while each outside service does not answer (docs/runbooks/chaos-drill.md,
+#: docs/contracts/onprem-v1.md 5.4, docs/ops/install.md).
+_MEANWHILE = {
+    "endpoint.model": "visits go on; the booth asks its questions in the fixed order without the model",
+    "endpoint.stt": "visits go on; the booth offers typing instead of speech",
+    "endpoint.tts": "visits go on; recorded clips still play (and the second voice address when one is "
+    "set), other lines are shown as text",
+    "endpoint.appointments": "the booth cannot find the day's appointment; staff start the visit instead",
+}
+#: Codes that mean "not handed over yet" rather than "does not answer" (owner decision 86.2).
+_NOT_SET = ("not_configured", "stand_in")
 
 
-def health_ready(report: dict[str, Any]) -> bool:
-    processes = [c for c in report["checks"] if c["name"].startswith("process.")]
-    return bool(processes) and all(c["status"] == "ok" for c in processes)
+def _gate(report: dict[str, Any], require_external: bool) -> dict[str, Any]:
+    from onvizit_ctl.health import ready_gate
+
+    return ready_gate(report, require_external=require_external)
+
+
+def health_ready(report: dict[str, Any], *, require_external: bool = False) -> bool:
+    """The installer's ready gate: our own processes and data (``process.*``, ``secrets``, ``database``,
+    ``database.owner``, ``keys``, ``content``, ``knowledge``). Outside endpoints never block it unless
+    ``require_external``."""
+    return bool(_gate(report, require_external)["ready"])
+
+
+def health_why(report: dict[str, Any], *, require_external: bool = False) -> str:
+    """One line for the installer's messages: what keeps the gate shut, named plainly."""
+    gate = _gate(report, require_external)
+
+    def listed(entries: list[dict[str, str]]) -> str:
+        return ", ".join(f"{e['name']} {e['code']}" for e in entries)
+
+    if gate["blocked_by"] == "own":
+        return "own: " + listed(gate["own_failing"])
+    if gate["blocked_by"] == "external":
+        return "external: " + listed([e for e in gate["external_down"] if e["status"] == "fail"])
+    return "none"
 
 
 def health_summary(report: dict[str, Any]) -> list[str]:
     """What the operator reads after the install: the overall state, and what is still to be set in the
-    admin panel (the endpoints are left to the panel on purpose: owner decision 86.2)."""
+    admin panel (the endpoints are left to the panel on purpose: owner decision 86.2). An outside service
+    that is set but does not answer is not listed here: ``health_external`` gives it its own block."""
     lines = [f"    health: {report['status']} ({report['phase']})"]
+    if report["status"] == "fail" and health_ready(report):
+        lines[0] += "; our own processes and data are ready"
+        if health_external(report):
+            lines[0] += ", see the WARNING below"
     for check in report["checks"]:
         name, status, code = check["name"], check["status"], check["code"]
-        if name in _ENDPOINTS and status != "ok":
-            lines.append(f"    not configured yet: {_ENDPOINTS[name]} ({code}); set it in the admin panel")
+        if name in _ENDPOINTS:
+            if status != "ok" and code in _NOT_SET:
+                lines.append(
+                    f"    not configured yet: {_ENDPOINTS[name]} ({code}); set it in the admin panel"
+                )
         elif status == "fail" and check.get("required", True):
             lines.append(f"    FAILED: {name} ({code})")
+    return lines
+
+
+def _now() -> str:
+    import datetime as dt
+
+    return dt.datetime.now(dt.UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def track_outages(report: dict[str, Any], path: str) -> dict[str, dict[str, str]]:
+    """When each outside service was first seen not answering by the installer (kept in ``path`` across
+    runs; an endpoint that answers again is dropped). Names, codes and times only: never an address."""
+    from pathlib import Path
+
+    file = Path(path)
+    try:
+        seen = json.loads(file.read_text(encoding="utf-8")) if file.exists() else {}
+        if not isinstance(seen, dict):
+            seen = {}
+    except (OSError, ValueError):
+        seen = {}
+    down = {
+        c["name"]: c["code"]
+        for c in report.get("checks", [])
+        if c.get("name") in _ENDPOINTS and c.get("status") != "ok" and c.get("code") not in _NOT_SET
+    }
+    now = str(report.get("generated_at") or _now())
+    kept: dict[str, dict[str, str]] = {}
+    for name, code in down.items():
+        before = seen.get(name)
+        since = before.get("since") if isinstance(before, dict) else None
+        kept[name] = {"since": str(since or now), "code": str(code)}
+    if kept != seen:
+        try:
+            tmp = file.with_name(file.name + ".new")
+            tmp.write_text(json.dumps(kept, sort_keys=True) + "\n", encoding="utf-8")
+            tmp.replace(file)
+        except OSError:
+            pass  # the times are a courtesy; the gate does not depend on them
+    return kept
+
+
+def health_external(report: dict[str, Any], outages: dict[str, dict[str, str]] | None = None) -> list[str]:
+    """The WARN block printed at the end of an install, an upgrade or a rollback: each outside service
+    that is set but does not answer, since when, and what the booth does meanwhile. It never blocked the
+    switch. Empty when every outside service answers (or is simply not set yet)."""
+    outages = outages or {}
+    down = [
+        c
+        for c in report.get("checks", [])
+        if c.get("name") in _ENDPOINTS and c.get("status") != "ok" and c.get("code") not in _NOT_SET
+    ]
+    if not down:
+        return []
+    lines = [
+        "",
+        "WARNING: outside services that do not answer. The hospital's other teams run them; the switch",
+        "went ahead without them and they never cause a rollback (--require-external waits on them).",
+    ]
+    for check in down:
+        name = check["name"]
+        since = (outages.get(name) or {}).get("since") or str(report.get("generated_at") or _now())
+        since = since.replace("T", " ").replace("Z", " UTC")
+        lines.append(f"  - {_ENDPOINTS[name]} ({name} {check['code']}), not answering since at least {since}")
+        lines.append(f"    meanwhile: {_MEANWHILE[name]}")
+    lines.append(
+        "  Ask that service's team; the admin panel's Bağlantılar page shows its calls and errors, and"
+    )
+    lines.append("  `onvizitctl health` turns ok by itself once it answers again. Nothing to re-install.")
     return lines
 
 
@@ -257,21 +377,41 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="install_helper")
     parser.add_argument(
         "command",
-        choices=["db-check", "db-create", "db-owner", "db-revision", "tls", "health-ready", "health-summary"],
-    )
+        choices=[
+            "db-check", "db-create", "db-owner", "db-revision", "tls",
+            "health-ready", "health-why", "health-summary", "health-external",
+        ],
+    )  # fmt: skip
     parser.add_argument("--config", default="")
     parser.add_argument("--admin-dsn", default="")
     parser.add_argument("--db-name", default="onvizit")
     parser.add_argument("--db-user", default="onvizit")
     parser.add_argument("--host", action="append", default=[])
+    parser.add_argument("--require-external", action="store_true")
+    parser.add_argument("--outages", default="")
     args = parser.parse_args(argv)
     if args.command.startswith("health-"):
         try:
             report = json.load(sys.stdin)
+            if not isinstance(report, dict) or not isinstance(report.get("checks"), list):
+                raise ValueError("not a health report")
         except ValueError:
+            if args.command == "health-why":
+                sys.stdout.write("own: onvizitctl health gave no report (it did not start or crashed)\n")
             return 2
         if args.command == "health-ready":
-            return 0 if health_ready(report) else 1
+            if args.outages:
+                track_outages(report, args.outages)
+            return 0 if health_ready(report, require_external=args.require_external) else 1
+        if args.command == "health-why":
+            sys.stdout.write(health_why(report, require_external=args.require_external) + "\n")
+            return 0
+        if args.command == "health-external":
+            outages = track_outages(report, args.outages) if args.outages else None
+            lines = health_external(report, outages)
+            if lines:
+                sys.stdout.write("\n".join(lines) + "\n")
+            return 0
         sys.stdout.write("\n".join(health_summary(report)) + "\n")
         return 0
     if not args.config:
