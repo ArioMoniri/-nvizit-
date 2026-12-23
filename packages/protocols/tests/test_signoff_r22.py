@@ -243,7 +243,8 @@ def test_changed_packs_carry_their_revision_22_version_and_translations(
     # revision 31 common, dahiliye and uroloji (decision 134; test_signoff_r31), pack revision 33 all five
     # (decision 160; test_signoff_r33) and the draft revision 38 common, dahiliye and uroloji
     # (test_signoff_r38).
-    later = {"common": "0.1.18", "dahiliye": "0.1.13", "kardiyoloji": "0.1.12", "ortopedi": "0.1.13"}
+    # Revision 41 (owner decision 214; test_signoff_r41): common 0.1.19.
+    later = {"common": "0.1.19", "dahiliye": "0.1.13", "kardiyoloji": "0.1.12", "ortopedi": "0.1.13"}
     later["uroloji"] = "0.1.14"
     assert yaml.safe_load(raw)["version"] == later.get(name, version)
     assert "Pack revision 22" in raw

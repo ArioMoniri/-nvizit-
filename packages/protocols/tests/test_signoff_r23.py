@@ -195,7 +195,8 @@ def test_changed_packs_carry_their_revision_23_version_and_translations(
     # (test_signoff_r31); pack revision 33 (decision 160; test_signoff_r33): all three again; the draft
     # revision 38
     # (test_signoff_r38): common and common_cocuk.
-    later = {"common": "0.1.18", "common_cocuk": "0.1.9", "ddx_abdominal_pain": "0.1.8"}
+    # Revision 41 (owner decision 214; test_signoff_r41): common 0.1.19.
+    later = {"common": "0.1.19", "common_cocuk": "0.1.9", "ddx_abdominal_pain": "0.1.8"}
     assert yaml.safe_load(raw)["version"] == later.get(name, version)
     assert "Pack revision 23" in raw
     section = SIGNOFF.read_text(encoding="utf-8").split(SECTION, 1)[1]
