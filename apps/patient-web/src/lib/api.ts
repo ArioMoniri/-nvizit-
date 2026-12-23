@@ -40,6 +40,16 @@ import {
 
 export const API_PREFIX = "/api/v1";
 
+/** The answer to the booth's place question (RB-58/59/60). */
+export interface LocaliseAnswer {
+  area: string | null;
+  question_id: string | null;
+  codes?: string[];
+  text?: string;
+  not_sure?: boolean;
+  value?: "yes" | "no" | "unknown";
+}
+
 export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
@@ -221,6 +231,8 @@ export function createApi(fetcher: Fetcher = (...a) => fetch(...a)) {
       request(fetcher, `${s(id)}/answers/${enc(item_id)}/clarify`, ClarifyStep, post({ ...b, entry: clarifyEntry(b.entry) })),
     /** The booth's "where" question answered (ONVIZIT_SITE_ASK): the tapped option keys. */
     site: (id: string, ask: string, keys: string[]) => request(fetcher, `${s(id)}/site`, SessionState, post({ ask, keys })),
+    /** RB-58/59/60: the place question answered: tapped codes, the patient's words, "not sure", or a yes/no. */
+    localise: (id: string, body: LocaliseAnswer) => request(fetcher, `${s(id)}/localise`, SessionState, post(body)),
     finishEarly: (id: string, reason: "tired" | "other") =>
       request(fetcher, `${s(id)}/finish-early`, SessionState, post({ reason })),
     mode: (id: string, mode: Mode) => request(fetcher, `${s(id)}/mode`, SessionState, post({ mode })),

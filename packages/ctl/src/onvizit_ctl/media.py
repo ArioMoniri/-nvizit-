@@ -189,6 +189,15 @@ def clip_paths(cfg: Bootstrap) -> tuple[Path, Path]:
     return cfg.clips, cfg.knowledge / "content" / "clips" / "manifest.json"
 
 
+def expected_pack_hint(manifest_sha: str) -> str:
+    """The line that names the pack a release pairs with and how to fetch it on a connected machine."""
+    short = manifest_sha[:12]
+    return (
+        f"This kit expects media pack onvizit-media-{short}.tar; download it with "
+        f"scripts/ops/move-kit.sh --media {short}"
+    )
+
+
 def import_pack(cfg: Bootstrap, source: IO[bytes]) -> tuple[bool, Media]:
     """Check a pack read from ``source`` and put it in place. (changed, what is now in place)."""
     want = release_manifest_sha(cfg)
@@ -211,7 +220,7 @@ def import_pack(cfg: Bootstrap, source: IO[bytes]) -> tuple[bool, Media]:
         if media.clip_manifest_sha256 != want:
             raise MediaError(
                 f"this pack is for clip manifest {media.clip_manifest_sha256[:12]}; "
-                f"the installed release needs {want[:12]}"
+                f"the installed release needs {want[:12]}. {expected_pack_hint(want)}"
             )
         if (cfg.media / SUMS).is_file() and (cfg.media / SUMS).read_bytes() == (pack / SUMS).read_bytes():
             try:

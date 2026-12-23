@@ -11,6 +11,22 @@ cases:
     answers: {chest_pain_present: "yes"}
     expected: [cp_rest_20min, cp_cold_sweat, cp_breathless]
     never: [onset, onset_unit]
+  # Site walkthrough 2026-12-22 (made-up wording): the story's facts as the pod's extraction gives them,
+  # one of them for the RED core's closing item, which the engine refuses alone. The rest is told: the red
+  # flags come next, never what the patient said (onset, trigger, relief, how long it lasts).
+  - id: kardiyo_site_stairs_two_weeks
+    department: kardiyoloji
+    narrative: "iki haftadır merdiven çıkınca göğsüme bir ağırlık çöküyor, beş dakika kadar sürüyor, biraz durup dinlenince geçiyor"
+    facts:
+      chief_complaint: "merdiven çıkınca göğsüme bir ağırlık çöküyor"
+      onset: weeks
+      cp_trigger: exertion
+      cp_relief_rest: "yes"
+      cp_duration: 5
+      red_core_anything_else: "biraz durup dinlenince geçiyor"
+    answers: {chest_pain_present: "yes"}
+    expected: [cp_rest_20min, cp_cold_sweat, cp_breathless]
+    never: [onset, onset_weeks_count, cp_trigger, cp_relief_rest, cp_duration]
   - id: kardiyo_owner_follow_ups
     department: kardiyoloji
     narrative: "göğsümde yokuş çıkarken sıkışma oluyor, birkaç aydır, dinlenince geçiyor"

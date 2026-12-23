@@ -1329,6 +1329,10 @@ and the database connection are needed before the table can be read.
 | `child.playful_max_age` | integer | 6–17, not below `child.min_age` | `12` | Settings › Children | live |
 | `child.confirm_with_parent` | boolean | true or false | `true` | Settings › Children | live |
 | `child.voice_rate` | number | 0.5–2.0 | `1.0` | Settings › Children | live |
+| `localisation.enabled` | boolean | true or false | `true` | Settings › Interview | live |
+| `localisation.body_map` | boolean | true or false | `true` | Settings › Interview | live |
+| `localisation.ddx` | boolean | true or false | `true` | Settings › Interview | live |
+| `localisation.modes` | boolean | true or false | `true` | Settings › Interview | live |
 | `ui.mode` | enum | one of `stage`, `chat` | `"stage"` | Settings › Mascot and sound | live |
 | `celebrations.level` | enum | one of `off`, `subtle`, `full` | `"subtle"` | Settings › Mascot and sound | live |
 | `stt.model` | string | ≤ 128 chars, no spaces; sent as `model`; empty = not sent | `""` | Settings › Speech to text | live |
@@ -1589,6 +1593,10 @@ Defaults as one document (what `GET /admin/v1/settings` returns under `values` o
   "child.playful_max_age": 12,
   "child.confirm_with_parent": true,
   "child.voice_rate": 1.0,
+  "localisation.enabled": true,
+  "localisation.body_map": true,
+  "localisation.ddx": true,
+  "localisation.modes": true,
   "ui.mode": "stage",
   "celebrations.level": "subtle",
   "stt.model": "",
@@ -1678,6 +1686,20 @@ store is in memory for 24 hours (`onvizit_obs.endpoints`); a restart starts it e
 table (`onvizit_api.slo_burn`, the same report as `onvizitctl slo`): `{schema: "onvizit.slo/1", status, min_calls,
 slos: [{name, kind, objective, threshold_ms, status, windows: [{window, calls, bad, burn, page_at, status}]}]}`;
 `status` is `pass`, `fail` (a window burns at 14.4 over 1 h or 6 over 6 h) or `no_data`. Counts only.
+
+`GET /admin/v1/telemetry/pod-health` answers the pod's last `onvizitctl health` as alerts
+(`onvizit_api.pod_health`). The api runs `onvizitctl --config <ONVIZIT_POD_BOOTSTRAP_FILE> health --json`
+every 15 minutes and keeps the report in `ONVIZIT_POD_HEALTH_FILE` (`var/run/health.json`). The answer is
+`{configured, status, phase, generated_at, stale, alerts: [{kind, check, status, required, code, note?,
+days_left?, free_percent?, skew_s?, offset_s?, age_h?, reason?, revision?, expected?}]}`, with one alert per
+`warn`/`fail` check, failing and required ones first.
+- `kind` is one of `migration_pending`, `service_down`, `disk`, `backup`, `clock`, `certificate`,
+  `endpoint`, `resources` or `other`.
+- `stale` is true when the report is older than 45 minutes.
+- Off the pod the answer is `{configured: false, alerts: []}`.
+- It is an operator's concern: only `platform_operator` and `auditor` may read it; other roles get `403`, and
+  the panel neither asks for it nor shows the banner to them.
+- The panel shows one line on every page (read once per page, never polled) and the list on *Bağlantılar*.
 
 `GET /admin/v1/access` answers `{links: [access-links document per pod address], kiosk_command}` from the file
 the installer writes (`access-links.hosts.json`, `ONVIZIT_ACCESS_LINKS_FILE`); `503 access_links_unavailable`

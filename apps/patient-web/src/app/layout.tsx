@@ -18,12 +18,23 @@ import "./arabic.css";
 import "./clay.css";
 import "./notch.css";
 import "./voice.css";
+// Owner decision 156: the orb logo, its welcome, wipe and halo (own files, after the stage).
+import "@onvizit/ui/brand.css";
+import "@/brand/booth-orb.css";
 
 export const metadata: Metadata = {
   title: "Önvizit",
   description: "Muayene öncesi ön görüşme",
   robots: { index: false, follow: false },
   formatDetection: { telephone: false, email: false, address: false },
+  // The orb alone (owner decision 156): a simplified still orb at favicon sizes.
+  icons: {
+    icon: [
+      { url: "/favicon.svg", type: "image/svg+xml" },
+      { url: "/favicon.ico", sizes: "16x16 32x32 48x48" },
+    ],
+    apple: [{ url: "/apple-touch-icon.png", sizes: "180x180" }],
+  },
 };
 
 export const viewport: Viewport = {

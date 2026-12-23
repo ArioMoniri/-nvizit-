@@ -15,6 +15,28 @@ admin API (as an operator would in *Ayarlar*), never the services themselves:
 
 The lanes' burn (`onvizitctl slo`) is printed before and after.
 
+## On the pod: `onvizitctl drill`
+
+The kit carries the drill as a command of its own; nothing has to be copied, and no admin account is needed:
+
+```sh
+onvizitctl drill                         # model, stt, tts, appointments down one at a time (~2 min)
+onvizitctl drill --only model,appointments --settle 30
+```
+
+- **What happens:** each service's address is set to a dead loopback port (`http://127.0.0.1:9`) through
+  `onvizitctl settings set` (audited, the panel's own rules), the drill waits `--settle` seconds (20; the
+  services read settings every 15 s), checks, and puts the old values back (also after a failure or
+  Ctrl-C). Nothing reaches a hospital service during an outage.
+- **Rows:** baseline visit; model down (visit done, every answer ≤ `--max-answer-ms` 2000, health shows
+  `endpoint.model` unreachable); stt down and tts down (typed visit done, health shows the endpoint down);
+  appointments down (a made-up 990 number gets the booth's single answer `404 lookup_no_result`,
+  `/healthz/profile` names the outage, a test patient still reaches done); each `<name> back` (settings as
+  before); restored visit. `drill: PASS (n/n)`; exit 0 on PASS, 1 on FAIL, 2 when refused.
+- **Who:** the admin panel's acceptance test patients (or `--identities FILE`), typed answers only.
+- **Production:** refused without `--force`, because the booth really loses each service for a while: run it
+  outside clinic hours.
+
 ## Run of 2026-12-21
 
 Version `0.0.0-drill` (branch `claude/hardening-15b`), build machine container, model and STT on the

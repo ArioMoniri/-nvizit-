@@ -39,8 +39,10 @@ __all__ = [
     "FEVER_FROM_C",
     "PAIN_ITEMS",
     "SAME_ANSWER",
+    "SAME_CONCEPT_NO",
     "itch_covers",
     "same_site",
+    "same_concept_covers",
     "settled_input",
     "site_covers",
     "told_derivations",
@@ -383,6 +385,43 @@ def site_covers(pack: CompiledPack, state: Any) -> list[tuple[str, tuple[str, ..
         ):
             out.append(("pain_location", ("pain_sites",)))
     return out
+
+
+#: Site retest 2026-12-22 (finding 4, k2b): ``(item, by)`` pairs of yes/no items that ask the same thing, the
+#: first an optional variant of the second (here the chest-pain set's T2 "Son günlerde öksürürken ağzınızdan
+#: kan geldi mi?" and the common red flag "Öksürürken ağzınızdan kan geldi mi?"). The red flag answered "no"
+#: covers the variant; a "yes" leaves it asked (its own "yes" opens the bleeding screen, a signed trigger).
+SAME_CONCEPT_NO = (("cp_haemoptysis", "coughing_blood"),)
+
+
+def same_concept_covers(pack: CompiledPack, state: Any) -> list[tuple[str, tuple[str, ...]]]:
+    """``[(item, by)]`` for :data:`SAME_CONCEPT_NO`: the ``by`` item answered "no" covers ``item``, which is
+    then not asked again. The API writes each as an ``item_covered`` event (P15); the engine refuses a red
+    flag, a derived item or a triage input (P6, P10). Never during the end check or after RED."""
+    if (
+        _field(state, "red") is not None
+        or _field(state, "final_check")
+        or _field(state, "screen") not in {"question", "confirm"}
+    ):
+        return []
+    answers = {k: _value(v) for k, v in (_field(state, "answers") or {}).items()}
+    told = {
+        str(f.get("item_id")) for f in _field(state, "pending_confirmations") or [] if isinstance(f, Mapping)
+    }
+    active = set(_field(state, "active_items") or [])
+    asked = {str(p.get("item_id")) for p in _field(state, "presented") or [] if isinstance(p, Mapping)}
+    taken = (
+        set(answers) | told | set(_field(state, "skipped") or []) | set(_field(state, "waived") or {}) | asked
+    )
+    return [
+        (item, (by,))
+        for item, by in SAME_CONCEPT_NO
+        if item in pack.items
+        and by in pack.items
+        and answers.get(by) == "no"
+        and item in active
+        and item not in taken
+    ]
 
 
 #: Sim review r17 m6: the generic "a pain now" question and the itch item whose told or answered itch
