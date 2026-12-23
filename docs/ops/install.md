@@ -614,7 +614,7 @@ reading is merged when it comes. The story turn's own reading is not bound by it
 waited for up to the extraction deadline).
 
 The end of the confirmations (the step to the story screen) waits for the model's note and story at most
-`model.summary_budget_ms` (6000; owner decision 207), not the lanes' `previsit_text_deadline_s`. Past it
+`model.summary_budget_ms` (6000; owner decision 207), counted from the patient's tap (the start of the request), not the lanes' `previsit_text_deadline_s`. Past it
 the api log says `summary_budget_cut lane=note budget_ms=6000 latency_ms=...` and the story screen shows the
 signed template text made from the answers; the patient approves that, and the row keeps exactly what was
 approved. The model's note, when it comes, is added to the row for staff only (`_onvizit.model_note`,

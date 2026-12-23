@@ -34,7 +34,7 @@ import httpx
 
 from onvizit_inference.config import Settings
 from onvizit_inference.llm import LlmClient, LlmError, LlmResult
-from onvizit_inference.metrics import Metrics
+from onvizit_inference.metrics import ROUTE, Metrics
 from onvizit_inference.model.base import (
     ERROR_CODES,
     GUARD_CODES,
@@ -325,10 +325,13 @@ class ModelGateway:
     def _tokens(
         self, job: str, tokens_in: int | None, tokens_out: int | None, thought: int | None = None
     ) -> None:
+        route = ROUTE.get()
         if tokens_in:
             self.metrics.model_tokens.labels(lane=job, kind="input").inc(tokens_in)
+            self.metrics.model_call_tokens.labels(lane=job, kind="input", route=route).observe(tokens_in)
         if tokens_out:
             self.metrics.model_tokens.labels(lane=job, kind="output").inc(tokens_out)
+            self.metrics.model_call_tokens.labels(lane=job, kind="output", route=route).observe(tokens_out)
         if thought:  # of the output, the tokens spent thinking: a count only, the thinking is never kept
             self.metrics.model_tokens.labels(lane=job, kind="reasoning").inc(thought)
 
@@ -383,12 +386,12 @@ class ModelGateway:
                 "model_call_refused",
                 extra={"lane": job, "error": exc.code, "latency_ms": int(queue_s * 1000)},
             )
-            self.metrics.model_latency.labels(lane=job, stage="queue").observe(queue_s)
+            self.metrics.model_latency.labels(lane=job, stage="queue", route=ROUTE.get()).observe(queue_s)
             self._count(job, outcome_of(exc.code))
             self._usage(job, outcome_of(exc.code), queue_s, None)
             raise
         queue_s = time.perf_counter() - waited
-        self.metrics.model_latency.labels(lane=job, stage="queue").observe(queue_s)
+        self.metrics.model_latency.labels(lane=job, stage="queue", route=ROUTE.get()).observe(queue_s)
         return _Ticket(pool, slot, job, queue_s, time.perf_counter())
 
     def _leave(
@@ -413,7 +416,7 @@ class ModelGateway:
                 extra={"lane": ticket.job, "error": outcome, "attempts": ticket.pool.breaker.failures},
             )
         job = ticket.job
-        self.metrics.model_latency.labels(lane=job, stage="upstream").observe(upstream_s)
+        self.metrics.model_latency.labels(lane=job, stage="upstream", route=ROUTE.get()).observe(upstream_s)
         self._tokens(job, tokens_in, tokens_out, thought)
         self._count(job, outcome)
         self._usage(job, outcome, ticket.queue_s, upstream_s, tokens_in, tokens_out)
@@ -604,5 +607,7 @@ class ModelGateway:
         schema = structured.get("json") if structured else None
         if isinstance(schema, dict):
             log_schema_failure(job, first_object(answer.text), schema)
-        self._leave(ticket, "ok", None, answer.completion_tokens, thought=answer.reasoning_tokens)
+        self._leave(
+            ticket, "ok", answer.prompt_tokens, answer.completion_tokens, thought=answer.reasoning_tokens
+        )
         return answer

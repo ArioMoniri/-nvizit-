@@ -7,6 +7,7 @@ for a long account) was still running: the lane's own answer never arrived. The 
 from __future__ import annotations
 
 import json
+import re
 import uuid
 from typing import Any
 
@@ -172,9 +173,14 @@ async def test_a_call_the_patient_waits_on_is_cut_at_the_budget_and_the_cut_is_l
     assert took < 3.5 + 0.5
     assert sent[0]["deadline_ms"] == 3500 - INTERACTIVE_MARGIN_MS
     cut = [r.getMessage() for r in caplog.records if r.getMessage().startswith("interactive_budget_cut")]
-    assert cut and cut[0].startswith(
-        "interactive_budget_cut lane=planner path=/internal/plan budget_ms=3500 "
-    )
+    # The planner's cut is logged with its own lane, path and budget. Another call's cut may be logged
+    # beside it (since FLOW's merge an extraction's cut can come first); no log reader depends on the
+    # order, and every cut line names its own lane, path and budget.
+    assert any(
+        m.startswith("interactive_budget_cut lane=planner path=/internal/plan budget_ms=3500 ") for m in cut
+    ), cut
+    line = r"interactive_budget_cut lane=\w+ path=/internal/\S+ budget_ms=\d+ latency_ms=\d+$"
+    assert all(re.match(line, m) for m in cut), cut
     assert "hasta" not in " ".join(r.getMessage() for r in caplog.records)
 
 

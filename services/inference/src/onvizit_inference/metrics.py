@@ -5,7 +5,27 @@ Labels carry lane names, outcome codes and states only: never ids, text, hosts o
 
 from __future__ import annotations
 
+from contextvars import ContextVar
+
 from prometheus_client import CollectorRegistry, Counter, Gauge, Histogram
+
+#: Kit 3f (pod rounds 60–63): the model lanes take 3 s and more on a slow model; the buckets around the
+#: booth's 3.2 s / 3.5 s budget and the 6 s summary budget tell a cut call from a slow one.
+MODEL_BUCKETS = (0.5, 1, 1.5, 2, 2.5, 3, 3.2, 3.5, 4, 5, 6, 8, 12, 25)
+#: Tokens one call sent (``input``) or got back (``output``), as the endpoint reported them.
+TOKEN_BUCKETS = (16, 32, 64, 128, 256, 512, 1024, 1536, 2048, 4096, 8192, 16384, 32768)
+#: The booth request a call serves (services/api ``X-Onvizit-Route``): a closed set, so the label stays
+#: bounded; anything else is ``other``. ``end_check`` is the note and story written at the end of the
+#: confirmations.
+ROUTES = ("narrative", "answers", "confirmations", "end_check", "other")
+ROUTE: ContextVar[str] = ContextVar("onvizit_inference_route", default="other")
+
+
+def route_label(raw: str | None) -> str:
+    """The route label of a header value: one of :data:`ROUTES`, never the value itself otherwise."""
+    value = (raw or "").strip().lower()
+    return value if value in ROUTES else "other"
+
 
 GPU_STATES = ("cold", "launching", "loading", "ready", "draining")
 
@@ -16,9 +36,9 @@ class Metrics:
         r = self.registry
         self.lane_latency = Histogram(
             "onvizit_inference_lane_latency_seconds",
-            "Wall time of a lane call inside the inference service",
-            ["lane", "outcome"],
-            buckets=(0.05, 0.1, 0.2, 0.4, 0.8, 1.5, 3, 6, 12, 25),
+            "Wall time of a lane call inside the inference service, by the booth route it served",
+            ["lane", "outcome", "route"],
+            buckets=MODEL_BUCKETS,
             registry=r,
         )
         self.lane_calls = Counter(
@@ -91,9 +111,17 @@ class Metrics:
         )
         self.model_latency = Histogram(
             "onvizit_inference_model_latency_seconds",
-            "Model call time by job and stage (queue = waiting for a slot, upstream = the endpoint)",
-            ["lane", "stage"],
-            buckets=(0.005, 0.02, 0.05, 0.1, 0.2, 0.4, 0.8, 1.5, 3, 6, 12, 25, 60),
+            "Model call time by job, stage (queue = waiting for a slot, upstream = the endpoint) and route",
+            ["lane", "stage", "route"],
+            buckets=MODEL_BUCKETS,
+            registry=r,
+        )
+        self.model_call_tokens = Histogram(
+            "onvizit_inference_model_call_tokens",
+            "Tokens of one model call by job, kind (input = the prompt, output = the answer) and route, as "
+            "the endpoint reported them; a call it reports none for is not counted. Counts only, never text",
+            ["lane", "kind", "route"],
+            buckets=TOKEN_BUCKETS,
             registry=r,
         )
         self.model_tokens = Counter(

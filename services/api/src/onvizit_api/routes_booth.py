@@ -26,6 +26,7 @@ from onvizit_api.deps import (
     tx,
 )
 from onvizit_api.engine_adapter import departments_list
+from onvizit_api.inference import set_route
 from onvizit_api.projections import get_projection
 from onvizit_api.schemas import (
     AnswerBody,
@@ -287,6 +288,7 @@ async def post_department(session_id: uuid.UUID, body: DepartmentBody, request: 
 @router.post("/sessions/{session_id}/narrative", response_model=SessionState)
 async def post_narrative(session_id: uuid.UUID, body: NarrativeBody, request: Request) -> dict[str, Any]:
     await booth_guard(request, session_id)
+    set_route("narrative")  # kit 3f: the model metrics' route label
     async with tx(request) as db:
         return await booth(request).narrative(
             db, session_id, body.text, body.source, body.stt_run_id, body.done
@@ -298,6 +300,7 @@ async def post_confirmations(
     session_id: uuid.UUID, body: ConfirmationsBody, request: Request
 ) -> dict[str, Any]:
     await booth_guard(request, session_id)
+    set_route("confirmations")  # kit 3f: the model metrics' route label
     async with tx(request) as db:
         return await booth(request).confirm(db, session_id, [d.model_dump() for d in body.decisions])
 
@@ -305,6 +308,7 @@ async def post_confirmations(
 @router.post("/sessions/{session_id}/answers", response_model=SessionState)
 async def post_answer(session_id: uuid.UUID, body: AnswerBody, request: Request) -> dict[str, Any]:
     await booth_guard(request, session_id)
+    set_route("answers")  # kit 3f: the model metrics' route label
     async with tx(request) as db:
         return await booth(request).answer(
             db,
@@ -349,6 +353,7 @@ async def put_answer(
 ) -> dict[str, Any]:
     """Correct an answer already confirmed; triage re-runs, RED stays latched."""
     await booth_guard(request, session_id)
+    set_route("answers")  # kit 3f: the model metrics' route label
     async with tx(request) as db:
         return await booth(request).correct_answer(
             db, session_id, item_id, body.value, body.mode, body.client_ts
@@ -361,6 +366,7 @@ async def interpret_answer(
 ) -> dict[str, Any]:
     """Free-text answer → candidate codes/values to confirm. Nothing is recorded here."""
     await booth_guard(request, session_id)
+    set_route("answers")  # kit 3f: the model metrics' route label
     async with tx(request) as db:
         return await booth(request).interpret(
             db,

@@ -7,6 +7,7 @@ import logging
 import time
 import uuid
 from collections.abc import Awaitable, Callable, Mapping
+from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import Any
 
@@ -33,6 +34,18 @@ class LaneResult:
     model_id: str = "unknown"
     model_version: str = "unknown"
     remote_run: bool = False
+
+
+#: Kit 3f: the booth request a lane call serves, sent as ``X-Onvizit-Route`` for the speech service's
+#: model metrics (a closed set, so the label stays bounded; never an id or a word of the patient's).
+#: ``end_check`` is the note and story written at the end of the confirmations.
+ROUTES = ("narrative", "answers", "confirmations", "end_check", "other")
+ROUTE: ContextVar[str] = ContextVar("onvizit_api_route", default="other")
+
+
+def set_route(name: str) -> None:
+    """The route of this request's lane calls (each request runs in a context of its own)."""
+    ROUTE.set(name if name in ROUTES else "other")
 
 
 #: The api waits this much longer than a lane's model timeout (``model.timeout_ms.<lane>``), so the lane's
@@ -203,7 +216,12 @@ class InferenceClient:
         return max(floor_ms, calls * timeout_ms + LANE_MARGIN_MS)
 
     def _headers(self) -> dict[str, str]:
-        return {"Authorization": f"Bearer {self._token}", "X-Onvizit-Actor-Role": ACTOR_ROLE}
+        return {
+            "Authorization": f"Bearer {self._token}",
+            "X-Onvizit-Actor-Role": ACTOR_ROLE,
+            # Kit 3f: the booth route this call serves, for the speech service's metrics label only.
+            "X-Onvizit-Route": ROUTE.get(),
+        }
 
     async def call(
         self,
