@@ -164,3 +164,71 @@ test("reduced motion: the seal fades in and rests on the sheet, no plane", async
   await expect(page.locator(".sg-plane")).toHaveCount(0);
   await page.context().close();
 });
+
+/**
+ * #441 (decision 211): the note's Dynamic Island encloses the top row (behind it) and opens under it. At
+ * every booth size and at every moment of its morph, its words never overlap a control's box, and every
+ * control is still the topmost thing at its own centre (nothing sits on top of it).
+ */
+for (const [name, size, lang] of [
+  ["portrait", SIZES.portrait, "tr"],
+  ["landscape", SIZES.landscape, "tr"],
+  ["phone", SIZES.phone, "tr"],
+  ["phone-ar", SIZES.phone, "ar"],
+] as const) {
+  test(`island: never over a control (${name})`, async ({ browser }) => {
+    const ctx = await browser.newContext({ viewport: size, deviceScaleFactor: 1, hasTouch: true, locale: "tr-TR", serviceWorkers: "block" });
+    const page = await ctx.newPage();
+    const api = new FixtureApi({ resumeAt: "question_1", language: lang, presentation: { host: { intro_lines: [] } }, collected: true });
+    await api.install(page);
+    await page.addInitScript((c) => window.sessionStorage.setItem("onvizit.consents", JSON.stringify(c)), BASE);
+    await page.goto("/");
+    await expect(page.locator(".sg-dock .sg-key").first()).toBeVisible({ timeout: 30_000 });
+    await page.waitForTimeout(400);
+    await shot(page, `441-${name}-0-rest`);
+    await page.locator(".sg-dock .sg-key").first().click();
+    const island = page.locator(".sg-top > .sg-notch");
+    await expect(island).toHaveAttribute("data-note", /fly|stay/);
+    // The island is inside the top row (it encloses it), never a free-floating layer over the page.
+    await expect(page.locator(".sg-top > .sg-notch")).toHaveCount(1);
+    for (const at of [0.12, 0.2, 0.3, 0.5, 0.7, 0.86]) {
+      const report = await page.evaluate((f) => {
+        const isl = document.querySelector<HTMLElement>(".sg-top > .sg-notch")!;
+        const runs = isl.getAnimations({ subtree: true });
+        for (const a of runs) {
+          const end = Number(a.effect?.getComputedTiming().endTime ?? 0);
+          a.pause();
+          a.currentTime = end * f;
+        }
+        const box = (e: Element) => e.getBoundingClientRect();
+        const words = [...isl.querySelectorAll<HTMLElement>(".nh, .sg-won")].filter((e) => getComputedStyle(e).opacity !== "0").map(box);
+        // The island's own box, clipped to where it is painted (its words are inside it).
+        const ib = box(isl);
+        const shown = words.map((w) => ({ left: Math.max(w.left, ib.left), right: Math.min(w.right, ib.right), top: Math.max(w.top, ib.top), bottom: Math.min(w.bottom, ib.bottom) })).filter((w) => w.right > w.left && w.bottom > w.top);
+        const controls = [...document.querySelectorAll<HTMLElement>(".stg button, .stg .sg-bar, .stg [role='button']")].filter((b) => b.offsetParent !== null && !b.closest("[inert]") && !isl.contains(b) && getComputedStyle(b).visibility !== "hidden");
+        const hits: string[] = [];
+        for (const c of controls) {
+          const r = box(c);
+          if (r.width < 2 || r.height < 2) continue;
+          for (const w of shown) {
+            const ox = Math.min(r.right, w.right) - Math.max(r.left, w.left);
+            const oy = Math.min(r.bottom, w.bottom) - Math.max(r.top, w.top);
+            if (ox > 0.5 && oy > 0.5) hits.push(`words over ${c.className || c.tagName} ${c.getAttribute("aria-label") ?? c.textContent?.slice(0, 20)}`);
+          }
+          const cx = r.left + r.width / 2;
+          const cy = r.top + r.height / 2;
+          if (cx < 0 || cy < 0 || cx > innerWidth || cy > innerHeight) continue;
+          const top = document.elementFromPoint(cx, cy);
+          if (top && isl.contains(top)) hits.push(`island on top of ${c.className || c.tagName}`);
+        }
+        const inView = shown.every((w) => w.left >= -1 && w.right <= innerWidth + 1 && w.top >= -1);
+        return { hits, inView, n: runs.length, w: Math.round(ib.width), h: Math.round(ib.height) };
+      }, at);
+      expect(report.hits, `at ${at}`).toEqual([]);
+      expect(report.inView, `at ${at}`).toBe(true);
+      if (at === 0.12 || at === 0.5) await shot(page, `441-${name}-${at === 0.12 ? "1-hug" : "2-open"}`);
+    }
+    await page.evaluate(() => document.querySelector(".sg-top > .sg-notch")?.getAnimations({ subtree: true }).forEach((a) => a.play()));
+    await ctx.close();
+  });
+}
