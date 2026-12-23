@@ -19,6 +19,7 @@ export const ru: Dict = {
     tiredConfirmNo: "Продолжим",
     errorGeneric: "Произошла небольшая ошибка. Не волнуйтесь, Ваши данные не потеряны.",
     errorNetwork: "Связь прервалась. Не волнуйтесь, Ваши данные не потеряны.",
+    notFound: "Эта страница не найдена.",
     sessionExpired: "Время беседы истекло. Пожалуйста, сообщите сотруднику.",
   },
   language: {
@@ -171,8 +172,8 @@ export const ru: Dict = {
     empty: "Здесь появится то, что вы расскажете.",
     announce: (labels: string) => `Готово: ${labels}`,
   },
-  /** The live panel's change marks (struck, added, corrected, "+N daha"). NOT SIGNED: drafts awaiting native
-   * review and a sign-off in content/packs/SIGNOFF.md before the pilot. */
+  /** The live panel's change marks (struck, added, corrected, "+N daha"). Signed under owner decision 144 (2026-12-22): AI translation, review: ai_draft_native_review_pending.
+   * (They were drafts awaiting a native review.) */
   collectedLive: {
     notNeeded: "Больше не нужно",
     coveredBy: (label: string) => `Ваш ответ на «${label}» это охватывает`,
@@ -222,17 +223,17 @@ export const ru: Dict = {
     label: "Крупный текст",
     smaller: "Мельче текст",
     group: "Размер текста",
-    // DRAFT, needs native review: the signed Turkish lines of owner decision 129 (text and pictures together).
+    // The signed Turkish lines of owner decision 129 (text and pictures together). Signed under owner decision 144 (2026-12-22): AI translation, review: ai_draft_native_review_pending.
     both: { group: "Размер текста и картинок", smaller: "Уменьшить текст и картинки", larger: "Увеличить текст и картинки", names: ["Обычный", "Крупный", "Самый крупный"] },
   },
-  // DRAFT — needs native review (RB-31).
+  // RB-31. Signed under owner decision 144 (2026-12-22): AI translation, review: ai_draft_native_review_pending.
   speechRate: {
     group: "Скорость речи",
     slower: "Говорить медленнее",
     faster: "Говорить быстрее",
     names: ["Медленно", "Спокойно", "Рекомендуется", "Быстро", "Очень быстро"],
   },
-  // DRAFT — needs native review.
+  // Signed under owner decision 144 (2026-12-22): AI translation, review: ai_draft_native_review_pending.
   intro: {
     label: "Как проходит предварительная беседа?",
     greeting: { morning: "Доброе утро", day: "Добрый день", evening: "Добрый вечер", night: "Здравствуйте" },
@@ -362,7 +363,7 @@ export const ru: Dict = {
     accept: "Продолжить",
     granted: "Ваши согласия",
   },
-  // DRAFT — needs native and clinician review (RB-47, owner decision 75).
+  // RB-47, owner decision 75. Signed under owner decision 144 (2026-12-22): AI translation, review: ai_draft_native_review_pending.
   child: {
     choiceTitle: "Кто будет отвечать на вопросы?",
     choiceLead: "Это можно изменить в любой момент.",
@@ -757,7 +758,7 @@ export const ru: Dict = {
     colour: { white: "Белый", yellow: "Жёлтый", pink: "Розовый", red: "Красный", blue: "Синий", other: "Другой цвет" },
     duration: { under_month: "Меньше месяца", months: "Несколько месяцев", years: "1–5 лет", many_years: "Больше 5 лет" },
   },
-  /** The stage view. NOT SIGNED: draft translation awaiting native review and sign-off (the Turkish source in tr.ts is signed, owner decision 80). */
+  /** The stage view (the Turkish source in tr.ts is signed, owner decision 80). Signed under owner decision 144 (2026-12-22): AI translation, review: ai_draft_native_review_pending. */
   stage: {
     host: "Viva",
     brand: "Vivax",
@@ -815,7 +816,7 @@ export const ru: Dict = {
     noted: "Записано",
     corrected: "Исправлено",
     heard: "Ваши слова",
-    // RB-67 "what we heard" (Turkish signed, decision 127). DRAFT — needs native review.
+    // RB-67 "what we heard" (Turkish signed, decision 127). Signed under owner decision 144 (2026-12-22): AI translation, review: ai_draft_native_review_pending.
     heardCheck: "Вот как мы вас поняли. Если всё верно, отправьте; если нет, исправьте.",
     heardSend: "Отправить так",
     heardAgain: "Сказать ещё раз",

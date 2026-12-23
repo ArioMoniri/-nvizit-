@@ -1168,7 +1168,7 @@ What the API sends the booth for each line the host speaks:
   from the previous-visit context, section 13), `story` (the patient story).
 - `speaker` (optional; absent means `viva`): who says the line (owner decisions 103, 104, section 7.6): `viva`
   (the host, on screen, only with a clip of her own cloud voice or her own live cloud voice), `vida` (the
-  colleague, only with a clip of her own cloud voice) or `vela` (off screen, never animated, the on-prem voice).
+  colleague, only with a clip of his own cloud voice) or `vela` (off screen, never animated, the on-prem voice).
   `origin` (optional): `previous_context` for a question of section 13, `settings` for a hand-over or return line.
 - `audio.kind`: `clip` (pre-rendered), `live` (synthesised now), `none` (text only).
 - `audience` (optional; absent means `patient`): who the line is worded for, `patient`, `parent` or `child`
@@ -1201,7 +1201,7 @@ Speech to text (`stt.url`), one POST per utterance:
 The audio is 16 kHz mono 16-bit WAV (`stt.audio_format = wav16k`); `wav44k`, `flac`, `mp3` or `ogg` are
 converted with ffmpeg. `stt.model` and `stt.response_format`, when set, are sent as `model` and
 `response_format` (form fields, or query parameters for `contract` and `raw`), over a field of the same name
-in `stt.form_fields`; `stt.language`, when set, is sent instead of the visit's language. The key
+in `stt.form_fields`; `stt.language`, when set, is sent for visits in its own language (`tr-TR` for a Turkish visit), `stt.languages` names the code per booth language (`{"en": "en-GB"}`), and any other visit sends its own language: an Arabic visit is never transcribed as Turkish. The key
 (`stt.api_key`) goes in `stt.auth_header`: `Authorization: Bearer <key>`, or
 the bare key in any other header. The transcript is read from `stt.text_path`, a dotted path (`result.text`;
 `segments[].text` joins the texts of a list; a number picks an item); empty, from the first of `text`,
@@ -1213,7 +1213,7 @@ Text to speech (`tts.url`), one POST per line, the body by `tts.wire`: `contract
 of up to 16 text, number or boolean fields whose text values may hold `{text}` (required somewhere),
 `{voice}`, `{language}`, `{format}`, `{model}`, e.g. `{"text": "{text}", "speaker": "{voice}", "speed": 1.0}`.
 With `contract` or `audio_speech`, `tts.model` (when set) is sent as `model` and `tts.speed` (when not `0`) as
-`speed`; `tts.language`, when set, is sent instead of the visit's language. Either changes a clip's
+`speed`; `tts.language` and `tts.languages` choose the code a line is sent with as `stt.language` and `stt.languages` do, and `tts.voices` the voice per booth language (a language not listed uses `tts.voice`; the text-to-speech probe lists the voice and code of every booth language under `languages` and a note for each language with no voice of its own under `notes`). Either changes a clip's Either changes a clip's
 fingerprint only when set. `audio_speech` with `tts.strict_fields` on (the default) sends `{input,
 response_format}`, `model` when set, `voice` only when `tts.voice` names a voice other than `default`,
 `language` only when `tts.language` is set and `speed` only when `tts.speed` is: an OpenAI-style service
@@ -1521,11 +1521,14 @@ and the database connection are needed before the table can be read.
 | `stage.text_size_default` | enum | one of `normal`, `large`, `larger` | `"normal"` | Settings › Mascot and sound | live |
 | `stage.icon_size_default` | enum | one of `normal`, `large`, `larger` | `"normal"` | Settings › Mascot and sound | live |
 | `stt.model` | string | ≤ 128 chars, no spaces; sent as `model`; empty = not sent | `""` | Settings › Speech to text | live |
-| `stt.language` | string | language code (`tr`, `en-GB`); empty = the visit's language | `""` | Settings › Speech to text | live |
+| `stt.language` | string | language code (`tr-TR`, `en-GB`), sent for visits in its own language only; empty = the visit's language | `""` | Settings › Speech to text | live |
 | `stt.response_format` | string | ≤ 32 chars, no spaces; sent as `response_format`; empty = not sent | `""` | Settings › Speech to text | live |
 | `tts.model` | string | ≤ 128 chars, no spaces; sent as `model`; empty = not sent | `""` | Settings › Text to speech | live |
 | `tts.speed` | number | 0 = not sent, else 0.25–4.0; sent as `speed` | `0` | Settings › Text to speech | live |
-| `tts.language` | string | language code (`tr`, `en-GB`); empty = the visit's language | `""` | Settings › Text to speech | live |
+| `tts.language` | string | language code (`tr-TR`, `en-GB`), sent for visits in its own language only; empty = the visit's language | `""` | Settings › Text to speech | live |
+| `stt.languages` | object | booth language (`tr`, `en`, `ar`, `ru`) → language code sent (`en-GB`); a language not listed sends its own code (or `stt.language` when that is of its language) | `{}` | Settings › Speech to text | live |
+| `tts.languages` | object | booth language (`tr`, `en`, `ar`, `ru`) → language code sent (`en-GB`); a language not listed sends its own code (or `tts.language` when that is of its language) | `{}` | Settings › Text to speech | live |
+| `tts.voices` | object | booth language (`tr`, `en`, `ar`, `ru`) → voice (1–64 chars, no spaces); a language not listed is spoken with `tts.voice` and the speech probe notes it | `{}` | Settings › Text to speech | live |
 | `model.auth_header` | string | HTTP header name, 1–64 chars; carries `model.api_key` | `"Authorization"` | Settings › Model | live |
 | `voice.confirm_heard` | boolean | true or false | `true` | Settings › Voice | live |
 | `voice.answer_max_s` | integer | 5–120 seconds; a spoken answer ends after this long whatever is heard (the open story four times) | `20` | Settings › Voice | live |
@@ -1852,6 +1855,9 @@ Defaults as one document (what `GET /admin/v1/settings` returns under `values` o
   "tts.model": "",
   "tts.speed": 0,
   "tts.language": "",
+  "stt.languages": {},
+  "tts.languages": {},
+  "tts.voices": {},
   "model.auth_header": "Authorization",
   "voice.confirm_heard": true,
   "voice.answer_max_s": 20,
@@ -2339,11 +2345,14 @@ revision (section 3.2).
 | --- | --- |
 | A signed RED rule holds after an answer | `red` and `red_at`, in the transaction that stores that answer. No content yet. |
 | The questions and the end check are done (screen `story`) | Revision 1: `content_json`, `html`, `patient_story`, `written_on`, `written_at`, `status = filled`. `patient_story_approved_at` is NULL. |
-| The patient decides on the story | A revision with `_onvizit.approval` and, when approved, `patient_story_approved_at`. |
+| The patient decides on the story | A revision with `_onvizit.approval` and, when approved, `patient_story_approved_at`. The approval names the story's `language` (the session's), the `note_sha256` of the Turkish `9900_TC` written from the same confirmed facts and the `fact_ids` the story states. |
 | A fact is corrected while the story is read back | A revision from the corrected answers; the approval is gone until the new story is approved. |
 | The ICD suggestions arrive | A revision whose `_onvizit.icd_suggestions` is `ok` (they are asked for after a write and nobody waits for them; until then the status is `unavailable`). |
 
 - The same state written again (a retry, a reload, a second device) is no new revision.
+- A session not held in Turkish reads back the story from the signed template lines in its language (the
+  packs' signed translations; never a model, never Turkish); its note is Turkish as always, with the patient's
+  own free-text words as said and marked "(hastanın kendi dilinde)".
 - The doctor's note and the patient story come from the model lanes when the patient gave the AI consent and
   both answer within `ONVIZIT_PREVISIT_TEXT_DEADLINE_S` (20 s on the pod) and pass the checks; otherwise both are the signed
   template texts. A model text the last check refuses is replaced by the template text; it never refuses the

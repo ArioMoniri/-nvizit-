@@ -896,6 +896,7 @@ class PrevisitFlow:
             {"note": sheets.note, "story": sheets.story},
             identifiers,
             judge_votes=int(values.get("guard.judge_votes") or 0),
+            story_language=language,
         )
         lines, suffix = await localise_booth.note_additions(svc, db, loaded)
         if lines or suffix:
@@ -1208,7 +1209,19 @@ class PrevisitFlow:
         assert m is not None
         if str(m.texts["story"]["story_sha256"]) != story_sha256:
             raise _refused("story_changed", "Öykünüz değişti. Lütfen yeniden dinleyin.")
-        await svc.append(db, loaded, "story_decided", {"decision": decision, "story_sha256": story_sha256})
+        await svc.append(
+            db,
+            loaded,
+            "story_decided",
+            {
+                "decision": decision,
+                "story_sha256": story_sha256,
+                # The version decided on is the session language's; the doctor's Turkish text of the same
+                # facts is recorded with it (both from the same fact sheets, model_text.note_and_story).
+                "language": m.language,
+                "note_sha256": m.texts["note"].get("oyku_sha256"),
+            },
+        )
         PREVISIT_STORY_DECISIONS.labels(outcome=decision).inc()
         return loaded, *before
 

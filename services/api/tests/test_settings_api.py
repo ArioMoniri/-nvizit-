@@ -354,6 +354,8 @@ async def test_the_booth_reads_its_presentation_and_nothing_else(pod):
         "version",
         "deployment",
         "host",
+        # Viva's and the colleague's lines in en/ar/ru (decision 144): text only, no address.
+        "languages",
         "colleague",
         "voice",
         "vela",
@@ -366,6 +368,7 @@ async def test_the_booth_reads_its_presentation_and_nothing_else(pod):
         "readback",
         "options",
     }
+    assert set(body["languages"]) == {"en", "ar", "ru"}
     assert "127.0.0.1" not in r.text  # no endpoint address reaches the booth
 
 

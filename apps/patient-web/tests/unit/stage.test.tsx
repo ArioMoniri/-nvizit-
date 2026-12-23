@@ -233,7 +233,7 @@ describe("the stage, wired to the same session", () => {
 });
 
 describe("the colleague", () => {
-  // Vida speaks only her own cached clips (owner decision 103): her follow-up comes with one.
+  // Vida speaks only his own cached clips (owner decision 103): his follow-up comes with one.
   const followup = async () => {
     const st = await stateFixture("question_2");
     return { ...st, question: { ...(st.question as Record<string, unknown>), clip_url: "/api/v1/clips/vida-followup.mp3" }, utterance: { id: "fu-1", source: "followup", mascot: { state: "checking_notes", video_url: null } } };

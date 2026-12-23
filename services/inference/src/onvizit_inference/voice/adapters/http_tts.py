@@ -60,6 +60,7 @@ from onvizit_inference.voice.adapters.shapes import (
     keys_of,
     normalise,
     sniff,
+    visit_language,
 )
 
 # Fixed probe line: no patient-like text (contract section 6.3).
@@ -95,12 +96,15 @@ class TtsShape:
     file_root: str = ""
     auth_header: str = "Authorization"
     #: ``contract`` and ``audio_speech``: sent as ``model`` when set and ``speed`` when not 0 (a template says
-    #: its own, ``{model}`` included). ``language``, when set, is sent instead of the visit's.
+    #: its own, ``{model}`` included). ``language`` is a regional code for lines in its own language
+    #: (``tr-TR``); ``languages`` (``tts.languages``) the code per line language (``{"en": "en-GB"}``);
+    #: a line is always sent in its own language (``shapes.visit_language``).
     model: str = ""
     speed: float = 0.0
     language: str = ""
     #: ``audio_speech`` only: send no field that was not set (``tts.strict_fields``).
     strict_fields: bool = True
+    languages: Mapping[str, str] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         if self.wire not in WIRES or self.response not in RESPONSES:
@@ -110,9 +114,13 @@ class TtsShape:
 
     def facts(self) -> dict[str, Any]:
         """What of the shape changes the sound of a line, beyond wire, voice and format (fingerprint)."""
-        facts = {
-            k: v for k, v in (("model", self.model), ("speed", self.speed), ("language", self.language)) if v
-        }
+        found = (
+            ("model", self.model),
+            ("speed", self.speed),
+            ("language", self.language),
+            ("languages", dict(sorted(self.languages.items()))),
+        )
+        facts = {k: v for k, v in found if v}
         if self.strict():  # no voice or language sent: another sound than the earlier body's
             facts["strict"] = True
         return facts
@@ -127,18 +135,21 @@ class TtsShape:
         return tuple(k for k, v in (("model", self.model), ("speed", self.speed)) if v)
 
     def body(self, text: str, language: str, voice: str, fmt: str) -> dict[str, Any]:
+        code = visit_language(language, self.languages, self.language)
         if self.strict():
             out: dict[str, Any] = {"input": text, "response_format": fmt}
             if self.model:
                 out["model"] = self.model
             if voice and voice != DEFAULT_VOICE:
                 out["voice"] = voice
-            if self.language:
-                out["language"] = self.language
+            if self.language or self.languages:
+                # Only a code set in the panel (``tts.language``, ``tts.languages``), never one of another
+                # language than the visit's (all languages, #314).
+                out["language"] = code
             if self.speed:
                 out["speed"] = self.speed
             return out
-        language = self.language or language
+        language = code
         if self.wire != "template":
             wire = WIRES[self.wire]
             out = {

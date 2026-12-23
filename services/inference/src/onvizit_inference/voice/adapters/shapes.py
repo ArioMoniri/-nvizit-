@@ -22,6 +22,7 @@ import binascii
 import io
 import re
 import wave
+from collections.abc import Mapping
 from typing import Any
 
 from onvizit_inference.voice.adapters.base import AdapterError
@@ -54,6 +55,25 @@ MIME = {
     "flac": "audio/flac",
 }
 _MISSING = object()
+
+
+#: The booth languages a per-language speech setting (``stt.languages``, ``tts.languages``, ``tts.voices``)
+#: may name.
+BOOTH_LANGUAGES = ("tr", "en", "ar", "ru")
+
+
+def visit_language(visit: str, by_language: Mapping[str, str], fixed: str = "") -> str:
+    """The language code sent for a visit in ``visit``: its own entry of ``by_language`` (``{"en":
+    "en-GB"}``), else ``fixed`` (``stt.language`` / ``tts.language``) when that code is of the visit's
+    language (``tr-TR`` for a Turkish visit), else the visit's language itself. A code set for one
+    language is never sent for a visit in another: an Arabic visit is never transcribed or spoken as
+    Turkish."""
+    own = by_language.get(visit)
+    if isinstance(own, str) and own:
+        return own
+    if fixed and fixed.split("-", 1)[0].lower() == visit:
+        return fixed
+    return visit
 
 
 def valid_path(path: str) -> bool:

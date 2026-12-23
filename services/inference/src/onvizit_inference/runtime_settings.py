@@ -31,6 +31,7 @@ import httpx
 from onvizit_inference.config import Settings
 from onvizit_inference.mascot.higgsfield import SYNC_MODES
 from onvizit_inference.model import guard as mg
+from onvizit_inference.voice.adapters.shapes import BOOTH_LANGUAGES
 from onvizit_inference.voice.hearing import HearingThresholds
 
 log = logging.getLogger(__name__)
@@ -54,6 +55,8 @@ class Key:
     #: A JSON object of ≤ 16 entries: string values only (``strings``) or strings, numbers and booleans.
     obj: bool = False
     strings: bool = False
+    #: An object's keys must be among ``names`` (when given) and its string values match ``pattern``.
+    names: tuple[str, ...] = ()
     #: A number (whole or not) in ``span``.
     span: tuple[float, float] | None = None
     #: Or: a check of its own (the model guard's lists and objects, model/guard.py).
@@ -75,6 +78,11 @@ class Key:
                 isinstance(value, dict)
                 and len(value) <= 16
                 and all(isinstance(k, str) and self._scalar(v) for k, v in value.items())
+                and (not self.names or set(value) <= set(self.names))
+                and (
+                    not self.pattern
+                    or all(isinstance(v, str) and re.fullmatch(self.pattern, v) for v in value.values())
+                )
             )
         if self.url:
             return (
@@ -108,6 +116,8 @@ _INPUT = r"[a-z][a-z0-9_]{0,63}"  # an input name of the cloud video model (masc
 _NAME = r"[^\s{}<>]*"  # a model or format name, sent as it is
 _LANGUAGE = r"|[a-z]{2,3}(-[A-Za-z0-9]{2,8})?"
 _PIN = r"|[0-9a-f]{64}"
+_CODE = r"[a-z]{2,3}(-[A-Za-z0-9]{2,8})?"
+_VOICE = r"[^\s{}<>]{1,64}"
 
 
 #: The keys this service applies. Every other key in the answer belongs to another process.
@@ -193,6 +203,10 @@ KEYS: dict[str, Key] = {
     "stt.response_format": Key(min_len=0, max_len=32, pattern=_NAME),
     "tts.model": Key(min_len=0, max_len=128, pattern=_NAME),
     "tts.language": Key(min_len=0, max_len=12, pattern=_LANGUAGE),
+    # The code and the voice per booth language (shapes.visit_language, LiveSpeech.voice_for).
+    "stt.languages": Key(obj=True, strings=True, names=BOOTH_LANGUAGES, pattern=_CODE),
+    "tts.languages": Key(obj=True, strings=True, names=BOOTH_LANGUAGES, pattern=_CODE),
+    "tts.voices": Key(obj=True, strings=True, names=BOOTH_LANGUAGES, pattern=_VOICE),
     # 0 = not sent; services/api refuses 0 < speed < 0.25.
     "tts.speed": Key(span=(0.0, 4.0)),
     # The key an endpoint may keep using past its certificate's expiry (onvizit_obs.tlspin).
@@ -261,6 +275,8 @@ ENDPOINT_KEYS = (
     "stt.response_format",
     "tts.model",
     "tts.language",
+    "stt.languages",
+    "tts.languages",
     "tts.speed",
     "model.auth_header",
     "model.tls_pin_sha256",
@@ -360,6 +376,8 @@ def apply_settings(
         live.voice = voice
     if (viva := get("voices.viva.on_prem_voice")) is not None:
         live.viva_voice = viva
+    if (voices := get("tts.voices")) is not None:
+        live.voices = dict(voices)
     if (fmt := get("tts.format")) is not None:
         live.fmt = fmt
     if (deadline := get("tts.live_deadline_ms")) is not None:

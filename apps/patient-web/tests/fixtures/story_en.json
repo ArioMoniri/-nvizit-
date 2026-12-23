@@ -1,0 +1,49 @@
+{
+  "language": "en",
+  "story_sha256": "7612df77e396fdfab74e068a32d0789fea366a6e353bb1ddb862ebb7359514a8",
+  "text": "In your own words, you described your complaint like this: there is pressure in my chest. Days since it started: 2 days.",
+  "sentences": [
+    {
+      "n": 1,
+      "text": "In your own words, you described your complaint like this: there is pressure in my chest.",
+      "fact_ids": [
+        "chief_complaint"
+      ],
+      "words": [
+        "In",
+        "your",
+        "own",
+        "words,",
+        "you",
+        "described",
+        "your",
+        "complaint",
+        "like",
+        "this:",
+        "there",
+        "is",
+        "pressure",
+        "in",
+        "my",
+        "chest."
+      ]
+    },
+    {
+      "n": 2,
+      "text": "Days since it started: 2 days.",
+      "fact_ids": [
+        "onset_days_count"
+      ],
+      "words": [
+        "Days",
+        "since",
+        "it",
+        "started:",
+        "2",
+        "days."
+      ]
+    }
+  ],
+  "decision": null,
+  "can_decide": true
+}

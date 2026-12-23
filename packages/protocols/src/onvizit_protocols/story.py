@@ -47,6 +47,7 @@ __all__ = [
     "BRIEF_COMPLAINT_MAX",
     "BRIEF_FINDINGS_MAX",
     "CATEGORY",
+    "ago",
     "CHILD_COMMON",
     "CHILD_TEMPLATES",
     "MED_CLAUSES",
@@ -211,6 +212,26 @@ AGO = {
     "ar": {"gun": "قبل {n} يوم", "hafta": "قبل {n} أسبوع", "ay": "قبل {n} شهر", "yil": "قبل {n} سنة"},
     "ru": {"gun": "{n} дн. назад", "hafta": "{n} нед. назад", "ay": "{n} мес. назад", "yil": "{n} г. назад"},
 }
+#: The signed unit word in each ``AGO`` line that agrees with its number (``plurals.unit_word``); Russian
+#: abbreviates ("дн.") and Turkish never inflects.
+_AGO_WORD = {
+    "en": {"gun": "days", "hafta": "weeks", "ay": "months", "yil": "years"},
+    "ar": {"gun": "يوم", "hafta": "أسبوع", "ay": "شهر", "yil": "سنة"},
+}
+
+
+def ago(language: str, unit: str, n: Any, shown: str | None = None) -> str:
+    """ "N <unit> ago" in ``language`` with the unit word agreeing with ``n`` ("1 day ago", "قبل 3 أيام");
+    ``shown`` is the number as said (a range "4-5"), the plural follows ``n``."""
+    from .plurals import unit_word
+
+    text = AGO[language][unit].format(n=shown if shown is not None else _number(n, language))
+    base = _AGO_WORD.get(language, {}).get(unit)
+    if base and isinstance(n, int | float) and not isinstance(n, bool):
+        text = text.replace(base, unit_word(base, n, language, after_preposition=True), 1)
+    return text
+
+
 #: The onset number asked when the onset answer gave a bucket only, with its unit code (sim review r13
 #: m11: read in the onset sentence, not as a line of its own).
 _ONSET_COUNTS = {"onset_days_count": "gun", "onset_weeks_count": "hafta", "onset_months_count": "ay"}
@@ -996,9 +1017,9 @@ def with_onset_range(
         said = range_said(r, n)
         if said is None:
             continue
-        ranged = AGO[language][unit].format(n=said)
+        ranged = ago(language, unit, n, said)
         if ranged not in text:
-            text = text.replace(AGO[language][unit].format(n=_number(n, language)), ranged, 1)
+            text = text.replace(ago(language, unit, n), ranged, 1)
     return text
 
 
@@ -1039,7 +1060,7 @@ def _onset_of(
             continue
         same = amount_now == n and value_of("onset_unit") == unit
         if not same and amount_now is None and unit in AGO.get(lang, {}):
-            onset_text = AGO[lang][unit].format(n=range_said(answers.get(count_id), n) or _number(n, lang))
+            onset_text = ago(lang, unit, n, range_said(answers.get(count_id), n))
             same = True
         if same:
             skip.update((count_id, "onset_amount", "onset_unit") if "onset" in answered else (count_id,))

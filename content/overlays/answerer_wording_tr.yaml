@@ -1,9 +1,13 @@
 # Parent and child wordings of the paediatric questions (RB-47, owner decision 75).
 #
 # SIGNED (clinician, 2026-12-19; owner decision 86 item 9), recorded by role only, as reviewed in
-# docs/review/child-wording-rb47-2026-12-19.md. Turkish only: en/ar/ru sessions keep the signed pack text.
+# docs/review/child-wording-rb47-2026-12-19.md. `translations` (en, ar, ru): owner decision 144 (2026-12-22), signed by
+# the clinician role on the AI drafts of docs/review/signoff-r34-languages.md, each an AI translation to be reviewed by a
+# native speaker (`review`); each language has its own `approved_sha256`. Arabic speaks to a girl in the `*_f` forms.
 # Pack revision 31: seven child forms signed by the clinical owner (clinician role, 2026-12-22, owner decision 143),
 # recorded by role only with their hashes, at the end of the file.
+# Their en/ar/ru child forms: owner decision 191 (2026-12-23, clinician role, AI drafts to be reviewed by a native
+# speaker); the old two-part `child_dehydration` translations were removed (decision 189).
 #
 # The gate stays: `onvizit_protocols.answerer.active_wordings` returns no wording unless `approved: true`
 # with a `signoff` record, and then only entries whose words still hash to `approved_sha256` (exactly
@@ -24,18 +28,34 @@ items:
     approved_sha256: e74e03de2b54cf24e5e1efdc123b07f06faecb6b51b8e08f8ea372d1f43108e2
     child_tr: "Bugün seni buraya ne getirdi? Kendi sözlerinle anlatabilirsin."
     child_help_tr: "Seni en çok ne rahatsız ediyorsa onunla başla, acele etme."
+    translations:
+      en: {child: "What brought you here today? You can tell me in your own words.", child_help: "Start with what bothers you most, there is no hurry.", approved_sha256: b6296cb09dd4558d7c0233995b82eaffcd64f1029e0b46c7b621c7e623458a32, signoff: {role: clinician, at: '2026-12-22', decision: 144}, review: ai_draft_native_review_pending}
+      ar: {child: "ما الذي جاء بك إلى هنا اليوم؟ يمكنك أن تخبرني بكلماتك.", child_help: "ابدأ بما يزعجك أكثر، ولا داعي للعجلة.", child_f: "ما الذي جاء بكِ إلى هنا اليوم؟ يمكنكِ أن تخبريني بكلماتكِ.", child_help_f: "ابدئي بما يزعجكِ أكثر، ولا داعي للعجلة.", approved_sha256: b19a324e6e1d4aab22caac830e58e6dbc2d11a09ee418764e1c1f2fbdad78785, signoff: {role: clinician, at: '2026-12-22', decision: 144}, review: ai_draft_native_review_pending}
+      ru: {child: "Что привело тебя сюда сегодня? Можешь рассказать своими словами.", child_help: "Начни с того, что беспокоит тебя больше всего, не торопись.", approved_sha256: 731513c134e9cba9fccf9d809508a05581a43f488fa1e379c9c5ccdafb0dd01b, signoff: {role: clinician, at: '2026-12-22', decision: 144}, review: ai_draft_native_review_pending}
   onset:
     source_sha256: 323084d6191c99b33af8c258e88211de1572ee982d271a5a29ee13f61787c195
     approved_sha256: a32275c38eb9d9fddbdf45beac0e99948dae051cb3aa17691863deb3d9e89332
     child_tr: "Bu rahatsızlığın ne zaman başladı?"
+    translations:
+      en: {child: "When did this start?", approved_sha256: 14df1cba5257e498c0ed256b3b1ea976bda7c89f7af469e7f63f41e39746cef9, signoff: {role: clinician, at: '2026-12-22', decision: 144}, review: ai_draft_native_review_pending}
+      ar: {child: "متى بدأ هذا؟", approved_sha256: edda6992b2a46044ce70e790344c118b38d7e90ba8940bd3d0380d56879635c0, signoff: {role: clinician, at: '2026-12-22', decision: 144}, review: ai_draft_native_review_pending}
+      ru: {child: "Когда это началось?", approved_sha256: f4d43895c9154fa87f1344b8916a32ae8fec3586d66348cb79d5bde064ef2c04, signoff: {role: clinician, at: '2026-12-22', decision: 144}, review: ai_draft_native_review_pending}
   severity:
     source_sha256: b9e7bfe911858c643988b556a5bfd7ec1fbe43ef8a03b0ec8a58ea553a47ff3a
     approved_sha256: 1272d75756a4b498e16aa123919a930e1b7eb7fcb5a5b7ca2e522d1c6af67155
     child_tr: "Bu rahatsızlık seni şu anda ne kadar rahatsız ediyor? 0 hiç rahatsız etmiyor, 10 ise olabilecek en kötüsü demek."
+    translations:
+      en: {child: "How much is this bothering you right now? 0 means not at all, 10 means the worst it could be.", approved_sha256: 051198d99a7d32fbc5feb2b5c291f442634819ad44910545a9bd97274cb18ee2, signoff: {role: clinician, at: '2026-12-22', decision: 144}, review: ai_draft_native_review_pending}
+      ar: {child: "إلى أي حد يزعجك هذا الآن؟ 0 يعني لا يزعجك أبدًا، و10 يعني أسوأ ما يمكن.", child_f: "إلى أي حد يزعجكِ هذا الآن؟ 0 يعني لا يزعجكِ أبدًا، و10 يعني أسوأ ما يمكن.", approved_sha256: 5cab9ad6abfc049f25561f447c608c13455384bd611a2c8d8bb01d1224c393f6, signoff: {role: clinician, at: '2026-12-22', decision: 144}, review: ai_draft_native_review_pending}
+      ru: {child: "Насколько сильно это беспокоит тебя сейчас? 0 — совсем не беспокоит, 10 — хуже не бывает.", approved_sha256: 4e93d7473b697ec004f45b6ca296a4ec14e7522fbbedc58e3d3c315c3c65ecab, signoff: {role: clinician, at: '2026-12-22', decision: 144}, review: ai_draft_native_review_pending}
   age_years:
     source_sha256: 0973c2fea9bb36ca6c54012190f360182e62dad9877775d8142d60839b5f7c24
     approved_sha256: 6ab0fc7079811028a66bc9eb256b1f765389dd8862070ffee9aa13dea87977b2
     child_tr: "Kaç yaşındasın?"
+    translations:
+      en: {child: "How old are you?", approved_sha256: 570b5454bbee02e6925e4c6a910d2814f3fdd843d4b3b3d22681f5296f36c25d, signoff: {role: clinician, at: '2026-12-22', decision: 144}, review: ai_draft_native_review_pending}
+      ar: {child: "كم عمرك؟", child_f: "كم عمركِ؟", approved_sha256: ab6a1945ea3c3690dbf7db041602bfed116ab2ccbf37e61e6e30a60e4a3a5fba, signoff: {role: clinician, at: '2026-12-22', decision: 144}, review: ai_draft_native_review_pending}
+      ru: {child: "Сколько тебе лет?", approved_sha256: 591dfbc424df1cb9f88f19d59a94c55da68e5c5d99b89d4508d32ded13617d9e, signoff: {role: clinician, at: '2026-12-22', decision: 144}, review: ai_draft_native_review_pending}
   sex:
     source_sha256: 2cb3734b204737e63b277e04c717cfcb1999b01fc94aef29caf7549279fec9bc
     approved_sha256: 194a25ebcf20cfa6bce4c596fe07057614e35bdcadba5740acbf880c11aece06
@@ -44,67 +64,127 @@ items:
       kadin: "Kızım"
       erkek: "Erkeğim"
       belirtmek_istemiyorum: "Söylemek istemiyorum"
+    translations:
+      en: {child: "Are you a girl or a boy?", child_options: {"kadin": "I'm a girl", "erkek": "I'm a boy", "belirtmek_istemiyorum": "I don't want to say"}, approved_sha256: 7ac2019b81b27af657faa41ef4e7136b93b31e473cdae74d9f8d035fb7abd085, signoff: {role: clinician, at: '2026-12-22', decision: 144}, review: ai_draft_native_review_pending}
+      ar: {child: "هل أنت بنت أم ولد؟", child_options: {"kadin": "أنا بنت", "erkek": "أنا ولد", "belirtmek_istemiyorum": "لا أريد أن أقول"}, approved_sha256: 869d84f2cd23799a9a1be698e0d861190ed1b2930848b3cd7e87ac5f9f867dfd, signoff: {role: clinician, at: '2026-12-22', decision: 144}, review: ai_draft_native_review_pending}
+      ru: {child: "Ты девочка или мальчик?", child_options: {"kadin": "Я девочка", "erkek": "Я мальчик", "belirtmek_istemiyorum": "Не хочу говорить"}, approved_sha256: 31554c577a84a80b699e53a2e957c0b1e83e302e6ca784db94a6201a731f0879, signoff: {role: clinician, at: '2026-12-22', decision: 144}, review: ai_draft_native_review_pending}
   child_fever:
     source_sha256: 6b48a8d3964dc618afd02b54b99029c280e6ffba35d9e39ede3a771b7d9dc2d2
     approved_sha256: 903a3dbab8cb7a3fed28d6697ca6d32c46a35069ffe2aadab07c0849d1ac8408
     child_tr: "Ateşin var mı, ya da son günlerde ateşin çıktı mı?"
+    translations:
+      en: {child: "Do you have a fever, or have you had one in the last few days?", approved_sha256: e384f9600035e19b55b08ef1e0d9aca51a777e6ab402b3112816642f61c5698f, signoff: {role: clinician, at: '2026-12-22', decision: 144}, review: ai_draft_native_review_pending}
+      ar: {child: "هل عندك حرارة، أو ارتفعت حرارتك في الأيام الأخيرة؟", child_f: "هل عندكِ حرارة، أو ارتفعت حرارتكِ في الأيام الأخيرة؟", approved_sha256: ac5abb85ac165d67991b9a9d00e1678b57be899428dd1ed557ddaf66730818ef, signoff: {role: clinician, at: '2026-12-22', decision: 144}, review: ai_draft_native_review_pending}
+      ru: {child: "У тебя есть температура, или она поднималась в последние дни?", approved_sha256: 86e1ca6de24f29447f2c5fd7a475480967cd762c5a3c697a1765f6858c3d01b9, signoff: {role: clinician, at: '2026-12-22', decision: 144}, review: ai_draft_native_review_pending}
   pregnancy:
     source_sha256: 8c289b47340e9cc870e8b37e701c894ed6036f3aade627fdc4c3e186f97c05de
     approved_sha256: 664a24172a0c275b849579622289582343f221099cac7599b0a350f278434921
     child_tr: "Şu anda hamile olma ihtimalin var mı?"
     child_help_tr: "Bunu, yapılacak tetkiklerin senin için güvenli olması için soruyoruz."
+    translations:
+      en: {child: "Is there any chance you could be pregnant right now?", child_help: "We ask this so that the tests are safe for you.", approved_sha256: c4f29e0ef108e4f85db53d4db78a64e01bc87bfdd708d97bb8e66dab0cb944b3, signoff: {role: clinician, at: '2026-12-22', decision: 144}, review: ai_draft_native_review_pending}
+      ar: {child: "هل هناك احتمال أن تكوني حاملًا الآن؟", child_help: "نسأل هذا لكي تكون الفحوص آمنة لكِ.", approved_sha256: 6b12e239b2434ee8e40f2712f3a84ead6cbe88ba09172e6f2830fa917607484e, signoff: {role: clinician, at: '2026-12-22', decision: 144}, review: ai_draft_native_review_pending}
+      ru: {child: "Может ли быть, что ты сейчас беременна?", child_help: "Мы спрашиваем об этом, чтобы обследования были для тебя безопасными.", approved_sha256: 1b511d2958c36633ee9cb601f9649df0f0c894939eeabf1e25d904ce7488280a, signoff: {role: clinician, at: '2026-12-22', decision: 144}, review: ai_draft_native_review_pending}
   allergies:
     source_sha256: 6a5974ca4bfb24745f08bbcad54e0b4b5e48d279ab682f310bdf896b00e39730
     approved_sha256: cb10016c87fcb2e418c0d67d190d2b2b239d26cf4bea35bb65431124bd1bf82f
     child_tr: "Herhangi bir ilaca, yiyeceğe ya da başka bir şeye alerjin var mı?"
+    translations:
+      en: {child: "Are you allergic to any medicine, food or anything else?", approved_sha256: 5c7a92c1bb598b452b11be8f4b41999ad6fb48a4395f56cdebce3f735b323811, signoff: {role: clinician, at: '2026-12-22', decision: 144}, review: ai_draft_native_review_pending}
+      ar: {child: "هل عندك حساسية من أي دواء أو طعام أو أي شيء آخر؟", child_f: "هل عندكِ حساسية من أي دواء أو طعام أو أي شيء آخر؟", approved_sha256: 5ceb3b5fbd1eca0786b17b6f353ca57a259cd682ac2070630c3b04c8b20027d9, signoff: {role: clinician, at: '2026-12-22', decision: 144}, review: ai_draft_native_review_pending}
+      ru: {child: "Есть ли у тебя аллергия на какое-нибудь лекарство, еду или что-то другое?", approved_sha256: c8a63d854a7c684f8b2fbf0d29dac9f9e87015d2c428347c8b66361310b95fe3, signoff: {role: clinician, at: '2026-12-22', decision: 144}, review: ai_draft_native_review_pending}
   allergy_list:
     source_sha256: 46dffb30ae61ad674d3bf77e17637332515ab74c3e230f228753e11dc5cb0828
     approved_sha256: 675b97886204ffb422e7b210b62e4df4c91dcfcc236c45b140f0447880c098c9
     parent_tr: "Çocuğunuzun neye alerjisi var? Aklınıza gelenleri söyleyebilir ya da yazabilirsiniz."
     child_tr: "Neye alerjin var? Aklına gelenleri söyleyebilir ya da yazabilirsin."
+    translations:
+      en: {parent: "What is your child allergic to? You can say or type whatever comes to mind.", child: "What are you allergic to? You can say or type whatever comes to mind.", approved_sha256: 8e5b1392a8c4ce6072cdd56fbfcd9ccda88ce4ccf09c7667f22e8f0197449caa, signoff: {role: clinician, at: '2026-12-22', decision: 144}, review: ai_draft_native_review_pending}
+      ar: {parent: "ما الذي يعاني طفلكم من حساسية تجاهه؟ يمكنكم قول أو كتابة ما يخطر ببالكم.", child: "مما عندك حساسية؟ يمكنك أن تقول أو تكتب ما يخطر ببالك.", child_f: "مما عندكِ حساسية؟ يمكنكِ أن تقولي أو تكتبي ما يخطر ببالكِ.", approved_sha256: 0e5ee7a26db691cc5bdefbecb282a66484b49907ecb336fb86ddd00621bcdf50, signoff: {role: clinician, at: '2026-12-22', decision: 144}, review: ai_draft_native_review_pending}
+      ru: {parent: "На что у Вашего ребёнка аллергия? Можете сказать или написать всё, что вспомните.", child: "На что у тебя аллергия? Можешь сказать или написать всё, что вспомнишь.", approved_sha256: e63702bfb26d37746f9cd8763a9eb0d88c7b8ffe5b2744ad2958ec446be56147, signoff: {role: clinician, at: '2026-12-22', decision: 144}, review: ai_draft_native_review_pending}
   current_medicines:
     source_sha256: cb45d3326944e51bd94dbe962b160f72a136b62171248f3b0e6971f4145a81e6
     approved_sha256: 7cdb9e6e064dc4c05a51ee26377982de06c48126541dea4268d451de553471f1
     child_tr: "Her gün ya da düzenli kullandığın bir ilaç var mı?"
+    translations:
+      en: {child: "Do you take a medicine every day or regularly?", approved_sha256: cb30144e89e9bd646210845514f5de3828331439b4bb6291656235be8915c4e1, signoff: {role: clinician, at: '2026-12-22', decision: 144}, review: ai_draft_native_review_pending}
+      ar: {child: "هل تأخذ دواءً كل يوم أو بانتظام؟", child_f: "هل تأخذين دواءً كل يوم أو بانتظام؟", approved_sha256: 1ba6a232c3830dd2e51264a5020ff93a08f451ec47d72e3a31b770057dc07e5b, signoff: {role: clinician, at: '2026-12-22', decision: 144}, review: ai_draft_native_review_pending}
+      ru: {child: "Ты принимаешь какое-нибудь лекарство каждый день или регулярно?", approved_sha256: 7078ea0f3ee1716cfeac077cdddef8798abdd88988a070288445cb482cc60cde, signoff: {role: clinician, at: '2026-12-22', decision: 144}, review: ai_draft_native_review_pending}
   medicine_list:
     source_sha256: ad1800a2d5afff6afd75ba30f3ae93da3bdaa55cb0ce6905e4c8efb5430e183a
     approved_sha256: 955e7d16141e343f17ceda495283b3016e4b656670ea4dcd1c163e36d7e27db7
     parent_tr: "Çocuğunuz hangi ilaçları kullanıyor? Hatırladığınız kadarını söylemeniz yeterli."
     child_tr: "Hangi ilaçları kullanıyorsun? Hatırladığın kadarını söylemen yeterli."
     child_help_tr: "Kutusu yanındaysa, ilacın adını üzerinden okuyabilirsin."
+    translations:
+      en: {parent: "Which medicines does your child take? It is enough to say the ones you remember.", child: "Which medicines do you take? It is enough to say the ones you remember.", child_help: "If you have the box with you, you can read the medicine's name on it.", approved_sha256: 3b6529f16c2dec02135381298ff226ba8932411698593179c7b7bbb5c7ffab30, signoff: {role: clinician, at: '2026-12-22', decision: 144}, review: ai_draft_native_review_pending}
+      ar: {parent: "ما الأدوية التي يتناولها طفلكم؟ يكفي أن تذكروا ما تتذكرونه.", child: "ما الأدوية التي تأخذها؟ يكفي أن تذكر ما تتذكره.", child_help: "إن كانت العلبة معك، يمكنك أن تقرأ اسم الدواء عليها.", child_f: "ما الأدوية التي تأخذينها؟ يكفي أن تذكري ما تتذكرينه.", child_help_f: "إن كانت العلبة معكِ، يمكنكِ أن تقرئي اسم الدواء عليها.", approved_sha256: cc1777b2ba83e4c47d1e03875b8a0a30f4636a4ac82154ca9e1d9893667bbda1, signoff: {role: clinician, at: '2026-12-22', decision: 144}, review: ai_draft_native_review_pending}
+      ru: {parent: "Какие лекарства принимает Ваш ребёнок? Достаточно назвать те, что Вы помните.", child: "Какие лекарства ты принимаешь? Достаточно назвать те, что помнишь.", child_help: "Если коробка с собой, можешь прочитать на ней название лекарства.", approved_sha256: 7126e6ce3ebf36e6315cd0e0fb584a8df5bf68ad7cacb070e950720d11e26ec1, signoff: {role: clinician, at: '2026-12-22', decision: 144}, review: ai_draft_native_review_pending}
   severe_bleeding:
     source_sha256: 1fbdf34566733de2c2c5619280485679c5fbf99e18f47c2edb39e7ef73f7dcc3
     approved_sha256: fe632f3c94187e1dd1f0aa8fec4bed905775f739494b67b75c75759e9d90d981
     child_tr: "Şu anda vücudunun herhangi bir yerinde durmayan bir kanama var mı?"
+    translations:
+      en: {child: "Is there bleeding anywhere on your body right now that won't stop?", approved_sha256: fee594e41504532ddb93d919032e4ac979af8ec87634f73780c3f5697ba35abb, signoff: {role: clinician, at: '2026-12-22', decision: 144}, review: ai_draft_native_review_pending}
+      ar: {child: "هل يوجد الآن نزيف لا يتوقف في أي مكان من جسمك؟", child_f: "هل يوجد الآن نزيف لا يتوقف في أي مكان من جسمكِ؟", approved_sha256: bce03508bf8a30542325363341a6b43fa3470519735415f8a070d4d2ba25f04e, signoff: {role: clinician, at: '2026-12-22', decision: 144}, review: ai_draft_native_review_pending}
+      ru: {child: "Сейчас где-нибудь на теле есть кровотечение, которое не останавливается?", approved_sha256: 001083c34cdf4ebd8222f727aef22919aa45138bd0fa78bb03a2f2d251b619a2, signoff: {role: clinician, at: '2026-12-22', decision: 144}, review: ai_draft_native_review_pending}
   child_lethargy:
     source_sha256: f6114adf3f564165005b34581a0bccc3b0e5547c83c002184b98e8bb7d1a7d09
     approved_sha256: 37e2320aa8be64c60c1633f910fc6556582eab4a655ffdba5bd8443dff014de9
     child_tr: "Her zamankinden çok daha uykulu ve gevşek misin, ya da seni uyandırmak çok zor oluyor mu?"
+    translations:
+      en: {child: "Are you much sleepier and floppier than usual, or is it very hard to wake you up?", approved_sha256: 8e598e0e6f4092a2d68e34a557cd54daa99ad5309abd3e7d146ad8286cb125f0, signoff: {role: clinician, at: '2026-12-22', decision: 144}, review: ai_draft_native_review_pending}
+      ar: {child: "هل أنت أكثر نعاسًا وارتخاءً من المعتاد بكثير، أو يصعب جدًا إيقاظك؟", child_f: "هل أنتِ أكثر نعاسًا وارتخاءً من المعتاد بكثير، أو يصعب جدًا إيقاظكِ؟", approved_sha256: 0f7652a24efc3c5602a5fc6d6137d8cedc822c89822bf06993726b597db1510f, signoff: {role: clinician, at: '2026-12-22', decision: 144}, review: ai_draft_native_review_pending}
+      ru: {child: "Ты гораздо сонливее и вялее, чем обычно, или тебя очень трудно разбудить?", approved_sha256: 2b9109bd5177764a8f94779a7104489a959d2d503a12da0b3059194448c66445, signoff: {role: clinician, at: '2026-12-22', decision: 144}, review: ai_draft_native_review_pending}
   child_breathing_difficulty:
     source_sha256: ecbc33e9ece11a19c63d9f3369e9ef5456e2700ba51af124ab6745da0173fffa
     approved_sha256: 46722a21b06ff297e74b79448d833568f5a2955ea77bc8cf8ca9b6e0ae54eda4
     child_tr: "Nefes almakta zorlanıyor musun, ya da nefes alırken kaburgalarının arası içeri çekiliyor mu?"
+    translations:
+      en: {child: "Are you finding it hard to breathe, or does the skin between your ribs pull in when you breathe?", approved_sha256: 58f688a04c4123acb32a3ec9960cf575a1e117bfa13040ea82ee0c24ce59ca87, signoff: {role: clinician, at: '2026-12-22', decision: 144}, review: ai_draft_native_review_pending}
+      ar: {child: "هل تجد صعوبة في التنفس، أو ينسحب الجلد بين أضلاعك إلى الداخل عندما تتنفس؟", child_f: "هل تجدين صعوبة في التنفس، أو ينسحب الجلد بين أضلاعكِ إلى الداخل عندما تتنفسين؟", approved_sha256: 69813805e105e145ba805de086717d1b0fd4be3219a997c522739b91127f6c60, signoff: {role: clinician, at: '2026-12-22', decision: 144}, review: ai_draft_native_review_pending}
+      ru: {child: "Тебе трудно дышать, или кожа между рёбрами втягивается, когда ты дышишь?", approved_sha256: e59b5de26b5de30394c8c7770f9d7f6b1c0d4692b8e1dc45a0ca38f1323098db, signoff: {role: clinician, at: '2026-12-22', decision: 144}, review: ai_draft_native_review_pending}
   child_seizure:
     source_sha256: aacd3e0538ba879033179ea21b6aea4e2450eab2dcea020f4931e6f3cc534d1a
     approved_sha256: 28edba946e9257e85143abf0c11077dff81be10dd936dca02302266f8534a45c
     child_tr: "Bu hastalık sırasında, kendinden geçip kasıldığın ya da titrediğin bir nöbet geçirdin mi?"
+    translations:
+      en: {child: "During this illness, have you had a fit where you blacked out and went stiff or shook?", approved_sha256: 8b114925dd893b5d246ef3c19204066f925818d04ed8b029fd80cd14b1a8e047, signoff: {role: clinician, at: '2026-12-22', decision: 144}, review: ai_draft_native_review_pending}
+      ar: {child: "خلال هذا المرض، هل أصابتك نوبة فقدت فيها وعيك وتشنجت أو ارتجفت؟", child_f: "خلال هذا المرض، هل أصابتكِ نوبة فقدتِ فيها وعيكِ وتشنجتِ أو ارتجفتِ؟", approved_sha256: fa1464fdc18a3bd1ac825f836ca34e7f61d85f3e7cfa37dd13f265aa9291eb95, signoff: {role: clinician, at: '2026-12-22', decision: 144}, review: ai_draft_native_review_pending}
+      ru: {child: "Во время этой болезни был ли у тебя приступ, когда ты не помнишь, что было, и тело сводило или трясло?", approved_sha256: 33354e8d715b4ca1c09e1b8d05bb0b3712973e5d40d3be9dc33bee5c0e6dd8ca, signoff: {role: clinician, at: '2026-12-22', decision: 144}, review: ai_draft_native_review_pending}
   child_stiff_neck:
     source_sha256: ffb548529edb1a0a0ebfac828f826656e633e72f9cad696bb8038a3ffd8920db
     approved_sha256: 2fa22d8ff295128bff08d9ffaedbbca4ce2ff27de5bb4b38231f2c76431e567d
     child_tr: "Ateşinle birlikte ensen sertleşti mi, yani başını öne eğmekte zorlanıyor musun?"
+    translations:
+      en: {child: "Along with your fever, has the back of your neck gone stiff, so it is hard to bend your head forward?", approved_sha256: eb01640727739ad6b3fdcb89b11a3c2e03a34dc120699440aabf7b5e72d1acc7, signoff: {role: clinician, at: '2026-12-22', decision: 144}, review: ai_draft_native_review_pending}
+      ar: {child: "مع الحرارة، هل تيبّس مؤخر عنقك، أي تجد صعوبة في إمالة رأسك إلى الأمام؟", child_f: "مع الحرارة، هل تيبّس مؤخر عنقكِ، أي تجدين صعوبة في إمالة رأسكِ إلى الأمام؟", approved_sha256: d98053035544716054af1a846c8f8ac1f632d7ac195eb0ea9ae75532cc8fe8ff, signoff: {role: clinician, at: '2026-12-22', decision: 144}, review: ai_draft_native_review_pending}
+      ru: {child: "Вместе с температурой у тебя затвердела шея, то есть тебе трудно наклонить голову вперёд?", approved_sha256: d078a0be7e393604bcd696d2c5bf5edbc6c0463a6c451ad00c9a3fb8aacbbdba, signoff: {role: clinician, at: '2026-12-22', decision: 144}, review: ai_draft_native_review_pending}
   child_non_fading_rash:
     source_sha256: e68dd090fbd0f49a1223b995a644d03b8d40f831b57551495ebd1678639f4410
     approved_sha256: e7f88762469b0c018b994d870bb3017d0337fdc1a3f58120f8c8511de6bb7cbc
     child_tr: "Ateşinle birlikte vücudunda, üzerine bastırınca solmayan morumsu bir döküntü var mı?"
+    translations:
+      en: {child: "Along with your fever, is there a purplish rash on your body that does not fade when you press on it?", approved_sha256: 45febb44c092ea45119fa0962e75bc7fda045e45ea0bd09efab030a79c3ab38d, signoff: {role: clinician, at: '2026-12-22', decision: 144}, review: ai_draft_native_review_pending}
+      ar: {child: "مع الحرارة، هل يوجد على جسمك طفح مائل إلى البنفسجي لا يختفي عندما تضغط عليه؟", child_f: "مع الحرارة، هل يوجد على جسمكِ طفح مائل إلى البنفسجي لا يختفي عندما تضغطين عليه؟", approved_sha256: 08c86646a9774e46dac2b9a1cc3296e334e4e4286aa86731653c2738bb7fd920, signoff: {role: clinician, at: '2026-12-22', decision: 144}, review: ai_draft_native_review_pending}
+      ru: {child: "Вместе с температурой у тебя на теле есть фиолетовая сыпь, которая не бледнеет, если на неё нажать?", approved_sha256: 6d0f6e5921829b00433c1a337ce388b8d726672bed3ea8d13f61bd6bca29582f, signoff: {role: clinician, at: '2026-12-22', decision: 144}, review: ai_draft_native_review_pending}
   ear_pain:
     source_sha256: 0a6ceba9a40ebcfea2b165350c025430cbccf9ca23c3feb6bdc8ac5ea24ccc1c
     approved_sha256: a616cf2324c749319a2f7bd916dde5a0ce5d5467e86fcf92bbd749a975437380
     child_tr: "Kulağın ağrıyor mu?"
+    translations:
+      en: {child: "Does your ear hurt?", approved_sha256: 63100552eec17e8269f3d4160bf5deeca154dd56e50675fdfd038c5869366120, signoff: {role: clinician, at: '2026-12-22', decision: 144}, review: ai_draft_native_review_pending}
+      ar: {child: "هل تؤلمك أذنك؟", child_f: "هل تؤلمكِ أذنكِ؟", approved_sha256: f7c7d0ca5b7833f8ad051a949b654ef3f4be8abfff0184dc01d595f2369b3580, signoff: {role: clinician, at: '2026-12-22', decision: 144}, review: ai_draft_native_review_pending}
+      ru: {child: "У тебя болит ухо?", approved_sha256: 17432abea27375e162891ff97e02bdb719e0c06245f0ad1a69a4521b1f761396, signoff: {role: clinician, at: '2026-12-22', decision: 144}, review: ai_draft_native_review_pending}
   ear_discharge:
     source_sha256: aa0cb62862515bf63791ff4c83f67ad2a79eb0227fa03ea378605a251f41c25f
     approved_sha256: 99fb5db22f6e92b7bee266e28a6136e042fb8eec86efd399df82f15dca5fefa6
     parent_tr: "Çocuğunuzun kulağından akıntı geliyor mu?"
     child_tr: "Kulağından bir şey akıyor mu?"
+    translations:
+      en: {parent: "Is anything coming out of your child's ear?", child: "Is anything coming out of your ear?", approved_sha256: 72402152f52c560d774336b0649c6965b64094dc0917256f103e2aef2f0e85f3, signoff: {role: clinician, at: '2026-12-22', decision: 144}, review: ai_draft_native_review_pending}
+      ar: {parent: "هل يخرج سائل من أذن طفلكم؟", child: "هل يخرج شيء من أذنك؟", child_f: "هل يخرج شيء من أذنكِ؟", approved_sha256: 311549671d999a1d7461b8ebf9ca74ce755440eccecd327d1318a168fc97dc0c, signoff: {role: clinician, at: '2026-12-22', decision: 144}, review: ai_draft_native_review_pending}
+      ru: {parent: "Есть ли выделения из уха у Вашего ребёнка?", child: "Из уха что-нибудь вытекает?", approved_sha256: 4a9a705b212aeb21c5e1213d3fa6b9435ee49be172f3fe9a1425cb8dc0805cb7, signoff: {role: clinician, at: '2026-12-22', decision: 144}, review: ai_draft_native_review_pending}
   ear_side:
     source_sha256: cbd279e381ab013667fe0311d5536c502e8d934e19c39c9886694888b527c71a
     approved_sha256: 6d9e88a536d7bd3f2c5592e88b7283ff129aac94490910521ad9127601aa4a7d
@@ -114,14 +194,26 @@ items:
       sag: "Sağ kulağım"
       sol: "Sol kulağım"
       iki: "İkisi de"
+    translations:
+      en: {parent: "Which of your child's ears hurts?", child: "Which ear hurts?", child_options: {"sag": "My right ear", "sol": "My left ear", "iki": "Both"}, approved_sha256: 18d205a04aea952817f8a179ab1357a0ab723f710856549a197492fe419a5aa3, signoff: {role: clinician, at: '2026-12-22', decision: 144}, review: ai_draft_native_review_pending}
+      ar: {parent: "أي أذن من أذني طفلكم تؤلمه؟", child: "أي أذن تؤلمك؟", child_options: {"sag": "أذني اليمنى", "sol": "أذني اليسرى", "iki": "الاثنتان"}, child_f: "أي أذن تؤلمكِ؟", approved_sha256: 1592128c12102940241af11ff6fddc6c16ffb3cc83686821e2df8c47808edfe0, signoff: {role: clinician, at: '2026-12-22', decision: 144}, review: ai_draft_native_review_pending}
+      ru: {parent: "Какое ухо болит у Вашего ребёнка?", child: "Какое ухо у тебя болит?", child_options: {"sag": "Правое ухо", "sol": "Левое ухо", "iki": "Оба"}, approved_sha256: 3fcd670ae153d49dc0d60c3ec7c99c55bd75bf7f1722a25679b7b411e4cf5000, signoff: {role: clinician, at: '2026-12-22', decision: 144}, review: ai_draft_native_review_pending}
   cough:
     source_sha256: c86acc42af045c6b8736e790c2a47e3718129e468ab3024ddd61858df2bfe498
     approved_sha256: 1e86f33cc0eb27f4158d81f3f7c27d1db5cf3fbea2b78de9368942e1a4eb6d58
     child_tr: "Öksürüyor musun?"
+    translations:
+      en: {child: "Are you coughing?", approved_sha256: fea5f9974151ccacc4e8836d4742ffc3ab866bc41bf42948ad0bb492bc286fd5, signoff: {role: clinician, at: '2026-12-22', decision: 144}, review: ai_draft_native_review_pending}
+      ar: {child: "هل تسعل؟", child_f: "هل تسعلين؟", approved_sha256: 7fbca0f876cb754562fbe4b546665637ffc831cc0e132a80d390ea10c1832dc4, signoff: {role: clinician, at: '2026-12-22', decision: 144}, review: ai_draft_native_review_pending}
+      ru: {child: "Ты кашляешь?", approved_sha256: 53b214240eb6873ba3f398467ed88f6470dd4532dc2a0be026a972a25b60d60c, signoff: {role: clinician, at: '2026-12-22', decision: 144}, review: ai_draft_native_review_pending}
   rash:
     source_sha256: fa7cb1fa2e4cf9aa6948f0cdc857a711b0d43e1da11b64feaaf82f24cfa39ee8
     approved_sha256: 41764f18728781acfee6736e6dd8e1a85d0c7270568c59738e2e1ab0c1ddb176
     child_tr: "Vücudunda yeni çıkan lekeler ya da kabarcıklar var mı?"
+    translations:
+      en: {child: "Are there new spots or blisters on your body?", approved_sha256: 99280f42840fde4ebe18867cdab6198b992e0d558e09e641041a4a691ba1a6c3, signoff: {role: clinician, at: '2026-12-22', decision: 144}, review: ai_draft_native_review_pending}
+      ar: {child: "هل ظهرت على جسمك بقع أو فقاعات جديدة؟", child_f: "هل ظهرت على جسمكِ بقع أو فقاعات جديدة؟", approved_sha256: 165ceebd8e6b47c089fbdd3493982b2b04cd87b5f57ae80b7dd5f81f09d6d73c, signoff: {role: clinician, at: '2026-12-22', decision: 144}, review: ai_draft_native_review_pending}
+      ru: {child: "На теле появились новые пятна или пузырьки?", approved_sha256: fb1191ae68a8907fc83b840d6ec0ec537d86d654e633b532e858b21848c5ef3f, signoff: {role: clinician, at: '2026-12-22', decision: 144}, review: ai_draft_native_review_pending}
   vomiting_diarrhoea:
     source_sha256: 6c6edf196d37d2f605de65ecafe683e2bc31c87bc32d6b707a9110d8dd858ca0
     approved_sha256: 235737e12bc789e8605cf49a318fc7177ddf427c9fafaa6d947a1ec8e717589a
@@ -130,19 +222,35 @@ items:
       kusma: "Kustum"
       ishal: "Kakam sulu (ishal)"
       hicbiri: "Hiçbiri"
+    translations:
+      en: {child: "Which of these do you have? You can choose more than one.", child_options: {"kusma": "I was sick (vomited)", "ishal": "My poo is runny (diarrhoea)", "hicbiri": "None of these"}, approved_sha256: c46cb31afd5bf5b57062d4092b11b3d86beb675d30689d6aa55f9a73a980d84f, signoff: {role: clinician, at: '2026-12-22', decision: 144}, review: ai_draft_native_review_pending}
+      ar: {child: "أيٌّ من هذه عندك؟ يمكنك اختيار أكثر من واحد.", child_options: {"kusma": "تقيأت", "ishal": "برازي سائل (إسهال)", "hicbiri": "لا شيء من هذه"}, child_f: "أيٌّ من هذه عندكِ؟ يمكنكِ اختيار أكثر من واحد.", approved_sha256: 36c4b11c5742d50333f5482738a09107ba25c6760600dab01e1cadf080182f1c, signoff: {role: clinician, at: '2026-12-22', decision: 144}, review: ai_draft_native_review_pending}
+      ru: {child: "Что из этого у тебя есть? Можно выбрать несколько.", child_options: {"kusma": "Меня рвало", "ishal": "Жидкий стул (понос)", "hicbiri": "Ничего из этого"}, approved_sha256: 618ca15c22b4bb3456b89106096241b9c5335410e9f70e57a84df5fdbf24a5c8, signoff: {role: clinician, at: '2026-12-22', decision: 144}, review: ai_draft_native_review_pending}
   child_fever_max:
     source_sha256: 9c8f0f617e6156765f5579a4160f63d001bd125f13645632b6e7709c6caf65b2
     approved_sha256: 4c8cef7578f07fcadff6a54f7a95f0cb40457aa5f6db06456fe6f698f43a4ffe
     child_tr: "Ateşin ölçüldüyse en yüksek kaç dereceydi?"
+    translations:
+      en: {child: "If your temperature was taken, what was the highest it reached?", approved_sha256: 1825c61aa577d9b522db1439e0424351923e2ea980cf15343fad98fd8cb3e828, signoff: {role: clinician, at: '2026-12-22', decision: 144}, review: ai_draft_native_review_pending}
+      ar: {child: "إن قيست حرارتك، فكم كانت أعلى درجة؟", child_f: "إن قيست حرارتكِ، فكم كانت أعلى درجة؟", approved_sha256: 40412f6caf3973bb65e12f6b8cadd7c5de0feadb89945409352205fead2431d7, signoff: {role: clinician, at: '2026-12-22', decision: 144}, review: ai_draft_native_review_pending}
+      ru: {child: "Если тебе мерили температуру, какой была самая высокая?", approved_sha256: d8cb1e4d0076dbc6ffeaa4d966bfb2213c38b1dab83419a8b49766bef0fbd028, signoff: {role: clinician, at: '2026-12-22', decision: 144}, review: ai_draft_native_review_pending}
   antipyretic_given:
     source_sha256: 2ae019163bff1a2d3752374bf1e13559b2c41de30baf96146e1ecc142f58546c
     approved_sha256: 9e8de0cbb5a33ecc1230df1a65ab8b18a3e3fab0c0502de9b41f46826d32048b
     child_tr: "Bu hastalıkta sana ateş düşürücü ilaç ya da şurup verildi mi?"
+    translations:
+      en: {child: "During this illness, have you been given a medicine or syrup to bring your fever down?", approved_sha256: 426620bebeb2b41d6ad05e639f8a3cced251108e51f2b9460201ce96f4be054a, signoff: {role: clinician, at: '2026-12-22', decision: 144}, review: ai_draft_native_review_pending}
+      ar: {child: "خلال هذا المرض، هل أُعطيت دواءً أو شرابًا لخفض الحرارة؟", child_f: "خلال هذا المرض، هل أُعطيتِ دواءً أو شرابًا لخفض الحرارة؟", approved_sha256: 5d8d2ed73610126ad5b549c2a8beae08d736fce0e095731db6d39f67cb82eae2, signoff: {role: clinician, at: '2026-12-22', decision: 144}, review: ai_draft_native_review_pending}
+      ru: {child: "Во время этой болезни тебе давали лекарство или сироп от температуры?", approved_sha256: 3207dc539fcf7655ca6013953b85025a169ae948ea6fc6b90fc74a7a15b391c9, signoff: {role: clinician, at: '2026-12-22', decision: 144}, review: ai_draft_native_review_pending}
   antipyretic_hours_ago:
     source_sha256: e367e26687b24cb79811f87c5080dfaaba7719d1786caad503c96241d3c87702
     approved_sha256: b5294ffe10fe0996bf5034565e0d3edcfcd2210ec265b409e8ac1f8b88f2923a
     parent_tr: "Ateş düşürücüyü en son kaç saat önce verdiniz?"
     child_tr: "Ateş düşürücü sana en son kaç saat önce verildi?"
+    translations:
+      en: {parent: "How many hours ago did you last give the fever medicine?", child: "How many hours ago were you last given the fever medicine?", approved_sha256: 036cfbfde2ac21df84ac5c2cebb2d4fc834d65ec54d75f30172bd6f9fa7aa275, signoff: {role: clinician, at: '2026-12-22', decision: 144}, review: ai_draft_native_review_pending}
+      ar: {parent: "قبل كم ساعة أعطيتم خافض الحرارة آخر مرة؟", child: "قبل كم ساعة أُعطيت خافض الحرارة آخر مرة؟", child_f: "قبل كم ساعة أُعطيتِ خافض الحرارة آخر مرة؟", approved_sha256: 98bb199b38d04b45e0a84ef65977921097c10cd6794c17270a038df775367766, signoff: {role: clinician, at: '2026-12-22', decision: 144}, review: ai_draft_native_review_pending}
+      ru: {parent: "Сколько часов назад Вы в последний раз дали жаропонижающее?", child: "Сколько часов назад тебе в последний раз давали жаропонижающее?", approved_sha256: f874d9e5b2d6b902c7c449dc3f9192d4c353a284146d3b447484a41a743d3bf2, signoff: {role: clinician, at: '2026-12-22', decision: 144}, review: ai_draft_native_review_pending}
   child_vaccines:
     source_sha256: e42f732361c066d12415aa66688cc245b6072eddace24604db2ec5f6b95a3ef8
     approved_sha256: 2e8abe4374cac4e19ae1d5d3144b5c063c7efd3c759003686d9de88124384c30
@@ -151,33 +259,65 @@ items:
       tam: "Evet, tam"
       eksik: "Eksik aşım var"
       bilmiyorum: "Bilmiyorum"
+    translations:
+      en: {child: "Have you had all your vaccines?", child_options: {"tam": "Yes, all of them", "eksik": "I'm missing some", "bilmiyorum": "I don't know"}, approved_sha256: f401abe479dbedd22f66be6c660d1decbf91fdb21dcfb467950b44ae5419dc1d, signoff: {role: clinician, at: '2026-12-22', decision: 144}, review: ai_draft_native_review_pending}
+      ar: {child: "هل أخذت جميع لقاحاتك؟", child_options: {"tam": "نعم، كلها", "eksik": "ينقصني بعضها", "bilmiyorum": "لا أعرف"}, child_f: "هل أخذتِ جميع لقاحاتكِ؟", approved_sha256: 4e0fe3f7cde68180be144cf9142124316e98f6d15c3d39419044ec0580842088, signoff: {role: clinician, at: '2026-12-22', decision: 144}, review: ai_draft_native_review_pending}
+      ru: {child: "У тебя есть все прививки?", child_options: {"tam": "Да, все", "eksik": "Некоторых нет", "bilmiyorum": "Не знаю"}, approved_sha256: 4da5f40f519774ddab4a510cff339220c82f4cc9cb26630ed8aa7cd59464ca9d, signoff: {role: clinician, at: '2026-12-22', decision: 144}, review: ai_draft_native_review_pending}
   # Pack revision 31 child forms, signed by the clinical owner (clinician role, 2026-12-22, owner decision 143):
   # the new belly questions and the two halves of the split dehydration question.
   child_belly_pain:
     source_sha256: 432bf3a90a0c8b061b7f42a7f36d88abf476333b69c31046576af01fc8176277
     approved_sha256: 14195f3c79b9a40450eadb333ac797409d9737a8bfaa40076093d598577730b7
     child_tr: "Karnın ağrıyor mu?"
+    translations:
+      en: {child: "Does your tummy hurt?", approved_sha256: 48d657dd4c45403a6b3673d1884b6ed82d8fa93786b30e20f661814ea36cd3a5, signoff: {role: clinician, at: '2026-12-23', decision: 191}, review: ai_draft_native_review_pending}
+      ar: {child: "هل يؤلمك بطنك؟", child_f: "هل يؤلمكِ بطنكِ؟", approved_sha256: 91b50bbc597d35195adbde56dd1bd1596483faefe4bb6601ecf7ea12f5751c0c, signoff: {role: clinician, at: '2026-12-23', decision: 191}, review: ai_draft_native_review_pending}
+      ru: {child: "У тебя болит живот?", approved_sha256: 2f83d641d44e35d5a1773e7a370a5976562ca49a952357dad866ab0162316fac, signoff: {role: clinician, at: '2026-12-23', decision: 191}, review: ai_draft_native_review_pending}
   child_bilious_vomit:
     source_sha256: c14c94cb579c3fcf08f9c8c3091960769a3de99b0064e1dfcbb7596dee6697e0
     approved_sha256: 88f170d710c91b8ec096d630b8622c1f3f52bdafb488d8a8a308185d51d531d9
     child_tr: "Yeşil renkte kustun mu?"
+    translations:
+      en: {child: "Have you thrown up something green?", approved_sha256: c7db4c26075ababb98c2c62ea686c7e30d184b9ba82c2ce1cc49620f8946000d, signoff: {role: clinician, at: '2026-12-23', decision: 191}, review: ai_draft_native_review_pending}
+      ar: {child: "هل تقيأت شيئًا أخضر اللون؟", child_f: "هل تقيأتِ شيئًا أخضر اللون؟", approved_sha256: 650cb2ad71d1338fc2d987f870e5a8d25ba556d89712fbc513913f1a4e14ad24, signoff: {role: clinician, at: '2026-12-23', decision: 191}, review: ai_draft_native_review_pending}
+      ru: {child: "Тебя рвало чем-то зелёным?", approved_sha256: 43786e835e605331619e6394796060def08ad21b83a1364ecda7e3770b858fcf, signoff: {role: clinician, at: '2026-12-23', decision: 191}, review: ai_draft_native_review_pending}
   child_stool_blood:
     source_sha256: 68c3cc5cd056dcf4f84eaa5642333b65154c55dcedb52360e2b4e4f638db51c4
     approved_sha256: 210bc0afe4c8e9e19bccf932b1083ae0e0a00d3e7afefd4a0b6e63cc845eda3f
     child_tr: "Kakanda kan ya da kapkara renk gördün mü?"
+    translations:
+      en: {child: "Have you seen blood or a jet-black colour in your poo?", approved_sha256: 84e39cd41d8e26d30f7d2dbdff81248c3bf8340c3418565499acb6bcee558134, signoff: {role: clinician, at: '2026-12-23', decision: 191}, review: ai_draft_native_review_pending}
+      ar: {child: "هل رأيت دمًا أو لونًا أسود قاتمًا في برازك؟", child_f: "هل رأيتِ دمًا أو لونًا أسود قاتمًا في برازكِ؟", approved_sha256: f4ca4e63e45f21080ac4aae9a6a215e940beb41576effc80a7caf1e7e6b22234, signoff: {role: clinician, at: '2026-12-23', decision: 191}, review: ai_draft_native_review_pending}
+      ru: {child: "Была ли в твоём кале кровь или совсем чёрный цвет?", approved_sha256: 6b9dfdc81776d27f210323e32cbbabfb06b81e83c55082cce5f6c6491b93a11e, signoff: {role: clinician, at: '2026-12-23', decision: 191}, review: ai_draft_native_review_pending}
   child_belly_distension:
     source_sha256: 0378590d9a054317a2724b9fa53d6c79a1e40bf0a0fc5b9dd002f64f1d4436b8
     approved_sha256: a669e715f110c94679db3816c86bfabb184e5fab31f8561fb2fe4676fe45fc00
     child_tr: "Karnında belirgin bir şişlik ya da gerginlik var mı?"
+    translations:
+      en: {child: "Is your tummy clearly swollen or tight?", approved_sha256: 9f3d65647eb155a911184d9dec52f86b6cbc7355f9e429eae3df646b597efb10, signoff: {role: clinician, at: '2026-12-23', decision: 191}, review: ai_draft_native_review_pending}
+      ar: {child: "هل بطنك منتفخ أو مشدود بشكل واضح؟", child_f: "هل بطنكِ منتفخ أو مشدود بشكل واضح؟", approved_sha256: 8f61a8403eb0e90ba049d3c690886a9508e851b24ccb27bfe2bac32a6e0fe296, signoff: {role: clinician, at: '2026-12-23', decision: 191}, review: ai_draft_native_review_pending}
+      ru: {child: "Живот у тебя заметно раздулся или стал тугим?", approved_sha256: 5c4233955de8f44fef1d4fe8b83065b10adb949077b13790ec385d45fc5929e0, signoff: {role: clinician, at: '2026-12-23', decision: 191}, review: ai_draft_native_review_pending}
   child_pain_migration:
     source_sha256: 47d0adfadd369d9126ca7a8e554a19b00ccec02c1687733c2ab531a12f6a8f24
     approved_sha256: dcf5019afe9c909c6319bb6d08098ee4c5338d5a200b0851cd569370f13ed7bd
     child_tr: "Ağrın önce göbeğinin çevresinde başlayıp sonra sağ alt tarafa mı geçti?"
+    translations:
+      en: {child: "Did your pain start around your belly button and then move to the lower right side?", approved_sha256: 933d51a15a83f80d876a316bdd70d0b844baad0fac411414838083e4c519f3b2, signoff: {role: clinician, at: '2026-12-23', decision: 191}, review: ai_draft_native_review_pending}
+      ar: {child: "هل بدأ ألمك حول سرتك ثم انتقل إلى الجهة اليمنى السفلى؟", child_f: "هل بدأ ألمكِ حول سرتكِ ثم انتقل إلى الجهة اليمنى السفلى؟", approved_sha256: a00813b50090e0862d9532e75806b4af806c1ed21d2d88771f5d843d64c46799, signoff: {role: clinician, at: '2026-12-23', decision: 191}, review: ai_draft_native_review_pending}
+      ru: {child: "Твоя боль началась около пупка, а потом перешла в правую нижнюю часть живота?", approved_sha256: 1c749158741f57b6991533acf760f28b4ae354630a8c24966921225121d5975f, signoff: {role: clinician, at: '2026-12-23', decision: 191}, review: ai_draft_native_review_pending}
   child_dehydration:
     source_sha256: e0c83d8fa9850150d4b3de2bffe6296199e23ea424fd1ce8eca53006f80ea736
     approved_sha256: 6671a36aea806906178d621c7cf53432c9a7c3eddcf8a5379f4fb97e2fc74c58
     child_tr: "Her zamankinden çok daha az çiş yapıyor musun?"
+    translations:
+      en: {child: "Are you weeing much less than usual?", approved_sha256: 1031aa92fc6b88c2f8df30b54f90c5986089a62d2a17ce82a0bce7c8aebac15d, signoff: {role: clinician, at: '2026-12-23', decision: 191}, review: ai_draft_native_review_pending}
+      ar: {child: "هل تتبول أقل بكثير من المعتاد؟", child_f: "هل تتبولين أقل بكثير من المعتاد؟", approved_sha256: 8f0e1bc679803c467fb2c29bb11ec9f10b1e3dfcc0ee54be5e514b6589ddb949, signoff: {role: clinician, at: '2026-12-23', decision: 191}, review: ai_draft_native_review_pending}
+      ru: {child: "Ты писаешь гораздо реже обычного?", approved_sha256: 67f64b2392908a71451f0995f6f9ce2219190d43ea1a00e89d32bde658f2a2db, signoff: {role: clinician, at: '2026-12-23', decision: 191}, review: ai_draft_native_review_pending}
   child_dry_mouth:
     source_sha256: 00ed08670c6fa5a98005f268167e4b6df2f537b5c8deae7dced180f87146e493
     approved_sha256: 245707c8415b4dfcdcc3e8c899175833b25010414e0f5b674372176eaf081deb
     child_tr: "Ağzın çok kuru mu, ya da ağlarken gözyaşın gelmiyor mu?"
+    translations:
+      en: {child: "Is your mouth very dry, or do no tears come when you cry?", approved_sha256: b596cdf7d80b6603a8c9f4f493e8a8d7b10d768933ee64d21bdf178c38cfba9b, signoff: {role: clinician, at: '2026-12-23', decision: 191}, review: ai_draft_native_review_pending}
+      ar: {child: "هل فمك جاف جدًا، أو لا تنزل دموعك عندما تبكي؟", child_f: "هل فمكِ جاف جدًا، أو لا تنزل دموعكِ عندما تبكين؟", approved_sha256: 2f8193311ac4804fb2bcf7a42d758fd2d975879ef5d6bea0cba476531fba214c, signoff: {role: clinician, at: '2026-12-23', decision: 191}, review: ai_draft_native_review_pending}
+      ru: {child: "У тебя очень сухой рот, или нет слёз, когда ты плачешь?", approved_sha256: 806b4bd1b24c6ffffb1da5b5c61cf88c823557f48f14d30e0ebaa8bdf559ce4b, signoff: {role: clinician, at: '2026-12-23', decision: 191}, review: ai_draft_native_review_pending}

@@ -15,7 +15,8 @@ def test_the_signed_file_fills_each_of_its_own_words():
     lines = readback.filled_lines(doc, "tr")
     assert set(lines) == set(doc.words_tr) and not any(readback.SLOT in t for t in lines.values())
     assert readback.line_for(doc, "orta", "tr") == lines["orta"]
-    assert readback.line_for(doc, "orta", "xx") == lines["orta"]  # no translation: the Turkish line
+    # No words in a language: no line (the signed 0-10 question is asked in it), never the Turkish line.
+    assert readback.line_for(doc, "orta", "xx") is None
     assert readback.line_for(doc, "unknown", "tr") is None and readback.line_for(doc, None, "tr") is None
     assert set(readback.filled_lines(doc, "en")) == set(doc.translations["en"].words)
     assert readback.filled_lines(doc, "xx") == {}
