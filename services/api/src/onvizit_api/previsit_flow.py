@@ -5,7 +5,12 @@ What this module does, and nothing else does:
 
 - :meth:`PrevisitFlow.start_from_ticket` turns a confirmed lookup ticket into a session bound to
   exactly one pre-visit row. Name, sex, age, department and doctor come from the appointment and are
-  never asked.
+  never asked. One pre-visit per appointment (owner rule, on-site request 2026-12-23): a completed one
+  blocks a new one (``previsit_done``) until an admin reopens it; one left mid-way (in progress, or
+  written as incomplete when it timed out) is resumed when the same person picks the same appointment
+  again, after a booth reset too: the same session, the same answers, the next unanswered item, a red
+  already raised still raised. The key is the row of (T.C., appointment, visit date) the booth already
+  binds to: nothing new holds the number. A consent text that changed since is asked again first.
 - :meth:`PrevisitFlow.latch_red` latches the row's red value in the transaction of the answer that
   satisfied a signed RED rule. The interview is not stopped and nobody is alerted (owner decision).
 - :meth:`PrevisitFlow.checkpoint` writes the row once the questions are done, and again when the
@@ -248,12 +253,17 @@ class PrevisitFlow:
         on_existing: str | None = None,
         language: str = "tr",
         mode: str = "typed",
+        consent_sha256: Mapping[str, str] | None = None,
     ) -> tuple[uuid.UUID, dt.datetime, dict[str, Any], bool]:
         """``(session id, resume until, state, resumed)`` for the appointment the patient confirmed.
 
         The session is bound to that appointment's row and to no other. A row another booth is filling
-        is refused (``previsit_busy``); the same booth gets its own session back. A row that is already
-        filled needs ``on_existing`` ``restart``."""
+        is refused (``previsit_busy``); the same booth gets its own session back. A completed row is
+        refused (``previsit_done``) unless an admin reopened it; a reopened one, or one stopped before its
+        end whose session can no longer go on, needs ``on_existing`` ``restart``. A session left mid-way is
+        given back (``resumed``) within its resume window. ``consent_sha256``: the hashes of the consent
+        texts the booth shows now; a resumed session whose consent was given to other texts (or the booth
+        sent none) asks the consent again before the interview goes on."""
         from onvizit_api.booth_service import Loaded
 
         if not self.enabled:
@@ -288,7 +298,19 @@ class PrevisitFlow:
                 assert projection is not None
                 PREVISIT_SESSIONS.labels(outcome="resumed").inc()
                 return held.session_id, projection.resume_until, await svc.render_state(db, held), True
-            takeover = True  # the earlier session ended or went idle without writing
+            resumed = await self._resume(svc, db, existing.session_id, kiosk, consent_sha256)
+            if resumed is not None:
+                return resumed
+            takeover = True  # the earlier session ended or its resume window closed without writing
+        if existing is not None and previsit_store.is_complete(existing):
+            if not await previsit_store.reopened(db, existing):
+                # Owner rule: one pre-visit per appointment. No detail of it is said at the booth.
+                raise _refused("previsit_done", "Bu randevu için ön görüşmeniz tamamlandı.")
+        elif existing is not None and existing.filled and existing.session_id is not None:
+            # Stopped before its end (timed out, or the booth was reset) and written as incomplete.
+            resumed = await self._resume(svc, db, existing.session_id, kiosk, consent_sha256)
+            if resumed is not None:
+                return resumed
         if existing is not None and existing.filled and not existing.in_use and on_existing != "restart":
             raise _refused("previsit_exists", "Bu randevu için ön görüşme daha önce doldurulmuş.")
 
@@ -368,6 +390,48 @@ class PrevisitFlow:
         if not found.matched and found.pack is not None and (code or name or ident):
             await department_routes.record_miss(db, code or ident, name)
         return found.pack, found.service_code
+
+    async def _resume(
+        self,
+        svc: BoothService,
+        db: AsyncSession,
+        session_id: uuid.UUID,
+        kiosk: str,
+        consent_sha256: Mapping[str, str] | None,
+    ) -> tuple[uuid.UUID, dt.datetime, dict[str, Any], bool] | None:
+        """The session left mid-way, given back on any booth once the one that ran it was reset or went
+        quiet: open, not at its end, inside its resume window. Its events are its answers, so the state is
+        the next unanswered item, with a red already raised still raised. None when it cannot go on."""
+        from onvizit_api.booth_service import Loaded
+        from onvizit_api.projections import project
+
+        await eventstore.lock(db, session_id)
+        events = await eventstore.load(db, session_id)
+        if not events or flow_of(Loaded(session_id, events[:1], None)) != FLOW:
+            return None
+        held = Loaded(session_id, events, svc.replay(events))
+        if held.closed or held.signed or self.finished(held):
+            return None
+        projection = await db.get(SessionProjection, session_id)
+        if projection is None or utcnow() > projection.resume_until:
+            return None
+        renew = _consent_changed(held, consent_sha256)
+        if renew and not held.renewal_pending:
+            await svc.append(db, held, "consent_renewal_required", {"reason": renew})
+        await audit.write(
+            db,
+            audit.DATA_ACCESS,
+            actor_sub=kiosk,
+            actor_realm="booth",
+            action="session.resumed",
+            target_type="session",
+            target_id=str(session_id),
+            details={"flow": FLOW, "after": "reset", "consent_renewal": bool(renew)},
+        )
+        PREVISIT_SESSIONS.labels(outcome="resumed").inc()
+        projection = await project(db, session_id, held.events, held.state, self.s.settings.resume_days)
+        state = await svc.render_state(db, held, projection.progress_fraction)
+        return session_id, projection.resume_until, state, True
 
     async def _holder(
         self, svc: BoothService, db: AsyncSession, session_id: uuid.UUID, kiosk: str
@@ -813,6 +877,8 @@ class PrevisitFlow:
         if flow_of(loaded) != FLOW or previsit_id is None or self.finished(loaded):
             return
         if any(e.type == WRITTEN for e in loaded.events):
+            if _unsaved(loaded):  # resumed after a stop, and answered since: written again
+                await self.stop(svc, db, loaded, "abandoned")
             return
         if await self.stop(svc, db, loaded, "abandoned"):
             return
@@ -865,8 +931,8 @@ class PrevisitFlow:
                     SessionProjection.closed_at.is_(None),
                     SessionProjection.last_event_at < cutoff,
                     SessionProjection.last_event_at > cutoff - dt.timedelta(days=self.s.settings.resume_days),
-                    ~_has_event(WRITTEN),
-                    _has_event("answer_recorded"),
+                    # Never written, or resumed after a stop and answered since.
+                    _last_seq("answer_recorded") > func.coalesce(_last_seq(WRITTEN), 0),
                 )
                 .order_by(SessionProjection.last_event_at)
                 .limit(200)
@@ -878,7 +944,7 @@ class PrevisitFlow:
             try:
                 async with self.s.sessionmaker() as db, db.begin():
                     loaded = await svc.load(db, session_id)
-                    if any(e.type == WRITTEN for e in loaded.events):
+                    if not _unsaved(loaded):
                         continue  # written already (a stop, or its own end): the next write is its own
                     done += bool(await self.stop(svc, db, loaded, "timeout"))
             except Exception as exc:  # noqa: BLE001 - one session never stops the others
@@ -975,6 +1041,36 @@ def _has_event(kind: str) -> Any:
     return (
         select(Event.seq).where(Event.session_id == SessionProjection.session_id, Event.type == kind).exists()
     )
+
+
+def _last_seq(kind: str) -> Any:
+    return (
+        select(func.max(Event.seq))
+        .where(Event.session_id == SessionProjection.session_id, Event.type == kind)
+        .scalar_subquery()
+    )
+
+
+def _unsaved(loaded: Loaded) -> bool:
+    """An answer was recorded after the session's last pre-visit write (or it never wrote)."""
+    answered = max((e.seq for e in loaded.events if e.type == "answer_recorded"), default=0)
+    written = max((e.seq for e in loaded.events if e.type == WRITTEN), default=0)
+    return answered > written
+
+
+def _consent_changed(loaded: Loaded, current: Mapping[str, str] | None) -> str | None:
+    """Why a resumed session asks its consent again: ``unknown`` when the booth did not say which texts
+    it shows now, ``text_changed`` when a text the patient consented to has another hash now; None when
+    every consented text is the one shown now (or no consent was given yet: the consent screen comes)."""
+    given: Mapping[str, Any] | None = None
+    for e in loaded.events:
+        if e.type in ("consent_given", "consent_renewed"):
+            given = e.payload.get("text_sha256") or {}
+    if given is None:
+        return None
+    if not current:
+        return "unknown"
+    return "text_changed" if any(current.get(scope) != digest for scope, digest in given.items()) else None
 
 
 def _answered_items(events: Any) -> set[str]:

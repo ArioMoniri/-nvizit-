@@ -27,13 +27,19 @@ read from standard input; audited as the panel's ``secret.set`` / ``secret.rotat
 ``onvizit-admin previsit verify | erase | retention``: the pre-visit rows (docs/contracts/previsit-sql.md).
 ``erase`` is the privileged erasure procedure for one person. It reads the TC number from standard input,
 never from an argument, and prints counts only.
+
+``onvizit-admin test-data purge [--before DATE] [--label PREFIX] [--dry-run]``: delete the acceptance test
+rows (``is_test``) and the sessions tied to them (:mod:`onvizit_api.test_data`); refused, with nothing
+changed, when a real row would be touched. ``acceptance remove`` deletes that patient's test rows too.
 """
 
 from __future__ import annotations
 
 import argparse
 import asyncio
+import datetime as dt
 import json
+import re
 import sys
 import uuid
 from pathlib import Path
@@ -305,12 +311,24 @@ async def _acceptance_patient(args: argparse.Namespace, database_url: str) -> tu
                 rows = [r for r in await ap.list_all(db) if r.label == args.label]
                 if not rows:
                     return 2, ["refused: no acceptance test patient with that label"]
+                # Its test rows go with it (on-site request): a re-run of the same appointment starts fresh.
+                from onvizit_api import test_data
+                from onvizit_api.app import build_storage
+                from onvizit_api.config import get_settings
+
+                try:
+                    purged = await test_data.purge(
+                        db, actor="acceptance-patient remove", label=args.label, exact=True,
+                        storage=build_storage(get_settings()),
+                    )  # fmt: skip
+                except test_data.PurgeRefused as exc:
+                    return 2, [f"refused: {exc} (nothing was removed)"]
                 await local_auth.account_audit(
                     db, None, "acceptance_patient.deleted", "acceptance_patient", str(rows[0].id),
                     label=args.label, fields=[],
                 )  # fmt: skip
                 await db.delete(rows[0])
-                return 0, [f"removed {args.label}"]
+                return 0, [f"removed {args.label}", *purged.lines()]
             name = args.department_name or _pack_name(args.department)
             if name is None:
                 return 2, [
@@ -559,6 +577,37 @@ async def _secret_set(name: str, value: str, settings: Any) -> tuple[int, list[s
         await engine.dispose()
 
 
+async def _test_data(args: argparse.Namespace, database_url: str) -> tuple[int, list[str]]:
+    """``test-data purge``: delete the acceptance test rows (``is_test``) and their sessions; refuses, and
+    changes nothing, when a real row would be touched. Counts only."""
+    from onvizit_api import test_data
+    from onvizit_api.app import build_storage
+    from onvizit_api.config import get_settings
+
+    try:
+        before = dt.date.fromisoformat(args.before) if args.before else None
+    except ValueError:
+        return 2, ["refused: --before must be a date (YYYY-MM-DD)"]
+    if args.label is not None and not re.fullmatch(r"[a-z0-9-]{1,32}", args.label):
+        return 2, ["refused: --label is the start of an acceptance label (a-z, 0-9 and -)"]
+    engine = make_engine(database_url, "null")
+    try:
+        async with make_sessionmaker(engine)() as db, db.begin():
+            report = await test_data.purge(
+                db,
+                actor=args.actor,
+                before=before,
+                label=args.label,
+                dry_run=args.dry_run,
+                storage=None if args.dry_run else build_storage(get_settings()),
+            )
+    except test_data.PurgeRefused as exc:
+        return 2, [f"refused: {exc} (nothing was deleted)"]
+    finally:
+        await engine.dispose()
+    return 0, report.lines()
+
+
 async def _acceptance_identities(database_url: str) -> dict[str, dict[str, str]]:
     from onvizit_api import acceptance_patients
 
@@ -653,6 +702,17 @@ def admin_main(argv: list[str] | None = None) -> int:
     asub.add_parser("list", parents=[common], help="the test patients (T.C. masked)")
     p = asub.add_parser("remove", parents=[common], help="remove one test patient")
     p.add_argument("--label", required=True)
+    testdata = sub.add_parser("test-data", help="acceptance test rows (is_test) left by simulation rounds")
+    tsub = testdata.add_subparsers(dest="test_data_command", required=True)
+    p = tsub.add_parser(
+        "purge",
+        parents=[common],
+        help="delete the is_test pre-visit rows and their sessions; never a real row",
+    )
+    p.add_argument("--before", default="", help="only rows whose visit date is before this day (YYYY-MM-DD)")
+    p.add_argument("--label", default=None, help="only appointments TEST-<label...> (the start of a label)")
+    p.add_argument("--dry-run", action="store_true", help="count what would be deleted, change nothing")
+    p.add_argument("--actor", default="onvizitctl", help="work alias of the operator, for the audit row")
     routes = sub.add_parser("department-route", help="department routing: aliases and unmapped codes")
     rsub = routes.add_subparsers(dest="route_command", required=True)
     p = rsub.add_parser("set", parents=[common], help="a code or name of the appointment service -> a pack")
@@ -730,6 +790,10 @@ def admin_main(argv: list[str] | None = None) -> int:
         return code
     if args.command == "department-route":
         code, lines = asyncio.run(_department_route(args, url))
+        (sys.stdout if code == 0 else sys.stderr).write("\n".join(lines) + "\n")
+        return code
+    if args.command == "test-data":
+        code, lines = asyncio.run(_test_data(args, url))
         (sys.stdout if code == 0 else sys.stderr).write("\n".join(lines) + "\n")
         return code
     if args.command == "acceptance" and args.acceptance_command != "identities":

@@ -754,6 +754,10 @@ export const ar: Dict = {
       exists: "لقد أكملت المقابلة المسبقة لهذا الموعد من قبل. هل تريد البدء من جديد؟",
       restart: "ابدأ من جديد",
       keep: "إلغاء",
+      // Decision 168: the Turkish line is signed; this language's draft waits for the owner
+      // (error-screen drafts). Until then the closest signed line: the done screen's "sent" and "finish".
+      completed: "تم إرسال ما أخبرتنا به إلى طبيبك.",
+      startOver: "إنهاء",
     },
     done: {
       title: "اكتمل",

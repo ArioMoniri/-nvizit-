@@ -758,6 +758,10 @@ export const ru: Dict = {
       exists: "Вы уже заполнили предварительную беседу по этой записи. Хотите начать заново?",
       restart: "Начать заново",
       keep: "Отмена",
+      // Decision 168: the Turkish line is signed; this language's draft waits for the owner
+      // (error-screen drafts). Until then the closest signed line: the done screen's "sent" and "finish".
+      completed: "То, что вы рассказали, передано вашему врачу.",
+      startOver: "Завершить",
     },
     done: {
       title: "Готово",

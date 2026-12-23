@@ -78,6 +78,11 @@ API_ONLY_EVENTS = frozenset(
         "premise_check_answered",
         # Owner decision 106: the reply to the closing question (vault reference, or skipped).
         "closing_question_answered",
+        # One pre-visit per appointment (on-site request 2026-12-23): a session resumed after a booth reset
+        # whose consent texts changed since asks the consent again (the screen is ``consent`` until then),
+        # and the renewed consent. The engine never reads them: the interview goes on where it stopped.
+        "consent_renewal_required",
+        "consent_renewed",
     }
 )
 EVENT_TYPES = ENGINE_EVENT_TYPES | API_ONLY_EVENTS

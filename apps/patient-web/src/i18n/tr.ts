@@ -858,6 +858,10 @@ export const tr = {
       exists: "Bu randevu için ön görüşmeyi daha önce doldurdunuz. Baştan yapmak ister misiniz?",
       restart: "Baştan başla",
       keep: "Vazgeç",
+      /** One pre-visit per appointment: a completed one for this appointment. Signed by the owner (decision 168, 2026-12-23). */
+      completed: "Bu randevu için ön görüşmeniz tamamlandı.",
+      /** The only action there (no staff call). Signed by the owner (decision 168, 2026-12-23). */
+      startOver: "Başa dön",
     },
     done: {
       title: "Tamamlandı",

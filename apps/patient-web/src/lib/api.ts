@@ -173,8 +173,10 @@ export function createApi(fetcher: Fetcher = (...a) => fetch(...a)) {
     },
     /** On the pod: the patient confirmed the verification screen; the kiosk that looked them up is the
      *  credential (onprem-v1 section 5.4). `410 lookup_expired`, `422 choice_unknown | department_unavailable`,
-     *  `409 previsit_busy | previsit_exists` (the last one is answered with `on_existing: "restart"`). */
-    startFromLookup: (b: { lookup_id: string; choice_id: string; on_existing?: "restart"; language: Lang; mode: Mode }) =>
+     *  `409 previsit_busy | previsit_exists | previsit_done` (`previsit_exists` is answered with
+     *  `on_existing: "restart"`; `previsit_done`, a completed pre-visit, ends there). `consent_sha256`: the
+     *  hashes of the consent texts shown now, so a session given back after a reset asks again if they changed. */
+    startFromLookup: (b: { lookup_id: string; choice_id: string; on_existing?: "restart"; language: Lang; mode: Mode; consent_sha256?: Record<string, string> }) =>
       request(fetcher, `${API_PREFIX}/booth/sessions`, StartSessionResponse, post({ ...b, confirmed: true, on_existing: b.on_existing ?? null })),
     /** `booked_department`: the department code staff picked on P2, or null (the patient chooses). */
     startSession: (b: { first_name: string; last_name: string; protocol_no: string; language: Lang; booked_department: string | null }) =>

@@ -753,6 +753,10 @@ export const en: Dict = {
       exists: "You have already filled in the pre-visit for this appointment. Would you like to start again?",
       restart: "Start again",
       keep: "Cancel",
+      // Decision 168: the Turkish line is signed; this language's draft waits for the owner
+      // (error-screen drafts). Until then the closest signed line: the done screen's "sent" and "finish".
+      completed: "What you told has been passed to your doctor.",
+      startOver: "Finish",
     },
     done: {
       title: "Completed",

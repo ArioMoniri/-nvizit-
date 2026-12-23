@@ -75,6 +75,7 @@ async def start_session_from_lookup(
             on_existing=body.on_existing,
             language=body.language,
             mode=body.mode,
+            consent_sha256=body.consent_sha256,
         )
         token = await issue_cookie(db, sid)
     set_booth_cookie(response, token, settings.cookie_secure, settings.idle_minutes * 60)

@@ -8,6 +8,7 @@ import { I18nProvider, useI18n } from "@/i18n/context";
 import { api, ApiError, type Api } from "@/lib/api";
 import { CONSENT_SCOPES, type BoothContext, type ConsentScope, type Mode, type Screen, type SessionState } from "@/lib/schemas";
 import { readConsents } from "@/lib/consents";
+import { consentHashes } from "@/lib/consentText";
 import { introSeen } from "@/lib/intro";
 import { ENDED_PARAM } from "@/lib/ended";
 import { lockHistory, resetBooth } from "@/lib/reset";
@@ -157,7 +158,10 @@ function PodStart({ presentation, onStarted }: { presentation: Presentation; onS
     <StageOnboarding
       presentation={presentation}
       onVerified={async (v, restart) => {
-        const r = await api.startFromLookup({ lookup_id: v.lookupId, choice_id: v.appointment.choice_id, language: "tr", mode: "voice", ...(restart ? { on_existing: "restart" as const } : {}) });
+        // The texts the consent screen shows now (Turkish, as the session starts): a session given back
+        // after a reset asks its consent again when the texts it was given to changed since.
+        const consent_sha256 = await consentHashes(["health_data_processing", "ai_processing_cross_border", "voice_recording"], tr);
+        const r = await api.startFromLookup({ lookup_id: v.lookupId, choice_id: v.appointment.choice_id, language: "tr", mode: "voice", consent_sha256, ...(restart ? { on_existing: "restart" as const } : {}) });
         onStarted(r.session_id);
       }}
     />

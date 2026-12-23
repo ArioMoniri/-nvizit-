@@ -710,10 +710,27 @@ class TicketSessionBody(Strict):
     choice_id: str = Field(min_length=1, max_length=16, pattern=r"^c[0-9]{1,3}$")
     confirmed: Literal[True]
     # What to do with a row that is already filled: ``restart`` writes a new revision from a new
-    # interview. Left out, a filled row is refused with ``previsit_exists``.
+    # interview. Left out, such a row is refused with ``previsit_exists``. A completed pre-visit is refused
+    # with ``previsit_done`` whatever this says, until an admin reopens it (one pre-visit per appointment).
     on_existing: Literal["restart"] | None = None
     language: Literal["tr", "en", "ar", "ru"] = "tr"
     mode: Literal["voice", "typed"] = "typed"
+    # The SHA-256 of each consent text the booth shows now (scope -> hex). A session left mid-way and
+    # given back asks its consent again when a text it was given to differs, or when this is left out.
+    consent_sha256: (
+        dict[
+            Literal["health_data_processing", "ai_processing_cross_border", "voice_recording"],
+            str,
+        ]
+        | None
+    ) = None
+
+    @model_validator(mode="after")
+    def _hex_digests(self) -> TicketSessionBody:
+        for digest in (self.consent_sha256 or {}).values():
+            if len(digest) != 64 or any(c not in "0123456789abcdef" for c in digest):
+                raise ValueError("consent_sha256 values are lower-case SHA-256 hex digests")
+        return self
 
 
 class TicketSessionCreated(SessionCreated):
