@@ -3257,11 +3257,19 @@ html:has(.stg) {
   .sg-pair {
     grid-template-columns: minmax(0, 1fr);
   }
+  /* the first answer on its own row, the second beside the keyboard key (named areas, not a span) */
   .sg-pair--kb {
     grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "first first" "second key";
   }
-  .sg-pair--kb > .sg-key:first-child {
-    grid-column: 1 / -1;
+  .sg-pair--kb > :nth-child(1) {
+    grid-area: first;
+  }
+  .sg-pair--kb > :nth-child(2) {
+    grid-area: second;
+  }
+  .sg-pair--kb > :nth-child(3) {
+    grid-area: key;
   }
 }
 
