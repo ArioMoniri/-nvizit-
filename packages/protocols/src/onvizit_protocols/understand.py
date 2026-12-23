@@ -2063,6 +2063,14 @@ def _untested(toks: Sequence[str]) -> list[tuple[int, int, bool]]:
     return out
 
 
+def _not_noticed_said(toks: Sequence[str]) -> bool:
+    """Only "fark etmedim" / "dikkat etmedim" (no test verb, no "doktora gitmedim"): every yes/no item."""
+    return any(
+        _NEG_NOTICED.match(w) or (w in _NOTICE_NOUNS and k + 1 < len(toks) and _NEG_ET.match(toks[k + 1]))
+        for k, w in enumerate(toks)
+    )
+
+
 def _not_noticed(toks: Sequence[str]) -> bool:
     """A negated notice verb ("dikkat etmedim", "fark etmedim", "farketmedim") or test verb said alone
     ("baktırmadım", ``_UNTESTED_ALONE``), or "doktora gitmedim" (sim review r12, C3/M3)."""
@@ -8477,9 +8485,8 @@ def _not_noticed_red_flag(item: ItemTerms, text: str, got: Understanding) -> Und
         return got
     # #457 (MED-DIRECTOR): "fark etmedim", "hatırlayamadım" on every yes/no item ("bakmadım" on red ones)
     looked = item.red_flag or item.red_rule
-    if not (
-        _not_noticed(toks) or any((looked and w in _NOT_LOOKED) or _CANNOT_RECALL.match(w) for w in toks)
-    ):
+    noticed = _not_noticed(toks) if looked else _not_noticed_said(toks)
+    if not (noticed or any((looked and w in _NOT_LOOKED) or _CANNOT_RECALL.match(w) for w in toks)):
         return got
     return Understanding(candidates=(Understood("unknown", text.strip(), "needs_check"),))
 
@@ -8867,6 +8874,11 @@ def _missed_dose(item: ItemTerms, text: str, got: Understanding) -> Understandin
     if not toks or "?" in text or has_kin(toks) or any(w in _NO_WORDS for w in toks):
         return got
     own = any(_OWN_MEDICINE.match(w) for w in toks)
+    if not own and any(
+        _content_word(w) and w not in _DOSE_TIME and not _TAKE_NOT.match(w) and not _TAKE_NOT_NOW.match(w)
+        for w in toks
+    ):
+        return got  # "çay içmedim daha": something else not taken
     if not any(_TAKE_NOT.match(w) for w in toks):
         if own and any(_TAKE_NOT_NOW.match(w) for w in toks):
             # "ilacımı kullanmıyorum": a medicine of their own, not taken now: unknown, checked
@@ -8935,8 +8947,8 @@ def _no_but_item(item: ItemTerms, text: str, got: Understanding) -> Understandin
     own: a checked yes the patient confirms, never a "no" that closes the gate (or no reading on a red flag:
     "hayır, ama sol tarafımda güçsüzlük oldu"). A "no, but" naming something else ("hayır, ama göğüs ağrısı
     oldu" to the fainting question) is read as before. Every yes/no item; never toward a "no"."""
-    if item.kind != "yes_no" or got.intent is not None:
-        return got
+    if item.kind != "yes_no" or got.intent is not None or change_question(item):
+        return got  # never on a change question (sign-off r13 M2)
     if [u.value for u in got.candidates] not in (["no"], [], ["yes"]) or got.corrects_item is not None:
         return got
     if got.premise is not None or got.abstain in ("question", "other_person", "mixed_parts"):
@@ -8957,15 +8969,13 @@ def _no_but_item(item: ItemTerms, text: str, got: Understanding) -> Understandin
     if any(w in _NO_WORDS or (_is_negation(w, labels) and not _ABILITY_NEG.match(w)) for w in after):
         return got  # "hayır ama göğüs ağrım yok"
 
-    def said_of_item(j: int) -> bool:
-        w = after[j]
-        if not (_item_word(w, item) and _content_word(w) and not w.startswith(_GENERIC_SYMPTOM)):
-            return False  # "ağrıyor" alone is no word of the painful red eye ("merdivende göğsüm ağrıyor")
-        prev = next((p for p in reversed(after[:j]) if _content_word(p)), None)
-        return prev is None or _item_word(prev, item)  # "midem bulanıyor" is the stomach, not blurred sight
-
-    if not any(said_of_item(j) for j in range(len(after))):
-        return got
+    if not any(
+        _item_word(w, item) and _content_word(w) and not w.startswith(_GENERIC_SYMPTOM) for w in after
+    ):
+        return got  # a generic "ağrı" alone names no item
+    alone = understand(item, " ".join(after))
+    if alone.intent is not None or [u.value for u in alone.candidates] != ["yes"]:
+        return got  # what follows "ama", read alone, must say the item ("midem bulanıyor": not blurred sight)
     if [u.value for u in got.candidates] == ["yes"]:
         # a "yes" read beside the leading "hayır": the patient confirms it (never a confident one)
         return replace(got, candidates=tuple(replace(u, confidence="needs_check") for u in got.candidates))
