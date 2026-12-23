@@ -1041,3 +1041,24 @@ class ResearchWordTiming(Base):
     words: Mapped[list[dict[str, int]]] = mapped_column(
         JSONB, nullable=False, server_default=text("'[]'::jsonb")
     )
+
+
+class KioskError(Base):
+    """An error a booth met (migration 0034): the reference code, the kiosk, the time, the class, the
+    endpoint template and the correlation id. No T.C. number, no answer, no patient text."""
+
+    __tablename__ = "kiosk_error"
+    __table_args__ = (UniqueConstraint("kiosk", "day", "reference", name="kiosk_error_reference_per_day"),)
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    reference: Mapped[str] = mapped_column(String(8), nullable=False)
+    day: Mapped[date] = mapped_column(Date, nullable=False)
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    kiosk: Mapped[str] = mapped_column(String(128), nullable=False)
+    kiosk_label: Mapped[str] = mapped_column(String(64), nullable=False)
+    error_class: Mapped[str] = mapped_column(String(16), nullable=False)
+    endpoint: Mapped[str] = mapped_column(String(160), nullable=False)
+    method: Mapped[str] = mapped_column(String(8), nullable=False)
+    code: Mapped[str] = mapped_column(String(64), nullable=False)
+    status: Mapped[int] = mapped_column(Integer, nullable=False)
+    correlation_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    source: Mapped[str] = mapped_column(String(8), nullable=False)
