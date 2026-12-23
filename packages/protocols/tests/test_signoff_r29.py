@@ -175,7 +175,7 @@ def test_l1_and_the_read_back_line_are_not_built() -> None:
 def test_signoff_records_revision_29(repo: PackRegistry) -> None:
     text = SIGNOFF.read_text(encoding="utf-8")
     assert any(
-        f"**Signed (revision {n}).**" in text for n in (29, 30, 32, 33, 36)
+        f"**Signed (revision {n}).**" in text for n in (29, 30, 32, 33, 36, 37)
     )  # 30: the dahiliye cough red flags; 32: decision 140
     head = text.split("## Status", 1)[0]
     assert (

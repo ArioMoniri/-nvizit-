@@ -75,8 +75,9 @@ PACK_VERSIONS = {
     "tibbi_onkoloji": "0.1.5",
     "uroloji": "0.1.13",
 }
-#: Packs a later revision changed again: revision 36 (owner decision 167; test_signoff_r36).
-LATER_VERSIONS = {"noroloji": "0.1.10"}
+#: Packs a later revision changed again: revisions 36 and 37 (owner decisions 167 and 169; test_signoff_r36,
+#: test_signoff_r37).
+LATER_VERSIONS = {"noroloji": "0.1.11"}
 #: The versions shipped now.
 CURRENT_VERSIONS = {**PACK_VERSIONS, **LATER_VERSIONS}
 #: Revision 33's noroloji hash, kept in the signed table after revision 36 replaced it.
@@ -237,13 +238,13 @@ def test_revision_33_is_signed_under_decision_160(repo: PackRegistry) -> None:
     text = SIGNOFF.read_text(encoding="utf-8")
     table = text.split("## Signed pack hashes", 1)[1].split("## Pending re-signoff", 1)[0]
     rows = re.findall(r"^\| `([a-z_]+)` \| `([0-9a-f]{64})` \|$", table, re.M)
-    # The 26 rows of revision 33, one per department in order; revision 36 (decision 167) added a noroloji
-    # row after them and kept revision 33's.
+    # The 26 rows of revision 33, one per department in order; revisions 36 and 37 (decisions 167 and 169)
+    # each added a noroloji row after them and kept revision 33's.
     r33 = sorted({**hashes, "noroloji": R33_NOROLOJI}.items())
-    assert rows[-27:-1] == r33 and rows[-1] == ("noroloji", hashes["noroloji"])
+    assert rows[-28:-2] == r33 and rows[-1] == ("noroloji", hashes["noroloji"])
     assert text.split("## Pending re-signoff", 1)[1].split("## Revisions", 1)[0].strip().startswith("None.")
     status_par = text.split("## Status", 1)[1].split("## Signed pack hashes", 1)[0]
-    assert any(f"**Signed (revision {n}).**" in status_par for n in (33, 36))  # 36: decision 167
+    assert any(f"**Signed (revision {n}).**" in status_par for n in (33, 36, 37))  # 36: decision 167; 37: 169
     para = next(p for p in status_par.split("\n\n") if p.startswith("Revision 33 "))
     assert "owner decision 160" in para and "`R33_DECLINED_PATH` on" in para
     assert "replaces revision 20 item 5's YELLOW" in para

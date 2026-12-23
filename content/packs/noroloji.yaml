@@ -6,10 +6,13 @@
 # Pack revision 36 (owner decision 167, 2026-12-23; clinician role): the back-pain screen `t_back_pain_screen`
 # reads the pain sites only for a back or lower-back pain (`sirt`, `bel`; `told_opens_only`), so a headache visit
 # gets no extra pain-site check. No wording, option, rule or other trigger changed.
+# Pack revision 37 (owner decision 169, 2026-12-23; clinician role): the right and left leg (`sag_bacak`, `sol_bacak`)
+# open the back-pain screen again besides the back and lower back; `told_opens_only` stays, so a told head site still
+# waits for the end check. No wording, option, rule or other trigger changed.
 dsl_version: 2
 kind: department
 pack_id: noroloji
-version: "0.1.10"
+version: "0.1.11"
 department: {code: noroloji, name_tr: "Nöroloji"}
 # Revision 11 (ddx-depth): the headache discriminators are the common pack ddx_headache.
 includes: [common, ddx_chest_pain, ddx_headache, ddx_abdominal_pain]
@@ -255,7 +258,8 @@ triggers:
   # (owner decision 167, 2026-12-23): read only for a pain in the back or lower back (`sirt`, `bel`), and a told
   # site that is neither (the head of a headache) waits for the end check instead of a check at once.
   - id: t_back_pain_screen
-    when: {any: [{item: pain_sites, contains: bel}, {item: pain_sites, contains: sirt}]}
+    # Pack revision 37 (owner decision 169, 2026-12-23): the right and left leg open it again, as in revision 33.
+    when: {any: [{item: pain_sites, contains: bel}, {item: pain_sites, contains: sirt}, {item: pain_sites, contains: sag_bacak}, {item: pain_sites, contains: sol_bacak}]}
     activate_modules: [back_pain_screen]
     told_opens_only: true
 precedence:

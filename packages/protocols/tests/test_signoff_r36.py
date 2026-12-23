@@ -44,18 +44,18 @@ def _active(repo: PackRegistry, sites: list[str]) -> set[str]:
     return set(compute_frontier(repo.pack("noroloji"), inp).active)
 
 
+#: Revision 36's noroloji hash, kept in the signed table after revision 37 replaced it.
+R36_NOROLOJI = "037c05c89a102a530957f036afccad20c53c5872d5e3dfe0146c79e29cdf4ae4"
+
+
 def test_only_the_trigger_changed() -> None:
     raw = _raw("noroloji")
-    assert raw["version"] == "0.1.10"
+    # 0.1.11: pack revision 37 (decision 169) put the leg sites back (test_signoff_r37).
+    assert raw["version"] == "0.1.11"
     trigger = next(t for t in raw["triggers"] if t["id"] == "t_back_pain_screen")
-    assert trigger == {
-        "id": "t_back_pain_screen",
-        "when": {
-            "any": [{"item": "pain_sites", "contains": "bel"}, {"item": "pain_sites", "contains": "sirt"}]
-        },
-        "activate_modules": ["back_pain_screen"],
-        "told_opens_only": True,
-    }
+    sites = [p["contains"] for p in trigger["when"]["any"]]
+    assert {"bel", "sirt"} <= set(sites) and trigger["told_opens_only"] is True
+    assert trigger["activate_modules"] == ["back_pain_screen"]
     # The same screen elsewhere is revision 33's, as signed.
     for name in ("beyin_cerrahisi", "fiziksel_tip_rehabilitasyon"):
         other = next(t for t in _raw(name)["triggers"] if t["id"] == "t_back_pain_screen")
@@ -68,7 +68,7 @@ def test_a_back_or_lower_back_site_still_opens_the_screen(repo: PackRegistry, si
     assert SCREEN <= _active(repo, ["bas", site])
 
 
-@pytest.mark.parametrize("sites", [["bas"], ["boyun"], ["sag_bacak"], ["sol_bacak", "sag_diz"]])
+@pytest.mark.parametrize("sites", [["bas"], ["boyun"], ["sag_diz"], ["sol_kol"]])
 def test_any_other_site_opens_nothing(repo: PackRegistry, sites: list[str]) -> None:
     assert not SCREEN & _active(repo, sites)
 
@@ -106,7 +106,7 @@ def test_a_told_head_waits_for_the_end_check_and_a_told_back_is_checked_at_once(
 
 def test_signoff_records_revision_36(repo: PackRegistry) -> None:
     text = SIGNOFF.read_text(encoding="utf-8")
-    assert "**Signed (revision 36).**" in text
+    assert any(f"**Signed (revision {n}).**" in text for n in (36, 37))  # 37: decision 169
     status = text.split("## Status", 1)[1].split("## Signed pack hashes", 1)[0]
     para = next(p for p in status.split("\n\n") if p.startswith("Revision 36 "))
     assert "owner decision 167" in para and "`told_opens_only: true`" in para
@@ -116,7 +116,7 @@ def test_signoff_records_revision_36(repo: PackRegistry) -> None:
     )
     table = text.split("## Signed pack hashes", 1)[1].split("## Pending re-signoff", 1)[0]
     rows = re.findall(r"^\| `([a-z_]+)` \| `([0-9a-f]{64})` \|$", table, re.M)
-    assert rows[-1] == ("noroloji", repo.pack_hash("noroloji"))
+    assert rows[-2] == ("noroloji", R36_NOROLOJI) and rows[-1] == ("noroloji", repo.pack_hash("noroloji"))
     assert ("noroloji", R33_NOROLOJI) in rows  # revision 33's row is kept
     hashes = {d.code: repo.pack_hash(d.code) for d in repo.departments()}
     assert set(wording_status(hashes, read_signoff_record(SIGNOFF)).values()) == {"signed"}
@@ -129,5 +129,6 @@ def test_signoff_records_revision_36(repo: PackRegistry) -> None:
 def test_translations_are_re_pinned_with_no_new_text(repo: PackRegistry, lang: str) -> None:
     raw = (REPO_PACKS / "i18n" / lang / "noroloji.yaml").read_text(encoding="utf-8")
     assert "Re-pinned to pack revision 36 (owner decision 167, 2026-12-23)" in raw
+    assert "Re-pinned to pack revision 37 (owner decision 169, 2026-12-23)" in raw
     assert yaml.safe_load(raw)["source_sha256"] == source_sha256(repo.specs()["noroloji"])
     assert repo.language_status(lang).complete

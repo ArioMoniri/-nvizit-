@@ -5,6 +5,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 ## [Unreleased]
 
 ### Added
+- Pack revision 37 (owner decision 169, clinician role; amends decision 167): noroloji's back-pain screen opens on a right or left leg pain again, besides the back and lower back; a told head site still waits for the end check (`told_opens_only`). `noroloji` 0.1.11; no wording changed.
 - Clip build: the told confirmations (decision 152) are collected as Viva's clips, `text_told_tr` and `text_told_proxy_tr` in the packs and `told`/`told_proxy` in the translations, so the manifest gate (`verify_manifest`) requires them too.
 - The psikiyatri path's booth lines `declined_ack` and `declined_close` (pack revision 33, decision 160) are booth phrases of content/phrases in tr/en/ar/ru, worded as signed (`onvizit_protocols.declined.LINES`); SIGNOFF.md row and wording table; translations rehashed.
 - Revision 33's 728 voice clips (decision 160): 182 lines in each of tr/en/ar/ru (49 questions and relative's wordings, 131 told confirmations, the 2 declined-path lines), same voice and settings as Viva's other clips (fingerprint 008b12e1c85864c4); clip manifest ad80e025c000 → 1dd5e3a98ade, `verify_manifest` green. Media delta and pack on `media/pack`.
