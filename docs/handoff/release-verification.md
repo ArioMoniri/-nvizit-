@@ -100,7 +100,7 @@ ROUND2/ROUND3 documents (#5).
 | OPS-5 | `acceptance-patient`, `department-route`, `admin enrol/disable`, `log-level` CLI | main (#275) | `test_acceptance_patients.py`, `test_department_routes.py`, `test_admin_accounts.py` | on-site: patient added, throwaway account disabled | DONE-VERIFIED |
 | OPS-6 | Kiosk reach by IP:port: kit CA with IP SANs, `--bind`, `access ca`, SSH tunnel fallback (stream I) | branch `claude/no-it` only, no PR | none in CI | on-site: pod not reachable from the hospital network | ON-BRANCH |
 | OPS-7 | STT cert-expiry warning (21/7/1 days) and optional SPKI pin | not found on any branch | — | STT cert expires in ~18 days (#271 07:53) | MISSING |
-| ISS-15 | Hardening: load, chaos, restore drill, SLO burn without Prometheus | main (#245); issue open | `test_load_test.py`, `test_chaos_drill.py`, ctl `test_drill.py` | build box only; load FAIL at 10 kiosks | DONE-UNTESTED |
+| ISS-15 | Hardening: load, chaos, restore drill, SLO burn without Prometheus | main (#245); issue open | `test_load_test.py`, `test_chaos_drill.py`, ctl `test_drill.py` | build box only; load FAIL at 10 kiosks (rerun 2026-12-22 after the replay fix: CPU/request 175 → 71 ms, answers p95 5082 → 1644 ms on the shared box; `docs/runbooks/load-test.md`) | DONE-UNTESTED |
 | RB-40 | Pod acceptance (`onvizitctl acceptance`, `selfcheck`, runbook) | main | ctl `test_acceptance.py`; `docs/ops/install.md` | on-site: PASS 25/25 | DONE-VERIFIED |
 | RB-40e | Lane eval gate (`onvizitctl eval --lane`, `acceptance --evals`, `evals/thresholds.yaml`) | main | `evals/tests/test_lanes_eval.py` (spot-run evals 1443 passed) | not run on site | DONE-UNTESTED |
 | **Endpoints and model lanes** | | | | | |
@@ -211,7 +211,7 @@ ROUND2/ROUND3 documents (#5).
 | RB-37 | Read-aloud capture, original voice (d.96), dated folders, withdrawal code | main | `test_research.py`, `test_research_story.py`, `research.spec.ts` | no mic run | DONE-UNTESTED |
 | RB-43 | Batch download of recordings with text (d.55) | main (#205) | `test_research_batch.py`, `researchBatch.test.tsx` | — | DONE-UNTESTED |
 | RB-64 | Word timings stored per take | main (#267) | `test_research_timing.py` (spot-run) | — | DONE-UNTESTED |
-| RB-64b | Word highlighted while the patient reads | api route exists; booth passes `NO_WORD_TIMINGS` | `scene` unit tests (no source) | — | MISSING |
+| RB-64b | Word highlighted while the patient reads | release-gaps PR: the read-back follows the clip's position; the table's reading guide uses `story-align` | `readAlong.test.ts`, `sceneWords.test.tsx`, `scene.spec.ts` (stub voice), `test_research_timing.py` | no kiosk run | DONE-UNTESTED |
 | D69 | 10-year retention for research, rows, backups (d.86.5) | main (settings) | `test_settings_registry.py` | — | DONE-UNTESTED |
 | RB-63r | Partial research recordings flagged | main (#267) | `test_previsit_partial.py` | — | DONE-UNTESTED |
 | **CI gates, simulator, contracts** | | | | | |

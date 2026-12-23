@@ -161,7 +161,7 @@ def _read(dept: str, item_id: str, text: str) -> tuple[list[tuple[object, str]],
 def test_signoff_records_revision_23_by_role_only(repo: PackRegistry) -> None:
     text = SIGNOFF.read_text(encoding="utf-8")
     assert any(
-        f"**Signed (revision {n}).**" in text for n in (23, 24, 25, 28, 29, 30)
+        f"**Signed (revision {n}).**" in text for n in (23, 24, 25, 28, 29, 30, 31)
     )  # 24: the reading words
     row = next(line for line in text.splitlines() if line.startswith("| 23 |"))
     assert row.endswith(
@@ -188,8 +188,9 @@ def test_changed_packs_carry_their_revision_23_version_and_translations(
     raw = (REPO_PACKS / f"{name}.yaml").read_text(encoding="utf-8")
     # Pack revision 28 (decision 128): the child unknowns (test_r28_safety); pack revision 29 (decision
     # 130): the S2 staff line in all three (test_signoff_r29); pack revision 30 (decision 131): common, the
-    # moved coughing_blood (test_signoff_r30).
-    later = {"common": "0.1.15", "common_cocuk": "0.1.7", "ddx_abdominal_pain": "0.1.7"}
+    # moved coughing_blood (test_signoff_r30); pack revision 31 (decision 134): common and common_cocuk
+    # (test_signoff_r31).
+    later = {"common": "0.1.16", "common_cocuk": "0.1.8", "ddx_abdominal_pain": "0.1.7"}
     assert yaml.safe_load(raw)["version"] == later.get(name, version)
     assert "Pack revision 23" in raw
     section = SIGNOFF.read_text(encoding="utf-8").split(SECTION, 1)[1]
@@ -255,7 +256,9 @@ def test_adult_items_are_the_signed_words(item_id: str) -> None:
             continue
         item = REG.pack(d.code).items[item_id]
         assert (item.label_tr, item.text_tr, item.text_proxy_tr) == (label, text, proxy), d.code
-        assert item.tier == "T1" and not item.doctor_completes and not item.red_flag
+        # Pack revision 31 (decision 134, D6): the sister, brother and children counts are optional (T2).
+        d6 = item_id in ("siblings_sisters", "siblings_brothers", "children_any")
+        assert item.tier == ("T2" if d6 else "T1") and not item.doctor_completes and not item.red_flag
         assert item.section == "history"
 
 
@@ -363,7 +366,10 @@ def test_a_relatives_session_asks_the_relatives_wording_before_a_variant() -> No
         log.answer(q["item_id"], value)
     # No sister and no brother: the variant's condition holds, yet a relative gets the relative's wording.
     assert seen["family_history"] == ADULT["family_history"][2]
-    assert seen["siblings_sisters"] == ADULT["siblings_sisters"][2]
+    # Pack revision 31 (decision 134, D6): the counts are optional (T2) and may be left out by the budget;
+    # asked, they are asked in the relative's wording.
+    if "siblings_sisters" in seen:
+        assert seen["siblings_sisters"] == ADULT["siblings_sisters"][2]
 
 
 def test_the_story_files_the_block_under_soygecmis() -> None:

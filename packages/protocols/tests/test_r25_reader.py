@@ -21,6 +21,7 @@ from onvizit_protocols.understand import PREMISE_DENIED, understand
 
 LEX = load_lexicons()
 CHILD_DEHYDRATION = term("pediatri", "child_dehydration")
+CHILD_DRY_MOUTH = term("pediatri", "child_dry_mouth")
 INJURY = term("ortopedi", "recent_injury")
 MEDICINES = term("ortopedi", "current_medicines")
 N, C = "needs_check", "confident"
@@ -34,10 +35,18 @@ def read(item, text: str) -> list[tuple[object, str]]:
 
 
 @pytest.mark.parametrize(
-    "text", ["bugün az yaptı", "az çiş yapıyor", "çişi azaldı", "ağzı kurumuş", "bugun az yapti"]
+    ("item", "text"),
+    # Pack revision 31 (decision 134, L1 option b): the question is split; the dry mouth is its own item.
+    [
+        (CHILD_DEHYDRATION, "bugün az yaptı"),
+        (CHILD_DEHYDRATION, "az çiş yapıyor"),
+        (CHILD_DEHYDRATION, "çişi azaldı"),
+        (CHILD_DRY_MOUTH, "ağzı kurumuş"),
+        (CHILD_DEHYDRATION, "bugun az yapti"),
+    ],
 )
-def test_u1_one_affirmed_part_of_an_either_or_red_flag_is_a_checked_yes(text: str) -> None:
-    assert read(CHILD_DEHYDRATION, text) == [("yes", N)], text
+def test_u1_one_affirmed_part_of_an_either_or_red_flag_is_a_checked_yes(item, text: str) -> None:
+    assert read(item, text) == [("yes", N)], text
 
 
 @pytest.mark.parametrize("text", ["çişi normal, ağzı kuru değil", "cisi normal agzi kuru degil"])

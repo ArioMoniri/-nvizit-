@@ -4,10 +4,13 @@
 # only; no translated text changed.
 # Re-pinned to pack revision 29 (owner decision 130, 2026-12-22): the Turkish pack gained a staff-only line
 # (staff_note_tr, never translated) only; no translated text changed.
+# Re-pinned to pack revision 31 (owner decision 134, 2026-12-22): `child_dehydration` split (its text and label, and
+# `child_dry_mouth`, AI drafts, native review pending); the closing question copies the signed `common` relative's
+# line.
 translation_version: 1
 pack_id: common_cocuk
 language: ar
-source_sha256: 255dbcc8adca82e876e14f528598cce90b421818c3cbcbb1f06d2edb91f4159d
+source_sha256: ac3b06949646a2b2c4f9eff5689dcaedfc1b614f9c7f0bbf2e606712ca52335e
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-19"}
 sections:
@@ -105,8 +108,12 @@ items:
     text: هل يجد طفلكم صعوبة في التنفس، أو ينسحب الجلد بين الأضلاع إلى الداخل مع كل نفس؟
     why: نطرح هذا السؤال عن كل طفل، حتى لا يفوتنا أي أمر عاجل.
   child_dehydration:
-    label: علامات نقص السوائل
-    text: هل يتبول طفلكم أقل بكثير من المعتاد، أو فمه جاف جدًا ولا تنزل دموعه عند البكاء؟
+    label: "يتبول أقل بكثير من المعتاد"
+    text: "هل يتبول طفلكم أقل بكثير من المعتاد؟"
+    why: نطرح هذا السؤال عن كل طفل، حتى لا يفوتنا أي أمر عاجل.
+  child_dry_mouth:
+    label: "علامات نقص السوائل"
+    text: "هل فم طفلكم جاف جدًا، أو لا تنزل دموعه عند البكاء؟"
     why: نطرح هذا السؤال عن كل طفل، حتى لا يفوتنا أي أمر عاجل.
   child_seizure:
     label: نوبة (تشنج أو ارتعاش)
@@ -153,5 +160,8 @@ items:
   family_history_detail:
     label: "مرض في العائلة (تفاصيل)"
     text: "ما هو المرض؟ يمكنكم أيضًا ذكر من المصاب به."
+  red_core_anything_else:
+    label: "ما أضافه المريض"
+    text: "هل هناك أي شيء آخر تودّون إضافته عن المريض؟"
 red_scripts:
   s_red_child: تم إبلاغ أحد الموظفين. سيأتي إليكم أحد على الفور. يُرجى البقاء بجانب طفلكم.
