@@ -12,7 +12,10 @@ from collections.abc import Awaitable, Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
+from .answer_support import _NEGATION_WORDS, _UNCERTAIN, _content, _tokens
 from .compiler import CompiledPack
+from .item_mentions import clauses
+from .item_vocab import term_score
 from .red_core import RED_CORE_ONLY_ITEMS, predicate_items
 from .triage import evaluate_predicate
 
@@ -23,8 +26,13 @@ __all__ = [
     "Frontier",
     "HISTORY_BLOCK",
     "FrontierInput",
+    "T0Reason",
     "active_modules",
     "apply_plan",
+    "complaint_words",
+    "t0_order_of_state",
+    "t0_red_order",
+    "told_yes",
     "apply_rank",
     "arank_with_deadline",
     "compute_frontier",
@@ -252,6 +260,12 @@ class FrontierInput:
     #: even where their own module is not open yet ("dünden beri kafası karışık" in dahiliye, whose
     #: module only a polyuria answer opens). Ordering only (P2): triage reads the answer.
     pinned: frozenset[str] = frozenset()
+    #: Site finding 2026-12-22 (item 4): the folded words of the told complaint (:func:`complaint_words`).
+    #: The T0 red flags they name are asked first among the T0 red flags (:func:`t0_red_order`); empty:
+    #: the signed pack order. Ordering only (P2, P6): every T0 red flag is still asked.
+    complaint: tuple[str, ...] = ()
+    #: The items told "yes" (pending facts and answers confirmed from them): the ``told`` reason only.
+    told_yes: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True)
@@ -274,6 +288,9 @@ class Frontier:
     #: Sim review r16 m12: how many of ``askable`` can still be asked: every required one, and only as
     #: many optional ones as the question budget has room for (progress display only). None: all.
     expected_left: int | None = None
+    #: Site finding 2026-12-22 (item 4): the eligible T0 red flags in the order the told complaint gave
+    #: them, with the reason for each (:func:`t0_red_order`), for the ordering log.
+    t0_order: tuple[T0Reason, ...] = ()
 
 
 def active_modules(pack: CompiledPack, answers: Mapping[str, Any]) -> tuple[set[str], set[str]]:
@@ -312,6 +329,113 @@ def follow_up_order(pack: CompiledPack, ids: Iterable[str], related: frozenset[s
     if not related:
         return ordered
     return sorted(ordered, key=lambda i: follow_up_group(pack, related, i))
+
+
+#: Site finding 2026-12-22 (item 4): the item whose told text is the patient's complaint.
+COMPLAINT_ITEM = "chief_complaint"
+#: The least ``item_vocab.term_score`` that names a flag: a synonym stem, a label word pair or the whole
+#: label. One label word or its stem alone (weight 1) is too weak ("gelmesi" → "gel" of "dün geldim").
+MIN_NAMED_SCORE = 2
+
+
+@dataclass(frozen=True)
+class T0Reason:
+    """Why a T0 red flag sits where it does (:func:`t0_red_order`): ``score`` is how well the told
+    complaint names it (``item_vocab.term_score``, 0: not at all), ``reason`` one of ``told`` (the
+    patient told the flag itself), ``named`` (the complaint's words name it) or ``pack_order``. Item ids,
+    numbers and codes only: never the patient's words (PHI)."""
+
+    item_id: str
+    score: int
+    reason: str
+    pack_index: int
+
+    def as_log(self) -> str:
+        return f"{self.item_id}:{self.reason}:{self.score}"
+
+
+def told_yes(answers: Mapping[str, Mapping[str, Any]], told: Mapping[str, Any]) -> set[str]:
+    """Items the patient told "yes" to: a pending story or reply fact, or an answer confirmed from one."""
+    out = {i for i, v in told.items() if v == "yes"}
+    out |= {
+        i
+        for i, a in answers.items()
+        if isinstance(a, Mapping)
+        and a.get("value") == "yes"
+        and str(a.get("source") or "").startswith("narrative")
+    }
+    return out
+
+
+def complaint_words(
+    pack: CompiledPack, answers: Mapping[str, Mapping[str, Any]], told: Mapping[str, Any]
+) -> tuple[str, ...]:
+    """Site finding 2026-12-22 (item 4): the folded content words of what the patient told: the chief
+    complaint (a pending told value, else its answer) and the signed Turkish labels of the items told
+    "yes" (``answers``: item → ``{"value", "source"}``; ``told``: item → pending value). A clause with a
+    negation or a hedge word ("baş ağrım yok") tells nothing. Ordering only (P2): never triage, never an
+    answer; a function of the log, so replay gives the same words (P15)."""
+    texts: list[str] = []
+    said = told.get(COMPLAINT_ITEM)
+    if not isinstance(said, str):
+        answered = answers.get(COMPLAINT_ITEM)
+        said = answered.get("value") if isinstance(answered, Mapping) else None
+    if isinstance(said, str):
+        texts.append(said)
+    texts += [pack.items[i].label_tr for i in sorted(told_yes(answers, told)) if i in pack.items]
+    words: list[str] = []
+    for text in texts:
+        for clause in clauses(text):
+            if any(_NEGATION_WORDS.match(w) or _UNCERTAIN.match(w) for w in _tokens(clause)):
+                continue
+            words += [w for w in _content(clause) if w not in words]
+    return tuple(words)
+
+
+def t0_order_of_state(
+    pack: CompiledPack, state: Any, ids: Iterable[str] | None = None
+) -> tuple[T0Reason, ...]:
+    """The ordering reasons of the T0 red flags of ``ids`` (default: the state's eligible items), from an
+    :class:`~onvizit_protocols.engine.EngineState`: its answers and its pending told facts give the
+    complaint (:func:`complaint_words`). The engine's eligible order is already this order, so this only
+    explains it (for the ordering log and the decision model); applying it again changes nothing."""
+    answers = {k: v for k, v in (getattr(state, "answers", None) or {}).items() if isinstance(v, Mapping)}
+    told = {
+        str(f.get("item_id")): f.get("value")
+        for f in getattr(state, "pending_confirmations", None) or []
+        if isinstance(f, Mapping) and not f.get("conflict")
+    }
+    order = [i for i in (getattr(state, "eligible", None) or [] if ids is None else ids) if i in pack.items]
+    return t0_red_order(pack, order, complaint_words(pack, answers, told), told_yes(answers, told))[1]
+
+
+def t0_red_order(
+    pack: CompiledPack,
+    ordered: Iterable[str],
+    words: Iterable[str],
+    told_yes: Iterable[str] = (),
+) -> tuple[tuple[str, ...], tuple[T0Reason, ...]]:
+    """Site finding 2026-12-22 (item 4: a stroke story asked the thunderclap headache first): the T0 red
+    flags of ``ordered`` sorted by how well the told complaint (``words``, :func:`complaint_words`) names
+    them, highest first; ties (and every flag when nothing is named) keep their place in ``ordered``,
+    which is the signed pack order. Only the places the T0 red flags already hold are refilled: no other
+    item moves, none is added or dropped, no rule changes (P6, P8). Deterministic: the same pack, order
+    and words give the same order and reasons."""
+    ids = list(ordered)
+    words = tuple(words)
+    yes = set(told_yes)
+    slots = [n for n, i in enumerate(ids) if pack.items[i].tier == "T0" and pack.items[i].red_flag]
+    reasons: list[T0Reason] = []
+    for n in slots:
+        i = ids[n]
+        score = term_score(i, (pack.items[i].label_tr,), words) if words else 0
+        score = score if score >= MIN_NAMED_SCORE else 0
+        reason = "told" if i in yes else "named" if score else "pack_order"
+        reasons.append(T0Reason(i, score, reason, n))
+    ranked = sorted(reasons, key=lambda r: (-r.score, r.pack_index))
+    for n, r in zip(slots, ranked, strict=True):
+        ids[n] = r.item_id
+    return tuple(ids), tuple(ranked)
 
 
 #: Pack revision 23 (sign-off items H1 to H8, P1 to P3): the family and history block every adult and
@@ -508,6 +632,10 @@ def compute_frontier(pack: CompiledPack, inp: FrontierInput) -> Frontier:
     last = order_last_items(pack, inp.answers)
     if last and any(i not in last for i in ordered):
         ordered = tuple(i for i in ordered if i not in last) + tuple(i for i in ordered if i in last)
+    # Site finding 2026-12-22 (item 4): the T0 red flags the told complaint names come first among the
+    # T0 red flags (the stroke story's speech and weakness flags before the thunderclap headache); ties keep
+    # the signed pack order. Only their own places are refilled: the same set, the same rules (P6, P8).
+    ordered, t0_order = t0_red_order(pack, ordered, inp.complaint, inp.told_yes)
     candidates = ordered
     if inp.related and ordered:
         head = follow_up_group(pack, inp.related, ordered[0])
@@ -561,6 +689,7 @@ def compute_frontier(pack: CompiledPack, inp: FrontierInput) -> Frontier:
         stop=not eligible,
         coverage=coverage,
         expected_left=expected_left,
+        t0_order=t0_order,
         provisional_only=frozenset(
             i
             for i in active

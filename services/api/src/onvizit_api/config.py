@@ -207,6 +207,11 @@ class Settings(BaseSettings):
     # ONVIZIT_ACCESS_LINKS_FILE: the access links of every pod address, written by the installer
     # (``onvizitctl ports assign``); the admin panel's Erişim page shows them.
     access_links_file: str = ""
+    # ONVIZIT_POD_BOOTSTRAP_FILE / ONVIZIT_POD_HEALTH_FILE: the pod's bootstrap file and where the last
+    # `onvizitctl health` report is kept (var/run/health.json); the api renews it every 15 minutes and the
+    # admin panel shows its warnings (onvizit_api.pod_health). Empty: no pod health (the cloud).
+    pod_bootstrap_file: str = ""
+    pod_health_file: str = ""
     # ONVIZIT_LOG_LEVELS: ``logger=LEVEL`` pairs for the application's loggers (onvizit_api.logs); on the pod
     # ``[logging] levels`` of the bootstrap file (``onvizitctl log-level``).
     log_levels: str = "onvizit=INFO"

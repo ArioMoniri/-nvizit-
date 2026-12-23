@@ -87,6 +87,7 @@ from typing import Any
 from onvizit_ctl import (
     acceptance,
     access,
+    chaos,
     config,
     drill,
     health,
@@ -529,6 +530,66 @@ def cmd_acceptance(cfg: Bootstrap, args: argparse.Namespace) -> int:
         except lane_eval.EvalError as exc:
             rows.append(acceptance.Row("eval", False, str(exc)))
     return acceptance.main_output(rows)
+
+
+def _tool_settings(cfg: Bootstrap) -> chaos.Settings:
+    """``settings get/set`` through the api's own tool (bounds, rules, audit), for the chaos drill."""
+    env = _process_env(cfg, "api", config.read_secrets(cfg))
+    argv = [sys.executable, "-c", _ADMIN_TOOL, "settings"]
+
+    def get(key: str) -> str:
+        done = subprocess.run([*argv, "get", key], env=env, capture_output=True, text=True, check=False)  # noqa: S603
+        if done.returncode != 0:
+            raise ConfigError(f"drill: cannot read setting {key}")
+        return done.stdout.strip()
+
+    def put(key: str, text: str) -> bool:
+        done = subprocess.run(  # noqa: S603 - this interpreter, a fixed module
+            [*argv, "set", key], env=env, input=text, capture_output=True, text=True, check=False
+        )
+        return done.returncode == 0
+
+    return chaos.Settings(get=get, set=put)
+
+
+def cmd_drill(cfg: Bootstrap, args: argparse.Namespace) -> int:
+    """Issue 15: the chaos drill (:mod:`onvizit_ctl.chaos`): model, STT, TTS and appointments down one at
+    a time; the booth must degrade as designed. Test patients only; production needs --force."""
+    if not cfg.commissioning and not args.force:
+        raise ConfigError(
+            "drill: in the production phase the booth really loses each service for a while; run it "
+            "outside clinic hours and give --force"
+        )
+    if not health.probe_ready(f"http://{cfg.api.host}:{cfg.api.port}/readyz"):
+        raise ConfigError("drill: the services must be running (onvizitctl boot)")
+    outages = [o.strip() for o in args.only.split(",") if o.strip()] if args.only else list(chaos.OUTAGES)
+    unknown = sorted(set(outages) - set(chaos.OUTAGES))
+    if unknown:
+        raise ConfigError(f"drill: --only takes {', '.join(chaos.OUTAGES)}; not {', '.join(unknown)}")
+    secrets = config.read_secrets(cfg)
+    env = _process_env(cfg, "api", secrets)
+    argv_for = lambda a: [sys.executable, "-c", _ADMIN_TOOL, *a]  # noqa: E731
+    try:
+        identities = (
+            acceptance.load_identities(args.identities)
+            if args.identities
+            else acceptance.db_identities(argv_for, env)
+        )
+    except (OSError, ValueError) as exc:
+        _warn(f"drill: {exc}")
+        return 2
+    if not identities:
+        _warn("drill: no acceptance test patient (onvizitctl acceptance-patient add)")
+        return 2
+    tc = str(next(iter(identities.values())).get("tc") or "")
+    run = chaos.Drill(
+        cfg, _tool_settings(cfg), tc, password=secrets.get("ONVIZIT_DATABASE_PASSWORD", ""),
+        settle_s=args.settle, max_answer_ms=args.max_answer_ms, say=_say,
+    )  # fmt: skip
+    _say(f"chaos drill ({cfg.phase}): {', '.join(outages)} down one at a time")
+    rows = run.run(outages)
+    _say(chaos.table(rows).rstrip())
+    return 0 if all(r.ok for r in rows) else 1
 
 
 def _lane_runs(cfg: Bootstrap, lane: str, thresholds: Path | None) -> tuple[int, dict[str, Any]]:
@@ -1034,6 +1095,12 @@ def build_parser() -> argparse.ArgumentParser:
         help='JSON outside the bundle: {"<label>": {"tc": "..."}}; default: the admin panel\'s test patients',
     )
     p.add_argument("--evals", action="store_true", help="also every model lane against evals/thresholds.yaml")
+    p = add("drill", cmd_drill, "chaos drill: model, STT, TTS, appointments down one at a time")
+    p.add_argument("--only", help="a comma list of model, stt, tts, appointments (default: all four)")
+    p.add_argument("--settle", type=float, default=20.0, help="seconds for a setting to reach the services")
+    p.add_argument("--max-answer-ms", type=float, default=2000.0, help="slowest answer allowed, model down")
+    p.add_argument("--identities", type=Path, help="as for acceptance; default: the panel's test patients")
+    p.add_argument("--force", action="store_true", help="run in the production phase too")
     p = add("media", cmd_media, "voice clips and line videos from a media pack")
     p.add_argument("action", choices=["import", "status"])
     p.add_argument("file", nargs="?", type=Path, help="import: the pack (onvizit-media-*.tar), - for stdin")

@@ -727,6 +727,8 @@ export const ar: Dict = {
       failed: "حدثت مشكلة. حاول مرة أخرى من فضلك.",
     },
     onboarding: {
+      /** The welcome lockup under the orb logo (owner decision 156; the line of decision 45). */
+      welcome: "مرحبًا، أهلًا وسهلًا! أنا Viva.",
       ask: "مرحبًا. للبدء، أدخل رقم الهوية T.C. من فضلك.",
       tc: "رقم الهوية T.C.",
       tcProgress: (n: number) => `تم إدخال ${n} من 11 رقمًا`,
