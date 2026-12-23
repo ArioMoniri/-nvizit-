@@ -246,5 +246,8 @@
  "dahiliye/fever_present şekerim olduğu söylenmedi": "kit 3e.1: a negation of something else (no word of the item or its cues) to a red flag is no reading, never a no",
  "goz_hastaliklari/painful_red_eye_vision şekerim olduğu söylenmedi": "kit 3e.1: a negation of something else (no word of the item or its cues) to a red flag is no reading, never a no",
  "dahiliye/fever_present şiş değil": "kit 3e.1: a negation of something else (no word of the item or its cues) to a red flag is no reading, never a no",
- "goz_hastaliklari/painful_red_eye_vision şiş değil": "kit 3e.1: a negation of something else (no word of the item or its cues) to a red flag is no reading, never a no"
+ "goz_hastaliklari/painful_red_eye_vision şiş değil": "kit 3e.1: a negation of something else (no word of the item or its cues) to a red flag is no reading, never a no",
+ "goz_hastaliklari/painful_red_eye_vision hamileyim. bebek kıpırdamıyo çok panik oldum!": "kit 3f (MED-DIRECTOR off-topic negation sweep): a negation of something else to a red flag is no reading, never a no",
+ "goz_hastaliklari/painful_red_eye_vision kafa karışık yok. ama çok uykulu, hep uyukluyor": "kit 3f (MED-DIRECTOR off-topic negation sweep): a negation of something else to a red flag is no reading, never a no",
+ "goz_hastaliklari/painful_red_eye_vision uyku yok, çok yorgunum": "kit 3f (MED-DIRECTOR off-topic negation sweep): a negation of something else to a red flag is no reading, never a no"
 }
