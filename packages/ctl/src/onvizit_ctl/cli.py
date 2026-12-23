@@ -237,8 +237,9 @@ KEEP_POLL_S = 2.0
 
 def _reap_orphans() -> None:
     with contextlib.suppress(ChildProcessError):
-        while os.waitpid(-1, os.WNOHANG)[0] > 0:
-            pass
+        reaped = os.waitpid(-1, os.WNOHANG)[0]
+        while reaped > 0:
+            reaped = os.waitpid(-1, os.WNOHANG)[0]
 
 
 def _keep(cfg: Bootstrap) -> int:
