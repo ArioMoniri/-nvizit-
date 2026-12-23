@@ -45,6 +45,32 @@ Never add a signature on someone's behalf: a row is added only on the clinical o
 | id | tr | en | ar | ru |
 | --- | --- | --- | --- | --- |
 | `vela_intro` | Ben de {name}. Beni ekranda görmezsiniz, yalnızca sesimi duyarsınız: önceden hazırlanmamış bir soru olduğunda onu ben sorarım. | And I am {name}. You will not see me on the screen, only hear my voice: when a question comes up that was not prepared in advance, I am the one who asks it. | وأنا {name}. لن تروني على الشاشة، بل ستسمعون صوتي فقط: وإذا طُرح سؤال لم يُعَدّ مسبقًا فأنا من يطرحه عليكم. | А я — {name}. Вы не увидите меня на экране, только услышите мой голос: если возникнет вопрос, не подготовленный заранее, его задам я. |
+| 2026-12-23 | Russian booth lines in which the assistant speaks of herself (`apps/patient-web/src/i18n/ru.ts`: `chat.phrases.ack_short_1`, `clarify`, `summary_intro`, `chatx.orb.idle`, `siteAsk.restateNoted`, `booth2.factsIntro`, `factsAgain`, `factsList`, `narrativeCovered`, `replyNoted`, `editRead`, `editUnclear`, `narrativeNoted`, `guide.unclear`, `guide.unclearPlain`, `listReply.carried`, `meds.checkIntro`, `voicePrompt`, `heard`, `numberCheck`) | Owner decision 175 (after decisions 164 and 172: Viva and Vela are women): the 20 lines take the feminine form, as listed below, on the AI-draft basis of decision 144 (native review pending). The patient's own words (buttons, attestations) are unchanged; their gender-neutral wording goes to the owner first. `tests/unit/ruFeminine.test.ts` keeps every assistant line feminine. | Owner (decision 175) |
+
+### 2026-12-23 wording (owner decision 175)
+
+| ru.ts key | Before | After |
+| --- | --- | --- |
+| `chat.phrases.ack_short_1` | Спасибо, я записал(а). | Спасибо, я записала. |
+| `chat.phrases.clarify` | Извините, я не совсем понял(а). … | Извините, я не совсем поняла. … |
+| `chat.phrases.summary_intro` | Я подготовил(а) для Вас сводку нашей беседы. … | Я подготовила для Вас сводку нашей беседы. … |
+| `chatx.orb.idle` | Готов | Готова |
+| `siteAsk.restateNoted` | Да, я записал(а): {said}. | Да, я записала: {said}. |
+| `booth2.factsIntro` | Вот что я записал из вашего рассказа. … | Вот что я записала из вашего рассказа. … |
+| `booth2.factsAgain` | Я обновил список. … | Я обновила список. … |
+| `booth2.factsList` | Что я записал | Что я записала |
+| `booth2.narrativeCovered` | Что я записал | Что я записала |
+| `booth2.replyNoted` | Из вашего ответа я записал: {labels}. … | Из вашего ответа я записала: {labels}. … |
+| `booth2.editRead` | Я понял так: … я записал ваши слова. / Ваши слова я тоже записал. | Я поняла так: … я записала ваши слова. / Ваши слова я тоже записала. |
+| `booth2.editUnclear` | Я не понял, что вы написали для «{label}». … | Я не поняла, что вы написали для «{label}». … |
+| `booth2.narrativeNoted` | Записал: {labels}. | Записала: {labels}. |
+| `booth2.guide.unclear` | Я не совсем понял. Я спрашиваю: {label}; … | Я не совсем поняла. Я спрашиваю: {label}; … |
+| `booth2.guide.unclearPlain` | Я не совсем понял. … | Я не совсем поняла. … |
+| `listReply.carried` | Я это записал. … | Я это записала. … |
+| `meds.checkIntro` | Вот что я записал. … | Вот что я записала. … |
+| `meds.voicePrompt` | Некоторые названия я расслышал не полностью. … | Некоторые названия я расслышала не полностью. … |
+| `meds.heard` | Я правильно расслышал? | Я правильно расслышала? |
+| `meds.numberCheck` | Я правильно расслышал: {value}? | Я правильно расслышала: {value}? |
 
 ### 2026-12-20 wording (owner decisions 103, 104)
 
