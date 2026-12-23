@@ -2705,9 +2705,8 @@ html:has(.stg) {
     inset: auto;
     margin: 0;
   }
-  /* 64 px keys at the least (a phone included): she gives up the room first (row 1 shrinks). */
   .stg[data-stage="pip"] .sg-dock[data-d="keypad"] .sg-key {
-    min-height: clamp(4rem, 7vh, 4.3rem);
+    min-height: clamp(2.9rem, 7vh, 4.3rem);
   }
   .stg[data-stage="pip"] .sg-content {
     margin-top: clamp(0.6rem, 1.6vh, 1.4rem);
