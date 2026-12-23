@@ -8719,16 +8719,11 @@ def _foreign_negation(item: ItemTerms, text: str, got: Understanding) -> Underst
         for k in negs
     ):
         return got
-    from .body_sites import load_body_sites
-
-    table = load_body_sites()
 
     def of_another_part(k: int) -> bool:
         # "ağzı kuru değil" to the urine question: "kuru" is said of the mouth, not of the item
         o = object_of(k)
-        return (
-            o is not None and not _item_word(o, item) and bool(table.sites_in([o]) or table.symptoms_in([o]))
-        )
+        return o is not None and o.isascii() and _content_word(o) and not _item_word(o, item)
 
     if any(_item_word(w, item) and not of_another_part(k) for k, w in enumerate(toks) if k not in negs):
         return got
