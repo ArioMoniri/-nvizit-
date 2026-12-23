@@ -81,6 +81,8 @@ def test_a_model_call_and_a_render_write_their_lines_into_inference_log(tmp_path
         "ONVIZIT_GPU_STATE_PATH": str(tmp_path / "gpu-state.json"),
         "ONVIZIT_LLM_BASE_URL": f"http://127.0.0.1:{model.server_address[1]}",
         "ONVIZIT_LLM_PROVIDER": "openai_compatible",
+        # No model name is built in (the model guard): without one the probe makes no call at all.
+        "ONVIZIT_LLM_MODEL": "test-model-a",
         "ONVIZIT_TTS_ADAPTER": "fake",
         "ONVIZIT_STT_ADAPTER": "fake",
     }

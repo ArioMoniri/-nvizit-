@@ -668,10 +668,10 @@ password are hidden in the audit log and in `onvizitctl settings get`. If the se
 endpoint and the request is sent once more without them (`model_extra_fields_refused` in the inference
 log).
 
-`model.max_output` is the `max_tokens` each lane's request is sent with, so a model that runs on cannot use
-up the timeout. Its default is what the lanes asked for until now (planner 256, extraction 1500, interpret
-400, list_name 80, note and story 1500, summary 900, judge 8, ...); a lane not listed (the ranker, the rank
-plan, the translation) sizes its own per request. Turning thinking on for a lane needs room for the thinking
+`model.max_output` is the `max_tokens` a lane's request is sent with, so a model that runs on cannot use
+up the timeout. It is empty by default: every lane keeps its own per-request sizing (the extraction budgets
+by answer kind, the ranker's, the rank plan's and the translation's short answers). A lane named here is
+sent with its value, the others keep theirs. Turning thinking on for a lane needs room for the thinking
 too:
 
 ```sh

@@ -1339,7 +1339,7 @@ and the database connection are needed before the table can be read.
 | `model.thinking` | enum | one of `off`, `on`; sent as `chat_template_kwargs.enable_thinking` | `"off"` | Settings › Model | live |
 | `model.thinking_lanes` | object | lane name → `off` or `on`, ahead of `model.thinking` | `{}` | Settings › Model | live |
 | `model.extra_body` | object | JSON object ≤ 4096 bytes merged into every model request; not `model`, `messages`, `instructions`, `input`, `stream`, `prompt` | `{}` | Settings › Model | live |
-| `model.max_output` | object | lane name → 8–16384, the `max_tokens` its calls are sent with | `{"planner": 256, "extraction": 1500, "interpret": 400, "list_name": 80, "context_flags": 600, "context_questions": 900, "red_check": 600, "followup": 200, "side_reply": 120, "summary": 900, "note": 1500, "story": 1500, "judge": 8, "icd": 700, "icd_verify": 200}` | Settings › Model | live |
+| `model.max_output` | object | lane name → 8–16384, the `max_tokens` its calls are sent with (a lane not named keeps its own) | `{}` | Settings › Model | live |
 | `model.interactive_budget_ms` | integer | 1000–30000; the longest a patient waits for a model call between answers | `3500` | Settings › Model | live |
 | `model.max_parallel` | integer | 1–256 | `64` | Settings › Model | live |
 | `model.background_reserve` | integer | 0–64, below `model.max_parallel` | `16` | Settings › Model | live |
@@ -1647,7 +1647,7 @@ Defaults as one document (what `GET /admin/v1/settings` returns under `values` o
   "model.thinking": "off",
   "model.thinking_lanes": {},
   "model.extra_body": {},
-  "model.max_output": {"planner": 256, "extraction": 1500, "interpret": 400, "list_name": 80, "context_flags": 600, "context_questions": 900, "red_check": 600, "followup": 200, "side_reply": 120, "summary": 900, "note": 1500, "story": 1500, "judge": 8, "icd": 700, "icd_verify": 200},
+  "model.max_output": {},
   "model.interactive_budget_ms": 3500,
   "model.max_parallel": 64,
   "model.background_reserve": 16,

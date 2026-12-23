@@ -23,8 +23,6 @@ from onvizit_inference.llm import LlmError
 from onvizit_inference.metrics import Metrics
 from onvizit_inference.model import ModelGateway, ModelRequest
 from onvizit_inference.model.guard import (
-    DEFAULT_MAX_TOKENS,
-    GUARD_JOBS,
     ModelGuard,
     merge,
     redact,
@@ -343,9 +341,13 @@ async def test_responses_reasoning_items_are_skipped_and_counted():
 # --- output budgets per lane ----------------------------------------------------------------------------
 
 
-def test_every_lane_has_an_output_budget_and_only_lanes_are_named():
-    assert set(DEFAULT_MAX_TOKENS) <= GUARD_JOBS
-    assert {"planner", "extraction", "note", "story", "summary", "judge"} <= set(DEFAULT_MAX_TOKENS)
+def test_no_lane_budget_is_set_by_default_and_only_lanes_are_named():
+    # Empty by default: each lane keeps its own per-request sizing; a set lane overrides only itself.
+    guard = ModelGuard()
+    assert guard.max_tokens == {}
+    assert guard.output_tokens("extraction", 128) == 128 and guard.output_tokens("planner", 512) == 512
+    guard.max_tokens = {"planner": 64}
+    assert guard.output_tokens("planner", 512) == 64 and guard.output_tokens("extraction", 128) == 128
     good, bad = parse(
         {
             "model.max_output": {"planner": 64},
