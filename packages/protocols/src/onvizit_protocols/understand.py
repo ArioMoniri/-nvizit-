@@ -7845,7 +7845,7 @@ _NARRATIVE_FRAME = frozenset(
     "dun bugun yarin gecen evvelsi once sonra simdi zaman o bu su sey aksam sabah gece oglen hafta ay "
     "yil sene gun eskiden bazen biraz cok az hafif epey baya bayagi fazla pek gayet ben sen biz siz onlar "
     "bizim sizin onun benim senin bana sana bize size mi mu ki de da ise ile ve veya gibi kadar icin "
-    "falan filan ama fakat ancak hep her hic daha en oyle boyle soyle".split()
+    "falan filan ama fakat ancak hep her hic daha en oyle boyle soyle baska".split()
 )
 #: Numbers, counts and hedges ("üç dört ay", "ilk kez", "galiba"): an answer's words, never content.
 _COUNTING = frozenset(
