@@ -837,7 +837,7 @@ async def verify(db: AsyncSession) -> ChainReport:
 async def revisions_digest(db: AsyncSession, until: datetime) -> tuple[int, str]:
     """(count, digest) over ``(row id, revision, content digest)`` of the revisions written up to
     ``until``. Erasure keeps those three values, so an erased person does not break a checkpoint."""
-    # With the skeletons of the revisions a test-data purge deleted (migration 0034).
+    # With the skeletons of the revisions a test-data purge deleted (migration 0035).
     both = union_all(
         select(
             PrevisitRevision.previsit_id,

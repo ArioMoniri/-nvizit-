@@ -7,14 +7,14 @@ sequence number, hash, time) and ``purged_revision`` (row id, revision, content 
 no identity, no payload. The checkpoint digests are computed over the live rows and these, so a checkpoint
 written before a purge still verifies. Both tables are write-once, like the chains they stand in for.
 
-Revision ID: 0034_test_data_purge
+Revision ID: 0035_test_data_purge
 Revises: 0026_department_services
 Create Date: 2026-12-23
 """
 
 from alembic import op
 
-revision = "0034_test_data_purge"
+revision = "0035_test_data_purge"
 down_revision = "0026_department_services"
 branch_labels = None
 depends_on = None

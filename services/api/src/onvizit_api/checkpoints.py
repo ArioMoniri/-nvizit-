@@ -77,7 +77,7 @@ async def _linear_head(db: AsyncSession, chain: str) -> dict[str, Any]:
 
 
 def _all_events() -> Any:
-    """The event rows with the hash skeletons of those a test-data purge deleted (migration 0034), so a
+    """The event rows with the hash skeletons of those a test-data purge deleted (migration 0035), so a
     checkpoint written before a purge still verifies."""
     return union_all(
         select(Event.id, Event.session_id, Event.seq, Event.hash, Event.at),

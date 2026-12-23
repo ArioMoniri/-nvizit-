@@ -468,7 +468,7 @@ class PrevisitRevision(Base):
 
 
 class PurgedEvent(Base):
-    """The hash skeleton of an event a test-data purge deleted (migration 0034): what a checkpoint digest
+    """The hash skeleton of an event a test-data purge deleted (migration 0035): what a checkpoint digest
     over the events still needs. No payload."""
 
     __tablename__ = "purged_event"
@@ -480,7 +480,7 @@ class PurgedEvent(Base):
 
 
 class PurgedRevision(Base):
-    """The digest skeleton of a pre-visit revision a test-data purge deleted (migration 0034)."""
+    """The digest skeleton of a pre-visit revision a test-data purge deleted (migration 0035)."""
 
     __tablename__ = "purged_revision"
     previsit_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)

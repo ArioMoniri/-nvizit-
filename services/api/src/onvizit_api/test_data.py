@@ -12,7 +12,7 @@ What it never does:
   says ``test``) bound to an ``is_test`` row and to no other; one that is not stops the whole purge with
   :class:`PurgeRefused` before anything is changed.
 - break the chains. Before an event or a revision is deleted its hash skeleton (ids, sequence, hash, time)
-  is copied to ``purged_event`` / ``purged_revision`` (migration 0034), so a daily checkpoint written
+  is copied to ``purged_event`` / ``purged_revision`` (migration 0035), so a daily checkpoint written
   before the purge still verifies. The audit log and the MEDLOG chain (one linear chain each, holding ids
   and references only) are kept whole.
 - log a value. The one admin audit row ``test_data.purged`` holds counts only.
