@@ -9015,6 +9015,11 @@ def _told_with_var(item: ItemTerms, text: str, got: Understanding) -> Understand
 
 
 _CONTRAST = frozenset({"ama", "fakat", "ancak", "lakin", "yalniz"})
+#: The words that say it happened ("oldu", "var", "yaşadım"): what a "hayır, ama …" must say of the item.
+_OCCURRED = frozenset(
+    "var vardi varmis vardir oldu oldum olmustu olmus oluyor oluyo yasadim yasadik gecirdim cektim hissettim "
+    "basladi baslamisti".split()
+)
 #: Words of any complaint ("ağrı", "acı", "sızı", "çok"): never alone the word of one item.
 _GENERIC_SYMPTOM = (
     "agri",
@@ -9065,6 +9070,8 @@ def _no_but_item(item: ItemTerms, text: str, got: Understanding) -> Understandin
         _item_word(w, item) and _content_word(w) and not w.startswith(_GENERIC_SYMPTOM) for w in after
     ):
         return got  # a generic "ağrı" alone names no item
+    if not any(w in _OCCURRED or _ABILITY_NEG.match(w) or _symptom_stem(w) is not None for w in after):
+        return got  # an occurrence must be said ("… oldu", "… var", "tutmadı"); "yok ama uyanıyor" reassures
     alone = understand(item, " ".join(after))
     if alone.intent is not None or [u.value for u in alone.candidates] != ["yes"]:
         return got  # what follows "ama", read alone, must say the item ("midem bulanıyor": not blurred sight)
