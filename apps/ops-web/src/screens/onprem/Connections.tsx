@@ -23,7 +23,6 @@ import { describeDetail, detectedSettings, type ProbeDetail } from "@/onprem/pro
 import { UPGRADE_TR, type MissingVideos, type Quote } from "@/lib/catalogue";
 import { QuoteDialog } from "@/screens/QuoteDialog";
 import { SETTINGS_WRITERS } from "@/onprem/nav";
-import { useAdminSession } from "@/onprem/session";
 
 type Load<T> = { status: "loading" } | { status: "error"; text: string } | { status: "ready"; data: T };
 
