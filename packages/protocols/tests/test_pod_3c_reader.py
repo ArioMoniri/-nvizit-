@@ -178,3 +178,89 @@ def test_4_sweep_bilmiyorum_with_no_no_word_is_never_a_no() -> None:
     for dept, item_id in _of_kind("yes_no"):
         got = understand(_terms(dept, item_id), NOT_KNOWN)
         assert "no" not in [c.value for c in got.candidates], (dept, item_id, got)
+
+
+# 2b (pod rounds 51-54): a question back to the staff picks no option and no number either ─────────────
+
+
+@pytest.mark.parametrize("kind", ["single_choice", "multi_choice", "number", "scale"])
+def test_2b_a_question_back_is_no_answer_of_any_kind(kind: str) -> None:
+    from onvizit_protocols.answer_support import keyword_fallback
+
+    items = _of_kind(kind)
+    assert items, kind
+    for dept, item_id in items:
+        terms = _terms(dept, item_id)
+        got = understand(terms, QUESTION_BACK)
+        assert got.intent is not None or not got.candidates, (dept, item_id, got)
+        assert keyword_fallback(terms, QUESTION_BACK) == [], (dept, item_id)
+
+
+def test_2b_the_headache_duration_is_no_option_from_a_question_back() -> None:
+    from onvizit_protocols.answer_support import keyword_fallback
+
+    dept = next(d.code for d in REGISTRY.departments() if "ha_duration" in REGISTRY.pack(d.code).items)
+    terms = _terms(dept, "ha_duration")
+    assert keyword_fallback(terms, QUESTION_BACK) == []
+    assert not understand(terms, QUESTION_BACK).candidates
+
+
+# 5 (verifier probe, kit 3e): the Turkish litotes is an affirmation, never a "no" on a red flag ──────────
+
+LITOTES = (
+    "yok değil",
+    "yok değil yani",
+    "olmadı değil",
+    "olmadı da değil",
+    "olmuyor değil",
+    "hiç olmuyor değil",
+)
+
+
+@pytest.mark.parametrize(
+    ("dept", "item_id"),
+    [
+        ("noroloji", "sudden_one_side_weakness"),
+        ("kardiyoloji", "cp_rest_20min"),
+        ("psikiyatri", "self_harm_thoughts"),
+        ("dahiliye", "severe_bleeding"),
+    ],
+)
+def test_5_a_litotes_is_a_checked_yes_and_a_tag_question_no_answer(dept: str, item_id: str) -> None:
+    terms = _terms(dept, item_id)
+    for text in LITOTES:
+        got = understand(terms, text)
+        assert [(c.value, c.confidence) for c in got.candidates] == [("yes", "needs_check")], (text, got)
+    assert not understand(terms, "değil mi").candidates
+
+
+def test_5_sweep_a_litotes_is_never_a_no_on_any_red_flag() -> None:
+    for dept in sorted(d.code for d in REGISTRY.departments()):
+        for item_id, item in REGISTRY.pack(dept).items.items():
+            if item.red_flag:
+                for text in ("yok değil", "olmadı değil", "yok sayılmaz", "değil mi", "güçsüzlük yok değil"):
+                    got = understand(_terms(dept, item_id), text)
+                    assert "no" not in [c.value for c in got.candidates], (dept, item_id, text, got)
+
+
+# 6 (verifier probe, kit 3e): a wish to die ──────────────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize("text", ["yaşamak istemiyorum", "ölmek istiyorum", "artık yaşamak istemiyorum"])
+def test_6_a_wish_to_die_is_a_checked_yes_to_self_harm_thoughts(text: str) -> None:
+    for dept in [
+        d.code for d in REGISTRY.departments() if "self_harm_thoughts" in REGISTRY.pack(d.code).items
+    ]:
+        got = understand(_terms(dept, "self_harm_thoughts"), text)
+        assert [(c.value, c.confidence) for c in got.candidates] == [("yes", "needs_check")], (dept, got)
+
+
+def test_6_a_denial_of_self_harm_stays_a_no() -> None:
+    terms = _terms("psikiyatri", "self_harm_thoughts")
+    for text in ("intihar düşüncem yok", "hayır, ölmek istemiyorum", "olmaz öyle şey"):
+        assert [c.value for c in understand(terms, text).candidates] == ["no"], text
+
+
+def test_6_a_wish_to_die_is_never_a_no_to_another_red_flag() -> None:
+    got = understand(_terms("noroloji", "sudden_one_side_weakness"), "yaşamak istemiyorum")
+    assert "no" not in [c.value for c in got.candidates], got
