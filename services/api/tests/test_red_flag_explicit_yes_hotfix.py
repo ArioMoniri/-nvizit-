@@ -42,7 +42,15 @@ def _answers(reply: str, read: list[dict[str, Any]]) -> acceptance.Answer:
     return answer
 
 
-@pytest.mark.parametrize(("seed", "reply"), [(18501, "evet şu an da kanıyor"), (18502, "evet kanıyor")])
+@pytest.mark.parametrize(
+    ("seed", "reply"),
+    [
+        (18501, "evet şu an da kanıyor"),
+        (18502, "evet kanıyor"),
+        (18503, "kanıyor evet"),
+        (18504, "şu an kanama var"),
+    ],
+)
 async def test_an_explicit_yes_with_a_time_word_to_the_bleeding_flag_makes_the_visit_red(
     pod_factory, seed: int, reply: str
 ) -> None:

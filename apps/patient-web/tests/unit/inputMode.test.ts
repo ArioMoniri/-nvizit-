@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { tr } from "@/i18n/tr";
 import type { Question } from "@/lib/schemas";
-import { heardCodes, micOpen, routeHeard, stillCurrent, tcKey, type ShownChoice } from "@/stage/inputMode";
+import { DEFAULT_PRESENTATION, Presentation } from "@/lib/presentation";
+import { HEARD_PICK_MS, heardCodes, micOpen, routeHeard, stillCurrent, tcKey, type ShownChoice } from "@/stage/inputMode";
 import { COMMIT_PAUSE_MS, initialTurn, turnReducer, type TurnEvent, type TurnSettings, type TurnState } from "@/stage/turn";
 
 /** #429: one input at a time on the stage (voice, the keyboard, a tap), as a pure state model. */
@@ -110,12 +111,14 @@ describe("a spoken answer to a choice question", () => {
     expect(routeHeard({ dock: "opts", shown: shownMulti, codes: ["sweat", "nausea"], confirmHeard: true, offer: false })).toEqual({ to: "tick", codes: ["sweat", "nausea"] });
   });
 
-  it("the patient's own words keep RB-67's field; a card or keys of their own are never covered by it", () => {
+  it("the patient's own words keep RB-67's field; a card or keys of their own keep it under them (decision 127)", () => {
     expect(routeHeard({ dock: "listen", shown: null, codes: [], confirmHeard: true, offer: false })).toEqual({ to: "field", withOptions: false, codes: [] });
     expect(routeHeard({ dock: "listen", shown: null, codes: [], confirmHeard: true, offer: true })).toEqual({ to: "send" });
     expect(routeHeard({ dock: "listen", shown: null, codes: [], confirmHeard: false, offer: false })).toEqual({ to: "send" });
-    expect(routeHeard({ dock: "card", shown: null, codes: [], confirmHeard: true, offer: false })).toEqual({ to: "send" });
-    expect(routeHeard({ dock: "keys", shown: null, codes: [], confirmHeard: true, offer: false })).toEqual({ to: "send" });
+    expect(routeHeard({ dock: "card", shown: null, codes: [], confirmHeard: true, offer: false })).toEqual({ to: "field", withOptions: true, codes: [] });
+    expect(routeHeard({ dock: "keys", shown: null, codes: [], confirmHeard: true, offer: false })).toEqual({ to: "field", withOptions: true, codes: [] });
+    expect(routeHeard({ dock: "card", shown: null, codes: [], confirmHeard: false, offer: false })).toEqual({ to: "send" });
+    expect(routeHeard({ dock: "none", shown: null, codes: [], confirmHeard: true, offer: false })).toEqual({ to: "field", withOptions: false, codes: [] });
     // Tiles drawn for another dock form are never pressed by voice.
     expect(routeHeard({ dock: "card", shown: shownSingle, codes: ["burning"], confirmHeard: false, offer: false })).toEqual({ to: "send" });
   });
@@ -142,5 +145,18 @@ describe("the T.C. number from a physical keyboard", () => {
     expect(tcKey(key("1", { ctrlKey: true }), "", 11)).toBeNull();
     expect(tcKey(key("1", { target: { tagName: "select" } as unknown as EventTarget }), "", 11)).toBeNull();
     expect(tcKey(key("1", { isComposing: true }), "", 11)).toBeNull();
+    // A keypad key reached with Tab keeps Enter: it presses that key.
+    expect(tcKey(key("Enter", { target: { tagName: "BUTTON" } as unknown as EventTarget }), "12345678901", 11)).toBeNull();
+    expect(tcKey(key("7", { target: { tagName: "BUTTON" } as unknown as EventTarget }), "", 11)).toEqual({ digits: "7", go: false });
+  });
+});
+
+describe("voice.heard_pick_ms (owner decision 208)", () => {
+  it("1.5 s by default; the panel's value within 500–5000 ms, else the default", () => {
+    expect(HEARD_PICK_MS).toBe(1500);
+    expect(DEFAULT_PRESENTATION.voice.heard_pick_ms).toBe(1500);
+    expect(Presentation.parse({ voice: { heard_pick_ms: 2500 } }).voice.heard_pick_ms).toBe(2500);
+    expect(Presentation.parse({ voice: { heard_pick_ms: 100 } }).voice.heard_pick_ms).toBe(1500);
+    expect(Presentation.parse({ voice: { heard_pick_ms: 9000 } }).voice.heard_pick_ms).toBe(1500);
   });
 });

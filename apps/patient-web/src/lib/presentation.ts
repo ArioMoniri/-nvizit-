@@ -20,6 +20,8 @@ const Voice = z.object({
   barge_in: z.boolean().catch(true).default(true),
   /** RB-67, "what we heard": a spoken reply stands in the field for the patient to correct or send. */
   confirm_heard: z.boolean().catch(true).default(true),
+  /** #429, owner decision 208: with "what we heard" off, how long a spoken option is shown pressed before it goes. */
+  heard_pick_ms: z.number().int().min(500).max(5000).catch(1500).default(1500),
 });
 /** Owner decisions 103, 104: the off-screen character's name for the caption ("Vela soruyor"). */
 const Vela = z.object({ name: z.string().min(1).catch("Vela").default("Vela") });

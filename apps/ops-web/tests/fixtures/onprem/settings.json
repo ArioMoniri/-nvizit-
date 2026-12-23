@@ -216,6 +216,17 @@
       "type": "integer"
     },
     {
+      "applied_by": "api",
+      "bounds": "1000–60000; the longest the end of the confirmations waits for the model's note and story (owner decision 207)",
+      "default": 6000,
+      "editable": true,
+      "key": "model.summary_budget_ms",
+      "last_probe": null,
+      "page": "Settings › Model",
+      "takes_effect": "live",
+      "type": "integer"
+    },
+    {
       "applied_by": "inference",
       "bounds": "1–256",
       "default": 64,
@@ -1642,6 +1653,17 @@
     },
     {
       "applied_by": "booth",
+      "bounds": "500–5000 ms",
+      "default": 1500,
+      "editable": true,
+      "key": "voice.heard_pick_ms",
+      "last_probe": null,
+      "page": "Settings › Voice",
+      "takes_effect": "live",
+      "type": "integer"
+    },
+    {
+      "applied_by": "booth",
       "bounds": "30–1800, above `booth.idle_warn_s`",
       "default": 120,
       "editable": true,
@@ -2111,6 +2133,11 @@
       "minimum": 1000,
       "type": "integer"
     },
+    "model.summary_budget_ms": {
+      "maximum": 60000,
+      "minimum": 1000,
+      "type": "integer"
+    },
     "model.json_mode": {
       "enum": [
         "json_schema",
@@ -2500,6 +2527,11 @@
     "voice.confirm_heard": {
       "type": "boolean"
     },
+    "voice.heard_pick_ms": {
+      "maximum": 5000,
+      "minimum": 500,
+      "type": "integer"
+    },
     "voice.rate_default": {
       "maximum": 2.0,
       "minimum": 0.5,
@@ -2608,6 +2640,7 @@
     "model.breaker.open_s": 15,
     "model.extra_body": {},
     "model.interactive_budget_ms": 3500,
+    "model.summary_budget_ms": 6000,
     "model.json_mode": "json_schema",
     "model.max_output": {
       "context_flags": 600,
@@ -2696,6 +2729,7 @@
     "vela.name": "Vela",
     "voice.barge_in": true,
     "voice.confirm_heard": true,
+    "voice.heard_pick_ms": 1500,
     "voice.rate_default": 1.2,
     "voice.rate_max": 1.6,
     "voice.rate_min": 0.8,
