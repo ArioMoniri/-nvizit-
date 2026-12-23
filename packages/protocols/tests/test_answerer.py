@@ -101,8 +101,9 @@ def test_the_shipped_overlay_is_signed_by_role_for_exactly_the_reviewed_words(sh
     assert "PENDING CLINICIAN SIGN-OFF" not in OVERLAY.read_text(encoding="utf-8")
     # 34 since pack revision 31: the child form of the two-part dehydration question is out (decision 134,
     # L1) and the child forms of the new and split questions are in (decision 143); 33 since pack revision 38
-    # (decision 201): the green-vomit child form is retired with its item.
-    assert len(overlay.items) == 33
+    # (decision 201): the green-vomit child form is retired with its item; 34 since pack revision 40 (owner
+    # decision 212): the child form of revision 33's green-vomit question.
+    assert len(overlay.items) == 34
     for entry in overlay.items.values():
         assert entry.approved_sha256 == an.wording_sha256(entry)
     assert shipped.answerer_overlay == overlay
@@ -251,7 +252,6 @@ def test_the_drafts_cover_every_question_a_paediatric_session_can_ask(shipped: P
     r33 = {
         "child_face_swelling",
         "child_colour",
-        "child_green_vomit",
         "child_testicular_pain",
         "child_ingestion",
     }
@@ -302,6 +302,8 @@ def test_red_flag_child_drafts_keep_the_alarm_words(shipped: PackRegistry):
         # Revision 38 (decision 201): `child_bilious_vomit` and its child form are retired (green vomit is
         # asked once, by revision 33's `child_green_vomit`, which has no child form).
         "child_belly_distension": ("şişlik", "gerginlik"),
+        # Pack revision 40 (owner decision 212): the past and the present.
+        "child_green_vomit": ("Yeşil", "kustun", "kusuyor"),
         "child_stiff_neck": ("Ateşinle", "ense", "sertleşti", "öne eğmekte"),
         "child_non_fading_rash": ("Ateşinle", "solmayan", "morumsu", "döküntü"),
     }
@@ -310,7 +312,6 @@ def test_red_flag_child_drafts_keep_the_alarm_words(shipped: PackRegistry):
     r33 = {
         "child_face_swelling",
         "child_colour",
-        "child_green_vomit",
         "child_testicular_pain",
         "child_ingestion",
     }

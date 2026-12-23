@@ -177,3 +177,10 @@ items:
     source_sha256: 00ed08670c6fa5a98005f268167e4b6df2f537b5c8deae7dced180f87146e493
     approved_sha256: 245707c8415b4dfcdcc3e8c899175833b25010414e0f5b674372176eaf081deb
     child_tr: "Ağzın çok kuru mu, ya da ağlarken gözyaşın gelmiyor mu?"
+  # Pack revision 40 child form, signed by the clinician (owner decision 212, 2026-12-23), reviewed by the Medical
+  # Directorate (decision 205):
+  # past and present, as the parent question.
+  child_green_vomit:
+    source_sha256: 42c907a491d19c4de7e819ccbf1b48c0c23cd5bf14eeb7dafe6f9defc1602c1f
+    approved_sha256: 1aa51c25b477af3934d7def677832edb34d83b44262608ae162b6fe1f06b893a
+    child_tr: "Yeşil renkli kustun mu ya da kusuyor musun?"

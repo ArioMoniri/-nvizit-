@@ -107,7 +107,7 @@ def test_a_told_head_waits_for_the_end_check_and_a_told_back_is_checked_at_once(
 def test_signoff_records_revision_36(repo: PackRegistry) -> None:
     text = SIGNOFF.read_text(encoding="utf-8")
     assert any(
-        f"**Signed (revision {n}).**" in text for n in (36, 37, 38, 39)
+        f"**Signed (revision {n}).**" in text for n in (36, 37, 38, 39, 40)
     )  # 37: decision 169; 38: 201; 39: 195
     status = text.split("## Status", 1)[1].split("## Signed pack hashes", 1)[0]
     para = next(p for p in status.split("\n\n") if p.startswith("Revision 36 "))
