@@ -6,18 +6,19 @@ import { expectNoAxeViolations } from "./helpers";
 /**
  * Owner addendum 2026-12-22 (items 6 and 7): the booth's three characters.
  * - The opening names Vida only while she is on screen (by voice: her card with her tablet, on the glass).
- * - Vela has no face on purpose: once her own line is signed she introduces herself, voice only, with a
+ * - Vela has no face on purpose: her own line is signed (owner decision 162), so she introduces herself, voice only, with a
  *   small sound-wave badge; every line with no playable pre-rendered clip (an unscripted question, a missing
  *   clip) is hers, asked of the on-prem voice by name (`speaker: vela`), and her badge is up while it plays.
- * axe at 768x1024 and 1280x800; screenshots (deviceScaleFactor 2) to CHARS_SHOTS_DIR when it is set.
+ * axe at 360x640, 768x1024 and 1280x800; screenshots (deviceScaleFactor 2) to CHARS_SHOTS_DIR when it is set.
  */
 const DIR = process.env.CHARS_SHOTS_DIR;
 const VIEWPORTS = [
+  { name: "360x640", width: 360, height: 640 },
   { name: "768x1024", width: 768, height: 1024 },
   { name: "1280x800", width: 1280, height: 800 },
 ] as const;
 const CONSENTS = ["health_data_processing", "ai_processing_cross_border"];
-/** Vela's own line, as it will read once the owner signs `vela_intro` (draft; the booth ships it empty). */
+/** Vela's own line, `vela_intro` as owner decision 162 signed it (2026-12-23): the booth's dictionary says it. */
 const VELA_INTRO = "Ben de {name}. Beni ekranda görmezsiniz, yalnızca sesimi duyarsınız: önceden hazırlanmamış bir soru olduğunda onu ben sorarım.";
 
 test.use({ launchOptions: { args: ["--autoplay-policy=no-user-gesture-required"] } });
@@ -77,11 +78,11 @@ for (const vp of VIEWPORTS) {
     await page.context().close();
   });
 
-  test(`once signed, Vela introduces herself with her sound-wave badge and her own voice, ${vp.name}`, async ({ browser }) => {
+  test(`signed (decision 162), Vela introduces herself with her sound-wave badge and her own voice, ${vp.name}`, async ({ browser }) => {
     test.setTimeout(150_000);
     const page = await open(browser, vp, new FixtureApi({ resumeAt: "question_1", presentation: {}, clips: true }), true);
     const speech = await liveSpeech(page);
-    await page.route("**/api/v1/booth/phrases*", (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ lang: "tr", phrases: { vela_intro: VELA_INTRO } }) }));
+    // No phrase is stubbed: the booth's own signed line (the api serves the same phrase).
     await page.goto("/");
     await expect(page.locator(".stg")).toBeVisible({ timeout: 30_000 });
     await expect(line(page)).toContainText("Beni ekranda görmezsiniz", { timeout: 90_000 });
@@ -89,7 +90,7 @@ for (const vp of VIEWPORTS) {
     await expect(card(page, "vela")).toContainText("Vela");
     await expect(card(page, "vela").locator(".av .wv i").first()).toBeVisible();
     await expect(card(page, "vela").locator("img, video, svg")).toHaveCount(0);
-    await expect.poll(() => speech.asked.some((b) => b.speaker === "vela" && b.text_tr.startsWith("Ben de Vela.")), { timeout: 15_000 }).toBe(true);
+    await expect.poll(() => speech.asked.some((b) => b.speaker === "vela" && b.text_tr === VELA_INTRO.replace("{name}", "Vela")), { timeout: 15_000 }).toBe(true);
     await expect.poll(() => speech.played.length, { timeout: 15_000 }).toBeGreaterThan(0);
     await shot(page, `intro-vela-${vp.name}`);
     await expectNoAxeViolations(page, `intro, Vela's own line (${vp.name})`);

@@ -53,9 +53,9 @@ export function introduced(text: string, cast: { vida: string; vela: string }): 
 }
 
 /**
- * The opening as it is said: the signed host lines in their order, and Vela's own line (`vela_intro`, a
- * phrase pending the owner's sign-off; empty until then, and then she is not named) right after the line
- * that introduces the colleague, else at the end. Vela says hers herself, live, with her badge.
+ * The opening as it is said: the signed host lines in their order, and Vela's own line (`vela_intro`, signed
+ * by owner decision 162; an empty one names no one) right after the line that introduces the colleague, else at
+ * the end. Vela says hers herself, live, with her badge.
  */
 export function openingLines(
   hostLines: readonly string[],

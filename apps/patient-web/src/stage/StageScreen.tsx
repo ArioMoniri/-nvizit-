@@ -159,7 +159,7 @@ export default function StageScreen({
   // ── the intro: she introduces herself (and her colleague) once per patient, from the settings ──
   const introLines = presentation.host.intro_lines;
   // Owner addendum 2026-12-22 (items 6, 7): who the opening names, and Vela's own line in it (`vela_intro`,
-  // pending the owner's sign-off: empty until signed, and then Vela is not named).
+  // signed, owner decision 162; an empty phrase would leave her unnamed).
   const castNames = useMemo(
     () => ({ vida: presentation.colleague.mode === "off" ? "" : presentation.colleague.name, vela: presentation.vela.name }),
     [presentation.colleague.mode, presentation.colleague.name, presentation.vela.name],

@@ -4,6 +4,8 @@
  * no playable pre-rendered clip is Vela's; the opening names a character only while she is seen.
  */
 import { describe, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { SessionRunner } from "@/booth/BoothApp";
@@ -21,6 +23,20 @@ const sid = booth.session_id ?? "";
 const CAST = { vida: "Vida", vela: "Vela" };
 const INTRO = ["Merhaba, hoş geldiniz! Ben Viva.", "Bu da ekip arkadaşım Vida. Hazırsanız başlayalım mı?"];
 const VELA_LINE = "Ben de {name}. Beni ekranda görmezsiniz, yalnızca sesimi duyarsınız.";
+/** Vela's introduction as owner decision 162 signed it (2026-12-23; en/ar/ru on the AI-draft basis of decision 144). */
+const SIGNED_VELA: Record<(typeof LANGS)[number], string> = {
+  tr: "Ben de {name}. Beni ekranda görmezsiniz, yalnızca sesimi duyarsınız: önceden hazırlanmamış bir soru olduğunda onu ben sorarım.",
+  en: "And I am {name}. You will not see me on the screen, only hear my voice: when a question comes up that was not prepared in advance, I am the one who asks it.",
+  ar: "وأنا {name}. لن تروني على الشاشة، بل ستسمعون صوتي فقط: وإذا طُرح سؤال لم يُعَدّ مسبقًا فأنا من يطرحه عليكم.",
+  ru: "А я — {name}. Вы не увидите меня на экране, только услышите мой голос: если возникнет вопрос, не подготовленный заранее, его задам я.",
+};
+const ROOT = resolve(__dirname, "../../../..");
+const phraseOf = (lang: string, id: string) => {
+  const text = readFileSync(resolve(ROOT, "content/phrases", `ui_phrases_${lang}.yaml`), "utf8");
+  const at = text.indexOf(`- id: ${id}\n`);
+  expect(at).toBeGreaterThan(-1);
+  return JSON.parse(/\n\s+text(?:_tr)?: ("(?:[^"\\]|\\.)*")/.exec(text.slice(at))![1]!) as string;
+};
 
 describe("speaker → badge or avatar", () => {
   it("Viva is her figure, Vida her card (her figure on video), Vela always the sound-wave badge", () => {
@@ -100,8 +116,15 @@ describe("the opening names a character only while she is seen", () => {
     expect(openingLines(["Ben Viva."], VELA_LINE, CAST).map((l) => l.speaker)).toEqual(["viva", "vela"]);
   });
 
-  it("vela_intro is a placeholder key in every language, empty until the owner signs it", () => {
-    for (const lang of LANGS) expect(DICTS[lang].chat.phrases.vela_intro).toBe("");
+  it("vela_intro is signed under owner decision 162 in every language, the same phrase the api serves, and shown", () => {
+    for (const lang of LANGS) {
+      expect(DICTS[lang].chat.phrases.vela_intro).toBe(SIGNED_VELA[lang]);
+      expect(DICTS[lang].chat.phrases.vela_intro).toBe(phraseOf(lang, "vela_intro"));
+      // Said right after the colleague's line, her name filled in, never reworded.
+      const said = openingLines(INTRO, DICTS[lang].chat.phrases.vela_intro, CAST);
+      expect(said.map((l) => l.speaker)).toEqual(["viva", "viva", "vela"]);
+      expect(said[2]!.text).toBe(SIGNED_VELA[lang].replace("{name}", "Vela"));
+    }
   });
 });
 
@@ -172,9 +195,10 @@ describe("the opening on the stage", () => {
     expect(document.querySelector(".stg")).toHaveAttribute("data-col");
   }, 30_000);
 
-  it("once signed, Vela introduces herself, voice only: her sound-wave badge, her name, live speech asked of her voice", async () => {
+  it("signed (owner decision 162), Vela introduces herself, voice only: her sound-wave badge, her name, live speech asked of her voice", async () => {
     window.sessionStorage.clear();
-    const tts = await mockStage(STAGE, { vela_intro: VELA_LINE }, true);
+    // No api phrases: the booth's own signed dictionary line.
+    const tts = await mockStage(STAGE, null, true);
     render(<SessionRunner booth={booth} sessionId={sid} />);
     await line(/Beni ekranda görmezsiniz/);
     const badge = cast("vela")!;
@@ -184,6 +208,6 @@ describe("the opening on the stage", () => {
     expect(badge.querySelector(".wv")).not.toBeNull();
     expect(badge.querySelector("img, video, svg")).toBeNull();
     expect(document.querySelector(".sg-col")).toBeNull();
-    await waitFor(() => expect(tts).toContainEqual(expect.objectContaining({ text_tr: "Ben de Vela. Beni ekranda görmezsiniz, yalnızca sesimi duyarsınız.", speaker: "vela" })));
+    await waitFor(() => expect(tts).toContainEqual(expect.objectContaining({ text_tr: SIGNED_VELA.tr.replace("{name}", "Vela"), speaker: "vela" })));
   }, 30_000);
 });
