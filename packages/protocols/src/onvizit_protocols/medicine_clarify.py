@@ -57,6 +57,7 @@ from .understand import edit_distance, has_kin, reported_speech
 
 __all__ = [
     "BLOOD_THINNER_CLASSES",
+    "MEDCHECK_RULE_PREFIX",
     "allergy_group_clash",
     "APPEARANCE_COLOURS",
     "APPEARANCE_SHAPES",
@@ -76,6 +77,7 @@ __all__ = [
     "clean_history",
     "described_entry",
     "details_tr",
+    "staff_check_entries",
     "eligible",
     "known_answers",
     "load_checks",
@@ -1068,6 +1070,22 @@ class Named:
     key: str
     name: str
     confirmed: bool
+    #: The pack item it was read from (``allergy_list``, ``medicine_list``, a symptom item), for the row's
+    #: ``item_ids``; empty when not known.
+    item: str = ""
+
+
+#: Kit 3e.1 (MED-VERIFY / MED-DIRECTOR ruling A): the prefix of a medicine check's own ``rule_id`` in the
+#: row's ``_onvizit.staff_lines``.
+MEDCHECK_RULE_PREFIX = "medcheck_"
+
+_FOLD = str.maketrans("çğıöşüâîûÇĞİIÖŞÜÂÎÛ", "cgiosuaiuCGIIOSUAIU")
+
+
+def _rule_part(key: str) -> str:
+    """A lexicon key as a part of a rule id: ASCII, lower case, ``[a-z0-9_]`` ("amoksisilin + klavulanik
+    asit" → ``amoksisilin_klavulanik_asit``)."""
+    return re.sub(r"[^a-z0-9]+", "_", key.translate(_FOLD).lower()).strip("_") or "x"
 
 
 def staff_checks(
@@ -1086,10 +1104,34 @@ def staff_checks(
     item ids answered (or told) yes, named by their label. Each line says "doğrulanmadı" when a side
     was only told. Never shown to the patient, never triage, never advice; deterministic, in the order
     given, each line once."""
+    return [
+        e["text_tr"] for e in staff_check_entries(medicines, allergies, conditions, lexicon, checks, symptoms)
+    ]
+
+
+def staff_check_entries(
+    medicines: Iterable[Named],
+    allergies: Iterable[Named],
+    conditions: Iterable[Named],
+    lexicon: Lexicons,
+    checks: Checks,
+    symptoms: Iterable[Named] = (),
+) -> list[dict[str, Any]]:
+    """The lines of :func:`staff_checks`, in the same order and each once (by its text), as the row's
+    ``_onvizit.staff_lines`` entries (kit 3e.1): ``{"rule_id", "item_ids", "text_tr"}``. ``rule_id`` is
+    ``medcheck_<check id>_<side>_<side>`` (the signed check of ``medicine_checks_tr.yaml``, then the
+    allergy, condition or symptom key and, for an allergy or a condition, the medicine's), so each line has
+    its own; ``item_ids`` the items the two sides were read from; ``text_tr`` the signed line exactly as
+    the staff summary shows it. Never a level."""
     cls_of = {ing: lexicon.medicines.class_of(ing) for ing in lexicon.medicines.ingredients}
     cond_name = {c.code: c.display for c in lexicon.conditions.conditions}
     meds = list(medicines)
-    out: list[str] = []
+    out: list[dict[str, Any]] = []
+
+    def add(rule: Sequence[str], items: Iterable[str], text: str) -> None:
+        ids = list(dict.fromkeys(i for i in items if i))
+        rule_id = MEDCHECK_RULE_PREFIX + "_".join(_rule_part(k) for k in rule)
+        out.append({"rule_id": rule_id, "item_ids": ids or ["medicine_list"], "text_tr": text})
 
     def mark(*sides: Named) -> str:
         return "" if all(s.confirmed for s in sides) else f" ({UNCONFIRMED_TR})"
@@ -1104,9 +1146,11 @@ def staff_checks(
                 continue
             for m in meds:
                 if in_group(g, m.key):
-                    out.append(
+                    add(
+                        (g.id, a.key, m.key),
+                        (a.item, m.item),
                         f"{CHECK_PREFIX_TR}: {g.label_tr} alerjisi bildirildi ({a.name}); "
-                        f"kullandığı ilaç aynı grupta: {m.name}{mark(a, m)}"
+                        f"kullandığı ilaç aynı grupta: {m.name}{mark(a, m)}",
                     )
     conds = list(conditions)
     for c in checks.condition_checks:
@@ -1116,7 +1160,11 @@ def staff_checks(
             for m in meds:
                 if cls_of.get(m.key) in c.classes:
                     shown = cond_name.get(cond.key, cond.name)
-                    out.append(f"{CHECK_PREFIX_TR}: {c.text_tr}: {m.name} / {shown}{mark(cond, m)}")
+                    add(
+                        (c.id, cond.key, m.key),
+                        (cond.item, m.item),
+                        f"{CHECK_PREFIX_TR}: {c.text_tr}: {m.name} / {shown}{mark(cond, m)}",
+                    )
     said = list(symptoms)
     for sc in checks.symptom_checks:
         hit = [m for m in meds if cls_of.get(m.key) in sc.classes]
@@ -1125,8 +1173,21 @@ def staff_checks(
         for sym in said:
             if sym.key in sc.items:
                 names = ", ".join(dict.fromkeys(m.name for m in hit))
-                out.append(f"{CHECK_PREFIX_TR}: {sc.text_tr}: {names} / {sym.name}{mark(sym, *hit)}")
-    return list(dict.fromkeys(out))
+                add(
+                    (sc.id, sym.key),
+                    (sym.item or sym.key, *(m.item for m in hit)),
+                    f"{CHECK_PREFIX_TR}: {sc.text_tr}: {names} / {sym.name}{mark(sym, *hit)}",
+                )
+    lines: list[dict[str, Any]] = []
+    for e in out:
+        if any(x["text_tr"] == e["text_tr"] for x in lines):
+            continue
+        # one id per line: the same sides named twice in other words get a number
+        base, n = e["rule_id"], 2
+        while any(x["rule_id"] == e["rule_id"] for x in lines):
+            e["rule_id"], n = f"{base}_{n}", n + 1
+        lines.append(e)
+    return lines
 
 
 #: Pack revision 15 (sign-off item 4): the medicine classes that open the bleeding question

@@ -198,9 +198,14 @@ def _entries(extras: Mapping[str, Any], key: str) -> list[Mapping[str, Any]]:
 
 
 def _doctor_attention(extras: Mapping[str, Any]) -> str:
-    """K3E-STAFFLINES: the pack's signed "Doktor dikkatine" lines (``d_*`` rule ids) the row carries, in
-    the row's order, right after the severity. Never red, never a level. Absent when none."""
-    lines = [x for x in _entries(extras, "staff_lines") if str(x.get("rule_id") or "").startswith("d_")]
+    """K3E-STAFFLINES: the pack's signed "Doktor dikkatine" lines (``d_*`` rule ids) and (kit 3e.1) the
+    signed medicine checks (``medcheck_*``) the row carries, in the row's order, right after the
+    told-denied lines. Never red, never a level. Absent when none."""
+    lines = [
+        x
+        for x in _entries(extras, "staff_lines")
+        if str(x.get("rule_id") or "").startswith(("d_", "medcheck_"))
+    ]
     if not lines:
         return ""
     items = "".join(f'<li data-rule="{_e(x.get("rule_id"))}">{_e(x.get("text_tr"))}</li>' for x in lines)
