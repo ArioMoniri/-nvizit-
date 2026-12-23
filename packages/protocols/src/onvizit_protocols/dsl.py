@@ -245,8 +245,8 @@ class Group(_Strict):
 
 class Page(_Strict):
     """DRAFT (#445, owner decision 210; not signed): a yes/no gate and the number items it opens, shown on one
-    screen. ``text_tr`` is the line over the numbers ("Kaç kız, kaç erkek?"), ``labels_tr`` each number's short
-    label ("Kız", "Erkek"), ``help_tr`` the line under them. The items keep their ids, rules and records: the
+    screen. ``text_tr`` is the line over the numbers ("Kaç kız, kaç erkek?"), ``labels_tr`` each number's
+    short label ("Kız", "Erkek"), ``help_tr`` the line under them. The items keep their ids, rules and records: the
     booth answers the gate, then each number on the same screen; a "Hayır" to the gate leaves the numbers
     unasked, as before."""
 
@@ -437,7 +437,8 @@ class PackSpec(_Strict):
     #: Pack revision 18 (sign-off item 4): :class:`StaffLine` rows. Absent (None) when there is none, so a
     #: pack without them keeps its hash.
     staff_lines: list[StaffLine] | None = None
-    #: DRAFT (#445): :class:`Page` rows. Absent (None) when there is none, so a pack without them keeps its hash.
+    #: DRAFT (#445): :class:`Page` rows. Absent (None) when there is none, so a pack without them keeps its
+    #: hash.
     pages: list[Page] | None = None
 
     @model_validator(mode="after")
