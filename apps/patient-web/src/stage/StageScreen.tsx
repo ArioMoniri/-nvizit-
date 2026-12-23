@@ -400,6 +400,9 @@ export default function StageScreen({
     // on its way for them is never read as the answer to what she asks now. (Nothing heard: the same socket.)
     if ((sttStatus === "listening" || sttStatus === "connecting") && (stt.text.trim() || turn.heard.trim())) sttStop();
     sttReset();
+    // Voice P0: her hearing aside yields to the new lines: a waiting one is dropped, a sounding one stops.
+    pendingHear.current = null;
+    if (aside && speech.speaking === aside.id) hush();
     setAside(null);
     send({ type: "lines", lines, settings });
     const asked = state.question?.item_id;
@@ -776,7 +779,7 @@ export default function StageScreen({
   // One hearing line per screen: the question on screen, else what the screen asks (the story, a list, the end check).
   const screenKey = questionId ?? (chat.ask ? `ask:${chat.ask.kind}` : "none");
   /** A hearing line asked for and not said yet: it waits (briefly) for the floor to be the patient's. */
-  const pendingHear = useRef<{ key: HearingKey; at: number } | null>(null);
+  const pendingHear = useRef<{ key: HearingKey; at: number; screen: string } | null>(null);
   /** A poor verdict: when she will say so, what was heard so poorly is dropped at once (never sent, never held). */
   const askHear = useRef<(key: HearingKey) => void>(() => undefined);
   const hear = useRef<() => void>(() => undefined);
@@ -791,15 +794,20 @@ export default function StageScreen({
       lastAside.current = { item: screenKey, at: now };
       sttReset();
       send({ type: "drop" });
-      pendingHear.current = { key, at: now };
+      pendingHear.current = { key, at: now, screen: screenKey };
     };
     hear.current = () => {
       const want = pendingHear.current;
       if (!want) return;
-      if (performance.now() - want.at > HEARING_WAIT_MS || !prompts || !micLive || kb) {
+      // Voice P0: a line asked for on another screen (the answer went, the next question came) is dropped: her
+      // hearing line never takes the place of the next question's own clip.
+      if (performance.now() - want.at > HEARING_WAIT_MS || !prompts || !micLive || kb || want.screen !== screenKey) {
         pendingHear.current = null;
         return;
       }
+      // Never ahead of a line of the script: only once every scripted line is said and nothing of hers sounds.
+      // (An empty script is one not planned yet: her opening and the question are still to come.)
+      if (turn.steps.length === 0 || turn.at < turn.steps.length || sayingSomething) return;
       // She is still saying her line, or the question is not on screen yet: the next render.
       if (!chat.ask || turn.waiting || (phase !== "listening" && phase !== "hearing")) return;
       pendingHear.current = null;

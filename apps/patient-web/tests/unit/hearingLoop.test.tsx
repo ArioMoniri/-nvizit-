@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, render, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { SessionRunner, podContext } from "@/booth/BoothApp";
 import { tr } from "@/i18n/tr";
 import { Presentation } from "@/lib/presentation";
@@ -60,12 +60,14 @@ async function stateFixture(name: string) {
   return structuredClone((await import(`../fixtures/states/${name}.json`)).default) as Record<string, unknown>;
 }
 
-/** Her voice: a line sounds for `lineMs` after play(), then ends. */
+/** Her voice: a line sounds for `lineMs` after play(), then ends. Each source played, in order. */
 let lineMs = 300;
-async function open(state = "question_1") {
+const played: string[] = [];
+async function open(state = "question_1", next?: Record<string, unknown>) {
   window.sessionStorage.setItem(`onvizit.stage.intro.${SID}`, "1");
   const base = { ...(await stateFixture(state)), consents: ["health_data_processing", "voice_recording"], mode: "voice" };
   const tts: string[] = [];
+  let current: Record<string, unknown> = base;
   const counted: string[] = [];
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
     const url = String(input);
@@ -80,7 +82,8 @@ async function open(state = "question_1") {
       return json({ counted: true }, 202);
     }
     if (url.includes("/booth/phrases")) return json({ error: { code: "not_found", message_tr: "Yok", retryable: false } }, 404);
-    return json(base);
+    if (next && (init?.method ?? "GET") === "POST" && /\/answers$/.test(url)) current = next;
+    return json(current);
   });
   render(<SessionRunner booth={podContext(Presentation.parse(STAGE), SID)} sessionId={SID} />);
   await waitFor(() => expect(document.querySelector(".stg")).not.toBeNull(), { timeout: 9000 });
@@ -88,14 +91,19 @@ async function open(state = "question_1") {
 }
 
 /** Lets her finish whatever she is saying and the floor settle. */
-const settle = (ms = 4000) => act(() => vi.advanceTimersByTimeAsync(ms));
+async function settle(ms = 4000) {
+  // In steps, so the stage renders and its effects run between them (as the page does).
+  for (let t = 0; t < ms; t += 250) await act(() => vi.advanceTimersByTimeAsync(250));
+}
 
 beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "performance", "Date", "requestAnimationFrame", "cancelAnimationFrame"] });
   resetVoiceUnlockForTests();
   resetHearingCount();
   lineMs = 300;
+  played.length = 0;
   vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(function (this: HTMLMediaElement) {
+    if (!this.src.startsWith("blob:")) played.push(this.src.split("/").pop() ?? "");
     queueMicrotask(() => this.dispatchEvent(new Event("playing")));
     window.setTimeout(() => this.dispatchEvent(new Event("ended")), lineMs);
     return Promise.resolve();
@@ -113,7 +121,8 @@ afterEach(() => {
 describe("voice P0: her hearing line never loops", () => {
   it("a far verdict after every utterance on one question: said once, never again on that screen", async () => {
     const { said, counted } = await open();
-    await settle();
+    // Her opening and the question are said first.
+    await settle(12_000);
     act(() => mic.level(0.2));
     for (let i = 0; i < 6; i++) {
       act(() => mic.verdict({ quality: "poor", distance: "far" }));
@@ -139,7 +148,7 @@ describe("voice P0: her hearing line never loops", () => {
 
   it("on a screen with no question (the story), a far reading after each of her lines: said once, not every 15 s", async () => {
     const { said } = await open("narrative");
-    await settle();
+    await settle(12_000);
     act(() => mic.level(0.2));
     // The pod: her own voice comes back from the speaker after each line and reads as far, for a minute.
     for (let i = 0; i < 8; i++) {
@@ -148,6 +157,26 @@ describe("voice P0: her hearing line never loops", () => {
     }
     expect(said()).toBe(1);
   }, 90_000);
+
+  it("a verdict with no final before the patient answers: the next question plays its own clip, never her hearing line in its place", async () => {
+    const q2 = { ...(await stateFixture("question_2")), consents: ["health_data_processing", "voice_recording"], mode: "voice" };
+    (q2.question as Record<string, unknown>).clip_url = "/api/v1/clips/" + "2".repeat(64) + ".mp3";
+    const { tts } = await open("question_1", q2);
+    act(() => mic.level(0.2));
+    // The pod: the speech service's verdict on what was heard, and no final with it, while her opening and
+    // question are still to be said: it never goes ahead of them.
+    act(() => mic.verdict({ quality: "poor", distance: "far" }));
+    await settle(12_000);
+    expect(tts.indexOf(FAR)).toBe(-1);
+    // The patient answers by tap at once: the next question comes.
+    fireEvent.click(await screen.findByRole("button", { name: /^Hayır$/ }, { timeout: 9000 }));
+    await settle(8000);
+    expect(played).toContain("2".repeat(64) + ".mp3");
+    const q2At = played.indexOf("2".repeat(64) + ".mp3");
+    // Her hearing line was never said ahead of (or instead of) the next question's clip.
+    expect(tts.slice(0, q2At)).not.toContain(FAR);
+    expect(tts.filter((t) => t === FAR)).toEqual([]);
+  }, 60_000);
 
   it("never when the microphone's level was never measured", async () => {
     const { said } = await open();
