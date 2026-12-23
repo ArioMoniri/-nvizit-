@@ -926,11 +926,13 @@
 .sg-turnpad .sg-note[data-arrived] {
   opacity: 1;
 }
+/* written clear of her fingers, which hold both sides of the page about halfway down (measured on the
+   still: the left hand reaches 12% into the page, the right one 11%; physical sides, the same in Arabic) */
 .sg-turnpad .sg-note[data-full] .sg-note__page {
   top: 5%;
   bottom: 4%;
-  left: 7%;
-  right: 7%;
+  left: 13%;
+  right: 12%;
   font-size: clamp(16px, 4.4cqi, 28px);
 }
 @media (prefers-reduced-motion: reduce) {
