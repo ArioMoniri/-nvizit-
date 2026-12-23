@@ -8325,7 +8325,16 @@ def _not_known_said(item: ItemTerms, text: str, got: Understanding) -> Understan
     unknown = {k for a, b, _ in spans for k in range(a, b)}
     values = [u.value for u in got.candidates]
     if item.kind == "yes_no":
-        rest = [w for k, w in enumerate(toks) if k not in unknown]  # "bilmiyorum" is no negated verb here
+        # "bilmiyorum" is no negated verb here, nor "hiç" ("hiç bilmiyorum") or a negative hedge a no word
+        rest = [
+            w
+            for k, w in enumerate(toks)
+            if k not in unknown
+            and not w.startswith("bilm")  # every "bilmiyorum" of the reply
+            and w not in ("hic", "hicbir")
+            and w not in _NEG_HEDGES
+            and w not in _FILLERS
+        ]
         if values != ["no"] or _negations(rest, item.labels) or any(w in _NO_WORDS for w in rest):
             return got
     else:
@@ -8401,6 +8410,8 @@ def _death_wish(item: ItemTerms, text: str, got: Understanding) -> Understanding
 
 
 _NOT_LOOKED = frozenset("bakmadim bakmadik bakmadi bakmamistim".split())
+#: "hatırlayamadım", "hatırlamıyorum", "hatırlayamıyorum": cannot recall, an unknown (T1 verification).
+_CANNOT_RECALL = re.compile(r"^hatirla(?:ya)?m(?:[ai]d[iu]\w*|[iu]yo\w*|[ae]z\w*)$")
 
 
 def _not_noticed_red_flag(item: ItemTerms, text: str, got: Understanding) -> Understanding:
@@ -8415,6 +8426,6 @@ def _not_noticed_red_flag(item: ItemTerms, text: str, got: Understanding) -> Und
     toks = [t for t in tokens(text) if t not in (",", ".", ";", "!", "?")]
     if any(w in _NO_WORDS for w in toks):
         return got
-    if not (_not_noticed(toks) or any(w in _NOT_LOOKED for w in toks)):
+    if not (_not_noticed(toks) or any(w in _NOT_LOOKED or _CANNOT_RECALL.match(w) for w in toks)):
         return got
     return Understanding(candidates=(Understood("unknown", text.strip(), "needs_check"),))
