@@ -21,8 +21,10 @@ from onvizit_obs import onnet
 from onvizit_protocols import voices
 
 API, INFERENCE, GATEWAY, BOOTH = "api", "inference", "gateway", "booth"
+#: The scheduled database backup of the installer tool (``onvizitctl``); it reads its keys at each round.
+BACKUP = "backup"
 #: The process that reads a key and acts on it.
-PROCESSES = (API, INFERENCE, GATEWAY, BOOTH)
+PROCESSES = (API, INFERENCE, GATEWAY, BOOTH, BACKUP)
 LIVE = "live"
 GATEWAY_RESTART = "gateway restart"
 API_RESTART = "api restart, automatic rollback"
@@ -111,6 +113,9 @@ _HEADER = "^[A-Za-z0-9-]{1,64}$"
 _MIME = "^(|[a-z]+/[A-Za-z0-9.+-]+)$"
 _PATH = "^(|[A-Za-z0-9_]+(\\[\\])?(\\.[A-Za-z0-9_]+(\\[\\])?)*)$"
 _FOLDER = "^(|/[^\\r\\n\\x00]*)$"
+#: A folder on this server: absolute, one line; never a URL (``smb://``, ``//host/share``), never a user name
+#: or password (``@``), never a step up (``..``).
+_SERVER_FOLDER = "^(|/(?!/)(?!.*(?:://|@))(?!(?:.*/)?\\.\\.(?:/|$))[^\\r\\n\\x00\\\\]*)$"
 _TEMPLATE: dict[str, Any] = {
     "type": "object",
     "additionalProperties": {"type": ["string", "number", "boolean"], "maxLength": 256},
@@ -1584,6 +1589,18 @@ _SPECS = (
         {"enum": ["off", "subtle", "full"], "default": "subtle"},
     ),
     *_RB67,
+    # Owner decision 186: the dumps stay on this server's database volume unless an administrator names a
+    # folder on another disk or a mounted share here. The backup job reads it at each round (no restart).
+    _spec(
+        "backup.copy_to",
+        "string",
+        "absolute folder on this server (another disk or a mounted share), existing, ≤ 512 chars, "
+        "never a URL or a user name; empty = no copy off this server",
+        "Settings › Backups",
+        "live",
+        BACKUP,
+        {"type": "string", "maxLength": 512, "pattern": _SERVER_FOLDER, "default": ""},
+    ),
 )
 REGISTRY: dict[str, Spec] = {s.key: s for s in _SPECS}
 #: Endpoint addresses: typed in the panel, kept on the pod's own network, audited by host only.
@@ -1598,6 +1615,10 @@ URL_KEYS = frozenset(
         "research.deid_url",
     }
 )
+#: Keys only the on-prem profile has: a folder of the server the pod runs on (decision 186).
+ONPREM_ONLY_KEYS = frozenset({"backup.copy_to"})
+#: Keys naming a folder of this server, checked on the disk when they are set (:func:`check_server_folder`).
+SERVER_FOLDER_KEYS = frozenset({"backup.copy_to"})
 #: Keys a restart applies. They are mirrored into the bootstrap file, so the table alone cannot change them.
 RESTART_KEYS = frozenset(k for k, s in REGISTRY.items() if s.takes_effect != LIVE)
 #: What the booth screen may read (no address, no limit, nothing about the model).
@@ -1687,6 +1708,30 @@ def host_of(url: str) -> str:
 
 def audit_value(key: str, value: Any) -> Any:
     return host_of(value) if key in URL_KEYS and isinstance(value, str) else value
+
+
+def check_server_folder(key: str, value: Any, *, backups_dir: str = "") -> None:
+    """A folder key being set: the folder must exist on this server now (a mounted share is a folder; an
+    unmounted mount point is refused rather than filled on the system disk) and must not be the backups
+    folder itself or under it. Empty (no copy) passes. Raises :class:`SettingRefused` (``out_of_bounds``).
+    Only on a change: a stored value read back is not checked again (the backup job reports a copy it
+    could not make)."""
+    if key not in SERVER_FOLDER_KEYS or value == "":
+        return
+    import os
+
+    if not isinstance(value, str) or not os.path.isabs(value) or any(ord(c) < 32 for c in value):
+        raise SettingRefused("out_of_bounds", key)
+    try:
+        real = os.path.realpath(value)
+        if not os.path.isdir(real) or real == "/":
+            raise SettingRefused("out_of_bounds", key)
+        if backups_dir:
+            own = os.path.realpath(backups_dir)
+            if real == own or real.startswith(own.rstrip("/") + "/") or own.startswith(real + "/"):
+                raise SettingRefused("out_of_bounds", key)
+    except (OSError, ValueError):
+        raise SettingRefused("out_of_bounds", key) from None
 
 
 # --- rules that span keys -----------------------------------------------------------------------------
