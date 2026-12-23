@@ -341,6 +341,18 @@ class Pod:
             tc,
         )
 
+    async def set_setting(self, key: str, value: Any) -> None:
+        """A runtime setting as the admin panel stores it, read by the api at once (no 15 s cache)."""
+        await self.execute(
+            "INSERT INTO runtime_settings (key, value, version, updated_at, updated_by)"
+            " VALUES ($1, $2::jsonb, 1, now(), 'test')"
+            " ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, version = runtime_settings.version + 1",
+            key,
+            json.dumps(value),
+        )
+        if self.services.live is not None:
+            self.services.live._values = None  # noqa: SLF001 - the next read sees the new value
+
     async def enable_icd(self) -> None:
         await self.execute(
             "INSERT INTO runtime_settings (key, value, version, updated_at, updated_by)"

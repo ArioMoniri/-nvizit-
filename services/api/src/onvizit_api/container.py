@@ -63,7 +63,7 @@ class Services:
     # Sim review r31 F1: the model's reading of a reply's words, run after the answer is stored.
     reply_extractions: ReplyExtractions = field(default_factory=ReplyExtractions)
     # Booth latency: lane calls made ahead of the patient's answer (prefetch.py), and story turns the model
-    # reads while the booth goes on (``ONVIZIT_NARRATIVE_EXTRACTION=streamed``).
+    # reads while the booth goes on (``model.story_reading`` = ``background``, or after a wait cut).
     prefetch: LanePrefetch = field(default_factory=LanePrefetch)
     streamed_turns: StreamedTurns = field(default_factory=StreamedTurns)
     # Write-only provider API keys in OpenBao KV; None without an OpenBao backend (panel shows 503).

@@ -10,8 +10,11 @@ draft and a judge each (two calls).
 - Prefetch (``prefetch.py``): the planner is asked ahead for "that's all" at the end of the story; the note
   and the story for the end check's "all correct". The answer takes a prefetched call only when its own call
   is exactly that call; another answer cancels it; a red flag is never skipped and nothing asked changes.
-- Streamed story turns (``ONVIZIT_NARRATIVE_EXTRACTION=streamed``): words that name no red flag do not wait
-  for the model; words that name one still do.
+- How the story is read (owner decision 159): by default every story turn waits for the model's reading,
+  at most the extraction lane's deadline; past it the booth goes on with the rules' reading and the model
+  reads the turn in the background, a red flag it finds asked at once. With the admin setting
+  ``model.story_reading`` = ``background``, words that name no red flag do not wait for the model; words that
+  name one still do.
 - ``test_latency_table_before_and_after`` (``ONVIZIT_LATENCY_SIM=1``, or ``scripts/ops/latency_sim.py
   --local``): whole visits driven as ``onvizitctl latency-sim`` drives the pod, before (prefetch off, every
   story turn waits) and after; prints the two tables.
@@ -194,7 +197,7 @@ async def _narrative(pod: Any, sid: str, text: str, done: bool = False) -> httpx
 
 
 async def test_server_timing_names_what_the_answer_waited_for(pod_factory) -> None:
-    pod, ids = _pod(pod_factory, 5101, ("dahiliye",), narrative_extraction="wait", prefetch="off")
+    pod, ids = _pod(pod_factory, 5101, ("dahiliye",), prefetch="off")
     pod.inference.call_s = 0.3
     sid, _ = await pod.begin(ids["dahiliye"]["tc"])
     r = await _narrative(pod, sid, "Birkaç gündür halsizim, iştahım yok.")
@@ -228,7 +231,7 @@ def test_the_report_percentiles_and_causes() -> None:
 
 async def _story_told(pod_factory: Any, seed: int, **settings: Any) -> tuple[Any, str]:
     """A dahiliye visit whose first story turn the model read before the booth went on."""
-    pod, ids = _pod(pod_factory, seed, ("dahiliye",), narrative_extraction="wait", **settings)
+    pod, ids = _pod(pod_factory, seed, ("dahiliye",), **settings)
     pod.inference.call_s = 0.2
     pod.inference.plan_items = ["smoking"]
     sid, _ = await pod.begin(ids["dahiliye"]["tc"])
@@ -256,7 +259,7 @@ async def test_a_call_made_ahead_for_another_answer_is_cancelled(pod_factory) ->
     """On the last question the note and the story are asked ahead for "no" (its future then passes the end
     check with "all correct"). The patient answers "yes", which opens more questions: those calls are
     cancelled, and the visit goes on exactly as it would have."""
-    pod, ids = _pod(pod_factory, 5103, ("dahiliye",), narrative_extraction="wait")
+    pod, ids = _pod(pod_factory, 5103, ("dahiliye",))
     pod.inference.call_s = 0.0
     sid, _ = await pod.begin(ids["dahiliye"]["tc"])
     state = (await _narrative(pod, sid, "Üç gündür başım ağrıyor.", done=True)).json()
@@ -298,7 +301,7 @@ async def test_prefetch_never_skips_a_red_flag_and_changes_nothing_asked(pod_fac
     the same order, the same red flag latched, the same row."""
     runs = []
     for seed, prefetch in ((5104, "on"), (5114, "off")):
-        pod, ids = _pod(pod_factory, seed, ("dahiliye",), narrative_extraction="wait", prefetch=prefetch)
+        pod, ids = _pod(pod_factory, seed, ("dahiliye",), prefetch=prefetch)
         pod.inference.call_s = 0.0
         sid, state = await pod.begin(ids["dahiliye"]["tc"])
         state = (await _narrative(pod, sid, "Birkaç gündür halsizim, iştahım yok.", done=True)).json()
@@ -349,7 +352,7 @@ async def test_prefetch_never_skips_a_red_flag_and_changes_nothing_asked(pod_fac
 
 async def test_the_end_check_takes_the_note_and_story_made_ahead(pod_factory) -> None:
     # The write waits for the texts here (``wait``), so the request shows what it took.
-    pod, ids = _pod(pod_factory, 5105, ("dahiliye",), narrative_extraction="wait", previsit_texts="wait")
+    pod, ids = _pod(pod_factory, 5105, ("dahiliye",), previsit_texts="wait")
     pod.inference.call_s = 0.2
     sid, _ = await pod.begin(ids["dahiliye"]["tc"])
     state = (await _narrative(pod, sid, "Üç gündür başım ağrıyor.", done=True)).json()
@@ -375,11 +378,148 @@ async def test_the_end_check_takes_the_note_and_story_made_ahead(pod_factory) ->
     assert "prefetch-story" in timing and "lane-story" not in timing
 
 
-# ── streamed story turns ─────────────────────────────────────────────────────────────────────────────
+# ── how the story is read ────────────────────────────────────────────────────────────────────────────
+
+
+async def test_by_default_every_story_turn_waits_for_the_models_reading(pod_factory) -> None:
+    """Owner decision 159: the booth waits for the model's reading of the story before it goes on, so a red
+    flag only the model reads is asked before any other question. No setting needed: it is the default."""
+    pod, ids = _pod(pod_factory, 5111, ("dahiliye",))
+    assert await BoothService(pod.services).story_reading() == "wait"
+    pod.inference.call_s = 1.0
+    sid, _ = await pod.begin(ids["dahiliye"]["tc"])
+    started = time.perf_counter()
+    r = await _narrative(pod, sid, "Birkaç gündür halsizim, iştahım yok.")
+    assert r.status_code == 200 and time.perf_counter() - started >= 1.0, "the turn waited for the model"
+    assert pod.services.streamed_turns.pending(uuid.UUID(sid)) == []
+    rows = await pod.fetch(
+        "SELECT payload FROM events WHERE session_id = $1 AND type = 'facts_extracted' ORDER BY seq",
+        uuid.UUID(sid),
+    )
+    payloads = [p if isinstance(p, dict) else json.loads(p) for p in (r["payload"] for r in rows)]
+    assert len(payloads) == 1 and payloads[0]["skipped"] is None and payloads[0]["run_id"]
+
+
+async def test_the_background_reading_is_an_admin_setting_and_never_the_default(pod_factory) -> None:
+    from onvizit_api import settings_registry as reg
+
+    spec = reg.REGISTRY["model.story_reading"]
+    assert spec.default == "wait" and spec.schema["enum"] == ["wait", "background"]
+    assert spec.applied_by == reg.API and spec.takes_effect == reg.LIVE and spec.page == "Settings › Model"
+    with pytest.raises(reg.SettingRefused):
+        reg.validate("model.story_reading", "streamed")
+    pod, _ = _pod(pod_factory, 5112, ("dahiliye",))
+    booth = BoothService(pod.services)
+    await pod.set_setting("model.story_reading", "background")
+    assert await booth.story_reading() == "background"
+    await pod.set_setting("model.story_reading", "wait")
+    assert await booth.story_reading() == "wait"
+
+    async def unreadable() -> dict[str, Any]:
+        raise RuntimeError("settings table down")
+
+    pod.services.live.get = unreadable  # type: ignore[method-assign]
+    assert await booth.story_reading() == "wait", "settings that cannot be read: the safe default"
+
+
+@dataclass
+class DeadlineModel(VllmStyleModel):
+    """The first reading of a story turn takes longer than the extraction lane's deadline; the next ones
+    answer in ``late_s`` with ``late_facts``."""
+
+    first_s: float = 30.0
+    late_s: float = 0.5
+    late_facts: list[dict[str, Any]] = field(default_factory=list)
+    extracts: int = 0
+
+    async def handle(self, request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/internal/extract":
+            self.extracts += 1
+            if self.extracts == 1:
+                await asyncio.sleep(self.first_s)
+            else:
+                self.extract_facts = list(self.late_facts)
+                await asyncio.sleep(self.late_s)
+        return await super().handle(request)
+
+
+async def test_a_reading_past_the_deadline_goes_on_and_a_late_red_flag_is_asked_at_once(
+    pod_factory, caplog
+) -> None:
+    """Owner decision 159, the bound: the turn waits for the model's reading at most the extraction lane's
+    deadline (``model.timeout_ms.extraction`` + 3 s; 1 s + 3 s here). Past it the booth goes on with the
+    rules' reading, ``narrative_wait_cut`` says so (codes only, never the patient's words) and the model
+    reads the turn again in the background; no later answer waits for it. The red flag that reading finds is
+    the next question, before any other; once the patient confirms it the row is red (the pod: no staff
+    alert, no RED screen, owner decision)."""
+    import logging
+
+    words = "Dünden beri halsizim, nefesim bir tuhaf, oturduğum yerde bile zorlanıyorum."
+    model = DeadlineModel(call_s=0.0)
+    model.late_facts = [
+        {
+            "item_id": "breathless_at_rest",
+            "value": "yes",
+            "value_tr": "Evet",
+            "label_tr": "Dinlenirken ağır nefes darlığı",
+            "spans": [{"start": 0, "end": len(words) - 1}],
+        }
+    ]
+    gen = IdentityGenerator(seed=5113)
+    one = case(gen, "dahiliye", age=45, sex="F")
+    pod = pod_factory(one, inference=model, lane_timeout_ms=1000)
+    pod.client._transport.drain_replies = False  # type: ignore[attr-defined] - the pod's own pace
+    await pod.set_setting("model.timeout_ms.extraction", 1000)
+    sid, _ = await pod.begin(one.person.tc)
+    started = time.perf_counter()
+    with caplog.at_level(logging.INFO):
+        r = await _narrative(pod, sid, words, done=True)
+    took = time.perf_counter() - started
+    assert r.status_code == 200, r.text
+    assert 4.0 <= took < 10.0, f"the wait ends at the deadline, {took:.1f} s"
+    state = r.json()
+    assert state["screen"] == "question", "the booth goes on with the rules' reading"
+    cut = [m.getMessage() for m in caplog.records if m.getMessage().startswith("narrative_wait_cut")]
+    assert cut and "mode=wait late_read=background" in cut[0]
+    assert all(w not in "\n".join(m.getMessage() for m in caplog.records) for w in ("garip", "tarafım"))
+    jobs = pod.services.streamed_turns.pending(uuid.UUID(sid))
+    assert len(jobs) == 1, "the model reads the turn again in the background"
+    await pod.services.streamed_turns.drain()
+    rows = await pod.fetch(
+        "SELECT payload FROM events WHERE session_id = $1 AND type = 'facts_extracted' ORDER BY seq",
+        uuid.UUID(sid),
+    )
+    payloads = [p if isinstance(p, dict) else json.loads(p) for p in (r["payload"] for r in rows)]
+    assert payloads[0]["skipped"] == "lane_unavailable" and payloads[0]["run_id"]
+    assert "breathless_at_rest" not in {f["item_id"] for f in payloads[0]["facts"]}, "only the model reads it"
+    late = [p for p in payloads if p.get("origin") == "late"]
+    assert len(late) == 1 and [f["item_id"] for f in late[0]["facts"]] == ["breathless_at_rest"]
+    # The next answer brings the red flag the late reading found, before any other question.
+    first = state["question"]
+    if first["item_id"] != "breathless_at_rest":
+        body = {**acceptance.answer_for(first, False), "client_ts": "a1"}
+        state = (await pod.client.post(f"/api/v1/sessions/{sid}/answers", json=body)).json()
+    assert state["screen"] == "question" and state["question"]["item_id"] == "breathless_at_rest", state
+    assert model.extracts == 2, "no later answer read the turn again"
+    body = {
+        "item_id": "breathless_at_rest",
+        "mode": "typed",
+        "skipped": False,
+        "value": "yes",
+        "client_ts": "a2",
+    }
+    r = await pod.client.post(f"/api/v1/sessions/{sid}/answers", json=body)
+    assert r.status_code == 200, r.text
+    rows = await pod.fetch("SELECT red FROM previsit_record WHERE tc = $1", one.person.tc)
+    assert [x["red"] for x in rows] == [True], "confirmed, the late red flag makes the row red"
+
+
+# ── model.story_reading = background ─────────────────────────────────────────────────────────────────
 
 
 async def test_a_story_turn_without_a_red_flag_does_not_wait_for_the_model(pod_factory) -> None:
     pod, ids = _pod(pod_factory, 5106, ("dahiliye",))
+    await pod.set_setting("model.story_reading", "background")
     pod.inference.call_s = 2.0
     sid, _ = await pod.begin(ids["dahiliye"]["tc"])
     started = time.perf_counter()
@@ -401,6 +541,7 @@ async def test_a_story_turn_without_a_red_flag_does_not_wait_for_the_model(pod_f
 
 async def test_a_story_turn_naming_a_red_flag_still_waits_for_the_model(pod_factory) -> None:
     pod, ids = _pod(pod_factory, 5107, ("dahiliye",))
+    await pod.set_setting("model.story_reading", "background")
     pod.inference.call_s = 1.0
     sid, _ = await pod.begin(ids["dahiliye"]["tc"])
     started = time.perf_counter()
@@ -413,6 +554,7 @@ async def test_the_answer_that_ends_the_questions_applies_a_reading_still_runnin
     """The model is slower than the rest of the questions: the answer that ends them waits for the story
     turn's reading still running, and its told fact is in the end check."""
     pod, ids = _pod(pod_factory, 5108, ("dahiliye",), prefetch="off", narrative_wait_s=60.0)
+    await pod.set_setting("model.story_reading", "background")
     words = "Birkaç gündür halsizim, iştahım yok, bir de sigara içiyorum."
     pod.inference.extract_facts = [
         {
@@ -452,6 +594,7 @@ async def test_a_long_story_naming_a_red_flag_never_leaves_the_booth_without_an_
     ``ONVIZIT_NARRATIVE_WAIT_S``; it then goes on with the rules' reading, the red flag asked first, and the
     model's reading lands as the turn's late read when it comes."""
     pod, ids = _pod(pod_factory, 5109, ("dahiliye",), narrative_wait_s=2.0)
+    await pod.set_setting("model.story_reading", "background")
     pod.inference.call_s, pod.inference.path_s = 0.0, {"/internal/extract": 30.0}
     sid, _ = await pod.begin(ids["dahiliye"]["tc"])
     words = (
@@ -475,7 +618,7 @@ async def test_the_end_texts_are_made_in_the_background(pod_factory) -> None:
     (``ONVIZIT_PREVISIT_TEXTS=background``): the end check answers at once, the closing screens go on, the
     story's read-back says ``story_not_ready`` (the booth's preparing view) until they are in, and the row
     is then written with them."""
-    pod, ids = _pod(pod_factory, 5110, ("dahiliye",), narrative_extraction="wait", prefetch="off")
+    pod, ids = _pod(pod_factory, 5110, ("dahiliye",), prefetch="off")
     pod.inference.call_s, pod.inference.path_s = 0.0, {"/internal/note": 1.5, "/internal/story": 1.5}
     tc = ids["dahiliye"]["tc"]
     sid, _ = await pod.begin(tc)
@@ -518,7 +661,7 @@ async def test_latency_table_before_and_after(pod_factory, capsys) -> None:
     reports = {}
     modes = os.environ.get("ONVIZIT_LATENCY_MODES", "before,after").split(",")
     for name, settings in (
-        ("before", {"prefetch": "off", "narrative_extraction": "wait", "previsit_texts": "wait"}),
+        ("before", {"prefetch": "off", "previsit_texts": "wait"}),
         ("after", {}),
     ):
         if name not in modes:

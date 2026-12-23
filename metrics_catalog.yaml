@@ -273,7 +273,7 @@ metrics:
     emitted_by: [api]
   - name: onvizit_api_narrative_extraction_total
     type: counter
-    help: Story turn readings by how the booth waited for the model (wait = before the booth went on; streamed = the rules' reading at once and the model's applied when it answers; red_flag = the rules see a red flag in the words, so the booth waited; wait_cut = that wait or the one at the end of the questions reached ONVIZIT_NARRATIVE_WAIT_S) and how a streamed one ended (applied, taken = applied by a request, failed, stale, plan_stale = the planner's answer came for a log that had moved on).
+    help: Story turn readings by how the booth waited for the model (wait = before the booth went on; streamed = the rules' reading at once and the model's applied when it answers; red_flag = the rules see a red flag in the words, so the booth waited; wait_cut = that wait or the one at the end of the questions reached ONVIZIT_NARRATIVE_WAIT_S, or in the default wait mode the extraction deadline passed and the model reads the turn again in the background) and how a streamed one ended (applied, taken = applied by a request, failed, stale, plan_stale = the planner's answer came for a log that had moved on).
     labels: [mode]
     emitted_by: [api]
   - name: onvizit_api_inference_calls_total

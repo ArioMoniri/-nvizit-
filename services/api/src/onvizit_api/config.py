@@ -88,13 +88,14 @@ class Settings(BaseSettings):
     # exactly the same (prefetch.py); ``off`` = every call is made when the answer comes (as before).
     prefetch: Literal["on", "off"] = "on"
     prefetch_max_inflight: int = Field(default=4, ge=1, le=64)
-    # Booth latency (ONVIZIT_NARRATIVE_EXTRACTION): ``streamed`` = a story turn whose words name no red flag
-    # of the department is stored with the rules' reading at once and read by the model while the booth goes
-    # on; its facts join the end check when the model answers (P2). Words that name a red flag still wait.
-    # ``wait`` = every turn waits for the model's reading (the earlier behaviour).
-    narrative_extraction: Literal["streamed", "wait"] = "streamed"
-    # The longest a request waits for a streamed story turn's reading (words the rules see a red flag in;
-    # the end of the questions) before the booth goes on with the rules' reading (ONVIZIT_NARRATIVE_WAIT_S).
+    # How the story is read (owner decision 159, 2026-12-23): every story turn waits for the model's reading
+    # before the booth goes on, so a red flag only the model reads in the story is asked before any other
+    # question; the wait ends at the extraction lane's deadline (``model.timeout_ms.extraction`` + 3 s), then
+    # the booth goes on with the rules' reading and the model reads the turn in the background. The other
+    # mode (a turn the rules see no red flag in is read while the booth goes on) is the admin setting
+    # ``model.story_reading`` = ``background``, never the default; there is no environment switch for it.
+    # The longest a request waits for a background reading (words the rules see a red flag in; the end of
+    # the questions) before the booth goes on with the rules' reading (ONVIZIT_NARRATIVE_WAIT_S).
     narrative_wait_s: float = Field(default=8.0, ge=0.0, le=60.0)
     # Booth latency (ONVIZIT_SERVER_TIMING): the ``Server-Timing`` header on booth routes (durations by cause,
     # step_timing.py), read by ``onvizitctl latency-sim``.

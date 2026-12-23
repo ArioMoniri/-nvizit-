@@ -126,8 +126,9 @@ class ReplyExtractions:
 
 
 class StreamedTurns(ReplyExtractions):
-    """Booth latency (``ONVIZIT_NARRATIVE_EXTRACTION=streamed``): story turns whose words name no red flag,
-    stored with the rules' reading at once and read by the model while the booth goes on. A job here is a
+    """Story turns stored with the rules' reading and read by the model while the booth goes on: with
+    ``model.story_reading`` = ``background`` those whose words name no red flag, and in the default ``wait``
+    a turn whose reading did not come by the extraction deadline (owner decision 159). A job here is a
     :class:`ReplyJob` with no answered item (``answered`` is empty, ``mode`` is the turn's source, ``seq`` the
     turn's rules reading); it is applied as the R6-M1 late read of that turn, by whichever comes first: the
     model's answer, or the request that ends the questions."""

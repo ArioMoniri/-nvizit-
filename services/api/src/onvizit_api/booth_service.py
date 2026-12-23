@@ -2715,8 +2715,9 @@ class BoothService:
             # still warms: the rules read the turn at once and the model reads it once the GPU is
             # ready (reextract_story), instead of a lane call that cannot answer yet.
             model = not await self._warming_after_wait(db, loaded)
-            # Booth latency (``ONVIZIT_NARRATIVE_EXTRACTION=streamed``): the rules read the turn at once;
-            # when they see no red flag in it the model reads it while the booth goes on, else at once.
+            # Owner decision 159: the turn waits for the model's reading (``model.story_reading`` = ``wait``,
+            # the default). With ``background`` the rules read the turn at once and, when they see no red flag
+            # in it, the model reads it while the booth goes on.
             streamed = model and await self._streams_turn(db, loaded)
             owed = STREAMED if streamed else AI_WARMING
             red = await self._extract_turn(
@@ -2757,6 +2758,8 @@ class BoothService:
                 )
             elif model:
                 NARRATIVE_EXTRACTION.labels(mode="wait").inc()
+                if self._reading_failed(loaded, ref):
+                    await self._wait_cut(db, loaded, text, ref, source)
         if done and get(loaded.state, "screen") == "narrative":
             # While the AI wait is open the engine holds the narrative until the queued turns are in.
             await self.append(db, loaded, "narrative_finished", {"reason": "patient_done"})
@@ -3098,17 +3101,69 @@ class BoothService:
 
     # ------------------------------------------------------------------ booth latency: streamed story turns
 
+    async def story_reading(self) -> str:
+        """Owner decision 159: ``wait`` (the default) or ``background``, the admin setting
+        ``model.story_reading`` (the pod's runtime settings). Without them, or when they cannot be read:
+        ``wait``."""
+        if self.s.live is None:
+            return "wait"
+        try:
+            value = (await self.s.live.get()).get(STORY_READING)
+        except Exception as exc:  # noqa: BLE001 - the settings unreadable: the safe default
+            logger.warning("story_reading_unread error=%s", type(exc).__name__)
+            return "wait"
+        return "background" if value == "background" else "wait"
+
     async def _streams_turn(self, db: AsyncSession, loaded: Loaded) -> bool:
-        """Booth latency (``ONVIZIT_NARRATIVE_EXTRACTION=streamed``): whether this story turn may be read by
-        the model while the booth goes on (the model is ready and allowed). Whether it is depends on the
-        rules' reading of its words (:meth:`_rules_red_flags`, the red flag that closes the story)."""
-        if self.s.settings.narrative_extraction != "streamed" or ai_waiting(loaded):
+        """Booth latency (``model.story_reading`` = ``background``): whether this story turn may be read by
+        the model while the booth goes on. Whether it is depends on the rules' reading of its words
+        (:meth:`_rules_red_flags`, the red flag that closes the story)."""
+        if ai_waiting(loaded) or not await self._reads_in_background(db, loaded):
             return False
+        return await self.story_reading() == "background"
+
+    async def _reads_in_background(self, db: AsyncSession, loaded: Loaded) -> bool:
+        """Can the model read a story turn of this session while the booth goes on (the pod's flow, a
+        department, the model ready and allowed)?"""
         if previsit_flow.flow_of(loaded) != previsit_flow.FLOW:
             return False  # the pod's flow only: the cloud product's staff alert reads the story at once
         if not department_code(loaded.state) or (await self.s.ai.current()).state != READY:
             return False
         return await self.ai_allowed(db, loaded.session_id, "extraction")
+
+    @staticmethod
+    def _reading_failed(loaded: Loaded, ref: str) -> bool:
+        """Was the story turn ``ref`` logged with the rules' reading only because the model's reading did not
+        come (the extraction lane's deadline passed, or the lane failed)?"""
+        return any(
+            e.type == "facts_extracted"
+            and e.payload.get("text_ref") == ref
+            and e.payload.get("skipped") == "lane_unavailable"
+            and e.payload.get("origin", "narrative") == "narrative"
+            for e in loaded.events
+        )
+
+    async def _wait_cut(self, db: AsyncSession, loaded: Loaded, text: str, ref: str, source: Any) -> None:
+        """Owner decision 159: the story turn waited for the model's reading, at most the extraction lane's
+        deadline (``model.timeout_ms.extraction`` + 3 s), and it did not come. The booth goes on with the
+        rules' reading (a red flag they read closes the story as ever), a ``narrative_wait_cut`` line says so
+        (codes only, never the patient's words) and, on the pod, the model reads the turn again in the
+        background: its facts land as the turn's late read (:meth:`_apply_streamed`), a red flag among them
+        closing a story still open or asked as the next question, and no later answer waits for it
+        (elsewhere the late read of :meth:`reextract_story` takes the turn)."""
+        NARRATIVE_EXTRACTION.labels(mode="wait_cut").inc()
+        background = await self.optional(
+            db, loaded, "late_reading", False, self._reads_in_background, db, loaded
+        )
+        logger.warning(
+            "narrative_wait_cut session_id=%s mode=wait late_read=%s",
+            loaded.session_id,
+            "background" if background else "next_request",
+        )
+        if background:
+            await self.optional(
+                db, loaded, "streamed_turn", None, self._start_streamed_turn, db, loaded, text, ref, source
+            )
 
     async def _rules_red_flags(self, loaded: Loaded, text: str) -> bool:
         """Do the story's red-flag rules see one in ``text`` (the department's alert cues, read by code)?
@@ -8445,6 +8500,8 @@ def waited_s(loaded: Loaded) -> float:
 AI_WARMING = "ai_warming"
 #: Booth latency: a story turn the rules read at once while the model reads it as the booth goes on.
 STREAMED = "streamed"
+#: Owner decision 159: the admin setting that says how a story turn is read (``wait``, the default).
+STORY_READING = "model.story_reading"
 #: Booth latency: the lines of this many next questions are made ready while the patient answers.
 NEXT_LINES = 2
 #: Story turns the model still owes a reading: told while the GPU warmed, or with the lane down.
