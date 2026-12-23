@@ -284,6 +284,18 @@ TOLD_DENIED_CASES = [
 ]
 
 
+def _gates(code: str) -> list[str]:
+    from onvizit_protocols.engine import red_flag_gates
+
+    pack = REG.pack(code)
+    return sorted(i for i in red_flag_gates(pack) if not pack.items[i].red_flag)
+
+
+#: Every red-flag gate that is no red flag itself (kardiyoloji's chest pain opens the chest-pain red flags,
+#: site round 5) of every department.
+GATE_CASES = [(d.code, item_id) for d in REG.departments() for item_id in _gates(d.code)]
+
+
 @pytest.mark.parametrize(("department", "item_id"), TOLD_DENIED_CASES)
 def test_a_told_red_flag_then_denied_is_marked_non_red_and_named_in_every_department(
     department: str, item_id: str
@@ -329,3 +341,108 @@ def test_the_told_denied_template_is_the_signed_one() -> None:
     assert hashlib.sha256(words).hexdigest() == signed["approved_sha256"]
     signoff = (REPO_PACKS / "SIGNOFF.md").read_text(encoding="utf-8")
     assert signed["approved_sha256"] in signoff and previsit.TOLD_DENIED_TEMPLATE_TR in signoff
+
+
+#: Site round 5 (2026-12-23): the chest pain told in the past, as it comes and goes, or of the heart.
+ROUND5_TOLD = [
+    "Göğsümde sıkışma oluyor ama şimdi yok, dün akşam oldu",
+    "Dün akşam göğsümde baskı oldu, şimdi geçti",
+    "Göğsüm ara ara sıkışıyor, şu an yok",
+    "Göğsümde yanma oluyor bazen",
+    "Kalbimin üstünde sıkışma oluyor",
+    "Göğsümde ağırlık vardı, geçti",
+    "Göğsüm sıkıştı dün gece",
+    "Göğsümde sıkışma olmuştu, şimdi yok",
+]
+#: A chest pain denied outright is never told (conservative).
+ROUND5_DENIED = ["Göğsümde ağrı yok", "Göğsümde sıkışma olmadı", "Göğüs ağrım yok, sadece öksürüyorum"]
+
+
+def _specs(code: str) -> list[dict[str, Any]]:
+    pack = REG.pack(code)
+    return [
+        {
+            "item_id": i,
+            "kind": it.kind,
+            "red_flag": it.red_flag,
+            "label_tr": it.label_tr,
+            "derived_from": it.derived_from,
+            "options": [{"code": o.code, "text_tr": o.text_tr} for o in it.options],
+        }
+        for i, it in pack.items.items()
+    ]
+
+
+@pytest.mark.parametrize("text", ROUND5_TOLD)
+def test_a_chest_pain_told_in_the_past_then_denied_is_an_oyku_note_not_a_staff_line(text: str) -> None:
+    """Round 5's persona and its variants: the story tells the chest pain (cue fill), the patient answers
+    "Hayır" to "Göğsünüzde ağrı, baskı ya da sıkışma oluyor mu? Şu anda olmasa bile.". Owner decision 161:
+    the chest pain is a gate, not a red flag, so no staff line and no change to severity; the doctor's öykü
+    carries the note in decision 148's words."""
+    from onvizit_protocols import previsit
+    from onvizit_protocols.narrative_fill import cue_facts_from_narrative
+
+    told = {f[0]: f[1] for f in cue_facts_from_narrative(text, _specs("kardiyoloji"))}
+    assert told.get("chest_pain_present") == "yes", (text, told)
+    log = start("kardiyoloji")
+    log.events[-1]["facts"] = [{"fact_id": "t", "item_id": "chest_pain_present", "value": "yes", "spans": []}]
+    log.answer("chest_pain_present", "no")
+    state = ENGINE.replay(log.events)
+    assert state.staff_triage["clinical_severity"] == "non_red"
+    assert state.told_denied_marks == [] and state.staff_triage["told_then_denied"] == []
+    pack = REG.pack("kardiyoloji")
+    assert previsit.told_denied(pack, state.told_denied_marks) == []
+    (entry,) = previsit.told_denied_gate(pack, state.told_denied_gate_marks)
+    assert set(entry) == {"kind", "item_id", "at"}
+    assert (entry["kind"], entry["item_id"]) == ("told_denied_gate", "chest_pain_present")
+    story = previsit.with_told_denied_gates("Şikâyet ve seyir: Göğüs ağrısı yok.", pack, [entry])
+    assert story == (
+        "Şikâyet ve seyir: Göğüs ağrısı yok. Şikâyette anlatıldı: Göğüs ağrısı. Soruya yanıtı: hayır."
+    )
+
+
+@pytest.mark.parametrize(("department", "item_id"), GATE_CASES)
+def test_a_told_gate_then_denied_is_an_oyku_note_with_severity_unchanged_in_every_department(
+    department: str, item_id: str
+) -> None:
+    """Owner decision 161, every red-flag gate of every pack (chest pain, pregnancy, ...): told "yes" and
+    answered "no" gives no staff-line mark and leaves the severity as the same answers without the story
+    would; the öykü note names the gate in decision 148's words."""
+    from onvizit_protocols import previsit
+
+    plain = start(department)
+    plain.answer(item_id, "no")
+    before = ENGINE.replay(plain.events)
+    log = start(department)
+    log.events[-1]["facts"] = [{"fact_id": "told-1", "item_id": item_id, "value": "yes", "spans": []}]
+    log.answer(item_id, "no")
+    state = ENGINE.replay(log.events)
+    assert state.told_denied_marks == [] and state.staff_triage["told_then_denied"] == []
+    assert state.staff_triage["clinical_severity"] == before.staff_triage["clinical_severity"]
+    assert state.staff_triage["rules_fired"] == before.staff_triage["rules_fired"]
+    assert [m["item_id"] for m in state.told_denied_gate_marks] == [item_id], (department, item_id)
+    pack = REG.pack(department)
+    (entry,) = previsit.told_denied_gate(pack, state.told_denied_gate_marks)
+    note = f"Şikâyette anlatıldı: {pack.items[item_id].label_tr}. Soruya yanıtı: hayır."
+    story = previsit.with_told_denied_gates("Şikâyet ve seyir: x.\nÖzgeçmiş: y.", pack, [entry])
+    assert story.splitlines() == [f"Şikâyet ve seyir: x. {note}", "Özgeçmiş: y."]
+    assert previsit.with_told_denied_gates("", pack, [entry]) == f"Şikâyet ve seyir: {note}"
+
+
+def test_a_told_gate_answered_yes_or_not_told_is_no_gate_mark() -> None:
+    """A gate answered "yes", or denied without the story telling it, is no öykü note."""
+    log = start("kardiyoloji")
+    log.events[-1]["facts"] = [{"fact_id": "t", "item_id": "chest_pain_present", "value": "yes", "spans": []}]
+    log.answer("chest_pain_present", "yes")
+    assert ENGINE.replay(log.events).told_denied_gate_marks == []
+    log = start("kardiyoloji")
+    log.answer("chest_pain_present", "no")
+    assert ENGINE.replay(log.events).told_denied_gate_marks == []
+
+
+@pytest.mark.parametrize("text", ROUND5_DENIED)
+def test_a_chest_pain_denied_outright_is_never_told(text: str) -> None:
+    from onvizit_protocols.narrative_fill import cue_facts_from_narrative
+
+    told = {f[0]: f[1] for f in cue_facts_from_narrative(text, _specs("kardiyoloji"))}
+    assert told.get("chest_pain_present") != "yes", (text, told)

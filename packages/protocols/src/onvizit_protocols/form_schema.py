@@ -320,6 +320,22 @@ EXTRAS_SCHEMA: dict[str, Any] = {
                 },
             },
         },
+        # Owner decision 161: each red-flag gate (the chest pain) the story told and the patient then
+        # denied, for audit only (no staff line, no change to severity; the öykü carries the note).
+        "told_denied_gate": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+                "type": "object",
+                "required": ["kind", "item_id", "at"],
+                "additionalProperties": False,
+                "properties": {
+                    "kind": {"const": "told_denied_gate"},
+                    "item_id": {"type": "string", "minLength": 1},
+                    "at": _TIME,
+                },
+            },
+        },
         "unconfirmed_told": {"type": "array", "items": _row("value_tr", {"type": "string"})},
         "notable_findings": {"type": "array", "items": {"type": "object"}},
         "context_discrepancies": {"type": "array", "items": {"type": "object"}},
