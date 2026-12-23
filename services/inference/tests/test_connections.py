@@ -249,3 +249,34 @@ def test_a_changed_speech_setting_starts_the_endpoints_since_change_view(make_cl
     rows = {r["endpoint"]: r for r in client.get("/internal/telemetry", headers=AUTH).json()["endpoints"]}
     assert rows["tts"]["state"] == "changed" and rows["tts"]["since_change"]["calls"] == 0
     assert rows["tts_secondary"]["changed_at"] is not None and rows["stt"]["changed_at"] is None
+
+
+def test_the_second_voice_server_is_a_standby_until_it_is_used(make_client):
+    """Site N4: the second TTS server is a fallback (used only when the first fails); it is reported as
+    ``standby`` so the panel says "Yedek (kullanılmadı)" instead of "Çağrı yok"."""
+    client = make_client(deployment="onprem", tts_adapter="http", tts_url=TTS)
+    rows = {r["endpoint"]: r for r in client.get("/internal/telemetry", headers=AUTH).json()["endpoints"]}
+    assert "availability" not in rows["tts_secondary"] or rows["tts_secondary"]["availability"]["mode"] != (
+        "standby"
+    )
+    client.app.state.services.runtime.apply({"tts.secondary_url": "http://127.0.0.1:8793/tts"})
+    rows = {r["endpoint"]: r for r in client.get("/internal/telemetry", headers=AUTH).json()["endpoints"]}
+    assert rows["tts_secondary"]["availability"] == {"mode": "standby", "reason": "secondary_fallback"}
+    assert rows["tts_secondary"]["state"] == "unknown" and "availability" not in rows["tts"]
+
+
+def test_on_prem_what_is_off_on_purpose_or_not_set_says_so(make_client):
+    """Site N5: on the on-prem profile the paid cloud services are off_onprem, an address nobody set is
+    not_configured (with a closed reason), and the managed GPU of the cloud deployment is not listed."""
+    client = make_client(deployment="onprem")
+    rows = {r["endpoint"]: r for r in client.get("/internal/telemetry", headers=AUTH).json()["endpoints"]}
+    modes = {name: (row.get("availability") or {}).get("mode") for name, row in rows.items()}
+    assert modes["elevenlabs"] == modes["higgsfield"] == "off_onprem"
+    assert rows["elevenlabs"]["availability"]["reason"] == "paid_cloud"
+    for name in ("mascot_generator", "object_store", "openbao", "tts_secondary"):
+        assert modes[name] == "not_configured", name
+    assert "lambda" not in rows
+    assert modes.get("model") is None  # its calls say it all
+    cloud = make_client()
+    rows = {r["endpoint"]: r for r in cloud.get("/internal/telemetry", headers=AUTH).json()["endpoints"]}
+    assert "lambda" in rows and "availability" not in rows["elevenlabs"]

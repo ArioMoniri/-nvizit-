@@ -20,7 +20,7 @@ import { TestPatientsScreen, validTc } from "@/screens/onprem/TestPatients";
 import { TracesScreen, turnsOf } from "@/screens/onprem/Traces";
 import { ReportsScreen } from "@/screens/onprem/Reports";
 import { TelemetryScreen } from "@/screens/onprem/Telemetry";
-import { AccessLinksScreen, ConnectionsScreen, sinceChangeText } from "@/screens/onprem/Connections";
+import { AccessLinksScreen, ConnectionsScreen, outageLength, rowState, sinceChangeText } from "@/screens/onprem/Connections";
 import { alertText, PodHealthSection, seesPodHealth, type PodHealthDoc } from "@/screens/onprem/PodHealth";
 import { OpsEventFeed } from "@/components/OpsEventFeed";
 import { RefreshProvider } from "@/lib/useOps";
@@ -470,6 +470,17 @@ describe("PanelShell", () => {
     expect(screen.getByRole("note", { name: "Uyarı" }).textContent).toContain("şifrelenmemiş bağlantı");
   });
 
+  it("site N7: a core endpoint down for more than 5 minutes puts a red line on every page", async () => {
+    api({
+      "GET /auth/session": json(SESSION),
+      "GET /telemetry/alerts": json({ outages: [{ endpoint: "model", code: "unreachable", since: "2026-12-22T23:56:36Z", for_s: 2700 }] }),
+    });
+    renderShell();
+    const banner = await screen.findByRole("alert", { name: "Kesinti" });
+    expect(banner.textContent).toContain("Model hizmetine ulaşılamıyor: görüşmeler özet ve not olmadan tamamlanıyor (45 dk).");
+    expect(within(banner).getByRole("link", { name: "Bağlantılar" }).getAttribute("href")).toBe("/baglantilar/");
+  });
+
   it("does not render a page the role does not cover, even by its address", async () => {
     api({ "GET /auth/session": json({ ...SESSION, roles: ["content_author"] }) });
     pathname = "/hesaplar/";
@@ -530,8 +541,8 @@ describe("PanelShell", () => {
     clock += 30_000;
     await act(() => vi.advanceTimersByTimeAsync(15_000));
     expect(navigate.mock.calls).toEqual([["/giris/?neden=sure&geri=%2Fayarlar%2F"]]);
-    // No poll kept the session alive meanwhile (the pod-health, missing-videos and question-alert reminders are read once, at load).
-    expect(calls.map((c) => c.key)).toEqual(["GET /auth/session", "GET /telemetry/pod-health", "GET /catalogue/media/missing", "GET /catalogue/alerts"]);
+    // No poll kept the session alive meanwhile (the outage, pod-health, missing-videos and question-alert reminders are read once, at load).
+    expect(calls.map((c) => c.key)).toEqual(["GET /auth/session", "GET /telemetry/alerts", "GET /telemetry/pod-health", "GET /catalogue/media/missing", "GET /catalogue/alerts"]);
     window.history.replaceState(null, "", "/");
   });
 
@@ -1558,6 +1569,140 @@ describe("connections (RB-38)", () => {
     const alert = screen.getAllByRole("alert").find((a) => a.getAttribute("data-booth-alert"))!;
     expect(alert.getAttribute("data-booth-alert")).toBe("alarm");
     expect(within(alert).getByRole("link", { name: "Satır bildirimleri" }).getAttribute("href")).toBe("/bildirimler/?view=lines&category=no_sound");
+  });
+
+  it("site N1: every row has a \"Test et\" that runs the endpoint's safe probe; an auditor has none", async () => {
+    const row = { last_success_at: null, last_error_at: null, last_error_code: null, p50_ms: null, p95_ms: null, calls_1h: 0, calls_24h: 0, error_rate_1h: null, error_rate_24h: null, recent: [], state: "unknown" };
+    const doc = {
+      inference_reachable: true,
+      endpoints: [
+        { ...row, service: "api", endpoint: "appointments" },
+        { ...row, service: "api", endpoint: "inference" },
+        { ...row, service: "api", endpoint: "tsa" },
+      ],
+    };
+    const calls = renderInShell(<ConnectionsScreen />, {}, {
+      "GET /eval-runs": json({ lanes: ["extraction"], runs: [] }),
+      "GET /telemetry/endpoints": json(doc),
+      "POST /probe/appointments": json({ target: "appointments", ok: true, latency_ms: 70, code: null, checked_at: "2026-12-22T09:00:00Z", via: "health" }),
+    });
+    const table = await screen.findByRole("table", { name: "Uç noktalar" });
+    const appt = within(table).getByRole("row", { name: /Randevu hizmeti/ });
+    const test = within(appt).getByRole("button", { name: "Test et: Randevu hizmeti" });
+    expect(test.getAttribute("title")).toMatch(/GET \/health \(T\.C\. numarası gönderilmez\)/);
+    fireEvent.click(test);
+    expect((await within(appt).findByRole("status")).textContent).toMatch(/Çalışıyor · 70 ms/);
+    expect(calls.filter((c) => c.key === "POST /probe/appointments")).toHaveLength(1);
+    expect(within(table).getByRole("button", { name: "Test et: Konuşma ve model hizmeti" })).toBeTruthy();
+    expect(within(within(table).getByRole("row", { name: /Zaman damgası/ })).queryByRole("button", { name: /Test et/ })).toBeNull();
+  });
+
+  it("site N1: an auditor reads the connections but has no \"Test et\"", async () => {
+    renderInShell(<ConnectionsScreen />, { roles: ["auditor"] }, {
+      "GET /eval-runs": json({ lanes: ["extraction"], runs: [] }),
+      "GET /telemetry/endpoints": json({ inference_reachable: true, endpoints: [{ service: "api", endpoint: "appointments", state: "unknown", last_success_at: null, last_error_at: null, last_error_code: null, p50_ms: null, p95_ms: null, calls_1h: 0, calls_24h: 0, error_rate_1h: null, error_rate_24h: null, recent: [] }] }),
+    });
+    await screen.findByRole("table", { name: "Uç noktalar" });
+    expect(screen.queryByRole("button", { name: /Test et/ })).toBeNull();
+  });
+
+  it("site N4: the second voice server is \"Yedek (kullanılmadı)\" until it is used, then its calls decide", async () => {
+    const row = { last_success_at: null, last_error_at: null, last_error_code: null, p50_ms: null, p95_ms: null, error_rate_1h: null, error_rate_24h: null, recent: [] };
+    const standby = { mode: "standby", reason: "secondary_fallback" };
+    renderInShell(<ConnectionsScreen />, {}, {
+      "GET /eval-runs": json({ lanes: ["extraction"], runs: [] }),
+      "GET /telemetry/endpoints": json({
+        inference_reachable: true,
+        endpoints: [
+          { ...row, service: "inference", endpoint: "tts_secondary", state: "unknown", calls_1h: 0, calls_24h: 0, availability: standby },
+          { ...row, service: "inference", endpoint: "tts", state: "unknown", calls_1h: 0, calls_24h: 0 },
+        ],
+      }),
+    });
+    const table = await screen.findByRole("table", { name: "Uç noktalar" });
+    expect(within(table).getByRole("row", { name: /İkinci seslendirme/ }).textContent).toMatch(/Yedek \(kullanılmadı\)/);
+    expect(within(table).getByRole("row", { name: /^Yazıyı konuşmaya/ }).textContent).toMatch(/Çağrı yok/);
+    expect(rowState({ state: "up", calls_24h: 3, availability: standby })).toEqual(["ok", "Çalışıyor"]);
+  });
+
+  it("site N5: what is off on purpose or not set says so with one line, never \"Çağrı yok\"", async () => {
+    const row = { last_success_at: null, last_error_at: null, last_error_code: null, p50_ms: null, p95_ms: null, calls_1h: 0, calls_24h: 0, error_rate_1h: null, error_rate_24h: null, recent: [], state: "unknown" };
+    const marked = (service: string, endpoint: string, mode: string, reason: string) => ({ ...row, service, endpoint, availability: { mode, reason } });
+    renderInShell(<ConnectionsScreen />, {}, {
+      "GET /eval-runs": json({ lanes: ["extraction"], runs: [] }),
+      "GET /telemetry/endpoints": json({
+        inference_reachable: true,
+        endpoints: [
+          marked("inference", "elevenlabs", "off_onprem", "paid_cloud"),
+          marked("inference", "higgsfield", "off_onprem", "paid_cloud"),
+          marked("api", "who_map", "off", "icd_disabled"),
+          marked("api", "tsa", "not_configured", "tsa_not_set"),
+          marked("api", "deid", "off", "deid_off"),
+          marked("inference", "object_store", "not_configured", "store_not_set"),
+          marked("inference", "openbao", "not_configured", "vault_not_set"),
+          marked("inference", "mascot_generator", "not_configured", "video_not_set"),
+        ],
+      }),
+    });
+    const table = await screen.findByRole("table", { name: "Uç noktalar" });
+    const text = (name: RegExp) => within(table).getByRole("row", { name }).textContent ?? "";
+    expect(text(/ElevenLabs/)).toMatch(/Kapalı \(kurum içi\).*Ücretli bulut hizmeti/);
+    expect(text(/Higgsfield/)).toMatch(/Kapalı \(kurum içi\)/);
+    expect(text(/WHO ICD/)).toMatch(/Kapalı.*ICD önerileri kapalı/);
+    expect(text(/Zaman damgası/)).toMatch(/Yapılandırılmadı.*zaman damgası hizmeti girilmedi/);
+    expect(text(/Kimliksizleştirme/)).toMatch(/Kapalı.*research\.deid_mode = off/);
+    expect(text(/Nesne deposu/)).toMatch(/Yapılandırılmadı/);
+    expect(text(/Anahtar kasası/)).toMatch(/Yapılandırılmadı/);
+    expect(text(/Kurum içi video/)).toMatch(/Yapılandırılmadı/);
+    expect(table.textContent).not.toMatch(/Çağrı yok/);
+    expect(within(table).queryByRole("button", { name: /Test et/ })).toBeNull();
+  });
+
+  it("site N7: a down endpoint says how and for how long, and since when", async () => {
+    const row = { last_success_at: "2026-12-22T23:56:36Z", last_error_at: "2026-12-23T00:41:00Z", last_error_code: "unreachable", p50_ms: 1, p95_ms: 2, calls_1h: 59, calls_24h: 80, error_rate_1h: 1, error_rate_24h: 0.7, recent: [] };
+    renderInShell(<ConnectionsScreen />, {}, {
+      "GET /eval-runs": json({ lanes: ["extraction"], runs: [] }),
+      "GET /telemetry/endpoints": json({
+        inference_reachable: true,
+        endpoints: [{ ...row, service: "inference", endpoint: "model", state: "down", down_since: "2026-12-22T23:56:36Z", down_for_s: 2700, down_code: "unreachable" }],
+      }),
+    });
+    const table = await screen.findByRole("table", { name: "Uç noktalar" });
+    expect(within(table).getByRole("row", { name: /Model uç noktası/ }).textContent).toMatch(/Ulaşılamıyor · 45 dk.*beri/);
+    expect(outageLength(7500)).toBe("2 sa 5 dk");
+    expect(outageLength(20)).toBe("1 dk'dan az");
+  });
+
+  it("site N7: the backfill of visits completed without the model shows its progress", async () => {
+    renderInShell(<ConnectionsScreen />, {}, {
+      "GET /eval-runs": json({ lanes: ["extraction"], runs: [] }),
+      "GET /telemetry/endpoints": json({ inference_reachable: true, endpoints: [] }),
+      "GET /telemetry/backfill": json({ pending: 12, skipped: 3, done: 5, last_round_at: "2026-12-23T00:50:00Z", last_outcome: "model_unavailable" }),
+    });
+    const card = (await screen.findByRole("heading", { name: "Model olmadan tamamlanan görüşmeler" })).closest("section")!;
+    expect(within(card).getByRole("status").textContent).toMatch(/12 bekliyor · 5 tamamlandı · 3 atlandı/);
+    expect(card.textContent).toMatch(/model hâlâ yanıt vermiyor/);
+  });
+
+  it("site N3: the state is judged on the failed share of five minutes, with p95 and the success share beside it", async () => {
+    const row = { last_success_at: null, last_error_at: "2026-12-19T09:00:00Z", last_error_code: "timeout", p50_ms: 3000, calls_1h: 70, calls_24h: 70, error_rate_1h: 0.014, error_rate_24h: 0.014, recent: [] };
+    renderInShell(<ConnectionsScreen />, {}, {
+      "GET /eval-runs": json({ lanes: ["extraction"], runs: [] }),
+      "GET /telemetry/endpoints": json({
+        inference_reachable: true,
+        endpoints: [
+          { ...row, service: "inference", endpoint: "model", state: "up", state_window_s: 300, success_rate: 0.986, p95_ms: 21700 },
+          { ...row, service: "inference", endpoint: "stt", state: "degraded", state_window_s: 3600, success_rate: 0.8, p95_ms: 300 },
+        ],
+      }),
+    });
+    const table = await screen.findByRole("table", { name: "Uç noktalar" });
+    const model = within(table).getByRole("row", { name: /Model uç noktası/ });
+    expect(model.textContent).toMatch(/Çalışıyor/);
+    expect(model.textContent).not.toMatch(/Hata\b/);
+    expect(model.textContent).toMatch(/p95 21[.,]?700 ms · %98,6 başarılı \(son 5 dk\)/);
+    const stt = within(table).getByRole("row", { name: /STT/ });
+    expect(stt.textContent).toMatch(/Kısmen hatalı.*%80(,0)? başarılı \(son 1 sa\)/);
   });
 
   it("RB-40: shows the last model evaluation of each lane, read-only, with its telemetry", async () => {

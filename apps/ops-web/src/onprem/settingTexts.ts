@@ -234,6 +234,9 @@ export const SETTING_TEXT_TR = {
   "setting.lookup.rate_per_kiosk_per_min.help": "Bir kabinin bir dakikada yapabileceği en fazla randevu sorgusu.",
   "setting.lookup.rate_per_kiosk_per_hour": "Kabin başına sorgu (saatte)",
   "setting.lookup.rate_per_kiosk_per_hour.help": "Bir kabinin bir saatte yapabileceği en fazla randevu sorgusu.",
+  "setting.lookup.kiosk_limits": "Kabine özel sorgu sınırları",
+  "setting.lookup.kiosk_limits.help":
+    'Yoğun bir kabin için dakikalık ve saatlik sınır. Kabin, adresiyle ("addr:10.0.0.21") ya da kayıtlı cihaz kimliğiyle ("device:…") yazılır: {"addr:10.0.0.21": {"per_min": 10, "per_hour": 200}}. Yazılmayan kabinler yukarıdaki sınırları kullanır; sınır kapatılamaz.',
   "setting.lookup.rate_global_per_min": "Toplam sorgu (dakikada)",
   "setting.lookup.rate_global_per_min.help": "Tüm kabinlerin bir dakikada yapabileceği en fazla randevu sorgusu.",
   "setting.previsit.retention_days": "Ön vizit saklama süresi (gün)",
@@ -677,6 +680,9 @@ export const SETTING_TEXT_EN: Record<SettingTextKey, string> = {
   "setting.lookup.rate_per_kiosk_per_min.help": "The most appointment lookups one booth may make in a minute.",
   "setting.lookup.rate_per_kiosk_per_hour": "Lookups per booth (per hour)",
   "setting.lookup.rate_per_kiosk_per_hour.help": "The most appointment lookups one booth may make in an hour.",
+  "setting.lookup.kiosk_limits": "Per-booth lookup limits",
+  "setting.lookup.kiosk_limits.help":
+    'A per-minute and per-hour limit for a busy booth. Name the booth by its address ("addr:10.0.0.21") or enrolled device id ("device:…"): {"addr:10.0.0.21": {"per_min": 10, "per_hour": 200}}. Booths not named use the limits above; the limit cannot be switched off.',
   "setting.lookup.rate_global_per_min": "Lookups in total (per minute)",
   "setting.lookup.rate_global_per_min.help": "The most appointment lookups all booths together may make in a minute.",
   "setting.previsit.retention_days": "Pre-visit retention (days)",

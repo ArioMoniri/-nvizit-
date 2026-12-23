@@ -20,7 +20,7 @@ import httpx
 from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException, Request, WebSocket
 from fastapi.responses import JSONResponse, Response
 from onvizit_obs import onnet
-from onvizit_obs.endpoints import EndpointTelemetry
+from onvizit_obs.endpoints import DELIBERATE_HEADER, EndpointTelemetry
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -248,6 +248,8 @@ class Services:
     # Outbound calls (admin panel, "Bağlantılar") and the provider keys.
     telemetry: EndpointTelemetry | None = None
     secrets: SecretSource | None = None
+    #: The addresses set in the admin panel (what "Bağlantılar" says of an endpoint that is not called).
+    endpoints: Endpoints | None = None
 
 
 def _error(status: int, code: str, retryable: bool = False) -> JSONResponse:
@@ -431,6 +433,7 @@ def build_services(
         media=media,
         telemetry=telemetry,
         secrets=secrets,
+        endpoints=endpoints,
     )
 
 
@@ -622,7 +625,10 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
                     "latency_ms": outcome.record.latency_ms,
                 },
             )
-        return JSONResponse(outcome.body, status_code=outcome.status_code)
+        # A lane switched off on purpose says so in a header: the caller's endpoint telemetry does not count
+        # the answer as a failure (onvizit_obs.endpoints.DELIBERATE_HEADER).
+        headers = {DELIBERATE_HEADER: "disabled"} if outcome.record.outcome == "disabled" else None
+        return JSONResponse(outcome.body, status_code=outcome.status_code, headers=headers)
 
     @app.exception_handler(Exception)
     async def unhandled(request: Request, exc: Exception) -> JSONResponse:
@@ -787,10 +793,19 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
     @app.get("/internal/telemetry", dependencies=callers(STATUS_CALLERS))
     async def endpoint_telemetry() -> dict[str, Any]:
         assert svc.telemetry is not None  # built with the services
+        applied = svc.endpoints.applied if svc.endpoints is not None else {}
+        rows = []
+        for row in svc.telemetry.report(TELEMETRY_ENDPOINTS):
+            note = connections.availability(str(row["endpoint"]), settings, applied)
+            if note is not None and note["mode"] == "not_applicable" and not row["calls_24h"]:
+                continue  # a part of the cloud deployment only, never called here: not listed
+            if note is not None:
+                row["availability"] = note
+            rows.append(row)
         live = svc.deps.llm.live()
         # Sim review r31 F6: the model endpoint's 4xx answers per lane, for the panel's model card.
         model = {"client_errors": live["client_errors"], "warnings": live["warnings"]}
-        return {"endpoints": svc.telemetry.report(TELEMETRY_ENDPOINTS), "model": model}
+        return {"endpoints": rows, "model": model}
 
     @app.get("/internal/prompts", dependencies=callers(STATUS_CALLERS))
     async def prompt_baselines() -> dict[str, Any]:

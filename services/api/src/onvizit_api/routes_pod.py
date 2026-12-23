@@ -24,7 +24,7 @@ from fastapi.exceptions import RequestValidationError
 from onvizit_obs import SafeError
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from onvizit_api import research_story, research_timing
+from onvizit_api import languages, research_story, research_timing
 from onvizit_api.booth_service import BoothService, not_found
 from onvizit_api.canonical import iso
 from onvizit_api.deps import (
@@ -116,7 +116,13 @@ async def start_session_from_lookup(
     if "lookup_id" not in payload:
         return await staff_start_session(_parsed(StartSession, payload), request, response)
     body = _parsed(TicketSessionBody, payload)
-    settings = services(request).settings
+    svc = services(request)
+    settings = svc.settings
+    # Site N6: a language that is not offered here starts the session in Turkish, and the answer says so
+    # (the booth then tells the patient), instead of refusing after the lookup.
+    language, fallback = body.language, None
+    if language not in languages.enabled(svc.registry, settings):
+        language, fallback = "tr", body.language
     async with tx(request) as db:
         sid, resume_until, state, resumed = await _flow(request).start_from_ticket(
             BoothService(services(request)),
@@ -125,12 +131,18 @@ async def start_session_from_lookup(
             body.lookup_id,
             body.choice_id,
             on_existing=body.on_existing,
-            language=body.language,
+            language=language,
             mode=body.mode,
         )
         token = await issue_cookie(db, sid)
     set_booth_cookie(response, token, booth_cookie_secure(request), settings.idle_minutes * 60)
-    return {"session_id": str(sid), "resume_until": iso(resume_until), "state": state, "resumed": resumed}
+    return {
+        "session_id": str(sid),
+        "resume_until": iso(resume_until),
+        "state": state,
+        "resumed": resumed,
+        "language_fallback": fallback,
+    }
 
 
 @router.get("/sessions/{session_id}/story", response_model=StoryView)

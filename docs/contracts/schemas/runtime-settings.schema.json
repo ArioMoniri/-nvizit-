@@ -582,6 +582,20 @@
       "maximum": 1000,
       "default": 60
     },
+    "lookup.kiosk_limits": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        },
+        "maxProperties": 2
+      },
+      "maxProperties": 64,
+      "default": {}
+    },
     "lookup.rate_global_per_min": {
       "type": "integer",
       "minimum": 1,

@@ -44,7 +44,7 @@ from onvizit_protocols.form_map import FieldMap, FieldMapError
 from onvizit_protocols.form_maps import FormMapRegistry
 from onvizit_protocols.summary import render_value, told_from_pending
 from sqlalchemy import event as sa_event
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from onvizit_api import (
@@ -71,6 +71,7 @@ from onvizit_api.engine_adapter import department_code, get, to_plain
 from onvizit_api.ids import uuid7
 from onvizit_api.inference import InferenceClient, LaneResult
 from onvizit_api.metrics import (
+    PREVISIT_BACKFILL,
     PREVISIT_ICD,
     PREVISIT_RED,
     PREVISIT_SESSIONS,
@@ -81,9 +82,11 @@ from onvizit_api.metrics import (
 from onvizit_api.model_text import (
     KINDS,
     MAX_COMPLAINT,
+    MODEL_UNAVAILABLE,
     VaultTextStore,
     for_record,
     local_template,
+    model_texts,
     note_and_story,
     text_key,
 )
@@ -103,6 +106,23 @@ logger = logging.getLogger("onvizit.previsit_flow")
 FLOW = 2
 WRITTEN = "previsit_written"
 FAILED = "previsit_write_failed"
+#: Site N7: a staff read of a row in the admin panel; a row read is never backfilled.
+OPENED = ("previsit.opened", "previsit.revision_opened", "previsit.identity_revealed")
+ISTANBUL = dt.timezone(dt.timedelta(hours=3))
+_BACKFILL = text(
+    """
+SELECT r.id, r.session_id,
+       (r.appointment_time IS NULL OR r.appointment_time > :now)
+       AND NOT EXISTS (
+           SELECT 1 FROM audit_log a
+            WHERE a.target_type = 'previsit' AND a.target_id = r.id::text AND a.action = ANY(:opened)
+       ) AS eligible
+  FROM previsit_record r
+ WHERE r.status = 'filled' AND r.visit_date = :today
+   AND r.content_json -> '_onvizit' -> 'degraded' ->> 'model' = 'true'
+ ORDER BY r.written_at
+"""
+)
 #: A session whose write failed this many times is no longer retried by itself; health shows it.
 MAX_ATTEMPTS = 20
 #: The screens of a flow 2 session whose questions are done.
@@ -227,6 +247,8 @@ class PrevisitFlow:
         self._writers: set[asyncio.Task[Any]] = set()
         self._icd_running: set[tuple[uuid.UUID, str]] = set()
         self.last_write = "none"
+        #: Site N7: the backfill of visits completed while the model did not answer (for the panel).
+        self.backfill_state: dict[str, Any] = {"done": 0, "last_round_at": None, "last_outcome": "none"}
 
     # ── set-up ──────────────────────────────────────────────────────────────────────────────────────
 
@@ -523,10 +545,12 @@ class PrevisitFlow:
         loaded: Loaded,
         previsit_id: uuid.UUID,
         stop: str | None = None,
+        backfill: dict[str, Any] | None = None,
     ) -> bool:
         """One revision from the log as it is. ``stop`` (RB-63) is why a session that did not reach its
         end is written now (``abandoned``, ``timeout``): the signed template texts, no model call and no
-        ICD suggestions, ``completion = incomplete``."""
+        ICD suggestions, ``completion = incomplete``. ``backfill`` (site N7) is the provenance of texts the
+        model wrote after the visit, recorded with the write in the session's log."""
         m = await self._materials(svc, db, loaded, previsit_id, models=stop is None)
         assert m is not None
         state = loaded.state
@@ -541,6 +565,9 @@ class PrevisitFlow:
         if decision and decision.get("decision") == "approved" and decision.get("story_sha256") == story_sha:
             approved_at = next(e.at for e in reversed(loaded.events) if e.type == "story_decided")
         red = _red_sources(m.pack, await red_marks_of(db, state), m.row)
+        # Site N7: the visit ran without the model (its note and story lanes did not answer): the row says
+        # so and keeps the patient's own words whole (the complaint field holds them cut to its length).
+        without_model = stop is None and m.ai_allowed and bool(m.texts["note"].get(MODEL_UNAVAILABLE))
         basis = hash_obj(
             {
                 "answers": to_plain(get(state, "answers")),
@@ -559,6 +586,9 @@ class PrevisitFlow:
                 # RB-63: a stopped pre-visit (left out of a whole one: the basis of every earlier row
                 # is unchanged).
                 **({"stopped": stopped["reason"]} if stopped else {}),
+                # Site N7: the model's texts written later make a new revision even should they read as the
+                # templates did (left out of every other write: their basis is unchanged).
+                **({"without_model": True} if without_model else {}),
             }
         )
         last = next((e for e in reversed(loaded.events) if e.type == WRITTEN), None)
@@ -568,6 +598,11 @@ class PrevisitFlow:
             return False  # the same write again (a retry, a reload): nothing to do
         mark = bool(stopped) and bool(m.settings.get(SAVE_INCOMPLETE))
         start = loaded.events[0].payload
+        verbatim = (
+            [t for t in (await svc.narrative_text(db, loaded)).split("\n") if t.strip()]
+            if without_model
+            else []
+        )
         written_at = utcnow()
         build = dict(
             pack=m.pack,
@@ -593,6 +628,8 @@ class PrevisitFlow:
             identifiers=m.identifiers,
             selectors=m.selectors,
             completion={"status": "incomplete", **stopped} if mark and stopped else None,
+            degraded={"model": True} if without_model else None,
+            narrative_verbatim=verbatim,
         )
         texts = m.texts
         try:
@@ -634,6 +671,7 @@ class PrevisitFlow:
                 "basis": basis,
                 "content_sha256": result.content_sha256,
                 **({"stopped": stopped["reason"]} if stopped else {}),
+                **({"backfilled": backfill} if backfill else {}),
             },
         )
         PREVISIT_WRITES.labels(outcome="ok" if stop is None else "partial").inc()
@@ -1027,6 +1065,117 @@ class PrevisitFlow:
             except Exception as exc:  # noqa: BLE001 - one session never stops the others
                 logger.warning("previsit_sweep_failed session_id=%s error=%s", session_id, type(exc).__name__)
         return done
+
+    # ── backfill of visits completed without the model (site N7) ────────────────────────────────────
+
+    async def backfill_candidates(self, db: AsyncSession, limit: int | None = None) -> dict[str, Any]:
+        """The rows written while the model did not answer (``_onvizit.degraded.model``) that may still get
+        the model's note and story: today's, whose appointment has not begun (the doctor reads the card at
+        the appointment, and the hospital's reader may take the row then), and never opened by staff in
+        the admin panel (``previsit.opened``, ``previsit.revision_opened``, ``previsit.identity_revealed``).
+        ``{"rows": [(row id, session id)], "pending": n, "skipped": n}``."""
+        now = utcnow().astimezone(ISTANBUL)
+        rows = (
+            await db.execute(
+                _BACKFILL,
+                {"today": now.date(), "now": now.time().replace(tzinfo=None), "opened": list(OPENED)},
+            )
+        ).all()
+        eligible = [(r.id, r.session_id) for r in rows if r.eligible and r.session_id is not None]
+        return {
+            "rows": eligible[:limit] if limit is not None else eligible,
+            "pending": len(eligible),
+            "skipped": len(rows) - len(eligible),
+        }
+
+    async def backfill_one(self, previsit_id: uuid.UUID, session_id: uuid.UUID) -> str:
+        """The model's note and story for one visit completed without it, written as the row's next
+        revision (the patient's approval of the template story does not carry over: they did not hear
+        this one). ``written``, ``model_unavailable`` (nothing changed), or ``skipped``."""
+        svc = self._booth()
+        async with self.s.sessionmaker() as db, db.begin():
+            loaded = await svc.load(db, session_id)
+            row = await previsit_store.read(db, previsit_id)
+            if row.session_id != session_id or not self.finished(loaded):
+                return "skipped"
+            if consent.AI_CROSS_BORDER not in await consent.current_scopes(db, session_id):
+                return "skipped"
+            m = await self._materials(svc, db, loaded, previsit_id, models=False)
+            if not m.texts["note"].get(MODEL_UNAVAILABLE):
+                return "skipped"  # its texts are the model's already
+            texts = await model_texts(
+                VaultTextStore(db, self.s.vault),
+                self.s.inference,
+                session_id,
+                {"note": m.sheets.note, "story": m.sheets.story},
+                m.identifiers,
+                judge_votes=int(m.settings.get("guard.judge_votes") or 0),
+            )
+            if texts is None:
+                return "model_unavailable"
+            if await eventstore.lock(db, session_id) != loaded.events[-1].seq:
+                loaded = await svc.load(db, session_id)
+            backfill = {
+                "from_revision": row.revision,
+                "note_run_id": str(texts["note"].get("run_id") or ""),
+                "story_run_id": str(texts["story"].get("run_id") or ""),
+            }
+            async with db.begin_nested():
+                written = await self._write(svc, db, loaded, previsit_id, backfill=backfill)
+        if written:
+            logger.info(
+                "previsit_backfilled session_id=%s from_revision=%d", session_id, backfill["from_revision"]
+            )
+            PREVISIT_BACKFILL.labels(outcome="written").inc()
+            return "written"
+        return "skipped"
+
+    async def backfill_round(self, per_round: int | None = None) -> dict[str, Any]:
+        """At most ``per_round`` visits (``ONVIZIT_PREVISIT_BACKFILL_PER_ROUND``), one after the other, so
+        the model that has just come back is not swamped. The first visit is the probe: while the model
+        still does not answer the round stops there."""
+        limit = self.s.settings.previsit_backfill_per_round if per_round is None else per_round
+        async with self.s.sessionmaker() as db, db.begin():
+            found = await self.backfill_candidates(db, limit)
+        outcome, written = "none", 0
+        for previsit_id, session_id in found["rows"]:
+            try:
+                result = await self.backfill_one(previsit_id, session_id)
+            except Exception as exc:  # noqa: BLE001 - one visit never stops the others
+                logger.warning(
+                    "previsit_backfill_failed session_id=%s error=%s", session_id, type(exc).__name__
+                )
+                PREVISIT_BACKFILL.labels(outcome="error").inc()
+                outcome = "error"
+                continue
+            if result == "model_unavailable":
+                PREVISIT_BACKFILL.labels(outcome="model_unavailable").inc()
+                outcome = result
+                break
+            written += result == "written"
+            outcome = "ok" if written else outcome
+        self.backfill_state["done"] += written
+        self.backfill_state["last_round_at"] = utcnow().isoformat()
+        self.backfill_state["last_outcome"] = outcome
+        return {"written": written, "outcome": outcome}
+
+    async def backfill_status(self) -> dict[str, Any]:
+        """For the panel: how many visits wait for the model's texts, how many were skipped (opened by
+        staff, or their appointment has begun), how many were written since this process started."""
+        async with self.s.sessionmaker() as db, db.begin():
+            found = await self.backfill_candidates(db)
+        return {"pending": found["pending"], "skipped": found["skipped"], **self.backfill_state}
+
+    async def run_backfill(self) -> None:
+        """The backfill loop of the api process (on-prem profile): a round every
+        ``ONVIZIT_PREVISIT_BACKFILL_INTERVAL_S``."""
+        interval = self.s.settings.previsit_backfill_interval_s
+        while interval > 0:
+            await asyncio.sleep(interval)
+            try:
+                await self.backfill_round()
+            except Exception as exc:  # noqa: BLE001 - the loop outlives a failed round
+                logger.warning("previsit_backfill_round_failed error=%s", type(exc).__name__)
 
     # ── retry and health ────────────────────────────────────────────────────────────────────────────
 

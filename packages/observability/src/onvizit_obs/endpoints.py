@@ -30,11 +30,24 @@ import httpx
 
 HOUR_S = 3600.0
 DAY_S = 24 * HOUR_S
+#: An endpoint's state is the share of failed calls over the last five minutes (site N3), not the last call:
+#: ``down`` when more than half failed, ``degraded`` above a tenth, ``up`` otherwise. With fewer than
+#: :data:`STATE_MIN_CALLS` calls in five minutes the window widens to the hour, then the day.
+STATE_WINDOW_S = 300.0
+STATE_WINDOWS = (STATE_WINDOW_S, HOUR_S, DAY_S)
+STATE_MIN_CALLS = 3
+DOWN_ABOVE = 0.5
+DEGRADED_ABOVE = 0.1
 RECENT = 50
 #: Samples kept per endpoint (a day at about one call every two seconds); the oldest go first.
 MAX_SAMPLES = 50_000
 #: The closed codes a failed call is recorded with (besides an HTTP status).
 ERROR_CODES = ("timeout", "unreachable", "denied", "error")
+#: A call answered by a part switched off on purpose (a model lane that is off on this install): recorded,
+#: never counted as a failure.
+DISABLED = "disabled"
+#: The response header with which a service says its answer is such a deliberate refusal.
+DELIBERATE_HEADER = "x-onvizit-deliberate"
 _ID_SEGMENT = re.compile(r"^(?!v\d{1,2}$).*\d|^.{25,}$")
 
 
@@ -91,8 +104,12 @@ class EndpointTelemetry:
             self._changed[endpoint] = self._clock()
 
     def record(self, endpoint: str, route: str, status: int | str, ms: float) -> None:
-        ok = isinstance(status, int) and status < 400 and status not in (401, 403)
-        code = str(status) if isinstance(status, int) else (status if status in ERROR_CODES else "error")
+        ok = status == DISABLED or (isinstance(status, int) and status < 400 and status not in (401, 403))
+        code = (
+            str(status)
+            if isinstance(status, int)
+            else (status if status in (*ERROR_CODES, DISABLED) else "error")
+        )
         now = self._clock()
         call = Call(now, route[:96], code, max(0, round(ms)), ok)
         with self._lock:
@@ -100,7 +117,9 @@ class EndpointTelemetry:
             samples.append(call)
             while samples and samples[0].at < now - DAY_S:
                 samples.popleft()
-            if ok:
+            if code == DISABLED:
+                pass  # neither a success nor a failure of the endpoint
+            elif ok:
                 self._last_ok[endpoint] = now
             else:
                 self._last_error[endpoint] = (now, code)
@@ -127,15 +146,40 @@ class EndpointTelemetry:
             last_error = self._last_error.get(endpoint)
             changed = self._changed.get(endpoint)
         hour = [c for c in calls if c.at >= now - HOUR_S]
-        latest = calls[-1] if calls else None
         since = [c for c in calls if c.at >= changed] if changed is not None else None
 
         def rate(window: list[Call]) -> float | None:
-            return None if not window else round(sum(not c.ok for c in window) / len(window), 4)
+            counted = [c for c in window if c.status != DISABLED]  # a deliberate refusal is no failure
+            return None if not counted else round(sum(not c.ok for c in counted) / len(counted), 4)
 
-        state = "unknown" if latest is None else ("up" if latest.ok else "down")
-        if since is not None and not since:
-            state = "changed"  # set again since its last call: what it does now is not known yet
+        state, window_s, failed = "unknown", None, None
+        counted = [c for c in calls if c.status != DISABLED]
+        for span in STATE_WINDOWS:
+            inside = [c for c in counted if c.at >= now - span]
+            if len(inside) >= STATE_MIN_CALLS or (span == DAY_S and inside):
+                window_s, failed = span, rate(inside)
+                break
+        if failed is not None:
+            state = "down" if failed > DOWN_ABOVE else "degraded" if failed > DEGRADED_ABOVE else "up"
+        elif calls:
+            state = "up"  # only deliberate refusals: nothing failed
+
+        # Site N7: since when the endpoint has failed without a success in between (its latest counted
+        # calls all failed), and with which code: "Ulaşılamıyor · 45 dk" on the panel, the outage banner.
+        down_since = down_code = None
+        for c in reversed(counted):
+            if c.ok:
+                break
+            down_since, down_code = c.at, down_code or c.status
+
+        if since is not None:
+            # Set again in the panel: only the calls since then say what it does now (a fixed endpoint
+            # does not read as failing for the rest of the hour); none yet: "changed".
+            if not since:
+                state = "changed"
+            elif (failed_since := rate(since)) is not None:
+                window_s, failed = max(0.0, now - changed), failed_since  # type: ignore[operator]
+                state = "down" if failed > DOWN_ABOVE else "degraded" if failed > DEGRADED_ABOVE else "up"
         return {
             "endpoint": endpoint,
             "state": state,
@@ -148,6 +192,12 @@ class EndpointTelemetry:
                 "last_success_at": _iso(max((c.at for c in since if c.ok), default=None)),
                 "last_error_at": _iso(max((c.at for c in since if not c.ok), default=None)),
             },
+            "down_since": _iso(down_since),
+            "down_for_s": None if down_since is None else max(0, int(now - down_since)),
+            "down_code": down_code,
+            #: The window the state was judged over (seconds) and the share of its calls that succeeded.
+            "state_window_s": None if window_s is None else int(window_s),
+            "success_rate": None if failed is None else round(1 - failed, 4),
             "last_success_at": _iso(last_ok),
             "last_error_at": _iso(last_error[0]) if last_error else None,
             "last_error_code": last_error[1] if last_error else None,
@@ -211,7 +261,8 @@ class TelemetryTransport(httpx.AsyncBaseTransport):
                 start,
             )
             raise
-        self._note(endpoint, request, response.status_code, start)
+        deliberate = response.headers.get(DELIBERATE_HEADER) == DISABLED
+        self._note(endpoint, request, DISABLED if deliberate else response.status_code, start)
         return response
 
     def _note(self, endpoint: object, request: httpx.Request, status: int | str, start: float) -> None:

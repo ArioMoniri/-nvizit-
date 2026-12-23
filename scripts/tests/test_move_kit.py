@@ -236,6 +236,8 @@ def test_without_the_release_s_pack_the_kit_is_not_made(tmp_path: Path) -> None:
     result = _move_kit(out)
     assert result.returncode != 0 and "media pack of clip manifest 0123456789ab" in result.stderr
     assert not (out / f"{KIT}.tar").exists()
+
+
 OTHER = "onvizit-media-fedcba987654.tar"
 DELTA = "onvizit-media-delta-0123456789ab-fedcba987654.tar"
 

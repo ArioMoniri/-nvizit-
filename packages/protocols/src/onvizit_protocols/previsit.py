@@ -457,8 +457,12 @@ def content(
     staff_lines: Sequence[Mapping[str, Any]] = (),
     told_denied_entries: Sequence[Mapping[str, Any]] = (),
     told_denied_gate_entries: Sequence[Mapping[str, Any]] = (),
+    degraded: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """``build.content`` with the whole ``_onvizit`` block.
+
+    ``degraded`` (site N7) is ``{"model": true}`` for a visit that ran without the model: the note and the
+    story are the signed templates and the patient's own words are kept in ``narrative_verbatim``.
 
     ``red`` is :func:`red_sources` (or the sources recorded when the rule fired); ``rows`` are the staff
     rows of :func:`sheets`, from which the questions left unanswered and the facts told but not
@@ -540,6 +544,8 @@ def content(
         extras["note"] = {key: note[key] for key in ("mode", "prompt", "run_id")}
     if completion is not None:
         extras["completion"] = dict(completion)
+    if degraded:
+        extras["degraded"] = dict(degraded)
     if requested_department and requested_department != pack.department_code:
         extras["pack"]["requested"] = requested_department
     return {**body, EXTRAS_KEY: extras}

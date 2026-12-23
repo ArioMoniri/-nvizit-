@@ -644,3 +644,61 @@ def test_a_stopped_previsit_carries_its_completion_and_the_card_a_small_mark() -
         assert [p.code for p in previsit.problems(bad, out.map) if p.code == "bad_completion"] == [
             "bad_completion"
         ], broken
+
+
+def test_a_visit_without_the_model_is_marked_and_its_card_line_is_signed_and_shown() -> None:
+    """Site N7: ``_onvizit.degraded.model`` in the JSON; the doctor's line, signed under owner decision 162,
+    shown above the reason block only when the model was down."""
+    out = run()
+
+    def built(degraded: dict[str, object] | None) -> dict[str, object]:
+        return previsit.content(
+            out.build,
+            pack=out.pack,
+            language="tr",
+            written_at=WRITTEN,
+            red=out.red,
+            rows=out.sheets.rows,
+            degraded=degraded,
+            narrative_verbatim=["başım ağrıyor"],
+        )
+
+    content = built({"model": True})
+    assert content["_onvizit"]["degraded"] == {"model": True}
+    assert content["_onvizit"]["narrative_verbatim"] == ["başım ağrıyor"]
+    assert codes(content, pack=out.pack, red_column=False) == set()  # the contract's checks, schema included
+    assert previsit_html.DEGRADED_MODEL_NOTICE_SIGNED is True
+    # The signed wording, byte for byte.
+    assert previsit_html.DEGRADED_MODEL_NOTICE == (
+        "Bu görüşme model olmadan tamamlandı: şikâyet özeti yok, hastanın kendi sözleri aşağıda."
+    )
+    page = previsit_html.render(content, out.map, content_sha256=SHA)
+    line = f'<p class="inc" data-degraded="model">{previsit_html.DEGRADED_MODEL_NOTICE}</p>'
+    assert page.count(line) == 1
+    assert page.index('data-degraded="model"') < page.index('data-block="reason"')
+    # Only when the model was down: not for a normal visit, nor for any other degraded value.
+    assert "degraded" not in out.content["_onvizit"]
+    assert 'data-degraded="model"' not in previsit_html.render(out.content, out.map, content_sha256=SHA)
+    for other in ({"model": False}, {}):
+        page = previsit_html.render(built(other), out.map, content_sha256=SHA)
+        assert 'data-degraded="model"' not in page
+        assert previsit_html.DEGRADED_MODEL_NOTICE not in page
+
+
+def test_the_model_down_line_is_refused_while_unsigned(monkeypatch) -> None:
+    """With the switch off the card shows no line, even for a visit without the model."""
+    out = run()
+    content = previsit.content(
+        out.build,
+        pack=out.pack,
+        language="tr",
+        written_at=WRITTEN,
+        red=out.red,
+        rows=out.sheets.rows,
+        degraded={"model": True},
+        narrative_verbatim=["başım ağrıyor"],
+    )
+    monkeypatch.setattr(previsit_html, "DEGRADED_MODEL_NOTICE_SIGNED", False)
+    page = previsit_html.render(content, out.map, content_sha256=SHA)
+    assert 'data-degraded="model"' not in page
+    assert previsit_html.DEGRADED_MODEL_NOTICE not in page

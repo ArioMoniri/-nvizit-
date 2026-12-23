@@ -9,20 +9,14 @@ import { LanguageSelect, ScreenHead, Shell } from "@/components/Shell";
 import { DepartmentPicker, type PickerCopy } from "@/components/DepartmentPicker";
 import { errorText } from "@/booth/errors";
 import { resetBooth } from "@/lib/reset";
+import { TURKISH_ONLY, usableLanguages } from "@/lib/languages";
 
 /** Protocol numbers are digits only; spaces (as read off a printout) are stripped. */
 export function normalizeProtocolNo(raw: string): string {
   return raw.replace(/[\s\u00a0]/g, "");
 }
 
-/** What the booth offers when the language list cannot be loaded (older api): Turkish only. */
-export const TURKISH_ONLY: LanguageInfo[] = [{ code: "tr", name: "Türkçe", dir: "ltr", reviewed: true }];
-
-/** Enabled languages the client also has a dictionary for, in api order; Turkish always available. */
-export function usableLanguages(list: readonly LanguageInfo[]): LanguageInfo[] {
-  const known = list.filter((l) => toLang(l.code) === l.code);
-  return known.some((l) => l.code === "tr") ? known : [...TURKISH_ONLY, ...known];
-}
+export { TURKISH_ONLY, usableLanguages };
 
 /** The department picker on the staff screen: Turkish, like the rest of it. */
 const DEPT_COPY: PickerCopy = {

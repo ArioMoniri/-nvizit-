@@ -995,6 +995,17 @@
     },
     {
       "applied_by": "api",
+      "bounds": "kiosk (`addr:<ip>` or `device:<id>`) → `{per_min: 1–60, per_hour: 1–1000}`, either or both; ≤ 64 kiosks",
+      "default": {},
+      "editable": true,
+      "key": "lookup.kiosk_limits",
+      "last_probe": null,
+      "page": "Settings › Limits",
+      "takes_effect": "live",
+      "type": "object"
+    },
+    {
+      "applied_by": "api",
       "bounds": "1–10000",
       "default": 120,
       "editable": true,
@@ -2164,6 +2175,19 @@
     "localisation.modes": {
       "type": "boolean"
     },
+    "lookup.kiosk_limits": {
+      "additionalProperties": {
+        "additionalProperties": {
+          "maximum": 1000,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "maxProperties": 2,
+        "type": "object"
+      },
+      "maxProperties": 64,
+      "type": "object"
+    },
     "lookup.rate_global_per_min": {
       "maximum": 10000,
       "minimum": 1,
@@ -2797,6 +2821,7 @@
     "localisation.ddx": true,
     "localisation.enabled": true,
     "localisation.modes": true,
+    "lookup.kiosk_limits": {},
     "lookup.rate_global_per_min": 120,
     "lookup.rate_per_kiosk_per_hour": 60,
     "lookup.rate_per_kiosk_per_min": 5,

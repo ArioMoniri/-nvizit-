@@ -138,6 +138,11 @@ class Endpoints:
         self.make_adapter, self.make_voice = make_adapter, make_voice
         self._applied: dict[str, Any] = {}
 
+    @property
+    def applied(self) -> Mapping[str, Any]:
+        """The keys set in the admin panel as they were last applied."""
+        return dict(self._applied)
+
     def _admit(self, url: str, name: str) -> None:
         host = host_of(url)
         if host:
@@ -242,6 +247,37 @@ class Endpoints:
     def _video_on_prem(self) -> Any:
         provider = self.media.video.get("on_prem") if self.media is not None else None
         return provider.generator if provider is not None else None
+
+
+#: Paid cloud services: never called on the on-prem profile.
+PAID_CLOUD = ("elevenlabs", "higgsfield")
+
+
+def availability(name: str, settings: Settings, applied: Mapping[str, Any]) -> dict[str, str] | None:
+    """What "Bağlantılar" says of an endpoint besides its calls, with a closed reason the panel turns into
+    one line: ``standby`` for the second voice server (a fallback, used only when the first fails:
+    "Yedek (kullanılmadı)" until it is); on the on-prem profile ``off_onprem`` for a paid cloud service,
+    ``not_configured`` for an address nobody set and ``not_applicable`` for a part of the cloud
+    deployment only (the row is left out while it has no call). None: nothing to add."""
+    onprem = settings.deployment == "onprem"
+    if name == "tts_secondary":
+        url = applied.get("tts.secondary_url", settings.tts_secondary_url)
+        if url:
+            return {"mode": "standby", "reason": "secondary_fallback"}
+        return {"mode": "not_configured", "reason": "secondary_not_set"} if onprem else None
+    if not onprem:
+        return None
+    if name in PAID_CLOUD:
+        return {"mode": "off_onprem", "reason": "paid_cloud"}
+    if name == "mascot_generator" and not applied.get("mascot.generator_url", settings.mascot_generator_url):
+        return {"mode": "not_configured", "reason": "video_not_set"}
+    if name == "object_store" and not settings.s3_endpoint_url:
+        return {"mode": "not_configured", "reason": "store_not_set"}
+    if name == "openbao" and not settings.openbao_addr:
+        return {"mode": "not_configured", "reason": "vault_not_set"}
+    if name == "lambda" and not settings.gpu_enabled:
+        return {"mode": "not_applicable", "reason": "managed_gpu_cloud"}
+    return None
 
 
 def _silence_wav(ms: int = 300) -> bytes:

@@ -13,6 +13,7 @@ import time
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 import httpx
 from onvizit_obs import SafeError
@@ -41,7 +42,7 @@ INFERENCE_ENDPOINTS = (
     "lambda",
     "openbao",
 )
-LOCAL_TARGETS = ("appointments", "database", "deid")
+LOCAL_TARGETS = ("appointments", "database", "deid", "inference")
 REMOTE_TARGETS = ("model", "stt", "tts", "tts_secondary", "elevenlabs", "higgsfield", "mascot_generator")
 #: The largest ``detail`` of a speech probe passed on (field names, kinds and paths only).
 MAX_DETAIL_BYTES = 8192
@@ -61,6 +62,44 @@ CODES = frozenset(
         "model_unknown",  # the cloud video key works; its lip-sync model path is not set yet
     }
 )
+
+
+def availability(name: str, values: dict[str, Any], settings: Settings) -> dict[str, str] | None:
+    """What "Bağlantılar" says of an endpoint of this process that is off or not set on this install, with
+    a closed reason the panel turns into one line (site N5): never "Çağrı yok" for something off on
+    purpose. None: nothing to add, its calls say it all."""
+    if name == "who_map":
+        if not values.get("icd.enabled", False):
+            return {"mode": "off", "reason": "icd_disabled"}
+        return {"mode": "on_demand", "reason": "who_map_on_demand"}
+    if name == "tsa" and not settings.tsa_url:
+        return {"mode": "not_configured", "reason": "tsa_not_set"}
+    if name == "deid":
+        if values.get("research.deid_mode", "off") == "off":
+            return {"mode": "off", "reason": "deid_off"}
+        if not values.get("research.deid_url"):
+            return {"mode": "not_configured", "reason": "deid_url_not_set"}
+    return None
+
+
+#: Site N7: the endpoints a visit needs; one failing for longer than this puts a banner on every page.
+CORE_ENDPOINTS = ("model", "stt", "tts", "appointments", "database", "inference")
+OUTAGE_AFTER_S = 300
+
+
+def outages(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The core endpoints down for longer than :data:`OUTAGE_AFTER_S` (no success in between): endpoint,
+    the closed code of its latest failure, since when and for how long. An endpoint switched off or not
+    set is no outage."""
+    out = []
+    for row in rows:
+        name = row.get("endpoint")
+        if name not in CORE_ENDPOINTS or (row.get("availability") or {}).get("mode"):
+            continue
+        since, for_s = row.get("down_since"), row.get("down_for_s")
+        if row.get("state") == "down" and isinstance(for_s, int) and for_s >= OUTAGE_AFTER_S:
+            out.append({"endpoint": name, "code": row.get("down_code"), "since": since, "for_s": for_s})
+    return out
 
 
 def outbound_names(settings: Settings) -> dict[str, str]:
@@ -117,10 +156,18 @@ async def probe_database(engine: AsyncEngine) -> dict[str, Any]:
     return _result("database", True, started, None)
 
 
+def health_url(url: str) -> str:
+    """``GET /health`` at the origin of a service's address (scheme, host and port; no path or query)."""
+    parts = urlsplit(url)
+    return f"{parts.scheme}://{parts.netloc}/health"
+
+
 async def probe_appointments(client: httpx.AsyncClient, values: dict[str, Any], key: str) -> dict[str, Any]:
-    """The lookup request without a number (the body template with ``{tc}`` empty, the method and key
-    header of the settings): an answer that is not a refusal of the key or a server fault means the
-    service is reached and accepts the key (a real lookup needs a number, so a 400 or 422 is expected)."""
+    """``GET /health`` of the appointment service (no T.C. number, no body; the key header of the
+    settings). A service without that route (404 or 405) is asked the lookup request without a number
+    instead (the body template with ``{tc}`` empty): an answer that is not a refusal of the key or a server
+    fault means the service is reached and accepts the key (a real lookup needs a number, so a 400 or 422
+    is expected). ``via`` says which was asked."""
     from onvizit_api.appointments import Wire, render_request
 
     started = time.monotonic()
@@ -132,6 +179,19 @@ async def probe_appointments(client: httpx.AsyncClient, values: dict[str, Any], 
     except ValueError:
         return _result("appointments", False, started, "bad_response")
     try:
+        health = await client.get(
+            health_url(url),
+            headers=wire.headers(key),
+            timeout=values["appointments.timeout_ms"] / 1000,
+            extensions={"onvizit_endpoint": "appointments"},
+        )
+    except httpx.TimeoutException:
+        return _result("appointments", False, started, "timeout") | {"via": "health"}
+    except (httpx.HTTPError, httpx.InvalidURL):
+        return _result("appointments", False, started, "unreachable") | {"via": "health"}
+    if health.status_code not in (404, 405):
+        return _closed("appointments", health.status_code, started) | {"via": "health"}
+    try:
         resp = await client.request(
             wire.method,
             url,
@@ -141,18 +201,38 @@ async def probe_appointments(client: httpx.AsyncClient, values: dict[str, Any], 
             extensions={"onvizit_endpoint": "appointments"},
         )
     except httpx.TimeoutException:
-        return _result("appointments", False, started, "timeout")
+        return _result("appointments", False, started, "timeout") | {"via": "lookup"}
     except (httpx.HTTPError, httpx.InvalidURL):
-        return _result("appointments", False, started, "unreachable")
-    if resp.status_code in (401, 403):
-        return _result("appointments", False, started, "unauthorized")
+        return _result("appointments", False, started, "unreachable") | {"via": "lookup"}
     if resp.status_code in (405, 415):  # the method or the media type is not the service's
-        return _result("appointments", False, started, "http_4xx")
-    if resp.status_code == 429:
-        return _result("appointments", False, started, "quota")
-    if resp.status_code >= 500:
-        return _result("appointments", False, started, "http_5xx")
-    return _result("appointments", True, started, None)
+        return _result("appointments", False, started, "http_4xx") | {"via": "lookup"}
+    return _closed("appointments", resp.status_code, started, reached_4xx=True) | {"via": "lookup"}
+
+
+def _closed(target: str, status: int, started: float, *, reached_4xx: bool = False) -> dict[str, Any]:
+    """An HTTP status as the closed result: 401/403 a refused key, 429 the quota, 5xx a server fault;
+    any other 4xx is reached only for a request that cannot succeed by design (``reached_4xx``)."""
+    if status in (401, 403):
+        return _result(target, False, started, "unauthorized")
+    if status == 429:
+        return _result(target, False, started, "quota")
+    if status >= 500:
+        return _result(target, False, started, "http_5xx")
+    if status >= 400 and not reached_4xx:
+        return _result(target, False, started, "http_4xx")
+    return _result(target, True, started, None)
+
+
+async def probe_inference(client: httpx.AsyncClient, base_url: str) -> dict[str, Any]:
+    """The speech and model service's readiness (``GET /readyz``): no lane is called."""
+    started = time.monotonic()
+    try:
+        resp = await client.get(f"{base_url.rstrip('/')}/readyz", timeout=5.0)
+    except httpx.TimeoutException:
+        return _result("inference", False, started, "timeout")
+    except (httpx.HTTPError, httpx.InvalidURL):
+        return _result("inference", False, started, "unreachable")
+    return _closed("inference", resp.status_code, started)
 
 
 def remote_result(target: str, answer: tuple[int, Any] | None, started: float) -> dict[str, Any]:

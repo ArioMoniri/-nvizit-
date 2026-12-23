@@ -7,7 +7,8 @@ import { OrbWipe } from "@/brand/OrbWipe";
 import { useI18n } from "@/i18n/context";
 import { api, ApiError } from "@/lib/api";
 import { hostLines, type Presentation } from "@/lib/presentation";
-import type { LookupAppointment, LookupResponse } from "@/lib/schemas";
+import type { LanguageInfo, LookupAppointment, LookupResponse } from "@/lib/schemas";
+import { LanguageSelect } from "@/components/Shell";
 import { Key, Keypad } from "./Dock";
 import { eyesFrame, eyesPreload } from "./eyes";
 import { Glass } from "./Glass";
@@ -37,8 +38,21 @@ const BACK_TO_NUMBER = new Set(["lookup_expired", "choice_unknown", "department_
  * "Evet, benim randevum" calls `onVerified` (the caller starts the session; `restart` once the patient chose
  * to redo a pre-visit already filled); its refusals are said here in plain words.
  */
-export function StageOnboarding({ presentation, onVerified }: { presentation: Presentation; onVerified: (v: Verified, restart: boolean) => Promise<void> }) {
-  const { t, lang } = useI18n();
+export function StageOnboarding({
+  presentation,
+  onVerified,
+  languages = [],
+  lang = "tr",
+  onLanguage,
+}: {
+  presentation: Presentation;
+  onVerified: (v: Verified, restart: boolean) => Promise<void>;
+  /** Site N6: the languages installed and offered on this server (`GET /booth/languages`); a picker only with more than Turkish. */
+  languages?: readonly LanguageInfo[];
+  lang?: string;
+  onLanguage?: (code: string) => void;
+}) {
+  const { t, lang: uiLang } = useI18n();
   const o = t.stage.onboarding;
   const [digits, setDigits] = useState("");
   const [busy, setBusy] = useState(false);
@@ -53,8 +67,8 @@ export function StageOnboarding({ presentation, onVerified }: { presentation: Pr
   const reduced = usePrefersReducedMotion();
   // She introduces herself once, after the first touch, in her first signed intro line (owner decision 45) in the
   // patient's language (none in that language: no intro, never the Turkish line).
-  const introText = hostLines(presentation, lang).intro_lines[0]?.trim() || null;
-  const intro = useTcIntro(introText, lang, true);
+  const introText = hostLines(presentation, uiLang).intro_lines[0]?.trim() || null;
+  const intro = useTcIntro(introText, uiLang, true);
   const introVideo = useLineVideos(introText ? [introText] : []).videoFor(introText ?? "", intro.clip);
 
   const lookup = async () => {
@@ -140,6 +154,7 @@ export function StageOnboarding({ presentation, onVerified }: { presentation: Pr
                       ))}
                     </div>
                     {busy ? <p className="sg-note">{o.looking}</p> : note ? <p className="sg-note" role="alert">{note}</p> : null}
+                    {languages.length > 1 && onLanguage ? <LanguageSelect languages={languages} value={lang} onChange={onLanguage} label={t.language.label} /> : null}
                   </>
                 ) : step === "appt2" && found ? (
                   <div className="sg-pick" role="radiogroup" aria-label={o.pick}>

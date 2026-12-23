@@ -1521,6 +1521,18 @@
           ],
           "additionalProperties": false
         },
+        "degraded": {
+          "type": "object",
+          "properties": {
+            "model": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "model"
+          ],
+          "additionalProperties": false
+        },
         "completion": {
           "type": "object",
           "properties": {

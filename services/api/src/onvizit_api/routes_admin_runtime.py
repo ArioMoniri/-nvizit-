@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field
 
 from onvizit_api import (
     admin_runtime,
+    audit,
     booth_lookup,
     deid,
     endpoint_certs,
@@ -98,12 +99,39 @@ async def secrets_for_inference(request: Request, response: Response) -> dict[st
 
 @router.post("/probe/{target}")
 async def probe(target: str, request: Request) -> dict[str, Any]:
-    await admin_principal(request, *secrets_store.WRITERS)
+    """The "Test et" of an endpoint: a fixed request with no patient data (the appointment service's
+    ``GET /health``, never a T.C. number; a second of silence to STT; a fixed word to TTS; the model's
+    canary). Every probe is audited (``endpoint.probed``: who, which endpoint, the closed result)."""
+    who = await admin_principal(request, *secrets_store.WRITERS)
     if target not in admin_runtime.TARGETS:
         raise SafeError("unknown_target", "Böyle bir bağlantı yok.", status_code=404)
+    result = await _probe(target, request)
+    async with tx(request) as db:
+        await audit.write(
+            db,
+            audit.ADMIN,
+            actor_sub=who.sub,
+            actor_realm=who.realm,
+            action="endpoint.probed",
+            target_type="endpoint",
+            target_id=target,
+            details={
+                "ok": result.get("ok"),
+                "code": result.get("code"),
+                "latency_ms": result.get("latency_ms"),
+                **({"via": result["via"]} if result.get("via") else {}),
+                "assertion": who.assertion(),
+            },
+        )
+    return result
+
+
+async def _probe(target: str, request: Request) -> dict[str, Any]:
     svc = services(request)
     if target == "database":
         return await admin_runtime.probe_database(svc.db_engine)
+    if target == "inference":
+        return await admin_runtime.probe_inference(svc.http, svc.settings.inference_url)
     if target == "deid":
         async with tx(request) as db:
             values = (await settings_store.snapshot(db)).values
@@ -127,8 +155,41 @@ async def telemetry(request: Request, response: Response) -> dict[str, Any]:
     call counts over 1 h and 24 h, and the latest calls (time, route, status, ms; never content). The speech
     (TTS) row also carries the booth's "Ses yok" reports (:func:`admin_runtime.booth_sound_reports`)."""
     await admin_principal(request)
+    _no_store(response)
+    return await _endpoint_rows(request)
+
+
+@router.get("/telemetry/alerts")
+async def telemetry_alerts(request: Request, response: Response) -> dict[str, Any]:
+    """Site N7: the core endpoints that have failed for longer than
+    :data:`admin_runtime.OUTAGE_AFTER_S` with no success in between (the red banner of every page)."""
+    await admin_principal(request)
+    _no_store(response)
+    doc = await _endpoint_rows(request)
+    return {"outages": admin_runtime.outages(doc["endpoints"])}
+
+
+@router.get("/telemetry/backfill")
+async def telemetry_backfill(request: Request, response: Response) -> dict[str, Any]:
+    """Site N7: the visits completed while the model did not answer that wait for its note and story,
+    those skipped (opened by staff, or their appointment has begun), and the rounds so far. Counts only."""
+    await admin_principal(request)
+    _no_store(response)
+    flow = services(request).previsit
+    if flow is None or not flow.enabled:
+        return {"pending": 0, "skipped": 0, "done": 0, "last_round_at": None, "last_outcome": "none"}
+    return await flow.backfill_status()
+
+
+async def _endpoint_rows(request: Request) -> dict[str, Any]:
     svc = services(request)
+    async with tx(request) as db:
+        values = (await settings_store.snapshot(db)).values
     rows = [{"service": "api"} | s for s in svc.telemetry.report(admin_runtime.API_ENDPOINTS)]
+    for row in rows:
+        note = admin_runtime.availability(str(row["endpoint"]), values, svc.settings)
+        if note is not None:
+            row["availability"] = note
     answer = await svc.inference.admin("GET", "/internal/telemetry", timeout=5.0)
     remote = answer[1] if answer is not None and answer[0] == 200 and isinstance(answer[1], dict) else None
     reported = remote.get("endpoints") if remote else None
@@ -142,7 +203,6 @@ async def telemetry(request: Request, response: Response) -> dict[str, Any]:
     for row in rows:
         if row.get("endpoint") == "tts":
             row["booth_reports"] = booth
-    _no_store(response)
     warnings = []
     if svc.lookup.warning() == booth_lookup.PAS_MISSING:
         # The service sends no appointment number: the records carry the synthesised OV1- id.

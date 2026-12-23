@@ -226,6 +226,12 @@ class Bootstrap:
         """The memory and CPU limits of one process: the file's, else the default."""
         return self.limit_overrides.get(process) or resources.default(process)
 
+    #: ``[booth] languages``: the patient languages the booth offers (Turkish always). Both the api and the
+    #: speech service get them (``ONVIZIT_BOOTH_LANGUAGES``); a language is offered only when its pack
+    #: translations and booth texts are installed and signed. Unset, Turkish only (site N6: the English
+    #: shipped in the bundle was never offered because nothing here named it).
+    booth_languages: tuple[str, ...] = ("tr",)
+
     @property
     def commissioning(self) -> bool:
         return self.phase == "commissioning"
@@ -291,6 +297,23 @@ def _url(value: str, name: str, *, path_allowed: bool) -> str:
 
 #: The largest clock offset for one-time codes, either way (an hour).
 MAX_CLOCK_OFFSET_S = 3600
+
+
+#: The patient languages a booth may offer, in display order.
+BOOTH_LANGUAGES = ("tr", "en", "ar", "ru")
+
+
+def booth_languages(value: Any, name: str = "booth.languages") -> tuple[str, ...]:
+    """A list of language codes (``["tr", "en"]``); Turkish is always first and always offered."""
+    if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
+        raise ConfigError(f'{name}: expected a list of language codes, e.g. ["tr", "en"]')
+    codes = {v.strip().lower() for v in value if v.strip()}
+    unknown = sorted(codes - set(BOOTH_LANGUAGES))
+    if unknown:
+        raise ConfigError(
+            f"{name}: unknown language(s) {', '.join(unknown)}; one of {', '.join(BOOTH_LANGUAGES)}"
+        )
+    return tuple(c for c in BOOTH_LANGUAGES if c == "tr" or c in codes)
 
 
 def ntp_host(value: Any, name: str = "auth.ntp_host") -> str:
@@ -512,6 +535,7 @@ def load(path: Path | str) -> Bootstrap:
         public_host=_text(access, "public_host", "access.public_host", ""),
         totp_clock_offset_s=clock_offset(_table(doc, "auth").get("totp_clock_offset_s", 0)),
         ntp_host=ntp_host(_table(doc, "auth").get("ntp_host", "")),
+        booth_languages=booth_languages(_table(doc, "booth").get("languages", ["tr"])),
         allowed_hosts=allowed_hosts(_table(doc, "network").get("allowed_hosts", [])),
         log_levels=format_log_levels(
             {"onvizit": "INFO", **log_levels(_text(_table(doc, "logging"), "levels", "logging.levels", ""))}
@@ -665,6 +689,7 @@ def render_env(cfg: Bootstrap, process: str, secrets: Mapping[str, str]) -> dict
             "ONVIZIT_INFERENCE_URL": cfg.inference.url,
             "ONVIZIT_INFERENCE_TOKEN": _need(secrets, TOKEN_API),
             "ONVIZIT_INTERNAL_TOKENS": f"inference={_need(secrets, TOKEN_INFERENCE)}",
+            "ONVIZIT_BOOTH_LANGUAGES": ",".join(cfg.booth_languages),
         }
         if cfg.ntp_host:  # the api's hourly offset from the hospital's time server
             env["ONVIZIT_ADMIN_NTP_HOST"] = cfg.ntp_host
@@ -693,6 +718,8 @@ def render_env(cfg: Bootstrap, process: str, secrets: Mapping[str, str]) -> dict
         # (body sites, medicines, allergens), never a path relative to the working directory.
         "ONVIZIT_PACKS_DIR": str(cfg.knowledge / "content" / "packs"),
         "ONVIZIT_LEXICON_DIR": str(cfg.knowledge / "content" / "lexicon"),
+        # The same patient languages as the api: speech is refused in any other.
+        "ONVIZIT_BOOTH_LANGUAGES": ",".join(cfg.booth_languages),
     }
     if cfg.allowed_hosts:
         env["ONVIZIT_NETWORK_ALLOWED_HOSTS"] = ",".join(cfg.allowed_hosts)
