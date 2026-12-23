@@ -544,7 +544,8 @@ export default function StageScreen({
   // Owner decision 110: a line whose lip-sync video no longer matches its regenerated voice is never lip-synced
   // with the generic loop either: she takes the listening pose while it plays.
   const listens = step?.kind === "say" && step.by === "host" && !!step.line.listen;
-  const phase = phased === "speaking" && (voiceAt(step) === "vela" || listens) ? "colleague" : phased;
+  // Owner decision 202: a host-planned line the api had Vida say live (a told confirmation) is his: she listens.
+  const phase = phased === "speaking" && (voiceAt(step) === "vela" || voiceAt(step) === "colleague" || listens) ? "colleague" : phased;
   const shown = shownStep(turn);
   const shownBy = voiceAt(shown);
   const video = settings.colleagueMode === "video";
@@ -1435,7 +1436,7 @@ export default function StageScreen({
           {/* The colleague is seen only on video; by voice he is a caption with his name, never an avatar. */}
           {/* Vela is never seen: while she speaks the colleague's figure is not on the stage either. */}
           {video && !velaTurn && presentation.mascot.enabled ? (
-            <Mascot className="sg-col" frame={colleagueFrame(phase === "colleague", mascotSettings, colFailed)} onFailed={(clip) => setColFailed((f) => [...f, clip])} />
+            <Mascot className="sg-col" frame={colleagueFrame(phase === "colleague" && step?.kind === "say" && speech.sounding === step.line.id, mascotSettings, colFailed)} onFailed={(clip) => setColFailed((f) => [...f, clip])} />
           ) : null}
 
           <main className="sg-say" onPointerDownCapture={() => send({ type: "tap", settings })}>

@@ -746,6 +746,18 @@ _SPECS = (
         INFERENCE,
         {"type": "string", "minLength": 1, "maxLength": 64, "default": "default"},
     ),
+    # Owner decision 202: Vida's own male voice of the pod's text-to-speech, for his live told confirmations;
+    # empty = the speech service's default male voice (the first it lists as male), else his lines are Vela's.
+    _spec(
+        "voices.vida.on_prem_voice",
+        "string",
+        "0–64 chars, a male voice of the text-to-speech, sent as `voice`; "
+        "empty = the service's default male voice",
+        "Settings › Voice",
+        "live",
+        INFERENCE,
+        {"type": "string", "maxLength": 64, "pattern": "^[^\\s{}<>]*$", "default": ""},
+    ),
     _spec(
         "tts.format",
         "enum",
@@ -1876,6 +1888,8 @@ VOICE_KEYS: tuple[tuple[str, str, str], ...] = (
     ("voices.vida.cloud_voice_id", "vida", "cloud"),
     ("voices.vela.cloud_voice_id", "vela", "cloud"),
     ("voices.vela.on_prem_voice", "vela", "on_prem"),
+    # Owner decision 202: Vida's live told confirmations on the pod, in a male on-prem voice.
+    ("voices.vida.on_prem_voice", "vida", "on_prem"),
 )
 
 
