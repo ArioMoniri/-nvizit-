@@ -67,7 +67,8 @@ export async function relay(page: Page, text: string, heard: object): Promise<st
 }
 
 export async function open(page: Page): Promise<FixtureApi> {
-  const api = new FixtureApi({ resumeAt: "question_1", presentation: { host: { intro_lines: [] }, hearing: { prompts: true } } });
+  // `hearing.prompts` is left to its default: signed (owner decision 162), so on at install.
+  const api = new FixtureApi({ resumeAt: "question_1", presentation: { host: { intro_lines: [] } } });
   await api.install(page);
   await page.addInitScript((c) => window.sessionStorage.setItem("onvizit.consents", JSON.stringify(c)), CONSENTS);
   await page.goto("/");

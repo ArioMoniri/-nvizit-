@@ -6,6 +6,11 @@ import { distanceHint, hearingLine } from "@/stage/hearing";
 import { initialMascot, mascotReducer, frame, type MascotSettings } from "@/stage/mascot";
 import { initialTurn, phaseOf, turnReducer, type TurnSettings, type TurnState } from "@/stage/turn";
 import type { Question } from "@/lib/schemas";
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { DICTS, LANGS } from "@/i18n";
+import { DEFAULT_PRESENTATION, Presentation } from "@/lib/presentation";
 
 const RATE = 16000;
 const N = (RATE * FRAME_MS) / 1000;
@@ -207,5 +212,46 @@ describe("numbers: words and digits mean the same (the speech round trip's misse
     const fever: Question = { ...scale, kind: "number", min: 34, max: 43 };
     expect(readNumber(fever, "otuz dokuz", "tr")?.value).toBe(39);
     expect(readNumber(fever, "39", "tr")?.value).toBe(39);
+  });
+});
+
+/**
+ * Owner decision 162 (2026-12-23, clinician role) signed the hearing lines and the hint and meter words as
+ * drafted (Turkish; en/ar/ru on the AI-draft basis of decision 144): `hearing.prompts` is on at install and her
+ * lines are the signed phrases of content/phrases (content/phrases/SIGNOFF.md, docs/review/signoff-162-hearing.md).
+ */
+describe("hearing lines: signed under owner decision 162 and shown", () => {
+  const ROOT = resolve(__dirname, "../../../..");
+  const phraseOf = (lang: string, id: string) => {
+    const text = readFileSync(resolve(ROOT, "content/phrases", `ui_phrases_${lang}.yaml`), "utf8");
+    const at = text.indexOf(`- id: ${id}\n`);
+    expect(at).toBeGreaterThan(-1);
+    return JSON.parse(/\n\s+text(?:_tr)?: ("(?:[^"\\]|\\.)*")/.exec(text.slice(at))![1]!) as string;
+  };
+  const KEYS = ["hearing_far", "hearing_close", "hearing_noisy", "hearing_unclear"] as const;
+  const WORDS = ["far", "close", "meter", "qualityGood", "qualityPoor"] as const;
+  const WORDS_SHA256: Record<(typeof LANGS)[number], string> = {
+    tr: "245eee3b3b348e2c9a3dcf7da0dd59714e5a96b2413390f52a32ece76aa8e761",
+    en: "ea2d2785acb843226a61cad2fe9594277abf9274ddb66f127a2d630a04f95913",
+    ar: "14f993f3fdb7b112662cd8e5dc05b811f553d818a3787995ac4c3811c2f65208",
+    ru: "cc144380d5a540e75efe001b12f0363571b50c8b6c7c7ab9a5e0692935ff24fe",
+  };
+
+  it("is on at install: a booth whose pod says nothing shows the hint and says the lines", () => {
+    expect(DEFAULT_PRESENTATION.hearing.prompts).toBe(true);
+    expect(Presentation.parse({ hearing: {} }).hearing.prompts).toBe(true);
+    // The pod may still turn it off.
+    expect(Presentation.parse({ hearing: { prompts: false } }).hearing.prompts).toBe(false);
+  });
+
+  it.each(LANGS)("%s: her four lines are the signed phrases the api serves", (lang) => {
+    for (const k of KEYS) expect(DICTS[lang].chat.phrases[k]).toBe(phraseOf(lang, k));
+  });
+
+  it.each(LANGS)("%s: the hint and the meter's names are the signed words", (lang) => {
+    const h = DICTS[lang].stage.hearing;
+    const lines = WORDS.map((k) => [`stage.hearing.${k}`, h[k]]);
+    expect(createHash("sha256").update(JSON.stringify(lines)).digest("hex")).toBe(WORDS_SHA256[lang]);
+    expect(Object.keys(h).sort()).toEqual([...WORDS].sort());
   });
 });

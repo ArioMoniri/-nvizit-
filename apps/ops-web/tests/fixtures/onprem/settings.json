@@ -525,8 +525,8 @@
     },
     {
       "applied_by": "booth",
-      "bounds": "true or false; the hearing hint and lines, drafts pending sign-off",
-      "default": false,
+      "bounds": "true or false; the hearing hint and lines (signed, owner decision 162)",
+      "default": true,
       "editable": true,
       "key": "hearing.prompts",
       "last_probe": null,
@@ -2737,7 +2737,7 @@
     "hearing.min_confidence": 0.55,
     "hearing.min_snr_db": 12,
     "hearing.min_speech_ratio": 0.35,
-    "hearing.prompts": false,
+    "hearing.prompts": true,
     "hearing.quiet_dbfs": -34,
     "host.intro_lines": [
       "Merhaba, hoş geldiniz! Ben Viva.",

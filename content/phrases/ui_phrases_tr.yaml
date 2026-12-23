@@ -252,3 +252,22 @@ phrases:
     kind: transition
     review: pending
     text_tr: "Doktorunuza sormak istediğiniz bir soru var mı? Varsa söyleyin, not alayım."
+  # Owner decision 162 (signed 2026-12-23 by the clinician role; content/phrases/SIGNOFF.md,
+  # docs/review/signoff-162-hearing.md): Viva's hearing lines (`hearing.prompts`), said over the open question when
+  # she could not hear the patient well (far, close, a noisy room, words she is unsure of); spoken live, no clip yet.
+  - id: hearing_far
+    kind: clarify
+    review: pending
+    text_tr: "Sizi tam duyamadım, biraz daha yakından konuşur musunuz?"
+  - id: hearing_close
+    kind: clarify
+    review: pending
+    text_tr: "Sesiniz biraz yüksek geliyor, biraz daha geriden konuşur musunuz?"
+  - id: hearing_noisy
+    kind: clarify
+    review: pending
+    text_tr: "Ortam biraz gürültülü. Biraz daha yakından konuşur musunuz?"
+  - id: hearing_unclear
+    kind: clarify
+    review: pending
+    text_tr: "Sizi tam anlayamadım, bir kez daha söyler misiniz?"

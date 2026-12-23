@@ -313,7 +313,7 @@
     },
     "hearing.prompts": {
       "type": "boolean",
-      "default": false
+      "default": true
     },
     "stt.wire": {
       "enum": [

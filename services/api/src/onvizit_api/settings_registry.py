@@ -751,11 +751,11 @@ _SPECS = (
     _spec(
         "hearing.prompts",
         "boolean",
-        "true or false; the hearing hint and lines, drafts pending sign-off",
+        "true or false; the hearing hint and lines (signed, owner decision 162)",
         "Settings › Voice",
         "live",
         BOOTH,
-        {"type": "boolean", "default": False},
+        {"type": "boolean", "default": True},
     ),
     _spec(
         "stt.wire",
@@ -2021,6 +2021,6 @@ def presentation(values: Mapping[str, Any]) -> dict[str, Any]:
         "booth": group("booth"),
         "readback": group("readback"),
         "options": group("options"),
-        # The hearing hint and lines of the stage view (drafts, off until the owner signs them).
+        # The hearing hint and lines of the stage view (signed, owner decision 162: on at install).
         "hearing": group("hearing"),
     }

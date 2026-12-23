@@ -48,10 +48,10 @@ const Booth = z.object({
 const Readback = z.object({ lean_confirm: z.boolean().catch(false).default(false) });
 const Options = z.object({ icons: z.boolean().catch(true).default(true) });
 /**
- * The hearing hint and lines of the stage view (`hearing.prompts`): drafts pending the owner's sign-off
- * (the voice meter itself has no words and is always shown). A booth that cannot read the field keeps it off.
+ * The hearing hint and lines of the stage view (`hearing.prompts`): signed, owner decision 162 (2026-12-23), so
+ * on unless the pod turns it off (the voice meter itself has no words and is always shown).
  */
-const Hearing = z.object({ prompts: z.boolean().catch(false).default(false) });
+const Hearing = z.object({ prompts: z.boolean().catch(true).default(true) });
 
 export const Presentation = z.object({
   version: z.number().optional(),
