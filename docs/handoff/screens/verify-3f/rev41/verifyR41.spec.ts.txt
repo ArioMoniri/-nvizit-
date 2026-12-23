@@ -1,0 +1,72 @@
+import { expect, test } from "@playwright/test";
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
+import { FixtureApi, type Lang } from "../e2e/fixtureApi";
+import { GesturelessBooth } from "./autoplay";
+import { startStaticServer, type StaticServer } from "./staticServer";
+
+/** C-VERIFY-3F: pack revision 41's children page on the pod build, real taps only. VIEW, LANG. */
+const VIEWS = { portrait: { width: 1080, height: 1920 }, landscape: { width: 1920, height: 1080 }, phone: { width: 390, height: 844 } } as const;
+const VIEW = (process.env.VIEW ?? "portrait") as keyof typeof VIEWS;
+const LANG = (process.env.LANG_UNDER ?? "tr") as Lang;
+const SHOTS = join(process.cwd(), "../../docs/handoff/screens/verify-3f/rev41");
+mkdirSync(SHOTS, { recursive: true });
+test.use({ viewport: VIEWS[VIEW], hasTouch: VIEW === "phone", launchOptions: { args: ["--autoplay-policy=user-gesture-required"] } });
+const LINES = {
+  tr: { gate: "Çocuğunuz var mı?", text: "Kaç kız, kaç erkek?", labels: ["Kız", "Erkek"], yes: "Evet", no: "Hayır" },
+  ar: { gate: "هل لديكم أطفال؟", text: "كم ابنةً وكم ابنًا؟", labels: ["بنات", "أبناء"], yes: "نعم", no: "لا" },
+  ru: { gate: "У вас есть дети?", text: "Сколько дочерей и сколько сыновей?", labels: ["Дочери", "Сыновья"], yes: "Да", no: "Нет" },
+} as const;
+let srv: StaticServer;
+test.beforeAll(async () => {
+  srv = await startStaticServer({ out: join(process.cwd(), "out") });
+});
+test.afterAll(() => srv.close());
+
+for (const pick of ["yes", "no"] as const) {
+  test(`children gate, ${pick} [${VIEW} ${LANG}]`, async ({ page }) => {
+    test.setTimeout(120_000);
+    const L = LINES[LANG as "tr" | "ar" | "ru"];
+    const gate = {
+      item_id: "children_any",
+      kind: "yes_no",
+      text_tr: L.gate,
+      options: [],
+      allow_unknown: true,
+      page: { id: "p_children", text_tr: L.text, help_tr: null, items: [{ item_id: "children_daughters", label_tr: L.labels[0], min: 0, max: 15 }, { item_id: "children_sons", label_tr: L.labels[1], min: 0, max: 15 }] },
+    };
+    const api = new FixtureApi({ resumeAt: "question_1", language: LANG, presentation: { host: { intro_lines: [] } }, clips: true, firstQuestion: gate });
+    await api.install(page);
+    await page.addInitScript((c) => window.sessionStorage.setItem("onvizit.consents", JSON.stringify(c)), ["health_data_processing", "ai_processing_cross_border"]);
+    const booth = new GesturelessBooth(page);
+    await booth.install();
+    await page.goto(`${srv.origin}/`);
+    await booth.line(L.gate, 60_000);
+    await booth.wait(800);
+    await booth.tap(pick === "yes" ? L.yes : L.no);
+    if (pick === "yes") {
+      await booth.wait(900);
+      await page.screenshot({ path: join(SHOTS, `page-${VIEW}-${LANG}.png`) });
+      // Two counters (more / less each) from 0, one Tamam, on the same screen; nothing sent yet.
+      expect(api.posts("/answers")).toEqual([]);
+      const more = booth["buttons" as never] as unknown as { n: string; x: number; y: number }[];
+      console.log("buttons:", JSON.stringify(more.map((b) => b.n)));
+      const plus = more.filter((b) => /Bir artır|زد واحدًا|Увеличить|Добавить|на один больше|ещё/i.test(b.n));
+      expect(plus.length).toBe(2);
+      await page.mouse.click(plus[0]!.x, plus[0]!.y);
+      await booth.wait(250);
+      await page.mouse.click(plus[0]!.x, plus[0]!.y);
+      await booth.wait(250);
+      await page.mouse.click(plus[1]!.x, plus[1]!.y);
+      await booth.wait(400);
+      await page.screenshot({ path: join(SHOTS, `page-counted-${VIEW}-${LANG}.png`) });
+      if (process.env.MEASURE) console.log("SIZES", JSON.stringify(await page.evaluate(() => [...document.querySelectorAll(".pw-pagecounts button")].map((b) => { const r = b.getBoundingClientRect(); return [b.getAttribute("aria-label") ?? b.textContent, Math.round(r.width), Math.round(r.height)]; }))));
+      const done = (booth["buttons" as never] as unknown as { n: string }[]).filter((b) => /^(Tamam|تم|Готово|Хорошо|ОК)$/.test(b.n));
+      expect(done.length).toBe(1);
+      await booth.tap(done[0]!.n);
+    }
+    await booth.until("the gate's answer", () => api.posts("/answers").length > 0, 20_000);
+    console.log("answers:", JSON.stringify(api.posts("/answers")));
+    expect(api.posts("/answers")[0]).toMatchObject({ item_id: "children_any", value: pick });
+  });
+}
