@@ -416,7 +416,7 @@ export default function StageScreen({
   // ── her body follows the turn ──
   // Owner decisions 103, 104: a line planned as hers that the api had Vela speak (no clip of her own voice)
   // is Vela's: Viva listens and takes notes, turned toward the voice, and never lip-syncs it.
-  // Vida only through her own cached clips: her line without one is Vela's (RB-55).
+  // Vida only through his own cached clips: his line without one is Vela's (RB-55).
   const voiceAt = (x: Step | null): Voice | null => (x?.kind !== "say" ? null : heardVoice(x.by, x.line.clip, speech.speakerOf(x.line.text)));
   const phased = phaseOf(turn);
   // Owner decision 110: a line whose lip-sync video no longer matches its regenerated voice is never lip-synced
@@ -435,7 +435,7 @@ export default function StageScreen({
     // On video the colleague is seen, so she does not look off-frame: she waits in the corner.
     toMascot({ type: "turn", phase: withHim || (video && vidaTurn && phase === "lookback") ? "idle" : phase, lip });
   }, [phase, lip, video, vidaTurn, withHim]);
-  // RB-54: while the patient answers Vida she notes on her tablet: no pen, a soft tap now and then.
+  // RB-54: while the patient answers Vida he notes on his tablet: no pen, a soft tap now and then.
   const tablet = noteSound(vidaTurn) === "tablet";
   const mascotSettings: MascotSettings = { clips: presentation.mascot.clips_enabled, penSound: presentation.pen_sound.enabled && !tablet, penVolume: presentation.pen_sound.volume, rate };
   useTabletTaps(tablet && phase === "hearing" && presentation.pen_sound.enabled, presentation.pen_sound.volume);
