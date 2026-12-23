@@ -15,6 +15,8 @@
     "./format": "./src/format/index.ts",
     "./motion": "./src/motion/index.ts",
     "./runtime": "./src/runtime/index.ts",
+    "./brand": "./src/brand/index.ts",
+    "./brand.css": "./src/brand/brand.css",
     "./tokens": "./src/tokens.ts",
     "./tokens.css": "./src/tokens.css",
     "./fonts/*": "./src/fonts/*",
