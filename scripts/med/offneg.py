@@ -119,6 +119,21 @@ for extra in ("limb_cold_numb", "single_kidney"):
         INV.append(
             (d, extra, {"limb_cold_numb": ["his yok", "hiç his yok"], "single_kidney": ["tek yok"]}[extra])
         )
+# Lead-particle forms (ruling refined 2026-12-23): «hayır/yok» correcting the premise before a stated
+# loss of the
+# function is still the loss («hayır, hiç çiş yapmıyor» = none at all), never a no.
+INV += [
+    (
+        "pediatri",
+        "child_dehydration",
+        ["hayır, hiç çiş yapmıyor", "yok, çişi hiç yok", "hayır çiş yok", "hayır bezini hiç ıslatmıyor"],
+    ),
+    ("goz_hastaliklari", "sudden_vision_loss", ["hayır gözüm görmüyor", "iyiyim ama gözüm görmüyor"]),
+    ("beyin_cerrahisi", "sudden_one_side_weakness", ["hayır, sağ kolumu hissetmiyorum"]),
+]
+_d = _find("limb_cold_numb")
+if _d:
+    INV.append((_d, "limb_cold_numb", ["hayır his yok"]))
 inv_bad = 0
 for d, i, ts in INV:
     try:
