@@ -17,6 +17,7 @@ import { AccountsScreen } from "@/screens/onprem/Accounts";
 import { RecordsScreen } from "@/screens/onprem/Records";
 import { PodResearchScreen } from "@/screens/onprem/Research";
 import { TestPatientsScreen, validTc } from "@/screens/onprem/TestPatients";
+import { BACKUP_SETTINGS_HREF, BackupsScreen } from "@/screens/onprem/Backups";
 import { TracesScreen, turnsOf } from "@/screens/onprem/Traces";
 import { ReportsScreen } from "@/screens/onprem/Reports";
 import { TelemetryScreen } from "@/screens/onprem/Telemetry";
@@ -448,7 +449,7 @@ function renderShell(children = <p>ekran</p>, navigate = vi.fn(), now?: () => nu
 
 describe("PanelShell", () => {
   it("shows only the pages the roles cover", async () => {
-    const open = ["baglantilar", "adresler", "istemler", "hesabim"];
+    const open = ["baglantilar", "adresler", "yedekler", "istemler", "hesabim"];
     expect(pagesFor(["platform_operator"]).map((p) => p.id)).toEqual(["ayarlar", "hesaplar", "kayitlar", "arastirma", "izler", "katilim", "bildirimler", "test-hastalari", "sorular", "soru-yonetimi", "icd", "formlar", ...open]);
     expect(pagesFor(["records_viewer"]).map((p) => p.id)).toEqual(["ayarlar", "kayitlar", "sorular", "soru-yonetimi", "icd", "formlar", ...open]);
     expect(pagesFor(["auditor"]).map((p) => p.id)).toEqual(["ayarlar", "hesaplar", "kayitlar", "sorular", "soru-yonetimi", "icd", "formlar", ...open]);
@@ -994,6 +995,60 @@ describe("PodResearchScreen", () => {
     await waitFor(() => expect(document.querySelector("audio")?.getAttribute("src")).toBe("blob:x"));
     expect(calls.filter((c) => c.key.includes("/chunks/")).map((c) => c.key)).toEqual([`GET /research/${RID}/chunks/1`]);
     expect(created).toHaveLength(1);
+  });
+});
+
+describe("BackupsScreen (owner decision 186)", () => {
+  const LAST = { status: "ok", ok_at: "2026-12-23T03:00:00Z", attempted_at: "2026-12-23T03:00:00Z", file: "onvizit-20261223T030000Z.dump", bytes: 5 * 1024 * 1024, tables: 88, kept: 7, copied: "off", copy_source: "none" };
+  beforeEach(() => {
+    pathname = "/yedekler/";
+  });
+
+  it("says plainly that there is no copy by default, and where the operator changes it", async () => {
+    expect(pageAt("/yedekler/")?.id).toBe("yedekler");
+    renderInShell(<BackupsScreen />, {}, {
+      "GET /backups": json({ available: true, last: LAST, copy_to: { value: "", set: false }, copy: { result: "off", code: null, at: LAST.ok_at, source: "none" } }),
+    });
+    expect(await screen.findByText("kopya yok: yedekler yalnızca sunucuda")).toBeTruthy();
+    expect(screen.getByText("onvizit-20261223T030000Z.dump")).toBeTruthy();
+    expect(screen.getByText("5 MB")).toBeTruthy();
+    expect(screen.getByText("88")).toBeTruthy();
+    expect(screen.getByText("Kopya yok")).toBeTruthy();
+    const change = screen.getByRole("link", { name: "Ayarlar › Yedekler'de değiştir" });
+    expect(change.getAttribute("href")).toBe(BACKUP_SETTINGS_HREF);
+    expect(BACKUP_SETTINGS_HREF).toBe("/ayarlar/#grup-backups");
+  });
+
+  it("shows the folder and a failed copy without a way to change it for a reader", async () => {
+    renderInShell(<BackupsScreen />, { roles: ["auditor"] }, {
+      "GET /backups": json({ available: true, last: { ...LAST, copied: "failed:not_a_folder", copy_source: "settings" }, copy_to: { value: "/mnt/yedek/onvizit", set: true }, copy: { result: "failed", code: "not_a_folder", at: LAST.ok_at, source: "settings" } }),
+    });
+    expect(await screen.findByTestId("backup-folder")).toBeTruthy();
+    expect(screen.getByTestId("backup-folder").textContent).toBe("/mnt/yedek/onvizit");
+    expect(screen.getByText("Kopyalanamadı")).toBeTruthy();
+    expect(screen.getByText(/paylaşım bağlı mı\?/)).toBeTruthy();
+    expect(screen.queryByText("kopya yok: yedekler yalnızca sunucuda")).toBeNull();
+    expect(screen.queryByRole("link", { name: /Ayarlar › Yedekler/ })).toBeNull();
+    expect(screen.getByText("Klasörü yalnızca yönetici rolü değiştirebilir.")).toBeTruthy();
+  });
+
+  it("before the first backup, and where there is no backup folder", async () => {
+    renderInShell(<BackupsScreen />, {}, { "GET /backups": json({ available: true, last: null, copy_to: { value: "", set: false }, copy: null }) });
+    expect(await screen.findByText(/Henüz yedek alınmadı/)).toBeTruthy();
+    expect(screen.getByText("Henüz kopya denemesi yok.")).toBeTruthy();
+  });
+
+  it("the copy folder is a field of Settings › Backups, checked like the API checks it", async () => {
+    const item = SETTINGS.items.find((i) => i.key === "backup.copy_to")!;
+    expect(item).toMatchObject({ page: "Settings › Backups", takes_effect: "live", applied_by: "backup", default: "" });
+    const limits = SETTINGS.limits?.["backup.copy_to"];
+    expect(limits?.pattern).toBeTruthy();
+    for (const good of ["", "/mnt/yedek/onvizit"]) expect(parseDraft("text", good, limits, false)).toEqual({ ok: true, value: good });
+    for (const bad of ["yedek", "//nas/yedek", "smb://kullanici:parola@nas/yedek", "/mnt/../etc"]) expect(parseDraft("text", bad, limits, false).ok, bad).toBe(false);
+    renderInShell(<SettingsScreen />, {}, { "GET /settings": json(SETTINGS) });
+    await waitFor(() => expect(row("backup.copy_to")).toBeTruthy());
+    expect(screen.getByRole("heading", { level: 2, name: "Yedekler" }).closest("section")?.id).toBe("grup-backups");
+    expect(row("backup.copy_to").textContent).toContain("Uygulayan: Yedekleme işi (kurulum aracı)");
   });
 });
 

@@ -1341,6 +1341,16 @@ below `model.max_parallel`; `icd.quorum` is not above `icd.seats`; the two acces
 placeholder other than `{colleague_name}`. A value that breaks its bounds or one of these rules is refused with
 `422 out_of_bounds` and the previous value stays.
 
+Backups (owner decision 186): `backup.copy_to` is the folder each scheduled database backup is copied to, off
+the server's database volume (another disk or a mounted share). Empty, the default, means no copy: the dumps
+stay on the server, and the panel says "kopya yok: yedekler yalnızca sunucuda". The key is the on-prem
+profile's only (`409 onprem_only` elsewhere) and `platform_operator` sets it like every key; on a change the
+folder must exist on this server and lie outside the backups folder (`ONVIZIT_BACKUP_DIR`), else `422
+out_of_bounds`. The backup job of `onvizitctl` reads it at each round (no restart); while no row is stored
+the bootstrap file's `[backup] copy_to` applies. `GET /admin/v1/backups` (every signed-in admin) returns
+`{available, last, copy_to: {value, set}, copy: {result, code, at, source}}`: `last` is the known fields of
+`var/backups/last.json` (times, file name, size, tables, kept, `copied`, `copy_source`), never a path.
+
 Research recordings (owner decision 69): they are kept for 10 years, so `research.retention_days` is `3650` by
 default (the API's on-prem profile uses the same number when `ONVIZIT_RESEARCH_RETENTION_DAYS` is not given). The
 panel can shorten the period; 3650 is also the upper bound. A record older than the period is deleted with its

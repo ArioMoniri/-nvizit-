@@ -106,7 +106,8 @@ ntp_host = ""
 # it every hour, under systemd onvizit-backup.timer does). A backup is taken when the last good one is
 # interval_hours old, read back (pg_restore --list) and checksummed; the newest `keep` stay in
 # var/backups. copy_to: an absolute folder on another disk or a mounted share each new dump is copied to
-# (the same number kept there); empty = none. `onvizitctl health` warns when the last one failed or is
+# (the same number kept there); empty = none. The admin panel's `backup.copy_to` (Ayarlar › Yedekler, read
+# every round) wins over this once it is set there. `onvizitctl health` warns when the last one failed or is
 # older than the interval. Restore: onvizitctl stop; onvizitctl db restore FILE --yes.
 enabled = true
 interval_hours = 24

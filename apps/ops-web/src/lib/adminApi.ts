@@ -265,6 +265,27 @@ export type SettingLimits = {
   /** The values of an object setting: their JSON types (text when not given) and longest text. */
   additionalProperties?: { type?: string | string[]; maxLength?: number };
 };
+/** `GET /admin/v1/backups`: what `onvizitctl` wrote about its last round, and the copy folder setting. */
+export type BackupRound = {
+  status: "ok" | "failed";
+  attempted_at?: string;
+  ok_at?: string;
+  file?: string;
+  bytes?: number;
+  tables?: number;
+  kept?: number;
+  seconds?: number;
+  copied?: string;
+  copy_source?: "settings" | "file" | "none";
+  reason?: string;
+};
+export type BackupView = {
+  available: boolean;
+  last: BackupRound | null;
+  copy_to: { value: string; set: boolean };
+  copy: { result: "ok" | "off" | "failed" | string; code: string | null; at?: string | null; source?: string | null } | null;
+};
+
 export type SettingItem = {
   key: string;
   type: string;
@@ -598,6 +619,11 @@ export const adminApi = {
     create: (body: TestPatientInput) => adminRequest<TestPatient>("POST", "/acceptance-patients", { body }),
     update: (patientId: string, body: TestPatientInput) => adminRequest<TestPatient>("PUT", `/acceptance-patients/${id(patientId)}`, { body }),
     remove: (patientId: string) => adminRequest<void>("DELETE", `/acceptance-patients/${id(patientId)}`),
+  },
+
+  /** Owner decision 186: the scheduled backups' last round and the copy folder (`backup.copy_to`, changed through `settings.write`). */
+  backups: {
+    read: (signal?: AbortSignal) => adminRequest<BackupView>("GET", "/backups", { signal }),
   },
 
   settings: {
