@@ -12,6 +12,10 @@ and keys are never written in this repository: take them from the site's own rec
 
 Run every command on the server as root (drop `sudo`, as in install.md).
 
+**Run every installer with `bash`.** On the pod, `sh` is dash, and the installer inside the bundle stops there with
+"Illegal option -o pipefail". Use `bash install.sh …` and `bash onvizit-<v>-linux-x86_64.run …`, or run the
+installed copy directly (`/opt/onvizit/current/install.sh …`), never `sh /opt/onvizit/current/install.sh`.
+
 ## 0. Before you start
 
 - **Pick a quiet hour.** An upgrade stops the booth for a few minutes (migrations and the restart).
@@ -44,7 +48,7 @@ cd onvizit-kit-<v>
 ## 2a. Fresh install
 
 ```sh
-sh install.sh                                          # checks every file, installs, imports the media pack
+bash install.sh                                          # checks every file, installs, imports the media pack
 onvizitctl admin create-first --username <alias>       # first admin: prints a one-time password once
 ```
 
@@ -57,7 +61,7 @@ PostgreSQL, run the `.run` file instead, as in install.md › *Without questions
 ```sh
 onvizitctl media status          # note the pack in use (3c and earlier: the Turkish-only pack)
 readlink /opt/onvizit/current    # note the running release: the rollback target (kits 3c-3f have no `release list`)
-sh install.sh --upgrade          # the kit's install.sh passes --media itself; check that it says so
+bash install.sh --upgrade          # the kit's install.sh passes --media itself; check that it says so
 ```
 
 The upgrade installs v1.0.0 beside the running release. It backs up the database, runs the migrations,
@@ -76,7 +80,7 @@ apply-delta` **before** `install.sh --upgrade`, as in the kit 3f note (`docs/han
 **If you ran the `.run` file by hand**, give the pack explicitly:
 
 ```sh
-sh onvizit-<v>-linux-x86_64.run --upgrade --media onvizit-media-<pack>.tar
+bash onvizit-<v>-linux-x86_64.run --upgrade --media onvizit-media-<pack>.tar
 ```
 
 ### Keep the voice: the clip check (issue #430)
@@ -237,7 +241,7 @@ Then run the clip check from step 2b again. Rollback and upgrade never touch `va
 ## 8. After a healthy install
 
 ```sh
-sh install.sh --upgrade --remove-kit     # or delete /var/tmp/onvizit-kit-<v>* by hand
+bash install.sh --upgrade --remove-kit     # or delete /var/tmp/onvizit-kit-<v>* by hand
 ```
 
 Record the result (release, pack id, health, eval, acceptance) on the coordination PR, without patient data,
