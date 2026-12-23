@@ -120,6 +120,7 @@ def test_signoff_records_revision_13(repo: PackRegistry) -> None:
             37,
             38,
             39,
+            40,
         )
     )
     section = _section()
