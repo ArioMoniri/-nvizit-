@@ -475,6 +475,7 @@ def cmd_media(cfg: Bootstrap, args: argparse.Namespace) -> int:
             _say("media: none for this release (the release's own clips; text-to-speech for the rest)")
         else:
             _say(f"media: {now.clip_manifest_sha256[:12]} ({now.clips} clips, {now.videos} videos)")
+        _say("\n".join(media.served_paths(cfg)))
         return 0
     if args.file is None:
         _warn(f"media {args.action} needs FILE (or - for standard input)")
