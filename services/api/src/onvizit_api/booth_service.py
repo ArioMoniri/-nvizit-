@@ -19,6 +19,7 @@ from typing import Any
 
 from onvizit_obs import SafeError
 from onvizit_protocols import ddx, dialogue
+from onvizit_protocols import flow as flow_order
 from onvizit_protocols import medicine_clarify as mc
 from onvizit_protocols.allergy_recall import recall_for
 from onvizit_protocols.answer_support import (
@@ -1021,7 +1022,13 @@ class BoothService:
             # Off on the pod by design: never called, the deterministic order is used (no 5xx per step).
             and await self.s.inference.lane_enabled("ranker")
         )
-        planned = self.planned_pick(loaded, eligible, candidates) if allowed else None
+        # Issue #424 (the pod, model wired: "no flow, random questions"): a model lane only reorders the
+        # block the rules' order is in, and only while the block's questions so far were the model's; a
+        # block that fell back to the rules' order once (a cut at the interactive budget) keeps it.
+        model_ids = self.model_slice(loaded, candidates) if allowed else []
+        if allowed and not model_ids:
+            allowed, reason = False, "block_rules"
+        planned = self.planned_pick(loaded, eligible, model_ids) if allowed else None
         if targeted is not None:
             # The hidden differential's targeted question, after red flags, inside the slice (P3, P6).
             via, ranked = "ddx", targeted
@@ -1032,10 +1039,10 @@ class BoothService:
             # A background plan for this step: deterministic pick, no model call (P4).
             via, (ranked, run_id, reasoning) = "ranker_plan", planned
         elif allowed:
-            specs, context = self.rank_inputs(loaded, eligible, candidates)
+            specs, context = self.rank_inputs(loaded, eligible, model_ids)
             res = await self.s.inference.rank(loaded.session_id, eligible, context, specs)
             candidate = (res.body or {}).get("item_id")
-            valid = isinstance(candidate, str) and candidate in candidates
+            valid = isinstance(candidate, str) and candidate in model_ids
             await self.medlog_lane(db, loaded, res, valid, candidate if valid else "out_of_set")
             run_id = str(res.run_id)
             if valid:
@@ -2035,14 +2042,46 @@ class BoothService:
                     parts.append(value)
         return "\n".join(parts)
 
+    def compiled_pack(self, loaded: Loaded) -> Any:
+        """The session department's compiled pack, or None (no department, or an engine double)."""
+        try:
+            pack = self.s.registry.pack(department_code(loaded.state))  # type: ignore[attr-defined]
+        except (AttributeError, KeyError, TypeError, ValueError):
+            return None
+        return pack if isinstance(getattr(pack, "items", None), Mapping) else None
+
+    def model_slice(self, loaded: Loaded, candidates: list[str]) -> list[str]:
+        """Issue #424: what a model lane (live ranker, rank plan) may pick now: the engine's slice inside
+        the current block, while that block's questions so far were all the model's
+        (``flow.model_slice``); empty: the rules' order decides. Without a compiled pack, the slice."""
+        pack = self.compiled_pack(loaded)
+        if pack is None:
+            return candidates
+        return [i for i in flow_order.model_slice(pack, loaded.state) if i in candidates]
+
     def planned_pick(
         self, loaded: Loaded, eligible: list[str], slice_ids: list[str]
     ) -> tuple[str, str, Any] | None:
         """(item, plan run id, reasoning) from the cached rank plan, when one applies to this step
-        and scores an item of the frontier slice; else None (the live ranker decides)."""
+        and scores an item of the frontier slice; else None (the live ranker decides).
+
+        Issue #424: a block's order comes from one plan. The first plan used in a block is pinned to it;
+        inside the block only the pinned plan is used after that (a newer plan never re-plans mid-block,
+        and a plan that missed a step never swaps the order back and forth)."""
         if not self.s.settings.rank_planner:
             return None
-        plan = self.s.rank_plans.get(loaded.session_id)
+        planner = self.s.rank_plans
+        pack = self.compiled_pack(loaded)
+        block = flow_order.current_block(pack, loaded.state) if pack is not None else None
+        pinned = planner.pinned(loaded.session_id, block) if block is not None else None
+        if pinned is not None and flow_order.block_run(pack, loaded.state):
+            pick = plan_pick(pinned.scores, slice_ids)
+            if pick is None:
+                RANK_PLAN.labels(outcome="mid_block").inc()
+                return None  # the block's plan has no more to say: the live ranker, then the rules
+            RANK_PLAN.labels(outcome="pinned").inc()
+            return pick, pinned.run_id, bounded_reasoning(pinned.reasoning())
+        plan = planner.get(loaded.session_id)
         if plan is None:
             RANK_PLAN.labels(outcome="missing").inc()
             return None
@@ -2054,6 +2093,8 @@ class BoothService:
             RANK_PLAN.labels(outcome="no_pick").inc()
             return None
         RANK_PLAN.labels(outcome="used").inc()
+        if block is not None:
+            planner.pin(loaded.session_id, block, plan)
         return pick, plan.run_id, bounded_reasoning(plan.reasoning())
 
     async def start_rank_plan(self, db: AsyncSession, loaded: Loaded) -> None:
@@ -4654,12 +4695,25 @@ class BoothService:
         if not await self.ai_allowed(db, loaded.session_id, "planner"):
             return
         planned = [str(i) for i in get(loaded.state, "active_items") or eligible_ids(loaded.state)]
+        # Issue #424: the planner adds only questions of the told complaint's modules (those of the told
+        # items, or that a trigger on a told item opens), never another complaint's; nothing told with a
+        # module: nothing to plan around, no call. Without a compiled pack, the whole catalogue.
+        pack = self.compiled_pack(loaded)
+        told = flow_order.told_items(loaded.state) if pack is not None else frozenset()
+        scope = flow_order.plan_scope(pack, told) if pack is not None else None
         specs = [
             c
             for c in catalogue(self.s.registry, dept, [])
-            if c["item_id"] not in planned and not c.get("derived_from")
+            if c["item_id"] not in planned
+            and not c.get("derived_from")
+            and (scope is None or c["item_id"] in scope)
         ]
-        context = {"department": dept, "triage_level": triage_of(loaded.state)["level"]}
+        if not specs:
+            logger.info("planner_out_of_scope session_id=%s", loaded.session_id)
+            return
+        context: dict[str, Any] = {"department": dept, "triage_level": triage_of(loaded.state)["level"]}
+        if scope is not None:
+            context["told_items"] = sorted(told)
         budget = self._model_budget(loaded)
         task = asyncio.ensure_future(self.s.inference.plan(loaded.session_id, dept, specs, planned, context))
         done, _ = await asyncio.wait({task}, timeout=None if budget is None else max(0.0, budget))
@@ -4679,6 +4733,8 @@ class BoothService:
         merged = self.s.engine.merge_plan(loaded.state, add)
         accepted = [a for a in (merged if isinstance(merged, list | tuple) else add) if isinstance(a, str)]
         accepted = [a for a in accepted if a in add]
+        if scope is not None:
+            accepted = flow_order.keep_in_scope(accepted, scope)
         await self.medlog_lane(
             db, loaded, res, len(accepted) == len(add), "items:" + ",".join(sorted(accepted))
         )
