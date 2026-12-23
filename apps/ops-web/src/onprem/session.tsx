@@ -7,6 +7,7 @@
 import { EmptyState } from "@onvizit/ui";
 import { usePathname } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { BrandMark } from "@onvizit/ui/brand";
 import { NavIcon } from "@/components/NavIcon";
 import { adminApi, isAdminApiError, lastActivityAt, signInPath, type SessionInfo } from "@/lib/adminApi";
 import { MediaBanner } from "@/screens/onprem/Connections";
@@ -149,15 +150,19 @@ export function PanelShell({ children, navigate = (href) => window.location.assi
         <div className="ops-sidebar glass-chrome">
           <nav className="ops-sidebar__nav" aria-label={t("app.nav")}>
             <a className="ops-brand" href={landing?.href ?? "/hesabim/"}>
+              {/* Owner decision 156: the Ö-orb logo; the orb alone where the rail hides the words. */}
               <span className="ops-brand__mark" aria-hidden="true">
-                <NavIcon id="api-ayarlari" size={18} />
+                <BrandMark variant="icon" size={30} />
               </span>
               <span className="ops-brand__text">
-                <span className="ops-brand__name">{t("app.name")}</span> <span className="ops-brand__sub">{t("app.panel")}</span>
+                <span className="ops-brand__name">
+                  <BrandMark variant="wordmark" size={19} />
+                </span>{" "}
+                <span className="ops-brand__sub">{t("app.panel")}</span>
               </span>
             </a>
             <div className="ops-sidebar__group">
-              <p className="ops-sidebar__heading" aria-hidden="true">
+              <p className="ops-sidebar__heading" aria-hidden="true" lang={lang}>
                 {t("nav.group.manage")}
               </p>
               <ul className="ops-sidebar__list">
