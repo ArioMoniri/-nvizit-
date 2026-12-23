@@ -23,7 +23,7 @@ import { useConversation, type ConversationIo } from "@/chat/useConversation";
 import { useSpeech } from "@/chat/useSpeech";
 import { DatePick, OnsetStrip, PageCounts, ScaleRow, Stepper, isOnset } from "@/chat/widgets";
 import { pageAnswers, type PageAnswer } from "@/stage/pageCounts";
-import { Key, Listening, Options, TypeTray, YesNo, type Option } from "./Dock";
+import { Key, Listening, Options, QualityMark, TypeTray, YesNo, type Option } from "./Dock";
 import { CelebrationLayer } from "./Celebration";
 import { Glass } from "./Glass";
 import { sentFromField, type HeardDraft } from "./heardDraft";
@@ -1493,7 +1493,7 @@ export default function StageScreen({
                 <Ico name={turn.muted ? "micOff" : "mic"} />
               </button>
               {/* How the last answer was heard, on every dock (the listening bar is not on all of them). */}
-              {micLive && quality ? <i className="sg-qdot sg-qdot--badge" data-q={quality} role="img" aria-label={quality === "good" ? s.hearing.qualityGood : s.hearing.qualityPoor} /> : null}
+              {micLive && quality ? <QualityMark className="sg-qmark--badge" q={quality} label={quality === "good" ? s.hearing.qualityGood : s.hearing.qualityPoor} /> : null}
             </Glass>
           ) : null}
           {presentation.reports.enabled ? (

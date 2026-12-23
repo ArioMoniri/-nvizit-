@@ -1276,56 +1276,92 @@ html:has(.stg) {
   font-weight: 600;
   min-height: 3.5rem;
 }
+/* #473: the live level, seven rounded bars in a soft pill, in the place and size of the old row (2.2rem
+   high, the row's free width), so nothing on the stage moves. They rise with the microphone (--lv, set on
+   the stage by the view) by transform only; in the accent while a voice is heard, in ink at rest. */
 .sg-bars {
   flex: 1;
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: center;
+  /* the row may be narrow (a phone): the gaps and the padding give way first (a share of the pill), then the
+     bars narrow, so the pill never needs more width than the old row's bars did */
+  gap: max(0.12rem, min(0.32rem, 3%));
   height: 2.2rem;
-  min-width: 0;
+  /* about the old bars' own width (the phone's row has no more to give) */
+  min-width: 2.6rem;
+  padding: 0 max(0.1rem, min(0.9rem, 7%));
+  border-radius: 999px;
+  background: rgba(29, 29, 31, 0.05);
   overflow: hidden;
+  transition: background-color var(--d-quick) linear;
 }
 .sg-bars i {
-  width: 0.17rem;
-  height: calc(0.5rem + var(--lv) * var(--k, 1) * 1.7rem);
+  flex: 0 1 0.42rem;
+  min-width: 0.24rem;
+  height: 1.7rem;
   border-radius: 1rem;
-  background: var(--ink);
-  transition: height 90ms linear;
+  background: rgba(29, 29, 31, 0.4);
+  transform: scaleY(calc(0.34 + 0.66 * min(1, var(--lv, 0) * var(--k, 1) * 1.15)));
+  transition:
+    transform 90ms linear,
+    background-color var(--d-quick) linear;
 }
-/* the voice meter (lib/vad.ts): "Dinliyorum…" only while a voice is heard; a dot for how well the last
-   answer was heard (never colour alone: the dot has a name, and the hint says what to do) */
+.sg-live[data-speech] .sg-bars {
+  background: color-mix(in srgb, var(--sg-accent) 10%, transparent);
+}
+.sg-live[data-speech] .sg-bars i {
+  background: var(--sg-accent);
+}
+/* the voice meter (lib/vad.ts): "Dinliyorum…" only while a voice is heard */
 .sg-live__t {
   white-space: nowrap;
 }
 .sg-live[data-speech] .sg-live__t::after {
   content: "…";
 }
-.sg-qdot {
+/* how well the last answer was heard: a round mark, a tick or an exclamation (never colour alone), named */
+.sg-qmark {
   flex: none;
-  width: 0.75rem;
-  height: 0.75rem;
-  border-radius: 50%;
-  background: rgba(29, 29, 31, 0.28);
-  box-shadow: 0 0 0 0.2rem rgba(255, 255, 255, 0.7);
-  transition: background-color var(--d-quick) linear;
+  width: 1.6rem;
+  height: 1.6rem;
+  display: grid;
+  place-items: center;
 }
-/* on the round microphone control (relative in the top band): a badge at its edge, outside its one cell */
-.sg-hist > .sg-qdot--badge {
+.sg-qmark svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.sg-qmark circle {
+  stroke: none;
+}
+.sg-qmark path {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.sg-qmark[data-q="good"] circle {
+  fill: #1f7a46;
+}
+.sg-qmark[data-q="poor"] circle {
+  fill: #a35a00;
+}
+/* on the round microphone control (relative in the top band): a small mark at its edge, outside its one cell */
+.sg-hist > .sg-qmark--badge {
   position: absolute;
-  inset-block-start: 0.2rem;
-  inset-inline-end: 0.2rem;
-  width: 0.7rem;
-  height: 0.7rem;
+  inset-block-start: -0.15rem;
+  inset-inline-end: -0.15rem;
+  width: 1.15rem;
+  height: 1.15rem;
   pointer-events: none;
-}
-.sg-qdot[data-q="good"] {
-  background: #2b8a52;
-}
-.sg-qdot[data-q="poor"] {
-  background: #b06200;
+  border-radius: 50%;
+  box-shadow: 0 0 0 0.15rem #fff;
 }
 @media (prefers-reduced-motion: reduce) {
-  .sg-qdot {
+  .sg-bars i {
     transition: none;
   }
 }
