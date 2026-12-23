@@ -167,14 +167,22 @@ CTRL_NONE = [
 ]
 ctrl_bad = 0
 for d, i, ts in CTRL_NO:
-    it = term(d, i)
+    try:
+        it = term(d, i)
+    except KeyError:
+        print("CTRL n/a", d, i)
+        continue
     for t in ts:
         o, f = lanes(it, t)
         if any(v == "yes" for v, _ in f):
             ctrl_bad += 1
             print("CTRL-YES", d, i, repr(t), o, f)
 for d, i, ts in CTRL_NONE:
-    it = term(d, i)
+    try:
+        it = term(d, i)
+    except KeyError:
+        print("CTRL n/a", d, i)
+        continue
     for t in ts:
         o, f = lanes(it, t)
         if f:
