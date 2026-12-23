@@ -263,6 +263,21 @@ def test_acceptance_patient_reads_the_tc_from_a_file_and_hands_it_on_stdin(
     assert code == 2 and "--tc-file and --department" in err
 
 
+def test_test_data_purge_runs_the_api_tool_with_its_filters(tree, capsys, monkeypatch) -> None:
+    path = tree()
+    calls: list[list[str]] = []
+    monkeypatch.setattr(cli.subprocess, "call", lambda argv, env: calls.append(argv) or 0)
+    base = ["--config", path, "test-data", "purge"]
+    assert run(capsys, *base)[0] == 0
+    assert run(capsys, *base, "--before", "2026-12-23", "--label", "kabul", "--dry-run")[0] == 0
+    assert calls[0][-2:] == ["test-data", "purge"]
+    assert calls[1][-7:] == ["test-data", "purge", "--before", "2026-12-23", "--label", "kabul", "--dry-run"]
+    monkeypatch.setattr(cli.subprocess, "call", lambda argv, env: 2)  # the api refused: the code is passed on
+    assert run(capsys, *base)[0] == 2
+    with pytest.raises(SystemExit):
+        run(capsys, "--config", path, "test-data", "drop")
+
+
 def test_department_route_runs_the_api_tool(tree, capsys, monkeypatch) -> None:
     path = tree()
     calls: list[list[str]] = []

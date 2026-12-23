@@ -3,13 +3,14 @@ import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from "react";
 import { Button, InlineError, Skeleton } from "@onvizit/ui";
 import { tr } from "@/i18n/tr";
-import { AUTONYMS, DICTS, dirOf, toLang, type Lang } from "@/i18n";
+import { AUTONYMS, DICTS, dictFor, dirOf, toLang, type Lang } from "@/i18n";
 import { I18nProvider, useI18n } from "@/i18n/context";
 import { api, ApiError, type Api } from "@/lib/api";
 import { CONSENT_SCOPES, type BoothContext, type ConsentScope, type LanguageInfo, type Mode, type Screen, type SessionState } from "@/lib/schemas";
 import { TURKISH_ONLY, usableLanguages } from "@/lib/languages";
 import type { Verified } from "@/stage/StageOnboarding";
 import { readConsents } from "@/lib/consents";
+import { consentHashes } from "@/lib/consentText";
 import { introSeen } from "@/lib/intro";
 import { ENDED_PARAM } from "@/lib/ended";
 import { lockHistory, resetBooth } from "@/lib/reset";
@@ -218,13 +219,16 @@ function PodStart({ presentation, onStarted }: { presentation: Presentation; onS
   const notice = (asked: Lang): LanguageNotice | null => languageNotice(asked);
   const start = async (v: Verified, restart: boolean) => {
     const body = { lookup_id: v.lookupId, choice_id: v.appointment.choice_id, mode: "voice" as const, ...(restart ? { on_existing: "restart" as const } : {}) };
+    // The texts the consent screen shows now, in the session's language: a session given back after a
+    // reset asks its consent again when the texts it was given to changed since.
+    const shown = (l: Lang) => consentHashes(["health_data_processing", "ai_processing_cross_border", "voice_recording"], "onprem", dictFor(l));
     try {
-      const r = await api.startFromLookup({ ...body, language: lang });
+      const r = await api.startFromLookup({ ...body, language: lang, consent_sha256: await shown(lang) });
       onStarted(r.session_id, r.language_fallback ? notice(lang) : null);
     } catch (e) {
       // An api that still refuses the language after the lookup: the same visit, in Turkish.
       if (!(e instanceof ApiError) || e.code !== "language_unavailable" || lang === "tr") throw e;
-      const r = await api.startFromLookup({ ...body, language: "tr" });
+      const r = await api.startFromLookup({ ...body, language: "tr", consent_sha256: await shown("tr") });
       onStarted(r.session_id, notice(lang));
     }
   };

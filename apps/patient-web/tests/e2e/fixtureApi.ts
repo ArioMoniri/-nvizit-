@@ -363,6 +363,13 @@ export class FixtureApi {
     return this.scenario.departments ?? (load<Json>("context_staff.json").departments as Json[]);
   }
 
+  /** The booth was given back a session left mid-way (onprem-v1 section 5.4, `resumed: true`): its next
+   *  reads are that session at `at`. */
+  resumeTo(at: StateName): void {
+    this.phase = "session";
+    this.current = at;
+  }
+
   posts(path: string): unknown[] {
     return this.calls.filter((c) => c.method === "POST" && c.path.endsWith(path)).map((c) => c.body);
   }

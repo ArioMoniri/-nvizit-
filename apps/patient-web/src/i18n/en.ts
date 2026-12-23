@@ -883,6 +883,10 @@ export const en: Dict = {
       /** Site N6 (Signed (owner decision 162, 2026-12-23), AI translation to be reviewed by a native speaker. Shown while BoothApp.LANGUAGE_FALLBACK_LINE_SIGNED): the chosen
        *  language is not installed or offered on this server and the visit goes on in Turkish. */
       languageFallback: "The language you chose is not available on this kiosk right now. We will continue in Turkish.",
+      // Decision 168: the Turkish line is signed; this language's draft waits for the owner
+      // (error-screen drafts). Until then the closest signed line: the done screen's "sent" and "finish".
+      completed: "What you told has been passed to your doctor.",
+      startOver: "Finish",
     },
     done: {
       title: "Completed",

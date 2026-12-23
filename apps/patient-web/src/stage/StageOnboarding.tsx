@@ -42,7 +42,9 @@ export interface Verified {
  * refused number is kept (masked but for its last two digits) for a correction for at most a minute.
  * "Evet, benim randevum" calls `onVerified` (the caller starts the session; `restart` once the patient chose
  * to redo a pre-visit already filled). Every refusal is one clear state (stage/tcErrors.ts, TcNotice.tsx);
- * the api's code goes to the booth event log only.
+ * the api's code goes to the booth event log only. One pre-visit per
+ * appointment (owner decision 168): a completed one (`previsit_done`) is said with its signed line and
+ * "Başa dön" only, no detail of it and no staff call; a pre-visit left mid-way comes back by itself.
  */
 export function StageOnboarding({
   presentation,
@@ -67,6 +69,7 @@ export function StageOnboarding({
   const [choice, setChoice] = useState<string | null>(null);
   const [picked, setPicked] = useState(false);
   const [exists, setExists] = useState(false);
+  const [completed, setCompleted] = useState(false);
   const [size, setSize] = useState({ h: 0, w: 0 });
   /** Mascot clips that would not play here (the gesture then swaps her pose without the turn). */
   const [failed, setFailed] = useState<readonly string[]>([]);
@@ -134,6 +137,7 @@ export function StageOnboarding({
     setChoice(null);
     setPicked(false);
     setExists(false);
+    setCompleted(false);
   };
   /** "Başa dön", or 30 s on the calm screen: the start again, with no number and no ticket left behind. */
   const home = () => {
@@ -157,6 +161,7 @@ export function StageOnboarding({
     } catch (e) {
       const { outcome, code, status } = startOutcome(e);
       if (outcome === "exists") setExists(true);
+      else if (code === "previsit_done") setCompleted(true);
       else {
         if (BACK_TO_NUMBER.has(outcome) && !HALT.has(outcome)) back();
         fail(outcome, code, status, { error: e, endpoint: "/api/v1/booth/sessions" });
@@ -185,7 +190,7 @@ export function StageOnboarding({
   const child = mine?.age_years != null && mine.age_years < ADULT_AGE;
   const ce = t.boothErrors.tc;
   const halted = halt ? haltLines(t, uiLang) : null;
-  const line = halted ? halted.title : step === "tc" ? o.ask : step === "appt2" ? o.pick : exists ? completedLine(t, uiLang) : child ? ce.childFound : o.found;
+  const line = halted ? halted.title : step === "tc" ? o.ask : step === "appt2" ? o.pick : completed || exists ? completedLine(t, uiLang) : child ? ce.childFound : o.found;
   // After a refusal the kept number shows its last two digits, so the patient can tell it is theirs.
   const shown = note?.keep && digits.length === TC_DIGITS ? maskTc(digits) : null;
 
@@ -276,6 +281,10 @@ export function StageOnboarding({
               <Key kind="pri" disabled={!choice} onClick={() => setPicked(true)}>
                 {o.go}
               </Key>
+            ) : completed ? (
+              <Key kind="pri" onClick={back}>
+                {o.startOver}
+              </Key>
             ) : exists ? (
               <Key kind="pri" disabled={busy} onClick={() => void confirm(true)}>
                 {o.restart}
@@ -288,7 +297,7 @@ export function StageOnboarding({
           </Glass>
           {/* Owner decision 156: the halo behind the tray (anchored to it, so after it in the page). */}
           <OrbHalo className="ob-halo--dock" hollow={false} />
-          {step === "appt" && !halted ? (
+          {step === "appt" && !halted && !completed ? (
             <button type="button" className="sg-alt" onClick={notMine}>
               {exists ? o.keep : child ? ce.childNotMine : o.notMine}
             </button>

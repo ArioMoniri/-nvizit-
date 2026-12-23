@@ -25,10 +25,10 @@ from onvizit_protocols.icd_import import WHO_CITATION
 from onvizit_api import previsit_flow, previsit_output
 from onvizit_api.app import create_app
 from onvizit_api.canonical import canonical_json, sha256_hex, utcnow
-from onvizit_api.consent import HEALTH_DATA
+from onvizit_api.consent import AI_CROSS_BORDER, HEALTH_DATA
 from tests import flows
 from tests.conftest import client_for, make_settings
-from tests.pod import PACKS, ROOT, SCHEMAS, PodInference, case, today
+from tests.pod import PACKS, ROOT, SCHEMAS, TEXT_HASH, PodInference, case, today
 from tests.stubs import network
 
 pytestmark = pytest.mark.integration
@@ -195,13 +195,27 @@ async def test_a_ticket_of_another_kiosk_an_unknown_choice_and_an_unconfirmed_sc
     assert len(await pod.fetch("SELECT DISTINCT session_id FROM events")) == 1  # the staff-started one
 
 
-async def test_a_filled_row_needs_restart_and_restart_writes_a_new_revision(pod_factory) -> None:
+async def test_a_completed_row_is_refused_and_once_reopened_restart_writes_a_new_revision(
+    pod_factory,
+) -> None:
+    """One pre-visit per appointment (on-site request 2026-12-23): a completed row is refused, restart or
+    not, until an admin reopens it; then the booth asks first and the restart is a new revision."""
+    from onvizit_api import previsit_store
+
     one = case(gen(), "dahiliye")
     pod = pod_factory(one)
     sid, state = await pod.interview(one.person.tc)
-    assert (await pod.row(one.person.tc))["revision"] == 1
+    row = await pod.row(one.person.tc)
+    assert row["revision"] == 1
     found = await pod.lookup(one.person.tc)
     assert found["appointments"][0]["existing"]["status"] == "filled"
+    for body in ({}, {"on_existing": "restart"}):
+        r = await pod.session(found["lookup_id"], **body)
+        assert r.status_code == 409 and r.json()["error"]["code"] == "previsit_done"
+    async with pod.services.sessionmaker() as db, db.begin():
+        await previsit_store.reopen(
+            db, row["id"], actor_sub="op", actor_realm="ops", roles=["platform_operator"], reason="other"
+        )
     r = await pod.session(found["lookup_id"])
     assert r.status_code == 409 and r.json()["error"]["code"] == "previsit_exists"
     sid2, state = await pod.interview(one.person.tc, on_existing="restart")
@@ -332,12 +346,18 @@ async def test_red_of_a_session_that_left_is_written_with_its_rule_and_kept_by_t
     rules = [s["rule_id"] for s in red["sources"]]
     assert red["value"] is True and rules and "earlier_session" not in rules
     assert 'data-red="true"' in row["html"] and "Tamamlanmadı" in row["html"]
-    # The row is filled now, so a new session asks before it starts over (the booth's restart choice).
     found = await pod.lookup(one.person.tc)
-    r = await pod.session(found["lookup_id"], "c1")
-    assert r.status_code == 409 and r.json()["error"]["code"] == "previsit_exists", r.text
-    # The next session answers "no" to everything: a complete revision, still red, the same rule kept.
-    sid2, state = await pod.interview(one.person.tc, on_existing="restart")
+    shown = dict.fromkeys((HEALTH_DATA, AI_CROSS_BORDER), TEXT_HASH)  # the consent texts are unchanged
+    r = await pod.session(found["lookup_id"], "c1", consent_sha256=shown)
+    if ending == "abandoned":
+        # The session was closed: the row is filled, so a new session asks before it starts over.
+        assert r.status_code == 409 and r.json()["error"]["code"] == "previsit_exists", r.text
+        # The next session answers "no" to everything: a complete revision, still red, the same rule kept.
+        sid2, state = await pod.interview(one.person.tc, on_existing="restart")
+    else:
+        # Gone quiet, never closed: the same session is given back where it stopped (one per appointment).
+        assert r.status_code == 201 and r.json()["resumed"] is True and r.json()["session_id"] == sid, r.text
+        state = await pod.drive(sid, r.json()["state"])
     assert state["screen"] == "story"
     row = await pod.row(one.person.tc)
     red = content_of(row)["_onvizit"]["red"]

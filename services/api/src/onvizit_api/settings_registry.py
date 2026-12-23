@@ -1145,7 +1145,7 @@ _SPECS = (
         "Settings › Limits",
         "live",
         API,
-        {"type": "integer", "minimum": 1, "maximum": 1000, "default": 60},
+        {"type": "integer", "minimum": 1, "maximum": 1000, "default": 300},
     ),
     # Site N6 follow-up: a busy polyclinic kiosk at 08:30 may need more than 60 an hour. Per kiosk (its
     # address ``addr:<ip>`` or its enrolled device ``device:<id>``), the two limits above, raised or lowered;

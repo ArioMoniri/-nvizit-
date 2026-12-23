@@ -866,8 +866,30 @@ session state every later call returns (`screen` is `consent` first). `confirmed
 - A second request for an appointment whose session is still live (open, and used within the idle window):
   the same kiosk gets that session back (`resumed: true`, a fresh cookie); another kiosk is refused. A session
   that ended or went idle without writing is replaced by the new one, and can no longer write.
-- A row that is already `filled` needs `on_existing: "restart"`: a new interview whose first write is a
-  `restart` revision. Changing one part of a filled row is not built yet.
+- One pre-visit per appointment (on-site request 2026-12-23): a row holding a completed pre-visit
+  (`status = filled`, `completion` not `incomplete`) is refused with `previsit_done`, `on_existing` or not; the
+  booth says "Bu randevu için ön görüşmeniz tamamlandı." (owner decision 168) with "Başa dön" only. An admin
+  (`platform_operator` or `clinical_approver`) can reopen it once: `POST /admin/v1/previsit/{id}/reopen`
+  `{"reason": "patient_request" | "wrong_answers" | "clinical_request" | "technical_problem" | "other"}`,
+  one admin audit row `previsit.reopened` (who, roles, reason code). A reopened row, or one stopped before its
+  end whose session was closed, needs `on_existing: "restart"`: a new interview whose first write is a
+  `restart` revision. The next complete write closes the row again.
+- A pre-visit left mid-way (`in_progress`, or written as `incomplete` when it timed out) whose session is still
+  open and inside its resume window is given back (`resumed: true`, a fresh cookie) after a booth reset too,
+  on any kiosk once the one that ran it is idle: the same session, its answers, the next unanswered item, a
+  red already raised still raised. The key is the row of (T.C., appointment, visit date) the session is
+  bound to; nothing new holds the number. `consent_sha256` (optional) gives the hashes of the consent texts
+  the booth shows now: when a text the session was given consent to differs, or the field is left out, the
+  session's `screen` is `consent` until the patient consents again (other steps answer `409
+  consent_renewal_required`); a scope not ticked again is withdrawn. Audited as `session.resumed`.
+- `onvizitctl test-data purge [--before DATE] [--label PREFIX] [--dry-run]` deletes the `is_test` rows, their
+  revisions and the sessions tied to them (events, projection, cookies, consent ledger, vault texts); it
+  refuses, changing nothing, when a real row or a non-test session would be touched, keeps the hash skeleton
+  of what it deletes (`purged_event`, `purged_revision`) so earlier checkpoints still verify, and writes one
+  audit row with counts only. The append-only triggers stay on and no DDL runs: since migration 0035 they let
+  through only a DELETE inside a transaction that set `onvizit.purge_test_data = on`, of a test visit's row as
+  the database sees it (start event `test`, an `is_test` row, no real row tied to the session); under that
+  setting `previsit_record` refuses a real row. `onvizitctl acceptance-patient remove` deletes that patient's test rows too.
 
 | Status | `error.code` | When |
 | --- | --- | --- |
@@ -875,7 +897,8 @@ session state every later call returns (`screen` is `consent` first). `confirmed
 | `422` | `choice_unknown` | The ticket holds no such `choice_id`. |
 | `422` | `department_unavailable` | No pack and no general pack. |
 | `409` | `previsit_busy` | Another kiosk's live session holds the row. |
-| `409` | `previsit_exists` | The row is filled and `on_existing` was not given. |
+| `409` | `previsit_done` | The row holds a completed pre-visit that was not reopened. |
+| `409` | `previsit_exists` | The row is reopened, or stopped and its session closed, and `on_existing` was not given. |
 
 The interview then runs on the same routes as before (`/api/v1/sessions/{id}/consent`, `/narrative`,
 `/answers`, `/confirmations`). What differs on the pod, and only there (`flow: 2` in the start event; a session
@@ -1388,7 +1411,7 @@ and the database connection are needed before the table can be read.
 | `appointments.synthesize_id` | boolean | true or false | `false` | Settings › Appointment service | live |
 | `lookup.ticket_ttl_s` | integer | 60–3600 | `600` | Settings › Limits | live |
 | `lookup.rate_per_kiosk_per_min` | integer | 1–60 | `5` | Settings › Limits | live |
-| `lookup.rate_per_kiosk_per_hour` | integer | 1–1000 | `60` | Settings › Limits | live |
+| `lookup.rate_per_kiosk_per_hour` | integer | 1–1000 | `300` | Settings › Limits | live |
 | `lookup.kiosk_limits` | object | kiosk (`addr:<ip>` or `device:<id>`) → `{per_min: 1–60, per_hour: 1–1000}`, either or both; ≤ 64 kiosks | `{}` | Settings › Limits | live |
 | `lookup.rate_global_per_min` | integer | 1–10000 | `120` | Settings › Limits | live |
 | `previsit.retention_days` | integer or null | 30–36500, or null = rows are kept | `null` | Settings › Limits | live |
@@ -1690,7 +1713,7 @@ Defaults as one document (what `GET /admin/v1/settings` returns under `values` o
   "appointments.synthesize_id": false,
   "lookup.ticket_ttl_s": 600,
   "lookup.rate_per_kiosk_per_min": 5,
-  "lookup.rate_per_kiosk_per_hour": 60,
+  "lookup.rate_per_kiosk_per_hour": 300,
   "lookup.kiosk_limits": {},
   "lookup.rate_global_per_min": 120,
   "previsit.retention_days": null,
