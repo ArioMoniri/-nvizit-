@@ -589,9 +589,13 @@ planner, the ranker, the reading of one answer, the reading of a reply's other w
 depends on it), a list name, a follow-up or side reply, a translation. Past
 it the booth goes on with its rules and the api log says
 `interactive_budget_cut lane=planner path=/internal/plan budget_ms=3500 latency_ms=...`; the speech service
-stops its model call 0.3 s earlier, so the slot is free again. The reading after the story is not bound by it
-(owner decision 159: it is waited for up to the extraction deadline), nor are the note, the story and the
-late readings, which keep their own timeouts.
+stops its model call 0.3 s earlier, so the slot is free again. In every booth request but the story turn
+(`POST /sessions/{id}/narrative`) a reading of the story (the late read of a turn the model had not read, a
+turn queued while the GPU warmed) is waited for no longer than the budget either, counted from the start of
+the request: the rules' reading stands, `interactive_budget_cut lane=extraction` is logged, and the model's
+reading is merged when it comes. The story turn's own reading is not bound by it (owner decision 159: it is
+waited for up to the extraction deadline), nor are the note and the story texts, which keep their own
+timeouts.
 
 All of these are also on the panel under *Ayarlar → Model* and apply within 15 seconds, with no restart.
 The bootstrap file's `[defaults.model]` (`name`, `allowed_names`, `thinking`) are first-start values only.
