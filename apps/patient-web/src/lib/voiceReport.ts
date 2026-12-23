@@ -18,11 +18,16 @@ const last = new Map<string, number>();
 
 /** The address as the report keeps it: the path only (no query, no host). */
 function pathOf(url: string): string {
-  try {
-    return new URL(url, typeof window !== "undefined" ? window.location.href : "http://booth.invalid/").pathname;
-  } catch {
-    return "/api/v1/clips";
+  if (typeof window !== "undefined") {
+    try {
+      return new URL(url, window.location.href).pathname;
+    } catch {
+      return "/api/v1/clips";
+    }
   }
+  // No page (tests, server render): the path of the address as written, without scheme, host or query.
+  const path = url.replace(/^[a-z][a-z0-9+.-]*:\/\/[^/?#]*/i, "").split(/[?#]/, 1)[0] ?? "";
+  return path.startsWith("/") ? path : "/api/v1/clips";
 }
 
 export function reportVoiceFailure(code: VoiceFailure, url: string, method: "GET" | "POST", err: unknown, lookUp = false): void {
