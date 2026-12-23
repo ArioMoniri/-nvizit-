@@ -51,6 +51,7 @@ const PROBE = (cfg: { speakAfterMs: number | null; speakMs: number; rms: number 
   let spoke = false;
   const play = HTMLMediaElement.prototype.play;
   HTMLMediaElement.prototype.play = function (this: HTMLMediaElement & { __b?: boolean }) {
+    // eslint-disable-next-line @typescript-eslint/no-this-alias -- the element is the one the listeners watch
     const el = this;
     if (!el.__b && el.tagName === "AUDIO") {
       el.__b = true;
@@ -230,6 +231,7 @@ test("her options are on screen on the question's first frame, and a tap on one 
   await booth.tap("Yanma");
   const touch = await booth.until("the touch", () => barge.log.slice(before).find((e) => e.ev === "touch"), 5000);
   await booth.until("her voice stopped", () => barge.first("voice_off", touch.t), 3000);
+  await booth.wait(400); // her pose's change is logged on the next frames
   const stop = stopAfter(barge, touch);
   console.log(`tap: voice stopped ${stop.voiceMs} ms, pose ${stop.poseMs} ms after the touch`);
   expect(stop.voiceMs).toBeLessThanOrEqual(300);
@@ -249,6 +251,7 @@ test("'Geç' stops her voice within 300 ms and skips the question", async ({ pag
   await booth.tap("Bu soruyu geçeyim");
   const touch = await booth.until("the touch", () => barge.log.slice(before).find((e) => e.ev === "touch"), 5000);
   await booth.until("her voice stopped", () => barge.first("voice_off", touch.t), 3000);
+  await booth.wait(400); // her pose's change is logged on the next frames
   const stop = stopAfter(barge, touch);
   console.log(`skip: voice stopped ${stop.voiceMs} ms, pose ${stop.poseMs} ms after the touch`);
   expect(stop.voiceMs).toBeLessThanOrEqual(300);
@@ -261,6 +264,7 @@ test("'Geç' stops her voice within 300 ms and skips the question", async ({ pag
 async function speaksOver(booth: GesturelessBooth, barge: Barge): Promise<Ev> {
   const voice = await booth.until("the patient's voice", () => barge.first("mic_voice"), 30_000);
   await booth.until("her voice stopped", () => barge.first("voice_off", voice.t), 3000);
+  await booth.wait(400); // her pose's change is logged on the next frames
   const stop = stopAfter(barge, voice);
   console.log(`speech: voice stopped ${stop.voiceMs} ms, pose ${stop.poseMs} ms after the patient's voice began`);
   expect(stop.voiceMs).toBeLessThanOrEqual(300);
