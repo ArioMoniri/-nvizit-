@@ -328,8 +328,10 @@ class _Socket:
         return None
 
 
-async def _run(*, interim_ms: int, serial: bool, scale: float = 20.0, speech_s: float = 6.0):
-    upstream = _Upstream(base_s=0.25, rtf=0.1, serial=serial, scale=scale)
+async def _run(
+    *, interim_ms: int, serial: bool, scale: float = 20.0, speech_s: float = 6.0, base_s: float = 0.25
+):
+    upstream = _Upstream(base_s=base_s, rtf=0.1, serial=serial, scale=scale)
 
     async def record(_: object) -> None:
         return None
@@ -381,7 +383,11 @@ async def test_interim_transcripts_arrive_while_speaking_and_the_final_replaces_
 async def test_on_a_one_worker_endpoint_interim_requests_cost_final_latency():
     # The pod's STT answers one request at a time: an interim in flight when the utterance ends
     # delays its final. This is why ``hearing.interim_ms`` is off by default (docs/speech-adapters.md).
-    off = await _run(interim_ms=0, serial=True)
-    on = await _run(interim_ms=2000, serial=True)
+    # The utterance ends half a second after the interim at 4 s of audio went out, and that interim (1.5 s +
+    # 0.1 x 4 s on this endpoint) is still running when the final is asked for 0.7 s later: the final waits
+    # for it (about 0.45 s here). With 6 s of speech the last interim fell on the utterance's very end, so
+    # whether it went out at all was a race with the clock: on a busy runner it did not, nothing was delayed.
+    off = await _run(interim_ms=0, serial=True, speech_s=4.5, base_s=1.5, scale=5.0)
+    on = await _run(interim_ms=2000, serial=True, speech_s=4.5, base_s=1.5, scale=5.0)
     assert on["partials"] >= 1
-    assert on["final_after_speech_s"] >= off["final_after_speech_s"]
+    assert on["final_after_speech_s"] >= off["final_after_speech_s"] + 0.2
