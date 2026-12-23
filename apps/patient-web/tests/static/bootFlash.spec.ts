@@ -49,6 +49,8 @@ for (const size of [
     await probeBoot(page);
     await page.goto(`${pod.origin}/`);
     await expect(keypad(page)).toBeVisible({ timeout: 60_000 });
+    // The first visit's welcome (owner decision 156) ends before the capture's reload.
+    await expect(page.locator(".ob-intro")).toHaveCount(0, { timeout: 10_000 });
     const cap = await captureBoot(page, `${pod.origin}/`, keypad);
     await expectNoFlash(page, cap, BOOT_PAGE);
     // The inline critical style is allowed by its hash: no policy violation.
