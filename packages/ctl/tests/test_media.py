@@ -187,3 +187,106 @@ def test_the_original_master_is_restored_and_checked(pod: config.Bootstrap) -> N
     # A pack whose master is not the one its entry names: refused.
     with pytest.raises(media.MediaError, match="differ"):
         media.import_pack(pod, io.BytesIO(make_pack(master=b"lossless", tamper=f"masters/clips/{key}.wav")))
+
+
+# --- media deltas (onvizitctl media apply-delta) ------------------------------------------------------
+
+NEW = {"c" * 64: b"clip-three-audio"}
+
+
+def _delta_tool():
+    import importlib.util
+
+    from conftest import REPO_ROOT
+
+    spec = importlib.util.spec_from_file_location("media_delta", REPO_ROOT / "scripts/bundle/media_delta.py")
+    module = importlib.util.module_from_spec(spec)
+    assert spec.loader is not None
+    spec.loader.exec_module(module)
+    return module
+
+
+def make_delta(
+    tmp_path: Path, *, new: dict[str, bytes] = NEW, tamper: str = "", old: bytes | None = None
+) -> bytes:
+    """The delta from the test pack's manifest to it plus ``new``, made by scripts/bundle/media_delta.py."""
+    tool = _delta_tool()
+    start = old if old is not None else manifest_bytes(CLIPS)
+    goal = json.loads(start) | {
+        k: {"object_key": f"{k}.mp3", "bytes": len(v), "audio_sha256": sha(v)} for k, v in new.items()
+    }
+    folder = tmp_path / "new-clips"
+    folder.mkdir(exist_ok=True)
+    for key, body in new.items():
+        (folder / f"{key}.mp3").write_bytes(body)
+    name, files = tool.build(start, tool.manifest_text(goal).encode(), folder, folder)
+    if tamper:
+        files[tamper] = b"changed"
+    out = io.BytesIO()
+    with tarfile.open(fileobj=out, mode="w") as archive:
+        for rel, body in files.items():
+            member = tarfile.TarInfo(f"{name}/{rel}")
+            member.size = len(body)
+            archive.addfile(member, io.BytesIO(body))
+    return out.getvalue()
+
+
+def test_a_delta_adds_its_clips_in_place_and_the_same_delta_again_changes_nothing(
+    pod: config.Bootstrap, tmp_path: Path
+) -> None:
+    media.import_pack(pod, io.BytesIO(make_pack(video=b"mp4-bytes")))
+    changed, now, added = media.apply_delta(pod, io.BytesIO(make_delta(tmp_path)))
+    assert changed and added == 1 and (now.clips, now.videos) == (3, 1)
+    # Still the media of the installed release, now with the new clip and its manifest entry.
+    assert media.active(pod) is not None and media.clip_paths(pod)[0] == pod.media / "clips"
+    assert (pod.media / "clips" / f"{'c' * 64}.mp3").read_bytes() == NEW["c" * 64]
+    assert "c" * 64 in json.loads((pod.media / "clips-manifest.json").read_text())
+    assert media.check(pod.media) == now
+    changed, again, added = media.apply_delta(pod, io.BytesIO(make_delta(tmp_path)))
+    assert not changed and added == 0 and again == now
+
+
+def test_a_release_built_with_the_new_manifest_keeps_the_extended_media(
+    pod: config.Bootstrap, tmp_path: Path
+) -> None:
+    media.import_pack(pod, io.BytesIO(make_pack()))
+    _, now, _ = media.apply_delta(pod, io.BytesIO(make_delta(tmp_path)))
+    (pod.prefix / "current" / "BUNDLE.json").write_text(
+        json.dumps({"clip_manifest_sha256": now.clip_manifest_sha256})
+    )
+    assert media.active(pod) is not None
+
+
+@pytest.mark.parametrize("problem", ["other_from", "tampered", "no_media"])
+def test_a_refused_delta_leaves_the_media_untouched(
+    pod: config.Bootstrap, tmp_path: Path, problem: str
+) -> None:
+    if problem != "no_media":
+        media.import_pack(pod, io.BytesIO(make_pack()))
+    before = (pod.media / "SHA256SUMS").read_bytes() if problem != "no_media" else b""
+    delta = {
+        "other_from": lambda: make_delta(tmp_path, old=manifest_bytes({"d" * 64: b"other"})),
+        "tampered": lambda: make_delta(tmp_path, tamper=f"clips/{'c' * 64}.mp3"),
+        "no_media": lambda: make_delta(tmp_path),
+    }[problem]()
+    with pytest.raises(media.MediaError):
+        media.apply_delta(pod, io.BytesIO(delta))
+    if problem != "no_media":
+        assert (pod.media / "SHA256SUMS").read_bytes() == before and media.check(pod.media).clips == 2
+    assert not (pod.media.parent / ".media-delta").exists()
+
+
+def test_cli_apply_delta(pod: config.Bootstrap, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    args = ["--config", str(pod.path), "media"]
+    pack, delta = tmp_path / "pack.tar", tmp_path / "delta.tar"
+    pack.write_bytes(make_pack())
+    delta.write_bytes(make_delta(tmp_path))
+    assert (
+        cli.main([*args, "apply-delta", str(delta)]) == 1
+        and "import the full pack" in capsys.readouterr().err
+    )
+    assert cli.main([*args, "import", str(pack)]) == 0
+    capsys.readouterr()
+    assert cli.main([*args, "apply-delta", str(delta)]) == 0 and "1 clips added" in capsys.readouterr().out
+    assert cli.main([*args, "apply-delta", str(delta)]) == 0 and "already applied" in capsys.readouterr().out
+    assert cli.main([*args, "status"]) == 0 and "3 clips" in capsys.readouterr().out

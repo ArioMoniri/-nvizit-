@@ -19,12 +19,28 @@ media pack: ``onvizit-media-<clip manifest sha>.tar``, made by ``scripts/bundle/
 release was built for (``clip_manifest_sha256`` in ``BUNDLE.json``); after an upgrade to a release with
 another manifest the pod falls back to that release's own clips until the matching pack is imported.
 Importing the same pack again changes nothing.
+
+A media delta adds clips to the pack in place, without a whole new pack (``onvizitctl media apply-delta``)::
+
+    onvizit-media-delta-<from12>-<to12>/DELTA.json            {"schema": 1, "from_clip_manifest_sha256",
+                                                              "to_clip_manifest_sha256", "clips": N}
+    onvizit-media-delta-<from12>-<to12>/manifest-entries.json the new clip manifest entries
+    onvizit-media-delta-<from12>-<to12>/clips/<sha>.mp3       their clips
+    onvizit-media-delta-<from12>-<to12>/masters/clips/<name>  a master that is not the clip file itself
+    onvizit-media-delta-<from12>-<to12>/SHA256SUMS            every other file
+
+It applies only to the pack whose clip manifest is ``from``, and the result must be exactly the manifest
+``to`` (the clip build's serialisation), so a delta can never mix manifests. The pack stays bound to the
+release it was imported for (``release_clip_manifest_sha256`` in ``MEDIA.json``). The folder is rebuilt
+beside ``var/media`` and checked whole before it replaces it in one rename: a refused delta leaves the
+media untouched, and the same delta again changes nothing.
 """
 
 from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import shutil
 import tarfile
@@ -164,9 +180,17 @@ def active(cfg: Bootstrap) -> Media | None:
         info = json.loads((cfg.media / INFO).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
-    if not want or not isinstance(info, dict) or info.get("clip_manifest_sha256") != want:
+    if not want or not isinstance(info, dict) or want not in _bindings(info):
         return None
-    return Media(int(info.get("clips", 0)), int(info.get("videos", 0)), want)
+    return Media(int(info.get("clips", 0)), int(info.get("videos", 0)), str(info["clip_manifest_sha256"]))
+
+
+def _bindings(info: dict[str, Any]) -> set[str]:
+    """The release manifests a pack in place serves: its own, and the one it was imported for before
+    deltas extended it."""
+    return {str(info.get("clip_manifest_sha256", "")), str(info.get("release_clip_manifest_sha256", ""))} - {
+        ""
+    }
 
 
 def pack_mascot(cfg: Bootstrap) -> Path | None:
@@ -237,3 +261,144 @@ def import_pack(cfg: Bootstrap, source: IO[bytes]) -> tuple[bool, Media]:
         return True, media
     finally:
         shutil.rmtree(staging, ignore_errors=True)
+
+
+DELTA = "DELTA.json"
+DELTA_ENTRIES = "manifest-entries.json"
+
+
+def manifest_text(manifest: dict[str, Any]) -> str:
+    """The clip manifest as the clip build writes it (``onvizit_inference.clipbuild.save_manifest``)."""
+    return json.dumps(dict(sorted(manifest.items())), ensure_ascii=False, indent=2) + "\n"
+
+
+def _listed(folder: Path) -> dict[str, str]:
+    """``SHA256SUMS`` of a folder, every file checked and none left out."""
+    sums = folder / SUMS
+    if not sums.is_file():
+        raise MediaError(f"{SUMS} is missing")
+    listed: dict[str, str] = {}
+    for line in sums.read_text(encoding="utf-8").splitlines():
+        match = _SUM_LINE.match(line)
+        rel = match.group(2) if match else ""
+        if not match or rel.startswith("/") or ".." in Path(rel).parts or rel == SUMS:
+            raise MediaError(f"{SUMS} has a malformed line")
+        listed[rel] = match.group(1)
+    present = {p.relative_to(folder).as_posix() for p in folder.rglob("*") if not p.is_dir()} - {SUMS}
+    if present != set(listed):
+        raise MediaError(f"files differ from {SUMS}")
+    changed = [rel for rel, digest in sorted(listed.items()) if _sha256(folder / rel) != digest]
+    if changed:
+        raise MediaError(f"{len(changed)} files differ from {SUMS} (first: {changed[0]})")
+    return listed
+
+
+def _write(path: Path, text: str) -> None:
+    """Write as a new file (never through a hard link shared with the folder in place)."""
+    tmp = path.with_name(path.name + ".new")
+    tmp.write_text(text, encoding="utf-8")
+    tmp.replace(path)
+
+
+def apply_delta(cfg: Bootstrap, source: IO[bytes]) -> tuple[bool, Media, int]:
+    """Add a media delta read from ``source`` to the media in place. (changed, now in place, clips added)."""
+    now = active(cfg)
+    if now is None:
+        raise MediaError("no media pack in use for this release: import the full pack first (media import)")
+    staging = cfg.media.parent / ".media-delta"
+    shutil.rmtree(staging, ignore_errors=True)
+    staging.mkdir(parents=True)
+    try:
+        unpacked = staging / "delta"
+        try:
+            with tarfile.open(fileobj=source, mode="r|*") as archive:
+                archive.extractall(unpacked, filter="data")
+        except (tarfile.TarError, OSError) as exc:
+            raise MediaError(f"the delta cannot be read as a tar archive ({type(exc).__name__})") from None
+        tops = list(unpacked.iterdir()) if unpacked.is_dir() else []
+        if len(tops) != 1 or not tops[0].is_dir() or not tops[0].name.startswith("onvizit-media-delta-"):
+            raise MediaError("the delta must hold exactly one onvizit-media-delta-<from>-<to> folder")
+        delta = tops[0]
+        listed = _listed(delta)
+        info = _json(delta / DELTA)
+        if not isinstance(info, dict) or info.get("schema") != SCHEMA:
+            raise MediaError(f"{DELTA}: unsupported schema")
+        start, goal = (
+            str(info.get("from_clip_manifest_sha256", "")),
+            str(info.get("to_clip_manifest_sha256", "")),
+        )
+        if not (_SHA.match(start) and _SHA.match(goal)):
+            raise MediaError(f"{DELTA}: malformed manifest hashes")
+        if now.clip_manifest_sha256 == goal:
+            return False, check(cfg.media), 0
+        if now.clip_manifest_sha256 != start:
+            raise MediaError(
+                f"this delta is for clip manifest {start[:12]}; "
+                f"the media in place is {now.clip_manifest_sha256[:12]}"
+            )
+        entries = _json(delta / DELTA_ENTRIES)
+        manifest = _json(cfg.media / CLIP_MANIFEST)
+        if not isinstance(entries, dict) or not entries or not isinstance(manifest, dict):
+            raise MediaError(f"{DELTA_ENTRIES}: no entries")
+        if info.get("clips") != len(entries) or set(entries) & set(manifest):
+            raise MediaError(f"{DELTA_ENTRIES}: the entries do not match {DELTA} or are already in place")
+        work = staging / "media"
+        shutil.copytree(cfg.media, work, copy_function=os.link)  # hard links: no second copy of the pack
+        added: dict[str, str] = {}
+        for sha, entry in entries.items():
+            if not (_SHA.match(sha) and isinstance(entry, dict) and entry.get("object_key") == f"{sha}.mp3"):
+                raise MediaError(f"{DELTA_ENTRIES}: malformed entry {str(sha)[:12]}")
+            rel = f"clips/{sha}.mp3"
+            if listed.get(rel) != entry.get("audio_sha256"):
+                raise MediaError(f"clip {sha[:12]} is missing from the delta or is not the one in its entry")
+            shutil.copyfile(delta / rel, work / rel)
+            added[rel] = listed[rel]
+            found = master_name(entry)
+            if found is not None:
+                name, digest = found
+                origin = f"masters/clips/{name}" if f"masters/clips/{name}" in listed else rel
+                if listed.get(origin) != digest:
+                    raise MediaError(f"the master of clip {sha[:12]} is missing from the delta")
+                (work / "masters" / "clips").mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(delta / origin, work / "masters" / "clips" / name)
+                added[f"masters/clips/{name}"] = digest
+        manifest.update(entries)
+        text = manifest_text(manifest)
+        if hashlib.sha256(text.encode("utf-8")).hexdigest() != goal:
+            raise MediaError(f"the delta does not make clip manifest {goal[:12]}")
+        _write(work / CLIP_MANIFEST, text)
+        media_info = _json(work / INFO)
+        binding = media_info.get("release_clip_manifest_sha256") or media_info.get("clip_manifest_sha256")
+        media_info.update(
+            clip_manifest_sha256=goal,
+            release_clip_manifest_sha256=binding,
+            clips=len(manifest),
+            masters=int(media_info.get("masters", 0)) + sum(1 for k in added if k.startswith("masters/")),
+            deltas=[*media_info.get("deltas", []), delta.name],
+        )
+        _write(work / INFO, json.dumps(media_info, indent=1, sort_keys=True) + "\n")
+        sums = {**_listed_lines(cfg.media), **added, CLIP_MANIFEST: goal, INFO: _sha256(work / INFO)}
+        _write(work / SUMS, "".join(f"{digest}  {rel}\n" for rel, digest in sorted(sums.items())))
+        result = check(work)
+        old = cfg.media.parent / ".media-old"
+        shutil.rmtree(old, ignore_errors=True)
+        cfg.media.rename(old)
+        try:
+            work.rename(cfg.media)
+        except OSError:
+            old.rename(cfg.media)  # put the media in place back
+            raise
+        shutil.rmtree(old, ignore_errors=True)
+        return True, result, len(entries)
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)
+
+
+def _listed_lines(folder: Path) -> dict[str, str]:
+    """``SHA256SUMS`` as it stands (already checked by ``check``)."""
+    out: dict[str, str] = {}
+    for line in (folder / SUMS).read_text(encoding="utf-8").splitlines():
+        match = _SUM_LINE.match(line)
+        if match:
+            out[match.group(2)] = match.group(1)
+    return out
