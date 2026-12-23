@@ -12,7 +12,7 @@ from typing import Any
 import pytest
 from conftest import free_port
 
-from onvizit_ctl import acceptance, config, health
+from onvizit_ctl import acceptance, config, health, voice_check
 
 TC = "10000000146"
 QUESTION = {
@@ -143,6 +143,8 @@ def pod(tree: Any, monkeypatch: pytest.MonkeyPatch) -> Iterator[config.Bootstrap
     path: Path = tree(scheme="http", ports=ports)
     checks = [{"name": "process.api", "status": "ok", "required": True, "code": "ready"}]
     monkeypatch.setattr(health, "collect", lambda _cfg: {"checks": checks})
+    # The speech round trip has its own tests (test_voice_check.py): here, what the table makes of it.
+    monkeypatch.setattr(voice_check, "round_trip", lambda _booth, _tc, *, stand_in: "ok")
     Booth.calls, Booth.story_reads, Booth.tts_status = [], 0, 200
     Booth.live_speaker, Booth.presentation, Booth.phrases = "vela", PRESENTATION, {}
     yield config.load(path)
@@ -166,6 +168,7 @@ def test_a_scripted_visit_passes_and_prints_no_number(pod: config.Bootstrap, cap
         ("vela kardiyoloji", True, "ok"),
         ("intro cast", True, "ok"),
         ("row kardiyoloji", True, "schema_valid"),
+        ("stt round-trip", True, "ok"),
     ]
     assert seen == ["S"]
     start = next(b for m, p, b in Booth.calls if p == "/api/v1/booth/sessions")
@@ -184,7 +187,7 @@ def test_a_scripted_visit_passes_and_prints_no_number(pod: config.Bootstrap, cap
     ) in Booth.calls
     assert acceptance.main_output(rows) == 0
     out = capsys.readouterr().out
-    assert TC not in out and out.strip().endswith("acceptance: PASS (10/10)")
+    assert TC not in out and out.strip().endswith("acceptance: PASS (11/11)")
     # The question's missing clip is asked of Vela by name, as the kiosk asks it (#318's fallback).
     asked = [b for m, p, b in Booth.calls if p == "/api/v1/tts"]
     assert {"text_tr": "Ateşiniz var mı?", "language": "tr", "speaker": "vela"} in asked
@@ -203,7 +206,8 @@ def test_no_identities_or_a_bad_row_fails(pod: config.Bootstrap) -> None:
     rows = acceptance.run(pod, {}, lambda _sid: (True, "x"))
     assert ("interview", False, "no_identities") in [(r.name, r.ok, r.code) for r in rows]
     rows = acceptance.run(pod, {"a": {"tc": TC}}, lambda _sid: (False, "bad:form_json"))
-    assert rows[-1].ok is False and rows[-1].code == "bad:form_json"
+    row = next(r for r in rows if r.name == "row a")
+    assert row.ok is False and row.code == "bad:form_json"
     assert acceptance.main_output(rows) == 1
 
 
@@ -260,3 +264,18 @@ def test_names_are_whole_words() -> None:
     assert acceptance._names("Vida'yı tanıyın", "Vida")
     assert not acceptance._names("gravida", "Vida")
     assert not acceptance._names("Bu da ekip arkadaşım.", "")
+
+
+def test_a_speech_round_trip_that_fails_fails_acceptance(pod: config.Bootstrap, monkeypatch) -> None:
+    seen: list[bool] = []
+
+    def unheard(_booth: Any, tc: str, *, stand_in: bool) -> str:
+        seen.append(stand_in)
+        assert tc == TC
+        return "mismatch:20%"
+
+    monkeypatch.setattr(voice_check, "round_trip", unheard)
+    rows = acceptance.run(pod, {"a": {"tc": TC}}, lambda _sid: (True, "schema_valid"))
+    assert ("stt round-trip", False, "mismatch:20%") in [(r.name, r.ok, r.code) for r in rows]
+    assert seen == [True]  # the example's STT is the commissioning fake
+    assert acceptance.main_output(rows) == 1

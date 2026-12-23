@@ -19,6 +19,8 @@
    Vela her sound-wave badge (``intro cast``, ``no_visual:<character>``); and an unscripted line (a fixed
    sentence no clip was ever made of) resolves to Vela with playable audio from the on-prem voice
    (``vela <label>``, ``not_vela:unscripted`` / ``no_audio:unscripted``);
+4d. the speech round trip (``stt round-trip``, :mod:`onvizit_ctl.voice_check`): the pod's voice says a fixed
+   sentence, the booth's speech socket hears it back, at least half its words must return;
 5. optional (``--evals``): every model lane's eval set against ``evals/thresholds.yaml``
    (``onvizitctl eval``).
 
@@ -95,6 +97,25 @@ class Booth:
             return exc.code, exc.headers.get("Content-Type", "") if exc.headers else ""
         except (OSError, ValueError):
             return 0, ""
+
+    def fetch(self, url: str, limit: int = 20 * 1024 * 1024) -> tuple[int, str, bytes]:
+        """(status, content type, body) of a clip address, whole (up to ``limit``), with the booth cookie."""
+        req = urllib.request.Request(self.base + url if url.startswith("/") else url, method="GET")  # noqa: S310
+        if self.cookies:
+            req.add_header("Cookie", "; ".join(f"{k}={v}" for k, v in self.cookies.items()))
+        context = ssl.create_default_context()
+        context.check_hostname = False
+        context.verify_mode = ssl.CERT_NONE  # the pod's own panel on loopback
+        opener = urllib.request.build_opener(
+            urllib.request.ProxyHandler({}), urllib.request.HTTPSHandler(context=context)
+        )
+        try:
+            with opener.open(req, timeout=self.timeout) as res:
+                return res.status, res.headers.get("Content-Type", ""), res.read(limit)
+        except urllib.error.HTTPError as exc:
+            return exc.code, "", b""
+        except (OSError, ValueError):
+            return 0, "", b""
 
     def call(self, method: str, path: str, body: Any = None) -> tuple[int, Any]:
         data = json.dumps(body).encode() if body is not None else None
@@ -389,6 +410,13 @@ def run(cfg: Bootstrap, identities: dict[str, dict[str, Any]], row_check: RowChe
         if sid is not None and code == "done":
             ok, detail = row_check(sid)
             rows.append(Row(f"row {label}", ok, detail))
+    if identities:  # 4c: the voice says a fixed sentence and the recogniser hears it back (voice_check)
+        from onvizit_ctl import voice_check
+
+        first = next(iter(identities.values()))
+        stand_in = cfg.stt.adapter == "fake" or "stt" in cfg.stubs
+        heard = voice_check.round_trip(Booth(booth_url), str(first.get("tc") or ""), stand_in=stand_in)
+        rows.append(Row("stt round-trip", heard in ("ok", "stand_in"), heard))
     return rows
 
 
