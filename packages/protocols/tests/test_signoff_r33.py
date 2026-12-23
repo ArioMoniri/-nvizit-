@@ -87,9 +87,12 @@ R38_VERSIONS = {
 }
 #: The decision tables revision 38 (decision 201; test_signoff_r38) signed again.
 R38_TABLE_VERSIONS = {"pediatri": "0.1.3"}
+#: The göz table of revisions 33 and 39 combined at integration on the hospital line, with revision 39's signature.
+COMBINED_TABLE_VERSIONS = {"goz_hastaliklari": "0.1.3"}
 #: Packs a later revision changed again: revisions 36 and 37 (owner decisions 167 and 169; test_signoff_r36,
 #: test_signoff_r37), and the draft revision 38 (the reconciliation with revision 31; test_signoff_r38).
-LATER_VERSIONS = {"noroloji": "0.1.11", **R38_VERSIONS}
+LATER_VERSIONS = {"noroloji": "0.1.11", **R38_VERSIONS, "kadin_dogum": "0.1.9"}  # kadin_dogum: combined at
+# integration with revisions 34 and 35 on the hospital line
 #: The versions shipped now.
 CURRENT_VERSIONS = {**PACK_VERSIONS, **LATER_VERSIONS}
 #: Revision 33's noroloji hash, kept in the signed table after revision 36 replaced it.
@@ -269,7 +272,7 @@ def test_revision_33_is_signed_under_decision_160(repo: PackRegistry) -> None:
     assert text.split("## Pending re-signoff", 1)[1].split("## Revisions", 1)[0].strip().startswith("None.")
     status_par = text.split("## Status", 1)[1].split("## Signed pack hashes", 1)[0]
     # 36: decision 167; 37: 169; 38: 201
-    assert any(f"**Signed (revision {n}).**" in status_par for n in (33, 36, 37, 38))
+    assert any(f"**Signed (revision {n}).**" in status_par for n in (33, 36, 37, 38, 39))
     para = next(p for p in status_par.split("\n\n") if p.startswith("Revision 33 "))
     assert "owner decision 160" in para and "`R33_DECLINED_PATH` on" in para
     assert "replaces revision 20 item 5's YELLOW" in para
@@ -300,6 +303,9 @@ def test_each_changed_decision_table_is_signed_in_revision_33(name: str) -> None
     if name in R38_TABLE_VERSIONS:  # signed again in revision 38 (decision 201; test_signoff_r38)
         assert data["version"] == R38_TABLE_VERSIONS[name] and data["signoff"]["revision"] == 38
         return
+    if name in COMBINED_TABLE_VERSIONS:  # combined with revision 39 at integration (test_signoff_r39)
+        assert data["version"] == COMBINED_TABLE_VERSIONS[name] and data["signoff"]["revision"] == 39
+        return
     assert data["version"] == TABLE_VERSIONS[name] and data["status"] == "signed"
     assert data["signoff"] == {
         "role": "clinician",
@@ -316,7 +322,8 @@ def test_no_other_table_was_signed_in_revision_33() -> None:
     for path in sorted(DECISION.glob("*.yaml")):
         revision = yaml.safe_load(path.read_text(encoding="utf-8"))["signoff"]["revision"]
         # Revision 38 (decision 201; test_signoff_r38) signed the pediatri table again.
-        assert (revision == 33) == (path.stem in set(TABLE_VERSIONS) - set(R38_TABLE_VERSIONS)), path.stem
+        later = set(R38_TABLE_VERSIONS) | set(COMBINED_TABLE_VERSIONS)
+        assert (revision == 33) == (path.stem in set(TABLE_VERSIONS) - later), path.stem
 
 
 def test_changed_wording_is_unsigned_and_refused(tmp_path: Path) -> None:
