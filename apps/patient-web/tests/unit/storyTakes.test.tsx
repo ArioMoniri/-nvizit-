@@ -147,7 +147,7 @@ describe("scene timelines (RB-61, RB-62)", () => {
 
 describe("the research answer", () => {
   afterEach(() => dropTakes(SID));
-  const booth = { staff: null, session_id: SID, features: { research_enabled: true }, terms_version: "kvkk-2026-01", departments: [] };
+  const booth = { staff: null, session_id: SID, features: { research_enabled: true }, terms_version: "kvkk-2026-01", departments: [], deployment: "onprem" as const };
 
   async function answer(join: boolean) {
     const done = (await import("../fixtures/states/done.json")).default as Record<string, unknown>;
@@ -163,7 +163,7 @@ describe("the research answer", () => {
     holdTake(SID, A, 1, new Blob(["take"], { type: "audio/wav" }));
     render(<SessionRunner booth={booth} sessionId={SID} />);
     if (join) {
-      await userEvent.click(await screen.findByRole("checkbox", { name: tr.research.consent }));
+      await userEvent.click(await screen.findByRole("checkbox", { name: tr.legal.onprem.research.consent }));
       await userEvent.click(screen.getByRole("button", { name: tr.research.join }));
       expect(await screen.findByText("ABCD-EFGH-JKLM")).toBeInTheDocument();
     } else {

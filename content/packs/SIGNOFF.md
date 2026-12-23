@@ -2288,3 +2288,18 @@ department. The template is outside the signed packs and changes no pack hash: n
 order. Record: `TOLD_DENIED_SIGNOFF` in `onvizit_protocols.previsit` (`by: "Vivax Teknoloji"`, `role: "clinician"`,
 `at: "2026-12-22"`, `decision: "148"`) with `approved_sha256` `63b119b43e50b0ac659d74405edb6217f55cf8937dedeba4e2e1d87be00a0150`, the hash of exactly the
 words signed; a changed template is refused by its test until it is signed again here.
+## Booth consent, KVKK and research texts by deployment (owner decisions 149 and 154, 2026-12-22)
+
+Signed by the owner (role: owner) on 2026-12-22, owner decision 149, exactly as drafted for PR #322 (issue #271
+items 4 and 5): both variants of `legal` in `apps/patient-web/src/i18n/{tr,en,ar,ru}.ts` (`legal.cloud` and
+`legal.onprem`: the KVKK box and notice, the three consent hints, the consent names, and the research screen's
+"what is kept", consent line and passage hint) and the stage research invitation `stage.researchInvite`. en/ar/ru
+are signed on the AI-draft basis (`review: "ai_draft_native_review_pending"`); the Arabic consent, KVKK and research
+screens address the patient in the formal plural (decision 146's rule). KVKK requests go to the hospital's patient
+rights unit; no ICD-suggestion disclosure is added. Owner decision 154 amends 149 for the on-prem AI hint: it does
+not say "Sesli yanıt için bu onay da gerekir", because on the pod speech (the booth's voice, "Dinle", speech to
+text) needs no AI consent (`speechAllowed`, `consent.speech_needs_ai`). Record: `signoff: {by: "owner", role:
+"owner", at: "2026-12-22", decision: "149"}` on `legal.cloud` and `decision: "149, 154"` on `legal.onprem`. The
+consent text version is `kvkk-aydinlatma-v2`. Changing any of these texts needs a new sign-off recorded here;
+`tests/unit/legal.test.tsx` checks every shown text against `LEGAL_FACTS`.
+

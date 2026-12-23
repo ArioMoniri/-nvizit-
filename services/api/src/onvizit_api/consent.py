@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import secrets
 import uuid
+from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -35,6 +36,16 @@ _SCOPES_READ = "onvizit.consent_scopes"
 
 def forget_scopes(db: AsyncSession) -> None:
     db.info.pop(_SCOPES_READ, None)
+
+
+def speech_needs_ai(settings: Any) -> bool:
+    """Whether the booth's speech (text to speech of session text, speech to text) needs the AI consent.
+
+    In the cloud it does: the voice service is abroad and the consent text says so. On the pod the speech
+    endpoints are the hospital's own (on the hospital network only), and the on-prem consent texts tie speech
+    to nothing but the voice consent for speech to text (apps/patient-web/src/i18n/legal.ts,
+    ``LEGAL_FACTS.onprem.speechNeedsAi``). The model lanes keep the AI consent in every profile."""
+    return getattr(settings, "deployment", "cloud") != "onprem"
 
 
 def new_withdrawal_code() -> str:

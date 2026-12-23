@@ -7681,22 +7681,28 @@ class BoothService:
 
     async def readback_speech(self, db: AsyncSession, session_id: uuid.UUID) -> tuple[str, str]:
         """The text "Dinle" reads aloud: the patient's own read-back, built here (the client never chooses
-        what is sent). Speech is rendered by a provider abroad, so the AI / cross-border consent of this
-        session is required; without it nothing leaves the pod (owner decision on gap G3, 2026-12-14)."""
+        what is sent). In the cloud speech is rendered by a provider abroad, so the AI / cross-border
+        consent of this session is required; without it nothing is sent (owner decision on gap G3,
+        2026-12-14). On the pod the voice is the hospital's own and needs no such consent
+        (``consent.speech_needs_ai``)."""
         loaded = await self.load(db, session_id)
         await self.require_scope(db, session_id, consent.HEALTH_DATA)
         self.require_screen(loaded, *SUMMARY_SCREENS)
-        await self.require_scope(db, session_id, consent.AI_CROSS_BORDER)
+        if consent.speech_needs_ai(self.s.settings):
+            await self.require_scope(db, session_id, consent.AI_CROSS_BORDER)
         summary = await self.summary(db, session_id, loaded)
         return str(summary["readback_text_tr"]), str(summary["language"])
 
     async def session_speech(self, db: AsyncSession, session_id: uuid.UUID, text: str) -> tuple[str, str]:
         """Other speech of a session (chat bubbles, the RED script fallback), in the session language.
-        With the AI / cross-border consent any text is spoken; without it only a signed static text
-        (owner decision on gap G14, 2026-12-14); otherwise 403 and nothing leaves the pod."""
+        In the cloud: with the AI / cross-border consent any text is spoken; without it only a signed static
+        text (owner decision on gap G14, 2026-12-14); otherwise 403 and nothing is sent. On the pod the voice
+        is the hospital's own, so any text is spoken without that consent (``consent.speech_needs_ai``)."""
         loaded = await self.load(db, session_id)
         language = self.language_of(loaded)
-        if consent.AI_CROSS_BORDER in await self.scopes(db, session_id):
+        if not consent.speech_needs_ai(self.s.settings) or consent.AI_CROSS_BORDER in await self.scopes(
+            db, session_id
+        ):
             return text, language
         if static_speech.is_static(self.s.settings, language, text):
             return static_speech.norm(text), language

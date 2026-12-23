@@ -253,7 +253,7 @@ services:
       ETHICS_APPROVAL_REF: ${ONVIZIT_ETHICS_APPROVAL_REF:-}
       # Fewer confirmation taps (signed 2026-12-12, content/packs/SIGNOFF.md): on by default.
       ONVIZIT_LEAN_CONFIRM: ${ONVIZIT_LEAN_CONFIRM:-on}
-      TERMS_VERSION: ${TERMS_VERSION:-kvkk-aydinlatma-v1}
+      TERMS_VERSION: ${TERMS_VERSION:-kvkk-aydinlatma-v2}
       BOOTH_DEPARTMENTS: ${BOOTH_DEPARTMENTS:-}
     depends_on:
       api: { condition: service_healthy }

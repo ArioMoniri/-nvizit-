@@ -318,6 +318,95 @@ export const tr = {
     start: "Başlayalım",
     skip: "Hemen başla",
   },
+  /**
+   * Legal texts that depend on what the deployment does: the KVKK notice, the consent hints and the research
+   * screen. The booth picks the variant from the server's profile (ONVIZIT_DEPLOYMENT: the BFF context in the
+   * cloud, `GET /booth/presentation` on the pod), never from anything the patient chooses: `legalFor(t, d)` in
+   * src/i18n/legal.ts. LEGAL_FACTS there says what each profile does, with the code that does it, and
+   * tests/unit/legal.test.ts checks every shown text against it.
+   * Signed by the owner, as drafted: owner decision 149 (2026-12-22; issue #271 items 4 and 5, PR #322). On the pod the AI consent
+   * gates the model only; speech is the hospital's own (`speechAllowed`, `consent.speech_needs_ai`).
+   */
+  legal: {
+    cloud: {
+      // Signed: owner decision 149 (2026-12-22), every variant as drafted for #322 (issue #271 items 4 and 5).
+      signoff: { by: "owner", role: "owner", at: "2026-12-22", decision: "149", review: "" },
+      consent: {
+        short: [
+          "Yanıtlarınızla bir özet hazırlanır. Özet Önvizit'te saklanır; size ve hastanenin görevlilerine gösterilir, başka bir sisteme gönderilmez.",
+          "Bu ön görüşme bir muayene değildir ve tanı koymaz.",
+        ],
+        text: [
+          "Bilgileriniz 6698 sayılı Kişisel Verilerin Korunması Kanunu (KVKK) kapsamında, hastanenin veri sorumluluğunda işlenir.",
+          "Adınız, soyadınız ve protokol numaranız şifrelenerek saklanır. Yanıtlarınız ve özetiniz Önvizit'te güvenle saklanır.",
+          "Akıllı asistana onay verirseniz, adınız ve sizi tanıtan bilgiler metinden çıkarılır. Kimliğiniz gizlenmiş metin, yurt dışındaki bir yapay zekâ hizmetinde işlenir.",
+          "Sesli yanıt vermeyi seçerseniz sesiniz, yazıya çevrilmek için yurt dışındaki bir hizmete gönderilir; bunun için akıllı asistan onayı da gerekir. Onay vermezseniz ekrana dokunarak ve yazarak devam edersiniz.",
+          "Onaylarınızı istediğiniz zaman geri alabilirsiniz. Bunun ve KVKK'nın 11. maddesindeki haklarınız için hastanenin hasta hakları birimine başvurabilirsiniz.",
+        ],
+        scopeHealthHint: "Yanıtlarınızla bir özet hazırlanır. Özet Önvizit'te güvenle saklanır ve hastanenin görevlilerine gösterilir. Başka bir sisteme gönderilmez. Ön görüşmeye devam etmek için bu onay gerekli.",
+        scopeAiHint: "Adınız ve sizi tanıtan bilgiler çıkarılır. Kimliğiniz gizlenmiş metin, yurt dışındaki bir yapay zekâ hizmetinde işlenir. Sesli yanıt için bu onay da gerekir. Onay vermezseniz ön görüşme akıllı asistan olmadan aynı şekilde devam eder.",
+        scopeVoiceHint: "İsteğe bağlı. Sesiniz, yazıya çevrilmek için yurt dışındaki bir hizmete gönderilir. Konuşma kaydınız en geç 24 saat içinde silinir; araştırmaya katılırsanız yalnızca sesi değiştirilmiş, tanınmayan bir kopyası saklanır. Özeti sesli okursanız bu okuma kaydı imzalı özetinizle birlikte saklanır. Onay vermezseniz dokunarak ve yazarak devam edersiniz.",
+        scopeNames: {
+          health_data_processing: "Sağlık bilgilerinin ön görüşme özeti için işlenmesi",
+          ai_processing_cross_border: "Akıllı asistan (kimliği gizlenmiş metin, yurt dışında işlenir)",
+          voice_recording: "Sesli yanıt ve ses kaydı",
+          research: "Bilimsel araştırma",
+        },
+      },
+      research: {
+        details: [
+          "Görüşmenizin kimliği gizlenmiş bir kopyası araştırma için saklanır.",
+          "Metinden adınız, kimlik numaranız ve protokol numaranız çıkarılır.",
+          "Ses kaydınız, tanınmamanız için yapay bir sese dönüştürülür.",
+          "Bu kopya kimliğinizle ilişkilendirilmez.",
+          "Size göstereceğimiz kodla istediğiniz zaman katılımınızı geri çekebilirsiniz.",
+        ],
+        consent: "Kimliğim gizlenmiş bir kopyanın araştırma için saklanmasını kabul ediyorum.",
+        passageConsentHint: "İsteğe bağlıdır. Herkesin okuduğu, yaklaşık 30 saniyelik günlük bir metindir. Sesiniz yapay bir sese dönüştürülür, kayıt kimliğinizle ilişkilendirilmez ve aynı kodla geri çekilebilir. Okumamanız bakımınızı etkilemez.",
+      },
+    },
+    onprem: {
+      // Signed: owner decision 149 (2026-12-22), as drafted for #322; decision 154 amends it: the AI hint drops
+      // "Sesli yanıt için bu onay da gerekir" (on the pod speech needs no AI consent).
+      signoff: { by: "owner", role: "owner", at: "2026-12-22", decision: "149, 154", review: "" },
+      consent: {
+        short: [
+          "Yanıtlarınızla bir ön görüşme özeti hazırlanır ve doktorunuza iletilir.",
+          "Bilgileriniz hastanenin kendi sunucularında işlenir ve saklanır; hastane dışına gönderilmez.",
+          "Bu ön görüşme bir muayene değildir ve tanı koymaz.",
+        ],
+        text: [
+          "Bilgileriniz 6698 sayılı Kişisel Verilerin Korunması Kanunu (KVKK) kapsamında, hastanenin veri sorumluluğunda işlenir.",
+          "T.C. kimlik numaranızla hastanenin randevu sisteminden randevunuz bulunur. Sorular, hastane kayıtlarınızdaki önceki bilgilere göre de hazırlanabilir.",
+          "Yanıtlarınız, anlattıklarınızın özeti ve doktorunuz için hazırlanan not hastanenin sunucusunda saklanır ve hastanenin sistemiyle doktorunuza iletilir. Görüşme yarıda kalırsa o ana kadarki yanıtlarınız da iletilebilir.",
+          "Bu bilgileri hastanede yalnızca yetkili çalışanlar görebilir. Bilgileriniz, hastanenin saklama ve imha politikasına göre saklanır.",
+          "Akıllı asistana onay verirseniz yanıtlarınız, hastanenin kendi sunucusunda çalışan bir yapay zekâ ile okunur. Adınız ve sizi tanıtan bilgiler önce metinden çıkarılır.",
+          "Sesli yanıt vermeyi seçerseniz sesiniz hastanenin sunucusunda yazıya çevrilir. Onay vermezseniz ekrana dokunarak ve yazarak devam edersiniz.",
+          "Onaylarınızı istediğiniz zaman geri alabilirsiniz. Bunun ve KVKK'nın 11. maddesindeki haklarınız için hastanenin hasta hakları birimine başvurabilirsiniz.",
+        ],
+        scopeHealthHint: "Yanıtlarınızla bir özet hazırlanır. Özet hastanenin sunucusunda saklanır ve doktorunuza iletilir. Ön görüşmeye devam etmek için bu onay gerekli.",
+        scopeAiHint: "Yapay zekâ hastanenin kendi sunucusunda çalışır; adınız ve sizi tanıtan bilgiler metinden çıkarılır. Onay vermezseniz ön görüşme akıllı asistan olmadan aynı şekilde devam eder.",
+        scopeVoiceHint: "İsteğe bağlı. Sesiniz hastanenin sunucusunda yazıya çevrilir. Ses kaydınız yalnızca araştırmaya katılırsanız saklanır; katılmazsanız en geç 24 saat içinde silinir. Onay vermezseniz dokunarak ve yazarak devam edersiniz.",
+        scopeNames: {
+          health_data_processing: "Sağlık bilgilerinin ön görüşme özeti için işlenmesi",
+          ai_processing_cross_border: "Akıllı asistan (hastanenin kendi sunucusunda)",
+          voice_recording: "Sesli yanıt ve ses kaydı",
+          research: "Bilimsel araştırma",
+        },
+      },
+      research: {
+        details: [
+          "Görüşmenizin bir kopyası araştırma için hastanenin sunucusunda saklanır.",
+          "Metinden adınız, kimlik numaranız ve protokol numaranız çıkarılır.",
+          "Ses kaydınız değiştirilmeden, kendi sesinizle saklanır.",
+          "Bu kopya kimliğinizle ilişkilendirilmez ve araştırma için belirlenen süre dolunca silinir.",
+          "Size göstereceğimiz kodla istediğiniz zaman katılımınızı geri çekebilirsiniz.",
+        ],
+        consent: "Kimliğimle ilişkilendirilmeyen bir kopyanın araştırma için saklanmasını kabul ediyorum.",
+        passageConsentHint: "İsteğe bağlıdır. Herkesin okuduğu, yaklaşık 30 saniyelik günlük bir metindir. Kayıt kendi sesinizle saklanır, kimliğinizle ilişkilendirilmez ve aynı kodla geri çekilebilir. Okumamanız bakımınızı etkilemez.",
+      },
+    },
+  },
   consent: {
     meta: "Başlamadan önce",
     title: "Bilgilendirme ve onay",
@@ -325,36 +414,13 @@ export const tr = {
     readFull: "Tamamını oku",
     hideFull: "Metni kısalt",
     textTitle: "Kişisel Verilerin Korunması Hakkında Aydınlatma Metni",
-    short: [
-      "Yanıtlarınızla bir özet hazırlanır. Özet yalnızca bu ekranda size gösterilir, başka bir sisteme gönderilmez.",
-      "Bu ön görüşme bir muayene değildir ve tanı koymaz.",
-    ],
-    text: [
-      "Bilgileriniz 6698 sayılı Kişisel Verilerin Korunması Kanunu (KVKK) kapsamında, hastanenin veri sorumluluğunda işlenir.",
-      "Adınız, soyadınız ve protokol numaranız şifrelenerek saklanır. Yanıtlarınız ve özetiniz Önvizit'te güvenle saklanır.",
-      "Akıllı asistana onay verirseniz, adınız ve sizi tanıtan bilgiler metinden çıkarılır. Kimliğiniz gizlenmiş metin, yurt dışındaki bir yapay zekâ hizmetinde işlenir.",
-      "Sesli yanıt vermeyi seçerseniz sesiniz yazıya çevrilir ve geçici olarak kaydedilir. Onay vermezseniz ekrana dokunarak ve yazarak devam edersiniz.",
-      "Onaylarınızı istediğiniz zaman geri alabilirsiniz. KVKK'nın 11. maddesindeki haklarınız için hastanenin hasta hakları birimine başvurabilirsiniz.",
-    ],
     scopeHealth: "Sağlık bilgilerimin ön görüşme özetim için işlenmesini onaylıyorum.",
-    scopeHealthHint:
-      "Yanıtlarınızla bir özet hazırlanır. Özet bu ekranda size gösterilir ve Önvizit'te güvenle saklanır. Başka bir sisteme gönderilmez. Ön görüşmeye devam etmek için bu onay gerekli.",
     scopeAi: "Akıllı asistanın kullanılmasını onaylıyorum.",
-    scopeAiHint:
-      "Adınız ve sizi tanıtan bilgiler çıkarılır. Kimliğiniz gizlenmiş metin, yurt dışındaki bir yapay zekâ hizmetinde işlenir. Onay vermezseniz ön görüşme akıllı asistan olmadan aynı şekilde devam eder.",
     scopeVoice: "Sesli yanıt vermek ve sesimin kaydedilmesini istiyorum.",
-    scopeVoiceHint:
-      "İsteğe bağlı. Bu görüşme sırasında sesiniz kaydedilir ve yalnızca geçici olarak saklanır. Araştırmaya katılmazsanız kayıt oturum bitince silinir. Katılırsanız yalnızca sesi değiştirilmiş, tanınmayan bir kopyası saklanır. Onay vermezseniz dokunarak ve yazarak devam edersiniz.",
     scopeResearch: "Bilgilerimin kimliğim gizlenerek bilimsel araştırmada kullanılmasına izin veriyorum.",
     scopeResearchHint: "İsteğe bağlı. Katılmamanız bakımınızı etkilemez.",
     accept: "Devam et",
     granted: "Verdiğiniz onaylar",
-    scopeNames: {
-      health_data_processing: "Sağlık bilgilerinin ön görüşme özeti için işlenmesi",
-      ai_processing_cross_border: "Akıllı asistan (kimliği gizlenmiş metin, yurt dışında işlenir)",
-      voice_recording: "Sesli yanıt ve ses kaydı",
-      research: "Bilimsel araştırma",
-    },
   },
   /**
    * RB-47 (owner decision 75): who answers in a paediatric visit, child mode and the parent check.
@@ -485,14 +551,6 @@ export const tr = {
     title: "Bilimsel araştırmaya katılmak ister misiniz?",
     body: "Katılmak isteğe bağlıdır. Katılmamanız bakımınızı etkilemez.",
     detailsTitle: "Katılırsanız ne saklanır?",
-    details: [
-      "Görüşmenizin kimliği gizlenmiş bir kopyası araştırma için saklanır.",
-      "Metinden adınız, kimlik numaranız ve protokol numaranız çıkarılır.",
-      "Ses kaydınız, tanınmamanız için yapay bir sese dönüştürülür.",
-      "Bu kopya kimliğinizle ilişkilendirilmez.",
-      "Size göstereceğimiz kodla istediğiniz zaman katılımınızı geri çekebilirsiniz.",
-    ],
-    consent: "Kimliğim gizlenmiş bir kopyanın araştırma için saklanmasını kabul ediyorum.",
     join: "Katılıyorum",
     decline: "Katılmak istemiyorum",
     withdrawalTitle: "Katılımınız için teşekkür ederiz",
@@ -502,8 +560,6 @@ export const tr = {
     // instruction. Research still stays off until the ethics approval reference is configured
     // (ONVIZIT_RESEARCH_ENABLED + ONVIZIT_ETHICS_APPROVAL_REF); the legal questions for counsel are open.
     passageConsent: "Kısa bir metni sesli okumamı ve bu kaydın da araştırma için saklanmasını kabul ediyorum.",
-    passageConsentHint:
-      "İsteğe bağlıdır. Herkesin okuduğu, yaklaşık 30 saniyelik günlük bir metindir. Sesiniz yapay bir sese dönüştürülür, kayıt kimliğinizle ilişkilendirilmez ve aynı kodla geri çekilebilir. Okumamanız bakımınızı etkilemez.",
     passage: {
       title: "Bu kısa metni sesli okur musunuz?",
       body: "Başla'ya dokunun ve metni kendi hızınızda okuyun. Bitince Durdur'a dokunun. İstemezseniz Atla'ya dokunun; bakımınız etkilenmez.",
@@ -810,7 +866,9 @@ export const tr = {
     thinking: "Notlarıma bakıyorum…",
     thinkingLong: "Biraz uzun sürdü, kusura bakmayın. Hâlâ buradayım.",
     headStart: "Kimliğiniz ve randevunuz tamam",
-    researchInvite: "Ses kaydınız, kimliğiniz gizlenerek, bu görüşmelerin sonraki hastalar için daha iyi hâle gelmesine yardımcı olur. Katılmak tamamen sizin tercihiniz; katılmasanız da muayeneniz aynı şekilde sürer.",
+    // Signed: owner decision 149 (2026-12-22). The pod keeps the voice as recorded (owner decision 96), so the
+    // invitation no longer says the identity is hidden; it says the recording is not linked to it.
+    researchInvite: "Ses kaydınız, kimliğinizle ilişkilendirilmeden, bu görüşmelerin sonraki hastalar için daha iyi hâle gelmesine yardımcı olur. Katılmak tamamen sizin tercihiniz; katılmasanız da muayeneniz aynı şekilde sürer.",
     summary: {
       title: "Görüşme özeti",
       left: (min: number) => (min <= 1 ? "Az kaldı, yaklaşık 1 dakika." : `Yaklaşık ${min} dakika kaldı.`),

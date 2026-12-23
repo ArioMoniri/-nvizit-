@@ -1439,9 +1439,14 @@ colleague); `colleague.handover_line` and `colleague.return_line` are what the h
 question the colleague asks. While `colleague.name` is empty or the mode is `off`, an intro line that carries
 `{colleague_name}` is left out. `mascot.clips_enabled` switches the pre-rendered clips, `pen_sound.enabled` and
 `pen_sound.volume` the writing sound (low by default). The booth reads these, with the `voice.*` keys, from
-`GET /api/v1/booth/presentation`: `{version, host: {intro_lines}, colleague: {mode, name, handover_line,
+`GET /api/v1/booth/presentation`: `{version, deployment, host: {intro_lines}, colleague: {mode, name, handover_line,
 return_line}, voice: {...}, mascot: {enabled, clips_enabled}, pen_sound: {enabled, volume}, ui: {mode}, celebrations: {level}, stage: {icon_animations, text_size_default, icon_size_default}, research: {enabled}, reports: {enabled}, booth: {idle_s, idle_warn_s,
 done_reset_s}, readback: {lean_confirm}, options: {icons}}` (`research.enabled`: whether the booth offers research capture; `reports.enabled`: whether the stage view shows the "report a problem" control, section 16.1).
+`deployment` is the api's profile (`onprem` here; `ONVIZIT_DEPLOYMENT`). It picks the booth's legal texts
+(`apps/patient-web/src/i18n/legal.ts`: the KVKK notice, the consent hints and the research screen), so the pod
+never shows the cloud's wording about processing abroad; a booth that reads an answer without it takes the pod's.
+On the pod speech (the host's lines, live speech, "Dinle", speech to text) needs no AI consent: the voice is the
+hospital's own. The AI consent gates the model lanes only, as the on-prem consent text says.
 `ui.mode` picks the booth view: `stage` (the call with the host, owner decision 71) or `chat` (the earlier
 conversation view). A booth that cannot read the endpoint, the cloud profile included, shows `chat`.
 `stage.icon_animations` (default `false`) lets an answer tile's object picture make one short movement when

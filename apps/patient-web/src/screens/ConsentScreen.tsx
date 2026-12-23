@@ -6,6 +6,7 @@ import type { ConsentScope } from "@/lib/schemas";
 import { writeConsents } from "@/lib/consents";
 import { consentHashes, type ProcessingScope } from "@/lib/consentText";
 import { termsVersionFor } from "@/lib/localize";
+import { legalFor } from "@/i18n/legal";
 import { ScreenHead } from "@/components/Shell";
 import { ChecklistMark } from "@/components/AnswerChecklist";
 import { DONE_HOLD_MS, hold, StateButton, type StatePhase } from "@/components/StateButton";
@@ -20,6 +21,8 @@ import { OrbHalo } from "@onvizit/ui/brand";
  */
 export default function ConsentScreen({ sessionId, booth, act, busy }: ScreenProps) {
   const { t, lang } = useI18n();
+  // The KVKK notice and the hints of the deployment the server says it is (never the patient's choice).
+  const legal = legalFor(t, booth.deployment).consent;
   const [health, setHealth] = useState(false);
   const [ai, setAi] = useState(false);
   const [voice, setVoice] = useState(false);
@@ -41,7 +44,7 @@ export default function ConsentScreen({ sessionId, booth, act, busy }: ScreenPro
         // Hash of the text in the language it was shown in; the version says which translation.
         terms_version: termsVersionFor(booth.terms_version, lang),
         scopes: processing,
-        text_sha256: await consentHashes(processing, t),
+        text_sha256: await consentHashes(processing, booth.deployment, t),
         // The research tick is not a consent (that is asked on its own screen after signing, P9);
         // it only tells the engine to ask. Sent only when ticked, so the body is unchanged otherwise.
         ...(scopes.includes("research") ? { research_interest: true } : {}),
@@ -66,14 +69,14 @@ export default function ConsentScreen({ sessionId, booth, act, busy }: ScreenPro
         <h2 className="pw-terms__title">{t.consent.textTitle}</h2>
         <div className="pw-terms__body" id="terms-body">
           <ul className="fin-checklist pw-terms__list">
-            {t.consent.short.map((p) => (
+            {legal.short.map((p) => (
               <li key={p} className="fin-checklist__row">
                 <ChecklistMark ok />
                 <span className="pw-terms__line">{p}</span>
               </li>
             ))}
           </ul>
-          {(open ? t.consent.text : []).map((p) => (
+          {(open ? legal.text : []).map((p) => (
             <p key={p}>{p}</p>
           ))}
         </div>
@@ -82,9 +85,9 @@ export default function ConsentScreen({ sessionId, booth, act, busy }: ScreenPro
         </Button>
       </div>
       <div className="pw-stack">
-        <Checkbox className="pw-choice glass" checked={health} onChange={(e) => setHealth(e.target.checked)} label={t.consent.scopeHealth} description={t.consent.scopeHealthHint} required />
-        <Checkbox className="pw-choice glass" checked={ai} onChange={(e) => setAi(e.target.checked)} label={t.consent.scopeAi} description={t.consent.scopeAiHint} />
-        <Checkbox className="pw-choice glass" checked={voice} onChange={(e) => setVoice(e.target.checked)} label={t.consent.scopeVoice} description={t.consent.scopeVoiceHint} />
+        <Checkbox className="pw-choice glass" checked={health} onChange={(e) => setHealth(e.target.checked)} label={t.consent.scopeHealth} description={legal.scopeHealthHint} required />
+        <Checkbox className="pw-choice glass" checked={ai} onChange={(e) => setAi(e.target.checked)} label={t.consent.scopeAi} description={legal.scopeAiHint} />
+        <Checkbox className="pw-choice glass" checked={voice} onChange={(e) => setVoice(e.target.checked)} label={t.consent.scopeVoice} description={legal.scopeVoiceHint} />
         {booth.features.research_enabled ? (
           <Checkbox className="pw-choice glass" checked={research} onChange={(e) => setResearch(e.target.checked)} label={t.consent.scopeResearch} description={t.consent.scopeResearchHint} />
         ) : null}

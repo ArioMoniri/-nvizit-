@@ -252,6 +252,87 @@ export const en: Dict = {
     start: "Let's start",
     skip: "Start now",
   },
+  /** Legal texts by deployment (see tr.ts `legal`). AI translation, signed on that basis (owner decision 149, 2026-12-22; native review pending). */
+  legal: {
+    cloud: {
+      // Signed: owner decision 149 (2026-12-22), every variant as drafted for #322 (issue #271 items 4 and 5).
+      signoff: { by: "owner", role: "owner", at: "2026-12-22", decision: "149", review: "ai_draft_native_review_pending" },
+      consent: {
+        short: [
+          "A summary is prepared from your answers. The summary is stored in Önvizit and shown to you and to hospital staff. It is not sent to any other system.",
+          "This pre-visit talk is not a medical examination and does not make a diagnosis.",
+        ],
+        text: [
+          "Your information is processed under Turkish Personal Data Protection Law No. 6698 (KVKK). The hospital is the data controller.",
+          "Your first name, last name and protocol number are stored encrypted. Your answers and your summary are stored securely in Önvizit.",
+          "If you agree to the smart assistant, your name and information that identifies you are removed from the text. The text without your identity is processed by an artificial intelligence service outside Türkiye.",
+          "If you choose to answer by voice, your voice is sent to a service outside Türkiye to be turned into text; this also needs the smart assistant consent. If you do not agree, you continue by tapping the screen and typing.",
+          "You can take back your consents at any time. For this and for your rights under Article 11 of the KVKK, you can apply to the hospital's patient rights unit.",
+        ],
+        scopeHealthHint: "A summary is prepared from your answers. The summary is stored securely in Önvizit and shown to hospital staff. It is not sent to any other system. This consent is needed to continue the pre-visit talk.",
+        scopeAiHint: "Your name and information that identifies you are removed. The text without your identity is processed by an artificial intelligence service outside Türkiye. Answering by voice also needs this consent. If you do not agree, the pre-visit talk continues in the same way without the smart assistant.",
+        scopeVoiceHint: "Optional. Your voice is sent to a service outside Türkiye to be turned into text. The recording of your talk is deleted within 24 hours at the latest; if you take part in research, only a copy with a changed voice that cannot be recognised is kept. If you read the summary aloud, that recording is kept with your signed summary. If you do not agree, you continue by tapping and typing.",
+        scopeNames: {
+          health_data_processing: "Processing of health information for the pre-visit summary",
+          ai_processing_cross_border: "Smart assistant (text without identity, processed outside Türkiye)",
+          voice_recording: "Voice answers and voice recording",
+          research: "Scientific research",
+        },
+      },
+      research: {
+        details: [
+          "A copy of your talk without your identity is kept for research.",
+          "Your name, identity number and protocol number are removed from the text.",
+          "Your voice recording is changed into an artificial voice so that you cannot be recognised.",
+          "This copy is not linked to your identity.",
+          "With the code we will show you, you can withdraw at any time.",
+        ],
+        consent: "I agree that a copy without my identity is kept for research.",
+        passageConsentHint: "This is optional. It is an everyday text of about 30 seconds that everyone reads. Your voice is changed into an artificial voice, the recording is not linked to your identity, and you can withdraw it with the same code. If you do not read it, your care is not affected.",
+      },
+    },
+    onprem: {
+      // Signed: owner decision 149 (2026-12-22), as drafted for #322; decision 154 amends it: the AI hint drops
+      // "Sesli yanıt için bu onay da gerekir" (on the pod speech needs no AI consent).
+      signoff: { by: "owner", role: "owner", at: "2026-12-22", decision: "149, 154", review: "ai_draft_native_review_pending" },
+      consent: {
+        short: [
+          "A pre-visit summary is prepared from your answers and passed on to your doctor.",
+          "Your information is processed and stored on the hospital's own servers. It is not sent outside the hospital.",
+          "This pre-visit talk is not a medical examination and does not make a diagnosis.",
+        ],
+        text: [
+          "Your information is processed under Turkish Personal Data Protection Law No. 6698 (KVKK). The hospital is the data controller.",
+          "Your appointment is found in the hospital's appointment system with your T.C. identity number. The questions may also be based on earlier information in your hospital records.",
+          "Your answers, a summary of what you told and a note prepared for your doctor are stored on the hospital's server and passed on to your doctor through the hospital's system. If the talk stops before the end, the answers given until then may also be passed on.",
+          "At the hospital, only authorised staff can see this information. It is kept according to the hospital's retention and destruction policy.",
+          "If you agree to the smart assistant, your answers are read by an artificial intelligence that runs on the hospital's own server. Your name and information that identifies you are removed from the text first.",
+          "If you choose to answer by voice, your voice is turned into text on the hospital's server. If you do not agree, you continue by tapping the screen and typing.",
+          "You can take back your consents at any time. For this and for your rights under Article 11 of the KVKK, you can apply to the hospital's patient rights unit.",
+        ],
+        scopeHealthHint: "A summary is prepared from your answers. The summary is stored on the hospital's server and passed on to your doctor. This consent is needed to continue the pre-visit talk.",
+        scopeAiHint: "The artificial intelligence runs on the hospital's own server; your name and information that identifies you are removed from the text. If you do not agree, the pre-visit talk continues in the same way without the smart assistant.",
+        scopeVoiceHint: "Optional. Your voice is turned into text on the hospital's server. Your voice recording is kept only if you take part in research; if you do not, it is deleted within 24 hours at the latest. If you do not agree, you continue by tapping and typing.",
+        scopeNames: {
+          health_data_processing: "Processing of health information for the pre-visit summary",
+          ai_processing_cross_border: "Smart assistant (on the hospital's own server)",
+          voice_recording: "Voice answers and voice recording",
+          research: "Scientific research",
+        },
+      },
+      research: {
+        details: [
+          "A copy of your talk is kept for research on the hospital's server.",
+          "Your name, identity number and protocol number are removed from the text.",
+          "Your voice recording is kept unchanged, in your own voice.",
+          "This copy is not linked to your identity and is deleted when the period set for the research ends.",
+          "With the code we will show you, you can withdraw at any time.",
+        ],
+        consent: "I agree that a copy not linked to my identity is kept for research.",
+        passageConsentHint: "This is optional. It is an everyday text of about 30 seconds that everyone reads. The recording is kept in your own voice, it is not linked to your identity, and you can withdraw it with the same code. If you do not read it, your care is not affected.",
+      },
+    },
+  },
   consent: {
     meta: "Before we start",
     title: "Information and consent",
@@ -259,36 +340,13 @@ export const en: Dict = {
     readFull: "Read all",
     hideFull: "Show less",
     textTitle: "Information notice on the protection of personal data",
-    short: [
-      "A summary is prepared from your answers. The summary is only shown to you on this screen. It is not sent to any other system.",
-      "This pre-visit talk is not a medical examination and does not make a diagnosis.",
-    ],
-    text: [
-      "Your information is processed under Turkish Personal Data Protection Law No. 6698 (KVKK). The hospital is the data controller.",
-      "Your first name, last name and protocol number are stored encrypted. Your answers and your summary are stored securely in Önvizit.",
-      "If you agree to the smart assistant, your name and information that identifies you are removed from the text. The text without your identity is processed by an artificial intelligence service outside Türkiye.",
-      "If you choose to answer by voice, your voice is turned into text and recorded for a limited time. If you do not agree, you continue by tapping the screen and typing.",
-      "You can take back your consents at any time. For your rights under Article 11 of the KVKK, you can apply to the hospital's patient rights unit.",
-    ],
     scopeHealth: "I agree that my health information is processed for my pre-visit summary.",
-    scopeHealthHint:
-      "A summary is prepared from your answers. The summary is shown to you on this screen and stored securely in Önvizit. It is not sent to any other system. This consent is needed to continue the pre-visit talk.",
     scopeAi: "I agree to the use of the smart assistant.",
-    scopeAiHint:
-      "Your name and information that identifies you are removed. The text without your identity is processed by an artificial intelligence service outside Türkiye. If you do not agree, the pre-visit talk continues in the same way without the smart assistant.",
     scopeVoice: "I want to answer by voice and I agree that my voice is recorded.",
-    scopeVoiceHint:
-      "Optional. During this talk your voice is recorded and stored only for a limited time. If you do not take part in research, the recording is deleted when the session ends. If you take part, only a copy with a changed voice that cannot be recognised is kept. If you do not agree, you continue by tapping and typing.",
     scopeResearch: "I allow my information to be used in scientific research without my identity.",
     scopeResearchHint: "Optional. If you do not take part, your care is not affected.",
     accept: "Continue",
     granted: "Consents you gave",
-    scopeNames: {
-      health_data_processing: "Processing of health information for the pre-visit summary",
-      ai_processing_cross_border: "Smart assistant (text without identity, processed outside Türkiye)",
-      voice_recording: "Voice answers and voice recording",
-      research: "Scientific research",
-    },
   },
   // DRAFT — needs native and clinician review (RB-47, owner decision 75).
   child: {
@@ -404,14 +462,6 @@ export const en: Dict = {
     title: "Would you like to take part in scientific research?",
     body: "Taking part is optional. If you do not take part, your care is not affected.",
     detailsTitle: "If you take part, what is kept?",
-    details: [
-      "A copy of your talk without your identity is kept for research.",
-      "Your name, identity number and protocol number are removed from the text.",
-      "Your voice recording is changed into an artificial voice so that you cannot be recognised.",
-      "This copy is not linked to your identity.",
-      "With the code we will show you, you can withdraw at any time.",
-    ],
-    consent: "I agree that a copy without my identity is kept for research.",
     join: "I take part",
     decline: "I do not want to take part",
     withdrawalTitle: "Thank you for taking part",
@@ -421,8 +471,6 @@ export const en: Dict = {
     // instruction. Research still stays off until the ethics approval reference is configured
     // (ONVIZIT_RESEARCH_ENABLED + ONVIZIT_ETHICS_APPROVAL_REF); the legal questions for counsel are open.
     passageConsent: "I also agree to read a short text aloud and that this recording is kept for research.",
-    passageConsentHint:
-      "This is optional. It is an everyday text of about 30 seconds that everyone reads. Your voice is changed into an artificial voice, the recording is not linked to your identity, and you can withdraw it with the same code. If you do not read it, your care is not affected.",
     passage: {
       title: "Would you read this short text aloud?",
       body: "Tap Start and read the text at your own pace. When you finish, tap Stop. If you do not want to, tap Skip; your care is not affected.",
@@ -699,7 +747,8 @@ export const en: Dict = {
     thinking: "I am looking at my notes…",
     thinkingLong: "This took a little long, I am sorry. I am still here.",
     headStart: "Your identity and appointment are done",
-    researchInvite: "Your voice recording, with your identity hidden, helps make these talks better for the patients who come after you. Taking part is entirely your choice; your visit goes on in the same way if you do not.",
+    // Signed on the AI-draft basis: owner decision 149 (2026-12-22); native review pending (tr.ts).
+    researchInvite: "Your voice recording, not linked to your identity, helps make these talks better for the patients who come after you. Taking part is entirely your choice; your visit goes on in the same way if you do not.",
     summary: {
       title: "Summary of our talk",
       left: (min: number) => (min <= 1 ? "Almost there, about 1 minute." : `About ${min} minutes left.`),

@@ -17,7 +17,9 @@ export function usePresentation(): Presentation | undefined {
     };
     Promise.resolve()
       .then(() => api.presentation())
-      .then(done, () => done(DEFAULT_PRESENTATION));
+      // The endpoint is mounted only in the on-prem profile: an answer that does not name its profile (an
+      // older api) is the pod. A failed read names none, and the BFF's profile stands.
+      .then((p) => done(p.deployment ? p : { ...p, deployment: "onprem" }), () => done(DEFAULT_PRESENTATION));
     return () => {
       live = false;
     };

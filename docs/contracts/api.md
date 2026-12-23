@@ -406,6 +406,9 @@ after signing, where the research consent is asked with its own text (`POST /res
 → `SessionState`. Every scope in `scopes` needs its `text_sha256` (`422 consent_text_hash_required`).
 A non-Turkish session consents to `terms_version` `"<base>:<lang>"` with `text_sha256` of the text shown in that
 language; a version for another language → `422 consent_language_mismatch`. The same applies to `POST /research`.
+The text shown, and so its hash, is the deployment's variant (`legal.cloud` or `legal.onprem` in the booth's
+dictionaries), picked from the server's profile: the BFF context's `deployment` in the cloud product,
+`GET /api/v1/booth/presentation` `deployment` on the pod.
 
 | Scope | Required | Effect when absent |
 |---|---|---|
@@ -1186,6 +1189,7 @@ it is not sent to a doctor, the hospital (HIS) or anywhere else.
 bubbles, RED script fallback), always in the session language. With `ai_processing_cross_border` any text is spoken;
 without it only a signed static text (non-template phrases of `content/phrases`, pack questions, options, clarify
 texts and RED scripts, and their translations); otherwise `403 consent_required` and nothing is sent.
+On the pod (`ONVIZIT_DEPLOYMENT=onprem`) the voice is the hospital's own: any text is spoken without that consent, "Dinle" (`/summary/tts`) needs only the health consent, and the speech-to-text relay (`WS /sessions/{id}/stt`) the health and voice consents (`consent.speech_needs_ai`). The model lanes keep the AI consent in both profiles.
 `503 voice_unavailable` when the speech service fails.
 
 ### `POST /sessions/{id}/summary/tts`

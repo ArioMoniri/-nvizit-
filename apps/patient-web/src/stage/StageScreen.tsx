@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
 import { Button, usePrefersReducedMotion } from "@onvizit/ui";
 import { useI18n } from "@/i18n/context";
+import { speechAllowed } from "@/i18n/legal";
 import type { ScreenProps } from "@/booth/types";
 import type { Presentation } from "@/lib/presentation";
 import type { Question } from "@/lib/schemas";
@@ -104,9 +105,10 @@ export default function StageScreen({
   const convo = useConversation({ sessionId, state, booth, act, refresh, voiceAllowed, phrases }, io, 0);
   const { chat, dispatch, copy, holding } = convo;
 
-  // The host's voice: only with the AI / abroad consent, as in the chat view (owner decision, G14).
-  const speechAllowed = consents.includes("ai_processing_cross_border");
-  const speech = useSpeech(speechAllowed, lang, false);
+  // The host's voice: in the cloud only with the AI / abroad consent (owner decision, G14); on the pod the voice
+  // is the hospital's own and needs none (src/i18n/legal.ts).
+  const maySpeak = speechAllowed(consents, booth.deployment);
+  const speech = useSpeech(maySpeak, lang, false);
   const { say: speak, stop: hush, progress: voiceProgress } = speech;
   useEffect(() => configureSpeechRate(presentation.voice), [presentation.voice]);
   useEffect(() => configureSizes(presentation.stage), [presentation.stage]);
@@ -286,7 +288,7 @@ export default function StageScreen({
     const read = readingMs(line.text) / rate;
     const t0 = performance.now();
     // A line with no playable pre-rendered clip that is Vela's is asked of her voice (the on-prem one) by name.
-    if (speechAllowed) speak({ id: line.id, text: line.text, clip: line.clip ?? null, ...(heardVoice(step.by, line.clip) === "vela" ? { speaker: "vela" as const } : {}) });
+    if (maySpeak) speak({ id: line.id, text: line.text, clip: line.clip ?? null, ...(heardVoice(step.by, line.clip) === "vela" ? { speaker: "vela" as const } : {}) });
     // Words light in time with her voice; without a voice, at reading pace.
     const tick = window.setInterval(() => {
       const p = voiceProgress();
@@ -294,7 +296,7 @@ export default function StageScreen({
       setSaid({ at: stepAt, f });
     }, 80);
     // Without a voice the line stays for its reading time; with one, this is only the safety net.
-    const cap = window.setTimeout(done, speechAllowed ? read + 12_000 : read);
+    const cap = window.setTimeout(done, maySpeak ? read + 12_000 : read);
     return () => {
       window.clearInterval(tick);
       window.clearTimeout(cap);
@@ -1136,7 +1138,7 @@ export default function StageScreen({
           <b lang={lang}>{SIZE_SAMPLE[lang] ?? "Aa"}</b>
         </span>
       </div>
-      {speechAllowed ? (
+      {maySpeak ? (
         <div className="sg-row sg-size" role="group" aria-label={t.speechRate.group} data-size="rate" data-level={rateAt}>
           <Key kind="quiet" sq aria-label={t.speechRate.slower} disabled={rateAt === 0} onClick={() => stepSpeechRate(-1)}>
             <Ico name="minus" />
@@ -1206,7 +1208,7 @@ export default function StageScreen({
   // size control has its own key in the top band)
   const padTools = (
     <>
-      {speechAllowed ? (
+      {maySpeak ? (
         <div className="sg-row" role="group" aria-label={t.speechRate.group}>
           <Key kind="quiet" sq aria-label={t.speechRate.slower} onClick={() => stepSpeechRate(-1)}>
             <Ico name="minus" />
@@ -1226,7 +1228,7 @@ export default function StageScreen({
       ) : null}
     </>
   );
-  const hasPadTools = speechAllowed || !!state.can_finish_early;
+  const hasPadTools = maySpeak || !!state.can_finish_early;
   const summaryBody =
     sheet === "summary" ? (
       <SummaryBody

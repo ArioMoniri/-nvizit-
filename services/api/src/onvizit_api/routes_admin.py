@@ -545,8 +545,13 @@ async def settings_write(key: str, body: SettingBody, request: Request) -> dict[
 @presentation_router.get("/presentation")
 async def booth_presentation(request: Request, response: Response) -> dict[str, Any]:
     """What the booth screen shows and plays by setting: the host's lines, the colleague, the speaking
-    rate, mascot clips and the pen sound. No address, limit or model setting is in it."""
+    rate, mascot clips and the pen sound. No address, limit or model setting is in it.
+
+    ``deployment`` is the profile (ONVIZIT_DEPLOYMENT): it picks the booth's legal texts (what is stored
+    where, who sees it, nothing abroad on the pod), so the booth never guesses it and the patient never
+    chooses it."""
     async with tx(request) as db:
         snap = await settings_store.snapshot(db)
     response.headers["Cache-Control"] = "no-store"
-    return {"version": snap.version, **reg.presentation(snap.values)}
+    deployment = services(request).settings.deployment
+    return {"version": snap.version, "deployment": deployment, **reg.presentation(snap.values)}
