@@ -192,7 +192,9 @@ def test_translations_are_re_pinned_with_no_new_text() -> None:
 
 def test_signoff_records_revision_35() -> None:
     text = SIGNOFF.read_text(encoding="utf-8")
-    assert any(f"**Signed (revision {n}).**" in text for n in (35, 36, 37, 38, 39, 40))  # or a later revision
+    assert any(
+        f"**Signed (revision {n}).**" in text for n in (35, 36, 37, 38, 39, 40, 41)
+    )  # or a later revision
     head = text.split("## Status", 1)[0]
     assert (
         "revision 35 (the pre-eclampsia warning signs red with the week unknown) by the clinician "

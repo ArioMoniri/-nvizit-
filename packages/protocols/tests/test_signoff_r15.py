@@ -126,6 +126,7 @@ def test_signoff_records_revision_15_by_role_only(repo: PackRegistry) -> None:
             38,
             39,
             40,
+            41,
         )
     )  # 16, 17: the 2026-12-15 lists
     row = next(line for line in text.splitlines() if line.startswith("| 15 |"))

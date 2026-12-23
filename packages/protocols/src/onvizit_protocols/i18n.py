@@ -85,6 +85,17 @@ class ItemTranslation(_Strict):
     told_proxy: Text | None = None
 
 
+class PageTranslation(_Strict):
+    """Pack revision 41 (owner decision 214): the line over a page's numbers, each number's label and the
+    line under them."""
+
+    text: Text
+    labels: dict[str, Text]
+    help: Text | None = None
+    #: A relative's-session line where a language needs one; none is signed (owner decision 214: off).
+    proxy: Text | None = None
+
+
 class PackTranslation(_Strict):
     translation_version: Literal[1]
     pack_id: Ident
@@ -96,6 +107,9 @@ class PackTranslation(_Strict):
     triage_texts: TriageTexts | None = None
     sections: dict[str, Text] = Field(default_factory=dict)
     groups: dict[str, Text] = Field(default_factory=dict)
+    #: Pack revision 41 (owner decision 214): the one-screen pages (:class:`onvizit_protocols.dsl.Page`) by
+    #: page id.
+    pages: dict[str, PageTranslation] = Field(default_factory=dict)
     modules: dict[str, Text] = Field(default_factory=dict)
     items: dict[str, ItemTranslation] = Field(default_factory=dict)
     red_scripts: dict[str, Text] = Field(default_factory=dict)
@@ -145,6 +159,12 @@ def translation_problems(spec: PackSpec, tr: PackTranslation) -> list[str]:
         problems.append(f"{where}: a common pack has no department_name or triage_texts")
     problems += _diff(f"{where} sections", (s.id for s in spec.sections), tr.sections)
     problems += _diff(f"{where} groups", (g.id for g in spec.groups), tr.groups)
+    problems += _diff(f"{where} pages", (pg.id for pg in spec.pages or ()), tr.pages)
+    for pg in spec.pages or ():
+        if pg.id in tr.pages:
+            problems += _diff(f"{where} page {pg.id} labels", pg.items, tr.pages[pg.id].labels)
+            if (pg.help_tr is None) != (tr.pages[pg.id].help is None):
+                problems.append(f"{where}: page '{pg.id}' help does not match the Turkish pack")
     problems += _diff(f"{where} modules", (m.id for m in spec.modules), tr.modules)
     problems += _diff(f"{where} items", (i.id for i in spec.items), tr.items)
     problems += _diff(f"{where} red_scripts", (s.id for s in spec.red_scripts), tr.red_scripts)
@@ -247,6 +267,7 @@ def localize(pack: CompiledPack, translations: list[PackTranslation], language: 
         return _turkish(pack)
     sections: dict[str, str] = {}
     groups: dict[str, str] = {}
+    pages: dict[str, PageTranslation] = {}
     modules: dict[str, str] = {}
     all_items: dict[str, ItemTranslation] = {}
     scripts: dict[str, str] = {}
@@ -255,6 +276,7 @@ def localize(pack: CompiledPack, translations: list[PackTranslation], language: 
     for t in translations:
         sections.update(t.sections)
         groups.update(t.groups)
+        pages.update(t.pages)
         modules.update(t.modules)
         all_items.update(t.items)
         scripts.update(t.red_scripts)
@@ -284,6 +306,15 @@ def localize(pack: CompiledPack, translations: list[PackTranslation], language: 
             clips[f"item:{item_id}:option:{code}"] = localized_clip(t.options[code], language)
         if t.clarify:
             clips[f"clarify:{item_id}"] = localized_clip(t.clarify, language)
+    for pg in pack.pages.values():
+        pt = pages[pg.id]
+        clips[f"page:{pg.id}:text"] = localized_clip(pt.text, language)
+        if pt.proxy:
+            clips[f"page:{pg.id}:proxy"] = localized_clip(pt.proxy, language)
+        for i in pg.items:
+            clips[f"page:{pg.id}:label:{i}"] = localized_clip(pt.labels[i], language)
+        if pt.help:
+            clips[f"page:{pg.id}:help"] = localized_clip(pt.help, language)
     red = {sid: scripts[sid] for sid in pack.red_scripts}
     for sid, text in red.items():
         clips[f"red:{sid}"] = localized_clip(text, language)

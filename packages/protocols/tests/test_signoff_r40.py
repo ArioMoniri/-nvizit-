@@ -68,7 +68,7 @@ def test_a_green_vomit_earlier_today_reads_yes(text: str, want: str) -> None:
 
 def test_revision_40_is_recorded_as_signed(repo: PackRegistry) -> None:
     text = SIGNOFF.read_text(encoding="utf-8")
-    assert "**Signed (revision 40).**" in text
+    assert any(f"**Signed (revision {n}).**" in text for n in (40, 41))  # 41: decision 214
     para = next(p for p in text.split("## Status", 1)[1].split("\n\n") if p.startswith("Revision 40 "))
     assert "owner decision 212" in para and TEXT in para and CHILD in para
     row = next(line for line in text.splitlines() if line.startswith("| 40 |"))

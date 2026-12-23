@@ -2463,6 +2463,9 @@ class BoothService:
             "confirm_tr": q.get("confirm_tr") if render_told(q.get("told")) is not None else None,
             "recall_tr": recall["words"] if recall else None,
             "recall_hint_tr": recall["hint"] if recall else None,
+            # Pack revision 41 (owner decision 214): the counts a yes/no gate opens, asked on the same screen
+            # (``engine`` ``question["page"]``); absent: none.
+            "page": q.get("page"),
         }
 
     def why_section(self, department: str | None, item_id: Any) -> str | None:

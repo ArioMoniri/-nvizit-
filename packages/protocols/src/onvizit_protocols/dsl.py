@@ -243,6 +243,21 @@ class Group(_Strict):
     multi_select: bool = False
 
 
+class Page(_Strict):
+    """Pack revision 41 (owner decision 214; #445, decision 210): a yes/no gate and the number items it
+    opens, shown on one screen. ``text_tr`` is the line over the numbers ("Kaç kız, kaç erkek?"),
+    ``labels_tr`` each number's short label ("Kız", "Erkek"), ``help_tr`` the line under them. The items keep
+    their ids, rules and records: the booth answers the gate, then each number on the same screen; a "Hayır"
+    to the gate leaves the numbers unasked, as before."""
+
+    id: Ident
+    gate: Ident
+    items: list[Ident] = Field(min_length=1)
+    text_tr: TextTr
+    labels_tr: dict[Ident, TextTr]
+    help_tr: TextTr | None = None
+
+
 class Trigger(_Strict):
     """``told_opens_only`` (pack revision 36, owner decision 167): a told value of an input of this trigger is
     checked at once only when it makes the trigger hold ("Bel" for a back-pain screen); any other told value
@@ -422,6 +437,9 @@ class PackSpec(_Strict):
     #: Pack revision 18 (sign-off item 4): :class:`StaffLine` rows. Absent (None) when there is none, so a
     #: pack without them keeps its hash.
     staff_lines: list[StaffLine] | None = None
+    #: Pack revision 41 (owner decision 214): :class:`Page` rows. Absent (None) when there is none, so a
+    #: pack without them keeps its hash.
+    pages: list[Page] | None = None
 
     @model_validator(mode="after")
     def _department_fields(self) -> Self:

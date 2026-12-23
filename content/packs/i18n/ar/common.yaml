@@ -15,7 +15,7 @@
 translation_version: 1
 pack_id: common
 language: ar
-source_sha256: 02079e531a0622c962f7a2efc8c970ba2b8e0ecab74b43cb10823f5cd1a9885d
+source_sha256: bd785db4de2f9aa631ecb63c81fbec712b3592e56b83a108cafae2f7266b0d62
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-19"}
 sections:
@@ -455,3 +455,13 @@ red_scripts:
   s_red_bleeding: تم إبلاغ أحد الموظفين. سيأتي إليكم أحد على الفور. يُرجى الجلوس والاستراحة في هذه الأثناء.
   s_red_allergy: تم إبلاغ أحد الموظفين. سيأتي إليكم أحد على الفور. يُرجى الجلوس والاستراحة في هذه الأثناء.
   s_red_cough: تم إبلاغ أحد الموظفين. سيأتي إليكم أحد على الفور. يُرجى الجلوس والاستراحة في هذه الأثناء.
+# Pack revision 41 (owner decision 214; #445): the children page, on the AI-draft basis of decision 144 (to be
+# reviewed by a native speaker).
+pages:
+  p_children:
+    text: "كم ابنةً وكم ابنًا؟"
+    labels: {children_daughters: "بنات", children_sons: "أبناء"}
+    help: "إن لم يوجد، يمكنكم قول صفر."
+    # Off (owner decision 214: the neutral line serves patient and relative sessions alike). A relative's-session
+    # line (feminine: a kadin_dogum patient; the common pack serves other departments too), not signed:
+    # proxy: "كم ابنةً وكم ابنًا لدى المريضة؟"

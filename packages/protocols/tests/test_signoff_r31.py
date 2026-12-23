@@ -266,7 +266,7 @@ def test_copied_lines_carry_the_signed_translations(lang: str) -> None:
 def test_signoff_records_revision_31(repo: PackRegistry) -> None:
     text = SIGNOFF.read_text(encoding="utf-8")
     assert any(
-        f"**Signed (revision {n}).**" in text for n in (31, 32, 33, 34, 35, 36, 37, 38, 39, 40)
+        f"**Signed (revision {n}).**" in text for n in (31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41)
     )  # or a later revision
     head = text.split("## Status", 1)[0]
     # On the hospital line the date row also names revision 34 (the pre-eclampsia hotfix).
