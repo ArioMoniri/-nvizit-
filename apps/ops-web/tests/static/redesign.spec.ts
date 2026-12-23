@@ -2,7 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { catalogueRoutes, monitoringRoutes } from "./monitoringStubs";
+import { APPOINTMENTS_ERROR_AT, catalogueRoutes, monitoringRoutes } from "./monitoringStubs";
 import { startPanelServer, totp, type PanelServer } from "./panelServer";
 import { CSP_PROBE } from "./staticServer";
 
@@ -209,7 +209,9 @@ test("Bağlantılar: a mono table with a 24-hour strip per endpoint; a row opens
   await page.goto(`${server.origin}/baglantilar/`);
   const table = page.getByRole("table", { name: "Uç noktalar" });
   const row = table.getByRole("row", { name: /Randevu hizmeti/ });
-  await expect(row).toContainText("503 · 11:58");
+  // The error's time as the panel writes it (Istanbul's clock); the fixture's times are relative to now.
+  const at = new Intl.DateTimeFormat("tr-TR", { timeZone: "Europe/Istanbul", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(APPOINTMENTS_ERROR_AT));
+  await expect(row).toContainText(`503 · ${at}`);
   await expect(row.getByRole("img", { name: /Randevu hizmeti, son 24 saat/ })).toBeVisible();
   await expect.poll(() => seen.filter((s) => s.startsWith("calls:") && s.includes("endpoint=appointments")).length).toBeGreaterThan(0);
   await expect(page.getByText(/6 uç nokta/)).toBeVisible();
