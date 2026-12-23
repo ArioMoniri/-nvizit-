@@ -1276,9 +1276,19 @@ do_install() {
 }
 
 import_media() { # import_media die|warn: the pack given with --media (MEDIA_CHANGED=1 when it changed)
-  [[ -n "$MEDIA_PACK" ]] || return 0
-  step "Voices and videos from $(basename "$MEDIA_PACK")"
   local out
+  if [[ -z "$MEDIA_PACK" ]]; then
+    # No pack given: the installed one stays as it is. Said so when there is one (a fresh pod has none).
+    out=$(ctl media status 2>/dev/null) || return 0
+    if [[ "$out" == "media: "[0-9a-f]* ]]; then
+      step "Voices and videos"
+      say "    no media pack given: kept the installed one (${out#media: })"
+    elif [[ -f "$PREFIX/var/media/MEDIA.json" ]]; then
+      warn "no media pack given, and the installed one was made for another clip manifest than $VERSION: the booth uses text-to-speech until one fits (install.sh --media FILE)"
+    fi
+    return 0
+  fi
+  step "Voices and videos from $(basename "$MEDIA_PACK")"
   # Read here and passed on standard input: the service account need not be able to open the file.
   if ! out=$(ctl media import - <"$MEDIA_PACK" 2>&1); then
     log_line "$out"

@@ -246,6 +246,9 @@ class Settings:
     # Clips rendered on demand (session text) are deleted after this many days; static clips never.
     session_clip_retention_days: int = 30
     clip_purge_interval_s: float = 3600.0
+    # ONVIZIT_JOB_STATE_DIR: where each clip purge leaves its last run (var/run/jobs/session_clips.json,
+    # onvizit_obs.jobruns) for the ``retention.session_clips`` check of `onvizitctl health`. Empty: none.
+    job_state_dir: str = ""
     # Lambda Cloud GPU lifecycle
     lambda_api_key: str = ""
     lambda_base_url: str = "https://cloud.lambdalabs.com"
@@ -448,6 +451,7 @@ def load_settings() -> Settings:
         clip_url_prefix=_env("ONVIZIT_CLIP_URL_PREFIX", "/api/v1/clips/"),
         session_clip_retention_days=int(_env_bounded("ONVIZIT_SESSION_CLIP_RETENTION_DAYS", 30, 1, 3650)),
         clip_purge_interval_s=_env_bounded("ONVIZIT_CLIP_PURGE_INTERVAL_S", 3600.0, 60.0, 86400.0),
+        job_state_dir=_env("ONVIZIT_JOB_STATE_DIR"),
         lambda_api_key=_env("LAMBDA_API_KEY"),
         lambda_base_url=_env("LAMBDA_BASE_URL", "https://cloud.lambdalabs.com"),
         gpu_instance_types=_env_list(
