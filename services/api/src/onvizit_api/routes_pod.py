@@ -65,7 +65,7 @@ async def post_booth_tts(body: SpeechBody, request: Request) -> dict[str, str]:
     session_id = await booth_cookie_session(request)
     async with tx(request) as db:
         text, language = await booth(request).session_speech(db, session_id, body.text_tr)
-        return await booth(request).speak(db, session_id, text, language)
+        return await booth(request).speak(db, session_id, text, language, live=body.live)
 
 
 @router.get("/clips/{file}")

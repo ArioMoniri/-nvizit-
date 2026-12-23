@@ -7093,15 +7093,17 @@ class BoothService:
         raise consent_required(consent.AI_CROSS_BORDER)
 
     async def speak(
-        self, db: AsyncSession, session_id: uuid.UUID, text: str, language: str
+        self, db: AsyncSession, session_id: uuid.UUID, text: str, language: str, *, live: bool = False
     ) -> dict[str, str]:
         """One line spoken in this session, and who speaks it (owner decision 103). The intended speaker is
         the host: her own cloud clip of the exact text when it exists (with a clip manifest), else live
         speech by the session's live speaker. When Viva's cloud voice fails mid-session the line goes to
-        Vela, never to an on-prem imitation of Viva; when no voice answers, 503 and the text stays."""
+        Vela, never to an on-prem imitation of Viva; when no voice answers, 503 and the text stays.
+        ``live``: the booth could not play the stored clip (#425: a pod whose clip files are missing
+        answers every clip with 503), so the line is spoken live and the stored clip is not offered again."""
         pin = voice_identity.pin_of(self, await self.load(db, session_id))
         decided = pin.resolve("viva", None)
-        if self.s.settings.clips_manifest or self.s.catalogue is not None:
+        if not live and (self.s.settings.clips_manifest or self.s.catalogue is not None):
             try:
                 sha = clip_sha256(normalise_clip_text(text, language), language)
             except (ValueError, KeyError):
