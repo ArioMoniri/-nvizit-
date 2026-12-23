@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hmac
 import ipaddress
+import re
 import secrets
 import uuid
 from collections.abc import AsyncIterator
@@ -26,10 +27,42 @@ from onvizit_api.metrics import BOOTH_COOKIES_EXPIRED
 from onvizit_api.models import BoothCookie
 
 COOKIE_NAME = "__Host-onvizit_booth"
+#: The booth cookie's name on a plain-HTTP page: a browser refuses a ``__Host-`` cookie without ``Secure``.
+PLAIN_COOKIE_NAME = COOKIE_NAME.removeprefix("__Host-")
+#: The pod gateway's mark on what reached the booth's plain-HTTP loopback listener: the kiosks' SSH
+#: tunnel, where the page is http://localhost (gateway ``proxy.LISTENER_HEADER``).
+LISTENER_HEADER = "x-onvizit-listener"
+TUNNEL_LISTENER = "loopback-http"
+#: The random label the gateway gives each kiosk browser on the tunnel (gateway ``app.KIOSK_COOKIE``).
+KIOSK_COOKIE = "onvizit_kiosk"
+_KIOSK_LABEL = re.compile(r"^[A-Za-z0-9_-]{16,64}$")
 
 
 def services(request: Request | WebSocket) -> Services:
     return request.app.state.services
+
+
+def via_tunnel(conn: Request | WebSocket) -> bool:
+    """True for a request the pod's gateway took on its plain-HTTP loopback listener (the kiosk's SSH
+    tunnel to http://localhost). Only the gateway on this machine can say so: the mark from any other
+    peer, and from a browser (the gateway drops it), counts for nothing."""
+    peer = conn.client.host if conn.client else ""
+    return _loopback(peer) and conn.headers.get(LISTENER_HEADER) == TUNNEL_LISTENER
+
+
+def booth_cookie_secure(conn: Request | WebSocket) -> bool:
+    """``Secure`` on the booth cookie: as configured, except on the tunnel's http://localhost page, where
+    SSH encrypts the way and not every browser keeps a ``Secure`` cookie from an http page."""
+    return services(conn).settings.cookie_secure and not via_tunnel(conn)
+
+
+def booth_cookie_name(secure: bool) -> str:
+    return COOKIE_NAME if secure else PLAIN_COOKIE_NAME
+
+
+def booth_token(conn: Request | WebSocket) -> str | None:
+    """The booth cookie this request carries, under the name its page uses."""
+    return conn.cookies.get(booth_cookie_name(booth_cookie_secure(conn)))
 
 
 @asynccontextmanager
@@ -116,13 +149,22 @@ def require_internal(request: Request, *roles: str) -> str:
 
 
 def set_booth_cookie(response: Response, token: str, secure: bool, max_age_s: int) -> None:
+    """``secure`` is :func:`booth_cookie_secure` of the request; it also picks the name."""
     response.set_cookie(
-        COOKIE_NAME, token, max_age=max_age_s, path="/", secure=secure, httponly=True, samesite="strict"
+        booth_cookie_name(secure),
+        token,
+        max_age=max_age_s,
+        path="/",
+        secure=secure,
+        httponly=True,
+        samesite="strict",
     )
 
 
 def clear_booth_cookie(response: Response, secure: bool) -> None:
-    response.delete_cookie(COOKIE_NAME, path="/", secure=secure, httponly=True, samesite="strict")
+    response.delete_cookie(
+        booth_cookie_name(secure), path="/", secure=secure, httponly=True, samesite="strict"
+    )
 
 
 async def issue_cookie(db: AsyncSession, session_id: uuid.UUID) -> str:
@@ -191,13 +233,15 @@ async def check_booth_cookie(svc: Services, session_id: uuid.UUID, token: str | 
 
 async def booth_guard(request: Request, session_id: uuid.UUID) -> None:
     """The booth cookie must belong to this session, be live and have been used in the last idle window."""
-    code = await check_booth_cookie(services(request), session_id, request.cookies.get(COOKIE_NAME))
+    code = await check_booth_cookie(services(request), session_id, booth_token(request))
     if code == "session_idle":
+        secure = booth_cookie_secure(request)
+        gone = f"{booth_cookie_name(secure)}=; Max-Age=0; Path=/; {'Secure; ' if secure else ''}HttpOnly"
         raise SafeError(
             "session_idle",
             "Oturum zaman aşımına uğradı.",
             status_code=401,
-            headers={"Set-Cookie": f"{COOKIE_NAME}=; Max-Age=0; Path=/; Secure; HttpOnly; SameSite=Strict"},
+            headers={"Set-Cookie": f"{gone}; SameSite=Strict"},
         )
     if code is not None:
         raise unauthorized(code)
@@ -213,10 +257,13 @@ SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 DEVICE_COOKIE_MAX_AGE_S = 5 * 365 * 24 * 3600
 
 
-def _scheme_cookie(settings: Settings, name: str) -> tuple[str, bool]:
-    """Cookie name and ``Secure`` flag for how the panels are served. Browsers drop a ``__Host-`` cookie
-    that is not ``Secure``, so over plain HTTP the bare name is used."""
-    if settings.access_scheme == "https":
+def _scheme_cookie(
+    settings: Settings, name: str, conn: Request | WebSocket | None = None
+) -> tuple[str, bool]:
+    """Cookie name and ``Secure`` flag for how the panels are served (and, given the request, for the
+    page it came from: the kiosk tunnel's http://localhost is plain HTTP). Browsers drop a ``__Host-``
+    cookie that is not ``Secure``, so over plain HTTP the bare name is used."""
+    if settings.access_scheme == "https" and not (conn is not None and via_tunnel(conn)):
         return name, True
     return name.removeprefix("__Host-"), False
 
@@ -243,8 +290,10 @@ def clear_admin_cookie(response: Response, settings: Settings) -> None:
     response.delete_cookie(name, path="/", secure=secure, httponly=True, samesite="strict")
 
 
-def set_device_cookie(response: Response, settings: Settings, token: str) -> None:
-    name, secure = _scheme_cookie(settings, DEVICE_COOKIE)
+def set_device_cookie(
+    response: Response, settings: Settings, token: str, conn: Request | None = None
+) -> None:
+    name, secure = _scheme_cookie(settings, DEVICE_COOKIE, conn)
     response.set_cookie(
         name,
         token,
@@ -332,7 +381,7 @@ async def booth_device_guard(request: Request) -> None:
     svc = services(request)
     if not (svc.settings.local_accounts and svc.settings.booth_require_device_token):
         return
-    name = _scheme_cookie(svc.settings, DEVICE_COOKIE)[0]
+    name = _scheme_cookie(svc.settings, DEVICE_COOKIE, request)[0]
     token = request.headers.get(DEVICE_HEADER) or request.cookies.get(name)
     device = None
     if token:
@@ -344,6 +393,14 @@ async def booth_device_guard(request: Request) -> None:
 
 
 def kiosk_id(request: Request) -> str:
-    """What a rate limit counts a kiosk by: the enrolled device, else the source address."""
+    """What a rate limit counts a kiosk by: the enrolled device, else the source address. Through the SSH
+    tunnel every kiosk arrives from this machine's loopback address, so there it is the label the gateway
+    gave that kiosk's browser (no label: the one shared address, the strictest count)."""
     device = getattr(request.state, "booth_device_id", None)
-    return f"device:{device}" if device else f"addr:{source_address(request)}"
+    if device:
+        return f"device:{device}"
+    if via_tunnel(request):
+        label = request.cookies.get(KIOSK_COOKIE, "")
+        if _KIOSK_LABEL.match(label):
+            return f"tunnel:{label}"
+    return f"addr:{source_address(request)}"
