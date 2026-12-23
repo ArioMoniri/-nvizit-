@@ -636,7 +636,10 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
                 load_prompt(lane)
         except FileNotFoundError:
             return JSONResponse({"status": "not_ready", "reason": "prompts_missing"}, status_code=503)
-        return JSONResponse({"status": "ready", "gpu": svc.gpu.state.state})
+        # Sim review r31 F6: lanes whose model endpoint keeps answering 4xx (a wrong key, no credit, a wrong
+        # model name): still ready (the booth goes on with the rules), but ``onvizitctl health`` warns.
+        warnings = svc.deps.llm.client_errors.warning_lanes()
+        return JSONResponse({"status": "ready", "gpu": svc.gpu.state.state, "model_client_errors": warnings})
 
     @app.get("/metrics")
     async def metrics() -> Response:
@@ -761,7 +764,10 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
     @app.get("/internal/telemetry", dependencies=callers(STATUS_CALLERS))
     async def endpoint_telemetry() -> dict[str, Any]:
         assert svc.telemetry is not None  # built with the services
-        return {"endpoints": svc.telemetry.report(TELEMETRY_ENDPOINTS)}
+        live = svc.deps.llm.live()
+        # Sim review r31 F6: the model endpoint's 4xx answers per lane, for the panel's model card.
+        model = {"client_errors": live["client_errors"], "warnings": live["warnings"]}
+        return {"endpoints": svc.telemetry.report(TELEMETRY_ENDPOINTS), "model": model}
 
     @app.get("/internal/prompts", dependencies=callers(STATUS_CALLERS))
     async def prompt_baselines() -> dict[str, Any]:

@@ -266,6 +266,11 @@ metrics:
     help: Reply facts dropped as outside the answered question's scope (not_named, unknown_not_named, number_used) or as a "no" from a denial that names a body site the item does not (site_denial). Counts only, never patient text.
     labels: [reason]
     emitted_by: [api]
+  - name: onvizit_api_reply_extraction_total
+    type: counter
+    help: Reply extractions by how the answer waited for the model's reading of its words (skip = the rules read every word, no model call; now = read before the next question, the reply names a red flag; later = read after the answer was stored) and how a later one ended (applied, taken = applied by the request that ended the questions, empty, stale, failed, dropped).
+    labels: [mode]
+    emitted_by: [api]
   - name: onvizit_api_inference_calls_total
     type: counter
     help: Inference lane calls made by api.
@@ -434,6 +439,11 @@ metrics:
     type: counter
     help: Extracted free-text values replaced by the normalised patient quote (the model's rewrite changed the patient's words or polarity).
     labels: [reason]
+    emitted_by: [inference]
+  - name: onvizit_inference_extraction_truncated_total
+    type: counter
+    help: Extraction answers cut at their output token budget (model.max_output.extraction), by what was done with them (partial = the complete facts before the cut kept, retry = asked once more for fewer facts, empty = nothing usable).
+    labels: [action]
     emitted_by: [inference]
   - name: onvizit_inference_pii_redactions_total
     type: counter

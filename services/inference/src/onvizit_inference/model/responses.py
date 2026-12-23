@@ -78,11 +78,18 @@ def parse_response(data: Any, default_model: str) -> Upstream:
         text = "".join(parts)
     usage = data.get("usage")
     model = data.get("model")
+    details = data.get("incomplete_details")
+    cut = (
+        data.get("status") == "incomplete"
+        and isinstance(details, dict)
+        and details.get("reason") == "max_output_tokens"
+    )
     return Upstream(
         text=text,
         model=model if isinstance(model, str) and model else default_model,
         input_tokens=_tokens(usage, "input_tokens"),
         output_tokens=_tokens(usage, "output_tokens"),
+        finish_reason="length" if cut else None,
     )
 
 
@@ -195,4 +202,11 @@ class ResponsesAdapter:
         except ValueError as exc:
             raise LlmError("bad_response") from exc
         out = parse_response(data, lane.config.model)
-        return Upstream(out.text, out.model, out.input_tokens, out.output_tokens, attempts=calls)
+        return Upstream(
+            out.text,
+            out.model,
+            out.input_tokens,
+            out.output_tokens,
+            attempts=calls,
+            finish_reason=out.finish_reason,
+        )

@@ -51,6 +51,12 @@ class Metrics:
             ["reason"],
             registry=r,
         )
+        self.extraction_truncated = Counter(
+            "onvizit_inference_extraction_truncated_total",
+            "Extraction answers cut at their output token budget, by what was done (partial, retry, empty)",
+            ["action"],
+            registry=r,
+        )
         self.icd_codes = Counter(
             "onvizit_inference_icd_codes_total",
             "Codes the ICD council handled, by stage (a stage word: never a code or a title)",

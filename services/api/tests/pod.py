@@ -394,6 +394,7 @@ async def pods(db_url: str, raw_dsn: str, tmp_path: Any, issuer: Any) -> AsyncIt
 
     await drain_late()  # a cut story reading merged in the background (site round 6)
     for app, net, wire, client in opened:
+        await app.state.services.reply_extractions.close()
         await app.state.services.previsit.drain()
         await client.aclose()
         await wire.aclose()

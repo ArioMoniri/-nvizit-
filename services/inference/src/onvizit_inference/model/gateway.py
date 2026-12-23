@@ -53,6 +53,7 @@ from onvizit_inference.model.pool import (
     priority_of,
 )
 from onvizit_inference.model.responses import ResponsesAdapter
+from onvizit_inference.model.textswitch import TextSwitch
 from onvizit_inference.pii import scrub_tc
 from onvizit_inference.registry import OPENAI_RESPONSES, ResolvedLane
 
@@ -65,6 +66,75 @@ LANE_TIMEOUT_JOBS: dict[str, frozenset[str]] = {
     "extraction": frozenset({"extraction", "interpret", "list_name"}),
     "summary": frozenset({"summary", "note", "story", "judge"}),
 }
+
+
+#: Per-lane output token budgets (``model.max_output.<lane>``): the lane's own calls send at most this many
+#: ``max_tokens`` (the judge's closed choice keeps its own few). A runaway answer is cut here, not waited for.
+LANE_TOKEN_LANES = ("extraction", "summary")
+MIN_MAX_TOKENS, MAX_MAX_TOKENS = 64, 4096
+#: Statuses that say the endpoint itself refuses this pod (a wrong key, no credit, a wrong model name, a
+#: quota): they count against the breaker like a 5xx. A 400 is about one request (the JSON-mode step-down
+#: handles it) and never does.
+ENDPOINT_REFUSALS = frozenset({"http_401", "http_402", "http_403", "http_404", "http_429"})
+
+
+class ClientErrors:
+    """4xx answers of the model endpoint per lane: a total since start and the ones in the last ``window_s``.
+    At ``alert_after`` in the window the lane is in the warning state (``onvizitctl health``, the panel) and
+    one ``model_client_errors_repeated`` line is logged at ERROR per window. Codes and counts only."""
+
+    def __init__(
+        self, *, alert_after: int = 5, window_s: float = 300.0, clock: Callable[[], float] = time.monotonic
+    ) -> None:
+        self.alert_after = max(1, int(alert_after))
+        self.window_s = max(1.0, float(window_s))
+        self._clock = clock
+        self._seen: dict[str, list[float]] = {}
+        self._total: dict[str, int] = {}
+        self._last: dict[str, str] = {}
+        self._alerted: dict[str, float] = {}
+
+    def _recent(self, lane: str) -> list[float]:
+        cutoff = self._clock() - self.window_s
+        kept = [t for t in self._seen.get(lane, []) if t >= cutoff]
+        self._seen[lane] = kept
+        return kept
+
+    def record(self, lane: str, code: str) -> None:
+        now = self._clock()
+        self._recent(lane).append(now)
+        self._total[lane] = self._total.get(lane, 0) + 1
+        self._last[lane] = code if code.startswith("http_4") else "http_4xx"
+        count = len(self._seen[lane])
+        alerted = self._alerted.get(lane)
+        if count >= self.alert_after and (alerted is None or now - alerted >= self.window_s):
+            self._alerted[lane] = now
+            log.error(
+                "model_client_errors_repeated",
+                extra={
+                    "lane": lane,
+                    "error": self._last[lane],
+                    "count": count,
+                    "window_s": int(self.window_s),
+                },
+            )
+
+    def report(self) -> dict[str, dict[str, Any]]:
+        """Per lane with a 4xx: in the window, since start, the last status code, and the warning state."""
+        out: dict[str, dict[str, Any]] = {}
+        for lane in sorted(self._total):
+            recent = len(self._recent(lane))
+            out[lane] = {
+                "window": recent,
+                "window_s": int(self.window_s),
+                "total": self._total[lane],
+                "last": self._last[lane],
+                "warning": recent >= self.alert_after,
+            }
+        return out
+
+    def warning_lanes(self) -> list[str]:
+        return [lane for lane, row in self.report().items() if row["warning"]]
 
 
 def log_schema_failure(job: str, data: Any, schema: dict[str, Any] | None) -> None:
@@ -104,7 +174,8 @@ def _split_messages(messages: list[dict[str, str]]) -> tuple[str, str]:
 #: A usage row: job, outcome code, times and token counts. Never text.
 UsageSink = Callable[[dict[str, Any]], None]
 MAX_POOLS = 16
-# Failures that count against an endpoint's breaker; any other outcome means it answered.
+# Failures that count against an endpoint's breaker; any other outcome means it answered. The endpoint's
+# own refusals (``ENDPOINT_REFUSALS``: 401, 402, 403, 404, 429) count too, by their exact code.
 BREAKER_FAILURES = frozenset({"timeout", "unreachable", "http_5xx"})
 
 
@@ -156,7 +227,21 @@ class ModelGateway:
             settings.llm_timeout_ms_extraction,
             settings.llm_timeout_ms_summary,
         )
+        #: Per lane, the start value of ``model.max_output.<lane>`` (``ONVIZIT_LLM_MAX_TOKENS_<LANE>``).
+        self.lane_token_defaults: dict[str, int] = {
+            "extraction": settings.llm_max_tokens_extraction,
+            "summary": settings.llm_max_tokens_summary,
+        }
         self._clock = clock
+        #: Per lane, the ``max_tokens`` its own calls send (``model.max_output.<lane>``, set in the panel).
+        self.lane_tokens: dict[str, int] = {}
+        #: Whether the doctor's note asks the model (``model.note.model_text``; sim review r31 F3).
+        self.note_text = TextSwitch(settings.note_model_text)
+        self.client_errors = ClientErrors(
+            alert_after=settings.llm_client_error_alert_after,
+            window_s=settings.llm_client_error_window_s,
+            clock=clock,
+        )
         self._on_usage = on_usage if settings.llm_usage_rows else None
         # The limits every pool starts with; the setters below change these and every live pool.
         self._template = ModelPool(
@@ -207,7 +292,22 @@ class ModelGateway:
             "queue": {pr: sum(p.queued[pr] for p in pools) for pr in PRIORITIES},
             "breaker": max(states, key=BREAKER_STATES.index),
             "max_parallel": self._template.max_parallel,
+            # F6 (sim review r31): 4xx answers per lane; ``warnings`` names the lanes at the alert count.
+            "client_errors": self.client_errors.report(),
+            "warnings": [f"client_errors:{lane}" for lane in self.client_errors.warning_lanes()],
+            "note_text": self.note_text.state(),
         }
+
+    def set_lane_tokens(self, *, extraction: int | None = None, summary: int | None = None) -> None:
+        """``model.max_output.<lane>``: the output token budget of the lane's own calls."""
+        for lane, value in (("extraction", extraction), ("summary", summary)):
+            if value is not None:
+                self.lane_tokens[lane] = max(MIN_MAX_TOKENS, min(int(value), MAX_MAX_TOKENS))
+
+    def max_tokens(self, lane: str, default: int) -> int:
+        """The ``max_tokens`` a call of ``lane`` sends: the panel's setting, else the start value, else
+        ``default`` (the lane's own)."""
+        return self.lane_tokens.get(lane) or self.lane_token_defaults.get(lane) or default
 
     # ---- limits, set from the admin panel's runtime settings (runtime_settings.py); no restart needed
     @property
@@ -361,12 +461,17 @@ class ModelGateway:
         tokens_out: int | None = None,
         *,
         cancelled: bool = False,
+        code: str | None = None,
     ) -> float:
         """Give the slot back and record the call once. A cancelled call (a lane deadline) is no
-        verdict on the endpoint, so the breaker is not told anything."""
+        verdict on the endpoint, so the breaker is not told anything. ``code``: the error's exact code
+        (``http_402``), when there is one."""
         upstream_s = time.perf_counter() - ticket.started
         before = ticket.pool.breaker.state
-        ticket.pool.release(ticket.slot, ok=None if cancelled else outcome not in BREAKER_FAILURES)
+        failed = outcome in BREAKER_FAILURES or code in ENDPOINT_REFUSALS
+        ticket.pool.release(ticket.slot, ok=None if cancelled else not failed)
+        if outcome == "http_4xx":
+            self.client_errors.record(ticket.job, code or outcome)
         if before != "open" and ticket.pool.breaker.state == "open":
             # Every lane on this endpoint is refused for model.breaker.open_s from now: say why.
             log.error(
@@ -434,6 +539,19 @@ class ModelGateway:
                     tokens_out = (tokens_out or 0) + out.output_tokens
                 text = strip_reasoning(out.text)
                 data: dict[str, Any] | None = None
+                if req.schema is not None and out.finish_reason == "length":
+                    # Cut at the token budget: the first complete object would be a fragment (one fact of
+                    # the list), and a repair at the same budget is cut again. The lane reads the cut text.
+                    log.warning(
+                        "model_answer_truncated",
+                        extra={
+                            "lane": job,
+                            "completion_tokens": out.output_tokens,
+                            "max_tokens": req.max_output_tokens,
+                        },
+                    )
+                    reject = "not_json"
+                    break
                 if req.schema is not None:
                     data = first_object(text)
                     checked = req.check_schema or req.schema
@@ -463,6 +581,7 @@ class ModelGateway:
                 tokens_in,
                 tokens_out,
                 cancelled=exc.code == "timeout" and own_deadline,
+                code=exc.code,
             )
             raise
         except BaseException as exc:
@@ -480,6 +599,7 @@ class ModelGateway:
             queue_ms=int(ticket.queue_s * 1000),
             upstream_ms=int(upstream_s * 1000),
             attempts=attempts,
+            finish_reason=out.finish_reason,
         )
 
     async def chat(
@@ -521,7 +641,7 @@ class ModelGateway:
             )
             # The lanes parse the text themselves; give them the extracted object when there is one.
             text = json.dumps(result.data, ensure_ascii=False) if result.data is not None else result.text
-            return LlmResult(text, result.model, result.output_tokens)
+            return LlmResult(text, result.model, result.output_tokens, result.finish_reason)
         messages = [
             m if m.get("role") == "system" else {**m, "content": self._guard(m.get("content", ""))}
             for m in messages
@@ -542,13 +662,20 @@ class ModelGateway:
                 job=job,
             )
         except LlmError as exc:
-            self._leave(ticket, outcome_of(exc.code), cancelled=exc.code == "timeout" and own_deadline)
+            self._leave(
+                ticket, outcome_of(exc.code), cancelled=exc.code == "timeout" and own_deadline, code=exc.code
+            )
             raise
         except BaseException as exc:
             self._leave(ticket, "error", cancelled=isinstance(exc, asyncio.CancelledError))
             raise
         schema = structured.get("json") if structured else None
-        if isinstance(schema, dict):
+        if isinstance(schema, dict) and answer.finish_reason == "length":
+            log.warning(
+                "model_answer_truncated",
+                extra={"lane": job, "completion_tokens": answer.completion_tokens, "max_tokens": max_tokens},
+            )
+        elif isinstance(schema, dict):
             log_schema_failure(job, first_object(answer.text), schema)
         self._leave(ticket, "ok", None, answer.completion_tokens)
         return answer

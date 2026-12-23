@@ -38,4 +38,9 @@ class ChatAdapter:
             retries=self.retries if req.retries is None else req.retries,
             job=req.job,
         )
-        return Upstream(result.text, result.model, None, result.completion_tokens)
+        return Upstream(
+            text=result.text,
+            model=result.model,
+            output_tokens=result.completion_tokens,
+            finish_reason=result.finish_reason,
+        )

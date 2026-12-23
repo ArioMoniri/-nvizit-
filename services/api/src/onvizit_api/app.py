@@ -364,6 +364,7 @@ def create_app(
             if openbao is not None:
                 await openbao.stop()
             await services.rank_plans.close()
+            await services.reply_extractions.close()
             await db_engine.dispose()
             if http_client is None:
                 await http.aclose()

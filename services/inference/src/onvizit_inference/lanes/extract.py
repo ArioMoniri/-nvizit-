@@ -23,6 +23,12 @@
   before the gates above run. An item named by a chunk that was not shown it is dropped, and so is an
   item two chunks give different values for (``chunk_conflict``). A chunk that fails or is late is
   left out and the result is marked ``partial``; the booth then asks those questions as usual.
+* Sim review r31 F2: every call sends the lane's output token budget (``model.max_output.extraction``,
+  256 by default; the opening story, which names many items, gets four times it, at most 1,500) and a
+  schema whose lists are no longer than they can be: at most one fact per item shown, and a reply
+  (``origin="reply"``: the words of one answer) at most :data:`MAX_REPLY_FACTS` facts with shorter quotes.
+  An answer cut at the budget (``finish_reason: length``) keeps the complete facts written before the cut;
+  with none, the lane asks once more for fewer and shorter facts. A cut answer is never waited out.
 * The model can only propose ``YELLOW_REVIEW`` candidates. RED/YELLOW never come from here: triage
   levels are produced exclusively by the rules engine over confirmed answers.
 """
@@ -79,6 +85,20 @@ YES_NO = {"yes": "Evet", "no": "Hayır", "unknown": "Bilmiyorum"}
 MAX_FACTS = 40
 MAX_REVIEW = 5
 MAX_QUOTE = 300
+MAX_VALUE = 200
+#: A reply to one question (``origin="reply"``): what one answer can hold beside its own value.
+MAX_REPLY_FACTS = 6
+MAX_REPLY_REVIEW = 2
+MAX_REPLY_QUOTE = 160
+#: The opening story's budget, as a multiple of the lane's budget, and its ceiling.
+NARRATIVE_TOKENS_FACTOR = 4
+MAX_NARRATIVE_TOKENS = 1500
+#: The second ask after an answer cut with no complete fact: fewer and shorter facts (fixed text).
+SHORTER = (
+    "\n\nÖnceki yanıtın uzunluk sınırında kesildi. Yalnızca en açık en fazla 3 bilgiyi ver; her alıntı "
+    "hastanın sözlerinden en fazla 8 sözcük olsun. Başka hiçbir şey yazma."
+)
+SHORTER_FACTS = 3
 
 
 class ExtractRequest(BaseModel):
@@ -92,25 +112,36 @@ class ExtractRequest(BaseModel):
     ai_processing_cross_border: bool = False
     # Session language of the narrative. Values stay codes; free text gets a Turkish machine translation.
     language: Literal["tr", "en", "ar", "ru"] = "tr"
+    # ``reply``: the words of one answer (a few facts at most); ``narrative``: the opening story.
+    origin: Literal["narrative", "reply"] = "narrative"
 
 
 log = logging.getLogger("onvizit.inference.extraction")
 
 
-def extraction_schema(item_ids: list[str]) -> dict[str, Any]:
+def extraction_schema(
+    item_ids: list[str],
+    *,
+    max_facts: int = MAX_FACTS,
+    max_review: int = MAX_REVIEW,
+    max_quote: int = MAX_QUOTE,
+) -> dict[str, Any]:
+    """The answer's schema. Its lists are no longer than they can usefully be: one fact per item shown
+    (a second fact for an item is dropped as a duplicate anyway), and ``max_facts`` at most."""
+    facts = max(1, min(max_facts, len(set(item_ids))))
     return {
         "type": "object",
         "properties": {
             "facts": {
                 "type": "array",
-                "maxItems": MAX_FACTS,
+                "maxItems": facts,
                 "items": {
                     "type": "object",
                     "properties": {
                         "item_id": {"type": "string", "enum": item_ids},
-                        "value": {"anyOf": [{"type": "string", "maxLength": 200}, {"type": "number"}]},
-                        "quote": {"type": "string", "minLength": 1, "maxLength": MAX_QUOTE},
-                        "value_tr": {"type": "string", "maxLength": 200},
+                        "value": {"anyOf": [{"type": "string", "maxLength": MAX_VALUE}, {"type": "number"}]},
+                        "quote": {"type": "string", "minLength": 1, "maxLength": max_quote},
+                        "value_tr": {"type": "string", "maxLength": MAX_VALUE},
                     },
                     "required": ["item_id", "value", "quote"],
                     "additionalProperties": False,
@@ -118,11 +149,11 @@ def extraction_schema(item_ids: list[str]) -> dict[str, Any]:
             },
             "yellow_review_candidates": {
                 "type": "array",
-                "maxItems": MAX_REVIEW,
+                "maxItems": max_review,
                 "items": {
                     "type": "object",
                     "properties": {
-                        "quote": {"type": "string", "minLength": 1, "maxLength": MAX_QUOTE},
+                        "quote": {"type": "string", "minLength": 1, "maxLength": max_quote},
                         "item_id": {"anyOf": [{"type": "string", "enum": item_ids}, {"type": "null"}]},
                     },
                     "required": ["quote"],
@@ -133,6 +164,28 @@ def extraction_schema(item_ids: list[str]) -> dict[str, Any]:
         "required": ["facts", "yellow_review_candidates"],
         "additionalProperties": False,
     }
+
+
+def salvage_facts(text: str) -> dict[str, Any] | None:
+    """The complete fact objects of an answer cut at its token budget (``{"facts": [{…}, {…}, {"item_``):
+    every object of the ``facts`` list that was written to its end, in order. None when no list starts."""
+    found = re.search(r'"facts"\s*:\s*\[', text)
+    if found is None:
+        return None
+    decoder = json.JSONDecoder()
+    facts: list[Any] = []
+    pos = found.end()
+    while True:
+        while pos < len(text) and text[pos] in " \t\r\n,":
+            pos += 1
+        if pos >= len(text) or text[pos] != "{":
+            break
+        try:
+            value, pos = decoder.raw_decode(text, pos)
+        except ValueError:
+            break  # the object the budget cut
+        facts.append(value)
+    return {"facts": facts, "yellow_review_candidates": []}
 
 
 def locate(haystack: str, quote: str) -> tuple[int, int] | None:
@@ -645,16 +698,49 @@ async def extract(deps: LaneDeps, req: ExtractRequest, prompt: Prompt | None = N
     if deps.gpu is not None and resolved.managed:
         deps.gpu.touch()
     chunks = fanout_chunks(req.catalogue, deps.settings.extract_fanout_items)
+    reply = req.origin == "reply"
+    budget = deps.llm.max_tokens("extraction", deps.settings.llm_max_tokens_extraction)
+    if not reply:
+        budget = max(budget, min(MAX_NARRATIVE_TOKENS, NARRATIVE_TOKENS_FACTOR * budget))
+    limits = (
+        {"max_facts": MAX_REPLY_FACTS, "max_review": MAX_REPLY_REVIEW, "max_quote": MAX_REPLY_QUOTE}
+        if reply
+        else {}
+    )
 
     async def ask(chunk: list[CatalogueItem]) -> dict[str, Any] | None:
         item_ids = list(dict.fromkeys(c.item_id for c in chunk))
+        user = build_messages(prompt.text, scrubbed.text, req.department, chunk, req.language)
+        result = await deps.llm.chat(
+            resolved, user, structured={"json": extraction_schema(item_ids, **limits)}, max_tokens=budget
+        )
+        if result.finish_reason != "length":
+            return parse_json_object(result.text)
+        # Cut at the budget (sim review r31 F2): the facts written to their end are kept.
+        partial = salvage_facts(result.text)
+        if partial is not None and partial["facts"]:
+            deps.metrics.extraction_truncated.labels(action="partial").inc()
+            return partial
+        deps.metrics.extraction_truncated.labels(action="retry").inc()
+        shorter = [{**user[0], "content": user[0]["content"] + SHORTER}, *user[1:]]
         result = await deps.llm.chat(
             resolved,
-            build_messages(prompt.text, scrubbed.text, req.department, chunk, req.language),
-            structured={"json": extraction_schema(item_ids)},
-            max_tokens=1500,
+            shorter,
+            structured={
+                "json": extraction_schema(
+                    item_ids, max_facts=SHORTER_FACTS, max_review=MAX_REPLY_REVIEW, max_quote=MAX_REPLY_QUOTE
+                )
+            },
+            max_tokens=budget,
         )
-        return parse_json_object(result.text)
+        if result.finish_reason != "length":
+            return parse_json_object(result.text)
+        partial = salvage_facts(result.text)
+        if partial is None or not partial["facts"]:
+            deps.metrics.extraction_truncated.labels(action="empty").inc()
+            return None
+        deps.metrics.extraction_truncated.labels(action="partial").inc()
+        return partial
 
     def record(validated: Validated) -> dict[str, Any]:
         for reason, count in validated.dropped.items():
@@ -669,7 +755,14 @@ async def extract(deps: LaneDeps, req: ExtractRequest, prompt: Prompt | None = N
         except LlmError as exc:
             outcome = "timeout" if exc.code == "timeout" else "error"
             return done({**empty, "degraded": True}, outcome, True, resolved)
-        validated = validate_output(parsed, req.catalogue, scrubbed, req.language, req.department)
+        validated = validate_output(
+            parsed,
+            req.catalogue,
+            scrubbed,
+            req.language,
+            req.department,
+            MAX_REPLY_FACTS if reply else MAX_FACTS,
+        )
         body = record(validated)
         return done(body, "ok" if validated.schema_valid else "invalid", validated.schema_valid, resolved)
 

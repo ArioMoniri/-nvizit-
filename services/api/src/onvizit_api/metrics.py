@@ -33,6 +33,13 @@ ANSWER_CORRECTIONS = Counter("onvizit_api_answer_corrections", "Confirmed answer
 REPLY_FACTS_DROPPED = Counter(
     "onvizit_api_reply_facts_dropped", "Reply facts outside the answered question's scope", ["reason"]
 )
+# Sim review r31 F1: how an answer waited for the model's reading of its words (skip: the rules read it all;
+# now: before the next question; later: after the answer was stored) and how a later one ended.
+REPLY_EXTRACTION = Counter(
+    "onvizit_api_reply_extraction",
+    "Reply extractions by how the answer waited for them and how a later one ended",
+    ["mode"],
+)
 READBACK_DROPPED = Counter(
     "onvizit_api_readback_dropped_words",
     "Story read-backs replaced by the row read-back because they left out the patient's own words",

@@ -590,6 +590,36 @@ def check_clock_offset(cfg: Bootstrap, timeout: float = 3.0) -> Check:
     return _check("clock_offset", "ok", "none", required=False, offset_s=0, **seen)
 
 
+def _get_json(url: str, timeout: float) -> dict[str, Any] | None:
+    """The JSON object a ``GET`` answers with 200 on the pod's loopback address; None otherwise."""
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    try:
+        with opener.open(url, timeout=timeout) as answer:  # noqa: S310 - http on loopback, from the table
+            if int(answer.status) != 200:
+                return None
+            doc = json.loads(answer.read(65536))
+    except (OSError, ValueError):
+        return None
+    return doc if isinstance(doc, dict) else None
+
+
+def check_model_client_errors(cfg: Bootstrap, timeout: float) -> Check:
+    """Sim review r31 F6: the model lanes whose endpoint keeps answering 4xx (a wrong key, no credit, a wrong
+    model name, a quota). The booth goes on with the rules and the signed templates, so it is a warning; the
+    inference service names the lanes on its readiness answer (counts in the admin panel's Bağlantılar)."""
+    spec = next((p for p in processes.table(cfg) if p.name == "inference"), None)
+    doc = _get_json(spec.ready_url, timeout) if spec is not None else None
+    lanes = doc.get("model_client_errors") if doc is not None else None
+    if not isinstance(lanes, list):
+        return _check("model.client_errors", "skipped", "not_reported", required=False)
+    named = sorted(str(lane) for lane in lanes if isinstance(lane, str))
+    if named:
+        note = "the model endpoint refuses these lanes again and again: check its key, quota and model name"
+        return _check("model.client_errors", "warn", "repeated_4xx", required=False,
+                      lanes=",".join(named), note=note)  # fmt: skip
+    return _check("model.client_errors", "ok", "none", required=False)
+
+
 def overall(checks: list[Check]) -> str:
     if any(c["status"] == "fail" and c["required"] for c in checks):
         return "fail"
@@ -631,6 +661,7 @@ def collect(cfg: Bootstrap, *, database: bool = True, timeout: float = 3.0) -> d
     checks += check_endpoint_certificates(cfg, panel, timeout)
     checks += [_timed(check_libc), _timed(partial(check_tls, cfg)), _timed(partial(check_disk, cfg))]
     checks.append(_timed(partial(check_clock_offset, cfg, timeout)))
+    checks.append(_timed(partial(check_model_client_errors, cfg, timeout)))
     return {
         "schema": SCHEMA_ID,
         "phase": cfg.phase,

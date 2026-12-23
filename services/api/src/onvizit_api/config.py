@@ -81,6 +81,10 @@ class Settings(BaseSettings):
     # after each step with its own deadline; question time then picks from it without a model call.
     rank_planner: bool = False
     rank_plan_deadline_ms: int = Field(default=15000, ge=1000, le=30000)
+    # Sim review r31 F1 (ONVIZIT_REPLY_EXTRACTION): ``auto`` = an answer waits for the model's reading of
+    # its words only when they name a red flag; words the rules read in full get no model call, any other
+    # free text is read after the answer is stored. ``always`` = every reply waits (the earlier behaviour).
+    reply_extraction: Literal["auto", "always"] = "auto"
     # Decision model (ONVIZIT_DECISION_MODEL=on|off, default off; on in compose and tests): a
     # deterministic Bayesian question selector over the signed tables of content/decision (empty
     # ONVIZIT_DECISION_DIR means content/decision beside packs_dir). It orders questions after red

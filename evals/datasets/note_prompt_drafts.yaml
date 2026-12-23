@@ -1,0 +1,55 @@
+# AUTHORED EVALUATION FIXTURE — hand-written, not patient data, not shipped.
+# Sim review r31 F3: the doctor's note kept no model sentence in 3 of 3 live visits on the pod's model family
+# (rejection codes identifier, term_not_in_facts, qualifier_dropped, modifier_not_in_facts, template_only,
+# number_not_in_facts). The facts below are a made-up dahiliye cough visit like the round's persona.
+#
+# style r31: drafts as a model writes them when it is not told which words it may use (note.v1): it
+#   paraphrases, drops a qualifier, adds a time or a frequency, names the patient, words a fixed fact. Each
+#   `drop` names a guard that fires (the codes of the live round).
+# style v2: drafts that follow note.v2 (the exact fact words, every label word of a yes fact, the fixed
+#   facts never sent, short sentences), and two typical slips of a model that follows it loosely.
+#
+# The keep rate is over each style's drafts (`onvizit_evals.model_text.run_note_prompt_drafts`). No model is
+# in the loop: the live keep rate is measured on the pod (`model.note.model_text = auto` turns the model off
+# there after three notes in a row under half).
+facts:
+  - {id: chief_complaint, label_tr: "Ana şikâyet", value_tr: "öksürüğüm var, balgam çıkarıyorum", polarity: "value"}
+  - {id: cough_present, label_tr: "Öksürük", value_tr: "Evet", polarity: "yes"}
+  - {id: sputum, label_tr: "Balgam", value_tr: "Evet", polarity: "yes"}
+  - {id: sputum_colour, label_tr: "Balgamın rengi", value_tr: "sarı", polarity: "value"}
+  - {id: exertional_dyspnoea, label_tr: "Eforla nefes darlığı", value_tr: "Evet", polarity: "yes"}
+  - {id: night_sweats, label_tr: "Gece terlemesi", value_tr: "Evet", polarity: "yes"}
+  - {id: fatigue, label_tr: "Halsizlik", value_tr: "Evet", polarity: "yes"}
+  - {id: appetite_loss, label_tr: "İştahsızlık", value_tr: "Evet", polarity: "yes"}
+  - {id: fever_present, label_tr: "Ateş", value_tr: "Hayır", polarity: "no"}
+  - {id: coughing_blood, label_tr: "Öksürükle kan gelmesi", value_tr: "Evet", polarity: "yes", classes: [red_flag]}
+  - {id: onset, label_tr: "Başlangıç zamanı", value_tr: "3 hafta önce", polarity: "value"}
+  - {id: smoking, label_tr: "Sigara", value_tr: "Evet, içiyorum", polarity: "value"}
+  - {id: chronic_illness_list, label_tr: "Uzun süreli hastalıklar", value_tr: "astım", polarity: "value"}
+# The made-up acceptance patient (`onvizitctl acceptance-patient add`).
+identifiers: ["Deneme", "Kabuloğlu"]
+cases:
+  - {id: r01, style: r31, text: "Hasta yaklaşık üç haftadır devam eden balgamlı öksürük tarif ediyor.", fact_ids: [chief_complaint], expect: drop, code: number_not_in_facts}
+  - {id: r02, style: r31, text: "Hasta nefes darlığı tarif ediyor.", fact_ids: [exertional_dyspnoea], expect: drop, code: qualifier_dropped}
+  - {id: r03, style: r31, text: "Hasta sık sık gece terlemesi yaşıyor.", fact_ids: [night_sweats], expect: drop, code: modifier_not_in_facts}
+  - {id: r04, style: r31, text: "Hasta pürülan balgam tarif ediyor.", fact_ids: [sputum_colour], expect: drop, code: term_not_in_facts}
+  - {id: r05, style: r31, text: "Deneme Bey halsizlik tarif ediyor.", fact_ids: [fatigue], expect: drop, code: identifier}
+  - {id: r06, style: r31, text: "Hasta iştahının azaldığını belirtiyor.", fact_ids: [appetite_loss], expect: drop, code: modifier_not_in_facts}
+  - {id: r07, style: r31, text: "Hasta kanlı balgam tarif ediyor.", fact_ids: [sputum], expect: drop, code: term_not_in_facts}
+  - {id: r08, style: r31, text: "Hastanın ateşi olmamış.", fact_ids: [fever_present], expect: drop, code: template_only}
+  - {id: r09, style: r31, text: "Hasta uzun süredir sigara içtiğini belirtiyor.", fact_ids: [smoking], expect: drop, code: modifier_not_in_facts}
+  - {id: r10, style: r31, text: "Hasta astım hastası olduğunu belirtiyor.", fact_ids: [chronic_illness_list], expect: keep}
+  - {id: r11, style: r31, text: "Hasta öksürük, balgam ve eforla gelen nefes darlığı ile birlikte gece terlemesi ve halsizlik tarif ediyor.", fact_ids: [cough_present, sputum, exertional_dyspnoea, night_sweats, fatigue], expect: drop, code: term_not_in_facts}
+  - {id: v01, style: v2, text: "Hasta öksürüğü olduğunu ve balgam çıkardığını belirtiyor.", fact_ids: [chief_complaint], expect: keep}
+  - {id: v02, style: v2, text: "Hasta öksürük ve balgam tarif ediyor.", fact_ids: [cough_present, sputum], expect: keep}
+  - {id: v03, style: v2, text: "Hasta balgamın rengini sarı olarak belirtiyor.", fact_ids: [sputum_colour], expect: keep}
+  - {id: v04, style: v2, text: "Hasta eforla nefes darlığı tarif ediyor.", fact_ids: [exertional_dyspnoea], expect: keep}
+  - {id: v05, style: v2, text: "Hasta gece terlemesi tarif ediyor.", fact_ids: [night_sweats], expect: keep}
+  - {id: v06, style: v2, text: "Hasta halsizlik ve iştahsızlık tarif ediyor.", fact_ids: [fatigue, appetite_loss], expect: keep}
+  - {id: v07, style: v2, text: "Hasta sigara içiyor.", fact_ids: [smoking], expect: keep}
+  - {id: v08, style: v2, text: "Hasta uzun süreli hastalık olarak astım belirtiyor.", fact_ids: [chronic_illness_list], expect: keep}
+  - {id: v09, style: v2, text: "Hasta balgam çıkarıyor ve öksürüğü var.", fact_ids: [chief_complaint], expect: keep}
+  - {id: v10, style: v2, text: "Hasta halsizlik tarif ediyor.", fact_ids: [fatigue], expect: keep}
+  - {id: v11, style: v2, text: "Hasta iştahsızlık tarif ediyor.", fact_ids: [appetite_loss], expect: keep}
+  - {id: v12, style: v2, text: "Hasta son günlerde halsizlik tarif ediyor.", fact_ids: [fatigue], expect: drop, code: term_not_in_facts}
+  - {id: v13, style: v2, text: "Hasta nefes darlığı ve gece terlemesi tarif ediyor.", fact_ids: [exertional_dyspnoea, night_sweats], expect: drop, code: qualifier_dropped}

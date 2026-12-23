@@ -1271,6 +1271,9 @@ and the database connection are needed before the table can be read.
 | `model.timeout_ms.extraction` | integer | 1000–120000 | `25000` | Settings › Model | live |
 | `model.timeout_ms.summary` | integer | 1000–120000 | `45000` | Settings › Model | live |
 | `model.json_mode` | enum | one of `json_schema`, `json_object`, `off` | `"json_schema"` | Settings › Model | live |
+| `model.max_output.extraction` | integer | 64–4096 | `256` | Settings › Model | live |
+| `model.max_output.summary` | integer | 64–4096 | `1500` | Settings › Model | live |
+| `model.note.model_text` | enum | one of `on`, `off`, `auto` | `"auto"` | Settings › Model | live |
 | `model.retries.interactive` | integer | 0–3 | `1` | Settings › Model | live |
 | `model.retries.background` | integer | 0–3 | `2` | Settings › Model | live |
 | `model.queue_timeout_ms.interactive` | integer | 100–60000 | `1500` | Settings › Model | live |
@@ -1538,6 +1541,9 @@ Defaults as one document (what `GET /admin/v1/settings` returns under `values` o
   "model.timeout_ms.extraction": 25000,
   "model.timeout_ms.summary": 45000,
   "model.json_mode": "json_schema",
+  "model.max_output.extraction": 256,
+  "model.max_output.summary": 1500,
+  "model.note.model_text": "auto",
   "model.retries.interactive": 1,
   "model.retries.background": 2,
   "model.queue_timeout_ms.interactive": 1500,
