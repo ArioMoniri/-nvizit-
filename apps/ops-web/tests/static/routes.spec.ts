@@ -33,7 +33,7 @@ test.afterAll(() => server.close());
 test.describe.configure({ timeout: 600_000 });
 
 type Overlap = { a: string; b: string; area: number };
-type Layout = { hscroll: number; overlaps: Overlap[]; small: string[] };
+type Layout = { hscroll: number; overlaps: Overlap[]; small: string[]; gap: number };
 
 /**
  * Reads the page as drawn: the widest the document is past the window, every pair of visible controls whose
@@ -99,7 +99,10 @@ async function layout(page: Page): Promise<Layout> {
         return !(el.tagName === "A" && getComputedStyle(el).display === "inline");
       })
       .map(({ el }) => name(el));
-    return { hscroll, overlaps, small };
+    // The page column reaches the right edge of the window (no empty column left for a hidden sidebar).
+    const main = document.querySelector("main");
+    const gap = main ? Math.max(0, Math.round(doc.clientWidth - main.getBoundingClientRect().right)) : 0;
+    return { hscroll, overlaps, small, gap };
   });
 }
 
@@ -155,6 +158,8 @@ for (const viewport of VIEWPORTS) {
     const check = async (route: string) => {
       const found = await layout(page);
       if (found.hscroll > 0) problems.push(`${route}: the page scrolls sideways by ${found.hscroll}px`);
+      // Past the widest the content grows (1840 px) the column may stop short; below it, it may not.
+      if (found.gap > 1 && viewport.width < 1840) problems.push(`${route}: ${found.gap}px left empty right of the page`);
       for (const o of found.overlaps) problems.push(`${route}: ${o.a} overlaps ${o.b} (${o.area}px²)`);
       for (const s of found.small) problems.push(`${route}: target under 24px: ${s}`);
       if (AXE_AT.has(viewport.width)) for (const v of await axe(page)) problems.push(`${route}: axe ${v}`);

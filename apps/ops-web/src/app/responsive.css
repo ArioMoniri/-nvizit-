@@ -15,7 +15,9 @@
 .ops-main pre { max-width: 100%; overflow-x: auto; white-space: pre-wrap; }
 .ops-main :is(img, video, iframe, canvas, svg) { max-width: 100%; }
 .ops-main :is(input, select, textarea) { max-width: 100%; box-sizing: border-box; }
-.ops-main .ops-table-scroll { max-width: 100%; overflow-x: auto; }
+/* A table's scroller is the containing block of what is positioned inside it (screen-reader-only text is
+ * absolutely positioned): otherwise that text escapes the scroller and widens the page. */
+.ops-main .ops-table-scroll { position: relative; max-width: 100%; overflow-x: auto; }
 /* Wide pages use the room: the on-prem pages grow with the screen up to a readable measure. */
 .onp-page { max-width: min(100%, 1600px); }
 @container page (min-width: 1800px) { .onp-page { max-width: 1760px; } }
@@ -160,3 +162,14 @@
 }
 /* In the drawer layout the account's name and roles are hidden: what is left of the right side keeps its width. */
 @media (max-width: 767px) { .ops-topbar > .ops-logout { flex: none; } }
+
+/* A segmented control wider than a narrow page wraps onto a second line instead of pushing past the edge. */
+@container page (max-width: 560px) {
+  .ops-main .ops-seg { flex-wrap: wrap; height: auto; min-height: var(--ops-h-ctl, 32px); max-width: 100%; }
+}
+
+/* The drawer layout (< 768 px) has one column: the sidebar is off-canvas, so no column is kept for it.
+ * (Stronger than the redesign's two-column grid, which comes later in the cascade.) */
+@media (max-width: 767px) {
+  .ops-app.onp-app { grid-template-columns: minmax(0, 1fr); }
+}

@@ -344,7 +344,7 @@ test("an auditor sees what the role covers, read-only, in the chosen language", 
   await expect(page.getByRole("columnheader", { name: "Actions" })).toHaveCount(0);
 
   // A role outside account management does not get the link, and the address alone opens nothing.
-  await page.getByRole("button", { name: /denetci-b/ }).click();
+  await page.getByRole("button", { name: /^denetci-b/ }).click(); // the account menu (the table row opens with "Open details: …")
   await page.getByRole("button", { name: "Sign out" }).click();
   const author = server.addAccount("icerik-a", ["content_author"], { password: PASSWORD });
   await page.getByLabel("Username").fill("icerik-a");
