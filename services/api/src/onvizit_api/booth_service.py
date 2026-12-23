@@ -4044,11 +4044,14 @@ class BoothService:
         specs: list[dict[str, Any]],
         ref: str,
         late: tuple[str, Any] | None = None,
+        interactive: bool = False,
     ) -> tuple[list[dict[str, Any]], list[Any], str | None, str | None]:
         """Run the extraction lane over ``text`` → (facts, yellow candidates, run id, skipped reason).
         ``late`` (a story turn: its text ref and source): a reading cut at the request's budget goes on in
         the background and is merged as the turn's late read (skipped ``late_pending``); any other reading
-        cut there goes on too, its answer unused, so the model server never sees a cancelled call."""
+        cut there goes on too, its answer unused, so the model server never sees a cancelled call.
+        ``interactive`` (a reply the next question waits on): cut at ``model.interactive_budget_ms``
+        (``interactive_budget_cut``); the rules' reading stands then."""
         session_id = loaded.session_id
         if not await self.ai_allowed(db, session_id, "extraction"):
             return [], [], None, "no_ai_consent"
@@ -4076,11 +4079,11 @@ class BoothService:
                 slots = _extract_slots(limit)
                 if slots is None:
                     return await self.s.inference.extract(
-                        session_id, anonymise(text, idents), dept, specs, idents, language
+                        session_id, anonymise(text, idents), dept, specs, idents, language, interactive
                     )
                 async with slots:
                     return await self.s.inference.extract(
-                        session_id, anonymise(text, idents), dept, specs, idents, language
+                        session_id, anonymise(text, idents), dept, specs, idents, language, interactive
                     )
             finally:
                 _EXTRACT_BUSY.discard(session_id)
@@ -4168,7 +4171,10 @@ class BoothService:
             return
         ref = await self.s.vault.put_text(db, loaded.session_id, "reply", text)
         if self._reply_for_model(loaded, text):
-            facts, yellow, run_id, skipped_reason = await self._extract(db, loaded, text, specs, ref)
+            # The next question waits on this reading: cut at the interactive budget, the rules read it then.
+            facts, yellow, run_id, skipped_reason = await self._extract(
+                db, loaded, text, specs, ref, interactive=True
+            )
         else:
             facts, yellow, run_id, skipped_reason = [], [], None, "not_sent"
         facts = [f for f in facts if validate(loaded.state, f["item_id"], f["value"])]
