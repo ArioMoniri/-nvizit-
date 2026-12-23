@@ -102,9 +102,7 @@ html:has(.stg) {
 .stg :where(p, h1, h2, h3, ol, ul) {
   margin: 0;
 }
-/* Pack revision 41 (#445): the counters' − / + and the chat widgets' chips keep their own shape; the stage
-   styles them below (.stg .pw-pagecounts, .stg .pw-stepper__btn, .stg .pw-chip). */
-.stg :where(button:not(.pw-stepper__btn, .pw-chip)) {
+.stg :where(button) {
   font: inherit;
   color: inherit;
   letter-spacing: inherit;
@@ -3102,24 +3100,30 @@ html:has(.stg) {
   display: none;
 }
 
-/* Pack revision 41 (owner decision 214, #445): the children counts on one screen. One label column of one width
-   so the counts line up in every language, 64 × 64 − / + keys, and "Tamam" as the stage's primary key. */
+/* Pack revision 41 (owner decision 214, #445): the children counts on one screen, styled inside their own
+   container only (no other chip or stepper on the stage changes). One label column of one width so the counts
+   line up, 64 × 64 − / + keys with 8px gaps, and "Tamam" as the stage's primary key. On a narrow screen the
+   label sits above its − n + row, so nothing overflows the card, which grows in height. */
 .stg .pw-pagecounts {
   display: grid;
   gap: 0.75rem;
   justify-items: start;
+  min-width: 0;
+  max-width: 100%;
 }
 .stg .pw-pagecounts__text {
   font-size: var(--t-d);
   font-weight: 650;
   color: var(--ink);
+  overflow-wrap: anywhere;
 }
 .stg .pw-pagecounts .pw-stepper {
   display: grid;
   /* the value column holds two digits at the value's size (the counts go up to 15) */
   grid-template-columns: 7.5rem 64px calc(var(--t-xl) * 1.5) 64px;
   align-items: center;
-  gap: 0.75rem;
+  gap: 8px;
+  max-width: 100%;
 }
 .stg .pw-pagecounts__label {
   font-size: var(--t-d);
@@ -3127,7 +3131,7 @@ html:has(.stg) {
   color: var(--ink);
   overflow-wrap: anywhere;
 }
-.stg .pw-stepper__btn {
+.stg .pw-pagecounts .pw-stepper__btn {
   width: 64px;
   height: 64px;
   border-radius: 50%;
@@ -3139,23 +3143,20 @@ html:has(.stg) {
   background: var(--key);
   color: var(--ink);
   box-shadow: var(--edge);
-  font: inherit;
   font-size: 2rem;
   font-weight: 700;
   line-height: 1;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
   transition: transform var(--d-quick) var(--e-out);
 }
-.stg .pw-stepper__btn:active:not(:disabled) {
+.stg .pw-pagecounts .pw-stepper__btn:active:not(:disabled) {
   transform: scale(0.955);
   transition-duration: var(--d-press);
 }
-.stg .pw-stepper__btn:disabled {
+.stg .pw-pagecounts .pw-stepper__btn:disabled {
   opacity: 0.4;
   cursor: default;
 }
-.stg .pw-stepper__value {
+.stg .pw-pagecounts .pw-stepper__value {
   text-align: center;
   font-size: var(--t-xl);
   font-weight: 800;
@@ -3167,7 +3168,7 @@ html:has(.stg) {
   font-size: var(--t-b);
   color: var(--ink-3);
 }
-.stg .pw-chip {
+.stg .pw-pagecounts > .pw-chip--primary {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -3177,37 +3178,26 @@ html:has(.stg) {
   padding: 0 1.75rem;
   border: 0;
   border-radius: 999px;
-  background: var(--key);
-  color: var(--ink);
-  box-shadow: var(--edge);
-  font: inherit;
+  background: var(--sg-accent);
+  color: #fff;
   font-weight: 650;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
   transition: transform var(--d-quick) var(--e-out);
 }
-.stg .pw-chip:active:not(:disabled) {
+.stg .pw-pagecounts > .pw-chip--primary:active {
   transform: scale(0.955);
   transition-duration: var(--d-press);
 }
-.stg .pw-chip:disabled {
-  opacity: 0.5;
-  cursor: default;
+/* the counters' card grows to hold them (the dock's card caps it at 40–52vh for long lists) */
+.sg-dock[data-d="card"] .sg-card:has(> .pw-pagecounts),
+.sg-card:has(> .pw-pagecounts) {
+  max-height: none;
 }
-/* The chips' states keep their look on the stage (booth.css): a quiet chip and a pressed one (the FactsCard's
-   remove toggle) stay apart from a plain chip. */
-.stg .pw-chip--quiet {
-  background: var(--key-q);
-  color: var(--ink-2);
-  font-weight: 550;
-  box-shadow: none;
-}
-.stg .pw-chip[aria-pressed="true"] {
-  background: var(--sel);
-  box-shadow: inset 0 0 0 2px var(--sg-accent);
-}
-.stg .pw-chip--primary {
-  background: var(--sg-accent);
-  color: #fff;
-  box-shadow: none;
+@media (max-width: 480px) {
+  .stg .pw-pagecounts .pw-stepper {
+    grid-template-columns: 64px calc(var(--t-xl) * 1.5) 64px;
+    row-gap: 4px;
+  }
+  .stg .pw-pagecounts__label {
+    grid-column: 1 / -1;
+  }
 }
