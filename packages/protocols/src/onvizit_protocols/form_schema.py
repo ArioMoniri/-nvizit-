@@ -312,8 +312,8 @@ EXTRAS_SCHEMA: dict[str, Any] = {
                 "required": ["item_ids", "text_tr"],
                 "additionalProperties": False,
                 "properties": {
-                    # A line's own id where it has one (``told_denied_<item_id>``, ``model_story_<item_id>``, a
-                    # signed ``d_*`` staff line); never a level.
+                    # A line's own id where it has one (``told_denied_<item_id>``,
+                    # ``model_story_<item_id>``, a signed ``d_*`` staff line); never a level.
                     "rule_id": {"type": "string", "pattern": "^(told_denied|model_story|d)_[a-z0-9_]+$"},
                     "item_ids": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}},
                     "text_tr": {"type": "string", "minLength": 1},
