@@ -1131,9 +1131,10 @@ def medicine_names_from_reply(text: str, lexicon: Lexicons | None, pediatric: bo
 #: The yes/no item "any allergy" and the free-text allergy list of ``common.yaml`` / ``common_cocuk.yaml``.
 ALLERGY_ITEM = "allergies"
 ALLERGY_LIST_ITEM = "allergy_list"
-#: The free-text answers that list allergens (the allergy list and "Başka alerjiniz"): their words are never
-#: a medicine taken.
-_ALLERGEN_LISTS = frozenset({ALLERGY_LIST_ITEM, "allergy_more"})
+#: The answers about allergies (the allergy question, the allergy list and "Başka alerjiniz"): their words
+#: name an allergen, never a medicine taken ("evet penisilin" to "Alerjiniz var mı?"). The medicines are
+#: asked on their own.
+_ALLERGEN_LISTS = frozenset({ALLERGY_ITEM, ALLERGY_LIST_ITEM, "allergy_more"})
 _ALLERGY_LIST_MAX = 200
 # A reaction (folded): itching, a rash, redness (never "kızartma", frying), swelling, hives, eczema,
 # sneezing, "dokunuyor" (it disagrees with me; never "dokununca", touching).
