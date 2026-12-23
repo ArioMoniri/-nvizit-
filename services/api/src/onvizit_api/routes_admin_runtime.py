@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field
 
 from onvizit_api import (
     admin_runtime,
+    backup_status,
     booth_lookup,
     deid,
     endpoint_certs,
@@ -165,6 +166,18 @@ async def access(request: Request, response: Response) -> dict[str, Any]:
     await admin_principal(request)
     _no_store(response)
     return admin_runtime.access_links(services(request).settings.access_links_file)
+
+
+@router.get("/backups")
+async def backups(request: Request, response: Response) -> dict[str, Any]:
+    """The backup view (owner decision 186): the last scheduled backup, the copy folder ``backup.copy_to``
+    and the last copy's result. Every signed-in admin reads it; the folder is changed through
+    ``PUT /settings/backup.copy_to`` (``platform_operator``)."""
+    await admin_principal(request)
+    async with tx(request) as db:
+        snap = await settings_store.snapshot(db)
+    _no_store(response)
+    return backup_status.view(services(request).settings.backup_dir, snap.values, snap.changed)
 
 
 # --- prompts ----------------------------------------------------------------------------------------------

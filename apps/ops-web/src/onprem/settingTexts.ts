@@ -388,6 +388,10 @@ export const SETTING_TEXT_TR = {
   "setting.readback.lean_confirm.help": "Açıkken özetin sesli okunması ve imza adımında daha az onay istenir (12.12.2026'da imzalandı).",
   "setting.options.icons": "Seçenek simgeleri",
   "setting.options.icons.help": "Yanıt kutucuklarında simgeleri gösterir. Kapalıyken yalnızca seçeneğin adı görünür.",
+
+  "setting.backup.copy_to": "Yedeklerin kopyalanacağı klasör",
+  "setting.backup.copy_to.help":
+    "Her yeni yedeğin kopyalandığı, bu sunucuda şu an var olan mutlak bir klasör (başka bir disk ya da bağlanmış bir paylaşım, örn. /mnt/yedek/onvizit). Adres (smb://) ya da kullanıcı adı yazılmaz. Boş: kopya yok, yedekler yalnızca sunucuda. Bir sonraki yedekte uygulanır; yeniden başlatma gerekmez.",
 } as const;
 
 export type SettingTextKey = keyof typeof SETTING_TEXT_TR;
@@ -775,4 +779,8 @@ export const SETTING_TEXT_EN: Record<SettingTextKey, string> = {
   "setting.readback.lean_confirm.help": "When on, the summary read-back and the signature ask for fewer confirmations (signed 12.12.2026).",
   "setting.options.icons": "Option icons",
   "setting.options.icons.help": "Shows the icons on answer tiles. When off, only the option's name shows.",
+
+  "setting.backup.copy_to": "Folder the backups are copied to",
+  "setting.backup.copy_to.help":
+    "An absolute folder that exists on this server now, on another disk or a mounted share (e.g. /mnt/yedek/onvizit); every new backup is copied there. Never an address (smb://) or a user name. Empty: no copy, the backups stay on the server only. Applied at the next backup; no restart.",
 };

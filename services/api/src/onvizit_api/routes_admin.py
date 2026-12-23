@@ -536,8 +536,16 @@ async def settings_write(key: str, body: SettingBody, request: Request) -> dict[
     if key == "icd.enabled" and body.value is True:
         await routes_icd.require_can_enable(request)
     async with tx(request) as db:
+        profile = services(request).settings
         snap = await settings_store.put(
-            db, key, body.value, expected_version=expected, actor=who, force=body.force
+            db,
+            key,
+            body.value,
+            expected_version=expected,
+            actor=who,
+            force=body.force,
+            deployment=profile.deployment,
+            backups_dir=profile.backup_dir,
         )
     return {"key": key, "value": snap.values[key], "version": snap.version}
 

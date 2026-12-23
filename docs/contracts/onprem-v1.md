@@ -1331,6 +1331,7 @@ and the database connection are needed before the table can be read.
 | `booth.done_reset_s` | integer | 10–600 | `45` | Settings › Limits | live |
 | `readback.lean_confirm` | boolean | true or false | `false` | Settings › Features | live |
 | `options.icons` | boolean | true or false | `true` | Settings › Features | live |
+| `backup.copy_to` | string | absolute folder on this server (another disk or a mounted share), existing, ≤ 512 chars, never a URL or a user name; empty = no copy off this server | `""` | Settings › Backups | live |
 
 Rules that span keys: `voice.rate_min` ≤ `voice.rate_default` ≤ `voice.rate_max`; `model.background_reserve` is
 below `model.max_parallel`; `icd.quorum` is not above `icd.seats`; the two access ports differ;
@@ -1339,6 +1340,16 @@ below `model.max_parallel`; `icd.quorum` is not above `icd.seats`; the two acces
 `0.25`; a host or colleague line carries no
 placeholder other than `{colleague_name}`. A value that breaks its bounds or one of these rules is refused with
 `422 out_of_bounds` and the previous value stays.
+
+Backups (owner decision 186): `backup.copy_to` is the folder each scheduled database backup is copied to, off
+the server's database volume (another disk or a mounted share). Empty, the default, means no copy: the dumps
+stay on the server, and the panel says "kopya yok: yedekler yalnızca sunucuda". The key is the on-prem
+profile's only (`409 onprem_only` elsewhere) and `platform_operator` sets it like every key; on a change the
+folder must exist on this server and lie outside the backups folder (`ONVIZIT_BACKUP_DIR`), else `422
+out_of_bounds`. The backup job of `onvizitctl` reads it at each round (no restart); while no row is stored
+the bootstrap file's `[backup] copy_to` applies. `GET /admin/v1/backups` (every signed-in admin) returns
+`{available, last, copy_to: {value, set}, copy: {result, code, at, source}}`: `last` is the known fields of
+`var/backups/last.json` (times, file name, size, tables, kept, `copied`, `copy_source`), never a path.
 
 Research recordings (owner decision 69): they are kept for 10 years, so `research.retention_days` is `3650` by
 default (the API's on-prem profile uses the same number when `ONVIZIT_RESEARCH_RETENTION_DAYS` is not given). The
@@ -1510,6 +1521,7 @@ Defaults as one document (what `GET /admin/v1/settings` returns under `values` o
   "appointments.date_formats": [],
   "appointments.doctor_optional": false,
   "appointments.synthesize_id": false,
+  "backup.copy_to": "",
   "lookup.ticket_ttl_s": 600,
   "lookup.rate_per_kiosk_per_min": 5,
   "lookup.rate_per_kiosk_per_hour": 60,
