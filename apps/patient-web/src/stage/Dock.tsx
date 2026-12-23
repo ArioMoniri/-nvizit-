@@ -174,6 +174,8 @@ export function TypeTray({
   focusKey,
   sendLabel,
   voiceLabel,
+  autoFocus = true,
+  onFieldTap,
 }: {
   value: string;
   onChange: (v: string) => void;
@@ -188,17 +190,22 @@ export function TypeTray({
   /** The send and microphone keys' names when the field holds what was heard (RB-67). */
   sendLabel?: string;
   voiceLabel?: string;
+  /** #429: false where the field stands under the options: no keyboard comes up until the field is touched. */
+  autoFocus?: boolean;
+  /** The patient touched the field (to type in it). */
+  onFieldTap?: () => void;
 }) {
   const { t } = useI18n();
   const s = t.stage;
   const own = useRef<HTMLInputElement | null>(null);
   useEffect(() => {
     const el = own.current;
-    if (!el) return;
+    if (!el || !autoFocus) return;
     el.focus({ preventScroll: true });
     // Words already in the field (a correction): the caret goes to their end.
     const end = el.value.length;
     el.setSelectionRange(end, end);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- focus on a new key only
   }, [focusKey]);
   return (
     <>
@@ -217,6 +224,7 @@ export function TypeTray({
           placeholder={s.fieldHint}
           autoComplete="off"
           inputMode={osk ? "none" : undefined}
+          onPointerDown={onFieldTap}
           enterKeyHint="send"
           onChange={(e) => onChange(e.target.value)}
           onKeyDown={(e) => {

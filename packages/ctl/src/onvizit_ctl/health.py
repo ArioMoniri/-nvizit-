@@ -30,7 +30,7 @@ from types import ModuleType
 from typing import Any
 from urllib.parse import urlsplit
 
-from onvizit_ctl import config, keys, libc, processes, verify
+from onvizit_ctl import config, keys, libc, media, processes, verify
 from onvizit_ctl.config import Bootstrap, ConfigError, Endpoint
 
 SCHEMA_ID = "onvizit.health/1"
@@ -233,6 +233,69 @@ def check_content(cfg: Bootstrap, secrets: dict[str, str], timeout: float = 60.0
                           file=str(first.get("file")), error=str(first.get("error")),
                           problems=len(problems))  # fmt: skip
     return _check("content", "ok", "readable", services=",".join(CONTENT_PROCESSES))
+
+
+def _fetch(url: str, timeout: float) -> tuple[int, str, int] | None:
+    """(status, content type, body bytes) of a ``GET`` on the pod; None when nothing answered."""
+    context = None
+    if url.startswith("https://"):  # the pod's own certificate, asked on the loopback address
+        context = ssl.create_default_context()
+        context.check_hostname = False
+        context.verify_mode = ssl.CERT_NONE
+    opener = urllib.request.build_opener(
+        urllib.request.ProxyHandler({}), urllib.request.HTTPSHandler(context=context)
+    )
+    try:
+        with opener.open(url, timeout=timeout) as response:  # http(s) on loopback only
+            return int(response.status), response.headers.get_content_type(), len(response.read())
+    except urllib.error.HTTPError as exc:
+        return int(exc.code), "", 0
+    except (OSError, ValueError):
+        return None
+
+
+def _servable(url: str, kind: str, timeout: float) -> str:
+    """``ok`` or the closed reason a file the booth asks for is not served as it needs it."""
+    answer = _fetch(url, timeout)
+    if answer is None:
+        return "unreachable"
+    status, content_type, size = answer
+    if status != 200:
+        return f"http_{status}"
+    if not content_type.startswith(f"{kind}/"):
+        return "wrong_type"
+    return "ok" if size > 0 else "empty"
+
+
+def check_clips(cfg: Bootstrap, timeout: float) -> Check:
+    """Is a pre-rendered voice clip of the clip manifest in use (the media pack's, else the release's)
+    served by the speech service's ``GET /clips/<sha>.mp3`` (200, audio, not empty), and a line video of
+    the booth by the booth gateway's ``/media/mascot``? Naming a pack (``media status``) is not enough:
+    kits 3b/3c named one and served no clip. Not served: a failure in production, a warning while
+    commissioning. A pod with no clips at all speaks through text-to-speech: a warning."""
+    _, manifest_path = media.clip_paths(cfg)
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        manifest = None
+    source = "pack" if media.active(cfg) is not None else "release"
+    if not isinstance(manifest, dict) or not manifest:
+        return _check("voice.clips", "warn", "no_clips", required=False, source=source, clips=0)
+    bad = "warn" if cfg.commissioning else "fail"
+    sha = sorted(manifest)[0]
+    clip = _servable(f"http://{cfg.inference.host}:{cfg.inference.port}/clips/{sha}.mp3", "audio", timeout)
+    detail: dict[str, Any] = {"source": source, "clips": len(manifest), "clip": clip}
+    if clip != "ok":
+        return _check("voice.clips", bad, "clip_not_served", **detail)
+    lines = media.booth_lines(cfg)
+    videos = sorted(lines.glob("*.mp4")) if lines is not None and lines.is_dir() else []
+    if not videos:
+        return _check("voice.clips", "ok", "served", **detail, video="none")
+    url = f"{cfg.scheme}://127.0.0.1:{cfg.booth_port}/media/mascot/lines/{videos[0].name}"
+    detail["video"] = _servable(url, "video", timeout)
+    if detail["video"] != "ok":
+        return _check("voice.clips", bad, "video_not_served", **detail)
+    return _check("voice.clips", "ok", "served", **detail)
 
 
 def check_keys(cfg: Bootstrap) -> Check:
@@ -494,6 +557,31 @@ def check_endpoint_certificates(cfg: Bootstrap, panel: dict[str, Any], timeout: 
     return checks
 
 
+#: Owner decision 202: what the speech service says of Vida's on-prem voice, and the row it gives.
+VIDA_STATES = {"set": "ok", "default": "ok", "missing": "warn"}
+
+
+def check_vida_voice(cfg: Bootstrap, timeout: float) -> Check:
+    """``voice.vida_on_prem`` (owner decision 202): Vida says the told confirmations live on the pod, in a
+    male voice of its text-to-speech. ``set``: ``voices.vida.on_prem_voice`` is used; ``default``: it is
+    empty (or not one the service lists) and the service's default male voice is used; ``missing``: no male
+    voice is known and those lines are Vela's (a warning: set ``voices.vida.on_prem_voice``). Advisory; asked
+    of the speech service's ``GET /voice/vida`` (a state only, never a voice name)."""
+    spec = next((s for s in processes.table(cfg) if s.name == "inference"), None)
+    if spec is None:
+        return _check("voice.vida_on_prem", "skipped", "unknown", required=False)
+    url = f"{spec.scheme}://{spec.host}:{spec.port}/voice/vida"
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    try:
+        with opener.open(url, timeout=timeout) as response:  # the pod's own loopback service
+            state = json.loads(response.read(4096) or b"{}").get("state")
+    except (OSError, ValueError, AttributeError):
+        state = None
+    if state not in VIDA_STATES:
+        return _check("voice.vida_on_prem", "skipped", "unknown", required=False)
+    return _check("voice.vida_on_prem", VIDA_STATES[state], state, required=False)
+
+
 def check_libc() -> Check:
     """The pod's C library against what the installed wheels were built for (:mod:`onvizit_ctl.libc`)."""
     verdict = libc.check()
@@ -616,6 +704,7 @@ def collect(cfg: Bootstrap, *, database: bool = True, timeout: float = 3.0) -> d
     panel = panel_values(cfg, secrets.get("ONVIZIT_DATABASE_PASSWORD", ""), timeout) if database else {}
     checks.append(_timed(partial(check_keys, cfg)))
     checks.append(_timed(partial(check_knowledge, cfg)))
+    checks.append(_timed(partial(check_clips, cfg, timeout)))
     if secrets:
         checks.append(_timed(partial(check_content, cfg, secrets)))
     live = (
@@ -629,6 +718,7 @@ def collect(cfg: Bootstrap, *, database: bool = True, timeout: float = 3.0) -> d
         )
         checks.append(_timed(probe))
     checks += check_endpoint_certificates(cfg, panel, timeout)
+    checks.append(_timed(partial(check_vida_voice, cfg, timeout)))
     checks += [_timed(check_libc), _timed(partial(check_tls, cfg)), _timed(partial(check_disk, cfg))]
     checks.append(_timed(partial(check_clock_offset, cfg, timeout)))
     return {
@@ -646,7 +736,7 @@ def exit_code(report: dict[str, Any]) -> int:
 
 #: The checks of our own processes and data. The installer's ready gate (``install.sh`` switching to a
 #: release, or back) waits on these alone: every ``process.*`` answers, and none of the others fails.
-OWN_CHECKS = ("secrets", "database", "database.owner", "keys", "content", "knowledge")
+OWN_CHECKS = ("secrets", "database", "database.owner", "keys", "content", "knowledge", "voice.clips")
 OWN_PREFIXES = ("process.",)
 #: The hospital's services, run by other teams. Reported, never waited on unless asked for.
 EXTERNAL_PREFIXES = ("endpoint.",)

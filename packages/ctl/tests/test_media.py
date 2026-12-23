@@ -81,7 +81,8 @@ def test_import_switches_the_clips_and_the_same_pack_again_changes_nothing(pod: 
     inference = config.render_env(pod, "inference", SECRETS)
     booth = config.render_env(pod, "gateway-booth", SECRETS)
     assert api["ONVIZIT_CLIPS_MANIFEST"] == str(pod.media / "clips-manifest.json")
-    assert inference["ONVIZIT_CLIP_FS_ROOT"] == str(pod.media / "clips")
+    assert inference["ONVIZIT_CLIP_FS_ROOT"] == str(pod.clip_store)
+    assert inference["ONVIZIT_CLIP_STATIC_DIRS"] == str(pod.media / "clips")
     assert booth["ONVIZIT_GATEWAY_MASCOT_DIR"] == str(pod.media / "mascot")
     assert inference["ONVIZIT_MEDIA_BOOTH_LINES_DIR"] == str(pod.media / "mascot" / "lines")
     assert cli._verify(pod).counts["clips"] == 2
@@ -282,3 +283,138 @@ def test_cli_apply_delta(pod: config.Bootstrap, tmp_path: Path, capsys: pytest.C
     assert cli.main([*args, "apply-delta", str(delta)]) == 0 and "1 clips added" in capsys.readouterr().out
     assert cli.main([*args, "apply-delta", str(delta)]) == 0 and "already applied" in capsys.readouterr().out
     assert cli.main([*args, "status"]) == 0 and "3 clips" in capsys.readouterr().out
+
+
+def _served(pod: config.Bootstrap, key: str) -> bytes | None:
+    """What the speech service's ``GET /clips/<key>.mp3`` reads, with the environment onvizitctl gives it."""
+    import asyncio
+    import os
+    from unittest import mock
+
+    from onvizit_inference.config import load_settings
+    from onvizit_inference.voice.storage import FsClipStore
+
+    env = config.render_env(pod, "inference", SECRETS)
+    with mock.patch.dict(os.environ, env, clear=False):
+        settings = load_settings()
+    store = FsClipStore(settings.clip_fs_root, settings.clip_prefix, settings.clip_static_dirs)
+    return asyncio.run(store.get(key))
+
+
+def test_the_speech_service_serves_the_packs_clips_and_writes_outside_the_pack(pod: config.Bootstrap) -> None:
+    """The pod's silent booth (kits 3b/3c): the pack's clips sit flat in var/media/clips/<sha>.mp3, and the
+    speech service looked for <root>/clips/<sha>.mp3 under that folder. Every pre-rendered clip 404'd."""
+    media.import_pack(pod, io.BytesIO(make_pack()))
+    for key, body in CLIPS.items():
+        assert _served(pod, key) == body
+    # A clip the service renders (live text, a regenerated voice) goes to var/clip-store and wins over
+    # the pack's copy; the pack folder stays exactly as imported.
+    import asyncio
+
+    from onvizit_inference.voice.storage import FsClipStore
+
+    env = config.render_env(pod, "inference", SECRETS)
+    asyncio.run(FsClipStore(env["ONVIZIT_CLIP_FS_ROOT"]).put("a" * 64, b"regenerated", "fp", session=True))
+    assert _served(pod, "a" * 64) == b"regenerated"
+    media.check(pod.media)
+    assert media.import_pack(pod, io.BytesIO(make_pack()))[0] is False, "the pack in place is untouched"
+    # An import that replaces the pack (here: a damaged folder in place) never touches the rendered clips.
+    (pod.media / "clips" / f"{'b' * 64}.mp3").write_bytes(b"damaged")
+    assert media.import_pack(pod, io.BytesIO(make_pack()))[0] is True
+    assert (pod.clip_store / "clips" / f"{'a' * 64}.mp3").read_bytes() == b"regenerated"
+    assert _served(pod, "b" * 64) == CLIPS["b" * 64]
+
+
+def test_without_a_pack_the_release_clips_are_served(pod: config.Bootstrap) -> None:
+    pod.clips.mkdir(parents=True, exist_ok=True)
+    (pod.clips / f"{'a' * 64}.mp3").write_bytes(b"release-clip")
+    assert _served(pod, "a" * 64) == b"release-clip"
+    assert _served(pod, "b" * 64) is None
+
+
+def test_media_status_prints_where_the_voice_is_read_and_written(pod: config.Bootstrap, capsys) -> None:
+    """#430: the speech service's environment is not readable on a pod; ``media status`` says the paths."""
+    assert cli.main(["--config", str(pod.path), "media", "status"]) == 0
+    out = capsys.readouterr().out
+    assert out.startswith("media: none for this release")
+    assert f"pre-rendered clips : {pod.clips}/<sha>.mp3 (the release; read only)" in out
+    media.import_pack(pod, io.BytesIO(make_pack()))
+    assert cli.main(["--config", str(pod.path), "media", "status"]) == 0
+    out = capsys.readouterr().out
+    assert out.splitlines()[0].startswith(f"media: {sha(manifest_bytes(CLIPS))[:12]} (2 clips")
+    assert f"pre-rendered clips : {pod.media / 'clips'}/<sha>.mp3 (the media pack; read only)" in out
+    assert f"rendered clips     : {pod.clip_store}/clips/<sha>.mp3" in out
+    env = config.render_env(pod, "inference", SECRETS)
+    assert (env["ONVIZIT_CLIP_FS_ROOT"], env["ONVIZIT_CLIP_PREFIX"]) == (str(pod.clip_store), "clips/")
+
+
+def _release(
+    pod: config.Bootstrap, name: str, manifest_sha: str, clips: dict[str, bytes] | None = None
+) -> Path:
+    """A release folder as install.sh stages it: BUNDLE.json, its clip manifest and its own clips."""
+    release = pod.prefix / name
+    (release / "media" / "clips").mkdir(parents=True, exist_ok=True)
+    (release / "knowledge" / "content" / "clips").mkdir(parents=True, exist_ok=True)
+    (release / "BUNDLE.json").write_text(json.dumps({"clip_manifest_sha256": manifest_sha}))
+    own = manifest_bytes(clips) if clips else b"{}"
+    (release / "knowledge" / "content" / "clips" / "manifest.json").write_bytes(own)
+    for key, body in (clips or {}).items():
+        (release / "media" / "clips" / f"{key}.mp3").write_bytes(body)
+    return release
+
+
+def test_an_upgrade_keeps_the_pack_that_fits_and_refuses_one_that_does_not(pod: config.Bootstrap) -> None:
+    """#430: an upgrade without --media serves the voice served now, or nothing is switched."""
+    fits = sha(manifest_bytes(CLIPS))
+    media.import_pack(pod, io.BytesIO(make_pack()))
+    _release(pod, "t1", fits)
+    _release(pod, "t2", fits)  # a bundle built without clips, for the same manifest
+    assert media.carry_plan(pod, "t1", "t2") == {
+        "plan": "pack", "pack": fits[:12], "needs": fits[:12], "clips": 2, "videos": 0,
+    }  # fmt: skip
+    _release(pod, "t3", "f" * 64)  # another clip manifest, no clips of its own
+    assert media.carry_plan(pod, "t1", "t3") == {
+        "plan": "lost",
+        "before": "pack",
+        "pack": fits[:12],
+        "needs": "f" * 12,
+    }
+    _release(pod, "t4", "f" * 64, {"c" * 64: b"own"})  # one that carries its own clips
+    assert media.carry_plan(pod, "t1", "t4")["plan"] == "release"
+    # The pack that fits is checked whole: a changed clip refuses the switch too.
+    (pod.media / "clips" / f"{'a' * 64}.mp3").write_bytes(b"changed")
+    assert media.carry_plan(pod, "t1", "t2")["plan"] == "damaged"
+
+
+def test_an_upgrade_carries_the_previous_releases_own_clips(pod: config.Bootstrap) -> None:
+    fits = sha(manifest_bytes(CLIPS))
+    _release(pod, "t1", fits, CLIPS)
+    _release(pod, "t2", fits)
+    assert media.carry_plan(pod, "t1", "t2")["plan"] == "copy"
+    _release(pod, "t3", "f" * 64)
+    assert media.carry_plan(pod, "t1", "t3") == {
+        "plan": "lost",
+        "before": "release",
+        "pack": "",
+        "needs": "f" * 12,
+    }
+    _release(pod, "t0", "e" * 64)  # no voice before: nothing to lose
+    assert media.carry_plan(pod, "t0", "t3")["plan"] == "none"
+
+
+def test_rendered_clips_move_out_of_the_pack_and_the_pack_checks_again(pod: config.Bootstrap) -> None:
+    """Before #430 the speech service wrote its clips into <pack>/clips/clips/: the pack no longer matched
+    its SHA256SUMS (a delta refused) and the next import deleted them."""
+    media.import_pack(pod, io.BytesIO(make_pack()))
+    legacy = pod.media / "clips" / "clips"
+    legacy.mkdir()
+    (legacy / f"{'d' * 64}.mp3").write_bytes(b"live")
+    (legacy / f"{'d' * 64}.session").write_bytes(b"")
+    with pytest.raises(media.MediaError):
+        media.check(pod.media)
+    assert media.migrate_rendered(pod) == 2
+    assert (pod.clip_store / "clips" / f"{'d' * 64}.mp3").read_bytes() == b"live"
+    assert not legacy.exists()
+    media.check(pod.media)
+    assert _served(pod, "d" * 64) == b"live"
+    assert media.migrate_rendered(pod) == 0, "the same again changes nothing"

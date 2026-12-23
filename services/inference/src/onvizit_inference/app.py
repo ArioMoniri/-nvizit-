@@ -158,8 +158,9 @@ class TtsRequest(BaseModel):
     text_tr: str = Field(min_length=1, max_length=2000)
     language: Literal["tr", "en", "ar", "ru"] = "tr"
     # Owner decision 103: ``vela`` (the off-screen character) is voiced by the on-prem provider only;
-    # ``viva`` is the host's cloud voice, as before.
-    speaker: Literal["viva", "vela"] = "viva"
+    # ``viva`` is the host's cloud voice, as before. Owner decision 202: ``vida`` says the told
+    # confirmations live, in his own male voice of the on-prem provider (voice/vida.py).
+    speaker: Literal["viva", "vida", "vela"] = "viva"
 
 
 class MediaImportRequest(BaseModel):
@@ -334,7 +335,7 @@ def build_services(
             )
             clip_store = S3ClipStore(s3, settings.clip_bucket, settings.clip_prefix)
         else:
-            clip_store = FsClipStore(settings.clip_fs_root, settings.clip_prefix)
+            clip_store = FsClipStore(settings.clip_fs_root, settings.clip_prefix, settings.clip_static_dirs)
     others = [lang for lang in settings.booth_languages if lang != "tr"]
     elevenlabs_tts = ElevenLabsTts(http, settings.elevenlabs_base_url, el_key)
     clips = ClipService(
@@ -362,6 +363,7 @@ def build_services(
         fmt=settings.tts_format,
         deadline_ms=settings.tts_live_deadline_ms,
     )
+    live.vida.set(settings.tts_voice_vida)
     # On-demand clips (``POST /tts``) and catalogue renders follow ``tts.adapter`` too: the same adapter
     # object as the live speech (an on-prem pod never asks ElevenLabs), swapped with it from the panel.
     clips.set_adapter(live.adapter)
@@ -649,6 +651,16 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
             return JSONResponse({"status": "not_ready", "reason": "prompts_missing"}, status_code=503)
         return JSONResponse({"status": "ready", "gpu": svc.gpu.state.state})
 
+    @app.get("/voice/vida")
+    async def vida_voice() -> dict[str, str]:
+        """Owner decision 202, the health row ``voice.vida_on_prem``: Vida's on-prem voice is ``set``
+        (``voices.vida.on_prem_voice``), the service's ``default`` male voice, or ``missing`` (his told
+        confirmations are then Vela's). Only the state: never a voice name."""
+        provider = catalogue_media().voice.get("on_prem")
+        if provider is None:
+            return {"state": "missing", "reason": "no_on_prem_tts"}
+        return {"state": await svc.live.vida.state(provider.adapter)}
+
     @app.get("/metrics")
     async def metrics() -> Response:
         return Response(generate_latest(svc.metrics.registry), media_type=CONTENT_TYPE_LATEST)
@@ -829,6 +841,15 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
         voice = Voice.from_settings(settings, voice_id=cfg.voice_id or "", model_id=cfg.model or "")
         if req.language not in settings.booth_languages:
             return _error(422, "language_unavailable")
+        if req.speaker == "vida":
+            said = await catalogue_media().speak_vida(req.text_tr, req.language, svc.live.vida)
+            if said["status"] != "done":
+                unavailable = said["reason"] == "provider_unavailable"
+                return _error(
+                    503 if unavailable else 502, "vida_voice_unavailable", retryable=not unavailable
+                )
+            url = f"{settings.clip_url_prefix}{said['clip_sha256']}.mp3?v={said['fingerprint'][:16]}"
+            return JSONResponse({"clip_url": url, "speaker": "vida", "cached": bool(said.get("cached"))})
         if req.speaker == "vela":
             said = await catalogue_media().speak_offscreen(req.text_tr, req.language)
             if said["status"] != "done":
