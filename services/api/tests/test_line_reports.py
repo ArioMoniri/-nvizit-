@@ -321,7 +321,11 @@ async def test_the_operator_sees_reports_by_line_and_the_speech_alert(app_factor
         bad = "/admin/v1/line-reports/lines/nope/handled"
         assert (await c.post(bad, json={"handled": True}, headers=h)).status_code == 404
 
-        # Three "Ses yok" in the last hour: the speech (TTS) row of "Bağlantılar" is an alarm.
+        # Three "Ses yok" in the last hour: the speech (TTS) row of "Bağlantılar" is an alarm. The speech
+        # service reports its TTS row as the real one does (no calls yet).
+        from onvizit_obs.endpoints import EndpointTelemetry
+
+        app.state.test_inference.telemetry_endpoints = EndpointTelemetry().report(("tts",))
         r = await c.get("/admin/v1/telemetry/endpoints")
         assert r.status_code == 200, r.text
         booth = r.json()["booth_reports"]

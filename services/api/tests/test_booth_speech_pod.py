@@ -239,4 +239,5 @@ async def test_vivas_live_line_on_the_pod_is_hers_in_her_female_voice_through_th
         other = await pod.client.post("/api/v1/tts", json={"text_tr": text + " Lütfen."})
         assert other.status_code == 200, other.text
         assert other.json()["speaker"] == "vela"
-        assert all(json.loads(c.request.content)["voice"] != "erkek-1" for c in hospital.calls)
+        # tts.strict_fields (on by default) sends no voice at all for the service's default one (Vela's here).
+    assert all(json.loads(c.request.content).get("voice") != "erkek-1" for c in hospital.calls)
