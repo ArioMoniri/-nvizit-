@@ -1,5 +1,18 @@
 # Media pack (not code)
 
+**Release train (#407), full pack: `onvizit-media-fe690cc51a68.tar`** (359,864,320 bytes, sha256 86927388…2709,
+four parts; join and check with its `.parts` as below): the whole pack for clip manifest `fe690cc51a68`
+(claude/release-train@dae99ce, after the #314 merge: 3,128 entries). 3,128 voice clips, 76 line videos, 2,425
+masters and a mouth envelope for every clip. Assembled from this branch's base pack 586721cdac27 and its deltas
+(Vida 752d, revision 31 09bd, child forms 9a1f, hearing 8803, revision 33 1dd5, Vela 9d2a, the T.C. lines of
+a8cc, the revision 38/40 clips of cd89 and 2b63). Checked with the train's own code at dae99ce: `media.check`,
+`verify_manifest.py --check-objects` and an import into the installer tests' pod (the same pack again changes
+nothing). It replaces the earlier train packs 9d2af5355311 and a8ccd1c9c4fc, whose manifests the train no
+longer has.
+
+    cat onvizit-media-fe690cc51a68.tar.part-* > onvizit-media-fe690cc51a68.tar
+    grep -E '  onvizit-media-fe690cc51a68.tar$' onvizit-media-fe690cc51a68.tar.parts | sha256sum -c -
+
 **Release train (#407), full pack: `onvizit-media-9d2af5355311.tar`** (118,845,440 bytes, sha256 872d5261…1a68,
 two parts; join and check with its `.parts` as below): the whole pack for clip manifest `9d2af5355311`, the
 train's manifest as of 2026-12-23 14:00 UTC (`3a90606ebee5` re-saved in sorted key order). 1,096 voice clips:
