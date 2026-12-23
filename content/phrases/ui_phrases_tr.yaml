@@ -277,3 +277,10 @@ phrases:
   - id: hearing_unclear
     kind: clarify
     text_tr: "Sizi tam anlayamadım, bir kez daha söyler misiniz?"
+  # Owner decision 162 (signed 2026-12-23 by the clinician role; content/phrases/SIGNOFF.md,
+  # docs/review/signoff-162-vela.md): Vela introduces herself in the opening, voice only, right after the line that
+  # introduces the colleague. {name}: the `vela.name` setting. Said live by Vela (template: never pre-rendered).
+  - id: vela_intro
+    kind: onboarding
+    template: true
+    text_tr: "Ben de {name}. Beni ekranda görmezsiniz, yalnızca sesimi duyarsınız: önceden hazırlanmamış bir soru olduğunda onu ben sorarım."

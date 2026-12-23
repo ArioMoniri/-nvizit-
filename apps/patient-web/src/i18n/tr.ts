@@ -70,6 +70,8 @@ export const tr = {
       family_bridge: "Son olarak ailenizle ilgili birkaç kısa soru soracağım.",
       // Owner decisions 103, 104: the caption while Vela, off screen, says a line (signed phrase; shown only).
       offscreen_asks: "{name} soruyor",
+      // Owner decision 162 (PR 354): Vela introduces herself in the opening, voice only (content/phrases/SIGNOFF.md).
+      vela_intro: "Ben de {name}. Beni ekranda görmezsiniz, yalnızca sesimi duyarsınız: önceden hazırlanmamış bir soru olduğunda onu ben sorarım.",
       /** Hearing (`hearing.prompts`): Viva could not hear the patient well. Signed 2026-12-23, clinician role, owner decision 162 (content/phrases/SIGNOFF.md). */
       hearing_far: "Sizi tam duyamadım, biraz daha yakından konuşur musunuz?",
       hearing_close: "Sesiniz biraz yüksek geliyor, biraz daha geriden konuşur musunuz?",
