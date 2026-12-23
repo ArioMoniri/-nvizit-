@@ -82,7 +82,15 @@ from onvizit_api.metrics import (
     PREVISIT_TEXTS,
     PREVISIT_WRITES,
 )
-from onvizit_api.model_text import KINDS, VaultTextStore, for_record, local_template, note_and_story
+from onvizit_api.model_text import (
+    KINDS,
+    VaultTextStore,
+    for_record,
+    local_template,
+    note_and_story,
+    text_key,
+    unusable,
+)
 from onvizit_api.models import Event, PrevisitRecord, SessionProjection
 from onvizit_api.previsit_output import OutputRefused
 from onvizit_api.previsit_store import PrevisitError
@@ -110,6 +118,9 @@ _ICD_UNAVAILABLE: dict[str, Any] = {"status": "unavailable", "kind": "suggestion
 _EARLIER = "earlier_session"
 #: RB-63: the runtime switch for writing a pre-visit stopped before its end (and the card's mark).
 SAVE_INCOMPLETE = "previsit.save_incomplete"
+#: Owner decision 207: the longest the end of the confirmations waits for the model's note and story.
+SUMMARY_BUDGET = "model.summary_budget_ms"
+SUMMARY_BUDGET_DEFAULT_MS = 6000
 
 
 def flow_of(loaded: Loaded) -> int:
@@ -130,22 +141,60 @@ def _refused(code: str, message: str, status: int = 409) -> SafeError:
     return SafeError(code, message, status_code=status)
 
 
+def late_alerts(loaded: Loaded) -> list[dict[str, Any]]:
+    """Owner decision 207 (T2-VERIFY note 3): the items late story readings found once the patient could
+    no longer be asked (``late_story_alert``), each once, in the order they came."""
+    out: dict[str, dict[str, Any]] = {}
+    for e in loaded.events:
+        if e.type == "late_story_alert":
+            for item in e.payload.get("items") or []:
+                if isinstance(item, Mapping) and item.get("item_id"):
+                    out.setdefault(str(item["item_id"]), dict(item))
+    return list(out.values())
+
+
+def _quiet(task: asyncio.Future[Any]) -> None:
+    if not task.cancelled():
+        task.exception()
+
+
 class _TextLanes:
     """The note and story lanes with one deadline and the patient's AI consent in front of them. A
     lane that is not allowed or does not answer in time is a failed lane: ``note_and_story`` then
-    writes both texts from the signed templates, so the patient never waits for a model."""
+    writes both texts from the signed templates, so the patient never waits for a model.
 
-    def __init__(self, client: InferenceClient, deadline_s: float, allowed: bool) -> None:
-        self.client, self.deadline_s, self.allowed = client, deadline_s, allowed
+    Owner decision 207: the deadline is ``model.summary_budget_ms`` (6 s) when that is the shorter. A
+    lane that is cut there is not cancelled: it goes on in ``late``, and the note it brings is added
+    for staff afterwards, marked as model-written (:meth:`PrevisitFlow._model_note`). ``budget_ms``:
+    the summary budget when it set the deadline (a cut is then logged as ``summary_budget_cut``)."""
+
+    def __init__(
+        self, client: InferenceClient, deadline_s: float, allowed: bool, budget_ms: int | None = None
+    ) -> None:
+        self.client, self.deadline_s, self.allowed, self.budget_ms = client, deadline_s, allowed, budget_ms
+        self.late: dict[str, asyncio.Future[LaneResult]] = {}
+        self.results: dict[str, LaneResult] = {}
 
     async def _call(self, kind: str, call: Any, *args: Any, **kw: Any) -> LaneResult:
         started = time.perf_counter()
         outcome = "no_consent"
         if self.allowed:
-            try:
-                return await asyncio.wait_for(call(*args, **kw), self.deadline_s)
-            except TimeoutError:
-                outcome = "deadline"
+            task = asyncio.ensure_future(call(*args, **kw))
+            done, _ = await asyncio.wait({task}, timeout=self.deadline_s)
+            if done:
+                self.results[kind] = task.result()
+                return self.results[kind]
+            outcome = "deadline"
+            task.add_done_callback(_quiet)
+            self.late[kind] = task
+            if self.budget_ms is not None:
+                # Codes and numbers only (decision 207): the template text stands for the patient.
+                logger.warning(
+                    "summary_budget_cut lane=%s budget_ms=%d latency_ms=%d",
+                    kind,
+                    self.budget_ms,
+                    int((time.perf_counter() - started) * 1000),
+                )
         # The lane call was cut here (the end of the interview waits ONVIZIT_PREVISIT_TEXT_DEADLINE_S at
         # most) or not made: the client never got to write its line, so this one says so.
         logging.getLogger("onvizit.api.inference").log(
@@ -192,6 +241,9 @@ class _Materials:
     ai_allowed: bool
     #: The filler's map of the department's form (empty when no form was imported).
     selectors: Mapping[str, Any]
+    #: Owner decision 207: the model's note that came after the template texts were shown, for staff
+    #: only and marked as model-written (None: none, or not yet).
+    model_note: dict[str, Any] | None = None
 
 
 class PrevisitFlow:
@@ -203,6 +255,7 @@ class PrevisitFlow:
         self.forms = forms_admin.Forms(self.maps)
         self._tasks: set[asyncio.Task[Any]] = set()
         self._icd_running: set[tuple[uuid.UUID, str]] = set()
+        self._note_running: set[tuple[uuid.UUID, str]] = set()
         self.last_write = "none"
 
     # ── set-up ──────────────────────────────────────────────────────────────────────────────────────
@@ -573,6 +626,13 @@ class PrevisitFlow:
                 "icd": [icd.get("status"), (icd.get("council") or {}).get("run_id")] if icd else None,
                 "map": m.field_map.version,
                 "pack": m.pack.hash,
+                # Owner decision 207: the model's note kept after the templates (left out when none, so
+                # the basis of every earlier row is unchanged).
+                **({"model_note": m.model_note.get("oyku_sha256")} if m.model_note else {}),
+                # Late story readings after the end check, for the staff lines (left out when none).
+                **(
+                    {"late_alerts": [a["item_id"] for a in alerts]} if (alerts := late_alerts(loaded)) else {}
+                ),
                 # Owner decision 106: a closing answer or a side question after a write writes again
                 # (left out when there are none, so the basis of every earlier row is unchanged).
                 **({"asked": asked} if (asked := _asked_seqs(loaded)) else {}),
@@ -613,6 +673,8 @@ class PrevisitFlow:
             identifiers=m.identifiers,
             selectors=m.selectors,
             completion={"status": "incomplete", **stopped} if mark and stopped else None,
+            model_note=m.model_note if stop is None else None,
+            model_alerts=alerts,
         )
         texts = m.texts
         try:
@@ -706,7 +768,16 @@ class PrevisitFlow:
         )
         values = (await settings_store.snapshot(db)).values
         allowed = consent.AI_CROSS_BORDER in await consent.current_scopes(db, loaded.session_id)
-        lanes = _TextLanes(self.s.inference, self.s.settings.previsit_text_deadline_s, allowed and models)
+        # Owner decision 207: the end of the confirmations waits for the model's texts at most
+        # model.summary_budget_ms (6 s), whatever the longer lane deadline.
+        budget_ms = int(values.get(SUMMARY_BUDGET) or SUMMARY_BUDGET_DEFAULT_MS)
+        deadline_s = self.s.settings.previsit_text_deadline_s
+        lanes = _TextLanes(
+            self.s.inference,
+            min(deadline_s, budget_ms / 1000),
+            allowed and models,
+            budget_ms if budget_ms / 1000 < deadline_s else None,
+        )
         texts = await note_and_story(
             VaultTextStore(db, self.s.vault),
             lanes,  # type: ignore[arg-type]
@@ -715,6 +786,7 @@ class PrevisitFlow:
             identifiers,
             judge_votes=int(values.get("guard.judge_votes") or 0),
         )
+        model_note = await self._model_note(db, loaded.session_id, sheets.note, texts, lanes, identifiers)
         return _Materials(
             row,
             pack,
@@ -727,7 +799,91 @@ class PrevisitFlow:
             values,
             allowed,
             choice.selectors,
+            model_note,
         )
+
+    # ── the model's note after the template (owner decision 207) ────────────────────────────────────
+
+    async def _model_note(
+        self,
+        db: AsyncSession,
+        session_id: uuid.UUID,
+        sheet: dict[str, Any],
+        texts: dict[str, dict[str, Any]],
+        lanes: _TextLanes,
+        identifiers: list[str],
+    ) -> dict[str, Any] | None:
+        """The model's note kept for these facts, for staff only. The texts the patient was shown are
+        the templates (a lane was cut, or the two did not hold together); a note the model wrote for the
+        same facts is kept beside them, never in their place. One cut at the summary budget is awaited in
+        the background and the row is written again once it is kept."""
+        key = hash_obj({"kind": "model_note", "note": text_key("note", sheet)})
+        store = VaultTextStore(db, self.s.vault)
+        stored = await store.get(session_id, key)
+        if stored is not None and isinstance(stored.get("note"), dict):
+            return stored["note"]
+        if texts["note"].get("prompt") not in (None, "none"):
+            return None  # the lanes' texts were used (no signed fallback of ours): nothing to add
+        came = lanes.results.get("note")
+        if came is not None and came.ok and unusable("note", came.body, sheet) is None:
+            record = for_record("note", came.body or {}, identifiers)
+            await store.put(session_id, key, {"note": record})
+            return record
+        late = lanes.late.get("note")
+        if late is not None and (session_id, key) not in self._note_running:
+            self._note_running.add((session_id, key))
+            job = self._model_note_job(session_id, key, late, sheet, list(identifiers))
+            self._after_commit(db, job, lambda: self._note_running.discard((session_id, key)))
+        return None
+
+    def _after_commit(self, db: AsyncSession, job: Any, dropped: Any) -> None:
+        """Start ``job`` once the outermost transaction has committed (a savepoint's release fires the
+        hooks too); a rollback drops it."""
+        ended = False
+
+        def after_commit(session: Any) -> None:
+            nonlocal ended
+            if ended or session.in_nested_transaction():
+                return
+            ended = True
+            self._spawn(job)
+
+        def after_rollback(session: Any) -> None:
+            nonlocal ended
+            if ended or session.in_nested_transaction():
+                return
+            ended = True
+            job.close()
+            dropped()
+
+        sa_event.listen(db.sync_session, "after_commit", after_commit)
+        sa_event.listen(db.sync_session, "after_rollback", after_rollback)
+
+    async def _model_note_job(
+        self,
+        session_id: uuid.UUID,
+        key: str,
+        late: asyncio.Future[LaneResult],
+        sheet: dict[str, Any],
+        identifiers: list[str],
+    ) -> None:
+        try:
+            result = await late
+            why = unusable("note", result.body, sheet) if result.ok else ("not_ok", result.outcome)
+            if why is not None:
+                logger.info("model_note_late session_id=%s outcome=%s", session_id, why[0])
+                return
+            record = for_record("note", result.body or {}, identifiers)
+            svc = self._booth()
+            async with self.s.sessionmaker() as db, db.begin():
+                await VaultTextStore(db, self.s.vault).put(session_id, key, {"note": record})
+                loaded = await svc.load(db, session_id)
+                await self.checkpoint(svc, db, loaded)
+            logger.info("model_note_late session_id=%s outcome=kept", session_id)
+        except Exception as exc:  # noqa: BLE001 - background work: logged, never raised
+            logger.warning("model_note_failed session_id=%s error=%s", session_id, type(exc).__name__)
+        finally:
+            self._note_running.discard((session_id, key))
 
     # ── ICD suggestions ─────────────────────────────────────────────────────────────────────────────
 

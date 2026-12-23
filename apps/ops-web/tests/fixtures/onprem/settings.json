@@ -216,6 +216,17 @@
       "type": "integer"
     },
     {
+      "applied_by": "api",
+      "bounds": "1000–60000; the longest the end of the confirmations waits for the model's note and story (owner decision 207)",
+      "default": 6000,
+      "editable": true,
+      "key": "model.summary_budget_ms",
+      "last_probe": null,
+      "page": "Settings › Model",
+      "takes_effect": "live",
+      "type": "integer"
+    },
+    {
       "applied_by": "inference",
       "bounds": "1–256",
       "default": 64,
@@ -2111,6 +2122,11 @@
       "minimum": 1000,
       "type": "integer"
     },
+    "model.summary_budget_ms": {
+      "maximum": 60000,
+      "minimum": 1000,
+      "type": "integer"
+    },
     "model.json_mode": {
       "enum": [
         "json_schema",
@@ -2608,6 +2624,7 @@
     "model.breaker.open_s": 15,
     "model.extra_body": {},
     "model.interactive_budget_ms": 3500,
+    "model.summary_budget_ms": 6000,
     "model.json_mode": "json_schema",
     "model.max_output": {
       "context_flags": 600,
