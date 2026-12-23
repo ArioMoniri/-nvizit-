@@ -31,7 +31,7 @@ from types import ModuleType
 from typing import Any
 from urllib.parse import urlsplit
 
-from onvizit_ctl import backups, config, keys, libc, processes, sntp, verify
+from onvizit_ctl import backups, config, keys, libc, processes, sntp, supervisor, verify
 from onvizit_ctl.config import Bootstrap, ConfigError, Endpoint
 
 SCHEMA_ID = "onvizit.health/1"
@@ -566,6 +566,41 @@ def check_backup(cfg: Bootstrap, now: float | None = None) -> Check:
     return _check("backup", "ok", "recent", required=False, copied=str(copied), **seen)
 
 
+#: A process at this share of its memory limit is reported before the supervisor restarts it.
+MEMORY_WARN_SHARE = 0.9
+
+
+def check_resources(cfg: Bootstrap, state: dict[str, Any] | None = None) -> Check:
+    """Memory and CPU of each process against ``[limits]``, as the supervisor last sampled them: a warning
+    at 90 % of a memory limit (the supervisor restarts it above the limit) or over the CPU figure. Under
+    systemd the kernel enforces the limits and this is skipped."""
+    state = state if state is not None else supervisor.status(cfg.run_dir)
+    if state is None:
+        return _check("resources", "skipped", "no_supervisor", required=False)
+    detail: dict[str, Any] = {}
+    near, busy = [], []
+    for name, entry in sorted((state.get("processes") or {}).items()):
+        rss, cpu = entry.get("rss_mb"), entry.get("cpu_percent")
+        mem_limit, cpu_limit = entry.get("memory_limit_mb") or 0, entry.get("cpu_limit_percent") or 0
+        if isinstance(rss, int):
+            detail[f"{name}_rss_mb"] = rss
+            if mem_limit and rss >= mem_limit * MEMORY_WARN_SHARE:
+                near.append(name)
+        if isinstance(cpu, int):
+            detail[f"{name}_cpu_percent"] = cpu
+            if cpu_limit and cpu > cpu_limit:
+                busy.append(name)
+    if not detail:
+        return _check("resources", "skipped", "not_sampled_yet", required=False)
+    if near:
+        note = f"near the memory limit (restarted above it): {', '.join(near)}; see [limits] in onvizit.toml"
+        return _check("resources", "warn", "near_memory_limit", required=False, note=note, **detail)
+    if busy:
+        note = f"over the CPU figure of [limits]: {', '.join(busy)}"
+        return _check("resources", "warn", "over_cpu", required=False, note=note, **detail)
+    return _check("resources", "ok", "within_limits", required=False, **detail)
+
+
 def check_disk(cfg: Bootstrap) -> Check:
     folder: Path = cfg.objects if cfg.objects.is_dir() else cfg.prefix
     try:
@@ -791,6 +826,7 @@ def collect(cfg: Bootstrap, *, database: bool = True, timeout: float = 3.0) -> d
     checks += check_endpoint_certificates(cfg, panel, timeout)
     checks += [_timed(check_libc), _timed(partial(check_tls, cfg)), _timed(partial(check_disk, cfg))]
     checks.append(_timed(partial(check_backup, cfg)))
+    checks.append(_timed(partial(check_resources, cfg)))
     checks.append(_timed(partial(check_clock_offset, cfg, timeout)))
     checks.append(_timed(partial(check_model_client_errors, cfg, timeout)))
     checks.append(_timed(partial(check_host_clock, cfg, endpoints, timeout)))

@@ -239,6 +239,8 @@ def cmd_run(cfg: Bootstrap, _args: argparse.Namespace) -> int:
             alive=alive(spec),
             cwd=cfg.prefix,
             stop_signal=spec.stop_signal,
+            memory_mb=cfg.limit(spec.name).memory_mb,
+            cpu_percent=cfg.limit(spec.name).cpu_percent,
         )
         for spec in specs
     ]
@@ -488,7 +490,11 @@ def cmd_status(cfg: Bootstrap, args: argparse.Namespace) -> int:
     for name, entry in state["processes"].items():
         ready = "ready" if entry["ready"] else "not ready"
         pid = entry["pid"] or "-"
-        _say(f"  {name:<16} {entry['state']:<8} pid {pid:<8} {ready}, restarts {entry['restarts']}")
+        use = ""
+        if entry.get("rss_mb") is not None:
+            mem_limit = entry.get("memory_limit_mb") or "-"
+            use = f", {entry['rss_mb']}/{mem_limit} MB, CPU {entry.get('cpu_percent', '-')}%"
+        _say(f"  {name:<16} {entry['state']:<8} pid {pid:<8} {ready}, restarts {entry['restarts']}{use}")
     return 0
 
 

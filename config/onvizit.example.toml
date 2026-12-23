@@ -118,6 +118,16 @@ interval_hours = 24
 keep = 7
 copy_to = ""
 
+[limits]
+# Memory and CPU per process: memory_mb is the resident memory of the whole process group, cpu_percent is
+# CPU (100 = one core); 0 = none. Under `onvizitctl run` the supervisor restarts a process that stays over
+# memory_mb for 30 s and reports CPU (`onvizitctl status`, health `resources`); under systemd they are the
+# units' MemoryMax= and CPUQuota=. Defaults: postgres 4096 MB / 800 %, api 3072 / 400, inference 2048 / 400,
+# gateway-booth 768 / 200, gateway-admin 512 / 100, stand-ins 512 / 100. Override one per table:
+# [limits.api]
+# memory_mb = 4096
+# cpu_percent = 800
+
 [network]
 # Endpoint addresses (`*.url` in the admin panel or `onvizitctl settings set`) may name a host when every
 # address it resolves to is loopback or private (10/8, 172.16/12, 192.168/16, fc00::/7); a public answer is
