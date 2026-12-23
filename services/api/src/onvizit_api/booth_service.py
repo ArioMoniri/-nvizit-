@@ -3839,8 +3839,10 @@ class BoothService:
         """The logs after the screen's likely answers: "that's all" to the story once it was read;
         "no", "yes" (and "I don't know" where it is allowed) to a yes/no question, the first two options of
         a single choice; of a checklist (revisions 31 and 32 end the questions with the history block's
-        checklists) its first option alone and its "none of these" (``none``); "all correct" to the end
-        check."""
+        checklists) its "none of these" (``none``), its "I don't know" where it is allowed, and its first
+        option alone, in that order (the last history checklist answered "Bilmiyorum" had no future, and
+        its end check's note and story were asked again once it was answered); "I don't know" to a single
+        choice that allows it, after its two options; "all correct" to the end check."""
         state = loaded.state
         screen = get(state, "screen")
         if screen == "narrative":
@@ -3858,9 +3860,15 @@ class BoothService:
             values = [o.get("code") for o in question.get("options") or [] if isinstance(o, dict)][:2]
         elif question.get("kind") == "multi_choice":
             codes = [o.get("code") for o in question.get("options") or [] if isinstance(o, dict)]
-            values = [[c] for c in dict.fromkeys([*codes[:1], *(["none"] if "none" in codes else [])]) if c]
+            # The likeliest first: "none of these", then "I don't know" where allowed, then the first option;
+            # the prefetch cap (``prefetch_max_inflight``) may drop the last future's calls.
+            values = [["none"]] if "none" in codes else []
+            values += ["unknown"] if question.get("allow_unknown") else []
+            values += [[c] for c in codes[:1] if c and c != "none"]
         else:
             return []
+        if question.get("kind") == "single_choice" and question.get("allow_unknown"):
+            values.append("unknown")
         mode = get(state, "mode") or "typed"
         return [
             self._ahead(
