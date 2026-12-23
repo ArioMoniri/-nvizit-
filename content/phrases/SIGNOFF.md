@@ -28,6 +28,32 @@ Never add a signature on someone's behalf: a row is added only on the clinical o
 | 2026-12-20 | `offscreen_asks` (template, caption only) | Owner decisions 103 and 104 (voice and character consistency; the off-screen character is Vela) under the pre-approval of new booth lines of decision 99: the caption chip shown while Vela, the off-screen character voiced on the pod, says a line ("{name} soruyor"; `{name}` is the `vela.name` setting), in Turkish, English, Arabic and Russian as worded below; the translations drafted by an AI. Shown, never spoken: a template, so never pre-rendered | The clinician (role only), on the clinical owner's instruction (decisions 99, 103, 104), 2026-12-20 |
 | 2026-12-20 | `side_reply_1`, `side_reply_2`, `side_reply_3`, `side_reply_wait`, `side_return`, `off_topic_redirect`, `restate_ack`, `why_safety`, `why_details`, `why_history`, `why_medicines`, `premise_confirm`, `premise_confirm_headache` | Owner decisions 98, 99, 103-105 (`docs/review/dialogue-lines-2026-12-20.md`): the booth's replies to what is not an answer, said by Vela (the off-screen voice, never Vida): side replies that guide to the doctor or staff and never answer, the return line, the off-topic redirect, the acknowledgement of a restated complaint, the section reasons for "why are you asking?", and the one check when a denial contradicts the patient's own earlier yes (`premise_confirm` is a template: the item's signed label, first letter in lower case; `premise_confirm_headache` is the owner's own wording). Turkish, English, Arabic and Russian; the translations drafted by an AI. The clip texts keep `review: pending` until rendered | The clinician (role only), owner decision 105 ("Sign all 11" and the confirm line), 2026-12-20 |
 | 2026-12-20 | `closing_question` | Owner decision 106: the closing question before the story read-back on the pod ("Doktorunuza sormak istediğiniz bir soru var mı? Varsa söyleyin, not alayım."), its answers written at the top of the pre-visit record as "Hastanın doktora soruları"; never a clinical answer, never red. Turkish, English, Arabic and Russian; the translations drafted by an AI. Keeps `review: pending` until its clip is rendered | The clinician (role only), owner decision 106, 2026-12-20 |
+| 2026-12-23 | Russian booth lines in which the assistant speaks of herself (`apps/patient-web/src/i18n/ru.ts`: `chat.phrases.ack_short_1`, `clarify`, `summary_intro`, `chatx.orb.idle`, `siteAsk.restateNoted`, `booth2.factsIntro`, `factsAgain`, `factsList`, `narrativeCovered`, `replyNoted`, `editRead`, `editUnclear`, `narrativeNoted`, `guide.unclear`, `guide.unclearPlain`, `listReply.carried`, `meds.checkIntro`, `voicePrompt`, `heard`, `numberCheck`) | Owner decision 175 (after decisions 164 and 172: Viva and Vela are women): the 20 lines take the feminine form, as listed below, on the AI-draft basis of decision 144 (native review pending). The patient's own words (buttons, attestations) are unchanged; their gender-neutral wording goes to the owner first. `tests/unit/ruFeminine.test.ts` keeps every assistant line feminine. | Owner (decision 175) |
+
+### 2026-12-23 wording (owner decision 175)
+
+| ru.ts key | Before | After |
+| --- | --- | --- |
+| `chat.phrases.ack_short_1` | Спасибо, я записал(а). | Спасибо, я записала. |
+| `chat.phrases.clarify` | Извините, я не совсем понял(а). … | Извините, я не совсем поняла. … |
+| `chat.phrases.summary_intro` | Я подготовил(а) для Вас сводку нашей беседы. … | Я подготовила для Вас сводку нашей беседы. … |
+| `chatx.orb.idle` | Готов | Готова |
+| `siteAsk.restateNoted` | Да, я записал(а): {said}. | Да, я записала: {said}. |
+| `booth2.factsIntro` | Вот что я записал из вашего рассказа. … | Вот что я записала из вашего рассказа. … |
+| `booth2.factsAgain` | Я обновил список. … | Я обновила список. … |
+| `booth2.factsList` | Что я записал | Что я записала |
+| `booth2.narrativeCovered` | Что я записал | Что я записала |
+| `booth2.replyNoted` | Из вашего ответа я записал: {labels}. … | Из вашего ответа я записала: {labels}. … |
+| `booth2.editRead` | Я понял так: … я записал ваши слова. / Ваши слова я тоже записал. | Я поняла так: … я записала ваши слова. / Ваши слова я тоже записала. |
+| `booth2.editUnclear` | Я не понял, что вы написали для «{label}». … | Я не поняла, что вы написали для «{label}». … |
+| `booth2.narrativeNoted` | Записал: {labels}. | Записала: {labels}. |
+| `booth2.guide.unclear` | Я не совсем понял. Я спрашиваю: {label}; … | Я не совсем поняла. Я спрашиваю: {label}; … |
+| `booth2.guide.unclearPlain` | Я не совсем понял. … | Я не совсем поняла. … |
+| `listReply.carried` | Я это записал. … | Я это записала. … |
+| `meds.checkIntro` | Вот что я записал. … | Вот что я записала. … |
+| `meds.voicePrompt` | Некоторые названия я расслышал не полностью. … | Некоторые названия я расслышала не полностью. … |
+| `meds.heard` | Я правильно расслышал? | Я правильно расслышала? |
+| `meds.numberCheck` | Я правильно расслышал: {value}? | Я правильно расслышала: {value}? |
 
 ### 2026-12-20 wording (owner decisions 103, 104)
 
