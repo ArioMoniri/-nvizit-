@@ -20,8 +20,26 @@ RUN = "onvizit-t9-linux-x86_64.run"
 MEDIA = "onvizit-media-0123456789ab.tar"
 KIT = "onvizit-kit-t9"
 
-# The stand-in install file: records the options install.sh hands it.
-FAKE_RUN = '#!/bin/sh\nprintf "%s\\n" "$@" > "$KIT_ARGS"\n'
+# The stand-in install file: records the options install.sh hands it. Like the real one, a shell header
+# (``lines=``: where the payload starts) and then a gzip tar that holds BUNDLE.env, which pins the clip
+# manifest the media pack must match (CLIP_MANIFEST_SHA256).
+MANIFEST_SHA = "0123456789ab" + "c" * 52
+FAKE_HEADER = '#!/bin/sh\nlines=5\nprintf "%s\\n" "$@" > "$KIT_ARGS"\nexit 0\n'
+
+
+def _payload(manifest_sha: str = MANIFEST_SHA) -> bytes:
+    import io
+
+    body = f"ONVIZIT_VERSION=t9\nCLIP_MANIFEST_SHA256={manifest_sha}\n".encode()
+    out = io.BytesIO()
+    with tarfile.open(fileobj=out, mode="w:gz") as archive:
+        member = tarfile.TarInfo("onvizit-t9/BUNDLE.env")
+        member.size = len(body)
+        archive.addfile(member, io.BytesIO(body))
+    return out.getvalue()
+
+
+FAKE_RUN = FAKE_HEADER.encode() + _payload()
 
 
 def _write_sum(folder: Path, name: str) -> None:
@@ -32,7 +50,7 @@ def _write_sum(folder: Path, name: str) -> None:
 def _downloads(folder: Path) -> Path:
     """What move-kit.sh leaves after a download: the install file, the media pack and their sums."""
     folder.mkdir(parents=True, exist_ok=True)
-    (folder / RUN).write_text(FAKE_RUN)
+    (folder / RUN).write_bytes(FAKE_RUN)
     (folder / MEDIA).write_bytes(b"media pack stand-in\n" * 64)
     for name in (RUN, MEDIA):
         _write_sum(folder, name)
@@ -60,10 +78,10 @@ def _tool_dir(tmp_path: Path, *, drop: tuple[str, ...] = (), extra: dict[str, st
     return farm
 
 
-def _move_kit(out: Path, path: str | None = None, *extra: str) -> subprocess.CompletedProcess[str]:
+def _move_kit(out: Path, path: str | None = None) -> subprocess.CompletedProcess[str]:
     env = {"PATH": path or os.environ["PATH"], "HOME": str(out), "LANG": "C.UTF-8"}
     return subprocess.run(  # noqa: S603
-        ["bash", str(MOVE_KIT), "--offline", "--bundle", "--out", str(out), *extra],  # noqa: S607
+        ["bash", str(MOVE_KIT), "--offline", "--bundle", "--out", str(out)],  # noqa: S607
         capture_output=True, text=True, timeout=120, check=False, env=env,
     )  # fmt: skip
 
@@ -195,40 +213,26 @@ def test_kit_install_refuses_a_damaged_file(tmp_path: Path) -> None:
     assert ran.returncode == 11 and "missing" in ran.stderr and not args.exists()
 
 
-OTHER = "onvizit-media-fedcba987654.tar"
-DELTA = "onvizit-media-delta-0123456789ab-fedcba987654.tar"
-
-
-def test_media_names_the_one_pack_the_kit_carries(tmp_path: Path) -> None:
-    """--media ID (the id the installer names on a mismatch) packs that pack only; a delta never installs."""
+def test_the_kit_takes_the_pack_of_the_install_file_s_clip_manifest(tmp_path: Path) -> None:
+    """media/pack keeps the current pack and the one before (and deltas): the kit carries only the pack
+    named after the clip manifest the install file pins (BUNDLE.env), whatever sorts first."""
     out = _downloads(tmp_path / "kit")
-    for name in (OTHER, DELTA):
-        (out / name).write_bytes(name.encode() * 32)
-        _write_sum(out, name)
-    result = _move_kit(out, None, "--media", "0123456789ab")
-    assert result.returncode == 0, result.stdout + result.stderr
-    names = {Path(m.name).name for m in _members(out / f"{KIT}.tar")}
-    assert MEDIA in names and OTHER not in names and DELTA not in names, names
-    bad = _move_kit(out, None, "--media", "5f82")
-    assert bad.returncode == 2 and "12-character" in bad.stderr
-
-
-def test_kit_install_takes_the_full_pack_not_a_delta(tmp_path: Path) -> None:
-    # A full pack whose id sorts after "delta": the kit's install.sh must still pass the full pack.
-    full = "onvizit-media-ffffffffffff.tar"
-    out = _downloads(tmp_path / "kit")
-    (out / MEDIA).rename(out / full)
-    (out / f"{MEDIA}.sha256").unlink()
-    _write_sum(out, full)
-    (out / DELTA).write_bytes(b"delta stand-in\n")
-    _write_sum(out, DELTA)
+    for other in ("onvizit-media-00aaaaaaaaaa.tar", "onvizit-media-delta-00aaaaaaaaaa-0123456789ab.tar"):
+        (out / other).write_bytes(b"another pack\n")
+        _write_sum(out, other)
     result = _move_kit(out)
     assert result.returncode == 0, result.stdout + result.stderr
-    work = tmp_path / "server"
-    work.mkdir()
-    with tarfile.open(out / f"{KIT}.tar") as tar:
-        tar.extractall(work, filter="data")
-    args = tmp_path / "args.txt"
-    ran = _kit_sh(work / KIT / "install.sh", env={**os.environ, "KIT_ARGS": str(args)})
-    assert ran.returncode == 0, ran.stdout + ran.stderr
-    assert args.read_text().splitlines() == ["--local-db", "--media", f"./{full}"]
+    assert f"ready in {out} ({RUN}, {MEDIA})" in result.stdout
+    with tarfile.open(out / f"{KIT}.tar") as kit:
+        names = {Path(n).name for n in kit.getnames()}
+    assert MEDIA in names and not any(n.startswith("onvizit-media-00") or "-delta-" in n for n in names)
+
+
+def test_without_the_release_s_pack_the_kit_is_not_made(tmp_path: Path) -> None:
+    out = _downloads(tmp_path / "kit")
+    (out / MEDIA).rename(out / "onvizit-media-00aaaaaaaaaa.tar")
+    (out / f"{MEDIA}.sha256").unlink()
+    _write_sum(out, "onvizit-media-00aaaaaaaaaa.tar")
+    result = _move_kit(out)
+    assert result.returncode != 0 and "media pack of clip manifest 0123456789ab" in result.stderr
+    assert not (out / f"{KIT}.tar").exists()
