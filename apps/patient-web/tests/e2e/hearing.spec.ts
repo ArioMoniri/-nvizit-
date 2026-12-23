@@ -13,22 +13,33 @@ test.use({
   permissions: ["microphone"],
 });
 
-test("the hint, her line over the open question, and the poorly heard words dropped unsent", async ({ page }) => {
-  const control = await relay(page, "hıı", verdict("poor", "far", "quiet", -48, 9));
-  const api = await open(page);
-  // The booth asks the relay for its verdict on each utterance.
-  await expect.poll(() => control).toContain(JSON.stringify({ type: "hearing", on: true }));
-  // A yes/no question: no listening bar in the dock, so the hint stands in the tile over her and the dot on the mic.
-  await expect(page.locator(".sg-heard:not(.is-gone)")).toContainText("Biraz yaklaşın", { timeout: 30_000 });
-  await expect(page.locator(".sg-mic .sg-qdot")).toHaveAttribute("data-q", "poor");
-  await expect(page.locator(".sg-mic .sg-qdot")).toHaveAttribute("aria-label", "Ses kalitesi düşük");
-  // Viva says so, spoken and as text, while the question stays on screen.
-  await expect(page.locator(".sg-aside")).toHaveText("Sizi tam duyamadım, biraz daha yakından konuşur musunuz?");
-  await expect(page.locator(".sg-line")).toContainText("Ağrı kolunuza");
-  await expect.poll(() => api.posts("/tts").map((b) => (b as { text_tr?: string }).text_tr)).toContain("Sizi tam duyamadım, biraz daha yakından konuşur musunuz?");
-  // What was heard so poorly is not sent, nor held in the field as the answer.
-  await page.waitForTimeout(3000);
-  expect(api.posts("/answers")).toEqual([]);
-  await expect(dock(page).getByRole("textbox", { name: "Yanıtınız" })).toHaveCount(0);
-  await expectNoAxeViolations(page, "stage hearing: low voice");
-});
+const SIZES = [
+  { name: "360x640", width: 360, height: 640 },
+  { name: "768x1024", width: 768, height: 1024 },
+  { name: "1280x800", width: 1280, height: 800 },
+] as const;
+
+for (const size of SIZES) {
+  test.describe(size.name, () => {
+    test.use({ viewport: { width: size.width, height: size.height } });
+    test(`the hint, her line over the open question, and the poorly heard words dropped unsent, ${size.name}`, async ({ page }) => {
+      const control = await relay(page, "hıı", verdict("poor", "far", "quiet", -48, 9));
+      const api = await open(page);
+      // The booth asks the relay for its verdict on each utterance.
+      await expect.poll(() => control).toContain(JSON.stringify({ type: "hearing", on: true }));
+      // A yes/no question: no listening bar in the dock, so the hint stands in the tile over her and the dot on the mic.
+      await expect(page.locator(".sg-heard:not(.is-gone)")).toContainText("Biraz yaklaşın", { timeout: 30_000 });
+      await expect(page.locator(".sg-mic .sg-qdot")).toHaveAttribute("data-q", "poor");
+      await expect(page.locator(".sg-mic .sg-qdot")).toHaveAttribute("aria-label", "Ses kalitesi düşük");
+      // Viva says so, spoken and as text, while the question stays on screen.
+      await expect(page.locator(".sg-aside")).toHaveText("Sizi tam duyamadım, biraz daha yakından konuşur musunuz?");
+      await expect(page.locator(".sg-line")).toContainText("Ağrı kolunuza");
+      await expect.poll(() => api.posts("/tts").map((b) => (b as { text_tr?: string }).text_tr)).toContain("Sizi tam duyamadım, biraz daha yakından konuşur musunuz?");
+      // What was heard so poorly is not sent, nor held in the field as the answer.
+      await page.waitForTimeout(3000);
+      expect(api.posts("/answers")).toEqual([]);
+      await expect(dock(page).getByRole("textbox", { name: "Yanıtınız" })).toHaveCount(0);
+      await expectNoAxeViolations(page, `stage hearing: low voice (${size.name})`);
+    });
+  });
+}
