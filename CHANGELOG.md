@@ -5,6 +5,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 ## [Unreleased]
 
 ### Fixed
+- **Read-back correction line signed** (owner decision 162): the "Düzeltmek istiyorum" card now says "Özetinizde düzeltmek istediğiniz bir şey varsa muayenede doktorunuza söyleyebilirsiniz." under the existing line (`finish.fixDoctor`); en/ar/ru are AI translations to be reviewed by a native speaker (decision 144 basis; Arabic in the formal plural). Same string as on claude/booth-fluid (PR #329).
 - Booth hotfix: the T.C. lookup's and the session start's refusals are seen again. Their line used `.sg-note`, her notepad page's class (scene.css), and was drawn 0 px wide and transparent, so a wrong or unknown number showed nothing. The same signed texts now stand in the tray above the keys (on the confirm key's glass on the verification screen), 20 px, ink at 15:1 or white on blue at 5.3:1 (`.sg-tcnote`). No wording changed.
 
 ### Added

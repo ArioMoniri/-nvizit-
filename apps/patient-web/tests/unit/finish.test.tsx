@@ -110,6 +110,9 @@ describe("Readback: checklist, confirm, then sign", () => {
     await screen.findByRole("heading", { level: 1, name: "Lütfen bu metni okuyup kontrol edin" });
     await userEvent.click(screen.getByRole("button", { name: tr.finish.confirmFix }));
     expect(screen.getByText(tr.finish.fixBody)).toBeInTheDocument();
+    // The line signed in owner decision 162 (byte for byte): a correction goes to the doctor, nobody is called.
+    expect(screen.getByText("Özetinizde düzeltmek istediğiniz bir şey varsa muayenede doktorunuza söyleyebilirsiniz.")).toBeInTheDocument();
+    expect(screen.queryByText(/görevli gelsin/i)).toBeNull();
     expect(screen.getByRole("img", { name: tr.readback.signLabel })).toHaveAttribute("aria-disabled", "true");
     expect(screen.queryByRole("button", { name: /görevli/i })).toBeNull();
     const before = calls.length;
