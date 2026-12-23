@@ -118,6 +118,8 @@
 .dt-open {
   display: block;
   min-height: var(--ops-h-ctl, var(--ops-h-md));
+  /* a short value ("v2") in a narrow cell is still a 24 px target (WCAG 2.5.8) */
+  min-width: 24px;
   margin: 0;
   padding: 0;
   border: 0;
@@ -134,6 +136,9 @@
 .dt-opens { cursor: pointer; }
 .dt-spacer td { padding: 0; border: 0; }
 .dt-empty { padding: var(--ops-sp-6) var(--ops-sp-3); color: var(--ops-n-700); text-align: center; }
+
+/* A field inside a row (a mapping's question set) keeps the panel's control height, never the text's. */
+.dt-table td select { min-height: var(--ops-h-ctl, 32px); border-radius: var(--ops-r-ctl); }
 
 /* Compact rows on a mouse; a touch screen keeps the full-height rows and 44 px targets. */
 @media (pointer: fine) {

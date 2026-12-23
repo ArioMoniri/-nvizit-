@@ -173,3 +173,19 @@
 @media (max-width: 767px) {
   .ops-app.onp-app { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* A touch screen (a phone or a tablet): every control is a 44 px target (src/layout/breakpoints.ts
+   LAYOUT.touchTarget), as the data table's rows already are; a mouse keeps the panel's 32 px density.
+   (!important: the density rules of each control are more specific, and must not win on a touch screen.) */
+@media (pointer: coarse) {
+  :is(.ops-app, .ops-login) :is(.ops-btn, .ov-btn, .ops-input, .ov-input, select, input:not([type="checkbox"], [type="radio"], [type="hidden"]), .ops-seg__opt, .ov-seg__opt, .ops-tabs__tab, .ops-linkbtn, .onp-iconbtn, .ops-sidebar__link, .onp-nav__toggle, .onp-account__btn, .ops-catalogue__dept, .dt-sort, .dt-open, .onp-subnav__link, .onp-menuitem, .qa-banner a, .onp-link:not(p *, li *)) {
+    min-height: 44px !important;
+  }
+  :is(.ops-app, .ops-login) :is(.onp-iconbtn, .dt-open, .dt-sort, .ops-btn, .ops-seg__opt, .ov-seg__opt, .ops-linkbtn, .onp-link:not(p *, li *)) {
+    min-width: 44px !important;
+  }
+  :is(.ops-app, .ops-login) .onp-link:not(p *, li *) {
+    display: inline-flex;
+    align-items: center;
+  }
+}
