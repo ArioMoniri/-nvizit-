@@ -1059,7 +1059,7 @@ export default function StageScreen({
   // The tile over her torso: the patient's words as they are heard, or why they cannot be heard.
   const heard = turn.heard || (micLive && turn.voiced ? stt.text : "");
   // Why she cannot hear: one state per fault (MicNotice), typing always offered; none while muted or typing.
-  // The no-speech notice is a draft (not in owner decision 162): not shown until signed.
+  // A notice is shown only once its line is signed (the no-speech notice: owner decision 166).
   const micFault = voiceAllowed && !turn.muted && stt.fault && (micLost || (micLive && stt.fault.fault === "no_speech" && boothErrorSigned("mic.noSpeech"))) && dock.kind !== "type" ? stt.fault : null;
   // One thing at a time over her: a tall control (tiles, a card, the field) stands alone, without the tile.
   const heardShown = !!heard && dock.kind !== "type" && dock.kind !== "opts" && dock.kind !== "card";

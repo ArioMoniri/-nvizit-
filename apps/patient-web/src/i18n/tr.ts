@@ -369,9 +369,8 @@ export const tr = {
   },
   /**
    * T.C. entry and lookup outcomes, and microphone faults (on-site report, items 1 and 2).
-   * Signed 2026-12-23 as drafted, clinician role, owner decision 162 (docs/review/signoff-162-tc-mic.md), except
-   * `tc.masked` and `mic.noSpeech`: not on the signed list, drafts still, never shown until signed
-   * (`BOOTH_ERRORS_UNSIGNED` in stage/tcErrors.ts).
+   * Signed 2026-12-23 as drafted, clinician role, owner decision 162 (docs/review/signoff-162-tc-mic.md);
+   * `tc.masked` and `mic.noSpeech`, which were not on that list, signed by owner decision 166 the same day.
    */
   boothErrors: {
     tc: {
@@ -396,7 +395,7 @@ export const tr = {
       retry: "Tekrar dene",
       clear: "Baştan yaz",
       again: "Numarayı yeniden tuşla",
-      // Draft, not signed (not in owner decision 162): never used until signed.
+      // Signed 2026-12-23 as shipped, owner decision 166.
       masked: (a: string, b: string) => `Girdiğiniz numaranın son iki hanesi: ${a} ${b}`,
     },
     mic: {
@@ -405,7 +404,7 @@ export const tr = {
       busy: { title: "Mikrofon başka bir uygulamada kullanılıyor", body: "Tekrar deneyin ya da yanıtınızı yazın." },
       consent: { title: "Sesli yanıt için onayınız yok", body: "Yanıtınızı yazarak verebilirsiniz." },
       relay: { title: "Ses tanıma şu anda çalışmıyor", body: "Tekrar deneyin ya da yanıtınızı yazın." },
-      // Draft, not signed (not in owner decision 162): never shown until signed.
+      // Signed 2026-12-23, owner decision 166.
       noSpeech: { title: "Sesinizi duyamıyorum", body: "Mikrofona yakın konuşun ya da yanıtınızı yazın." },
       type: "Yazarak yanıtla",
       retry: "Tekrar dene",

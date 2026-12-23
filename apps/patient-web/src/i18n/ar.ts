@@ -308,8 +308,8 @@ export const ar: Dict = {
   /**
    * T.C. entry and lookup outcomes, microphone faults. Signed 2026-12-23 as drafted, clinician role, owner decision
    * 162, on the AI-draft basis of decision 144 ("AI translation, to be reviewed by a native speaker"; review:
-   * ai_draft_native_review_pending; the formal plural, decision 157), docs/review/signoff-162-tc-mic.md. Not signed:
-   * `tc.masked` and `mic.noSpeech` (drafts, never shown until signed).
+   * ai_draft_native_review_pending; the formal plural, decision 157), docs/review/signoff-162-tc-mic.md. `tc.masked` and
+   * `mic.noSpeech`, not on that list: signed by owner decision 166 the same day, on the same basis.
    */
   boothErrors: {
     tc: {
@@ -334,7 +334,7 @@ export const ar: Dict = {
       retry: "المحاولة مجددًا",
       clear: "البدء من جديد",
       again: "إدخال الرقم مجددًا",
-      // Draft, not signed (not in owner decision 162): never used until signed.
+      // Signed 2026-12-23 as shipped, owner decision 166.
       masked: (a: string, b: string) => `آخر رقمين أدخلتموهما: ${a} ${b}`,
     },
     mic: {
@@ -343,7 +343,7 @@ export const ar: Dict = {
       busy: { title: "الميكروفون مستخدَم في تطبيق آخر", body: "حاولوا مجددًا أو اكتبوا إجابتكم." },
       consent: { title: "لا توجد موافقتكم على الإجابة بالصوت", body: "يمكنكم تقديم إجابتكم كتابةً." },
       relay: { title: "التعرّف على الكلام لا يعمل الآن", body: "حاولوا مجددًا أو اكتبوا إجابتكم." },
-      // Draft, not signed (not in owner decision 162): never shown until signed.
+      // Signed 2026-12-23, owner decision 166.
       noSpeech: { title: "لا أسمع صوتكم", body: "تحدَّثوا بالقرب من الميكروفون أو اكتبوا إجابتكم." },
       type: "كتابة الإجابة",
       retry: "المحاولة مجددًا",

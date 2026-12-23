@@ -307,8 +307,8 @@ export const en: Dict = {
   /**
    * T.C. entry and lookup outcomes, microphone faults. Signed 2026-12-23 as drafted, clinician role, owner decision
    * 162, on the AI-draft basis of decision 144 ("AI translation, to be reviewed by a native speaker"; review:
-   * ai_draft_native_review_pending), docs/review/signoff-162-tc-mic.md. Not signed:
-   * `tc.masked` and `mic.noSpeech` (drafts, never shown until signed).
+   * ai_draft_native_review_pending), docs/review/signoff-162-tc-mic.md. `tc.masked` and
+   * `mic.noSpeech`, not on that list: signed by owner decision 166 the same day, on the same basis.
    */
   boothErrors: {
     tc: {
@@ -333,7 +333,7 @@ export const en: Dict = {
       retry: "Try again",
       clear: "Start over",
       again: "Enter the number again",
-      // Draft, not signed (not in owner decision 162): never used until signed.
+      // Signed 2026-12-23 as shipped, owner decision 166.
       masked: (a: string, b: string) => `The last two digits you entered: ${a} ${b}`,
     },
     mic: {
@@ -342,7 +342,7 @@ export const en: Dict = {
       busy: { title: "The microphone is in use by another app", body: "Try again or type your answer." },
       consent: { title: "No consent for spoken answers", body: "You can give your answer by typing." },
       relay: { title: "Speech recognition is not working right now", body: "Try again or type your answer." },
-      // Draft, not signed (not in owner decision 162): never shown until signed.
+      // Signed 2026-12-23, owner decision 166.
       noSpeech: { title: "I cannot hear you", body: "Speak closer to the microphone or type your answer." },
       type: "Type my answer",
       retry: "Try again",

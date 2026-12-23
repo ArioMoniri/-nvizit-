@@ -14,16 +14,26 @@ import { ApiError } from "@/lib/api";
 export const TC_DIGITS = 11;
 
 /**
- * The lines of `boothErrors` signed by owner decision 162 (2026-12-23, clinician role; en/ar/ru on the AI-draft
- * basis of decision 144): every one but these two, which were not on the signed list and are drafts still. A
- * draft is never shown: the no-speech notice stays down and the screen reader is not given the last-two-digits
- * sentence until a later decision signs them (docs/review/signoff-162-tc-mic.md).
+ * Every line of `boothErrors` and the owner decision that signed it (2026-12-23, clinician role; en/ar/ru on the
+ * AI-draft basis of decision 144; docs/review/signoff-162-tc-mic.md). Decision 162 signed the sign-off list as
+ * drafted; decision 166 the two lines the PR had added beyond it. A line that is not here is a draft and is
+ * never shown (`boothErrorSigned`); tests/unit/tcErrors.test.tsx fails on a dictionary key missing here.
  */
-export const BOOTH_ERRORS_UNSIGNED = ["tc.masked", "mic.noSpeech"] as const;
+const D162 = 162;
+const D166 = 166;
+export const BOOTH_ERRORS_SIGNED: Readonly<Record<string, number>> = {
+  ...Object.fromEntries(
+    ["short", "checksum", "notFound", "rateLimited", "network", "server", "kiosk", "expired", "gone", "department", "elsewhere", "startFailed"].map((k) => [`tc.${k}`, D162]),
+  ),
+  ...Object.fromEntries(["notFoundHint", "rateLimitedNow", "childFound", "childMine", "childNotMine", "fix", "retry", "clear", "again"].map((k) => [`tc.${k}`, D162])),
+  ...Object.fromEntries(["denied", "noDevice", "busy", "consent", "relay", "type", "retry"].map((k) => [`mic.${k}`, D162])),
+  "tc.masked": D166,
+  "mic.noSpeech": D166,
+};
 
 /** Whether the `boothErrors` line at `key` ("tc.notFound", "mic.noSpeech") is signed and may be shown. */
 export function boothErrorSigned(key: string): boolean {
-  return !(BOOTH_ERRORS_UNSIGNED as readonly string[]).includes(key);
+  return Object.hasOwn(BOOTH_ERRORS_SIGNED, key);
 }
 
 export type TcOutcome =
