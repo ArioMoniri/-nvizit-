@@ -10,7 +10,7 @@
 translation_version: 1
 pack_id: pediatri
 language: ar
-source_sha256: f6f30a1ddb091935263629c3e1ca3be212c3f017149733b3124c58cae180a907
+source_sha256: d24ef6bef3e0f4938a80e6a9ec5649e4ed1dc9d9214a9e29fd6d422df91158b0
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
 department_name: طب الأطفال

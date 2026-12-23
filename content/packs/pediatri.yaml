@@ -8,7 +8,8 @@
 # Pack revision 38 (DRAFT, pending the owner's sign-off; docs/review/signoff-r38.md): revisions 31 and 33 reconciled as
 # their union (revision 31's belly module and revision 33's must-add red flags, every rule of both). Revision 33's
 # `child_green_vomit` (always asked) and revision 31's `child_bilious_vomit` (asked on a told belly ache) ask the same
-# sign in two wordings; both are kept until the owner chooses (no red flag is dropped).
+# sign in two wordings; both are kept until the owner chooses (no red flag is dropped). The told belly ache
+# `child_belly_pain` is T1 (was T2) so its check still comes first now that revision 33's red flags fill the budget.
 dsl_version: 2
 kind: department
 pack_id: pediatri
@@ -180,7 +181,10 @@ items:
   # told-check, and the questions it opens.
   - id: child_belly_pain
     kind: yes_no
-    tier: T2
+    # Pack revision 38 (DRAFT, pending the owner's sign-off): T1, was T2. Revision 33's always-asked child red
+    # flags fill the question budget, so a T2 told check waited behind the bleeding screen; T1 keeps it first.
+    # Still asked only when the story told it (its module opens on its own value). Wording unchanged.
+    tier: T1
     module: child_belly
     section: complaint
     label_tr: "Karın ağrısı"

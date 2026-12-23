@@ -86,7 +86,9 @@ def test_r3_1_the_child_belly_module(repo: PackRegistry) -> None:
     # has a RED rule, test_content_packs); left unknown it raises the YELLOW all the same.
     assert flags == {"child_bilious_vomit", "child_belly_distension"}
     assert items["child_stool_blood"]["tier"] == "T0" and not items["child_stool_blood"].get("red_flag")
-    assert items["child_belly_pain"]["tier"] == "T2" and items["child_pain_migration"]["tier"] == "T1"
+    # T1 since the draft revision 38 (was T2): revision 33's child red flags fill the question budget, so a T2
+    # told check waited behind the bleeding screen (test_signoff_r38).
+    assert items["child_belly_pain"]["tier"] == "T1" and items["child_pain_migration"]["tier"] == "T1"
     assert _by_id(raw["triggers"])["t_child_belly"] == {
         "id": "t_child_belly",
         "when": {"item": "child_belly_pain", "eq": "yes"},

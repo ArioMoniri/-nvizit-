@@ -83,6 +83,12 @@ still names `child_dehydration` only. After revision 31's split, "gözyaşı yok
 items are always asked, so nothing is missed, but the told check lands on the urine question. Owner's choice: point
 that cue at `child_dry_mouth` in a signed decision-table revision.
 
+The merged flow showed one more interaction: revision 33's always-asked child red flags fill pediatri's question
+budget, so revision 31's told belly-ache check (`child_belly_pain`, T2) waited until after the bleeding screen and
+the core questions, and the belly red flags with it (they were still asked before the end). Proposed: `child_belly_pain`
+T1 (was T2). It is still asked only when the story told it, because its module opens on its own value, and the
+wording is unchanged. Its check is first again, as in revision 31.
+
 ## Versions
 
 Packs both revisions edited move one step: `common` 0.1.18, `common_cocuk` 0.1.9, `dahiliye` 0.1.13,

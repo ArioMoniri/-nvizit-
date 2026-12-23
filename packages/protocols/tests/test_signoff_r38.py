@@ -24,8 +24,9 @@ import pytest
 import r38_draft
 import yaml
 from conftest import REPO_PACKS
+from eventlog import Log
 
-from onvizit_protocols import PackRegistry
+from onvizit_protocols import PackRegistry, SessionEngine
 from onvizit_protocols.dsl import Predicate
 from onvizit_protocols.frontier import FrontierInput, compute_frontier
 from onvizit_protocols.signoff import read_signoff_record, wording_status
