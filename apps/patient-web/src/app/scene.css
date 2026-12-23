@@ -79,6 +79,163 @@
   min-width: 48px;
 }
 
+/* ───────── #449: the report as a printed document, and the approved stamp ─────────
+   The sheet reads like an A4 page of a PDF report: square-cut paper, print margins, a head with the
+   report's title and the day over a rule, the story's lines in print type with their numbers. Exactly the
+   lines that were confirmed, nothing added or hidden. */
+.sg-paper {
+  border-radius: 0.2rem;
+  padding: 1.6rem clamp(1.4rem, 5.5%, 2.6rem) 1.8rem;
+  box-shadow:
+    0 0 0 0.5px rgba(29, 29, 31, 0.1),
+    0 1px 2px rgba(29, 29, 31, 0.07),
+    0 0.4rem 0.8rem -0.4rem rgba(29, 29, 31, 0.12),
+    0 1.2rem 2.6rem -1rem rgba(29, 29, 31, 0.3);
+}
+/* the head: the title and the day on the inline start, the listen control (before approval) on the end;
+   the room on the end is where the stamp lands, so the seal never sits on a line of the report */
+.sg-paper__doc {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  min-height: 3.6rem;
+  margin-bottom: 1rem;
+  padding-bottom: 0.7rem;
+  padding-inline-end: var(--seal-room, 0);
+  border-bottom: 1.5px solid rgba(29, 29, 31, 0.78);
+}
+.sg-paper__title {
+  margin: 0;
+  font: 750 0.8rem / 1.2 "Inter Stage", Inter, sans-serif;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink);
+}
+.stg:lang(ar) .sg-paper__title {
+  letter-spacing: 0;
+  font-size: 0.95rem;
+}
+.sg-paper__date {
+  margin: 0.3rem 0 0;
+  font: 500 0.8rem / 1.2 "Inter Stage", Inter, sans-serif;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+.sg-paper__doc .sg-paper__head {
+  margin: -0.35rem 0 0;
+}
+.sg-paper .sg-story {
+  counter-reset: sg-line;
+}
+.sg-paper .sg-story > li {
+  counter-increment: sg-line;
+}
+.stg:not([data-table]) .sg-paper .sg-story > li::before {
+  content: counter(sg-line, decimal) ".";
+  display: inline-block;
+  min-width: 1.6em;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+/* once approved, the head keeps room on its end for the seal */
+.sg-paperwrap:has(.sg-stamp) {
+  --seal-room: clamp(5.5rem, 20%, 7.5rem);
+}
+.sg-paperwrap:has(.sg-stamp) .sg-paper__doc {
+  min-height: 4.6rem;
+}
+
+/* the seal: at the head's inline end, tilted, in the booth's blue ink, pressed into the paper */
+.sg-stamp {
+  position: absolute;
+  top: -1.1rem;
+  inset-inline-end: -0.9rem;
+  z-index: 3;
+  width: clamp(6.5rem, 21%, 8.5rem);
+  aspect-ratio: 1;
+  pointer-events: none;
+  transform: rotate(-14deg);
+  will-change: transform, opacity;
+}
+.sg-stamp svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.sg-stamp__seal {
+  stroke: var(--sg-accent);
+  opacity: 0.94;
+  mix-blend-mode: multiply;
+}
+.sg-stamp__fill {
+  fill: var(--sg-accent);
+  stroke: none;
+}
+.sg-stamp__band {
+  fill: var(--sg-accent);
+  stroke: none;
+}
+.sg-stamp__word {
+  fill: #fff;
+  stroke: none;
+  font-family: "Inter Stage", Inter, sans-serif;
+  font-weight: 850;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.stg:lang(ar) .sg-stamp__word {
+  letter-spacing: 0;
+}
+.sg-stamp__ink {
+  fill: none;
+  stroke: var(--sg-accent);
+  stroke-width: 3;
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.sg-stamp__streak {
+  stroke: var(--sg-accent);
+  stroke-width: 5;
+  stroke-linecap: round;
+  stroke-dasharray: 1;
+  opacity: 0;
+}
+.sg-stamp__star {
+  fill: #ffc531;
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+/* rested (after the scene, or under reduced motion): the seal alone, no sparkle */
+.sg-stamp:not([data-play]) :is(.sg-stamp__streak, .sg-stamp__ink) {
+  display: none;
+}
+.sg-stamp:not([data-play]) .sg-stamp__star {
+  opacity: 1;
+  transform: scale(0.9);
+}
+/* the seal goes with the sheet: hidden while the sheet flies or drifts, back on the table */
+.stg:is([data-scene="plane"], [data-scene="drift"], [data-scene="land"]) .sg-stamp {
+  opacity: 0;
+}
+.stg[data-scene="zoom"] .sg-stamp {
+  animation: sg-scene-fade var(--sc-zoom) linear both;
+}
+.sg-plane__seal {
+  fill: none;
+  stroke: var(--sg-accent);
+  stroke-width: 3;
+  vector-effect: non-scaling-stroke;
+}
+/* during the stamp the keys wait (they were pressed); nothing else moves */
+.stg[data-scene="stamp"] :is(.sg-dock, .sg-alt) {
+  opacity: 0.55;
+  transition: opacity 160ms linear;
+}
+
 /* ───────── the printer (drawn; a bundled clip replaces it) ───────── */
 /* it stands under the sheet's slot edge, over where the keys will be (they come in once it has gone) */
 .sg-printer {
