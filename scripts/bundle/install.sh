@@ -60,6 +60,7 @@ PUBLIC_ADMIN_URL=""
 BIND=""
 CRON_RUNNING=""
 NO_BACKUP=0
+ACCEPT_NO_CLIPS=0
 HEALTH_TIMEOUT=240
 REQUIRE_EXTERNAL=0
 MEDIA_PACK=""
@@ -122,7 +123,12 @@ Other:
   --first-admin NAME        work alias of the first admin account (interactive runs only)
   --verify-key FILE         public key to check the bundle's signature (SHA256SUMS.sig)
   --media FILE              voices and lip-synced videos from a media pack (onvizit-media-*.tar, made with
-                            scripts/bundle/media_pack.sh): every hash checked, the same pack again changes nothing
+                            scripts/bundle/media_pack.sh): every hash checked, the same pack again changes nothing.
+                            Without it an --upgrade keeps the voice in use: the pack in place when it fits the
+                            new release, or the previous release's own clips; when neither fits, nothing is
+                            switched (give the new release's pack, or apply its delta before the upgrade)
+  --accept-no-clips         upgrade even though the new release would have no pre-rendered voice (the booth
+                            then speaks every line through the text-to-speech service)
   --health-timeout SECONDS  how long to wait for the services (default 240)
   --require-external        also wait on the hospital's outside services (model, speech to text, text to
                             speech, appointments): one that does not answer then blocks the switch and causes
@@ -193,6 +199,7 @@ parse_args() {
       --public-admin-url) need_value "$@"; PUBLIC_ADMIN_URL="$2"; shift ;;
       --bind) need_value "$@"; BIND="$2"; shift ;;
       --no-backup) NO_BACKUP=1 ;;
+      --accept-no-clips) ACCEPT_NO_CLIPS=1 ;;
       --require-external) REQUIRE_EXTERNAL=1 ;;
       --non-interactive | -y) INTERACTIVE=0 ;;
       --help | -h) usage; exit 0 ;;
@@ -1243,6 +1250,7 @@ do_install() {
   ensure_tls
   [[ $CONFIG_CHANGED -eq 1 ]] && changed=1
   migrate "$VERSION"
+  [[ -z "$installed" ]] || carry_media current current
   import_media die
   [[ $MEDIA_CHANGED -eq 1 ]] && changed=1
   step "Knowledge check (signed packs, clips, prompts)"
@@ -1267,6 +1275,7 @@ import_media() { # import_media die|warn: the pack given with --media (MEDIA_CHA
     out=$(ctl media status 2>/dev/null) || return 0
     if [[ "$out" == "media: "[0-9a-f]* ]]; then
       step "Voices and videos"
+      out=${out%%$'\n'*}
       say "    no media pack given: kept the installed one (${out#media: })"
     elif [[ -f "$PREFIX/var/media/MEDIA.json" ]]; then
       warn "no media pack given, and the installed one was made for another clip manifest than $VERSION: the booth uses text-to-speech until one fits (install.sh --media FILE)"
@@ -1284,6 +1293,56 @@ import_media() { # import_media die|warn: the pack given with --media (MEDIA_CHA
   log_line "$out"
   say "    ${out%%$'\n'*}"
   if [[ "$out" == *imported* ]]; then MEDIA_CHANGED=1; fi
+}
+
+json_value() { # json_value KEY JSON-LINE: a string or number of the helper's one-line answer
+  sed -n "s/.*\"$1\": \"\{0,1\}\([^\",}]*\).*/\1/p" <<<"$2" | head -n 1
+}
+
+carry_media() { # carry_media OLD NEW: the voice in use goes along to NEW, or nothing is switched (#430)
+  # The clips the speech service rendered move to var/clip-store first (out of the media pack and the
+  # releases); then, for an upgrade without --media, the new release must serve the voice served now.
+  local old=$1 new=$2 out plan
+  local only=()
+  [[ "$old" != "$new" && -z "$MEDIA_PACK" ]] || only=(--migrate-only)
+  if ! out=$(helper "$new" media-carry --config "$PREFIX/etc/onvizit.toml" --from "$old" --to "$new" ${only[@]+"${only[@]}"}); then
+    log_line "$out"
+    die "$EXIT_FAIL" "the voice clips in use could not be checked ($(json_value code "$out")); nothing was switched"
+  fi
+  log_line "$out"
+  [[ "$(json_value moved "$out")" =~ ^0?$ ]] || say "    moved $(json_value moved "$out") clips rendered on this pod to $PREFIX/var/clip-store"
+  [[ ${#only[@]} -eq 0 ]] || return 0
+  step "Voices and videos for $new"
+  plan=$(json_value plan "$out")
+  local pack needs
+  pack=$(json_value pack "$out")
+  needs=$(json_value needs "$out")
+  case "$plan" in
+    pack) say "    kept the media pack in place ($pack: $(json_value clips "$out") clips, $(json_value videos "$out") videos, every hash checked)" ;;
+    release) say "    $new carries its own voice clips" ;;
+    copy)
+      cp -a --link "$PREFIX/$old/media/clips/." "$PREFIX/$new/media/clips/" 2>>"$LOG" ||
+        cp -a "$PREFIX/$old/media/clips/." "$PREFIX/$new/media/clips/" ||
+        die "$EXIT_FAIL" "the voice clips of $old could not be carried into $new; nothing was switched"
+      if [[ -d "$PREFIX/$old/media/mascot" ]] && [[ -z "$(ls -A "$PREFIX/$new/media/mascot" 2>/dev/null)" ]]; then
+        mkdir -p "$PREFIX/$new/media/mascot"
+        cp -a --link "$PREFIX/$old/media/mascot/." "$PREFIX/$new/media/mascot/" 2>>"$LOG" ||
+          cp -a "$PREFIX/$old/media/mascot/." "$PREFIX/$new/media/mascot/" || true
+      fi
+      say "    carried the voice clips of $old into $new (the same clip manifest)" ;;
+    none) say "    no pre-rendered voice before or after: the booth speaks through the text-to-speech service" ;;
+    damaged)
+      die "$EXIT_BUNDLE" "the media pack in place does not check ($(json_value reason "$out")); nothing was switched. Import it again: install.sh --upgrade --media onvizit-media-$needs.tar" ;;
+    lost)
+      local before="the media pack $pack"
+      [[ "$(json_value before "$out")" == release ]] && before="the voice clips of $old"
+      if [[ $ACCEPT_NO_CLIPS -eq 1 ]]; then
+        warn "$new needs clip manifest $needs and the voice in use ($before) is for another one: the booth speaks through the text-to-speech service until its media pack is imported (--accept-no-clips)"
+        return 0
+      fi
+      die "$EXIT_BUNDLE" "nothing was switched: $new needs clip manifest $needs and the voice in use ($before) is for another one, so the booth would lose its pre-rendered voice. Give its media pack (install.sh --upgrade --media onvizit-media-$needs.tar), or apply its delta first (onvizitctl media apply-delta FILE), or run with --accept-no-clips" ;;
+    *) die "$EXIT_FAIL" "the voice clips in use could not be checked (no plan); nothing was switched" ;;
+  esac
 }
 
 check_release_config() { # check_release_config RELEASE: verify the new release's knowledge before the switch
@@ -1331,6 +1390,7 @@ do_upgrade() {
   preflight
   stage_release "$VERSION"
   check_release_config "$VERSION"
+  carry_media "$installed" "$VERSION"
   local tmp
   tmp=$(release_config "$VERSION")
   # With the services down (a container that just started), the bundled database is started for these steps.
