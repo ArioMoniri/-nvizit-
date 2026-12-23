@@ -5380,6 +5380,7 @@ def understand(
     got = _foreign_presence(item, text, _foreign_negation(item, text, got, lexicon), answered, lexicon)
     got = _asked_back_no(item, text, _past_yes_not_now(item, text, _told_with_var(item, text, got)))
     got = _no_but_item(item, text, got)
+    got = _one_alternative_denied(item, text, _absence_is_the_sign(item, text, got))
     if item.red_rule and not item.red_flag and item.kind == "yes_no":
         # Kit 3e: a "no" to a RED rule's input is never confident: the patient confirms it.
         found = tuple(replace(u, confidence="needs_check") if u.value == "no" else u for u in got.candidates)
@@ -9195,3 +9196,53 @@ def _medicine_not_taken_of_another(item: ItemTerms, toks: Sequence[str], negs: s
             return not own
         return True
     return False
+
+
+#: MED-VERIFY-2 / MED-DIRECTOR (inversions): to "… çok daha az çiş/idrar yapıyor mu?" the urine said absent
+#: («hiç çiş yok», «bezi hiç ıslanmıyor», «idrar gelmiyor») is the sign itself: a checked yes, never a no.
+_LESS_URINE_ITEMS = frozenset({"child_dehydration", "low_urine", "uro_low_urine"})
+_URINE_STEM = ("cis", "idrar", "bez")
+_URINE_ABSENT = re.compile(
+    r"^(?:yok|yoktu|yoktur|islanmiyo\w*|islanmad\w*|islatmiyo\w*|islatmad\w*|yapmiyo\w*|yapmad\w*|gelmiyo\w*|gelmed\w*)$"
+)
+_URINE_FINE_WORDS = frozenset(
+    {"normal", "iyi", "rahat", "duzenli", "yapiyor", "yapiyo", "geliyor", "geliyo", "islak"}
+)
+
+
+def _absence_is_the_sign(item: ItemTerms, text: str, got: Understanding) -> Understanding:
+    if item.item_id not in _LESS_URINE_ITEMS or item.kind != "yes_no" or got.intent is not None:
+        return got
+    if [u.value for u in got.candidates] != ["no"]:
+        return got
+    toks = [t for t in tokens(text) if t not in ("?", ",", ".", ";", "!")]
+    if not toks or toks[0] in ("hayir", "hayr") or has_kin(toks) or "?" in text:
+        return got  # "hayır, çişi normal": the answer slot says no
+    if any(w in _URINE_FINE_WORDS or w == "degil" for w in toks):
+        return got
+    if any(w.startswith(_URINE_STEM) for w in toks) and any(_URINE_ABSENT.match(w) for w in toks):
+        return Understanding(candidates=(Understood("yes", text.strip(), "needs_check"),))
+    return got
+
+
+def _one_alternative_denied(item: ItemTerms, text: str, got: Understanding) -> Understanding:
+    """MED-VERIFY-2: «pil yok» to "İlaç, kimyasal madde ya da düğme pil yutma": one alternative of a red flag
+    whose label joins several ("ya da", "veya", ",") denied alone leaves the others open: no reading,
+    never a no. Only a reply whose one content word names one alternative, beside a no word."""
+    if not _red_reading_item(item) or got.intent is not None or [u.value for u in got.candidates] != ["no"]:
+        return got
+    label = fold(item.labels[0]) if item.labels else ""
+    parts = [p.strip() for p in re.split(r",|\bya da\b|\bveya\b|/", label) if p.strip()]
+    if len(parts) < 2:
+        return got
+    toks = [t for t in tokens(text) if t not in ("?", ",", ".", ";", "!")]
+    content = [
+        w for w in toks if _content_word(w) and w not in _NO_WORDS and not _is_negation(w, list(item.labels))
+    ]
+    if len(content) != 1 or not any(w in _NO_WORDS for w in toks):
+        return got
+    w = content[0]
+    hits = [p for p in parts if any(len(t) >= 3 and (w == t or w[:4] == t[:4]) for t in tokens(p))]
+    if len(hits) == 1:
+        return Understanding(abstain="mixed_parts")
+    return got

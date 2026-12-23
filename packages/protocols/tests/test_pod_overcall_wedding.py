@@ -147,3 +147,15 @@ def test_a_bare_word_whose_absence_is_the_sign_is_never_a_no(dept: str, item_id:
     """MED-VERIFY-2: the bare-noun no is only «kan» on the blood flags (sim review r3)."""
     if item_id in REG.pack(dept).items:
         assert "no" not in [v for v, _ in lanes(term(dept, item_id), text, LEX)[1]], (dept, item_id, text)
+
+
+@pytest.mark.parametrize("text", ["hiç çiş yok", "çiş yok", "bezi hiç ıslanmıyor", "bugün hiç çiş yapmadı"])
+def test_the_urine_said_absent_is_the_less_urine_sign(text: str) -> None:
+    """MED-DIRECTOR inversions: to "… çok daha az çiş yapıyor mu?" no urine is the sign: a checked yes."""
+    found = lanes(term("pediatri", "child_dehydration"), text, LEX)[1]
+    assert "no" not in [v for v, _ in found], (text, found)
+
+
+def test_a_plain_no_to_the_less_urine_question_stays_a_no() -> None:
+    for text in ("hayır", "hayır çişi normal"):
+        assert [v for v, _ in lanes(term("pediatri", "child_dehydration"), text, LEX)[1]] == ["no"], text
