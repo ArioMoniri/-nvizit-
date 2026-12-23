@@ -1,8 +1,11 @@
 # All wording and every numeric value require clinical sign-off before the pilot (see README.md).
+# Pack revision 31 (clinical owner approval of 2026-12-22, decision 134, docs/review/signoff-r31.md, item N18;
+# clinician role): a told back pain ("belim ağrıyor") opens the signed ortopedi back-pain red flags, their wording,
+# trigger and rules unchanged (`back_pain`: bladder or bowel control, saddle numbness, leg weakness, leg numbness).
 dsl_version: 2
 kind: department
 pack_id: fiziksel_tip_rehabilitasyon
-version: "0.1.1"
+version: "0.1.2"
 department: {code: fiziksel_tip_rehabilitasyon, name_tr: "Fiziksel Tıp ve Rehabilitasyon"}
 includes: [common, common_genel, ddx_chest_pain, ddx_headache, ddx_abdominal_pain]
 budget:
@@ -21,3 +24,73 @@ triage_texts:
   GREEN: "Çok teşekkür ederiz, hepsi bu kadar. Lütfen sıranızı bekleyin, sizi çağıracağız."
   YELLOW: "Çok teşekkür ederiz, hepsi bu kadar. Lütfen sıranızı bekleyin, sizi çağıracağız."
   RED: "Lütfen hemen görevliye haber verin. Size hemen yardımcı olacağız."
+# Pack revision 31 (sign-off item N18, decision 134): the signed ortopedi module, items, trigger and rules.
+modules:
+  - {id: back_pain, title_tr: "Bel ağrısı"}
+items:
+  - id: bladder_bowel_change
+    kind: yes_no
+    tier: T0
+    red_flag: true
+    module: back_pain
+    section: warning_signs
+    label_tr: "Bel ağrısıyla idrar veya dışkı tutmada yeni sorun"
+    text_tr: "Bel ağrınızla birlikte idrarınızı ya da dışkınızı tutmakta yeni bir sorun başladı mı?"
+    text_simple_tr: "Bel ağrınızla birlikte çişinizi ya da büyük tuvaletinizi tutmakta yeni bir sorun başladı mı?"
+  - id: saddle_anaesthesia
+    kind: yes_no
+    tier: T0
+    red_flag: true
+    module: back_pain
+    section: warning_signs
+    label_tr: "Apış arasında uyuşma"
+    text_tr: "Apış aranızda ya da oturduğunuz bölgede yeni başlayan bir uyuşma var mı?"
+  - id: leg_weakness
+    kind: yes_no
+    tier: T1
+    module: back_pain
+    section: details
+    label_tr: "Bacakta güçsüzlük"
+    text_tr: "Bacaklarınızda güçsüzlük var mı?"
+  - id: leg_numbness
+    kind: yes_no
+    tier: T1
+    module: back_pain
+    section: details
+    label_tr: "Bacakta ya da ayakta uyuşma"
+    text_tr: "Bacaklarınızda ya da ayaklarınızda uyuşma var mı?"
+triggers:
+  # ortopedi `t_back_pain` (revision 11); this pack has no `pain_location`, so the pain site alone.
+  - id: t_back_pain
+    when: {item: pain_sites, contains: bel}
+    activate_modules: [back_pain]
+precedence:
+  - {before: bladder_bowel_change, after: leg_weakness}
+  - {before: bladder_bowel_change, after: severe_bleeding, unless_told: [severe_bleeding]}
+  - {before: saddle_anaesthesia, after: severe_bleeding, unless_told: [severe_bleeding]}
+clarify_templates:
+  - item_id: bladder_bowel_change
+    text_tr: "Bel ağrınız başladıktan sonra tuvaletinizi tutmakta zorlandığınız oldu mu?"
+red_rules:
+  - id: r_bladder_bowel_change
+    when: {item: bladder_bowel_change, eq: "yes"}
+    script_id: s_red_ftr
+  - id: r_saddle_anaesthesia
+    when: {item: saddle_anaesthesia, eq: "yes"}
+    script_id: s_red_ftr
+yellow_rules:
+  - id: y_leg_weakness
+    when:
+      any:
+        - {item: leg_weakness, eq: "yes"}
+        - {item: leg_numbness, eq: "yes"}
+  - id: y_red_flag_unknown
+    staff_note_tr: "Yanıtlanmadı: {yanitlar}"
+    when:
+      any:
+        - {item: bladder_bowel_change, eq: "unknown"}
+        - {item: saddle_anaesthesia, eq: "unknown"}
+# The signed RED script text (ortopedi `s_red_ortho`), so the same clip.
+red_scripts:
+  - id: s_red_ftr
+    text_tr: "Görevliye haber verildi. Birisi hemen yanınıza gelecek. Bu arada oturup dinlenin."

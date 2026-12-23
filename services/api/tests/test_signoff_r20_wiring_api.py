@@ -384,7 +384,8 @@ async def test_p1_a_relatives_session_is_asked_in_the_third_person(make_app, sta
         # inside the six, so this session was not asked it).
         # Pack revision 22 (sign-off item SC2): the signed fever question after a confusion RED; the
         # long-term illness falls out of the six (the draft's named cost). The fever question has no signed
-        # relative's wording, so it is asked in the patient's wording (proposed for the next revision).
+        # relative's wording, so it is asked in the patient's wording (proposed for the next revision). Pack
+        # revision 31 (decision 134, R9): it has the signed relative's line now (test_r31_flow).
         assert list(seen) == [
             "age_years",
             "sex",
@@ -394,7 +395,7 @@ async def test_p1_a_relatives_session_is_asked_in_the_third_person(make_app, sta
             "medicine_list",
             "red_core_anything_else",
         ], seen
-        assert seen["fever_present"] == "Ateşiniz var mı, ya da son günlerde ateşlendiniz mi?", seen
+        assert seen["fever_present"] == "Hastanın ateşi var mı, ya da son günlerde ateşlendi mi?", seen
         assert seen["red_core_anything_else"] == CLOSING_PROXY, seen
         assert state["screen"] == "red", state["screen"]
         body = await staff(client, sid, staff_headers)
