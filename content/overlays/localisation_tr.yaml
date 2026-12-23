@@ -1574,7 +1574,9 @@ regions:
 # never on someone's behalf); it is not part of the file's hash above. Until then the map shows the signed broader
 # names ("Sağ elin parmakları"). The finer parts record as the booth's regions (`parent`).
 body_map_words:
-  approved: false
+  approved: true
+  signoff: {role: clinician, at: "2026-12-22", decision: 142}
+  approved_sha256: 61dce1f6511d5c91af5395a0cd777d1e74f6997544c3f5b75e6979122fe2c7cd
   fine:
     el_parmak2: {parent: parmaklar, label: {tr: İşaret parmağı, ar: السبابة}}
     el_parmak3: {parent: parmaklar, label: {tr: Orta parmak, ar: الإصبع الوسطى}}

@@ -56,11 +56,22 @@ def test_the_block_leaves_the_signed_overlay_as_it_was(doc) -> None:
     assert active_localisation(doc) is doc
 
 
-def test_the_draft_words_are_not_shown_until_signed(doc) -> None:
-    assert doc.body_map_words.approved is False
-    assert active_body_map_words(doc) is None
-    assert body_map_fine(doc, ["parmaklar_sag"], "tr") == []
-    assert body_map_ui(doc, "tr") == {}
+def test_the_shipped_words_are_signed_under_decision_142_and_shown(doc) -> None:
+    """Owner decision 142 (2026-12-22, clinician role) signed these words; the block's own hash pins them."""
+    words = doc.body_map_words
+    assert words.approved is True and words.signoff is not None and words.signoff.decision == 142
+    assert active_body_map_words(doc) is not None
+    fine = body_map_fine(doc, ["parmaklar_sag"], "tr")
+    assert {"code": "el_parmak2_sag", "label": "İşaret parmağı"} in fine
+    assert body_map_ui(doc, "tr")["bm_your_right_hand"] == "Sağ eliniz"
+
+
+def test_unsigned_words_are_not_shown(doc) -> None:
+    unsigned = {"approved": False, "signoff": None, "approved_sha256": None}
+    draft = doc.model_copy(update={"body_map_words": doc.body_map_words.model_copy(update=unsigned)})
+    assert active_body_map_words(draft) is None
+    assert body_map_fine(draft, ["parmaklar_sag"], "tr") == []
+    assert body_map_ui(draft, "tr") == {}
 
 
 def test_once_signed_the_finer_names_come_for_the_offered_regions_only(doc) -> None:

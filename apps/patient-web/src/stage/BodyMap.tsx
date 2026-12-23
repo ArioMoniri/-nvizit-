@@ -162,7 +162,8 @@ export function BodyMap({
         tap: (code, hit) => live.current.add(code, hit),
         picker: (p) => live.current.setPicker(p && withMiddle(p, offer)),
         settled: () => {
-          setTargets(mv.targets());
+          const next = mv.targets();
+          setTargets((now) => (JSON.stringify(now) === JSON.stringify(next) ? now : next));
           live.current.placeSides();
         },
       },
@@ -180,7 +181,7 @@ export function BodyMap({
     ro?.observe(zone);
     // The tray morphs into place with a transform (no resize): the camera and the targets are fitted again once it rests.
     const settle = (e: Event) => {
-      if (e.target instanceof Element && (e.target === zone || e.target.contains(zone))) mv.relayout();
+      if (e.target instanceof Element && e.target !== zone && e.target.contains(zone)) mv.relayout();
     };
     document.addEventListener("transitionend", settle);
     document.addEventListener("animationend", settle);

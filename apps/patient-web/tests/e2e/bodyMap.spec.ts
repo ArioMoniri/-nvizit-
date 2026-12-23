@@ -13,6 +13,8 @@ import { expectNoAxeViolations } from "./helpers";
  */
 const DIR = process.env.LOC_SHOTS_DIR;
 test.use({ launchOptions: { args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"] } });
+// the drawing is built in the page (a few hundred ms on a kiosk); a loaded test machine can take far longer
+test.describe.configure({ timeout: 180_000 });
 
 type Area = NonNullable<NonNullable<ConstructorParameters<typeof FixtureApi>[0]>["localise"]>;
 async function open(browser: Browser, lang: Lang, area: Area, width = 820, height = 1180, extra: Record<string, unknown> = {}) {
@@ -23,7 +25,7 @@ async function open(browser: Browser, lang: Lang, area: Area, width = 820, heigh
   await page.addInitScript(() => window.sessionStorage.setItem("onvizit.consents", JSON.stringify(["health_data_processing", "ai_processing_cross_border"])));
   await page.goto("/");
   await expect(page.locator(".sg-dock .bm-map")).toBeVisible({ timeout: 60_000 });
-  await expect(page.locator(".sg-dock .bm-t").first()).toBeAttached({ timeout: 30_000 });
+  await expect(page.locator(".sg-dock .bm-t").first()).toBeAttached({ timeout: 90_000 });
   await page.waitForTimeout(1200); // the tray has morphed into place and the camera is fitted to it
   return { page, api };
 }
