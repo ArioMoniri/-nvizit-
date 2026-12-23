@@ -14,8 +14,10 @@ in nine waited on the model: the planner when the story ends (about 1.8 s) and t
 the on-prem profile with the real engine and signed packs, against a model stand-in that behaves like the pod's
 server (every model call 6 s, two at a time, a patient's call first, work made ahead on one slot at most; the
 note and the story are a draft and a judge each). Visits are driven as `onvizitctl latency-sim` drives the pod,
-with 3 s on every screen as a patient reads it. "Before" is this branch with `ONVIZIT_PREFETCH=off` and
-`ONVIZIT_NARRATIVE_EXTRACTION=wait` (PR #313's behaviour); "after" is the defaults.
+with 3 s on every screen as a patient reads it. "Before" is this branch with `ONVIZIT_PREFETCH=off` and the
+story waiting for the model (PR #313's behaviour); "after" was the defaults of the time, with the story read in
+the background. Owner decision 159 (2026-12-23) made the story wait again by default: the site-latency tables
+of 1.1 are measured that way.
 
 Two visits (dahiliye, kadın doğum), 67 steps each run, 3 s a screen and 12 s on the end check:
 
@@ -61,7 +63,7 @@ with no answer from the booth (`no_body`).
 
 | ask | done |
 |---|---|
-| a long story never fails | a turn the rules see no red flag in no longer waits at all (streamed); one they see a red flag in waits `ONVIZIT_NARRATIVE_WAIT_S` (8 s) at most, then the booth goes on with the rules' reading (the red flag asked first) and logs `narrative_wait_cut`; the model's reading lands later as the late read. The end of the questions waits the same at most. The booth always answers. |
+| a long story never fails | owner decision 159: every story turn waits for the model's reading, bounded by the extraction lane's deadline (`model.timeout_ms.extraction` + 3 s, 28 s by default); past it the booth goes on with the rules' reading and logs `narrative_wait_cut ... mode=wait`, and on the pod the model reads the turn again in the background; a red flag that late reading tells is the next question (pinned by the engine, even where its module is not open yet). The booth always answers. With the admin setting `model.story_reading` = `background` (not the default) a turn the rules see no red flag in does not wait at all, and one they see a red flag in waits `ONVIZIT_NARRATIVE_WAIT_S` (8 s) at most. |
 | the end summary in the background | `ONVIZIT_PREVISIT_TEXTS=background`: the request that ends the questions and the end check answers at once; the note and the story are made in the background (within `ONVIZIT_PREVISIT_TEXT_DEADLINE_S` of the end check, as before; no transaction is held open meanwhile) and the row is written when they are in; the closing question goes on meanwhile and the read-back answers `story_not_ready`, which the booth already shows as its preparing view with Viva, until they are in. |
 | cap the extraction fan-out | `ONVIZIT_EXTRACT_FANOUT_PARALLEL` (speech service, default 2): at most that many chunks of one reading are asked at once; the rest wait their turn in the lane, not in the model server's queue. |
 | prefetch the next 2 questions | while the patient answers, the next two questions in the engine's order are played as presented on a copy of the log and their lines made ready as the booth would speak them (a pre-rendered clip is a local file; a live line is then in the speech service's cache), besides the lane calls of the likely answers (2.1). |
@@ -72,20 +74,24 @@ here; both touch `reextract_story`, which this PR only lets skip a turn whose st
 
 The stand-in at the site's latencies (`ONVIZIT_LATENCY_PROFILE=site`: an extraction 22 s, the note and the
 story 20 s each, a draft and a judge of 10 s; the planner 6 s; two slots, one for background work), the same two
-visits, 3 s a screen, 12 s on the end check. "Before" is PR #313's behaviour (`ONVIZIT_PREFETCH=off`,
-`ONVIZIT_NARRATIVE_EXTRACTION=wait`, `ONVIZIT_PREVISIT_TEXTS=wait`):
+visits (dahiliye, kadın doğum), 3 s a screen, 12 s on the end check, run 2026-12-23 with the story waiting for
+the model in both (owner decision 159). "Before" is PR #313's behaviour (`ONVIZIT_PREFETCH=off`,
+`ONVIZIT_PREVISIT_TEXTS=wait`); "after" is the defaults:
 
-| all steps, seconds | p50 | p90 | p95 | p99 | max | over 1 s |
-|---|---|---|---|---|---|---|
-| before | 1.18 | 7.13 | 17.07 | 24.76 | 24.76 | 57% |
-| after | 0.78 | 2.54 | 8.55 | 30.05 | 30.05 | 31% |
+| all steps, seconds | p50 | p90 | p95 | p99 | max | over 1 s | audio p95 |
+|---|---|---|---|---|---|---|---|
+| before | 0.56 | 1.12 | 13.49 | 22.50 | 22.50 | 15% | 7.44 |
+| after | 0.55 | 1.51 | 6.55 | 22.50 | 22.50 | 15% | 2.69 |
 
 | step | before | after |
 |---|---|---|
-| a story turn | 22.7 / 24.8 s (extraction 22.0 / 23.9) | 0.85 / 0.46 s |
-| "that's all" | 7.5 / 6.8 s (planner 6.0) | 0.6 / 0.6 s |
-| the end check | 17.1 / 13.6 s (note and story cut at 12 s: the signed templates) | 2.3 / 2.6 s |
-| the read-back (after the closing question) | at once (the templates) | 13.0 / 30.1 s: the booth's preparing view while the model's texts are made; within the 12 s text deadline of the end check plus the closing question, and on this run up to 12.7 s of database waits from other test runs on the same server |
+| the story turn | 22.4 / 22.5 s (extraction 22.0) | 22.3 / 22.5 s (extraction 22.0): **unchanged by the owner's choice**, the booth waits for the model's reading of the story |
+| "that's all" | 6.9 / 6.5 s (planner 6.0) | 3.5 / 3.2 s (the planner asked ahead while the patient read, 2.3–2.9 s left of it) |
+| the end check | 14.1 / 13.5 s (note and story, cut at 12 s: the signed templates) | 1.2 / 1.5 s (the texts made in the background) |
+| the read-back | 0.9 / 1.0 s | 1.0 / 1.0 s |
+
+The p99 and max (22.5 s) are the story turn in both runs. Over 1 s stays 15% because the model-bound steps are
+few and the rest of this machine's in-process stack is 0.3–0.9 s a step (see the note on p50 above).
 
 This run shared its PostgreSQL and CPUs with other test runs: question steps of both runs show seconds of `db`
 time (up to 11 s in a step) that the pod does not have, which is what lifts p50–p95 and the last row. The
@@ -98,7 +104,7 @@ Ranked by expected gain on the booth's tail (p90–p99) over effort, safety firs
 | # | Technique | Gain here | Effort | Status |
 |---|---|---|---|---|
 | 1 | **Answer-conditioned prefetch** (speculative next step for the likely answers) | removes the planner wait at the end of the story and most of the note/story wait at the end check (the p95–p99 steps) | medium | **done** |
-| 2 | **Streamed / background extraction of the story** (the booth goes on with deterministic questions) | removes the 6–14 s story-turn wait for words the red-flag rules see nothing in | medium | **done** |
+| 2 | **Streamed / background extraction of the story** (the booth goes on with deterministic questions) | removes the 6–22 s story-turn wait for words the red-flag rules see nothing in | medium | done, **off by default** (owner decision 159; admin setting `model.story_reading`) |
 | 3 | **Stable prompt prefix + automatic prefix caching** on the model server | cuts prefill (time to first token) for every lane; largest for long catalogues | low (ours), a flag (theirs) | **done** (ours); hospital: confirm the flag |
 | 4 | **Priority for work made ahead** | a patient's own call never queues behind speculative work | low | **done** (pool class + cancel on disconnect) |
 | 5 | Small-model routing for the planner | a 1.5–3B model answers the planner in well under 1 s | high (a second model on their server, evals, sign-off) | recommended, not done |
@@ -134,8 +140,9 @@ exactly on a copy of the log. What this PR does (`services/api/src/onvizit_api/p
 Structured-output streaming lets a client act on partial JSON, and agent frameworks routinely move slow reads
 off the critical path. Here the simplest lossless form is enough: the booth already has a deterministic
 reading of every story turn (alert cues, complaint, onset, site, medicine and age fills) and a reviewed path
-for a model reading that comes later (sim review r6, R6-M1, the "late read" used while the GPU warms). With
-`ONVIZIT_NARRATIVE_EXTRACTION=streamed`, a turn the story's red-flag rules see nothing in is stored with the
+for a model reading that comes later (sim review r6, R6-M1, the "late read" used while the GPU warms). Owner
+decision 159 keeps this off by default (the story waits for the model, so a red flag only the model reads is
+asked before any other question); it is the pod's admin setting `model.story_reading` = `background`. With it, a turn the story's red-flag rules see nothing in is stored with the
 rules' reading at once and read by the model while the booth goes on; the model's facts are applied as the
 turn's late read when it answers (its own transaction, under the session's log lock), or by the request that
 ends the questions, so they are always in the end check (P2). If the story closed meanwhile, the planner then
@@ -193,17 +200,18 @@ output distribution; worth asking the hospital about once the prefix cache is co
 ### 2.8 What changes for the patient and staff (owner to know)
 
 * On the pod only (`deployment = onprem`); the cloud product is unchanged (no prefetch, no streaming, no header).
-* A red flag only the model can read in a story (no rule cue, e.g. "sol tarafım bir garip oldu") now joins the
-  session when the model's reading lands (6–22 s later), not before the first question. Red-flag questions are
-  first in the engine's order anyway, the told one is asked next once it lands, and the end check waits for the
-  reading (8 s at most). `ONVIZIT_NARRATIVE_EXTRACTION=wait` keeps the earlier behaviour.
+* Owner decision 159: the story turn still waits for the model's reading (about 22 s at the site), so a red flag
+  only the model can read in a story (no rule cue, e.g. "sol tarafım bir garip oldu") is caught before any
+  other question. Only when the reading passes the extraction deadline (28 s by default) does the booth go on
+  with the rules' reading; the model then reads the turn in the background and a red flag it finds is the next
+  question. `model.story_reading` = `background` (admin, not the default) trades this for a story turn under 1 s.
 * A correction made while the note and the story are being made in the background is written with the next
   pass, so the row may have fewer intermediate revisions; the final row holds every correction.
 
 ## 3. Recommendations for the on-site session
 
 1. Run `onvizitctl latency-sim --visits 3 --steps --json-out /root/latency.json` on the pod before and after
-   moving this kit (the "before" numbers: `ONVIZIT_PREFETCH=off ONVIZIT_NARRATIVE_EXTRACTION=wait`).
+   moving this kit (the "before" numbers: `ONVIZIT_PREFETCH=off ONVIZIT_PREVISIT_TEXTS=wait`).
 2. Ask the hospital to confirm automatic prefix caching on their vLLM (`vllm serve --help | grep prefix`).
 3. Keep `model.background_reserve` at its on-prem default (one of two slots stays interactive).
 4. The end check (the remaining p99): ask for a third slot, or route the judge (a yes/no per sentence) to a
