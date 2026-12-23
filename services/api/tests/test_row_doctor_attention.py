@@ -271,3 +271,30 @@ async def test_the_all_no_visit_has_no_attention_line(pod_factory) -> None:
     assert code == "done" and sid is not None, code
     row = await pod.row(one.person.tc)
     assert _d_lines(extras(row)) == [] and 'data-block="doctor_attention"' not in row["html"]
+
+
+def test_a_red_row_carries_a_told_in_red_line_with_the_signed_unconfirmed_mark() -> None:
+    """MED-DIRECTOR (2026-12-23): a RED visit stops before the told facts are confirmed, so a ``told_in_red``
+    line that holds only with a told value is in the red row as the staff view writes it, "(doğrulanmadı:
+    <signed labels>)". A non-red row never reads a told value."""
+    pack = REGISTRY.pack("ortopedi")
+    # Red by r_anticoag_head_strike; the head strike is the injury, the hip confirmed, the weight told.
+    values = {"on_blood_thinner": "yes", "fall_head_strike": "yes", "pain_location": "hip"}
+    told = {"cannot_bear_weight": "hic"}
+    assert previsit.red_sources(pack, values, WRITTEN_AT)
+    lines = {x["rule_id"]: x for x in previsit.row_staff_lines(pack, values, told, red=True)}
+    hip = lines["d_fall_hip_no_weight"]
+    label = pack.items["cannot_bear_weight"].label_tr
+    assert hip["text_tr"] == f"{HIP} (doğrulanmadı: {label})", hip
+    assert hip["text_tr"] in staff_lines_tr(pack, values, told, red=True)  # as the staff view
+    assert "cannot_bear_weight" in hip["item_ids"], hip
+    assert lines["d_anticoag_head_strike"]["text_tr"] == ANTICOAG
+    # Not red: a told value never completes a line.
+    plain = {"fall_head_strike": "yes", "pain_location": "hip"}
+    assert "d_fall_hip_no_weight" not in [
+        x.get("rule_id") for x in previsit.row_staff_lines(pack, plain, told)
+    ]
+    # A told "no" or "unknown" never adds a line, even in red.
+    for nope in ("no", "unknown"):
+        got = previsit.row_staff_lines(pack, values, {"cannot_bear_weight": nope}, red=True)
+        assert "d_fall_hip_no_weight" not in [x.get("rule_id") for x in got], got
