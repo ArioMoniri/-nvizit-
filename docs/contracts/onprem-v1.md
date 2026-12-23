@@ -1529,6 +1529,7 @@ and the database connection are needed before the table can be read.
 | `model.auth_header` | string | HTTP header name, 1–64 chars; carries `model.api_key` | `"Authorization"` | Settings › Model | live |
 | `voice.confirm_heard` | boolean | true or false | `true` | Settings › Voice | live |
 | `voice.answer_max_s` | integer | 5–120 seconds; a spoken answer ends after this long whatever is heard (the open story four times) | `20` | Settings › Voice | live |
+| `voice.barge_level` | number | 0.03–0.6 (microphone level, 0..1) | `0.12` | Settings › Voice | live |
 | `booth.idle_s` | integer | 30–1800, above `booth.idle_warn_s` | `120` | Settings › Limits | live |
 | `booth.idle_warn_s` | integer | 10–120, below `booth.idle_s` | `30` | Settings › Limits | live |
 | `booth.done_reset_s` | integer | 10–600 | `45` | Settings › Limits | live |
@@ -1626,6 +1627,11 @@ What we heard (RB-67, `voice.confirm_heard`, on at install; its words are signed
 (`POST /answers/{item_id}/interpret` `text`, then the answer's `text`) is exactly the field's content, which is
 what the text-only model reads. Unchanged, it goes as a spoken reply with its words (`stt_words`); corrected,
 as a mixed reply without them (the words no longer describe it). The chat view always works this way: dictation lands in the field, the patient sends.
+
+Barge-in (#443, owner decision 210, with `voice.barge_in` on): Viva's voice, a stored clip or a live line,
+stops within 300 ms when the patient starts speaking (the booth's voice activity detector says speech and the
+microphone's level clears `voice.barge_level`, default 0.12), touches or types in the answer dock, or skips.
+Her speaking pose stops with the sound. The answer options are on screen with the question's first frame.
 
 Previous-visit context questions (owner decisions 73 and 74, section 13): `context.questions_mode` says which
 kinds are asked (`off` none, `medicines_only` the "still used?" questions, `all` also earlier health problems
@@ -1855,6 +1861,7 @@ Defaults as one document (what `GET /admin/v1/settings` returns under `values` o
   "model.auth_header": "Authorization",
   "voice.confirm_heard": true,
   "voice.answer_max_s": 20,
+  "voice.barge_level": 0.12,
   "booth.idle_s": 120,
   "booth.idle_warn_s": 30,
   "booth.done_reset_s": 45,

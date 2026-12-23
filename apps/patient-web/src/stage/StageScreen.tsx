@@ -51,7 +51,7 @@ import { iconSrc } from "./optionIcons";
 import { HOST_CLIPS, MANIFEST, colleagueFrame, frame, initialMascot, mascotReducer, type ClipInfo, type Frame, type MascotSettings } from "./mascot";
 import { markQuiet, markRecorded, markStageIntro, stageIntroSeen, toldQuiet } from "./session";
 import { tcIntroSaid } from "./useTcIntro";
-import { BARGE_LEVEL, currentStep, heardVoice, initialTurn, isAsideEcho, phaseOf, shownStep, turnReducer, voiceOf, type Line, type Step, type TurnSettings, type Voice } from "./turn";
+import { BARGE_LEVEL, currentStep, heardVoice, initialTurn, isAsideEcho, overHer, phaseOf, shownStep, turnReducer, voiceOf, type Line, type Step, type TurnSettings, type Voice } from "./turn";
 import { distanceHint, hearingLine, type HearingKey, type HearingVerdict } from "./hearing";
 import { countHearing } from "./hearingCount";
 import { distanceOf, qualityOf } from "@/lib/vad";
@@ -146,6 +146,7 @@ export default function StageScreen({
       handoverLine: presentation.colleague.handover_line,
       returnLine: presentation.colleague.return_line,
       bargeIn: presentation.voice.barge_in,
+      bargeLevel: presentation.voice.barge_level,
       handoverVideo: videoFor(presentation.colleague.handover_line.trim()),
       returnVideo: videoFor(presentation.colleague.return_line.trim()),
     }),
@@ -367,6 +368,24 @@ export default function StageScreen({
   useEffect(() => {
     if (micLive) send({ type: "level", level: stt.level, speech: vadSpeech, at: performance.now(), settings });
   }, [stt.level, vadSpeech, micLive, settings]);
+  // #443 (owner decision 210): the patient starts speaking over any voice of hers that is sounding (a line of the
+  // turn, a "Tekrar dinle", her hearing aside): it stops in this pass, not a render later. The turn's own barge-in
+  // (above) drops the rest of the script and her speaking pose goes with the sound.
+  const patientOver = micLive && settings.bargeIn && (asideVoiced ? vadSpeech : overHer(stt.level, stt.voice.speech, settings));
+  const sayingSomething = speech.sounding !== null || speech.speaking !== null;
+  useEffect(() => {
+    if (patientOver && sayingSomething) hush();
+  }, [patientOver, sayingSomething, hush]);
+  /**
+   * #443: the patient touches or types in the answer dock (an option, a tick, a key, the field, "Geç"): her voice
+   * stops at once, before the control even answers. With `voice.barge_in` off she finishes her line; an answer
+   * itself still silences her (`tapAnswer`).
+   */
+  const patientActs = () => {
+    if (!settings.bargeIn) return;
+    hush();
+    send({ type: "tap", settings });
+  };
   // When her aside last stopped sounding: its words may still come back from the speech service a little later.
   const asideEnd = useRef<{ id: number; at: number } | null>(null);
   const asideOn = useRef<number | null>(null);
@@ -1671,7 +1690,7 @@ export default function StageScreen({
             </Glass>
           </div>
 
-          <div ref={dockRef}>
+          <div ref={dockRef} onPointerDownCapture={patientActs} onKeyDownCapture={patientActs}>
             <Glass
               fit
               lens={lens}
@@ -1686,7 +1705,7 @@ export default function StageScreen({
             </Glass>
           </div>
           {dock.alt && !osk ? (
-            <button type="button" className="sg-alt" onClick={dock.alt.onClick}>
+            <button type="button" className="sg-alt" onPointerDownCapture={patientActs} onClick={dock.alt.onClick}>
               {dock.alt.label}
             </button>
           ) : null}

@@ -1144,6 +1144,12 @@
       "maximum": 120,
       "default": 20
     },
+    "voice.barge_level": {
+      "type": "number",
+      "minimum": 0.03,
+      "maximum": 0.6,
+      "default": 0.12
+    },
     "booth.idle_s": {
       "type": "integer",
       "minimum": 30,

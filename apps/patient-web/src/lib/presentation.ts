@@ -23,6 +23,8 @@ const Voice = z.object({
   confirm_heard: z.boolean().catch(true).default(true),
   /** The longest a spoken answer stays open (seconds; the open story four times as long), whatever is heard. */
   answer_max_s: z.number().int().min(5).max(120).catch(20).default(20),
+  /** #443, owner decision 210: the microphone level (0..1) at which the patient's detected speech stops her voice. */
+  barge_level: z.number().min(0.03).max(0.6).catch(0.12).default(0.12),
 });
 /** Owner decisions 103, 104: the off-screen character's name for the caption ("Vela soruyor"). */
 const Vela = z.object({ name: z.string().min(1).catch("Vela").default("Vela") });
