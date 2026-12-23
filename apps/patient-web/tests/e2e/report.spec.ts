@@ -229,44 +229,66 @@ test("Sorun bildir: Gönder waits for a reason, readable; a failed send says so 
   await expect.poll(() => api.posts("/line-reports").length).toBe(1);
 });
 
-test("Sorun bildir at 360×640 with A+: nothing cut short, the buttons in view, axe clean", async ({ browser }) => {
-  test.setTimeout(120_000);
-  const ctx = await context(browser, { width: 360, height: 640 });
-  const page = await ctx.newPage();
-  const api = new FixtureApi({ resumeAt: "question_1", presentation: {} });
-  await install(page, api, true);
-  await shot(page, "report-360-entry");
-  await expect(entry(page)).toBeVisible();
-  const e = (await entry(page).boundingBox())!;
-  expect(e.x + e.width).toBeLessThanOrEqual(360);
-  await entry(page).click();
-  const d = sheet(page);
-  await expect(d).toHaveAttribute("data-text", "large");
-  await shot(page, "report-360-aplus-sheet");
-  // The sheet fits the screen; its two buttons are in view, equal in width.
-  const box = (await d.boundingBox())!;
-  expect(box.width).toBeLessThanOrEqual(360);
-  expect(box.y).toBeGreaterThanOrEqual(0);
-  const [cancel, send] = [(await d.locator(".rp-btn--secondary").boundingBox())!, (await d.locator(".rp-btn--primary").boundingBox())!];
-  expect(Math.abs(cancel.width - send.width)).toBeLessThanOrEqual(1);
-  expect(send.y + send.height).toBeLessThanOrEqual(640);
-  expect(send.height).toBeGreaterThanOrEqual(48);
-  // No reason is cut short or overflows.
-  const cut = await d.locator(".rp-reason").evaluateAll((els) =>
-    els.filter((el) => el.scrollWidth > el.clientWidth + 1 || [...el.querySelectorAll<HTMLElement>(".rp-reason__text")].some((t) => t.scrollWidth > t.clientWidth + 1)).map((el) => el.textContent),
-  );
-  expect(cut).toEqual([]);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
-  await expectNoAxeViolations(page, "report sheet 360 A+");
-  await d.locator("[data-reason='misheard']").click();
-  await d.locator(".rp-note").fill("Yanıtım hayırdı, evet yazıldı.");
-  await d.locator(".rp-reason").last().scrollIntoViewIfNeeded();
-  await shot(page, "report-360-aplus-chosen");
-  await d.locator(".rp-btn--primary").click();
-  await expect(d.locator(".rp-done")).toBeVisible();
-  await shot(page, "report-360-aplus-sent");
-  await ctx.close();
-});
+for (const [size, large] of [
+  [{ width: 360, height: 640 }, false],
+  [{ width: 360, height: 640 }, true],
+  [{ width: 768, height: 1024 }, true],
+] as const) {
+  const name = `${size.width}×${size.height}${large ? " with A+" : ""}`;
+  test(`Sorun bildir at ${name}: only the body scrolls, the buttons stay on screen, nothing cut short, axe clean`, async ({ browser }) => {
+    test.setTimeout(120_000);
+    const ctx = await context(browser, size);
+    const page = await ctx.newPage();
+    const api = new FixtureApi({ resumeAt: "question_1", presentation: {} });
+    await install(page, api, large);
+    const tag = `report-${size.width}${large ? "-aplus" : ""}`;
+    if (size.width === 360) await shot(page, `${tag}-entry`);
+    await expect(entry(page)).toBeVisible();
+    const e = (await entry(page).boundingBox())!;
+    expect(e.x + e.width).toBeLessThanOrEqual(size.width);
+    await entry(page).click();
+    const d = sheet(page);
+    if (large) await expect(d).toHaveAttribute("data-text", "large");
+    // Measure the sheet where it rests: its 220 ms slide-in (translateY) must have finished first.
+    await d.evaluate((el) => Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished)));
+    await shot(page, `${tag}-sheet`);
+    // The sheet fits the screen: its title at the top, its two buttons in view, equal in width.
+    const box = (await d.boundingBox())!;
+    expect(box.width).toBeLessThanOrEqual(size.width);
+    expect(box.y).toBeGreaterThanOrEqual(0);
+    expect(box.y + box.height).toBeLessThanOrEqual(size.height + 0.5);
+    const [cancel, send] = [(await d.locator(".rp-btn--secondary").boundingBox())!, (await d.locator(".rp-btn--primary").boundingBox())!];
+    expect(Math.abs(cancel.width - send.width)).toBeLessThanOrEqual(1);
+    expect(send.y + send.height).toBeLessThanOrEqual(size.height);
+    expect(send.height).toBeGreaterThanOrEqual(48);
+    expect((await d.locator(".rp-title").boundingBox())!.y).toBeGreaterThanOrEqual(0);
+    // Only the body scrolls: the sheet itself never does, and the last reason can be scrolled to while the
+    // buttons stay where they are.
+    expect(await d.evaluate((el) => el.scrollTop)).toBe(0);
+    await d.locator(".rp-reason").last().scrollIntoViewIfNeeded();
+    expect(await d.evaluate((el) => el.scrollTop)).toBe(0);
+    const last = (await d.locator(".rp-reason").last().boundingBox())!;
+    expect(last.y + last.height).toBeLessThanOrEqual((await d.locator(".rp-foot").boundingBox())!.y + 1);
+    expect((await d.locator(".rp-btn--primary").boundingBox())!.y).toBeCloseTo(send.y, 0);
+    // No reason is cut short or overflows.
+    const cut = await d.locator(".rp-reason").evaluateAll((els) =>
+      els.filter((el) => el.scrollWidth > el.clientWidth + 1 || [...el.querySelectorAll<HTMLElement>(".rp-reason__text")].some((t) => t.scrollWidth > t.clientWidth + 1)).map((el) => el.textContent),
+    );
+    expect(cut).toEqual([]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(size.width);
+    await expectNoAxeViolations(page, `report sheet ${name}`);
+    await d.locator("[data-reason='misheard']").click();
+    await d.locator(".rp-note").fill("Yanıtım hayırdı, evet yazıldı.");
+    // Typing in the note keeps the buttons on screen too.
+    const after = (await d.locator(".rp-btn--primary").boundingBox())!;
+    expect(after.y + after.height).toBeLessThanOrEqual(size.height);
+    await shot(page, `${tag}-chosen`);
+    await d.locator(".rp-btn--primary").click();
+    await expect(d.locator(".rp-done")).toBeVisible();
+    await shot(page, `${tag}-sent`);
+    await ctx.close();
+  });
+}
 
 test("Sorun bildir review shots: the kiosk and the portrait screen, tr / ar / ru", async ({ browser }) => {
   test.skip(!SHOTS, "review screenshots only with REPORT_SHOTS_DIR");
