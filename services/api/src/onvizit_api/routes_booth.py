@@ -14,6 +14,7 @@ from onvizit_api import (
     consent,
     hearing_events,
     languages,
+    metrics,
     patient_records,
     research,
     research_readalong,
@@ -80,6 +81,7 @@ from onvizit_api.schemas import (
     SpeechClip,
     StaffSummary,
     StartSession,
+    Strict,
     SummaryEditBody,
     TimingsBody,
     WarmResult,
@@ -362,6 +364,8 @@ async def post_hearing(session_id: uuid.UUID, body: HearingBody, request: Reques
     await booth_guard(request, session_id)
     async with tx(request) as db:
         await hearing_events.record(db, body.kind, kiosk_id(request))
+    # Voice P0 (kit 3f.1): the kind also counts in the api's metrics (``onvizit_api_hearing_prompts_total``).
+    metrics.HEARING_PROMPTS.labels(kind=body.kind).inc()
     return {"counted": True}
 
 
