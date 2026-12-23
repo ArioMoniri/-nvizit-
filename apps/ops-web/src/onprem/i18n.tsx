@@ -3,7 +3,7 @@
  * Texts of the on-prem admin panel pages, in Turkish (default) and English. The language is the
  * administrator's own choice, kept in this browser; it is not an account setting.
  */
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useState, type ReactNode } from "react";
 import type { AdminApiError } from "@/lib/adminApi";
 import { SETTING_TEXT_EN, SETTING_TEXT_TR } from "./settingTexts";
 
@@ -1230,7 +1230,9 @@ export function I18nProvider({ children, initial }: { children: ReactNode; initi
   // The provider is mounted in the browser only, after the sign-in mode is known, so reading the
   // stored choice here cannot disagree with a server-rendered page.
   const [lang, setLangState] = useState<Lang>(() => initial ?? storedLang());
-  useEffect(() => {
+  // Before the first paint: an English label under lang="tr" would be upper-cased the Turkish way
+  // ("Administration" → "ADMİNİSTRATİON").
+  useLayoutEffect(() => {
     document.documentElement.lang = lang;
   }, [lang]);
   const setLang = useCallback((next: Lang) => {

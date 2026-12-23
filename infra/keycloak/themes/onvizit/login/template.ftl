@@ -45,7 +45,7 @@
             <meta name="${meta?split('==')[0]}" content="${meta?split('==')[1]}"/>
         </#list>
     </#if>
-    <#-- Önvizit: product title and an inline-SVG favicon (no external images). -->
+    <#-- Önvizit: product title and the orb favicon (owner decision 156; no external images). -->
     <title><#if onvKnownRealm>${msg("onvizit.title." + onvRealm)} · </#if>Önvizit</title>
     <link rel="icon" href="${url.resourcesPath}/img/favicon.svg" type="image/svg+xml" />
     <#if properties.stylesCommon?has_content>
@@ -144,10 +144,12 @@
 <div class="${properties.kcLogin!}">
   <div class="${properties.kcLoginContainer!}">
     <main class="${properties.kcLoginMain!}">
-      <#-- Önvizit: brand mark inside the glass card. -->
+      <#-- Önvizit: the logo inside the glass card (owner decision 156: the orb is the body of the Ö). -->
       <header id="kc-header" class="onv-brand">
-        <span class="onv-brand__orb" aria-hidden="true"></span>
-        <span class="onv-brand__word">Önvizit</span>
+        <span class="onv-brand__mark" role="img" aria-label="Önvizit">
+          <img class="onv-brand__o" src="${url.resourcesPath}/img/onvizit-o.svg" alt="" width="17" height="22" />
+          <span class="onv-brand__word" aria-hidden="true">nvizit</span>
+        </span>
       </header>
       <div class="${properties.kcLoginMainHeader!}">
         <h1 class="${properties.kcLoginMainTitle!}" id="kc-page-title"><#if onvFirstStep && onvKnownRealm>${msg("onvizit.title." + onvRealm)}<#else><#nested "header"></#if></h1>
