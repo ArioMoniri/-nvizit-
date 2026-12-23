@@ -62,6 +62,10 @@ SPLIT = {
     ),
 }
 D6 = ("siblings_sisters", "siblings_brothers", "children_any")
+#: Revision 38's pediatri hash (decision 201), before revision 40 (owner decision 212) changed the pack.
+R38_PEDIATRI = "3fbfb38388ffed2ff95520009bc549479a55ca571232189958197b824650d7aa"
+#: Revision 38's kadin_dogum hash, before the hospital line combined it with revisions 34 and 35.
+R38_KADIN_DOGUM = "c8ecf97f78dccff85b388ce5c6e61e35d05ced2807002e06a9d19f25ef394bc6"
 #: Decision 201: revision 31's after-belly-ache green-vomit question is retired into revision 33's
 #: always-asked one.
 RETIRED_ITEMS = {("pediatri", "child_bilious_vomit"): "child_green_vomit"}
@@ -406,6 +410,10 @@ def test_revision_38_is_recorded_as_signed(repo: PackRegistry) -> None:
     at = rows.index(("noroloji", R37_NOROLOJI)) + 1
     r38 = dict(rows[at : at + 26])
     assert sorted(r38) == sorted(hashes)
+    # Revision 38's own hashes: the current ones, except the packs a later step changed (revision 40's
+    # pediatri, and kadin_dogum combined at integration on the hospital line).
+    later = {"pediatri": R38_PEDIATRI, "kadin_dogum": R38_KADIN_DOGUM}
+    assert {code: r38[code] for code in hashes} == {**hashes, **later}
     assert dict(rows) == {**dict(rows), **hashes}  # every current hash is its department's last row
     for name in VERSIONS:
         raw = (REPO_PACKS / f"{name}.yaml").read_text(encoding="utf-8")
