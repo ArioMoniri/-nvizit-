@@ -261,3 +261,25 @@ def test_a_plain_denial_is_no_lost_function(dept: str, item_id: str, text: str) 
 def test_nothing_at_all_is_still_the_loss(dept: str, item_id: str, text: str) -> None:
     """ "hiçbir şey" (nothing at all) is the loss itself, unlike "bir şey" (something else)."""
     assert lanes(term(dept, item_id), text) == YES
+
+
+#: MED-DIRECTOR ruling (#463): with the body part or function as the object, a checked yes (pinned
+#: above); a bare "hissetmiyorum" / "görmüyorum" gives no reading, never yes and never no; and a plain
+#: denial is never a yes ("hayır görmemde sorun yok").
+@pytest.mark.parametrize(
+    ("dept", "item_id", "text"),
+    _cases(
+        {
+            "sudden_one_side_weakness": ["hissetmiyorum"],
+            "saddle_anaesthesia": ["hissetmiyorum"],
+            "sudden_vision_loss": ["görmüyorum"],
+        }
+    ),
+)
+def test_a_bare_feel_or_see_verb_gives_no_reading(dept: str, item_id: str, text: str) -> None:
+    assert lanes(term(dept, item_id), text)[1] == ()
+
+
+@pytest.mark.parametrize("dept", _depts("sudden_vision_loss"))
+def test_no_trouble_seeing_is_no_yes(dept: str) -> None:
+    assert "yes" not in [v for v, _ in lanes(term(dept, "sudden_vision_loss"), "hayır görmemde sorun yok")[1]]
