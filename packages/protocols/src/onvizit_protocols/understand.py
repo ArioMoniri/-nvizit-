@@ -8583,11 +8583,26 @@ def _in_answer_slot(clause: Sequence[str]) -> bool:
     return bare[0] in _SLOT_PARTICLES or bare[0] in _EXPLICIT_NO
 
 
+_TR_VOWELS = frozenset("aeiou")
+
+
+def _vowel_dropped_label_word(w: str, item: ItemTerms) -> bool:
+    """A label noun whose last vowel drops before an ending ("ağız" → "ağzı", "karın" → "karnı", "burun" →
+    "burnu", "göğüs" → "göğsü"): still the item's word."""
+    for label in item.labels:
+        for t in tokens(label):
+            if len(t) < 4 or not t.isascii() or t[-1] in _TR_VOWELS or t[-2] not in _TR_VOWELS:
+                continue
+            if len(w) > len(t) - 1 and w.startswith(t[:-2] + t[-1]):
+                return True
+    return False
+
+
 def _item_word(w: str, item: ItemTerms) -> bool:
     """A word of the item itself: its label or term, a stem of one of its cues (the decision table's, the
     reader's red-flag and yes cues, its deny cues) or a distress word. Never another symptom's word: to the
     urine question "gözyaşı gelmiyor" names nothing of the item."""
-    if _own_item_word(w, item) or w.startswith(_DISTRESS_STEMS):
+    if _own_item_word(w, item) or w.startswith(_DISTRESS_STEMS) or _vowel_dropped_label_word(w, item):
         return True
     stems = [st for cue, _ in _flag_cues(item) for st in cue]
     stems += [st for cue in YES_CUES.get(item.item_id, ()) for st in cue]
