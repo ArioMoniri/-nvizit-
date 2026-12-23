@@ -83,6 +83,8 @@ LATER_VERSIONS = {"noroloji": "0.1.11", **r38_draft.VERSIONS}
 CURRENT_VERSIONS = {**PACK_VERSIONS, **LATER_VERSIONS}
 #: Revision 33's noroloji hash, kept in the signed table after revision 36 replaced it.
 R33_NOROLOJI = "bba081b7ccf792e4555e16b4d84d594422e6a80b4eed27a434b707ebd391ae1d"
+#: Revision 37's noroloji hash (decision 169), the last signed row.
+R37_NOROLOJI = "511d7f8896baf2dc0b09b77d66d9e0e1114c2cf8d5eb093bc4a522b79d96b0e9"
 #: The decision tables revision 33 changed (alert rows and the new items' likelihoods), signed again.
 TABLE_VERSIONS = {
     "dermatoloji": "0.1.4",
@@ -243,9 +245,13 @@ def test_revision_33_is_signed_under_decision_160(repo: PackRegistry) -> None:
     rows = re.findall(r"^\| `([a-z_]+)` \| `([0-9a-f]{64})` \|$", table, re.M)
     # The 26 rows of revision 33, one per department in order; revisions 36 and 37 (decisions 167 and 169)
     # each added a noroloji row after them and kept revision 33's.
-    r33 = sorted({**hashes, "noroloji": R33_NOROLOJI}.items())
-    assert rows[-28:-2] == r33 and rows[-1] == ("noroloji", hashes["noroloji"])
-    assert text.split("## Pending re-signoff", 1)[1].split("## Revisions", 1)[0].strip().startswith("None.")
+    # The draft revision 38 changed every department again (pending, test_signoff_r38), so the rows are
+    # revision 33's own: one per department, in order, with its noroloji row.
+    r33 = rows[-28:-2]
+    assert [code for code, _ in r33] == sorted(hashes) and ("noroloji", R33_NOROLOJI) in r33
+    assert rows[-1] == ("noroloji", R37_NOROLOJI)
+    pending = text.split("## Pending re-signoff", 1)[1].split("## Revisions", 1)[0].strip()
+    assert pending.startswith("**Revision 38 (DRAFT), pending the owner's sign-off.**")
     status_par = text.split("## Status", 1)[1].split("## Signed pack hashes", 1)[0]
     assert any(f"**Signed (revision {n}).**" in status_par for n in (33, 36, 37))  # 36: decision 167; 37: 169
     para = next(p for p in status_par.split("\n\n") if p.startswith("Revision 33 "))

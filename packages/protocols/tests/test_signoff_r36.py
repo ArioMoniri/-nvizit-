@@ -12,7 +12,7 @@ import r38_draft
 import yaml
 from conftest import REPO_PACKS
 from eventlog import Log
-from test_signoff_r33 import R33_NOROLOJI
+from test_signoff_r33 import R33_NOROLOJI, R37_NOROLOJI
 
 from onvizit_protocols import PackRegistry, SessionEngine
 from onvizit_protocols.frontier import FrontierInput, compute_frontier
@@ -47,8 +47,6 @@ def _active(repo: PackRegistry, sites: list[str]) -> set[str]:
 
 #: Revision 36's noroloji hash, kept in the signed table after revision 37 replaced it.
 R36_NOROLOJI = "037c05c89a102a530957f036afccad20c53c5872d5e3dfe0146c79e29cdf4ae4"
-#: Revision 37's noroloji hash (decision 169), the last signed noroloji row.
-R37_NOROLOJI = "511d7f8896baf2dc0b09b77d66d9e0e1114c2cf8d5eb093bc4a522b79d96b0e9"
 
 
 def test_only_the_trigger_changed() -> None:
@@ -125,9 +123,11 @@ def test_signoff_records_revision_36(repo: PackRegistry) -> None:
     # Signed, or the draft revision 38 awaiting sign-off (test_signoff_r38).
     assert set(wording_status(hashes, read_signoff_record(SIGNOFF)).values()) <= {"signed", "pending"}
     assert all(r38_draft.signed_or_pending(d, h, set(rows)) for d, h in hashes.items())
-    # Only noroloji's hash changed: every other department's last row is revision 33's.
+    # Only noroloji's hash changed: every other department's last row is revision 33's (or its current hash
+    # is the draft revision 38's pending one, test_signoff_r38).
     last = dict(rows)
-    assert all(last[code] == digest for code, digest in hashes.items())
+    pending = r38_draft.pending_hashes()
+    assert all(last[code] == digest or (code, digest) in pending for code, digest in hashes.items())
 
 
 @pytest.mark.parametrize("lang", ["en", "ar", "ru"])
