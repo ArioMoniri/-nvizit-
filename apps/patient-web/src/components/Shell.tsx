@@ -81,7 +81,7 @@ export function TextSizeToggle() {
         <span className="pw-textsize__glyph" aria-hidden="true">
           A+
         </span>
-        {t.textSize.label}
+        <span className="pw-textsize__label">{t.textSize.label}</span>
       </button>
     </div>
   );
