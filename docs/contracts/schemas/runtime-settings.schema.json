@@ -813,6 +813,13 @@
       ],
       "default": "non_red"
     },
+    "triage.told_then_denied": {
+      "enum": [
+        "non_red",
+        "red"
+      ],
+      "default": "non_red"
+    },
     "child.mode_enabled": {
       "type": "boolean",
       "default": false

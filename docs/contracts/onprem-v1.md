@@ -64,7 +64,11 @@ Each JSON example below is checked against a JSON Schema in `docs/contracts/sche
 | `0020_conversation_traces` | `conversation_trace`, `conversation_trace_event` (append-only): anonymised conversation traces for the admin panel, no link to the visit (section 16) | RB-50 |
 | `0021_line_reports` | `line_report`: problems reported with a line at the booth (the line and the trace id only, a de-identified note, the admin's handled mark); `conversation_trace_event` gains the kind `timing` (section 16.1) | RB-57 |
 | `0027_clinical_severity` | `previsit_record.clinical_severity` and `session_projection.clinical_severity` (`red` / `non_red`, default `non_red`, latched with `red`; existing red rows take `red`) | owner, site retest 2026-12-22 |
+| `0027a_backfill_severity` | data only: the pod's sessions projected before `0027` get `clinical_severity` from their old level (RED → `red`, else `non_red`) and an empty `triage_level` (owner decision 145) | owner decision 145 |
 | `0022_partial_saves` | `previsit_record` gains `completion` and `stopped_at`, `previsit_revision` gains `completion` (sections 3.1, 3.2, 10.6); `research_reading` and `research_word_timing`: how far a research record's story was read aloud and the word times of each take, by the research id alone (section 4.3) | RB-63, RB-64 |
+
+TODO (owner decision 145): drop `session_projection.triage_level` in a later migration once no reader is left; the
+pod writes it empty since `0027`.
 
 All are additive: no existing table changes except the new defaulted column `previsit_record.is_test` and the
 new nullable columns `previsit_record.completion`, `previsit_record.stopped_at` and `previsit_revision.completion`
@@ -1313,6 +1317,7 @@ and the database connection are needed before the table can be read.
 | `media.video.quality` | enum | one of `720` (the booth's copy only), `1080`, `original` (the provider's download) | `"original"` | Settings › Voice and video | live |
 | `followup.blocked_items` | list | ≤ 2000 entries of `<department>/<item id>`; a listed question gets no live follow-up | `[]` | Settings › Questions and media | live |
 | `triage.unknown_red_flag` | enum | one of `non_red`, `red` | `"non_red"` | Settings › Features | live |
+| `triage.told_then_denied` | enum | one of `non_red`, `red` | `"non_red"` | Settings › Features | live |
 | `child.mode_enabled` | boolean | true or false | `false` | Settings › Children | live |
 | `child.min_age` | integer | 3–12, not above `child.playful_max_age` | `6` | Settings › Children | live |
 | `child.playful_max_age` | integer | 6–17, not below `child.min_age` | `12` | Settings › Children | live |
@@ -1570,6 +1575,7 @@ Defaults as one document (what `GET /admin/v1/settings` returns under `values` o
   "media.video.quality": "original",
   "followup.blocked_items": [],
   "triage.unknown_red_flag": "non_red",
+  "triage.told_then_denied": "non_red",
   "child.mode_enabled": false,
   "child.min_age": 6,
   "child.playful_max_age": 12,
@@ -1821,7 +1827,7 @@ Keys under `_onvizit` are ours; a form filler ignores them.
 
 | Key | Meaning |
 | --- | --- |
-| `red` | `value` mirrors the `red` column. `sources` lists why: `rule` with the signed rule id and, in `label_tr`, the labels of the answers that satisfied it, `model_unconfirmed` when a red-flag question the model flagged was still unanswered at the end, or `unknown_red_flag` (a signed "Yanıtlanmadı" rule, with its id) when a red flag was left unknown and `triage.unknown_red_flag` is `red`. The model never sets or clears red by itself. No level exists anywhere: the severity is `clinical_severity`, red or non-red. A content whose `value` disagrees with the column is refused at the write. |
+| `red` | `value` mirrors the `red` column. `sources` lists why: `rule` with the signed rule id, the first item that satisfied it (`item_id`), the signed labels of every such item (`label`, also `label_tr`) and the answer each gave in the pack's words (`answer`, e.g. "Evet"), `model_unconfirmed` when a red-flag question the model flagged was still unanswered at the end, `unknown_red_flag` (a signed "Yanıtlanmadı" rule, with its id) when a red flag was left unknown and `triage.unknown_red_flag` is `red`, or `told_denied` (with `item_id`) when a told red flag was denied and `triage.told_then_denied` is `red`. The model never sets or clears red by itself. No level exists anywhere: the severity is `clinical_severity`, red or non-red. A content whose `value` disagrees with the column is refused at the write. |
 | `clinicalSeverity` | `red` or `non_red`, as the column `clinical_severity`: `red` exactly when `red.value` is true. A content where they differ is refused at the write. |
 | `icd_suggestions` | Section 11. |
 | `unfilled_required` | Field ids the form requires on approval that the booth left empty. |
@@ -1831,7 +1837,8 @@ Keys under `_onvizit` are ours; a form filler ignores them.
 | `patient_questions` | Owner decision 106, first in the block and in the page (after the red banner): "Hastanın doktora soruları": each side question the patient asked during the interview (`source: side`) and the answer to the closing question "Doktorunuza sormak istediğiniz bir soru var mı? Varsa söyleyin, not alayım." (`source: closing`), the patient's own words with the time. Absent when there are none. Never an answer, never red. In a session not in Turkish (owner decision 118) each entry also has `machine_translated`: `true` with `text_tr`, the Turkish translation the model lane wrote for the doctor (`/internal/translate`, a translation only, checked by `onvizit_protocols.translation.check`: not empty, at most 200 characters or twice the question's length, no markup or address, no added sentences, no identifier), `text` staying the patient's words; `false` without `text_tr` when there is none (no AI consent, the lane off, down, refused or later than 2.5 s; the write never waits longer and never fails for it). A translation is asked once per question and session and kept. A Turkish session's entries carry neither key. A translation without its mark, or the mark without one, is refused at the write (`bad_patient_questions`). |
 | `side_replies` | Present only when the patient asked a side question ("bu ciddi mi?") or went off topic: the question asked at, the patient's words, the booth's reply (the signed line, or the pod's checked variation of it, which never answers the substance and guides to the doctor), its source and the guard version. Never an answer, never red. |
 | `unanswered` | Questions that were open to the patient and have no answer, each with its Turkish label and `skipped` or `not_asked`, so the doctor can tell "not asked" from "nothing to report". A red flag (or an item a signed YELLOW rule reads as unknown, such as `y_red_flag_unknown`) answered "Bilmiyorum" is listed too, with `unknown`: a red flag left open is never an answer. |
-| `staff_lines` | Present only when a red flag was left unknown: the signed staff line of each YELLOW rule with the `{yanitlar}` slot that the answers satisfy (clinical sign-off revision 29 S2, decision 130: `y_red_flag_unknown`, `y_child_red_flag_unknown`, ...), with `rule_id` and `text_tr`, e.g. "Yanıtlanmadı: Öksürükle kan gelmesi (bilinmiyor)". Staff only, Turkish; read from the signed rules alone, whatever the booth's flags. It is not a level and never makes the row red. |
+| `staff_lines` | Present only when there is a line. The signed "Yanıtlanmadı: {yanitlar}" line of the rules with that slot the answers satisfy (clinical sign-off revision 29 S2, decision 130: a red flag left unknown), one line per signed note with every unknown item named once, in pack order, with `item_ids` ("Yanıtlanmadı: Öksürükle kan gelmesi (bilinmiyor)"); then one line per red flag the story told and the patient then answered "no" (owner, site retest 2026-12-22), with its own `rule_id` `told_denied_<item_id>`: "Şikâyette anlatıldı: {bulgu}. Soruya yanıtı: hayır.", `{bulgu}` the item's signed label (wording sign-off pending). Staff only, Turkish; read from the answers alone, whatever the booth's flags. It never makes the row red. |
+| `told_denied` | Present only when the patient denied a red flag the story told: one entry per item, shaped like a red source (`kind` `told_denied`, `item_id`, `label`, `answer`, `at`), for audit. The visit stays non-red unless `triage.told_then_denied` is `red` (then the same entry is also a red source). |
 | `unconfirmed_told` | Facts the patient told that were not confirmed: label and what was told. They are never in the note, the story or a field. |
 | `notable_findings`, `context_discrepancies`, `narrative_verbatim` | Doctor-facing blocks built by RB-29. |
 | `language` | The language the session ran in (`tr`, `en`, `ar`, `ru`). Labels, option texts and the note's sentences are Turkish whatever it is; a patient's own words are kept as said and are not translated, except that the patient's questions also get a machine translation beside them (`patient_questions`, owner decision 118). |

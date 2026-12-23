@@ -27,6 +27,7 @@ import re
 import time
 import uuid
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -163,7 +164,7 @@ async def staff_triage(pod: Pod, sid: str) -> dict[str, Any]:
 # ── 1. RED and YELLOW: the projection, the dashboard and the row agree ──────────────────────────────────
 
 
-async def test_red_is_in_the_projection_with_the_answer_and_agrees_with_the_row(pod_factory) -> None:
+async def test_red_is_in_the_projection_with_the_answer_and_agrees_with_the_row(pod_factory, capsys) -> None:
     """Visit 1b of the site test: dahiliye, "yes" to blood in vomit or stool and to ongoing bleeding."""
     one = case(IdentityGenerator(seed=22121), "dahiliye", age=58, sex="M")
     pod = pod_factory(one)
@@ -192,6 +193,16 @@ async def test_red_is_in_the_projection_with_the_answer_and_agrees_with_the_row(
     level = await staff_triage(pod, sid)
     assert level["clinical_severity"] == "red" and rules <= set(level["rules_fired"]), level
     assert {"department": "dahiliye", "sessions": 1, "clinicalSeverity": "red"} in await dashboard_red(pod)
+    # The same count from the shell (`onvizitctl ops red --since 24h`), with no caller token.
+    url = pod.services.settings.database_url
+    capsys.readouterr()
+    assert await asyncio.to_thread(admin_main, ["ops", "red", "--since", "24h", "--database-url", url]) == 0
+    printed = capsys.readouterr().out
+    assert "dahiliye" in printed and "red sessions since 24h: 1" in printed, printed
+    assert await asyncio.to_thread(admin_main, ["ops", "red", "--since", "soon", "--database-url", url]) == 2
+    # Each red source names its item, the signed label and the answer in the pack's words.
+    for source in red["sources"]:
+        assert source["item_id"] and source["label"] and source["answer"] == "Evet", source
 
 
 async def test_red_stays_in_the_projection_after_a_correction(pod_factory) -> None:
@@ -332,10 +343,13 @@ async def test_bilmiyorum_to_every_t0_yes_no_is_listed_and_named_and_non_red(
     pack = REGISTRY.pack("gogus_hastaliklari")
     for item in asked_unknown:
         assert listed[item]["label_tr"] == pack.items[item].label_tr, (item, found["unanswered"])
-    (line,) = [x for x in found["staff_lines"] if x["rule_id"] == UNKNOWN_RULE]
-    assert line["text_tr"].startswith("Yanıtlanmadı: "), line
+    # One signed line, every unknown red flag named once (site retest k2c: the resting breathlessness
+    # two rules read was named twice, under the allergy rule's id).
+    (line,) = found["staff_lines"]
+    assert line["text_tr"].startswith("Yanıtlanmadı: ") and "rule_id" not in line, line
+    assert len(line["item_ids"]) == len(set(line["item_ids"])) and set(asked_unknown) <= set(line["item_ids"])
     for item in asked_unknown:
-        assert f"{pack.items[item].label_tr} (bilinmiyor)" in line["text_tr"], line
+        assert line["text_tr"].count(f"{pack.items[item].label_tr} (bilinmiyor)") == 1, line
     assert await dashboard_red(pod) == []
 
 
@@ -428,11 +442,17 @@ def test_every_red_flag_of_the_rule_left_unknown_is_listed_in_the_record(dept: s
         assert {"item_id": item, "label_tr": pack.items[item].label_tr, "status": "unknown"} in content[
             "unanswered"
         ]
-        (line,) = [
-            x for x in previsit.unanswered_lines(pack, {item: "unknown"}) if x["rule_id"] == UNKNOWN_RULE
-        ]
-        assert line["text_tr"] == f"Yanıtlanmadı: {pack.items[item].label_tr} (bilinmiyor)", line
-    assert not [x for x in previsit.unanswered_lines(pack, {}) if x["rule_id"] == UNKNOWN_RULE]
+        (line,) = previsit.unanswered_lines(pack, {item: "unknown"})
+        assert line == {
+            "item_ids": [item],
+            "text_tr": f"Yanıtlanmadı: {pack.items[item].label_tr} (bilinmiyor)",
+        }, line
+    assert previsit.unanswered_lines(pack, {}) == []
+    # Every red flag the rules read left unknown at once: one line, each named once.
+    every = dict.fromkeys(_rule_items(dept), "unknown")
+    lines = previsit.unanswered_lines(pack, every)
+    named = [i for x in lines for i in x["item_ids"]]
+    assert len(named) == len(set(named)) and set(every) <= set(named), (dept, lines)
     plain = next(
         i for i, it in pack.items.items() if not it.red_flag and it.kind == "yes_no" and i not in listed
     )
@@ -477,6 +497,7 @@ def test_flow_2_has_a_clinical_severity_and_flow_1_none() -> None:
         "clinical_severity": "non_red",
         "rules_fired": [],
         "unknown_rules": ["y_red_flag_unknown"],
+        "told_then_denied": [],
     }
     assert [m["rule_id"] for m in two.unknown_marks] == ["y_red_flag_unknown"]
     red = run(2, {"blood_vomit_stool": "yes"})
@@ -585,7 +606,7 @@ async def test_v4_no_chest_pain_question_after_a_no(pod_factory, planner: bool) 
 LEVEL_WORDS = re.compile(r"(?i)\b(yellow|green|sar[ıi]|ye[şs]il)\b|yellow_|_yellow")
 
 
-async def test_no_yellow_or_green_in_any_on_prem_output(pod_factory) -> None:
+async def test_no_yellow_or_green_in_any_on_prem_output(pod_factory, staff_headers) -> None:
     """Owner decision 145 (2026-12-22): severity is red or non-red only. Three visits that hold a signed
     RED rule, the YELLOW rule of an unanswered red flag, and a YELLOW rule of a chosen option: no level
     word reaches the booth, the row (JSON, page, story), the projection, the admin list or the dashboard;
@@ -631,6 +652,11 @@ async def test_no_yellow_or_green_in_any_on_prem_output(pod_factory) -> None:
             json.dumps(dict(proj), default=str),
         ]
         texts += [json.dumps(summary), json.dumps(state)]
+        r = await pod.client.get(f"/api/v1/sessions/{sid}/staff-summary", headers=staff_headers)
+        if r.status_code == 200:  # the staff view and its handoff, where the pod serves them
+            texts.append(r.text)
+            handoff = r.json()["handoff"]
+            assert handoff["level"] is None and handoff["clinical_severity"] == severity, handoff
     texts += [json.dumps(await dashboard_red(pod))]
     for text in [*texts, *shown]:
         assert not LEVEL_WORDS.search(text), LEVEL_WORDS.search(text)
@@ -642,6 +668,79 @@ async def test_no_yellow_or_green_in_any_on_prem_output(pod_factory) -> None:
     option = next(o.text_tr for o in REGISTRY.pack("kardiyoloji").items["cp_trigger"].options)
     story = json.loads(choice)["frmnewcomplaint"]["9900_TC"]
     assert option.lower() in story.lower(), story  # the doctor's note states the answer the rule read
+
+
+# ── told, then denied (owner, site retest 2026-12-22: k1, k2b) ──────────────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    ("dept", "complaint", "item_id"),
+    [
+        ("dahiliye", "Dün kan kustum, midem bulanıyor.", "blood_vomit_stool"),
+        ("gogus_hastaliklari", "Bir haftadır öksürüyorum, öksürürken kan geliyor.", "coughing_blood"),
+        # s7 of the site sim: the decision-148 case at its most dangerous.
+        ("kardiyoloji", "Göğsümde baskı var, sol koluma yayılıyor, terliyorum.", "cp_cold_sweat"),
+    ],
+)
+async def test_a_told_red_flag_then_denied_is_non_red_with_both_sides_for_staff(
+    pod_factory, staff_headers, dept: str, complaint: str, item_id: str
+) -> None:
+    """k1: "kan kustum", then "Hayır" to the bleeding question; k2b: "öksürürken kan geliyor", then
+    "Hayır". The visit is non-red (``triage.told_then_denied`` defaults to ``non_red``), and the staff
+    line "Şikâyette anlatıldı: {bulgu}. Soruya yanıtı: hayır." is in the row's ``staff_lines`` (its own id),
+    the doctor's note and the staff view, with an audit entry (``told_denied``)."""
+    seed = {"dahiliye": 14701, "gogus_hastaliklari": 14702, "kardiyoloji": 14703}[dept]
+    one = case(IdentityGenerator(seed=seed), dept, age=52, sex="M")
+    pod = pod_factory(one, inference=PodInference(rank_status=503, rank_plan_status=503))
+    seen: list[str] = []
+    sid, code = await visit(pod, one.person.tc, policy(seen=seen), complaint=complaint)
+    assert code == "done" and sid is not None, code
+    assert item_id in seen[:3], seen  # the told red flag was asked at once
+    assert await projection(pod, sid) == NON_RED
+    row = await pod.row(one.person.tc)
+    found = extras(row)
+    assert row["red"] is False and found["red"] == {"value": False, "at": None, "sources": []}
+    label = REGISTRY.pack(dept).items[item_id].label_tr
+    line = f"Şikâyette anlatıldı: {label}. Soruya yanıtı: hayır."
+    (entry,) = found["told_denied"]
+    assert (entry["kind"], entry["item_id"], entry["label"], entry["answer"]) == (
+        "told_denied",
+        item_id,
+        label,
+        "Hayır",
+    )
+    # Prominent everywhere (owner decision 148, the site sim's s7): first of the row's staff lines, first
+    # in the doctor's note, at the top of the doctor's card next to the severity, first of the staff view.
+    assert found["staff_lines"][0] == {
+        "rule_id": f"told_denied_{item_id}",
+        "item_ids": [item_id],
+        "text_tr": line,
+    }, found["staff_lines"]
+    note = json.loads(row["content_json"])["frmnewcomplaint"]["9900_TC"]
+    assert note.startswith(f"Şikâyet ve seyir: {line}"), note
+    html = row["html"]
+    band = html.index('data-block="told_denied"')
+    assert line in html[band:] and band < html.index("<main>") and "\\26A0" in html, html[:200]
+    assert 'class="att"' in html and "var(--red)" not in html[band - 40 : band]
+    r = await pod.client.get(f"/api/v1/sessions/{sid}/staff-summary", headers=staff_headers)
+    assert r.status_code == 200, r.text
+    prompts = r.json()["handoff"].get("prompts") or []
+    assert prompts and prompts[0] == {"code": "told_denied", "text_tr": line}, prompts
+    assert not LEVEL_WORDS.search(r.text), LEVEL_WORDS.search(r.text)
+
+
+def test_the_panel_text_has_no_yellow_or_green_level() -> None:
+    """Owner decision 145: the admin panel names no green or yellow level (its colour tones are not
+    levels): the settings texts, the Sorular rules and the safety screen."""
+    root = Path(__file__).resolve().parents[3] / "apps" / "ops-web" / "src"
+    level = re.compile(r"\b(YELLOW|GREEN|SARI|YEŞİL)\b|rules\.yellow|YELLOW kural")
+    found = [
+        f"{path.relative_to(root)}:{n}"
+        for path in [*root.rglob("*.ts"), *root.rglob("*.tsx")]
+        for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1)
+        if level.search(line)
+    ]
+    assert found == [], found
 
 
 # ── 4. A child's acceptance patient ─────────────────────────────────────────────────────────────────────

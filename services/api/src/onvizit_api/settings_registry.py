@@ -1427,6 +1427,17 @@ _SPECS = (
         API,
         {"enum": ["non_red", "red"], "default": "non_red"},
     ),
+    # Site retest 2026-12-22 (owner: non-red, with a staff line): whether a red flag the story told and
+    # the patient then denied makes the visit red. The staff line is written either way.
+    _spec(
+        "triage.told_then_denied",
+        "enum",
+        "one of `non_red`, `red`",
+        "Settings › Features",
+        "live",
+        API,
+        {"enum": ["non_red", "red"], "default": "non_red"},
+    ),
     _spec(
         "child.mode_enabled",
         "boolean",

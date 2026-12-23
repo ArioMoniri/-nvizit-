@@ -127,6 +127,13 @@ _CSS = (
     ".red h2::first-letter{text-transform:uppercase}"
     ".red li{font-size:15px;font-weight:650;line-height:1.35}"
     ".red .more{font-weight:450;color:rgba(255,255,255,.86)}"
+    # Owner decision 148: a red flag told, then denied: next to the severity, a non-red attention band
+    # (the ink, a warning sign), never red and never yellow
+    ".att{display:grid;grid-template-columns:24px 1fr;gap:0 10px;align-items:start;padding:10px 16px 11px;"
+    "background:var(--card);border-left:4px solid var(--ink);border-bottom:1px solid var(--line)}"
+    '.att::before{content:"\\26A0";grid-row:span 2;font-size:18px;line-height:24px;color:var(--ink)}'
+    ".att h2{margin:0;font-size:11.5px;color:var(--ink-2)}"
+    ".att li{font-size:15px;font-weight:650;line-height:1.35}"
     "main{display:grid;gap:14px;margin:14px 14px 0}main:empty{display:none}"
     # the questions: one white card, inset hairlines between them
     ".q ul{background:var(--card);border-radius:14px;padding:0 14px}"
@@ -200,6 +207,20 @@ def _red(extras: Mapping[str, Any]) -> str:
     )
     more = _more(len(sources) - RED_SHOWN, "li")
     return f'<section class="red" data-red="true"><h2>KIRMIZI BULGU</h2><ul>{items}{more}</ul></section>'
+
+
+def _attention(extras: Mapping[str, Any]) -> str:
+    """Owner decision 148: each red flag the story told and the patient then denied, in its signed staff
+    line, right after the severity (the red band, or its place on a non-red card). Absent when none."""
+    lines = [
+        x for x in _entries(extras, "staff_lines") if str(x.get("rule_id") or "").startswith("told_denied_")
+    ]
+    if not lines:
+        return ""
+    items = "".join(
+        f'<li data-item="{_e((x.get("item_ids") or [""])[0])}">{_e(x.get("text_tr"))}</li>' for x in lines
+    )
+    return f'<section class="att" data-block="told_denied"><h2>Dikkat</h2><ul>{items}</ul></section>'
 
 
 def _chip_item(found: Sequence[Mapping[str, Any]]) -> Mapping[str, Any]:
@@ -361,7 +382,7 @@ def render(content: Mapping[str, Any], field_map: FieldMap, *, content_sha256: s
         f'<meta name="{META_CONTENT}" content="{_e(content_sha256)}">'
         f'<meta name="{META_MAP}" content="{_e(field_map.version)}">'
         f"<title>Ön vizit özeti</title><style>{_CSS}</style></head><body>"
-        f"{_reason(content, field_map, extras)}{_completion(extras)}{_red(extras)}"
+        f"{_reason(content, field_map, extras)}{_completion(extras)}{_red(extras)}{_attention(extras)}"
         f"<main>{_patient_questions(extras)}{_important(extras)}</main>"
         f"{_footer(extras)}</body></html>\n"
     )
