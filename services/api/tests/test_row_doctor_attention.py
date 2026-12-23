@@ -204,9 +204,10 @@ def _d_lines(found: dict[str, Any]) -> list[dict[str, Any]]:
 
 @pytest.mark.integration
 async def test_an_elderly_fall_with_hip_pain_and_no_weight_writes_the_signed_line(pod_factory) -> None:
-    """The pod smoke's elderly_fall_no_weight: ortopedi, 82 F, a fall, hip pain, "hiç basamıyorum". Non-red
-    (no RED rule reads it); the row carries ``d_fall_hip_no_weight`` with its signed text, and its page shows
-    it; the red column is unchanged."""
+    """The pod smoke's elderly_fall_no_weight: ortopedi, 82 F, a fall, hip pain, "hiç basamıyorum".
+    Revision 38 (owner decision 201) made it RED by its own signed rule ``r_fall_hip_cannot_bear``: the row
+    is red with that rule as its red reason, and still carries ``d_fall_hip_no_weight`` with its signed
+    text, unchanged and with no level (a red row keeps the doctor-attention line); its page shows it."""
     complaint = "Dün evde düştüm, sağ kalçam çok ağrıyor, üstüne hiç basamıyorum."
 
     def span(words: str) -> list[dict[str, int]]:
@@ -233,11 +234,17 @@ async def test_an_elderly_fall_with_hip_pain_and_no_weight_writes_the_signed_lin
     (entry,) = lines
     assert entry["rule_id"] == "d_fall_hip_no_weight" and entry["text_tr"] == HIP, entry
     assert "cannot_bear_weight" in entry["item_ids"], entry
-    assert row["red"] is False and found["red"]["value"] is False and found["clinicalSeverity"] == "non_red"
-    assert row["clinical_severity"] == "non_red" and await projection(pod, sid) == NON_RED
+    assert set(entry) == {"rule_id", "item_ids", "text_tr"}, entry  # never a level
+    # Revision 38, decision 201: RED by the signed r_fall_hip_cannot_bear, the row's only red reason here; the
+    # d_* line is no red source.
+    rules = {str(s.get("rule_id") or "") for s in found["red"]["sources"]}
+    assert "r_fall_hip_cannot_bear" in rules, found["red"]
+    assert not any(r.startswith("d_") for r in rules), rules
+    assert row["red"] is True and found["red"]["value"] is True and found["clinicalSeverity"] == "red"
+    assert row["clinical_severity"] == "red" and await projection(pod, sid) == RED
     html = row["html"]
     band = html.index('data-block="doctor_attention"')
-    assert HIP in html[band:] and band < html.index("<main>") and 'data-red="true"' not in html
+    assert HIP in html[band:] and band < html.index("<main>") and 'data-red="true"' in html
 
 
 @pytest.mark.integration
