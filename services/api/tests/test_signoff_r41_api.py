@@ -80,3 +80,19 @@ async def test_hayir_leaves_the_counts_unasked(make_app, staff_headers, inferenc
         state = await _answer(client, sid, "children_any", "no", "h0")
         _, asked = await _until(client, sid, state, None)
         assert not set(asked) & set(COUNTS), asked
+
+
+async def test_zero_and_zero_after_evet_is_recorded_as_not_answered(make_app, staff_headers, inference):
+    """The booth sends "Tamam" with both counters at 0 as "unknown" for each count (pageCounts.ts): the
+    record keeps "has children: yes" and never says 0 daughters and 0 sons."""
+    async with client_for(make_app(decision_model=True)) as client:
+        sid, state = await _at_gate(client, staff_headers)
+        state = await _answer(client, sid, "children_any", "yes", "z0")
+        for n, item in enumerate(COUNTS):
+            state, _ = await _until(client, sid, state, item, 40)
+            assert state.get("question", {}).get("item_id") == item, state.get("screen")
+            state = await _answer(client, sid, item, "unknown", f"z{n + 1}")
+        rows = {i["item_id"]: i for s in state["collected"]["sections"] for i in s["items"]}
+        assert rows["children_any"].get("status") == "done"
+        for item in COUNTS:  # not answered ("Bilmiyorum"), never "0"
+            assert rows[item]["value_tr"] == "Bilmiyorum", rows[item]

@@ -5,6 +5,7 @@ import { PageCounts } from "@/chat/widgets";
 import { I18nProvider } from "@/i18n/context";
 import { tr } from "@/i18n/tr";
 import { Question } from "@/lib/schemas";
+import { pageAnswers } from "@/stage/pageCounts";
 
 // Pack revision 41 (owner decision 214): the children questions on one screen.
 const page = {
@@ -53,5 +54,11 @@ describe("PageCounts (pack revision 41)", () => {
     const base = { item_id: "x", kind: "yes_no", text_tr: "", help_tr: null, options: [], unit: null, allow_skip: false, allow_unknown: true, tier: "T1" };
     expect(Question.parse(base).page).toBeUndefined();
     expect(Question.parse({ ...base, page }).page?.items.map((i) => i.label_tr)).toEqual(["Kız", "Erkek"]);
+  });
+
+  it("records 0 and 0 after Evet as not answered, any other counts as given", () => {
+    expect(pageAnswers({ children_daughters: 0, children_sons: 0 })).toEqual({ children_daughters: "unknown", children_sons: "unknown" });
+    expect(pageAnswers({ children_daughters: 0, children_sons: 2 })).toEqual({ children_daughters: 0, children_sons: 2 });
+    expect(pageAnswers({ children_daughters: 1, children_sons: 0 })).toEqual({ children_daughters: 1, children_sons: 0 });
   });
 });
