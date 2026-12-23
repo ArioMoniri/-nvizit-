@@ -40,6 +40,16 @@ Everything on the stack plus every open PR, built and installed as one kit:
 
 **Gate:** CI green on #407; the full kit installed on the pod; 20-visit rounds on the designated Qwen with valid severities (round 51 on); the booth monitor's sound and video checked by a person (decision 198).
 
+## Deadline: 2026-12-24 09:00 UTC (owner decision 206)
+| By (UTC) | Milestone |
+|---|---|
+| 2026-12-23 17:00 | **Kit 3e** on the pod: the reader P0s, the 3.5 s cap, the media fix (clips play), eval, the göz cue; pod-verified |
+| 2026-12-23 23:00 | **Kit 3f** on the pod: flow, voice, Vida's confirmations, one confirmation per fact, voice and keyboard, revision 38; pod-verified |
+| 2026-12-24 03:00 | **Release train green**: every stack PR merged into it; the full kit built |
+| 2026-12-24 06:00 | **v1.0.0 full kit** on the pod; 20-visit rounds with valid severities; POD-EVAL pass |
+| 2026-12-24 08:00 | the train merged to main; tag `v1.0.0`; every roadmap issue closed or moved, with a reason |
+| 2026-12-24 09:00 UTC | **Deadline** |
+
 ## Waiting on the owner or the site
 - **Owner:** the default GitHub branch to `main` (Settings).
 - **Site:** certificate pins (decision 185), the restart policy (decision 187), clock sync (+634 s), the booth monitor check.

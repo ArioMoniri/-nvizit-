@@ -296,3 +296,4 @@
     - sign-off records say exactly what approved them: `signoff: {role: medical_directorate, reviewers: 2, at, decision: 205}`, never `clinician`;
     - the office may approve anything that keeps or strengthens patient safety; it may not approve removing or weakening a red flag, a RED rule or a red confirmation (such a change is refused, not escalated);
     - every approval lists what changed and why in SIGNOFF.md, so the owner can review and edit it later in the admin panel.
+206. (owner, 2026-12-23) Deadline: the whole project (every open issue and PR, and the in-house version deployed on the hospital pod and ready) by **2026-12-24 09:00 UTC** (19 hours from 13:59 UTC). More teams and workforce may be added, and the on-site session may help build.
