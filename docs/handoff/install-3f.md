@@ -43,7 +43,8 @@ onvizitctl media status                                               # now: cli
   bound to the release it was imported for.
 - **Mouth envelopes:** the hotfix line's `onvizitctl` (kits 3c, 3e and 3f) doesn't read the delta's
   `mascot/mouth/` envelopes. The clips and masters are added, the envelopes are skipped (#411 is on the
-  release train only). The booth then moves the mouth from the audio, as it does for live lines.
+  release train only). On kit 3f the mouth moves only while the audio sounds, which is accepted for these
+  clips. The 32 envelopes take effect from v1.0.0, whose `onvizitctl` carries #411.
 
 Then upgrade, without `--media` (the kit's `install.sh` passes it only when the kit carries a full pack):
 
