@@ -227,13 +227,21 @@ class HttpTts:
             except AdapterError as exc:
                 last = AdapterError(exc.code)
                 continue
-            facts = {"adapter": self.name, "wire": shape.wire, "voice": voice, "fmt": fmt} | shape.facts()
-            if which == "secondary":  # another service, another voice: never mistaken for the primary's clip
-                facts |= {"endpoint": which, "template": dict(shape.body_template)}
-            elif shape.wire == "template":
-                facts["template"] = dict(shape.body_template)
-            return TtsAudio(data=data, mime=mime, fingerprint=sha256_json(facts)[:16])
+            return TtsAudio(data=data, mime=mime, fingerprint=self._fingerprint(which, shape, voice, fmt))
         raise last
+
+    def _fingerprint(self, which: str, shape: TtsShape, voice: str, fmt: str) -> str:
+        facts = {"adapter": self.name, "wire": shape.wire, "voice": voice, "fmt": fmt} | shape.facts()
+        if which == "secondary":  # another service, another voice: never mistaken for the primary's clip
+            facts |= {"endpoint": which, "template": dict(shape.body_template)}
+        elif shape.wire == "template":
+            facts["template"] = dict(shape.body_template)
+        return sha256_json(facts)[:16]
+
+    def fingerprint_for(self, voice: str, fmt: str) -> str:
+        """The fingerprint a line rendered now by the first endpoint gets: a kept clip with it is current (owner
+        decision 202: Vida's told confirmations play again from the pod's cache)."""
+        return self._fingerprint("primary", self.shape, voice, fmt)
 
     async def _one(
         self, url: str, shape: TtsShape, text: str, language: str, voice: str, fmt: str, which: str

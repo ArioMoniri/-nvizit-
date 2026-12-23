@@ -210,3 +210,26 @@ async def test_the_voice_catalogue_decides_where_the_service_names_no_sex(tmp_pa
         await VidaVoice("ayse", sexes=lambda: {"ayse": "female", "mehmet": "male"}).choose(silent)
     ).voice == "mehmet"
     assert await VidaVoice("", sexes=lambda: {"ayse": "female"}).state(silent) == "missing"
+
+
+async def test_a_repeat_is_served_from_the_pod_cache_with_the_http_adapter(tmp_path):
+    """The real on-prem adapter (not the fake): the second same line is not rendered again (T3-VERIFY-2)."""
+    calls: list[str] = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        calls.append(f"{req.method} {req.url.path}")
+        if req.method == "GET":
+            return httpx.Response(200, json={"voices": [{"name": "tr-male-1", "gender": "male"}]})
+        return httpx.Response(200, content=MP3, headers={"content-type": "audio/mpeg"})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        tts = HttpTts(client, "http://127.0.0.1:9/v1/speak")
+        svc = service(tmp_path, tts)  # type: ignore[arg-type]
+        vida = VidaVoice("tr-male-1")
+        first = await svc.speak_vida(TOLD, "tr", vida)
+        again = await svc.speak_vida(TOLD, "tr", vida)
+        vida.set("")  # the default male voice is the same voice: still the same clip
+        default = await svc.speak_vida(TOLD, "tr", vida)
+    assert first["status"] == "done" and first["cached"] is False
+    assert again == {**first, "cached": True} and default["cached"] is True
+    assert calls.count("POST /v1/speak") == 1
