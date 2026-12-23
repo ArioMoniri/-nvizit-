@@ -6706,6 +6706,28 @@
     "audio_sha256": "fa6ad6a998db520ed2f297ab70bed65876443ece9394911f108bc5acd3ed303d",
     "master": null
   },
+  "3a826d98f51367b05d81353b15c89d80b4e477a38d6c7a024673cf56c0ca7ce8": {
+    "object_key": "3a826d98f51367b05d81353b15c89d80b4e477a38d6c7a024673cf56c0ca7ce8.mp3",
+    "speaker": "viva",
+    "provider": "cloud",
+    "voice_id": "NNn9dv8zq2kUo7d3JSGG",
+    "model_id": "eleven_v4",
+    "voice_settings": {
+      "stability": 0.5,
+      "similarity_boost": 0.75
+    },
+    "settings_sha": "008b12e1c85864c4",
+    "bytes": 45602,
+    "audio_sha256": "e10a5fc19d9ae786c1d37a1a592301cf0dfb35d4a890ddafb83f1526a951b194",
+    "master": {
+      "object_key": "3a826d98f51367b05d81353b15c89d80b4e477a38d6c7a024673cf56c0ca7ce8.mp3",
+      "sha256": "e10a5fc19d9ae786c1d37a1a592301cf0dfb35d4a890ddafb83f1526a951b194",
+      "format": "mp3_44100_128",
+      "sample_rate": 44100,
+      "bitrate": 128000,
+      "bytes": 45602
+    }
+  },
   "3ac01a7f217996ef64b8a7f277d2e40690498faaa2e8d88c87206d46a077355c": {
     "audio_sha256": "5e1fc8733dc671bf795d983326ddc707a45ff3aa566a17307d9feab69690d273",
     "bytes": 56049,
@@ -7606,6 +7628,28 @@
       "sample_rate": 44100,
       "bitrate": 128000,
       "bytes": 102025
+    }
+  },
+  "42c907a491d19c4de7e819ccbf1b48c0c23cd5bf14eeb7dafe6f9defc1602c1f": {
+    "object_key": "42c907a491d19c4de7e819ccbf1b48c0c23cd5bf14eeb7dafe6f9defc1602c1f.mp3",
+    "speaker": "viva",
+    "provider": "cloud",
+    "voice_id": "NNn9dv8zq2kUo7d3JSGG",
+    "model_id": "eleven_v4",
+    "voice_settings": {
+      "stability": 0.5,
+      "similarity_boost": 0.75
+    },
+    "settings_sha": "008b12e1c85864c4",
+    "bytes": 58141,
+    "audio_sha256": "95ec49bb6cee8f293a7c69af55b8e2f09edf47cfa1cf9423abe58490c1f8ab76",
+    "master": {
+      "object_key": "42c907a491d19c4de7e819ccbf1b48c0c23cd5bf14eeb7dafe6f9defc1602c1f.mp3",
+      "sha256": "95ec49bb6cee8f293a7c69af55b8e2f09edf47cfa1cf9423abe58490c1f8ab76",
+      "format": "mp3_44100_128",
+      "sample_rate": 44100,
+      "bitrate": 128000,
+      "bytes": 58141
     }
   },
   "430116860963cd22d321a214ae4372660a07007fcda0c4143a0913af640c5579": {
@@ -11949,6 +11993,28 @@
       "bytes": 132954
     }
   },
+  "64f53027031d06f008425c670c1ec68752bab4ea93db2e7e7be0201a19cedfd0": {
+    "object_key": "64f53027031d06f008425c670c1ec68752bab4ea93db2e7e7be0201a19cedfd0.mp3",
+    "speaker": "viva",
+    "provider": "cloud",
+    "voice_id": "NNn9dv8zq2kUo7d3JSGG",
+    "model_id": "eleven_v4",
+    "voice_settings": {
+      "stability": 0.5,
+      "similarity_boost": 0.75
+    },
+    "settings_sha": "008b12e1c85864c4",
+    "bytes": 68590,
+    "audio_sha256": "bbf4af882791be92d0b80dfafc0093d16e71593826ca1667e1c047633d2f3fc9",
+    "master": {
+      "object_key": "64f53027031d06f008425c670c1ec68752bab4ea93db2e7e7be0201a19cedfd0.mp3",
+      "sha256": "bbf4af882791be92d0b80dfafc0093d16e71593826ca1667e1c047633d2f3fc9",
+      "format": "mp3_44100_128",
+      "sample_rate": 44100,
+      "bitrate": 128000,
+      "bytes": 68590
+    }
+  },
   "65108dd0c5de922b091c6e1f6095b498fd2bec71cfb9ce2b6e36531734af3f3f": {
     "object_key": "65108dd0c5de922b091c6e1f6095b498fd2bec71cfb9ce2b6e36531734af3f3f.mp3",
     "speaker": "viva",
@@ -12170,6 +12236,28 @@
       "sample_rate": 44100,
       "bitrate": 128000,
       "bytes": 137969
+    }
+  },
+  "6748cf4848845fb9a9b3bd2243a1442725b5328f244a7b2546c61d7ed89a10bd": {
+    "object_key": "6748cf4848845fb9a9b3bd2243a1442725b5328f244a7b2546c61d7ed89a10bd.mp3",
+    "speaker": "viva",
+    "provider": "cloud",
+    "voice_id": "NNn9dv8zq2kUo7d3JSGG",
+    "model_id": "eleven_v4",
+    "voice_settings": {
+      "stability": 0.5,
+      "similarity_boost": 0.75
+    },
+    "settings_sha": "008b12e1c85864c4",
+    "bytes": 31391,
+    "audio_sha256": "b17b61550bc1106a509a8e8c0de0eefdfb42ea9dace719d01526cdbb3118169d",
+    "master": {
+      "object_key": "6748cf4848845fb9a9b3bd2243a1442725b5328f244a7b2546c61d7ed89a10bd.mp3",
+      "sha256": "b17b61550bc1106a509a8e8c0de0eefdfb42ea9dace719d01526cdbb3118169d",
+      "format": "mp3_44100_128",
+      "sample_rate": 44100,
+      "bitrate": 128000,
+      "bytes": 31391
     }
   },
   "675c193d2db58270f25bb9027ddde7192179604729dfc229a592e22674b38075": {
@@ -13938,6 +14026,28 @@
     "audio_sha256": "03546830e1e4aeac28826112d26268a317e17aa20071c56ee512a2ed8abd0e3a",
     "master": null
   },
+  "7493cf97c4cfb6af86aa377fdfa954846ae5c89d2add9ec4b11b0b37891355fa": {
+    "object_key": "7493cf97c4cfb6af86aa377fdfa954846ae5c89d2add9ec4b11b0b37891355fa.mp3",
+    "speaker": "viva",
+    "provider": "cloud",
+    "voice_id": "NNn9dv8zq2kUo7d3JSGG",
+    "model_id": "eleven_v4",
+    "voice_settings": {
+      "stability": 0.5,
+      "similarity_boost": 0.75
+    },
+    "settings_sha": "008b12e1c85864c4",
+    "bytes": 71098,
+    "audio_sha256": "31796ead7e7cb3246e0b0ecd57e59c5618e778536309a812aeddf00a6eb71c54",
+    "master": {
+      "object_key": "7493cf97c4cfb6af86aa377fdfa954846ae5c89d2add9ec4b11b0b37891355fa.mp3",
+      "sha256": "31796ead7e7cb3246e0b0ecd57e59c5618e778536309a812aeddf00a6eb71c54",
+      "format": "mp3_44100_128",
+      "sample_rate": 44100,
+      "bitrate": 128000,
+      "bytes": 71098
+    }
+  },
   "74c2b4a2ed1aadfb1e470b6e865ae7cbed2133b7a9cc18ca5f9f012ca3fbd6b0": {
     "object_key": "74c2b4a2ed1aadfb1e470b6e865ae7cbed2133b7a9cc18ca5f9f012ca3fbd6b0.mp3",
     "speaker": "viva",
@@ -14971,6 +15081,28 @@
       "sample_rate": 44100,
       "bitrate": 128000,
       "bytes": 88232
+    }
+  },
+  "7ed71994530f798a9865a564be8946e894611d0a1adb7a038085a657a63153d0": {
+    "object_key": "7ed71994530f798a9865a564be8946e894611d0a1adb7a038085a657a63153d0.mp3",
+    "speaker": "viva",
+    "provider": "cloud",
+    "voice_id": "NNn9dv8zq2kUo7d3JSGG",
+    "model_id": "eleven_v4",
+    "voice_settings": {
+      "stability": 0.5,
+      "similarity_boost": 0.75
+    },
+    "settings_sha": "008b12e1c85864c4",
+    "bytes": 56887,
+    "audio_sha256": "c39b16015091ceea3a4dc6f4c2fd6e9ee015e4273cde9f5d099e4d3b6fecfca7",
+    "master": {
+      "object_key": "7ed71994530f798a9865a564be8946e894611d0a1adb7a038085a657a63153d0.mp3",
+      "sha256": "c39b16015091ceea3a4dc6f4c2fd6e9ee015e4273cde9f5d099e4d3b6fecfca7",
+      "format": "mp3_44100_128",
+      "sample_rate": 44100,
+      "bitrate": 128000,
+      "bytes": 56887
     }
   },
   "7f362e50094d4fe7f0ddbf8dc2330ed13e2df5e6c29750d730ef1436a1c597df": {
@@ -17034,6 +17166,28 @@
       "sample_rate": 44100,
       "bitrate": 128000,
       "bytes": 79037
+    }
+  },
+  "916f1ceb928fef50f19bad0623c8d6b70f69d51846a7d23c369fd06cc9110d3a": {
+    "object_key": "916f1ceb928fef50f19bad0623c8d6b70f69d51846a7d23c369fd06cc9110d3a.mp3",
+    "speaker": "viva",
+    "provider": "cloud",
+    "voice_id": "NNn9dv8zq2kUo7d3JSGG",
+    "model_id": "eleven_v4",
+    "voice_settings": {
+      "stability": 0.5,
+      "similarity_boost": 0.75
+    },
+    "settings_sha": "008b12e1c85864c4",
+    "bytes": 44348,
+    "audio_sha256": "281f949e258152fc700d0baef5999ebad14f6ad53223eed83cf71466fdb8866e",
+    "master": {
+      "object_key": "916f1ceb928fef50f19bad0623c8d6b70f69d51846a7d23c369fd06cc9110d3a.mp3",
+      "sha256": "281f949e258152fc700d0baef5999ebad14f6ad53223eed83cf71466fdb8866e",
+      "format": "mp3_44100_128",
+      "sample_rate": 44100,
+      "bitrate": 128000,
+      "bytes": 44348
     }
   },
   "91d46a9cfbc8a9bd47f3335a6e347f0abc787e24f9d3f6852a8b8cb5c46d32a6": {
@@ -19649,6 +19803,28 @@
     "voice_settings": {
       "similarity_boost": 0.75,
       "stability": 0.5
+    }
+  },
+  "a55ecdd787e6c1f4139bd8c9d4e7428112cb4555524804eb00215027c02ee880": {
+    "object_key": "a55ecdd787e6c1f4139bd8c9d4e7428112cb4555524804eb00215027c02ee880.mp3",
+    "speaker": "viva",
+    "provider": "cloud",
+    "voice_id": "NNn9dv8zq2kUo7d3JSGG",
+    "model_id": "eleven_v4",
+    "voice_settings": {
+      "stability": 0.5,
+      "similarity_boost": 0.75
+    },
+    "settings_sha": "008b12e1c85864c4",
+    "bytes": 46856,
+    "audio_sha256": "14d68e87a0332f729ed04a7900aa57e55c47944ac83b44955236a365437a6499",
+    "master": {
+      "object_key": "a55ecdd787e6c1f4139bd8c9d4e7428112cb4555524804eb00215027c02ee880.mp3",
+      "sha256": "14d68e87a0332f729ed04a7900aa57e55c47944ac83b44955236a365437a6499",
+      "format": "mp3_44100_128",
+      "sample_rate": 44100,
+      "bitrate": 128000,
+      "bytes": 46856
     }
   },
   "a56b44e79cff652af400b2741d7b196b61d552cccad327c09523da916d6404a9": {
@@ -25852,6 +26028,28 @@
       "sample_rate": 44100,
       "bitrate": 128000,
       "bytes": 109966
+    }
+  },
+  "ddf178f809e30abb1c50eea1e2820584be2770ee4af3996eec11a8a89d163061": {
+    "object_key": "ddf178f809e30abb1c50eea1e2820584be2770ee4af3996eec11a8a89d163061.mp3",
+    "speaker": "viva",
+    "provider": "cloud",
+    "voice_id": "NNn9dv8zq2kUo7d3JSGG",
+    "model_id": "eleven_v4",
+    "voice_settings": {
+      "stability": 0.5,
+      "similarity_boost": 0.75
+    },
+    "settings_sha": "008b12e1c85864c4",
+    "bytes": 76113,
+    "audio_sha256": "451e1de58e9347fd6e679eb62c8999d0ca465b22fe0055167864e02aac4d43ab",
+    "master": {
+      "object_key": "ddf178f809e30abb1c50eea1e2820584be2770ee4af3996eec11a8a89d163061.mp3",
+      "sha256": "451e1de58e9347fd6e679eb62c8999d0ca465b22fe0055167864e02aac4d43ab",
+      "format": "mp3_44100_128",
+      "sample_rate": 44100,
+      "bitrate": 128000,
+      "bytes": 76113
     }
   },
   "ddf940b918b637de151eb25bfadfd8bb92733f79161cd609d34954456f4b29ab": {
