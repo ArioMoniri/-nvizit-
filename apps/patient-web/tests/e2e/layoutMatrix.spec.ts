@@ -159,7 +159,7 @@ async function faults(page: Page): Promise<string[]> {
     // Her words never lie over her face (she is decoration, but her words are read).
     for (const p of prompts) for (const f of figures) if (f.part === "head" && hit(p.box, f.box)) out.push(`the prompt ${p.name} [${fmt(p.box)}] lies over the ${f.name}'s face [${fmt(f.box)}]`);
     // A toast or a sheet is wholly on the screen, or not shown: never a bar peeking in at an edge.
-    for (const el of document.querySelectorAll(".pw-toast, .sg-report__thanks, .sg-sheet, dialog[open], [role='alert']")) {
+    for (const el of document.querySelectorAll(".pw-toast, .rp-done, .sg-sheet, dialog[open], [role='alert']")) {
       if (!visible(el)) continue;
       const b = rect(el);
       if (!(el.textContent ?? "").trim() && !el.matches("dialog, .sg-sheet")) continue;

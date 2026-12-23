@@ -1,11 +1,17 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
+
+/** Her proportions (head, chin, torso) from the clip manifest, as layoutMatrix.spec.ts reads them. */
+const CHARACTERS = (JSON.parse(readFileSync(fileURLToPath(new URL("../../public/stage/clips/manifest.json", import.meta.url)), "utf8")) as { characters: Record<"host" | "colleague", { head: number; chin: number; half: number; body: number }> }).characters;
 
 /**
  * The design-regression checks of one screen as it stands (designRegression.spec.ts): each finding is
  * `kind: what`, so a run can be counted by kind. Kinds:
  *
- * - `overlap`   an interactive element over another one, or over text that is read (words, not blocks);
+ * - `overlap`   an interactive element over another one, or over text that is read (words, not blocks); the
+ *               answer tray over her words; her figure (head and torso, from the clip manifest) over text;
  * - `offscreen` a control cut at a side, a page wider than the screen, or a control below the fold of a
  *               page that cannot scroll there;
  * - `target`    a control under 48 px on a side (64 px on the T.C. keypad);
@@ -18,7 +24,7 @@ export type Finding = string;
 const CONTROLS = "button, input:not([type='hidden']), textarea, select, a[href], [role='button'], [role='radio'], [role='checkbox'], [role='option'], [role='slider'], [role='tab']";
 
 export async function layoutFindings(page: Page): Promise<Finding[]> {
-  return page.evaluate((controlsSel) => {
+  return page.evaluate(({ controlsSel, characters }) => {
     type B = { l: number; t: number; r: number; b: number };
     const W = document.documentElement.clientWidth;
     const H = window.innerHeight;
@@ -86,6 +92,9 @@ export async function layoutFindings(page: Page): Promise<Finding[]> {
       for (let j = i + 1; j < controls.length; j += 1) {
         const b = controls[j]!;
         if (a.el.contains(b.el) || b.el.contains(a.el) || floating(a.el) !== floating(b.el)) continue;
+        // Regions of one drawing (the body map) are shapes: their boxes overlap, their shapes do not.
+        const svgA = a.el.closest("svg");
+        if (svgA && svgA === b.el.closest("svg")) continue;
         if (hit(a.box, b.box)) out.push(`overlap: ${a.name} [${fmt(a.box)}] over ${b.name} [${fmt(b.box)}]`);
       }
       for (const t of texts) {
@@ -121,7 +130,9 @@ export async function layoutFindings(page: Page): Promise<Finding[]> {
     for (const c of controls) {
       if (c.el.closest("p, li") && c.el.tagName === "A") continue; // a link inside a sentence (WCAG 2.5.8 inline exception)
       const r = c.el.getBoundingClientRect();
-      const min = c.el.closest('.sg-dock[data-d="keypad"]') && c.el.matches(".sg-key") ? 64 : 48;
+      // The body map's regions are drawn shapes, kept at 48 px from the view's smallest drawn width up
+      // (bodyMapShapes.ts VIEWS.minWidth, unit-tested); on a narrower tray (a 360 px phone) 44 px is the floor.
+      const min = c.el.closest('.sg-dock[data-d="keypad"]') && c.el.matches(".sg-key") ? 64 : c.el.matches(".sg-bm-r, .sg-bm-zoom") ? 44 : 48;
       if (r.width < min - 0.5 || r.height < min - 0.5) out.push(`target: ${c.name} is ${Math.round(r.width)}×${Math.round(r.height)} (< ${min})`);
     }
 
@@ -142,8 +153,32 @@ export async function layoutFindings(page: Page): Promise<Finding[]> {
       const shape = cs.getPropertyValue("corner-shape").trim();
       if (glass && !round && Math.max(...radii) >= 4 && shape && !/superellipse|squircle/.test(shape)) out.push(`corner: ${label(el)} is glass but not a squircle (corner-shape ${shape})`);
     }
+    // Her figure (head and torso) over text, and the answer tray over her words (a sheet is in front of her: its text is not under her).
+    if (!dialog) {
+      for (const [cls, who] of [["sg-viva", "host"], ["sg-col", "colleague"]] as const) {
+        for (const el of document.querySelectorAll<HTMLElement>(`.stg > .${cls}:not(.sg-rest)`)) {
+          const cs = getComputedStyle(el);
+          if (cs.display === "none" || cs.visibility === "hidden" || Number(cs.opacity) < 0.05) continue;
+          const r = rect(el);
+          const a = characters[who];
+          const size = r.r - r.l;
+          if (size < 2) continue;
+          const cx = (r.l + r.r) / 2;
+          const parts = [
+            ["head", { l: cx - a.half * size, r: cx + a.half * size, t: r.t + a.head * size, b: r.t + a.chin * size }],
+            ["torso", { l: cx - a.body * size, r: cx + a.body * size, t: r.t + a.chin * size, b: r.t + 0.94 * size }],
+          ] as const;
+          for (const [part, box] of parts) for (const t of texts) if (!t.el.closest(".sg-dock, .sg-sheet") && hit(box, t.box)) out.push(`overlap: the ${who}'s ${part} [${fmt(box)}] over the text ${t.name} [${fmt(t.box)}]`);
+        }
+      }
+      for (const d of document.querySelectorAll(".stg .sg-dock:not(.is-gone)")) {
+        if (!shown(d)) continue;
+        const b = rect(d);
+        for (const t of texts) if (!d.contains(t.el) && t.el.closest(".sg-say") && hit(b, t.box)) out.push(`overlap: the answer tray [${fmt(b)}] over her words ${t.name} [${fmt(t.box)}]`);
+      }
+    }
     return [...new Set(out)];
-  }, CONTROLS);
+  }, { controlsSel: CONTROLS, characters: CHARACTERS });
 }
 
 /** Text contrast under 4.5:1 (axe-core's color-contrast rule). */

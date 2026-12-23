@@ -29,11 +29,12 @@
 }
 /* the journey capsule gives way first (its name ends in an ellipsis); the pill never does. The room left is the
    row (container units) less one or two round controls and the pill (its width, set by ReportIssueButton). */
+/* (never under its own round target: the station mark stays a 52 px button however long the pill's label) */
 .stg .sg-top:has(> .rp-slot) > .sg-bar .sg-in {
-  max-width: calc(100cqi - 3.75rem - var(--rp-w, 10rem) - 1.25rem);
+  max-width: max(3.95rem, calc(100cqi - 3.75rem - var(--rp-w, 10rem) - 1.25rem));
 }
 .stg .sg-top:has(> .rp-slot):has(.sg-hist ~ .sg-hist) > .sg-bar .sg-in {
-  max-width: calc(100cqi - 7.5rem - var(--rp-w, 10rem) - 1.25rem);
+  max-width: max(3.95rem, calc(100cqi - 7.5rem - var(--rp-w, 10rem) - 1.25rem));
 }
 .sg-top > .rp-slot {
   position: relative;

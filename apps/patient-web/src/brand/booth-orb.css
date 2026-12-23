@@ -140,6 +140,11 @@
 }
 /* The consent page: around its card (a band only: no tint under the text). */
 .pw-panel > .ob-halo--panel {
-  --ob-halo-out: 22px;
+  /* Narrower on a phone, so the band stays inside the screen (a 360 px phone has ~18 px beside the card). */
+  --ob-halo-out: clamp(10px, 3vw, 22px);
   border-radius: 40px;
+}
+/* What is left of the band past the screen's edge is clipped, never a sideways scroll. */
+.pw-screen:has(.ob-halo--panel) {
+  overflow-x: clip;
 }

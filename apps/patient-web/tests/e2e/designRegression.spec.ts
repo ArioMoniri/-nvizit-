@@ -108,7 +108,8 @@ class Walk {
       await page.waitForTimeout(800);
       f = await layoutFindings(page);
     }
-    f = [...f, ...(await contrastFindings(page))];
+    // Contrast is read on the final colours: not while a welcome or a wipe is half way through.
+    if (!o.animated) f = [...f, ...(await contrastFindings(page))];
     this.found[screen] = f;
     if (DIR) {
       const dir = `${DIR}/booth/${tag(this.c)}`;
