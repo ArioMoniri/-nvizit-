@@ -130,19 +130,24 @@ async def test_sc5_the_story_tells_the_kilos(make_app, staff_headers, inference)
 
 
 async def test_sc6_sc7_a_relatives_red_session(make_app, staff_headers, inference):
-    """A relative tells the fever, the confusion is confirmed: RED. The staff line holds with the told fever,
-    marked unconfirmed; the relative gets the relative's RED script and the informant is "proxy"."""
+    """A relative tells the fever, the confusion is confirmed: RED. The staff line holds; the relative gets
+    the relative's RED script and the informant is "proxy". Pack revision 33 (owner decision 160; decision 155):
+    dahiliye's `t_fever_confused` makes the fever open the red flag `drowsy_confused`, so the told fever is
+    checked at once, before the RED (P10), and the relative confirms it: the line reads a confirmed fever
+    (the told-in-RED "(doğrulanmadı: Ateş)" form is pinned on the engine in test_signoff_r22.py)."""
     app = make_app(decision_model=True)
     story = "dedem icin yaziyom. atesi var gibi olcmedik, dunden beri bizi tanimiyo"  # constructed
     async with client_for(app) as client:
         sid, state = await _story(client, staff_headers, "dahiliye", [story])
-        state, _ = await replay(client, sid, state, {"drowsy_confused": "he dedim ya"}, stop="age_years")
+        replies = {"fever_present": "evet atesi var gibi, olcmedik", "drowsy_confused": "he dedim ya"}
+        state, asked = await replay(client, sid, state, replies, stop="age_years")
+        assert asked == ["fever_present", "drowsy_confused"], asked
         assert state["screen"] == "red_core", state["screen"]
         assert state["informant"] == "proxy"
         assert state["red"]["text"] == PROXY_SCRIPT, state["red"]
         assert "Bu arada oturup dinlenin" in state["red"]["staff_text_tr"] or state["red"]["staff_text_tr"]
         body = await staff(client, sid, staff_headers)
-        assert f"{DAH_LINE} (doğrulanmadı: Ateş)" in _notes(body), _notes(body)
+        assert DAH_LINE in _notes(body), _notes(body)
 
 
 async def test_sc7_the_patients_own_session_keeps_the_signed_script(make_app, staff_headers, inference):
@@ -165,7 +170,12 @@ async def test_sc7_the_patients_own_session_keeps_the_signed_script(make_app, st
 async def test_sc8_a_told_no_is_put_as_a_check_and_evet_confirms_it(make_app, staff_headers, inference):
     app = make_app(decision_model=True)
     async with client_for(app) as client:
-        sid, state = await _story(client, staff_headers, "uroloji", ["sol böğrümde çok ağrı var, ateşim yok"])
+        # Pack revision 33 (owner decision 160): uroloji's fever guards a red flag now (`r_uro_fever_colic`,
+        # `t_uro_fever`), so its told "no" is its own question there (test_signoff_r22_review_api); the
+        # calm check is read where the fever guards none.
+        sid, state = await _story(
+            client, staff_headers, "enfeksiyon_hastaliklari", ["üç gündür halsizim, ateşim yok"]
+        )
         state, _ = await replay(client, sid, state, {}, stop="fever_present", limit=25)
         q = state["question"]
         assert q["item_id"] == "fever_present", q
