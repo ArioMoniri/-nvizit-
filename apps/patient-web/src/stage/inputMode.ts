@@ -11,8 +11,11 @@ import { confidentLocal, intentOf, isPlainYes, localCandidates, replyYesNo } fro
 
 /** A heard word below this probability is "low confidence": never read locally (as useConversation does). */
 export const LOW_STT = 0.6;
-/** How long a spoken option stays shown pressed before it is sent (the patient can tap another meanwhile). */
-export const HEARD_PICK_MS = 1000;
+/**
+ * How long a spoken option stays shown pressed before it is sent (the patient can tap another meanwhile):
+ * the default of `voice.heard_pick_ms` (owner decision 208).
+ */
+export const HEARD_PICK_MS = 1500;
 
 /** The dock's form, as StageScreen draws it. */
 export type DockKind = "cta" | "listen" | "yn" | "opts" | "type" | "card" | "keys" | "none";
