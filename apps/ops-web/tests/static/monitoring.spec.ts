@@ -165,7 +165,9 @@ test("connections: tabs, and the drill-down of an endpoint's calls with filters 
   await expect(table.getByRole("row", { name: /Önvizit API/ })).toBeVisible();
   await axe(page);
   await shot(page, "04-connections");
+  // A row opens its drawer; "Tüm çağrılar" opens the calls tab filtered to it.
   await table.getByRole("button", { name: "Ayrıntılar: Randevu hizmeti" }).click();
+  await page.getByRole("dialog", { name: "Randevu hizmeti" }).getByRole("button", { name: "Tüm çağrılar" }).click();
   await expect(tabs.getByRole("tab", { name: "Çağrı ayrıntıları" })).toHaveAttribute("aria-selected", "true");
   await expect(page).toHaveURL(/sekme=cagrilar&uc=appointments/);
   const filters = page.getByRole("form", { name: "Çağrı süzgeçleri" });
