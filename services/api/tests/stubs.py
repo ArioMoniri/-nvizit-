@@ -154,6 +154,7 @@ class InferenceDouble:
     # A model that thinks before it answers (site round 16): seconds the planner / reading of one answer take.
     plan_delay_s: float = 0.0
     interpret_delay_s: float = 0.0
+    extract_delay_s: float = 0.0
     summary_text: str | None = "Göğüs ağrınız olduğunu söylediniz."
     interpret_status: int = 200
     interpret_out: dict[str, Any] = field(default_factory=lambda: {"candidates": []})
@@ -305,6 +306,8 @@ class InferenceDouble:
             }
             return self._reply("ranker", body, self.rank_plan_status, out)
         if path == "/internal/extract":
+            if self.extract_delay_s:
+                await asyncio.sleep(self.extract_delay_s)
             known = {c["item_id"] for c in body.get("catalogue", [])}
             kept = [f for f in self.extract_facts if f.get("item_id") in known]
             out = {"facts": kept, "yellow_review_candidates": []}

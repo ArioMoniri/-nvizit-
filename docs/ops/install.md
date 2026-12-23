@@ -563,7 +563,8 @@ Only the answer (`message.content`, or the responses `output_text`) is read. A `
 counted in `onvizit_inference_model_tokens_total{kind="reasoning"}` only.
 
 Between two answers the patient waits at most `model.interactive_budget_ms` (3500) for a model call: the
-planner, the ranker, the reading of one answer, a list name, a follow-up or side reply, a translation. Past
+planner, the ranker, the reading of one answer, the reading of a reply's other words (the next question
+depends on it), a list name, a follow-up or side reply, a translation. Past
 it the booth goes on with its rules and the api log says
 `interactive_budget_cut lane=planner path=/internal/plan budget_ms=3500 latency_ms=...`; the speech service
 stops its model call 0.3 s earlier, so the slot is free again. The reading after the story is not bound by it
