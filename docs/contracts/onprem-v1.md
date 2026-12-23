@@ -1010,7 +1010,7 @@ What the API sends the booth for each line the host speaks:
   from the previous-visit context, section 13), `story` (the patient story).
 - `speaker` (optional; absent means `viva`): who says the line (owner decisions 103, 104, section 7.6): `viva`
   (the host, on screen, only with a clip of her own cloud voice or her own live cloud voice), `vida` (the
-  colleague, only with a clip of her own cloud voice) or `vela` (off screen, never animated, the on-prem voice).
+  colleague, only with a clip of his own cloud voice) or `vela` (off screen, never animated, the on-prem voice).
   `origin` (optional): `previous_context` for a question of section 13, `settings` for a hand-over or return line.
 - `audio.kind`: `clip` (pre-rendered), `live` (synthesised now), `none` (text only).
 - `audience` (optional; absent means `patient`): who the line is worded for, `patient`, `parent` or `child`

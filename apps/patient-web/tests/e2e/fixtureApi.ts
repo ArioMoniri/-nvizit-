@@ -335,7 +335,7 @@ export class FixtureApi {
     }
     if (this.scenario.followupAt === this.current) {
       s.utterance = { id: "fu-1", source: "followup", mascot: { state: "checking_notes", video_url: null } };
-      // Vida speaks only her own cached clips (owner decision 103): the follow-up comes with one unless the
+      // Vida speaks only his own cached clips (owner decision 103): the follow-up comes with one unless the
       // scenario asks for a follow-up without it (then Vela asks it).
       if (s.question && this.scenario.followupClip !== false) s.question = { ...(s.question as Json), clip_url: "/api/v1/clips/vida-followup.mp3" };
     }

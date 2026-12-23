@@ -2,7 +2,7 @@
 import { useEffect, useRef } from "react";
 
 /**
- * RB-54: Vida takes her notes on a tablet, so while the patient answers HER question there is no paper and
+ * RB-54: Vida takes his notes on a tablet, so while the patient answers HIS question there is no paper and
  * pencil sound; a soft tablet tap now and then instead. Viva (and Vela's questions, which Viva notes in her
  * notepad, owner decision 103) keep the pen.
  */
