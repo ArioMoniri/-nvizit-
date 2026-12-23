@@ -198,9 +198,12 @@
 
 
 /* #441 (verify 3f): the island's lane. Opened, the island reaches about 7.65rem below the row's top (the
-   row, its margins and the tallest note line, 3.5rem): her words start under that, in every call layout,
-   so the island never lies over the caption or anything in it (the inline "Dinle", the way out beside the
-   keyboard), at any moment of its morph. The story screen has no island and keeps its own place. */
+   row, its margins and the tallest note line, 3.5rem). While it is out (`data-island` on the stage, set by
+   stage/Notch.tsx for the note's time), her words step down under that lane, quickly and before it grows
+   (it rests on the row for its first tenth), and back once it has gone; so the island never lies over the
+   caption or anything in it (the inline "Dinle", the way out beside the keyboard), at any moment of its
+   morph, and the room is lent only while it is needed (a phone keeps its height the rest of the time).
+   The story screen has no island. */
 .stg:is([data-stage="call"], [data-stage="hv"]):not([data-m="story"]) {
   --isl-floor: 9rem;
 }
@@ -209,14 +212,51 @@
     --isl-floor: 9.25rem;
   }
 }
-.stg:is([data-stage="call"], [data-stage="hv"]):not([data-m="story"]) .sg-say {
+.stg:is([data-stage="call"], [data-stage="hv"]):not([data-m="story"])[data-island] .sg-say {
   top: max(var(--st), var(--isl-floor));
+  transition:
+    inset-inline-start var(--d-stage) var(--sp-smooth),
+    top 200ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    width var(--d-stage) var(--sp-smooth);
 }
 
-/* #425's inline "Dinle" (verify 3f): her words rise 0.6rem into place while her figure is placed under
-   their final box, so a "Dinle" under the words would ride over her hair for the rise, and for the one
-   frame before she steps clear of a new one. It waits, unseen, until both have settled, then fades in. */
-.sg-say .sg-listen {
+/* #425's inline "Dinle" (verify 3f): it stands under her words' region, which gives it its room (its
+   3.5rem and its 1rem margin), so it is never scrolled away and her figure is placed under it. Her words
+   rise 0.6rem into place and her figure steps clear a frame after a new line: it waits, unseen, until
+   both have settled, then fades in. */
+.stg {
+  --listen-h: 3.5rem;
+  --listen-gap: 1rem;
+}
+/* a phone: a compact "Dinle" (still a 44 px target), so her words keep a line beside a tall tray */
+@media (max-width: 699px) {
+  .stg {
+    --listen-h: 2.75rem;
+    --listen-gap: 0.5rem;
+  }
+}
+.sg-say > .sg-alt.sg-alt--inline.sg-listen {
+  height: var(--listen-h);
+  margin-top: var(--listen-gap);
+}
+/* what stands under her words' region (the "Dinle", the way out beside the keyboard) takes its room from
+   the region, so the whole column ends where the layout measured room for it (never over a tray) */
+.sg-say:has(> .sg-listen) {
+  --under-l: calc(var(--listen-h) + var(--listen-gap));
+}
+.sg-say:has(> .sg-alt--inline:not(.sg-listen)) {
+  --under-w: 4.5rem;
+}
+.sg-say:has(> .sg-alt--inline) > .sg-say__turn {
+  max-height: max(1.6rem, calc(var(--cap, 100vh) - var(--under-l, 0px) - var(--under-w, 0px)));
+}
+/* a pull-up sheet is open (portrait): her words collapse to one line above it, without the "Dinle" */
+@media (max-aspect-ratio: 1/1) {
+  .stg[data-sheet] .sg-say > .sg-listen {
+    display: none;
+  }
+}
+.sg-say > .sg-listen {
   animation: sg-listen-in 180ms linear calc(var(--d-move) + 60ms) both;
 }
 @keyframes sg-listen-in {

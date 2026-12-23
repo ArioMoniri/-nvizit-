@@ -162,10 +162,10 @@ for (const layout of LAYOUTS) {
       // keyboard and the way out under her words).
       await page.locator(".sg-hist button").first().click();
       await page.locator(".sg-turn .sg-it:not([disabled])").first().click();
-      await expect(page.locator(".sg-alt")).toBeVisible({ timeout: 30_000 });
+      await expect(page.locator(".sg-alt:not(.sg-listen)")).toBeVisible({ timeout: 30_000 });
       await expectClean(page, "correction");
       // Cancelled: the history sheet it came from is back.
-      await page.locator(".sg-alt").click();
+      await page.locator(".sg-alt:not(.sg-listen)").click();
       await expect(page.locator(".sg-sheet h2")).toBeVisible({ timeout: 30_000 });
       await page.locator(".sg-turn .sg-it:not([disabled])").nth(1).click();
       await expect(page.locator(".sg-field")).toHaveValue("100", { timeout: 30_000 });
