@@ -27,6 +27,23 @@ scripts/ops/move-kit.sh --release v<v> --bundle --out kit   # a release; only do
 scripts/ops/move-kit.sh --media <id> --bundle                 # with the media pack the installer named
 ```
 
+The media pack (often over 100 MB, so kept on `media/pack` in parts) comes from the raw file host: each
+part is resumed after a cut connection (`curl -C - --retry 5 --retry-all-errors`), retried with growing
+waits, and checked against its sum in `<pack>.parts` before the parts are joined (the joined file is
+checked again). When the raw host keeps failing on a part, that part comes from the git blob API (`gh`).
+
+A hotfix kit that pins the media pack the server already has needs no media at all:
+
+```sh
+scripts/ops/move-kit.sh --run <run id> --bundle --no-media --to <operator>@<server>
+```
+
+`--no-media` downloads, checks, packs and copies no media pack (it prints the clip manifest the install
+file pins: `onvizitctl media status` on the server shows the installed one). The kit's `install.sh` then
+only upgrades (`sh install.sh --upgrade`, without `--media`; a first install is refused) and the installed
+voices and videos are kept; the installer says so, or warns when the installed pack was made for another
+clip manifest (the booth then uses text-to-speech until a fitting pack is imported with `--media`).
+
 On the server, with the one-file kit (it needs no network; checked by installing it in a network namespace
 with no outside network):
 
