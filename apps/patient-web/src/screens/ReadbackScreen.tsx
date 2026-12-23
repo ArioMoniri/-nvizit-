@@ -30,11 +30,11 @@ import type { ScreenProps } from "@/booth/types";
 export const SIGNED_HOLD_MS = 700;
 
 /**
- * Where `finish.fixDoctor` (the "Düzeltmek istiyorum" card's line) is signed. Owner decision 162 signed the
- * Turkish only; the en/ar/ru drafts stay in the dictionaries but are not shown (no extra line, never the
- * Turkish) until the owner signs them: flip the language here.
+ * Where `finish.fixDoctor` (the "Düzeltmek istiyorum" card's line) is signed: the Turkish by owner decision 162,
+ * en/ar/ru by owner decision 165 (AI-draft basis of decision 144). A language switched off here shows no extra
+ * line, never the Turkish.
  */
-export const FIX_DOCTOR_SIGNED: Readonly<Record<Lang, boolean>> = { tr: true, en: false, ar: false, ru: false };
+export const FIX_DOCTOR_SIGNED: Readonly<Record<Lang, boolean>> = { tr: true, en: true, ar: true, ru: true };
 
 /** The signed correction line for `lang`, or null while its translation is unsigned. */
 export function fixDoctorLine(lang: Lang, signed: Readonly<Record<Lang, boolean>> = FIX_DOCTOR_SIGNED): string | null {
