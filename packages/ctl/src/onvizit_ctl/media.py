@@ -9,6 +9,8 @@ media pack: ``onvizit-media-<clip manifest sha>.tar``, made by ``scripts/bundle/
     onvizit-media-<sha12>/line_videos.json      the video index the videos were checked against (with videos)
     onvizit-media-<sha12>/clips/<sha>.mp3       every clip of that manifest
     onvizit-media-<sha12>/mascot/lines/...      <text sha>.mp4 and the booth's index.json (with videos)
+    onvizit-media-<sha12>/mascot/mouth/...      <clip sha>.json, each clip's mouth envelope
+                                                 (services/inference voice/mouth.py), naming its audio
     onvizit-media-<sha12>/masters/clips|videos/ the original masters (owner decision 110), for every entry
                                                  whose manifest or index line names one:
                                                  "master": {"object_key": "<file name>", "sha256": "<hex>"}
@@ -27,7 +29,12 @@ A media delta adds clips to the pack in place, without a whole new pack (``onviz
     onvizit-media-delta-<from12>-<to12>/manifest-entries.json the new clip manifest entries
     onvizit-media-delta-<from12>-<to12>/clips/<sha>.mp3       their clips
     onvizit-media-delta-<from12>-<to12>/masters/clips/<name>  a master that is not the clip file itself
+    onvizit-media-delta-<from12>-<to12>/mascot/mouth/<sha>.json  mouth envelopes (DELTA.json ``mouth``: N)
     onvizit-media-delta-<from12>-<to12>/SHA256SUMS            every other file
+
+A delta may carry mouth envelopes only (``from`` = ``to``, ``clips`` 0; named ``…-<sha12>-<sha12>-mouth``): it
+adds or replaces the envelopes of clips already in the pack. Every envelope must belong to a clip of the
+resulting manifest and name that clip's ``audio_sha256``.
 
 It applies only to the pack whose clip manifest is ``from``, and the result must be exactly the manifest
 ``to`` (the clip build's serialisation), so a delta can never mix manifests. The pack stays bound to the
@@ -56,6 +63,8 @@ SUMS = "SHA256SUMS"
 INFO = "MEDIA.json"
 CLIP_MANIFEST = "clips-manifest.json"
 LINE_VIDEOS = "line_videos.json"
+MOUTH = "mascot/mouth/"
+_MOUTH_FILE = re.compile(r"^mascot/mouth/([0-9a-f]{64})\.json$")
 _SHA = re.compile(r"^[0-9a-f]{64}$")
 _SUM_LINE = re.compile(r"^([0-9a-f]{64})  (\S+)$")
 
@@ -90,6 +99,25 @@ def _check_master(listed: dict[str, str], kind: str, key: str, entry: object) ->
     if listed.get(f"masters/{kind}/{found[0]}") != found[1]:
         raise MediaError(f"the master of {kind[:-1]} {key[:12]} is missing or differs from its entry")
     return 1
+
+
+def _check_mouths(folder: Path, listed: dict[str, str], manifest: dict[str, Any]) -> int:
+    """Every ``mascot/mouth/<sha>.json`` belongs to a clip of ``manifest`` and names that clip's audio."""
+    count = 0
+    for rel in sorted(r for r in listed if r.startswith(MOUTH)):
+        found = _MOUTH_FILE.match(rel)
+        entry = manifest.get(found.group(1)) if found else None
+        if not isinstance(entry, dict):
+            raise MediaError(f"mouth envelope {rel[len(MOUTH) :][:12]} has no clip in the manifest")
+        doc = _json(folder / rel)
+        if (
+            not isinstance(doc, dict)
+            or doc.get("schema") != SCHEMA
+            or doc.get("audio_sha256") != entry.get("audio_sha256")
+        ):
+            raise MediaError(f"mouth envelope {found.group(1)[:12]} is not the one of its clip")  # type: ignore[union-attr]
+        count += 1
+    return count
 
 
 def _sha256(path: Path) -> str:
@@ -168,6 +196,7 @@ def check(folder: Path) -> Media:
                 raise MediaError(f"video {sha[:12]} was lip-synced to another voice than its clip")
             masters += _check_master(listed, "videos", sha, entry)
             videos += 1
+    _check_mouths(folder, listed, manifest)
     if (info.get("clips"), info.get("videos"), info.get("masters", 0)) != (len(manifest), videos, masters):
         raise MediaError(f"{INFO}: the counts do not match the files")
     return Media(len(manifest), videos, manifest_sha, masters)
@@ -300,8 +329,32 @@ def _write(path: Path, text: str) -> None:
     tmp.replace(path)
 
 
-def apply_delta(cfg: Bootstrap, source: IO[bytes]) -> tuple[bool, Media, int]:
-    """Add a media delta read from ``source`` to the media in place. (changed, now in place, clips added)."""
+@dataclass(frozen=True)
+class Applied:
+    """What a media delta did: ``changed`` (False: already applied), the media now in place, the clips and
+    the mouth envelopes it added or replaced."""
+
+    changed: bool
+    media: Media
+    clips: int
+    mouths: int = 0
+
+
+def _mouths_of(listed: dict[str, str]) -> dict[str, str]:
+    """The delta's mouth envelopes: ``mascot/mouth/<sha>.json`` -> sha256 of the file."""
+    out = {}
+    for rel, digest in listed.items():
+        if rel.startswith(MOUTH):
+            if not _MOUTH_FILE.match(rel):
+                raise MediaError(f"the delta has a malformed mouth envelope name ({rel[len(MOUTH) :][:24]})")
+            out[rel] = digest
+    return out
+
+
+def apply_delta(cfg: Bootstrap, source: IO[bytes]) -> Applied:
+    """Add a media delta read from ``source`` to the media in place: new clips (with their masters and mouth
+    envelopes), or mouth envelopes only (``from`` = ``to``). Refused whole, or applied whole in one rename;
+    the same delta again changes nothing."""
     now = active(cfg)
     if now is None:
         raise MediaError("no media pack in use for this release: import the full pack first (media import)")
@@ -329,19 +382,31 @@ def apply_delta(cfg: Bootstrap, source: IO[bytes]) -> tuple[bool, Media, int]:
         )
         if not (_SHA.match(start) and _SHA.match(goal)):
             raise MediaError(f"{DELTA}: malformed manifest hashes")
-        if now.clip_manifest_sha256 == goal:
-            return False, check(cfg.media), 0
-        if now.clip_manifest_sha256 != start:
+        mouths = _mouths_of(listed)
+        if int(info.get("mouth", 0) or 0) != len(mouths):
+            raise MediaError(f"{DELTA}: the mouth envelopes do not match its count")
+        if now.clip_manifest_sha256 not in (start, goal):
             raise MediaError(
                 f"this delta is for clip manifest {start[:12]}; "
                 f"the media in place is {now.clip_manifest_sha256[:12]}"
             )
-        entries = _json(delta / DELTA_ENTRIES)
+        in_place = _listed_lines(cfg.media)
+        # Its clips are in place already (applied before, or a delta of envelopes only).
+        clips_done = now.clip_manifest_sha256 == goal
+        if clips_done and all(in_place.get(rel) == digest for rel, digest in mouths.items()):
+            return Applied(False, check(cfg.media), 0, 0)
+        if start == goal and (info.get("clips") or not mouths):
+            raise MediaError(f"{DELTA}: a delta within one clip manifest carries mouth envelopes only")
         manifest = _json(cfg.media / CLIP_MANIFEST)
-        if not isinstance(entries, dict) or not entries or not isinstance(manifest, dict):
-            raise MediaError(f"{DELTA_ENTRIES}: no entries")
-        if info.get("clips") != len(entries) or set(entries) & set(manifest):
-            raise MediaError(f"{DELTA_ENTRIES}: the entries do not match {DELTA} or are already in place")
+        if not isinstance(manifest, dict):
+            raise MediaError(f"{CLIP_MANIFEST}: not an object")
+        entries: dict[str, Any] = {}
+        if not clips_done:
+            entries = _json(delta / DELTA_ENTRIES)
+            if not isinstance(entries, dict) or not entries:
+                raise MediaError(f"{DELTA_ENTRIES}: no entries")
+            if info.get("clips") != len(entries) or set(entries) & set(manifest):
+                raise MediaError(f"{DELTA_ENTRIES}: the entries do not match {DELTA} or are already in place")
         work = staging / "media"
         shutil.copytree(cfg.media, work, copy_function=os.link)  # hard links: no second copy of the pack
         added: dict[str, str] = {}
@@ -362,22 +427,34 @@ def apply_delta(cfg: Bootstrap, source: IO[bytes]) -> tuple[bool, Media, int]:
                 (work / "masters" / "clips").mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(delta / origin, work / "masters" / "clips" / name)
                 added[f"masters/clips/{name}"] = digest
-        manifest.update(entries)
-        text = manifest_text(manifest)
-        if hashlib.sha256(text.encode("utf-8")).hexdigest() != goal:
-            raise MediaError(f"the delta does not make clip manifest {goal[:12]}")
-        _write(work / CLIP_MANIFEST, text)
+        if entries:  # else the manifest in place is ``goal`` already (checked above), left as it is
+            manifest.update(entries)
+            text = manifest_text(manifest)
+            if hashlib.sha256(text.encode("utf-8")).hexdigest() != goal:
+                raise MediaError(f"the delta does not make clip manifest {goal[:12]}")
+            _write(work / CLIP_MANIFEST, text)
+        # Mouth envelopes: each one of a clip of the resulting manifest, naming that clip's audio (check()
+        # reads them again). A file in place is replaced, never written through its hard link.
+        _check_mouths(delta, mouths, manifest)
+        for rel, digest in mouths.items():
+            target = work / rel
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.unlink(missing_ok=True)
+            shutil.copyfile(delta / rel, target)
+            added[rel] = digest
         media_info = _json(work / INFO)
         binding = media_info.get("release_clip_manifest_sha256") or media_info.get("clip_manifest_sha256")
+        mouth_count = len({r for r in in_place if r.startswith(MOUTH)} | set(mouths))
         media_info.update(
             clip_manifest_sha256=goal,
             release_clip_manifest_sha256=binding,
             clips=len(manifest),
             masters=int(media_info.get("masters", 0)) + sum(1 for k in added if k.startswith("masters/")),
+            mouth=mouth_count,
             deltas=[*media_info.get("deltas", []), delta.name],
         )
         _write(work / INFO, json.dumps(media_info, indent=1, sort_keys=True) + "\n")
-        sums = {**_listed_lines(cfg.media), **added, CLIP_MANIFEST: goal, INFO: _sha256(work / INFO)}
+        sums = {**in_place, **added, CLIP_MANIFEST: goal, INFO: _sha256(work / INFO)}
         _write(work / SUMS, "".join(f"{digest}  {rel}\n" for rel, digest in sorted(sums.items())))
         result = check(work)
         old = cfg.media.parent / ".media-old"
@@ -389,7 +466,7 @@ def apply_delta(cfg: Bootstrap, source: IO[bytes]) -> tuple[bool, Media, int]:
             old.rename(cfg.media)  # put the media in place back
             raise
         shutil.rmtree(old, ignore_errors=True)
-        return True, result, len(entries)
+        return Applied(True, result, len(entries), len(mouths))
     finally:
         shutil.rmtree(staging, ignore_errors=True)
 
