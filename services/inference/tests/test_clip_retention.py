@@ -98,3 +98,16 @@ def test_purge_runs_at_startup(make_client, settings, tmp_path):
     _age(store, sha, old)
     make_client()
     assert not (store.root / f"clips/{sha}.mp3").exists()
+
+
+def test_each_purge_leaves_its_last_run_for_the_pod_s_health(make_client, tmp_path, monkeypatch):
+    """On the pod (ONVIZIT_JOB_STATE_DIR) the purge records its end for `onvizitctl health`'s
+    retention.session_clips check; without the folder nothing is written."""
+    import json
+
+    jobs = tmp_path / "jobs"
+    make_client(job_state_dir=str(jobs), clip_purge_interval_s=900.0)
+    doc = json.loads((jobs / "session_clips.json").read_text())
+    assert (doc["last_outcome"], doc["interval_s"], doc["last_counts"]) == ("ok", 900, {"deleted": 0})
+    monkeypatch.setenv("ONVIZIT_JOB_STATE_DIR", str(jobs))
+    assert load_settings().job_state_dir == str(jobs)

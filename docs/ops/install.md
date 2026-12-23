@@ -27,6 +27,23 @@ scripts/ops/move-kit.sh --release v<v> --bundle --out kit   # a release; only do
 scripts/ops/move-kit.sh --media <id> --bundle                 # with the media pack the installer named
 ```
 
+The media pack (often over 100 MB, so kept on `media/pack` in parts) comes from the raw file host: each
+part is resumed after a cut connection (`curl -C - --retry 5 --retry-all-errors`), retried with growing
+waits, and checked against its sum in `<pack>.parts` before the parts are joined (the joined file is
+checked again). When the raw host keeps failing on a part, that part comes from the git blob API (`gh`).
+
+A hotfix kit that pins the media pack the server already has needs no media at all:
+
+```sh
+scripts/ops/move-kit.sh --run <run id> --bundle --no-media --to <operator>@<server>
+```
+
+`--no-media` downloads, checks, packs and copies no media pack (it prints the clip manifest the install
+file pins: `onvizitctl media status` on the server shows the installed one). The kit's `install.sh` then
+only upgrades (`sh install.sh --upgrade`, without `--media`; a first install is refused) and the installed
+voices and videos are kept; the installer says so, or warns when the installed pack was made for another
+clip manifest (the booth then uses text-to-speech until a fitting pack is imported with `--media`).
+
 On the server, with the one-file kit (it needs no network; checked by installing it in a network namespace
 with no outside network):
 
@@ -725,6 +742,22 @@ copy the SHA-256 shown on *Bağlantılar* (or in `onvizitctl health`) into *Ayar
 *Sertifika anahtarı sabitleme* (`stt.tls_pin_sha256`, `tts.…`, `model.…`, `appointments.…`; audited like
 every setting). Then only that key is accepted past expiry; the host name and the chain to a trusted root
 are still checked. A valid certificate is used as always. Clear the pin once the new certificate is in.
+
+### Retention rounds
+
+The API deletes research records past `research.retention_days` (every 6 hours) and conversation traces and
+line reports past `traces.retention_days` (hourly); the speech service deletes session clips past
+`ONVIZIT_SESSION_CLIP_RETENTION_DAYS` (hourly). Each round leaves its last run in `var/run/jobs/<job>.json`
+(times, outcome, counts and an error class name only), and `onvizitctl health` has one advisory check per
+round: `retention.research`, `retention.traces`, `retention.session_clips`. `ok ran` gives the last run
+without an error (`last_ok_at`, `hours_since`, what it deleted); `warn overdue` means no good run within the
+round's period plus one hour; `warn last_round_failed` means the latest round failed after an earlier good
+one; `fail never_ran` / `fail never_succeeded` means there is no good run at all (the service is down, or the
+folder cannot be written); `skipped not_scheduled` is a round this installation does not run (the research
+round without the pre-visit flow). The checks never change the exit code. The admin panel shows the same as
+pod alerts and lists every round's last run under *Bağlantılar* → *Sunucu durumu* → *Saklama süresi işleri*.
+Look in `var/log/api.log` (`research_retention_round_failed`, `trace_retention_round_failed`) or
+`var/log/inference.log` (`session_clip_purge_failed`) for the cause.
 
 ## What the bundle holds
 

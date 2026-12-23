@@ -21,6 +21,7 @@ from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException, Re
 from fastapi.responses import JSONResponse, Response
 from onvizit_obs import onnet
 from onvizit_obs.endpoints import DELIBERATE_HEADER, EndpointTelemetry, untracked
+from onvizit_obs.jobruns import JobRuns
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -99,6 +100,8 @@ from onvizit_inference.voice.tts import ClipService, ElevenLabsTts, TtsError, Vo
 # Internal callers. Each holds its own token (ONVIZIT_INTERNAL_TOKENS); the caller is the role.
 # `metrics` acts for the ops console, which checks the operator role and audits before calling.
 log = logging.getLogger("onvizit.inference")
+#: The session-clip purge in the job records (``onvizit_obs.jobruns``, ``retention.session_clips``).
+CLIP_RETENTION_JOB = "session_clips"
 
 # Prompt families that must load for the service to be ready (and are listed by /version).
 PROMPT_LANES = (
@@ -524,14 +527,19 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
     svc = build_services(settings, **kwargs)
     content_self_check()
 
+    jobs = JobRuns(settings.job_state_dir)
+
     async def purge_clips() -> None:
         """Delete session clips past ``ONVIZIT_SESSION_CLIP_RETENTION_DAYS``. A failed pass is logged
-        (count and error class only) and retried at the next interval."""
+        (count and error class only) and retried at the next interval. Each pass's end is recorded for
+        the ``retention.session_clips`` check of ``onvizitctl health`` (on the pod)."""
         try:
             n = await purge_session_clips(svc.store, settings.session_clip_retention_days)
         except Exception as exc:  # storage errors must not stop the service
             log.warning("session_clip_purge_failed", extra={"error": type(exc).__name__})
+            jobs.record(CLIP_RETENTION_JOB, interval_s=settings.clip_purge_interval_s, error=exc)
             return
+        jobs.record(CLIP_RETENTION_JOB, interval_s=settings.clip_purge_interval_s, counts={"deleted": n})
         if n:
             log.info("session_clips_purged", extra={"deleted": n})
 
@@ -578,8 +586,15 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
             for close in svc.closers:
                 await close()
 
+    # No docs pages anywhere; on the pod not even the schema (/openapi.json answers 404, issue #401).
+    openapi_url = None if settings.deployment == "onprem" else "/openapi.json"
     app = FastAPI(
-        title="onvizit-inference", version=__version__, lifespan=lifespan, docs_url=None, redoc_url=None
+        title="onvizit-inference",
+        version=__version__,
+        lifespan=lifespan,
+        docs_url=None,
+        redoc_url=None,
+        openapi_url=openapi_url,
     )
     app.state.services = svc
 

@@ -154,7 +154,7 @@ test("onboarding: the orb wipe between the T.C., appointment and verification pa
       .map((a) => a.effect!.getComputedTiming().duration),
   );
   expect(wipe).toEqual([420]);
-  await page.evaluate(() => document.getAnimations().forEach((a) => a.finish?.()));
+  await page.evaluate(() => document.getAnimations().forEach((a) => { if (Number.isFinite(a.effect?.getComputedTiming().endTime ?? Infinity)) a.finish?.(); }));
   await page.locator(".sg-pick [role='radio']").nth(1).click();
   await page.locator(".sg-dock .sg-key--pri").click();
   await expect(page.locator(".sg-alt")).toBeVisible({ timeout: 30_000 });
@@ -301,7 +301,7 @@ test.describe("review shots", () => {
       await seek(page, t, ".ob-wipe, .sg-say");
       await save(page, `booth-wipe-tc-to-appointments-${String(t).padStart(3, "0")}ms`);
     }
-    await page.evaluate(() => document.getAnimations().forEach((a) => a.finish?.()));
+    await page.evaluate(() => document.getAnimations().forEach((a) => { if (Number.isFinite(a.effect?.getComputedTiming().endTime ?? Infinity)) a.finish?.(); }));
     await page.locator(".sg-pick [role='radio']").nth(1).click();
     await page.locator(".sg-dock .sg-key--pri").click();
     await expect(page.locator(".sg-alt")).toBeVisible({ timeout: 30_000 });

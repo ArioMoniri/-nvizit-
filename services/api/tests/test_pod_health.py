@@ -124,3 +124,56 @@ async def test_only_the_operator_and_the_auditor_see_the_pod_s_health(
     assert r.status_code == status, r.text
     if status == 403:
         assert "alerts" not in r.text
+
+
+def test_the_retention_rounds_are_listed_and_a_late_one_is_an_alert() -> None:
+    report = {
+        **REPORT,
+        "checks": [
+            _check(
+                "retention.traces",
+                "warn",
+                "overdue",
+                last_ok_at="2026-12-22T06:00:00Z",
+                hours_since=6.0,
+                interval_s=3600,
+                outcome="ok",
+                deleted=2,
+                sealed=1,
+                error="OSError",
+            ),
+            _check(
+                "retention.research",
+                "ok",
+                "ran",
+                last_ok_at="2026-12-22T11:00:00Z",
+                hours_since=1.0,
+                interval_s=21600,
+                outcome="ok",
+                deleted=0,
+            ),
+            _check("retention.session_clips", "fail", "never_ran", process="inference"),
+        ],
+    }
+    alerts = pod_health.alerts(report)
+    assert [(a["kind"], a["check"], a["status"]) for a in alerts] == [
+        ("retention", "retention.session_clips", "fail"),
+        ("retention", "retention.traces", "warn"),
+    ]
+    assert alerts[1]["hours_since"] == 6.0 and alerts[1]["last_ok_at"] == "2026-12-22T06:00:00Z"
+    jobs = pod_health.jobs(report)
+    assert [j["job"] for j in jobs] == ["research", "session_clips", "traces"]
+    assert jobs[0] == {
+        "job": "research",
+        "status": "ok",
+        "code": "ran",
+        "last_ok_at": "2026-12-22T11:00:00Z",
+        "hours_since": 1.0,
+        "interval_s": 21600,
+        "outcome": "ok",
+        "deleted": 0,
+    }
+    assert "error" not in jobs[2] and "process" not in jobs[1]
+    pod = PodHealth("bootstrap", "")  # the panel's view carries the jobs beside the alerts
+    pod.report = {**report, "generated_at": "2026-12-22T11:50:00Z"}
+    assert [j["job"] for j in pod.view(NOW)["jobs"]] == ["research", "session_clips", "traces"]

@@ -5,7 +5,7 @@
  * `onvizitctl health`, which the API renews every 15 minutes, so nobody has to watch the server's terminal.
  *
  * - on Genel bakış (screens/onprem/Home), the alerts in a short list (no banner in the chrome, on-site spec C1);
- * - `PodHealthSection`: the whole list on the Bağlantılar page.
+ * - `PodHealthSection`: the whole list on the Bağlantılar page, and the retention rounds' last runs.
  */
 
 import { useEffect, useState } from "react";
@@ -23,6 +23,23 @@ export type PodAlert = {
   skew_s?: number;
   age_h?: number;
   expected?: string;
+  last_ok_at?: string;
+  hours_since?: number;
+  interval_s?: number;
+};
+
+/** One retention round (`retention.<job>` of `onvizitctl health`): when it last ran without an error. */
+export type PodJob = {
+  job: string;
+  status: "ok" | "warn" | "fail" | "skipped";
+  code: string;
+  last_ok_at?: string;
+  last_run_at?: string;
+  hours_since?: number;
+  interval_s?: number;
+  outcome?: string;
+  deleted?: number;
+  reason?: string;
 };
 
 export type PodHealthDoc = {
@@ -31,6 +48,7 @@ export type PodHealthDoc = {
   generated_at?: string | null;
   stale?: boolean;
   alerts: PodAlert[];
+  jobs?: PodJob[];
 };
 
 /** What each kind of alert is about, as the panel names it. */
@@ -43,12 +61,36 @@ export const KIND_TR: Record<string, string> = {
   certificate: "Sertifika",
   endpoint: "Hastane hizmeti",
   resources: "Bellek / işlemci",
+  retention: "Saklama süresi (silme işi)",
   other: "Diğer",
 };
+
+/** The retention rounds by job, as the panel names them. */
+export const JOB_TR: Record<string, string> = {
+  research: "Araştırma kayıtları",
+  traces: "Konuşma izleri ve satır bildirimleri",
+  session_clips: "Oturum için üretilen ses klipleri",
+};
+
+/** How a retention round stands: never ran, overdue, its last round failed, or when it last ran. */
+export function jobText(j: Pick<PodJob, "code" | "hours_since" | "last_ok_at" | "reason">): string {
+  if (j.code === "never_ran") return "hiç çalışmadı";
+  if (j.code === "never_succeeded") return "hiç hatasız çalışmadı";
+  if (j.code === "not_scheduled") return "bu kurulumda çalışmıyor";
+  if (j.code === "unreadable") return "son çalışma kaydı okunamadı";
+  const when = typeof j.hours_since === "number" ? `son hatasız çalışma ${j.hours_since} saat önce` : "";
+  if (j.code === "overdue") return `gecikti${when ? `: ${when}` : ""}`;
+  if (j.code === "last_round_failed") return `son çalışma hata verdi${when ? `; ${when}` : ""}`;
+  return when || (j.last_ok_at ?? j.code);
+}
 
 /** One line per alert: its kind, and the most telling number or the note. */
 export function alertText(a: PodAlert): string {
   const kind = KIND_TR[a.kind] ?? KIND_TR.other;
+  if (a.kind === "retention") {
+    const job = a.check.replace(/^retention\./, "");
+    return `${kind} (${JOB_TR[job] ?? job}): ${jobText(a)}`;
+  }
   const facts: string[] = [];
   if (a.kind === "migration_pending" && a.expected) facts.push(`beklenen sürüm ${a.expected}; sunucuda onvizitctl migrate`);
   if (typeof a.free_percent === "number") facts.push(`%${a.free_percent} boş`);
@@ -105,6 +147,19 @@ export function PodHealthSection({ roles }: { roles: ReadonlyArray<string> }) {
           ))}
         </ul>
       )}
+      {doc.jobs && doc.jobs.length > 0 ? (
+        <>
+          <h3 className="onp-group__title">Saklama süresi işleri</h3>
+          <ul className="pod-health-list pod-health-jobs">
+            {doc.jobs.map((j) => (
+              <li key={j.job} data-status={j.status}>
+                <strong>{JOB_TR[j.job] ?? j.job}</strong>: {jobText(j)}
+                {j.last_ok_at ? <span className="pod-health-note"> ({j.last_ok_at})</span> : null}
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : null}
     </section>
   );
 }
