@@ -268,6 +268,12 @@ _STORY_SENT: dict[uuid.UUID, set[str]] = {}
 #: flight (one at a time per visit: a second is read by the rules), and the process-wide slots that share
 #: the model server between the kiosks (``extract_max_concurrent``; first come, first served), per loop.
 _EXTRACT_BUSY: set[uuid.UUID] = set()
+#: Site round 6 (2026-12-23): story readings cut at the request's budget go on in the background (inside
+#: the concurrency cap) and their facts are merged as the turn's late read when they arrive. ``(session,
+#: text ref)`` of the turns waiting for such a reading (the late read leaves them alone meanwhile), and the
+#: background tasks (kept referenced; :func:`drain_late` awaits them).
+_LATE_PENDING: set[tuple[uuid.UUID, str]] = set()
+_LATE_TASKS: set[asyncio.Task[Any]] = set()
 _EXTRACT_SLOTS: dict[tuple[int, int], asyncio.Semaphore] = {}
 #: R6-M1: when a late story read last failed, per session (monotonic seconds; this process only), so
 #: a lane that reports ready but fails does not hold every request for its timeout.
@@ -2998,6 +3004,8 @@ class BoothService:
         loaded.events = await eventstore.load(db, loaded.session_id)
         loaded.state = self.replay(loaded.events)
         for ref, source in owed_turns(loaded):
+            if (loaded.session_id, ref) in _LATE_PENDING:
+                continue  # its cut reading is still coming (site round 6): never a second call
             if loaded.closed or get(loaded.state, "screen") not in {"narrative", "question"}:
                 return
             if get(loaded.state, "final_check"):
@@ -3055,25 +3063,53 @@ class BoothService:
         run_id: str | None = None
         if specs:
             text = await self._turn_text(db, ref)
-            facts, yellow, run_id, skipped = await self._extract(db, loaded, text, specs, ref)
+            facts, yellow, run_id, skipped = await self._extract(db, loaded, text, specs, ref, (ref, source))
             if skipped is not None:
-                return False
-            validate = getattr(self.s.engine, "validate_answer", None)
-            by_id = {c["item_id"]: c for c in specs}
-            seen: set[str] = set()
-            kept: list[dict[str, Any]] = []
-            for f in facts:
-                item_id = f.get("item_id")
-                if item_id not in by_id or item_id in seen or f.get("value") == "not_understood":
-                    continue
-                if callable(validate) and not validate(state, item_id, f.get("value")):
-                    continue
-                if _cue_missing(f, text):
-                    continue  # sim review r8, F6: "uyku mafi" is no drowsiness, never a red-flag close
-                seen.add(item_id)
-                kept.append(f)
-            facts = self._plausible(loaded, dept, kept)
-            yellow = [y for y in yellow if (y.get("item_id") if isinstance(y, dict) else y) in by_id]
+                return skipped == "late_pending"  # cut: merged in the background, never tried again
+            facts, yellow = self._late_kept(loaded, dept, text, specs, facts, yellow)
+        await self._log_late(db, loaded, ref, source, run_id, facts, yellow, specs)
+        return True
+
+    def _late_kept(
+        self,
+        loaded: Loaded,
+        dept: str,
+        text: str,
+        specs: list[dict[str, Any]],
+        facts: list[dict[str, Any]],
+        yellow: list[Any],
+    ) -> tuple[list[dict[str, Any]], list[Any]]:
+        """The model's facts of a late read that may be told: items of ``specs`` only (nothing answered,
+        skipped, asked or told), each once, valid, with the cue a "yes" needs, plausible."""
+        validate = getattr(self.s.engine, "validate_answer", None)
+        by_id = {c["item_id"]: c for c in specs}
+        seen: set[str] = set()
+        kept: list[dict[str, Any]] = []
+        for f in facts:
+            item_id = f.get("item_id")
+            if item_id not in by_id or item_id in seen or f.get("value") == "not_understood":
+                continue
+            if callable(validate) and not validate(loaded.state, item_id, f.get("value")):
+                continue
+            if _cue_missing(f, text):
+                continue  # sim review r8, F6: "uyku mafi" is no drowsiness, never a red-flag close
+            seen.add(item_id)
+            kept.append(f)
+        yellow = [y for y in yellow if (y.get("item_id") if isinstance(y, dict) else y) in by_id]
+        return self._plausible(loaded, dept, kept), yellow
+
+    async def _log_late(
+        self,
+        db: AsyncSession,
+        loaded: Loaded,
+        ref: str,
+        source: Any,
+        run_id: str | None,
+        facts: list[dict[str, Any]],
+        yellow: list[Any],
+        specs: list[dict[str, Any]],
+    ) -> None:
+        """Log one late read of the story turn ``ref`` (``facts_extracted`` origin ``late``)."""
         await self.append(
             db,
             loaded,
@@ -3096,7 +3132,81 @@ class BoothService:
         ):
             logger.info("narrative_red_flag session_id=%s", loaded.session_id)
             await self.append(db, loaded, "narrative_finished", {"reason": "red_flag"})
-        return True
+
+    async def _merge_late(
+        self,
+        task: asyncio.Future[Any],
+        session_id: uuid.UUID,
+        ref: str,
+        source: Any,
+        text: str,
+        specs: list[dict[str, Any]],
+    ) -> None:
+        """Site round 6 (2026-12-23): a story reading cut at its request's budget arrives later: its facts
+        are merged into the visit as the turn's late read (P15), with its run (provenance), in a
+        transaction of its own under the session's chain lock. What still applies is kept, as for any
+        late read: nothing over an item answered, skipped, asked or told, so a red flag already handled
+        is neither asked again nor skipped; a red flag told "yes" is asked next (P6/P9). Once the end
+        check has begun, or the visit is closed, nothing is merged (logged). The lane failing in the
+        end leaves the turn owed to the one late read."""
+        try:
+            res = await task
+        except Exception:  # noqa: BLE001 - the lane failed: the turn stays owed
+            logger.info("extraction_late_failed session_id=%s", session_id)
+            return
+        if not getattr(res, "ok", False):
+            logger.info("extraction_late_failed session_id=%s", session_id)
+            return
+        sessionmaker = getattr(self.s, "sessionmaker", None)
+        if sessionmaker is None:
+            return
+        async with sessionmaker() as db, db.begin():
+            await lock_chain(db, f"events:{session_id}")
+            loaded = await self.load(db, session_id)
+            read = {
+                e.payload.get("text_ref")
+                for e in loaded.events
+                if e.type == "facts_extracted" and e.payload.get("origin") == "late"
+            }
+            if ref in read:
+                logger.info("extraction_late_dropped session_id=%s reason=already_read", session_id)
+                return
+            screen = get(loaded.state, "screen")
+            if loaded.closed or get(loaded.state, "final_check") or screen not in {"narrative", "question"}:
+                logger.info("extraction_late_dropped session_id=%s reason=moved_on", session_id)
+                return
+            run_id = str(res.run_id)
+            dept = department_code(loaded.state) or ""
+            taken = (
+                set(to_plain(get(loaded.state, "answers")) or {})
+                | set(to_plain(get(loaded.state, "skipped")) or [])
+                | {e.payload.get("item_id") for e in loaded.events if e.type == "question_presented"}
+                | {
+                    f.get("item_id")
+                    for e in loaded.events
+                    if e.type == "facts_extracted"
+                    for f in e.payload.get("facts") or []
+                }
+            )
+            open_specs = [c for c in specs if c["item_id"] not in taken]
+            facts, yellow, valid = await self._accept_facts(
+                db,
+                session_id,
+                res.body or {},
+                [c["item_id"] for c in open_specs],
+                ref,
+                run_id,
+                text,
+                open_specs,
+            )
+            await self.medlog_lane(
+                db, loaded, res, valid, "items:" + ",".join(sorted(f["item_id"] for f in facts))
+            )
+            facts, yellow = self._late_kept(loaded, dept, text, open_specs, facts, yellow)
+            await self._log_late(db, loaded, ref, source, run_id, facts, yellow, open_specs)
+            stored = next(e for e in reversed(loaded.events) if e.type == "facts_extracted")
+            kept = len(stored.payload.get("facts") or [])
+            logger.info("extraction_late_merged session_id=%s kept=%d", session_id, kept)
 
     async def skip_ai_wait(self, db: AsyncSession, session_id: uuid.UUID, staff_sub: str) -> dict[str, Any]:
         """Staff override: stop waiting for the AI and go on with the deterministic fallback (audited)."""
@@ -3285,8 +3395,10 @@ class BoothService:
             return await self.optional(db, loaded, step, default, fn, *args)
 
         if model and self._story_first_sent(loaded, text):
-            read = await opt("extraction", None, self._extract, db, loaded, text, specs, ref)
+            read = await opt("extraction", None, self._extract, db, loaded, text, specs, ref, (ref, source))
             facts, yellow, run_id, skipped = read if read is not None else ([], [], None, "lane_unavailable")
+            if skipped == "late_pending":
+                skipped = "lane_unavailable"  # owed; the background reading is merged as its late read
         elif model:
             # Site P0 2026-12-22: the same words were sent already (their answer never reached the booth):
             # the rules read them now, and the model never again (the earlier turn's reading, or its one
@@ -3859,9 +3971,18 @@ class BoothService:
         return True
 
     async def _extract(
-        self, db: AsyncSession, loaded: Loaded, text: str, specs: list[dict[str, Any]], ref: str
+        self,
+        db: AsyncSession,
+        loaded: Loaded,
+        text: str,
+        specs: list[dict[str, Any]],
+        ref: str,
+        late: tuple[str, Any] | None = None,
     ) -> tuple[list[dict[str, Any]], list[Any], str | None, str | None]:
-        """Run the extraction lane over ``text`` → (facts, yellow candidates, run id, skipped reason)."""
+        """Run the extraction lane over ``text`` → (facts, yellow candidates, run id, skipped reason).
+        ``late`` (a story turn: its text ref and source): a reading cut at the request's budget goes on in
+        the background and is merged as the turn's late read (skipped ``late_pending``); any other reading
+        cut there goes on too, its answer unused, so the model server never sees a cancelled call."""
         session_id = loaded.session_id
         if not await self.ai_allowed(db, session_id, "extraction"):
             return [], [], None, "no_ai_consent"
@@ -3905,17 +4026,25 @@ class BoothService:
         task = asyncio.ensure_future(guarded())
         done, _ = await asyncio.wait({task}, timeout=deadline)
         if not done:
-            task.cancel()
-            task.add_done_callback(_quiet)
             # Site P0 2026-12-22: the reading ran past the booth's 30 s (a long complaint, or the model
             # server queueing two kiosks' calls) and the booth got no answer at all (``no_body``). The
-            # request goes on with the rules' reading (the complaint kept in the patient's own words), the
-            # turn owed to the model's late read, which waits its pause, so the same request never asks
-            # the model again. Logged with the session and the deadline only.
-            logger.warning("extraction_deadline session_id=%s deadline_s=%.1f", session_id, deadline or 0.0)
+            # request goes on with the rules' reading (the complaint kept in the patient's own words) and
+            # never asks the model again (the late read waits its pause). Site round 6: the call is not
+            # cancelled; it finishes in the background and a story turn's facts are merged then.
+            logger.info("extraction_deadline session_id=%s deadline_s=%.1f", session_id, deadline or 0.0)
             OPTIONAL_STEP_FAILED.labels(step="extraction_deadline").inc()
             _LATE_FAILED[session_id] = time.monotonic()
-            return [], [], None, "lane_unavailable"
+            if late is None:
+                task.add_done_callback(_quiet)
+                return [], [], None, "lane_unavailable"
+            key = (session_id, late[0])
+            _LATE_PENDING.add(key)
+            merge = asyncio.ensure_future(self._merge_late(task, session_id, late[0], late[1], text, specs))
+            _LATE_TASKS.add(merge)
+            merge.add_done_callback(_LATE_TASKS.discard)
+            merge.add_done_callback(lambda _t: _LATE_PENDING.discard(key))
+            merge.add_done_callback(_quiet)
+            return [], [], None, "late_pending"
         res = task.result()
         run_id = str(res.run_id)
         if not res.ok:
@@ -7929,6 +8058,12 @@ def core_words(text: str) -> bool:
     """Sim review r23 M6: a RED-core reply that says more than a bare yes, no, "I don't know" or number."""
     said = text.strip()
     return bool(said) and yes_no_reply(said) is None and not re.fullmatch(r"[\d\s.,]+", said)
+
+
+async def drain_late() -> None:
+    """Await the background merges of cut story readings (tests; a clean shutdown)."""
+    while _LATE_TASKS:
+        await asyncio.gather(*list(_LATE_TASKS), return_exceptions=True)
 
 
 def _extract_slots(limit: int) -> asyncio.Semaphore | None:

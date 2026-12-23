@@ -366,6 +366,9 @@ async def pods(db_url: str, raw_dsn: str, tmp_path: Any, issuer: Any) -> AsyncIt
         return pod
 
     yield make
+    from onvizit_api.booth_service import drain_late
+
+    await drain_late()  # a cut story reading merged in the background (site round 6)
     for app, net, wire, client in opened:
         await app.state.services.previsit.drain()
         await client.aclose()
