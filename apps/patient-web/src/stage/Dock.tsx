@@ -1,8 +1,15 @@
 "use client";
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { usePrefersReducedMotion } from "@onvizit/ui";
 import { useI18n } from "@/i18n/context";
 import type { Lang } from "@/i18n";
-import { Glyph, Ico, Tick, glyphFor } from "./icons";
+import { useIconLevel, useTextLevel } from "@/lib/textSize";
+import { CheckBadge, Glyph, Ico, glyphFor } from "./icons";
+import { ICON_BOX } from "./iconBoxes";
+import { PICTURE_STEP, STEP_TZ, cardCap, columnsFor, fitPicture, initialOf, pictureFloor, pictureShare, rowsBox, sizedRows, stepWells, wholeRows } from "./optionFit";
+import { motionFor, playMotion } from "./iconMotion";
+import { CLIP_MS, clipSrc, iconClip } from "./iconClips";
+import { iconSrc, optionIcon } from "./optionIcons";
 
 const i = (n: number) => ({ "--i": n }) as CSSProperties;
 
@@ -35,12 +42,24 @@ export interface Option {
   label: string;
   /** The icon category; by default picked from the fixed set by the option's code. */
   glyph?: string;
+  /** An optional quiet line under the name (signed text only, as the label). */
+  note?: string;
 }
 
 /**
- * Option tiles: one large filled icon over its name. Selected = accent tint and ring, the icon in the
- * accent, and the Önvizit mark as the tick. `exclusive` options ("none of these", "I do not know") sit in
- * a quiet row of their own; `aside` (a small key) shares the last of those rows instead of a row alone.
+ * Option cards (the owner's reference cards; RB-68 round 11, "the buttons' sizing and shapes"): every answer of a
+ * question is the same card, the picture above and the name below INSIDE it, the whole card the button. One grid
+ * holds them all, "Hiçbiri", "Bilmiyorum" and "Diğer" (`exclusive` too) as cards of the same shape with a neutral
+ * mark at the pictures' size. The layout follows fixed rules (optionFit.ts): the columns from the screen alone (two
+ * or three in portrait, four beside her on the landscape kiosk), one card height per screen and size step (sized from a
+ * reference question, optionFit.ts `cardCap`), names on at most two balanced lines, every card of the grid as tall as the tallest. An odd count
+ * leaves the end of the last row empty. Rows that do not fit: the pictures give way first (four answers or fewer
+ * always show whole); past that a box of WHOLE rows (never half a card) with a labelled bar under it
+ * ("Diğer seçenekler").
+ * Under the grid, in one row of keys of the same shape: "Yazarak yanıtla" with its keyboard picture AND its name
+ * (one form on every question), then what goes there (`trailing`: Devam, or the listening bar).
+ * Chosen = a light accent tint, one accent border inside the card's own edge (the card keeps its size) and a
+ * filled check in its top end corner, outside the picture's room.
  */
 export function Options({
   options,
@@ -49,7 +68,10 @@ export function Options({
   disabled,
   onPick,
   label,
-  aside,
+  animate = false,
+  item,
+  typing,
+  trailing,
 }: {
   options: readonly Option[];
   exclusive?: readonly Option[];
@@ -57,38 +79,373 @@ export function Options({
   disabled?: boolean;
   onPick: (o: Option) => void;
   label: string;
-  aside?: ReactNode;
+  /** `stage.icon_animations`: a tapped picture makes its short movement (optionIcons.ts), never with reduced motion. */
+  animate?: boolean;
+  /** The question's item id: a series of pictures (the drinking days, the smoking answers) holds only there. */
+  item?: string;
+  /** "Yazarak yanıtla": a key with its picture and name in the row under the grid. */
+  typing?: { label: string; onClick: () => void };
+  /** What stands in the row under the grid after it (Devam, the listening bar). */
+  trailing?: ReactNode;
 }) {
-  const quiet = (o: Option, n: number, grow = false) => (
-    <button key={o.code} type="button" className={grow ? "sg-opt sg-opt--none sg-grow" : "sg-opt sg-opt--none"} style={i(options.length + n)} aria-pressed={picked.includes(o.code)} disabled={disabled} onClick={() => onPick(o)}>
-      <Glyph name={o.glyph ?? "none"} />
-      <span>{o.label}</span>
+  const { lang, t } = useI18n();
+  const reduced = usePrefersReducedMotion();
+  const textLv = useTextLevel();
+  const iconLv = useIconLevel();
+  // the answer waits for the picture's movement (≤ 400 ms), so a one-choice answer still shows it
+  const wait = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => void (wait.current && clearTimeout(wait.current)), []);
+  const moving = animate && !reduced;
+  const pick = (o: Option, tile: HTMLElement, icon: string | null) => {
+    const pic = icon ? tile.querySelector<HTMLElement>(".sg-gl--obj") : null;
+    if (!moving || !pic || !icon) return onPick(o);
+    if (wait.current) return; // one movement at a time; a second tap while it runs is the same tap
+    const video = pic.querySelector("video");
+    const selected = tile.getAttribute("aria-pressed") === "true";
+    let ms: number;
+    if (video && !(selected && iconClip(icon)?.after)) {
+      // the tap clip (iconClips.ts): over the still, from its first frame, gone when it ends on the still again
+      video.currentTime = 0;
+      pic.dataset.anim = "clip";
+      void video.play()?.catch(() => undefined);
+      // a clip that ends on its own still hides when done; one that ends elsewhere stays on its last frame
+      video.onended = iconClip(icon)?.after ? null : () => delete pic.dataset.anim;
+      ms = CLIP_MS;
+    } else if (video) {
+      delete pic.dataset.anim;
+      ms = 120; // deselecting a clip that ends elsewhere: the selected after-frame crossfades back to the still
+    } else {
+      ms = playMotion(pic, motionFor(o.code, icon));
+    }
+    wait.current = setTimeout(() => {
+      wait.current = null;
+      onPick(o);
+    }, ms);
+  };
+  // An object picture where the code has an honest one (optionIcons.ts); a set that shows any picture gives
+  // its other cards a neutral mark at the same size: "none", "other", "I do not know", else the name's first
+  // letter (never a tiny dot that reads as a missing picture).
+  const pics = options.map((o) => (o.glyph ? null : optionIcon(o.code, item)));
+  const mixed = pics.some(Boolean);
+  const count = options.length + exclusive.length;
+
+  // ── the layout (optionFit.ts), measured in the page before paint ──
+  const scroll = useRef<HTMLDivElement | null>(null);
+  const grid = useRef<HTMLDivElement | null>(null);
+  const foot = useRef<HTMLDivElement | null>(null);
+  const [fit, setFit] = useState<Fit>(() => ({ cols: 2, ratio: 1.6, box: null, brk: false, lbs: 1, pf: 1 }));
+  const [more, setMore] = useState<"down" | "up" | null>(null);
+  const last = useRef("");
+  const hasTyping = !!typing;
+  const hasTrailing = !!trailing;
+  const keyOf = [options.map((o) => o.code + o.label).join("|"), exclusive.length, hasTyping, hasTrailing, textLv, iconLv, mixed, lang].join("/");
+  const again = useRef<(force?: boolean) => void>(() => undefined);
+  const where = () => {
+    const sc = scroll.current;
+    if (!sc || sc.scrollHeight <= sc.clientHeight + 4) return null;
+    return sc.scrollTop + sc.clientHeight < sc.scrollHeight - 4 ? "down" : "up";
+  };
+  useLayoutEffect(() => {
+    const run = (force = false) => {
+      const r = measureFit(scroll.current, grid.current, foot.current, { count, key: keyOf }, force ? null : last.current);
+      if (!r) return;
+      last.current = r.stamp;
+      setFit((f) => (f.cols === r.fit.cols && f.ratio === r.fit.ratio && f.box === r.fit.box && f.brk === r.fit.brk && f.lbs === r.fit.lbs && f.pf === r.fit.pf ? f : r.fit));
+      setMore(where());
+    };
+    again.current = run;
+    run(true);
+  }, [keyOf, count]);
+  useEffect(() => {
+    const sc = scroll.current;
+    if (!sc) return;
+    const go = () => again.current();
+    const stage = sc.closest(".stg");
+    const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(go);
+    ro?.observe(sc.parentElement?.parentElement ?? sc);
+    stage?.addEventListener("sg:room", go);
+    window.addEventListener("resize", go);
+    void document.fonts?.ready.then(() => again.current(true));
+    return () => {
+      ro?.disconnect();
+      stage?.removeEventListener("sg:room", go);
+      window.removeEventListener("resize", go);
+    };
+  }, []);
+  const onScroll = () => setMore(where());
+  // the bar: one row further down; at the end, back to the first row
+  const scrollOn = () => {
+    const sc = scroll.current;
+    if (!sc) return;
+    const card = grid.current?.firstElementChild as HTMLElement | null;
+    const gap = grid.current ? parseFloat(getComputedStyle(grid.current).rowGap) || 0 : 0;
+    const behavior = reduced ? "auto" : "smooth";
+    if (where() === "up") sc.scrollTo({ top: 0, behavior });
+    else sc.scrollBy({ top: (card?.offsetHeight ?? 120) + gap, behavior });
+  };
+
+  const mark = (o: Option, quiet: boolean) => {
+    const g = quiet ? (o.glyph ?? "unknown") : (o.glyph ?? glyphFor(o.code));
+    const neutral = g === "none" || g === "other" || g === "unknown";
+    // in a set with pictures only the neutral marks keep their glyph; any other card shows its first letter
+    if (!neutral && (mixed || g === "dot"))
+      return (
+        <span className="sg-tok" data-glyph="letter" aria-hidden="true">
+          <b>{initialOf(o.label, lang)}</b>
+        </span>
+      );
+    return (
+      <span className="sg-tok" data-glyph={g} aria-hidden="true">
+        <Glyph name={g} />
+      </span>
+    );
+  };
+  const picture = (icon: string) => {
+    const f = fitPicture(ICON_BOX[icon], fit.ratio);
+    const style = {
+      "--ps": f.scale,
+      "--pdx": `${f.dx}%`,
+      "--pdy": `${f.dy}%`,
+    } as CSSProperties;
+    return (
+      <span className="sg-pic" style={style}>
+        {moving && iconClip(icon) ? (
+          <span className="sg-gl sg-gl--obj sg-clip" data-icon={icon} data-after={iconClip(icon)!.after ? "" : undefined}>
+            {/* eslint-disable-next-line @next/next/no-img-element -- a bundled icon, decorative (the label names the tile) */}
+            <img className="sg-still" src={iconSrc(icon)} alt="" width={128} height={128} draggable={false} decoding="async" />
+            {iconClip(icon)!.after ? (
+              // eslint-disable-next-line @next/next/no-img-element -- the selected tile keeps the clip's last frame
+              <img className="sg-still sg-after" src={iconSrc(iconClip(icon)!.after!)} alt="" width={128} height={128} draggable={false} decoding="async" />
+            ) : null}
+            <video muted playsInline preload="auto" disablePictureInPicture aria-hidden="true" tabIndex={-1}>
+              <source src={clipSrc(icon, "webm")} type='video/webm; codecs="vp9"' />
+              <source src={clipSrc(icon, "mp4")} type="video/mp4" />
+            </video>
+          </span>
+        ) : (
+          // eslint-disable-next-line @next/next/no-img-element -- a bundled icon, decorative (the label names the tile)
+          <img className="sg-gl sg-gl--obj" src={iconSrc(icon)} alt="" width={128} height={128} draggable={false} decoding="async" data-icon={icon} />
+        )}
+      </span>
+    );
+  };
+  const card = (o: Option, n: number, icon: string | null, quiet: boolean) => (
+    <button
+      key={o.code}
+      type="button"
+      className={quiet ? "sg-opt sg-opt--quiet" : "sg-opt"}
+      style={i(n)}
+      aria-pressed={picked.includes(o.code)}
+      disabled={disabled}
+      onClick={(e) => (quiet ? onPick(o) : pick(o, e.currentTarget, icon))}
+    >
+      <span className="sg-well">{icon ? picture(icon) : mark(o, quiet)}</span>
+      <span className="sg-lb">
+        {o.label}
+        {o.note ? (
+          <>
+            {" "}
+            <span className="sg-sub">{o.note}</span>
+          </>
+        ) : null}
+      </span>
+      <CheckBadge />
     </button>
   );
-  const last = aside && exclusive.length ? exclusive.length - 1 : -1;
+  // the box around the grid scrolls (tiles.css): a grid that scrolled itself would squeeze its equal rows
   return (
     <>
-      <div className="sg-grid" role="group" aria-label={label} data-n={options.length}>
-        {options.map((o, n) => (
-          <button key={o.code} type="button" className="sg-opt" style={i(n)} aria-pressed={picked.includes(o.code)} disabled={disabled} onClick={() => onPick(o)}>
-            <Glyph name={o.glyph ?? glyphFor(o.code)} />
-            <span>{o.label}</span>
-            <Tick />
-          </button>
-        ))}
-      </div>
-      {exclusive.map((o, n) =>
-        n === last ? (
-          <div className="sg-row" key={o.code}>
-            {quiet(o, n, true)}
-            {aside}
+      <div className="sg-optwrap" data-more={more ?? undefined}>
+        <div className="sg-scroll" ref={scroll} onScroll={onScroll} data-scrolls={fit.box !== null ? "" : undefined}>
+          <div
+            ref={grid}
+            className="sg-grid"
+            role="group"
+            aria-label={label}
+            data-n={count}
+            data-cols={fit.cols}
+            data-many={count >= 7 ? "" : undefined}
+            data-pics={mixed ? "" : undefined}
+            data-motion={moving ? "" : undefined}
+            data-break={fit.brk ? "" : undefined}
+            style={{ "--cols": fit.cols, "--lbs": fit.lbs, "--pf": fit.pf } as CSSProperties}
+          >
+            {options.map((o, n) => card(o, n, pics[n] ?? null, false))}
+            {exclusive.map((o, n) => card(o, options.length + n, null, true))}
           </div>
-        ) : (
-          quiet(o, n)
-        ),
-      )}
+        </div>
+        {/* more below: a labelled bar of its own under the box of whole rows (never over a card, no card cut); it
+            scrolls one row on, and at the end back to the first; the cards themselves scroll by touch too */}
+        {fit.box !== null ? (
+          <button type="button" className="sg-more" data-dir={more ?? "down"} onClick={scrollOn} tabIndex={-1} aria-hidden="true">
+            <span>{t.chat.more}</span>
+            <Ico name="down" />
+          </button>
+        ) : null}
+      </div>
+      {typing || trailing ? (
+        <div className="sg-row sg-optfoot" ref={foot}>
+          {typing ? (
+            <Key kind="quiet" n={count} onClick={typing.onClick} disabled={disabled}>
+              <Ico name="kbd" />
+              {typing.label}
+            </Key>
+          ) : null}
+          {trailing}
+        </div>
+      ) : null}
     </>
   );
+}
+
+interface Fit {
+  cols: number;
+  /** The picture area's free width (less the check's corner) over its height, for `fitPicture`. */
+  ratio: number;
+  /** The scrolling box's height, when not every row fits. */
+  box: number | null;
+  /** A word longer than the card even at the smaller names: it may break. */
+  brk: boolean;
+  /** The names' scale (1, or a little smaller where a name would take a third line). */
+  lbs: number;
+  /** The picture area's share of its height (`--pf`): below 1 only where the pictures give way so every card fits. */
+  pf: number;
+}
+
+/** The smallest the names of one question are set (a name that would take a third line at 1). */
+const MIN_LBS = 0.88;
+
+/**
+ * Applies optionFit.ts in the page (before paint): the columns from the grid's width and the screen, the names
+ * kept to two lines, and the box: every row when they fit in the room the stage gives the cards (`--opt-room`,
+ * useStageLayout.ts) less the row of keys under them, the pictures giving way first (`--pf`, at most to
+ * `pictureFloor`), else whole rows only and the bar. Null when nothing changed
+ * since `since` (the same cards, width and room).
+ */
+function measureFit(sc: HTMLDivElement | null, g: HTMLDivElement | null, foot: HTMLDivElement | null, p: { count: number; key: string }, since: string | null): { fit: Fit; more: boolean; stamp: string } | null {
+  if (!sc || !g || typeof window === "undefined") return null;
+  const landscape = window.matchMedia?.("(min-aspect-ratio: 1/1)").matches ?? window.innerWidth >= window.innerHeight;
+  const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+  const own = getComputedStyle(sc);
+  const tz = parseFloat(own.getPropertyValue("--tz")) || 1;
+  const given = parseFloat(own.getPropertyValue("--opt-room"));
+  const room = Number.isFinite(given) && given > 0 ? given : window.innerHeight * 0.5;
+  // the room a question of the reference height leaves (useStageLayout.ts): the screen's one card comes from it
+  const givenRef = parseFloat(own.getPropertyValue("--opt-ref"));
+  const ref = Number.isFinite(givenRef) && givenRef > 0 ? givenRef : room;
+  const width = Math.round(g.clientWidth);
+  const steps = [0, 1, 2].map((n) => `${own.getPropertyValue(`--opt-ref${n}`)}:${own.getPropertyValue(`--opt-free${n}`)}`).join(",");
+  const stamp = `${p.key}/${landscape}/${width}/${Math.round(room)}/${Math.round(ref)}/${steps}`;
+  if (stamp === since) return null;
+  g.dataset.fit = "";
+  sc.style.maxHeight = "none";
+  const cols = columnsFor(landscape, g.clientWidth, rem, tz);
+  g.style.setProperty("--cols", String(cols));
+  // the names: at most two lines; a longer one sets this question's names a little smaller, never cut
+  const labels = [...g.querySelectorAll<HTMLElement>(".sg-lb")];
+  // the lines of the name itself (its text's height: the box keeps two lines' room at the full size, tiles.css)
+  const lines = (lb: HTMLElement) => {
+    const lh = parseFloat(getComputedStyle(lb).lineHeight) || 20;
+    const sub = lb.querySelector<HTMLElement>(".sg-sub")?.offsetHeight ?? 0;
+    const text = document.createRange();
+    text.selectNodeContents(lb);
+    const h = typeof text.getBoundingClientRect === "function" ? text.getBoundingClientRect().height : lb.offsetHeight;
+    return Math.round((h - sub) / lh);
+  };
+  const wide = (lb: HTMLElement) => lb.scrollWidth > lb.clientWidth + 1;
+  const setLbs = (v: number) => g.style.setProperty("--lbs", String(v));
+  let lbs = 1;
+  setLbs(1);
+  while (lbs > MIN_LBS + 1e-6 && labels.some((lb) => lines(lb) > 2 || wide(lb))) {
+    lbs = Math.round((lbs - 0.04) * 100) / 100;
+    setLbs(lbs);
+  }
+  const brk = labels.some(wide);
+  // the screen's card (below), then, for a question longer than the reference, four answers or fewer still all
+  // shown (the pictures give way further, pictureFloor); else whole rows only, with the bar
+  const gap = parseFloat(getComputedStyle(g).rowGap) || 0;
+  const pad = (parseFloat(own.paddingTop) || 0) + (parseFloat(own.paddingBottom) || 0);
+  const inner = sc.parentElement?.parentElement;
+  const dockGap = inner ? parseFloat(getComputedStyle(inner).rowGap) || 0 : 0;
+  const keys = foot ? foot.offsetHeight + dockGap : 0;
+  const avail = room - keys - pad;
+  // the bar under the box (tiles.css .sg-more: its height and its gap)
+  const bar = 2.75 * rem * tz + 0.5 * rem;
+  const first = () => g.firstElementChild as HTMLElement | null;
+  const wellOf = () => g.querySelector<HTMLElement>(".sg-well");
+  const cardAt = (v: number) => {
+    g.style.setProperty("--pf", String(v));
+    return { all: g.offsetHeight, card: first()?.offsetHeight ?? 0 };
+  };
+  let at = cardAt(1);
+  const well1 = wellOf()?.offsetHeight ?? 0;
+  const minWell = 3 * rem; // tiles.css .sg-well min-height
+  // The picture area this step can have, and every larger step: four answers (sizedRows) in that step's reference
+  // room (useStageLayout.ts --opt-ref0..2), the area never taller than wide nor taller than designed. The cards'
+  // own measures at this step give the others: the names' room and the keys grow with the step's text factor, the
+  // columns come from columnsFor. A larger step never shows a smaller picture (stepWells): the normal step comes
+  // down to what the larger ones can match, and a larger one asks her figure to give way first (--opt-give).
+  const s = Math.max(0, STEP_TZ.findIndex((z) => Math.abs(z - tz) < 0.01));
+  const px = (v: string) => parseFloat(own.getPropertyValue(v));
+  const colGap = parseFloat(getComputedStyle(g).columnGap) || 0;
+  const gridW = g.clientWidth;
+  const nameRoom = (z: number) => 1.0625 * z * rem * 1.06 * 1.12 * 1.2 * 2; // tiles.css .sg-lb min-height
+  const keyRoom = (z: number) => Math.max(3.5, 3 * z) * rem; // tiles.css .sg-optfoot keys
+  const overhead = at.card - well1;
+  const refAt = (t: number) => {
+    const r = px(`--opt-ref${t}`);
+    return Number.isFinite(r) && r > 0 ? r : t === s ? ref : NaN;
+  };
+  const free = (t: number) => Math.max(0, px(`--opt-free${t}`) || 0);
+  const wellAt = (t: number, give: number) => {
+    const z = STEP_TZ[t]!;
+    const r = refAt(t);
+    const c = columnsFor(landscape, gridW, rem, z);
+    const rowsT = sizedRows(c);
+    const wide = (gridW - (c - 1) * colGap) / c - 1.2 * rem;
+    const designed = (well1 / PICTURE_STEP[s]!) * PICTURE_STEP[t]!;
+    if (!Number.isFinite(r)) return Math.min(wide, designed);
+    const avail = r + give - (keys - keyRoom(tz) + keyRoom(z)) - pad;
+    const cap = cardCap(avail, gap, rowsT, rowsT === 1 ? (2.75 * z + 0.5) * rem : 0) - (overhead - nameRoom(tz) + nameRoom(z));
+    return Math.min(cap, wide, designed);
+  };
+  // another step's area is foreseen from this one's measures: a few pixels kept in hand for its rounding, below
+  // for a larger step and more the further it is (so a step stays under every larger one however each foresees
+  // the others), above for a smaller one (this one stays over it)
+  const all = STEP_TZ.map((_, t) => t);
+  const hand = (t: number) => (t > s ? -3 - 3 * (t - s) : t < s ? 4 : 0);
+  const wells = stepWells(
+    all.map((t) => wellAt(t, 0) + hand(t)),
+    all.map((t) => wellAt(t, free(t)) + hand(t)),
+  );
+  const want = wells[s]!;
+  // what her figure gives at this step: just enough for the rows to reach the step's picture
+  const short = want - wellAt(s, 0);
+  const giveNow = short > 0.5 ? Math.min(free(s), Math.ceil(short * sizedRows(cols))) : 0;
+  const stage = sc.closest<HTMLElement>(".stg");
+  if (stage && Math.round(parseFloat(stage.style.getPropertyValue("--opt-give")) || 0) !== giveNow) {
+    stage.style.setProperty("--opt-give", `${giveNow}px`);
+    stage.dispatchEvent(new Event("sg:give"));
+  }
+  let pf = well1 > 0 ? Math.max(Math.min(1, minWell / well1), Math.min(1, Math.floor((want / well1) * 2000) / 2000)) : 1;
+  at = cardAt(pf);
+  const rows = Math.ceil(p.count / Math.max(1, cols));
+  if (at.all > avail + 1 && at.card > 0 && pictureFloor(p.count) < 1) {
+    // a question longer than the reference: its rows still all show (four answers or fewer)
+    const need = (avail - (rows - 1) * gap) / Math.max(1, rows);
+    pf = Math.min(pf, pictureShare(at.card, wellOf()?.offsetHeight ?? 0, need, 0, minWell) * pf);
+    pf = Math.max(pf, pictureFloor(p.count));
+    at = cardAt(pf);
+  }
+  // the picture's free width: the area less the check's corner at each side
+  const well = g.querySelector<HTMLElement>(".sg-well");
+  const ratio = well && well.clientHeight > 0 ? Math.round(((well.clientWidth - 2.5 * rem) / well.clientHeight) * 100) / 100 : 1.6;
+  let box: number | null = null;
+  if (at.all > avail + 1 && at.card > 0) box = rowsBox(wholeRows(avail - bar, at.card, gap), at.card, gap, pad);
+  delete g.dataset.fit;
+  sc.style.maxHeight = box === null ? "none" : `${box}px`;
+  const more = sc.scrollHeight > sc.clientHeight + 4 && sc.scrollTop + sc.clientHeight < sc.scrollHeight - 4;
+  return { fit: { cols, ratio, box, brk, lbs, pf }, more, stamp };
 }
 
 /** The patient has the floor: "Dinliyorum" with level bars in ink (a real minimum height, never a dotted line). */
@@ -98,7 +455,14 @@ export function Listening({ label, live }: { label: string; live: boolean }) {
       <span>{label}</span>
       <span className="sg-bars" aria-hidden="true">
         {Array.from({ length: 14 }, (_, n) => (
-          <i key={n} style={{ "--k": live ? 0.25 + 0.75 * Math.abs(Math.sin(n * 0.9) * Math.sin(n * 0.37 + 1)) : 0 } as CSSProperties} />
+          <i
+            key={n}
+            style={
+              {
+                "--k": live ? 0.25 + 0.75 * Math.abs(Math.sin(n * 0.9) * Math.sin(n * 0.37 + 1)) : 0,
+              } as CSSProperties
+            }
+          />
         ))}
       </span>
     </div>

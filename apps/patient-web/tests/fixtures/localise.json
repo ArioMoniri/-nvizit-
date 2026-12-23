@@ -1000,5 +1000,4225 @@
    "map_label": "صورة الجسم"
   },
   "speaker": "vela"
+ },
+ "hand_tr": {
+  "kind": "place",
+  "area": "hand",
+  "question_id": null,
+  "text": "Ağrı elinizin neresinde? Bilek, avuç içi, elinizin üstü, başparmak ya da parmaklar olabilir.",
+  "help": "Yerini resim üzerinde de gösterebilirsiniz. Birden fazla yere dokunabilirsiniz.",
+  "regions": [
+   {
+    "code": "el_bilegi_sag",
+    "label": "Sağ el bileği",
+    "view": "arm",
+    "side": "sag"
+   },
+   {
+    "code": "el_bilegi_sol",
+    "label": "Sol el bileği",
+    "view": "arm",
+    "side": "sol"
+   },
+   {
+    "code": "el_avuc_sag",
+    "label": "Sağ avuç içi",
+    "view": "hand",
+    "side": "sag"
+   },
+   {
+    "code": "el_avuc_sol",
+    "label": "Sol avuç içi",
+    "view": "hand",
+    "side": "sol"
+   },
+   {
+    "code": "el_ustu_sag",
+    "label": "Sağ elin üstü",
+    "view": "hand",
+    "side": "sag"
+   },
+   {
+    "code": "el_ustu_sol",
+    "label": "Sol elin üstü",
+    "view": "hand",
+    "side": "sol"
+   },
+   {
+    "code": "basparmak_sag",
+    "label": "Sağ başparmak",
+    "view": "hand",
+    "side": "sag"
+   },
+   {
+    "code": "basparmak_sol",
+    "label": "Sol başparmak",
+    "view": "hand",
+    "side": "sol"
+   },
+   {
+    "code": "parmaklar_sag",
+    "label": "Sağ elin parmakları",
+    "view": "hand",
+    "side": "sag"
+   },
+   {
+    "code": "parmaklar_sol",
+    "label": "Sol elin parmakları",
+    "view": "hand",
+    "side": "sol"
+   }
+  ],
+  "preset": [],
+  "view": "hand",
+  "side": null,
+  "multiple": true,
+  "map": true,
+  "ui": {
+   "map_invite": "Yerini resim üzerinde de gösterebilirsiniz. Birden fazla yere dokunabilirsiniz.",
+   "told_check": "Anlattığınıza göre yeri: {place}. Doğru mu? Gerekirse resim üzerinde düzeltebilirsiniz.",
+   "side_question": "Hangi tarafta? Sağda mı, solda mı, yoksa iki tarafta da mı?",
+   "thanks": "Teşekkürler, yerini not aldım.",
+   "front": "Ön",
+   "back": "Arka",
+   "your_right": "Sağınız",
+   "your_left": "Solunuz",
+   "view_head": "Baş ve yüz",
+   "view_abdomen": "Karın",
+   "view_arm": "Kol",
+   "view_leg": "Bacak",
+   "view_hand": "El",
+   "view_foot": "Ayak",
+   "whole_figure": "Bütün vücut resmi",
+   "picked": "{region} seçildi",
+   "unpicked": "{region} kaldırıldı",
+   "confirm": "Tamam, burası",
+   "not_sure": "Tam yerini bilmiyorum",
+   "none_yet": "Henüz bir yer seçmediniz.",
+   "side_right": "Sağ tarafta",
+   "side_left": "Sol tarafta",
+   "side_both": "İki tarafta da",
+   "map_label": "Vücut resmi"
+  },
+  "speaker": "vela"
+ },
+ "foot_tr": {
+  "kind": "place",
+  "area": "foot",
+  "question_id": null,
+  "text": "Ağrı ayağınızın neresinde? Ayak bileği, ayağınızın üstü, taban, topuk ya da parmaklar olabilir.",
+  "help": "Yerini resim üzerinde de gösterebilirsiniz. Birden fazla yere dokunabilirsiniz.",
+  "regions": [
+   {
+    "code": "ayak_bilegi_sag",
+    "label": "Sağ ayak bileği",
+    "view": "leg",
+    "side": "sag"
+   },
+   {
+    "code": "ayak_bilegi_sol",
+    "label": "Sol ayak bileği",
+    "view": "leg",
+    "side": "sol"
+   },
+   {
+    "code": "ayak_ustu_sag",
+    "label": "Sağ ayağın üstü",
+    "view": "foot",
+    "side": "sag"
+   },
+   {
+    "code": "ayak_ustu_sol",
+    "label": "Sol ayağın üstü",
+    "view": "foot",
+    "side": "sol"
+   },
+   {
+    "code": "taban_sag",
+    "label": "Sağ ayak tabanı",
+    "view": "foot",
+    "side": "sag"
+   },
+   {
+    "code": "taban_sol",
+    "label": "Sol ayak tabanı",
+    "view": "foot",
+    "side": "sol"
+   },
+   {
+    "code": "topuk_sag",
+    "label": "Sağ topuk",
+    "view": "foot",
+    "side": "sag"
+   },
+   {
+    "code": "topuk_sol",
+    "label": "Sol topuk",
+    "view": "foot",
+    "side": "sol"
+   },
+   {
+    "code": "ayak_parmak_sag",
+    "label": "Sağ ayak parmakları",
+    "view": "foot",
+    "side": "sag"
+   },
+   {
+    "code": "ayak_parmak_sol",
+    "label": "Sol ayak parmakları",
+    "view": "foot",
+    "side": "sol"
+   }
+  ],
+  "preset": [],
+  "view": "foot",
+  "side": null,
+  "multiple": true,
+  "map": true,
+  "ui": {
+   "map_invite": "Yerini resim üzerinde de gösterebilirsiniz. Birden fazla yere dokunabilirsiniz.",
+   "told_check": "Anlattığınıza göre yeri: {place}. Doğru mu? Gerekirse resim üzerinde düzeltebilirsiniz.",
+   "side_question": "Hangi tarafta? Sağda mı, solda mı, yoksa iki tarafta da mı?",
+   "thanks": "Teşekkürler, yerini not aldım.",
+   "front": "Ön",
+   "back": "Arka",
+   "your_right": "Sağınız",
+   "your_left": "Solunuz",
+   "view_head": "Baş ve yüz",
+   "view_abdomen": "Karın",
+   "view_arm": "Kol",
+   "view_leg": "Bacak",
+   "view_hand": "El",
+   "view_foot": "Ayak",
+   "whole_figure": "Bütün vücut resmi",
+   "picked": "{region} seçildi",
+   "unpicked": "{region} kaldırıldı",
+   "confirm": "Tamam, burası",
+   "not_sure": "Tam yerini bilmiyorum",
+   "none_yet": "Henüz bir yer seçmediniz.",
+   "side_right": "Sağ tarafta",
+   "side_left": "Sol tarafta",
+   "side_both": "İki tarafta da",
+   "map_label": "Vücut resmi"
+  },
+  "speaker": "vela"
+ },
+ "leg_tr": {
+  "kind": "place",
+  "area": "leg",
+  "question_id": null,
+  "text": "Ağrı bacağınızın neresinde? Kalça, uyluk, diz, baldır, ayak bileği ya da ayak olabilir.",
+  "help": "Yerini resim üzerinde de gösterebilirsiniz. Birden fazla yere dokunabilirsiniz.",
+  "regions": [
+   {
+    "code": "kalca_sag",
+    "label": "Sağ kalça",
+    "view": "leg",
+    "side": "sag"
+   },
+   {
+    "code": "kalca_sol",
+    "label": "Sol kalça",
+    "view": "leg",
+    "side": "sol"
+   },
+   {
+    "code": "uyluk_sag",
+    "label": "Sağ uyluk",
+    "view": "leg",
+    "side": "sag"
+   },
+   {
+    "code": "uyluk_sol",
+    "label": "Sol uyluk",
+    "view": "leg",
+    "side": "sol"
+   },
+   {
+    "code": "diz_sag",
+    "label": "Sağ diz",
+    "view": "leg",
+    "side": "sag"
+   },
+   {
+    "code": "diz_sol",
+    "label": "Sol diz",
+    "view": "leg",
+    "side": "sol"
+   },
+   {
+    "code": "baldir_sag",
+    "label": "Sağ baldır ve kaval kemiği",
+    "view": "leg",
+    "side": "sag"
+   },
+   {
+    "code": "baldir_sol",
+    "label": "Sol baldır ve kaval kemiği",
+    "view": "leg",
+    "side": "sol"
+   },
+   {
+    "code": "ayak_bilegi_sag",
+    "label": "Sağ ayak bileği",
+    "view": "leg",
+    "side": "sag"
+   },
+   {
+    "code": "ayak_bilegi_sol",
+    "label": "Sol ayak bileği",
+    "view": "leg",
+    "side": "sol"
+   },
+   {
+    "code": "ayak_sag",
+    "label": "Sağ ayak",
+    "view": "leg",
+    "side": "sag"
+   },
+   {
+    "code": "ayak_sol",
+    "label": "Sol ayak",
+    "view": "leg",
+    "side": "sol"
+   }
+  ],
+  "preset": [],
+  "view": "leg",
+  "side": null,
+  "multiple": true,
+  "map": true,
+  "ui": {
+   "map_invite": "Yerini resim üzerinde de gösterebilirsiniz. Birden fazla yere dokunabilirsiniz.",
+   "told_check": "Anlattığınıza göre yeri: {place}. Doğru mu? Gerekirse resim üzerinde düzeltebilirsiniz.",
+   "side_question": "Hangi tarafta? Sağda mı, solda mı, yoksa iki tarafta da mı?",
+   "thanks": "Teşekkürler, yerini not aldım.",
+   "front": "Ön",
+   "back": "Arka",
+   "your_right": "Sağınız",
+   "your_left": "Solunuz",
+   "view_head": "Baş ve yüz",
+   "view_abdomen": "Karın",
+   "view_arm": "Kol",
+   "view_leg": "Bacak",
+   "view_hand": "El",
+   "view_foot": "Ayak",
+   "whole_figure": "Bütün vücut resmi",
+   "picked": "{region} seçildi",
+   "unpicked": "{region} kaldırıldı",
+   "confirm": "Tamam, burası",
+   "not_sure": "Tam yerini bilmiyorum",
+   "none_yet": "Henüz bir yer seçmediniz.",
+   "side_right": "Sağ tarafta",
+   "side_left": "Sol tarafta",
+   "side_both": "İki tarafta da",
+   "map_label": "Vücut resmi"
+  },
+  "speaker": "vela"
+ },
+ "arm_tr": {
+  "kind": "place",
+  "area": "arm",
+  "question_id": null,
+  "text": "Ağrı kolunuzun neresinde? Omuz, üst kol, dirsek, ön kol, bilek ya da el olabilir.",
+  "help": "Yerini resim üzerinde de gösterebilirsiniz. Birden fazla yere dokunabilirsiniz.",
+  "regions": [
+   {
+    "code": "omuz_sag",
+    "label": "Sağ omuz",
+    "view": "arm",
+    "side": "sag"
+   },
+   {
+    "code": "omuz_sol",
+    "label": "Sol omuz",
+    "view": "arm",
+    "side": "sol"
+   },
+   {
+    "code": "kol_ust_sag",
+    "label": "Sağ üst kol",
+    "view": "arm",
+    "side": "sag"
+   },
+   {
+    "code": "kol_ust_sol",
+    "label": "Sol üst kol",
+    "view": "arm",
+    "side": "sol"
+   },
+   {
+    "code": "dirsek_sag",
+    "label": "Sağ dirsek",
+    "view": "arm",
+    "side": "sag"
+   },
+   {
+    "code": "dirsek_sol",
+    "label": "Sol dirsek",
+    "view": "arm",
+    "side": "sol"
+   },
+   {
+    "code": "onkol_sag",
+    "label": "Sağ ön kol",
+    "view": "arm",
+    "side": "sag"
+   },
+   {
+    "code": "onkol_sol",
+    "label": "Sol ön kol",
+    "view": "arm",
+    "side": "sol"
+   },
+   {
+    "code": "el_bilegi_sag",
+    "label": "Sağ el bileği",
+    "view": "arm",
+    "side": "sag"
+   },
+   {
+    "code": "el_bilegi_sol",
+    "label": "Sol el bileği",
+    "view": "arm",
+    "side": "sol"
+   },
+   {
+    "code": "el_sag",
+    "label": "Sağ el",
+    "view": "arm",
+    "side": "sag"
+   },
+   {
+    "code": "el_sol",
+    "label": "Sol el",
+    "view": "arm",
+    "side": "sol"
+   }
+  ],
+  "preset": [],
+  "view": "arm",
+  "side": null,
+  "multiple": true,
+  "map": true,
+  "ui": {
+   "map_invite": "Yerini resim üzerinde de gösterebilirsiniz. Birden fazla yere dokunabilirsiniz.",
+   "told_check": "Anlattığınıza göre yeri: {place}. Doğru mu? Gerekirse resim üzerinde düzeltebilirsiniz.",
+   "side_question": "Hangi tarafta? Sağda mı, solda mı, yoksa iki tarafta da mı?",
+   "thanks": "Teşekkürler, yerini not aldım.",
+   "front": "Ön",
+   "back": "Arka",
+   "your_right": "Sağınız",
+   "your_left": "Solunuz",
+   "view_head": "Baş ve yüz",
+   "view_abdomen": "Karın",
+   "view_arm": "Kol",
+   "view_leg": "Bacak",
+   "view_hand": "El",
+   "view_foot": "Ayak",
+   "whole_figure": "Bütün vücut resmi",
+   "picked": "{region} seçildi",
+   "unpicked": "{region} kaldırıldı",
+   "confirm": "Tamam, burası",
+   "not_sure": "Tam yerini bilmiyorum",
+   "none_yet": "Henüz bir yer seçmediniz.",
+   "side_right": "Sağ tarafta",
+   "side_left": "Sol tarafta",
+   "side_both": "İki tarafta da",
+   "map_label": "Vücut resmi"
+  },
+  "speaker": "vela"
+ },
+ "neck_tr": {
+  "kind": "place",
+  "area": "neck",
+  "question_id": null,
+  "text": "Ağrı boynunuzun neresinde? Önde mi, arkada mı, yoksa bir yanda mı?",
+  "help": "Yerini resim üzerinde de gösterebilirsiniz. Birden fazla yere dokunabilirsiniz.",
+  "regions": [
+   {
+    "code": "boyun_on",
+    "label": "Boynun önü",
+    "view": "front",
+    "side": "orta"
+   },
+   {
+    "code": "boyun_arka",
+    "label": "Boynun arkası (ense)",
+    "view": "back",
+    "side": "orta"
+   },
+   {
+    "code": "boyun_yan_sag",
+    "label": "Boynun sağ yanı",
+    "view": "front",
+    "side": "sag"
+   },
+   {
+    "code": "boyun_yan_sol",
+    "label": "Boynun sol yanı",
+    "view": "front",
+    "side": "sol"
+   }
+  ],
+  "preset": [],
+  "view": "front",
+  "side": null,
+  "multiple": true,
+  "map": true,
+  "ui": {
+   "map_invite": "Yerini resim üzerinde de gösterebilirsiniz. Birden fazla yere dokunabilirsiniz.",
+   "told_check": "Anlattığınıza göre yeri: {place}. Doğru mu? Gerekirse resim üzerinde düzeltebilirsiniz.",
+   "side_question": "Hangi tarafta? Sağda mı, solda mı, yoksa iki tarafta da mı?",
+   "thanks": "Teşekkürler, yerini not aldım.",
+   "front": "Ön",
+   "back": "Arka",
+   "your_right": "Sağınız",
+   "your_left": "Solunuz",
+   "view_head": "Baş ve yüz",
+   "view_abdomen": "Karın",
+   "view_arm": "Kol",
+   "view_leg": "Bacak",
+   "view_hand": "El",
+   "view_foot": "Ayak",
+   "whole_figure": "Bütün vücut resmi",
+   "picked": "{region} seçildi",
+   "unpicked": "{region} kaldırıldı",
+   "confirm": "Tamam, burası",
+   "not_sure": "Tam yerini bilmiyorum",
+   "none_yet": "Henüz bir yer seçmediniz.",
+   "side_right": "Sağ tarafta",
+   "side_left": "Sol tarafta",
+   "side_both": "İki tarafta da",
+   "map_label": "Vücut resmi"
+  },
+  "speaker": "vela"
+ },
+ "lower_back_tr": {
+  "kind": "place",
+  "area": "lower_back",
+  "question_id": null,
+  "text": "Ağrı belinizin neresinde? Ortada mı, bir yanda mı, yoksa yana, böğrünüze doğru mu?",
+  "help": "Yerini resim üzerinde de gösterebilirsiniz. Birden fazla yere dokunabilirsiniz.",
+  "regions": [
+   {
+    "code": "bel_orta",
+    "label": "Belin ortası",
+    "view": "back",
+    "side": "orta"
+   },
+   {
+    "code": "bel_sag",
+    "label": "Belin sağı",
+    "view": "back",
+    "side": "sag"
+   },
+   {
+    "code": "bel_sol",
+    "label": "Belin solu",
+    "view": "back",
+    "side": "sol"
+   },
+   {
+    "code": "yan_sag",
+    "label": "Sağ yan (böğür)",
+    "view": "back",
+    "side": "sag"
+   },
+   {
+    "code": "yan_sol",
+    "label": "Sol yan (böğür)",
+    "view": "back",
+    "side": "sol"
+   }
+  ],
+  "preset": [],
+  "view": "back",
+  "side": null,
+  "multiple": true,
+  "map": true,
+  "ui": {
+   "map_invite": "Yerini resim üzerinde de gösterebilirsiniz. Birden fazla yere dokunabilirsiniz.",
+   "told_check": "Anlattığınıza göre yeri: {place}. Doğru mu? Gerekirse resim üzerinde düzeltebilirsiniz.",
+   "side_question": "Hangi tarafta? Sağda mı, solda mı, yoksa iki tarafta da mı?",
+   "thanks": "Teşekkürler, yerini not aldım.",
+   "front": "Ön",
+   "back": "Arka",
+   "your_right": "Sağınız",
+   "your_left": "Solunuz",
+   "view_head": "Baş ve yüz",
+   "view_abdomen": "Karın",
+   "view_arm": "Kol",
+   "view_leg": "Bacak",
+   "view_hand": "El",
+   "view_foot": "Ayak",
+   "whole_figure": "Bütün vücut resmi",
+   "picked": "{region} seçildi",
+   "unpicked": "{region} kaldırıldı",
+   "confirm": "Tamam, burası",
+   "not_sure": "Tam yerini bilmiyorum",
+   "none_yet": "Henüz bir yer seçmediniz.",
+   "side_right": "Sağ tarafta",
+   "side_left": "Sol tarafta",
+   "side_both": "İki tarafta da",
+   "map_label": "Vücut resmi"
+  },
+  "speaker": "vela"
+ },
+ "face_tr": {
+  "kind": "place",
+  "area": "face",
+  "question_id": null,
+  "text": "Ağrı yüzünüzün neresinde?",
+  "help": "Yerini resim üzerinde de gösterebilirsiniz. Birden fazla yere dokunabilirsiniz.",
+  "regions": [
+   {
+    "code": "yanak_sag",
+    "label": "Sağ yanak",
+    "view": "head",
+    "side": "sag"
+   },
+   {
+    "code": "yanak_sol",
+    "label": "Sol yanak",
+    "view": "head",
+    "side": "sol"
+   },
+   {
+    "code": "cene_sag",
+    "label": "Çenenin sağı",
+    "view": "head",
+    "side": "sag"
+   },
+   {
+    "code": "cene_sol",
+    "label": "Çenenin solu",
+    "view": "head",
+    "side": "sol"
+   },
+   {
+    "code": "goz_sag",
+    "label": "Sağ göz ve çevresi",
+    "view": "head",
+    "side": "sag"
+   },
+   {
+    "code": "goz_sol",
+    "label": "Sol göz ve çevresi",
+    "view": "head",
+    "side": "sol"
+   },
+   {
+    "code": "kulak_sag",
+    "label": "Sağ kulak",
+    "view": "head",
+    "side": "sag"
+   },
+   {
+    "code": "kulak_sol",
+    "label": "Sol kulak",
+    "view": "head",
+    "side": "sol"
+   },
+   {
+    "code": "burun",
+    "label": "Burun",
+    "view": "head",
+    "side": "orta"
+   },
+   {
+    "code": "agiz",
+    "label": "Ağız ve dişler",
+    "view": "head",
+    "side": "orta"
+   }
+  ],
+  "preset": [],
+  "view": "head",
+  "side": null,
+  "multiple": true,
+  "map": true,
+  "ui": {
+   "map_invite": "Yerini resim üzerinde de gösterebilirsiniz. Birden fazla yere dokunabilirsiniz.",
+   "told_check": "Anlattığınıza göre yeri: {place}. Doğru mu? Gerekirse resim üzerinde düzeltebilirsiniz.",
+   "side_question": "Hangi tarafta? Sağda mı, solda mı, yoksa iki tarafta da mı?",
+   "thanks": "Teşekkürler, yerini not aldım.",
+   "front": "Ön",
+   "back": "Arka",
+   "your_right": "Sağınız",
+   "your_left": "Solunuz",
+   "view_head": "Baş ve yüz",
+   "view_abdomen": "Karın",
+   "view_arm": "Kol",
+   "view_leg": "Bacak",
+   "view_hand": "El",
+   "view_foot": "Ayak",
+   "whole_figure": "Bütün vücut resmi",
+   "picked": "{region} seçildi",
+   "unpicked": "{region} kaldırıldı",
+   "confirm": "Tamam, burası",
+   "not_sure": "Tam yerini bilmiyorum",
+   "none_yet": "Henüz bir yer seçmediniz.",
+   "side_right": "Sağ tarafta",
+   "side_left": "Sol tarafta",
+   "side_both": "İki tarafta da",
+   "map_label": "Vücut resmi"
+  },
+  "speaker": "vela"
+ },
+ "upper_back_tr": {
+  "kind": "place",
+  "area": "upper_back",
+  "question_id": null,
+  "text": "Ağrı sırtınızın neresinde? Ortada mı, sağda mı, solda mı?",
+  "help": "Yerini resim üzerinde de gösterebilirsiniz. Birden fazla yere dokunabilirsiniz.",
+  "regions": [
+   {
+    "code": "sirt_orta",
+    "label": "Sırtın ortası",
+    "view": "back",
+    "side": "orta"
+   },
+   {
+    "code": "sirt_sag",
+    "label": "Sırtın sağı (kürek kemiği)",
+    "view": "back",
+    "side": "sag"
+   },
+   {
+    "code": "sirt_sol",
+    "label": "Sırtın solu (kürek kemiği)",
+    "view": "back",
+    "side": "sol"
+   }
+  ],
+  "preset": [],
+  "view": "back",
+  "side": null,
+  "multiple": true,
+  "map": true,
+  "ui": {
+   "map_invite": "Yerini resim üzerinde de gösterebilirsiniz. Birden fazla yere dokunabilirsiniz.",
+   "told_check": "Anlattığınıza göre yeri: {place}. Doğru mu? Gerekirse resim üzerinde düzeltebilirsiniz.",
+   "side_question": "Hangi tarafta? Sağda mı, solda mı, yoksa iki tarafta da mı?",
+   "thanks": "Teşekkürler, yerini not aldım.",
+   "front": "Ön",
+   "back": "Arka",
+   "your_right": "Sağınız",
+   "your_left": "Solunuz",
+   "view_head": "Baş ve yüz",
+   "view_abdomen": "Karın",
+   "view_arm": "Kol",
+   "view_leg": "Bacak",
+   "view_hand": "El",
+   "view_foot": "Ayak",
+   "whole_figure": "Bütün vücut resmi",
+   "picked": "{region} seçildi",
+   "unpicked": "{region} kaldırıldı",
+   "confirm": "Tamam, burası",
+   "not_sure": "Tam yerini bilmiyorum",
+   "none_yet": "Henüz bir yer seçmediniz.",
+   "side_right": "Sağ tarafta",
+   "side_left": "Sol tarafta",
+   "side_both": "İki tarafta da",
+   "map_label": "Vücut resmi"
+  },
+  "speaker": "vela"
+ },
+ "chest_tr": {
+  "kind": "place",
+  "area": "chest",
+  "question_id": null,
+  "text": "Ağrı göğsünüzün neresinde? Ortada mı, sağda mı, solda mı?",
+  "help": "Yerini resim üzerinde de gösterebilirsiniz. Birden fazla yere dokunabilirsiniz.",
+  "regions": [
+   {
+    "code": "gogus_orta",
+    "label": "Göğsün ortası",
+    "view": "front",
+    "side": "orta"
+   },
+   {
+    "code": "gogus_sag",
+    "label": "Göğsün sağı",
+    "view": "front",
+    "side": "sag"
+   },
+   {
+    "code": "gogus_sol",
+    "label": "Göğsün solu",
+    "view": "front",
+    "side": "sol"
+   }
+  ],
+  "preset": [],
+  "view": "front",
+  "side": null,
+  "multiple": true,
+  "map": true,
+  "ui": {
+   "map_invite": "Yerini resim üzerinde de gösterebilirsiniz. Birden fazla yere dokunabilirsiniz.",
+   "told_check": "Anlattığınıza göre yeri: {place}. Doğru mu? Gerekirse resim üzerinde düzeltebilirsiniz.",
+   "side_question": "Hangi tarafta? Sağda mı, solda mı, yoksa iki tarafta da mı?",
+   "thanks": "Teşekkürler, yerini not aldım.",
+   "front": "Ön",
+   "back": "Arka",
+   "your_right": "Sağınız",
+   "your_left": "Solunuz",
+   "view_head": "Baş ve yüz",
+   "view_abdomen": "Karın",
+   "view_arm": "Kol",
+   "view_leg": "Bacak",
+   "view_hand": "El",
+   "view_foot": "Ayak",
+   "whole_figure": "Bütün vücut resmi",
+   "picked": "{region} seçildi",
+   "unpicked": "{region} kaldırıldı",
+   "confirm": "Tamam, burası",
+   "not_sure": "Tam yerini bilmiyorum",
+   "none_yet": "Henüz bir yer seçmediniz.",
+   "side_right": "Sağ tarafta",
+   "side_left": "Sol tarafta",
+   "side_both": "İki tarafta da",
+   "map_label": "Vücut resmi"
+  },
+  "speaker": "vela"
+ },
+ "all_tr": {
+  "kind": "place",
+  "area": "body",
+  "question_id": null,
+  "text": "Ağrı vücudunuzun neresinde? Resimde gösterebilir ya da söyleyebilirsiniz.",
+  "help": "Yerini resim üzerinde de gösterebilirsiniz. Birden fazla yere dokunabilirsiniz.",
+  "regions": [
+   {
+    "code": "bas_sakak_sag",
+    "label": "Sağ şakak",
+    "view": "head",
+    "side": "sag"
+   },
+   {
+    "code": "bas_sakak_sol",
+    "label": "Sol şakak",
+    "view": "head",
+    "side": "sol"
+   },
+   {
+    "code": "bas_yan_sag",
+    "label": "Başın sağ yanı",
+    "view": "head",
+    "side": "sag"
+   },
+   {
+    "code": "bas_yan_sol",
+    "label": "Başın sol yanı",
+    "view": "head",
+    "side": "sol"
+   },
+   {
+    "code": "goz_sag",
+    "label": "Sağ göz ve çevresi",
+    "view": "head",
+    "side": "sag"
+   },
+   {
+    "code": "goz_sol",
+    "label": "Sol göz ve çevresi",
+    "view": "head",
+    "side": "sol"
+   },
+   {
+    "code": "kulak_sag",
+    "label": "Sağ kulak",
+    "view": "head",
+    "side": "sag"
+   },
+   {
+    "code": "kulak_sol",
+    "label": "Sol kulak",
+    "view": "head",
+    "side": "sol"
+   },
+   {
+    "code": "yanak_sag",
+    "label": "Sağ yanak",
+    "view": "head",
+    "side": "sag"
+   },
+   {
+    "code": "yanak_sol",
+    "label": "Sol yanak",
+    "view": "head",
+    "side": "sol"
+   },
+   {
+    "code": "cene_sag",
+    "label": "Çenenin sağı",
+    "view": "head",
+    "side": "sag"
+   },
+   {
+    "code": "cene_sol",
+    "label": "Çenenin solu",
+    "view": "head",
+    "side": "sol"
+   },
+   {
+    "code": "boyun_yan_sag",
+    "label": "Boynun sağ yanı",
+    "view": "front",
+    "side": "sag"
+   },
+   {
+    "code": "boyun_yan_sol",
+    "label": "Boynun sol yanı",
+    "view": "front",
+    "side": "sol"
+   },
+   {
+    "code": "gogus_sag",
+    "label": "Göğsün sağı",
+    "view": "front",
+    "side": "sag"
+   },
+   {
+    "code": "gogus_sol",
+    "label": "Göğsün solu",
+    "view": "front",
+    "side": "sol"
+   },
+   {
+    "code": "sirt_sag",
+    "label": "Sırtın sağı (kürek kemiği)",
+    "view": "back",
+    "side": "sag"
+   },
+   {
+    "code": "sirt_sol",
+    "label": "Sırtın solu (kürek kemiği)",
+    "view": "back",
+    "side": "sol"
+   },
+   {
+    "code": "bel_sag",
+    "label": "Belin sağı",
+    "view": "back",
+    "side": "sag"
+   },
+   {
+    "code": "bel_sol",
+    "label": "Belin solu",
+    "view": "back",
+    "side": "sol"
+   },
+   {
+    "code": "yan_sag",
+    "label": "Sağ yan (böğür)",
+    "view": "back",
+    "side": "sag"
+   },
+   {
+    "code": "yan_sol",
+    "label": "Sol yan (böğür)",
+    "view": "back",
+    "side": "sol"
+   },
+   {
+    "code": "karin_ust_sag",
+    "label": "Sağ üst karın (kaburgaların altı)",
+    "view": "abdomen",
+    "side": "sag"
+   },
+   {
+    "code": "karin_ust_sol",
+    "label": "Sol üst karın (kaburgaların altı)",
+    "view": "abdomen",
+    "side": "sol"
+   },
+   {
+    "code": "karin_yan_sag",
+    "label": "Karnın sağ yanı",
+    "view": "abdomen",
+    "side": "sag"
+   },
+   {
+    "code": "karin_yan_sol",
+    "label": "Karnın sol yanı",
+    "view": "abdomen",
+    "side": "sol"
+   },
+   {
+    "code": "karin_alt_sag",
+    "label": "Sağ alt karın",
+    "view": "abdomen",
+    "side": "sag"
+   },
+   {
+    "code": "karin_alt_sol",
+    "label": "Sol alt karın",
+    "view": "abdomen",
+    "side": "sol"
+   },
+   {
+    "code": "kasik_sag",
+    "label": "Sağ kasık",
+    "view": "abdomen",
+    "side": "sag"
+   },
+   {
+    "code": "kasik_sol",
+    "label": "Sol kasık",
+    "view": "abdomen",
+    "side": "sol"
+   },
+   {
+    "code": "omuz_sag",
+    "label": "Sağ omuz",
+    "view": "arm",
+    "side": "sag"
+   },
+   {
+    "code": "omuz_sol",
+    "label": "Sol omuz",
+    "view": "arm",
+    "side": "sol"
+   },
+   {
+    "code": "kol_ust_sag",
+    "label": "Sağ üst kol",
+    "view": "arm",
+    "side": "sag"
+   },
+   {
+    "code": "kol_ust_sol",
+    "label": "Sol üst kol",
+    "view": "arm",
+    "side": "sol"
+   },
+   {
+    "code": "dirsek_sag",
+    "label": "Sağ dirsek",
+    "view": "arm",
+    "side": "sag"
+   },
+   {
+    "code": "dirsek_sol",
+    "label": "Sol dirsek",
+    "view": "arm",
+    "side": "sol"
+   },
+   {
+    "code": "onkol_sag",
+    "label": "Sağ ön kol",
+    "view": "arm",
+    "side": "sag"
+   },
+   {
+    "code": "onkol_sol",
+    "label": "Sol ön kol",
+    "view": "arm",
+    "side": "sol"
+   },
+   {
+    "code": "el_bilegi_sag",
+    "label": "Sağ el bileği",
+    "view": "arm",
+    "side": "sag"
+   },
+   {
+    "code": "el_bilegi_sol",
+    "label": "Sol el bileği",
+    "view": "arm",
+    "side": "sol"
+   },
+   {
+    "code": "el_sag",
+    "label": "Sağ el",
+    "view": "arm",
+    "side": "sag"
+   },
+   {
+    "code": "el_sol",
+    "label": "Sol el",
+    "view": "arm",
+    "side": "sol"
+   },
+   {
+    "code": "el_avuc_sag",
+    "label": "Sağ avuç içi",
+    "view": "hand",
+    "side": "sag"
+   },
+   {
+    "code": "el_avuc_sol",
+    "label": "Sol avuç içi",
+    "view": "hand",
+    "side": "sol"
+   },
+   {
+    "code": "el_ustu_sag",
+    "label": "Sağ elin üstü",
+    "view": "hand",
+    "side": "sag"
+   },
+   {
+    "code": "el_ustu_sol",
+    "label": "Sol elin üstü",
+    "view": "hand",
+    "side": "sol"
+   },
+   {
+    "code": "basparmak_sag",
+    "label": "Sağ başparmak",
+    "view": "hand",
+    "side": "sag"
+   },
+   {
+    "code": "basparmak_sol",
+    "label": "Sol başparmak",
+    "view": "hand",
+    "side": "sol"
+   },
+   {
+    "code": "parmaklar_sag",
+    "label": "Sağ elin parmakları",
+    "view": "hand",
+    "side": "sag"
+   },
+   {
+    "code": "parmaklar_sol",
+    "label": "Sol elin parmakları",
+    "view": "hand",
+    "side": "sol"
+   },
+   {
+    "code": "kalca_sag",
+    "label": "Sağ kalça",
+    "view": "leg",
+    "side": "sag"
+   },
+   {
+    "code": "kalca_sol",
+    "label": "Sol kalça",
+    "view": "leg",
+    "side": "sol"
+   },
+   {
+    "code": "uyluk_sag",
+    "label": "Sağ uyluk",
+    "view": "leg",
+    "side": "sag"
+   },
+   {
+    "code": "uyluk_sol",
+    "label": "Sol uyluk",
+    "view": "leg",
+    "side": "sol"
+   },
+   {
+    "code": "diz_sag",
+    "label": "Sağ diz",
+    "view": "leg",
+    "side": "sag"
+   },
+   {
+    "code": "diz_sol",
+    "label": "Sol diz",
+    "view": "leg",
+    "side": "sol"
+   },
+   {
+    "code": "baldir_sag",
+    "label": "Sağ baldır ve kaval kemiği",
+    "view": "leg",
+    "side": "sag"
+   },
+   {
+    "code": "baldir_sol",
+    "label": "Sol baldır ve kaval kemiği",
+    "view": "leg",
+    "side": "sol"
+   },
+   {
+    "code": "ayak_bilegi_sag",
+    "label": "Sağ ayak bileği",
+    "view": "leg",
+    "side": "sag"
+   },
+   {
+    "code": "ayak_bilegi_sol",
+    "label": "Sol ayak bileği",
+    "view": "leg",
+    "side": "sol"
+   },
+   {
+    "code": "ayak_sag",
+    "label": "Sağ ayak",
+    "view": "leg",
+    "side": "sag"
+   },
+   {
+    "code": "ayak_sol",
+    "label": "Sol ayak",
+    "view": "leg",
+    "side": "sol"
+   },
+   {
+    "code": "ayak_ustu_sag",
+    "label": "Sağ ayağın üstü",
+    "view": "foot",
+    "side": "sag"
+   },
+   {
+    "code": "ayak_ustu_sol",
+    "label": "Sol ayağın üstü",
+    "view": "foot",
+    "side": "sol"
+   },
+   {
+    "code": "ayak_parmak_sag",
+    "label": "Sağ ayak parmakları",
+    "view": "foot",
+    "side": "sag"
+   },
+   {
+    "code": "ayak_parmak_sol",
+    "label": "Sol ayak parmakları",
+    "view": "foot",
+    "side": "sol"
+   },
+   {
+    "code": "taban_sag",
+    "label": "Sağ ayak tabanı",
+    "view": "foot",
+    "side": "sag"
+   },
+   {
+    "code": "taban_sol",
+    "label": "Sol ayak tabanı",
+    "view": "foot",
+    "side": "sol"
+   },
+   {
+    "code": "topuk_sag",
+    "label": "Sağ topuk",
+    "view": "foot",
+    "side": "sag"
+   },
+   {
+    "code": "topuk_sol",
+    "label": "Sol topuk",
+    "view": "foot",
+    "side": "sol"
+   },
+   {
+    "code": "bas_alin",
+    "label": "Alın",
+    "view": "head",
+    "side": "orta"
+   },
+   {
+    "code": "bas_tepe",
+    "label": "Başın tepesi",
+    "view": "head",
+    "side": "orta"
+   },
+   {
+    "code": "bas_ense",
+    "label": "Başın arkası",
+    "view": "head",
+    "side": "orta"
+   },
+   {
+    "code": "bas_tum",
+    "label": "Bütün baş",
+    "view": "head",
+    "side": "orta"
+   },
+   {
+    "code": "burun",
+    "label": "Burun",
+    "view": "head",
+    "side": "orta"
+   },
+   {
+    "code": "agiz",
+    "label": "Ağız ve dişler",
+    "view": "head",
+    "side": "orta"
+   },
+   {
+    "code": "boyun_on",
+    "label": "Boynun önü",
+    "view": "front",
+    "side": "orta"
+   },
+   {
+    "code": "boyun_arka",
+    "label": "Boynun arkası (ense)",
+    "view": "back",
+    "side": "orta"
+   },
+   {
+    "code": "gogus_orta",
+    "label": "Göğsün ortası",
+    "view": "front",
+    "side": "orta"
+   },
+   {
+    "code": "sirt_orta",
+    "label": "Sırtın ortası",
+    "view": "back",
+    "side": "orta"
+   },
+   {
+    "code": "bel_orta",
+    "label": "Belin ortası",
+    "view": "back",
+    "side": "orta"
+   },
+   {
+    "code": "karin_mide_ustu",
+    "label": "Mide çukuru (göbeğin üstü)",
+    "view": "abdomen",
+    "side": "orta"
+   },
+   {
+    "code": "karin_gobek",
+    "label": "Göbeğin çevresi",
+    "view": "abdomen",
+    "side": "orta"
+   },
+   {
+    "code": "karin_kasik_ortasi",
+    "label": "Göbeğin altı, kasığın ortası",
+    "view": "abdomen",
+    "side": "orta"
+   },
+   {
+    "code": "karin_tum",
+    "label": "Bütün karın",
+    "view": "abdomen",
+    "side": "orta"
+   },
+   {
+    "code": "cinsel_bolge",
+    "label": "Cinsel bölge",
+    "view": "front",
+    "side": "orta"
+   }
+  ],
+  "preset": [],
+  "view": "front",
+  "side": null,
+  "multiple": true,
+  "map": true,
+  "ui": {
+   "map_invite": "Yerini resim üzerinde de gösterebilirsiniz. Birden fazla yere dokunabilirsiniz.",
+   "told_check": "Anlattığınıza göre yeri: {place}. Doğru mu? Gerekirse resim üzerinde düzeltebilirsiniz.",
+   "side_question": "Hangi tarafta? Sağda mı, solda mı, yoksa iki tarafta da mı?",
+   "thanks": "Teşekkürler, yerini not aldım.",
+   "front": "Ön",
+   "back": "Arka",
+   "your_right": "Sağınız",
+   "your_left": "Solunuz",
+   "view_head": "Baş ve yüz",
+   "view_abdomen": "Karın",
+   "view_arm": "Kol",
+   "view_leg": "Bacak",
+   "view_hand": "El",
+   "view_foot": "Ayak",
+   "whole_figure": "Bütün vücut resmi",
+   "picked": "{region} seçildi",
+   "unpicked": "{region} kaldırıldı",
+   "confirm": "Tamam, burası",
+   "not_sure": "Tam yerini bilmiyorum",
+   "none_yet": "Henüz bir yer seçmediniz.",
+   "side_right": "Sağ tarafta",
+   "side_left": "Sol tarafta",
+   "side_both": "İki tarafta da",
+   "map_label": "Vücut resmi"
+  },
+  "speaker": "vela"
+ },
+ "handsigned_tr": {
+  "kind": "place",
+  "area": "hand",
+  "question_id": null,
+  "text": "Ağrı elinizin neresinde? Bilek, avuç içi, elinizin üstü, başparmak ya da parmaklar olabilir.",
+  "help": "Yerini resim üzerinde de gösterebilirsiniz. Birden fazla yere dokunabilirsiniz.",
+  "regions": [
+   {
+    "code": "el_bilegi_sag",
+    "label": "Sağ el bileği",
+    "view": "arm",
+    "side": "sag"
+   },
+   {
+    "code": "el_bilegi_sol",
+    "label": "Sol el bileği",
+    "view": "arm",
+    "side": "sol"
+   },
+   {
+    "code": "el_avuc_sag",
+    "label": "Sağ avuç içi",
+    "view": "hand",
+    "side": "sag"
+   },
+   {
+    "code": "el_avuc_sol",
+    "label": "Sol avuç içi",
+    "view": "hand",
+    "side": "sol"
+   },
+   {
+    "code": "el_ustu_sag",
+    "label": "Sağ elin üstü",
+    "view": "hand",
+    "side": "sag"
+   },
+   {
+    "code": "el_ustu_sol",
+    "label": "Sol elin üstü",
+    "view": "hand",
+    "side": "sol"
+   },
+   {
+    "code": "basparmak_sag",
+    "label": "Sağ başparmak",
+    "view": "hand",
+    "side": "sag"
+   },
+   {
+    "code": "basparmak_sol",
+    "label": "Sol başparmak",
+    "view": "hand",
+    "side": "sol"
+   },
+   {
+    "code": "parmaklar_sag",
+    "label": "Sağ elin parmakları",
+    "view": "hand",
+    "side": "sag"
+   },
+   {
+    "code": "parmaklar_sol",
+    "label": "Sol elin parmakları",
+    "view": "hand",
+    "side": "sol"
+   }
+  ],
+  "preset": [],
+  "view": "hand",
+  "side": null,
+  "multiple": true,
+  "map": true,
+  "ui": {
+   "map_invite": "Yerini resim üzerinde de gösterebilirsiniz. Birden fazla yere dokunabilirsiniz.",
+   "told_check": "Anlattığınıza göre yeri: {place}. Doğru mu? Gerekirse resim üzerinde düzeltebilirsiniz.",
+   "side_question": "Hangi tarafta? Sağda mı, solda mı, yoksa iki tarafta da mı?",
+   "thanks": "Teşekkürler, yerini not aldım.",
+   "front": "Ön",
+   "back": "Arka",
+   "your_right": "Sağınız",
+   "your_left": "Solunuz",
+   "view_head": "Baş ve yüz",
+   "view_abdomen": "Karın",
+   "view_arm": "Kol",
+   "view_leg": "Bacak",
+   "view_hand": "El",
+   "view_foot": "Ayak",
+   "whole_figure": "Bütün vücut resmi",
+   "picked": "{region} seçildi",
+   "unpicked": "{region} kaldırıldı",
+   "confirm": "Tamam, burası",
+   "not_sure": "Tam yerini bilmiyorum",
+   "none_yet": "Henüz bir yer seçmediniz.",
+   "side_right": "Sağ tarafta",
+   "side_left": "Sol tarafta",
+   "side_both": "İki tarafta da",
+   "map_label": "Vücut resmi",
+   "bm_thumb_side": "Başparmak tarafı",
+   "bm_little_side": "Serçe parmak tarafı",
+   "bm_your_right_hand": "Sağ eliniz",
+   "bm_your_left_hand": "Sol eliniz",
+   "bm_child_right_hand": "Çocuğunuzun sağ eli",
+   "bm_child_left_hand": "Çocuğunuzun sol eli"
+  },
+  "speaker": "vela",
+  "fine": [
+   {
+    "code": "el_parmak2_sag",
+    "label": "İşaret parmağı"
+   },
+   {
+    "code": "el_parmak2_sol",
+    "label": "İşaret parmağı"
+   },
+   {
+    "code": "el_parmak3_sag",
+    "label": "Orta parmak"
+   },
+   {
+    "code": "el_parmak3_sol",
+    "label": "Orta parmak"
+   },
+   {
+    "code": "el_parmak4_sag",
+    "label": "Yüzük parmağı"
+   },
+   {
+    "code": "el_parmak4_sol",
+    "label": "Yüzük parmağı"
+   },
+   {
+    "code": "el_parmak5_sag",
+    "label": "Serçe parmak"
+   },
+   {
+    "code": "el_parmak5_sol",
+    "label": "Serçe parmak"
+   },
+   {
+    "code": "el_tenar_sag",
+    "label": "Başparmak kökü"
+   },
+   {
+    "code": "el_tenar_sol",
+    "label": "Başparmak kökü"
+   },
+   {
+    "code": "el_hipotenar_sag",
+    "label": "Avucun serçe parmak tarafı"
+   },
+   {
+    "code": "el_hipotenar_sol",
+    "label": "Avucun serçe parmak tarafı"
+   }
+  ]
+ },
+ "allsigned_tr": {
+  "kind": "place",
+  "area": "body",
+  "question_id": null,
+  "text": "Ağrı vücudunuzun neresinde? Resimde gösterebilir ya da söyleyebilirsiniz.",
+  "help": "Yerini resim üzerinde de gösterebilirsiniz. Birden fazla yere dokunabilirsiniz.",
+  "regions": [
+   {
+    "code": "bas_sakak_sag",
+    "label": "Sağ şakak",
+    "view": "head",
+    "side": "sag"
+   },
+   {
+    "code": "bas_sakak_sol",
+    "label": "Sol şakak",
+    "view": "head",
+    "side": "sol"
+   },
+   {
+    "code": "bas_yan_sag",
+    "label": "Başın sağ yanı",
+    "view": "head",
+    "side": "sag"
+   },
+   {
+    "code": "bas_yan_sol",
+    "label": "Başın sol yanı",
+    "view": "head",
+    "side": "sol"
+   },
+   {
+    "code": "goz_sag",
+    "label": "Sağ göz ve çevresi",
+    "view": "head",
+    "side": "sag"
+   },
+   {
+    "code": "goz_sol",
+    "label": "Sol göz ve çevresi",
+    "view": "head",
+    "side": "sol"
+   },
+   {
+    "code": "kulak_sag",
+    "label": "Sağ kulak",
+    "view": "head",
+    "side": "sag"
+   },
+   {
+    "code": "kulak_sol",
+    "label": "Sol kulak",
+    "view": "head",
+    "side": "sol"
+   },
+   {
+    "code": "yanak_sag",
+    "label": "Sağ yanak",
+    "view": "head",
+    "side": "sag"
+   },
+   {
+    "code": "yanak_sol",
+    "label": "Sol yanak",
+    "view": "head",
+    "side": "sol"
+   },
+   {
+    "code": "cene_sag",
+    "label": "Çenenin sağı",
+    "view": "head",
+    "side": "sag"
+   },
+   {
+    "code": "cene_sol",
+    "label": "Çenenin solu",
+    "view": "head",
+    "side": "sol"
+   },
+   {
+    "code": "boyun_yan_sag",
+    "label": "Boynun sağ yanı",
+    "view": "front",
+    "side": "sag"
+   },
+   {
+    "code": "boyun_yan_sol",
+    "label": "Boynun sol yanı",
+    "view": "front",
+    "side": "sol"
+   },
+   {
+    "code": "gogus_sag",
+    "label": "Göğsün sağı",
+    "view": "front",
+    "side": "sag"
+   },
+   {
+    "code": "gogus_sol",
+    "label": "Göğsün solu",
+    "view": "front",
+    "side": "sol"
+   },
+   {
+    "code": "sirt_sag",
+    "label": "Sırtın sağı (kürek kemiği)",
+    "view": "back",
+    "side": "sag"
+   },
+   {
+    "code": "sirt_sol",
+    "label": "Sırtın solu (kürek kemiği)",
+    "view": "back",
+    "side": "sol"
+   },
+   {
+    "code": "bel_sag",
+    "label": "Belin sağı",
+    "view": "back",
+    "side": "sag"
+   },
+   {
+    "code": "bel_sol",
+    "label": "Belin solu",
+    "view": "back",
+    "side": "sol"
+   },
+   {
+    "code": "yan_sag",
+    "label": "Sağ yan (böğür)",
+    "view": "back",
+    "side": "sag"
+   },
+   {
+    "code": "yan_sol",
+    "label": "Sol yan (böğür)",
+    "view": "back",
+    "side": "sol"
+   },
+   {
+    "code": "karin_ust_sag",
+    "label": "Sağ üst karın (kaburgaların altı)",
+    "view": "abdomen",
+    "side": "sag"
+   },
+   {
+    "code": "karin_ust_sol",
+    "label": "Sol üst karın (kaburgaların altı)",
+    "view": "abdomen",
+    "side": "sol"
+   },
+   {
+    "code": "karin_yan_sag",
+    "label": "Karnın sağ yanı",
+    "view": "abdomen",
+    "side": "sag"
+   },
+   {
+    "code": "karin_yan_sol",
+    "label": "Karnın sol yanı",
+    "view": "abdomen",
+    "side": "sol"
+   },
+   {
+    "code": "karin_alt_sag",
+    "label": "Sağ alt karın",
+    "view": "abdomen",
+    "side": "sag"
+   },
+   {
+    "code": "karin_alt_sol",
+    "label": "Sol alt karın",
+    "view": "abdomen",
+    "side": "sol"
+   },
+   {
+    "code": "kasik_sag",
+    "label": "Sağ kasık",
+    "view": "abdomen",
+    "side": "sag"
+   },
+   {
+    "code": "kasik_sol",
+    "label": "Sol kasık",
+    "view": "abdomen",
+    "side": "sol"
+   },
+   {
+    "code": "omuz_sag",
+    "label": "Sağ omuz",
+    "view": "arm",
+    "side": "sag"
+   },
+   {
+    "code": "omuz_sol",
+    "label": "Sol omuz",
+    "view": "arm",
+    "side": "sol"
+   },
+   {
+    "code": "kol_ust_sag",
+    "label": "Sağ üst kol",
+    "view": "arm",
+    "side": "sag"
+   },
+   {
+    "code": "kol_ust_sol",
+    "label": "Sol üst kol",
+    "view": "arm",
+    "side": "sol"
+   },
+   {
+    "code": "dirsek_sag",
+    "label": "Sağ dirsek",
+    "view": "arm",
+    "side": "sag"
+   },
+   {
+    "code": "dirsek_sol",
+    "label": "Sol dirsek",
+    "view": "arm",
+    "side": "sol"
+   },
+   {
+    "code": "onkol_sag",
+    "label": "Sağ ön kol",
+    "view": "arm",
+    "side": "sag"
+   },
+   {
+    "code": "onkol_sol",
+    "label": "Sol ön kol",
+    "view": "arm",
+    "side": "sol"
+   },
+   {
+    "code": "el_bilegi_sag",
+    "label": "Sağ el bileği",
+    "view": "arm",
+    "side": "sag"
+   },
+   {
+    "code": "el_bilegi_sol",
+    "label": "Sol el bileği",
+    "view": "arm",
+    "side": "sol"
+   },
+   {
+    "code": "el_sag",
+    "label": "Sağ el",
+    "view": "arm",
+    "side": "sag"
+   },
+   {
+    "code": "el_sol",
+    "label": "Sol el",
+    "view": "arm",
+    "side": "sol"
+   },
+   {
+    "code": "el_avuc_sag",
+    "label": "Sağ avuç içi",
+    "view": "hand",
+    "side": "sag"
+   },
+   {
+    "code": "el_avuc_sol",
+    "label": "Sol avuç içi",
+    "view": "hand",
+    "side": "sol"
+   },
+   {
+    "code": "el_ustu_sag",
+    "label": "Sağ elin üstü",
+    "view": "hand",
+    "side": "sag"
+   },
+   {
+    "code": "el_ustu_sol",
+    "label": "Sol elin üstü",
+    "view": "hand",
+    "side": "sol"
+   },
+   {
+    "code": "basparmak_sag",
+    "label": "Sağ başparmak",
+    "view": "hand",
+    "side": "sag"
+   },
+   {
+    "code": "basparmak_sol",
+    "label": "Sol başparmak",
+    "view": "hand",
+    "side": "sol"
+   },
+   {
+    "code": "parmaklar_sag",
+    "label": "Sağ elin parmakları",
+    "view": "hand",
+    "side": "sag"
+   },
+   {
+    "code": "parmaklar_sol",
+    "label": "Sol elin parmakları",
+    "view": "hand",
+    "side": "sol"
+   },
+   {
+    "code": "kalca_sag",
+    "label": "Sağ kalça",
+    "view": "leg",
+    "side": "sag"
+   },
+   {
+    "code": "kalca_sol",
+    "label": "Sol kalça",
+    "view": "leg",
+    "side": "sol"
+   },
+   {
+    "code": "uyluk_sag",
+    "label": "Sağ uyluk",
+    "view": "leg",
+    "side": "sag"
+   },
+   {
+    "code": "uyluk_sol",
+    "label": "Sol uyluk",
+    "view": "leg",
+    "side": "sol"
+   },
+   {
+    "code": "diz_sag",
+    "label": "Sağ diz",
+    "view": "leg",
+    "side": "sag"
+   },
+   {
+    "code": "diz_sol",
+    "label": "Sol diz",
+    "view": "leg",
+    "side": "sol"
+   },
+   {
+    "code": "baldir_sag",
+    "label": "Sağ baldır ve kaval kemiği",
+    "view": "leg",
+    "side": "sag"
+   },
+   {
+    "code": "baldir_sol",
+    "label": "Sol baldır ve kaval kemiği",
+    "view": "leg",
+    "side": "sol"
+   },
+   {
+    "code": "ayak_bilegi_sag",
+    "label": "Sağ ayak bileği",
+    "view": "leg",
+    "side": "sag"
+   },
+   {
+    "code": "ayak_bilegi_sol",
+    "label": "Sol ayak bileği",
+    "view": "leg",
+    "side": "sol"
+   },
+   {
+    "code": "ayak_sag",
+    "label": "Sağ ayak",
+    "view": "leg",
+    "side": "sag"
+   },
+   {
+    "code": "ayak_sol",
+    "label": "Sol ayak",
+    "view": "leg",
+    "side": "sol"
+   },
+   {
+    "code": "ayak_ustu_sag",
+    "label": "Sağ ayağın üstü",
+    "view": "foot",
+    "side": "sag"
+   },
+   {
+    "code": "ayak_ustu_sol",
+    "label": "Sol ayağın üstü",
+    "view": "foot",
+    "side": "sol"
+   },
+   {
+    "code": "ayak_parmak_sag",
+    "label": "Sağ ayak parmakları",
+    "view": "foot",
+    "side": "sag"
+   },
+   {
+    "code": "ayak_parmak_sol",
+    "label": "Sol ayak parmakları",
+    "view": "foot",
+    "side": "sol"
+   },
+   {
+    "code": "taban_sag",
+    "label": "Sağ ayak tabanı",
+    "view": "foot",
+    "side": "sag"
+   },
+   {
+    "code": "taban_sol",
+    "label": "Sol ayak tabanı",
+    "view": "foot",
+    "side": "sol"
+   },
+   {
+    "code": "topuk_sag",
+    "label": "Sağ topuk",
+    "view": "foot",
+    "side": "sag"
+   },
+   {
+    "code": "topuk_sol",
+    "label": "Sol topuk",
+    "view": "foot",
+    "side": "sol"
+   },
+   {
+    "code": "bas_alin",
+    "label": "Alın",
+    "view": "head",
+    "side": "orta"
+   },
+   {
+    "code": "bas_tepe",
+    "label": "Başın tepesi",
+    "view": "head",
+    "side": "orta"
+   },
+   {
+    "code": "bas_ense",
+    "label": "Başın arkası",
+    "view": "head",
+    "side": "orta"
+   },
+   {
+    "code": "bas_tum",
+    "label": "Bütün baş",
+    "view": "head",
+    "side": "orta"
+   },
+   {
+    "code": "burun",
+    "label": "Burun",
+    "view": "head",
+    "side": "orta"
+   },
+   {
+    "code": "agiz",
+    "label": "Ağız ve dişler",
+    "view": "head",
+    "side": "orta"
+   },
+   {
+    "code": "boyun_on",
+    "label": "Boynun önü",
+    "view": "front",
+    "side": "orta"
+   },
+   {
+    "code": "boyun_arka",
+    "label": "Boynun arkası (ense)",
+    "view": "back",
+    "side": "orta"
+   },
+   {
+    "code": "gogus_orta",
+    "label": "Göğsün ortası",
+    "view": "front",
+    "side": "orta"
+   },
+   {
+    "code": "sirt_orta",
+    "label": "Sırtın ortası",
+    "view": "back",
+    "side": "orta"
+   },
+   {
+    "code": "bel_orta",
+    "label": "Belin ortası",
+    "view": "back",
+    "side": "orta"
+   },
+   {
+    "code": "karin_mide_ustu",
+    "label": "Mide çukuru (göbeğin üstü)",
+    "view": "abdomen",
+    "side": "orta"
+   },
+   {
+    "code": "karin_gobek",
+    "label": "Göbeğin çevresi",
+    "view": "abdomen",
+    "side": "orta"
+   },
+   {
+    "code": "karin_kasik_ortasi",
+    "label": "Göbeğin altı, kasığın ortası",
+    "view": "abdomen",
+    "side": "orta"
+   },
+   {
+    "code": "karin_tum",
+    "label": "Bütün karın",
+    "view": "abdomen",
+    "side": "orta"
+   },
+   {
+    "code": "cinsel_bolge",
+    "label": "Cinsel bölge",
+    "view": "front",
+    "side": "orta"
+   }
+  ],
+  "preset": [],
+  "view": "front",
+  "side": null,
+  "multiple": true,
+  "map": true,
+  "ui": {
+   "map_invite": "Yerini resim üzerinde de gösterebilirsiniz. Birden fazla yere dokunabilirsiniz.",
+   "told_check": "Anlattığınıza göre yeri: {place}. Doğru mu? Gerekirse resim üzerinde düzeltebilirsiniz.",
+   "side_question": "Hangi tarafta? Sağda mı, solda mı, yoksa iki tarafta da mı?",
+   "thanks": "Teşekkürler, yerini not aldım.",
+   "front": "Ön",
+   "back": "Arka",
+   "your_right": "Sağınız",
+   "your_left": "Solunuz",
+   "view_head": "Baş ve yüz",
+   "view_abdomen": "Karın",
+   "view_arm": "Kol",
+   "view_leg": "Bacak",
+   "view_hand": "El",
+   "view_foot": "Ayak",
+   "whole_figure": "Bütün vücut resmi",
+   "picked": "{region} seçildi",
+   "unpicked": "{region} kaldırıldı",
+   "confirm": "Tamam, burası",
+   "not_sure": "Tam yerini bilmiyorum",
+   "none_yet": "Henüz bir yer seçmediniz.",
+   "side_right": "Sağ tarafta",
+   "side_left": "Sol tarafta",
+   "side_both": "İki tarafta da",
+   "map_label": "Vücut resmi",
+   "bm_thumb_side": "Başparmak tarafı",
+   "bm_little_side": "Serçe parmak tarafı",
+   "bm_your_right_hand": "Sağ eliniz",
+   "bm_your_left_hand": "Sol eliniz",
+   "bm_child_right_hand": "Çocuğunuzun sağ eli",
+   "bm_child_left_hand": "Çocuğunuzun sol eli"
+  },
+  "speaker": "vela",
+  "fine": [
+   {
+    "code": "el_parmak2_sag",
+    "label": "İşaret parmağı"
+   },
+   {
+    "code": "el_parmak2_sol",
+    "label": "İşaret parmağı"
+   },
+   {
+    "code": "el_parmak3_sag",
+    "label": "Orta parmak"
+   },
+   {
+    "code": "el_parmak3_sol",
+    "label": "Orta parmak"
+   },
+   {
+    "code": "el_parmak4_sag",
+    "label": "Yüzük parmağı"
+   },
+   {
+    "code": "el_parmak4_sol",
+    "label": "Yüzük parmağı"
+   },
+   {
+    "code": "el_parmak5_sag",
+    "label": "Serçe parmak"
+   },
+   {
+    "code": "el_parmak5_sol",
+    "label": "Serçe parmak"
+   },
+   {
+    "code": "el_tenar_sag",
+    "label": "Başparmak kökü"
+   },
+   {
+    "code": "el_tenar_sol",
+    "label": "Başparmak kökü"
+   },
+   {
+    "code": "el_hipotenar_sag",
+    "label": "Avucun serçe parmak tarafı"
+   },
+   {
+    "code": "el_hipotenar_sol",
+    "label": "Avucun serçe parmak tarafı"
+   }
+  ]
+ },
+ "hand_ar": {
+  "kind": "place",
+  "area": "hand",
+  "question_id": null,
+  "text": "أين يقع الألم في اليد؟ قد يكون في الرسغ أو راحة اليد أو ظهر اليد أو الإبهام أو الأصابع.",
+  "help": "يمكنك أيضًا أن تشير إلى المكان على الصورة. يمكنك لمس أكثر من مكان.",
+  "regions": [
+   {
+    "code": "el_bilegi_sag",
+    "label": "الرسغ الأيمن",
+    "view": "arm",
+    "side": "sag"
+   },
+   {
+    "code": "el_bilegi_sol",
+    "label": "الرسغ الأيسر",
+    "view": "arm",
+    "side": "sol"
+   },
+   {
+    "code": "el_avuc_sag",
+    "label": "راحة اليد اليمنى",
+    "view": "hand",
+    "side": "sag"
+   },
+   {
+    "code": "el_avuc_sol",
+    "label": "راحة اليد اليسرى",
+    "view": "hand",
+    "side": "sol"
+   },
+   {
+    "code": "el_ustu_sag",
+    "label": "ظهر اليد اليمنى",
+    "view": "hand",
+    "side": "sag"
+   },
+   {
+    "code": "el_ustu_sol",
+    "label": "ظهر اليد اليسرى",
+    "view": "hand",
+    "side": "sol"
+   },
+   {
+    "code": "basparmak_sag",
+    "label": "إبهام اليد اليمنى",
+    "view": "hand",
+    "side": "sag"
+   },
+   {
+    "code": "basparmak_sol",
+    "label": "إبهام اليد اليسرى",
+    "view": "hand",
+    "side": "sol"
+   },
+   {
+    "code": "parmaklar_sag",
+    "label": "أصابع اليد اليمنى",
+    "view": "hand",
+    "side": "sag"
+   },
+   {
+    "code": "parmaklar_sol",
+    "label": "أصابع اليد اليسرى",
+    "view": "hand",
+    "side": "sol"
+   }
+  ],
+  "preset": [],
+  "view": "hand",
+  "side": null,
+  "multiple": true,
+  "map": true,
+  "ui": {
+   "map_invite": "يمكنك أيضًا أن تشير إلى المكان على الصورة. يمكنك لمس أكثر من مكان.",
+   "told_check": "حسب ما ذكرته، المكان هو: {place}. هل هذا صحيح؟ يمكنك تصحيحه على الصورة.",
+   "side_question": "في أي جهة: اليمنى أم اليسرى أم الجهتين؟",
+   "thanks": "شكرًا، دوّنتُ المكان.",
+   "front": "الأمام",
+   "back": "الخلف",
+   "your_right": "يمينك",
+   "your_left": "يسارك",
+   "view_head": "الرأس والوجه",
+   "view_abdomen": "البطن",
+   "view_arm": "الذراع",
+   "view_leg": "الساق",
+   "view_hand": "اليد",
+   "view_foot": "القدم",
+   "whole_figure": "صورة الجسم كاملًا",
+   "picked": "تم اختيار {region}",
+   "unpicked": "تمت إزالة {region}",
+   "confirm": "تم، هنا",
+   "not_sure": "لست متأكدًا من المكان بالضبط",
+   "none_yet": "لم تختر مكانًا بعد.",
+   "side_right": "في الجهة اليمنى",
+   "side_left": "في الجهة اليسرى",
+   "side_both": "في الجهتين",
+   "map_label": "صورة الجسم"
+  },
+  "speaker": "vela"
+ },
+ "foot_ar": {
+  "kind": "place",
+  "area": "foot",
+  "question_id": null,
+  "text": "أين يقع الألم في القدم؟ قد يكون في الكاحل أو ظهر القدم أو باطنها أو الكعب أو الأصابع.",
+  "help": "يمكنك أيضًا أن تشير إلى المكان على الصورة. يمكنك لمس أكثر من مكان.",
+  "regions": [
+   {
+    "code": "ayak_bilegi_sag",
+    "label": "الكاحل الأيمن",
+    "view": "leg",
+    "side": "sag"
+   },
+   {
+    "code": "ayak_bilegi_sol",
+    "label": "الكاحل الأيسر",
+    "view": "leg",
+    "side": "sol"
+   },
+   {
+    "code": "ayak_ustu_sag",
+    "label": "ظهر القدم اليمنى",
+    "view": "foot",
+    "side": "sag"
+   },
+   {
+    "code": "ayak_ustu_sol",
+    "label": "ظهر القدم اليسرى",
+    "view": "foot",
+    "side": "sol"
+   },
+   {
+    "code": "taban_sag",
+    "label": "باطن القدم اليمنى",
+    "view": "foot",
+    "side": "sag"
+   },
+   {
+    "code": "taban_sol",
+    "label": "باطن القدم اليسرى",
+    "view": "foot",
+    "side": "sol"
+   },
+   {
+    "code": "topuk_sag",
+    "label": "كعب القدم اليمنى",
+    "view": "foot",
+    "side": "sag"
+   },
+   {
+    "code": "topuk_sol",
+    "label": "كعب القدم اليسرى",
+    "view": "foot",
+    "side": "sol"
+   },
+   {
+    "code": "ayak_parmak_sag",
+    "label": "أصابع القدم اليمنى",
+    "view": "foot",
+    "side": "sag"
+   },
+   {
+    "code": "ayak_parmak_sol",
+    "label": "أصابع القدم اليسرى",
+    "view": "foot",
+    "side": "sol"
+   }
+  ],
+  "preset": [],
+  "view": "foot",
+  "side": null,
+  "multiple": true,
+  "map": true,
+  "ui": {
+   "map_invite": "يمكنك أيضًا أن تشير إلى المكان على الصورة. يمكنك لمس أكثر من مكان.",
+   "told_check": "حسب ما ذكرته، المكان هو: {place}. هل هذا صحيح؟ يمكنك تصحيحه على الصورة.",
+   "side_question": "في أي جهة: اليمنى أم اليسرى أم الجهتين؟",
+   "thanks": "شكرًا، دوّنتُ المكان.",
+   "front": "الأمام",
+   "back": "الخلف",
+   "your_right": "يمينك",
+   "your_left": "يسارك",
+   "view_head": "الرأس والوجه",
+   "view_abdomen": "البطن",
+   "view_arm": "الذراع",
+   "view_leg": "الساق",
+   "view_hand": "اليد",
+   "view_foot": "القدم",
+   "whole_figure": "صورة الجسم كاملًا",
+   "picked": "تم اختيار {region}",
+   "unpicked": "تمت إزالة {region}",
+   "confirm": "تم، هنا",
+   "not_sure": "لست متأكدًا من المكان بالضبط",
+   "none_yet": "لم تختر مكانًا بعد.",
+   "side_right": "في الجهة اليمنى",
+   "side_left": "في الجهة اليسرى",
+   "side_both": "في الجهتين",
+   "map_label": "صورة الجسم"
+  },
+  "speaker": "vela"
+ },
+ "leg_ar": {
+  "kind": "place",
+  "area": "leg",
+  "question_id": null,
+  "text": "أين يقع الألم في الساق؟ قد يكون في الورك أو الفخذ أو الركبة أو ربلة الساق أو الكاحل أو القدم.",
+  "help": "يمكنك أيضًا أن تشير إلى المكان على الصورة. يمكنك لمس أكثر من مكان.",
+  "regions": [
+   {
+    "code": "kalca_sag",
+    "label": "الورك الأيمن",
+    "view": "leg",
+    "side": "sag"
+   },
+   {
+    "code": "kalca_sol",
+    "label": "الورك الأيسر",
+    "view": "leg",
+    "side": "sol"
+   },
+   {
+    "code": "uyluk_sag",
+    "label": "الفخذ الأيمن",
+    "view": "leg",
+    "side": "sag"
+   },
+   {
+    "code": "uyluk_sol",
+    "label": "الفخذ الأيسر",
+    "view": "leg",
+    "side": "sol"
+   },
+   {
+    "code": "diz_sag",
+    "label": "الركبة اليمنى",
+    "view": "leg",
+    "side": "sag"
+   },
+   {
+    "code": "diz_sol",
+    "label": "الركبة اليسرى",
+    "view": "leg",
+    "side": "sol"
+   },
+   {
+    "code": "baldir_sag",
+    "label": "أسفل الساق اليمنى",
+    "view": "leg",
+    "side": "sag"
+   },
+   {
+    "code": "baldir_sol",
+    "label": "أسفل الساق اليسرى",
+    "view": "leg",
+    "side": "sol"
+   },
+   {
+    "code": "ayak_bilegi_sag",
+    "label": "الكاحل الأيمن",
+    "view": "leg",
+    "side": "sag"
+   },
+   {
+    "code": "ayak_bilegi_sol",
+    "label": "الكاحل الأيسر",
+    "view": "leg",
+    "side": "sol"
+   },
+   {
+    "code": "ayak_sag",
+    "label": "القدم اليمنى",
+    "view": "leg",
+    "side": "sag"
+   },
+   {
+    "code": "ayak_sol",
+    "label": "القدم اليسرى",
+    "view": "leg",
+    "side": "sol"
+   }
+  ],
+  "preset": [],
+  "view": "leg",
+  "side": null,
+  "multiple": true,
+  "map": true,
+  "ui": {
+   "map_invite": "يمكنك أيضًا أن تشير إلى المكان على الصورة. يمكنك لمس أكثر من مكان.",
+   "told_check": "حسب ما ذكرته، المكان هو: {place}. هل هذا صحيح؟ يمكنك تصحيحه على الصورة.",
+   "side_question": "في أي جهة: اليمنى أم اليسرى أم الجهتين؟",
+   "thanks": "شكرًا، دوّنتُ المكان.",
+   "front": "الأمام",
+   "back": "الخلف",
+   "your_right": "يمينك",
+   "your_left": "يسارك",
+   "view_head": "الرأس والوجه",
+   "view_abdomen": "البطن",
+   "view_arm": "الذراع",
+   "view_leg": "الساق",
+   "view_hand": "اليد",
+   "view_foot": "القدم",
+   "whole_figure": "صورة الجسم كاملًا",
+   "picked": "تم اختيار {region}",
+   "unpicked": "تمت إزالة {region}",
+   "confirm": "تم، هنا",
+   "not_sure": "لست متأكدًا من المكان بالضبط",
+   "none_yet": "لم تختر مكانًا بعد.",
+   "side_right": "في الجهة اليمنى",
+   "side_left": "في الجهة اليسرى",
+   "side_both": "في الجهتين",
+   "map_label": "صورة الجسم"
+  },
+  "speaker": "vela"
+ },
+ "arm_ar": {
+  "kind": "place",
+  "area": "arm",
+  "question_id": null,
+  "text": "أين يقع الألم في الذراع؟ قد يكون في الكتف أو العضد أو المرفق أو الساعد أو الرسغ أو اليد.",
+  "help": "يمكنك أيضًا أن تشير إلى المكان على الصورة. يمكنك لمس أكثر من مكان.",
+  "regions": [
+   {
+    "code": "omuz_sag",
+    "label": "الكتف الأيمن",
+    "view": "arm",
+    "side": "sag"
+   },
+   {
+    "code": "omuz_sol",
+    "label": "الكتف الأيسر",
+    "view": "arm",
+    "side": "sol"
+   },
+   {
+    "code": "kol_ust_sag",
+    "label": "العضد الأيمن",
+    "view": "arm",
+    "side": "sag"
+   },
+   {
+    "code": "kol_ust_sol",
+    "label": "العضد الأيسر",
+    "view": "arm",
+    "side": "sol"
+   },
+   {
+    "code": "dirsek_sag",
+    "label": "المرفق الأيمن",
+    "view": "arm",
+    "side": "sag"
+   },
+   {
+    "code": "dirsek_sol",
+    "label": "المرفق الأيسر",
+    "view": "arm",
+    "side": "sol"
+   },
+   {
+    "code": "onkol_sag",
+    "label": "الساعد الأيمن",
+    "view": "arm",
+    "side": "sag"
+   },
+   {
+    "code": "onkol_sol",
+    "label": "الساعد الأيسر",
+    "view": "arm",
+    "side": "sol"
+   },
+   {
+    "code": "el_bilegi_sag",
+    "label": "الرسغ الأيمن",
+    "view": "arm",
+    "side": "sag"
+   },
+   {
+    "code": "el_bilegi_sol",
+    "label": "الرسغ الأيسر",
+    "view": "arm",
+    "side": "sol"
+   },
+   {
+    "code": "el_sag",
+    "label": "اليد اليمنى",
+    "view": "arm",
+    "side": "sag"
+   },
+   {
+    "code": "el_sol",
+    "label": "اليد اليسرى",
+    "view": "arm",
+    "side": "sol"
+   }
+  ],
+  "preset": [],
+  "view": "arm",
+  "side": null,
+  "multiple": true,
+  "map": true,
+  "ui": {
+   "map_invite": "يمكنك أيضًا أن تشير إلى المكان على الصورة. يمكنك لمس أكثر من مكان.",
+   "told_check": "حسب ما ذكرته، المكان هو: {place}. هل هذا صحيح؟ يمكنك تصحيحه على الصورة.",
+   "side_question": "في أي جهة: اليمنى أم اليسرى أم الجهتين؟",
+   "thanks": "شكرًا، دوّنتُ المكان.",
+   "front": "الأمام",
+   "back": "الخلف",
+   "your_right": "يمينك",
+   "your_left": "يسارك",
+   "view_head": "الرأس والوجه",
+   "view_abdomen": "البطن",
+   "view_arm": "الذراع",
+   "view_leg": "الساق",
+   "view_hand": "اليد",
+   "view_foot": "القدم",
+   "whole_figure": "صورة الجسم كاملًا",
+   "picked": "تم اختيار {region}",
+   "unpicked": "تمت إزالة {region}",
+   "confirm": "تم، هنا",
+   "not_sure": "لست متأكدًا من المكان بالضبط",
+   "none_yet": "لم تختر مكانًا بعد.",
+   "side_right": "في الجهة اليمنى",
+   "side_left": "في الجهة اليسرى",
+   "side_both": "في الجهتين",
+   "map_label": "صورة الجسم"
+  },
+  "speaker": "vela"
+ },
+ "neck_ar": {
+  "kind": "place",
+  "area": "neck",
+  "question_id": null,
+  "text": "أين يقع الألم في الرقبة: في الأمام أم في الخلف أم في أحد الجانبين؟",
+  "help": "يمكنك أيضًا أن تشير إلى المكان على الصورة. يمكنك لمس أكثر من مكان.",
+  "regions": [
+   {
+    "code": "boyun_on",
+    "label": "مقدمة الرقبة",
+    "view": "front",
+    "side": "orta"
+   },
+   {
+    "code": "boyun_arka",
+    "label": "مؤخرة الرقبة",
+    "view": "back",
+    "side": "orta"
+   },
+   {
+    "code": "boyun_yan_sag",
+    "label": "الجانب الأيمن من الرقبة",
+    "view": "front",
+    "side": "sag"
+   },
+   {
+    "code": "boyun_yan_sol",
+    "label": "الجانب الأيسر من الرقبة",
+    "view": "front",
+    "side": "sol"
+   }
+  ],
+  "preset": [],
+  "view": "front",
+  "side": null,
+  "multiple": true,
+  "map": true,
+  "ui": {
+   "map_invite": "يمكنك أيضًا أن تشير إلى المكان على الصورة. يمكنك لمس أكثر من مكان.",
+   "told_check": "حسب ما ذكرته، المكان هو: {place}. هل هذا صحيح؟ يمكنك تصحيحه على الصورة.",
+   "side_question": "في أي جهة: اليمنى أم اليسرى أم الجهتين؟",
+   "thanks": "شكرًا، دوّنتُ المكان.",
+   "front": "الأمام",
+   "back": "الخلف",
+   "your_right": "يمينك",
+   "your_left": "يسارك",
+   "view_head": "الرأس والوجه",
+   "view_abdomen": "البطن",
+   "view_arm": "الذراع",
+   "view_leg": "الساق",
+   "view_hand": "اليد",
+   "view_foot": "القدم",
+   "whole_figure": "صورة الجسم كاملًا",
+   "picked": "تم اختيار {region}",
+   "unpicked": "تمت إزالة {region}",
+   "confirm": "تم، هنا",
+   "not_sure": "لست متأكدًا من المكان بالضبط",
+   "none_yet": "لم تختر مكانًا بعد.",
+   "side_right": "في الجهة اليمنى",
+   "side_left": "في الجهة اليسرى",
+   "side_both": "في الجهتين",
+   "map_label": "صورة الجسم"
+  },
+  "speaker": "vela"
+ },
+ "lower_back_ar": {
+  "kind": "place",
+  "area": "lower_back",
+  "question_id": null,
+  "text": "أين يقع الألم في أسفل الظهر: في الوسط أم في أحد الجانبين أم نحو الخاصرة؟",
+  "help": "يمكنك أيضًا أن تشير إلى المكان على الصورة. يمكنك لمس أكثر من مكان.",
+  "regions": [
+   {
+    "code": "bel_orta",
+    "label": "وسط أسفل الظهر",
+    "view": "back",
+    "side": "orta"
+   },
+   {
+    "code": "bel_sag",
+    "label": "الجانب الأيمن من أسفل الظهر",
+    "view": "back",
+    "side": "sag"
+   },
+   {
+    "code": "bel_sol",
+    "label": "الجانب الأيسر من أسفل الظهر",
+    "view": "back",
+    "side": "sol"
+   },
+   {
+    "code": "yan_sag",
+    "label": "الخاصرة اليمنى",
+    "view": "back",
+    "side": "sag"
+   },
+   {
+    "code": "yan_sol",
+    "label": "الخاصرة اليسرى",
+    "view": "back",
+    "side": "sol"
+   }
+  ],
+  "preset": [],
+  "view": "back",
+  "side": null,
+  "multiple": true,
+  "map": true,
+  "ui": {
+   "map_invite": "يمكنك أيضًا أن تشير إلى المكان على الصورة. يمكنك لمس أكثر من مكان.",
+   "told_check": "حسب ما ذكرته، المكان هو: {place}. هل هذا صحيح؟ يمكنك تصحيحه على الصورة.",
+   "side_question": "في أي جهة: اليمنى أم اليسرى أم الجهتين؟",
+   "thanks": "شكرًا، دوّنتُ المكان.",
+   "front": "الأمام",
+   "back": "الخلف",
+   "your_right": "يمينك",
+   "your_left": "يسارك",
+   "view_head": "الرأس والوجه",
+   "view_abdomen": "البطن",
+   "view_arm": "الذراع",
+   "view_leg": "الساق",
+   "view_hand": "اليد",
+   "view_foot": "القدم",
+   "whole_figure": "صورة الجسم كاملًا",
+   "picked": "تم اختيار {region}",
+   "unpicked": "تمت إزالة {region}",
+   "confirm": "تم، هنا",
+   "not_sure": "لست متأكدًا من المكان بالضبط",
+   "none_yet": "لم تختر مكانًا بعد.",
+   "side_right": "في الجهة اليمنى",
+   "side_left": "في الجهة اليسرى",
+   "side_both": "في الجهتين",
+   "map_label": "صورة الجسم"
+  },
+  "speaker": "vela"
+ },
+ "face_ar": {
+  "kind": "place",
+  "area": "face",
+  "question_id": null,
+  "text": "أين يقع الألم في الوجه؟",
+  "help": "يمكنك أيضًا أن تشير إلى المكان على الصورة. يمكنك لمس أكثر من مكان.",
+  "regions": [
+   {
+    "code": "yanak_sag",
+    "label": "الخد الأيمن",
+    "view": "head",
+    "side": "sag"
+   },
+   {
+    "code": "yanak_sol",
+    "label": "الخد الأيسر",
+    "view": "head",
+    "side": "sol"
+   },
+   {
+    "code": "cene_sag",
+    "label": "الفك الأيمن",
+    "view": "head",
+    "side": "sag"
+   },
+   {
+    "code": "cene_sol",
+    "label": "الفك الأيسر",
+    "view": "head",
+    "side": "sol"
+   },
+   {
+    "code": "goz_sag",
+    "label": "العين اليمنى وما حولها",
+    "view": "head",
+    "side": "sag"
+   },
+   {
+    "code": "goz_sol",
+    "label": "العين اليسرى وما حولها",
+    "view": "head",
+    "side": "sol"
+   },
+   {
+    "code": "kulak_sag",
+    "label": "الأذن اليمنى",
+    "view": "head",
+    "side": "sag"
+   },
+   {
+    "code": "kulak_sol",
+    "label": "الأذن اليسرى",
+    "view": "head",
+    "side": "sol"
+   },
+   {
+    "code": "burun",
+    "label": "الأنف",
+    "view": "head",
+    "side": "orta"
+   },
+   {
+    "code": "agiz",
+    "label": "الفم والأسنان",
+    "view": "head",
+    "side": "orta"
+   }
+  ],
+  "preset": [],
+  "view": "head",
+  "side": null,
+  "multiple": true,
+  "map": true,
+  "ui": {
+   "map_invite": "يمكنك أيضًا أن تشير إلى المكان على الصورة. يمكنك لمس أكثر من مكان.",
+   "told_check": "حسب ما ذكرته، المكان هو: {place}. هل هذا صحيح؟ يمكنك تصحيحه على الصورة.",
+   "side_question": "في أي جهة: اليمنى أم اليسرى أم الجهتين؟",
+   "thanks": "شكرًا، دوّنتُ المكان.",
+   "front": "الأمام",
+   "back": "الخلف",
+   "your_right": "يمينك",
+   "your_left": "يسارك",
+   "view_head": "الرأس والوجه",
+   "view_abdomen": "البطن",
+   "view_arm": "الذراع",
+   "view_leg": "الساق",
+   "view_hand": "اليد",
+   "view_foot": "القدم",
+   "whole_figure": "صورة الجسم كاملًا",
+   "picked": "تم اختيار {region}",
+   "unpicked": "تمت إزالة {region}",
+   "confirm": "تم، هنا",
+   "not_sure": "لست متأكدًا من المكان بالضبط",
+   "none_yet": "لم تختر مكانًا بعد.",
+   "side_right": "في الجهة اليمنى",
+   "side_left": "في الجهة اليسرى",
+   "side_both": "في الجهتين",
+   "map_label": "صورة الجسم"
+  },
+  "speaker": "vela"
+ },
+ "upper_back_ar": {
+  "kind": "place",
+  "area": "upper_back",
+  "question_id": null,
+  "text": "أين يقع الألم في أعلى الظهر: في الوسط أم في اليمين أم في اليسار؟",
+  "help": "يمكنك أيضًا أن تشير إلى المكان على الصورة. يمكنك لمس أكثر من مكان.",
+  "regions": [
+   {
+    "code": "sirt_orta",
+    "label": "وسط أعلى الظهر",
+    "view": "back",
+    "side": "orta"
+   },
+   {
+    "code": "sirt_sag",
+    "label": "الجانب الأيمن من أعلى الظهر",
+    "view": "back",
+    "side": "sag"
+   },
+   {
+    "code": "sirt_sol",
+    "label": "الجانب الأيسر من أعلى الظهر",
+    "view": "back",
+    "side": "sol"
+   }
+  ],
+  "preset": [],
+  "view": "back",
+  "side": null,
+  "multiple": true,
+  "map": true,
+  "ui": {
+   "map_invite": "يمكنك أيضًا أن تشير إلى المكان على الصورة. يمكنك لمس أكثر من مكان.",
+   "told_check": "حسب ما ذكرته، المكان هو: {place}. هل هذا صحيح؟ يمكنك تصحيحه على الصورة.",
+   "side_question": "في أي جهة: اليمنى أم اليسرى أم الجهتين؟",
+   "thanks": "شكرًا، دوّنتُ المكان.",
+   "front": "الأمام",
+   "back": "الخلف",
+   "your_right": "يمينك",
+   "your_left": "يسارك",
+   "view_head": "الرأس والوجه",
+   "view_abdomen": "البطن",
+   "view_arm": "الذراع",
+   "view_leg": "الساق",
+   "view_hand": "اليد",
+   "view_foot": "القدم",
+   "whole_figure": "صورة الجسم كاملًا",
+   "picked": "تم اختيار {region}",
+   "unpicked": "تمت إزالة {region}",
+   "confirm": "تم، هنا",
+   "not_sure": "لست متأكدًا من المكان بالضبط",
+   "none_yet": "لم تختر مكانًا بعد.",
+   "side_right": "في الجهة اليمنى",
+   "side_left": "في الجهة اليسرى",
+   "side_both": "في الجهتين",
+   "map_label": "صورة الجسم"
+  },
+  "speaker": "vela"
+ },
+ "chest_ar": {
+  "kind": "place",
+  "area": "chest",
+  "question_id": null,
+  "text": "أين يقع الألم في الصدر: في الوسط أم في اليمين أم في اليسار؟",
+  "help": "يمكنك أيضًا أن تشير إلى المكان على الصورة. يمكنك لمس أكثر من مكان.",
+  "regions": [
+   {
+    "code": "gogus_orta",
+    "label": "وسط الصدر",
+    "view": "front",
+    "side": "orta"
+   },
+   {
+    "code": "gogus_sag",
+    "label": "الجانب الأيمن من الصدر",
+    "view": "front",
+    "side": "sag"
+   },
+   {
+    "code": "gogus_sol",
+    "label": "الجانب الأيسر من الصدر",
+    "view": "front",
+    "side": "sol"
+   }
+  ],
+  "preset": [],
+  "view": "front",
+  "side": null,
+  "multiple": true,
+  "map": true,
+  "ui": {
+   "map_invite": "يمكنك أيضًا أن تشير إلى المكان على الصورة. يمكنك لمس أكثر من مكان.",
+   "told_check": "حسب ما ذكرته، المكان هو: {place}. هل هذا صحيح؟ يمكنك تصحيحه على الصورة.",
+   "side_question": "في أي جهة: اليمنى أم اليسرى أم الجهتين؟",
+   "thanks": "شكرًا، دوّنتُ المكان.",
+   "front": "الأمام",
+   "back": "الخلف",
+   "your_right": "يمينك",
+   "your_left": "يسارك",
+   "view_head": "الرأس والوجه",
+   "view_abdomen": "البطن",
+   "view_arm": "الذراع",
+   "view_leg": "الساق",
+   "view_hand": "اليد",
+   "view_foot": "القدم",
+   "whole_figure": "صورة الجسم كاملًا",
+   "picked": "تم اختيار {region}",
+   "unpicked": "تمت إزالة {region}",
+   "confirm": "تم، هنا",
+   "not_sure": "لست متأكدًا من المكان بالضبط",
+   "none_yet": "لم تختر مكانًا بعد.",
+   "side_right": "في الجهة اليمنى",
+   "side_left": "في الجهة اليسرى",
+   "side_both": "في الجهتين",
+   "map_label": "صورة الجسم"
+  },
+  "speaker": "vela"
+ },
+ "all_ar": {
+  "kind": "place",
+  "area": "body",
+  "question_id": null,
+  "text": "أين يقع الألم في الجسم؟ يمكنك أن تشير إليه في الصورة أو أن تخبرني.",
+  "help": "يمكنك أيضًا أن تشير إلى المكان على الصورة. يمكنك لمس أكثر من مكان.",
+  "regions": [
+   {
+    "code": "bas_sakak_sag",
+    "label": "الصدغ الأيمن",
+    "view": "head",
+    "side": "sag"
+   },
+   {
+    "code": "bas_sakak_sol",
+    "label": "الصدغ الأيسر",
+    "view": "head",
+    "side": "sol"
+   },
+   {
+    "code": "bas_yan_sag",
+    "label": "الجانب الأيمن من الرأس",
+    "view": "head",
+    "side": "sag"
+   },
+   {
+    "code": "bas_yan_sol",
+    "label": "الجانب الأيسر من الرأس",
+    "view": "head",
+    "side": "sol"
+   },
+   {
+    "code": "goz_sag",
+    "label": "العين اليمنى وما حولها",
+    "view": "head",
+    "side": "sag"
+   },
+   {
+    "code": "goz_sol",
+    "label": "العين اليسرى وما حولها",
+    "view": "head",
+    "side": "sol"
+   },
+   {
+    "code": "kulak_sag",
+    "label": "الأذن اليمنى",
+    "view": "head",
+    "side": "sag"
+   },
+   {
+    "code": "kulak_sol",
+    "label": "الأذن اليسرى",
+    "view": "head",
+    "side": "sol"
+   },
+   {
+    "code": "yanak_sag",
+    "label": "الخد الأيمن",
+    "view": "head",
+    "side": "sag"
+   },
+   {
+    "code": "yanak_sol",
+    "label": "الخد الأيسر",
+    "view": "head",
+    "side": "sol"
+   },
+   {
+    "code": "cene_sag",
+    "label": "الفك الأيمن",
+    "view": "head",
+    "side": "sag"
+   },
+   {
+    "code": "cene_sol",
+    "label": "الفك الأيسر",
+    "view": "head",
+    "side": "sol"
+   },
+   {
+    "code": "boyun_yan_sag",
+    "label": "الجانب الأيمن من الرقبة",
+    "view": "front",
+    "side": "sag"
+   },
+   {
+    "code": "boyun_yan_sol",
+    "label": "الجانب الأيسر من الرقبة",
+    "view": "front",
+    "side": "sol"
+   },
+   {
+    "code": "gogus_sag",
+    "label": "الجانب الأيمن من الصدر",
+    "view": "front",
+    "side": "sag"
+   },
+   {
+    "code": "gogus_sol",
+    "label": "الجانب الأيسر من الصدر",
+    "view": "front",
+    "side": "sol"
+   },
+   {
+    "code": "sirt_sag",
+    "label": "الجانب الأيمن من أعلى الظهر",
+    "view": "back",
+    "side": "sag"
+   },
+   {
+    "code": "sirt_sol",
+    "label": "الجانب الأيسر من أعلى الظهر",
+    "view": "back",
+    "side": "sol"
+   },
+   {
+    "code": "bel_sag",
+    "label": "الجانب الأيمن من أسفل الظهر",
+    "view": "back",
+    "side": "sag"
+   },
+   {
+    "code": "bel_sol",
+    "label": "الجانب الأيسر من أسفل الظهر",
+    "view": "back",
+    "side": "sol"
+   },
+   {
+    "code": "yan_sag",
+    "label": "الخاصرة اليمنى",
+    "view": "back",
+    "side": "sag"
+   },
+   {
+    "code": "yan_sol",
+    "label": "الخاصرة اليسرى",
+    "view": "back",
+    "side": "sol"
+   },
+   {
+    "code": "karin_ust_sag",
+    "label": "أعلى البطن من اليمين",
+    "view": "abdomen",
+    "side": "sag"
+   },
+   {
+    "code": "karin_ust_sol",
+    "label": "أعلى البطن من اليسار",
+    "view": "abdomen",
+    "side": "sol"
+   },
+   {
+    "code": "karin_yan_sag",
+    "label": "الجانب الأيمن من البطن",
+    "view": "abdomen",
+    "side": "sag"
+   },
+   {
+    "code": "karin_yan_sol",
+    "label": "الجانب الأيسر من البطن",
+    "view": "abdomen",
+    "side": "sol"
+   },
+   {
+    "code": "karin_alt_sag",
+    "label": "أسفل البطن من اليمين",
+    "view": "abdomen",
+    "side": "sag"
+   },
+   {
+    "code": "karin_alt_sol",
+    "label": "أسفل البطن من اليسار",
+    "view": "abdomen",
+    "side": "sol"
+   },
+   {
+    "code": "kasik_sag",
+    "label": "الأربية اليمنى",
+    "view": "abdomen",
+    "side": "sag"
+   },
+   {
+    "code": "kasik_sol",
+    "label": "الأربية اليسرى",
+    "view": "abdomen",
+    "side": "sol"
+   },
+   {
+    "code": "omuz_sag",
+    "label": "الكتف الأيمن",
+    "view": "arm",
+    "side": "sag"
+   },
+   {
+    "code": "omuz_sol",
+    "label": "الكتف الأيسر",
+    "view": "arm",
+    "side": "sol"
+   },
+   {
+    "code": "kol_ust_sag",
+    "label": "العضد الأيمن",
+    "view": "arm",
+    "side": "sag"
+   },
+   {
+    "code": "kol_ust_sol",
+    "label": "العضد الأيسر",
+    "view": "arm",
+    "side": "sol"
+   },
+   {
+    "code": "dirsek_sag",
+    "label": "المرفق الأيمن",
+    "view": "arm",
+    "side": "sag"
+   },
+   {
+    "code": "dirsek_sol",
+    "label": "المرفق الأيسر",
+    "view": "arm",
+    "side": "sol"
+   },
+   {
+    "code": "onkol_sag",
+    "label": "الساعد الأيمن",
+    "view": "arm",
+    "side": "sag"
+   },
+   {
+    "code": "onkol_sol",
+    "label": "الساعد الأيسر",
+    "view": "arm",
+    "side": "sol"
+   },
+   {
+    "code": "el_bilegi_sag",
+    "label": "الرسغ الأيمن",
+    "view": "arm",
+    "side": "sag"
+   },
+   {
+    "code": "el_bilegi_sol",
+    "label": "الرسغ الأيسر",
+    "view": "arm",
+    "side": "sol"
+   },
+   {
+    "code": "el_sag",
+    "label": "اليد اليمنى",
+    "view": "arm",
+    "side": "sag"
+   },
+   {
+    "code": "el_sol",
+    "label": "اليد اليسرى",
+    "view": "arm",
+    "side": "sol"
+   },
+   {
+    "code": "el_avuc_sag",
+    "label": "راحة اليد اليمنى",
+    "view": "hand",
+    "side": "sag"
+   },
+   {
+    "code": "el_avuc_sol",
+    "label": "راحة اليد اليسرى",
+    "view": "hand",
+    "side": "sol"
+   },
+   {
+    "code": "el_ustu_sag",
+    "label": "ظهر اليد اليمنى",
+    "view": "hand",
+    "side": "sag"
+   },
+   {
+    "code": "el_ustu_sol",
+    "label": "ظهر اليد اليسرى",
+    "view": "hand",
+    "side": "sol"
+   },
+   {
+    "code": "basparmak_sag",
+    "label": "إبهام اليد اليمنى",
+    "view": "hand",
+    "side": "sag"
+   },
+   {
+    "code": "basparmak_sol",
+    "label": "إبهام اليد اليسرى",
+    "view": "hand",
+    "side": "sol"
+   },
+   {
+    "code": "parmaklar_sag",
+    "label": "أصابع اليد اليمنى",
+    "view": "hand",
+    "side": "sag"
+   },
+   {
+    "code": "parmaklar_sol",
+    "label": "أصابع اليد اليسرى",
+    "view": "hand",
+    "side": "sol"
+   },
+   {
+    "code": "kalca_sag",
+    "label": "الورك الأيمن",
+    "view": "leg",
+    "side": "sag"
+   },
+   {
+    "code": "kalca_sol",
+    "label": "الورك الأيسر",
+    "view": "leg",
+    "side": "sol"
+   },
+   {
+    "code": "uyluk_sag",
+    "label": "الفخذ الأيمن",
+    "view": "leg",
+    "side": "sag"
+   },
+   {
+    "code": "uyluk_sol",
+    "label": "الفخذ الأيسر",
+    "view": "leg",
+    "side": "sol"
+   },
+   {
+    "code": "diz_sag",
+    "label": "الركبة اليمنى",
+    "view": "leg",
+    "side": "sag"
+   },
+   {
+    "code": "diz_sol",
+    "label": "الركبة اليسرى",
+    "view": "leg",
+    "side": "sol"
+   },
+   {
+    "code": "baldir_sag",
+    "label": "أسفل الساق اليمنى",
+    "view": "leg",
+    "side": "sag"
+   },
+   {
+    "code": "baldir_sol",
+    "label": "أسفل الساق اليسرى",
+    "view": "leg",
+    "side": "sol"
+   },
+   {
+    "code": "ayak_bilegi_sag",
+    "label": "الكاحل الأيمن",
+    "view": "leg",
+    "side": "sag"
+   },
+   {
+    "code": "ayak_bilegi_sol",
+    "label": "الكاحل الأيسر",
+    "view": "leg",
+    "side": "sol"
+   },
+   {
+    "code": "ayak_sag",
+    "label": "القدم اليمنى",
+    "view": "leg",
+    "side": "sag"
+   },
+   {
+    "code": "ayak_sol",
+    "label": "القدم اليسرى",
+    "view": "leg",
+    "side": "sol"
+   },
+   {
+    "code": "ayak_ustu_sag",
+    "label": "ظهر القدم اليمنى",
+    "view": "foot",
+    "side": "sag"
+   },
+   {
+    "code": "ayak_ustu_sol",
+    "label": "ظهر القدم اليسرى",
+    "view": "foot",
+    "side": "sol"
+   },
+   {
+    "code": "ayak_parmak_sag",
+    "label": "أصابع القدم اليمنى",
+    "view": "foot",
+    "side": "sag"
+   },
+   {
+    "code": "ayak_parmak_sol",
+    "label": "أصابع القدم اليسرى",
+    "view": "foot",
+    "side": "sol"
+   },
+   {
+    "code": "taban_sag",
+    "label": "باطن القدم اليمنى",
+    "view": "foot",
+    "side": "sag"
+   },
+   {
+    "code": "taban_sol",
+    "label": "باطن القدم اليسرى",
+    "view": "foot",
+    "side": "sol"
+   },
+   {
+    "code": "topuk_sag",
+    "label": "كعب القدم اليمنى",
+    "view": "foot",
+    "side": "sag"
+   },
+   {
+    "code": "topuk_sol",
+    "label": "كعب القدم اليسرى",
+    "view": "foot",
+    "side": "sol"
+   },
+   {
+    "code": "bas_alin",
+    "label": "الجبهة",
+    "view": "head",
+    "side": "orta"
+   },
+   {
+    "code": "bas_tepe",
+    "label": "أعلى الرأس",
+    "view": "head",
+    "side": "orta"
+   },
+   {
+    "code": "bas_ense",
+    "label": "مؤخرة الرأس",
+    "view": "head",
+    "side": "orta"
+   },
+   {
+    "code": "bas_tum",
+    "label": "الرأس كله",
+    "view": "head",
+    "side": "orta"
+   },
+   {
+    "code": "burun",
+    "label": "الأنف",
+    "view": "head",
+    "side": "orta"
+   },
+   {
+    "code": "agiz",
+    "label": "الفم والأسنان",
+    "view": "head",
+    "side": "orta"
+   },
+   {
+    "code": "boyun_on",
+    "label": "مقدمة الرقبة",
+    "view": "front",
+    "side": "orta"
+   },
+   {
+    "code": "boyun_arka",
+    "label": "مؤخرة الرقبة",
+    "view": "back",
+    "side": "orta"
+   },
+   {
+    "code": "gogus_orta",
+    "label": "وسط الصدر",
+    "view": "front",
+    "side": "orta"
+   },
+   {
+    "code": "sirt_orta",
+    "label": "وسط أعلى الظهر",
+    "view": "back",
+    "side": "orta"
+   },
+   {
+    "code": "bel_orta",
+    "label": "وسط أسفل الظهر",
+    "view": "back",
+    "side": "orta"
+   },
+   {
+    "code": "karin_mide_ustu",
+    "label": "أعلى وسط البطن (فم المعدة)",
+    "view": "abdomen",
+    "side": "orta"
+   },
+   {
+    "code": "karin_gobek",
+    "label": "حول السرة",
+    "view": "abdomen",
+    "side": "orta"
+   },
+   {
+    "code": "karin_kasik_ortasi",
+    "label": "أسفل وسط البطن (فوق العانة)",
+    "view": "abdomen",
+    "side": "orta"
+   },
+   {
+    "code": "karin_tum",
+    "label": "البطن كله",
+    "view": "abdomen",
+    "side": "orta"
+   },
+   {
+    "code": "cinsel_bolge",
+    "label": "المنطقة التناسلية",
+    "view": "front",
+    "side": "orta"
+   }
+  ],
+  "preset": [],
+  "view": "front",
+  "side": null,
+  "multiple": true,
+  "map": true,
+  "ui": {
+   "map_invite": "يمكنك أيضًا أن تشير إلى المكان على الصورة. يمكنك لمس أكثر من مكان.",
+   "told_check": "حسب ما ذكرته، المكان هو: {place}. هل هذا صحيح؟ يمكنك تصحيحه على الصورة.",
+   "side_question": "في أي جهة: اليمنى أم اليسرى أم الجهتين؟",
+   "thanks": "شكرًا، دوّنتُ المكان.",
+   "front": "الأمام",
+   "back": "الخلف",
+   "your_right": "يمينك",
+   "your_left": "يسارك",
+   "view_head": "الرأس والوجه",
+   "view_abdomen": "البطن",
+   "view_arm": "الذراع",
+   "view_leg": "الساق",
+   "view_hand": "اليد",
+   "view_foot": "القدم",
+   "whole_figure": "صورة الجسم كاملًا",
+   "picked": "تم اختيار {region}",
+   "unpicked": "تمت إزالة {region}",
+   "confirm": "تم، هنا",
+   "not_sure": "لست متأكدًا من المكان بالضبط",
+   "none_yet": "لم تختر مكانًا بعد.",
+   "side_right": "في الجهة اليمنى",
+   "side_left": "في الجهة اليسرى",
+   "side_both": "في الجهتين",
+   "map_label": "صورة الجسم"
+  },
+  "speaker": "vela"
+ },
+ "handsigned_ar": {
+  "kind": "place",
+  "area": "hand",
+  "question_id": null,
+  "text": "أين يقع الألم في اليد؟ قد يكون في الرسغ أو راحة اليد أو ظهر اليد أو الإبهام أو الأصابع.",
+  "help": "يمكنك أيضًا أن تشير إلى المكان على الصورة. يمكنك لمس أكثر من مكان.",
+  "regions": [
+   {
+    "code": "el_bilegi_sag",
+    "label": "الرسغ الأيمن",
+    "view": "arm",
+    "side": "sag"
+   },
+   {
+    "code": "el_bilegi_sol",
+    "label": "الرسغ الأيسر",
+    "view": "arm",
+    "side": "sol"
+   },
+   {
+    "code": "el_avuc_sag",
+    "label": "راحة اليد اليمنى",
+    "view": "hand",
+    "side": "sag"
+   },
+   {
+    "code": "el_avuc_sol",
+    "label": "راحة اليد اليسرى",
+    "view": "hand",
+    "side": "sol"
+   },
+   {
+    "code": "el_ustu_sag",
+    "label": "ظهر اليد اليمنى",
+    "view": "hand",
+    "side": "sag"
+   },
+   {
+    "code": "el_ustu_sol",
+    "label": "ظهر اليد اليسرى",
+    "view": "hand",
+    "side": "sol"
+   },
+   {
+    "code": "basparmak_sag",
+    "label": "إبهام اليد اليمنى",
+    "view": "hand",
+    "side": "sag"
+   },
+   {
+    "code": "basparmak_sol",
+    "label": "إبهام اليد اليسرى",
+    "view": "hand",
+    "side": "sol"
+   },
+   {
+    "code": "parmaklar_sag",
+    "label": "أصابع اليد اليمنى",
+    "view": "hand",
+    "side": "sag"
+   },
+   {
+    "code": "parmaklar_sol",
+    "label": "أصابع اليد اليسرى",
+    "view": "hand",
+    "side": "sol"
+   }
+  ],
+  "preset": [],
+  "view": "hand",
+  "side": null,
+  "multiple": true,
+  "map": true,
+  "ui": {
+   "map_invite": "يمكنك أيضًا أن تشير إلى المكان على الصورة. يمكنك لمس أكثر من مكان.",
+   "told_check": "حسب ما ذكرته، المكان هو: {place}. هل هذا صحيح؟ يمكنك تصحيحه على الصورة.",
+   "side_question": "في أي جهة: اليمنى أم اليسرى أم الجهتين؟",
+   "thanks": "شكرًا، دوّنتُ المكان.",
+   "front": "الأمام",
+   "back": "الخلف",
+   "your_right": "يمينك",
+   "your_left": "يسارك",
+   "view_head": "الرأس والوجه",
+   "view_abdomen": "البطن",
+   "view_arm": "الذراع",
+   "view_leg": "الساق",
+   "view_hand": "اليد",
+   "view_foot": "القدم",
+   "whole_figure": "صورة الجسم كاملًا",
+   "picked": "تم اختيار {region}",
+   "unpicked": "تمت إزالة {region}",
+   "confirm": "تم، هنا",
+   "not_sure": "لست متأكدًا من المكان بالضبط",
+   "none_yet": "لم تختر مكانًا بعد.",
+   "side_right": "في الجهة اليمنى",
+   "side_left": "في الجهة اليسرى",
+   "side_both": "في الجهتين",
+   "map_label": "صورة الجسم",
+   "bm_thumb_side": "جهة الإبهام",
+   "bm_little_side": "جهة الخنصر",
+   "bm_your_right_hand": "يدكم اليمنى",
+   "bm_your_left_hand": "يدكم اليسرى",
+   "bm_child_right_hand": "يد طفلكم اليمنى",
+   "bm_child_left_hand": "يد طفلكم اليسرى"
+  },
+  "speaker": "vela",
+  "fine": [
+   {
+    "code": "el_parmak2_sag",
+    "label": "السبابة"
+   },
+   {
+    "code": "el_parmak2_sol",
+    "label": "السبابة"
+   },
+   {
+    "code": "el_parmak3_sag",
+    "label": "الإصبع الوسطى"
+   },
+   {
+    "code": "el_parmak3_sol",
+    "label": "الإصبع الوسطى"
+   },
+   {
+    "code": "el_parmak4_sag",
+    "label": "البنصر"
+   },
+   {
+    "code": "el_parmak4_sol",
+    "label": "البنصر"
+   },
+   {
+    "code": "el_parmak5_sag",
+    "label": "الخنصر"
+   },
+   {
+    "code": "el_parmak5_sol",
+    "label": "الخنصر"
+   },
+   {
+    "code": "el_tenar_sag",
+    "label": "قاعدة الإبهام"
+   },
+   {
+    "code": "el_tenar_sol",
+    "label": "قاعدة الإبهام"
+   },
+   {
+    "code": "el_hipotenar_sag",
+    "label": "جانب الكف من جهة الخنصر"
+   },
+   {
+    "code": "el_hipotenar_sol",
+    "label": "جانب الكف من جهة الخنصر"
+   }
+  ]
+ },
+ "allsigned_ar": {
+  "kind": "place",
+  "area": "body",
+  "question_id": null,
+  "text": "أين يقع الألم في الجسم؟ يمكنك أن تشير إليه في الصورة أو أن تخبرني.",
+  "help": "يمكنك أيضًا أن تشير إلى المكان على الصورة. يمكنك لمس أكثر من مكان.",
+  "regions": [
+   {
+    "code": "bas_sakak_sag",
+    "label": "الصدغ الأيمن",
+    "view": "head",
+    "side": "sag"
+   },
+   {
+    "code": "bas_sakak_sol",
+    "label": "الصدغ الأيسر",
+    "view": "head",
+    "side": "sol"
+   },
+   {
+    "code": "bas_yan_sag",
+    "label": "الجانب الأيمن من الرأس",
+    "view": "head",
+    "side": "sag"
+   },
+   {
+    "code": "bas_yan_sol",
+    "label": "الجانب الأيسر من الرأس",
+    "view": "head",
+    "side": "sol"
+   },
+   {
+    "code": "goz_sag",
+    "label": "العين اليمنى وما حولها",
+    "view": "head",
+    "side": "sag"
+   },
+   {
+    "code": "goz_sol",
+    "label": "العين اليسرى وما حولها",
+    "view": "head",
+    "side": "sol"
+   },
+   {
+    "code": "kulak_sag",
+    "label": "الأذن اليمنى",
+    "view": "head",
+    "side": "sag"
+   },
+   {
+    "code": "kulak_sol",
+    "label": "الأذن اليسرى",
+    "view": "head",
+    "side": "sol"
+   },
+   {
+    "code": "yanak_sag",
+    "label": "الخد الأيمن",
+    "view": "head",
+    "side": "sag"
+   },
+   {
+    "code": "yanak_sol",
+    "label": "الخد الأيسر",
+    "view": "head",
+    "side": "sol"
+   },
+   {
+    "code": "cene_sag",
+    "label": "الفك الأيمن",
+    "view": "head",
+    "side": "sag"
+   },
+   {
+    "code": "cene_sol",
+    "label": "الفك الأيسر",
+    "view": "head",
+    "side": "sol"
+   },
+   {
+    "code": "boyun_yan_sag",
+    "label": "الجانب الأيمن من الرقبة",
+    "view": "front",
+    "side": "sag"
+   },
+   {
+    "code": "boyun_yan_sol",
+    "label": "الجانب الأيسر من الرقبة",
+    "view": "front",
+    "side": "sol"
+   },
+   {
+    "code": "gogus_sag",
+    "label": "الجانب الأيمن من الصدر",
+    "view": "front",
+    "side": "sag"
+   },
+   {
+    "code": "gogus_sol",
+    "label": "الجانب الأيسر من الصدر",
+    "view": "front",
+    "side": "sol"
+   },
+   {
+    "code": "sirt_sag",
+    "label": "الجانب الأيمن من أعلى الظهر",
+    "view": "back",
+    "side": "sag"
+   },
+   {
+    "code": "sirt_sol",
+    "label": "الجانب الأيسر من أعلى الظهر",
+    "view": "back",
+    "side": "sol"
+   },
+   {
+    "code": "bel_sag",
+    "label": "الجانب الأيمن من أسفل الظهر",
+    "view": "back",
+    "side": "sag"
+   },
+   {
+    "code": "bel_sol",
+    "label": "الجانب الأيسر من أسفل الظهر",
+    "view": "back",
+    "side": "sol"
+   },
+   {
+    "code": "yan_sag",
+    "label": "الخاصرة اليمنى",
+    "view": "back",
+    "side": "sag"
+   },
+   {
+    "code": "yan_sol",
+    "label": "الخاصرة اليسرى",
+    "view": "back",
+    "side": "sol"
+   },
+   {
+    "code": "karin_ust_sag",
+    "label": "أعلى البطن من اليمين",
+    "view": "abdomen",
+    "side": "sag"
+   },
+   {
+    "code": "karin_ust_sol",
+    "label": "أعلى البطن من اليسار",
+    "view": "abdomen",
+    "side": "sol"
+   },
+   {
+    "code": "karin_yan_sag",
+    "label": "الجانب الأيمن من البطن",
+    "view": "abdomen",
+    "side": "sag"
+   },
+   {
+    "code": "karin_yan_sol",
+    "label": "الجانب الأيسر من البطن",
+    "view": "abdomen",
+    "side": "sol"
+   },
+   {
+    "code": "karin_alt_sag",
+    "label": "أسفل البطن من اليمين",
+    "view": "abdomen",
+    "side": "sag"
+   },
+   {
+    "code": "karin_alt_sol",
+    "label": "أسفل البطن من اليسار",
+    "view": "abdomen",
+    "side": "sol"
+   },
+   {
+    "code": "kasik_sag",
+    "label": "الأربية اليمنى",
+    "view": "abdomen",
+    "side": "sag"
+   },
+   {
+    "code": "kasik_sol",
+    "label": "الأربية اليسرى",
+    "view": "abdomen",
+    "side": "sol"
+   },
+   {
+    "code": "omuz_sag",
+    "label": "الكتف الأيمن",
+    "view": "arm",
+    "side": "sag"
+   },
+   {
+    "code": "omuz_sol",
+    "label": "الكتف الأيسر",
+    "view": "arm",
+    "side": "sol"
+   },
+   {
+    "code": "kol_ust_sag",
+    "label": "العضد الأيمن",
+    "view": "arm",
+    "side": "sag"
+   },
+   {
+    "code": "kol_ust_sol",
+    "label": "العضد الأيسر",
+    "view": "arm",
+    "side": "sol"
+   },
+   {
+    "code": "dirsek_sag",
+    "label": "المرفق الأيمن",
+    "view": "arm",
+    "side": "sag"
+   },
+   {
+    "code": "dirsek_sol",
+    "label": "المرفق الأيسر",
+    "view": "arm",
+    "side": "sol"
+   },
+   {
+    "code": "onkol_sag",
+    "label": "الساعد الأيمن",
+    "view": "arm",
+    "side": "sag"
+   },
+   {
+    "code": "onkol_sol",
+    "label": "الساعد الأيسر",
+    "view": "arm",
+    "side": "sol"
+   },
+   {
+    "code": "el_bilegi_sag",
+    "label": "الرسغ الأيمن",
+    "view": "arm",
+    "side": "sag"
+   },
+   {
+    "code": "el_bilegi_sol",
+    "label": "الرسغ الأيسر",
+    "view": "arm",
+    "side": "sol"
+   },
+   {
+    "code": "el_sag",
+    "label": "اليد اليمنى",
+    "view": "arm",
+    "side": "sag"
+   },
+   {
+    "code": "el_sol",
+    "label": "اليد اليسرى",
+    "view": "arm",
+    "side": "sol"
+   },
+   {
+    "code": "el_avuc_sag",
+    "label": "راحة اليد اليمنى",
+    "view": "hand",
+    "side": "sag"
+   },
+   {
+    "code": "el_avuc_sol",
+    "label": "راحة اليد اليسرى",
+    "view": "hand",
+    "side": "sol"
+   },
+   {
+    "code": "el_ustu_sag",
+    "label": "ظهر اليد اليمنى",
+    "view": "hand",
+    "side": "sag"
+   },
+   {
+    "code": "el_ustu_sol",
+    "label": "ظهر اليد اليسرى",
+    "view": "hand",
+    "side": "sol"
+   },
+   {
+    "code": "basparmak_sag",
+    "label": "إبهام اليد اليمنى",
+    "view": "hand",
+    "side": "sag"
+   },
+   {
+    "code": "basparmak_sol",
+    "label": "إبهام اليد اليسرى",
+    "view": "hand",
+    "side": "sol"
+   },
+   {
+    "code": "parmaklar_sag",
+    "label": "أصابع اليد اليمنى",
+    "view": "hand",
+    "side": "sag"
+   },
+   {
+    "code": "parmaklar_sol",
+    "label": "أصابع اليد اليسرى",
+    "view": "hand",
+    "side": "sol"
+   },
+   {
+    "code": "kalca_sag",
+    "label": "الورك الأيمن",
+    "view": "leg",
+    "side": "sag"
+   },
+   {
+    "code": "kalca_sol",
+    "label": "الورك الأيسر",
+    "view": "leg",
+    "side": "sol"
+   },
+   {
+    "code": "uyluk_sag",
+    "label": "الفخذ الأيمن",
+    "view": "leg",
+    "side": "sag"
+   },
+   {
+    "code": "uyluk_sol",
+    "label": "الفخذ الأيسر",
+    "view": "leg",
+    "side": "sol"
+   },
+   {
+    "code": "diz_sag",
+    "label": "الركبة اليمنى",
+    "view": "leg",
+    "side": "sag"
+   },
+   {
+    "code": "diz_sol",
+    "label": "الركبة اليسرى",
+    "view": "leg",
+    "side": "sol"
+   },
+   {
+    "code": "baldir_sag",
+    "label": "أسفل الساق اليمنى",
+    "view": "leg",
+    "side": "sag"
+   },
+   {
+    "code": "baldir_sol",
+    "label": "أسفل الساق اليسرى",
+    "view": "leg",
+    "side": "sol"
+   },
+   {
+    "code": "ayak_bilegi_sag",
+    "label": "الكاحل الأيمن",
+    "view": "leg",
+    "side": "sag"
+   },
+   {
+    "code": "ayak_bilegi_sol",
+    "label": "الكاحل الأيسر",
+    "view": "leg",
+    "side": "sol"
+   },
+   {
+    "code": "ayak_sag",
+    "label": "القدم اليمنى",
+    "view": "leg",
+    "side": "sag"
+   },
+   {
+    "code": "ayak_sol",
+    "label": "القدم اليسرى",
+    "view": "leg",
+    "side": "sol"
+   },
+   {
+    "code": "ayak_ustu_sag",
+    "label": "ظهر القدم اليمنى",
+    "view": "foot",
+    "side": "sag"
+   },
+   {
+    "code": "ayak_ustu_sol",
+    "label": "ظهر القدم اليسرى",
+    "view": "foot",
+    "side": "sol"
+   },
+   {
+    "code": "ayak_parmak_sag",
+    "label": "أصابع القدم اليمنى",
+    "view": "foot",
+    "side": "sag"
+   },
+   {
+    "code": "ayak_parmak_sol",
+    "label": "أصابع القدم اليسرى",
+    "view": "foot",
+    "side": "sol"
+   },
+   {
+    "code": "taban_sag",
+    "label": "باطن القدم اليمنى",
+    "view": "foot",
+    "side": "sag"
+   },
+   {
+    "code": "taban_sol",
+    "label": "باطن القدم اليسرى",
+    "view": "foot",
+    "side": "sol"
+   },
+   {
+    "code": "topuk_sag",
+    "label": "كعب القدم اليمنى",
+    "view": "foot",
+    "side": "sag"
+   },
+   {
+    "code": "topuk_sol",
+    "label": "كعب القدم اليسرى",
+    "view": "foot",
+    "side": "sol"
+   },
+   {
+    "code": "bas_alin",
+    "label": "الجبهة",
+    "view": "head",
+    "side": "orta"
+   },
+   {
+    "code": "bas_tepe",
+    "label": "أعلى الرأس",
+    "view": "head",
+    "side": "orta"
+   },
+   {
+    "code": "bas_ense",
+    "label": "مؤخرة الرأس",
+    "view": "head",
+    "side": "orta"
+   },
+   {
+    "code": "bas_tum",
+    "label": "الرأس كله",
+    "view": "head",
+    "side": "orta"
+   },
+   {
+    "code": "burun",
+    "label": "الأنف",
+    "view": "head",
+    "side": "orta"
+   },
+   {
+    "code": "agiz",
+    "label": "الفم والأسنان",
+    "view": "head",
+    "side": "orta"
+   },
+   {
+    "code": "boyun_on",
+    "label": "مقدمة الرقبة",
+    "view": "front",
+    "side": "orta"
+   },
+   {
+    "code": "boyun_arka",
+    "label": "مؤخرة الرقبة",
+    "view": "back",
+    "side": "orta"
+   },
+   {
+    "code": "gogus_orta",
+    "label": "وسط الصدر",
+    "view": "front",
+    "side": "orta"
+   },
+   {
+    "code": "sirt_orta",
+    "label": "وسط أعلى الظهر",
+    "view": "back",
+    "side": "orta"
+   },
+   {
+    "code": "bel_orta",
+    "label": "وسط أسفل الظهر",
+    "view": "back",
+    "side": "orta"
+   },
+   {
+    "code": "karin_mide_ustu",
+    "label": "أعلى وسط البطن (فم المعدة)",
+    "view": "abdomen",
+    "side": "orta"
+   },
+   {
+    "code": "karin_gobek",
+    "label": "حول السرة",
+    "view": "abdomen",
+    "side": "orta"
+   },
+   {
+    "code": "karin_kasik_ortasi",
+    "label": "أسفل وسط البطن (فوق العانة)",
+    "view": "abdomen",
+    "side": "orta"
+   },
+   {
+    "code": "karin_tum",
+    "label": "البطن كله",
+    "view": "abdomen",
+    "side": "orta"
+   },
+   {
+    "code": "cinsel_bolge",
+    "label": "المنطقة التناسلية",
+    "view": "front",
+    "side": "orta"
+   }
+  ],
+  "preset": [],
+  "view": "front",
+  "side": null,
+  "multiple": true,
+  "map": true,
+  "ui": {
+   "map_invite": "يمكنك أيضًا أن تشير إلى المكان على الصورة. يمكنك لمس أكثر من مكان.",
+   "told_check": "حسب ما ذكرته، المكان هو: {place}. هل هذا صحيح؟ يمكنك تصحيحه على الصورة.",
+   "side_question": "في أي جهة: اليمنى أم اليسرى أم الجهتين؟",
+   "thanks": "شكرًا، دوّنتُ المكان.",
+   "front": "الأمام",
+   "back": "الخلف",
+   "your_right": "يمينك",
+   "your_left": "يسارك",
+   "view_head": "الرأس والوجه",
+   "view_abdomen": "البطن",
+   "view_arm": "الذراع",
+   "view_leg": "الساق",
+   "view_hand": "اليد",
+   "view_foot": "القدم",
+   "whole_figure": "صورة الجسم كاملًا",
+   "picked": "تم اختيار {region}",
+   "unpicked": "تمت إزالة {region}",
+   "confirm": "تم، هنا",
+   "not_sure": "لست متأكدًا من المكان بالضبط",
+   "none_yet": "لم تختر مكانًا بعد.",
+   "side_right": "في الجهة اليمنى",
+   "side_left": "في الجهة اليسرى",
+   "side_both": "في الجهتين",
+   "map_label": "صورة الجسم",
+   "bm_thumb_side": "جهة الإبهام",
+   "bm_little_side": "جهة الخنصر",
+   "bm_your_right_hand": "يدكم اليمنى",
+   "bm_your_left_hand": "يدكم اليسرى",
+   "bm_child_right_hand": "يد طفلكم اليمنى",
+   "bm_child_left_hand": "يد طفلكم اليسرى"
+  },
+  "speaker": "vela",
+  "fine": [
+   {
+    "code": "el_parmak2_sag",
+    "label": "السبابة"
+   },
+   {
+    "code": "el_parmak2_sol",
+    "label": "السبابة"
+   },
+   {
+    "code": "el_parmak3_sag",
+    "label": "الإصبع الوسطى"
+   },
+   {
+    "code": "el_parmak3_sol",
+    "label": "الإصبع الوسطى"
+   },
+   {
+    "code": "el_parmak4_sag",
+    "label": "البنصر"
+   },
+   {
+    "code": "el_parmak4_sol",
+    "label": "البنصر"
+   },
+   {
+    "code": "el_parmak5_sag",
+    "label": "الخنصر"
+   },
+   {
+    "code": "el_parmak5_sol",
+    "label": "الخنصر"
+   },
+   {
+    "code": "el_tenar_sag",
+    "label": "قاعدة الإبهام"
+   },
+   {
+    "code": "el_tenar_sol",
+    "label": "قاعدة الإبهام"
+   },
+   {
+    "code": "el_hipotenar_sag",
+    "label": "جانب الكف من جهة الخنصر"
+   },
+   {
+    "code": "el_hipotenar_sol",
+    "label": "جانب الكف من جهة الخنصر"
+   }
+  ]
  }
 }

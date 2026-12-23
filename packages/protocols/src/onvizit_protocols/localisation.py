@@ -48,8 +48,14 @@ __all__ = [
     "LocalisationFile",
     "Note",
     "Reading",
+    "FINE_PARENTS",
+    "BodyMapWords",
+    "active_body_map_words",
     "active_localisation",
     "approved_sha256",
+    "body_map_fine",
+    "body_map_ui",
+    "body_map_words_sha256",
     "complaint_suffix",
     "due",
     "fills",
@@ -265,6 +271,84 @@ _UI_KEYS = (
 )
 
 
+#: The body map's own words (owner decision 135), keys of :class:`BodyMapWords` ``ui``: the hand's
+#: (decision 142) and those the map shows once a later round signs them (the foot views' names and edges,
+#: "which one?", the undo, "your child's right"); until then the map falls back to the signed words.
+_BODY_MAP_UI_KEYS = frozenset(
+    {
+        "bm_thumb_side",
+        "bm_little_side",
+        "bm_your_right_hand",
+        "bm_your_left_hand",
+        "bm_child_right_hand",
+        "bm_child_left_hand",
+        "bm_palm",
+        "bm_back_of_hand",
+        "bm_which",
+        "bm_undo",
+        "bm_kept",
+        "bm_child_right_side",
+        "bm_child_left_side",
+        "bm_foot_top",
+        "bm_foot_sole",
+        "bm_foot_inner",
+        "bm_foot_outer",
+        "bm_foot_inner_edge",
+        "bm_foot_outer_edge",
+        "bm_tag_top",
+        "bm_tag_sole",
+        "bm_tag_inner",
+        "bm_tag_outer",
+    }
+)
+#: The finer hand parts the body map draws and the booth region each records as (the prototype's ROLLUP).
+FINE_PARENTS = {
+    "el_parmak2": "parmaklar",
+    "el_parmak3": "parmaklar",
+    "el_parmak4": "parmaklar",
+    "el_parmak5": "parmaklar",
+    "el_tenar": "basparmak",
+    "el_hipotenar": "el_avuc",
+}
+#: A word signed in some languages only (the owner signs Turkish and Arabic first; the others fall back).
+SomeTexts = dict[Literal["tr", "en", "ar", "ru"], Annotated[str, Field(min_length=1, max_length=80)]]
+
+
+class FineLabel(_Strict):
+    #: The booth region the finer part records as (``parmaklar``: the code keeps its side).
+    parent: str
+    label: SomeTexts
+
+
+class BodyMapWords(_Strict):
+    """RB-59, owner decisions 135 and 142: the body map's finer hand names and its words around them,
+    signed on their own (``approved_sha256`` = :func:`body_map_words_sha256`), so the signed region list
+    keeps its hash. Shown only while this block is signed over exactly these words; until then the map
+    shows the signed broader names ("Sağ elin parmakları")."""
+
+    approved: bool
+    signoff: RoleSignOff | None = None
+    approved_sha256: Annotated[str, Field(pattern=r"^([0-9a-f]{64}|PENDING)$")] | None = None
+    fine: dict[str, FineLabel]
+    ui: dict[str, SomeTexts]
+
+    @model_validator(mode="after")
+    def _ok(self) -> BodyMapWords:
+        if self.approved != (self.signoff is not None and self.approved_sha256 is not None):
+            raise ValueError("body_map_words: approved exactly when signoff and approved_sha256 are present")
+        if not set(self.ui) <= _BODY_MAP_UI_KEYS:
+            raise ValueError(f"body_map_words.ui: unknown keys {sorted(set(self.ui) - _BODY_MAP_UI_KEYS)}")
+        for code, fine in self.fine.items():
+            if FINE_PARENTS.get(code) != fine.parent:
+                raise ValueError(f"body_map_words.fine.{code}: records as {FINE_PARENTS.get(code)}")
+            if "tr" not in fine.label:
+                raise ValueError(f"body_map_words.fine.{code}: needs tr")
+        for key, texts in self.ui.items():
+            if "tr" not in texts:
+                raise ValueError(f"body_map_words.ui.{key}: needs tr")
+        return self
+
+
 class LocalisationFile(_Strict):
     overlay_version: Literal[1]
     language: Literal["tr"]
@@ -278,6 +362,8 @@ class LocalisationFile(_Strict):
     ui: dict[str, Texts]
     areas: tuple[Area, ...]
     regions: tuple[Region, ...]
+    #: Signed on its own (owner decision 142): not part of ``approved_sha256``.
+    body_map_words: BodyMapWords | None = None
 
     @model_validator(mode="after")
     def _ok(self) -> LocalisationFile:
@@ -300,6 +386,10 @@ class LocalisationFile(_Strict):
                 missing += [c for c in (zone.sag, zone.sol, zone.orta) if c is not None and c not in known]
             if missing:
                 raise ValueError(f"{area.id}: unknown regions {missing}")
+        if self.body_map_words is not None:
+            for fine in self.body_map_words.fine.values():
+                if not any(c in known for c in (fine.parent, fine.parent + "_sag", fine.parent + "_sol")):
+                    raise ValueError(f"body_map_words: unknown region {fine.parent}")
         return self
 
     # -- lookups
@@ -315,9 +405,61 @@ class LocalisationFile(_Strict):
 
 def approved_sha256(doc: LocalisationFile) -> str:
     """Hash of the signed words: everything but the switch and the sign-off record (NFC, sorted keys)."""
-    body = doc.model_dump(mode="json", exclude={"localisation", "approved", "signoff", "approved_sha256"})
+    body = doc.model_dump(
+        mode="json", exclude={"localisation", "approved", "signoff", "approved_sha256", "body_map_words"}
+    )
     canon = unicodedata.normalize("NFC", json.dumps(body, ensure_ascii=False, sort_keys=True))
     return hashlib.sha256(canon.encode("utf-8")).hexdigest()
+
+
+def body_map_words_sha256(words: BodyMapWords) -> str:
+    """Hash of the body map's signed words: the finer names and the words around them (NFC, sorted keys)."""
+    body = words.model_dump(mode="json", include={"fine", "ui"})
+    canon = unicodedata.normalize("NFC", json.dumps(body, ensure_ascii=False, sort_keys=True))
+    return hashlib.sha256(canon.encode("utf-8")).hexdigest()
+
+
+def active_body_map_words(doc: LocalisationFile | None) -> BodyMapWords | None:
+    """The body map's words only when the file is active and the block is signed over exactly its words."""
+    doc = active_localisation(doc)
+    words = doc.body_map_words if doc is not None else None
+    if (
+        words is None
+        or not words.approved
+        or words.signoff is None
+        or words.approved_sha256 != body_map_words_sha256(words)
+    ):
+        return None
+    return words
+
+
+def body_map_fine(
+    doc: LocalisationFile | None, regions: Iterable[str], language: str
+) -> list[dict[str, str]]:
+    """The finer hand names for the offered regions, in the session's language (signed words only):
+    one entry per finer part and side, ``{"code": "el_parmak2_sag", "label": "İşaret parmağı"}``.
+    Empty until signed or when the language has no signed word."""
+    words = active_body_map_words(doc)
+    if words is None:
+        return []
+    offered = set(regions)
+    out = []
+    for code, fine in words.fine.items():
+        label = fine.label.get(language)  # type: ignore[call-overload]
+        if not label:
+            continue
+        for side in ("sag", "sol"):
+            if f"{fine.parent}_{side}" in offered:
+                out.append({"code": f"{code}_{side}", "label": label})
+    return out
+
+
+def body_map_ui(doc: LocalisationFile | None, language: str) -> dict[str, str]:
+    """The body map's own signed words in the session's language (empty until signed)."""
+    words = active_body_map_words(doc)
+    if words is None:
+        return {}
+    return {k: v[language] for k, v in words.ui.items() if language in v}  # type: ignore[index]
 
 
 def load_localisation(path: Path) -> LocalisationFile | None:
