@@ -6,7 +6,8 @@ import type { Speaker } from "@/lib/schemas";
 import { lineSilent, lineStarted } from "@/lib/lineTiming";
 import { applySpeechRate } from "@/lib/speechRate";
 import { readLevel } from "@/hooks/audioLevel";
-import { setVoiceElement } from "@/lib/voiceClock";
+import { primeEnvelope } from "@/lib/mouthEnvelope";
+import { setVoiceElement, setVoiceLevel } from "@/lib/voiceClock";
 import { SpeechQueue, type SpeechItem } from "./speech";
 
 /**
@@ -55,6 +56,8 @@ export function useSpeech(enabled: boolean, lang: Lang, hold: boolean) {
     const p = api.tts(text, langRef.current, signal).then(
       (r) => {
         const who = r.speaker ?? "viva";
+        // Owner decision 202: Vida's live told confirmation; his mouth follows this clip's envelope.
+        if (who === "vida") void primeEnvelope(r.clip_url);
         voiceOf.current.set(text, who);
         setVoices((m) => (m.get(text) === who ? m : new Map([...m, [text, who]])));
         return r.clip_url;
@@ -190,6 +193,12 @@ export function useSpeech(enabled: boolean, lang: Lang, hold: boolean) {
   );
   const stop = useCallback(() => queue.current?.clear(), []);
   const level = useCallback(() => meter.current?.read() ?? 0, []);
+  // Owner decision 202: the live level is also what moves the colleague's mouth while he says a live line
+  // (stage/MouthLayer.tsx) until his line's envelope is decoded.
+  useEffect(() => {
+    setVoiceLevel(level);
+    return () => setVoiceLevel(null);
+  }, [level]);
   /** How far the clip being spoken has played (0..1), for words lit in time with the voice; null when unknown. */
   const progress = useCallback((): number | null => {
     const a = audio.current;
