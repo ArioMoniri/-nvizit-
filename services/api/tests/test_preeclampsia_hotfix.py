@@ -8,7 +8,11 @@ the go-live check drives (``onvizitctl acceptance``), with the real engine and t
   non-red on the pod (owner decision 145); no pre-eclampsia RED rule holds.
 - A woman who is not pregnant: unchanged, non-red; no pregnancy question asks the warning signs.
 
-The pack side is in ``packages/protocols/tests/test_signoff_r34.py``."""
+Owner decision 158 (2026-12-23, clinician role; pack revision 35): a "Bilmiyorum" to the week question with
+a warning sign is red the same as from 20 weeks, the red source labelled the same way; a "Bilmiyorum" with no
+sign is not red, and 12 weeks with sudden swelling stays non-red.
+
+The pack side is in ``packages/protocols/tests/test_signoff_r34.py`` and ``test_signoff_r35.py``."""
 
 from __future__ import annotations
 
@@ -34,6 +38,7 @@ REGISTRY = PackRegistry.load(PACKS)
 DEPT = "kadin_dogum"
 COMPLAINT = "Kontrol için geldim."
 LABEL = "Gebelikte şiddetli baş ağrısı ya da görme bozukluğu"
+SWELLING = "Gebelikte yüzde, elde ya da ayakta ani şişlik"
 RED = {"clinical_severity": "red", "red": True, "triage_level": None}
 NON_RED = {"clinical_severity": "non_red", "red": False, "triage_level": None}
 WARNING_SIGNS = ("obs_severe_headache_vision", "obs_upper_abdominal_pain", "obs_sudden_swelling")
@@ -144,3 +149,62 @@ async def test_a_woman_who_is_not_pregnant_is_unchanged(pod_factory) -> None:
     answers = await _answers_of(pod, sid)
     assert answers["pregnancy"] == "no" and not set(WARNING_SIGNS) & set(answers), answers
     assert evaluate(REGISTRY.pack(DEPT), answers).level == "GREEN"
+
+
+# --------------------------------------------------------------------------- owner decision 158 (revision 35)
+
+
+async def test_the_week_unknown_with_sudden_swelling_is_red_with_labelled_sources(pod_factory) -> None:
+    """A real "Bilmiyorum" to "Kaç haftalık gebesiniz?" and sudden swelling: red, as from 20 weeks."""
+    one = case(IdentityGenerator(seed=15801), DEPT, age=31, sex="F")
+    pod = pod_factory(one)
+    seen: list[str] = []
+    values = {"pregnancy": "yes", "gestation_weeks": "unknown", "obs_sudden_swelling": "yes"}
+    sid, row = await _visit(pod, one.person.tc, values, seen)
+    assert {"pregnancy", "gestation_weeks", "obs_sudden_swelling"} <= set(seen), seen
+    answers = await _answers_of(pod, sid)
+    assert answers["gestation_weeks"] == "unknown" and answers["obs_sudden_swelling"] == "yes", answers
+    red = _extras(row)["red"]
+    assert row["red"] is True and red["value"] is True, red
+    assert row["clinical_severity"] == "red" and _extras(row)["clinicalSeverity"] == "red"
+    assert 'data-red="true"' in row["html"]
+    assert await _projection(pod, sid) == RED
+    (source,) = [s for s in red["sources"] if s["rule_id"] == "r_obs_preeclampsia_sudden_swelling"]
+    # Labelled like the 20-week case: the sign's id and signed label first, then the week question.
+    assert source["item_id"] == "obs_sudden_swelling", source
+    assert source["label"] == source["label_tr"] == f"{SWELLING}, Gebelik haftası", source
+    assert source["answer"].startswith("Evet"), source
+    assert {s["rule_id"] for s in red["sources"]} == {"r_obs_preeclampsia_sudden_swelling"}, red
+
+
+async def test_the_week_unknown_with_no_warning_sign_is_not_red(pod_factory) -> None:
+    one = case(IdentityGenerator(seed=15802), DEPT, age=31, sex="F")
+    pod = pod_factory(one)
+    seen: list[str] = []
+    sid, row = await _visit(pod, one.person.tc, {"pregnancy": "yes", "gestation_weeks": "unknown"}, seen)
+    assert {"gestation_weeks", *WARNING_SIGNS} <= set(seen), seen
+    answers = await _answers_of(pod, sid)
+    assert answers["gestation_weeks"] == "unknown", answers
+    assert not [i for i in WARNING_SIGNS if answers.get(i) == "yes"], answers
+    red = _extras(row)["red"]
+    assert row["red"] is False and red["value"] is False and red["sources"] == [], red
+    assert row["clinical_severity"] == "non_red" and await _projection(pod, sid) == NON_RED
+    result = evaluate(REGISTRY.pack(DEPT), answers)
+    assert not [r for r in result.rules_fired if r.startswith("r_obs_preeclampsia")], result
+
+
+async def test_12_weeks_with_sudden_swelling_stays_non_red(pod_factory) -> None:
+    one = case(IdentityGenerator(seed=15803), DEPT, age=31, sex="F")
+    pod = pod_factory(one)
+    seen: list[str] = []
+    values = {"pregnancy": "yes", "gestation_weeks": 12, "obs_sudden_swelling": "yes"}
+    sid, row = await _visit(pod, one.person.tc, values, seen)
+    assert {"gestation_weeks", "obs_sudden_swelling"} <= set(seen), seen
+    red = _extras(row)["red"]
+    assert row["red"] is False and red["value"] is False and red["sources"] == [], red
+    assert row["clinical_severity"] == "non_red" and await _projection(pod, sid) == NON_RED
+    answers = await _answers_of(pod, sid)
+    assert answers["gestation_weeks"] == 12 and answers["obs_sudden_swelling"] == "yes", answers
+    result = evaluate(REGISTRY.pack(DEPT), answers)
+    assert "y_obs_preeclampsia_symptom" in result.rules_fired and result.level == "YELLOW", result
+    assert not [r for r in result.rules_fired if r.startswith("r_obs_preeclampsia")], result

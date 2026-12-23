@@ -52,7 +52,7 @@ def test_the_words_are_read_without_a_flag() -> None:
 def test_signoff_records_revision_24_by_role_only() -> None:
     text = SIGNOFF.read_text(encoding="utf-8")
     assert any(
-        f"**Signed (revision {n}).**" in text for n in (24, 25, 28, 29, 30, 34)
+        f"**Signed (revision {n}).**" in text for n in (24, 25, 28, 29, 30, 34, 35)
     )  # 25: the colic pain score
     row = next(line for line in text.splitlines() if line.startswith("| 24 |"))
     assert row.endswith("| The clinician (role only), 2026-12-21, decision 114 |")

@@ -32,6 +32,7 @@ REG = PackRegistry.load(REPO_PACKS)
 ENGINE = SessionEngine(REG)
 SIGNOFF = REPO_PACKS / "SIGNOFF.md"
 DEPT = "kadin_dogum"
+THRESHOLD = {"value": 20, "signoff": {"by": "Vivax Teknoloji", "role": "clinician", "at": "2026-12-22"}}
 RED_TEXT = "Görevliye haber verildi. Birisi hemen yanınıza gelecek. Bu arada oturup dinlenin."
 #: rule id -> the signed ddx_obgyn item it reads
 RULES = {
@@ -79,7 +80,7 @@ def _pregnant(weeks: int | None, **symptoms: str) -> dict[str, Any]:
 
 def test_the_rules_read_the_signed_items_gated_at_20_weeks_with_the_signed_red_script() -> None:
     raw = _raw(DEPT)
-    assert raw["version"] == "0.1.7"
+    assert raw["version"] == "0.1.8"  # pack revision 35 (decision 158; test_signoff_r35) bumped it again
     text = (REPO_PACKS / f"{DEPT}.yaml").read_text(encoding="utf-8")
     assert "Pack revision 34" in text and "decision 155" in text
     rules = _by_id(raw["red_rules"])
@@ -90,11 +91,11 @@ def test_the_rules_read_the_signed_items_gated_at_20_weeks_with_the_signed_red_s
                 "all": [
                     {"item": item, "eq": "yes"},
                     {
-                        "item": "gestation_weeks",
-                        "gte": {
-                            "value": 20,
-                            "signoff": {"by": "Vivax Teknoloji", "role": "clinician", "at": "2026-12-22"},
-                        },
+                        "any": [
+                            {"item": "gestation_weeks", "gte": THRESHOLD},
+                            # Pack revision 35 (owner decision 158): a "Bilmiyorum" to the week, too.
+                            {"item": "gestation_weeks", "eq": "unknown"},
+                        ]
                     },
                 ]
             },
@@ -256,7 +257,7 @@ def test_translations_are_re_pinned_with_no_new_text() -> None:
 
 def test_signoff_records_revision_34() -> None:
     text = SIGNOFF.read_text(encoding="utf-8")
-    assert "**Signed (revision 34).**" in text
+    assert any(f"**Signed (revision {n}).**" in text for n in (34, 35))  # 35: the week unknown
     head = text.split("## Status", 1)[0]
     assert (
         "revision 34 (hotfix: the pre-eclampsia warning signs red from 20 weeks) by the clinician "
@@ -275,7 +276,8 @@ def test_signoff_records_revision_34() -> None:
     )
     table = text.split("## Signed pack hashes", 1)[1].split("## Pending re-signoff", 1)[0]
     rows = re.findall(r"^\| `([a-z_]+)` \| `([0-9a-f]{64})` \|$", table, re.M)
-    # The new hash is the last row, from PackRegistry.pack_hash; the revision-30 row stays as history.
+    # The revision-34 hash stays as history after revision 35; the current hash is the last row.
+    assert (DEPT, "c4a0dcaee2413ad509d6d752ad340f23e09996527098db4acbd1f7d43bcabfde") in rows
     assert rows[-1] == (DEPT, REG.pack_hash(DEPT))
     assert (DEPT, "a527eb50fae0b38c4ff3b2d92777df0da4ba490338b292d88d7ac480f7065abf") in rows
     for dept in (d.code for d in REG.departments()):

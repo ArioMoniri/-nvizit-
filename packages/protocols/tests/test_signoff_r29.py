@@ -75,7 +75,7 @@ EDITED: dict[str, tuple[str, str, str]] = {
 }
 RULES = frozenset(rule for rule, _, _ in EDITED.values())
 #: Pack revision 30 (decision 131, the dahiliye cough red flags; test_signoff_r30) bumped these again.
-LATER = {"dahiliye": "0.1.11", "common": "0.1.15", "gogus_hastaliklari": "0.1.10", "kadin_dogum": "0.1.7"}
+LATER = {"dahiliye": "0.1.11", "common": "0.1.15", "gogus_hastaliklari": "0.1.10", "kadin_dogum": "0.1.8"}
 
 
 @pytest.fixture(scope="module")
@@ -165,8 +165,8 @@ def test_l1_and_the_read_back_line_are_not_built() -> None:
 def test_signoff_records_revision_29(repo: PackRegistry) -> None:
     text = SIGNOFF.read_text(encoding="utf-8")
     assert any(
-        f"**Signed (revision {n}).**" in text for n in (29, 30, 34)
-    )  # 30: cough red flags; 34: pre-eclampsia
+        f"**Signed (revision {n}).**" in text for n in (29, 30, 34, 35)
+    )  # 30: cough red flags; 34, 35: pre-eclampsia
     head = text.split("## Status", 1)[0]
     assert (
         "revision 29 (the told injury kept and the unanswered red flag staff line) by the clinician "

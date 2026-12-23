@@ -4,10 +4,12 @@
 # (staff_note_tr, never translated) only; no translated text changed.
 # Re-pinned to pack revision 34 (owner decision 155, 2026-12-22): the Turkish pack gained three RED rules on
 # signed items with the signed RED script, and precedence rows, only; no translated text changed.
+# Re-pinned to pack revision 35 (owner decision 158, 2026-12-23): the Turkish pack's three pre-eclampsia RED
+# rules also read a "Bilmiyorum" to the week question, only; no translated text changed.
 translation_version: 1
 pack_id: kadin_dogum
 language: en
-source_sha256: b7e60055aad4fda2695ab06fcf09e4aa7da020d1ede4ced83204d84b47ac54af
+source_sha256: 03d6932001c6db09a52dc8d7758f8ffc278c3eb38d064653b80c727afacee8f3
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-14"}
 department_name: Obstetrics and Gynaecology
