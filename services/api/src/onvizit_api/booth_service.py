@@ -7241,9 +7241,12 @@ class BoothService:
         red_flags = self.red_flag_status(loaded) if level in ("GREEN", None) else "answered"
         if red_flags == "not_asked":
             # Sim review r11 (C3): a session whose department red flags were all left unasked (an empty
-            # or failed intake) is marked for staff review. Owner decision 145: a mark, never a level.
+            # or failed intake) is marked for staff review: the cloud's staff-started flow shows it as
+            # YELLOW, never GREEN (the fail-safe stays). Owner decision 145: on the pod a mark, never a level.
             shown["red_flags_not_asked"] = True
             handoff["red_flags_not_asked"] = True
+            if not isinstance(staff_level, dict):
+                shown["level"] = handoff["level"] = "YELLOW"
         elif red_flags == "not_applicable":
             # Sim review r17 m5: a finished intake where no red-flag question ever opened (a knee pain:
             # every orthopaedic red flag is in the back, limb or injury modules) stays GREEN, marked.

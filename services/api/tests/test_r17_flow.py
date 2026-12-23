@@ -110,13 +110,13 @@ async def test_m5_a_knee_intake_cut_short_still_escalates(make_app, staff_header
         state, _ = await _answer(client, sid, state, KNEE_ANSWERS, "a", stop_after=2)
         assert state["screen"] == "question"
         body = await staff(client, sid, staff_headers)
-        assert body["triage"]["level"] != "YELLOW" and body["triage"]["red_flags_not_asked"] is True
+        assert body["triage"]["level"] == "YELLOW" and body["triage"]["red_flags_not_asked"] is True
         assert body["triage"].get("red_flags_not_applicable") is not True
         r = await client.post(f"/api/v1/sessions/{sid}/finish-early", json={"reason": "tired"})
         assert r.status_code == 200, r.text
         state, _ = await _to_summary(client, sid, r.json(), KNEE_ANSWERS)
         body = await staff(client, sid, staff_headers)
-        assert body["triage"]["level"] != "YELLOW" and body["triage"]["red_flags_not_asked"] is True
+        assert body["triage"]["level"] == "YELLOW" and body["triage"]["red_flags_not_asked"] is True
 
 
 def _status(state: dict[str, Any], registry: Any) -> str:
