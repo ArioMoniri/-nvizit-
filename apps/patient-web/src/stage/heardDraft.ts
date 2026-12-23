@@ -13,6 +13,12 @@ export interface HeardDraft {
   /** The recorded segment, kept for research only with consent (as for a reply sent at once). */
   audio: Promise<Blob | null>;
   words: SttWord[];
+  /** #429: the question it was heard for; a draft for a question no longer on screen is dropped. */
+  itemId?: string | null;
+  /** #429: heard on a choice question: the field stands under the options (they stay in view). */
+  withOptions?: boolean;
+  /** #429: the option the words name, shown pressed on the tiles while the field still holds those words. */
+  codes?: string[];
 }
 
 /**
