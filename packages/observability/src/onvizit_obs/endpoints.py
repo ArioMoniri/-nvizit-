@@ -45,6 +45,9 @@ ERROR_CODES = ("timeout", "unreachable", "denied", "error")
 #: A call answered by a part switched off on purpose (a model lane that is off on this install): recorded,
 #: never counted as a failure.
 DISABLED = "disabled"
+#: The request extension that names the statuses which are a normal answer of the service, not a failure
+#: (the appointment service's 404 for a number with no appointment).
+ANSWERED_EXTENSION = "onvizit_answered"
 #: 4xx statuses that are not the caller's bad request: a refused key and the quota.
 CLIENT_NOT = ("401", "403", "429")
 #: The response header with which a service says its answer is such a deliberate refusal.
@@ -118,10 +121,18 @@ class EndpointTelemetry:
         self._last_ok: dict[str, float] = {}
         self._last_error: dict[str, tuple[float, str]] = {}
 
-    def record(self, endpoint: str, route: str, status: int | str, ms: float) -> None:
+    def record(
+        self, endpoint: str, route: str, status: int | str, ms: float, *, answered: bool = False
+    ) -> None:
+        """``answered``: the status is the service's normal answer although it is a 4xx (the appointment
+        service's 404 "no appointment for this number"), so it counts as a success."""
         if _UNTRACKED.get():
             return
-        ok = status == DISABLED or (isinstance(status, int) and status < 400 and status not in (401, 403))
+        ok = (
+            answered
+            or status == DISABLED
+            or (isinstance(status, int) and status < 400 and status not in (401, 403))
+        )
         code = (
             str(status)
             if isinstance(status, int)
@@ -275,13 +286,24 @@ class TelemetryTransport(httpx.AsyncBaseTransport):
             )
             raise
         deliberate = response.headers.get(DELIBERATE_HEADER) == DISABLED
-        self._note(endpoint, request, DISABLED if deliberate else response.status_code, start)
+        answered = response.status_code in (request.extensions.get(ANSWERED_EXTENSION) or ())
+        status = DISABLED if deliberate else response.status_code
+        self._note(endpoint, request, status, start, answered=answered)
         return response
 
-    def _note(self, endpoint: object, request: httpx.Request, status: int | str, start: float) -> None:
+    def _note(
+        self,
+        endpoint: object,
+        request: httpx.Request,
+        status: int | str,
+        start: float,
+        *,
+        answered: bool = False,
+    ) -> None:
         if isinstance(endpoint, str) and endpoint:
             ms = (time.monotonic() - start) * 1000
-            self._telemetry.record(endpoint, route_label(request.method, request.url.path), status, ms)
+            label = route_label(request.method, request.url.path)
+            self._telemetry.record(endpoint, label, status, ms, answered=answered)
 
     async def aclose(self) -> None:
         await self._inner.aclose()

@@ -217,3 +217,16 @@ def test_hourly_buckets_count_ok_bad_and_deliberate_per_clock_hour():
     assert str(hours[0]["hour"]).endswith(":00:00Z")
     assert t.hourly("stt") == []
     assert len(t.boot) == 16
+
+
+async def test_a_status_the_request_names_as_an_answer_is_a_success():
+    """The appointment service's 404 is "no appointment for this number": a healthy answer."""
+    t = EndpointTelemetry(Clock())
+    transport = TelemetryTransport(
+        httpx.MockTransport(lambda r: httpx.Response(404)), t, {"h:1": "appointments"}
+    )
+    async with httpx.AsyncClient(transport=transport) as client:
+        await client.post("http://h:1/lookup", extensions={"onvizit_answered": (404,)})
+        await client.get("http://h:1/other")
+    s = t.summary("appointments")
+    assert s["error_rate_24h"] == 0.5 and [c["status"] for c in s["recent"]] == ["404", "404"]
