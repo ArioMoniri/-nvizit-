@@ -53,3 +53,21 @@ def test_no_red_flag_of_any_pack_reads_the_wedding_story_as_a_yes() -> None:
                 for text in ("dün düğün vardı", TEXT, "dün akşam misafirimiz vardı"):
                     found = lanes(term(d.code, item_id), text, LEX)[1]
                     assert "yes" not in [v for v, _ in found], (d.code, item_id, text, found)
+
+
+def test_a_plain_no_to_a_red_rule_input_is_never_confident() -> None:
+    """MED-DIRECTOR: «hayır kullanmıyorum» to ortopedi's on_blood_thinner (a RED-rule input, staff_only:
+    derived from the medicine list, so never asked in the booth) and any plain no to any RED-rule input is a
+    "no" the patient confirms (the booth never takes a red flag's no confidently either)."""
+    for d in sorted(REG.departments(), key=lambda d: d.code):
+        for item_id, item in REG.pack(d.code).items.items():
+            t = term(d.code, item_id)
+            if item.kind == "yes_no" and t.red_rule:
+                for text in ("hayır kullanmıyorum", "hayır", "yok"):
+                    found = lanes(t, text, LEX)[1]
+                    assert all(c == "needs_check" for v, c in found if v == "no"), (
+                        d.code,
+                        item_id,
+                        text,
+                        found,
+                    )
