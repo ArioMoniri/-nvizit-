@@ -20,6 +20,7 @@ from typing import Any
 
 import asyncpg
 import pytest
+import sqlalchemy as sa
 from sqlalchemy import text
 
 from onvizit_api import search
@@ -410,11 +411,11 @@ async def test_every_declared_field_has_an_index_and_the_queries_use_them(app_fa
         assert all(f" ON public.{src.table} " in names[i] for i in src.indexes if i in names), src.id
 
     # With sequential scans off, every query a search runs is answered from one of its source's indexes.
-    captured: list[tuple[str, str, str, dict[str, Any]]] = []
+    captured: list[tuple[str, list[Any], list[Any]]] = []
     real = search._run
 
     async def spy(ctx, table, sql, columns, order, exact=None, key=""):
-        captured.append((table, " AND ".join(sql.where) or "true", order, dict(sql.params)))
+        captured.append((table, list(sql.where), list(order)))
         return await real(ctx, table, sql, columns, order, exact, key)
 
     monkeypatch.setattr(search, "_run", spy)
@@ -433,11 +434,17 @@ async def test_every_declared_field_has_an_index_and_the_queries_use_them(app_fa
     seen: set[str] = set()
     async with app.state.services.sessionmaker() as db, db.begin():
         await db.execute(text("SET LOCAL enable_seqscan = off"))
-        for table, where, order, params in captured:
+        conn = await db.connection()
+        for table, where, order in captured:
             used: set[str] = set()
-            for tail in ("", f" ORDER BY {order} LIMIT 25"):  # the filter's index, else the order's
-                sql = f"EXPLAIN (FORMAT JSON) SELECT 1 FROM {table} WHERE {where}{tail}"  # noqa: S608
-                used |= set(_index_names((await db.execute(text(sql), params)).scalar_one()))
+            probe = sa.select(sa.literal_column("1")).select_from(sa.table(table))
+            probe = probe.where(*(where or [sa.true()]))
+            for stmt in (probe, probe.order_by(*order).limit(25)):  # the filter's index, else the order's
+                # The statement as the search sends it (its bound values and their casts), explained.
+                compiled = stmt.compile(dialect=conn.dialect)
+                args = tuple(compiled.params[k] for k in compiled.positiontup or ())
+                plan = await conn.exec_driver_sql("EXPLAIN (FORMAT JSON) " + compiled.string, args)
+                used |= set(_index_names(plan.scalar_one()))
             src = by_table[table]
             if table == "search_doc":
                 wanted = {"search_doc_fts", "search_doc_trgm", "search_doc_source"}

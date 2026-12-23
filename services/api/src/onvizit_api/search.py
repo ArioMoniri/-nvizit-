@@ -29,7 +29,26 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from onvizit_protocols.overlay import parse_key
-from sqlalchemy import text
+from sqlalchemy import (
+    ColumnElement,
+    DateTime,
+    Text,
+    and_,
+    any_,
+    cast,
+    column,
+    false,
+    func,
+    literal,
+    literal_column,
+    not_,
+    or_,
+    select,
+    table,
+    text,
+    true,
+)
+from sqlalchemy.dialects.postgresql import ARRAY, UUID
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from onvizit_api import audit, icd_admin
@@ -226,76 +245,111 @@ def _like(word: str) -> str:
     return "%" + word.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
 
 
+Cond = ColumnElement[Any]
+
+
+def _expr(fixed: str) -> Cond:
+    """A fixed SQL fragment of this module or the registry (a column, or the folded text an index is built
+    on), never a value: values are bound (:meth:`_Sql.bind`)."""
+    return literal_column(fixed)
+
+
+def _cols(names: str) -> list[Cond]:
+    return [column(n.strip()) for n in names.split(",")]
+
+
+def _order(fixed: str) -> list[Cond]:
+    """``"visit_date DESC, id"``: the fixed order of a source, as columns."""
+    out: list[Cond] = []
+    for part in fixed.split(","):
+        name, _, way = part.strip().partition(" ")
+        out.append(column(name).desc() if way.upper() == "DESC" else column(name))
+    return out
+
+
+def _tsquery(expr: str, value: Cond) -> Cond:
+    # The full-text indexes are built on to_tsvector('simple', <expr>): the same configuration, spelled
+    # the same way, so the planner can use them.
+    simple = literal_column("'simple'")
+    return func.to_tsvector(simple, _expr(expr)).op("@@")(func.to_tsquery(simple, value))
+
+
 class _Sql:
-    """Where-clauses and their bound values, named apart per source."""
+    """Where-conditions (SQLAlchemy expressions) of one source; every value in them is bound."""
 
     def __init__(self, prefix: str) -> None:
         self.prefix = prefix
-        self.params: dict[str, Any] = {}
-        self.where: list[str] = []
+        self.where: list[Cond] = []
 
-    def bind(self, value: Any) -> str:
-        name = f"{self.prefix}{len(self.params)}"
-        self.params[name] = value
-        return f":{name}"
+    @staticmethod
+    def bind(value: Any, type_: Any = None) -> Cond:
+        if type_ is None and isinstance(value, dt.datetime):
+            type_ = DateTime(timezone=True)
+        return literal(value, type_)
+
+    @staticmethod
+    def texts(values: list[str]) -> Cond:
+        return cast(literal(values, ARRAY(Text)), ARRAY(Text))
 
     def words(
         self,
         expr: str,
         words: Iterable[str],
         trigram: bool,
-        extra: Callable[[str], str | None] = lambda _: None,
-    ) -> str:
+        extra: Callable[[str], Cond | None] = lambda _: None,
+    ) -> Cond:
         """Every word must match: as a word prefix (full-text index) or, with ``pg_trgm``, anywhere."""
         parts = []
         for word in words:
             # With pg_trgm a word of three letters or more is matched anywhere (it covers the prefix too);
             # a shorter word, or any word without pg_trgm, as a word prefix on the full-text index.
             if trigram and len(word) >= 3:
-                alts = [f"{expr} LIKE {self.bind(_like(word))}"]
+                alts = [_expr(expr).like(self.bind(_like(word)))]
             else:
-                alts = [f"to_tsvector('simple', {expr}) @@ to_tsquery('simple', {self.bind(word + ':*')})"]
+                alts = [_tsquery(expr, self.bind(word + ":*"))]
             if (more := extra(word)) is not None:
                 alts.append(more)
-            parts.append("(" + " OR ".join(alts) + ")")
-        return " AND ".join(parts) if parts else "true"
+            parts.append(or_(*alts))
+        return and_(*parts) if parts else true()
 
-    def ids(self, columns: Iterable[str], bounds: Iterable[tuple[str, str]]) -> str | None:
+    def ids(self, columns: Iterable[str], bounds: Iterable[tuple[str, str]]) -> Cond | None:
         alts = [
-            f"{col} BETWEEN CAST({self.bind(lo)} AS uuid) AND CAST({self.bind(hi)} AS uuid)"
+            column(col).between(cast(self.bind(lo), UUID), cast(self.bind(hi), UUID))
             for lo, hi in bounds
             for col in columns
         ]
-        return "(" + " OR ".join(alts) + ")" if alts else None
+        return or_(*alts) if alts else None
 
 
-def _day_range(sql: _Sql, column: str, timestamp: bool, first: dt.date | None, last: dt.date | None) -> None:
+def _day_range(sql: _Sql, name: str, timestamp: bool, first: dt.date | None, last: dt.date | None) -> None:
+    col = column(name)
     if timestamp:
         if first:
-            sql.where.append(f"{column} >= {sql.bind(dt.datetime.combine(first, dt.time(), TZ))}")
+            sql.where.append(col >= sql.bind(dt.datetime.combine(first, dt.time(), TZ)))
         if last:
-            sql.where.append(
-                f"{column} < {sql.bind(dt.datetime.combine(last + dt.timedelta(days=1), dt.time(), TZ))}"
-            )
+            sql.where.append(col < sql.bind(dt.datetime.combine(last + dt.timedelta(days=1), dt.time(), TZ)))
         return
     if first:
-        sql.where.append(f"{column} >= {sql.bind(first)}")
+        sql.where.append(col >= sql.bind(first))
     if last:
-        sql.where.append(f"{column} <= {sql.bind(last)}")
+        sql.where.append(col <= sql.bind(last))
 
 
-def _days(sql: _Sql, column: str, timestamp: bool, days: tuple[dt.date, ...]) -> None:
+def _days(sql: _Sql, name: str, timestamp: bool, days: tuple[dt.date, ...]) -> None:
     if not days:
         return
+    col = column(name)
     if timestamp:
         alts = [
-            f"({column} >= {sql.bind(dt.datetime.combine(d, dt.time(), TZ))}"
-            f" AND {column} < {sql.bind(dt.datetime.combine(d + dt.timedelta(days=1), dt.time(), TZ))})"
+            and_(
+                col >= sql.bind(dt.datetime.combine(d, dt.time(), TZ)),
+                col < sql.bind(dt.datetime.combine(d + dt.timedelta(days=1), dt.time(), TZ)),
+            )
             for d in days
         ]
-        sql.where.append("(" + " OR ".join(alts) + ")")
+        sql.where.append(or_(*alts))
     else:
-        sql.where.append("(" + " OR ".join(f"{column} = {sql.bind(d)}" for d in days) + ")")
+        sql.where.append(or_(*(col == sql.bind(d) for d in days)))
 
 
 # --- the sources ------------------------------------------------------------------------------------------
@@ -337,36 +391,33 @@ def _href(page: str, roles: frozenset[str], query: str = "") -> str | None:
 
 async def _run(
     ctx: _Ctx,
-    table: str,
+    source_table: str,
     sql: _Sql,
-    columns: str,
-    order: str,
-    exact: str | None = None,
+    columns: list[Cond],
+    order: list[Cond],
+    exact: Cond | None = None,
     key: str = "",
 ) -> tuple[int, list[Any]]:
     """The capped count and the first rows. With ``exact`` (a condition: the code is one of the words) the
     rows that meet it come first, and the others are ranked among the first :data:`CANDIDATES` matches
     only, so a word found everywhere stays fast; ``key`` names the column that tells two rows apart."""
-    where = " AND ".join(sql.where) or "true"
-    count = (
-        await ctx.db.execute(
-            text(f"SELECT count(*) FROM (SELECT 1 FROM {table} WHERE {where} LIMIT {COUNT_CAP + 1}) AS hits"),  # noqa: S608 - fixed identifiers, values bound
-            sql.params,
-        )
-    ).scalar_one()
+    src = table(source_table)
+    where = sql.where or [true()]
+    hits = select(literal_column("1")).select_from(src).where(*where).limit(COUNT_CAP + 1).subquery("hits")
+    count = (await ctx.db.execute(select(func.count()).select_from(hits))).scalar_one()
     if not count:
         return 0, []
     if exact is None:
-        statement = f"SELECT {columns} FROM {table} WHERE {where} ORDER BY {order} LIMIT {ctx.limit}"  # noqa: S608
-        return int(count), list((await ctx.db.execute(text(statement), sql.params)).mappings())
-    first = f"SELECT {columns} FROM {table} WHERE {where} AND {exact} LIMIT {ctx.limit}"  # noqa: S608
-    ranked = (
-        f"WITH hits AS MATERIALIZED (SELECT * FROM {table} WHERE {where} LIMIT {CANDIDATES})"  # noqa: S608
-        f" SELECT {columns} FROM hits ORDER BY {order} LIMIT {ctx.limit}"
-    )
-    rows = list((await ctx.db.execute(text(first), sql.params)).mappings())
+        page = select(*columns).select_from(src).where(*where).order_by(*order).limit(ctx.limit)
+        return int(count), list((await ctx.db.execute(page)).mappings())
+    first = select(*columns).select_from(src).where(*where, exact).limit(ctx.limit)
+    found = (
+        select(literal_column("*")).select_from(src).where(*where).limit(CANDIDATES).cte("hits")
+    ).prefix_with("MATERIALIZED")
+    ranked = select(*columns).select_from(found).order_by(*order).limit(ctx.limit)
+    rows = list((await ctx.db.execute(first)).mappings())
     seen = {r[key] for r in rows}
-    rows += [r for r in (await ctx.db.execute(text(ranked), sql.params)).mappings() if r[key] not in seen]
+    rows += [r for r in (await ctx.db.execute(ranked)).mappings() if r[key] not in seen]
     return int(count), rows[: ctx.limit]
 
 
@@ -381,29 +432,29 @@ def _excluded(src: reg.Source, f: Filters) -> bool:
     return bool(f.completion and src.id != "record")
 
 
-def _rank(ctx: _Ctx, sql: _Sql, expr: str, code: str, tail: str) -> tuple[str, str]:
+def _rank(ctx: _Ctx, sql: _Sql, expr: str, code: str, tail: str) -> tuple[Cond, list[Cond]]:
     """(exact, order): the condition of a code that is one of the words (``I20``), and the order of the
     rest: a code that starts with a word, then the closest text (trigram similarity, else the shortest)."""
     words = list(ctx.query.words)
-    exact = f"{code} = ANY(CAST({sql.bind(words)} AS text[]))"
-    prefix = f"({code} LIKE ANY(CAST({sql.bind([_like(w)[1:] for w in words])} AS text[]))) DESC"
+    exact = _expr(code) == any_(sql.texts(words))
+    prefix = _expr(code).like(any_(sql.texts([_like(w)[1:] for w in words]))).desc()
     if ctx.trigram and ctx.query.full:
-        closest = f"similarity({expr}, {sql.bind(ctx.query.full)}) DESC"
+        closest = func.similarity(_expr(expr), sql.bind(ctx.query.full)).desc()
     else:
-        closest = f"length({expr})"
-    return exact, f"{prefix}, {closest}, {tail}"
+        closest = func.length(_expr(expr))
+    return exact, [prefix, closest, *_order(tail)]
 
 
 async def _docs(ctx: _Ctx, src: reg.Source) -> Group | None:
     if not ctx.query.words:
         return None
     sql = _Sql("d")
-    sql.where.append(f"source = {sql.bind(src.id)}")
+    sql.where.append(column("source") == sql.bind(src.id))
     sql.where.append(sql.words(reg.DOC_EXPR, ctx.query.words, ctx.trigram))
     if ctx.filters.department:
-        sql.where.append(f"department = {sql.bind(ctx.filters.department)}")
+        sql.where.append(column("department") == sql.bind(ctx.filters.department))
     exact, order = _rank(ctx, sql, reg.DOC_EXPR, "code", "title")
-    cols = "ref, code, title, detail, department, href"
+    cols = _cols("ref, code, title, detail, department, href")
     count, rows = await _run(ctx, "search_doc", sql, cols, order, exact, "ref")
     page_ok = reg.may_open(src.page, ctx.roles)
     results = [
@@ -426,9 +477,9 @@ async def _forms(ctx: _Ctx, src: reg.Source) -> Group | None:
     sql = _Sql("f")
     sql.where.append(sql.words(reg.FORM_EXPR, ctx.query.words, ctx.trigram))
     if ctx.filters.department:
-        sql.where.append(f"department = {sql.bind(ctx.filters.department)}")
+        sql.where.append(column("department") == sql.bind(ctx.filters.department))
     exact, order = _rank(ctx, sql, reg.FORM_EXPR, "lower(service_code)", "service_code")
-    cols = "service_code, service_name, service_id, department, form_code"
+    cols = _cols("service_code, service_name, service_id, department, form_code")
     count, rows = await _run(ctx, "department_form_routes", sql, cols, order, exact, "service_code")
     results = []
     for r in rows:
@@ -455,7 +506,7 @@ async def _prompts(ctx: _Ctx, src: reg.Source) -> Group | None:
     sql = _Sql("p")
     sql.where.append(sql.words(reg.PROMPT_EXPR, ctx.query.words, ctx.trigram))
     exact, order = _rank(ctx, sql, reg.PROMPT_EXPR, "lower(prompt_id)", "version DESC")
-    cols = "id, prompt_id, version, status, note"
+    cols = _cols("id, prompt_id, version, status, note")
     count, rows = await _run(ctx, "prompt_version", sql, cols, order, exact, "id")
     results = [
         _result(
@@ -472,7 +523,7 @@ async def _prompts(ctx: _Ctx, src: reg.Source) -> Group | None:
 
 def _severity(sql: _Sql, f: Filters) -> None:
     if f.severity:
-        sql.where.append("red" if f.severity == "red" else "NOT red")
+        sql.where.append(column("red") if f.severity == "red" else not_(column("red")))
 
 
 def _patient_gate(ctx: _Ctx, src: reg.Source, keys: bool) -> bool:
@@ -493,21 +544,22 @@ async def _records(ctx: _Ctx, src: reg.Source) -> Group | None:
     if q.words and not (q.ids or q.appointments):
         return None  # words with a day: a word never narrows the rows, so the rows are not searched
     sql = _Sql("r")
-    sql.where.append("NOT is_test")  # acceptance test patients are never mixed with real rows
-    keys = [k for k in (sql.ids(("id", "session_id"), q.ids),) if k]
-    keys += [f"appointment_id = {sql.bind(a)}" for a in q.appointments]
+    sql.where.append(not_(column("is_test")))  # acceptance test patients are never mixed with real rows
+    keys = [k for k in (sql.ids(("id", "session_id"), q.ids),) if k is not None]
+    keys += [column("appointment_id") == sql.bind(a) for a in q.appointments]
     if keys:
-        sql.where.append("(" + " OR ".join(keys) + ")")
+        sql.where.append(or_(*keys))
     _days(sql, "visit_date", False, q.days)
     _day_range(sql, "visit_date", False, f.date_from, f.date_to)
     if f.department:
-        sql.where.append(f"department_code = {sql.bind(f.department)}")
+        sql.where.append(column("department_code") == sql.bind(f.department))
     _severity(sql, f)
     if f.completion:
-        sql.where.append(f"completion = {sql.bind(f.completion)}")
+        sql.where.append(column("completion") == sql.bind(f.completion))
     ctx.ran_patient.append(src.id)
-    cols = "id, visit_date, department, department_code, red, completion, status"
-    count, rows = await _run(ctx, "previsit_record", sql, cols, "visit_date DESC, updated_at DESC, id")
+    cols = _cols("id, visit_date, department, department_code, red, completion, status")
+    order = _order("visit_date DESC, updated_at DESC, id")
+    count, rows = await _run(ctx, "previsit_record", sql, cols, order)
     results = []
     for r in rows:
         severity = "red" if r["red"] else "non_red"
@@ -537,17 +589,18 @@ async def _traces(ctx: _Ctx, src: reg.Source) -> Group | None:
         return None
     sql = _Sql("t")
     if q.ids:
-        sql.where.append(sql.ids(("id",), q.ids) or "false")
+        by_id = sql.ids(("id",), q.ids)
+        sql.where.append(false() if by_id is None else by_id)
     elif q.words or q.appointments:
         return None  # an appointment id names no trace: a trace has no link to the visit
     _days(sql, "started_on", False, q.days)
     _day_range(sql, "started_on", False, f.date_from, f.date_to)
     if f.department:
-        sql.where.append(f"department = {sql.bind(f.department)}")
+        sql.where.append(column("department") == sql.bind(f.department))
     _severity(sql, f)
     ctx.ran_patient.append(src.id)
-    cols = "id, started_on, department, red, closed, end_reason"
-    count, rows = await _run(ctx, "conversation_trace", sql, cols, "started_on DESC, id")
+    cols = _cols("id, started_on, department, red, closed, end_reason")
+    count, rows = await _run(ctx, "conversation_trace", sql, cols, _order("started_on DESC, id"))
     results = [
         _result(
             src.id,
@@ -569,14 +622,14 @@ async def _traces(ctx: _Ctx, src: reg.Source) -> Group | None:
 def _text_or_id(ctx: _Ctx, sql: _Sql, expr: str, id_columns: tuple[str, ...]) -> bool:
     """Words over the folded text, or one of the typed ids. False when nothing was typed to match."""
     q = ctx.query
-    alts = []
+    alts: list[Cond] = []
     if q.words:
-        alts.append("(" + sql.words(expr, q.words, ctx.trigram) + ")")
-    if q.ids and (by_id := sql.ids(id_columns, q.ids)):
+        alts.append(sql.words(expr, q.words, ctx.trigram))
+    if q.ids and (by_id := sql.ids(id_columns, q.ids)) is not None:
         alts.append(by_id)
     if not alts:
         return False
-    sql.where.append("(" + " OR ".join(alts) + ")")
+    sql.where.append(or_(*alts))
     return True
 
 
@@ -587,9 +640,9 @@ async def _line_reports(ctx: _Ctx, src: reg.Source) -> Group | None:
     _days(sql, "reported_on", False, ctx.query.days)
     _day_range(sql, "reported_on", False, ctx.filters.date_from, ctx.filters.date_to)
     if ctx.filters.department:
-        sql.where.append(f"department = {sql.bind(ctx.filters.department)}")
-    cols = "id, reported_on, category, department, item_id, handled_at"
-    count, rows = await _run(ctx, "line_report", sql, cols, "reported_on DESC, id")
+        sql.where.append(column("department") == sql.bind(ctx.filters.department))
+    cols = _cols("id, reported_on, category, department, item_id, handled_at")
+    count, rows = await _run(ctx, "line_report", sql, cols, _order("reported_on DESC, id"))
     results = [
         _result(
             src.id,
@@ -619,8 +672,8 @@ async def _media_jobs(ctx: _Ctx, src: reg.Source) -> Group | None:
         return None
     _days(sql, "created_at", True, ctx.query.days)
     _day_range(sql, "created_at", True, ctx.filters.date_from, ctx.filters.date_to)
-    cols = "id, kind, provider, status, failure_reason, item_count, done_count, created_at"
-    count, rows = await _run(ctx, "media_job", sql, cols, "created_at DESC, id")
+    cols = _cols("id, kind, provider, status, failure_reason, item_count, done_count, created_at")
+    count, rows = await _run(ctx, "media_job", sql, cols, _order("created_at DESC, id"))
     results = [
         _result(
             src.id,
@@ -684,7 +737,7 @@ async def _audits(ctx: _Ctx, src: reg.Source) -> Group | None:
     _days(sql, "at", True, ctx.query.days)
     _day_range(sql, "at", True, ctx.filters.date_from, ctx.filters.date_to)
     count, rows = await _run(
-        ctx, "audit_log", sql, "id, stream, action, target_type, target_id, at", "id DESC"
+        ctx, "audit_log", sql, _cols("id, stream, action, target_type, target_id, at"), _order("id DESC")
     )
     results = [
         _result(
@@ -706,13 +759,14 @@ async def _accounts(ctx: _Ctx, src: reg.Source) -> Group | None:
         return None
     sql = _Sql("u")
 
-    def by_role(word: str) -> str | None:
+    def by_role(word: str) -> Cond | None:
         roles = [r for r, labels in reg.ROLE_LABELS.items() if any(word in reg.fold(x) for x in labels)]
-        return f"roles ?| CAST({sql.bind(roles)} AS text[])" if roles else None
+        return column("roles").op("?|")(sql.texts(roles)) if roles else None
 
     sql.where.append(sql.words(reg.ACCOUNT_EXPR, ctx.query.words, ctx.trigram, by_role))
     exact, order = _rank(ctx, sql, reg.ACCOUNT_EXPR, "username", "username")
-    count, rows = await _run(ctx, "admin_users", sql, "id, username, roles, disabled_at", order, exact, "id")
+    cols = _cols("id, username, roles, disabled_at")
+    count, rows = await _run(ctx, "admin_users", sql, cols, order, exact, "id")
     results = [
         _result(
             src.id,
