@@ -154,6 +154,10 @@ export function useStt(sessionId: string, opts: { record?: boolean; onVoice?: ()
   }, [partial]);
 
   const reset = useCallback((text = "") => {
+    // #429: a socket still draining after `stop` belongs to words already used or thrown away; its late
+    // final must not come back as new words (into the field, or as the answer to the next question).
+    // The socket still closes on its own drain timer; only what it says is no longer heard.
+    for (const ws of draining.current) ws.onmessage = null;
     finals.current = text;
     heard.current = [];
     provisional.current = "";
