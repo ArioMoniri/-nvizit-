@@ -390,6 +390,60 @@
           ]
         }
       }
+    },
+    "notepad_turn": {
+      "file": "/stage/clips/notepad-turn-portrait.mp4",
+      "duration": 5.2,
+      "loop": null,
+      "paced": false,
+      "landscape": {
+        "file": "/stage/clips/notepad-turn-landscape.mp4",
+        "duration": 5.2
+      },
+      "last_page": [
+        0.1306,
+        0.2219,
+        0.7537,
+        0.6099
+      ],
+      "landscape_last_page": [
+        0.3005,
+        0.1231,
+        0.4089,
+        0.8769
+      ],
+      "background": "#f5f5f3"
+    },
+    "notepad_full": {
+      "file": "/stage/notepad-full-portrait.webp",
+      "duration": 0,
+      "loop": null,
+      "paced": false,
+      "still": true,
+      "size": [
+        2160,
+        3840
+      ],
+      "landscape": {
+        "file": "/stage/notepad-full-landscape.webp",
+        "size": [
+          3840,
+          2160
+        ]
+      },
+      "page": [
+        0.1403,
+        0.2,
+        0.7194,
+        0.6076
+      ],
+      "landscape_page": [
+        0.3438,
+        0.0949,
+        0.3128,
+        0.8171
+      ],
+      "background": "#f5f5f3"
     }
   }
 }
