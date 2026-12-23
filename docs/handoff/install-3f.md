@@ -1,4 +1,13 @@
-# Kit 3f and 3f.1: install note for the hospital pod (draft)
+# Kit 3f.1: install note for the hospital pod (draft)
+
+> **State (23 Dec, 22:30 UTC):** kit 3f was installed and then **rolled back to kit 3e at 22:22** (the owner's OK;
+> kit 3f's voice P0, #271). **Kit 3f.1 replaces kit 3f.** Install it only after the voice P0 fix has been verified on a
+> booth visit. Until then the pod stays on kit 3e. Don't reinstall kit 3f.
+>
+> **Run every installer with `bash`.** On the pod, `sh` is dash, and the installer inside the bundle stops there
+> with "Illegal option -o pipefail". Use `bash install.sh …` and `bash onvizit-<v>-linux-x86_64.run …`, or run
+> the installed copy directly (`/opt/onvizit/current/install.sh …`, whose first line asks for bash), never
+> `sh /opt/onvizit/current/install.sh`.
 
 **Kit 3f:** `onvizit-2026.12.23-g7b6d7f8e76-linux-x86_64.run` (version `2026.12.23-g7b6d7f8e76`, 105,242,163
 bytes, sha256 `b072f81f234a80ebca98909fc4d8641e20815e23050a13a9170597b2965b54dd`; CI artifact
@@ -14,10 +23,12 @@ from `claude/kit-3f` at 7b6d7f8e, CI run 51434260651, bundle run 51434264938) or
 such as no urine, no vision or no feeling, is never read as "no" on a red flag). Both have the same clip
 manifest, so this note is the same for both.
 
-| On the pod now | Install | Media step (section 1) |
+Choose the media step by what `onvizitctl media status` shows, not by the kit's name:
+
+| `media status` shows | Install | Media step (section 1) |
 |---|---|---|
-| kit 3c or 3e (pack `df07fc0a0a17`) | **kit 3f.1 if it is out**, else kit 3f | the delta below, before the upgrade |
-| kit 3f (pack `082bddd31a7c`) | kit 3f.1 | none: `onvizitctl media status` already shows `082bddd31a7c`, so skip section 1's `apply-delta` |
+| `df07fc0a0a17` (kit 3c or 3e, never on 3f) | kit 3f.1 | the delta below, before the upgrade |
+| `082bddd31a7c` (the pod as it is now: back on 3e after 3f, media kept by the rollback) | kit 3f.1 | none: skip section 1's `apply-delta` (applying it again would change nothing) |
 
 Rounds (section 6) run on whichever kit is installed. After 3f.1, rerun the red-flag personas with an
 absent function ("idrar yapamıyorum", "göremiyorum", "hissetmiyorum").
@@ -97,7 +108,7 @@ onvizitctl media status                                                        #
 Then upgrade, without `--media` (the kit's `install.sh` passes it only when the kit carries a full pack):
 
 ```sh
-sh install.sh --upgrade
+bash install.sh --upgrade
 ```
 
 When it carries deltas, the kit's `install.sh` applies them again after the switch. Each one already in
