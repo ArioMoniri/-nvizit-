@@ -32,7 +32,6 @@ from dataclasses import replace
 from typing import Any
 
 import pytest
-import r33_draft
 import yaml
 from conftest import REPO_PACKS
 from eventlog import Log
@@ -199,8 +198,8 @@ def test_changed_decision_tables_are_signed_in_revision_22(name: str, version: s
     if name == "uroloji" and data["signoff"]["revision"] == 25:  # signed again (test_signoff_r25)
         assert data["version"] > version and data["signoff"]["at"] == "2026-12-21", name
         return
-    if r33_draft.draft_file(DECISION / f"{name}.yaml"):  # pack revision 33 draft rows (test_signoff_r33)
-        assert data["version"] > version and data["status"] == "signed", name
+    if data["signoff"]["revision"] == 33:  # signed again (owner decision 160; test_signoff_r33)
+        assert data["signoff"]["at"] == "2026-12-23" and data["version"] > version, name
         return
     assert data["version"] == version and data["status"] == "signed"
     assert data["signoff"] == {
@@ -231,7 +230,7 @@ def test_changed_packs_carry_their_revision_22_version_and_translations(
     # Pack revision 23 changed common again (sign-off items H1 to H9; test_signoff_r23), pack revision 25
     # uroloji (decision 117; test_signoff_r25), and pack revision 29 all five (decision 130, the S2 staff
     # line; test_signoff_r29), pack revision 30 common and dahiliye (decision 131; test_signoff_r30).
-    # Pack revision 33 (draft, pending sign-off; test_signoff_r33) changed all five again.
+    # Pack revision 33 (decision 160; test_signoff_r33) changed all five again.
     later = {"common": "0.1.17", "dahiliye": "0.1.12", "kardiyoloji": "0.1.12", "ortopedi": "0.1.13"}
     later["uroloji"] = "0.1.13"
     assert yaml.safe_load(raw)["version"] == later.get(name, version)
@@ -723,9 +722,9 @@ def test_sc8_a_told_no_on_an_item_that_is_no_red_flag_is_put_as_a_check() -> Non
     "text", ["evet", "dogru", "he", "aynen", "evet yok", "evet ateşim yok", "doğru, ateşim yok"]
 )
 def test_sc8_a_bare_confirmation_confirms_the_told_no(text: str) -> None:
-    # Pack revision 33 (draft, on-site round 4): uroloji's fever is now read by a RED rule and opens red
-    # flags, so a told "no" there is its own question (test_signoff_r22_review); enfeksiyon_hastaliklari
-    # keeps the calm check.
+    # Pack revision 33 (on-site round 4, signed in decision 160): uroloji's fever is now read by a RED rule
+    # and opens red flags, so a told "no" there is its own question (test_signoff_r22_review);
+    # enfeksiyon_hastaliklari keeps the calm check.
     assert _reply("enfeksiyon_hastaliklari", "fever_present", text, told_value="no") == [("no", N)]
 
 

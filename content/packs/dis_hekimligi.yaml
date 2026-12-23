@@ -1,7 +1,7 @@
 # All wording and every numeric value require clinical sign-off before the pilot (see README.md).
 # Pack revision 29 (clinical owner approval of 2026-12-22, decision 130, sim review r29 S2; clinician role):
 # the YELLOW rule `y_red_flag_unknown` names the unanswered red flags to the staff ("Yanıtlanmadı: {yanitlar}").
-# Pack revision 33 (DRAFT, pending the owner's sign-off, decision 152, 2026-12-22): the told red flags get a
+# Pack revision 33 (signed, owner decision 160; decision 152, 2026-12-22): the told red flags get a
 # confirmation wording (`text_told_tr`, `text_told_proxy_tr`); no rule, threshold or signed question changed.
 dsl_version: 2
 kind: department
@@ -33,7 +33,7 @@ items:
     section: warning_signs
     label_tr: "Yüz veya boyunda şişlikle yutma ya da nefes güçlüğü"
     text_tr: "Yüzünüzde ya da boynunuzda şişlikle birlikte yutmakta veya nefes almakta zorluk var mı?"
-    # Pack revision 33 (owner decision 152, pending sign-off): the confirmation of a told "yes".
+    # Pack revision 33 (owner decision 152, signed in decision 160): the confirmation of a told "yes".
     text_told_tr: "Yüzünüzde ya da boynunuzda şişlikle birlikte yutmakta veya nefes almakta zorluk olduğunu söylediniz. Doğru anladım mı?"
     text_told_proxy_tr: "Hastanın yüzünde ya da boynunda şişlikle birlikte yutmakta veya nefes almakta zorluk olduğunu söylediniz. Doğru anladım mı?"
 precedence:

@@ -1,7 +1,8 @@
 # Translation (ru) of pediatri.yaml, drafted by an AI for pack revision 11 and signed off by Vivax Teknoloji on
 # 2026-12-12 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
-# Re-pinned to pack revision 33 (DRAFT, pending the owner's sign-off, 2026-12-22): new lines of this revision are
-# drafts awaiting sign-off; no other translated text changed.
+# Re-pinned to pack revision 33 (2026-12-22): the new lines of this revision are signed by the owner in the clinician
+# role on 2026-12-23 (decision 160) on the AI-draft basis of decision 144 (AI translation, to be reviewed by a native
+# speaker); no other translated text changed.
 translation_version: 1
 pack_id: pediatri
 language: ru

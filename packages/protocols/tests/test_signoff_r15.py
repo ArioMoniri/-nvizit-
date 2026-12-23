@@ -10,7 +10,6 @@ import re
 from typing import Any
 
 import pytest
-import r33_draft
 import yaml
 from conftest import REPO_PACKS
 from eventlog import Log
@@ -614,13 +613,15 @@ def test_item_26_atopy_before_surgery_in_dermatology(repo: PackRegistry) -> None
 def test_item_26_the_dermatology_table_keeps_the_old_likelihoods() -> None:
     path = REPO / "content" / "decision" / "dermatoloji.yaml"
     raw = yaml.safe_load(path.read_text(encoding="utf-8"))
-    # Pack revision 33 (draft, decision 155; test_signoff_r33): one alert row more, likelihoods unchanged.
-    assert r33_draft.bumped(raw["version"], "0.1.3") and raw["signoff"] == {
+    # Pack revision 33 (decision 155, signed in decision 160; test_signoff_r33): one alert row more,
+    # likelihoods unchanged; the table is signed again in revision 33.
+    assert raw["version"] == "0.1.4" and raw["signoff"] == {
         "role": "clinician",
         "recorded_by": "Vivax Teknoloji",
         "on_instruction_of": "clinical owner",
-        "at": "2026-12-14",
-        "revision": 15,
+        "at": "2026-12-23",
+        "revision": 33,
+        "decision": 160,
     }
     look = raw["likelihoods"]["skin_appearance"]
     red, raised = look["options"].index("kirmizi"), look["options"].index("kabarik")

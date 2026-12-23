@@ -485,8 +485,8 @@ def test_a_told_red_flag_is_asked_as_a_check_of_what_the_patient_said(engine) ->
         "value": "yes",
         "fact_id": "s0",
     }
-    # Pack revision 10 (F7): put as a check; pack revision 33 (draft, decision 152): with the item's own
-    # confirmation of the told "yes". The signed question is unchanged.
+    # Pack revision 10 (F7): put as a check; pack revision 33 (decision 152, signed in decision 160): with the
+    # item's own confirmation of the told "yes". The signed question is unchanged.
     assert state.question["confirm_tr"] == (
         "Yüzünüzün, kolunuzun ya da bacağınızın bir tarafında birden güçsüzlük veya uyuşma olduğunu "
         "söylediniz. Doğru anladım mı?"

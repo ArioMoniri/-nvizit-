@@ -12,7 +12,6 @@ import re
 from typing import Any
 
 import pytest
-import r33_draft
 import yaml
 from conftest import REPO_PACKS
 from test_r9_reader import term
@@ -154,8 +153,8 @@ def test_changed_packs_carry_their_revision_17_version(name: str, version: str) 
 def test_changed_decision_tables_are_signed_in_revision_17(name: str, version: str) -> None:
     raw = (DECISION / f"{name}.yaml").read_text(encoding="utf-8")
     data = yaml.safe_load(raw)
-    if r33_draft.draft_file(DECISION / f"{name}.yaml"):  # pack revision 33 draft rows (test_signoff_r33)
-        assert data["version"] > version and data["status"] == "signed", name
+    if data["signoff"]["revision"] == 33:  # signed again (owner decision 160; test_signoff_r33)
+        assert data["signoff"]["at"] == "2026-12-23" and data["version"] > version, name
         return
     if data["signoff"]["revision"] in (18, 19, 20, 21, 22, 23):  # signed again (test_signoff_r18 to r23)
         at = {18: "2026-12-16", 19: "2026-12-18"}.get(data["signoff"]["revision"], "2026-12-19")

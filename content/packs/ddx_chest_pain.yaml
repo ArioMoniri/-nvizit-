@@ -6,7 +6,7 @@
 # unknown-answer YELLOW).
 # Pack revision 29 (clinical owner approval of 2026-12-22, decision 130, sim review r29 S2; clinician role):
 # the YELLOW rule `y_cp_ddx_red_flag_unknown` names the unanswered red flags to the staff ("Yanıtlanmadı: {yanitlar}").
-# Pack revision 33 (pending the owner's sign-off, not signed, decision 152, 2026-12-22): the told red flags get a
+# Pack revision 33 (signed, owner decision 160; decision 152, 2026-12-22): the told red flags get a
 # confirmation wording (`text_told_tr`, `text_told_proxy_tr`); no rule, threshold or signed question changed.
 dsl_version: 2
 kind: common
@@ -28,7 +28,7 @@ items:
     section: complaint
     label_tr: "Göğüs ağrısı"
     text_tr: "Göğsünüzde ağrı, baskı ya da sıkışma oluyor mu? Şu anda olmasa bile."
-    # Pack revision 33 (owner decision 152, pending sign-off): the confirmation of a told "yes".
+    # Pack revision 33 (owner decision 152, signed in decision 160): the confirmation of a told "yes".
     text_told_tr: "Göğsünüzde ağrı, baskı ya da sıkışma olduğunu söylediniz, şu anda olmasa bile. Doğru anladım mı?"
     text_told_proxy_tr: "Hastanın göğsünde ağrı, baskı ya da sıkışma olduğunu söylediniz, şu anda olmasa bile. Doğru anladım mı?"
   - id: cp_onset_speed

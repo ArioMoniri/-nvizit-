@@ -14,12 +14,12 @@
 # 0.1.4 (2026-12-15, pack revision 17, sign-off item 16, sim review r19 M5): the headache's visual question
 # and the general vision question state each other (pending, checked at the end). No prior, likelihood,
 # alert or deny cue changed.
-# Table for pack revision 33 (draft, pending the owner's sign-off, owner decision 155, 2026-12-22): the red-flag audit's must-add
-# items (new wording, rules and told-flag cues; reused signed items), drafted and not yet signed.
+# Table for pack revision 33 (owner decision 155, 2026-12-22; signed by the owner in the clinician role, decision 160): the red-flag audit's must-add
+# items (new wording, rules and told-flag cues; reused signed items), signed as drafted on 2026-12-23.
 department: noroloji
 version: "0.1.5"
 status: signed
-signoff: {role: "clinician", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-15", revision: 17}
+signoff: {role: "clinician", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-23", revision: 33, decision: 160}
 sources:
   - "AHA/ASA 2021 Guideline for the Prevention of Stroke in Patients With Stroke and TIA"
   - "ESO 2021 Guideline on intravenous thrombolysis for acute ischaemic stroke"
@@ -70,7 +70,7 @@ alerts:
     items: [headache_present]
   - cues: ["cok kan kaybed", "kanama durmuyor", "durmayan kanama"]
     items: [severe_bleeding]
-  # Pack revision 33 (draft, pending sign-off; owner decision 155): the red-flag audit's must-add items.
+  # Pack revision 33 (signed, owner decision 160; owner decision 155): the red-flag audit's must-add items.
   - cues: ["cift gor", "iki tane gor", "birden gormez", "aniden goremiyor"]
     items: [sudden_vision_double]
   - cues: ["idrar kacir", "idrarimi tutam", "idrar yapam", "diskimi tutam", "tuvaletimi tutam", "eyer"]

@@ -40,7 +40,7 @@ def test_sc8_without_the_check_shown_a_yes_word_is_a_yes(text: str) -> None:
     "text", ["evet", "he", "evet evet", "aynen öyle", "evet ateşim yok", "doğru, ateş yok"]
 )
 def test_sc8_with_the_check_shown_a_confirmation_is_the_no_checked(text: str) -> None:
-    # Pack revision 33 (draft): uroloji's fever now guards red flags (r_uro_fever_colic); see below.
+    # Pack revision 33 (decision 160): uroloji's fever now guards red flags (r_uro_fever_colic); see below.
     assert _reply("enfeksiyon_hastaliklari", "fever_present", text, told_value="no") == [("no", N)], text
 
 
@@ -51,9 +51,9 @@ def test_sc8_an_item_that_guards_a_red_flag_is_asked_as_its_own_question() -> No
     pack = ENGINE.registry.pack("dahiliye")
     told = {"value": "no", "label_tr": "Ateş", "value_tr": "Hayır"}
     assert ENGINE._confirm_text(pack.items["fever_present"], told, "tr", pack) is None
-    # Pack revision 33 (draft, on-site round 4): uroloji's fever is read by r_uro_fever_colic now, so it
-    # guards its red flags too; enfeksiyon_hastaliklari's fever is read by no RED rule and keeps the calm
-    # check.
+    # Pack revision 33 (on-site round 4, signed in decision 160): uroloji's fever is read by r_uro_fever_colic
+    # now, so it guards its red flags too; enfeksiyon_hastaliklari's fever is read by no RED rule and keeps
+    # the calm check.
     uro = ENGINE.registry.pack("uroloji")
     assert ENGINE._confirm_text(uro.items["fever_present"], told, "tr", uro) is None
     inf = ENGINE.registry.pack("enfeksiyon_hastaliklari")

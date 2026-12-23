@@ -35,7 +35,7 @@ items:
     section: warning_signs
     label_tr: "Gebelikte vajinal kanama"
     text_tr: "Şu anda vajinanızdan kanama var mı?"
-    # Pack revision 33 (owner decision 152, pending sign-off): the confirmation of a told "yes".
+    # Pack revision 33 (owner decision 152, signed in decision 160): the confirmation of a told "yes".
     text_told_tr: "Şu anda vajinanızdan kanama olduğunu söylediniz. Doğru anladım mı?"
     text_told_proxy_tr: "Hastanın şu anda vajinasından kanaması olduğunu söylediniz. Doğru anladım mı?"
   - id: preg_severe_abdominal_pain
@@ -54,7 +54,7 @@ items:
     section: warning_signs
     label_tr: "Bebek hareketlerinde azalma"
     text_tr: "Bebeğinizin hareketleri her zamankinden belirgin şekilde azaldı mı?"
-    # Pack revision 33 (owner decision 152, pending sign-off): the confirmation of a told "yes".
+    # Pack revision 33 (owner decision 152, signed in decision 160): the confirmation of a told "yes".
     text_told_tr: "Bebeğinizin hareketlerinin her zamankinden belirgin şekilde azaldığını söylediniz. Doğru anladım mı?"
     text_told_proxy_tr: "Hastanın bebeğinin hareketlerinin her zamankinden belirgin şekilde azaldığını söylediniz. Doğru anladım mı?"
     help_tr: "Bebeğinizin hareketlerini henüz hissetmiyorsanız Bilmiyorum diyebilirsiniz."
@@ -66,10 +66,10 @@ items:
     section: warning_signs
     label_tr: "Gebelikte su gelmesi"
     text_tr: "Vajinanızdan su gibi bir sıvı geliyor mu?"
-    # Pack revision 33 (owner decision 152, pending sign-off): the confirmation of a told "yes".
+    # Pack revision 33 (owner decision 152, signed in decision 160): the confirmation of a told "yes".
     text_told_tr: "Vajinanızdan su gibi bir sıvı geldiğini söylediniz. Doğru anladım mı?"
     text_told_proxy_tr: "Hastanın vajinasından su gibi bir sıvı geldiğini söylediniz. Doğru anladım mı?"
-  # Pack revision 33 (DRAFT, pending the owner's sign-off; owner decision 155, red-flag audit must-add).
+  # Pack revision 33 (signed, owner decision 160; owner decision 155, red-flag audit must-add).
   - id: shoulder_tip_pain
     kind: yes_no
     tier: T1
@@ -78,7 +78,7 @@ items:
     label_tr: "Karın ağrısıyla omuz ucunda ağrı"
     text_tr: "Karın ağrınızla birlikte omzunuzun ucunda da ağrı var mı?"
     text_proxy_tr: "Hastanın karın ağrısıyla birlikte omzunun ucunda da ağrı var mı?"
-    # Pack revision 33 (owner decision 152, pending sign-off): the confirmation of a told "yes".
+    # Pack revision 33 (owner decision 152, signed in decision 160): the confirmation of a told "yes".
     text_told_tr: "Karın ağrınızla birlikte omzunuzun ucunda da ağrı olduğunu söylediniz. Doğru anladım mı?"
     text_told_proxy_tr: "Hastanın karın ağrısıyla birlikte omzunun ucunda da ağrı olduğunu söylediniz. Doğru anladım mı?"
 triggers:
@@ -125,7 +125,7 @@ red_rules:
   - id: r_preg_fluid_leak
     when: {item: preg_fluid_leak, eq: "yes"}
     script_id: s_red_kadin_dogum
-  # Pack revision 33 (DRAFT, pending the owner's sign-off; owner decision 155, red-flag audit must-add).
+  # Pack revision 33 (signed, owner decision 160; owner decision 155, red-flag audit must-add).
   - id: r_ectopic_signs
     when: {all: [{item: abd_period_late, eq: "yes"}, {any: [{item: shoulder_tip_pain, eq: "yes"}, {item: abd_faint, eq: "yes"}, {item: abd_vaginal_bleeding, eq: "yes"}]}]}
     script_id: s_red_kadin_dogum
@@ -152,7 +152,7 @@ red_scripts:
 # is required here (optional in common), asked when the menstrual module opens (a woman not pregnant).
 tier_overrides:
   - {item: periods_stopped, tier: T1}
-  # Pack revision 33 (owner decision 151, DRAFT pending sign-off): the family history (soygeçmiş) is asked
+  # Pack revision 33 (owner decision 151, signed in decision 160): the family history (soygeçmiş) is asked
   # here, in its signed wording and order (common `doctor_completes` elsewhere).
   - {item: family_history, tier: T1, doctor_completes: false}
   - {item: family_history_detail, tier: T1, doctor_completes: false}

@@ -254,8 +254,8 @@ def test_f7_a_told_yes_is_put_as_a_check_and_yes_answers_it(engine: SessionEngin
     log = start("noroloji", {"sudden_one_side_weakness": "yes"})
     q = engine.replay(log.events).question
     assert q is not None and q["item_id"] == "sudden_one_side_weakness"
-    # Pack revision 33 (draft, decision 152; test_signoff_r33): a told red flag with its own confirmation is
-    # put with that; the generic template stays for the others (below, the told choice).
+    # Pack revision 33 (decision 152, signed in decision 160; test_signoff_r33): a told red flag with its own
+    # confirmation is put with that; the generic template stays for the others (below, the told choice).
     assert q["confirm_tr"] == engine.registry.pack("noroloji").items["sudden_one_side_weakness"].text_told_tr
     # The signed question and its options stay (P11); the answer path is the usual one.
     assert q["text_tr"] == engine.registry.pack("noroloji").items["sudden_one_side_weakness"].text_tr
@@ -294,7 +294,7 @@ def test_f7_the_check_is_in_the_session_language(engine: SessionEngine) -> None:
     log = start("noroloji", {"sudden_one_side_weakness": "yes"}, language="en")
     q = engine.replay(log.events).question
     assert q is not None and q["confirm_tr"] is not None
-    # Pack revision 33 (draft, decision 152): the item's own English confirmation.
+    # Pack revision 33 (decision 152, signed in decision 160): the item's own English confirmation.
     assert q["confirm_tr"].startswith("You said ") and q["confirm_tr"].endswith(" Is that right?")
 
 
@@ -335,7 +335,7 @@ def test_f12_why_texts(repo: PackRegistry) -> None:
 # --------------------------------------------------------------------------- F19 staff prompt
 
 NEURO_NOTE = "Belirtilerin başlama saati / son normal görülme: hastaya sorun"
-#: Pack revision 33 (draft, pending sign-off; test_signoff_r33): the new RED rules' own staff notes.
+#: Pack revision 33 (decision 160; test_signoff_r33): the new RED rules' own staff notes.
 R33_NOTES = {
     "r_retinal_detachment_signs",
     "r_fall_hip_cannot_bear",
@@ -350,7 +350,8 @@ def test_f19_sudden_neuro_reds_carry_the_staff_prompt(repo: PackRegistry) -> Non
         "beyin_cerrahisi": {"r_sudden_one_side_weakness"},
     }
     for d in repo.departments():
-        # Pack revision 33 (draft, on-site sim item 2): the retinal rule's own staff note (test_signoff_r33).
+        # Pack revision 33 (on-site sim item 2, signed in decision 160): the retinal rule's own staff note
+        # (test_signoff_r33).
         notes = {r.id for r in repo.pack(d.code).red_rules if r.staff_note_tr} - R33_NOTES
         assert notes == want.get(d.code, set()), d.code
         for r in repo.pack(d.code).red_rules:

@@ -3,7 +3,7 @@
 # opening, one-sided swelling and antibiotic history questions (item 17, record only).
 # Pack revision 29 (clinical owner approval of 2026-12-22, decision 130, sim review r29 S2; clinician role):
 # the YELLOW rule `y_red_flag_unknown` names the unanswered red flags to the staff ("Yanıtlanmadı: {yanitlar}").
-# Pack revision 33 (DRAFT, pending the owner's sign-off, decision 152, 2026-12-22): the told red flags get a
+# Pack revision 33 (signed, owner decision 160; decision 152, 2026-12-22): the told red flags get a
 # confirmation wording (`text_told_tr`, `text_told_proxy_tr`); no rule, threshold or signed question changed.
 dsl_version: 2
 kind: department
@@ -35,7 +35,7 @@ items:
     section: warning_signs
     label_tr: "Nefes almada zorluk veya hırıltılı ses"
     text_tr: "Nefes almakta zorlanıyor musunuz, ya da nefes alırken ıslık gibi bir ses çıkıyor mu?"
-    # Pack revision 33 (owner decision 152, pending sign-off): the confirmation of a told "yes".
+    # Pack revision 33 (owner decision 152, signed in decision 160): the confirmation of a told "yes".
     text_told_tr: "Nefes almakta zorlandığınızı ya da nefes alırken ıslık gibi bir ses çıktığını söylediniz. Doğru anladım mı?"
     text_told_proxy_tr: "Hastanın nefes almakta zorlandığını ya da nefes alırken ıslık gibi bir ses çıktığını söylediniz. Doğru anladım mı?"
   - id: cannot_swallow_saliva
@@ -45,7 +45,7 @@ items:
     section: warning_signs
     label_tr: "Tükürüğünü yutamama"
     text_tr: "Tükürüğünüzü yutmakta zorlanıyor ya da ağzınızdan akıtıyor musunuz?"
-    # Pack revision 33 (owner decision 152, pending sign-off): the confirmation of a told "yes".
+    # Pack revision 33 (owner decision 152, signed in decision 160): the confirmation of a told "yes".
     text_told_tr: "Tükürüğünüzü yutmakta zorlandığınızı ya da ağzınızdan akıttığınızı söylediniz. Doğru anladım mı?"
     text_told_proxy_tr: "Hastanın tükürüğünü yutmakta zorlandığını ya da ağzından akıttığını söylediniz. Doğru anladım mı?"
   # Pack revision 16 (sign-off item 17, sim review r18 M8): history; record only, no rule reads these.
@@ -77,7 +77,7 @@ items:
       - {code: "no", text_tr: "Hayır, kullanmadım"}
       - {code: better, text_tr: "Kullandım, iyileşiyorum"}
       - {code: not_better, text_tr: "Kullandım ama geçmedi"}
-  # Pack revision 33 (DRAFT, pending the owner's sign-off; owner decision 155, red-flag audit must-add).
+  # Pack revision 33 (signed, owner decision 160; owner decision 155, red-flag audit must-add).
   - id: sudden_hearing_loss
     kind: yes_no
     tier: T0
@@ -86,7 +86,7 @@ items:
     label_tr: "Ani işitme kaybı"
     text_tr: "Son otuz gün içinde bir ya da iki kulağınızda aniden işitme kaybı oldu mu?"
     text_proxy_tr: "Son otuz gün içinde hastanın bir ya da iki kulağında aniden işitme kaybı oldu mu?"
-    # Pack revision 33 (owner decision 152, pending sign-off): the confirmation of a told "yes".
+    # Pack revision 33 (owner decision 152, signed in decision 160): the confirmation of a told "yes".
     text_told_tr: "Son otuz gün içinde bir ya da iki kulağınızda aniden işitme kaybı olduğunu söylediniz. Doğru anladım mı?"
     text_told_proxy_tr: "Son otuz gün içinde hastanın bir ya da iki kulağında aniden işitme kaybı olduğunu söylediniz. Doğru anladım mı?"
 precedence:
@@ -94,7 +94,7 @@ precedence:
   # flags (and the T0 questions that open them) while the story told no bleeding; still always asked (P6).
   - {before: breathing_difficulty_noisy, after: severe_bleeding, unless_told: [severe_bleeding]}
   - {before: cannot_swallow_saliva, after: severe_bleeding, unless_told: [severe_bleeding]}
-  # Pack revision 33 (DRAFT, pending the owner's sign-off; owner decision 155, red-flag audit must-add).
+  # Pack revision 33 (signed, owner decision 160; owner decision 155, red-flag audit must-add).
   - {before: sudden_hearing_loss, after: severe_bleeding, unless_told: [severe_bleeding]}
 red_rules:
   - id: r_breathing_difficulty_noisy
@@ -103,7 +103,7 @@ red_rules:
   - id: r_cannot_swallow_saliva
     when: {item: cannot_swallow_saliva, eq: "yes"}
     script_id: s_red_kulak_burun_bogaz
-  # Pack revision 33 (DRAFT, pending the owner's sign-off; owner decision 155, red-flag audit must-add).
+  # Pack revision 33 (signed, owner decision 160; owner decision 155, red-flag audit must-add).
   - id: r_sudden_hearing_loss
     when: {item: sudden_hearing_loss, eq: "yes"}
     script_id: s_red_kulak_burun_bogaz
@@ -116,7 +116,7 @@ yellow_rules:
       any:
         - {item: breathing_difficulty_noisy, eq: "unknown"}
         - {item: cannot_swallow_saliva, eq: "unknown"}
-        # Pack revision 33 (DRAFT, owner decision 155).
+        # Pack revision 33 (signed, owner decision 160; owner decision 155).
         - {item: sudden_hearing_loss, eq: "unknown"}
 # Pack revision 13 (sim review r12 M10; owner decision 2026-12-13): the staff alert is sent by the booth
 # itself, so the RED script says the staff have been told (no longer asks the patient to tell them).

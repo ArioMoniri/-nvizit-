@@ -1,6 +1,5 @@
-"""Pack revision 33 (DRAFT, pending the owner's sign-off; on-site sim item 6): the gentle path when a patient
-says
-they do not want to talk ("Konuşmak istemiyorum").
+"""Pack revision 33 (on-site sim item 6; signed by the owner in the clinician role, decision 160): the gentle
+path when a patient says they do not want to talk ("Konuşmak istemiyorum").
 
 Where the department allows it (:data:`DEPARTMENTS`, psikiyatri), a story that only declines to talk ends the
 story; the booth says a short acknowledging line (``declined_ack``), asks only the safety questions (the red
@@ -9,10 +8,9 @@ flags of the department that are open, self-harm risk among them: :func:`safety_
 
 Mechanism: the API appends ``finish_early_requested`` with reason :data:`REASON`; the engine then sets
 ``FrontierInput.safety_only``, and the frontier keeps only red-flag items. Ordering and cutting only: every
-red flag
-that is open is still asked (P6, P8 for red flags), and triage reads the answers as always (P2). Nothing here
-is
-switched on until the owner signs it (``booth_service.R33_DECLINED_PATH``).
+red flag that is open is still asked (P6, P8 for red flags), and triage reads the answers as always (P2). The
+booth switch is ``booth_service.R33_DECLINED_PATH`` (on since decision 160). The two booth lines
+(:data:`LINES`) are not in content/phrases yet, so the path runs without them.
 """
 
 from __future__ import annotations
@@ -23,7 +21,7 @@ from collections.abc import Iterable
 
 __all__ = [
     "DEPARTMENTS",
-    "DRAFT_LINES",
+    "LINES",
     "PHRASE_ACK",
     "PHRASE_CLOSE",
     "REASON",
@@ -34,17 +32,16 @@ __all__ = [
 
 #: The ``finish_early_requested`` reason of the gentle path.
 REASON = "declined_to_talk"
-#: Departments where a refusal takes the gentle path (draft: psikiyatri only).
+#: Departments where a refusal takes the gentle path (psikiyatri only).
 DEPARTMENTS = frozenset({"psikiyatri"})
-#: Staff only, Turkish, never shown or spoken to the patient, never triage. DRAFT, pending sign-off.
+#: Staff only, Turkish, never shown or spoken to the patient, never triage. Signed (decision 160).
 STAFF_LINE_TR = "Hasta konuşmak istemediğini belirtti; yalnızca güvenlik soruları soruldu."
-#: Booth phrase ids. The lines are drafts (:data:`DRAFT_LINES`); they go into content/phrases with their
-#: translations (and the phrase sign-off) only once the owner signs them.
+#: Booth phrase ids of :data:`LINES`, for when they go into content/phrases with their translations and clips.
 PHRASE_ACK = "declined_ack"
 PHRASE_CLOSE = "declined_close"
-#: DRAFT lines, pending the owner's sign-off: "siz" form, Arabic formal plural, Russian "Вы". Never spoken
-#: until signed.
-DRAFT_LINES: dict[str, dict[str, str]] = {
+#: The two booth lines, signed with the path (decision 160; en/ar/ru on the AI-draft basis of decision 144):
+#: "siz" form, Arabic formal plural, Russian "Вы".
+LINES: dict[str, dict[str, str]] = {
     PHRASE_ACK: {
         "tr": "Anlıyorum, konuşmak istemiyorsanız sorun değil. Güvenliğiniz için yalnızca birkaç "
         "kısa soru soracağım.",

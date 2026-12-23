@@ -2729,7 +2729,7 @@ class BoothService:
             and department_code(loaded.state) in declined.DEPARTMENTS
             and declined.declines_to_talk(text)
         ):
-            # Pack revision 33 (DRAFT, pending sign-off; on-site sim item 6): "Konuşmak istemiyorum" in
+            # Pack revision 33 (signed, owner decision 160; on-site sim item 6): "Konuşmak istemiyorum" in
             # psikiyatri ends the story; only the open red flags are asked (``declined.py``), and the staff
             # are told.
             await self.append(db, loaded, "finish_early_requested", {"reason": declined.REASON})
@@ -8131,10 +8131,10 @@ _INJURY_ITEM = "recent_injury"
 #: in revision 29 (decision 130, docs/review/signoff-r29.md item S1; content/packs/SIGNOFF.md). Escalation
 #: only.
 R29_TOLD_INJURY_KEPT = True
-#: Pack revision 33 (DRAFT, pending the owner's sign-off; on-site sim item 6, ``onvizit_protocols.declined``):
-#: a psikiyatri patient who only says they do not want to talk gets the safety questions only. Off until
-#: signed.
-R33_DECLINED_PATH = False
+#: Pack revision 33 (on-site sim item 6, ``onvizit_protocols.declined``): a psikiyatri patient who only says
+#: they do not want to talk gets the safety questions only. Signed by the owner in the clinician role on
+#: 2026-12-23 (decision 160; docs/review/signoff-r33.md, content/packs/SIGNOFF.md revision 33).
+R33_DECLINED_PATH = True
 
 
 #: Sim review r13 m4: the items the code derivations newly fill (``told_derivations``); a table that waives

@@ -31,7 +31,7 @@ items:
     section: warning_signs
     label_tr: "Kol veya bacakta ani ağrıyla soğukluk"
     text_tr: "Kolunuzda ya da bacağınızda aniden başlayan ağrıyla birlikte soğukluk, solukluk veya uyuşma var mı?"
-    # Pack revision 33 (owner decision 152, pending sign-off): the confirmation of a told "yes".
+    # Pack revision 33 (owner decision 152, signed in decision 160): the confirmation of a told "yes".
     text_told_tr: "Kolunuzda ya da bacağınızda aniden başlayan ağrıyla birlikte soğukluk, solukluk veya uyuşma olduğunu söylediniz. Doğru anladım mı?"
     text_told_proxy_tr: "Hastanın kolunda ya da bacağında aniden başlayan ağrıyla birlikte soğukluk, solukluk veya uyuşma olduğunu söylediniz. Doğru anladım mı?"
   - id: tearing_chest_back_pain
@@ -41,10 +41,10 @@ items:
     section: warning_signs
     label_tr: "Göğüste veya sırtta ani yırtılır gibi ağrı"
     text_tr: "Göğsünüzde ya da sırtınızda aniden başlayan, yırtılır gibi çok şiddetli bir ağrı var mı?"
-    # Pack revision 33 (owner decision 152, pending sign-off): the confirmation of a told "yes".
+    # Pack revision 33 (owner decision 152, signed in decision 160): the confirmation of a told "yes".
     text_told_tr: "Göğsünüzde ya da sırtınızda aniden başlayan, yırtılır gibi çok şiddetli bir ağrı olduğunu söylediniz. Doğru anladım mı?"
     text_told_proxy_tr: "Hastanın göğsünde ya da sırtında aniden başlayan, yırtılır gibi çok şiddetli bir ağrı olduğunu söylediniz. Doğru anladım mı?"
-  # Pack revision 33 (DRAFT, pending the owner's sign-off; owner decision 155, red-flag audit must-add).
+  # Pack revision 33 (signed, owner decision 160; owner decision 155, red-flag audit must-add).
   - id: aaa_pain
     kind: yes_no
     tier: T0
@@ -53,7 +53,7 @@ items:
     label_tr: "Karında ya da belde ani çok şiddetli ağrı"
     text_tr: "Karnınızda ya da belinizde aniden başlayan çok şiddetli bir ağrı var mı?"
     text_proxy_tr: "Hastanın karnında ya da belinde aniden başlayan çok şiddetli bir ağrı var mı?"
-    # Pack revision 33 (owner decision 152, pending sign-off): the confirmation of a told "yes".
+    # Pack revision 33 (owner decision 152, signed in decision 160): the confirmation of a told "yes".
     text_told_tr: "Karnınızda ya da belinizde aniden başlayan çok şiddetli bir ağrı olduğunu söylediniz. Doğru anladım mı?"
     text_told_proxy_tr: "Hastanın karnında ya da belinde aniden başlayan çok şiddetli bir ağrı olduğunu söylediniz. Doğru anladım mı?"
 precedence:
@@ -61,7 +61,7 @@ precedence:
   # flags (and the T0 questions that open them) while the story told no bleeding; still always asked (P6).
   - {before: cold_painful_limb, after: severe_bleeding, unless_told: [severe_bleeding]}
   - {before: tearing_chest_back_pain, after: severe_bleeding, unless_told: [severe_bleeding]}
-  # Pack revision 33 (DRAFT, pending the owner's sign-off; owner decision 155, red-flag audit must-add).
+  # Pack revision 33 (signed, owner decision 160; owner decision 155, red-flag audit must-add).
   - {before: aaa_pain, after: severe_bleeding, unless_told: [severe_bleeding]}
 red_rules:
   - id: r_cold_painful_limb
@@ -70,7 +70,7 @@ red_rules:
   - id: r_tearing_chest_back_pain
     when: {item: tearing_chest_back_pain, eq: "yes"}
     script_id: s_red_kalp_damar_cerrahisi
-  # Pack revision 33 (DRAFT, pending the owner's sign-off; owner decision 155, red-flag audit must-add).
+  # Pack revision 33 (signed, owner decision 160; owner decision 155, red-flag audit must-add).
   - id: r_aaa_pain
     when: {item: aaa_pain, eq: "yes"}
     script_id: s_red_kalp_damar_cerrahisi
@@ -83,7 +83,7 @@ yellow_rules:
       any:
         - {item: cold_painful_limb, eq: "unknown"}
         - {item: tearing_chest_back_pain, eq: "unknown"}
-        # Pack revision 33 (DRAFT, owner decision 155).
+        # Pack revision 33 (signed, owner decision 160; owner decision 155).
         - {item: aaa_pain, eq: "unknown"}
 # Pack revision 13 (sim review r12 M10; owner decision 2026-12-13): the staff alert is sent by the booth
 # itself, so the RED script says the staff have been told (no longer asks the patient to tell them).
@@ -95,7 +95,7 @@ red_scripts:
 # Smoking stays asked here (vascular risk).
 tier_overrides:
   - {item: smoking, tier: T1, doctor_completes: false}
-  # Pack revision 33 (owner decision 151, DRAFT pending sign-off): the family history (soygeçmiş) is asked
+  # Pack revision 33 (owner decision 151, signed in decision 160): the family history (soygeçmiş) is asked
   # here, in its signed wording and order (common `doctor_completes` elsewhere).
   - {item: family_history, tier: T1, doctor_completes: false}
   - {item: family_history_detail, tier: T1, doctor_completes: false}

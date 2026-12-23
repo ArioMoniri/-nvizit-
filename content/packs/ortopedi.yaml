@@ -19,7 +19,7 @@
 # value in a RED session and also takes a confirmed head strike as the injury (SC6).
 # Pack revision 29 (clinical owner approval of 2026-12-22, decision 130, sim review r29 S2; clinician role):
 # the YELLOW rule `y_red_flag_unknown` names the unanswered red flags to the staff ("Yanıtlanmadı: {yanitlar}").
-# Pack revision 33 (DRAFT, pending the owner's sign-off, decision 152, 2026-12-22): the told red flags get a
+# Pack revision 33 (signed, owner decision 160; decision 152, 2026-12-22): the told red flags get a
 # confirmation wording (`text_told_tr`, `text_told_proxy_tr`); no rule, threshold or signed question changed.
 dsl_version: 2
 kind: department
@@ -126,7 +126,7 @@ items:
     section: warning_signs
     label_tr: "Yaralı uzuvda soğukluk veya his kaybı"
     text_tr: "Yaralanan kolunuzda ya da bacağınızda soğukluk, solukluk veya his kaybı var mı?"
-    # Pack revision 33 (owner decision 152, pending sign-off): the confirmation of a told "yes".
+    # Pack revision 33 (owner decision 152, signed in decision 160): the confirmation of a told "yes".
     text_told_tr: "Yaralanan kolunuzda ya da bacağınızda soğukluk, solukluk veya his kaybı olduğunu söylediniz. Doğru anladım mı?"
     text_told_proxy_tr: "Hastanın yaralanan kolunda ya da bacağında soğukluk, solukluk veya his kaybı olduğunu söylediniz. Doğru anladım mı?"
   - id: cannot_bear_weight
@@ -182,7 +182,7 @@ items:
     # Pack revision 19 (sign-off item 7): the wording for a relative who types; pack revision 20 (sign-off
     # item 7): shown in a relative's session.
     text_proxy_tr: "Hasta başını vurduğunda kısa bir süre de olsa bayıldı mı?"
-    # Pack revision 33 (owner decision 152, pending sign-off): the confirmation of a told "yes".
+    # Pack revision 33 (owner decision 152, signed in decision 160): the confirmation of a told "yes".
     text_told_tr: "Başınızı vurduğunuzda kısa bir süre de olsa bayıldığınızı söylediniz. Doğru anladım mı?"
   - id: head_injury_drowsy
     kind: yes_no
@@ -195,7 +195,7 @@ items:
     # Pack revision 19 (sign-off item 7): the wording for a relative who types; pack revision 20 (sign-off
     # item 7): shown in a relative's session.
     text_proxy_tr: "Hastada başını vurduktan sonra aşırı uyku hâli ya da kafa karışıklığı oldu mu?"
-    # Pack revision 33 (owner decision 152, pending sign-off): the confirmation of a told "yes".
+    # Pack revision 33 (owner decision 152, signed in decision 160): the confirmation of a told "yes".
     text_told_tr: "Başınızı vurduktan sonra aşırı uyku hâli ya da kafa karışıklığı olduğunu söylediniz. Doğru anladım mı?"
   - id: head_injury_vomiting
     kind: yes_no
@@ -208,7 +208,7 @@ items:
     # Pack revision 19 (sign-off item 7): the wording for a relative who types; pack revision 20 (sign-off
     # item 7): shown in a relative's session.
     text_proxy_tr: "Hasta başını vurduktan sonra kustu mu?"
-    # Pack revision 33 (owner decision 152, pending sign-off): the confirmation of a told "yes".
+    # Pack revision 33 (owner decision 152, signed in decision 160): the confirmation of a told "yes".
     text_told_tr: "Başınızı vurduktan sonra kustuğunuzu söylediniz. Doğru anladım mı?"
   - id: head_injury_headache
     kind: yes_no
@@ -241,7 +241,7 @@ items:
     section: warning_signs
     label_tr: "Bel ağrısıyla idrar veya dışkı tutmada yeni sorun"
     text_tr: "Bel ağrınızla birlikte idrarınızı ya da dışkınızı tutmakta yeni bir sorun başladı mı?"
-    # Pack revision 33 (owner decision 152, pending sign-off): the confirmation of a told "yes".
+    # Pack revision 33 (owner decision 152, signed in decision 160): the confirmation of a told "yes".
     text_told_tr: "Bel ağrınızla birlikte idrarınızı ya da dışkınızı tutmakta yeni bir sorun başladığını söylediniz. Doğru anladım mı?"
     text_told_proxy_tr: "Hastanın bel ağrısıyla birlikte idrarını ya da dışkısını tutmakta yeni bir sorun başladığını söylediniz. Doğru anladım mı?"
     # Pack revision 15 (sign-off item 15): the plain wording on a not-understood reply.
@@ -255,7 +255,7 @@ items:
     section: warning_signs
     label_tr: "Apış arasında uyuşma"
     text_tr: "Apış aranızda ya da oturduğunuz bölgede yeni başlayan bir uyuşma var mı?"
-    # Pack revision 33 (owner decision 152, pending sign-off): the confirmation of a told "yes".
+    # Pack revision 33 (owner decision 152, signed in decision 160): the confirmation of a told "yes".
     text_told_tr: "Apış aranızda ya da oturduğunuz bölgede yeni başlayan bir uyuşma olduğunu söylediniz. Doğru anladım mı?"
   # Revision 9 (round-4 A8): the combined weakness-or-numbness item is split; y_leg_weakness reads both.
   - id: leg_weakness
@@ -281,7 +281,7 @@ items:
     section: warning_signs
     label_tr: "Artan bacak güçsüzlüğü"
     text_tr: "Bacağınızdaki güçsüzlük gittikçe artıyor mu?"
-    # Pack revision 33 (owner decision 152, pending sign-off): the confirmation of a told "yes".
+    # Pack revision 33 (owner decision 152, signed in decision 160): the confirmation of a told "yes".
     text_told_tr: "Bacağınızdaki güçsüzlüğün gittikçe arttığını söylediniz. Doğru anladım mı?"
   # Revision 9 (round-4 A9-A11): specific-cause screens for back pain, each YELLOW.
   - id: fever
@@ -376,7 +376,7 @@ items:
       - {code: sitting_driving, text_tr: "Oturmak ya da araç kullanmak"}
       - {code: other, text_tr: "Diğer"}
       - {code: none, text_tr: "Hiçbiri"}
-  # Pack revision 33 (DRAFT, pending the owner's sign-off; owner decision 155, red-flag audit must-add).
+  # Pack revision 33 (signed, owner decision 160; owner decision 155, red-flag audit must-add).
   - id: rising_pain_after_injury
     kind: yes_no
     tier: T0
@@ -386,10 +386,10 @@ items:
     label_tr: "Yaralanmadan sonra giderek artan çok şiddetli ağrı"
     text_tr: "Yaralanan kolunuzda ya da bacağınızda, ağrı kesiciye rağmen giderek artan çok şiddetli bir ağrı var mı?"
     text_proxy_tr: "Hastanın yaralanan kolunda ya da bacağında, ağrı kesiciye rağmen giderek artan çok şiddetli bir ağrı var mı?"
-    # Pack revision 33 (owner decision 152, pending sign-off): the confirmation of a told "yes".
+    # Pack revision 33 (owner decision 152, signed in decision 160): the confirmation of a told "yes".
     text_told_tr: "Yaralanan kolunuzda ya da bacağınızda, ağrı kesiciye rağmen giderek artan çok şiddetli bir ağrı olduğunu söylediniz. Doğru anladım mı?"
     text_told_proxy_tr: "Hastanın yaralanan kolunda ya da bacağında, ağrı kesiciye rağmen giderek artan çok şiddetli bir ağrı olduğunu söylediniz. Doğru anladım mı?"
-  # Pack revision 33 (DRAFT, pending the owner's sign-off; owner decision 155, red-flag audit must-add).
+  # Pack revision 33 (signed, owner decision 160; owner decision 155, red-flag audit must-add).
   - id: open_fracture
     kind: yes_no
     tier: T0
@@ -399,7 +399,7 @@ items:
     label_tr: "Kemiğin dışarı çıktığı açık yara"
     text_tr: "Yaralandığınız yerde kemiğin dışarı çıktığı ya da kemiğe kadar inen açık bir yara var mı?"
     text_proxy_tr: "Hastanın yaralandığı yerde kemiğin dışarı çıktığı ya da kemiğe kadar inen açık bir yara var mı?"
-    # Pack revision 33 (owner decision 152, pending sign-off): the confirmation of a told "yes".
+    # Pack revision 33 (owner decision 152, signed in decision 160): the confirmation of a told "yes".
     text_told_tr: "Yaralandığınız yerde kemiğin dışarı çıktığı ya da kemiğe kadar inen açık bir yara olduğunu söylediniz. Doğru anladım mı?"
     text_told_proxy_tr: "Hastanın yaralandığı yerde kemiğin dışarı çıktığı ya da kemiğe kadar inen açık bir yara olduğunu söylediniz. Doğru anladım mı?"
 triggers:
@@ -488,7 +488,7 @@ precedence:
   - {before: head_injury_loc, after: severe_bleeding, unless_told: [severe_bleeding, recent_injury]}
   - {before: head_injury_drowsy, after: severe_bleeding, unless_told: [severe_bleeding, recent_injury]}
   - {before: head_injury_vomiting, after: severe_bleeding, unless_told: [severe_bleeding, recent_injury]}
-  # Pack revision 33 (DRAFT, pending the owner's sign-off; owner decision 155, red-flag audit must-add).
+  # Pack revision 33 (signed, owner decision 160; owner decision 155, red-flag audit must-add).
   - {before: rising_pain_after_injury, after: severe_bleeding, unless_told: [severe_bleeding, recent_injury]}
   - {before: open_fracture, after: severe_bleeding, unless_told: [severe_bleeding, recent_injury]}
 clarify_templates:
@@ -527,19 +527,19 @@ red_rules:
   - id: r_head_injury_vomiting
     when: {item: head_injury_vomiting, eq: "yes"}
     script_id: s_red_ortho
-  # Pack revision 33 (DRAFT, pending the owner's sign-off; owner decision 155, red-flag audit must-add).
+  # Pack revision 33 (signed, owner decision 160; owner decision 155, red-flag audit must-add).
   - id: r_rising_pain_after_injury
     when: {item: rising_pain_after_injury, eq: "yes"}
     script_id: s_red_ortho
-  # Pack revision 33 (DRAFT, pending the owner's sign-off; owner decision 155, red-flag audit must-add).
+  # Pack revision 33 (signed, owner decision 160; owner decision 155, red-flag audit must-add).
   - id: r_open_fracture
     when: {item: open_fracture, eq: "yes"}
     script_id: s_red_ortho
-  # Pack revision 33 (DRAFT, pending the owner's sign-off; owner decision 155, red-flag audit must-add; signed items, rule only).
+  # Pack revision 33 (signed, owner decision 160; owner decision 155, red-flag audit must-add; signed items, rule only).
   - id: r_septic_joint
     when: {all: [{item: hot_swollen_joint, eq: "yes"}, {item: joint_fever, eq: "yes"}]}
     script_id: s_red_ortho
-  # Pack revision 33 (DRAFT, pending the owner's sign-off; on-site round 4, issue #338; signed items, rule only): a suspected hip fracture.
+  # Pack revision 33 (signed, owner decision 160; on-site round 4, issue #338; signed items, rule only): a suspected hip fracture.
   - id: r_fall_hip_cannot_bear
     when: {all: [{item: recent_injury, eq: "yes"}, {item: cannot_bear_weight, eq: hic}, {any: [{item: pain_location, eq: hip}, {item: pain_sites, contains: sag_kalca}, {item: pain_sites, contains: sol_kalca}]}]}
     script_id: s_red_ortho
@@ -591,7 +591,7 @@ yellow_rules:
         - {item: head_injury_loc, eq: "unknown"}
         - {item: head_injury_drowsy, eq: "unknown"}
         - {item: head_injury_vomiting, eq: "unknown"}
-        # Pack revision 33 (DRAFT, owner decision 155).
+        # Pack revision 33 (signed, owner decision 160; owner decision 155).
         - {item: rising_pain_after_injury, eq: "unknown"}
         - {item: open_fracture, eq: "unknown"}
 # Pack revision 13 (sim review r12 M10; owner decision 2026-12-13): the staff alert is sent by the booth

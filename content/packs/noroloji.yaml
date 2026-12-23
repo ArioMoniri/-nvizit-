@@ -34,7 +34,7 @@ modules:
   - {id: aura, title_tr: "Baş ağrısından önce geçici belirti"}
   # Revision 9 (round-4 P4): opened for a woman with an aura; the title is the signed P4 label.
   - {id: aura_contraception, title_tr: "Hormonlu doğum kontrolü"}
-  # Pack revision 33 (DRAFT, pending the owner's sign-off; owner decision 155, red-flag audit must-add).
+  # Pack revision 33 (signed, owner decision 160; owner decision 155, red-flag audit must-add).
   - {id: back_pain_screen, title_tr: "Bel ağrısı"}
 items:
   - id: sudden_one_side_weakness
@@ -44,7 +44,7 @@ items:
     section: warning_signs
     label_tr: "Tek tarafta ani güçsüzlük veya uyuşma"
     text_tr: "Yüzünüzün, kolunuzun ya da bacağınızın bir tarafında birden güçsüzlük veya uyuşma oldu mu?"
-    # Pack revision 33 (owner decision 152, pending sign-off): the confirmation of a told "yes".
+    # Pack revision 33 (owner decision 152, signed in decision 160): the confirmation of a told "yes".
     text_told_tr: "Yüzünüzün, kolunuzun ya da bacağınızın bir tarafında birden güçsüzlük veya uyuşma olduğunu söylediniz. Doğru anladım mı?"
     text_told_proxy_tr: "Hastanın yüzünün, kolunun ya da bacağının bir tarafında birden güçsüzlük veya uyuşma olduğunu söylediniz. Doğru anladım mı?"
   - id: sudden_speech_difficulty
@@ -54,7 +54,7 @@ items:
     section: warning_signs
     label_tr: "Ani konuşma güçlüğü"
     text_tr: "Birden konuşmakta ya da size söyleneni anlamakta zorlandığınız oldu mu?"
-    # Pack revision 33 (owner decision 152, pending sign-off): the confirmation of a told "yes".
+    # Pack revision 33 (owner decision 152, signed in decision 160): the confirmation of a told "yes".
     text_told_tr: "Birden konuşmakta ya da size söyleneni anlamakta zorlandığınızı söylediniz. Doğru anladım mı?"
     text_told_proxy_tr: "Hastanın birden konuşmakta ya da kendisine söyleneni anlamakta zorlandığını söylediniz. Doğru anladım mı?"
   - id: worst_headache
@@ -187,7 +187,7 @@ items:
     section: details
     label_tr: "Unutkanlık"
     text_tr: "Son zamanlarda eskisinden daha çok şey unuttuğunuzu fark ettiniz mi?"
-  # Pack revision 33 (DRAFT, pending the owner's sign-off; owner decision 155, red-flag audit must-add).
+  # Pack revision 33 (signed, owner decision 160; owner decision 155, red-flag audit must-add).
   - id: sudden_vision_double
     kind: yes_no
     tier: T0
@@ -196,10 +196,10 @@ items:
     label_tr: "Ani görme kaybı ya da çift görme"
     text_tr: "Birden bir ya da iki gözünüzde görme kaybı ya da çift görme oldu mu?"
     text_proxy_tr: "Hastada birden bir ya da iki gözde görme kaybı ya da çift görme oldu mu?"
-    # Pack revision 33 (owner decision 152, pending sign-off): the confirmation of a told "yes".
+    # Pack revision 33 (owner decision 152, signed in decision 160): the confirmation of a told "yes".
     text_told_tr: "Birden bir ya da iki gözünüzde görme kaybı ya da çift görme olduğunu söylediniz. Doğru anladım mı?"
     text_told_proxy_tr: "Hastada birden bir ya da iki gözde görme kaybı ya da çift görme olduğunu söylediniz. Doğru anladım mı?"
-  # Pack revision 33 (DRAFT, owner decision 155): the signed beyin_cerrahisi item, reused here.
+  # Pack revision 33 (signed, owner decision 160; owner decision 155): the signed beyin_cerrahisi item, reused here.
   - id: bladder_bowel_change
     kind: yes_no
     tier: T0
@@ -208,12 +208,12 @@ items:
     section: warning_signs
     label_tr: "Bel ağrısıyla idrar veya dışkı tutmada yeni sorun"
     text_tr: "Bel ağrınızla birlikte idrarınızı ya da dışkınızı tutmakta yeni bir sorun başladı mı?"
-    # Pack revision 33 (owner decision 152, pending sign-off): the confirmation of a told "yes".
+    # Pack revision 33 (owner decision 152, signed in decision 160): the confirmation of a told "yes".
     text_told_tr: "Bel ağrınızla birlikte idrarınızı ya da dışkınızı tutmakta yeni bir sorun başladığını söylediniz. Doğru anladım mı?"
     text_told_proxy_tr: "Hastanın bel ağrısıyla birlikte idrarını ya da dışkısını tutmakta yeni bir sorun başladığını söylediniz. Doğru anladım mı?"
     # Pack revision 15 (sign-off item 15): the plain wording on a not-understood reply.
     text_simple_tr: "Bel ağrınızla birlikte çişinizi ya da büyük tuvaletinizi tutmakta yeni bir sorun başladı mı?"
-  # Pack revision 33 (DRAFT, owner decision 155): the signed ortopedi item, reused here.
+  # Pack revision 33 (signed, owner decision 160; owner decision 155): the signed ortopedi item, reused here.
   - id: saddle_anaesthesia
     kind: yes_no
     tier: T0
@@ -222,9 +222,9 @@ items:
     section: warning_signs
     label_tr: "Apış arasında uyuşma"
     text_tr: "Apış aranızda ya da oturduğunuz bölgede yeni başlayan bir uyuşma var mı?"
-    # Pack revision 33 (owner decision 152, pending sign-off): the confirmation of a told "yes".
+    # Pack revision 33 (owner decision 152, signed in decision 160): the confirmation of a told "yes".
     text_told_tr: "Apış aranızda ya da oturduğunuz bölgede yeni başlayan bir uyuşma olduğunu söylediniz. Doğru anladım mı?"
-  # Pack revision 33 (DRAFT, owner decision 155): the signed ortopedi item, reused here.
+  # Pack revision 33 (signed, owner decision 160; owner decision 155): the signed ortopedi item, reused here.
   - id: weakness_progressive
     kind: yes_no
     tier: T0
@@ -233,7 +233,7 @@ items:
     section: warning_signs
     label_tr: "Artan bacak güçsüzlüğü"
     text_tr: "Bacağınızdaki güçsüzlük gittikçe artıyor mu?"
-    # Pack revision 33 (owner decision 152, pending sign-off): the confirmation of a told "yes".
+    # Pack revision 33 (owner decision 152, signed in decision 160): the confirmation of a told "yes".
     text_told_tr: "Bacağınızdaki güçsüzlüğün gittikçe arttığını söylediniz. Doğru anladım mı?"
 triggers:
   - id: t_headache
@@ -248,7 +248,7 @@ triggers:
         - {item: sex, eq: kadin}
         - {item: aura_present, eq: "yes"}
     activate_modules: [aura_contraception]
-  # Pack revision 33 (DRAFT, pending the owner's sign-off; owner decision 155, red-flag audit must-add).
+  # Pack revision 33 (signed, owner decision 160; owner decision 155, red-flag audit must-add).
   - id: t_back_pain_screen
     when: {any: [{item: pain_sites, contains: bel}, {item: pain_sites, contains: sag_bacak}, {item: pain_sites, contains: sol_bacak}]}
     activate_modules: [back_pain_screen]
@@ -265,7 +265,7 @@ precedence:
   - {before: sudden_speech_difficulty, after: severe_bleeding, unless_told: [severe_bleeding]}
   - {before: headache_present, after: severe_bleeding, unless_told: [severe_bleeding]}
   - {before: worst_headache, after: severe_bleeding, unless_told: [severe_bleeding]}
-  # Pack revision 33 (DRAFT, pending the owner's sign-off; owner decision 155, red-flag audit must-add).
+  # Pack revision 33 (signed, owner decision 160; owner decision 155, red-flag audit must-add).
   - {before: sudden_vision_double, after: severe_bleeding, unless_told: [severe_bleeding]}
   - {before: bladder_bowel_change, after: severe_bleeding, unless_told: [severe_bleeding]}
   - {before: saddle_anaesthesia, after: severe_bleeding, unless_told: [severe_bleeding]}
@@ -290,19 +290,19 @@ red_rules:
   - id: r_worst_headache
     when: {item: worst_headache, eq: "yes"}
     script_id: s_red_neuro
-  # Pack revision 33 (DRAFT, pending the owner's sign-off; owner decision 155, red-flag audit must-add).
+  # Pack revision 33 (signed, owner decision 160; owner decision 155, red-flag audit must-add).
   - id: r_sudden_vision_double
     when: {item: sudden_vision_double, eq: "yes"}
     script_id: s_red_neuro
-  # Pack revision 33 (DRAFT, pending the owner's sign-off; owner decision 155, red-flag audit must-add).
+  # Pack revision 33 (signed, owner decision 160; owner decision 155, red-flag audit must-add).
   - id: r_bladder_bowel_change
     when: {item: bladder_bowel_change, eq: "yes"}
     script_id: s_red_neuro
-  # Pack revision 33 (DRAFT, pending the owner's sign-off; owner decision 155, red-flag audit must-add).
+  # Pack revision 33 (signed, owner decision 160; owner decision 155, red-flag audit must-add).
   - id: r_saddle_anaesthesia
     when: {item: saddle_anaesthesia, eq: "yes"}
     script_id: s_red_neuro
-  # Pack revision 33 (DRAFT, pending the owner's sign-off; owner decision 155, red-flag audit must-add).
+  # Pack revision 33 (signed, owner decision 160; owner decision 155, red-flag audit must-add).
   - id: r_weakness_progressive
     when: {item: weakness_progressive, eq: "yes"}
     script_id: s_red_neuro
@@ -327,7 +327,7 @@ yellow_rules:
         - {item: sudden_one_side_weakness, eq: "unknown"}
         - {item: sudden_speech_difficulty, eq: "unknown"}
         - {item: worst_headache, eq: "unknown"}
-        # Pack revision 33 (DRAFT, owner decision 155).
+        # Pack revision 33 (signed, owner decision 160; owner decision 155).
         - {item: sudden_vision_double, eq: "unknown"}
         - {item: bladder_bowel_change, eq: "unknown"}
         - {item: saddle_anaesthesia, eq: "unknown"}
@@ -361,7 +361,7 @@ tier_overrides:
   # worse is required here too; it is asked before the raised-pressure questions it protects (ddx_headache
   # precedence).
   - {item: ha_progressive, tier: T1}
-  # Pack revision 33 (owner decision 151, DRAFT pending sign-off): the family history (soygeçmiş) is asked
+  # Pack revision 33 (owner decision 151, signed in decision 160): the family history (soygeçmiş) is asked
   # here, in its signed wording and order (common `doctor_completes` elsewhere).
   - {item: family_history, tier: T1, doctor_completes: false}
   - {item: family_history_detail, tier: T1, doctor_completes: false}

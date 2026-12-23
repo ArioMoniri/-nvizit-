@@ -79,7 +79,7 @@ class ItemTranslation(_Strict):
     variants: list[Text] | None = None
     #: Pack revision 19 (sign-off item 7): the relative's (third-person) wording (``text_proxy_tr``).
     proxy: Text | None = None
-    #: Pack revision 33 (owner decision 152, pending sign-off): the confirmation of a told "yes"
+    #: Pack revision 33 (owner decision 152, signed in decision 160): the confirmation of a told "yes"
     #: (``text_told_tr``) and the relative's (``text_told_proxy_tr``).
     told: Text | None = None
     told_proxy: Text | None = None

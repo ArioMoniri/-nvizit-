@@ -6,12 +6,12 @@
 # docs/review/clinical-signoff-r3-2026-12-11.md; see below).
 # Signed (status: signed) on 2026-12-11 by the clinician, recorded by Vivax Teknoloji on the clinical
 # owner's instruction (content/packs/SIGNOFF.md, revision 7). No prior, likelihood, cue or rule changed.
-# Table for pack revision 33 (draft, pending the owner's sign-off, owner decision 155, 2026-12-22): the red-flag audit's must-add
-# items (new wording, rules and told-flag cues; reused signed items), drafted and not yet signed.
+# Table for pack revision 33 (owner decision 155, 2026-12-22; signed by the owner in the clinician role, decision 160): the red-flag audit's must-add
+# items (new wording, rules and told-flag cues; reused signed items), signed as drafted on 2026-12-23.
 department: tibbi_onkoloji
 version: "0.1.2"
 status: signed
-signoff: {role: "clinician", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-11", revision: 7}
+signoff: {role: "clinician", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-23", revision: 33, decision: 160}
 sources:
   - "ESMO 2016 Clinical Practice Guidelines: Management of febrile neutropaenia"
   - "ASCO/IDSA 2018 Outpatient Management of Fever and Neutropenia in Adults Treated for Malignancy"
@@ -49,7 +49,7 @@ alerts:
     items: [recent_chemotherapy]
   - cues: ["cok kan kaybed", "kanama durmuyor", "durmayan kanama"]
     items: [severe_bleeding]
-  # Pack revision 33 (draft, pending sign-off; owner decision 155): the red-flag audit's must-add items.
+  # Pack revision 33 (signed, owner decision 160; owner decision 155): the red-flag audit's must-add items.
   - cues: ["bacaklarim tutmuyor", "bacaklarim uyus", "sirtim agri yuruyemiyorum", "idrarimi tutam"]
     items: [mscc_symptoms]
 likelihoods:

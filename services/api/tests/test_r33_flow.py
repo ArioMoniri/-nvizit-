@@ -1,9 +1,9 @@
-"""Pack revision 33 (DRAFT, pending the owner's sign-off), over the API with the real engine and
-content/packs:
+"""Pack revision 33 (signed by the owner in the clinician role, decision 160), over the API with the real
+engine and content/packs:
 
-* on-site sim item 6: "Konuşmak istemiyorum" in psikiyatri takes the gentle path only with the switch on (off
-until
-  signed): the safety questions only, then the end, and the staff line;
+* on-site sim item 6: "Konuşmak istemiyorum" in psikiyatri takes the gentle path (booth switch on since
+  decision 160): the safety questions only, then the end, and the staff line; with the switch off the visit
+  is as before;
 * decision 152: a told red flag is put to the patient as its own confirmation (``question.confirm_tr``).
 """
 
@@ -98,10 +98,12 @@ async def answer_all(client, sid: str, state: dict[str, Any]) -> tuple[list[str]
     return asked, state
 
 
-async def test_the_gentle_path_with_the_switch_on(make_app, staff_headers, inference, monkeypatch) -> None:
+async def test_the_gentle_path_is_on_and_asks_the_safety_questions_only(
+    make_app, staff_headers, inference
+) -> None:
     from onvizit_api import booth_service
 
-    monkeypatch.setattr(booth_service, "R33_DECLINED_PATH", True)
+    assert booth_service.R33_DECLINED_PATH is True  # signed in decision 160
     registry = protocols.PackRegistry.load(PACKS)
     pack = registry.pack("psikiyatri")
     async with client_for(make_app()) as client:
@@ -120,10 +122,12 @@ async def test_the_gentle_path_with_the_switch_on(make_app, staff_headers, infer
         assert any(n.get("text_tr") == STAFF_LINE_TR for n in notes), notes
 
 
-async def test_the_switch_is_off_by_default(make_app, staff_headers, inference) -> None:
+async def test_with_the_switch_off_the_visit_is_as_before(
+    make_app, staff_headers, inference, monkeypatch
+) -> None:
     from onvizit_api import booth_service
 
-    assert booth_service.R33_DECLINED_PATH is False
+    monkeypatch.setattr(booth_service, "R33_DECLINED_PATH", False)
     async with client_for(make_app()) as client:
         sid = await at_narrative(client, staff_headers, "psikiyatri")
         inference.extract_facts = []

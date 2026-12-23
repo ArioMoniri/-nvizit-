@@ -240,7 +240,7 @@ def test_the_drafts_cover_every_question_a_paediatric_session_can_ask(shipped: P
     r23 = {"siblings_sisters", "siblings_brothers", "chronic_illness", "chronic_illness_list"}
     r23 |= {"previous_surgery", "surgery_list", "family_history", "family_history_detail"}
     no_child_form = set(askable) - {i for i, e in draft.items.items() if e.child_tr}
-    # Pack revision 33 (draft, decision 155): the new red flags' child forms are drafts, not in the
+    # Pack revision 33 (decision 160): the new red flags' child forms were not signed with it, not in the
     # overlay yet.
     r33 = {
         "child_face_swelling",
@@ -295,7 +295,7 @@ def test_red_flag_child_drafts_keep_the_alarm_words(shipped: PackRegistry):
         "child_non_fading_rash": ("Ateşinle", "solmayan", "morumsu", "döküntü"),
     }
     pack = shipped.pack("pediatri")
-    # Pack revision 33 (draft, decision 155): the new red flags have no signed child form yet.
+    # Pack revision 33 (decision 160): the new red flags have no signed child form (not part of decision 160).
     r33 = {
         "child_face_swelling",
         "child_colour",

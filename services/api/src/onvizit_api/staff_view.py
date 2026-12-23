@@ -1116,7 +1116,7 @@ async def handoff(
         e.type == "finish_early_requested" and (e.payload or {}).get("reason") == declined.REASON
         for e in loaded.events
     ):
-        # Pack revision 33 (DRAFT, pending sign-off; on-site sim item 6): the gentle path was taken.
+        # Pack revision 33 (signed, owner decision 160; on-site sim item 6): the gentle path was taken.
         notes.append({"code": "staff_line", "text_tr": declined.STAFF_LINE_TR})
 
     def missing(item_id: str) -> dict[str, Any] | None:

@@ -25,7 +25,7 @@
 # (`pain_score`). Escalation only: no rule lowered or removed, no patient-facing text changed.
 # Pack revision 29 (clinical owner approval of 2026-12-22, decision 130, sim review r29 S2; clinician role):
 # the YELLOW rule `y_red_flag_unknown` names the unanswered red flags to the staff ("Yanıtlanmadı: {yanitlar}").
-# Pack revision 33 (DRAFT, pending the owner's sign-off, decision 152, 2026-12-22): the told red flags get a
+# Pack revision 33 (signed, owner decision 160; decision 152, 2026-12-22): the told red flags get a
 # confirmation wording (`text_told_tr`, `text_told_proxy_tr`); no rule, threshold or signed question changed.
 dsl_version: 2
 kind: department
@@ -53,7 +53,7 @@ modules:
   - {id: testis, title_tr: "Testis şikâyetleri"}
   # Pack revision 16 (sign-off item 11): opened by fever_present = yes.
   - {id: uro_fever, title_tr: "Ateş"}
-  # Pack revision 33 (DRAFT, pending the owner's sign-off; on-site round 4, issue #338).
+  # Pack revision 33 (signed, owner decision 160; on-site round 4, issue #338).
   - {id: colic_risk, title_tr: "Böbrekleriniz"}
 items:
   - id: urinary_retention
@@ -63,7 +63,7 @@ items:
     section: warning_signs
     label_tr: "İdrar yapamama"
     text_tr: "İdrar yapmak istediğiniz hâlde şu anda hiç yapamıyor musunuz?"
-    # Pack revision 33 (owner decision 152, pending sign-off): the confirmation of a told "yes".
+    # Pack revision 33 (owner decision 152, signed in decision 160): the confirmation of a told "yes".
     text_told_tr: "İdrar yapmak istediğiniz hâlde şu anda hiç yapamadığınızı söylediniz. Doğru anladım mı?"
     text_told_proxy_tr: "Hastanın idrar yapmak istediği hâlde şu anda hiç yapamadığını söylediniz. Doğru anladım mı?"
   - id: sudden_testicular_pain
@@ -74,7 +74,7 @@ items:
     section: warning_signs
     label_tr: "Ani başlayan testis ağrısı"
     text_tr: "Testislerinizden birinde aniden başlayan şiddetli bir ağrı var mı?"
-    # Pack revision 33 (owner decision 152, pending sign-off): the confirmation of a told "yes".
+    # Pack revision 33 (owner decision 152, signed in decision 160): the confirmation of a told "yes".
     text_told_tr: "Testislerinizden birinde aniden başlayan şiddetli bir ağrı olduğunu söylediniz. Doğru anladım mı?"
     text_told_proxy_tr: "Hastanın testislerinden birinde aniden başlayan şiddetli bir ağrı olduğunu söylediniz. Doğru anladım mı?"
   # Pack revision 16 (sign-off item 11, sim review r18 C3): the signed fever question of internal
@@ -117,7 +117,7 @@ items:
     # Pack revision 19 (sign-off item 7): the wording for a relative who types; pack revision 20 (sign-off
     # item 7): shown in a relative's session.
     text_proxy_tr: "Hastada ateşle birlikte kafa karışıklığı ya da aşırı uyku hâli oldu mu?"
-    # Pack revision 33 (owner decision 152, pending sign-off): the confirmation of a told "yes".
+    # Pack revision 33 (owner decision 152, signed in decision 160): the confirmation of a told "yes".
     text_told_tr: "Ateşinizle birlikte kafa karışıklığı ya da aşırı uyku hâli olduğunu söylediniz. Doğru anladım mı?"
   - id: uro_faint_standing
     kind: yes_no
@@ -156,7 +156,7 @@ items:
     section: history
     label_tr: "Daha önce böbrek ya da idrar yolu taşı"
     text_tr: "Daha önce size böbrek ya da idrar yolu taşı olduğu söylendi mi?"
-  # Pack revision 33 (DRAFT, pending the owner's sign-off; owner decision 155, red-flag audit must-add).
+  # Pack revision 33 (signed, owner decision 160; owner decision 155, red-flag audit must-add).
   - id: priapism
     kind: yes_no
     tier: T0
@@ -166,10 +166,10 @@ items:
     label_tr: "Geçmeyen ağrılı sertleşme"
     text_tr: "Penisinizde dört saatten uzun süren, ağrılı ve geçmeyen bir sertleşme var mı?"
     text_proxy_tr: "Hastanın penisinde dört saatten uzun süren, ağrılı ve geçmeyen bir sertleşme var mı?"
-    # Pack revision 33 (owner decision 152, pending sign-off): the confirmation of a told "yes".
+    # Pack revision 33 (owner decision 152, signed in decision 160): the confirmation of a told "yes".
     text_told_tr: "Penisinizde dört saatten uzun süren, ağrılı ve geçmeyen bir sertleşme olduğunu söylediniz. Doğru anladım mı?"
     text_told_proxy_tr: "Hastanın penisinde dört saatten uzun süren, ağrılı ve geçmeyen bir sertleşme olduğunu söylediniz. Doğru anladım mı?"
-  # Pack revision 33 (DRAFT, pending the owner's sign-off; on-site round 4, issue #338). A solitary or transplanted kidney with renal colic (NICE NG118).
+  # Pack revision 33 (signed, owner decision 160; on-site round 4, issue #338). A solitary or transplanted kidney with renal colic (NICE NG118).
   - id: single_kidney
     kind: yes_no
     tier: T1
@@ -178,7 +178,7 @@ items:
     label_tr: "Tek böbrek ya da nakil böbrek"
     text_tr: "Tek böbreğiniz mi var, ya da böbrek nakli oldunuz mu?"
     text_proxy_tr: "Hastanın tek böbreği mi var, ya da böbrek nakli oldu mu?"
-    # Pack revision 33 (owner decision 152, pending sign-off): the confirmation of a told "yes".
+    # Pack revision 33 (owner decision 152, signed in decision 160): the confirmation of a told "yes".
     text_told_tr: "Tek böbreğiniz olduğunu ya da böbrek nakli olduğunuzu söylediniz. Doğru anladım mı?"
     text_told_proxy_tr: "Hastanın tek böbreği olduğunu ya da böbrek nakli olduğunu söylediniz. Doğru anladım mı?"
 triggers:
@@ -189,7 +189,7 @@ triggers:
   - id: t_uro_fever
     when: {item: fever_present, eq: "yes"}
     activate_modules: [uro_fever]
-  # Pack revision 33 (DRAFT, pending the owner's sign-off; on-site round 4, issue #338).
+  # Pack revision 33 (signed, owner decision 160; on-site round 4, issue #338).
   - id: t_colic_risk
     when: {any: [{item: pain_sites, contains: bel}, {item: pain_sites, contains: sag_yan}, {item: pain_sites, contains: sol_yan}, {item: abd_location, contains: yan_bel}]}
     activate_modules: [colic_risk]
@@ -205,7 +205,7 @@ precedence:
   - {before: uro_faint_standing, after: severe_bleeding, unless_told: [severe_bleeding]}
   - {before: uro_no_fluids, after: severe_bleeding, unless_told: [severe_bleeding]}
   - {before: uro_low_urine, after: severe_bleeding, unless_told: [severe_bleeding]}
-  # Pack revision 33 (DRAFT, pending the owner's sign-off; owner decision 155, red-flag audit must-add).
+  # Pack revision 33 (signed, owner decision 160; owner decision 155, red-flag audit must-add).
   - {before: priapism, after: severe_bleeding, unless_told: [severe_bleeding]}
 red_rules:
   - id: r_urinary_retention
@@ -227,16 +227,16 @@ red_rules:
   - id: r_uro_low_urine
     when: {item: uro_low_urine, eq: "yes"}
     script_id: s_red_uroloji
-  # Pack revision 33 (DRAFT, pending the owner's sign-off; owner decision 155, red-flag audit must-add).
+  # Pack revision 33 (signed, owner decision 160; owner decision 155, red-flag audit must-add).
   - id: r_priapism
     when: {item: priapism, eq: "yes"}
     script_id: s_red_uroloji
-  # Pack revision 33 (DRAFT, pending the owner's sign-off; on-site round 4, issue #338). Fever with rigors and flank pain: an obstructed infected kidney (NICE NG118; EAU 2024).
+  # Pack revision 33 (signed, owner decision 160; on-site round 4, issue #338). Fever with rigors and flank pain: an obstructed infected kidney (NICE NG118; EAU 2024).
   - id: r_uro_fever_colic
     when: {all: [{item: fever_present, eq: "yes"}, {item: chills, eq: "yes"}, {any: [{item: pain_sites, contains: bel}, {item: pain_sites, contains: sag_yan}, {item: pain_sites, contains: sol_yan}, {item: abd_location, contains: yan_bel}]}]}
     script_id: s_red_uroloji
     staff_note_tr: "Ateş, titreme ve yan ağrısı: tıkalı enfekte böbrek açısından acil değerlendirin"
-  # Pack revision 33 (DRAFT, pending the owner's sign-off; on-site round 4, issue #338). Colic in a solitary or transplanted kidney (NICE NG118).
+  # Pack revision 33 (signed, owner decision 160; on-site round 4, issue #338). Colic in a solitary or transplanted kidney (NICE NG118).
   - id: r_colic_single_kidney
     when: {all: [{item: single_kidney, eq: "yes"}, {any: [{item: pain_sites, contains: bel}, {item: pain_sites, contains: sag_yan}, {item: pain_sites, contains: sol_yan}, {item: abd_location, contains: yan_bel}]}]}
     script_id: s_red_uroloji
@@ -282,7 +282,7 @@ yellow_rules:
         - {item: uro_faint_standing, eq: "unknown"}
         - {item: uro_no_fluids, eq: "unknown"}
         - {item: uro_low_urine, eq: "unknown"}
-        # Pack revision 33 (DRAFT, owner decision 155).
+        # Pack revision 33 (signed, owner decision 160; owner decision 155).
         - {item: priapism, eq: "unknown"}
 # Pack revision 13 (sim review r12 M10; owner decision 2026-12-13): the staff alert is sent by the booth
 # itself, so the RED script says the staff have been told (no longer asks the patient to tell them).

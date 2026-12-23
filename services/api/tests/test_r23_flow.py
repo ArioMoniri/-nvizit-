@@ -93,8 +93,8 @@ async def test_m8_p2_is_red_on_the_second_answer_after_the_story(make_app, staff
         # The told list is kept through the story's close (live: no check of it was ever offered).
         assert "coumadin" in str(_told(state).get("medicine_list")).lower(), _told(state)
         state, first = await replay(client, sid, state, R2, stop="current_medicines")
-        # Pack revision 33 (draft, on-site round 4): the hip-fracture RED rule's inputs come first (red
-        # completion), then the head strike as before.
+        # Pack revision 33 (on-site round 4, signed in decision 160): the hip-fracture RED rule's inputs come
+        # first (red completion), then the head strike as before.
         hip_inputs = {"pain_location", "cannot_bear_weight"}
         assert first[-1] == "fall_head_strike" and set(first[:-1]) <= hip_inputs, first
         q = state["question"]

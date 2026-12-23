@@ -225,8 +225,7 @@ def test_changed_packs_carry_their_revision_20_version(name: str, version: str) 
 def test_comment_only_packs_keep_their_version(name: str, version: str) -> None:
     # Pack revision 22 changed dahiliye (sign-off items SC2 and SC6; test_signoff_r22), pack revision 29 both
     # (decision 130, the S2 staff line; test_signoff_r29), pack revision 30 dahiliye (decision 131, the cough
-    # red flags; test_signoff_r30).
-    # Pack revision 33 (draft, pending sign-off; test_signoff_r33) changed both again.
+    # red flags; test_signoff_r30). Pack revision 33 (decision 160; test_signoff_r33) changed both again.
     assert _raw(name)["version"] == {"dahiliye": "0.1.12", "endokrinoloji": "0.1.8"}[name]
     assert "Pack revision 20" in (REPO_PACKS / f"{name}.yaml").read_text(encoding="utf-8")
 
@@ -503,7 +502,8 @@ def test_item_2_the_reliever_row(repo: PackRegistry, tables: dict[str, Any]) -> 
         for middle in ("", "pek ", "artik ")
     }
     assert {" ".join(c) for c in row.cues} == want and len(row.cues) == 45
-    # the three signed rows, this one, the revision-21 and the revision-22 row; revision 33 (draft): one more
+    # the three signed rows, this one, the revision-21 and the revision-22 row; revision 33 (decision 160):
+    # one more
     assert len(table.alerts) == 7
     assert validate_table(table, repo.pack("gogus_hastaliklari")) == []
     # A RED-rule input, not a red flag: asked first, no staff alert of its own.
@@ -621,7 +621,7 @@ def test_item_4_the_reliever_threshold_is_not_lowered(repo: PackRegistry) -> Non
         "0.1.9",
         "0.1.10",
         "0.1.11",
-    )  # 0.1.11: rev 33 draft
+    )  # 0.1.11: rev 33 (decision 160)
     failing = {"reliever_failing": "yes"}
     assert _fires(repo, "gogus_hastaliklari", {**failing, "reliever_per_week": 84})[0] == "RED"
     level, fired = _fires(repo, "gogus_hastaliklari", {**failing, "reliever_per_week": 83})
@@ -638,12 +638,11 @@ def test_item_4_the_reliever_threshold_is_not_lowered(repo: PackRegistry) -> Non
 def test_item_5_the_hip_line(repo: PackRegistry, site: dict[str, Any]) -> None:
     answers = {"recent_injury": "yes", "cannot_bear_weight": "hic", **site}
     assert HIP_LINE in _lines(repo, "ortopedi", answers)
-    # Staff text only: the level comes from the signed weight-bearing rule, as before. Pack revision 33
-    # (draft, on-site round 4, pending the owner's sign-off; test_signoff_r33) proposes RED for this one
-    # combination.
+    # Staff text only. Pack revision 33 (on-site round 4, owner decision 160; test_signoff_r33) replaces this
+    # item's YELLOW with RED for this one combination (`r_fall_hip_cannot_bear`); the yellow rule still fires.
     level, fired = _fires(repo, "ortopedi", answers)
     assert "y_cannot_bear_weight" in fired
-    assert level == ("RED" if "r_fall_hip_cannot_bear" in fired else "YELLOW")
+    assert "r_fall_hip_cannot_bear" in fired and level == "RED"
 
 
 @pytest.mark.parametrize(
@@ -900,7 +899,8 @@ def test_item_11_the_bridging_sentence_and_the_unchanged_red_scripts(repo: PackR
     # pack revision 30, decision 131: common's `s_red_cough`, the same signed text; test_signoff_r30).
     files = sorted(REPO_PACKS.glob("*.yaml"))
     texts = [s["text_tr"] for p in files for s in _raw(p.stem).get("red_scripts") or []]
-    # Pack revision 33 (draft, decision 155): four departments' first RED scripts, the same signed text.
+    # Pack revision 33 (decision 155, signed in decision 160): four departments' first RED scripts, the same
+    # signed text.
     assert texts.count(RED_SCRIPT) == 28
     assert sum(RED_SCRIPT in p.read_text(encoding="utf-8") for p in files) == 26
     assert not any("bulunduğunuz yerde bekleyin" in t for t in texts)

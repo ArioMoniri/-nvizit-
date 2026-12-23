@@ -118,7 +118,8 @@ async def test_f7_told_red_flag_is_asked_as_the_signed_check(make_app, staff_hea
         assert q["item_id"] == "sudden_one_side_weakness"
         told = q["told"]
         assert told["value"] == "yes" and told["fact_id"]
-        # Pack revision 33 (draft, decision 152): the item's own confirmation of the told "yes".
+        # Pack revision 33 (decision 152, signed in decision 160): the item's own confirmation of the told
+        # "yes".
         assert q["confirm_tr"] == (
             "Yüzünüzün, kolunuzun ya da bacağınızın bir tarafında birden güçsüzlük veya uyuşma olduğunu "
             "söylediniz. Doğru anladım mı?"

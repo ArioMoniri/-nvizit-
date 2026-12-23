@@ -1,6 +1,6 @@
 # All wording and every numeric value require clinical sign-off before the pilot (see README.md).
-# Pack revision 33 (DRAFT, pending the owner's sign-off, owner decision 155, 2026-12-22): the red-flag audit's must-add
-# items (new wording, rules and told-flag cues; reused signed items), drafted and not yet signed.
+# Pack revision 33 (signed, owner decision 160; owner decision 155, 2026-12-22): the red-flag audit's must-add
+# items (new wording, rules and told-flag cues; reused signed items), signed as drafted on 2026-12-23.
 dsl_version: 2
 kind: department
 pack_id: pediatri
@@ -29,7 +29,7 @@ modules:
   - {id: ear, title_tr: "Kulak ağrısı"}
   - {id: fever_detail, title_tr: "Ateş"}
   - {id: antipyretic_detail, title_tr: "Ateş düşürücü verildi"}
-  # Pack revision 33 (DRAFT, pending the owner's sign-off; owner decision 155, red-flag audit must-add).
+  # Pack revision 33 (signed, owner decision 160; owner decision 155, red-flag audit must-add).
   - {id: child_testis, title_tr: "Testis ağrısı"}
 items:
   - id: ear_pain
@@ -115,7 +115,7 @@ items:
       - {code: tam, text_tr: "Evet, tam"}
       - {code: eksik, text_tr: "Eksik aşısı var"}
       - {code: bilmiyorum, text_tr: "Bilmiyorum"}
-  # Pack revision 33 (DRAFT, pending the owner's sign-off; owner decision 155, red-flag audit must-add).
+  # Pack revision 33 (signed, owner decision 160; owner decision 155, red-flag audit must-add).
   - id: child_face_swelling
     kind: yes_no
     tier: T0
@@ -123,9 +123,9 @@ items:
     section: warning_signs
     label_tr: "Yüzde, dudakta ya da dilde ani şişlik"
     text_tr: "Çocuğunuzun yüzünde, dudaklarında ya da dilinde aniden başlayan bir şişlik var mı?"
-    # Pack revision 33 (owner decision 152, pending sign-off): the confirmation of a told "yes".
+    # Pack revision 33 (owner decision 152, signed in decision 160): the confirmation of a told "yes".
     text_told_tr: "Çocuğunuzun yüzünde, dudaklarında ya da dilinde aniden başlayan bir şişlik olduğunu söylediniz. Doğru anladım mı?"
-  # Pack revision 33 (DRAFT, pending the owner's sign-off; owner decision 155, red-flag audit must-add).
+  # Pack revision 33 (signed, owner decision 160; owner decision 155, red-flag audit must-add).
   - id: child_colour
     kind: yes_no
     tier: T0
@@ -133,9 +133,9 @@ items:
     section: warning_signs
     label_tr: "Çok soluk ya da alacalı ten, morarmış dudaklar"
     text_tr: "Çocuğunuzun teni çok soluk ya da alacalı mı, ya da dudakları morardı mı?"
-    # Pack revision 33 (owner decision 152, pending sign-off): the confirmation of a told "yes".
+    # Pack revision 33 (owner decision 152, signed in decision 160): the confirmation of a told "yes".
     text_told_tr: "Çocuğunuzun teninin çok soluk ya da alacalı olduğunu ya da dudaklarının morardığını söylediniz. Doğru anladım mı?"
-  # Pack revision 33 (DRAFT, pending the owner's sign-off; owner decision 155, red-flag audit must-add).
+  # Pack revision 33 (signed, owner decision 160; owner decision 155, red-flag audit must-add).
   - id: child_green_vomit
     kind: yes_no
     tier: T0
@@ -143,9 +143,9 @@ items:
     section: warning_signs
     label_tr: "Yeşil renkli kusma"
     text_tr: "Çocuğunuz yeşil renkli kusuyor mu?"
-    # Pack revision 33 (owner decision 152, pending sign-off): the confirmation of a told "yes".
+    # Pack revision 33 (owner decision 152, signed in decision 160): the confirmation of a told "yes".
     text_told_tr: "Çocuğunuzun yeşil renkli kustuğunu söylediniz. Doğru anladım mı?"
-  # Pack revision 33 (DRAFT, pending the owner's sign-off; owner decision 155, red-flag audit must-add).
+  # Pack revision 33 (signed, owner decision 160; owner decision 155, red-flag audit must-add).
   - id: child_testicular_pain
     kind: yes_no
     tier: T0
@@ -154,9 +154,9 @@ items:
     section: warning_signs
     label_tr: "Testiste ani şiddetli ağrı"
     text_tr: "Çocuğunuzun testislerinden birinde aniden başlayan şiddetli bir ağrı var mı?"
-    # Pack revision 33 (owner decision 152, pending sign-off): the confirmation of a told "yes".
+    # Pack revision 33 (owner decision 152, signed in decision 160): the confirmation of a told "yes".
     text_told_tr: "Çocuğunuzun testislerinden birinde aniden başlayan şiddetli bir ağrı olduğunu söylediniz. Doğru anladım mı?"
-  # Pack revision 33 (DRAFT, pending the owner's sign-off; owner decision 155, red-flag audit must-add).
+  # Pack revision 33 (signed, owner decision 160; owner decision 155, red-flag audit must-add).
   - id: child_ingestion
     kind: yes_no
     tier: T0
@@ -164,7 +164,7 @@ items:
     section: warning_signs
     label_tr: "İlaç, kimyasal madde ya da düğme pil yutma"
     text_tr: "Çocuğunuz bir ilaç, kimyasal madde ya da düğme pil yutmuş olabilir mi?"
-    # Pack revision 33 (owner decision 152, pending sign-off): the confirmation of a told "yes".
+    # Pack revision 33 (owner decision 152, signed in decision 160): the confirmation of a told "yes".
     text_told_tr: "Çocuğunuzun bir ilaç, kimyasal madde ya da düğme pil yutmuş olabileceğini söylediniz. Doğru anladım mı?"
 triggers:
   - id: t_ear
@@ -176,14 +176,14 @@ triggers:
   - id: t_antipyretic_detail
     when: {item: antipyretic_given, eq: "yes"}
     activate_modules: [antipyretic_detail]
-  # Pack revision 33 (DRAFT, pending the owner's sign-off; owner decision 155, red-flag audit must-add).
+  # Pack revision 33 (signed, owner decision 160; owner decision 155, red-flag audit must-add).
   - id: t_child_testis
     when: {item: sex, in: [erkek, belirtmek_istemiyorum]}
     activate_modules: [child_testis]
 precedence:
   - {before: ear_discharge, after: ear_side}
   - {before: child_fever_max, after: antipyretic_given}
-  # Pack revision 33 (DRAFT, pending the owner's sign-off; owner decision 155, red-flag audit must-add).
+  # Pack revision 33 (signed, owner decision 160; owner decision 155, red-flag audit must-add).
   - {before: child_face_swelling, after: severe_bleeding, unless_told: [severe_bleeding]}
   - {before: child_colour, after: severe_bleeding, unless_told: [severe_bleeding]}
   - {before: child_green_vomit, after: severe_bleeding, unless_told: [severe_bleeding]}
@@ -198,7 +198,7 @@ yellow_rules:
         - {item: age_years, lt: {value: 1, signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}}}
         - {item: infant_under_3_months, eq: "no"}
         - {item: child_fever_max, gte: {value: 39.0, signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}}}
-  # Pack revision 33 (DRAFT, pending the owner's sign-off; owner decision 155, red-flag audit must-add).
+  # Pack revision 33 (signed, owner decision 160; owner decision 155, red-flag audit must-add).
   - id: y_child_r33_red_flag_unknown
     staff_note_tr: "Yanıtlanmadı: {yanitlar}"
     when:
@@ -209,23 +209,23 @@ yellow_rules:
         - {item: child_testicular_pain, eq: "unknown"}
         - {item: child_ingestion, eq: "unknown"}
 red_rules:
-  # Pack revision 33 (DRAFT, pending the owner's sign-off; owner decision 155, red-flag audit must-add).
+  # Pack revision 33 (signed, owner decision 160; owner decision 155, red-flag audit must-add).
   - id: r_child_face_swelling
     when: {item: child_face_swelling, eq: "yes"}
     script_id: s_red_child
-  # Pack revision 33 (DRAFT, pending the owner's sign-off; owner decision 155, red-flag audit must-add).
+  # Pack revision 33 (signed, owner decision 160; owner decision 155, red-flag audit must-add).
   - id: r_child_colour
     when: {item: child_colour, eq: "yes"}
     script_id: s_red_child
-  # Pack revision 33 (DRAFT, pending the owner's sign-off; owner decision 155, red-flag audit must-add).
+  # Pack revision 33 (signed, owner decision 160; owner decision 155, red-flag audit must-add).
   - id: r_child_green_vomit
     when: {item: child_green_vomit, eq: "yes"}
     script_id: s_red_child
-  # Pack revision 33 (DRAFT, pending the owner's sign-off; owner decision 155, red-flag audit must-add).
+  # Pack revision 33 (signed, owner decision 160; owner decision 155, red-flag audit must-add).
   - id: r_child_testicular_pain
     when: {item: child_testicular_pain, eq: "yes"}
     script_id: s_red_child
-  # Pack revision 33 (DRAFT, pending the owner's sign-off; owner decision 155, red-flag audit must-add).
+  # Pack revision 33 (signed, owner decision 160; owner decision 155, red-flag audit must-add).
   - id: r_child_ingestion
     when: {item: child_ingestion, eq: "yes"}
     script_id: s_red_child

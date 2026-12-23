@@ -253,9 +253,9 @@ class FrontierInput:
     #: even where their own module is not open yet ("dünden beri kafası karışık" in dahiliye, whose
     #: module only a polyuria answer opens). Ordering only (P2): triage reads the answer.
     pinned: frozenset[str] = frozenset()
-    #: Pack revision 33 (DRAFT, pending sign-off; on-site sim item 6, ``declined.py``): the patient declined
-    #: to talk (``finish_early_requested`` reason ``declined_to_talk``): only the open red flags are still
-    #: asked.
+    #: Pack revision 33 (signed, owner decision 160; on-site sim item 6, ``declined.py``): the patient
+    #: declined to talk (``finish_early_requested`` reason ``declined_to_talk``): only the open red flags are
+    #: still asked.
     safety_only: bool = False
 
 
@@ -465,7 +465,8 @@ def compute_frontier(pack: CompiledPack, inp: FrontierInput) -> Frontier:
 
     askable = {i for i in active if askable_item(i)}
     if inp.safety_only:
-        # Pack revision 33 (DRAFT, on-site sim item 6): the gentle path asks the red flags only.
+        # Pack revision 33 (signed, owner decision 160; on-site sim item 6): the gentle path asks the red
+        # flags only.
         askable = {i for i in askable if items[i].red_flag}
     # Sim review r16 m12 (P1: progress 0.448 for many questions, then 0.976 at once): the optional items
     # askable now are many more than the budget leaves room for; the progress counts only that room.

@@ -31,11 +31,11 @@ items:
     section: warning_signs
     label_tr: "Başkasına zarar verme düşüncesi"
     text_tr: "Son zamanlarda başka birine zarar vermeyi düşündüğünüz oldu mu?"
-    # Pack revision 33 (owner decision 152, pending sign-off): the confirmation of a told "yes".
+    # Pack revision 33 (owner decision 152, signed in decision 160): the confirmation of a told "yes".
     text_told_tr: "Son zamanlarda başka birine zarar vermeyi düşündüğünüzü söylediniz. Doğru anladım mı?"
     text_told_proxy_tr: "Hastanın son zamanlarda başka birine zarar vermeyi düşündüğünü söylediniz. Doğru anladım mı?"
     help_tr: "Yanıtınızı yalnızca sizinle ilgilenecek sağlık ekibi görür."
-  # Pack revision 33 (DRAFT, pending the owner's sign-off; owner decision 155, red-flag audit must-add).
+  # Pack revision 33 (signed, owner decision 160; owner decision 155, red-flag audit must-add).
   - id: self_harm_act
     kind: yes_no
     tier: T0
@@ -44,20 +44,20 @@ items:
     label_tr: "Kendine zarar verme ya da fazla ilaç içme"
     text_tr: "Son günlerde kendinize zarar verdiniz mi, ya da fazla miktarda ilaç içtiniz mi?"
     text_proxy_tr: "Hasta son günlerde kendine zarar verdi mi, ya da fazla miktarda ilaç içti mi?"
-    # Pack revision 33 (owner decision 152, pending sign-off): the confirmation of a told "yes".
+    # Pack revision 33 (owner decision 152, signed in decision 160): the confirmation of a told "yes".
     text_told_tr: "Son günlerde kendinize zarar verdiğinizi ya da fazla miktarda ilaç içtiğinizi söylediniz. Doğru anladım mı?"
     text_told_proxy_tr: "Hastanın son günlerde kendine zarar verdiğini ya da fazla miktarda ilaç içtiğini söylediniz. Doğru anladım mı?"
 precedence:
   # Revision 10 (round-8 F18): the universal bleeding screen is asked after this department's own red
   # flags (and the T0 questions that open them) while the story told no bleeding; still always asked (P6).
   - {before: harm_to_others, after: severe_bleeding, unless_told: [severe_bleeding]}
-  # Pack revision 33 (DRAFT, pending the owner's sign-off; owner decision 155, red-flag audit must-add).
+  # Pack revision 33 (signed, owner decision 160; owner decision 155, red-flag audit must-add).
   - {before: self_harm_act, after: severe_bleeding, unless_told: [severe_bleeding]}
 red_rules:
   - id: r_harm_to_others
     when: {item: harm_to_others, eq: "yes"}
     script_id: s_red_harm_others
-  # Pack revision 33 (DRAFT, pending the owner's sign-off; owner decision 155, red-flag audit must-add).
+  # Pack revision 33 (signed, owner decision 160; owner decision 155, red-flag audit must-add).
   - id: r_self_harm_act
     when: {item: self_harm_act, eq: "yes"}
     script_id: s_red_self_harm
@@ -67,7 +67,7 @@ yellow_rules:
     # patient, never triage; the signed label of each red flag left unknown fills {yanitlar}.
     staff_note_tr: "Yanıtlanmadı: {yanitlar}"
     when: {item: harm_to_others, eq: "unknown"}
-  # Pack revision 33 (DRAFT, pending the owner's sign-off; owner decision 155, red-flag audit must-add).
+  # Pack revision 33 (signed, owner decision 160; owner decision 155, red-flag audit must-add).
   - id: y_red_flag_unknown
     staff_note_tr: "Yanıtlanmadı: {yanitlar}"
     when:
@@ -79,7 +79,7 @@ red_scripts:
   - id: s_red_harm_others
     text_tr: "Bunu bizimle paylaştığınız için teşekkür ederiz. Görevliye haber verildi. Size yardımcı olacak biri hemen yanınıza gelecek."
 tier_overrides:
-  # Pack revision 33 (owner decision 151, DRAFT pending sign-off): the family history (soygeçmiş) is asked
+  # Pack revision 33 (owner decision 151, signed in decision 160): the family history (soygeçmiş) is asked
   # here, in its signed wording and order (common `doctor_completes` elsewhere).
   - {item: family_history, tier: T1, doctor_completes: false}
   - {item: family_history_detail, tier: T1, doctor_completes: false}

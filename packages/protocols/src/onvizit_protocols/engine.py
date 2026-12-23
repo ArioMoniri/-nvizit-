@@ -269,7 +269,8 @@ class _Acc:
     presented: list[dict[str, str]] = field(default_factory=list)
     questions_answered: int = 0
     finish_early: bool = False
-    #: Pack revision 33 (DRAFT, on-site sim item 6): the patient declined to talk; only red flags are asked.
+    #: Pack revision 33 (signed, owner decision 160; on-site sim item 6): the patient declined to talk; only
+    #: red flags are asked.
     safety_only: bool = False
     red: tuple[str, str] | None = None
     progress_max: float = 0.0
@@ -2055,11 +2056,12 @@ class SessionEngine:
     def _told_wording(
         item: Any, told: Mapping[str, Any], loc: LocalizedPack | None, acc: _Acc | None
     ) -> str | None:
-        """Pack revision 33 (owner decision 152, pending sign-off): the item's own confirmation of a told
-        "yes" ("Göğsünüzde ağrı, baskı ya da sıkışma olduğunu söylediniz. Doğru anladım mı?") in the session
-        language, the relative's in a relative's session; None for anything else (no wording, a told "no" or
-        another value, a child answering: the child's own words are signed for the question only). Wording
-        only: "Evet" is the told "yes", "Hayır" asks the signed question, triage reads the answer (P2)."""
+        """Pack revision 33 (owner decision 152, signed in decision 160): the item's own confirmation of a
+        told "yes" ("Göğsünüzde ağrı, baskı ya da sıkışma olduğunu söylediniz. Doğru anladım mı?") in the
+        session language, the relative's in a relative's session; None for anything else (no wording, a told
+        "no" or another value, a child answering: the child's own words are signed for the question only).
+        Wording only: "Evet" is the told "yes", "Hayır" asks the signed question, triage reads the answer
+        (P2)."""
         if loc is None or item.kind != "yes_no" or told.get("value") != "yes":
             return None
         if acc is not None and acc.answerer == "child":

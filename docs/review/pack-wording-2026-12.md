@@ -190,6 +190,6 @@ Budgets of the 20 new department packs (copied from Genel: 600 s, 0.6, 30 questi
 free-text costs of `chronic_illness_list`, `surgery_list` and the child core, the child age gates
 (pregnancy from 12, infant module under 1 year) and the child high-severity threshold (8).
 
-## Pack revision 33 (2026-12-22): awaiting clinical re-signoff
+## Pack revision 33 (2026-12-22): signed 2026-12-23 (owner decision 160)
 
-The packs of revision 33 (owner decisions 151 and 152, on-site sim items 2 and 6) are drafts awaiting clinical re-signoff; the wording to sign is listed in docs/review/signoff-r33.md and the hashes under *Pending re-signoff* in content/packs/SIGNOFF.md.
+The packs of revision 33 (owner decisions 151, 152 and 155, on-site sim items 2 and 6, on-site round 4) were signed as drafted by the owner in the clinician role on 2026-12-23 (decision 160); the signed wording is listed in docs/review/signoff-r33.md and the hashes are in the signed table of content/packs/SIGNOFF.md.

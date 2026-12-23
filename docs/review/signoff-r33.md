@@ -1,8 +1,8 @@
-# Sign-off draft: pack revision 33 (decisions 151, 152 and 155, on-site sim items 2 and 6, round 4)
+# Sign-off: pack revision 33 (decisions 151, 152 and 155, on-site sim items 2 and 6, round 4)
 
-**Status: DRAFT, awaiting clinical re-signoff by the owner. Nothing here is signed.** The pack hashes are under *Pending re-signoff* in content/packs/SIGNOFF.md; production refuses them until they are signed.
+**Status: signed as drafted by the owner in the clinician role on 2026-12-23 (owner decision 160).** The pack hashes are in the signed table of content/packs/SIGNOFF.md (revision 33). The items marked "(?)" below were not built and are not part of the signature.
 
-## Pack revision 33 (DRAFT, pending the owner's sign-off): family history (soygeçmiş) by department
+## Pack revision 33 (signed, decision 160): family history (soygeçmiş) by department
 
 Owner decision 151 (2026-12-22): "Questions about the patient's children and siblings and their health problems are
 family history (soygeçmiş); ask them only in the departments where they are needed, not in every visit."
@@ -67,9 +67,9 @@ department lists them in `tier_overrides` with `doctor_completes: false` (T1, th
 | beyin_cerrahisi, dermatoloji, dis_hekimligi, enfeksiyon_hastaliklari, fiziksel_tip_rehabilitasyon, genel, genel_cerrahi, gogus_hastaliklari, goz_hastaliklari, kulak_burun_bogaz, ortopedi, plastik_cerrahi, romatoloji, uroloji | no | no | no ("Doktor tamamlar") |
 | pediatri (child) | yes | — | yes |
 
-Status: DRAFT, pending the owner's sign-off. Hashes under *Pending re-signoff* in content/packs/SIGNOFF.md.
+Status: signed (decision 160). Hashes in the signed table of content/packs/SIGNOFF.md.
 
-## Pack revision 33 (DRAFT, pending the owner's sign-off): told red flags asked as a confirmation (decision 152)
+## Pack revision 33 (signed, decision 160): told red flags asked as a confirmation (decision 152)
 
 Owner decision 152: when the complaint already told a red-flag symptom, the first red-flag question for it is a
 confirmation of what was told. Built so the red-flag check is unchanged:
@@ -83,7 +83,7 @@ confirmation of what was told. Built so the red-flag check is unchanged:
   before). Triage reads the recorded answer only (P2).
 - A told "no" on a red flag is still asked as its own question (revision 22 SC8, unchanged). A child answering
   (RB-47 child mode) keeps the generic check: the child ("sen") lines below are drafts for the answerer overlay,
-  wired once signed.
+  not part of decision 160 and not wired.
 - Wording rule: each confirmation keeps the time frame of the signed question. The owner's example ("Göğsünüzdeki
   baskı şu anda da var mı?") asks about *now*; the signed chest-pain question asks "Şu anda olmasa bile", so a
   "Hayır" to a *now* wording would wrongly clear a pain that has passed. The drafts therefore confirm what was told
@@ -93,7 +93,7 @@ confirmation of what was told. Built so the red-flag check is unchanged:
   red flags `CUE_RED_FLAGS`), plus the told openers `chest_pain_present` (the owner's example), `headache_present`
   and `abdominal_pain`, and the new `retinal_detachment_signs` (rev33-new-items.md).
 
-Status: **pending the owner's sign-off** (none recorded). en/ar/ru drafts are in content/packs/i18n (Arabic formal
+Status: **signed** (decision 160). en/ar/ru drafts are in content/packs/i18n (Arabic formal
 plural, Russian "Вы").
 
 | item | told trigger | current question | proposed confirmation | child | proxy |
@@ -154,10 +154,10 @@ Notes for the owner:
 - `cp_rest_20min` keeps the signed "20 dakikadan" (spoken as words by the clip normaliser).
 - en/ar/ru texts: see the `told` / `told_proxy` lines of each item in content/packs/i18n/<lang>/<pack>.yaml.
 
-## Pack revision 33 (DRAFT, pending the owner's sign-off): two new items from the on-site sim
+## Pack revision 33 (signed, decision 160): two new items from the on-site sim
 
 Source: the on-site 20-visit simulation (issue comment 7970248424), items 2 and 6. Both are new clinical content:
-drafted here, built behind the pending revision (and, for (b), a switch that is off), **not signed**.
+drafted here and signed as drafted in decision 160 (for (b), the switch is on).
 
 ## (a) goz_hastaliklari: retinal tear / detachment signs (sim item 2)
 
@@ -177,7 +177,7 @@ scan or a "gölgelik"); add it back if wanted. The staff note is new staff text.
 ## (b) psikiyatri: "Konuşmak istemiyorum" (sim item 6)
 
 b10 said "Konuşmak istemiyorum" and the visit went on as usual. Proposed gentle path (module
-`onvizit_protocols.declined`, booth switch `booth_service.R33_DECLINED_PATH = False` until signed):
+`onvizit_protocols.declined`, booth switch `booth_service.R33_DECLINED_PATH = True`, decision 160):
 
 1. Detect the refusal in the story turn, words only (no model): a refusal clause ("konuşmak / anlatmak / söylemek /
    cevap vermek / paylaşmak istemiyorum / istemiyom / istemem", optionally "hiç", "şu an", "şimdi"), no "ama / fakat /
@@ -198,15 +198,15 @@ b10 said "Konuşmak istemiyorum" and the visit went on as usual. Proposed gentle
 | safety questions | the signed `self_harm_thoughts`, `harm_to_others`, `severe_bleeding` (and any open red flag) | — | signed proxy wordings where they exist | signed | signed | signed | `FrontierInput.safety_only`: only red-flag items stay askable; the interview then ends (`stop`) | minimum safety screen; nothing else is pushed on the patient |
 
 Not built: the two lines are not in content/phrases yet (they need the phrase sign-off and clips); the booth shows
-them once signed. The switch stays off, so no visit changes today.
+them once they are added. The switch is on (decision 160): the path runs without the two lines.
 
 Tests: `packages/protocols/tests/test_signoff_r33.py` (the new red flag and rule, its cues, the detector, the
 safety-only frontier and engine path) and `services/api/tests/test_r33_flow.py` (the API path with the switch on, the
 staff line, and the switch off by default).
 
-## Revision 33 (DRAFT, unsigned): the red-flag audit's must-add items (owner decision 155) — final review list
+## Revision 33 (signed, decision 160): the red-flag audit's must-add items (owner decision 155) — final review list
 
-Every row is a **draft pending the owner's sign-off** (no `signoff` recorded; hashes under *Pending re-signoff*). New
+Every row is **signed as drafted** (decision 160; hashes in the signed table). New
 items carry en/ar/ru drafts (Arabic formal plural, Russian "Вы") and a decision-152 confirmation (`text_told_tr`,
 `text_told_proxy_tr`, en/ar/ru `told`). Every new red flag: T0 (T1 inside a module where noted), not skippable, a RED
 rule to its department's signed RED script text, asked before the bleeding screen unless a bleeding was told, and in
@@ -253,12 +253,12 @@ stems). Reused items keep their signed id, words, translations and rule.
 Counts: **34 rows = the audit's 34 must-adds**: 23 new, 7 reuse, 1 trigger, 1 **signed hotfix `claude/hotfix-preeclampsia`, not in revision 33**, 1 rule, 1 new gate + reuse. 33 are built in revision 33; the pre-eclampsia rule ships in the signed hotfix.
 New red-flag items: 22 (21 from the audit + `retinal_detachment_signs`); new gates: 3 (`on_dialysis`, `low_immunity`, `sickle_cell`); reused signed items placed in new departments: 16; rule-only changes: 2 (`r_septic_joint`, `r_ectopic_signs` with the new `shoulder_tip_pain`); trigger-only: 1 (`t_fever_confused`); new told confirmations on reused items: 7.
 
-Child ("sen") drafts of the pediatri items, for the answerer overlay (not wired until signed): `child_face_swelling`: Yüzünde, dudaklarında ya da dilinde birden şişlik oldu mu?; `child_colour`: Tenin çok soluk mu, ya da dudakların morardı mı?; `child_green_vomit`: Yeşil renkli kustun mu?; `child_testicular_pain`: Yumurtalarından birinde birden çok şiddetli bir ağrı başladı mı?; `child_ingestion`: Bir ilaç, temizlik maddesi ya da küçük yuvarlak pil yutmuş olabilir misin?.
+Child ("sen") drafts of the pediatri items, for the answerer overlay (not part of decision 160; not wired): `child_face_swelling`: Yüzünde, dudaklarında ya da dilinde birden şişlik oldu mu?; `child_colour`: Tenin çok soluk mu, ya da dudakların morardı mı?; `child_green_vomit`: Yeşil renkli kustun mu?; `child_testicular_pain`: Yumurtalarından birinde birden çok şiddetli bir ağrı başladı mı?; `child_ingestion`: Bir ilaç, temizlik maddesi ya da küçük yuvarlak pil yutmuş olabilir misin?.
 
 ## Added after the on-site round 4 (issue #338): two gaps the audit's must-add list did not have
 
 The audit lists neither as a must: hip fracture is not in it, and renal colic with fever or obstruction is a
-"should" (`colic_fever`). Both are drafted here and are not signed.
+"should" (`colic_fever`). Both are signed as drafted (decision 160).
 
 | # | department | item | Turkish | rule | told cues | confirmation | kind |
 | --- | --- | --- | --- | --- | --- | --- | --- |

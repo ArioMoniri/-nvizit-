@@ -1,4 +1,5 @@
-"""Pack revision 33 (DRAFT, pending the owner's sign-off; docs/review/signoff-r33.md). Nothing here is signed.
+"""Pack revision 33, signed as drafted by the owner in the clinician role on 2026-12-23 (owner decision 160;
+docs/review/signoff-r33.md, content/packs/SIGNOFF.md).
 
 * Decision 151: the family block (soygeçmiş) is asked only in the departments that need it, in its signed
 words.
@@ -6,12 +7,14 @@ words.
 * On-site sim item 2 and decision 155: the red-flag audit's must-add items (new wording, rules, told cues;
 reused
   signed items).
-* On-site sim item 6: the psikiyatri gentle path after "Konuşmak istemiyorum" (switch off until signed).
+* On-site sim item 6: the psikiyatri gentle path after "Konuşmak istemiyorum" (booth switch on).
+* On-site round 4 (issue #338): the hip-fracture and renal-colic RED rules.
 """
 
 from __future__ import annotations
 
 import re
+import shutil
 import sys
 from pathlib import Path
 from typing import Any
@@ -26,6 +29,7 @@ from onvizit_protocols.compiler import PackCompileError, compile_pack
 from onvizit_protocols.decision_model import load_tables
 from onvizit_protocols.dsl import PackSpec
 from onvizit_protocols.frontier import FrontierInput, compute_frontier
+from onvizit_protocols.icd_tables import sha256_file
 from onvizit_protocols.narrative_fill import CUE_RED_FLAGS
 from onvizit_protocols.signoff import read_signoff_record, wording_status
 from onvizit_protocols.triage import evaluate
@@ -37,6 +41,72 @@ SIGNOFF = REPO_PACKS / "SIGNOFF.md"
 DECISION = REPO_PACKS.parent / "decision"
 REVIEW = REPO_PACKS.parents[1] / "docs" / "review" / "signoff-r33.md"
 
+R33_SECTION = "## Packs, decision tables and translations — revision 33"
+#: The pack versions of revision 33 (one step on from revision 32 for every pack it changed).
+PACK_VERSIONS = {
+    "beyin_cerrahisi": "0.1.7",
+    "common": "0.1.17",
+    "common_cocuk": "0.1.8",
+    "common_genel": "0.1.4",
+    "dahiliye": "0.1.12",
+    "ddx_abdominal_pain": "0.1.8",
+    "ddx_chest_pain": "0.1.4",
+    "ddx_headache": "0.1.7",
+    "dermatoloji": "0.1.8",
+    "dis_hekimligi": "0.1.5",
+    "endokrinoloji": "0.1.8",
+    "enfeksiyon_hastaliklari": "0.1.5",
+    "fiziksel_tip_rehabilitasyon": "0.1.2",
+    "gastroenteroloji": "0.1.7",
+    "genel_cerrahi": "0.1.7",
+    "gogus_hastaliklari": "0.1.11",
+    "goz_hastaliklari": "0.1.5",
+    "hematoloji": "0.1.4",
+    "kadin_dogum": "0.1.7",
+    "kalp_damar_cerrahisi": "0.1.5",
+    "kardiyoloji": "0.1.12",
+    "kulak_burun_bogaz": "0.1.6",
+    "nefroloji": "0.1.2",
+    "noroloji": "0.1.9",
+    "ortopedi": "0.1.13",
+    "pediatri": "0.1.3",
+    "psikiyatri": "0.1.5",
+    "romatoloji": "0.1.2",
+    "tibbi_onkoloji": "0.1.5",
+    "uroloji": "0.1.13",
+}
+#: The decision tables revision 33 changed (alert rows and the new items' likelihoods), signed again.
+TABLE_VERSIONS = {
+    "dermatoloji": "0.1.4",
+    "endokrinoloji": "0.1.2",
+    "fiziksel_tip_rehabilitasyon": "0.1.2",
+    "genel_cerrahi": "0.1.3",
+    "gogus_hastaliklari": "0.1.5",
+    "goz_hastaliklari": "0.1.2",
+    "hematoloji": "0.1.2",
+    "kalp_damar_cerrahisi": "0.1.2",
+    "kulak_burun_bogaz": "0.1.2",
+    "nefroloji": "0.1.2",
+    "noroloji": "0.1.5",
+    "ortopedi": "0.1.7",
+    "pediatri": "0.1.2",
+    "psikiyatri": "0.1.2",
+    "romatoloji": "0.1.2",
+    "tibbi_onkoloji": "0.1.2",
+    "uroloji": "0.1.5",
+}
+#: The yes/no items revision 33 adds (decision 155, on-site rounds).
+NEW_YES_NO = frozenset(
+    {
+        "sudden_vision_double", "sudden_breathless_onset", "hernia_incarcerated", "priapism",
+        "sudden_hearing_loss", "penetrating_eye_injury", "retinal_detachment_signs", "shoulder_tip_pain",
+        "child_face_swelling", "child_colour", "child_green_vomit", "child_testicular_pain",
+        "child_ingestion",
+        "self_harm_act", "skin_spreading_painful", "rising_pain_after_injury", "open_fracture", "hypo_now",
+        "dialysis_missed", "sickle_crisis", "mscc_symptoms", "gca_visual", "aaa_pain", "on_dialysis",
+        "low_immunity", "sickle_cell", "single_kidney",
+    }
+)  # fmt: skip
 FAMILY = ("family_history", "family_history_detail")
 CHILDREN = ("children_any", "children_daughters", "children_sons", "children_health", "children_health_list")
 SIBLINGS = ("siblings_sisters", "siblings_brothers")
@@ -153,29 +223,93 @@ def _walk(
 # --------------------------------------------------------------------------- the record
 
 
-def test_revision_33_is_pending_and_nothing_of_it_is_signed(repo: PackRegistry) -> None:
+def test_revision_33_is_signed_under_decision_160(repo: PackRegistry) -> None:
     record = read_signoff_record(SIGNOFF)
     hashes = {d.code: repo.pack_hash(d.code) for d in repo.departments()}
-    status = wording_status(hashes, record)
-    assert set(status.values()) == {"pending"}, status
+    assert set(wording_status(hashes, record).values()) == {"signed"}
+    assert record.pending == {}
     text = SIGNOFF.read_text(encoding="utf-8")
-    pending = text.split("## Pending re-signoff", 1)[1].split("## Revisions", 1)[0]
-    assert "**Revision 33 (DRAFT), pending the owner's sign-off.**" in pending
-    for code, digest in hashes.items():
-        assert f"| `{code}` | `{digest}` | pending |" in pending, code
+    table = text.split("## Signed pack hashes", 1)[1].split("## Pending re-signoff", 1)[0]
+    rows = re.findall(r"^\| `([a-z_]+)` \| `([0-9a-f]{64})` \|$", table, re.M)
+    # The 26 rows of revision 33 close the table, one per department, in order.
+    assert rows[-26:] == sorted(hashes.items())
+    assert text.split("## Pending re-signoff", 1)[1].split("## Revisions", 1)[0].strip().startswith("None.")
     status_par = text.split("## Status", 1)[1].split("## Signed pack hashes", 1)[0]
+    assert "**Signed (revision 33).**" in status_par
     para = next(p for p in status_par.split("\n\n") if p.startswith("Revision 33 "))
-    assert "pending the owner's sign-off" in para and "signoff: none" in para
+    assert "owner decision 160" in para and "`R33_DECLINED_PATH` on" in para
+    assert "replaces revision 20 item 5's YELLOW" in para
     row = next(line for line in text.splitlines() if line.startswith("| 33 |"))
-    assert row.endswith("| Pending the owner's sign-off (none recorded) |")
-    assert "awaiting clinical re-signoff" in REVIEW.read_text(encoding="utf-8")
+    assert row.endswith(
+        "| The clinician (role only), 2026-12-23, decision 160; signed by the clinical owner |"
+    )
+    review = REVIEW.read_text(encoding="utf-8")
+    assert "signed as drafted by the owner in the clinician role on 2026-12-23 (owner decision 160)" in review
+    assert "awaiting clinical re-signoff" not in review
 
 
-def test_the_translations_are_current_and_their_new_lines_marked_as_drafts(repo: PackRegistry) -> None:
+@pytest.mark.parametrize("name", sorted(PACK_VERSIONS))
+def test_each_changed_pack_carries_its_revision_33_version(name: str) -> None:
+    raw = (REPO_PACKS / f"{name}.yaml").read_text(encoding="utf-8")
+    assert yaml.safe_load(raw)["version"] == PACK_VERSIONS[name]
+    assert (
+        "Pack revision 33" in raw and "pending" not in raw.split("Pack revision 33", 1)[1].split("\n", 1)[0]
+    )
+
+
+@pytest.mark.parametrize("name", sorted(TABLE_VERSIONS))
+def test_each_changed_decision_table_is_signed_in_revision_33(name: str) -> None:
+    path = DECISION / f"{name}.yaml"
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    assert data["version"] == TABLE_VERSIONS[name] and data["status"] == "signed"
+    assert data["signoff"] == {
+        "role": "clinician",
+        "recorded_by": "Vivax Teknoloji",
+        "on_instruction_of": "clinical owner",
+        "at": "2026-12-23",
+        "revision": 33,
+        "decision": 160,
+    }
+    section = SIGNOFF.read_text(encoding="utf-8").split(R33_SECTION, 1)[1].split("\n## ", 1)[0]
+    assert f"`content/decision/{name}.yaml` v{TABLE_VERSIONS[name]} (sha256 `{sha256_file(path)}`" in section
+
+
+def test_no_other_table_was_signed_in_revision_33() -> None:
+    for path in sorted(DECISION.glob("*.yaml")):
+        revision = yaml.safe_load(path.read_text(encoding="utf-8"))["signoff"]["revision"]
+        assert (revision == 33) == (path.stem in TABLE_VERSIONS), path.stem
+
+
+def test_changed_wording_is_unsigned_and_refused(tmp_path: Path) -> None:
+    """The signature covers the signed hashes only: one changed word in a revision-33 confirmation makes the
+    pack unsigned again (production refuses to start on it), and every other pack stays signed."""
+    packs = tmp_path / "packs"
+    shutil.copytree(REPO_PACKS, packs)
+    path = packs / "goz_hastaliklari.yaml"
+    raw = path.read_text(encoding="utf-8")
+    told = "olduğunu söylediniz. Doğru anladım mı?"
+    assert told in raw
+    path.write_text(raw.replace(told, "olduğunu söylediniz. Doğru mu?", 1), encoding="utf-8")
+    changed = PackRegistry.load(packs)
+    hashes = {d.code: changed.pack_hash(d.code) for d in changed.departments()}
+    status = wording_status(hashes, read_signoff_record(packs / "SIGNOFF.md"))
+    assert status["goz_hastaliklari"] == "unsigned"
+    assert {s for code, s in status.items() if code != "goz_hastaliklari"} == {"signed"}
+
+
+def test_the_translations_are_current_and_signed_on_the_ai_draft_basis(repo: PackRegistry) -> None:
     for lang in ("en", "ar", "ru"):
         assert repo.language_status(lang).complete, repo.language_status(lang).problems
-        raw = (REPO_PACKS / "i18n" / lang / "common.yaml").read_text(encoding="utf-8")
-        assert "Re-pinned to pack revision 33 (DRAFT, pending the owner's sign-off" in raw
+        for name in sorted(PACK_VERSIONS):
+            path = REPO_PACKS / "i18n" / lang / f"{name}.yaml"
+            raw = path.read_text(encoding="utf-8")
+            header = raw.split("translation_version:", 1)[0]
+            part = " ".join(header.split("Re-pinned to pack revision 33", 1)[1].replace("#", " ").split())
+            assert "decision 160" in part and "pending" not in part, path
+            # New translated text (the told lines, the new items) is signed on the AI-draft basis of decision
+            # 144; a pack re-pinned for the family block only has none.
+            ai = "AI translation, to be reviewed by a native speaker" in part
+            assert ai or "no translated text changed" in part, path
 
 
 # --------------------------------------------------------------------------- decision 151: the family block
@@ -431,7 +565,7 @@ def test_each_new_red_flag(repo: PackRegistry, dept: str, item_id: str) -> None:
     assert "severe_bleeding" in pack.items
 
 
-def test_the_arabic_drafts_use_the_formal_plural(repo: PackRegistry) -> None:
+def test_the_arabic_and_russian_confirmations_use_the_formal_address(repo: PackRegistry) -> None:
     for dept, item_id in NEW_FLAGS:
         if dept == "pediatri":
             continue
@@ -561,14 +695,14 @@ def test_the_gentle_path_asks_only_the_safety_questions_then_ends(engine: Sessio
     assert "self_harm_thoughts" in asked and state.screen != "question"
 
 
-def test_the_drafts_are_in_four_languages_and_the_switch_is_off() -> None:
-    from onvizit_protocols.declined import DRAFT_LINES, STAFF_LINE_TR
+def test_the_lines_are_in_four_languages_and_the_switch_is_on() -> None:
+    from onvizit_protocols.declined import LINES, STAFF_LINE_TR
 
-    for lines in DRAFT_LINES.values():
+    for lines in LINES.values():
         assert set(lines) == {"tr", "en", "ar", "ru"}
     assert STAFF_LINE_TR == "Hasta konuşmak istemediğini belirtti; yalnızca güvenlik soruları soruldu."
     assert re.search(
-        r"R33_DECLINED_PATH = False",
+        r"\nR33_DECLINED_PATH = True\n",
         (REPO_PACKS.parents[1] / "services" / "api" / "src" / "onvizit_api" / "booth_service.py").read_text(),
     )
 

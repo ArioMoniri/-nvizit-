@@ -33,7 +33,7 @@ items:
     # Pack revision 15 (sign-off items 15 and 31, sim review r14 M11): staff label; plain wording.
     label_tr: "Kusmukta kan / dışkıda kan ya da kapkara (siyah) dışkı"
     text_tr: "Kusmuğunuzda kan veya dışkınızda kan ya da kapkara renk gördünüz mü?"
-    # Pack revision 33 (owner decision 152, pending sign-off): the confirmation of a told "yes".
+    # Pack revision 33 (owner decision 152, signed in decision 160): the confirmation of a told "yes".
     text_told_tr: "Kusmuğunuzda kan ya da dışkınızda kan veya kapkara renk gördüğünüzü söylediniz. Doğru anladım mı?"
     text_told_proxy_tr: "Hastanın kusmuğunda kan ya da dışkısında kan veya kapkara renk görüldüğünü söylediniz. Doğru anladım mı?"
     text_simple_tr: "Kustuğunuzda kan geldi mi, ya da büyük tuvalette kan ya da kapkara bir kaka gördünüz mü?"
@@ -44,7 +44,7 @@ items:
     section: warning_signs
     label_tr: "Ani ve çok şiddetli karın ağrısı"
     text_tr: "Karnınızda birden başlayan çok şiddetli bir ağrı var mı?"
-    # Pack revision 33 (owner decision 152, pending sign-off): the confirmation of a told "yes".
+    # Pack revision 33 (owner decision 152, signed in decision 160): the confirmation of a told "yes".
     text_told_tr: "Karnınızda birden başlayan çok şiddetli bir ağrı olduğunu söylediniz. Doğru anladım mı?"
     text_told_proxy_tr: "Hastanın karnında birden başlayan çok şiddetli bir ağrı olduğunu söylediniz. Doğru anladım mı?"
   # Revision 11 (ddx-depth C11): abdominal pain characterised as in dahiliye (same signed question).
@@ -83,7 +83,7 @@ tier_overrides:
   # Pack revision 12 (sim review r11b m3; owner decision 2026-12-13): whether the periods have stopped
   # is required here (optional in common), asked when the menstrual module opens (a woman not pregnant).
   - {item: periods_stopped, tier: T1}
-  # Pack revision 33 (owner decision 151, DRAFT pending sign-off): the family history (soygeçmiş) is asked
+  # Pack revision 33 (owner decision 151, signed in decision 160): the family history (soygeçmiş) is asked
   # here, in its signed wording and order (common `doctor_completes` elsewhere).
   - {item: family_history, tier: T1, doctor_completes: false}
   - {item: family_history_detail, tier: T1, doctor_completes: false}

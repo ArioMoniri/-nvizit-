@@ -8,9 +8,9 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-import r33_draft
 import yaml
 from conftest import REPO_PACKS
+from test_signoff_r33 import PACK_VERSIONS as R33_VERSIONS
 
 from onvizit_protocols import PackRegistry
 from onvizit_protocols.frontier import FrontierInput, compute_frontier
@@ -43,9 +43,8 @@ def _adults(repo: PackRegistry) -> list[str]:
 def test_common_carries_revision_32_and_only_p1_to_p3_changed() -> None:
     raw = _raw("common")
     text = (REPO_PACKS / "common.yaml").read_text(encoding="utf-8")
-    assert (
-        r33_draft.bumped(raw["version"], "0.1.16") and "Pack revision 32" in text and "decision 140" in text
-    )
+    # Pack revision 33 (decision 160; test_signoff_r33) bumped common again.
+    assert raw["version"] == R33_VERSIONS["common"] and "Pack revision 32" in text and "decision 140" in text
     items = {item["id"]: item for item in raw["items"]}
     for item_id in ASKED:
         assert items[item_id]["tier"] == "T1" and "doctor_completes" not in items[item_id], item_id
@@ -128,7 +127,7 @@ def test_signoff_records_revision_32(repo: PackRegistry) -> None:
     table = text.split("## Signed pack hashes", 1)[1].split("## Pending re-signoff", 1)[0]
     signed = set(re.findall(r"^\| `([a-z_]+)` \| `([0-9a-f]{64})` \|$", table, re.M))
     for dept in (d.code for d in repo.departments()):
-        assert r33_draft.signed_or_pending(dept, repo.pack_hash(dept), signed), dept
+        assert (dept, repo.pack_hash(dept)) in signed, dept
     # The revision-30 rows stay as history.
     assert ("dahiliye", "5e0fc07f6699d5df2790976d96cdac94005753242cf1596a95277d071ed674c4") in signed
 

@@ -1,8 +1,8 @@
 # All wording and every numeric value require clinical sign-off before the pilot (see README.md).
 # Pack revision 29 (clinical owner approval of 2026-12-22, decision 130, sim review r29 S2; clinician role):
 # the YELLOW rule `y_red_flag_unknown` names the unanswered red flags to the staff ("Yanıtlanmadı: {yanitlar}").
-# Pack revision 33 (DRAFT, pending the owner's sign-off, owner decision 155, 2026-12-22): the red-flag audit's must-add
-# items (new wording, rules and told-flag cues; reused signed items), drafted and not yet signed.
+# Pack revision 33 (signed, owner decision 160; owner decision 155, 2026-12-22): the red-flag audit's must-add
+# items (new wording, rules and told-flag cues; reused signed items), signed as drafted on 2026-12-23.
 dsl_version: 2
 kind: department
 pack_id: enfeksiyon_hastaliklari
@@ -50,7 +50,7 @@ items:
     section: warning_signs
     label_tr: "Ateşle solmayan morumsu döküntü"
     text_tr: "Ateşinizle birlikte, üzerine bastırınca solmayan morumsu bir döküntü var mı?"
-  # Pack revision 33 (DRAFT, owner decision 155): the signed uroloji item, reused here.
+  # Pack revision 33 (signed, owner decision 160; owner decision 155): the signed uroloji item, reused here.
   - id: uro_confused
     kind: yes_no
     tier: T0
@@ -62,7 +62,7 @@ items:
     # Pack revision 19 (sign-off item 7): the wording for a relative who types; pack revision 20 (sign-off
     # item 7): shown in a relative's session.
     text_proxy_tr: "Hastada ateşle birlikte kafa karışıklığı ya da aşırı uyku hâli oldu mu?"
-    # Pack revision 33 (owner decision 152, pending sign-off): the confirmation of a told "yes".
+    # Pack revision 33 (owner decision 152, signed in decision 160): the confirmation of a told "yes".
     text_told_tr: "Ateşinizle birlikte kafa karışıklığı ya da aşırı uyku hâli olduğunu söylediniz. Doğru anladım mı?"
 triggers:
   - id: t_fever_signs
@@ -76,7 +76,7 @@ precedence:
   - {before: fever_present, after: severe_bleeding, unless_told: [severe_bleeding]}
   - {before: fever_stiff_neck, after: severe_bleeding, unless_told: [severe_bleeding]}
   - {before: fever_non_fading_rash, after: severe_bleeding, unless_told: [severe_bleeding]}
-  # Pack revision 33 (DRAFT, pending the owner's sign-off; owner decision 155, red-flag audit must-add).
+  # Pack revision 33 (signed, owner decision 160; owner decision 155, red-flag audit must-add).
   - {before: uro_confused, after: severe_bleeding, unless_told: [severe_bleeding]}
 red_rules:
   - id: r_fever_stiff_neck
@@ -85,7 +85,7 @@ red_rules:
   - id: r_fever_non_fading_rash
     when: {item: fever_non_fading_rash, eq: "yes"}
     script_id: s_red_enfeksiyon_hastaliklari
-  # Pack revision 33 (DRAFT, pending the owner's sign-off; owner decision 155, red-flag audit must-add).
+  # Pack revision 33 (signed, owner decision 160; owner decision 155, red-flag audit must-add).
   - id: r_uro_confused
     when: {item: uro_confused, eq: "yes"}
     script_id: s_red_enfeksiyon_hastaliklari
@@ -98,7 +98,7 @@ yellow_rules:
       any:
         - {item: fever_stiff_neck, eq: "unknown"}
         - {item: fever_non_fading_rash, eq: "unknown"}
-        # Pack revision 33 (DRAFT, owner decision 155).
+        # Pack revision 33 (signed, owner decision 160; owner decision 155).
         - {item: uro_confused, eq: "unknown"}
 # Pack revision 13 (sim review r12 M10; owner decision 2026-12-13): the staff alert is sent by the booth
 # itself, so the RED script says the staff have been told (no longer asks the patient to tell them).

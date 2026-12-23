@@ -8,12 +8,12 @@
 # owner's instruction (content/packs/SIGNOFF.md, revision 7). No prior, likelihood, cue or rule changed.
 # 0.1.2 (2026-12-12, pack revision 11, ddx-depth C11/C12): the pain-score cover also when abdominal pain
 # is "yes"; abdominal pain implies the pain site. No prior, likelihood, cue or alert changed.
-# Table for pack revision 33 (pending the owner's sign-off, not signed; owner decision 155, 2026-12-22): the red-flag audit's must-add
-# items (new wording, rules and told-flag cues; reused signed items), drafted and not yet signed.
+# Table for pack revision 33 (owner decision 155, 2026-12-22; signed by the owner in the clinician role, decision 160): the red-flag audit's must-add
+# items (new wording, rules and told-flag cues; reused signed items), signed as drafted on 2026-12-23.
 department: genel_cerrahi
 version: "0.1.3"
 status: signed
-signoff: {role: "clinician", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-12", revision: 11}
+signoff: {role: "clinician", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-23", revision: 33, decision: 160}
 sources:
   - "HerniaSurge Group 2018 International guidelines for groin hernia management"
   - "WSES 2020 Jerusalem guidelines for the diagnosis and treatment of acute appendicitis"
@@ -58,7 +58,7 @@ alerts:
     items: [vomiting_blood]
   - cues: ["cok kan kaybed", "kanama durmuyor", "durmayan kanama"]
     items: [severe_bleeding]
-  # Pack revision 33 (pending sign-off, not signed; owner decision 155): the red-flag audit's must-add items.
+  # Pack revision 33 (signed, owner decision 160; owner decision 155): the red-flag audit's must-add items.
   - cues: ["fitigim girmiyor", "fitigim sertles", "fitigim morar", "fitik cok agri"]
     items: [hernia_incarcerated]
   - cues: ["kan kus", "kanli kus", "diskida kan", "kanli diski", "siyah diski", "katran", "kapkara", "komur gibi", "kara diski", "simsiyah", "siyah kaka"]
