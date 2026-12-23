@@ -19,7 +19,9 @@
 # Runs on Linux and macOS. On macOS the kit is packed without AppleDouble (._*) files and extended
 # attributes, and every file in it is owned by root (uid and gid 0), whichever account packed it.
 # The media pack comes from the branch media/pack and must fit the install file's clip manifest; the
-# installer refuses one that does not, so a wrong pair can never be installed.
+# installer refuses one that does not, so a wrong pair can never be installed. Only the pack the install
+# file pins (CLIP_MANIFEST_SHA256 in its BUNDLE.env) is checked, packed and copied: older packs and older
+# install files never travel (a download first clears the ones an earlier run left in --out).
 set -euo pipefail
 repo=ArioMoniri/-nvizit-
 out=./onvizit-kit
@@ -58,7 +60,12 @@ pack() { # pack DIR NAME OUT.tar
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
+die() { echo "move-kit: $*" >&2; exit 1; }
 # 1. The install file (.run) and its .sha256 (REST calls only).
+if [[ $offline -eq 0 ]]; then # an earlier run's files are another version: never mixed into this kit
+  rm -f "$out"/onvizit-*.run "$out"/onvizit-*.run.sha256 "$out"/onvizit-media-*.tar "$out"/onvizit-media-*.tar.sha256 \
+    "$out"/onvizit-kit-*.tar "$out"/onvizit-kit-*.tar.sha256
+fi
 if [[ $offline -eq 1 ]]; then
   echo "move-kit: --offline, using the files in $out"
 elif [[ -n "$release" ]]; then
@@ -85,26 +92,50 @@ if [[ $offline -eq 0 ]]; then
   done
 fi
 
-# 3. Check every file against its .sha256.
+# 3. The install file, the media pack it pins, and both against their .sha256.
 cd "$out"
-sha256 -c ./onvizit-*.run.sha256 ./onvizit-media-*.tar.sha256
-echo "move-kit: ready in $out"
-ls -l "$out"
+runs=(onvizit-*-linux-x86_64.run)
+[[ -f "${runs[0]}" ]] || die "no onvizit-<v>-linux-x86_64.run in $out"
+[[ ${#runs[@]} -eq 1 ]] || die "more than one install file in $out (${runs[*]}): keep the one to install"
+run_file=${runs[0]}
+version=${run_file#onvizit-}
+version=${version%-linux-x86_64.run}
+# The clip manifest the install file was built for, read from its payload (selfextract.sh: lines=N).
+pinned_sha() {
+  local lines env
+  lines=$(head -n 40 "$run_file" | sed -n 's/^lines=\([0-9][0-9]*\)$/\1/p' | head -n 1)
+  [[ -n "$lines" ]] || return 0
+  env=$({ tail -n +"$lines" "$run_file" | tar -xzOf - "onvizit-$version/BUNDLE.env"; } 2>/dev/null || true)
+  sed -n 's/^CLIP_MANIFEST_SHA256=\([0-9a-f]\{64\}\)$/\1/p' <<<"$env" | head -n 1
+}
+sha=$(pinned_sha)
+packs=(onvizit-media-*.tar)
+if [[ -n "$sha" ]]; then
+  media_file="onvizit-media-${sha:0:12}.tar"
+  [[ -f "$media_file" ]] || die "no $media_file in $out: the install file needs the media pack of clip manifest ${sha:0:12}"
+elif [[ -f "${packs[0]}" && ${#packs[@]} -eq 1 ]]; then
+  media_file=${packs[0]}
+else
+  die "the install file names no clip manifest and $out holds ${#packs[@]} media packs: keep the one to install"
+fi
+for other in "${packs[@]}"; do
+  [[ "$other" == "$media_file" || ! -f "$other" ]] || echo "move-kit: left out $other (not the pack $run_file pins)"
+done
+sha256 -c "./$run_file.sha256" "./$media_file.sha256"
+echo "move-kit: ready in $out ($run_file, $media_file)"
 
 # 4. One file for the server: the install file, the media pack, their checksums and install.sh.
 if [[ $bundle -eq 1 ]]; then
-  run_file=$(ls onvizit-*-linux-x86_64.run | head -1)
-  version=${run_file#onvizit-}
-  version=${version%-linux-x86_64.run}
   kit="onvizit-kit-$version"
   rm -rf "${tmp:?}/$kit" && mkdir "$tmp/$kit"
-  cp ./onvizit-*.run ./onvizit-*.run.sha256 ./onvizit-media-*.tar ./onvizit-media-*.tar.sha256 "$tmp/$kit/"
+  cp "./$run_file" "./$run_file.sha256" "./$media_file" "./$media_file.sha256" "$tmp/$kit/"
   cat > "$tmp/$kit/install.sh" <<'KIT'
 #!/bin/sh
 # Install Önvizit from this kit on the hospital server, offline (no GitHub, no internet needed).
 # Run it as root (logged in as root: no sudo needed; otherwise put sudo in front):
 #   sh install.sh                   first install: bundled PostgreSQL, voices and videos
 #   sh install.sh --upgrade         a newer kit over an installed pod (keeps the previous version)
+#   sh install.sh --upgrade --remove-kit   ... and, once healthy, delete this kit folder and its .tar
 # Any other option is passed to the installer (docs/ops/install.md), e.g. --prefix /data/onvizit.
 # After a container restart: <prefix>/bin/onvizitctl boot (default prefix /opt/onvizit)
 set -eu
@@ -140,9 +171,9 @@ fi
 # 5. Copy to the server.
 if [[ -n "$dest" ]]; then
   if [[ $bundle -eq 1 ]]; then
-    scp ./onvizit-kit-*.tar ./onvizit-kit-*.tar.sha256 "$dest:/var/tmp/"
+    scp "./$kit.tar" "./$kit.tar.sha256" "$dest:/var/tmp/"
   else
-    scp ./onvizit-*.run ./onvizit-*.run.sha256 ./onvizit-media-*.tar ./onvizit-media-*.tar.sha256 "$dest:/var/tmp/"
+    scp "./$run_file" "./$run_file.sha256" "./$media_file" "./$media_file.sha256" "$dest:/var/tmp/"
   fi
   echo "move-kit: copied to $dest:/var/tmp"
 fi

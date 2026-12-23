@@ -22,6 +22,9 @@
     onvizitctl slo [--json]              the model and speech lanes' service-level burn over 1 h and 6 h
                                          (from the MEDLOG table); exit 1 when one burns at its paging rate
     onvizitctl verify [--json]           the knowledge directory against its index
+    onvizitctl release list | prune [--keep N] | rollback [--to V]
+                                         the installed releases; prune removes the old ones (default: keep
+                                         1 previous for rollback), audited in var/log/release-audit.jsonl
     onvizitctl media import FILE|-       voice clips and line videos from a media pack (hash-checked;
                                          the same pack again changes nothing); media status: what is used
     onvizitctl selfcheck [--json]        configuration, keys, knowledge and health in one go
@@ -87,6 +90,7 @@ from onvizit_ctl import (
     media,
     ports,
     processes,
+    releases,
     supervisor,
     systemd,
     verify,
@@ -996,6 +1000,12 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--yes", action="store_true", help="restore, drill: confirm that every table is replaced")
     p.add_argument("--force", action="store_true", help="drill: run in the production phase too")
     p.add_argument("--keep-dump", action="store_true", help="drill: keep the drill's dump")
+    p = add("release", releases.command, "the installed releases: list, prune old ones, roll back")
+    p.add_argument("action", choices=["list", "prune", "rollback"])
+    p.add_argument("--keep", type=int, default=1, help="prune: previous releases to keep (default 1)")
+    p.add_argument("--dry-run", action="store_true", help="prune: only show what would go")
+    p.add_argument("--to", help="rollback: an installed version other than the previous one")
+    p.add_argument("--json", action="store_true")
     p = add("slo", cmd_slo, "the lanes' service-level burn over 1 h and 6 h: pass/fail")
     p.add_argument("--json", action="store_true")
     p.add_argument("--min-calls", type=int, default=10, help="fewer calls in a window: no_data")

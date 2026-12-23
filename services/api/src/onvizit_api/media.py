@@ -376,8 +376,9 @@ async def plan_items(
 
 
 def booth_lines(cat: Catalogue, values: Mapping[str, Any]) -> list[str]:
-    """The booth's own Turkish lines meant for Viva: the signed phrases spoken as clips (not templates) and
-    her intro, hand-over and return lines from the settings (owner decision 106)."""
+    """The booth's own Turkish lines meant for Viva: the signed phrases spoken as clips (not templates, not
+    Vela's) and her intro, hand-over and return lines from the settings (owner decision 106)."""
+    from onvizit_protocols.dialogue import VELA_PHRASES
     from onvizit_protocols.phrases import PhraseFileError, cached_phrases
 
     from onvizit_api.settings_registry import presentation
@@ -386,7 +387,9 @@ def booth_lines(cat: Catalogue, values: Mapping[str, Any]) -> list[str]:
     directory = getattr(cat.registry, "phrases_dir", None)
     if directory is not None:
         try:
-            texts += [p.text for p in cached_phrases(Path(directory), "tr").phrases if not p.template]
+            # Vela's phrases (owner decisions 103-105) are never Viva's clips: not counted as missing.
+            phrases = cached_phrases(Path(directory), "tr").phrases
+            texts += [p.text for p in phrases if not p.template and p.id not in VELA_PHRASES]
         except PhraseFileError:
             logger.info("booth_phrases_unreadable")  # the phrase gate reports this file; count the rest
     if values:

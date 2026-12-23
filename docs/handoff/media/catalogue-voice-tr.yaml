@@ -1,0 +1,87 @@
+# The Turkish help, why and simple wordings meant for Viva that had no clip (catalogue banner, 2026-12-22).
+- id: catalogue_00
+  text_tr: Çişiniz çay rengi gibi koyulaştı mı, ya da kakanızın rengi açıldı mı?
+- id: catalogue_01
+  text_tr: Ağrınızla birlikte sık sık sulu sulu büyük tuvalete çıkıyor musunuz?
+- id: catalogue_02
+  text_tr: Ağrı başladığından beri hiç gaz çıkaramıyor ya da hiç büyük tuvalete çıkamıyor musunuz?
+- id: catalogue_03
+  text_tr: Bazı şikâyetleri doğru anlamak için herkese soruyoruz. Yanıtınızı yalnızca sağlık ekibi görür.
+- id: catalogue_04
+  text_tr: Bel ağrınızla birlikte çişinizi ya da büyük tuvaletinizi tutmakta yeni bir sorun başladı mı?
+- id: catalogue_05
+  text_tr: Gerekirse işe yarayabileceği için soruyoruz. Bilmiyorsanız sorun değil.
+- id: catalogue_06
+  text_tr: Sizi en çok ne rahatsız ediyorsa onunla başlayın, acele etmeyin.
+- id: catalogue_07
+  text_tr: Kız çocuğunuz yoksa sıfır diyebilirsiniz.
+- id: catalogue_08
+  text_tr: Bazı hastalıklar ailede daha sık görülür, bu yüzden soruyoruz.
+- id: catalogue_09
+  text_tr: Erkek çocuğunuz yoksa sıfır diyebilirsiniz.
+- id: catalogue_10
+  text_tr: Şeker hastalığı birçok şikâyeti etkileyebilir, bu yüzden soruyoruz.
+- id: catalogue_11
+  text_tr: Hastanede güvenliğiniz için soruyoruz. Gerekirse yürürken size yardımcı olabiliriz.
+- id: catalogue_12
+  text_tr: Daha önce hiç baş ağrınız olmadıysa Evet diyebilirsiniz.
+- id: catalogue_13
+  text_tr: Örneğin bir anda, başınıza sert bir şey vurulmuş gibi başlayan bir ağrı.
+- id: catalogue_14
+  text_tr: Kolesterol, kalp ve damar sağlığınızı değerlendirmek için önemli bir bilgi, bu yüzden soruyoruz.
+- id: catalogue_15
+  text_tr: Yüksek tansiyon birçok şikâyeti etkileyebilir, bu yüzden soruyoruz.
+- id: catalogue_16
+  text_tr: Kutusu yanınızdaysa, ilacın adını üzerinden okuyabilirsiniz.
+- id: catalogue_17
+  text_tr: 'Örneğin: dünden beri, 3 gündür, 2 haftadır.'
+- id: catalogue_18
+  text_tr: Doktorunuz şikâyetin ne zaman başladığını gün olarak kaydeder, bu yüzden soruyoruz.
+- id: catalogue_19
+  text_tr: Hamilelik nedeniyle kesildiyse Hayır deyin.
+- id: catalogue_20
+  text_tr: Adetlerin durumu bazı şikâyetleri doğru anlamamıza yardımcı olur, bu yüzden soruyoruz.
+- id: catalogue_21
+  text_tr: Bunu, yapılacak tetkiklerin sizin için güvenli olması için soruyoruz.
+- id: catalogue_22
+  text_tr: Geçirdiğiniz ameliyatlar şikâyetinizi anlamamıza yardımcı olur, bu yüzden soruyoruz.
+- id: catalogue_23
+  text_tr: Anlattıklarınız kanama riskini artırabileceği için soruyoruz, acil bir durumu kaçırmamak için.
+- id: catalogue_24
+  text_tr: Ağabeylerinizi de sayın. Erkek kardeşiniz yoksa sıfır diyebilirsiniz.
+- id: catalogue_25
+  text_tr: Ablalarınızı da sayın. Kız kardeşiniz yoksa sıfır diyebilirsiniz.
+- id: catalogue_26
+  text_tr: Bazı hastalıklar ailede daha sık görülür, bu yüzden ailenizi de soruyoruz.
+- id: catalogue_27
+  text_tr: Kustuğunuzda kan geldi mi, ya da büyük tuvalette kan ya da kapkara bir kaka gördünüz mü?
+- id: catalogue_28
+  text_tr: Son günlerde çok uykulu oldunuz mu, ya da ne yaptığınızı, nerede olduğunuzu karıştırdınız mı?
+- id: catalogue_29
+  text_tr: Saman nezlesine bahar alerjisi de denir.
+- id: catalogue_30
+  text_tr: Örneğin temizlik, mutfak, kuaförlük ya da hastane işi.
+- id: catalogue_31
+  text_tr: Yanıtınızı yalnızca sizinle ilgilenecek sağlık ekibi görür. İsterseniz bunu bir görevliyle yüz yüze de konuşabilirsiniz.
+- id: catalogue_32
+  text_tr: Kullanmıyorsanız sıfır deyin.
+- id: catalogue_33
+  text_tr: Hiç yapılmadıysa ya da hatırlamıyorsanız Bilmiyorum diyebilirsiniz.
+- id: catalogue_34
+  text_tr: Bebeğinizin hareketlerini henüz hissetmiyorsanız Bilmiyorum diyebilirsiniz.
+- id: catalogue_35
+  text_tr: Otururken ya da yatarken başlayıp bir türlü geçmeyen bir ağrıyı düşünün.
+- id: catalogue_36
+  text_tr: Yanıtınızı yalnızca sizinle ilgilenecek sağlık ekibi görür.
+- id: catalogue_37
+  text_tr: Yalnızca birinin yardımıyla ya da bir yere tutunarak basabiliyorsanız, Hiç basamıyorum ya da kullanamıyorum deyin.
+- id: catalogue_38
+  text_tr: Çocuğunuzu en çok ne rahatsız ediyorsa onunla başlayın, acele etmeyin.
+- id: catalogue_39
+  text_tr: Bunu, yapılacak tetkiklerin çocuğunuz için güvenli olması için soruyoruz.
+- id: catalogue_40
+  text_tr: Bu soruyu her çocuk için soruyoruz, acil bir durumu kaçırmamak için.
+- id: catalogue_41
+  text_tr: Ağabeylerini de sayın. Yoksa sıfır diyebilirsiniz.
+- id: catalogue_42
+  text_tr: Ablalarını da sayın. Yoksa sıfır diyebilirsiniz.
