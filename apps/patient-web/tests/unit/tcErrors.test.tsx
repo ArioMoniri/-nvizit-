@@ -246,11 +246,11 @@ describe("T.C. and microphone lines: signed under owner decision 162 and shown",
 });
 
 /**
- * Owner decision 168 (2026-12-23) signed the calm screen's Turkish lines and the completed-pre-visit line; the
- * en/ar/ru drafts are held for the owner and never shown: those screens show decision 162's signed lines
- * closest in meaning, in their own language.
+ * Owner decision 168 (2026-12-23) signed the calm screen's Turkish lines and the completed-pre-visit line;
+ * decision 188 (the same day) signed the en/ar/ru lines as drafted. Each language shows its own signed lines,
+ * and a completed pre-visit never asks "start again?" in any language.
  */
-describe("the calm screen's lines: Turkish signed under decision 168, en/ar/ru held", () => {
+describe("the calm screen's lines: signed under decisions 168 (tr) and 188 (en/ar/ru)", () => {
   const lines168 = (lang: (typeof LANGS)[number]) => {
     const b = DICTS[lang].boothErrors;
     return [
@@ -261,21 +261,30 @@ describe("the calm screen's lines: Turkish signed under decision 168, en/ar/ru h
       ["completed", b.completed],
     ];
   };
-  it("tr: the five lines are the texts decision 168 signed", () => {
-    const lines = lines168("tr");
-    expect(createHash("sha256").update(JSON.stringify(lines)).digest("hex")).toBe("2ca5de679e47d79c1a104bef85e4907cac73372e982b1d9f8549b8b7116b9788");
-    expect(lines.map(([k]) => k).sort()).toEqual(Object.keys(BOOTH_ERRORS_SIGNED_168).sort());
-    for (const [k] of lines) expect(haltSigned(k!, "tr")).toBe(true);
-    expect(haltLines(tr, "tr")).toBe(tr.boothErrors.halt);
-    expect(completedLine(tr, "tr")).toBe("Bu randevu için ön görüşmeniz tamamlandı.");
-  });
-  it.each(["en", "ar", "ru"] as const)("%s: the drafts are held; the signed lines of decision 162 stand in", (lang) => {
+  const SIGNED: Record<(typeof LANGS)[number], string> = {
+    tr: "2ca5de679e47d79c1a104bef85e4907cac73372e982b1d9f8549b8b7116b9788",
+    en: "6534ba5c2c18b3433a914162f174f8a0e7ed1d8a2745f675048829ed6ee1fb30",
+    ar: "1bf22de835ea0028cd834734e6ee075cf5bf6abb99b470787a39f889ed4cd0cc",
+    ru: "1a7a11e8797134184a30df666e8d7da1b31ba7d364e662b5eefd8a7d47ff685d",
+  };
+  it.each(LANGS)("%s: the five lines are the signed texts, and the screen shows them", (lang) => {
     const t = DICTS[lang];
-    for (const [k] of lines168(lang)) expect(haltSigned(k!, lang)).toBe(false);
-    const l = haltLines(t, lang);
-    expect([l.title, l.body, l.home, l.code("B-7K3Q")]).toEqual([t.boothErrors.tc.kiosk.title, t.boothErrors.tc.kiosk.body, t.boothErrors.tc.again, "B-7K3Q"]);
-    for (const k of ["tc.kiosk", "tc.again"]) expect(boothErrorSigned(k)).toBe(true);
-    expect(completedLine(t, lang)).toBe(t.stage.onboarding.exists);
+    const lines = lines168(lang);
+    expect(createHash("sha256").update(JSON.stringify(lines)).digest("hex")).toBe(SIGNED[lang]);
+    expect(lines.map(([k]) => k).sort()).toEqual(Object.keys(BOOTH_ERRORS_SIGNED_168).sort());
+    for (const [k] of lines) expect(haltSigned(k!, lang)).toBe(true);
+    expect(haltLines(t, lang)).toBe(t.boothErrors.halt);
+    expect(completedLine(t, lang)).toBe(t.boothErrors.completed);
+    expect(completedLine(t, lang)).not.toBe(t.stage.onboarding.exists);
+  });
+  it("tr is decision 168's wording", () => {
+    expect([tr.boothErrors.halt.title, tr.boothErrors.halt.body, tr.boothErrors.halt.home, tr.boothErrors.halt.code("B-7K3Q"), tr.boothErrors.completed]).toEqual([
+      "Şu anda devam edemiyoruz.",
+      "Lütfen bir görevliye başvurun.",
+      "Başa dön",
+      "Kod: B-7K3Q",
+      "Bu randevu için ön görüşmeniz tamamlandı.",
+    ]);
   });
   it("the calm screen covers rate limit, connection, server, kiosk, department, another screen and the start", () => {
     expect([...HALT].sort()).toEqual(["department", "elsewhere", "kiosk", "network", "rateLimited", "server", "startFailed"]);

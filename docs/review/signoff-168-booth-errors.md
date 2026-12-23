@@ -1,8 +1,7 @@
 # Booth errors: one calm screen, the reference code: signed, owner decision 168
 
-Status: **SIGNED for Turkish** (owner decision 168, 2026-12-23). English, Arabic and Russian are **drafts held
-for the owner** (decision 168: "Turkish signed; en/ar/ru come back to the owner as drafts"); they are in the
-dictionaries but never shown (`haltSigned`, `stage/tcErrors.ts`).
+Status: **SIGNED**: Turkish by owner decision 168, English, Arabic and Russian by owner decision 188 (both
+2026-12-23).
 
 The signed T.C. messages of decision 162 stay where the patient can act: number incomplete (`tc.short`),
 number looks wrong (`tc.checksum`), no appointment found (`tc.notFound`), time ran out (`tc.expired`),
@@ -36,10 +35,25 @@ Pinned in `apps/patient-web/tests/unit/tcErrors.test.tsx` (sha256 of `[["halt.ti
 | --- | --- |
 | tr | `2ca5de679e47d79c1a104bef85e4907cac73372e982b1d9f8549b8b7116b9788` |
 
-## Until the en/ar/ru drafts are signed
+## en/ar/ru: signed, owner decision 188
 
-A patient in English, Arabic or Russian sees the calm screen in their own language with the signed decision 162
-lines closest in meaning: the title `tc.kiosk.title` ("This screen is not available right now"), the line
-`tc.kiosk.body` ("Please ask a staff member."), the key `tc.again` ("Enter the number again") and the code
-alone. A completed pre-visit keeps the signed `stage.onboarding.exists` line. The drafts are listed for the
-owner with this file's PR.
+Decision 188 (2026-12-23) signed the English, Arabic and Russian lines exactly as drafted, on the AI-draft
+basis of decision 144 (Arabic in the formal plural, Russian with polite "Вы"). Each language now shows its
+own lines (`SIGNED_168_LANGS` in `apps/patient-web/src/stage/tcErrors.ts` holds all four), and a completed
+pre-visit shows the completed line in every language, never the old "start again?" question.
+
+| Key | en | ar | ru |
+| --- | --- | --- | --- |
+| `boothErrors.halt.title` | We cannot continue right now. | لا يمكننا المتابعة الآن. | Сейчас мы не можем продолжить. |
+| `boothErrors.halt.body` | Please ask a staff member. | يُرجى مراجعة أحد الموظفين. | Пожалуйста, обратитесь к сотруднику. |
+| `boothErrors.halt.home` | Back to the start | العودة إلى البداية | В начало |
+| `boothErrors.halt.code` | Code: {kod} | الرمز: {kod} | Код: {kod} |
+| `boothErrors.completed` | Your pre-visit for this appointment is complete. | اكتملت مقابلتكم المسبقة لهذا الموعد. | Ваша предварительная беседа по этой записи завершена. |
+
+Pinned in `apps/patient-web/tests/unit/tcErrors.test.tsx` (the same five-line sha256 as for Turkish):
+
+| Language | sha256 |
+| --- | --- |
+| en | `6534ba5c2c18b3433a914162f174f8a0e7ed1d8a2745f675048829ed6ee1fb30` |
+| ar | `1bf22de835ea0028cd834734e6ee075cf5bf6abb99b470787a39f889ed4cd0cc` |
+| ru | `1a7a11e8797134184a30df666e8d7da1b31ba7d364e662b5eefd8a7d47ff685d` |
