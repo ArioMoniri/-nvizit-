@@ -61,7 +61,8 @@ export function useSpeech(enabled: boolean, lang: Lang, hold: boolean) {
   // Dynamic TTS, fetched as soon as a bubble is queued and cached per text; an aborted fetch (its turn
   // is over) is forgotten so a later turn can ask again.
   const tts = useCallback((text: string, signal?: AbortSignal, live = false, speaker?: "vela"): Promise<string | null> => {
-    const key = speaker ? `\u0000${speaker}\u0000${text}` : live ? `\u0000live\u0000${text}` : text;
+    // A live retry and a line asked of Vela by name are kept apart from the plain line (and from each other).
+    const key = `${live ? "\u0000live" : ""}${speaker ? `\u0000${speaker}` : ""}${live || speaker ? "\u0000" : ""}${text}`;
     const hit = clips.current.get(key);
     if (hit) return hit;
     const p = api.tts(text, langRef.current, signal, live, speaker).then(

@@ -103,9 +103,10 @@ test("a stored clip the pod cannot serve (503): the line is said live, heard, an
     report(booth);
   }
   const lines = booth.lines();
-  expect(lines.length).toBe(3);
+  // The opening: the host's three signed lines and Vela's own (owner decision 162), each heard.
+  expect(lines.length).toBe(4);
   expect(lines.filter((l) => !l.heard).map((l) => l.text)).toEqual([]);
-  expect(live.length).toBe(3);
+  expect(live.length).toBe(4);
   expect(booth.silentMouths()).toEqual([]);
   // Reported once (not per line), with the status the pod answered.
   await expect.poll(() => errors.filter((e) => e.code === "clip_unplayable")).toEqual([expect.objectContaining({ status: 503 })]);
