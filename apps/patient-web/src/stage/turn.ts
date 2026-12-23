@@ -158,11 +158,15 @@ export type TurnEvent =
   | { type: "finish" }
   /** The view sent something (heard words, typed words or a tapped answer). */
   | { type: "sent" }
+  /**
+   * What was being heard is dropped unsent, and the floor stays open (no wait for the server): the patient
+   * took the keyboard or the words were otherwise set aside (#429), or they were heard too poorly (the patient
+   * is asked to say it again).
+   */
+  | { type: "drop" }
   /** The server answered or the request failed: the floor is free again. */
   | { type: "settled" }
-  | { type: "mute"; on: boolean }
-  /** What was heard is dropped unsent: it was heard too poorly (the patient is asked to say it again). */
-  | { type: "drop" };
+  | { type: "mute"; on: boolean };
 
 /** Letters and digits only, lower case: enough to tell an echo of the host's own line from an answer. */
 function bare(text: string): string {
@@ -364,9 +368,11 @@ export function turnReducer(st: TurnState, e: TurnEvent): TurnState {
       return st.heard.trim() && !st.waiting ? { ...st, outbox: st.heard.trim() } : st;
     case "sent":
       return { ...bargeIn(st), interrupted: false, heard: "", outbox: null, voiced: false, loud: 0, lastVoiceAt: null, answerAt: null, waiting: true };
+    case "drop":
+      return st.heard || st.outbox !== null || st.voiced || st.loud || st.lastVoiceAt !== null || st.answerAt !== null
+        ? { ...st, heard: "", outbox: null, voiced: false, loud: 0, lastVoiceAt: null, answerAt: null }
+        : st;
     case "settled":
       return st.waiting ? { ...st, waiting: false } : st;
-    case "drop":
-      return st.heard || st.outbox || st.voiced ? { ...st, heard: "", outbox: null, voiced: false, loud: 0, lastVoiceAt: null, answerAt: null } : st;
   }
 }

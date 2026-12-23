@@ -1725,6 +1725,17 @@
     },
     {
       "applied_by": "booth",
+      "bounds": "500–5000 ms",
+      "default": 1500,
+      "editable": true,
+      "key": "voice.heard_pick_ms",
+      "last_probe": null,
+      "page": "Settings › Voice",
+      "takes_effect": "live",
+      "type": "integer"
+    },
+    {
+      "applied_by": "booth",
       "bounds": "30–1800, above `booth.idle_warn_s`",
       "default": 120,
       "editable": true,
@@ -2598,6 +2609,11 @@
     "voice.confirm_heard": {
       "type": "boolean"
     },
+    "voice.heard_pick_ms": {
+      "maximum": 5000,
+      "minimum": 500,
+      "type": "integer"
+    },
     "voice.rate_default": {
       "maximum": 2.0,
       "minimum": 0.5,
@@ -2809,6 +2825,7 @@
     "voice.answer_max_s": 20,
     "voice.barge_in": true,
     "voice.confirm_heard": true,
+    "voice.heard_pick_ms": 1500,
     "voice.rate_default": 1.2,
     "voice.rate_max": 1.6,
     "voice.rate_min": 0.8,

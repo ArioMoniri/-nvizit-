@@ -997,6 +997,12 @@
       "maximum": 120,
       "default": 20
     },
+    "voice.heard_pick_ms": {
+      "type": "integer",
+      "minimum": 500,
+      "maximum": 5000,
+      "default": 1500
+    },
     "booth.idle_s": {
       "type": "integer",
       "minimum": 30,
