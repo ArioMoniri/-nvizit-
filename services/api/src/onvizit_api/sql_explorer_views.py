@@ -86,6 +86,8 @@ department_form_versions: seq import_seq service_code version form_sha256 field_
 department_route_aliases: match_key label department updated_at updated_by source
 department_route_misses: match_key seen_on code name count
 department_service_imports: seq created_at created_by source_sha256 summary
+endpoint_call: id at service endpoint method route query status ok ms bytes retries caller error_code
+    error_shape request_shape
 eval_run: id lane passed metrics telemetry ran_at
 events: id session_id seq type payload=chars at prev_hash hash
 gpu_command: id kind action_id requested_by created_at applied_at outcome
@@ -95,8 +97,11 @@ icd_table_activations: seq version reason activated_at activated_by
 icd_table_files: version_seq name sha256 content=bytes
 icd_table_versions: seq created_at created_by base changed manifest_sha256 summary
 intake_recordings: id session_id object_key=omit content_type sha256 bytes created_at language
+kiosk_error: id reference day at kiosk kiosk_label error_class endpoint method code status correlation_id
+    source
 line_report: id trace_id reported_on category department item_id wording_id clip_id live speaker
     language note=chars handled_at handled_by
+    reported_at screen app_version kit_version line_key
 lookup_ticket: id kiosk_id tc=ref result=chars created_at expires_at
 media_asset: kind clip_sha256 language provider fingerprint bytes duration_ms job_id rendered_at
     quality master audio_sha256
@@ -107,6 +112,7 @@ media_quote: id token_sha256=omit kind provider paid items item_count characters
 medlog: id run_id session_id stage lane model_id model_version input_ref output_ref=chars
     schema_valid latency_ms created_at prev_hash hash
 medlog_pending_judgements: run_id lane stage output_ref=chars session_id created_at
+metric_rollup: bucket metric series n total hist
 model_line: lane provider endpoint_host model timeout_ms enabled reported_at
 model_registry: lane provider endpoint model timeout_ms enabled updated_at updated_by
 pack_promotions: id department pack_hash action_id promoted_at canary_percent
@@ -118,14 +124,20 @@ previsit_record: id tc=ref appointment_id=ref identifiers=chars visit_date appoi
     session_id content_json=chars html=chars patient_story=chars patient_story_approved_at red
     red_at research_refs=chars created_at updated_at written_on written_at is_test completion
     stopped_at=chars
+    patient_number=ref branch_code doctor_code clinical_severity link_cancelled_at
 previsit_revision: previsit_id revision session_id change_kind changed_parts content_json=chars
     html=chars patient_story=chars red content_sha256 written_on written_at completion
 prompt_version: id prompt_id version body body_sha256 note status created_at created_by activated_at
     activated_by
+purged_event: id session_id seq hash at
+purged_revision: previsit_id revision content_sha256 written_at
 question_overlay_draft: id department language item_key signed_text_sha256 text text_sha256
     author_sub author_role created_at updated_at
 question_overlay_signoff: id department language item_key action signed_text_sha256 text text_sha256
     clip_sha256 author_sub author_role approver_sub approver_role decided_at
+readalong_events: seq research_id recorded_on language consent_terms_version consent_text_sha256 screen
+    wording_id text_sha256 alignment_source text_chars sentences duration_ms started_ms ended_ms played_ms
+    completed pauses pause_ms replays from_here scrolled_ahead rate events=chars
 readback_texts: session_id summary_hash text_ref run_id
 recordings: id session_id object_key=omit sha256 document_hash duration_ms transcript_match
     created_at
@@ -137,12 +149,17 @@ research_word_timing: research_id n source duration_ms words_total words_read wo
 runtime_secret: name sealed=omit fingerprint version updated_at updated_by
 runtime_settings: key value version updated_at updated_by
 runtime_settings_history: version key old_value new_value forced changed_at changed_by
+search_doc: id source ref code title detail department href body=chars folded=chars
+search_source_state: source fingerprint rows refreshed_at
 session_projection: session_id status screen department booked_department mode triage_level red
     answered estimated_total progress_fraction finish_early furthest_screen identity_ref=omit
     started_at last_event_at completed_at signed_at closed_at resume_until last_seq language
+    clinical_severity
 signed_documents: id session_id document_hash payload_sha256 document_ref signature=omit key_id
     signature_image_key=omit signed_at
 stats_reset: id stats_group reset_at requested_by approved_by action_id
+step_spans: seq trace_id span_id parent_id service step started_at duration_ms status error_class
+    error_code check_id check_at origin_step origin fingerprint links=chars attrs=chars
 structure_draft: id department base_pack_hash changes revision_sha256 author_sub author_role
     created_at updated_at
 structure_signoff: id department action base_pack_hash changes approved_sha256 pack_hash
