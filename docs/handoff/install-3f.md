@@ -63,12 +63,13 @@ test means stop and ask the build side.
 2. Note what the pod runs:
 
    ```sh
-   onvizitctl release list       # the running release: the rollback target
+   readlink /opt/onvizit/current # the running release: the rollback target (no `release list` before v1.0.0)
    onvizitctl media status       # the pack in use; its clip manifest must be df07fc0a0a17
    onvizitctl health             # the baseline; keep the output
    ```
 
-3. Backup: `onvizitctl db backup --verify` (the upgrade takes `var/backups/pre-<v>.dump` itself too).
+3. Backup: `onvizitctl db backup` (`--verify` exists only from v1.0.0). The upgrade takes
+   `var/backups/pre-<v>.dump` itself too.
 
 ## 1. Media delta first, then the upgrade
 
@@ -117,8 +118,8 @@ onvizitctl health | grep voice.vida_on_prem      # want: ok  voice.vida_on_prem 
   voice is used.
 - `missing`: no male voice is known, and those lines fall to Vela, so fix the setting.
 
-Check `voices.viva.on_prem_voice` (female) and `voices.vela.on_prem_voice` (female, not Viva's) too. The
-voices check refuses a voice of the wrong sex.
+On kits 3f and 3f.1, `voices.vida.on_prem_voice` is the only on-prem voice setting. `voices.viva.*` and
+`voices.vela.*` answer `unknown_key`; they arrive with v1.0.0.
 
 ## 3. Clips served
 
@@ -130,6 +131,11 @@ onvizitctl health | grep voice.clips             # want: ok  voice.clips  served
 booth gateway, so naming a pack is no longer enough (#430). `clip_not_served` or `video_not_served` fail in
 production: run `onvizitctl media status`, then import the matching full pack, restart and check again.
 Then play one line on the **booth monitor** itself (decision 198), with a person listening.
+
+**Expected advisories in `onvizitctl health` on the pod** (warnings, not failures; seen on kit 3f):
+`host_clock` reports an offset (about +634 s on the pod) until the site's clock sync is fixed, and
+`certificate.*` warns about the speech and appointment certificates (16 days left on 23 Dec; they expire on
+9 Jan 2027, see section 5). Anything that fails is a different matter: stop and report it.
 
 ## 4. New settings
 
@@ -181,7 +187,7 @@ voice; the T.C. lines heard; the barge-in tried (speak over Viva, tap over Viva)
 ## 7. Rollback
 
 ```sh
-onvizitctl release rollback        # back to the previous kit
+/opt/onvizit/current/install.sh --rollback      # back to the previous kit (`onvizitctl release rollback` exists only from v1.0.0)
 ```
 
 When the upgrade migrated the database, the rollback names the dump to restore first (`onvizitctl stop;
