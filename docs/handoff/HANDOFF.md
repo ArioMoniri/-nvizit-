@@ -7,6 +7,14 @@ Written 2026-12-20 (status board updated 2026-12-22) so a new session can pick u
 
 ## Status board (updated 2026-12-22; keep this current)
 
+**2026-12-23 (live coordination with the on-site session is on PR #271, board comment 7965307617).**
+Real patients are on at the hospital (decision 153) on the P0 kit; hotfix kit 2 (run 51222440046) is built for
+install; hotfix 3 (told chest in the past, decision 161; unknown-week pregnancy, 158; no flash on load) is next.
+Owner decisions 158–162 are in PR #370: revision 33 signed (160), the story wait stays (159), sign-off list items
+1–6 signed (162; item 7, research reading data, still open). Merged today: #321, #306, #326, #357, #358, #359,
+#367, #369. Voice: the en/ar/ru clips are rendered in the cloud session now (both ElevenLabs keys are there),
+then shipped as a media delta for `onvizitctl media apply-delta`.
+
 The live list of what is left is the roadmap issue **#265**; each open item there has its own issue
 (#286–#304). The release audit is `docs/handoff/release-verification.md` (147 rows, gaps ranked by risk).
 
