@@ -1,4 +1,4 @@
-## C-VERIFY-3F: owner-request checklist (v3, 23 Dec ~23:25 UTC; v3: A5 and A6 verified)
+## C-VERIFY-3F: owner-request checklist (v4, 23 Dec ~23:50 UTC; v4: A1 voice P0 verified)
 
 **Heads checked**
 - **3f.1 base:** `claude/kit-3f` @ 7b6d7f8e. `claude/kit-3f1` is not pushed yet.
@@ -12,7 +12,7 @@
 ### A. Kit 3f.1 (owner, 22:38 list)
 | # | Request | 3f / 3f.1 | Train | Evidence / branch |
 |---|---|---|---|---|
-| A1 | **Voice P0:** native clips with lip sync, no live TTS for every question, no stuck hearing prompt | **missing** | **missing** | `claude/voice-p0-3f` is not on the remote. Kit 3f was rolled back for this. |
+| A1 | **Voice P0:** native clips with lip sync, no live TTS for every question, no stuck hearing prompt | **ready, PASS with an install condition** (`claude/voice-p0-3f@8c9afbed`; #271 8013458792). (b) The hearing loop is fixed: silent mic 0 prompts (kit 3f: 3), one per screen, none near her voice, `/hearing` 202. (a) A cloud re-render stays Viva's. **An `on_prem` row still goes to Vela live**, so on-site must run the `media_asset` SQL and re-apply 082b before installing | **missing** | — |
 | A2 | Retraction keeps unrelated RED inputs | ready (`k3f-retract-keep@398db87b`) | **missing** (`train-retract-keep@86ee059f` not merged) | — |
 | A3 | Head strike (P1, 728d7f41) | ready (`k3f-defer-red@28043d99`) | **missing** (`train-defer-red@d63d10d8` not merged) | — |
 | A4 | #463: an absent function read as no | interim `c771bd98` (approved by both medical reviewers); `k3f-deficit-inv` is now at 5b1cca3f | **missing** (`train-deficit-inv@cc8154b9` not merged) | — |
@@ -54,7 +54,7 @@
 | #328 "Sorun bildir" redesign | **ON THE TRAIN** (`476dfb18` is an ancestor of release-train), but it waits for the owner's signature of its labels | **C-TRAIN, please check** |
 
 ### Missing, with no builder or branch on the remote
-A1 (`voice-p0-3f`), A9 (T.C. paste), A10 (`stt-carryover-3f`), A11 (`voice-meter-3f`), A12 (`viva-motion-3f`) and #467. (The new logo is found: it's on the train, see section C.)
+A9 (T.C. paste), A10 (`stt-carryover-3f`), A11 (`voice-meter-3f`), A12 (`viva-motion-3f`) and #467. (The new logo is found: it's on the train, see section C.)
 
 I'll re-check and update this when `claude/kit-3f1` is pushed and as READY branches land.
 
