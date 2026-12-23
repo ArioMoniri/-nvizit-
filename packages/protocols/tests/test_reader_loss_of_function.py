@@ -317,3 +317,23 @@ NAMED_AFTER_A_NO = {
 @pytest.mark.parametrize(("dept", "item_id", "text"), _cases(NAMED_AFTER_A_NO))
 def test_a_loss_named_after_a_no_is_a_checked_yes(dept: str, item_id: str, text: str) -> None:
     assert lanes(term(dept, item_id), text) == YES
+
+
+@pytest.mark.parametrize(
+    ("dept", "item_id", "text"),
+    _cases({i: ["hayır ama hissetmiyorum"] for i in ("sudden_one_side_weakness", "saddle_anaesthesia")}),
+)
+def test_a_bare_sense_verb_after_no_but_gives_no_reading(dept: str, item_id: str, text: str) -> None:
+    """ "hayır ama hissetmiyorum" names no body part or function: neither the denial nor the loss."""
+    assert lanes(term(dept, item_id), text)[1] == ()
+
+
+@pytest.mark.parametrize("dept", _depts("bladder_bowel_change"))
+@pytest.mark.parametrize("text", ["kolum tutmuyor", "hayır, kolum tutmuyor"])
+def test_an_arm_that_gives_way_is_no_bladder_sign(dept: str, text: str) -> None:
+    """The loss-of-function rule never reads it (the bare "kolum tutmuyor" was a yes on kit 3f's reader
+    before this rule, which never takes a yes away); after a "hayır" it takes no yes."""
+    it = term(dept, "bladder_bowel_change")
+    assert not loss_of_function_said(it, text)
+    if text.startswith("hayır"):
+        assert "yes" not in [v for v, _ in lanes(it, text)[1]]
