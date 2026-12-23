@@ -150,6 +150,11 @@ metrics:
     help: "Inference lane calls"
     labels: [lane, outcome]
     service: api
+  - name: onvizit_api_answer_next_question_seconds
+    type: histogram
+    help: "Seconds from an answer arriving to the next question being ready"
+    labels: []
+    service: api
   - name: onvizit_api_inference_latency_seconds
     type: histogram
     help: "Inference lane call latency"

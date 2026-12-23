@@ -80,3 +80,5 @@ class Services:
     secrets: LiveSecrets | None = None
     # On the pod: the panel's settings this process applies itself (research capture).
     live: LiveValues | None = None
+    #: The admin panel's monitoring writer (on-prem profile; onvizit_api.metric_rollup).
+    rollup: Any = None

@@ -185,3 +185,19 @@
 .ops-msg--info { background: var(--ops-n-50); box-shadow: inset 0 0 0 1px var(--ops-n-200); color: var(--ops-n-700); --ops-msg-icon: var(--ops-icon-info); }
 .ops-msg:focus-visible { outline: var(--ops-focus-outline); outline-offset: 2px; }
 @media (forced-colors: active) { .ops-msg { border: 1px solid CanvasText; } }
+
+/* ---------- Tabs: one long page split into its parts ---------- */
+.ops-tabs { display: grid; gap: var(--ops-sp-4); min-width: 0; }
+.ops-tabs__list { display: flex; flex-wrap: wrap; gap: var(--ops-sp-1); padding: var(--ops-sp-1); border-radius: var(--ops-r-md); background: var(--ops-n-50); box-shadow: var(--ops-elev-0); width: fit-content; max-width: 100%; }
+.ops-tabs__tab {
+  display: inline-flex; align-items: center; gap: var(--ops-sp-2);
+  min-height: var(--ops-h-md); padding: 0 var(--ops-sp-4);
+  border: 0; border-radius: var(--ops-r-sm); background: transparent;
+  color: var(--ops-n-700); font: var(--ops-t-label); cursor: pointer;
+}
+.ops-tabs__tab:hover { color: var(--ops-n-900); }
+.ops-tabs__tab.is-on { background: var(--ops-n-0); color: var(--ops-n-900); box-shadow: var(--ops-elev-1); }
+.ops-tabs__tab:focus-visible { outline: var(--ops-focus-outline); outline-offset: 2px; }
+.ops-tabs__badge { display: inline-flex; min-width: 20px; justify-content: center; padding: 0 6px; border-radius: var(--ops-r-full); background: var(--ops-warning-bg); color: var(--ops-warning-fg); font: var(--ops-t-caption); }
+.ops-tabs__panel { min-width: 0; display: grid; gap: var(--ops-gap, 20px); }
+.ops-tabs__panel:focus-visible { outline: var(--ops-focus-outline); outline-offset: 4px; border-radius: var(--ops-r-md); }
