@@ -5,8 +5,40 @@ import { api } from "@/lib/api";
 import { SttMessage, type SttWord } from "@/lib/schemas";
 import { openMic, readLevel, toPcm16 } from "./audioLevel";
 import { recordTiming } from "@/lib/lineTiming";
+import { logBoothEvent } from "@/lib/boothEvents";
 
 export type SttStatus = "idle" | "connecting" | "listening" | "denied" | "error";
+
+/**
+ * Why the microphone gives nothing (on-site report, item 2), one state each on the screen:
+ * `denied` the browser refused the permission; `no_device` no input device; `busy` the device is held by
+ * another program; `consent` the api refused the socket for want of the voice consent (close 4403);
+ * `relay` the speech relay is down or closed the socket (an in-band error, 4502, any other close);
+ * `no_speech` listening, but no voice for a while (a muted or dead input, or a quiet patient).
+ */
+export type MicFault = "denied" | "no_device" | "busy" | "consent" | "relay" | "no_speech";
+export interface MicFaultInfo {
+  fault: MicFault;
+  /** The booth event's trace id (lib/boothEvents.ts); never shown. */
+  trace: string;
+}
+
+/** The fault of a failed `getUserMedia`, by the DOMException's name (a TypeError: no `mediaDevices` at all). */
+export function micFaultOf(err: unknown): MicFault {
+  const name = err && typeof err === "object" && "name" in err ? String((err as { name: unknown }).name) : "";
+  if (name === "NotAllowedError" || name === "SecurityError" || name === "PermissionDeniedError") return "denied";
+  if (name === "NotFoundError" || name === "OverconstrainedError" || name === "DevicesNotFoundError" || name === "TypeError") return "no_device";
+  if (name === "NotReadableError" || name === "AbortError" || name === "TrackStartError") return "busy";
+  return "denied";
+}
+
+/** The fault a closed socket means (the api's close codes, services/api stt.py). */
+export function closeFault(code: number): MicFault {
+  return code === 4403 ? "consent" : "relay";
+}
+
+/** Listening this long with no voice at all: the patient is told they are not heard (and offered typing). */
+export const NO_SPEECH_MS = 15_000;
 
 export interface SttResult {
   text: string;
@@ -82,6 +114,10 @@ export function useStt(sessionId: string, opts: { record?: boolean; onVoice?: ()
   const [finalText, setFinalText] = useState("");
   const [partial, setPartial] = useState("");
   const [level, setLevel] = useState(0);
+  const [fault, setFaultState] = useState<MicFaultInfo | null>(null);
+  const setFault = useCallback((f: MicFault | null, detail?: number | null) => {
+    setFaultState((cur) => (f === null ? null : cur?.fault === f ? cur : { fault: f, trace: logBoothEvent("mic", `mic_${f}`, detail) }));
+  }, []);
   const runId = useRef<string | null>(null);
   /** The live microphone's analyser while listening (a waveform reads it per frame, outside React). */
   const analyserRef = useRef<AnalyserNode | null>(null);
@@ -107,6 +143,7 @@ export function useStt(sessionId: string, opts: { record?: boolean; onVoice?: ()
     teardown.current = null;
     setLevel(0);
     setStatus((s) => (s === "listening" || s === "connecting" ? "idle" : s));
+    setFaultState((cur) => (cur?.fault === "no_speech" ? null : cur));
     const pending = partial.trim();
     const text = [finals.current, pending].filter(Boolean).join(" ").trim();
     finals.current = text;
@@ -133,9 +170,12 @@ export function useStt(sessionId: string, opts: { record?: boolean; onVoice?: ()
     let stream: MediaStream;
     try {
       stream = await openMic();
-    } catch {
+    } catch (err) {
       starting.current = false;
-      if (gen === generation.current) setStatus("denied");
+      if (gen === generation.current) {
+        setStatus("denied");
+        setFault(micFaultOf(err));
+      }
       return;
     }
     starting.current = false;
@@ -172,7 +212,12 @@ export function useStt(sessionId: string, opts: { record?: boolean; onVoice?: ()
     sink.connect(ctx.destination);
 
     let voiced = false;
+    // No voice at all for a while: say so once (the listening goes on); the first voice clears it.
+    let quiet: number | undefined = window.setTimeout(() => setFault("no_speech"), NO_SPEECH_MS);
     const voice = () => {
+      window.clearTimeout(quiet);
+      quiet = undefined;
+      setFaultState((cur) => (cur?.fault === "no_speech" ? null : cur));
       if (voiced) return;
       voiced = true;
       onVoice.current?.();
@@ -198,7 +243,12 @@ export function useStt(sessionId: string, opts: { record?: boolean; onVoice?: ()
     };
     ws.onclose = (ev) => {
       draining.current.delete(ws);
-      if (!ev.wasClean && teardown.current) setStatus("error");
+      // A refused socket (4401, 4403) closes cleanly; the relay's 4502 too: each is a fault while listening.
+      if (teardown.current && (!ev.wasClean || ev.code >= 4000)) {
+        window.clearTimeout(quiet);
+        setStatus("error");
+        setFault(closeFault(ev.code), ev.code);
+      }
     };
     ws.onmessage = (ev) => {
       if (typeof ev.data !== "string") return;
@@ -217,6 +267,7 @@ export function useStt(sessionId: string, opts: { record?: boolean; onVoice?: ()
           teardown.current = null;
           setLevel(0);
           setStatus("error");
+          setFault("relay");
         }
         return;
       }
@@ -259,6 +310,7 @@ export function useStt(sessionId: string, opts: { record?: boolean; onVoice?: ()
     raf = requestAnimationFrame(tick);
 
     teardown.current = () => {
+      window.clearTimeout(quiet);
       cancelAnimationFrame(raf);
       analyserRef.current = null;
       window.removeEventListener("pointerdown", wake, true);
@@ -278,7 +330,13 @@ export function useStt(sessionId: string, opts: { record?: boolean; onVoice?: ()
         // socket already closed
       }
     };
-  }, [sessionId, record]);
+  }, [sessionId, record, setFault]);
+
+  /** After a fault: forget it and let the caller start the microphone again (status back to idle). */
+  const retry = useCallback(() => {
+    setFaultState(null);
+    setStatus((s) => (s === "denied" || s === "error" ? "idle" : s));
+  }, []);
 
   // Unmount: release the mic and any draining socket; a segment never submitted is dropped, not uploaded.
   useEffect(() => {
@@ -299,5 +357,5 @@ export function useStt(sessionId: string, opts: { record?: boolean; onVoice?: ()
 
   // What was heard so far, final and partial together (the stage view's live caption).
   const text = [finalText, partial].filter(Boolean).join(" ");
-  return { status, text, finalText, partial, level, start, stop, reset, sttRunId: runId, words: heard, analyser: analyserRef };
+  return { status, fault, text, finalText, partial, level, start, stop, reset, retry, sttRunId: runId, words: heard, analyser: analyserRef };
 }
