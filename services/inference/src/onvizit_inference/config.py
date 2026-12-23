@@ -303,6 +303,10 @@ class Settings:
     # On-prem this was 7000: with a ~4 s model that serves a few calls at a time, the later chunks were
     # cut at 7 s and the visit got a "partial" answer the api never saw as one.
     extract_fanout_deadline_ms: int = 0
+    # Booth latency (site run 2026-12-22: 21-25 s per call with several chunks at once, three cut at 25 s):
+    # at most this many chunks of one reading are asked at once; the rest wait their turn. On a busy two-slot
+    # server the parallel chunks only queue behind each other and every one of them comes late (0 = no cap).
+    extract_fanout_parallel: int = 2
     # Red check and context flags: the longest either lane waits for the model before it answers
     # with an empty result. Nobody at the booth waits for these.
     sweep_deadline_ms: int = 6000
@@ -499,6 +503,7 @@ def load_settings() -> Settings:
         extract_max_chars=_env_int("ONVIZIT_EXTRACT_MAX_CHARS", 4000),
         extract_fanout_items=int(_env_bounded("ONVIZIT_EXTRACT_FANOUT_ITEMS", 60 if onprem else 0, 0, 500)),
         extract_fanout_deadline_ms=int(_env_bounded("ONVIZIT_EXTRACT_FANOUT_DEADLINE_MS", 0, 0, 120000)),
+        extract_fanout_parallel=int(_env_bounded("ONVIZIT_EXTRACT_FANOUT_PARALLEL", 2, 0, 64)),
         sweep_deadline_ms=int(_env_bounded("ONVIZIT_SWEEP_DEADLINE_MS", 6000, 100, 60000)),
         openbao_addr=_env("ONVIZIT_OPENBAO_ADDR"),
         openbao_token_file=_env("ONVIZIT_OPENBAO_TOKEN_FILE"),

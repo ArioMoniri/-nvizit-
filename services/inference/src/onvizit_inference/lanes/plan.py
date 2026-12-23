@@ -106,12 +106,13 @@ async def plan(deps: LaneDeps, req: PlanRequest, prompt: Prompt | None = None) -
     if resolved is None:
         return done({"add_items": [], "degraded": True}, "degraded", True)
     by_id = {c.item_id: c for c in req.catalogue}
+    # Booth latency: what changes least first (tests/test_prompt_prefix.py).
     user = {
         "bolum": req.department,
+        "en_fazla": limit,
         "katalog": [by_id[c].prompt_view() for c in candidates],
         "plandaki_sorular": req.planned,
         "baglam": req.context,
-        "en_fazla": limit,
     }
     messages = [
         {"role": "system", "content": prompt.text},

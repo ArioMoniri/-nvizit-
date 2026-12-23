@@ -29,7 +29,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any
 
-from onvizit_api.metrics import REPLY_EXTRACTION
+from onvizit_api.metrics import NARRATIVE_EXTRACTION, REPLY_EXTRACTION
 
 logger = logging.getLogger("onvizit.api.reply_extractions")
 
@@ -56,6 +56,9 @@ class ReplyJob:
 class ReplyExtractions:
     """The pending jobs per session; bounded, never awaited by the request that started them."""
 
+    #: Counts what was dropped or failed.
+    metric = REPLY_EXTRACTION
+
     def __init__(self, max_jobs: int = 256) -> None:
         self.max_jobs = max_jobs
         self._jobs: dict[uuid.UUID, list[ReplyJob]] = {}
@@ -71,7 +74,7 @@ class ReplyExtractions:
         cancelled) when too many are pending: the rules' facts stand alone, as when the model is down."""
         if self.count() >= self.max_jobs:
             job.model.cancel()
-            REPLY_EXTRACTION.labels(mode="dropped").inc()
+            self.metric.labels(mode="dropped").inc()
             return False
         self._jobs.setdefault(job.session_id, []).append(job)
         job.applier = asyncio.create_task(self._apply(job, apply))
@@ -86,7 +89,7 @@ class ReplyExtractions:
         except asyncio.CancelledError:
             raise
         except Exception as exc:  # background work: never surfaces, never logs content
-            REPLY_EXTRACTION.labels(mode="failed").inc()
+            self.metric.labels(mode="failed").inc()
             logger.warning(
                 "reply_extraction_failed session_id=%s error=%s", job.session_id, type(exc).__name__
             )
@@ -120,3 +123,14 @@ class ReplyExtractions:
                     with contextlib.suppress(asyncio.CancelledError, Exception):
                         await task
         self._jobs.clear()
+
+
+class StreamedTurns(ReplyExtractions):
+    """Story turns stored with the rules' reading and read by the model while the booth goes on: with
+    ``model.story_reading`` = ``background`` those whose words name no red flag, and in the default ``wait``
+    a turn whose reading did not come by the extraction deadline (owner decision 159). A job here is a
+    :class:`ReplyJob` with no answered item (``answered`` is empty, ``mode`` is the turn's source, ``seq`` the
+    turn's rules reading); it is applied as the R6-M1 late read of that turn, by whichever comes first: the
+    model's answer, or the request that ends the questions."""
+
+    metric = NARRATIVE_EXTRACTION

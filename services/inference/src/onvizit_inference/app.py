@@ -25,6 +25,7 @@ from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from pydantic import BaseModel, ConfigDict, Field
 
 from onvizit_inference import __version__, connections
+from onvizit_inference.ahead import AheadMiddleware
 from onvizit_inference.config import Settings, load_settings
 from onvizit_inference.connections import Endpoints, PromptSync, endpoint_names
 from onvizit_inference.egress import EgressPolicy, guarded_client
@@ -579,6 +580,8 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
         title="onvizit-inference", version=__version__, lifespan=lifespan, docs_url=None, redoc_url=None
     )
     app.state.services = svc
+    # Booth latency: a lane call the api makes ahead of the answer is background work, cancelled with it.
+    app.add_middleware(AheadMiddleware)
 
     def callers(allowed: frozenset[str]) -> list[Any]:
         def check(

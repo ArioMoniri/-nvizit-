@@ -40,6 +40,23 @@ REPLY_EXTRACTION = Counter(
     "Reply extractions by how the answer waited for them and how a later one ended",
     ["mode"],
 )
+# Booth latency: lane calls made ahead of the patient's answer (prefetch.py) and how each ended (started,
+# hit = the answer's own call took it, cancelled / unused = a different answer was given, dropped = too many
+# in flight, expired, failed), by lane.
+PREFETCH = Counter(
+    "onvizit_api_prefetch",
+    "Lane calls made ahead of the patient's answer, by lane and how they ended",
+    ["lane", "outcome"],
+)
+# Booth latency: how a story turn waited for the model's reading (wait = before the booth went on; streamed =
+# the rules' reading at once, the model's applied when it answers; red_flag = streamed off for words that
+# name a red flag) and how a streamed one ended (applied, taken = by the request that ended the questions,
+# failed, stale).
+NARRATIVE_EXTRACTION = Counter(
+    "onvizit_api_narrative_extraction",
+    "Story turn readings by how the booth waited for the model and how a streamed one ended",
+    ["mode"],
+)
 READBACK_DROPPED = Counter(
     "onvizit_api_readback_dropped_words",
     "Story read-backs replaced by the row read-back because they left out the patient's own words",

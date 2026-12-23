@@ -54,13 +54,33 @@ class Row:
     code: str
 
 
+#: Called after each step of a visit that moved it on: what was answered (``consent``, ``narrative``,
+#: ``narrative_done``, ``question``, ``confirm``, ``story``, ``story_decision``, ...) and the booth's answer.
+Observe = Callable[[str, Any], None]
+
+
 @dataclass
 class Booth:
-    """The booth panel as a kiosk calls it: JSON over HTTP(S), the booth cookie kept between calls."""
+    """The booth panel as a kiosk calls it: JSON over HTTP(S), the booth cookie kept between calls. Each
+    call's length and the booth's ``Server-Timing`` header (milliseconds by cause) add up until
+    :meth:`take`."""
 
     base: str
     timeout: float = 30.0
     cookies: dict[str, str] = field(default_factory=dict)
+    spent_s: float = 0.0
+    timing_ms: dict[str, float] = field(default_factory=dict)
+
+    def take(self) -> tuple[float, dict[str, float]]:
+        """The seconds and the ``Server-Timing`` durations of the calls since the last take."""
+        out = (self.spent_s, dict(self.timing_ms))
+        self.spent_s, self.timing_ms = 0.0, {}
+        return out
+
+    def record(self, seconds: float, server_timing: str | None) -> None:
+        self.spent_s += seconds
+        for name, ms in parse_server_timing(server_timing).items():
+            self.timing_ms[name] = self.timing_ms.get(name, 0.0) + ms
 
     def call(self, method: str, path: str, body: Any = None) -> tuple[int, Any]:
         data = json.dumps(body).encode() if body is not None else None
@@ -78,13 +98,16 @@ class Booth:
         opener = urllib.request.build_opener(
             urllib.request.ProxyHandler({}), urllib.request.HTTPSHandler(context=context)
         )
+        started = time.perf_counter()
         try:
             with opener.open(req, timeout=self.timeout) as res:
                 status, raw, headers = res.status, res.read(), res.headers
         except urllib.error.HTTPError as exc:
             status, raw, headers = exc.code, exc.read(), exc.headers
         except (OSError, ValueError):
+            self.record(time.perf_counter() - started, None)
             return 0, None
+        self.record(time.perf_counter() - started, headers.get("Server-Timing"))
         for cookie in headers.get_all("Set-Cookie") or []:
             name, _, rest = cookie.partition("=")
             self.cookies[name.strip()] = rest.split(";", 1)[0]
@@ -92,6 +115,18 @@ class Booth:
             return status, json.loads(raw) if raw else None
         except ValueError:
             return status, None
+
+
+def parse_server_timing(header: str | None) -> dict[str, float]:
+    """``total;dur=12.5, db;dur=3.1;desc="n=4"`` → ``{"total": 12.5, "db": 3.1}`` (milliseconds)."""
+    out: dict[str, float] = {}
+    for part in (header or "").split(","):
+        name, *params = (p.strip() for p in part.split(";"))
+        for param in params:
+            key, _, value = param.partition("=")
+            if name and key == "dur" and value.replace(".", "", 1).isdigit():
+                out[name] = out.get(name, 0.0) + float(value)
+    return out
 
 
 def _code(body: Any) -> str:
@@ -118,8 +153,10 @@ def answer_for(question: dict[str, Any], skip: bool) -> dict[str, Any]:
     return body
 
 
-def interview(booth: Booth, tc: str) -> tuple[str | None, str]:
-    """``(session id, code)``: one visit from the T.C. number to "done". The code names where it stopped."""
+def interview(booth: Booth, tc: str, observe: Observe | None = None) -> tuple[str | None, str]:
+    """``(session id, code)``: one visit from the T.C. number to "done". The code names where it stopped.
+    ``observe`` is called after each step that moved the visit on (``onvizitctl latency-sim``)."""
+    seen = observe or (lambda _answered, _state: None)
     status, found = booth.call("POST", "/booth/lookup", {"tc": tc})
     if status != 200 or not isinstance(found, dict) or not found.get("appointments"):
         return None, f"lookup:{_code(found)}"
@@ -138,9 +175,12 @@ def interview(booth: Booth, tc: str) -> tuple[str | None, str]:
     state: Any = started.get("state")
     refused: set[str] = set()
     s = f"/sessions/{sid}"
+    seen("start", started)
     for _ in range(MAX_STEPS):
         screen = state.get("screen") if isinstance(state, dict) else None
+        answered = str(screen)
         if (state or {}).get("answerer", {}) and state["answerer"].get("required"):
+            answered = "answerer"
             status, state = booth.call("POST", f"{s}/answerer", {"answerer": "parent", "reason": "start"})
         elif screen == "consent":
             scopes = ["health_data_processing", "ai_processing_cross_border"]
@@ -158,6 +198,7 @@ def interview(booth: Booth, tc: str) -> tuple[str | None, str]:
                 else {"text": COMPLAINT, "source": "typed", "stt_run_id": None}
             )
             refused.add("narrative")
+            answered = "narrative_done" if told else "narrative"
             status, state = booth.call("POST", f"{s}/narrative", body)
         elif screen == "confirm":
             decisions = [
@@ -173,20 +214,22 @@ def interview(booth: Booth, tc: str) -> tuple[str | None, str]:
                 status, after = 200, state
             state = after
         elif screen == "story":
-            return sid, _story(booth, s)
+            return sid, _story(booth, s, seen)
         elif screen == "research":
             status, state = booth.call("POST", f"{s}/research", {"consent": False})
         elif screen == "done":
             status, _ = booth.call("GET", f"{s}/done")
             return sid, "done" if status == 200 else f"done:{status}"
         else:
+            answered = "state"
             status, state = booth.call("GET", f"{s}/state")
         if status not in (200, 201):
             return sid, f"{screen}:{_code(state)}"
+        seen(answered, state)
     return sid, "too_many_steps"
 
 
-def _story(booth: Booth, s: str) -> str:
+def _story(booth: Booth, s: str, seen: Observe) -> str:
     deadline = time.monotonic() + STORY_WAIT_S
     while True:
         status, story = booth.call("GET", f"{s}/story")
@@ -195,6 +238,8 @@ def _story(booth: Booth, s: str) -> str:
         if _code(story) != "story_not_ready" or time.monotonic() > deadline:
             return f"story:{_code(story)}"
         time.sleep(1.0)
+        booth.spent_s += 1.0  # the patient waits through the pause too
+    seen("story", story)
     if any(not x.get("fact_ids") for x in story.get("sentences") or []):
         return "story:uncited_sentence"
     status, state = booth.call(
@@ -202,8 +247,10 @@ def _story(booth: Booth, s: str) -> str:
     )
     if status != 200 or not isinstance(state, dict):
         return f"decision:{_code(state)}"
+    seen("story_decision", state)
     if state.get("screen") == "research":
         status, state = booth.call("POST", f"{s}/research", {"consent": False})
+        seen("research", state)
     status, _ = booth.call("GET", f"{s}/done")
     return "done" if status == 200 else f"done:{status}"
 

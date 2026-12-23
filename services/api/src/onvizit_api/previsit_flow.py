@@ -34,7 +34,7 @@ import logging
 import time
 import uuid
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -77,7 +77,14 @@ from onvizit_api.metrics import (
     PREVISIT_TEXTS,
     PREVISIT_WRITES,
 )
-from onvizit_api.model_text import KINDS, VaultTextStore, for_record, local_template, note_and_story
+from onvizit_api.model_text import (
+    KINDS,
+    VaultTextStore,
+    for_record,
+    local_template,
+    note_and_story,
+    text_key,
+)
 from onvizit_api.models import Event, PrevisitRecord, SessionProjection
 from onvizit_api.previsit_output import OutputRefused
 from onvizit_api.previsit_store import PrevisitError
@@ -172,6 +179,22 @@ class _TextLanes:
 
 
 @dataclass
+class _HeldTexts:
+    """A text store that reads through to the stored texts and keeps what is made in memory."""
+
+    store: Any = None
+    made: dict[tuple[uuid.UUID, str], dict[str, Any]] = field(default_factory=dict)
+
+    async def get(self, session_id: uuid.UUID, key: str) -> dict[str, Any] | None:
+        if (session_id, key) in self.made:
+            return self.made[(session_id, key)]
+        return await self.store.get(session_id, key) if self.store is not None else None
+
+    async def put(self, session_id: uuid.UUID, key: str, value: dict[str, Any]) -> None:
+        self.made.setdefault((session_id, key), value)
+
+
+@dataclass
 class _Materials:
     """Everything one write (or one read of the story) is made from."""
 
@@ -197,6 +220,9 @@ class PrevisitFlow:
         #: The department forms imported in the admin panel, beside the signed file maps.
         self.forms = forms_admin.Forms(self.maps)
         self._tasks: set[asyncio.Task[Any]] = set()
+        #: Booth latency: sessions whose note and story are being made in the background (``write_texts``).
+        self._writing: set[uuid.UUID] = set()
+        self._writers: set[asyncio.Task[Any]] = set()
         self._icd_running: set[tuple[uuid.UUID, str]] = set()
         self.last_write = "none"
 
@@ -221,6 +247,11 @@ class PrevisitFlow:
         task = asyncio.create_task(coro)
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
+
+    async def drain_writes(self) -> None:
+        """Wait for the note and story being made in the background and the writes after them (tests)."""
+        while self._writers:
+            await asyncio.gather(*list(self._writers), return_exceptions=True)
 
     async def drain(self) -> None:
         """Wait for the background work started so far (the ICD jobs). For tests and shutdown."""
@@ -459,6 +490,13 @@ class PrevisitFlow:
             loaded = await svc.load(db, loaded.session_id)
             if not self.finished(loaded):
                 return False
+        if self.s.settings.previsit_texts == "background" and not await self._texts_ready(
+            svc, db, loaded, previsit_id
+        ):
+            # Booth latency (site run 2026-12-22: ~21 s after the end check): the note and the story are
+            # made in the background while the closing screens go on; the row is written when they are in.
+            self.write_texts(loaded.session_id)
+            return False
         try:
             async with db.begin_nested():
                 written = await self._write(svc, db, loaded, previsit_id)
@@ -485,6 +523,7 @@ class PrevisitFlow:
         end is written now (``abandoned``, ``timeout``): the signed template texts, no model call and no
         ICD suggestions, ``completion = incomplete``."""
         m = await self._materials(svc, db, loaded, previsit_id, models=stop is None)
+        assert m is not None
         state = loaded.state
         if stop is None:
             icd, icd_key, icd_facts = await self._icd(db, loaded, m)
@@ -602,7 +641,15 @@ class PrevisitFlow:
         previsit_id: uuid.UUID,
         *,
         models: bool = True,
-    ) -> _Materials:
+        ahead: int | None = None,
+        ready: bool = False,
+        held: _HeldTexts | None = None,
+    ) -> _Materials | None:
+        """Everything one write is made from. ``ahead`` (an event seq): ``loaded`` is a future of the
+        session played ahead (prefetch.py); its note and story are only asked ahead and None is returned.
+        ``ready``: None when the note and the story would need a model call now (they are not stored).
+        ``held``: the texts made are kept there, not stored (the background writer stores them itself, in
+        a short transaction of its own)."""
         from onvizit_api import staff_view
 
         state = loaded.state
@@ -637,9 +684,34 @@ class PrevisitFlow:
         )
         values = (await settings_store.snapshot(db)).values
         allowed = consent.AI_CROSS_BORDER in await consent.current_scopes(db, loaded.session_id)
+        if ahead is not None:
+            # Booth latency (prefetch.py): the note and the story this future is written with, asked ahead
+            # exactly as ``note_and_story`` asks them, unless they are stored already.
+            store = VaultTextStore(db, self.s.vault)
+            made = {"note": sheets.note, "story": sheets.story}
+            stored = [await store.get(loaded.session_id, text_key(k, made[k])) for k in KINDS]
+            if allowed and models and any(v is None for v in stored):
+                votes = int(values.get("guard.judge_votes") or 0)
+                with self.s.inference.speculating(loaded.session_id, ahead):
+                    await self.s.inference.note(
+                        loaded.session_id, sheets.note, identifiers, judge_votes=votes
+                    )
+                    await self.s.inference.story(
+                        loaded.session_id, sheets.story, identifiers, judge_votes=votes
+                    )
+            return None
+        if ready and allowed and models:
+            store = VaultTextStore(db, self.s.vault)
+            made = {"note": sheets.note, "story": sheets.story}
+            if any([await store.get(loaded.session_id, text_key(k, made[k])) is None for k in KINDS]):
+                return None
         lanes = _TextLanes(self.s.inference, self.s.settings.previsit_text_deadline_s, allowed and models)
+        store: Any = VaultTextStore(db, self.s.vault)
+        if held is not None:
+            held.store = store
+            store = held
         texts = await note_and_story(
-            VaultTextStore(db, self.s.vault),
+            store,
             lanes,  # type: ignore[arg-type]
             loaded.session_id,
             {"note": sheets.note, "story": sheets.story},
@@ -659,6 +731,67 @@ class PrevisitFlow:
             allowed,
             choice.selectors,
         )
+
+    async def _texts_ready(
+        self, svc: BoothService, db: AsyncSession, loaded: Loaded, previsit_id: uuid.UUID
+    ) -> bool:
+        """Can the row be written now without a model call (the note and the story for what the log holds
+        are stored, or no model may word them)? A failure to tell is "yes": the write reports it."""
+        try:
+            return bool(await self._materials(svc, db, loaded, previsit_id, ready=True))
+        except Exception:  # noqa: BLE001 - the write itself records what is wrong
+            return True
+
+    def write_texts(self, session_id: uuid.UUID) -> None:
+        """Make the note and the story in the background (once per session at a time), then write the row.
+        The calls made ahead for them (prefetch.py) are kept for this until it has taken them."""
+        if session_id in self._writing:
+            return
+        self._writing.add(session_id)
+        self.s.prefetch.pin(session_id)
+        task = asyncio.create_task(self._write_texts(session_id))
+        for held in (self._tasks, self._writers):
+            held.add(task)
+            task.add_done_callback(held.discard)
+
+    async def _write_texts(self, session_id: uuid.UUID) -> None:
+        """The note and the story made with no transaction held open while the model works (the patient's
+        requests never wait on it), then stored and the row written in one short transaction."""
+        svc = self._booth()
+        held = _HeldTexts()
+        try:
+            async with self.s.sessionmaker() as db:
+                async with db.begin():
+                    # The log lock is free once the request that started this has committed.
+                    await eventstore.lock(db, session_id)
+                loaded = await svc.load(db, session_id)
+                previsit_id = previsit_id_of(loaded)
+                if previsit_id is not None and self.finished(loaded):
+                    await self._materials(svc, db, loaded, previsit_id, held=held)
+                await db.rollback()
+        except Exception as exc:  # noqa: BLE001 - background work: the retry loop writes the row later
+            logger.warning("previsit_texts_failed session_id=%s error=%s", session_id, type(exc).__name__)
+
+        finally:
+            self._writing.discard(session_id)
+            self.s.prefetch.unpin(session_id)
+        if not held.made:
+            return
+        async with self.s.sessionmaker() as db, db.begin():
+            # The session's log first, as every writer takes it (``checkpoint``): one stores a text at a time.
+            await eventstore.lock(db, session_id)
+            store = VaultTextStore(db, self.s.vault)
+            for (sid, key), value in held.made.items():
+                await store.put(sid, key, value)
+            await self.checkpoint(svc, db, await svc.load(db, session_id))
+
+    async def prefetch_texts(self, svc: BoothService, db: AsyncSession, future: Loaded, seq: int) -> None:
+        """Booth latency (prefetch.py): ``future`` is the session played ahead to the end of its questions
+        (never stored); the note and the story its row would be written with are asked ahead."""
+        previsit_id = previsit_id_of(future)
+        if previsit_id is None or not self.finished(future):
+            return
+        await self._materials(svc, db, future, previsit_id, ahead=seq)
 
     # ── ICD suggestions ─────────────────────────────────────────────────────────────────────────────
 
@@ -754,10 +887,17 @@ class PrevisitFlow:
 
     async def story(self, svc: BoothService, db: AsyncSession, session_id: uuid.UUID) -> dict[str, Any]:
         """The patient's story for the read-back: their own account, sentence by sentence, with the
-        facts each sentence states (for "Düzelt"). Never the doctor's note, a code or the red value."""
+        facts each sentence states (for "Düzelt"). Never the doctor's note, a code or the red value. While
+        it is being made in the background, ``409 story_not_ready`` (the booth shows its preparing view)."""
         loaded = await svc.load(db, session_id)
         previsit_id = self._require_story(loaded)
+        if self.s.settings.previsit_texts == "background" and not await self._texts_ready(
+            svc, db, loaded, previsit_id
+        ):
+            self.write_texts(session_id)
+            raise _refused("story_not_ready", "Öykünüz henüz hazır değil.")
         m = await self._materials(svc, db, loaded, previsit_id)
+        assert m is not None
         return _story_view(loaded, m)
 
     async def decide(
@@ -776,6 +916,7 @@ class PrevisitFlow:
         if get(loaded.state, "screen") != "story":
             raise _refused("invalid_screen", "Bu adım şu an yapılamaz.")
         m = await self._materials(svc, db, loaded, previsit_id)
+        assert m is not None
         if str(m.texts["story"]["story_sha256"]) != story_sha256:
             raise _refused("story_changed", "Öykünüz değişti. Lütfen yeniden dinleyin.")
         await svc.append(db, loaded, "story_decided", {"decision": decision, "story_sha256": story_sha256})

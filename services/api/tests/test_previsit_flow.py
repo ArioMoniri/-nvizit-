@@ -529,6 +529,7 @@ async def test_a_slow_or_absent_model_never_keeps_the_patient_waiting(pod_factor
     pod = pod_factory(one, inference=slow, previsit_text_deadline_s=0.2)
     with caplog.at_level(logging.INFO, logger="onvizit.api.inference"):
         sid, state = await pod.interview(one.person.tc)
+        await pod.services.previsit.drain_writes()  # the end texts are made in the background
     # The cut call is in api.log (site retest: 3 of 9 visits had no line for the note, cut here).
     cut = [r.getMessage() for r in caplog.records if "detail=previsit_deadline" in r.getMessage()]
     assert {m.split()[1] for m in cut} == {"lane=note", "lane=story"} and all(
@@ -567,7 +568,9 @@ async def test_a_correction_and_a_background_write_at_once_do_not_block_each_oth
     from onvizit_api.booth_service import BoothService
 
     one = case(gen(), "dahiliye")
-    pod = pod_factory(one)
+    # One revision per correction: the texts are made in the request (``wait``). In the background mode a
+    # correction made while the texts are being made is written with the next pass (test_latency_sim.py).
+    pod = pod_factory(one, previsit_texts="wait")
     await pod.enable_icd()
     sid, _ = await pod.interview(one.person.tc)
     flow, svc = pod.services.previsit, BoothService(pod.services)

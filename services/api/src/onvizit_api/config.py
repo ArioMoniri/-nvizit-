@@ -82,6 +82,24 @@ class Settings(BaseSettings):
     # its words only when they name a red flag; words the rules read in full get no model call, any other
     # free text is read after the answer is stored. ``always`` = every reply waits (the earlier behaviour).
     reply_extraction: Literal["auto", "always"] = "auto"
+    # Booth latency (ONVIZIT_PREFETCH): ``on`` = while the patient reads a screen, the lane calls of its
+    # likely answers ("that's all" after the story, "no"/"yes" to the last question, "confirm all" at the
+    # end check) are made ahead at background priority and taken by the answer only when its call is
+    # exactly the same (prefetch.py); ``off`` = every call is made when the answer comes (as before).
+    prefetch: Literal["on", "off"] = "on"
+    prefetch_max_inflight: int = Field(default=4, ge=1, le=64)
+    # How the story is read (owner decision 159, 2026-12-23): every story turn waits for the model's reading
+    # before the booth goes on, so a red flag only the model reads in the story is asked before any other
+    # question; the wait ends at the extraction lane's deadline (``model.timeout_ms.extraction`` + 3 s), then
+    # the booth goes on with the rules' reading and the model reads the turn in the background. The other
+    # mode (a turn the rules see no red flag in is read while the booth goes on) is the admin setting
+    # ``model.story_reading`` = ``background``, never the default; there is no environment switch for it.
+    # The longest a request waits for a background reading (words the rules see a red flag in; the end of
+    # the questions) before the booth goes on with the rules' reading (ONVIZIT_NARRATIVE_WAIT_S).
+    narrative_wait_s: float = Field(default=8.0, ge=0.0, le=60.0)
+    # Booth latency (ONVIZIT_SERVER_TIMING): the ``Server-Timing`` header on booth routes (durations by cause,
+    # step_timing.py), read by ``onvizitctl latency-sim``.
+    server_timing: bool = True
     # Decision model (ONVIZIT_DECISION_MODEL=on|off, default off; on in compose and tests): a
     # deterministic Bayesian question selector over the signed tables of content/decision (empty
     # ONVIZIT_DECISION_DIR means content/decision beside packs_dir). It orders questions after red
@@ -290,6 +308,12 @@ class Settings(BaseSettings):
     # (ONVIZIT_PREVISIT_TEXT_DEADLINE_S) before both are the signed template texts. The patient is
     # never kept waiting longer than this for their story.
     previsit_text_deadline_s: float = Field(default=12.0, ge=0.1, le=120.0)
+    # Booth latency (ONVIZIT_PREVISIT_TEXTS): ``background`` = once the questions and the end check are done,
+    # the note and the story are made in the background while the closing screens go on (the story's
+    # read-back shows its preparing view until they are in), then the row is written; both within
+    # ``previsit_text_deadline_s`` of the end check, as before. ``wait`` = the request that ends them waits
+    # for them (the earlier behaviour).
+    previsit_texts: Literal["background", "wait"] = "background"
     # How often the api writes again the pre-visit rows whose write failed
     # (ONVIZIT_PREVISIT_RETRY_INTERVAL_S); 0 switches the loop off (tests drive it by hand).
     previsit_retry_interval_s: float = Field(default=30.0, ge=0.0, le=3600.0)

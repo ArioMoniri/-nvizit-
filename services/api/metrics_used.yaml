@@ -145,6 +145,16 @@ metrics:
     help: "Reply extractions by how the answer waited for them and how a later one ended"
     labels: [mode]
     service: api
+  - name: onvizit_api_prefetch_total
+    type: counter
+    help: "Lane calls made ahead of the patient's answer, by lane and how they ended"
+    labels: [lane, outcome]
+    service: api
+  - name: onvizit_api_narrative_extraction_total
+    type: counter
+    help: "Story turn readings by how the booth waited for the model and how a streamed one ended"
+    labels: [mode]
+    service: api
   - name: onvizit_api_inference_calls_total
     type: counter
     help: "Inference lane calls"
