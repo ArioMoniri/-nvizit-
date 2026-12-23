@@ -6,6 +6,7 @@ from hypothesis.stateful import invariant
 
 from onvizit_protocols.compiler import clip_sha256, normalise_clip_text
 from onvizit_protocols.open_prompts import OPENING_ITEM
+from onvizit_protocols.triage import evaluate_predicate
 from properties.machine import REGISTRY, SessionMachine
 from properties.settings import MACHINE
 
@@ -35,7 +36,19 @@ class P11Machine(SessionMachine):
                 # RB-22 (owner decision 99): the department's signed open prompt is the opening wording.
                 expected = REGISTRY.open_prompts.prompts[self.p.department_code]
             else:
-                expected = item.text_tr
+                # Pack revision 15 (sign-off item 16): the first signed variant that holds on the confirmed
+                # answers and the told values (no brothers and no sisters: the family question leaves the
+                # siblings out), else the question.
+                told = {
+                    f["item_id"]: f["value"]
+                    for f in self.state.pending_confirmations or []
+                    if not f.get("conflict")
+                }
+                values = {**told, **{k: v["value"] for k, v in self.state.answers.items()}}
+                variants = self.p.variants.get(item.id, ())
+                expected = next(
+                    (v.text_tr for v in variants if evaluate_predicate(v.when, values)), item.text_tr
+                )
             assert q["text_tr"] == expected
             assert q["clip_sha256"] == clip_sha256(normalise_clip_text(expected))
             assert q["help_tr"] == item.help_tr

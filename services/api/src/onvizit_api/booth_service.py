@@ -42,7 +42,7 @@ from onvizit_protocols.decision_model import (
 )
 from onvizit_protocols.edit_reading import edit_residue, read_choice_edit, read_yes_no_edit
 from onvizit_protocols.engine import premise_skip_allowed
-from onvizit_protocols.frontier import active_modules, red_rule_inputs
+from onvizit_protocols.frontier import active_modules, red_rule_inputs, t0_order_of_state
 from onvizit_protocols.item_mentions import reply_fact_drop, told_own, told_positive
 from onvizit_protocols.item_vocab import yes_cue_missing
 from onvizit_protocols.medicines import (
@@ -890,6 +890,7 @@ class BoothService:
         if choice is None:
             return
         RANKER_FALLBACK.labels(reason="error").inc()
+        self.log_t0_order(loaded, choice, "static")
         await self.append(
             db, loaded, "question_presented", {"item_id": choice, "chosen_by": "static", "run_id": None}
         )
@@ -998,7 +999,29 @@ class BoothService:
         if chosen_by == "ranker_plan" and reasoning is not None:
             # The plan's source and version only (P15); its hypotheses never leave the process.
             payload["ranker_reasoning"] = reasoning
+        self.log_t0_order(loaded, choice, chosen_by)
         await self.append(db, loaded, "question_presented", payload)
+
+    def log_t0_order(self, loaded: Loaded, choice: str, chosen_by: str) -> None:
+        """Site finding 2026-12-22 (item 4): when a T0 red flag is asked, the order the told complaint gave
+        the eligible T0 red flags, with the reason for each (``told``, ``named``, ``pack_order``) and its
+        score: item ids, codes and numbers only, never the patient's words. The order is a function of
+        the log (P15); this line only explains it."""
+        try:
+            pack = self.s.registry.pack(department_code(loaded.state))  # type: ignore[attr-defined]
+            if not (pack.items[choice].tier == "T0" and pack.items[choice].red_flag):
+                return
+            reasons = t0_order_of_state(pack, loaded.state)
+        except (AttributeError, KeyError, TypeError, ValueError):  # test doubles without a compiled pack
+            return
+        if reasons:
+            logger.info(
+                "t0_order session_id=%s item=%s chosen_by=%s order=%s",
+                loaded.session_id,
+                choice,
+                chosen_by,
+                ",".join(r.as_log() for r in reasons),
+            )
 
     def site_open(self, loaded: Loaded) -> tuple[site_localise.SiteNote, list[str]]:
         """The site note and the signed location items still open: those of the symptoms waiting for a

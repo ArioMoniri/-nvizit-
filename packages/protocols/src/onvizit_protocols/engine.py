@@ -25,10 +25,12 @@ from .frontier import (
     active_modules,
     apply_plan,
     apply_rank,
+    complaint_words,
     compute_frontier,
     follow_up_group,
 )
 from .frontier import may_hold as _may_hold
+from .frontier import told_yes as _told_yes_items
 from .i18n import LocalizedPack
 from .phrases import told_absent_text, told_confirm_text
 from .red_core import RED_CORE_ONLY_ITEMS
@@ -1614,6 +1616,7 @@ class SessionEngine:
         planned = acc.extraction_done or preview
         elapsed = _active_s(acc, acc.first_at, acc.last_at)
         provisional = self._provisional(acc, pack) if planned else {}
+        told = self._told_values(acc) if planned else {}
         inp = FrontierInput(
             answers={k: v["value"] for k, v in acc.answers.items()},
             skipped=frozenset(acc.skipped),
@@ -1626,8 +1629,11 @@ class SessionEngine:
             urgent=self._urgent(acc, pack) if planned else frozenset(),
             provisional=provisional,
             waived=self._waived(acc),
-            told=self._told_values(acc) if planned else {},
+            told=told,
             pinned=self._closing_flags(acc, pack) if planned else frozenset(),
+            # Site finding 2026-12-22 (item 4): the told complaint orders the T0 red flags (ordering only).
+            complaint=complaint_words(pack, acc.answers, told) if planned else (),
+            told_yes=frozenset(_told_yes_items(acc.answers, told)) if planned else frozenset(),
         )
         frontier = compute_frontier(pack, inp)
         opened = self._told_composite(acc, pack, provisional) if planned else frozenset()
