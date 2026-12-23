@@ -171,3 +171,11 @@ masters are their playback MP3s (the form `verify_manifest --check-objects` acce
   top of 2b633cbd0d03 (after df07 → 7cb4 → 2b63).
 Tested with kit-hotfix-3b's `onvizitctl` (bdffe9d1) on a copy of the df07 media with a delta of identical payload: the
 first apply added 117 clips, the second changed nothing.
+
+## Kit 3f: clip manifest 082bddd31a7c (revision 41, decision 214)
+
+082bddd31a7c = 767cccd2edb9 + Viva's 4 clips of the page `p_children` ("Kaç kız, kaç erkek?" and en/ar/ru).
+- `onvizit-media-delta-df07fc0a0a17-082bddd31a7c.tar` (9,953,280 bytes, sha256 1a80b7c3…6239): one step from df07,
+  121 clips with mouth envelopes. Recommended on site.
+- `onvizit-media-delta-767cccd2edb9-082bddd31a7c.tar` (194,560 bytes, sha256 e596020c…fc69): the 4 on top of 767c.
+Tested with kit-hotfix-3b's `onvizitctl` (bdffe9d1) on a df07 copy (equivalent payload): +121, then unchanged.
