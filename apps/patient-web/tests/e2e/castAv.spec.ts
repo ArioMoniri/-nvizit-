@@ -114,6 +114,8 @@ test("Vida is introduced, then asks a prepared follow-up in his own clip: on sta
   // Introduced: his figure beside her while the line that names him is said.
   await expect(page.locator(".sg-line")).toContainText("ekip arkadaşım Vida", { timeout: 90_000 });
   await expect(page.locator(".stg[data-col]")).toHaveCount(1, { timeout: 15_000 });
+  // The opening ends with her "ready?": the patient taps it.
+  await page.getByRole("button", { name: "Hazırım" }).click({ timeout: 90_000 });
   // His prepared follow-up, played to its end.
   await expect.poll(async () => (await frames(page)).some(his), { timeout: 120_000 }).toBe(true);
   await expect.poll(async () => {
@@ -170,7 +172,7 @@ test("Dinle (decision 178): her mouth moves with the read-back while it sounds, 
   await expect.poll(async () => (await frames(page)).filter(reading).length, { timeout: 60_000 }).toBeGreaterThanOrEqual(3);
   await expect.poll(async () => (await frames(page)).slice(-5).every((f) => !f.playing), { timeout: 90_000 }).toBe(true);
   const before = (await frames(page)).length;
-  await page.locator(".sg-storyfix").click();
+  await page.locator(".sg-paper__head .sg-storyfix").click();
   await expect.poll(async () => (await frames(page)).slice(before).filter(reading).length, { timeout: 60_000 }).toBeGreaterThanOrEqual(3);
   const all = await frames(page);
   expect(all.filter(reading).some((f) => (f.vivaMouth ?? -1) >= 0)).toBe(true);
