@@ -1232,7 +1232,7 @@ and the database connection are needed before the table can be read.
 | `hearing.min_speech_ratio` | number | 0–1; a voice that is speech for less of its span keeps dropping out | `0.35` | Settings › Speech to text | live |
 | `hearing.min_confidence` | number | 0–1; a transcript the endpoint is less sure of is checked | `0.55` | Settings › Speech to text | live |
 | `hearing.interim_ms` | integer | 0–10000; 0 = no interim transcripts | `0` | Settings › Speech to text | live |
-| `hearing.prompts` | boolean | true or false; the hearing hint and lines, drafts pending sign-off | `false` | Settings › Voice | live |
+| `hearing.prompts` | boolean | true or false; the hearing hint and lines (signed, owner decision 162) | `true` | Settings › Voice | live |
 | `stt.wire` | enum | one of `contract`, `multipart`, `raw` | `"contract"` | Settings › Speech to text | live |
 | `stt.file_field` | string | form field name, 1–64 chars; `multipart` only | `"file"` | Settings › Speech to text | live |
 | `stt.form_fields` | object | ≤ 16 extra fields, text values ≤ 256 chars; form fields (`multipart`) or query parameters | `{}` | Settings › Speech to text | live |
@@ -1492,7 +1492,7 @@ Defaults as one document (what `GET /admin/v1/settings` returns under `values` o
   "hearing.min_speech_ratio": 0.35,
   "hearing.min_confidence": 0.55,
   "hearing.interim_ms": 0,
-  "hearing.prompts": false,
+  "hearing.prompts": true,
   "stt.wire": "contract",
   "stt.file_field": "file",
   "stt.form_fields": {},

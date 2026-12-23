@@ -60,7 +60,7 @@ export const ru: Dict = {
       family_bridge: "В заключение я задам Вам несколько коротких вопросов о Вашей семье.",
       // Owner decisions 103, 104: the caption while Vela, off screen, says a line (signed phrase; shown only).
       offscreen_asks: "{name} спрашивает",
-      /** Hearing (AI draft pending sign-off, `hearing.prompts`). */
+      /** Hearing (`hearing.prompts`). Signed 2026-12-23, clinician role, owner decision 162, on the AI-draft basis of decision 144 (review: ai_draft_native_review_pending); content/phrases/SIGNOFF.md. */
       hearing_far: "Я Вас не совсем расслышала. Не могли бы Вы говорить немного ближе?",
       hearing_close: "Ваш голос звучит немного громко. Не могли бы Вы говорить чуть дальше от микрофона?",
       hearing_noisy: "Здесь немного шумно. Не могли бы Вы говорить немного ближе?",
@@ -683,7 +683,7 @@ export const ru: Dict = {
     },
     micOn: "Включить микрофон",
     micDenied: "Не удалось включить микрофон. Вы можете напечатать ответ.",
-    /** Hearing (AI draft pending sign-off, `hearing.prompts`). */
+    /** Hearing (`hearing.prompts`). Signed 2026-12-23, clinician role, owner decision 162, on the AI-draft basis of decision 144 (review: ai_draft_native_review_pending); docs/review/signoff-162-hearing.md. */
     hearing: {
       meter: "Уровень голоса",
       far: "Подойдите немного ближе",

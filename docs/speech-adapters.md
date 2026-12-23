@@ -73,7 +73,7 @@ booth that sends `{"type": "hearing", "on": true}` gets it as `{"type": "hearing
 | `hearing.max_clipping_pct` | `1` | More clipped samples is too close |
 | `hearing.min_speech_ratio` | `0.35` | A voice that is speech for less of its span keeps dropping out |
 | `hearing.min_confidence` | `0.55` | A transcript the endpoint is less sure of is checked |
-| `hearing.prompts` (booth) | `false` | The booth's distance hint and Viva's hearing lines: drafts pending the owner's sign-off |
+| `hearing.prompts` (booth) | `true` | The booth's distance hint and Viva's hearing lines (signed, owner decision 162) |
 
 **Voice activity.** The window decision, here and in the booth (`apps/patient-web/src/lib/vad.ts`), is an
 energy + zero-crossing VAD with an adaptive noise floor: a 20 ms window is speech when it is 9 dB over the
@@ -93,7 +93,8 @@ bar says "Biraz yaklaşın" / "Biraz uzaklaşın" when the voice is far or close
 far or close voice the relay heard nothing of within 2 s) Viva says one of her hearing lines over the open
 question, with a short lean toward the patient; the poorly heard words are dropped, at most once per
 question and 15 s apart. The lines are keyed `hearing_far`, `hearing_close`, `hearing_noisy`,
-`hearing_unclear` (phrase ids: a signed text the api serves replaces the draft).
+`hearing_unclear`, phrase ids of `content/phrases` (signed with the hint and the meter's names, owner decision
+162, 2026-12-23: `content/phrases/SIGNOFF.md`, `docs/review/signoff-162-hearing.md`); `hearing.prompts` is on at install.
 
 Clips to film (no video spend yet; until then the turn back toward the patient, `lookback`, about 2 s of it,
 stands in): `lean_in.mp4`, Viva leans a little toward the camera as if to hear better (about 1.5 s, starts

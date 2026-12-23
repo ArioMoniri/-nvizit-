@@ -61,7 +61,7 @@ export const ar: Dict = {
       family_bridge: "أخيرًا سأطرح عليكم بضعة أسئلة قصيرة عن عائلتكم.",
       // Owner decisions 103, 104: the caption while Vela, off screen, says a line (signed phrase; shown only).
       offscreen_asks: "{name} تسأل",
-      /** Hearing (AI draft pending sign-off, `hearing.prompts`; formal plural). */
+      /** Hearing (`hearing.prompts`; formal plural). Signed 2026-12-23, clinician role, owner decision 162, on the AI-draft basis of decision 144 (review: ai_draft_native_review_pending); content/phrases/SIGNOFF.md. */
       hearing_far: "لم أسمعكم جيدًا. هل يمكنكم التحدث من مسافة أقرب قليلًا؟",
       hearing_close: "صوتكم يصل مرتفعًا قليلًا. هل يمكنكم التحدث من مسافة أبعد قليلًا؟",
       hearing_noisy: "المكان مزعج قليلًا. هل يمكنكم التحدث من مسافة أقرب قليلًا؟",
@@ -679,7 +679,7 @@ export const ar: Dict = {
     },
     micOn: "افتح الميكروفون",
     micDenied: "لم أستطع الوصول إلى الميكروفون. يمكنك كتابة إجابتك.",
-    /** Hearing (AI draft pending sign-off, `hearing.prompts`; formal plural). */
+    /** Hearing (`hearing.prompts`; formal plural). Signed 2026-12-23, clinician role, owner decision 162, on the AI-draft basis of decision 144 (review: ai_draft_native_review_pending); docs/review/signoff-162-hearing.md. */
     hearing: {
       meter: "مستوى الصوت",
       far: "اقتربوا قليلًا",

@@ -3,7 +3,7 @@ import { expectNoAxeViolations } from "./helpers";
 import { dock, open, relay, verdict, voiceWav } from "./hearingKit";
 
 /**
- * Hearing (stage view, `hearing.prompts` on), a low voice: Chromium's fake microphone plays a speech-like
+ * Hearing (stage view, `hearing.prompts` at its signed default, on), a low voice: Chromium's fake microphone plays a speech-like
  * voice far under a normal level; the fixture STT socket answers with a transcript and the hearing
  * service's verdict (far). The listening bar says "Biraz yaklaşın", Viva says her line over the open
  * question, and the poorly heard words are dropped unsent.
