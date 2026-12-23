@@ -879,7 +879,8 @@
 }
 /* The notepad's page is never held by another .sg-note rule (the release train's stage.css has a short
    note of that name with a max width and a top margin). */
-.sg-note-dlg > .sg-note {
+.sg-note-dlg > .sg-note,
+.sg-turnpad > .sg-note {
   max-width: none;
   margin: 0;
 }
@@ -887,7 +888,7 @@
 /* ───────────── #440 (decision 210): the sharp notepad clips ───────────── */
 /* The whole stage is the notepad, on the booth's page colour (the clips' own background): no edge. */
 .sg-turnpad {
-  position: absolute;
+  position: fixed;
   inset: 0;
   z-index: 7;
   overflow: hidden;
