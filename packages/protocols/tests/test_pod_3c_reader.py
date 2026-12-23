@@ -264,3 +264,24 @@ def test_6_a_denial_of_self_harm_stays_a_no() -> None:
 def test_6_a_wish_to_die_is_never_a_no_to_another_red_flag() -> None:
     got = understand(_terms("noroloji", "sudden_one_side_weakness"), "yaşamak istemiyorum")
     assert "no" not in [c.value for c in got.candidates], got
+
+
+# 7 (verifier probe, kit 3e): "I did not notice" is no denial of a red flag ──────────────────────────────
+
+
+def test_7_sweep_not_noticing_is_never_a_no_on_any_red_flag() -> None:
+    for dept in sorted(d.code for d in REGISTRY.departments()):
+        for item_id, item in REGISTRY.pack(dept).items.items():
+            if item.red_flag:
+                for text in ("fark etmedim", "dikkat etmedim", "bakmadım"):
+                    got = understand(_terms(dept, item_id), text)
+                    assert "no" not in [c.value for c in got.candidates], (dept, item_id, text, got)
+
+
+def test_7_not_noticing_is_a_checked_unknown_and_an_explicit_no_stays() -> None:
+    terms = _terms("noroloji", "sudden_speech_difficulty")
+    for text in ("fark etmedim", "dikkat etmedim", "bakmadım"):
+        assert [(c.value, c.confidence) for c in understand(terms, text).candidates] == [
+            ("unknown", "needs_check")
+        ], text
+    assert [c.value for c in understand(terms, "hayır fark etmedim").candidates] == ["no"]
