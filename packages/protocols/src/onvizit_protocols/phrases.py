@@ -6,8 +6,10 @@ phrases; a stale or incomplete file is refused, so a patient never hears an outd
 
 from __future__ import annotations
 
+import functools
 import hashlib
 import json
+import re
 from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
@@ -147,3 +149,33 @@ def told_absent_text(directory: Path, language: str, label: str) -> str | None:
         if template is not None:
             return template.replace("{label}", _lower_first(label, lang))
     return None
+
+
+#: The signed templates of the told confirmations (the check of what the story told): owner decision 202
+#: has them said by Vida. The told-list check is ``told_confirm`` too.
+TOLD_CONFIRM_TEMPLATES: tuple[str, ...] = (TOLD_CONFIRM, TOLD_CONFIRM_ABSENT)
+_SLOT = re.compile(r"\\\{(label|value)\\\}")
+
+
+@functools.lru_cache(maxsize=16)
+def _told_patterns(directory: Path, language: str) -> tuple[re.Pattern[str], ...]:
+    try:
+        found = cached_phrases(directory, language)
+    except PhraseFileError:
+        return ()
+    out = []
+    for phrase in found.phrases:
+        if phrase.id in TOLD_CONFIRM_TEMPLATES:
+            body = _SLOT.sub(".+?", re.escape(" ".join(phrase.text.split())))
+            out.append(re.compile(rf"^{body}$", re.DOTALL))
+    return tuple(out)
+
+
+def is_told_confirm(directory: Path, language: str, text: str) -> bool:
+    """Owner decision 202: ``text`` is a told confirmation built from a signed template (``told_confirm``,
+    ``told_confirm_absent``) in ``language`` or in Turkish (the templates fall back to Turkish). Matched on
+    the template's fixed words; the slots are the signed label and value."""
+    said = " ".join(text.split())
+    return any(
+        p.match(said) for lang in dict.fromkeys((language, "tr")) for p in _told_patterns(directory, lang)
+    )

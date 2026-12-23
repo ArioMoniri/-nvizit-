@@ -221,11 +221,13 @@ export function voiceOf(line: Line, settings: TurnSettings): Voice {
  * Who is really heard for a planned step (owner decisions 103, 104): Vida speaks only through one of her own
  * cached clips (she has them for a limited set of follow-up questions), so a colleague line without a clip is
  * Vela's; a host line without a clip that the api had Vela voice (`tts`) is Vela's too. The speaker card and
- * the figures follow this, never the plan alone.
+ * the figures follow this, never the plan alone. Owner decision 202: a line the api had Vida say live (`tts`
+ * "vida": the told confirmations, in his own on-prem voice) is his, whoever it was planned for.
  */
 export function heardVoice(by: Voice, clip: string | null | undefined, tts?: LineSpeaker): Voice {
   if (by === "vela") return "vela";
   if (clip) return by;
+  if (tts === "vida") return "colleague";
   if (by === "colleague") return "vela";
   return tts === "vela" ? "vela" : "host";
 }
