@@ -92,7 +92,8 @@ const MULTI = {
     { code: "palpitations", text_tr: "Çarpıntı" },
   ],
 };
-const SKIPPABLE = { ...SINGLE, item_id: "pain_kind_skip", allow_skip: true, allow_unknown: false };
+/** "Geç" sits in the quiet row of a question answered in the patient's own words (a choice question has none). */
+const SKIPPABLE = { ...SINGLE, item_id: "pain_story_skip", kind: "free_text", text_tr: "Ağrınızı biraz anlatır mısınız?", options: [], allow_skip: true, allow_unknown: false };
 
 async function stateFixture(name: string) {
   return structuredClone((await import(`../fixtures/states/${name}.json`)).default) as Record<string, unknown>;
@@ -226,13 +227,14 @@ describe("#443: her voice stops within 300 ms", () => {
       fireEvent.pointerDown(skip);
       fireEvent.click(skip);
     });
-    await waitFor(() => expect(answers()[0]).toMatchObject({ item_id: "pain_kind_skip" }));
+    await waitFor(() => expect(answers()[0]).toMatchObject({ item_id: "pain_story_skip" }));
   }, 40_000);
 
   it("when the speech service hears words that are not her own", async () => {
     await open(SINGLE);
     // Her own words back from the speech service are not the patient: she goes on.
-    act(() => mic.say("baskı mı yanma mı"));
+    // (The fixture's session resumes: her first line is "Kaldığımız yerden devam edelim.")
+    act(() => mic.say("kaldığımız yerden devam"));
     await act(() => vi.advanceTimersByTimeAsync(400));
     expect(voice.sounding).toBe(true);
     await stopsWithin(300, () => mic.say("galiba yanıyor"));
