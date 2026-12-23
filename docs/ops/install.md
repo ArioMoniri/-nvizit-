@@ -822,6 +822,12 @@ copy the SHA-256 shown on *Bağlantılar* (or in `onvizitctl health`) into *Ayar
 every setting). Then only that key is accepted past expiry; the host name and the chain to a trusted root
 are still checked. A valid certificate is used as always. Clear the pin once the new certificate is in.
 
+After the hospital renews a certificate, set the pin to the new SPKI that health shows. A renewal with a
+new key leaves the old pin behind: `onvizitctl health` then warns `pin_stale` on `certificate.<endpoint>`
+(advisory; the valid certificate is still used) and shows the new key's SHA-256 (`spki_sha256`). Copy that
+value into the endpoint's *Sertifika anahtarı sabitleme*, or clear the pin. A stale pin would not keep the
+service in use past the next expiry.
+
 ## What the bundle holds
 
 | Part | Notes |

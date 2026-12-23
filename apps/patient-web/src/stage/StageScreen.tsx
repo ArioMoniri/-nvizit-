@@ -34,6 +34,8 @@ import { Mascot } from "./Mascot";
 import { ReportLine } from "./ReportLine";
 import { HistoryBody, Journey, Sheet, SheetHead, SummaryBody, type Note } from "./Panels";
 import { Notepad } from "./Notepad";
+import { TurnPad } from "./TurnPad";
+import { turnScene } from "./turnPad";
 import { LIFT_RATE, LOWER_RATE, type PadMode } from "./notepad";
 import { NOTEPAD_WORDS } from "./notepadWords";
 import { sceneClip } from "./scene";
@@ -75,6 +77,8 @@ const HEARING_WAIT_MS = 8_000;
 
 // #442: "tools" (the question page's reading speed and "Yoruldum, burada bitirelim") took the history button's place.
 type Sheets = "summary" | "history" | "tools" | null;
+/** #440: the sharp notepad clips, read once from the stage clip manifest (null without them). */
+const TURN = turnScene();
 interface DockSpec {
   kind: "cta" | "listen" | "yn" | "opts" | "type" | "card" | "keys" | "none";
   node: ReactNode;
@@ -867,12 +871,14 @@ export default function StageScreen({
   }
   const turnsHistory = useMemo(() => historyOf(chat.msgs, collected, previous, askedBy), [chat.msgs, collected, previous, askedBy]);
   // RB-62: the summary is on her notepad while she is on the stage (a plain sheet without her).
-  // #440: her turn-in clip when the manifest has it, else the lift; without either the page still grows in (CSS).
-  const padClip = sceneClip("notepad_turn") ?? sceneClip("notepad_show");
+  // #440 (decision 210): the sharp clips (her turn, then the full-page still) when the manifest has them, else
+  // her lift (`notepad_show`, the page grown to the whole page once arrived).
+  const padClip = sceneClip("notepad_show");
   const padPage = padClip?.page ?? null;
-  const padOn = sheet === "summary" && presentation.mascot.enabled && !!padPage;
+  const turnOn = sheet === "summary" && presentation.mascot.enabled && !!TURN;
+  const padOn = turnOn || (sheet === "summary" && presentation.mascot.enabled && !!padPage);
   const padBroken = !padClip || mascot.failed.includes(padClip.file) || mascot.failed.includes("notepad_show");
-  const padMode: PadMode | null = !padOn ? null : reduced || weak || padBroken || !presentation.mascot.clips_enabled || padStall ? "still" : padOut ? "hide" : "show";
+  const padMode: PadMode | null = !padOn || turnOn ? null : reduced || weak || padBroken || !presentation.mascot.clips_enabled || padStall ? "still" : padOut ? "hide" : "show";
   const padModeRef = useRef(padMode);
   useEffect(() => {
     padModeRef.current = padMode;
@@ -1391,7 +1397,7 @@ export default function StageScreen({
       level={micLive ? Math.min(1, stt.level * 2.2) : 0}
       vars={{ "--dh": `${dock.kind === "none" ? 0 : size.dh}px`, "--dkw": `${size.dkw}px` }}
       label={s.call}
-      flags={{ quiet: quiet ? "" : undefined, level, thinking: thinking ? "" : undefined, icons: presentation.options.icons ? undefined : "off", notepad: padMode ?? undefined }}
+      flags={{ quiet: quiet ? "" : undefined, level, thinking: thinking ? "" : undefined, icons: presentation.options.icons ? undefined : "off", notepad: padMode ?? (turnOn ? "turn" : undefined) }}
     >
       {({ lens, still }) => (
         <>
@@ -1421,7 +1427,7 @@ export default function StageScreen({
                 <h1 className="sg-line">{t.chatx.hold.title}</h1>
               </div>
             ) : line ? (
-              <div className={long ? "sg-say__turn is-long" : "sg-say__turn"} key={line.id} tabIndex={long ? 0 : undefined}>
+              <div className={long ? "sg-say__turn is-long" : "sg-say__turn"} key={line.id} tabIndex={long || speech.missed?.id === line.id ? 0 : undefined}>
                 {byCol ? (
                   <SpeakerCard speaker={shownBy === "vela" ? "vela" : "vida"} name={offName} live={phase === "colleague" && sounding} level={speech.level} />
                 ) : null}
@@ -1438,13 +1444,14 @@ export default function StageScreen({
                 <h1 className="sg-line" data-line={shown?.role}>
                   <Words text={line.text} lit={lit} className="" />
                 </h1>
-                {/* #425: her voice could not be heard for this line (the retry included): one touch plays it. */}
-                {speech.missed && speech.missed.id === line.id ? (
-                  <button type="button" className="sg-alt sg-alt--inline sg-listen" onClick={() => speech.missed && speech.replay(speech.missed)}>
-                    {t.intro.listen}
-                  </button>
-                ) : null}
               </div>
+            ) : null}
+            {/* #425: her voice could not be heard for this line (the retry included): one touch plays it. Under
+                her words' scrolling region, never inside it: always in sight, and counted in her placement. */}
+            {line && !holding && speech.missed && speech.missed.id === line.id ? (
+              <button type="button" className="sg-alt sg-alt--inline sg-listen" onClick={() => speech.missed && speech.replay(speech.missed)}>
+                {t.intro.listen}
+              </button>
             ) : null}
             {thinking && !holding ? (
               <p className="sg-think" role="status">
@@ -1496,6 +1503,8 @@ export default function StageScreen({
               </button>
             </Glass>
           ) : null}
+          {/* #441: the note's Dynamic Island encloses this row (behind it) and opens under it: never over a control. */}
+          <NoteNotch note={note} moment={shownMoment ? { n: shownMoment.n, text: s.sectionDone(shownMoment.title), rewarded, ripple: shownMoment.reward.ripple, ms: MOMENT_MS } : null} />
           </div>
 
           <div ref={heardRef}>
@@ -1527,6 +1536,11 @@ export default function StageScreen({
             </button>
           ) : null}
 
+          {turnOn && TURN ? (
+            <TurnPad scene={TURN} still={reduced || weak || !presentation.mascot.clips_enabled} rootRef={rootRef} labelledBy="sg-sheet-title" onDone={padHidden}>
+              {summaryBody}
+            </TurnPad>
+          ) : null}
           {padMode && padClip && padPage ? (
             <Notepad
               mode={padMode}
@@ -1567,7 +1581,6 @@ export default function StageScreen({
             ) : null}
           </Sheet>
 
-          <NoteNotch note={note} moment={shownMoment ? { n: shownMoment.n, text: s.sectionDone(shownMoment.title), rewarded, ripple: shownMoment.reward.ripple, ms: MOMENT_MS } : null} />
           <p className="sg-sr" role="status">
             {note ? `${note.title}${note.label ? `: ${note.label}` : ""}` : ""}
           </p>

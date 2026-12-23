@@ -58,7 +58,8 @@ function mockApi(state: Record<string, unknown>, presentation: unknown = STAGE, 
 }
 const posts = (calls: Call[], path: string) => calls.filter((c) => c.method === "POST" && c.url.endsWith(path)).map((c) => c.body);
 const stage = () => document.querySelector<HTMLElement>(".stg");
-const line = (re: RegExp) => screen.findByText(re, { selector: ".sg-line .sg-sr" }, { timeout: 9000 });
+// One copy of the caption (no hidden duplicate): the line whose whole text matches.
+const line = (re: RegExp) => screen.findByText((_, el) => !!el?.matches(".sg-line") && re.test(el.textContent ?? ""), undefined, { timeout: 9000 });
 /** The stage with the intro already behind it. */
 const started = () => window.sessionStorage.setItem(`onvizit.stage.intro.${sid}`, "1");
 
@@ -195,7 +196,9 @@ describe("the stage, wired to the same session", () => {
     render(<SessionRunner booth={booth} sessionId={sid} />);
     const sr = await line(/kolunuza/);
     expect(sr.closest("[aria-live]")).toHaveAttribute("aria-live", "polite");
-    expect(sr.nextElementSibling).toHaveAttribute("aria-hidden", "true");
+    // One copy: no hidden duplicate beside it, nothing in it hidden from a screen reader.
+    expect(sr.querySelector(".sg-sr, [aria-hidden='true']")).toBeNull();
+    expect(sr.textContent?.match(/kolunuza/g)).toHaveLength(1);
   }, 20_000);
 });
 

@@ -167,11 +167,11 @@ for (const layout of LAYOUTS) {
       await page.locator(".sg-bar button").click();
       await expect(page.locator(".sg-note[data-full]")).toBeVisible({ timeout: 8000 });
       await page.locator(".sg-note .sg-it:not([disabled])").first().click();
-      // The way out under the dock ("Vazgeç"), not the line's inline "Dinle" (#425), which shares its class.
-      await expect(page.locator(".sg-alt:not(.sg-alt--inline)")).toBeVisible({ timeout: 30_000 });
+      // The way out under the dock ("Vazgeç"), not the line's "Dinle" (#425, .sg-listen), which shares its class.
+      await expect(page.locator(".sg-alt:not(.sg-listen)")).toBeVisible({ timeout: 30_000 });
       await expectClean(page, "correction");
       // Cancelled: the notepad it came from is back.
-      await page.locator(".sg-alt:not(.sg-alt--inline)").click();
+      await page.locator(".sg-alt:not(.sg-listen)").click();
       await expect(page.locator(".sg-note[data-full]")).toBeVisible({ timeout: 30_000 });
       await page.locator(".sg-note .sg-it:not([disabled])").nth(1).click();
       await expect(page.locator(".sg-field")).toHaveValue("100", { timeout: 30_000 });
