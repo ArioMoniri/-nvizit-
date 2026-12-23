@@ -580,6 +580,7 @@ the signed table and add a revision row in the same PR. Never add a signature on
 | 30 | Sim review r30 T1, owner decision 131 (docs/review/signoff-r30.md, items A1 to A4; A5 not built). A1 `dahiliye` 0.1.10 → 0.1.11: module `cough_told` "Öksürük"; item `cough_present` (the signed gogus_hastaliklari label "Öksürük" and text "Öksürüğünüz var mı?", T2, module `cough_told`); trigger `t_cough_breathing` (`cough_present` = yes → module `cough_told`, items `breathless_at_rest`, `chest_pain_present`, `coughing_blood`); precedence `breathless_at_rest` and `coughing_blood` before `severe_bleeding` unless told; `y_red_flag_unknown` also reads `coughing_blood` = unknown. A2 `common` 0.1.14 → 0.1.15: `coughing_blood` moved from gogus_hastaliklari (same id, label, wording, tier and red flag; module `cough_red_flags` "Öksürük", opened by no common trigger) with `r_coughing_blood` (same `when`; script `s_red_cough`, the signed RED script text "Görevliye haber verildi. Birisi hemen yanınıza gelecek. Bu arada oturup dinlenin.", same clip). A3 `gogus_hastaliklari` 0.1.9 → 0.1.10: the item and rule removed (from common now); `tier_overrides` `{item: coughing_blood, tier: T0, ask_always: true}`. A4: translations en/ar/ru of the three packs moved with the items (no new translated text) and re-pinned (`source_sha256`). Every department hash but `pediatri` changes (the 25 rows after the revision-29 `uroloji` row replace the earlier rows of each department). Escalation only: no rule lowered or removed, no new patient-facing text (no clip) | The clinician (role only), 2026-12-22, decision 131; recorded by `Vivax Teknoloji` on the clinical owner's instruction |
 | 34 | Hotfix, owner decision 155 (red-flag audit item 1). `kadin_dogum` 0.1.6 → 0.1.7: RED rules `r_obs_preeclampsia_headache_vision`, `r_obs_preeclampsia_upper_abdominal_pain` and `r_obs_preeclampsia_sudden_swelling` on the signed ddx_obgyn items `obs_severe_headache_vision`, `obs_upper_abdominal_pain` and `obs_sudden_swelling` (wording unchanged), each with `gestation_weeks` ≥ 20 (asked only after `pregnancy` = yes); script `s_red_kadin_dogum` (same clip). Precedence: the four `preg_*` red flags before the three items and `gestation_weeks` (ordering only, so a told obstetric red flag still comes first). `y_obs_preeclampsia_symptom` unchanged (before 20 weeks or with no week: non-red staff note). Translations en/ar/ru re-pinned (`source_sha256`), no translated text changed. Only the `kadin_dogum` hash changes (the row after the revision-30 `uroloji` row). Escalation only | The clinician (role only), 2026-12-22, decision 155; recorded by `Vivax Teknoloji` on the clinical owner's instruction |
 | 35 | Owner decision 158 (extends decision 155). `kadin_dogum` 0.1.7 → 0.1.8: the RED rules `r_obs_preeclampsia_headache_vision`, `r_obs_preeclampsia_upper_abdominal_pain` and `r_obs_preeclampsia_sudden_swelling` also fire with `gestation_weeks` = "unknown" (a real "Bilmiyorum"; a week never asked never counts), the same as `gestation_weeks` ≥ 20; sudden swelling stays red. Same script, same red-source label, wording unchanged. Translations en/ar/ru re-pinned (`source_sha256`), no translated text changed. Only the `kadin_dogum` hash changes (the row after the revision-34 `kadin_dogum` row). Escalation only | The clinician (role only), 2026-12-23, decision 158 |
+| 39 | Owner decision 195. Decision table `goz_hastaliklari` 0.1.1 → 0.1.2: the sudden vision loss alert row (`sudden_vision_loss`) also says "gorme kayb" ("görme kaybı", "görme kaybım", "aniden görme kaybı oldu"; as a word start also "görmemi kaybettim"), so a story that tells it is a told red flag (asked first; told then denied, the decision-148 staff line). Read by the reply reader too. No pack, prior, likelihood, other cue, alert or dedupe rule changed; no pack hash and no translation changes; no patient-facing text changed (no clip). Escalation only | The clinician (role only), 2026-12-23, decision 195 |
 
 ## Lexicons, decision tables and UI phrases — revision 7
 
@@ -1040,6 +1041,19 @@ by an AI and signed off by Vivax Teknoloji on 2026-12-13 on the instruction of t
 
 **Voice clips.** No clip was generated: the new Turkish texts are listed for the clip build
 (`python -m onvizit_inference.clipbuild --dry-run`), to be built by the owner.
+
+## Decision table — revision 39 (owner decision 195, 2026-12-23)
+
+Signed by the clinician (role only) on 2026-12-23 on the clinical owner's instruction (owner decision 195): "görme
+kaybı" (loss of sight) joins the göz department's sudden vision loss alert cues, so a story saying "aniden görme
+kaybı oldu" is recognised as told. No person's name is recorded on anyone's behalf.
+
+**Decision table.** `content/decision/goz_hastaliklari.yaml` v0.1.2 (sha256 `8270c20dcb65f3e92a0825fc89abb9de7e7ab486b6d1b4367fec09ccdbae47c5`; it replaces the revision-7 file
+v0.1.1, sha256 `9b69ac98fdfd04262a55772ff9b69077b4965233aa10d48a71443345e156e3df`): the `sudden_vision_loss` alert row gains the cue "gorme kayb" (folded word stems, each a word
+start). The row's four signed cues are unchanged. A denied clause ("görme kaybı olmadı", "görme kaybı yok") or someone
+else's ("annemde görme kaybı oldu") is no told fact, as for every alert cue. No pack changed: `goz_hastaliklari` keeps
+its version and hash; no translation is re-pinned. The en/ar/ru readers have no alert cue lists, so nothing is added
+for them. `validate_table` is clean.
 
 ## Packs — revision 25
 
