@@ -415,7 +415,7 @@
       "type": "string",
       "maxLength": 64,
       "pattern": "^[A-Za-z0-9]*$",
-      "default": ""
+      "default": "2PwDxni9MpXdYqgALrBh"
     },
     "voices.vela.on_prem_voice": {
       "type": "string",

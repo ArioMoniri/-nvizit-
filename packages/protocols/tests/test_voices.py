@@ -160,3 +160,12 @@ def test_a_manifest_is_checked_once_per_character_voice():
     assert [c.code for c in voices.sex_problems({"a": {**viva, "voice_id": "m1"}}, male)] == [
         "voice_sex_mismatch"
     ]
+
+
+def test_vidas_approved_voice_is_listed_male_and_accepted_for_him() -> None:
+    """Owner decision 176: Vida's cloud voice is the male "Ozzano" voice, known to the catalogue."""
+    from onvizit_protocols import voices as v
+
+    assert v.catalogue().sex_of("cloud", "2PwDxni9MpXdYqgALrBh") == "male"
+    assert v.check_voice("vida", "cloud", "2PwDxni9MpXdYqgALrBh") is None
+    assert v.check_voice("viva", "cloud", "2PwDxni9MpXdYqgALrBh").code == "voice_sex_mismatch"

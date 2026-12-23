@@ -688,7 +688,7 @@
     {
       "applied_by": "inference",
       "bounds": "cloud voice id, ≤ 64 chars of `A-Za-z0-9`, a male voice (Vida is male); empty = none (Vela speaks)",
-      "default": "",
+      "default": "2PwDxni9MpXdYqgALrBh",
       "editable": true,
       "key": "voices.vida.cloud_voice_id",
       "last_probe": null,
@@ -2631,7 +2631,7 @@
     "voice.rate_step": 0.1,
     "voices.on_prem_sexes": {},
     "voices.vela.on_prem_voice": "",
-    "voices.vida.cloud_voice_id": "",
+    "voices.vida.cloud_voice_id": "2PwDxni9MpXdYqgALrBh",
     "voices.viva.cloud_voice_id": "NNn9dv8zq2kUo7d3JSGG"
   },
   "version": 0

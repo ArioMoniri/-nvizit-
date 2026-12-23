@@ -468,7 +468,8 @@ def test_the_cloud_video_inputs_are_live_settings_with_two_different_names():
 def test_each_character_has_a_voice_setting_that_names_its_sex():
     values = reg.defaults()
     assert values["voices.viva.cloud_voice_id"] == "NNn9dv8zq2kUo7d3JSGG"
-    assert values["voices.vida.cloud_voice_id"] == "" and values["voices.vela.on_prem_voice"] == ""
+    # Decision 176: Vida's male voice, listed as male in the catalogue.
+    assert values["voices.vida.cloud_voice_id"] == "2PwDxni9MpXdYqgALrBh" and values["voices.vela.on_prem_voice"] == ""
     assert values["voices.on_prem_sexes"] == {}
     assert "female" in reg.REGISTRY["voices.viva.cloud_voice_id"].bounds
     assert "male" in reg.REGISTRY["voices.vida.cloud_voice_id"].bounds
