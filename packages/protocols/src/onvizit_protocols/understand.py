@@ -8621,6 +8621,8 @@ _STEADY_WORDS = frozenset("surekli devamli daima hep hergun her gun ilk ikinci k
 _DURATION_WORD = re.compile(r"^\w+(?:dir|dur|tir|tur)$")
 #: The past "vardı" of a story ("misafirimiz vardı"); a present "var" ("sürekli var") is never set aside.
 _PAST_VAR = frozenset("vardi varmis varmisti".split())
+#: Verbs that say a sign is there or not ("görmedim", "gelmedi", "olmadı", "çıkmadı"): of the item itself.
+_PRESENCE_VERBS = ("gor", "gel", "ol", "cik", "fark", "hisset", "yasa", "gecir", "kus", "tuk", "oksur")
 _ENGLISH_NO = frozenset("no nope not never none dont didnt doesnt havent hasnt isnt".split())
 _VAR_WORDS = frozenset("var vardi vardir varmis varmisti".split())
 
@@ -8755,14 +8757,19 @@ def _item_word(w: str, item: ItemTerms) -> bool:
         return False
     if _own_item_word(w, item) or w.startswith(_DISTRESS_STEMS) or _vowel_dropped_label_word(w, item):
         return True
-    if len(w) >= 3 and any(w == t for label in item.labels for t in tokens(label)):
-        return True  # a short label word said as it is ("kan mafi" to "Kusmukta kan …", sim review r3)
     if len(w) >= 4 and any(q == w or (len(q) >= 5 and q[:5] == w[:5]) for q in _question_content_words(item)):
         return True  # the question's own words ("ağzı çok kuru mu" to "Sıvı kaybı belirtileri")
     stems = [st for cue, _ in _flag_cues(item) for st in cue]
     stems += [st for cue in YES_CUES.get(item.item_id, ()) for st in cue]
     stems += [st for cues in (*item.cues, *item.deny_cues, *item.deny_findings) for st in cues]
     return any(len(st) >= 3 and w.startswith(st) for st in stems)
+
+
+def _labelled(w: str, item: ItemTerms) -> bool:
+    """The item's word, or a short word of its label said as it is ("kan" of "Öksürükle kan gelmesi")."""
+    return _item_word(w, item) or (
+        len(w) >= 3 and any(w == t for label in item.labels for t in tokens(label))
+    )
 
 
 def _foreign_negation(item: ItemTerms, text: str, got: Understanding, lexicon: Any = None) -> Understanding:
@@ -8804,7 +8811,35 @@ def _foreign_negation(item: ItemTerms, text: str, got: Understanding, lexicon: A
         o = object_of(k)
         return o is not None and o.isascii() and _content_word(o) and not _item_word(o, item)
 
-    if any(_item_word(w, item) and not of_another_part(k) for k, w in enumerate(toks) if k not in negs):
+    def modifies_another(k: int) -> bool:
+        # "kan şekerim", "kan basıncım", "kan tahlili", "kan sulandırıcı": the item's word names another
+        # thing (MED-VERIFY-2); "kan yok", "kan kusmadım" stay the item's
+        if k + 1 >= len(toks):
+            return False
+        nxt = toks[k + 1]
+        if (k + 1) in negs:
+            # "kan vermedim" (did not give blood): a negated verb of another act, never "kan kusmadım",
+            # "kan görmedim", "kan gelmedi" (the item's own sign not seen)
+            return (
+                nxt not in _NO_WORDS
+                and nxt.isascii()
+                and not _item_word(nxt, item)
+                and not nxt.startswith(_PRESENCE_VERBS)
+            )
+        # a compound noun: the next word carries the compound's ending ("şekerim", "tahlili", "sulandırıcı");
+        # a predicate ("ateş mevcut değil") is no compound
+        return (
+            nxt.isascii()
+            and _content_word(nxt)
+            and not _labelled(nxt, item)
+            and bool(re.search(r"(?:[iu]m|[iu]n|[iu]|[iu]c[iu])$", nxt))
+        )
+
+    if any(
+        _item_word(w, item) and not of_another_part(k) and not modifies_another(k)
+        for k, w in enumerate(toks)
+        if k not in negs
+    ):
         return got
     # #457: to a list question any symptom, condition, body site or lexicon name is on topic ("tansiyonum
     # yok", "coraspin kullanmıyorum" to the medicines question stay a no)
@@ -8812,6 +8847,16 @@ def _foreign_negation(item: ItemTerms, text: str, got: Understanding, lexicon: A
         return got
     if any(_in_answer_slot(cl) for cl in _clause_words(text)):
         return got
+
+    # Sim review r3 ("kan mafi", "kan yok" to the blood red flag): the item's own short label word alone with
+    # the no word is a no; never when it modifies another noun ("kan şekerim yok", MED-VERIFY-2)
+    bare = [w for k, w in enumerate(toks) if k not in negs and _content_word(w)]
+    if (
+        len(bare) == 1
+        and any(bare[0] == t for label in item.labels for t in tokens(label))
+        and all(toks[k] in _NO_WORDS or k in _phrase_spans(toks, _NO_PHRASES) for k in negs)
+    ):
+        return got  # "kan mafi", "kan yok" (never "kan vermedim": a negated verb of something else)
 
     def foreign(w: str) -> bool:
         # a relative ("annem gelmedi") or "işe" is something else too; "oğlum" / "kızım" address the listener
