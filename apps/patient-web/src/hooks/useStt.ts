@@ -28,8 +28,8 @@ export interface SttVoice {
   sustained: boolean;
 }
 
-/** #443: voiced 20 ms frames in a row that make sustained speech (about 80 ms). */
-export const SUSTAINED_FRAMES = 4;
+/** #443: voiced 20 ms frames in a row that make sustained speech (about 60 ms; a beep is one or two). */
+export const SUSTAINED_FRAMES = 3;
 
 const QUIET: SttVoice = { speech: false, db: -100, noiseDb: -65, heard: null, heardAt: 0, nods: 0, sustained: false };
 
@@ -194,9 +194,9 @@ export function useStt(sessionId: string, opts: { record?: boolean; onVoice?: ()
     analyser.fftSize = 512;
     source.connect(analyser);
     analyserRef.current = analyser;
-    // #443: 2048 samples (about 43 ms at 48 kHz) a block: the patient's speech reaches the detector, and her
-    // voice stops, a block sooner than at 4096.
-    const processor = ctx.createScriptProcessor(2048, 1, 1);
+    // #443: 1024 samples (about 21 ms at 48 kHz) a block: the patient's speech reaches the detector, and her
+    // voice stops, without waiting for a long block to fill.
+    const processor = ctx.createScriptProcessor(1024, 1, 1);
     const sink = ctx.createGain();
     sink.gain.value = 0;
     source.connect(processor);
