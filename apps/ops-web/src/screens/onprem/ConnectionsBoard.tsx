@@ -366,14 +366,14 @@ function EndpointsBoard({ rows, selected, onSelect, canProbe, now }: { rows: End
               </button>
             ))}
           </div>
-          <label className="ops-sr" htmlFor={searchId}>
+          <label className="ops-visually-hidden" htmlFor={searchId}>
             Hizmet ya da sorumlu ara
           </label>
           <input id={searchId} className="cx-search" type="search" placeholder="Ara" value={query} onChange={(ev) => setQuery(ev.target.value)} />
         </div>
         <div className="cx-tablewrap">
           <table className="cx-table">
-            <caption className="ops-sr">Uç noktalar</caption>
+            <caption className="ops-visually-hidden">Uç noktalar</caption>
             <thead>
               <tr>
                 <th scope="col">Hizmet</th>
@@ -653,11 +653,13 @@ export function ModelEvalCard() {
       </div>
       {load.status === "loading" ? <Skeleton variant="row" label="Değerlendirme yükleniyor" /> : null}
       {load.status === "error" ? <InlineError reason={load.text} onRetry={reload} /> : null}
-      {load.status === "ready" && load.data.runs.length === 0 ? <p>Model erişilebilir olduğunda çalıştırılır (sunucuda `onvizitctl eval --lane all`).</p> : null}
+      {load.status === "ready" && load.data.runs.length === 0 ? <p>
+          Model erişilebilir olduğunda çalıştırılır (sunucuda <code>onvizitctl eval --lane all</code>).
+        </p> : null}
       {load.status === "ready" && load.data.runs.length > 0 ? (
         <div className="cx-tablewrap">
           <table className="cx-table">
-            <caption className="ops-sr">Model değerlendirmesi</caption>
+            <caption className="ops-visually-hidden">Model değerlendirmesi</caption>
             <thead>
               <tr>
                 <th scope="col">Görev</th>
