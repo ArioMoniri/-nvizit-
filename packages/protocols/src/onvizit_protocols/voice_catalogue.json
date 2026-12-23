@@ -1,0 +1,9 @@
+{
+  "about": "The sex of each voice the voice generators may give a character (owner decision 164; onvizit_protocols.voices). cloud: ElevenLabs voice ids (the provider's voice list labels each voice's gender; copy it here). on_prem: the voice names the pod's text-to-speech engine takes as `voice` (its API lists no sex). Add a voice here, or, for the voices installed on one pod only, in the admin panel's `voices.on_prem_sexes` (Settings > Voice). A voice not listed has no known sex: onvizitctl verify and acceptance warn about it, and it is refused once it is known to be of the other sex.",
+  "cloud": {
+    "NNn9dv8zq2kUo7d3JSGG": {"sex": "female", "name": "Derya", "language": "tr", "note": "Viva's voice (owner pick 2026-12-11)"},
+    "2PwDxni9MpXdYqgALrBh": {"sex": "male", "name": "Ozzano", "language": "tr", "note": "Vida's voice (owner decision 176, 2026-12-23)"},
+    "9Hlhs8vhmiUvbP4rTY7C": {"sex": "female", "name": "Meloxia", "language": "tr", "note": "Vela's cloud voice (owner decision 181, 2026-12-23)"}
+  },
+  "on_prem": {}
+}
