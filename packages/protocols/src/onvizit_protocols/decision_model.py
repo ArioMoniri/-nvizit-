@@ -42,7 +42,7 @@ import yaml
 
 from .answer_support import fold, tr_negative_verb
 from .compiler import CompiledPack
-from .frontier import HISTORY_BLOCK
+from .frontier import HISTORY_BLOCK, t0_order_of_state
 from .normalise_tr import FIRST_PERSON_VERB, compound_stem, cue_forms, normalise_tr, stem_said
 from .story_context import cue_context_ok, subject_said
 from .told_derivations import PAIN_ITEMS
@@ -1143,6 +1143,8 @@ def decide(
     pending = {str(f.get("item_id")) for f in state.pending_confirmations or [] if isinstance(f, Mapping)}
     alerted = frozenset(match_alerts(table, text)) & frozenset(slice_ids)
     urgent = frozenset(i for i in slice_ids if pack.items[i].red_flag or i in pending)
+    if not alerted:
+        urgent = complaint_named_first(pack, state, urgent)
     # Sim review r16 M7: the core descriptors of the complaint pattern come next, whatever their gain.
     core = frozenset(core_first(pack, state)) & frozenset(slice_ids)
     evidence = evidence_of(state, text, plan_hypotheses)
@@ -1166,6 +1168,22 @@ def decide(
         # slice (P3); a penalised item ranks last.
         return replace(choice, item_id=choice.ranked[0].item_id)
     return choice
+
+
+def complaint_named_first(pack: CompiledPack, state: Any, pool: frozenset[str]) -> frozenset[str]:
+    """Site finding 2026-12-22 (item 4): of the T0 red flags in ``pool``, only those the told complaint
+    names best (:func:`~onvizit_protocols.frontier.t0_red_order`, the engine's own order) stay in the
+    priority pool, so the expected-information-gain pick never asks the thunderclap headache before the
+    told stroke flags. Nothing named: ``pool`` as it was. The other priority items stay; the dropped
+    flags stay eligible and are asked next (ordering only, P6)."""
+    reds = [i for i in pool if pack.items[i].tier == "T0" and pack.items[i].red_flag]
+    if len(reds) < 2:
+        return pool
+    reasons = t0_order_of_state(pack, state, sorted(reds, key=pack.order_index))
+    best = reasons[0].score
+    if best == 0:
+        return pool
+    return pool - {r.item_id for r in reasons if r.score < best}
 
 
 def settled(

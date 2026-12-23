@@ -31,7 +31,7 @@ import { useConversation, type ConversationIo } from "./useConversation";
 import { chatTiming } from "./timing";
 import { HoldPanel, OrbDock } from "./OrbDock";
 import { createPresenceStore } from "@/components/presence";
-import { BrandMark } from "@/components/BrandMark";
+import { BrandMark } from "@onvizit/ui/brand";
 import { CollectedPanel, useWide } from "./CollectedPanel";
 import { RedCoreBanner } from "./RedCoreBanner";
 
@@ -572,7 +572,7 @@ function AssistantTurn({
     <ChatBubble role="assistant" speaker={t.chat.assistant} className={cls}>
       {/* Who speaks, like a quiet name row: the brand mark and the name (the bubble already names it for screen readers). */}
       <span className="chatx-who" aria-hidden="true" data-speaking={speaking != null && own.has(speaking) ? "" : undefined}>
-        <BrandMark className="chatx-who__mark" size={26} />
+        <BrandMark variant="icon" className="chatx-who__mark" size={26} />
         <span className="chatx-who__name">{t.chat.assistant}</span>
       </span>
       {lines.map((l, n) => (

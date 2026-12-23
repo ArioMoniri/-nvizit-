@@ -14,6 +14,7 @@ import { lockHistory, resetBooth } from "@/lib/reset";
 import { LanguageSelect, Shell } from "@/components/Shell";
 import { Dialog } from "@/components/Dialog";
 import { Milestone } from "@/components/Milestone";
+import { OrbWipe } from "@/brand/OrbWipe";
 import { createPresenceStore } from "@/components/presence";
 import { milestoneFor, type Milestone as MilestoneKind } from "@/lib/journey";
 import { CHAT_SCREENS } from "@/chat/model";
@@ -405,6 +406,8 @@ function SessionView({ booth, sessionId, onLanguage }: { booth: BoothContext; se
       ) : (
         <Milestone kind={moment.kind} id={moment.id} />
       )}
+      {/* Owner decision 156: the onboarding arrives with the orb wipe (never in the interview or on RED). */}
+      {screen === "consent" ? <OrbWipe step={screen} content='.pw-screen[data-screen="consent"]' origin=".pw-panel" onMount /> : null}
       <div className="pw-screen" data-screen={screen} key={screen}>
         {/* The stage view: the owner's research invitation above the signed consent text (unchanged), both answers alike. */}
         {stage && screen === "research" ? <ResearchScreen {...props} invite={t.stage.researchInvite} even /> : <Current {...props} />}

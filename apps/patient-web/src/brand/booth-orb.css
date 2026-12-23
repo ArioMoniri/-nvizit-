@@ -1,0 +1,145 @@
+/*
+ * The orb in the booth (owner decision 156): the welcome (OrbIntro), the onboarding page transition
+ * (OrbWipe) and the halo behind the onboarding pages' main card. Its own file and its own components, with
+ * one small mount point each, so the stage's other work merges cleanly. Once the pre-visit starts there is
+ * no orb and no halo: Viva floats blended into the page as before.
+ */
+
+/* ---------- The welcome ---------- */
+.ob-intro {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  overflow: hidden;
+  /* A tap skips it; nothing under it can be pressed while it covers the page. */
+  pointer-events: auto;
+  touch-action: none;
+}
+.ob-intro__wash {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(55% 50% at 12% 8%, #ddf5ef 0%, transparent 70%),
+    radial-gradient(50% 45% at 92% 18%, #ece6fb 0%, transparent 70%),
+    radial-gradient(60% 50% at 78% 100%, #fbe7f1 0%, transparent 72%),
+    radial-gradient(55% 45% at 6% 96%, #e3eefc 0%, transparent 70%),
+    #f8f8fb;
+}
+.ob-intro__lockup {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1.1rem;
+  padding: 1.5rem;
+  text-align: center;
+}
+.ob-intro__wm {
+  --ob-fs: clamp(64px, 9vw, 132px) !important;
+}
+.ob-intro__hello {
+  margin: 0;
+  max-width: 34ch;
+  font: 600 clamp(1.15rem, 1.8vw, 1.45rem) / 1.35 var(--font-sans);
+  color: #48484a;
+}
+.ob-intro__flyer {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 480px;
+  height: 480px;
+  opacity: 0;
+  line-height: 0;
+  transform-origin: 50% 50%;
+  will-change: transform, opacity;
+}
+.ob-intro__video {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%;
+  opacity: 0;
+}
+.ob-intro[data-video] .ob-intro__video {
+  opacity: 1;
+}
+.ob-intro[data-video] .ob-intro__css {
+  visibility: hidden;
+}
+/* Still: the lockup holds with a still orb (no flight), then one 120 ms cross-fade. */
+.ob-intro[data-mode="still"] .ob-intro__flyer {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ob-intro__flyer {
+    display: none;
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .ob-intro__video {
+    display: none;
+  }
+  .ob-intro[data-video] .ob-intro__css {
+    visibility: visible;
+  }
+}
+
+/* ---------- The onboarding page transition ---------- */
+.ob-wipe {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 55;
+  width: 600px;
+  height: 600px;
+  border-radius: 50%;
+  opacity: 0;
+  pointer-events: none;
+  will-change: transform, opacity;
+  background:
+    radial-gradient(34% 30% at 34% 30%, rgba(255, 255, 255, 0.9), transparent 70%),
+    radial-gradient(40% 34% at 70% 34%, color-mix(in srgb, #3cc4c6 45%, transparent), transparent 70%),
+    radial-gradient(40% 36% at 30% 70%, color-mix(in srgb, #f4bcd8 55%, transparent), transparent 70%),
+    radial-gradient(36% 32% at 68% 70%, color-mix(in srgb, #b9a8f4 55%, transparent), transparent 70%),
+    radial-gradient(closest-side, #f3f1fb 0 62%, color-mix(in srgb, #f3f1fb 60%, transparent) 82%, transparent 100%);
+}
+@media (prefers-reduced-transparency: reduce) {
+  .ob-wipe {
+    background: #f3f1fb;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ob-wipe {
+    display: none;
+  }
+}
+
+/* ---------- The halo behind the onboarding pages' main card ---------- */
+/* The T.C. and appointment pages: behind the keypad or the confirm tray, tied to it by CSS anchor
+   positioning (it follows the tray wherever the stage puts it, with no script). */
+.stg .sg-dock {
+  anchor-name: --ob-dock;
+}
+.stg > .ob-halo--dock {
+  --ob-halo-out: 26px;
+  position-anchor: --ob-dock;
+  inset: auto;
+  top: calc(anchor(top) - var(--ob-halo-out));
+  bottom: calc(anchor(bottom) - var(--ob-halo-out));
+  left: calc(anchor(left) - var(--ob-halo-out));
+  right: calc(anchor(right) - var(--ob-halo-out));
+  z-index: 0;
+}
+@supports not (anchor-name: --ob-dock) {
+  .stg > .ob-halo--dock {
+    display: none;
+  }
+}
+/* The consent page: around its card (a band only: no tint under the text). */
+.pw-panel > .ob-halo--panel {
+  --ob-halo-out: 22px;
+  border-radius: 40px;
+}

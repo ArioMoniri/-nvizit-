@@ -579,6 +579,9 @@ def render_env(cfg: Bootstrap, process: str, secrets: Mapping[str, str]) -> dict
             "ONVIZIT_ICD_CODES_DIR": str(cfg.knowledge / "codes"),
             "ONVIZIT_ACCESS_SCHEME": cfg.scheme,
             "ONVIZIT_ACCESS_LINKS_FILE": str(cfg.run_dir.parent / "access-links.hosts.json"),
+            # The admin panel's pod alerts: the api runs `onvizitctl health` on this file every 15 min.
+            "ONVIZIT_POD_BOOTSTRAP_FILE": str(cfg.path),
+            "ONVIZIT_POD_HEALTH_FILE": str(cfg.run_dir / "health.json"),
             # One-time codes on a server whose clock is behind (root's `onvizitctl auth clock-offset`).
             "ONVIZIT_ADMIN_TOTP_CLOCK_OFFSET_S": str(cfg.totp_clock_offset_s),
             # The application's own log lines (why a sign-in step failed, ...) in var/log/api.log.
