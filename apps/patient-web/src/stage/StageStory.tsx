@@ -14,15 +14,17 @@ import { usePcmRecorder } from "@/hooks/usePcmRecorder";
 import { Key } from "./Dock";
 import { Glass } from "./Glass";
 import { Mascot } from "./Mascot";
-import { PaperPlane, Printer } from "./ScenePieces";
+import { ApprovedStamp, PaperPlane, Printer } from "./ScenePieces";
 import { lowPower, StageRoot } from "./StageRoot";
 import { frame, initialMascot, type Frame } from "./mascot";
-import { NO_WORD_TIMINGS, TIMELINES, sceneClip, sceneVars, wordsOf, wordsRead, type WordTiming, type WordTimingSource } from "./scene";
+import { FADE_MS, NO_WORD_TIMINGS, TIMELINES, sceneClip, sceneMs, sceneVars, wordsOf, wordsRead, type WordTiming, type WordTimingSource } from "./scene";
 import { useScene } from "./useScene";
 import { useStageLayout } from "./useStageLayout";
 
 /** While the story is being written (`409 story_not_ready`), ask again after this long. */
 const RETRY_MS = 1500;
+/** Under reduced motion the stamp rests on the sheet this long after its fade, before the page moves on. */
+const STILL_STAMP_MS = 650;
 const ms = (scene: "plane" | "drift", phase: string) => TIMELINES[scene].find((s) => s.phase === phase)?.ms ?? 0;
 
 /**
@@ -77,6 +79,7 @@ export default function StageStory({
   const [weak] = useState(lowPower);
   const still = reduced || weak;
   const rtl = lang === "ar";
+  const today = new Intl.DateTimeFormat(lang === "ar" ? "ar-u-nu-latn" : lang, { dateStyle: "long" }).format(new Date());
 
   /** The story, waiting while it is written; null when it cannot be read. */
   const fetchStory = useCallback(async (): Promise<StoryView | null> => {
@@ -140,6 +143,31 @@ export default function StageStory({
   const planeDone = useRef<(() => void) | null>(null);
   const [drift, setDrift] = useState(false);
   const drifting = useScene(drift ? "drift" : null, { still, onDone: () => setDrift(false) });
+  // #449: approved, the stamp lands on the sheet first (then the plane or the drift); it stays on the sheet.
+  const [stamped, setStamped] = useState(false);
+  const [stampOn, setStampOn] = useState(false);
+  const [stampSkip, setStampSkip] = useState(0);
+  const stampDone = useRef<(() => void) | null>(null);
+  const stamping = useScene(stampOn ? "stamp" : null, { still, onDone: () => stampDone.current?.() });
+
+  const playStamp = () =>
+    new Promise<void>((resolve) => {
+      let over = false;
+      const finish = () => {
+        if (over) return;
+        over = true;
+        stampDone.current = null;
+        setStampOn(false);
+        resolve();
+      };
+      stampDone.current = () => (still ? window.setTimeout(finish, STILL_STAMP_MS) : finish());
+      // The seal lands on the sheet's head: the sheet is shown from its top.
+      paper.current?.scrollTo?.({ top: 0 });
+      setStamped(true);
+      setStampOn(true);
+      // Never held up by a stamp that cannot play.
+      window.setTimeout(finish, (still ? FADE_MS + STILL_STAMP_MS : sceneMs("stamp")) + 800);
+    });
 
   const flyPlane = (rect: DOMRect) =>
     new Promise<void>((resolve) => {
@@ -189,6 +217,11 @@ export default function StageStory({
     onStory.current = false;
     const ok = await act(async (a) => {
       const next = await a.storyDecision(sessionId, decision, story.story_sha256);
+      // Approved: the stamp first, on the sheet where it is; then the plane or the drift from there.
+      if (decision === "approved") {
+        await playStamp();
+        from.current = paper.current?.getBoundingClientRect() ?? from.current;
+      }
       // Sent to the doctor: the plane, unless the table and the read-aloud come next.
       const toTable = readAloud && next.screen === "research";
       // Set with the new state, so the table never shows a frame before the sheet starts to drift.
@@ -198,6 +231,7 @@ export default function StageStory({
     }).catch(() => false);
     setBusy(false);
     if (!ok) {
+      setStamped(false);
       onStory.current = true;
       // The story changed under the patient (`story_changed`): read the new one back.
       const v = await load();
@@ -236,12 +270,17 @@ export default function StageStory({
   };
 
   // ── the stage ──
-  const phase = plane ? "plane" : table ? (drifting.phase && drifting.phase !== "done" ? drifting.phase : null) : printing.phase && printing.phase !== "done" ? printing.phase : null;
-  const scene = plane ? "plane" : table ? "drift" : "print";
+  // The stamp is "stamp" under reduced motion too: its own fade only, the page itself does not blink.
+  const stampPhase = stamping.phase && stamping.phase !== "done" ? "stamp" : null;
+  const phase = plane ? "plane" : stampPhase ? stampPhase : table ? (drifting.phase && drifting.phase !== "done" ? drifting.phase : null) : printing.phase && printing.phase !== "done" ? printing.phase : null;
+  const scene = plane ? "plane" : stampPhase ? "stamp" : table ? "drift" : "print";
   const moving = phase !== null;
   const skip = () => {
     if (plane) setPlaneSkip((n) => n + 1);
-    else if (table) drifting.skip();
+    else if (stampPhase) {
+      setStampSkip((n) => n + 1);
+      stamping.skip();
+    } else if (table) drifting.skip();
     else printing.skip();
   };
   const skipRef = useRef(skip);
@@ -331,13 +370,20 @@ export default function StageStory({
                   <div className="sg-paperwrap">
                     {story ? (
                       <div className="sg-paper" ref={paper} data-testid="story-sheet">
-                        {!table && fixing === null ? (
-                          <div className="sg-paper__head">
-                            <button type="button" className="sg-storyfix" disabled={busy} onClick={() => readBack(story)}>
-                              {s.listen}
-                            </button>
+                        {/* #449: the report's head, as on a printed document: its title and the day (signed words only) */}
+                        <header className="sg-paper__doc">
+                          <div>
+                            <p className="sg-paper__title">{t.summary.title}</p>
+                            <p className="sg-paper__date">{today}</p>
                           </div>
-                        ) : null}
+                          {!table && fixing === null && !stamped ? (
+                            <div className="sg-paper__head">
+                              <button type="button" className="sg-storyfix" disabled={busy} onClick={() => readBack(story)}>
+                                {s.listen}
+                              </button>
+                            </div>
+                          ) : null}
+                        </header>
                         <ol className="sg-story" data-testid="story">
                           {story.sentences.map((x, i) => {
                             const on = table ? next?.n === x.n : speaking === x.n;
@@ -372,6 +418,7 @@ export default function StageStory({
                         </ol>
                       </div>
                     ) : null}
+                    {stamped ? <ApprovedStamp word={t.summary.sectionApproved} play={stampOn} still={still} skip={stampSkip} ms={still ? FADE_MS : sceneMs("stamp")} sheetRef={paper} /> : null}
                   </div>
                   {printer ? <Printer /> : null}
                 </div>

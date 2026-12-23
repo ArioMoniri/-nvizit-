@@ -32,8 +32,10 @@ import type { SttWord } from "@/lib/schemas";
 import { PARTICLE_GAP_MS, answerKind, minutesShown, reward, ringFill, type Gate, type Reward } from "./celebrate";
 import { Mascot } from "./Mascot";
 import { ReportLine } from "./ReportLine";
-import { HistoryBody, Journey, Sheet, SummaryBody, type Note } from "./Panels";
+import { HistoryBody, Journey, Sheet, SheetHead, SummaryBody, type Note } from "./Panels";
 import { Notepad } from "./Notepad";
+import { TurnPad } from "./TurnPad";
+import { turnScene } from "./turnPad";
 import { LIFT_RATE, LOWER_RATE, type PadMode } from "./notepad";
 import { NOTEPAD_WORDS } from "./notepadWords";
 import { sceneClip } from "./scene";
@@ -44,7 +46,7 @@ import { StageRoot, Words, lowPower } from "./StageRoot";
 import { Ico } from "./icons";
 import { HOST_CLIPS, MANIFEST, colleagueFrame, frame, initialMascot, mascotReducer, type ClipInfo, type Frame, type MascotSettings } from "./mascot";
 import { markQuiet, markRecorded, markStageIntro, stageIntroSeen, toldQuiet } from "./session";
-import { BARGE_LEVEL, currentStep, heardVoice, initialTurn, isAsideEcho, phaseOf, shownStep, turnReducer, voiceOf, type Line, type Step, type TurnSettings, type Voice } from "./turn";
+import { BARGE_LEVEL, currentStep, heardVoice, initialTurn, isAsideEcho, overHer, phaseOf, shownStep, turnReducer, voiceOf, type Line, type Step, type TurnSettings, type Voice } from "./turn";
 import { distanceHint, hearingLine, type HearingKey, type HearingVerdict } from "./hearing";
 import { countHearing } from "./hearingCount";
 import { distanceOf, qualityOf } from "@/lib/vad";
@@ -73,7 +75,10 @@ const HEARING_GAP_MS = 15_000;
 /** A hearing line not said within this long of its verdict (her line went on, the answer was sent) is dropped. */
 const HEARING_WAIT_MS = 8_000;
 
-type Sheets = "summary" | "history" | null;
+// #442: "tools" (the question page's reading speed and "Yoruldum, burada bitirelim") took the history button's place.
+type Sheets = "summary" | "history" | "tools" | null;
+/** #440: the sharp notepad clips, read once from the stage clip manifest (null without them). */
+const TURN = turnScene();
 interface DockSpec {
   kind: "cta" | "listen" | "yn" | "opts" | "type" | "card" | "keys" | "none";
   node: ReactNode;
@@ -135,6 +140,7 @@ export default function StageScreen({
       handoverLine: presentation.colleague.handover_line,
       returnLine: presentation.colleague.return_line,
       bargeIn: presentation.voice.barge_in,
+      bargeLevel: presentation.voice.barge_level,
       handoverVideo: videoFor(presentation.colleague.handover_line.trim()),
       returnVideo: videoFor(presentation.colleague.return_line.trim()),
     }),
@@ -369,8 +375,28 @@ export default function StageScreen({
   const asideVoiced = !!aside && speech.speaking === aside.id;
   const vadSpeech = stt.voice.speech && (!asideVoiced || stt.level > BARGE_LEVEL);
   useEffect(() => {
-    if (micLive) send({ type: "level", level: stt.level, speech: vadSpeech, at: performance.now(), settings });
-  }, [stt.level, vadSpeech, micLive, settings]);
+    if (micLive) send({ type: "level", level: stt.level, speech: vadSpeech, sustained: stt.voice.sustained, at: performance.now(), settings });
+  }, [stt.level, vadSpeech, stt.voice.sustained, micLive, settings]);
+  // #443 (owner decision 210): the patient starts speaking over any voice of hers that is sounding (a line of the
+  // turn, a "Tekrar dinle", her hearing aside): it stops in this pass, not a render later. The turn's own barge-in
+  // (above) drops the rest of the script and her speaking pose goes with the sound.
+  // Sustained speech only (hooks/useStt.ts): a monitor's beep or a click is a frame or two, never a voice.
+  const sustained = stt.voice.speech && stt.voice.sustained;
+  const patientOver = micLive && settings.bargeIn && (asideVoiced ? vadSpeech && sustained : overHer(stt.level, sustained, settings));
+  const sayingSomething = speech.sounding !== null || speech.speaking !== null;
+  useEffect(() => {
+    if (patientOver && sayingSomething) hush();
+  }, [patientOver, sayingSomething, hush]);
+  /**
+   * #443: the patient touches or types in the answer dock (an option, a tick, a key, the field, "Geç"): her voice
+   * stops at once, before the control even answers. With `voice.barge_in` off she finishes her line; an answer
+   * itself still silences her (`tapAnswer`).
+   */
+  const patientActs = () => {
+    if (!settings.bargeIn) return;
+    hush();
+    send({ type: "tap", settings });
+  };
   // When her aside last stopped sounding: its words may still come back from the speech service a little later.
   const asideEnd = useRef<{ id: number; at: number } | null>(null);
   const asideOn = useRef<number | null>(null);
@@ -397,11 +423,13 @@ export default function StageScreen({
   const hearing = turn.heard !== "";
   // `voice.answer_max_s`: the safety net's length cap (stage/turn.ts), so no sound holds an answer open.
   const answerMaxMs = presentation.voice.answer_max_s * 1000;
+  // #443: a voice cut her line and no words came: the turn's tick says her question after all (turn.ts RESUME_MS).
+  const cutPending = turn.cutAt != null;
   useEffect(() => {
-    if (!hearing) return;
+    if (!hearing && !cutPending) return;
     const id = window.setInterval(() => send({ type: "tick", at: performance.now(), story, maxMs: answerMaxMs }), 200);
     return () => window.clearInterval(id);
-  }, [hearing, story, answerMaxMs]);
+  }, [hearing, cutPending, story, answerMaxMs]);
   // The first time the patient speaks, the session is a voice session (as in the chat view).
   const { onRecording } = convo;
   const spoke = turn.voiced || hearing;
@@ -843,11 +871,14 @@ export default function StageScreen({
   }
   const turnsHistory = useMemo(() => historyOf(chat.msgs, collected, previous, askedBy), [chat.msgs, collected, previous, askedBy]);
   // RB-62: the summary is on her notepad while she is on the stage (a plain sheet without her).
+  // #440 (decision 210): the sharp clips (her turn, then the full-page still) when the manifest has them, else
+  // her lift (`notepad_show`, the page grown to the whole page once arrived).
   const padClip = sceneClip("notepad_show");
   const padPage = padClip?.page ?? null;
-  const padOn = sheet === "summary" && presentation.mascot.enabled && !!padPage;
+  const turnOn = sheet === "summary" && presentation.mascot.enabled && !!TURN;
+  const padOn = turnOn || (sheet === "summary" && presentation.mascot.enabled && !!padPage);
   const padBroken = !padClip || mascot.failed.includes(padClip.file) || mascot.failed.includes("notepad_show");
-  const padMode: PadMode | null = !padOn ? null : reduced || weak || padBroken || !presentation.mascot.clips_enabled || padStall ? "still" : padOut ? "hide" : "show";
+  const padMode: PadMode | null = !padOn || turnOn ? null : reduced || weak || padBroken || !presentation.mascot.clips_enabled || padStall ? "still" : padOut ? "hide" : "show";
   const padModeRef = useRef(padMode);
   useEffect(() => {
     padModeRef.current = padMode;
@@ -1349,7 +1380,7 @@ export default function StageScreen({
         fixFor={convo.fixFor}
         onFix={(run) => editFrom("summary", run)}
         onClose={closeSheet}
-        tools={!padOn && hasTools ? summaryTools : undefined}
+        tools={!collected && !padOn && hasTools ? summaryTools : undefined}
       />
     ) : null;
 
@@ -1366,7 +1397,7 @@ export default function StageScreen({
       level={micLive ? Math.min(1, stt.level * 2.2) : 0}
       vars={{ "--dh": `${dock.kind === "none" ? 0 : size.dh}px`, "--dkw": `${size.dkw}px` }}
       label={s.call}
-      flags={{ quiet: quiet ? "" : undefined, level, thinking: thinking ? "" : undefined, icons: presentation.options.icons ? undefined : "off", notepad: padMode ?? undefined }}
+      flags={{ quiet: quiet ? "" : undefined, level, thinking: thinking ? "" : undefined, icons: presentation.options.icons ? undefined : "off", notepad: padMode ?? (turnOn ? "turn" : undefined) }}
     >
       {({ lens, still }) => (
         <>
@@ -1396,7 +1427,7 @@ export default function StageScreen({
                 <h1 className="sg-line">{t.chatx.hold.title}</h1>
               </div>
             ) : line ? (
-              <div className={long ? "sg-say__turn is-long" : "sg-say__turn"} key={line.id} tabIndex={long ? 0 : undefined}>
+              <div className={long ? "sg-say__turn is-long" : "sg-say__turn"} key={line.id} tabIndex={long || speech.missed?.id === line.id ? 0 : undefined}>
                 {byCol ? (
                   <SpeakerCard speaker={shownBy === "vela" ? "vela" : "vida"} name={offName} live={phase === "colleague" && sounding} level={speech.level} />
                 ) : null}
@@ -1413,13 +1444,14 @@ export default function StageScreen({
                 <h1 className="sg-line" data-line={shown?.role}>
                   <Words text={line.text} lit={lit} className="" />
                 </h1>
-                {/* #425: her voice could not be heard for this line (the retry included): one touch plays it. */}
-                {speech.missed && speech.missed.id === line.id ? (
-                  <button type="button" className="sg-alt sg-alt--inline sg-listen" onClick={() => speech.missed && speech.replay(speech.missed)}>
-                    {t.intro.listen}
-                  </button>
-                ) : null}
               </div>
+            ) : null}
+            {/* #425: her voice could not be heard for this line (the retry included): one touch plays it. Under
+                her words' scrolling region, never inside it: always in sight, and counted in her placement. */}
+            {line && !holding && speech.missed && speech.missed.id === line.id ? (
+              <button type="button" className="sg-alt sg-alt--inline sg-listen" onClick={() => speech.missed && speech.replay(speech.missed)}>
+                {t.intro.listen}
+              </button>
             ) : null}
             {thinking && !holding ? (
               <p className="sg-think" role="status">
@@ -1437,11 +1469,24 @@ export default function StageScreen({
           {/* The top band: the journey, then the round controls; they share one row, so a wider capsule moves them. */}
           <div ref={barRef} className="sg-top">
             <Journey stations={stations} fresh={fresh} bump={bump} pulse={pulse.n} headStart={headStart} fallback={t.chat.sections[state.screen === "question" ? "questions" : "story"]} lens={lens} expanded={sheet === "summary"} onOpen={() => (sheet === "summary" ? closeSheet() : setSheet("summary"))} />
-          <Glass lens={lens} className="sg-hist">
-            <button type="button" aria-label={s.historyOpen} aria-expanded={sheet === "history"} onClick={() => setSheet((x) => (x === "history" ? null : "history"))}>
-              <Ico name="history" />
-            </button>
-          </Glass>
+          {/* #442: the journey bar is the one way to the answers (her notepad, with "Düzelt"); this round slot
+              holds the question page's own tools instead (#440: never on the summary page). */}
+          {/* One round slot. An older api sends no answer list (`collected`): the summary cannot list the answers, so the
+              history stays the way to them (and the tools stay with the summary, as before). */}
+          {!collected ? (
+            <Glass lens={lens} className="sg-hist">
+              <button type="button" aria-label={s.historyOpen} aria-expanded={sheet === "history"} onClick={() => setSheet((x) => (x === "history" ? null : "history"))}>
+                <Ico name="history" />
+              </button>
+            </Glass>
+          ) : null}
+          {collected && hasTools && !padOn ? (
+            <Glass lens={lens} className="sg-hist sg-pace">
+              <button type="button" aria-label={maySpeak ? t.speechRate.group : s.summary.tired} aria-haspopup="dialog" aria-expanded={sheet === "tools"} onClick={() => setSheet((x) => (x === "tools" ? null : "tools"))}>
+                <Ico name="pace" />
+              </button>
+            </Glass>
+          ) : null}
           {voiceAllowed ? (
             <Glass lens={lens} className="sg-hist sg-mic">
               <button type="button" aria-label={turn.muted ? s.micOn : s.micOff} aria-pressed={!turn.muted} onClick={() => send({ type: "mute", on: !turn.muted })}>
@@ -1458,6 +1503,8 @@ export default function StageScreen({
               </button>
             </Glass>
           ) : null}
+          {/* #441: the note's Dynamic Island encloses this row (behind it) and opens under it: never over a control. */}
+          <NoteNotch note={note} moment={shownMoment ? { n: shownMoment.n, text: s.sectionDone(shownMoment.title), rewarded, ripple: shownMoment.reward.ripple, ms: MOMENT_MS } : null} />
           </div>
 
           <div ref={heardRef}>
@@ -1469,7 +1516,7 @@ export default function StageScreen({
             </Glass>
           </div>
 
-          <div ref={dockRef}>
+          <div ref={dockRef} onPointerDownCapture={patientActs} onKeyDownCapture={patientActs}>
             <Glass
               fit
               lens={lens}
@@ -1484,11 +1531,16 @@ export default function StageScreen({
             </Glass>
           </div>
           {dock.alt && !osk ? (
-            <button type="button" className="sg-alt" onClick={dock.alt.onClick}>
+            <button type="button" className="sg-alt" onPointerDownCapture={patientActs} onClick={dock.alt.onClick}>
               {dock.alt.label}
             </button>
           ) : null}
 
+          {turnOn && TURN ? (
+            <TurnPad scene={TURN} still={reduced || weak || !presentation.mascot.clips_enabled} rootRef={rootRef} labelledBy="sg-sheet-title" onDone={padHidden}>
+              {summaryBody}
+            </TurnPad>
+          ) : null}
           {padMode && padClip && padPage ? (
             <Notepad
               mode={padMode}
@@ -1502,7 +1554,7 @@ export default function StageScreen({
               onClose={closeSheet}
               onHidden={padHidden}
               onStall={() => setPadStall(true)}
-              tools={hasTools ? summaryTools : undefined}
+              tools={!collected && hasTools ? summaryTools : undefined}
             >
               {summaryBody}
             </Notepad>
@@ -1510,6 +1562,11 @@ export default function StageScreen({
           <Sheet open={sheet !== null && !padOn} lens={lens} onClose={closeSheet}>
             {sheet === "summary" && !padOn ? (
               summaryBody
+            ) : sheet === "tools" ? (
+              <>
+                <SheetHead title={maySpeak ? t.speechRate.group : s.summary.tired} onClose={closeSheet} />
+                <div className="sg-tools-sheet">{summaryTools}</div>
+              </>
             ) : sheet === "history" ? (
               <HistoryBody
                 turns={turnsHistory}
@@ -1524,7 +1581,6 @@ export default function StageScreen({
             ) : null}
           </Sheet>
 
-          <NoteNotch note={note} moment={shownMoment ? { n: shownMoment.n, text: s.sectionDone(shownMoment.title), rewarded, ripple: shownMoment.reward.ripple, ms: MOMENT_MS } : null} />
           <p className="sg-sr" role="status">
             {note ? `${note.title}${note.label ? `: ${note.label}` : ""}` : ""}
           </p>

@@ -126,3 +126,4 @@ async def test_an_edit_at_the_confirmations_waits_no_longer_than_the_budget(pod_
     assert reply["deadline_ms"] == 3200  # the speech service stops its call before the budget
     lines = [rec.getMessage() for rec in caplog.records]
     assert any(m.startswith("interactive_budget_cut lane=extraction path=/internal/extract ") for m in lines)
+    await asyncio.sleep(0.5)  # the cut call ends here (released above), never in the next test

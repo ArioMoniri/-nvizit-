@@ -448,8 +448,18 @@ def test_health_warns_21_7_1_days_before_an_endpoint_certificate_expires(
     assert "localhost" not in repr(check) and str(port) not in repr(check)
     if graded[0] == "fail":
         assert check["detail"]["spki_sha256"] == pin, "the key to pin is shown"
-    other = health.check_endpoint_certificate("stt", f"https://localhost:{port}/", "f" * 64, 3.0)["code"]
-    assert other == (graded[1] if days > 0 else "pin_mismatch"), "a pin matters only past expiry"
+    other = health.check_endpoint_certificate("stt", f"https://localhost:{port}/", "f" * 64, 3.0)
+    if days > 0:
+        # Issue 439: a pin that is not the key of a certificate still valid (renewed with a new key) warns,
+        # with the new key to pin; left as it is, the service would be refused past the next expiry.
+        assert (other["status"], other["code"]) == ("warn", "pin_stale")
+        assert other["detail"]["spki_sha256"] == pin
+        assert other["detail"]["days_left"] == check["detail"]["days_left"]
+        # The pin set to the new key: graded on its expiry alone, as without a pin.
+        same = health.check_endpoint_certificate("stt", f"https://localhost:{port}/", pin, 3.0)
+        assert (same["status"], same["code"]) == graded
+    else:
+        assert other["code"] == "pin_mismatch"
 
 
 def test_health_reads_the_panel_address_over_the_file_and_skips_http(tree, tmp_path) -> None:
@@ -584,3 +594,26 @@ def test_vida_on_prem_voice_row(pod, serve, answer, status, code) -> None:
     check = by_name(health.collect(cfg, database=False, timeout=1.0))["voice.vida_on_prem"]
     assert (check["status"], check["code"], check["required"]) == (status, code, False)
     assert check["detail"] == {}
+
+
+def test_favicons_are_checked_on_both_gateways(pod, monkeypatch) -> None:
+    """#444: ``/favicon.ico`` and ``/favicon.svg`` on the booth and the admin gateway, 200 with an image."""
+    cfg = pod()
+    asked: list[str] = []
+
+    def fetch(url: str, timeout: float):
+        asked.append(url)
+        return (200, "image/svg+xml" if url.endswith(".svg") else "image/x-icon", 10)
+
+    monkeypatch.setattr(health, "_fetch", fetch)
+    check = health.check_favicons(cfg, 1.0)
+    assert check["status"] == "ok" and len(asked) == 4
+    assert {u.rsplit(":", 1)[1].split("/", 1)[0] for u in asked} == {str(cfg.booth_port), str(cfg.admin_port)}
+
+    def half(url: str, timeout: float):
+        return (404, "", 0) if "favicon.ico" in url else (200, "image/svg+xml", 9)
+
+    monkeypatch.setattr(health, "_fetch", half)
+    check = health.check_favicons(cfg, 1.0)
+    assert check["status"] == "warn" and check["code"] == "favicon_not_served"
+    assert check["detail"]["admin_favicon_ico"] == "http_404"

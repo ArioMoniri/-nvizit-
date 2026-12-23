@@ -11,7 +11,7 @@ from typing import Any, Protocol
 from onvizit_inference.config import Settings
 from onvizit_inference.hashing import sha256_json
 from onvizit_inference.medlog import MedlogRecord
-from onvizit_inference.metrics import Metrics
+from onvizit_inference.metrics import ROUTE, Metrics
 from onvizit_inference.model import LlmError, ModelGateway
 from onvizit_inference.prompts import Prompt
 from onvizit_inference.registry import ModelRegistry, ResolvedLane
@@ -95,7 +95,7 @@ def finish(
     """``lane`` is the MEDLOG lane; ``metric_lane`` (default ``lane``) labels the metrics, so a mode
     of a lane (the rank plan) is measured apart from it."""
     metric = metric_lane or lane
-    deps.metrics.lane_latency.labels(lane=metric, outcome=outcome).observe(timer.seconds)
+    deps.metrics.lane_latency.labels(lane=metric, outcome=outcome, route=ROUTE.get()).observe(timer.seconds)
     deps.metrics.lane_calls.labels(lane=metric, schema_valid=str(schema_valid).lower()).inc()
     if outcome == "degraded":
         deps.metrics.degraded.labels(lane=metric).inc()

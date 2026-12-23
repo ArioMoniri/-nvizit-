@@ -73,7 +73,8 @@ export interface PageTrack {
 }
 
 /** The scene clips the manifest may list (stage/scene.ts). */
-export type SceneClipKey = "walk_to_printer" | "at_printer" | "printer" | "notepad_show";
+/** `notepad_turn` / `notepad_full` (#440): the sharp full-frame notepad clips, read by stage/turnPad.ts. */
+export type SceneClipKey = "walk_to_printer" | "at_printer" | "printer" | "notepad_show" | "notepad_turn" | "notepad_full";
 
 export interface Manifest {
   version: number;

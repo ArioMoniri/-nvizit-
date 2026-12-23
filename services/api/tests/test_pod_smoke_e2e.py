@@ -73,10 +73,11 @@ REPO = Path(__file__).resolve().parents[3]
 LANE_S = float(os.environ.get("ONVIZIT_SMOKE_LANE_S", "20"))
 WAIT_CAP_S = float(os.environ.get("ONVIZIT_SMOKE_WAIT_CAP_S", "4.0"))
 #: Waits with their own bar. The end check (decision 207): a 6 s cap before the story screen, the template
-#: text as the fallback, so under 7 s. The story reading after the opening story (decision 159: the booth
+#: text as the fallback, so under 7 s; the same for an answer that ends the questions on the story
+#: screen. The story reading after the opening story (decision 159: the booth
 #: waits for it) has none here: it is logged (``narrative_s`` in the report; 2-4 s on the pod with thinking
 #: off).
-CAPS = {"POST confirmations": 7.0, "POST narrative": None}
+CAPS = {"POST confirmations": 7.0, "POST narrative": None, "answers (to the story)": 7.0}
 
 
 def cap_of(label: str) -> float | None:
@@ -613,6 +614,14 @@ async def walk_visit(client: httpx.AsyncClient, pod: Pod, tc: str, visit: Visit)
             walk.asked.append(q["item_id"])
             body = await _reply(booth, sid, q, walk, n)
             r = await booth.call("POST", f"{s}/answers", body, "answers")
+            after = r.json() if r.status_code == 200 else {}
+            if after.get("screen") == "story" or (after.get("question") or {}).get("item_id") == "dq-1":
+                # Decision 207: the request that ends the questions (to the story read-back, where the
+                # closing question "dq-1" is shown) waits for the note and story at most
+                # model.summary_budget_ms, whichever route it is (an answer after the end check's extra
+                # questions, as the allergy clash's), so it has the end check's bar.
+                label, took = booth.walk.waits[-1]
+                booth.walk.waits[-1] = ("answers (to the story)", took)
             if q["item_id"] in visit.yes:
                 after_state = r.json() if r.status_code == 200 else {}
                 walk.said_yes.append(

@@ -392,8 +392,8 @@ metrics:
   # --- As registered in services/inference/src/onvizit_inference/metrics.py ---------------------
   - name: onvizit_inference_lane_latency_seconds
     type: histogram
-    help: Wall time of a lane call inside inference.
-    labels: [lane, outcome]
+    help: Wall time of a lane call inside inference, by the booth route it served (route ∈ narrative, answers, confirmations, end_check, other; buckets 0.5–25 s around the 3.2/3.5 s and 6 s budgets).
+    labels: [lane, outcome, route]
     emitted_by: [inference]
   - name: onvizit_inference_lane_calls_total
     type: counter
@@ -472,8 +472,13 @@ metrics:
     emitted_by: [inference]
   - name: onvizit_inference_model_latency_seconds
     type: histogram
-    help: Model call time by job and stage (queue = waiting for a slot, upstream = the endpoint).
-    labels: [lane, stage]
+    help: Model call time by job, stage (queue = waiting for a slot, upstream = the endpoint) and booth route (narrative, answers, confirmations, end_check, other); buckets 0.5, 1, 1.5, 2, 2.5, 3, 3.2, 3.5, 4, 5, 6, 8, 12, 25 s.
+    labels: [lane, stage, route]
+    emitted_by: [inference]
+  - name: onvizit_inference_model_call_tokens
+    type: histogram
+    help: Tokens of one model call by job, kind (input = the prompt, output = the answer) and booth route, as the endpoint reported them; a call it reports none for is not counted. Counts only, never text.
+    labels: [lane, kind, route]
     emitted_by: [inference]
   - name: onvizit_inference_model_tokens_total
     type: counter

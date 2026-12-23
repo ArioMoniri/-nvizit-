@@ -1,23 +1,30 @@
 /*
- * RB-53: the note of a recorded answer is a compact, Dynamic-Island-like notch at the top centre of the
- * screen (stage/Notch.tsx). It opens to the item's short label with a check, holds, and settles back; it
- * never crosses the page. A milestone (the answer that completes a section) gets the fuller form. The
- * `.sg-chip` rules of stage.css are reset here: the notch is its own shape.
+ * RB-53, #441 (decision 211): the note of a recorded answer is a real Dynamic Island (stage/Notch.tsx). It
+ * lives in the top row (.sg-top), behind the journey capsule and the round controls: at rest it is the
+ * row's own outline, then it morphs open around them, downward (and sideways when the words are wider),
+ * the item's label with a check under the row; it holds, contracts back to the row and fades. Only its size
+ * and corners move; its top and inline start stay at the row's, so it never covers the capsule or a
+ * control, at any size. A milestone (the answer that completes a section) gets the fuller form. The
+ * `.sg-chip` rules of stage.css are reset here: the island is its own shape.
  */
 .stg .sg-chip.sg-notch {
   --nh: 3rem;
+  --pad: 0.45rem;
   position: absolute;
-  left: 50%;
-  top: 0.75rem;
-  z-index: 8;
+  left: auto;
+  inset-inline-start: calc(-1 * var(--pad));
+  top: calc(-1 * var(--pad));
+  z-index: -1;
   display: grid;
   align-items: center;
-  height: var(--nh);
-  min-width: var(--nh);
+  align-content: start;
+  box-sizing: border-box;
+  height: auto;
+  min-width: calc(100% + 2 * var(--pad));
   max-width: calc(100vw - 1rem);
-  padding-block: 0;
-  padding-inline: 0.3rem 1.1rem;
-  border-radius: 999px;
+  padding-block: calc(var(--row-h, 3.25rem) + 2 * var(--pad)) var(--pad);
+  padding-inline: 0.75rem 1.15rem;
+  border-radius: 1.75rem;
   overflow: hidden;
   background: #111113;
   color: #fff;
@@ -25,26 +32,22 @@
   white-space: nowrap;
   opacity: 0;
   pointer-events: none;
-  transform: translate(-50%, -0.4rem);
+  transform: none;
+  transform-origin: 0 0;
   box-shadow:
     inset 0 0 0 0.5px rgba(255, 255, 255, 0.08),
     0 0.6rem 1.6rem -0.6rem rgba(17, 17, 19, 0.55);
   transition:
     opacity 220ms linear,
-    transform 340ms cubic-bezier(0.22, 1, 0.36, 1),
-    height 340ms cubic-bezier(0.22, 1, 0.36, 1),
     box-shadow 340ms linear;
 }
-/* below the top band where the band takes the whole width (phones) */
-@media (max-width: 699px) and (max-aspect-ratio: 1/1) {
-  .stg .sg-chip.sg-notch {
-    top: 4.4rem;
-  }
+[dir="rtl"] .stg .sg-chip.sg-notch,
+.stg[dir="rtl"] .sg-chip.sg-notch {
+  transform-origin: 100% 0;
 }
-/* state only (reduced motion, after a red flag, a non-answer): shown in place by a fade */
+/* state only (reduced motion, after a red flag, a non-answer): shown open in place by a fade */
 .stg .sg-chip.sg-notch.is-on {
   opacity: 1;
-  transform: translate(-50%, 0);
 }
 /* the answer and the section's moment share one cell: one takes the other's place */
 .sg-notch .nh,
@@ -52,6 +55,7 @@
   grid-area: 1 / 1;
   display: flex;
   align-items: center;
+  height: var(--nh);
   gap: 0.6rem;
   min-width: 0;
 }
@@ -160,7 +164,6 @@
 @media (prefers-reduced-motion: reduce) {
   .stg .sg-chip.sg-notch {
     transition: opacity 120ms linear;
-    transform: translate(-50%, 0);
   }
 }
 
@@ -193,3 +196,72 @@
   font-weight: 600;
 }
 
+
+/* #441 (verify 3f): the island's lane. Opened, the island reaches about 7.65rem below the row's top (the
+   row, its margins and the tallest note line, 3.5rem). While it is out (`data-island` on the stage, set by
+   stage/Notch.tsx for the note's time), her words step down under that lane, quickly and before it grows
+   (it rests on the row for its first tenth), and back once it has gone; so the island never lies over the
+   caption or anything in it (the inline "Dinle", the way out beside the keyboard), at any moment of its
+   morph, and the room is lent only while it is needed (a phone keeps its height the rest of the time).
+   The story screen has no island. */
+.stg:is([data-stage="call"], [data-stage="hv"]):not([data-m="story"]) {
+  --isl-floor: 9rem;
+}
+@media (min-aspect-ratio: 1/1) {
+  .stg:is([data-stage="call"], [data-stage="hv"]):not([data-m="story"]) {
+    --isl-floor: 9.25rem;
+  }
+}
+.stg:is([data-stage="call"], [data-stage="hv"]):not([data-m="story"])[data-island] .sg-say {
+  top: max(var(--st), var(--isl-floor));
+  transition:
+    inset-inline-start var(--d-stage) var(--sp-smooth),
+    top 200ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    width var(--d-stage) var(--sp-smooth);
+}
+
+/* #425's inline "Dinle" (verify 3f): it stands under her words' region, which gives it its room (its
+   3.5rem and its 1rem margin), so it is never scrolled away and her figure is placed under it. Her words
+   rise 0.6rem into place and her figure steps clear a frame after a new line: it waits, unseen, until
+   both have settled, then fades in. */
+.stg {
+  --listen-h: 3.5rem;
+  --listen-gap: 1rem;
+}
+/* a phone: a compact "Dinle" (still a 48 px target), so her words keep a line beside a tall tray */
+@media (max-width: 699px) {
+  .stg {
+    --listen-h: 3rem;
+    --listen-gap: 0.4rem;
+  }
+}
+.sg-say > .sg-alt.sg-alt--inline.sg-listen {
+  height: var(--listen-h);
+  margin-top: var(--listen-gap);
+}
+/* what stands under her words' region (the "Dinle", the way out beside the keyboard) takes its room from
+   the region, so the whole column ends where the layout measured room for it (never over a tray) */
+.sg-say:has(> .sg-listen) {
+  --under-l: calc(var(--listen-h) + var(--listen-gap));
+}
+.sg-say:has(> .sg-alt--inline:not(.sg-listen)) {
+  --under-w: 4.5rem;
+}
+.sg-say:has(> .sg-alt--inline) > .sg-say__turn {
+  max-height: max(1.6rem, calc(var(--cap, 100vh) - var(--under-l, 0px) - var(--under-w, 0px)));
+}
+/* a pull-up sheet is open (portrait): her words collapse to one line above it, without the "Dinle" */
+@media (max-aspect-ratio: 1/1) {
+  .stg[data-sheet] .sg-say > .sg-listen {
+    display: none;
+  }
+}
+.sg-say > .sg-listen {
+  animation: sg-listen-in 180ms linear calc(var(--d-move) + 60ms) both;
+}
+@keyframes sg-listen-in {
+  from {
+    opacity: 0;
+    visibility: hidden;
+  }
+}

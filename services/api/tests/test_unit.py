@@ -530,3 +530,22 @@ def test_a_not_understood_answer_keeps_the_presented_question_outstanding():
     assert _loaded(shown, nu).outstanding_question() == "current_medicines"
     assert _loaded(shown, nu, nu).outstanding_question() == "current_medicines"
     assert _loaded(shown, nu, no).outstanding_question() is None
+
+
+def test_a_short_numbered_identifier_never_masks_a_clinical_number() -> None:
+    """Kit 3e (T1-VERIFY): every field of the appointment service's answer is a known identifier, so a short
+    one ("2", "B1", "14": a queue, room or slot number) masked the patient's "2 gündür" in the row's öykü. A
+    numbered identifier of fewer than four characters identifies no one and is masked nowhere; a protocol
+    number still is, and a phone number and an e-mail address are masked by their shape."""
+    from onvizit_api.anonymise import MIN_NUMBERED_ID, PLACEHOLDERS, scrub_for_record
+
+    assert MIN_NUMBERED_ID == 4
+    note = (
+        "Şikâyeti 2 gündür var. Günde 14 kez. B1 vitamini. Protokol 4815162, randevu DK1234."
+        " Tel 0532 123 45 67, ornek@example.com."
+    )
+    out = scrub_for_record(note, ["Ayşe", "2", "14", "B1", "4815162", "DK1234"])
+    assert "Şikâyeti 2 gündür" in out and "Günde 14 kez" in out and "B1 vitamini" in out
+    assert "4815162" not in out and "DK1234" not in out
+    assert "0532" not in out and "example.com" not in out
+    assert out.count(PLACEHOLDERS["id"]) >= 4

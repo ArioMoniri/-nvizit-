@@ -304,6 +304,7 @@ def test_presentation_resolves_the_colleague_in_the_intro():
         "confirm_heard": True,  # RB-67: signed, on at install (owner decision 127)
         "answer_max_s": 20,  # the safety net: no sound holds a spoken answer open longer
         "heard_pick_ms": 1500,  # #429: a spoken option shown pressed before it is sent (owner decision 208)
+        "barge_level": 0.12,  # #443: the level at which the patient's voice stops hers (decision 210)
     }
     assert shown["mascot"] == {"enabled": True, "clips_enabled": True}
     assert shown["pen_sound"] == {"enabled": True, "volume": values["pen_sound.volume"]}

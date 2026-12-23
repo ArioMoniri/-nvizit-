@@ -270,6 +270,18 @@ _RB67 = (
         BOOTH,
         {"type": "integer", "minimum": 500, "maximum": 5000, "default": 1500},
     ),
+    # #443, owner decision 210: while Viva speaks, the patient's voice (the booth's voice activity) stops
+    # her once the microphone's level (0..1) clears this bar; the browser's echo cancelling takes her own
+    # voice out.
+    _spec(
+        "voice.barge_level",
+        "number",
+        "0.03–0.6 (microphone level, 0..1)",
+        "Settings › Voice",
+        "live",
+        BOOTH,
+        {"type": "number", "minimum": 0.03, "maximum": 0.6, "default": 0.12},
+    ),
     _spec(
         "booth.idle_s",
         "integer",

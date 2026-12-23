@@ -614,7 +614,7 @@ reading is merged when it comes. The story turn's own reading is not bound by it
 waited for up to the extraction deadline).
 
 The end of the confirmations (the step to the story screen) waits for the model's note and story at most
-`model.summary_budget_ms` (6000; owner decision 207), not the lanes' `previsit_text_deadline_s`. Past it
+`model.summary_budget_ms` (6000; owner decision 207), counted from the patient's tap (the start of the request), not the lanes' `previsit_text_deadline_s`. Past it
 the api log says `summary_budget_cut lane=note budget_ms=6000 latency_ms=...` and the story screen shows the
 signed template text made from the answers; the patient approves that, and the row keeps exactly what was
 approved. The model's note, when it comes, is added to the row for staff only (`_onvizit.model_note`,
@@ -821,6 +821,12 @@ copy the SHA-256 shown on *Bağlantılar* (or in `onvizitctl health`) into *Ayar
 *Sertifika anahtarı sabitleme* (`stt.tls_pin_sha256`, `tts.…`, `model.…`, `appointments.…`; audited like
 every setting). Then only that key is accepted past expiry; the host name and the chain to a trusted root
 are still checked. A valid certificate is used as always. Clear the pin once the new certificate is in.
+
+After the hospital renews a certificate, set the pin to the new SPKI that health shows. A renewal with a
+new key leaves the old pin behind: `onvizitctl health` then warns `pin_stale` on `certificate.<endpoint>`
+(advisory; the valid certificate is still used) and shows the new key's SHA-256 (`spki_sha256`). Copy that
+value into the endpoint's *Sertifika anahtarı sabitleme*, or clear the pin. A stale pin would not keep the
+service in use past the next expiry.
 
 ## What the bundle holds
 

@@ -327,8 +327,8 @@ async def test_latency_histograms_have_queue_and_upstream_phases(server, http):
     metrics = Metrics()
     await gateway(http, metrics).complete(lane(server), ModelRequest(job="note", instructions="I", input="X"))
     name = "onvizit_inference_model_latency_seconds_count"
-    assert sample(metrics, name, lane="note", stage="queue") == 1
-    assert sample(metrics, name, lane="note", stage="upstream") == 1
+    assert sample(metrics, name, lane="note", stage="queue", route="other") == 1
+    assert sample(metrics, name, lane="note", stage="upstream", route="other") == 1
 
 
 async def test_no_prompt_or_response_text_in_logs_or_metrics(server, http, caplog):

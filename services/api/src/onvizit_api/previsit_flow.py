@@ -74,7 +74,7 @@ from onvizit_api.anonymise import scrub_for_record
 from onvizit_api.canonical import hash_obj, utcnow
 from onvizit_api.engine_adapter import department_code, get, to_plain
 from onvizit_api.ids import uuid7
-from onvizit_api.inference import InferenceClient, LaneResult
+from onvizit_api.inference import InferenceClient, LaneResult, set_route
 from onvizit_api.metrics import (
     PREVISIT_ICD,
     PREVISIT_RED,
@@ -787,12 +787,16 @@ class PrevisitFlow:
         # model.summary_budget_ms (6 s), whatever the longer lane deadline.
         budget_ms = int(values.get(SUMMARY_BUDGET) or SUMMARY_BUDGET_DEFAULT_MS)
         deadline_s = self.s.settings.previsit_text_deadline_s
+        # Counted from the start of the request (the patient's tap), as the interactive budget: what the
+        # request already spent before the lanes are called is gone (T1/T2-VERIFY, kit 3f).
+        left_s = max(0.1, budget_ms / 1000 - (time.monotonic() - loaded.started))
         lanes = _TextLanes(
             self.s.inference,
-            min(deadline_s, budget_ms / 1000),
+            min(deadline_s, left_s),
             allowed and models,
-            budget_ms if budget_ms / 1000 < deadline_s else None,
+            budget_ms if left_s < deadline_s else None,
         )
+        set_route("end_check")  # kit 3f: the model metrics' route label of the note and story
         texts = await note_and_story(
             VaultTextStore(db, self.s.vault),
             lanes,  # type: ignore[arg-type]

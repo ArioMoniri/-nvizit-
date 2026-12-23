@@ -65,6 +65,11 @@ export interface TurnSettings {
   handoverLine: string;
   returnLine: string;
   bargeIn: boolean;
+  /**
+   * #443 (owner decision 210, `voice.barge_level`): while she speaks, the microphone level (0..1) the patient's
+   * detected speech must clear to stop her. Absent: `BARGE_SPEECH_LEVEL`.
+   */
+  bargeLevel?: number;
   /** Lip-synced videos of the hand-over and return lines, where the pod has them. */
   handoverVideo?: string | null;
   returnVideo?: string | null;
@@ -98,6 +103,12 @@ export interface TurnState {
   outbox: string | null;
   /** Negative ids for the lines the stage adds itself (hand-over, return). */
   own: number;
+  /**
+   * #443: the step the patient's voice cut (no words yet, no touch). If no words come within `RESUME_MS`
+   * of the voice ending (a cough, a door, a sound taken for a voice), her script goes on from the first
+   * question at or after it, so the question is always said.
+   */
+  cutAt?: number | null;
 }
 
 export const initialTurn: TurnState = {
@@ -120,6 +131,24 @@ export const initialTurn: TurnState = {
 /** Mic level (0..1) that counts as speech while nobody else speaks, and the higher bar while the host does. */
 export const VOICE_LEVEL = 0.18;
 export const BARGE_LEVEL = 0.3;
+/**
+ * #443: with the voice activity detector, the patient's speech stops her at this level (0..1; about -28 dBFS):
+ * a patient speaking normally at the booth. Her own voice is taken out of the microphone by the browser's echo
+ * cancelling, and what is left is never the detector's speech at this level. `BARGE_LEVEL` stays the bar of
+ * the level alone (no detector), which cannot tell a voice from a loud room.
+ */
+export const BARGE_SPEECH_LEVEL = 0.12;
+/** #443: after the patient's voice cut her and stopped, how long words may still come before her question is said again. */
+export const RESUME_MS = 4000;
+
+/**
+ * #443: whether a microphone reading is the patient taking the floor over her voice: the detector's speech at
+ * the barge-in level, or (no detector) a level over `BARGE_LEVEL`.
+ */
+export function overHer(level: number, speech: boolean | undefined, settings: Pick<TurnSettings, "bargeLevel">): boolean {
+  if (speech === undefined) return level > BARGE_LEVEL;
+  return speech && level > (settings.bargeLevel ?? BARGE_SPEECH_LEVEL);
+}
 /** Level readings in a row before it counts (about 180 ms at the microphone's 60 ms cadence). */
 export const VOICE_FRAMES = 3;
 /** Silence after the last heard word before a spoken answer is sent on its own. */
@@ -147,7 +176,7 @@ export type TurnEvent =
    * it is speech. With `speech` the patient speaks only when the detector says so (a loud room, a door or
    * a cough is not the patient's turn); without it (an older caller) the level alone decides.
    */
-  | { type: "level"; level: number; at: number; settings: TurnSettings; speech?: boolean }
+  | { type: "level"; level: number; at: number; settings: TurnSettings; speech?: boolean; sustained?: boolean }
   /** The transcript so far (partial or final), whole. */
   | { type: "heard"; text: string; at: number; settings: TurnSettings }
   /** A touch or a key anywhere in the conversation. */
@@ -320,7 +349,7 @@ export function turnReducer(st: TurnState, e: TurnEvent): TurnState {
       if (e.lines.length === 0) return st;
       const { steps, own } = plan(e.lines, e.settings, st.owesReturn, st.own);
       const followup = e.settings.colleagueMode !== "off" && e.lines.some((l) => asksOffscreen(l, e.settings));
-      return { ...st, steps, own, at: 0, waiting: false, interrupted: false, owesReturn: followup, heard: "", loud: 0, voiced: false, lastVoiceAt: null, answerAt: null, outbox: null };
+      return { ...st, steps, own, at: 0, cutAt: null, waiting: false, interrupted: false, owesReturn: followup, heard: "", loud: 0, voiced: false, lastVoiceAt: null, answerAt: null, outbox: null };
     }
     case "stepDone":
       return e.at === st.at && st.at < st.steps.length ? { ...st, at: st.at + 1 } : st;
@@ -333,13 +362,17 @@ export function turnReducer(st: TurnState, e: TurnEvent): TurnState {
       const speaking = speakingText(st) !== null;
       const bar = speaking ? BARGE_LEVEL : VOICE_LEVEL;
       // With the detector, speech is its decision (its own onset is already ~40 ms); while she speaks it
-      // must also clear the barge-in level, so her own voice through the speaker never cuts her off.
-      const loud = e.speech === undefined ? (e.level > bar ? st.loud + 1 : 0) : e.speech && (!speaking || e.level > BARGE_LEVEL) ? VOICE_FRAMES : 0;
+      // must also clear the barge-in level (`voice.barge_level`, #443), so what is left of her own voice in the
+      // microphone never cuts her off, and a patient speaking normally does at once.
+      // While she speaks, only sustained speech (`sustained`, hooks/useStt.ts) counts: a beep or a click the
+      // detector takes for a voice for a frame or two never cuts her line.
+      const over = e.speech === undefined ? undefined : e.speech && e.sustained !== false;
+      const loud = e.speech === undefined ? (e.level > bar ? st.loud + 1 : 0) : speaking ? (overHer(e.level, over, e.settings) ? VOICE_FRAMES : 0) : e.speech ? VOICE_FRAMES : 0;
       const voiced = loud >= VOICE_FRAMES;
       // A voice that stopped before any words came is not an answer begun: the length cap's clock starts again
       // with the next voice (or words), never from a cough long before the patient answers.
       if (!voiced) return loud === st.loud && !st.voiced ? st : { ...st, loud, voiced: false, ...(st.heard ? {} : { answerAt: null }) };
-      const s = speaking && e.settings.bargeIn ? bargeIn(st) : st;
+      const s = speaking && e.settings.bargeIn ? { ...bargeIn(st), cutAt: st.at } : st;
       // While she still speaks and barge-in is off, a loud room is not the patient's turn.
       if (speaking && !e.settings.bargeIn) return { ...st, loud };
       return { ...s, loud, voiced: true, lastVoiceAt: e.at, answerAt: s.answerAt ?? e.at };
@@ -349,14 +382,21 @@ export function turnReducer(st: TurnState, e: TurnEvent): TurnState {
       const said = speakingText(st);
       if (said !== null) {
         if (isEcho(e.text, said) || !e.settings.bargeIn) return st;
-        return { ...bargeIn(st), heard: e.text, lastVoiceAt: e.at, answerAt: st.answerAt ?? e.at };
+        return { ...bargeIn(st), cutAt: null, heard: e.text, lastVoiceAt: e.at, answerAt: st.answerAt ?? e.at };
       }
       if (e.text === st.heard) return st;
-      return { ...st, heard: e.text, lastVoiceAt: e.at, answerAt: st.answerAt ?? e.at };
+      return { ...st, cutAt: e.text.trim() ? null : st.cutAt, heard: e.text, lastVoiceAt: e.at, answerAt: st.answerAt ?? e.at };
     }
-    case "tap":
-      return speakingText(st) !== null && e.settings.bargeIn ? bargeIn(st) : st;
+    case "tap": {
+      const cut = speakingText(st) !== null && e.settings.bargeIn ? bargeIn(st) : st;
+      return cut.cutAt != null ? { ...cut, cutAt: null } : cut;
+    }
     case "tick": {
+      // #443: her line was cut by a voice that brought no words: her question is said after all.
+      if (st.cutAt != null && !st.voiced && !st.heard.trim() && st.outbox === null && !st.waiting && st.lastVoiceAt !== null && e.at - st.lastVoiceAt >= RESUME_MS) {
+        const q = st.steps.findIndex((x, i) => i >= st.cutAt! && x.kind === "say" && x.line.question);
+        return q < 0 ? { ...st, cutAt: null } : { ...st, at: q, cutAt: null, interrupted: false, loud: 0, lastVoiceAt: null, answerAt: null };
+      }
       if (st.outbox || st.waiting || !st.heard.trim() || st.lastVoiceAt === null || st.at < st.steps.length) return st;
       const pause = e.story ? STORY_PAUSE_MS : COMMIT_PAUSE_MS;
       if (!st.voiced && e.at - st.lastVoiceAt >= pause) return { ...st, outbox: st.heard.trim() };
@@ -368,7 +408,7 @@ export function turnReducer(st: TurnState, e: TurnEvent): TurnState {
     case "finish":
       return st.heard.trim() && !st.waiting ? { ...st, outbox: st.heard.trim() } : st;
     case "sent":
-      return { ...bargeIn(st), interrupted: false, heard: "", outbox: null, voiced: false, loud: 0, lastVoiceAt: null, answerAt: null, waiting: true };
+      return { ...bargeIn(st), cutAt: null, interrupted: false, heard: "", outbox: null, voiced: false, loud: 0, lastVoiceAt: null, answerAt: null, waiting: true };
     case "drop":
       return st.heard || st.outbox !== null || st.voiced || st.loud || st.lastVoiceAt !== null ? { ...st, heard: "", outbox: null, voiced: false, loud: 0, lastVoiceAt: null, answerAt: null } : st;
     case "settled":

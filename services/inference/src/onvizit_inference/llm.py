@@ -62,6 +62,9 @@ class LlmResult:
     # Of those, the tokens spent thinking (``usage.completion_tokens_details.reasoning_tokens``), when
     # reported.
     reasoning_tokens: int | None = None
+    # The prompt's tokens as the server counted them (``usage.prompt_tokens``), when reported; a count for
+    # the metrics only (kit 3f).
+    prompt_tokens: int | None = None
 
 
 def _name(job: str) -> str:
@@ -248,6 +251,7 @@ class LlmClient:
             choice = data["choices"][0]
             usage = data.get("usage")
             tokens = usage.get("completion_tokens") if isinstance(usage, dict) else None
+            prompt = usage.get("prompt_tokens") if isinstance(usage, dict) else None
             details = usage.get("completion_tokens_details") if isinstance(usage, dict) else None
             thought = details.get("reasoning_tokens") if isinstance(details, dict) else None
             # The answer is ``content`` only; ``reasoning_content`` / ``reasoning`` are never read.
@@ -268,6 +272,7 @@ class LlmClient:
             model=model,
             completion_tokens=_count(tokens),
             reasoning_tokens=_count(thought),
+            prompt_tokens=_count(prompt),
         )
 
     @staticmethod

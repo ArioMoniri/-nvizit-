@@ -6,6 +6,7 @@ and numbers only."""
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import time
 
@@ -104,3 +105,7 @@ async def test_a_reply_reading_that_thinks_for_20_s_gives_the_next_question_with
         for m in lines
     ), lines
     assert "uykumdan" not in " ".join(lines)
+    # The cut call is still on its way (the api's own wait ends at the budget): let it end here, so its
+    # line is never logged into the next test.
+    inference.extract_delay_s = 0.0
+    await asyncio.sleep(0.5)

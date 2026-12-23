@@ -21,9 +21,17 @@ export interface SttVoice {
   heardAt: number;
   /** Bumped each time she should nod (a pause after a phrase of the patient's own speech). */
   nods: number;
+  /**
+   * #443: the patient has been speaking for `SUSTAINED_FRAMES` voiced frames in a row (one quiet frame between
+   * them allowed): a voice, not a click or a monitor's beep (one or two frames). Only this stops Viva's voice.
+   */
+  sustained: boolean;
 }
 
-const QUIET: SttVoice = { speech: false, db: -100, noiseDb: -65, heard: null, heardAt: 0, nods: 0 };
+/** #443: voiced 20 ms frames in a row that make sustained speech (about 60 ms; a beep is one or two). */
+export const SUSTAINED_FRAMES = 3;
+
+const QUIET: SttVoice = { speech: false, db: -100, noiseDb: -65, heard: null, heardAt: 0, nods: 0, sustained: false };
 
 export interface SttResult {
   text: string;
@@ -186,7 +194,9 @@ export function useStt(sessionId: string, opts: { record?: boolean; onVoice?: ()
     analyser.fftSize = 512;
     source.connect(analyser);
     analyserRef.current = analyser;
-    const processor = ctx.createScriptProcessor(4096, 1, 1);
+    // #443: 1024 samples (about 21 ms at 48 kHz) a block: the patient's speech reaches the detector, and her
+    // voice stops, without waiting for a long block to fill.
+    const processor = ctx.createScriptProcessor(1024, 1, 1);
     const sink = ctx.createGain();
     sink.gain.value = 0;
     source.connect(processor);
@@ -208,11 +218,22 @@ export function useStt(sessionId: string, opts: { record?: boolean; onVoice?: ()
     const framer = new Framer(ctx.sampleRate);
     const backchannel = new Backchannel();
     const live = { ...QUIET };
+    const buf = new Uint8Array(analyser.frequencyBinCount);
+    let shownSpeech = false;
+    let shownSustained = false;
+    // #443: the run of voiced frames, and the quiet frames since the last voiced one.
+    let run = 0;
+    let gap = 0;
     processor.onaudioprocess = (e) => {
       const input = e.inputBuffer.getChannelData(0);
       const now = performance.now();
       for (const f of framer.frames(input)) {
         const st = vad.step(f);
+        if (st.voiced) {
+          run += 1;
+          gap = 0;
+        } else if (++gap > 1) run = 0;
+        live.sustained = st.speech && run >= SUSTAINED_FRAMES;
         live.speech = st.speech;
         live.db = st.db;
         live.noiseDb = st.noiseDb;
@@ -223,6 +244,14 @@ export function useStt(sessionId: string, opts: { record?: boolean; onVoice?: ()
         if (backchannel.step(st, now)) live.nods += 1;
       }
       if (live.speech) voice();
+      // #443: speech starting (or ending) is passed on at once, not at the next display tick (up to 60 ms
+      // later): a barge-in over her voice is decided on it.
+      if (live.speech !== shownSpeech || live.sustained !== shownSustained) {
+        shownSpeech = live.speech;
+        shownSustained = live.sustained;
+        setLevel(readLevel(analyser, buf));
+        setVoice({ ...live });
+      }
       const frame = toPcm16(input, ctx.sampleRate);
       if (ws.readyState === WebSocket.OPEN) ws.send(frame);
       else if (ws.readyState === WebSocket.CONNECTING && preopenBytes + frame.byteLength <= PREOPEN_MAX_BYTES) {
@@ -289,14 +318,13 @@ export function useStt(sessionId: string, opts: { record?: boolean; onVoice?: ()
       }
     };
 
-    const buf = new Uint8Array(analyser.frequencyBinCount);
     let raf = 0;
     let last = 0;
     const tick = (t: number) => {
       if (t - last > 60) {
         last = t;
         setLevel(readLevel(analyser, buf));
-        setVoice((v) => (v.speech === live.speech && v.heardAt === live.heardAt && v.nods === live.nods && Math.abs(v.db - live.db) < 1 && Math.abs(v.noiseDb - live.noiseDb) < 1 ? v : { ...live }));
+        setVoice((v) => (v.speech === live.speech && v.sustained === live.sustained && v.heardAt === live.heardAt && v.nods === live.nods && Math.abs(v.db - live.db) < 1 && Math.abs(v.noiseDb - live.noiseDb) < 1 ? v : { ...live }));
       }
       raf = requestAnimationFrame(tick);
     };
