@@ -83,3 +83,12 @@ for another pack they are refused, with nothing changed. Checked by applying eac
 752d9e24e213, the all-languages manifest plus these entries (claude/av-sync carries the same 184 entries on its own
 manifest, 56cd25fdf1d2). Needs the `onvizitctl` of PR #411 for the envelopes (an older one adds the clips only).
 Checked by applying it to the 586721cdac27 pack with and without its envelope delta (again: unchanged).
+
+## Revision 31 and the decision-191 child forms (claude/all-languages)
+
+`onvizit-media-delta-586721cdac27-09bdbd2562aa.tar` (952,320 bytes, sha256 cfbe1290…d7) adds revision 31's 15 Viva
+clips (main, #307) with their mouth envelopes: 586721cdac27 → 09bdbd2562aa, all-languages after its merge of main.
+`onvizit-media-delta-09bdbd2562aa-9a1f8dc0eb3f.tar` (1,597,440 bytes, sha256 e298f87b…80) adds the 26 new Viva clips
+of decision 191 (the en/ar/ru child forms of the seven revision-31 child questions) with their envelopes:
+09bdbd2562aa → 9a1f8dc0eb3f. Apply in that order (a kit's install.sh does). Checked by applying both to the 586721
+pack (the last again: unchanged).
