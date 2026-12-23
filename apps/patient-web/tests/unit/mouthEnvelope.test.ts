@@ -55,7 +55,7 @@ describe("the mouth envelope (lib/mouthEnvelope)", () => {
     expect(envelopeFor(`http://localhost${url}`)?.levels.length).toBe(4);
 
     resetEnvelopes();
-    const none = vi.fn(async () => new Response("", { status: 404 }));
+    const none = vi.fn(async (_u: RequestInfo | URL) => new Response("", { status: 404 }));
     for (const c of "abcd") await primeEnvelope(`/api/v1/clips/${c.repeat(64)}.mp3`, none as unknown as typeof fetch);
     const sidecars = none.mock.calls.filter(([u]) => String(u).startsWith("/media/mascot/mouth/")).length;
     expect(sidecars).toBe(3);

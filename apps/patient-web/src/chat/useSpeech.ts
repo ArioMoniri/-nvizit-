@@ -198,6 +198,18 @@ export function useSpeech(enabled: boolean, lang: Lang, hold: boolean) {
     },
     [],
   );
+  /**
+   * A line said soon (the turn's next steps): its clip and mouth envelope load now, or its live speech is asked
+   * for now, so it starts with its voice and its mouth without waiting for the network or the decoder.
+   */
+  const preload = useCallback(
+    (item: Pick<SpeechItem, "text" | "clip" | "speaker">) => {
+      if (!enabledRef.current) return;
+      if (item.clip) void primeEnvelope(item.clip);
+      else if (queue.current) void tts(item.text, queue.current.signal, item.speaker);
+    },
+    [tts],
+  );
   const stop = useCallback(() => queue.current?.clear(), []);
   const level = useCallback(() => meter.current?.read() ?? 0, []);
   /** How far the clip being spoken has played (0..1), for words lit in time with the voice; null when unknown. */
@@ -210,7 +222,7 @@ export function useSpeech(enabled: boolean, lang: Lang, hold: boolean) {
   /** Who speaks a text spoken live, once the api has answered; undefined until then. */
   const speakerOf = useCallback((text: string): Speaker | undefined => voices.get(text), [voices]);
 
-  return { say, replay, stop, speaking, level, progress, speakerOf };
+  return { say, replay, stop, preload, speaking, level, progress, speakerOf };
 }
 
 type Capturable = HTMLAudioElement & { captureStream?: () => MediaStream; mozCaptureStream?: () => MediaStream };

@@ -7,6 +7,9 @@ import { MouthLayer } from "./MouthLayer";
 
 type Pitched = HTMLVideoElement & { webkitPreservesPitch?: boolean };
 
+/** The loops a talking mouth is laid over (stage/MouthLayer.tsx). */
+const MOUTH_BASES: ReadonlySet<string> = new Set(Object.keys(MOUTHS).map((k) => MANIFEST.clips[k as keyof typeof MANIFEST.clips]?.file).filter((f): f is string => !!f));
+
 /** A lip-synced line video (it follows the voice's clock), as opposed to one of her own clips. */
 const isLine = (src: string | null | undefined): boolean => !!src && src.startsWith(`${LINE_VIDEO_BASE}/`);
 
@@ -122,7 +125,7 @@ export function Mascot({
     const before = prevFrame.current;
     prevFrame.current = frame;
     // Her talking mouth is laid over the loop she was in (and taken off it again): the loop goes on.
-    const goesOn = frame.loop && !v.paused && before?.src === src && (!!frame.mouth || !!before.mouth);
+    const goesOn = frame.loop && !v.paused && (!!frame.mouth || (before?.src === src && !!before.mouth));
     if (!goesOn) {
       try {
         v.currentTime = frame.from;
@@ -143,10 +146,23 @@ export function Mascot({
       };
       follow();
       const off = onVoiceElement(follow);
+      // The voice is over: so is the line video, even if it is longer or was cut (never its last frame left
+      // standing with an open mouth): her idle face, mouth closed, takes over.
+      const voice = voiceElement();
+      const over = () => frameRef.current.src === src && cb.current.onEnded?.();
+      voice?.addEventListener("ended", over);
       return () => {
         off();
         stop?.();
+        voice?.removeEventListener("ended", over);
       };
+    }
+    // A loop that was kept running under the others (her talking mouth's base) fires no "playing" again: it
+    // counts as painted at its next frame.
+    if (!v.paused && v.readyState >= 2) {
+      const rv = v as HTMLVideoElement & { requestVideoFrameCallback?: (cb: () => void) => number };
+      if (typeof rv.requestVideoFrameCallback === "function") rv.requestVideoFrameCallback(() => src === frameRef.current.src && setPainted(src));
+      else setPainted(src);
     }
     const started = v.play() as Promise<void> | undefined;
     if (started && typeof started.catch === "function") {
@@ -163,9 +179,17 @@ export function Mascot({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the frame's own fields are the key
   }, [frame.src, frame.state, frame.loop, frame.rate, frame.from, frame.volume, frame.mouth, info, video, videos]);
 
-  // Pause what is covered once the new clip has painted.
+  // Pause what is covered once the new clip has painted; the loop her talking mouth is laid over keeps running
+  // under the others, so a line without a lip-synced video shows her mouth from its first sound (no wait for
+  // that loop to start again and paint).
   useEffect(() => {
-    for (const [s, v] of videos()) if (s !== frame.src && s !== painted && s !== under) v.pause();
+    for (const [s, v] of videos()) {
+      if (s === frame.src || s === painted || s === under) continue;
+      if (MOUTH_BASES.has(s)) {
+        v.loop = true;
+        if (v.paused) void (v.play() as Promise<void> | undefined)?.catch(() => undefined);
+      } else v.pause();
+    }
   }, [painted, under, frame.src, videos]);
 
   /**

@@ -21,6 +21,7 @@ import { forFixing, hasVague, listKind } from "@/chat/entries";
 import { asksConfirm, deptName, type Ask, type Msg, type Phrases } from "@/chat/model";
 import { useConversation, type ConversationIo } from "@/chat/useConversation";
 import { useSpeech } from "@/chat/useSpeech";
+import { voiceSounding } from "@/lib/voiceClock";
 import { DatePick, OnsetStrip, ScaleRow, Stepper, isOnset } from "@/chat/widgets";
 import { Key, Listening, Options, TypeTray, YesNo, type Option } from "./Dock";
 import { CelebrationLayer } from "./Celebration";
@@ -281,14 +282,28 @@ export default function StageScreen({
       const f = p ?? Math.min(1, (performance.now() - t0) / read);
       setSaid({ at: stepAt, f });
     }, 80);
-    // Without a voice the line stays for its reading time; with one, this is only the safety net.
-    const cap = window.setTimeout(done, speechAllowed ? read + 12_000 : read);
+    // Without a voice the line stays for its reading time; with one, this is only the safety net, and it waits
+    // while her voice still sounds (a long line is never cut visually while it is heard).
+    let cap = 0;
+    const net = (ms: number) => {
+      cap = window.setTimeout(() => (speechAllowed && voiceSounding() ? net(1000) : done()), ms);
+    };
+    net(speechAllowed ? read + 12_000 : read);
     return () => {
       window.clearInterval(tick);
       window.clearTimeout(cap);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- one run per step
   }, [stepAt, step?.kind, step?.kind === "say" ? step.line.id : 0]);
+  // The lines still to come in this turn load while this one is said: their clips and mouth envelopes, or their
+  // live speech, so each starts with its voice and its mouth.
+  const { preload } = speech;
+  useEffect(() => {
+    if (!speechAllowed) return;
+    for (const x of turn.steps.slice(turn.at, turn.at + 3)) {
+      if (x.kind === "say") preload({ text: x.line.text, clip: x.line.clip ?? null, ...(heardVoice(x.by, x.line.clip) === "vela" ? { speaker: "vela" as const } : {}) });
+    }
+  }, [turn.steps, turn.at, speechAllowed, preload]);
   // Her voice ended: the next step, but never before the line could be read.
   const voiced = useRef<{ id: number; since: number } | null>(null);
   useEffect(() => {

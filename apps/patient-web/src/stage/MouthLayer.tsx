@@ -44,10 +44,16 @@ export function MouthLayer({ track, base, on }: { track: MouthTrack; base: () =>
     const tick = () => {
       const el = ref.current;
       if (el) {
-        const level = on ? voiceMouthLevel(voiceElement()) : 0;
+        const voice = voiceElement();
+        const level = on ? voiceMouthLevel(voice) : 0;
+        // Where the level came from (tests and diagnostics): the clip's envelope, or the live level.
+        const source = voice && envelopeFor(voice.currentSrc || voice.src) ? "envelope" : "live";
+        if (el.dataset.source !== source) el.dataset.source = source;
         const shape = String(mouthShape(level, reduced));
         if (el.dataset.v !== shape) el.dataset.v = shape;
         if (el.dataset.level !== String(level)) el.dataset.level = String(level);
+        // The voice's time this shape was drawn for: the frame painted next shows it (tests measure on it).
+        el.dataset.at = voice && on ? voice.currentTime.toFixed(3) : "";
         const v = base();
         if (v) {
           const [a, b, c, d, tx, ty] = trackAt(track, v.currentTime);
