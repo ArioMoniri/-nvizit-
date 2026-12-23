@@ -9,6 +9,11 @@ Jobs (``Job``): work the supervisor runs itself on a timer, in one thread, one a
 database backup, :mod:`onvizit_ctl.backups`). A job that raises is logged by name and tried again at its
 next time; it never stops the supervisor or a child.
 
+Liveness: once a child has been ready, its readiness probe is asked again every ``liveness_interval``
+seconds; after ``liveness_failures`` misses in a row (90 s by default) the child is taken as hung (alive but
+not answering, which no exit code shows) and restarted: its stop signal, SIGKILL after the grace, then the
+same growing wait as after a crash.
+
 ``onvizitctl restart <name>`` leaves a request in ``<run>/restart.request`` and sends SIGHUP; the named
 child is stopped and started again at once, and that is not counted as a crash.
 
@@ -57,6 +62,9 @@ class Program:
     #: now), so a setting changed and followed by ``onvizitctl restart <name>`` reaches the new process;
     #: ``env`` is used when it fails or is not given.
     env_factory: Callable[[], Mapping[str, str]] | None = None
+    #: Answers "is it still alive?" once ready (the liveness check); None: ``ready`` is asked instead.
+    #: The api's ``/healthz`` rather than its ``/readyz``, so a database outage does not restart it.
+    alive: Callable[[], bool] | None = None
 
 
 def backoff_delay(failures: int, initial: float, maximum: float) -> float:
@@ -136,6 +144,9 @@ class _Child:
     ready: bool = False
     asked: bool = False  # the stop in progress was requested (restart), not a crash
     asked_at: float = 0.0
+    last_probe: float = 0.0  # liveness: when the readiness probe was last asked once ready
+    unanswered: int = 0  # liveness: probes in a row that got no answer
+    hung: bool = False  # stopped by the liveness check: its exit counts as a failure
     log: RotatingLog | None = None
     pump: threading.Thread | None = None
 
@@ -157,6 +168,8 @@ class Supervisor:
         log_keep: int = 3,
         out: IO[str] | None = None,
         jobs: Sequence[Job] = (),
+        liveness_interval: float = 15.0,
+        liveness_failures: int = 6,
     ) -> None:
         names = [p.name for p in programs]
         if len(set(names)) != len(names):
@@ -170,6 +183,7 @@ class Supervisor:
         self.log_max_bytes, self.log_keep = log_max_bytes, log_keep
         self.out = out
         self.jobs = tuple(jobs)
+        self.liveness_interval, self.liveness_failures = liveness_interval, liveness_failures
         self._children = {p.name: _Child(p) for p in self._ordered(programs)}
         self._stop = threading.Event()
         self._reload = threading.Event()
@@ -322,6 +336,7 @@ class Supervisor:
         with self._lock:
             child.proc, child.state, child.started_at = proc, "running", now
             child.ready = program.ready is None
+            child.unanswered, child.hung = 0, False
             child.asked = False
         _write_atomic(self.run_dir / f"{program.name}.pid", f"{proc.pid}\n")
         child.pump = threading.Thread(target=self._pump, args=(proc, child.log), daemon=True)
@@ -346,11 +361,20 @@ class Supervisor:
                 except Exception:  # a probe that raises means "not yet"
                     child.ready = False
                 if child.ready:
+                    child.last_probe, child.unanswered = now, 0
                     self._say("child_ready", name=child.program.name)
+            elif child.ready and not child.asked:
+                self._check_alive(child, now)
             if child.asked and now - child.asked_at > self.grace:
                 _signal_group(child.proc, signal.SIGKILL)  # asked to restart and did not leave in time
             return
         self._reap(child)
+        if child.hung:  # stopped by the liveness check: a failure, with the growing wait
+            child.asked = child.hung = False
+            if now - child.started_at >= self.stable_after:
+                child.failures = 0
+            self._failed(child, now, exit_code=code, reason="unresponsive")
+            return
         if child.asked:
             with self._lock:
                 child.state, child.waiting_since, child.asked = "waiting", now, False
@@ -359,6 +383,24 @@ class Supervisor:
         if now - child.started_at >= self.stable_after:
             child.failures = 0  # it ran long enough: the next wait starts from the beginning again
         self._failed(child, now, exit_code=code, reason="exited")
+
+    def _check_alive(self, child: _Child, now: float) -> None:
+        """Liveness of a ready child: its readiness probe again every ``liveness_interval`` seconds."""
+        probe = child.program.alive or child.program.ready
+        if probe is None or self.liveness_failures <= 0 or now - child.last_probe < self.liveness_interval:
+            return
+        child.last_probe = now
+        try:
+            alive = bool(probe())
+        except Exception:  # noqa: BLE001 - a probe that raises got no answer
+            alive = False
+        child.unanswered = 0 if alive else child.unanswered + 1
+        if child.unanswered < self.liveness_failures or child.proc is None:
+            return
+        self._say("child_unresponsive", name=child.program.name, probes=child.unanswered)
+        child.unanswered, child.hung = 0, True
+        child.asked, child.asked_at = True, now  # SIGKILL after the grace if it does not leave
+        _signal_group(child.proc, child.program.stop_signal)
 
     def _failed(self, child: _Child, now: float, *, exit_code: int | None, reason: str) -> None:
         with self._lock:

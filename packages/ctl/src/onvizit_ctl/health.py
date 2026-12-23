@@ -113,6 +113,14 @@ def probe(spec: processes.ProcessSpec, timeout: float = 2.0) -> bool:
     return probe_ready(spec.ready_url, timeout)
 
 
+def probe_alive(spec: processes.ProcessSpec, timeout: float = 2.0) -> bool:
+    """Is this ready process still alive? Its liveness address (``/healthz``: no database needed), or the
+    readiness command where it has one (the bundled database)."""
+    if spec.ready_command is not None:
+        return probe_command(spec.ready_command, timeout + 3.0)
+    return probe_ready(spec.live_url, timeout)
+
+
 def check_process(spec: processes.ProcessSpec, timeout: float) -> Check:
     name = f"process.{spec.name}"
     if spec.ready_command is not None:

@@ -86,6 +86,10 @@ variables they read today; this tool is the only place that turns the bootstrap 
 - starts the processes in order, each once the ones before it answer on their readiness address;
 - restarts a process that exits, waiting 1 s, 2 s, 4 s and so on up to 30 s between tries, and starting
   from 1 s again once a process has stayed up for a minute;
+- restarts a process that is alive but hung: once ready, its liveness address (`/healthz`, which needs no
+  database; the bundled PostgreSQL's `pg_isready`) is asked every 15 s, and after six misses in a row
+  (90 s) the process is stopped (SIGKILL after the grace) and started again with the same growing wait
+  (`child_unresponsive` in the supervisor's output);
 - passes SIGTERM and SIGINT on to the children, last started first, and kills what is still there after
   15 s;
 - gives each child only the rendered environment (plus `PATH`, `HOME`, the locale and `TZ`);

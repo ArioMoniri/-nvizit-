@@ -214,6 +214,9 @@ def cmd_run(cfg: Bootstrap, _args: argparse.Namespace) -> int:
     def ready(spec: processes.ProcessSpec) -> Any:
         return (lambda: health.probe(spec)) if READY_PROBE else None
 
+    def alive(spec: processes.ProcessSpec) -> Any:
+        return (lambda: health.probe_alive(spec)) if READY_PROBE else None
+
     def fresh_env(name: str) -> Any:
         # Read at every start: `auth clock-offset`, `log-level` and the like change the file, then restart.
         def build() -> dict[str, str]:
@@ -230,6 +233,7 @@ def cmd_run(cfg: Bootstrap, _args: argparse.Namespace) -> int:
             env_factory=fresh_env(spec.name),
             after=spec.after,
             ready=ready(spec),
+            alive=alive(spec),
             cwd=cfg.prefix,
             stop_signal=spec.stop_signal,
         )
