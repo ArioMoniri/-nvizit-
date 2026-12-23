@@ -68,7 +68,7 @@ describe("PageCounts (pack revision 41)", () => {
 describe("PageCounts on the stage (pack revision 41)", () => {
   const css = readFileSync(resolve(__dirname, "../../src/app/stage.css"), "utf-8");
   it("keeps the counters and chips out of the stage's button reset", () => {
-    expect(css).toContain(".stg :where(button:not(.pw-stepper__btn, .pw-chip))");
+    expect(css).toContain(".stg :where(button:not(.ov-btn, .pw-stepper__btn, .pw-chip))");
     expect(css).not.toMatch(/\.stg :where\(button\) \{/);
   });
   it("gives 64 x 64 keys, one label column and a primary Tamam", () => {
