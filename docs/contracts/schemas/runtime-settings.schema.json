@@ -1026,6 +1026,12 @@
       "type": "boolean",
       "default": true
     },
+    "voice.answer_max_s": {
+      "type": "integer",
+      "minimum": 5,
+      "maximum": 120,
+      "default": 20
+    },
     "booth.idle_s": {
       "type": "integer",
       "minimum": 30,

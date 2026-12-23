@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { z } from "../lib/zod";
 import { api } from "@/lib/api";
 import { SttHearing, SttMessage, type SttWord } from "@/lib/schemas";
-import { Backchannel, Framer, Vad, type Heard } from "@/lib/vad";
+import { Backchannel, Framer, VAD_DEFAULTS, Vad, type Heard } from "@/lib/vad";
 import { openMic, readLevel, toPcm16 } from "./audioLevel";
 import { recordTiming } from "@/lib/lineTiming";
 
@@ -204,7 +204,7 @@ export function useStt(sessionId: string, opts: { record?: boolean; onVoice?: ()
     const preopen: ArrayBuffer[] = [];
     let preopenBytes = 0;
     // Voice activity, decided on the samples themselves in 20 ms frames (never on a timer).
-    const vad = new Vad();
+    const vad = new Vad(VAD_DEFAULTS, ctx.sampleRate);
     const framer = new Framer(ctx.sampleRate);
     const backchannel = new Backchannel();
     const live = { ...QUIET };

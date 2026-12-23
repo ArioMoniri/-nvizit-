@@ -302,6 +302,7 @@ def test_presentation_resolves_the_colleague_in_the_intro():
         "rate_step": 0.1,
         "barge_in": True,
         "confirm_heard": True,  # RB-67: signed, on at install (owner decision 127)
+        "answer_max_s": 20,  # the safety net: no sound holds a spoken answer open longer
     }
     assert shown["mascot"] == {"enabled": True, "clips_enabled": True}
     assert shown["pen_sound"] == {"enabled": True, "volume": values["pen_sound.volume"]}
