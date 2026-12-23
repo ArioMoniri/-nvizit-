@@ -94,8 +94,10 @@ async def test_confirmations_waits_no_longer_than_the_budget_for_a_late_story_re
     await _merged(pod, inference, sid, caplog)
 
 
-async def test_an_edit_at_the_confirmations_waits_no_longer_than_the_budget(pod_factory, caplog):
-    """An edit's words naming other items are read like a reply's: cut at the budget, the rules read them."""
+async def test_an_edit_at_the_confirmations_naming_a_red_flag_is_waited_for(pod_factory, caplog):
+    """An edit's words naming other items are read like a reply's. Owner decision 213 (from decisions 159
+    and 209): words that name a red flag (r31 F1; here the pain wakes the patient at night) are waited for
+    until the model's reading arrives; the interactive budget does not cut them (it did, in model-guard)."""
     from tests.pod import PodInference
 
     inference = PodInference()
@@ -105,7 +107,7 @@ async def test_an_edit_at_the_confirmations_waits_no_longer_than_the_budget(pod_
     state = await pod.narrate(sid, TEXT)
     told = [f for f in state["pending_confirmations"] if f["item_id"] == "cp_trigger"]
     assert told, state["pending_confirmations"]
-    inference.extract_delay_s = 20.0
+    inference.extract_delay_s = 5.0  # the model thinks past the 3.5 s budget before it reads the edit
     caplog.set_level(logging.INFO)
     before = inference.paths().count("/internal/extract")
     decisions = [
@@ -120,9 +122,9 @@ async def test_an_edit_at_the_confirmations_waits_no_longer_than_the_budget(pod_
     )
     inference.extract_delay_s = 0.0
     assert r.status_code == 200, r.text
-    assert took < LIMIT_S, took
+    assert took >= 5.0, took  # its reading was waited for
     assert inference.paths().count("/internal/extract") == before + 1  # the edit's words went to the model
     reply = [b for p, b in inference.calls if p == "/internal/extract"][-1]
-    assert reply["deadline_ms"] == 3200  # the speech service stops its call before the budget
+    assert "deadline_ms" not in reply  # decision 213: no budget is sent for it
     lines = [rec.getMessage() for rec in caplog.records]
-    assert any(m.startswith("interactive_budget_cut lane=extraction path=/internal/extract ") for m in lines)
+    assert not any(m.startswith("interactive_budget_cut lane=extraction") for m in lines), lines
