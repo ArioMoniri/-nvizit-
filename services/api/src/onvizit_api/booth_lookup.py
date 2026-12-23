@@ -26,7 +26,7 @@ from onvizit_obs.tlspin import pin_key
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from onvizit_api import acceptance_patients, audit, department_discovery, settings_store, tc
+from onvizit_api import acceptance_patients, audit, department_discovery, kiosk_errors, settings_store, tc
 from onvizit_api.appointments import (
     AppointmentLookup,
     LookupNoMatch,
@@ -135,6 +135,19 @@ class RateLimiter:
 
     def tracked(self) -> int:
         return len(self._kiosks)
+
+    def reset(self, kiosk: str) -> int:
+        """Forget ``kiosk``'s attempts (the admin's "reset the limit for this kiosk"); the limits stay as
+        they are. Returns how many attempts were forgotten."""
+        return len(self._kiosks.pop(kiosk, ()))
+
+    def waiting(self, kiosk: str, now: float, limits: LookupLimits) -> float:
+        """Seconds until ``kiosk`` may look up again by its own windows (0: it may now). Counts nothing."""
+        hits = self._kiosks.get(kiosk, deque())
+        return max(
+            self._wait(hits, now, _MINUTE, limits.per_kiosk_per_min),
+            self._wait(hits, now, _HOUR, limits.per_kiosk_per_hour),
+        )
 
     @staticmethod
     def _wait(hits: deque[float], now: float, window: float, limit: int) -> float:
@@ -278,7 +291,10 @@ class LookupService:
             )
         APPOINTMENT_LOOKUPS.labels(outcome=outcome).inc()
         if body is None:
-            raise _no_result()
+            # "No such appointment" is a normal outcome; a failed appointment service is a booth error for
+            # the admin panel (the patient's answer is the same either way).
+            failed = outcome not in ("no_match", "disabled", "found", "test")
+            raise kiosk_errors.mark(_no_result(), "lookup_failed") if failed else _no_result()
         return body
 
     async def _configure(self, db: AsyncSession) -> None:
