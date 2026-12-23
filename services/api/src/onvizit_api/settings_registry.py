@@ -1242,7 +1242,9 @@ _SPECS = (
         "Settings › Host and colleague",
         "live",
         BOOTH,
-        {"enum": ["video", "voice_only", "off"], "default": "voice_only"},
+        # Owner request 2026-12-23 ("video and voice for Viva and Vida"): his figure on video, shown only
+        # while he speaks; `voice_only` (his card) and `off` stay the admin's choices.
+        {"enum": ["video", "voice_only", "off"], "default": "video"},
     ),
     _spec(
         "colleague.handover_line",

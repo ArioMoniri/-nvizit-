@@ -4,6 +4,7 @@ on-prem voice; each character's voice is pinned when the session starts."""
 
 from __future__ import annotations
 
+import hashlib
 import json
 import uuid
 from datetime import UTC, datetime
@@ -298,3 +299,42 @@ async def test_the_cloud_product_has_no_colleague():
 
     fake = SimpleNamespace(s=SimpleNamespace(settings=SimpleNamespace(deployment="cloud")))
     assert await BoothService.colleague_on(fake, None, None) is False  # type: ignore[arg-type]
+
+
+def test_vidas_clips_have_their_own_key_and_vivas_clip_of_the_same_text_stays():
+    from onvizit_protocols.compiler import clip_sha256, normalise_clip_text, speaker_clip_sha256
+
+    text = "Ağrınız ne kadar sürüyor?"
+    spoken = normalise_clip_text(text, "tr")
+    assert speaker_clip_sha256(spoken, "tr", "viva") == clip_sha256(spoken, "tr")
+    assert speaker_clip_sha256(spoken, "tr", "vida") == hashlib.sha256(f"vida:{spoken}".encode()).hexdigest()
+    en = normalise_clip_text("How long does the pain last?", "en")
+    assert speaker_clip_sha256(en, "en", "vida") == hashlib.sha256(f"vida:en:{en}".encode()).hexdigest()
+    assert speaker_clip_sha256(spoken, "tr", "vida") != clip_sha256(spoken, "tr")
+
+
+@pytest.mark.parametrize("has_his, has_hers", [(True, True), (True, False), (False, True), (False, False)])
+def test_the_asker_picks_the_key_his_or_hers(tmp_path, has_his, has_hers):
+    """Owner decision 177 with the voice agent's keys: Vida's question looks up his own key (Vela says it
+    while it is missing); Viva's the usual key; a text asked by both keeps both clips."""
+    from onvizit_protocols.compiler import clip_sha256, normalise_clip_text, speaker_clip_sha256
+
+    from onvizit_api.booth_service import BoothService
+
+    text = "Ağrınız ne kadar sürüyor?"
+    spoken = normalise_clip_text(text, "tr")
+    his, hers = speaker_clip_sha256(spoken, "tr", "vida"), clip_sha256(spoken, "tr")
+    entries = ({his: VIDA} if has_his else {}) | ({hers: VIVA} if has_hers else {})
+    svc = _svc(tmp_path, entries or {"0" * 64: VIVA})
+    svc.clip_url_for = lambda sha, language: f"/api/v1/clips/{sha}.mp3" if sha in entries else None
+    pin = voice_identity.build_pin(svc)
+    q = {"text_tr": text, "language": "tr", "clip_sha256": hers}
+    asked = lambda asker: voice_identity.line(  # noqa: E731
+        svc, pin, *BoothService.clip_of(svc, q, "tr", asker), intended=asker
+    )
+    # Vida asks: his own key only.
+    line, url = asked("vida")
+    assert (line.speaker, url) == (("vida", f"/api/v1/clips/{his}.mp3") if has_his else ("vela", None))
+    # Viva asks (the cloud, colleague.mode off, or her own questions): her key, never his clip.
+    line, url = asked("viva")
+    assert (line.speaker, url) == (("viva", f"/api/v1/clips/{hers}.mp3") if has_hers else ("vela", None))

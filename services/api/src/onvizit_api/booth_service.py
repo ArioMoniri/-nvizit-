@@ -28,7 +28,7 @@ from onvizit_protocols.answer_support import (
     interpret_answer,
     keyword_fallback,
 )
-from onvizit_protocols.compiler import clip_sha256, normalise_clip_text
+from onvizit_protocols.compiler import clip_sha256, normalise_clip_text, speaker_clip_sha256
 from onvizit_protocols.decision_model import (
     Choice,
     alert_cues,
@@ -2341,6 +2341,21 @@ class BoothService:
             return "viva"  # a booth question or a test double
         return voices.asker(item, item_id in getattr(pack, "own_items", frozenset()))
 
+    def clip_of(self, q: Mapping[str, Any], language: str, asker: str) -> tuple[Any, str]:
+        """The clip key (and its language) of the asker's own clip of the question as worded: Viva's is the
+        engine's key; Vida's has a key of its own (``speaker_clip_sha256``, owner decision 177), so Viva's
+        clip of the same text stays hers. None when the text cannot be keyed: the line is then said live."""
+        if asker != "vida":
+            return q.get("clip_sha256"), language
+        lang = str(q.get("language") or language)
+        text = q.get("text_tr")
+        if not isinstance(text, str) or not text.strip():
+            return None, lang
+        try:
+            return speaker_clip_sha256(normalise_clip_text(text, lang), lang, "vida"), lang
+        except Exception:  # noqa: BLE001 - a text the normaliser refuses: spoken live
+            return None, lang
+
     def render_question(
         self,
         q: dict[str, Any],
@@ -2356,10 +2371,9 @@ class BoothService:
         spoken, clip = voice_identity.line(
             self,
             pin or voice_identity.build_pin(self),
-            q.get("clip_sha256"),
-            language,
+            *self.clip_of(q, language, asker),
             intended=asker,
-            clip_url=q.get("clip_url"),
+            clip_url=None if asker == "vida" else q.get("clip_url"),
         )
         # The allergy list in dermatology, chest diseases and ENT: exposures people often forget, as
         # tap-to-add chips (signed text, ``allergy_recall``); a chip only adds words to the answer.

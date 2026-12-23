@@ -159,6 +159,17 @@ def clip_sha256(spoken: str, language: str = "tr") -> str:
     return hashlib.sha256(data.encode("utf-8")).hexdigest()
 
 
+def speaker_clip_sha256(spoken: str, language: str = "tr", speaker: str = "viva") -> str:
+    """The clip key of a character's own clip of a text. Viva's (and any line not Vida's) is
+    :func:`clip_sha256`. Vida's (owner decision 177) has a key of its own, so Viva's clip of the same text
+    stays: sha256("vida:" + the same data), the data being ``spoken`` in Turkish and ``"<lang>:" + spoken``
+    in any other language. So ``sha256("vida:" + spoken)`` (tr), ``sha256("vida:en:" + spoken)`` (en)."""
+    if speaker != "vida":
+        return clip_sha256(spoken, language)
+    data = spoken if language == "tr" else f"{language}:{spoken}"
+    return hashlib.sha256(f"vida:{data}".encode()).hexdigest()
+
+
 def _clip(text: str) -> ClipText:
     spoken = normalise_clip_text(text)
     return ClipText(text_tr=text, spoken_tr=spoken, sha256=clip_sha256(spoken))

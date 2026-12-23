@@ -97,7 +97,7 @@ export const STAGE_PRESENTATION: Json = {
       "Bu da ekip arkadaşım Vida. Arada onun da aklına bir soru gelirse araya girer, şaşırmayın. Hazırsanız başlayalım mı?",
     ],
   },
-  colleague: { mode: "voice_only", name: "Vida", handover_line: "Meslektaşımın size bir sorusu var.", return_line: "Teşekkürler, not aldım. Devam edelim." },
+  colleague: { mode: "video", name: "Vida", handover_line: "Meslektaşımın size bir sorusu var.", return_line: "Teşekkürler, not aldım. Devam edelim." },
   voice: { rate_default: 1.2, rate_min: 0.8, rate_max: 1.6, rate_step: 0.1, barge_in: true, confirm_heard: true },
   mascot: { enabled: true, clips_enabled: true },
   pen_sound: { enabled: true, volume: 0.15 },

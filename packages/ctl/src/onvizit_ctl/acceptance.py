@@ -233,7 +233,7 @@ def cast_code(booth: Booth, presentation: Any, phrases: Any) -> str:
     if not isinstance(presentation, dict):
         return "no_presentation"
     colleague = presentation.get("colleague") if isinstance(presentation.get("colleague"), dict) else {}
-    mode = str(colleague.get("mode") or "voice_only")
+    mode = str(colleague.get("mode") or "video")
     vela = presentation.get("vela") if isinstance(presentation.get("vela"), dict) else {}
     mascot = presentation.get("mascot") if isinstance(presentation.get("mascot"), dict) else {}
     host = presentation.get("host") if isinstance(presentation.get("host"), dict) else {}

@@ -1305,7 +1305,7 @@ and the database connection are needed before the table can be read.
 | `mascot.generator_url` | string | `http(s)` URL, loopback or private address; empty = not set | `""` | Settings › Features | live |
 | `host.intro_lines` | list | 1–6 lines of 1–400 chars; `{colleague_name}` is the only placeholder | `["Merhaba, hoş geldiniz! Ben Viva.", "Doktorunuz sizi çağırana kadar birlikte biraz sohbet edelim. Siz anlatın, ben not alayım; doktorunuz her şeyi baştan sormak zorunda kalmasın.", "Bu da ekip arkadaşım {colleague_name}. Arada onun da aklına bir soru gelirse araya girer, şaşırmayın. Hazırsanız başlayalım mı?"]` | Settings › Host and colleague | live |
 | `colleague.name` | string | ≤ 40 chars, no line break; empty = not named | `"Vida"` | Settings › Host and colleague | live |
-| `colleague.mode` | enum | one of `video`, `voice_only`, `off` | `"voice_only"` | Settings › Host and colleague | live |
+| `colleague.mode` | enum | one of `video`, `voice_only`, `off` | `"video"` | Settings › Host and colleague | live |
 | `colleague.handover_line` | string | 1–200 chars, one line | `"Meslektaşımın size bir sorusu var."` | Settings › Host and colleague | live |
 | `colleague.return_line` | string | 1–200 chars, one line | `"Teşekkürler, not aldım. Devam edelim."` | Settings › Host and colleague | live |
 | `mascot.clips_enabled` | boolean | true or false | `true` | Settings › Mascot and sound | live |
@@ -1369,8 +1369,8 @@ trace of each booth session for the admin panel's "Görüşme izleri" page; `tra
 is how long a trace is kept. Both are read live. The cloud profile has no runtime settings and keeps no traces.
 
 Host and colleague (owner decisions 40 to 45 and 53 to 54): `host.intro_lines` is what the host says when the
-window opens; `colleague.mode` is `voice_only` by default (`video` is an enhancement, `off` removes the
-colleague); `colleague.handover_line` and `colleague.return_line` are what the host says before and after a
+window opens; `colleague.mode` is `video` by default (the owner's "video and voice for Viva and Vida", decision 177: his
+figure on screen only while he speaks; `voice_only` shows his card instead, `off` removes the colleague); `colleague.handover_line` and `colleague.return_line` are what the host says before and after a
 question the colleague asks. While `colleague.name` is empty or the mode is `off`, an intro line that carries
 `{colleague_name}` is left out. `mascot.clips_enabled` switches the pre-rendered clips, `pen_sound.enabled` and
 `pen_sound.volume` the writing sound (low by default). The booth reads these, with the `voice.*` keys, from
@@ -1557,7 +1557,7 @@ Defaults as one document (what `GET /admin/v1/settings` returns under `values` o
     "Bu da ekip arkadaşım {colleague_name}. Arada onun da aklına bir soru gelirse araya girer, şaşırmayın. Hazırsanız başlayalım mı?"
   ],
   "colleague.name": "Vida",
-  "colleague.mode": "voice_only",
+  "colleague.mode": "video",
   "colleague.handover_line": "Meslektaşımın size bir sorusu var.",
   "colleague.return_line": "Teşekkürler, not aldım. Devam edelim.",
   "mascot.clips_enabled": true,

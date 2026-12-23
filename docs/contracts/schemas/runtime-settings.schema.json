@@ -692,7 +692,7 @@
         "voice_only",
         "off"
       ],
-      "default": "voice_only"
+      "default": "video"
     },
     "colleague.handover_line": {
       "type": "string",

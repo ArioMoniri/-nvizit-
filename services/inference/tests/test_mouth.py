@@ -112,3 +112,15 @@ async def test_clipbuild_mouth_makes_the_envelopes_of_the_manifest(tmp_path):
     assert (written, kept, missing) == (1, 0, 1)
     assert json.loads((tmp_path / "mouth" / f"{here}.json").read_text())["levels"] == TONE_LEVELS
     assert clipbuild.parse_args(["--mouth", str(tmp_path / "m")]).mouth == tmp_path / "m"
+
+
+def test_vidas_clip_key_matches_the_protocols_rule():
+    """Owner decision 177: Vida's clips have their own key; clipbuild and the api compute it alike."""
+    from onvizit_inference.hashing import clip_key
+    from onvizit_protocols.compiler import clip_sha256, normalise_clip_text, speaker_clip_sha256
+
+    for lang, text in (("tr", "Ağrınız ne kadar sürüyor?"), ("en", "How long does the pain last?")):
+        spoken = normalise_clip_text(text, lang)
+        assert clip_key(spoken, lang) == clip_sha256(spoken, lang)
+        assert clip_key(spoken, lang, "vida") == speaker_clip_sha256(spoken, lang, "vida")
+        assert clip_key(spoken, lang, "vida") != clip_key(spoken, lang)

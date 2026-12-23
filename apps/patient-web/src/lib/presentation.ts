@@ -6,7 +6,8 @@ import { z } from "./zod";
  * view. Every field falls back to its default, so a booth that reads a partial answer still runs.
  */
 const Colleague = z.object({
-  mode: z.enum(["voice_only", "video", "off"]).catch("voice_only").default("voice_only"),
+  // Owner request 2026-12-23: video and voice for Viva and Vida (his figure only while he speaks).
+  mode: z.enum(["voice_only", "video", "off"]).catch("video").default("video"),
   name: z.string().catch("").default(""),
   handover_line: z.string().catch("").default(""),
   return_line: z.string().catch("").default(""),

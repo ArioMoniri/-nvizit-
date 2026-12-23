@@ -264,7 +264,8 @@ def test_an_address_is_audited_by_host_only():
 
 def test_host_and_colleague_keys_and_their_defaults():
     d = reg.defaults()
-    assert d["colleague.mode"] == "voice_only"
+    # Owner request 2026-12-23: video and voice for Viva and Vida (his figure only while he speaks).
+    assert d["colleague.mode"] == "video"
     assert reg.REGISTRY["colleague.mode"].schema["enum"] == ["video", "voice_only", "off"]
     assert d["voice.rate_default"] == 1.2
     assert d["mascot.clips_enabled"] is True
@@ -285,7 +286,7 @@ def test_presentation_resolves_the_colleague_in_the_intro():
     assert reg.presentation(reg.defaults())["host"]["intro_lines"][2].startswith("Bu da ekip arkadaşım Vida.")
     assert shown["host"]["intro_lines"] == values["host.intro_lines"][:2]
     assert shown["colleague"] == {
-        "mode": "voice_only",
+        "mode": "video",
         "name": "",
         "handover_line": values["colleague.handover_line"],
         "return_line": values["colleague.return_line"],

@@ -62,7 +62,9 @@ const card = (page: Page, who: "vida" | "vela") => page.locator(`.sg-say .sg-gla
 for (const vp of VIEWPORTS) {
   test(`the opening shows Vida while she is named, ${vp.name}`, async ({ browser }) => {
     test.setTimeout(120_000);
-    const page = await open(browser, vp, new FixtureApi({ resumeAt: "question_1", presentation: {} }), false);
+    // By voice (`colleague.mode: voice_only`, an admin choice): her card. On video, the default, his figure
+    // (castAv.spec.ts).
+    const page = await open(browser, vp, new FixtureApi({ resumeAt: "question_1", presentation: { colleague: { ...(STAGE_PRESENTATION.colleague as object), mode: "voice_only" } } }), false);
     await page.goto("/");
     await expect(page.locator(".stg")).toBeVisible({ timeout: 30_000 });
     await expect(line(page)).toContainText("Ben Viva", { timeout: 30_000 });
