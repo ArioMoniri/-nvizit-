@@ -1345,6 +1345,7 @@ and the database connection are needed before the table can be read.
 | `tts.language` | string | language code (`tr`, `en-GB`); empty = the visit's language | `""` | Settings › Text to speech | live |
 | `model.auth_header` | string | HTTP header name, 1–64 chars; carries `model.api_key` | `"Authorization"` | Settings › Model | live |
 | `voice.confirm_heard` | boolean | true or false | `true` | Settings › Voice | live |
+| `voice.heard_pick_ms` | integer | 500–5000 ms | `1500` | Settings › Voice | live |
 | `booth.idle_s` | integer | 30–1800, above `booth.idle_warn_s` | `120` | Settings › Limits | live |
 | `booth.idle_warn_s` | integer | 10–120, below `booth.idle_s` | `30` | Settings › Limits | live |
 | `booth.done_reset_s` | integer | 10–600 | `45` | Settings › Limits | live |
@@ -1418,6 +1419,12 @@ What we heard (RB-67, `voice.confirm_heard`, on at install; its words are signed
 (`POST /answers/{item_id}/interpret` `text`, then the answer's `text`) is exactly the field's content, which is
 what the text-only model reads. Unchanged, it goes as a spoken reply with its words (`stt_words`); corrected,
 as a mixed reply without them (the words no longer describe it). The chat view always works this way: dictation lands in the field, the patient sends.
+
+On a choice question (yes/no, single or multi choice) the options always stay on screen (#429). The option a
+spoken reply names is shown pressed: with `voice.confirm_heard` on, the words stand in the field under the
+options until the patient sends them or taps an option; with it off, the option is sent after
+`voice.heard_pick_ms` (default 1500 ms, owner decision 208) unless a tap or the keyboard replaces it. A
+multi-choice tick waits for the patient's "İleri".
 
 Previous-visit context questions (owner decisions 73 and 74, section 13): `context.questions_mode` says which
 kinds are asked (`off` none, `medicines_only` the "still used?" questions, `all` also earlier health problems
@@ -1618,6 +1625,7 @@ Defaults as one document (what `GET /admin/v1/settings` returns under `values` o
   "tts.language": "",
   "model.auth_header": "Authorization",
   "voice.confirm_heard": true,
+  "voice.heard_pick_ms": 1500,
   "booth.idle_s": 120,
   "booth.idle_warn_s": 30,
   "booth.done_reset_s": 45,
