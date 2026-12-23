@@ -492,3 +492,12 @@ async def test_the_deid_probe_follows_the_panel_settings(pod):
         on = (await c.post("/admin/v1/probe/deid", headers=h)).json()
     assert (on["ok"], on["detail"]["response"]["text_path"]) == (True, "deidentified_text")
     assert str(seen[0].url) == url
+
+
+async def test_the_backfill_progress_is_read_by_the_panel(pod):
+    """Site N7: counts only; nothing waits on a fresh pod."""
+    c, _ = await _operator(pod)
+    async with aclosing(c):
+        r = await c.get("/admin/v1/telemetry/backfill")
+    assert r.status_code == 200 and r.headers["cache-control"] == "no-store"
+    assert r.json() == {"pending": 0, "skipped": 0, "done": 0, "last_round_at": None, "last_outcome": "none"}

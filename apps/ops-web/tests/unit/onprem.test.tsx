@@ -1578,6 +1578,17 @@ describe("connections (RB-38)", () => {
     expect(outageLength(20)).toBe("1 dk'dan az");
   });
 
+  it("site N7: the backfill of visits completed without the model shows its progress", async () => {
+    renderInShell(<ConnectionsScreen />, {}, {
+      "GET /eval-runs": json({ lanes: ["extraction"], runs: [] }),
+      "GET /telemetry/endpoints": json({ inference_reachable: true, endpoints: [] }),
+      "GET /telemetry/backfill": json({ pending: 12, skipped: 3, done: 5, last_round_at: "2026-12-23T00:50:00Z", last_outcome: "model_unavailable" }),
+    });
+    const card = (await screen.findByRole("heading", { name: "Model olmadan tamamlanan görüşmeler" })).closest("section")!;
+    expect(within(card).getByRole("status").textContent).toMatch(/12 bekliyor · 5 tamamlandı · 3 atlandı/);
+    expect(card.textContent).toMatch(/model hâlâ yanıt vermiyor/);
+  });
+
   it("site N3: the state is judged on the failed share of five minutes, with p95 and the success share beside it", async () => {
     const row = { last_success_at: null, last_error_at: "2026-12-19T09:00:00Z", last_error_code: "timeout", p50_ms: 3000, calls_1h: 70, calls_24h: 70, error_rate_1h: 0.014, error_rate_24h: 0.014, recent: [] };
     renderInShell(<ConnectionsScreen />, {}, {

@@ -289,6 +289,10 @@ class Settings(BaseSettings):
     # How often the api writes again the pre-visit rows whose write failed
     # (ONVIZIT_PREVISIT_RETRY_INTERVAL_S); 0 switches the loop off (tests drive it by hand).
     previsit_retry_interval_s: float = Field(default=30.0, ge=0.0, le=3600.0)
+    # Site N7: visits completed while the model did not answer get its note and story once it is back:
+    # a round every interval (0 = off), at most per_round visits a round, one after the other.
+    previsit_backfill_interval_s: float = Field(default=60.0, ge=0.0, le=3600.0)
+    previsit_backfill_per_round: int = Field(default=3, ge=1, le=50)
     # Most research records one batch download may hold (ONVIZIT_RESEARCH_BATCH_MAX_RECORDS). A larger
     # selection is refused with a message that says the limit; the operator narrows the date range.
     research_batch_max_records: int = Field(default=200, ge=1, le=5000)

@@ -496,6 +496,7 @@ export function ConnectionsScreen() {
             </div>
           </Card>
         ) : null}
+        <BackfillCard />
         <CertificatesCard />
         <SloCard />
         <ModelEvalCard />
@@ -905,5 +906,45 @@ export function OutageBanner() {
         </p>
       ))}
     </div>
+  );
+}
+
+// --- visits completed without the model: the backfill (site N7) -------------------------------------------
+
+type Backfill = { pending: number; skipped: number; done: number; last_round_at: string | null; last_outcome: string };
+
+const BACKFILL_OUTCOME_TR: Record<string, string> = {
+  ok: "model yanıt verdi",
+  model_unavailable: "model hâlâ yanıt vermiyor",
+  error: "bir görüşme yazılamadı",
+  none: "bekleyen yoktu",
+};
+
+/** Visits completed while the model did not answer: how many wait for its note and story, how many were written
+ *  once it was back, and the last round. Shown only when there is something to say. */
+export function BackfillCard() {
+  const [load, reload] = useAdmin<Backfill>("/telemetry/backfill");
+  if (load.status !== "ready") return null;
+  const b = load.data;
+  if (!b.pending && !b.skipped && !b.done) return null;
+  return (
+    <Card as="section" className="ops-card glass-thick" aria-labelledby="backfill-h">
+      <div className="ops-actions">
+        <h2 className="onp-group__title" id="backfill-h">
+          Model olmadan tamamlanan görüşmeler
+        </h2>
+        <Button variant="secondary" onClick={reload}>
+          Yenile
+        </Button>
+      </div>
+      <p role="status">
+        {fmtNumber(b.pending)} bekliyor · {fmtNumber(b.done)} tamamlandı
+        {b.skipped ? ` · ${fmtNumber(b.skipped)} atlandı (personel açtı ya da randevu saati geldi)` : ""}
+      </p>
+      <p className="ops-sub">
+        Model yeniden yanıt verince not ve öykü bu görüşmeler için sırayla, dakikada en fazla birkaç görüşme yazılır; hasta onayı yeni öyküye geçmez.
+        {b.last_round_at ? ` Son deneme: ${fmtDateTime(b.last_round_at)} (${BACKFILL_OUTCOME_TR[b.last_outcome] ?? b.last_outcome}).` : ""}
+      </p>
+    </Card>
   );
 }

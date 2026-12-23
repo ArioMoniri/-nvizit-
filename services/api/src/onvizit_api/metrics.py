@@ -161,6 +161,11 @@ PREVISIT_RED = Counter(
     "Red values latched on a pre-visit row, or refused for a row taken over",
     ["outcome"],
 )
+PREVISIT_BACKFILL = Counter(
+    "onvizit_api_previsit_backfill",
+    "Visits completed without the model whose note and story the model wrote later, by outcome",
+    ["outcome"],
+)
 PREVISIT_STORY_DECISIONS = Counter(
     "onvizit_api_previsit_story_decisions", "Patient decisions on the story read back to them", ["outcome"]
 )

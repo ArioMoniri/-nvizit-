@@ -280,6 +280,54 @@ class VaultTextStore:
         self.db.add(ReadbackText(session_id=session_id, summary_hash=key, text_ref=ref, run_id=run_id))
         await self.db.flush()
 
+    async def replace(self, session_id: uuid.UUID, key: str, value: dict[str, Any]) -> None:
+        """Site N7 backfill: the model's text in place of the templates written while it did not answer.
+        The templates stay sealed in the vault (the earlier revision of the row was written from them)."""
+        row = await self._row(session_id, key)
+        if row is None:
+            await self.put(session_id, key, value)
+            return
+        row.text_ref = await self.vault.put(self.db, session_id, VAULT_KIND, value)
+        try:
+            row.run_id = uuid.UUID(str(value.get("run_id")))
+        except ValueError:
+            row.run_id = None
+        await self.db.flush()
+
+
+async def model_texts(
+    store: VaultTextStore,
+    client: InferenceClient,
+    session_id: uuid.UUID,
+    sheets: dict[str, dict[str, Any]],
+    identifiers: list[str],
+    *,
+    judge_votes: int = 1,
+) -> dict[str, dict[str, Any]] | None:
+    """Site N7 backfill: both texts from the model now, for a visit whose texts are the templates written
+    while the model did not answer. Kept under the keys :func:`note_and_story` reads, so the next write
+    of the row takes them. None, with nothing kept, when a lane still does not answer or its texts do not
+    hold (the templates stay)."""
+    results = await asyncio.gather(
+        client.note(session_id, sheets["note"], identifiers, judge_votes=judge_votes),
+        client.story(session_id, sheets["story"], identifiers, judge_votes=judge_votes),
+    )
+    texts: dict[str, dict[str, Any]] = {}
+    for kind, result in zip(KINDS, results, strict=True):
+        if result.ok and unusable(kind, result.body, sheets[kind]) is None:
+            texts[kind] = result.body or {}
+    if len(texts) < len(KINDS) or not _agree(texts, sheets):
+        return None
+    marked = child_reported_note(sheets["note"])
+    if marked is not None:
+        texts["note"] = {**texts["note"], "child_reported": marked}
+    out: dict[str, dict[str, Any]] = {}
+    for kind in KINDS:
+        key = text_key(kind, sheets[kind])
+        await store.replace(session_id, key, for_record(kind, texts[kind], identifiers))
+        out[kind] = await store.get(session_id, key) or texts[kind]
+    return out
+
 
 async def note_and_story(
     store: TextStore,

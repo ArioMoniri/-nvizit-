@@ -341,6 +341,9 @@ def create_app(
         checkpoint_job.start()  # daily chain-head checkpoint (+ qualified time-stamp), hourly check
         if previsit.enabled and settings.previsit_retry_interval_s > 0:
             background.append(asyncio.create_task(previsit.run()))  # failed pre-visit writes, again
+        if previsit.enabled and settings.previsit_backfill_interval_s > 0:
+            # Site N7: the model's note and story for the visits completed while it did not answer.
+            background.append(asyncio.create_task(previsit.run_backfill()))
         if previsit.enabled:
             background.append(asyncio.create_task(research_story.run_retention(services)))  # RB-37
         if services.live is not None:

@@ -166,6 +166,18 @@ async def telemetry_alerts(request: Request, response: Response) -> dict[str, An
     return {"outages": admin_runtime.outages(doc["endpoints"])}
 
 
+@router.get("/telemetry/backfill")
+async def telemetry_backfill(request: Request, response: Response) -> dict[str, Any]:
+    """Site N7: the visits completed while the model did not answer that wait for its note and story,
+    those skipped (opened by staff, or their appointment has begun), and the rounds so far. Counts only."""
+    await admin_principal(request)
+    _no_store(response)
+    flow = services(request).previsit
+    if flow is None or not flow.enabled:
+        return {"pending": 0, "skipped": 0, "done": 0, "last_round_at": None, "last_outcome": "none"}
+    return await flow.backfill_status()
+
+
 async def _endpoint_rows(request: Request) -> dict[str, Any]:
     svc = services(request)
     async with tx(request) as db:
