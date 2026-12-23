@@ -4,6 +4,7 @@
     bundle_tools.py glibc     --wheels DIR [--runtime DIR ...]   oldest glibc every compiled part runs on
     bundle_tools.py reqs      --wheels DIR --out FILE        hashed requirements for an offline install
     bundle_tools.py scan      DIR                            forbidden-content scan of a staging tree
+    bundle_tools.py contents  DIR                            only what the server runs (allow/deny list)
     bundle_tools.py sums      DIR                            SHA256SUMS of every file in DIR
     bundle_tools.py info      DIR --version V --glibc X.Y --schema-head R --python P --clips N [--postgres V]
 
@@ -18,6 +19,7 @@ shared objects and programs are read for the newest ``GLIBC_2.x`` symbol version
 from __future__ import annotations
 
 import argparse
+import contextlib
 import hashlib
 import importlib.util
 import ipaddress
@@ -226,6 +228,103 @@ def languages(root: Path) -> tuple[list[str], list[str]]:
     return installed, missing
 
 
+# ── contents: only what an on-prem server runs ─────────────────────────────────────────────────────────
+#: The top of a bundle, and the folders whose every file is named here.
+_TOP = frozenset({
+    "BUNDLE.env", "BUNDLE.json", "SHA256SUMS", "SHA256SUMS.sig", "README-install.md", "install.sh",
+    "installer", "config", "docs", "knowledge", "media", "postgres", "runtime", "web", "wheels",
+})  # fmt: skip
+_EXACT = {
+    "installer": frozenset({"install_helper.py"}),
+    "config": frozenset({"onvizit.example.toml"}),
+    "docs": frozenset({"RUNBOOK-onprem.md", "kiosk-access.md", "admin-sign-in.md"}),  # operator guides
+}
+#: (rule, alternatives) on the path in the bundle. Wheels are checked by name and, for ours, by member.
+_DENY_PARTS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("test-path", (r"(^|/)(tests?|__tests__|fixtures?|testdata)/", r"(^|/)conftest\.py$",
+                   r"\.(test|spec)\.[cm]?[jt]sx?$")),
+    ("sourcemap", (r"\.map$",)),
+    ("typescript-source", (r"\.(ts|tsx|mts|cts)$",)),
+    ("node-dev", (r"(^|/)node_modules/", r"(^|/)(package\.json|pnpm-lock\.yaml)$",
+                  r"(^|/)tsconfig[^/]*\.json$", r"(^|/)(next|vitest)\.config\.")),
+    ("build-cache", (r"(^|/)(__pycache__|\.pytest_cache|\.ruff_cache|\.mypy_cache|\.next|\.turbo|\.cache)/",
+                     r"\.pyc$")),
+    ("vcs-or-os", (r"(^|/)\.git(hub)?/", r"(^|/)\.git(ignore|attributes)$", r"(^|/)\.DS_Store$",
+                   r"(^|/)\._")),
+    ("cloud-only", (r"(^|/)(keycloak|glitchtip|unleash|caddy|Caddyfile|openbao|k8s|terraform|helm)(/|\.|$)",
+                    r"(^|/)((docker-)?compose[^/]*\.ya?ml|Dockerfile[^/]*)$")),
+    ("media-pack", (r"(^|/)onvizit-media-", r"\.tar(\.gz)?$")),
+    ("runtime-dev", (r"^runtime/(include|share|lib/pkgconfig)/", r"^runtime/lib/(libpython|libtcl)",
+                     r"^runtime/lib/(tcl|tk|itcl|thread)\d",
+                     r"^runtime/lib/python3\.\d+/(test|idlelib|tkinter|turtledemo|lib2to3|pydoc_data|config-[^/]+)/",
+                     r"^runtime/lib/python3\.\d+/(turtle\.py$|site-packages/pip)",
+                     r"^runtime/lib/python3\.\d+/lib-dynload/(_tkinter|_test|_xxtestfuzz|_ctypes_test|xxlimited|xxsubtype)",
+                     r"^runtime/bin/(pip|2to3|idle|pydoc)", r"^runtime/bin/python[^/]*-config$")),
+)  # fmt: skip
+_DENY = tuple((rule, re.compile("|".join(parts))) for rule, parts in _DENY_PARTS)
+_MEDIA = re.compile(r"^media/(clips/[0-9a-f]{64}\.mp3|mascot/lines/[^/]+\.(mp4|json))$")
+#: Development and test packages, and the optional GEPA extra: never a wheel of a bundle.
+_DEV_WHEELS = re.compile(
+    r"^(pytest|pytest_[a-z0-9_]+|ruff|mypy|mypy_extensions|coverage|hypothesis|respx|vulture|import_linter|"
+    r"black|isort|pre_commit|pip_audit|types_[a-z0-9_]+|[a-z0-9_]+_stubs|dspy|dspy_ai|gepa|onvizit_evals)-",
+    re.IGNORECASE,
+)
+
+
+def _dev_doc(rel: str) -> bool:
+    """Markdown outside the signed knowledge, the operator guides and the third-party trees."""
+    return (
+        rel.endswith(".md")
+        and not rel.startswith(("knowledge/", "docs/", "runtime/", "postgres/", "web/"))
+        and (rel != "README-install.md")
+    )
+
+
+def contents(root: Path) -> list[tuple[str, str]]:
+    """(path, rule) for every file an on-prem server never runs; empty for a clean bundle."""
+    findings: list[tuple[str, str]] = []
+    stand_ins = False
+    with contextlib.suppress(OSError, ValueError):
+        stand_ins = bool(json.loads((root / "BUNDLE.json").read_text(encoding="utf-8")).get("stand_ins"))
+    for path in sorted(root.rglob("*")):
+        rel = path.relative_to(root).as_posix()
+        top = rel.split("/", 1)[0]
+        if top not in _TOP:
+            findings.append((rel, "not-in-allow-list"))
+            continue
+        if path.is_dir() and not path.is_symlink():
+            if any(p.search(rel + "/") for _rule, p in _DENY):
+                findings.append((rel + "/", next(r for r, p in _DENY if p.search(rel + "/"))))
+            continue
+        if top in _EXACT and rel.count("/") == 1 and rel.split("/", 1)[1] not in _EXACT[top]:
+            findings.append((rel, "not-in-allow-list"))
+        if top in _EXACT and rel.count("/") > 1:
+            findings.append((rel, "not-in-allow-list"))
+        if top == "wheels":
+            if path.suffix != ".whl" and rel != "wheels/requirements.txt":
+                findings.append((rel, "not-in-allow-list"))  # uv build's .gitignore, for one
+            elif path.suffix == ".whl":
+                if _DEV_WHEELS.match(path.name) or (
+                    path.name.startswith("onvizit_devtools-") and not stand_ins
+                ):
+                    findings.append((rel, "dev-package"))
+                elif path.name.startswith("onvizit_"):
+                    with zipfile.ZipFile(path) as archive:
+                        for member in archive.namelist():
+                            if _DENY[0][1].search(member) or member.endswith((".pyc", ".map", ".ts")):
+                                findings.append((f"{rel}!{member}", "dev-path-in-our-wheel"))
+            continue
+        if top == "media" and not _MEDIA.match(rel):
+            findings.append((rel, "extra-media"))
+        for rule, pattern in _DENY:
+            if pattern.search(rel):
+                findings.append((rel, rule))
+                break
+        if _dev_doc(rel):
+            findings.append((rel, "dev-doc"))
+    return findings
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="bundle_tools")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -236,6 +335,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--wheels", type=Path, required=True)
     p.add_argument("--out", type=Path, required=True)
     sub.add_parser("scan").add_argument("dir", type=Path)
+    sub.add_parser("contents").add_argument("dir", type=Path)
     sub.add_parser("sums").add_argument("dir", type=Path)
     sub.add_parser("languages").add_argument("dir", type=Path)
     p = sub.add_parser("info")
@@ -274,6 +374,13 @@ def main(argv: list[str] | None = None) -> int:
         for rel, rule in findings:
             sys.stderr.write(f"forbidden: {rule}: {rel}\n")
         print(f"scan: {'FAILED' if findings else 'ok'} ({len(findings)} findings)")
+        return 1 if findings else 0
+    if args.command == "contents":
+        findings = contents(args.dir)
+        for rel, rule in findings:
+            sys.stderr.write(f"not for the server: {rule}: {rel}\n")
+        files = sum(1 for p in args.dir.rglob("*") if p.is_file())
+        print(f"contents: {'FAILED' if findings else 'ok'} ({files} files, {len(findings)} findings)")
         return 1 if findings else 0
     if args.command == "sums":
         print(f"{write_sums(args.dir)} files")

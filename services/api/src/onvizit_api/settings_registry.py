@@ -1536,6 +1536,38 @@ _SPECS = (
         BOOTH,
         {"enum": ["off", "subtle", "full"], "default": "subtle"},
     ),
+    # A short movement of the object picture when an answer tile is tapped (the owner's idea: glasses
+    # clinking, a drink poured). Off until the owner approves each; reduced motion always keeps it still.
+    _spec(
+        "stage.icon_animations",
+        "boolean",
+        "true or false",
+        "Settings › Mascot and sound",
+        "live",
+        BOOTH,
+        {"type": "boolean", "default": False},
+    ),
+    # The patient's sizes (RB-68): what the stage starts with until the patient picks a size herself
+    # ("Yazı boyutu" in the summary sheet; her pick lasts her session only). The pictures follow the text,
+    # never below their own default: ONE control ("Yazı boyutu" −/+) moves both (RB-68 round 9).
+    _spec(
+        "stage.text_size_default",
+        "enum",
+        "one of `normal`, `large`, `larger`",
+        "Settings › Mascot and sound",
+        "live",
+        BOOTH,
+        {"enum": ["normal", "large", "larger"], "default": "normal"},
+    ),
+    _spec(
+        "stage.icon_size_default",
+        "enum",
+        "one of `normal`, `large`, `larger`",
+        "Settings › Mascot and sound",
+        "live",
+        BOOTH,
+        {"enum": ["normal", "large", "larger"], "default": "normal"},
+    ),
     *_RB67,
 )
 REGISTRY: dict[str, Spec] = {s.key: s for s in _SPECS}
@@ -1788,6 +1820,7 @@ def presentation(values: Mapping[str, Any]) -> dict[str, Any]:
         "pen_sound": group("pen_sound"),
         "ui": group("ui"),
         "celebrations": group("celebrations"),
+        "stage": group("stage"),
         # Whether the booth offers research capture (owner decision 86 item 5); the switch itself.
         "research": {"enabled": bool(values["research.enabled"])},
         # RB-57: whether the stage view shows the "report a problem" control.

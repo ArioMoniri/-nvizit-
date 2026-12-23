@@ -7,8 +7,8 @@
 import { EmptyState } from "@onvizit/ui";
 import { usePathname } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { BrandMark } from "@onvizit/ui/brand";
 import { NavIcon } from "@/components/NavIcon";
-import { OnvizitMark } from "@/components/OnvizitMark";
 import { Glass } from "@/components/ui";
 import { useShellMode } from "@/layout/useShellMode";
 import { adminApi, isAdminApiError, lastActivityAt, signInPath, type SessionInfo } from "@/lib/adminApi";
@@ -226,9 +226,15 @@ function PanelFrame({ info, clockSkewS, current, landingHref, roleNames, signing
       <div className="ops-sidebar" id="onp-drawer" aria-hidden={isDrawer && !drawer ? true : undefined} inert={isDrawer && !drawer ? true : undefined}>
         <nav className="ops-sidebar__nav" aria-label={t("app.nav")} ref={navRef}>
           <a className="ops-brand" href={landingHref} aria-label={t("app.home")}>
-            <OnvizitMark />
+            {/* Owner decision 156: the Ö-orb logo; the orb alone where the rail hides the words. */}
+            <span className="ops-brand__mark" aria-hidden="true">
+              <BrandMark variant="icon" size={28} />
+            </span>
             <span className="ops-brand__text" aria-hidden="true">
-              <span className="ops-brand__name">{t("app.name")}</span> <span className="ops-brand__sub">{t("app.panelShort")}</span>
+              <span className="ops-brand__name">
+                <BrandMark variant="wordmark" size={19} />
+              </span>{" "}
+              <span className="ops-brand__sub">{t("app.panelShort")}</span>
             </span>
           </a>
           <PanelNav roles={info.roles} current={current} />

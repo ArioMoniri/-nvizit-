@@ -249,7 +249,8 @@ export function useConversation(
     dispatch({ type: "settled" });
     // Sim review r25 D4: an answer said beside the side question is read back to confirm, never dropped.
     const [only] = r.intent === "side_question" && r.candidates.length === 1 ? r.candidates : [];
-    dispatch({ type: "side", q, text: line, copy, ...(only ? { candidate: candidateOf(only) } : {}) });
+    const returns = side.phrase_id !== "off_topic_redirect";
+    dispatch({ type: "side", q, text: line, copy, returns, ...(only ? { candidate: candidateOf(only) } : {}) });
     return true;
   };
 

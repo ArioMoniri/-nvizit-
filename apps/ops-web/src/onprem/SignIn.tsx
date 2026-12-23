@@ -7,8 +7,8 @@
  */
 import { useSearchParams } from "next/navigation";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { BrandMark, OrbHalo } from "@onvizit/ui/brand";
 import { NavIcon } from "@/components/NavIcon";
-import { OnvizitMark } from "@/components/OnvizitMark";
 import { Button, Card, CodeInput, Field, Input } from "@/components/ui";
 import { adminApi, type AuthInfo, type Enrolment } from "@/lib/adminApi";
 import { safeReturnTo } from "@/server/returnTo";
@@ -189,12 +189,12 @@ export function SignIn({ info, navigate = (href) => window.location.assign(href)
   return (
     <main className="ops-login onp-signin" id="icerik-ana" aria-busy={step === "checking" || busy}>
       <Card variant="focal" padding="lg" className={step === "enrol" ? "ops-login__card onp-signin__card onp-signin__card--wide" : "ops-login__card onp-signin__card"}>
+        <OrbHalo className="ops-login__halo" />
         <div className="onp-signin__top">
+          {/* Owner decision 156: the Ö-orb logo (its orb turns), and the halo around this card. */}
           <p className="onp-signin__brand">
-            <OnvizitMark size={24} />
-            <span>
-              {t("app.name")} <span className="onp-signin__product">· {t("app.panel")}</span>
-            </span>
+            <BrandMark variant="wordmark" live size={20} />
+            <span className="onp-signin__product">· {t("app.panel")}</span>
           </p>
           <LanguageSwitch />
         </div>

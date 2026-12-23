@@ -29,6 +29,11 @@ DEFAULT_API_URL = "http://127.0.0.1:8000"
 # The panel is reached from other machines by address and port, so the listener is on every interface
 # unless `gateway.bind` narrows it; the optional address list below limits who may use it.
 ALL_INTERFACES = "0.0.0.0"  # noqa: S104
+# The booth also answers plain HTTP on the pod's loopback address, for the kiosks' SSH tunnel: the browser
+# opens http://localhost:<port>, which every browser treats as a secure context (microphone, no
+# certificate), and SSH encrypts the way to the pod. Never on another address, never for the admin panel.
+DEFAULT_LOOPBACK_HTTP_PORT = {"booth": 8080, "admin": 0}
+LOOPBACK_HTTP_BIND = "127.0.0.1"
 
 
 class ConfigError(ValueError):
@@ -52,6 +57,9 @@ class GatewaySettings:
     mounts: Mapping[str, Path] = field(default_factory=dict)
     upstream_timeout_s: float = 60.0
     hsts_max_age: int = 0
+    #: The booth's plain-HTTP listener on loopback (the kiosk tunnel's end); 0: off.
+    loopback_http_port: int = 0
+    loopback_http_bind: str = LOOPBACK_HTTP_BIND
 
     @property
     def prefixes(self) -> tuple[str, ...]:
@@ -125,6 +133,36 @@ def _api_url(value: str) -> str:
     return value.rstrip("/")
 
 
+def loopback_bind(value: str) -> str:
+    """The plain-HTTP listener's address: a loopback address and nothing else (127.0.0.1 or ::1)."""
+    try:
+        loopback = ipaddress.ip_address(value).is_loopback
+    except ValueError:
+        loopback = False
+    if not loopback:
+        raise ConfigError(
+            "gateway.booth.loopback_http_bind: the plain-HTTP listener only ever binds a loopback address "
+            "(127.0.0.1 or ::1); the kiosks reach it through the SSH tunnel"
+        )
+    return value
+
+
+def _loopback_port(value: object, panel: str, port: int) -> int:
+    try:
+        number = int(value)  # type: ignore[call-overload]
+    except (TypeError, ValueError):
+        raise ConfigError("access.booth_loopback_port: 0 (off) or a port between 1024 and 65535") from None
+    if number == 0:
+        return 0
+    if panel != "booth":
+        raise ConfigError("--loopback-http-port: the plain-HTTP loopback listener is for the booth only")
+    if not 1024 <= number <= 65535:
+        raise ConfigError("access.booth_loopback_port: 0 (off) or a port between 1024 and 65535")
+    if number == port:
+        raise ConfigError("access.booth_loopback_port: it needs a port of its own, not access.booth_port")
+    return number
+
+
 def _prefixes(value: object, panel: str) -> tuple[str, ...]:
     items = tuple(str(v) for v in (value or ()))  # type: ignore[union-attr]
     for item in items:
@@ -133,8 +171,11 @@ def _prefixes(value: object, panel: str) -> tuple[str, ...]:
     return items
 
 
-def load_settings(panel: str | None = None, env: Mapping[str, str] | None = None) -> GatewaySettings:
-    """Builds the settings for one panel. `panel` (the command line) wins over `ONVIZIT_GATEWAY_PANEL`."""
+def load_settings(
+    panel: str | None = None, env: Mapping[str, str] | None = None, *, loopback_http_port: int | None = None
+) -> GatewaySettings:
+    """Builds the settings for one panel. `panel` and `loopback_http_port` (the command line) win over
+    `ONVIZIT_GATEWAY_PANEL` and `ONVIZIT_GATEWAY_LOOPBACK_HTTP_PORT`."""
     env = os.environ if env is None else env
     panel = panel or env.get("ONVIZIT_GATEWAY_PANEL", "")
     if panel not in PANELS:
@@ -181,10 +222,18 @@ def load_settings(panel: str | None = None, env: Mapping[str, str] | None = None
     if env.get("ONVIZIT_GATEWAY_MASCOT_DIR") and "/media/mascot" in mounts:
         # An imported media pack (onvizitctl media import) that fits the release: its line videos win.
         mounts["/media/mascot"] = located(env["ONVIZIT_GATEWAY_MASCOT_DIR"])
+    port = _port(pick("PORT", access.get(f"{panel}_port"), DEFAULT_PORT[panel]), f"access.{panel}_port")
+    if loopback_http_port is not None:
+        loopback = _loopback_port(loopback_http_port, panel, port)
+    else:
+        mirrored = access.get("booth_loopback_port") if panel == "booth" else None
+        loopback = _loopback_port(
+            pick("LOOPBACK_HTTP_PORT", mirrored, DEFAULT_LOOPBACK_HTTP_PORT[panel]), panel, port
+        )
     return GatewaySettings(
         panel=panel,  # type: ignore[arg-type]
         scheme=scheme,  # type: ignore[arg-type]
-        port=_port(pick("PORT", access.get(f"{panel}_port"), DEFAULT_PORT[panel]), f"access.{panel}_port"),
+        port=port,
         bind=str(pick("BIND", gateway.get("bind"), ALL_INTERFACES)),
         public_host=str(pick("PUBLIC_HOST", access.get("public_host"), "")),
         web_root=web_root,
@@ -197,4 +246,8 @@ def load_settings(panel: str | None = None, env: Mapping[str, str] | None = None
         mounts=mounts,
         upstream_timeout_s=timeout,
         hsts_max_age=hsts,
+        loopback_http_port=loopback,
+        loopback_http_bind=loopback_bind(
+            str(pick("LOOPBACK_HTTP_BIND", mine.get("loopback_http_bind"), LOOPBACK_HTTP_BIND))
+        ),
     )

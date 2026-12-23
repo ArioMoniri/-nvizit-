@@ -7,6 +7,7 @@ import type { ScreenProps } from "@/booth/types";
 import type { Presentation } from "@/lib/presentation";
 import type { StoryView } from "@/lib/schemas";
 import { useSpeech } from "@/chat/useSpeech";
+import { configureSizes } from "@/lib/textSize";
 import { configureSpeechRate } from "@/lib/speechRate";
 import { dropTakes, heldSentences, holdTake } from "@/lib/storyTakes";
 import { usePcmRecorder } from "@/hooks/usePcmRecorder";
@@ -16,12 +17,15 @@ import { Mascot } from "./Mascot";
 import { PaperPlane, Printer } from "./ScenePieces";
 import { lowPower, StageRoot } from "./StageRoot";
 import { frame, initialMascot, type Frame } from "./mascot";
+import { spread, wordAt } from "./readAlong";
 import { NO_WORD_TIMINGS, TIMELINES, sceneClip, sceneVars, wordsOf, wordsRead, type WordTiming, type WordTimingSource } from "./scene";
 import { useScene } from "./useScene";
 import { useStageLayout } from "./useStageLayout";
 
 /** While the story is being written (`409 story_not_ready`), ask again after this long. */
 const RETRY_MS = 1500;
+/** How often the word lit during the read-back follows the voice. */
+const READ_TICK_MS = 60;
 const ms = (scene: "plane" | "drift", phase: string) => TIMELINES[scene].find((s) => s.phase === phase)?.ms ?? 0;
 
 /**
@@ -38,8 +42,11 @@ const ms = (scene: "plane" | "drift", phase: string) => TIMELINES[scene].find((s
  * down onto the table, the camera zooms in, and the patient may read the story aloud there, one sentence
  * a take (16 kHz mono WAV), the research screen standing by (`screen: research`) until they are done or
  * skip (`onRead`). The takes stay in this page's memory (lib/storyTakes) until the research answer: sent
- * with the withdrawal code when they join, dropped when they do not. While a sentence is read, word
- * timings (RB-64, `words`) light the words read so far, when a source sends them.
+ * with the withdrawal code when they join, dropped when they do not.
+ *
+ * The word being read is lit (RB-64b, stage/readAlong.ts): on the story screen the word the voice has
+ * reached, by the clip's own position (so at the patient's voice speed); at the table the words the
+ * reading guide (`words`) has reached while the patient records. Without either the sentence is marked whole.
  *
  * Every scene is skipped by a tap, lands in the same layout as without it, and under reduced motion or on
  * a weak device is a short fade. No new words: only the signed lines of the story, the research and the finish.
@@ -64,12 +71,13 @@ export default function StageStory({
   const [busy, setBusy] = useState(false);
   const [size, setSize] = useState({ h: 0, w: 0 });
   const speech = useSpeech(consents.includes("ai_processing_cross_border"), lang, false);
-  const { say, stop, speaking } = speech;
+  const { say, stop, speaking, progress } = speech;
   const readAloud = presentation.research.enabled && consents.includes("research");
   // After the approval, with research: the table and the read-aloud, the research screen waiting.
   const table = readAloud && state.screen === "research";
   const rec = usePcmRecorder();
   useEffect(() => configureSpeechRate(presentation.voice), [presentation.voice]);
+  useEffect(() => configureSizes(presentation.stage), [presentation.stage]);
   const reduced = usePrefersReducedMotion();
   const [weak] = useState(lowPower);
   const still = reduced || weak;
@@ -208,10 +216,32 @@ export default function StageStory({
   const next = story?.sentences.find((x) => !done.includes(x.n)) ?? null;
   const [heard, setHeard] = useState<{ n: number; events: WordTiming[] }>({ n: 0, events: [] });
   const nextN = next?.n ?? 0;
+  const nextText = next?.text;
   useEffect(() => {
     if (!recording || !nextN) return;
-    return words.subscribe({ sessionId, n: nextN }, (e) => setHeard((h) => (h.n === nextN ? { n: nextN, events: [...h.events, e] } : { n: nextN, events: [e] })));
-  }, [recording, nextN, words, sessionId]);
+    return words.subscribe({ sessionId, n: nextN, storySha256: sha ?? undefined, text: nextText }, (e) => setHeard((h) => (h.n === nextN ? { n: nextN, events: [...h.events, e] } : { n: nextN, events: [e] })));
+  }, [recording, nextN, nextText, words, sessionId, sha]);
+  // Read back to her: the word the voice has reached, by the clip's position (media time: the voice speed
+  // is followed as it plays). No position (the clip not playing yet, no audio): the sentence is marked whole.
+  const [said, setSaid] = useState<{ n: number; at: number } | null>(null);
+  const spoken = !table && typeof speaking === "number" ? (story?.sentences.find((x) => x.n === speaking) ?? null) : null;
+  const clipAt = useRef(progress);
+  useEffect(() => {
+    clipAt.current = progress;
+  });
+  useEffect(() => {
+    if (!spoken) return;
+    const timed = spread(wordsOf(spoken.text), 1000);
+    const id = window.setInterval(() => {
+      const p = clipAt.current();
+      const at = p === null ? -1 : wordAt(timed, p * 1000);
+      setSaid((was) => (was?.n === spoken.n && was.at === at ? was : { n: spoken.n, at }));
+    }, READ_TICK_MS);
+    return () => {
+      window.clearInterval(id);
+      setSaid(null);
+    };
+  }, [spoken]);
   // The sentence being read (or read aloud to her) is kept in view inside the sheet.
   const onN = table ? nextN : typeof speaking === "number" ? speaking : 0;
   useEffect(() => {
@@ -338,7 +368,7 @@ export default function StageStory({
                         <ol className="sg-story" data-testid="story">
                           {story.sentences.map((x, i) => {
                             const on = table ? next?.n === x.n : speaking === x.n;
-                            const lit = table && recording && heard.n === x.n ? wordsRead(heard.events, wordsOf(x.text).length) : 0;
+                            const lit = table ? (recording && heard.n === x.n ? wordsRead(heard.events, wordsOf(x.text).length) : 0) : said && said.n === x.n && on ? said.at + 1 : 0;
                             return (
                               <li key={`${story.story_sha256}-${x.n}`} data-on={on || undefined} data-read={(table && done.includes(x.n)) || undefined} style={{ "--i": i } as CSSProperties}>
                                 {lit > 0 ? (

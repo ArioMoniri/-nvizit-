@@ -15,9 +15,12 @@
 # for a server without one: install.sh --local-db), both static web exports, the
 # knowledge directory (signed packs, clip manifest, lexicons, ICD tables with their licence files, prompt
 # index, eval datasets), the clips, the lip-synced line videos (media/mascot/lines, with --videos), the
-# example bootstrap file, install.sh with its helper, BUNDLE.json /
-# BUNDLE.env (version, minimum glibc, schema head) and SHA256SUMS. Never: secrets, keys, hospital data,
-# model weights, the raw examination form. A forbidden-content scan fails the build otherwise.
+# example bootstrap file, install.sh with its helper, the operator guides (README-install.md, docs/),
+# BUNDLE.json / BUNDLE.env (version, minimum glibc, schema head) and SHA256SUMS. Never: secrets, keys,
+# hospital data, model weights, the raw examination form. A forbidden-content scan fails the build otherwise.
+# Only what the server runs: no tests, fixtures, sourcemaps, TypeScript sources, development packages,
+# cloud-only configuration or extra media; the contents check (bundle_tools.py contents) fails the build
+# when such a path comes back.
 #
 # Options:
 #   --version V             default: <date>-g<commit>
@@ -124,6 +127,7 @@ else
     --implementation cp --python-version "$python_series" --abi cp312 --abi abi3 --abi none \
     -r "$cache/requirements.lock" -d "$tree/wheels"
 fi
+rm -f "$tree/wheels/.gitignore" # written by uv build; nothing for the server
 python3 scripts/bundle/bundle_tools.py reqs --wheels "$tree/wheels" --out "$tree/wheels/requirements.txt"
 
 # ── Python runtime ──────────────────────────────────────────────────────────────────────────────────
@@ -134,9 +138,18 @@ if [[ "$runtime" == auto ]]; then
   source_dir=$(find "$cache/python" -maxdepth 1 -type d -name "cpython-$python_series.*-linux-x86_64-gnu" | sort -V | tail -n 1)
   [[ -n "$source_dir" ]] || { echo "build_bundle: the Python runtime was not found after the download" >&2; exit 1; }
   cp -a "$source_dir" "$tree/runtime"
-  # The test suite and the GUI toolkit are not needed on a server.
-  rm -rf "$tree/runtime/lib/python$python_series/test" "$tree/runtime/lib/python$python_series/idlelib" \
-    "$tree/runtime/lib/python$python_series/tkinter" "$tree/runtime/lib/python$python_series/turtledemo"
+  # What a server never runs: the test suite, the GUI toolkit (Tk, Tcl, IDLE, turtle), C headers and the
+  # static library (no compiling on the server), the shared libpython (the interpreter is linked
+  # statically), the runtime's own pip (each release's venv gets pip from ensurepip), 2to3, pydoc topics,
+  # terminfo and manual pages. bundle_tools.py contents refuses a bundle in which any of these is back.
+  rt="$tree/runtime"
+  stdlib="$rt/lib/python$python_series"
+  rm -rf "${stdlib:?}"/{test,idlelib,tkinter,turtledemo,lib2to3,pydoc_data,turtle.py} "${stdlib:?}"/config-"$python_series"-* \
+    "${stdlib:?}"/site-packages/pip "${stdlib:?}"/site-packages/pip-*.dist-info \
+    "${rt:?}"/include "${rt:?}"/share "${rt:?}"/lib/pkgconfig "${rt:?}"/lib/libpython3*.so* "${rt:?}"/lib/libtcl* \
+    "${rt:?}"/lib/tcl[0-9]* "${rt:?}"/lib/tk[0-9]* "${rt:?}"/lib/itcl[0-9]* "${rt:?}"/lib/thread[0-9]* \
+    "${rt:?}"/bin/2to3* "${rt:?}"/bin/idle3* "${rt:?}"/bin/pydoc3* "${rt:?}"/bin/pip* "${rt:?}"/bin/python3*-config
+  rm -f "${stdlib:?}"/lib-dynload/{_tkinter,_test,_xxtestfuzz,_ctypes_test,xxlimited,xxsubtype}*.so
   python_label="CPython $("$tree/runtime/bin/python3" -B -I -c 'import platform; print(platform.python_version())') (python-build-standalone)"
   # Compiled caches are rewritten on the server; they are left out so that the checksums stay true.
   find "$tree/runtime" -name __pycache__ -type d -prune -exec rm -rf {} +
@@ -146,7 +159,9 @@ This folder is a relocatable CPython build from the python-build-standalone proj
 CPython is distributed under the Python Software Foundation License: lib/python3.12/LICENSE.txt.
 The build links third-party libraries (among them OpenSSL under the Apache License 2.0, SQLite in the
 public domain, zlib, libffi, XZ and bzip2 under their own permissive licences); the project lists them
-with their licence texts for each release.
+with their licence texts for each release. Left out here because a server never runs them: the test
+suite, Tcl/Tk and the GUI modules, C headers and libraries for building extensions, pip, 2to3 and pydoc
+topics.
 EOF
 fi
 
@@ -221,6 +236,9 @@ chmod 0755 "$tree/install.sh"
 cp scripts/bundle/install_helper.py "$tree/installer/install_helper.py"
 cp config/onvizit.example.toml "$tree/config/onvizit.example.toml"
 cp docs/ops/install.md "$tree/README-install.md"
+# The operator guides besides the install guide (bundle_tools.py contents allows exactly these).
+mkdir -p "$tree/docs"
+cp docs/RUNBOOK-onprem.md docs/handoff/kiosk-access.md docs/ops/admin-sign-in.md "$tree/docs/"
 schema_head=$(uv run --no-sync python -c '
 from alembic.script import ScriptDirectory
 from onvizit_api.db import alembic_config
@@ -238,6 +256,8 @@ say "patient languages: every pack translation and booth text of en, ar and ru i
 python3 scripts/bundle/bundle_tools.py languages "$tree" >/dev/null
 say "forbidden-content scan"
 python3 scripts/bundle/bundle_tools.py scan "$tree"
+say "contents check (only what the server runs)"
+python3 scripts/bundle/bundle_tools.py contents "$tree"
 for part in knowledge web installer config; do
   python3 scripts/ci/check_no_raw_form.py --root "$tree/$part" >/dev/null
 done

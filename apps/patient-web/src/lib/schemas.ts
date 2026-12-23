@@ -564,6 +564,9 @@ export const Localise = z.object({
   multiple: z.boolean().default(true),
   map: z.boolean().default(false),
   ui: z.record(z.string(), z.string()).default({}),
+  /** Owner decision 135: the body map's finer hand and foot names, sent only once the owner signs them (the draft
+   *  words of the localisation overlay); until then the map shows the signed broader names. */
+  fine: z.array(z.object({ code: z.string(), label: z.string() })).default([]).catch([]),
   speaker: z.string().default("vela"),
   /** Owner decision 103: Viva's rendered clip of `text` (null: Vela says it live); `help_*` the same for `help`. */
   clip_url: z.string().nullable().default(null),
@@ -899,6 +902,15 @@ export const StoryView = z.object({
   can_decide: z.boolean(),
 });
 export type StoryView = z.infer<typeof StoryView>;
+
+/** `POST /sessions/{id}/research/story-align` (RB-64): the times of the words of one sentence for the highlight. */
+export const StoryAlign = z.object({
+  n: z.number(),
+  source: z.string(),
+  words_read: z.number(),
+  words: z.array(z.object({ word_index: z.number().int(), start_ms: z.number(), end_ms: z.number() })),
+});
+export type StoryAlign = z.infer<typeof StoryAlign>;
 
 /**
  * The line spoken now, as the api describes it (onprem-v1 section 7.3). `source: "followup"` is a question

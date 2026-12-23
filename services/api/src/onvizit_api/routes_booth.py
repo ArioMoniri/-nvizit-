@@ -13,8 +13,9 @@ from onvizit_api import consent, languages, patient_records, research, traces
 from onvizit_api.booth_service import BoothService, conflict, not_found
 from onvizit_api.canonical import iso, utcnow
 from onvizit_api.deps import (
-    COOKIE_NAME,
+    booth_cookie_secure,
     booth_guard,
+    booth_token,
     clear_booth_cookie,
     destroy_cookies,
     end_booth_cookie,
@@ -195,8 +196,8 @@ async def reset_booth(request: Request, response: Response) -> dict[str, Any]:
     every other cookie of its session, stop working at once, so a replayed request gets 401. Answers 200
     with or without a cookie; it never says whether one was live."""
     async with tx(request) as db:
-        await end_booth_cookie(db, request.cookies.get(COOKIE_NAME), "reset")
-    clear_booth_cookie(response, services(request).settings.cookie_secure)
+        await end_booth_cookie(db, booth_token(request), "reset")
+    clear_booth_cookie(response, booth_cookie_secure(request))
     response.headers["Cache-Control"] = "no-store"
     return {"ok": True}
 
@@ -216,7 +217,7 @@ async def start_session(body: StartSession, request: Request, response: Response
             body.mode,
         )
         token = await issue_cookie(db, sid)
-    set_booth_cookie(response, token, services(request).settings.cookie_secure, cookie_age(request))
+    set_booth_cookie(response, token, booth_cookie_secure(request), cookie_age(request))
     return {"session_id": str(sid), "resume_until": iso(resume_until), "state": state}
 
 
@@ -242,7 +243,7 @@ async def resume_session(session_id: uuid.UUID, request: Request, response: Resp
             target_id=str(session_id),
         )
         state = await svc.render_state(db, loaded)
-    set_booth_cookie(response, token, services(request).settings.cookie_secure, cookie_age(request))
+    set_booth_cookie(response, token, booth_cookie_secure(request), cookie_age(request))
     return state
 
 
@@ -277,7 +278,7 @@ async def withdraw_consent(
         if consent.HEALTH_DATA in body.scopes:
             await destroy_cookies(db, session_id, "consent_withdrawn")
     if consent.HEALTH_DATA in body.scopes:
-        clear_booth_cookie(response, services(request).settings.cookie_secure)
+        clear_booth_cookie(response, booth_cookie_secure(request))
     return state
 
 
@@ -656,5 +657,5 @@ async def get_done(session_id: uuid.UUID, request: Request, response: Response) 
     async with tx(request) as db:
         result = await booth(request).done(db, session_id)
         await destroy_cookies(db, session_id, "done")
-    clear_booth_cookie(response, services(request).settings.cookie_secure)
+    clear_booth_cookie(response, booth_cookie_secure(request))
     return result

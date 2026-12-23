@@ -76,6 +76,7 @@ run separately, because the database user handed over with the pod may not be al
 | --- | --- | --- | --- | --- |
 | Patient booth gateway | pod network address | 8443 | `access.booth_port` | kiosk browser |
 | Admin panel gateway | pod network address | 8444 | `access.admin_port` | staff browser |
+| Patient booth, plain HTTP (kiosk SSH tunnel) | loopback only | 8080 | `access.booth_loopback_port`, bootstrap file only (0: off) | kiosk browser at `http://localhost:8080` through `ssh -L` |
 | API | loopback | 8000 | bootstrap file only | gateways |
 | Inference | loopback | 8001 | bootstrap file only | API |
 
@@ -465,12 +466,16 @@ mid-sentence). `202 {"accepted": true}`; the take is stored after the answer.
 `GET /sessions/{id}/story` gives them as `sentences[].words`. With each kept take the api stores, in
 `research_word_timing`, the start and end of each word read (ms in the take): from `stt_words` matched to the
 sentence's words by their letters (`source: "stt"`; a word the STT missed is placed between its matched
-neighbours by its length), else the take's length shared out over the words by their length
-(`"proportional"`). For the booth's live highlight while a sentence is read,
+neighbours by its weight), else the take's length shared out over the words by their weight
+(`"proportional"`). A word's weight is its syllables (one per vowel, two per digit, at least one) and the pause
+after it (a comma one, the end of a sentence two). For the booth's reading guide while a sentence is read
+(RB-64b: `duration_ms` is the time the sentence takes at the patient's voice speed),
 `POST /api/v1/sessions/{id}/research/story-align` `{"story_sha256", "n", "duration_ms", "stt_words"?, "words_read"?}`
 answers `{"n", "source", "words_read", "words": [{"word_index", "start_ms", "end_ms"}]}` by the same rule and
 stores nothing; it needs `research.enabled` and the research line ticked on the consent screen
-(`403 consent_required` otherwise), `409 story_changed`, `422 chunk_unknown`.
+(`403 consent_required` otherwise), `409 story_changed`, `422 chunk_unknown`. While the story is read back to
+the patient, the booth lights the word the voice has reached by the clip's own position, the words shared out
+over the clip by the same weights (the speech service of section 7.1 answers with audio only, no word times).
 
 **Partial readings (RB-63).** A reading stopped mid-way keeps the takes sent so far. `research_reading` counts,
 per record: the story's sentences and words, the sentences and words read, the time taken, the pack code it
@@ -1319,6 +1324,9 @@ and the database connection are needed before the table can be read.
 | `localisation.modes` | boolean | true or false | `true` | Settings › Interview | live |
 | `ui.mode` | enum | one of `stage`, `chat` | `"stage"` | Settings › Mascot and sound | live |
 | `celebrations.level` | enum | one of `off`, `subtle`, `full` | `"subtle"` | Settings › Mascot and sound | live |
+| `stage.icon_animations` | boolean | true or false | `false` | Settings › Mascot and sound | live |
+| `stage.text_size_default` | enum | one of `normal`, `large`, `larger` | `"normal"` | Settings › Mascot and sound | live |
+| `stage.icon_size_default` | enum | one of `normal`, `large`, `larger` | `"normal"` | Settings › Mascot and sound | live |
 | `stt.model` | string | ≤ 128 chars, no spaces; sent as `model`; empty = not sent | `""` | Settings › Speech to text | live |
 | `stt.language` | string | language code (`tr`, `en-GB`); empty = the visit's language | `""` | Settings › Speech to text | live |
 | `stt.response_format` | string | ≤ 32 chars, no spaces; sent as `response_format`; empty = not sent | `""` | Settings › Speech to text | live |
@@ -1365,10 +1373,20 @@ question the colleague asks. While `colleague.name` is empty or the mode is `off
 `{colleague_name}` is left out. `mascot.clips_enabled` switches the pre-rendered clips, `pen_sound.enabled` and
 `pen_sound.volume` the writing sound (low by default). The booth reads these, with the `voice.*` keys, from
 `GET /api/v1/booth/presentation`: `{version, host: {intro_lines}, colleague: {mode, name, handover_line,
-return_line}, voice: {...}, mascot: {enabled, clips_enabled}, pen_sound: {enabled, volume}, ui: {mode}, celebrations: {level}, research: {enabled}, reports: {enabled}, booth: {idle_s, idle_warn_s,
+return_line}, voice: {...}, mascot: {enabled, clips_enabled}, pen_sound: {enabled, volume}, ui: {mode}, celebrations: {level}, stage: {icon_animations, text_size_default, icon_size_default}, research: {enabled}, reports: {enabled}, booth: {idle_s, idle_warn_s,
 done_reset_s}, readback: {lean_confirm}, options: {icons}}` (`research.enabled`: whether the booth offers research capture; `reports.enabled`: whether the stage view shows the "report a problem" control, section 16.1).
 `ui.mode` picks the booth view: `stage` (the call with the host, owner decision 71) or `chat` (the earlier
 conversation view). A booth that cannot read the endpoint, the cloud profile included, shows `chat`.
+`stage.icon_animations` (default `false`) lets an answer tile's object picture make one short movement when
+tapped: a 1.5 s bundled clip made from the picture itself (starts and ends on the still; WebM with alpha, an
+opaque MP4 for Safari), the answer following when it ends; never with reduced motion; a picture without a clip
+makes a ≤ 400 ms whole-picture movement instead. Only the clips the owner approved are bundled.
+`stage.text_size_default` and `stage.icon_size_default` (default `normal`) are the sizes the stage starts with
+until the patient changes the text size herself ("Yazı boyutu" −/+ in the summary sheet, RB-68; her pick lasts
+her session only and is wiped at reset): `large` and `larger` are one and two stops up. The answer pictures
+follow the text size, never below their own default: the one control moves both. Every answer card of a
+question has the same size and shape (picture above, name below, inside the card); a larger stop gives
+taller cards, and fewer per row on a landscape screen, never one per row on a portrait one.
 `celebrations.level` sets the small rewards of the stage view (the note that flies via her notepad to the
 journey capsule, the station stamp when a section is complete, the finish sequence; at `full` also a few soft
 light motes, never confetti for adults): `off`, `subtle` (default) or `full`. Whatever the
@@ -1576,6 +1594,9 @@ Defaults as one document (what `GET /admin/v1/settings` returns under `values` o
   "localisation.modes": true,
   "ui.mode": "stage",
   "celebrations.level": "subtle",
+  "stage.icon_animations": false,
+  "stage.text_size_default": "normal",
+  "stage.icon_size_default": "normal",
   "stt.model": "",
   "stt.language": "",
   "stt.response_format": "",

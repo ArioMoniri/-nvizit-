@@ -877,6 +877,26 @@
       ],
       "default": "subtle"
     },
+    "stage.icon_animations": {
+      "type": "boolean",
+      "default": false
+    },
+    "stage.text_size_default": {
+      "enum": [
+        "normal",
+        "large",
+        "larger"
+      ],
+      "default": "normal"
+    },
+    "stage.icon_size_default": {
+      "enum": [
+        "normal",
+        "large",
+        "larger"
+      ],
+      "default": "normal"
+    },
     "stt.model": {
       "type": "string",
       "maxLength": 128,

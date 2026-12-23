@@ -596,6 +596,8 @@ class BoothService:
                 return await result if asyncio.iscoroutine(result) else result
         except Exception as exc:  # noqa: BLE001 - the optional step's failure is the point
             self._step_failed(loaded, step, exc)
+            if db is not None:
+                consent.forget_scopes(db)  # a ledger row the step wrote is rolled back with it
             if len(loaded.events) != n:
                 del loaded.events[n:]
                 loaded.state = self.replay(loaded.events)

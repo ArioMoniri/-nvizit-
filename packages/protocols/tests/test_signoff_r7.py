@@ -229,6 +229,9 @@ def test_c1_only_the_signed_rows_carry_a_why(repo: PackRegistry) -> None:
         # family history carry the signed why-line.
         adult_why = {"siblings_sisters", "siblings_brothers", "children_health"}
         want |= {"family_history"} if d.code == "pediatri" else adult_why
+        # Pack revision 31 (decision 134): the split dehydration question's second half carries the child
+        # red flags' why-line (L1), the allergy question its own reason (M4); test_signoff_r31.
+        want |= {"child_dry_mouth"} if d.code == "pediatri" else {"allergies"}
         assert carried == want, d.code
 
 

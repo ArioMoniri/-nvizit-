@@ -664,7 +664,6 @@ body {
 .onp-signin__top { display: flex; align-items: center; justify-content: space-between; gap: var(--ops-sp-3); flex-wrap: wrap; }
 .onp-signin__brand { display: inline-flex; align-items: center; gap: 10px; margin: 0; font: 650 14px/1.2 var(--ops-font); color: var(--ops-n-900); }
 .onp-signin__product { font-weight: 500; color: var(--ops-n-700); }
-.onp-signin__mark { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: var(--ops-r-sm); background: var(--ops-brand); color: var(--ops-brand-on); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), var(--ops-elev-control); }
 .onp-signin__head { display: grid; gap: var(--ops-sp-2); margin-top: var(--ops-sp-2); }
 .onp-signin__progress { display: flex; align-items: center; gap: var(--ops-sp-3); min-height: 24px; }
 .onp-signin__progress .onp-step { margin-right: auto; }

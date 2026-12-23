@@ -481,7 +481,7 @@ async def enrol_device(body: DeviceBody, request: Request) -> Response:
         auth.throttle.failed(source, DEVICE_THROTTLE_NAME)
         raise SafeError("device_not_enrolled", "Bu cihaz kayıtlı değil.", status_code=401)
     response = Response(status_code=204)
-    set_device_cookie(response, svc.settings, body.token)
+    set_device_cookie(response, svc.settings, body.token, request)
     return response
 
 

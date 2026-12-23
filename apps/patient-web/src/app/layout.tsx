@@ -15,7 +15,7 @@ import "./stage.css";
 import "./scene.css";
 // RB-51..55: the booth polish layers, after the stage they refine (own files, so the stage layout merges cleanly).
 import "./arabic.css";
-import "./clay.css";
+import "./tiles.css";
 import "./notch.css";
 import "./voice.css";
 // Owner decision 156: the orb logo, its welcome, wipe and halo (own files, after the stage).

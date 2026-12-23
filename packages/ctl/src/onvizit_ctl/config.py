@@ -145,6 +145,9 @@ class Bootstrap:
     #: a container platform may map the inner port to another address and port. Empty: not set.
     public_booth_url: str = ""
     public_admin_url: str = ""
+    #: The booth's plain-HTTP listener on 127.0.0.1 (``access.booth_loopback_port``): the far end of the
+    #: kiosks' SSH tunnel to http://localhost (docs/handoff/kiosk-access.md). 0: off.
+    booth_loopback_port: int = 8080
     #: The address both panels listen on (``gateway.bind``): every interface (``0.0.0.0``, the default)
     #: or one IPv4 address of this machine (``install.sh --bind``).
     bind: str = ALL_INTERFACES
@@ -397,8 +400,12 @@ def load(path: Path | str) -> Bootstrap:
     admin_port = _port(access.get("admin_port", 8444), "access.admin_port")
     api = _listener(services, "api", "127.0.0.1:8000")
     inference = _listener(services, "inference", "127.0.0.1:8001")
+    loopback_value = access.get("booth_loopback_port", 8080)
+    booth_loopback_port = 0 if loopback_value == 0 else _port(loopback_value, "access.booth_loopback_port")
     listeners = [("access.booth_port", booth_port), ("access.admin_port", admin_port)]
     listeners += [("services.api", api.port), ("services.inference", inference.port)]
+    if booth_loopback_port:
+        listeners.append(("access.booth_loopback_port", booth_loopback_port))
 
     phase = _choice(deployment, "phase", "deployment.phase", "production", PHASES)
     commissioning = _table(doc, "commissioning")
@@ -478,6 +485,7 @@ def load(path: Path | str) -> Bootstrap:
         bind=bind_address(_text(_table(doc, "gateway"), "bind", "gateway.bind", ALL_INTERFACES)),
         booth_port=booth_port,
         admin_port=admin_port,
+        booth_loopback_port=booth_loopback_port,
         api=api,
         inference=inference,
         kek_file=kek_file,
