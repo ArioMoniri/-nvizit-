@@ -66,6 +66,46 @@ def test_a_line_is_vivas_only_with_her_own_clip(tmp_path):
     assert voice_identity.line(svc, other, "c" * 64, "tr") == (voice_identity.Line("vela", False), None)
 
 
+def test_a_cloud_render_of_her_line_with_other_settings_stays_hers_an_on_prem_one_never(tmp_path):
+    """Voice P0 (kit 3f): a key the shipped manifest has as Viva's, rendered again on the pod by the cloud
+    voice with other settings, is still Viva's (her clip, her lip sync), not Vela's live voice. Rendered on
+    the pod by the on-prem voice, it is never taken for hers."""
+    early = datetime(2026, 12, 1, tzinfo=UTC)
+    svc = _svc(
+        tmp_path,
+        {"a" * 64: VIVA, "c" * 64: VIVA},
+        {"a" * 64: ("cloud", "f9", early), "c" * 64: ("on_prem", "n1", early)},
+    )
+    pin = voice_identity.build_pin(svc)
+    assert voice_identity.line(svc, pin, "a" * 64, "tr") == (
+        voice_identity.Line("viva", True),
+        f"/api/v1/clips/{'a' * 64}.mp3",
+    )
+    assert voice_identity.line(svc, pin, "c" * 64, "tr")[0].speaker == "vela"
+    # A cloud render of a key the shipped manifest does not list: as before (not hers under the pin).
+    lone = _svc(tmp_path, {"a" * 64: VIVA}, {"e" * 64: ("cloud", "f9", early)})
+    assert voice_identity.line(lone, voice_identity.build_pin(lone), "e" * 64, "tr")[
+        0
+    ] == voice_identity.Line("vela", False)
+
+
+async def test_the_hearing_count_takes_the_kind_only(app_factory, staff_headers):
+    """Issue 396 (voice P0): the booth's hearing count is an api route on the pod: the kind only, 202."""
+    from onvizit_api import metrics
+
+    app = app_factory()
+    async with client_for(app) as client:
+        sid, _ = await to_questions(client, staff_headers, scopes=[HEALTH_DATA])
+        before = metrics.HEARING_PROMPTS.labels(kind="far")._value.get()
+        r = await client.post(f"/api/v1/sessions/{sid}/hearing", json={"kind": "far"})
+        assert r.status_code == 202 and r.json() == {"counted": True}
+        assert metrics.HEARING_PROMPTS.labels(kind="far")._value.get() == before + 1
+        r = await client.post(f"/api/v1/sessions/{sid}/hearing", json={"kind": "far", "text": "duyamadım"})
+        assert r.status_code == 422, "nothing but the kind is taken"
+        r = await client.post(f"/api/v1/sessions/{sid}/hearing", json={"kind": "loud"})
+        assert r.status_code == 422
+
+
 async def test_questions_say_who_asks_them_and_the_session_pins_its_voices(app_factory, staff_headers):
     app = app_factory()
     async with client_for(app) as client:

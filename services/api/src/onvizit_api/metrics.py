@@ -25,6 +25,8 @@ SESSIONS_STARTED = Counter("onvizit_api_sessions_started", "Booth sessions start
 ANSWERS = Counter("onvizit_api_answers", "Answers recorded", ["mode", "skipped"])
 RED_TRIGGERS = Counter("onvizit_api_red_triggers", "Sessions that moved to the RED screen", ["department"])
 FINISH_EARLY = Counter("onvizit_api_finish_early", "Finish-early requests")
+#: Issue 396 / voice P0 (kit 3f.1): a hearing prompt the booth said, by kind only (no audio, no words).
+HEARING_PROMPTS = Counter("onvizit_api_hearing_prompts", "Hearing prompts the booth said", ["kind"])
 RED_CORE = Counter(
     "onvizit_api_red_core", "RED core questions after a RED: started and how they ended early", ["outcome"]
 )
