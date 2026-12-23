@@ -45,7 +45,10 @@ CASES: list[tuple[tuple[str, str, dict[str, Any]], str, str, str]] = [
     # The patient answered "Başınız ağrıyor mu?" with "Evet" before (owner decision 105): Vela asks once
     # to confirm; "Evet" there changes the earlier answer (audited), "Hayır" keeps it.
     (HEAD, "ha_duration", "başım ağrımıyor", "confirm"),
-    (HEAD, "ha_pressing_band", "başım ağrımıyor ki", "skip"),
+    # Owner decision 203: the told "a pain now" is confirmed through that "Evet" (restated), so it is the
+    # patient's own yes too: a denial of it gets decision 105's one check of it, never a silent pass-over,
+    # and nothing is recorded from the words alone (``confirm_gate``).
+    (HEAD, "ha_pressing_band", "başım ağrımıyor ki", "confirm_gate:pain_present"),
     (HEAD0, "pain_frequency", "ağrım yok ki", "skip"),
     (BELLY, "pain_frequency", "karnım ağrımıyor ki", "skip"),
     (BELLY, "pain_qualities", "karnım ağrımıyor ki", "skip"),
@@ -108,6 +111,10 @@ async def test_the_booth_answers_the_patient_and_moves_on(
             assert body["intent"] == "premise_denied" and body["premise"]["skip"] is False
             assert body["premise"]["confirm"] is True
             await _confirm_check(app, client, sid, item)
+        elif kind == "confirm_gate":
+            assert body["intent"] == "premise_denied" and body["premise"]["skip"] is False
+            assert body["premise"]["confirm"] is True
+            await _confirm_gate_check(app, client, sid, item, reply, detail)
         elif kind == "confirm_red":
             assert body["intent"] == "premise_denied" and body["premise"]["skip"] is False
             assert body["premise"]["confirm"] is True
@@ -160,9 +167,18 @@ async def test_the_booth_answers_the_patient_and_moves_on(
 def test_the_table_covers_every_kind_of_reply() -> None:
     kinds = [does.partition(":")[0] for *_, does in CASES]
     assert len(CASES) == 31
-    assert {"skip", "kept", "confirm", "confirm_red", "why", "side", "off", "restated", "answer"} <= set(
-        kinds
-    )
+    assert {
+        "skip",
+        "kept",
+        "confirm",
+        "confirm_gate",
+        "confirm_red",
+        "why",
+        "side",
+        "off",
+        "restated",
+        "answer",
+    } <= set(kinds)
 
 
 HEADACHE_CHECK = "Daha önce başınızın ağrıdığını söylemiştiniz; şu an ağrı yok mu?"
@@ -174,6 +190,31 @@ async def _check_on_screen(client, sid: str, item: str) -> dict[str, Any]:
     assert q["item_id"].startswith("pc-") and q["kind"] == "yes_no" and q["text_tr"] == HEADACHE_CHECK
     assert state["utterance"]["speaker"] == "vela" and state["utterance"]["mascot"]["video_url"] is None
     return q
+
+
+async def _confirm_gate_check(app, client, sid: str, item: str, reply: str, gate: str) -> None:
+    """Owner decisions 105 and 203: the denied premise is a gate the patient confirmed through another
+    answer; Vela asks once, "Evet" (gone now) changes that gate to "no" by an audited correction, what it
+    alone opened is taken back, and the asked item is never recorded as a "no" (P9). Kit 3f: the headache's
+    own yes is not changed by it, so the headache question may be asked once more."""
+    state = (await correct(client, sid, item, reply)).json()
+    q = state["question"]
+    assert q["item_id"].startswith("pc-") and q["kind"] == "yes_no", q
+    assert state["utterance"]["speaker"] == "vela"
+    assert not await events(app, sid, "summary_edited")  # nothing from the words alone
+    r = await client.post(
+        f"/api/v1/sessions/{sid}/answers",
+        json={"item_id": q["item_id"], "value": "yes", "mode": "typed", "client_ts": "pc1"},
+    )
+    assert r.status_code == 200, r.text
+    after = r.json()
+    # One check only; the headache's own yes stays, so its question may be asked again (never a "no").
+    assert after["question"] is None or not after["question"]["item_id"].startswith("pc-")
+    [edited] = [p for _, p in await events(app, sid, "summary_edited") if p["item_id"] == gate]
+    assert edited["value"] == "no" and edited["via"] == "premise_check"
+    assert [p for _, p in await events(app, sid, "answers_retracted") if p["gate"] == gate]
+    recorded = [p for _, p in await events(app, sid, "answer_recorded") if p["item_id"] == item]
+    assert all(p.get("value") != "no" for p in recorded)
 
 
 async def _confirm_check(app, client, sid: str, item: str) -> None:

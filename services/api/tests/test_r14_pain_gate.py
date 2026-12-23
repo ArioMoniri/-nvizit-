@@ -22,7 +22,7 @@ import pytest
 
 from tests import test_confirm_redflag as redflag
 from tests.conftest import client_for
-from tests.sim_replay import Replay
+from tests.sim_replay import Replay, answer
 from tests.test_confirm_redflag import confirm, confirm_all, summary_items
 from tests.test_medicine_capture import events
 
@@ -196,8 +196,18 @@ async def test_m3_a_denial_after_a_follow_up_retracts_it(make_app, staff_headers
         assert r.item in ("pain_frequency", "pain_qualities"), r.log[-2:]
         done = await r.reply(REPLIES2["pain_frequency"])  # "agrim yok diyorum ya! kasinti"
         assert done["done"] == "premise", done["interpret"]
+        # Owner decision 203: the told pain was confirmed through the answered site ("ellerde"), so it is
+        # the patient's own "yes" now, and a denial of it gets decision 105's one check ("Daha önce …
+        # söylemiştiniz; şu an … yok mu?"): loose words alone take nothing back.
+        assert done["interpret"]["premise"]["confirm"] is True
+        assert r.item is not None and r.item.startswith("pc-"), r.item
+        assert not await retractions(app, r.sid)
+        # "Evet" (no pain now) takes the told pain back and, with it, every answer its gate alone opened.
+        r.state = await answer(
+            client, r.sid, {"item_id": r.item, "value": "yes", "mode": "typed", "client_ts": "pc1"}
+        )
         gone = await retractions(app, r.sid)
-        assert gone and gone[-1]["gate"] == "pain_present" and gone[-1]["reason"] == "premise_denied"
+        assert gone and gone[-1]["gate"] == "pain_present" and gone[-1]["reason"] == "premise_check"
         assert "pain_sites" in gone[-1]["item_ids"]
         rest = await play(r, replies)
         assert not set(rest) & set(PAIN_BLOCK), rest
@@ -218,7 +228,9 @@ async def test_m4_rejecting_the_gate_at_the_end_check_drops_its_follow_ups(
         r = await Replay.start(client, staff_headers, "dermatoloji", STORY2_PAIN)
         replies = {
             **REPLIES2,
-            "pain_sites": "ellerde",
+            # Owner decision 203: a site answered here would confirm the told pain through it (no "Şu
+            # anda ağrı" card left to reject); not knowing where keeps the told gate on the end check.
+            "pain_sites": "bilmiyorum",
             "pain_frequency": "kasinti gelip gidiyo",
             "pain_qualities": "diger",
         }

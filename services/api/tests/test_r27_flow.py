@@ -108,9 +108,21 @@ async def test_d1_p30_abdomen_since_the_pain_began_is_a_premise_never_a_confiden
         state = (await answer(client, sid, state["question"], "no", 90)).json()
         state = await _until(client, sid, state, {"abd_vomiting", "abd_no_stool_gas"})
         item = state["question"]["item_id"]
-        # The pain itself is denied (no yes/no item of its own here): an ordinary item, passed over.
-        await _passed_over(app, client, sid, item, "aslında ağrım yok ki", gone=False)
+        # The pain itself is denied. Owner decision 203: the told "a pain now" was confirmed through the
+        # "Evet" to the abdominal pain (restated), so it is the patient's own yes: the denial on this
+        # ordinary item is decision 105's one check of it (never a pass-over of that yes, never a "no").
+        body = await interpret(client, sid, item, "aslında ağrım yok ki")
+        assert body["intent"] == "premise_denied" and body["candidates"] == [], body
+        assert body["premise"]["skip"] is False and body["premise"]["confirm"] is True
+        state = (await correct(client, sid, item, "aslında ağrım yok ki", ts=f"{item}-p")).json()
+        check = state["question"]["item_id"]
+        assert check.startswith("pc-"), state["question"]
+        assert not [p for _, p in await events(app, sid, "summary_edited") if p["item_id"] == "pain_present"]
+        state = await _on(client, sid, check)  # "Evet": no pain now
+        assert state["question"] is None or not state["question"]["item_id"].startswith("pc-")
+        [edited] = [p for _, p in await events(app, sid, "summary_edited") if p["item_id"] == "pain_present"]
+        assert edited["value"] == "no" and edited["via"] == "premise_check"  # audited, the patient's own
         recorded = [
-            p for _, p in await events(app, sid, "answer_recorded") if p["item_id"] in {"abd_vomiting"}
+            p for _, p in await events(app, sid, "answer_recorded") if p["item_id"] in {"abd_vomiting", item}
         ]
         assert all(p.get("value") != "no" for p in recorded)
