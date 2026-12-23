@@ -31,3 +31,25 @@ def test_blood_in_the_spit_stays_a_yes_on_coughing_blood(dept: str) -> None:
     """MED-VERIFY: the on-topic past "vardı" keeps its yes."""
     outcome, found = lanes(term(dept, "coughing_blood"), "dün kan vardı tükürüğümde", LEX)
     assert [v for v, _ in found] == ["yes"], (dept, outcome, found)
+
+
+@pytest.mark.parametrize(
+    "text", ["dün düğün vardı", "dün bizim sokakta düğün vardı, sabaha kadar uyuyamadık"]
+)
+def test_the_wedding_story_is_no_yes_on_child_ingestion(text: str) -> None:
+    """T1 verification (kit 3f, revision 38): "düğün" was taken for "düğme pil" of child_ingestion."""
+    if "child_ingestion" in REG.pack("pediatri").items:
+        outcome, found = lanes(term("pediatri", "child_ingestion"), text, LEX)
+        assert "yes" not in [v for v, _ in found], (outcome, found)
+        assert [v for v, _ in lanes(term("pediatri", "child_ingestion"), "dün düğme pil yuttu", LEX)[1]] == [
+            "yes"
+        ]
+
+
+def test_no_red_flag_of_any_pack_reads_the_wedding_story_as_a_yes() -> None:
+    for d in sorted(REG.departments(), key=lambda d: d.code):
+        for item_id, item in REG.pack(d.code).items.items():
+            if item.red_flag and item.kind == "yes_no":
+                for text in ("dün düğün vardı", TEXT, "dün akşam misafirimiz vardı"):
+                    found = lanes(term(d.code, item_id), text, LEX)[1]
+                    assert "yes" not in [v for v, _ in found], (d.code, item_id, text, found)

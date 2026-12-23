@@ -8653,8 +8653,15 @@ def _lexicon_names(text: str, lexicon: Any) -> bool:
     return False
 
 
+#: Everyday events of a story ("düğün", "nişan", "misafir", "cenaze"): never a word of an item, even where a
+#: typo-tolerant match takes them for one ("düğün" for "düğme pil" of child_ingestion, T1 verification).
+_EVERYDAY_EVENTS = ("dugun", "nisan", "cenaze", "misafir", "toplanti", "bayram", "tatil", "ziyaret")
+
+
 def _about_item(w: str, item: ItemTerms) -> bool:
     """A word of the item, its cues, any symptom the reader knows or a distress word: not something else."""
+    if w.startswith(_EVERYDAY_EVENTS):
+        return False
     return _medical(w, item) or w.startswith(_DISTRESS_STEMS)
 
 
@@ -8744,6 +8751,8 @@ def _item_word(w: str, item: ItemTerms) -> bool:
     """A word of the item itself: its label or term, a stem of one of its cues (the decision table's, the
     reader's red-flag and yes cues, its deny cues) or a distress word. Never another symptom's word: to the
     urine question "gözyaşı gelmiyor" names nothing of the item."""
+    if w.startswith(_EVERYDAY_EVENTS):
+        return False
     if _own_item_word(w, item) or w.startswith(_DISTRESS_STEMS) or _vowel_dropped_label_word(w, item):
         return True
     if len(w) >= 4 and any(q == w or (len(q) >= 5 and q[:5] == w[:5]) for q in _question_content_words(item)):
@@ -8858,7 +8867,9 @@ def _foreign_presence(
         if not at or _in_answer_slot(words) or any(words[k] not in _PAST_VAR for k in at):
             kept.append(words)
             continue
-        if any(_names_something(w, item) or _negation_of_item(w, item) for w in words):
+        if any(
+            _names_something(w, item) or (_negation_of_item(w, item) and w not in _YES_WORDS) for w in words
+        ):
             kept.append(words)
             continue
 
