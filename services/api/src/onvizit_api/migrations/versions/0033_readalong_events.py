@@ -12,7 +12,7 @@ that allowed it is known. The rows go with their record: a withdrawal or the rec
 (``research.retention_days``) deletes them (ON DELETE CASCADE).
 
 Revision ID: 0033_readalong_events
-Revises: 0026_department_services
+Revises: 0032_step_spans
 Create Date: 2026-12-22
 
 ``down_revision`` names this branch's head; it is set to main's head when the PR is merged.
@@ -21,7 +21,7 @@ Create Date: 2026-12-22
 from alembic import op
 
 revision = "0033_readalong_events"
-down_revision = "0026_department_services"
+down_revision = "0032_step_spans"
 branch_labels = None
 depends_on = None
 

@@ -19,14 +19,14 @@ the highest head this branch holds (``0026_department_services``) and is re-chai
 when merged.
 
 Revision ID: 0029_line_report_detail
-Revises: 0026_department_services
+Revises: 0028_previsit_query
 Create Date: 2026-12-22
 """
 
 from alembic import op
 
 revision = "0029_line_report_detail"
-down_revision = "0026_department_services"
+down_revision = "0028_previsit_query"
 branch_labels = None
 depends_on = None
 

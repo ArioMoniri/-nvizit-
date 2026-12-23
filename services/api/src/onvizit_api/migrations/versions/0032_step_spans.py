@@ -7,14 +7,14 @@ its span links and a few closed attributes. Closed tokens and numbers only: no s
 text. Bounded by the api's retention job (14 days, 200 000 rows).
 
 Revision ID: 0032_step_spans
-Revises: 0026_department_services
+Revises: 0031_admin_search
 Create Date: 2026-12-22
 """
 
 from alembic import op
 
 revision = "0032_step_spans"
-down_revision = "0026_department_services"
+down_revision = "0031_admin_search"
 branch_labels = None
 depends_on = None
 

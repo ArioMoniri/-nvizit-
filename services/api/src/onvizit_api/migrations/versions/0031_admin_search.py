@@ -17,7 +17,7 @@ search queries; pre-visit rows are found only by id, appointment id, day, depart
 (never by T.C. number or name), so they get plain b-tree indexes on ``session_id`` and ``appointment_id``.
 
 Revision ID: 0031_admin_search
-Revises: 0026_department_services
+Revises: 0030_sql_explorer
 Create Date: 2026-12-22
 """
 
@@ -26,7 +26,7 @@ from alembic import op
 revision = "0031_admin_search"
 # The adapters stack (0027-0029) and the SQL explorer (0030) are on their own branches; the merge chains this
 # after the highest head.
-down_revision = "0026_department_services"
+down_revision = "0030_sql_explorer"
 branch_labels = None
 depends_on = None
 

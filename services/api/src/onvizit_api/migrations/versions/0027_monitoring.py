@@ -12,14 +12,14 @@ called, an error code and the shape (field names, value kinds) of the request an
 value: no identity number, name or text. Kept 7 days and at most ``endpoint_calls_max_rows`` rows.
 
 Revision ID: 0027_monitoring
-Revises: 0026_department_services
+Revises: 0029_line_report_detail
 Create Date: 2026-12-22
 """
 
 from alembic import op
 
 revision = "0027_monitoring"
-down_revision = "0026_department_services"
+down_revision = "0029_line_report_detail"
 branch_labels = None
 depends_on = None
 

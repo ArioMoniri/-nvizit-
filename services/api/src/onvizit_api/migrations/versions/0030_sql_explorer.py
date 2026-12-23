@@ -16,14 +16,14 @@ and the appointment id in the views. SECURITY DEFINER, so the key in ``explorer_
 role. ``explorer_saved_query``: an admin's saved queries (name and text), by account. No patient data.
 
 Revision ID: 0030_sql_explorer
-Revises: 0026_department_services
+Revises: 0027_monitoring
 Create Date: 2026-12-22
 """
 
 from alembic import op
 
 revision = "0030_sql_explorer"
-down_revision = "0026_department_services"
+down_revision = "0027_monitoring"
 branch_labels = None
 depends_on = None
 
