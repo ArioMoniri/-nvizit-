@@ -18,7 +18,9 @@
 #                   the tip of media/pack or, when the tip no longer holds it, the newest commit that does
 #   --no-media      no media pack at all: none downloaded, checked, packed or copied. For a kit whose install
 #                   needs none (a hotfix that pins the media pack the server already has): the kit's install.sh
-#                   then runs only `--upgrade`, without --media, and the server keeps its installed pack
+#                   then runs only `--upgrade`, without --media, and the server keeps its installed pack:
+#                   the upgrade checks every hash of it and switches only when it fits the new release's
+#                   clip manifest; otherwise nothing is switched and the kit needs its media pack (#430)
 #   --to DEST       then copy the files (with --bundle: the one kit file) to DEST:/var/tmp with scp
 #
 # Needs: gh (signed in, with access to the repository), unzip, sha256sum or shasum (macOS), scp for --to.
@@ -174,7 +176,9 @@ fetch() {
 raw() { gh api -H "Accept: application/vnd.github.raw" "repos/$repo/contents/$1?ref=$commit" 2>/dev/null; }
 if [[ $media -eq 0 ]]; then
   echo "move-kit: --no-media: no media pack in this kit; the server keeps its installed one" \
-    "(this install file pins clip manifest ${sha:0:12}; onvizitctl media status on the server shows its own)"
+    "(this install file pins clip manifest ${sha:0:12}; onvizitctl media status on the server shows its own)."
+  echo "move-kit: the upgrade keeps that pack only when it is for ${sha:0:12} (every hash checked);" \
+    "otherwise it switches nothing and asks for onvizit-media-${sha:0:12}.tar"
 elif [[ $offline -eq 0 ]]; then
   [[ -n "$pick" ]] || die "$run_file names no clip manifest (BUNDLE.env CLIP_MANIFEST_SHA256): which media pack is unknown (name it with --media ID)"
   want="onvizit-media-$pick.tar"
@@ -253,7 +257,9 @@ if [[ $bundle -eq 1 ]]; then
 #   sh install.sh                   first install: bundled PostgreSQL, voices and videos
 #   sh install.sh --upgrade         a newer kit over an installed pod (keeps the previous version)
 #                                   a kit without a media pack (move-kit.sh --no-media): only --upgrade,
-#                                   and the installed voices and videos are kept
+#                                   and the installed voices and videos are kept when they fit this
+#                                   version; when they do not, nothing is switched (the installer says
+#                                   which media pack it needs)
 # Any other option is passed to the installer (docs/ops/install.md), e.g. --prefix /data/onvizit.
 # After a container restart: <prefix>/bin/onvizitctl boot (default prefix /opt/onvizit)
 set -eu

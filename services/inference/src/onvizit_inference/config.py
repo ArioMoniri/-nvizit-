@@ -238,6 +238,9 @@ class Settings:
     # Clip store
     clip_store: str = "fs"  # fs | s3
     clip_fs_root: str = "/var/lib/onvizit/clips"
+    # Read-only folders of pre-rendered clips, flat <sha>.mp3 (on a pod: the media pack's clips), read
+    # after the clip store (fs only).
+    clip_static_dirs: tuple[str, ...] = ()
     clip_bucket: str = ""
     clip_prefix: str = "clips/"
     s3_endpoint_url: str = ""
@@ -444,6 +447,7 @@ def load_settings() -> Settings:
         voice_anonymise_timeout_s=_env_float("ONVIZIT_VOICE_ANONYMISE_TIMEOUT_S", 120.0),
         clip_store=_env("ONVIZIT_CLIP_STORE", "fs"),
         clip_fs_root=_env("ONVIZIT_CLIP_FS_ROOT", "/var/lib/onvizit/clips"),
+        clip_static_dirs=_env_list("ONVIZIT_CLIP_STATIC_DIRS"),
         clip_bucket=_env("ONVIZIT_CLIP_BUCKET"),
         clip_prefix=_env("ONVIZIT_CLIP_PREFIX", "clips/"),
         s3_endpoint_url=_env("ONVIZIT_S3_ENDPOINT_URL"),

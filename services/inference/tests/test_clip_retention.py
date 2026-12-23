@@ -111,3 +111,25 @@ def test_each_purge_leaves_its_last_run_for_the_pod_s_health(make_client, tmp_pa
     assert (doc["last_outcome"], doc["interval_s"], doc["last_counts"]) == ("ok", 900, {"deleted": 0})
     monkeypatch.setenv("ONVIZIT_JOB_STATE_DIR", str(jobs))
     assert load_settings().job_state_dir == str(jobs)
+
+
+async def test_static_folders_are_read_after_the_store_and_never_written_or_purged(tmp_path, monkeypatch):
+    """A pod's media pack keeps its clips flat (``<folder>/<sha>.mp3``) in a folder of its own: they are
+    served, a clip rendered here wins over them, and a purge or a delete never touches them."""
+    pack = tmp_path / "media" / "clips"
+    pack.mkdir(parents=True)
+    static, other = "d" * 64, "e" * 64
+    (pack / f"{static}.mp3").write_bytes(b"pack-audio")
+    monkeypatch.setenv("ONVIZIT_CLIP_STATIC_DIRS", str(pack))
+    store = FsClipStore(tmp_path / "store", "clips/", load_settings().clip_static_dirs)
+    assert await store.get(static) == b"pack-audio" and await store.exists(static)
+    assert await store.get(other) is None and not await store.exists(other)
+    assert not await store.is_session(static) and await store.fingerprint(static) is None
+    assert await store.list_clips() == []
+    await store.put(static, b"regenerated", "fp", session=True)
+    assert await store.get(static) == b"regenerated"
+    await store.delete(static)
+    assert await store.get(static) == b"pack-audio"
+    await purge_session_clips(store, 0, NOW + timedelta(days=400))
+    assert (pack / f"{static}.mp3").read_bytes() == b"pack-audio"
+    assert sorted(p.name for p in pack.iterdir()) == [f"{static}.mp3"]
