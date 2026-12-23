@@ -189,6 +189,8 @@ async def app_factory(db_url: str, tmp_path: Any, issuer: IssuerDouble, inferenc
     yield factory
     for app, net in created:
         await app.state.services.reply_extractions.close()
+        await app.state.services.streamed_turns.close()
+        await app.state.services.prefetch.close()
         await app.state.services.db_engine.dispose()
         await net.aclose()
 
@@ -210,8 +212,9 @@ async def pod_factory(db_url: str, raw_dsn: str, tmp_path: Any, issuer: IssuerDo
 class DrainingTransport(httpx.ASGITransport):
     """Before each test request, deliver MEDLOG records the inference double queued (the real
     inference service posts them to /internal/medlog right after each lane call), and let the replies'
-    model readings that run after their answer was stored (sim review r31 F1) be applied, as they are on
-    the pod while the patient reads the next question. ``drain_replies = False``: a test of that wait."""
+    model readings that run after their answer was stored (sim review r31 F1), and the story turns' read
+    while the booth went on (``ONVIZIT_NARRATIVE_EXTRACTION=streamed``), be applied, as they are on the pod
+    while the patient reads the next question. ``drain_replies = False``: a test of that wait."""
 
     def __init__(self, app: Any, inference: InferenceDouble | None) -> None:
         super().__init__(app=app)
@@ -222,6 +225,7 @@ class DrainingTransport(httpx.ASGITransport):
         replies = getattr(getattr(self.app, "state", None), "services", None)
         if self.drain_replies and replies is not None:
             await replies.reply_extractions.drain()
+            await replies.streamed_turns.drain()  # booth latency: a story turn's reading, likewise
         if self.inference is not None and self.inference.pending_medlog:
             await self.inference.drain(self._post_medlog)
         return await super().handle_async_request(request)

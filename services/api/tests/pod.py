@@ -298,7 +298,17 @@ class Pod:
         return sid, await self.drive(sid, state, answers)
 
     async def story(self, sid: str) -> httpx.Response:
-        return await self.client.get(f"/api/v1/sessions/{sid}/story")
+        """The read-back, as the booth gets it: while the note and the story are being made in the background
+        (``story_not_ready``) it asks again once they are in."""
+        r = await self.client.get(f"/api/v1/sessions/{sid}/story")
+        for _ in range(3):
+            if r.status_code != 409 or (r.json().get("error") or {}).get("code") != "story_not_ready":
+                break
+            if not self.services.previsit._writing:  # noqa: SLF001 - nothing being made: the answer stands
+                break
+            await self.services.previsit.drain()
+            r = await self.client.get(f"/api/v1/sessions/{sid}/story")
+        return r
 
     async def decide(self, sid: str, story_sha256: str, decision: str = "approved") -> httpx.Response:
         return await self.client.post(
@@ -327,6 +337,7 @@ class Pod:
             await conn.close()
 
     async def row(self, tc: str, appointment_id: str | None = None) -> asyncpg.Record:
+        await self.services.previsit.drain_writes()  # booth latency: the end texts, made in the background
         rows = await self.fetch(
             "SELECT * FROM previsit_record WHERE tc = $1 AND ($2::text IS NULL OR appointment_id = $2)",
             tc,
@@ -336,11 +347,24 @@ class Pod:
         return rows[0]
 
     async def revisions(self, tc: str) -> list[asyncpg.Record]:
+        await self.services.previsit.drain_writes()
         return await self.fetch(
             "SELECT r.* FROM previsit_revision r JOIN previsit_record p ON p.id = r.previsit_id"
             " WHERE p.tc = $1 ORDER BY r.revision",
             tc,
         )
+
+    async def set_setting(self, key: str, value: Any) -> None:
+        """A runtime setting as the admin panel stores it, read by the api at once (no 15 s cache)."""
+        await self.execute(
+            "INSERT INTO runtime_settings (key, value, version, updated_at, updated_by)"
+            " VALUES ($1, $2::jsonb, 1, now(), 'test')"
+            " ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, version = runtime_settings.version + 1",
+            key,
+            json.dumps(value),
+        )
+        if self.services.live is not None:
+            self.services.live._values = None  # noqa: SLF001 - the next read sees the new value
 
     async def enable_icd(self) -> None:
         await self.execute(
@@ -395,6 +419,8 @@ async def pods(db_url: str, raw_dsn: str, tmp_path: Any, issuer: Any) -> AsyncIt
     await drain_late()  # a cut story reading merged in the background (site round 6)
     for app, net, wire, client in opened:
         await app.state.services.reply_extractions.close()
+        await app.state.services.streamed_turns.close()
+        await app.state.services.prefetch.close()
         await app.state.services.previsit.drain()
         await client.aclose()
         await wire.aclose()

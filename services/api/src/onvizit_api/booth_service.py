@@ -187,6 +187,7 @@ from onvizit_api import (
     site_localise,
     staff_view,
     static_speech,
+    step_timing,
     traces,
     voice_identity,
 )
@@ -221,7 +222,9 @@ from onvizit_api.metrics import (
     DECISION_MODEL,
     FINISH_EARLY,
     INTAKE_RECORDINGS,
+    NARRATIVE_EXTRACTION,
     OPTIONAL_STEP_FAILED,
+    PREFETCH,
     RANK_PLAN,
     RANKER_FALLBACK,
     READBACK_DROPPED,
@@ -2231,6 +2234,9 @@ class BoothService:
         if get(loaded.state, "screen") != "question":
             # Sim review r31 F1: the questions are over; a reply's reading still running is in the end check.
             await self.settle_reply_extractions(db, loaded)
+        if get(loaded.state, "screen") not in ("question", "narrative"):
+            # Booth latency: so is a story turn's reading still running (``streamed``).
+            await self.settle_streamed_turns(db, loaded)
         if await self.sync_ai_wait(db, loaded):
             await self._after_narrative(db, loaded)
         # The model's late reading of the story and the told-answer dedupe only spare questions:
@@ -2268,6 +2274,14 @@ class BoothService:
             db, loaded.session_id, loaded.events, loaded.state, self.s.settings.resume_days
         )
         await self.report_activity(db)
+        # Booth latency: what was made ahead for another answer is cancelled; the likely answers of the
+        # screen the patient reads now are played ahead (prefetch.py), outside this request.
+        seq = loaded.events[-1].seq if loaded.events else 0
+        self.s.prefetch.settle(loaded.session_id, seq)
+        if self.s.inference.prefetch is not None and not loaded.closed:
+            self.s.prefetch.spawn(self.lookahead(loaded.session_id, seq))
+        else:
+            self.s.prefetch.prune(loaded.session_id, seq)
         return await self.render_state(db, loaded, projection.progress_fraction)
 
     def warm_ai(self) -> None:
@@ -2849,7 +2863,51 @@ class BoothService:
             # still warms: the rules read the turn at once and the model reads it once the GPU is
             # ready (reextract_story), instead of a lane call that cannot answer yet.
             model = not await self._warming_after_wait(db, loaded)
-            await self._extract_turn(db, loaded, text, ref, source, model=model)
+            # Owner decision 159: the turn waits for the model's reading (``model.story_reading`` = ``wait``,
+            # the default). With ``background`` the rules read the turn at once and, when they see no red flag
+            # in it, the model reads it while the booth goes on.
+            streamed = model and await self._streams_turn(db, loaded)
+            owed = STREAMED if streamed else AI_WARMING
+            red = await self._extract_turn(
+                db, loaded, text, ref, source, model=model and not streamed, owed=owed
+            )
+            if streamed and (red or await self._rules_red_flags(loaded, text)):
+                # Words the rules see a red flag in wait for the model's reading before the booth goes on,
+                # for ``ONVIZIT_NARRATIVE_WAIT_S`` at most (site run 2026-12-22: a long story's reading took
+                # 30 s and the booth's answer never came). The red flag the rules saw is asked first either
+                # way; a reading still running then lands as the turn's late read.
+                NARRATIVE_EXTRACTION.labels(mode="red_flag").inc()
+                job = await self.optional(
+                    db,
+                    loaded,
+                    "streamed_turn",
+                    None,
+                    self._start_streamed_turn,
+                    db,
+                    loaded,
+                    text,
+                    ref,
+                    source,
+                )
+                if job is not None:
+                    await self._wait_streamed(db, loaded, job)
+            elif streamed:
+                await self.optional(
+                    db,
+                    loaded,
+                    "streamed_turn",
+                    None,
+                    self._start_streamed_turn,
+                    db,
+                    loaded,
+                    text,
+                    ref,
+                    source,
+                )
+            elif model:
+                NARRATIVE_EXTRACTION.labels(mode="wait").inc()
+                if self._reading_failed(loaded, ref):
+                    await self._wait_cut(db, loaded, text, ref, source)
         if done and get(loaded.state, "screen") == "narrative":
             # While the AI wait is open the engine holds the narrative until the queued turns are in.
             await self.append(db, loaded, "narrative_finished", {"reason": "patient_done"})
@@ -3078,7 +3136,7 @@ class BoothService:
         read once: a read that finds nothing is logged too; a lane failure is retried later."""
         if loaded.closed or get(loaded.state, "screen") not in {"narrative", "question"}:
             return
-        if get(loaded.state, "final_check") or ai_waiting(loaded) or not owed_turns(loaded):
+        if get(loaded.state, "final_check") or ai_waiting(loaded) or not self._owed_now(loaded):
             return
         if time.monotonic() - _LATE_FAILED.get(loaded.session_id, float("-inf")) < _LATE_RETRY_S:
             return
@@ -3090,7 +3148,7 @@ class BoothService:
         await lock_chain(db, f"events:{loaded.session_id}")
         loaded.events = await eventstore.load(db, loaded.session_id)
         loaded.state = self.replay(loaded.events)
-        for ref, source in owed_turns(loaded):
+        for ref, source in self._owed_now(loaded):
             if (loaded.session_id, ref) in _LATE_PENDING:
                 continue  # its cut reading is still coming (site round 6): never a second call
             if loaded.closed or get(loaded.state, "screen") not in {"narrative", "question"}:
@@ -3122,12 +3180,9 @@ class BoothService:
         )
         AI_LATE_READS.labels(outcome="given_up").inc()
 
-    async def _late_turn(self, db: AsyncSession, loaded: Loaded, ref: str, source: Any) -> bool:
-        """Read one owed story turn with the model (see :meth:`reextract_story`); False when the
-        extraction lane failed and nothing was logged."""
-        dept = department_code(loaded.state) or ""
-        if not dept:
-            return False
+    def _late_specs(self, loaded: Loaded, dept: str) -> list[dict[str, Any]]:
+        """The items a late reading of a story turn may still fill: eligible, and not answered, skipped,
+        asked or already told."""
         state = loaded.state
         taken = (
             set(to_plain(get(state, "answers")) or {})
@@ -3140,17 +3195,30 @@ class BoothService:
                 for f in e.payload.get("facts") or []
             }
         )
-        specs = [
+        return [
             c
             for c in catalogue(self.s.registry, dept, eligible_ids(state))
             if not c.get("derived_from") and c["item_id"] not in taken
         ]
+
+    async def _late_turn(
+        self, db: AsyncSession, loaded: Loaded, ref: str, source: Any, res: LaneResult | None = None
+    ) -> bool:
+        """Read one owed story turn with the model (see :meth:`reextract_story`); False when the
+        extraction lane failed and nothing was logged. ``res``: a streamed turn's reading, made while the
+        booth went on (:meth:`_start_streamed_turn`); its facts are kept for the items still open now."""
+        dept = department_code(loaded.state) or ""
+        if not dept:
+            return False
+        specs = self._late_specs(loaded, dept)
         facts: list[dict[str, Any]] = []
         yellow: list[Any] = []
         run_id: str | None = None
         if specs:
             text = await self._turn_text(db, ref)
-            facts, yellow, run_id, skipped = await self._extract(db, loaded, text, specs, ref, (ref, source))
+            facts, yellow, run_id, skipped = await self._extract(
+                db, loaded, text, specs, ref, (ref, source), res=res
+            )
             if skipped is not None:
                 return skipped == "late_pending"  # cut: merged in the background, never tried again
             facts, yellow = self._late_kept(loaded, dept, text, specs, facts, yellow)
@@ -3295,6 +3363,370 @@ class BoothService:
             kept = len(stored.payload.get("facts") or [])
             logger.info("extraction_late_merged session_id=%s kept=%d", session_id, kept)
 
+    def _owed_now(self, loaded: Loaded) -> list[tuple[str, Any]]:
+        """The owed story turns a late read may take now: not those the model is reading already
+        (``streamed``: their reading is applied when it answers, :meth:`_apply_streamed`)."""
+        running = {j.ref for j in self.s.streamed_turns.pending(loaded.session_id)}
+        return [(ref, source) for ref, source in owed_turns(loaded) if ref not in running]
+
+    # ------------------------------------------------------------------ booth latency: streamed story turns
+
+    async def story_reading(self) -> str:
+        """Owner decision 159: ``wait`` (the default) or ``background``, the admin setting
+        ``model.story_reading`` (the pod's runtime settings). Without them, or when they cannot be read:
+        ``wait``."""
+        if self.s.live is None:
+            return "wait"
+        try:
+            value = (await self.s.live.get()).get(STORY_READING)
+        except Exception as exc:  # noqa: BLE001 - the settings unreadable: the safe default
+            logger.warning("story_reading_unread error=%s", type(exc).__name__)
+            return "wait"
+        return "background" if value == "background" else "wait"
+
+    async def _streams_turn(self, db: AsyncSession, loaded: Loaded) -> bool:
+        """Booth latency (``model.story_reading`` = ``background``): whether this story turn may be read by
+        the model while the booth goes on. Whether it is depends on the rules' reading of its words
+        (:meth:`_rules_red_flags`, the red flag that closes the story)."""
+        if ai_waiting(loaded) or not await self._reads_in_background(db, loaded):
+            return False
+        return await self.story_reading() == "background"
+
+    async def _reads_in_background(self, db: AsyncSession, loaded: Loaded) -> bool:
+        """Can the model read a story turn of this session while the booth goes on (the pod's flow, a
+        department, the model ready and allowed)?"""
+        if previsit_flow.flow_of(loaded) != previsit_flow.FLOW:
+            return False  # the pod's flow only: the cloud product's staff alert reads the story at once
+        if not department_code(loaded.state) or (await self.s.ai.current()).state != READY:
+            return False
+        return await self.ai_allowed(db, loaded.session_id, "extraction")
+
+    @staticmethod
+    def _reading_failed(loaded: Loaded, ref: str) -> bool:
+        """Was the story turn ``ref`` logged with the rules' reading only because the model's reading did not
+        come (the extraction lane's deadline passed, or the lane failed)?"""
+        return any(
+            e.type == "facts_extracted"
+            and e.payload.get("text_ref") == ref
+            and e.payload.get("skipped") == "lane_unavailable"
+            and e.payload.get("origin", "narrative") == "narrative"
+            for e in loaded.events
+        )
+
+    async def _wait_cut(self, db: AsyncSession, loaded: Loaded, text: str, ref: str, source: Any) -> None:
+        """Owner decision 159: the story turn waited for the model's reading, at most the extraction lane's
+        deadline (``model.timeout_ms.extraction`` + 3 s), and it did not come. The booth goes on with the
+        rules' reading (a red flag they read closes the story as ever), a ``narrative_wait_cut`` line says so
+        (codes only, never the patient's words) and, on the pod, the model reads the turn again in the
+        background: its facts land as the turn's late read (:meth:`_apply_streamed`), a red flag among them
+        closing a story still open or asked as the next question, and no later answer waits for it
+        (elsewhere the late read of :meth:`reextract_story` takes the turn)."""
+        NARRATIVE_EXTRACTION.labels(mode="wait_cut").inc()
+        background = await self.optional(
+            db, loaded, "late_reading", False, self._reads_in_background, db, loaded
+        )
+        logger.warning(
+            "narrative_wait_cut session_id=%s mode=wait late_read=%s",
+            loaded.session_id,
+            "background" if background else "next_request",
+        )
+        if background:
+            await self.optional(
+                db, loaded, "streamed_turn", None, self._start_streamed_turn, db, loaded, text, ref, source
+            )
+
+    async def _rules_red_flags(self, loaded: Loaded, text: str) -> bool:
+        """Do the story's red-flag rules see one in ``text`` (the department's alert cues, read by code)?
+        Such words, like those whose rules' reading closed the story on a red flag, wait for the model's
+        reading before the booth goes on, as before. Unsure (the check failed): they wait too."""
+        try:
+            return bool(await self.red_flag_items(loaded, text))
+        except Exception as exc:  # noqa: BLE001 - unsure: the turn waits for the model, as before
+            self._step_failed(loaded, "streamed_red_check", exc)
+            return True
+
+    async def _start_streamed_turn(
+        self, db: AsyncSession, loaded: Loaded, text: str, ref: str, source: Any
+    ) -> ReplyJob | None:
+        """Start the model's reading of a streamed story turn; it is applied when it answers
+        (:meth:`_apply_streamed`), or by the request that ends the questions (:meth:`settle_streamed_turns`).
+        Until then the turn is owed to the model, as a turn told while the GPU warmed (R6-M1)."""
+        dept = department_code(loaded.state) or ""
+        seq = next(
+            (
+                e.seq
+                for e in reversed(loaded.events)
+                if e.type == "facts_extracted" and e.payload.get("text_ref") == ref
+            ),
+            None,
+        )
+        specs = self._late_specs(loaded, dept) if dept else []
+        if seq is None or not specs:
+            return None
+        idents = await self.known_identifiers(db, loaded)
+        call = self.s.inference.extract(
+            loaded.session_id, anonymise(text, idents), dept, specs, idents, self.language_of(loaded)
+        )
+        task = asyncio.get_running_loop().create_task(call, context=step_timing.detached())
+        job = ReplyJob(loaded.session_id, seq, "", text, ref, str(source or "typed"), list(specs), task)
+        if not self.s.streamed_turns.start(job, self._apply_streamed):
+            return None
+        NARRATIVE_EXTRACTION.labels(mode="streamed").inc()
+        return job
+
+    async def _wait_streamed(self, db: AsyncSession, loaded: Loaded, job: ReplyJob) -> bool:
+        """Wait for a streamed turn's reading in this request, ``narrative_wait_s`` at most, and apply it
+        here when it came. False when it did not: it is applied when it answers, the booth goes on with
+        the rules' reading and a ``narrative_wait_cut`` line (closed codes only) says so."""
+        try:
+            await asyncio.wait_for(
+                asyncio.shield(asyncio.gather(job.model, return_exceptions=True)),
+                self.s.settings.narrative_wait_s,
+            )
+        except TimeoutError:
+            NARRATIVE_EXTRACTION.labels(mode="wait_cut").inc()
+            logger.warning(
+                "narrative_wait_cut session_id=%s wait_s=%s",
+                loaded.session_id,
+                self.s.settings.narrative_wait_s,
+            )
+            return False
+        if job.applied:
+            return False
+        job.applied = True
+        return bool(
+            await self.optional(
+                db, loaded, "streamed_late_facts", False, self._apply_streamed_job, db, loaded, job, "taken"
+            )
+        )
+
+    async def _apply_streamed(self, job: ReplyJob) -> None:
+        """The model read a streamed turn: its facts are added in a transaction of their own, under the
+        session's log lock, to the log as it is now; then, once the story has closed, the planner runs
+        (it waited for the model's reading) and the screen's likely answers are played ahead."""
+        async with self.s.sessionmaker() as db, db.begin():
+            await eventstore.lock(db, job.session_id)
+            if job.applied:
+                return
+            job.applied = True
+            loaded = await self.load(db, job.session_id)
+            applied = await self._apply_streamed_job(db, loaded, job, "applied")
+            closed = get(loaded.state, "screen") != "narrative"
+        if applied and closed:
+            await self._plan_after_streamed(job.session_id)
+        if applied and self.s.inference.prefetch is not None:
+            await self.lookahead(job.session_id)
+
+    async def settle_streamed_turns(self, db: AsyncSession, loaded: Loaded) -> None:
+        """The questions end: a story turn's reading still running is waited for and applied in this
+        request, so its facts are in the end check; ``narrative_wait_s`` at most, then the end check
+        begins with what is in (the asked questions and the rules' reading)."""
+        jobs = self.s.streamed_turns.pending(loaded.session_id)
+        if not jobs:
+            return
+        last = await eventstore.lock(db, loaded.session_id)
+        if loaded.events and last != loaded.events[-1].seq:
+            loaded.events[:] = await eventstore.load(db, loaded.session_id)
+            loaded.state = self.replay(loaded.events)
+        for job in jobs:
+            if not job.applied:
+                await self._wait_streamed(db, loaded, job)
+
+    async def _apply_streamed_job(self, db: AsyncSession, loaded: Loaded, job: ReplyJob, how: str) -> bool:
+        """A streamed turn's reading on the log as it is now (:meth:`_late_turn`, the R6-M1 late read):
+        only for the items still open now. False when nothing was applied (the reading failed, or the
+        session moved past where facts are taken; the turn then stays owed to the model)."""
+        task = job.model
+        if not task.done() or task.cancelled() or task.exception() is not None:
+            NARRATIVE_EXTRACTION.labels(mode="failed").inc()
+            return False
+        if (
+            loaded.closed
+            or get(loaded.state, "final_check")
+            or get(loaded.state, "screen") not in {"narrative", "question", "confirm"}
+            or job.ref not in {ref for ref, _ in owed_turns(loaded)}
+        ):
+            NARRATIVE_EXTRACTION.labels(mode="stale").inc()
+            return False
+        if not await self._late_turn(db, loaded, job.ref, job.mode, res=task.result()):
+            NARRATIVE_EXTRACTION.labels(mode="failed").inc()
+            return False
+        await project(db, loaded.session_id, loaded.events, loaded.state, self.s.settings.resume_days)
+        NARRATIVE_EXTRACTION.labels(mode=how).inc()
+        return True
+
+    async def _plan_after_streamed(self, session_id: uuid.UUID) -> None:
+        """The planner for a story that closed before the model's reading of a streamed turn was in: asked
+        outside the session's lock (the patient's answers never wait for it) and merged only when what it
+        was asked still holds (the same planned items and triage level)."""
+        async with self.s.sessionmaker() as db:
+            loaded = await self.load(db, session_id)
+            dept = department_code(loaded.state) or ""
+            if loaded.closed or not dept or get(loaded.state, "screen") != "question":
+                return
+            if not self._narrative_extracted(loaded) or not await self.ai_allowed(db, session_id, "planner"):
+                return
+            asked = self.plan_inputs(loaded, dept)
+        res = await self.s.inference.plan(session_id, dept, *asked)
+        async with self.s.sessionmaker() as db, db.begin():
+            await eventstore.lock(db, session_id)
+            loaded = await self.load(db, session_id)
+            if (
+                loaded.closed
+                or get(loaded.state, "final_check")
+                or get(loaded.state, "screen") != "question"
+                or self.plan_inputs(loaded, dept) != asked
+            ):
+                NARRATIVE_EXTRACTION.labels(mode="plan_stale").inc()
+                return
+            await self.optional(db, loaded, "planner", None, self._merge_plan, db, loaded, res)
+            await project(db, session_id, loaded.events, loaded.state, self.s.settings.resume_days)
+
+    # ------------------------------------------------------------------ booth latency: prefetch
+
+    async def lookahead(self, session_id: uuid.UUID, settled: int | None = None) -> None:
+        """Booth latency (prefetch.py): the screen's likely answers played through the engine on a copy of
+        the log, and the lane calls each future would make started ahead (background priority). Read only:
+        nothing is written. A future with a red flag or another triage level is never played ahead.
+        ``settled``: the event seq of the step just taken; the calls made for its other answers and not made
+        again here are cancelled at the end."""
+        try:
+            await self._lookahead(session_id)
+        finally:
+            if settled is not None:
+                self.s.prefetch.prune(session_id, settled)
+
+    async def _lookahead(self, session_id: uuid.UUID) -> None:
+        async with self.s.sessionmaker() as db:
+            async with db.begin():
+                # The session's log lock is free once the step that started this has committed (or rolled
+                # back): the futures start from the log the patient's screen shows.
+                await eventstore.lock(db, session_id)
+            loaded = await self.load(db, session_id)
+            if loaded.closed or not loaded.events or get(loaded.state, "red") is not None:
+                return
+            seq = loaded.events[-1].seq
+            level = triage_of(loaded.state)["level"]
+            for events in self._futures(loaded):
+                state = await asyncio.to_thread(self.replay, events)
+                future = Loaded(session_id, events, state)
+                if get(state, "red") is not None or triage_of(state)["level"] != level:
+                    continue
+                if get(state, "screen") == "confirm" and not get(state, "final_check"):
+                    # The likely answer to the end check is "all correct": its future too.
+                    events = events + self._decided_all(future)
+                    state = await asyncio.to_thread(self.replay, events)
+                    future = Loaded(session_id, events, state)
+                    if get(state, "red") is not None or triage_of(state)["level"] != level:
+                        continue
+                await self._prefetch_future(db, loaded, future, seq)
+            await self._warm_next_lines(db, loaded)
+
+    async def _warm_next_lines(self, db: AsyncSession, loaded: Loaded) -> None:
+        """The next two questions in the engine's order, while the patient answers this one: each is played
+        on a copy of the log as presented (nothing written) and its line is made ready as the booth would
+        speak it (``speak``): its pre-rendered clip, or the live line, which the speech service then has
+        cached when the kiosk asks for it. Only what this session may speak (``session_speech``)."""
+        if get(loaded.state, "screen") != "question":
+            return
+        shown = (to_plain(get(loaded.state, "question")) or {}).get("item_id")
+        eligible = set(eligible_ids(loaded.state))
+        order = [c for c in to_plain(get(loaded.state, "candidates")) or [] if c in eligible and c != shown]
+        language = self.language_of(loaded)
+        for item_id in order[:NEXT_LINES]:
+            events = self._ahead(loaded, [("question_presented", {"item_id": item_id, "chosen_by": "ahead"})])
+            state = await asyncio.to_thread(self.replay, events)
+            question = to_plain(get(state, "question")) or {}
+            text = question.get("text_tr")
+            if question.get("item_id") != item_id or not isinstance(text, str) or not text:
+                continue
+            rendered = self.render_question(question, language, department_code(state))
+            if rendered.get("clip_url"):
+                continue  # a pre-rendered clip: the kiosk fetches a file
+            try:
+                said, lang = await self.session_speech(db, loaded.session_id, text)
+                await self.speak(db, loaded.session_id, said, lang)
+                PREFETCH.labels(lane="tts", outcome="started").inc()
+            except Exception:  # noqa: BLE001 - not allowed or no voice: the kiosk asks when it needs it
+                PREFETCH.labels(lane="tts", outcome="failed").inc()
+
+    def _futures(self, loaded: Loaded) -> list[list[StoredEvent]]:
+        """The logs after the screen's likely answers: "that's all" to the story once it was read;
+        "no", "yes" (and "I don't know" where it is allowed) to a yes/no question, the first two options of
+        a single choice; "all correct" to the end check."""
+        state = loaded.state
+        screen = get(state, "screen")
+        if screen == "narrative":
+            if not self._narrative_extracted(loaded) or self.s.streamed_turns.pending(loaded.session_id):
+                return []
+            return [self._ahead(loaded, [("narrative_finished", {"reason": "patient_done"})])]
+        if screen == "confirm":
+            return [self._ahead(loaded, [])] if get(state, "pending_confirmations") else []
+        question = to_plain(get(state, "question")) or {}
+        if screen != "question" or not question.get("item_id"):
+            return []
+        if question.get("kind") == "yes_no":
+            values: list[Any] = ["no", "yes"] + (["unknown"] if question.get("allow_unknown") else [])
+        elif question.get("kind") == "single_choice":
+            values = [o.get("code") for o in question.get("options") or [] if isinstance(o, dict)][:2]
+        else:
+            return []
+        mode = get(state, "mode") or "typed"
+        return [
+            self._ahead(
+                loaded,
+                [
+                    (
+                        "answer_recorded",
+                        {
+                            "item_id": question["item_id"],
+                            "value": value,
+                            "skipped": False,
+                            "mode": mode,
+                            "client_ts": "prefetch",
+                        },
+                    )
+                ],
+            )
+            for value in values
+            if value is not None
+        ]
+
+    @staticmethod
+    def _ahead(loaded: Loaded, added: list[tuple[str, dict[str, Any]]]) -> list[StoredEvent]:
+        """``loaded``'s log with ``added`` after it, as events that are never stored."""
+        events = list(loaded.events)
+        last = events[-1]
+        for type_, payload in added:
+            events.append(
+                StoredEvent(
+                    last.session_id, events[-1].seq + 1, type_, payload, utcnow(), events[-1].hash, "ahead"
+                )
+            )
+        return events
+
+    def _decided_all(self, loaded: Loaded) -> list[StoredEvent]:
+        pending = to_plain(get(loaded.state, "pending_confirmations")) or []
+        added = [("fact_decided", {"fact_id": f["fact_id"], "decision": "confirm"}) for f in pending]
+        return self._ahead(loaded, added)[len(loaded.events) :]
+
+    async def _prefetch_future(self, db: AsyncSession, now: Loaded, future: Loaded, seq: int) -> None:
+        """Start the lane calls ``future`` makes: the planner when the story closes, the note and the story
+        when the questions are done."""
+        inference = self.s.inference
+        dept = department_code(future.state) or ""
+        if (
+            get(now.state, "screen") == "narrative"
+            and get(future.state, "screen") != "narrative"
+            and dept
+            and await self.ai_allowed(db, now.session_id, "planner")
+        ):
+            with inference.speculating(now.session_id, seq):
+                await inference.plan(now.session_id, dept, *self.plan_inputs(future, dept))
+        flow2 = self.s.previsit if previsit_flow.flow_of(future) == previsit_flow.FLOW else None
+        if flow2 is not None and flow2.finished(future):
+            await flow2.prefetch_texts(self, db, future, seq)
+
     async def skip_ai_wait(self, db: AsyncSession, session_id: uuid.UUID, staff_sub: str) -> dict[str, Any]:
         """Staff override: stop waiting for the AI and go on with the deterministic fallback (audited)."""
         loaded = await self.load_open(db, session_id)
@@ -3354,7 +3786,14 @@ class BoothService:
         return ref
 
     async def _extract_turn(
-        self, db: AsyncSession, loaded: Loaded, text: str, ref: str, source: Any, model: bool = True
+        self,
+        db: AsyncSession,
+        loaded: Loaded,
+        text: str,
+        ref: str,
+        source: Any,
+        model: bool = True,
+        owed: str = "ai_warming",
     ) -> bool:
         """Extraction lane plus the deterministic fills over one turn → its ``facts_extracted``.
         ``model=False`` (the GPU is warming): the fills only, ``skipped: "ai_warming"``; the model
@@ -3388,6 +3827,7 @@ class BoothService:
             ref,
             source,
             model,
+            owed,
         )
         if facts is None:
             # The rules-only reading: the told red flags and gating cues in the patient's words (no
@@ -3400,11 +3840,11 @@ class BoothService:
                 "run_id": None,
                 "facts": facts,
                 "yellow_review": [],
-                "skipped": "lane_unavailable" if model else AI_WARMING,
+                "skipped": "lane_unavailable" if model else owed,
                 "text_ref": ref,
                 "source": source,
             }
-            if not model and not ai_waiting(loaded):
+            if not model and owed == AI_WARMING and not ai_waiting(loaded):
                 payload["queued"] = True  # sim review r23: the time caps pause (see ``_read_turn``)
             if not await self.optional(
                 db, loaded, "rules_reading", False, self._append_true, db, loaded, "facts_extracted", payload
@@ -3473,10 +3913,13 @@ class BoothService:
         ref: str,
         source: Any,
         model: bool,
+        owed: str = "ai_warming",
     ) -> list[dict[str, Any]]:
         """The model's reading and the deterministic fills over one story turn, logged as its
         ``facts_extracted`` (P15); returns the turn's facts. Each enrichment step is optional (sim
-        review r11, C2): one that raises adds nothing and the others still read the turn."""
+        review r11, C2): one that raises adds nothing and the others still read the turn. Without the
+        model the turn is owed to it, ``skipped`` ``owed`` (``ai_warming``, or ``streamed``: the model reads
+        it while the booth goes on)."""
 
         async def opt(step: str, default: Any, fn: Any, *args: Any) -> Any:
             return await self.optional(db, loaded, step, default, fn, *args)
@@ -3492,7 +3935,7 @@ class BoothService:
             # late read, has them): ``repeated_words`` is not owed to the late read.
             facts, yellow, run_id, skipped = [], [], None, "repeated_words"
         else:
-            facts, yellow, run_id, skipped = [], [], None, AI_WARMING
+            facts, yellow, run_id, skipped = [], [], None, owed
         facts = [
             f
             for f in facts
@@ -4069,74 +4512,80 @@ class BoothService:
         ref: str,
         late: tuple[str, Any] | None = None,
         origin: str = "narrative",
+        res: LaneResult | None = None,
     ) -> tuple[list[dict[str, Any]], list[Any], str | None, str | None]:
         """Run the extraction lane over ``text`` → (facts, yellow candidates, run id, skipped reason).
         ``late`` (a story turn: its text ref and source): a reading cut at the request's budget goes on in
         the background and is merged as the turn's late read (skipped ``late_pending``); any other reading
-        cut there goes on too, its answer unused, so the model server never sees a cancelled call."""
+        cut there goes on too, its answer unused, so the model server never sees a cancelled call.
+        ``res``: the lane's answer already in hand (a streamed story turn's reading): checked the same way
+        against ``specs``, without calling the lane again."""
         session_id = loaded.session_id
         if not await self.ai_allowed(db, session_id, "extraction"):
             return [], [], None, "no_ai_consent"
         if not specs:
             return [], [], None, "empty_catalogue"
-        dept = department_code(loaded.state) or ""
-        idents = await self.known_identifiers(db, loaded)
-        deadline = self._model_budget(loaded)
-        if deadline is not None and deadline <= 0:
-            logger.warning("extraction_deadline session_id=%s deadline_s=0", session_id)
-            OPTIONAL_STEP_FAILED.labels(step="extraction_deadline").inc()
-            _LATE_FAILED[session_id] = time.monotonic()
-            return [], [], None, "lane_unavailable"
-        if session_id in _EXTRACT_BUSY:
-            # Site P0 2026-12-22: this visit already waits for the model (a parallel request): the rules
-            # read these words; never a second call of the same visit on the model server.
-            logger.warning("extraction_busy session_id=%s", session_id)
-            OPTIONAL_STEP_FAILED.labels(step="extraction_busy").inc()
-            return [], [], None, "lane_unavailable"
-        limit = int(getattr(self.s.settings, "extract_max_concurrent", 0) or 0)
-        language = self.language_of(loaded)
-
-        async def guarded() -> Any:
-            try:
-                slots = _extract_slots(limit)
-                if slots is None:
-                    return await self.s.inference.extract(
-                        session_id, anonymise(text, idents), dept, specs, idents, language, origin
-                    )
-                async with slots:
-                    return await self.s.inference.extract(
-                        session_id, anonymise(text, idents), dept, specs, idents, language, origin
-                    )
-            finally:
-                _EXTRACT_BUSY.discard(session_id)
-
-        _EXTRACT_BUSY.add(session_id)
-        # The call (its wait for a slot included) is cancelled at the deadline and never waited for (its
-        # transport may take a while to give up): the request answers in time whatever the model server
-        # does.
-        task = asyncio.ensure_future(guarded())
-        done, _ = await asyncio.wait({task}, timeout=deadline)
-        if not done:
-            # Site P0 2026-12-22: the reading ran past the booth's 30 s (a long complaint, or the model
-            # server queueing two kiosks' calls) and the booth got no answer at all (``no_body``). The
-            # request goes on with the rules' reading (the complaint kept in the patient's own words) and
-            # never asks the model again (the late read waits its pause). Site round 6: the call is not
-            # cancelled; it finishes in the background and a story turn's facts are merged then.
-            logger.info("extraction_deadline session_id=%s deadline_s=%.1f", session_id, deadline or 0.0)
-            OPTIONAL_STEP_FAILED.labels(step="extraction_deadline").inc()
-            _LATE_FAILED[session_id] = time.monotonic()
-            if late is None:
-                task.add_done_callback(_quiet)
+        if res is None:
+            dept = department_code(loaded.state) or ""
+            idents = await self.known_identifiers(db, loaded)
+            deadline = self._model_budget(loaded)
+            if deadline is not None and deadline <= 0:
+                logger.warning("extraction_deadline session_id=%s deadline_s=0", session_id)
+                OPTIONAL_STEP_FAILED.labels(step="extraction_deadline").inc()
+                _LATE_FAILED[session_id] = time.monotonic()
                 return [], [], None, "lane_unavailable"
-            key = (session_id, late[0])
-            _LATE_PENDING.add(key)
-            merge = asyncio.ensure_future(self._merge_late(task, session_id, late[0], late[1], text, specs))
-            _LATE_TASKS.add(merge)
-            merge.add_done_callback(_LATE_TASKS.discard)
-            merge.add_done_callback(lambda _t: _LATE_PENDING.discard(key))
-            merge.add_done_callback(_quiet)
-            return [], [], None, "late_pending"
-        res = task.result()
+            if session_id in _EXTRACT_BUSY:
+                # Site P0 2026-12-22: this visit already waits for the model (a parallel request): the rules
+                # read these words; never a second call of the same visit on the model server.
+                logger.warning("extraction_busy session_id=%s", session_id)
+                OPTIONAL_STEP_FAILED.labels(step="extraction_busy").inc()
+                return [], [], None, "lane_unavailable"
+            limit = int(getattr(self.s.settings, "extract_max_concurrent", 0) or 0)
+            language = self.language_of(loaded)
+
+            async def guarded() -> Any:
+                try:
+                    slots = _extract_slots(limit)
+                    if slots is None:
+                        return await self.s.inference.extract(
+                            session_id, anonymise(text, idents), dept, specs, idents, language, origin
+                        )
+                    async with slots:
+                        return await self.s.inference.extract(
+                            session_id, anonymise(text, idents), dept, specs, idents, language, origin
+                        )
+                finally:
+                    _EXTRACT_BUSY.discard(session_id)
+
+            _EXTRACT_BUSY.add(session_id)
+            # The call (its wait for a slot included) is cancelled at the deadline and never waited for (its
+            # transport may take a while to give up): the request answers in time whatever the model server
+            # does.
+            task = asyncio.ensure_future(guarded())
+            done, _ = await asyncio.wait({task}, timeout=deadline)
+            if not done:
+                # Site P0 2026-12-22: the reading ran past the booth's 30 s (a long complaint, or the model
+                # server queueing two kiosks' calls) and the booth got no answer at all (``no_body``). The
+                # request goes on with the rules' reading (the complaint kept in the patient's own words) and
+                # never asks the model again (the late read waits its pause). Site round 6: the call is not
+                # cancelled; it finishes in the background and a story turn's facts are merged then.
+                logger.info("extraction_deadline session_id=%s deadline_s=%.1f", session_id, deadline or 0.0)
+                OPTIONAL_STEP_FAILED.labels(step="extraction_deadline").inc()
+                _LATE_FAILED[session_id] = time.monotonic()
+                if late is None:
+                    task.add_done_callback(_quiet)
+                    return [], [], None, "lane_unavailable"
+                key = (session_id, late[0])
+                _LATE_PENDING.add(key)
+                merge = asyncio.ensure_future(
+                    self._merge_late(task, session_id, late[0], late[1], text, specs)
+                )
+                _LATE_TASKS.add(merge)
+                merge.add_done_callback(_LATE_TASKS.discard)
+                merge.add_done_callback(lambda _t: _LATE_PENDING.discard(key))
+                merge.add_done_callback(_quiet)
+                return [], [], None, "late_pending"
+            res = task.result()
         run_id = str(res.run_id)
         if not res.ok:
             _LATE_FAILED[session_id] = time.monotonic()  # no second call in this request (Site P0)
@@ -4876,9 +5325,11 @@ class BoothService:
                 yellow.append({"item_id": y["item_id"]})
         return facts, yellow, valid
 
-    async def _plan(self, db: AsyncSession, loaded: Loaded, dept: str) -> None:
-        if not await self.ai_allowed(db, loaded.session_id, "planner"):
-            return
+    def plan_inputs(
+        self, loaded: Loaded, dept: str
+    ) -> tuple[list[dict[str, Any]], list[str], dict[str, Any]]:
+        """What the planner is asked (``/internal/plan``): the department's other items, the planned ones
+        and the triage level; signed labels and codes only, never the patient's words."""
         planned = [str(i) for i in get(loaded.state, "active_items") or eligible_ids(loaded.state)]
         specs = [
             c
@@ -4886,6 +5337,12 @@ class BoothService:
             if c["item_id"] not in planned and not c.get("derived_from")
         ]
         context = {"department": dept, "triage_level": triage_of(loaded.state)["level"]}
+        return specs, planned, context
+
+    async def _plan(self, db: AsyncSession, loaded: Loaded, dept: str) -> None:
+        if not await self.ai_allowed(db, loaded.session_id, "planner"):
+            return
+        specs, planned, context = self.plan_inputs(loaded, dept)
         budget = self._model_budget(loaded)
         task = asyncio.ensure_future(self.s.inference.plan(loaded.session_id, dept, specs, planned, context))
         done, _ = await asyncio.wait({task}, timeout=None if budget is None else max(0.0, budget))
@@ -4898,6 +5355,10 @@ class BoothService:
             OPTIONAL_STEP_FAILED.labels(step="planner_deadline").inc()
             return
         res = task.result()
+        await self._merge_plan(db, loaded, res)
+
+    async def _merge_plan(self, db: AsyncSession, loaded: Loaded, res: LaneResult) -> None:
+        """The planner's answer on the log: the items it adds that the engine accepts (only additions)."""
         add = [a for a in (res.body or {}).get("add_items") or [] if isinstance(a, str)]
         if not res.ok:
             await self.medlog_lane(db, loaded, res, False, None)
@@ -8480,8 +8941,14 @@ def waited_s(loaded: Loaded) -> float:
 
 #: ``skipped`` of a story turn read by the deterministic fills only, while the GPU warmed (R6-M1).
 AI_WARMING = "ai_warming"
+#: Booth latency: a story turn the rules read at once while the model reads it as the booth goes on.
+STREAMED = "streamed"
+#: Owner decision 159: the admin setting that says how a story turn is read (``wait``, the default).
+STORY_READING = "model.story_reading"
+#: Booth latency: the lines of this many next questions are made ready while the patient answers.
+NEXT_LINES = 2
 #: Story turns the model still owes a reading: told while the GPU warmed, or with the lane down.
-_OWED = frozenset({AI_WARMING, "lane_unavailable"})
+_OWED = frozenset({AI_WARMING, STREAMED, "lane_unavailable"})
 
 
 def owed_turns(loaded: Loaded) -> list[tuple[str, Any]]:

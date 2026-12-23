@@ -485,6 +485,29 @@ fails as a whole is logged rules-only (`facts_extracted` with the told cues only
 see it in the handoff at once. A failing pick falls back to the engine's static order, so `done` always
 reaches the first question.
 
+How a story turn is read (owner decision 159; the pod's admin setting `model.story_reading`, default `wait`):
+every story turn waits for the model's reading before the booth goes on, so a red flag only the model reads in
+the story is asked before any other question. The wait is bounded by the extraction lane's deadline
+(`model.timeout_ms.extraction` + 3 s, 28 s by default): past it the turn is logged with the rules' reading
+(`skipped: "lane_unavailable"`, owed to the model; a red flag the rules read closes the story as ever), the api
+logs `narrative_wait_cut session_id=… mode=wait late_read=background` (codes only) and, on the pod, the model
+reads the turn again in the background, so no later answer waits for it; its facts are the turn's late read
+(`origin: "late"`, the R6-M1 path). A red flag that late reading tells as "yes" closes a story still open, or is
+the next question once the one on screen is answered (the engine pins it, even where its module is not open
+yet; ordering only, P2); confirmed, it is RED as any answer (on the pod the row's red value latches). The
+booth never goes without an answer. With `model.story_reading` = `background` (never the default) a turn the
+story's red-flag rules see nothing in is logged with the rules' reading at once (`skipped: "streamed"`, owed to
+the model) and the model reads it while the booth goes on; its facts are the turn's late read when the model
+answers, or in the request that ends the questions. A turn the rules see a red flag in waits for the model,
+`ONVIZIT_NARRATIVE_WAIT_S` (8 s) at most, as does the request that ends the questions; past that the booth
+goes on with the rules' reading (`narrative_wait_cut`) and the model's reading lands as the late read while
+facts are still taken.
+With `ONVIZIT_PREVISIT_TEXTS=background` (the default) the request that ends the questions and the end check
+does not wait for the note and the story: they are made in the background and the row is written when they are
+in; `GET /sessions/{id}/story` answers `409 story_not_ready` until then (the booth's preparing view). `wait` is the earlier behaviour. Every booth route answers with a `Server-Timing`
+header (durations by cause only: `lane-<lane>`, `prefetch-<lane>`, `tts`, `db`, `total`), read by
+`onvizitctl latency-sim`; `ONVIZIT_SERVER_TIMING=false` leaves it out.
+
 `ExtractedFact`:
 ```json
 { "fact_id": "uuid", "item_id": "string", "label_tr": "Göğüs ağrısı", "value_tr": "Var, 2 gündür",

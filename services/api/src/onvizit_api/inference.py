@@ -3,20 +3,30 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
+import contextvars
 import logging
 import time
 import uuid
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable, Iterator, Mapping
 from dataclasses import dataclass
 from typing import Any
 
 import httpx
 
+from onvizit_api import step_timing
 from onvizit_api.canonical import hash_obj
 from onvizit_api.ids import uuid7
-from onvizit_api.metrics import INFERENCE_CALLS, INFERENCE_LATENCY
+from onvizit_api.metrics import INFERENCE_CALLS, INFERENCE_LATENCY, PREFETCH
+from onvizit_api.prefetch import LanePrefetch, key_of
 
 ACTOR_ROLE = "api"
+#: A lane call made ahead of the patient's answer asks the speech service for its background class.
+PRIORITY_HEADER = "X-Onvizit-Priority"
+#: Inside :meth:`InferenceClient.speculating`: ``(session id, event seq)`` of the future being played.
+_SPECULATING: contextvars.ContextVar[tuple[uuid.UUID, int] | None] = contextvars.ContextVar(
+    "onvizit_speculating", default=None
+)
 log = logging.getLogger("onvizit.api.inference")
 VOICE_TIMEOUT_S = 120.0
 
@@ -86,6 +96,8 @@ class InferenceClient:
         #: Which lanes the speech service has switched on (``lane_enabled``); None: not known yet.
         self._lanes: dict[str, bool] | None = None
         self._lanes_at = float("-inf")
+        #: Booth latency: the lane calls made ahead of the patient's answer (``prefetch.py``); None: off.
+        self.prefetch: LanePrefetch | None = None
 
     async def lane_enabled(self, lane: str) -> bool:
         """Whether the speech service has ``lane`` switched on (``GET /internal/models``, read at most every
@@ -133,6 +145,16 @@ class InferenceClient:
     def _headers(self) -> dict[str, str]:
         return {"Authorization": f"Bearer {self._token}", "X-Onvizit-Actor-Role": ACTOR_ROLE}
 
+    @contextlib.contextmanager
+    def speculating(self, session_id: uuid.UUID, seq: int) -> Iterator[None]:
+        """Inside: a lane call is not made but started ahead (:class:`LanePrefetch`) for a future of the
+        session at event ``seq``; the caller gets a failed result (outcome ``prefetched``) and goes on."""
+        token = _SPECULATING.set((session_id, seq))
+        try:
+            yield
+        finally:
+            _SPECULATING.reset(token)
+
     async def call(
         self,
         lane: str,
@@ -142,7 +164,55 @@ class InferenceClient:
         input_ref_obj: Any,
         metric_lane: str | None = None,
     ) -> LaneResult:
-        """``lane`` is the MEDLOG lane; ``metric_lane`` (default ``lane``) labels the metrics."""
+        """``lane`` is the MEDLOG lane; ``metric_lane`` (default ``lane``) labels the metrics. A call whose
+        path and body are exactly those of a prefetched one takes that run's answer (``prefetch.py``)."""
+        name = metric_lane or lane
+        prefetch = self.prefetch
+        if prefetch is None:
+            return await self._call(lane, path, body, deadline_ms, input_ref_obj, metric_lane)
+        key = key_of(path, body)
+        speculating = _SPECULATING.get()
+        if speculating is not None:
+            session_id, seq = speculating
+            prefetch.start(
+                session_id,
+                seq,
+                key,
+                name,
+                lambda: self._call(lane, path, body, deadline_ms, input_ref_obj, metric_lane, ahead=True),
+            )
+            return LaneResult(lane, uuid7(), False, None, 0, "prefetched", "")
+        try:
+            session_id = uuid.UUID(str(body.get("session_id")))
+        except ValueError:
+            session_id = None
+        entry = prefetch.take(session_id, key) if session_id is not None else None
+        if entry is not None:
+            started = time.perf_counter()
+            try:
+                res: LaneResult | None = await asyncio.shield(entry.task)
+            except Exception:  # noqa: BLE001 - the run failed or was cancelled: the call is made now
+                res = None
+            finally:  # also when the caller's own deadline cuts the wait
+                step_timing.add(f"prefetch-{name}", time.perf_counter() - started)
+            if res is not None and res.ok:
+                PREFETCH.labels(lane=name, outcome="hit").inc()
+                return res
+            PREFETCH.labels(lane=name, outcome="failed").inc()
+        return await self._call(lane, path, body, deadline_ms, input_ref_obj, metric_lane)
+
+    async def _call(
+        self,
+        lane: str,
+        path: str,
+        body: dict[str, Any],
+        deadline_ms: int,
+        input_ref_obj: Any,
+        metric_lane: str | None = None,
+        ahead: bool = False,
+    ) -> LaneResult:
+        """One lane call. ``ahead``: made before the patient's answer, at the model server's background
+        priority (a patient's own call is never queued behind it)."""
         run_id = uuid7()
         payload = {**body, "run_id": str(run_id)}
         input_ref = f"sha256:{hash_obj(input_ref_obj)}"
@@ -156,7 +226,7 @@ class InferenceClient:
                     f"{self.base_url}{path}",
                     json=payload,
                     timeout=deadline_ms / 1000,
-                    headers=self._headers(),
+                    headers={**self._headers(), PRIORITY_HEADER: "background"} if ahead else self._headers(),
                 ),
                 timeout=deadline_ms / 1000,
             )
@@ -180,7 +250,11 @@ class InferenceClient:
             outcome = "deadline"
         except (httpx.HTTPError, ValueError):
             outcome = "error"
+        except asyncio.CancelledError:  # the caller's own deadline cut the wait: counted all the same
+            step_timing.add(f"lane-{metric_lane or lane}", time.perf_counter() - started)
+            raise
         latency_ms = int((time.perf_counter() - started) * 1000)
+        step_timing.add(f"lane-{metric_lane or lane}", time.perf_counter() - started)
         INFERENCE_CALLS.labels(lane=metric_lane or lane, outcome=outcome).inc()
         # One line per lane call in var/log/api.log: what the api waited for and what came back. A
         # lane's own verdict (its MEDLOG outcome) is in the inference log; never any text here.
@@ -731,6 +805,7 @@ class InferenceClient:
         service is unavailable. Only the text, the language and, for Vela (owner decisions 103, 104: the
         on-prem voice only), the speaker are sent, never the session id."""
         body = {"text_tr": text, "language": language} | ({"speaker": speaker} if speaker == "vela" else {})
+        started = time.perf_counter()
         try:
             resp = await self._client.post(
                 f"{self.base_url}/tts",
@@ -741,6 +816,8 @@ class InferenceClient:
         except httpx.HTTPError:
             INFERENCE_CALLS.labels(lane="tts", outcome="error").inc()
             return None
+        finally:
+            step_timing.add("tts", time.perf_counter() - started)
         body = _json_or_none(resp)
         url = body.get("clip_url") if isinstance(body, dict) else None
         if resp.status_code == 200 and isinstance(url, str) and url.startswith("/"):

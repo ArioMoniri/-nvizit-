@@ -463,6 +463,19 @@ _SPECS = (
         INFERENCE,
         {"enum": ["on", "off", "auto"], "default": "auto"},
     ),
+    # Owner decision 159: how a story turn is read on the pod. ``wait`` (the default): the booth waits for the
+    # model's reading before it goes on (at most the extraction deadline), so a red flag only the model reads
+    # in the story is asked first. ``background``: a turn the rules see no red flag in is read while the booth
+    # goes on (booth latency); a turn they see one in still waits, ``ONVIZIT_NARRATIVE_WAIT_S`` at most.
+    _spec(
+        "model.story_reading",
+        "enum",
+        "one of `wait`, `background`",
+        "Settings › Model",
+        "live",
+        API,
+        {"enum": ["wait", "background"], "default": "wait"},
+    ),
     _spec(
         "model.retries.interactive",
         "integer",

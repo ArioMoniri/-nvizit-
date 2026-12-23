@@ -1274,6 +1274,7 @@ and the database connection are needed before the table can be read.
 | `model.max_output.extraction` | integer | 64–4096 | `256` | Settings › Model | live |
 | `model.max_output.summary` | integer | 64–4096 | `1500` | Settings › Model | live |
 | `model.note.model_text` | enum | one of `on`, `off`, `auto` | `"auto"` | Settings › Model | live |
+| `model.story_reading` | enum | one of `wait`, `background` | `"wait"` | Settings › Model | live |
 | `model.retries.interactive` | integer | 0–3 | `1` | Settings › Model | live |
 | `model.retries.background` | integer | 0–3 | `2` | Settings › Model | live |
 | `model.queue_timeout_ms.interactive` | integer | 100–60000 | `1500` | Settings › Model | live |
@@ -1461,6 +1462,15 @@ level, nothing celebrates once a red-flag fact was told, in the RED core or afte
 A line changed in
 the panel has no pre-rendered clip and is spoken through live speech.
 
+How a story turn is read (`model.story_reading`, owner decision 159): `wait`, the default, makes every story turn
+wait for the model's reading before the booth goes on, so a red flag only the model reads in the story is asked
+before any other question. The wait ends at the extraction lane's deadline (`model.timeout_ms.extraction` plus
+3 s); the booth then goes on with the rules' reading (`narrative_wait_cut` in the api log, codes only) and the
+model reads the turn in the background, its facts landing as the turn's late read (a red flag it finds closes a
+story still open, or is the next question once the one on screen is answered). `background` reads a turn the
+rules see no red flag in while the booth goes on: faster, but a red flag only the model reads in such a turn
+comes in when its reading does, after the first questions. It is never the default.
+
 The booth's timers and switches (RB-67): `booth.idle_s` is how long a patient screen may sit without input
 before the visit ends, the "are you still here?" prompt showing for the last `booth.idle_warn_s` of it (a RED
 screen never times out); `booth.done_reset_s` is the done screen's countdown back to the start.
@@ -1544,6 +1554,7 @@ Defaults as one document (what `GET /admin/v1/settings` returns under `values` o
   "model.max_output.extraction": 256,
   "model.max_output.summary": 1500,
   "model.note.model_text": "auto",
+  "model.story_reading": "wait",
   "model.retries.interactive": 1,
   "model.retries.background": 2,
   "model.queue_timeout_ms.interactive": 1500,

@@ -246,3 +246,25 @@ def test_fanout_is_off_in_the_cloud_profile_and_on_in_the_onprem_profile(monkeyp
     monkeypatch.setenv("ONVIZIT_EXTRACT_FANOUT_ITEMS", "9000")
     with pytest.raises(ValueError, match="ONVIZIT_EXTRACT_FANOUT_ITEMS"):
         load_settings()
+
+
+@pytest.mark.parametrize(("parallel", "most"), [(2, 2), (1, 1), (0, 3)])
+def test_at_most_the_set_number_of_chunks_are_asked_at_once(make_client, router, parallel, most):
+    """Booth latency (site run 2026-12-22: parallel chunks queued behind each other on a busy server and
+    came late): ``ONVIZIT_EXTRACT_FANOUT_PARALLEL`` caps the chunks of one reading in flight (0: no cap)."""
+    client = make_client(extract_fanout_items=60, extract_fanout_parallel=parallel)
+    now = {"in": 0, "most": 0}
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        now["in"] += 1
+        now["most"] = max(now["most"], now["in"])
+        try:
+            await asyncio.sleep(0.1)
+        finally:
+            now["in"] -= 1
+        return chat_response(json.dumps({"facts": [], "yellow_review_candidates": []}))
+
+    router.post(f"{LLM}/chat/completions").mock(side_effect=handler)
+    resp = client.post("/internal/extract", json=body(), headers=AUTH)
+    assert resp.status_code == 200 and len(llm_bodies(router)) == 3
+    assert now["most"] == most

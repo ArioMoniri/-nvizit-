@@ -22,7 +22,8 @@
   chunks against the same text, each call naming only the items it was shown; the answers are merged
   before the gates above run. An item named by a chunk that was not shown it is dropped, and so is an
   item two chunks give different values for (``chunk_conflict``). A chunk that fails or is late is
-  left out and the result is marked ``partial``; the booth then asks those questions as usual.
+  left out and the result is marked ``partial``; the booth then asks those questions as usual. At most
+  ``extract_fanout_parallel`` chunks (on-prem 2) are asked at once.
 * Sim review r31 F2: every call sends the lane's output token budget (``model.max_output.extraction``,
   256 by default; the opening story, which names many items, gets four times it, at most 1,500) and a
   schema whose lists are no longer than they can be: at most one fact per item shown, and a reply
@@ -643,9 +644,12 @@ def validate_output(
 def build_messages(
     system_prompt: str, text: str, department: str, catalogue: list[CatalogueItem], language: str = "tr"
 ) -> list[dict[str, str]]:
-    user = {"bolum": department, "katalog": [c.prompt_view() for c in catalogue], "metin": text}
+    # Booth latency: the department and its catalogue first, the patient's words last, so the model server's
+    # prefix cache holds the prompt and the catalogue across calls (tests/test_prompt_prefix.py).
+    user: dict[str, Any] = {"bolum": department, "katalog": [c.prompt_view() for c in catalogue]}
     if language != "tr":
         user["dil"] = language
+    user["metin"] = text
     return [
         {"role": "system", "content": system_prompt},
         {"role": "user", "content": json.dumps(user, ensure_ascii=False)},
@@ -766,9 +770,19 @@ async def extract(deps: LaneDeps, req: ExtractRequest, prompt: Prompt | None = N
         body = record(validated)
         return done(body, "ok" if validated.schema_valid else "invalid", validated.schema_valid, resolved)
 
-    # Fan-out: every chunk reads the same text at once. Whatever has answered by the deadline is
-    # used; the rest is cancelled (its pool slot is given back) and never waited for.
-    tasks = [asyncio.create_task(ask(chunk)) for chunk in chunks]
+    # Fan-out: the chunks read the same text, at most ``extract_fanout_parallel`` at once (the rest wait
+    # their turn here, not in the model server's queue). Whatever has answered by the deadline is used;
+    # the rest is cancelled (its pool slot is given back) and never waited for.
+    parallel = deps.settings.extract_fanout_parallel
+    gate = asyncio.Semaphore(parallel) if parallel > 0 else None
+
+    async def gated(chunk: list[CatalogueItem]) -> dict[str, Any] | None:
+        if gate is None:
+            return await ask(chunk)
+        async with gate:
+            return await ask(chunk)
+
+    tasks = [asyncio.create_task(gated(chunk)) for chunk in chunks]
     deadline_ms = deps.settings.extract_fanout_deadline_ms
     finished, late = await asyncio.wait(tasks, timeout=deadline_ms / 1000.0 if deadline_ms > 0 else None)
     for task in late:

@@ -255,6 +255,17 @@
       "type": "enum"
     },
     {
+      "applied_by": "api",
+      "bounds": "one of `wait`, `background`",
+      "default": "wait",
+      "editable": true,
+      "key": "model.story_reading",
+      "last_probe": null,
+      "page": "Settings › Model",
+      "takes_effect": "live",
+      "type": "enum"
+    },
+    {
       "applied_by": "inference",
       "bounds": "0–3",
       "default": 1,
@@ -2175,6 +2186,12 @@
       "minimum": 0,
       "type": "integer"
     },
+    "model.story_reading": {
+      "enum": [
+        "wait",
+        "background"
+      ]
+    },
     "model.timeout_ms.background": {
       "maximum": 120000,
       "minimum": 1000,
@@ -2633,6 +2650,7 @@
     "model.queue_timeout_ms.interactive": 1500,
     "model.retries.background": 2,
     "model.retries.interactive": 1,
+    "model.story_reading": "wait",
     "model.timeout_ms.background": 20000,
     "model.timeout_ms.extraction": 25000,
     "model.timeout_ms.interactive": 8000,

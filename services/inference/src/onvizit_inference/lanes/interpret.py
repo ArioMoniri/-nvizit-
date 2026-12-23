@@ -144,7 +144,8 @@ async def interpret(deps: LaneDeps, req: InterpretRequest, prompt: Prompt | None
         return done(degraded, "degraded", True)
     if deps.gpu is not None and resolved.managed:
         deps.gpu.touch()
-    user = {"madde": req.item.prompt_view(), "metin": scrubbed.text, "dil": req.language}
+    # Booth latency: the patient's words last (tests/test_prompt_prefix.py).
+    user = {"madde": req.item.prompt_view(), "dil": req.language, "metin": scrubbed.text}
     messages = [
         {"role": "system", "content": prompt.text},
         {"role": "user", "content": json.dumps(user, ensure_ascii=False)},

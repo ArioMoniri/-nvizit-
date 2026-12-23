@@ -279,6 +279,8 @@ class _Fact:
     #: Sim review r12 M4: a reply fact that adds to an answered free-text list (``Fact.appends``): the
     #: whole new list, recorded over the answer only when the patient confirms it.
     appends: bool = False
+    #: Told by the model's late reading of a story turn (``facts_extracted`` ``origin: "late"``, R6-M1).
+    late: bool = False
 
 
 #: Item kinds a reply fact may add to (``Fact.appends``): a free-text list (sim review r12 M4) and, sim
@@ -1636,7 +1638,7 @@ class SessionEngine:
                 self._drop_fact(acc, e, n, "duplicate_fact")
             else:
                 spans = [{"start": s.start, "end": s.end} for s in f.spans]
-                fact = _Fact(f.item_id, f.value, spans, ref, voice)
+                fact = _Fact(f.item_id, f.value, spans, ref, voice, late=True)
                 fact.related = self._story_related(acc, pack, e, n, f)
                 acc.facts[f.fact_id] = fact
                 told.add(f.item_id)
@@ -1810,15 +1812,21 @@ class SessionEngine:
         ``red_flag``), the red flags it told as "yes", still pending and agreeing, whose module neither the
         answers nor the told facts open (dahiliye's confusion flag, opened only by a polyuria answer): the
         next question (:attr:`FrontierInput.pinned`). A flag whose opener was told too ("karnım ağrıyor"
-        beside "kalkınca başım dönüyor") keeps its order: the opener first. Ordering only (P2)."""
-        if acc.narrative_closed != "red_flag":
+        beside "kalkınca başım dönüyor") keeps its order: the opener first. Ordering only (P2).
+
+        Owner decision 159: so is a red flag the model's late reading of a story turn told as "yes" (a reading
+        that came after the booth had gone on, ``origin: "late"``), whatever closed the story: had it come in
+        time, it would have closed the story on that flag."""
+        closed_on_flag = acc.narrative_closed == "red_flag"
+        if not closed_on_flag and not any(f.late for f in acc.facts.values()):
             return frozenset()
         told = SessionEngine._told_values(acc)
         modules, opened = active_modules(pack, {**told, **{k: v["value"] for k, v in acc.answers.items()}})
         return frozenset(
             f.item_id
             for f in acc.facts.values()
-            if f.status == "pending"
+            if (closed_on_flag or f.late)
+            and f.status == "pending"
             and not f.conflict
             and f.value == "yes"
             and f.item_id in pack.items
