@@ -746,9 +746,15 @@ while [ "\$n" -gt 0 ]; do
   set -- "\$@" "\$a"
 done
 # Root is told to the command (ONVIZIT_INVOKED_AS_ROOT): some steps, such as auth clock-offset, are root's.
+# env -i clears this shell's environment: the model endpoint an operator names here for one
+# \`onvizitctl eval\` (ONVIZIT_LLM_*) goes over as NAME=value lines on descriptor 9, never on a command line.
 if [ "\$(id -u)" = 0 ] && [ '$SERVICE_USER' != "\$(id -un)" ]; then
+  handed=\$(env | grep -E '^ONVIZIT_LLM_(BASE_URL|MODEL|API_KEY|PROVIDER|THINKING)=' || :)
+  exec 9<<ONVIZIT_HANDED_ENV
+\$handed
+ONVIZIT_HANDED_ENV
   exec runuser -u '$SERVICE_USER' -- env -i PATH='$SAFE_PATH' HOME='$PREFIX/var' LANG=C.UTF-8 \\
-    ONVIZIT_INVOKED_AS_ROOT=1 "\$ctl" --config '$PREFIX/etc/onvizit.toml' "\$@"
+    ONVIZIT_INVOKED_AS_ROOT=1 ONVIZIT_HANDED_ENV_FD=9 "\$ctl" --config '$PREFIX/etc/onvizit.toml' "\$@"
 fi
 exec "\$ctl" --config '$PREFIX/etc/onvizit.toml' "\$@"
 EOF
