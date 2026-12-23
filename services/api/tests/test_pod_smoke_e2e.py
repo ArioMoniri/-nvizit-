@@ -7,7 +7,7 @@ lane and for speech. Only the edges are fakes: the model server answers every re
 ``ONVIZIT_SMOKE_LANE_S`` seconds (20 s by default: a model that thinks too long) and the hospital's
 text-to-speech endpoint answers with a short MP3.
 
-Six visits walk the booth's own routes, through the gateway, as a patient would:
+Seven visits walk the booth's own routes, through the gateway, as a patient would:
 
 1. chest pain told in the story, with a cold sweat (kardiyoloji): red;
 2. bleeding in pregnancy, the only red flag (kadın doğum): red;
@@ -15,7 +15,9 @@ Six visits walk the booth's own routes, through the gateway, as a patient would:
 4. an elderly fall, unable to bear weight on the hip (ortopedi): red once revision 33's rule is signed on
    the line, non-red before; the signed fracture line for staff in the row either way;
 5. back pain with leg numbness (ortopedi): non-red, the cauda equina red flags asked;
-6. a sore throat (dahiliye): non-red.
+6. a penicillin allergy told in the story, Largopen (amoxicillin) taken (dahiliye): the medicine question is
+   asked and the staff-only penicillin-group check is in the row;
+7. a sore throat (dahiliye): non-red.
 
 Checks, each named with the kit item that owns it (the message of a failure lists them):
 
@@ -359,6 +361,10 @@ class Visit:
     values: dict[str, Any] = field(default_factory=dict)
     #: Items that must be asked (red flags of the complaint).
     must_ask: frozenset[str] = frozenset()
+    #: List answers the patient confirms: item -> (words, entries as the booth sends them).
+    lists: dict[str, tuple[str, list[dict[str, Any]]]] = field(default_factory=dict)
+    #: A staff-only text the row must carry (a medicine check of the signed lexicon).
+    row_text: str | None = None
     #: A signed staff line (its rule id, or its text) the row's ``_onvizit.staff_lines`` must carry.
     staff_line: str | None = None
 
@@ -413,6 +419,43 @@ ALL_VISITS = [
         red=False,
         values={"leg_numbness": "yes"},
         must_ask=frozenset({"saddle_anaesthesia", "bladder_bowel_change"}),
+    ),
+    Visit(
+        "drug_allergy_penicillin",
+        "dahiliye",
+        41,
+        "F",
+        "Üç gündür boğazım ağrıyor, penisilin alerjim var.",
+        red=False,
+        values={"current_medicines": "yes", "allergies": "yes"},
+        lists={
+            "medicine_list": (
+                "Largopen",
+                [
+                    {
+                        "said": "Largopen",
+                        "name": "Largopen",
+                        "ingredient": "amoksisilin",
+                        "decision": "confirmed",
+                    }
+                ],
+            ),
+            "allergy_list": (
+                "penisilin",
+                [
+                    {
+                        "said": "penisilin",
+                        "name": "penisilin",
+                        "ingredient": "penisilin",
+                        "decision": "confirmed",
+                    }
+                ],
+            ),
+        },
+        # The allergen named in the story never fills the medicine list (kit 3e P0, K3E-ALLERGEN).
+        # The penicillin-group clash (signed staff_checks) opens the current-reaction red flag.
+        must_ask=frozenset({"current_medicines", "medicine_list", "allergy_drug_reaction"}),
+        row_text="penisilin grubu alerjisi bildirildi",
     ),
     Visit(
         "sore_throat_non_red",
@@ -494,7 +537,10 @@ async def _reply(booth: Booth, sid: str, q: dict[str, Any], walk: Walk, n: int) 
     visit = walk.visit
     item = q["item_id"]
     body: dict[str, Any] = {"item_id": item, "mode": "typed", "client_ts": f"t{n}"}
-    if item in visit.values:
+    if item in visit.lists:
+        words, entries = visit.lists[item]
+        body |= {"value": words, "text": words, "entries": entries}
+    elif item in visit.values:
         body["value"] = visit.values[item]
     elif item in visit.yes:
         check = bool(q.get("told")) and bool(str(q.get("confirm_tr") or "").strip())
@@ -751,9 +797,17 @@ async def test_six_visits_on_the_pod_end_to_end(pod_factory, tmp_path, monkeypat
                 "K3E-STAFFLINES",
                 f"{v.name}: the signed staff line {v.staff_line!r} is not in the row's _onvizit.staff_lines",
             )
+        if v.row_text and v.row_text not in row["content_json"]:
+            # The staff summary shows it (handoff prompts, code medicine_check); the pod's row is what the
+            # hospital reads.
+            fail(
+                "K3E-STAFFLINES (medicine check)",
+                f"{v.name}: the staff-only {v.row_text!r} check is not in the row",
+            )
         missed = sorted(v.must_ask - set(walk.asked))
         if missed:
-            fail("K3F-FLOW", f"{v.name}: red flags never asked: {missed}")
+            owner = "K3E-ALLERGEN" if v.lists else "K3F-FLOW"
+            fail(owner, f"{v.name}: never asked: {missed}")
         twice = sorted(i for i, k in Counter(walk.asked).items() if k > 1)
         if twice:
             fail("K3F-FLOW", f"{v.name}: asked twice: {twice}")
