@@ -1,0 +1,3 @@
+# Media packs, deltas and their parts are binary: never diffed or merged as text.
+*.tar binary -diff
+*.tar.part-* binary -diff
