@@ -9179,6 +9179,15 @@ _LOF_OBJECT_REACH = 3
 #: "iyiyim": a denial as before, never a lost function.
 _LOF_LEAD_NO = frozenset({"hayir", "hayr", "yok", "yoo", "yo", "no"})
 _LOF_FINE = frozenset({"iyiyim", "iyiyiz"})
+#: MED-DIRECTOR ruling (#463 c): a bare "hissetmiyorum" / "görmüyorum" (the plain negation alone, with no
+#: body part or function) may deny the question or say the loss: no reading, never yes and never no. The
+#: inability forms ("göremiyorum", "hissedemiyorum") say the loss.
+_LOF_BARE_SENSE = re.compile(r"^(?:hisset|gor)m(?:[iu]yo|[ae]d[iu]|[ae]z|[ae]m[iu]s)\w*$")
+
+
+def _bare_sense(words: Sequence[str]) -> bool:
+    said = [w for w in words if w not in _LOF_GLUE and w not in _FILLERS]
+    return len(said) == 1 and bool(_LOF_BARE_SENSE.match(said[0]))
 
 
 def _lof_neg(word: str, stems: Sequence[str]) -> bool:
@@ -9244,7 +9253,7 @@ def loss_of_function_said(item: ItemTerms, text: str) -> bool:
     if "?" in words or any(w in _RED_QUESTION_PARTICLES for w in words) or _other_voice(words):
         return False
     lead = next((w for w in words if w not in _FILLERS), "")
-    if lead in _LOF_LEAD_NO or any(w in _LOF_FINE for w in words):
+    if lead in _LOF_LEAD_NO or any(w in _LOF_FINE for w in words) or _bare_sense(words):
         return False  # T1-VERIFY: "hayır, hissetmiyorum", "bir şey hissetmiyorum, iyiyim": a denial
     if (
         not item.proxy
@@ -9264,9 +9273,11 @@ def _loss_of_function_yes(item: ItemTerms, text: str, got: Understanding) -> Und
     values = [u.value for u in got.candidates]
     if values == ["yes"] or item.item_id not in _LOSS_OF_FUNCTION or item.kind != "yes_no":
         return got
+    words = [t for t in tokens(text) if t not in (",", ".", ";", "!")]
+    if _bare_sense(words) and {"hisset", "gor"} & set(_LOSS_OF_FUNCTION[item.item_id].verbs):
+        return Understanding()  # MED-DIRECTOR ruling (c): a bare "hissetmiyorum" / "görmüyorum"
     if loss_of_function_said(item, text):
         return Understanding(candidates=(Understood("yes", text.strip(), "needs_check"),))
-    words = [t for t in tokens(text) if t not in (",", ".", ";", "!")]
     if "no" in values and _lof_hit(item, words)[1] and not any(w in _NO_WORDS for w in words):
         return Understanding()
     return got
