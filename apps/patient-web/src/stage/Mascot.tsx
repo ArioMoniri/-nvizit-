@@ -2,7 +2,8 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { followVoice, onVoiceElement, voiceElement } from "@/lib/voiceClock";
 import { LINE_VIDEO_BASE } from "./lineVideos";
-import { MANIFEST, penGate, type ClipInfo, type Frame } from "./mascot";
+import { MANIFEST, MOUTHS, penGate, type ClipInfo, type Frame } from "./mascot";
+import { MouthLayer } from "./MouthLayer";
 
 type Pitched = HTMLVideoElement & { webkitPreservesPitch?: boolean };
 
@@ -182,6 +183,9 @@ export function Mascot({
 
   // The still shows until a clip has painted; the clip painted last stays up while the next one loads.
   const still = !frame.src || painted === null || broken.includes(frame.src);
+  // Owner decision 202: over his rest pose only (his still), his mouth opens and closes with a live voice.
+  const mouth = frame.mouth && frame.src === null ? MOUTHS[frame.mouth] : undefined;
+  const noBase = useCallback(() => null, []);
   return (
     <div ref={host} className={`sg-actor ${className}`} aria-hidden="true" data-mascot={frame.state} data-clip={still && frame.src && broken.includes(frame.src) ? "still" : (frame.clip ?? "still")}>
       {/* eslint-disable-next-line @next/next/no-img-element -- a bundled still, composited with the clips */}
@@ -196,6 +200,7 @@ export function Mascot({
           style={{ left: `${frame.detail.box[0] * 100}%`, top: `${frame.detail.box[1] * 100}%`, width: `${frame.detail.box[2] * 100}%`, height: `${frame.detail.box[3] * 100}%` }}
         />
       ) : null}
+      {mouth ? <MouthLayer track={mouth} base={noBase} on={!!frame.talking} /> : null}
       {srcs.map((src) => (
         <video
           key={src}
