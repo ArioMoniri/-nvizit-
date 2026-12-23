@@ -80,7 +80,7 @@ def test_a_dose_not_taken_is_a_checked_yes_to_the_medicine_questions(text: str, 
         ("current_medicines", "hiç ilaç kullanmıyorum", "no"),
         ("current_medicines", "içmiyorum", "no"),
         ("current_medicines", "coraspin kullanmıyorum", "no"),
-        ("current_medicines", "hayır ilacımı almadım", "no"),
+        ("current_medicines", "hayır ilacımı almadım", "unknown"),  # MED-VERIFY: a missed dose beside a no
         ("current_medicines", "tansiyon ilacı içiyorum", "yes"),
         ("current_medicines", "ilacımı içmeyi unuttum", "yes"),
         ("current_medicines", "ilacımı kullanmıyorum", "unknown"),
@@ -132,6 +132,7 @@ T1_GATE_REPLY = "hayır, ama dün gece dinlenirken yarım saat geçmeyen ezici b
         ("kardiyoloji", "chest_pain_present", "yok, fakat dün göğüs ağrım oldu"),
         ("noroloji", "sudden_one_side_weakness", "hayır, ama sol tarafımda güçsüzlük oldu"),
         ("noroloji", "sudden_one_side_weakness", "hayır ama dün kolum tutmadı"),
+        ("kardiyoloji", "cp_rest_20min", "hayır ama dün gece göğsüm sıkıştı"),  # MED-VERIFY
     ],
 )
 def test_no_but_the_item_itself_is_a_checked_yes(dept: str, item_id: str, text: str) -> None:
@@ -145,6 +146,8 @@ def test_no_but_the_item_itself_is_a_checked_yes(dept: str, item_id: str, text: 
         ("kardiyoloji", "chest_pain_present", "hayır ama göğüs ağrım yok"),
         ("noroloji", "vision_change", "hayır kusmadım ama midem bulanıyor, bir kere kustum"),
         ("goz_hastaliklari", "painful_red_eye_vision", "yok ancak merdivende göğsüm ağrıyor"),
+        ("kardiyoloji", "chest_pain_present", "hayır ama başım ağrıdı"),  # MED-DIRECTOR: the head's pain
+        ("kardiyoloji", "chest_pain_present", "yok ama sırtım ağrıyor"),
     ],
 )
 def test_no_but_something_else_or_a_denial_is_no_yes(dept: str, item_id: str, text: str) -> None:
@@ -158,3 +161,9 @@ def test_no_but_the_label_is_never_a_no_on_any_yes_no_item() -> None:
                 t = term(d.code, item_id)
                 text = f"hayır, ama {(t.labels[0] if t.labels else item_id).lower()} oldu"
                 assert "no" not in _values(d.code, item_id, text)[1], (d.code, item_id, text)
+
+
+@pytest.mark.parametrize("dept", ["ortopedi", "noroloji", "dahiliye"])
+def test_a_missed_dose_beside_a_no_is_unknown_on_the_blood_thinner_question(dept: str) -> None:
+    if "on_blood_thinner" in REG.pack(dept).items:
+        assert _values(dept, "on_blood_thinner", "hayır, bugün ilacımı almadım")[1] == ["unknown"], dept

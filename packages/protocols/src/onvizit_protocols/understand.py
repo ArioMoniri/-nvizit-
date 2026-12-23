@@ -8871,7 +8871,13 @@ def _missed_dose(item: ItemTerms, text: str, got: Understanding) -> Understandin
     if [u.value for u in got.candidates] != ["no"]:
         return got
     toks = [t for t in tokens(text) if t not in ("?", ",", ".", ";", "!")]
-    if not toks or "?" in text or has_kin(toks) or any(w in _NO_WORDS for w in toks):
+    if not toks or "?" in text or has_kin(toks):
+        return got
+    if any(w in _NO_WORDS for w in toks):
+        # MED-VERIFY: "hayır, bugün ilacımı almadım": a dose of their own not taken beside the no: unknown,
+        # checked (never "no medicine"); "hayır ilaç kullanmıyorum" stays a no
+        if any(_OWN_MEDICINE.match(w) for w in toks) and any(_TAKE_NOT.match(w) for w in toks):
+            return Understanding(candidates=(Understood("unknown", text.strip(), "needs_check"),))
         return got
     own = any(_OWN_MEDICINE.match(w) for w in toks)
     if not own and any(
@@ -8928,6 +8934,8 @@ _OCCURRED = frozenset(
     "var vardi varmis vardir oldu oldum olmustu olmus oluyor oluyo yasadim yasadik gecirdim cektim hissettim "
     "basladi baslamisti".split()
 )
+#: A past affirmative verb ("sıkıştı", "kanadı", "bayıldım"): folded, no "-me-/-ma-" before the tense.
+_TR_PAST_AFFIRM = re.compile(r"^\w{2,}(?<!m[ae])(?:d|t)[iu](?:m|k|n|niz|nuz)?$")
 #: Words of any complaint ("ağrı", "acı", "sızı", "çok"): never alone the word of one item.
 _GENERIC_SYMPTOM = (
     "agri",
@@ -8987,7 +8995,19 @@ def _no_but_item(item: ItemTerms, text: str, got: Understanding) -> Understandin
         ):
             return Understanding(abstain="episodic")
         return got
-    if not any(w in _OCCURRED or _ABILITY_NEG.match(w) or _symptom_stem(w) is not None for w in after):
+
+    def past_of_item(k: int) -> bool:
+        # MED-VERIFY "göğsüm sıkıştı": a past verb of the item, said of it (never "kapıya çarptı")
+        w = after[k]
+        if not _TR_PAST_AFFIRM.match(w) or _is_negation(w, list(item.labels)):
+            return False
+        o = next((p for p in reversed(after[:k]) if _content_word(p)), None)
+        return (o is None and _item_word(w, item)) or (o is not None and _item_word(o, item))
+
+    if not any(
+        w in _OCCURRED or _ABILITY_NEG.match(w) or _symptom_stem(w) is not None or past_of_item(k)
+        for k, w in enumerate(after)
+    ):
         return got  # an occurrence must be said ("… oldu", "… var", "tutmadı"); "yok ama uyanıyor" reassures
     alone = understand(item, " ".join(after))
     if alone.intent is not None or [u.value for u in alone.candidates] != ["yes"]:
