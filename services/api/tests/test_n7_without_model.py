@@ -9,6 +9,7 @@ import json
 
 import pytest
 from onvizit_devtools.identities import IdentityGenerator
+from onvizit_protocols.previsit_html import DEGRADED_MODEL_NOTICE
 
 from onvizit_api.consent import HEALTH_DATA
 from tests.pod import PodInference, case
@@ -34,21 +35,26 @@ async def test_a_visit_without_the_model_is_flagged_and_keeps_the_patient_s_own_
     content = json.loads(row["content_json"])
     assert SAID.rstrip(".") in json.dumps(content, ensure_ascii=False).replace("\\n", " ")
     assert SAID in row["patient_story"]
-    # The doctor's line is a draft waiting for its sign-off: not on the card yet.
-    assert 'data-degraded="model"' not in row["html"]
+    # The doctor's line, signed under owner decision 162: on the card, above the reason block.
+    html = row["html"]
+    assert html.count(f'<p class="inc" data-degraded="model">{DEGRADED_MODEL_NOTICE}</p>') == 1
+    assert html.index('data-degraded="model"') < html.index('data-block="reason"')
 
 
 async def test_a_visit_the_model_answered_carries_no_flag(pod_factory) -> None:
     one = case(IdentityGenerator(seed=7302), "dahiliye", age=52, sex="M")
     pod = pod_factory(one, inference=PodInference(texts="lane"))
     await pod.interview(one.person.tc)
-    extras = _extras(await pod.row(one.person.tc))
+    row = await pod.row(one.person.tc)
+    extras = _extras(row)
     assert "degraded" not in extras and extras["narrative_verbatim"] == []
+    assert 'data-degraded="model"' not in row["html"]
 
 
 async def test_a_visit_without_ai_consent_is_not_a_visit_without_the_model(pod_factory) -> None:
     one = case(IdentityGenerator(seed=7303), "dahiliye", age=33, sex="F")
     pod = pod_factory(one, inference=PodInference(texts="off"))
     await pod.interview(one.person.tc, scopes=[HEALTH_DATA])
-    extras = _extras(await pod.row(one.person.tc))
-    assert "degraded" not in extras
+    row = await pod.row(one.person.tc)
+    assert "degraded" not in _extras(row)
+    assert 'data-degraded="model"' not in row["html"]

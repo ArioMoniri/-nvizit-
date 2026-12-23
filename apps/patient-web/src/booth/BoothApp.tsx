@@ -160,13 +160,19 @@ export function podContext(presentation: Presentation, sessionId: string): Booth
 
 /**
  * Site N6: the patient line that says the chosen language is not available here and the visit goes on in
- * Turkish. Drafted in tr/en/ar/ru (`stage.onboarding.languageFallback`), waiting for its sign-off: until it is
- * signed the booth falls back to Turkish without saying so.
+ * Turkish (`stage.onboarding.languageFallback`). Signed in tr/en/ar/ru by owner decision 162 (2026-12-23; en/ar/ru
+ * on the AI-draft basis of decision 144, Arabic in the formal plural). With the switch off the booth falls back
+ * to Turkish without saying so.
  */
-export const LANGUAGE_FALLBACK_LINE_SIGNED = false;
+export const LANGUAGE_FALLBACK_LINE_SIGNED = true;
 
 /** The fallback line, in the language the patient chose. */
 export type LanguageNotice = { text: string; lang: Lang };
+
+/** The fallback line for a patient who asked for `asked`: only once signed, never for Turkish itself. */
+export function languageNotice(asked: Lang, signed: boolean = LANGUAGE_FALLBACK_LINE_SIGNED): LanguageNotice | null {
+  return signed && asked !== "tr" ? { text: DICTS[asked].stage.onboarding.languageFallback, lang: asked } : null;
+}
 
 /** The pod's first screens; the session starts once the patient confirms the appointment, in the language chosen
  *  there (only the languages installed and offered on this server are listed). A language the server does not
@@ -184,8 +190,7 @@ function PodStart({ presentation, onStarted }: { presentation: Presentation; onS
       live = false;
     };
   }, []);
-  const notice = (asked: Lang): LanguageNotice | null =>
-    LANGUAGE_FALLBACK_LINE_SIGNED && asked !== "tr" ? { text: DICTS[asked].stage.onboarding.languageFallback, lang: asked } : null;
+  const notice = (asked: Lang): LanguageNotice | null => languageNotice(asked);
   const start = async (v: Verified, restart: boolean) => {
     const body = { lookup_id: v.lookupId, choice_id: v.appointment.choice_id, mode: "voice" as const, ...(restart ? { on_existing: "restart" as const } : {}) };
     try {

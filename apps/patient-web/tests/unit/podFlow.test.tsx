@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { BoothApp, SessionRunner, podContext } from "@/booth/BoothApp";
+import { BoothApp, LANGUAGE_FALLBACK_LINE_SIGNED, SessionRunner, languageNotice, podContext } from "@/booth/BoothApp";
+import { DICTS, LANGS, type Lang } from "@/i18n";
 import { tr } from "@/i18n/tr";
 import { en } from "@/i18n/en";
 import { Presentation } from "@/lib/presentation";
@@ -131,8 +132,10 @@ describe("site N6: only the languages installed on this server, and Turkish when
     await waitFor(() => expect(posts(calls, "/booth/sessions")).toHaveLength(2));
     expect(posts(calls, "/booth/sessions").map((b) => (b as { language: string }).language)).toEqual(["en", "tr"]);
     await waitFor(() => expect(calls.some((c) => c.url.endsWith(`/sessions/${SID}/state`))).toBe(true));
-    // The fallback line is a draft waiting for sign-off: not shown until it is signed.
-    expect(screen.queryByText(en.stage.onboarding.languageFallback)).toBeNull();
+    // The fallback line is signed (owner decision 162): shown, in the language the patient chose.
+    const line = await screen.findByText("The language you chose is not available on this kiosk right now. We will continue in Turkish.");
+    expect(line).toHaveAttribute("lang", "en");
+    expect(line).toHaveAttribute("role", "status");
   });
 
   it("the api's own fallback (language_fallback) starts once, in Turkish", async () => {
@@ -151,6 +154,24 @@ describe("site N6: only the languages installed on this server, and Turkish when
     await userEvent.click(screen.getByRole("button", { name: en.stage.onboarding.mine }));
     await waitFor(() => expect(calls.some((c) => c.url.endsWith(`/sessions/${SID}/state`))).toBe(true));
     expect(posts(calls, "/booth/sessions")).toHaveLength(1);
+    expect(await screen.findByText(en.stage.onboarding.languageFallback)).toHaveAttribute("lang", "en");
+  });
+
+  it("the fallback line is the text signed under owner decision 162, and never shown unsigned or for Turkish", () => {
+    expect(LANGUAGE_FALLBACK_LINE_SIGNED).toBe(true);
+    const signed: Record<Lang, string> = {
+      tr: "Seçtiğiniz dil bu cihazda şu anda kullanılamıyor. Görüşmeye Türkçe devam ediyoruz.",
+      en: "The language you chose is not available on this kiosk right now. We will continue in Turkish.",
+      ar: "اللغة التي اخترتموها غير متاحة على هذا الجهاز حاليًا. سنتابع معكم باللغة التركية.",
+      ru: "Выбранный Вами язык сейчас недоступен на этом устройстве. Мы продолжим на турецком языке.",
+    };
+    for (const lang of LANGS) expect(DICTS[lang].stage.onboarding.languageFallback).toBe(signed[lang]);
+    expect(languageNotice("ar")).toEqual({ text: signed.ar, lang: "ar" });
+    expect(languageNotice("ru")).toEqual({ text: signed.ru, lang: "ru" });
+    // Unsigned text is refused: with the switch off there is no line at all.
+    for (const lang of LANGS) expect(languageNotice(lang, false)).toBeNull();
+    // Turkish never needs it.
+    expect(languageNotice("tr")).toBeNull();
   });
 });
 

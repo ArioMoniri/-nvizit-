@@ -19,8 +19,8 @@ scrolling, and it shows, in this order:
 
 A pre-visit stopped before its end (``_onvizit.completion``, RB-63) carries a small "Tamamlanmadı" mark
 under the reason (``data-completion="incomplete"``); where it stopped stays in the JSON. A visit that ran
-without the model (``_onvizit.degraded.model``, site N7) gets a line above the reason once its wording is
-signed (``data-degraded="model"``); the reason is then the patient's own words.
+without the model (``_onvizit.degraded.model``, site N7) gets a line above the reason, signed by owner
+decision 162 (``data-degraded="model"``); the reason is then the patient's own words.
 
 A long list shows its first entries and "+N daha". The red-flag answers (the red alert names them), the
 medicines and the other important items stay in ``content_json``, as does everything else (the form's
@@ -325,13 +325,13 @@ def _completion(extras: Mapping[str, Any]) -> str:
     return f'<p class="inc" data-completion="incomplete">{INCOMPLETE}</p>'
 
 
-#: Site N7: the doctor's line for a visit that ran without the model (new wording, drafted in the site N7
-#: list for the owner's sign-off). Shown only once it is signed; the row says so either way
+#: Site N7: the doctor's line for a visit that ran without the model. Signed by owner decision 162
+#: (2026-12-23); shown only while the switch is on, and the row says so either way
 #: (``_onvizit.degraded.model``).
 DEGRADED_MODEL_NOTICE = (
     "Bu görüşme model olmadan tamamlandı: şikâyet özeti yok, hastanın kendi sözleri aşağıda."
 )
-DEGRADED_MODEL_NOTICE_SIGNED = False
+DEGRADED_MODEL_NOTICE_SIGNED = True
 
 
 def _degraded(extras: Mapping[str, Any]) -> str:
