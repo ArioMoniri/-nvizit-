@@ -27,8 +27,11 @@ Checks, each named with the kit item that owns it (the message of a failure list
   the booth can fetch (K3F-VOICE / K3F-VIDA); a told confirmation is spoken by Vida (decision 202);
 - an answer sent for a question no longer on screen is refused, never applied (K3F-VOICEKEY / K3F-FLOW);
 - no question is asked twice in a visit (K3F-FLOW);
-- every patient wait (one booth request, or the story's wait) is under 4 s with the slow model
-  (K3E-CAP, the 3.5 s cap).
+- every patient wait (one booth request, or the story's wait) is under 4 s with the slow model (K3E-CAP,
+  the 3.5 s cap); the end check under 7 s (decision 207); the reading of the opening story is logged only
+  (decision 159);
+- the signed "Doktor dikkatine" lines are in the row the hospital reads (K3E-STAFFLINES, Medical
+  Directorate ruling).
 
 The static export: ``scripts/ci/pod_smoke.sh`` builds it and points ``ONVIZIT_SMOKE_WEB`` at it; without
 it the checks of the export are skipped and the visits are served next to a stand-in page. Every identity
@@ -67,6 +70,21 @@ pytestmark = [
 REPO = Path(__file__).resolve().parents[3]
 LANE_S = float(os.environ.get("ONVIZIT_SMOKE_LANE_S", "20"))
 WAIT_CAP_S = float(os.environ.get("ONVIZIT_SMOKE_WAIT_CAP_S", "4.0"))
+#: Waits with their own bar. The end check (decision 207): a 6 s cap before the story screen, the template
+#: text as the fallback, so under 7 s. The story reading after the opening story (decision 159: the booth
+#: waits for it) has none here: it is logged (``narrative_s`` in the report; 2-4 s on the pod with thinking
+#: off).
+CAPS = {"POST confirmations": 7.0, "POST narrative": None}
+
+
+def cap_of(label: str) -> float | None:
+    return CAPS.get(label, WAIT_CAP_S)
+
+
+def over_cap(waits: list[tuple[str, float]]) -> list[tuple[str, float]]:
+    return [(label, round(t, 2)) for label, t in waits if (c := cap_of(label)) is not None and t >= c]
+
+
 STORY_WAIT_LIMIT_S = 90.0
 WEB = os.environ.get("ONVIZIT_SMOKE_WEB", "")
 MODEL_URL = "http://model.pod.test/v1"
@@ -313,6 +331,16 @@ def _signed_red_rule(department: str, rule_id: str) -> bool:
     return any(r.id == rule_id for r in PackRegistry.load(PACKS).pack(department).red_rules)
 
 
+def _signed_staff_line(department: str, line_id: str | None) -> str | None:
+    """The signed text of a pack staff line (``line_tr``)."""
+    from onvizit_protocols import PackRegistry
+
+    from tests.pod import PACKS
+
+    lines = PackRegistry.load(PACKS).pack(department).staff_lines
+    return next((x.line_tr for x in lines if x.id == line_id), None)
+
+
 HIP_FALL_RED = _signed_red_rule("ortopedi", "r_fall_hip_cannot_bear")
 
 
@@ -330,7 +358,7 @@ class Visit:
     values: dict[str, Any] = field(default_factory=dict)
     #: Items that must be asked (red flags of the complaint).
     must_ask: frozenset[str] = frozenset()
-    #: A staff line the row must carry.
+    #: A signed staff line (its rule id, or its text) the row's ``_onvizit.staff_lines`` must carry.
     staff_line: str | None = None
 
 
@@ -373,7 +401,7 @@ ALL_VISITS = [
         # RED by its own signed rule; before the port it is non-red with the staff line.
         red=HIP_FALL_RED,
         values={"recent_injury": "yes", "pain_location": "hip", "cannot_bear_weight": "hic"},
-        staff_line="Düşme + kalça ağrısı + basamama",
+        staff_line="d_fall_hip_no_weight",
     ),
     Visit(
         "back_pain_leg_numbness",
@@ -707,14 +735,16 @@ async def test_six_visits_on_the_pod_end_to_end(pod_factory, tmp_path, monkeypat
                 f"{v.name}: red in the row={row['red']},"
                 f" projection={projected['clinical_severity']}, want {want}",
             )
-        if v.staff_line and v.staff_line not in json.dumps(
-            json.loads(row["content_json"]), ensure_ascii=False
+        rows_lines = (json.loads(row["content_json"]).get("_onvizit") or {}).get("staff_lines") or []
+        signed = {v.staff_line, _signed_staff_line(v.department, v.staff_line)} - {None, ""}
+        if v.staff_line and not any(
+            k in json.dumps(line, ensure_ascii=False) for line in rows_lines for k in signed
         ):
             # Medical Directorate ruling (MED-VERIFY, 2026-12-23): the pack's signed "Doktor dikkatine" lines
             # belong in the row the hospital reads, as the staff summary shows them (staff_lines_tr).
             fail(
                 "K3E-STAFFLINES",
-                f"{v.name}: the signed staff line {v.staff_line!r} is not in the row",
+                f"{v.name}: the signed staff line {v.staff_line!r} is not in the row's _onvizit.staff_lines",
             )
         missed = sorted(v.must_ask - set(walk.asked))
         if missed:
@@ -728,9 +758,13 @@ async def test_six_visits_on_the_pod_end_to_end(pod_factory, tmp_path, monkeypat
             fail("K3F-ONECONF", f"{v.name}: a fact confirmed more than once: {doubles}")
         for s in walk.stale:
             fail("K3F-VOICEKEY", f"{v.name}: a late answer was applied: {s}")
-        slow = [(label, round(t, 2)) for label, t in walk.waits if t >= WAIT_CAP_S]
+        slow = over_cap(walk.waits)
         if slow:
-            fail("K3E-CAP", f"{v.name}: patient waits ≥ {WAIT_CAP_S} s with a {LANE_S:g} s model: {slow}")
+            fail(
+                "K3E-CAP",
+                f"{v.name}: patient waits over their bar ({WAIT_CAP_S:g} s; end check 7 s)"
+                f" with a {LANE_S:g} s model: {slow}",
+            )
     for owner, m in voice:
         fail(owner, m)
     for m in media_served:
@@ -752,7 +786,8 @@ async def test_six_visits_on_the_pod_end_to_end(pod_factory, tmp_path, monkeypat
                     "asked": w.asked,
                     "confirmations": w.confirmations,
                     "max_wait_s": round(max((t for _, t in w.waits), default=0.0), 2),
-                    "waits_over_cap": [(label, round(t, 2)) for label, t in w.waits if t >= WAIT_CAP_S],
+                    "waits_over_cap": over_cap(w.waits),
+                    "narrative_s": [round(t, 2) for label, t in w.waits if label == "POST narrative"],
                     "lines": len(w.lines),
                     "screens": w.screens,
                     "said_yes": w.said_yes,
