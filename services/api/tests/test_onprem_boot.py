@@ -6,6 +6,8 @@ is checked, and the only address allowed is the test database.
 
 from __future__ import annotations
 
+import asyncio
+import json
 import os
 import socket
 from pathlib import Path
@@ -83,6 +85,7 @@ audit_checkpoint_interval_s = 0
     monkeypatch.setenv("ONVIZIT_CONFIG_FILE", str(config))
     monkeypatch.setenv("ONVIZIT_DATABASE_PASSWORD", pg.password or "")
     monkeypatch.setenv("ONVIZIT_INTERNAL_TOKENS", INTERNAL_TOKENS)
+    monkeypatch.setenv("ONVIZIT_JOB_STATE_DIR", str(tmp_path / "var" / "run" / "jobs"))
 
     def no_secrets_server(_: Settings) -> Any:
         raise AssertionError("the on-prem profile must not build a secrets-server client")
@@ -125,6 +128,19 @@ async def test_api_boots_on_prem_with_only_postgres(onprem_settings, only_postgr
             # Routing is in place, and the internal routes stay closed without a token.
             assert (await c.get("/api/v1/booth/departments")).status_code == 200
             assert (await c.get("/internal/ops/funnel")).status_code in {401, 403}
+            # No interactive API docs on the pod (issue #401).
+            for path in ("/docs", "/redoc", "/openapi.json", "/docs/oauth2-redirect"):
+                assert (await c.get(path)).status_code == 404, path
+            # The retention rounds leave their last run for `onvizitctl health` (retention.*).
+            jobs = tmp_path / "var" / "run" / "jobs"
+            for _ in range(100):
+                if (jobs / "traces.json").exists() and (jobs / "research.json").exists():
+                    break
+                await asyncio.sleep(0.1)
+            traces_run = json.loads((jobs / "traces.json").read_text())
+            assert (traces_run["last_outcome"], traces_run["interval_s"]) == ("ok", 3600), traces_run
+            assert traces_run["last_ok_at"] and "last_error" not in traces_run
+            assert "scheduled" in json.loads((jobs / "research.json").read_text())
 
         # Key material from the key files, recordings as sealed files in a plain folder.
         sealed = await seal(services.vault.provider, b"sentetik", b"aad")
@@ -216,3 +232,16 @@ def test_migrations_run_with_a_password_that_needs_escaping(special_password_db,
         assert migrate.main() == 0
     finally:
         get_settings.cache_clear()
+
+
+async def test_the_cloud_and_dev_profiles_keep_the_api_docs(app_factory) -> None:
+    """Issue #401: only the on-prem profile turns the interactive docs off; the cloud's contract checks
+    (schemathesis on /openapi.json) and development keep them."""
+    from tests.conftest import client_for
+
+    app = app_factory()
+    assert app.state.services.settings.deployment == "cloud"
+    async with client_for(app) as client:
+        assert (await client.get("/openapi.json")).json()["info"]["title"] == "Önvizit API"
+        assert (await client.get("/docs")).status_code == 200
+        assert (await client.get("/redoc")).status_code == 200
