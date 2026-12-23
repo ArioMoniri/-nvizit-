@@ -832,7 +832,12 @@ _SPECS = (
         "live",
         INFERENCE,
         # Owner decision 176: "Ozzano - Multilingual Corporate Voice", the male voice approved from the sample.
-        {"type": "string", "maxLength": 64, "pattern": "^[A-Za-z0-9]*$", "default": "2PwDxni9MpXdYqgALrBh"},
+        {
+            "type": "string",
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9]*$",
+            "default": "2PwDxni9MpXdYqgALrBh",
+        },
     ),
     _spec(
         "voices.vela.on_prem_voice",
