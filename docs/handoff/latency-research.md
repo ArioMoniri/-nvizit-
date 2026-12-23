@@ -190,6 +190,16 @@ Speculative decoding (EAGLE-style draft heads, or a small draft model) speeds up
 output distribution; worth asking the hospital about once the prefix cache is confirmed. Output token caps
 (PR #313) already bound the longest answers.
 
+### 2.8 What changes for the patient and staff (owner to know)
+
+* On the pod only (`deployment = onprem`); the cloud product is unchanged (no prefetch, no streaming, no header).
+* A red flag only the model can read in a story (no rule cue, e.g. "sol tarafım bir garip oldu") now joins the
+  session when the model's reading lands (6–22 s later), not before the first question. Red-flag questions are
+  first in the engine's order anyway, the told one is asked next once it lands, and the end check waits for the
+  reading (8 s at most). `ONVIZIT_NARRATIVE_EXTRACTION=wait` keeps the earlier behaviour.
+* A correction made while the note and the story are being made in the background is written with the next
+  pass, so the row may have fewer intermediate revisions; the final row holds every correction.
+
 ## 3. Recommendations for the on-site session
 
 1. Run `onvizitctl latency-sim --visits 3 --steps --json-out /root/latency.json` on the pod before and after

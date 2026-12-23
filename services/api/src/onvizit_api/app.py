@@ -252,7 +252,9 @@ def create_app(
         lane_timeout_ms=settings.lane_timeout_ms,
     )
     prefetch = LanePrefetch(max_inflight=settings.prefetch_max_inflight)
-    inference.prefetch = prefetch if settings.prefetch == "on" else None
+    # Booth latency: the pod only (the cloud product is unchanged).
+    onprem = settings.deployment == "onprem"
+    inference.prefetch = prefetch if settings.prefetch == "on" and onprem else None
     pii_keys = key_provider or build_key_provider(settings, openbao)
     sessionmaker = make_sessionmaker(db_engine)
     services = Services(
@@ -379,7 +381,7 @@ def create_app(
     errors_i18n.install(app)  # after the defaults: patient-language messages on session routes
 
     install_http_metrics(app, version=__version__, git_sha=settings.commit)
-    if settings.server_timing:
+    if settings.server_timing and settings.deployment == "onprem":
         app.add_middleware(step_timing.ServerTimingMiddleware)
 
     app.include_router(

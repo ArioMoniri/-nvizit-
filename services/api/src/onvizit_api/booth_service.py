@@ -3104,6 +3104,8 @@ class BoothService:
         rules' reading of its words (:meth:`_rules_red_flags`, the red flag that closes the story)."""
         if self.s.settings.narrative_extraction != "streamed" or ai_waiting(loaded):
             return False
+        if previsit_flow.flow_of(loaded) != previsit_flow.FLOW:
+            return False  # the pod's flow only: the cloud product's staff alert reads the story at once
         if not department_code(loaded.state) or (await self.s.ai.current()).state != READY:
             return False
         return await self.ai_allowed(db, loaded.session_id, "extraction")

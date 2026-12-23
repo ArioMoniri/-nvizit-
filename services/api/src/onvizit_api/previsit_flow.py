@@ -778,6 +778,8 @@ class PrevisitFlow:
         if not held.made:
             return
         async with self.s.sessionmaker() as db, db.begin():
+            # The session's log first, as every writer takes it (``checkpoint``): one stores a text at a time.
+            await eventstore.lock(db, session_id)
             store = VaultTextStore(db, self.s.vault)
             for (sid, key), value in held.made.items():
                 await store.put(sid, key, value)
