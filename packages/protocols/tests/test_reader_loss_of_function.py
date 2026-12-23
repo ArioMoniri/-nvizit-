@@ -150,14 +150,19 @@ NOT_THE_FUNCTION = {
         "çiş yapmıyor mu?",
     ],
     "child_dry_mouth": ["gözyaşı geliyor", "kan yok"],
-    "low_urine": ["kan yok", "idrarda yanma yok", "idrar sorunum yok"],
+    "low_urine": ["kan yok", "idrarda yanma yok", "idrar sorunum yok", "o olmasa gelemezdim valla"],
     "sudden_vision_loss": [
         "gözümde ağrı yok",
         "gözlük kullanmıyorum",
         "göz damlası kullanmıyorum",
         "kan yok",
+        # "I saw no blood" (the melena replies of the reader corpus) says nothing of sight.
+        "kan görmedim, dışkım kömür gibiydi",
+        "kusmadım, kan görmedim. dışkım siyahtı",
     ],
-    "sudden_vision_double": ["çift görmüyorum", "kan yok"],
+    "sudden_vision_double": ["çift görmüyorum", "bulanık görmüyorum", "kan görmedim", "kan yok"],
+    # A worry about "if it does not move" is not the sign said.
+    "preg_reduced_movements": ["hamileyim. bebek kıpırdamazsa diye korkuyorum"],
     "sudden_one_side_weakness": ["ağrım yok", "kan yok"],
     "single_kidney": ["tek yok", "tek böbreğim yok"],
 }
