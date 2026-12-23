@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 import sys
 from pathlib import Path
 
@@ -436,11 +437,45 @@ def test_the_relatives_wordings_are_collected_as_clips(tmp_path):
     real = clipbuild.collect_texts(root / "content" / "packs", [clipbuild.UI_PHRASES])
     proxies = {t for t, sources in real.items() if any(s.endswith(".text_proxy_tr") for s in sources)}
     # The 17 wordings signed in revision 19 (1011 characters), the closing question's (56) and
-    # revision 22's low-urine wording for a relative (65) and revision 23's nine of the family block (451).
-    assert len(proxies) == 28 and sum(len(t) for t in proxies) == 1011 + 56 + 65 + 451
+    # revision 22's low-urine wording for a relative (65), revision 23's nine of the family block (451) and
+    # revision 33's 22 relative's wordings (1,924 characters, owner decision 160).
+    assert len(proxies) == 50 and sum(len(t) for t in proxies) == 1011 + 56 + 65 + 451 + 1924
     assert "Hasta hakkında eklemek istediğiniz başka bir şey var mı?" in proxies
     localized = clipbuild.collect_localized(root / "content" / "packs", ["en"])
     assert ("en", "How old is the patient?") in localized
+
+
+def test_the_told_confirmations_are_collected_as_clips(tmp_path):
+    """Decision 152: when the story already answered a yes/no question the booth says its told
+    confirmation (``text_told_tr``, a relative's ``text_told_proxy_tr``; ``told``/``told_proxy`` in a
+    translation), so the clip build and the manifest gate read them like the question."""
+    packs = tmp_path / "packs"
+    (packs / "i18n" / "en").mkdir(parents=True)
+    (packs / "p.yaml").write_text(
+        'items:\n  - id: chest_pain\n    text_tr: "Göğsünüzde ağrı var mı?"\n'
+        '    text_told_tr: "Göğsünüzde ağrı olduğunu söylediniz. Doğru anladım mı?"\n'
+        '    text_told_proxy_tr: "Hastanın göğsünde ağrı olduğunu söylediniz. Doğru anladım mı?"\n',
+        encoding="utf-8",
+    )
+    (packs / "i18n" / "en" / "p.yaml").write_text(
+        'items:\n  chest_pain:\n    text: "Do you have chest pain?"\n'
+        '    told: "You said you have chest pain. Is that right?"\n'
+        '    told_proxy: "You said the patient has chest pain. Is that right?"\n',
+        encoding="utf-8",
+    )
+    shutil.copytree(clipbuild.repo_root() / "content" / "phrases", tmp_path / "phrases")
+    texts = clipbuild.collect_texts(packs, [])
+    assert texts["Göğsünüzde ağrı olduğunu söylediniz. Doğru anladım mı?"] == ["p.yaml.items[0].text_told_tr"]
+    assert texts["Hastanın göğsünde ağrı olduğunu söylediniz. Doğru anladım mı?"] == [
+        "p.yaml.items[0].text_told_proxy_tr"
+    ]
+    localized = clipbuild.collect_localized(packs, ["en"])
+    assert localized[("en", "You said you have chest pain. Is that right?")] == [
+        "en/p.yaml.items.chest_pain.told"
+    ]
+    assert localized[("en", "You said the patient has chest pain. Is that right?")] == [
+        "en/p.yaml.items.chest_pain.told_proxy"
+    ]
 
 
 async def test_verify_manifest_checks_each_clips_speaker_and_provider(tmp_path):

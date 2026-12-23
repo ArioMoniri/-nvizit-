@@ -77,8 +77,9 @@ UI_PHRASES = repo_root() / "content" / "phrases" / "ui_phrases_tr.yaml"
 
 #: The pack and phrase fields that are spoken as clips: every ``text_tr`` and, since pack revision 20
 #: (sign-off item 7: shown and spoken in a relative's session), the third-person wording of a question
-#: (``text_proxy_tr``).
-_SPOKEN_KEYS = frozenset({"text_tr", "text_proxy_tr"})
+#: (``text_proxy_tr``), and the told confirmations of decision 152 that the booth says when the patient's
+#: story already answered a yes/no question (``text_told_tr``, a relative's ``text_told_proxy_tr``).
+_SPOKEN_KEYS = frozenset({"text_tr", "text_proxy_tr", "text_told_tr", "text_told_proxy_tr"})
 
 
 def _walk_text_tr(node: Any, path: str, out: dict[str, list[str]]) -> None:
@@ -117,11 +118,18 @@ def collect_texts(packs_dir: Path, phrase_files: Iterable[Path]) -> dict[str, li
 
 
 # Spoken fields of a translation file (content/packs/i18n/<lang>/<pack>.yaml): the same texts that
-# carry ``text_tr`` in the Turkish pack (question, option, clarify template, RED script).
+# carry ``text_tr`` in the Turkish pack (question, option, clarify template, RED script, told confirmation).
 def _walk_translation(doc: dict[str, Any], where: str, out: dict[TextKey, list[str]], lang: str) -> None:
     for item_id, item in (doc.get("items") or {}).items():
-        # ``proxy``: the relative's wording (pack revision 20, sign-off item 7), spoken like the question.
-        texts = {"text": item.get("text"), "clarify": item.get("clarify"), "proxy": item.get("proxy")}
+        # ``proxy``: the relative's wording (pack revision 20, sign-off item 7), spoken like the question;
+        # ``told``/``told_proxy``: the told confirmations (decision 152), spoken like ``text_told_tr``.
+        texts = {
+            "text": item.get("text"),
+            "clarify": item.get("clarify"),
+            "proxy": item.get("proxy"),
+            "told": item.get("told"),
+            "told_proxy": item.get("told_proxy"),
+        }
         texts |= {f"options.{code}": text for code, text in (item.get("options") or {}).items()}
         for field_name, text in texts.items():
             if isinstance(text, str) and text.strip():

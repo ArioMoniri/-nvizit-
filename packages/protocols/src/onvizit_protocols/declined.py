@@ -10,7 +10,8 @@ Mechanism: the API appends ``finish_early_requested`` with reason :data:`REASON`
 ``FrontierInput.safety_only``, and the frontier keeps only red-flag items. Ordering and cutting only: every
 red flag that is open is still asked (P6, P8 for red flags), and triage reads the answers as always (P2). The
 booth switch is ``booth_service.R33_DECLINED_PATH`` (on since decision 160). The two booth lines
-(:data:`LINES`) are not in content/phrases yet, so the path runs without them.
+(:data:`LINES`) are booth phrases of content/phrases (``declined_ack``, ``declined_close``), with Viva's
+clips.
 """
 
 from __future__ import annotations
@@ -36,7 +37,7 @@ REASON = "declined_to_talk"
 DEPARTMENTS = frozenset({"psikiyatri"})
 #: Staff only, Turkish, never shown or spoken to the patient, never triage. Signed (decision 160).
 STAFF_LINE_TR = "Hasta konuşmak istemediğini belirtti; yalnızca güvenlik soruları soruldu."
-#: Booth phrase ids of :data:`LINES`, for when they go into content/phrases with their translations and clips.
+#: Booth phrase ids of :data:`LINES` in content/phrases (the texts there are these, a test pins it).
 PHRASE_ACK = "declined_ack"
 PHRASE_CLOSE = "declined_close"
 #: The two booth lines, signed with the path (decision 160; en/ar/ru on the AI-draft basis of decision 144):

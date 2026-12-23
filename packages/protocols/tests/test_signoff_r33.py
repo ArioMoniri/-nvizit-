@@ -739,3 +739,18 @@ def test_renal_colic_red_only_with_infection_or_a_single_kidney(repo: PackRegist
     assert not item.red_flag and item.text_told_tr and item.text_proxy_tr
     for lang in ("en", "ar", "ru"):
         assert repo.localized("uroloji", lang).clips["item:single_kidney:told"].text
+
+
+@pytest.mark.parametrize("lang", ["tr", "en", "ar", "ru"])
+def test_the_declined_path_lines_are_booth_phrases_with_the_signed_words(lang: str) -> None:
+    """Decision 160: ``declined_ack`` and ``declined_close`` are booth phrases of content/phrases, worded as
+    signed (``declined.LINES``), not templates, and clip-ready (no ``review: pending``)."""
+    from onvizit_protocols.phrases import load_phrases, phrases_dir_for
+
+    phrases = {p.id: p for p in load_phrases(phrases_dir_for(REPO_PACKS), lang).phrases}
+    for pid in (declined.PHRASE_ACK, declined.PHRASE_CLOSE):
+        assert phrases[pid].text == declined.LINES[pid][lang], (lang, pid)
+        assert not phrases[pid].template and not phrases[pid].pending_review
+    text = (phrases_dir_for(REPO_PACKS) / "SIGNOFF.md").read_text(encoding="utf-8")
+    assert "| 2026-12-23 | `declined_ack`, `declined_close` |" in text
+    assert "The clinician (role only), owner decision 160, 2026-12-23" in text

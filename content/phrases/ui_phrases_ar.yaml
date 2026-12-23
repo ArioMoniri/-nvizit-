@@ -4,11 +4,12 @@
 # pack revision 22; family_bridge: 2026-12-19, pack revision 23; offscreen_asks: 2026-12-20, owner decision 103,
 # by role clinician; side_reply_*, side_return, off_topic_redirect, restate_ack, why_* and premise_confirm*:
 # 2026-12-20, signed by the clinician role, owner decision 105; closing_question: owner decision 106) on the instruction of the
-# clinical owner. source_sha256 is the hash of the Turkish phrases it translates.
+# clinical owner (declined_ack, declined_close: 2026-12-23, signed by the clinician role, owner decision 160,
+# on the AI-draft basis of decision 144, review: ai_draft_native_review_pending). source_sha256 is the hash of the Turkish phrases it translates.
 language: ar
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-19"}
-source_sha256: "a40e04e5d52e8e6430bb735151ba0af11500d482e4b17ff804f8fb09e7aec398"
+source_sha256: "4c40fd03f6f2447e20792e6b10e2682d61cd7b7d79889970c1a33abc2a306941"
 phrases:
   - id: greeting
     text: "مرحبًا، أهلًا وسهلًا بكم."
@@ -125,3 +126,7 @@ phrases:
     text: "قلت سابقًا إن رأسك يؤلمك؛ أليس هناك ألم الآن؟"
   - id: closing_question
     text: "هل لديك سؤال تود أن تطرحه على طبيبك؟ إن وُجد فقله لي وسأدوّنه."
+  - id: declined_ack
+    text: "أفهم ذلك، لا بأس إن كنتم لا ترغبون في الحديث. من أجل سلامتكم سأطرح عليكم بضعة أسئلة قصيرة فقط."
+  - id: declined_close
+    text: "شكرًا لكم. هذا كل شيء. سيتحدث معكم طبيبكم وجهًا لوجه؛ يُرجى انتظار دوركم."

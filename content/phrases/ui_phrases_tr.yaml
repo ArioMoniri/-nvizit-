@@ -252,3 +252,12 @@ phrases:
     kind: transition
     review: pending
     text_tr: "Doktorunuza sormak istediğiniz bir soru var mı? Varsa söyleyin, not alayım."
+  # Pack revision 33 (signed 2026-12-23 by the clinician role, owner decision 160; content/phrases/SIGNOFF.md,
+  # docs/review/signoff-r33.md): the psikiyatri path when the patient says they do not want to talk
+  # (onvizit_protocols.declined): the acknowledging line, then only the safety questions, then the close.
+  - id: declined_ack
+    kind: acknowledgement
+    text_tr: "Anlıyorum, konuşmak istemiyorsanız sorun değil. Güvenliğiniz için yalnızca birkaç kısa soru soracağım."
+  - id: declined_close
+    kind: closing
+    text_tr: "Teşekkür ederim. Bu kadar. Doktorunuz sizinle yüz yüze görüşecek; lütfen sıranızı bekleyin."
