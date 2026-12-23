@@ -16,6 +16,8 @@ htmlcov/
 *.mp3
 *.wav
 *.webm
+# The orb loop of the booth's welcome (owner decision 156) is a bundled asset, not a recording.
+!apps/patient-web/public/brand/orb-loop.webm
 .DS_Store
 playwright-report/
 test-results/

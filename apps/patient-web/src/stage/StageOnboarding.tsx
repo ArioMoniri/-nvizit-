@@ -1,5 +1,8 @@
 "use client";
 import { useState } from "react";
+import { OrbHalo } from "@onvizit/ui/brand";
+import { OrbIntro } from "@/brand/OrbIntro";
+import { OrbWipe } from "@/brand/OrbWipe";
 import { useI18n } from "@/i18n/context";
 import { api, ApiError } from "@/lib/api";
 import type { Presentation } from "@/lib/presentation";
@@ -100,6 +103,9 @@ export function StageOnboarding({ presentation, onVerified }: { presentation: Pr
       {({ lens }) => (
         <>
           {presentation.mascot.enabled ? <Mascot className="sg-viva" frame={frame(initialMascot, settings)} /> : null}
+          {/* Owner decision 156: the welcome orb and the orb wipe between these pages. */}
+          <OrbIntro greeting={o.welcome} />
+          <OrbWipe step={step} content=".sg-say__turn" />
           <main className="sg-say" aria-live="polite">
             <div className="sg-say__turn" key={step}>
               <h1 className="sg-line">{line}</h1>
@@ -172,6 +178,8 @@ export function StageOnboarding({ presentation, onVerified }: { presentation: Pr
               </Key>
             )}
           </Glass>
+          {/* Owner decision 156: the halo behind the tray (anchored to it, so after it in the page). */}
+          <OrbHalo className="ob-halo--dock" hollow={false} />
           {step === "appt" ? (
             <button type="button" className="sg-alt" onClick={notMine}>
               {exists ? o.keep : o.notMine}
