@@ -215,8 +215,9 @@ test("stage RED path: after a red-flag answer the visit turns quiet, and nothing
   expect(await page.locator(".sg-chip").getAttribute("data-note")).not.toBe("fly");
   expect(await page.evaluate(() => Object.keys(window.sessionStorage).some((k) => k.startsWith("onvizit.stage.quiet.")))).toBe(true);
   await dock(page).getByRole("button", { name: "Hayır" }).click();
-  // The RED screen itself is the existing one.
+  // The RED screen itself is the existing one, with no "Sorun bildir".
   await expect(page.locator(".stg")).toHaveCount(0, { timeout: 30_000 });
+  await expect(page.locator(".rp-entry")).toHaveCount(0);
 });
 
 test("colleague on video: he is shown, she waits in a corner, and the logo never lies under either", async ({ page }) => {
@@ -379,42 +380,4 @@ test("research on the stage: the owner's invitation just above the unchanged con
   await expect(page.locator(".sg-cele")).toHaveCount(0);
 });
 
-// RB-57: "report a problem" with the line just spoken. On by default (its texts are signed, owner decision 121);
-// a round control in the top band opens a sheet; the interview is never answered from it.
-test("report a problem: hidden when switched off in the admin panel", async ({ page }) => {
-  const off = new FixtureApi({ resumeAt: "question_1", presentation: { reports: { enabled: false } } });
-  await open(page, off);
-  await expect(line(page)).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByRole("button", { name: "Bu satırla ilgili sorun bildir" })).toHaveCount(0);
-});
-
-for (const lang of ["tr", "ar"] as const) {
-  test(`report a problem: send one, ${lang}`, async ({ page }) => {
-    const api = new FixtureApi({ resumeAt: "question_1", presentation: {}, language: lang });
-    await open(page, api);
-    await expect(line(page)).toBeVisible({ timeout: 30_000 });
-    const answers = api.posts("/answers").length;
-    const flag = page.locator(".sg-flag button");
-    await expect(flag).toBeVisible();
-    const box = (await flag.boundingBox())!;
-    expect(box.width).toBeGreaterThanOrEqual(48);
-    expect(box.height).toBeGreaterThanOrEqual(48);
-    await flag.click();
-    const sheet = page.locator("dialog[open]");
-    await expect(sheet).toBeVisible();
-    await expect(sheet.locator("button[role='radio']")).toHaveCount(4);
-    await sheet.locator("button[role='radio']").first().click();
-    await sheet.locator("textarea").fill("ses biraz bozuk");
-    await sheet.locator(".ov-btn--primary").click();
-    await expect(page.locator("dialog[open]")).toHaveCount(0);
-    await expect(page.locator(".sg-report__thanks[data-shown]")).toBeVisible();
-    await expect.poll(() => api.posts("/line-reports").length).toBe(1);
-    const sent = api.posts("/line-reports")[0] as Record<string, unknown>;
-    expect(sent).toMatchObject({ category: "pronunciation", note: "ses biraz bozuk" });
-    expect(Object.keys(sent).sort()).toEqual(["category", "clip_id", "item_id", "live", "note", "speaker", "wording_id"]);
-    // Nothing was answered from the sheet, and the question is still on screen.
-    expect(api.posts("/answers").length).toBe(answers);
-    await expect(line(page)).toBeVisible();
-    if (lang === "ar") expect(await page.evaluate(() => document.documentElement.dir)).toBe("rtl");
-  });
-}
+// RB-57: "Sorun bildir" (the entry, the sheet, the report sent) is in report.spec.ts.

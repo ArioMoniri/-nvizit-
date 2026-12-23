@@ -1,0 +1,411 @@
+/* RB-57: the booth's "Sorun bildir" entry and sheet.
+   - The entry is a labelled pill (icon and text, 52 px high) at the inline end of the stage's control row: the
+     row spans the band, so the pill keeps one place on every stage screen whatever the journey capsule shows.
+   - The sheet is a native modal dialog docked to the bottom (centred on a wide screen): a title, the quoted
+     line, the reasons as one column of large cards, the note, and the two buttons pinned to its bottom edge
+     inside the safe area. Its type follows the booth's "A+" (data-text="large"); it fits 360 px. */
+
+/* ── entry ─────────────────────────────────────────────────────────────────────────────────────────────── */
+.stg .sg-top:has(> .rp-slot) {
+  inset-inline-end: 0.75rem;
+  max-width: none;
+  container-type: inline-size;
+  /* the empty middle of the row lets taps through to the stage */
+  pointer-events: none;
+}
+.stg .sg-top:has(> .rp-slot) > * {
+  pointer-events: auto;
+}
+@media (min-aspect-ratio: 1/1) {
+  .stg .sg-top:has(> .rp-slot) {
+    inset-inline-end: 1.25rem;
+  }
+}
+/* the call's logo stands at the top inline end: the pill stands just before it */
+@media (min-width: 700px) {
+  .stg:is([data-stage="call"], [data-stage="hv"]) .sg-top:has(> .rp-slot) {
+    inset-inline-end: calc(1.25rem + var(--logo-w, 4.2rem) + 0.5rem);
+  }
+}
+/* the journey capsule gives way first (its name ends in an ellipsis); the pill never does. The room left is the
+   row (container units) less one or two round controls and the pill (its width, set by ReportIssueButton). */
+.stg .sg-top:has(> .rp-slot) > .sg-bar .sg-in {
+  max-width: calc(100cqi - 3.75rem - var(--rp-w, 10rem) - 1.25rem);
+}
+.stg .sg-top:has(> .rp-slot):has(.sg-hist ~ .sg-hist) > .sg-bar .sg-in {
+  max-width: calc(100cqi - 7.5rem - var(--rp-w, 10rem) - 1.25rem);
+}
+.sg-top > .rp-slot {
+  position: relative;
+  flex: none;
+  margin-inline-start: auto;
+  border-radius: 999px;
+}
+.rp-entry {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-height: 3.25rem;
+  min-width: 3.25rem;
+  padding: 0 1.1rem 0 0.9rem;
+  border-radius: 999px;
+  font: 600 1.05rem/1.2 var(--font-sans, system-ui);
+  color: #1d1d1f;
+  white-space: nowrap;
+}
+.rp-entry:focus-visible {
+  outline: 3px solid var(--c-blue, #0062d6);
+  outline-offset: 2px;
+}
+.rp-entry__ico {
+  width: 1.35rem;
+  height: 1.35rem;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+/* a phone: the label stays, a little smaller */
+@media (max-width: 420px) {
+  .rp-entry {
+    gap: 0.3rem;
+    padding: 0 0.8rem 0 0.65rem;
+    font-size: 0.95rem;
+  }
+}
+
+/* ── sheet ─────────────────────────────────────────────────────────────────────────────────────────────── */
+.rp-sheet {
+  --rp-ink: #1c1c1e;
+  --rp-ink-2: #48484a;
+  --rp-line: #7a8496;
+  --rp-blue: #0058c2;
+  --rp-pad: 1.25rem;
+  position: fixed;
+  inset-block: auto 0;
+  inset-inline: 0;
+  margin: 0 auto;
+  padding: 0;
+  width: min(40rem, 100vw);
+  max-width: 100vw;
+  /* the whole screen at most, less the top safe area: the action row can never be pushed below the fold */
+  max-height: calc(100vh - env(safe-area-inset-top, 0px));
+  max-height: calc(100dvh - env(safe-area-inset-top, 0px));
+  border: 0;
+  border-start-start-radius: 1.5rem;
+  border-start-end-radius: 1.5rem;
+  color: var(--rp-ink);
+  background: #fff;
+  box-shadow: 0 -12px 40px rgba(0, 0, 0, 0.18);
+  font-size: 1rem;
+  overflow: hidden;
+  /* clip, not a scroll box: focusing a card never scrolls the sheet itself, only its body */
+  overflow: clip;
+}
+.rp-sheet[data-text="large"] {
+  font-size: 1.25rem;
+}
+.rp-sheet::backdrop {
+  background: rgba(0, 0, 0, 0.45);
+}
+/* a column: the title and the action row keep their height, only the body between them scrolls */
+.rp-sheet[open] {
+  display: flex;
+  flex-direction: column;
+}
+@media (min-width: 760px) and (min-height: 700px) {
+  .rp-sheet {
+    inset-block: 0;
+    margin: auto;
+    max-height: calc(100vh - 3rem);
+    max-height: calc(100dvh - 3rem);
+    border-radius: 1.5rem;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .rp-sheet[open] {
+    animation: rp-in 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+}
+@keyframes rp-in {
+  from {
+    transform: translateY(1.5rem);
+    opacity: 0;
+  }
+}
+.rp-sheet__in {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 0;
+  overflow: hidden;
+  overflow: clip;
+}
+.rp-title {
+  flex: none;
+  margin: 0;
+  padding: var(--rp-pad) var(--rp-pad) 0.5rem;
+  font: 700 1.4em/1.25 var(--font-sans, system-ui);
+}
+.rp-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0.25rem var(--rp-pad) 1rem;
+}
+.rp-sub {
+  display: block;
+  margin: 1.1rem 0 0.5rem;
+  font: 700 1.05em/1.3 var(--font-sans, system-ui);
+}
+
+/* the quoted line */
+.rp-quote {
+  margin: 0;
+  padding: 0.85rem 1rem;
+  border-radius: 1rem;
+  background: #f2f4f7;
+  border-inline-start: 4px solid var(--rp-blue);
+}
+.rp-quote__label {
+  font: 600 0.9em/1.3 var(--font-sans, system-ui);
+  color: var(--rp-ink-2);
+}
+.rp-quote__text {
+  margin: 0.3rem 0 0;
+  font: 600 1.15em/1.4 var(--font-sans, system-ui);
+  overflow-wrap: anywhere;
+}
+.rp-quote__text[data-empty] {
+  font-weight: 500;
+  color: var(--rp-ink-2);
+}
+.rp-quote__tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+.rp-switch,
+.rp-replay {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  min-height: 3rem;
+  padding: 0 1rem;
+  border-radius: 999px;
+  font: 600 0.95em/1.2 var(--font-sans, system-ui);
+  color: var(--rp-ink);
+  background: #fff;
+  box-shadow: inset 0 0 0 2px var(--rp-line);
+}
+.rp-switch__track {
+  position: relative;
+  width: 2.4em;
+  height: 1.4em;
+  flex: none;
+  border-radius: 999px;
+  background: #8e96a5;
+  transition: background 150ms linear;
+}
+.rp-switch__thumb {
+  position: absolute;
+  top: 0.15em;
+  inset-inline-start: 0.15em;
+  width: 1.1em;
+  height: 1.1em;
+  border-radius: 50%;
+  background: #fff;
+  transition: inset-inline-start 150ms ease;
+}
+.rp-switch[aria-checked="true"] .rp-switch__track {
+  background: var(--rp-blue);
+}
+.rp-switch[aria-checked="true"] .rp-switch__thumb {
+  inset-inline-start: 1.15em;
+}
+.rp-replay__ico {
+  width: 1.1em;
+  height: 1.1em;
+  fill: currentColor;
+}
+
+/* the reasons: one column of large cards, full text, a check on the chosen one */
+.rp-reasons {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.55rem;
+}
+.rp-reason {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.8rem;
+  min-height: 3.5rem;
+  padding: 0.6rem 0.9rem;
+  border-radius: 1rem;
+  text-align: start;
+  font: 600 1.05em/1.35 var(--font-sans, system-ui);
+  color: var(--rp-ink);
+  background: #fff;
+  box-shadow: inset 0 0 0 2px #c4c9d2;
+}
+.rp-reason__ico {
+  display: grid;
+  place-items: center;
+  width: 2.4em;
+  height: 2.4em;
+  border-radius: 0.75rem;
+  background: #eef1f5;
+}
+.rp-reason__ico svg,
+.rp-reason__check svg {
+  width: 1.35em;
+  height: 1.35em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.rp-reason__text {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.rp-reason__check {
+  display: grid;
+  place-items: center;
+  width: 1.9em;
+  height: 1.9em;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 2px var(--rp-line);
+  color: transparent;
+}
+.rp-reason[aria-checked="true"] {
+  background: #e3eefc;
+  box-shadow: inset 0 0 0 3px var(--rp-blue);
+}
+.rp-reason[aria-checked="true"] .rp-reason__ico {
+  background: #fff;
+  color: var(--rp-blue);
+}
+.rp-reason[aria-checked="true"] .rp-reason__check {
+  background: var(--rp-blue);
+  box-shadow: none;
+  color: #fff;
+}
+.rp-reason:focus-visible,
+.rp-switch:focus-visible,
+.rp-replay:focus-visible,
+.rp-btn:focus-visible,
+.rp-note:focus-visible {
+  outline: 3px solid var(--rp-blue);
+  outline-offset: 2px;
+}
+
+/* the note */
+.rp-note__label {
+  margin-bottom: 0.2rem;
+}
+.rp-note__hint {
+  margin: 0 0 0.45rem;
+  font: 500 0.95em/1.4 var(--font-sans, system-ui);
+  color: var(--rp-ink-2);
+}
+.rp-note {
+  display: block;
+  width: 100%;
+  min-height: 3.5rem;
+  padding: 0.6rem 0.8rem;
+  border: 0;
+  border-radius: 0.9rem;
+  font: 500 1.05em/1.4 var(--font-sans, system-ui);
+  color: var(--rp-ink);
+  background: #fff;
+  box-shadow: inset 0 0 0 2px var(--rp-line);
+  resize: vertical;
+}
+.rp-note__count {
+  margin: 0.3rem 0 0;
+  text-align: end;
+  font: 500 0.9em/1.3 var(--font-sans, system-ui);
+  color: var(--rp-ink-2);
+  font-variant-numeric: tabular-nums;
+}
+.rp-note__count[data-full] {
+  color: #a3261b;
+}
+
+/* the bottom row: always in view, inside the safe area */
+.rp-foot {
+  flex: none;
+  padding: 0.75rem var(--rp-pad) calc(0.9rem + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid #d6dae1;
+  background: #fff;
+}
+.rp-why,
+.rp-failed {
+  margin: 0 0 0.6rem;
+  font: 500 0.95em/1.4 var(--font-sans, system-ui);
+  color: var(--rp-ink-2);
+}
+.rp-failed {
+  color: #a3261b;
+  font-weight: 600;
+}
+.rp-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
+}
+.rp-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  min-height: 3.5rem;
+  padding: 0.5rem 1rem;
+  border-radius: 1rem;
+  font: 700 1.1em/1.2 var(--font-sans, system-ui);
+}
+.rp-btn--secondary {
+  color: var(--rp-ink);
+  background: #fff;
+  box-shadow: inset 0 0 0 2px var(--rp-line);
+}
+.rp-btn--primary {
+  color: #fff;
+  background: var(--rp-blue);
+}
+/* waiting for a reason: grey but readable (text 6:1, edge 3.9:1 against the sheet), never white on white */
+.rp-btn--primary[aria-disabled="true"] {
+  color: #3f4652;
+  background: #e4e7ec;
+  box-shadow: inset 0 0 0 2px var(--rp-line);
+  cursor: not-allowed;
+}
+.rp-btn--primary[aria-busy="true"] {
+  cursor: progress;
+}
+
+/* sent: the thank-you in the sheet, then it closes by itself */
+.rp-done {
+  display: grid;
+  justify-items: center;
+  gap: 0.9rem;
+  padding: 1.5rem var(--rp-pad) calc(2rem + env(safe-area-inset-bottom, 0px));
+  text-align: center;
+}
+.rp-done__mark {
+  width: 3.5rem;
+  height: 3.5rem;
+}
+.rp-done__text {
+  margin: 0;
+  max-width: 26em;
+  font: 600 1.2em/1.45 var(--font-sans, system-ui);
+}
