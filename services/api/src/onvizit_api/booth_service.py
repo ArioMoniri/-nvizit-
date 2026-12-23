@@ -1359,7 +1359,7 @@ class BoothService:
                 return
             for item_id, by in covers:
                 payload = {"item_id": item_id, "by": list(by), "rule": f"{table.ref}#covers"}
-                await self.append(db, loaded, "item_covered", payload)
+                await self._cover_item(db, loaded, payload)
             for item_id, value, source in implied:
                 await self.append(
                     db,
@@ -1371,6 +1371,35 @@ class BoothService:
                         "facts": [{"fact_id": str(uuid7()), "item_id": item_id, "value": value, "spans": []}],
                     },
                 )
+
+    async def _cover_item(self, db: AsyncSession, loaded: Loaded, payload: dict[str, Any]) -> None:
+        """An ``item_covered`` of the dedupe step, written only when the engine takes it (POD-EVAL on kit
+        3f, #271: ``engine_rejected_event type=item_covered``, then ``optional_step_failed step=dedupe``).
+        Since decision 203 a told fact can be settled as an answer in the same replay (``restated``), so a
+        cover computed beside it may name an item that is already answered, told or otherwise refused by
+        the engine. The event is tried on the log as it stands (as :meth:`_admitted_facts` does); a cover
+        the engine would refuse is moot and a no-op (its reason logged), never an error that stops the
+        step's other covers and implied facts."""
+        seq = (loaded.events[-1].seq if loaded.events else 0) + 1
+        trial = {**payload, "type": "item_covered", "seq": seq, "at": iso(utcnow())}
+        events = [e.as_engine_dict() for e in loaded.events if e.type not in eventstore.API_ONLY_EVENTS]
+        try:
+            state = self.s.engine.replay([*events, trial])
+        except (ValueError, KeyError, TypeError):
+            state = None
+        if state is not None:
+            refused = [
+                r for r in get(state, "rejected_events") or [] if isinstance(r, dict) and r.get("seq") == seq
+            ]
+            if refused:
+                logger.info(
+                    "dedupe_cover_moot session_id=%s rule=%s reason=%s",
+                    loaded.session_id,
+                    payload.get("rule"),
+                    refused[0].get("reason"),
+                )
+                return
+        await self.append(db, loaded, "item_covered", payload)
 
     async def _told_derivations(
         self, db: AsyncSession, loaded: Loaded, waived: frozenset[str] = frozenset()
@@ -1392,17 +1421,17 @@ class BoothService:
         # question; the one told or answered covers the other (``item_covered``, P15).
         for item_id, by in site_covers(pack, loaded.state):
             payload = {"item_id": item_id, "by": list(by), "rule": "code:site_concept"}
-            await self.append(db, loaded, "item_covered", payload)
+            await self._cover_item(db, loaded, payload)
         # Site retest 2026-12-22 (finding 4): the red flag answered "no" covers its optional variant.
         for item_id, by in same_concept_covers(pack, loaded.state):
             payload = {"item_id": item_id, "by": list(by), "rule": "code:same_concept"}
-            await self.append(db, loaded, "item_covered", payload)
+            await self._cover_item(db, loaded, payload)
         # Sim review r17 m6: an itch-only story (dermatology) is not asked the generic "a pain now".
         if itch_covers(pack, loaded.state, True):
             itch_only = itch_only_story(await self.narrative_text(db, loaded))
             for item_id, by in itch_covers(pack, loaded.state, itch_only):
                 payload = {"item_id": item_id, "by": list(by), "rule": "code:itch_only"}
-                await self.append(db, loaded, "item_covered", payload)
+                await self._cover_item(db, loaded, payload)
         classes = await self._medicine_classes(db, loaded)
         side = await self._told_location_side(db, loaded)
         # Sim review r28 R1: only a signed decision-table ``implies`` row may fill a triage input.
