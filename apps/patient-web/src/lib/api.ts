@@ -59,6 +59,8 @@ export class ApiError extends Error {
   readonly patient: { text: string; language: string } | null;
   /** `value_out_of_range` (owner report 2026-12): the item's own bounds the server refused the number by. */
   readonly bounds: { min: number; max: number } | null;
+  /** `429`: the seconds the api's `Retry-After` asks the booth to wait; null otherwise. */
+  retryAfter: number | null = null;
 
   constructor(
     status: number,
@@ -94,9 +96,15 @@ async function parseError(res: Response): Promise<ApiError> {
     const patient = e.message && e.language ? { text: e.message, language: e.language } : null;
     const [min, max] = [Number(e.min), Number(e.max)];
     const bounds = e.min != null && e.max != null && Number.isFinite(min) && Number.isFinite(max) ? { min, max } : null;
-    return new ApiError(res.status, e.code, e.message_tr, e.retryable, patient, bounds);
+    return withRetryAfter(new ApiError(res.status, e.code, e.message_tr, e.retryable, patient, bounds), res);
   }
-  return new ApiError(res.status, `http_${res.status}`, null, res.status >= 500 || res.status === 429);
+  return withRetryAfter(new ApiError(res.status, `http_${res.status}`, null, res.status >= 500 || res.status === 429), res);
+}
+
+function withRetryAfter(err: ApiError, res: Response): ApiError {
+  const s = Number(res.headers?.get?.("Retry-After"));
+  if (Number.isFinite(s) && s > 0) err.retryAfter = Math.min(3600, Math.ceil(s));
+  return err;
 }
 
 async function request<S extends z.ZodTypeAny>(
