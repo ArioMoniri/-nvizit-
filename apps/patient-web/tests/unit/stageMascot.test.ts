@@ -177,7 +177,7 @@ describe("clip manifest", () => {
       else expect(c.from ?? 0, key).toBeLessThan(c.to ?? c.duration);
       expect(c.to ?? 0, key).toBeLessThanOrEqual(c.duration);
     }
-    expect(Object.keys(MANIFEST.clips).sort()).toEqual(["check", "clap", "close_proud", "colleague_idle", "colleague_speaking", "hold", "idle", "lookaway", "lookback", "nod", "notes", "serious", "speaking"]);
+    expect(Object.keys(MANIFEST.clips).sort()).toEqual(["check", "clap", "close_proud", "colleague_idle", "colleague_speaking", "cup_ear", "hold", "idle", "lean_in", "lookaway", "lookback", "nod", "notes", "serious", "speaking"]);
     expect(existsSync(pub + MANIFEST.still.host)).toBe(true);
     expect(existsSync(pub + MANIFEST.still.colleague)).toBe(true);
     // Her seven loops and one-shots, and her notepad (RB-62).
