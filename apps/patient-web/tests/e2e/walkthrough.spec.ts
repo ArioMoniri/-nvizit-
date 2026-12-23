@@ -41,9 +41,14 @@ test("item 9: the T.C. keypad takes a physical keyboard (digits, Backspace, Ente
   await expect(filled).toHaveCount(10);
   await page.keyboard.press("Backspace");
   await expect(filled).toHaveCount(9);
-  // Enter before the number is whole sends nothing.
+  // Enter before the number is whole sends nothing: the tray says the number is short (#363), and
+  // "Numarayı düzelt" keeps the digits for the keyboard to finish.
   await page.keyboard.press("Enter");
+  await expect(page.locator('.sg-tcerr[data-outcome="short"]')).toBeVisible();
   expect(lookups).toHaveLength(0);
+  await page.getByRole("button", { name: "Numarayı düzelt" }).click();
+  await expect(page.locator('.sg-dock[data-d="keypad"]')).toBeVisible();
+  await expect(filled).toHaveCount(9);
   await page.keyboard.type("46");
   await expect(filled).toHaveCount(11);
   await expect(page.getByRole("img", { name: /11\/11 hane/ })).toBeVisible();
