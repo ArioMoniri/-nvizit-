@@ -74,3 +74,40 @@ export function fit(view: { w: number; h: number }, size: [number, number], page
 
 /** The clip's files for a screen: landscape on a screen wider than tall. */
 export const filesFor = (scene: TurnScene, view: { w: number; h: number }): TurnFiles => (view.w > view.h ? scene.landscape : scene.portrait);
+
+/** How long the camera takes from the clip's last frame onto the still's page (ms, ease-out; never a cut). */
+export const ZOOM_MS = 520;
+/** The still and the writing come over the zoomed clip in this long (ms). */
+export const CROSSFADE_MS = 260;
+
+/**
+ * Kit 3f.1 (owner): the camera move from the turn's last frame onto the sharp still. A uniform scale and a
+ * move of the clip (drawn at `frame`, transform origin at its top left) that lays its page `from` (on the
+ * screen) onto the still's page `to`: the same width, the top edges and the centres across together (the
+ * landscape clip's page runs off the foot of its frame, so its top is the edge both pictures share).
+ */
+export function zoomOnto(frame: Rect, from: Rect, to: Rect): { s: number; tx: number; ty: number } {
+  const s = to.w / from.w;
+  // p' = frame.origin + s (p - frame.origin) + t, for the top centre of the page.
+  const cx = from.x + from.w / 2;
+  const tx = to.x + to.w / 2 - (frame.x + s * (cx - frame.x));
+  const ty = to.y - (frame.y + s * (from.y - frame.y));
+  return { s, tx, ty };
+}
+
+/**
+ * Kit 3f.1: the still as large as its page can be with the page whole on the screen (inside `margin`), the page
+ * centred; the rest of the frame runs off the screen, on the page colour it was drawn on. Larger than cover
+ * or contain alike: the camera then moves in from the clip's last frame (portrait, phone), and the notes are
+ * at their largest.
+ */
+export function fitPage(view: { w: number; h: number }, size: [number, number], page: Frac, margin = 8): { frame: Rect; page: Rect } {
+  const k = Math.min((view.w - 2 * margin) / (page[2] * size[0]), (view.h - 2 * margin) / (page[3] * size[1]));
+  const w = size[0] * k;
+  const h = size[1] * k;
+  const pw = page[2] * w;
+  const ph = page[3] * h;
+  const px = (view.w - pw) / 2;
+  const py = (view.h - ph) / 2;
+  return { frame: { x: px - page[0] * w, y: py - page[1] * h, w, h }, page: { x: px, y: py, w: pw, h: ph } };
+}
