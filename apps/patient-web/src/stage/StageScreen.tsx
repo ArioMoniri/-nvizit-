@@ -601,7 +601,7 @@ export default function StageScreen({
       const id = asideSeq.current--;
       setAside({ id, text });
       toMascot({ type: "react", clip: "lean_in", has: true });
-      if (speechAllowed) speak({ id, text, clip: null });
+      if (maySpeak) speak({ id, text, clip: null });
       // Counted for the panel's İzleme ("Duyma uyarıları"): the kind only, never audio or words.
       void countHearing(sessionId, want.key);
     };
