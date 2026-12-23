@@ -546,6 +546,9 @@ class PrevisitFlow:
             approved_at=approved_at,
             respondent=respondent_of(state),
             told_denied_entries=previsit.told_denied(m.pack, to_plain(get(state, "told_denied_marks")) or []),
+            told_denied_gate_entries=previsit.told_denied_gate(
+                m.pack, to_plain(get(state, "told_denied_gate_marks")) or []
+            ),
             used_previous_context=bool(start.get("has_context")),
             followups=await followups.records(svc, db, loaded),
             side_replies=await side_replies.records(svc, db, loaded),
