@@ -150,7 +150,7 @@ def build(
         side_replies=side_replies,
         patient_questions=patient_questions,
         icd_suggestions=icd_suggestions,
-        staff_lines=previsit.row_staff_lines(pack, inputs.values, told, red=bool(sources)),
+        staff_lines=previsit.row_staff_lines(pack, inputs.values, told, red=bool(sources), rows=sheets.rows),
         told_denied_entries=told_denied_entries,
         told_denied_gate_entries=told_denied_gate_entries,
         facts=[
