@@ -7,11 +7,22 @@ import "@/components/ui/ui.css";
 import "./ops.css";
 import "@/screens/sql/sqlExplorer.css";
 import "@/layout/shell.css";
+// Owner decision 156: the Ö-orb logo and the sign-in halo (own file, after the shell's styles).
+import "@onvizit/ui/brand.css";
+import "./brand.css";
 
 export const metadata: Metadata = {
   title: { default: "İzleme merkezi · Önvizit", template: "%s · İzleme merkezi" },
   robots: { index: false, follow: false, nocache: true, googleBot: { index: false, follow: false } },
   formatDetection: { telephone: false, email: false, address: false },
+  // The orb alone (owner decision 156): a simplified still orb at favicon sizes.
+  icons: {
+    icon: [
+      { url: "/favicon.svg", type: "image/svg+xml" },
+      { url: "/favicon.ico", sizes: "16x16 32x32 48x48" },
+    ],
+    apple: [{ url: "/apple-touch-icon.png", sizes: "180x180" }],
+  },
 };
 
 export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#F2F2F7" };
