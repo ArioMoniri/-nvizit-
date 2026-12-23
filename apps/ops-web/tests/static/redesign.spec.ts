@@ -139,7 +139,8 @@ test("the shell: the Ö-orb logo (owner decision 156), a glass top bar, the acco
   await expect(nav.getByRole("link", { name: "Önvizit yönetim paneli, ana sayfa" }).locator(".ops-brand__name .ob-wm")).toBeVisible();
   // No colour wash and no uppercase labels anywhere in the shell.
   const shell = await page.evaluate(() => {
-    const els = [...document.querySelectorAll<HTMLElement>(".ops-sidebar *, .ops-topbar *, .ops-header *")];
+    // (the Ö-orb logo of owner decision 156 is a mark, drawn in its own weight: not the shell's text)
+    const els = [...document.querySelectorAll<HTMLElement>(".ops-sidebar *, .ops-topbar *, .ops-header *")].filter((e) => !e.closest(".ob-mark, .ob-wm"));
     return {
       upper: els.filter((e) => getComputedStyle(e).textTransform === "uppercase").length,
       wash: getComputedStyle(document.querySelector(".onp-app")!).backgroundImage,
