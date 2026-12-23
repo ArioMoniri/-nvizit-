@@ -177,6 +177,8 @@ export const PROBE_CODE_TR: Record<string, string> = {
   unauthorized: "anahtar reddedildi",
   not_configured: "ayarlanmadı",
   model_unknown: "anahtar geçerli; dudak eşleme modelinin yolu henüz bilinmiyor (Ayarlar › Sorular ve medya)",
+  model_not_configured: "model adı girilmedi; istek gönderilmedi",
+  model_not_allowed: "model adı izinli modeller listesinde yok; istek gönderilmedi",
 };
 
 const PROBE_TARGETS = ["model", "stt", "tts", "tts_secondary", "deid", "appointments", "database", "elevenlabs", "higgsfield", "mascot_generator"];

@@ -906,7 +906,8 @@ Backoff is 200 ms × 2^attempt with full jitter. `Retry-After` is honoured up to
   `model.breaker.open_s` seconds; while open every call fails at once with `breaker_open`. One trial call
   half-opens it.
 - Closed error codes: `unreachable`, `timeout`, `http_4xx`, `http_5xx`, `bad_response`, `schema_invalid`,
-  `queue_timeout`, `breaker_open`. Codes only; never text.
+  `queue_timeout`, `breaker_open`, and the model guard's `model_not_configured` and `model_not_allowed` (no
+  request was sent). Codes only; never text.
 - One usage row per call: lane, queue time, upstream time, tokens when reported, error code. No text.
   The row goes to `usage_event` with `line = 'model'`, the job in `purpose` (a closed set; an unknown job
   is `other`), the upstream time in `latency_ms`, plus `queue_ms`, `tokens_in`, `tokens_out` (NULL when the
