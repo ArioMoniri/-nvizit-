@@ -46,27 +46,28 @@ test(`a full visit (${POLICY}): every line is heard after the first touch, and s
   await booth.install();
   await page.goto(`${srv.origin}/`);
   try {
-    // The first touches (on the pod the T.C. keypad comes before these), then no touch for a while.
+    // The first touches (on the pod the T.C. keypad comes before these), then no touch for a while: the
+    // patient listens to each line before answering.
     await booth.tap(/^Sağlık bilgilerimin/);
     await booth.tap(/^Devam et/);
-    await booth.line("Merhaba, hoş geldiniz");
-    await booth.line("Bu da ekip arkadaşım Vida", 90_000);
-    await booth.wait(12_000);
+    await booth.heard("Merhaba, hoş geldiniz", 60_000);
+    await booth.heard("Bu da ekip arkadaşım Vida", 90_000);
+    await booth.wait(8000);
     await booth.tap(/^Hazırım/);
-    await booth.line("Randevunuz Kardiyoloji");
-    await booth.wait(3000);
+    await booth.heard("Randevunuz Kardiyoloji");
     await booth.tap(/^Evet, buraya geldim/);
-    await booth.line("Bugün sizi buraya ne getirdi");
-    await booth.wait(9000);
+    await booth.heard("Bugün sizi buraya ne getirdi");
+    await booth.wait(6000);
     await booth.tap("Yanıtınız");
     await booth.type("İki gündür göğsümde baskı var");
     await booth.tap(/^Gönder/);
+    await booth.heard("Anlattıklarınızı şöyle not aldım");
     await booth.tap(/^Evet, hepsi doğru/);
-    await booth.line("Ağrı kolunuza");
-    await booth.wait(9000);
+    await booth.heard("Ağrı kolunuza");
+    await booth.wait(6000);
     await booth.tap(/^Hayır/);
-    await booth.line("miligram");
-    await booth.wait(9000);
+    await booth.heard("miligram");
+    await booth.wait(6000);
   } finally {
     report(booth);
   }
