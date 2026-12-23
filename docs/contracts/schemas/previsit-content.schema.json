@@ -88,7 +88,8 @@
         "281008_LS": {
           "enum": [
             "",
-            "1"
+            "1",
+            "2"
           ]
         },
         "201870_TC": {
@@ -1032,6 +1033,39 @@
             "ar",
             "ru"
           ]
+        },
+        "history": {
+          "type": "object",
+          "required": [
+            "allergies",
+            "medicines",
+            "surgeries",
+            "smoking",
+            "alcohol"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "allergies": {
+              "type": "string",
+              "pattern": "^[^\\n]*$"
+            },
+            "medicines": {
+              "type": "string",
+              "pattern": "^[^\\n]*$"
+            },
+            "surgeries": {
+              "type": "string",
+              "pattern": "^[^\\n]*$"
+            },
+            "smoking": {
+              "type": "string",
+              "pattern": "^[^\\n]*$"
+            },
+            "alcohol": {
+              "type": "string",
+              "pattern": "^[^\\n]*$"
+            }
+          }
         },
         "context_followups": {
           "type": "object",

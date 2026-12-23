@@ -60,7 +60,8 @@ def _by_id(rows: list[dict[str, Any]] | None, key: str = "id") -> dict[str, dict
     return {r[key]: r for r in rows or ()}
 
 
-#: Pack revision 31 (decision 134, the open sim findings; test_signoff_r31) bumped these again.
+#: Pack revisions 31 (decision 134, the open sim findings; test_signoff_r31) and 32 (decision 140,
+#: test_signoff_r32) bumped these again.
 LATER = {"dahiliye": "0.1.12", "common": "0.1.16"}
 
 
@@ -221,7 +222,9 @@ def test_no_new_clip_text(repo: PackRegistry) -> None:
 
 def test_signoff_records_revision_30(repo: PackRegistry) -> None:
     text = SIGNOFF.read_text(encoding="utf-8")
-    assert any(f"**Signed (revision {n}).**" in text for n in (30, 31))  # 31: decision 134
+    assert any(
+        f"**Signed (revision {n}).**" in text for n in (30, 31, 32)
+    )  # 31: decision 134; 32: decision 140
     head = text.split("## Status", 1)[0]
     assert (
         "revision 30 (the dahiliye cough red flags) by the clinician (role only), recorded by Vivax "

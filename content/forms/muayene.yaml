@@ -1,9 +1,14 @@
 # Neutral field map of the Muayene Formu: the general map, used by every department.
-# SIGNED. Sign-off record: content/forms/README.md (clinician and pharmacist roles, 2026-12-19).
+# SIGNED. Sign-off record: content/forms/README.md (muayene-1: clinician and pharmacist roles, 2026-12-19;
+# muayene-2: clinician role, 2026-12-22, owner decision 140, docs/review/signoff-r31-forms.md).
 # It holds field ids, labels, option values, the booth item that feeds each field, option translations
 # and the fill policy. Nothing else from the form may be written here. A change is a new version and a
-# new sign-off; the draft it was signed from stays under packages/protocols/tests/fixtures/ for the tests.
-version: muayene-1
+# new sign-off. muayene-2 is muayene-1 (whose draft stays under packages/protocols/tests/fixtures/ for the
+# tests) with exactly the rules of r31 (a test keeps the diff):
+#   F1 the history topics as values of their own and the department fields that take them (`history`),
+#   F2 "Diğer" (999) ticked whenever the pain-site description holds words, and the body-map regions,
+#   F3 the fall-risk negative written ("Hayır"), F4 the follow-up answers in the story (`followups`).
+version: muayene-2
 status: signed
 
 parts:
@@ -59,13 +64,13 @@ parts:
         options:
           - {value: "1", label: Evet}
           - {value: "2", label: Hayır}
-        # Positive only: a negative lowers vigilance and is never written; empty means not established.
-        writable: ["1"]
+        # r31 F3: "Hiçbiri" is written as "Hayır"; a "don't know", no answer or a positive with "Hiçbiri"
+        # (a contradiction) leaves it empty: not established.
+        writable: ["1", "2"]
         source:
           rule: choice
           item: fall_risk
-          values: {yurume_guclugu: "1", gorme_guclugu: "1", yardimci_cihaz: "1", dusme_oykusu: "1"}
-          not_written: [hicbiri]
+          values: {yurume_guclugu: "1", gorme_guclugu: "1", yardimci_cihaz: "1", dusme_oykusu: "1", hicbiri: "2"}
       - id: 633_LS
         label: Ağrısı var mı?
         kind: single
@@ -126,6 +131,8 @@ parts:
           rule: multi
           item: pain_sites
           other_field: 4231_LM_D
+          # r31 F2: words in 4231_LM_D are never written without "Diğer".
+          other_value: "999"
           options:
             ameliyat_yeri: {value: "1"}
             bas: {value: "2"}
@@ -158,6 +165,96 @@ parts:
             sol_omuz: {value: "999", text: Sol omuz}
             sag_kalca: {value: "999", text: Sağ kalça}
             sol_kalca: {value: "999", text: Sol kalça}
+          # r31 F2: the body-map regions (RB-59) the patient tapped for the pain: the option of the region's
+          # pain site, or "Diğer" with the region's plain name where the form has no option.
+          regions:
+            bas_sakak_sag: {value: "2"}
+            bas_sakak_sol: {value: "2"}
+            bas_yan_sag: {value: "2"}
+            bas_yan_sol: {value: "2"}
+            goz_sag: {value: "2"}
+            goz_sol: {value: "2"}
+            kulak_sag: {value: "999", text: Sağ kulak}
+            kulak_sol: {value: "999", text: Sol kulak}
+            yanak_sag: {value: "999", text: Sağ yanak}
+            yanak_sol: {value: "999", text: Sol yanak}
+            cene_sag: {value: "999", text: Çenenin sağı}
+            cene_sol: {value: "999", text: Çenenin solu}
+            boyun_yan_sag: {value: "3"}
+            boyun_yan_sol: {value: "3"}
+            gogus_sag: {value: "5"}
+            gogus_sol: {value: "5"}
+            sirt_sag: {value: "4"}
+            sirt_sol: {value: "4"}
+            bel_sag: {value: "6"}
+            bel_sol: {value: "6"}
+            yan_sag: {value: "999", text: Sağ yan (böğür)}
+            yan_sol: {value: "999", text: Sol yan (böğür)}
+            karin_ust_sag: {value: "7"}
+            karin_ust_sol: {value: "7"}
+            karin_yan_sag: {value: "7"}
+            karin_yan_sol: {value: "7"}
+            karin_alt_sag: {value: "7"}
+            karin_alt_sol: {value: "7"}
+            kasik_sag: {value: "999", text: Sağ kasık}
+            kasik_sol: {value: "999", text: Sol kasık}
+            omuz_sag: {value: "999", text: Sağ omuz}
+            omuz_sol: {value: "999", text: Sol omuz}
+            kol_ust_sag: {value: "8"}
+            kol_ust_sol: {value: "9"}
+            dirsek_sag: {value: "8"}
+            dirsek_sol: {value: "9"}
+            onkol_sag: {value: "8"}
+            onkol_sol: {value: "9"}
+            el_bilegi_sag: {value: "8", text: Sağ el ya da el bileği}
+            el_bilegi_sol: {value: "9", text: Sol el ya da el bileği}
+            el_sag: {value: "8", text: Sağ el ya da el bileği}
+            el_sol: {value: "9", text: Sol el ya da el bileği}
+            el_avuc_sag: {value: "8", text: Sağ el ya da el bileği}
+            el_avuc_sol: {value: "9", text: Sol el ya da el bileği}
+            el_ustu_sag: {value: "8", text: Sağ el ya da el bileği}
+            el_ustu_sol: {value: "9", text: Sol el ya da el bileği}
+            basparmak_sag: {value: "8", text: Sağ el ya da el bileği}
+            basparmak_sol: {value: "9", text: Sol el ya da el bileği}
+            parmaklar_sag: {value: "8", text: Sağ el ya da el bileği}
+            parmaklar_sol: {value: "9", text: Sol el ya da el bileği}
+            kalca_sag: {value: "999", text: Sağ kalça}
+            kalca_sol: {value: "999", text: Sol kalça}
+            uyluk_sag: {value: "10"}
+            uyluk_sol: {value: "11"}
+            diz_sag: {value: "10", text: Sağ diz}
+            diz_sol: {value: "11", text: Sol diz}
+            baldir_sag: {value: "10"}
+            baldir_sol: {value: "11"}
+            ayak_bilegi_sag: {value: "10", text: Sağ ayak}
+            ayak_bilegi_sol: {value: "11", text: Sol ayak}
+            ayak_sag: {value: "10", text: Sağ ayak}
+            ayak_sol: {value: "11", text: Sol ayak}
+            ayak_ustu_sag: {value: "10", text: Sağ ayak}
+            ayak_ustu_sol: {value: "11", text: Sol ayak}
+            ayak_parmak_sag: {value: "10", text: Sağ ayak}
+            ayak_parmak_sol: {value: "11", text: Sol ayak}
+            taban_sag: {value: "10", text: Sağ ayak}
+            taban_sol: {value: "11", text: Sol ayak}
+            topuk_sag: {value: "10", text: Sağ ayak}
+            topuk_sol: {value: "11", text: Sol ayak}
+            bas_alin: {value: "2"}
+            bas_tepe: {value: "2"}
+            bas_ense: {value: "2"}
+            bas_tum: {value: "2"}
+            burun: {value: "999", text: Burun}
+            agiz: {value: "999", text: Ağız ve dişler}
+            boyun_on: {value: "3"}
+            boyun_arka: {value: "3"}
+            gogus_orta: {value: "5"}
+            sirt_orta: {value: "4"}
+            bel_orta: {value: "6"}
+            karin_mide_ustu: {value: "7"}
+            karin_gobek: {value: "7"}
+            karin_kasik_ortasi: {value: "7", text: Alt karın}
+            karin_tum: {value: "7"}
+            cinsel_bolge: {value: "999", text: Cinsel bölge}
+            tum_vucut: {value: "12"}
       - id: 4231_LM_D
         label: "Ağrı yeri: Diğer açıklama"
         kind: text
@@ -422,3 +519,20 @@ obstetric:
   departments: [kadin_dogum]
   when: {pregnancy: ["yes"]}
   never: {sex: [erkek]}
+
+# r31 F1: the history topics, each a value of its own beside the story (`_onvizit.history`; the general
+# form has no field for them), from the story's sentences of their items; the story keeps them. A
+# department form's own field for a topic takes the same text on import (rule `facts`).
+history:
+  topics:
+    - {id: allergies, items: [allergies, allergy_list, allergy_more, allergy_drug_reaction]}
+    - {id: medicines, items: [current_medicines, medicine_list]}
+    - {id: surgeries, items: [previous_surgery, surgery_list]}
+    - {id: smoking, items: [smoking, smoking_years, smoking_per_day]}
+    - {id: alcohol, items: [alcohol_use]}
+
+# r31 F4: the answer to a follow-up question ("ek soru") is a sentence of the story text,
+# "<label>: <question> <answer>.", under the heading of the fact it followed from, else under `heading`.
+followups:
+  label: Ek soru
+  heading: symptoms

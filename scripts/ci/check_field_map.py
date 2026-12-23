@@ -9,7 +9,8 @@ name of the system it came from and any of its hosts may not. This script fails 
 * a file carries the hospital system's name or host,
 * the extract is present under its own file name,
 * the fingerprint scan of scripts/ci/check_no_raw_form.py finds the extract or one of its strings,
-* a field map does not load as a neutral map, or a map under content/forms is not marked signed,
+* a field map does not load as a neutral map, or a map under content/forms is not marked signed (a draft
+  awaiting sign-off is kept under content/forms-draft and checked the same way, unsigned),
 * a department map does not fit the map it extends, a directory of maps does not hold exactly one
   general map, or two maps claim the same department,
 * content/forms holds anything but field maps (a raw form, in any format, never belongs there).
@@ -74,7 +75,12 @@ _TOKEN = re.compile(r"[a-z0-9]+")
 _HOST = re.compile(r"[a-z0-9-]+(?:\.[a-z0-9-]+)+")
 _RAW_NAME = re.compile(r"muayene[-_ ]?form[^/]*\.json$", re.IGNORECASE)
 _FORMS = "content/forms"
-_MAP_GLOBS = (f"{_FORMS}/*.yaml", "packages/protocols/tests/fixtures/muayene_map*.yaml")
+# content/forms-draft: the next version of a map awaiting the owner's sign-off (never loaded by the booth).
+_MAP_GLOBS = (
+    f"{_FORMS}/*.yaml",
+    "packages/protocols/tests/fixtures/muayene_map*.yaml",
+    "content/forms-draft/*.yaml",
+)
 _PIECE = re.compile(r"[A-Za-z]+|[^A-Za-z]")
 _RAW_GUARD = "check_no_raw_form"
 
@@ -230,7 +236,7 @@ def check_maps(root: Path) -> list[str]:
         if path.suffix != ".yaml" and path.name != "README.md"
     ]
     for paths, pattern in zip(sets, _MAP_GLOBS, strict=True):
-        findings += _check_set(root, paths, in_use=pattern.startswith(_FORMS))
+        findings += _check_set(root, paths, in_use=pattern.startswith(f"{_FORMS}/"))
     return findings if any(sets) else [*findings, "no field map found"]
 
 
