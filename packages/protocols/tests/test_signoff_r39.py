@@ -82,8 +82,9 @@ def _told(text: str) -> Any:
 def test_the_goz_table_is_signed_in_revision_39() -> None:
     raw = (DECISION / f"{DEPT}.yaml").read_text(encoding="utf-8")
     data = yaml.safe_load(raw)
-    # 0.1.3: revision 33's 0.1.2 and this revision's 0.1.2, combined at integration on the hospital line (no
-    # wording change), carrying this revision's signature; this revision's own 0.1.2 hash stays in its section.
+    # 0.1.3: revision 33's 0.1.2 and this revision's 0.1.2, combined at integration on the hospital line
+    # (no wording change), carrying this revision's signature; this revision's own 0.1.2 hash stays in its
+    # section.
     assert data["version"] == "0.1.3" and data["status"] == "signed"
     assert data["signoff"] == {
         "role": "clinician",
@@ -121,8 +122,8 @@ def test_only_the_goz_table_changed_in_revision_39() -> None:
 
 
 def test_the_goz_pack_is_unchanged() -> None:
-    """This revision changed no pack: its goz hash stays in the record, and the current one (revision 38's common
-    packs, decision 201) is signed."""
+    """This revision changed no pack: its goz hash stays in the record, and the current one (revision 38's
+    common packs, decision 201) is signed."""
     text = SIGNOFF.read_text(encoding="utf-8")
     assert PACK_HASH in text
     assert f"| `{DEPT}` | `{REG.pack_hash(DEPT)}` |" in text
