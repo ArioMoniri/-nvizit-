@@ -35,7 +35,13 @@ def _codes(read: dict[str, Any]) -> list[Any]:
 
 
 async def _at_told_no_fever(client, staff_headers) -> tuple[str, dict[str, Any]]:
-    sid, state = await _story(client, staff_headers, "uroloji", ["sol böğrümde çok ağrı var, ateşim yok"])
+    # Pack revision 33 (owner decision 160, on-site round 4): uroloji's `r_uro_fever_colic` reads the fever
+    # and `t_uro_fever` opens red flags, so there the fever guards a red flag and a told "no" is its own
+    # question (test_sc8_uroloji_fever_guards_a_red_flag_since_revision_33). SC8's calm check is read
+    # where the fever guards none: enfeksiyon_hastaliklari.
+    sid, state = await _story(
+        client, staff_headers, "enfeksiyon_hastaliklari", ["üç gündür halsizim, ateşim yok"]
+    )
     state, _ = await replay(client, sid, state, {}, stop="fever_present", limit=25)
     q = state["question"]
     assert q["item_id"] == "fever_present" and q["confirm_tr"] == "Anlattığınıza göre ateş yok, doğru mu?", q
@@ -72,6 +78,21 @@ async def test_sc8_with_the_check_shown_only_a_plain_confirmation_is_unchecked(
             read = await interpret_shown(client, sid, "fever_present", text)
             assert _codes(read) == ["no"] and not read["told_confirmed"], (text, read)
             assert read["candidates"][0]["confidence"] == "needs_check", (text, read)
+
+
+async def test_sc8_uroloji_fever_guards_a_red_flag_since_revision_33(make_app, staff_headers, inference):
+    """Pack revision 33 (owner decision 160): uroloji's fever is read by the RED rule `r_uro_fever_colic` and
+    opens the uro_fever red flags, so, as dahiliye's (SC2), a told "no" is never put as the calm check."""
+    app = make_app(decision_model=True)
+    async with client_for(app) as client:
+        sid, state = await _story(client, staff_headers, "uroloji", ["sol böğrümde çok ağrı var, ateşim yok"])
+        state, _ = await replay(client, sid, state, {}, stop="fever_present", limit=25)
+        q = state["question"]
+        assert q["item_id"] == "fever_present", q
+        assert not q.get("confirm_tr"), q
+        for text in ("he", "evet evet", "aynen öyle"):
+            read = await interpret_shown(client, sid, "fever_present", text, shown=False)
+            assert _codes(read) == ["yes"] and not read["told_confirmed"], (text, read)
 
 
 async def test_sc8_dahiliye_fever_guards_a_red_flag_and_is_its_own_question(

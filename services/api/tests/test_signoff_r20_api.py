@@ -166,7 +166,10 @@ async def test_item_3_p4_nine_with_vomiting_fires_the_colic_rule(make_app, staff
         # the story names the flank in a form the site reader reads as one ("böğür"; "sol yanimda" is read
         # as "Diğer": see test_signoff_r21_api).
         state = await say(client, sid, text="sol bogrumde cok kotu agri var", done=True)
-        values = {"uro_nausea": "yes", "severity": 9, "severity_worst": 5}
+        # Pack revision 33 (owner decision 160, on-site round 4): `r_uro_fever_colic` and
+        # `r_colic_single_kidney` read the flank sites, so the told flank is checked at once (P10) instead
+        # of at the end check; the patient confirms the flank they told (a safe first option would deny it).
+        values = {"uro_nausea": "yes", "severity": 9, "severity_worst": 5, "pain_sites": ["sol_yan"]}
         state, asked = await _answer_through(client, sid, state, values)
         assert {"uro_nausea", "severity"} <= set(asked), asked
         if state["screen"] == "confirm":
