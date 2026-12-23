@@ -200,8 +200,9 @@ export function SignIn({ info, navigate = (href) => window.location.assign(href)
         </div>
 
         <div className="onp-signin__head">
-          {step === "credentials" || step === "code" ? (
-            <div className="onp-signin__progress">
+          {/* While the panel checks the session the row keeps its room (hidden), so the form arriving does not move the title. */}
+          {step === "credentials" || step === "code" || step === "checking" ? (
+            <div className="onp-signin__progress" style={step === "checking" ? { visibility: "hidden" } : undefined} aria-hidden={step === "checking" ? true : undefined}>
               {step === "code" ? (
                 <Button
                   variant="tertiary"

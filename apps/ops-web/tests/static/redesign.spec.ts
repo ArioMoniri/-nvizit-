@@ -133,10 +133,10 @@ const shot = async (page: Page, name: string) => {
   await page.screenshot({ path: join(SHOTS, `${name}.png`) });
 };
 
-test("the shell: the Önvizit mark, a glass top bar, the account in the sidebar's footer with its menu", async ({ page }) => {
+test("the shell: the Ö-orb logo (owner decision 156), a glass top bar, the account in the sidebar's footer with its menu", async ({ page }) => {
   await signIn(page);
   const nav = page.getByRole("navigation", { name: "Yönetim paneli bölümleri" });
-  await expect(nav.getByRole("link", { name: "Önvizit yönetim paneli, ana sayfa" }).locator('svg[data-mark="onvizit"]')).toBeVisible();
+  await expect(nav.getByRole("link", { name: "Önvizit yönetim paneli, ana sayfa" }).locator(".ops-brand__name .ob-wm")).toBeVisible();
   // No colour wash and no uppercase labels anywhere in the shell.
   const shell = await page.evaluate(() => {
     const els = [...document.querySelectorAll<HTMLElement>(".ops-sidebar *, .ops-topbar *, .ops-header *")];

@@ -301,7 +301,9 @@ html:has(.ops-app, .ops-login) { background: var(--ops-bg); }
   .onp-account__menu { left: calc(100% + 4px); right: auto; bottom: 0; }
 }
 @media (max-width: 767px) {
-  .onp-app .ops-sidebar { position: fixed; height: auto; background: var(--ops-side); }
+  /* the open drawer stands over its backdrop (shell.css: drawer 60, backdrop 55); the sticky sidebar's 30
+     above would put the backdrop over the drawer, dimming it and taking every tap meant for it */
+  .onp-app .ops-sidebar { position: fixed; height: auto; background: var(--ops-side); z-index: 60; }
   .onp-app .ops-topbar { padding: 0 8px 0 4px; }
   .onp-app .onp-menu-btn { width: 44px; height: 44px; }
   .onp-app .ops-logout { gap: 4px; }
@@ -545,3 +547,9 @@ html:has(.ops-app, .ops-login) { background: var(--ops-bg); }
 .onp-pager > :first-child { margin-right: auto; }
 .onp-pager .onp-iconbtn:disabled { color: var(--ops-t4); cursor: default; background: transparent; }
 .ops-catalogue__main { gap: 16px; }
+
+/* ---------- Final layout pass: a few controls that were drawn under 24 px ---------- */
+/* A question-set field in a list of new or unmapped departments: the panel's control, not the browser's bare select. */
+:is(.onp-fields, .onp-warning) li select { min-height: var(--ops-h-ctl); padding: 0 8px; border: 1px solid var(--ops-line-strong, var(--ops-line)); border-radius: var(--ops-r-ctl); background: var(--ops-card); color: var(--ops-t1); font: inherit; }
+/* The link at the end of the question-management notice is a 24 px target in its banner row. */
+.qa-banner a { display: inline-flex; align-items: center; min-height: 24px; }
