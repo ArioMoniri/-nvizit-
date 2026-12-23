@@ -396,6 +396,10 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @onvizit/patient-web exec playwright install --with-deps chromium
+      # The static barge-in e2e (#443) runs the real inference speech relay (tests/static/onprem_stt.py).
+      - uses: astral-sh/setup-uv@v6
+        with: { version: "${{ env.UV_VERSION }}", python-version: "${{ env.PYTHON_VERSION }}", enable-cache: true }
+      - run: uv sync --all-packages --locked
       - run: pnpm -r build
       # Traces are off: they would capture screenshots of form inputs.
       - run: pnpm -r --if-present e2e

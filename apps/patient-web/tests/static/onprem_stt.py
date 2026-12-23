@@ -82,7 +82,10 @@ def main() -> None:
         thread.start()
         while not server.started:
             threading.Event().wait(0.05)
-        print(json.dumps({"relay": f"ws://127.0.0.1:{port}/internal/stt", "token": TOKEN, "stt": stt.base_url}), flush=True)
+        print(
+            json.dumps({"relay": f"ws://127.0.0.1:{port}/internal/stt", "token": TOKEN, "stt": stt.base_url}),
+            flush=True,
+        )
         sys.stdin.read()
         server.should_exit = True
         thread.join(5)
