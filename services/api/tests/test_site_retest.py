@@ -138,10 +138,14 @@ async def test_a_story_turn_is_read_by_the_model_at_most_twice(pod_factory) -> N
     pod = pod_factory(one, inference=inference)
     sid, state = await pod.begin(one.person.tc)
     state = await pod.narrate(sid, "iki haftadır merdivende göğsüm sıkışıyor")
-    assert inference.paths().count("/internal/extract") == 2, "the turn's reading and one late read"
+    # Site P0 (72c23aa0): a failed reading is never retried in the same request; the turn stays owed and
+    # its one late read waits the pause (``_LATE_RETRY_S``), here cleared to stand for the time passing.
+    assert inference.paths().count("/internal/extract") == 1, (
+        "the turn's reading; the late read waits its pause"
+    )
     booth_service._LATE_FAILED.clear()
     state, _ = await _typed_visit(pod, sid, state, answers={"chest_pain_present": "yes"})
-    assert inference.paths().count("/internal/extract") == 2, "given up: no request waits on the model again"
+    assert inference.paths().count("/internal/extract") == 2, "one late read, then given up"
 
 
 async def test_the_answered_coughing_blood_red_flag_is_not_asked_again_as_its_t2_variant(pod_factory) -> None:
