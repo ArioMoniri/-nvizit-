@@ -458,6 +458,6 @@ red_scripts:
 # DRAFT (#445; not signed): the children page, AI draft (to be reviewed by a native speaker).
 pages:
   p_children:
-    text: "Сколько у Вас дочерей и сколько сыновей?"
+    text: "Сколько дочерей и сколько сыновей?"
     labels: {children_daughters: "Дочери", children_sons: "Сыновья"}
     help: "Если нет, можно сказать «ноль»."

@@ -458,6 +458,6 @@ red_scripts:
 # DRAFT (#445; not signed): the children page, AI draft (to be reviewed by a native speaker).
 pages:
   p_children:
-    text: "كم بنتًا وكم ولدًا لديكم؟"
-    labels: {children_daughters: "البنات", children_sons: "الأولاد"}
-    help: "إن لم يكن لديكم، يمكنكم قول صفر."
+    text: "كم ابنةً وكم ابنًا؟"
+    labels: {children_daughters: "بنات", children_sons: "أبناء"}
+    help: "إن لم يوجد، يمكنكم قول صفر."
