@@ -680,6 +680,8 @@ async def test_no_yellow_or_green_in_any_on_prem_output(pod_factory, staff_heade
         ("gogus_hastaliklari", "Bir haftadır öksürüyorum, öksürürken kan geliyor.", "coughing_blood"),
         # s7 of the site sim: the decision-148 case at its most dangerous.
         ("kardiyoloji", "Göğsümde baskı var, sol koluma yayılıyor, terliyorum.", "cp_cold_sweat"),
+        # Owner decision 195 (pack revision 39): "görme kaybı" is a told sudden vision loss.
+        ("goz_hastaliklari", "Sağ gözümde dün aniden görme kaybı oldu.", "sudden_vision_loss"),
     ],
 )
 async def test_a_told_red_flag_then_denied_is_non_red_with_both_sides_for_staff(
@@ -689,7 +691,9 @@ async def test_a_told_red_flag_then_denied_is_non_red_with_both_sides_for_staff(
     "Hayır". The visit is non-red (``triage.told_then_denied`` defaults to ``non_red``), and the staff
     line "Şikâyette anlatıldı: {bulgu}. Soruya yanıtı: hayır." is in the row's ``staff_lines`` (its own id),
     the doctor's note and the staff view, with an audit entry (``told_denied``)."""
-    seed = {"dahiliye": 14701, "gogus_hastaliklari": 14702, "kardiyoloji": 14703}[dept]
+    seed = {"dahiliye": 14701, "gogus_hastaliklari": 14702, "kardiyoloji": 14703, "goz_hastaliklari": 14704}[
+        dept
+    ]
     one = case(IdentityGenerator(seed=seed), dept, age=52, sex="M")
     pod = pod_factory(one, inference=PodInference(rank_status=503, rank_plan_status=503))
     seen: list[str] = []

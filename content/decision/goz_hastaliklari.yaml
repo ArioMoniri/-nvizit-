@@ -6,10 +6,14 @@
 # docs/review/clinical-signoff-r3-2026-12-11.md; see below).
 # Signed (status: signed) on 2026-12-11 by the clinician, recorded by Vivax Teknoloji on the clinical
 # owner's instruction (content/packs/SIGNOFF.md, revision 7). No prior, likelihood, cue or rule changed.
+# 0.1.2 (2026-12-23, pack revision 39, owner decision 195): the sudden vision loss alert row also says
+# "gorme kayb" ("görme kaybı", "görme kaybım", "aniden görme kaybı oldu"; as a word start also "görmemi
+# kaybettim"), so a story that tells it is a told red flag. No prior, likelihood, other cue, alert or dedupe
+# rule changed.
 department: goz_hastaliklari
-version: "0.1.1"
+version: "0.1.2"
 status: signed
-signoff: {role: "clinician", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-11", revision: 7}
+signoff: {role: "clinician", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-23", revision: 39, decision: "195"}
 sources:
   - "AAO 2023 Preferred Practice Pattern: Conjunctivitis"
   - "AAO 2020 Preferred Practice Pattern: Primary Open-Angle Glaucoma"
@@ -52,7 +56,7 @@ hypotheses:
     aliases: ["goz travmasi", "eye trauma", "kimyasal yanik", "chemical burn", "yabanci cisim"]
     cues: ["carpti", "kimyasal", "kacti", "darbe"]
 alerts:
-  - cues: ["aniden goremiyor", "birden gormez", "gozum karard", "perde in"]
+  - cues: ["aniden goremiyor", "birden gormez", "gozum karard", "perde in", "gorme kayb"]
     items: [sudden_vision_loss]
   - cues: ["gozume kimyasal", "gozume camasir", "gozume kirec", "gozume deterjan", "gozume ilac kac"]
     items: [chemical_eye_injury]

@@ -106,7 +106,11 @@ def test_every_table_carries_the_clinician_signoff_of_revision_7(tables):
         revision = 22 if code in {"dahiliye", "gogus_hastaliklari", "kadin_dogum", "uroloji"} else revision
         # revision 25: the uroloji cover of the pain score by the severity removed (decision 117)
         revision = 25 if code == "uroloji" else revision
+        # revision 39: the goz sudden vision loss cue "gorme kayb" (owner decision 195)
+        revision = 39 if code == "goz_hastaliklari" else revision
+        decision = {"decision": "195"} if revision == 39 else {}
         assert table.signoff == {
+            **decision,
             "role": "clinician",
             "recorded_by": "Vivax Teknoloji",
             "on_instruction_of": "clinical owner",
@@ -122,6 +126,7 @@ def test_every_table_carries_the_clinician_signoff_of_revision_7(tables):
                 21: "2026-12-19",
                 22: "2026-12-19",
                 25: "2026-12-21",
+                39: "2026-12-23",
             }.get(revision, "2026-12-12"),
             "revision": revision,
         }, code
