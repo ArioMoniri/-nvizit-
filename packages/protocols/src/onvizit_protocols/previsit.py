@@ -354,17 +354,29 @@ def unanswered_lines(pack: CompiledPack, values: Mapping[str, Any]) -> list[dict
     return out
 
 
-def attention_lines(pack: CompiledPack, values: Mapping[str, Any]) -> list[dict[str, Any]]:
+def attention_lines(
+    pack: CompiledPack,
+    values: Mapping[str, Any],
+    told: Mapping[str, Any] | None = None,
+    red: bool = False,
+) -> list[dict[str, Any]]:
     """K3E-STAFFLINES (MED-VERIFY ruling 2026-12-23): the pack's signed "Doktor dikkatine" lines (the
     ``d_*`` staff lines, :func:`~onvizit_protocols.staff_lines.staff_line_entries`) that hold on the
     confirmed ``values``, in pack order, each with its own ``rule_id``, the items it read and the signed
     text exactly as the cloud staff view shows it. Never a level, never red: the severity is the red
-    sources' alone. Confirmed answers only (the row is read from the answers alone), so a
-    ``told_in_red`` line that holds only with a told value is not here."""
-    return staff_line_entries(pack, values)
+    sources' alone. With ``red`` (the row is red) a ``told_in_red`` line may also hold with ``told``
+    (:func:`~onvizit_protocols.staff_lines.told_for_lines` of the pending confirmations), marked with the
+    signed "(doğrulanmadı: <labels>)" as the staff view writes it (MED-DIRECTOR 2026-12-23: a RED visit
+    stops before the told facts are confirmed). Staff information only, never triage."""
+    return staff_line_entries(pack, values, told, red)
 
 
-def row_staff_lines(pack: CompiledPack, values: Mapping[str, Any]) -> list[dict[str, Any]]:
+def row_staff_lines(
+    pack: CompiledPack,
+    values: Mapping[str, Any],
+    told: Mapping[str, Any] | None = None,
+    red: bool = False,
+) -> list[dict[str, Any]]:
     """The row's ``_onvizit.staff_lines`` read from the confirmed ``values`` (the told-denied lines are
     added by :func:`content`): the signed "Yanıtlanmadı" lines (:func:`unanswered_lines`), then the signed
     "Doktor dikkatine" lines (:func:`attention_lines`), in pack order. A line is written once: a rule id
@@ -372,7 +384,7 @@ def row_staff_lines(pack: CompiledPack, values: Mapping[str, Any]) -> list[dict[
     out: list[dict[str, Any]] = []
     rules: set[str] = set()
     texts: set[str] = set()
-    for line in [*unanswered_lines(pack, values), *attention_lines(pack, values)]:
+    for line in [*unanswered_lines(pack, values), *attention_lines(pack, values, told, red)]:
         rule = line.get("rule_id")
         if line["text_tr"] in texts or (rule is not None and rule in rules):
             continue
