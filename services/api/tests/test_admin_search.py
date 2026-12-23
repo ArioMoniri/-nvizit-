@@ -23,7 +23,7 @@ import pytest
 import sqlalchemy as sa
 from sqlalchemy import text
 
-from onvizit_api import search
+from onvizit_api import search, traces
 from onvizit_api import search_sources as reg
 from tests.phi_canary import CanaryScan, make_canary
 from tests.test_catalogue import pod, signed_in  # noqa: F401 - the fixture
@@ -76,9 +76,9 @@ async def _record(dsn: str, **cols: Any) -> uuid.UUID:
     try:
         return await conn.fetchval(
             "INSERT INTO previsit_record (tc, appointment_id, identifiers, visit_date, department,"
-            " department_code, status, red, red_at, completion, session_id, patient_story)"
+            " department_code, status, red, red_at, completion, session_id, patient_story, is_test)"
             " VALUES ($1, $2, $3::jsonb, $4, $5, $6, 'in_progress', $7, CASE WHEN $7 THEN now() END,"
-            " $8, $9, $10)"
+            " $8, $9, $10, $11)"
             " RETURNING id",
             cols.get("tc", "10000000146"),
             cols.get("appointment_id", f"RV-{uuid.uuid4().hex[:10]}"),
@@ -90,6 +90,8 @@ async def _record(dsn: str, **cols: Any) -> uuid.UUID:
             cols.get("completion", "complete"),
             cols.get("session_id", uuid.uuid4()),
             cols.get("story"),
+            # Migration 0035a: is_test is set when the row is made and never changes.
+            cols.get("is_test", False),
         )
     finally:
         await conn.close()
@@ -205,16 +207,18 @@ async def test_each_role_sees_only_what_it_may_open_and_rows_only_by_their_keys(
     calm = await _record(raw_dsn, day=TODAY - dt.timedelta(days=3), code="dahiliye", department="Dahiliye")
     session = uuid.uuid4()
     by_session = await _record(raw_dsn, session_id=session)
-    test_row = await _record(raw_dsn, appointment_id="RV-TEST-1")
-    await _execute(raw_dsn, "UPDATE previsit_record SET is_test = true WHERE id = $1", test_row)
+    await _record(raw_dsn, appointment_id="RV-TEST-1", is_test=True)
     trace = await _trace(raw_dsn, red=True)
     await _execute(
         raw_dsn,
-        "INSERT INTO line_report (id, trace_id, reported_on, category, department, item_id, live, language)"
-        " VALUES ($1, $2, $3, 'pronunciation', 'kardiyoloji', 'chest_pain', false, 'tr')",
+        # Migration 0029: the report's full time and its line's key are required.
+        "INSERT INTO line_report (id, trace_id, reported_on, reported_at, category, department, item_id,"
+        " live, language, line_key)"
+        " VALUES ($1, $2, $3, now(), 'pronunciation', 'kardiyoloji', 'chest_pain', false, 'tr', $4)",
         uuid.uuid4(),
         trace,
         TODAY,
+        traces.line_key("chest_pain", None, None, False, "tr"),
     )
     await _execute(
         raw_dsn,
@@ -523,9 +527,11 @@ SELECT gen_random_uuid(), current_date - (n % 90), (ARRAY['kardiyoloji', 'dahili
 FROM generate_series(1, 4000) AS n
 """,
     """
-INSERT INTO line_report (id, reported_on, category, department, item_id, live, language)
-SELECT gen_random_uuid(), current_date - (n % 90), (ARRAY['pronunciation', 'question', 'media'])[1 + n % 3],
-       'kardiyoloji', 'item_' || n, false, 'tr'
+INSERT INTO line_report (id, reported_on, reported_at, category, department, item_id, live, language,
+                         line_key)
+SELECT gen_random_uuid(), current_date - (n % 90), now() - (n % 90) * interval '1 day',
+       (ARRAY['pronunciation', 'question', 'media'])[1 + n % 3],
+       'kardiyoloji', 'item_' || n, false, 'tr', left(md5('item_' || n), 32)
 FROM generate_series(1, 2000) AS n
 """,
     "VACUUM ANALYZE",
