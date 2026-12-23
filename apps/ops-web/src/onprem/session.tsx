@@ -6,8 +6,10 @@
  */
 import { EmptyState } from "@onvizit/ui";
 import { usePathname } from "next/navigation";
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { NavIcon } from "@/components/NavIcon";
+import { OnvizitMark } from "@/components/OnvizitMark";
+import { Glass } from "@/components/ui";
 import { useShellMode } from "@/layout/useShellMode";
 import { adminApi, isAdminApiError, lastActivityAt, signInPath, type SessionInfo } from "@/lib/adminApi";
 import { OutageBanner } from "@/screens/onprem/Connections";
@@ -118,7 +120,7 @@ export function PanelShell({ children, navigate = (href) => window.location.assi
 
   if (state.status === "error") {
     return (
-      <main className="ops-login ambient" id="icerik-ana">
+      <main className="ops-login" id="icerik-ana">
         <div role="alert">
           <EmptyState compact icon="alert" title={t("app.sessionError.title")} description={t("app.sessionError.text")} />
         </div>
@@ -128,7 +130,7 @@ export function PanelShell({ children, navigate = (href) => window.location.assi
       </main>
     );
   }
-  if (!info || !session || elsewhere) return <main className="ops-login ambient" id="icerik-ana" aria-busy="true" />;
+  if (!info || !session || elsewhere) return <main className="ops-login" id="icerik-ana" aria-busy="true" />;
 
   const allowed = here ? hasRole(info.roles, here.roles) : false;
   const signOut = async () => {
@@ -141,7 +143,7 @@ export function PanelShell({ children, navigate = (href) => window.location.assi
     }
     leave("cikis");
   };
-  const roleNames = info.roles.map((r) => translateOr(lang, `role.${r}`, r)).join(", ");
+  const roleNames = info.roles.map((r) => translateOr(lang, `role.${r}`, r));
 
   return (
     <SessionContext.Provider value={session}>
@@ -171,15 +173,17 @@ type FrameProps = {
   clockSkewS: number | null;
   current: string | undefined;
   landingHref: string;
-  roleNames: string;
+  roleNames: ReadonlyArray<string>;
   signingOut: boolean;
   onSignOut: () => void;
   children: ReactNode;
 };
 
 /**
- * The responsive frame (src/layout/breakpoints.ts): the sidebar with its groups (full), a rail of icons
- * (tablet), or a drawer behind the menu button (phone); the top bar with the notifications bell; the page.
+ * The responsive frame (src/layout/breakpoints.ts): the sidebar with its groups and the account in its footer
+ * (full), a rail of icons (tablet), or a drawer behind the menu button (phone); the glass top bar with the
+ * breadcrumb, the notifications bell and the language; the page. Owner decision 150: the Önvizit mark, no
+ * colour wash, glass on the top bar and on floating layers only.
  */
 function PanelFrame({ info, clockSkewS, current, landingHref, roleNames, signingOut, onSignOut, children }: FrameProps) {
   const { t } = useI18n();
@@ -193,7 +197,8 @@ function PanelFrame({ info, clockSkewS, current, landingHref, roleNames, signing
     clockSkewS,
   );
   const page = current ? NAV_GROUPS.flatMap((g) => g.pages).includes(current) : false;
-  const test = current ? groupOf(current)?.test === true : false;
+  const group = current ? groupOf(current) : undefined;
+  const test = group?.test === true;
   const here = current ? pagesFor(info.roles).find((p) => p.id === current) : undefined;
   const isDrawer = mode === "drawer";
   // The drawer exists only on narrow screens; widening the window closes it.
@@ -214,18 +219,16 @@ function PanelFrame({ info, clockSkewS, current, landingHref, roleNames, signing
   }, [drawer, closeDrawer]);
 
   return (
-    <div className={drawer ? "ops-app onp-app ambient is-drawer-open" : "ops-app onp-app ambient"} data-shell={mode}>
+    <div className={drawer ? "ops-app onp-app is-drawer-open" : "ops-app onp-app"} data-shell={mode}>
       <a className="ops-skip" href="#icerik-ana">
         {t("app.skip")}
       </a>
-      <div className="ops-sidebar glass-chrome" id="onp-drawer" aria-hidden={isDrawer && !drawer ? true : undefined} inert={isDrawer && !drawer ? true : undefined}>
+      <div className="ops-sidebar" id="onp-drawer" aria-hidden={isDrawer && !drawer ? true : undefined} inert={isDrawer && !drawer ? true : undefined}>
         <nav className="ops-sidebar__nav" aria-label={t("app.nav")} ref={navRef}>
-          <a className="ops-brand" href={landingHref}>
-            <span className="ops-brand__mark" aria-hidden="true">
-              <NavIcon id="api-ayarlari" size={18} />
-            </span>
-            <span className="ops-brand__text">
-              <span className="ops-brand__name">{t("app.name")}</span> <span className="ops-brand__sub">{t("app.panel")}</span>
+          <a className="ops-brand" href={landingHref} aria-label={t("app.home")}>
+            <OnvizitMark />
+            <span className="ops-brand__text" aria-hidden="true">
+              <span className="ops-brand__name">{t("app.name")}</span> <span className="ops-brand__sub">{t("app.panelShort")}</span>
             </span>
           </a>
           <PanelNav roles={info.roles} current={current} />
@@ -236,10 +239,11 @@ function PanelFrame({ info, clockSkewS, current, landingHref, roleNames, signing
             </div>
           ) : null}
         </nav>
+        <AccountMenu username={info.username} roleNames={roleNames} signingOut={signingOut} onSignOut={onSignOut} />
       </div>
       {drawer ? <button type="button" className="onp-backdrop" aria-label={t("app.menuClose")} tabIndex={-1} onClick={closeDrawer} /> : null}
       <div className="ops-body">
-        <header className="ops-topbar glass-chrome">
+        <Glass as="header" variant="bar" className="ops-topbar">
           <div className="onp-topbar__start">
             <button
               ref={menuButton}
@@ -250,10 +254,10 @@ function PanelFrame({ info, clockSkewS, current, landingHref, roleNames, signing
               aria-label={drawer ? t("app.menuClose") : t("app.menu")}
               onClick={() => (drawer ? closeDrawer() : setDrawer(true))}
             >
-              <NavIcon id={drawer ? "kapat" : "menu"} />
+              <NavIcon id={drawer ? "kapat" : "menu"} size={18} />
             </button>
             <p className="ops-crumbs">
-              <span className="ops-crumbs__root">{t("app.panel")}</span>
+              <span className="ops-crumbs__root">{group ? t(group.label) : t("app.panel")}</span>
               <span className="ops-crumbs__sep" aria-hidden="true">
                 /
               </span>
@@ -263,19 +267,9 @@ function PanelFrame({ info, clockSkewS, current, landingHref, roleNames, signing
           </div>
           <div className="ops-logout">
             <NotificationsButton notices={notices} open={noticesOpen} onToggle={() => setNoticesOpen((x) => !x)} controls="onp-notices" />
-            {isDrawer ? null : <LanguageSwitch />}
-            <span className="ops-avatar" aria-hidden="true">
-              {initials(info.username)}
-            </span>
-            <span className="ops-logout__who">
-              <span className="ops-logout__name">{info.username}</span>
-              <span className="ops-logout__role">{roleNames}</span>
-            </span>
-            <button type="button" className="ops-btn ops-btn--secondary ops-btn--sm ops-logout__btn" onClick={onSignOut} disabled={signingOut} aria-busy={signingOut}>
-              {signingOut ? t("app.signingOut") : t("app.signOut")}
-            </button>
+            {isDrawer ? null : <LanguageSwitch compact />}
           </div>
-        </header>
+        </Glass>
         <main id="icerik-ana" className="ops-main" tabIndex={-1}>
           {noticesOpen ? <NotificationsPanel id="onp-notices" notices={notices} onClose={() => setNoticesOpen(false)} /> : null}
           {test && page ? (
@@ -289,6 +283,66 @@ function PanelFrame({ info, clockSkewS, current, landingHref, roleNames, signing
           {children}
         </main>
       </div>
+    </div>
+  );
+}
+
+/**
+ * The account, in the sidebar's footer: who is signed in and how many roles; it opens a small glass panel with
+ * the roles and "Çıkış". A disclosure: Escape or a click elsewhere closes it and focus goes back to the button.
+ */
+function AccountMenu({ username, roleNames, signingOut, onSignOut }: { username: string; roleNames: ReadonlyArray<string>; signingOut: boolean; onSignOut: () => void }) {
+  const { t } = useI18n();
+  const [open, setOpen] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  const panel = useRef<HTMLElement>(null);
+  const id = useId();
+  useEffect(() => {
+    if (!open) return;
+    panel.current?.querySelector<HTMLElement>("button")?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      setOpen(false);
+      button.current?.focus();
+    };
+    const onDown = (e: PointerEvent) => {
+      const target = e.target as Node;
+      if (!panel.current?.contains(target) && !button.current?.contains(target)) setOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    document.addEventListener("pointerdown", onDown);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.removeEventListener("pointerdown", onDown);
+    };
+  }, [open]);
+  const summary = roleNames.length === 1 ? roleNames[0]! : t("app.rolesCount", { n: roleNames.length });
+  return (
+    <div className="onp-account">
+      {open ? (
+        <Glass as="section" ref={panel} id={id} className="onp-account__menu" aria-label={t("app.account", { name: username })}>
+          <div className="ops-plate onp-account__roles">
+            <p className="onp-account__label">{t("app.rolesTitle")}</p>
+            <ul>
+              {roleNames.map((r) => (
+                <li key={r}>{r}</li>
+              ))}
+            </ul>
+          </div>
+          <button type="button" className="onp-menuitem" onClick={onSignOut} disabled={signingOut} aria-busy={signingOut}>
+            {signingOut ? t("app.signingOut") : t("app.signOut")}
+          </button>
+        </Glass>
+      ) : null}
+      <button ref={button} type="button" className="onp-account__btn" aria-expanded={open} aria-controls={open ? id : undefined} onClick={() => setOpen((x) => !x)}>
+        <span className="ops-avatar" aria-hidden="true">
+          {initials(username)}
+        </span>
+        <span className="onp-account__who">
+          <span className="ops-logout__name">{username}</span>
+          <span className="onp-account__sum">{summary}</span>
+        </span>
+      </button>
     </div>
   );
 }

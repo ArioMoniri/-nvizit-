@@ -17,10 +17,10 @@ export const BREAKPOINTS = {
 } as const;
 
 export const LAYOUT = {
-  sidebarWidth: 264,
+  sidebarWidth: 240,
   railWidth: 72,
   drawerWidth: 304,
-  topbarHeight: 60,
+  topbarHeight: 52,
   /** Horizontal page padding per mode. */
   padX: { full: 32, rail: 24, drawer: 16 },
   /** The widest the page content grows. */

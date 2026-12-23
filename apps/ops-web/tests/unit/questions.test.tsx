@@ -118,6 +118,7 @@ function serve(over: Partial<World> = {}) {
           department: { code, name: code === "noroloji" ? "Nöroloji" : "Kardiyoloji", pack_hash: SIGNED },
           language: url.searchParams.get("language") ?? "tr",
           languages: ["tr", "en"],
+          counts: { all: 2, drafts_pending: 1, stale_media: 1, no_video: 2 },
           items: [
             { item_id: "onset", label: "Başlangıç", kind: "single_choice", tier: "T0", section: "complaint", module: null, red_flag: false, text: "Şikâyetiniz ne zaman başladı?", texts: 3, overlays: 0, drafts_pending: 1, stale_media: 0, voice: "ready", video: "plate", followups: 1, live_followups: true },
             { item_id: "severity", label: "Şiddet", kind: "scale", tier: "T0", section: "complaint", module: null, red_flag: false, text: "Şikâyetiniz ne kadar şiddetli?", texts: 1, overlays: 1, drafts_pending: 0, stale_media: 1, voice: "stale", video: "plate", followups: 0, live_followups: false },
@@ -136,8 +137,13 @@ function serve(over: Partial<World> = {}) {
 
 const sent = (method: string, path: string) => calls.filter((c) => c.method === method && c.path === `catalogue/${path}`);
 const openQuestion = async () => {
-  fireEvent.click(await screen.findByRole("button", { name: "Başlangıç" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Aç: Başlangıç" }, { timeout: 10_000 }));
   return screen.findByRole("dialog");
+};
+/** Owner decision 150: department-wide and bulk actions sit in the "Toplu işlem" menu. */
+const bulk = async (name: RegExp) => {
+  fireEvent.click(await screen.findByRole("button", { name: "Toplu işlem" }));
+  fireEvent.click(within(screen.getByRole("menu", { name: "Toplu işlem" })).getByRole("menuitem", { name }));
 };
 
 afterEach(() => {
@@ -164,16 +170,22 @@ describe("Sorular screen", () => {
     serve();
     render(<QuestionsScreen />);
     const table = await screen.findByRole("table", { name: "Sorular" });
-    expect(within(screen.getByRole("navigation", { name: "Bölümler" })).getByText("2 soru · 1 taslak")).toBeTruthy();
+    expect(within(screen.getByRole("navigation", { name: "Bölümler" })).getByRole("button", { name: /^Kardiyoloji\s*2\s*soru, 1 taslak$/ })).toBeTruthy();
     expect(within(table).getByText("Şikâyetiniz ne zaman başladı?")).toBeTruthy();
-    expect(within(table).getByText("Taslak bekliyor")).toBeTruthy();
-    expect(within(table).getByText("Onaylı değişiklik")).toBeTruthy();
-    expect(within(table).getByText("Ses eski")).toBeTruthy();
+    const [, first, second] = within(table).getAllByRole("row");
+    expect(first!.textContent).toMatch(/1 taslak bekliyor/);
+    expect(second!.textContent).toMatch(/onaylı değişiklik/);
+    expect(within(table).getByText("Eski")).toBeTruthy();
+    expect(within(table).getByText("Hazır")).toBeTruthy();
     expect(within(table).getAllByText("Genel görüntü")).toHaveLength(2);
-    expect(within(table).getByText("0 · canlı kapalı")).toBeTruthy();
+    expect(within(table).getAllByRole("row")[2]!.textContent).toMatch(/0 · canlı kapalı/);
     expect(screen.getByLabelText("Sağlayıcı durumu").textContent).toMatch(/Ses: Bulut sağlayıcı · Video: Yalnızca ses/);
     expect(screen.getByLabelText("Sağlayıcı durumu").textContent).toMatch(/anahtar ve dudak eşleme modeli/);
-    expect(document.body.textContent).toMatch(/onaylayana kadar hastaya gösterilmez/);
+    expect(document.body.textContent).toMatch(/klinik onaya kadar taslaktır ve hastaya gösterilmez/);
+    // The filter segments carry the API's counts; no selection, no selection bar.
+    expect(screen.getByRole("radio", { name: /^Sesi eski\s*1$/ })).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "Seçim" })).toBeNull();
+    expect(screen.getByText("1–2 / 2")).toBeTruthy();
   });
 
   it("searches, filters, changes language and department through the API", async () => {
@@ -181,9 +193,9 @@ describe("Sorular screen", () => {
     render(<QuestionsScreen />);
     await screen.findByRole("table", { name: "Sorular" });
     fireEvent.change(screen.getByRole("searchbox", { name: "Ara" }), { target: { value: " göğüs " } });
-    fireEvent.click(screen.getByRole("button", { name: "Ara" }));
+    fireEvent.submit(screen.getByRole("search", { name: "Bu bölümde ara" }));
     await waitFor(() => expect(calls.some((c) => c.query.get("q") === "göğüs")).toBe(true));
-    fireEvent.click(screen.getByRole("radio", { name: "Sesi eski" }));
+    fireEvent.click(screen.getByRole("radio", { name: /^Sesi eski/ }));
     await waitFor(() => expect(calls.some((c) => c.query.get("only") === "stale_media")).toBe(true));
     fireEvent.change(screen.getByRole("combobox", { name: "Dil" }), { target: { value: "en" } });
     await waitFor(() => expect(calls.some((c) => c.query.get("language") === "en")).toBe(true));
@@ -297,11 +309,11 @@ describe("Sorular screen", () => {
     expect(sent("POST", "media/regenerate")).toHaveLength(0);
     fireEvent.click(within(dialog).getByRole("button", { name: "Onayla ve başlat" }));
     await waitFor(() => expect(sent("POST", "media/regenerate")).toHaveLength(1));
-    fireEvent.click(screen.getByRole("button", { name: "Bölümü: daha yüksek kalitede yeniden üret" }));
+    await bulk(/^Bölümü:\s*Daha yüksek kalitede yeniden üret/);
     await screen.findByRole("alertdialog");
     expect(sent("POST", "media/quote")[1]!.body).toEqual({ kind: "voice", department: "kardiyoloji", language: "tr", upgrade: true });
     fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Vazgeç" }));
-    fireEvent.click(screen.getByRole("button", { name: "Tüm bölümler: daha yüksek kalitede yeniden üret" }));
+    await bulk(/^Tüm bölümler:\s*Daha yüksek kalitede yeniden üret\s*7$/);
     await screen.findByRole("alertdialog");
     expect(sent("POST", "media/quote")[2]!.body).toEqual({ kind: "voice", language: "tr", upgrade: true });
   });
@@ -339,7 +351,7 @@ describe("Sorular screen", () => {
     serve({ quote: quote({ kind: "video", item_count: 12, characters: 0, credits: 221.76, vela_lines: { count: 2, keys: ["item:onset:text", "item:dose:text"] } }) });
     render(<QuestionsScreen />);
     await screen.findByRole("table", { name: "Sorular" });
-    fireEvent.click(screen.getByRole("button", { name: "Kalanları tamamla" }));
+    await bulk(/^Eksik videoları tamamla\s*2$/);
     const dialog = await screen.findByRole("alertdialog");
     expect(sent("POST", "media/quote")[0]!.body).toEqual({ kind: "video", department: "kardiyoloji", language: "tr", stale_only: true });
     expect(dialog.textContent).toMatch(/12 video yenilenecek/);
@@ -355,7 +367,7 @@ describe("Sorular screen", () => {
     serve({ quote: quote({ within_cap: false, confirm_token: null, cap: { limit: 20, used: 20, remaining: 0 } }) });
     render(<QuestionsScreen />);
     await screen.findByRole("table", { name: "Sorular" });
-    fireEvent.click(screen.getByRole("button", { name: "Eski sesleri yenile" }));
+    await bulk(/^Eski sesleri yenile\s*1$/);
     const dialog = await screen.findByRole("alertdialog");
     expect(sent("POST", "media/quote")[0]!.body).toEqual({ kind: "voice", department: "kardiyoloji", language: "tr", stale_only: true });
     expect(within(dialog).getByRole("alert").textContent).toMatch(/günlük harcama sınırını aşıyor/);
@@ -365,9 +377,13 @@ describe("Sorular screen", () => {
     serve({ quote: { error: "provider_unavailable" } });
     render(<QuestionsScreen />);
     await screen.findByRole("table", { name: "Sorular" });
-    expect((screen.getByRole("button", { name: "Seçilenlerin videosunu yenile" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Toplu işlem" }));
+    expect(within(screen.getByRole("menu")).getByRole("menuitem", { name: /^Seçilenlerin:\s*Videoyu yenile/ }).getAttribute("aria-disabled")).toBe("true");
+    fireEvent.click(screen.getByRole("button", { name: "Toplu işlem" }));
     fireEvent.click(screen.getByRole("checkbox", { name: "Seç: Şiddet" }));
-    fireEvent.click(screen.getByRole("button", { name: "Seçilenlerin videosunu yenile" }));
+    const bar = screen.getByRole("region", { name: "Seçim" });
+    expect(bar.textContent).toMatch(/1 seçili/);
+    fireEvent.click(within(bar).getByRole("button", { name: "Videoyu yenile" }));
     expect((await screen.findByRole("alert")).textContent).toMatch(/yalnızca sesle, genel görüntüyle sunulur/);
     expect(sent("POST", "media/quote")[0]!.body).toEqual({ kind: "video", department: "kardiyoloji", language: "tr", keys: ["item:severity:text"] });
     expect(screen.queryByRole("alertdialog")).toBeNull();
@@ -377,7 +393,7 @@ describe("Sorular screen", () => {
     serve({ roles: ["auditor"] });
     render(<QuestionsScreen />);
     await screen.findByRole("table", { name: "Sorular" });
-    expect(screen.queryByRole("button", { name: "Eski sesleri yenile" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Toplu işlem" })).toBeNull();
     const drawer = await openQuestion();
     await within(drawer).findByRole("textbox", { name: /salt okunur/ });
     for (const name of ["Taslağı kaydet", "Taslağı onayla", "Sesi yenile", "Videoyu yenile", "İmzalı metne dön"]) {

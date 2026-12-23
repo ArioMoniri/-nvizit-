@@ -58,7 +58,7 @@ async function signIn(page: Page, username = "yonetici-m", roles = ["platform_op
 test("the dashboard: every series, the time range, a custom range and auto-refresh", async ({ page }) => {
   const seen = await signIn(page);
   await expect(page.getByRole("heading", { level: 1, name: "Gösterge paneli" })).toBeVisible();
-  for (const title of ["Ziyaretler", "Tamamlama ve yarıda bırakma", "Model gecikmesi", "Cevap → sonraki soru", "Hata oranları", "Kırmızı", "Uç nokta sağlığı", "Medya üretim kuyruğu"]) {
+  for (const title of ["Ziyaretler", "Uç noktalar", "Son olaylar", "Model gecikmesi", "Hata oranları", "Tamamlama", "Cevaptan sonraki soruya", "Kırmızı", "Uç nokta sağlığı", "Medya üretim kuyruğu"]) {
     await expect(page.getByRole("heading", { level: 2, name: title, exact: true })).toBeVisible();
   }
   const metrics = new Set(seen.filter((s) => s.startsWith("series:")).map((s) => s.slice(7)));
@@ -165,7 +165,9 @@ test("connections: tabs, and the drill-down of an endpoint's calls with filters 
   await expect(table.getByRole("row", { name: /Önvizit API/ })).toBeVisible();
   await axe(page);
   await shot(page, "04-connections");
+  // A row opens its drawer; "Tüm çağrılar" opens the calls tab filtered to it.
   await table.getByRole("button", { name: "Ayrıntılar: Randevu hizmeti" }).click();
+  await page.getByRole("dialog", { name: "Randevu hizmeti" }).getByRole("button", { name: "Tüm çağrılar" }).click();
   await expect(tabs.getByRole("tab", { name: "Çağrı ayrıntıları" })).toHaveAttribute("aria-selected", "true");
   await expect(page).toHaveURL(/sekme=cagrilar&uc=appointments/);
   const filters = page.getByRole("form", { name: "Çağrı süzgeçleri" });

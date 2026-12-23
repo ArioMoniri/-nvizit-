@@ -534,6 +534,11 @@ describe("PanelShell", () => {
     const calls = api({ "GET /auth/session": json(SESSION), "POST /auth/logout": new Response(null, { status: 204 }) });
     const navigate = renderShell();
     await waitFor(() => expect(screen.getByText("ekran")).toBeTruthy());
+    // Owner decision 150: the account sits in the sidebar's footer; its menu holds the roles and "Çıkış".
+    const account = screen.getByRole("button", { name: /yonetici-a/ });
+    expect(account.textContent).toContain("Platform operatörü");
+    fireEvent.click(account);
+    expect(account.getAttribute("aria-expanded")).toBe("true");
     fireEvent.click(screen.getByRole("button", { name: "Çıkış" }));
     await waitFor(() => expect(navigate).toHaveBeenCalledWith("/giris/?neden=cikis"));
     // The shell's own background reads (the missing-media banner) may land after the sign-out; the
@@ -1489,10 +1494,18 @@ describe("connections (RB-38)", () => {
     const table = await screen.findByRole("table", { name: "Uç noktalar" });
     const appt = within(table).getByRole("row", { name: /Randevu hizmeti/ });
     expect(appt.textContent).toMatch(/Hata/);
-    expect(appt.textContent).toMatch(/40 ms \/ 90 ms/);
-    expect(appt.textContent).toMatch(/%25.*%10/);
-    fireEvent.click(within(appt).getByRole("button", { name: "1 çağrı" }));
-    expect(within(appt).getByRole("list").textContent).toMatch(/POST \/lookup · 503 · 90 ms/);
+    expect(appt.textContent).toMatch(/40 \/ 90/);
+    expect(appt.textContent).toMatch(/%25,0/);
+    expect(appt.textContent).toMatch(/503 · \d\d:\d\d/);
+    expect(screen.getByText("2 uç nokta")).toBeTruthy();
+    // A row opens its drawer beside the table: the figures, and the latest calls (here from the process, the
+    // kept calls could not be read).
+    fireEvent.click(within(appt).getByRole("button", { name: "Ayrıntılar: Randevu hizmeti" }));
+    const drawer = await screen.findByRole("dialog", { name: "Randevu hizmeti" });
+    expect(drawer.textContent).toMatch(/%25,0 \/ %10,0/);
+    await waitFor(() => expect(within(drawer).getByRole("list", { name: "Randevu hizmeti: son çağrılar" }).textContent).toMatch(/POST \/lookup.*503.*90 ms/));
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
     expect(within(table).getByRole("row", { name: /Higgsfield/ }).textContent).toMatch(/Çağrı yok/);
   });
 
