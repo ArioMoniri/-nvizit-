@@ -40,6 +40,9 @@ const PROBE = `(() => {
     const s = JSON.stringify(list);
     if (s !== buttons) { buttons = s; console.log("BUTTONS " + s); }
   };
+  // The line is read the moment the page changes (and on a slow poll as a backstop), so a voice that starts
+  // as its line is drawn is never counted against the line before it.
+  new MutationObserver(look).observe(document, { subtree: true, childList: true, characterData: true, attributes: true });
   setInterval(look, 150);
 })();`;
 
@@ -132,16 +135,34 @@ export class GesturelessBooth {
   async wait(ms: number): Promise<void> {
     await new Promise((r) => setTimeout(r, ms));
   }
-  /** Every line shown, and whether her voice was heard while it was up. */
+  /**
+   * Every line shown, and whether her voice was heard while it was up. A voice that starts up to
+   * `LEAD_MS` before the next line is drawn is that line's (the page starts the audio, then renders its words).
+   */
   lines(): { text: string; heard: boolean; blocked: number }[] {
+    const LEAD_MS = 250;
     const out: { text: string; heard: boolean; blocked: number }[] = [];
-    for (const e of this.log) {
-      if (e.ev === "line") out.push({ text: e.text!, heard: false, blocked: 0 });
+    const leads = (i: number) => {
+      const e = this.log[i]!;
+      for (let j = i + 1; j < this.log.length && this.log[j]!.t - e.t <= LEAD_MS; j++) if (this.log[j]!.ev === "line") return true;
+      return false;
+    };
+    let early = false;
+    this.log.forEach((e, i) => {
+      if (e.ev === "line") {
+        out.push({ text: e.text!, heard: early, blocked: 0 });
+        early = false;
+        return;
+      }
+      if (e.ev === "audio_playing" && leads(i)) {
+        early = true;
+        return;
+      }
       const cur = out.at(-1);
-      if (!cur) continue;
+      if (!cur) return;
       if (e.ev === "audio_playing") cur.heard = true;
       if (e.ev === "audio_err" && e.err === "NotAllowedError") cur.blocked += 1;
-    }
+    });
     return out;
   }
 }
