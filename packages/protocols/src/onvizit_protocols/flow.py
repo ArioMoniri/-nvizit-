@@ -11,7 +11,8 @@ questions of unrelated complaints.
 These pure functions keep the flow coherent; they only narrow what the model may choose (never what is
 asked: P3, P6, P8 are the engine's, and the rules' order is unchanged):
 
-* :func:`block_key`: an item's block, its follow-up group and its module (or, without one, its section).
+* :func:`block_key`: an item's block, its follow-up group, its tier and its module (or, without one, its
+  section).
 * :func:`model_slice`: what a model lane may pick now: the engine's slice, inside the block the rules'
   order is in (the block of the slice's head), and only while every earlier question of this block came
   from a model lane. Once a step of a block fell back to the rules' order, the rest of that block keeps
@@ -50,24 +51,25 @@ def _get(state: Any, key: str) -> Any:
     return state.get(key) if isinstance(state, Mapping) else getattr(state, key, None)
 
 
-def block_key(pack: CompiledPack, item_id: str, group: int | None = None) -> tuple[int, str]:
+def block_key(pack: CompiledPack, item_id: str, group: int | None = None) -> tuple[int, str, str]:
     """An item's block: its follow-up group (``group``, else 0 for a red flag or T0 question and 1 for
-    the rest) and its module, or its section when it has none."""
+    the rest), its tier (the rules' order is tier first: a T1 red flag never jumps a T0 question) and its
+    module, or its section when it has none."""
     item = pack.items[item_id]
     if group is None:
         group = 0 if item.red_flag or item.tier == "T0" else 1
-    return group, str(item.module or item.section)
+    return group, str(item.tier), str(item.module or item.section)
 
 
-def _plain_key(pack: CompiledPack, item_id: str) -> tuple[bool, str] | None:
+def _plain_key(pack: CompiledPack, item_id: str) -> tuple[bool, str, str] | None:
     """The block without its follow-up group (asked items have no precedence any more)."""
     item = pack.items.get(item_id)
     if item is None:
         return None
-    return bool(item.red_flag or item.tier == "T0"), str(item.module or item.section)
+    return bool(item.red_flag or item.tier == "T0"), str(item.tier), str(item.module or item.section)
 
 
-def current_block(pack: CompiledPack, state: Any) -> tuple[int, str] | None:
+def current_block(pack: CompiledPack, state: Any) -> tuple[int, str, str] | None:
     """The block the rules' order is in: that of the head of the engine's slice."""
     slice_ids = [i for i in _get(state, "candidates") or _get(state, "eligible") or [] if i in pack.items]
     if not slice_ids:
