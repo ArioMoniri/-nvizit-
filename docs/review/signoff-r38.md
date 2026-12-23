@@ -7,6 +7,12 @@ section 2 as drafted (in the packs now); children stay required (T1) in kadın d
 `child_green_vomit` (revision 31's `child_bilious_vomit` and its rule are retired); decisions 167 and 169 stay
 nöroloji-only, FTR unchanged. The text below is the proposal as signed.
 
+**Clips.** The four Turkish confirmation lines (362 characters) and their en/ar/ru lines need clips: 14 clips, 1,064
+characters (the Russian relative's lines are the same text as the main ones). They are listed for rendering and are
+not rendered here. Until they are, `services/inference/scripts/verify_manifest.py` reports the four Turkish lines as
+missing, and the booth says them with on-demand speech. Under decision 202 (told confirmations spoken by Vida with
+the pod's voice) they may be spoken live instead; that path is the Vida work.
+
 Revision 31 (owner decisions 134 and 143, PR #307, on main) and revision 33 (decision 160, with revisions 36 and 37,
 decisions 167 and 169, PR #350) were drafted apart: revision 33's branch was built on a main without revision 31.
 Both are signed. Merged, they disagree in three places. Revision 38 is the merge with those three reconciled. Every
