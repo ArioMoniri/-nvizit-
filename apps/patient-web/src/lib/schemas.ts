@@ -77,6 +77,19 @@ export const Question = z.object({
   /** Language of the patient texts (the session language). */
   language: z.string().optional(),
   group_id: z.string().nullable().optional().default(null),
+  /**
+   * Pack revision 41 (owner decision 214, #445): the numbers a yes/no gate opens, asked on the same screen ("Çocuğunuz var mı?" with
+   * "Kaç kız, kaç erkek?"). Each number stays its own item: the booth answers the gate, then each number.
+   */
+  page: z
+    .object({
+      id: z.string(),
+      text_tr: z.string(),
+      help_tr: z.string().nullable().optional().default(null),
+      items: z.array(z.object({ item_id: z.string(), label_tr: z.string(), min: z.number().nullable().optional(), max: z.number().nullable().optional() })),
+    })
+    .nullable()
+    .optional(),
   /** Plausible range for number questions (engine question dict); null when the item has none. */
   min: z.number().nullable().optional().default(null),
   max: z.number().nullable().optional().default(null),

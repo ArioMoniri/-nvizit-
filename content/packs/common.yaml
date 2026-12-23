@@ -47,7 +47,7 @@
 dsl_version: 2
 kind: common
 pack_id: common
-version: "0.1.18"
+version: "0.1.19"
 sections:
   - {id: complaint, title_tr: "Şikâyetiniz"}
   - {id: pain, title_tr: "Ağrınız"}
@@ -1278,3 +1278,13 @@ red_scripts:
   # Pack revision 30 (sign-off item A2, decision 131): the signed RED script text (as `s_red_chest`); same clip.
   - id: s_red_cough
     text_tr: "Görevliye haber verildi. Birisi hemen yanınıza gelecek. Bu arada oturup dinlenin."
+# Pack revision 41 (signed by the clinician, owner decision 214, 2026-12-23; reviewed by the Medical Directorate,
+# decision 205; #445): the children questions on one screen. "Çocuğunuz var mı?" with "Kaç kız, kaç erkek?" under it;
+# "Hayır" leaves the counts unasked, as before. Same items, ids and records.
+pages:
+  - id: p_children
+    gate: children_any
+    items: [children_daughters, children_sons]
+    text_tr: "Kaç kız, kaç erkek?"
+    labels_tr: {children_daughters: "Kız", children_sons: "Erkek"}
+    help_tr: "Yoksa sıfır diyebilirsiniz."

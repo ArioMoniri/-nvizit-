@@ -2103,6 +2103,31 @@ class SessionEngine:
         }
         if acc.answerer is not None:
             question |= {"audience": worded.audience, "wording": worded.source}
+        page = pack.pages.get(item_id)
+        if page is not None and acc.answerer != "child":
+            # Pack revision 41 (owner decision 214): the numbers this gate opens, shown on the same screen.
+            # Each is still its own item: the booth answers the gate, then each number (P2: triage reads the
+            # answers).
+            question["page"] = {
+                "id": page.id,
+                "text_tr": loc.clips[
+                    f"page:{page.id}:proxy"
+                    if acc.proxy and f"page:{page.id}:proxy" in loc.clips
+                    else f"page:{page.id}:text"
+                ].text,
+                "help_tr": loc.clips[f"page:{page.id}:help"].text
+                if f"page:{page.id}:help" in loc.clips
+                else None,
+                "items": [
+                    {
+                        "item_id": i,
+                        "label_tr": loc.clips[f"page:{page.id}:label:{i}"].text,
+                        "min": pack.items[i].min,
+                        "max": pack.items[i].max,
+                    }
+                    for i in page.items
+                ],
+            }
         return question
 
     @staticmethod

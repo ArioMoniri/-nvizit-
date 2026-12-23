@@ -22,7 +22,7 @@ import { forFixing, hasVague, listKind } from "@/chat/entries";
 import { asksConfirm, deptName, type Ask, type Msg, type Phrases } from "@/chat/model";
 import { useConversation, type ConversationIo } from "@/chat/useConversation";
 import { useSpeech } from "@/chat/useSpeech";
-import { DatePick, OnsetStrip, ScaleRow, Stepper, isOnset } from "@/chat/widgets";
+import { DatePick, OnsetStrip, PageCounts, ScaleRow, Stepper, isOnset } from "@/chat/widgets";
 import { Key, Listening, Options, TypeTray, YesNo, type Option } from "./Dock";
 import { BodyMap } from "./BodyMap";
 import { CelebrationLayer } from "./Celebration";
@@ -161,6 +161,17 @@ export default function StageScreen({
   const questionId = state.question?.item_id ?? null;
   useEffect(() => setLineItem(questionId), [questionId]);
   const [staffAsk, setStaffAsk] = useState(0);
+  // Pack revision 41 (owner decision 214): a page's counts given with its gate are the answers of the numbers that follow it; each is
+  // sent as its own answer when the server puts it on screen (never shown again).
+  const pageCounts = useRef(new Map<string, number>());
+  const [pageOpen, setPageOpen] = useState<string | null>(null);
+  useEffect(() => {
+    const q = state.question;
+    if (!q || !pageCounts.current.has(q.item_id)) return;
+    const n = pageCounts.current.get(q.item_id) as number;
+    pageCounts.current.delete(q.item_id);
+    convo.pick(q, n, String(n));
+  }, [state.question, convo]);
   const [size, setSize] = useState({ dh: 0, dkw: 0 });
   const [wide] = useState(() => typeof window !== "undefined" && window.innerWidth >= OSK_MIN_WIDTH);
 
@@ -754,6 +765,22 @@ export default function StageScreen({
         ),
       };
     }
+    if (q.kind === "yes_no" && q.page && pageOpen === q.item_id) {
+      const page = q.page;
+      return {
+        ...card(
+          <PageCounts
+            page={page}
+            onDone={(counts) => {
+              for (const [item, n] of Object.entries(counts)) pageCounts.current.set(item, n);
+              setPageOpen(null);
+              tapAnswer(t.chat.yes, () => convo.pick(q, "yes", t.chat.yes));
+            }}
+          />,
+        ),
+        alt: cancel,
+      };
+    }
     if (q.kind === "yes_no" && !q.examples?.length) {
       const pressed = fixingThis ? (old === t.chat.yes ? "yes" : old === t.chat.no ? "no" : null) : null;
       return {
@@ -768,6 +795,8 @@ export default function StageScreen({
               onPick={(v) => {
                 // A red-flag fact told: from here on nothing celebrates.
                 if (v === "yes" && q.red_flag) hushRewards();
+                // Pack revision 41: "Evet" to a page's gate shows its counts on the same screen; "Hayır" leaves them.
+                if (v === "yes" && q.page) return setPageOpen(q.item_id);
                 tapAnswer(v === "yes" ? t.chat.yes : t.chat.no, () => convo.pick(q, v, v === "yes" ? t.chat.yes : t.chat.no));
               }}
             />
