@@ -494,6 +494,9 @@ async def department_view(
     signoffs = await _signoffs(db, department, language)
     needle = _fold(search.strip())
     rows = []
+    # Rows of each filter among the searched rows, before the filter: the panel shows them on its filter
+    # segments and on the bulk actions, so a cost is visible before anyone asks for a quote.
+    counts = {"all": 0, **{f: 0 for f in FILTERS}}
     for item_id in pack.item_order:
         item = pack.items[item_id]
         keys = _keys_of(texts, item_id)
@@ -522,6 +525,10 @@ async def department_view(
         haystack = _fold(" ".join([item_id, item.label_tr, *(v["text"] for v in views)]))
         if needle and needle not in haystack:
             continue
+        counts["all"] += 1
+        counts["stale_media"] += bool(row["stale_media"])
+        counts["drafts_pending"] += bool(row["drafts_pending"])
+        counts["no_video"] += row["video"] != "lip_sync"
         if only == "stale_media" and not row["stale_media"]:
             continue
         if only == "drafts_pending" and not row["drafts_pending"]:
@@ -533,6 +540,7 @@ async def department_view(
         "department": {"code": department, "name": pack.name_tr, "pack_hash": pack.hash},
         "language": language,
         "languages": cat.languages(),
+        "counts": counts,
         "items": rows,
     }
 
