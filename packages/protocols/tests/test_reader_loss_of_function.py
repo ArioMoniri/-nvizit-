@@ -222,3 +222,118 @@ def test_the_rule_is_scoped_to_loss_of_function_red_flags() -> None:
         if item_id in REG.pack(dept).items:
             assert not loss_of_function_said(term(dept, item_id), "hiç çiş yok")
             assert not loss_of_function_said(term(dept, item_id), "gözüm görmüyor")
+
+
+#: T1-VERIFY (#463): plain denials of the question are never a lost function: they read as before this
+#: rule (a checked no, or asked again), never a yes put back to a patient who has just said no.
+T1_DENIALS = [
+    "hayır, hissetmiyorum",
+    "yok öyle bir şey hissetmiyorum",
+    "bir şey hissetmiyorum, iyiyim",
+    "farklı bir şey hissetmedim",
+    "bir değişiklik hissetmedim",
+    "ağrı hissetmiyorum",
+    "görmüyorum öyle bir şey",
+]
+
+
+@pytest.mark.parametrize(
+    ("dept", "item_id", "text"),
+    _cases({i: T1_DENIALS for i in ("sudden_one_side_weakness", "saddle_anaesthesia", "sudden_vision_loss")}),
+)
+def test_a_plain_denial_is_no_lost_function(dept: str, item_id: str, text: str) -> None:
+    it = term(dept, item_id)
+    assert not loss_of_function_said(it, text)
+    assert "yes" not in [v for v, _ in lanes(it, text)[1]]
+
+
+@pytest.mark.parametrize(
+    ("dept", "item_id", "text"),
+    _cases(
+        {
+            "sudden_vision_loss": ["hiçbir şey göremiyorum"],
+            "saddle_anaesthesia": ["oturunca hiçbir şey hissetmiyorum"],
+            "urinary_retention": ["evet hiç çiş yok"],
+            "child_dehydration": ["evet hiç çiş yok", "hiç yapamıyorum"],
+            "sudden_one_side_weakness": ["hiç hissetmiyorum"],
+        }
+    ),
+)
+def test_nothing_at_all_is_still_the_loss(dept: str, item_id: str, text: str) -> None:
+    """ "hiçbir şey" (nothing at all) is the loss itself, unlike "bir şey" (something else)."""
+    assert lanes(term(dept, item_id), text) == YES
+
+
+#: MED-DIRECTOR ruling (#463): with the body part or function as the object, a checked yes (pinned
+#: above); a bare "hissetmiyorum" / "görmüyorum" gives no reading, never yes and never no; and a plain
+#: denial is never a yes ("hayır görmemde sorun yok").
+@pytest.mark.parametrize(
+    ("dept", "item_id", "text"),
+    _cases(
+        {
+            "sudden_one_side_weakness": ["hissetmiyorum"],
+            "saddle_anaesthesia": ["hissetmiyorum"],
+            "sudden_vision_loss": ["görmüyorum"],
+        }
+    ),
+)
+def test_a_bare_feel_or_see_verb_gives_no_reading(dept: str, item_id: str, text: str) -> None:
+    assert lanes(term(dept, item_id), text)[1] == ()
+
+
+@pytest.mark.parametrize("dept", _depts("sudden_vision_loss"))
+def test_no_trouble_seeing_is_no_yes(dept: str) -> None:
+    assert "yes" not in [v for v, _ in lanes(term(dept, "sudden_vision_loss"), "hayır görmemde sorun yok")[1]]
+
+
+#: MED-VERIFY-2 and T1-VERIFY (#463): a "hayır" / "yok" / "iyiyim" never cancels a loss named after it
+#: with the function or a body part: a checked yes, whatever particle opens the reply.
+NAMED_AFTER_A_NO = {
+    "child_dehydration": [
+        "yok hiç çiş yapmıyor",
+        "hayır, hiç çiş yapmıyor",
+        "yok, çişi hiç yok",
+        "hayır bezini hiç ıslatmıyor",
+        "hayır çiş yok",
+    ],
+    "sudden_vision_loss": [
+        "hayır gözüm görmüyor",
+        "yok gözüm hiç görmüyor",
+        "iyiyim ama gözüm görmüyor",
+        "hayır ama bir gözüm birden görmüyor",
+    ],
+    "sudden_one_side_weakness": [
+        "hayır, sağ kolumu hissetmiyorum",
+        "iyiyim, sadece kolumu kaldıramıyorum",
+        "hayır ama sol bacağımı hissetmiyorum",
+        "yok, kolumu hiç hissetmiyorum",
+    ],
+    "limb_cold_numb": ["hayır his yok"],
+    # MED-DIRECTOR's refined ruling: "hiç" states the loss after a no word too.
+    "saddle_anaesthesia": ["hayır, hiç hissetmiyorum"],
+}
+
+
+@pytest.mark.parametrize(("dept", "item_id", "text"), _cases(NAMED_AFTER_A_NO))
+def test_a_loss_named_after_a_no_is_a_checked_yes(dept: str, item_id: str, text: str) -> None:
+    assert lanes(term(dept, item_id), text) == YES
+
+
+@pytest.mark.parametrize(
+    ("dept", "item_id", "text"),
+    _cases({i: ["hayır ama hissetmiyorum"] for i in ("sudden_one_side_weakness", "saddle_anaesthesia")}),
+)
+def test_a_bare_sense_verb_after_no_but_gives_no_reading(dept: str, item_id: str, text: str) -> None:
+    """ "hayır ama hissetmiyorum" names no body part or function: neither the denial nor the loss."""
+    assert lanes(term(dept, item_id), text)[1] == ()
+
+
+@pytest.mark.parametrize("dept", _depts("bladder_bowel_change"))
+@pytest.mark.parametrize("text", ["kolum tutmuyor", "hayır, kolum tutmuyor"])
+def test_an_arm_that_gives_way_is_no_bladder_sign(dept: str, text: str) -> None:
+    """The loss-of-function rule never reads it (the bare "kolum tutmuyor" was a yes on kit 3f's reader
+    before this rule, which never takes a yes away); after a "hayır" it takes no yes."""
+    it = term(dept, "bladder_bowel_change")
+    assert not loss_of_function_said(it, text)
+    if text.startswith("hayır"):
+        assert "yes" not in [v for v, _ in lanes(it, text)[1]]
