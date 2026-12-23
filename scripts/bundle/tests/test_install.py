@@ -386,6 +386,83 @@ def test_media_pack_install_rerun_and_import_without_reinstall(
     assert "2 clips" in pod.ctl("media", "status").stdout and pod.ctl("verify").returncode == 0
 
 
+def _with_manifest(tree: Path, target: Path, sha: str) -> Path:
+    """A copy of a bundle recorded as built for clip manifest ``sha`` (and without clips of its own)."""
+    copy = _copy(tree, target)
+    info = json.loads((copy / "BUNDLE.json").read_text())
+    (copy / "BUNDLE.json").write_text(json.dumps({**info, "clip_manifest_sha256": sha}, indent=1))
+    _resum(copy)
+    return copy
+
+
+def _clip_served(pod: Pod, key: str) -> tuple[int, str, bytes]:
+    """What the booth's ``/api/v1/clips`` gets from the speech service for one clip."""
+    import urllib.error
+    import urllib.request
+
+    toml = (pod.prefix / "etc" / "onvizit.toml").read_text()
+    match = re.search(r'^inference = "([0-9.]+):(\d+)"', toml, re.M)
+    host, port = (match[1], int(match[2])) if match else ("127.0.0.1", 8001)
+    try:
+        with urllib.request.urlopen(f"http://{host}:{port}/clips/{key}.mp3", timeout=10) as answer:  # noqa: S310
+            return answer.status, answer.headers.get_content_type(), answer.read()
+    except urllib.error.HTTPError as exc:
+        return exc.code, "", b""
+
+
+def test_an_upgrade_without_media_keeps_the_voice_or_switches_nothing(
+    bundles: Bundles, database: Database, pod: Pod, install: Runner, tmp_path: Path
+) -> None:
+    """#430 (kits 3b/3c on the pod): after an upgrade without --media the booth had no pre-rendered voice,
+    and health said ok. Now the pack in place is checked and kept, its clips are served, health checks a
+    clip is servable, an upgrade that would lose the voice switches nothing, and a rollback keeps it."""
+    pack, sha = make_media_pack(tmp_path / "media")
+    first = _with_manifest(bundles.first, tmp_path / "onvizit-t1", sha)
+    done = install(first, *_db_args(database), "--media", str(pack), manager="none")
+    assert done.returncode == 0, (done.stdout + done.stderr)[-4000:]
+    key = next(iter(json.loads((pod.prefix / "var" / "media" / "clips-manifest.json").read_text())))
+    audio = (pod.prefix / "var" / "media" / "clips" / f"{key}.mp3").read_bytes()
+    assert _clip_served(pod, key) == (200, "audio/mpeg", audio)
+    clips = {c["name"]: c for c in _health(pod)["checks"]}["voice.clips"]
+    assert (clips["status"], clips["code"], clips["detail"]["video"]) == ("ok", "served", "ok"), clips
+    status = pod.ctl("media", "status").stdout
+    var = pod.prefix / "var"
+    assert f"pre-rendered clips : {var / 'media' / 'clips'}/<sha>.mp3 (the media pack" in status
+    assert f"rendered clips     : {var / 'clip-store'}/clips/<sha>.mp3" in status
+    # A clip rendered by a speech service from before #430 sits inside the pack folder.
+    legacy = pod.prefix / "var" / "media" / "clips" / "clips"
+    legacy.mkdir()
+    (legacy / f"{'d' * 64}.mp3").write_bytes(b"live text")
+
+    # A release for another clip manifest, without its pack: refused before anything stops.
+    other = _with_manifest(bundles.second, tmp_path / "other" / "onvizit-t2", "f" * 64)
+    refused = install(other, "--upgrade", manager="none")
+    assert refused.returncode != 0 and "nothing was switched" in refused.stderr, refused.stderr[-3000:]
+    why = f"t2 needs clip manifest {'f' * 12} and the voice in use (the media pack {sha[:12]})"
+    assert why in refused.stderr
+    assert "--media onvizit-media-ffffffffffff.tar" in refused.stderr
+    assert (pod.prefix / "current").resolve().name == "t1" and not (pod.prefix / "t2").exists()
+    assert _clip_served(pod, key)[0] == 200, "t1 still serves"
+    assert (pod.prefix / "var" / "clip-store" / "clips" / f"{'d' * 64}.mp3").read_bytes() == b"live text"
+    assert not legacy.exists(), "rendered clips moved out of the pack"
+
+    # The same clip manifest without --media (a kit made with move-kit.sh --no-media): the pack is kept.
+    second = _with_manifest(bundles.second, tmp_path / "onvizit-t2", sha)
+    upgrade = install(second, "--upgrade", manager="none")
+    out = upgrade.stdout + upgrade.stderr
+    assert upgrade.returncode == 0, out[-4000:]
+    assert f"kept the media pack in place ({sha[:12]}: 2 clips, 1 videos, every hash checked)" in out
+    assert (pod.prefix / "current").resolve().name == "t2"
+    assert _clip_served(pod, key) == (200, "audio/mpeg", audio)
+    assert _clip_served(pod, "d" * 64) == (200, "audio/mpeg", b"live text")
+    assert {c["name"]: c for c in _health(pod)["checks"]}["voice.clips"]["code"] == "served"
+
+    back = install(pod.prefix / "current", "--rollback", manager="none")
+    assert back.returncode == 0, (back.stdout + back.stderr)[-4000:]
+    assert (pod.prefix / "current").resolve().name == "t1"
+    assert _clip_served(pod, key) == (200, "audio/mpeg", audio)
+
+
 def _pty_run(
     argv: list[str], env: dict[str, str], answers: list[tuple[str, str]], timeout: float = 900
 ) -> tuple[int, str]:
