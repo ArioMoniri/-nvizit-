@@ -65,6 +65,11 @@ export interface TurnSettings {
   handoverLine: string;
   returnLine: string;
   bargeIn: boolean;
+  /**
+   * #443 (owner decision 210, `voice.barge_level`): while she speaks, the microphone level (0..1) the patient's
+   * detected speech must clear to stop her. Absent: `BARGE_SPEECH_LEVEL`.
+   */
+  bargeLevel?: number;
   /** Lip-synced videos of the hand-over and return lines, where the pod has them. */
   handoverVideo?: string | null;
   returnVideo?: string | null;
@@ -120,6 +125,22 @@ export const initialTurn: TurnState = {
 /** Mic level (0..1) that counts as speech while nobody else speaks, and the higher bar while the host does. */
 export const VOICE_LEVEL = 0.18;
 export const BARGE_LEVEL = 0.3;
+/**
+ * #443: with the voice activity detector, the patient's speech stops her at this level (0..1; about -28 dBFS):
+ * a patient speaking normally at the booth. Her own voice is taken out of the microphone by the browser's echo
+ * cancelling, and what is left is never the detector's speech at this level. `BARGE_LEVEL` stays the bar of
+ * the level alone (no detector), which cannot tell a voice from a loud room.
+ */
+export const BARGE_SPEECH_LEVEL = 0.12;
+
+/**
+ * #443: whether a microphone reading is the patient taking the floor over her voice: the detector's speech at
+ * the barge-in level, or (no detector) a level over `BARGE_LEVEL`.
+ */
+export function overHer(level: number, speech: boolean | undefined, settings: Pick<TurnSettings, "bargeLevel">): boolean {
+  if (speech === undefined) return level > BARGE_LEVEL;
+  return speech && level > (settings.bargeLevel ?? BARGE_SPEECH_LEVEL);
+}
 /** Level readings in a row before it counts (about 180 ms at the microphone's 60 ms cadence). */
 export const VOICE_FRAMES = 3;
 /** Silence after the last heard word before a spoken answer is sent on its own. */
@@ -333,8 +354,9 @@ export function turnReducer(st: TurnState, e: TurnEvent): TurnState {
       const speaking = speakingText(st) !== null;
       const bar = speaking ? BARGE_LEVEL : VOICE_LEVEL;
       // With the detector, speech is its decision (its own onset is already ~40 ms); while she speaks it
-      // must also clear the barge-in level, so her own voice through the speaker never cuts her off.
-      const loud = e.speech === undefined ? (e.level > bar ? st.loud + 1 : 0) : e.speech && (!speaking || e.level > BARGE_LEVEL) ? VOICE_FRAMES : 0;
+      // must also clear the barge-in level (`voice.barge_level`, #443), so what is left of her own voice in the
+      // microphone never cuts her off, and a patient speaking normally does at once.
+      const loud = e.speech === undefined ? (e.level > bar ? st.loud + 1 : 0) : speaking ? (overHer(e.level, e.speech, e.settings) ? VOICE_FRAMES : 0) : e.speech ? VOICE_FRAMES : 0;
       const voiced = loud >= VOICE_FRAMES;
       // A voice that stopped before any words came is not an answer begun: the length cap's clock starts again
       // with the next voice (or words), never from a cough long before the patient answers.
