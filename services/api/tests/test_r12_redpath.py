@@ -16,7 +16,7 @@ import pytest
 from onvizit_api.staff_view import staff_red_text
 from tests import test_confirm_redflag as redflag
 from tests.conftest import client_for
-from tests.test_answer_integrity import answer_until, reply, to_question
+from tests.test_answer_integrity import answer_in_any_order, reply, start_visit, to_question
 from tests.test_confirm_redflag import confirm, confirm_all, safe_value
 from tests.test_r8_summary import tia_to_red
 from tests.test_staff_handoff import answer, at_narrative, say
@@ -42,13 +42,16 @@ async def test_c2_a_free_text_medicine_answer_with_a_penicillin_allergy_gives_th
     make_app, staff_headers, inference
 ):
     """The asthma case: "ventalin" and "largopen" said to the medicines question (no entries), the
-    penicillin allergy said to the allergy question; staff see the penicillin-group line."""
+    penicillin allergy said to the allergy question; staff see the penicillin-group line. Issue #424: the
+    two lists are answered in whichever order the booth asks them (the rules ask the allergy list first)."""
     async with client_for(make_app()) as client:
-        sid, state = await to_question(client, staff_headers, inference, "medicine_list")
-        state = await reply(client, sid, "medicine_list", MEDICINES_SAID, MEDICINES_SAID, "c2m")
-        if state["question"]["item_id"] != "allergy_list":
-            state = await answer_until(client, sid, state, "allergy_list", "c2a")
-        state = await reply(client, sid, "allergy_list", ALLERGY_SAID, ALLERGY_SAID, "c2l")
+        sid, state = await start_visit(client, staff_headers, inference)
+        said = {
+            "medicine_list": (MEDICINES_SAID, MEDICINES_SAID),
+            "allergy_list": (ALLERGY_SAID, ALLERGY_SAID),
+        }
+        state, done = await answer_in_any_order(client, sid, state, said, "c2")
+        assert done == set(said), done  # both lists were asked
         summary = await staff(client, sid, staff_headers)
         assert any(
             t.startswith("Doktor dikkatine: penisilin grubu alerjisi bildirildi") and "Largopen" in t
