@@ -1075,3 +1075,40 @@ class EndpointCall(Base):
     error_code: Mapped[str | None] = mapped_column(String(48))
     error_shape: Mapped[Any] = mapped_column(JSONB)
     request_shape: Mapped[Any] = mapped_column(JSONB)
+
+class EndpointHourly(Base):
+    """Calls of one endpoint in one clock hour by one process run (migration 0026a): counts only."""
+
+    __tablename__ = "endpoint_hourly"
+    endpoint: Mapped[str] = mapped_column(String(48), primary_key=True)
+    hour: Mapped[datetime] = mapped_column(DateTime(timezone=True), primary_key=True)
+    boot: Mapped[str] = mapped_column(String(32), primary_key=True)
+    ok: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
+    bad: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
+    client_error: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
+    disabled: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
+
+
+class EndpointState(Base):
+    """An endpoint's last success, last error and outage start, kept across restarts (migration 0026a)."""
+
+    __tablename__ = "endpoint_state"
+    endpoint: Mapped[str] = mapped_column(String(48), primary_key=True)
+    last_success_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_error_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_error_code: Mapped[str | None] = mapped_column(String(16))
+    down_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    down_code: Mapped[str | None] = mapped_column(String(16))
+    first_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class EndpointIncident(Base):
+    """An endpoint failing for more than five minutes, from its start to the next success (0026a)."""
+
+    __tablename__ = "endpoint_incident"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    endpoint: Mapped[str] = mapped_column(String(48), nullable=False)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    code: Mapped[str | None] = mapped_column(String(16))

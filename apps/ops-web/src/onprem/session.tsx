@@ -14,7 +14,6 @@ import { useShellMode } from "@/layout/useShellMode";
 import { adminApi, isAdminApiError, lastActivityAt, signInPath, type SessionInfo } from "@/lib/adminApi";
 import { OutageBanner } from "@/screens/onprem/Connections";
 import { PodHealthBanner } from "@/screens/onprem/PodHealth";
-import { QuestionAlertsBanner } from "@/screens/questionAdmin/AlertsView";
 import { GlobalSearch } from "@/search/GlobalSearch";
 import { LanguageSwitch, translateOr, useI18n } from "./i18n";
 import { groupOf, hasRole, NAV_GROUPS, pageAt, pagesFor } from "./nav";
@@ -287,7 +286,6 @@ function PanelFrame({ info, clockSkewS, current, landingHref, roleNames, signing
           ) : null}
           <OutageBanner />
           <PodHealthBanner roles={info.roles} />
-          <QuestionAlertsBanner />
           {children}
         </main>
       </div>

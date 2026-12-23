@@ -284,3 +284,40 @@ async def test_calls_since_orders_and_filters_by_time():
     calls = t.calls_since(clock.now - 5)
     assert [(c["endpoint"], c["status"], c["error_code"]) for c in calls] == [("model", "timeout", None)]
     assert len(t.calls_since(0)) == 2
+async def test_calls_inside_untracked_are_not_recorded():
+    """The panel's "Test et" probe runs untracked: its calls never move the endpoint's state or counts."""
+    from onvizit_obs.endpoints import untracked
+
+    t = EndpointTelemetry(Clock())
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(401)
+
+    transport = TelemetryTransport(httpx.MockTransport(handler), t, {"h:1": "appointments"})
+    client = httpx.AsyncClient(transport=transport)
+    with untracked():
+        await client.get("http://h:1/health")
+        t.record("appointments", "GET /health", 401, 3)
+    s = t.summary("appointments")
+    assert s["calls_24h"] == 0 and s["state"] == "unknown" and s["last_error_code"] is None
+    await client.post("http://h:1/lookup")
+    assert t.summary("appointments")["calls_24h"] == 1  # outside the block it counts again
+
+
+def test_hourly_buckets_count_ok_bad_and_deliberate_per_clock_hour():
+    clock = Clock()
+    clock.now = 1_800_000_000.0 - 1_800_000_000.0 % 3600 + 60  # a minute past the hour
+    t = EndpointTelemetry(clock)
+    t.record("model", "POST /x", 200, 1)
+    t.record("model", "POST /x", "unreachable", 1)
+    clock.now += 3600
+    t.record("model", "POST /x", "disabled", 1)
+    t.record("model", "POST /x", 500, 1)
+    t.record("model", "POST /x", 422, 1)
+    t.record("model", "POST /x", 401, 1)
+    hours = t.hourly("model")
+    counts = [(h["ok"], h["bad"], h["client_error"], h["disabled"]) for h in hours]
+    assert counts == [(1, 1, 0, 0), (0, 3, 1, 1)]
+    assert str(hours[0]["hour"]).endswith(":00:00Z")
+    assert t.hourly("stt") == []
+    assert len(t.boot) == 16

@@ -22,7 +22,7 @@ from onvizit_obs import (
 )
 from onvizit_obs.endpoints import EndpointTelemetry, TelemetryTransport
 
-from onvizit_api import __version__, errors_i18n, research_story, search, traces
+from onvizit_api import __version__, endpoint_history, errors_i18n, research_story, search, traces
 from onvizit_api.admin_runtime import outbound_names, record_database_calls
 from onvizit_api.ai_readiness import AiReadiness
 from onvizit_api.appointments import build_lookup
@@ -57,6 +57,7 @@ from onvizit_api.routes_admin_monitoring import ServedCalls
 from onvizit_api.routes_admin_monitoring import router as admin_monitoring_router
 from onvizit_api.routes_admin_reports import router as admin_reports_router
 from onvizit_api.routes_admin_research import router as admin_research_router
+from onvizit_api.routes_admin_runtime import endpoint_rows
 from onvizit_api.routes_admin_runtime import internal_router as admin_internal_router
 from onvizit_api.routes_admin_runtime import router as admin_runtime_router
 from onvizit_api.routes_admin_search import router as admin_search_router
@@ -359,6 +360,9 @@ def create_app(
             background.append(asyncio.create_task(traces.run_retention(services)))  # RB-50
         if services.pod_health is not None and services.pod_health.configured:
             background.append(asyncio.create_task(services.pod_health.run()))  # the panel's pod alerts
+        if services.live is not None:
+            # Bağlantılar: hourly counts, last success and outage start written down every minute.
+            background.append(asyncio.create_task(endpoint_history.run(lambda: endpoint_rows(services))))
         if services.clock_sync is not None and services.clock_sync.host:
             background.append(asyncio.create_task(services.clock_sync.run()))  # offset from the time server
         if services.catalogue is not None and services.media is not None:
