@@ -11,6 +11,11 @@ signed line of the pack is written, and no line is written twice.
 2. The pod visits through the go-live client: ortopedi, 82, a fall with hip pain and no weight bearing
    (non-red, ``d_fall_hip_no_weight``); a blood thinner with a head strike (red by ``r_anticoag_head_strike``,
    ``d_anticoag_head_strike`` beside it); the all-no visit has no such line.
+3. Kit 3e.1 (MED-VERIFY / MED-DIRECTOR ruling A): the staff-only medicine checks the staff summary shows
+   (code ``medicine_check``) are in the row too, each with its own ``medcheck_*`` id and the signed text as
+   the summary shows it, after the ``d_*`` lines, once, never a level; the red column is unchanged. The pod
+   smoke's drug-allergy visit (dahiliye, a penicillin allergy told, Largopen taken) writes the
+   penicillin-group line; the same visit without the allergy writes none.
 
 Every identity is generated at run time; the tests compare codes, booleans and the signed texts."""
 
@@ -18,6 +23,7 @@ from __future__ import annotations
 
 import itertools
 import json
+import re
 from datetime import UTC, datetime
 from typing import Any
 
@@ -340,3 +346,135 @@ def test_every_red_flag_of_every_pack_left_open_is_named_once() -> None:
         assert sorted(named) == sorted(flags) and len(named) == len(set(named)), (dept, lines)
         assert all(x["text_tr"].startswith(("Yanıtlanmadı: ", "Kafa içi basınç")) for x in lines), lines
         assert not previsit.red_sources(pack, {}, WRITTEN_AT)
+
+
+# ── 3. The medicine checks (kit 3e.1) ───────────────────────────────────────────────────────────────
+
+#: The signed penicillin-group check as the staff summary shows it (test_medicine_clarify_api).
+PENICILLIN = (
+    "Doktor dikkatine: penisilin grubu alerjisi bildirildi (penisilin); kullandığı ilaç aynı grupta: Largopen"
+)
+PENICILLIN_ID = "medcheck_penicillin_penisilin_amoksisilin"
+DRUG_ALLERGY_STORY = "Üç gündür boğazım ağrıyor, penisilin alerjim var."
+LARGOPEN = [{"said": "Largopen", "name": "Largopen", "ingredient": "amoksisilin", "decision": "confirmed"}]
+PENISILIN = [{"said": "penisilin", "name": "penisilin", "ingredient": "penisilin", "decision": "confirmed"}]
+
+
+def _medcheck(found: dict[str, Any]) -> list[dict[str, Any]]:
+    return [x for x in found.get("staff_lines") or [] if str(x.get("rule_id") or "").startswith("medcheck_")]
+
+
+def test_a_medicine_check_follows_the_d_lines_once_and_leaves_the_red_column_alone() -> None:
+    """``row_staff_lines`` puts the medicine checks after the signed ``d_*`` lines, as they are, each once
+    (by id and by text); the content's red and ``clinicalSeverity`` are what they are without them, and
+    the row's schema takes the ``medcheck_*`` id."""
+    pack = REGISTRY.pack("ortopedi")
+    values = {"recent_injury": "yes", "pain_location": "hip", "cannot_bear_weight": "hic"}
+    check = {"rule_id": PENICILLIN_ID, "item_ids": ["allergy_list", "medicine_list"], "text_tr": PENICILLIN}
+    lines = previsit.row_staff_lines(pack, values, medicine_checks=[check, dict(check)])
+    assert [x["rule_id"] for x in lines] == ["d_fall_hip_no_weight", PENICILLIN_ID], lines
+    assert lines[-1] == check
+    build = type("B", (), {"content": {EXTRAS_KEY: {}}})()
+    sources = previsit.red_sources(pack, values, WRITTEN_AT)
+    found = {
+        with_check: previsit.content(
+            build,
+            pack=pack,
+            language="tr",
+            written_at=WRITTEN_AT,
+            red=sources,
+            staff_lines=previsit.row_staff_lines(pack, values, medicine_checks=[check] if with_check else ()),
+        )[EXTRAS_KEY]
+        for with_check in (False, True)
+    }
+    assert found[True]["red"] == found[False]["red"]
+    assert found[True]["clinicalSeverity"] == found[False]["clinicalSeverity"]
+    assert _medcheck(found[True]) == [check] and _medcheck(found[False]) == []
+    assert not LEVEL_WORDS.search(json.dumps(_medcheck(found[True]), ensure_ascii=False))
+    html = previsit_html._doctor_attention(found[True])
+    assert f'data-rule="{PENICILLIN_ID}"' in html and "var(--red)" not in html, html
+    from onvizit_protocols.form_schema import EXTRAS_SCHEMA
+
+    pattern = EXTRAS_SCHEMA["properties"]["staff_lines"]["items"]["properties"]["rule_id"]["pattern"]
+    assert re.fullmatch(pattern, PENICILLIN_ID) and re.fullmatch(pattern, "d_fall_hip_no_weight")
+
+
+def _lists_answers(
+    values: dict[str, Any], lists: dict[str, tuple[str, list[dict[str, Any]]]], seen: list[str]
+):
+    plain = _answers(values, seen)
+
+    def answer(booth: acceptance.Booth, s: str, q: dict[str, Any], skip: bool) -> dict[str, Any]:
+        if q["item_id"] in lists and not skip:
+            seen.append(q["item_id"])
+            words, entries = lists[q["item_id"]]
+            return {**body_of(q, words, words), "entries": entries}
+        return plain(booth, s, q, skip)
+
+    return answer
+
+
+async def _drug_allergy_visit(
+    pod_factory, seed: int, lists: dict[str, Any], values: dict[str, Any], story: str
+):
+    one = case(IdentityGenerator(seed=seed), "dahiliye", age=41, sex="F")
+    pod = pod_factory(one, inference=PodInference(ranker_enabled=False))  # the ranker off, as on the pod
+    seen: list[str] = []
+    sid, code = await visit(pod, one.person.tc, _lists_answers(values, lists, seen), complaint=story)
+    assert code == "done" and sid is not None, (code, seen)
+    return pod, one, sid, seen
+
+
+@pytest.mark.integration
+async def test_a_penicillin_allergy_with_largopen_writes_the_medicine_check_in_the_row(
+    pod_factory, staff_headers
+) -> None:
+    """The pod smoke's drug_allergy_penicillin: dahiliye, 41 F, "Üç gündür boğazım ağrıyor, penisilin alerjim
+    var.", Largopen (amoksisilin) confirmed. The row's ``staff_lines`` carries the penicillin-group check
+    once, with its id, its items and exactly the text the staff summary shows, no level; the red column and
+    ``clinicalSeverity`` are the red sources' alone (the reaction red flag answered no: non-red)."""
+    values = {"current_medicines": "yes", "allergies": "yes"}
+    lists = {"medicine_list": ("Largopen", LARGOPEN), "allergy_list": ("penisilin", PENISILIN)}
+    pod, one, sid, seen = await _drug_allergy_visit(pod_factory, 23125, lists, values, DRUG_ALLERGY_STORY)
+    assert "medicine_list" in seen, seen
+    row = await pod.row(one.person.tc)
+    found = extras(row)
+    assert _medcheck(found) == [
+        {"rule_id": PENICILLIN_ID, "item_ids": ["allergy_list", "medicine_list"], "text_tr": PENICILLIN}
+    ], (found.get("staff_lines"), seen)
+    lines = found["staff_lines"]
+    assert [x["text_tr"] for x in lines].count(PENICILLIN) == 1, lines
+    ids = [str(x.get("rule_id") or "") for x in lines]
+    assert all(not i.startswith(("d_", "model_story_")) for i in ids[ids.index(PENICILLIN_ID) + 1 :]), ids
+    assert all(not i.startswith("medcheck_") for i in ids[: ids.index(PENICILLIN_ID)]), ids
+    # The same text the staff summary shows (handoff prompts, code medicine_check).
+    r = await pod.client.get(f"/api/v1/sessions/{sid}/staff-summary", headers=staff_headers)
+    assert r.status_code == 200, r.text
+    prompts = r.json()["handoff"]["prompts"]
+    assert [p["text_tr"] for p in prompts if p["code"] == "medicine_check"] == [PENICILLIN], prompts
+    # Never a level, never red: no reaction red flag was answered yes, so the visit is non-red.
+    assert not any("medcheck" in str(s.get("rule_id") or "") for s in found["red"]["sources"]), found["red"]
+    assert row["red"] is False and found["red"]["value"] is False and found["clinicalSeverity"] == "non_red"
+    assert row["clinical_severity"] == "non_red" and await projection(pod, sid) == NON_RED
+    assert not LEVEL_WORDS.search(json.dumps(_medcheck(found), ensure_ascii=False))
+    html = row["html"]
+    band = html.index('data-block="doctor_attention"')
+    assert PENICILLIN in html[band:] and band < html.index("<main>") and 'data-red="true"' not in html
+
+
+@pytest.mark.integration
+async def test_the_same_visit_without_the_allergy_has_no_medicine_check(pod_factory, staff_headers) -> None:
+    """Largopen confirmed, no allergy: no clash, so neither the staff summary nor the row has the line."""
+    lists = {"medicine_list": ("Largopen", LARGOPEN)}
+    story = "Üç gündür boğazım ağrıyor."
+    pod, one, sid, seen = await _drug_allergy_visit(
+        pod_factory, 23126, lists, {"current_medicines": "yes"}, story
+    )
+    assert "medicine_list" in seen, seen
+    row = await pod.row(one.person.tc)
+    found = extras(row)
+    assert _medcheck(found) == [] and "penisilin grubu" not in row["content_json"], found.get("staff_lines")
+    r = await pod.client.get(f"/api/v1/sessions/{sid}/staff-summary", headers=staff_headers)
+    assert r.status_code == 200, r.text
+    assert not [p for p in r.json()["handoff"]["prompts"] if p["code"] == "medicine_check"]
+    assert 'data-rule="medcheck_' not in row["html"]

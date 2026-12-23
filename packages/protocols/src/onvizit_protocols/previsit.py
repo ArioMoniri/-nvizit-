@@ -414,16 +414,27 @@ def row_staff_lines(
     told: Mapping[str, Any] | None = None,
     red: bool = False,
     rows: Iterable[Mapping[str, Any]] = (),
+    medicine_checks: Iterable[Mapping[str, Any]] = (),
 ) -> list[dict[str, Any]]:
     """The row's ``_onvizit.staff_lines`` read from the confirmed ``values`` (the told-denied lines are
     added by :func:`content`): the signed "Yanıtlanmadı" lines (:func:`unanswered_lines`), then the signed
-    "Doktor dikkatine" lines (:func:`attention_lines`), in pack order. A line is written once: a rule id
-    or a text already in the list is not added again."""
+    "Doktor dikkatine" lines (:func:`attention_lines`), in pack order, then (kit 3e.1) the signed medicine
+    checks the staff summary shows (``medicine_checks``: ``medicine_clarify.staff_check_entries``, each
+    with its ``medcheck_*`` rule id), in their order, as they are. A line is written once: a rule id or a
+    text already in the list is not added again."""
     out: list[dict[str, Any]] = []
     rules: set[str] = set()
     texts: set[str] = set()
     unanswered = unanswered_lines(pack, values, open_red_flags(pack, rows))
-    for line in [*unanswered, *attention_lines(pack, values, told, red)]:
+    checks = [
+        {
+            "rule_id": str(x["rule_id"]),
+            "item_ids": [str(i) for i in x["item_ids"]],
+            "text_tr": str(x["text_tr"]),
+        }
+        for x in medicine_checks
+    ]
+    for line in [*unanswered, *attention_lines(pack, values, told, red), *checks]:
         rule = line.get("rule_id")
         if line["text_tr"] in texts or (rule is not None and rule in rules):
             continue
