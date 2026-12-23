@@ -96,14 +96,13 @@ test("the dashboard: every series, the time range, a custom range and auto-refre
 
   // The latency chart switches between p50 and p95 and has a table view.
   await page.getByRole("radio", { name: "p50" }).click();
-  await expect(page.getByRole("heading", { level: 2, name: "Model gecikmesi" }).locator("..").locator("..")).toContainText("p50");
+  await expect(page.getByRole("figure", { name: "Görev başına model gecikmesi, p50" })).toBeVisible();
   await axe(page);
   expect(await violations(page)).toEqual([]);
 });
 
 test("grouped navigation: five groups, collapsible, the current page highlighted and the open groups remembered", async ({ page }) => {
-  // Every page of the panel in turn: more than the default minute on a busy runner.
-  test.setTimeout(180_000);
+  test.setTimeout(240_000); // every page of the panel is opened once
   await signIn(page);
   const nav = page.getByRole("navigation", { name: "Yönetim paneli bölümleri" });
   const groups = nav.locator(".onp-nav__toggle");
@@ -127,12 +126,12 @@ test("grouped navigation: five groups, collapsible, the current page highlighted
   await expect(page.locator("#icerik-ana").getByRole("note").filter({ hasText: "yalnızca test verisi" })).toBeVisible();
   await axe(page);
   await shot(page, "02-test-group");
-  // Every page of the panel is a file that loads, axe-clean.
+  // Every page of the panel is a file that loads, with its heading and its own link highlighted.
   for (const path of ["izleme", "baglantilar", "hizmet-hedefleri", "izler", "katilim", "sorular", "soru-yonetimi", "formlar", "bolum-eslemesi", "icd", "istemler", "kayitlar", "bildirimler", "arastirma", "test-hastalari", "degerlendirmeler", "ayarlar", "hesaplar", "adresler", "anahtarlar", "hesabim"]) {
     await page.goto(`${server.origin}/${path}/`);
     await expect(page).toHaveURL(`${server.origin}/${path}/`);
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-    await expect(nav.locator('[aria-current="page"]')).toHaveCount(1);
+    await expect(nav.locator('a[aria-current="page"]')).toHaveAttribute("href", `/${path}/`);
   }
   expect(await violations(page)).toEqual([]);
 });
@@ -145,9 +144,9 @@ test("notifications: one bell, one list at the top of the page, never a banner o
   await expect(bell).toHaveAttribute("aria-expanded", "false", { timeout: 20_000 });
   await bell.click();
   const list = page.getByRole("region", { name: "Bildirimler" });
-  await expect(list.getByRole("note", { name: "Uyarı", exact: true })).toContainText("şifrelenmemiş bağlantı (HTTP)");
-  await expect(list.getByRole("note", { name: "Soru yönetimi uyarısı" })).toContainText("imza bekleyen taslak");
-  await expect(list.getByRole("note", { name: "Eksik ses ve videolar" })).toContainText("Ses/video eksik: 12 satır");
+  await expect(list.locator('[data-notice="warn-plain_http"]')).toContainText("şifrelenmemiş bağlantı (HTTP)");
+  await expect(list.locator('[data-notice="questions"]')).toContainText("imza bekleyen taslak");
+  await expect(list.locator('[data-notice="media"]')).toContainText("Ses/video eksik: 12 satır");
   // In the flow of the page: the page's heading starts below the list, not under it.
   const listBox = (await list.boundingBox())!;
   const headBox = (await page.getByRole("heading", { level: 1 }).boundingBox())!;

@@ -248,7 +248,6 @@ export function MonitoringScreen({ now = () => Date.now() }: { now?: () => numbe
             <label>
               <span>Başlangıç</span>
               <input className="ov-input" type="datetime-local" value={draft.from} onChange={(e) => {
-                  // Read now: the event is gone by the time React runs the update.
                   const from = e.currentTarget.value;
                   setDraft((d) => ({ ...d, from }));
                 }} aria-invalid={customError || undefined} />
@@ -353,6 +352,7 @@ export function MonitoringScreen({ now = () => Date.now() }: { now?: () => numbe
                 lines={d.series.map((s) => ({ key: s.key, label: "Kırmızı", points: s.points }))}
                 roles={{ red: "red" }}
                 format={countText}
+                yMax={5}
                 empty={{ title: "Bu aralıkta kırmızı yok", description: "Bir ziyarette kırmızı kural tuttuğunda burada sayılır." }}
               />
             )}

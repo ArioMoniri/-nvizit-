@@ -114,6 +114,11 @@
 .onp-notices__item .onp-notices__name { font: var(--ops-t-label); }
 .onp-notices__empty { margin: 0; color: var(--c-text-2); }
 
+/* Grid and flex children shrink to the viewport (a chart re-measures to its new width). */
+.onp-app .onp-page > *, .onp-charts > *, .onp-app .ov-chart, .onp-app .ov-chart__plot { min-width: 0; }
+.onp-app .onp-monitor { max-width: none; }
+.onp-nav__lang { padding: 8px 4px 0; border-top: 1px solid var(--glass-edge); }
+
 /* ---------- drawer backdrop ---------- */
 .onp-backdrop { display: none; }
 
