@@ -8960,7 +8960,12 @@ def _missed_dose(item: ItemTerms, text: str, got: Understanding) -> Understandin
     else's words."""
     if item.item_id not in _MEDICINE_QUESTION_ITEMS or item.kind != "yes_no" or got.intent is not None:
         return got
-    if [u.value for u in got.candidates] != ["no"]:
+    read = [u.value for u in got.candidates]
+    # Kit 3f: an earlier rule's abstention ("episodic" for a time word: "ilacımı içmedim daha") is no
+    # reading of the dose either; the missed dose decides, as for a "no"
+    if read != ["no"] and not (not read and got.abstain in ("episodic", "past_event", "symptom_negation")):
+        return got
+    if got.premise is not None or got.corrects_item is not None:
         return got
     toks = [t for t in tokens(text) if t not in ("?", ",", ".", ";", "!")]
     if not toks or "?" in text or has_kin(toks) or any(w in _NO_WORDS for w in toks):
