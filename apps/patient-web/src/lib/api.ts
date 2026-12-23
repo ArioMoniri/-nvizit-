@@ -134,7 +134,7 @@ async function request<S extends z.ZodTypeAny>(
 }
 
 /** RB-57: one latency the booth measured for a line. */
-export type LineTiming = { route: "clip" | "live_tts" | "stt"; ms: number; item_id?: string | null; wording_id?: string | null; clip_id?: string | null; speaker?: "viva" | "vida" | "vela" | null; cached?: boolean | null };
+export type LineTiming = { route: "clip" | "live_tts" | "stt" | "silent"; ms: number; item_id?: string | null; wording_id?: string | null; clip_id?: string | null; speaker?: "viva" | "vida" | "vela" | null; cached?: boolean | null };
 export type ReportCategory = "pronunciation" | "question" | "media" | "other";
 export type LineReport = { category: ReportCategory; item_id?: string | null; wording_id?: string | null; clip_id?: string | null; live: boolean; speaker?: "viva" | "vida" | "vela" | null; note?: string | null };
 

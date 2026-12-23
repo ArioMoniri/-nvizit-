@@ -68,6 +68,14 @@ export function recordTiming(sample: LineTiming): void {
   else timer ??= setTimeout(flush, FLUSH_MS);
 }
 
+/** A line could be heard neither from its clip nor live (RB-57 booth event `silent`): counted, never the words. */
+export function lineSilent(text: string, clip: string | null): void {
+  const clipId = clipIdOf(clip);
+  void wordingId(text).then((wording) =>
+    recordTiming({ route: "silent", ms: 0, wording_id: wording, clip_id: clipId, speaker: null, cached: null }),
+  );
+}
+
 /** A line started (the player asked for it; `clip` is its pre-made clip, null when it is said live):
  * returns the callback for its first audio, told who said it once that is known. */
 export function lineStarted(text: string, clip: string | null): (speaker: Speaker | null) => void {

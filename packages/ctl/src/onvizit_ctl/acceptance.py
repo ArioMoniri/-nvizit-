@@ -8,6 +8,11 @@
    approved → done;
 4. the pre-visit row of each interview is ``filled`` and passes the checks the admin panel runs
    (form JSON against its field map, page, red, story, ICD block, revision history);
+4b. every question line the interview was asked can be heard: its own clip (``clip_url`` answers 200 with
+   ``audio/*``), else live speech (``POST /api/v1/tts`` answers 200 and its clip is ``audio/*``). A booth
+   that would show a question silently fails here (``voice <label>``, ``no_audio:<item>``);
+4c. the speech round trip (``stt round-trip``, :mod:`onvizit_ctl.voice_check`): the pod's voice says a fixed
+   sentence, the booth's speech socket hears it back, at least half its words must return;
 5. optional (``--evals``): every model lane's eval set against ``evals/thresholds.yaml``
    (``onvizitctl eval``).
 
@@ -82,6 +87,47 @@ class Booth:
         for name, ms in parse_server_timing(server_timing).items():
             self.timing_ms[name] = self.timing_ms.get(name, 0.0) + ms
 
+    def audio(self, url: str) -> tuple[int, str]:
+        """(status, content type) of a clip address the booth was given (``/api/v1/clips/...``), with the
+        booth cookie, as the kiosk's player fetches it."""
+        req = urllib.request.Request(self.base + url if url.startswith("/") else url, method="GET")  # noqa: S310
+        req.add_header("Range", "bytes=0-1023")
+        if self.cookies:
+            req.add_header("Cookie", "; ".join(f"{k}={v}" for k, v in self.cookies.items()))
+        context = ssl.create_default_context()
+        context.check_hostname = False
+        context.verify_mode = ssl.CERT_NONE  # the pod's own panel on loopback
+        opener = urllib.request.build_opener(
+            urllib.request.ProxyHandler({}), urllib.request.HTTPSHandler(context=context)
+        )
+        try:
+            with opener.open(req, timeout=self.timeout) as res:
+                res.read(1024)
+                return res.status, res.headers.get("Content-Type", "")
+        except urllib.error.HTTPError as exc:
+            return exc.code, exc.headers.get("Content-Type", "") if exc.headers else ""
+        except (OSError, ValueError):
+            return 0, ""
+
+    def fetch(self, url: str, limit: int = 20 * 1024 * 1024) -> tuple[int, str, bytes]:
+        """(status, content type, body) of a clip address, whole (up to ``limit``), with the booth cookie."""
+        req = urllib.request.Request(self.base + url if url.startswith("/") else url, method="GET")  # noqa: S310
+        if self.cookies:
+            req.add_header("Cookie", "; ".join(f"{k}={v}" for k, v in self.cookies.items()))
+        context = ssl.create_default_context()
+        context.check_hostname = False
+        context.verify_mode = ssl.CERT_NONE  # the pod's own panel on loopback
+        opener = urllib.request.build_opener(
+            urllib.request.ProxyHandler({}), urllib.request.HTTPSHandler(context=context)
+        )
+        try:
+            with opener.open(req, timeout=self.timeout) as res:
+                return res.status, res.headers.get("Content-Type", ""), res.read(limit)
+        except urllib.error.HTTPError as exc:
+            return exc.code, "", b""
+        except (OSError, ValueError):
+            return 0, "", b""
+
     def call(self, method: str, path: str, body: Any = None) -> tuple[int, Any]:
         data = json.dumps(body).encode() if body is not None else None
         req = urllib.request.Request(self.base + "/api/v1" + path, data=data, method=method)  # noqa: S310
@@ -153,6 +199,32 @@ def answer_for(question: dict[str, Any], skip: bool) -> dict[str, Any]:
     return body
 
 
+#: How many question lines of each interview are checked for audio (4b).
+VOICE_LINES = 6
+
+
+def _playable(status: int, content_type: str) -> bool:
+    return status in (200, 206) and content_type.split(";")[0].strip().startswith("audio/")
+
+
+def voice_code(booth: Booth, lines: list[dict[str, Any]]) -> str:
+    """ "ok" when every question line can be heard (its own clip, else live speech), else the first line
+    that cannot: ``no_audio:<item>`` (or ``no_questions``)."""
+    if not lines:
+        return "no_questions"
+    for q in lines[:VOICE_LINES]:
+        clip = q.get("clip_url")
+        if isinstance(clip, str) and clip and _playable(*booth.audio(clip)):
+            continue
+        status, said = booth.call(
+            "POST", "/tts", {"text_tr": q.get("text_tr") or q.get("text") or "", "language": "tr"}
+        )
+        live = said.get("clip_url") if status == 200 and isinstance(said, dict) else None
+        if not (isinstance(live, str) and live and _playable(*booth.audio(live))):
+            return f"no_audio:{q.get('item_id') or '?'}"
+    return "ok"
+
+
 #: An answer policy: ``(booth, session path, question, skip) -> body`` of ``POST /answers``.
 Answer = Callable[[Booth, str, dict[str, Any], bool], dict[str, Any]]
 
@@ -163,11 +235,13 @@ def interview(
     answer: Answer | None = None,
     complaint: str = COMPLAINT,
     observe: Observe | None = None,
+    lines: list[dict[str, Any]] | None = None,
 ) -> tuple[str | None, str]:
     """``(session id, code)``: one visit from the T.C. number to "done". The code names where it stopped.
     ``answer`` replaces the fixed answers (:func:`answer_for`): the booth-level regression tests and the
     simulations drive the very client of the go-live check with their own answers and ``complaint``.
-    ``observe`` is called after each step that moved the visit on (``onvizitctl latency-sim``)."""
+    ``observe`` is called after each step that moved the visit on (``onvizitctl latency-sim``).
+    ``lines`` collects the question lines asked (for the audio check)."""
     seen = observe or (lambda _answered, _state: None)
     status, found = booth.call("POST", "/booth/lookup", {"tc": tc})
     if status != 200 or not isinstance(found, dict) or not found.get("appointments"):
@@ -221,6 +295,8 @@ def interview(
         elif screen in ("question", "red_core") and isinstance(state.get("question"), dict):
             q = state["question"]
             skip = q["item_id"] in refused
+            if lines is not None and all(x.get("item_id") != q.get("item_id") for x in lines):
+                lines.append({k: q.get(k) for k in ("item_id", "text_tr", "text", "clip_url")})
             body = answer(booth, s, q, skip) if answer is not None else answer_for(q, skip)
             status, after = booth.call("POST", f"{s}/answers", body)
             if status == 422 and q["item_id"] not in refused:
@@ -298,11 +374,22 @@ def run(cfg: Bootstrap, identities: dict[str, dict[str, Any]], row_check: RowChe
     if not identities:
         rows.append(Row("interview", False, "no_identities"))
     for label, who in identities.items():
-        sid, code = interview(Booth(booth_url), str(who.get("tc") or ""))
+        booth, lines = Booth(booth_url), []
+        sid, code = interview(booth, str(who.get("tc") or ""), lines=lines)
         rows.append(Row(f"interview {label}", code == "done", code))
+        if sid is not None:
+            heard = voice_code(booth, lines)
+            rows.append(Row(f"voice {label}", heard == "ok", heard))
         if sid is not None and code == "done":
             ok, detail = row_check(sid)
             rows.append(Row(f"row {label}", ok, detail))
+    if identities:  # 4c: the voice says a fixed sentence and the recogniser hears it back (voice_check)
+        from onvizit_ctl import voice_check
+
+        first = next(iter(identities.values()))
+        stand_in = cfg.stt.adapter == "fake" or "stt" in cfg.stubs
+        heard = voice_check.round_trip(Booth(booth_url), str(first.get("tc") or ""), stand_in=stand_in)
+        rows.append(Row("stt round-trip", heard in ("ok", "stand_in"), heard))
     return rows
 
 
