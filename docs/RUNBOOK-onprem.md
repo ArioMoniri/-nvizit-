@@ -161,6 +161,30 @@ version, rolling back and switching the suggestions on are all done from the adm
 tabloları": see [docs/ops/icd-import.md](ops/icd-import.md). Nothing is installed by hand and no service is
 restarted. The versions are in PostgreSQL, so the database backup carries them.
 
+## SQL explorer (page "SQL gezgini")
+
+The admin panel's read-only SQL explorer (`/veritabani/`, `platform_operator` and `auditor`) runs one read
+statement at a time over the masked views of the `explorer` schema, as the role `onvizit_readonly`, in a READ
+ONLY transaction, at most `ONVIZIT_SQL_EXPLORER_ROW_LIMIT` rows (1000) and `ONVIZIT_SQL_EXPLORER_TIMEOUT_S`
+seconds (10). No view holds a TC number, phone, name or patient text. Every query is in the audit stream
+`data_access.v1` (action `sql.query`) with its text, outcome, row count and duration.
+
+The explorer connects as its own login `onvizit_explorer_login` on a pool of its own: NOINHERIT, a member of
+`onvizit_readonly` only, read-only by default, so no query can step back to the pod's main login (`SET ROLE`,
+`set_config('role', …)`, `RESET ROLE` and `SET SESSION AUTHORIZATION` reach at most that login, which reads
+nothing). The installer makes the login and its random password (kept in the secrets file as
+`ONVIZIT_SQL_EXPLORER_DATABASE_PASSWORD`, never shown) on the bundled database (`onvizitctl db init-local`,
+and `onvizitctl db explorer-login` on every upgrade) and on a database it creates with an administrator
+login. On a database handed over with a plain login the page says "SQL gezgini hazır değil"; a database
+administrator then makes the login with a password, runs, once, in the pod's database:
+
+    psql "postgresql://<administrator>@<host>/<pod database>" -f scripts/sql/explorer_role.sql
+
+and the operator stores the password with `onvizitctl secrets set ONVIZIT_SQL_EXPLORER_DATABASE_PASSWORD` and
+restarts the services (the script's header has the exact `CREATE ROLE`).
+
+The views are made again after every `onvizitctl migrate`, so nothing else is needed after an upgrade.
+
 ## The pre-visit row: is it being written?
 
 A finished interview writes its row by itself (contract `docs/contracts/onprem-v1.md`, section 10.6). There is

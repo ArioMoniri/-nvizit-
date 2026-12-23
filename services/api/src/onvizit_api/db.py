@@ -15,6 +15,11 @@ def make_engine(url: str, pool: str = "queue") -> AsyncEngine:
     return create_async_engine(url, pool_pre_ping=True, pool_size=10, max_overflow=10)
 
 
+def make_explorer_engine(url: str) -> AsyncEngine:
+    """The SQL explorer's pool: its own login, a few connections, nothing shared with the main pool."""
+    return create_async_engine(url, pool_pre_ping=True, pool_size=2, max_overflow=2, pool_timeout=10)
+
+
 def make_sessionmaker(engine: AsyncEngine) -> async_sessionmaker[AsyncSession]:
     return async_sessionmaker(engine, expire_on_commit=False)
 

@@ -1,0 +1,19 @@
+{
+ "status": "rejected",
+ "columns": [],
+ "rows": [],
+ "row_count": 0,
+ "truncated": false,
+ "row_limit": 1000,
+ "duration_ms": 0,
+ "error": {
+  "code": "function_not_allowed",
+  "message_tr": "Bu işlev gezginin izin listesinde yok.",
+  "word": "pg_sleep",
+  "sqlstate": null,
+  "detail": null,
+  "position": null
+ },
+ "audit_id": 0,
+ "sql": "SELECT pg_sleep(30);"
+}

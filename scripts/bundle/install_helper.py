@@ -136,7 +136,7 @@ async def db_create(cfg: Any, admin_dsn: str, admin_password: str, name: str, us
     """Creates the pod's login and its database from an administrator connection. An existing login
     or database is kept; the login gets a new password only when the secrets file has none that works.
     The bootstrap file's ``database.dsn`` must name the same login and database."""
-    from onvizit_ctl import keys
+    from onvizit_ctl import keys, localdb
 
     if not (_NAME.match(name) and _NAME.match(user)):
         raise Stop(2, "names", message="database and login names: lower-case letters, digits and _")
@@ -169,6 +169,9 @@ async def db_create(cfg: Any, admin_dsn: str, admin_password: str, name: str, us
                 f'CREATE DATABASE "{name}" OWNER "{user}" ENCODING \'UTF8\' TEMPLATE template0'
             )
             created.append("database")
+        # The SQL explorer's reader role and its own login (the api's migration 0030); the login's password
+        # goes to the secrets file like the pod's own.
+        await localdb.ensure_explorer_roles(admin, name, localdb.explorer_password(cfg))
     except Stop:
         raise
     except Exception as exc:  # asyncpg raises many classes; the name is enough and holds no value

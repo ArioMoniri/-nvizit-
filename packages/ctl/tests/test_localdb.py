@@ -149,6 +149,10 @@ def test_the_data_directory_from_creation_to_restore(tree, tmp_path: Path) -> No
     hba = (db.data / "pg_hba.conf").read_text()
     assert "scram-sha-256" in hba and "trust" not in hba.split("# TYPE", 1)[1]
     password = config.read_secrets(cfg)["ONVIZIT_DATABASE_PASSWORD"]
+    # The SQL explorer's own login: its password made here and kept in the secrets file; NOINHERIT, so it
+    # reads nothing of its own (a member of onvizit_readonly only).
+    explorer = config.read_secrets(cfg)[localdb.EXPLORER_SECRET]
+    assert len(explorer) >= 32 and explorer != password
 
     async def sql(statement: str) -> object:
         connection = await asyncpg.connect(dsn=cfg.dsn, password=password)
@@ -159,8 +163,20 @@ def test_the_data_directory_from_creation_to_restore(tree, tmp_path: Path) -> No
         finally:
             await connection.close()
 
+    async def as_explorer() -> tuple[object, object]:
+        connection = await asyncpg.connect(dsn=cfg.dsn, user=localdb.EXPLORER_LOGIN, password=explorer)
+        try:
+            return await connection.fetchval("SELECT current_user"), await connection.fetchval(
+                "SELECT rolinherit FROM pg_roles WHERE rolname = current_user"
+            )
+        finally:
+            await connection.close()
+
     with localdb.running(cfg):
         assert localdb.ready(cfg)
+        assert asyncio.run(as_explorer()) == (localdb.EXPLORER_LOGIN, False)
+        localdb.ensure_explorer_login(cfg)  # what the installer runs on an upgrade: the same password, again
+        assert config.read_secrets(cfg)[localdb.EXPLORER_SECRET] == explorer
         asyncio.run(sql("CREATE TABLE kept (n int); INSERT INTO kept VALUES (7)"))
         dump = localdb.backup(cfg, localdb.backup_path(cfg))
         assert dump.stat().st_mode & 0o777 == 0o600
@@ -215,3 +231,44 @@ def test_boot_in_the_foreground_keeps_a_container_up_and_stops_the_pod_on_sigter
             keeper.kill()
         cli.main(["--config", str(path), "stop"])
         _wait(lambda: supervisor.supervisor_pid(cfg.run_dir) is None)
+
+
+@pytest.mark.skipif(not os.environ.get("ONVIZIT_TEST_PG"), reason="needs ONVIZIT_TEST_PG")
+def test_the_explorer_login_is_made_with_a_password_kept_in_the_secrets_file(tree, monkeypatch) -> None:
+    """``onvizitctl db explorer-login`` against a running server (the test server stands in for the bundled
+    one): the password is made once and kept, the login can connect, and it is a reader of nothing."""
+    import asyncio
+    import contextlib
+
+    import asyncpg
+
+    admin = os.environ["ONVIZIT_TEST_PG"]
+    cfg = config.load(_bundled(tree))
+    real_connect = asyncpg.connect
+    monkeypatch.setattr(localdb, "_bundled", lambda c: c.bundled_db)
+    monkeypatch.setattr(localdb, "_no_root", lambda: None)
+    monkeypatch.setattr(localdb, "_superuser_password", lambda db: "")
+    monkeypatch.setattr(localdb, "_login", lambda c: ("onvizit", "postgres"))
+    monkeypatch.setattr(localdb, "running", lambda c: contextlib.nullcontext())
+    monkeypatch.setattr(asyncpg, "connect", lambda *a, **kw: real_connect(admin))
+    assert localdb.EXPLORER_SECRET not in config.read_secrets(cfg)
+    assert cli.main(["--config", str(cfg.path), "db", "explorer-login"]) == 0
+    first = config.read_secrets(cfg)[localdb.EXPLORER_SECRET]
+    localdb.ensure_explorer_login(cfg)
+    assert config.read_secrets(cfg)[localdb.EXPLORER_SECRET] == first, "kept, not made again"
+    host = admin.split("@", 1)[1]
+
+    async def check() -> list[object]:
+        conn = await real_connect(f"postgresql://{localdb.EXPLORER_LOGIN}:{first}@{host}")
+        try:
+            return [
+                await conn.fetchval("SELECT current_user"),
+                await conn.fetchval(
+                    "SELECT rolinherit OR rolsuper FROM pg_roles WHERE rolname = current_user"
+                ),
+                await conn.fetchval("SHOW default_transaction_read_only"),
+            ]
+        finally:
+            await conn.close()
+
+    assert asyncio.run(check()) == [localdb.EXPLORER_LOGIN, False, "on"]

@@ -20,7 +20,7 @@
     onvizitctl db restore FILE --yes     pg_restore of such a dump, with the services stopped
     onvizitctl db drill --yes            the restore drill on a test pod: canary rows, backup, restore,
                                          checks; a pass/fail table (refused in production without --force)
-    onvizitctl db init-local | start-local | stop-local
+    onvizitctl db init-local | explorer-login | start-local | stop-local
                                          the bundled PostgreSQL (install.sh --local-db uses these)
     onvizitctl run                       start everything and keep it running (no service manager needed)
     onvizitctl boot                      start `run` in the background unless it runs already (container
@@ -363,6 +363,10 @@ def cmd_db(cfg: Bootstrap, args: argparse.Namespace) -> int:
     if action == "init-local":
         made = localdb.init_local(cfg)
         _say("created: " + ", ".join(made) if made else "nothing to create: the bundled database is there")
+        return 0
+    if action == "explorer-login":
+        localdb.ensure_explorer_login(cfg)
+        _say("the SQL explorer's database login is ready (password in the secrets file)")
         return 0
     if action == "start-local":
         _say("started" if localdb.start(cfg) else "running already")
@@ -1453,7 +1457,16 @@ def build_parser() -> argparse.ArgumentParser:
     p = add("db", cmd_db, "backup and restore; the bundled PostgreSQL")
     p.add_argument(
         "action",
-        choices=["backup", "verify", "restore", "drill", "init-local", "start-local", "stop-local"],
+        choices=[
+            "backup",
+            "verify",
+            "restore",
+            "drill",
+            "init-local",
+            "explorer-login",
+            "start-local",
+            "stop-local",
+        ],
     )
     p.add_argument("file", nargs="?", type=Path, help="restore, verify: the dump file")
     p.add_argument(

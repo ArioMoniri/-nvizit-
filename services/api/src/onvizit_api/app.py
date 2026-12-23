@@ -35,7 +35,7 @@ from onvizit_api.codehash import CodeHasher, LocalCodeHasher, OpenBaoCodeHasher
 from onvizit_api.config import Settings, get_settings
 from onvizit_api.container import Services
 from onvizit_api.crypto import KeyProvider, LocalKeyProvider, OpenBaoKeyProvider
-from onvizit_api.db import make_engine, make_sessionmaker, ping
+from onvizit_api.db import make_engine, make_explorer_engine, make_sessionmaker, ping
 from onvizit_api.decision import DdxWeights, DecisionTables
 from onvizit_api.deps import booth_device_guard
 from onvizit_api.disk import data_dir_encryption
@@ -59,6 +59,7 @@ from onvizit_api.routes_admin_research import router as admin_research_router
 from onvizit_api.routes_admin_runtime import internal_router as admin_internal_router
 from onvizit_api.routes_admin_runtime import router as admin_runtime_router
 from onvizit_api.routes_admin_search import router as admin_search_router
+from onvizit_api.routes_admin_sql import router as admin_sql_router
 from onvizit_api.routes_admin_telemetry import router as admin_telemetry_router
 from onvizit_api.routes_admin_traces import router as admin_traces_router
 from onvizit_api.routes_booth import router as booth_router
@@ -265,9 +266,11 @@ def create_app(
     inference.prefetch = prefetch if settings.prefetch == "on" and onprem else None
     pii_keys = key_provider or build_key_provider(settings, openbao)
     sessionmaker = make_sessionmaker(db_engine)
+    explorer_url = settings.sql_explorer_database_url
     services = Services(
         settings=settings,
         db_engine=db_engine,
+        explorer_engine=make_explorer_engine(explorer_url) if explorer_url else None,
         sessionmaker=sessionmaker,
         lookup=LookupService(
             sessionmaker,
@@ -388,6 +391,8 @@ def create_app(
             await services.streamed_turns.close()
             await services.prefetch.close()
             await db_engine.dispose()
+            if services.explorer_engine is not None:
+                await services.explorer_engine.dispose()
             if http_client is None:
                 await http.aclose()
             if handles is not None:
@@ -438,6 +443,7 @@ def create_app(
         app.include_router(admin_forms_router)
         app.include_router(catalogue_router)
         app.include_router(question_admin_router)
+        app.include_router(admin_sql_router)  # the read-only SQL explorer over the masked views
         app.include_router(admin_device_router)
         app.include_router(booth_presentation_router, dependencies=[Depends(booth_device_guard)])
         # Previous-visit context questions exist on the pod only; the cloud app has no such route.

@@ -908,6 +908,11 @@ migrate() {
   local release=$1
   step "Database tables (migrations)"
   logged ctl_of "$release" migrate || die "$EXIT_DATABASE" "the migrations failed (see the log)"
+  # The SQL explorer's own login on the bundled database (its password in the secrets file); a pod on its
+  # operator's PostgreSQL gets it from db-create or from scripts/sql/explorer_role.sql.
+  if [[ $LOCAL_DB -eq 1 ]]; then
+    logged ctl_of "$release" db explorer-login || warn "the SQL explorer's database login could not be made; the explorer page stays unavailable (see the log)"
+  fi
   helper_or_die "$release" db-owner --config "$PREFIX/etc/onvizit.toml" >/dev/null
   say "    schema at $(bundle_value SCHEMA_HEAD "$PREFIX/$release/BUNDLE.env"); the pod's login owns the tables"
 }
@@ -1402,6 +1407,10 @@ do_upgrade() {
     rm -f "$tmp"
     start_services 0
     die "$EXIT_DATABASE" "the migrations of $VERSION failed; $installed was started again"
+  fi
+  if [[ $LOCAL_DB -eq 1 ]]; then
+    logged as_svc "$PREFIX/$VERSION/venv/bin/onvizitctl" --config "$tmp" db explorer-login ||
+      warn "the SQL explorer's database login could not be made; the explorer page stays unavailable (see the log)"
   fi
   local_db_down
   rm -f "$tmp"

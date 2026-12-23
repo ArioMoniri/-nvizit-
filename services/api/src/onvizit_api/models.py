@@ -1058,3 +1058,18 @@ class ResearchWordTiming(Base):
     words: Mapped[list[dict[str, int]]] = mapped_column(
         JSONB, nullable=False, server_default=text("'[]'::jsonb")
     )
+
+
+class ExplorerSavedQuery(Base):
+    """An admin's saved query of the SQL explorer (migration 0030): a name and the text, by account."""
+
+    __tablename__ = "explorer_saved_query"
+    __table_args__ = (UniqueConstraint("owner_sub", "name", name="explorer_saved_query_one_name"),)
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    owner_sub: Mapped[str] = mapped_column(String(128), nullable=False)
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    sql: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

@@ -27,6 +27,7 @@ import subprocess
 import time
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 from urllib.parse import urlsplit
 
 from onvizit_ctl import config, health, keys, processes
@@ -168,7 +169,7 @@ def _quote_literal(value: str) -> str:
     return "'" + value.replace("'", "''") + "'"
 
 
-async def _ensure_login(cfg: Bootstrap, superuser_password: str, password: str) -> list[str]:
+async def _ensure_login(cfg: Bootstrap, superuser_password: str, password: str, explorer: str) -> list[str]:
     import asyncpg
 
     user, name = _login(cfg)
@@ -193,9 +194,75 @@ async def _ensure_login(cfg: Bootstrap, superuser_password: str, password: str) 
                 f'CREATE DATABASE "{name}" OWNER "{user}" ENCODING \'UTF8\' TEMPLATE template0'
             )
             made.append("database")
+        await ensure_explorer_roles(connection, name, explorer)
     finally:
         await connection.close()
     return made
+
+
+#: The admin panel's SQL explorer (the api's migration 0030): ``onvizit_readonly`` may read the masked
+#: views and nothing else; ``onvizit_explorer_login`` is the explorer's own login, NOINHERIT and a member of
+#: that role only, so no query can reach the main login's privileges. Its password is made here and kept
+#: in the secrets file, never in the repository.
+EXPLORER_ROLE = "onvizit_readonly"
+EXPLORER_LOGIN = "onvizit_explorer_login"
+EXPLORER_SECRET = "ONVIZIT_SQL_EXPLORER_DATABASE_PASSWORD"  # noqa: S105 - a variable name
+_LOGIN_LIMITS = "NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS CONNECTION LIMIT 8"
+
+
+async def ensure_explorer_roles(connection: Any, database: str, password: str) -> None:
+    """Makes the explorer's reader role and its login (or sets the login's password) from an administrator
+    connection, and lets the login connect to ``database``. Safe to run again."""
+    if not _NAME.match(database):
+        raise ConfigError("database.dsn: login and database names are lower-case letters, digits and _")
+    if not await connection.fetchval("SELECT 1 FROM pg_roles WHERE rolname = $1", EXPLORER_ROLE):
+        await connection.execute(
+            f"CREATE ROLE {EXPLORER_ROLE} NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION"
+        )
+    literal = _quote_literal(password)
+    there = await connection.fetchval("SELECT 1 FROM pg_roles WHERE rolname = $1", EXPLORER_LOGIN)
+    verb = "ALTER" if there else "CREATE"
+    await connection.execute(f"{verb} ROLE {EXPLORER_LOGIN} LOGIN {_LOGIN_LIMITS} PASSWORD {literal}")
+    # Belt and braces: even a session of the login that sheds the role cannot write.
+    await connection.execute(f"ALTER ROLE {EXPLORER_LOGIN} SET default_transaction_read_only = on")
+    await connection.execute(f"GRANT {EXPLORER_ROLE} TO {EXPLORER_LOGIN}")
+    await connection.execute(f'GRANT CONNECT ON DATABASE "{database}" TO {EXPLORER_LOGIN}')
+
+
+def explorer_password(cfg: Bootstrap) -> str:
+    """The explorer login's password from the secrets file, made and stored there when it has none."""
+    current = config.read_secrets(cfg) if os.path.lexists(cfg.secrets_file) else {}
+    password = current.get(EXPLORER_SECRET, "")
+    if not password:
+        password = random.token_urlsafe(32)
+        keys.set_secret(cfg, EXPLORER_SECRET, password)
+    return password
+
+
+def ensure_explorer_login(cfg: Bootstrap) -> None:
+    """``onvizitctl db explorer-login``: the explorer's login on the bundled database (also run by the
+    installer on an upgrade). A database the pod does not run needs its administrator:
+    scripts/sql/explorer_role.sql."""
+    import asyncpg
+
+    db = _bundled(cfg)
+    _no_root()
+    _, name = _login(cfg)
+    password = explorer_password(cfg)
+
+    async def go() -> None:
+        assert cfg.bundled_db is not None
+        connection = await asyncpg.connect(
+            host="127.0.0.1", port=cfg.bundled_db.port, user=SUPERUSER, database="postgres",
+            password=_superuser_password(db), timeout=10,
+        )  # fmt: skip
+        try:
+            await ensure_explorer_roles(connection, name, password)
+        finally:
+            await connection.close()
+
+    with running(cfg):
+        asyncio.run(go())
 
 
 def init_local(cfg: Bootstrap) -> list[str]:
@@ -228,8 +295,9 @@ def init_local(cfg: Bootstrap) -> list[str]:
         password = random.token_urlsafe(32)
         keys.set_secret(cfg, "ONVIZIT_DATABASE_PASSWORD", password)
         made.append("login password")
+    explorer = explorer_password(cfg)
     with running(cfg):
-        made += asyncio.run(_ensure_login(cfg, _superuser_password(db), password))
+        made += asyncio.run(_ensure_login(cfg, _superuser_password(db), password, explorer))
     return made
 
 

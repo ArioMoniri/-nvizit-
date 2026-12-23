@@ -10,6 +10,7 @@ from sqlalchemy import pool
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import async_engine_from_config
 
+from onvizit_api import sql_explorer_views
 from onvizit_api.db import set_alembic_url
 from onvizit_api.models import Base
 
@@ -31,7 +32,11 @@ def run_offline() -> None:
 def _do_run(connection: Connection) -> None:
     context.configure(connection=connection, target_metadata=target_metadata)
     with context.begin_transaction():
+        # The SQL explorer's masked views depend on the tables: they are dropped before the migrations, so
+        # a migration may change any column, and made again for the tables of the revision reached.
+        sql_explorer_views.drop(connection)
         context.run_migrations()
+        sql_explorer_views.rebuild(connection)
 
 
 async def run_online() -> None:

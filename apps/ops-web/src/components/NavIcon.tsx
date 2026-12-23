@@ -1,5 +1,6 @@
 /** Sidebar glyphs for the console sections: 20 px, 1.75 px stroke, currentColor. Decorative only. */
 const PATHS: Record<string, string[]> = {
+  veritabani: ["M12 8c4.4 0 8-1.3 8-3s-3.6-3-8-3-8 1.3-8 3 3.6 3 8 3Z", "M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5", "M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"],
   izleme: ["M3 12h4l2.5-6 5 12 2.5-6H21"],
   kapasite: ["M4.5 17a8 8 0 1 1 15 0", "M12 13l3.5-4", "M12 13h.01"],
   "hasta-yuku": ["M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z", "M2.5 20c.6-3.4 3.2-5.5 6.5-5.5s5.9 2.1 6.5 5.5", "M16 4.3a3.5 3.5 0 0 1 0 6.4", "M18 14.8c1.9.7 3.2 2.5 3.5 5.2"],

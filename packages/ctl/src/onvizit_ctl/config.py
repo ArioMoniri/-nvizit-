@@ -41,6 +41,8 @@ TOKEN_INFERENCE = "ONVIZIT_INTERNAL_TOKEN_INFERENCE"  # noqa: S105 - a variable 
 #: Names the secrets file may hold. Nothing else is read from it and nothing here is ever printed.
 SECRET_NAMES = (
     "ONVIZIT_DATABASE_PASSWORD",
+    # The SQL explorer's own database login (onvizit_explorer_login), made by the installer.
+    "ONVIZIT_SQL_EXPLORER_DATABASE_PASSWORD",
     TOKEN_API,
     TOKEN_INFERENCE,
     "ONVIZIT_LLM_API_KEY",
@@ -697,6 +699,8 @@ def render_env(cfg: Bootstrap, process: str, secrets: Mapping[str, str]) -> dict
             env["ONVIZIT_NETWORK_ALLOWED_HOSTS"] = ",".join(cfg.allowed_hosts)
         if secrets.get("ONVIZIT_DATABASE_PASSWORD"):
             env["ONVIZIT_DATABASE_PASSWORD"] = secrets["ONVIZIT_DATABASE_PASSWORD"]
+        if secrets.get("ONVIZIT_SQL_EXPLORER_DATABASE_PASSWORD"):
+            env["ONVIZIT_SQL_EXPLORER_DATABASE_PASSWORD"] = secrets["ONVIZIT_SQL_EXPLORER_DATABASE_PASSWORD"]
         return env
     used = endpoints(cfg)
     env = {
