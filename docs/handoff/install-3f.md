@@ -1,7 +1,7 @@
 # Kit 3f and 3f.1: install note for the hospital pod (draft)
 
 **Kit:** `<kit name>` (bundle `<sha>`), the kit named in the build side's comment on #271: kit 3f (built
-from `claude/kit-3f` at 21:00 UTC) or kit 3f.1 (kit 3f plus the P0 reader fix #463: an absent function,
+from `claude/kit-3f` at 7b6d7f8e, CI run 51434260651, bundle run 51434264938) or kit 3f.1 (kit 3f plus the P0 reader fix #463: an absent function,
 such as no urine, no vision or no feeling, is never read as "no" on a red flag). Both have the same clip
 manifest, so this note is the same for both.
 
@@ -14,7 +14,7 @@ Rounds (section 6) run on whichever kit is installed. After 3f.1, rerun the red-
 absent function ("idrar yapamıyorum", "göremiyorum", "hissetmiyorum").
 
 **Upgrades:** kit 3c, 3e or 3f on the pod. **Media:** one delta from `media/pack` (719c8915), applied on a pod whose pack is `df07fc0a0a17`
-(kits 3c and 3e). Kit 3f's and 3f.1's clip manifest is **`082bddd31a7c`** (`claude/kit-3f` at c9c21f5f, with
+(kits 3c and 3e). Kit 3f's and 3f.1's clip manifest is **`082bddd31a7c`** (`claude/kit-3f` at 7b6d7f8e, the final head, with
 revision 41). Read the kit's own manifest before anything else, and go on only if it is that one.
 
 ```sh
