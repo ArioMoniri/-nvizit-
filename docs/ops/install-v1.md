@@ -61,10 +61,17 @@ sh install.sh --upgrade          # the kit's install.sh passes --media itself; c
 ```
 
 The upgrade installs v1.0.0 beside the running release. It backs up the database, runs the migrations,
-switches, waits on the ready gate, and imports the v1.0.0 media pack. If the kit has media deltas, it then
-applies them in order. If our own processes or data do not come up, it switches back by itself (exit 13).
+switches, imports the v1.0.0 media pack, starts the services and waits on the ready gate. If the kit has
+media deltas, it applies them after that. If our own processes or data do not come up, it switches back by itself (exit 13).
 An outside service that is down (model, speech, appointments) never blocks the switch: it is printed as a
 `WARNING` at the end.
+
+**The pack must fit before the start.** The ready gate includes `voice.clips` (once the hotfix line is
+merged into the train): in production, a release that can't serve a clip doesn't become ready, and the
+upgrade switches back. A full pack given with `--media` is imported before the services start, so it
+counts. Deltas the kit applies afterwards don't. So for v1.0.0, use the **full** pack of the release's clip
+manifest, not an older pack plus deltas. If you only have a delta, apply it with `onvizitctl media
+apply-delta` **before** `install.sh --upgrade`, as in the kit 3f note (`docs/handoff/install-3f.md`).
 
 **If you ran the `.run` file by hand**, give the pack explicitly:
 
@@ -80,7 +87,15 @@ mouth with no sound, while `onvizitctl health` still passed. v1.0.0 must carry t
 hotfix line for kit 3e): the speech service reads the pack's clips directly, and clips it renders itself
 are kept in `var/clip-store`, outside the release and the pack, so `media import` no longer wipes them.
 
-Until `onvizitctl health` checks this itself, **check it by hand after every install or upgrade**:
+**Check it after every install or upgrade.** With the hotfix line merged, `onvizitctl health` does it:
+
+```sh
+onvizitctl health | grep voice.clips    # want: ok  voice.clips  served source=pack ... clip=ok video=ok
+```
+
+`voice.clips` fetches one clip of the manifest in use from the speech service, and one line video from the
+booth gateway. `clip_not_served` or `video_not_served` fail in production. On a release without that check,
+do it by hand:
 
 ```sh
 onvizitctl media status                                   # the v1.0.0 pack, its clip and video counts
@@ -112,8 +127,28 @@ or with `onvizitctl settings set <key> <value>`. Each change is audited.
 | `voices.vela.on_prem_voice` | a **female** voice, different from Viva's | Vela speaks every unscripted line (decisions 172, 177) |
 | `stt.tls_pin_sha256`, `appointments.tls_pin_sha256` | the SPKI pin shown by `onvizitctl health` (and *Bağlantılar*) | the two certificates expire on 9 Jan 2027 (decision 185); clear each pin once the renewed certificate is in |
 | `backup.copy_to` | empty for now, or an off-box folder when the site has one | decision 186: backups stay on the database volume for now |
+| `voice.heard_pick_ms` | `1500` (the default) | when "what we heard" is off, a spoken option stays shown pressed this long before it is sent; a tap or a key replaces it (decision 208) |
+| `voice.barge_level` | `0.12` to start (0.03–0.6), **tuned on the pod** | the microphone level at which the patient's speech stops Viva's voice (decision 210): raise it if her own voice cuts her off, lower it if she doesn't stop when the patient speaks |
 
 The voices check refuses a voice of the wrong sex for a character, and warns when it doesn't know the sex.
+Then check that Vida's voice is used:
+
+```sh
+onvizitctl health | grep voice.vida_on_prem   # want: ok  voice.vida_on_prem  set (advisory)
+```
+
+- `set`: his setting is used.
+- `default`: the service's default male voice is used instead.
+- `missing`: no male voice is known, and his lines fall to Vela, so fix `voices.vida.on_prem_voice`.
+
+**Certificate pins (9 Jan 2027):**
+
+- **Before the renewal:** `onvizitctl health | grep certificate.` shows each endpoint's days left and the
+  SPKI sha256 it presents. That is the value for `stt.tls_pin_sha256` and `appointments.tls_pin_sha256`.
+- **Once the hospital installs the renewed certificates:** `health` shows the new expiry. Clear each pin
+  (*Ayarlar*, or `onvizitctl settings set stt.tls_pin_sha256 ""` and the same for
+  `appointments.tls_pin_sha256`), and check `certificate.*` again.
+
 Also check:
 
 - **Restart without a login** (decision 187): the platform's restart policy or the
@@ -158,7 +193,13 @@ Use at least three departments. Exit 0 only when every row passes. Afterwards, r
 
 Then the checks done by people (issue #403):
 
-- a 20-visit round on the designated model, with valid severities;
+- a 20-visit round on the designated model, with valid severities, before and after the upgrade, with the
+  timings **split by route**:
+  - `POST /narrative`: count, p50, p95, max, and every wait over 10 s with its trace id (decision 209);
+  - `POST /answers` and `POST /confirmations`: count, p50, p95, max, and the `interactive_budget_cut`
+    count.
+
+  The bar for each route is p95 under 4 s;
 - one visit per language (tr, en, ar, ru), with sound and picture checked **on the booth monitor** by a
   person (decision 198): Viva's clips and videos, Vida's follow-up questions and confirmations, and Vela's
   live lines, each in its own voice;
