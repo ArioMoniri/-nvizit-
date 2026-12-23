@@ -426,6 +426,38 @@ async def test_another_kiosk_is_not_held_back(booth_factory):
         assert (await wire.post(URL, json={"tc": tc}, headers=two)).status_code == 200
 
 
+async def test_kiosks_on_the_ssh_tunnel_are_told_apart_by_their_label(booth_factory):
+    """Through the tunnel every kiosk is the pod's own loopback address: the gateway's per-browser label
+    keeps them apart. No label, or the label off the tunnel, counts by the address."""
+    booth = booth_factory(lookup_rate_per_kiosk_per_min=1)
+    tc = booth.case("single").person.tc
+    tunnel = {"x-onvizit-listener": "loopback-http", "x-forwarded-for": "127.0.0.1"}
+    one = {**tunnel, "cookie": "onvizit_kiosk=kiosk-one-0123456789"}
+    two = {**tunnel, "cookie": "onvizit_kiosk=kiosk-two-0123456789"}
+    wire = httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=booth.app, client=("127.0.0.1", 5000)),
+        base_url="http://localhost:8080",
+    )
+    async with wire:
+        assert (await wire.post(URL, json={"tc": tc}, headers=one)).status_code == 200
+        assert (await wire.post(URL, json={"tc": tc}, headers=one)).status_code == 429
+        assert (await wire.post(URL, json={"tc": tc}, headers=two)).status_code == 200
+        # A malformed label, or none, counts by the one shared address.
+        bad = {**tunnel, "cookie": "onvizit_kiosk=x"}
+        assert (await wire.post(URL, json={"tc": tc}, headers=bad)).status_code == 200
+        assert (await wire.post(URL, json={"tc": tc}, headers=tunnel)).status_code == 429
+    outside = httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=booth.app, client=("192.0.2.60", 5000)),
+        base_url="https://testserver",
+    )
+    async with outside:
+        # Off the tunnel the label is ignored: the address counts, whatever the cookie says.
+        spoofed = {**tunnel, "cookie": "onvizit_kiosk=kiosk-three-0123456789"}
+        assert (await outside.post(URL, json={"tc": tc}, headers=spoofed)).status_code == 200
+        spoofed = {**tunnel, "cookie": "onvizit_kiosk=kiosk-four-0123456789"}
+        assert (await outside.post(URL, json={"tc": tc}, headers=spoofed)).status_code == 429
+
+
 def test_rate_limiter_windows_with_an_injected_clock():
     limits = lookup_limits(
         Settings(

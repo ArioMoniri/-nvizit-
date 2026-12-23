@@ -108,6 +108,7 @@ def test_write_updates_every_place_that_names_a_port(tree) -> None:
         "public_admin_url": "",
         "booth_port": 9443,
         "admin_port": 9444,
+        "booth_loopback_port": 8080,
     }
     assert doc["services"] == {"api": "127.0.0.1:9000", "inference": "127.0.0.1:9001"}
     assert doc["api"]["inference_url"] == "http://127.0.0.1:9001"
@@ -154,11 +155,20 @@ def test_links_follow_the_contract(tree, capsys) -> None:
     assert "google-chrome --kiosk --autoplay-policy=no-user-gesture-required" in secure
     assert "unsafely-treat-insecure-origin-as-secure" not in secure
     plain_cfg = cfg.__class__(**{**cfg.__dict__, "scheme": "http"})
-    plain = access.text(plain_cfg, ["127.0.0.1"])
-    assert "--unsafely-treat-insecure-origin-as-secure=http://127.0.0.1:8443 http://127.0.0.1:8443" in plain
-    assert access.document(plain_cfg, "127.0.0.1")["kiosk_command"] == access.kiosk_command(
-        plain_cfg, "127.0.0.1"
+    plain = access.text(plain_cfg, ["192.0.2.10"])
+    assert "--unsafely-treat-insecure-origin-as-secure=http://192.0.2.10:8443 http://192.0.2.10:8443" in plain
+    assert access.document(plain_cfg, "192.0.2.10")["kiosk_command"] == access.kiosk_command(
+        plain_cfg, "192.0.2.10"
     )
+    # Plain HTTP on this machine's loopback address is a secure context already; the direct-port hint
+    # stays in the text for kiosks that type the pod's address.
+    assert access.document(plain_cfg, "127.0.0.1")["microphone"] == "secure_context"
+    on_loopback = access.text(plain_cfg, ["127.0.0.1"])
+    assert (
+        "--unsafely-treat-insecure-origin-as-secure=http://127.0.0.1:8443 http://127.0.0.1:8443"
+        in on_loopback
+    )
+    assert "Kiosk tüneli   : http://localhost:8080" in on_loopback
 
 
 def test_links_list_every_address_and_are_written(tree, capsys) -> None:
@@ -311,3 +321,35 @@ def test_access_ca_prints_the_kit_ca_and_its_fingerprint(tree, capsys) -> None:
     out, err = capsys.readouterr()
     assert out.startswith("-----BEGIN CERTIFICATE-----") and "PRIVATE" not in out
     assert "SHA-256 fingerprint: " in err and err.split(": ")[1].count(":") == 31
+
+
+def test_the_tunnel_booth_url_is_a_secure_page_with_no_certificate(tree) -> None:
+    """``--public-booth-url http://localhost:8080``: the kiosks come through the SSH tunnel."""
+    jsonschema = pytest.importorskip("jsonschema")
+    cfg = config.load(tree())
+    assert cfg.booth_loopback_port == 8080
+    tunnel = cfg.__class__(**{**cfg.__dict__, "public_booth_url": config.public_url(
+        "http://localhost:8080", "access.public_booth_url")})  # fmt: skip
+    doc = access.document(tunnel, "10.0.0.5")
+    jsonschema.validate(doc, json.loads(SCHEMA.read_text()))
+    assert doc["booth_url"] == "http://localhost:8080"
+    assert doc["microphone"] == "secure_context" and doc["kiosk_command"] is None
+    text = access.text(tunnel, ["10.0.0.5"])
+    assert "Kiosk tüneli   : http://localhost:8080" in text
+    assert "unsafely-treat-insecure-origin-as-secure" not in text
+    off = cfg.__class__(**{**cfg.__dict__, "booth_loopback_port": 0})
+    assert "Kiosk tüneli" not in access.text(off, ["10.0.0.5"]) and access.tunnel_url(off) == ""
+
+
+def test_the_tunnel_port_is_read_checked_and_never_handed_out(tree) -> None:
+    cfg = config.load(tree(ports={"booth_loopback_port = 8080": "booth_loopback_port = 9080"}))
+    assert cfg.booth_loopback_port == 9080
+    with pytest.raises(ConfigError, match="share a port"):
+        config.load(tree(ports={"booth_loopback_port = 8080": "booth_loopback_port = 8444"}))
+    with pytest.raises(ConfigError, match="booth_loopback_port"):
+        config.load(tree(ports={"booth_loopback_port = 8080": "booth_loopback_port = 80"}))
+    off = config.load(tree(ports={"booth_loopback_port = 8080": "booth_loopback_port = 0"}))
+    assert off.booth_loopback_port == 0
+    # ports assign never gives the tunnel's port to another listener.
+    chosen = ports.assign(cfg, {"booth": 9081}, free=lambda _h, p: p != 8000, ours=_never_ours)
+    assert 9080 not in chosen.ports.values()

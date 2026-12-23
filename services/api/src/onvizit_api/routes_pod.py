@@ -20,7 +20,15 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from onvizit_api import research_story, research_timing
 from onvizit_api.booth_service import BoothService, not_found
 from onvizit_api.canonical import iso
-from onvizit_api.deps import booth_guard, issue_cookie, kiosk_id, services, set_booth_cookie, tx
+from onvizit_api.deps import (
+    booth_cookie_secure,
+    booth_guard,
+    issue_cookie,
+    kiosk_id,
+    services,
+    set_booth_cookie,
+    tx,
+)
 from onvizit_api.previsit_flow import PrevisitFlow
 from onvizit_api.routes_booth import start_session as staff_start_session
 from onvizit_api.schemas import (
@@ -77,7 +85,7 @@ async def start_session_from_lookup(
             mode=body.mode,
         )
         token = await issue_cookie(db, sid)
-    set_booth_cookie(response, token, settings.cookie_secure, settings.idle_minutes * 60)
+    set_booth_cookie(response, token, booth_cookie_secure(request), settings.idle_minutes * 60)
     return {"session_id": str(sid), "resume_until": iso(resume_until), "state": state, "resumed": resumed}
 
 
