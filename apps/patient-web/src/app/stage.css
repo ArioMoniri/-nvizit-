@@ -227,7 +227,8 @@ html:has(.stg) {
     --my: calc(100vh - 44vh * 0.84);
   }
   .stg[data-stage="done"] {
-    --as: 86vh;
+    /* (on a square screen her torso would reach into the words' column: at most 74vw) */
+    --as: min(86vh, 74vw);
     --ax: 27vw;
     --ay: calc(100vh - var(--as) * 0.97);
     --sl: 50vw;
@@ -2738,5 +2739,15 @@ html:has(.stg) {
   }
   .sg-pair--kb > .sg-key:first-child {
     grid-column: 1 / -1;
+  }
+}
+
+/* Reduced motion: the tray's morph, her words' and her own glide do not run; the new size and place are
+   there at once and only colours and opacity fade (the entrances are already a single frame). */
+@media (prefers-reduced-motion: reduce) {
+  .stg .sg-glass,
+  .stg .sg-say,
+  .stg .sg-actor {
+    transition-property: opacity, background-color, color, box-shadow !important;
   }
 }
