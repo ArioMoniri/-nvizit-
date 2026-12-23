@@ -8,13 +8,18 @@ The answer is checked before it is believed: a server reply (mode 4) of a synchr
 
 from __future__ import annotations
 
+import email.utils
 import os
 import re
 import socket
+import ssl
 import struct
 import time
+import urllib.error
+import urllib.request
+from urllib.parse import urlsplit
 
-__all__ = ["NTP_PORT", "SntpError", "offset", "split_host"]
+__all__ = ["NTP_PORT", "SntpError", "check_server", "http_offset", "is_url", "offset", "split_host"]
 
 NTP_PORT = 123
 #: Seconds from 1900-01-01 (NTP's era 0) to 1970-01-01.
@@ -46,6 +51,63 @@ def split_host(text: str) -> tuple[str, int]:
     return host, int(port)
 
 
+def is_url(server: str) -> bool:
+    """True for an ``http(s)://`` address: its ``Date`` header is the time source (no UDP 123 needed)."""
+    return server.strip().lower().startswith(("http://", "https://"))
+
+
+def check_server(text: str) -> str:
+    """A time source as configured: ``host``, ``host:port``, an address, or an ``http(s)://host[:port]``
+    address whose ``Date`` header is read. Returns it trimmed; raises ValueError otherwise."""
+    text = text.strip()
+    if is_url(text):
+        parts = urlsplit(text)
+        try:
+            port = parts.port
+        except ValueError:
+            raise ValueError("a time address is http(s)://host[:port]") from None
+        if not parts.hostname or parts.username or parts.password or (port is not None and port <= 0):
+            raise ValueError("a time address is http(s)://host[:port]")
+        return text
+    split_host(text)
+    return text
+
+
+def http_offset(url: str, *, timeout: float = 3.0, clock=time.time) -> float:
+    """Seconds to add to this machine's clock to get the clock of an HTTP server, from the ``Date`` header
+    (RFC 9110 section 6.6.1) of a ``HEAD /``: whole seconds, so good to about one second, which is far
+    inside the one-time code window. Any answer carries the header, an error status too. Nothing is sent
+    but the request line; the certificate is not checked (the header is all that is read, as an NTP
+    answer is unauthenticated too) and no proxy is used: the server is on the hospital's network."""
+    parts = urlsplit(url.strip())
+    if parts.scheme not in ("http", "https") or not parts.hostname:
+        raise ValueError("a time address is http(s)://host[:port]")
+    context = ssl.create_default_context()
+    context.check_hostname = False
+    context.verify_mode = ssl.CERT_NONE
+    opener = urllib.request.build_opener(
+        urllib.request.ProxyHandler({}), urllib.request.HTTPSHandler(context=context)
+    )
+    request = urllib.request.Request(f"{parts.scheme}://{parts.netloc}/", method="HEAD")  # noqa: S310
+    sent = clock()
+    try:
+        with opener.open(request, timeout=timeout) as answer:
+            date = answer.headers.get("Date")
+    except urllib.error.HTTPError as exc:
+        date = exc.headers.get("Date")
+    except TimeoutError:
+        raise SntpError("timeout") from None
+    except (OSError, ValueError):
+        raise SntpError("unreachable") from None
+    received = clock()
+    try:
+        server = email.utils.parsedate_to_datetime(date or "").timestamp()
+    except (TypeError, ValueError, IndexError):
+        raise SntpError("bad_answer") from None
+    # The header is cut to the second: the server's time was somewhere in [server, server + 1).
+    return server + 0.5 - (sent + received) / 2
+
+
 def _ntp(seconds: float) -> tuple[int, int]:
     whole = int(seconds) + _EPOCH
     return whole & 0xFFFFFFFF, int((seconds % 1) * 2**32) & 0xFFFFFFFF
@@ -56,7 +118,10 @@ def _unix(high: int, low: int) -> float:
 
 
 def offset(server: str, *, timeout: float = 3.0, clock=time.time) -> float:
-    """Seconds to add to this machine's clock to get the server's (positive: this clock is behind)."""
+    """Seconds to add to this machine's clock to get the server's (positive: this clock is behind). An
+    ``http(s)://`` address is read with :func:`http_offset` instead of SNTP."""
+    if is_url(server):
+        return http_offset(server, timeout=timeout, clock=clock)
     host, port = split_host(server)
     try:
         family, kind, proto, _, address = socket.getaddrinfo(host, port, type=socket.SOCK_DGRAM)[0]

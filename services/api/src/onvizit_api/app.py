@@ -30,7 +30,7 @@ from onvizit_api.auth import TokenValidator
 from onvizit_api.booth_lookup import LookupService
 from onvizit_api.catalogue import Catalogue
 from onvizit_api.checkpoints import CheckpointJob
-from onvizit_api.clock_sync import ClockSync
+from onvizit_api.clock_sync import ClockSync, corrected_now
 from onvizit_api.codehash import CodeHasher, LocalCodeHasher, OpenBaoCodeHasher
 from onvizit_api.config import Settings, get_settings
 from onvizit_api.container import Services
@@ -326,6 +326,8 @@ def create_app(
             interval_s=settings.admin_ntp_refresh_s,
         )
         services.pod_health = PodHealth(settings.pod_bootstrap_file, settings.pod_health_file)
+        # "Today" of the T.C. lookup follows the corrected clock, as the one-time codes do.
+        services.lookup.now = partial(corrected_now, services.local_auth)
         services.secrets = LiveSecrets(
             services.sessionmaker, pii_keys, {"appointments.api_key": settings.appointments_api_key}
         )

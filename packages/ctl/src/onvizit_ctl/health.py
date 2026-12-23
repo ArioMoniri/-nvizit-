@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import asyncio
 import datetime as dt
+import ipaddress
 import json
 import shutil
 import socket
@@ -30,13 +31,22 @@ from types import ModuleType
 from typing import Any
 from urllib.parse import urlsplit
 
-from onvizit_ctl import config, keys, libc, processes, verify
+from onvizit_ctl import config, keys, libc, processes, sntp, verify
 from onvizit_ctl.config import Bootstrap, ConfigError, Endpoint
 
 SCHEMA_ID = "onvizit.health/1"
 STUB_HEADER = "x-onvizit-stub"
 CERT_WARN_DAYS = 14
 DISK_WARN_PERCENT = 10
+#: This machine's clock may be this many seconds from the reference before health warns.
+CLOCK_SKEW_WARN_S = 5
+#: From here on the warning is also written to standard error, as an ATTENTION line: one-time codes,
+#: the appointment day near midnight and every time stamp the pod writes are off by that much.
+CLOCK_SKEW_LOUD_S = 60
+#: An offset in use this close to the measured skew covers it (the one-time code window is 30 s).
+CLOCK_COVERED_S = 30
+#: The outside services whose ``Date`` header is the reference when ``auth.ntp_host`` is not set, in order.
+CLOCK_REFERENCES = ("appointments", "stt", "tts", "model")
 
 Check = dict[str, Any]
 
@@ -620,6 +630,87 @@ def check_model_client_errors(cfg: Bootstrap, timeout: float) -> Check:
     return _check("model.client_errors", "ok", "none", required=False)
 
 
+def _on_this_machine(host: str) -> bool:
+    """A stand-in on loopback shares this machine's clock: it is no reference."""
+    if host.lower() in ("localhost", ""):
+        return True
+    try:
+        return ipaddress.ip_address(host.strip("[]")).is_loopback
+    except ValueError:
+        return False
+
+
+def clock_reference(cfg: Bootstrap, live: dict[str, tuple[Endpoint, str]]) -> tuple[str, str] | None:
+    """(label, source) of the time reference: ``auth.ntp_host`` when set, else the first outside service
+    (appointments, speech, voice, model) that is a real ``http(s)`` address off this machine, whose
+    ``Date`` header is read. The label names the setting, never the address."""
+    if cfg.ntp_host:
+        return "auth.ntp_host", cfg.ntp_host
+    for name in CLOCK_REFERENCES:
+        endpoint = live.get(name, (Endpoint("fake", ""), ""))[0]
+        if endpoint.adapter == "fake" or not sntp.is_url(endpoint.url):
+            continue
+        if _on_this_machine(urlsplit(endpoint.url).hostname or ""):
+            continue
+        return f"endpoint.{name}", endpoint.url
+    return None
+
+
+def check_host_clock(
+    cfg: Bootstrap,
+    live: dict[str, tuple[Endpoint, str]],
+    timeout: float = 3.0,
+    *,
+    measure: Callable[..., float] = sntp.offset,
+) -> Check:
+    """This machine's clock against the hospital's (the on-site pod was 634 s behind). Measured here, not
+    taken from the api: the clock itself is what is wrong. ``ok`` within :data:`CLOCK_SKEW_WARN_S`; else a
+    warning that says whether the clock offset in use covers it (one-time codes and the appointment day
+    follow the offset; log lines and stored time stamps keep this machine's time)."""
+    reference = clock_reference(cfg, live)
+    if reference is None:
+        note = "no time reference: set auth.ntp_host (a time server or https://<host>)"
+        return _check("host_clock", "skipped", "no_reference", required=False, note=note)
+    label, source = reference
+    try:
+        seconds = measure(source, timeout=timeout)
+    except sntp.SntpError as exc:
+        return _check("host_clock", "warn", "reference_unanswered", required=False, reference=label,
+                      reason=str(exc))  # fmt: skip
+    except ValueError:
+        return _check("host_clock", "warn", "reference_unanswered", required=False, reference=label,
+                      reason="bad_address")  # fmt: skip
+    skew = round(seconds)
+    if abs(skew) <= CLOCK_SKEW_WARN_S:
+        return _check("host_clock", "ok", "in_sync", required=False, skew_s=skew, reference=label)
+    running = running_clock_offset(cfg, timeout)
+    in_use = running if running is not None else cfg.totp_clock_offset_s
+    side = "behind" if skew > 0 else "ahead of"
+    head = f"this machine's clock is {abs(skew)} s {side} {label}"
+    if abs(skew - in_use) <= CLOCK_COVERED_S:
+        note = (f"{head}; the offset in use ({in_use} s) covers one-time codes and the appointment "
+                "day. Set the clock (NTP), then: onvizitctl auth clock-offset 0")  # fmt: skip
+        return _check("host_clock", "warn", "skew_covered", required=False, skew_s=skew,
+                      offset_s=in_use, reference=label, note=note)  # fmt: skip
+    note = (f"{head} and the offset in use ({in_use} s) does not cover it: one-time codes are refused "
+            "and the appointment day is wrong near midnight. Now: "
+            f"onvizitctl auth clock-offset {skew}")  # fmt: skip
+    return _check("host_clock", "warn", "skew", required=False, skew_s=skew, offset_s=in_use,
+                  reference=label, note=note)  # fmt: skip
+
+
+def attention(report: dict[str, Any]) -> list[str]:
+    """The findings ``onvizitctl health`` repeats on standard error, so that a skewed clock is not one quiet
+    advisory line among twenty."""
+    lines: list[str] = []
+    for check in report["checks"]:
+        detail = check["detail"]
+        skew = detail.get("skew_s")
+        if check["name"] == "host_clock" and isinstance(skew, int) and abs(skew) >= CLOCK_SKEW_LOUD_S:
+            lines.append(f"ATTENTION: {detail.get('note', '')}")
+    return lines
+
+
 def overall(checks: list[Check]) -> str:
     if any(c["status"] == "fail" and c["required"] for c in checks):
         return "fail"
@@ -653,7 +744,8 @@ def collect(cfg: Bootstrap, *, database: bool = True, timeout: float = 3.0) -> d
         if database
         else None
     )
-    for name, (endpoint, source) in live_endpoints(cfg, live).items():
+    endpoints = live_endpoints(cfg, live)
+    for name, (endpoint, source) in endpoints.items():
         probe = partial(
             check_endpoint, name, endpoint, commissioning=cfg.commissioning, timeout=timeout, source=source
         )
@@ -662,6 +754,7 @@ def collect(cfg: Bootstrap, *, database: bool = True, timeout: float = 3.0) -> d
     checks += [_timed(check_libc), _timed(partial(check_tls, cfg)), _timed(partial(check_disk, cfg))]
     checks.append(_timed(partial(check_clock_offset, cfg, timeout)))
     checks.append(_timed(partial(check_model_client_errors, cfg, timeout)))
+    checks.append(_timed(partial(check_host_clock, cfg, endpoints, timeout)))
     return {
         "schema": SCHEMA_ID,
         "phase": cfg.phase,

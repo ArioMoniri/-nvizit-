@@ -558,3 +558,140 @@ def test_the_running_api_says_where_its_offset_comes_from(tree, monkeypatch) -> 
     assert health.running_clock_source(cfg, 1.0) == {"source": "ntp", "ntp": "ok"}
     monkeypatch.setattr(health, "_auth_info", lambda _cfg, _t: None)
     assert health.running_clock_offset(cfg, 1.0) is None and health.running_clock_source(cfg, 1.0) == {}
+
+
+# --- this machine's clock against the hospital's (the on-site pod was 634 s behind) --------------------
+
+
+def _with_endpoint(path: Path, name: str, url: str) -> None:
+    text = path.read_text().replace(
+        f'[defaults.{name}]\nadapter = "fake"   # fake | http\nurl = ""',
+        f'[defaults.{name}]\nadapter = "http"\nurl = "{url}"',
+    )
+    path.write_text(text)
+
+
+def test_the_time_source_may_be_an_https_address(tree) -> None:
+    path = tree()
+    text = path.read_text()
+    path.write_text(text.replace('ntp_host = ""', 'ntp_host = "https://randevu.hastane.test:8443"'))
+    assert config.load(path).ntp_host == "https://randevu.hastane.test:8443"
+    path.write_text(text.replace('ntp_host = ""', 'ntp_host = "https://u:p@randevu.hastane.test"'))
+    with pytest.raises(ConfigError, match="https?"):
+        config.load(path)
+
+
+def test_the_reference_is_the_time_source_else_an_outside_service_never_one_on_this_machine(tree) -> None:
+    path = tree()
+    cfg = config.load(path)
+    assert health.clock_reference(cfg, health.live_endpoints(cfg, None)) is None
+    _with_endpoint(path, "stt", "http://127.0.0.1:9/v1/audio/transcriptions")  # a stand-in shares this clock
+    cfg = config.load(path)
+    assert health.clock_reference(cfg, health.live_endpoints(cfg, None)) is None
+    _with_endpoint(path, "appointments", "https://randevu.hastane.test/v1/x")
+    cfg = config.load(path)
+    assert health.clock_reference(cfg, health.live_endpoints(cfg, None)) == (
+        "endpoint.appointments", "https://randevu.hastane.test/v1/x",
+    )  # fmt: skip
+    path.write_text(path.read_text().replace('ntp_host = ""', 'ntp_host = "ntp.hastane.test"'))
+    cfg = config.load(path)
+    assert health.clock_reference(cfg, health.live_endpoints(cfg, None)) == (
+        "auth.ntp_host",
+        "ntp.hastane.test",
+    )
+
+
+@pytest.mark.parametrize(
+    ("measured", "offset", "status", "code"),
+    [
+        (2.4, 0, "ok", "in_sync"),
+        (634.4, 0, "warn", "skew"),
+        (634.4, 630, "warn", "skew_covered"),
+        (-75.0, 0, "warn", "skew"),
+    ],
+)
+def test_health_measures_this_clock_and_says_whether_the_offset_covers_it(
+    tree, monkeypatch: pytest.MonkeyPatch, measured, offset, status, code
+) -> None:
+    path = tree()
+    path.write_text(path.read_text().replace("totp_clock_offset_s = 0", f"totp_clock_offset_s = {offset}"))
+    _with_endpoint(path, "appointments", "https://randevu.hastane.test/v1/x")
+    cfg = config.load(path)
+    monkeypatch.setattr(health, "running_clock_offset", lambda _cfg, _t: None)  # the api does not answer
+    asked: list[str] = []
+    check = health.check_host_clock(
+        cfg,
+        health.live_endpoints(cfg, None),
+        measure=lambda source, timeout: asked.append(source) or measured,
+    )
+    assert asked == ["https://randevu.hastane.test/v1/x"]
+    assert (check["status"], check["code"], check["required"]) == (status, code, False)
+    assert check["detail"]["reference"] == "endpoint.appointments"
+    assert "hastane" not in json.dumps(check)  # the label, never the address
+    loud = health.attention({"checks": [check]})
+    if code == "skew":
+        assert f"onvizitctl auth clock-offset {round(measured)}" in check["detail"]["note"]
+        assert loud and loud[0].startswith("ATTENTION: this machine's clock is")
+    if code == "skew_covered":
+        assert "covers one-time codes and the appointment day" in check["detail"]["note"] and loud
+    if code == "in_sync":
+        assert loud == []
+
+
+def test_health_says_when_the_reference_does_not_answer(tree) -> None:
+    from onvizit_ctl import sntp
+
+    path = tree()
+    path.write_text(path.read_text().replace('ntp_host = ""', 'ntp_host = "ntp.hastane.test"'))
+    cfg = config.load(path)
+
+    def silent(_source: str, timeout: float) -> float:
+        raise sntp.SntpError("timeout")
+
+    check = health.check_host_clock(cfg, {}, measure=silent)
+    assert (check["status"], check["code"], check["detail"]) == (
+        "warn", "reference_unanswered", {"reference": "auth.ntp_host", "reason": "timeout"},
+    )  # fmt: skip
+
+
+def test_the_clock_is_read_from_a_date_header(monkeypatch: pytest.MonkeyPatch) -> None:
+    import email.utils
+    import http.server
+
+    from onvizit_ctl import sntp
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_HEAD(self) -> None:  # noqa: N802 - the http.server name
+            self.send_response_only(405)
+            self.send_header("Date", email.utils.formatdate(time.time() + 634, usegmt=True))
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+        def log_message(self, *_args: object) -> None:
+            return
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        url = f"http://127.0.0.1:{server.server_address[1]}/v1/x"
+        assert sntp.offset(url, timeout=1.0) == pytest.approx(634, abs=1.0)
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_from_ntp_without_a_time_server_measures_against_the_appointment_service(
+    tree, capsys, as_root, restarts, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from onvizit_ctl import sntp
+
+    path = tree()
+    _with_endpoint(path, "appointments", "https://randevu.hastane.test/v1/x")
+    asked: list[str] = []
+    monkeypatch.setattr(sntp, "offset", lambda server, timeout: asked.append(server) or 634.0)
+    monkeypatch.setattr(health, "live_endpoint_settings", lambda *_a: None)
+    code, out, _ = run(capsys, "--config", path, "auth", "clock-offset", "--from-ntp", "--yes")
+    assert code == 0, out
+    assert asked == ["https://randevu.hastane.test/v1/x"]
+    assert "time reference: endpoint.appointments (its Date header)" in out
+    assert config.load(path).totp_clock_offset_s == 634 and restarts == [["api"]]

@@ -8,6 +8,11 @@ one when it differs from the one in use by more than :data:`MIN_CHANGE_S`. A mea
 line and one ``admin_audit`` row (``auth.clock_offset``); ``GET /admin/v1/auth/info`` and ``onvizitctl
 health`` show where the offset in use came from (``none``, ``bootstrap`` or ``ntp``) and how the last check
 went.
+
+:func:`corrected_now` is this machine's time plus that offset: the booth's T.C. lookup takes "today"
+from it, so a clock minutes off (the on-site pod was 634 s behind) does not look up yesterday's or
+tomorrow's appointments around midnight. Stored time stamps keep this machine's own time; the audit row of
+each change says from when on they are off by how much.
 """
 
 from __future__ import annotations
@@ -15,7 +20,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import Awaitable, Callable
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -23,7 +28,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from onvizit_api import audit, sntp
 from onvizit_api.canonical import iso, utcnow
 
-__all__ = ["MAX_OFFSET_S", "MIN_CHANGE_S", "ClockSync"]
+__all__ = ["MAX_OFFSET_S", "MIN_CHANGE_S", "ClockSync", "corrected_now"]
 
 logger = logging.getLogger("onvizit.clock_sync")
 
@@ -32,6 +37,11 @@ MIN_CHANGE_S = 5
 #: The largest offset taken from the time server, either way (the bound root's offset has too).
 MAX_OFFSET_S = 3600
 ACTION = "auth.clock_offset"
+
+
+def corrected_now(auth: Any, clock: Callable[[], datetime] = utcnow) -> datetime:
+    """This machine's time plus the offset in use (``auth.clock_offset_s``: root's, or the time server's)."""
+    return clock() + timedelta(seconds=auth.clock_offset_s)
 
 
 async def _query(host: str) -> float:

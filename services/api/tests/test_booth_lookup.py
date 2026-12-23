@@ -720,3 +720,24 @@ async def test_lookups_are_counted_by_outcome_only(booth):
     assert [_count(after, o) - _count(before, o) for o in outcomes] == [1, 1, 1, 1, 1]
     labels = set(re.findall(r"onvizit_api_appointment_lookups_total{([^}]*)}", after))
     assert all(re.fullmatch(r'outcome="[a-z_]+"', label) for label in labels)
+
+
+# ---------------------------------------------------------------------------------------------------------
+# a clock minutes off (the on-site pod was 634 s behind)
+# ---------------------------------------------------------------------------------------------------------
+
+
+async def test_the_day_follows_the_corrected_clock_near_midnight(booth):
+    """This machine says 23:55 of the day before; the offset in use (634 s) says 00:05 of the visit day."""
+    from types import SimpleNamespace
+
+    from onvizit_api.clock_sync import corrected_now
+
+    booth.clock.at = dt.datetime.combine(DAY - dt.timedelta(days=1), dt.time(23, 55), tzinfo=TZ)
+    case = booth.case("single")
+    assert (await booth.lookup(case.person.tc)).status_code == 404  # this clock alone: the wrong day
+    booth.service.limiter = RateLimiter()
+    booth.service.now = lambda: corrected_now(SimpleNamespace(clock_offset_s=634), booth.clock)
+    r = await booth.lookup(case.person.tc)
+    assert r.status_code == 200, r.text
+    assert r.json()["appointments"][0]["date"] == DAY.isoformat()

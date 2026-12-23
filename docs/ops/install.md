@@ -393,7 +393,7 @@ When the hospital's time server answers the pod but the platform cannot run NTP 
 
 ```toml
 [auth]
-ntp_host = "<time server>"   # a host name or address, optionally :port; empty = none
+ntp_host = "<time server>"   # a host name or address, optionally :port; or https://host[:port]; empty = none
 ```
 
 ```sh
@@ -412,6 +412,25 @@ and the log warns (`ntp_failed reason=timeout offset_s=630 kept`). `GET /admin/v
 `ntp_failed` or `ntp_out_of_range`, and does not count an offset from the time server as `offset_not_applied`.
 UDP 123 to the time server must be open from the pod; the time server's address is a setting of the pod,
 never a value in the release.
+
+**Where UDP 123 is closed** (no hospital IT to open it): give an `https://host[:port]` address instead, a
+hospital server whose clock is right, such as the appointment service's. The API then reads the `Date`
+header of a `HEAD /` to it (whole seconds, good to about one second; the certificate is not checked, as an
+NTP answer is not authenticated either), at start and every hour, exactly as above. `onvizitctl auth
+clock-offset --from-ntp` with no host and no `ntp_host` measures against the first outside service that is
+not on the pod itself (appointments, speech, voice, model) and says which.
+
+**Health measures the clock itself.** `onvizitctl health` has a `host_clock` line: this machine's clock
+against `auth.ntp_host`, else against the first outside service off the pod (by its `Date` header). `ok`
+within 5 s; otherwise a warning that says how far off the clock is and whether the offset in use covers it
+(`skew_covered`) or not (`skew`, with the exact `onvizitctl auth clock-offset <seconds>` to run). From 60 s
+on it is also printed on standard error as an `ATTENTION:` line. What follows the offset: the one-time codes
+and the day the booth's T.C. lookup asks the appointment service for (so a clock 10 minutes behind does not
+look up yesterday's appointments just after midnight). What does not: log lines and stored time stamps keep
+this machine's own time; each change of the offset is an `auth.clock_offset` audit row, which says from when
+on they are off and by how much. Tokens and cookies are issued and checked by the pod's own clock with
+relative lifetimes (`Max-Age`), so a skew does not shorten or lengthen them; the audit chain is ordered by its
+own sequence, not by time.
 
 **Finishing the enrolment at the terminal.** When the panel's first sign-in does not finish, root can do it on
 the server, with the same checks (password rules, the code at this clock plus the offset, the lock after
