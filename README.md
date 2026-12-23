@@ -14,6 +14,14 @@ part's sha256 and the whole file's.
 `scripts/ops/move-kit.sh` (#321) downloads and joins the parts itself, each one resumed and checked. Use this pack
 with a release built after #314 is merged.
 
+**Next for revision 33 (claude/pack-rev33, PR #350): `onvizit-media-1dd5e3a98ade.tar`** (164,454,400 bytes, sha256
+ddcf1cca…b5f, two parts; join and check as above with its `.parts`): the pack for clip manifest `1dd5e3a98ade`,
+ad80 plus revision 33's 728 clips (decision 160: 182 lines in each of tr/en/ar/ru, the questions and relative's
+wordings, the told confirmations and the psikiyatri path's two booth lines). 1,581 voice clips, 76 line videos,
+878 masters. Use it with a release built from that branch. The delta `onvizit-media-delta-ad80e025c000-1dd5e3a98ade.tar`
+(78,510,080 bytes, sha256 ba021424…c778) adds the same 728 clips to the ad80 pack (checked by applying it with
+apply-delta; the result equals the full pack).
+
 **Current (main): `onvizit-media-ad80e025c000.tar`** (83,947,520 bytes): the voices and videos for clip manifest
 `ad80e025c000` (main 716bb53e, #316): 853 voice clips, 76 lip-synced line videos and 150 original masters. It is
 the r27 pack below plus the 43 clips of #316, checked by the installer's own check (`onvizit_ctl.media.check`).
