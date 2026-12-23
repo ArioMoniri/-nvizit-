@@ -306,7 +306,7 @@ def make_store(settings: Settings) -> ClipStore:
             "s3", region_name=settings.s3_region, endpoint_url=settings.s3_endpoint_url or None
         )
         return S3ClipStore(client, settings.clip_bucket, settings.clip_prefix)
-    return FsClipStore(settings.clip_fs_root, settings.clip_prefix)
+    return FsClipStore(settings.clip_fs_root, settings.clip_prefix, settings.clip_static_dirs)
 
 
 def parse_args(argv: list[str] | None) -> argparse.Namespace:
