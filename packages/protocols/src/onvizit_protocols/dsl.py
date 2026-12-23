@@ -196,6 +196,14 @@ class Item(_Strict):
     #: relative's session: the API marks the story turn (``narrative_submitted.informant``, from its
     #: ``proxy_story``) and the engine then asks the item with this wording.
     text_proxy_tr: TextTr | None = None
+    #: Pack revision 33 (owner decision 152, signed in decision 160): a yes/no item the story told "yes" is
+    #: put as a confirmation of what was told ("Göğsünüzde ağrı, baskı ya da sıkışma olduğunu söylediniz.
+    #: Doğru anladım mı?"), in place of the generic told check (``told_confirm``). Same item, same answers,
+    #: same rules: "Evet" is the told "yes", "Hayır" asks the signed question as before. Absent (None): the
+    #: generic check.
+    text_told_tr: TextTr | None = None
+    #: Pack revision 33: the same confirmation for a relative who types for the patient (``text_proxy_tr``).
+    text_told_proxy_tr: TextTr | None = None
     #: Pack revision 11, "shorten the core" (owner decision 2026-12-12): an examination-page field the
     #: doctor or nurse fills at the visit (measured, held by the hospital system or low-value for the
     #: booth). Never asked, active or planned; the staff handoff lists it as "Doktor tamamlar". Never a
@@ -236,10 +244,16 @@ class Group(_Strict):
 
 
 class Trigger(_Strict):
+    """``told_opens_only`` (pack revision 36, owner decision 167): a told value of an input of this trigger is
+    checked at once only when it makes the trigger hold ("Bel" for a back-pain screen); any other told value
+    ("Baş") waits for the end check like any told fact. Absent (None): every told input of a trigger that
+    opens a red flag is checked at once (sim review r13 follow-up), and the pack keeps its hash."""
+
     id: Ident
     when: Predicate
     activate_modules: list[Ident] = Field(default_factory=list)
     activate_items: list[Ident] = Field(default_factory=list)
+    told_opens_only: bool | None = None
 
 
 class Precedence(_Strict):

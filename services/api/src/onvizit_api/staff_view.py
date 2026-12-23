@@ -13,6 +13,7 @@ import re
 from collections.abc import Iterable, Mapping
 from typing import TYPE_CHECKING, Any
 
+from onvizit_protocols import declined
 from onvizit_protocols import medicine_clarify as mc
 from onvizit_protocols import previsit as previsit_lines
 from onvizit_protocols.answer_support import fold
@@ -29,6 +30,7 @@ from onvizit_protocols.staff_lines import staff_lines_tr, told_for_lines
 from onvizit_protocols.story import TEMPLATES as STORY_TEMPLATES
 from onvizit_protocols.summary import CONDITION_ITEMS, TOLD_UNCONFIRMED_TEXT, told_from_pending
 from onvizit_protocols.triage import matched_items
+from onvizit_protocols.understand import yes_no_reply
 
 from onvizit_api import list_capture
 from onvizit_api.engine_adapter import catalogue, department_code, get, to_plain
@@ -1152,6 +1154,12 @@ async def handoff(
     told_values = told_for_lines(to_plain(get(state, "pending_confirmations")) or [])
     notes = staff_notes(pack, answers, rules_fired, level, bleeding, told_values) if pack is not None else []
     notes += await medicine_prompts(svc, db, stored, told, answers, label)
+    if any(
+        e.type == "finish_early_requested" and (e.payload or {}).get("reason") == declined.REASON
+        for e in loaded.events
+    ):
+        # Pack revision 33 (signed, owner decision 160; on-site sim item 6): the gentle path was taken.
+        notes.append({"code": "staff_line", "text_tr": declined.STAFF_LINE_TR})
     # Owner (site retest 2026-12-22): a red flag the story told and the patient then denied, both sides.
     if pack is not None:
         entries = previsit_lines.told_denied(pack, to_plain(get(state, "told_denied_marks")) or [])
@@ -1393,7 +1401,8 @@ def staff_red_text(handoff: Mapping[str, Any], proxy: bool = False) -> str | Non
             and row.get("status") == "answered"
         ):
             said = str(row.get("value_tr") or "").strip()
-            if said:
+            # Sim review r25 M5: a bare "yok" / "hayır" adds nothing for the staff on the way.
+            if said and yes_no_reply(said) != "no":
                 parts.append(f"{row.get('label_tr') or CLOSING_ITEM}: “{said}”")
     parts += [
         str(x["text_tr"])

@@ -4,10 +4,18 @@
 # (staff_note_tr, never translated) only; no translated text changed.
 # Re-pinned to pack revision 30 (owner decision 131, 2026-12-22): `coughing_blood`, its module title and the RED
 # script `s_red_cough` moved here from gogus_hastaliklari with their signed translations; no new translated text.
+# Re-pinned to pack revision 31 (owner decision 134, 2026-12-22): the allergy question's own reason (`allergies` why,
+# AI draft, native review pending); reader words and a tier only otherwise.
+# Re-pinned to pack revision 32 (owner decision 140, 2026-12-22): `smoking` and `fall_risk` asked again and
+# `alcohol_use` T1 in the Turkish pack, asked last outside the limit (decision 141); no translated text changed.
+# Re-pinned to pack revision 33 (decisions 151 and 152, 2026-12-22): the `told`/`told_proxy` lines (decision 152)
+# and any new item of this revision, signed by the owner in the clinician role on 2026-12-23 (decision 160) on the
+# AI-draft basis of decision 144 (AI translation, to be reviewed by a native speaker); no other translated text changed.
+# Re-pinned to pack revision 38 (signed by the owner in the clinician role on 2026-12-23, decision 201): revisions 31 and 33 reconciled; no line is new.
 translation_version: 1
 pack_id: common
 language: ru
-source_sha256: 8ecc6600c6f53f71f5761c194e11692d8266a8b454115665c618cd0422d2dc08
+source_sha256: 02079e531a0622c962f7a2efc8c970ba2b8e0ecab74b43cb10823f5cd1a9885d
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-19"}
 sections:
@@ -94,6 +102,7 @@ items:
     text: Есть ли у Вас аллергия на лекарства, еду или что-то другое?
     proxy: "Есть ли у пациента аллергия на лекарства, еду или что-то другое?"
     clarify: Вызывало ли у Вас когда-нибудь лекарство или еда зуд, покраснение или затруднённое дыхание?
+    why: "Мы спрашиваем, чтобы Вам не дали лекарство или еду, которые могут Вам навредить."
   allergy_list:
     label: Аллергии
     text: На что у Вас аллергия? Можете сказать или написать всё, что вспомните.
@@ -111,6 +120,8 @@ items:
   severe_bleeding:
     label: Кровотечение, которое не останавливается
     text: Есть ли у Вас сейчас где-нибудь на теле кровотечение, которое не останавливается?
+    told: "Вы сказали, что сейчас у Вас где-то на теле кровотечение, которое не останавливается. Это так?"
+    told_proxy: "Вы сказали, что сейчас у пациента где-то на теле кровотечение, которое не останавливается. Это так?"
     why: Мы спрашиваем, потому что то, что вы рассказали, может повышать риск кровотечения, чтобы не пропустить ничего срочного.
     clarify: Есть ли сейчас место на теле, которое кровоточит и не перестаёт?
   onset_unit:
@@ -416,13 +427,19 @@ items:
   sudden_face_swelling:
     label: Внезапный отёк лица, губ или языка
     text: Есть ли у Вас внезапно появившийся отёк лица, губ или языка?
+    told: "Вы сказали, что у Вас внезапно отекли лицо, губы или язык. Это так?"
+    told_proxy: "Вы сказали, что у пациента внезапно отекли лицо, губы или язык. Это так?"
   breathless_at_rest:
     label: Сильная одышка в покое
     text: Вам сейчас очень трудно дышать, даже когда Вы сидите?
+    told: "Вы сказали, что сейчас Вам очень трудно дышать, даже когда Вы сидите. Это так?"
+    told_proxy: "Вы сказали, что сейчас пациенту очень трудно дышать, даже когда он сидит. Это так?"
     clarify: Даже когда Вы сидите совсем неподвижно, Вам очень тяжело дышать?
   coughing_blood:
     label: Кровь при кашле
     text: Была ли у Вас кровь изо рта при кашле?
+    told: "Вы сказали, что при кашле у Вас изо рта шла кровь. Это так?"
+    told_proxy: "Вы сказали, что при кашле у пациента изо рта шла кровь. Это так?"
   allergy_drug_reaction:
     label: "Зуд, сыпь или отёк после лекарства"
     text: "После начала приёма лекарства у Вас появились зуд, сыпь или отёк?"

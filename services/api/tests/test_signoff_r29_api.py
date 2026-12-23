@@ -79,6 +79,14 @@ def test_every_rule_is_covered() -> None:
         "ortopedi",
         "tibbi_onkoloji",
         "uroloji",
+        # Pack revision 31 (decision 134, N18) and pack revision 33 (decision 155, signed in decision 160):
+        # the
+        # departments that gained red flags (FTR in both).
+        "fiziksel_tip_rehabilitasyon",
+        "hematoloji",
+        "nefroloji",
+        "psikiyatri",
+        "romatoloji",
     }
     assert {d for d, r, _ in CASES if r == "y_child_red_flag_unknown"} == {"pediatri"}
     assert {d for d, r, _ in CASES if r == "y_harm_to_others_unknown"} == {"psikiyatri"}
@@ -100,8 +108,11 @@ def test_no_line_when_the_red_flag_is_answered(dept: str, rule: str, item: str) 
 
 def test_the_doc_examples_render_as_signed() -> None:
     """The examples of docs/review/signoff-r29.md S2, in the shorter wording the owner signed."""
-    _, notes = _rule_notes("pediatri", {"child_dehydration": "unknown"})
+    # Pack revision 31 (decision 134, L1): the signed label stays on the second half of the split question.
+    _, notes = _rule_notes("pediatri", {"child_dry_mouth": "unknown"})
     assert "Yanıtlanmadı: Sıvı kaybı belirtileri (bilinmiyor)" in notes
+    _, notes = _rule_notes("pediatri", {"child_dehydration": "unknown"})
+    assert "Yanıtlanmadı: Az çiş yapma (bilinmiyor)" in notes
     _, notes = _rule_notes("ortopedi", {"limb_cold_numb": "unknown"})
     assert "Yanıtlanmadı: Yaralı uzuvda soğukluk veya his kaybı (bilinmiyor)" in notes
     _, notes = _rule_notes("psikiyatri", {"harm_to_others": "unknown"})

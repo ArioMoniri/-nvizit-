@@ -38,6 +38,9 @@ AFFECTED = {
     "beyin_cerrahisi": {"diabetes": "chronic_illness"},
     "dahiliye": {"abd_vomiting": "dka_vomiting", "dka_vomiting": "abd_vomiting"},
     "endokrinoloji": {"abd_vomiting": "dka_vomiting", "dka_vomiting": "abd_vomiting"},
+    # Pack revision 33 (on-site round 4, decision 160): `r_fall_hip_cannot_bear` reads both sites. Only the
+    # signed decision-table rows (pain_sites -> pain_location) may still fill them (``signed``).
+    "ortopedi": {"pain_location": "pain_sites", "pain_sites": "pain_location"},
 }
 
 
@@ -92,6 +95,7 @@ def test_r1_a_signed_implication_naming_the_pair_may_fill_a_triage_input(repo: P
         ("dahiliye", {"dka_vomiting": "no"}, "abd_vomiting"),
         ("dahiliye", {"abd_vomiting": "yes"}, "dka_vomiting"),
         ("endokrinoloji", {"dka_vomiting": "no"}, "abd_vomiting"),
+        ("ortopedi", {"pain_sites": ["bel"]}, "pain_location"),
     ],
 )
 def test_r1_no_pack_fills_a_triage_input_by_a_code_derivation(
@@ -173,6 +177,12 @@ def _dehydration(repo: PackRegistry) -> ItemTerms:
     return ItemTerms(item_id=item.id, kind="yes_no", red_flag=True, question=item.text_tr)
 
 
+def _dry_mouth(repo: PackRegistry) -> ItemTerms:
+    """Pack revision 31 (decision 134, L1 option b): the second half of the split question."""
+    item = repo.pack("pediatri").items["child_dry_mouth"]
+    return ItemTerms(item_id=item.id, kind="yes_no", red_flag=True, question=item.text_tr)
+
+
 def _read(terms: ItemTerms, text: str) -> list[object]:
     return [c.value for c in understand(terms, text).candidates]
 
@@ -182,7 +192,11 @@ def test_p1_the_shipped_pack_raises_the_yellow_for_each_unknown_child_red_flag(r
     assert raw["version"] in (
         "0.1.6",
         "0.1.7",
-    )  # 0.1.7: pack revision 29 S2, the staff line; test_signoff_r29
+        "0.1.8",
+        "0.1.9",
+    )  # 0.1.7: pack revision 29 S2, the staff line; test_signoff_r29; 0.1.8: revisions 31 and 33
+    # (test_signoff_r31, test_signoff_r33); 0.1.9: the draft revision 38 that reconciles them, see
+    # test_signoff_r38
     pack = repo.pack("pediatri")
     for item in UNKNOWN_FLAGS:
         result = evaluate(pack, {item: "unknown", "severity": 5})
@@ -193,24 +207,31 @@ def test_p1_the_shipped_pack_raises_the_yellow_for_each_unknown_child_red_flag(r
 
 
 def test_l2_tears_that_come_deny_the_tears_part(repo: PackRegistry) -> None:
+    # Pack revision 31 (decision 134, L1 option b): the question is split; the tears are `child_dry_mouth`'s
+    # part, the urine `child_dehydration`'s whole question.
     terms = _dehydration(repo)
     assert _read(terms, "çişi normal, ağlayınca gözyaşı geliyor") == ["no"]
     assert all(
         c.confidence == "needs_check"
         for c in understand(terms, "çişi normal, ağlayınca gözyaşı geliyor").candidates
     )
-    assert _read(terms, "ağlayınca gözyaşı geliyor") == []  # the urine part unsaid: no reading
-    assert _read(terms, "ağzı kuru, gözyaşı gelmiyor") in ([], ["yes"])  # never a no
-    assert "no" not in _read(terms, "çişi normal, gözyaşı gelmiyor")
+    mouth = _dry_mouth(repo)
+    assert _read(mouth, "ağlayınca gözyaşı geliyor") == []  # the mouth part unsaid: no reading
+    assert _read(mouth, "ağzı kuru, gözyaşı gelmiyor") in ([], ["yes"])  # never a no
+    assert "no" not in _read(mouth, "gözyaşı gelmiyor")
+    assert _read(mouth, "ağzı da ıslak, ağlayınca gözyaşı geliyor") == ["no"]  # both parts denied
     assert _read(terms, "çişi normal, ağzı da ıslak") == ["no"]  # W5 as before
 
 
-def test_l1_is_not_signed_water_drunk_denies_nothing(repo: PackRegistry) -> None:
+def test_l1_water_drunk_denies_nothing_and_the_urine_said_normal_denies_the_urine(repo: PackRegistry) -> None:
+    # Pack revision 31 (decision 134, L1 option b): the urine question stands alone, so "çişi normal" answers
+    # it (a checked "no"); drinking water still denies nothing.
     assert not hasattr(item_vocab, "R28_WORDS_SIGNED")
     assert all(not ({"su", "suyu", "sivi"} & subject) for _, subject, _ in item_vocab.R28_PART_OPPOSITES)
     terms = _dehydration(repo)
     assert _read(terms, "su içiyor") == []
-    assert _read(terms, "çişi normal, su içiyor") == []
+    assert _read(terms, "çişi normal, su içiyor") == ["no"]
+    assert _read(_dry_mouth(repo), "su içiyor") == []
 
 
 @pytest.mark.parametrize("story", ["ayağımı incittim", "dün dizimi incittim, şişti"])

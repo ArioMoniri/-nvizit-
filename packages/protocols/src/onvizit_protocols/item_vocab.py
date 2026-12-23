@@ -145,6 +145,8 @@ ITEM_SYNONYMS: dict[str, tuple[tuple[str, ...], ...]] = {
     # with a headache ("başım çatlıyor, ateşim de var") is the headache set's own fever question.
     "ha_fever": (("ates",),),
     "abdominal_pain": (("karn", "agri"), ("karin", "agri"), ("karn", "sanci"), ("karin", "sanci")),
+    # Pack revision 31 (decision 134, R3.1): the child's belly ache, pediatri's `child_belly_pain`.
+    "child_belly_pain": (("karn", "agri"), ("karin", "agri"), ("karn", "sanci"), ("karin", "sanci")),
     # Where the chest pain spreads (kardiyoloji ``cp_radiation``): "sol koluma vuruyor", "çeneme yayılıyor".
     "cp_radiation": (
         ("vur",),
@@ -310,6 +312,8 @@ CUE_STEMS: dict[str, tuple[tuple[str, ...], ...]] = {
     # the headache set's fever question is the told fever too.
     "ha_fever": (("ates",),),
     "abdominal_pain": (("karn", "agri"), ("karn", "sanci"), ("karin", "agri")),
+    # Pack revision 31 (decision 134, R3.1): "karnı ağrıyor", "karnı sancılanıyor" in a child's story.
+    "child_belly_pain": (("karn", "agri"), ("karn", "sanci"), ("karin", "agri"), ("karin", "sanci")),
     "fever_present": (("ates",),),
     "child_fever": (("ates",),),
     # Sim review r21 C15: the general fever item of the packs without ``fever_present`` (göğüs

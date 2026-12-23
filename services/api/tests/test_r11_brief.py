@@ -180,7 +180,9 @@ async def test_m1_a_picked_head_site_makes_the_headache_question_a_check(make_ap
             body = {"item_id": q["item_id"], "value": safe_value(q), "mode": "typed", "client_ts": f"b{n}"}
             state = await post_answer(client, sid, body)
         assert state["screen"] == "question", "the told headache opens its set and is checked"
-        assert state["question"]["confirm_tr"] == "Anlattığınıza göre: Baş ağrısı: Evet. Doğru mu?"
+        # Pack revision 33 (decision 152, signed in decision 160): the item's own confirmation of the told
+        # "yes".
+        assert state["question"]["confirm_tr"] == "Başınızın ağrıdığını söylediniz. Doğru anladım mı?"
 
 
 async def test_m1_other_site_states_no_complaint(make_app, staff_headers, inference):

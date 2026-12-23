@@ -23,6 +23,7 @@ from typing import Any
 import pytest
 import yaml
 from conftest import REPO_PACKS
+from test_signoff_r33 import CURRENT_VERSIONS as R33_VERSIONS
 
 from onvizit_protocols import PackRegistry
 from onvizit_protocols.i18n import source_sha256
@@ -60,9 +61,17 @@ def _by_id(rows: list[dict[str, Any]] | None, key: str = "id") -> dict[str, dict
     return {r[key]: r for r in rows or ()}
 
 
+#: Pack revision 31 (decision 134, the open sim findings; test_signoff_r31) bumped these again.
+LATER = {"dahiliye": "0.1.12", "common": "0.1.16"}
+
+
 @pytest.mark.parametrize("name", sorted(EDITED))
 def test_each_edited_pack_carries_its_revision_30_version(name: str) -> None:
-    assert _raw(name)["version"] == EDITED[name][1]
+    # Pack revision 31 (decision 134, test_signoff_r31) bumped common and dahiliye, pack revision 32 (decision
+    # 140,
+    # test_signoff_r32) common again, pack revision 33 (decision 160, test_signoff_r33) all three; the current
+    # versions (the draft revision 38's where it edited a pack) are test_signoff_r33's.
+    assert _raw(name)["version"] == R33_VERSIONS.get(name, LATER.get(name, EDITED[name][1]))
     assert "Pack revision 30" in (REPO_PACKS / f"{name}.yaml").read_text(encoding="utf-8")
     assert "decision 131" in (REPO_PACKS / f"{name}.yaml").read_text(encoding="utf-8")
 
@@ -104,6 +113,9 @@ def test_a2_coughing_blood_and_its_rule_moved_to_common_unchanged() -> None:
     raw = _raw("common")
     assert _by_id(raw["modules"])["cough_red_flags"] == {"id": "cough_red_flags", "title_tr": "Öksürük"}
     item = _by_id(raw["items"])["coughing_blood"]
+    # Pack revision 33 (decision 152, signed in decision 160): the told confirmation beside the signed fields
+    # (test_signoff_r33).
+    item = {k: v for k, v in item.items() if k not in ("text_told_tr", "text_told_proxy_tr")}
     assert item == {"id": "coughing_blood", "module": "cough_red_flags", **SIGNED_BLOOD}
     # No common trigger opens the module, and no common trigger asks the item.
     for trigger in raw["triggers"]:
@@ -196,12 +208,18 @@ def test_a4_no_new_translated_text(lang: str) -> None:
     assert common["red_scripts"]["s_red_cough"] == gogus["red_scripts"]["s_red_chest"]
     assert common["red_scripts"]["s_red_cough"] == common["red_scripts"]["s_red_allergy"]
     # The coughing-blood text is unchanged from the last signed gogus translation (git history pin).
-    assert set(common["items"]["coughing_blood"]) == {"label", "text"}
+    assert set(common["items"]["coughing_blood"]) - {"told", "told_proxy"} == {
+        "label",
+        "text",
+    }  # + rev 33 (decision 160)
 
 
 def test_a5_the_optional_alert_rows_are_not_built() -> None:
     table = yaml.safe_load((DECISION / "dahiliye.yaml").read_text(encoding="utf-8"))
-    assert table["version"] == "0.1.7"
+    assert table["version"] in (
+        "0.1.7",
+        "0.1.8",
+    )  # 0.1.8: pack revision 33, decision 160 (a confusion row only)
     text = (DECISION / "dahiliye.yaml").read_text(encoding="utf-8")
     for cue in ("kan tukur", "nefes alamiyor", "oksurunce kan"):
         assert cue not in text, cue
@@ -217,13 +235,15 @@ def test_no_new_clip_text(repo: PackRegistry) -> None:
 
 def test_signoff_records_revision_30(repo: PackRegistry) -> None:
     text = SIGNOFF.read_text(encoding="utf-8")
-    assert any(f"**Signed (revision {n}).**" in text for n in (30, 34, 35))  # 34, 35: pre-eclampsia
+    assert any(
+        f"**Signed (revision {n}).**" in text for n in (30, 31, 32, 33, 34, 35, 36, 37, 38, 39)
+    )  # 31: decision 134; 32: decision 140; 33: decision 160; 34, 35: pre-eclampsia
     head = text.split("## Status", 1)[0]
     assert (
         "revision 30 (the dahiliye cough red flags) by the clinician (role only), recorded by Vivax "
         "Teknoloji on the clinical owner's instruction" in head
     )
-    assert any(f"2026-12-22 (revisions 28–30{s})" in head for s in ("", " and 34"))
+    assert any(f"2026-12-22 (revisions 28–{n})" in head for n in ("30", "30 and 34", "31", "31 and 34"))
     status = text.split("## Status", 1)[1].split("## Signed pack hashes", 1)[0]
     para = next(p for p in status.split("\n\n") if p.startswith("Revision 30 "))
     assert "owner decision 131" in para and "No new patient-facing wording" in para

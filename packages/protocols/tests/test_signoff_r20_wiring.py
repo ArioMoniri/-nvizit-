@@ -23,6 +23,7 @@ from test_r9_reader import REG
 from test_r22_reader import RELIEVER, read
 from test_r22_story import told_story
 from test_signoff_r19 import PROXY
+from test_signoff_r33 import NEW_YES_NO as R33_NEW_YES_NO
 
 from onvizit_protocols import SessionEngine
 from onvizit_protocols.decision_model import (
@@ -260,8 +261,9 @@ def test_item_6_the_closing_item_is_the_signed_one_in_every_department() -> None
             continue
         assert red_core_closing(pack) == RED_CORE_CLOSING_ITEM, d.code
         assert [RED_CORE_CLOSING_ITEM] not in red_core_plan(pack, follow_ups=True), d.code  # never a slot
-    # The item is signed in the common pack; the children's pack has its own items and no closing question.
-    assert without == {"pediatri"}
+    # The item is signed in the common pack; the children's pack has had its own since pack revision 31
+    # (decision 134, R3.2: the signed relative's line; test_signoff_r31).
+    assert without == set()
 
 
 def test_item_6_asked_once_as_the_last_core_question_inside_the_six() -> None:
@@ -599,9 +601,21 @@ def test_item_10_the_labels_kept_in_the_old_read_back_are_yes_no_items_of_the_pa
     # Pack revision 23 (sign-off items H3, H6): the two new yes/no items, listed by the revision-23 record.
     later = {("low_urine", "Çok az idrar yapma"), ("children_any", "Çocuk sahibi")}
     later |= {("children_health", "Çocuklarda süregen sağlık sorunu")}
+    # Pack revision 31 (decision 134): the child belly questions and the second half of the dehydration
+    # question, listed by docs/review/signoff-r31.md (the revision-20 record is kept as written).
+    later |= {
+        ("child_belly_pain", "Karın ağrısı"),
+        ("child_stool_blood", "Kakada kan ya da kapkara kaka"),
+        ("child_belly_distension", "Karında belirgin şişlik"),
+        ("child_pain_migration", "Göbek çevresinden sağ alta geçen ağrı"),
+        ("child_dry_mouth", "Sıvı kaybı belirtileri"),
+    }
     r22 = (root / "docs" / "review" / "clinical-signoff-r22-2026-12-19.md").read_text(encoding="utf-8")
     assert "| `low_urine` | red flag | Yani çok az idrar yapma yok, doğru mu? |" in r22
     labelled -= later
+    # Pack revision 33 (decision 160; test_signoff_r33): its new yes/no items are recorded in
+    # docs/review/signoff-r33.md, not in that record.
+    labelled = {(i, label) for i, label in labelled if i not in R33_NEW_YES_NO}
     assert len(rows) == len(labelled) == 198
     assert {re.match(r"^\| `([a-z0-9_]+)`", ln).group(1) for ln in rows} == {i for i, _ in labelled}  # type: ignore[union-attr]
     kept = {re.match(r"^\| `([a-z0-9_]+)`", ln).group(1) for ln in rows if "old form kept by the build" in ln}  # type: ignore[union-attr]

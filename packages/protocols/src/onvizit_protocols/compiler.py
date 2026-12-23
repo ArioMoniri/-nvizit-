@@ -257,6 +257,12 @@ def _check_item(
             raise PackCompileError(f"{where}: red-flag items must be tier T0 or T1")
         if item.allow_skip:
             raise PackCompileError(f"{where}: red-flag items may not allow skip")
+    # Pack revision 33 (owner decision 152): a confirmation confirms a told "yes", so only a yes/no item has
+    # one, and a relative's confirmation only beside the patient's.
+    if (item.text_told_tr or item.text_told_proxy_tr) and item.kind != "yes_no":
+        raise PackCompileError(f"{where}: a told confirmation (text_told_tr) is only for yes/no items")
+    if item.text_told_proxy_tr and not item.text_told_tr:
+        raise PackCompileError(f"{where}: text_told_proxy_tr needs text_told_tr")
 
 
 def _check_derived(
@@ -533,6 +539,11 @@ def compile_pack(spec: PackSpec, commons: Mapping[str, PackSpec]) -> CompiledPac
             clips[f"item:{item.id}:simple"] = _clip(item.text_simple_tr)
         for n, v in enumerate(item.text_variants or ()):
             clips[f"item:{item.id}:variant:{n}"] = _clip(v.text_tr)
+        if item.text_told_tr:
+            # Pack revision 33 (owner decision 152): the confirmation of a told "yes".
+            clips[f"item:{item.id}:told"] = _clip(item.text_told_tr)
+        if item.text_told_proxy_tr:
+            clips[f"item:{item.id}:told_proxy"] = _clip(item.text_told_proxy_tr)
         if item.text_proxy_tr:
             # Pack revision 19 (sign-off item 7): the relative's wording; pack revision 20 (sign-off item
             # 7): asked in a relative's session (``SessionEngine._text_key``).

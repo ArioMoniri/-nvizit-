@@ -206,7 +206,7 @@ async def test_doctor_completed_items_are_never_asked_and_named_for_staff(
     inference,
 ):
     """Pack revision 11, "shorten the core": the examination-page items are not asked; the staff handoff
-    lists them as "Doktor tamamlar"; kardiyoloji still asks smoking."""
+    lists them as "Doktor tamamlar"; since pack revision 32 fall risk, smoking and alcohol are asked."""
     app = gate_app()
     async with client_for(app) as client:
         sid = await at_narrative(client, staff_headers)
@@ -219,10 +219,12 @@ async def test_doctor_completed_items_are_never_asked_and_named_for_staff(
     presented = {p["item_id"] for _, p in await events(app, sid, "question_presented")}
     # Pack revision 23 (sign-off item H7): the family history is asked now (test_signoff_r23).
     assert "family_history" in presented and "family_history" not in rows
-    for item in ("fall_risk", "height_cm", "weight_kg", "blood_group"):
+    for item in ("height_cm", "weight_kg", "blood_group"):
         assert item not in presented
         assert rows[item]["value_tr"] == "Doktor tamamlar" and rows[item]["status"] == "doctor_completes"
-    assert "smoking" in presented and "smoking" not in rows
+    # Pack revision 32 (decisions 140, 141): fall risk, smoking and alcohol are asked of every adult, last.
+    for item in ("fall_risk", "smoking", "alcohol_use"):
+        assert item in presented and item not in rows, item
     # The signed complaint budget. Pack revision 12: an item put to the patient as a check of the story's
     # fact is not a new question against it.
     told = {f["item_id"] for _, p in await events(app, sid, "facts_extracted") for f in p.get("facts", [])}

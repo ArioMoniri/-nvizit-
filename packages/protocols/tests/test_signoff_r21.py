@@ -168,7 +168,10 @@ def _lines(dept: str, answers: dict[str, Any]) -> list[str]:
 def test_signoff_records_revision_21_by_role_only(repo: PackRegistry) -> None:
     text = SIGNOFF.read_text(encoding="utf-8")
     # 22: the later list
-    assert any(f"**Signed (revision {n}).**" in text for n in (21, 22, 23, 24, 25, 28, 29, 30, 34, 35))
+    assert any(
+        f"**Signed (revision {n}).**" in text
+        for n in (21, 22, 23, 24, 25, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39)
+    )
     row = next(line for line in text.splitlines() if line.startswith("| 21 |"))
     assert row.endswith(
         "| `Vivax Teknoloji`, 2026-12-19, on the clinical owner's instruction (clinician and Vivax Teknoloji,"
@@ -210,6 +213,9 @@ def test_records_say_staff_alert_only_for_the_cloud_flow() -> None:
 def test_changed_decision_tables_are_signed_in_revision_21(name: str, version: str) -> None:
     raw = (DECISION / f"{name}.yaml").read_text(encoding="utf-8")
     data = yaml.safe_load(raw)
+    if data["signoff"]["revision"] == 33:  # signed again (owner decision 160; test_signoff_r33)
+        assert data["signoff"]["at"] == "2026-12-23" and data["version"] > version, name
+        return
     if data["signoff"]["revision"] == 22:  # signed again (test_signoff_r22)
         assert data["signoff"]["at"] == "2026-12-19" and data["version"] > version, name
         return
@@ -231,8 +237,10 @@ def test_only_the_two_tables_of_the_approved_items_changed() -> None:
         if data["signoff"]["revision"] in (
             22,
             25,
+            33,
+            38,
             39,
-        ):  # pack revisions 22, 25, 39 (test_signoff_r22, test_signoff_r25, test_signoff_r39)
+        ):  # pack revisions 22, 25, 33, 38, 39 (test_signoff_r22, _r25, _r33, _r38, _r39)
             continue
         if want is None:
             assert data["signoff"]["revision"] < 21, path.stem
@@ -241,9 +249,11 @@ def test_only_the_two_tables_of_the_approved_items_changed() -> None:
 
 
 def test_uroloji_carries_its_revision_21_version_and_translations(repo: PackRegistry) -> None:
-    # Pack revisions 22 (item SC3), 25 (decision 117) and 29 (decision 130) changed uroloji again
-    # (test_signoff_r22, _r25, _r29).
-    assert _raw("uroloji")["version"] in ("0.1.10", "0.1.11", "0.1.12")
+    # Pack revisions 22 (item SC3), 25 (decision 117), 29 (decision 130), 31 (decision 134) and 33 (decision
+    # 160)
+    # changed uroloji again (test_signoff_r22, _r25, _r29, _r31, _r33); 0.1.14 is the draft revision 38
+    # (test_signoff_r38).
+    assert _raw("uroloji")["version"] in ("0.1.10", "0.1.11", "0.1.12", "0.1.13", "0.1.14")
     assert "Pack revision 21" in (REPO_PACKS / "uroloji.yaml").read_text(encoding="utf-8")
     section = _section()
     for lang in ("en", "ar", "ru"):
@@ -261,8 +271,11 @@ def test_no_other_pack_changed(repo: PackRegistry) -> None:
     """The common pack and every other department pack keep their revision-20 version and hash. Pack
     revision 22 changed common and ortopedi (test_signoff_r22), pack revision 23 common again
     (test_signoff_r23), pack revision 29 both (the S2 staff line, test_signoff_r29), pack revision 30 common
-    (coughing_blood moved, test_signoff_r30); the last hashes in the table are its."""
-    assert _raw("common")["version"] == "0.1.15" and _raw("ortopedi")["version"] == "0.1.12"
+    (coughing_blood moved, test_signoff_r30), pack revision 31 common (decision 134, test_signoff_r31);
+    the last hashes in the table are revision 38's (test_signoff_r38)."""
+    # Pack revision 33 (decision 160) changed both again (test_signoff_r33), revision 38 (decision 201)
+    # common.
+    assert _raw("common")["version"] == "0.1.18" and _raw("ortopedi")["version"] == "0.1.13"
     text = SIGNOFF.read_text(encoding="utf-8")
     r20 = text[text.index("## Packs, lexicons, decision tables, staff text and UI phrases — revision 20") :]
     before = text[: text.index("## Pending re-signoff")]
@@ -271,7 +284,8 @@ def test_no_other_pack_changed(repo: PackRegistry) -> None:
         last[name] = sha
     assert r20  # the revision-20 section is still there, as written
     for d in repo.departments():
-        assert last[d.code] == repo.pack_hash(d.code), d.code
+        digest = repo.pack_hash(d.code)
+        assert last[d.code] == digest, d.code
 
 
 # --------------------------------------------------------------------------- N1: fluid-leak cues
@@ -383,7 +397,9 @@ def test_n2_the_second_reliever_row_is_the_proposed_109_cues() -> None:
     # A RED-rule input, not a red flag: the rows close the story and ask first; no staff alert (cloud flow).
     pack = REG.pack("gogus_hastaliklari")
     assert not pack.items[RELIEVER].red_flag and RELIEVER in red_rule_inputs(pack)
-    assert len(CHEST.alerts) == 6  # pack revision 22 (SC4): the speech-limiting breathlessness row
+    assert (
+        len(CHEST.alerts) == 7
+    )  # pack revision 22 (SC4) row, and revision 33 (decision 160): sudden breathlessness
 
 
 @pytest.mark.parametrize(

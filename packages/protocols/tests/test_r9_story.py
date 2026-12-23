@@ -25,6 +25,7 @@ from conftest import REPO_PACKS
 from eventlog import Log
 
 from onvizit_protocols import EngineState, PackRegistry, SessionEngine
+from onvizit_protocols.decision_model import load_tables
 from onvizit_protocols.medicines import DIABETES_CLASSES, load_lexicons, medicine_classes
 from onvizit_protocols.narrative_fill import (
     ADULT_WEIGHT_MIN_KG,
@@ -42,6 +43,12 @@ from onvizit_protocols.summary import build_patient_summary, told_related_from_p
 from onvizit_protocols.told_derivations import told_derivations
 
 _REPO = PackRegistry.load(REPO_PACKS)
+#: The ortopedi decision table's signed ``implies`` pairs, as the booth passes them (sim review r28 R1):
+#: since pack revision 33 (decision 160) `pain_location` is read by `r_fall_hip_cannot_bear`, so only these
+#: may fill it.
+_ORTO_SIGNED = frozenset(
+    (i.source, i.item) for i in load_tables(REPO_PACKS.parent / "decision", _REPO)["ortopedi"].implies
+)
 LEX = load_lexicons()
 
 
@@ -353,7 +360,7 @@ def test_m1_told_vomiting_is_kusma_among_digestive_complaints(engine: SessionEng
 
 def test_m1_pain_sites_with_a_leg_still_imply_the_back(engine: SessionEngine) -> None:
     state = _state(engine, "ortopedi", [_fact("s", "pain_sites", ["bel", "sag_bacak"])])
-    found = {i: v for i, v, _ in told_derivations(_REPO.pack("ortopedi"), state)}
+    found = {i: v for i, v, _ in told_derivations(_REPO.pack("ortopedi"), state, signed=_ORTO_SIGNED)}
     assert found["pain_location"] == "back"
 
 

@@ -2,10 +2,15 @@
 # 2026-12-13 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 # Re-pinned to pack revision 29 (owner decision 130, 2026-12-22): the Turkish pack gained a staff-only line
 # (staff_note_tr, never translated) only; no translated text changed.
+# Re-pinned to pack revision 33 (decisions 151 and 152, 2026-12-22): the `told`/`told_proxy` lines (decision 152)
+# and any new item of this revision, signed by the owner in the clinician role on 2026-12-23 (decision 160) on the
+# AI-draft basis of decision 144 (AI translation, to be reviewed by a native speaker); no other translated text changed.
+# Revision 33 also adds the red-flag audit's must-add items here (owner decision 155), signed in decision 160 on the
+# same AI-draft basis.
 translation_version: 1
 pack_id: psikiyatri
 language: ar
-source_sha256: 103415b435a3254a9ca397818e55d8d524088b8e50b87d38d5c1d063a1a467f0
+source_sha256: 51f54ec20fb054c8565fb19f01ef5e4d0802440d740b2e632fcf9dc43bbb8b22
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-13"}
 department_name: الطب النفسي
@@ -17,6 +22,14 @@ items:
   harm_to_others:
     label: أفكار إيذاء شخص آخر
     text: هل راودتكم مؤخرًا أفكار عن إيذاء شخص آخر؟
+    told: "ذكرتم أنكم فكرتم مؤخرًا في إيذاء شخص آخر. هل هذا صحيح؟"
+    told_proxy: "ذكرتم أن المريض فكر مؤخرًا في إيذاء شخص آخر. هل هذا صحيح؟"
     help: لن يرى إجابتكم إلا الفريق الصحي الذي سيعتني بكم.
+  self_harm_act:
+    label: "إيذاء النفس أو تناول جرعة كبيرة من الدواء"
+    text: "هل آذيتم أنفسكم في الأيام الأخيرة، أو تناولتم كمية كبيرة من الدواء؟"
+    proxy: "هل آذى المريض نفسه في الأيام الأخيرة، أو تناول كمية كبيرة من الدواء؟"
+    told: "ذكرتم أنكم آذيتم أنفسكم في الأيام الأخيرة، أو تناولتم كمية كبيرة من الدواء. هل هذا صحيح؟"
+    told_proxy: "ذكرتم أن المريض آذى نفسه في الأيام الأخيرة، أو تناول كمية كبيرة من الدواء. هل هذا صحيح؟"
 red_scripts:
   s_red_harm_others: شكرًا لكم على إخبارنا بذلك. تم إبلاغ أحد الموظفين. سيأتي إليكم على الفور شخص يستطيع مساعدتكم.

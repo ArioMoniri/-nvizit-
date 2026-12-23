@@ -94,7 +94,33 @@ def test_signoff_records_revision_13(repo: PackRegistry) -> None:
     # revision 14: lexicons; revision 15: the 2026-12-14 approved list
     assert any(
         f"**Signed (revision {n}).**" in text
-        for n in (13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 28, 29, 30, 34, 35)
+        for n in (
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            20,
+            21,
+            22,
+            23,
+            24,
+            25,
+            28,
+            29,
+            30,
+            31,
+            32,
+            33,
+            34,
+            35,
+            36,
+            37,
+            38,
+            39,
+        )
     )
     section = _section()
     for words in (
@@ -248,7 +274,11 @@ def test_dermatology_table_has_likelihoods_for_the_skin_items(repo: PackRegistry
     for item in SKIN:
         assert item in table.items, item
     raw = yaml.safe_load((REPO / "content" / "decision" / "dermatoloji.yaml").read_text(encoding="utf-8"))
-    assert raw["version"] >= "0.1.2" and raw["signoff"]["revision"] in (13, 15)  # 15: weal split (r15-20)
+    assert raw["version"] >= "0.1.2" and raw["signoff"]["revision"] in (
+        13,
+        15,
+        33,
+    )  # 15: weal split (r15-20); 33: decision 160
     lk = raw["likelihoods"]
     assert lk["skin_wet_work"]["p_yes"]["eczema_dermatitis"] > lk["skin_wet_work"]["p_yes"]["default"]
     atopy = lk["atopy_history"]["p_yes"]
@@ -349,7 +379,8 @@ def test_joint_swelling_item(repo: PackRegistry) -> None:
         17,
         18,
         19,
-    )  # pack revisions 17 (item 16), 18 (item 6) and 19 (item 11)
+        33,
+    )  # pack revisions 17 (item 16), 18 (item 6), 19 (item 11) and 33 (decision 160)
     p = raw["likelihoods"]["joint_swelling"]["p_yes"]
     assert p["osteoarthritis"] > p["default"] and p["inflammatory_arthritis"] > p["osteoarthritis"]
     assert {

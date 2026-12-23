@@ -26,9 +26,10 @@ Nothing here logs, and a :class:`Problem` carries a code and a path, never a val
 from __future__ import annotations
 
 import calendar
+import dataclasses
 import math
 import re
-from collections.abc import Callable, Collection, Iterator, Mapping
+from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
 from pathlib import Path
@@ -102,7 +103,13 @@ class Source(_Model):
     patient's reply on one line; ``flags`` ticks the option of every yes/no item of ``options`` that
     was answered "yes"; ``date`` writes a date the patient gave, never one after the visit. ``section``
     serves a form with a structured history field (Özgeçmiş, Soygeçmiş, medicines, allergies, habits):
-    the story's line under ``heading`` moves into that field whole, so it is written once."""
+    the story's line under ``heading`` moves into that field whole, so it is written once.
+
+    From the general map ``muayene-2`` on (draft, docs/review/signoff-r31-forms.md): ``facts`` fills a text
+    field with the story's sentences of ``items`` (the allergies, the medicines, the operations, smoking,
+    alcohol), and the story keeps them; a ``multi`` rule may name ``other_value``, the option ticked
+    whenever ``other_field`` gets words, and ``regions``, the option of each body-map region the patient
+    tapped (RB-59)."""
 
     rule: Literal[
         "complaint",
@@ -116,13 +123,20 @@ class Source(_Model):
         "flags",
         "date",
         "section",
+        "facts",
     ]
     item: str = ""
+    #: The items of a ``facts`` field: their sentences of the story fill it.
+    items: list[str] = []
     slot: Literal["", "count", "unit", "date"] = ""
     values: dict[str, str] = {}
     not_written: list[str] = []
     options: dict[str, Translation] = {}
     other_field: str = ""
+    #: The option ticked whenever ``other_field`` holds words (a description of the "other" answer).
+    other_value: str = ""
+    #: Body-map region code (RB-59) to the option, and the words kept, of a tapped region.
+    regions: dict[str, Translation] = {}
     max: int = 0
     free_text: bool = False
     #: The story sub-heading a note of this field is filed under; empty: the item's own, else symptoms.
@@ -201,6 +215,28 @@ class Obstetric(_Model):
     never: dict[str, list[str]] = {}
 
 
+class HistoryTopic(_Model):
+    """One history topic the row carries as a value of its own (``_onvizit.history``): the story's
+    sentences of its items."""
+
+    id: Literal["allergies", "medicines", "surgeries", "smoking", "alcohol"]
+    items: list[str]
+
+
+class History(_Model):
+    topics: list[HistoryTopic]
+
+
+class Followups(_Model):
+    """How the answer to a model-phrased follow-up question (an "ek soru") is filed in the story text:
+    ``<label>: <question> <answer>.`` under the heading of the fact it followed from, else ``heading``."""
+
+    label: str
+    heading: Literal["complaint", "symptoms", "past", "medicines", "allergies", "family", "social"] = (
+        "symptoms"
+    )
+
+
 class FieldMap(_Model):
     version: str
     status: Literal["draft", "signed"]
@@ -213,6 +249,9 @@ class FieldMap(_Model):
     diagnosis: Diagnosis
     declared: Declared
     obstetric: Obstetric | None = None
+    #: From ``muayene-2`` on: the history topics written as values of their own, and the follow-ups.
+    history: History | None = None
+    followups: Followups | None = None
 
     def fields(self) -> Iterator[Field]:
         for part in self.parts:
@@ -313,8 +352,9 @@ _RULE_FITS: dict[str, _RuleCheck] = {
     "multi": lambda f, s, allowed, by_id: (
         f.kind == "multi"
         and bool(s.item)
-        and {t.value for t in s.options.values()} <= allowed
+        and {t.value for t in [*s.options.values(), *s.regions.values()]} <= allowed
         and _other_ok(s.other_field, by_id)
+        and (not s.other_value or (s.other_value in allowed and bool(s.other_field)))
     ),
     "days_ago": lambda f, s, allowed, by_id: f.kind == "date" and bool(s.item) and s.max > 0,
     "text": lambda f, s, allowed, by_id: f.kind == "text" and bool(s.item) and s.free_text != bool(s.values),
@@ -327,6 +367,7 @@ _RULE_FITS: dict[str, _RuleCheck] = {
     ),
     "date": lambda f, s, allowed, by_id: f.kind == "date" and bool(s.item),
     "section": lambda f, s, allowed, by_id: f.kind == "text" and not s.item and s.heading in SECTION_HEADINGS,
+    "facts": lambda f, s, allowed, by_id: f.kind == "text" and not s.item and bool(s.items),
 }
 
 
@@ -413,6 +454,14 @@ def _map_problems(field_map: FieldMap) -> list[str]:
     codes = field_map.departments
     if not all(_CODE.fullmatch(code) for code in codes) or len(set(codes)) != len(codes):
         out.append("departments must be department codes, each once")
+    if field_map.history is not None:
+        topics = [topic.id for topic in field_map.history.topics]
+        if (
+            not topics
+            or len(set(topics)) != len(topics)
+            or not all(t.items for t in field_map.history.topics)
+        ):
+            out.append("history: each topic once, each with its items")
     return out
 
 
@@ -573,6 +622,10 @@ class _Context:
     onset: _Onset
     pending: dict[str, tuple[str, str]]
     other_texts: Mapping[str, str]
+    #: The story's sentences: (the facts each states, its text), in the story's order.
+    sentences: Sequence[tuple[Collection[str], str]] = ()
+    #: Item to the body-map regions the patient tapped for it (RB-59).
+    regions: Mapping[str, Sequence[str]] = dataclasses.field(default_factory=dict)
 
 
 def _note(field: Field, source: Source, text: str) -> _Note:
@@ -599,8 +652,12 @@ def _fill_multi(field: Field, source: Source, ctx: _Context) -> _Cell:
     values: set[str] = set()
     texts: list[str] = []
     unmapped: list[tuple[str, str]] = []
-    for code in _codes(ctx.answers.get(source.item)):
-        translation = source.options.get(code)
+    said = [(code, source.options) for code in _codes(ctx.answers.get(source.item))]
+    # A tapped region of the body map (RB-59) is one more answer, through the map's own region table.
+    if source.regions:
+        said += [(code, source.regions) for code in _codes(ctx.regions.get(source.item))]
+    for code, table in said:
+        translation = table.get(code)
         if translation is None:
             if code not in source.not_written:
                 unmapped.append((source.item, code))
@@ -611,6 +668,8 @@ def _fill_multi(field: Field, source: Source, ctx: _Context) -> _Cell:
     # The patient's own words for an "other" answer go beside the option, where the form has a field.
     spoken = _one_line(ctx.other_texts.get(source.item)) if source.other_field and values else ""
     joined = ", ".join([*texts, *([spoken] if spoken else [])])
+    if joined and source.other_value:
+        values.add(source.other_value)  # a description is never written without its "other" option
     notes = (_note(field, source, joined),) if joined and not source.other_field else ()
     return _Cell(
         _in_form_order(values, field),
@@ -619,6 +678,26 @@ def _fill_multi(field: Field, source: Source, ctx: _Context) -> _Cell:
         unmapped=tuple(unmapped),
         other=(source.other_field, joined),
     )
+
+
+def _topic_text(
+    items: Collection[str], sentences: Sequence[tuple[Collection[str], str]], limit: int | None
+) -> str:
+    """The story's sentences that state one of ``items``, on one line, as many whole sentences as
+    ``limit`` allows: the story keeps every one of them, so nothing is lost when one does not fit."""
+    out = ""
+    for ids, text in sentences:
+        sentence = _one_line(text)
+        joined = f"{out} {sentence}".strip()
+        if set(ids) & set(items) and sentence and (limit is None or len(joined) <= limit):
+            out = joined
+    return out
+
+
+def _fill_facts(field: Field, source: Source, ctx: _Context) -> _Cell:
+    text = _topic_text(source.items, ctx.sentences, field.max_length)
+    item = next((i for ids, _ in ctx.sentences for i in ids if i in source.items), "")
+    return _Cell(text, item if text else "")
 
 
 def _fill(field: Field, ctx: _Context) -> _Cell:
@@ -631,6 +710,8 @@ def _fill(field: Field, ctx: _Context) -> _Cell:
         return _Cell(ctx.complaint.strip()[: field.max_length], source.item, ctx.placed_status)
     if source.rule in ("story", "section"):
         return _Cell("")  # placed from the finished story text (:func:`_place_sections`)
+    if source.rule == "facts":
+        return _fill_facts(field, source, ctx)
     if source.rule == "onset":
         value = {"count": ctx.onset.count, "unit": ctx.onset.unit, "date": ctx.onset.start}[source.slot]
         item = ctx.onset.unit_item if source.slot == "unit" else ctx.onset.item
@@ -731,6 +812,22 @@ def obstetric_visit(answers: Mapping[str, Any], department: str, field_map: Fiel
     return not holds(rule.never) and (department in rule.departments or holds(rule.when))
 
 
+def _followup_sentences(
+    followups: Sequence[tuple[str, str, str]], rule: Followups | None
+) -> list[tuple[str, str]]:
+    """(sentence, sub-heading) of each answered follow-up: ``<label>: <question> <answer>.`` under the
+    heading of the fact it followed from, else the rule's own. None without the rule."""
+    out: list[tuple[str, str]] = []
+    if rule is None:
+        return out
+    for step, question, answer in followups:
+        said = _one_line(answer).rstrip(" .")
+        if said:
+            heading = NOTE_HEADINGS.get(step) or NOTE_HEADINGS[rule.heading]
+            out.append((f"{rule.label}: {_one_line(question)} {said}.", heading))
+    return out
+
+
 def build_form(
     answers: Mapping[str, Any],
     *,
@@ -744,6 +841,9 @@ def build_form(
     icd_version: str = "11",
     stated: Collection[str] = (),
     other_texts: Mapping[str, str] | None = None,
+    sentences: Sequence[tuple[Collection[str], str]] = (),
+    followups: Sequence[tuple[str, str, str]] = (),
+    regions: Mapping[str, Sequence[str]] | None = None,
 ) -> FormBuild:
     """Form JSON from confirmed answers.
 
@@ -753,12 +853,19 @@ def build_form(
     `statuses` says how an item was confirmed (default ``answered``). `stated` names the items the
     story text already states: nothing is added to the story for them. `other_texts` holds the
     patient's own words for an item's "other" answer.
+
+    Read only by a map that has the rule (``muayene-2`` on): `sentences` are the story's sentences as
+    (the facts each states, its text), for a ``facts`` field and ``_onvizit.history``; `followups` are
+    the answered follow-up questions as (the story step of the fact each followed from, the question,
+    the answer); `regions` maps an item to the body-map regions the patient tapped for it.
     """
     if field_map.diagnosis.kind == "popup" and icd_version not in field_map.diagnosis.versions:
         raise ValueError("icd_version is not one the form knows")
     how = statuses or {}
     onset = _resolve_onset(answers, field_map, visit_date)
-    ctx = _Context(answers, visit_date, complaint, placed_status, onset, {}, other_texts or {})
+    ctx = _Context(
+        answers, visit_date, complaint, placed_status, onset, {}, other_texts or {}, sentences, regions or {}
+    )
     flat: dict[str, Any] = {}
     sources: dict[str, dict[str, str]] = {}
     notes = [_Note("complaint", field_map.onset.note_label, onset.note, onset.item)] if onset.note else []
@@ -805,6 +912,12 @@ def build_form(
         if not _carried(text, sentence):
             text = _file(text, field_map.declared.heading, sentence)
             added.append(sentence)
+    # The answer to a follow-up question ("ek soru") is a sentence under the heading of the fact it
+    # followed from; only a map with the rule files it.
+    for sentence, heading in _followup_sentences(followups, field_map.followups):
+        if not _carried(text, sentence):
+            text = _file(text, heading, sentence)
+            added.append(sentence)
     story_part, story_field = next(
         (p.id, f.id) for p in field_map.parts for f in p.fields if _rule(f)[0] == "story"
     )
@@ -820,6 +933,12 @@ def build_form(
             diagnosis.code_field: "",
         }
     content[EXTRAS_KEY] = {"unfilled_required": _unfilled(flat, field_map), "sources": sources}
+    if field_map.history is not None:
+        # The general form has no field of its own for these: each is a value of its own beside the
+        # story, which keeps its sentences.
+        content[EXTRAS_KEY]["history"] = {
+            topic.id: _topic_text(topic.items, sentences, None) for topic in field_map.history.topics
+        }
     return FormBuild(content, tuple(added), tuple(sorted(unmapped)))
 
 
@@ -899,6 +1018,30 @@ def _onset_problems(field_map: FieldMap, flat: Mapping[str, Any], visit: date | 
     return []
 
 
+def _other_problems(field_map: FieldMap, flat: Mapping[str, Any]) -> list[Problem]:
+    """A description of an "other" answer is never written without the option the map ticks for it."""
+    return [
+        Problem("other_without_option", f"{part.id}.{f.id}")
+        for part in field_map.parts
+        for f in part.fields
+        if f.source is not None
+        and f.source.other_value
+        and flat.get(f.source.other_field)
+        and f.source.other_value not in (flat.get(f.id) or [])
+    ]
+
+
+def _history_ok(found: Any, field_map: FieldMap) -> bool:
+    if field_map.history is None:
+        return found is None
+    wanted = {topic.id for topic in field_map.history.topics}
+    return (
+        isinstance(found, Mapping)
+        and set(found) == wanted
+        and all(isinstance(text, str) and "\n" not in text for text in found.values())
+    )
+
+
 def _code_ok(entry: Any, keys: tuple[str, ...]) -> bool:
     return (
         isinstance(entry, Mapping)
@@ -968,6 +1111,8 @@ def _extras_problems(extras: Any, flat: Mapping[str, Any], field_map: FieldMap) 
     if not isinstance(extras, Mapping):
         return [Problem("missing_part", EXTRAS_KEY)]
     out: list[Problem] = []
+    if not _history_ok(extras.get("history"), field_map):
+        out.append(Problem("bad_history", f"{EXTRAS_KEY}.history"))
     owed = extras.get("unfilled_required")
     if not isinstance(owed, list) or sorted(str(entry) for entry in owed) != sorted(
         _unfilled(flat, field_map)
@@ -1025,6 +1170,7 @@ def validate(
                 for code in _value_problems(field, block[field.id], flat, visit_date, limit)
             ]
     out += _onset_problems(field_map, flat, visit_date)
+    out += _other_problems(field_map, flat)
     out += _diagnosis_problems(content.get(field_map.diagnosis.part), field_map.diagnosis)
     out += _extras_problems(content.get(EXTRAS_KEY), flat, field_map)
     return out

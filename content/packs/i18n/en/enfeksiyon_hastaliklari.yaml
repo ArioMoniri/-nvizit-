@@ -2,10 +2,16 @@
 # 2026-12-13 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 # Re-pinned to pack revision 29 (owner decision 130, 2026-12-22): the Turkish pack gained a staff-only line
 # (staff_note_tr, never translated) only; no translated text changed.
+# Re-pinned to pack revision 31 (owner decision 134, 2026-12-22): the relative's line of `fever_present` (AI draft,
+# native review pending).
+# Re-pinned to pack revision 33 (2026-12-22): the new lines of this revision are signed by the owner in the clinician
+# role on 2026-12-23 (decision 160) on the AI-draft basis of decision 144 (AI translation, to be reviewed by a native
+# speaker); no other translated text changed.
+# Re-pinned to pack revision 38 (signed by the owner in the clinician role on 2026-12-23, decision 201): revisions 31 and 33 reconciled; no line is new.
 translation_version: 1
 pack_id: enfeksiyon_hastaliklari
 language: en
-source_sha256: 0c7283f02a2e9f5de7f9b94b24c44f6d48e20d6a35478498ffd1c9b31abdda92
+source_sha256: 1135ef4ca99bb3d68f52bde80be7b548fff32eeab73e8056a56c7be5dcf4f5f1
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-13"}
 department_name: Infectious Diseases
@@ -19,11 +25,17 @@ items:
   fever_present:
     label: Fever
     text: Do you have a fever, or have you had one in the last few days?
+    proxy: "Does the patient have a fever, or have they had one in the last few days?"
   fever_stiff_neck:
     label: Fever with a stiff neck
     text: Along with the fever, is your neck stiff, so that bending your head forward is hard?
   fever_non_fading_rash:
     label: Fever with a purple rash that does not fade
     text: Along with the fever, is there a purplish rash that does not fade when you press on it?
+  uro_confused:
+    label: "Confusion or great sleepiness with the fever"
+    text: "Along with the fever, have you been confused or very sleepy?"
+    proxy: "Along with the fever, has the patient been confused or very sleepy?"
+    told: "You said that with your fever you have been confused or very drowsy. Is that right?"
 red_scripts:
   s_red_enfeksiyon_hastaliklari: A staff member has been informed. Someone will come to you straight away. Please sit and rest in the meantime.
