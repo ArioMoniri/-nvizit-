@@ -31,7 +31,7 @@ file. Run every command as root on the pod, like install.md.
 
    ```sh
    onvizitctl release list       # the running release: the rollback target
-   onvizitctl media status       # the pack in use; its clip manifest must be the delta's <from>
+   onvizitctl media status       # the pack in use; its clip manifest must be df07fc0a0a17
    onvizitctl health             # the baseline; keep the output
    ```
 
@@ -41,7 +41,7 @@ file. Run every command as root on the pod, like install.md.
 
 Apply the delta **before** `install.sh --upgrade`. The ready gate now includes `voice.clips`: in
 production, an upgrade whose release can't serve a clip doesn't become ready, and it switches back. So the
-new release's clip manifest (`<to>`) must already be the media in place when it starts.
+new release's clip manifest (`2b633cbd0d03`) must already be the media in place when it starts.
 
 ```sh
 cd /var/tmp && sha256sum -c onvizit-kit-<kit name>.tar.sha256 && tar --no-same-owner -xf onvizit-kit-<kit name>.tar
