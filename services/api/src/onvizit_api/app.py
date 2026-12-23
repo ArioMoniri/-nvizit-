@@ -22,7 +22,7 @@ from onvizit_obs import (
 )
 from onvizit_obs.endpoints import EndpointTelemetry, TelemetryTransport
 
-from onvizit_api import __version__, errors_i18n, research_story, step_timing, traces
+from onvizit_api import __version__, errors_i18n, research_story, search, step_timing, traces
 from onvizit_api.admin_runtime import outbound_names, record_database_calls
 from onvizit_api.ai_readiness import AiReadiness
 from onvizit_api.appointments import build_lookup
@@ -58,6 +58,7 @@ from onvizit_api.routes_admin_reports import router as admin_reports_router
 from onvizit_api.routes_admin_research import router as admin_research_router
 from onvizit_api.routes_admin_runtime import internal_router as admin_internal_router
 from onvizit_api.routes_admin_runtime import router as admin_runtime_router
+from onvizit_api.routes_admin_search import router as admin_search_router
 from onvizit_api.routes_admin_telemetry import router as admin_telemetry_router
 from onvizit_api.routes_admin_traces import router as admin_traces_router
 from onvizit_api.routes_booth import router as booth_router
@@ -369,6 +370,8 @@ def create_app(
             await services.media.recover()  # a job the last process left unfinished is marked failed
             await services.catalogue.refresh()  # approved wording overlays on top of the signed packs
             background.append(asyncio.create_task(services.catalogue.keep_fresh()))
+        if settings.local_accounts:  # the admin search's index of questions and ICD codes
+            background.append(asyncio.create_task(search.index_of(app.state, services).keep_fresh()))
         try:
             yield
         finally:
@@ -427,6 +430,7 @@ def create_app(
         app.include_router(admin_telemetry_router)  # RB-65: participation and drop-off
         app.include_router(admin_reports_router)
         app.include_router(admin_events_router)  # the panel's "Olay akışı" card, from the audit chain
+        app.include_router(admin_search_router)  # owner request 13: the panel's global search
         app.include_router(admin_acceptance_router)
         app.include_router(admin_evals_router)
         app.include_router(admin_internal_router)

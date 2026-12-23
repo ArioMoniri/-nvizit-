@@ -246,7 +246,7 @@ export function QuestionsScreen() {
                 <Button variant="secondary" disabled={busy || !selected.length} onClick={() => void askQuote({ kind: "video", ...scope, keys: selected.map((i) => `item:${i}:text`) })}>
                   Seçilenlerin videosunu yenile
                 </Button>
-                <Button variant="secondary" disabled={busy} onClick={() => void askQuote({ kind: "video", ...scope, stale_only: true })}>
+                <Button variant="secondary" disabled={busy} onClick={() => void askQuote({ kind: "video", ...scope, stale_only: true })} data-search-anchor="action:complete-media">
                   Kalanları tamamla
                 </Button>
                 {/* Owner decision 110: the department's clips made below the chosen quality, quoted first. */}
@@ -696,7 +696,7 @@ function JobList({ jobs, onRetry }: { jobs: Load<{ jobs: Job[] }>; onRetry: () =
             </thead>
             <tbody>
               {jobs.data.jobs.map((j) => (
-                <tr key={j.id}>
+                <tr key={j.id} data-search-anchor={`media_job:${j.id}`}>
                   <th scope="row">{fmtDateTime(j.created_at)}</th>
                   <td>{j.kind === "voice" ? "Ses" : "Video"}</td>
                   <td>

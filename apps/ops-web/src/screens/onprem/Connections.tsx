@@ -183,7 +183,7 @@ export const PROBE_CODE_TR: Record<string, string> = {
   model_unknown: "anahtar geçerli; dudak eşleme modelinin yolu henüz bilinmiyor (Ayarlar › Sorular ve medya)",
 };
 
-const PROBE_TARGETS = ["model", "stt", "tts", "tts_secondary", "deid", "appointments", "database", "elevenlabs", "higgsfield", "mascot_generator"];
+export const PROBE_TARGETS = ["model", "stt", "tts", "tts_secondary", "deid", "appointments", "database", "elevenlabs", "higgsfield", "mascot_generator"];
 /** The endpoints of "Bağlantılar" a "Test et" can probe (the speech and model service's readiness besides the rest). */
 const ROW_PROBES = new Set([...PROBE_TARGETS, "inference"]);
 /** What the "Test et" of an endpoint sends: nothing a patient said, no T.C. number, nothing paid. */
@@ -274,7 +274,7 @@ export function ProbeCard({ canWrite, onUse }: { canWrite: boolean; onUse?: (val
           const found = r && typeof r !== "string" && r.detail ? r.detail : undefined;
           const keep = found ? detectedSettings(target, found) : null;
           return (
-            <li key={target} className="onp-field ops-actions">
+            <li key={target} className="onp-field ops-actions" data-search-anchor={`probe:${target}`}>
               <span className="onp-field__label">{ENDPOINT_TR[target]}</span>
               {canWrite ? (
                 <Button variant="secondary" disabled={running !== null} onClick={() => void run(target)}>
@@ -515,7 +515,7 @@ export function ConnectionsScreen() {
                     // The speech row also carries the booth's "Ses yok" reports, and their alert.
                     const booth = e.endpoint === "tts" ? load.data.booth_reports : undefined;
                     return (
-                      <tr key={id}>
+                      <tr key={id} data-search-anchor={`connection:${e.endpoint}`}>
                         <th scope="row">{ENDPOINT_TR[e.endpoint] ?? e.endpoint}</th>
                         <td>
                           <StatusBadge status={status} label={label} size="sm" />

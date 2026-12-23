@@ -237,6 +237,17 @@ async def descriptor(db: AsyncSession, settings: Settings) -> dict[str, Any]:
     return {"version_id": active, "manifest_sha256": row.manifest_sha256, "files": files}
 
 
+async def active_version(db: AsyncSession, settings: Settings) -> str | None:
+    """The id of the version in use (``builtin``, ``v<seq>``), or None when there is none."""
+    return await _active_id(db, settings)
+
+
+async def files_of(db: AsyncSession, settings: Settings, version: str) -> dict[str, bytes]:
+    """Every file of one version (the admin search indexes its codes); empty when it is not there."""
+    built = await _built(db, settings, version)
+    return {} if built is None else built.files
+
+
 async def file_of(db: AsyncSession, settings: Settings, version: str, name: str) -> bytes | None:
     if version == BUILTIN:
         shipped = builtin(settings)

@@ -508,7 +508,7 @@ function Services({ page, onDone, onMedia }: { page: FormsPage; onDone: () => vo
               const newest = s.versions[s.versions.length - 1];
               const active = s.versions.find((v) => v.version === s.active);
               return (
-                <tr key={s.service_code}>
+                <tr key={s.service_code} data-search-anchor={`form:${s.service_code}`}>
                   <td>
                     {s.service_code}
                     {s.service_id ? <span className="ops-sub"> / {s.service_id}</span> : null}

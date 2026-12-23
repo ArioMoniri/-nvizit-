@@ -1,0 +1,357 @@
+{
+  "$comment": "The searchable sources of the admin panel's global search and the sources each page declares. services/api/src/onvizit_api/search_sources.py holds the same list; tests on both sides fail when they differ, when a page declares nothing, or when a declared field has no index.",
+  "sources": [
+    {
+      "id": "page",
+      "where": "client",
+      "roles": [],
+      "page": null,
+      "patient_data": false,
+      "fields": [
+        "label_tr",
+        "label_en"
+      ],
+      "filters": []
+    },
+    {
+      "id": "action",
+      "where": "client",
+      "roles": [],
+      "page": null,
+      "patient_data": false,
+      "fields": [
+        "label_tr",
+        "label_en"
+      ],
+      "filters": []
+    },
+    {
+      "id": "setting",
+      "where": "client",
+      "roles": [],
+      "page": "ayarlar",
+      "patient_data": false,
+      "fields": [
+        "key",
+        "label_tr",
+        "label_en",
+        "help_tr",
+        "help_en"
+      ],
+      "filters": []
+    },
+    {
+      "id": "connection",
+      "where": "client",
+      "roles": [],
+      "page": "baglantilar",
+      "patient_data": false,
+      "fields": [
+        "target",
+        "label_tr"
+      ],
+      "filters": []
+    },
+    {
+      "id": "question",
+      "where": "server",
+      "roles": [],
+      "page": "sorular",
+      "patient_data": false,
+      "fields": [
+        "item_id",
+        "label",
+        "text",
+        "wording_id",
+        "department"
+      ],
+      "filters": []
+    },
+    {
+      "id": "icd",
+      "where": "server",
+      "roles": [],
+      "page": "icd",
+      "patient_data": false,
+      "fields": [
+        "code",
+        "title_tr",
+        "title_en"
+      ],
+      "filters": []
+    },
+    {
+      "id": "form",
+      "where": "server",
+      "roles": [],
+      "page": "formlar",
+      "patient_data": false,
+      "fields": [
+        "service_code",
+        "service_name",
+        "service_id",
+        "department",
+        "form_code"
+      ],
+      "filters": []
+    },
+    {
+      "id": "prompt",
+      "where": "server",
+      "roles": [],
+      "page": "istemler",
+      "patient_data": false,
+      "fields": [
+        "prompt_id",
+        "note",
+        "status"
+      ],
+      "filters": []
+    },
+    {
+      "id": "record",
+      "where": "server",
+      "roles": [
+        "platform_operator",
+        "records_viewer",
+        "auditor"
+      ],
+      "page": "kayitlar",
+      "patient_data": true,
+      "fields": [
+        "id",
+        "session_id",
+        "appointment_id",
+        "visit_date"
+      ],
+      "filters": [
+        "department_code",
+        "red",
+        "completion"
+      ]
+    },
+    {
+      "id": "trace",
+      "where": "server",
+      "roles": [
+        "platform_operator"
+      ],
+      "page": "izler",
+      "patient_data": true,
+      "fields": [
+        "id",
+        "started_on"
+      ],
+      "filters": [
+        "department",
+        "red"
+      ]
+    },
+    {
+      "id": "line_report",
+      "where": "server",
+      "roles": [
+        "platform_operator"
+      ],
+      "page": "bildirimler",
+      "patient_data": false,
+      "fields": [
+        "id",
+        "trace_id",
+        "category",
+        "item_id",
+        "wording_id",
+        "clip_id",
+        "department",
+        "reported_on"
+      ],
+      "filters": []
+    },
+    {
+      "id": "media_job",
+      "where": "server",
+      "roles": [
+        "platform_operator",
+        "content_author",
+        "clinical_approver"
+      ],
+      "page": "sorular",
+      "patient_data": false,
+      "fields": [
+        "id",
+        "kind",
+        "provider",
+        "status",
+        "failure_reason"
+      ],
+      "filters": []
+    },
+    {
+      "id": "audit",
+      "where": "server",
+      "roles": [
+        "platform_operator",
+        "auditor"
+      ],
+      "page": null,
+      "patient_data": false,
+      "fields": [
+        "action",
+        "target_type",
+        "target_id",
+        "at"
+      ],
+      "filters": []
+    },
+    {
+      "id": "account",
+      "where": "server",
+      "roles": [
+        "platform_operator",
+        "auditor"
+      ],
+      "page": "hesaplar",
+      "patient_data": false,
+      "fields": [
+        "username",
+        "roles"
+      ],
+      "filters": []
+    }
+  ],
+  "pages": {
+    "ayarlar": {
+      "roles": [],
+      "sources": [
+        "page",
+        "setting",
+        "action"
+      ]
+    },
+    "hesaplar": {
+      "roles": [
+        "platform_operator",
+        "auditor"
+      ],
+      "sources": [
+        "page",
+        "account"
+      ]
+    },
+    "kayitlar": {
+      "roles": [
+        "platform_operator",
+        "records_viewer",
+        "auditor"
+      ],
+      "sources": [
+        "page",
+        "record"
+      ]
+    },
+    "arastirma": {
+      "roles": [
+        "platform_operator"
+      ],
+      "sources": [
+        "page"
+      ],
+      "note": "Araştırma kayıtları yalnızca kendi sayfasında, kimliği olmadan listelenir; arama sayfayı bulur."
+    },
+    "izler": {
+      "roles": [
+        "platform_operator"
+      ],
+      "sources": [
+        "page",
+        "trace"
+      ]
+    },
+    "katilim": {
+      "roles": [
+        "platform_operator"
+      ],
+      "sources": [
+        "page"
+      ],
+      "note": "Yalnızca sayılar: bulunacak bir satır yok, arama sayfayı bulur."
+    },
+    "bildirimler": {
+      "roles": [
+        "platform_operator"
+      ],
+      "sources": [
+        "page",
+        "line_report"
+      ]
+    },
+    "test-hastalari": {
+      "roles": [
+        "platform_operator"
+      ],
+      "sources": [
+        "page"
+      ],
+      "note": "Test hastaları T.C. numarası ve adla tutulur; bunlarla hiçbir zaman arama yapılmaz."
+    },
+    "sorular": {
+      "roles": [],
+      "sources": [
+        "page",
+        "question",
+        "media_job",
+        "action"
+      ]
+    },
+    "soru-yonetimi": {
+      "roles": [],
+      "sources": [
+        "page",
+        "question"
+      ]
+    },
+    "icd": {
+      "roles": [],
+      "sources": [
+        "page",
+        "icd"
+      ]
+    },
+    "formlar": {
+      "roles": [],
+      "sources": [
+        "page",
+        "form"
+      ]
+    },
+    "baglantilar": {
+      "roles": [],
+      "sources": [
+        "page",
+        "connection",
+        "action"
+      ]
+    },
+    "adresler": {
+      "roles": [],
+      "sources": [
+        "page"
+      ],
+      "note": "Erişim bağlantıları bu makinenin adreslerinden o anda üretilir; arama sayfayı bulur."
+    },
+    "istemler": {
+      "roles": [],
+      "sources": [
+        "page",
+        "prompt"
+      ]
+    },
+    "hesabim": {
+      "roles": [],
+      "sources": [
+        "page"
+      ],
+      "note": "Kendi hesabınız: arama sayfayı bulur."
+    }
+  }
+}

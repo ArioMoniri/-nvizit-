@@ -406,6 +406,9 @@ class PrevisitRecord(Base):
         Index("previsit_by_person_day", "tc", "visit_date"),
         Index("previsit_by_day", "visit_date", "department_code"),
         Index("previsit_by_patient_day", "patient_number", "visit_date"),
+        # Migration 0031: the admin search finds a row by its session id or appointment id.
+        Index("search_record_session", "session_id"),
+        Index("search_record_appointment", "appointment_id"),
     )
     id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")

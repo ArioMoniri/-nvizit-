@@ -356,7 +356,7 @@ export function ReportsScreen() {
                 </thead>
                 <tbody>
                   {state.data.items.map((r) => (
-                    <tr key={r.id}>
+                    <tr key={r.id} data-search-anchor={`line_report:${r.id}`}>
                       <td>{r.reported_at ? fmtDateTime(r.reported_at) : r.reported_on}</td>
                       <td>{category(r.category)}</td>
                       <td>
