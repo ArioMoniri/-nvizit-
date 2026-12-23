@@ -8977,7 +8977,16 @@ def _no_but_item(item: ItemTerms, text: str, got: Understanding) -> Understandin
     if not any(
         _item_word(w, item) and _content_word(w) and not w.startswith(_GENERIC_SYMPTOM) for w in after
     ):
-        return got  # a generic "ağrı" alone names no item
+        # a generic "ağrı" alone names no item; MED-DIRECTOR: "hayır ama başım ağrıdı" to the chest-pain
+        # question read yes (the "ağrı" of the head): a pain of another body part is no reading, never a yes
+        if [u.value for u in got.candidates] == ["yes"] and any(
+            w.startswith(_GENERIC_SYMPTOM)
+            and (o := next((p for p in reversed(after[:k]) if _content_word(p)), None)) is not None
+            and not _item_word(o, item)
+            for k, w in enumerate(after)
+        ):
+            return Understanding(abstain="episodic")
+        return got
     if not any(w in _OCCURRED or _ABILITY_NEG.match(w) or _symptom_stem(w) is not None for w in after):
         return got  # an occurrence must be said ("… oldu", "… var", "tutmadı"); "yok ama uyanıyor" reassures
     alone = understand(item, " ".join(after))
