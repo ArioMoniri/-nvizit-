@@ -100,8 +100,9 @@ def test_the_shipped_overlay_is_signed_by_role_for_exactly_the_reviewed_words(sh
     assert overlay.signoff.by == "Vivax Teknoloji"  # the organisation, never a person
     assert "PENDING CLINICIAN SIGN-OFF" not in OVERLAY.read_text(encoding="utf-8")
     # 34 since pack revision 31: the child form of the two-part dehydration question is out (decision 134,
-    # L1) and the child forms of the new and split questions are in (decision 143).
-    assert len(overlay.items) == 34
+    # L1) and the child forms of the new and split questions are in (decision 143); 33 since pack revision 38
+    # (decision 201): the green-vomit child form is retired with its item.
+    assert len(overlay.items) == 33
     for entry in overlay.items.values():
         assert entry.approved_sha256 == an.wording_sha256(entry)
     assert shipped.answerer_overlay == overlay

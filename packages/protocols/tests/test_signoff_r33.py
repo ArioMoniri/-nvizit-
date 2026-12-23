@@ -85,6 +85,8 @@ R38_VERSIONS = {
     "pediatri": "0.1.4",
     "uroloji": "0.1.14",
 }
+#: The decision tables revision 38 (decision 201; test_signoff_r38) signed again.
+R38_TABLE_VERSIONS = {"pediatri": "0.1.3"}
 #: Packs a later revision changed again: revisions 36 and 37 (owner decisions 167 and 169; test_signoff_r36,
 #: test_signoff_r37), and the draft revision 38 (the reconciliation with revision 31; test_signoff_r38).
 LATER_VERSIONS = {"noroloji": "0.1.11", **R38_VERSIONS}
@@ -289,6 +291,11 @@ def test_each_changed_pack_carries_its_revision_33_version(name: str) -> None:
 def test_each_changed_decision_table_is_signed_in_revision_33(name: str) -> None:
     path = DECISION / f"{name}.yaml"
     data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    section = SIGNOFF.read_text(encoding="utf-8").split(R33_SECTION, 1)[1].split("\n## ", 1)[0]
+    assert f"`content/decision/{name}.yaml` v{TABLE_VERSIONS[name]} (sha256 `" in section
+    if name in R38_TABLE_VERSIONS:  # signed again in revision 38 (decision 201; test_signoff_r38)
+        assert data["version"] == R38_TABLE_VERSIONS[name] and data["signoff"]["revision"] == 38
+        return
     assert data["version"] == TABLE_VERSIONS[name] and data["status"] == "signed"
     assert data["signoff"] == {
         "role": "clinician",
@@ -298,14 +305,14 @@ def test_each_changed_decision_table_is_signed_in_revision_33(name: str) -> None
         "revision": 33,
         "decision": 160,
     }
-    section = SIGNOFF.read_text(encoding="utf-8").split(R33_SECTION, 1)[1].split("\n## ", 1)[0]
     assert f"`content/decision/{name}.yaml` v{TABLE_VERSIONS[name]} (sha256 `{sha256_file(path)}`" in section
 
 
 def test_no_other_table_was_signed_in_revision_33() -> None:
     for path in sorted(DECISION.glob("*.yaml")):
         revision = yaml.safe_load(path.read_text(encoding="utf-8"))["signoff"]["revision"]
-        assert (revision == 33) == (path.stem in TABLE_VERSIONS), path.stem
+        # Revision 38 (decision 201; test_signoff_r38) signed the pediatri table again.
+        assert (revision == 33) == (path.stem in set(TABLE_VERSIONS) - set(R38_TABLE_VERSIONS)), path.stem
 
 
 def test_changed_wording_is_unsigned_and_refused(tmp_path: Path) -> None:

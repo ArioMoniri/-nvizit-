@@ -21,6 +21,7 @@ from typing import Any
 import pytest
 import yaml
 from conftest import REPO_PACKS
+from test_signoff_r33 import R38_TABLE_VERSIONS
 from test_signoff_r33 import TABLE_VERSIONS as R33_TABLE_VERSIONS
 
 from onvizit_protocols import PackRegistry
@@ -291,6 +292,8 @@ def test_decision_tables_and_lexicon_changed_only_in_revision_9() -> None:
             want = 25  # pack revision 25 (2026-12-21): the pain-score cover removed; test_signoff_r25
         if path.stem in R33_TABLE_VERSIONS:
             want = 33  # pack revision 33 (decision 160): told-flag alert rows; test_signoff_r33
+        if path.stem in R38_TABLE_VERSIONS:
+            want = 38  # pack revision 38 (decision 201): the tears cue; test_signoff_r38
         assert doc["signoff"]["revision"] == want, path.name
     lex = yaml.safe_load((ROOT / "content" / "lexicon" / "medicines_tr.yaml").read_text(encoding="utf-8"))
     assert lex["version"] == "1.1.0" and lex["signoff"]["revision"] == 14  # 13: "glukofen"; 14: ATC codes

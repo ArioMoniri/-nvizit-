@@ -111,6 +111,8 @@ def test_every_table_carries_the_clinician_signoff_of_revision_7(tables):
         revision = 25 if code == "uroloji" else revision
         # revision 33: told-flag alert rows and the new items' likelihoods (decision 160; test_signoff_r33)
         revision = 33 if code in R33_TABLES else revision
+        # revision 38: the tears cue names child_dry_mouth (decision 201; test_signoff_r38)
+        revision = 38 if code == "pediatri" else revision
         want = {
             "role": "clinician",
             "recorded_by": "Vivax Teknoloji",
@@ -128,11 +130,14 @@ def test_every_table_carries_the_clinician_signoff_of_revision_7(tables):
                 22: "2026-12-19",
                 25: "2026-12-21",
                 33: "2026-12-23",
+                38: "2026-12-23",
             }.get(revision, "2026-12-12"),
             "revision": revision,
         }
         if revision == 33:
             want["decision"] = 160
+        if revision == 38:
+            want["decision"] = 201
         assert table.signoff == want, code
         text = (DECISION_DIR / f"{code}.yaml").read_text(encoding="utf-8")
         assert "AWAIT" not in text and "DRAFT" not in text and "pending clinical review" not in text, code
