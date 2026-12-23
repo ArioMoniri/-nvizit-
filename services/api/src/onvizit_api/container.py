@@ -24,6 +24,7 @@ from onvizit_api.inference import InferenceClient
 from onvizit_api.keycloak_admin import KeycloakCredentialResolver
 from onvizit_api.local_auth import LocalAuth
 from onvizit_api.media import MediaRunner
+from onvizit_api.pod_health import PodHealth
 from onvizit_api.rank_planner import RankPlanner
 from onvizit_api.secrets_store import LiveSecrets
 from onvizit_api.settings_store import LiveValues
@@ -66,6 +67,8 @@ class Services:
     local_auth: LocalAuth | None = None
     #: The clock offset for one-time codes from the hospital's time server (on-prem only).
     clock_sync: ClockSync | None = None
+    #: The pod's ``onvizitctl health`` as admin panel alerts (on-prem only).
+    pod_health: PodHealth | None = None
     # Flow 2 (sessions from a lookup ticket, the pre-visit row); set by create_app in every profile,
     # and it refuses to start a session outside the on-prem profile.
     previsit: PrevisitFlow | None = None
