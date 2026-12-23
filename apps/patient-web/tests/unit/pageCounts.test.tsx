@@ -67,21 +67,25 @@ describe("PageCounts (pack revision 41)", () => {
 
 describe("PageCounts on the stage (pack revision 41)", () => {
   const css = readFileSync(resolve(__dirname, "../../src/app/stage.css"), "utf-8");
-  it("keeps the counters and chips out of the stage's button reset", () => {
-    expect(css).toContain(".stg :where(button:not(.ov-btn, .pw-stepper__btn, .pw-chip))");
-    expect(css).not.toMatch(/\.stg :where\(button\) \{/);
+  const block = (sel: string) => css.slice(css.indexOf(`${sel} {`), css.indexOf("}", css.indexOf(`${sel} {`)));
+  it("styles only its own container: the reset and every other chip are as before", () => {
+    expect(css).toContain(".stg :where(button:not(.ov-btn)) {");
+    expect(css).not.toMatch(/^\.stg \.pw-chip\b/m);
+    expect(css).not.toMatch(/^\.stg \.pw-stepper__btn\b/m);
   });
-  it("gives 64 x 64 keys, one label column and a primary Tamam", () => {
-    const block = (sel: string) => css.slice(css.indexOf(`${sel} {`), css.indexOf("}", css.indexOf(`${sel} {`)));
-    expect(block(".stg .pw-stepper__btn")).toMatch(/width: 64px;[\s\S]*height: 64px;/);
-    expect(block(".stg .pw-pagecounts .pw-stepper")).toContain("grid-template-columns: 7.5rem 64px calc(var(--t-xl) * 1.5) 64px;");
-    expect(block(".stg .pw-chip")).toContain("min-height: 64px;");
-    expect(block(".stg .pw-chip--primary")).toContain("background: var(--sg-accent);");
-    // the chips' quiet and pressed states stay distinct on the stage
-    expect(block(".stg .pw-chip--quiet")).toContain("background: var(--key-q);");
-    expect(block('.stg .pw-chip[aria-pressed="true"]')).toContain("background: var(--sel);");
+  it("gives 64 x 64 keys with 8px gaps, one label column and a primary Tamam", () => {
+    expect(block(".stg .pw-pagecounts .pw-stepper__btn")).toMatch(/width: 64px;[\s\S]*height: 64px;/);
+    const row = block(".stg .pw-pagecounts .pw-stepper");
+    expect(row).toContain("grid-template-columns: 7.5rem 64px calc(var(--t-xl) * 1.5) 64px;");
+    expect(row).toContain("gap: 8px;");
+    expect(block(".stg .pw-pagecounts > .pw-chip--primary")).toContain("background: var(--sg-accent);");
   });
-
+  it("puts the label above its row on a narrow screen", () => {
+    const narrow = css.slice(css.indexOf("@media (max-width: 480px) {\n  .stg .pw-pagecounts"));
+    expect(narrow).toContain("grid-template-columns: 64px calc(var(--t-xl) * 1.5) 64px;");
+    expect(narrow).toContain("grid-column: 1 / -1;");
+    expect(css).toContain('.sg-dock[data-d="card"] .sg-card:has(> .pw-pagecounts),');
+  });
   it("shows the help line in Arabic too", () => {
     render(
       <I18nProvider lang="ar">
