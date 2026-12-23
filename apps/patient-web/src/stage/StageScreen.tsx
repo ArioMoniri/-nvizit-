@@ -29,6 +29,7 @@ import { sentFromField, type HeardDraft } from "./heardDraft";
 import { PARTICLE_GAP_MS, answerKind, minutesShown, reward, ringFill, type Gate, type Reward } from "./celebrate";
 import { Mascot } from "./Mascot";
 import { ReportLine } from "./ReportLine";
+import { MicNotice } from "./MicNotice";
 import { HistoryBody, Journey, Sheet, SummaryBody, type Note } from "./Panels";
 import { Notepad } from "./Notepad";
 import { LIFT_RATE, LOWER_RATE, type PadMode } from "./notepad";
@@ -996,7 +997,9 @@ export default function StageScreen({
   // The caption over an off-screen voice: the colleague's name, or "Vela soruyor" (signed phrase).
   const offName = shownBy === "vela" ? (copy?.p.offscreen_asks ?? t.chat.phrases.offscreen_asks).replace("{name}", presentation.vela.name) : presentation.colleague.name;
   // The tile over her torso: the patient's words as they are heard, or why they cannot be heard.
-  const heard = turn.heard || (micLive && turn.voiced ? stt.text : "") || (micLost && !turn.muted ? s.micDenied : "");
+  const heard = turn.heard || (micLive && turn.voiced ? stt.text : "");
+  // Why she cannot hear: one state per fault (MicNotice), typing always offered; none while muted or typing.
+  const micFault = voiceAllowed && !turn.muted && stt.fault && (micLost || (micLive && stt.fault.fault === "no_speech")) && dock.kind !== "type" ? stt.fault : null;
   // One thing at a time over her: a tall control (tiles, a card, the field) stands alone, without the tile.
   const heardShown = !!heard && dock.kind !== "type" && dock.kind !== "opts" && dock.kind !== "card";
   const long = !!line && line.text.length + lead.reduce((n, l) => n + l.text.length, 0) > 120;
@@ -1107,6 +1110,7 @@ export default function StageScreen({
                 {thinking === "long" ? s.thinkingLong : s.thinking}
               </p>
             ) : null}
+            {micFault ? <MicNotice info={micFault} onType={openKb} onRetry={stt.retry} /> : null}
             {/* Beside the keyboard sheet the way out stands under her words, not under the keys. */}
             {dock.alt && osk ? (
               <button type="button" className="sg-alt sg-alt--inline" onClick={dock.alt.onClick}>
