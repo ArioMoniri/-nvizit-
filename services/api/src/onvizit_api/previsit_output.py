@@ -119,6 +119,9 @@ def build(
     completion: Mapping[str, Any] | None = None,
     told_denied_entries: Sequence[Mapping[str, Any]] = (),
     told_denied_gate_entries: Sequence[Mapping[str, Any]] = (),
+    told: Mapping[str, Any] | None = None,
+    model_note: Mapping[str, Any] | None = None,
+    model_alerts: Sequence[Mapping[str, Any]] = (),
     regions: Mapping[str, Sequence[str]] | None = None,
 ) -> Output:
     """The row's content, page and patient story for one finished interview.
@@ -129,9 +132,11 @@ def build(
     patient's known identifiers, as given to ``model_text.note_and_story``: one that carries a digit is
     masked in the patient's own words before they fill a field. ``selectors`` is the filler's map of
     the department's form (``forms_admin.FormChoice``). ``completion`` is the ``_onvizit.completion``
-    block of a pre-visit stopped before its end (RB-63; the card then carries its mark). ``regions``
-    maps a pack item to the body-map regions the patient tapped for it (RB-59; a map with a region
-    table writes them, any other map reads nothing of it). Raises
+    block of a pre-visit stopped before its end (RB-63; the card then carries its mark). ``model_note``
+    (owner decision 207) is the model's note kept after the template texts were shown and approved: it is
+    added for staff, marked as model-written, and never replaces a text of the row. ``regions`` maps a pack
+    item to the body-map regions the patient tapped for it (RB-59; a map with a region table writes them,
+    any other map reads nothing of it). Raises
     :class:`OutputRefused` when the result breaks a promise of the contract."""
     note, story = texts["note"], texts["story"]
     inputs = previsit.build_inputs(answers)
@@ -177,7 +182,7 @@ def build(
         side_replies=side_replies,
         patient_questions=patient_questions,
         icd_suggestions=icd_suggestions,
-        staff_lines=previsit.unanswered_lines(pack, inputs.values),
+        staff_lines=previsit.row_staff_lines(pack, inputs.values, told, red=bool(sources), rows=sheets.rows),
         told_denied_entries=told_denied_entries,
         told_denied_gate_entries=told_denied_gate_entries,
         facts=[
@@ -194,6 +199,8 @@ def build(
         selectors=selectors,
         diagnosis=field_map.diagnosis,
         completion=completion,
+        model_note=model_note,
+        model_alerts=model_alerts,
     )
     problems = previsit.problems(content, field_map, visit_date=visit_date, pack=pack)
     if problems:

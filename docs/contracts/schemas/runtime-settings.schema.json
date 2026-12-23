@@ -140,6 +140,12 @@
       "maximum": 30000,
       "default": 3500
     },
+    "model.summary_budget_ms": {
+      "type": "integer",
+      "minimum": 1000,
+      "maximum": 60000,
+      "default": 6000
+    },
     "model.max_parallel": {
       "type": "integer",
       "minimum": 1,
@@ -979,6 +985,12 @@
     "voice.confirm_heard": {
       "type": "boolean",
       "default": true
+    },
+    "voice.heard_pick_ms": {
+      "type": "integer",
+      "minimum": 500,
+      "maximum": 5000,
+      "default": 1500
     },
     "booth.idle_s": {
       "type": "integer",

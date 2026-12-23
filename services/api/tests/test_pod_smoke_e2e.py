@@ -767,6 +767,14 @@ async def test_six_visits_on_the_pod_end_to_end(pod_factory, tmp_path, monkeypat
         if walk is walks[0] and slow and slow[0][0] == "POST lookup":
             # The pod's first request after start loads the packs: noted, not a patient-flow failure.
             notes.append(f"{v.name}: the first request after start took {slow.pop(0)[1]} s")
+        # POST /answers over the bar: the ranker's wait after an extraction cut (K3F-FLOW, rank left_ms).
+        ranked = [w for w in slow if w[0] == "answers"]
+        slow = [w for w in slow if w[0] != "answers"]
+        if ranked:
+            fail(
+                "K3F-FLOW",
+                f"{v.name}: POST /answers over {WAIT_CAP_S:g} s with a {LANE_S:g} s model: {ranked}",
+            )
         if slow:
             fail(
                 "K3E-CAP",
