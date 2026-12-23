@@ -3,7 +3,7 @@ import { Backchannel, FRAME_MS, Framer, Vad, distanceOf, qualityOf, type VadStat
 import { canonicalNumbers, digitsToWords, dropScaleEcho, wordsToDigits } from "@/lib/numbersTr";
 import { readNumber } from "@/chat/answer";
 import { distanceHint, hearingLine } from "@/stage/hearing";
-import { initialMascot, mascotReducer, frame, type MascotSettings } from "@/stage/mascot";
+import { initialMascot, mascotReducer, frame, MANIFEST, type MascotSettings } from "@/stage/mascot";
 import { initialTurn, phaseOf, turnReducer, type TurnSettings, type TurnState } from "@/stage/turn";
 import type { Question } from "@/lib/schemas";
 import { createHash } from "node:crypto";
@@ -151,11 +151,17 @@ describe("hearing: the distance hint and her line", () => {
     expect(mascotReducer(serious, { type: "react", clip: "nod", has: true }).reaction).toBeNull();
     const lean = mascotReducer(serious, { type: "react", clip: "lean_in", has: true });
     expect(lean.reaction).toBe("lean_in");
-    // Not filmed yet: her turn back toward the patient stands in, a short part of it.
+    // Her own clip, once, short (filmed 2026-12-23).
     const f = frame(lean, settings);
-    expect(f.src).toBe("/stage/clips/lookback.mp4");
+    expect(f.src).toBe("/stage/clips/lean_in.mp4");
     expect(f.loop).toBe(false);
-    expect((f.to ?? 0) - f.from).toBeLessThan(2.5);
+    expect((f.to ?? MANIFEST.clips.lean_in!.duration) - f.from).toBeLessThan(2.5);
+    // Without it in the manifest, her turn back toward the patient stands in, a short part of it.
+    const rest = Object.fromEntries(Object.entries(MANIFEST.clips).filter(([k]) => k !== "lean_in" && k !== "cup_ear"));
+    const g = frame(lean, settings, { ...MANIFEST, clips: rest as typeof MANIFEST.clips });
+    expect(g.src).toBe("/stage/clips/lookback.mp4");
+    expect(g.loop).toBe(false);
+    expect((g.to ?? 0) - g.from).toBeLessThan(2.5);
   });
 });
 
