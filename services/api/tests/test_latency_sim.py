@@ -233,7 +233,8 @@ async def _story_told(pod_factory: Any, seed: int, **settings: Any) -> tuple[Any
     """A dahiliye visit whose first story turn the model read before the booth went on."""
     pod, ids = _pod(pod_factory, seed, ("dahiliye",), **settings)
     pod.inference.call_s = 0.2
-    pod.inference.plan_items = ["smoking"]
+    # An item the plan may add (revision 32 already asks smoking at the end of every adult visit).
+    pod.inference.plan_items = ["chronic_cough"]
     sid, _ = await pod.begin(ids["dahiliye"]["tc"])
     r = await _narrative(pod, sid, "Birkaç gündür halsizim, iştahım yok.")
     assert r.status_code == 200 and r.json()["screen"] == "narrative", r.text

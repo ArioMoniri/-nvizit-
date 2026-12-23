@@ -291,6 +291,10 @@ _EXTRACT_SLOTS: dict[tuple[int, int], asyncio.Semaphore] = {}
 #: R6-M1: when a late story read last failed, per session (monotonic seconds; this process only), so
 #: a lane that reports ready but fails does not hold every request for its timeout.
 _LATE_FAILED: dict[uuid.UUID, float] = {}
+#: When the extraction lane itself last failed for a session (an error, not a reading cut at its deadline):
+#: the wait cut's background re-read waits the late read's pause after a failure only (Site P0: a story
+#: turn is read at most twice), while a reading that was merely slow is read again at once (decision 159).
+_LANE_FAILED: dict[uuid.UUID, float] = {}
 #: Site retest 2026-12-22 (finding 5): the model's failed late reads per story turn (session, text ref).
 #: A turn is read by the model at most twice in all (its own reading and one retry); once they are spent,
 #: the turn is logged as read with nothing (``skipped: "lane_unavailable"``), so no request waits on it.
@@ -3320,8 +3324,10 @@ class BoothService:
                     await self._late_given_up(db, loaded, ref, source)
                     continue
                 _LATE_FAILED[loaded.session_id] = time.monotonic()
+                _LANE_FAILED[loaded.session_id] = time.monotonic()
                 return
         _LATE_FAILED.pop(loaded.session_id, None)
+        _LANE_FAILED.pop(loaded.session_id, None)
 
     async def _late_given_up(self, db: AsyncSession, loaded: Loaded, ref: str, source: Any) -> None:
         """The model could not read the owed turn ``ref`` in its tries: the turn is logged as read with
@@ -3577,7 +3583,8 @@ class BoothService:
         NARRATIVE_EXTRACTION.labels(mode="wait_cut").inc()
         # Site P0 2026-12-22 (a story turn is read by the model at most twice): the lane that just failed is
         # not asked again at once; after its pause the late read of :meth:`reextract_story` takes the turn.
-        paused = time.monotonic() - _LATE_FAILED.get(loaded.session_id, float("-inf")) < _LATE_RETRY_S
+        # A reading cut at its deadline (slow, not failed) is read again at once; a failed lane waits.
+        paused = time.monotonic() - _LANE_FAILED.get(loaded.session_id, float("-inf")) < _LATE_RETRY_S
         background = not paused and await self.optional(
             db, loaded, "late_reading", False, self._reads_in_background, db, loaded
         )
@@ -4750,6 +4757,9 @@ class BoothService:
         run_id = str(res.run_id)
         if not res.ok:
             _LATE_FAILED[session_id] = time.monotonic()  # no second call in this request (Site P0)
+            if len(_LANE_FAILED) > 10_000:
+                _LANE_FAILED.clear()
+            _LANE_FAILED[session_id] = time.monotonic()
             await self.medlog_lane(db, loaded, res, False, None)
             return [], [], run_id, "lane_unavailable"
         facts, yellow, valid = await self._accept_facts(
