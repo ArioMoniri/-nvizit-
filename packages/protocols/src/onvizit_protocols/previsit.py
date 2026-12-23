@@ -207,6 +207,9 @@ TOLD_DENIED_SIGNOFF: dict[str, str] = {
 }
 #: ``_onvizit.told_denied[].kind`` and the prefix of the line's own id (``told_denied_<item_id>``).
 TOLD_DENIED = "told_denied"
+#: ``_onvizit.told_denied_gate[].kind``: a red-flag gate (the chest pain) the story told and the patient
+#: then denied. Owner decision 161: no staff line, no change to severity; a note in the doctor's öykü.
+TOLD_DENIED_GATE = "told_denied_gate"
 
 
 def told_denied_line(label_tr: str) -> str:
@@ -215,14 +218,14 @@ def told_denied_line(label_tr: str) -> str:
 
 
 def told_denied(pack: CompiledPack, marks: Iterable[Mapping[str, Any]]) -> list[dict[str, str]]:
-    """``_onvizit.told_denied``: one audit entry per red flag (or red-flag gate: the chest pain) the
-    story told and the patient denied (``told_denied_marks`` of the engine), shaped like a red source:
-    ``kind``, ``item_id``, the signed ``label``, the ``answer`` ("Hayır") and ``at``. Kept although the
-    visit is non-red."""
+    """``_onvizit.told_denied``: one audit entry per red flag the story told and the patient denied
+    (``told_denied_marks`` of the engine), shaped like a red source: ``kind``, ``item_id``, the signed
+    ``label``, the ``answer`` ("Hayır") and ``at``. Kept although the visit is non-red. A red-flag gate
+    is never one (owner decision 161: :func:`told_denied_gate`)."""
     out: list[dict[str, str]] = []
     for mark in marks:
         item = pack.items.get(str(mark.get("item_id")))
-        if item is None or item.kind != "yes_no":
+        if item is None or not item.red_flag:
             continue
         out.append(
             {
@@ -248,6 +251,42 @@ def with_told_denied(story: str, entries: Iterable[Mapping[str, Any]]) -> str:
     for n, line in enumerate(lines):
         if line.startswith(head):
             lines[n] = f"{head}{said} {line[len(head) :].lstrip()}".rstrip()
+            return "\n".join(lines)
+    return "\n".join([f"{head}{said}", *lines])
+
+
+def told_denied_gate(pack: CompiledPack, marks: Iterable[Mapping[str, Any]]) -> list[dict[str, str]]:
+    """``_onvizit.told_denied_gate``: one audit entry per red-flag gate (kardiyoloji's chest pain, a yes/no
+    item that is no red flag itself) the story told and the patient denied (``told_denied_gate_marks`` of
+    the engine): ``kind``, ``item_id`` and ``at`` only, never the patient's words. Owner decision 161: no
+    staff line and no change to severity; :func:`with_told_denied_gates` writes the note in the öykü."""
+    out: list[dict[str, str]] = []
+    for mark in marks:
+        item = pack.items.get(str(mark.get("item_id")))
+        if item is None or item.red_flag or item.kind != "yes_no":
+            continue
+        out.append({"kind": TOLD_DENIED_GATE, "item_id": item.id, "at": str(mark.get("at"))})
+    return out
+
+
+def with_told_denied_gates(story: str, pack: CompiledPack, entries: Iterable[Mapping[str, Any]]) -> str:
+    """The doctor's öykü with a note for each red-flag gate the story told and the patient then denied
+    (owner decision 161), in decision 148's words with the item's signed label: "Şikâyette anlatıldı:
+    Göğüs ağrısı. Soruya yanıtı: hayır.". The note closes the complaint line ("Şikâyet ve seyir: …"),
+    after what the story says; a red flag's line stays first (:func:`with_told_denied`). The note keeps one
+    line per heading; a note without the complaint line gets one."""
+    said = " ".join(
+        told_denied_line(pack.items[str(e["item_id"])].label_tr)
+        for e in entries
+        if str(e["item_id"]) in pack.items
+    )
+    if not said:
+        return story
+    head = f"{NOTE_HEADINGS['complaint']}: "
+    lines = story.splitlines()
+    for n, line in enumerate(lines):
+        if line.startswith(head):
+            lines[n] = f"{line.rstrip()} {said}"
             return "\n".join(lines)
     return "\n".join([f"{head}{said}", *lines])
 
@@ -417,6 +456,7 @@ def content(
     completion: Mapping[str, Any] | None = None,
     staff_lines: Sequence[Mapping[str, Any]] = (),
     told_denied_entries: Sequence[Mapping[str, Any]] = (),
+    told_denied_gate_entries: Sequence[Mapping[str, Any]] = (),
 ) -> dict[str, Any]:
     """``build.content`` with the whole ``_onvizit`` block.
 
@@ -468,6 +508,13 @@ def content(
         ),
         # The told red flags the patient denied (owner: non-red), for audit; present only when any.
         **({"told_denied": [dict(e) for e in told_denied_entries]} if told_denied_entries else {}),
+        # Owner decision 161: the told red-flag gates the patient denied (the chest pain), for audit only:
+        # no staff line, no change to severity; the öykü carries the note. Present only when any.
+        **(
+            {"told_denied_gate": [dict(e) for e in told_denied_gate_entries]}
+            if told_denied_gate_entries
+            else {}
+        ),
         "unconfirmed_told": [_row(r, "value_tr") for r in rows if r.get("status") == "told_unconfirmed"],
         "narrative_verbatim": list(narrative_verbatim),
         "respondent": {"kind": respondent},
