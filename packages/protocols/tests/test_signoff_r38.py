@@ -24,8 +24,9 @@ import pytest
 import r38_draft
 import yaml
 from conftest import REPO_PACKS
+from eventlog import Log
 
-from onvizit_protocols import PackRegistry
+from onvizit_protocols import PackRegistry, SessionEngine
 from onvizit_protocols.dsl import Predicate
 from onvizit_protocols.frontier import FrontierInput, compute_frontier
 from onvizit_protocols.signoff import read_signoff_record, wording_status
@@ -249,8 +250,26 @@ def test_ftr_keeps_both_revisions_wordings_and_translations(repo: PackRegistry) 
             assert key in loc.clips, (lang, key)
 
 
-# --------------------------------------------------------------------------- (2) the split dehydration
-# question
+def test_a_told_child_belly_ache_is_still_checked_first(repo: PackRegistry) -> None:
+    """Revision 33's always-asked child red flags fill the question budget; the told belly ache (revision 31,
+    R3.1) is T1 so its check still comes first and opens the belly red flags before the bleeding screen."""
+    assert repo.pack("pediatri").items["child_belly_pain"].tier == "T1"
+    log = Log()
+    log.add("session_started", department_booked="pediatri", language="tr")
+    log.add("consent_given", scopes=["care"], terms_version="v1")
+    log.add("department_set", code="pediatri")
+    log.add("narrative_submitted", text_ref="t1", source="typed", max_turns=1, time_cap_s=600)
+    told = {"child_belly_pain": "yes", "sex": "kadin"}
+    facts = [
+        {"fact_id": f"s{n}", "item_id": i, "value": v, "spans": [{"start": 0, "end": 4}]}
+        for n, (i, v) in enumerate(told.items())
+    ]
+    log.add("facts_extracted", text_ref="t1", source="typed", facts=facts)
+    state = SessionEngine(repo).replay(log.events)
+    assert state.screen == "question" and state.question["item_id"] == "child_belly_pain", state.question
+
+
+# ------------------------------------------------------------------------- (2) the split dehydration question
 
 
 def test_the_split_question_of_revision_31_stays(repo: PackRegistry) -> None:
