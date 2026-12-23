@@ -43,6 +43,9 @@ export const PANEL_PAGES: ReadonlyArray<PanelPage> = [
   // Connections (RB-38): endpoint telemetry, access links, prompt versions. Every signed-in admin may
   // read them; only `platform_operator` changes prompts (the API decides).
   { id: "baglantilar", href: "/baglantilar/", label: "nav.connections", icon: "izleme", roles: [] },
+  // Booth errors under their reference codes (owner request): every signed-in admin reads them; only
+  // `platform_operator` resets a kiosk's lookup limit (the API decides).
+  { id: "kiosk-hatalari", href: "/kiosk-hatalari/", label: "nav.kioskErrors", icon: "hatalar", roles: [] },
   { id: "adresler", href: "/adresler/", label: "nav.access", icon: "erisim", roles: [] },
   { id: "istemler", href: "/istemler/", label: "nav.prompts", icon: "modeller", roles: [] },
   { id: "hesabim", href: "/hesabim/", label: "nav.myAccount", icon: "erisim", roles: [] },
