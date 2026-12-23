@@ -68,6 +68,22 @@ async def answer(client, sid: str, state: dict[str, Any], ts: str) -> dict[str, 
     return r.json()
 
 
+async def answer_until_plan(
+    app, client, sid: str, state: dict[str, Any], inference
+) -> tuple[dict[str, Any], dict[str, Any], int, int]:
+    """Answer (each plan run drained first) until a question comes from the cached plan: (state, its
+    ``question_presented`` payload, ranker calls before and after that answer)."""
+    for n in range(15):
+        await app.state.services.rank_plans.drain()
+        ranks = count(inference, "/internal/rank")
+        state = await answer(client, sid, state, f"p{n}")
+        payload = (await presented_payloads(app, sid))[-1]
+        if payload["chosen_by"] == "ranker_plan":
+            return state, payload, ranks, count(inference, "/internal/rank")
+        assert state["screen"] == "question", "no question came from the plan"
+    raise AssertionError("no question came from the plan")
+
+
 def count(inference, path: str) -> int:
     return sum(1 for p in inference.paths() if p == path)
 
@@ -98,11 +114,13 @@ async def test_plan_is_used_at_question_time_without_a_model_call(
             asked = state["question"]["item_id"]
             assert asked in plan_body["context"]["asked"]  # the presented question is not re-planned
             assert "Başım" not in json.dumps(plan_body, ensure_ascii=False)  # no free text
-            ranks = count(inference, "/internal/rank")
-            state = await answer(client, sid, state, "a1")
+            # Issue #424: a plan orders only the block the rules' order is in, so the first block it
+            # scores items of may come a few answers later; that step makes no ranker call.
+            state, payload, ranks_before, ranks_after = await answer_until_plan(
+                app, client, sid, state, inference
+            )
             # The pick came from the cached plan: no ranker call on the deadline path.
-            assert count(inference, "/internal/rank") == ranks
-            payload = (await presented_payloads(app, sid))[-1]
+            assert ranks_after == ranks_before
             assert payload["chosen_by"] == "ranker_plan"
             assert payload["item_id"] == state["question"]["item_id"]
             # Pack revision 11 (the DDx is never shown): the stored reasoning names the plan only, never
@@ -152,7 +170,7 @@ async def test_a_restart_means_no_plan_and_replay_is_unchanged(make_real_app, st
     async with client_for(app) as client:
         sid, state = await to_first_question(client, staff_headers, inference)
         await app.state.services.rank_plans.drain()
-        state = await answer(client, sid, state, "a1")
+        state, _, _, _ = await answer_until_plan(app, client, sid, state, inference)
         before = (await client.get(f"/api/v1/sessions/{sid}/state")).json()
         cookies = dict(client.cookies)
     assert (await presented_payloads(app, sid))[-1]["chosen_by"] == "ranker_plan"
@@ -171,7 +189,12 @@ async def test_a_restart_means_no_plan_and_replay_is_unchanged(make_real_app, st
         assert again == loaded.state
         ranks = count(inference, "/internal/rank")
         await answer(client, sid, before, "a2")
-        assert count(inference, "/internal/rank") == ranks + 1
+        payload = (await presented_payloads(other, sid))[-1]
+        # No plan in this process; a model pick is the live ranker's (issue #424: only inside the block,
+        # so the rules may choose instead).
+        assert payload["chosen_by"] != "ranker_plan"
+        if payload["chosen_by"] == "ranker":
+            assert count(inference, "/internal/rank") == ranks + 1
         await other.state.services.rank_plans.drain()
 
 
