@@ -782,7 +782,11 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
             # Per clock hour, for the api's persisted history (the panel's 24 hourly bars).
             row["hourly"] = svc.telemetry.hourly(str(row["endpoint"]))
             rows.append(row)
-        doc: dict[str, Any] = {"endpoints": rows, "boot": svc.telemetry.boot, "started_at": svc.telemetry.started_at}
+        doc: dict[str, Any] = {
+            "endpoints": rows,
+            "boot": svc.telemetry.boot,
+            "started_at": svc.telemetry.started_at,
+        }
         if since is not None:
             doc["calls"] = svc.telemetry.calls_since(since)
         return doc

@@ -284,6 +284,8 @@ async def test_calls_since_orders_and_filters_by_time():
     calls = t.calls_since(clock.now - 5)
     assert [(c["endpoint"], c["status"], c["error_code"]) for c in calls] == [("model", "timeout", None)]
     assert len(t.calls_since(0)) == 2
+
+
 async def test_calls_inside_untracked_are_not_recorded():
     """The panel's "Test et" probe runs untracked: its calls never move the endpoint's state or counts."""
     from onvizit_obs.endpoints import untracked
