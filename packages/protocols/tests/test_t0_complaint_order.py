@@ -123,6 +123,13 @@ def pack_order(monkeypatch: pytest.MonkeyPatch) -> None:
     """The order before this change: the T0 red flags in the signed pack order, EIG over all red flags."""
     monkeypatch.setattr(fr, "t0_red_order", lambda pack, ordered, words, told_yes=(): (tuple(ordered), ()))
     monkeypatch.setattr(dm, "complaint_named_first", lambda pack, state, pool: pool)
+    _forget_replays()
+
+
+def _forget_replays() -> None:
+    """The engine resumes a replay it has seen (issue 15, main's replay cache): keyed by the log and the
+    pack, never by the ordering functions these tests swap. Each swap starts from the first event."""
+    ENGINE._resumes.clear()  # noqa: SLF001 - the test swaps a module function under the engine
 
 
 # --------------------------------------------------------------------------- the stroke story
@@ -352,7 +359,9 @@ def test_the_t0_items_asked_are_the_same_set_in_100_random_visits(monkeypatch: p
     rng = random.Random(20261222)
     depts = sorted(d.code for d in REG.departments())
     visits = reordered = 0
-    while visits < 100:
+    # At least 100 visits, and on until 10 of them were reordered (the sweep must exercise the new order;
+    # how many of 100 random visits it reorders moves with the packs' red flags), at most 300.
+    while visits < 100 or (reordered < 10 and visits < 300):
         dept = rng.choice(depts)
         story = ", ".join(rng.sample(_VOCAB, rng.randint(1, 3)))
         answers = _random_answers(rng, REG.pack(dept))
@@ -365,7 +374,9 @@ def test_the_t0_items_asked_are_the_same_set_in_100_random_visits(monkeypatch: p
         with monkeypatch.context() as m:
             m.setattr(fr, "t0_red_order", lambda pack, ordered, words, told_yes=(): (tuple(ordered), ()))
             m.setattr(dm, "complaint_named_first", lambda pack, state, pool: pool)
+            _forget_replays()
             before, answered_before, screen_before = _sim(dept, story, answers, decision, planner)
+        _forget_replays()
         t0_before = {i for i in before if pack.items[i].tier == "T0"}
         t0_after = {i for i in after if pack.items[i].tier == "T0"}
         assert t0_after == t0_before, (dept, story, sorted(t0_before ^ t0_after))
