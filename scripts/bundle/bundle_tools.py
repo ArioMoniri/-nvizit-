@@ -230,8 +230,11 @@ def languages(root: Path) -> tuple[list[str], list[str]]:
 
 # ── contents: only what an on-prem server runs ─────────────────────────────────────────────────────────
 #: The top of a bundle, and the folders whose every file is named here.
+#: ``DEPENDENCY-SCAN.json`` (#412): the kit build's dependency-scan report, at the kit's root only ("not_run"
+#: with ``--no-dep-scan``); the operator reads it, the server never runs it.
 _TOP = frozenset({
     "BUNDLE.env", "BUNDLE.json", "SHA256SUMS", "SHA256SUMS.sig", "README-install.md", "install.sh",
+    "DEPENDENCY-SCAN.json",
     "installer", "config", "docs", "knowledge", "media", "postgres", "runtime", "web", "wheels",
 })  # fmt: skip
 _EXACT = {
