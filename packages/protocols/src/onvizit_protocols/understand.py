@@ -8820,10 +8820,20 @@ def _foreign_negation(item: ItemTerms, text: str, got: Understanding, lexicon: A
     order = sorted(k for k in negs if toks[k] not in ("hic", "hicbir"))  # "hiç" qualifies the negation
     if not order:
         return got
+    # the clause of each word (".", ",", ";", "!", "?", "ama"): a negation's words stop at its clause's end
+    # ("şimdi yok. ha aklıma geldi, tansiyon hapı …": the first clause answers the item, eval r12-17)
+    clause_of: list[int] = []
+    for cid, part in enumerate(re.split(r"[.,;!?\n]+|\b(?:ama|fakat|ancak)\b", fold(text))):
+        clause_of.extend(cid for t in tokens(part) if t not in ("?", ",", ".", ";", "!"))
+    if len(clause_of) != len(toks):
+        clause_of = [0] * len(toks)
     start = 0
     for n, k in enumerate(order):
         end = len(toks) if n == len(order) - 1 else k  # the words after the last negation are its own
-        if not any(foreign(w) for j, w in enumerate(toks[start:end], start) if j not in negs):
+        stop = next((j for j in range(k + 1, len(toks)) if clause_of[j] != clause_of[k]), len(toks))
+        end = min(end, stop) if end > k else end
+        lo = next((j for j in range(start, k + 1) if clause_of[j] == clause_of[k]), start)
+        if not any(foreign(w) for j, w in enumerate(toks[lo:end], lo) if j not in negs):
             return got
         start = k + 1
     # the same per stretch after a yes word ("babamda var | bende yok")

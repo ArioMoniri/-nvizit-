@@ -72,3 +72,10 @@ def test_a_plain_no_to_a_red_rule_input_is_never_confident() -> None:
                         text,
                         found,
                     )
+
+
+def test_a_first_clause_no_about_the_item_stays_a_checked_no() -> None:
+    """eval r12-17: «şimdi yok. ha aklıma geldi, tansiyon hapının adı belok …» to "Şu anda ağrı": the first
+    clause answers the item; the later sentence is a topic of its own."""
+    text = "simdi yok. ha aklima geldi, tansiyon hapinin adi belok, sabah bir tane iciyrum"
+    assert lanes(term("kardiyoloji", "pain_present"), text, LEX)[1] == (("no", "needs_check"),)
