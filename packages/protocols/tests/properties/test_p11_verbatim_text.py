@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from hypothesis.stateful import invariant
 
 from onvizit_protocols.compiler import clip_sha256, normalise_clip_text
@@ -53,6 +55,10 @@ class P11Machine(SessionMachine):
                         q["confirm_tr"]
                         == f"Anlattığınıza göre {_lower_first_tr(item.label_tr)} yok, doğru mu?"
                     )
+                elif (own := self._told_wording(item, told)) is not None:
+                    # Pack revision 33 (owner decision 152, signed in decision 160): a told "yes" is
+                    # confirmed in the item's own signed wording (the relative's in a relative's session).
+                    assert q["confirm_tr"] == own
                 else:
                     assert (
                         q["confirm_tr"]
@@ -62,6 +68,16 @@ class P11Machine(SessionMachine):
         if red is not None:
             assert red["text_tr"] == self.p.red_scripts[red["script_id"]]
             assert red["clip_sha256"] == clip_sha256(normalise_clip_text(red["text_tr"]))
+
+    def _told_wording(self, item: Any, told: dict[str, Any]) -> str | None:
+        """The signed confirmation of a told "yes" (pack revision 33, decision 152), or None: not a yes/no
+        item told "yes", no signed wording, or a child answering (the child's words are signed for the
+        question only)."""
+        if item.kind != "yes_no" or told.get("value") != "yes" or self.state.answerer == "child":
+            return None
+        if self.state.informant == "proxy" and item.text_told_proxy_tr:
+            return item.text_told_proxy_tr
+        return item.text_told_tr
 
 
 TestP11Machine = P11Machine.TestCase
