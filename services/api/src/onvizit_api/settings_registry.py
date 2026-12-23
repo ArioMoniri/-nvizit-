@@ -248,6 +248,17 @@ _RB67 = (
         BOOTH,
         {"type": "boolean", "default": True},
     ),
+    # #429, owner decision 208: with "what we heard" off, a spoken option is shown pressed this long before
+    # it is sent, so an older patient has time to see it and tap another.
+    _spec(
+        "voice.heard_pick_ms",
+        "integer",
+        "500–5000 ms",
+        "Settings › Voice",
+        "live",
+        BOOTH,
+        {"type": "integer", "minimum": 500, "maximum": 5000, "default": 1500},
+    ),
     _spec(
         "booth.idle_s",
         "integer",
