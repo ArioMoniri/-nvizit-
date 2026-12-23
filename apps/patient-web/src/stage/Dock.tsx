@@ -257,20 +257,23 @@ export function TypeTray({
 export function Keypad({ onDigit, onErase, onGo, canGo, busy }: { onDigit: (d: string) => void; onErase: () => void; onGo: () => void; canGo: boolean; busy?: boolean }) {
   const { t } = useI18n();
   const o = t.stage.onboarding;
+  // A tap or click never leaves the focus on a key: Enter on a physical keyboard then looks the number up,
+  // rather than pressing the key last tapped (#429, verifier F2). Tab still reaches every key.
+  const keepFocus = (e: React.MouseEvent) => e.preventDefault();
   return (
     <>
       {["1", "2", "3", "4", "5", "6", "7", "8", "9"].map((d, n) => (
-        <button key={d} type="button" className="sg-key" style={i(n)} onClick={() => onDigit(d)}>
+        <button key={d} type="button" onMouseDown={keepFocus} className="sg-key" style={i(n)} onClick={() => onDigit(d)}>
           {d}
         </button>
       ))}
-      <button type="button" className="sg-key sg-key--quiet" style={i(9)} aria-label={o.erase} onClick={onErase}>
+      <button type="button" onMouseDown={keepFocus} className="sg-key sg-key--quiet" style={i(9)} aria-label={o.erase} onClick={onErase}>
         <Ico name="del" />
       </button>
-      <button type="button" className="sg-key" style={i(10)} onClick={() => onDigit("0")}>
+      <button type="button" onMouseDown={keepFocus} className="sg-key" style={i(10)} onClick={() => onDigit("0")}>
         0
       </button>
-      <button type="button" className="sg-key sg-key--pri" style={i(11)} aria-label={o.go} disabled={!canGo || busy} onClick={onGo}>
+      <button type="button" onMouseDown={keepFocus} className="sg-key sg-key--pri" style={i(11)} aria-label={o.go} disabled={!canGo || busy} onClick={onGo}>
         <Ico name="go" />
       </button>
     </>
