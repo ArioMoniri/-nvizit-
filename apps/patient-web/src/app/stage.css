@@ -2312,204 +2312,693 @@ html:has(.stg) {
   gap: 0.6rem;
 }
 
-/* RB-59: the body map in the tray. Line art on an accurate outline: broken-line (SVG stroke-dasharray) region boundaries inside it, a solid
-   accent fill for the chosen regions, white space, a segmented "Ön | Arka" pill under the figure. Hit areas are
-   invisible and over 48 px at the smallest drawn width (--min). Motion: transform and opacity only. */
+/* While the body map is up its question is set smaller (the approved design), so the map keeps its room. */
+.stg:has(.sg-dock .sg-bm) .sg-say .sg-line {
+  font-size: min(var(--t-d), 1.2rem);
+}
+/* RB-59, owner decision 135: the body map, the approved design (prototype r8). Line art on white; region boundaries
+   are blue dashes on the same curves that cut the fills; a pick is solid blue with a solid edge, two picked
+   neighbours keep a white broken line between them; on the whole figure a pick shows as its whole part, striped.
+   Regions the question does not offer are drawn but greyed. The controls (Ön | Arka, Sağınız | Solunuz, the foot
+   views, the way back, the chips, "which one?") are Liquid Glass: depth shadow, backdrop blur and saturation, a milky
+   tint that keeps the ink AA, a specular highlight and a lensing rim; the solid fallback (no backdrop-filter, reduced
+   transparency or more contrast) is an opaque grey pill with a hairline. Motion is transform and opacity only; none
+   under reduced motion. Every hit target is at least 56 px on the phone (tests/e2e/bodyMapCoverage.spec.ts). */
 .sg-bm {
+  --bm-line: #2b74ea;
+  --bm-fill: #3b82f2;
+  --bm-edge: #1556c4;
+  --bm-ink2: #46464c;
+  --bm-solid: #e8eaee;
+  --bm-spring: linear(0, 0.009, 0.035 2.1%, 0.141 4.4%, 0.723 12.9%, 0.938 16.7%, 1.017 19.4%, 1.067, 1.099 24.3%, 1.108 26%, 1.1 27.9%, 1.078 30.1%, 1.049 32.5%, 0.994 37.3%, 0.981 40.2%, 0.978 44.5%, 0.997 57.4%, 1.001 65.1%, 1);
+  position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   width: 100%;
   min-width: 0;
-  gap: 0.5rem;
-  max-height: min(36vh, 32rem);
-  overflow-y: auto;
-  scrollbar-width: none;
-  justify-items: center;
-  padding: 0 0 0.25rem;
-}
-/* The way back and the Ön | Arka pill stay in sight while the figure scrolls under them. */
-.sg-bm-bar {
-  position: sticky;
-  z-index: 2;
-  top: 0;
-  padding-block: 0.25rem;
-  background: linear-gradient(#fff 80%, rgba(255, 255, 255, 0));
-}
-.sg-bm-bar {
-  display: flex;
-  flex-wrap: wrap;
   gap: 0.375rem;
-  justify-content: center;
-  width: 100%;
+  color: #1d1d1f;
 }
-.sg-bm-tab {
-  min-height: 3rem;
-  min-width: 3rem;
-  padding-inline: 1rem;
+.sg-bm {
+  height: clamp(15rem, calc(100dvh - 17.75rem - var(--bm-host, 0rem)), 64dvh);
+  grid-template-rows: auto minmax(0, 1fr) auto;
 }
-.sg-bm-back {
-  transform: scaleX(-1);
-}
-.sg-bm-bar:dir(rtl) .sg-bm-back {
-  transform: none;
-}
-.sg-bm-sides {
-  display: flex;
-  justify-content: space-between;
-  width: min(100%, 22.5rem);
-  font-size: 0.8125rem;
-  font-weight: 600;
-  color: rgba(29, 29, 31, 0.5);
-}
-.sg-bm-stage {
-  width: min(100%, 22.5rem);
-  min-width: min(100%, var(--min, 300px));
-  perspective: 900px;
-}
-.sg-bm-fig {
-  display: block;
-  width: 100%;
-  height: auto;
-  overflow: visible;
-  transform-origin: var(--ox, 50%) var(--oy, 50%);
-  transition: transform 0.2s cubic-bezier(0.2, 0.7, 0.2, 1), opacity 0.2s ease-out;
-  will-change: transform, opacity;
-}
-/* The camera: zooming in leaves by growing from the tapped point and the detail arrives from smaller; zooming
-   out the reverse; turning the figure is a short flip. */
-.sg-bm-stage[data-motion="in"][data-phase="leaving"] .sg-bm-fig {
-  transform: scale(1.9);
-  opacity: 0;
-}
-.sg-bm-stage[data-motion="in"][data-phase="entering"] .sg-bm-fig {
-  animation: sg-bm-arrive-in 0.2s cubic-bezier(0.2, 0.7, 0.2, 1);
-}
-.sg-bm-stage[data-motion="out"][data-phase="leaving"] .sg-bm-fig {
-  transform: scale(0.6);
-  opacity: 0;
-}
-.sg-bm-stage[data-motion="out"][data-phase="entering"] .sg-bm-fig {
-  animation: sg-bm-arrive-out 0.2s cubic-bezier(0.2, 0.7, 0.2, 1);
-}
-.sg-bm-stage[data-motion="turn"][data-phase="leaving"] .sg-bm-fig {
-  transform: rotateY(88deg);
-  opacity: 0.2;
-  transition-duration: 0.16s;
-}
-.sg-bm-stage[data-motion="turn"][data-phase="entering"] .sg-bm-fig {
-  animation: sg-bm-arrive-turn 0.16s ease-out;
-}
-@keyframes sg-bm-arrive-in {
-  from {
-    transform: scale(0.55);
-    opacity: 0;
+/* Owner decision 135: the map needs the screen. Where the screen is tall (the kiosk) the host stands whole between her
+   words and the map (room is kept for her); on a shorter screen (a phone, a tablet, the kiosk on its side) she steps
+   aside while the map is up and Vela, who is never seen, asks: no control ever lies over her (RB-49), and every
+   target stays at least 56 px on a phone. */
+@media (min-height: 87.56em) {
+  .sg-bm {
+    --bm-host: 10.75rem;
   }
 }
-@keyframes sg-bm-arrive-out {
-  from {
-    transform: scale(1.8);
-    opacity: 0;
+@media (max-height: 87.5em) {
+  .stg:has(.sg-dock .sg-bm) .sg-viva:not(.sg-rest) {
+    visibility: hidden;
+  }
+  /* the map's own Vela line is the question: the speaker's name above it and the band under the tray give the map
+     its room */
+  .stg:has(.sg-dock .sg-bm) .sg-say .sg-who {
+    display: none;
+  }
+  .stg:has(.sg-dock .sg-bm) {
+    --db: max(0.5rem, env(safe-area-inset-bottom));
   }
 }
-@keyframes sg-bm-arrive-turn {
-  from {
-    transform: rotateY(-88deg);
-    opacity: 0.2;
+/* the way back and Ön | Arka: a row of their own over the map, never on the drawing; the chips' row under it. On a
+   shorter screen the three share one row, so the map keeps its room (a phone: the way back a round key named by its signed words). */
+.bm-bar {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    "back . seg"
+    "slot slot slot";
+  align-items: center;
+  column-gap: 0.5rem;
+  row-gap: 0.375rem;
+}
+.bm-bar > .bm-back {
+  grid-area: back;
+}
+.bm-bar > .bm-slot {
+  grid-area: slot;
+}
+.bm-bar > .bm-seg {
+  grid-area: seg;
+}
+.bm-bar::before {
+  content: "";
+  grid-area: 1 / 1 / 2 / 4;
+  min-height: max(3.3rem, 56px);
+}
+@media (max-height: 87.5em) {
+  .bm-bar {
+    grid-template-areas: "back slot seg";
+  }
+  .bm-bar::before {
+    grid-area: 1 / 1 / 2 / 4;
   }
 }
-.sg-bm-line path {
-  fill: #fff;
-  stroke: var(--sg-accent);
-  stroke-width: 2.25;
-  stroke-linejoin: round;
+@media (max-height: 87.5em) and (max-width: 37.5em) {
+  .bm-back {
+    width: max(3.3rem, 56px);
+    height: max(3.3rem, 56px);
+    padding: 0;
+  }
+  .bm-back-t {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .bm-bar .bm-seg {
+    min-width: 7.2rem;
+  }
+  .bm-bar .bm-seg > button {
+    padding-inline: 0.55em;
+  }
+  .bm-bar .bm-none {
+    font-size: 0.9rem;
+    line-height: 1.2;
+  }
 }
-.sg-bm-area {
-  fill: var(--sg-accent);
-  fill-opacity: 0;
-  stroke: var(--sg-accent);
-  stroke-opacity: 0.7;
-  stroke-width: 1.5;
-  stroke-dasharray: 4 4;
-  transition: fill-opacity 0.15s ease-out, stroke-opacity 0.15s ease-out;
-}
-.sg-bm-zoom .sg-bm-area {
-  stroke-opacity: 0;
-}
-.sg-bm-hit {
-  fill: transparent;
+.bm-key {
+  padding-inline: 1em;
   cursor: pointer;
 }
-.sg-bm-r:hover .sg-bm-area,
-.sg-bm-zoom:hover .sg-bm-area {
-  fill-opacity: 0.08;
-}
-.sg-bm-r:focus,
-.sg-bm-zoom:focus {
-  outline: none;
-}
-.sg-bm-r:focus-visible .sg-bm-area,
-.sg-bm-zoom:focus-visible .sg-bm-area {
-  fill-opacity: 0.14;
-  stroke-opacity: 1;
-}
-.sg-bm-r.is-on .sg-bm-area {
-  fill-opacity: 0.9;
-  stroke-opacity: 0;
-}
-.sg-bm-lens {
-  fill: #fff;
-  stroke: var(--sg-accent);
-  stroke-width: 1.75;
-  pointer-events: none;
-}
-.sg-bm-plus {
-  stroke: var(--sg-accent);
-  stroke-width: 2.25;
-  stroke-linecap: round;
-  pointer-events: none;
-}
-/* The segmented pill: the chosen segment dark, its thumb sliding under the words. */
-.sg-bm-seg {
-  position: relative;
+.bm-slot {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  width: min(100%, 16rem);
-  padding: 0.25rem;
-  border-radius: 999px;
-  background: #efeff1;
+  height: max(3.2rem, 52px);
+  align-items: center;
+  min-width: 0;
 }
-.sg-bm .sg-bm-seg > button {
+.bm-none {
+  margin: 0;
+  color: var(--bm-ink2);
+  font-size: 1rem;
+  line-height: 1.3;
+}
+.bm-chips {
   display: flex;
   align-items: center;
-  justify-content: center;
+  gap: 0.45rem;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  padding: 0.3rem 0.2rem;
+  margin-inline: -0.2rem;
+}
+.bm-chips::-webkit-scrollbar {
+  display: none;
+}
+.bm-chip {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45em;
+  height: max(2.75rem, 48px);
+  padding: 0 0.95em 0 0.5em;
+  font-size: 0.95rem;
+  font-weight: 620;
+  white-space: nowrap;
+  animation: bm-chip-in 0.32s var(--bm-spring) both;
+}
+.bm-chip.is-msg {
+  padding-inline: 0.95em 0.5em;
+}
+.bm-chip.is-bump {
+  animation: bm-chip-bump 0.42s var(--bm-spring);
+}
+.bm-dot {
+  flex: none;
+  width: 1.15em;
+  height: 1.15em;
+  border-radius: 50%;
+  background: var(--bm-fill);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+.bm-cs {
+  color: var(--bm-ink2);
+  font-weight: 560;
+}
+/* A pick is removed only with the chip's ×, a 48 px target. */
+.bm-x {
   position: relative;
-  z-index: 1;
-  min-height: 3rem;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: max(2.6em, 48px);
+  height: max(2.6em, 48px);
+  margin-inline: -0.3em -0.85em;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--bm-ink2);
+  cursor: pointer;
+}
+.bm-x::before {
+  content: "";
+  position: absolute;
+  inset: calc(50% - 0.925em);
+  border-radius: 50%;
+  background: rgba(29, 29, 31, 0.09);
+}
+.bm-x svg {
+  position: relative;
+  width: 0.9em;
+  height: 0.9em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+}
+.bm-undo {
+  flex: none;
+  min-width: 48px;
+  height: max(2.1em, 48px);
+  margin-inline: 0.35em -0.1em;
+  padding: 0 0.8em;
   border: 0;
   border-radius: 999px;
-  background: none;
+  background: var(--sg-accent);
+  color: #fff;
   font: inherit;
   font-weight: 650;
-  color: var(--ink);
-  transition: color 0.2s ease;
 }
-.sg-bm .sg-bm-seg > button[aria-pressed="true"] {
+@keyframes bm-chip-in {
+  from {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+}
+@keyframes bm-chip-bump {
+  35% {
+    transform: scale(1.06);
+  }
+}
+
+/* the map: the SVG reaches past the zone's sides (into the tray's padding), so the halo stays on it */
+.bm-zone {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  touch-action: pinch-zoom;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: pointer;
+}
+.sg-bm .bm-map {
+  position: absolute;
+  inset: 0 -0.5rem;
+  width: calc(100% + 1rem);
+  height: 100%;
+  display: block;
+  overflow: hidden;
+  -webkit-mask: linear-gradient(180deg, transparent 0, #000 10px, #000 calc(100% - 10px), transparent 100%);
+  mask: linear-gradient(180deg, transparent 0, #000 10px, #000 calc(100% - 10px), transparent 100%);
+}
+.bm-sf {
+  fill: #fff;
+  fill-opacity: 0.95;
+}
+.bm-ol,
+.bm-cl {
+  fill: none;
+  stroke: var(--bm-line);
+  stroke-width: 2.4px;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+.bm-cut {
+  fill: none;
+  stroke: var(--bm-line);
+  stroke-width: 1.6px;
+  stroke-dasharray: 3.2px 3.2px;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+.bm-rl,
+.bm-sep {
+  fill: none;
+  stroke: var(--bm-line);
+  stroke-opacity: 0.9;
+  stroke-width: 1.3px;
+  stroke-dasharray: 2.7px 3.4px;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+.bm-sep {
+  stroke: #fff;
+  stroke-opacity: 0.95;
+}
+.bm-eg {
+  fill: none;
+  stroke: var(--bm-edge);
+  stroke-width: 1.9px;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+.bm-feat {
+  fill: none;
+  stroke: var(--bm-line);
+  stroke-opacity: 0.34;
+  stroke-width: 1.3px;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+.bm-zone[data-view="whole"] .bm-zo {
+  display: none;
+}
+.bm-rf {
+  fill: var(--bm-fill);
+  opacity: 0;
+  display: none;
+  transition: opacity 0.16s linear;
+}
+/* drawn, not offered by this question: greyed, never tappable */
+.bm-rf.is-inert {
+  display: inline;
+  fill: #8e96a3;
+  opacity: 0.13;
+}
+.bm-rf.is-on,
+.bm-rf.is-press,
+.bm-rf.is-cand,
+.bm-rf.is-vis,
+.bm-rf.is-hint {
+  display: inline;
+  fill: var(--bm-fill);
+}
+.bm-rf.is-hint:not(.is-on) {
+  animation: bm-hint 1.8s ease-in-out both;
+}
+@keyframes bm-hint {
+  0% {
+    opacity: 0;
+  }
+  18% {
+    opacity: 0.34;
+  }
+  40% {
+    opacity: 0.12;
+  }
+  62% {
+    opacity: 0.3;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+.bm-rf.is-press {
+  opacity: 0.22;
+}
+.bm-rf.is-cand {
+  opacity: 0.24;
+}
+.bm-rf.is-on {
+  opacity: 1;
+}
+/* on the whole figure a pick inside a part shows as that whole part, striped (once the camera is there) */
+.bm-zone.is-gs .bm-rf.is-gsum {
+  display: inline;
+  opacity: 1;
+  fill: var(--bm-hatch);
+}
+.bm-hatch-bg {
+  fill: #d6e5fc;
+}
+.bm-hatch-fg {
+  fill: #3b82f2;
+}
+.bm-ink {
+  fill: var(--bm-fill);
+}
+.bm-side {
+  position: absolute;
+  z-index: 2;
+  pointer-events: none;
+  font-size: 0.98rem;
+  font-weight: 620;
+  color: var(--bm-ink2);
+  line-height: 1.15;
+  white-space: pre-line;
+  text-align: center;
+  transform: translate(-100%, -50%);
+  opacity: 0;
+  transition: opacity 0.08s linear;
+}
+.bm-side.is-r {
+  transform: translate(0, -50%);
+}
+.bm-side.is-on {
+  opacity: 1;
+}
+.bm-zone[data-moving] .bm-side {
+  opacity: 0;
+}
+.sg-bm[data-view^="hand"] .bm-side,
+.sg-bm[data-view^="foot"] .bm-side {
+  max-width: 6.2em;
+  font-size: 0.88rem;
+  font-weight: 650;
+  line-height: 1.2;
+  white-space: normal;
+}
+/* the hand and foot views say how they are seen, in words and a small glyph */
+.bm-tag {
+  position: absolute;
+  z-index: 2;
+  left: 50%;
+  top: 0.2rem;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  pointer-events: none;
+  white-space: nowrap;
+  font-size: 0.9rem;
+  font-weight: 620;
+  color: var(--bm-ink2);
+}
+.bm-tag svg {
+  width: 1.7em;
+  height: 2.3em;
+  flex: none;
+  overflow: visible;
+}
+.bm-tag b {
+  color: #1d1d1f;
+  font-weight: 700;
+}
+.bm-go {
+  fill: #fff;
+  stroke: var(--bm-line);
+  stroke-width: 1.3;
+}
+.bm-gp {
+  fill: #cfe0fb;
+  stroke: var(--bm-line);
+  stroke-width: 1.3;
+}
+.bm-ge {
+  fill: none;
+  stroke: var(--sg-accent);
+  stroke-width: 3.2;
+  stroke-linecap: round;
+}
+.bm-gd {
+  fill: var(--bm-line);
+  opacity: 0.55;
+}
+/* the keyboard's way in: one small, invisible target at the centre of each region (a ring when focused) */
+.bm-targets {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.bm-t {
+  position: absolute;
+  width: 48px;
+  height: 48px;
+  margin: -24px 0 0 -24px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  opacity: 0;
+  pointer-events: auto;
+  cursor: pointer;
+}
+.bm-t:focus-visible {
+  opacity: 1;
+  outline: none;
+  box-shadow:
+    0 0 0 0.2rem #fff,
+    0 0 0 0.4rem var(--sg-accent);
+}
+.bm-zone[data-moving] .bm-targets {
+  visibility: hidden;
+}
+
+/* Liquid Glass (the controls only) */
+.bm-glass {
+  position: relative;
+  isolation: isolate;
+  border: 0;
+  border-radius: 999px;
+  color: #1d1d1f;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.62) 0%, rgba(255, 255, 255, 0.34) 48%, rgba(255, 255, 255, 0.44) 100%);
+  -webkit-backdrop-filter: blur(9px) saturate(2.2) brightness(1.06);
+  backdrop-filter: blur(9px) saturate(2.2) brightness(1.06);
+  box-shadow:
+    inset 1.5px 1.5px 1px -0.5px rgba(255, 255, 255, 0.95),
+    inset -1.5px -1.5px 1px -0.5px rgba(255, 255, 255, 0.7),
+    inset 0 0 0.7em rgba(255, 255, 255, 0.45),
+    inset 0 -0.55em 0.9em -0.7em rgba(30, 50, 110, 0.22),
+    0 0 0 0.5px rgba(22, 34, 70, 0.13),
+    0 1px 1.5px rgba(22, 34, 70, 0.07),
+    0 0.55em 1.5em -0.5em rgba(22, 34, 70, 0.3);
+  transition:
+    transform 0.32s var(--bm-spring),
+    opacity 0.22s linear;
+}
+.bm-glass::before {
+  content: "";
+  position: absolute;
+  inset: 1px;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: -1;
+  background:
+    radial-gradient(70% 90% at 30% -18%, rgba(255, 255, 255, 0.98) 0, rgba(255, 255, 255, 0.4) 38%, rgba(255, 255, 255, 0) 62%),
+    radial-gradient(60% 70% at 78% 120%, rgba(255, 255, 255, 0.55) 0, rgba(255, 255, 255, 0) 60%);
+}
+.bm-glass::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1.25px;
+  pointer-events: none;
+  z-index: 2;
+  background: conic-gradient(from 200deg at 50% 50%, rgba(255, 255, 255, 0.15) 0deg, #fff 70deg, rgba(255, 255, 255, 0.95) 110deg, rgba(255, 255, 255, 0.12) 160deg, rgba(40, 60, 120, 0.18) 200deg, rgba(255, 255, 255, 0.15) 230deg, #fff 270deg, rgba(255, 255, 255, 0.8) 300deg, rgba(40, 60, 120, 0.14) 340deg, rgba(255, 255, 255, 0.15) 360deg);
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box exclude,
+    linear-gradient(#000 0 0);
+}
+.bm-glass > * {
+  position: relative;
+  z-index: 3;
+}
+.bm-glass:active {
+  transform: scale(0.965);
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .bm-glass {
+    background: var(--bm-solid);
+    box-shadow:
+      0 0 0 1px rgba(22, 34, 70, 0.14),
+      0 2px 6px -2px rgba(22, 34, 70, 0.18);
+  }
+  .bm-glass::before,
+  .bm-glass::after {
+    display: none;
+  }
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .bm-glass {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background: var(--bm-solid);
+    box-shadow:
+      0 0 0 1px rgba(22, 34, 70, 0.14),
+      0 2px 6px -2px rgba(22, 34, 70, 0.18);
+  }
+  .bm-glass::before,
+  .bm-glass::after {
+    display: none;
+  }
+}
+.bm-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4em;
+  height: max(3rem, 48px);
+  padding: 0 1.05em 0 0.8em;
+  font: inherit;
+  font-size: 0.95rem;
+  font-weight: 620;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.bm-back-ico {
+  width: 1.05em;
+  height: 1.05em;
+  transform: scaleX(-1);
+}
+.bm-back:dir(rtl) .bm-back-ico {
+  transform: none;
+}
+.bm-seg {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  padding: 3.5px;
+  height: max(3.3rem, 56px);
+  min-width: 8.5rem;
+  font-size: 0.95rem;
+}
+.bm-thumb {
+  position: absolute;
+  z-index: 1;
+  top: 3.5px;
+  bottom: 3.5px;
+  left: 3.5px;
+  width: calc((100% - 7px) / var(--n, 2));
+  border-radius: 999px;
+  background: linear-gradient(180deg, #2a2a2e, #151517);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    0 1px 2px rgba(0, 0, 0, 0.2),
+    0 0.3em 0.8em -0.2em rgba(0, 0, 0, 0.35);
+  transform: translateX(calc(var(--i, 0) * 100%));
+  transition: transform 0.46s var(--bm-spring);
+}
+.bm-seg[dir="rtl"] .bm-thumb {
+  left: auto;
+  right: 3.5px;
+  transform: translateX(calc(var(--i, 0) * -100%));
+}
+.bm-seg > button {
+  position: relative;
+  z-index: 3;
+  min-height: 48px;
+  padding: 0 0.8em;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: 640;
+  color: #2c2c31;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 0.2s;
+}
+.bm-seg > button[aria-checked="true"] {
   color: #fff;
 }
-.sg-bm-thumb {
+.bm-seg4 > button {
+  padding: 0 0.62em;
+}
+.bm-viewbar {
+  display: flex;
+  justify-content: center;
+  min-width: 0;
+}
+.bm-viewbar .bm-seg {
+  min-width: 11rem;
+}
+/* "which one?": in the band of the map away from the spot, never over it */
+.bm-pick {
   position: absolute;
-  inset-block: 0.25rem;
-  inset-inline-start: 0.25rem;
-  width: calc(50% - 0.25rem);
-  border-radius: 999px;
-  background: #1d1d1f;
-  transition: transform 0.22s cubic-bezier(0.2, 0.7, 0.2, 1);
+  z-index: 30;
+  display: grid;
+  gap: 0.35rem;
+  max-width: calc(100% - 12px);
+  padding: 0.5rem;
+  border-radius: 1.4rem;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.86), rgba(250, 251, 253, 0.8));
+  animation: bm-chip-in 0.28s var(--bm-spring) both;
 }
-.sg-bm-seg[data-on="back"] .sg-bm-thumb {
-  transform: translateX(100%);
+.bm-pick-t {
+  padding: 0.1em 0.5em 0;
+  font-size: 0.86rem;
+  font-weight: 620;
+  color: var(--bm-ink2);
 }
-.sg-bm-seg[data-on="back"]:dir(rtl) .sg-bm-thumb {
-  transform: translateX(-100%);
+.bm-pick-o {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.4rem;
+}
+.bm-pick-o > button {
+  display: grid;
+  min-height: max(3.2rem, 52px);
+  min-width: 48px;
+  padding: 0.3em 0.95em;
+  border: 0;
+  border-radius: 1rem;
+  font: inherit;
+  font-weight: 620;
+  line-height: 1.2;
+  text-align: center;
+  background: rgba(255, 255, 255, 0.8);
+  box-shadow:
+    inset 0 0 0 0.5px rgba(22, 34, 70, 0.14),
+    0 1px 2px rgba(22, 34, 70, 0.08);
+  cursor: pointer;
+}
+.bm-pick-o > button.is-near {
+  box-shadow:
+    inset 0 0 0 2px var(--bm-fill),
+    0 1px 2px rgba(22, 34, 70, 0.08);
+}
+.bm-pick-s {
+  font-size: max(15px, 0.9em);
+  font-weight: 560;
+  color: var(--bm-ink2);
 }
 .sg-bm-loose {
   width: 100%;
@@ -2519,37 +3008,26 @@ html:has(.stg) {
   box-shadow: inset 0 0 0 0.14rem var(--sg-accent);
   color: var(--sg-accent);
 }
-.sg-bm-said {
-  margin: 0;
-  min-height: 1.4em;
-  font-weight: 650;
-  text-align: center;
-  color: var(--sg-accent);
-  animation: sg-bm-said 0.32s ease-out;
-}
-@keyframes sg-bm-said {
-  0% {
-    opacity: 0;
-    transform: scale(0.94);
-  }
-  60% {
-    transform: scale(1.03);
-  }
+.bm-live {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 @media (prefers-reduced-motion: reduce) {
-  .sg-bm-fig,
-  .sg-bm-area,
-  .sg-bm-thumb,
-  .sg-bm .sg-bm-seg > button {
-    transition: none;
-  }
-  .sg-bm-stage .sg-bm-fig,
-  .sg-bm-stage[data-phase] .sg-bm-fig {
-    transform: none;
-    animation: none;
-  }
-  .sg-bm-said {
-    animation: none;
+  .bm-glass,
+  .bm-thumb,
+  .bm-chip,
+  .bm-pick,
+  .bm-side,
+  .bm-rf,
+  .bm-seg > button {
+    transition-duration: 0.01ms;
+    animation-duration: 0.01ms;
+    animation-iteration-count: 1;
   }
 }
 

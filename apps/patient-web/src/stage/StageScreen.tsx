@@ -1009,7 +1009,16 @@ export default function StageScreen({
             kind: "opts",
             node: (
               <>
-                <BodyMap regions={pl.regions} view={pl.view} picked={ask.picked} ui={pl.ui} onToggle={(code) => dispatch({ type: "placeToggle", code })} onSet={(codes) => dispatch({ type: "placeSet", codes })} />
+                <BodyMap
+                  regions={pl.regions}
+                  view={pl.view}
+                  picked={ask.picked}
+                  ui={pl.ui}
+                  fine={pl.fine}
+                  child={!!state.answerer && state.answerer.age_band !== "teen"}
+                  proxy={state.answerer?.value === "parent"}
+                  onSet={(codes) => dispatch({ type: "placeSet", codes })}
+                />
                 {done}
               </>
             ),

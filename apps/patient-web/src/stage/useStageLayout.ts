@@ -62,6 +62,9 @@ export function useStageLayout(character: "host" | "colleague", key: string): Re
         if (n && getComputedStyle(n).visibility !== "hidden") covers.push(box(n));
       }
       const sheet = el.dataset.sheet ? el.querySelector<HTMLElement>(".sg-sheet") : null;
+      // Owner decision 135: on a short screen she steps aside while the body map is up (stage.css): no room is kept for her.
+      const figure = el.querySelector<HTMLElement>(".sg-viva:not(.sg-rest)");
+      const away = !!figure && getComputedStyle(figure).visibility === "hidden";
       // The sheet slides by a transform: its place once open is its layout box.
       const sheetBox: Box | null = sheet ? { left: sheet.offsetLeft, top: sheet.offsetTop, right: sheet.offsetLeft + sheet.offsetWidth, bottom: sheet.offsetTop + sheet.offsetHeight } : null;
       let cover: Box | null = null;
@@ -84,7 +87,7 @@ export function useStageLayout(character: "host" | "colleague", key: string): Re
         const under = crossesHer(rest, s0.left, s0.right);
         let below = H - 12;
         for (const c of sheetBox ? [...covers, sheetBox] : covers) if (c.left < s0.right && c.right > s0.left && c.top > s0.top) below = Math.min(below, c.top);
-        el.style.setProperty("--cap", `${captionRoom(s0.top, below, under ? anchors : null)}px`);
+        el.style.setProperty("--cap", `${captionRoom(s0.top, below, under && !away ? anchors : null)}px`);
         const s1 = box(say);
         if (under && s1.bottom > s1.top) ceiling = Math.max(ceiling, s1.bottom + 8);
       }
