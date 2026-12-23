@@ -768,6 +768,8 @@ export const ru: Dict = {
       failed: "Что-то пошло не так. Пожалуйста, попробуйте ещё раз.",
     },
     onboarding: {
+      /** The welcome lockup under the orb logo (owner decision 156; the line of decision 45). */
+      welcome: "Здравствуйте, добро пожаловать! Я Viva.",
       ask: "Здравствуйте. Чтобы начать, наберите ваш номер T.C.",
       tc: "Номер T.C.",
       tcProgress: (n: number) => `Введено цифр: ${n} из 11`,

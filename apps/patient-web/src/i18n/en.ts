@@ -763,6 +763,8 @@ export const en: Dict = {
       failed: "Something went wrong. Please try once more.",
     },
     onboarding: {
+      /** The welcome lockup under the orb logo (owner decision 156; the line of decision 45). */
+      welcome: "Hello, welcome! I'm Viva.",
       ask: "Hello. To begin, please key in your T.C. identity number.",
       tc: "T.C. identity number",
       tcProgress: (n: number) => `${n} of 11 digits entered`,

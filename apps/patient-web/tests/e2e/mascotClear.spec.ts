@@ -272,6 +272,17 @@ for (const size of SIZES) {
       await page.context().close();
     });
 
+    test(`no control over a character: the body map (RB-59), ${size.name}, ${lang}`, async ({ browser }) => {
+      test.setTimeout(180_000);
+      for (const area of ["head", "body"] as const) {
+        const page = await open(browser, size, { resumeAt: "question_1", presentation: { host: { intro_lines: [] } }, collected: true, language: lang, localise: area });
+        await expect(dock(page).locator(".sg-bm-fig")).toBeVisible({ timeout: 60_000 });
+        await dock(page).locator(".sg-bm-r").first().click();
+        await check(page, k(`body-map-${area}`));
+        await page.context().close();
+      }
+    });
+
     test(`no control over a character: child mode, ${size.name}, ${lang}`, async ({ browser }) => {
       test.setTimeout(180_000);
       const page = await open(browser, size, { resumeAt: "question_1", presentation: { host: { intro_lines: [] } }, collected: true, language: lang, child: { age: 8, answerer: "child" } });
