@@ -204,6 +204,28 @@ def scan(root: Path) -> list[tuple[str, str]]:
     return findings
 
 
+#: The patient languages besides Turkish a booth may offer (``[booth] languages``).
+PATIENT_LANGUAGES = ("en", "ar", "ru")
+
+
+def languages(root: Path) -> tuple[list[str], list[str]]:
+    """(installed, missing) for the patient languages of a bundle tree: a language is installed when every
+    question pack has its translation (``knowledge/content/packs/i18n/<lang>/<pack>.yaml``) and the booth's
+    own texts are there (``knowledge/content/phrases/ui_phrases_<lang>.yaml``). ``missing``: what is not,
+    as relative paths (site N6: a language offered at the booth must be in the bundle)."""
+    content = root / "knowledge" / "content"
+    packs = sorted(p.name for p in (content / "packs").glob("*.yaml"))
+    installed: list[str] = ["tr"]
+    missing: list[str] = []
+    for lang in PATIENT_LANGUAGES:
+        wanted = [f"packs/i18n/{lang}/{name}" for name in packs] + [f"phrases/ui_phrases_{lang}.yaml"]
+        gaps = [w for w in wanted if not (content / w).is_file()]
+        missing += [f"knowledge/content/{g}" for g in gaps]
+        if not gaps and packs:
+            installed.append(lang)
+    return installed, missing
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="bundle_tools")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -215,6 +237,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--out", type=Path, required=True)
     sub.add_parser("scan").add_argument("dir", type=Path)
     sub.add_parser("sums").add_argument("dir", type=Path)
+    sub.add_parser("languages").add_argument("dir", type=Path)
     p = sub.add_parser("info")
     p.add_argument("dir", type=Path)
     for name in ("--version", "--glibc", "--schema-head", "--python", "--clips", "--knowledge-hash"):
@@ -237,6 +260,12 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         print(_dotted(need) if need else "none")
         return 0
+    if args.command == "languages":
+        installed, missing = languages(args.dir)
+        for rel in missing:
+            sys.stderr.write(f"bundle_tools: patient language file missing: {rel}\n")
+        print(",".join(installed))
+        return 1 if missing else 0
     if args.command == "reqs":
         args.out.write_text(requirements(args.wheels), encoding="utf-8")
         return 0

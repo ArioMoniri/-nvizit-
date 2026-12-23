@@ -719,6 +719,9 @@ class TicketSessionBody(Strict):
 class TicketSessionCreated(SessionCreated):
     # True when the booth got back the session it had already started for this appointment.
     resumed: bool = False
+    # Site N6: the language asked for is not installed or offered here; the session is in Turkish and the
+    # booth says so. None: the session is in the language asked for.
+    language_fallback: str | None = None
 
 
 class StorySentence(BaseModel):

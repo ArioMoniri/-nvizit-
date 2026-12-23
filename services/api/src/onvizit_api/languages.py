@@ -81,8 +81,20 @@ def unsigned_wording(registry: RegistryFacade, packs_dir: Path) -> dict[str, str
     return {code: s for code, s in status.items() if s != "signed"}
 
 
+def installed(settings: Any, code: str) -> bool:
+    """Whether the booth's own texts of ``code`` are on this server (``ui_phrases_<code>.yaml``): with the
+    pack translations, what a language needs to be offered (site N6)."""
+    if code == "tr":
+        return True
+    try:
+        return (phrases_dir(settings) / f"ui_phrases_{code}.yaml").is_file()
+    except (AttributeError, TypeError):
+        return True  # a settings object without content paths (unit tests of the gate): the packs decide
+
+
 def enabled(registry: RegistryFacade, settings: Any) -> list[str]:
-    """Languages offered right now (the startup gate already refused bad configurations)."""
+    """Languages offered right now: configured, with complete (and signed, or allowed) pack translations
+    and the booth's texts installed (the startup gate already refused bad configurations)."""
     out = []
     for code in configured(settings.booth_languages):
         status = _status(registry, code) if code != "tr" else None
@@ -90,6 +102,7 @@ def enabled(registry: RegistryFacade, settings: Any) -> list[str]:
             status is not None
             and status.complete
             and (status.reviewed or settings.allow_unreviewed_translations)
+            and installed(settings, code)
         ):
             out.append(code)
     return out

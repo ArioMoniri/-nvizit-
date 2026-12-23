@@ -756,6 +756,9 @@ export const ru: Dict = {
       exists: "Вы уже заполнили предварительную беседу по этой записи. Хотите начать заново?",
       restart: "Начать заново",
       keep: "Отмена",
+      /** Site N6 (draft, waiting for sign-off; shown only once BoothApp.LANGUAGE_FALLBACK_LINE_SIGNED): the chosen
+       *  language is not installed or offered on this server and the visit goes on in Turkish. */
+      languageFallback: "Выбранный Вами язык сейчас недоступен на этом устройстве. Мы продолжим на турецком языке.",
     },
     done: {
       title: "Готово",

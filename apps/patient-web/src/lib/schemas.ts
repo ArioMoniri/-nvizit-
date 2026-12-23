@@ -751,6 +751,8 @@ export const StartSessionResponse = z.object({
   session_id: z.string(),
   resume_until: z.string(),
   state: SessionState,
+  /** Site N6, the pod: the language asked for is not installed or offered on this server; the session is in Turkish. */
+  language_fallback: z.string().nullable().optional(),
 });
 export type StartSessionResponse = z.infer<typeof StartSessionResponse>;
 

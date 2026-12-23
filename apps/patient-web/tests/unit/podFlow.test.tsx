@@ -3,6 +3,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { BoothApp, SessionRunner, podContext } from "@/booth/BoothApp";
 import { tr } from "@/i18n/tr";
+import { en } from "@/i18n/en";
 import { Presentation } from "@/lib/presentation";
 
 /** The pod's booth (onprem-v1 sections 5.3, 5.4 and 10.6): no staff sign-in, no BFF; T.C. → session → story. */
@@ -85,6 +86,71 @@ describe("the pod: the session starts from the T.C. number", () => {
     render(<BoothApp />);
     await verify();
     expect(await screen.findByRole("alert")).toHaveTextContent(text);
+  });
+});
+
+describe("site N6: only the languages installed on this server, and Turkish when one fails", () => {
+  const TR = { code: "tr", name: "Türkçe", dir: "ltr", reviewed: true };
+  const EN = { code: "en", name: "English", dir: "ltr", reviewed: true };
+
+  it("Turkish only on the server: no picker, the session starts in Turkish", async () => {
+    const consent = await stateFixture("consent");
+    const calls = mockApi({
+      "/booth/languages": () => json([TR]),
+      "/booth/lookup": () => json(ONE),
+      "/booth/sessions": () => json({ session_id: SID, resume_until: "2026-12-19T12:00:00Z", state: consent, resumed: false }, 201),
+      [`/sessions/${SID}/state`]: () => json(consent),
+    });
+    render(<BoothApp />);
+    await screen.findByRole("button", { name: "1" });
+    expect(screen.queryByRole("radiogroup", { name: tr.language.label })).toBeNull();
+    await verify();
+    await waitFor(() => expect(posts(calls, "/booth/sessions")).toHaveLength(1));
+    expect(posts(calls, "/booth/sessions")[0]).toMatchObject({ language: "tr" });
+  });
+
+  it("an installed language is offered; a start the server refuses goes on in Turkish", async () => {
+    const consent = await stateFixture("consent");
+    const calls = mockApi({
+      "/booth/languages": () => json([TR, EN]),
+      "/booth/lookup": () => json(ONE),
+      "/booth/sessions": (body) =>
+        (body as { language: string }).language === "en"
+          ? err("language_unavailable", 422)
+          : json({ session_id: SID, resume_until: "2026-12-19T12:00:00Z", state: consent, resumed: false }, 201),
+      [`/sessions/${SID}/state`]: () => json(consent),
+    });
+    render(<BoothApp />);
+    const picker = await screen.findByRole("radiogroup", { name: tr.language.label });
+    expect(Array.from(picker.querySelectorAll("[role=radio]")).map((b) => b.textContent)).toEqual(["Türkçe", "English"]);
+    await userEvent.click(screen.getByRole("radio", { name: "English" }));
+    for (const d of "10000000146") await userEvent.click(await screen.findByRole("button", { name: d }));
+    await userEvent.click(screen.getByRole("button", { name: en.stage.onboarding.go }));
+    await screen.findByText(en.stage.onboarding.found);
+    await userEvent.click(screen.getByRole("button", { name: en.stage.onboarding.mine }));
+    await waitFor(() => expect(posts(calls, "/booth/sessions")).toHaveLength(2));
+    expect(posts(calls, "/booth/sessions").map((b) => (b as { language: string }).language)).toEqual(["en", "tr"]);
+    await waitFor(() => expect(calls.some((c) => c.url.endsWith(`/sessions/${SID}/state`))).toBe(true));
+    // The fallback line is a draft waiting for sign-off: not shown until it is signed.
+    expect(screen.queryByText(en.stage.onboarding.languageFallback)).toBeNull();
+  });
+
+  it("the api's own fallback (language_fallback) starts once, in Turkish", async () => {
+    const consent = await stateFixture("consent");
+    const calls = mockApi({
+      "/booth/languages": () => json([TR, EN]),
+      "/booth/lookup": () => json(ONE),
+      "/booth/sessions": () => json({ session_id: SID, resume_until: "2026-12-19T12:00:00Z", state: consent, resumed: false, language_fallback: "en" }, 201),
+      [`/sessions/${SID}/state`]: () => json(consent),
+    });
+    render(<BoothApp />);
+    await userEvent.click(await screen.findByRole("radio", { name: "English" }));
+    for (const d of "10000000146") await userEvent.click(await screen.findByRole("button", { name: d }));
+    await userEvent.click(screen.getByRole("button", { name: en.stage.onboarding.go }));
+    await screen.findByText(en.stage.onboarding.found);
+    await userEvent.click(screen.getByRole("button", { name: en.stage.onboarding.mine }));
+    await waitFor(() => expect(calls.some((c) => c.url.endsWith(`/sessions/${SID}/state`))).toBe(true));
+    expect(posts(calls, "/booth/sessions")).toHaveLength(1);
   });
 });
 

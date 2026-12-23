@@ -43,6 +43,12 @@ objects = "var/objects"
 # Any api setting by its field name (the ONVIZIT_<NAME> variable, lower case, without the prefix).
 inference_url = "http://127.0.0.1:8001"
 
+[booth]
+# The patient languages the booth offers (Turkish always). A language listed here is offered only when its
+# pack translations and booth texts are in this release's knowledge directory and signed; any other is
+# never shown. Unset: Turkish only.
+languages = ["tr"]   # e.g. ["tr", "en", "ar", "ru"]
+
 [services]
 # Loopback listeners of the two inner processes; the gateways are the only doors from outside.
 api = "127.0.0.1:8000"
