@@ -245,7 +245,7 @@ export const ar: Dict = {
     },
     s3: {
       title: "في النهاية سنراجع الملخص معًا.",
-      body: "ستقرأ ملخصك وتؤكده ثم توقّعه. تُمحى معلوماتك من هذه الشاشة عند انتهاء المقابلة.",
+      body: "ستقرؤون ملخصكم وتؤكدونه ثم توقّعونه. تُمحى معلوماتكم من هذه الشاشة عند انتهاء المقابلة.",
     },
     listen: "استمعوا",
     stopListen: "إيقاف الصوت",
@@ -485,10 +485,10 @@ export const ar: Dict = {
   readback: {
     listen: "استمعوا",
     listenStop: "إيقاف",
-    listenHint: "يمكننا قراءة النص لك بصوت عالٍ.",
-    listenFailed: "تعذّر تشغيل الصوت الآن. يمكنك قراءة النص.",
+    listenHint: "يمكننا قراءة النص لكم بصوت عالٍ.",
+    listenFailed: "تعذّر تشغيل الصوت الآن. يمكنكم قراءة النص.",
     /** Under a text read aloud with the read-along: each sentence can be tapped. */
-    fromHereHint: "المس جملة لتسمعها مرة أخرى من هناك.",
+    fromHereHint: "المسوا جملة لتسمعوها مرة أخرى من هناك.",
     meta: "القراءة بصوت عالٍ",
     metaTyped: "القراءة والموافقة",
     title: "يُرجى قراءة هذا النص بصوت عالٍ",
@@ -539,7 +539,7 @@ export const ar: Dict = {
     passageConsent: "أوافق أيضًا على قراءة نص قصير بصوت عالٍ وعلى حفظ هذا التسجيل لأغراض البحث.",
     passage: {
       title: "هل تقرؤون هذا النص القصير بصوت عالٍ؟",
-      body: "اضغطوا «ابدأ» واقرؤوا النص بالسرعة التي تناسبكم. عند الانتهاء اضغطوا «إيقاف». إذا كنتم لا ترغبون في ذلك فاضغطوا «تخطٍّ»؛ لن يؤثر ذلك على رعايتكم.",
+      body: "اضغطوا «ابدؤوا» واقرؤوا النص بالسرعة التي تناسبكم. عند الانتهاء اضغطوا «إيقاف». إذا كنتم لا ترغبون في ذلك فاضغطوا «تخطٍّ»؛ لن يؤثر ذلك على رعايتكم.",
       textLabel: "النص المطلوب قراءته",
       start: "ابدؤوا",
       stop: "إيقاف",
@@ -798,7 +798,7 @@ export const ar: Dict = {
       failed: "تعذّر الإرسال الآن. يمكنكم المحاولة مرة أخرى أو متابعة المحادثة.",
     },
     micOn: "افتح الميكروفون",
-    micDenied: "لم أستطع الوصول إلى الميكروفون. يمكنك كتابة إجابتك.",
+    micDenied: "لم أستطع الوصول إلى الميكروفون. يمكنكم كتابة إجابتكم.",
     /** Hearing (`hearing.prompts`; formal plural). Signed 2026-12-23, clinician role, owner decision 162, on the AI-draft basis of decision 144 (review: ai_draft_native_review_pending); docs/review/signoff-162-hearing.md. */
     hearing: {
       meter: "مستوى الصوت",
@@ -827,7 +827,7 @@ export const ar: Dict = {
     skipped: "تُرك فارغًا",
     thinking: "أراجع ملاحظاتي…",
     thinkingLong: "استغرق الأمر قليلًا، أعتذر. ما زلت هنا.",
-    headStart: "هويتك وموعدك مكتملان",
+    headStart: "هويتكم وموعدكم مكتملان",
     // Signed on the AI-draft basis: owner decision 149 (2026-12-22); native review pending (tr.ts).
     researchInvite: "تسجيل صوتكم، دون ربطه بهويتكم، يساعد على جعل هذه المحادثات أفضل للمرضى القادمين. المشاركة اختياركم تمامًا؛ ومعاينتكم تستمر بالطريقة نفسها إن لم تشاركوا.",
     summary: {
@@ -863,7 +863,7 @@ export const ar: Dict = {
     onboarding: {
       /** The welcome lockup under the orb logo (owner decision 156; the line of decision 45). */
       welcome: "مرحبًا، أهلًا وسهلًا! أنا Viva.",
-      ask: "مرحبًا. للبدء، أدخل رقم الهوية T.C. من فضلك.",
+      ask: "مرحبًا. للبدء، أدخلوا رقم الهوية T.C. من فضلكم.",
       tc: "رقم الهوية T.C.",
       tcProgress: (n: number) => `تم إدخال ${n} من 11 رقمًا`,
       erase: "حذف",
@@ -893,7 +893,7 @@ export const ar: Dict = {
       languageFallback: "اللغة التي اخترتموها غير متاحة على هذا الجهاز حاليًا. سنتابع معكم باللغة التركية.",
       // Decision 168: the Turkish line is signed; this language's draft waits for the owner
       // (error-screen drafts). Until then the closest signed line: the done screen's "sent" and "finish".
-      completed: "تم إرسال ما أخبرتنا به إلى طبيبك.",
+      completed: "تم إرسال ما أخبرتمونا به إلى طبيبكم.",
       startOver: "إنهاء",
     },
     done: {
