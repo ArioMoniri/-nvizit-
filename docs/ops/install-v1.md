@@ -20,7 +20,7 @@ Run every command on the server as root (drop `sudo`, as in install.md).
   (`BUNDLE.json` › `clip_manifest_sha256`). A pack for another manifest is refused, and nothing changes.
   The installer prints the pack it expects. **Never upgrade to v1.0.0 with `--no-media`**: kits 3c and
   earlier ship with the Turkish-only pack, so the booth would lose the en/ar/ru, Vida and Vela clips.
-- **Have a backup.** `onvizitctl db backup --verify`. The upgrade takes its own backup before the migrations
+- **Have a backup.** `onvizitctl db backup` (on kits 3c to 3f; `--verify` arrives with v1.0.0). The upgrade takes its own backup before the migrations
   too (`var/backups/pre-<v>.dump`). Keep the path it prints: a rollback after migrations needs it.
 
 ## 1. Get the kit (a computer with GitHub access)
@@ -56,7 +56,7 @@ PostgreSQL, run the `.run` file instead, as in install.md › *Without questions
 
 ```sh
 onvizitctl media status          # note the pack in use (3c and earlier: the Turkish-only pack)
-onvizitctl release list          # note the running release: the rollback target
+readlink /opt/onvizit/current    # note the running release: the rollback target (kits 3c-3f have no `release list`)
 sh install.sh --upgrade          # the kit's install.sh passes --media itself; check that it says so
 ```
 
@@ -163,6 +163,10 @@ Also check:
 onvizitctl health            # every check; exit 0 when all pass
 onvizitctl health --ready    # our own processes and data only (the installer's gate)
 ```
+
+**Expected advisories** (warnings, not failures): `host_clock` shows the pod's clock offset (about
++634 s on 23 Dec) until the site's clock sync is fixed, and `certificate.*` warns as the speech and
+appointment certificates near 9 Jan 2027 (decision 185).
 
 In production, every line must pass: processes, database and its owner, keys, content, knowledge, clock,
 certificates, retention rounds, and each outside endpoint (`endpoint.model`, `.stt`, `.tts`,
