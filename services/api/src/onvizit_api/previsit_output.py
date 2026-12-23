@@ -145,7 +145,7 @@ def build(
         side_replies=side_replies,
         patient_questions=patient_questions,
         icd_suggestions=icd_suggestions,
-        staff_lines=previsit.unanswered_lines(pack, inputs.values),
+        staff_lines=previsit.row_staff_lines(pack, inputs.values),
         told_denied_entries=told_denied_entries,
         told_denied_gate_entries=told_denied_gate_entries,
         facts=[
