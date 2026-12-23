@@ -323,3 +323,20 @@ async def test_a_purge_that_fails_midway_changes_nothing_and_leaves_no_guard_off
         ).scalar_one()
         assert setting in (None, "", "off")
     assert await _fetch(raw_dsn, "SELECT 1 FROM purged_event") == []
+
+
+def test_only_the_purge_module_sets_the_purge_setting_and_only_the_admin_tool_imports_it() -> None:
+    """docs/ops/test-data-purge.md: the api never sets ``onvizit.purge_test_data``; the purge runs from the
+    admin tool (``onvizitctl test-data purge``, ``acceptance-patient remove``) and from nowhere else."""
+    from pathlib import Path
+
+    root = Path(test_data.__file__).parent
+    setters = {p.name for p in root.glob("*.py") if "purge_test_data" in p.read_text(encoding="utf-8")}
+    assert setters == {"test_data.py"}
+    importers = {
+        p.name
+        for p in root.glob("*.py")
+        if "import test_data" in p.read_text(encoding="utf-8")
+        or "from onvizit_api.test_data" in p.read_text(encoding="utf-8")
+    }
+    assert importers == {"cli.py"}
