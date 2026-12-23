@@ -51,6 +51,8 @@ def serve() -> Iterator:
 
 
 READY = {"/readyz": (200, {}, b'{"status":"ready"}')}
+#: The first clip of the test knowledge's manifest, as the speech service serves it.
+CLIP = {"/clips/aa11.mp3": (200, {"content-type": "audio/mpeg"}, b"clip-one-audio")}
 STUB = {"/_stub": (200, {"x-onvizit-stub": "model"}, b'{"stub":"model"}')}
 
 
@@ -58,7 +60,7 @@ STUB = {"/_stub": (200, {"x-onvizit-stub": "model"}, b'{"stub":"model"}')}
 def pod(tree, serve):
     """A tree whose four processes are answered by local test servers over plain HTTP."""
 
-    def build(*, ready: bool = True, **options) -> config.Bootstrap:
+    def build(*, ready: bool = True, serve_clips: bool = True, **options) -> config.Bootstrap:
         ports = {name: free_port() for name in ("api", "inference", "booth", "admin")}
         path = tree(
             scheme="http",
@@ -73,8 +75,8 @@ def pod(tree, serve):
         cfg = config.load(path)
         keys.init(cfg)
         if ready:
-            for port in ports.values():
-                serve(READY, port)
+            for name, port in ports.items():
+                serve(READY | (CLIP if name == "inference" and serve_clips else {}), port)
         return cfg
 
     return build
@@ -508,3 +510,58 @@ def test_ready_gate_shuts_on_any_own_check(pod) -> None:
     assert [health.scope(n) for n in ("process.api", "knowledge", "endpoint.tts", "tls")] == [
         "own", "own", "external", "other",
     ]  # fmt: skip
+
+
+def test_a_clip_of_the_manifest_must_be_served(pod, serve) -> None:
+    """#430: kits 3b/3c named a media pack (``media status``) and served no clip; health said ok."""
+    good = by_name(health.collect(pod(phase="production"), database=False))["voice.clips"]
+    assert good == {**good, "status": "ok", "code": "served", "required": True}
+    assert good["detail"] == {"source": "release", "clips": 2, "clip": "ok", "video": "none"}
+    report = health.collect(pod(phase="production", serve_clips=False), database=False, timeout=0.5)
+    jsonschema.validate(report, health.schema())
+    bad = by_name(report)["voice.clips"]
+    assert bad == {**bad, "status": "fail", "code": "clip_not_served"} and bad["detail"]["clip"] == "http_404"
+    gate = health.ready_gate(report)
+    assert gate["blocked_by"] == "own"
+    assert {"name": "voice.clips", "status": "fail", "code": "clip_not_served"} in gate["own_failing"]
+    warned = by_name(health.collect(pod(serve_clips=False), database=False, timeout=0.5))["voice.clips"]
+    assert warned["status"] == "warn", "while commissioning a warning"
+
+
+@pytest.mark.parametrize(
+    ("answer", "reason"),
+    [
+        ((200, {"content-type": "text/html"}, b"<html>"), "wrong_type"),
+        ((200, {"content-type": "audio/mpeg"}, b""), "empty"),
+        ((503, {}, b"{}"), "http_503"),
+    ],
+)
+def test_a_clip_served_wrongly_fails(pod, serve, answer, reason) -> None:
+    cfg = pod(phase="production", ready=False)
+    for port in (cfg.api.port, cfg.booth_port, cfg.admin_port):
+        serve(READY, port)
+    serve(READY | {"/clips/aa11.mp3": answer}, cfg.inference.port)
+    check = by_name(health.collect(cfg, database=False, timeout=0.5))["voice.clips"]
+    assert (check["status"], check["detail"]["clip"]) == ("fail", reason)
+
+
+@pytest.mark.parametrize("served", [True, False])
+def test_a_line_video_must_be_served_by_the_booth_gateway(pod, serve, served) -> None:
+    cfg = pod(phase="production", ready=False)
+    lines = cfg.prefix / "var" / "media" / "mascot" / "lines"  # the example's booth mount
+    lines.mkdir(parents=True)
+    (lines / f"{'c' * 64}.mp4").write_bytes(b"mp4")
+    for port in (cfg.api.port, cfg.admin_port):
+        serve(READY, port)
+    serve(READY | CLIP, cfg.inference.port)
+    video = {f"/media/mascot/lines/{'c' * 64}.mp4": (200, {"content-type": "video/mp4"}, b"mp4")}
+    serve(READY | (video if served else {}), cfg.booth_port)
+    check = by_name(health.collect(cfg, database=False, timeout=0.5))["voice.clips"]
+    if served:
+        assert (check["status"], check["code"], check["detail"]["video"]) == ("ok", "served", "ok")
+    else:
+        assert (check["status"], check["code"], check["detail"]["video"]) == (
+            "fail",
+            "video_not_served",
+            "http_404",
+        )
