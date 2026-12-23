@@ -4,8 +4,8 @@ service: onvizit-inference
 metrics:
   - name: onvizit_inference_lane_latency_seconds
     type: histogram
-    labels: [lane, outcome]
-    help: Wall time of a lane call inside the inference service
+    labels: [lane, outcome, route]
+    help: Wall time of a lane call inside the inference service, by the booth route it served
   - name: onvizit_inference_lane_calls_total
     type: counter
     labels: [lane, schema_valid]
@@ -68,8 +68,12 @@ metrics:
     help: Model calls through the model client seam by job and outcome (ok, schema_invalid, timeout, unreachable, http_4xx, http_5xx, bad_response, queue_timeout, breaker_open, model_not_configured, model_not_allowed, error)
   - name: onvizit_inference_model_latency_seconds
     type: histogram
-    labels: [lane, stage]
-    help: Model call time by job and stage (queue = waiting for a slot, upstream = the endpoint)
+    labels: [lane, stage, route]
+    help: Model call time by job, stage (queue = waiting for a slot, upstream = the endpoint) and route
+  - name: onvizit_inference_model_call_tokens
+    type: histogram
+    labels: [lane, kind, route]
+    help: Tokens of one model call by job, kind (input = the prompt, output = the answer) and route, as the endpoint reported them; a call it reports none for is not counted. Counts only, never text
   - name: onvizit_inference_model_tokens_total
     type: counter
     labels: [lane, kind]

@@ -64,7 +64,7 @@ from onvizit_inference.media import KINDS as MEDIA_KINDS
 from onvizit_inference.media import MediaService, VideoProvider, VoiceProvider
 from onvizit_inference.media import failed as media_failed
 from onvizit_inference.medlog import MedlogRecord, MedlogWriter
-from onvizit_inference.metrics import Metrics
+from onvizit_inference.metrics import ROUTE, Metrics, route_label
 from onvizit_inference.model import ModelGateway
 from onvizit_inference.model.probe import probe_lane
 from onvizit_inference.ops_sync import OpsSync
@@ -527,6 +527,26 @@ def content_self_check() -> list[Any]:
     return problems
 
 
+class RouteLabel:
+    """Kit 3f: the booth route a request serves (services/api's ``X-Onvizit-Route``), for the model metrics'
+    ``route`` label only: one of a closed set (:data:`~onvizit_inference.metrics.ROUTES`), never the
+    header's own value, never logged."""
+
+    def __init__(self, app: Any) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
+        if scope.get("type") != "http":
+            await self.app(scope, receive, send)
+            return
+        raw = next((v for k, v in scope.get("headers") or () if k == b"x-onvizit-route"), b"")
+        token = ROUTE.set(route_label(raw.decode("latin-1")))
+        try:
+            await self.app(scope, receive, send)
+        finally:
+            ROUTE.reset(token)
+
+
 def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, **kwargs: Any) -> FastAPI:
     settings = settings or load_settings()
     svc = build_services(settings, **kwargs)
@@ -590,6 +610,7 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
         title="onvizit-inference", version=__version__, lifespan=lifespan, docs_url=None, redoc_url=None
     )
     app.state.services = svc
+    app.add_middleware(RouteLabel)
 
     def callers(allowed: frozenset[str]) -> list[Any]:
         def check(
