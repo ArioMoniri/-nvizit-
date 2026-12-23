@@ -423,6 +423,10 @@ class ItemTerms:
     #: ``understand.proxied_relative``); "" when the patient writes. That relative is the patient: their
     #: clause is never set aside as someone else's.
     proxy: str = ""
+    #: Kit 3e (medical verification): a RED rule reads this item (the pre-eclampsia warning signs are no
+    #: red flag, yet "yes" there makes the visit red). The reader's red-flag safety rules (litotes, "değil
+    #: mi", "fark etmedim", a wish to die, the last-polarity guard) apply, and a "no" is never confident.
+    red_rule: bool = False
 
 
 _PAST_QUESTION = re.compile(r"\b(?:oldu mu|yasadiniz mi)\b")
@@ -1073,6 +1077,7 @@ def item_terms(pack: Any, item_id: str, localized: Iterable[Any] = ()) -> ItemTe
     """``ItemTerms`` of a compiled pack item with its labels/options in every ``LocalizedPack``."""
     item = pack.items[item_id]
     careful = bool(getattr(item, "red_flag", False)) or guards_red_flag(pack, item_id)
+    red_rule = any(item_id in _read_items(r.when) for r in getattr(pack, "red_rules", None) or ())
     labels = [item.label_tr]
     # C3 (pack revision 9): option aliases read like the option text; never shown or spoken.
     options: dict[str, list[str]] = {o.code: [o.text_tr, *(o.aliases_tr or ())] for o in item.options or ()}
@@ -1089,6 +1094,7 @@ def item_terms(pack: Any, item_id: str, localized: Iterable[Any] = ()) -> ItemTe
         options={k: tuple(dict.fromkeys(v)) for k, v in options.items()},
         unit=unit,
         red_flag=careful,
+        red_rule=red_rule,
         min=getattr(item, "min", None),
         max=getattr(item, "max", None),
         question=str(getattr(item, "text_tr", "") or ""),
