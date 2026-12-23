@@ -1141,7 +1141,7 @@ as `{"text": …}` and reads the answer's `text`, `deidentified_text`, `deidenti
 ran). `POST /admin/v1/probe/deid` sends "Merhaba" and reports `detail.request.mode` and
 `detail.response.text_path`; calls are recorded under the API's endpoint `deid`.
 
-### 7.6 Who speaks a line (owner decisions 103, 104)
+### 7.6 Who speaks a line (owner decisions 103, 104, 177, 178)
 
 A character only ever speaks in her own voice. Viva (the host, on screen) and Vida (the colleague) speak only
 clips made with their own cloud voices, and Viva's lip-sync videos are played only with the Viva clip they were
@@ -1162,6 +1162,17 @@ speaks as Viva or Vida.
   → that character; else Vela, with her clip when it was made with her pinned voice, else live. Lines the
   model phrased (follow-ups, side replies, previous-context questions) are always Vela's unless a cloud clip of
   that exact text exists.
+- **Who asks a signed question** (owner decision 177, `onvizit_protocols.voices.asker`, the single rule;
+  `question.speaker`). Viva asks the main questions. Vida, after the hand-over line ("Meslektaşımın size bir
+  sorusu var."), asks the department's **prepared follow-up questions**: an item written in the department
+  pack itself (`CompiledPack.own_items`: not one of the common or differential packs it includes), in its
+  `details` section, of tier T2 or T3, and not a red flag. Every other signed question (red flags, T0 and T1,
+  the complaint, history, medicines and warning-sign sections, and every item of `common*` and `ddx_*`) is
+  Viva's. Vela asks only the questions the model writes on the spot (follow-ups, previous-context questions).
+  Vida's question is then resolved like any line: his own cloud clip of exactly that text (voice
+  `voices.vida.cloud_voice_id`, decision 176) → Vida, his figure shown (`colleague.mode: video`) or his card
+  (`voice_only`) only while he speaks; otherwise Vela says it, voice only, until his clip is rendered. On the
+  cloud profile, and with `colleague.mode: off`, every signed question is Viva's.
 - **Dialogue lines** (owner decisions 105, 106) use the same rule (`voice_identity.session_line`): the side
   replies, the off-topic redirect and the check of an earlier yes are written for Vela (`source: side`,
   `dialogue.VELA_PHRASES`; never rendered as the host's cloud clips, and `verify_manifest.py` fails on a
@@ -1172,6 +1183,10 @@ speaks as Viva or Vida.
   text when there is one, else live speech by the pinned live speaker. When Viva's cloud voice fails
   mid-session the line goes to Vela (services/inference `POST /tts` with `speaker: vela`: the on-prem provider
   only, under a key of her own); when no voice answers, 503 and the text stays on screen.
+- **Mouths.** A line said by Viva (or Vida) with no lip-sync video moves the mouth from the voice itself
+  (the clip's mouth envelope on the audio clock, `mascot/mouth/<clip sha>.json`, else decoded in the booth),
+  only while it sounds; "Dinle" on the summary (the read-back of the patient's story) does the same
+  (decision 178) when the read-back is Viva's; Vela's voice moves no mouth.
 - **The booth.** While Vela speaks: no lip-sync; Viva in the listening / note-taking pose, turned toward the
   off-screen voice; a caption chip "Vela soruyor" (signed phrase `offscreen_asks`, `{name} soruyor`) with the
   audio-wave icon; the text bubble is attributed to Vela. Child mode the same.

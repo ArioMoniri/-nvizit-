@@ -49,6 +49,25 @@ def speaker_for_role(role: str) -> Speaker:
         raise ValueError(f"unknown role {role!r}") from None
 
 
+#: Owner decision 177: the tiers of the main questions, always Viva's (T0 must, T1 core).
+MAIN_TIERS: frozenset[str] = frozenset({"T0", "T1"})
+#: The pack section of the department's follow-up (detail) questions.
+FOLLOWUP_SECTION = "details"
+
+
+def asker(item: Any, own: bool) -> Speaker:
+    """Who asks a signed pack question (owner decision 177). Viva asks the main questions; Vida, after the
+    hand-over line, asks the department's prepared follow-up questions: an item written in the department
+    pack itself (``own``: not one of the common or differential packs it includes), in its ``details``
+    section, of tier T2 or T3, and not a red flag. Every other signed question is Viva's. Who is heard then
+    follows :meth:`Pin.resolve`: Vida with his own clip of exactly that text, else Vela (live or her clip)."""
+    if not own or bool(getattr(item, "red_flag", False)):
+        return "viva"
+    if getattr(item, "section", None) != FOLLOWUP_SECTION or getattr(item, "tier", None) in MAIN_TIERS:
+        return "viva"
+    return "vida"
+
+
 def _fingerprint(entry: Mapping[str, Any]) -> str:
     return str(entry.get("settings_sha") or entry.get("fingerprint") or "")
 

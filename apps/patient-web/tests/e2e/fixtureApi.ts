@@ -80,6 +80,11 @@ export interface Scenario {
   followupAt?: StateName;
   /** The follow-up has Vida's cached clip (default); false: no clip, so Vela asks it. */
   followupClip?: boolean;
+  /**
+   * Owner decision 177: the question at this state is one of the department's prepared follow-up questions,
+   * asked by Vida (`question.speaker: vida`) with his own clip of it.
+   */
+  vidaAt?: StateName;
 }
 
 /** The settings registry's defaults as the presentation endpoint serves them, with the stage view on. */
@@ -330,6 +335,7 @@ export class FixtureApi {
       // scenario asks for a follow-up without it (then Vela asks it).
       if (s.question && this.scenario.followupClip !== false) s.question = { ...(s.question as Json), clip_url: "/api/v1/clips/vida-followup.mp3" };
     }
+    if (this.scenario.vidaAt === this.current && s.question) s.question = { ...(s.question as Json), speaker: "vida", clip_url: "/api/v1/clips/vida-prepared.mp3" };
     // The api sends the patient's script and a Turkish copy for staff.
     if (s.red) s.red = { ...(s.red as Json), staff_text_tr: (s.red as Json).text_tr, language: this.language };
     if (this.language === "tr") return s;

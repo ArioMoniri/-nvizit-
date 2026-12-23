@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from onvizit_obs import SafeError
-from onvizit_protocols import ddx, dialogue
+from onvizit_protocols import ddx, dialogue, voices
 from onvizit_protocols import medicine_clarify as mc
 from onvizit_protocols.allergy_recall import recall_for
 from onvizit_protocols.answer_support import (
@@ -179,6 +179,7 @@ from onvizit_api import (
     premise_check,
     previsit_flow,
     research,
+    settings_store,
     severity_readback,
     side_replies,
     site_localise,
@@ -2233,7 +2234,15 @@ class BoothService:
             },
             "time_left_s": get(state, "time_left_s"),
             "mode": get(state, "mode") or "typed",
-            "question": self.render_question(question, language, dept, voice_identity.pin_of(self, loaded))
+            "question": self.render_question(
+                question,
+                language,
+                dept,
+                voice_identity.pin_of(self, loaded),
+                asker=self.asker(dept, question.get("item_id"), await self.colleague_on(db, loaded))
+                if question
+                else "viva",
+            )
             | child["question"]
             if question
             else None,
@@ -2309,17 +2318,47 @@ class BoothService:
                     item["entries"] = rows
         return collected
 
+    async def colleague_on(self, db: AsyncSession, loaded: Loaded) -> bool:
+        """The colleague is part of this booth: on the pod, with ``colleague.mode`` not ``off`` (owner
+        decision 177). The cloud product has no colleague: every signed question stays Viva's there."""
+        if self.s.settings.deployment != "onprem":
+            return False
+
+        async def mode() -> bool:
+            return (await settings_store.snapshot(db)).values.get("colleague.mode") != "off"
+
+        return bool(await self.optional(None, loaded, "colleague_mode", False, mode))
+
+    def asker(self, department: str | None, item_id: Any, colleague: bool = True) -> str:
+        """Who asks this signed question (owner decision 177, ``voices.asker``): Vida the department's
+        prepared follow-up questions, Viva every other; Viva too where there is no colleague."""
+        if not colleague:
+            return "viva"
+        try:
+            pack = self.s.registry.pack(department)  # type: ignore[attr-defined]
+            item = pack.items[item_id]
+        except (AttributeError, KeyError, TypeError, ValueError):
+            return "viva"  # a booth question or a test double
+        return voices.asker(item, item_id in getattr(pack, "own_items", frozenset()))
+
     def render_question(
-        self, q: dict[str, Any], language: str = "tr", department: str | None = None, pin: Any = None
+        self,
+        q: dict[str, Any],
+        language: str = "tr",
+        department: str | None = None,
+        pin: Any = None,
+        asker: str = "viva",
     ) -> dict[str, Any]:
         """Patient texts (``text_tr``, ``help_tr``, ``why_tr``, options, unit) are in the session language.
-        ``speaker`` (owner decision 103): Viva with her own cloud clip, else Vela (``clip_url`` is then
-        Vela's clip made with her pinned voice, or null and the line is spoken live)."""
+        ``speaker`` (owner decisions 103, 177): who asks it (``asker``: Viva, or Vida for the department's
+        prepared follow-up questions) with their own cloud clip of exactly this text, else Vela (``clip_url``
+        is then Vela's clip made with her pinned voice, or null and the line is spoken live)."""
         spoken, clip = voice_identity.line(
             self,
             pin or voice_identity.build_pin(self),
             q.get("clip_sha256"),
             language,
+            intended=asker,
             clip_url=q.get("clip_url"),
         )
         # The allergy list in dermatology, chest diseases and ENT: exposures people often forget, as

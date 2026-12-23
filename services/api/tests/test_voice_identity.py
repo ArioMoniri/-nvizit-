@@ -244,3 +244,57 @@ async def test_a_follow_prompt_with_a_clip_is_spoken_as_vivas_clip_without_ai_co
             r = await client.post(f"/api/v1/sessions/{sid}/tts", json={"text_tr": text})
             assert r.status_code == 200, r.text
             assert r.json() == {"clip_url": f"/api/v1/clips/{sha}.mp3", "speaker": "viva"}
+
+
+# --- owner decision 177: Vida asks the department's prepared follow-up questions --------------------------
+
+VIDA = {"speaker": "vida", "provider": "cloud", "voice_id": "v2", "settings_sha": "f2"}
+
+
+def test_who_asks_each_kind_of_signed_question():
+    from onvizit_protocols import PackRegistry
+
+    from onvizit_api.booth_service import BoothService
+
+    packs = Path(__file__).resolve().parents[3] / "content" / "packs"
+    fake = SimpleNamespace(s=SimpleNamespace(registry=PackRegistry.load(packs)))
+    ask = lambda dept, item, colleague=True: BoothService.asker(fake, dept, item, colleague)  # noqa: E731
+    assert ask("kardiyoloji", "cp_duration") == "vida"  # the department's own detail question
+    assert ask("kardiyoloji", "cp_rest_20min") == "viva"  # a red flag
+    assert ask("kardiyoloji", "palpitations") == "viva"  # a core (T1) question
+    assert ask("kardiyoloji", "onset") == "viva"  # a common pack's question
+    assert ask("kardiyoloji", "cp_duration", colleague=False) == "viva"  # no colleague here
+    assert ask("kardiyoloji", "not_an_item") == "viva"
+    assert ask(None, "cp_duration") == "viva"
+
+
+def test_vidas_question_is_his_with_his_own_clip_else_velas(tmp_path):
+    early = datetime(2026, 12, 1, tzinfo=UTC)
+    his, hers = "d" * 64, "a" * 64
+    svc = _svc(tmp_path, {hers: VIVA, his: VIDA}, {"c" * 64: ("on_prem", "n1", early)})
+    pin = voice_identity.build_pin(svc)
+    assert pin.vida == Voice("cloud", "f2", "v2")
+    # His own clip of exactly that text: Vida, with it.
+    assert voice_identity.line(svc, pin, his, "tr", intended="vida") == (
+        voice_identity.Line("vida", True),
+        f"/api/v1/clips/{his}.mp3",
+    )
+    # Only Viva's clip of the text (his not rendered yet): never in her voice, Vela says it live.
+    assert voice_identity.line(svc, pin, hers, "tr", intended="vida") == (
+        voice_identity.Line("vela", False),
+        None,
+    )
+    # No clip at all: Vela, live.
+    assert voice_identity.line(svc, pin, None, "tr", intended="vida") == (
+        voice_identity.Line("vela", False),
+        None,
+    )
+    # Viva's question with his clip: not hers either.
+    assert voice_identity.line(svc, pin, his, "tr", intended="viva")[0].speaker == "vela"
+
+
+async def test_the_cloud_product_has_no_colleague():
+    from onvizit_api.booth_service import BoothService
+
+    fake = SimpleNamespace(s=SimpleNamespace(settings=SimpleNamespace(deployment="cloud")))
+    assert await BoothService.colleague_on(fake, None, None) is False  # type: ignore[arg-type]

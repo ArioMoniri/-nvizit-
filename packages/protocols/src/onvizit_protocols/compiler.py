@@ -97,6 +97,9 @@ class CompiledPack:
     clips: Mapping[str, ClipText]
     #: Pack ids this department pack is built from (includes first, then itself).
     source_pack_ids: tuple[str, ...] = ()
+    #: The items written in the department pack itself, not in the common or differential packs it includes
+    #: (owner decision 177: Vida asks the department's prepared follow-up questions, ``voices.asker``).
+    own_items: frozenset[str] = frozenset()
     #: ``(before, after)`` → the yes/no items whose "yes" (answered or told) lifts that precedence row
     #: (``Precedence.unless_told``, pack revision 10).
     precedence_waivers: Mapping[tuple[str, str], tuple[str, ...]] = field(default_factory=dict)
@@ -558,5 +561,6 @@ def compile_pack(spec: PackSpec, commons: Mapping[str, PackSpec]) -> CompiledPac
         hash=_canonical_hash(parts, spec),
         clips=clips,
         source_pack_ids=tuple(p.pack_id for p in parts),
+        own_items=frozenset(i.id for i in spec.items),
         _unsigned=_collect_unsigned(spec, parts),
     )
