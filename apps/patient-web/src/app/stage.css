@@ -104,7 +104,9 @@ html:has(.stg) {
 .stg :where(p, h1, h2, h3, ol, ul) {
   margin: 0;
 }
-.stg :where(button) {
+/* #447: the stage's own buttons only: a design-system button (.ov-btn: the banner's retry, a dialog's
+   answers) keeps its shape, background and padding. */
+.stg :where(button:not(.ov-btn)) {
   font: inherit;
   color: inherit;
   letter-spacing: inherit;

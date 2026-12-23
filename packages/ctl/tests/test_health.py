@@ -584,3 +584,22 @@ def test_vida_on_prem_voice_row(pod, serve, answer, status, code) -> None:
     check = by_name(health.collect(cfg, database=False, timeout=1.0))["voice.vida_on_prem"]
     assert (check["status"], check["code"], check["required"]) == (status, code, False)
     assert check["detail"] == {}
+
+
+def test_favicons_are_checked_on_both_gateways(pod, monkeypatch) -> None:
+    """#444: ``/favicon.ico`` and ``/favicon.svg`` on the booth and the admin gateway, 200 with an image."""
+    cfg = pod()
+    asked: list[str] = []
+
+    def fetch(url: str, timeout: float):
+        asked.append(url)
+        return (200, "image/svg+xml" if url.endswith(".svg") else "image/x-icon", 10)
+
+    monkeypatch.setattr(health, "_fetch", fetch)
+    check = health.check_favicons(cfg, 1.0)
+    assert check["status"] == "ok" and len(asked) == 4
+    assert {u.rsplit(":", 1)[1].split("/", 1)[0] for u in asked} == {str(cfg.booth_port), str(cfg.admin_port)}
+    monkeypatch.setattr(health, "_fetch", lambda url, timeout: (404, "", 0) if "favicon.ico" in url else (200, "image/svg+xml", 9))
+    check = health.check_favicons(cfg, 1.0)
+    assert check["status"] == "warn" and check["code"] == "favicon_not_served"
+    assert check["detail"]["admin_favicon_ico"] == "http_404"
