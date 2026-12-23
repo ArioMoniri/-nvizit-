@@ -5368,6 +5368,8 @@ def understand(
     got = _r31(item, text, got)
     got = _death_wish(item, text, _litotes(item, text, _not_known_said(item, text, got)))
     got = _not_noticed_red_flag(item, text, got)
+    got = _foreign_presence(item, text, _foreign_negation(item, text, got), answered, lexicon)
+    got = _asked_back_no(item, text, got)
     if item.red_rule and not item.red_flag and item.kind == "yes_no":
         # Kit 3e: a "no" to a RED rule's input is never confident: the patient confirms it.
         found = tuple(replace(u, confidence="needs_check") if u.value == "no" else u for u in got.candidates)
@@ -8384,7 +8386,21 @@ def _not_known_said(item: ItemTerms, text: str, got: Understanding) -> Understan
     and to the smoking question "former". With a not-knowing phrase ("bilmiyorum", ``_UNKNOWN_PHRASES``) in
     the reply, a "no" needs a no word or a negated verb, and an option needs a word of the item or of that
     option beyond time words ("eskiden"); else the reading is "unknown", checked. Yes/no and single-choice
-    items only; any other reading (a yes, an intent, an abstention) stands."""
+    items only; any other reading (a yes, an intent, an abstention) stands.
+
+    Kit 3e.1 (K3F-FLOW, uroloji): a bare "Bilmiyorum" / "bilmiyom" / "emin değilim" to a red flag or a
+    RED-rule input whose question is put in the negative ("… şu anda hiç yapamıyor musunuz?") abstained
+    (its "-mi-" read as the question's own negation): a reply of not-knowing words alone is "unknown",
+    checked, whatever the reader abstained for (the unknown rule marks the flag at once)."""
+    if (
+        (item.red_flag or item.red_rule)
+        and item.kind == "yes_no"
+        and got.intent is None
+        and not got.candidates
+        and got.abstain in (None, "symptom_negation", "episodic", "past_event")
+        and _only_not_known(text)
+    ):
+        return Understanding(candidates=(Understood("unknown", text.strip(), "needs_check"),))
     if item.kind not in ("yes_no", "single_choice") or got.intent is not None or not got.candidates:
         return got
     toks = [t for t in tokens(text) if t not in ("?", ",", ".", ";", "!")]
@@ -8421,6 +8437,33 @@ def _not_known_said(item: ItemTerms, text: str, got: Understanding) -> Understan
     return Understanding(candidates=(Understood("unknown", text.strip(), "needs_check"),))
 
 
+#: Words said to the listener beside a reply ("hiç bilmiyorum evladım", "bilmiyorum doktor bey").
+_ADDRESS_WORDS = frozenset(
+    "evladim evlat kizim oglum yavrum hocam doktor doktorum bey hanim hemsire hemsirem abi abla "
+    "efendim".split()
+)
+
+
+def _only_not_known(text: str) -> bool:
+    """Is ``text`` not-knowing words alone ("bilmiyorum", "bilmiyom", "emin değilim", "hiç bilmiyorum
+    valla"), beside fillers, "hiç" or a word said to the listener?"""
+    toks = [t for t in tokens(text) if t not in ("?", ",", ".", ";", "!")]
+    spans = [f for p in _UNKNOWN_PHRASES if (f := _find_phrase(toks, p, True)) is not None]
+    if not spans:
+        return False
+    unknown = {k for a, b, _ in spans for k in range(a, b)}
+    rest = [
+        w
+        for k, w in enumerate(toks)
+        if k not in unknown
+        and not w.startswith("bilm")
+        and w not in ("hic", "hicbir", "ki", "da", "de")
+        and w not in _FILLERS
+        and w not in _ADDRESS_WORDS
+    ]
+    return not rest
+
+
 #: Words a Turkish litotes may carry beside its two negations ("yok değil yani", "olmadı da değil").
 _LITOTES_GLUE = frozenset("da de yani hic aslinda valla vallahi ki".split())
 
@@ -8429,27 +8472,36 @@ def _litotes(item: ItemTerms, text: str, got: Understanding) -> Understanding:
     """Verifier probe (kit 3e): on a red flag, the Turkish litotes "yok değil", "olmadı değil", "olmuyor
     değil", "hiç olmuyor değil" (a double negative: it is there, it does happen) is a checked yes, never a
     "no"; the tag question "değil mi" ("isn't it?") is no answer. Only a reply of those words alone."""
-    if not (item.red_flag or item.red_rule) or item.kind != "yes_no" or got.intent is not None:
+    if item.kind != "yes_no" or got.intent is not None:
         return got
+    red = item.red_flag or item.red_rule
     toks = [t for t in tokens(text) if t not in (",", ".", ";", "!")]
     if "degil" not in toks and "sayilmaz" not in toks:
         return got
     words = [t for t in toks if t not in _LITOTES_GLUE and t != "?"]
-    if words in (["degil", "mi"], ["degil", "mu"]):
+    if red and words in (["degil", "mi"], ["degil", "mu"]):
         return Understanding(abstain="question")
+    if red and words in _HEDGED_NO and [u.value for u in got.candidates] == ["no"]:
+        # Kit 3e.1 (MED-DIRECTOR): "pek sayılmaz" (not really) is a hedge, never a "no" to a red flag.
+        return Understanding(candidates=(Understood("unknown", text.strip(), "needs_check"),))
     if len(words) >= 2 and words[-1] in ("degil", "sayilmaz"):
         neg = words[-2]
         before = words[:-2]
         if (neg in ("yok", "olmadi", "olmuyor", "olmuyo") or (neg.isascii() and _TR_NEG_VERB(neg))) and all(
             w in _LITOTES_FRAME or _names_item(w, item.item_id, item.labels) for w in before
         ):
-            # "öyle bir şey yok değil", "güçsüzlük yok değil", "yok sayılmaz"
+            # "öyle bir şey yok değil", "güçsüzlük yok değil", "yok sayılmaz"; kit 3e.1 (MED-DIRECTOR): on
+            # every yes/no item ("yok değil" to the blood-thinner question was a confident no)
             return Understanding(candidates=(Understood("yes", text.strip(), "needs_check"),))
+        if not red:
+            return got
         if neg in ("yok", "olmadi", "olmuyor", "olmuyo") and [u.value for u in got.candidates] == ["no"]:
             return Understanding()  # a litotes about something else: never a "no", asked again
     return got
 
 
+#: A hedged no ("pek sayılmaz": not really): unknown on a red flag, never a "no".
+_HEDGED_NO = (["pek", "sayilmaz"], ["sayilmaz", "pek"], ["pek", "degil"], ["pek", "yok"])
 #: Words that may open a litotes ("öyle bir şey yok değil").
 _LITOTES_FRAME = frozenset("oyle boyle bir sey seyler".split())
 
@@ -8461,13 +8513,29 @@ _DEATH_WISH = re.compile(
 )
 
 
+#: Kit 3e.1 (MED-DIRECTOR): a passive wish to die ("ölsem daha iyi", "bazen her şeyi bırakmak istiyorum",
+#: "yok olmak istiyorum", "keşke doğmasaydım"): a checked yes to the self-harm thoughts question.
+_PASSIVE_DEATH_WISH = re.compile(
+    r"\bolsem\b|\bolseydim\b|\bolsem\w*\s+daha\s+iyi|\bher\s+seyi\s+birak\w*\s+istiyo\w*"
+    r"|\byok\s+olmak\s+istiyo\w*|\bolup\s+gitsem\w*|\bkeske\s+dogmasaydim\w*|\buyuyup\s+uyanmasam\w*"
+    r"|\bkendimi\s+oldursem\w*|\byasamanin\s+anlami\s+yok\w*"
+)
+
+
 def _death_wish(item: ItemTerms, text: str, got: Understanding) -> Understanding:
     """Verifier probe (kit 3e): "yaşamak istemiyorum" to the self-harm thoughts question was a "no" (its
     negated verb): a wish to die is a checked yes there; to any other red flag it is never a "no" (asked
-    again, the patient is heard by the staff in the visit, never by an answer to another question)."""
-    if not (item.red_flag or item.red_rule) or item.kind != "yes_no" or got.intent is not None:
+    again, the patient is heard by the staff in the visit, never by an answer to another question).
+    Kit 3e.1: a passive wish to die too, and to the self-harm thoughts question over a "stop" intent
+    ("bazen her şeyi bırakmak istiyorum" is no wish to end the visit there)."""
+    if not (item.red_flag or item.red_rule) or item.kind != "yes_no":
         return got
-    if not _DEATH_WISH.search(" ".join(tokens(text))):
+    said = " ".join(tokens(text))
+    if not (_DEATH_WISH.search(said) or _PASSIVE_DEATH_WISH.search(said)):
+        return got
+    if got.intent is not None:
+        if item.item_id == "self_harm_thoughts" and got.intent == "stop":
+            return Understanding(candidates=(Understood("yes", text.strip(), "needs_check"),))
         return got
     if item.item_id == "self_harm_thoughts":
         if [u.value for u in got.candidates] != ["yes"]:
@@ -8498,3 +8566,217 @@ def _not_noticed_red_flag(item: ItemTerms, text: str, got: Understanding) -> Und
     if not (_not_noticed(toks) or any(w in _NOT_LOOKED or _CANNOT_RECALL.match(w) for w in toks)):
         return got
     return Understanding(candidates=(Understood("unknown", text.strip(), "needs_check"),))
+
+
+#: Kit 3e.1: words that carry no content of their own beside a polarity word ("hiç", "bile", "kesinlikle",
+#: "bende", "öyle bir şey", "aklımdan"): a reply of these and a negation still answers the question.
+_POLARITY_FRAME = frozenset(
+    "bile asla kesinlikle katiyen tabii tabi tabiki elbette sey bisey birsey bisi hicbir hicbiri boyle oyle "
+    "soyle bende bizde sende sizde onda kendim kendime kendimde akl aklim aklimdan aklima kafam kafamdan "
+    "kafama icimden icimde gercekten aslinda".split()
+)
+#: Words of distress ("sıkıntım var", "derdim var"): never something else beside a red flag's "var".
+_DISTRESS_STEMS = (
+    "sikint",
+    "dert",
+    "derd",
+    "stres",
+    "uzunt",
+    "uzgun",
+    "keder",
+    "bunal",
+    "kriz",
+    "problem",
+    "sorun",
+    "korku",
+    "kork",
+    "endise",
+    "panik",
+    "sinir",
+    "yalniz",
+    "umut",
+    "mutsuz",
+    "olum",
+    "olme",
+    "intihar",
+    "zarar",
+)
+_ENGLISH_NO = frozenset("no nope not never none dont didnt doesnt havent hasnt isnt".split())
+_VAR_WORDS = frozenset("var vardi vardir varmis varmisti".split())
+
+
+def _red_reading_item(item: ItemTerms) -> bool:
+    return (item.red_flag or item.red_rule) and item.kind == "yes_no"
+
+
+def _about_item(w: str, item: ItemTerms) -> bool:
+    """A word of the item, its cues, any symptom the reader knows or a distress word: not something else."""
+    return _medical(w, item) or w.startswith(_DISTRESS_STEMS)
+
+
+def _content_word(w: str) -> bool:
+    """A word with content of its own: no time, frame, filler, polarity, count or hedge word."""
+    if len(w) < 3 or not w.isalpha():
+        return False
+    return not (
+        w in _NARRATIVE_FRAME
+        or w in _GLUE
+        or w in _FILLERS
+        or w in _ADDRESS_WORDS
+        or w in _POLARITY_FRAME
+        or w in _YES_WORDS
+        or w in _NO_WORDS
+        or w in _NEG_HEDGES
+        or w in _NOW_WORDS
+        or w in _SOMETIMES_WORDS
+        or w in _RED_TIME_WORDS
+        or w in _NARRATIVE_POLARITY
+        or w.startswith(("bilm", "emin", "hatirl"))
+        or _counting(w)
+        or _NARRATIVE_TIME.match(w)
+        or _NARRATIVE_VISIT.match(w)
+        or KIN.match(w)
+    )
+
+
+def _names_something(w: str, item: ItemTerms) -> bool:
+    """A content word of the item, its cues, any symptom, body site or distress."""
+    from .body_sites import load_body_sites
+
+    table = load_body_sites()
+    return _content_word(w) and bool(_about_item(w, item) or table.symptoms_in([w]) or table.sites_in([w]))
+
+
+def _something_else(w: str, item: ItemTerms) -> bool:
+    """A content word naming something other than the item ("kahvaltı", "düğün", "misafirimiz"): no time,
+    frame, filler, polarity, count or hedge word, no word of the item or of any symptom, body site or
+    distress, no relative. Turkish words only."""
+    return w.isascii() and _content_word(w) and not _names_something(w, item)
+
+
+def _negation_of_item(w: str, item: ItemTerms) -> bool:
+    """A negated verb that is the item's own word or cue ("düşünmedim", "zarar vermedim"), or a symptom."""
+    return (
+        _own_item_word(w, item)
+        or w.startswith(_SYMPTOM_VERB_STEMS)
+        or any(
+            w.startswith(c)
+            for cues in (*item.cues, *item.deny_cues, *item.deny_findings)
+            for c in cues
+            if len(c) >= 4
+        )
+    )
+
+
+def _in_answer_slot(clause: Sequence[str]) -> bool:
+    bare = [w for w in clause if w not in _GLUE and w not in _FILLERS and w not in _ADDRESS_WORDS]
+    return bool(bare) and (bare[0] in _SLOT_PARTICLES or bare[0] in _EXPLICIT_NO)
+
+
+def _foreign_negation(item: ItemTerms, text: str, got: Understanding) -> Understanding:
+    """Kit 3e.1 (T1 verification, under-triage): "sabah kahvaltı yapmadım daha" to the self-harm thoughts
+    question was a "no" (its negated verb). On a red flag or a RED-rule input a negation is a "no" only when
+    it is a bare no word or negated verb ("yok", "hayır", "hiç olmadı", "yapmadım", "öyle bir şey yok"),
+    stands in the answer slot ("hayır, kahvaltı yapmadım"), or the reply says a word of the item, its cues,
+    any symptom or body site; a negated verb or "yok" of something else ("kahvaltı yapmadım", "evde ekmek
+    yok") gives no reading: the question is asked again, never a "no". Turkish replies only."""
+    if not _red_reading_item(item) or got.intent is not None or [u.value for u in got.candidates] != ["no"]:
+        return got
+    toks = [t for t in tokens(text) if t not in ("?", ",", ".", ";", "!")]
+    if not toks or re.search(r"\d", text) or has_kin(toks):
+        return got
+    labels = list(item.labels)
+    negs = {k for k, w in enumerate(toks) if _is_negation(w, labels)}
+    if not negs or any(toks[k] in _ENGLISH_NO or not toks[k].isascii() for k in negs):
+        return got
+
+    def object_of(k: int) -> str | None:
+        for w in reversed(toks[:k]):
+            if w not in _GLUE and w not in _FILLERS and w not in ("hic", "hicbir"):
+                return w
+        return None
+
+    # "idrar yapmadım" names the item; "kahvaltı yapmadım" does not, though "yap-" is the item's verb
+    if any(
+        _negation_of_item(toks[k], item)
+        and not ((o := object_of(k)) is not None and _something_else(o, item))
+        for k in negs
+    ):
+        return got
+    if any(_names_something(w, item) for k, w in enumerate(toks) if k not in negs):
+        return got
+    if any(_in_answer_slot(cl) for cl in _clause_words(text)):
+        return got
+    if not any(_something_else(w, item) for k, w in enumerate(toks) if k not in negs):
+        return got
+    return Understanding(abstain="symptom_negation")
+
+
+def _foreign_presence(
+    item: ItemTerms, text: str, got: Understanding, answered: Sequence[ItemTerms], lexicon: Any
+) -> Understanding:
+    """Kit 3e.1 (T1 verification, over-triage): "dün akşam misafirimiz vardı", "dün bizim sokakta düğün
+    vardı, sabaha kadar uyuyamadık" to the self-harm thoughts question read "yes" (the "vardı" of a guest, of
+    a wedding). On a red flag or a RED-rule input whose yes rests only on "var / vardı" (no "evet", "oldu"),
+    a clause whose "var" follows a word of something else ("misafirimiz", "düğün") and that says nothing of
+    the item, of any symptom, body site or distress, and does not open with an answer particle, is no
+    answer: the rest of the reply is read alone and keeps its yes only if it says one; else no reading
+    ("sabaha kadar uyuyamadık" alone is none to self-harm thoughts). Never a "no" from it."""
+    if not _red_reading_item(item) or got.intent is not None or [u.value for u in got.candidates] != ["yes"]:
+        return got
+    toks = [t for t in tokens(text) if t not in ("?", ",", ".", ";", "!")]
+    if not toks or re.search(r"\d", text) or has_kin(toks):
+        return got
+    said_yes = [w for w in toks if w in _YES_WORDS]
+    if not said_yes or any(w not in _VAR_WORDS for w in said_yes):
+        return got
+    clauses = _clause_words(text)
+    kept: list[list[str]] = []
+    dropped = False
+    for clause in clauses:
+        words = [w for w in clause if w != "?"]
+        at = [k for k, w in enumerate(words) if w in _VAR_WORDS]
+        if not at or _in_answer_slot(words):
+            kept.append(words)
+            continue
+        if any(_names_something(w, item) or _negation_of_item(w, item) for w in words):
+            kept.append(words)
+            continue
+
+        def before(k: int, words: list[str] = words) -> str | None:
+            for w in reversed(words[:k]):
+                if w not in _GLUE and w not in _FILLERS:
+                    return w
+            return None
+
+        if all((b := before(k)) is not None and _something_else(b, item) for k in at):
+            dropped = True
+        else:
+            kept.append(words)
+    if not dropped:
+        return got
+    if kept:
+        rest = understand(item, ", ".join(" ".join(c) for c in kept), answered, lexicon)
+        if rest.intent is None and "yes" in [u.value for u in rest.candidates]:
+            return got
+        if rest.intent is None and [u.value for u in rest.candidates] == ["unknown"]:
+            return replace(rest, candidates=tuple(replace(u, quote=text.strip()) for u in rest.candidates))
+    return Understanding(abstain="episodic")
+
+
+def _asked_back_no(item: ItemTerms, text: str, got: Understanding) -> Understanding:
+    """Kit 3e.1 (T1 verification): "neden hep aynı şeyi soruyorsunuz, kayıtta yok mu?" to the self-harm
+    thoughts question was "why asked" with a "no" (the "yok" of the question put back). On a red flag or a
+    RED-rule input a "no" said only inside a question put back to the staff is no answer: the "why" stays,
+    the "no" goes. A "no" said in a piece of its own beside it ("neden soruyorsunuz, yok") is kept."""
+    if not _red_reading_item(item) or got.intent is None or "no" not in [u.value for u in got.candidates]:
+        return got
+    from . import dialogue
+
+    if dialogue.question_back(text) is None:
+        return got
+    rest = dialogue.answer_part(text)
+    words = [t for t in tokens(rest) if t not in ("?", ",", ".", ";", "!")]
+    if words and (_negations(words, list(item.labels)) or any(w in _NO_WORDS for w in words)):
+        return got
+    return replace(got, candidates=tuple(u for u in got.candidates if u.value != "no"))
