@@ -131,8 +131,8 @@ async def test_sc5_the_story_tells_the_kilos(make_app, staff_headers, inference)
 
 async def test_sc6_sc7_a_relatives_red_session(make_app, staff_headers, inference):
     """A relative tells the fever, the confusion is confirmed: RED. The staff line holds; the relative gets
-    the relative's RED script and the informant is "proxy". Pack revision 33 (owner decision 160; decision 155):
-    dahiliye's `t_fever_confused` makes the fever open the red flag `drowsy_confused`, so the told fever is
+    the relative's RED script and the informant is "proxy". Pack revision 33 (owner decision 160; decision
+    155): dahiliye's `t_fever_confused` makes the fever open the red flag `drowsy_confused`, so the told fever is
     checked at once, before the RED (P10), and the relative confirms it: the line reads a confirmed fever
     (the told-in-RED "(doğrulanmadı: Ateş)" form is pinned on the engine in test_signoff_r22.py)."""
     app = make_app(decision_model=True)
