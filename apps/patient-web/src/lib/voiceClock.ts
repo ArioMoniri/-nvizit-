@@ -4,6 +4,8 @@
  * starts when the voice is heard, follows the voice's time, and pauses when the voice pauses. So the lips can
  * neither lead nor drift, whatever the network or the decoder does.
  */
+import { isUnlockSound } from "./voiceUnlock";
+
 let element: HTMLAudioElement | null = null;
 const listeners = new Set<() => void>();
 
@@ -102,7 +104,8 @@ export function followVoice(video: HTMLVideoElement, voice: HTMLAudioElement, on
     if (Math.abs(video.playbackRate - rate) > 1e-6) video.playbackRate = rate;
   };
   const start = () => {
-    if (stopped || late) return;
+    // The short silence that unlocks the player at a touch (lib/voiceUnlock) is not a line.
+    if (stopped || late || isUnlockSound(voice)) return;
     // The lips were made for the line's own clip. Another voice for the line (live speech, because the clip
     // is missing on this pod) gets the generic speaking loop: never lips that say other timings.
     const lips = keyOf(video.currentSrc || video.src);
@@ -135,6 +138,8 @@ export function followVoice(video: HTMLVideoElement, voice: HTMLAudioElement, on
   voice.addEventListener("playing", start);
   voice.addEventListener("pause", pause);
   voice.addEventListener("ended", pause);
+  // #425: a voice that fails to load (a pod answering its clip with 503) fires "play" first: the lips stop.
+  voice.addEventListener("error", pause);
   video.addEventListener("waiting", waiting);
   video.addEventListener("stalled", waiting);
   video.pause();
@@ -152,6 +157,7 @@ export function followVoice(video: HTMLVideoElement, voice: HTMLAudioElement, on
     voice.removeEventListener("playing", start);
     voice.removeEventListener("pause", pause);
     voice.removeEventListener("ended", pause);
+    voice.removeEventListener("error", pause);
     video.removeEventListener("waiting", waiting);
     video.removeEventListener("stalled", waiting);
     if (lateTimer !== null) window.clearTimeout(lateTimer);

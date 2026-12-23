@@ -31,6 +31,7 @@ import { BootSplash } from "./Boot";
 import { errorText, notRetryable } from "./errors";
 import type { ScreenProps } from "./types";
 import type { Presentation } from "@/lib/presentation";
+import { installVoiceUnlock } from "@/lib/voiceUnlock";
 
 /** Chunk-loading placeholder, announced in the language of the screen it stands in for. */
 function Loading() {
@@ -106,6 +107,8 @@ export function BoothApp() {
   }, []);
   // RB-66: Back, Forward, a swipe or a back/forward-cache restore never reach an earlier screen.
   useEffect(() => lockHistory(), []);
+  // #425: the first touch of the page (the T.C. keypad) unlocks the voice for the whole visit.
+  useEffect(() => installVoiceUnlock(), []);
 
   // Staff signed in but no patient yet: lock back to staff sign-in after about 2 min idle.
   const idle = useIdle(!!booth && !booth.session_id && !!booth.staff, () => void resetBooth(), STAFF_IDLE_MS, IDLE_WARN_MS);

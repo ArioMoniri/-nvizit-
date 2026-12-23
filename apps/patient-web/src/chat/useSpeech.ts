@@ -8,7 +8,12 @@ import { applySpeechRate } from "@/lib/speechRate";
 import { readLevel } from "@/hooks/audioLevel";
 import { primeEnvelope } from "@/lib/mouthEnvelope";
 import { setVoiceElement, setVoiceLevel } from "@/lib/voiceClock";
-import { SpeechQueue, type SpeechItem } from "./speech";
+import { afterTouch, installVoiceUnlock, isUnlockSound, markUnlocked, voicePlayer } from "@/lib/voiceUnlock";
+import { reportVoiceFailure } from "@/lib/voiceReport";
+import { SpeechQueue, type PlayResult, type SpeechItem } from "./speech";
+
+/** A line the browser refused (no touch yet) is tried again at the next touch, or after this long without one. */
+export const RETRY_TOUCH_MS = 1500;
 
 /**
  * The assistant's voice: the latest turn's bubbles are spoken in order while `enabled` (scripted
@@ -20,6 +25,11 @@ import { SpeechQueue, type SpeechItem } from "./speech";
  */
 export function useSpeech(enabled: boolean, lang: Lang, hold: boolean) {
   const [speaking, setSpeaking] = useState<number | null>(null);
+  /** #425: the line whose voice is sounding now (its audio fired "playing" and has not paused or ended). Her
+   * mouth and the speaking badges follow this, never the script: no silent talking face. */
+  const [sounding, setSounding] = useState<number | null>(null);
+  /** The last line that could not be heard (the retry included), for its "Dinle"; cleared when a line sounds. */
+  const [missed, setMissed] = useState<SpeechItem | null>(null);
   const audio = useRef<HTMLAudioElement | null>(null);
   const settle = useRef<(() => void) | null>(null);
   const clips = useRef(new Map<string, Promise<string | null>>());
@@ -50,10 +60,11 @@ export function useSpeech(enabled: boolean, lang: Lang, hold: boolean) {
 
   // Dynamic TTS, fetched as soon as a bubble is queued and cached per text; an aborted fetch (its turn
   // is over) is forgotten so a later turn can ask again.
-  const tts = useCallback((text: string, signal?: AbortSignal): Promise<string | null> => {
-    const hit = clips.current.get(text);
+  const tts = useCallback((text: string, signal?: AbortSignal, live = false): Promise<string | null> => {
+    const key = live ? `\u0000live\u0000${text}` : text;
+    const hit = clips.current.get(key);
     if (hit) return hit;
-    const p = api.tts(text, langRef.current, signal).then(
+    const p = api.tts(text, langRef.current, signal, live).then(
       (r) => {
         const who = r.speaker ?? "viva";
         // Owner decision 202: Vida's live told confirmation; his mouth follows this clip's envelope.
@@ -62,76 +73,119 @@ export function useSpeech(enabled: boolean, lang: Lang, hold: boolean) {
         setVoices((m) => (m.get(text) === who ? m : new Map([...m, [text, who]])));
         return r.clip_url;
       },
-      () => {
-        if (signal?.aborted) clips.current.delete(text);
+      (err: unknown) => {
+        if (signal?.aborted) clips.current.delete(key);
+        else {
+          // Not kept: a voice that did not answer this time may answer the retry.
+          clips.current.delete(key);
+          reportVoiceFailure("tts_failed", "/api/v1/tts", "POST", err);
+        }
         return null;
       },
     );
-    clips.current.set(text, p);
+    clips.current.set(key, p);
     return p;
   }, []);
 
-  // One queue per mounted page, made after render (it holds the player).
+  // One queue per mounted page, made after render. The player is the page's one voice element
+  // (lib/voiceUnlock): the patient's first touch, wherever it was, has unlocked it.
   useEffect(() => {
-    if (audio.current) setVoiceElement(audio.current);
+    installVoiceUnlock();
+    const player = voicePlayer();
+    if (player) {
+      audio.current = player;
+      setVoiceElement(player); // the line video follows this player's time (lib/voiceClock)
+    }
+    const lineOf = () => speakingItem.current?.id ?? null;
+    const onPlaying = () => {
+      const a = audio.current;
+      if (!a || isUnlockSound(a)) return;
+      markUnlocked();
+      const id = lineOf();
+      setSounding(id);
+      if (id !== null) setMissed(null);
+    };
+    const onQuiet = () => setSounding(null);
+    if (player && typeof player.addEventListener === "function") {
+      player.addEventListener("playing", onPlaying);
+      for (const ev of ["pause", "ended", "emptied", "error"]) player.addEventListener(ev, onQuiet);
+    }
+    let cancelTouch: (() => void) | null = null;
+    /** The audio the browser refused last: its retry waits for a touch. */
+    let blockedUrl: string | null = null;
     const q = new SpeechQueue({
-      resolve: (item, signal) => tts(item.text, signal),
-      play: (url, current) =>
-        new Promise<boolean>((resolve) => {
-          if (typeof Audio === "undefined") return resolve(false);
-          let a = audio.current;
-          if (!a) {
-            a = audio.current = new Audio();
-            setVoiceElement(a); // the line video follows this player's time (lib/voiceClock)
-          }
+      resolve: (item, signal) => tts(item.text, signal, !!item.live),
+      play: (url, current, retry) =>
+        new Promise<PlayResult>((resolve) => {
+          const a = audio.current;
+          if (!a) return resolve(false);
           meter.current ??= playbackMeter(a);
-          let failed = false;
+          let outcome: PlayResult = true;
+          let settled = false;
           const done = () => {
+            if (settled) return;
+            settled = true;
             a.onended = null;
             a.onerror = null;
+            cancelTouch?.();
+            cancelTouch = null;
             settle.current = null;
-            resolve(!failed);
+            resolve(outcome);
           };
           settle.current = done;
           a.onended = done;
-          // The clip is not on this pod or cannot be decoded: reported, so the line is said live instead.
+          // The clip is not on this pod or cannot be decoded (a pod without its clip files answers 503):
+          // reported, and the line is said live instead.
           a.onerror = () => {
-            failed = true;
+            outcome = false;
+            reportVoiceFailure(url.includes("/clips/") ? "clip_unplayable" : "audio_unplayable", url, "GET", null, true);
             done();
           };
           if (!current()) return done();
-          // RB-57: this line's first audio (an older line's listener that never fired is dropped first).
-          if (typeof a.addEventListener === "function") {
-            if (onFirst.current) a.removeEventListener("playing", onFirst.current);
-            const heard = firstAudio.current;
-            const item = speakingItem.current;
-            onFirst.current = heard ? () => heard(item ? (voiceOf.current.get(item.text) ?? (item.clip ? null : "vela")) : null) : null;
-            if (onFirst.current) a.addEventListener("playing", onFirst.current, { once: true });
-          }
-          a.src = url;
-          applySpeechRate(a);
-          try {
-            const playing = a.play() as Promise<void> | undefined;
-            // A play() that resolves after a newer turn started is silenced at once.
-            if (playing && typeof playing.then === "function")
-              playing.then(
-                () => {
-                  if (!current()) {
-                    a.pause();
+          const start = () => {
+            if (settled) return;
+            if (!current()) return done();
+            // RB-57: this line's first audio (an older line's listener that never fired is dropped first).
+            if (typeof a.addEventListener === "function") {
+              if (onFirst.current) a.removeEventListener("playing", onFirst.current);
+              const heard = firstAudio.current;
+              const item = speakingItem.current;
+              onFirst.current = heard ? () => heard(item ? (voiceOf.current.get(item.text) ?? (item.clip ? null : "vela")) : null) : null;
+              if (onFirst.current) a.addEventListener("playing", onFirst.current, { once: true });
+            }
+            a.src = url;
+            applySpeechRate(a);
+            try {
+              const playing = a.play() as Promise<void> | undefined;
+              // A play() that resolves after a newer turn started is silenced at once.
+              if (playing && typeof playing.then === "function")
+                playing.then(
+                  () => {
+                    markUnlocked();
+                    if (!current()) {
+                      a.pause();
+                      done();
+                    }
+                  },
+                  (err: unknown) => {
+                    // NotAllowedError: the browser wants a touch first. Not a missing clip (a live line would be
+                    // refused as well): the queue tries this audio once more, at the next touch.
+                    const blocked = err instanceof DOMException && err.name === "NotAllowedError";
+                    if (!blocked && settled) return; // the error event came first
+                    outcome = blocked ? "blocked" : false;
+                    blockedUrl = blocked ? url : null;
                     done();
-                  }
-                },
-                (err: unknown) => {
-                  // NotAllowedError (no gesture yet) is not a missing clip: a live line would be refused too.
-                  failed = !(err instanceof DOMException && err.name === "NotAllowedError");
-                  done();
-                },
-              );
-            else done();
-          } catch {
-            failed = true;
-            done();
-          }
+                  },
+                );
+              else done();
+            } catch {
+              outcome = false;
+              done();
+            }
+          };
+          // The second try of a refused line starts inside the patient's next touch (or a moment later).
+          if (retry && blockedUrl === url) cancelTouch = afterTouch(start, RETRY_TOUCH_MS);
+          else start();
         }),
       stop: () => {
         const a = audio.current;
@@ -141,7 +195,14 @@ export function useSpeech(enabled: boolean, lang: Lang, hold: boolean) {
         }
         settle.current?.();
       },
-      onSilent: (item) => lineSilent(item.text, item.clip),
+      // Neither the voice nor its retry was heard: counted (RB-57 `silent`), on the admin's kiosk-error page with
+      // its cause, and the line keeps a "Dinle" (her mouth never moved: nothing sounded).
+      onSilent: (item) => {
+        lineSilent(item.text, item.clip);
+        const { reason, ...line } = item;
+        setMissed(byId.current.get(item.id) ?? line);
+        reportVoiceFailure(reason === "blocked" ? "audio_blocked" : "audio_silent", item.clip ?? "/api/v1/tts", item.clip ? "GET" : "POST", null);
+      },
       onSpeaking: (id) => {
         const item = id === null ? undefined : byId.current.get(id);
         speakingItem.current = item ?? null;
@@ -154,6 +215,11 @@ export function useSpeech(enabled: boolean, lang: Lang, hold: boolean) {
     return () => {
       q.clear();
       queue.current = null;
+      cancelTouch?.();
+      if (player && typeof player.removeEventListener === "function") {
+        player.removeEventListener("playing", onPlaying);
+        for (const ev of ["pause", "ended", "emptied", "error"]) player.removeEventListener(ev, onQuiet);
+      }
       if (audio.current) setVoiceElement(null);
     };
   }, [tts]);
@@ -209,7 +275,7 @@ export function useSpeech(enabled: boolean, lang: Lang, hold: boolean) {
   /** Who speaks a text spoken live, once the api has answered; undefined until then. */
   const speakerOf = useCallback((text: string): Speaker | undefined => voices.get(text), [voices]);
 
-  return { say, replay, stop, speaking, level, progress, speakerOf };
+  return { say, replay, stop, speaking, sounding, missed, level, progress, speakerOf };
 }
 
 type Capturable = HTMLAudioElement & { captureStream?: () => MediaStream; mozCaptureStream?: () => MediaStream };
