@@ -786,6 +786,9 @@ export const en: Dict = {
       exists: "You have already filled in the pre-visit for this appointment. Would you like to start again?",
       restart: "Start again",
       keep: "Cancel",
+      /** Site N6 (draft, waiting for sign-off; shown only once BoothApp.LANGUAGE_FALLBACK_LINE_SIGNED): the chosen
+       *  language is not installed or offered on this server and the visit goes on in Turkish. */
+      languageFallback: "The language you chose is not available on this kiosk right now. We will continue in Turkish.",
     },
     done: {
       title: "Completed",

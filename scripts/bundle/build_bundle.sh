@@ -234,6 +234,8 @@ info_args=(--version "$version" --glibc "$min_glibc" --schema-head "$schema_head
 python3 scripts/bundle/bundle_tools.py info "$tree" "${info_args[@]}"
 
 # ── checks, checksums, signature ────────────────────────────────────────────────────────────────────
+say "patient languages: every pack translation and booth text of en, ar and ru is in the knowledge directory"
+python3 scripts/bundle/bundle_tools.py languages "$tree" >/dev/null
 say "forbidden-content scan"
 python3 scripts/bundle/bundle_tools.py scan "$tree"
 for part in knowledge web installer config; do

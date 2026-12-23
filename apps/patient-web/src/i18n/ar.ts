@@ -791,6 +791,9 @@ export const ar: Dict = {
       exists: "لقد أكملت المقابلة المسبقة لهذا الموعد من قبل. هل تريد البدء من جديد؟",
       restart: "ابدأ من جديد",
       keep: "إلغاء",
+      /** Site N6 (draft, waiting for sign-off; shown only once BoothApp.LANGUAGE_FALLBACK_LINE_SIGNED): the chosen
+       *  language is not installed or offered on this server and the visit goes on in Turkish. */
+      languageFallback: "اللغة التي اخترتموها غير متاحة على هذا الجهاز حاليًا. سنتابع معكم باللغة التركية.",
     },
     done: {
       title: "اكتمل",

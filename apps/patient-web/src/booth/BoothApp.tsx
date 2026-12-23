@@ -3,10 +3,12 @@ import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from "react";
 import { Button, InlineError, Skeleton } from "@onvizit/ui";
 import { tr } from "@/i18n/tr";
-import { AUTONYMS, dirOf, toLang, type Lang } from "@/i18n";
+import { AUTONYMS, DICTS, dirOf, toLang, type Lang } from "@/i18n";
 import { I18nProvider, useI18n } from "@/i18n/context";
 import { api, ApiError, type Api } from "@/lib/api";
-import { CONSENT_SCOPES, type BoothContext, type ConsentScope, type Mode, type Screen, type SessionState } from "@/lib/schemas";
+import { CONSENT_SCOPES, type BoothContext, type ConsentScope, type LanguageInfo, type Mode, type Screen, type SessionState } from "@/lib/schemas";
+import { TURKISH_ONLY, usableLanguages } from "@/lib/languages";
+import type { Verified } from "@/stage/StageOnboarding";
 import { readConsents } from "@/lib/consents";
 import { introSeen } from "@/lib/intro";
 import { ENDED_PARAM } from "@/lib/ended";
@@ -75,6 +77,7 @@ export function BoothApp() {
   const presentation = usePresentation();
   const pod = presentation?.ui.mode === "stage";
   const [podSession, setPodSession] = useState<string | null>(null);
+  const [podNotice, setPodNotice] = useState<LanguageNotice | null>(null);
   const [notice] = useState<string | null>(() => {
     if (typeof window === "undefined") return null;
     const p = new URLSearchParams(window.location.search).get("signin");
@@ -103,12 +106,16 @@ export function BoothApp() {
   // Staff signed in but no patient yet: lock back to staff sign-in after about 2 min idle.
   const idle = useIdle(!!booth && !booth.session_id && !!booth.staff, () => void resetBooth(), STAFF_IDLE_MS, IDLE_WARN_MS);
 
-  if (pod && podSession) return <SessionRunner booth={podContext(presentation, podSession)} sessionId={podSession} />;
+  if (pod && podSession) return <SessionRunner booth={podContext(presentation, podSession)} sessionId={podSession} notice={podNotice} />;
   if (pod && (booth || error) && !booth?.session_id) {
     return (
-      <I18nProvider lang="tr">
-        <PodStart presentation={presentation} onStarted={setPodSession} />
-      </I18nProvider>
+      <PodStart
+        presentation={presentation}
+        onStarted={(id, notice) => {
+          setPodNotice(notice);
+          setPodSession(id);
+        }}
+      />
     );
   }
   if (error && presentation) {
@@ -161,16 +168,50 @@ export function podContext(presentation: Presentation, sessionId: string): Booth
   };
 }
 
-/** The pod's first screens; the session starts once the patient confirms the appointment. */
-function PodStart({ presentation, onStarted }: { presentation: Presentation; onStarted: (sessionId: string) => void }) {
+/**
+ * Site N6: the patient line that says the chosen language is not available here and the visit goes on in
+ * Turkish. Drafted in tr/en/ar/ru (`stage.onboarding.languageFallback`), waiting for its sign-off: until it is
+ * signed the booth falls back to Turkish without saying so.
+ */
+export const LANGUAGE_FALLBACK_LINE_SIGNED = false;
+
+/** The fallback line, in the language the patient chose. */
+export type LanguageNotice = { text: string; lang: Lang };
+
+/** The pod's first screens; the session starts once the patient confirms the appointment, in the language chosen
+ *  there (only the languages installed and offered on this server are listed). A language the server does not
+ *  offer starts the session in Turkish (site N6). */
+function PodStart({ presentation, onStarted }: { presentation: Presentation; onStarted: (sessionId: string, notice: LanguageNotice | null) => void }) {
+  const [languages, setLanguages] = useState<LanguageInfo[]>(TURKISH_ONLY);
+  const [lang, setLang] = useState<Lang>("tr");
+  useEffect(() => {
+    let live = true;
+    api.languages().then(
+      (list) => live && setLanguages(usableLanguages(list)),
+      () => undefined, // stays Turkish only
+    );
+    return () => {
+      live = false;
+    };
+  }, []);
+  const notice = (asked: Lang): LanguageNotice | null =>
+    LANGUAGE_FALLBACK_LINE_SIGNED && asked !== "tr" ? { text: DICTS[asked].stage.onboarding.languageFallback, lang: asked } : null;
+  const start = async (v: Verified, restart: boolean) => {
+    const body = { lookup_id: v.lookupId, choice_id: v.appointment.choice_id, mode: "voice" as const, ...(restart ? { on_existing: "restart" as const } : {}) };
+    try {
+      const r = await api.startFromLookup({ ...body, language: lang });
+      onStarted(r.session_id, r.language_fallback ? notice(lang) : null);
+    } catch (e) {
+      // An api that still refuses the language after the lookup: the same visit, in Turkish.
+      if (!(e instanceof ApiError) || e.code !== "language_unavailable" || lang === "tr") throw e;
+      const r = await api.startFromLookup({ ...body, language: "tr" });
+      onStarted(r.session_id, notice(lang));
+    }
+  };
   return (
-    <StageOnboarding
-      presentation={presentation}
-      onVerified={async (v, restart) => {
-        const r = await api.startFromLookup({ lookup_id: v.lookupId, choice_id: v.appointment.choice_id, language: "tr", mode: "voice", ...(restart ? { on_existing: "restart" as const } : {}) });
-        onStarted(r.session_id);
-      }}
-    />
+    <I18nProvider lang={lang}>
+      <StageOnboarding presentation={presentation} languages={languages} lang={lang} onLanguage={(c) => setLang(toLang(c))} onVerified={start} />
+    </I18nProvider>
   );
 }
 
@@ -199,14 +240,29 @@ export function IdleWarning({ idle, who = "patient" }: { idle: Idle; who?: "pati
 }
 
 /** Renders whatever `SessionState.screen` says. Every answer is a POST; the server decides what comes next. */
-export function SessionRunner({ booth, sessionId }: { booth: BoothContext; sessionId: string }) {
+export function SessionRunner({ booth, sessionId, notice = null }: { booth: BoothContext; sessionId: string; notice?: LanguageNotice | null }) {
   const [lang, setLang] = useState<Lang>("tr");
+  const [shown, setShown] = useState(notice);
+  useEffect(() => {
+    if (!shown) return;
+    const t = window.setTimeout(() => setShown(null), NOTICE_MS);
+    return () => window.clearTimeout(t);
+  }, [shown]);
   return (
     <I18nProvider lang={lang}>
+      {shown ? (
+        // Site N6: said in the language the patient chose, while the visit goes on in Turkish.
+        <p className="pw-lang-notice glass-pill" role="status" lang={shown.lang} dir={dirOf(shown.lang)} onClick={() => setShown(null)}>
+          {shown.text}
+        </p>
+      ) : null}
       <SessionView booth={booth} sessionId={sessionId} onLanguage={setLang} />
     </I18nProvider>
   );
 }
+
+/** How long the language notice stays on screen. */
+const NOTICE_MS = 8000;
 
 /** The session in its own language: `onLanguage` lifts `SessionState.language` to the provider above. */
 function SessionView({ booth, sessionId, onLanguage }: { booth: BoothContext; sessionId: string; onLanguage: (l: Lang) => void }) {

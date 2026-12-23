@@ -46,6 +46,12 @@ inference_url = "http://127.0.0.1:8001"
 # (default 20 on the pod, 0.1 to 120; the variable ONVIZIT_PREVISIT_TEXT_DEADLINE_S is the same setting).
 # previsit_text_deadline_s = 20
 
+[booth]
+# The patient languages the booth offers (Turkish always). A language listed here is offered only when its
+# pack translations and booth texts are in this release's knowledge directory and signed; any other is
+# never shown. Unset: Turkish only.
+languages = ["tr"]   # e.g. ["tr", "en", "ar", "ru"]
+
 [services]
 # Loopback listeners of the two inner processes; the gateways are the only doors from outside.
 api = "127.0.0.1:8000"
