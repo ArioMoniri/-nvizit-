@@ -9,10 +9,12 @@ admin; a change needs ``platform_operator``. No value of a secret leaves through
 from __future__ import annotations
 
 import time
+from datetime import UTC, datetime
 from typing import Any
 
 from fastapi import APIRouter, Request, Response
 from onvizit_obs import SafeError
+from onvizit_obs.endpoints import untracked
 from pydantic import BaseModel, Field
 
 from onvizit_api import (
@@ -21,11 +23,13 @@ from onvizit_api import (
     booth_lookup,
     deid,
     endpoint_certs,
+    endpoint_history,
     prompt_store,
     secrets_store,
     settings_store,
     slo_burn,
 )
+from onvizit_api.canonical import iso
 from onvizit_api.deps import admin_principal, require_internal, services, tx
 
 router = APIRouter(prefix="/admin/v1", tags=["admin"])
@@ -101,11 +105,14 @@ async def secrets_for_inference(request: Request, response: Response) -> dict[st
 async def probe(target: str, request: Request) -> dict[str, Any]:
     """The "Test et" of an endpoint: a fixed request with no patient data (the appointment service's
     ``GET /health``, never a T.C. number; a second of silence to STT; a fixed word to TTS; the model's
-    canary). Every probe is audited (``endpoint.probed``: who, which endpoint, the closed result)."""
+    canary). Every probe is audited (``endpoint.probed``: who, which endpoint, the closed result). A probe
+    is an active check: its calls are kept out of the endpoint's traffic statistics (``untracked``), so a
+    refused "Test et" never turns the row red; the speech service does the same for its own probes."""
     who = await admin_principal(request, *secrets_store.WRITERS)
     if target not in admin_runtime.TARGETS:
         raise SafeError("unknown_target", "Böyle bir bağlantı yok.", status_code=404)
-    result = await _probe(target, request)
+    with untracked():
+        result = await _probe(target, request)
     async with tx(request) as db:
         await audit.write(
             db,
@@ -120,6 +127,7 @@ async def probe(target: str, request: Request) -> dict[str, Any]:
                 "code": result.get("code"),
                 "latency_ms": result.get("latency_ms"),
                 **({"via": result["via"]} if result.get("via") else {}),
+                **({"health_status": result["health_status"]} if result.get("health_status") else {}),
                 "assertion": who.assertion(),
             },
         )
@@ -181,23 +189,50 @@ async def telemetry_backfill(request: Request, response: Response) -> dict[str, 
 
 
 async def _endpoint_rows(request: Request) -> dict[str, Any]:
-    svc = services(request)
-    async with tx(request) as db:
+    return await endpoint_rows(services(request))
+
+
+async def endpoint_rows(svc: Any) -> dict[str, Any]:
+    """Both services' endpoint rows with the persisted history merged in (:mod:`endpoint_history`):
+    read by the page and, every minute, by the api's history round."""
+    async with svc.sessionmaker() as db, db.begin():
         values = (await settings_store.snapshot(db)).values
-    rows = [{"service": "api"} | s for s in svc.telemetry.report(admin_runtime.API_ENDPOINTS)]
+    telemetry = svc.telemetry
+    rows = [{"service": "api"} | s for s in telemetry.report(admin_runtime.API_ENDPOINTS)]
     for row in rows:
+        row["hourly"] = telemetry.hourly(str(row["endpoint"]))
+        row["process_started_at"] = iso(datetime.fromtimestamp(telemetry.started_at, UTC))
         note = admin_runtime.availability(str(row["endpoint"]), values, svc.settings)
         if note is not None:
             row["availability"] = note
+    boots = {"api": telemetry.boot}
     answer = await svc.inference.admin("GET", "/internal/telemetry", timeout=5.0)
     remote = answer[1] if answer is not None and answer[0] == 200 and isinstance(answer[1], dict) else None
     reported = remote.get("endpoints") if remote else None
     if isinstance(reported, list):
-        rows += [{"service": "inference"} | s for s in reported if isinstance(s, dict) and "endpoint" in s]
+        started = remote.get("started_at") if remote else None
+        since = iso(datetime.fromtimestamp(started, UTC)) if isinstance(started, int | float) else None
+        rows += [
+            {"service": "inference", "process_started_at": since} | s
+            for s in reported
+            if isinstance(s, dict) and "endpoint" in s
+        ]
+        if remote and isinstance(remote.get("boot"), str) and remote["boot"]:
+            boots["inference"] = remote["boot"]
     else:
         empty = admin_runtime.EndpointTelemetry().report(admin_runtime.INFERENCE_ENDPOINTS)
         rows += [{"service": "inference"} | s for s in empty]
+    await endpoint_history.merge(svc.sessionmaker, rows, boots)
     return {"inference_reachable": isinstance(reported, list), "endpoints": rows}
+
+
+@router.get("/telemetry/incidents")
+async def telemetry_incidents(request: Request, response: Response) -> dict[str, Any]:
+    """ "Olay kaydı": every endpoint failure longer than five minutes, newest first (start, end, code)."""
+    await admin_principal(request)
+    _no_store(response)
+    async with tx(request) as db:
+        return {"incidents": await endpoint_history.incidents(db)}
 
 
 @router.get("/telemetry/certificates")
