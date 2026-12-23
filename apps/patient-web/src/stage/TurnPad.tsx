@@ -46,7 +46,8 @@ export function TurnPad({
   useLayoutEffect(() => {
     const root = rootRef.current;
     if (!root) return;
-    const read = () => setView({ w: root.clientWidth, h: root.clientHeight });
+    // The screen itself (the overlay is fixed to it), not the stage, which may be taller than the screen.
+    const read = () => setView({ w: window.innerWidth, h: window.innerHeight });
     read();
     const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(read);
     ro?.observe(root);
