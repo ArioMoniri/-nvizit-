@@ -64,3 +64,13 @@ the f23a pack with apply-delta.
 `onvizit-media-delta-f23a0300be37-586721cdac27.tar` (522,240 bytes, sha256 ddcb0456…85ca6) adds Viva's 5 re-rendered
 lines that name Vida in the masculine (decision 171: intro line 3 en/ar/ru, hand-over line ar/ru) to the f23a
 media: clip manifest f23a0300be37 → 586721cdac27 (claude/all-languages). Checked by applying it to the f23a pack.
+
+## Mouth envelopes (deltas of envelopes only)
+
+`onvizit-media-delta-586721cdac27-586721cdac27-mouth.tar` (6,348,800 bytes, sha256 4d27b3ae…325e, 2,859 envelopes)
+and `onvizit-media-delta-1dd5e3a98ade-1dd5e3a98ade-mouth.tar` (3,604,480 bytes, sha256 953a2d58…b816, 1,581
+envelopes) add every clip's mouth envelope (`mascot/mouth/<clip sha>.json`, services/inference voice/mouth.py) to
+those two packs, which were built before the envelopes existed. Each envelope names its clip's audio and is checked
+against it. They need the `onvizitctl` of PR #411 (on #317), which applies a delta of envelopes only; an older one
+refuses them ("no entries") and changes nothing. A kit's `install.sh` applies them after the install like any delta;
+for another pack they are refused, with nothing changed. Checked by applying each to its pack (and again: unchanged).
