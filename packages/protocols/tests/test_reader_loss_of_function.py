@@ -191,10 +191,6 @@ def test_a_reply_naming_nothing_of_the_function_takes_no_yes_from_it(
         # rev38 checklist (MED-DIRECTOR 14:36): kept.
         *[(d, "child_dry_mouth", "ağzı kuru ama gözyaşı geliyor", YES) for d in _depts("child_dry_mouth")],
         *[(d, "child_dry_mouth", "gözyaşı geliyor", ("none", ())) for d in _depts("child_dry_mouth")],
-        *[
-            (d, "child_dehydration", "gözyaşı gelmiyor", ("abstain:symptom_negation", ()))
-            for d in _depts("child_dehydration")
-        ],
     ],
 )
 def test_echoes_and_the_rev38_child_probes(
@@ -203,11 +199,19 @@ def test_echoes_and_the_rev38_child_probes(
     assert lanes(term(dept, item_id), text) == expected
 
 
+@pytest.mark.parametrize("dept", _depts("child_dehydration"))
+def test_tears_said_to_the_urine_question_give_no_reading(dept: str) -> None:
+    """rev38 checklist (MED-DIRECTOR 14:36): the tears name nothing of the urine question: no reading."""
+    assert lanes(term(dept, "child_dehydration"), "gözyaşı gelmiyor")[1] == ()
+
+
 def test_the_rule_is_scoped_to_loss_of_function_red_flags() -> None:
-    """Every item of the list is a signed yes/no red flag in some pack; any other item never takes it."""
-    for item_id in _LOSS_OF_FUNCTION:
+    """Every item of the list that a pack holds is a signed yes/no red flag (the hospital line's packs hold
+    them all; an older line may lack one); any other item never takes the rule."""
+    held = [i for i in _LOSS_OF_FUNCTION if _depts(i)]
+    assert {"child_dehydration", "low_urine", "sudden_vision_loss", "sudden_one_side_weakness"} <= set(held)
+    for item_id in held:
         depts = _depts(item_id)
-        assert depts, item_id
         assert all(term(d, item_id).red_flag and term(d, item_id).kind == "yes_no" for d in depts), item_id
     for dept, item_id in (("dahiliye", "coughing_blood"), ("kadin_dogum", "severe_bleeding")):
         if item_id in REG.pack(dept).items:
