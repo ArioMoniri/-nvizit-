@@ -250,14 +250,26 @@ export function TypeTray({
  * keyboard works too (walkthrough item 9, for staff testing and accessibility): digits (the number row or
  * the numpad), Backspace erases, Enter sends. Enter on a focused key presses that key, as a button does.
  */
-export function Keypad({ onDigit, onErase, onGo, canGo, busy }: { onDigit: (d: string) => void; onErase: () => void; onGo: () => void; canGo: boolean; busy?: boolean }) {
-  const { t } = useI18n();
-  const o = t.stage.onboarding;
-  const live = useRef({ onDigit, onErase, onGo, canGo, busy });
+export interface KeypadKeys {
+  onDigit: (d: string) => void;
+  onErase: () => void;
+  onGo: () => void;
+  canGo: boolean;
+  busy?: boolean;
+}
+
+/**
+ * The T.C. keypad's physical keys (walkthrough item 9), while `on`. The keypad listens itself; the T.C. screen
+ * also listens while a state card has taken the keypad's tray, so a digit typed then goes on with the number
+ * (and puts the card away), as a tap on "Numarayı düzelt" and then a key would.
+ */
+export function useKeypadKeys(keys: KeypadKeys, on = true) {
+  const live = useRef(keys);
   useEffect(() => {
-    live.current = { onDigit, onErase, onGo, canGo, busy };
+    live.current = keys;
   });
   useEffect(() => {
+    if (!on) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.isComposing || e.altKey || e.ctrlKey || e.metaKey) return;
       const el = e.target instanceof HTMLElement ? e.target : null;
@@ -273,7 +285,13 @@ export function Keypad({ onDigit, onErase, onGo, canGo, busy }: { onDigit: (d: s
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [on]);
+}
+
+export function Keypad({ onDigit, onErase, onGo, canGo, busy }: KeypadKeys) {
+  const { t } = useI18n();
+  const o = t.stage.onboarding;
+  useKeypadKeys({ onDigit, onErase, onGo, canGo, busy });
   return (
     <>
       {["1", "2", "3", "4", "5", "6", "7", "8", "9"].map((d, n) => (

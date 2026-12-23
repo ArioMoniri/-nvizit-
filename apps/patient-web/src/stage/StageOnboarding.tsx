@@ -9,7 +9,7 @@ import { api, ApiError } from "@/lib/api";
 import { logBoothEvent } from "@/lib/boothEvents";
 import type { Presentation } from "@/lib/presentation";
 import type { LookupAppointment, LookupResponse } from "@/lib/schemas";
-import { Key, Keypad } from "./Dock";
+import { Key, Keypad, useKeypadKeys, type KeypadKeys } from "./Dock";
 import { Glass } from "./Glass";
 import { Mascot } from "./Mascot";
 import { StageRoot } from "./StageRoot";
@@ -140,6 +140,24 @@ export function StageOnboarding({ presentation, onVerified }: { presentation: Pr
   const line = step === "tc" ? o.ask : step === "appt2" ? o.pick : exists ? o.exists : child ? ce.childFound : o.found;
   // After a refusal the kept number stays in its slots; a screen reader is told its last two digits.
   const shown = !!note?.keep && digits.length === TC_DIGITS;
+  const keypad: KeypadKeys = {
+    busy,
+    canGo: digits.length > 0,
+    onDigit: (d) => {
+      setNote(null);
+      setKeys((k) => k + 1);
+      setDigits((v) => (v.length < TC_DIGITS ? v + d : v));
+    },
+    onErase: () => {
+      setNote(null);
+      setKeys((k) => k + 1);
+      setDigits((v) => v.slice(0, -1));
+    },
+    onGo: () => void lookup(),
+  };
+  // While a state card has the keypad's tray, a typed digit or Backspace goes on with the number and puts the
+  // card away (walkthrough item 9); Enter does not send again (the card has its own keys).
+  useKeypadKeys({ ...keypad, canGo: false }, step === "tc" && !!note);
 
   return (
     <StageRoot stage="pip" m={step === "tc" ? "onb" : step} alt={step === "appt"} label={t.stage.call} vars={{ "--dh": `${size.h}px`, "--dkw": `${size.w}px` }}>
@@ -206,20 +224,7 @@ export function StageOnboarding({ presentation, onVerified }: { presentation: Pr
             {note ? (
               <TcNotice key={note.trace} state={note} trace={note.trace} onAction={act} />
             ) : step === "tc" ? (
-              <Keypad
-                busy={busy}
-                canGo={digits.length > 0}
-                onDigit={(d) => {
-                  setNote(null);
-                  setKeys((k) => k + 1);
-                  setDigits((v) => (v.length < TC_DIGITS ? v + d : v));
-                }}
-                onErase={() => {
-                  setKeys((k) => k + 1);
-                  setDigits((v) => v.slice(0, -1));
-                }}
-                onGo={() => void lookup()}
-              />
+              <Keypad {...keypad} />
             ) : step === "appt2" ? (
               <Key kind="pri" disabled={!choice} onClick={() => setPicked(true)}>
                 {o.go}

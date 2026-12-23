@@ -41,10 +41,13 @@ test("item 9: the T.C. keypad takes a physical keyboard (digits, Backspace, Ente
   await expect(filled).toHaveCount(10);
   await page.keyboard.press("Backspace");
   await expect(filled).toHaveCount(9);
-  // Enter before the number is whole sends nothing.
+  // Enter before the number is whole sends nothing: the short number is said at once (no lookup spent).
   await page.keyboard.press("Enter");
+  await expect(page.locator(".sg-tcerr")).toBeVisible();
   expect(lookups).toHaveLength(0);
+  // Typing on goes on with the kept number and puts the card away.
   await page.keyboard.type("46");
+  await expect(page.locator(".sg-tcerr")).toHaveCount(0);
   await expect(filled).toHaveCount(11);
   await expect(page.getByRole("img", { name: /11\/11 hane/ })).toBeVisible();
   await page.keyboard.press("Enter");
