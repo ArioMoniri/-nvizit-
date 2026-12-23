@@ -575,6 +575,9 @@ def _need(secrets: Mapping[str, str], name: str) -> str:
 
 #: Where `onvizitctl auth clock-offset --from-browser` and the api meet (in the run folder).
 CLOCK_PROBE_FILE = "clock-probe.json"
+#: Where the api and the inference service record the last run of each retention round (in the run
+#: folder; ``onvizit_obs.jobruns``), and `onvizitctl health` reads it.
+JOBS_DIR = "jobs"
 
 
 def render_env(cfg: Bootstrap, process: str, secrets: Mapping[str, str]) -> dict[str, str]:
@@ -612,6 +615,11 @@ def render_env(cfg: Bootstrap, process: str, secrets: Mapping[str, str]) -> dict
             "ONVIZIT_ICD_CODES_DIR": str(cfg.knowledge / "codes"),
             "ONVIZIT_ACCESS_SCHEME": cfg.scheme,
             "ONVIZIT_ACCESS_LINKS_FILE": str(cfg.run_dir.parent / "access-links.hosts.json"),
+            # The admin panel's pod alerts: the api runs `onvizitctl health` on this file every 15 min.
+            "ONVIZIT_POD_BOOTSTRAP_FILE": str(cfg.path),
+            "ONVIZIT_POD_HEALTH_FILE": str(cfg.run_dir / "health.json"),
+            # The retention rounds' last runs, read by `onvizitctl health` (retention.* checks).
+            "ONVIZIT_JOB_STATE_DIR": str(cfg.run_dir / JOBS_DIR),
             # One-time codes on a server whose clock is behind (root's `onvizitctl auth clock-offset`).
             "ONVIZIT_ADMIN_TOTP_CLOCK_OFFSET_S": str(cfg.totp_clock_offset_s),
             # The application's own log lines (why a sign-in step failed, ...) in var/log/api.log.
@@ -646,6 +654,7 @@ def render_env(cfg: Bootstrap, process: str, secrets: Mapping[str, str]) -> dict
         "ONVIZIT_CLIP_STORE": "fs",
         "ONVIZIT_CLIP_FS_ROOT": str(media.clip_paths(cfg)[0]),
         "ONVIZIT_GPU_STATE_PATH": str(cfg.run_dir / "gpu-state.json"),
+        "ONVIZIT_JOB_STATE_DIR": str(cfg.run_dir / JOBS_DIR),
         # Where the ICD tables activated in the admin panel are kept after they were fetched from the API.
         "ONVIZIT_ICD_CACHE_DIR": str(cfg.run_dir / "icd-tables"),
         # The release's content, as the api has it: the lexicons the extraction and medicine readers load

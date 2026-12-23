@@ -29,6 +29,9 @@
     onvizitctl systemd render --out DIR  unit files, where the operator has systemd
     onvizitctl exec <process>            become one process (what a systemd unit runs)
     onvizitctl health [--json]           exit 0 unless a required check fails
+    onvizitctl health --ready [--require-external]
+                                         exit 0 once our own processes and data are ready (the installer's
+                                         gate); outside endpoints are listed, and block only when required
     onvizitctl slo [--json]              the model and speech lanes' service-level burn over 1 h and 6 h
                                          (from the MEDLOG table); exit 1 when one burns at its paging rate
     onvizitctl verify [--json]           the knowledge directory against its index
@@ -86,6 +89,7 @@ from onvizit_ctl import (
     acceptance,
     access,
     backups,
+    chaos,
     config,
     drill,
     health,
@@ -441,8 +445,24 @@ def cmd_restart(cfg: Bootstrap, args: argparse.Namespace) -> int:
 
 def cmd_health(cfg: Bootstrap, args: argparse.Namespace) -> int:
     report = health.collect(cfg)
-    _say(json.dumps(report, indent=1) if args.json else health.format_text(report))
-    return health.exit_code(report)
+    if not getattr(args, "ready", False):
+        _say(json.dumps(report, indent=1) if args.json else health.format_text(report))
+        return health.exit_code(report)
+    # --ready: the installer's gate. Our own processes and data decide; the hospital's services are
+    # reported and decide only with --require-external.
+    gate = health.ready_gate(report, require_external=args.require_external)
+    if args.json:
+        _say(json.dumps(report, indent=1))
+    else:
+        text = health.format_text(report)
+        lines = [f"ready: {'yes' if gate['ready'] else 'no'} (own processes and data"
+                 f"{', and the outside services' if args.require_external else ''})"]  # fmt: skip
+        lines += [f"  not ready: {e['name']} {e['status']} ({e['code']})" for e in gate["own_failing"]]
+        waited = "waited on: --require-external" if args.require_external else "not waited on"
+        lines += [f"  outside service: {e['name']} {e['status']} ({e['code']}); {waited}"
+                  for e in gate["external_down"]]  # fmt: skip
+        _say(text + "\n".join(lines) + "\n")
+    return 0 if gate["ready"] else 1
 
 
 def _verify(cfg: Bootstrap) -> verify.Result:
@@ -555,6 +575,66 @@ def cmd_acceptance(cfg: Bootstrap, args: argparse.Namespace) -> int:
         except lane_eval.EvalError as exc:
             rows.append(acceptance.Row("eval", False, str(exc)))
     return acceptance.main_output(rows)
+
+
+def _tool_settings(cfg: Bootstrap) -> chaos.Settings:
+    """``settings get/set`` through the api's own tool (bounds, rules, audit), for the chaos drill."""
+    env = _process_env(cfg, "api", config.read_secrets(cfg))
+    argv = [sys.executable, "-c", _ADMIN_TOOL, "settings"]
+
+    def get(key: str) -> str:
+        done = subprocess.run([*argv, "get", key], env=env, capture_output=True, text=True, check=False)  # noqa: S603
+        if done.returncode != 0:
+            raise ConfigError(f"drill: cannot read setting {key}")
+        return done.stdout.strip()
+
+    def put(key: str, text: str) -> bool:
+        done = subprocess.run(  # noqa: S603 - this interpreter, a fixed module
+            [*argv, "set", key], env=env, input=text, capture_output=True, text=True, check=False
+        )
+        return done.returncode == 0
+
+    return chaos.Settings(get=get, set=put)
+
+
+def cmd_drill(cfg: Bootstrap, args: argparse.Namespace) -> int:
+    """Issue 15: the chaos drill (:mod:`onvizit_ctl.chaos`): model, STT, TTS and appointments down one at
+    a time; the booth must degrade as designed. Test patients only; production needs --force."""
+    if not cfg.commissioning and not args.force:
+        raise ConfigError(
+            "drill: in the production phase the booth really loses each service for a while; run it "
+            "outside clinic hours and give --force"
+        )
+    if not health.probe_ready(f"http://{cfg.api.host}:{cfg.api.port}/readyz"):
+        raise ConfigError("drill: the services must be running (onvizitctl boot)")
+    outages = [o.strip() for o in args.only.split(",") if o.strip()] if args.only else list(chaos.OUTAGES)
+    unknown = sorted(set(outages) - set(chaos.OUTAGES))
+    if unknown:
+        raise ConfigError(f"drill: --only takes {', '.join(chaos.OUTAGES)}; not {', '.join(unknown)}")
+    secrets = config.read_secrets(cfg)
+    env = _process_env(cfg, "api", secrets)
+    argv_for = lambda a: [sys.executable, "-c", _ADMIN_TOOL, *a]  # noqa: E731
+    try:
+        identities = (
+            acceptance.load_identities(args.identities)
+            if args.identities
+            else acceptance.db_identities(argv_for, env)
+        )
+    except (OSError, ValueError) as exc:
+        _warn(f"drill: {exc}")
+        return 2
+    if not identities:
+        _warn("drill: no acceptance test patient (onvizitctl acceptance-patient add)")
+        return 2
+    tc = str(next(iter(identities.values())).get("tc") or "")
+    run = chaos.Drill(
+        cfg, _tool_settings(cfg), tc, password=secrets.get("ONVIZIT_DATABASE_PASSWORD", ""),
+        settle_s=args.settle, max_answer_ms=args.max_answer_ms, say=_say,
+    )  # fmt: skip
+    _say(f"chaos drill ({cfg.phase}): {', '.join(outages)} down one at a time")
+    rows = run.run(outages)
+    _say(chaos.table(rows).rstrip())
+    return 0 if all(r.ok for r in rows) else 1
 
 
 def _lane_runs(cfg: Bootstrap, lane: str, thresholds: Path | None) -> tuple[int, dict[str, Any]]:
@@ -1043,7 +1123,19 @@ def build_parser() -> argparse.ArgumentParser:
     add("status", cmd_status, "what is running").add_argument("--json", action="store_true")
     add("stop", cmd_stop, "stop every process")
     add("restart", cmd_restart, "restart one process, or all").add_argument("process", nargs="?")
-    add("health", cmd_health, "the health report").add_argument("--json", action="store_true")
+    p = add("health", cmd_health, "the health report")
+    p.add_argument("--json", action="store_true")
+    p.add_argument(
+        "--ready",
+        action="store_true",
+        help="exit by the installer's ready gate: our own processes and data only (process.*, secrets, "
+        "database, database.owner, keys, content, knowledge); outside endpoints are reported, not waited on",
+    )
+    p.add_argument(
+        "--require-external",
+        action="store_true",
+        help="with --ready: an outside endpoint (model, stt, tts, appointments) that fails also blocks",
+    )
     add("verify", cmd_verify, "check the knowledge directory").add_argument("--json", action="store_true")
     add("selfcheck", cmd_selfcheck, "every check in one report").add_argument("--json", action="store_true")
     p = add("acceptance", cmd_acceptance, "the go-live check: a pass/fail table")
@@ -1053,6 +1145,12 @@ def build_parser() -> argparse.ArgumentParser:
         help='JSON outside the bundle: {"<label>": {"tc": "..."}}; default: the admin panel\'s test patients',
     )
     p.add_argument("--evals", action="store_true", help="also every model lane against evals/thresholds.yaml")
+    p = add("drill", cmd_drill, "chaos drill: model, STT, TTS, appointments down one at a time")
+    p.add_argument("--only", help="a comma list of model, stt, tts, appointments (default: all four)")
+    p.add_argument("--settle", type=float, default=20.0, help="seconds for a setting to reach the services")
+    p.add_argument("--max-answer-ms", type=float, default=2000.0, help="slowest answer allowed, model down")
+    p.add_argument("--identities", type=Path, help="as for acceptance; default: the panel's test patients")
+    p.add_argument("--force", action="store_true", help="run in the production phase too")
     p = add("media", cmd_media, "voice clips and line videos from a media pack")
     p.add_argument("action", choices=["import", "status"])
     p.add_argument("file", nargs="?", type=Path, help="import: the pack (onvizit-media-*.tar), - for stdin")

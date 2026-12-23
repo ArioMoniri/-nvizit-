@@ -16,6 +16,7 @@ export default defineConfig({
     "charts/index": "src/charts/index.ts",
     "format/index": "src/format/index.ts",
     "motion/index": "src/motion/index.ts",
+    "brand/index": "src/brand/index.ts",
     tokens: "src/tokens.ts",
     ...each("components"),
     ...each("charts"),
@@ -29,8 +30,10 @@ export default defineConfig({
   external: ["react", "react-dom", "react/jsx-runtime", /^@visx\//],
   onSuccess: async () => {
     mkdirSync("dist/charts", { recursive: true });
+    mkdirSync("dist/brand", { recursive: true });
     for (const f of ["tokens.css", "components.css", "fonts.css"]) cpSync(`src/${f}`, `dist/${f}`);
     cpSync("src/charts/charts.css", "dist/charts/charts.css");
+    cpSync("src/brand/brand.css", "dist/brand/brand.css");
     cpSync("src/fonts", "dist/fonts", { recursive: true });
   },
 });

@@ -1027,6 +1027,12 @@ html:has(.stg) {
   overflow: hidden;
 }
 .sg-dock > .sg-in {
+  /* The content stands on the shape's centre, not its start edge: while the shape morphs to a wider form
+     (the keypad into a state card) the new content overflows it evenly on both sides, clipped by the glass,
+     so it never runs past the screen's edge mid-morph. Physical left: the same in both directions. */
+  inset-inline-start: auto;
+  left: 50%;
+  translate: -50% 0;
   padding: 0.5rem;
   display: grid;
   gap: 0.5rem;
@@ -2607,4 +2613,19 @@ html:has(.stg) {
 /* RB-67: `options.icons` off: an answer tile shows its name only */
 .stg[data-icons="off"] .sg-opt .sg-gl {
   display: none;
+}
+/* the first screens: she stands still (no clip: her idle loop nods to nothing), breathing a little */
+.stg[data-stage="pip"] .sg-viva > img {
+  transform-origin: 50% 100%;
+  animation: sg-breath 5.2s ease-in-out infinite;
+}
+@keyframes sg-breath {
+  50% {
+    transform: scale(1.006);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .stg[data-stage="pip"] .sg-viva > img {
+    animation: none;
+  }
 }

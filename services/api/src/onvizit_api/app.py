@@ -21,6 +21,7 @@ from onvizit_obs import (
     setup_telemetry,
 )
 from onvizit_obs.endpoints import EndpointTelemetry, TelemetryTransport
+from onvizit_obs.jobruns import JobRuns
 
 from onvizit_api import __version__, errors_i18n, research_story, traces
 from onvizit_api.admin_runtime import outbound_names, record_database_calls
@@ -45,6 +46,7 @@ from onvizit_api.keycloak_admin import KeycloakCredentialResolver
 from onvizit_api.local_auth import LocalAuth
 from onvizit_api.media import InferenceMedia, MediaRunner
 from onvizit_api.openbao_token import OpenBaoToken
+from onvizit_api.pod_health import PodHealth
 from onvizit_api.previsit_flow import PrevisitFlow
 from onvizit_api.routes_admin import device_router as admin_device_router
 from onvizit_api.routes_admin import presentation_router as booth_presentation_router
@@ -315,6 +317,8 @@ def create_app(
             settings.admin_ntp_host,
             interval_s=settings.admin_ntp_refresh_s,
         )
+        services.pod_health = PodHealth(settings.pod_bootstrap_file, settings.pod_health_file)
+        services.jobs = JobRuns(settings.job_state_dir)  # the retention rounds' last runs, for health
         services.secrets = LiveSecrets(
             services.sessionmaker, pii_keys, {"appointments.api_key": settings.appointments_api_key}
         )
@@ -339,8 +343,14 @@ def create_app(
             background.append(asyncio.create_task(previsit.run()))  # failed pre-visit writes, again
         if previsit.enabled:
             background.append(asyncio.create_task(research_story.run_retention(services)))  # RB-37
+        else:  # no research records without the pre-visit flow: `onvizitctl health` skips the check
+            services.jobs.not_scheduled(research_story.RETENTION_JOB, "previsit_off")
         if services.live is not None:
             background.append(asyncio.create_task(traces.run_retention(services)))  # RB-50
+        else:
+            services.jobs.not_scheduled(traces.RETENTION_JOB, "no_live_settings")
+        if services.pod_health is not None and services.pod_health.configured:
+            background.append(asyncio.create_task(services.pod_health.run()))  # the panel's pod alerts
         if services.clock_sync is not None and services.clock_sync.host:
             background.append(asyncio.create_task(services.clock_sync.run()))  # offset from the time server
         if services.catalogue is not None and services.media is not None:
@@ -365,7 +375,12 @@ def create_app(
             if handles is not None:
                 handles.shutdown()
 
-    app = FastAPI(title="Önvizit API", version=__version__, lifespan=lifespan)
+    # The interactive API docs (/docs, /redoc, /openapi.json) are for development and the cloud's
+    # contract checks; the on-prem pod serves none of them (issue #401): a 404, like any unknown path.
+    no_docs: dict[str, Any] = (
+        {"docs_url": None, "redoc_url": None, "openapi_url": None} if settings.deployment == "onprem" else {}
+    )
+    app = FastAPI(title="Önvizit API", version=__version__, lifespan=lifespan, **no_docs)
     app.state.services = services
     install_exception_handlers(app)
     errors_i18n.install(app)  # after the defaults: patient-language messages on session routes

@@ -180,6 +180,50 @@ def test_health_json_and_exit_code(tree, capsys, monkeypatch: pytest.MonkeyPatch
     assert code == 0 and out.startswith("health: warn")
 
 
+def _production_report(*, api: str = "ok") -> dict:
+    def check(name: str, status: str, code: str, required: bool = True) -> dict:
+        return {"name": name, "status": status, "required": required, "code": code, "ms": 0, "detail": {}}
+
+    return {
+        "schema": "onvizit.health/1",
+        "phase": "production",
+        "status": "fail",
+        "generated_at": "2026-12-23T08:00:00Z",
+        "checks": [
+            check("secrets", "ok", "readable"),
+            check("process.api", api, "ready" if api == "ok" else "unreachable"),
+            check("process.gateway-booth", "ok", "ready"),
+            check("database", "ok", "reachable"),
+            check("keys", "ok", "usable"),
+            check("knowledge", "ok", "verified"),
+            check("content", "ok", "readable"),
+            check("endpoint.model", "fail", "unreachable"),
+            check("endpoint.stt", "ok", "reachable"),
+        ],
+    }
+
+
+def test_health_ready_waits_on_our_own_processes_only(tree, capsys, monkeypatch: pytest.MonkeyPatch) -> None:
+    """N8: the hospital's model service refusing connections in the production phase fails `health`
+    (exit 1) but not the installer's ready gate (`health --ready`); --require-external brings it back."""
+    path = tree()
+    report = _production_report()
+    monkeypatch.setattr(health, "collect", lambda cfg, **_: report)
+    code, _, _ = run(capsys, "--config", path, "health", "--json")
+    assert code == 1, "plain health still fails on a required endpoint"
+    code, out, _ = run(capsys, "--config", path, "health", "--ready")
+    assert code == 0, out
+    assert "ready: yes (own processes and data)" in out
+    assert "outside service: endpoint.model fail (unreachable); not waited on" in out
+    code, out, _ = run(capsys, "--config", path, "health", "--ready", "--json")
+    assert code == 0 and json.loads(out) == report, "the JSON stays the schema's report"
+    code, out, _ = run(capsys, "--config", path, "health", "--ready", "--require-external")
+    assert code == 1 and "waited on: --require-external" in out
+    monkeypatch.setattr(health, "collect", lambda cfg, **_: _production_report(api="fail"))
+    code, out, _ = run(capsys, "--config", path, "health", "--ready")
+    assert code == 1 and "  not ready: process.api fail (unreachable)" in out
+
+
 def test_selfcheck_runs_every_part_and_says_what_is_not_run(
     tree, capsys, monkeypatch: pytest.MonkeyPatch
 ) -> None:

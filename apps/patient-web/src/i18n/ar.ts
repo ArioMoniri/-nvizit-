@@ -305,6 +305,50 @@ export const ar: Dict = {
       pending: "يجب أن يراجع أحد الوالدين أولًا.",
     },
   },
+  /**
+   * T.C. entry and lookup outcomes, microphone faults. Signed 2026-12-23 as drafted, clinician role, owner decision
+   * 162, on the AI-draft basis of decision 144 ("AI translation, to be reviewed by a native speaker"; review:
+   * ai_draft_native_review_pending; the formal plural, decision 157), docs/review/signoff-162-tc-mic.md. `tc.masked` and
+   * `mic.noSpeech`, not on that list: signed by owner decision 166 the same day, on the same basis.
+   */
+  boothErrors: {
+    tc: {
+      short: { title: "الرقم غير مكتمل", body: (n: number) => `أدخلتم ${n} من 11 رقمًا؛ أدخلوا الأرقام المتبقية.` },
+      checksum: { title: "يبدو أن الرقم غير صحيح", body: "تحقَّقوا من الرقم في بطاقة هويتكم وصحِّحوه." },
+      notFound: { title: "لم نجد موعدًا لليوم", body: "تحقَّقوا من رقمكم؛ وإن كان صحيحًا فيُرجى مراجعة أحد الموظفين." },
+      rateLimited: { title: "يُرجى الانتظار قليلًا", body: (s: number) => `جرت محاولات كثيرة في وقت قصير؛ يمكنكم المحاولة مجددًا بعد ${s} ثانية.` },
+      network: { title: "تعذَّر الاتصال", body: "يُرجى المحاولة مجددًا؛ وإن استمرت المشكلة فراجعوا أحد الموظفين." },
+      server: { title: "لا يمكن التحقق من موعدكم الآن", body: "حاولوا مجددًا بعد قليل؛ وإن استمرت المشكلة فراجعوا أحد الموظفين." },
+      kiosk: { title: "هذه الشاشة غير متاحة الآن", body: "يُرجى مراجعة أحد الموظفين." },
+      expired: { title: "انتهى الوقت", body: "حفاظًا على أمانكم، أدخلوا رقمكم مرة أخرى." },
+      gone: { title: "لم يعد الموعد ظاهرًا", body: "أدخلوا رقمكم مرة أخرى؛ وإن استمرت المشكلة فراجعوا أحد الموظفين." },
+      department: { title: "لا تتوفر هنا مقابلة ما قبل الزيارة لهذا الموعد", body: "يُرجى مراجعة أحد الموظفين." },
+      elsewhere: { title: "توجد مقابلة لهذا الموعد مفتوحة على شاشة أخرى", body: "يُرجى مراجعة أحد الموظفين." },
+      startFailed: { title: "تعذَّر بدء المقابلة", body: "يُرجى المحاولة مجددًا؛ وإن استمرت المشكلة فراجعوا أحد الموظفين." },
+      notFoundHint: "إذا جئتم من أجل طفلكم، فأدخلوا رقم الهوية التركية (T.C.) الخاص بطفلكم.",
+      rateLimitedNow: "يمكنكم المحاولة مجددًا الآن.",
+      childFound: "هذا الموعد باسم طفل.",
+      childMine: "نعم، جئنا من أجل هذا الموعد",
+      childNotMine: "هذا ليس موعدنا",
+      fix: "تصحيح الرقم",
+      retry: "المحاولة مجددًا",
+      clear: "البدء من جديد",
+      again: "إدخال الرقم مجددًا",
+      // Signed 2026-12-23 as shipped, owner decision 166.
+      masked: (a: string, b: string) => `آخر رقمين أدخلتموهما: ${a} ${b}`,
+    },
+    mic: {
+      denied: { title: "لا يوجد إذن باستخدام الميكروفون", body: "يمكنكم كتابة إجابتكم؛ وللإجابة بالصوت يُرجى مراجعة أحد الموظفين." },
+      noDevice: { title: "لم يُعثَر على ميكروفون", body: "يمكنكم كتابة إجابتكم؛ وللإجابة بالصوت يُرجى مراجعة أحد الموظفين." },
+      busy: { title: "الميكروفون مستخدَم في تطبيق آخر", body: "حاولوا مجددًا أو اكتبوا إجابتكم." },
+      consent: { title: "لا توجد موافقتكم على الإجابة بالصوت", body: "يمكنكم تقديم إجابتكم كتابةً." },
+      relay: { title: "التعرّف على الكلام لا يعمل الآن", body: "حاولوا مجددًا أو اكتبوا إجابتكم." },
+      // Signed 2026-12-23, owner decision 166.
+      noSpeech: { title: "لا أسمع صوتكم", body: "تحدَّثوا بالقرب من الميكروفون أو اكتبوا إجابتكم." },
+      type: "كتابة الإجابة",
+      retry: "المحاولة مجددًا",
+    },
+  },
   milestone: {
     questions: { title: "اكتملت الأسئلة", body: "لننظر الآن إلى ملخصك معًا." },
     approved: { title: "تمت الموافقة على ملخصك", body: "الخطوة الأخيرة: القراءة والتوقيع." },
@@ -727,6 +771,8 @@ export const ar: Dict = {
       failed: "حدثت مشكلة. حاول مرة أخرى من فضلك.",
     },
     onboarding: {
+      /** The welcome lockup under the orb logo (owner decision 156; the line of decision 45). */
+      welcome: "مرحبًا، أهلًا وسهلًا! أنا Viva.",
       ask: "مرحبًا. للبدء، أدخل رقم الهوية T.C. من فضلك.",
       tc: "رقم الهوية T.C.",
       tcProgress: (n: number) => `تم إدخال ${n} من 11 رقمًا`,

@@ -1,0 +1,19 @@
+# Accepted findings of the kit's dependency scan (scripts/bundle/dep_scan.py, issue #401).
+#
+# The bundle build fails on a known vulnerability of severity critical or high that has a fixed version,
+# in the kit's Python wheels (uv.lock, no dev group) or the workspace's production npm packages
+# (pnpm audit --prod). Upgrade the package first. Only when that cannot be done now, accept the finding
+# here, one entry per advisory and package:
+#
+#   [[accepted]]
+#   id = "GHSA-xxxx-xxxx-xxxx"   # the advisory, or one of its aliases (CVE-..., PYSEC-...)
+#   package = "name"              # as the lockfile has it
+#   ecosystem = "PyPI"            # PyPI or npm
+#   reason = "why it does not reach the kit, or why the upgrade must wait (20 characters or more)"
+#   expires = 2027-03-31          # a date at most 366 days ahead; after it the finding fails the build again
+#
+# The reason and the expiry are copied into the kit's DEPENDENCY-SCAN.json. An entry that no longer
+# matches anything is listed in the build log: remove it.
+#
+# No entry today: the scan of 2026-12-23 found nothing in the kit's scope (the issue #401 pull request
+# lists what it found in the development tools, which never reach the kit).
