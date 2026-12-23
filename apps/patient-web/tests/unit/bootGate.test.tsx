@@ -78,6 +78,28 @@ describe("boot gate", () => {
     expect(container.querySelector('[data-boot="splash"]')).toBeNull();
   }, SLOW);
 
+  it("a session under way loads its state beside the settings, on the splash", async () => {
+    const sid = "0193d2c4-7a10-7c3e-9b1a-5f2e8c4d6a0d";
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((r) => (release = r));
+    const calls: string[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      calls.push(url);
+      if (url.includes("/bff/context")) return json({ ...(SIGNED_OUT as object), session_id: sid });
+      await held;
+      return url.includes("/booth/presentation") ? json(STAGE) : notFound();
+    });
+    const { container } = render(<BoothApp />);
+    // The state is asked for while the settings are still on their way: the gate adds no round trip.
+    await waitFor(() => expect(calls.some((u) => u.endsWith(`/sessions/${sid}/state`))).toBe(true));
+    expect(calls.filter((u) => u.includes("/booth/presentation"))).toHaveLength(1);
+    expect(container.querySelector('[data-boot="splash"]')).toBeInTheDocument();
+    expect(chatFrame(container)).toBeNull();
+    expect(loadingCard(container)).toBeNull();
+    release();
+  }, SLOW);
+
   it("a session handed the settings reads them once and loads on the splash, not the chat frame", async () => {
     const booth: BoothContext = { staff: null, session_id: "0193d2c4-7a10-7c3e-9b1a-5f2e8c4d6a0d", features: { research_enabled: false }, terms_version: "t", departments: [] };
     let release: () => void = () => undefined;
@@ -100,6 +122,8 @@ describe("boot gate", () => {
     const stage = readFileSync(join(process.cwd(), "src/app/stage.css"), "utf8");
     expect(stage).toMatch(new RegExp(`--page:\\s*${BOOT_PAGE};`));
     expect(BOOT_CSS).toContain(`.pw-boot{position:fixed;inset:0;background:${BOOT_PAGE}}`);
+    // The body under a document still arriving, under the splash and under the stage: the same colour.
+    expect(BOOT_CSS).toContain(`body:not(:has(> :not(script,[hidden],next-route-announcer))),body:has(.pw-boot),body:has(.stg){background:${BOOT_PAGE}}`);
     const { container } = render(<BootSplash />);
     expect(container.firstElementChild).toHaveAttribute("data-boot", "splash");
     expect(container.firstElementChild).toHaveAttribute("aria-busy", "true");

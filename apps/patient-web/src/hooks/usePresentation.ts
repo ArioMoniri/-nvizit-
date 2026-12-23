@@ -6,13 +6,13 @@ import { DEFAULT_PRESENTATION, type Presentation } from "@/lib/presentation";
 /**
  * The booth's presentation settings, read once per patient session. `undefined` while the answer is on
  * its way; a booth that cannot read them (the cloud product has no such endpoint) gets the defaults, which
- * keep the chat view. `known`: settings already read further up (the booth's boot), used as they are, so
- * a screen mounted later never waits for them again.
+ * keep the chat view. `known`: the settings as the booth's boot reads them (`null` while it still does), used
+ * as they are, so a screen mounted later never reads them again.
  */
-export function usePresentation(known?: Presentation): Presentation | undefined {
-  const [value, setValue] = useState<Presentation | undefined>(known);
+export function usePresentation(known?: Presentation | null): Presentation | undefined {
+  const [value, setValue] = useState<Presentation | undefined>(undefined);
   useEffect(() => {
-    if (known) return;
+    if (known !== undefined) return;
     let live = true;
     const done = (p: Presentation) => {
       if (live) setValue(p);
@@ -24,5 +24,5 @@ export function usePresentation(known?: Presentation): Presentation | undefined 
       live = false;
     };
   }, [known]);
-  return known ?? value;
+  return known === undefined ? value : (known ?? undefined);
 }

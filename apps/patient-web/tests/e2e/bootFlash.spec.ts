@@ -61,6 +61,7 @@ test("the boot splash is accessible and in the first screen's page colour", asyn
   await expect(splash).toBeAttached();
   await expect(page.getByRole("status")).toHaveText("Yükleniyor");
   expect(await splash.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe("rgb(245, 245, 243)");
+  expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe("rgb(245, 245, 243)");
   await expect(page.locator(".pw-shell, .ov-skeleton")).toHaveCount(0);
   await expectNoAxeViolations(page, "boot splash");
   release();
@@ -74,4 +75,6 @@ test("cloud product: no presentation endpoint, the splash gives way to the chat 
   await expect(page.getByRole("heading", { name: "Hoş geldiniz" })).toBeVisible({ timeout: 60_000 });
   await expect(page.locator('[data-boot="splash"]')).toHaveCount(0);
   await expect(page.locator(".pw-shell")).toBeVisible();
+  // The chat view keeps its own canvas.
+  expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe("rgb(242, 242, 247)");
 });

@@ -107,13 +107,15 @@ export function BoothApp() {
   // Staff signed in but no patient yet: lock back to staff sign-in after about 2 min idle.
   const idle = useIdle(!!booth && !booth.session_id && !!booth.staff, () => void resetBooth(), STAFF_IDLE_MS, IDLE_WARN_MS);
 
+  // A session under way loads its state at once, beside the settings; it waits on the splash for both.
+  if (booth?.session_id) return <SessionRunner booth={booth} sessionId={booth.session_id} presentation={presentation ?? null} />;
   // Boot gate: nothing of either view until the settings say which one runs. Drawn with the defaults first,
   // the pod showed the chat frame for a moment before its stage (the flash of the old screen).
   if (!presentation) return <BootSplash />;
   if (pod && podSession) return <SessionRunner booth={podContext(presentation, podSession)} sessionId={podSession} presentation={presentation} />;
   // The pod has no BFF: its context call ends in an error, and the stage starts from the T.C. number.
   if (pod && !booth && !error) return <BootSplash />;
-  if (pod && !booth?.session_id) {
+  if (pod) {
     return (
       <I18nProvider lang="tr">
         <PodStart presentation={presentation} onStarted={setPodSession} />
@@ -131,7 +133,6 @@ export function BoothApp() {
       </I18nProvider>
     );
   }
-  if (booth?.session_id) return <SessionRunner booth={booth} sessionId={booth.session_id} presentation={presentation} />;
   // Staff screens (P1, P2) are Turkish whatever the patient's language.
   return (
     <I18nProvider lang="tr">
@@ -197,9 +198,9 @@ export function IdleWarning({ idle, who = "patient" }: { idle: Idle; who?: "pati
 
 /**
  * Renders whatever `SessionState.screen` says. Every answer is a POST; the server decides what comes next.
- * `presentation`: the settings the boot already read (read here when absent).
+ * `presentation`: the settings the boot read (`null` while it is still reading them); read here when absent.
  */
-export function SessionRunner({ booth, sessionId, presentation }: { booth: BoothContext; sessionId: string; presentation?: Presentation }) {
+export function SessionRunner({ booth, sessionId, presentation }: { booth: BoothContext; sessionId: string; presentation?: Presentation | null }) {
   const [lang, setLang] = useState<Lang>("tr");
   return (
     <I18nProvider lang={lang}>
@@ -209,7 +210,7 @@ export function SessionRunner({ booth, sessionId, presentation }: { booth: Booth
 }
 
 /** The session in its own language: `onLanguage` lifts `SessionState.language` to the provider above. */
-function SessionView({ booth, sessionId, onLanguage, known }: { booth: BoothContext; sessionId: string; onLanguage: (l: Lang) => void; known?: Presentation }) {
+function SessionView({ booth, sessionId, onLanguage, known }: { booth: BoothContext; sessionId: string; onLanguage: (l: Lang) => void; known?: Presentation | null }) {
   const { t, lang } = useI18n();
   const [state, setState] = useState<SessionState | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);

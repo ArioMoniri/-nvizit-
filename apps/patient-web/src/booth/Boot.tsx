@@ -8,9 +8,15 @@ export const BOOT_PAGE = "#f5f5f3";
 
 /**
  * Critical style, inlined in the document head (src/app/layout.tsx): the splash is styled before any
- * stylesheet arrives, and the page under it never shows another colour.
+ * stylesheet arrives, and the page under it never shows another colour. The body keeps the splash colour
+ * while the document is still arriving (a frame can be painted before the splash is parsed), while the
+ * splash is up and under the stage; the chat view's own canvas is untouched.
  */
-export const BOOT_CSS = `html{background:${BOOT_PAGE}}.pw-boot{position:fixed;inset:0;background:${BOOT_PAGE}}`;
+export const BOOT_CSS = [
+  `html{background:${BOOT_PAGE}}`,
+  `body:not(:has(> :not(script,[hidden],next-route-announcer))),body:has(.pw-boot),body:has(.stg){background:${BOOT_PAGE}}`,
+  `.pw-boot{position:fixed;inset:0;background:${BOOT_PAGE}}`,
+].join("");
 
 /**
  * What the booth shows until it knows which view it runs (the presentation settings) and that view's
