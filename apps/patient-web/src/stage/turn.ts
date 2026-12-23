@@ -86,8 +86,6 @@ export interface TurnState {
   voiced: boolean;
   /** When the patient was last heard (ms), for the end-of-speech pause. */
   lastVoiceAt: number | null;
-  /** When the transcript last changed (ms): a transcript that stays the same ends the answer (safety net). */
-  heardAt: number | null;
   /** When this answer began (ms: its first voice or words since the last send): the answer's length cap. */
   answerAt: number | null;
   /** The answer is with the server. */
@@ -111,7 +109,6 @@ export const initialTurn: TurnState = {
   loud: 0,
   voiced: false,
   lastVoiceAt: null,
-  heardAt: null,
   answerAt: null,
   waiting: false,
   interrupted: false,
@@ -130,14 +127,11 @@ export const COMMIT_PAUSE_MS = 1800;
 /** The open story gets a longer pause: people stop to think while they tell it. */
 export const STORY_PAUSE_MS = 3500;
 /**
- * The safety net, for a sound the voice detector still takes for a voice (a harmonic alarm, a radio): an
- * answer ends anyway once its transcript has stayed the same this long while "someone" is still heard, or
- * once it has lasted `voice.answer_max_s` (the tick's `maxMs`, default 20 s), whichever comes first. The
- * open story, where people speak at length and the hospital's speech service sends its words only at their
- * pauses, gets longer: the same transcript for 8 s, and four times the length cap.
+ * The safety net: an answer ends anyway once it has lasted `voice.answer_max_s` (the tick's `maxMs`, default
+ * 20 s; the open story, where people speak at length, four times as long), whatever is heard. A sound that is
+ * not a voice (a beep, an alarm, a hum: lib/vad.ts) never counts as speaking, so the usual pause ends the
+ * answer; nothing ends it early while the patient is speaking.
  */
-export const STABLE_MS = 2500;
-export const STORY_STABLE_MS = 8000;
 export const ANSWER_MAX_MS = 20_000;
 export const STORY_MAX_FACTOR = 4;
 
@@ -309,14 +303,14 @@ export function turnReducer(st: TurnState, e: TurnEvent): TurnState {
       if (e.lines.length === 0) return st;
       const { steps, own } = plan(e.lines, e.settings, st.owesReturn, st.own);
       const followup = e.settings.colleagueMode !== "off" && e.lines.some((l) => asksOffscreen(l, e.settings));
-      return { ...st, steps, own, at: 0, waiting: false, interrupted: false, owesReturn: followup, heard: "", loud: 0, voiced: false, lastVoiceAt: null, heardAt: null, answerAt: null, outbox: null };
+      return { ...st, steps, own, at: 0, waiting: false, interrupted: false, owesReturn: followup, heard: "", loud: 0, voiced: false, lastVoiceAt: null, answerAt: null, outbox: null };
     }
     case "stepDone":
       return e.at === st.at && st.at < st.steps.length ? { ...st, at: st.at + 1 } : st;
     case "expect":
       return st.expects === e.on ? st : { ...st, expects: e.on };
     case "mute":
-      return { ...st, muted: e.on, heard: e.on ? "" : st.heard, voiced: false, loud: 0, ...(e.on ? { heardAt: null, answerAt: null } : {}) };
+      return { ...st, muted: e.on, heard: e.on ? "" : st.heard, voiced: false, loud: 0, ...(e.on ? { answerAt: null } : {}) };
     case "level": {
       if (st.muted) return st;
       const speaking = speakingText(st) !== null;
@@ -336,10 +330,10 @@ export function turnReducer(st: TurnState, e: TurnEvent): TurnState {
       const said = speakingText(st);
       if (said !== null) {
         if (isEcho(e.text, said) || !e.settings.bargeIn) return st;
-        return { ...bargeIn(st), heard: e.text, lastVoiceAt: e.at, heardAt: e.at, answerAt: st.answerAt ?? e.at };
+        return { ...bargeIn(st), heard: e.text, lastVoiceAt: e.at, answerAt: st.answerAt ?? e.at };
       }
       if (e.text === st.heard) return st;
-      return { ...st, heard: e.text, lastVoiceAt: e.at, heardAt: e.at, answerAt: st.answerAt ?? e.at };
+      return { ...st, heard: e.text, lastVoiceAt: e.at, answerAt: st.answerAt ?? e.at };
     }
     case "tap":
       return speakingText(st) !== null && e.settings.bargeIn ? bargeIn(st) : st;
@@ -347,19 +341,17 @@ export function turnReducer(st: TurnState, e: TurnEvent): TurnState {
       if (st.outbox || st.waiting || !st.heard.trim() || st.lastVoiceAt === null || st.at < st.steps.length) return st;
       const pause = e.story ? STORY_PAUSE_MS : COMMIT_PAUSE_MS;
       if (!st.voiced && e.at - st.lastVoiceAt >= pause) return { ...st, outbox: st.heard.trim() };
-      // The safety net: no sound holds the answer open (a steady transcript, or the answer's length cap).
-      const stable = e.story ? STORY_STABLE_MS : STABLE_MS;
+      // The safety net: no sound holds the answer open past its length cap.
       const max = (e.maxMs ?? ANSWER_MAX_MS) * (e.story ? STORY_MAX_FACTOR : 1);
-      if (st.voiced && st.heardAt !== null && e.at - st.heardAt >= stable) return { ...st, outbox: st.heard.trim() };
       if (st.answerAt !== null && e.at - st.answerAt >= max) return { ...st, outbox: st.heard.trim() };
       return st;
     }
     case "finish":
       return st.heard.trim() && !st.waiting ? { ...st, outbox: st.heard.trim() } : st;
     case "sent":
-      return { ...bargeIn(st), interrupted: false, heard: "", outbox: null, voiced: false, loud: 0, lastVoiceAt: null, heardAt: null, answerAt: null, waiting: true };
+      return { ...bargeIn(st), interrupted: false, heard: "", outbox: null, voiced: false, loud: 0, lastVoiceAt: null, answerAt: null, waiting: true };
     case "drop":
-      return st.heard || st.outbox !== null || st.voiced || st.loud || st.lastVoiceAt !== null ? { ...st, heard: "", outbox: null, voiced: false, loud: 0, lastVoiceAt: null, heardAt: null, answerAt: null } : st;
+      return st.heard || st.outbox !== null || st.voiced || st.loud || st.lastVoiceAt !== null ? { ...st, heard: "", outbox: null, voiced: false, loud: 0, lastVoiceAt: null, answerAt: null } : st;
     case "settled":
       return st.waiting ? { ...st, waiting: false } : st;
   }
