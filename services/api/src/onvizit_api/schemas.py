@@ -643,8 +643,8 @@ class SpeechBody(BaseModel):
     language: str | None = Field(default=None, max_length=8)
     # #425: the booth could not play the line's stored clip here; speak it live instead of offering it again.
     live: bool = False
-    # Owner decision 162 (PR 354): Vela's own line (her introduction in the opening): she says it live with the
-    # on-prem voice; no stored clip of the text is offered in her place, never the host's voice.
+    # Owner decision 162 (PR 354): Vela's own line (her introduction in the opening): she says it live with
+    # the on-prem voice; no stored clip of the text is offered in her place, never the host's voice.
     speaker: Literal["vela"] | None = None
 
 

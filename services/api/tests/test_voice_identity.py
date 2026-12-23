@@ -267,4 +267,3 @@ async def test_vela_s_own_line_is_said_by_vela_never_a_stored_clip_or_the_host(a
         assert all(x.get("speaker") == "vela" for x in inference.tts_requests[-2:])
         r = await client.post(f"/api/v1/sessions/{sid}/tts", json={"text_tr": text, "speaker": "viva"})
         assert r.status_code == 422, "the booth names Vela only; the host's voice is never asked by name"
-

@@ -7209,7 +7209,10 @@ class BoothService:
             url = await self.s.inference.tts(text, language, "vela")
             if url is None:
                 raise SafeError(
-                    "voice_unavailable", "Sesli okuma şu anda kullanılamıyor.", status_code=503, retryable=True
+                    "voice_unavailable",
+                    "Sesli okuma şu anda kullanılamıyor.",
+                    status_code=503,
+                    retryable=True,
                 )
             return {"clip_url": url, "speaker": "vela"}
         loaded = await self.load(db, session_id)
