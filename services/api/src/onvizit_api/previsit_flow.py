@@ -222,6 +222,7 @@ class PrevisitFlow:
         self._tasks: set[asyncio.Task[Any]] = set()
         #: Booth latency: sessions whose note and story are being made in the background (``write_texts``).
         self._writing: set[uuid.UUID] = set()
+        self._writers: set[asyncio.Task[Any]] = set()
         self._icd_running: set[tuple[uuid.UUID, str]] = set()
         self.last_write = "none"
 
@@ -246,6 +247,11 @@ class PrevisitFlow:
         task = asyncio.create_task(coro)
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
+
+    async def drain_writes(self) -> None:
+        """Wait for the note and story being made in the background and the writes after them (tests)."""
+        while self._writers:
+            await asyncio.gather(*list(self._writers), return_exceptions=True)
 
     async def drain(self) -> None:
         """Wait for the background work started so far (the ICD jobs). For tests and shutdown."""
@@ -743,7 +749,10 @@ class PrevisitFlow:
             return
         self._writing.add(session_id)
         self.s.prefetch.pin(session_id)
-        self._spawn(self._write_texts(session_id))
+        task = asyncio.create_task(self._write_texts(session_id))
+        for held in (self._tasks, self._writers):
+            held.add(task)
+            task.add_done_callback(held.discard)
 
     async def _write_texts(self, session_id: uuid.UUID) -> None:
         """The note and the story made with no transaction held open while the model works (the patient's

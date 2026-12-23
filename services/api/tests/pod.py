@@ -324,6 +324,7 @@ class Pod:
             await conn.close()
 
     async def row(self, tc: str, appointment_id: str | None = None) -> asyncpg.Record:
+        await self.services.previsit.drain_writes()  # booth latency: the end texts, made in the background
         rows = await self.fetch(
             "SELECT * FROM previsit_record WHERE tc = $1 AND ($2::text IS NULL OR appointment_id = $2)",
             tc,
@@ -333,6 +334,7 @@ class Pod:
         return rows[0]
 
     async def revisions(self, tc: str) -> list[asyncpg.Record]:
+        await self.services.previsit.drain_writes()
         return await self.fetch(
             "SELECT r.* FROM previsit_revision r JOIN previsit_record p ON p.id = r.previsit_id"
             " WHERE p.tc = $1 ORDER BY r.revision",
