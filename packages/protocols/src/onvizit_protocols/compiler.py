@@ -20,6 +20,7 @@ from .dsl import (
     Module,
     OrderLast,
     PackSpec,
+    Page,
     Predicate,
     Protection,
     RedRule,
@@ -115,6 +116,8 @@ class CompiledPack:
     self_opening: frozenset[str] = frozenset()
     #: Pack revision 18 (sign-off item 4): the staff-only "Doktor dikkatine" lines of every part.
     staff_lines: tuple[StaffLine, ...] = ()
+    #: DRAFT (#445): the one-screen pages, by their gate item.
+    pages: Mapping[str, Page] = field(default_factory=dict)
     _unsigned: tuple[UnsignedValue, ...] = field(repr=False, default=())
 
     def unsigned_values(self) -> list[UnsignedValue]:
@@ -552,6 +555,19 @@ def compile_pack(spec: PackSpec, commons: Mapping[str, PackSpec]) -> CompiledPac
             clips[f"item:{item.id}:option:{o.code}"] = _clip(o.text_tr)
     for c in clarify_l:
         clips[f"clarify:{c.item_id}"] = _clip(c.text_tr)
+    pages = {pg.gate: pg for p in parts for pg in p.pages or ()}
+    for pg in pages.values():
+        gate = items.get(pg.gate)
+        if gate is None or gate.kind != "yes_no":
+            raise PackCompileError(f"{pid}: page '{pg.id}' gate '{pg.gate}' is not a yes/no item")
+        for i in pg.items:
+            if i not in items or items[i].kind != "number" or i not in pg.labels_tr:
+                raise PackCompileError(f"{pid}: page '{pg.id}' item '{i}' is not a labelled number item")
+        clips[f"page:{pg.id}:text"] = _clip(pg.text_tr)
+        for i in pg.items:
+            clips[f"page:{pg.id}:label:{i}"] = _clip(pg.labels_tr[i])
+        if pg.help_tr:
+            clips[f"page:{pg.id}:help"] = _clip(pg.help_tr)
     for s in scripts:
         clips[f"red:{s.id}"] = _clip(s.text_tr)
 
@@ -578,6 +594,7 @@ def compile_pack(spec: PackSpec, commons: Mapping[str, PackSpec]) -> CompiledPac
         variants={i.id: tuple(i.text_variants) for i in items_l if i.text_variants},
         self_opening=self_opening,
         staff_lines=tuple(staff_lines),
+        pages=pages,
         clarify={c.item_id: c.text_tr for c in clarify_l},
         red_rules=tuple(red_rules),
         yellow_rules=tuple(yellow_rules),
