@@ -228,11 +228,11 @@
   --listen-h: 3.5rem;
   --listen-gap: 1rem;
 }
-/* a phone: a compact "Dinle" (still a 44 px target), so her words keep a line beside a tall tray */
+/* a phone: a compact "Dinle" (still a 48 px target), so her words keep a line beside a tall tray */
 @media (max-width: 699px) {
   .stg {
-    --listen-h: 2.75rem;
-    --listen-gap: 0.5rem;
+    --listen-h: 3rem;
+    --listen-gap: 0.4rem;
   }
 }
 .sg-say > .sg-alt.sg-alt--inline.sg-listen {
