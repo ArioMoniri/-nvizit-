@@ -9173,12 +9173,23 @@ _LOF_IF = re.compile(r"s[ae](?:yd[iu]|n[iu]z|m)?$")
 #: T1-VERIFY (#463): a negated verb whose object is something other than the function denies the question
 #: ("bir şey hissetmiyorum", "farklı bir şey hissetmedim", "bir değişiklik hissetmedim", "ağrı
 #: hissetmiyorum", "görmüyorum öyle bir şey"); "hiçbir şey göremiyorum / hissetmiyorum" is the loss itself.
-_LOF_OTHER_OBJECT = ("degis", "farkli", "fark", "agri", "aci", "sorun", "problem", "bisey", "birsey")
+_LOF_OTHER_OBJECT = ("degis", "farkli", "fark", "agri", "aci", "sorun", "problem")
+#: "bir şey" ("bir şey hissetmiyorum", "görmüyorum öyle bir şey") is something else only when the reply
+#: names no body part or function (MED-VERIFY-2): "kolumda bir şey hissetmiyorum" is the loss.
+_LOF_SOMETHING = ("bisey", "birsey")
 _LOF_OBJECT_REACH = 3
-#: The reply opens with an explicit no ("hayır, hissetmiyorum", "yok öyle bir şey hissetmiyorum") or says
-#: "iyiyim": a denial as before, never a lost function.
-_LOF_LEAD_NO = frozenset({"hayir", "hayr", "yok", "yoo", "yo", "no"})
+#: An explicit no word ("hayır", "yok"): it never cancels a lost function named after it ("hayır çiş
+#: yok", "hayır gözüm görmüyor", "yok, kolumu hiç hissetmiyorum"; MED-VERIFY-2, T1-VERIFY); before a bare
+#: sense verb alone ("hayır, hissetmiyorum") the reply is a denial, read as before this rule.
+_LOF_NO_WORDS = frozenset({"hayir", "hayr", "yok", "yoo", "yo", "no"})
+#: "iyiyim" with no body part or function named ("bir şey hissetmiyorum, iyiyim"): a denial; it never
+#: cancels a named loss ("iyiyim ama gözüm görmüyor", "iyiyim, sadece kolumu kaldıramıyorum").
 _LOF_FINE = frozenset({"iyiyim", "iyiyiz"})
+#: Body parts and sides a lost function is said of (folded word starts; "el" only as its own forms).
+_LOF_BODY = re.compile(
+    r"^(?:goz|kol|bacag|bacak|ayag|ayak|yuz|apis|kalca|parmag|parmak|kasig|kasik|bebeg|bebek|taraf|"
+    r"yarim|dudag|dudak|dil)\w*$|^el(?:i|im|imi|imde|ini|inde|ler\w*)?$"
+)
 #: MED-DIRECTOR ruling (#463 c): a bare "hissetmiyorum" / "görmüyorum" (the plain negation alone, with no
 #: body part or function) may deny the question or say the loss: no reading, never yes and never no. The
 #: inability forms ("göremiyorum", "hissedemiyorum") say the loss.
@@ -9186,19 +9197,32 @@ _LOF_BARE_SENSE = re.compile(r"^(?:hisset|gor)m(?:[iu]yo|[ae]d[iu]|[ae]z|[ae]m[i
 
 
 def _bare_sense(words: Sequence[str]) -> bool:
-    said = [w for w in words if w not in _LOF_GLUE and w not in _FILLERS]
+    said = [w for w in words if w not in _LOF_GLUE and w not in _FILLERS and w not in _LOF_NO_WORDS]
     return len(said) == 1 and bool(_LOF_BARE_SENSE.match(said[0]))
+
+
+def _lof_concrete(item: ItemTerms, words: Sequence[str]) -> bool:
+    """Does the reply name a body part or the item's function word ("kolumu", "gözüm", "çiş", "bezi",
+    "his", "gözyaşı")?"""
+    lof = _LOSS_OF_FUNCTION[item.item_id]
+    named = [re.compile(rf"^(?:{x})$") for x in (lof.nouns, lof.dry_nouns) if x]
+    return any(_LOF_BODY.match(w) or any(n.match(w) for n in named) for w in words)
 
 
 def _lof_neg(word: str, stems: Sequence[str]) -> bool:
     return any(re.fullmatch(stem + _LOF_NEG, word) for stem in stems)
 
 
-def _lof_other_object(words: Sequence[str], k: int) -> bool:
+def _lof_other_object(words: Sequence[str], k: int, concrete: bool) -> bool:
     """Is the negated verb at ``k`` said of something other than the function: one of
-    ``_LOF_OTHER_OBJECT`` or a "bir şey" (never "hiçbir şey") within reach before or after it?"""
+    ``_LOF_OTHER_OBJECT`` within reach before or after it, or, when no body part or function is named
+    (``concrete``), a "bir şey" (never "hiçbir şey")?"""
     near = [*words[max(0, k - _LOF_OBJECT_REACH) : k], *words[k + 1 : k + 1 + _LOF_OBJECT_REACH]]
     if any(w.startswith(_LOF_OTHER_OBJECT) for w in near):
+        return True
+    if concrete:
+        return False
+    if any(w.startswith(_LOF_SOMETHING) for w in near):
         return True
     return any(
         w == "sey" and j > 0 and words[j - 1] in ("bir", "bi")
@@ -9215,6 +9239,7 @@ def _lof_hit(item: ItemTerms, words: Sequence[str]) -> tuple[bool, bool]:
     if lof is None:
         return False, False
     nouns = re.compile(rf"^(?:{lof.nouns})$") if lof.nouns else None
+    concrete = _lof_concrete(item, words)
     dry = re.compile(rf"^(?:{lof.dry_nouns})$") if lof.dry_nouns else None
     hit = bare = False
     for k, w in enumerate(words):
@@ -9225,7 +9250,7 @@ def _lof_hit(item: ItemTerms, words: Sequence[str]) -> tuple[bool, bool]:
         if _LOF_IF.search(w):
             continue  # "kıpırdamazsa diye korkuyorum": a worry about "if", never the sign said
         lead = not lof.only_after or not before or before in lof.only_after or before.startswith("goz")
-        if _lof_neg(w, lof.verbs) and lead and not _lof_other_object(words, k):
+        if _lof_neg(w, lof.verbs) and lead and not _lof_other_object(words, k, concrete):
             hit = True
         elif nouns is not None and nouns.match(w):
             if after in _LOF_ABSENT or _lof_neg(after, lof.noun_verbs):
@@ -9252,8 +9277,7 @@ def loss_of_function_said(item: ItemTerms, text: str) -> bool:
     words = [t for t in tokens(text) if t not in (",", ".", ";", "!")]
     if "?" in words or any(w in _RED_QUESTION_PARTICLES for w in words) or _other_voice(words):
         return False
-    lead = next((w for w in words if w not in _FILLERS), "")
-    if lead in _LOF_LEAD_NO or any(w in _LOF_FINE for w in words) or _bare_sense(words):
+    if _bare_sense(words) or (any(w in _LOF_FINE for w in words) and not _lof_concrete(item, words)):
         return False  # T1-VERIFY: "hayır, hissetmiyorum", "bir şey hissetmiyorum, iyiyim": a denial
     if (
         not item.proxy
@@ -9275,6 +9299,8 @@ def _loss_of_function_yes(item: ItemTerms, text: str, got: Understanding) -> Und
         return got
     words = [t for t in tokens(text) if t not in (",", ".", ";", "!")]
     if _bare_sense(words) and {"hisset", "gor"} & set(_LOSS_OF_FUNCTION[item.item_id].verbs):
+        if any(w in _LOF_NO_WORDS for w in words):
+            return got  # MED-DIRECTOR ruling (a): "hayır, hissetmiyorum" is a denial, read as before
         return Understanding()  # MED-DIRECTOR ruling (c): a bare "hissetmiyorum" / "görmüyorum"
     if loss_of_function_said(item, text):
         return Understanding(candidates=(Understood("yes", text.strip(), "needs_check"),))

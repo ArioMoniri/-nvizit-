@@ -283,3 +283,34 @@ def test_a_bare_feel_or_see_verb_gives_no_reading(dept: str, item_id: str, text:
 @pytest.mark.parametrize("dept", _depts("sudden_vision_loss"))
 def test_no_trouble_seeing_is_no_yes(dept: str) -> None:
     assert "yes" not in [v for v, _ in lanes(term(dept, "sudden_vision_loss"), "hayır görmemde sorun yok")[1]]
+
+
+#: MED-VERIFY-2 and T1-VERIFY (#463): a "hayır" / "yok" / "iyiyim" never cancels a loss named after it
+#: with the function or a body part: a checked yes, whatever particle opens the reply.
+NAMED_AFTER_A_NO = {
+    "child_dehydration": [
+        "yok hiç çiş yapmıyor",
+        "hayır, hiç çiş yapmıyor",
+        "yok, çişi hiç yok",
+        "hayır bezini hiç ıslatmıyor",
+        "hayır çiş yok",
+    ],
+    "sudden_vision_loss": [
+        "hayır gözüm görmüyor",
+        "yok gözüm hiç görmüyor",
+        "iyiyim ama gözüm görmüyor",
+        "hayır ama bir gözüm birden görmüyor",
+    ],
+    "sudden_one_side_weakness": [
+        "hayır, sağ kolumu hissetmiyorum",
+        "iyiyim, sadece kolumu kaldıramıyorum",
+        "hayır ama sol bacağımı hissetmiyorum",
+        "yok, kolumu hiç hissetmiyorum",
+    ],
+    "limb_cold_numb": ["hayır his yok"],
+}
+
+
+@pytest.mark.parametrize(("dept", "item_id", "text"), _cases(NAMED_AFTER_A_NO))
+def test_a_loss_named_after_a_no_is_a_checked_yes(dept: str, item_id: str, text: str) -> None:
+    assert lanes(term(dept, item_id), text) == YES
