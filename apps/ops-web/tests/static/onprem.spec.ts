@@ -148,7 +148,8 @@ test("sign-in, one-time code, a settings change and sign-out", async ({ page, co
   await section(/^Sunucu ve ekip arkadaşı/);
   const mode = page.locator('[data-key="colleague.mode"]');
   server.changeElsewhere("pen_sound.volume", 0.3);
-  await expect(mode.getByRole("combobox")).toHaveValue("voice_only");
+  // colleague.mode defaults to video (owner request 2026-12-23, "video and voice for Viva and Vida").
+  await expect(mode.getByRole("combobox")).toHaveValue("video");
   await mode.getByRole("combobox").selectOption("off");
   await bar.getByRole("button", { name: "Kaydet" }).click();
   await expect(mode.getByRole("alert")).toContainText("başka bir oturumda değişti");
