@@ -1,4 +1,4 @@
-## C-VERIFY-3F: owner-request checklist (v1, 23 Dec ~23:05 UTC)
+## C-VERIFY-3F: owner-request checklist (v2, 23 Dec ~23:15 UTC; v2 adds the new logo)
 
 **Heads checked**
 - **3f.1 base:** `claude/kit-3f` @ 7b6d7f8e. `claude/kit-3f1` is not pushed yet.
@@ -48,13 +48,13 @@
 | Approved booth redesign (#415 design-polish, #413 Ö fill, #329 fluid) | **missing**: none of the three PR heads is on the train | — |
 | Approved admin redesign (#419 grouped menu) | **missing** (#419 head not on the train) | #416 admin polish **is** on the train |
 | Expandable admin side nav | **partial, unverified** (`aria-expanded` in `shell.css` and `Menu.tsx`) | needs a page check |
-| New logo and favicon | **partial**: favicon present; a "new logo" asset is not identified (part of #415/#419?) | **owner request with no clear builder** |
+| **New logo** (the Ö orb, with the Ö filling animation; #413 `orb-tc-fill`) | **present on the train** (merge 123ae58c). Not on the kit 3f line: **it reaches the pod with v1.0.0** | Booth (T, static export of the train @74d631b0): the Ö-orb "Önvizit" intro at 600 ms, then the orb wordmark in the T.C. screen's header, and the inline orb favicon in the tab. Assets on the train: `public/brand/orb-icon.svg`, `orb-loop.webm`, `OrbIntro.tsx`, `OrbWipe.tsx`, `booth-orb.css`, and `ops-web/public/brand/orb-icon.svg`. Admin header (G): `Shell.tsx` draws `BrandMark` (the Ö orb, decision 156), not the old speech bubble. The admin favicon is the inline orb (T). Not seen by eye: the admin shell header behind sign-in, and the Ö fill frame by frame. Screens: `docs/handoff/screens/verify-3f/train-orb/` |
 | #467 dashboard shows a red visit as red (P0 for v1.0.0) | **missing** (issue open, no branch found) | **no builder found** |
 | #434 Vida told via pod TTS, #414 model guard, #418 reader misreads | **missing** (PR heads not on the train) | backlog session |
 | #328 "Sorun bildir" redesign | **ON THE TRAIN** (`476dfb18` is an ancestor of release-train), but it waits for the owner's signature of its labels | **C-TRAIN, please check** |
 
 ### Missing, with no builder or branch on the remote
-A1 (`voice-p0-3f`), A5 (team intro), A9 (T.C. paste), A10 (`stt-carryover-3f`), A11 (`voice-meter-3f`), A12 (`viva-motion-3f`), #467, and the new logo.
+A1 (`voice-p0-3f`), A5 (team intro), A9 (T.C. paste), A10 (`stt-carryover-3f`), A11 (`voice-meter-3f`), A12 (`viva-motion-3f`) and #467. (The new logo is found: it's on the train, see section C.)
 
 I'll re-check and update this when `claude/kit-3f1` is pushed and as READY branches land.
 
