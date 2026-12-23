@@ -314,7 +314,9 @@ export function turnReducer(st: TurnState, e: TurnEvent): TurnState {
       // must also clear the barge-in level, so her own voice through the speaker never cuts her off.
       const loud = e.speech === undefined ? (e.level > bar ? st.loud + 1 : 0) : e.speech && (!speaking || e.level > BARGE_LEVEL) ? VOICE_FRAMES : 0;
       const voiced = loud >= VOICE_FRAMES;
-      if (!voiced) return loud === st.loud && !st.voiced ? st : { ...st, loud, voiced: false };
+      // A voice that stopped before any words came is not an answer begun: the length cap's clock starts again
+      // with the next voice (or words), never from a cough long before the patient answers.
+      if (!voiced) return loud === st.loud && !st.voiced ? st : { ...st, loud, voiced: false, ...(st.heard ? {} : { answerAt: null }) };
       const s = speaking && e.settings.bargeIn ? bargeIn(st) : st;
       // While she still speaks and barge-in is off, a loud room is not the patient's turn.
       if (speaking && !e.settings.bargeIn) return { ...st, loud };
