@@ -22,6 +22,8 @@ const Voice = z.object({
   confirm_heard: z.boolean().catch(true).default(true),
   /** The longest a spoken answer stays open (seconds; the open story four times as long), whatever is heard. */
   answer_max_s: z.number().int().min(5).max(120).catch(20).default(20),
+  /** #429, owner decision 208: with "what we heard" off, how long a spoken option is shown pressed before it goes. */
+  heard_pick_ms: z.number().int().min(500).max(5000).catch(1500).default(1500),
 });
 /** Owner decisions 103, 104: the off-screen character's name for the caption ("Vela soruyor"). */
 const Vela = z.object({ name: z.string().min(1).catch("Vela").default("Vela") });

@@ -259,6 +259,17 @@ _RB67 = (
         BOOTH,
         {"type": "integer", "minimum": 5, "maximum": 120, "default": 20},
     ),
+    # #429, owner decision 208: with "what we heard" off, a spoken option is shown pressed this long before
+    # it is sent, so an older patient has time to see it and tap another.
+    _spec(
+        "voice.heard_pick_ms",
+        "integer",
+        "500–5000 ms",
+        "Settings › Voice",
+        "live",
+        BOOTH,
+        {"type": "integer", "minimum": 500, "maximum": 5000, "default": 1500},
+    ),
     _spec(
         "booth.idle_s",
         "integer",
@@ -493,6 +504,16 @@ _SPECS = (
         "live",
         API,
         {"type": "integer", "minimum": 1000, "maximum": 30000, "default": 3500},
+    ),
+    _spec(
+        "model.summary_budget_ms",
+        "integer",
+        "1000–60000; the longest the end of the confirmations waits for the model's note and story "
+        "(owner decision 207)",
+        "Settings › Model",
+        "live",
+        API,
+        {"type": "integer", "minimum": 1000, "maximum": 60000, "default": 6000},
     ),
     _spec(
         "model.max_parallel",

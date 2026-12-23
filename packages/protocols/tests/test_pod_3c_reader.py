@@ -285,3 +285,50 @@ def test_7_not_noticing_is_a_checked_unknown_and_an_explicit_no_stays() -> None:
             ("unknown", "needs_check")
         ], text
     assert [c.value for c in understand(terms, "hayır fark etmedim").candidates] == ["no"]
+
+
+# 8 (medical verification, kit 3e): every yes/no item a RED rule reads gets the red-flag safety reading ───
+
+
+def _red_rule_inputs() -> list[tuple[str, str]]:
+    out = []
+    for dept in sorted(d.code for d in REGISTRY.departments()):
+        for item_id, item in REGISTRY.pack(dept).items.items():
+            if item.kind == "yes_no" and _terms(dept, item_id).red_rule:
+                out.append((dept, item_id))
+    return out
+
+
+def test_8_the_pre_eclampsia_signs_are_red_rule_inputs() -> None:
+    inputs = set(_red_rule_inputs())
+    for item_id in ("obs_severe_headache_vision", "obs_sudden_swelling", "obs_upper_abdominal_pain"):
+        assert ("kadin_dogum", item_id) in inputs, item_id
+
+
+def test_8_sweep_no_red_rule_input_reads_a_litotes_or_not_noticing_as_no() -> None:
+    for dept, item_id in _red_rule_inputs():
+        terms = _terms(dept, item_id)
+        for text in ("yok değil", "olmadı değil", "değil mi", "fark etmedim", "yaşamak istemiyorum"):
+            got = understand(terms, text)
+            assert "no" not in [c.value for c in got.candidates], (dept, item_id, text, got)
+        for text in ("yok", "hayır", "baş ağrısı. hayır"):
+            got = understand(terms, text)
+            assert all(c.confidence == "needs_check" for c in got.candidates if c.value == "no"), (
+                item_id,
+                got,
+            )
+
+
+# 9 (T1 verification, kit 3e) ────────────────────────────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize("text", ["hatırlayamadım", "hatırlamıyorum", "hatırlayamıyorum"])
+def test_9_not_recalling_is_a_checked_unknown_on_a_red_flag(text: str) -> None:
+    got = understand(_terms("psikiyatri", "self_harm_thoughts"), text)
+    assert "no" not in [c.value for c in got.candidates], got
+
+
+@pytest.mark.parametrize("text", ["hiç bilmiyorum evladım", "bilmiyorum, sanmıyorum ama bilmiyorum"])
+def test_9_bilmiyorum_with_hic_or_a_hedge_is_unknown(text: str) -> None:
+    got = understand(_terms("psikiyatri", "current_medicines"), text)
+    assert [c.value for c in got.candidates] == ["unknown"], got

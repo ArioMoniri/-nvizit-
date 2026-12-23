@@ -210,6 +210,27 @@ describe("voice and the keyboard (#429)", () => {
     expect(answers(calls)[0]).toMatchObject({ item_id: "pain_kind", value: "burning", mode: "voice" });
   }, 40_000);
 
+  it("the highlight lasts voice.heard_pick_ms (decision 208): 1.5 s by default, the panel's value when set", async () => {
+    const { calls } = await open(SINGLE, OFF);
+    mic.say("yanma");
+    await waitFor(() => expect(screen.getByRole("button", { name: /Yanma/ })).toHaveAttribute("aria-pressed", "true"), { timeout: 5000 });
+    const shown = performance.now();
+    await sleep(900);
+    // Still shown, nothing sent before the default 1.5 s.
+    expect(answers(calls)).toEqual([]);
+    await waitFor(() => expect(answers(calls).length).toBe(1), { timeout: 5000 });
+    expect(performance.now() - shown).toBeGreaterThanOrEqual(1000);
+    cleanup();
+    vi.restoreAllMocks();
+    window.sessionStorage.clear();
+    const slow = await open(SINGLE, { ...OFF, voice: { confirm_heard: false, heard_pick_ms: 4000 } });
+    mic.say("yanma");
+    await waitFor(() => expect(screen.getByRole("button", { name: /Yanma/ })).toHaveAttribute("aria-pressed", "true"), { timeout: 5000 });
+    await sleep(2500);
+    expect(answers(slow.calls)).toEqual([]);
+    await waitFor(() => expect(answers(slow.calls).length).toBe(1), { timeout: 6000 });
+  }, 60_000);
+
   it("a tap during the highlight wins; the heard option never reaches the next question", async () => {
     const { calls } = await open(SINGLE, OFF);
     mic.say("yanma");

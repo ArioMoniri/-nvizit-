@@ -26,7 +26,7 @@ import { Key, Listening, Options, TypeTray, YesNo, type Option } from "./Dock";
 import { CelebrationLayer } from "./Celebration";
 import { Glass } from "./Glass";
 import { sentFromField, type HeardDraft } from "./heardDraft";
-import { HEARD_PICK_MS, heardCodes, micOpen, routeHeard, stillCurrent, type Heard, type ShownChoice } from "./inputMode";
+import { heardCodes, micOpen, routeHeard, stillCurrent, type Heard, type ShownChoice } from "./inputMode";
 import type { SttWord } from "@/lib/schemas";
 import { PARTICLE_GAP_MS, answerKind, minutesShown, reward, ringFill, type Gate, type Reward } from "./celebrate";
 import { Mascot } from "./Mascot";
@@ -464,7 +464,7 @@ export default function StageScreen({
       if (convo.recordIntake) markRecorded(sessionId);
       send({ type: "sent" });
       void onSendRef.current({ text: pick.text, via: "voice", sttRunId: pick.sttRunId, audio: [pick.audio], words: pick.words });
-    }, HEARD_PICK_MS);
+    }, presentation.voice.heard_pick_ms);
     return () => window.clearTimeout(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- one send per pick
   }, [heardPick]);
