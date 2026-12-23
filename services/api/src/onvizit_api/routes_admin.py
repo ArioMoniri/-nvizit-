@@ -126,13 +126,16 @@ async def auth_info(request: Request) -> dict[str, Any]:
     """What the login page needs before anyone has signed in: the transport, its warnings and this
     server's time (the panel compares it with the browser's: one-time codes need the two to agree)."""
     settings = services(request).settings
+    sync = services(request).clock_sync
     now = _auth(request).clock()
     return {
         "scheme": settings.access_scheme,
         "warnings": warnings(settings),
         "server_time": now.isoformat(timespec="milliseconds").replace("+00:00", "Z"),
-        # The offset this running process adds for one-time codes (onvizitctl health compares it).
+        # The offset this running process adds for one-time codes (onvizitctl health compares it), where
+        # it came from (none, bootstrap, ntp) and how the last time-server check went.
         "totp_clock_offset_s": _auth(request).clock_offset_s,
+        **(sync.view() if sync is not None else {"clock_offset_source": "bootstrap", "ntp_status": "off"}),
     }
 
 

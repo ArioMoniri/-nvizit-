@@ -66,6 +66,17 @@ def _calls(pod: Pod) -> list[str]:
     return pod.systemctl_log.read_text().splitlines() if pod.systemctl_log.exists() else []
 
 
+def _content_self_check(pod: Pod) -> None:
+    python = pod.prefix / "current" / "venv" / "bin" / "python"
+    for cwd in ("/", str(pod.prefix / "var")):
+        done = subprocess.run(  # noqa: S603
+            [str(python), "-I", "-m", "onvizit_protocols.content_check", "--no-packs", "--json"],
+            capture_output=True, text=True, timeout=120, check=False, cwd=cwd,
+            env={"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8"},
+        )  # fmt: skip
+        assert done.returncode == 0 and json.loads(done.stdout)["ok"] is True, done.stdout + done.stderr
+
+
 def _health(pod: Pod) -> dict:
     done = pod.ctl("health", "--json")
     return json.loads(done.stdout)
@@ -101,6 +112,11 @@ def test_fresh_rerun_upgrade_rollback_uninstall(
     assert report["status"] == "warn" and report["phase"] == "commissioning"
     checks = {c["name"]: c for c in report["checks"]}
     assert checks["database"]["status"] == "ok" and checks["process.gateway-booth"]["status"] == "ok"
+    # Every content-loading service reads the release's lexicons from any working directory (health runs
+    # each one's self-check with its own environment from /); and without the folder variables at all,
+    # the release's interpreter still finds them beside itself, never relative to the working directory.
+    assert checks["content"]["status"] == "ok", checks["content"]
+    _content_self_check(pod)
     booth = int(re.search(r"Hasta kabini   : https://127\.0\.0\.1:(\d+)", out)[1])
 
     # The same bundle again: nothing changes and nothing restarts.
@@ -130,6 +146,8 @@ def test_fresh_rerun_upgrade_rollback_uninstall(
         "units follow the switch"
     )
     assert all(c["status"] == "ok" for c in _health(pod)["checks"] if c["name"].startswith("process."))
+    assert {c["name"]: c for c in _health(pod)["checks"]}["content"]["status"] == "ok"
+    _content_self_check(pod)
     _assert_no_secret(pod, upgrade.stdout + upgrade.stderr)
 
     # Rollback with the installed copy of the installer.

@@ -28,7 +28,7 @@ def test_untouched_directory_passes(knowledge) -> None:
     assert result.findings == []
     assert result.knowledge_hash == json.loads((root / "KNOWLEDGE.json").read_text())["knowledge_hash"]
     assert result.counts == {
-        "packs": 2, "lexicons": 1, "prompts": 1, "clip_manifest": 1,
+        "packs": 2, "lexicons": 6, "prompts": 1, "clip_manifest": 1,
         "field_map": 1, "code_tables": 1, "evals": 1, "clips": 2,
     }  # fmt: skip
 
@@ -47,7 +47,8 @@ def test_one_changed_byte_in_a_pack_fails(knowledge) -> None:
 def test_same_size_same_bytes_elsewhere_is_still_caught(knowledge) -> None:
     root, clips = knowledge
     target = root / "content/lexicon/medicines_tr.yaml"
-    target.write_bytes(target.read_bytes().replace(b"[]", b"{}"))
+    body = target.read_bytes()
+    target.write_bytes(body[:-2] + bytes(reversed(body[-2:])))  # same size, other bytes
     assert ("file_changed", "content/lexicon/medicines_tr.yaml") in codes(verify.knowledge(root, clips))
 
 

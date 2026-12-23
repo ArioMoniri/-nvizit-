@@ -120,7 +120,8 @@ class Endpoints:
     def _admit(self, url: str, name: str) -> None:
         host = host_of(url)
         if host:
-            self.policy.allow_dynamic(host)
+            # Allowed, and every connection checked to stay on the pod network (a name is resolved then).
+            self.policy.allow_on_net(url)
             self.names[address_of(url)] = name
 
     def apply(self, values: Mapping[str, Any]) -> None:

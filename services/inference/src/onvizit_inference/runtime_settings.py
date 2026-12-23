@@ -155,6 +155,11 @@ KEYS: dict[str, Key] = {
     "model.auth_header": Key(pattern=_HEADER),
     "model.timeout_ms.interactive": Key(500, 60000),
     "model.timeout_ms.background": Key(1000, 120000),
+    # Per-lane model call timeouts and how a chat_completions endpoint is asked for JSON (llm.py).
+    "model.timeout_ms.planner": Key(1000, 120000),
+    "model.timeout_ms.extraction": Key(1000, 120000),
+    "model.timeout_ms.summary": Key(1000, 120000),
+    "model.json_mode": Key(options=("json_schema", "json_object", "off")),
     "stt.model": Key(min_len=0, max_len=128, pattern=_NAME),
     "stt.language": Key(min_len=0, max_len=12, pattern=_LANGUAGE),
     "stt.response_format": Key(min_len=0, max_len=32, pattern=_NAME),
@@ -259,6 +264,15 @@ def apply_settings(
             interactive_ms=get("model.timeout_ms.interactive"),
             background_ms=get("model.timeout_ms.background"),
         )
+    set_lane_timeouts = getattr(gateway, "set_lane_timeouts", None)
+    if set_lane_timeouts is not None:
+        set_lane_timeouts(
+            planner_ms=get("model.timeout_ms.planner"),
+            extraction_ms=get("model.timeout_ms.extraction"),
+            summary_ms=get("model.timeout_ms.summary"),
+        )
+    if (mode := get("model.json_mode")) is not None and hasattr(gateway, "set_json_mode"):
+        gateway.set_json_mode(mode)
     failures, open_s = get("model.breaker.failures"), get("model.breaker.open_s")
     if failures is not None or open_s is not None:
         breaker = gateway.breaker_limits

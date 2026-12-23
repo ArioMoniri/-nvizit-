@@ -116,6 +116,11 @@ async def test_a_failure_served_by_the_real_web_server_is_not_printed(
     assert "/healthz" not in printed, "the access log is off, as in every launch command"
     if started:
         assert _held(planted, printed) == set()
+        # The service's own line for it: the class and where it was raised, never the message; written to
+        # stderr as it is now (not a stream kept from an earlier start), so a write never fails and logging's
+        # own error report (which prints the exception being handled, message and all) never runs.
+        assert "unhandled_exception" in printed and "exception=RuntimeError" in printed
+        assert "file=test_server_logs.py:" in printed and "--- Logging error ---" not in printed
     else:
         assert _held(planted, printed) == {"tc", "name", "phrase"}, "the planted leak was not seen"
 

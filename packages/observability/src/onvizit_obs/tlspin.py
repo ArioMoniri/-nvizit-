@@ -159,9 +159,12 @@ class _PinnedStream(httpcore.AsyncNetworkStream):
 
 class _PinnedBackend(httpcore.AsyncNetworkBackend):
     def __init__(
-        self, pins: Callable[[], Mapping[str, str]], relaxed: Callable[[ssl.SSLContext], ssl.SSLContext]
+        self,
+        pins: Callable[[], Mapping[str, str]],
+        relaxed: Callable[[ssl.SSLContext], ssl.SSLContext],
+        inner: httpcore.AsyncNetworkBackend | None = None,
     ) -> None:
-        self.inner = httpcore.AnyIOBackend()
+        self.inner = inner or httpcore.AnyIOBackend()
         self.pins, self.relaxed = pins, relaxed
 
     async def connect_tcp(
@@ -195,7 +198,9 @@ class PinnedTransport(httpx.AsyncHTTPTransport):
 
     ``pins`` gives ``host:port`` -> pin (see :func:`pin_key`), read at each new connection, so a pin set in
     the admin panel applies at once. ``context`` makes an ``ssl.SSLContext`` (default: httpx's own); the
-    one for an expired, pinned key is the same with the dates left out.
+    one for an expired, pinned key is the same with the dates left out. ``network_backend`` makes the TCP
+    connections (default anyio's): ``onvizit_obs.onnet.OnNetBackend`` there checks a host name's addresses
+    first, and the TLS checks (and the pin) still apply to the name.
     """
 
     def __init__(
@@ -204,6 +209,7 @@ class PinnedTransport(httpx.AsyncHTTPTransport):
         *,
         context: Callable[[], ssl.SSLContext] | None = None,
         limits: httpx.Limits | None = None,
+        network_backend: httpcore.AsyncNetworkBackend | None = None,
     ) -> None:
         make = context or httpx.create_ssl_context
         strict = make()
@@ -219,5 +225,5 @@ class PinnedTransport(httpx.AsyncHTTPTransport):
             max_connections=limits.max_connections,
             max_keepalive_connections=limits.max_keepalive_connections,
             keepalive_expiry=limits.keepalive_expiry,
-            network_backend=_PinnedBackend(pins, lambda _strict: undated),
+            network_backend=_PinnedBackend(pins, lambda _strict: undated, network_backend),
         )

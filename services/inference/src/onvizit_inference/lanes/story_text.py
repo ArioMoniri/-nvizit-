@@ -24,6 +24,7 @@ from onvizit_inference.lanes.grounded_text import (
     TextRequest,
     draft,
     judged_down,
+    log_rejections,
     model_input,
     prompt_name,
     sentence_schema,
@@ -61,7 +62,8 @@ async def patient_story(deps: LaneDeps, req: StoryRequest, prompt: Prompt | None
     text = " ".join(s["text"] for s in built.sentences)
     outcome = made.outcome
     if outcome == "ok" and built.mode == "template":
-        outcome = "invalid"  # the model answered and nothing of it survived
+        outcome = "rejected"  # a schema-valid answer whose every sentence the guards replaced
+    log_rejections("story", outcome, built.rejected, built.model_sentences, len(made.sentences or ()))
     body: dict[str, Any] = {
         "mode": built.mode,
         "prompt": prompt_name(prompt),

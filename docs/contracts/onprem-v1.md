@@ -561,7 +561,8 @@ count and bytes) are audited. Metric:
 selects `http` or `fake`.
 
 The `http` adapter sends `POST {appointments.url}` with `Content-Type: application/json`, a timeout of
-`appointments.timeout_ms`, and `Authorization: Bearer <appointments.api_key>` when that secret is set:
+`appointments.timeout_ms`, and `Authorization: Bearer <appointments.api_key>` when that secret is set (the
+canonical shape; "Services of another shape" below changes each part by settings):
 
 <!-- example: appointment-lookup-request.schema.json -->
 ```json
@@ -601,7 +602,8 @@ Canonical `200` response, with one or several appointments for that date:
 }
 ```
 
-- `appointment_id` is required for every appointment; a response without one is `bad_response`.
+- `appointment_id` is required for every appointment; a response without one is `bad_response`, unless
+  `appointments.synthesize_id` is on (below).
 - One of `age_years` and `birth_date` is expected. `sex` is `F`, `M` or null.
 - The real service's field names are not known yet. `appointments.field_map` maps canonical field paths to the
   service's paths (for example `{"patient.first_name": "hasta.ad"}`), so wiring the real service is a settings
@@ -620,13 +622,46 @@ left out is read at its canonical path. `sex` values `K`/`E` are read as `F`/`M`
 `DD.MM.YYYY`; an age is worked out from the birth date when the service sends none. The stand-in server of
 `onvizit_devtools` answers with flat names; its map is `onvizit_api.appointments.STUB_FIELD_MAP`.
 
+#### Services of another shape
+
+A service whose gateway, body or answer differ from the canonical shape is bridged by settings of
+section 8, all on *Ayarlar → Randevu servisi* and in `onvizitctl settings set`. Every default is the
+canonical behaviour above, so a canonical service needs none of them.
+
+| Setting | What it changes |
+| --- | --- |
+| `appointments.method` | `POST` (default) or `GET`. The body is sent with either; the TC never goes in the address or the query. |
+| `appointments.auth_header`, `appointments.auth_prefix` | The header that carries `appointments.api_key` (default `Authorization`) and the word put before the key with one space (default `Bearer`; empty: the key alone). The key itself stays the write-only secret of section 9. |
+| `appointments.request_template` | The JSON body. In its strings `{tc}` is the number, `{date}` the day as `YYYY-MM-DD` and `{date_fmt:<strftime>}` the day in that form (`{date_fmt:%d.%m.%Y}`); every value put in is a string. `{tc}` must appear; no other brace is accepted. Empty (default): `{"tc": "{tc}", "date": "{date}"}`. |
+| `appointments.patient_scope` | `root` (default): the patient fields are read at the root. `appointment`: they are read inside each appointment, the `patient.*` paths of the field map taken relative to the element, and at the root where no element has the field; elements that name the person differently (first name, last name or patient id) are `bad_response`. |
+| `appointments.date_formats` | The formats a date (`date`, `birth_date`, and `starts_at` when it is not ISO) is read in, tried in order: `iso` (`YYYY-MM-DD`), `iso_datetime` (an ISO date and time), or a `strptime` format with a day, a month and a year (`%d.%m.%Y`, `%Y%m%d`, `%d.%m.%Y %H:%M`). A format with a time also gives the appointment's time when the service sends no `time`. Empty (default): `iso`, `%d.%m.%Y`. A number such as `20261219` is read as its digits. |
+| `appointments.doctor_optional` | Off (default): an appointment without `doctor.name` is `bad_response`. On: it is taken with no doctor (`doctor` null on the verification screen and in `identifiers`). |
+| `appointments.synthesize_id` | Off (default): an appointment without `appointment_id` is `bad_response`. On: a missing id is made as below. |
+
+A synthesised appointment id is stable, namespaced and carries no TC in clear:
+
+```text
+"OV1-" + first 32 hex digits of SHA-256(UTF-8 of
+  "onvizit.appointment-id/1|" + tc + "|" + date (YYYY-MM-DD) + "|" + time (HH:MM, or empty) + "|" + department)
+```
+
+`department` is the appointment's department code as sent (trimmed), or its name when the service sends
+no code. The same person, day, time and department give the same id at every lookup, so the rule of one
+row per appointment (`previsit_one_per_appointment`, section 3.1) holds, and the owner's side can compute
+the same id in SQL (`'OV1-' || left(encode(sha256(convert_to('onvizit.appointment-id/1|' || tc || '|' ||
+to_char(visit_date, 'YYYY-MM-DD') || '|' || coalesce(to_char(t, 'HH24:MI'), '') || '|' || department,
+'UTF8')), 'hex'), 32)`). The id is not a secret: it only keeps the number out of the id in clear. Two
+appointments of one answer with the same id are one appointment. Such an appointment's `identifiers.extra`
+holds `onvizit_synthesized_id: true`.
+
 | Outcome | Condition | Adapter result |
 | --- | --- | --- |
 | found | `200` with one or more appointments | `LookupResult` |
 | `no_match` | `404`, or `200` with an empty `appointments` list | `LookupNoMatch` |
 | `unavailable` | connect error, timeout, `429`, `5xx` | `LookupUnavailable` |
-| `unauthorized` | `401`, `403` | `LookupUnavailable`, health check shows a configuration fault |
-| `bad_response` | not JSON, a required field missing, a date that is not the requested one | `LookupUnavailable` |
+| `unauthorized` | `401`, `403` | `LookupUnavailable`, health shows the configuration fault `auth` |
+| `request_rejected` | `400`, `405`, `415`, `422`: the body, method or media type is not what the service takes | `LookupUnavailable`, health shows the configuration fault `request` |
+| `bad_response` | not JSON, a required field missing, a date that is not the requested one | `LookupUnavailable`, health shows the configuration fault `response` |
 
 One retry on a connect error only. The TC is passed in memory and in the request body; it is never logged,
 traced or used as a metric label, and never placed in a URL.
@@ -705,7 +740,7 @@ traced or used as a metric label, and never placed in a URL.
 ```
 
 Each lookup writes one `data_access` audit row (`appointment.lookup`) with the kiosk and the outcome (`found`,
-`no_match`, `unavailable`, `unauthorized`, `bad_response`, `not_configured`), never the TC. Staff-started
+`no_match`, `unavailable`, `unauthorized`, `request_rejected`, `bad_response`, `not_configured`), never the TC. Staff-started
 sessions stay as the fallback when the service is down.
 
 The routes sit under the API prefix: `POST /api/v1/booth/lookup`. Every attempt of a kiosk counts towards its
@@ -775,7 +810,8 @@ started by staff is flow 1 and is unchanged):
 - the state never carries a red value, a level or a rule.
 
 `GET /healthz/profile` shows `appointments` (`http`; `fake` once the address has been answered by the stand-in
-server; `not_configured`) and `appointments_last`, the outcome of the latest call. The in-process double lives
+server; `not_configured`), `appointments_last`, the outcome of the latest call, and `appointments_fault`, the
+configuration fault that outcome shows (`auth`, `request`, `response`, or `none`). The in-process double lives
 with the tests and no setting selects it in a running service: `appointments.adapter = fake` there means
 `not_configured`, and every lookup answers `lookup_no_result`. In the cloud profile with no service set the
 routes answer the same way without reading or writing anything, so today's deployment is unchanged.
@@ -1169,6 +1205,10 @@ and the database connection are needed before the table can be read.
 | `model.background_reserve` | integer | 0–64, below `model.max_parallel` | `16` | Settings › Model | live |
 | `model.timeout_ms.interactive` | integer | 500–60000 | `8000` | Settings › Model | live |
 | `model.timeout_ms.background` | integer | 1000–120000 | `20000` | Settings › Model | live |
+| `model.timeout_ms.planner` | integer | 1000–120000 | `20000` | Settings › Model | live |
+| `model.timeout_ms.extraction` | integer | 1000–120000 | `25000` | Settings › Model | live |
+| `model.timeout_ms.summary` | integer | 1000–120000 | `45000` | Settings › Model | live |
+| `model.json_mode` | enum | one of `json_schema`, `json_object`, `off` | `"json_schema"` | Settings › Model | live |
 | `model.retries.interactive` | integer | 0–3 | `1` | Settings › Model | live |
 | `model.retries.background` | integer | 0–3 | `2` | Settings › Model | live |
 | `model.queue_timeout_ms.interactive` | integer | 100–60000 | `1500` | Settings › Model | live |
@@ -1215,6 +1255,14 @@ and the database connection are needed before the table can be read.
 | `appointments.tls_pin_sha256` | string | empty, or the SHA-256 (64 hex chars) of the key to keep using once the certificate expires | `""` | Settings › Appointment service | live |
 | `appointments.timeout_ms` | integer | 500–30000 | `5000` | Settings › Appointment service | live |
 | `appointments.field_map` | object | object, canonical field path → service field path, ≤ 64 entries | `{}` | Settings › Appointment service | live |
+| `appointments.method` | enum | one of `POST`, `GET`; the body is sent either way, the number never in the address | `"POST"` | Settings › Appointment service | live |
+| `appointments.auth_header` | string | HTTP header name, 1–64 chars; carries `appointments.api_key` | `"Authorization"` | Settings › Appointment service | live |
+| `appointments.auth_prefix` | string | ≤ 32 chars, letters, digits, `-` and `_`; put before the key with a space; empty = the key alone | `"Bearer"` | Settings › Appointment service | live |
+| `appointments.request_template` | object | JSON object with `{tc}`, optionally `{date}` and `{date_fmt:<strftime>}`; ≤ 32 fields, ≤ 64 values, depth ≤ 4; empty = the canonical body | `{}` | Settings › Appointment service | live |
+| `appointments.patient_scope` | enum | one of `root`, `appointment` (patient fields inside each appointment, else at the root) | `"root"` | Settings › Appointment service | live |
+| `appointments.date_formats` | list | ≤ 8 entries: `iso`, `iso_datetime` or a strptime format with day, month and year; empty = `iso`, `%d.%m.%Y` | `[]` | Settings › Appointment service | live |
+| `appointments.doctor_optional` | boolean | true or false | `false` | Settings › Appointment service | live |
+| `appointments.synthesize_id` | boolean | true or false | `false` | Settings › Appointment service | live |
 | `lookup.ticket_ttl_s` | integer | 60–3600 | `600` | Settings › Limits | live |
 | `lookup.rate_per_kiosk_per_min` | integer | 1–60 | `5` | Settings › Limits | live |
 | `lookup.rate_per_kiosk_per_hour` | integer | 1–1000 | `60` | Settings › Limits | live |
@@ -1388,7 +1436,11 @@ setting while one is sent (`presentation.celebration_level`).
 Endpoint addresses (`model.base_url`, `stt.url`, `tts.url`, `tts.secondary_url`, `appointments.url`,
 `mascot.generator_url`, `research.deid_url`) may be
 typed in the panel. In the on-prem profile only a loopback or private-range address is accepted, so a typing
-mistake cannot send patient text off the pod.
+mistake cannot send patient text off the pod. A host name is accepted when every address it resolves to is
+loopback, RFC 1918 or a unique local IPv6 address (link-local only for a name listed in `[network]
+allowed_hosts` of the bootstrap file; with that list set, only the names on it). The name is resolved and every
+address checked when it is set and again on every connection, which goes to a checked address with TLS and the
+`Host` header still on the name.
 
 Takes effect: `live` means within one settings pull (15 s) with no restart; `gateway restart` restarts only the
 two gateways; `api restart, automatic rollback` tests the new connection first, restarts the API, and returns to
@@ -1418,6 +1470,10 @@ Defaults as one document (what `GET /admin/v1/settings` returns under `values` o
   "model.background_reserve": 16,
   "model.timeout_ms.interactive": 8000,
   "model.timeout_ms.background": 20000,
+  "model.timeout_ms.planner": 20000,
+  "model.timeout_ms.extraction": 25000,
+  "model.timeout_ms.summary": 45000,
+  "model.json_mode": "json_schema",
   "model.retries.interactive": 1,
   "model.retries.background": 2,
   "model.queue_timeout_ms.interactive": 1500,
@@ -1464,6 +1520,14 @@ Defaults as one document (what `GET /admin/v1/settings` returns under `values` o
   "appointments.tls_pin_sha256": "",
   "appointments.timeout_ms": 5000,
   "appointments.field_map": {},
+  "appointments.method": "POST",
+  "appointments.auth_header": "Authorization",
+  "appointments.auth_prefix": "Bearer",
+  "appointments.request_template": {},
+  "appointments.patient_scope": "root",
+  "appointments.date_formats": [],
+  "appointments.doctor_optional": false,
+  "appointments.synthesize_id": false,
   "lookup.ticket_ttl_s": 600,
   "lookup.rate_per_kiosk_per_min": 5,
   "lookup.rate_per_kiosk_per_hour": 60,
@@ -1618,6 +1682,20 @@ store is in memory for 24 hours (`onvizit_obs.endpoints`); a restart starts it e
 table (`onvizit_api.slo_burn`, the same report as `onvizitctl slo`): `{schema: "onvizit.slo/1", status, min_calls,
 slos: [{name, kind, objective, threshold_ms, status, windows: [{window, calls, bad, burn, page_at, status}]}]}`;
 `status` is `pass`, `fail` (a window burns at 14.4 over 1 h or 6 over 6 h) or `no_data`. Counts only.
+
+`GET /admin/v1/telemetry/pod-health` answers the pod's last `onvizitctl health` as alerts
+(`onvizit_api.pod_health`). The api runs `onvizitctl --config <ONVIZIT_POD_BOOTSTRAP_FILE> health --json`
+every 15 minutes and keeps the report in `ONVIZIT_POD_HEALTH_FILE` (`var/run/health.json`). The answer is
+`{configured, status, phase, generated_at, stale, alerts: [{kind, check, status, required, code, note?,
+days_left?, free_percent?, skew_s?, offset_s?, age_h?, reason?, revision?, expected?}]}`, with one alert per
+`warn`/`fail` check, failing and required ones first.
+- `kind` is one of `migration_pending`, `service_down`, `disk`, `backup`, `clock`, `certificate`,
+  `endpoint`, `resources` or `other`.
+- `stale` is true when the report is older than 45 minutes.
+- Off the pod the answer is `{configured: false, alerts: []}`.
+- It is an operator's concern: only `platform_operator` and `auditor` may read it; other roles get `403`, and
+  the panel neither asks for it nor shows the banner to them.
+- The panel shows one line on every page (read once per page, never polled) and the list on *Bağlantılar*.
 
 `GET /admin/v1/access` answers `{links: [access-links document per pod address], kiosk_command}` from the file
 the installer writes (`access-links.hosts.json`, `ONVIZIT_ACCESS_LINKS_FILE`); `503 access_links_unavailable`
@@ -2222,7 +2300,7 @@ Sign-in and the signed-in account:
 
 | Method and path | Body | Result |
 | --- | --- | --- |
-| `GET /admin/v1/auth/info` | none, no session | `{scheme, warnings, server_time}` (the panel warns when the browser's clock differs by more than 60 s) |
+| `GET /admin/v1/auth/info` | none, no session | `{scheme, warnings, server_time, totp_clock_offset_s, clock_offset_source, ntp_status, ntp_checked_at}` (the panel warns when the browser's clock differs by more than 60 s; `clock_offset_source` is `none`, `bootstrap` or `ntp`, `ntp_status` is `off`, `pending`, `ok`, `failed` or `out_of_range`) |
 | `POST /admin/v1/auth/clock-probe` | `{token, browser_time_ms}`, no session | `204`; once per token of `onvizitctl auth clock-offset --from-browser`, which shows root the measured offset and applies nothing without a typed `yes`; `404 probe_unknown` |
 | `POST /admin/v1/auth/login` | `{username, password, code?}` | `{status, csrf_token}` and the session cookie; `401 invalid_credentials`, `429 too_many_attempts` with `Retry-After` |
 | `POST /admin/v1/auth/first-login/begin` | none (session opened with a one-time password) | `{totp_secret, otpauth_uri}` |

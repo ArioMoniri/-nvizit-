@@ -46,6 +46,36 @@ def _follow_prompts_switch(request: pytest.FixtureRequest, monkeypatch: pytest.M
         monkeypatch.setattr(_protocol_registry, "load_follow_prompts", _REAL_LOAD_FOLLOW_PROMPTS)
 
 
+#: What the test resolver answers for a host name (onvizit_obs.onnet): no test ever asks real DNS.
+TEST_NAMES = {
+    "stt.pod.test": ["10.20.30.40"],
+    "appointments.pod.test": ["192.168.10.5", "fd00::5"],
+    "model.pod.test": ["127.0.0.1"],
+    "public.pod.test": ["203.0.113.7"],
+    "moved.pod.test": ["10.0.0.9", "198.51.100.4"],
+    "meta.pod.test": ["169.254.169.254"],
+}
+
+
+def test_resolver(host: str) -> list[str]:
+    if host not in TEST_NAMES:
+        raise OSError("not a test name")
+    return list(TEST_NAMES[host])
+
+
+@pytest.fixture(autouse=True)
+def _test_names():
+    """Endpoint host names resolve through :data:`TEST_NAMES`; the guard starts empty in every test."""
+    from onvizit_obs import onnet
+
+    resolver = onnet.GUARD.resolver
+    onnet.GUARD.configure(allowed_hosts=[], resolver=test_resolver)
+    onnet.GUARD.forget()
+    yield
+    onnet.GUARD.configure(allowed_hosts=[], resolver=resolver)
+    onnet.GUARD.forget()
+
+
 ADMIN_DSN = os.environ.get("ONVIZIT_TEST_PG", "postgresql://postgres:onvizit_test@127.0.0.1:55433/postgres")
 TEMPLATE = f"onvizit_tmpl_{os.getpid()}"
 KEK = base64.b64encode(b"k" * 32).decode()

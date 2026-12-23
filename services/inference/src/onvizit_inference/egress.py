@@ -8,6 +8,11 @@ instance's host is added at runtime by the GPU controller and removed again on t
 
 Every outbound HTTP request goes through :class:`EgressGuardTransport`; WebSocket URLs are checked
 with :meth:`EgressPolicy.check_url` before connecting.
+
+An address admitted from the panel (:meth:`EgressPolicy.allow_on_net`) may name a host: every connection to
+it resolves the name, checks that each address is on the pod network and connects to a checked address,
+with TLS and the ``Host`` header still on the name (``onvizit_obs.onnet``). Such a host never goes through an
+egress proxy.
 """
 
 from __future__ import annotations
@@ -18,8 +23,8 @@ from collections.abc import Callable, Iterable, Mapping
 from urllib.parse import urlsplit
 
 import httpx
+from onvizit_obs import onnet
 from onvizit_obs.endpoints import EndpointTelemetry, TelemetryTransport
-from onvizit_obs.tlspin import PinnedTransport
 
 from onvizit_inference.config import Settings
 
@@ -33,8 +38,14 @@ def host_of(url: str) -> str:
 
 
 class EgressPolicy:
-    def __init__(self, static_hosts: Iterable[str], on_deny: Callable[[], None] | None = None) -> None:
+    def __init__(
+        self,
+        static_hosts: Iterable[str],
+        on_deny: Callable[[], None] | None = None,
+        guard: onnet.OnNetGuard | None = None,
+    ) -> None:
         self.on_deny = on_deny
+        self.guard = guard or onnet.GUARD
         self._static = {h.lower() for h in static_hosts if h}
         self._dynamic: set[str] = set()
         self._lock = threading.Lock()
@@ -72,11 +83,31 @@ class EgressPolicy:
             elif settings.clip_bucket:
                 hosts.add(f"{settings.clip_bucket}.s3.{settings.s3_region}.amazonaws.com")
                 hosts.add(f"s3.{settings.s3_region}.amazonaws.com")
-        return cls(hosts)
+        policy = cls(hosts)
+        if settings.deployment == "onprem":
+            # On the pod every endpoint of the bootstrap file is the hospital's own: a host name there is
+            # checked on every connection as a panel address is.
+            for url in (
+                settings.llm_base_url,
+                settings.stt_url,
+                settings.tts_url,
+                settings.mascot_generator_url,
+            ):
+                if url:
+                    policy.guard.require(host_of(url))
+        return policy
 
     def allow_dynamic(self, host: str) -> None:
         with self._lock:
             self._dynamic.add(host.lower())
+
+    def allow_on_net(self, url: str) -> None:
+        """An endpoint address set in the panel: its host is allowed, and every connection to it is checked
+        to stay on the pod network (a host name resolving to a public address is refused when connecting)."""
+        host = host_of(url)
+        if host:
+            self.allow_dynamic(host)
+            self.guard.require(host)
 
     def revoke_dynamic(self, host: str) -> None:
         with self._lock:
@@ -100,10 +131,18 @@ class EgressPolicy:
             self.on_deny()
 
     def check_url(self, url: str) -> None:
+        """Before a WebSocket connects: the host is allowed and, when it is a panel address, still resolves
+        to the pod network only."""
         host = host_of(url)
         if not self.is_allowed(host):
             self.denied()
             raise EgressDeniedError(f"egress to host not in allow-list: {host or '<none>'}")
+        if self.guard.required(host):
+            try:
+                self.guard.addresses(host)
+            except onnet.OffNetError as exc:
+                self.denied()
+                raise EgressDeniedError(f"egress to host off the pod network: {host}") from exc
 
     @property
     def hosts(self) -> frozenset[str]:
@@ -114,7 +153,7 @@ class EgressPolicy:
 class EgressGuardTransport(httpx.AsyncBaseTransport):
     def __init__(self, policy: EgressPolicy, inner: httpx.AsyncBaseTransport | None = None) -> None:
         self._policy = policy
-        self._inner = inner or PinnedTransport(policy.pins)
+        self._inner = inner or onnet.pinned_transport(policy.pins, policy.guard)
         # A custom transport bypasses httpx's own proxy-from-env handling, so honour HTTPS_PROXY /
         # NO_PROXY here: deployments that route egress through a forward proxy keep working.
         proxy = os.environ.get("HTTPS_PROXY") or os.environ.get("https_proxy") or ""
@@ -130,9 +169,16 @@ class EgressGuardTransport(httpx.AsyncBaseTransport):
         if not self._policy.is_allowed(request.url.host):
             self._policy.denied()
             raise EgressDeniedError(f"egress to host not in allow-list: {request.url.host}", request=request)
-        if self._proxied is not None and not self._bypass_proxy(request.url.host):
+        on_net = self._policy.guard.required(request.url.host)
+        if self._proxied is not None and not on_net and not self._bypass_proxy(request.url.host):
             return await self._proxied.handle_async_request(request)
-        return await self._inner.handle_async_request(request)
+        try:
+            return await self._inner.handle_async_request(request)
+        except onnet.OffNetError as exc:  # the name resolved off the pod network when connecting
+            self._policy.denied()
+            raise EgressDeniedError(
+                f"egress to host off the pod network: {request.url.host}", request=request
+            ) from exc
 
     async def aclose(self) -> None:
         await self._inner.aclose()

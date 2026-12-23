@@ -8,15 +8,18 @@ import contextlib
 import hmac
 import logging
 import time
+import traceback
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from dataclasses import asdict, dataclass, replace
+from pathlib import Path
 from typing import Any, Literal
 
 import boto3
 import httpx
 from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException, Request, WebSocket
 from fastapi.responses import JSONResponse, Response
+from onvizit_obs import onnet
 from onvizit_obs.endpoints import EndpointTelemetry
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from pydantic import BaseModel, ConfigDict, Field
@@ -54,7 +57,7 @@ from onvizit_inference.lanes.story_text import StoryRequest, patient_story
 from onvizit_inference.lanes.summarise import SummariseRequest, summarise
 from onvizit_inference.lanes.translate import JOB as TRANSLATE_PROMPT
 from onvizit_inference.lanes.translate import TranslateRequest, translate
-from onvizit_inference.logsafe import filter_server_logs
+from onvizit_inference.logsafe import configure_app_logging, filter_server_logs
 from onvizit_inference.mascot.higgsfield import CLOUD_DEFAULTS, HiggsfieldLipSync
 from onvizit_inference.mascot.http_generator import HttpVideoGenerator
 from onvizit_inference.media import KINDS as MEDIA_KINDS
@@ -276,6 +279,8 @@ def build_services(
     gpu_controller_factory: Callable[..., GpuController] = GpuController,
 ) -> Services:
     metrics = Metrics()
+    # Endpoint addresses by host name (``[network] allowed_hosts``): see onvizit_obs.onnet.
+    onnet.GUARD.configure(allowed_hosts=settings.network_allowed_hosts)
     policy = EgressPolicy.from_settings(settings)
     policy.on_deny = metrics.egress_denied.inc
     telemetry = EndpointTelemetry()
@@ -491,9 +496,30 @@ def build_media(
     )
 
 
+#: Lane outcomes that answer 503 by design, not as a failure: the lane is switched off (the ranker on the
+#: pod), or the visit gave no consent. Not logged as ``lane_failed``.
+DELIBERATE = frozenset({"disabled", "no_consent"})
+
+
+def content_self_check() -> list[Any]:
+    """Load the lexicons (and the packs, when ``ONVIZIT_PACKS_DIR`` is set) once at start, as the lanes
+    load them; each file that cannot be read is logged at ERROR (its name and the error class), so a
+    missing file shows at start and in ``onvizitctl health`` instead of as a 500 in a visit."""
+    import os
+
+    from onvizit_protocols import content_check
+
+    configure_app_logging()
+    problems = content_check.check(os.environ.get("ONVIZIT_PACKS_DIR") or None)
+    for p in problems:
+        log.error("content_unreadable", extra={"lane": "startup", "file": p.file, "error": p.error})
+    return problems
+
+
 def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, **kwargs: Any) -> FastAPI:
     settings = settings or load_settings()
     svc = build_services(settings, **kwargs)
+    content_self_check()
 
     async def purge_clips() -> None:
         """Delete session clips past ``ONVIZIT_SESSION_CLIP_RETENTION_DAYS``. A failed pass is logged
@@ -523,6 +549,7 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
         # Here and not at import: the web server sets its log handlers up before it starts the
         # application, in every launch form.
         filter_server_logs()
+        configure_app_logging()
         tasks: list[asyncio.Task[None]] = []
         if svc.gpu.enabled:
             await svc.gpu.try_reconcile()  # failure is retried by the loop; LLM lanes use static fallback
@@ -569,7 +596,33 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
 
     def respond(outcome: LaneOutcome, background: BackgroundTasks) -> JSONResponse:
         background.add_task(svc.medlog.write, outcome.record)
+        if outcome.status_code >= 500 and outcome.record.outcome not in DELIBERATE:
+            # A lane's own 5xx (a model refusal, an open breaker, a deadline): its closed code, never text.
+            error = outcome.body.get("error") if isinstance(outcome.body.get("error"), dict) else {}
+            log.error(
+                "lane_failed",
+                extra={
+                    "lane": outcome.record.lane,
+                    "http_status": outcome.status_code,
+                    "error": str(error.get("code") or outcome.record.outcome)[:32],
+                    "outcome": outcome.record.outcome,
+                    "latency_ms": outcome.record.latency_ms,
+                },
+            )
         return JSONResponse(outcome.body, status_code=outcome.status_code)
+
+    @app.exception_handler(Exception)
+    async def unhandled(request: Request, exc: Exception) -> JSONResponse:
+        """Any error no lane handled: its class and where it was raised (file, line, function) at ERROR, with
+        the traceback (frames and error types only, logsafe) in inference.log; the caller gets a bare 500."""
+        frames = traceback.extract_tb(exc.__traceback__)
+        site = f"{Path(frames[-1].filename).name}:{frames[-1].lineno}:{frames[-1].name}" if frames else "-"
+        log.error(
+            "unhandled_exception",
+            extra={"path": request.url.path, "exception": type(exc).__name__, "file": site},
+            exc_info=exc,
+        )
+        return JSONResponse({"error": {"code": "internal", "retryable": True}}, status_code=500)
 
     # ---- service endpoints
     @app.get("/healthz")

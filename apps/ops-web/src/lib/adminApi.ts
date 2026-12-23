@@ -248,7 +248,8 @@ export type AccountChange =
   | { status: "pending_approval"; action: PendingAccountAction }
   | { status: "expired" | "rejected"; action: PendingAccountAction };
 
-export type SettingValue = string | number | boolean | null | string[] | Record<string, string | number | boolean>;
+export type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
+export type SettingValue = string | number | boolean | null | string[] | Record<string, JsonValue>;
 export type SettingLimits = {
   type?: string | string[];
   enum?: Array<string | number>;

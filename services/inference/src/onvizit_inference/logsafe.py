@@ -11,8 +11,11 @@ This service does not install that package, so it carries this small one.
 
 from __future__ import annotations
 
+import contextlib
 import logging
+import sys
 import traceback
+from typing import Any
 
 from onvizit_inference.pii import scrub
 
@@ -75,3 +78,90 @@ def filter_server_logs() -> None:
         for handler in logging.getLogger(name).handlers:
             if not any(isinstance(f, ServerLogFilter) for f in handler.filters):
                 handler.addFilter(ServerLogFilter())
+
+
+#: The structured fields an application log line may carry (closed words and numbers, never text).
+FIELDS = (
+    "lane",
+    "json_mode",
+    "from_mode",
+    "to_mode",
+    "http_status",
+    "error",
+    "latency_ms",
+    "attempts",
+    "outcome",
+    "pointer",
+    "keyword",
+    "codes",
+    "file",
+    "path",
+    "exception",
+    "kept",
+    "total",
+    "late",
+    "chunks",
+    "keys",
+    "side",
+    "kind",
+    "deleted",
+    "visits",
+)
+APP_LOGGER = "onvizit.inference"
+_MARK = "_onvizit_inference_handler"
+
+
+class FieldsFormatter(logging.Formatter):
+    """``time LEVEL logger event key=value …`` with the :data:`FIELDS` a record carries."""
+
+    def __init__(self) -> None:
+        super().__init__("%(asctime)s %(levelname)s %(name)s %(message)s")
+
+    def format(self, record: logging.LogRecord) -> str:
+        line = super().format(record)
+        extra = " ".join(
+            f"{name}={getattr(record, name)}" for name in FIELDS if getattr(record, name, None) is not None
+        )
+        return f"{line} {extra}" if extra else line
+
+
+class AppLogHandler(logging.StreamHandler):  # type: ignore[type-arg]
+    """stderr as it is when a line is written (never a stream kept from start), through
+    :class:`ServerLogFilter` applied to a copy of each record, so other handlers (a capture, the PHI canary
+    gate) get the record as the code wrote it. A line that cannot be written is dropped with a fixed notice:
+    logging's own error report prints the exception being handled, message and all."""
+
+    def __init__(self) -> None:
+        super().__init__(sys.stderr)
+        self.setFormatter(FieldsFormatter())
+        self.addFilter(ServerLogFilter())
+
+    @property  # type: ignore[override]
+    def stream(self) -> Any:
+        return sys.stderr
+
+    @stream.setter
+    def stream(self, _value: Any) -> None:
+        return
+
+    def handle(self, record: logging.LogRecord) -> bool:
+        return super().handle(logging.makeLogRecord(dict(vars(record))))
+
+    def handleError(self, record: logging.LogRecord) -> None:  # noqa: N802 - the logging hook
+        # A failed write must never re-raise, and never print the record (it can hold the patient's words).
+        with contextlib.suppress(Exception):
+            sys.stderr.write(f"logging error: a line of {record.name} was not written\n")
+
+
+def configure_app_logging(level: int = logging.INFO) -> None:
+    """The application's own lines (``onvizit.inference.*``: a model call, an endpoint applied) on stderr,
+    which ``onvizitctl run`` keeps in var/log/inference.log. uvicorn configures only its own loggers, so
+    without this they were never written. Through the redacting filter, on a copy; added once."""
+    logger = logging.getLogger(APP_LOGGER)
+    if any(getattr(h, _MARK, False) for h in logger.handlers):
+        return
+    handler = AppLogHandler()
+    setattr(handler, _MARK, True)
+    logger.addHandler(handler)
+    if logger.level == logging.NOTSET or logger.level > level:
+        logger.setLevel(level)

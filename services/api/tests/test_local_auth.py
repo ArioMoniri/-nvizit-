@@ -464,6 +464,9 @@ async def test_cookie_is_host_prefixed_and_secure_over_https(pod):
             "warnings": [],
             "server_time": "2026-12-19T09:00:30.000Z",
             "totp_clock_offset_s": 0,
+            "clock_offset_source": "none",
+            "ntp_status": "off",
+            "ntp_checked_at": None,
         }
         r = await _login(c, USER, NEW_PASSWORD, _code(secret, clock))
         cookie = _cookie(r)

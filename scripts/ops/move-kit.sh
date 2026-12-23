@@ -12,6 +12,9 @@
 #   --bundle        also pack everything into ONE file, onvizit-kit-<version>.tar (+ .sha256), with an
 #                   install.sh inside: on the server `tar --no-same-owner -xf` it and run `sh install.sh`
 #                   as root (offline; `sudo sh install.sh` where you are not root)
+#   --media ID      the media pack onvizit-media-ID.tar instead of the one the install file pins (ID: the 12
+#                   characters the installer names, the first of the kit's clip manifest sha256), from the
+#                   tip of media/pack or, when the tip no longer holds it, from the newest commit that does
 #   --offline       download nothing: check (and with --bundle pack) the files already in --out
 #   --to DEST       then copy the files (with --bundle: the one kit file) to DEST:/var/tmp with scp
 #
@@ -26,13 +29,14 @@
 set -euo pipefail
 repo=ArioMoniri/-nvizit-
 out=./onvizit-kit
-release="" run="" dest="" bundle=0 offline=0
+release="" run="" dest="" media="" bundle=0 offline=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --release) release=$2; shift ;;
     --run) run=$2; shift ;;
     --out) out=$2; shift ;;
     --to) dest=$2; shift ;;
+    --media) media=$2; shift ;;
     --bundle) bundle=1 ;;
     --offline) offline=1 ;;
     -h | --help) sed -n '2,/^set -euo/p' "$0" | sed '$d; s/^# \{0,1\}//'; exit 0 ;;
@@ -40,6 +44,8 @@ while [[ $# -gt 0 ]]; do
   esac
   shift
 done
+[[ -z "$media" || "$media" =~ ^[0-9a-f]{12}$ ]] ||
+  { echo "move-kit: --media takes the pack's 12-character id, e.g. --media 5f82d1007a8f" >&2; exit 2; }
 mkdir -p "$out"
 out="$(cd "$out" && pwd)"
 # macOS: no AppleDouble (._*) copies of extended attributes in anything tar or cp writes.
@@ -103,6 +109,8 @@ pinned_sha() {
   sed -n 's/^CLIP_MANIFEST_SHA256=\([0-9a-f]\{64\}\)$/\1/p' <<<"$env" | head -n 1
 }
 sha=$(pinned_sha)
+# --media ID names the pack instead (the id the installer names when a pack does not fit).
+id=${media:-${sha:0:12}}
 # 2. The media pack it pins, from the branch media/pack: only that one. It comes from the raw file host,
 # resumed after a dropped connection and retried until it matches its sum, so a cut stream never reaches
 # the kit. A pack over GitHub's 100 MB file limit is kept in parts (<pack>.parts: each part's sha256 and the
@@ -125,9 +133,22 @@ fetch() {
 }
 raw() { gh api -H "Accept: application/vnd.github.raw" "repos/$repo/contents/$1?ref=$commit" 2>/dev/null; }
 if [[ $offline -eq 0 ]]; then
-  [[ -n "$sha" ]] || die "$run_file names no clip manifest (BUNDLE.env CLIP_MANIFEST_SHA256): which media pack is unknown"
-  want="onvizit-media-${sha:0:12}.tar"
+  [[ -n "$id" ]] || die "$run_file names no clip manifest (BUNDLE.env CLIP_MANIFEST_SHA256): which media pack is unknown"
+  want="onvizit-media-$id.tar"
   commit=$(gh api "repos/$repo/branches/media/pack" --jq '.commit.sha')
+  # A pack named with --media that the tip no longer holds: the newest commit of media/pack that does.
+  if [[ -n "$media" ]] && ! raw "$want.sha256" >/dev/null && ! raw "$want.parts" >/dev/null; then
+    commit=""
+    for older in $(gh api "repos/$repo/commits?sha=media/pack&per_page=100" --jq '.[].sha'); do
+      if gh api "repos/$repo/contents/$want.sha256?ref=$older" --jq .name >/dev/null 2>&1 ||
+        gh api "repos/$repo/contents/$want.parts?ref=$older" --jq .name >/dev/null 2>&1; then
+        commit=$older
+        break
+      fi
+    done
+    [[ -n "$commit" ]] || die "$want is not on branch media/pack nor in its last 100 commits"
+    echo "move-kit: $want is no longer at the tip of media/pack; taking it from commit ${commit:0:12}"
+  fi
   if raw "$want.sha256" > "$want.sha256" && [[ -s "$want.sha256" ]]; then
     fetch "$want" "$want.sha256"
   elif raw "$want.parts" > "$want.parts" && [[ -s "$want.parts" ]]; then
@@ -143,13 +164,17 @@ if [[ $offline -eq 0 ]]; then
     rm -f $parts "$want.parts"
   else
     rm -f "$want.sha256" "$want.parts"
-    die "media/pack has no $want (the media pack of clip manifest ${sha:0:12})"
+    die "media/pack has no $want (the media pack of clip manifest $id)"
   fi
 fi
 
-# 3. Both against their .sha256 (the pack the install file pins; any other pack in --out is left out).
+# 3. Both against their .sha256 (the pack the install file pins, or the one --media names; any other pack
+# in --out, a delta included, is left out).
 packs=(onvizit-media-*.tar)
-if [[ -n "$sha" ]]; then
+if [[ -n "$media" ]]; then
+  media_file="onvizit-media-$media.tar"
+  [[ -f "$media_file" ]] || die "no $media_file in $out (--media $media)"
+elif [[ -n "$sha" ]]; then
   media_file="onvizit-media-${sha:0:12}.tar"
   [[ -f "$media_file" ]] || die "no $media_file in $out: the install file needs the media pack of clip manifest ${sha:0:12}"
 elif [[ -f "${packs[0]}" && ${#packs[@]} -eq 1 ]]; then
@@ -158,7 +183,7 @@ else
   die "the install file names no clip manifest and $out holds ${#packs[@]} media packs: keep the one to install"
 fi
 for other in "${packs[@]}"; do
-  [[ "$other" == "$media_file" || ! -f "$other" ]] || echo "move-kit: left out $other (not the pack $run_file pins)"
+  [[ "$other" == "$media_file" || ! -f "$other" ]] || echo "move-kit: left out $other (not the pack this kit carries)"
 done
 sha256 -c "./$run_file.sha256" "./$media_file.sha256"
 echo "move-kit: ready in $out ($run_file, $media_file)"
@@ -193,7 +218,7 @@ for sum in ./*.sha256; do
 done
 [ "$checked" -ge 2 ] || { echo "install.sh: the kit's .sha256 files are missing" >&2; exit 11; }
 run=$(ls onvizit-*-linux-x86_64.run | head -n 1)
-media=$(ls onvizit-media-*.tar | head -n 1)
+media=$(ls onvizit-media-*.tar | grep -v -e "-delta-" | head -n 1)
 if [ "${1:-}" = "--upgrade" ]; then
   shift
   exec sh "./$run" --upgrade --media "./$media" "$@"

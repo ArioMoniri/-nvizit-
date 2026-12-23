@@ -98,6 +98,32 @@
       "maximum": 120000,
       "default": 20000
     },
+    "model.timeout_ms.planner": {
+      "type": "integer",
+      "minimum": 1000,
+      "maximum": 120000,
+      "default": 20000
+    },
+    "model.timeout_ms.extraction": {
+      "type": "integer",
+      "minimum": 1000,
+      "maximum": 120000,
+      "default": 25000
+    },
+    "model.timeout_ms.summary": {
+      "type": "integer",
+      "minimum": 1000,
+      "maximum": 120000,
+      "default": 45000
+    },
+    "model.json_mode": {
+      "enum": [
+        "json_schema",
+        "json_object",
+        "off"
+      ],
+      "default": "json_schema"
+    },
     "model.retries.interactive": {
       "type": "integer",
       "minimum": 0,
@@ -410,6 +436,56 @@
       },
       "maxProperties": 64,
       "default": {}
+    },
+    "appointments.method": {
+      "enum": [
+        "POST",
+        "GET"
+      ],
+      "default": "POST"
+    },
+    "appointments.auth_header": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[A-Za-z0-9-]{1,64}$",
+      "default": "Authorization"
+    },
+    "appointments.auth_prefix": {
+      "type": "string",
+      "maxLength": 32,
+      "pattern": "^[A-Za-z0-9_-]*$",
+      "default": "Bearer"
+    },
+    "appointments.request_template": {
+      "type": "object",
+      "maxProperties": 32,
+      "default": {}
+    },
+    "appointments.patient_scope": {
+      "enum": [
+        "root",
+        "appointment"
+      ],
+      "default": "root"
+    },
+    "appointments.date_formats": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 2,
+        "maxLength": 32
+      },
+      "maxItems": 8,
+      "default": []
+    },
+    "appointments.doctor_optional": {
+      "type": "boolean",
+      "default": false
+    },
+    "appointments.synthesize_id": {
+      "type": "boolean",
+      "default": false
     },
     "lookup.ticket_ttl_s": {
       "type": "integer",

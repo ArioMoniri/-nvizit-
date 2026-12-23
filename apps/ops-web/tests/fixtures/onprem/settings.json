@@ -179,6 +179,50 @@
     },
     {
       "applied_by": "inference",
+      "bounds": "1000–120000",
+      "default": 20000,
+      "editable": true,
+      "key": "model.timeout_ms.planner",
+      "last_probe": null,
+      "page": "Settings › Model",
+      "takes_effect": "live",
+      "type": "integer"
+    },
+    {
+      "applied_by": "inference",
+      "bounds": "1000–120000",
+      "default": 25000,
+      "editable": true,
+      "key": "model.timeout_ms.extraction",
+      "last_probe": null,
+      "page": "Settings › Model",
+      "takes_effect": "live",
+      "type": "integer"
+    },
+    {
+      "applied_by": "inference",
+      "bounds": "1000–120000",
+      "default": 45000,
+      "editable": true,
+      "key": "model.timeout_ms.summary",
+      "last_probe": null,
+      "page": "Settings › Model",
+      "takes_effect": "live",
+      "type": "integer"
+    },
+    {
+      "applied_by": "inference",
+      "bounds": "one of `json_schema`, `json_object`, `off`",
+      "default": "json_schema",
+      "editable": true,
+      "key": "model.json_mode",
+      "last_probe": null,
+      "page": "Settings › Model",
+      "takes_effect": "live",
+      "type": "enum"
+    },
+    {
+      "applied_by": "inference",
       "bounds": "0–3",
       "default": 1,
       "editable": true,
@@ -684,6 +728,94 @@
       "page": "Settings › Appointment service",
       "takes_effect": "live",
       "type": "object"
+    },
+    {
+      "applied_by": "api",
+      "bounds": "one of `POST`, `GET`; the body is sent either way, the number never in the address",
+      "default": "POST",
+      "editable": true,
+      "key": "appointments.method",
+      "last_probe": null,
+      "page": "Settings › Appointment service",
+      "takes_effect": "live",
+      "type": "enum"
+    },
+    {
+      "applied_by": "api",
+      "bounds": "HTTP header name, 1–64 chars; carries `appointments.api_key`",
+      "default": "Authorization",
+      "editable": true,
+      "key": "appointments.auth_header",
+      "last_probe": null,
+      "page": "Settings › Appointment service",
+      "takes_effect": "live",
+      "type": "string"
+    },
+    {
+      "applied_by": "api",
+      "bounds": "≤ 32 chars, letters, digits, `-` and `_`; put before the key with a space; empty = the key alone",
+      "default": "Bearer",
+      "editable": true,
+      "key": "appointments.auth_prefix",
+      "last_probe": null,
+      "page": "Settings › Appointment service",
+      "takes_effect": "live",
+      "type": "string"
+    },
+    {
+      "applied_by": "api",
+      "bounds": "JSON object with `{tc}`, optionally `{date}` and `{date_fmt:<strftime>}`; ≤ 32 fields, ≤ 64 values, depth ≤ 4; empty = the canonical body",
+      "default": {},
+      "editable": true,
+      "key": "appointments.request_template",
+      "last_probe": null,
+      "page": "Settings › Appointment service",
+      "takes_effect": "live",
+      "type": "object"
+    },
+    {
+      "applied_by": "api",
+      "bounds": "one of `root`, `appointment` (patient fields inside each appointment, else at the root)",
+      "default": "root",
+      "editable": true,
+      "key": "appointments.patient_scope",
+      "last_probe": null,
+      "page": "Settings › Appointment service",
+      "takes_effect": "live",
+      "type": "enum"
+    },
+    {
+      "applied_by": "api",
+      "bounds": "≤ 8 entries: `iso`, `iso_datetime` or a strptime format with day, month and year; empty = `iso`, `%d.%m.%Y`",
+      "default": [],
+      "editable": true,
+      "key": "appointments.date_formats",
+      "last_probe": null,
+      "page": "Settings › Appointment service",
+      "takes_effect": "live",
+      "type": "list"
+    },
+    {
+      "applied_by": "api",
+      "bounds": "true or false",
+      "default": false,
+      "editable": true,
+      "key": "appointments.doctor_optional",
+      "last_probe": null,
+      "page": "Settings › Appointment service",
+      "takes_effect": "live",
+      "type": "boolean"
+    },
+    {
+      "applied_by": "api",
+      "bounds": "true or false",
+      "default": false,
+      "editable": true,
+      "key": "appointments.synthesize_id",
+      "last_probe": null,
+      "page": "Settings › Appointment service",
+      "takes_effect": "live",
+      "type": "boolean"
     },
     {
       "applied_by": "api",
@@ -1553,12 +1685,54 @@
         "http"
       ]
     },
+    "appointments.auth_header": {
+      "maxLength": 64,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9-]{1,64}$",
+      "type": "string"
+    },
+    "appointments.auth_prefix": {
+      "maxLength": 32,
+      "pattern": "^[A-Za-z0-9_-]*$",
+      "type": "string"
+    },
+    "appointments.date_formats": {
+      "items": {
+        "maxLength": 32,
+        "minLength": 2,
+        "type": "string"
+      },
+      "maxItems": 8,
+      "type": "array"
+    },
+    "appointments.doctor_optional": {
+      "type": "boolean"
+    },
     "appointments.field_map": {
       "additionalProperties": {
         "type": "string"
       },
       "maxProperties": 64,
       "type": "object"
+    },
+    "appointments.method": {
+      "enum": [
+        "POST",
+        "GET"
+      ]
+    },
+    "appointments.patient_scope": {
+      "enum": [
+        "root",
+        "appointment"
+      ]
+    },
+    "appointments.request_template": {
+      "maxProperties": 32,
+      "type": "object"
+    },
+    "appointments.synthesize_id": {
+      "type": "boolean"
     },
     "appointments.timeout_ms": {
       "maximum": 30000,
@@ -1892,6 +2066,13 @@
       "minimum": 1,
       "type": "integer"
     },
+    "model.json_mode": {
+      "enum": [
+        "json_schema",
+        "json_object",
+        "off"
+      ]
+    },
     "model.max_parallel": {
       "maximum": 256,
       "minimum": 1,
@@ -1927,9 +2108,24 @@
       "minimum": 1000,
       "type": "integer"
     },
+    "model.timeout_ms.extraction": {
+      "maximum": 120000,
+      "minimum": 1000,
+      "type": "integer"
+    },
     "model.timeout_ms.interactive": {
       "maximum": 60000,
       "minimum": 500,
+      "type": "integer"
+    },
+    "model.timeout_ms.planner": {
+      "maximum": 120000,
+      "minimum": 1000,
+      "type": "integer"
+    },
+    "model.timeout_ms.summary": {
+      "maximum": 120000,
+      "minimum": 1000,
       "type": "integer"
     },
     "model.tls_pin_sha256": {
@@ -2266,7 +2462,15 @@
     "access.public_host": "",
     "access.scheme": "https",
     "appointments.adapter": "fake",
+    "appointments.auth_header": "Authorization",
+    "appointments.auth_prefix": "Bearer",
+    "appointments.date_formats": [],
+    "appointments.doctor_optional": false,
     "appointments.field_map": {},
+    "appointments.method": "POST",
+    "appointments.patient_scope": "root",
+    "appointments.request_template": {},
+    "appointments.synthesize_id": false,
     "appointments.timeout_ms": 5000,
     "appointments.tls_pin_sha256": "",
     "appointments.url": "",
@@ -2335,6 +2539,7 @@
     "model.base_url": "http://127.0.0.1:8790",
     "model.breaker.failures": 5,
     "model.breaker.open_s": 15,
+    "model.json_mode": "json_schema",
     "model.max_parallel": 64,
     "model.name": "local-model",
     "model.queue_timeout_ms.background": 30000,
@@ -2342,7 +2547,10 @@
     "model.retries.background": 2,
     "model.retries.interactive": 1,
     "model.timeout_ms.background": 20000,
+    "model.timeout_ms.extraction": 25000,
     "model.timeout_ms.interactive": 8000,
+    "model.timeout_ms.planner": 20000,
+    "model.timeout_ms.summary": 45000,
     "model.tls_pin_sha256": "",
     "options.icons": true,
     "pen_sound.enabled": true,

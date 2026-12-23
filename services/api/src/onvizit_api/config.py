@@ -140,7 +140,20 @@ class Settings(BaseSettings):
     ai_status_cache_s: float = Field(default=5.0, ge=0.0, le=60.0)
     ai_warm_interval_s: float = Field(default=30.0, ge=0.0, le=600.0)
     ai_typical_eta_s: int = Field(default=510, ge=0, le=3600)
+    # Site P0 2026-12-22 (a long complaint ended in ``no_body``: the booth stops waiting after 30 s): the most
+    # seconds one request waits for the extraction model (ONVIZIT_EXTRACT_REQUEST_DEADLINE_S; 0: the lane's
+    # own timeout). Past it the request goes on with the rules' reading and the turn is read again later.
+    extract_request_deadline_s: float = Field(default=18.0, ge=0.0, le=120.0)
+    # Site P0 2026-12-22 (two kiosks queueing on one model server): the most extraction calls this api
+    # process has on the model server at once (ONVIZIT_EXTRACT_MAX_CONCURRENT; 0: no cap), first come, first
+    # served; the wait counts against the deadline above. One visit never has two calls at once.
+    extract_max_concurrent: int = Field(default=2, ge=0, le=64)
     lane_timeout_ms: int = 8000
+    # Site retest 2026-12-22 (finding 5: 36 extraction calls of up to 13.7 s in one visit): the model reads
+    # at most this many question-phase replies per visit (ONVIZIT_EXTRACT_MAX_REPLY_READS; 0: none, the
+    # rules read them all). A bare yes, no, "bilmiyorum" or number is never sent, nor the same words twice;
+    # a story turn is read at the time and, once, again (the late read), never more.
+    extract_max_reply_reads: int = Field(default=8, ge=0, le=200)
 
     vault_backend: Literal["openbao", "local"] = "openbao"
     openbao_addr: str = "http://openbao:8200"
@@ -204,6 +217,11 @@ class Settings(BaseSettings):
     # ONVIZIT_ACCESS_LINKS_FILE: the access links of every pod address, written by the installer
     # (``onvizitctl ports assign``); the admin panel's Erişim page shows them.
     access_links_file: str = ""
+    # ONVIZIT_POD_BOOTSTRAP_FILE / ONVIZIT_POD_HEALTH_FILE: the pod's bootstrap file and where the last
+    # `onvizitctl health` report is kept (var/run/health.json); the api renews it every 15 minutes and the
+    # admin panel shows its warnings (onvizit_api.pod_health). Empty: no pod health (the cloud).
+    pod_bootstrap_file: str = ""
+    pod_health_file: str = ""
     # ONVIZIT_LOG_LEVELS: ``logger=LEVEL`` pairs for the application's loggers (onvizit_api.logs); on the pod
     # ``[logging] levels`` of the bootstrap file (``onvizitctl log-level``).
     log_levels: str = "onvizit=INFO"
@@ -217,9 +235,19 @@ class Settings(BaseSettings):
     # ONVIZIT_ADMIN_CLOCK_PROBE_FILE: where ``onvizitctl auth clock-offset --from-browser`` leaves its
     # one-time token and reads back the browser's time (``var/run/clock-probe.json``). Empty: no probe.
     admin_clock_probe_file: str = ""
+    # ONVIZIT_ADMIN_NTP_HOST mirrors ``auth.ntp_host`` of the bootstrap file: the hospital's time server
+    # (``host`` or ``host:port``, SNTP over UDP). Set: the offset for one-time codes is measured from it at
+    # start and every ``admin_ntp_refresh_s`` seconds, and replaces the one above when the two differ by
+    # more than 5 s (bounded to ±3600 s, logged and audited). Empty: no time server.
+    admin_ntp_host: str = ""
+    admin_ntp_refresh_s: int = Field(default=3600, ge=60, le=86400)
     # Extra origins allowed to post to /admin/v1 (comma separated ``scheme://host[:port]``). Empty: only
     # the address the request itself was sent to, which is what a panel opened by IP and port needs.
     admin_allowed_origins: str = ""
+    # ONVIZIT_NETWORK_ALLOWED_HOSTS mirrors ``[network] allowed_hosts`` of the bootstrap file (comma separated
+    # exact host names). Empty: an endpoint address (``*.url``) may name any host that resolves to the pod
+    # network only. Set: only these names, which may also resolve to link-local addresses (onvizit_obs.onnet).
+    network_allowed_hosts: str = ""
     # Two-person approval of sensitive admin actions (ONVIZIT_TWO_PERSON_APPROVAL). Unset: required in the
     # cloud profile, off on the pod, where there may be one administrator. The cloud profile ignores false.
     two_person_approval: bool | None = None

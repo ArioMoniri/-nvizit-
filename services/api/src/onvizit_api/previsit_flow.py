@@ -141,7 +141,7 @@ class _TextLanes:
     def __init__(self, client: InferenceClient, deadline_s: float, allowed: bool) -> None:
         self.client, self.deadline_s, self.allowed = client, deadline_s, allowed
 
-    async def _call(self, call: Any, *args: Any, **kw: Any) -> LaneResult:
+    async def _call(self, kind: str, call: Any, *args: Any, **kw: Any) -> LaneResult:
         started = time.perf_counter()
         outcome = "no_consent"
         if self.allowed:
@@ -149,6 +149,19 @@ class _TextLanes:
                 return await asyncio.wait_for(call(*args, **kw), self.deadline_s)
             except TimeoutError:
                 outcome = "deadline"
+        # The lane call was cut here (the end of the interview waits ONVIZIT_PREVISIT_TEXT_DEADLINE_S at
+        # most) or not made: the client never got to write its line, so this one says so.
+        logging.getLogger("onvizit.api.inference").log(
+            logging.WARNING if outcome == "deadline" else logging.INFO,
+            "inference_call lane=%s path=/internal/%s deadline_ms=%d outcome=%s detail=previsit_%s "
+            "latency_ms=%d",
+            kind,
+            kind,
+            int(self.deadline_s * 1000),
+            "timeout" if outcome == "deadline" else "skipped",
+            outcome,
+            int((time.perf_counter() - started) * 1000),
+        )
         return LaneResult(
             lane="summary",
             run_id=uuid7(),
@@ -160,10 +173,10 @@ class _TextLanes:
         )
 
     async def note(self, *args: Any, **kw: Any) -> LaneResult:
-        return await self._call(self.client.note, *args, **kw)
+        return await self._call("note", self.client.note, *args, **kw)
 
     async def story(self, *args: Any, **kw: Any) -> LaneResult:
-        return await self._call(self.client.story, *args, **kw)
+        return await self._call("story", self.client.story, *args, **kw)
 
 
 @dataclass

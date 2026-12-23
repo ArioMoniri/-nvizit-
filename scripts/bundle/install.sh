@@ -366,6 +366,27 @@ verify_bundle() {
     say "    signature: present, not checked (give --verify-key PUBLIC_KEY to check it)"
   fi
   say "    Önvizit $VERSION: every file matches SHA256SUMS"
+  media_pairing
+}
+
+bundle_manifest_sha() { # bundle_manifest_sha DIR: the clip manifest sha256 a release was built from (BUNDLE.json, as onvizitctl reads it)
+  sed -n 's/.*"clip_manifest_sha256": *"\([0-9a-f]\{64\}\)".*/\1/p' "$1/BUNDLE.json" 2>/dev/null | head -n 1 || true
+}
+
+media_pack_hint() { # media_pack_hint SHA: the pack this kit pairs with and how to fetch it
+  printf 'this kit expects media pack onvizit-media-%s.tar; download it with scripts/ops/move-kit.sh --media %s' \
+    "${1:0:12}" "${1:0:12}"
+}
+
+media_pairing() { # warn before anything changes when --media names a pack made for another clip manifest
+  [[ -n "$MEDIA_PACK" ]] || return 0
+  local want have
+  want=$(bundle_manifest_sha "$BUNDLE_DIR")
+  # Only the pack's MEDIA.json is read here; every hash in the pack is checked at the import.
+  have=$({ tar -xOf "$MEDIA_PACK" --wildcards '*/MEDIA.json' 2>/dev/null || true; } |
+    sed -n 's/.*"clip_manifest_sha256": *"\([0-9a-f]\{64\}\)".*/\1/p' | head -n 1)
+  [[ "$want" =~ ^[0-9a-f]{64}$ && -n "$have" && "$have" != "$want" ]] || return 0
+  warn "the media pack $(basename "$MEDIA_PACK") is for clip manifest ${have:0:12}, this kit's clip manifest is ${want:0:12}, so the pack will be refused; $(media_pack_hint "$want")"
 }
 
 # ── 2. defaults and the existing installation ───────────────────────────────────────────────────────
@@ -752,6 +773,28 @@ if [ "\${1:-}" = release ]; then
     '$PREFIX/current/venv/bin/onvizitctl' --config '$PREFIX/etc/onvizit.toml' "\$@"
 fi
 ctl='$PREFIX/current/venv/bin/onvizitctl'
+# A file named by --from-file (secrets set, settings set) is opened here, by whoever runs this (root
+# included), and handed over on standard input as "--from-file -": the command itself runs as the service
+# account, which cannot read root's 0600 file.
+n=\$#
+while [ "\$n" -gt 0 ]; do
+  a=\$1
+  shift
+  n=\$((n - 1))
+  case \$a in
+    --from-file=*)
+      if [ "\${a#--from-file=}" != - ]; then exec <"\${a#--from-file=}" || exit 2; a=--from-file=-; fi ;;
+    --from-file)
+      if [ "\$n" -gt 0 ] && [ "\$1" != - ]; then
+        exec <"\$1" || exit 2
+        shift
+        n=\$((n - 1))
+        set -- "\$@" "\$a"
+        a=-
+      fi ;;
+  esac
+  set -- "\$@" "\$a"
+done
 # Root is told to the command (ONVIZIT_INVOKED_AS_ROOT): some steps, such as auth clock-offset, are root's.
 # \`kiosk\` stays root's: it edits the authorized_keys of the account the kiosks' SSH tunnels log in as.
 if [ "\$(id -u)" = 0 ] && [ "\${1:-}" = kiosk ]; then
@@ -1230,6 +1273,12 @@ import_media() { # import_media die|warn: the pack given with --media (MEDIA_CHA
   # Read here and passed on standard input: the service account need not be able to open the file.
   if ! out=$(ctl media import - <"$MEDIA_PACK" 2>&1); then
     log_line "$out"
+    local want
+    want=$(bundle_manifest_sha "$PREFIX/current")
+    # Made for another clip manifest (not damaged): name the pack that fits and how to fetch it.
+    if [[ "$out" == *"installed release needs"* && "$want" =~ ^[0-9a-f]{64}$ ]]; then
+      warn "the media pack $(basename "$MEDIA_PACK") does not fit this release: $(media_pack_hint "$want")"
+    fi
     [[ "$1" == die ]] && die "$EXIT_BUNDLE" "the media pack was refused: ${out#onvizitctl: }"
     warn "the media pack was refused (${out#onvizitctl: }); the booth uses text-to-speech until one fits: onvizitctl media import FILE"
     return 0

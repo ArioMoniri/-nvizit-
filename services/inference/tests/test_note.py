@@ -8,7 +8,7 @@ import json
 import httpx
 import pytest
 
-from tests.conftest import AUTH, LLM, chat_response, llm_bodies, medlog_bodies
+from tests.conftest import AUTH, LLM, chat_response, llm_bodies, medlog_bodies, sent_choices, sent_schema
 from tests.test_grounding import FACTS, IDENTIFIERS, TEMPLATES
 
 URL = f"{LLM}/chat/completions"
@@ -41,7 +41,7 @@ def answers(router, note: dict, judge: str = "evet"):
 
     def reply(request: httpx.Request) -> httpx.Response:
         sent = json.loads(request.content)
-        if "choice" in (sent.get("structured_outputs") or {}):
+        if sent_choices(sent) is not None:
             return chat_response(judge)
         return chat_response(json.dumps(note, ensure_ascii=False))
 
@@ -109,7 +109,7 @@ def test_the_model_sees_confirmed_facts_with_the_fixed_ones_marked_and_no_identi
         "note",
     }
     assert "Deneme" not in json.dumps(sent, ensure_ascii=False)
-    enum = sent["structured_outputs"]["json"]["properties"]["sentences"]["items"]["properties"]["fact_ids"]
+    enum = sent_schema(sent)["properties"]["sentences"]["items"]["properties"]["fact_ids"]
     assert enum["items"]["enum"] == [f["id"] for f in facts]
 
 
@@ -195,16 +195,16 @@ def test_the_judge_can_only_delete(client, router):
     assert out["yakinma"]["origin"] == "template"
     assert out["rejected"]["judge"] == 5  # four sentences and the complaint line
     assert [s["text"] for s in out["sentences"]] == [t["text"] for t in TEMPLATES]
-    judge_calls = [b for b in llm_bodies(router) if "choice" in (b.get("structured_outputs") or {})]
+    judge_calls = [b for b in llm_bodies(router) if sent_choices(b) is not None]
     assert len(judge_calls) == 5
-    assert all(b["structured_outputs"]["choice"] == ["evet", "hayir"] for b in judge_calls)
+    assert all(sent_choices(b) == ["evet", "hayir"] for b in judge_calls)
 
 
 def test_a_judge_that_agrees_changes_nothing_and_a_failing_judge_deletes(client, router):
     answers(router, GOOD, judge="evet")
     kept = client.post("/internal/note", json=body(judge_votes=3), headers=AUTH).json()
     assert kept["mode"] == "mixed" and "judge" not in kept["rejected"]
-    assert len([b for b in llm_bodies(router) if "choice" in (b.get("structured_outputs") or {})]) == 15
+    assert len([b for b in llm_bodies(router) if sent_choices(b) is not None]) == 15
     answers(router, GOOD, judge="belki")
     dropped = client.post("/internal/note", json=body(judge_votes=1), headers=AUTH).json()
     assert dropped["mode"] == "template"
@@ -250,7 +250,7 @@ def test_a_lane_switched_off_or_a_cold_managed_model_gives_the_template(client, 
 
 def test_a_judge_that_cannot_be_reached_deletes(client, router):
     def reply(request: httpx.Request) -> httpx.Response:
-        if "choice" in (json.loads(request.content).get("structured_outputs") or {}):
+        if sent_choices(json.loads(request.content)) is not None:
             raise httpx.ConnectError("down")
         return chat_response(json.dumps(GOOD, ensure_ascii=False))
 
@@ -293,9 +293,7 @@ def test_the_judge_is_asked_only_about_sentences_that_passed_the_checks(client, 
     out = client.post("/internal/note", json=body(judge_votes=1), headers=AUTH).json()
     assert out["mode"] == "mixed"
     judged = [
-        json.loads(b["messages"][1]["content"])
-        for b in llm_bodies(router)
-        if "choice" in (b.get("structured_outputs") or {})
+        json.loads(b["messages"][1]["content"]) for b in llm_bodies(router) if sent_choices(b) is not None
     ]
     assert [j["cumle"] for j in judged] == [
         "Hasta baş dönmesi tarif ediyor.",

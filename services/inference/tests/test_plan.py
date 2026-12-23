@@ -5,7 +5,7 @@ import json
 import httpx
 from onvizit_inference.lanes.plan import validate_additions
 
-from tests.conftest import AUTH, LLM, chat_response, llm_bodies, load_fixture, medlog_bodies
+from tests.conftest import AUTH, LLM, chat_response, llm_bodies, load_fixture, medlog_bodies, sent_schema
 
 
 def plan_body(**kw):
@@ -28,7 +28,7 @@ def test_plan_adds_only_unplanned_catalogue_items(client, router):
     resp = client.post("/internal/plan", json=plan_body(), headers=AUTH)
     assert resp.status_code == 200
     assert resp.json()["add_items"] == ["pain_severity", "pain_character"]
-    schema = llm_bodies(router)[0]["structured_outputs"]["json"]
+    schema = sent_schema(llm_bodies(router)[0])
     enum = schema["properties"]["add_items"]["items"]["enum"]
     assert "chest_pain" not in enum and "pain_severity" in enum
     assert medlog_bodies(router)[0]["schema_valid"] is True

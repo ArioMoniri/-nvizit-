@@ -839,6 +839,8 @@ export const tr = {
       failed: "Bir sorun oldu. Lütfen bir kez daha deneyin.",
     },
     onboarding: {
+      /** The welcome lockup under the orb logo (owner decision 156; the line of decision 45). */
+      welcome: "Merhaba, hoş geldiniz! Ben Viva.",
       ask: "Merhaba. Başlamak için T.C. kimlik numaranızı tuşlayın.",
       tc: "T.C. kimlik numarası",
       tcProgress: (n: number) => `${n}/11 hane girildi`,

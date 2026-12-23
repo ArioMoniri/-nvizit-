@@ -115,18 +115,25 @@ async def probe_database(engine: AsyncEngine) -> dict[str, Any]:
 
 
 async def probe_appointments(client: httpx.AsyncClient, values: dict[str, Any], key: str) -> dict[str, Any]:
-    """An empty JSON body to the lookup address: an answer that is not a refusal of the key or a server
-    fault means the service is reached and accepts the key (a real lookup needs a number)."""
+    """The lookup request without a number (the body template with ``{tc}`` empty, the method and key
+    header of the settings): an answer that is not a refusal of the key or a server fault means the
+    service is reached and accepts the key (a real lookup needs a number, so a 400 or 422 is expected)."""
+    from onvizit_api.appointments import Wire, render_request
+
     started = time.monotonic()
     url = values["appointments.url"]
     if values["appointments.adapter"] != "http" or not url:
         return _result("appointments", False, started, "not_configured")
-    headers = {"Authorization": f"Bearer {key}"} if key else {}
     try:
-        resp = await client.post(
+        wire = Wire.from_values(values)
+    except ValueError:
+        return _result("appointments", False, started, "bad_response")
+    try:
+        resp = await client.request(
+            wire.method,
             url,
-            json={},
-            headers=headers,
+            json=render_request(wire.request_template, "", utcnow().date()) if wire.request_template else {},
+            headers=wire.headers(key),
             timeout=values["appointments.timeout_ms"] / 1000,
             extensions={"onvizit_endpoint": "appointments"},
         )
@@ -136,6 +143,8 @@ async def probe_appointments(client: httpx.AsyncClient, values: dict[str, Any], 
         return _result("appointments", False, started, "unreachable")
     if resp.status_code in (401, 403):
         return _result("appointments", False, started, "unauthorized")
+    if resp.status_code in (405, 415):  # the method or the media type is not the service's
+        return _result("appointments", False, started, "http_4xx")
     if resp.status_code == 429:
         return _result("appointments", False, started, "quota")
     if resp.status_code >= 500:

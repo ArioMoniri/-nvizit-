@@ -10,7 +10,7 @@ import httpx
 import pytest
 import respx
 from onvizit_evals import lanes_eval as le
-from test_harness import BASE, ENV, oracle
+from test_harness import BASE, ENV, oracle, structured_of
 
 DATASET_WORDS = ("Bu ciddi", "Ağrınız kalbinizden", "6 gunderu")
 
@@ -18,7 +18,7 @@ DATASET_WORDS = ("Bu ciddi", "Ağrınız kalbinizden", "6 gunderu")
 def blank(request: httpx.Request) -> httpx.Response:
     """A deterministic model that proposes nothing: every required key empty."""
     body = json.loads(request.content)
-    schema = body.get("structured_outputs", {}).get("json", {})
+    schema = structured_of(body).get("json", {})
     props = schema.get("properties", {})
     content = {k: [] if props.get(k, {}).get("type") == "array" else None for k in schema.get("required", [])}
     return httpx.Response(

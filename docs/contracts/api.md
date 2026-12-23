@@ -1535,7 +1535,11 @@ pack revision 11). No applicable plan, or no
     model gateway applies the same TC check to every lane's payload. With `ONVIZIT_EXTRACT_FANOUT_ITEMS` > 0
     (60 in the on-prem profile, 0 = off in the cloud profile) `/internal/extract` reads a longer catalogue in parallel
     chunks behind the same gates; an item two chunks disagree on is dropped (`chunk_conflict`), and a chunk that
-    fails or misses `ONVIZIT_EXTRACT_FANOUT_DEADLINE_MS` is left out (`"partial": true`).
+    fails or misses `ONVIZIT_EXTRACT_FANOUT_DEADLINE_MS` (default 0 in every profile: each chunk has the
+    extraction timeout `model.timeout_ms.extraction`, which the API waits for plus 3 s) is left out
+    (`"partial": true`; MEDLOG outcome `partial`, a response). The note and the story answer the outcome
+    `rejected` (schema-valid, MEDLOG `schema_valid` true) when the guards replaced every model sentence by its
+    template; `invalid` is kept for an answer that did not fit the schema.
   - `POST /internal/summarise` `{ "session_id", "facts": [{item_id, label_tr, value_tr}], "department" }` → `{ "readback_text_tr", "source" }`.
     The API never calls it (2026-12-12, owner rule: no model writes patient-facing text); the signed read-back
     is the deterministic story brief only.

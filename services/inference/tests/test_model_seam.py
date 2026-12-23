@@ -78,7 +78,12 @@ async def test_complete_on_the_chat_provider_uses_chat_completions_and_validates
             sent = llm_bodies(router)[0]
     assert result.data == {"n": 4} and result.schema_valid is True
     assert sent["messages"] == MESSAGES
-    assert sent["structured_outputs"] == {"json": SCHEMA}
+    # Only OpenAI chat fields: the schema as response_format json_schema, no vLLM extension.
+    assert sent["response_format"] == {
+        "type": "json_schema",
+        "json_schema": {"name": "note", "schema": SCHEMA, "strict": True},
+    }
+    assert "structured_outputs" not in sent
 
 
 def test_outcome_labels_are_a_closed_set():

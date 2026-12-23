@@ -113,6 +113,21 @@ def medlog_bodies(router: respx.MockRouter) -> list[dict[str, Any]]:
     return [json.loads(c.request.content) for c in router.calls if c.request.url.path == "/internal/medlog"]
 
 
+def sent_schema(body: dict[str, Any]) -> dict[str, Any]:
+    """The JSON schema a chat_completions request asked for (``response_format`` json_schema)."""
+    return body["response_format"]["json_schema"]["schema"]
+
+
+def sent_choices(body: dict[str, Any]) -> list[str] | None:
+    """The closed choice a request asked for (``{"answer": <one of these>}``), or None."""
+    fmt = body.get("response_format") or {}
+    schema = (fmt.get("json_schema") or {}).get("schema") or {}
+    answer = (schema.get("properties") or {}).get("answer")
+    return (
+        answer.get("enum") if isinstance(answer, dict) and list(schema["properties"]) == ["answer"] else None
+    )
+
+
 def llm_bodies(router: respx.MockRouter) -> list[dict[str, Any]]:
     return [
         json.loads(c.request.content)

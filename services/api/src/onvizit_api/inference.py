@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import time
 import uuid
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -15,6 +17,7 @@ from onvizit_api.ids import uuid7
 from onvizit_api.metrics import INFERENCE_CALLS, INFERENCE_LATENCY
 
 ACTOR_ROLE = "api"
+log = logging.getLogger("onvizit.api.inference")
 VOICE_TIMEOUT_S = 120.0
 
 
@@ -31,6 +34,12 @@ class LaneResult:
     model_version: str = "unknown"
     remote_run: bool = False
 
+
+#: The api waits this much longer than a lane's model timeout (``model.timeout_ms.<lane>``), so the lane's
+#: own answer (its fallback, or its 504) arrives before the api gives up.
+LANE_MARGIN_MS = 3000
+#: Seconds the speech service's lane list (which lanes are on) is reused.
+LANES_TTL_S = 60.0
 
 #: A clip is one request; a video is submitted and polled by the speech service until it is done.
 MEDIA_RENDER_TIMEOUT_S = {"voice": 60.0, "video": 600.0}
@@ -71,6 +80,55 @@ class InferenceClient:
         self.icd_deadline_ms = icd_deadline_ms
         self.activity_interval_s = 30.0
         self._last_activity = float("-inf")
+        #: The runtime settings as they stand now (``LiveValues.get``); the per-lane model timeouts are read
+        #: from them. None: the registry defaults.
+        self.settings: Callable[[], Awaitable[Mapping[str, Any]]] | None = None
+        #: Which lanes the speech service has switched on (``lane_enabled``); None: not known yet.
+        self._lanes: dict[str, bool] | None = None
+        self._lanes_at = float("-inf")
+
+    async def lane_enabled(self, lane: str) -> bool:
+        """Whether the speech service has ``lane`` switched on (``GET /internal/models``, read at most every
+        :data:`LANES_TTL_S` seconds). The ranker is off on the pod by design (its 0.8 s deadline is shorter
+        than the pod model's answers): a lane that is off is not called at all. True when the service does
+        not say (the call is made, as before)."""
+        now = time.monotonic()
+        if self._lanes is None or now - self._lanes_at >= LANES_TTL_S:
+            self._lanes_at = now
+            try:
+                resp = await self._client.get(
+                    f"{self.base_url}/internal/models", headers=self._headers(), timeout=2.0
+                )
+                body = resp.json() if resp.status_code == 200 else None
+                lanes = body.get("lanes") if isinstance(body, dict) else None
+                self._lanes = (
+                    {
+                        str(item["lane"]): bool(item.get("enabled", True))
+                        for item in lanes or []
+                        if isinstance(item, dict) and "lane" in item
+                    }
+                    if isinstance(lanes, list)
+                    else None
+                )
+            except (httpx.HTTPError, ValueError):
+                self._lanes = None
+        return True if self._lanes is None else self._lanes.get(lane, True)
+
+    async def lane_deadline_ms(self, lane: str, floor_ms: int) -> int:
+        """How long to wait for a ``planner``, ``extraction`` or ``summary`` call: the lane's model timeout
+        (``model.timeout_ms.<lane>``, live) plus :data:`LANE_MARGIN_MS`, and never less than ``floor_ms``.
+        A summary call is a draft and then the judge: two model calls."""
+        from onvizit_api import settings_registry as reg
+
+        key = f"model.timeout_ms.{lane}"
+        timeout_ms = reg.REGISTRY[key].default
+        if self.settings is not None:
+            try:
+                timeout_ms = int((await self.settings())[key])
+            except Exception:  # noqa: BLE001 - the settings table unreachable: the default stands
+                timeout_ms = reg.REGISTRY[key].default
+        calls = 2 if lane == "summary" else 1
+        return max(floor_ms, calls * timeout_ms + LANE_MARGIN_MS)
 
     def _headers(self) -> dict[str, str]:
         return {"Authorization": f"Bearer {self._token}", "X-Onvizit-Actor-Role": ACTOR_ROLE}
@@ -107,6 +165,9 @@ class InferenceClient:
             elif resp.status_code >= 400:
                 outcome = f"http_{resp.status_code // 100}xx"
                 error_body = _json_or_none(resp)
+                code = (error_body or {}).get("error", {}) if isinstance(error_body, dict) else {}
+                if isinstance(code, dict) and code.get("code") == "lane_disabled":
+                    outcome = "disabled"  # switched off on purpose: the deterministic order is used
             else:
                 parsed = resp.json()
                 if isinstance(parsed, dict):
@@ -121,6 +182,26 @@ class InferenceClient:
             outcome = "error"
         latency_ms = int((time.perf_counter() - started) * 1000)
         INFERENCE_CALLS.labels(lane=metric_lane or lane, outcome=outcome).inc()
+        # One line per lane call in var/log/api.log: what the api waited for and what came back. A
+        # lane's own verdict (its MEDLOG outcome) is in the inference log; never any text here.
+        said = (data or {}).get("degraded")
+        verdict = {
+            "ok": "responded",
+            "deadline": "timeout",
+            "invalid_body": "invalid",
+            "disabled": "disabled",
+        }.get(outcome, "error")
+        log.log(
+            logging.INFO if verdict in ("responded", "disabled") and not said else logging.WARNING,
+            "inference_call lane=%s path=%s deadline_ms=%d outcome=%s detail=%s latency_ms=%d degraded=%s",
+            metric_lane or lane,
+            path,
+            deadline_ms,
+            verdict,
+            outcome,
+            latency_ms,
+            "yes" if said else "no",
+        )
         INFERENCE_LATENCY.labels(lane=metric_lane or lane).observe(latency_ms / 1000)
         rid = run_id
         remote = False
@@ -212,7 +293,8 @@ class InferenceClient:
             "context": context,
             "ai_processing_cross_border": True,
         }
-        return await self.call("planner", "/internal/plan", body, self.lane_timeout_ms, body)
+        deadline = await self.lane_deadline_ms("planner", self.lane_timeout_ms)
+        return await self.call("planner", "/internal/plan", body, deadline, body)
 
     async def extract(
         self,
@@ -238,7 +320,7 @@ class InferenceClient:
             "extraction",
             "/internal/extract",
             body,
-            self.lane_timeout_ms,
+            await self.lane_deadline_ms("extraction", self.lane_timeout_ms),
             {"text_sha256": hash_obj(text), "department": department},
         )
 
@@ -263,7 +345,7 @@ class InferenceClient:
             "extraction",
             "/internal/interpret",
             body,
-            self.lane_timeout_ms,
+            await self.lane_deadline_ms("extraction", self.lane_timeout_ms),
             {"text_sha256": hash_obj(text), "item_id": item.get("item_id"), "language": language},
         )
 
@@ -291,7 +373,7 @@ class InferenceClient:
             "extraction",
             "/internal/list-name",
             body,
-            self.lane_timeout_ms,
+            await self.lane_deadline_ms("extraction", self.lane_timeout_ms),
             {"text_sha256": hash_obj(words), "kind": kind, "language": language},
         )
 
@@ -543,7 +625,7 @@ class InferenceClient:
             "summary",
             f"/internal/{kind}",
             body,
-            self.text_deadline_ms,
+            await self.lane_deadline_ms("summary", self.text_deadline_ms),
             {"kind": kind, "facts_sha256": hash_obj(sheet["facts"])},
             metric_lane=kind,
         )
