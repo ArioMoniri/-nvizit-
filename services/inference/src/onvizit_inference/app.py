@@ -334,7 +334,7 @@ def build_services(
             )
             clip_store = S3ClipStore(s3, settings.clip_bucket, settings.clip_prefix)
         else:
-            clip_store = FsClipStore(settings.clip_fs_root, settings.clip_prefix)
+            clip_store = FsClipStore(settings.clip_fs_root, settings.clip_prefix, settings.clip_static_dirs)
     others = [lang for lang in settings.booth_languages if lang != "tr"]
     elevenlabs_tts = ElevenLabsTts(http, settings.elevenlabs_base_url, el_key)
     clips = ClipService(
