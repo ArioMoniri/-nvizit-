@@ -5,6 +5,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 export function useKioskHardening(): void {
   useEffect(() => {
     const prevent = (e: Event) => e.preventDefault();
+    // Kit 3f.1: the context menu stays only on a field that takes a paste (the T.C. number's, `data-paste`).
+    const onMenu = (e: Event) => {
+      if (!(e.target as HTMLElement | null)?.closest?.("[data-paste]")) e.preventDefault();
+    };
     const onWheel = (e: WheelEvent) => {
       if (e.ctrlKey) e.preventDefault();
     };
@@ -22,14 +26,14 @@ export function useKioskHardening(): void {
     const webkit = isWebKit(navigator.userAgent);
     if (webkit) root.style.setProperty("overscroll-behavior", "auto");
     const opts = { passive: false } as const;
-    document.addEventListener("contextmenu", prevent);
+    document.addEventListener("contextmenu", onMenu);
     document.addEventListener("dragstart", prevent);
     document.addEventListener("gesturestart", prevent, opts);
     document.addEventListener("wheel", onWheel, opts);
     document.addEventListener("touchmove", onTouch, opts);
     document.addEventListener("keydown", onKey);
     return () => {
-      document.removeEventListener("contextmenu", prevent);
+      document.removeEventListener("contextmenu", onMenu);
       document.removeEventListener("dragstart", prevent);
       document.removeEventListener("gesturestart", prevent);
       document.removeEventListener("wheel", onWheel);
