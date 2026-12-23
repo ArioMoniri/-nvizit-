@@ -118,6 +118,16 @@ handed over yet. It is switched to `production` by editing the file once the rea
 `onvizitctl health [--json]` exits 0 unless a required check fails. The JSON form follows
 `src/onvizit_ctl/health_report.schema.json`.
 
+`onvizitctl health --ready [--require-external] [--json]` is the installer's ready gate
+(`health.ready_gate`): exit 0 once **our own** processes and data are ready, that is every `process.*` is
+`ok` and none of `secrets`, `database`, `database.owner`, `keys`, `content`, `knowledge` fails (a warning
+does not shut it). The outside endpoints (`endpoint.model`, `.stt`, `.tts`, `.appointments`) are listed but
+never waited on, so the hospital's model service refusing connections in the production phase fails
+`health` and not the gate; `--require-external` makes a failing endpoint shut it too. Advisory checks
+(`tls`, `disk`, `certificate.*`, `clock_offset`, `libc`, `department_routes`) are not part of the gate.
+`install.sh` applies the same function to the report (`install_helper.py health-ready`), with the copy of
+the release it came with, also when it switches back to an older release.
+
 | Check | Required | What it asks |
 | --- | --- | --- |
 | `secrets` | yes | the secrets file can be read and is owner-only |
