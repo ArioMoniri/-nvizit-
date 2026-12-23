@@ -4,10 +4,12 @@
 # (staff_note_tr, never translated) only; no translated text changed.
 # Re-pinned to pack revision 30 (owner decision 131, 2026-12-22): `cough_present` and the module title `cough_told`
 # copied from gogus_hastaliklari with their signed translations; no new translated text.
+# Re-pinned to pack revision 31 (owner decision 134, 2026-12-22): the relative's line of `fever_present` (AI draft,
+# native review pending).
 translation_version: 1
 pack_id: dahiliye
 language: ru
-source_sha256: 62fb4c1d0cd86ea18dfc41fe2c75c0e62640235f6d1b80152a62a67762a43a87
+source_sha256: b52ceeb36ecbeab84db8214f6e1bf23a7c3a008c61274d1cc249234d2672eb79
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-19"}
 department_name: Терапия (внутренние болезни)
@@ -36,6 +38,7 @@ items:
   fever_present:
     label: Температура
     text: Есть ли у Вас температура, или была ли она в последние дни?
+    proxy: "Есть ли у пациента температура, или была ли она в последние дни?"
   fever_max:
     label: Самая высокая температура
     text: Если Вы измеряли, какой была самая высокая температура?

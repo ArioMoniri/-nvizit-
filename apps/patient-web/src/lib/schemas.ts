@@ -901,6 +901,15 @@ export const StoryView = z.object({
 });
 export type StoryView = z.infer<typeof StoryView>;
 
+/** `POST /sessions/{id}/research/story-align` (RB-64): the times of the words of one sentence for the highlight. */
+export const StoryAlign = z.object({
+  n: z.number(),
+  source: z.string(),
+  words_read: z.number(),
+  words: z.array(z.object({ word_index: z.number().int(), start_ms: z.number(), end_ms: z.number() })),
+});
+export type StoryAlign = z.infer<typeof StoryAlign>;
+
 /**
  * The line spoken now, as the api describes it (onprem-v1 section 7.3). `source: "followup"` is a question
  * the model phrased live: Vela asks it, off screen (`speaker`, owner decisions 103, 104). Absent on an api
