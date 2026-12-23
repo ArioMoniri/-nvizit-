@@ -105,8 +105,10 @@ describe("the pod: the session starts from the T.C. number", () => {
     render(<BoothApp />);
     await verify();
     // The stage greets a session given back ("Kaldığımız yerden devam edelim.") and goes on at its question.
-    expect((await screen.findAllByText(/Kaldığımız yerden devam edelim|Bugün kaç miligram aspirin aldınız\?/, undefined, { timeout: 15_000 })).length).toBeGreaterThan(0);
-  });
+    // The caption is one copy split into words (read whole): matched as the line's whole text.
+    const said = /Kaldığımız yerden devam edelim|Bugün kaç miligram aspirin aldınız\?/;
+    expect((await screen.findAllByText((_, el) => !!el?.matches(".sg-line, .sg-pre") && said.test(el.textContent ?? ""), undefined, { timeout: 15_000 })).length).toBeGreaterThan(0);
+  }, 20_000);
 
   it.each([["choice_unknown", 422, o.gone]])("%s is said in plain words", async (code, status, text) => {
     mockApi({ "/booth/lookup": () => json(ONE), "/booth/sessions": () => err(code, status) });

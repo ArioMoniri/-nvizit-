@@ -1555,6 +1555,29 @@ html:has(.stg) {
 .sg-card .chatx-facts__row + .chatx-facts__row {
   border-top: 1px solid rgba(29, 29, 31, 0.1);
 }
+/* The facts check (C-VERIFY-3F, phone): the list scrolls inside the card, "Evet, hepsi doğru" stays under it,
+   always in view (it was at the foot of the card's own scroll, hidden on the phone). */
+.sg-card:has(> .chatx-facts) {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.sg-card > .chatx-facts {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.sg-card > .chatx-facts > .chatx-facts__list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.sg-card > .chatx-facts > .ov-btnpair {
+  flex: none;
+  padding-top: 0.75rem;
+}
 /* typing: a docked sheet. On the kiosk the same sheet carries the on-screen keyboard; she steps aside, whole */
 .sg-dock[data-d="type"] {
   --dw: 24rem;
