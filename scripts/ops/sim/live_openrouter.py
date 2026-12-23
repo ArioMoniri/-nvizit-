@@ -627,6 +627,25 @@ class Visit:
                         "POST", f"{s}/narrative", {"text": None, "source": "typed", "done": True}
                     )
                     self.step("done_after_error", None, status)
+            elif screen in ("question", "red_core") and isinstance(st.get("localise"), dict):
+                # RB-58/59/60: the booth's place question (question null, ``state.localise`` set). Answered as
+                # the patient page does: the preset place, else "not sure"; a question the place opened: no.
+                body = self.localise_body(st["localise"])
+                status, st = self.call("POST", f"{s}/localise", body)
+                self.step("localise", body, status)
+                if status >= 400:
+                    lz = (self.state() or {}).get("localise") if status != 404 else None
+                    if isinstance(lz, dict) and lz.get("kind") != "question":
+                        body = {
+                            "area": lz.get("area"),
+                            "question_id": lz.get("question_id"),
+                            "not_sure": True,
+                        }
+                        status, st = self.call("POST", f"{s}/localise", body)
+                        self.step("localise_not_sure", body, status)
+                    if status >= 400:
+                        end = f"localise:{status}"
+                        break
             elif screen in ("question", "red_core") and isinstance(st.get("question"), dict):
                 q = st["question"]
                 key = q.get("item_id")
@@ -688,6 +707,18 @@ class Visit:
         self.log["wall_s"] = round(time.perf_counter() - t_start, 1)
         self.log["booth_call_ms"] = self.turn_ms
         return self.log
+
+    def localise_body(self, lz: dict[str, Any]) -> dict[str, Any]:
+        """The answer to ``state.localise``: a question the place opened gets the persona's ``localise``
+        reply (default "no"); a place, side or check its preset codes, else "not sure"."""
+        body: dict[str, Any] = {"area": lz.get("area"), "question_id": lz.get("question_id")}
+        if lz.get("kind") == "question":
+            body["value"] = (self.P.get("localise") or {}).get(lz.get("question_id"), "no")
+        elif lz.get("preset"):
+            body["codes"] = list(lz["preset"])
+        else:
+            body["not_sure"] = True
+        return body
 
     def story(self) -> str:
         s = f"/sessions/{self.sid}"
