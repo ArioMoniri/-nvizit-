@@ -15,7 +15,7 @@ import pytest
 import yaml
 from conftest import REPO_PACKS
 from test_r9_reader import term
-from test_signoff_r10 import asked_in_order, start
+from test_signoff_r10 import asked_in_order, default, start
 
 from onvizit_protocols import PackRegistry, SessionEngine
 from onvizit_protocols.decision_model import (
@@ -151,7 +151,7 @@ def _lines(repo: PackRegistry, dept: str, answers: dict[str, Any]) -> list[str]:
 def test_signoff_records_revision_19_by_role_only(repo: PackRegistry) -> None:
     text = SIGNOFF.read_text(encoding="utf-8")
     assert any(
-        f"**Signed (revision {n}).**" in text for n in (19, 20, 21, 22, 23, 24, 25, 28, 29, 30, 31)
+        f"**Signed (revision {n}).**" in text for n in (19, 20, 21, 22, 23, 24, 25, 28, 29, 30, 31, 32)
     )  # 20-23: later lists
     row = next(line for line in text.splitlines() if line.startswith("| 19 |"))
     assert row.endswith(
@@ -535,9 +535,25 @@ def test_item_11_the_two_activity_questions_cover_each_other(
     assert validate_table(table, pack) == []
 
 
-def test_item_11_one_of_the_two_is_asked(engine: SessionEngine) -> None:
-    asked = _ask(engine, "ortopedi", {"pain_location": "knee", "recent_injury": "no"})
-    assert not {"daily_limits", "aggravating_activity"} <= set(asked), asked
+def test_item_11_one_of_the_two_is_asked(engine: SessionEngine, tables: dict[str, Any]) -> None:
+    """The booth writes the cover (``item_covered``, ``BoothService.dedupe``) before it picks each question.
+    Since revisions 31 and 32 (the family counts T2, the habits outside the question limit) the knee visit has
+    room for both, so the cover, not the question budget, is what keeps the second one out."""
+    from test_dedupe import _booth, _story
+
+    table = tables["ortopedi"]
+    answers = {"pain_location": "knee", "recent_injury": "no"}
+    log = _story("ortopedi")
+    asked: list[str] = []
+    state = _booth(engine, table, log, "")
+    for _ in range(80):
+        if state.screen != "question" or state.question is None:
+            break
+        item = state.question["item_id"]
+        asked.append(item)
+        log.answer(item, answers.get(item, default(engine.registry, "ortopedi", item)))
+        state = _booth(engine, table, log, "")
+    assert len({"daily_limits", "aggravating_activity"} & set(asked)) == 1, asked
 
 
 # --------------------------------------------------------------------------- 12. ACS detail in the RED core

@@ -48,8 +48,15 @@ PACKS = Path(__file__).resolve().parents[3] / "content" / "packs"
 # answers and summary rows after the department's questions are new).
 # Regenerated for pack revision 31 (2026-12-22, owner decisions 134/143): common items moved between tiers
 # (content/packs/common.yaml), so the answered rows of the cardiology visit change; the panel still matches.
-GOLDEN_SUMMARY_SHA256 = "3db56f051c9d5c633d574ff58e68363e5b34126f2fe6e4baa45083673986c8d6"
-GOLDEN_DOCUMENT_HASH = "31586a4c8929022162deeecb9fff36f124f1cd15c8a3dde0c77fded3ba257740"
+# Regenerated for pack revision 32 (2026-12-22, owner decisions 140 and 141): alcohol use and the fall-risk
+# question are asked of every adult, at the end and outside the question limit (smoking was already asked in
+# cardiology), so their answers and summary rows are new and the answer events after them shift.
+# Regenerated on merging pack revision 31 into revision 32 (2026-12-23): with both revisions' common
+# changes the cardiology visit also reaches `heart_history`, whose "Yüksek tansiyon" implies the condition
+# list (shown as the summary shows it, "Hipertansiyon (Yüksek tansiyon)"), so the answered rows change; the
+# panel still matches.
+GOLDEN_SUMMARY_SHA256 = "d2e15baeb1ea22aa2add7f9ebc2d8931976c43d8d9a005591058ac2d226b3c07"
+GOLDEN_DOCUMENT_HASH = "93c993e4832327c61c84349aa04be8302f4f54b073f9896687f951d5dc0b8e13"
 STATUSES = {"done", "to_check", "asking", "upcoming", "skipped", "not_needed"}
 STAFF_ONLY = ("triage", "level", "red_flag", "tier", "rules_fired", "handoff", "staff", "conflict", "score")
 
@@ -248,6 +255,9 @@ async def test_patient_summary_is_byte_identical_with_the_panel(real_app, staff_
         assert first.json()["document_hash"] == GOLDEN_DOCUMENT_HASH
         assert hashlib.sha256(first.content).hexdigest() == GOLDEN_SUMMARY_SHA256
         body = first.json()
+        # Pack revision 32 (decisions 140, 141): the three end questions are answered rows of the summary.
+        rows = {i["item_id"]: i for sec in body["sections"] for i in sec["items"]}
+        assert all(rows[k]["status"] == "answered" for k in ("smoking", "alcohol_use", "fall_risk"))
         assert "collected" not in body
         assert not any("progress" in s for s in body["sections"])
         # The panel's own fields never reach the signed document.

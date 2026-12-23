@@ -390,7 +390,8 @@ def test_settled_only_drops_t2_items_no_rule_reads(tables, repo):
     state = engine.replay(owner_session())
     assert not settled(t, pack, state)  # T0/T1 items are still eligible
     assert not settled(t, pack, state.model_copy(update={"eligible": []}))
-    only_t2 = state.model_copy(update={"eligible": ["alcohol_use", "smoking_years"]})
+    # alcohol_use is T1 since pack revision 32 (decision 140): high_cholesterol is the T2 item here.
+    only_t2 = state.model_copy(update={"eligible": ["high_cholesterol", "smoking_years"]})
     assert settled(t, pack, only_t2)
     # cp_trigger is read by a YELLOW rule: never dropped by the decision model.
     assert not settled(t, pack, state.model_copy(update={"eligible": ["blood_group", "cp_trigger"]}))
