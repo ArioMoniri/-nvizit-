@@ -186,7 +186,9 @@ export function useStt(sessionId: string, opts: { record?: boolean; onVoice?: ()
     analyser.fftSize = 512;
     source.connect(analyser);
     analyserRef.current = analyser;
-    const processor = ctx.createScriptProcessor(4096, 1, 1);
+    // #443: 2048 samples (about 43 ms at 48 kHz) a block: the patient's speech reaches the detector, and her
+    // voice stops, a block sooner than at 4096.
+    const processor = ctx.createScriptProcessor(2048, 1, 1);
     const sink = ctx.createGain();
     sink.gain.value = 0;
     source.connect(processor);
@@ -208,6 +210,8 @@ export function useStt(sessionId: string, opts: { record?: boolean; onVoice?: ()
     const framer = new Framer(ctx.sampleRate);
     const backchannel = new Backchannel();
     const live = { ...QUIET };
+    const buf = new Uint8Array(analyser.frequencyBinCount);
+    let shownSpeech = false;
     processor.onaudioprocess = (e) => {
       const input = e.inputBuffer.getChannelData(0);
       const now = performance.now();
@@ -223,6 +227,13 @@ export function useStt(sessionId: string, opts: { record?: boolean; onVoice?: ()
         if (backchannel.step(st, now)) live.nods += 1;
       }
       if (live.speech) voice();
+      // #443: speech starting (or ending) is passed on at once, not at the next display tick (up to 60 ms
+      // later): a barge-in over her voice is decided on it.
+      if (live.speech !== shownSpeech) {
+        shownSpeech = live.speech;
+        setLevel(readLevel(analyser, buf));
+        setVoice({ ...live });
+      }
       const frame = toPcm16(input, ctx.sampleRate);
       if (ws.readyState === WebSocket.OPEN) ws.send(frame);
       else if (ws.readyState === WebSocket.CONNECTING && preopenBytes + frame.byteLength <= PREOPEN_MAX_BYTES) {
@@ -289,7 +300,6 @@ export function useStt(sessionId: string, opts: { record?: boolean; onVoice?: ()
       }
     };
 
-    const buf = new Uint8Array(analyser.frequencyBinCount);
     let raf = 0;
     let last = 0;
     const tick = (t: number) => {
