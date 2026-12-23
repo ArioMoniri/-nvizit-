@@ -56,7 +56,9 @@ const base = { kind: "multi_choice", tier: "T1", allow_skip: false, allow_unknow
 async function check(browser: Browser, viewport: { width: number; height: number }, language: Lang): Promise<void> {
   const w = WORDS[language as "tr" | "ar"];
   const question = { ...base, item_id: "allergy_kinds", label_tr: "Alerjiler", text_tr: w.text, options: w.words.map(([code, text_tr]) => ({ code, text_tr })) };
-  const api = new FixtureApi({ resumeAt: "question_1", language, firstQuestion: question, presentation: {} });
+  // A pod with her clips (#425: a line whose voice cannot be heard gets a "Dinle" under her words a moment
+  // later, and the cards' room shrinks then: a state of its own).
+  const api = new FixtureApi({ resumeAt: "question_1", language, firstQuestion: question, presentation: {}, clips: true });
   const ctx = await browser.newContext({ viewport, hasTouch: true, locale: language === "ar" ? "ar" : "tr-TR", serviceWorkers: "block" });
   const page = await ctx.newPage();
   await api.install(page);
