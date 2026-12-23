@@ -4,8 +4,9 @@
  * highlighted (`aria-current="page"`) and its group always open. Which groups are open is remembered in
  * this browser. The test group carries a badge and a tint: its pages show test data only.
  */
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { NavIcon } from "@/components/NavIcon";
+import { adminApi } from "@/lib/adminApi";
 import { useI18n } from "./i18n";
 import { groupOf, groupsFor } from "./nav";
 
@@ -71,6 +72,7 @@ export function PanelNav({ roles, current }: { roles: ReadonlyArray<string>; cur
                         {label}
                         {g.test ? <span className="ov-sr-only"> ({t("app.testBadge")})</span> : null}
                       </span>
+                      {p.badge === "kioskErrors" ? <KioskErrorBadge /> : null}
                     </a>
                   </li>
                 );
@@ -80,5 +82,27 @@ export function PanelNav({ roles, current }: { roles: ReadonlyArray<string>; cur
         );
       })}
     </div>
+  );
+}
+
+/** Today's kiosk errors on the menu link ("Kiosk hataları", #408): read once per page load, never polled (a poll
+ * would keep an unattended session alive). Nothing is shown at zero or when the count cannot be read. */
+export function KioskErrorBadge() {
+  const { t } = useI18n();
+  const [n, setN] = useState(0);
+  useEffect(() => {
+    const ctrl = new AbortController();
+    adminApi.kioskErrors
+      .summary(ctrl.signal)
+      .then((s) => setN(s.today))
+      .catch(() => undefined);
+    return () => ctrl.abort();
+  }, []);
+  if (n <= 0) return null;
+  return (
+    <span className="onp-nav-badge" data-count={n}>
+      <span aria-hidden="true">{n > 99 ? "99+" : n}</span>
+      <span className="ops-visually-hidden">{t("nav.kioskErrors.badge", { n })}</span>
+    </span>
   );
 }

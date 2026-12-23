@@ -406,6 +406,13 @@
         "page"
       ],
       "note": "Anahtarların değerleri hiçbir zaman gösterilmez ya da aranmaz; arama sayfayı bulur."
+    },
+    "kiosk-hatalari": {
+      "roles": [],
+      "sources": [
+        "page"
+      ],
+      "note": "Kiosk hataları başvuru koduyla sayfada süzülür; arama sayfayı bulur."
     }
   }
 }

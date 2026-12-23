@@ -19,6 +19,7 @@ import { PodResearchScreen } from "@/screens/onprem/Research";
 import { TestPatientsScreen, validTc } from "@/screens/onprem/TestPatients";
 import { TracesScreen, turnsOf } from "@/screens/onprem/Traces";
 import { ReportsScreen } from "@/screens/onprem/Reports";
+import { KioskErrorsScreen } from "@/screens/onprem/KioskErrors";
 import { TelemetryScreen } from "@/screens/onprem/Telemetry";
 import { AccessLinksScreen, ConnectionsScreen, EvalRunsScreen, SloScreen, outageLength, rowState, sinceChangeText } from "@/screens/onprem/Connections";
 import { alertText, PodHealthSection, seesPodHealth, type PodHealthDoc } from "@/screens/onprem/PodHealth";
@@ -452,7 +453,7 @@ function renderShell(children = <p>ekran</p>, navigate = vi.fn(), now?: () => nu
 
 describe("PanelShell", () => {
   it("shows only the pages the roles cover", async () => {
-    const monitor = ["izleme", "baglantilar", "hizmet-hedefleri"];
+    const monitor = ["izleme", "baglantilar", "kiosk-hatalari", "hizmet-hedefleri"];
     const clinical = ["sorular", "soru-yonetimi", "formlar", "bolum-eslemesi", "icd", "istemler"];
     const system = ["ayarlar", "adresler", "anahtarlar", "hesabim"];
     expect(pagesFor(["platform_operator"]).map((p) => p.id)).toEqual([...monitor, "izler", "hata-kaynagi", "katilim", ...clinical, "kayitlar", "bildirimler", "arastirma", "veritabani", "test-hastalari", "degerlendirmeler", "ayarlar", "hesaplar", "adresler", "anahtarlar", "hesabim"]);
@@ -559,8 +560,8 @@ describe("PanelShell", () => {
     clock += 30_000;
     await act(() => vi.advanceTimersByTimeAsync(15_000));
     expect(navigate.mock.calls).toEqual([["/giris/?neden=sure&geri=%2Fayarlar%2F"]]);
-    // No poll kept the session alive meanwhile (the outage, pod-health, missing-videos and question-alert reminders are read once, at load).
-    expect(calls.map((c) => c.key)).toEqual(["GET /auth/session", "GET /telemetry/alerts", "GET /telemetry/pod-health", "GET /catalogue/media/missing", "GET /catalogue/alerts"]);
+    // No poll kept the session alive meanwhile (the kiosk-error badge, the outage, pod-health, missing-videos and question-alert reminders are read once, at load).
+    expect(calls.map((c) => c.key)).toEqual(["GET /auth/session", "GET /kiosk-errors/summary", "GET /telemetry/alerts", "GET /telemetry/pod-health", "GET /catalogue/media/missing", "GET /catalogue/alerts"]);
     window.history.replaceState(null, "", "/");
   });
 
@@ -1291,6 +1292,64 @@ describe("ReportsScreen (RB-57)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Onayla ve başlat" }));
     expect(await screen.findByText("Yenileme işi başlatıldı. Durumu Sorular sayfasından izleyebilirsiniz.")).toBeTruthy();
     expect(calls.find((c) => c.key === "POST /catalogue/media/regenerate")?.body).toEqual({ confirm_token: "t".repeat(32) });
+  });
+});
+
+describe("KioskErrorsScreen (booth errors under their reference codes)", () => {
+  const ERR = { id: 7, reference: "B-7K3Q", at: "2026-12-23T07:15:00Z", kiosk: "addr:192.0.2.10", kiosk_label: "192.0.2.10", error_class: "rate_limited", endpoint: "/api/v1/booth/lookup", method: "POST", code: "lookup_rate_limited", status: 429, correlation_id: "req-42", source: "server" };
+  const NET = { ...ERR, id: 8, reference: "B-AB12", error_class: "network", endpoint: "/api/v1/booth/sessions", code: "network", status: 0, source: "booth", kiosk: "device:k2", kiosk_label: "Giriş kiosku 2" };
+  const LIST = {
+    items: [NET, ERR],
+    total: 2,
+    offset: 0,
+    limit: 50,
+    counts: { rate_limited: 1, lookup_failed: 0, start_failed: 0, network: 1, server: 0, client: 0 },
+    kiosks: [{ kiosk: "addr:192.0.2.10", kiosk_label: "192.0.2.10", count: 1 }, { kiosk: "device:k2", kiosk_label: "Giriş kiosku 2", count: 1 }],
+    rate_limits: [{ kiosk: "addr:192.0.2.10", kiosk_label: "192.0.2.10", hits: 3, last_at: "2026-12-23T07:15:00Z", wait_s: 41 }],
+  };
+  beforeEach(() => {
+    pathname = "/kiosk-hatalari/";
+  });
+
+  it("is in the menu beside Bağlantılar for every admin, with today's count as its badge", async () => {
+    expect(pageAt("/kiosk-hatalari/")?.id).toBe("kiosk-hatalari");
+    const ids = PANEL_PAGES.map((p) => p.id);
+    expect(ids.indexOf("kiosk-hatalari")).toBe(ids.indexOf("baglantilar") + 1);
+    for (const role of ["records_viewer", "auditor", "platform_operator"]) expect(pagesFor([role]).map((p) => p.id)).toContain("kiosk-hatalari");
+    renderInShell(<p>ekran</p>, {}, { "GET /kiosk-errors/summary": json({ day: "2026-12-23", today: 4, by_class: {}, last_24h: 5, latest_at: null, kiosks_limited_now: 1 }) });
+    await waitFor(() => expect(screen.getByRole("link", { name: /^Kiosk hataları\s*Bugün 4 kiosk hatası$/ })).toBeTruthy());
+    expect(document.querySelector(".onp-nav-badge [aria-hidden]")?.textContent).toBe("4");
+  });
+
+  it("searches by code, filters by class, kiosk and window, and the operator resets one kiosk's limit", async () => {
+    search = "q=b-7k3q&class=rate_limited&window=7d";
+    const calls = renderInShell(<KioskErrorsScreen />, {}, {
+      "GET /kiosk-errors?q=b-7k3q&class=rate_limited&window=7d": json(LIST),
+      "POST /kiosk-errors/reset-limit": json({ kiosk: "addr:192.0.2.10", cleared: 3, reset_by: "yonetici-a", reset_at: "2026-12-23T07:20:00Z" }),
+    });
+    const table = await screen.findByRole("table", { name: "Kiosk hataları" });
+    expect(within(table).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Kod", "Zaman", "Kiosk", "Tür", "Uç nokta", "İz kimliği"]);
+    expect(within(table).getByText("B-7K3Q")).toBeTruthy();
+    expect(within(table).getByText("Deneme sınırı")).toBeTruthy();
+    expect(within(table).getByText(/kiosk bildirdi/)).toBeTruthy();
+    expect((screen.getByLabelText("Kod ara") as HTMLInputElement).value).toBe("b-7k3q");
+    expect((screen.getByLabelText("Hata türü") as HTMLSelectElement).value).toBe("rate_limited");
+    expect((screen.getByLabelText("Zaman aralığı") as HTMLSelectElement).value).toBe("7d");
+    expect(within(screen.getByLabelText("Kiosk")).getByRole("option", { name: "Giriş kiosku 2 (1)" })).toBeTruthy();
+    expect(screen.getByText("Şu anda bekliyor (41 sn)")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Bu kiosk için sınırı sıfırla" }));
+    await screen.findByText(/Sınır sıfırlandı: yonetici-a/);
+    const reset = calls.find((c) => c.key === "POST /kiosk-errors/reset-limit")!;
+    expect(reset.body).toEqual({ kiosk: "addr:192.0.2.10" });
+    expect(reset.headers["X-CSRF"]).toBeTruthy();
+    expect(screen.getByText("Şu anda sorgu yapabilir")).toBeTruthy();
+  });
+
+  it("an admin without the operator role reads the list but is offered no reset", async () => {
+    renderInShell(<KioskErrorsScreen />, { roles: ["auditor"] }, { "GET /kiosk-errors": json(LIST) });
+    await screen.findByRole("table", { name: "Kiosk hataları" });
+    expect(screen.queryByRole("button", { name: "Bu kiosk için sınırı sıfırla" })).toBeNull();
+    expect(screen.getByText("Sıfırlamayı yalnızca platform operatörü yapabilir.")).toBeTruthy();
   });
 });
 

@@ -5,7 +5,7 @@ import { OrbHalo } from "@onvizit/ui/brand";
 import { OrbIntro } from "@/brand/OrbIntro";
 import { OrbWipe } from "@/brand/OrbWipe";
 import { useI18n } from "@/i18n/context";
-import { api, ApiError } from "@/lib/api";
+import { api, ApiError, type BoothErrorReport } from "@/lib/api";
 import { logBoothEvent } from "@/lib/boothEvents";
 import { hostLines, type Presentation } from "@/lib/presentation";
 import type { LanguageInfo, LookupAppointment, LookupResponse } from "@/lib/schemas";
@@ -21,7 +21,8 @@ import { useTcIntro } from "./useTcIntro";
 import { Tick } from "./icons";
 import { MANIFEST, frame, initialMascot } from "./mascot";
 import { TcNotice } from "./TcNotice";
-import { BACK_TO_NUMBER, TC_DIGITS, boothErrorSigned, lookupOutcome, maskTc, startOutcome, tcChecksumOk, tcState, type TcAction, type TcOutcome, type TcState } from "./tcErrors";
+import { HaltScreen, useHaltReference } from "./HaltScreen";
+import { BACK_TO_NUMBER, HALT, TC_DIGITS, boothErrorSigned, completedLine, haltLines, lookupOutcome, maskTc, reportClass, startOutcome, tcChecksumOk, tcState, type TcAction, type TcOutcome, type TcState } from "./tcErrors";
 
 /** A failed lookup keeps the typed digits for a correction this long, then the screen forgets them. */
 const KEEP_MS = 60_000;
@@ -75,9 +76,20 @@ export function StageOnboarding({
   const introText = hostLines(presentation, uiLang).intro_lines[0]?.trim() || null;
   const intro = useTcIntro(introText, uiLang, true);
   const introVideo = useLineVideos(introText ? [introText] : []).videoFor(introText ?? "", intro.clip);
+  /** Decision 168: a failure the patient cannot fix; the calm screen with its reference code. */
+  const [halt, setHalt] = useState<{ trace: string; reference: string | null; report: BoothErrorReport | null } | null>(null);
+  const reference = useHaltReference(halt);
 
-  const fail = (outcome: TcOutcome, code: string, status: number | null, extra: { n?: number; wait?: number | null } = {}) => {
+  const fail = (outcome: TcOutcome, code: string, status: number | null, extra: { n?: number; wait?: number | null; error?: unknown; endpoint?: string } = {}) => {
     const trace = logBoothEvent("tc", code, status);
+    if (HALT.has(outcome)) {
+      // The number is never kept behind the calm screen; the details go to the admin panel under the code.
+      setDigits("");
+      setNote(null);
+      const given = extra.error instanceof ApiError ? extra.error.reference : null;
+      const report: BoothErrorReport | null = given ? null : { error_class: reportClass(code), endpoint: extra.endpoint ?? "/api/v1/booth/lookup", method: "POST", code, status: status ?? 0 };
+      return setHalt({ trace, reference: given, report });
+    }
     const state = tcState(outcome, code, t, extra);
     if (!state.keep) setDigits("");
     setNote({ ...state, trace });
@@ -98,7 +110,7 @@ export function StageOnboarding({
       setPicked(!!only);
     } catch (e) {
       const { outcome, code, status } = lookupOutcome(e);
-      fail(outcome, code, status, { wait: e instanceof ApiError ? e.retryAfter : null });
+      fail(outcome, code, status, { wait: e instanceof ApiError ? e.retryAfter : null, error: e, endpoint: "/api/v1/booth/lookup" });
     } finally {
       setBusy(false);
     }
@@ -123,6 +135,14 @@ export function StageOnboarding({
     setPicked(false);
     setExists(false);
   };
+  /** "Başa dön", or 30 s on the calm screen: the start again, with no number and no ticket left behind. */
+  const home = () => {
+    if (found) void api.lookupReject(found.lookup_id);
+    setDigits("");
+    setNote(null);
+    setHalt(null);
+    back();
+  };
   const notMine = () => {
     if (found) void api.lookupReject(found.lookup_id);
     setNote(null);
@@ -138,8 +158,8 @@ export function StageOnboarding({
       const { outcome, code, status } = startOutcome(e);
       if (outcome === "exists") setExists(true);
       else {
-        if (BACK_TO_NUMBER.has(outcome)) back();
-        fail(outcome, code, status);
+        if (BACK_TO_NUMBER.has(outcome) && !HALT.has(outcome)) back();
+        fail(outcome, code, status, { error: e, endpoint: "/api/v1/booth/sessions" });
       }
     } finally {
       setBusy(false);
@@ -164,7 +184,8 @@ export function StageOnboarding({
   const who = (a: LookupAppointment) => [a.doctor, o.today].filter(Boolean).join(" · ");
   const child = mine?.age_years != null && mine.age_years < ADULT_AGE;
   const ce = t.boothErrors.tc;
-  const line = step === "tc" ? o.ask : step === "appt2" ? o.pick : exists ? o.exists : child ? ce.childFound : o.found;
+  const halted = halt ? haltLines(t, uiLang) : null;
+  const line = halted ? halted.title : step === "tc" ? o.ask : step === "appt2" ? o.pick : exists ? completedLine(t, uiLang) : child ? ce.childFound : o.found;
   // After a refusal the kept number shows its last two digits, so the patient can tell it is theirs.
   const shown = note?.keep && digits.length === TC_DIGITS ? maskTc(digits) : null;
 
@@ -180,7 +201,9 @@ export function StageOnboarding({
             <div className="sg-say__turn" key={step}>
               <h1 className="sg-line">{line}</h1>
               <div className="sg-content">
-                {step === "tc" ? (
+                {halted ? (
+                  <HaltScreen lines={halted} reference={halt?.reference ?? reference} trace={halt?.trace ?? ""} onHome={home} />
+                ) : step === "tc" ? (
                   <>
                     <div className="sg-tc" role="img" data-masked={shown ? "" : undefined} aria-label={`${o.tc}. ${o.tcProgress(digits.length)}${shown && boothErrorSigned("tc.masked") ? `. ${ce.masked(digits[9]!, digits[10]!)}` : ""}`}>
                       {Array.from({ length: TC_DIGITS }, (_, i) => (
@@ -227,8 +250,12 @@ export function StageOnboarding({
           </main>
           {/* A refusal takes the tray: the keypad (or the confirm key) becomes the state card, on glass; "Numarayı
               düzelt" brings the keypad back with the number kept. */}
-          <Glass fit lens={lens} variant="tray" className={step === "tc" && !note ? "sg-dock is-flat" : "sg-dock"} data-d={note ? "notice" : step === "tc" ? "keypad" : "cta"} onSize={setSize}>
-            {note ? (
+          <Glass fit lens={lens} variant="tray" className={step === "tc" && !note && !halted ? "sg-dock is-flat" : "sg-dock"} data-d={halted ? "halt" : note ? "notice" : step === "tc" ? "keypad" : "cta"} onSize={setSize}>
+            {halted ? (
+              <Key kind="pri" grow data-halt-home="" onClick={home}>
+                {halted.home}
+              </Key>
+            ) : note ? (
               <TcNotice key={note.trace} state={note} trace={note.trace} onAction={act} />
             ) : step === "tc" ? (
               <Keypad
@@ -261,7 +288,7 @@ export function StageOnboarding({
           </Glass>
           {/* Owner decision 156: the halo behind the tray (anchored to it, so after it in the page). */}
           <OrbHalo className="ob-halo--dock" hollow={false} />
-          {step === "appt" ? (
+          {step === "appt" && !halted ? (
             <button type="button" className="sg-alt" onClick={notMine}>
               {exists ? o.keep : child ? ce.childNotMine : o.notMine}
             </button>

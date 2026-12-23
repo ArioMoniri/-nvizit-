@@ -249,6 +249,7 @@ PAGE_ROLES: dict[str, tuple[str, ...]] = {
     "veritabani": ("platform_operator", "auditor"),
     "degerlendirmeler": (),
     "anahtarlar": (),
+    "kiosk-hatalari": (),  # #408
 }
 
 

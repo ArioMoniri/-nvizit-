@@ -13,6 +13,8 @@ export type PanelPage = {
   /** Glyph id of components/NavIcon. */
   icon: string;
   roles: ReadonlyArray<string>;
+  /** A count shown on the link (read once per page load from the API). */
+  badge?: "kioskErrors";
 };
 
 export const PANEL_PAGES: ReadonlyArray<PanelPage> = [
@@ -21,6 +23,9 @@ export const PANEL_PAGES: ReadonlyArray<PanelPage> = [
   { id: "izleme", href: "/izleme/", label: "nav.dashboard", icon: "izleme", roles: [] },
   // Connections (RB-38): endpoint telemetry and the drill-down of each endpoint's calls. Every signed-in admin.
   { id: "baglantilar", href: "/baglantilar/", label: "nav.connections", icon: "baglantilar", roles: [] },
+  // Booth errors under their reference codes (#408): every signed-in admin reads them; only
+  // `platform_operator` resets a kiosk's lookup limit (the API decides). Today's count is the link's badge.
+  { id: "kiosk-hatalari", href: "/kiosk-hatalari/", label: "nav.kioskErrors", icon: "hatalar", roles: [], badge: "kioskErrors" },
   // Service-level objectives of the model and speech lanes (from MEDLOG). Every signed-in admin.
   { id: "hizmet-hedefleri", href: "/hizmet-hedefleri/", label: "nav.slo", icon: "kapasite", roles: [] },
   // Conversation traces (RB-50): anonymised, the admin role only (the API decides).
@@ -76,7 +81,7 @@ export type NavGroup = {
 
 /** The sidebar groups, in order (owner item 14). Every page of {@link PANEL_PAGES} is in exactly one. */
 export const NAV_GROUPS: ReadonlyArray<NavGroup> = [
-  { id: "izleme", label: "nav.group.monitoring", pages: ["izleme", "baglantilar", "hizmet-hedefleri", "izler", "hata-kaynagi", "katilim"] },
+  { id: "izleme", label: "nav.group.monitoring", pages: ["izleme", "baglantilar", "kiosk-hatalari", "hizmet-hedefleri", "izler", "hata-kaynagi", "katilim"] },
   { id: "klinik", label: "nav.group.clinical", pages: ["sorular", "soru-yonetimi", "formlar", "bolum-eslemesi", "icd", "istemler"] },
   { id: "kayitlar", label: "nav.group.records", pages: ["kayitlar", "bildirimler", "arastirma", "veritabani"] },
   { id: "test", label: "nav.group.test", test: true, pages: ["test-hastalari", "degerlendirmeler"] },

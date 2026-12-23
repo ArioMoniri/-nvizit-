@@ -128,6 +128,11 @@ export async function startPanelServer(opts: { out: string; settingsFixture: str
     trace_ids: [],
   });
   let lineReports = [firstLine()];
+  const kioskErrors = [
+    { id: 2, reference: "B-AB12", at: "2026-12-23T07:20:00Z", kiosk: "device:k2", kiosk_label: "Giriş kiosku 2", error_class: "network", endpoint: "/api/v1/booth/sessions", method: "POST", code: "network", status: 0, correlation_id: "c0ffee01", source: "booth" },
+    { id: 1, reference: "B-7K3Q", at: "2026-12-23T07:15:00Z", kiosk: "addr:192.0.2.10", kiosk_label: "192.0.2.10", error_class: "rate_limited", endpoint: "/api/v1/booth/lookup", method: "POST", code: "lookup_rate_limited", status: 429, correlation_id: "req-42", source: "server" },
+  ];
+  let limitWait = 41;
 
   const reset = () => {
     lineReports = [firstLine()];
@@ -137,6 +142,7 @@ export async function startPanelServer(opts: { out: string; settingsFixture: str
     twoPerson = false;
     reveals = new Map();
     settings = JSON.parse(readFileSync(opts.settingsFixture, "utf8")) as SettingsDoc;
+    limitWait = 41;
     calls.length = 0;
   };
 
@@ -355,6 +361,38 @@ export async function startPanelServer(opts: { out: string; settingsFixture: str
       const { oneTimePassword } = addAccount(username, roles, { enrolled: false });
       const a = accounts[accounts.length - 1]!;
       return { status: 201, body: { status: "applied", account: view(a), one_time_password: oneTimePassword, one_time_password_expires_at: view(a).one_time_password_expires_at } };
+    }
+    // "Kiosk hataları": two booth errors under their reference codes; one kiosk held by the lookup limit.
+    if (path === "/kiosk-errors/summary" && method === "GET") {
+      return { status: 200, body: { day: "2026-12-23", today: kioskErrors.length, by_class: { rate_limited: 1, network: 1 }, last_24h: kioskErrors.length, latest_at: kioskErrors[0]!.at, kiosks_limited_now: limitWait > 0 ? 1 : 0 } };
+    }
+    if (path === "/kiosk-errors" && method === "GET") {
+      const q = (url.searchParams.get("q") ?? "").toUpperCase().replace(/^B-/, "");
+      const cls = url.searchParams.get("class");
+      const items = kioskErrors.filter((e) => (!q || e.reference.slice(2).includes(q)) && (!cls || e.error_class === cls));
+      const counts = { rate_limited: 0, lookup_failed: 0, start_failed: 0, network: 0, server: 0, client: 0 } as Record<string, number>;
+      for (const e of items) counts[e.error_class] = (counts[e.error_class] ?? 0) + 1;
+      return {
+        status: 200,
+        body: {
+          items,
+          total: items.length,
+          offset: 0,
+          limit: 50,
+          counts,
+          kiosks: [
+            { kiosk: "addr:192.0.2.10", kiosk_label: "192.0.2.10", count: 1 },
+            { kiosk: "device:k2", kiosk_label: "Giriş kiosku 2", count: 1 },
+          ],
+          rate_limits: [{ kiosk: "addr:192.0.2.10", kiosk_label: "192.0.2.10", hits: 3, last_at: kioskErrors[1]!.at, wait_s: limitWait }],
+        },
+      };
+    }
+    if (path === "/kiosk-errors/reset-limit" && method === "POST") {
+      if (!manager) return error(403, "forbidden");
+      if (body.kiosk !== "addr:192.0.2.10") return error(422, "invalid_field");
+      limitWait = 0;
+      return { status: 200, body: { kiosk: body.kiosk, cleared: 3, reset_by: me.username, reset_at: new Date().toISOString() } };
     }
     const account = /^\/accounts\/([^/]+)\/(reset|lock|unlock|roles|sessions\/revoke)$/.exec(path);
     if (account) {

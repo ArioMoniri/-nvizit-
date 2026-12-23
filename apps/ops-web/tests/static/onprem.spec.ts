@@ -330,6 +330,40 @@ test("an auditor sees what the role covers, read-only, in the chosen language", 
   expect(await violations(page)).toEqual([]);
 });
 
+test("Kiosk hataları: the badge, a search by code, and the operator's limit reset; an auditor reads only", async ({ page }) => {
+  await page.goto(`${server.origin}/giris/`);
+  await signIn(page);
+  const link = page.getByRole("link", { name: /^Kiosk hataları\s*Bugün 2 kiosk hatası$/ });
+  await expect(link.locator(".onp-nav-badge [aria-hidden]")).toHaveText("2", { timeout: 30_000 });
+  await link.click();
+  await expect(page.getByRole("heading", { level: 1, name: "Kiosk hataları" })).toBeVisible();
+  const table = page.getByRole("table", { name: "Kiosk hataları" });
+  await expect(table.getByRole("row")).toHaveCount(3);
+  await expect(page.getByText("Şu anda bekliyor (41 sn)")).toBeVisible();
+  await axe(page);
+  await shot(page, "kiosk-errors");
+  await page.getByLabel("Kod ara").fill("b-7k3q");
+  await page.getByRole("button", { name: "Uygula" }).click();
+  await expect(page).toHaveURL(/q=b-7k3q/);
+  await expect(table.getByRole("row")).toHaveCount(2);
+  await expect(table.getByText("B-7K3Q")).toBeVisible();
+  await page.getByRole("button", { name: "Bu kiosk için sınırı sıfırla" }).click();
+  await expect(page.getByText(/Sınır sıfırlandı: yonetici-a/)).toBeVisible();
+  await expect(page.getByText("Şu anda sorgu yapabilir")).toBeVisible();
+  expect(server.calls.filter((c) => c.path === "/admin/v1/kiosk-errors/reset-limit").map((c) => [c.method, c.csrf])).toEqual([["POST", true]]);
+  await axe(page);
+
+  await page.getByRole("button", { name: "Çıkış" }).click();
+  const auditor = server.addAccount("denetci-k", ["auditor"], { password: PASSWORD });
+  await signIn(page, "denetci-k", PASSWORD, totp(auditor.secret!));
+  await page.goto(`${server.origin}/kiosk-hatalari/`);
+  await expect(page.getByRole("table", { name: "Kiosk hataları" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Bu kiosk için sınırı sıfırla" })).toHaveCount(0);
+  await expect(page.getByText("Sıfırlamayı yalnızca platform operatörü yapabilir.")).toBeVisible();
+  await axe(page);
+  expect(await violations(page)).toEqual([]);
+});
+
 test("the console's cloud screens are not reachable on the pod", async ({ page }) => {
   await page.goto(`${server.origin}/giris/`);
   await signIn(page);
@@ -382,9 +416,9 @@ test("records: a records viewer checks what was written, opens one row and sees 
   expect(reveal?.csrf).toBe(true);
   await page.getByRole("link", { name: "Kayıt listesine dön" }).click();
   await expect(page).toHaveURL(/\/kayitlar\/\?.*red=true/);
-  // Nothing else of the API was asked (but the outage, missing-videos and question-alert reminders), and nothing was written.
+  // Nothing else of the API was asked (but the outage, missing-videos and question-alert reminders and the kiosk-error badge), and nothing was written.
   const asked = (p: string) =>
-    p.startsWith("/admin/v1/auth/") || p.startsWith("/admin/v1/previsit") || p === "/admin/v1/telemetry/alerts" || p === "/admin/v1/catalogue/media/missing" || p === "/admin/v1/catalogue/alerts";
+    p.startsWith("/admin/v1/auth/") || p.startsWith("/admin/v1/previsit") || p === "/admin/v1/telemetry/alerts" || p === "/admin/v1/catalogue/media/missing" || p === "/admin/v1/catalogue/alerts" || p === "/admin/v1/kiosk-errors/summary";
   expect(server.calls.every((c) => asked(c.path))).toBe(true);
   expect(server.calls.filter((c) => c.method === "PUT" || c.method === "DELETE")).toEqual([]);
   expect(await violations(page)).toEqual([]);

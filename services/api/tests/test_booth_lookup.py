@@ -395,7 +395,10 @@ async def test_the_per_kiosk_limit_is_reached_and_released(booth_factory, raw_ds
     assert (await booth.lookup(IdentityGenerator(seed=6).tc())).status_code == 404  # counts as well
     limited = await booth.lookup(tc)
     assert limited.status_code == 429
-    assert limited.json() == {
+    # The admin panel's reference code (tests/test_kiosk_errors.py); the rest of the answer is unchanged.
+    answer = limited.json()
+    assert re.fullmatch(r"B-[0-9A-HJKMNP-TV-Z]{4}", answer["error"].pop("reference"))
+    assert answer == {
         "error": {
             "code": "lookup_rate_limited",
             "message_tr": "Çok fazla deneme yapıldı. Lütfen biraz bekleyip yeniden deneyin.",

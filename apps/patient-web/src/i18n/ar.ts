@@ -424,6 +424,10 @@ export const ar: Dict = {
       type: "كتابة الإجابة",
       retry: "المحاولة مجددًا",
     },
+    /** DRAFT, held for the owner (decision 168 signed the Turkish only; formal plural): never shown; the signed lines stand in (tcErrors.haltLines). */
+    halt: { title: "لا يمكننا المتابعة الآن.", body: "يُرجى مراجعة أحد الموظفين.", home: "العودة إلى البداية", code: (k: string) => `الرمز: ${k}` },
+    /** DRAFT, held for the owner (decision 168). */
+    completed: "اكتملت مقابلتكم المسبقة لهذا الموعد.",
   },
   milestone: {
     questions: { title: "اكتملت الأسئلة", body: "لننظر الآن إلى ملخصك معًا." },

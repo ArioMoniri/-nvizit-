@@ -64,6 +64,8 @@ export class ApiError extends Error {
   readonly bounds: { min: number; max: number } | null;
   /** `429`: the seconds the api's `Retry-After` asks the booth to wait; null otherwise. */
   retryAfter: number | null = null;
+  /** The admin panel's reference code of this error (`B-7K3Q`, "Kiosk hataları"); null when the answer had none. */
+  reference: string | null = null;
 
   constructor(
     status: number,
@@ -86,6 +88,11 @@ export class ApiError extends Error {
 
 type Fetcher = typeof fetch;
 
+/** A reference code as the api makes it: `B-` and four Crockford base32 characters. */
+export const REFERENCE = /^B-[0-9A-HJKMNP-TV-Z]{4}$/;
+/** What the booth reports when no server answer carried a reference (services/api routes_kiosk_errors). */
+export type BoothErrorReport = { error_class: "network" | "client"; endpoint: string; method: "GET" | "POST"; code: string; status: number };
+
 async function parseError(res: Response): Promise<ApiError> {
   let body: unknown = null;
   try {
@@ -99,7 +106,9 @@ async function parseError(res: Response): Promise<ApiError> {
     const patient = e.message && e.language ? { text: e.message, language: e.language } : null;
     const [min, max] = [Number(e.min), Number(e.max)];
     const bounds = e.min != null && e.max != null && Number.isFinite(min) && Number.isFinite(max) ? { min, max } : null;
-    return withRetryAfter(new ApiError(res.status, e.code, e.message_tr, e.retryable, patient, bounds), res);
+    const err = withRetryAfter(new ApiError(res.status, e.code, e.message_tr, e.retryable, patient, bounds), res);
+    err.reference = e.reference && REFERENCE.test(e.reference) ? e.reference : null;
+    return err;
   }
   return withRetryAfter(new ApiError(res.status, `http_${res.status}`, null, res.status >= 500 || res.status === 429), res);
 }
@@ -186,6 +195,24 @@ export function createApi(fetcher: Fetcher = (...a) => fetch(...a)) {
     phrases: (lang: Lang) => request(fetcher, `${API_PREFIX}/booth/phrases?lang=${enc(lang)}`, PhraseList),
     /** What the booth shows by setting (on-prem; 404 elsewhere: the booth keeps its defaults). */
     presentation: () => request(fetcher, `${API_PREFIX}/booth/presentation`, Presentation),
+    /** An error no answer carried (no connection, an unreadable answer): the api records it and gives its
+     *  reference code (`201 {reference}`); null when this report does not get through either. Ids and codes only. */
+    reportError: async (b: BoothErrorReport): Promise<string | null> => {
+      try {
+        const res = await fetcher(apiUrl(`${API_PREFIX}/booth/errors`), {
+          method: "POST",
+          credentials: credentialsMode(),
+          cache: "no-store",
+          headers: { Accept: "application/json", "Content-Type": "application/json" },
+          body: JSON.stringify({ ...b, code: /^[a-z0-9_]{1,64}$/.test(b.code) ? b.code : "other" }),
+        });
+        if (!res.ok) return null;
+        const ref = ((await res.json()) as { reference?: unknown }).reference;
+        return typeof ref === "string" && REFERENCE.test(ref) ? ref : null;
+      } catch {
+        return null;
+      }
+    },
     /** TC in, today's appointment(s) out for the verification screen (on-prem, onprem-v1 section 5.3). */
     lookup: (tc: string) => request(fetcher, `${API_PREFIX}/booth/lookup`, LookupResponse, post({ tc })),
     /** "This is not me" on the verification screen: the ticket is deleted, nothing is created (204). */
