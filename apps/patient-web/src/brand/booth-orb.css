@@ -168,7 +168,7 @@
   direction: ltr;
 }
 .ob-tcbrand .ob-tcbrand__wm {
-  --ob-fs: clamp(24px, 1.6rem, 42px) !important;
+  --ob-fs: clamp(26px, 1.9rem, 50px) !important;
 }
 .ob-fill {
   position: absolute;
@@ -234,7 +234,10 @@
   inset: 12%;
   border-radius: 50%;
   opacity: 0.55;
-  background: conic-gradient(from 20deg, var(--ob-mint), var(--ob-teal), var(--ob-aqua), var(--ob-lilac), var(--ob-pink), var(--ob-aqua), var(--ob-mint));
+  /* The cone's point is off centre and washed out, so the turning hues read as a flow, not a pinwheel. */
+  background:
+    radial-gradient(closest-side at 42% 58%, color-mix(in srgb, var(--ob-aqua) 85%, transparent) 0%, transparent 60%),
+    conic-gradient(from 20deg at 42% 58%, var(--ob-mint), var(--ob-teal), var(--ob-aqua), var(--ob-lilac), var(--ob-pink), var(--ob-aqua), var(--ob-mint));
   will-change: transform;
 }
 /* The logo's own light on top once it is full: the specular spot and the brand-blue depth. */
@@ -304,15 +307,15 @@ html:is([data-motion="reduce"], [data-orb-motion="still"]) .ob-fill {
 }
 /* Reduced transparency: no translucent glow or swirl; the colour and the ring stay opaque. */
 @media (prefers-reduced-transparency: reduce) {
-  .ob-fill__glow {
+  .ob-fill .ob-fill__glow {
     display: none;
   }
-  .ob-fill__swirl {
+  .ob-fill .ob-fill__swirl {
     opacity: 1;
     background: conic-gradient(from 20deg, var(--ob-mint), var(--ob-aqua), var(--ob-lilac), var(--ob-pink), var(--ob-mint));
   }
 }
-html[data-transparency="reduce"] .ob-fill__glow {
+html[data-transparency="reduce"] .ob-fill .ob-fill__glow {
   display: none;
 }
 @media (forced-colors: active) {
