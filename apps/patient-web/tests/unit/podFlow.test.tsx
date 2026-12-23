@@ -13,6 +13,7 @@ const LOOKUP = "0193d2c4-7a10-7c3e-9b1a-5f2e8c4d6a0c";
 const STAGE = { ui: { mode: "stage" }, host: { intro_lines: [] }, mascot: { enabled: false, clips_enabled: false } };
 const ONE = { lookup_id: LOOKUP, appointments: [{ choice_id: "c1", display_name: "Deneme Hasta", sex: "F", age_years: 47, department: "Kardiyoloji", doctor: "Dr. Deneme Hekim", date: "2026-12-19", time: "10:30" }] };
 const o = tr.stage.onboarding;
+const e = tr.boothErrors.tc;
 
 type Call = { url: string; body: unknown; method: string };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -72,21 +73,26 @@ describe("the pod: the session starts from the T.C. number", () => {
     await verify();
     await screen.findByText(o.exists);
     await userEvent.click(screen.getByRole("button", { name: o.restart }));
-    // The ticket expired meanwhile: back to the number, said plainly.
-    expect(await screen.findByRole("alert")).toHaveTextContent(o.expired);
+    // The ticket expired meanwhile: back to the number, said plainly (a title and what to do, no code).
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(e.expired.title);
+    expect(alert).toHaveTextContent(e.expired.body);
+    expect(alert).not.toHaveTextContent("lookup_expired");
     expect(posts(calls, "/booth/sessions")[1]).toMatchObject({ on_existing: "restart" });
     expect(screen.getByRole("img", { name: /0\/11/ })).toBeInTheDocument();
   });
 
   it.each([
-    ["department_unavailable", 422, o.unavailable],
-    ["previsit_busy", 409, o.elsewhere],
-    ["choice_unknown", 422, o.gone],
+    ["department_unavailable", 422, e.department.title],
+    ["previsit_busy", 409, e.elsewhere.title],
+    ["choice_unknown", 422, e.gone.title],
   ])("%s is said in plain words", async (code, status, text) => {
     mockApi({ "/booth/lookup": () => json(ONE), "/booth/sessions": () => err(code, status) });
     render(<BoothApp />);
     await verify();
-    expect(await screen.findByRole("alert")).toHaveTextContent(text);
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(text);
+    expect(alert).not.toHaveTextContent(code);
   });
 });
 

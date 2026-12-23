@@ -116,7 +116,8 @@ Other options: `--prefix` (default `/opt/onvizit`; for example `--prefix /data/o
 `--scheme https|http`, `--bind ADDRESS`, `--public-host`, `--public-booth-url URL` and `--public-admin-url URL` (see *Container:
 ports and outside addresses*), `--booth-port`, `--admin-port`, `--tls-cert FILE --tls-key FILE` (the
 hospital's certificate), `--verify-key`, `--health-timeout`, `--boot-hook cron|profile|none` and
-`--profile-dir DIR` (see *Container without systemd*), `--media FILE` (see *Voices and videos*).
+`--profile-dir DIR` (see *Container without systemd*), `--media FILE` (see *Voices and videos*),
+`--require-external` (see *The ready gate*).
 `sh onvizit-<v>-linux-x86_64.run --help` lists them all.
 The chosen service manager is written to `deployment.service_manager` in `etc/onvizit.toml`; later runs
 with `auto` keep it, and `onvizitctl status | stop | restart` ask systemd only when it says `systemd`.
@@ -151,8 +152,38 @@ with `auto` keep it, and `onvizitctl status | stop | restart` ask systemd only w
 10. **Services.** systemd units (`onvizit.target`) where systemd runs, otherwise the built-in supervisor
     (`onvizitctl boot` starts `onvizitctl run` in the background). Without systemd the start after a
     reboot is the `@reboot` crontab line (see *Container without systemd*).
-11. **Health**, then the **access links** (also in `/opt/onvizit/var/access-links.txt`) and the **first
-    admin** step.
+11. **Health** (the ready gate below), then the **access links** (also in
+    `/opt/onvizit/var/access-links.txt`) and the **first admin** step. A `WARNING` block about the
+    hospital's outside services, when one does not answer, is the last thing printed.
+
+### The ready gate
+
+After a start, a switch (`--upgrade`) or a switch back (`--rollback`, or the automatic one), the installer
+waits for **our own processes and data** only: every `process.*` check of `onvizitctl health` answers, and
+none of `secrets`, `database`, `database.owner`, `keys`, `content`, `knowledge` fails
+(`onvizitctl health --ready` is the same gate). The hospital's outside services, `endpoint.model`,
+`endpoint.stt`, `endpoint.tts` and `endpoint.appointments`, are run by other teams: they never block the
+switch and never cause a rollback, in the commissioning and the production phase alike (in production
+`onvizitctl health` itself still fails and exits 1 while one does not answer). One that is set but does not
+answer is printed at the end:
+
+```text
+WARNING: outside services that do not answer. The hospital's other teams run them; the switch
+went ahead without them and they never cause a rollback (--require-external waits on them).
+  - model (endpoint.model unreachable), not answering since at least 2026-12-23 01:02:03 UTC
+    meanwhile: visits go on; the booth asks its questions in the fixed order without the model
+```
+
+"Since" is the first time an installer run saw it down (kept in `var/outside-services.json`: names, codes
+and times only); the admin panel's *Bağlantılar* page has the service's own call and error history. Meanwhile
+the booth goes on: without the model the questions come in the fixed order, without speech to text the patient
+types, without text to speech the recorded clips still play and other lines are shown as text, without the
+appointment service staff start the visit. The install still exits 0. A service that is not entered yet
+stays a `not configured yet` line, as before.
+
+`--require-external` waits on the outside services too: one that fails then blocks the switch, and the
+upgrade switches back, saying that this is the only reason ("its own processes and data are ready, but
+--require-external was given and an outside service fails: endpoint.model unreachable").
 
 Running the installer again with the same bundle changes nothing: the release is checked against its
 checksums, the database login is checked, keys, ports and the certificate are kept, and the services are
@@ -178,8 +209,12 @@ The new release is installed beside the running one and its knowledge is verifie
 When the new version brings database migrations, `onvizitctl db backup` writes `var/backups/pre-<new>.dump`
 first (the bundle's `pg_dump` for the bundled database, the machine's otherwise; `--no-backup` skips it when a
 backup was taken another way). Then the services stop, the migrations run,
-`current` switches atomically, and the services start. If they do not become ready, `current` switches
-back, `previous` stays the release that ran before, and nothing is removed.
+`current` switches atomically, and the services start. If our own processes and data do not become ready
+(see *The ready gate*: an outside service never counts), `current` switches back and the message names what
+failed, for example `<new> is not ready: process.api unreachable. Switching back to <previous>`, then either
+`<previous> runs again (its own processes and data are ready)` or, if the previous release is not ready
+either, `after the switch back, <previous> is not ready: <checks>`. The switch back waits on the previous release's own
+processes alone and is judged by the new installer's rule, not the older one's. Exit code 13 in both cases.
 
 Once every process is ready and the health check passes, the upgrade prunes (`onvizitctl release prune
 --keep 1`): the new release and exactly one previous release (the rollback target) stay; older release
@@ -832,7 +867,7 @@ to the server with the bundle and run them with the bundle's Python (`/opt/onviz
 | 10 | preflight refused the machine | each `REFUSED` line says why; nothing was changed |
 | 11 | the bundle does not match its checksums or signature | copy it again and re-check step 2 |
 | 12 | database | login refused (wrong password), not reachable, too old, lacking a right, or tables owned by another login; with `--local-db`, the bundled database did not start (`var/log/postgres-maintenance.log`, `var/log/postgres.log`) |
-| 13 | the services did not become ready | `onvizitctl health`, then the logs in `/opt/onvizit/var/log/` (and `journalctl -u 'onvizit-*'` under systemd) |
+| 13 | our own processes or data did not become ready (the message names the checks; an outside service only with `--require-external`) | `onvizitctl health --ready`, then the logs in `/opt/onvizit/var/log/` (and `journalctl -u 'onvizit-*'` under systemd) |
 
 - A failed run prints the path of its full log. A successful one keeps it as `var/log/install-<time>.log`.
 - `glibc X, but the bundle's compiled parts need glibc Y`: build the bundle with `--glibc-ceiling X`.

@@ -171,6 +171,75 @@ def test_fresh_rerun_upgrade_rollback_uninstall(
     assert purge.returncode == 0 and not pod.prefix.exists()
 
 
+@pytest.mark.skipif(
+    os.geteuid() != 0, reason="the systemd mode is the root installation (CI runs this with sudo)"
+)
+def test_production_upgrade_with_the_model_down_and_a_rollback_on_our_own_failure(
+    bundles: Bundles, database: Database, pod: Pod, install: Runner
+) -> None:
+    """N8: in the production phase the hospital's model service refusing connections fails `onvizitctl
+    health`, yet the upgrade switches, completes with exit 0 and prints the WARNING block; it never rolls
+    back for it. A release whose own processes do not become ready is still switched back, and the
+    message names what fails instead of "did not come back either"."""
+    first = install(bundles.first, *_db_args(database))
+    assert first.returncode == 0, (first.stdout + first.stderr)[-4000:]
+    with socket.socket() as probe:  # a port nothing listens on: the model service refuses connections
+        probe.bind(("127.0.0.1", 0))
+        dead = probe.getsockname()[1]
+    bootstrap = pod.prefix / "etc" / "onvizit.toml"
+    text = re.sub(r'(?m)^phase = "commissioning".*$', 'phase = "production"', bootstrap.read_text())
+    text = re.sub(r'(?m)^base_url = "".*$', f'base_url = "http://127.0.0.1:{dead}"', text)
+    bootstrap.write_text(text)
+
+    upgrade = install(bundles.second, "--upgrade")
+    out = upgrade.stdout + upgrade.stderr
+    assert upgrade.returncode == 0, out[-4000:]
+    assert (pod.prefix / "current").resolve().name == "t2"
+    report = _health(pod)
+    model = {c["name"]: c for c in report["checks"]}["endpoint.model"]
+    assert report["status"] == "fail" and (model["status"], model["code"]) == ("fail", "unreachable")
+    assert "did not become ready" not in out and "Switching back" not in out and "come back" not in out
+    assert "WARNING: outside services that do not answer" in upgrade.stderr
+    assert "never cause a rollback" in upgrade.stderr
+    since = re.search(
+        r"model \(endpoint\.model unreachable\), not answering since at least (.+ UTC)", upgrade.stderr
+    )
+    assert since, upgrade.stderr[-3000:]
+    assert "meanwhile: visits go on; the booth asks its questions in the fixed order" in upgrade.stderr
+    assert upgrade.stderr.rstrip().endswith("Nothing to re-install."), "the WARNING block comes last"
+    assert "our own processes and data are ready" in upgrade.stdout
+    outages = (pod.prefix / "var" / "outside-services.json").read_text()
+    assert f"127.0.0.1:{dead}" not in out and "127.0.0.1" not in outages, "names and times, never an address"
+
+    # A rollback in production: the same, and the time first seen is kept.
+    back = install(pod.prefix / "current", "--rollback")
+    assert back.returncode == 0, (back.stdout + back.stderr)[-4000:]
+    assert (pod.prefix / "current").resolve().name == "t1"
+    assert f"not answering since at least {since[1]}" in back.stderr, "the first time seen is kept"
+    # --require-external keeps the old rule on request: the same outage then blocks and is named as such.
+    strict = install(bundles.second, "--upgrade", "--require-external", "--health-timeout", "60")
+    assert strict.returncode == 13, (strict.stdout + strict.stderr)[-4000:]
+    assert "t2's own processes and data are ready, but --require-external was given" in strict.stderr
+    assert "Switching back to t1 only because of that outside service" in strict.stderr
+    assert "t1 runs again (its own processes and data are ready)" in strict.stderr
+    assert (pod.prefix / "current").resolve().name == "t1"
+
+    # One of our own processes never becomes ready: switched back as before, and said what fails.
+    pod.env["FAKE_SYSTEMCTL_DEAD_RELEASE"] = "t2"
+    try:
+        broken = install(bundles.second, "--upgrade", "--health-timeout", "120")
+    finally:
+        pod.env.pop("FAKE_SYSTEMCTL_DEAD_RELEASE")
+    err = broken.stderr
+    assert broken.returncode == 13, (broken.stdout + err)[-4000:]
+    assert re.search(r"t2 is not ready: process\.[a-z-]+ unreachable", err), err[-3000:]
+    assert "Switching back to t1" in err and "only because" not in err
+    assert "t1 runs again (its own processes and data are ready)" in err
+    assert "did not come back either" not in err
+    assert (pod.prefix / "current").resolve().name == "t1"
+    assert all(c["status"] == "ok" for c in _health(pod)["checks"] if c["name"].startswith("process."))
+
+
 def test_supervisor_mode_over_http_with_a_given_login(
     bundles: Bundles, database: Database, pod: Pod, install: Runner, tmp_path: Path
 ) -> None:

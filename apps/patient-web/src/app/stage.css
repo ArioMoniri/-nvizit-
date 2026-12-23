@@ -1042,6 +1042,12 @@ html:has(.stg) {
   overflow: hidden;
 }
 .sg-dock > .sg-in {
+  /* The content stands on the shape's centre, not its start edge: while the shape morphs to a wider form
+     (the keypad into a state card) the new content overflows it evenly on both sides, clipped by the glass,
+     so it never runs past the screen's edge mid-morph. Physical left: the same in both directions. */
+  inset-inline-start: auto;
+  left: 50%;
+  translate: -50% 0;
   padding: 0.5rem;
   display: grid;
   gap: 0.5rem;
