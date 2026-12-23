@@ -109,7 +109,18 @@ class Walk {
       f = await layoutFindings(page);
     }
     // Contrast is read on the final colours: not while a welcome or a wipe is half way through.
-    if (!o.animated) f = [...f, ...(await contrastFindings(page))];
+    if (!o.animated) {
+      // Her next line rises in (a short fade) and its words light as she says them: a colour read in the
+      // middle of that fade is not the colour on screen. Read again once it is over; keep what stays.
+      let c = await contrastFindings(page);
+      if (c.length) {
+        await page.waitForTimeout(900);
+        await settle(page);
+        const again = new Set((await contrastFindings(page)).map((x) => x.replace(/ of [\d.]+ .*/, "")));
+        c = c.filter((x) => again.has(x.replace(/ of [\d.]+ .*/, "")));
+      }
+      f = [...f, ...c];
+    }
     this.found[screen] = f;
     if (DIR) {
       const dir = `${DIR}/booth/${tag(this.c)}`;
