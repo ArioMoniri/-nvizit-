@@ -172,3 +172,46 @@ def test_the_data_directory_from_creation_to_restore(tree, tmp_path: Path) -> No
     (db.data / "PG_VERSION").write_text("15\n")
     with pytest.raises(ConfigError, match="from PostgreSQL 15"):
         localdb.start(cfg)
+
+
+def _wait(check, timeout: float = 60.0) -> bool:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if check():
+            return True
+        time.sleep(0.2)
+    return bool(check())
+
+
+def test_boot_in_the_foreground_keeps_a_container_up_and_stops_the_pod_on_sigterm(tree) -> None:
+    """A container entrypoint: `onvizitctl boot --foreground` boots, stays up through a maintenance stop
+    and a second boot, and on SIGTERM stops the pod in order and exits 0."""
+
+    path = tree(service_manager="none")
+    cfg = config.load(path)
+    keys.init(cfg)
+    env = {k: v for k, v in os.environ.items() if k != "ONVIZIT_CONFIG_FILE"}
+    keeper = subprocess.Popen(  # noqa: S603 - this interpreter, this package
+        [sys.executable, "-m", "onvizit_ctl", "--config", str(path), "boot", "--foreground"],
+        env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+    )  # fmt: skip
+    try:
+        assert keeper.stdout is not None
+        said = keeper.stdout.readline()  # the boot is done once it says so; then it keeps the container
+        assert said.startswith("started (supervisor pid"), said
+        first = supervisor.supervisor_pid(cfg.run_dir)
+        assert cli.main(["--config", str(path), "stop"]) == 0  # maintenance: the pod stops ...
+        assert _wait(lambda: supervisor.supervisor_pid(cfg.run_dir) is None)
+        time.sleep(1.0)
+        assert keeper.poll() is None  # ... the container does not
+        assert cli.main(["--config", str(path), "boot"]) == 0
+        assert _wait(lambda: supervisor.supervisor_pid(cfg.run_dir) not in (None, first))
+        keeper.send_signal(signal.SIGTERM)
+        assert keeper.wait(timeout=150) == 0
+        assert supervisor.supervisor_pid(cfg.run_dir) is None
+        assert "stopped" in keeper.stdout.read()
+    finally:
+        if keeper.poll() is None:
+            keeper.kill()
+        cli.main(["--config", str(path), "stop"])
+        _wait(lambda: supervisor.supervisor_pid(cfg.run_dir) is None)
