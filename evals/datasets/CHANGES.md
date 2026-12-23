@@ -3,6 +3,12 @@
 Authored evaluation fixtures only (not clinical packs, not patient data). Every gold-label change is
 listed here with its reason; `tests/test_datasets.py` checks that each case id named here exists.
 
+## 2026-12-23 — the red-flag reader (kit 3e, #423)
+
+One gold confidence changed, no value changed. `answers_tr.yaml`: `s21r-13` (a bare "hayır" to `reliever_failing`)
+is now `needs_check`, was `confident`. `reliever_failing` is read by a signed RED rule (`r_reliever_failing_severe`),
+and the reader approved by the Medical Directorate on 2026-12-23 (decision 205: MED-VERIFY and MED-DIRECTOR; T1-VERIFY
+0 regressions against kit 3c) never takes a "no" on a RED-rule input as confident: the patient confirms it.
 ## 2026-12-21 — sign-off revision 24 (the round-25 reading words W1 to W6, decision 114)
 
 `answers_tr.yaml`: `s24-01`–`s24-08`, the signed reply words: "dalga dalga geliyo" to the pain-frequency question is
