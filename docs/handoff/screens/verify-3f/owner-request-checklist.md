@@ -45,7 +45,7 @@
 ### C. v1.0.0 items (train)
 | Request | Train | Evidence |
 |---|---|---|
-| Approved booth redesign (#415 design-polish, #413 Ö fill, #329 fluid) | **missing**: none of the three PR heads is on the train | — |
+| Approved booth redesign (#415 design-polish, #413 Ö fill, #329 fluid) | **partial**: #413 is on the train (merge 123ae58c; its newer head 88cb53a2 is not); #415 and #329 are **missing** | v1 of this list wrongly had #413 as missing |
 | Approved admin redesign (#419 grouped menu) | **missing** (#419 head not on the train) | #416 admin polish **is** on the train |
 | Expandable admin side nav | **partial, unverified** (`aria-expanded` in `shell.css` and `Menu.tsx`) | needs a page check |
 | **New logo** (the Ö orb, with the Ö filling animation; #413 `orb-tc-fill`) | **present on the train** (merge 123ae58c). Not on the kit 3f line: **it reaches the pod with v1.0.0** | Booth (T, static export of the train @74d631b0): the Ö-orb "Önvizit" intro at 600 ms, then the orb wordmark in the T.C. screen's header, and the inline orb favicon in the tab. Assets on the train: `public/brand/orb-icon.svg`, `orb-loop.webm`, `OrbIntro.tsx`, `OrbWipe.tsx`, `booth-orb.css`, and `ops-web/public/brand/orb-icon.svg`. Admin header (G): `Shell.tsx` draws `BrandMark` (the Ö orb, decision 156), not the old speech bubble. The admin favicon is the inline orb (T). Not seen by eye: the admin shell header behind sign-in, and the Ö fill frame by frame. Screens: `docs/handoff/screens/verify-3f/train-orb/` |
