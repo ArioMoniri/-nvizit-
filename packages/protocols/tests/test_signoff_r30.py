@@ -221,13 +221,13 @@ def test_no_new_clip_text(repo: PackRegistry) -> None:
 
 def test_signoff_records_revision_30(repo: PackRegistry) -> None:
     text = SIGNOFF.read_text(encoding="utf-8")
-    assert any(f"**Signed (revision {n}).**" in text for n in (30, 31))  # 31: decision 134
+    assert any(f"**Signed (revision {n}).**" in text for n in (30, 31, 34, 35))  # 31: decision 134; 34, 35: pre-eclampsia
     head = text.split("## Status", 1)[0]
     assert (
         "revision 30 (the dahiliye cough red flags) by the clinician (role only), recorded by Vivax "
         "Teknoloji on the clinical owner's instruction" in head
     )
-    assert any(f"2026-12-22 (revisions 28–{n})" in head for n in (30, 31))
+    assert any(f"2026-12-22 (revisions 28–{n})" in head for n in (30, 31, "31 and 34"))
     status = text.split("## Status", 1)[1].split("## Signed pack hashes", 1)[0]
     para = next(p for p in status.split("\n\n") if p.startswith("Revision 30 "))
     assert "owner decision 131" in para and "No new patient-facing wording" in para

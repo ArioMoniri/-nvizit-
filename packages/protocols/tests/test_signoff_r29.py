@@ -78,6 +78,7 @@ RULES = frozenset(rule for rule, _, _ in EDITED.values())
 #: Pack revision 31 (decision 134, the open sim findings; test_signoff_r31) bumped these again.
 LATER = {"dahiliye": "0.1.12", "common": "0.1.16", "gogus_hastaliklari": "0.1.10"}
 LATER |= {"common_cocuk": "0.1.8", "enfeksiyon_hastaliklari": "0.1.5", "uroloji": "0.1.13"}
+LATER |= {"kadin_dogum": "0.1.8"}  # pack revisions 34, 35 (decisions 155, 158)
 
 
 @pytest.fixture(scope="module")
@@ -171,14 +172,14 @@ def test_l1_and_the_read_back_line_are_not_built() -> None:
 def test_signoff_records_revision_29(repo: PackRegistry) -> None:
     text = SIGNOFF.read_text(encoding="utf-8")
     assert any(
-        f"**Signed (revision {n}).**" in text for n in (29, 30, 31)
-    )  # 30: the dahiliye cough red flags
+        f"**Signed (revision {n}).**" in text for n in (29, 30, 31, 34, 35)
+    )  # 30: cough red flags; 31: decision 134; 34, 35: pre-eclampsia
     head = text.split("## Status", 1)[0]
     assert (
         "revision 29 (the told injury kept and the unanswered red flag staff line) by the clinician "
         "(role only), recorded by Vivax Teknoloji on the clinical owner's instruction" in head
     )
-    assert any(f"2026-12-22 (revisions 28–{n})" in head for n in (29, 30, 31))
+    assert any(f"2026-12-22 (revisions 28–{n})" in head for n in (29, 30, 31, "31 and 34"))
     row = next(line for line in text.splitlines() if line.startswith("| 29 |"))
     assert "decision 130" in row and NOTE in row and "R29_TOLD_INJURY_KEPT" in row
     assert row.endswith(

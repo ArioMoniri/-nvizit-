@@ -153,7 +153,7 @@ def _level(dept: str, answers: dict[str, Any]) -> str:
 def test_signoff_records_revision_22_by_role_only(repo: PackRegistry) -> None:
     text = SIGNOFF.read_text(encoding="utf-8")
     assert any(
-        f"**Signed (revision {n}).**" in text for n in (22, 23, 24, 25, 28, 29, 30, 31)
+        f"**Signed (revision {n}).**" in text for n in (22, 23, 24, 25, 28, 29, 30, 31, 34, 35)
     )  # 23: the later list
     row = next(line for line in text.splitlines() if line.startswith("| 22 |"))
     assert row.endswith(
