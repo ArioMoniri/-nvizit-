@@ -1439,7 +1439,7 @@ export default function StageScreen({
             speaker={state.question?.speaker ?? null}
             screen={state.screen}
             itemId={questionId}
-            onReplay={speechAllowed ? (l) => speech.replay({ id: Date.now(), text: l.text, clip: l.clipUrl }) : undefined}
+            onReplay={maySpeak ? (l) => speech.replay({ id: Date.now(), text: l.text, clip: l.clipUrl }) : undefined}
           />
           <Dialog open={tired} title={t.common.tiredConfirmTitle} onClose={() => setTired(false)}>
             <p className="pw-lead">{t.common.tiredConfirmBody}</p>
