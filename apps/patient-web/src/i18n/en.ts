@@ -329,6 +329,15 @@ export const en: Dict = {
         ],
         consent: "I agree that a copy not linked to my identity is kept for research.",
         passageConsentHint: "This is optional. It is an everyday text of about 30 seconds that everyone reads. The recording is kept in your own voice, it is not linked to your identity, and you can withdraw it with the same code. If you do not read it, your care is not affected.",
+        /**
+         * Pins the text shown today, signed in owner decision 149 (`researchTextSha256`, src/lib/consentText.ts). The
+         * decision-163 translation of the first line is an unconfirmed AI draft held in src/i18n/drafts163.ts and is
+         * not shown until it is signed.
+         */
+        revision: {
+          signoff: { role: "owner", at: "2026-12-22", decision: "149, 154", review: "ai_draft_native_review_pending" },
+          approved_sha256: "dee78d84be5630adb4a66249274c5af2ee2cf1f143387b2261138ce196cc03e0",
+        },
       },
     },
   },

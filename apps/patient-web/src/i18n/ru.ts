@@ -334,6 +334,15 @@ export const ru: Dict = {
         ],
         consent: "Я согласен(на), чтобы для исследования хранилась копия, не связанная с моей личностью.",
         passageConsentHint: "Это добровольно. Это повседневный текст примерно на 30 секунд, одинаковый для всех. Запись хранится Вашим собственным голосом, не связывается с Вашей личностью, и Вы можете отозвать её тем же кодом. Если Вы не будете читать, это не влияет на Ваше лечение.",
+        /**
+         * Pins the text shown today, signed in owner decision 149 (`researchTextSha256`, src/lib/consentText.ts). The
+         * decision-163 translation of the first line is an unconfirmed AI draft held in src/i18n/drafts163.ts and is
+         * not shown until it is signed.
+         */
+        revision: {
+          signoff: { role: "owner", at: "2026-12-22", decision: "149, 154", review: "ai_draft_native_review_pending" },
+          approved_sha256: "d11454c5d720a34778a2d6fb2c2a992bd1e07552a6a7203ff8918f20b30acc70",
+        },
       },
     },
   },

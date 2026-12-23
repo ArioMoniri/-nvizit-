@@ -46,6 +46,32 @@ export async function sha256Hex(text: string): Promise<string> {
   return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
+/**
+ * The sha256 the research text is signed under (`legal.onprem.research.revision.approved_sha256`): the module helper
+ * a sign-off takes its hash from, the same digest the api stores as the research consent's `text_sha256`.
+ */
+export async function researchTextSha256(d: Deployment, t: Dict = tr): Promise<string> {
+  return sha256Hex(researchText(d, t));
+}
+
+/** The signed revision of the research text in this deployment, or null where none is recorded (the cloud). */
+export function researchRevision(d: Deployment, t: Dict = tr): Dict["legal"]["onprem"]["research"]["revision"] | null {
+  return d === "onprem" ? t.legal.onprem.research.revision : null;
+}
+
+/**
+ * True when the research text this booth would show is the one signed: its sign-off names a role, a date and a
+ * decision, and the text hashes to `approved_sha256`. An edit that was not signed (or the old text after a new
+ * revision) is refused: the research screen does not offer joining with it.
+ */
+export async function researchApproved(d: Deployment, t: Dict = tr): Promise<boolean> {
+  const rev = researchRevision(d, t);
+  if (rev === null) return true;
+  const s = rev.signoff;
+  if (s.role.trim() === "" || !/^\d{4}-\d{2}-\d{2}$/.test(s.at) || s.decision.trim() === "") return false;
+  return (await researchTextSha256(d, t)) === rev.approved_sha256;
+}
+
 export async function consentHashes(scopes: readonly ProcessingScope[], d: Deployment, t: Dict = tr): Promise<Record<string, string>> {
   const entries = await Promise.all(scopes.map(async (s) => [s, await sha256Hex(consentText(s, d, t))] as const));
   return Object.fromEntries(entries);

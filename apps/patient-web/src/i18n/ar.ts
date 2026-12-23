@@ -334,6 +334,15 @@ export const ar: Dict = {
         ],
         consent: "أوافق على حفظ نسخة غير مرتبطة بهويتي لأغراض البحث.",
         passageConsentHint: "هذا اختياري. إنه نص يومي مدته نحو 30 ثانية يقرؤه الجميع. يُحفظ التسجيل بصوتكم أنتم، ولا يُربط بهويتكم، ويمكنكم سحبه بالرمز نفسه. إذا لم تقرؤوه فلن يؤثر ذلك على رعايتكم.",
+        /**
+         * Pins the text shown today, signed in owner decision 149 (`researchTextSha256`, src/lib/consentText.ts). The
+         * decision-163 translation of the first line is an unconfirmed AI draft held in src/i18n/drafts163.ts and is
+         * not shown until it is signed.
+         */
+        revision: {
+          signoff: { role: "owner", at: "2026-12-22", decision: "149, 154", review: "ai_draft_native_review_pending" },
+          approved_sha256: "08a4156c564716808762a80496efac09df164e82502b9781a3edd3d41f31dcaf",
+        },
       },
     },
   },

@@ -2314,3 +2314,27 @@ text) needs no AI consent (`speechAllowed`, `consent.speech_needs_ai`). Record: 
 consent text version is `kvkk-aydinlatma-v2`. Changing any of these texts needs a new sign-off recorded here;
 `tests/unit/legal.test.tsx` checks every shown text against `LEGAL_FACTS`.
 
+
+## On-prem research consent: reading data named (owner decision 163, 2026-12-23)
+
+Signed by role (clinician) on 2026-12-23, owner decision 163 (sign-off list item 7): the first line of the on-prem
+research screen's "what is kept" (`legal.onprem.research.details[0]` in `apps/patient-web/src/i18n/tr.ts`) now names
+the reading data, so the patient is told plainly that how long they take to read the texts is kept for research:
+
+- before: "Görüşmenizin bir kopyası araştırma için hastanenin sunucusunda saklanır."
+- after: "Görüşmenizin bir kopyası ve metinleri okuma süreniz gibi ekran kullanım bilgileriniz araştırma için hastanenin sunucusunda saklanır."
+
+Record: `legal.onprem.research.revision` with `signoff: {role: "clinician", at: "2026-12-23", decision: "163"}` and
+`approved_sha256`, the sha256 of exactly the research text shown (`researchText("onprem", tr)`), taken from
+`researchTextSha256` in `apps/patient-web/src/lib/consentText.ts`. The booth offers joining only while the text it
+shows hashes to `approved_sha256` (`researchApproved`), so the old text or an unsigned edit is refused. en/ar/ru:
+the translations are AI drafts (decision 144 basis; Arabic in the formal plural, Russian with "Вы") held in
+`apps/patient-web/src/i18n/drafts163.ts`, not shown until they are confirmed and signed; until then en/ar/ru keep
+the line signed in decision 149, pinned by their own `revision` (decision "149, 154"). The cloud variant is unchanged.
+
+| Text | sha256 |
+|---|---|
+| `researchText("onprem", tr)` (revision 163) | `c12dad3342b5618667ec65ea0079356e4c84d5175265b8e1cc7685a4dcca52c3` |
+| `researchText("onprem", en)` (decision 149) | `dee78d84be5630adb4a66249274c5af2ee2cf1f143387b2261138ce196cc03e0` |
+| `researchText("onprem", ar)` (decision 149) | `08a4156c564716808762a80496efac09df164e82502b9781a3edd3d41f31dcaf` |
+| `researchText("onprem", ru)` (decision 149) | `d11454c5d720a34778a2d6fb2c2a992bd1e07552a6a7203ff8918f20b30acc70` |

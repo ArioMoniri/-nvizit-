@@ -395,7 +395,8 @@ export const tr = {
       },
       research: {
         details: [
-          "Görüşmenizin bir kopyası araştırma için hastanenin sunucusunda saklanır.",
+          // Owner decision 163 (2026-12-23): the reading data (how long the patient takes to read the texts) is named.
+          "Görüşmenizin bir kopyası ve metinleri okuma süreniz gibi ekran kullanım bilgileriniz araştırma için hastanenin sunucusunda saklanır.",
           "Metinden adınız, kimlik numaranız ve protokol numaranız çıkarılır.",
           "Ses kaydınız değiştirilmeden, kendi sesinizle saklanır.",
           "Bu kopya kimliğinizle ilişkilendirilmez ve araştırma için belirlenen süre dolunca silinir.",
@@ -403,6 +404,16 @@ export const tr = {
         ],
         consent: "Kimliğimle ilişkilendirilmeyen bir kopyanın araştırma için saklanmasını kabul ediyorum.",
         passageConsentHint: "İsteğe bağlıdır. Herkesin okuduğu, yaklaşık 30 saniyelik günlük bir metindir. Kayıt kendi sesinizle saklanır, kimliğinizle ilişkilendirilmez ve aynı kodla geri çekilebilir. Okumamanız bakımınızı etkilemez.",
+        /**
+         * The research screen's text as signed (`researchText("onprem", t)`): the sign-off by role and the sha256 of
+         * exactly that text, from `researchTextSha256` (src/lib/consentText.ts; never by hand). The booth offers
+         * "Katılıyorum" only while the text it shows hashes to `approved_sha256`, so an unsigned edit is refused.
+         * Revision of owner decision 163 (2026-12-23): the first line names the reading data.
+         */
+        revision: {
+          signoff: { role: "clinician", at: "2026-12-23", decision: "163", review: "" },
+          approved_sha256: "c12dad3342b5618667ec65ea0079356e4c84d5175265b8e1cc7685a4dcca52c3",
+        },
       },
     },
   },

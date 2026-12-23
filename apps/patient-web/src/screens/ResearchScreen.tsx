@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Button, Card, Checkbox, InlineError, VoiceOrb } from "@onvizit/ui";
 import { useI18n } from "@/i18n/context";
 import { api } from "@/lib/api";
-import { passageConsentText, researchText, sha256Hex } from "@/lib/consentText";
+import { passageConsentText, researchApproved, researchText, sha256Hex } from "@/lib/consentText";
 import { termsVersionFor } from "@/lib/localize";
 import { legalFor } from "@/i18n/legal";
 import { PASSAGE_ID, PASSAGE_VERSION, passageLineAt, passageLines } from "@/lib/researchPassage";
@@ -42,11 +42,26 @@ export default function ResearchScreen({
   const [code, setCode] = useState<string | null>(null);
   /** The passage step runs between the answer and the code; done when sent or skipped. */
   const [passageDone, setPassageDone] = useState(false);
+  /**
+   * Whether the text shown is the signed one (its revision's `approved_sha256`). Joining is offered only then: an
+   * unsigned edit, or an older text after a new revision, is refused. Declining always works.
+   */
+  const [approved, setApproved] = useState<boolean | null>(null);
+  useEffect(() => {
+    let live = true;
+    void researchApproved(booth.deployment, t).then((ok) => {
+      if (live) setApproved(ok);
+    });
+    return () => {
+      live = false;
+    };
+  }, [booth.deployment, t]);
 
   const send = async (join: boolean) => {
     setBusy(join ? "join" : "decline");
     setError(null);
     try {
+      if (join && !(await researchApproved(booth.deployment, t))) throw new Error("research text not signed");
       const body = join
         ? {
             consent: true,
@@ -132,7 +147,7 @@ export default function ResearchScreen({
         <Button variant={even ? "secondary" : "ghost"} size={even ? "booth" : "lg"} loading={busy === "decline"} disabled={busy !== null} onClick={() => void send(false)}>
           {t.research.decline}
         </Button>
-        <Button variant={even ? "secondary" : "primary"} size="booth" loading={busy === "join"} disabled={!agree || busy !== null} onClick={() => void send(true)}>
+        <Button variant={even ? "secondary" : "primary"} size="booth" loading={busy === "join"} disabled={!agree || approved !== true || busy !== null} onClick={() => void send(true)}>
           {t.research.join}
         </Button>
       </div>
