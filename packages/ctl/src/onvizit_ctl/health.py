@@ -31,7 +31,7 @@ from types import ModuleType
 from typing import Any
 from urllib.parse import urlsplit
 
-from onvizit_ctl import config, keys, libc, processes, sntp, verify
+from onvizit_ctl import backups, config, keys, libc, processes, sntp, verify
 from onvizit_ctl.config import Bootstrap, ConfigError, Endpoint
 
 SCHEMA_ID = "onvizit.health/1"
@@ -528,6 +528,36 @@ def check_tls(cfg: Bootstrap) -> Check:
     return _check("tls", "ok", "valid", required=False, days_left=days)
 
 
+def check_backup(cfg: Bootstrap, now: float | None = None) -> Check:
+    """The scheduled database backup (``var/backups/last.json``): a warning when there is none yet, when the
+    last round failed, when the last good one is older than the interval plus two hours, or when its copy
+    off the machine failed; advisory, so an upgrade is never rolled back for it."""
+    if not cfg.backup.enabled:
+        note = "backup.enabled = false: take backups yourself (onvizitctl db backup)"
+        return _check("backup", "warn", "scheduling_off", required=False, note=note)
+    state = backups.read_state(cfg)
+    if state is None:
+        note = "no scheduled backup yet (the first comes within the hour of the start)"
+        return _check("backup", "warn", "none_yet", required=False, note=note)
+    ok_at = backups._epoch(state.get("ok_at"))  # noqa: SLF001 - the module's own time format
+    age_h = round(((now or time.time()) - ok_at) / 3600, 1) if ok_at is not None else None
+    seen = {k: state[k] for k in ("kept", "tables", "bytes") if isinstance(state.get(k), int)}
+    if age_h is not None:
+        seen["age_h"] = age_h
+    if state.get("status") == "failed":
+        note = "the last scheduled backup failed: onvizitctl db backup --scheduled shows why"
+        reason = str(state.get("reason", ""))[:120]
+        return _check("backup", "warn", "failed", required=False, reason=reason, note=note, **seen)
+    if age_h is None or age_h > cfg.backup.interval_hours + 2:
+        note = "no good backup within the interval: is the supervisor (or onvizit-backup.timer) running?"
+        return _check("backup", "warn", "stale", required=False, note=note, **seen)
+    copied = state.get("copied", "off")
+    if isinstance(copied, str) and copied.startswith("failed"):
+        note = "the copy to backup.copy_to failed; the dump on this machine is good"
+        return _check("backup", "warn", "copy_failed", required=False, note=note, **seen)
+    return _check("backup", "ok", "recent", required=False, copied=str(copied), **seen)
+
+
 def check_disk(cfg: Bootstrap) -> Check:
     folder: Path = cfg.objects if cfg.objects.is_dir() else cfg.prefix
     try:
@@ -752,6 +782,7 @@ def collect(cfg: Bootstrap, *, database: bool = True, timeout: float = 3.0) -> d
         checks.append(_timed(probe))
     checks += check_endpoint_certificates(cfg, panel, timeout)
     checks += [_timed(check_libc), _timed(partial(check_tls, cfg)), _timed(partial(check_disk, cfg))]
+    checks.append(_timed(partial(check_backup, cfg)))
     checks.append(_timed(partial(check_clock_offset, cfg, timeout)))
     checks.append(_timed(partial(check_model_client_errors, cfg, timeout)))
     checks.append(_timed(partial(check_host_clock, cfg, endpoints, timeout)))

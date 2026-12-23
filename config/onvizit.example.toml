@@ -106,6 +106,18 @@ totp_clock_offset_s = 0
 # `onvizitctl auth clock-offset --from-ntp`.
 ntp_host = ""
 
+[backup]
+# Scheduled database backups (onvizitctl db backup --scheduled; under `onvizitctl run` the supervisor runs
+# it every hour, under systemd onvizit-backup.timer does). A backup is taken when the last good one is
+# interval_hours old, read back (pg_restore --list) and checksummed; the newest `keep` stay in
+# var/backups. copy_to: an absolute folder on another disk or a mounted share each new dump is copied to
+# (the same number kept there); empty = none. `onvizitctl health` warns when the last one failed or is
+# older than the interval. Restore: onvizitctl stop; onvizitctl db restore FILE --yes.
+enabled = true
+interval_hours = 24
+keep = 7
+copy_to = ""
+
 [network]
 # Endpoint addresses (`*.url` in the admin panel or `onvizitctl settings set`) may name a host when every
 # address it resolves to is loopback or private (10/8, 172.16/12, 192.168/16, fc00::/7); a public answer is

@@ -74,12 +74,56 @@ def _service(
     return "\n".join(lines)
 
 
+BACKUP_SERVICE, BACKUP_TIMER = "onvizit-backup.service", "onvizit-backup.timer"
+
+
+def _backup_units(
+    *, prefix: str, config_path: str, ctl: str, user: str | None, user_units: bool, copy_to: str = ""
+) -> dict[str, str]:
+    """The scheduled database backup: an hourly timer whose service takes one only when it is due
+    (``onvizitctl db backup --scheduled``, :mod:`onvizit_ctl.backups`)."""
+    service = [
+        "[Unit]",
+        "Description=Önvizit scheduled database backup",
+        f"After=network-online.target {unit_name('api')}",
+        "",
+        "[Service]",
+        "Type=oneshot",
+    ]
+    if not user_units:
+        service.append(f"User={user}")
+    service += [
+        f"WorkingDirectory={prefix}",
+        f"ExecStart={ctl} --config {config_path} db backup --scheduled",
+        "UMask=0077",
+        "NoNewPrivileges=true",
+        "LimitCORE=0",
+    ]
+    if not user_units:
+        writable = " ".join(p for p in (f"{prefix}/var", copy_to) if p)  # backup.copy_to: written too
+        service += ["ProtectSystem=strict", "PrivateTmp=true", f"ReadWritePaths={writable}"]
+    timer = [
+        "[Unit]",
+        "Description=Önvizit scheduled database backup (hourly check)",
+        f"PartOf={TARGET}",
+        "",
+        "[Timer]",
+        "OnBootSec=5min",
+        "OnUnitActiveSec=1h",
+        "",
+        "[Install]",
+        f"WantedBy={TARGET}",
+        "",
+    ]
+    return {BACKUP_SERVICE: "\n".join([*service, ""]), BACKUP_TIMER: "\n".join(timer)}
+
+
 def _target(specs: tuple[processes.ProcessSpec, ...], *, user_units: bool) -> str:
     return "\n".join(
         [
             "[Unit]",
             "Description=Önvizit (all processes)",
-            "Wants=" + " ".join(unit_name(s.name) for s in specs),
+            "Wants=" + " ".join([*(unit_name(s.name) for s in specs), BACKUP_TIMER]),
             "After=network-online.target",
             "",
             "[Install]",
@@ -93,6 +137,8 @@ def _units(cfg: Bootstrap, **fields: object) -> dict[str, str]:
     specs = processes.table(cfg)
     user_units = bool(fields["user_units"])
     units = {unit_name(spec.name): _service(spec, **fields) for spec in specs}  # type: ignore[arg-type]
+    copy_to = str(cfg.backup.copy_to) if cfg.backup.copy_to is not None else ""
+    units.update(_backup_units(**fields, copy_to=copy_to))  # type: ignore[arg-type]
     units[TARGET] = _target(specs, user_units=user_units)
     return units
 

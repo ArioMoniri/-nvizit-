@@ -99,6 +99,7 @@ from typing import Any
 from onvizit_ctl import (
     acceptance,
     access,
+    backups,
     chaos,
     config,
     drill,
@@ -236,13 +237,25 @@ def cmd_run(cfg: Bootstrap, _args: argparse.Namespace) -> int:
     ]
     if any(s.stand_in for s in specs):
         _warn("commissioning: stand-in servers are being started; this is not a production start")
-    sup = supervisor.Supervisor(programs, run_dir=cfg.run_dir, log_dir=cfg.log_dir, out=sys.stdout)
+    # The scheduled database backup (backups.scheduled_round takes one only when it is due); the first
+    # look five minutes after the start, so the services are up and an install's own backup is not doubled.
+    jobs = [supervisor.Job("backup", 3600.0, lambda: _scheduled_backup(cfg), first_after_s=300.0)]
+    sup = supervisor.Supervisor(programs, run_dir=cfg.run_dir, log_dir=cfg.log_dir, out=sys.stdout, jobs=jobs)
     sup.install_signals()
     try:
         return sup.run()
     except supervisor.AlreadyRunning as exc:
         _warn(str(exc))
         return 3
+
+
+def _scheduled_backup(cfg: Bootstrap) -> dict[str, Any] | None:
+    """One scheduled round with the bootstrap file as it is now (``[backup]`` may have been edited)."""
+    state = backups.scheduled_round(config.load(cfg.path))
+    if state is not None:
+        detail = state.get("file") if state["status"] == "ok" else state.get("reason")
+        print(f"backup {state['status']} {detail}", file=sys.stdout, flush=True)
+    return state
 
 
 def cmd_boot(cfg: Bootstrap, _args: argparse.Namespace) -> int:
@@ -298,8 +311,23 @@ def cmd_db(cfg: Bootstrap, args: argparse.Namespace) -> int:
         _say("stopped" if localdb.stop(cfg) else "not running")
         return 0
     if action == "backup":
+        if args.scheduled:  # the timer's call: a verified, pruned backup when one is due
+            state = backups.scheduled_round(cfg)
+            if state is None:
+                _say("backup: not due (backup.interval_hours) or scheduling is off (backup.enabled)")
+                return 0
+            _say(f"backup: {state['status']} {state.get('file') or state.get('reason')}")
+            return 0 if state["status"] == "ok" else 1
         dest = args.to or localdb.backup_path(cfg)
         _say(f"backup: {localdb.backup(cfg, dest)}")
+        if args.verify:
+            _say(f"verified: {backups.verify(cfg, dest)} tables with data")
+        return 0
+    if action == "verify":
+        if args.file is None:
+            raise ConfigError("db verify needs the dump file")
+        tables = backups.verify(cfg, args.file)
+        _say(f"verified: {tables} tables with data, sha256 {backups.sha256(args.file)}")
         return 0
     if action == "drill":
         return _restore_drill(cfg, args)
@@ -1327,9 +1355,14 @@ def build_parser() -> argparse.ArgumentParser:
     add("migrate", cmd_migrate, "apply the database migrations")
     p = add("db", cmd_db, "backup and restore; the bundled PostgreSQL")
     p.add_argument(
-        "action", choices=["backup", "restore", "drill", "init-local", "start-local", "stop-local"]
+        "action",
+        choices=["backup", "verify", "restore", "drill", "init-local", "start-local", "stop-local"],
     )
-    p.add_argument("file", nargs="?", type=Path, help="restore: the dump file")
+    p.add_argument("file", nargs="?", type=Path, help="restore, verify: the dump file")
+    p.add_argument(
+        "--scheduled", action="store_true", help="backup: when due, verified, copied and pruned ([backup])"
+    )
+    p.add_argument("--verify", action="store_true", help="backup: read the dump back (pg_restore --list)")
     p.add_argument("--to", type=Path, help="backup, drill: the file to write")
     p.add_argument("--yes", action="store_true", help="restore, drill: confirm that every table is replaced")
     p.add_argument("--force", action="store_true", help="drill: run in the production phase too")
