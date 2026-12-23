@@ -174,6 +174,8 @@ export function TypeTray({
   focusKey,
   sendLabel,
   voiceLabel,
+  autoFocus = true,
+  onFieldTap,
 }: {
   value: string;
   onChange: (v: string) => void;
@@ -188,17 +190,22 @@ export function TypeTray({
   /** The send and microphone keys' names when the field holds what was heard (RB-67). */
   sendLabel?: string;
   voiceLabel?: string;
+  /** #429: false where the field stands under the options: no keyboard comes up until the field is touched. */
+  autoFocus?: boolean;
+  /** The patient touched the field (to type in it). */
+  onFieldTap?: () => void;
 }) {
   const { t } = useI18n();
   const s = t.stage;
   const own = useRef<HTMLInputElement | null>(null);
   useEffect(() => {
     const el = own.current;
-    if (!el) return;
+    if (!el || !autoFocus) return;
     el.focus({ preventScroll: true });
     // Words already in the field (a correction): the caret goes to their end.
     const end = el.value.length;
     el.setSelectionRange(end, end);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- focus on a new key only
   }, [focusKey]);
   return (
     <>
@@ -217,6 +224,7 @@ export function TypeTray({
           placeholder={s.fieldHint}
           autoComplete="off"
           inputMode={osk ? "none" : undefined}
+          onPointerDown={onFieldTap}
           enterKeyHint="send"
           onChange={(e) => onChange(e.target.value)}
           onKeyDown={(e) => {
@@ -249,20 +257,23 @@ export function TypeTray({
 export function Keypad({ onDigit, onErase, onGo, canGo, busy }: { onDigit: (d: string) => void; onErase: () => void; onGo: () => void; canGo: boolean; busy?: boolean }) {
   const { t } = useI18n();
   const o = t.stage.onboarding;
+  // A tap or click never leaves the focus on a key: Enter on a physical keyboard then looks the number up,
+  // rather than pressing the key last tapped (#429, verifier F2). Tab still reaches every key.
+  const keepFocus = (e: React.MouseEvent) => e.preventDefault();
   return (
     <>
       {["1", "2", "3", "4", "5", "6", "7", "8", "9"].map((d, n) => (
-        <button key={d} type="button" className="sg-key" style={i(n)} onClick={() => onDigit(d)}>
+        <button key={d} type="button" onMouseDown={keepFocus} className="sg-key" style={i(n)} onClick={() => onDigit(d)}>
           {d}
         </button>
       ))}
-      <button type="button" className="sg-key sg-key--quiet" style={i(9)} aria-label={o.erase} onClick={onErase}>
+      <button type="button" onMouseDown={keepFocus} className="sg-key sg-key--quiet" style={i(9)} aria-label={o.erase} onClick={onErase}>
         <Ico name="del" />
       </button>
-      <button type="button" className="sg-key" style={i(10)} onClick={() => onDigit("0")}>
+      <button type="button" onMouseDown={keepFocus} className="sg-key" style={i(10)} onClick={() => onDigit("0")}>
         0
       </button>
-      <button type="button" className="sg-key sg-key--pri" style={i(11)} aria-label={o.go} disabled={!canGo || busy} onClick={onGo}>
+      <button type="button" onMouseDown={keepFocus} className="sg-key sg-key--pri" style={i(11)} aria-label={o.go} disabled={!canGo || busy} onClick={onGo}>
         <Ico name="go" />
       </button>
     </>
