@@ -961,10 +961,12 @@ class StaffHandoff(BaseModel):
     """Staff-only (Turkish) handoff: never part of the patient's summary or signed document."""
 
     level: str | None
-    #: Owner decision 145 (the pod): the severity, red or non-red; ``level`` is then null.
-    clinical_severity: Literal["red", "non_red"] | None = None
+    #: Owner decision 145 (the pod): the severity, red or non-red; ``level`` is then null. Left out of the
+    #: cloud's staff-started flow, whose ``level`` says it (the handoff keeps the shape it had there).
+    clinical_severity: Literal["red", "non_red"] | None = Field(default=None, exclude_if=lambda v: v is None)
     #: Sim review r11 C3: no department red flag was asked (an empty or failed intake), for staff review.
-    red_flags_not_asked: bool = False
+    #: Present only when true, as in the summary's ``triage``.
+    red_flags_not_asked: bool = Field(default=False, exclude_if=lambda v: v is False)
     trigger: StaffTrigger | None
     complaint: StaffEntry | None
     medicines: list[StaffEntry]
