@@ -86,6 +86,7 @@ here, when a row names a file that does not match its state, or when a property 
 | `P6` | `packages/protocols/tests/properties/test_p06_red_flag_coverage.py` | enforced | flow 1 |
 | `P6` | `packages/protocols/tests/properties/test_p06_red_flag_keyword_fallback.py` | enforced | flow 1 |
 | `P6` | `packages/protocols/tests/properties/test_p06_red_flag_reply_reading.py` | enforced | flow 1 |
+| `P6` | `packages/protocols/tests/properties/test_p06_red_flag_explicit_yes.py` | enforced | flow 1 |
 | `P6` | `packages/protocols/tests/properties/test_p06_reliever_reply_reading.py` | enforced | flow 1 |
 | `P6` | `packages/protocols/tests/properties/test_p06_v2_red_flag_coverage_after_red.py` | planned | RB-24 |
 | `P7` | `packages/protocols/tests/properties/test_p07_stop_rule_deterministic.py` | enforced | flow 1 and flow 2 |
