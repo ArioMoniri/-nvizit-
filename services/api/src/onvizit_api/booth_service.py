@@ -1043,9 +1043,11 @@ class BoothService:
         elif planned is not None:
             # A background plan for this step: deterministic pick, no model call (P4).
             via, (ranked, run_id, reasoning) = "ranker_plan", planned
+        elif allowed and (left_ms := await self._rank_left_ms(loaded)) == 0:
+            reason = "budget_spent"  # an extraction cut took the request's budget: the rules decide now
         elif allowed:
             specs, context = self.rank_inputs(loaded, eligible, model_ids)
-            res = await self.s.inference.rank(loaded.session_id, eligible, context, specs)
+            res = await self.s.inference.rank(loaded.session_id, eligible, context, specs, left_ms=left_ms)
             candidate = (res.body or {}).get("item_id")
             valid = isinstance(candidate, str) and candidate in model_ids
             await self.medlog_lane(db, loaded, res, valid, candidate if valid else "out_of_set")
@@ -2047,6 +2049,18 @@ class BoothService:
                     parts.append(value)
         return "\n".join(parts)
 
+    async def _rank_left_ms(self, loaded: Loaded) -> int | None:
+        """The pod smoke on kit 3f (ranker on, 20 s model): /answers took 4.2-4.4 s when an extraction cut
+        at the budget (about 3.2 s) was followed by the live ranker's own 800 ms. What the request's
+        interactive budget still leaves for the ranker, less the speech service's margin (None: no budget
+        applies, as in POST /narrative); 0 when under 100 ms are left (the ranker is not called)."""
+        budget_ms = await self._story_budget_ms(loaded)
+        if budget_ms is None:
+            return None
+        spent_ms = (time.monotonic() - loaded.started) * 1000
+        left = int(budget_ms - INTERACTIVE_MARGIN_MS - spent_ms)
+        return left if left >= 100 else 0
+
     def compiled_pack(self, loaded: Loaded) -> Any:
         """The session department's compiled pack, or None (no department, or an engine double)."""
         try:
@@ -2071,8 +2085,9 @@ class BoothService:
         and scores an item of the frontier slice; else None (the live ranker decides).
 
         Issue #424: a block's order comes from one plan. The first plan used in a block is pinned to it;
-        inside the block only the pinned plan is used after that (a newer plan never re-plans mid-block,
-        and a plan that missed a step never swaps the order back and forth)."""
+        inside the block the pinned plan is used while it scores what is left (a newer plan never
+        re-plans the block mid-way, and a plan that missed a step never swaps the order back and forth);
+        only when it scores nothing left does a newer plan take the rest of the block."""
         if not self.s.settings.rank_planner:
             return None
         planner = self.s.rank_plans
@@ -2081,11 +2096,12 @@ class BoothService:
         pinned = planner.pinned(loaded.session_id, block) if block is not None else None
         if pinned is not None and flow_order.block_run(pack, loaded.state):
             pick = plan_pick(pinned.scores, slice_ids)
-            if pick is None:
-                RANK_PLAN.labels(outcome="mid_block").inc()
-                return None  # the block's plan has no more to say: the live ranker, then the rules
-            RANK_PLAN.labels(outcome="pinned").inc()
-            return pick, pinned.run_id, bounded_reasoning(pinned.reasoning())
+            if pick is not None:
+                RANK_PLAN.labels(outcome="pinned").inc()
+                return pick, pinned.run_id, bounded_reasoning(pinned.reasoning())
+            # The block's plan scores none of what is left (an answer opened new items): a newer plan
+            # that applies orders the rest of the block, still inside it.
+            RANK_PLAN.labels(outcome="mid_block").inc()
         plan = planner.get(loaded.session_id)
         if plan is None:
             RANK_PLAN.labels(outcome="missing").inc()
