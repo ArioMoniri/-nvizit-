@@ -680,8 +680,6 @@ async def test_no_yellow_or_green_in_any_on_prem_output(pod_factory, staff_heade
         ("gogus_hastaliklari", "Bir haftadır öksürüyorum, öksürürken kan geliyor.", "coughing_blood"),
         # s7 of the site sim: the decision-148 case at its most dangerous.
         ("kardiyoloji", "Göğsümde baskı var, sol koluma yayılıyor, terliyorum.", "cp_cold_sweat"),
-        # Site round 5: the chest pain told in the past ("şimdi yok, dün akşam oldu"), a red-flag gate.
-        ("kardiyoloji", "Göğsümde sıkışma oluyor ama şimdi yok, dün akşam oldu.", "chest_pain_present"),
     ],
 )
 async def test_a_told_red_flag_then_denied_is_non_red_with_both_sides_for_staff(
@@ -691,7 +689,7 @@ async def test_a_told_red_flag_then_denied_is_non_red_with_both_sides_for_staff(
     "Hayır". The visit is non-red (``triage.told_then_denied`` defaults to ``non_red``), and the staff
     line "Şikâyette anlatıldı: {bulgu}. Soruya yanıtı: hayır." is in the row's ``staff_lines`` (its own id),
     the doctor's note and the staff view, with an audit entry (``told_denied``)."""
-    seed = {"dahiliye": 14701, "gogus_hastaliklari": 14702, "kardiyoloji": 14703}[dept] + len(item_id)
+    seed = {"dahiliye": 14701, "gogus_hastaliklari": 14702, "kardiyoloji": 14703}[dept]
     one = case(IdentityGenerator(seed=seed), dept, age=52, sex="M")
     pod = pod_factory(one, inference=PodInference(rank_status=503, rank_plan_status=503))
     seen: list[str] = []
@@ -704,22 +702,22 @@ async def test_a_told_red_flag_then_denied_is_non_red_with_both_sides_for_staff(
     assert row["red"] is False and found["red"] == {"value": False, "at": None, "sources": []}
     label = REGISTRY.pack(dept).items[item_id].label_tr
     line = f"Şikâyette anlatıldı: {label}. Soruya yanıtı: hayır."
-    # One entry per told flag the patient denied (a told chest pain may come with a told pain too).
-    (entry,) = [e for e in found["told_denied"] if e["item_id"] == item_id]
+    (entry,) = found["told_denied"]
     assert (entry["kind"], entry["item_id"], entry["label"], entry["answer"]) == (
         "told_denied",
         item_id,
         label,
         "Hayır",
     )
-    told = len(found["told_denied"])
     # Prominent everywhere (owner decision 148, the site sim's s7): first of the row's staff lines, first
     # in the doctor's note, at the top of the doctor's card next to the severity, first of the staff view.
-    first = found["staff_lines"][:told]
-    assert all(x["rule_id"].startswith("told_denied_") for x in first), found["staff_lines"]
-    assert {"rule_id": f"told_denied_{item_id}", "item_ids": [item_id], "text_tr": line} in first, first
+    assert found["staff_lines"][0] == {
+        "rule_id": f"told_denied_{item_id}",
+        "item_ids": [item_id],
+        "text_tr": line,
+    }, found["staff_lines"]
     note = json.loads(row["content_json"])["frmnewcomplaint"]["9900_TC"]
-    assert note.startswith("Şikâyet ve seyir: Şikâyette anlatıldı: ") and line in note.splitlines()[0], note
+    assert note.startswith(f"Şikâyet ve seyir: {line}"), note
     html = row["html"]
     band = html.index('data-block="told_denied"')
     assert line in html[band:] and band < html.index("<main>") and "\\26A0" in html, html[:200]
@@ -727,9 +725,57 @@ async def test_a_told_red_flag_then_denied_is_non_red_with_both_sides_for_staff(
     r = await pod.client.get(f"/api/v1/sessions/{sid}/staff-summary", headers=staff_headers)
     assert r.status_code == 200, r.text
     prompts = r.json()["handoff"].get("prompts") or []
-    assert all(p["code"] == "told_denied" for p in prompts[:told]), prompts
-    assert {"code": "told_denied", "text_tr": line} in prompts[:told], prompts
+    assert prompts and prompts[0] == {"code": "told_denied", "text_tr": line}, prompts
     assert not LEVEL_WORDS.search(r.text), LEVEL_WORDS.search(r.text)
+
+
+# Site round 5 (2026-12-23): the chest pain told in the past, then "Hayır" to the chest-pain question.
+ROUND5 = "Göğsümde sıkışma oluyor ama şimdi yok, dün akşam oldu."
+
+
+@pytest.mark.parametrize("switched", [False, True])
+async def test_a_told_gate_then_denied_is_an_oyku_note_not_a_staff_line(
+    pod_factory, staff_headers, switched: bool
+) -> None:
+    """Owner decision 161: the round-5 persona at the booth. The chest pain is a red-flag gate, not a red
+    flag: no staff line, no told_denied entry, no change to severity (even with ``triage.told_then_denied =
+    red``); the doctor's record has the note in its öykü (the story field of the form map), in decision 148's
+    words, and the audit has a ``told_denied_gate`` entry with the item id only."""
+    one = case(IdentityGenerator(seed=14761 + switched), "kardiyoloji", age=52, sex="M")
+    pod = pod_factory(one, inference=PodInference(rank_status=503, rank_plan_status=503))
+    if switched:
+        await pod.execute(
+            "INSERT INTO runtime_settings (key, value, version, updated_at, updated_by)"
+            " VALUES ('triage.told_then_denied', '\"red\"'::jsonb, 1, now(), 'test')"
+        )
+    seen: list[str] = []
+    sid, code = await visit(pod, one.person.tc, policy(seen=seen), complaint=ROUND5)
+    assert code == "done" and sid is not None, code
+    assert "chest_pain_present" in seen[:3], seen  # the told chest pain was asked at once
+    assert await projection(pod, sid) == NON_RED
+    row = await pod.row(one.person.tc)
+    found = extras(row)
+    assert row["red"] is False and found["red"] == {"value": False, "at": None, "sources": []}
+    assert found["clinicalSeverity"] == "non_red"
+    assert "told_denied" not in found, found.get("told_denied")
+    lines = found.get("staff_lines", [])
+    assert not any(str(x.get("rule_id") or "").startswith("told_denied") for x in lines), lines
+    (entry,) = found["told_denied_gate"]
+    assert set(entry) == {"kind", "item_id", "at"}, entry
+    assert (entry["kind"], entry["item_id"]) == ("told_denied_gate", "chest_pain_present")
+    label = REGISTRY.pack("kardiyoloji").items["chest_pain_present"].label_tr
+    line = f"Şikâyette anlatıldı: {label}. Soruya yanıtı: hayır."
+    note = json.loads(row["content_json"])["frmnewcomplaint"]["9900_TC"]
+    (complaint,) = [x for x in note.splitlines() if x.startswith("Şikâyet ve seyir: ")]
+    assert complaint.endswith(line) and note.count(line) == 1, note
+    html = row["html"]
+    assert 'data-block="told_denied"' not in html and line not in html, html[:400]
+    r = await pod.client.get(f"/api/v1/sessions/{sid}/staff-summary", headers=staff_headers)
+    assert r.status_code == 200, r.text
+    handoff = r.json()["handoff"]
+    assert handoff["clinical_severity"] == "non_red", handoff
+    assert not any(p["code"] == "told_denied" for p in handoff.get("prompts") or []), handoff
+    assert line not in r.text and "sıkışma" not in json.dumps(found["told_denied_gate"])
 
 
 def test_the_panel_text_has_no_yellow_or_green_level() -> None:

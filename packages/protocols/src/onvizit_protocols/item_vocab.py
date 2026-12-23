@@ -138,7 +138,9 @@ ITEM_SYNONYMS: dict[str, tuple[tuple[str, ...], ...]] = {
     "trauma_history": (("dus",), ("darbe",), ("carp",), ("burk",), ("ters",), ("kaza",), ("incin",)),
     "movement_limitation": (("kaldir",), ("hareket",), ("oynat",), ("bukem",), ("donemiy",), ("acam",)),
     "chest_pain_present": (("gogs",), ("gogus",), ("bagr",), ("bogr",), ("sikis",), *_HEART_CHEST),
-    "chest_pain": (("gogs",), ("bagr",), ("bogr",), ("sikis",)),
+    # The evaluation catalogues' chest-pain item, the same words as ``chest_pain_present`` (its cue stems
+    # below are a subset of these).
+    "chest_pain": (("gogs",), ("gogus",), ("bagr",), ("bogr",), ("sikis",), *_HEART_CHEST),
     # Pack revision 11 ("follow the complaint"): abdominal pain told in any department; a fever told
     # with a headache ("başım çatlıyor, ateşim de var") is the headache set's own fever question.
     "ha_fever": (("ates",),),
