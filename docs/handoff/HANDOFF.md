@@ -3,6 +3,8 @@
 Written 2026-12-20 (status board updated 2026-12-22) so a new session can pick up where this one stopped. Read this file, then
 `owner-decisions.md` (the owner's word; it overrides everything else), then the roadmap issue #265 and the open PRs.
 
+> **Coordination board (owner, 22 Dec):** the build session and the on-site session always work in parallel. The build session keeps one board comment on PR #271 current (what it's doing, the roadmap, what it wants from the on-site session) and posts a short note after each change. See #271 comment 7965307617.
+
 ## Status board (updated 2026-12-22; keep this current)
 
 The live list of what is left is the roadmap issue **#265**; each open item there has its own issue

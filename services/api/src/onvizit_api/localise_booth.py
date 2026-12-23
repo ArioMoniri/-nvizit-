@@ -267,7 +267,8 @@ async def view(svc: BoothService, db: AsyncSession, loaded: Loaded) -> dict[str,
             "side": None,
             "multiple": True,
             "map": True,
-            "ui": {k: v[lang] for k, v in doc.ui.items()},
+            "ui": {**{k: v[lang] for k, v in doc.ui.items()}, **loc.body_map_ui(doc, lang)},
+            "fine": loc.body_map_fine(doc, ask.regions, lang),
             "speaker": "vela",
         }
     if found is not None:
@@ -300,7 +301,9 @@ async def view(svc: BoothService, db: AsyncSession, loaded: Loaded) -> dict[str,
             "side": ask.side,
             "multiple": True,
             "map": body_map,
-            "ui": ui,
+            # owner decision 135: the body map's finer hand names and its own words, once signed on their own
+            "ui": {**ui, **loc.body_map_ui(doc, lang)} if body_map else ui,
+            "fine": loc.body_map_fine(doc, ask.regions, lang) if body_map else [],
             # The told-place check carries the place itself: never a clip, always live (decision 103).
             **_voiced(svc, loaded, text, help_text, lang, help_live=ask.kind == "check"),
         }

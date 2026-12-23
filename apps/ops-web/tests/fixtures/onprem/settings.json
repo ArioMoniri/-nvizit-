@@ -1350,6 +1350,39 @@
       "type": "enum"
     },
     {
+      "applied_by": "booth",
+      "bounds": "true or false",
+      "default": false,
+      "editable": true,
+      "key": "stage.icon_animations",
+      "last_probe": null,
+      "page": "Settings › Mascot and sound",
+      "takes_effect": "live",
+      "type": "boolean"
+    },
+    {
+      "applied_by": "booth",
+      "bounds": "one of `normal`, `large`, `larger`",
+      "default": "normal",
+      "editable": true,
+      "key": "stage.text_size_default",
+      "last_probe": null,
+      "page": "Settings › Mascot and sound",
+      "takes_effect": "live",
+      "type": "enum"
+    },
+    {
+      "applied_by": "booth",
+      "bounds": "one of `normal`, `large`, `larger`",
+      "default": "normal",
+      "editable": true,
+      "key": "stage.icon_size_default",
+      "last_probe": null,
+      "page": "Settings › Mascot and sound",
+      "takes_effect": "live",
+      "type": "enum"
+    },
+    {
       "applied_by": "inference",
       "bounds": "≤ 128 chars, no spaces; sent as `model`; empty = not sent",
       "default": "",
@@ -1954,6 +1987,23 @@
         "null"
       ]
     },
+    "stage.icon_animations": {
+      "type": "boolean"
+    },
+    "stage.icon_size_default": {
+      "enum": [
+        "normal",
+        "large",
+        "larger"
+      ]
+    },
+    "stage.text_size_default": {
+      "enum": [
+        "normal",
+        "large",
+        "larger"
+      ]
+    },
     "stt.adapter": {
       "enum": [
         "fake",
@@ -2305,6 +2355,9 @@
     "research.deid_url": "",
     "research.enabled": false,
     "research.retention_days": 3650,
+    "stage.icon_animations": false,
+    "stage.icon_size_default": "normal",
+    "stage.text_size_default": "normal",
     "stt.adapter": "fake",
     "stt.audio_format": "wav16k",
     "stt.auth_header": "Authorization",

@@ -1568,3 +1568,24 @@ regions:
       pain_sites: [tum_vucut]
     skin:
       skin_sites: [tum_vucut]
+# RB-59, owner decision 135: the body map's finer hand names and its words around them, Turkish and Arabic, word for
+# word as in docs/review/signoff-r33-bodymap.md. DRAFT: the code shows them only once this block is signed on its
+# own (`approved: true`, a `signoff` by role and `approved_sha256` = onvizit_protocols.localisation.body_map_words_sha256;
+# never on someone's behalf); it is not part of the file's hash above. Until then the map shows the signed broader
+# names ("Sağ elin parmakları"). The finer parts record as the booth's regions (`parent`).
+body_map_words:
+  approved: false
+  fine:
+    el_parmak2: {parent: parmaklar, label: {tr: İşaret parmağı, ar: السبابة}}
+    el_parmak3: {parent: parmaklar, label: {tr: Orta parmak, ar: الإصبع الوسطى}}
+    el_parmak4: {parent: parmaklar, label: {tr: Yüzük parmağı, ar: البنصر}}
+    el_parmak5: {parent: parmaklar, label: {tr: Serçe parmak, ar: الخنصر}}
+    el_tenar: {parent: basparmak, label: {tr: Başparmak kökü, ar: قاعدة الإبهام}}
+    el_hipotenar: {parent: el_avuc, label: {tr: Avucun serçe parmak tarafı, ar: جانب الكف من جهة الخنصر}}
+  ui:
+    bm_thumb_side: {tr: Başparmak tarafı, ar: جهة الإبهام}
+    bm_little_side: {tr: Serçe parmak tarafı, ar: جهة الخنصر}
+    bm_your_right_hand: {tr: Sağ eliniz, ar: يدكم اليمنى}
+    bm_your_left_hand: {tr: Sol eliniz, ar: يدكم اليسرى}
+    bm_child_right_hand: {tr: Çocuğunuzun sağ eli, ar: يد طفلكم اليمنى}
+    bm_child_left_hand: {tr: Çocuğunuzun sol eli, ar: يد طفلكم اليسرى}
