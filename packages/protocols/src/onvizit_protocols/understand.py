@@ -5380,7 +5380,7 @@ def understand(
     got = _foreign_presence(item, text, _foreign_negation(item, text, got, lexicon), answered, lexicon)
     got = _asked_back_no(item, text, _past_yes_not_now(item, text, _told_with_var(item, text, got)))
     got = _no_but_item(item, text, got)
-    if item.red_rule and not item.red_flag and item.kind == "yes_no":
+    if item.red_rule and item.kind == "yes_no":
         # Kit 3e: a "no" to a RED rule's input is never confident: the patient confirms it.
         found = tuple(replace(u, confidence="needs_check") if u.value == "no" else u for u in got.candidates)
         got = replace(got, candidates=found)
