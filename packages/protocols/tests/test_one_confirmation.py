@@ -148,6 +148,8 @@ def test_no_red_flag_and_no_triage_input_is_ever_restated() -> None:
         ("pain_present", "no", {"abdominal_pain": "yes"}, None),
         ("pain_present", "yes", {"pain_sites": ["none"]}, None),
         ("pain_sites", ["bel"], {"pain_location": "knee"}, None),
+        ("pain_sites", ["sag_diz"], {"pain_location": "knee"}, None),  # the told side is not confirmed
+        ("pain_location", "knee", {"pain_sites": ["sag_diz"]}, "pain_sites"),
         ("pain_sites", ["bas"], {"headache_present": "unknown"}, None),
         ("cp_character", ["pressure"], {"chest_pain_present": "yes"}, None),
     ],

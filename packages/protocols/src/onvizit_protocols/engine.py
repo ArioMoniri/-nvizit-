@@ -2645,6 +2645,8 @@ ANSWER_CHECK = "answer_check"
 _PATIENT_SOURCES = frozenset({"answer", "narrative", "narrative_edit", "edit"})
 #: Owner decision 203: the pain-site codes a yes to a pain gate states ("Başınız ağrıyor mu?" → "Baş").
 _GATE_SITES = {"headache_present": "bas", "chest_pain_present": "gogus", "abdominal_pain": "karin"}
+#: Owner decision 203: the orthopaedic ``pain_location`` codes that name one pain site with no side.
+_LOCATION_SITE = {"back": "bel", "neck": "boyun"}
 
 
 def _same_value(a: Any, b: Any) -> bool:
@@ -2661,8 +2663,12 @@ def restated_by(item_id: str, value: Any, stated: Mapping[str, Any]) -> str | No
     confirmed pain sites name, and "a pain now" after a yes to a pain gate or a real pain site."""
     if item_id == "pain_sites" and isinstance(value, list) and value:
         named = {site for gate, site in _GATE_SITES.items() if stated.get(gate) == "yes"}
-        location = stated.get("pain_location")
-        if all(s in named or same_site(location, [s]) for s in value):
+        # The orthopaedic "where" names a site with no side only ("Bel", "Boyun"): a told "Sağ diz" after
+        # "Diz" carries a side the patient has not confirmed, so it stays on the end-check card.
+        unsided = _LOCATION_SITE.get(str(stated.get("pain_location")))
+        if unsided is not None:
+            named.add(unsided)
+        if all(s in named for s in value):
             return next(
                 (g for g, site in _GATE_SITES.items() if site in value and stated.get(g) == "yes"),
                 "pain_location",
