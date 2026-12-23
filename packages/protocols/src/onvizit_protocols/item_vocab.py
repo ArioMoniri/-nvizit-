@@ -111,6 +111,11 @@ _LEG_SWELLING: tuple[tuple[str, ...], ...] = (
     ("ayakkabi", "sigam"),
 )
 
+#: Site round 5 (2026-12-23): chest pain said of the heart ("kalbimin üstünde sıkışma oluyor", "kalp ağrısı"):
+#: the heart with a pressing, aching, burning or heavy word (folded word starts, one clause).
+_HEART_CHEST: tuple[tuple[str, ...], ...] = tuple(
+    (heart, word) for heart in ("kalb", "kalp") for word in ("sikis", "agri", "bask", "yan", "agirl")
+)
 #: Site test 2026-12-22, finding 3: coughing blood in the patient's words (folded word starts, one clause).
 _COUGHING_BLOOD: tuple[tuple[str, ...], ...] = (("kan", "balgam"), ("kan", "tukur"), ("oksur", "kan"))
 
@@ -132,7 +137,7 @@ ITEM_SYNONYMS: dict[str, tuple[tuple[str, ...], ...]] = {
     "coughing_blood": _COUGHING_BLOOD,
     "trauma_history": (("dus",), ("darbe",), ("carp",), ("burk",), ("ters",), ("kaza",), ("incin",)),
     "movement_limitation": (("kaldir",), ("hareket",), ("oynat",), ("bukem",), ("donemiy",), ("acam",)),
-    "chest_pain_present": (("gogs",), ("gogus",), ("bagr",), ("bogr",), ("sikis",)),
+    "chest_pain_present": (("gogs",), ("gogus",), ("bagr",), ("bogr",), ("sikis",), *_HEART_CHEST),
     "chest_pain": (("gogs",), ("bagr",), ("bogr",), ("sikis",)),
     # Pack revision 11 ("follow the complaint"): abdominal pain told in any department; a fever told
     # with a headache ("başım çatlıyor, ateşim de var") is the headache set's own fever question.
@@ -278,7 +283,9 @@ CUE_STEMS: dict[str, tuple[tuple[str, ...], ...]] = {
     # Pack revision 12 (sim review r11b M6): the dermatology itch item ("kaşıntı var", "kaşınıyor";
     # "geceleri kaşınıyor" is the night itch). Only dermatoloji has the item.
     "skin_itch": (("kasin",),),
-    "chest_pain_present": (("gogs",), ("gogus",), ("bagr",), ("bogr",)),
+    "chest_pain_present": (("gogs",), ("gogus",), ("bagr",), ("bogr",), *_HEART_CHEST),
+    # The evaluation catalogues' chest-pain item (evals/datasets/catalogues.yaml), read the same way.
+    "chest_pain": (("gogs",), ("gogus",), ("bagr",), ("bogr",), *_HEART_CHEST),
     "smoking": (("sigara",),),
     "leg_weakness": tuple((limb, "gucsuz") for limb in ("bacak", "bacag", "ayak", "ayag")),
     "leg_numbness": tuple((limb, "uyus") for limb in ("bacak", "bacag", "ayak", "ayag")),
