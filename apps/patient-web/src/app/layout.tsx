@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { headers } from "next/headers";
 import type { ReactNode } from "react";
+import { FAVICON_DATA_URL } from "./favicon";
 import { BOOT_CSS } from "@/booth/Boot";
 import "@onvizit/ui/tokens.css";
 import "./booth.css";
@@ -35,6 +36,7 @@ export const metadata: Metadata = {
   // The orb alone (owner decision 156): a simplified still orb at favicon sizes.
   icons: {
     icon: [
+      { url: FAVICON_DATA_URL, type: "image/svg+xml" },
       { url: "/favicon.svg", type: "image/svg+xml" },
       { url: "/favicon.ico", sizes: "16x16 32x32 48x48" },
     ],

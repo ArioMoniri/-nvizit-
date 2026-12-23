@@ -826,7 +826,9 @@ class Decision(Strict):
 
 
 class ConfirmationsBody(Strict):
-    decisions: list[Decision] = Field(min_length=1, max_length=100)
+    # #446: an empty list is the booth's "nothing to decide" (a story that told nothing to check reaches
+    # the end check with no pending facts); it ends the check, never a 422.
+    decisions: list[Decision] = Field(max_length=100)
 
 
 class AnswerBody(Strict):

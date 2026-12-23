@@ -642,6 +642,32 @@ textarea,
   border-radius: var(--r-card);
   background: var(--c-surface);
 }
+/* #447: the banner's retry is a real booth button: 56 px tall (the booth's 48 px minimum, decision 190
+   is the admin's 44), the pill on the banner's own surface, its icon and label centred. */
+.pw-toast .ov-inline-error {
+  padding: var(--s-3) var(--s-3) var(--s-3) var(--s-5);
+  border-radius: var(--r-card);
+  gap: var(--s-4);
+}
+.pw-toast .ov-btn {
+  min-height: 56px;
+  padding: 0 var(--s-6);
+  font-size: 18px;
+  line-height: 1;
+  background: var(--c-surface);
+  color: var(--c-text);
+  border: 1px solid var(--c-hairline-strong);
+  border-radius: var(--r-pill);
+  white-space: nowrap;
+}
+.pw-toast .ov-btn svg {
+  flex: none;
+  display: block;
+}
+/* The presence prompt (and any booth dialog): answers at the booth's size. */
+.pw-dialog .pw-actions .ov-btn {
+  min-height: 64px;
+}
 
 @media (prefers-reduced-motion: reduce) {
   .pw-screen {
@@ -1885,4 +1911,7 @@ textarea,
   margin: 0;
   font: 500 16px/1.4 var(--font-sans);
   color: var(--c-text-2);
+}
+.pw-toast .ov-inline-error__title {
+  font-size: 20px;
 }

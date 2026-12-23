@@ -788,3 +788,98 @@
 .sg-proxy {
   font-weight: 600;
 }
+
+/* ───────────── #440: the summary is the whole page ───────────── */
+/* Behind the grown page: the stage's own page colour, so neither her enlarged clip nor its edge (the
+   video's outline, its matte) is seen at the margins. It fades with the page, never a snap. */
+.sg-note-scrim {
+  background: var(--page, #f5f4f2);
+  opacity: 0;
+  transition: opacity 420ms ease;
+}
+.stg[data-pad-full] .sg-note-scrim {
+  opacity: 1;
+}
+/* Grown: plain paper over the backdrop (no longer multiplied into her clip), her notes at reading size,
+   even margins (no fingers to keep clear of). */
+.sg-note[data-full] {
+  mix-blend-mode: normal;
+  background: #fffdf9;
+  border-radius: 28px;
+  box-shadow:
+    0 0 0 1px rgba(29, 29, 31, 0.06),
+    0 18px 48px rgba(29, 29, 31, 0.12);
+}
+.sg-note[data-full]::after {
+  display: none;
+}
+.sg-note[data-full] .sg-note__page {
+  top: clamp(16px, 3.2cqi, 44px);
+  bottom: clamp(12px, 2.4cqi, 32px);
+  left: clamp(18px, 4.2cqi, 64px);
+  right: clamp(18px, 4.2cqi, 64px);
+  font-size: clamp(18px, 2.7cqi, 30px);
+}
+/* The close button: outside the page, so it is seen in every state from the first frame (the page itself
+   is invisible until the writing comes). The page's own button gives way to it. */
+.sg-note .sg-x {
+  visibility: hidden;
+}
+.sg-note-x {
+  position: absolute;
+  z-index: 9;
+  top: max(40px, env(safe-area-inset-top));
+  inset-inline-end: max(40px, env(safe-area-inset-right));
+  width: 64px;
+  height: 64px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #fff;
+  color: var(--ink, #1d1d1f);
+  box-shadow:
+    0 0 0 1px rgba(29, 29, 31, 0.1),
+    0 8px 24px rgba(29, 29, 31, 0.16);
+}
+.sg-note-x svg {
+  width: 28px;
+  height: 28px;
+}
+@media (max-width: 599px) {
+  .sg-note-x {
+    width: 56px;
+    height: 56px;
+    top: max(16px, env(safe-area-inset-top));
+    inset-inline-end: 16px;
+  }
+}
+
+/* #442/#440: the question page's tools, in their own sheet (from the round slot beside the journey). */
+.sg-tools-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 12px;
+  font-size: 19px;
+}
+.sg-tools-sheet .sg-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.sg-tools-sheet .sg-live {
+  font-weight: 600;
+}
+.sg-tools-sheet .sg-key {
+  min-height: 56px;
+}
+.sg-tools-sheet .sg-key--sq {
+  width: 56px;
+  height: 56px;
+}
+/* The notepad's page is never held by another .sg-note rule (the release train's stage.css has a short
+   note of that name with a max width and a top margin). */
+.sg-note-dlg > .sg-note {
+  max-width: none;
+  margin: 0;
+}

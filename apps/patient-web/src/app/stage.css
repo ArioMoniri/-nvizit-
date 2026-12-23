@@ -104,7 +104,9 @@ html:has(.stg) {
 .stg :where(p, h1, h2, h3, ol, ul) {
   margin: 0;
 }
-.stg :where(button) {
+/* #447: the stage's own buttons only: a design-system button (.ov-btn: the banner's retry, a dialog's
+   answers) keeps its shape, background and padding. */
+.stg :where(button:not(.ov-btn)) {
   font: inherit;
   color: inherit;
   letter-spacing: inherit;
@@ -1019,6 +1021,20 @@ html:has(.stg) {
   }
   .stg:is([data-stage="call"], [data-stage="hv"]) .sg-top:has(.sg-hist ~ .sg-hist ~ .sg-hist ~ .sg-hist) {
     --bar-max: calc(100vw - 2rem - var(--logo-w, 4.2rem) - 15rem);
+  }
+  .stg:is([data-stage="call"], [data-stage="hv"]) .sg-top > .sg-bar .sg-in {
+    max-width: var(--bar-max);
+  }
+}
+
+/* #440/#442: on a phone the capsule left no room for the round controls (they sat off the screen): the
+   same cap as above, without the logo (a phone hides it), so the tools and the report control stay in reach. */
+@media (max-width: 699px) {
+  .stg:is([data-stage="call"], [data-stage="hv"]) .sg-top {
+    --bar-max: calc(100vw - 1.5rem - 3.75rem);
+  }
+  .stg:is([data-stage="call"], [data-stage="hv"]) .sg-top:has(.sg-hist ~ .sg-hist) {
+    --bar-max: calc(100vw - 1.5rem - 7.5rem);
   }
   .stg:is([data-stage="call"], [data-stage="hv"]) .sg-top > .sg-bar .sg-in {
     max-width: var(--bar-max);
