@@ -34,8 +34,9 @@
     onvizitctl verify [--json]           the knowledge directory against its index
     onvizitctl media import FILE|-       voice clips and line videos from a media pack (hash-checked;
                                          the same pack again changes nothing); media status: what is used
-    onvizitctl media apply-delta FILE|-  new clips added to the pack in use (onvizit-media-delta-*.tar;
-                                         hash-checked, all or nothing, the same delta again changes nothing)
+    onvizitctl media apply-delta FILE|-  new clips, or mouth envelopes, added to the pack in use
+                                         (onvizit-media-delta-*.tar; hash-checked, all or nothing, the same
+                                         delta again changes nothing)
     onvizitctl selfcheck [--json]        configuration, keys, knowledge and health in one go
     onvizitctl acceptance [--identities F] the go-live check: health, both panels, a scripted interview per
                                          department through the booth, the written rows; a pass/fail table
@@ -462,13 +463,16 @@ def cmd_media(cfg: Bootstrap, args: argparse.Namespace) -> int:
     if args.action == "apply-delta":
         try:
             with handle:
-                changed, now, added = media.apply_delta(cfg, handle)
+                applied = media.apply_delta(cfg, handle)
         except (OSError, media.MediaError) as exc:
             _warn(f"media apply-delta refused: {exc}")
             return 1
-        state = f"{added} clips added" if changed else "unchanged (already applied)"
+        now = applied.media
+        parts = [f"{applied.clips} clips added"] if applied.clips else []
+        parts += [f"{applied.mouths} mouth envelopes added"] if applied.mouths else []
+        state = ", ".join(parts) if applied.changed else "unchanged (already applied)"
         _say(f"media: {state}; now {now.clip_manifest_sha256[:12]} ({now.clips} clips, {now.videos} videos)")
-        if changed:
+        if applied.changed:
             _say("media: restart to use it: onvizitctl restart")
         return 0
     try:
