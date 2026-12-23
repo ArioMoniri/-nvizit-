@@ -17,6 +17,7 @@ most once per :data:`LIST_TTL_S`; nothing here is patient data.
 from __future__ import annotations
 
 import time
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
@@ -40,6 +41,10 @@ class Choice:
 class VidaVoice:
     #: ``voices.vida.on_prem_voice`` (``ONVIZIT_TTS_VOICE_VIDA`` until the panel sets it).
     configured: str = ""
+    #: The sex of the on-prem voices the voice catalogue knows (owner decision 164: ``voice_catalogue.json``
+    #: and ``voices.on_prem_sexes``); a voice it names as female is never Vida's, one it names as male is a
+    #: candidate where the speech service lists none.
+    sexes: Callable[[], Mapping[str, str]] = field(default=lambda: {}, repr=False)
     _listed: list[tuple[str, str | None]] | None = field(default=None, repr=False)
     _at: float = field(default=-1e18, repr=False)
 
@@ -60,11 +65,15 @@ class VidaVoice:
 
     async def choose(self, adapter: Any) -> Choice:
         listed = await self.listed(adapter)
-        sexes = dict(listed)
-        male = next((name for name, sex in listed if sex == "male"), None)
+        known = dict(self.sexes())
+        sexes = {name: sex or known.get(name) for name, sex in listed}
+        male = next((name for name, sex in sexes.items() if sex == "male"), None)
+        if male is None and not listed:
+            male = next((name for name, sex in sorted(known.items()) if sex == "male"), None)
         mine = self.configured
-        # The set voice, unless the service lists voices and it is not among them, or lists it as female.
-        if mine and (not listed or (mine in sexes and sexes[mine] != "female")):
+        # The set voice, unless the service lists voices and it is not among them, or it is a female voice.
+        female = (sexes.get(mine) if listed else known.get(mine)) == "female"
+        if mine and not female and (not listed or mine in sexes):
             return Choice(mine, "set", male if male != mine else None)
         if male is not None:
             return Choice(male, "default")

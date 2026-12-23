@@ -22,8 +22,9 @@ the MP3 playback copy the booth plays (the entry's own object_key and audio_sha2
 rendered before masters existed. ``--upgrade`` re-renders the clips whose master is below ``--quality``
 (same text, same voice): both copies are replaced together. ``speaker``/``provider`` are the clip's
 provenance (owner decision 103, ``onvizit_protocols.voices``): every text this build renders is a line of
-the host, so its clips are Viva's (``viva``) in her cloud voice (``cloud``); Vela's phrases
-(``dialogue.VELA_PHRASES``) are left out. ``settings_sha`` is the voice
+the host, so its clips are Viva's (``viva``) in her cloud voice (``cloud``), which must be a female voice
+(owner decision 164, ``voices.choose_voice``: a voice the catalogue knows to be male is refused before
+anything is sent); Vela's phrases (``dialogue.VELA_PHRASES``) are left out. ``settings_sha`` is the voice
 fingerprint (voice, model, output format, seed and the pinned ``voice_settings``, see ``Voice.fingerprint``):
 an entry with another fingerprint is stale and is re-rendered, so changed voice settings never reuse old
 audio. The key stays sha256(normalised text) (P11).
@@ -46,7 +47,7 @@ from typing import Any
 
 import httpx
 import yaml
-from onvizit_protocols import PackRegistry
+from onvizit_protocols import PackRegistry, voices
 from onvizit_protocols.dialogue import VELA_PHRASES
 from onvizit_protocols.overlay_texts import signed_overlay_texts
 from onvizit_protocols.phrases import load_phrases, phrases_dir_for
@@ -356,8 +357,14 @@ async def run(
     to_playback: quality.ToPlayback = quality.ffmpeg_playback,
 ) -> int:
     spoken = spoken or resolve_spoken()
-    store = store or make_store(settings)
     voice = Voice.from_settings(settings)
+    try:
+        # Owner decision 164: every clip this build renders is Viva's, so its voice is a female one.
+        voices.choose_voice("viva", "cloud", voice.voice_id)
+    except voices.VoiceSexError as exc:
+        print(f"refused: {exc}", file=sys.stderr)
+        return 2
+    store = store or make_store(settings)
     texts: dict[TextKey, list[str]] = dict(collect_texts(args.packs, [UI_PHRASES, *args.phrases]))
     languages = [c.strip() for c in getattr(args, "languages", "").split(",") if c.strip()]
     texts |= collect_localized(args.packs, languages)

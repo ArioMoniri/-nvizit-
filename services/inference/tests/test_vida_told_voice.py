@@ -195,3 +195,18 @@ def test_the_panel_setting_reaches_the_live_speech(make_client):
         {"voices.vida.on_prem_voice": "tr-male-1"}, gateway=svc.deps.llm, relay=svc.relay, live=svc.live
     )
     assert svc.live.vida.configured == "tr-male-1"
+
+
+async def test_the_voice_catalogue_decides_where_the_service_names_no_sex(tmp_path):
+    """Owner decision 164 on the pod: the voice catalogue (``voices.on_prem_sexes``) names the sex of the
+    service's voices; a female one is never Vida's, a male one is his default."""
+    tts = ListingTts([("ayse", None), ("mehmet", None)])
+    vida = VidaVoice("ayse", sexes=lambda: {"ayse": "female", "mehmet": "male"})
+    assert (await vida.choose(tts)).voice == "mehmet"
+    assert await VidaVoice("", sexes=lambda: {"mehmet": "male"}).state(tts) == "default"
+    # A service that lists nothing: the catalogue's male voice, never its female one.
+    silent = ListingTts([])
+    assert (
+        await VidaVoice("ayse", sexes=lambda: {"ayse": "female", "mehmet": "male"}).choose(silent)
+    ).voice == "mehmet"
+    assert await VidaVoice("", sexes=lambda: {"ayse": "female"}).state(silent) == "missing"

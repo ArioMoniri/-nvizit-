@@ -13,13 +13,23 @@ is not that character's, and a line whose cloud voice is lost mid-session goes t
 
 Every stored clip records its provenance: ``speaker``, ``provider`` and the voice (``voice_id`` and
 ``settings_sha`` in the clip manifest, ``provider`` and ``fingerprint`` on a catalogue asset). This module
-holds no I/O; the clip build, the manifest gate and the API use it alike.
+holds no I/O beyond reading its own voice catalogue; the clip build, the manifest gate and the API use it
+alike.
+
+Each character has a sex and is only ever given a voice of that sex (owner decision 164): Viva is female, Vida
+is male, Vela is female (owner decision 172) (:data:`CHARACTER_SEX`). The sex of a voice comes from the voice
+catalogue (``voice_catalogue.json`` next to this module: the cloud voice ids and the on-prem voice names, each
+with its sex), which a pod extends with the voices installed on it (setting ``voices.on_prem_sexes``).
+:func:`check_voice` is the one rule; :func:`choose_voice` is how a voice generator applies it.
 """
 
 from __future__ import annotations
 
+import json
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from functools import cache
+from pathlib import Path
 from typing import Any, Literal
 
 Speaker = Literal["viva", "vida", "vela"]
@@ -38,6 +48,14 @@ _ROLES: Mapping[str, Speaker] = {"host": "viva", "colleague": "vida"}
 #: with his own male voice of the pod's text-to-speech (``voices.vida.on_prem_voice``); the one exception to
 #: "an on-prem voice never speaks as Viva or Vida" above. Without that voice they stay Vela's.
 TOLD_CONFIRM_SPEAKER: Speaker = "vida"
+
+Sex = Literal["female", "male"]
+SEXES: tuple[Sex, ...] = ("female", "male")
+#: Each character's sex (owner decision 164: Viva female, Vida male; owner decision 172: Vela female).
+CHARACTER_SEX: Mapping[str, Sex] = {"viva": "female", "vida": "male", "vela": "female"}
+#: Turkish names of the sexes, for the admin panel's refusal message.
+_SEX_TR: Mapping[str, str] = {"female": "kadın", "male": "erkek"}
+CATALOGUE_FILE = Path(__file__).with_name("voice_catalogue.json")
 
 
 def provider_of(speaker: str) -> Provider:
@@ -195,3 +213,127 @@ class Pin:
         if vela is None:
             return None
         return cls(one(raw.get("viva")), one(raw.get("vida")), vela, raw["live"])
+
+
+# --- each character's voice by the character's sex (owner decision 164) -----------------------------------
+
+
+@dataclass(frozen=True)
+class Catalogue:
+    """The sex of each known voice, per provider: cloud voice ids and on-prem voice names."""
+
+    cloud: Mapping[str, Sex] = field(default_factory=dict)
+    on_prem: Mapping[str, Sex] = field(default_factory=dict)
+
+    def sex_of(self, provider: str, voice: str) -> Sex | None:
+        return (self.cloud if provider == "cloud" else self.on_prem).get(voice)
+
+    def with_on_prem(self, extra: Mapping[str, Any] | None) -> Catalogue:
+        """This catalogue plus the on-prem voices a pod lists (``voices.on_prem_sexes``), which win."""
+        more = {str(k): v for k, v in (extra or {}).items() if v in SEXES}
+        return Catalogue(dict(self.cloud), {**self.on_prem, **more})
+
+
+def _sexes(raw: Any) -> dict[str, Sex]:
+    out: dict[str, Sex] = {}
+    for voice, entry in (raw or {}).items():
+        sex = entry.get("sex") if isinstance(entry, Mapping) else entry
+        if sex not in SEXES:
+            raise ValueError(f"voice catalogue: {voice!r} has no sex of {SEXES}")
+        out[str(voice)] = sex
+    return out
+
+
+def parse_catalogue(raw: Mapping[str, Any]) -> Catalogue:
+    return Catalogue(_sexes(raw.get("cloud")), _sexes(raw.get("on_prem")))
+
+
+@cache
+def catalogue() -> Catalogue:
+    """The shipped voice catalogue (``voice_catalogue.json``)."""
+    return parse_catalogue(json.loads(CATALOGUE_FILE.read_text(encoding="utf-8")))
+
+
+@dataclass(frozen=True)
+class VoiceCheck:
+    """One finding about a character's voice. ``severity`` is ``error`` (refused) or ``warning``."""
+
+    character: str
+    provider: str
+    voice: str
+    code: str
+    severity: str
+    character_sex: str
+    voice_sex: str | None
+
+    @property
+    def message(self) -> str:
+        who = NAMES.get(self.character, self.character)
+        if self.code == "voice_sex_mismatch":
+            return (
+                f"{who} is {self.character_sex}; the {self.provider} voice {self.voice!r} is "
+                f"{self.voice_sex}. "
+                f"Choose a {self.character_sex} voice for {who}."
+            )
+        return (
+            f"The {self.provider} voice {self.voice!r} of {who} has no known sex; add it to the voice "
+            "catalogue "
+            "(on-prem voices: setting voices.on_prem_sexes)."
+        )
+
+    @property
+    def message_tr(self) -> str:
+        who = NAMES.get(self.character, self.character)
+        if self.code == "voice_sex_mismatch":
+            want, got = _SEX_TR[str(self.character_sex)], _SEX_TR[str(self.voice_sex)]
+            return (
+                f"{who} {want} bir karakter; seçilen ses ({self.voice}) bir {got} sesi. "
+                f"{who} için {want} bir ses seçin."
+            )
+        return f"{who} için seçilen sesin ({self.voice}) cinsiyeti bilinmiyor; ses kataloğuna ekleyin."
+
+
+def check_voice(character: str, provider: str, voice: str, cat: Catalogue | None = None) -> VoiceCheck | None:
+    """What is wrong with giving ``character`` this ``voice`` of ``provider``: a voice of the other sex (an
+    error) or a voice of unknown sex (a warning). None: nothing, or no voice set (the character then has none,
+    which is not a sex question)."""
+    if character not in SPEAKERS:
+        raise ValueError(f"unknown speaker {character!r}")
+    if not voice:
+        return None
+    want = CHARACTER_SEX[character]
+    got = (cat or catalogue()).sex_of(provider, voice)
+    if got is None:
+        return VoiceCheck(character, provider, voice, "voice_sex_unknown", "warning", want, got)
+    if got != want:
+        return VoiceCheck(character, provider, voice, "voice_sex_mismatch", "error", want, got)
+    return None
+
+
+class VoiceSexError(ValueError):
+    """A voice generator was asked to speak as a character in a voice of the other sex."""
+
+    def __init__(self, check: VoiceCheck) -> None:
+        super().__init__(check.message)
+        self.check = check
+
+
+def choose_voice(character: str, provider: str, voice: str, cat: Catalogue | None = None) -> str:
+    """``voice`` for ``character``, as a generator uses it: refused (:class:`VoiceSexError`) when the voice is
+    known to be of the other sex. A voice of unknown sex passes (verify and acceptance warn about it)."""
+    found = check_voice(character, provider, voice, cat)
+    if found is not None and found.severity == "error":
+        raise VoiceSexError(found)
+    return voice
+
+
+def sex_problems(manifest: Mapping[str, Mapping[str, Any]], cat: Catalogue | None = None) -> list[VoiceCheck]:
+    """Across a clip manifest: each cloud voice of a character once, checked against the character's sex."""
+    seen: dict[tuple[str, str], VoiceCheck | None] = {}
+    for entry in manifest.values():
+        speaker, voice = entry.get("speaker"), str(entry.get("voice_id") or "")
+        if entry.get("provider") == "cloud" and speaker in CLOUD_SPEAKERS and voice:
+            key = (str(speaker), voice)
+            if key not in seen:
+                seen[key] = check_voice(str(speaker), "cloud", voice, cat)
+    return [c for _, c in sorted(seen.items()) if c is not None]

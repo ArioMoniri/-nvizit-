@@ -1,11 +1,11 @@
 """Owner decision 202: the told confirmations of every department are said by Vida, live on the pod, in his
 own male voice of the pod's text-to-speech; they are in no clip list.
 
-The booth speaks a line by its text (``POST /sessions/{id}/tts`` → ``BoothService.speak``). A told confirmation
-(the signed templates ``told_confirm`` / ``told_confirm_absent``, and a pack item's own told line) is asked
-of the speech service as Vida's (``speaker: vida``) and answered as his. Every other line keeps its speaker
-(Viva's lines and Vela's are unchanged); without his voice, or with no colleague in the booth, the told
-confirmation stays Vela's, as before. The speech consent rules are unchanged.
+The booth speaks a line by its text (``POST /sessions/{id}/tts`` → ``BoothService.speak``). A told
+confirmation (the signed templates ``told_confirm`` / ``told_confirm_absent``, and a pack item's own told
+line) is asked of the speech service as Vida's (``speaker: vida``) and answered as his. Every other line
+keeps its speaker (Viva's lines and Vela's are unchanged); without his voice, or with no colleague in the
+booth, the told confirmation stays Vela's, as before. The speech consent rules are unchanged.
 """
 
 from __future__ import annotations
@@ -117,3 +117,21 @@ def test_an_items_own_told_line_counts_as_a_told_confirmation():
     assert told(svc, line, "tr") is True  # type: ignore[arg-type]
     assert told(svc, "Öksürürken ağzınızdan kan geliyor mu?", "tr") is False  # type: ignore[arg-type]
     assert told(svc, told_confirm_text(PHRASES, "en", "Fever", "Yes"), "en") is True  # type: ignore[arg-type]
+
+
+def test_vidas_on_prem_voice_must_be_male():
+    """Owner decisions 164 and 202: a voice the pod's list names as female is refused for Vida, with the
+    reason; a male or unlisted one is kept (an unlisted one is a warning of unknown sex)."""
+    from onvizit_api import settings_registry as reg
+
+    assert ("voices.vida.on_prem_voice", "vida", "on_prem") in reg.VOICE_KEYS
+    assert reg.REGISTRY["voices.vida.on_prem_voice"].page == "Settings › Voice"
+    current = {**reg.defaults(), "voices.on_prem_sexes": {"tr-kadin": "female", "tr-erkek": "male"}}
+    with pytest.raises(reg.SettingRefused) as refused:
+        reg.validate("voices.vida.on_prem_voice", "tr-kadin", current=current)
+    assert refused.value.message_tr.startswith("Vida erkek bir karakter")
+    assert reg.validate("voices.vida.on_prem_voice", "tr-erkek", current=current) == "tr-erkek"
+    unknown = {**current, "voices.vida.on_prem_voice": "tr-yeni"}
+    assert ("voices.vida.on_prem_voice", "voice_sex_unknown") in [
+        (k, c.code) for k, c in reg.voice_checks(unknown)
+    ]
