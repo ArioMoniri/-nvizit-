@@ -4921,6 +4921,7 @@ class BoothService:
         mode: str,
         any_item: bool = False,
         model: str = "now",
+        edit: bool = False,
     ) -> None:
         """A question-phase reply that mentions other items fills them too: pending facts with
         source ``narrative`` and confidence ``needs_check``, not asked again, confirmed in the single
@@ -4928,7 +4929,9 @@ class BoothService:
         ``any_item`` (sim review r18 M9, an end-check edit's words): any item of the pack, not only the
         session's active ones, so a finding named there is never lost. ``model`` (sim review r31 F1,
         :meth:`reply_model`): ``now`` reads the words with the model before the next question, ``skip``
-        with the rules only, ``later`` with the rules now and the model after the answer is stored."""
+        with the rules only, ``later`` with the rules now and the model after the answer is stored.
+        ``edit`` (an end-check edit's words): read before the batch is decided and cut at the interactive
+        budget, as before owner decision 213, whose wait is the question phase's reply only."""
         validate = getattr(self.s.engine, "validate_answer", None)
         if not callable(validate) or get(loaded.state, "narrative") is None:
             return  # an engine without reply facts
@@ -4964,13 +4967,14 @@ class BoothService:
             return
         ref = await self.s.vault.put_text(db, loaded.session_id, "reply", text)
         REPLY_EXTRACTION.labels(mode=model).inc()
-        always = self.s.settings.reply_extraction == "always"
+        always = self.s.settings.reply_extraction == "always" and not edit
         if model == "now" and self._reply_for_model(loaded, text, every_reply=always):
-            # Owner decision 213 (from decisions 159 and 209): a reply that names a red flag (r31 F1), and any
-            # reply with reply_extraction=always, is waited for until the model's reading arrives; the
-            # interactive budget (decision 207) does not cut it. Safety first, as for the story.
+            # Owner decision 213 (from decisions 159 and 209): a question-phase reply that names a red flag
+            # (r31 F1), and any reply with reply_extraction=always, is waited for until the model's reading
+            # arrives; the interactive budget (decision 207) does not cut it. Safety first, as for the story.
+            # An end-check edit's words are not such a reply: cut at the budget, the rules read them then.
             facts, yellow, run_id, skipped_reason = await self._extract(
-                db, loaded, text, specs, ref, origin="reply"
+                db, loaded, text, specs, ref, origin="reply", interactive=edit
             )
         elif model == "now":
             facts, yellow, run_id, skipped_reason = [], [], None, "not_sent"
@@ -5738,7 +5742,7 @@ class BoothService:
             if isinstance(said, str) and list_capture.list_kind(str(fact.get("item_id"))) is None:
                 if self.item_spec(loaded, fact.get("item_id")).get("kind") != "free_text":
                     await self._reply_facts(
-                        db, loaded, str(fact.get("item_id")), said, "typed", any_item=True
+                        db, loaded, str(fact.get("item_id")), said, "typed", any_item=True, edit=True
                     )
                 elif fact.get("item_id") == COMPLAINT_ITEM:
                     # Sim review r23 m8 (P7: "… 3 kilo aldım" added to the complaint, "Kısa sürede kilo
@@ -5747,7 +5751,9 @@ class BoothService:
                     before_words = await self.s.vault.resolve_refs(db, fact.get("value"))
                     added = added_words(said, before_words if isinstance(before_words, str) else "")
                     if added:
-                        await self._reply_facts(db, loaded, COMPLAINT_ITEM, added, "typed", any_item=True)
+                        await self._reply_facts(
+                            db, loaded, COMPLAINT_ITEM, added, "typed", any_item=True, edit=True
+                        )
         for d, payload in payloads:
             await self.append(db, loaded, "fact_decided", payload)
             fact_run = pending[d["fact_id"]].get("run_id") or self._fact_run(loaded, d["fact_id"])
