@@ -232,7 +232,8 @@ def test_only_loopback_addresses() -> None:
     hosts = set(re.findall(r"https?://([^/:\s\"`]+)", text))
     # WHO's own addresses: the URI every ICD-11 code carries and the citation shown with it (section 11).
     who = {"id.who.int", "icd.who.int", r"id\\.who\\.int"}
-    assert hosts <= {"127.0.0.1", "<pod-ip>", "json-schema.org", "onvizit.invalid"} | who
+    # "localhost" is loopback too: the kiosk tunnel opens the booth at http://localhost:8080.
+    assert hosts <= {"127.0.0.1", "localhost", "<pod-ip>", "json-schema.org", "onvizit.invalid"} | who
     assert "http://127.0.0.1:8790/v1/responses" in text
 
 

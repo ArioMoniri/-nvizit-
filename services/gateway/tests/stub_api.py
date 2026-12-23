@@ -96,6 +96,7 @@ class StubApi:
             "query": ws.url.query,
             "cookie": ws.headers.get("cookie"),
             "forwarded_proto": ws.headers.get("x-forwarded-proto"),
+            "listener": ws.headers.get("x-onvizit-listener"),
         }
         await ws.send_text(json.dumps(hello))
         try:
