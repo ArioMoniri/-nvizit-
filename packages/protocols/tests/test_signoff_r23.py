@@ -24,7 +24,6 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
-import r38_draft
 import yaml
 from conftest import REPO_PACKS
 from test_r9_reader import REG, term
@@ -162,7 +161,7 @@ def _read(dept: str, item_id: str, text: str) -> tuple[list[tuple[object, str]],
 def test_signoff_records_revision_23_by_role_only(repo: PackRegistry) -> None:
     text = SIGNOFF.read_text(encoding="utf-8")
     assert any(
-        f"**Signed (revision {n}).**" in text for n in (23, 24, 25, 28, 29, 30, 31, 32, 33, 36, 37)
+        f"**Signed (revision {n}).**" in text for n in (23, 24, 25, 28, 29, 30, 31, 32, 33, 36, 37, 38)
     )  # 24: the reading words
     row = next(line for line in text.splitlines() if line.startswith("| 23 |"))
     assert row.endswith(
@@ -174,13 +173,13 @@ def test_signoff_records_revision_23_by_role_only(repo: PackRegistry) -> None:
     assert "No person's name is recorded" in record
     for doc in (record, text[text.index(SECTION) :][:6000]):
         assert "ArioMoniri" not in doc
-    # Every shipped hash is signed: the last row of each department in the table is its current hash, or the
-    # draft revision 38's pending one (test_signoff_r38).
+    # Every shipped hash is signed: the last row of each department in the table is its current hash
+    # (revision 38's since decision 201; test_signoff_r38).
     before = text[: text.index("## Pending re-signoff")]
     last = dict(re.findall(r"^\| `(\w+)` \| `([0-9a-f]{64})` \|$", before, re.M))
     for d in repo.departments():
         digest = repo.pack_hash(d.code)
-        assert last[d.code] == digest or (d.code, digest) in r38_draft.pending_hashes(), d.code
+        assert last[d.code] == digest, d.code
     assert repo.unsigned_values() == []
 
 

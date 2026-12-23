@@ -357,7 +357,7 @@ def test_rev14_signoff_is_recorded_by_role_only() -> None:
     # 15: the 2026-12-14 list, 16: the 2026-12-15 list
     assert any(
         f"**Signed (revision {n}).**" in text
-        for n in (14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 28, 29, 30, 31, 32, 33, 36, 37)
+        for n in (14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 28, 29, 30, 31, 32, 33, 36, 37, 38)
     )
     assert re.search(
         r"^\| 14 \| .*`Vivax Teknoloji`, 2026-12-13, on the clinical owner's instruction", text, re.M

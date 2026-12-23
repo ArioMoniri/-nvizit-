@@ -1,7 +1,11 @@
-# Sign-off: pack revision 38 (DRAFT): revisions 31 and 33 reconciled
+# Sign-off: pack revision 38: revisions 31 and 33 reconciled
 
-**Status: DRAFT, pending the owner's sign-off.** Nothing here is signed. The pack hashes are listed under *Pending
-re-signoff* in content/packs/SIGNOFF.md; production refuses them until the owner signs.
+**Status: signed by the owner in the clinician role on 2026-12-23 (owner decision 201), as proposed.** The pack hashes
+are in the signed table of content/packs/SIGNOFF.md (revision 38). The owner's choices: the confirmation lines of
+section 2 as drafted (in the packs now); children stay required (T1) in kadın doğum; `child_belly_pain` T1; the cue
+"gozyasi yok" names `child_dry_mouth` (pediatri decision table 0.1.3); green vomit is asked once, by the always-asked
+`child_green_vomit` (revision 31's `child_bilious_vomit` and its rule are retired); decisions 167 and 169 stay
+nöroloji-only, FTR unchanged. The text below is the proposal as signed.
 
 Revision 31 (owner decisions 134 and 143, PR #307, on main) and revision 33 (decision 160, with revisions 36 and 37,
 decisions 167 and 169, PR #350) were drafted apart: revision 33's branch was built on a main without revision 31.

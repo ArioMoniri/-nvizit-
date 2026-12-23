@@ -21,7 +21,6 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-import r38_draft
 import yaml
 from conftest import REPO_PACKS
 from test_signoff_r33 import CURRENT_VERSIONS as R33_VERSIONS
@@ -237,7 +236,7 @@ def test_no_new_clip_text(repo: PackRegistry) -> None:
 def test_signoff_records_revision_30(repo: PackRegistry) -> None:
     text = SIGNOFF.read_text(encoding="utf-8")
     assert any(
-        f"**Signed (revision {n}).**" in text for n in (30, 31, 32, 33, 36, 37)
+        f"**Signed (revision {n}).**" in text for n in (30, 31, 32, 33, 36, 37, 38)
     )  # 31: decision 134; 32: decision 140; 33: decision 160
     head = text.split("## Status", 1)[0]
     assert (
@@ -257,8 +256,7 @@ def test_signoff_records_revision_30(repo: PackRegistry) -> None:
     table = text.split("## Signed pack hashes", 1)[1].split("## Pending re-signoff", 1)[0]
     signed = set(re.findall(r"^\| `([a-z_]+)` \| `([0-9a-f]{64})` \|$", table, re.M))
     for dept in (d.code for d in repo.departments()):
-        # or the draft revision 38 awaiting sign-off (test_signoff_r38)
-        assert r38_draft.signed_or_pending(dept, repo.pack_hash(dept), signed), dept
+        assert (dept, repo.pack_hash(dept)) in signed, dept
     # The revision-29 rows stay as history.
     assert ("dahiliye", "dbae5d0f200e1f5bd2e9f119e10b9abe0d4e7d4ac32fe7f9428b81915de5d89e") in signed
     assert (

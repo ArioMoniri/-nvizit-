@@ -605,7 +605,6 @@ def test_item_10_the_labels_kept_in_the_old_read_back_are_yes_no_items_of_the_pa
     # question, listed by docs/review/signoff-r31.md (the revision-20 record is kept as written).
     later |= {
         ("child_belly_pain", "Karın ağrısı"),
-        ("child_bilious_vomit", "Yeşil renkte kusma"),
         ("child_stool_blood", "Kakada kan ya da kapkara kaka"),
         ("child_belly_distension", "Karında belirgin şişlik"),
         ("child_pain_migration", "Göbek çevresinden sağ alta geçen ağrı"),

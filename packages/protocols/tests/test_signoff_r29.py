@@ -17,7 +17,6 @@ import re
 from typing import Any
 
 import pytest
-import r38_draft
 import yaml
 from conftest import REPO_PACKS
 from test_signoff_r33 import CURRENT_VERSIONS as R33_VERSIONS
@@ -181,7 +180,7 @@ def test_l1_and_the_read_back_line_are_not_built() -> None:
 def test_signoff_records_revision_29(repo: PackRegistry) -> None:
     text = SIGNOFF.read_text(encoding="utf-8")
     assert any(
-        f"**Signed (revision {n}).**" in text for n in (29, 30, 31, 32, 33, 36, 37)
+        f"**Signed (revision {n}).**" in text for n in (29, 30, 31, 32, 33, 36, 37, 38)
     )  # 30: the dahiliye cough red flags; 31: decision 134; 32: decision 140
     head = text.split("## Status", 1)[0]
     assert (
@@ -198,7 +197,6 @@ def test_signoff_records_revision_29(repo: PackRegistry) -> None:
     table = text.split("## Signed pack hashes", 1)[1].split("## Pending re-signoff", 1)[0]
     signed = set(re.findall(r"^\| `([a-z_]+)` \| `([0-9a-f]{64})` \|$", table, re.M))
     for dept in (d.code for d in repo.departments()):
-        # or the draft revision 38 awaiting sign-off (test_signoff_r38)
-        assert r38_draft.signed_or_pending(dept, repo.pack_hash(dept), signed), dept
+        assert (dept, repo.pack_hash(dept)) in signed, dept
     # The revision-28 rows stay as history.
     assert ("pediatri", "f7a8a22c4577efb0c0ef67add89ac6f78aee78c49cb187d535bbdef078fc1e6d") in signed

@@ -10,11 +10,13 @@
 # Re-pinned to pack revision 33 (decisions 151 and 152, 2026-12-22): the `told`/`told_proxy` lines (decision 152)
 # and any new item of this revision, signed by the owner in the clinician role on 2026-12-23 (decision 160) on the
 # AI-draft basis of decision 144 (AI translation, to be reviewed by a native speaker); no other translated text changed.
-# Re-pinned to pack revision 38 (DRAFT, pending the owner's sign-off): revisions 31 and 33 reconciled; no line is new.
+# Re-pinned to pack revision 38 (signed by the owner in the clinician role on 2026-12-23, decision 201): revisions 31 and
+# 33 reconciled; the `told`/`told_proxy` lines of `child_dehydration` and `child_dry_mouth` are new, on the AI-draft
+# basis of decision 144 (AI translation, to be reviewed by a native speaker).
 translation_version: 1
 pack_id: common_cocuk
 language: ru
-source_sha256: d497c49c7eb662c828b68c812c2713c9e46bf0e3e00febedb59cabd6b9f54cfd
+source_sha256: 6d2663f97eb21397e049bb1b16d674e938e9d6390d1f2c639f3c266f132c6392
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-19"}
 sections:
@@ -117,10 +119,14 @@ items:
   child_dehydration:
     label: "Мочится намного реже обычного"
     text: "Ребёнок мочится намного реже обычного?"
+    told: "Вы сказали, что ребёнок мочится намного реже обычного. Это так?"
+    told_proxy: "Вы сказали, что ребёнок мочится намного реже обычного. Это так?"
     why: Мы задаём этот вопрос о каждом ребёнке, чтобы не пропустить ничего срочного.
   child_dry_mouth:
     label: "Признаки нехватки жидкости"
     text: "У ребёнка очень сухой рот, или нет слёз, когда он плачет?"
+    told: "Вы сказали, что у ребёнка очень сухой рот или нет слёз, когда он плачет. Это так?"
+    told_proxy: "Вы сказали, что у ребёнка очень сухой рот или нет слёз, когда он плачет. Это так?"
     why: Мы задаём этот вопрос о каждом ребёнке, чтобы не пропустить ничего срочного.
   child_seizure:
     label: Судороги

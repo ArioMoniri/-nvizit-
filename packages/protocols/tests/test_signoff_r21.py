@@ -22,7 +22,6 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-import r38_draft
 import yaml
 from conftest import REPO_PACKS
 from eventlog import Log
@@ -170,7 +169,8 @@ def test_signoff_records_revision_21_by_role_only(repo: PackRegistry) -> None:
     text = SIGNOFF.read_text(encoding="utf-8")
     # 22: the later list
     assert any(
-        f"**Signed (revision {n}).**" in text for n in (21, 22, 23, 24, 25, 28, 29, 30, 31, 32, 33, 36, 37)
+        f"**Signed (revision {n}).**" in text
+        for n in (21, 22, 23, 24, 25, 28, 29, 30, 31, 32, 33, 36, 37, 38)
     )
     row = next(line for line in text.splitlines() if line.startswith("| 21 |"))
     assert row.endswith(
@@ -270,8 +270,9 @@ def test_no_other_pack_changed(repo: PackRegistry) -> None:
     revision 22 changed common and ortopedi (test_signoff_r22), pack revision 23 common again
     (test_signoff_r23), pack revision 29 both (the S2 staff line, test_signoff_r29), pack revision 30 common
     (coughing_blood moved, test_signoff_r30), pack revision 31 common (decision 134, test_signoff_r31);
-    the last hashes in the table are its, or the draft revision 38's pending ones (test_signoff_r38)."""
-    # Pack revision 33 (decision 160) changed both again (test_signoff_r33), the draft revision 38 common.
+    the last hashes in the table are revision 38's (test_signoff_r38)."""
+    # Pack revision 33 (decision 160) changed both again (test_signoff_r33), revision 38 (decision 201)
+    # common.
     assert _raw("common")["version"] == "0.1.18" and _raw("ortopedi")["version"] == "0.1.13"
     text = SIGNOFF.read_text(encoding="utf-8")
     r20 = text[text.index("## Packs, lexicons, decision tables, staff text and UI phrases — revision 20") :]
@@ -282,7 +283,7 @@ def test_no_other_pack_changed(repo: PackRegistry) -> None:
     assert r20  # the revision-20 section is still there, as written
     for d in repo.departments():
         digest = repo.pack_hash(d.code)
-        assert last[d.code] == digest or (d.code, digest) in r38_draft.pending_hashes(), d.code
+        assert last[d.code] == digest, d.code
 
 
 # --------------------------------------------------------------------------- N1: fluid-leak cues

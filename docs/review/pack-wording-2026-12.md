@@ -194,6 +194,6 @@ free-text costs of `chronic_illness_list`, `surgery_list` and the child core, th
 
 The packs of revision 33 (owner decisions 151, 152 and 155, on-site sim items 2 and 6, on-site round 4) were signed as drafted by the owner in the clinician role on 2026-12-23 (decision 160); the signed wording is listed in docs/review/signoff-r33.md and the hashes are in the signed table of content/packs/SIGNOFF.md.
 
-## Pack revision 38 (2026-12-23): awaiting clinical re-signoff
+## Pack revision 38 (2026-12-23): signed 2026-12-23 (owner decision 201)
 
-The packs of revision 38 (the reconciliation of revisions 31 and 33) are drafts awaiting clinical re-signoff; what changed and the new wording to sign are listed in docs/review/signoff-r38.md and the hashes under *Pending re-signoff* in content/packs/SIGNOFF.md.
+The packs of revision 38 (the reconciliation of revisions 31 and 33) were signed by the owner in the clinician role on 2026-12-23 (decision 201); the signed wording is listed in docs/review/signoff-r38.md and the hashes are in the signed table of content/packs/SIGNOFF.md.

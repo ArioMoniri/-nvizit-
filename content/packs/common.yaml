@@ -40,7 +40,7 @@
 # (siblings, children, family history) is `doctor_completes` here and asked only in the departments that need it
 # (each department's `tier_overrides`; signed wording unchanged); the told red flags of this pack get a confirmation
 # wording (`text_told_tr`, `text_told_proxy_tr`, decision 152), signed in decision 160.
-# Pack revision 38 (DRAFT, pending the owner's sign-off; docs/review/signoff-r38.md): revisions 31 and 33 reconciled.
+# Pack revision 38 (signed, owner decision 201, 2026-12-23, clinician role; docs/review/signoff-r38.md): revisions 31 and 33 reconciled.
 # The family block follows revision 33 (decision 151: `doctor_completes` here, asked only where a department's
 # `tier_overrides` asks it); revision 31's D6 tier (T2) is kept on the sister, brother and children counts, which
 # only matters where a department asks them without naming a tier. No wording changed.
@@ -518,7 +518,7 @@ items:
     kind: number
     # Pack revision 31 (sign-off item D6, decision 134): optional (was T1), still last in `ol_family_block`.
     # Pack revision 33 (owner decision 151, signed in decision 160): family history (soygeçmiş), asked only in the
-    # departments that need it (their `tier_overrides`); elsewhere "Doktor tamamlar". Pack revision 38 (draft): both.
+    # departments that need it (their `tier_overrides`); elsewhere "Doktor tamamlar". Pack revision 38 (signed, decision 201): both.
     tier: T2
     doctor_completes: true
     section: history
@@ -533,7 +533,7 @@ items:
     kind: number
     # Pack revision 31 (sign-off item D6, decision 134): optional (was T1), still last in `ol_family_block`.
     # Pack revision 33 (owner decision 151, signed in decision 160): family history (soygeçmiş), asked only in the
-    # departments that need it (their `tier_overrides`); elsewhere "Doktor tamamlar". Pack revision 38 (draft): both.
+    # departments that need it (their `tier_overrides`); elsewhere "Doktor tamamlar". Pack revision 38 (signed, decision 201): both.
     tier: T2
     doctor_completes: true
     section: history
@@ -550,7 +550,7 @@ items:
     kind: yes_no
     # Pack revision 31 (sign-off item D6, decision 134): optional (was T1), still last in `ol_family_block`.
     # Pack revision 33 (owner decision 151, signed in decision 160): family history (soygeçmiş), asked only in the
-    # departments that need it (their `tier_overrides`); elsewhere "Doktor tamamlar". Pack revision 38 (draft): both.
+    # departments that need it (their `tier_overrides`); elsewhere "Doktor tamamlar". Pack revision 38 (signed, decision 201): both.
     tier: T2
     doctor_completes: true
     module: children_core

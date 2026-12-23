@@ -150,8 +150,9 @@ async def test_m5_an_addition_stays_word_for_word(make_app, staff_headers, infer
 
 RED_CHILD = "Görevliye haber verildi. Birisi hemen yanınıza gelecek. Lütfen çocuğunuzun yanından ayrılmayın."
 BELLY = ["kızımın karnı sancılanıyor, bir kere kustu"]
+# Revision 38 (decision 201): green vomit is asked once, by revision 33's always-asked `child_green_vomit`;
+# revision 31's after-belly-ache `child_bilious_vomit` is retired.
 BELLY_QUESTIONS = (
-    "child_bilious_vomit",
     "child_stool_blood",
     "child_belly_distension",
     "child_pain_migration",
@@ -166,9 +167,10 @@ async def test_r3_1_a_told_child_belly_ache_asks_the_four_questions_before_the_e
         sid, state = await _story(client, staff_headers, "pediatri", BELLY)
         assert _told(state).get("child_belly_pain") == "yes", _told(state)  # recorded from the story
         state, asked = await replay(client, sid, state, YES_BELLY, limit=80)
-        assert set(BELLY_QUESTIONS) <= set(asked), asked
-        assert all(asked.count(i) == 1 for i in ("child_belly_pain", *BELLY_QUESTIONS)), asked
-        flags = [asked.index(i) for i in BELLY_QUESTIONS[:3]]
+        assert {*BELLY_QUESTIONS, "child_green_vomit"} <= set(asked), asked
+        once = ("child_belly_pain", "child_green_vomit", *BELLY_QUESTIONS)
+        assert all(asked.count(i) == 1 for i in once), asked
+        flags = [asked.index(i) for i in BELLY_QUESTIONS[:2]]
         assert "severe_bleeding" not in asked[: min(flags)], asked  # before the bleeding screen
         assert state["screen"] == "confirm", state["screen"]  # all before the end check
 
@@ -183,7 +185,7 @@ async def test_r3_1_no_belly_question_without_a_belly_ache(make_app, staff_heade
 @pytest.mark.parametrize(
     ("flag", "rule"),
     [
-        ("child_bilious_vomit", "r_child_bilious_vomit"),
+        ("child_green_vomit", "r_child_green_vomit"),
         ("child_belly_distension", "r_child_belly_distension"),
     ],
 )
@@ -223,11 +225,11 @@ async def test_r3_1_a_belly_red_flag_left_unknown_is_yellow_with_the_staff_line(
 ):
     async with client_for(make_app(decision_model=True)) as client:
         sid, state = await _story(client, staff_headers, "pediatri", BELLY)
-        replies = {**YES_BELLY, "child_bilious_vomit": "bilmiyorum"}
+        replies = {**YES_BELLY, "child_belly_distension": "bilmiyorum"}
         state, _ = await replay(client, sid, state, replies, limit=80)
         summary = await _finish(client, sid, state, staff_headers)
         assert "y_child_red_flag_unknown" in summary["triage"]["rules_fired"], summary["triage"]
-        assert "Yanıtlanmadı: Yeşil renkte kusma (bilinmiyor)" in str(summary), summary["triage"]
+        assert "Yanıtlanmadı: Karında belirgin şişlik (bilinmiyor)" in str(summary), summary["triage"]
 
 
 # ------------------------------------------------------------------ R9, the relative's fever line

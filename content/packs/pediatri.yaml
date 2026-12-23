@@ -5,11 +5,12 @@
 # in the stool YELLOW) and a pain that moved to the lower right (YELLOW).
 # Pack revision 33 (signed, owner decision 160; owner decision 155, 2026-12-22): the red-flag audit's must-add
 # items (new wording, rules and told-flag cues; reused signed items), signed as drafted on 2026-12-23.
-# Pack revision 38 (DRAFT, pending the owner's sign-off; docs/review/signoff-r38.md): revisions 31 and 33 reconciled as
-# their union (revision 31's belly module and revision 33's must-add red flags, every rule of both). Revision 33's
-# `child_green_vomit` (always asked) and revision 31's `child_bilious_vomit` (asked on a told belly ache) ask the same
-# sign in two wordings; both are kept until the owner chooses (no red flag is dropped). The told belly ache
-# `child_belly_pain` is T1 (was T2) so its check still comes first now that revision 33's red flags fill the budget.
+# Pack revision 38 (signed, owner decision 201, 2026-12-23; clinician role; docs/review/signoff-r38.md): revisions 31
+# and 33 reconciled (revision 31's belly module and revision 33's must-add red flags). Green vomit is asked once: revision
+# 33's always-asked `child_green_vomit` ("Çocuğunuz yeşil renkli kusuyor mu?", RED) is kept and revision 31's
+# after-belly-ache duplicate `child_bilious_vomit` is retired (its RED rule `r_child_bilious_vomit` is
+# `r_child_green_vomit`, its unknown is in `y_child_r33_red_flag_unknown`, its told cue "yesil kus" already names the
+# kept item). The told belly ache `child_belly_pain` is T1 (was T2) so its check still comes first.
 dsl_version: 2
 kind: department
 pack_id: pediatri
@@ -181,7 +182,7 @@ items:
   # told-check, and the questions it opens.
   - id: child_belly_pain
     kind: yes_no
-    # Pack revision 38 (DRAFT, pending the owner's sign-off): T1, was T2. Revision 33's always-asked child red
+    # Pack revision 38 (signed, owner decision 201): T1, was T2. Revision 33's always-asked child red
     # flags fill the question budget, so a T2 told check waited behind the bleeding screen; T1 keeps it first.
     # Still asked only when the story told it (its module opens on its own value). Wording unchanged.
     tier: T1
@@ -189,14 +190,8 @@ items:
     section: complaint
     label_tr: "Karın ağrısı"
     text_tr: "Çocuğunuzun karnı ağrıyor mu?"
-  - id: child_bilious_vomit
-    kind: yes_no
-    tier: T0
-    red_flag: true
-    module: child_belly
-    section: warning_signs
-    label_tr: "Yeşil renkte kusma"
-    text_tr: "Çocuğunuz yeşil renkte kustu mu?"
+  # Pack revision 38 (signed, owner decision 201): revision 31's `child_bilious_vomit` ("Çocuğunuz yeşil renkte kustu
+  # mu?") is retired; green vomit is asked once, by the always-asked `child_green_vomit` above (RED).
   # YELLOW, not RED (decision 134): a T0 question, not a red flag (every red flag has a RED rule).
   - id: child_stool_blood
     kind: yes_no
@@ -248,7 +243,6 @@ precedence:
   - {before: child_testicular_pain, after: severe_bleeding, unless_told: [severe_bleeding]}
   - {before: child_ingestion, after: severe_bleeding, unless_told: [severe_bleeding]}
   # Pack revision 31 (sign-off item R3.1, decision 134): the belly red flags before the bleeding screen unless told.
-  - {before: child_bilious_vomit, after: severe_bleeding, unless_told: [severe_bleeding]}
   - {before: child_stool_blood, after: severe_bleeding, unless_told: [severe_bleeding]}
   - {before: child_belly_distension, after: severe_bleeding, unless_told: [severe_bleeding]}
 yellow_rules:
@@ -277,9 +271,6 @@ yellow_rules:
         - {item: child_ingestion, eq: "unknown"}
 red_rules:
   # Pack revision 31 (sign-off item R3.1, decision 134): the signed child RED script.
-  - id: r_child_bilious_vomit
-    when: {item: child_bilious_vomit, eq: "yes"}
-    script_id: s_red_child
   - id: r_child_belly_distension
     when: {item: child_belly_distension, eq: "yes"}
     script_id: s_red_child

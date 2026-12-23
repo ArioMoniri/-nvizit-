@@ -1,30 +1,34 @@
-"""Pack revision 38 (DRAFT, pending the owner's sign-off; docs/review/signoff-r38.md): the reconciliation of
-the signed revisions 31 (decisions 134 and 143) and 33 (decision 160, with 36 and 37), drafted apart.
+"""Pack revision 38 (signed by the owner in the clinician role, decision 201, 2026-12-23;
+docs/review/signoff-r38.md): the reconciliation of the signed revisions 31 (decisions 134 and 143) and 33
+(decision 160, with 36 and 37), drafted apart.
 
 - No red flag is lost: every red-flag item, RED rule and YELLOW rule of each department in revision 31 and in
   revision 33 (snapshot ``fixtures/r38_signed_red_rules.json``, taken from the two signed branches) still
   exists, and an answer set that fires it there gives the same level here (a RED rule fires by its own id).
+  Green vomit is asked once (decision 201): revision 31's ``child_bilious_vomit`` is retired into revision
+  33's always-asked ``child_green_vomit``, so its answers fire ``r_child_green_vomit``.
 - (1) The family counts follow decision 151 (``doctor_completes`` in ``common``, asked only where a
   department's ``tier_overrides`` asks them) and keep revision 31's D6 tier (T2) as the default.
-- (2) ``child_dehydration`` is revision 31's split question; neither split item has a told confirmation until
-  the owner signs the re-drafted lines, so a told "yes" gets the generic told check.
+- (2) ``child_dehydration`` is revision 31's split question, each half with its own signed told confirmation;
+  the told cue "gozyasi yok" names ``child_dry_mouth`` (pediatri decision table 0.1.3).
 - (3) fiziksel_tip_rehabilitasyon is the union of both back-pain screens: one module and one trigger that
   open on the back and on either leg, every red flag and rule of both once, one RED script.
-- The draft is recorded as pending, never as signed.
+- The revision is recorded as signed, every pack hash in the signed table, nothing pending.
 """
 
 from __future__ import annotations
 
 import json
+import re
 from itertools import product
 from pathlib import Path
 from typing import Any
 
 import pytest
-import r38_draft
 import yaml
 from conftest import REPO_PACKS
 from eventlog import Log
+from test_signoff_r33 import R38_VERSIONS as VERSIONS
 
 from onvizit_protocols import PackRegistry, SessionEngine
 from onvizit_protocols.dsl import Predicate
@@ -57,6 +61,22 @@ SPLIT = {
     ),
 }
 D6 = ("siblings_sisters", "siblings_brothers", "children_any")
+#: Decision 201: revision 31's after-belly-ache green-vomit question is retired into revision 33's
+#: always-asked one.
+RETIRED_ITEMS = {("pediatri", "child_bilious_vomit"): "child_green_vomit"}
+RETIRED_RULES = {("pediatri", "r_child_bilious_vomit"): "r_child_green_vomit"}
+#: The told confirmations of the split items (decision 201), word for word.
+TOLD = {
+    "child_dehydration": (
+        "Çocuğunuzun her zamankinden çok daha az çiş yaptığını söylediniz. Doğru anladım mı?",
+        "Çocuğun her zamankinden çok daha az çiş yaptığını söylediniz. Doğru anladım mı?",
+    ),
+    "child_dry_mouth": (
+        "Çocuğunuzun ağzının çok kuru olduğunu ya da ağlarken gözyaşı gelmediğini söylediniz. "
+        "Doğru anladım mı?",
+        "Çocuğun ağzının çok kuru olduğunu ya da ağlarken gözyaşı gelmediğini söylediniz. Doğru anladım mı?",
+    ),
+}
 
 
 @pytest.fixture(scope="module")
@@ -126,6 +146,11 @@ def witness(when: dict[str, Any]) -> dict[str, Any]:
     raise AssertionError(f"no answer set satisfies {when}")
 
 
+def _today(dept: str, answers: dict[str, Any]) -> dict[str, Any]:
+    """The same answers with a retired item's answer given to the item that asks it now."""
+    return {RETIRED_ITEMS.get((dept, k), k): v for k, v in answers.items()}
+
+
 def _rules(side: str, level: str) -> list[tuple[str, str, dict[str, Any]]]:
     rules = [r for r in SNAPSHOT[side]["rules"] if r["level"] == level]
     return [(d, r["id"], r["when"]) for r in rules for d in r["departments"]]
@@ -136,8 +161,11 @@ def _rules(side: str, level: str) -> list[tuple[str, str, dict[str, Any]]]:
 
 @pytest.mark.parametrize("side", SIDES)
 def test_every_red_flag_of_both_revisions_is_still_a_red_flag(repo: PackRegistry, side: str) -> None:
-    for item_id, departments in SNAPSHOT[side]["red_flags"].items():
+    for flag, departments in SNAPSHOT[side]["red_flags"].items():
         for dept in departments:
+            item_id = RETIRED_ITEMS.get((dept, flag), flag)
+            if item_id != flag:
+                assert flag not in repo.pack(dept).items, (dept, flag)
             item = repo.pack(dept).items.get(item_id)
             assert item is not None and item.red_flag, (side, dept, item_id)
 
@@ -146,10 +174,11 @@ def test_every_red_flag_of_both_revisions_is_still_a_red_flag(repo: PackRegistry
 def test_every_red_rule_of_both_revisions_fires_on_the_same_answers(repo: PackRegistry, side: str) -> None:
     rules = _rules(side, "RED")
     assert len(rules) > 250
-    for dept, rule_id, when in rules:
+    for dept, old_id, when in rules:
         pack = repo.pack(dept)
+        rule_id = RETIRED_RULES.get((dept, old_id), old_id)
         assert rule_id in {r.id for r in pack.red_rules}, (side, dept, rule_id)
-        result = evaluate(pack, witness(when))
+        result = evaluate(pack, _today(dept, witness(when)))
         assert result.level == "RED" and rule_id in result.rules_fired, (side, dept, rule_id, result)
 
 
@@ -158,8 +187,11 @@ def test_every_yellow_rule_of_both_revisions_gives_at_least_its_level(repo: Pack
     for dept, rule_id, when in _rules(side, "YELLOW"):
         pack = repo.pack(dept)
         assert rule_id in {r.id for r in pack.yellow_rules}, (side, dept, rule_id)
-        result = evaluate(pack, witness(when))
-        assert rule_id in result.rules_fired or result.level == "RED", (side, dept, rule_id, result)
+        answers = witness(when)
+        result = evaluate(pack, _today(dept, answers))
+        moved = any((dept, k) in RETIRED_ITEMS for k in answers)  # its unknown is the kept item's rule
+        fired = rule_id in result.rules_fired or result.level == "RED"
+        assert fired or (moved and result.level == "YELLOW"), (side, dept, rule_id, result)
 
 
 def test_the_snapshot_holds_both_revisions_own_additions() -> None:
@@ -194,7 +226,7 @@ def _active(repo: PackRegistry, dept: str, answers: dict[str, Any]) -> set[str]:
 
 def test_ftr_has_one_module_one_trigger_and_one_red_script() -> None:
     raw = _raw(FTR)
-    assert raw["version"] == r38_draft.VERSIONS[FTR] == "0.1.3"
+    assert raw["version"] == VERSIONS[FTR] == "0.1.3"
     assert [m["id"] for m in raw["modules"]] == ["back_pain_screen"]
     assert [t["id"] for t in raw["triggers"]] == ["t_back_pain_screen"]
     assert [s["id"] for s in raw["red_scripts"]] == ["s_red_fiziksel_tip_rehabilitasyon"]
@@ -281,21 +313,48 @@ def test_the_split_question_of_revision_31_stays(repo: PackRegistry) -> None:
     assert raw["r_child_dehydration"]["script_id"] == raw["r_child_dry_mouth"]["script_id"] == "s_red_child"
 
 
-def test_the_split_items_have_no_told_confirmation_until_signed(repo: PackRegistry) -> None:
-    """Revision 33's confirmation was for the old two-part question; the re-drafted ones are not signed, so a
-    told "yes" gets the generic told check (decision 152's fallback)."""
+def test_each_split_item_has_its_own_signed_told_confirmation(repo: PackRegistry) -> None:
+    """Revision 33's line for the old two-part question is gone; each half has its own (decision 201)."""
     pack = repo.pack("pediatri")
-    for item_id in SPLIT:
-        assert pack.items[item_id].text_told_tr is None and pack.items[item_id].text_told_proxy_tr is None
+    for item_id, (told, proxy) in TOLD.items():
+        assert (pack.items[item_id].text_told_tr, pack.items[item_id].text_told_proxy_tr) == (told, proxy)
     old = "ağzının çok kuru olduğunu ve ağlarken gözyaşı gelmediğini"
     assert old not in (REPO_PACKS / "common_cocuk.yaml").read_text(encoding="utf-8")
     for lang in ("en", "ar", "ru"):
         loc = repo.localized("pediatri", lang)
-        for item_id in SPLIT:
-            assert f"item:{item_id}:told" not in loc.clips, (lang, item_id)
-    review = (REPO_PACKS.parents[1] / "docs" / "review" / "signoff-r38.md").read_text(encoding="utf-8")
-    assert "Çocuğunuzun her zamankinden çok daha az çiş yaptığını söylediniz. Doğru anladım mı?" in review
-    assert "Çocuğunuzun ağzının çok kuru olduğunu ya da ağlarken gözyaşı gelmediğini söylediniz." in review
+        for item_id in TOLD:
+            for key in (f"item:{item_id}:told", f"item:{item_id}:told_proxy"):
+                assert key in loc.clips, (lang, key)
+
+
+def test_the_tears_cue_names_the_mouth_and_tears_item() -> None:
+    path = REPO_PACKS.parents[1] / "content" / "decision" / "pediatri.yaml"
+    table = yaml.safe_load(path.read_text(encoding="utf-8"))
+    assert table["version"] == "0.1.3"
+    assert table["signoff"] == {
+        "role": "clinician",
+        "recorded_by": "Vivax Teknoloji",
+        "on_instruction_of": "clinical owner",
+        "at": "2026-12-23",
+        "revision": 38,
+        "decision": 201,
+    }
+    rows = {cue: row["items"] for row in table["alerts"] for cue in row["cues"]}
+    assert rows["gozyasi yok"] == ["child_dry_mouth"]
+    assert rows["bez kuru"] == rows["hic idrar yapm"] == ["child_dehydration"]
+    assert rows["yesil kus"] == ["child_green_vomit"]
+
+
+def test_green_vomit_is_asked_once(repo: PackRegistry) -> None:
+    pack = repo.pack("pediatri")
+    assert "child_bilious_vomit" not in pack.items
+    assert "r_child_bilious_vomit" not in {r.id for r in pack.red_rules}
+    kept = pack.items["child_green_vomit"]
+    want = ("Çocuğunuz yeşil renkli kusuyor mu?", "T0", True, None)
+    assert (kept.text_tr, kept.tier, kept.red_flag, kept.module) == want
+    assert evaluate(pack, {"child_green_vomit": "yes", "severity": 3}).red_rule == "r_child_green_vomit"
+    unknown = evaluate(pack, {"child_green_vomit": "unknown", "severity": 3})
+    assert unknown.level == "YELLOW" and "y_child_r33_red_flag_unknown" in unknown.rules_fired
 
 
 # --------------------------------------------------------------------------- (1) the family counts
@@ -326,17 +385,23 @@ def test_family_counts_are_asked_only_where_a_department_asks_them(repo: PackReg
 # --------------------------------------------------------------------------- the record
 
 
-def test_revision_38_is_recorded_as_a_pending_draft(repo: PackRegistry) -> None:
+def test_revision_38_is_recorded_as_signed(repo: PackRegistry) -> None:
     text = (REPO_PACKS / "SIGNOFF.md").read_text(encoding="utf-8")
-    assert "**Signed (revision 37).**" in text
-    assert "Revision 38 (2026-12-23, DRAFT) is **pending the owner's sign-off**" in text
+    status = text.split("## Status", 1)[1].split("## Signed pack hashes", 1)[0]
+    assert "**Signed (revision 38).**" in status
+    para = next(p for p in status.split("\n\n") if p.startswith("Revision 38 "))
+    assert "owner decision 201" in para and all(t in para for t, _ in TOLD.values())
     row = next(line for line in text.splitlines() if line.startswith("| 38 |"))
-    assert "DRAFT, not signed" in row and row.endswith("| pending, not signed |")
+    assert row.endswith(
+        "| The clinician (role only), 2026-12-23, decision 201; signed by the clinical owner |"
+    )
     record = read_signoff_record(REPO_PACKS / "SIGNOFF.md")
     hashes = {d.code: repo.pack_hash(d.code) for d in repo.departments()}
-    assert set(wording_status(hashes, record).values()) == {"pending"}
-    assert r38_draft.pending_hashes() == set(hashes.items())
-    for name, version in r38_draft.VERSIONS.items():
+    assert set(wording_status(hashes, record).values()) == {"signed"} and record.pending == {}
+    table = text.split("## Signed pack hashes", 1)[1].split("## Pending re-signoff", 1)[0]
+    rows = re.findall(r"^\| `([a-z_]+)` \| `([0-9a-f]{64})` \|$", table, re.M)
+    assert rows[-26:] == sorted(hashes.items())
+    for name, version in VERSIONS.items():
         raw = (REPO_PACKS / f"{name}.yaml").read_text(encoding="utf-8")
         assert yaml.safe_load(raw)["version"] == version, name
-        assert "Pack revision 38 (DRAFT, pending the owner's sign-off" in raw, name
+        assert "Pack revision 38 (signed, owner decision 201" in raw and "DRAFT" not in raw, name

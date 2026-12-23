@@ -7,7 +7,6 @@ from __future__ import annotations
 import re
 
 import pytest
-import r38_draft
 import yaml
 from conftest import REPO_PACKS
 from test_signoff_r36 import R37_NOROLOJI, SCREEN, _active, _told_site
@@ -48,7 +47,7 @@ def test_a_told_head_still_waits_and_a_told_leg_is_checked_at_once(repo: PackReg
 
 def test_signoff_records_revision_37(repo: PackRegistry) -> None:
     text = SIGNOFF.read_text(encoding="utf-8")
-    assert "**Signed (revision 37).**" in text
+    assert any(f"**Signed (revision {n}).**" in text for n in (37, 38))  # 38: decision 201
     status = text.split("## Status", 1)[1].split("## Signed pack hashes", 1)[0]
     para = next(p for p in status.split("\n\n") if p.startswith("Revision 37 "))
     assert "owner decision 169" in para and "`told_opens_only: true` stays" in para
@@ -56,9 +55,9 @@ def test_signoff_records_revision_37(repo: PackRegistry) -> None:
     assert row.endswith(
         "| The clinician (role only), 2026-12-23, decision 169; signed by the clinical owner |"
     )
-    # Revision 37's noroloji hash is the last signed noroloji row; the current one is it or the draft revision
-    # 38's pending one (test_signoff_r38).
+    # Revision 37's noroloji row is followed by revision 38's, the current hash (decision 201;
+    # test_signoff_r38).
     table = text.split("## Signed pack hashes", 1)[1].split("## Pending re-signoff", 1)[0]
     rows = re.findall(r"^\| `([a-z_]+)` \| `([0-9a-f]{64})` \|$", table, re.M)
-    assert [r for r in rows if r[0] == "noroloji"][-1] == ("noroloji", R37_NOROLOJI)
-    assert r38_draft.signed_or_pending("noroloji", repo.pack_hash("noroloji"), set(rows))
+    noro = [h for code, h in rows if code == "noroloji"]
+    assert noro[-2:] == [R37_NOROLOJI, repo.pack_hash("noroloji")]

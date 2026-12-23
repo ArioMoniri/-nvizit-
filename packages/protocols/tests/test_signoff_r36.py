@@ -8,7 +8,6 @@ import re
 from typing import Any
 
 import pytest
-import r38_draft
 import yaml
 from conftest import REPO_PACKS
 from eventlog import Log
@@ -107,7 +106,7 @@ def test_a_told_head_waits_for_the_end_check_and_a_told_back_is_checked_at_once(
 
 def test_signoff_records_revision_36(repo: PackRegistry) -> None:
     text = SIGNOFF.read_text(encoding="utf-8")
-    assert any(f"**Signed (revision {n}).**" in text for n in (36, 37))  # 37: decision 169
+    assert any(f"**Signed (revision {n}).**" in text for n in (36, 37, 38))  # 37: decision 169; 38: 201
     status = text.split("## Status", 1)[1].split("## Signed pack hashes", 1)[0]
     para = next(p for p in status.split("\n\n") if p.startswith("Revision 36 "))
     assert "owner decision 167" in para and "`told_opens_only: true`" in para
@@ -117,17 +116,15 @@ def test_signoff_records_revision_36(repo: PackRegistry) -> None:
     )
     table = text.split("## Signed pack hashes", 1)[1].split("## Pending re-signoff", 1)[0]
     rows = re.findall(r"^\| `([a-z_]+)` \| `([0-9a-f]{64})` \|$", table, re.M)
-    assert rows[-2] == ("noroloji", R36_NOROLOJI) and rows[-1] == ("noroloji", R37_NOROLOJI)
+    # Revision 37's row follows; revision 38 (decision 201; test_signoff_r38) added one row per department.
+    noro = [h for code, h in rows if code == "noroloji"]
+    assert noro[-3:-1] == [R36_NOROLOJI, R37_NOROLOJI]
     assert ("noroloji", R33_NOROLOJI) in rows  # revision 33's row is kept
     hashes = {d.code: repo.pack_hash(d.code) for d in repo.departments()}
-    # Signed, or the draft revision 38 awaiting sign-off (test_signoff_r38).
-    assert set(wording_status(hashes, read_signoff_record(SIGNOFF)).values()) <= {"signed", "pending"}
-    assert all(r38_draft.signed_or_pending(d, h, set(rows)) for d, h in hashes.items())
-    # Only noroloji's hash changed: every other department's last row is revision 33's (or its current hash
-    # is the draft revision 38's pending one, test_signoff_r38).
+    assert set(wording_status(hashes, read_signoff_record(SIGNOFF)).values()) == {"signed"}
+    # Every department's last row is its current hash (revision 38's).
     last = dict(rows)
-    pending = r38_draft.pending_hashes()
-    assert all(last[code] == digest or (code, digest) in pending for code, digest in hashes.items())
+    assert all(last[code] == digest for code, digest in hashes.items())
 
 
 @pytest.mark.parametrize("lang", ["en", "ar", "ru"])

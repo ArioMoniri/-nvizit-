@@ -8,7 +8,6 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-import r38_draft
 import yaml
 from conftest import REPO_PACKS
 from test_signoff_r33 import CURRENT_VERSIONS as R33_VERSIONS
@@ -119,7 +118,7 @@ def test_the_translations_are_re_pinned_with_no_new_text(repo: PackRegistry) -> 
 
 def test_signoff_records_revision_32(repo: PackRegistry) -> None:
     text = SIGNOFF.read_text(encoding="utf-8")
-    assert any(f"**Signed (revision {n}).**" in text for n in (32, 33, 36, 37))  # 33: decision 160
+    assert any(f"**Signed (revision {n}).**" in text for n in (32, 33, 36, 37, 38))  # 33: decision 160
     status = text.split("## Status", 1)[1].split("## Signed pack hashes", 1)[0]
     para = next(p for p in status.split("\n\n") if p.startswith("Revision 32 "))
     assert "owner decision 140" in para and "`pediatri` is unchanged" in para
@@ -128,8 +127,7 @@ def test_signoff_records_revision_32(repo: PackRegistry) -> None:
     table = text.split("## Signed pack hashes", 1)[1].split("## Pending re-signoff", 1)[0]
     signed = set(re.findall(r"^\| `([a-z_]+)` \| `([0-9a-f]{64})` \|$", table, re.M))
     for dept in (d.code for d in repo.departments()):
-        # or the draft revision 38 awaiting sign-off (test_signoff_r38)
-        assert r38_draft.signed_or_pending(dept, repo.pack_hash(dept), signed), dept
+        assert (dept, repo.pack_hash(dept)) in signed, dept
     # The revision-30 rows stay as history.
     assert ("dahiliye", "5e0fc07f6699d5df2790976d96cdac94005753242cf1596a95277d071ed674c4") in signed
 

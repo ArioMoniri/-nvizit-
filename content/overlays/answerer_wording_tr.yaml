@@ -157,10 +157,6 @@ items:
     source_sha256: 432bf3a90a0c8b061b7f42a7f36d88abf476333b69c31046576af01fc8176277
     approved_sha256: 14195f3c79b9a40450eadb333ac797409d9737a8bfaa40076093d598577730b7
     child_tr: "Karnın ağrıyor mu?"
-  child_bilious_vomit:
-    source_sha256: c14c94cb579c3fcf08f9c8c3091960769a3de99b0064e1dfcbb7596dee6697e0
-    approved_sha256: 88f170d710c91b8ec096d630b8622c1f3f52bdafb488d8a8a308185d51d531d9
-    child_tr: "Yeşil renkte kustun mu?"
   child_stool_blood:
     source_sha256: 68c3cc5cd056dcf4f84eaa5642333b65154c55dcedb52360e2b4e4f638db51c4
     approved_sha256: 210bc0afe4c8e9e19bccf932b1083ae0e0a00d3e7afefd4a0b6e63cc845eda3f

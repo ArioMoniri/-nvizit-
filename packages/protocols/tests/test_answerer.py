@@ -298,7 +298,8 @@ def test_red_flag_child_drafts_keep_the_alarm_words(shipped: PackRegistry):
         # Pack revision 31 (decision 143): the split dehydration question and the belly red flags.
         "child_dehydration": ("daha az çiş",),
         "child_dry_mouth": ("çok kuru", "gözyaşın gelmiyor"),
-        "child_bilious_vomit": ("Yeşil", "kustun"),
+        # Revision 38 (decision 201): `child_bilious_vomit` and its child form are retired (green vomit is
+        # asked once, by revision 33's `child_green_vomit`, which has no child form).
         "child_belly_distension": ("şişlik", "gerginlik"),
         "child_stiff_neck": ("Ateşinle", "ense", "sertleşti", "öne eğmekte"),
         "child_non_fading_rash": ("Ateşinle", "solmayan", "morumsu", "döküntü"),
@@ -568,10 +569,10 @@ def test_child_reported_line():
     assert an.child_reported_line(["Alerji"], confirmed=True) == "Çocuk bildirdi, ebeveyn onayladı: Alerji."
 
 
-#: Pack revision 31 (decision 143): the signed child ("sen") forms of the new paediatric questions.
+#: Pack revision 31 (decision 143): the signed child ("sen") forms of the new paediatric questions (the
+#: green-vomit one retired with its item in revision 38, decision 201).
 R31_CHILD = {
     "child_belly_pain": "Karnın ağrıyor mu?",
-    "child_bilious_vomit": "Yeşil renkte kustun mu?",
     "child_stool_blood": "Kakanda kan ya da kapkara renk gördün mü?",
     "child_belly_distension": "Karnında belirgin bir şişlik ya da gerginlik var mı?",
     "child_pain_migration": "Ağrın önce göbeğinin çevresinde başlayıp sonra sağ alt tarafa mı geçti?",

@@ -18,9 +18,9 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-import r38_draft
 import yaml
 from conftest import REPO_PACKS
+from test_signoff_r38 import VERSIONS as R38_VERSIONS
 
 from onvizit_protocols import PackRegistry
 from onvizit_protocols.i18n import source_sha256
@@ -69,8 +69,8 @@ def _by_id(rows: list[dict[str, Any]] | None) -> dict[str, dict[str, Any]]:
 @pytest.mark.parametrize("name", sorted(EDITED))
 def test_each_edited_pack_carries_its_revision_31_version(name: str) -> None:
     text = (REPO_PACKS / f"{name}.yaml").read_text(encoding="utf-8")
-    # The draft revision 38 (the reconciliation with revision 33; test_signoff_r38) is one step on.
-    assert _raw(name)["version"] == r38_draft.version(name, EDITED[name][1])
+    # Revision 38 (the reconciliation with revision 33, decision 201; test_signoff_r38) is one step on.
+    assert _raw(name)["version"] == R38_VERSIONS.get(name, EDITED[name][1])
     assert "Pack revision 31" in text and "decision 134" in text
 
 
@@ -78,13 +78,18 @@ def test_r3_1_the_child_belly_module(repo: PackRegistry) -> None:
     raw = _raw("pediatri")
     assert _by_id(raw["modules"])["child_belly"] == {"id": "child_belly", "title_tr": "Karın ağrısı"}
     items = _by_id(raw["items"])
+    # Revision 38 (decision 201; test_signoff_r38): green vomit is asked once, by revision 33's always-asked
+    # `child_green_vomit`; this revision's after-belly-ache `child_bilious_vomit` is retired.
+    assert "child_bilious_vomit" not in items and items["child_green_vomit"]["red_flag"]
     for item_id, text in LINES.items():
+        if item_id == "child_bilious_vomit":
+            continue
         assert items[item_id]["text_tr"] == text, item_id
         assert items[item_id]["module"] == "child_belly", item_id
-    flags = {i for i in LINES if items[i].get("red_flag")}
+    flags = {i for i in LINES if i in items and items[i].get("red_flag")}
     # Blood in the stool is YELLOW (decision 134), so a T0 question and not a red flag (every red flag
     # has a RED rule, test_content_packs); left unknown it raises the YELLOW all the same.
-    assert flags == {"child_bilious_vomit", "child_belly_distension"}
+    assert flags == {"child_belly_distension"}
     assert items["child_stool_blood"]["tier"] == "T0" and not items["child_stool_blood"].get("red_flag")
     # T1 since the draft revision 38 (was T2): revision 33's child red flags fill the question budget, so a T2
     # told check waited behind the bleeding screen (test_signoff_r38).
@@ -100,10 +105,10 @@ def test_r3_1_the_child_belly_module(repo: PackRegistry) -> None:
         ]
     reds = _by_id(raw["red_rules"])
     assert {r["script_id"] for r in reds.values()} == {"s_red_child"}
-    # Revision 33's must-add child red flags (decision 155, signed in decision 160) sit beside them since the
-    # draft revision 38 (test_signoff_r38).
+    # Revision 33's must-add child red flags (decision 155, signed in decision 160) sit beside it since
+    # revision 38 (decision 201; test_signoff_r38); `r_child_green_vomit` replaces `r_child_bilious_vomit`.
     r33 = {"r_child_face_swelling", "r_child_colour", "r_child_green_vomit", "r_child_testicular_pain"}
-    assert set(reds) == {"r_child_bilious_vomit", "r_child_belly_distension", *r33, "r_child_ingestion"}
+    assert set(reds) == {"r_child_belly_distension", *r33, "r_child_ingestion"}
     assert set(_by_id(raw["yellow_rules"])) >= {"y_child_stool_blood", "y_child_pain_migration"}
     unknown = _by_id(_raw("common_cocuk")["yellow_rules"])["y_child_red_flag_unknown"]["when"]["any"]
     for flag in (*flags, "child_stool_blood", "child_dry_mouth"):
@@ -187,9 +192,10 @@ def test_r6_r10_m4_d6_in_common() -> None:
     [
         (
             "pediatri",
-            {"child_belly_pain": "yes", "child_bilious_vomit": "yes"},
+            # Revision 38 (decision 201): green vomit is the always-asked `child_green_vomit`.
+            {"child_belly_pain": "yes", "child_green_vomit": "yes"},
             "RED",
-            "r_child_bilious_vomit",
+            "r_child_green_vomit",
         ),
         (
             "pediatri",
@@ -259,7 +265,7 @@ def test_copied_lines_carry_the_signed_translations(lang: str) -> None:
 
 def test_signoff_records_revision_31(repo: PackRegistry) -> None:
     text = SIGNOFF.read_text(encoding="utf-8")
-    assert any(f"**Signed (revision {n}).**" in text for n in (31, 32, 33, 36, 37))  # or a later revision
+    assert any(f"**Signed (revision {n}).**" in text for n in (31, 32, 33, 36, 37, 38))  # or a later revision
     head = text.split("## Status", 1)[0]
     assert "revision 31 (the open sim findings" in head and "2026-12-22 (revisions 28–31)" in head
     status = text.split("## Status", 1)[1].split("## Signed pack hashes", 1)[0]
@@ -277,8 +283,7 @@ def test_signoff_records_revision_31(repo: PackRegistry) -> None:
     table = text.split("## Signed pack hashes", 1)[1].split("## Pending re-signoff", 1)[0]
     signed = set(re.findall(r"^\| `([a-z_]+)` \| `([0-9a-f]{64})` \|$", table, re.M))
     for dept in (d.code for d in repo.departments()):
-        # or the draft revision 38 awaiting sign-off (test_signoff_r38)
-        assert r38_draft.signed_or_pending(dept, repo.pack_hash(dept), signed), dept
+        assert (dept, repo.pack_hash(dept)) in signed, dept
     # The revision-30 rows stay as history.
     assert ("dahiliye", "f55fb60598ba4843ac3320b7db4d651e63a69cbfa34757dfc121aa2cea7a5220") in signed
 

@@ -20,7 +20,6 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-import r38_draft
 import yaml
 from conftest import REPO_PACKS
 from eventlog import Log
@@ -76,15 +75,27 @@ PACK_VERSIONS = {
     "tibbi_onkoloji": "0.1.5",
     "uroloji": "0.1.13",
 }
+#: The packs revision 38 (decision 201; test_signoff_r38) edited, one step on.
+R38_VERSIONS = {
+    "common": "0.1.18",
+    "common_cocuk": "0.1.9",
+    "dahiliye": "0.1.13",
+    "enfeksiyon_hastaliklari": "0.1.6",
+    "fiziksel_tip_rehabilitasyon": "0.1.3",
+    "pediatri": "0.1.4",
+    "uroloji": "0.1.14",
+}
 #: Packs a later revision changed again: revisions 36 and 37 (owner decisions 167 and 169; test_signoff_r36,
 #: test_signoff_r37), and the draft revision 38 (the reconciliation with revision 31; test_signoff_r38).
-LATER_VERSIONS = {"noroloji": "0.1.11", **r38_draft.VERSIONS}
+LATER_VERSIONS = {"noroloji": "0.1.11", **R38_VERSIONS}
 #: The versions shipped now.
 CURRENT_VERSIONS = {**PACK_VERSIONS, **LATER_VERSIONS}
 #: Revision 33's noroloji hash, kept in the signed table after revision 36 replaced it.
 R33_NOROLOJI = "bba081b7ccf792e4555e16b4d84d594422e6a80b4eed27a434b707ebd391ae1d"
 #: Revision 37's noroloji hash (decision 169), the last signed row.
 R37_NOROLOJI = "511d7f8896baf2dc0b09b77d66d9e0e1114c2cf8d5eb093bc4a522b79d96b0e9"
+#: Revision 36's noroloji hash (decision 167).
+R36_NOROLOJI = "037c05c89a102a530957f036afccad20c53c5872d5e3dfe0146c79e29cdf4ae4"
 #: The decision tables revision 33 changed (alert rows and the new items' likelihoods), signed again.
 TABLE_VERSIONS = {
     "dermatoloji": "0.1.4",
@@ -236,24 +247,23 @@ def _walk(
 def test_revision_33_is_signed_under_decision_160(repo: PackRegistry) -> None:
     record = read_signoff_record(SIGNOFF)
     hashes = {d.code: repo.pack_hash(d.code) for d in repo.departments()}
-    # The draft revision 38 (the reconciliation with revision 31; test_signoff_r38) is pending, nothing else.
-    signed = {(c, h) for c, hs in record.signed.items() for h in hs}
-    assert all(r38_draft.signed_or_pending(c, h, signed) for c, h in hashes.items())
-    assert {(c, h) for c, hs in record.pending.items() for h in hs} == r38_draft.pending_hashes()
+    # Signed in revision 38 (the reconciliation with revision 31, decision 201; test_signoff_r38) since.
+    assert set(wording_status(hashes, record).values()) == {"signed"}
+    assert record.pending == {}
     text = SIGNOFF.read_text(encoding="utf-8")
     table = text.split("## Signed pack hashes", 1)[1].split("## Pending re-signoff", 1)[0]
     rows = re.findall(r"^\| `([a-z_]+)` \| `([0-9a-f]{64})` \|$", table, re.M)
     # The 26 rows of revision 33, one per department in order; revisions 36 and 37 (decisions 167 and 169)
     # each added a noroloji row after them and kept revision 33's.
-    # The draft revision 38 changed every department again (pending, test_signoff_r38), so the rows are
-    # revision 33's own: one per department, in order, with its noroloji row.
-    r33 = rows[-28:-2]
+    # Revision 38 (decision 201, test_signoff_r38) appended one row per department after them.
+    r33 = rows[-54:-28]
     assert [code for code, _ in r33] == sorted(hashes) and ("noroloji", R33_NOROLOJI) in r33
-    assert rows[-1] == ("noroloji", R37_NOROLOJI)
-    pending = text.split("## Pending re-signoff", 1)[1].split("## Revisions", 1)[0].strip()
-    assert pending.startswith("**Revision 38 (DRAFT), pending the owner's sign-off.**")
+    assert rows[-28:-26] == [("noroloji", R36_NOROLOJI), ("noroloji", R37_NOROLOJI)]
+    assert rows[-26:] == sorted(hashes.items())
+    assert text.split("## Pending re-signoff", 1)[1].split("## Revisions", 1)[0].strip().startswith("None.")
     status_par = text.split("## Status", 1)[1].split("## Signed pack hashes", 1)[0]
-    assert any(f"**Signed (revision {n}).**" in status_par for n in (33, 36, 37))  # 36: decision 167; 37: 169
+    # 36: decision 167; 37: 169; 38: 201
+    assert any(f"**Signed (revision {n}).**" in status_par for n in (33, 36, 37, 38))
     para = next(p for p in status_par.split("\n\n") if p.startswith("Revision 33 "))
     assert "owner decision 160" in para and "`R33_DECLINED_PATH` on" in para
     assert "replaces revision 20 item 5's YELLOW" in para
@@ -312,8 +322,7 @@ def test_changed_wording_is_unsigned_and_refused(tmp_path: Path) -> None:
     hashes = {d.code: changed.pack_hash(d.code) for d in changed.departments()}
     status = wording_status(hashes, read_signoff_record(packs / "SIGNOFF.md"))
     assert status["goz_hastaliklari"] == "unsigned"
-    # signed, or the draft revision 38 awaiting sign-off (test_signoff_r38)
-    assert {s for code, s in status.items() if code != "goz_hastaliklari"} <= {"signed", "pending"}
+    assert {s for code, s in status.items() if code != "goz_hastaliklari"} == {"signed"}
 
 
 def test_the_translations_are_current_and_signed_on_the_ai_draft_basis(repo: PackRegistry) -> None:
@@ -439,10 +448,8 @@ def test_every_told_flag_of_the_lexicon_has_a_confirmation(repo: PackRegistry) -
             item = pack.items.get(item_id)
             if item is not None and item.red_flag and item.kind == "yes_no" and not item.text_told_tr:
                 missing.append((d.code, item_id))
-    # The draft revision 38 (test_signoff_r38): revision 31's split dehydration items wait for their
-    # re-drafted
-    # confirmations (docs/review/signoff-r38.md) and get the generic told check meanwhile.
-    assert set(missing) <= {("pediatri", item_id) for item_id in r38_draft.TOLD_PENDING}, missing
+    # Revision 38 (decision 201): revision 31's split dehydration items have their own confirmations.
+    assert not missing, missing
 
 
 def test_a_told_red_flag_is_asked_as_its_confirmation(engine: SessionEngine, repo: PackRegistry) -> None:

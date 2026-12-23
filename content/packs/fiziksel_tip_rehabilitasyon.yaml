@@ -4,7 +4,7 @@
 # trigger and rules unchanged (`back_pain`: bladder or bowel control, saddle numbness, leg weakness, leg numbness).
 # Pack revision 33 (signed, owner decision 160; owner decision 155, 2026-12-22): the red-flag audit's must-add
 # items (new wording, rules and told-flag cues; reused signed items), signed as drafted on 2026-12-23.
-# Pack revision 38 (DRAFT, pending the owner's sign-off; docs/review/signoff-r38.md): revisions 31 and 33 were drafted
+# Pack revision 38 (signed, owner decision 201, 2026-12-23, clinician role; docs/review/signoff-r38.md): revisions 31 and 33 were drafted
 # apart and are reconciled here as their union, so no red flag of either is lost. One module and one trigger
 # (revision 33's `back_pain_screen` / `t_back_pain_screen`, opened by a back or a right or left leg pain, which covers
 # revision 31's back), every item of both (`bladder_bowel_change`, `saddle_anaesthesia`, `weakness_progressive`,
@@ -92,7 +92,7 @@ items:
     text_tr: "Bacaklarınızda ya da ayaklarınızda uyuşma var mı?"
 triggers:
   # Pack revision 33 (signed, owner decision 160; owner decision 155, red-flag audit must-add): a back or a right or
-  # left leg pain. Pack revision 38 (draft): it covers revision 31's `t_back_pain` (the pain site "bel"), retired here.
+  # left leg pain. Pack revision 38 (signed, decision 201): it covers revision 31's `t_back_pain` (the pain site "bel"), retired here.
   - id: t_back_pain_screen
     when: {any: [{item: pain_sites, contains: bel}, {item: pain_sites, contains: sag_bacak}, {item: pain_sites, contains: sol_bacak}]}
     activate_modules: [back_pain_screen]
