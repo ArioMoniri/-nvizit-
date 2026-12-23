@@ -564,6 +564,9 @@ export const Localise = z.object({
   multiple: z.boolean().default(true),
   map: z.boolean().default(false),
   ui: z.record(z.string(), z.string()).default({}),
+  /** Owner decision 135: the body map's finer hand and foot names, sent only once the owner signs them (the draft
+   *  words of the localisation overlay); until then the map shows the signed broader names. */
+  fine: z.array(z.object({ code: z.string(), label: z.string() })).default([]).catch([]),
   speaker: z.string().default("vela"),
   /** Owner decision 103: Viva's rendered clip of `text` (null: Vela says it live); `help_*` the same for `help`. */
   clip_url: z.string().nullable().default(null),
