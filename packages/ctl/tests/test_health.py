@@ -464,3 +464,47 @@ def test_health_reads_the_panel_address_over_the_file_and_skips_http(tree, tmp_p
     report = {"schema": health.SCHEMA_ID, "phase": "commissioning", "status": "warn",
               "generated_at": "2026-12-22T00:00:00Z", "checks": checks}  # fmt: skip
     jsonschema.validate(report, health.schema())
+
+
+def test_ready_gate_waits_on_own_checks_and_reports_the_outside_services(pod) -> None:
+    """N8: in production an endpoint that does not answer is a required failure of the report, and the
+    report fails; the installer's gate still opens, because every check of ours is fine."""
+    cfg = pod(phase="production")  # the example model address: nothing listens there
+    report = health.collect(cfg, database=False, timeout=0.5)
+    checks = by_name(report)
+    assert checks["endpoint.model"] == {**checks["endpoint.model"], "status": "fail", "code": "unreachable"}
+    assert report["status"] == "fail" and health.exit_code(report) == 1
+    gate = health.ready_gate(report)
+    assert gate["ready"] is True and gate["blocked_by"] is None and gate["own_failing"] == []
+    down = {e["name"]: e["code"] for e in gate["external_down"]}
+    assert down["endpoint.model"] == "unreachable" and set(down) <= {
+        "endpoint.model", "endpoint.stt", "endpoint.tts", "endpoint.appointments",
+    }  # fmt: skip
+    blocked = health.ready_gate(report, require_external=True)
+    assert blocked["ready"] is False and blocked["blocked_by"] == "external"
+
+
+def test_ready_gate_shuts_on_any_own_check(pod) -> None:
+    report = health.collect(pod(ready=False, phase="production"), database=False, timeout=0.5)
+    gate = health.ready_gate(report)
+    assert gate["ready"] is False and gate["blocked_by"] == "own"
+    assert {"name": "process.api", "status": "fail", "code": "unreachable"} in gate["own_failing"]
+    assert gate["external_down"], "the outside services are still listed"
+    for own in ("secrets", "database", "database.owner", "keys", "content", "knowledge"):
+        doc = {"checks": [
+            {"name": "process.api", "status": "ok", "code": "ready", "required": True},
+            {"name": own, "status": "fail", "code": "x", "required": True},
+        ]}  # fmt: skip
+        assert health.ready_gate(doc)["blocked_by"] == "own", own
+        doc["checks"][1]["status"] = "warn"
+        assert health.ready_gate(doc)["ready"], f"{own}: a warning does not shut the gate"
+    advisory = {"checks": [
+        {"name": "process.api", "status": "ok", "code": "ready", "required": True},
+        {"name": "clock_offset", "status": "fail", "code": "offset_not_applied", "required": True},
+        {"name": "certificate.model", "status": "fail", "code": "expired", "required": False},
+    ]}  # fmt: skip
+    assert health.ready_gate(advisory)["ready"], "only the checks of our own processes and data gate"
+    assert health.ready_gate({"checks": []})["own_failing"][0]["code"] == "no_process_reported"
+    assert [health.scope(n) for n in ("process.api", "knowledge", "endpoint.tts", "tls")] == [
+        "own", "own", "external", "other",
+    ]  # fmt: skip
