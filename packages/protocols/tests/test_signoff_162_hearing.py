@@ -52,8 +52,9 @@ def test_the_hearing_lines_are_the_signed_words_in_every_language(lang: str) -> 
         assert phrases[pid].text == texts[lang], (lang, pid)
         assert phrases[pid].kind == "clarify"
         assert not phrases[pid].template
-        # Spoken live: no clip yet, so the Turkish keeps the clip gate's marker until one is rendered.
-        assert phrases[pid].pending_review
+        # Viva's clips are rendered (tr/en/ar/ru, content/clips/manifest.json): the clip gate's marker is
+        # gone, so verify_manifest now requires a clip for each.
+        assert not phrases[pid].pending_review
 
 
 def test_signoff_records_decision_162_by_role_only() -> None:
