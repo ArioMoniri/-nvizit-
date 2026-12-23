@@ -34,5 +34,9 @@
  "noroloji/vision_change tansiyonum yüksek mi": "a question put back to the staff (on-site r17): the side line, never an answer",
  "noroloji/vision_change çişi az mı acaba?": "a question put back to the staff (on-site r17): the side line, never an answer",
  "noroloji/vision_change Şikâyetiniz başladığından beri nasıl seyretti?": "a question put back to the staff (on-site r17): the side line, never an answer",
- "goz_hastaliklari/painful_red_eye_vision termometreyle bakmadık ama sıcak": "kit 3e (verifier probe): \"bakmadık\" (did not look) to a red flag is a checked unknown, never a no"
+ "goz_hastaliklari/painful_red_eye_vision termometreyle bakmadık ama sıcak": "kit 3e (verifier probe): \"bakmadık\" (did not look) to a red flag is a checked unknown, never a no",
+ "dahiliye/cough_present bilmiyorum hiç ölçmedim": "kit 3e (T1 verification): \"bilmiyorum\" with \"hiç\" and no no word is a checked unknown, never a no",
+ "noroloji/vision_change bilmiyorum hiç ölçmedim": "kit 3e (T1 verification): \"bilmiyorum\" with \"hiç\" and no no word is a checked unknown, never a no",
+ "dahiliye/cough_present hiç bilmiyorum": "kit 3e (T1 verification): \"bilmiyorum\" with \"hiç\" and no no word is a checked unknown, never a no",
+ "noroloji/vision_change hiç bilmiyorum": "kit 3e (T1 verification): \"bilmiyorum\" with \"hiç\" and no no word is a checked unknown, never a no"
 }
