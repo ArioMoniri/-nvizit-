@@ -83,6 +83,7 @@ from onvizit_inference.voice.anonymise import (
     VoiceAnonymiseError,
     media_type,
 )
+from onvizit_inference.voice.characters import CharacterVoices
 from onvizit_inference.voice.live import LiveSpeech, LiveSpeechError
 from onvizit_inference.voice.spoken import SpokenFn, resolve_spoken
 from onvizit_inference.voice.storage import (
@@ -359,19 +360,23 @@ def build_services(
         silence_commit_ms=settings.stt_silence_commit_ms,
         interim_ms=settings.hearing_interim_ms,
     )
+    characters = CharacterVoices.from_settings(settings)
     live = LiveSpeech(
         build_tts(settings, http, elevenlabs_tts, key=secrets.getter("tts")),
         clips.spoken_text,
         voice=settings.tts_voice,
         fmt=settings.tts_format,
         deadline_ms=settings.tts_live_deadline_ms,
+        choose=characters.live_voice,
     )
     voice_changer = ElevenLabsVoiceChanger(
         http, settings.elevenlabs_base_url, el_key, settings.voice_anonymise_timeout_s
     )
     icd_runtime = IcdRuntime(settings.icd_tables_dir, allow_synthetic=settings.icd_allow_synthetic)
     cloud_video = {**CLOUD_DEFAULTS, "media.video.cloud_model": settings.media_video_cloud_model}
-    media = build_media(settings, http, clips, clip_store, elevenlabs_tts, secrets, policy, cloud_video)
+    media = build_media(
+        settings, http, clips, clip_store, elevenlabs_tts, secrets, policy, cloud_video, characters
+    )
 
     def speech_adapter(side: str, kind: str) -> Any:
         """A blank adapter of ``kind`` (``stt.adapter`` / ``tts.adapter`` changed in the panel); the endpoints
@@ -391,7 +396,7 @@ def build_services(
         media,
         cloud_video,
         make_adapter=speech_adapter,
-        make_voice=lambda: on_prem_voice(replace(settings, tts_url=""), http, secrets),
+        make_voice=lambda: on_prem_voice(replace(settings, tts_url=""), http, secrets, characters),
     )
     runtime = icd_sync = None
     if onprem:
@@ -399,7 +404,13 @@ def build_services(
             settings,
             http,
             lambda values: apply_settings(
-                values, gateway=deps.llm, relay=relay, live=live, icd=icd_runtime, endpoints=endpoints.apply
+                values,
+                gateway=deps.llm,
+                relay=relay,
+                live=live,
+                icd=icd_runtime,
+                endpoints=endpoints.apply,
+                characters=characters,
             ),
             interval_s=settings.runtime_settings_interval_s,
             also=(secrets.refresh, PromptSync(settings, http).pull),
@@ -430,8 +441,14 @@ def build_services(
     )
 
 
-def on_prem_voice(settings: Settings, http: httpx.AsyncClient, secrets: SecretSource) -> VoiceProvider:
-    """The on-prem text-to-speech endpoint as a voice of the media catalogue (``tts.url``)."""
+def on_prem_voice(
+    settings: Settings,
+    http: httpx.AsyncClient,
+    secrets: SecretSource,
+    characters: CharacterVoices | None = None,
+) -> VoiceProvider:
+    """The on-prem text-to-speech endpoint as a voice of the media catalogue (``tts.url``). It renders Vela's
+    lines (owner decision 103) in her voice, chosen by her sex (``characters``, owner decision 164)."""
     adapter = HttpTts(
         http,
         settings.tts_url,
@@ -443,7 +460,8 @@ def on_prem_voice(settings: Settings, http: httpx.AsyncClient, secrets: SecretSo
         fmt="mp3",
         secondary_url=settings.tts_secondary_url,
     )
-    return VoiceProvider(adapter, settings.tts_voice, connected=lambda: adapter.configured)
+    choose = (lambda: characters.on_prem_voice("vela")) if characters is not None else None
+    return VoiceProvider(adapter, settings.tts_voice, connected=lambda: adapter.configured, choose=choose)
 
 
 def build_media(
@@ -455,6 +473,7 @@ def build_media(
     secrets: SecretSource,
     policy: EgressPolicy,
     cloud_video: dict[str, str],
+    characters: CharacterVoices | None = None,
 ) -> MediaService:
     """The providers a catalogue regeneration can use. Voice: the cloud provider while its key is present,
     the on-prem endpoint while its address is set. Video: the cloud provider (mascot/higgsfield.py) while
@@ -468,10 +487,12 @@ def build_media(
                 lambda: quality.parse_formats(settings.tts_quality_formats),
             ),
             connected=lambda: elevenlabs.has_key,
+            # The catalogue's cloud renders are the host's lines (voices.Provenance.of_asset): Viva's voice.
+            choose=(lambda: characters.cloud_voice("viva") or "default") if characters is not None else None,
         )
     }
     if settings.tts_adapter == "http":
-        voice["on_prem"] = on_prem_voice(settings, http, secrets)
+        voice["on_prem"] = on_prem_voice(settings, http, secrets, characters)
     cloud = HiggsfieldLipSync(
         http,
         policy,

@@ -451,6 +451,41 @@
       "pattern": "^[^{}<>\\r\\n]*$",
       "default": "Vela"
     },
+    "voices.viva.cloud_voice_id": {
+      "type": "string",
+      "maxLength": 64,
+      "pattern": "^[A-Za-z0-9]*$",
+      "default": "NNn9dv8zq2kUo7d3JSGG"
+    },
+    "voices.vida.cloud_voice_id": {
+      "type": "string",
+      "maxLength": 64,
+      "pattern": "^[A-Za-z0-9]*$",
+      "default": "2PwDxni9MpXdYqgALrBh"
+    },
+    "voices.vela.cloud_voice_id": {
+      "type": "string",
+      "maxLength": 64,
+      "pattern": "^[A-Za-z0-9]*$",
+      "default": "9Hlhs8vhmiUvbP4rTY7C"
+    },
+    "voices.vela.on_prem_voice": {
+      "type": "string",
+      "maxLength": 64,
+      "pattern": "^[^\\s{}<>]*$",
+      "default": ""
+    },
+    "voices.on_prem_sexes": {
+      "type": "object",
+      "additionalProperties": {
+        "enum": [
+          "female",
+          "male"
+        ]
+      },
+      "maxProperties": 16,
+      "default": {}
+    },
     "appointments.adapter": {
       "enum": [
         "fake",
