@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from onvizit_obs import SafeError
-from onvizit_protocols import ddx, dialogue
+from onvizit_protocols import ddx, dialogue, voices
 from onvizit_protocols import medicine_clarify as mc
 from onvizit_protocols.allergy_recall import recall_for
 from onvizit_protocols.answer_support import (
@@ -103,7 +103,7 @@ from onvizit_protocols.narrative_fill import (
     weight_plausible,
 )
 from onvizit_protocols.normalise_tr import normalise_tr
-from onvizit_protocols.phrases import PhraseFileError, cached_phrases, told_confirm_text
+from onvizit_protocols.phrases import PhraseFileError, cached_phrases, is_told_confirm, told_confirm_text
 from onvizit_protocols.rank_plan import plan_pick
 from onvizit_protocols.red_core import (
     RED_CORE_CLOSING_BEYOND_MAX,
@@ -181,6 +181,7 @@ from onvizit_api import (
     premise_check,
     previsit_flow,
     research,
+    settings_store,
     severity_readback,
     side_replies,
     site_localise,
@@ -207,7 +208,7 @@ from onvizit_api.engine_adapter import (
 )
 from onvizit_api.eventstore import StoredEvent
 from onvizit_api.ids import uuid7
-from onvizit_api.inference import LaneResult
+from onvizit_api.inference import INTERACTIVE_MARGIN_MS, LaneResult
 from onvizit_api.medlog import MedlogConflict, MedlogEntry
 from onvizit_api.metrics import (
     AI_LANES_SKIPPED,
@@ -392,6 +393,10 @@ class Loaded:
     # Site P0 2026-12-22: when this request began (monotonic seconds): its model calls share one budget,
     # ``extract_request_deadline_s``, so the booth always gets its answer before its own 30 s.
     started: float = field(default_factory=time.monotonic)
+    # This request is a story turn (POST /narrative): its story readings keep the extraction deadline (owner
+    # decision 159). In every other request a story reading (an owed turn's late read, a turn queued while
+    # the GPU warmed) is waited for no longer than ``model.interactive_budget_ms`` and merged when it comes.
+    story: bool = False
 
     @property
     def closed(self) -> bool:
@@ -2799,6 +2804,7 @@ class BoothService:
         extracted after every turn and stay pending until the single batched check; the narrative
         ends on done, the signed turn limit or the signed time limit, whichever comes first."""
         loaded = await self.load_open(db, session_id)
+        loaded.story = True  # decision 159: the story's reading is waited for
         await self.require_scope(db, session_id, consent.HEALTH_DATA)
         if source == "voice" and text is not None:
             await self.require_scope(db, session_id, consent.VOICE)
@@ -3077,7 +3083,10 @@ class BoothService:
                 return
             if get(loaded.state, "final_check"):
                 return
-            if not await self._late_turn(db, loaded, ref, source):
+            read = await self._late_turn(db, loaded, ref, source)
+            if read and (loaded.session_id, ref) in _LATE_PENDING:
+                return  # cut at the budget, merged when it comes: one model call per request
+            if not read:
                 # The lane failed: the turn stays owed and is tried again after a pause, once in all
                 # with its own reading (site retest 2026-12-22, finding 5); then it is given up.
                 if len(_LATE_FAILED) > 10_000:
@@ -4024,6 +4033,14 @@ class BoothService:
             return None
         return budget - (time.monotonic() - loaded.started)
 
+    async def _story_budget_ms(self, loaded: Loaded) -> int | None:
+        """``model.interactive_budget_ms`` for a reading the patient waits on in a request other than a
+        story turn; None in POST /narrative (owner decision 159) or with a client that has no budget."""
+        if loaded.story:
+            return None
+        budget = getattr(self.s.inference, "interactive_budget_ms", None)
+        return int(await budget()) if callable(budget) else None
+
     @staticmethod
     def _story_first_sent(loaded: Loaded, text: str) -> bool:
         """Site P0 2026-12-22: True the first time these story words go to the model in this visit (they
@@ -4089,12 +4106,32 @@ class BoothService:
             finally:
                 _EXTRACT_BUSY.discard(session_id)
 
+        # Kit 3c on the pod: outside POST /narrative a story reading (an owed turn's late read, a queued
+        # turn) blocked /confirmations and /answers for up to its 28 s; the patient waits for it, or for a
+        # reply's reading, no longer than the interactive budget; a story reading is merged when it comes
+        # (``late`` below), a reply's is left to the rules.
+        budget_ms = await self._story_budget_ms(loaded) if late is not None or interactive else None
+        wait = deadline
+        if budget_ms is not None:
+            # The budget counts from the start of the request (what it already spent is gone), less the
+            # margin the speech service is given too, so the booth has its answer within the budget.
+            left = max(0.1, (budget_ms - INTERACTIVE_MARGIN_MS) / 1000 - (time.monotonic() - loaded.started))
+            wait = left if deadline is None else min(deadline, left)
         _EXTRACT_BUSY.add(session_id)
         # The call (its wait for a slot included) is cancelled at the deadline and never waited for (its
         # transport may take a while to give up): the request answers in time whatever the model server
         # does.
         task = asyncio.ensure_future(guarded())
-        done, _ = await asyncio.wait({task}, timeout=deadline)
+        asked = time.monotonic()
+        done, _ = await asyncio.wait({task}, timeout=wait)
+        if not done and budget_ms is not None and wait is not None and wait < (deadline or float("inf")):
+            # Codes and numbers only, as the api's own cut line (inference.py).
+            logger.warning(
+                "interactive_budget_cut lane=extraction path=/internal/extract budget_ms=%d latency_ms=%d",
+                budget_ms,
+                int((time.monotonic() - asked) * 1000),
+            )
+            OPTIONAL_STEP_FAILED.labels(step="interactive_budget").inc()
         if not done:
             # Site P0 2026-12-22: the reading ran past the booth's 30 s (a long complaint, or the model
             # server queueing two kiosks' calls) and the booth got no answer at all (``no_body``). The
@@ -6996,8 +7033,22 @@ class BoothService:
         """One line spoken in this session, and who speaks it (owner decision 103). The intended speaker is
         the host: her own cloud clip of the exact text when it exists (with a clip manifest), else live
         speech by the session's live speaker. When Viva's cloud voice fails mid-session the line goes to
-        Vela, never to an on-prem imitation of Viva; when no voice answers, 503 and the text stays."""
-        pin = voice_identity.pin_of(self, await self.load(db, session_id))
+        Vela, never to an on-prem imitation of Viva; when no voice answers, 503 and the text stays.
+
+        Owner decision 202: a told confirmation (:meth:`told_confirmation`) is Vida's. On the pod, with the
+        colleague part of the booth, he says it live in his own male voice of the pod's text-to-speech (the
+        speech service keeps it, so a repeat plays at once); when he has no such voice it is Vela's, as
+        before."""
+        loaded = await self.load(db, session_id)
+        if (
+            self.s.settings.deployment == "onprem"
+            and self.told_confirmation(text, language)
+            and await self.colleague_on(db, loaded)
+        ):
+            url = await self.s.inference.tts(text, language, voices.TOLD_CONFIRM_SPEAKER)
+            if url is not None:
+                return {"clip_url": url, "speaker": voices.TOLD_CONFIRM_SPEAKER}
+        pin = voice_identity.pin_of(self, loaded)
         decided = pin.resolve("viva", None)
         if self.s.settings.clips_manifest or self.s.catalogue is not None:
             try:
@@ -7018,6 +7069,29 @@ class BoothService:
         raise SafeError(
             "voice_unavailable", "Sesli okuma şu anda kullanılamıyor.", status_code=503, retryable=True
         )
+
+    def told_confirmation(self, text: str, language: str) -> bool:
+        """Owner decision 202: ``text`` is a told confirmation, the check of what the story already told: the
+        signed templates ``told_confirm`` ("Anlattığınıza göre: …: …. Doğru mu?", the told-list check too)
+        and ``told_confirm_absent``, or a pack item's own signed told line (``item:<id>:told``,
+        ``item:<id>:told_proxy``: "…söylediniz. Doğru anladım mı?") in the session language."""
+        directory = getattr(self.s.registry, "phrases_dir", None)
+        if directory is not None and is_told_confirm(directory, language, text):
+            return True
+        try:
+            key = clip_sha256(normalise_clip_text(text, language), language)
+        except (ValueError, KeyError):
+            return False
+        return key in told_line_keys(self.s.registry, language)
+
+    async def colleague_on(self, db: AsyncSession, loaded: Loaded) -> bool:
+        """The colleague is part of this booth (``colleague.mode`` not ``off``): read from the settings, and
+        taken as on when they cannot be read."""
+
+        async def mode() -> bool:
+            return (await settings_store.snapshot(db)).values.get("colleague.mode") != "off"
+
+        return bool(await self.optional(None, loaded, "colleague_mode", True, mode))
 
     async def summary(
         self, db: AsyncSession, session_id: uuid.UUID, loaded: Loaded | None = None
@@ -8387,6 +8461,33 @@ def told_absent_check(question: Mapping[str, Any]) -> bool:
 
 #: Review of pack revision 22 (SC8): the plain confirmations of a told "no" taken without a read-back.
 _PLAIN_ABSENT_CONFIRM = frozenset({"evet", "dogru", "dogrudur", "aynen", "tamam", "tamamdir"})
+
+
+_TOLD_KEYS: dict[tuple[int, str], frozenset[str]] = {}
+
+
+def told_line_keys(registry: Any, language: str) -> frozenset[str]:
+    """The clip keys of every pack item's own told line in ``language`` (owner decision 202; pack revision
+    38's ``text_told_tr`` / ``text_told_proxy_tr``), across the departments; read once per registry."""
+    key = (id(registry), language)
+    if key not in _TOLD_KEYS:
+        found: set[str] = set()
+        try:
+            codes = [d.code for d in registry.departments()]
+        except (AttributeError, TypeError):
+            codes = []
+        for code in codes:
+            try:
+                clips = (
+                    registry.pack(code).clips
+                    if language == "tr"
+                    else registry.localized(code, language).clips
+                )
+            except (AttributeError, KeyError, ValueError):
+                continue
+            found |= {c.sha256 for k, c in clips.items() if k.endswith((":told", ":told_proxy"))}
+        _TOLD_KEYS[key] = frozenset(found)
+    return _TOLD_KEYS[key]
 
 
 def told_check_confirmed(
