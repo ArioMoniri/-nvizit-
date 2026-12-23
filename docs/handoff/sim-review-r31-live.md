@@ -1,6 +1,6 @@
 # Önvizit sim review r31: live-model pilot (claude/onprem-adapters f52e01c)
 
-Rounds 25–30 ran rules-only, so the model lanes were never checked against a live model. This round is the first live check. It drove the booth against a real Qwen chat-completions endpoint in one container. The endpoint was OpenRouter. The model was the same family and size as the hospital's text-only Qwen: the Qwen3 30B-A3B instruct of ADR 0002. Its exact id is only in `scripts/ops/sim/live_openrouter.toml`.
+Rounds 25–30 ran rules-only, so the model lanes were never checked against a live model. This round is the first live check. It drove the booth against a real chat-completions endpoint in one container. The endpoint was OpenRouter. The model was the same family and size as the hospital's text-only model, the designated on-prem model of ADR 0002. Its exact id is never written in the repository: the harness reads it from `ONVIZIT_SIM_MODEL_NAME` at run time.
 
 **The run was cut short by credit.** The OpenRouter account ran out of credit partway through. This was the account's own balance, not this round's budget. From 15:40:58 UTC every call got HTTP 402 ("can only afford 388 tokens"). So the live-model evidence is:
 - 3 complete visits: the estimate visit, and `r31-cough-hemoptysis` in each profile;

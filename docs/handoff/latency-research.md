@@ -1,6 +1,6 @@
 # Booth latency: measured first, then fixed (state of the art, 2026)
 
-For the pod: one hospital-run, vLLM-style OpenAI-compatible server, Qwen, **two slots**, text only, about
+For the pod: one hospital-run, vLLM-style OpenAI-compatible server, the designated on-prem model, **two slots**, text only, about
 **6 s a model call**. The booth's own work (rules, engine, database) is about 0.1 s a step.
 
 ## 1. What was measured

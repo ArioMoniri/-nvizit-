@@ -1,6 +1,6 @@
 # POD-EVAL: the strict review and evaluation team for the in-house pod
 
-**Run by:** the on-site session, on the hospital pod (its GPU, the designated Qwen model, the in-house STT and TTS). It may use its own subagents. Owner decision 204.
+**Run by:** the on-site session, on the hospital pod (its GPU, the designated on-prem model, the in-house STT and TTS). It may use its own subagents. Owner decision 204.
 **Reports to:** the build session, on PR #271, one comment per finding (template below).
 **What the build session does with a finding:** opens a GitHub issue, assigns it to a team (docs/handoff/SPRINTS.md), and a builder fixes it in a PR. The fix is verified in the cloud, then on the pod by POD-EVAL again.
 

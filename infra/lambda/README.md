@@ -17,18 +17,18 @@ its private key is discarded).
 | Piece | Detail |
 |---|---|
 | vLLM | `vllm/vllm-openai:v0.35.0@sha256:626d4b15…` (pinned), OpenAI-compatible on `127.0.0.1:8000`, `--enable-prefix-caching`, API key from `VLLM_API_KEY` (equivalent to `--api-key`, kept out of argv) |
-| Model | served as `Qwen/Qwen3-30B-A3B-Instruct-2507`; checkpoint per GPU (table below), revision pinned |
+| Model | the designated on-prem model, served as `ONVIZIT_LLM_MODEL` (else the neutral `designated-model`); checkpoint per weight format from `ONVIZIT_GPU_CHECKPOINTS` (`int4=<org>/<repo>@<revision>,fp8=…`, never committed), revision pinned; no checkpoint configured = no launch |
 | TLS | Caddy `2.11.9-alpine` on :443, public certificate for `<ip-dashed>.sslip.io` via TLS-ALPN-01 (port 80 stays closed) |
 | Firewall | dedicated per-region ruleset `onvizit-llm-https`, tcp/443 only. The account's global firewall rules are shared with other teams and are never modified |
 | Weights cache | persistent filesystem `onvizit-models` (primary region; `onvizit-models-<region>` elsewhere), HF cache at `/lambda/nfs/<fs>/hf` |
 | Tags | every instance is tagged `onvizit=llm` and named `onvizit-llm-<timestamp>`; only that prefix is ever terminated |
 
-| Instance type | Checkpoint | max-model-len | Price (on-demand, read 2026-12-10) |
+| Instance type | Weights | max-model-len | Price (on-demand, read 2026-12-10) |
 |---|---|---|---|
-| `gpu_1x_a10` (24 GB) — default | `cyankiwi/Qwen3-30B-A3B-Instruct-2507-AWQ-4bit@8d3f99ed` | 12 288 | **$1.29/h** |
-| `gpu_1x_a6000` (48 GB) — opt-in | same AWQ | 32 768 | $1.09/h |
-| `gpu_1x_a100` / `_sxm4` (40 GB) | same AWQ | 32 768 | $1.99/h |
-| `gpu_1x_h100_pcie` (80 GB) | `Qwen/Qwen3-30B-A3B-Instruct-2507-FP8@5a5a7763` | 32 768 | $3.79/h |
+| `gpu_1x_a10` (24 GB) — default | 4-bit (`int4`) | 12 288 | **$1.29/h** |
+| `gpu_1x_a6000` (48 GB) — opt-in | same 4-bit (`int4`) | 32 768 | $1.09/h |
+| `gpu_1x_a100` / `_sxm4` (40 GB) | same 4-bit (`int4`) | 32 768 | $1.99/h |
+| `gpu_1x_h100_pcie` (80 GB) | FP8 (`fp8`) | 32 768 | $3.79/h |
 
 Prices change; `python3 lambda_ctl.py types` prints the live list. Preference order is
 `ONVIZIT_GPU_INSTANCE_TYPES` (default A10 → A100 → A100 SXM4 → H100), first region with capacity
