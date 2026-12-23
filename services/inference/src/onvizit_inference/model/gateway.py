@@ -29,6 +29,7 @@ from typing import Any
 
 import httpx
 from onvizit_obs import verifiers
+from onvizit_obs.endpoints import calling
 
 from onvizit_inference.config import Settings
 from onvizit_inference.llm import LlmClient, LlmError, LlmResult
@@ -523,7 +524,8 @@ class ModelGateway:
             timeout_retried = False
             while True:
                 try:
-                    out = await adapter.send(lane, req, reject=reject, on_retry=on_retry)
+                    with calling(job):  # the job, in the admin panel's drill-down of the model's calls
+                        out = await adapter.send(lane, req, reject=reject, on_retry=on_retry)
                 except LlmError as exc:
                     # Report writing can wait: one more try after a timeout. A patient cannot.
                     if exc.code != "timeout" or not timeout_retry or timeout_retried:

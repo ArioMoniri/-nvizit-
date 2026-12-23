@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from typing import Any
 
 import httpx
+from onvizit_obs.endpoints import calling
 
 from onvizit_api import step_timing
 from onvizit_api.canonical import hash_obj
@@ -279,15 +280,18 @@ class InferenceClient:
         data: dict[str, Any] | None = None
         error_body: Any = None
         try:
-            resp = await asyncio.wait_for(
-                self._client.post(
-                    f"{self.base_url}{path}",
-                    json=payload,
+            with calling(metric_lane or lane):  # the lane, in the drill-down of the endpoint's calls
+                resp = await asyncio.wait_for(
+                    self._client.post(
+                        f"{self.base_url}{path}",
+                        json=payload,
+                        timeout=deadline_ms / 1000,
+                        headers={**self._headers(), PRIORITY_HEADER: "background"}
+                        if ahead
+                        else self._headers(),
+                    ),
                     timeout=deadline_ms / 1000,
-                    headers={**self._headers(), PRIORITY_HEADER: "background"} if ahead else self._headers(),
-                ),
-                timeout=deadline_ms / 1000,
-            )
+                )
             if resp.status_code == 504:
                 outcome = "deadline"
             elif resp.status_code >= 400:

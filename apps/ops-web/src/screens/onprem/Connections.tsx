@@ -13,10 +13,12 @@
  * - `OutageBanner`: a red line on every page while a core endpoint has failed for more than 5 minutes (site N7).
  * No key is ever shown or kept here: a key field is cleared as soon as it is sent.
  */
-import { Card, InlineError, PageHeader, Skeleton, StatusBadge, type Status } from "@onvizit/ui";
-import { Button } from "@/components/ui";
+import { Card, InlineError, PageHeader, SegmentedControl, Skeleton, StatusBadge, type Status } from "@onvizit/ui";
+import { Button, Tabs } from "@/components/ui";
+import { callsPath, shapeText, type CallsDoc, type EndpointCall } from "@/lib/monitoring";
 import { fmtDateTime, fmtNumber } from "@onvizit/ui/format";
-import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { TimeSeries } from "@onvizit/ui/charts/TimeSeries";
 import { useAdminSession } from "@/onprem/session";
 import { PodHealthSection } from "@/screens/onprem/PodHealth";
 import { adminRequest, isAdminApiError, type SettingValue } from "@/lib/adminApi";
@@ -439,7 +441,48 @@ const pct = (v: number | null) => (v === null ? "—" : `%${fmtNumber(v * 100, {
 const ms = (v: number | null) => (v === null ? "—" : `${fmtNumber(v)} ms`);
 const when = (v: string | null) => (v ? fmtDateTime(v) : "—");
 
+type ConnTab = "uc-noktalar" | "cagrilar" | "sertifikalar";
+const CONN_TABS: { value: ConnTab; label: string }[] = [
+  { value: "uc-noktalar", label: "Uç noktalar" },
+  { value: "cagrilar", label: "Çağrı ayrıntıları" },
+  { value: "sertifikalar", label: "Sertifikalar" },
+];
+
+function initialTab(): ConnTab {
+  if (typeof window === "undefined") return "uc-noktalar";
+  const v = new URLSearchParams(window.location.search).get("sekme");
+  return CONN_TABS.some((t) => t.value === v) ? (v as ConnTab) : "uc-noktalar";
+}
+
 export function ConnectionsScreen() {
+  const [tab, setTab] = useState<ConnTab>(initialTab);
+  const [drill, setDrill] = useState<string | undefined>(() =>
+    typeof window === "undefined" ? undefined : (new URLSearchParams(window.location.search).get("uc") ?? undefined),
+  );
+  const choose = (t: ConnTab, endpoint?: string) => {
+    setTab(t);
+    if (endpoint !== undefined) setDrill(endpoint);
+    const q = new URLSearchParams(window.location.search);
+    q.set("sekme", t);
+    if (endpoint) q.set("uc", endpoint);
+    window.history.replaceState(null, "", `${window.location.pathname}?${q.toString()}`);
+  };
+  return (
+    <>
+      <PageHeader className="ops-header" module="ops" meta="Dış bağlantılar" title="Bağlantılar" />
+      <div className="onp-page">
+        <p className="ops-lead">Her uç noktanın durumu, gecikmesi ve hata oranı; çağrı ayrıntılarında son 7 günün çağrıları. İçerik ve hasta bilgisi tutulmaz: gövdelerin yalnızca alan adları ve türleri görünür.</p>
+        <Tabs label="Bağlantılar bölümleri" items={CONN_TABS} value={tab} onChange={(t) => choose(t)}>
+          {tab === "uc-noktalar" ? <EndpointsCard onDrill={(e) => choose("cagrilar", e)} /> : null}
+          {tab === "cagrilar" ? <CallsCard key={drill ?? ""} initialEndpoint={drill} /> : null}
+          {tab === "sertifikalar" ? <CertificatesCard /> : null}
+        </Tabs>
+      </div>
+    </>
+  );
+}
+
+function EndpointsCard({ onDrill }: { onDrill: (endpoint: string) => void }) {
   const { roles } = useAdminSession();
   // Read on demand, never polled: a poll would keep an unattended session alive.
   const [load, reload] = useAdmin<Telemetry>("/telemetry/endpoints");
@@ -447,9 +490,6 @@ export function ConnectionsScreen() {
   const canProbe = useAdminSession().can(...SETTINGS_WRITERS);
   return (
     <>
-      <PageHeader className="ops-header" module="ops" meta="Dış bağlantılar" title="Bağlantılar" />
-      <div className="onp-page">
-        <p className="ops-lead">Her dış uç noktanın durumu, son başarılı çağrısı, son hata kodu, gecikmesi ve hata oranı. Bir uç noktanın ayarı değişince durum yalnızca değişiklikten sonraki çağrılara bakar (1 saatlik oran eski hataları da sayar). İçerik ve hasta bilgisi tutulmaz; sayılar hizmet yeniden başlayınca sıfırlanır.</p>
         <PodHealthSection roles={roles} />
         {load.status === "loading" ? <Skeleton variant="card" label="Bağlantılar yükleniyor" /> : null}
         {load.status === "error" ? <InlineError reason={load.text} onRetry={reload} /> : null}
@@ -543,13 +583,18 @@ export function ConnectionsScreen() {
                           {fmtNumber(e.calls_1h)} / {fmtNumber(e.calls_24h)}
                         </td>
                         <td>
-                          {e.recent.length ? (
-                            <Button variant="secondary" aria-expanded={open === id} onClick={() => setOpen(open === id ? null : id)}>
-                              {open === id ? "Gizle" : `${e.recent.length} çağrı`}
-                            </Button>
-                          ) : (
-                            "—"
-                          )}
+                          <div className="ops-actions">
+                            {e.recent.length ? (
+                              <Button variant="secondary" aria-expanded={open === id} onClick={() => setOpen(open === id ? null : id)}>
+                                {open === id ? "Gizle" : `${e.recent.length} çağrı`}
+                              </Button>
+                            ) : null}
+                            {e.endpoint !== "database" ? (
+                              <Button variant="secondary" onClick={() => onDrill(e.endpoint)} aria-label={`Ayrıntılar: ${ENDPOINT_TR[e.endpoint] ?? e.endpoint}`}>
+                                Ayrıntılar
+                              </Button>
+                            ) : null}
+                          </div>
                           {open === id ? (
                             <ul className="onp-calls" aria-label={`${ENDPOINT_TR[e.endpoint] ?? e.endpoint}: son çağrılar`}>
                               {e.recent.map((c, i) => (
@@ -570,13 +615,221 @@ export function ConnectionsScreen() {
           </Card>
         ) : null}
         <BackfillCard />
-        <CertificatesCard />
+    </>
+  );
+}
+
+const CALL_RANGES = [
+  { value: "1h", label: "1 saat" },
+  { value: "24h", label: "24 saat" },
+  { value: "7d", label: "7 gün" },
+] as const;
+type CallRange = (typeof CALL_RANGES)[number]["value"];
+const CALL_RANGE_MS: Record<CallRange, number> = { "1h": 3600_000, "24h": 86400_000, "7d": 7 * 86400_000 };
+const STATUS_TR: Record<string, string> = { "": "Tümü", ok: "Başarılı", error: "Hatalı", "2xx": "2xx", "4xx": "4xx", "5xx": "5xx", timeout: "Zaman aşımı", unreachable: "Ulaşılamadı" };
+
+/**
+ * The drill-down of every endpoint's recent calls (`/admin/v1/endpoints/calls`): filters for the endpoint, the
+ * status, a part of the route and the time range; the filtered calls' timeline (calls, errors, p95); and each
+ * call with its method, route, parameter names, status, length, size, retry, the lane or step that called, and
+ * the error code and body shapes (field names and kinds only).
+ */
+export function CallsCard({ initialEndpoint }: { initialEndpoint?: string }) {
+  const [endpoint, setEndpoint] = useState(initialEndpoint ?? "");
+  const [status, setStatus] = useState("");
+  const [route, setRoute] = useState("");
+  const [routeDraft, setRouteDraft] = useState("");
+  const [range, setRange] = useState<CallRange>("24h");
+  const [n, setN] = useState(0);
+  const [load, setLoad] = useState<Load<CallsDoc>>({ status: "loading" });
+  const [pages, setMore] = useState<{ path: string; calls: EndpointCall[]; next: number | null } | null>(null);
+  const path = useMemo(() => {
+    const to = new Date();
+    return callsPath({ endpoint, status, route, from: new Date(to.getTime() - CALL_RANGE_MS[range]), to, limit: 100 });
+    // `n` reads again with a fresh "now".
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [endpoint, status, route, range, n]);
+  useEffect(() => {
+    const ctrl = new AbortController();
+    adminRequest<CallsDoc>("GET", path, { signal: ctrl.signal })
+      .then((data) => setLoad({ status: "ready", data }))
+      .catch((e: unknown) => {
+        if ((e as { name?: string }).name === "AbortError" || (isAdminApiError(e) && e.status === 401)) return;
+        setLoad({ status: "error", text: failText(e) });
+      });
+    return () => ctrl.abort();
+  }, [path]);
+  const loadMore = async (before: number) => {
+    const doc = await adminRequest<CallsDoc>("GET", `${path}&before_id=${before}`);
+    setMore((m) => ({ path, calls: [...(m && m.path === path ? m.calls : []), ...doc.calls], next: doc.next_before_id }));
+  };
+  // Older pages belong to the filters they were read with.
+  const more = pages && pages.path === path ? pages : null;
+  const doc = load.status === "ready" ? load.data : null;
+  const calls = doc ? [...doc.calls, ...(more?.calls ?? [])] : [];
+  const next = more ? more.next : (doc?.next_before_id ?? null);
+  const names = doc ? [...new Set(doc.endpoints.map((e) => e.endpoint))] : [];
+  if (endpoint && !names.includes(endpoint)) names.push(endpoint);
+  const label = (e: string) => ENDPOINT_TR[e] ?? e;
+  return (
+    <Card as="section" className="ops-card glass-thick" aria-labelledby="cagrilar-h">
+      <div className="ops-actions">
+        <h2 className="onp-group__title" id="cagrilar-h">
+          Çağrı ayrıntıları
+        </h2>
+        <Button variant="secondary" onClick={() => setN((x) => x + 1)}>
+          Yenile
+        </Button>
+      </div>
+      <form
+        className="onp-filters"
+        aria-label="Çağrı süzgeçleri"
+        onSubmit={(e) => {
+          e.preventDefault();
+          setRoute(routeDraft.trim());
+        }}
+      >
+        <label>
+          <span>Uç nokta</span>
+          <select className="ov-input" value={endpoint} onChange={(e) => setEndpoint(e.currentTarget.value)}>
+            <option value="">Tümü</option>
+            {names.map((e) => (
+              <option key={e} value={e}>
+                {label(e)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          <span>Durum</span>
+          <select className="ov-input" value={status} onChange={(e) => setStatus(e.currentTarget.value)}>
+            {Object.entries(STATUS_TR).map(([v, t]) => (
+              <option key={v} value={v}>
+                {t}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          <span>Yol içinde</span>
+          <input className="ov-input" value={routeDraft} onChange={(e) => setRouteDraft(e.currentTarget.value)} placeholder="/lookup" maxLength={96} />
+        </label>
+        <Button type="submit" variant="secondary">
+          Süz
+        </Button>
+        <div className="ops-range glass-pill">
+          <SegmentedControl<CallRange> label="Çağrı aralığı" options={CALL_RANGES} value={range} onChange={setRange} />
+        </div>
+      </form>
+      {load.status === "loading" ? <Skeleton variant="card" label="Çağrılar yükleniyor" /> : null}
+      {load.status === "error" ? <InlineError reason={load.text} onRetry={() => setN((x) => x + 1)} /> : null}
+      {doc ? (
+        <>
+          <TimeSeries
+            ariaLabel={`${endpoint ? label(endpoint) : "Tüm uç noktalar"}: çağrı ve hata sayısı`}
+            series={[
+              { key: "calls", label: "Çağrı", role: "indigo", points: doc.timeline.points.map((p) => ({ t: p.t, value: p.calls })) },
+              { key: "errors", label: "Hata", role: "orange", points: doc.timeline.points.map((p) => ({ t: p.t, value: p.errors })) },
+            ]}
+            formatValue={(v) => fmtNumber(Math.round(v))}
+            height={180}
+            empty={{ title: "Bu süzgeçle çağrı yok", description: "Süzgeçleri genişletin ya da aralığı büyütün." }}
+          />
+          <TimeSeries
+            ariaLabel={`${endpoint ? label(endpoint) : "Tüm uç noktalar"}: gecikme p50 ve p95`}
+            series={[
+              { key: "p50", label: "p50", role: "green", points: doc.timeline.points.map((p) => ({ t: p.t, value: p.p50_ms })) },
+              { key: "p95", label: "p95", role: "indigo", points: doc.timeline.points.map((p) => ({ t: p.t, value: p.p95_ms })) },
+            ]}
+            formatValue={(v) => `${fmtNumber(Math.round(v))} ms`}
+            height={160}
+            empty={{ title: "Bu süzgeçle çağrı yok", description: "Gecikme, çağrı oldukça çizilir." }}
+          />
+          <p className="ops-sub" role="status">
+            {fmtNumber(calls.length)} çağrı gösteriliyor{next ? " (daha fazlası var)" : ""}.
+          </p>
+          {calls.length ? (
+            <div className="ops-table-wrap">
+              <table className="ops-table">
+                <caption className="ov-sr-only">Çağrılar, yeniden eskiye</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Zaman</th>
+                    <th scope="col">Uç nokta</th>
+                    <th scope="col">İstek</th>
+                    <th scope="col">Durum</th>
+                    <th scope="col">Süre</th>
+                    <th scope="col">Boyut</th>
+                    <th scope="col">Yeniden deneme</th>
+                    <th scope="col">Çağıran</th>
+                    <th scope="col">Hata</th>
+                    <th scope="col">Gövde biçimi</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {calls.map((c) => (
+                    <tr key={c.id}>
+                      <td>{fmtDateTime(c.at)}</td>
+                      <td>{label(c.endpoint)}</td>
+                      <td>
+                        <code className="onp-shape">
+                          {c.route}
+                          {c.query ? `?${c.query}` : ""}
+                        </code>
+                      </td>
+                      <td className={c.ok ? "onp-call-ok" : "onp-call-bad"}>{c.status}</td>
+                      <td>{fmtNumber(c.ms)} ms</td>
+                      <td>{c.bytes === null ? "—" : `${fmtNumber(c.bytes)} B`}</td>
+                      <td>{fmtNumber(c.retries)}</td>
+                      <td>{c.caller ?? "—"}</td>
+                      <td>
+                        {c.error_code ?? (c.ok ? "—" : "")}
+                        {c.error_shape ? <div className="onp-shape">{shapeText(c.error_shape)}</div> : null}
+                      </td>
+                      <td className="onp-shape">{shapeText(c.request_shape)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : null}
+          {next ? (
+            <Button variant="secondary" onClick={() => void loadMore(next)}>
+              Daha eski çağrılar
+            </Button>
+          ) : null}
+        </>
+      ) : null}
+    </Card>
+  );
+}
+
+/** "Hizmet hedefleri": its own page of the İzleme group. */
+export function SloScreen() {
+  return (
+    <>
+      <PageHeader className="ops-header" module="ops" meta="İzleme" title="Hizmet hedefleri" />
+      <div className="onp-page">
         <SloCard />
+      </div>
+    </>
+  );
+}
+
+/** "Değerlendirme çalıştırmaları": the test group's page of the model evaluations. */
+export function EvalRunsScreen() {
+  return (
+    <>
+      <PageHeader className="ops-header" module="ops" meta="Test ve kabul" title="Değerlendirme çalıştırmaları" />
+      <div className="onp-page">
         <ModelEvalCard />
       </div>
     </>
   );
 }
+
+// --- certificates of the hospital's endpoints ------------------------------------------------------------
+
 
 // --- certificates of the hospital's endpoints ------------------------------------------------------------
 
@@ -1043,5 +1296,89 @@ export function BackfillCard() {
         {b.last_round_at ? ` Son deneme: ${fmtDateTime(b.last_round_at)} (${BACKFILL_OUTCOME_TR[b.last_outcome] ?? b.last_outcome}).` : ""}
       </p>
     </Card>
+  );
+}
+
+export function useMissingMedia(): MissingVideos | null {
+  const [missing, setMissing] = useState<MissingVideos | null>(null);
+  useEffect(() => {
+    const ctrl = new AbortController();
+    adminRequest<MissingVideos>("GET", "/catalogue/media/missing", { signal: ctrl.signal })
+      .then(setMissing)
+      .catch(() => undefined); // a reminder; the Sorular page shows the details
+    return () => ctrl.abort();
+  }, []);
+  const lines = missing ? (missing.lines ?? missing.total) : 0;
+  return missing && lines > 0 ? missing : null;
+}
+
+/** The notification of {@link useMissingMedia}, in the panel's notifications area (session.tsx). */
+export function MediaNotice({ missing }: { missing: MissingVideos }) {
+  const [quote, setQuote] = useState<Quote | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  const askUpgrade = async () => {
+    setNote(null);
+    try {
+      setQuote(await adminRequest<Quote>("POST", "/catalogue/media/quote", { body: { kind: "voice", language: "tr", upgrade: true } }));
+    } catch (e) {
+      setNote(isAdminApiError(e) && e.code === "nothing_to_render" ? "Tüm ses kayıtları seçili kalitede." : "Fiyat alınamadı.");
+    }
+  };
+  const confirmUpgrade = async () => {
+    const token = quote?.confirm_token;
+    setQuote(null);
+    if (!token) return;
+    try {
+      await adminRequest("POST", "/catalogue/media/regenerate", { body: { confirm_token: token } });
+      setNote("Yeniden üretim başlatıldı; durumu Sorular sayfasından izleyebilirsiniz.");
+    } catch {
+      setNote("Yeniden üretim başlatılamadı.");
+    }
+  };
+  const lines = missing.lines ?? missing.total;
+  const upgrade = (
+    <>
+      <Button variant="secondary" onClick={() => void askUpgrade()}>
+        Tümünü: {UPGRADE_TR.toLocaleLowerCase("tr")}
+      </Button>
+      {note ? <span role="status"> {note}</span> : null}
+      {quote ? <QuoteDialog quote={quote} onConfirm={() => void confirmUpgrade()} onCancel={() => setQuote(null)} /> : null}
+    </>
+  );
+  const voice = missing.voice;
+  const left = missing.balance?.voice_characters ?? null;
+  const credits = missing.balance?.video_credits ?? null;
+  const short = missing.affordable?.voice === false || missing.affordable?.video === false;
+  // A pod with no paid provider connected (or an older api that does not say): the offline render path.
+  const paid = missing.paid_connected;
+  if (!paid?.voice && !paid?.video) return <OfflineMediaNote lines={lines} redo={missing.video_redo ?? 0} upgrade={upgrade} />;
+  return (
+    <div role="note" aria-label="Eksik ses ve videolar">
+      <p>
+        Ses/video eksik: {fmtNumber(lines)} satır — kredi olduğunda tamamlayın.{" "}
+        {voice?.lines ? (
+          <>
+            ElevenLabs: {fmtNumber(voice.characters)} karakter{left !== null ? ` (kalan ${fmtNumber(left)} karakter)` : ""}.{" "}
+          </>
+        ) : null}
+        {missing.total ? (
+          <>
+            Higgsfield lip-sync: {fmtNumber(missing.credits, { digits: 2 })} kredi{credits !== null ? ` (kalan ${fmtNumber(credits, { digits: 2 })} kredi)` : ""}.{" "}
+          </>
+        ) : null}
+        {missing.video_redo ? <>Video yeniden gerekli: {fmtNumber(missing.video_redo)} satır (ses daha yüksek kalitede yeniden üretildi; video eski sese ait). </> : null}
+        Tamamlanana kadar bu satırları Vela söyler ya da Viva dudak hareketi olmadan dinler.{" "}
+        {short ? (
+          <span className="onp-link" aria-disabled="true" title="Bakiye bu iş için yetmiyor" style={{ opacity: 0.5, cursor: "not-allowed" }}>
+            Kalanları tamamla
+          </span>
+        ) : (
+          <a className="onp-link" href="/sorular/">
+            Kalanları tamamla
+          </a>
+        )}{" "}
+        {upgrade}
+      </p>
+    </div>
   );
 }

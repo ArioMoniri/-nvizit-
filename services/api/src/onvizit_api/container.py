@@ -90,3 +90,5 @@ class Services:
     live: LiveValues | None = None
     # The SQL explorer's own pool, on its own login (onvizit_api.sql_explorer); None without its password.
     explorer_engine: AsyncEngine | None = None
+    #: The admin panel's monitoring writer (on-prem profile; onvizit_api.metric_rollup).
+    rollup: Any = None

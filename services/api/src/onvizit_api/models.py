@@ -17,6 +17,7 @@ from sqlalchemy import (
     Index,
     Integer,
     LargeBinary,
+    SmallInteger,
     String,
     Text,
     Time,
@@ -1073,3 +1074,37 @@ class ExplorerSavedQuery(Base):
     sql: Mapped[str] = mapped_column(Text, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class MetricRollup(Base):
+    """One minute of one monitoring series (migration 0027): counts and durations only."""
+
+    __tablename__ = "metric_rollup"
+    metric: Mapped[str] = mapped_column(String(32), primary_key=True)
+    bucket: Mapped[datetime] = mapped_column(DateTime(timezone=True), primary_key=True)
+    series: Mapped[str] = mapped_column(String(96), primary_key=True)
+    n: Mapped[int] = mapped_column(BigInteger, nullable=False, server_default=text("0"))
+    total: Mapped[float] = mapped_column(Float, nullable=False, server_default=text("0"))
+    hist: Mapped[list[int] | None] = mapped_column(ARRAY(Integer))
+
+
+class EndpointCall(Base):
+    """One recent call of an endpoint (migration 0027): names, numbers and shapes, never a value."""
+
+    __tablename__ = "endpoint_call"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    service: Mapped[str] = mapped_column(String(16), nullable=False)
+    endpoint: Mapped[str] = mapped_column(String(32), nullable=False)
+    method: Mapped[str | None] = mapped_column(String(8))
+    route: Mapped[str] = mapped_column(String(96), nullable=False)
+    query: Mapped[str | None] = mapped_column(String(256))
+    status: Mapped[str] = mapped_column(String(16), nullable=False)
+    ok: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    ms: Mapped[int] = mapped_column(Integer, nullable=False)
+    bytes: Mapped[int | None] = mapped_column(Integer)
+    retries: Mapped[int] = mapped_column(SmallInteger, nullable=False, server_default=text("0"))
+    caller: Mapped[str | None] = mapped_column(String(48))
+    error_code: Mapped[str | None] = mapped_column(String(48))
+    error_shape: Mapped[Any] = mapped_column(JSONB)
+    request_shape: Mapped[Any] = mapped_column(JSONB)

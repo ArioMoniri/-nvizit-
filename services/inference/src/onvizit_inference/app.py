@@ -792,7 +792,9 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
         return JSONResponse(answer)
 
     @app.get("/internal/telemetry", dependencies=callers(STATUS_CALLERS))
-    async def endpoint_telemetry() -> dict[str, Any]:
+    async def endpoint_telemetry(since: float | None = None) -> dict[str, Any]:
+        """Each endpoint's summary; with ``since`` (epoch seconds) also every call after it, with its
+        content-free drill-down (the api keeps them for the admin panel's "Bağlantılar")."""
         assert svc.telemetry is not None  # built with the services
         applied = svc.endpoints.applied if svc.endpoints is not None else {}
         rows = []
@@ -806,7 +808,10 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
         live = svc.deps.llm.live()
         # Sim review r31 F6: the model endpoint's 4xx answers per lane, for the panel's model card.
         model = {"client_errors": live["client_errors"], "warnings": live["warnings"]}
-        return {"endpoints": rows, "model": model}
+        doc: dict[str, Any] = {"endpoints": rows, "model": model}
+        if since is not None:
+            doc["calls"] = svc.telemetry.calls_since(since)
+        return doc
 
     @app.get("/internal/prompts", dependencies=callers(STATUS_CALLERS))
     async def prompt_baselines() -> dict[str, Any]:

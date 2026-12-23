@@ -84,6 +84,16 @@ def test_probe_and_telemetry_routes(make_client, router):
     assert rows["tts"]["state"] == "down" and rows["tts"]["recent"][0]["status"] == "401"
     assert rows["tts"]["recent"][0]["route"] == "POST /tts"
     assert rows["higgsfield"]["state"] == "unknown"
+    # With ``since`` every call after it comes too, with its content-free drill-down (the api keeps them).
+    assert "calls" not in client.get("/internal/telemetry", headers=AUTH).json()
+    calls = client.get("/internal/telemetry?since=0", headers=AUTH).json()["calls"]
+    tts_call = next(c for c in calls if c["endpoint"] == "tts")
+    assert (tts_call["status"], tts_call["ok"], tts_call["method"]) == ("401", False, "POST")
+    keys = {"ts", "route", "ms", "query", "bytes", "retries", "caller", "error_code", "request_shape"}
+    assert set(tts_call) >= keys
+    assert client.get(f"/internal/telemetry?since={tts_call['ts']}", headers=AUTH).json()["calls"] == [
+        c for c in calls if c["ts"] > tts_call["ts"]
+    ]
 
 
 def test_prompt_files_are_listed_with_their_kind(client):

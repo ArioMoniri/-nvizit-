@@ -6,6 +6,7 @@ import "./tokens.css";
 import "@/components/ui/ui.css";
 import "./ops.css";
 import "@/screens/sql/sqlExplorer.css";
+import "@/layout/shell.css";
 
 export const metadata: Metadata = {
   title: { default: "İzleme merkezi · Önvizit", template: "%s · İzleme merkezi" },

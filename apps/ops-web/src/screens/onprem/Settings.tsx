@@ -5,7 +5,7 @@ import { adminApi, isAdminApiError, type SettingItem, type SettingLimits, type S
 import { errorText, translateOr, useI18n, type MessageKey } from "@/onprem/i18n";
 import { SETTINGS_WRITERS } from "@/onprem/nav";
 import { useAdminSession } from "@/onprem/session";
-import { ProbeCard, SecretsCard } from "./Connections";
+import { ProbeCard } from "./Connections";
 import {
   boundsText,
   effectLabel,
@@ -150,7 +150,6 @@ export function SettingsScreen() {
                 </div>
               </Card>
             ))}
-            <SecretsCard canWrite={canWrite} />
             <ProbeCard canWrite={canWrite} onUse={keepFound} />
           </>
         ) : null}

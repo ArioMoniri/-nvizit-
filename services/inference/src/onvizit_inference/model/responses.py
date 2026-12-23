@@ -173,7 +173,11 @@ class ResponsesAdapter:
             reason = ""
             try:
                 resp = await self._client.post(
-                    url, json=self._body(lane, req, reject, caps), headers=headers, timeout=timeout
+                    url,
+                    json=self._body(lane, req, reject, caps),
+                    headers=headers,
+                    timeout=timeout,
+                    extensions={"onvizit_attempt": retried},
                 )
             except httpx.TimeoutException as exc:
                 raise LlmError("timeout") from exc

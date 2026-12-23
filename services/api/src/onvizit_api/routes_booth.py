@@ -27,6 +27,7 @@ from onvizit_api.deps import (
     tx,
 )
 from onvizit_api.engine_adapter import departments_list
+from onvizit_api.metrics import ANSWER_NEXT_QUESTION
 from onvizit_api.projections import get_projection
 from onvizit_api.schemas import (
     AnswerBody,
@@ -307,6 +308,11 @@ async def post_confirmations(
 @router.post("/sessions/{session_id}/answers", response_model=SessionState)
 async def post_answer(session_id: uuid.UUID, body: AnswerBody, request: Request) -> dict[str, Any]:
     await booth_guard(request, session_id)
+    with ANSWER_NEXT_QUESTION.time():  # the admin panel's "answer submitted -> next question ready"
+        return await _answer(session_id, body, request)
+
+
+async def _answer(session_id: uuid.UUID, body: AnswerBody, request: Request) -> dict[str, Any]:
     async with tx(request) as db:
         return await booth(request).answer(
             db,

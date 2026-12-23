@@ -382,6 +382,12 @@ class Settings(BaseSettings):
     # Daily audit chain-head checkpoints (onvizit_api.checkpoints): how often the api checks that today's
     # checkpoint exists (and time-stamps pending ones). 0 turns the job off (tests).
     audit_checkpoint_interval_s: float = Field(default=3600, ge=0, le=24 * 3600)
+    # The admin panel's monitoring (onvizit_api.metric_rollup): how often the per-minute rollups and the
+    # recent endpoint calls are written (0 turns the writer off), how long rollups are kept, and the most
+    # recent calls kept (besides their 7 days).
+    metrics_rollup_interval_s: float = Field(default=60.0, ge=0.0, le=600.0)
+    metrics_retention_days: int = Field(default=90, ge=1, le=3660)
+    endpoint_calls_max_rows: int = Field(default=200_000, ge=1000, le=5_000_000)
     # RFC 3161 time-stamp authority for the checkpoints: a qualified provider (a Turkish ESHS authorised
     # by BTK). Empty: time-stamping is off ("not configured"). Basic-auth credentials, when the provider
     # uses them, come from OpenBao secret/onvizit/tsa through the container shim, never from .env.
