@@ -149,6 +149,11 @@ export default function StageScreen({
   if (padStall && sheet !== "summary") setPadStall(false);
   const [weak] = useState(lowPower);
   const [kb, setKb] = useState(false);
+  /** The typed answer was opened by a key from a physical keyboard (stage/keyboardFirst.ts): its keys are kept. */
+  const keyedRef = useRef(false);
+  useEffect(() => {
+    if (!kb) keyedRef.current = false;
+  }, [kb]);
   const [typed, setTyped] = useState("");
   // What we heard (RB-67): the transcript waiting in the field for the patient to correct or send. It goes
   // with the field: closed any other way than by sending, the field's words are the patient's own.
@@ -368,7 +373,9 @@ export default function StageScreen({
   /** What we heard (RB-67): the transcript in the field, the keyboard open, nothing sent yet. */
   const holdInField = (draft: HeardDraft) => {
     setHeardDraft(draft);
-    setTyped(draft.text);
+    // Keys typed from a physical keyboard while her listening ended are kept after what was heard.
+    const keyed = keyedRef.current;
+    setTyped((v) => (keyed && v ? [draft.text.trim(), v].filter(Boolean).join(" ") : draft.text));
     setKb(true);
     setFocusKey((n) => n + 1);
   };
@@ -1259,6 +1266,7 @@ export default function StageScreen({
       switch (action.do) {
         case "type":
           // The first character is kept: it is in the field when it opens, the caret after it.
+          keyedRef.current = true;
           setTyped((v) => v + action.ch);
           if (k.kb) setFocusKey((n) => n + 1);
           else k.openKb();
