@@ -546,11 +546,28 @@ html:has(.stg) {
 .sg-tc i.is-c {
   border-color: var(--sg-accent);
 }
-.sg-note {
-  font-size: var(--t-b);
+/* The lookup's answer (not `.sg-note`: that is her notepad page, scene.css). In the keypad tray it spans the
+   row above the keys; on the verification screen it follows the appointment. Ink on the page: 15:1. */
+.sg-tcnote {
+  font-size: 1.25rem;
+  font-weight: 600;
+  line-height: 1.35;
   color: var(--ink);
   margin-top: 1rem;
   max-width: 28rem;
+  text-wrap: pretty;
+}
+.sg-dock .sg-tcnote {
+  grid-column: 1 / -1;
+  margin: 0 0 0.25rem;
+  max-width: none;
+  text-align: center;
+}
+/* On the confirm key's blue glass: white, 5.3:1. */
+.sg-dock[data-d="cta"] .sg-tcnote {
+  margin: 0;
+  padding: 0.9rem 1.1rem 0.1rem;
+  color: #fff;
 }
 /* appointment */
 .sg-xl {
