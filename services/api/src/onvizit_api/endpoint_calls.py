@@ -29,8 +29,10 @@ from onvizit_obs.endpoints import (
     route_label,
     safe_name,
 )
-from sqlalchemy import text
+from sqlalchemy import BigInteger, ColumnElement, Select, cast, extract, func, literal_column, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
+
+from onvizit_api.models import EndpointCall
 
 UNKEPT = frozenset({"database"})
 KEEP = timedelta(days=7)
@@ -175,51 +177,76 @@ def _bad() -> SafeError:
     return SafeError("invalid_filter", "Geçersiz süzgeç.", status_code=422)
 
 
-def _status_clause(status: str | None) -> tuple[str, dict[str, Any]]:
+def _status_clause(status: str | None) -> list[ColumnElement[bool]]:
+    E = EndpointCall
     if not status:
-        return "", {}
+        return []
     if status == "ok":
-        return " AND ok", {}
+        return [E.ok.is_(True)]
     if status == "error":
-        return " AND NOT ok", {}
+        return [E.ok.is_(False)]
     if status in ("2xx", "3xx", "4xx", "5xx"):
-        return " AND status LIKE :status_prefix", {"status_prefix": f"{status[0]}__"}
+        return [E.status.like(f"{status[0]}__")]
     if not _STATUS.match(status):
         raise _bad()
-    return " AND status = :status", {"status": status}
+    return [E.status == status]
 
 
-def filters(q: Mapping[str, str], start: datetime, end: datetime) -> tuple[str, dict[str, Any]]:
-    where = "at >= :start AND at < :end"
-    args: dict[str, Any] = {"start": start, "end": end}
+def filters(q: Mapping[str, str], start: datetime, end: datetime) -> list[ColumnElement[bool]]:
+    """The conditions of a filter: SQLAlchemy expressions over ``endpoint_call``, every value bound."""
+    E = EndpointCall
+    where: list[ColumnElement[bool]] = [E.at >= start, E.at < end]
     endpoint = q.get("endpoint")
     if endpoint:
         if safe_name(endpoint) != endpoint:
             raise _bad()
-        where += " AND endpoint = :endpoint"
-        args["endpoint"] = endpoint
+        where.append(E.endpoint == endpoint)
     route = q.get("route")
     if route:
         if not _ROUTE.match(route):
             raise _bad()
-        where += " AND route ILIKE :route"
-        args["route"] = "%" + route.replace("%", "").replace("_", r"\_") + "%"
-    clause, extra = _status_clause(q.get("status"))
-    return where + clause, args | extra
+        where.append(E.route.ilike("%" + route.replace("%", "").replace("_", r"\_") + "%"))
+    return where + _status_clause(q.get("status"))
 
 
-# The WHERE clauses added to these are built from fixed fragments only (:func:`filters`); values are bound.
 _COLUMNS = (
-    "SELECT id, at, service, endpoint, method, route, query, status, ok, ms, bytes, retries,"
-    " caller, error_code, error_shape, request_shape FROM endpoint_call"
+    EndpointCall.id,
+    EndpointCall.at,
+    EndpointCall.service,
+    EndpointCall.endpoint,
+    EndpointCall.method,
+    EndpointCall.route,
+    EndpointCall.query,
+    EndpointCall.status,
+    EndpointCall.ok,
+    EndpointCall.ms,
+    EndpointCall.bytes,
+    EndpointCall.retries,
+    EndpointCall.caller,
+    EndpointCall.error_code,
+    EndpointCall.error_shape,
+    EndpointCall.request_shape,
 )
-_TIMELINE = (
-    "SELECT floor(extract(epoch FROM at) / :step)::bigint * :step AS t, count(*) AS calls,"
-    " count(*) FILTER (WHERE NOT ok) AS errors,"
-    " percentile_cont(0.5) WITHIN GROUP (ORDER BY ms) AS p50,"
-    " percentile_cont(0.95) WITHIN GROUP (ORDER BY ms) AS p95"
-    " FROM endpoint_call"
-)
+
+
+def _timeline(where: list[ColumnElement[bool]], step: int) -> Select[Any]:
+    """Each ``step`` seconds' calls, errors and p50/p95 (grouped by the first column, as the bucket is
+    computed from a bound step)."""
+    E = EndpointCall
+    bucket = (cast(func.floor(extract("epoch", E.at) / step), BigInteger) * step).label("t")
+    first = literal_column("1")
+    return (
+        select(
+            bucket,
+            func.count().label("calls"),
+            func.count().filter(E.ok.is_(False)).label("errors"),
+            func.percentile_cont(0.5).within_group(E.ms).label("p50"),
+            func.percentile_cont(0.95).within_group(E.ms).label("p95"),
+        )
+        .where(*where)
+        .group_by(first)
+        .order_by(first)
+    )
 
 
 def _iso(at: datetime) -> str:
@@ -227,33 +254,20 @@ def _iso(at: datetime) -> str:
 
 
 async def query(db: AsyncSession, q: Mapping[str, str], start: datetime, end: datetime) -> dict[str, Any]:
-    where, args = filters(q, start, end)
+    where = filters(q, start, end)
     try:
         limit = min(PAGE_MAX, max(1, int(q.get("limit") or PAGE_DEFAULT)))
         before = int(q["before_id"]) if q.get("before_id") else None
     except ValueError:
         raise _bad() from None
-    page_where = where + (" AND id < :before" if before is not None else "")
-    rows = (
-        (
-            await db.execute(
-                text(_COLUMNS + f" WHERE {page_where} ORDER BY id DESC LIMIT :limit"),
-                args | {"limit": limit + 1, "before": before},
-            )
-        )
-        .mappings()
-        .all()
-    )
+    page_where = where + ([EndpointCall.id < before] if before is not None else [])
+    page = select(*_COLUMNS).where(*page_where).order_by(EndpointCall.id.desc()).limit(limit + 1)
+    rows = (await db.execute(page)).mappings().all()
     more = len(rows) > limit
     rows = rows[:limit]
     span = (end - start).total_seconds()
     step = next((s for s in _TIMELINE_STEPS if span / s <= TIMELINE_POINTS), _TIMELINE_STEPS[-1])
-    timeline = (
-        await db.execute(
-            text(_TIMELINE + f" WHERE {where} GROUP BY 1 ORDER BY 1"),
-            args | {"step": step},
-        )
-    ).all()
+    timeline = (await db.execute(_timeline(where, step))).all()
     by_t = {int(t): (calls, errors, p50, p95) for t, calls, errors, p50, p95 in timeline}
     first = int(start.timestamp() // step * step)
     points = []
