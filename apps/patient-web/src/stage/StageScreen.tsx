@@ -1011,13 +1011,13 @@ export default function StageScreen({
   const count = line ? line.text.split(/\s+/).filter(Boolean).length : 0;
   const speakingNow = step?.kind === "say" && step.line.id === line?.id;
   const lit = line ? (speakingNow ? litWords(count, said.at === stepAt ? said.f : 0) : count) : 0;
-  // Lead-in lines of the same turn stay above the question (her explanation, said first).
-  const lead = useMemo(() => {
-    if (!shown?.line.question) return [];
-    const i = turn.steps.indexOf(shown);
-    const before = turn.steps.slice(0, i).filter((x): x is Extract<typeof x, { kind: "say" }> => x.kind === "say" && x.by === "host" && x.role === "line");
-    return before.slice(-2).map((x) => x.line);
-  }, [turn.steps, shown]);
+  // Lead-in lines of the same turn stay above the question (her explanation, said first). Plain derivation:
+  // the React Compiler memoizes it (a manual memo on `shown` could not be preserved).
+  const leadBefore = shown?.line.question ? turn.steps.slice(0, turn.steps.indexOf(shown)) : [];
+  const lead = leadBefore
+    .filter((x): x is Extract<typeof x, { kind: "say" }> => x.kind === "say" && x.by === "host" && x.role === "line")
+    .slice(-2)
+    .map((x) => x.line);
   // The speaker label drives what is on screen (owner addendum 2026-12-22, item 7): Viva her figure, Vida her
   // card (and her figure on video), Vela her sound-wave badge, never a face.
   const shownCast = shownBy ? castOf(speakerOf(shownBy), settings.colleagueMode) : null;
