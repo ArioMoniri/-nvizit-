@@ -14,7 +14,8 @@ asked: P3, P6, P8 are the engine's, and the rules' order is unchanged):
 * :func:`block_key`: an item's block, its follow-up group, its tier and its module (or, without one, its
   section).
 * :func:`model_slice`: what a model lane may pick now: the engine's slice, inside the block the rules'
-  order is in (the block of the slice's head), and only while every earlier question of this block came
+  order is in (the block of the slice's head), up to the block's first gate (an item whose answer opens
+  questions keeps its place), and only while every earlier question of this block came
   from a model lane. Once a step of a block fell back to the rules' order, the rest of that block keeps
   it; a cut never hands the block back to the model mid-way.
 * :func:`plan_scope`: the items the planner may add: those of the modules the told complaint belongs to
@@ -35,6 +36,7 @@ __all__ = [
     "block_key",
     "block_run",
     "current_block",
+    "gate_items",
     "model_slice",
     "plan_scope",
     "told_items",
@@ -105,7 +107,27 @@ def model_slice(pack: CompiledPack, state: Any) -> list[str]:
     key = block_key(pack, slice_ids[0], precedence.get(slice_ids[0]))
     if any(e.get("chosen_by") not in MODEL_CHOOSERS for e in block_run(pack, state)):
         return []
-    return [i for i in slice_ids if block_key(pack, i, precedence.get(i)) == key]
+    block = [i for i in slice_ids if block_key(pack, i, precedence.get(i)) == key]
+    # A gate (an item a trigger reads: the child's sex opens the testis question) keeps its place in the
+    # rules' order: what its answer opens is asked at once, so a gate moved ahead of its block's other
+    # items would split the block (kit 3f, pediatri: sex before age, the testis question between them).
+    gates = gate_items(pack)
+    if block and block[0] in gates:
+        return block[:1]
+    cut = next((n for n, i in enumerate(block) if i in gates), len(block))
+    return block[:cut]
+
+
+_GATES: dict[str, frozenset[str]] = {}
+
+
+def gate_items(pack: CompiledPack) -> frozenset[str]:
+    """The items a trigger reads (their answer opens questions)."""
+    cached = _GATES.get(pack.hash)
+    if cached is None:
+        cached = frozenset(i for t in pack.triggers for i in predicate_items(t.when))
+        _GATES[pack.hash] = cached
+    return cached
 
 
 def told_items(state: Any) -> frozenset[str]:
