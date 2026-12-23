@@ -5380,7 +5380,7 @@ def understand(
     got = _foreign_presence(item, text, _foreign_negation(item, text, got, lexicon), answered, lexicon)
     got = _asked_back_no(item, text, _past_yes_not_now(item, text, _told_with_var(item, text, got)))
     got = _no_but_item(item, text, got)
-    got = _one_alternative_denied(item, text, got)
+    got = _echoed_question(item, text, _one_alternative_denied(item, text, got))
     if item.red_rule and not item.red_flag and item.kind == "yes_no":
         # Kit 3e: a "no" to a RED rule's input is never confident: the patient confirms it.
         found = tuple(replace(u, confidence="needs_check") if u.value == "no" else u for u in got.candidates)
@@ -8441,9 +8441,14 @@ def _not_known_said(item: ItemTerms, text: str, got: Understanding) -> Understan
             for w in _option_words(item, [str(v) for v in values])
             if w not in _NARRATIVE_FRAME and not _NARRATIVE_TIME.match(w) and w not in _GLUE
         }
-        if any(_names_item(w, item.item_id, item.labels) for w in toks):
+        # #461: the not-knowing words themselves never name an option ("bilmiyorum" is no typo of the
+        # alcohol alias "içmiyorum"); only the other words of the reply may
+        if any(o.startswith(("bilm", "emin")) for o in said):
+            return got  # the option is the not-knowing one itself ("Bilmiyorum" of child_vaccines)
+        own = [w for k, w in enumerate(toks) if k not in unknown and not w.startswith("bilm")]
+        if any(_names_item(w, item.item_id, item.labels) for w in own):
             return got
-        if any(_word_is(w, o) is not None for w in toks for o in said):
+        if any(_word_is(w, o) is not None for w in own for o in said):
             return got
     return Understanding(candidates=(Understood("unknown", text.strip(), "needs_check"),))
 
@@ -9233,4 +9238,22 @@ def _one_alternative_denied(item: ItemTerms, text: str, got: Understanding) -> U
     hits = [p for p in parts if any(len(t) >= 3 and (w == t or w[:4] == t[:4]) for t in tokens(p))]
     if len(hits) == 1:
         return Understanding(abstain="mixed_parts")
+    return got
+
+
+_QUESTION_PARTICLES = frozenset({"mi", "mu", "midir", "mudur", "misin", "musun", "miyim", "muyum"})
+
+
+def _echoed_question(item: ItemTerms, text: str, got: Understanding) -> Understanding:
+    """#461 (sim review r20 C6): the question said back ("aşıları tam mı?" to "… aşıları tam mı?") names no
+    option: every word of the reply is a word of the question, with its question particle. No reading."""
+    if item.kind not in ("single_choice", "multi_choice") or got.intent is not None or not got.candidates:
+        return got
+    words = [t for t in tokens(text) if t not in ("?", ",", ".", ";", "!")]
+    if not any(w in _QUESTION_PARTICLES for w in words):
+        return got
+    asked = _question_words(item)
+    content = [w for w in words if w not in _QUESTION_PARTICLES]
+    if content and all(w in asked for w in content):
+        return Understanding()
     return got
