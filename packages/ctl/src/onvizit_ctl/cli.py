@@ -670,6 +670,7 @@ def cmd_acceptance(cfg: Bootstrap, args: argparse.Namespace) -> int:
         return 2
     check = acceptance.api_row_check(argv_for, env)
     rows = acceptance.run(cfg, identities, check)
+    rows.append(acceptance.voice_row(argv_for, env))
     if args.evals:  # RB-40, optional: every model lane against its thresholds
         try:
             _, doc = _lane_runs(cfg, "all", None)

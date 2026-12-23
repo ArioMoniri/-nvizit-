@@ -90,3 +90,73 @@ def test_provenance_of_a_manifest_entry_and_of_an_asset():
     )
     assert voices.Provenance.of_asset("on_prem", "n1") == voices.Provenance("vela", "on_prem", "n1")
     assert voices.Provenance.of_asset("cloud", "f1") == voices.Provenance("viva", "cloud", "f1")
+
+
+# --- owner decision 164: each character's voice by the character's sex ----------------------------------
+
+DERYA = "NNn9dv8zq2kUo7d3JSGG"
+
+
+def test_each_character_has_a_sex():
+    # Owner decision 164 (Viva female, Vida male) and 172 (Vela female).
+    assert voices.CHARACTER_SEX == {"viva": "female", "vida": "male", "vela": "female"}
+
+
+def test_the_shipped_catalogue_knows_viva_s_voice_as_female():
+    cat = voices.catalogue()
+    assert cat.sex_of("cloud", DERYA) == "female"
+    assert cat.sex_of("on_prem", DERYA) is None
+    assert all(sex in voices.SEXES for sex in [*cat.cloud.values(), *cat.on_prem.values()])
+
+
+def test_a_voice_of_the_other_sex_is_refused_with_a_clear_message():
+    found = voices.check_voice("vida", "cloud", DERYA)
+    assert found is not None and (found.code, found.severity) == ("voice_sex_mismatch", "error")
+    assert (
+        found.message == f"Vida is male; the cloud voice '{DERYA}' is female. Choose a male voice for Vida."
+    )
+    assert "Vida erkek bir karakter" in found.message_tr and "erkek bir ses seçin" in found.message_tr
+    with pytest.raises(voices.VoiceSexError, match="Choose a male voice for Vida"):
+        voices.choose_voice("vida", "cloud", DERYA)
+    assert voices.check_voice("viva", "cloud", DERYA) is None
+    assert voices.choose_voice("viva", "cloud", DERYA) == DERYA
+
+
+def test_unknown_voices_are_warnings_and_vela_is_checked_like_the_others():
+    unknown = voices.check_voice("vida", "cloud", "someMaleVoice")
+    assert unknown is not None and (unknown.code, unknown.severity) == ("voice_sex_unknown", "warning")
+    assert voices.choose_voice("vida", "cloud", "someMaleVoice") == "someMaleVoice"
+    vela = voices.check_voice("vela", "on_prem", "default")
+    assert vela is not None and (vela.code, vela.severity) == ("voice_sex_unknown", "warning")
+    male = voices.Catalogue(on_prem={"tr-erkek": "male", "tr-kadin": "female"})
+    refused = voices.check_voice("vela", "on_prem", "tr-erkek", male)
+    assert refused is not None and refused.severity == "error"
+    assert (
+        refused.message
+        == "Vela is female; the on_prem voice 'tr-erkek' is male. Choose a female voice for Vela."
+    )
+    assert voices.check_voice("vela", "on_prem", "tr-kadin", male) is None
+    assert voices.check_voice("vida", "cloud", "") is None  # no voice: Vela says his lines
+    with pytest.raises(ValueError):
+        voices.check_voice("narrator", "cloud", DERYA)
+
+
+def test_a_pod_names_its_on_prem_voices_and_the_catalogue_is_checked_on_load():
+    cat = voices.catalogue().with_on_prem({"tr-kadin": "female", "tr-erkek": "male", "bad": "other"})
+    assert cat.sex_of("on_prem", "tr-erkek") == "male" and cat.sex_of("on_prem", "bad") is None
+    assert cat.sex_of("cloud", DERYA) == "female"
+    assert voices.parse_catalogue({"cloud": {"v": "male"}}).sex_of("cloud", "v") == "male"
+    with pytest.raises(ValueError):
+        voices.parse_catalogue({"on_prem": {"v": {"sex": "unknown"}}})
+
+
+def test_a_manifest_is_checked_once_per_character_voice():
+    viva = {"speaker": "viva", "provider": "cloud", "voice_id": DERYA, "settings_sha": "f1"}
+    vida = {**viva, "speaker": "vida"}
+    assert voices.sex_problems({"a": viva, "b": viva}) == []
+    found = voices.sex_problems({"a": viva, "b": vida, "c": vida})
+    assert [(c.character, c.code) for c in found] == [("vida", "voice_sex_mismatch")]
+    male = voices.Catalogue(cloud={"m1": "male"})
+    assert [c.code for c in voices.sex_problems({"a": {**viva, "voice_id": "m1"}}, male)] == [
+        "voice_sex_mismatch"
+    ]

@@ -42,6 +42,29 @@ contract section 8. The defaults keep today's deployment as it is.
 
 An endpoint host is added to the outbound allow-list only while its adapter is `http`.
 
+## Voices by sex (owner decision 164)
+
+Each character is only ever given a voice of its own sex: Viva is female, Vida is male, Vela is female
+(owner decision 172). Today the on-prem endpoint gets one voice for every line, `tts.voice` (sent as `voice`), and every
+on-prem line is Vela's (owner decision 103). `voices.vela.on_prem_voice` names Vela's own voice; empty, it is
+`tts.voice`. The cloud voices are `voices.viva.cloud_voice_id` and `voices.vida.cloud_voice_id`
+(`voice/characters.py` hands each generator the voice of the character it renders, and refuses one of the
+other sex).
+
+The on-prem engine's API does not say which sex a voice has, so the sexes are listed:
+
+- **Shipped:** `packages/protocols/src/onvizit_protocols/voice_catalogue.json`. `cloud` holds the cloud voice
+  ids, with the gender label the provider's voice list gives; `on_prem` holds voice names. To add one, add
+  `"<voice>": {"sex": "female" | "male", "name": "...", "language": "tr"}` under the right provider, then run
+  `uv run pytest packages/protocols/tests/test_voices.py`. That release then knows the voice.
+- **On one pod:** the voices installed on the hospital's engine go in `voices.on_prem_sexes`, under
+  *Settings › Voice* or with `onvizitctl settings set voices.on_prem_sexes` (JSON `{"<voice name>": "female"}`,
+  at most 16). The name is exactly what is sent as `voice`.
+
+A voice of the other sex is refused when it is saved and when a line is rendered. A voice of unknown sex is
+used but reported: `onvizitctl verify` (clip manifest) and `onvizitctl acceptance` (row `voices by sex`)
+warn until it is listed.
+
 ## Always listening
 
 With an adapter that is not streaming (`http`, `fake`) the relay keeps the microphone open and needs no talk

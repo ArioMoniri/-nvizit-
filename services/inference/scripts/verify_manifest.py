@@ -13,7 +13,8 @@ Checks (P11/P12):
      (viva, vida or vela) and ``provider`` (cloud or on_prem) with its voice; a cloud-voiced speaker
      (Viva, Vida) never has an on_prem clip and Vela never a cloud one; each cloud speaker has one voice
      and no two speakers share one; a line of Vela's (``dialogue.VELA_PHRASES``) is never another
-     speaker's clip;
+     speaker's clip; a character's cloud voice is of the character's sex (owner decision 164,
+     ``voices.sex_problems``: the other sex fails, an unknown sex warns);
   6. every entry's ``master`` (owner decision 110, ``voice/quality.py``) is null (a clip rendered before
      masters existed) or a well-formed record; with --check-objects its bytes hash to its sha256 (a master
      that is the playback copy itself must have the playback copy's hash).
@@ -169,7 +170,11 @@ async def verify(
                 problems.append(f"{sha[:12]}: stored audio does not match manifest")
             if master and not master_bad:
                 problems.extend(await _master_matches(store, sha, entry, master))
-    problems.extend(voices.manifest_problems({k: v for k, v in manifest.items() if isinstance(v, dict)}))
+    entries = {k: v for k, v in manifest.items() if isinstance(v, dict)}
+    problems.extend(voices.manifest_problems(entries))
+    # Owner decision 164: a character's clips are in a voice of the character's sex.
+    for check in voices.sex_problems(entries):
+        (problems if check.severity == "error" else warnings).append(check.message)
     for w in warnings:
         print(f"WARN {w}", file=sys.stderr)
     if stale:

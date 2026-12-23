@@ -24,6 +24,8 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
+from onvizit_protocols.voices import VoiceSexError
+
 from onvizit_inference.voice.adapters.base import ADAPTER_ERROR_CODES, AdapterError, TtsAdapter, TtsAudio
 from onvizit_inference.voice.adapters.elevenlabs import TtsError
 
@@ -76,10 +78,15 @@ class LiveSpeech:
         fmt: str,
         deadline_ms: int,
         max_lines_per_visit: int = 64,
+        choose: Callable[[TtsAdapter, str], str] | None = None,
     ) -> None:
         self.adapter = adapter
         self._spoken_text = spoken_text
         self.voice = voice
+        #: The voice of the character who speaks live lines, by the character's sex (owner decision 164,
+        #: voice/characters.py): given the adapter and ``voice`` (``tts.voice``), the voice to ask for; raises
+        #: ``VoiceSexError`` for a voice of the other sex, and the line is then shown as text.
+        self.choose = choose
         self.fmt = fmt
         self.deadline_ms = deadline_ms
         self.max_lines_per_visit = max_lines_per_visit
@@ -125,9 +132,12 @@ class LiveSpeech:
             return held
         if len(visit.lines) + len(visit.in_flight) >= self.max_lines_per_visit:
             raise LiveSpeechError("too_many_lines")
-        task = asyncio.ensure_future(
-            adapter.synthesize(spoken, language=language, voice=self.voice, fmt=self.fmt)
-        )
+        try:
+            voice = self.choose(adapter, self.voice) if self.choose is not None else self.voice
+        except VoiceSexError as exc:
+            log.warning("live speech refused: %s", exc.check.message)
+            raise LiveSpeechError("not_configured") from None
+        task = asyncio.ensure_future(adapter.synthesize(spoken, language=language, voice=voice, fmt=self.fmt))
         visit.in_flight[line_id] = task
         try:
             async with asyncio.timeout(self.deadline_ms / 1000):

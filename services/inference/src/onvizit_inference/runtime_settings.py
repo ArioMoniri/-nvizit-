@@ -127,6 +127,11 @@ KEYS: dict[str, Key] = {
     "hearing.min_confidence": Key(span=(0.0, 1.0)),
     "hearing.interim_ms": Key(0, 10000),
     "tts.voice": Key(),
+    # Owner decision 164: each character's voice (voice/characters.py), by the character's sex.
+    "voices.viva.cloud_voice_id": Key(min_len=0, pattern=r"[A-Za-z0-9]*"),
+    "voices.vida.cloud_voice_id": Key(min_len=0, pattern=r"[A-Za-z0-9]*"),
+    "voices.vela.on_prem_voice": Key(min_len=0, pattern=_NAME),
+    "voices.on_prem_sexes": Key(obj=True, strings=True),
     "tts.format": Key(options=("mp3", "wav")),
     "tts.timeout_ms": Key(500, 30000),
     "tts.live_deadline_ms": Key(300, 10000),
@@ -265,13 +270,17 @@ def apply_settings(
     live: Any,
     icd: Any = None,
     endpoints: Callable[[Mapping[str, Any]], None] | None = None,
+    characters: Any = None,
 ) -> None:
     """Hand ``values`` (checked, set from the panel) to the model pool, the speech parts and the ICD lane.
 
     ``gateway`` is the :class:`~onvizit_inference.model.gateway.ModelGateway`, ``relay`` the speech-to-text
     relay, ``live`` the live speech store and ``icd`` the lane's
-    :class:`~onvizit_inference.lanes.icd.IcdRuntime`. A key that is absent changes nothing."""
+    :class:`~onvizit_inference.lanes.icd.IcdRuntime`; ``characters`` each character's voice
+    (:class:`~onvizit_inference.voice.characters.CharacterVoices`). A key that is absent changes nothing."""
     get = values.get
+    if characters is not None:
+        characters.apply(values)
     if endpoints is not None:
         endpoints({k: values[k] for k in ENDPOINT_KEYS if k in values})
     if icd is not None:

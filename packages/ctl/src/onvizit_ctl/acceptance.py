@@ -23,7 +23,8 @@
    (``vela <label>``, ``not_vela:unscripted`` / ``no_audio:unscripted``);
 4d. the speech round trip (``stt round-trip``, :mod:`onvizit_ctl.voice_check`): the pod's voice says a fixed
    sentence, the booth's speech socket hears it back, at least half its words must return;
-5. optional (``--evals``): every model lane's eval set against ``evals/thresholds.yaml``
+5. each character's voice is of the character's sex (owner decision 164; ``onvizit-admin voices check``);
+6. optional (``--evals``): every model lane's eval set against ``evals/thresholds.yaml``
    (``onvizitctl eval``).
 
 The identities are the acceptance test patients the owner creates in the admin panel at move time (owner
@@ -558,6 +559,25 @@ def api_row_check(argv_for: Callable[[list[str]], list[str]], env: dict[str, str
         return (not bad and done.returncode == 0), ("schema_valid" if not bad else "bad:" + ",".join(bad))
 
     return check
+
+
+def voice_row(argv_for: Callable[[list[str]], list[str]], env: dict[str, str]) -> Row:
+    """Owner decision 164: each character's voice against the character's sex, as the settings stand
+    (``onvizit-admin voices check``). Fails on a voice of the other sex; a voice of unknown sex passes with
+    the code ``unknown_sex:<key>`` so the table shows what is left to name."""
+    done = subprocess.run(  # noqa: S603 - this interpreter, a fixed module and fixed arguments
+        argv_for(["voices", "check"]), env=env, capture_output=True, text=True, check=False
+    )
+    try:
+        doc = json.loads(done.stdout or "{}")
+        findings = list(doc["findings"])
+    except (ValueError, KeyError, TypeError):
+        return Row("voices by sex", False, "check_failed")
+    wrong = [f["key"] for f in findings if f.get("severity") == "error"]
+    if wrong:
+        return Row("voices by sex", False, "other_sex:" + ",".join(wrong))
+    unknown = [f["key"] for f in findings if f.get("code") == "voice_sex_unknown"]
+    return Row("voices by sex", True, "unknown_sex:" + ",".join(unknown) if unknown else "match")
 
 
 def db_identities(

@@ -32,6 +32,7 @@ from pathlib import Path
 from typing import Any
 
 from onvizit_protocols.expression import EXPRESSIONS
+from onvizit_protocols.voices import VoiceSexError
 
 from onvizit_inference.hashing import clip_key, sha256_bytes, sha256_text
 from onvizit_inference.mascot import keys, manifest, qc
@@ -155,6 +156,13 @@ class VoiceProvider:
     voice: str = "default"
     #: Whether the provider can be used right now (a key set later connects it with no restart).
     connected: Callable[[], bool] = always
+    #: The voice of the character whose lines this provider renders, by the character's sex (owner decision
+    #: 164, voice/characters.py): asked at each render, in place of ``voice``; raises ``VoiceSexError`` for a
+    #: voice of the other sex, and nothing is rendered.
+    choose: Callable[[], str] | None = None
+
+    def voice_now(self) -> str:
+        return self.choose() if self.choose is not None else self.voice
 
 
 @dataclass
@@ -224,7 +232,12 @@ class MediaService:
         spoken, sha = keyed
         wanted = quality_name or self.voice_quality
         try:
-            master, fingerprint = await self._master(chosen, spoken, language, wanted)
+            voice = chosen.voice_now()
+        except VoiceSexError as exc:
+            log.warning("voice render refused: %s", exc.check.message)
+            return failed("provider_unavailable")
+        try:
+            master, fingerprint = await self._master(chosen, voice, spoken, language, wanted)
             playback = await master.playback(self.to_playback)
         except AdapterError as exc:
             return failed(_ADAPTER_REASONS.get(exc.code, "bad_response"))
@@ -249,15 +262,15 @@ class MediaService:
         }
 
     async def _master(
-        self, chosen: VoiceProvider, spoken: str, language: str, wanted: str
+        self, chosen: VoiceProvider, voice: str, spoken: str, language: str, wanted: str
     ) -> tuple[quality.Master, str]:
         """The cloud provider is asked for ``wanted`` (stepping down to what the account allows); an
         on-prem endpoint is asked for WAV, its lossless output (MP3 for ``standard``)."""
         best = getattr(chosen.adapter, "master", None)
         if best is not None:
-            return await best(spoken, language=language, voice=chosen.voice, quality_name=wanted)
+            return await best(spoken, language=language, voice=voice, quality_name=wanted)
         fmt = "mp3" if wanted == "standard" else "wav"
-        audio = await chosen.adapter.synthesize(spoken, language=language, voice=chosen.voice, fmt=fmt)
+        audio = await chosen.adapter.synthesize(spoken, language=language, voice=voice, fmt=fmt)
         found = sniff(audio.data)
         if not audio.data or found is None or container_of_mime(audio.mime) != found:
             raise AdapterError("not_audio")  # audio under a wrong type is never stored
@@ -317,7 +330,12 @@ class MediaService:
         if current is not None and await self.store.fingerprint(key) == current:
             return {"status": "done", "clip_sha256": key, "fingerprint": current}
         try:
-            audio = await chosen.adapter.synthesize(spoken, language=language, voice=chosen.voice, fmt="mp3")
+            voice = chosen.voice_now()
+        except VoiceSexError as exc:
+            log.warning("voice render refused: %s", exc.check.message)
+            return failed("provider_unavailable")
+        try:
+            audio = await chosen.adapter.synthesize(spoken, language=language, voice=voice, fmt="mp3")
         except AdapterError as exc:
             return failed(_ADAPTER_REASONS[exc.code])
         if audio.mime != "audio/mpeg" or not audio.data:
