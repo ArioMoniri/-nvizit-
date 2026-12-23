@@ -5366,6 +5366,7 @@ def understand(
     got = _history_reply(item, text, _family_reply(item, text, _r24(item, text, got, answered, lexicon)))
     got = _s17(item, text, _r25(item, text, got, answered, lexicon), answered, lexicon)
     got = _death_wish(item, text, _litotes(item, text, _not_known_said(item, text, got)))
+    got = _not_noticed_red_flag(item, text, got)
     return _explicit_red_flag_yes(item, text, got)
 
 
@@ -8367,3 +8368,23 @@ def _death_wish(item: ItemTerms, text: str, got: Understanding) -> Understanding
     if "no" in [u.value for u in got.candidates]:
         return Understanding()
     return got
+
+
+_NOT_LOOKED = frozenset("bakmadim bakmadik bakmadi bakmamistim".split())
+
+
+def _not_noticed_red_flag(item: ItemTerms, text: str, got: Understanding) -> Understanding:
+    """Verifier probe (kit 3e): to a red flag, "fark etmedim", "dikkat etmedim", "bakmadım" (I did not
+    notice / pay attention / look) was a "no": it is "unknown", checked (the unknown rule and the
+    "Yanıtlanmadı" staff line apply). Only a reply of those words with no no word ("yok", "hayır");
+    "görmedim" stays as read (for a sign one watches for it is closer to a no)."""
+    if not item.red_flag or item.kind != "yes_no" or got.intent is not None:
+        return got
+    if [u.value for u in got.candidates] != ["no"]:
+        return got
+    toks = [t for t in tokens(text) if t not in (",", ".", ";", "!", "?")]
+    if any(w in _NO_WORDS for w in toks):
+        return got
+    if not (_not_noticed(toks) or any(w in _NOT_LOOKED for w in toks)):
+        return got
+    return Understanding(candidates=(Understood("unknown", text.strip(), "needs_check"),))
