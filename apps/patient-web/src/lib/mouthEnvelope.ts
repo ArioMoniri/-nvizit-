@@ -154,12 +154,8 @@ export function envelopeFor(url: string | null | undefined): Envelope | null | u
 
 /** A clip's identity: its address without the origin (the player reports absolute addresses). */
 function clipId(url: string): string {
-  try {
-    const u = new URL(url, "http://booth.invalid");
-    return `${u.pathname}${u.search}`;
-  } catch {
-    return url;
-  }
+  // The scheme and host dropped (and any fragment), with no made-up base address (the egress check).
+  return url.replace(/^[a-z][a-z0-9+.-]*:\/\/[^/?#]*/i, "").replace(/#.*$/, "") || "/";
 }
 
 /** Tests only. */

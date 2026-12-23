@@ -18,8 +18,8 @@ depends_on = None
 
 
 def upgrade() -> None:
-    pass
+    """No schema change: the merge point only."""
 
 
 def downgrade() -> None:
-    pass
+    """No schema change: the merge point only."""
