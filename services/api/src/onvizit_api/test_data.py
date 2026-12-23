@@ -17,8 +17,12 @@ What it never does:
   and references only) are kept whole.
 - log a value. The one admin audit row ``test_data.purged`` holds counts only.
 
-The write-once tables refuse a delete by trigger and by privilege; the purge lifts both for its own
-transaction only (it must run as the tables' owner, as an erasure does), and a failure rolls them back.
+The write-once guards stay on throughout: no DDL, no grant, no trigger switched off. The purge sets
+``onvizit.purge_test_data = on`` for its own transaction (``set_config(..., true)``), and the append-only
+triggers (migration 0035) then let through a DELETE of a row the database itself sees as test data: a
+revision of an ``is_test`` row, or an event, consent or vault row of a session whose start event says
+``test`` and names an ``is_test`` row and that no real row is tied to. Everything else, a real row first, is
+refused as before, with the setting or without it; a failure rolls the whole purge back.
 """
 
 from __future__ import annotations
@@ -53,13 +57,9 @@ from onvizit_api.models import (
 __all__ = ["AUDIT_PURGED", "PurgeRefused", "PurgeReport", "purge"]
 
 AUDIT_PURGED = "test_data.purged"
-#: Write-once tables a purge deletes from, with their append-only trigger (migrations 0001 and 0008).
-_WORM = {
-    "events": "events_append_only",
-    "consent_ledger": "consent_ledger_append_only",
-    "pii_vault": "pii_vault_append_only",
-}
-_REVISIONS_TRIGGER = "previsit_revision_append_only"
+#: The transaction-local switch the append-only triggers read (migration 0035). Constant SQL, no input.
+_PURGE_ON = text("SELECT set_config('onvizit.purge_test_data', 'on', true)")
+_PURGE_OFF = text("SELECT set_config('onvizit.purge_test_data', 'off', true)")
 
 
 class PurgeRefused(Exception):
@@ -205,7 +205,28 @@ async def purge(
     )
     if dry_run or not ids:
         return report
-    await _lift(db)
+    await db.execute(_PURGE_ON)  # this transaction only: a rollback or the commit ends it
+    try:
+        await _delete(db, ids, sessions, storage)
+    except DBAPIError as exc:  # a guard refused a row: the caller's transaction rolls everything back
+        raise PurgeRefused("refused_by_database") from exc
+    await db.execute(_PURGE_OFF)
+    await audit.write(
+        db,
+        audit.ADMIN,
+        actor_sub=actor[:128],
+        actor_realm="cli",
+        action=AUDIT_PURGED,
+        target_type="previsit_record",
+        target_id="is_test",
+        details=report.counts(),
+    )
+    return report
+
+
+async def _delete(db: AsyncSession, ids: list[uuid.UUID], sessions: set[uuid.UUID], storage: Any) -> None:
+    """The deletes, in the order the triggers check them: a session's rows while its start event and its
+    pre-visit row still exist, the start event last of its events, the pre-visit rows last of all."""
     # The hash skeletons first, so every checkpoint written before still verifies.
     await db.execute(
         insert(PurgedEvent).from_select(
@@ -239,9 +260,10 @@ async def purge(
         (ConsentRecord, ConsentRecord.session_id),
         (BoothCookie, BoothCookie.session_id),
         (SessionProjection, SessionProjection.session_id),
-        (Event, Event.session_id),
     ):
         await db.execute(delete(model).where(column.in_(sessions)))
+    await db.execute(delete(Event).where(Event.session_id.in_(sessions), Event.seq > 1))
+    await db.execute(delete(Event).where(Event.session_id.in_(sessions)))
     await db.execute(delete(ContextQuestion).where(ContextQuestion.previsit_id.in_(ids)))
     await db.execute(delete(PrevisitRevision).where(PrevisitRevision.previsit_id.in_(ids)))
     gone = (
@@ -251,34 +273,3 @@ async def purge(
     ).rowcount
     if gone != len(ids):
         raise PurgeRefused("rows_changed")  # rolled back by the caller's transaction
-    await _restore(db)
-    await audit.write(
-        db,
-        audit.ADMIN,
-        actor_sub=actor[:128],
-        actor_realm="cli",
-        action=AUDIT_PURGED,
-        target_type="previsit_record",
-        target_id="is_test",
-        details=report.counts(),
-    )
-    return report
-
-
-async def _lift(db: AsyncSession) -> None:
-    """The write-once guards off for this transaction (the tables' owner only); :func:`_restore` puts
-    them back before it ends, and a rollback does too."""
-    try:
-        for table, trigger in _WORM.items():
-            await db.execute(text(f"GRANT DELETE ON TABLE {table} TO CURRENT_USER"))
-            await db.execute(text(f"ALTER TABLE {table} DISABLE TRIGGER {trigger}"))
-        await db.execute(text(f"ALTER TABLE previsit_revision DISABLE TRIGGER {_REVISIONS_TRIGGER}"))
-    except DBAPIError as exc:
-        raise PurgeRefused("not_owner") from exc
-
-
-async def _restore(db: AsyncSession) -> None:
-    for table, trigger in _WORM.items():
-        await db.execute(text(f"ALTER TABLE {table} ENABLE TRIGGER {trigger}"))
-        await db.execute(text(f"REVOKE DELETE ON TABLE {table} FROM CURRENT_USER"))
-    await db.execute(text(f"ALTER TABLE previsit_revision ENABLE TRIGGER {_REVISIONS_TRIGGER}"))

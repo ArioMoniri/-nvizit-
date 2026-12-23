@@ -59,8 +59,8 @@ async def test_a_completed_previsit_blocks_a_new_one_until_an_admin_reopens_it_o
     assert state["screen"] == "story"
     row = await pod.row(one.person.tc)
     assert (row["status"], row["completion"], row["revision"]) == ("filled", "complete", 1)
+    found = await pod.lookup(one.person.tc)  # one lookup: the booth allows 5 a minute per kiosk
     for body in ({}, {"on_existing": "restart"}):
-        found = await pod.lookup(one.person.tc)
         r = await pod.session(found["lookup_id"], **body)
         assert r.status_code == 409 and r.json()["error"]["code"] == "previsit_done", r.text
         assert sid not in r.text and one.person.last_name not in r.text  # no detail of it
@@ -70,8 +70,7 @@ async def test_a_completed_previsit_blocks_a_new_one_until_an_admin_reopens_it_o
         assert await store.reopen(
             db, row["id"], actor_sub="op-1", actor_realm="ops", roles=["platform_operator"], reason="other"
         )
-    found = await pod.lookup(one.person.tc)
-    r = await pod.session(found["lookup_id"])
+    r = await pod.session(found["lookup_id"])  # the same ticket: refusals do not use it up
     assert r.status_code == 409 and r.json()["error"]["code"] == "previsit_exists"  # the booth asks first
     sid2, state = await pod.interview(one.person.tc, on_existing="restart")
     assert sid2 != sid and state["screen"] == "story"

@@ -16,11 +16,13 @@ from typing import Any
 import asyncpg
 import pytest
 from onvizit_devtools.identities import IdentityGenerator
+from sqlalchemy import delete, text
 
 from onvizit_api import checkpoints, cli, consent, eventstore, test_data
 from onvizit_api import previsit_store as store
 from onvizit_api.canonical import utcnow
 from onvizit_api.db import make_engine, make_sessionmaker
+from onvizit_api.models import PrevisitRevision
 
 pytestmark = pytest.mark.integration
 GEN = IdentityGenerator(seed=2323)
@@ -224,3 +226,100 @@ def test_the_commands_purge_and_acceptance_remove_takes_its_rows(
     assert "removed kabul-1" in out and "records: 1" in out
     rows = asyncio.run(_fetch(raw_dsn, "SELECT is_test FROM previsit_record"))
     assert [r["is_test"] for r in rows] == [False]
+
+
+GUARDED = (
+    "events_append_only",
+    "consent_ledger_append_only",
+    "pii_vault_append_only",
+    "previsit_revision_append_only",
+    "previsit_record_purge_guard",
+)
+STATE = (
+    "SELECT tgname, tgenabled::text AS tgenabled FROM pg_trigger WHERE tgname = ANY($1::text[]) ORDER BY 1"
+)
+
+
+async def _enabled(raw_dsn: str) -> list[tuple[str, str]]:
+    return [(r["tgname"], r["tgenabled"]) for r in await _fetch(raw_dsn, STATE, list(GUARDED))]
+
+
+async def test_the_guards_stay_on_throughout_and_a_real_row_is_never_deletable(
+    sm, raw_dsn, monkeypatch
+) -> None:
+    on = sorted((name, "O") for name in GUARDED)
+    assert await _enabled(raw_dsn) == on
+    real, real_session = await _visit(sm, test=False)
+    unflagged, unflagged_session = await _visit(sm, test=True, label="kabul-9", flag=False)
+    await _visit(sm, test=True, label="kabul-1")
+    during: list[list[tuple[str, str]]] = []
+    delete_all = test_data._delete
+
+    async def watched(db, *args):
+        await delete_all(db, *args)
+        rows = await db.execute(
+            text("SELECT tgname, tgenabled::text AS tgenabled FROM pg_trigger WHERE tgname = ANY(:n)"),
+            {"n": list(GUARDED)},
+        )
+        during.append(sorted((name, str(state)) for name, state in rows.all()))
+
+    monkeypatch.setattr(test_data, "_delete", watched)
+    async with sm() as db, db.begin():
+        assert (await test_data.purge(db, actor="op", label="kabul-1", exact=True)).records == 1
+    assert during == [on] and await _enabled(raw_dsn) == on
+
+    # With the purge setting on, by hand: a real visit's rows, and a test row's session that does not say
+    # it is a test session, are refused by the database itself.
+    conn = await asyncpg.connect(raw_dsn)
+    try:
+        for sql, arg in (
+            ("DELETE FROM events WHERE session_id = $1", real_session),
+            ("DELETE FROM consent_ledger WHERE session_id = $1", real_session),
+            ("DELETE FROM previsit_revision WHERE previsit_id = $1", real),
+            ("DELETE FROM previsit_record WHERE id = $1", real),
+            ("DELETE FROM events WHERE session_id = $1", unflagged_session),
+            ("UPDATE events SET type = type WHERE session_id = $1", unflagged_session),
+        ):
+            async with conn.transaction():
+                await conn.execute("SELECT set_config('onvizit.purge_test_data', 'on', true)")
+                with pytest.raises(asyncpg.exceptions.InsufficientPrivilegeError):
+                    await conn.execute(sql, arg)
+    finally:
+        await conn.close()
+    assert len(await _fetch(raw_dsn, "SELECT 1 FROM events WHERE session_id = $1", real_session)) == 2
+    assert (
+        len(
+            await _fetch(
+                raw_dsn, "SELECT 1 FROM previsit_record WHERE id = ANY($1::uuid[])", [real, unflagged]
+            )
+        )
+        == 2
+    )
+
+
+async def test_a_purge_that_fails_midway_changes_nothing_and_leaves_no_guard_off(
+    sm, raw_dsn, monkeypatch
+) -> None:
+    await _visit(sm, test=False)
+    for n in range(2):
+        await _visit(sm, test=True, label=f"kabul-{n}")
+    before = await _counts(raw_dsn)
+    delete_all = test_data._delete
+
+    async def crash(db, ids, sessions, storage):
+        await db.execute(delete(PrevisitRevision).where(PrevisitRevision.previsit_id.in_(ids)))
+        raise RuntimeError("the machine went away")
+
+    monkeypatch.setattr(test_data, "_delete", crash)
+    with pytest.raises(RuntimeError):
+        async with sm() as db, db.begin():
+            await test_data.purge(db, actor="op")
+    monkeypatch.setattr(test_data, "_delete", delete_all)
+    assert await _counts(raw_dsn) == before
+    assert await _enabled(raw_dsn) == sorted((name, "O") for name in GUARDED)
+    async with sm() as db:
+        setting = (
+            await db.execute(text("SELECT current_setting('onvizit.purge_test_data', true)"))
+        ).scalar_one()
+        assert setting in (None, "", "off")
+    assert await _fetch(raw_dsn, "SELECT 1 FROM purged_event") == []

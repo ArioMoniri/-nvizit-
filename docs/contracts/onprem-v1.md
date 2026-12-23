@@ -813,7 +813,10 @@ session state every later call returns (`screen` is `consent` first). `confirmed
   revisions and the sessions tied to them (events, projection, cookies, consent ledger, vault texts); it
   refuses, changing nothing, when a real row or a non-test session would be touched, keeps the hash skeleton
   of what it deletes (`purged_event`, `purged_revision`) so earlier checkpoints still verify, and writes one
-  audit row with counts only. `onvizitctl acceptance-patient remove` deletes that patient's test rows too.
+  audit row with counts only. The append-only triggers stay on and no DDL runs: since migration 0035 they let
+  through only a DELETE inside a transaction that set `onvizit.purge_test_data = on`, of a test visit's row as
+  the database sees it (start event `test`, an `is_test` row, no real row tied to the session); under that
+  setting `previsit_record` refuses a real row. `onvizitctl acceptance-patient remove` deletes that patient's test rows too.
 
 | Status | `error.code` | When |
 | --- | --- | --- |
