@@ -69,7 +69,7 @@ const UNHEARD_MS = 2_000;
 /** At most one hearing line per question, and none within this long of the last. */
 const HEARING_GAP_MS = 15_000;
 /** A hearing line not said within this long of its verdict (her line went on, the answer was sent) is dropped. */
-const HEARING_WAIT_MS = 4_000;
+const HEARING_WAIT_MS = 8_000;
 
 type Sheets = "summary" | "history" | null;
 interface DockSpec {
@@ -564,27 +564,31 @@ export default function StageScreen({
   const lastAside = useRef<{ item: string | null; at: number }>({ item: null, at: -Infinity });
   /** A hearing line asked for and not said yet: it waits (briefly) for the floor to be the patient's. */
   const pendingHear = useRef<{ key: HearingKey; at: number } | null>(null);
+  /** A poor verdict: when she will say so, what was heard so poorly is dropped at once (never sent, never held). */
+  const askHear = useRef<(key: HearingKey) => void>(() => undefined);
   const hear = useRef<() => void>(() => undefined);
   useEffect(() => {
+    askHear.current = (key) => {
+      const now = performance.now();
+      if (!prompts || !micLive || kb || turn.outbox !== null || turn.waiting) return;
+      if ((questionId !== null && lastAside.current.item === questionId) || now - lastAside.current.at < HEARING_GAP_MS) return;
+      lastAside.current = { item: questionId, at: now };
+      sttReset();
+      send({ type: "drop" });
+      pendingHear.current = { key, at: now };
+    };
     hear.current = () => {
       const want = pendingHear.current;
       if (!want) return;
-      const now = performance.now();
-      if (now - want.at > HEARING_WAIT_MS || !prompts || !micLive || kb || turn.outbox !== null || turn.waiting || !chat.ask) {
+      if (performance.now() - want.at > HEARING_WAIT_MS || !prompts || !micLive || kb) {
         pendingHear.current = null;
         return;
       }
-      // She is still saying her line, or the verdict came before the words it is about: the next render.
-      if (phase !== "listening" && phase !== "hearing") return;
+      // She is still saying her line, or the question is not on screen yet: the next render.
+      if (!chat.ask || turn.waiting || (phase !== "listening" && phase !== "hearing")) return;
       pendingHear.current = null;
-      if ((questionId !== null && lastAside.current.item === questionId) || now - lastAside.current.at < HEARING_GAP_MS) return;
-      lastAside.current = { item: questionId, at: now };
-      const key = want.key;
-      const text = (copy?.p ?? t.chat.phrases)[key];
+      const text = (copy?.p ?? t.chat.phrases)[want.key];
       const id = asideSeq.current--;
-      // What was heard so poorly is dropped: the patient says it again, closer.
-      sttReset();
-      send({ type: "drop" });
       setAside({ id, text });
       toMascot({ type: "react", clip: "lean_in", has: true });
       if (speechAllowed) speak({ id, text, clip: null });
@@ -594,11 +598,11 @@ export default function StageScreen({
   useEffect(() => {
     if (!server) return;
     const key = hearingLine(server.verdict);
-    if (key) pendingHear.current = { key, at: performance.now() };
+    if (key) askHear.current(key);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per verdict
   }, [serverAt]);
   // Each time the floor may have changed hands, a waiting line is tried again.
-  useEffect(() => hear.current(), [serverAt, phase, kb, turn.outbox, turn.waiting, micLive]);
+  useEffect(() => hear.current(), [serverAt, phase, kb, turn.waiting, micLive, chat.ask]);
   // The booth heard a voice too far or too close and the relay gave nothing back for it: she says so herself.
   const serverRef = useRef(serverAt);
   const textRef = useRef(stt.text);
@@ -613,7 +617,7 @@ export default function StageScreen({
     const far = ownVerdict.distance === "far";
     const id = window.setTimeout(() => {
       if (serverRef.current >= ownAt || textRef.current !== before) return;
-      pendingHear.current = { key: far ? "hearing_far" : "hearing_close", at: performance.now() };
+      askHear.current(far ? "hearing_far" : "hearing_close");
       hear.current();
     }, UNHEARD_MS);
     return () => window.clearTimeout(id);
