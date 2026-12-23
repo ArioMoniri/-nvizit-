@@ -61,14 +61,14 @@ def test_the_shipped_words_are_signed_under_decision_142_and_shown(doc) -> None:
     words = doc.body_map_words
     assert words.approved is True and words.signoff is not None and words.signoff.decision == 142
     assert active_body_map_words(doc) is not None
-    assert {"code": "el_parmak2_sag", "label": "İşaret parmağı"} in body_map_fine(doc, ["parmaklar_sag"], "tr")
+    fine = body_map_fine(doc, ["parmaklar_sag"], "tr")
+    assert {"code": "el_parmak2_sag", "label": "İşaret parmağı"} in fine
     assert body_map_ui(doc, "tr")["bm_your_right_hand"] == "Sağ eliniz"
 
 
 def test_unsigned_words_are_not_shown(doc) -> None:
-    draft = doc.model_copy(
-        update={"body_map_words": doc.body_map_words.model_copy(update={"approved": False, "signoff": None, "approved_sha256": None})}
-    )
+    unsigned = {"approved": False, "signoff": None, "approved_sha256": None}
+    draft = doc.model_copy(update={"body_map_words": doc.body_map_words.model_copy(update=unsigned)})
     assert active_body_map_words(draft) is None
     assert body_map_fine(draft, ["parmaklar_sag"], "tr") == []
     assert body_map_ui(draft, "tr") == {}
