@@ -33,6 +33,11 @@ OFFSCREEN: Speaker = "vela"
 #: The default name of each character (Viva's and Vida's are the booth's settings; Vela's too).
 NAMES: Mapping[str, str] = {"viva": "Viva", "vida": "Vida", "vela": "Vela"}
 _ROLES: Mapping[str, Speaker] = {"host": "viva", "colleague": "vida"}
+#: Owner decision 202: the told confirmations ("…söylediniz. Doğru anladım mı?", "Anlattığınıza göre: …. Doğru
+#: mu?") of every department are said by Vida. They are in no clip list, so on the pod he says them live,
+#: with his own male voice of the pod's text-to-speech (``voices.vida.on_prem_voice``); the one exception to
+#: "an on-prem voice never speaks as Viva or Vida" above. Without that voice they stay Vela's.
+TOLD_CONFIRM_SPEAKER: Speaker = "vida"
 
 
 def provider_of(speaker: str) -> Provider:

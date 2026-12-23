@@ -40,8 +40,14 @@ scripts/ops/move-kit.sh --run <run id> --bundle --no-media --to <operator>@<serv
 `--no-media` downloads, checks, packs and copies no media pack (it prints the clip manifest the install
 file pins: `onvizitctl media status` on the server shows the installed one). The kit's `install.sh` then
 only upgrades (`sh install.sh --upgrade`, without `--media`; a first install is refused) and the installed
-voices and videos are kept; the installer says so, or warns when the installed pack was made for another
-clip manifest (the booth then uses text-to-speech until a fitting pack is imported with `--media`).
+voices and videos are kept: before anything stops, the upgrade checks every hash of the pack in place and
+that it is for the new release's clip manifest ("kept the media pack in place (<sha>: N clips, M videos,
+every hash checked)"). A release that carries its own clips, or the previous release's own clips for the
+same manifest (linked into the new release), keep the voice too. When none of these fits, **nothing is
+switched**: the installer names the media pack the new release needs (`--media onvizit-media-<sha>.tar`,
+or apply its delta with `onvizitctl media apply-delta` before the upgrade); `--accept-no-clips` switches
+anyway, and the booth then speaks every line through the text-to-speech service. After the switch the
+ready gate waits on `voice.clips` (below), so a release that cannot serve a clip is switched back.
 
 On the server, with the one-file kit (it needs no network; checked by installing it in a network namespace
 with no outside network):
@@ -210,7 +216,7 @@ not restarted.
 | `/opt/onvizit/<v>/` | one release: `runtime/` (Python), `postgres/` (PostgreSQL 16), `venv/`, `web/`, `knowledge/`, `media/`, `installer/`, `install.sh` |
 | `/opt/onvizit/current`, `previous` | links to the running and the previous release |
 | `/opt/onvizit/etc/` | `onvizit.toml`, `secrets.env`, `keys/`, `tls/`, `postgres-superuser.secret` with `--local-db` (owned by the service account, 0700) |
-| `/opt/onvizit/var/` | recordings (`objects/`), `backups/`, `log/`, `run/`, `access-links.txt`, `pgdata/` (the bundled database), `media/` (the imported media pack) |
+| `/opt/onvizit/var/` | recordings (`objects/`), `backups/`, `log/`, `run/`, `access-links.txt`, `pgdata/` (the bundled database), `media/` (the imported media pack), `clip-store/` (clips the speech service rendered) |
 | `/opt/onvizit/bin/onvizitctl` | the command for this machine (also linked as `/usr/local/bin/onvizitctl`) |
 
 ## Upgrade and rollback
@@ -235,9 +241,10 @@ Releases older than the previous one are removed.
 /opt/onvizit/current/install.sh --rollback
 ```
 
-switches back to the previous release. An imported media pack is kept across both; it is used while it
-fits the running release's clip manifest, so an upgrade to a version with another manifest takes
-`--media <its pack>` too (until then the booth speaks those lines through the text-to-speech service). When the upgrade had migrated the database, the rollback refuses
+switches back to the previous release. An imported media pack is kept across both (it lives in
+`var/media`, outside the releases); it is used while it fits the running release's clip manifest, so an
+upgrade to a version with another manifest takes `--media <its pack>` too, and without it is refused (see
+`--no-media` above). When the upgrade had migrated the database, the rollback refuses
 and names the dump to restore first (`onvizitctl stop; onvizitctl db restore var/backups/pre-<new>.dump --yes`),
 because the older code expects the older schema. Upgrade and rollback never touch `var/pgdata`.
 
@@ -269,6 +276,16 @@ Every file is checked against the pack's `SHA256SUMS`, every clip against the si
 video against its index and the voice it was lip-synced to; the pack must be for the clip manifest the
 installed release was built from (`clip_manifest_sha256` in `BUNDLE.json`). It replaces `var/media` in one
 step; the same pack again changes nothing, and a refused pack leaves the media in place untouched.
+
+Where the voice lives (#430): the pack's clips are read, never written, from `var/media/clips/<sha>.mp3`
+(without a pack that fits: the release's `media/clips/`). The clips the speech service renders itself
+(live text, voices regenerated in the admin panel) go to `var/clip-store/clips/<sha>.mp3` (`[paths]
+clip_store`), outside the pack and the releases, and win over the pack's copy; an import or a delta never
+removes them. `onvizitctl media status` prints these paths as the configuration resolves them (the speech
+service's own environment is not readable on the pod). `onvizitctl health` checks `voice.clips`: the first
+clip of the clip manifest in use is served by the speech service's `GET /clips/<sha>.mp3` (200, audio, not
+empty) and one line video by the booth gateway's `/media/mascot`; not served is a failure in production
+(a warning while commissioning), and the installer's ready gate waits on it.
 
 **A media delta** carries only the clips a newer clip manifest adds (`onvizit-media-delta-<from>-<to>.tar`,
 made with `scripts/bundle/media_delta.py --from OLD --to NEW --clips DIR`, published on `media/pack` next to the

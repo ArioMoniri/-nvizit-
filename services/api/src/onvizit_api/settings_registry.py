@@ -777,6 +777,18 @@ _SPECS = (
         INFERENCE,
         {"type": "string", "minLength": 1, "maxLength": 64, "default": "default"},
     ),
+    # Owner decision 202: Vida's own male voice of the pod's text-to-speech, for his live told confirmations;
+    # empty = the speech service's default male voice (the first it lists as male), else his lines are Vela's.
+    _spec(
+        "voices.vida.on_prem_voice",
+        "string",
+        "0–64 chars, a male voice of the text-to-speech, sent as `voice`; "
+        "empty = the service's default male voice",
+        "Settings › Text to speech",
+        "live",
+        INFERENCE,
+        {"type": "string", "maxLength": 64, "pattern": "^[^\\s{}<>]*$", "default": ""},
+    ),
     _spec(
         "tts.format",
         "enum",
