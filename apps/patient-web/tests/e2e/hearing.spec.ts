@@ -29,8 +29,8 @@ for (const size of SIZES) {
       await expect.poll(() => control).toContain(JSON.stringify({ type: "hearing", on: true }));
       // A yes/no question: no listening bar in the dock, so the hint stands in the tile over her and the dot on the mic.
       await expect(page.locator(".sg-heard:not(.is-gone)")).toContainText("Biraz yaklaşın", { timeout: 30_000 });
-      await expect(page.locator(".sg-mic .sg-qdot")).toHaveAttribute("data-q", "poor");
-      await expect(page.locator(".sg-mic .sg-qdot")).toHaveAttribute("aria-label", "Ses kalitesi düşük");
+      await expect(page.locator(".sg-mic .sg-qmark")).toHaveAttribute("data-q", "poor");
+      await expect(page.locator(".sg-mic .sg-qmark")).toHaveAttribute("aria-label", "Ses kalitesi düşük");
       // Viva says so, spoken and as text, while the question stays on screen.
       await expect(page.locator(".sg-aside")).toHaveText("Sizi tam duyamadım, biraz daha yakından konuşur musunuz?");
       await expect(page.locator(".sg-line")).toContainText("Ağrı kolunuza");
