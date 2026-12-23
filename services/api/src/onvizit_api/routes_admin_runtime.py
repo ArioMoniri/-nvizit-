@@ -149,6 +149,16 @@ async def telemetry_certificates(request: Request, response: Response) -> dict[s
     return await endpoint_certs.report(values)
 
 
+@router.get("/telemetry/pod-health")
+async def telemetry_pod_health(request: Request, response: Response) -> dict[str, Any]:
+    """The pod's last ``onvizitctl health`` as alerts (disk, backups, clock, certificates, a process down,
+    a migration pending...), renewed every 15 minutes; codes, numbers and short notes only."""
+    await admin_principal(request)
+    _no_store(response)
+    pod = services(request).pod_health
+    return pod.view() if pod is not None else {"configured": False, "alerts": []}
+
+
 @router.get("/telemetry/slo")
 async def telemetry_slo(request: Request, response: Response) -> dict[str, Any]:
     """The lanes' service-level burn over 1 h and 6 h from the MEDLOG table (no Prometheus on the pod):

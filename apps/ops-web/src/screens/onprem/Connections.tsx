@@ -15,6 +15,7 @@ import { Card, InlineError, PageHeader, Skeleton, StatusBadge, type Status } fro
 import { Button } from "@/components/ui";
 import { fmtDateTime, fmtNumber } from "@onvizit/ui/format";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { PodHealthSection } from "@/screens/onprem/PodHealth";
 import { adminRequest, isAdminApiError, type SettingValue } from "@/lib/adminApi";
 import { describeDetail, detectedSettings, type ProbeDetail } from "@/onprem/probeDetail";
 import { UPGRADE_TR, type MissingVideos, type Quote } from "@/lib/catalogue";
@@ -282,6 +283,7 @@ export function ConnectionsScreen() {
       <PageHeader className="ops-header" module="ops" meta="Dış bağlantılar" title="Bağlantılar" />
       <div className="onp-page">
         <p className="ops-lead">Her dış uç noktanın durumu, son başarılı çağrısı, son hata kodu, gecikmesi ve hata oranı. İçerik ve hasta bilgisi tutulmaz; sayılar hizmet yeniden başlayınca sıfırlanır.</p>
+        <PodHealthSection />
         {load.status === "loading" ? <Skeleton variant="card" label="Bağlantılar yükleniyor" /> : null}
         {load.status === "error" ? <InlineError reason={load.text} onRetry={reload} /> : null}
         {load.status === "ready" ? (
