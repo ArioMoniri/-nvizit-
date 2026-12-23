@@ -223,7 +223,8 @@ test("her options are on screen on the question's first frame, and a tap on one 
   test.setTimeout(120_000);
   const { booth, barge } = await open(page, SINGLE);
   const q = await booth.until("the question", () => barge.first("line", -Infinity, (e) => e.text!.includes("Ağrı nasıl bir ağrı")), 30_000);
-  expect(q.opts).toEqual(expect.arrayContaining(["Baskı", "Yanma", "Batma"]));
+  // (An option's text may start with its key hint.)
+  for (const name of ["Baskı", "Yanma", "Batma"]) expect(q.opts!.some((o) => o.endsWith(name))).toBe(true);
   await booth.until("her voice on the question", () => barge.sounding() && barge.first("voice_on", q.t - 50), 20_000);
   await booth.wait(300);
   expect(barge.sounding()).toBe(true);
@@ -272,15 +273,16 @@ async function speaksOver(booth: GesturelessBooth, barge: Barge): Promise<Ev> {
   return voice;
 }
 
-test("the patient starts speaking: her voice stops within 300 ms; the option said comes back through the pod's STT and stands pressed under what was heard (install default)", async ({ page }) => {
+// The release train has neither #429 (the options kept on screen under what was heard) nor owner decision 208
+// (`voice.heard_pick_ms`): its spoken answer is checked as the train routes it. The 3b branch tests those paths.
+test("the patient starts speaking: her voice stops within 300 ms; what she said comes back through the pod's STT and waits in the field (install default)", async ({ page }) => {
   test.setTimeout(150_000);
   // The microphone's voice starts 1.5 s after her voice first sounds (her resume line or the question).
   const { booth, barge } = await open(page, SINGLE, 1500);
   const voice = await speaksOver(booth, barge);
   // The relay commits after its pause and the stand-in answers "yanma": with "what we heard" on (decision
-  // 127) the words wait in the field with "Yanma" pressed; nothing is sent until the patient says so.
-  const pressed = await booth.until("Yanma pressed", () => barge.first("pressed", voice.t, (e) => e.pressed!.includes("Yanma")), 20_000);
-  console.log(`spoken pick: Yanma pressed ${pressed.t - voice.t} ms after the voice began`);
+  // 127) the words wait in the field; nothing is sent until the patient says so.
+  await booth.until("what was heard, in the field", () => booth.shows("Böyle gönderin"), 20_000);
   await booth.wait(2500);
   expect(barge.first("answer", voice.t)).toBeUndefined();
   await booth.tap("Böyle gönderin");
@@ -289,16 +291,13 @@ test("the patient starts speaking: her voice stops within 300 ms; the option sai
   expect(((await (await fetch(`${relay.stt}/__received`)).json()) as { posts: number }).posts).toBeGreaterThanOrEqual(1);
 });
 
-test("with 'what we heard' off: the option said is shown pressed for voice.heard_pick_ms (decision 208), then sent", async ({ page }) => {
+test("with 'what we heard' off: the option said through the pod's STT is sent as the patient's answer", async ({ page }) => {
   test.setTimeout(150_000);
   const { booth, barge } = await open(page, SINGLE, 1500, { confirm_heard: false });
   const voice = await speaksOver(booth, barge);
-  const pressed = await booth.until("Yanma pressed", () => barge.first("pressed", voice.t, (e) => e.pressed!.includes("Yanma")), 20_000);
-  const sent = await booth.until("the spoken answer sent", () => barge.first("answer", voice.t), 10_000);
-  console.log(`spoken pick: pressed ${pressed.t - voice.t} ms after the voice began, sent ${sent.t - pressed.t} ms after it was pressed`);
+  const sent = await booth.until("the spoken answer sent", () => barge.first("answer", voice.t), 20_000);
+  console.log(`spoken answer: sent ${sent.t - voice.t} ms after the voice began`);
   expect(sent.body).toMatchObject({ item_id: "pain_kind", value: "burning", mode: "voice" });
-  // 1500 ms by default; the probe reads frames, so allow a frame or two either way.
-  expect(sent.t - pressed.t).toBeGreaterThanOrEqual(1400);
 });
 
 /** A silent mono WAV of `seconds`, standing in for her line's clip. */
