@@ -116,8 +116,17 @@ async def test_the_place_is_asked_after_the_red_flags_and_written_to_the_record(
     view = state["localise"]
     assert view is not None and view["kind"] == "place" and view["area"] == "head" and view["map"] is True
     assert view["view"] == "head" and state["question"] is None
-    # owner decision 135: the body map's finer names and its own words wait for their own signature
-    assert view["fine"] == [] and not any(k.startswith("bm_") for k in view["ui"])
+    # owner decision 135: the body map's finer names wait for their own signature; its own words were
+    # signed under owner decision 142 (2026-12-22) and are shown, the signed Turkish ones.
+    assert view["fine"] == []
+    assert {k: v for k, v in view["ui"].items() if k.startswith("bm_")} == {
+        "bm_thumb_side": "Başparmak tarafı",
+        "bm_little_side": "Serçe parmak tarafı",
+        "bm_your_right_hand": "Sağ eliniz",
+        "bm_your_left_hand": "Sol eliniz",
+        "bm_child_right_hand": "Çocuğunuzun sağ eli",
+        "bm_child_left_hand": "Çocuğunuzun sol eli",
+    }
     assert view["text"] == "Ağrı başınızın neresinde? Tek tarafta mı, iki tarafta mı?"  # "siz" (decision 125)
     # Owner decisions 103, 123: a signed line with Viva's clip is hers (the test stack ships every Turkish
     # clip); the map invitation is her clip too.
