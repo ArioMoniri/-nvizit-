@@ -145,6 +145,7 @@ from onvizit_protocols.understand import (
     PAIN,
     PREMISE_DENIED,
     Premise,
+    answer_beside_said,
     asks_now,
     bare_flank_said,
     bounded_number,
@@ -3306,6 +3307,9 @@ class BoothService:
                 return
             screen = get(loaded.state, "screen")
             if loaded.closed or get(loaded.state, "final_check") or screen not in {"narrative", "question"}:
+                # Owner decision 207 (T2-VERIFY note 3): never dropped silently. What the reading found
+                # that the patient can no longer be asked goes to the row's staff lines for a check.
+                await self._late_after_end(db, loaded, ref, res, specs)
                 logger.info("extraction_late_dropped session_id=%s reason=moved_on", session_id)
                 return
             run_id = str(res.run_id)
@@ -3340,6 +3344,66 @@ class BoothService:
             stored = next(e for e in reversed(loaded.events) if e.type == "facts_extracted")
             kept = len(stored.payload.get("facts") or [])
             logger.info("extraction_late_merged session_id=%s kept=%d", session_id, kept)
+
+    def late_alerts(
+        self, loaded: Loaded, body: Mapping[str, Any], specs: list[dict[str, Any]]
+    ) -> list[dict[str, Any]]:
+        """The items a late story reading found that the visit does not hold: a red flag told "yes"
+        that the patient's answer does not say, or any fact of an item nobody answered, skipped or
+        told. Item ids, signed labels and the red-flag mark only; never the patient's words."""
+        by_id = {c["item_id"]: c for c in specs}
+        answers = to_plain(get(loaded.state, "answers")) or {}
+        held = (
+            set(answers)
+            | set(to_plain(get(loaded.state, "skipped")) or [])
+            | {
+                f.get("item_id")
+                for e in loaded.events
+                if e.type == "facts_extracted"
+                for f in e.payload.get("facts") or []
+            }
+        )
+        validate = getattr(self.s.engine, "validate_answer", None)
+        out: dict[str, dict[str, Any]] = {}
+        for fact in body.get("facts") or []:
+            if not isinstance(fact, Mapping):
+                continue
+            item_id, value = str(fact.get("item_id") or ""), fact.get("value")
+            spec = by_id.get(item_id)
+            if spec is None or item_id in out:
+                continue
+            if callable(validate) and not validate(loaded.state, item_id, value):
+                continue
+            red = bool(spec.get("red_flag"))
+            found = answers.get(item_id)
+            said = found.get("value") if isinstance(found, dict) else found
+            if (red and str(value).lower() == "yes" and str(said).lower() != "yes") or item_id not in held:
+                out[item_id] = {
+                    "item_id": item_id,
+                    "label_tr": str(spec.get("label_tr") or item_id),
+                    "red_flag": red,
+                }
+        return list(out.values())
+
+    async def _late_after_end(
+        self, db: AsyncSession, loaded: Loaded, ref: str, res: Any, specs: list[dict[str, Any]]
+    ) -> None:
+        """A late story reading arrived after the end check began: what it found is kept for the staff
+        (``late_story_alert``) and the row is written again with it; the red column is never changed."""
+        items = self.late_alerts(loaded, res.body or {}, specs)
+        logger.warning(
+            "late_story_reading_after_end session_id=%s items=%d red_flags=%d",
+            loaded.session_id,
+            len(items),
+            sum(1 for i in items if i["red_flag"]),
+        )
+        if not items:
+            return
+        await self.append(
+            db, loaded, "late_story_alert", {"text_ref": ref, "run_id": str(res.run_id), "items": items}
+        )
+        if previsit_flow.flow_of(loaded) == previsit_flow.FLOW:
+            await self.s.previsit.checkpoint(self, db, loaded)
 
     async def skip_ai_wait(self, db: AsyncSession, session_id: uuid.UUID, staff_sub: str) -> dict[str, Any]:
         """Staff override: stop waiting for the AI and go on with the deterministic fallback (audited)."""
@@ -6612,6 +6676,8 @@ class BoothService:
         rest = dialogue.answer_part(text)
         if not rest or rest == text.strip():
             return []
+        if not red_flag and not answer_beside_said(terms, rest):
+            return []  # on-site r17: "doktorum emekli oldu dediler, kim bakacak?" answers nothing
         got = understand(terms, rest, self.answered_terms(loaded, item_id), self.lexicons)
         if got.intent is not None or got.abstain is not None or got.corrects_item or not got.candidates:
             return []

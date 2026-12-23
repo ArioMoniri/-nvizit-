@@ -5,6 +5,10 @@
     python -I install_helper.py db-owner     --config ETC/onvizit.toml
     python -I install_helper.py db-revision  --config ETC/onvizit.toml
     python -I install_helper.py tls          --config ETC/onvizit.toml [--host H ...]
+    python -I install_helper.py media-carry  --config ETC/onvizit.toml --from OLD --to NEW [--migrate-only]
+                                       moves the clips the speech service rendered to [paths] clip_store,
+                                       then says how the voice in use carries into NEW (onvizit_ctl.media
+                                       carry_plan): pack, release, copy, none, lost or damaged
     onvizitctl health --json | python -I install_helper.py health-ready [--require-external] [--outages F]
                                        exit 0 once our own processes and data are ready (the ready gate)
     onvizitctl health --json | python -I install_helper.py health-why [--require-external]
@@ -373,12 +377,27 @@ def health_external(report: dict[str, Any], outages: dict[str, dict[str, str]] |
     return lines
 
 
+def media_carry(cfg: Any, old: str, new: str, *, migrate_only: bool = False) -> dict[str, Any]:
+    """The voice across an upgrade (#430): rendered clips moved out of the pack, then the plan."""
+    from pathlib import Path
+
+    from onvizit_ctl import media
+
+    for name in (old, new):
+        if Path(name).name != name or name in ("", ".", "..", "etc", "var", "bin"):
+            raise Stop(2, "release", message="--from/--to name a release folder")
+    moved = media.migrate_rendered(cfg, cfg.prefix / old)
+    if migrate_only:
+        return {"moved": moved}
+    return {"moved": moved, **media.carry_plan(cfg, old, new)}
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="install_helper")
     parser.add_argument(
         "command",
         choices=[
-            "db-check", "db-create", "db-owner", "db-revision", "tls",
+            "db-check", "db-create", "db-owner", "db-revision", "tls", "media-carry",
             "health-ready", "health-why", "health-summary", "health-external",
         ],
     )  # fmt: skip
@@ -389,6 +408,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--host", action="append", default=[])
     parser.add_argument("--require-external", action="store_true")
     parser.add_argument("--outages", default="")
+    parser.add_argument("--from", dest="old", default="current")
+    parser.add_argument("--to", dest="new", default="current")
+    parser.add_argument("--migrate-only", action="store_true")
     args = parser.parse_args(argv)
     if args.command.startswith("health-"):
         try:
@@ -429,6 +451,8 @@ def main(argv: list[str] | None = None) -> int:
             doc = db_owner(cfg)
         elif args.command == "db-revision":
             doc = asyncio.run(db_revision(cfg))
+        elif args.command == "media-carry":
+            doc = media_carry(cfg, args.old, args.new, migrate_only=args.migrate_only)
         else:
             doc = tls(cfg, args.host)
     except Stop as stop:

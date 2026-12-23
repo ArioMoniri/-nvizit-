@@ -8,10 +8,13 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
+from onvizit_protocols import PackRegistry
 
 from tests.conftest import client_for
+from tests.pod import PACKS
+from tests.test_confirm_redflag import confirm, confirm_all
 from tests.test_interpret import THINNER, interpret, to_item_in
-from tests.test_languages import ALL, _app
+from tests.test_languages import ALL, _app, answer, safe_value, to_questions_in
 
 pytest.importorskip("onvizit_protocols")
 pytestmark = pytest.mark.integration
@@ -116,3 +119,110 @@ async def test_a_slang_denial_to_a_red_flag_is_a_no_the_patient_confirms(app_and
         body = await interpret(client, sid, "severe_bleeding", "olmaz öyle şey")
         (cand,) = body["candidates"]
         assert cand["code"] == "no" and cand["confidence"] == "needs_check" and cand["confirm_explicitly"]
+
+
+# ── The site's exact texts (7 distinct), word for word, each in a department it was said in ──────────────
+
+_REGISTRY = PackRegistry.load(PACKS)
+
+
+async def _to_plain_yes_no(client, staff_headers, dept: str) -> tuple[str, str]:
+    """A session in ``dept`` at its first plain (non-red) yes/no question; earlier ones answered safely."""
+    pack = _REGISTRY.pack(dept)
+    sid, state = await to_questions_in(client, staff_headers, "tr", dept=dept)
+    for n in range(80):
+        if state["screen"] == "confirm":
+            state = (await confirm(client, sid, confirm_all(state))).json()
+            continue
+        assert state["screen"] == "question", state.get("screen")
+        q = state["question"]
+        item = pack.items.get(q["item_id"])
+        if q["kind"] == "yes_no" and item is not None and not item.red_flag:
+            return sid, q["item_id"]
+        state = (await answer(client, sid, q, safe_value(q), n)).json()
+    raise AssertionError(f"no plain yes/no question in {dept}")
+
+
+SITE_TEXTS = [
+    # (department, the site's text, intent, candidate codes)
+    ("goz_hastaliklari", "olmaz oyle sey", None, ["no"]),
+    ("endokrinoloji", "olmaz oyle sey", None, ["no"]),
+    ("kardiyoloji", "Önceki raporlarım nerede, sizin sistemde yok mu?", "side_question", []),
+    ("ortopedi", "dün bizim sokakta düğün vardı, sabaha kadar sürdü.", "off_topic", []),
+    ("kulak_burun_bogaz", "dün bizim sokakta düğün vardı, sabaha kadar sürdü.", "off_topic", []),
+    ("uroloji", "Önceki gelişimde de otopark doluydu, bir çözüm bulunmadı mı?", "side_question", []),
+    (
+        "uroloji",
+        "Üç ay önce geldiğimde de bu ekran vardı, o zaman da çalışmıyordu doğru dürüst.",
+        "off_topic",
+        [],
+    ),
+    (
+        "pediatri",
+        "Üç ay önce geldiğimde de bu ekran vardı, o zaman da çalışmıyordu doğru dürüst.",
+        "off_topic",
+        [],
+    ),
+    (
+        "pediatri",
+        "Altı ay önce göz kontrolüne geldim, gözlük numaram değişti sadece. Hayır, bulanıklık yok.",
+        None,
+        ["no"],
+    ),
+    ("pediatri", "Daha önceki doktorum emekli oldu dediler, kim bakacak şimdi?", "side_question", []),
+]
+
+
+@pytest.mark.parametrize(
+    ("dept", "text", "intent", "codes"), SITE_TEXTS, ids=[f"{c[0]}-{c[1][:20]}" for c in SITE_TEXTS]
+)
+async def test_the_site_texts_word_for_word(app_and_inference, staff_headers, dept, text, intent, codes):
+    app, inference = app_and_inference
+    inference.interpret_out = MODEL_SAYS_YES
+    async with client_for(app) as client:
+        sid, item_id = await _to_plain_yes_no(client, staff_headers, dept)
+        body = await interpret(client, sid, item_id, text)
+        assert body["intent"] == intent, (dept, item_id, body)
+        assert [c["code"] for c in body["candidates"] if c["code"] in ("yes", "no")] == codes, (
+            dept,
+            item_id,
+            body,
+        )
+        assert body["source"] == "rules" and "/internal/interpret" not in inference.paths()
+        state = (await client.get(f"/api/v1/sessions/{sid}/state")).json()
+        assert state["question"]["item_id"] == item_id  # nothing recorded
+
+
+# ── The pod's thinking-off rounds (kit 3c): the deterministic reader decides ─────────────────────────────
+
+QUESTION_BACK = "Önceki raporlarım nerede, sizin sistemde yok mu?"
+DAUGHTER_WAITS = "kızım dışarıda bekliyor, ona kim bakacak?"
+POD_CASES = [
+    # (dept, item, picks, text, intent, yes/no/unknown codes); never a number ("ona" is no 10)
+    ("endokrinoloji", "self_harm_thoughts", {}, "olmaz öyle şey", None, ["no"]),
+    ("endokrinoloji", "self_harm_thoughts", {}, "olmaz oyle sey", None, ["no"]),
+    ("dahiliye", "severe_bleeding", THINNER, QUESTION_BACK, "side_question", []),
+    ("dahiliye", "fever_present", {}, QUESTION_BACK, "side_question", []),
+    ("dahiliye", "current_medicines", {}, "eskiden de böyleydi. bilmiyorum", None, ["unknown"]),
+    ("dahiliye", "onset", {}, DAUGHTER_WAITS, "side_question", []),
+]
+
+
+@pytest.mark.parametrize(
+    ("dept", "item_id", "picks", "text", "intent", "codes"),
+    POD_CASES,
+    ids=[f"{c[1]}-{c[3][:16]}" for c in POD_CASES],
+)
+async def test_the_pod_rounds_replies(
+    app_and_inference, staff_headers, dept, item_id, picks, text, intent, codes
+):
+    app, inference = app_and_inference
+    inference.interpret_out = MODEL_SAYS_YES
+    async with client_for(app) as client:
+        sid = await to_item_in(client, staff_headers, dept, item_id, picks)
+        body = await interpret(client, sid, item_id, text)
+        assert body["intent"] == intent, (item_id, body)
+        said = [c["code"] for c in body["candidates"] if c["code"] in ("yes", "no", "unknown")]
+        assert said == codes, (item_id, body)
+        assert not [c for c in body["candidates"] if c.get("value") is not None or c.get("related")], body
+        assert "/internal/interpret" not in inference.paths()

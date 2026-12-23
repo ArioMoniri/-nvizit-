@@ -38,6 +38,7 @@ media untouched, and the same delta again changes nothing.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import os
@@ -56,6 +57,8 @@ SUMS = "SHA256SUMS"
 INFO = "MEDIA.json"
 CLIP_MANIFEST = "clips-manifest.json"
 LINE_VIDEOS = "line_videos.json"
+#: The speech service keeps the clips it renders as ``<[paths] clip_store>/clips/<sha>.mp3``.
+CLIP_PREFIX = "clips/"
 _SHA = re.compile(r"^[0-9a-f]{64}$")
 _SUM_LINE = re.compile(r"^([0-9a-f]{64})  (\S+)$")
 
@@ -211,6 +214,20 @@ def clip_paths(cfg: Bootstrap) -> tuple[Path, Path]:
     if active(cfg) is not None:
         return cfg.media / "clips", cfg.media / CLIP_MANIFEST
     return cfg.clips, cfg.knowledge / "content" / "clips" / "manifest.json"
+
+
+def served_paths(cfg: Bootstrap) -> list[str]:
+    """Where the services read and write the voice, as the running configuration resolves it (paths only):
+    for ``media status``, since the speech service's own environment is not readable on a pod."""
+    clips, manifest = clip_paths(cfg)
+    lines = booth_lines(cfg)
+    source = "the media pack" if active(cfg) is not None else "the release"
+    return [
+        f"  pre-rendered clips : {clips}/<sha>.mp3 ({source}; read only)",
+        f"  clip manifest      : {manifest}",
+        f"  rendered clips     : {cfg.clip_store}/{CLIP_PREFIX}<sha>.mp3 (live text, regenerated voices)",
+        f"  line videos        : {lines if lines is not None else 'none mounted'}",
+    ]
 
 
 def import_pack(cfg: Bootstrap, source: IO[bytes]) -> tuple[bool, Media]:
@@ -393,3 +410,92 @@ def _listed_lines(folder: Path) -> dict[str, str]:
         if match:
             out[match.group(2)] = match.group(1)
     return out
+
+
+# ── an upgrade keeps the voice (#430) ────────────────────────────────────────────────────────────────
+
+
+def _bundle_manifest_sha(release: Path) -> str:
+    try:
+        info = json.loads((release / "BUNDLE.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return ""
+    value = info.get("clip_manifest_sha256", "") if isinstance(info, dict) else ""
+    return value if isinstance(value, str) and _SHA.match(value) else ""
+
+
+def _release_serves(release: Path) -> bool:
+    """The release carries its own clips: a non-empty clip manifest and every clip it names."""
+    try:
+        manifest = json.loads(
+            (release / "knowledge" / "content" / "clips" / "manifest.json").read_text("utf-8")
+        )
+    except (OSError, ValueError):
+        return False
+    folder = release / "media" / "clips"
+    return (
+        isinstance(manifest, dict)
+        and bool(manifest)
+        and all((folder / f"{k}.mp3").is_file() for k in manifest)
+    )
+
+
+def migrate_rendered(cfg: Bootstrap, *releases: Path) -> int:
+    """Move the clips the speech service rendered before #430 (``<clip folder>/clips/``, inside the media
+    pack or a release) to ``[paths] clip_store``. The pack folder is then exactly its SHA256SUMS again,
+    and an import or a delta never removes a rendered clip. A clip already in the store stays."""
+    target = cfg.clip_store / CLIP_PREFIX.rstrip("/")
+    moved = 0
+    for legacy in (cfg.media / "clips" / "clips", *(r / "media" / "clips" / "clips" for r in releases)):
+        if legacy.is_symlink() or not legacy.is_dir():
+            continue
+        target.mkdir(parents=True, exist_ok=True)
+        for path in sorted(legacy.rglob("*")):
+            if not path.is_file():
+                continue
+            dest = target / path.relative_to(legacy)
+            if dest.exists():
+                with contextlib.suppress(OSError):
+                    path.unlink()
+                continue
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            try:
+                shutil.move(path, dest)
+            except OSError:  # a folder the service account cannot change (an old release): copy
+                shutil.copy2(path, dest)
+            moved += 1
+        shutil.rmtree(legacy, ignore_errors=True)
+    return moved
+
+
+def carry_plan(cfg: Bootstrap, old: str, new: str) -> dict[str, Any]:
+    """How the voice the pod serves now carries into release ``new`` (an upgrade without ``--media``).
+
+    ``plan``: ``pack`` (the media pack in place fits ``new`` and every hash checks), ``release`` (``new``
+    carries its own clips), ``copy`` (``old``'s own clips fit ``new``: the installer links them in),
+    ``none`` (no pre-rendered voice before either), ``lost`` (the voice served now would not be served by
+    ``new``: the installer refuses to switch) or ``damaged`` (the pack that fits does not check)."""
+    old_dir, new_dir = cfg.prefix / old, cfg.prefix / new
+    old_sha, new_sha = _bundle_manifest_sha(old_dir), _bundle_manifest_sha(new_dir)
+    try:
+        info = json.loads((cfg.media / INFO).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        info = None
+    bindings = _bindings(info) if isinstance(info, dict) else set()
+    pack = str(info.get("clip_manifest_sha256", ""))[:12] if isinstance(info, dict) else ""
+    doc: dict[str, Any] = {"pack": pack, "needs": new_sha[:12]}
+    if new_sha and new_sha in bindings:
+        try:
+            found = check(cfg.media)
+        except MediaError as exc:
+            return {**doc, "plan": "damaged", "reason": str(exc)}
+        return {**doc, "plan": "pack", "clips": found.clips, "videos": found.videos}
+    if _release_serves(new_dir):
+        return {**doc, "plan": "release"}
+    if old_sha and old_sha in bindings:
+        return {**doc, "plan": "lost", "before": "pack"}
+    if _release_serves(old_dir):
+        if old_sha and old_sha == new_sha:
+            return {**doc, "plan": "copy"}
+        return {**doc, "plan": "lost", "before": "release"}
+    return {**doc, "plan": "none"}
