@@ -1773,7 +1773,7 @@ export default function StageScreen({
                 <h1 className="sg-line">{t.chatx.hold.title}</h1>
               </div>
             ) : line ? (
-              <div className={long ? "sg-say__turn is-long" : "sg-say__turn"} key={line.id} tabIndex={long ? 0 : undefined}>
+              <div className={long ? "sg-say__turn is-long" : "sg-say__turn"} key={line.id} tabIndex={long || speech.missed?.id === line.id ? 0 : undefined}>
                 {byCol ? (
                   <SpeakerCard speaker={shownCast?.mark === "wave" ? "vela" : "vida"} name={offName} live={(phase === "colleague" || (shownBy === "vela" && speech.speaking === line.id)) && sounding} level={speech.level} lens={lens} />
                 ) : (
@@ -1795,13 +1795,14 @@ export default function StageScreen({
                 <h1 className="sg-line" data-line={shown?.role}>
                   <Words text={line.text} lit={lit} className="" />
                 </h1>
-                {/* #425: her voice could not be heard for this line (the retry included): one touch plays it. */}
-                {speech.missed && speech.missed.id === line.id ? (
-                  <button type="button" className="sg-alt sg-alt--inline sg-listen" onClick={() => speech.missed && speech.replay(speech.missed)}>
-                    {t.intro.listen}
-                  </button>
-                ) : null}
               </div>
+            ) : null}
+            {/* #425: her voice could not be heard for this line (the retry included): one touch plays it. Under
+                her words' scrolling region, never inside it: always in sight, and counted in her placement. */}
+            {line && !holding && speech.missed && speech.missed.id === line.id ? (
+              <button type="button" className="sg-alt sg-alt--inline sg-listen" onClick={() => speech.missed && speech.replay(speech.missed)}>
+                {t.intro.listen}
+              </button>
             ) : null}
             {thinking && !holding ? (
               <p className="sg-think" role="status">
