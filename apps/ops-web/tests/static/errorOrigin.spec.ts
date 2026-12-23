@@ -37,8 +37,9 @@ test("error groups by origin step, then one trace's chain and waterfall", async 
   await page.getByLabel("Şifre", { exact: true }).fill(PASSWORD);
   await page.getByRole("button", { name: "Devam" }).click();
   await page.getByLabel("6 haneli kod").fill(totp(secret));
-  await page.getByRole("button", { name: "Giriş yap" }).click();
-  await expect(page).toHaveURL(`${server.origin}/ayarlar/`);
+  // Six digits send the form by themselves (on-site spec D1): no press of "Giriş yap".
+  // The panel opens on Genel bakış (admin redesign, on-site spec 7983156093).
+  await expect(page).toHaveURL(`${server.origin}/`);
 
   await page.getByRole("link", { name: "Hata kaynağı" }).first().click();
   await expect(page).toHaveURL(`${server.origin}/hata-kaynagi/`);
