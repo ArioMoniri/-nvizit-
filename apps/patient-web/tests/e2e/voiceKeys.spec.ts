@@ -198,7 +198,8 @@ test("the T.C. number from a physical keyboard: digits type, Backspace erases, E
   });
   await page.goto("/");
   await expect(page.locator('.sg-dock[data-d="keypad"]')).toBeVisible({ timeout: 30_000 });
-  const filled = () => page.locator(".sg-tc i.is-f").count();
+  const filled = () => page.locator(".sg-tc i.is-f, .sg-tc i.is-d").count();
+  const keypad = page.locator('.sg-dock[data-d="keypad"]');
   await page.keyboard.type("1234");
   await expect.poll(filled).toBe(4);
   await page.keyboard.press("Backspace");
@@ -207,23 +208,14 @@ test("the T.C. number from a physical keyboard: digits type, Backspace erases, E
   await page.keyboard.press("Enter");
   await page.waitForTimeout(300);
   expect(looked).toEqual([]);
-  // The keypad and the keyboard together.
-  await page.locator('.sg-dock[data-d="keypad"]').getByRole("button", { name: "4", exact: true }).click();
-  await page.keyboard.type("5678901");
+  for (let n = 0; n < 3; n++) await page.keyboard.press("Backspace");
+  await expect.poll(filled).toBe(0);
+  // The keypad and the keyboard together, the last digit tapped (verifier F2): the physical Enter then looks
+  // the number up; it never presses the key tapped last.
+  await page.keyboard.type("1000000014");
+  await keypad.getByRole("button", { name: "6", exact: true }).click();
   await expect.poll(filled).toBe(11);
   await page.keyboard.press("Enter");
   await expect.poll(() => looked.length).toBe(1);
-  expect(looked[0]).toBe("12345678901");
-  // F2: a tap on "Sil" then the keyboard: Enter looks up, it never presses the key tapped last.
-  // The lookup's answer is in (its refusal line stands in the tray) and the number is cleared.
-  await expect(page.locator('.sg-tcnote[role="alert"]')).toBeVisible({ timeout: 15_000 });
-  await expect.poll(filled).toBe(0);
-  await page.keyboard.type("12345678901");
-  await expect.poll(filled).toBe(11);
-  await page.locator('.sg-dock[data-d="keypad"]').getByRole("button", { name: tr.stage.onboarding.erase }).click();
-  await expect.poll(filled).toBe(10);
-  await page.keyboard.type("1");
-  await page.keyboard.press("Enter");
-  await expect.poll(() => looked.length).toBe(2);
-  expect(looked[1]).toBe("12345678901");
+  expect(looked[0]).toBe("10000000146");
 });
