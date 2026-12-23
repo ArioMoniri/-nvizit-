@@ -87,7 +87,8 @@ R38_VERSIONS = {
 }
 #: The decision tables revision 38 (decision 201; test_signoff_r38) signed again.
 R38_TABLE_VERSIONS = {"pediatri": "0.1.3"}
-#: The göz table of revisions 33 and 39 combined at integration on the hospital line, with revision 39's signature.
+#: The göz table of revisions 33 and 39 combined at integration on the hospital line, with revision 39's
+#: signature.
 COMBINED_TABLE_VERSIONS = {"goz_hastaliklari": "0.1.3"}
 #: Packs a later revision changed again: revisions 36 and 37 (owner decisions 167 and 169; test_signoff_r36,
 #: test_signoff_r37), and the draft revision 38 (the reconciliation with revision 31; test_signoff_r38).
