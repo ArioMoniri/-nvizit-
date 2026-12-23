@@ -106,6 +106,20 @@ export function pageTarget(view: { w: number; h: number }, page: PageTrack, rese
   return { x, y: f.y + py * f.s, w: pw * f.s, h: ph * f.s };
 }
 
+/**
+ * #440: once the scene has arrived, the summary is the whole page: her notes fill the screen (inside a
+ * margin, at most `FULL_MAX_W` wide, centred), over a backdrop of the stage's own page colour, so neither
+ * her enlarged clip nor its edge is seen behind it.
+ */
+export const FULL_MAX_W = 1180;
+export function fullTarget(view: { w: number; h: number }, reserve = 0): Rect {
+  const m = view.w < 600 ? 8 : 24;
+  const w = Math.min(view.w - 2 * m, FULL_MAX_W);
+  return { x: (view.w - w) / 2, y: m, w, h: Math.max(160, view.h - 2 * m - reserve) };
+}
+/** How long the page takes to grow from her hands to the whole page, or back (ms; never a snap). */
+export const GROW_MS = 520;
+
 export type PadMode = "show" | "hide" | "still";
 
 /** How far the scene is at clip time `t`: the camera (0 at rest, 1 on the page) and the writing (0..1). */

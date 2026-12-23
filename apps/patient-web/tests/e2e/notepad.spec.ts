@@ -79,8 +79,10 @@ test("notepad: she lifts it, the summary is written on its page, the camera move
   }))!;
   expect(fig.s).toBeLessThanOrEqual(2.4 * 1440 + 1);
   expect(fig.y + 0.3 * fig.s).toBeGreaterThan(0);
-  const box = (await note(page).boundingBox())!;
-  expect(box.y).toBeGreaterThan(fig.y + 0.3 * fig.s);
+  // #440: arrived, her notes are the whole page (inside its margin), over the stage's page colour.
+  await expect(note(page)).toHaveAttribute("data-full", "");
+  await expect(root(page)).toHaveAttribute("data-pad-full", "");
+  await expect.poll(async () => (await note(page).boundingBox())!.height).toBeGreaterThan(1080 * 0.9);
   await expect(page.locator(".sg-dock")).toBeHidden();
   await expect(page.locator(".sg-top")).toBeHidden();
   // Round 5, the earlier sheet's design: the journey, a line per section with its mark; only the section of
@@ -115,14 +117,10 @@ test("notepad: she lifts it, the summary is written on its page, the camera move
   }));
   expect(sizes.v).toBeGreaterThanOrEqual(16);
   expect(sizes.small).toBeGreaterThanOrEqual(14);
-  // The close button is whole; the tools stand under the notepad on the stage, solid, in reach.
-  const x = (await note(page).locator(".sg-x").boundingBox())!;
-  const pageTop = (await note(page).locator(".sg-note__page").boundingBox())!.y;
-  expect(x.y).toBeGreaterThanOrEqual(pageTop);
-  const tools = page.locator(".sg-note-tools");
-  await expect(tools).toHaveAttribute("data-on", "");
-  await expect(tools).toBeInViewport();
-  expect((await tools.boundingBox())!.y).toBeGreaterThanOrEqual(box.y + box.height - 1);
+  // #440: the close button stands outside the page, whole and in view; the question-page tools are not here.
+  await expect(page.locator(".sg-note-x")).toBeInViewport();
+  await expect(page.locator(".sg-note-tools")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Yoruldum, burada bitirelim" })).toHaveCount(0);
   // The way on is a round button in a row of its own under what scrolls; it moves on a line at a time.
   const more = note(page).locator(".sg-more");
   await expect(more).toHaveAttribute("data-on", "");
@@ -165,7 +163,7 @@ test("notepad: she lifts it, the summary is written on its page, the camera move
   await expect(note(page).locator(".sg-then, .sg-proxy")).toHaveCount(0);
   // Her figure carries the sharper picture of the held pose while she holds it still.
   await expect(root(page)).toHaveAttribute("data-pad-hold", "");
-  await note(page).locator(".sg-x").click();
+  await page.locator(".sg-note-x").click();
   await expect(root(page)).toHaveAttribute("data-notepad", "hide");
   await expect(root(page)).not.toHaveAttribute("data-pad-hold", "");
   await expect(note(page)).toHaveCount(0, { timeout: 4000 });
@@ -308,7 +306,7 @@ if (SHOTS) {
       await page.waitForTimeout(500);
       await shot(page, k("3-open-end"));
       await note(page).locator(".sg-scroll").evaluate((el) => el.scrollTo({ top: 0 }));
-      await note(page).locator(".sg-x").click();
+      await page.locator(".sg-note-x").click();
       await expect(root(page)).toHaveAttribute("data-notepad", "hide");
       for (const t of [6.75, 7.4]) {
         await holdAt(page, t);

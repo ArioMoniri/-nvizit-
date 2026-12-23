@@ -144,7 +144,7 @@ test("stage happy path: intro, department, story, check, yes/no, a number, optio
   await expect(pad.getByRole("heading", { name: "Görüşme özeti" })).toBeVisible();
   await expect(pad).toContainText("Sırada:");
   await expectNoAxeViolations(page, "stage summary notepad");
-  await pad.locator(".sg-x").click();
+  await page.locator(".sg-note-x").click();
   await expect(pad).toHaveCount(0, { timeout: 6000 });
 
   await page.getByRole("button", { name: "Devam" }).click();
@@ -180,10 +180,11 @@ test("stage correction path: history, the same question again, PUT, old value st
   await dock(page).getByRole("button", { name: "Hayır" }).click();
   await expect(line(page)).toContainText("miligram", { timeout: 30_000 });
 
-  await page.getByRole("button", { name: "Görüşme geçmişini aç" }).click();
-  await expect(page.getByRole("heading", { name: "Görüşme geçmişi" })).toBeVisible();
-  await expectNoAxeViolations(page, "stage history sheet");
-  await page.getByRole("button", { name: /Ağrı kolunuza.*düzelt/ }).click();
+  // #442: with the answer list the journey is the one way to the answers: no history button beside it.
+  await expect(page.getByRole("button", { name: "Görüşme geçmişini aç" })).toHaveCount(0);
+  await page.getByRole("button", { name: /Görüşme özetini aç/ }).click();
+  await expect(page.locator(".sg-note[data-full]")).toBeVisible({ timeout: 8000 });
+  await page.locator(".sg-note .sg-it:not([disabled])", { hasText: "Kola yayılan ağrı" }).click();
 
   await expect(line(page)).toContainText("Ağrı kolunuza");
   await expect(dock(page).getByRole("button", { name: "Hayır" })).toHaveAttribute("aria-pressed", "true");
@@ -191,11 +192,9 @@ test("stage correction path: history, the same question again, PUT, old value st
   await dock(page).getByRole("button", { name: "Evet" }).click();
   await expect.poll(() => api.puts("/answers/cp_radiation_arm")).toEqual([expect.objectContaining({ value: "yes", mode: "typed" })]);
 
-  // The sheet comes back: old → new, marked once; the question in progress is the one left.
-  const sheet = page.locator(".sg-sheet");
-  await expect(sheet.locator("s")).toHaveText(/Hayır/);
-  await expect(sheet).toContainText("değiştirildi");
-  await page.getByRole("button", { name: "Kapat" }).click();
+  // Her notepad comes back (where the correction began); closed, the question in progress is the one left.
+  await expect(page.locator(".sg-note[data-full]")).toBeVisible({ timeout: 30_000 });
+  await page.locator(".sg-note-x").click();
   await expect(line(page)).toContainText("miligram", { timeout: 30_000 });
 });
 
