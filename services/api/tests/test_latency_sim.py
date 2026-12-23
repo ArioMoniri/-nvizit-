@@ -256,9 +256,11 @@ async def test_the_answer_takes_the_planner_call_made_ahead_for_it(pod_factory) 
 
 
 async def test_a_call_made_ahead_for_another_answer_is_cancelled(pod_factory) -> None:
-    """On the last question the note and the story are asked ahead for "no" (its future then passes the end
-    check with "all correct"). The patient answers "yes", which opens more questions: those calls are
-    cancelled, and the visit goes on exactly as it would have."""
+    """On the last question the note and the story are asked ahead for its likely answers (their futures then
+    pass the end check with "all correct"). The patient answers something else: those calls are cancelled,
+    and the visit goes on exactly as it would have. Revisions 31 and 32 end the questions with the history
+    block's checklists, so the last question may be a checklist (its likely answers: the first option and
+    "none of these") or a yes/no question (its likely answer: "no")."""
     pod, ids = _pod(pod_factory, 5103, ("dahiliye",))
     pod.inference.call_s = 0.0
     sid, _ = await pod.begin(ids["dahiliye"]["tc"])
@@ -270,7 +272,10 @@ async def test_a_call_made_ahead_for_another_answer_is_cancelled(pod_factory) ->
         body = {**acceptance.answer_for(state["question"], False), "client_ts": f"t{n}"}
         state = (await pod.client.post(f"/api/v1/sessions/{sid}/answers", json=body)).json()
     q = state["question"]
-    assert state["screen"] == "question" and q["kind"] == "yes_no", "the last question, asked ahead for 'no'"
+    assert state["screen"] == "question" and q["kind"] in ("yes_no", "multi_choice"), "the last question"
+    codes = [o["code"] for o in q.get("options") or []]
+    # An answer none of its futures took: "yes" to a yes/no question, else a checklist's second option.
+    other = "yes" if q["kind"] == "yes_no" else [next(c for c in codes[1:] if c != "none")]
     # Again, slowly this time, so the calls are still running when the patient answers.
     await pod.services.prefetch.close()
     pod.inference.path_s = {"/internal/note": 2.0, "/internal/story": 2.0}
@@ -285,9 +290,9 @@ async def test_a_call_made_ahead_for_another_answer_is_cancelled(pod_factory) ->
     assert len(made) >= 2 and not any(t.done() for t in made), "the note and the story for 'no'"
     r = await pod.client.post(
         f"/api/v1/sessions/{sid}/answers",
-        json={"item_id": q["item_id"], "value": "yes", "mode": "typed", "client_ts": "last"},
+        json={"item_id": q["item_id"], "value": other, "mode": "typed", "client_ts": "last"},
     )
-    assert r.status_code == 200 and r.json()["screen"] == "question", r.text
+    assert r.status_code == 200 and r.json()["screen"] in ("question", "confirm"), r.text
     await pod.services.prefetch.drain()
     assert all(t.cancelled() for t in made), "the calls made for 'no' are cancelled"
     assert set(pod.inference.cancelled) == {"/internal/note", "/internal/story"}
