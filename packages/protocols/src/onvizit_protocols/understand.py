@@ -5367,6 +5367,10 @@ def understand(
     got = _s17(item, text, _r25(item, text, got, answered, lexicon), answered, lexicon)
     got = _death_wish(item, text, _litotes(item, text, _not_known_said(item, text, got)))
     got = _not_noticed_red_flag(item, text, got)
+    if item.red_rule and not item.red_flag and item.kind == "yes_no":
+        # Kit 3e: a "no" to a RED rule's input is never confident: the patient confirms it.
+        found = tuple(replace(u, confidence="needs_check") if u.value == "no" else u for u in got.candidates)
+        got = replace(got, candidates=found)
     return _explicit_red_flag_yes(item, text, got)
 
 
@@ -8129,6 +8133,9 @@ def _s17(
 def _says_flag_cue(item: ItemTerms, text: str) -> bool:
     """Safety property P6 (P0 hotfix): a clause of the reply says one of the red flag's cues (the decision
     table's alerts, ``RED_FLAG_CUES``, ``YES_CUES``), denied or not. False on any other item."""
+    if item.red_rule and not item.red_flag:
+        # A RED rule's input with no cues of its own (the pre-eclampsia signs): its own words are the cue.
+        return any(_own_item_word(w, item) for w in tokens(text))
     if not item.red_flag:
         return False
     cues = _flag_cues(item) + [(stems, True) for stems in YES_CUES.get(item.item_id, ())]
@@ -8167,7 +8174,7 @@ def _explicit_red_flag_yes(item: ItemTerms, text: str, got: Understanding) -> Un
     other than one beside a "now" word, no hedge or "bilmiyorum", no question, no one else's words; and only
     when the reading already gives no yes/no/unknown and no intent (a deliberate "other_person",
     "mixed_parts", "question", … abstention stands)."""
-    if not item.red_flag or item.kind != "yes_no" or got.intent is not None:
+    if not (item.red_flag or item.red_rule) or item.kind != "yes_no" or got.intent is not None:
         return got
     if got.candidates or got.abstain not in (None, "episodic", "past_event", "symptom_negation"):
         return got
@@ -8321,7 +8328,7 @@ def _litotes(item: ItemTerms, text: str, got: Understanding) -> Understanding:
     """Verifier probe (kit 3e): on a red flag, the Turkish litotes "yok değil", "olmadı değil", "olmuyor
     değil", "hiç olmuyor değil" (a double negative: it is there, it does happen) is a checked yes, never a
     "no"; the tag question "değil mi" ("isn't it?") is no answer. Only a reply of those words alone."""
-    if not item.red_flag or item.kind != "yes_no" or got.intent is not None:
+    if not (item.red_flag or item.red_rule) or item.kind != "yes_no" or got.intent is not None:
         return got
     toks = [t for t in tokens(text) if t not in (",", ".", ";", "!")]
     if "degil" not in toks and "sayilmaz" not in toks:
@@ -8357,7 +8364,7 @@ def _death_wish(item: ItemTerms, text: str, got: Understanding) -> Understanding
     """Verifier probe (kit 3e): "yaşamak istemiyorum" to the self-harm thoughts question was a "no" (its
     negated verb): a wish to die is a checked yes there; to any other red flag it is never a "no" (asked
     again, the patient is heard by the staff in the visit, never by an answer to another question)."""
-    if not item.red_flag or item.kind != "yes_no" or got.intent is not None:
+    if not (item.red_flag or item.red_rule) or item.kind != "yes_no" or got.intent is not None:
         return got
     if not _DEATH_WISH.search(" ".join(tokens(text))):
         return got
@@ -8378,7 +8385,7 @@ def _not_noticed_red_flag(item: ItemTerms, text: str, got: Understanding) -> Und
     notice / pay attention / look) was a "no": it is "unknown", checked (the unknown rule and the
     "Yanıtlanmadı" staff line apply). Only a reply of those words with no no word ("yok", "hayır");
     "görmedim" stays as read (for a sign one watches for it is closer to a no)."""
-    if not item.red_flag or item.kind != "yes_no" or got.intent is not None:
+    if not (item.red_flag or item.red_rule) or item.kind != "yes_no" or got.intent is not None:
         return got
     if [u.value for u in got.candidates] != ["no"]:
         return got
