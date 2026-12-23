@@ -208,6 +208,23 @@ async def _master_matches(store: ClipStore, sha: str, entry: dict, master: dict)
     return []
 
 
+def canonical_problems(path: Path) -> list[str]:
+    """The committed manifest must be byte for byte what the clip build writes (``clipbuild.save_manifest``:
+    keys sorted, two-space indent): media deltas name the manifest by its sha256, so the same content in
+    another key order (a merge) would not take a delta."""
+    import json
+
+    try:
+        raw = path.read_text(encoding="utf-8")
+        manifest = json.loads(raw)
+    except (OSError, ValueError):
+        return []  # missing or unreadable: verify() says so
+    want = json.dumps(dict(sorted(manifest.items())), ensure_ascii=False, indent=2) + "\n"
+    if raw != want:
+        return [f"{path.name}: not in the clip build's own form (sorted keys); re-save it with save_manifest"]
+    return []
+
+
 def main(argv: list[str] | None = None, spoken: SpokenFn | None = None) -> int:
     root = repo_root()
     p = argparse.ArgumentParser(description="Verify the clip manifest without calling ElevenLabs")
@@ -238,6 +255,9 @@ def main(argv: list[str] | None = None, spoken: SpokenFn | None = None) -> int:
             strict_settings=args.strict_settings,
         )
     )
+    if args.manifest.resolve() == (root / "content" / "clips" / "manifest.json").resolve():
+        # The committed manifest (the one media deltas name by its sha256) is in the clip build's own form.
+        problems += canonical_problems(args.manifest)
     for problem in problems:
         print(f"FAIL {problem}", file=sys.stderr)
     print("verify_manifest: " + ("FAIL" if problems else "OK"))

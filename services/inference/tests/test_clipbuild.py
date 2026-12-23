@@ -702,3 +702,32 @@ def test_unsigned_localisation_and_readback_lines_are_never_collected(tmp_path):
     sources = [s for ss in clipbuild.collect_texts(packs, []).values() for s in ss]
     assert not [s for s in sources if s.startswith(("overlay:localisation", "overlay:severity_readback"))]
     assert any(s.startswith("overlay:open_prompts") for s in sources)
+
+
+def test_the_committed_manifest_is_in_the_clip_builds_own_form(tmp_path) -> None:
+    """Media deltas name the clip manifest by its sha256: the committed file must be exactly what
+    ``save_manifest`` writes (sorted keys), or the same content after a merge would take no delta."""
+    import importlib.util
+    import json
+    from pathlib import Path
+
+    from onvizit_inference.clipbuild import save_manifest
+
+    repo = Path(__file__).resolve().parents[3]
+    spec = importlib.util.spec_from_file_location(
+        "verify_manifest", repo / "services/inference/scripts/verify_manifest.py"
+    )
+    vm = importlib.util.module_from_spec(spec)
+    assert spec.loader is not None
+    spec.loader.exec_module(vm)
+    committed = repo / "content" / "clips" / "manifest.json"
+    assert vm.canonical_problems(committed) == []
+    # The same content in another key order is refused; re-saved, it is the committed bytes again.
+    manifest = json.loads(committed.read_text(encoding="utf-8"))
+    shuffled = tmp_path / "manifest.json"
+    shuffled.write_text(
+        json.dumps(dict(reversed(list(manifest.items()))), ensure_ascii=False, indent=2) + "\n"
+    )
+    assert vm.canonical_problems(shuffled)
+    save_manifest(shuffled, json.loads(shuffled.read_text(encoding="utf-8")))
+    assert shuffled.read_bytes() == committed.read_bytes()
