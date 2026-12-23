@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { PageCounts } from "@/chat/widgets";
@@ -60,5 +62,20 @@ describe("PageCounts (pack revision 41)", () => {
     expect(pageAnswers({ children_daughters: 0, children_sons: 0 })).toEqual({ children_daughters: "unknown", children_sons: "unknown" });
     expect(pageAnswers({ children_daughters: 0, children_sons: 2 })).toEqual({ children_daughters: 0, children_sons: 2 });
     expect(pageAnswers({ children_daughters: 1, children_sons: 0 })).toEqual({ children_daughters: 1, children_sons: 0 });
+  });
+});
+
+describe("PageCounts on the stage (pack revision 41)", () => {
+  const css = readFileSync(resolve(__dirname, "../../src/app/stage.css"), "utf-8");
+  it("keeps the counters and chips out of the stage's button reset", () => {
+    expect(css).toContain(".stg :where(button:not(.pw-stepper__btn, .pw-chip))");
+    expect(css).not.toMatch(/\.stg :where\(button\) \{/);
+  });
+  it("gives 64 x 64 keys, one label column and a primary Tamam", () => {
+    const block = (sel: string) => css.slice(css.indexOf(`${sel} {`), css.indexOf("}", css.indexOf(`${sel} {`)));
+    expect(block(".stg .pw-stepper__btn")).toMatch(/width: 64px;[\s\S]*height: 64px;/);
+    expect(block(".stg .pw-pagecounts .pw-stepper")).toContain("grid-template-columns: 7.5rem 64px calc(var(--t-xl) * 1.5) 64px;");
+    expect(block(".stg .pw-chip")).toContain("min-height: 64px;");
+    expect(block(".stg .pw-chip--primary")).toContain("background: var(--sg-accent);");
   });
 });
