@@ -461,6 +461,8 @@ export class FixtureApi {
     // RB-57: line timings and line reports (ids only), like services/api.
     if (method === "POST" && sub === "timings") return this.json(route, { accepted: Array.isArray(b.samples) ? b.samples.length : 0 }, 202);
     if (method === "POST" && sub === "line-reports") return this.json(route, { reported: true }, 201);
+    // Issue 396: one hearing prompt, counted by kind (the panel's İzleme).
+    if (method === "POST" && sub === "hearing") return this.json(route, { counted: true }, 202);
     if (method === "POST" && sub === "staff-call") {
       if (this.scenario.legacy) return this.json(route, NOT_FOUND, 404);
       if (this.staffCall && Date.now() - Date.parse(this.staffCall.at) < 60_000)

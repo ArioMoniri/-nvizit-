@@ -35,6 +35,8 @@ for (const size of SIZES) {
       await expect(page.locator(".sg-aside")).toHaveText("Sizi tam duyamadım, biraz daha yakından konuşur musunuz?");
       await expect(page.locator(".sg-line")).toContainText("Ağrı kolunuza");
       await expect.poll(() => api.posts("/tts").map((b) => (b as { text_tr?: string }).text_tr)).toContain("Sizi tam duyamadım, biraz daha yakından konuşur musunuz?");
+      // Counted for the panel's İzleme by its kind alone (issue 396): no audio, no words.
+      await expect.poll(() => api.posts("/hearing")).toEqual([{ kind: "far" }]);
       // What was heard so poorly is not sent, nor held in the field as the answer.
       await page.waitForTimeout(3000);
       expect(api.posts("/answers")).toEqual([]);
