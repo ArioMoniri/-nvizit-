@@ -9,6 +9,10 @@ session (the "Dinle" read-back), so they are marked (S3 metadata ``clip-kind: se
 ``<sha>.session`` sidecar file), served uncached and deleted by ``purge_session_clips`` after the
 retention period. Pre-rendered static clips (clipbuild) carry no mark and are never purged.
 
+A clip's letter timing (``voice/alignment.py``) is kept next to it as ``<prefix><sha>.align.json``: written
+with the clip when the provider returns it, or by ``voice/align_clips.py`` in the bundle build, and deleted
+with the clip (a session clip's file goes when the clip goes).
+
 A clip's *master* (owner decision 110, ``voice/quality.py``) is kept next to it under
 ``<prefix>masters/<sha>.<master sha256 prefix>.<ext>``: content-addressed, so writing a new master never
 touches the old one, which is removed only once the new pair has verified.
@@ -45,6 +49,16 @@ def object_key(prefix: str, sha: str) -> str:
     if not SHA_RE.match(sha):
         raise ValueError("clip key must be a lowercase sha256 hex digest")
     return f"{prefix}{sha}.mp3"
+
+
+ALIGN_SUFFIX = ".align.json"
+
+
+def alignment_key(prefix: str, sha: str) -> str:
+    """Where a clip's letter timing is kept: ``<prefix><sha>.align.json``."""
+    if not SHA_RE.match(sha):
+        raise ValueError("clip key must be a lowercase sha256 hex digest")
+    return f"{prefix}{sha}{ALIGN_SUFFIX}"
 
 
 class ClipStore(Protocol):
@@ -84,6 +98,14 @@ class ClipStore(Protocol):
 
     async def list_masters(self, sha: str) -> list[str]:
         """Names of the masters kept for clip ``sha``."""
+        ...
+
+    async def put_alignment(self, sha: str, data: bytes) -> None:
+        """Keep the letter timing of clip ``sha`` (``<sha>.align.json``)."""
+        ...
+
+    async def get_alignment(self, sha: str) -> bytes | None:
+        """The letter timing of clip ``sha``; None when it has none."""
         ...
 
 
@@ -150,8 +172,20 @@ class FsClipStore:
 
     async def delete(self, sha: str) -> None:
         path = self._path(sha)
-        for p in (path, path.with_suffix(".voice"), path.with_suffix(".session")):
+        for p in (path, path.with_suffix(".voice"), path.with_suffix(".session"), self._align(sha)):
             p.unlink(missing_ok=True)
+
+    def _align(self, sha: str) -> Path:
+        return self.root / alignment_key(self.prefix, sha)
+
+    async def put_alignment(self, sha: str, data: bytes) -> None:
+        path = self._align(sha)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        self._write(path, data)
+
+    async def get_alignment(self, sha: str) -> bytes | None:
+        path = self._align(sha)
+        return path.read_bytes() if path.is_file() and self._path(sha).is_file() else None
 
     async def list_clips(self) -> list[str]:
         folder = self.root / self.prefix
@@ -266,8 +300,30 @@ class S3ClipStore:
         return [sha for sha in candidates if await self.is_session(sha)]
 
     async def delete(self, sha: str) -> None:
-        key = object_key(self.prefix, sha)
-        await asyncio.to_thread(self.client.delete_object, Bucket=self.bucket, Key=key)
+        for key in (object_key(self.prefix, sha), alignment_key(self.prefix, sha)):
+            await asyncio.to_thread(self.client.delete_object, Bucket=self.bucket, Key=key)
+
+    async def put_alignment(self, sha: str, data: bytes) -> None:
+        session = await self.is_session(sha)
+        await asyncio.to_thread(
+            self.client.put_object,
+            Bucket=self.bucket,
+            Key=alignment_key(self.prefix, sha),
+            Body=data,
+            ContentType="application/json",
+            CacheControl=SESSION_CACHE if session else STATIC_CACHE,
+        )
+
+    async def get_alignment(self, sha: str) -> bytes | None:
+        key = alignment_key(self.prefix, sha)
+
+        def _get() -> bytes | None:
+            try:
+                return self.client.get_object(Bucket=self.bucket, Key=key)["Body"].read()
+            except self.client.exceptions.NoSuchKey:
+                return None
+
+        return await asyncio.to_thread(_get)
 
     async def list_clips(self) -> list[str]:
         def _all() -> list[str]:

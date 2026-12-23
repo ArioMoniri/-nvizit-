@@ -62,6 +62,12 @@ export interface Scenario {
   ai?: "ready" | "unavailable" | { warmPolls: number; eta_s?: number | null };
   /** Clips are real (a short silent WAV) instead of 404, so the booth's player stays "speaking". */
   clips?: boolean;
+  /**
+   * Letter timing of the clips (`/api/v1/clips/<sha>.align.json`, services/inference voice/alignment.py):
+   * `POST /tts` then answers with a content-addressed clip and this file is its timing. Absent: no file (404),
+   * the booth estimates it.
+   */
+  alignment?: Json;
   /** The api sends the "collected information" panel (`collected`) on the conversation's screens. */
   collected?: boolean;
   /** Items of that panel the patient skipped (status `skipped`, no value): RB-62's notepad shows them as missing. */
@@ -417,7 +423,8 @@ export class FixtureApi {
       if (!p) return this.json(route, NOT_FOUND, 404);
       return this.json(route, { ...STAGE_PRESENTATION, ...p });
     }
-    if (path === "/api/v1/tts") return this.json(route, { clip_url: "/api/v1/clips/fixture.mp3" });
+    if (path === "/api/v1/tts") return this.json(route, { clip_url: this.scenario.alignment ? `/api/v1/clips/${ALIGNED_CLIP}.mp3` : "/api/v1/clips/fixture.mp3" });
+    if (path.endsWith(".align.json")) return this.scenario.alignment ? this.json(route, this.scenario.alignment) : route.fulfill({ status: 404, body: "" });
     if (path.startsWith("/api/v1/clips/")) return this.scenario.clips ? route.fulfill({ status: 200, contentType: "audio/wav", body: silentWav() }) : route.fulfill({ status: 404, body: "" });
     if (path === "/api/v1/booth/sessions") {
       const lang = (body as Json | null)?.language;
@@ -542,6 +549,11 @@ export class FixtureApi {
       case "POST research":
         this.current = "done";
         return this.json(route, { withdrawal_code: b.consent === true ? "K7QM-2XRP-9DTA" : null });
+      case "POST research/readalong":
+        // Like services/api: only with the code the research answer just gave.
+        return b.withdrawal_code === "K7QM-2XRP-9DTA"
+          ? this.json(route, { stored: Array.isArray(b.readings) ? b.readings.length : 0 }, 202)
+          : this.json(route, { error: { code: "research_consent_required", message_tr: "Araştırma onayı yok.", retryable: false } }, 403);
       case "POST research/passage":
         // Like services/api: accepted, voice-converted and stored in the background.
         return this.json(route, { accepted: true }, 202);
@@ -566,6 +578,9 @@ export class FixtureApi {
 }
 
 /** 2 s of 8 kHz 8-bit mono silence: a real, playable clip. */
+/** The content address of the clip whose timing `Scenario.alignment` is. */
+export const ALIGNED_CLIP = "3f9a1c0de2b44a7f8c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3";
+
 function silentWav(): Buffer {
   const n = 16_000;
   const head = Buffer.alloc(44);

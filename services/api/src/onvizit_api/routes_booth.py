@@ -9,7 +9,7 @@ from fastapi import APIRouter, BackgroundTasks, File, Form, Request, Response, U
 from onvizit_obs import SafeError
 
 from onvizit_api import answerer as answerer_view
-from onvizit_api import consent, languages, patient_records, research, traces
+from onvizit_api import consent, languages, patient_records, research, research_readalong, traces
 from onvizit_api.booth_service import BoothService, conflict, not_found
 from onvizit_api.canonical import iso, utcnow
 from onvizit_api.deps import (
@@ -619,6 +619,21 @@ async def post_research_passage(
     # voice conversion and storage under the research id run after the upload is answered
     background.add_task(research.process_passage, svc, job)
     return {"accepted": True}
+
+
+@router.post("/sessions/{session_id}/research/readalong", status_code=status.HTTP_202_ACCEPTED)
+async def post_research_readalong(
+    session_id: uuid.UUID, body: research_readalong.ReadalongBody, request: Request
+) -> dict[str, int]:
+    """How the patient listened to and read each spoken line (research_readalong.py), sent once they have
+    joined the research, with the withdrawal code just shown. 403 ``research_consent_required`` without an
+    active ``research`` consent of this visit; nothing is stored then."""
+    await booth_guard(request, session_id)
+    async with tx(request) as db:
+        kept = await research_readalong.store(
+            db, session_id, body.withdrawal_code, body.readings, services(request).code_hasher
+        )
+    return {"stored": kept}
 
 
 @router.post("/research/withdraw")

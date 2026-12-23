@@ -446,6 +446,23 @@ export type TestPatient = {
 };
 export type TestPatientInput = Partial<Omit<TestPatient, "id" | "tc_masked" | "appointment_id" | "updated_at">> & { tc?: string };
 
+/** `GET /research/readalong`: how research participants listened to each spoken line (ids, hashes, counts). */
+export type ReadalongLine = {
+  screen: string;
+  wording_id: string | null;
+  text_sha256: string | null;
+  readings: number;
+  participants: number;
+  avg_read_ms: number | null;
+  avg_played_ms: number | null;
+  replays_per_reading: number | null;
+  from_here_per_reading: number | null;
+  pauses_per_reading: number | null;
+  drop_off: number | null;
+  scrolled_ahead: number | null;
+  sources: { provider: number; forced: number; estimated: number; none: number };
+};
+export type ReadalongSummary = { readings: number; participants: number; drop_off: number | null; lines: ReadalongLine[]; retention_days: number | null };
 /** `POST /research/download`: the records by id, or every record made between two days (both inclusive). */
 export type ResearchSelection = { research_ids: string[] } | { from: string; to: string };
 export type ResearchDetail = { research_id: string; created_at: string; language: string; delete_after: string | null; chunks: Array<{ n: number; text: string | null; audio: boolean }> };
@@ -581,6 +598,10 @@ export const adminApi = {
     audio: (researchId: string, n: number, signal?: AbortSignal) => adminBlob(`/research/${id(researchId)}/chunks/${n}`, signal),
     /** One zip of the selected records' dated folders with a `manifest.json` (decision 55); audited by the API. */
     download: (selection: ResearchSelection) => adminBlob("/research/download", undefined, selection),
+    /** The reading data per line (read-along, migration 0033); audited by the API. */
+    readalong: (signal?: AbortSignal) => adminRequest<ReadalongSummary>("GET", "/research/readalong", { signal }),
+    /** Every reading as one CSV file; audited by the API with the research ids it carried. */
+    readalongCsv: () => adminBlob("/research/readalong.csv"),
   },
 
   /** RB-50: anonymised conversation traces (`platform_operator` only); opening one and exporting are audited. */

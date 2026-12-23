@@ -29,8 +29,12 @@ def args_for(tmp_path, *extra):
 
 
 def settings_for(tmp_path, quality: str = "standard") -> Settings:
+    # The plain route these mocks answer; test_voice_alignment_clips.py covers ``/with-timestamps``.
     return Settings(
-        elevenlabs_api_key="proxy-injected", clip_fs_root=str(tmp_path / "store"), tts_quality=quality
+        elevenlabs_api_key="proxy-injected",
+        clip_fs_root=str(tmp_path / "store"),
+        tts_quality=quality,
+        tts_timestamps=False,
     )
 
 

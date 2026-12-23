@@ -118,7 +118,7 @@ export default function StageScreen({
   // The host's voice: in the cloud only with the AI / abroad consent (owner decision, G14); on the pod the voice
   // is the hospital's own and needs none (src/i18n/legal.ts).
   const maySpeak = speechAllowed(consents, booth.deployment);
-  const speech = useSpeech(maySpeak, lang, false);
+  const speech = useSpeech(maySpeak, lang, false, { sessionId, screen: "question", source: "none" });
   const { say: speak, stop: hush, progress: voiceProgress } = speech;
   useEffect(() => configureSpeechRate(presentation.voice), [presentation.voice]);
   useEffect(() => configureSizes(presentation.stage), [presentation.stage]);

@@ -565,6 +565,8 @@ export const tr = {
     listenStop: "Durdur",
     listenHint: "Metni size sesli okuyabiliriz.",
     listenFailed: "Ses şu anda çalınamadı. Metni okuyabilirsiniz.",
+    /** Under a text read aloud with the read-along: each sentence can be tapped. */
+    fromHereHint: "Bir cümleye dokunursanız oradan yeniden okunur.",
     meta: "Sesli okuma",
     metaTyped: "Okuma ve onay",
     title: "Lütfen bu metni yüksek sesle okuyun",

@@ -73,7 +73,7 @@ export default function StageStory({
   const [busy, setBusy] = useState(false);
   const [size, setSize] = useState({ h: 0, w: 0 });
   // The story is read aloud by the hospital's own voice on the pod: no AI consent needed there (src/i18n/legal.ts).
-  const speech = useSpeech(speechAllowed(consents, booth.deployment), lang, false);
+  const speech = useSpeech(speechAllowed(consents, booth.deployment), lang, false, { sessionId, screen: "story", source: "estimated" });
   const { say, stop, speaking, progress } = speech;
   const readAloud = presentation.research.enabled && consents.includes("research");
   // After the approval, with research: the table and the read-aloud, the research screen waiting.

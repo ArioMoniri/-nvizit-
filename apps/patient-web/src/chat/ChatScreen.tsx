@@ -69,7 +69,7 @@ export default function ChatScreen({
   const io = useRef<ConversationIo>({ hush: () => undefined, cancelRecording: () => undefined, focus: () => undefined, tired: () => undefined });
   const convo = useConversation({ sessionId, state, booth, act, refresh, voiceAllowed, phrases }, io, reduced ? chatTiming.reducedTypingMs : chatTiming.typingMs);
   const { chat, dispatch, copy, holding, recording, recordIntake, onRecording, confirmFacts, submit, pick, interpret, answerSite, answerPlace, listYes, submitEntries, chooseDept, booked, others, finishNarrative, onSend, fixFor, skippable } = convo;
-  const speech = useSpeech(speakerOn, lang, recording);
+  const speech = useSpeech(speakerOn, lang, recording, { sessionId, screen: "question", source: "none" });
   // The orb reads the composer's presence (listening, mic level); a page of its own when none is given.
   const [ownPresence] = useState(createPresenceStore);
   const store = presence ?? ownPresence;

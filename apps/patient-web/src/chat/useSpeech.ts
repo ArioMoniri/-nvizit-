@@ -8,6 +8,16 @@ import { applySpeechRate } from "@/lib/speechRate";
 import { readLevel } from "@/hooks/audioLevel";
 import { setVoiceElement } from "@/lib/voiceClock";
 import { SpeechQueue, type SpeechItem } from "./speech";
+import { splitSentences } from "@/lib/readAlong";
+import { startReading, type ReadScreen, type ReadSource, type ReadingTracker } from "@/lib/readingLog";
+
+/** For the research reading data (lib/readingLog.ts): which visit and screen the lines are spoken on. */
+export interface SpeechLog {
+  sessionId: string;
+  screen: ReadScreen;
+  /** How the screen lights the words while a line is spoken. */
+  source: ReadSource;
+}
 
 /**
  * The assistant's voice: the latest turn's bubbles are spoken in order while `enabled` (scripted
@@ -17,7 +27,7 @@ import { SpeechQueue, type SpeechItem } from "./speech";
  * `level()` reads the playback level (0..1) for the voice orb: an AnalyserNode on the audio element's
  * captured stream, so the element keeps playing to the speakers exactly as before (no rerouting).
  */
-export function useSpeech(enabled: boolean, lang: Lang, hold: boolean) {
+export function useSpeech(enabled: boolean, lang: Lang, hold: boolean, log: SpeechLog | null = null) {
   const [speaking, setSpeaking] = useState<number | null>(null);
   const audio = useRef<HTMLAudioElement | null>(null);
   const settle = useRef<(() => void) | null>(null);
@@ -39,6 +49,38 @@ export function useSpeech(enabled: boolean, lang: Lang, hold: boolean) {
   useEffect(() => {
     langRef.current = lang;
   });
+  // The research reading data: one reading per line spoken; a line heard again counts as a replay.
+  const logRef = useRef(log);
+  useEffect(() => {
+    logRef.current = log;
+  });
+  const reading = useRef<{ tracker: ReadingTracker; ended: boolean } | null>(null);
+  const heard = useRef(new Map<string, number>());
+  const endReading = useCallback(() => {
+    const cur = reading.current;
+    reading.current = null;
+    if (!cur) return;
+    const a = audio.current;
+    const duration = a && Number.isFinite(a.duration) ? a.duration * 1000 : null;
+    const at = a && Number.isFinite(a.currentTime) ? a.currentTime * 1000 : 0;
+    cur.tracker.end({ completed: cur.ended, playedMs: cur.ended && duration !== null ? duration : at, durationMs: duration, rate: a?.playbackRate ?? null });
+  }, []);
+  const beginReading = useCallback((item: SpeechItem) => {
+    const l = logRef.current;
+    if (!l) return;
+    // Only a stored clip is a scripted line: a line spoken live may carry the patient's words, so it is
+    // counted without a hash of its text.
+    const tracker = startReading(
+      l.sessionId,
+      { screen: l.screen, wordingId: "line", text: item.text, sentences: splitSentences(item.text).length, hash: !!item.clip },
+      l.source,
+    );
+    const times = heard.current.get(item.text) ?? 0;
+    for (let i = 0; i < Math.min(times, 20); i += 1) tracker.replay();
+    heard.current.set(item.text, times + 1);
+    reading.current = { tracker, ended: false };
+  }, []);
+  useEffect(() => endReading, [endReading]);
   useEffect(
     () => () => {
       meter.current?.close();
@@ -92,7 +134,10 @@ export function useSpeech(enabled: boolean, lang: Lang, hold: boolean) {
             resolve(!failed);
           };
           settle.current = done;
-          a.onended = done;
+          a.onended = () => {
+            if (reading.current) reading.current.ended = true;
+            done();
+          };
           // The clip is not on this pod or cannot be decoded: reported, so the line is said live instead.
           a.onerror = () => {
             failed = true;
@@ -143,6 +188,8 @@ export function useSpeech(enabled: boolean, lang: Lang, hold: boolean) {
       onSilent: (item) => lineSilent(item.text, item.clip),
       onSpeaking: (id) => {
         const item = id === null ? undefined : byId.current.get(id);
+        endReading();
+        if (item) beginReading(item);
         speakingItem.current = item ?? null;
         firstAudio.current = item ? lineStarted(item.text, item.clip) : null;
         setSpeaking(id);
@@ -155,7 +202,7 @@ export function useSpeech(enabled: boolean, lang: Lang, hold: boolean) {
       queue.current = null;
       if (audio.current) setVoiceElement(null);
     };
-  }, [tts]);
+  }, [tts, endReading, beginReading]);
 
   useEffect(() => {
     enabledRef.current = enabled;

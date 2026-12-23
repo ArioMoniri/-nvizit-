@@ -5,7 +5,8 @@
 #   scripts/bundle/media_pack.sh --clips DIR [--videos DIR] [--out DIR]
 #
 #   --clips DIR    a clip export (scripts/bundle/collect_clips.py export), checked against
-#                  content/clips/manifest.json
+#                  content/clips/manifest.json; each clip's letter timing (<sha>.align.json, made by
+#                  `python -m onvizit_inference.voice.align_clips` before the export) travels beside it
 #   --videos DIR   the render folder of the line videos (<text sha>.mp4), checked against
 #                  assets/mascot/line_videos.json; left out, the pack carries clips only
 #   --masters DIR  where the original masters are (owner decision 110: kept at the quality the provider
@@ -51,6 +52,8 @@ mkdir -p "$pack/clips"
 
 python3 scripts/bundle/collect_clips.py import --from "$clips_dir" --clips "$work/store" --manifest "$manifest" >/dev/null
 cp "$work"/store/clips/*.mp3 "$pack/clips/"
+# The clips' letter timing for the read-along, where the export has it (provider or forced alignment).
+find "$work/store/clips" -maxdepth 1 -name '*.align.json' -exec cp {} "$pack/clips/" \;
 cp "$manifest" "$pack/clips-manifest.json"
 clips=$(find "$pack/clips" -name '*.mp3' | wc -l)
 videos=0

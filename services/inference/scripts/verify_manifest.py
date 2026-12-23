@@ -17,6 +17,8 @@ Checks (P11/P12):
   6. every entry's ``master`` (owner decision 110, ``voice/quality.py``) is null (a clip rendered before
      masters existed) or a well-formed record; with --check-objects its bytes hash to its sha256 (a master
      that is the playback copy itself must have the playback copy's hash).
+  7. an entry's optional ``alignment`` (``voice/alignment.py``) is ``{source: provider|forced, sha256}``;
+     with --check-objects the ``<sha>.align.json`` next to the clip hashes to it.
 
 Exit 0 when clean, 1 otherwise. ``--allow-missing`` downgrades (1) to a warning for branches where
 clips have not been rendered yet.
@@ -144,9 +146,21 @@ async def verify(
         master = entry.get("master")
         master_bad = master_problems(master)
         problems.extend(f"{sha[:12]}: {p}" for p in master_bad)
+        timing = entry.get("alignment")
+        timing_bad = timing is not None and not (
+            isinstance(timing, dict)
+            and timing.get("source") in ("provider", "forced")
+            and SHA.match(str(timing.get("sha256", "")))
+        )
+        if timing_bad:
+            problems.append(f"{sha[:12]}: bad alignment record")
         if not SHA.match(str(entry.get("audio_sha256", ""))):
             problems.append(f"{sha[:12]}: bad audio_sha256")
             continue
+        if store is not None and isinstance(timing, dict) and not timing_bad:
+            body = await store.get_alignment(sha)
+            if body is None or sha256_bytes(body) != timing["sha256"]:
+                problems.append(f"{sha[:12]}: stored letter timing does not match manifest")
         if store is not None:
             data = await store.get(sha)
             if data is None:

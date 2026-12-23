@@ -475,6 +475,8 @@ export const en: Dict = {
     listenStop: "Stop",
     listenHint: "We can read the text to you.",
     listenFailed: "The audio could not play right now. You can read the text.",
+    /** Under a text read aloud with the read-along: each sentence can be tapped. */
+    fromHereHint: "Tap a sentence to hear it again from there.",
     meta: "Reading aloud",
     metaTyped: "Read and approve",
     title: "Please read this text aloud",

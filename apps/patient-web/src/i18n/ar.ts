@@ -480,6 +480,8 @@ export const ar: Dict = {
     listenStop: "إيقاف",
     listenHint: "يمكننا قراءة النص لك بصوت عالٍ.",
     listenFailed: "تعذّر تشغيل الصوت الآن. يمكنك قراءة النص.",
+    /** Under a text read aloud with the read-along: each sentence can be tapped. */
+    fromHereHint: "المس جملة لتسمعها مرة أخرى من هناك.",
     meta: "القراءة بصوت عالٍ",
     metaTyped: "القراءة والموافقة",
     title: "يُرجى قراءة هذا النص بصوت عالٍ",

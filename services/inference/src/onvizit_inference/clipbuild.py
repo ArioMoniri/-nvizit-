@@ -15,9 +15,13 @@ and anything that would call ElevenLabs requires ``--yes`` (and stays under ``--
 
 Manifest (content/clips/manifest.json):
 ``{sha256: {object_key, speaker, provider, voice_id, model_id, voice_settings, settings_sha, bytes,
-audio_sha256, master}}``; object_key is relative to the store prefix. ``master`` (owner decision 110,
-``voice/quality.py``) is the clip's master: ``{object_key, sha256, format, sample_rate, bitrate, bytes}``,
-the best audio the account allows at ``--quality`` (default ``ONVIZIT_TTS_QUALITY``: studio), kept next to
+audio_sha256, master[, alignment]}}``; object_key is relative to the store prefix. ``alignment`` (optional):
+``{source, sha256}`` of the clip's letter timing kept next to it as ``<sha>.align.json``
+(``voice/alignment.py``): ``provider`` when the provider returned it with the clip (``/with-timestamps``),
+``forced`` when ``voice/align_clips.py`` computed it offline; absent, the booth estimates it.
+``master`` (owner decision 110, ``voice/quality.py``) is the clip's master: ``{object_key, sha256, format,
+sample_rate, bitrate, bytes}``, the best audio the account allows at ``--quality`` (default
+``ONVIZIT_TTS_QUALITY``: studio), kept next to
 the MP3 playback copy the booth plays (the entry's own object_key and audio_sha256); null for a clip
 rendered before masters existed. ``--upgrade`` re-renders the clips whose master is below ``--quality``
 (same text, same voice): both copies are replaced together. ``speaker``/``provider`` are the clip's
@@ -57,7 +61,7 @@ from onvizit_inference.hashing import clip_key, sha256_bytes
 from onvizit_inference.voice import quality
 from onvizit_inference.voice.spoken import SpokenFn, resolve_spoken
 from onvizit_inference.voice.storage import ClipStore, FsClipStore, S3ClipStore, object_key
-from onvizit_inference.voice.tts import ElevenLabsTts, TtsError, Voice
+from onvizit_inference.voice.tts import ElevenLabsTts, TtsError, Voice, keep_alignment
 
 # A Turkish text, or (language, text) for a translation.
 TextKey = str | tuple[str, str]
@@ -170,6 +174,36 @@ class Plan:
         return sum(len(i.spoken) for i in self.render)
 
 
+def spoken_items(
+    texts: Mapping[TextKey, list[str]],
+    spoken: SpokenFn,
+    spoken_for: Callable[[str], SpokenFn] | None = None,
+    invalid: list[tuple[str, str]] | None = None,
+) -> dict[str, PlanItem]:
+    """Clip key → the spoken text it is the clip of (with its sources). Texts that do not normalise go
+    to ``invalid`` as (source, reason). Also used by ``voice/align_clips.py`` to find a clip's text."""
+    wanted: dict[str, PlanItem] = {}
+    for key, sources in texts.items():
+        lang, text = key if isinstance(key, tuple) else ("tr", key)
+        try:
+            fn = spoken if lang == "tr" else (spoken_for or resolve_spoken)(lang)
+            normalised = " ".join(fn(text).split())
+        except (ValueError, KeyError) as exc:
+            if invalid is not None:
+                invalid.append((sources[0], f"normaliser_error:{type(exc).__name__}"))
+            continue
+        if any(ch.isdigit() for ch in normalised):
+            if invalid is not None:
+                invalid.append((sources[0], "numeral_after_normalisation"))
+            continue
+        sha = clip_key(normalised, lang)
+        if sha in wanted:
+            wanted[sha].sources.extend(sources)
+            continue
+        wanted[sha] = PlanItem(sha, normalised, list(sources), lang)
+    return wanted
+
+
 async def build_plan(
     texts: Mapping[TextKey, list[str]],
     spoken: SpokenFn,
@@ -181,23 +215,7 @@ async def build_plan(
 ) -> Plan:
     """``upgrade_to``: also re-render present clips whose master is below this quality."""
     plan = Plan()
-    wanted: dict[str, PlanItem] = {}
-    for key, sources in texts.items():
-        lang, text = key if isinstance(key, tuple) else ("tr", key)
-        try:
-            fn = spoken if lang == "tr" else (spoken_for or resolve_spoken)(lang)
-            normalised = " ".join(fn(text).split())
-        except (ValueError, KeyError) as exc:
-            plan.invalid.append((sources[0], f"normaliser_error:{type(exc).__name__}"))
-            continue
-        if any(ch.isdigit() for ch in normalised):
-            plan.invalid.append((sources[0], "numeral_after_normalisation"))
-            continue
-        sha = clip_key(normalised, lang)
-        if sha in wanted:
-            wanted[sha].sources.extend(sources)
-            continue
-        wanted[sha] = PlanItem(sha, normalised, list(sources), lang)
+    wanted = spoken_items(texts, spoken, spoken_for, plan.invalid)
     for sha, item in wanted.items():
         entry = manifest.get(sha)
         fresh = (
@@ -250,13 +268,21 @@ async def render(
     manifest_path: Path,
     formats: list[str] | None = None,
     to_playback: quality.ToPlayback = quality.ffmpeg_playback,
+    timed: bool = False,
 ) -> int:
-    """``formats``: the provider formats to ask for, best first (``quality.ladder``)."""
+    """``formats``: the provider formats to ask for, best first (``quality.ladder``). ``timed``: also ask for
+    the provider's letter timing and keep it next to the clip (``<sha>.align.json``, voice/alignment.py)."""
     done = 0
     for item in plan.render:
-        data, fmt = await tts.synthesize_best(
-            item.spoken, voice, item.language, formats or [voice.output_format]
-        )
+        timing: dict[str, Any] | None = None
+        if timed:
+            data, fmt, timing = await tts.synthesize_best_timed(
+                item.spoken, voice, item.language, formats or [voice.output_format]
+            )
+        else:
+            data, fmt = await tts.synthesize_best(
+                item.spoken, voice, item.language, formats or [voice.output_format]
+            )
         described = quality.describe(fmt)
         master = quality.Master(quality.as_file(data, described), described)
         audio = await master.playback(to_playback)
@@ -267,6 +293,7 @@ async def render(
             key = await store.put_master(master.name(item.sha), master.data)
             master_entry = master.entry(key[len(store.prefix) :])
         await store.put(item.sha, audio, voice.fingerprint)
+        aligned = await keep_alignment(store, item.sha, item.spoken, timing, voice.model_id)
         if isinstance(old, dict) and old.get("object_key") not in (master_entry["object_key"], None):
             if str(old["object_key"]).startswith("masters/"):
                 await store.delete_master(str(old["object_key"]))
@@ -284,6 +311,10 @@ async def render(
             "audio_sha256": sha256_bytes(audio),
             "master": master_entry,
         }
+        if aligned:
+            body = await store.get_alignment(item.sha)
+            if body is not None:
+                manifest[item.sha]["alignment"] = {"source": "provider", "sha256": sha256_bytes(body)}
         save_manifest(manifest_path, manifest)  # persist progress clip by clip
         done += 1
         print(f"rendered {done}/{len(plan.render)} {item.sha[:12]} ({len(item.spoken)} chars)")
@@ -333,6 +364,11 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
         help="quality of each clip's master (default ONVIZIT_TTS_QUALITY); the playback copy stays MP3",
     )
     p.add_argument("--upgrade", action="store_true", help="re-render clips whose master is below --quality")
+    p.add_argument(
+        "--no-timestamps",
+        action="store_true",
+        help="do not ask for the letter timing of each clip (default: ONVIZIT_TTS_TIMESTAMPS)",
+    )
     p.add_argument("--openbao-path", default=os.environ.get("ONVIZIT_ELEVENLABS_OPENBAO_PATH", ""))
     return p.parse_args(argv)
 
@@ -399,7 +435,10 @@ async def run(
             )
         tts = ElevenLabsTts(client, settings.elevenlabs_base_url, key)
         try:
-            count = await render(plan, tts, store, voice, manifest, args.manifest, formats, to_playback)
+            timed = settings.tts_timestamps and not getattr(args, "no_timestamps", False)
+            count = await render(
+                plan, tts, store, voice, manifest, args.manifest, formats, to_playback, timed=timed
+            )
         except TtsError as exc:
             print(f"render stopped: {exc.code} (progress saved to manifest)", file=sys.stderr)
             return 5

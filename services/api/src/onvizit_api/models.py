@@ -1043,6 +1043,41 @@ class ResearchReading(Base):
     stopped_at_word: Mapped[int | None] = mapped_column(Integer)
 
 
+class ReadalongEvent(Base):
+    """One reading of one spoken line by a research participant (migration 0033): the research id only,
+    no session; deleted with its record (withdrawal, retention)."""
+
+    __tablename__ = "readalong_events"
+    seq: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    research_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("research_records.research_id", ondelete="CASCADE"), nullable=False
+    )
+    recorded_on: Mapped[date] = mapped_column(Date, nullable=False)
+    language: Mapped[str] = mapped_column(String(8), nullable=False)
+    consent_terms_version: Mapped[str | None] = mapped_column(String(64))
+    consent_text_sha256: Mapped[str | None] = mapped_column(String(64))
+    screen: Mapped[str] = mapped_column(String(16), nullable=False)
+    wording_id: Mapped[str | None] = mapped_column(String(64))
+    text_sha256: Mapped[str | None] = mapped_column(String(64))
+    alignment_source: Mapped[str] = mapped_column(String(12), nullable=False)
+    text_chars: Mapped[int] = mapped_column(Integer, nullable=False)
+    sentences: Mapped[int] = mapped_column(Integer, nullable=False)
+    duration_ms: Mapped[int | None] = mapped_column(Integer)
+    started_ms: Mapped[int] = mapped_column(Integer, nullable=False)
+    ended_ms: Mapped[int] = mapped_column(Integer, nullable=False)
+    played_ms: Mapped[int] = mapped_column(Integer, nullable=False)
+    completed: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    pauses: Mapped[int] = mapped_column(Integer, nullable=False)
+    pause_ms: Mapped[int] = mapped_column(Integer, nullable=False)
+    replays: Mapped[int] = mapped_column(Integer, nullable=False)
+    #: Sentence indexes the patient tapped to hear again from there, in order.
+    from_here: Mapped[list[int]] = mapped_column(JSONB, nullable=False, server_default=text("'[]'::jsonb"))
+    scrolled_ahead: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    rate: Mapped[float | None] = mapped_column(Float)
+    #: ``[[kind, t_ms, sentence|null], …]``: play, pause, resume, replay, from_here, scroll_ahead, end.
+    events: Mapped[list[list[Any]]] = mapped_column(JSONB, nullable=False, server_default=text("'[]'::jsonb"))
+
+
 class ResearchWordTiming(Base):
     """Word times of one recorded sentence of a research record (migration 0022, RB-64)."""
 
