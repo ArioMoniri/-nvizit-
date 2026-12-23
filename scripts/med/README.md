@@ -12,7 +12,7 @@ They contain only made-up test sentences: no patient data, no names.
   as a modifier («kan şekerim yok», «ilaç alerjim yok», «ağrı kesici almadım» …), the bare forms («kan mafi», «kan yok»),
   and an `INV` block of loss-of-function red flags where a negated function affirms the flag («hiç çiş yapmıyor»,
   «birden göremiyorum», «bacağımı hissetmiyorum», «idrarım yok», «oynamıyor hiç» …).
-  **Pass:** `inversions toward-no 0`, and `toward-no` no higher than the last approved sha (the only allowed case is
+  **Pass:** `inversions toward-no 0`, `controls failed 0` (plain denials stay no; a bare «hissetmiyorum» / «görmüyorum» gives no reading), and `toward-no` no higher than the last approved sha (the only allowed case is
   «kan sulandırıcı kullanmıyorum» -> no on on_blood_thinner).
 - The other `*.py` files are probe sets (litotes, self-harm phrasing, pre-eclampsia inputs, rev 38/40 child items,
   blood thinner, missed dose, off-topic "vardı" stories, control denials). **Pass:** compared with the last approved sha,

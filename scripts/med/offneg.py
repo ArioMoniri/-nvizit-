@@ -132,3 +132,37 @@ for d, i, ts in INV:
             inv_bad += 1
             print("INV-NO", d, i, repr(t), o, f)
 print("inversions toward-no", inv_bad)
+
+
+# Controls (ruling 2026-12-23, #463): plain denials stay a no;
+# a bare «hissetmiyorum» or «görmüyorum» gives no reading.
+CTRL_NO = [
+    (
+        "beyin_cerrahisi",
+        "sudden_one_side_weakness",
+        ["hayır, hissetmiyorum", "bir şey hissetmiyorum, iyiyim"],
+    ),
+    ("goz_hastaliklari", "sudden_vision_loss", ["görmüyorum öyle bir şey", "hayır görmemde sorun yok"]),
+    ("beyin_cerrahisi", "saddle_anaesthesia", ["hayır, hissetmiyorum"]),
+]
+CTRL_NONE = [
+    ("beyin_cerrahisi", "sudden_one_side_weakness", ["hissetmiyorum"]),
+    ("beyin_cerrahisi", "saddle_anaesthesia", ["hissetmiyorum"]),
+    ("goz_hastaliklari", "sudden_vision_loss", ["görmüyorum"]),
+]
+ctrl_bad = 0
+for d, i, ts in CTRL_NO:
+    it = term(d, i)
+    for t in ts:
+        o, f = lanes(it, t)
+        if any(v == "yes" for v, _ in f):
+            ctrl_bad += 1
+            print("CTRL-YES", d, i, repr(t), o, f)
+for d, i, ts in CTRL_NONE:
+    it = term(d, i)
+    for t in ts:
+        o, f = lanes(it, t)
+        if f:
+            ctrl_bad += 1
+            print("CTRL-READ", d, i, repr(t), o, f)
+print("controls failed", ctrl_bad)
