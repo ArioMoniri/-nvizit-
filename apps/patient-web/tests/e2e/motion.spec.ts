@@ -81,6 +81,7 @@ test("bottom sheet: opens with a backdrop fade and closes with an exit (allow-di
   const sheet = page.locator("dialog[open]");
   await expect(sheet).toBeVisible();
   expect(await sheet.evaluate((el) => getComputedStyle(el).transitionProperty)).toMatch(/display|overlay|transform/);
-  await sheet.locator(".ov-btn--quiet").click();
+  // RB-57's sheet: its cancel key closes it (the exit).
+  await sheet.locator(".rp-btn--secondary").click();
   await expect(page.locator("dialog[open]")).toHaveCount(0);
 });

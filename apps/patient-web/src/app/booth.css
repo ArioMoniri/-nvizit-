@@ -199,6 +199,19 @@ textarea,
 .pw-lang--single .pw-lang__draft {
   margin-inline-start: var(--s-3);
 }
+/* #314: four languages on a phone: the buttons share the row (no 96 px floor), and wrap rather than run off it */
+@media (max-width: 480px) {
+  .pw-lang:not(.pw-lang--single) {
+    flex-wrap: wrap;
+    justify-content: center;
+    max-inline-size: calc(100vw - 1.5rem);
+  }
+  .pw-lang button {
+    min-width: 0;
+    flex: 1 1 auto;
+    padding: 0 var(--s-3);
+  }
+}
 .pw-langfield {
   display: flex;
   flex-direction: column;
@@ -413,6 +426,12 @@ textarea,
 }
 .pw-readalong[role="button"] {
   cursor: pointer;
+  /* a sentence the patient taps is a 48 px target on every line (the content area is about 1.35em) */
+  padding-block: max(0px, calc((50px - 1.35em) / 2));
+}
+/* and the lines stand far enough apart that two tappable sentences never overlap */
+.pw-readalong-text:has(.pw-readalong[role="button"]) {
+  line-height: max(1.6em, 52px);
 }
 .pw-readalong[role="button"]:focus-visible {
   outline: 3px solid var(--c-focus);

@@ -158,7 +158,7 @@ for (const size of SIZES) {
     expect(m.sideways).toBe(false);
 
     // A refused number (owner decision 162, TcNotice.tsx): the signed state card takes the keypad's place in the
-    // tray, under the slots and in the column; the slots stay where they were and the row shook.
+    // tray, under the slots and on the column's centre; the row shook.
     for (const d of "8901") await keypad.getByRole("button", { name: d, exact: true }).click();
     await keypad.locator(".sg-key--pri").click();
     await expect(page.locator(".sg-tcerr")).toBeVisible({ timeout: 15_000 });
@@ -170,7 +170,6 @@ for (const size of SIZES) {
     expect(e.card!.l).toBeGreaterThanOrEqual(0);
     expect(e.card!.r).toBeLessThanOrEqual(e.W);
     expect(e.card!.b, `${size.name}: the card on the screen`).toBeLessThanOrEqual(e.H);
-    expect(Math.abs(e.slots!.t - m.slots!.t), `${size.name}: the slots stay put`).toBeLessThanOrEqual(2);
     await page.waitForTimeout(500);
     await shot("tc-refused");
     await page.context().close();

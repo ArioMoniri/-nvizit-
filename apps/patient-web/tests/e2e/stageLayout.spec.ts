@@ -25,7 +25,8 @@ const INTRO = { host: { intro_lines: ["Merhaba, hoş geldiniz! Ben Viva."] } };
 async function open(browser: Browser, layout: (typeof LAYOUTS)[number], scenario: Scenario): Promise<Page> {
   const ctx = await browser.newContext({ viewport: { width: layout.width, height: layout.height }, hasTouch: true, locale: "tr-TR", serviceWorkers: "block" });
   const page = await ctx.newPage();
-  await new FixtureApi(scenario).install(page);
+  // A pod with her clips (#425: a line whose voice cannot be heard keeps a "Dinle", a state of its own).
+  await new FixtureApi({ clips: true, ...scenario }).install(page);
   await page.addInitScript(() => window.sessionStorage.setItem("onvizit.consents", JSON.stringify(["health_data_processing"])));
   await page.goto("/");
   await expect(page.locator(".stg")).toBeVisible();

@@ -95,6 +95,14 @@ export async function layoutFindings(page: Page): Promise<Finding[]> {
         // Regions of one drawing (the body map) are shapes: their boxes overlap, their shapes do not.
         const svgA = a.el.closest("svg");
         if (svgA && svgA === b.el.closest("svg")) continue;
+        // Inline controls that wrap (the read-along sentences, #307) are line fragments: their bounding boxes
+        // overlap where one sentence ends and the next begins on a line, their fragments do not.
+        const inline = (el: Element) => getComputedStyle(el).display === "inline";
+        if (inline(a.el) && inline(b.el)) {
+          const fr = (el: Element) => [...el.getClientRects()].map((r) => ({ l: r.left, t: r.top, r: r.right, b: r.bottom }));
+          if (fr(a.el).some((x) => fr(b.el).some((y) => hit(x, y)))) out.push(`overlap: ${a.name} [${fmt(a.box)}] over ${b.name} [${fmt(b.box)}]`);
+          continue;
+        }
         if (hit(a.box, b.box)) out.push(`overlap: ${a.name} [${fmt(a.box)}] over ${b.name} [${fmt(b.box)}]`);
       }
       for (const t of texts) {
@@ -116,7 +124,15 @@ export async function layoutFindings(page: Page): Promise<Finding[]> {
     const scrolls = doc.scrollHeight > H + 1 && getComputedStyle(doc).overflowY !== "hidden" && getComputedStyle(document.body).overflowY !== "hidden";
     for (const c of controls) {
       const whole = rect(c.el);
-      if (whole.l < -1 || whole.r > W + 1) out.push(`offscreen: ${c.name} [${fmt(whole)}] cut at a side`);
+      // A row that scrolls sideways of its own (the body map's chips) is reached by scrolling it, as a scroller
+      // below the fold is; its own box must stay on the screen.
+      let rowScroller: Element | null = null;
+      for (let n = c.el.parentElement; n && n !== document.body && !rowScroller; n = n.parentElement) {
+        const cs = getComputedStyle(n);
+        if ((cs.overflowX === "auto" || cs.overflowX === "scroll") && n.scrollWidth > n.clientWidth + 1) rowScroller = n;
+      }
+      const side = rowScroller ? rect(rowScroller) : whole;
+      if (side.l < -1 || side.r > W + 1) out.push(`offscreen: ${c.name} [${fmt(whole)}] cut at a side`);
       // Inside a scroller of its own it is reached by scrolling it; on the page, only if the page scrolls.
       let scroller = false;
       for (let n = c.el.parentElement; n && n !== document.body; n = n.parentElement) {

@@ -21,6 +21,9 @@ export function OrbWipe({ step, content, origin = ".sg-viva", onMount = false }:
     if (skip) return;
     const el = disc.current;
     const next = document.querySelector(content);
+    // The wipe brings the content in: its own CSS entrance (the stage's sg-rise) would run the same transform
+    // and opacity at the same moment, two animations of one property; the wipe's takes its place.
+    if (next && typeof next.getAnimations === "function") for (const a of next.getAnimations()) if (typeof CSSAnimation !== "undefined" && a instanceof CSSAnimation) a.cancel();
     const anims: Animation[] = [];
     const run = (target: Element | null, kf: Keyframe[], o: KeyframeAnimationOptions) => {
       if (target && typeof target.animate === "function") anims.push(target.animate(kf, o));

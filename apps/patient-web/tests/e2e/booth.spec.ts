@@ -541,7 +541,7 @@ test("readback 'Dinle': the sentence being read is highlighted, followed, and cl
   expect(seen[0]).toBe("İki gündür göğsümde baskı gibi bir ağrı var.");
   expect(seen[seen.length - 1]).toBe("Ağrıyla birlikte terleme oluyor.");
   expect(seen).toHaveLength(5);
-  await expect(page.getByRole("button", { name: "Dinle" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Dinle", exact: true })).toBeVisible();
   // The server builds the read-back text: the booth posts no text, and nothing to the generic /tts.
   expect(api.posts("/summary/tts")).toEqual([{}]);
   expect(api.posts("/api/v1/tts")).toHaveLength(0);

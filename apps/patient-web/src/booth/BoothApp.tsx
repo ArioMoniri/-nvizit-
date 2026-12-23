@@ -78,6 +78,27 @@ const SIGNIN_NOTICES: Record<string, string> = {
   expired: tr.signin.expired,
 };
 
+/**
+ * Whether the booth's fonts have loaded (capped at 1.5 s). The stage waits on the splash for them: drawn first in
+ * the fallback face, its keys and words changed width when the font arrived and the tray's fit moved (a layout
+ * shift after first paint, owner decision 190).
+ */
+function useFontsReady(): boolean {
+  const [ready, setReady] = useState(() => typeof document === "undefined" || !document.fonts || document.fonts.status === "loaded");
+  useEffect(() => {
+    if (ready) return;
+    let live = true;
+    const done = () => live && setReady(true);
+    const late = window.setTimeout(done, 1500);
+    void document.fonts.ready.then(done, done);
+    return () => {
+      live = false;
+      window.clearTimeout(late);
+    };
+  }, [ready]);
+  return ready;
+}
+
 /** Top-level booth controller: who is at the screen (BFF context) → P1, P2 or the server-driven session. */
 export function BoothApp() {
   useKioskHardening();
@@ -87,8 +108,26 @@ export function BoothApp() {
   // no BFF; the patient starts the session from the T.C. number (onprem-v1 sections 5.3 and 5.4).
   const presentation = usePresentation();
   const pod = presentation?.ui.mode === "stage";
+  const fonts = useFontsReady();
   const [podSession, setPodSession] = useState<string | null>(null);
   const [podNotice, setPodNotice] = useState<LanguageNotice | null>(null);
+  // The languages the pod offers, asked beside the settings: the T.C. page is drawn once with its language row
+  // (#314), never without it first (the row arriving later moved the keypad: a layout shift, decision 190).
+  // No answer within 3 s, or an error: Turkish only, as before.
+  const [podLanguages, setPodLanguages] = useState<LanguageInfo[] | null>(null);
+  useEffect(() => {
+    let live = true;
+    const done = (l: LanguageInfo[]) => live && setPodLanguages((p) => p ?? l);
+    const late = window.setTimeout(() => done(TURKISH_ONLY), 3000);
+    api.languages().then(
+      (list) => done(usableLanguages(list)),
+      () => done(TURKISH_ONLY),
+    );
+    return () => {
+      live = false;
+      window.clearTimeout(late);
+    };
+  }, []);
   const [notice] = useState<string | null>(() => {
     if (typeof window === "undefined") return null;
     const p = new URLSearchParams(window.location.search).get("signin");
@@ -128,10 +167,12 @@ export function BoothApp() {
   if (pod && podSession) return <SessionRunner booth={podContext(presentation, podSession)} sessionId={podSession} notice={podNotice} presentation={presentation} />;
   // The pod has no BFF: its context call ends in an error, and the stage starts from the T.C. number.
   if (pod && !booth && !error) return <BootSplash />;
+  if (pod && (podLanguages === null || !fonts)) return <BootSplash />;
   if (pod) {
     return (
       <PodStart
         presentation={presentation}
+        initialLanguages={podLanguages ?? TURKISH_ONLY}
         onStarted={(id, notice) => {
           setPodNotice(notice);
           setPodSession(id);
@@ -206,19 +247,9 @@ export function languageNotice(asked: Lang, signed: boolean = LANGUAGE_FALLBACK_
 /** The pod's first screens; the session starts once the patient confirms the appointment, in the language chosen
  *  there (only the languages installed and offered on this server are listed). A language the server does not
  *  offer starts the session in Turkish (site N6). */
-function PodStart({ presentation, onStarted }: { presentation: Presentation; onStarted: (sessionId: string, notice: LanguageNotice | null) => void }) {
-  const [languages, setLanguages] = useState<LanguageInfo[]>(TURKISH_ONLY);
+function PodStart({ presentation, initialLanguages, onStarted }: { presentation: Presentation; initialLanguages: LanguageInfo[]; onStarted: (sessionId: string, notice: LanguageNotice | null) => void }) {
+  const languages = initialLanguages;
   const [lang, setLang] = useState<Lang>("tr");
-  useEffect(() => {
-    let live = true;
-    api.languages().then(
-      (list) => live && setLanguages(usableLanguages(list)),
-      () => undefined, // stays Turkish only
-    );
-    return () => {
-      live = false;
-    };
-  }, []);
   const notice = (asked: Lang): LanguageNotice | null => languageNotice(asked);
   const start = async (v: Verified, restart: boolean) => {
     const body = { lookup_id: v.lookupId, choice_id: v.appointment.choice_id, mode: "voice" as const, ...(restart ? { on_existing: "restart" as const } : {}) };
@@ -296,6 +327,7 @@ const NOTICE_MS = 8000;
 
 /** The session in its own language: `onLanguage` lifts `SessionState.language` to the provider above. */
 function SessionView({ booth, sessionId, onLanguage, known }: { booth: BoothContext; sessionId: string; onLanguage: (l: Lang) => void; known?: Presentation | null }) {
+  const fonts = useFontsReady();
   const { t, lang } = useI18n();
   const [state, setState] = useState<SessionState | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -426,7 +458,7 @@ function SessionView({ booth, sessionId, onLanguage, known }: { booth: BoothCont
     );
   }
   // The stage loads on its own page colour; the chat view keeps its frame with a loading card.
-  if (!presentation || ((!state || !screen) && presentation.ui.mode === "stage")) return <BootSplash />;
+  if (!presentation || ((!state || !screen || !fonts) && presentation.ui.mode === "stage")) return <BootSplash />;
   if (!state || !screen) {
     return (
       <Shell>
