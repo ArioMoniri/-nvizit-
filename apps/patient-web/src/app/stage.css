@@ -1005,6 +1005,20 @@ html:has(.stg) {
   }
 }
 
+/* #440/#442: on a phone the capsule left no room for the round controls (they sat off the screen): the
+   same cap as above, without the logo (a phone hides it), so the tools and the report control stay in reach. */
+@media (max-width: 699px) {
+  .stg:is([data-stage="call"], [data-stage="hv"]) .sg-top {
+    --bar-max: calc(100vw - 1.5rem - 3.75rem);
+  }
+  .stg:is([data-stage="call"], [data-stage="hv"]) .sg-top:has(.sg-hist ~ .sg-hist) {
+    --bar-max: calc(100vw - 1.5rem - 7.5rem);
+  }
+  .stg:is([data-stage="call"], [data-stage="hv"]) .sg-top > .sg-bar .sg-in {
+    max-width: var(--bar-max);
+  }
+}
+
 .sg-hist {
   width: 3.25rem;
   height: 3.25rem;

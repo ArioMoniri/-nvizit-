@@ -1,7 +1,9 @@
 "use client";
 import { useEffect, useLayoutEffect, useRef, type ReactNode, type RefObject } from "react";
 import type { PageTrack } from "./mascot";
-import { arrivedAt, cameraAt, padAt, pageTarget, type PadMode } from "./notepad";
+import { arrivedAt, cameraAt, fullTarget, GROW_MS, padAt, pageTarget, type PadMode } from "./notepad";
+import { useI18n } from "@/i18n/context";
+import { Ico } from "./icons";
 
 /**
  * RB-62: Viva shows her notepad. Her own clip plays (the view swaps it in for her figure): she stops writing,
@@ -16,6 +18,11 @@ import { arrivedAt, cameraAt, padAt, pageTarget, type PadMode } from "./notepad"
  * it has painted (it may still be loading, or the clip before it may still show) nothing is written and
  * the camera waits, so the summary is never seen over her writing pose (round 3, the floating card); a
  * clip that does not paint in time hands over to `onStall` (the view then shows the still).
+ *
+ * #440: once arrived, the page grows from her hands to the whole page (a GROW_MS transition, never a
+ * snap) over a backdrop of the stage's page colour: her notes fill the screen, sharp type, with neither
+ * her enlarged clip nor its edge behind them. The close button stands outside the page (whose opacity
+ * follows the writing), seen in every state from the first frame; the question-page tools are not here.
  *
  * `still` (reduced motion, a weak device, clips off or broken): the same close-up at once, with a short fade,
  * once her still of the held pose is the picture. A tap during the motion skips it; once arrived, a tap
@@ -55,7 +62,9 @@ export function Notepad({
   tools?: ReactNode;
   children: ReactNode;
 }) {
+  const { t } = useI18n();
   const paper = useRef<HTMLDivElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
   const toolsRef = useRef<HTMLDivElement>(null);
   const cb = useRef({ onClose, onHidden, onStall });
   useEffect(() => {
@@ -93,6 +102,12 @@ export function Notepad({
     let stalled = false;
     /** A tap before her clip was on screen: it skips as soon as it is. */
     let wantSkip = false;
+    /** #440: the page is the whole page (from arrival; kept while it fades out on close, never shrunk back). */
+    let full = mode === "hide" && sheet.dataset.full !== undefined;
+    if (mode !== "hide") delete sheet.dataset.full;
+    const grow = () => {
+      sheet.style.transition = ["left", "top", "width", "height"].map((p) => `${p} ${GROW_MS}ms cubic-bezier(0.22, 0.8, 0.24, 1)`).join(", ");
+    };
     let raf = 0;
     const last = { fig: "", sheet: "", box: "", ink: "" };
     clock.current.arrived = false;
@@ -151,7 +166,9 @@ export function Notepad({
       const ink = shown ? at.ink : 0;
       const view = { w: root.clientWidth, h: root.clientHeight };
       const reserve = toolsRef.current?.offsetHeight ? toolsRef.current.offsetHeight + (view.w < 600 ? 8 : 16) : 0;
-      const target = pageTarget(view, page, reserve);
+      // Her figure keeps the page's own framing (never past the zoom cap); only the sheet grows to the whole page.
+      const framed = pageTarget(view, page, reserve);
+      const target = full ? fullTarget(view, reserve) : framed;
       const box = `${target.x.toFixed(1)},${target.y.toFixed(1)},${target.w.toFixed(1)},${target.h.toFixed(1)}`;
       if (box !== last.box) {
         last.box = box;
@@ -160,15 +177,16 @@ export function Notepad({
         sheet.style.setProperty("--th", `${target.h}px`);
       }
       if (el && el.offsetWidth > 0) {
-        const cam = cameraAt({ x: el.offsetLeft, y: el.offsetTop, s: el.offsetWidth }, page, at.page, target, at.camera);
+        const cam = cameraAt({ x: el.offsetLeft, y: el.offsetTop, s: el.offsetWidth }, page, at.page, framed, at.camera);
         if (cam.figure !== last.fig) {
           last.fig = cam.figure;
           el.style.transformOrigin = "0 0";
           el.style.transform = cam.figure;
         }
-        if (cam.sheet !== last.sheet) {
-          last.sheet = cam.sheet;
-          sheet.style.transform = cam.sheet;
+        const sheetT = full ? "none" : cam.sheet;
+        if (sheetT !== last.sheet) {
+          last.sheet = sheetT;
+          sheet.style.transform = sheetT;
         }
       }
       const inkS = ink.toFixed(3);
@@ -182,7 +200,11 @@ export function Notepad({
         sheet.dataset.arrived = "";
         root.dataset.padHold = "";
         if (toolsRef.current) toolsRef.current.dataset.on = "";
-        sheet.querySelector<HTMLElement>(".sg-x")?.focus({ preventScroll: true });
+        full = true;
+        grow();
+        sheet.dataset.full = "";
+        root.dataset.padFull = "";
+        closeRef.current?.focus({ preventScroll: true });
       }
       if (mode === "hide" && !hidden && (t >= end - 0.06 || v?.ended || late)) {
         hidden = true;
@@ -194,6 +216,7 @@ export function Notepad({
     };
     // She holds it still: the sharper picture of the held pose is laid over her figure (never while she moves).
     if (mode === "hide") {
+      delete root.dataset.padFull;
       delete root.dataset.padHold;
       if (toolsRef.current) delete toolsRef.current.dataset.on;
     }
@@ -205,7 +228,10 @@ export function Notepad({
   // Her figure is hers again once the notepad has gone.
   useEffect(
     () => () => {
-      if (rootRef.current) delete rootRef.current.dataset.padHold;
+      if (rootRef.current) {
+        delete rootRef.current.dataset.padHold;
+        delete rootRef.current.dataset.padFull;
+      }
       const el = rootRef.current?.querySelector<HTMLElement>(".sg-viva:not(.sg-rest)");
       if (el) {
         el.style.transform = "";
@@ -233,6 +259,12 @@ export function Notepad({
     <>
       <div className="sg-note-scrim" data-testid="notepad-skip" aria-hidden="true" onPointerDown={tap} />
       <div className="sg-note-dlg" role="dialog" aria-modal="true" aria-labelledby={labelledBy}>
+        {/* #440: outside the page (whose opacity follows the writing): seen in every state, from the first frame. */}
+        {mode !== "hide" ? (
+          <button ref={closeRef} type="button" className="sg-note-x" aria-label={t.stage.close} onClick={() => cb.current.onClose()}>
+            <Ico name="x" />
+          </button>
+        ) : null}
         <div ref={paper} className="sg-note" data-mode={mode} data-ink="off">
           <div className="sg-note__page">{children}</div>
         </div>

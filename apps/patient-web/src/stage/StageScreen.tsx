@@ -36,7 +36,7 @@ import { ReportLine } from "./ReportLine";
 import { MicNotice } from "./MicNotice";
 import { boothErrorSigned } from "./tcErrors";
 import { ReportIssueButton } from "./ReportIssueButton";
-import { HistoryBody, Journey, Sheet, SizeBody, SummaryBody, type Note } from "./Panels";
+import { HistoryBody, Journey, Sheet, SheetHead, SizeBody, SummaryBody, type Note } from "./Panels";
 import { Notepad } from "./Notepad";
 import { LIFT_RATE, LOWER_RATE, type PadMode } from "./notepad";
 import { NOTEPAD_WORDS } from "./notepadWords";
@@ -84,7 +84,8 @@ const HEARING_WAIT_MS = 8_000;
 /** The size sheet's sample card: a real answer of the packs ("Hap", medicine_form) with its picture. */
 const SIZE_SAMPLE: Partial<Record<string, string>> = { tr: "Hap", en: "Tablets", ru: "Таблетки", ar: "حبوب" };
 
-type Sheets = "summary" | "history" | "size" | null;
+// #442: "tools" (the question page's reading speed and "Yoruldum, burada bitirelim") took the history button's place.
+type Sheets = "summary" | "history" | "size" | "tools" | null;
 interface DockSpec {
   kind: "cta" | "listen" | "yn" | "opts" | "type" | "card" | "keys" | "none";
   node: ReactNode;
@@ -794,7 +795,8 @@ export default function StageScreen({
   }
   const turnsHistory = useMemo(() => historyOf(chat.msgs, collected, previous, askedBy), [chat.msgs, collected, previous, askedBy]);
   // RB-62: the summary is on her notepad while she is on the stage (a plain sheet without her).
-  const padClip = sceneClip("notepad_show");
+  // #440: her turn-in clip when the manifest has it, else the lift; without either the page still grows in (CSS).
+  const padClip = sceneClip("notepad_turn") ?? sceneClip("notepad_show");
   const padPage = padClip?.page ?? null;
   const padOn = sheet === "summary" && presentation.mascot.enabled && !!padPage;
   const padBroken = !padClip || mascot.failed.includes(padClip.file) || mascot.failed.includes("notepad_show");
@@ -1530,7 +1532,7 @@ export default function StageScreen({
         fixFor={convo.fixFor}
         onFix={(run) => editFrom("summary", run)}
         onClose={closeSheet}
-        tools={!padOn ? summaryTools : undefined}
+        tools={!padOn && !collected ? summaryTools : undefined}
       />
     ) : null;
 
@@ -1636,11 +1638,22 @@ export default function StageScreen({
           {/* The top band: the journey, then the round controls; they share one row, so a wider capsule moves them. */}
           <div ref={barRef} className="sg-top">
             <Journey stations={stations} fresh={fresh} bump={bump} pulse={pulse.n} headStart={headStart} fallback={t.chat.sections[state.screen === "question" ? "questions" : "story"]} lens={lens} expanded={sheet === "summary"} onOpen={() => (sheet === "summary" ? closeSheet() : setSheet("summary"))} />
-          <Glass lens={lens} className="sg-hist">
-            <button type="button" aria-label={s.historyOpen} aria-expanded={sheet === "history"} onClick={() => setSheet((x) => (x === "history" ? null : "history"))}>
-              <Ico name="history" />
-            </button>
-          </Glass>
+          {/* #442: one round slot. With the answer list (`collected`) the journey bar is the one way to the answers (her
+              notepad, with "Düzelt") and the slot holds the question page's tools (#440: never on the summary page); an
+              older api keeps the history there (and the tools with the summary, as before). */}
+          {!collected ? (
+            <Glass lens={lens} className="sg-hist">
+              <button type="button" aria-label={s.historyOpen} aria-expanded={sheet === "history"} onClick={() => setSheet((x) => (x === "history" ? null : "history"))}>
+                <Ico name="history" />
+              </button>
+            </Glass>
+          ) : hasPadTools && !padOn ? (
+            <Glass lens={lens} className="sg-hist sg-pace">
+              <button type="button" aria-label={maySpeak ? t.speechRate.group : s.summary.tired} aria-haspopup="dialog" aria-expanded={sheet === "tools"} onClick={() => setSheet((x) => (x === "tools" ? null : "tools"))}>
+                <Ico name="pace" />
+              </button>
+            </Glass>
+          ) : null}
           <Glass lens={lens} className="sg-hist sg-sizekey">
             <button type="button" aria-label={t.textSize.both.group} aria-expanded={sheet === "size"} onClick={() => setSheet((x) => (x === "size" ? null : "size"))}>
               <Ico name="size" />
@@ -1704,7 +1717,7 @@ export default function StageScreen({
               onClose={closeSheet}
               onHidden={padHidden}
               onStall={() => setPadStall(true)}
-              tools={hasPadTools ? padTools : undefined}
+              tools={!collected && hasPadTools ? padTools : undefined}
             >
               {summaryBody}
             </Notepad>
@@ -1716,6 +1729,11 @@ export default function StageScreen({
               <SizeBody title={t.textSize.both.group} onClose={closeSheet}>
                 {sizeTools}
               </SizeBody>
+            ) : sheet === "tools" ? (
+              <>
+                <SheetHead title={maySpeak ? t.speechRate.group : s.summary.tired} onClose={closeSheet} />
+                <div className="sg-tools-sheet">{padTools}</div>
+              </>
             ) : sheet === "history" ? (
               <HistoryBody
                 turns={turnsHistory}

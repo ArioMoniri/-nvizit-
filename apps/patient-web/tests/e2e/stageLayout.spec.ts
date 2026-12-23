@@ -123,10 +123,13 @@ for (const layout of LAYOUTS) {
       await expect(dock(page).locator(".sg-yes")).toBeVisible({ timeout: 30_000 });
       await expectClean(page, "yes / no");
 
-      await page.locator(".sg-hist button").first().click();
+      // #442: with the answer list (`collected`) the journey is the one way to the answers; the round slot
+      // beside it holds the question page's tools (#440).
+      await expect(page.getByRole("button", { name: "Görüşme geçmişini aç" })).toHaveCount(0);
+      await page.locator(".sg-pace button").click();
       await expect(page.locator(".sg-sheet h2")).toBeVisible();
-      await expectClean(page, "history sheet");
-      await page.locator(".sg-x").click();
+      await expectClean(page, "tools sheet");
+      await page.locator(".sg-sheet .sg-x").click();
       // RB-62: with her on the stage the summary is on her notepad, a close-up of the page she holds (her
       // eyes leave the frame by design, the rest of the stage steps back): the page lies on the screen, whole.
       await page.locator(".sg-bar button").click();
@@ -138,7 +141,7 @@ for (const layout of LAYOUTS) {
       expect(box.y).toBeGreaterThanOrEqual(0);
       expect(box.x + box.width).toBeLessThanOrEqual(layout.width + 0.5);
       expect(box.y + box.height).toBeLessThanOrEqual(layout.height + 0.5);
-      await pad.locator(".sg-x").click();
+      await page.locator(".sg-note-x").click();
       await expect(pad).toHaveCount(0, { timeout: 6000 });
 
       await kbKey(page).click();
@@ -160,14 +163,16 @@ for (const layout of LAYOUTS) {
 
       // A corrected answer: the same question with its control and the way out; then a typed one (the
       // keyboard and the way out under her words).
-      await page.locator(".sg-hist button").first().click();
-      await page.locator(".sg-turn .sg-it:not([disabled])").first().click();
+      // #442: from her notepad (the one way to the answers).
+      await page.locator(".sg-bar button").click();
+      await expect(page.locator(".sg-note[data-full]")).toBeVisible({ timeout: 8000 });
+      await page.locator(".sg-note .sg-it:not([disabled])").first().click();
       await expect(page.locator(".sg-alt")).toBeVisible({ timeout: 30_000 });
       await expectClean(page, "correction");
-      // Cancelled: the history sheet it came from is back.
+      // Cancelled: the notepad it came from is back.
       await page.locator(".sg-alt").click();
-      await expect(page.locator(".sg-sheet h2")).toBeVisible({ timeout: 30_000 });
-      await page.locator(".sg-turn .sg-it:not([disabled])").nth(1).click();
+      await expect(page.locator(".sg-note[data-full]")).toBeVisible({ timeout: 30_000 });
+      await page.locator(".sg-note .sg-it:not([disabled])").nth(1).click();
       await expect(page.locator(".sg-field")).toHaveValue("100", { timeout: 30_000 });
       await expectClean(page, "typed correction");
       await page.context().close();
