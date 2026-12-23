@@ -877,3 +877,9 @@
   width: 56px;
   height: 56px;
 }
+/* The notepad's page is never held by another .sg-note rule (the release train's stage.css has a short
+   note of that name with a max width and a top margin). */
+.sg-note-dlg > .sg-note {
+  max-width: none;
+  margin: 0;
+}
