@@ -519,6 +519,7 @@ async def _settings(args: argparse.Namespace, database_url: str, text: str | Non
 
     from onvizit_api import settings_registry as reg
     from onvizit_api import settings_store
+    from onvizit_api.config import get_settings
 
     engine = make_engine(database_url, "null")
     try:
@@ -539,11 +540,23 @@ async def _settings(args: argparse.Namespace, database_url: str, text: str | Non
                 return 2, [f"refused: {exc}"]
             old = snap.values[args.key]
             try:
+                profile = get_settings()
                 done = await settings_store.put(
-                    db, args.key, value, expected_version=snap.version, actor=_cli_actor()
+                    db,
+                    args.key,
+                    value,
+                    expected_version=snap.version,
+                    actor=_cli_actor(),
+                    deployment=profile.deployment,
+                    backups_dir=profile.backup_dir,
                 )
             except SafeError as exc:
                 lines = [f"refused: {exc.code}" + (f" ({args.key})" if exc.code == "out_of_bounds" else "")]
+                if exc.code == "out_of_bounds" and args.key in reg.SERVER_FOLDER_KEYS:
+                    lines.append(
+                        "a folder must be an absolute path that exists on this server now (another disk or "
+                        "a mounted share), outside var/backups; never a URL or a user name"
+                    )
                 if exc.code == "out_of_bounds":
                     lines += [
                         f"{c.message} ({key})"
@@ -562,7 +575,9 @@ async def _settings(args: argparse.Namespace, database_url: str, text: str | Non
             spec = reg.REGISTRY[args.key]
             return 0, [
                 f"{args.key} = {_shown(value)} (was {_shown(old)}; version {done.version})",
-                f"applied by the {spec.applied_by} within 15 s"
+                "applied by the backup job at its next round (no restart)"
+                if spec.applied_by == reg.BACKUP
+                else f"applied by the {spec.applied_by} within 15 s"
                 if spec.takes_effect == reg.LIVE
                 else spec.takes_effect,
             ]

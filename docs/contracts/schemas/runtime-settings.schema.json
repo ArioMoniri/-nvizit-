@@ -976,6 +976,12 @@
     "options.icons": {
       "type": "boolean",
       "default": true
+    },
+    "backup.copy_to": {
+      "type": "string",
+      "maxLength": 512,
+      "pattern": "^(|/(?!/)(?!.*(?:://|@))(?!(?:.*/)?\\.\\.(?:/|$))[^\\r\\n\\x00\\\\]*)$",
+      "default": ""
     }
   },
   "additionalProperties": false

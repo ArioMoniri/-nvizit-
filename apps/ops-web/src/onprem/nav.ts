@@ -44,6 +44,9 @@ export const PANEL_PAGES: ReadonlyArray<PanelPage> = [
   // read them; only `platform_operator` changes prompts (the API decides).
   { id: "baglantilar", href: "/baglantilar/", label: "nav.connections", icon: "izleme", roles: [] },
   { id: "adresler", href: "/adresler/", label: "nav.access", icon: "erisim", roles: [] },
+  // Backups (owner decision 186): the last scheduled backup and its copy off the server. Every signed-in
+  // admin may read it; the copy folder is a setting only `platform_operator` changes (the API decides).
+  { id: "yedekler", href: "/yedekler/", label: "nav.backups", icon: "guvenlik", roles: [] },
   { id: "istemler", href: "/istemler/", label: "nav.prompts", icon: "modeller", roles: [] },
   { id: "hesabim", href: "/hesabim/", label: "nav.myAccount", icon: "erisim", roles: [] },
 ];
