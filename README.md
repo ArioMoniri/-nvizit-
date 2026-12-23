@@ -1,15 +1,14 @@
 # Media pack (not code)
 
-**Next: `onvizit-media-f23a0300be37.tar`** (192,993,280 bytes, sha256 16b13687…ee98): the pack for clip manifest
-`f23a0300be37` (#314: en/ar/ru, decisions 144 and 147). 2,854 voice clips (Turkish plus 2,001 en/ar/ru: the
-1,986 pack and booth lines, and the 15 lines the booth says from the settings, Viva's three intro lines and the
-colleague's hand-over and return lines in en/ar/ru, with the default colleague name), 76 line videos,
-2,151 masters. A master that is the same file as its clip is stored as a hard link, so it travels
-once. It is over GitHub's 100 MB file limit, so it is kept as parts (`.part-00` … `.part-02`). `.parts` lists each
-part's sha256 and the whole file's.
+**Next: `onvizit-media-586721cdac27.tar`** (193,525,760 bytes, sha256 d65bfe32…bf80): the pack for clip
+manifest `586721cdac27` (#314: en/ar/ru, decisions 144, 147 and 171). 2,859 voice clips: Turkish plus the en/ar/ru
+pack and booth lines, the 15 settings host lines, and Viva's 5 re-rendered lines that name Vida in the masculine
+(decisions 164, 171); the 5 entries of the old feminine wording are kept, unused. 76 line videos, 2,156 masters. A
+master that is the same file as its clip is stored as a hard link, so it travels once. It is over GitHub's 100 MB
+file limit, so it is kept as parts (`.part-00` … `.part-02`). `.parts` lists each part's sha256 and the whole file's.
 
-    cat onvizit-media-f23a0300be37.tar.part-* > onvizit-media-f23a0300be37.tar
-    grep -E '  onvizit-media-f23a0300be37.tar$' onvizit-media-f23a0300be37.tar.parts | sha256sum -c -
+    cat onvizit-media-586721cdac27.tar.part-* > onvizit-media-586721cdac27.tar
+    grep -E '  onvizit-media-586721cdac27.tar$' onvizit-media-586721cdac27.tar.parts | sha256sum -c -
 
 `scripts/ops/move-kit.sh` (#321) downloads and joins the parts itself, each one resumed and checked. Use this pack
 with a release built after #314 is merged.
@@ -25,9 +24,9 @@ apply-delta; the result equals the full pack).
 **Current (main): `onvizit-media-ad80e025c000.tar`** (83,947,520 bytes): the voices and videos for clip manifest
 `ad80e025c000` (main 716bb53e, #316): 853 voice clips, 76 lip-synced line videos and 150 original masters. It is
 the r27 pack below plus the 43 clips of #316, checked by the installer's own check (`onvizit_ctl.media.check`).
-Kept beside it (the current pack and the next): `onvizit-media-f23a0300be37.tar` above, and the deltas
-5f82→ad80, ad80→f98f and f98f→f23a. The 5f82d1007a8f and f98fe4c387d7 full packs have been removed (they stay in
-this branch's history; f98f was never a release's manifest). A kit made by `scripts/ops/move-kit.sh` takes the
+Kept beside it (the current pack and the next): `onvizit-media-586721cdac27.tar` above, and the deltas
+5f82→ad80, ad80→f98f, f98f→f23a and f23a→5867. The 5f82d1007a8f, f98fe4c387d7 and f23a0300be37 full packs have been
+removed (they stay in this branch's history; f98f and f23a were never a release's manifest). A kit made by `scripts/ops/move-kit.sh` takes the
 pack named after its install file's clip manifest (#321).
 
     sha256sum -c onvizit-media-ad80e025c000.tar.sha256
@@ -61,3 +60,7 @@ PR #353) to the f23a media: clip manifest f23a0300be37 → 880354e0bb59. 880354e
 plus those 16 entries, the manifest the two branches make together once #353 meets #314; no branch carries it on
 its own yet (claude/booth-hearing's own manifest is 5f82 + the same 16, b1f54828df2f). Checked by applying it to
 the f23a pack with apply-delta.
+
+`onvizit-media-delta-f23a0300be37-586721cdac27.tar` (522,240 bytes, sha256 ddcb0456…85ca6) adds Viva's 5 re-rendered
+lines that name Vida in the masculine (decision 171: intro line 3 en/ar/ru, hand-over line ar/ru) to the f23a
+media: clip manifest f23a0300be37 → 586721cdac27 (claude/all-languages). Checked by applying it to the f23a pack.
