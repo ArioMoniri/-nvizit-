@@ -179,6 +179,16 @@ test("owner screenshot (d): the 'anything else?' answers have equal weight and s
   await expect(yes).toBeVisible({ timeout: 60_000 });
   // Neither is the accent key; both are the same size.
   await expect(page.locator(".sg-dock .sg-key--pri")).toHaveCount(0);
+  // Measured once the tray has taken its new form (its morph and the keys' entrance have ended): on a busy
+  // runner the keys were read mid-entrance, 6-51 px apart.
+  await page.locator(".sg-dock").evaluate((el) =>
+    Promise.all(
+      el
+        .getAnimations({ subtree: true })
+        .filter((a) => a.effect?.getComputedTiming().iterations !== Infinity)
+        .map((a) => a.finished.catch(() => undefined)),
+    ),
+  );
   const [y, n, k] = [(await yes.boundingBox())!, (await no.boundingBox())!, (await page.locator(".sg-dock").getByRole("button", { name: "Yazarak yanıtla" }).boundingBox())!];
   expect(Math.abs(y.y - n.y)).toBeLessThan(2);
   expect(Math.abs(y.width - n.width)).toBeLessThan(1);
