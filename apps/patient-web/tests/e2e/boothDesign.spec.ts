@@ -134,7 +134,7 @@ test("research switched on but not consented: no drift, the plane after the stam
   await page.waitForTimeout(2500);
   const seen = await phases(page);
   expect(seen).not.toContain("drift");
-  await expect(root(page)).not.toHaveAttribute("data-table", "");
+  expect(seen).not.toContain("zoom");
   expect(seen.indexOf("stamp")).toBeLessThan(seen.indexOf("plane"));
   await page.context().close();
 });
@@ -191,7 +191,7 @@ for (const [name, size, lang] of [
     await expect(island).toHaveAttribute("data-note", /fly|stay/);
     // The island is inside the top row (it encloses it), never a free-floating layer over the page.
     await expect(page.locator(".sg-top > .sg-notch")).toHaveCount(1);
-    for (const at of [0.12, 0.2, 0.3, 0.5, 0.7, 0.86]) {
+    for (const at of [0.04, 0.12, 0.2, 0.3, 0.5, 0.7, 0.86]) {
       const report = await page.evaluate((f) => {
         const isl = document.querySelector<HTMLElement>(".sg-top > .sg-notch")!;
         const runs = isl.getAnimations({ subtree: true });
@@ -226,7 +226,7 @@ for (const [name, size, lang] of [
       }, at);
       expect(report.hits, `at ${at}`).toEqual([]);
       expect(report.inView, `at ${at}`).toBe(true);
-      if (at === 0.12 || at === 0.5) await shot(page, `441-${name}-${at === 0.12 ? "1-hug" : "2-open"}`);
+      if (at === 0.04 || at === 0.5) await shot(page, `441-${name}-${at === 0.04 ? "1-hug" : "2-open"}`);
     }
     await page.evaluate(() => document.querySelector(".sg-top > .sg-notch")?.getAnimations({ subtree: true }).forEach((a) => a.play()));
     await ctx.close();
