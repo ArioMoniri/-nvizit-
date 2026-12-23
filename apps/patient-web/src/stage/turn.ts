@@ -185,6 +185,23 @@ export function isEcho(heard: string, speaking: string): boolean {
   return h.split(" ").every((w) => words.has(w));
 }
 
+/** After her aside (a line outside the turn) stops sounding, how long its words may still come back from the speech service. */
+export const ECHO_TAIL_MS = 4000;
+
+/**
+ * The speech service gave back her own aside (her hearing line, said over the open question with the microphone
+ * open): while it sounds, any text made only of its words; for `ECHO_TAIL_MS` after it stopped (`sinceEnd`), the
+ * same but at least two of its words, so a patient's one-word answer that happens to be one of hers ("bir")
+ * still counts. Anything else (other words, or later) is the patient's. Never sounded: never an echo.
+ */
+export function isAsideEcho(heard: string, said: string, sounding: boolean, sinceEnd: number | null): boolean {
+  const h = bare(heard);
+  if (!h || !isEcho(heard, said)) return false;
+  if (sounding) return true;
+  if (sinceEnd === null || sinceEnd > ECHO_TAIL_MS) return false;
+  return h.split(" ").length >= Math.min(2, bare(said).split(" ").length);
+}
+
 /**
  * Who says a line on the stage (owner decisions 103, 104): Vela whenever the api says so (whatever the
  * colleague setting: the host never voices a line that is not hers); the colleague for her own lines and,
@@ -314,7 +331,9 @@ export function turnReducer(st: TurnState, e: TurnEvent): TurnState {
       // must also clear the barge-in level, so her own voice through the speaker never cuts her off.
       const loud = e.speech === undefined ? (e.level > bar ? st.loud + 1 : 0) : e.speech && (!speaking || e.level > BARGE_LEVEL) ? VOICE_FRAMES : 0;
       const voiced = loud >= VOICE_FRAMES;
-      if (!voiced) return loud === st.loud && !st.voiced ? st : { ...st, loud, voiced: false };
+      // A voice that stopped before any words came is not an answer begun: the length cap's clock starts again
+      // with the next voice (or words), never from a cough long before the patient answers.
+      if (!voiced) return loud === st.loud && !st.voiced ? st : { ...st, loud, voiced: false, ...(st.heard ? {} : { answerAt: null }) };
       const s = speaking && e.settings.bargeIn ? bargeIn(st) : st;
       // While she still speaks and barge-in is off, a loud room is not the patient's turn.
       if (speaking && !e.settings.bargeIn) return { ...st, loud };

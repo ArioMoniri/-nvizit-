@@ -4,7 +4,7 @@ import { canonicalNumbers, digitsToWords, dropScaleEcho, wordsToDigits } from "@
 import { readNumber } from "@/chat/answer";
 import { distanceHint, hearingLine } from "@/stage/hearing";
 import { initialMascot, mascotReducer, frame, MANIFEST, type MascotSettings } from "@/stage/mascot";
-import { ANSWER_MAX_MS, COMMIT_PAUSE_MS, initialTurn, phaseOf, turnReducer, type TurnSettings, type TurnState } from "@/stage/turn";
+import { ANSWER_MAX_MS, COMMIT_PAUSE_MS, ECHO_TAIL_MS, initialTurn, isAsideEcho, phaseOf, turnReducer, type TurnSettings, type TurnState } from "@/stage/turn";
 import type { Question } from "@/lib/schemas";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -331,6 +331,18 @@ describe("the answer's safety net: no sound holds an answer open", () => {
     // The cap is the pod's setting.
     expect(run(60_000, () => true, words, { maxMs: 8000 }).sentAt!).toBeLessThan(8300);
   });
+  it("a voice with no words long before the answer does not start the cap's clock (T3-VERIFY D1)", () => {
+    const words: [number, string][] = [
+      [25_600, "hayır"],
+      [26_400, "hayır hiç"],
+      [27_200, "hayır hiç yayılmıyor"],
+    ];
+    const { st, sentAt } = run(40_000, (at) => at < 500 || (at >= 25_000 && at < 28_000), words);
+    expect(st.outbox).toBe("hayır hiç yayılmıyor");
+    // The usual pause after the voice ends at 28 s, never the cap at the first word.
+    expect(sentAt!).toBeGreaterThanOrEqual(28_000 + COMMIT_PAUSE_MS);
+    expect(sentAt!).toBeLessThan(28_000 + COMMIT_PAUSE_MS + 300);
+  });
   it("the open story gets four times the cap", () => {
     expect(run(60_000, () => true, [[1600, "üç gündür başım ağrıyor"]], { story: true }).sentAt).toBeNull();
     const words: [number, string][] = Array.from({ length: 100 }, (_, i) => [1000 + i * 1000, `söz ${"ve ".repeat(i)}`.trim()]);
@@ -430,5 +442,28 @@ describe("hearing lines: signed under owner decision 162 and shown", () => {
     const lines = WORDS.map((k) => [`stage.hearing.${k}`, h[k]]);
     expect(createHash("sha256").update(JSON.stringify(lines)).digest("hex")).toBe(WORDS_SHA256[lang]);
     expect(Object.keys(h).sort()).toEqual([...WORDS].sort());
+  });
+});
+
+describe("her aside heard back is never the answer (T3-VERIFY D2)", () => {
+  const far = "Sizi tam duyamadım, biraz daha yakından konuşur musunuz?";
+  const unclear = "Sizi tam anlayamadım, bir kez daha söyler misiniz?";
+  it("while she says it: any text made only of her words is hers", () => {
+    expect(isAsideEcho("sizi tam duyamadım", far, true, null)).toBe(true);
+    expect(isAsideEcho("Sizi tam duyamadım. Biraz daha yakından konuşur musunuz", far, true, null)).toBe(true);
+  });
+  it("other words over her line are the patient's (a barge-in)", () => {
+    expect(isAsideEcho("evet", far, true, null)).toBe(false);
+    expect(isAsideEcho("sizi duyamadım evet", far, true, null)).toBe(false);
+    expect(isAsideEcho("", far, true, null)).toBe(false);
+  });
+  it("just after she stops: her words still are hers, a one-word answer that happens to be hers is the patient's", () => {
+    expect(isAsideEcho(unclear, unclear, false, 1500)).toBe(true);
+    expect(isAsideEcho("bir kez daha", unclear, false, ECHO_TAIL_MS)).toBe(true);
+    expect(isAsideEcho("bir", unclear, false, 500)).toBe(false);
+  });
+  it("later, or a line that never sounded: nothing is an echo", () => {
+    expect(isAsideEcho(unclear, unclear, false, ECHO_TAIL_MS + 1)).toBe(false);
+    expect(isAsideEcho(unclear, unclear, false, null)).toBe(false);
   });
 });
