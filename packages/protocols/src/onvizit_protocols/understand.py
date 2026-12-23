@@ -5381,6 +5381,7 @@ def understand(
     got = _asked_back_no(item, text, _past_yes_not_now(item, text, _told_with_var(item, text, got)))
     got = _no_but_item(item, text, got)
     got = _one_alternative_denied(item, text, _absence_is_the_sign(item, text, got))
+    got = _inability_is_the_sign(item, text, got)
     if item.red_rule and not item.red_flag and item.kind == "yes_no":
         # Kit 3e: a "no" to a RED rule's input is never confident: the patient confirms it.
         found = tuple(replace(u, confidence="needs_check") if u.value == "no" else u for u in got.candidates)
@@ -9200,7 +9201,7 @@ def _medicine_not_taken_of_another(item: ItemTerms, toks: Sequence[str], negs: s
 
 #: MED-VERIFY-2 / MED-DIRECTOR (inversions): to "… çok daha az çiş/idrar yapıyor mu?" the urine said absent
 #: («hiç çiş yok», «bezi hiç ıslanmıyor», «idrar gelmiyor») is the sign itself: a checked yes, never a no.
-_LESS_URINE_ITEMS = frozenset({"child_dehydration", "low_urine", "uro_low_urine"})
+_LESS_URINE_ITEMS = frozenset({"child_dehydration", "low_urine", "uro_low_urine", "urinary_retention"})
 _URINE_STEM = ("cis", "idrar", "bez")
 _URINE_ABSENT = re.compile(
     r"^(?:yok|yoktu|yoktur|islanmiyo\w*|islanmad\w*|islatmiyo\w*|islatmad\w*|yapmiyo\w*|yapmad\w*|gelmiyo\w*|gelmed\w*)$"
@@ -9227,12 +9228,12 @@ def _absence_is_the_sign(item: ItemTerms, text: str, got: Understanding) -> Unde
 
 def _one_alternative_denied(item: ItemTerms, text: str, got: Understanding) -> Understanding:
     """MED-VERIFY-2: «pil yok» to "İlaç, kimyasal madde ya da düğme pil yutma": one alternative of a red flag
-    whose label joins several ("ya da", "veya", ",") denied alone leaves the others open: no reading,
+    whose label joins several ("ya da", "veya") denied alone leaves the others open: no reading,
     never a no. Only a reply whose one content word names one alternative, beside a no word."""
     if not _red_reading_item(item) or got.intent is not None or [u.value for u in got.candidates] != ["no"]:
         return got
     label = fold(item.labels[0]) if item.labels else ""
-    parts = [p.strip() for p in re.split(r",|\bya da\b|\bveya\b|/", label) if p.strip()]
+    parts = [p.strip() for p in re.split(r"\bya da\b|\bveya\b", label) if p.strip()]
     if len(parts) < 2:
         return got
     toks = [t for t in tokens(text) if t not in ("?", ",", ".", ";", "!")]
@@ -9242,7 +9243,43 @@ def _one_alternative_denied(item: ItemTerms, text: str, got: Understanding) -> U
     if len(content) != 1 or not any(w in _NO_WORDS for w in toks):
         return got
     w = content[0]
+    if w in _BARE_SIGN.get(item.item_id, ()):
+        return got  # «kan yok» to the blood flags (sim review r3)
     hits = [p for p in parts if any(len(t) >= 3 and (w == t or w[:4] == t[:4]) for t in tokens(p))]
     if len(hits) == 1:
         return Understanding(abstain="mixed_parts")
+    return got
+
+
+#: MED-DIRECTOR inversions (kit 3f sweep): an inability or a loss said with a negated verb is the red flag
+#: itself, never its "no": «gözüm görmüyor», «birden göremiyorum» to sudden vision loss, «bacağımı
+#: hissetmiyorum» to one-sided weakness or numbness, «oynamıyor hiç» to a drowsy child. (verb starts, the
+#: words of the item's label or question that make it that sign)
+_INABILITY_SIGNS: tuple[tuple[tuple[str, ...], tuple[str, ...]], ...] = (
+    (("gorm", "gorem", "gorebil"), ("gorme", "gorus", "goz", "gorm")),
+    (("hissetm", "hissedem", "duyum", "duyam"), ("uyus", "his", "hisset", "duyu", "guc")),
+    (
+        ("oynam", "tepki", "uyanm", "uyandiram", "acmiyo", "acmad"),
+        ("uyku", "uyan", "tepki", "bilinc", "uyuk"),
+    ),
+    (
+        ("hareket etm", "kipirdam", "kipirdatam", "oynatam", "kaldiram", "kaldirm"),
+        ("hareket", "kipir", "guc", "kaldir", "oynat"),
+    ),
+)
+
+
+def _inability_is_the_sign(item: ItemTerms, text: str, got: Understanding) -> Understanding:
+    if not _red_reading_item(item) or got.intent is not None or [u.value for u in got.candidates] != ["no"]:
+        return got
+    toks = [t for t in tokens(text) if t not in ("?", ",", ".", ";", "!")]
+    if not toks or "?" in text or has_kin(toks) or _other_voice(toks):
+        return got
+    if any(w in ("hayir", "hayr", "yok", "yoktur", "degil", "olmadi") for w in toks):
+        return got  # an explicit no word ("hayır, gözüm görmüyor değil …") is read as said
+    said = " ".join(toks)
+    asked = fold(" ".join([*item.labels[:1], item.question or ""]))
+    for verbs, concept in _INABILITY_SIGNS:
+        if any(re.search(r"\b" + v, said) for v in verbs) and any(c in asked for c in concept):
+            return Understanding(candidates=(Understood("yes", text.strip(), "needs_check"),))
     return got

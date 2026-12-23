@@ -159,3 +159,20 @@ def test_the_urine_said_absent_is_the_less_urine_sign(text: str) -> None:
 def test_a_plain_no_to_the_less_urine_question_stays_a_no() -> None:
     for text in ("hayır", "hayır çişi normal"):
         assert [v for v, _ in lanes(term("pediatri", "child_dehydration"), text, LEX)[1]] == ["no"], text
+
+
+@pytest.mark.parametrize(
+    ("dept", "item_id", "text"),
+    [
+        ("goz_hastaliklari", "sudden_vision_loss", "gözüm görmüyor"),
+        ("goz_hastaliklari", "sudden_vision_loss", "birden göremiyorum"),
+        ("noroloji", "sudden_vision_double", "birden göremez oldum"),
+        ("beyin_cerrahisi", "sudden_one_side_weakness", "bacağımı hissetmiyorum"),
+        ("pediatri", "child_lethargy", "oynamıyor hiç"),
+        ("uroloji", "urinary_retention", "çişim yok"),
+        ("dahiliye", "low_urine", "idrarım yok"),
+    ],
+)
+def test_an_inability_or_a_loss_is_never_a_no(dept: str, item_id: str, text: str) -> None:
+    """MED-DIRECTOR inversions: the words say the sign is there."""
+    assert "no" not in [v for v, _ in lanes(term(dept, item_id), text, LEX)[1]], (dept, item_id, text)
