@@ -355,6 +355,11 @@ export const en: Dict = {
       pending: "A parent needs to check first.",
     },
   },
+  /** DRAFT, held for the owner (decision 168 signed the Turkish only): never shown; signed lines stand in (stage/halt.ts). */
+  boothErrors: {
+    halt: { title: "We cannot continue right now.", body: "Please ask a staff member.", home: "Back to the start", code: (k: string) => `Code: ${k}` },
+    completed: "Your pre-visit for this appointment is complete.",
+  },
   milestone: {
     questions: { title: "The questions are done", body: "Now let us look at your summary together." },
     approved: { title: "Your summary is approved", body: "Last step: read and sign." },
@@ -505,7 +510,7 @@ export const en: Dict = {
     confirmed: "Thank you. Now tick the boxes and sign.",
     fixTitle: "Let us fix it together",
     fixBody: "You have already approved your summary, so it cannot be changed here.",
-    /** Draft (unsigned; not shown until ReadbackScreen.FIX_DOCTOR_SIGNED): AI translation of the Turkish line signed in owner decision 162, to be reviewed by a native speaker. */
+    /** Signed (owner decision 165, 2026-12-23; shown while ReadbackScreen.FIX_DOCTOR_SIGNED): AI translation of the Turkish line of owner decision 162, to be reviewed by a native speaker, to be reviewed by a native speaker. */
     fixDoctor: "If there is something in your summary you would like to correct, you can tell your doctor at the examination.",
     fixBack: "Never mind, it is correct",
     signHint: "Sign your name in the box.",

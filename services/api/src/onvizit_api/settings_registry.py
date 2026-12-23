@@ -1083,7 +1083,7 @@ _SPECS = (
         "Settings › Limits",
         "live",
         API,
-        {"type": "integer", "minimum": 1, "maximum": 1000, "default": 60},
+        {"type": "integer", "minimum": 1, "maximum": 1000, "default": 300},
     ),
     _spec(
         "lookup.rate_global_per_min",

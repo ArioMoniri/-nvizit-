@@ -439,3 +439,60 @@ async def test_an_erased_row_shows_no_identity_and_cannot_be_revealed(pod, raw_d
         assert (item["erased"], item["tc_masked"], item["initials"]) == (True, "", "")
         r = await v.post(f"/admin/v1/previsit/{row}/reveal", headers=vh)
         assert (r.status_code, _error(r)) == (410, {"error": "record_erased"})
+
+
+# --- reopen (one pre-visit per appointment) -------------------------------------------------------------
+
+
+async def test_a_completed_previsit_is_reopened_by_an_operator_once_and_audited_with_who_and_why(
+    pod, raw_dsn
+):
+    """A completed pre-visit blocks a new one at the booth; the operator or the clinical admin role lets
+    the patient do it again. The audit row names the account, its roles and a closed reason code."""
+    app, clock = pod
+    row = await _row(app, _case())
+    empty = await _row(app, _case(), appointment=1, write=False)
+    c, h, v, vh = await _viewer(app, clock)
+    async with aclosing(c), aclosing(v):
+        url = f"/admin/v1/previsit/{row}/reopen"
+        r = await v.post(url, json={"reason": "patient_request"}, headers=vh)
+        assert (r.status_code, _error(r)) == (403, {"error": "forbidden"})  # a records viewer may not
+        r = await c.post(url, json={"reason": "because I say so"}, headers=h)
+        assert r.status_code == 422  # free text never reaches the audit log
+        r = await c.post(f"/admin/v1/previsit/{empty}/reopen", json={"reason": "other"}, headers=h)
+        assert r.status_code == 409 and r.json()["error"]["code"] == "not_reopenable"
+        r = await c.post(url, json={"reason": "patient_request"}, headers=h)
+        assert r.status_code == 200 and r.json() == {
+            "id": str(row),
+            "reopened": True,
+            "reason": "patient_request",
+        }
+        again = await c.post(url, json={"reason": "patient_request"}, headers=h)
+        assert again.status_code == 409  # already reopened: one audit row
+        one_time = (await _add(c, h, "klinik-a", "clinical_approver")).json()["one_time_password"]
+        secret = await _first_login(app, clock, "klinik-a", one_time)
+        k, csrf = await _session(app, clock, secret, "klinik-a")
+        async with aclosing(k):
+            other = await _row(app, _case(19))
+            r = await k.post(
+                f"/admin/v1/previsit/{other}/reopen",
+                json={"reason": "clinical_request"},
+                headers={"Origin": ORIGIN, "X-CSRF": csrf},
+            )
+            assert r.status_code == 200
+    reopened = [(t, d) for a, t, d in await _audit(raw_dsn) if a == "previsit.reopened"]
+    assert [t for t, _ in reopened] == [str(row), str(other)]
+    first, second = (d for _, d in reopened)
+    assert (first["reason"], first["roles"], first["revision"]) == (
+        "patient_request",
+        ["platform_operator"],
+        1,
+    )
+    assert (second["reason"], second["roles"]) == ("clinical_request", ["clinical_approver"])
+    who = await _rows(
+        raw_dsn, "SELECT actor_sub FROM audit_log WHERE action = 'previsit.reopened' ORDER BY id"
+    )
+    assert len({r["actor_sub"] for r in who}) == 2 and all(r["actor_sub"] for r in who)
+    async with app.state.services.sessionmaker() as db:
+        assert await store.reopened(db, await db.get(PrevisitRecord, row)) is True
+        assert await store.reopened(db, await db.get(PrevisitRecord, empty)) is False

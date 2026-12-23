@@ -77,6 +77,23 @@ def test_the_state_is_the_failed_share_of_five_minutes_not_the_last_call():
     }
 
 
+def test_an_endpoint_failing_since_a_time_says_since_when_and_with_which_code():
+    """Site N7: the model service refused connections for 45 minutes: "Ulaşılamıyor · 45 dk"."""
+    clock = Clock()
+    t = EndpointTelemetry(clock)
+    t.record("model", "POST /v1/responses", 200, 900)
+    clock.now += 60
+    started = clock.now
+    for _ in range(3):
+        t.record("model", "POST /v1/responses", "unreachable", 1)
+        clock.now += 900
+    s = t.summary("model")
+    assert s["state"] == "down" and s["down_code"] == "unreachable"
+    assert s["down_since"] is not None and s["down_for_s"] == int(clock.now - started) == 2700
+    t.record("model", "POST /v1/responses", 200, 900)
+    assert (t.summary("model")["down_since"], t.summary("model")["down_for_s"]) == (None, None)
+
+
 def test_auth_refusal_and_unknown_codes_count_as_errors():
     t = EndpointTelemetry(Clock())
     t.record("tts", "GET /", 401, 5)
@@ -161,3 +178,55 @@ def test_address_of_keeps_the_port_when_one_is_given():
     assert address_of("https://Model.Local/v1") == "model.local"
     assert address_of("http://[::1]:9/") == "::1:9"
     assert address_of("") == "" and address_of("http://h:notaport/") == "h"
+
+
+async def test_calls_inside_untracked_are_not_recorded():
+    """The panel's "Test et" probe runs untracked: its calls never move the endpoint's state or counts."""
+    from onvizit_obs.endpoints import untracked
+
+    t = EndpointTelemetry(Clock())
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(401)
+
+    transport = TelemetryTransport(httpx.MockTransport(handler), t, {"h:1": "appointments"})
+    client = httpx.AsyncClient(transport=transport)
+    with untracked():
+        await client.get("http://h:1/health")
+        t.record("appointments", "GET /health", 401, 3)
+    s = t.summary("appointments")
+    assert s["calls_24h"] == 0 and s["state"] == "unknown" and s["last_error_code"] is None
+    await client.post("http://h:1/lookup")
+    assert t.summary("appointments")["calls_24h"] == 1  # outside the block it counts again
+
+
+def test_hourly_buckets_count_ok_bad_and_deliberate_per_clock_hour():
+    clock = Clock()
+    clock.now = 1_800_000_000.0 - 1_800_000_000.0 % 3600 + 60  # a minute past the hour
+    t = EndpointTelemetry(clock)
+    t.record("model", "POST /x", 200, 1)
+    t.record("model", "POST /x", "unreachable", 1)
+    clock.now += 3600
+    t.record("model", "POST /x", "disabled", 1)
+    t.record("model", "POST /x", 500, 1)
+    t.record("model", "POST /x", 422, 1)
+    t.record("model", "POST /x", 401, 1)
+    hours = t.hourly("model")
+    counts = [(h["ok"], h["bad"], h["client_error"], h["disabled"]) for h in hours]
+    assert counts == [(1, 1, 0, 0), (0, 3, 1, 1)]
+    assert str(hours[0]["hour"]).endswith(":00:00Z")
+    assert t.hourly("stt") == []
+    assert len(t.boot) == 16
+
+
+async def test_a_status_the_request_names_as_an_answer_is_a_success():
+    """The appointment service's 404 is "no appointment for this number": a healthy answer."""
+    t = EndpointTelemetry(Clock())
+    transport = TelemetryTransport(
+        httpx.MockTransport(lambda r: httpx.Response(404)), t, {"h:1": "appointments"}
+    )
+    async with httpx.AsyncClient(transport=transport) as client:
+        await client.post("http://h:1/lookup", extensions={"onvizit_answered": (404,)})
+        await client.get("http://h:1/other")
+    s = t.summary("appointments")
+    assert s["error_rate_24h"] == 0.5 and [c["status"] for c in s["recent"]] == ["404", "404"]

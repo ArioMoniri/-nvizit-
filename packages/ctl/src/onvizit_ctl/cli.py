@@ -58,7 +58,12 @@
     onvizitctl acceptance-patient add --label L --tc-file F --department CODE [--time HH:MM]
         [--sex F|M] [--age N | --birth-date YYYY-MM-DD] | list | remove
                                          acceptance test patients (owner decision 99); F holds the T.C.
-                                         number (- reads it from standard input)
+                                         number (- reads it from standard input); remove also deletes
+                                         that patient's test rows
+    onvizitctl test-data purge [--before DATE] [--label PREFIX] [--dry-run]
+                                         delete the acceptance test rows (is_test pre-visits, their
+                                         revisions and sessions) a simulation round left; never a real
+                                         row (refused, nothing changed); counts only
     onvizitctl log-level [LOGGER LEVEL]  the api's application log levels (default onvizit=INFO, in
                                          var/log/api.log); setting one restarts the api
     onvizitctl auth clock-offset [S | --from-browser | --from-ntp [HOST]] [--yes]
@@ -695,6 +700,19 @@ def cmd_ops(cfg: Bootstrap, args: argparse.Namespace) -> int:
     return _api_tool(cfg, [sys.executable, "-c", _ADMIN_TOOL, "ops", args.action, "--since", args.since])
 
 
+def cmd_test_data(cfg: Bootstrap, args: argparse.Namespace) -> int:
+    """After a simulation round (on-site request): the acceptance test rows go, so a re-run of the same
+    appointment starts fresh. The api refuses, and changes nothing, when a real row would be touched."""
+    argv = [sys.executable, "-c", _ADMIN_TOOL, "test-data", args.action]
+    if args.before:
+        argv += ["--before", args.before]
+    if args.label:
+        argv += ["--label", args.label]
+    if args.dry_run:
+        argv.append("--dry-run")
+    return _api_tool(cfg, argv)
+
+
 def cmd_department_route(cfg: Bootstrap, args: argparse.Namespace) -> int:
     """The "Bölüm formları" routing from the shell: a code or name of the appointment service -> a pack;
     ``import FILE``: the service's whole department list (read here and passed on standard input, so the
@@ -1157,6 +1175,11 @@ def build_parser() -> argparse.ArgumentParser:
     p = add("ops", cmd_ops, "the dashboard's counts: red sessions by department (clinical severity)")
     p.add_argument("action", choices=["red"])
     p.add_argument("--since", default="24h", help="how far back: <N>h or <N>d (default 24h)")
+    p = add("test-data", cmd_test_data, "the acceptance test rows a simulation round left (never real rows)")
+    p.add_argument("action", choices=["purge"])
+    p.add_argument("--before", help="only rows whose visit date is before this day (YYYY-MM-DD)")
+    p.add_argument("--label", help="only the test patients whose label starts with this")
+    p.add_argument("--dry-run", action="store_true", help="count what would be deleted, change nothing")
     p = add("department-route", cmd_department_route, "department routing: code or name -> question pack")
     p.add_argument("action", choices=["set", "list", "discovered", "remove", "import"])
     p.add_argument("file", nargs="?", help="import: the department list (CSV; - for standard input)")

@@ -22,7 +22,7 @@ from onvizit_obs import (
 )
 from onvizit_obs.endpoints import EndpointTelemetry, TelemetryTransport
 
-from onvizit_api import __version__, errors_i18n, research_story, traces
+from onvizit_api import __version__, errors_i18n, kiosk_errors, research_story, traces
 from onvizit_api.admin_runtime import outbound_names, record_database_calls
 from onvizit_api.ai_readiness import AiReadiness
 from onvizit_api.appointments import build_lookup
@@ -64,6 +64,8 @@ from onvizit_api.routes_documents import router as documents_router
 from onvizit_api.routes_forms import router as admin_forms_router
 from onvizit_api.routes_icd import router as admin_icd_router
 from onvizit_api.routes_internal import router as internal_router
+from onvizit_api.routes_kiosk_errors import booth_router as kiosk_error_report_router
+from onvizit_api.routes_kiosk_errors import router as admin_kiosk_errors_router
 from onvizit_api.routes_pod import router as pod_router
 from onvizit_api.routes_question_admin import router as question_admin_router
 from onvizit_api.secrets_store import LiveSecrets
@@ -373,6 +375,7 @@ def create_app(
     app.state.services = services
     install_exception_handlers(app)
     errors_i18n.install(app)  # after the defaults: patient-language messages on session routes
+    kiosk_errors.install(app)  # last: a booth error answer gets its reference code and an admin row
 
     install_http_metrics(app, version=__version__, git_sha=settings.commit)
 
@@ -401,6 +404,8 @@ def create_app(
         app.include_router(admin_traces_router)
         app.include_router(admin_telemetry_router)  # RB-65: participation and drop-off
         app.include_router(admin_reports_router)
+        app.include_router(admin_kiosk_errors_router)  # "Kiosk hataları"
+        app.include_router(kiosk_error_report_router, dependencies=[Depends(booth_device_guard)])
         app.include_router(admin_acceptance_router)
         app.include_router(admin_evals_router)
         app.include_router(admin_internal_router)
@@ -414,6 +419,7 @@ def create_app(
         app.include_router(context_router, dependencies=[Depends(booth_device_guard)])
     else:
         app.include_router(booth_router)
+        app.include_router(kiosk_error_report_router)
     app.include_router(documents_router)
     app.include_router(internal_router)
     app.include_router(stt_router)

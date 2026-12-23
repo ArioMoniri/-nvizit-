@@ -457,10 +457,15 @@ def test_settings_of_the_wire_are_checked_by_the_registry():
      (403, False, "unauthorized"), (405, False, "http_4xx"), (503, False, "http_5xx")],
 )  # fmt: skip
 async def test_the_probe_speaks_as_the_lookup_does(status, ok, code):
+    """The lookup without a number goes out as a real lookup does (method, key header, body template); a
+    service with no ``GET /health`` route (404 there) is judged by that lookup's answer (site N1 asks the
+    health route first, with the same key header and no body)."""
     seen: list[httpx.Request] = []
 
     def answer(request: httpx.Request) -> httpx.Response:
         seen.append(request)
+        if request.url.path == "/health":
+            return httpx.Response(404)
         return httpx.Response(status, json={})
 
     client = httpx.AsyncClient(transport=httpx.MockTransport(answer))
@@ -468,9 +473,42 @@ async def test_the_probe_speaks_as_the_lookup_does(status, ok, code):
         **{**SITE, "appointments.url": "http://127.0.0.1:9/randevu", "appointments.method": "GET"}
     )
     result = await admin_runtime.probe_appointments(client, values, KEY)
-    assert (result["ok"], result["code"]) == (ok, code)
-    (request,) = seen
+    assert (result["ok"], result["code"], result["via"]) == (ok, code, "lookup")
+    health, request = seen
+    assert (health.method, health.url.path, health.content) == ("GET", "/health", b"")
+    assert health.headers["x-gecit-anahtar"] == KEY
     assert request.method == "GET" and request.headers["x-gecit-anahtar"] == KEY
     assert "authorization" not in request.headers
     # The body has the template's shape with no number in it.
     assert json.loads(request.content)["sorgu"]["kimlikNo"] == ""
+
+
+@pytest.mark.parametrize("refused", [401, 403])
+@pytest.mark.parametrize(
+    ("status", "ok", "code"), [(404, True, None), (422, True, None), (401, False, "unauthorized")]
+)
+async def test_a_health_route_that_refuses_the_key_leaves_the_verdict_to_the_lookup(
+    refused, status, ok, code
+):
+    """Site: the hospital's /health did not take the key while its lookups did. A refused /health is "the
+    health path is not authorised", not "the key is refused": the lookup without a number decides, and
+    ``health_status`` says what /health answered (the panel's note)."""
+    seen: list[httpx.Request] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(refused if request.url.path == "/health" else status, json={})
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(answer))
+    values = _values(
+        **{**SITE, "appointments.url": "http://127.0.0.1:9/randevu", "appointments.method": "GET"}
+    )
+    result = await admin_runtime.probe_appointments(client, values, KEY)
+    assert (result["ok"], result["code"], result["via"], result["health_status"]) == (
+        ok,
+        code,
+        "lookup",
+        refused,
+    )
+    assert [r.url.path for r in seen] == ["/health", "/randevu"]
+    assert json.loads(seen[1].content)["sorgu"]["kimlikNo"] == ""

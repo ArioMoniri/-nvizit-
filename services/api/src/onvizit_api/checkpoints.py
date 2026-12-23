@@ -24,7 +24,7 @@ from dataclasses import dataclass, field
 from datetime import date, timedelta
 from typing import TYPE_CHECKING, Any
 
-from sqlalchemy import func, select, text
+from sqlalchemy import func, select, text, union_all
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -32,7 +32,14 @@ from onvizit_api import audit, codehash, medlog, previsit_store, research, tsa
 from onvizit_api.canonical import GENESIS_HASH, canonical_json, hash_obj, iso, sha256_hex, utcnow
 from onvizit_api.chain import ChainReport, lock_chain, lock_key
 from onvizit_api.metrics import AUDIT_CHECKPOINTS
-from onvizit_api.models import AuditCheckpoint, AuditCheckpointTimestamp, AuditRecord, Event, MedlogRecord
+from onvizit_api.models import (
+    AuditCheckpoint,
+    AuditCheckpointTimestamp,
+    AuditRecord,
+    Event,
+    MedlogRecord,
+    PurgedEvent,
+)
 
 if TYPE_CHECKING:
     import httpx
@@ -69,23 +76,33 @@ async def _linear_head(db: AsyncSession, chain: str) -> dict[str, Any]:
     return {"last_id": int(last.id), "count": int(count), "head_hash": str(last.hash).strip()}
 
 
+def _all_events() -> Any:
+    """The event rows with the hash skeletons of those a test-data purge deleted (migration 0035), so a
+    checkpoint written before a purge still verifies."""
+    return union_all(
+        select(Event.id, Event.session_id, Event.seq, Event.hash, Event.at),
+        select(PurgedEvent.id, PurgedEvent.session_id, PurgedEvent.seq, PurgedEvent.hash, PurgedEvent.at),
+    ).subquery()
+
+
 async def events_digest(db: AsyncSession, last_id: int) -> tuple[int, str]:
     """(row count, digest over every session's head hash) for the event rows with id <= ``last_id``."""
+    rows = _all_events()
     last_seq = (
-        select(Event.session_id, func.max(Event.seq).label("seq"))
-        .where(Event.id <= last_id)
-        .group_by(Event.session_id)
+        select(rows.c.session_id, func.max(rows.c.seq).label("seq"))
+        .where(rows.c.id <= last_id)
+        .group_by(rows.c.session_id)
         .subquery()
     )
     heads = (
         await db.execute(
-            select(Event.session_id, Event.hash)
-            .join(last_seq, (Event.session_id == last_seq.c.session_id) & (Event.seq == last_seq.c.seq))
-            .order_by(Event.session_id)
+            select(rows.c.session_id, rows.c.hash)
+            .join(last_seq, (rows.c.session_id == last_seq.c.session_id) & (rows.c.seq == last_seq.c.seq))
+            .order_by(rows.c.session_id)
         )
     ).all()
     count = (
-        await db.execute(select(func.count()).select_from(Event).where(Event.id <= last_id))
+        await db.execute(select(func.count()).select_from(rows).where(rows.c.id <= last_id))
     ).scalar_one()
     body = [[str(sid), str(h).strip()] for sid, h in heads]
     return int(count), sha256_hex(canonical_json(body))
@@ -93,7 +110,8 @@ async def events_digest(db: AsyncSession, last_id: int) -> tuple[int, str]:
 
 async def _events_head(db: AsyncSession) -> dict[str, Any]:
     horizon = utcnow() - EVENTS_SETTLE
-    last_id = (await db.execute(select(func.max(Event.id)).where(Event.at <= horizon))).scalar_one()
+    rows = _all_events()
+    last_id = (await db.execute(select(func.max(rows.c.id)).where(rows.c.at <= horizon))).scalar_one()
     last_id = int(last_id or 0)
     count, digest = await events_digest(db, last_id)
     return {"last_id": last_id, "count": count, "head_hash": digest}

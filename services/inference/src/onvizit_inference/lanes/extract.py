@@ -54,6 +54,7 @@ from onvizit_inference.lanes.common import LaneDeps, LaneOutcome, Timer, finish
 from onvizit_inference.lanes.guards import (
     ago_unanchored,
     as_needed_not_regular,
+    clauses,
     has_terms,
     head_is_dizziness,
     height_tail,
@@ -396,18 +397,60 @@ def merge_chunks(outputs: Sequence[tuple[list[CatalogueItem], dict[str, Any] | N
     return Merged({"facts": facts, "yellow_review_candidates": review}, dropped, schema_valid)
 
 
+#: Words that put a told symptom in the past or make it come and go ("dün akşam oldu", "ara ara oluyor",
+#: "şimdi yok ama vardı"): a "now" denial beside one still tells the symptom (site round 5).
+_EPISODE = frozenset(
+    "dun dunden aksam gece sabah bazen arada ara gecen oldu oluyor oluyordu olmustu olmus vardi gecti "
+    "geciyor geldi geliyor tuttu tutuyor".split()
+)
+#: Words that deny the symptom outright ("göğsümde ağrı yok", "hiç olmadı").
+_ABSENT = frozenset("yok yoktu degil olmadi olmuyor olmaz hayir".split())
+
+
+def _cue_entries(item: CatalogueItem) -> tuple[tuple[str, ...], ...]:
+    return (*_vocab.RED_FLAG_CUES.get(item.item_id, ()), *_vocab.cue_stems(item.item_id))
+
+
+def _says(entry: tuple[str, ...], words: Sequence[str]) -> bool:
+    return all(any(w.startswith(stem) for w in words) for stem in entry)
+
+
+def _told_clauses(item: CatalogueItem, quote: str) -> list[list[str]]:
+    """The clauses of ``quote`` that say the item in the reader's own cue words."""
+    entries = _cue_entries(item)
+    return [w for w in (tokens(c) for c in clauses(quote)) if any(_says(e, w) for e in entries)]
+
+
+def _episode(words: Sequence[str]) -> bool:
+    return any(w in _EPISODE for w in words)
+
+
 def _red_flag_named(item: CatalogueItem, value: Any, quote: str, language: str) -> bool:
-    """A told "yes" on a yes/no red flag whose quote says the red flag itself in the reader's own cue words
-    (``item_vocab.RED_FLAG_CUES`` and the story cue stems, every stem a word start: "balgamımda kan var"),
-    neither denied nor doubted ("balgamımda kan yok" is no "yes"). Never a word that only names the
-    complaint a red flag belongs to ("başım ağrıyor" says no sudden headache)."""
-    if not (item.red_flag and item.kind == "yes_no" and value == "yes"):
+    """A told "yes" on a yes/no item with the reader's own cue words (a red flag: ``item_vocab.RED_FLAG_CUES``
+    and the story cue stems; "balgamımda kan var", "göğsümde sıkışma oluyor") said in the quote: kept as a
+    told "yes" to check with the patient although the whole-quote check found no label word. Never doubted
+    words, never a denial ("balgamımda kan yok"), unless the denial is of now beside an episode ("şimdi yok,
+    dün akşam oldu"). Never a word that only names the complaint ("başım ağrıyor" says no sudden headache)."""
+    if not (item.kind == "yes_no" and value == "yes") or has_uncertainty(quote, language):
         return False
-    if has_negation(quote, language) or has_uncertainty(quote, language):
+    said = _told_clauses(item, quote)
+    if not said:
         return False
-    words = tokens(quote)
-    entries = (*_vocab.RED_FLAG_CUES.get(item.item_id, ()), *_vocab.cue_stems(item.item_id))
-    return any(all(any(w.startswith(stem) for w in words) for stem in entry) for entry in entries)
+    if not has_negation(quote, language):
+        return True
+    return any(_episode(w) for w in said) or _episode(tokens(quote))
+
+
+def _denied_outright(item: CatalogueItem, value: Any, quote: str) -> bool:
+    """A "yes" whose every clause that says the item denies it with no episode beside it ("göğsümde ağrı
+    yok"): never a told symptom (site round 5: a told flag the patient then denies is named for staff, so a
+    misread denial would name a symptom the patient never told)."""
+    if not (item.kind == "yes_no" and value == "yes"):
+        return False
+    said = _told_clauses(item, quote)
+    if not said or _episode(tokens(quote)):
+        return False
+    return all(any(w in _ABSENT for w in words) for words in said)
 
 
 def validate_output(
@@ -452,6 +495,9 @@ def validate_output(
         norm = normalise_value(item, raw.get("value"))
         if norm is None:
             drop("value_invalid")
+            continue
+        if _denied_outright(item, norm[0], quote):
+            drop("yes_denied")
             continue
         support = supports(item.terms(), norm[0], str(raw.get("quote")), scrubbed.text)
         if support is None and _red_flag_named(item, norm[0], quote, language):

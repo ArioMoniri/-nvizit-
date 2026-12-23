@@ -23,7 +23,10 @@ html:has(.stg) {
 }
 @media (max-aspect-ratio: 1/1) and (min-width: 700px) {
   html:has(.stg) {
-    font-size: 3.1vw;
+    /* kit hotfix 3b (from #329, walkthrough item 8): a portrait or square screen that is not tall (768 × 1024,
+       960 × 960) scales by its height too, or the keypad ran over the prompt and under the host (the portrait
+       kiosk, 1080 × 1920, is unchanged) */
+    font-size: min(3.1vw, 1.75vh);
   }
 }
 
@@ -2375,4 +2378,156 @@ html:has(.stg) {
 /* RB-67: `options.icons` off: an answer tile shows its name only */
 .stg[data-icons="off"] .sg-opt .sg-gl {
   display: none;
+}
+
+/* ───────── kit hotfix 3b: the first screens, fluid (ported from #329, walkthrough item 8) ─────────
+   The T.C. number, the appointments and the verification are a grid, not pinned boxes, so nothing lies over
+   anything at any window size. On a portrait or square screen they are one column: the host, her words (with
+   the number's dashes) and the keypad or the key each have a grid row of their own; she takes the room that
+   is left (never more than at rest) and shrinks, to nothing on a very short screen, rather than stand behind
+   the keys. On a landscape screen she stands where she always stood and her words, the tray and the way out
+   are one column beside her: the tray (and the lookup's answer in it) can no longer climb into her words.
+   Either way the page scrolls before anything overlaps or is cut off. */
+@media (max-aspect-ratio: 1/1) {
+  .stg[data-stage="pip"] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto auto;
+    justify-items: center;
+    row-gap: clamp(0.75rem, 2.2vh, 1.75rem);
+    padding: max(4.25rem, 6vh) clamp(1rem, 5vw, 3rem) clamp(1rem, 3vh, 2.5rem);
+    overflow-x: clip;
+    overflow-y: auto;
+  }
+  .stg[data-stage="pip"] > .sg-rest {
+    display: none;
+  }
+  .stg[data-stage="pip"] > .sg-viva {
+    grid-row: 1;
+    position: relative;
+    inset: auto;
+    width: auto;
+    height: 100%;
+    max-width: 100%;
+    max-height: 26rem;
+    aspect-ratio: 1;
+    align-self: end;
+    transition: none;
+  }
+  .stg[data-stage="pip"] > .sg-say {
+    grid-row: 2;
+    position: relative;
+    inset: auto;
+    width: min(100%, 32rem);
+  }
+  .stg[data-stage="pip"] > .sg-dock {
+    grid-row: 3;
+    position: relative;
+    inset: auto;
+    margin: 0;
+  }
+  .stg[data-stage="pip"] > .sg-alt {
+    grid-row: 4;
+    position: relative;
+    inset: auto;
+    margin: 0;
+  }
+  /* touch targets of 64 px at least, taller where the screen is */
+  .stg[data-stage="pip"] .sg-dock[data-d="keypad"] .sg-key {
+    min-height: clamp(64px, 7vh, 4.3rem);
+  }
+  .stg[data-stage="pip"] .sg-content {
+    margin-top: clamp(0.6rem, 1.6vh, 1.4rem);
+  }
+}
+@media (min-aspect-ratio: 1001/1000) {
+  .stg[data-stage="pip"] {
+    display: grid;
+    grid-template-columns: var(--sl) minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) auto auto;
+    row-gap: 1rem;
+    padding: var(--st) 1.25rem 1.1rem 0;
+    overflow-x: clip;
+    overflow-y: auto;
+  }
+  .stg[data-stage="pip"] > :is(.sg-say, .sg-dock, .sg-alt) {
+    grid-column: 2;
+    justify-self: start;
+    position: relative;
+    inset: auto;
+    margin: 0;
+    max-width: 100%;
+  }
+  .stg[data-stage="pip"] > .sg-say {
+    grid-row: 1;
+    width: min(var(--sw), 100%);
+  }
+  .stg[data-stage="pip"] > .sg-dock {
+    grid-row: 3;
+    /* the tray stands low, as before, until the words need the room */
+    align-self: end;
+    margin-bottom: calc(var(--db) - 1.1rem);
+  }
+  .stg[data-stage="pip"][data-alt] > .sg-dock {
+    margin-bottom: 0;
+  }
+  .stg[data-stage="pip"] > .sg-alt {
+    grid-row: 4;
+  }
+  .stg[data-stage="pip"] .sg-dock[data-d="keypad"] .sg-key {
+    min-height: max(64px, 3.9rem);
+  }
+}
+/* kit hotfix 3b: on the first screens she stands still (no clip: her idle loop nods), breathing a little */
+.stg[data-stage="pip"] .sg-viva > img {
+  transform-origin: 50% 100%;
+  animation: sg-breath 5.2s ease-in-out infinite;
+}
+@keyframes sg-breath {
+  50% {
+    transform: scale(1.006);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .stg[data-stage="pip"] .sg-viva > img {
+    animation: none;
+  }
+}
+/* kit hotfix 3b: the language choice on the T.C. screen never runs off a phone (four names did not fit 360 px) */
+.stg[data-stage="pip"] .pw-lang {
+  max-width: 100%;
+}
+@media (max-width: 459px) {
+  .stg[data-stage="pip"] .pw-lang {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    border-radius: 1.75rem;
+  }
+  .stg[data-stage="pip"] .pw-lang button {
+    min-width: 0;
+  }
+}
+
+/* ── The calm screen (owner decision 168): the line, a small reference code, one large "Başa dön" ── */
+.sg-halt {
+  max-inline-size: 28rem;
+}
+.sg-halt__body {
+  font-size: var(--t-m);
+  color: var(--ink);
+  margin-block-start: 0.6rem;
+}
+.sg-halt__code {
+  margin-block-start: 1.4rem;
+  font-size: 1rem;
+  letter-spacing: 0.04em;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+.sg-dock[data-d="halt"] {
+  --dw: 24rem;
+}
+.sg-dock[data-d="halt"] .sg-key {
+  min-block-size: 4.5rem;
+  font-size: 1.35rem;
 }

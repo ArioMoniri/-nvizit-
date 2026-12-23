@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AdminApiError, adminApi, lastActivityAt, onSignedOut, resetAdminApi, signInPath, type PrevisitDetail, type PrevisitIdentity, type PrevisitList, type SessionInfo, type SettingsDoc } from "@/lib/adminApi";
 import { clockSkewSeconds, detectAuthMode, resetAuthMode } from "@/onprem/authMode";
 import { errorText, I18nProvider, MESSAGES, translate, type MessageKey } from "@/onprem/i18n";
-import { pageAt, pagesFor } from "@/onprem/nav";
+import { PANEL_PAGES, pageAt, pagesFor } from "@/onprem/nav";
 import { ConsoleOrPanel, LoginOrSignIn } from "@/onprem/Panel";
 import { ClockSkewNote, PanelShell } from "@/onprem/session";
 import { PAGE_POLICY, pageSrcdoc, shortId, visitDate } from "@/onprem/recordsModel";
@@ -19,6 +19,7 @@ import { PodResearchScreen } from "@/screens/onprem/Research";
 import { TestPatientsScreen, validTc } from "@/screens/onprem/TestPatients";
 import { TracesScreen, turnsOf } from "@/screens/onprem/Traces";
 import { ReportsScreen } from "@/screens/onprem/Reports";
+import { KioskErrorsScreen } from "@/screens/onprem/KioskErrors";
 import { TelemetryScreen } from "@/screens/onprem/Telemetry";
 import { AccessLinksScreen, ConnectionsScreen, rowState } from "@/screens/onprem/Connections";
 import { PromptsScreen } from "@/screens/onprem/Prompts";
@@ -448,7 +449,7 @@ function renderShell(children = <p>ekran</p>, navigate = vi.fn(), now?: () => nu
 
 describe("PanelShell", () => {
   it("shows only the pages the roles cover", async () => {
-    const open = ["baglantilar", "adresler", "istemler", "hesabim"];
+    const open = ["baglantilar", "kiosk-hatalari", "adresler", "istemler", "hesabim"];
     expect(pagesFor(["platform_operator"]).map((p) => p.id)).toEqual(["ayarlar", "hesaplar", "kayitlar", "arastirma", "izler", "katilim", "bildirimler", "test-hastalari", "sorular", "soru-yonetimi", "icd", "formlar", ...open]);
     expect(pagesFor(["records_viewer"]).map((p) => p.id)).toEqual(["ayarlar", "kayitlar", "sorular", "soru-yonetimi", "icd", "formlar", ...open]);
     expect(pagesFor(["auditor"]).map((p) => p.id)).toEqual(["ayarlar", "hesaplar", "kayitlar", "sorular", "soru-yonetimi", "icd", "formlar", ...open]);
@@ -1153,6 +1154,61 @@ describe("ReportsScreen (RB-57)", () => {
   });
 });
 
+describe("KioskErrorsScreen (booth errors under their reference codes)", () => {
+  const ERR = { id: 7, reference: "B-7K3Q", at: "2026-12-23T07:15:00Z", kiosk: "addr:192.0.2.10", kiosk_label: "192.0.2.10", error_class: "rate_limited", endpoint: "/api/v1/booth/lookup", method: "POST", code: "lookup_rate_limited", status: 429, correlation_id: "req-42", source: "server" };
+  const NET = { ...ERR, id: 8, reference: "B-AB12", error_class: "network", endpoint: "/api/v1/booth/sessions", code: "network", status: 0, source: "booth", kiosk: "device:k2", kiosk_label: "Giriş kiosku 2" };
+  const LIST = {
+    items: [NET, ERR],
+    total: 2,
+    offset: 0,
+    limit: 50,
+    counts: { rate_limited: 1, lookup_failed: 0, start_failed: 0, network: 1, server: 0, client: 0 },
+    kiosks: [{ kiosk: "addr:192.0.2.10", kiosk_label: "192.0.2.10", count: 1 }, { kiosk: "device:k2", kiosk_label: "Giriş kiosku 2", count: 1 }],
+    rate_limits: [{ kiosk: "addr:192.0.2.10", kiosk_label: "192.0.2.10", hits: 3, last_at: "2026-12-23T07:15:00Z", wait_s: 41 }],
+  };
+  beforeEach(() => {
+    pathname = "/kiosk-hatalari/";
+  });
+
+  it("is in the menu beside Bağlantılar for every admin", () => {
+    expect(pageAt("/kiosk-hatalari/")?.id).toBe("kiosk-hatalari");
+    const ids = PANEL_PAGES.map((p) => p.id);
+    expect(ids.indexOf("kiosk-hatalari")).toBe(ids.indexOf("baglantilar") + 1);
+    for (const role of ["records_viewer", "auditor", "platform_operator"]) expect(pagesFor([role]).map((p) => p.id)).toContain("kiosk-hatalari");
+  });
+
+  it("searches by code, filters by class, kiosk and window, and the operator resets one kiosk's limit", async () => {
+    search = "q=b-7k3q&class=rate_limited&window=7d";
+    const calls = renderInShell(<KioskErrorsScreen />, {}, {
+      "GET /kiosk-errors?q=b-7k3q&class=rate_limited&window=7d": json(LIST),
+      "POST /kiosk-errors/reset-limit": json({ kiosk: "addr:192.0.2.10", cleared: 3, reset_by: "yonetici-a", reset_at: "2026-12-23T07:20:00Z" }),
+    });
+    const table = await screen.findByRole("table", { name: "Kiosk hataları" });
+    expect(within(table).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Kod", "Zaman", "Kiosk", "Tür", "Uç nokta", "İz kimliği"]);
+    expect(within(table).getByText("B-7K3Q")).toBeTruthy();
+    expect(within(table).getByText("Deneme sınırı")).toBeTruthy();
+    expect(within(table).getByText(/kiosk bildirdi/)).toBeTruthy();
+    expect((screen.getByLabelText("Kod ara") as HTMLInputElement).value).toBe("b-7k3q");
+    expect((screen.getByLabelText("Hata türü") as HTMLSelectElement).value).toBe("rate_limited");
+    expect((screen.getByLabelText("Zaman aralığı") as HTMLSelectElement).value).toBe("7d");
+    expect(within(screen.getByLabelText("Kiosk")).getByRole("option", { name: "Giriş kiosku 2 (1)" })).toBeTruthy();
+    expect(screen.getByText("Şu anda bekliyor (41 sn)")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Bu kiosk için sınırı sıfırla" }));
+    await screen.findByText(/Sınır sıfırlandı: yonetici-a/);
+    const reset = calls.find((c) => c.key === "POST /kiosk-errors/reset-limit")!;
+    expect(reset.body).toEqual({ kiosk: "addr:192.0.2.10" });
+    expect(reset.headers["X-CSRF"]).toBeTruthy();
+    expect(screen.getByText("Şu anda sorgu yapabilir")).toBeTruthy();
+  });
+
+  it("an admin without the operator role reads the list but is offered no reset", async () => {
+    renderInShell(<KioskErrorsScreen />, { roles: ["auditor"] }, { "GET /kiosk-errors": json(LIST) });
+    await screen.findByRole("table", { name: "Kiosk hataları" });
+    expect(screen.queryByRole("button", { name: "Bu kiosk için sınırı sıfırla" })).toBeNull();
+    expect(screen.getByText("Sıfırlamayı yalnızca platform operatörü yapabilir.")).toBeTruthy();
+  });
+});
+
 describe("TelemetryScreen (RB-65)", () => {
   const TID = "0193d2c4-7a10-4c3e-9b1a-5f2e8c4d6a0d";
   const hist = (n: number[]) => ["0-1", "1-2", "2-5", "5-10", "10-15", "15+"].map((bucket, i) => ({ bucket, n: n[i] ?? 0 }));
@@ -1611,7 +1667,50 @@ describe("connections (RB-38)", () => {
     expect(within(table).queryByRole("button")).toBeNull(); // read-only
   });
 
-  it("issue 15: shows each lane objective's burn over 1 h and 6 h, a burning one in red", async () => {
+  it("site review P0: the model down is one impact banner with the cause, the owner and a message for the team", async () => {
+    const write = vi.fn(async () => undefined);
+    vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText: write } });
+    const row = { last_success_at: null, last_error_at: null, last_error_code: null, p50_ms: null, p95_ms: null, calls_1h: 0, calls_24h: 0, error_rate_1h: null, error_rate_24h: null, recent: [] };
+    renderInShell(<ConnectionsScreen />, {}, {
+      "GET /eval-runs": json({ lanes: ["extraction"], runs: [] }),
+      "GET /telemetry/endpoints": json({
+        inference_reachable: true,
+        endpoints: [
+          { ...row, service: "inference", endpoint: "model", state: "down", down_since: "2026-12-22T23:56:00Z", down_for_s: 24840, down_code: "denied", calls_24h: 400 },
+          { ...row, service: "api", endpoint: "database", state: "up", calls_24h: 900 },
+        ],
+      }),
+    });
+    const banner = (await screen.findByRole("heading", { name: "Kiosk yedek soru sırasıyla çalışıyor" })).closest("section")!;
+    expect(banner.getAttribute("role")).toBe("status");
+    expect(banner.textContent).toContain("Kiosk yedek soru sırasıyla çalışıyor. Neden: hastanenin model sunucusu ~6 sa 54 dk yanıt vermiyor (sorumlu: hastane model ekibi). Bizim hizmetlerimiz çalışıyor.");
+    fireEvent.click(within(banner).getByRole("button", { name: "Ekip için mesajı kopyala" }));
+    await waitFor(() => expect(write).toHaveBeenCalledTimes(1));
+    expect((write.mock.calls[0] as unknown as [string])[0]).not.toMatch(/https?:|\d+\.\d+\.\d+\.\d+|anahtar/);
+  });
+
+  it("site review P0: \"Test et\" notes a health path that does not take the key", async () => {
+    const row = { last_success_at: null, last_error_at: null, last_error_code: null, p50_ms: null, p95_ms: null, calls_1h: 0, calls_24h: 0, error_rate_1h: null, error_rate_24h: null, recent: [], state: "unknown" };
+    renderInShell(<ConnectionsScreen />, {}, {
+      "GET /eval-runs": json({ lanes: ["extraction"], runs: [] }),
+      "GET /telemetry/endpoints": json({ inference_reachable: true, endpoints: [{ ...row, service: "api", endpoint: "appointments" }] }),
+      "POST /probe/appointments": json({ target: "appointments", ok: true, latency_ms: 70, code: null, checked_at: "2026-12-23T09:00:00Z", via: "lookup", health_status: 401 }),
+    });
+    const appt = within(await screen.findByRole("table", { name: "Uç noktalar" })).getByRole("row", { name: /Randevu hizmeti/ });
+    fireEvent.click(within(appt).getByRole("button", { name: "Test et: Randevu hizmeti" }));
+    expect((await within(appt).findByRole("status")).textContent).toMatch(/Çalışıyor · 70 ms Sağlık adresi anahtarı kabul etmedi \(401\); gerçek sorgular ayrıca izleniyor\./);
+    expect(appt.textContent).not.toMatch(/anahtar reddedildi/);
+  });
+
+  it("site review P0, on-prem: with both paid providers off the banner has no credits and no generate button", async () => {
+    renderInShell(<p>ekran</p>, {}, { "GET /catalogue/media/missing": json({ total: 4829, credits_per_line: 18.48, credits: 89240, lines: 4829, departments: [], cloud_generation: "off" }) });
+    const note = await screen.findByRole("note", { name: "Eksik ses ve videolar" });
+    expect(note.textContent).toBe("Eksik ses/video satırları kurum içi seslendirmeyle karşılanıyor; tam kit birleşik paketi getirir. Bulut üretimi bu kurulumda kapalıdır.");
+    expect(within(note).queryByRole("button")).toBeNull();
+    expect(within(note).queryByRole("link")).toBeNull();
+  });
+
+  it("issue 15, site review P0: each lane objective in plain words with the cause, too few calls against the minimum", async () => {
     const w = (window: string, calls: number, bad: number, burn: number | null, status: string) => ({ window, calls, bad, burn, page_at: window === "1h" ? 14.4 : 6, status });
     renderInShell(<ConnectionsScreen />, {}, {
       "GET /telemetry/endpoints": json({ inference_reachable: true, endpoints: [] }),
@@ -1628,9 +1727,10 @@ describe("connections (RB-38)", () => {
     });
     const table = await screen.findByRole("table", { name: "Hizmet hedefleri" });
     const stt = within(table).getByRole("row", { name: /Konuşmayı yazıya çevirme/ });
-    expect(stt.textContent).toMatch(/Bütçe hızla tükeniyor/);
-    expect(within(stt).getByRole("list").textContent).toMatch(/1h: 12\/12 · hız 50,0 \(sınır 14,4\)/);
-    expect(within(table).getByRole("row", { name: /800 ms/ }).textContent).toMatch(/Yeterli çağrı yok/);
+    expect(stt.textContent).toMatch(/Karşılanmıyor/);
+    expect(stt.textContent).toContain("Karşılanmıyor · STT: son 1 saatte isteklerin tamamı yanıtsız kaldı (hedef %98,0).");
+    expect(within(table).getByRole("row", { name: /800 ms/ }).textContent).toMatch(/Henüz ölçülemiyor · Soru sıralama hızı 2\/10 asgari/);
+    expect(table.textContent).not.toMatch(/hız 50|sınır 14|Yeterli çağrı yok/);
   });
 
   it("warns 21/7/1 days before an endpoint certificate expires and says when a pin keeps an expired one in use", async () => {

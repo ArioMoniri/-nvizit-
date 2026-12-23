@@ -94,14 +94,43 @@ textarea,
 .pw-top__right {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
   gap: var(--s-3);
+  min-width: 0;
+}
+/*
+ * Kit hotfix 3b (from #329, walkthrough item 8): the header never overflows (the consent's ran 118 px off a
+ * 360 px phone). It is a size container: on a narrow screen the side padding eases, the "Yazıyı büyüt" words
+ * leave the A+ key (they stay its accessible name) and, narrower still, the controls wrap under the mark
+ * instead of running off the screen.
+ */
+.pw-top {
+  flex-wrap: wrap;
+  container: pw-top / inline-size;
+  padding-inline: clamp(var(--s-3), 4vw, var(--s-6));
+}
+@container pw-top (max-width: 40rem) {
+  .pw-textsize__label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  .pw-textsize-pair > .pw-textsize {
+    min-inline-size: 56px;
+    justify-content: center;
+    padding-inline: var(--s-3);
+  }
 }
 .pw-main {
   flex: 1;
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: var(--s-4) var(--s-8) var(--s-10);
+  padding: var(--s-4) clamp(var(--s-4), 5vw, var(--s-8)) var(--s-10);
   outline: none;
 }
 .pw-screen {

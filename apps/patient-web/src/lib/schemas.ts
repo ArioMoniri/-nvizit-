@@ -809,6 +809,8 @@ export const ApiErrorBody = z.object({
     /** `value_out_of_range` (owner report 2026-12): the item's own bounds, as strings. */
     min: z.union([z.string(), z.number()]).optional(),
     max: z.union([z.string(), z.number()]).optional(),
+    /** The admin panel's reference code of a booth error ("Kiosk hataları"). */
+    reference: z.string().optional(),
   }),
 });
 

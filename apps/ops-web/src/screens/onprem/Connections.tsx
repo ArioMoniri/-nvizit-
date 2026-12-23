@@ -17,7 +17,8 @@ import { fmtDateTime, fmtNumber } from "@onvizit/ui/format";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { adminRequest, isAdminApiError, type SettingValue } from "@/lib/adminApi";
 import { describeDetail, detectedSettings, type ProbeDetail } from "@/onprem/probeDetail";
-import { UPGRADE_TR, type MissingVideos, type Quote } from "@/lib/catalogue";
+import { CLOUD_OFF_TR, UPGRADE_TR, type MissingVideos, type Quote } from "@/lib/catalogue";
+import { impacts, oursWork, sloLine, teamMessage, type EndpointRow as ModelRow, type Impact } from "@/screens/onprem/connectionsModel";
 import { QuoteDialog } from "@/screens/QuoteDialog";
 import { SETTINGS_WRITERS } from "@/onprem/nav";
 import { useAdminSession } from "@/onprem/session";
@@ -143,7 +144,7 @@ export function SecretsCard({ canWrite }: { canWrite: boolean }) {
 
 // --- probes ------------------------------------------------------------------------------------------------
 
-type ProbeResult = { target: string; ok: boolean; latency_ms: number | null; code: string | null; checked_at: string; detail?: ProbeDetail };
+type ProbeResult = { target: string; ok: boolean; latency_ms: number | null; code: string | null; checked_at: string; detail?: ProbeDetail; via?: string; health_status?: number };
 
 export const ENDPOINT_TR: Record<string, string> = {
   appointments: "Randevu hizmeti",
@@ -227,6 +228,9 @@ function RowProbe({ target }: { target: string }) {
       {result && typeof result !== "string" ? (
         <span role="status">
           <StatusBadge status={result.ok ? "ok" : "alarm"} label={probeLine(result)} size="sm" />
+          {result.health_status === 401 || result.health_status === 403 ? (
+            <span className="onp-hint"> Sağlık adresi anahtarı kabul etmedi ({result.health_status}); gerçek sorgular ayrıca izleniyor.</span>
+          ) : null}
         </span>
       ) : null}
     </div>
@@ -387,6 +391,50 @@ const pct = (v: number | null) => (v === null ? "—" : `%${fmtNumber(v * 100, {
 const ms = (v: number | null) => (v === null ? "—" : `${fmtNumber(v)} ms`);
 const when = (v: string | null) => (v ? fmtDateTime(v) : "—");
 
+/** Site review P0: while a core endpoint has failed for more than five minutes, its patient impact in the
+ *  kiosk's terms, the cause with the outage start and the owner ("Kiosk yedek soru sırasıyla çalışıyor.
+ *  Neden: hastanenin model sunucusu ~{süre} yanıt vermiyor (sorumlu: hastane model ekibi). Bizim
+ *  hizmetlerimiz çalışıyor."), and a message for that team with no host, address or key. */
+export function ImpactBanner({ rows }: { rows: ModelRow[] }) {
+  const [copied, setCopied] = useState<string | null>(null);
+  const list: Impact[] = impacts(rows);
+  if (!list.length) return null;
+  const first = list[0]!;
+  const ok = oursWork(rows);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(teamMessage(first, ok));
+      setCopied("Mesaj kopyalandı.");
+    } catch {
+      setCopied("Kopyalanamadı; metni elle seçin.");
+    }
+  };
+  return (
+    <section className="onp-alert onp-impact" role="status" aria-labelledby="etki-h">
+      <h2 className="onp-group__title" id="etki-h">
+        {first.headline}
+      </h2>
+      <p>
+        {first.headline}. {first.cause} (sorumlu: {first.owner.toLocaleLowerCase("tr")}).{ok ? " Bizim hizmetlerimiz çalışıyor." : ""}
+      </p>
+      <p>
+        {first.since} {first.noticed}
+      </p>
+      {list.slice(1).map((i) => (
+        <p key={i.row.endpoint}>
+          Ayrıca: {i.headline}. {i.cause}.
+        </p>
+      ))}
+      <div className="ops-actions">
+        <Button variant="secondary" onClick={() => void copy()}>
+          Ekip için mesajı kopyala
+        </Button>
+        {copied ? <span role="status">{copied}</span> : null}
+      </div>
+    </section>
+  );
+}
+
 export function ConnectionsScreen() {
   // Read on demand, never polled: a poll would keep an unattended session alive.
   const [load, reload] = useAdmin<Telemetry>("/telemetry/endpoints");
@@ -399,6 +447,7 @@ export function ConnectionsScreen() {
         <p className="ops-lead">Her dış uç noktanın durumu, son başarılı çağrısı, son hata kodu, gecikmesi ve hata oranı. İçerik ve hasta bilgisi tutulmaz; sayılar hizmet yeniden başlayınca sıfırlanır.</p>
         {load.status === "loading" ? <Skeleton variant="card" label="Bağlantılar yükleniyor" /> : null}
         {load.status === "error" ? <InlineError reason={load.text} onRetry={reload} /> : null}
+        {load.status === "ready" ? <ImpactBanner rows={load.data.endpoints as unknown as ModelRow[]} /> : null}
         {load.status === "ready" ? (
           <Card as="section" className="ops-card glass-thick" aria-labelledby="baglantilar-h">
             <div className="ops-actions">
@@ -481,7 +530,7 @@ export function ConnectionsScreen() {
           </Card>
         ) : null}
         <CertificatesCard />
-        <SloCard />
+        <SloCard modelDown={load.status === "ready" && load.data.endpoints.some((e) => e.endpoint === "model" && e.state === "down")} />
         <ModelEvalCard />
       </div>
     </>
@@ -583,11 +632,11 @@ const SLO_TR: Record<string, string> = {
   "model-availability": "Model görevleri",
   "stt-availability": "Konuşmayı yazıya çevirme (STT)",
 };
-const SLO_STATE: Record<Slo["status"], [Status, string]> = { pass: ["ok", "Hedefte"], fail: ["alarm", "Bütçe hızla tükeniyor"], no_data: ["neutral", "Yeterli çağrı yok"] };
-const burnText = (w: SloWindow) => `${w.window}: ${fmtNumber(w.bad)}/${fmtNumber(w.calls)} · hız ${w.burn === null ? "—" : fmtNumber(w.burn, { digits: 1 })} (sınır ${fmtNumber(w.page_at, { digits: 1 })})`;
+const SLO_STATE: Record<Slo["status"], [Status, string]> = { pass: ["ok", "Karşılanıyor"], fail: ["alarm", "Karşılanmıyor"], no_data: ["neutral", "Henüz ölçülemiyor"] };
 
-/** Read-only: error and latency budget burn of the model and speech lanes over 1 h and 6 h, from MEDLOG. */
-export function SloCard() {
+/** Read-only: the lanes' objectives over 1 h and 6 h, from MEDLOG and the question picks, in plain words
+ *  with the cause (site review P0), and the count against the minimum while there are too few calls. */
+export function SloCard({ modelDown = false }: { modelDown?: boolean }) {
   const [load, reload] = useAdmin<SloDoc>("/telemetry/slo");
   return (
     <Card as="section" className="ops-card glass-thick" aria-labelledby="slo-h">
@@ -599,7 +648,7 @@ export function SloCard() {
           Yenile
         </Button>
       </div>
-      <p className="ops-lead">Model ve konuşma görevlerinin hata ve gecikme bütçesinin son 1 ve 6 saatteki tükenme hızı (kayıt defterinden; yeniden başlatmada sıfırlanmaz). Sınırı aşan hedef kırmızı görünür. Sunucuda `onvizitctl slo` aynı raporu verir.</p>
+      <p className="ops-lead">Soru sıralama, model ve konuşma görevlerinin son 1 ve 6 saatteki hedefleri (kayıt defterinden; yeniden başlatmada sıfırlanmaz). Soru sıralama oturum sayar: yalnızca yedek sırayla sorulan oturum hedefi karşılamaz. Sunucuda `onvizitctl slo` aynı raporu verir.</p>
       {load.status === "loading" ? <Skeleton variant="card" label="Hizmet hedefleri yükleniyor" /> : null}
       {load.status === "error" ? <InlineError reason={load.text} onRetry={reload} /> : null}
       {load.status === "ready" ? (
@@ -611,7 +660,7 @@ export function SloCard() {
                 <th scope="col">Hedef</th>
                 <th scope="col">Durum</th>
                 <th scope="col">Hedef oranı</th>
-                <th scope="col">Kötü / çağrı · tükenme hızı</th>
+                <th scope="col">Ne anlama geliyor</th>
               </tr>
             </thead>
             <tbody>
@@ -624,13 +673,7 @@ export function SloCard() {
                       <StatusBadge status={status} label={label} size="sm" />
                     </td>
                     <td>%{fmtNumber(s.objective, { digits: 1 })}</td>
-                    <td>
-                      <ul className="onp-calls" aria-label={`${SLO_TR[s.name] ?? s.name}: pencereler`}>
-                        {s.windows.map((w) => (
-                          <li key={w.window}>{burnText(w)}</li>
-                        ))}
-                      </ul>
-                    </td>
+                    <td>{sloLine(s, load.data.min_calls, modelDown)}</td>
                   </tr>
                 );
               })}
@@ -808,6 +851,14 @@ export function MediaBanner() {
   }, []);
   const lines = missing ? (missing.lines ?? missing.total) : 0;
   if (!missing || lines === 0) return null;
+  if (missing.cloud_generation === "off") {
+    // Site review P0: both paid providers are off here; no credits, no generate button (the api refuses).
+    return (
+      <div className="onp-notice" role="note" aria-label="Eksik ses ve videolar">
+        <p>{CLOUD_OFF_TR}</p>
+      </div>
+    );
+  }
   const upgrade = (
     <>
       <Button variant="secondary" onClick={() => void askUpgrade()}>

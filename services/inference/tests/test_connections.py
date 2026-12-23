@@ -5,7 +5,7 @@ prompt versions replace the shipped files."""
 from __future__ import annotations
 
 import httpx
-from onvizit_inference import prompts
+from onvizit_inference import connections, prompts
 from onvizit_inference.connections import PromptSync
 from onvizit_inference.provider_keys import SecretSource
 
@@ -81,8 +81,8 @@ def test_probe_and_telemetry_routes(make_client, router):
     assert (hf["ok"], hf["code"]) == (False, "not_configured")
     assert client.post("/internal/endpoint-probe/nothing", headers=AUTH).status_code == 404
     rows = {r["endpoint"]: r for r in client.get("/internal/telemetry", headers=AUTH).json()["endpoints"]}
-    assert rows["tts"]["state"] == "down" and rows["tts"]["recent"][0]["status"] == "401"
-    assert rows["tts"]["recent"][0]["route"] == "POST /tts"
+    # The "Test et" probe is an active check: its refused call is kept out of the traffic statistics.
+    assert rows["tts"]["state"] == "unknown" and rows["tts"]["calls_24h"] == 0 and rows["tts"]["recent"] == []
     assert rows["higgsfield"]["state"] == "unknown"
 
 
@@ -184,7 +184,7 @@ def test_speech_shapes_from_the_panel_reach_every_adapter(make_client):
         assert url == "http://10.0.0.9:9100/synthesize" and secondary.audio_path == "result.wav"
 
 
-def test_the_speech_probes_answer_with_what_they_found(make_client, router):
+async def test_the_speech_probes_answer_with_what_they_found(make_client, router):
     stt_url, second = "http://127.0.0.1:8793/transcribe", "http://127.0.0.1:8794/synthesize"
     router.post(stt_url).mock(return_value=httpx.Response(200, json={"segments": [{"text": ""}]}))
     router.post(second).mock(
@@ -199,6 +199,12 @@ def test_the_speech_probes_answer_with_what_they_found(make_client, router):
     assert stt["detail"]["request"]["wire"] == "multipart" and stt["detail"]["configured"] is True
     tts2 = client.post("/internal/endpoint-probe/tts_secondary", headers=AUTH).json()
     assert (tts2["ok"], tts2["code"]) == (False, "not_audio")
+    rows = {r["endpoint"]: r for r in client.get("/internal/telemetry", headers=AUTH).json()["endpoints"]}
+    # The route's probes are untracked: none of them counts as traffic.
+    assert (rows["stt"]["calls_1h"], rows["tts_secondary"]["calls_1h"], rows["tts"]["calls_1h"]) == (0, 0, 0)
+    svc = client.app.state.services
+    await connections.probe("stt", svc)  # the same requests, outside an active check
+    await connections.probe("tts_secondary", svc)
     rows = {r["endpoint"]: r for r in client.get("/internal/telemetry", headers=AUTH).json()["endpoints"]}
     # All three share one loopback host; each call is still recorded under its own endpoint.
     assert (rows["stt"]["calls_1h"], rows["tts_secondary"]["calls_1h"], rows["tts"]["calls_1h"]) == (1, 1, 0)

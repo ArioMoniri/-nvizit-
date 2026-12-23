@@ -360,6 +360,11 @@ export const ar: Dict = {
       pending: "يجب أن يراجع أحد الوالدين أولًا.",
     },
   },
+  /** DRAFT, held for the owner (decision 168 signed the Turkish only; formal plural): never shown; signed lines stand in (stage/halt.ts). */
+  boothErrors: {
+    halt: { title: "لا يمكننا المتابعة الآن.", body: "يُرجى مراجعة أحد الموظفين.", home: "العودة إلى البداية", code: (k: string) => `الرمز: ${k}` },
+    completed: "اكتملت مقابلتكم المسبقة لهذا الموعد.",
+  },
   milestone: {
     questions: { title: "اكتملت الأسئلة", body: "لننظر الآن إلى ملخصك معًا." },
     approved: { title: "تمت الموافقة على ملخصك", body: "الخطوة الأخيرة: القراءة والتوقيع." },
@@ -510,7 +515,7 @@ export const ar: Dict = {
     confirmed: "شكرًا لك. الآن ضع علامة في المربعات ثم وقّع.",
     fixTitle: "لنصحّحها معًا",
     fixBody: "لقد وافقت على ملخصك، لذلك لا يمكن تغييره من هنا.",
-    /** Draft (unsigned; not shown until ReadbackScreen.FIX_DOCTOR_SIGNED): AI translation of the Turkish line signed in owner decision 162 (formal plural), to be reviewed by a native speaker. */
+    /** Signed (owner decision 165, 2026-12-23; shown while ReadbackScreen.FIX_DOCTOR_SIGNED): AI translation of the Turkish line of owner decision 162, to be reviewed by a native speaker (formal plural), to be reviewed by a native speaker. */
     fixDoctor: "إذا كان في ملخصكم شيء تودّون تصحيحه، فيمكنكم إخبار طبيبكم به أثناء الفحص.",
     fixBack: "لا داعي، المعلومات صحيحة",
     signHint: "وقّع باسمك داخل المربع.",

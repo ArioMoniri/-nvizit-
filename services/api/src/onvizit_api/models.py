@@ -471,6 +471,28 @@ class PrevisitRevision(Base):
     completion: Mapped[str | None] = mapped_column(Text)
 
 
+class PurgedEvent(Base):
+    """The hash skeleton of an event a test-data purge deleted (migration 0035): what a checkpoint digest
+    over the events still needs. No payload."""
+
+    __tablename__ = "purged_event"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=False)
+    session_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    seq: Mapped[int] = mapped_column(Integer, nullable=False)
+    hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class PurgedRevision(Base):
+    """The digest skeleton of a pre-visit revision a test-data purge deleted (migration 0035)."""
+
+    __tablename__ = "purged_revision"
+    previsit_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    revision: Mapped[int] = mapped_column(Integer, primary_key=True)
+    content_sha256: Mapped[str] = mapped_column(CHAR(64), nullable=False)
+    written_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
 class LookupTicket(Base):
     """One appointment lookup result, short-lived (section 3.3). ``onvizit_sweep_lookup_tickets()`` removes
     the expired ones."""
@@ -1041,3 +1063,24 @@ class ResearchWordTiming(Base):
     words: Mapped[list[dict[str, int]]] = mapped_column(
         JSONB, nullable=False, server_default=text("'[]'::jsonb")
     )
+
+
+class KioskError(Base):
+    """An error a booth met (migration 0034): the reference code, the kiosk, the time, the class, the
+    endpoint template and the correlation id. No T.C. number, no answer, no patient text."""
+
+    __tablename__ = "kiosk_error"
+    __table_args__ = (UniqueConstraint("kiosk", "day", "reference", name="kiosk_error_reference_per_day"),)
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    reference: Mapped[str] = mapped_column(String(8), nullable=False)
+    day: Mapped[date] = mapped_column(Date, nullable=False)
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    kiosk: Mapped[str] = mapped_column(String(128), nullable=False)
+    kiosk_label: Mapped[str] = mapped_column(String(64), nullable=False)
+    error_class: Mapped[str] = mapped_column(String(16), nullable=False)
+    endpoint: Mapped[str] = mapped_column(String(160), nullable=False)
+    method: Mapped[str] = mapped_column(String(8), nullable=False)
+    code: Mapped[str] = mapped_column(String(64), nullable=False)
+    status: Mapped[int] = mapped_column(Integer, nullable=False)
+    correlation_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    source: Mapped[str] = mapped_column(String(8), nullable=False)
