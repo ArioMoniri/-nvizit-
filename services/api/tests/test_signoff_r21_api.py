@@ -188,7 +188,12 @@ async def _colic(client, staff_headers, story: str) -> dict[str, Any]:
         if state["screen"] not in ("question", "red_core"):
             break
         q = state["question"]
-        state = await answer(client, sid, q["item_id"], values.get(q["item_id"], safe_value(q)), f"n3-{n}")
+        # Pack revision 33 (owner decision 160, on-site round 4): `r_uro_fever_colic` and
+        # `r_colic_single_kidney` read the pain sites, so the told site is checked at once (P10) instead of at
+        # the end check; the patient confirms the site they told (a safe first option would deny it).
+        told = {f["item_id"]: f["value"] for f in state.get("pending_confirmations") or []}
+        value = values.get(q["item_id"], told.get("pain_sites") if q["item_id"] == "pain_sites" else None)
+        state = await answer(client, sid, q["item_id"], safe_value(q) if value is None else value, f"n3-{n}")
     if state["screen"] == "confirm":
         decisions = [{"fact_id": f["fact_id"], "decision": "confirm"} for f in state["pending_confirmations"]]
         r = await client.post(f"/api/v1/sessions/{sid}/confirmations", json={"decisions": decisions})
