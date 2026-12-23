@@ -1741,6 +1741,17 @@
     },
     {
       "applied_by": "booth",
+      "bounds": "5–120 seconds; a spoken answer ends after this long whatever is heard (the open story four times)",
+      "default": 20,
+      "editable": true,
+      "key": "voice.answer_max_s",
+      "last_probe": null,
+      "page": "Settings › Voice",
+      "takes_effect": "live",
+      "type": "integer"
+    },
+    {
+      "applied_by": "booth",
       "bounds": "500–5000 ms",
       "default": 1500,
       "editable": true,
@@ -2647,6 +2658,11 @@
       "pattern": "^[^{}<>\\r\\n]*$",
       "type": "string"
     },
+    "voice.answer_max_s": {
+      "maximum": 120,
+      "minimum": 5,
+      "type": "integer"
+    },
     "voice.barge_in": {
       "type": "boolean"
     },
@@ -2861,6 +2877,7 @@
     "tts.wire": "contract",
     "ui.mode": "stage",
     "vela.name": "Vela",
+    "voice.answer_max_s": 20,
     "voice.barge_in": true,
     "voice.confirm_heard": true,
     "voice.heard_pick_ms": 1500,

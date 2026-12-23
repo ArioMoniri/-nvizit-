@@ -363,11 +363,13 @@ export default function StageScreen({
   }, [stt.text, micLive, settings]);
   const story = chat.ask?.kind === "narrative";
   const hearing = turn.heard !== "";
+  // `voice.answer_max_s`: the safety net's length cap (stage/turn.ts), so no sound holds an answer open.
+  const answerMaxMs = presentation.voice.answer_max_s * 1000;
   useEffect(() => {
     if (!hearing) return;
-    const id = window.setInterval(() => send({ type: "tick", at: performance.now(), story }), 200);
+    const id = window.setInterval(() => send({ type: "tick", at: performance.now(), story, maxMs: answerMaxMs }), 200);
     return () => window.clearInterval(id);
-  }, [hearing, story]);
+  }, [hearing, story, answerMaxMs]);
   // The first time the patient speaks, the session is a voice session (as in the chat view).
   const { onRecording } = convo;
   const spoke = turn.voiced || hearing;
