@@ -644,3 +644,28 @@ def test_a_stopped_previsit_carries_its_completion_and_the_card_a_small_mark() -
         assert [p.code for p in previsit.problems(bad, out.map) if p.code == "bad_completion"] == [
             "bad_completion"
         ], broken
+
+
+def test_a_visit_without_the_model_is_marked_and_its_card_line_waits_for_sign_off(monkeypatch) -> None:
+    """Site N7: ``_onvizit.degraded.model`` in the JSON; the doctor's line on the card only once signed."""
+    out = run()
+    content = previsit.content(
+        out.build,
+        pack=out.pack,
+        language="tr",
+        written_at=WRITTEN,
+        red=out.red,
+        rows=out.sheets.rows,
+        degraded={"model": True},
+        narrative_verbatim=["başım ağrıyor"],
+    )
+    assert content["_onvizit"]["degraded"] == {"model": True}
+    assert content["_onvizit"]["narrative_verbatim"] == ["başım ağrıyor"]
+    assert codes(content, pack=out.pack, red_column=False) == set()  # the contract's checks, schema included
+    assert 'data-degraded="model"' not in previsit_html.render(content, out.map, content_sha256=SHA)
+    monkeypatch.setattr(previsit_html, "DEGRADED_MODEL_NOTICE_SIGNED", True)
+    page = previsit_html.render(content, out.map, content_sha256=SHA)
+    assert previsit_html.DEGRADED_MODEL_NOTICE in page
+    assert page.index('data-degraded="model"') < page.index('data-block="reason"')
+    assert "degraded" not in out.content["_onvizit"]
+    assert 'data-degraded="model"' not in previsit_html.render(out.content, out.map, content_sha256=SHA)

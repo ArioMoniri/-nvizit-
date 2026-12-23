@@ -18,7 +18,9 @@ scrolling, and it shows, in this order:
 5. a one-line footer with the time it was written.
 
 A pre-visit stopped before its end (``_onvizit.completion``, RB-63) carries a small "Tamamlanmadı" mark
-under the reason (``data-completion="incomplete"``); where it stopped stays in the JSON.
+under the reason (``data-completion="incomplete"``); where it stopped stays in the JSON. A visit that ran
+without the model (``_onvizit.degraded.model``, site N7) gets a line above the reason once its wording is
+signed (``data-degraded="model"``); the reason is then the patient's own words.
 
 A long list shows its first entries and "+N daha". The red-flag answers (the red alert names them), the
 medicines and the other important items stay in ``content_json``, as does everything else (the form's
@@ -323,6 +325,22 @@ def _completion(extras: Mapping[str, Any]) -> str:
     return f'<p class="inc" data-completion="incomplete">{INCOMPLETE}</p>'
 
 
+#: Site N7: the doctor's line for a visit that ran without the model (new wording, drafted in the site N7
+#: list for the owner's sign-off). Shown only once it is signed; the row says so either way
+#: (``_onvizit.degraded.model``).
+DEGRADED_MODEL_NOTICE = (
+    "Bu görüşme model olmadan tamamlandı: şikâyet özeti yok, hastanın kendi sözleri aşağıda."
+)
+DEGRADED_MODEL_NOTICE_SIGNED = False
+
+
+def _degraded(extras: Mapping[str, Any]) -> str:
+    found = extras.get("degraded")
+    if not (DEGRADED_MODEL_NOTICE_SIGNED and isinstance(found, Mapping) and found.get("model") is True):
+        return ""
+    return f'<p class="inc" data-degraded="model">{DEGRADED_MODEL_NOTICE}</p>'
+
+
 def _when(written_at: Any) -> str:
     """The time the row was written, as the doctor reads it: Türkiye time (UTC+3, no daylight saving).
     The exact timestamp stays in ``_onvizit.written_at``."""
@@ -361,7 +379,7 @@ def render(content: Mapping[str, Any], field_map: FieldMap, *, content_sha256: s
         f'<meta name="{META_CONTENT}" content="{_e(content_sha256)}">'
         f'<meta name="{META_MAP}" content="{_e(field_map.version)}">'
         f"<title>Ön vizit özeti</title><style>{_CSS}</style></head><body>"
-        f"{_reason(content, field_map, extras)}{_completion(extras)}{_red(extras)}"
+        f"{_degraded(extras)}{_reason(content, field_map, extras)}{_completion(extras)}{_red(extras)}"
         f"<main>{_patient_questions(extras)}{_important(extras)}</main>"
         f"{_footer(extras)}</body></html>\n"
     )

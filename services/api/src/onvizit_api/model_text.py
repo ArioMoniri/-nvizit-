@@ -47,6 +47,8 @@ KINDS = ("note", "story")
 log = logging.getLogger("onvizit.api.model_text")
 MODES = frozenset({"model", "mixed", "template"})
 COMPLAINT_ID = "chief_complaint"
+#: Site N7: set on the template texts written because a model lane did not answer.
+MODEL_UNAVAILABLE = "model_unavailable"
 MAX_COMPLAINT = 200
 VAULT_KIND = "model_text"
 
@@ -321,6 +323,10 @@ async def note_and_story(
         # One text did not arrive or does not hold, or the two disagree on what was confirmed:
         # both are the signed templates.
         texts = {kind: local_template(kind, sheets[kind], identifiers, degraded=True) for kind in KINDS}
+        if any(not r.ok and r.outcome != "no_consent" for r in results):
+            # Site N7: a lane did not answer (the model service down, a deadline, an open breaker): the
+            # visit ran without the model, and its row says so (``_onvizit.degraded.model``).
+            texts = {kind: {**text, MODEL_UNAVAILABLE: True} for kind, text in texts.items()}
     marked = child_reported_note(sheets["note"])
     if marked is not None:
         # RB-47: stored with the note, whoever worded it (the model or the signed templates).

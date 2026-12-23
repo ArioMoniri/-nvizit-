@@ -81,6 +81,7 @@ from onvizit_api.metrics import (
 from onvizit_api.model_text import (
     KINDS,
     MAX_COMPLAINT,
+    MODEL_UNAVAILABLE,
     VaultTextStore,
     for_record,
     local_template,
@@ -532,6 +533,14 @@ class PrevisitFlow:
             return False  # the same write again (a retry, a reload): nothing to do
         mark = bool(stopped) and bool(m.settings.get(SAVE_INCOMPLETE))
         start = loaded.events[0].payload
+        # Site N7: the visit ran without the model (its note and story lanes did not answer): the row says
+        # so and keeps the patient's own words whole (the complaint field holds them cut to its length).
+        without_model = stop is None and m.ai_allowed and bool(m.texts["note"].get(MODEL_UNAVAILABLE))
+        verbatim = (
+            [t for t in (await svc.narrative_text(db, loaded)).split("\n") if t.strip()]
+            if without_model
+            else []
+        )
         written_at = utcnow()
         build = dict(
             pack=m.pack,
@@ -552,6 +561,8 @@ class PrevisitFlow:
             identifiers=m.identifiers,
             selectors=m.selectors,
             completion={"status": "incomplete", **stopped} if mark and stopped else None,
+            degraded={"model": True} if without_model else None,
+            narrative_verbatim=verbatim,
         )
         texts = m.texts
         try:

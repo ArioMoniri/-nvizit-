@@ -93,6 +93,8 @@ def build(
     identifiers: Sequence[str] = (),
     selectors: Mapping[str, Any] | None = None,
     completion: Mapping[str, Any] | None = None,
+    degraded: Mapping[str, Any] | None = None,
+    narrative_verbatim: Sequence[str] = (),
 ) -> Output:
     """The row's content, page and patient story for one finished interview.
 
@@ -152,6 +154,8 @@ def build(
         selectors=selectors,
         diagnosis=field_map.diagnosis,
         completion=completion,
+        degraded=degraded,
+        narrative_verbatim=[scrub_for_record(t, identifiers) for t in narrative_verbatim],
     )
     problems = previsit.problems(content, field_map, visit_date=visit_date, pack=pack)
     if problems:
