@@ -479,6 +479,95 @@ cases:
 - {cue: suyu geldi, ascii: "esim hamile, suyu geldi", dialect: "esim hamile, suyu geldi bi anda", alerted: [preg_fluid_leak]}
 - {cue: suyu geliyo, ascii: "gelinim hamile, suyu geliyor", dialect: "gelinim hamile, suyu geliyo", alerted: [preg_fluid_leak]}
 - {cue: sulari geldi, ascii: "kizim hamile, sulari geldi", dialect: "kizim hamile, sulari geldi bi anda", alerted: [preg_fluid_leak]}
+# Pack revision 33 (decision 160): the told-flag cues of the red-flag audit's must-add items and round 4.
+- {cue: hizla yayil, ascii: "kizariklik hizla yayiliyor bacagimda", dialect: "bacagimdaki kizariklik hizla yayiliyo", alerted: [skin_spreading_painful]}
+- {cue: kizariklik yayiliyor, ascii: "bacagimdaki kizariklik yayiliyor ve cok agriyor", dialect: "kolumdaki kizariklik yayiliyor bi de agriyo", alerted: [skin_spreading_painful]}
+- {cue: morariyor, ascii: "yaranin etrafi morariyor", dialect: "yaranin etrafi morariyo gibi", alerted: [skin_spreading_painful]}
+- {cue: karariyor, ascii: "bacagimdaki deri karariyor", dialect: "bacagimdaki deri karariyo sanki", alerted: [skin_spreading_painful]}
+- {cue: dayanilmaz agri kizar, ascii: "dayanilmaz agri kizariklikla birlikte bacagimda", dialect: "dayanilmaz agri kizarikla beraber geldi bacagima", alerted: [skin_spreading_painful]}
+- {cue: sekerim dustu, ascii: "sekerim dustu sabahtan beri", dialect: "sekerim dustu galiba bi", alerted: [hypo_now]}
+- {cue: sekerim dusuk, ascii: "sekerim dusuk olcuyorum", dialect: "sekerim dusuk cikiyo", alerted: [hypo_now]}
+- {cue: hipo oldum, ascii: "bu sabah hipo oldum", dialect: "sabah hipo oldum bi", alerted: [hypo_now]}
+- {cue: titriyorum terliyorum, ascii: "su an titriyorum terliyorum", dialect: "titriyorum terliyorum bi de", alerted: [hypo_now]}
+- {cue: fitigim girmiyor, ascii: "fitigim girmiyor artik", dialect: "fitigim girmiyo bi turlu", alerted: [hernia_incarcerated]}
+- {cue: fitigim sertles, ascii: "fitigim sertlesti ve agriyor", dialect: "fitigim sertlesti agriyo", alerted: [hernia_incarcerated]}
+- {cue: fitigim morar, ascii: "fitigim morardi", dialect: "fitigim morariyo gibi", alerted: [hernia_incarcerated]}
+- {cue: fitik cok agri, ascii: "fitik cok agriyor sabahtan beri", dialect: "fitik cok agriyo sabahtan beri", alerted: [hernia_incarcerated]}
+- {cue: aniden nefes, ascii: "aniden nefes darligi basladi", dialect: "aniden nefes darligi basladi bi", alerted: [sudden_breathless_onset]}
+- {cue: birden nefesim, ascii: "birden nefesim daraldi", dialect: "birden nefesim daraliyo", alerted: [sudden_breathless_onset]}
+- {cue: bir anda nefes, ascii: "bir anda nefes alamadim", dialect: "bir anda nefes alamiyom", alerted: [sudden_breathless_onset]}
+- {cue: nefesim birden kesildi, ascii: "nefesim birden kesildi oturuyordum", dialect: "otururken nefesim birden kesildi bi", alerted: [sudden_breathless_onset]}
+- {cue: perde gibi, ascii: "gozumun onunde perde gibi bir sey var", dialect: "gozumun onunde perde gibi bi sey var", alerted: [retinal_detachment_signs]}
+- {cue: golge in, ascii: "gozumun ustune golge indi", dialect: "gozume golge iniyo gibi", alerted: [retinal_detachment_signs]}
+- {cue: golge var, ascii: "gozumde golge var bir kenarda", dialect: "gozumde golge var bi kenarda", alerted: [retinal_detachment_signs]}
+- {cue: isik cak, ascii: "gozumde isik cakiyor surekli", dialect: "gozumde isik cakiyo surekli", alerted: [retinal_detachment_signs]}
+- {cue: simsek cak, ascii: "gozumde simsek cakiyor gibi", dialect: "gozumde simsek cakiyo gibi", alerted: [retinal_detachment_signs]}
+- {cue: ucusan cisim, ascii: "birden ucusan cisimler gormeye basladim", dialect: "birden ucusan cisimler goruyom", alerted: [retinal_detachment_signs]}
+- {cue: ucusan nokta, ascii: "gozumde ucusan noktalar cogaldi", dialect: "gozumde ucusan noktalar cogaliyo bi", alerted: [retinal_detachment_signs]}
+- {cue: sinek ucus, ascii: "gozumun onunde sinek ucusuyor gibi", dialect: "gozumun onunde sinek ucusuyo sanki", alerted: [retinal_detachment_signs]}
+- {cue: gozume batti, ascii: "gozume batti bir sey", dialect: "gozume batti bi sey", alerted: [penetrating_eye_injury]}
+- {cue: gozume capak, ascii: "gozume capak kacti", dialect: "gozume capak kacti bi", alerted: [penetrating_eye_injury]}
+- {cue: gozume metal, ascii: "gozume metal parcasi kacti", dialect: "gozume metal parcasi kacti galiba", alerted: [penetrating_eye_injury]}
+- {cue: taslama, ascii: "taslama yaparken gozume bir sey kacti", dialect: "taslama yaparken gozume bi sey kacti", alerted: [penetrating_eye_injury]}
+- {cue: gozume cubuk, ascii: "gozume cubuk girdi", dialect: "gozume cubuk girdi bi", alerted: [penetrating_eye_injury]}
+- {cue: orak hucre kriz, ascii: "orak hucre krizi geciriyorum", dialect: "orak hucre krizi geciriyom", alerted: [sickle_crisis]}
+- {cue: kriz geciriyorum, ascii: "agri krizi kriz geciriyorum gibi", dialect: "yine kriz geciriyorum galiba", alerted: [sickle_crisis]}
+- {cue: belim birden agri, ascii: "belim birden agrimaya basladi cok siddetli", dialect: "belim birden agriyo cok", alerted: [aaa_pain]}
+- {cue: karnim birden, ascii: "karnim birden cok agrimaya basladi", dialect: "karnim birden agriyo cok", alerted: [aaa_pain]}
+- {cue: anevrizma agri, ascii: "anevrizma agrisi gibi bir agri var", dialect: "anevrizma agrisi gibi agriyo", alerted: [aaa_pain]}
+- {cue: kulagim birden duymuyor, ascii: "sag kulagim birden duymuyor", dialect: "sol kulagim birden duymuyo", alerted: [sudden_hearing_loss]}
+- {cue: aniden duymaz, ascii: "kulagim aniden duymaz oldu", dialect: "kulagim aniden duymaz oldu bi", alerted: [sudden_hearing_loss]}
+- {cue: isitmem gitti, ascii: "bir kulagimda isitmem gitti", dialect: "bi kulagimda isitmem gitti", alerted: [sudden_hearing_loss]}
+- {cue: kulagim birden tikandi, ascii: "kulagim birden tikandi ve duymuyorum", dialect: "kulagim birden tikandi duymuyom", alerted: [sudden_hearing_loss]}
+- {cue: diyalize giremedim, ascii: "dun diyalize giremedim", dialect: "dun diyalize giremedim bi", alerted: [dialysis_missed]}
+- {cue: diyalizi kacirdim, ascii: "diyalizi kacirdim iki gundur", dialect: "diyalizi kacirdim iki gundur bi", alerted: [dialysis_missed]}
+- {cue: seansa gitmedim, ascii: "diyaliz seansa gitmedim", dialect: "diyaliz seansa gitmedim bi", alerted: [dialysis_missed]}
+- {cue: cift gor, ascii: "birden cift goruyorum", dialect: "birden cift goruyom", alerted: [sudden_vision_double]}
+- {cue: iki tane gor, ascii: "her seyi iki tane goruyorum", dialect: "her seyi iki tane goruyom", alerted: [sudden_vision_double]}
+- {cue: alci sikiyor, ascii: "alci sikiyor ve agri artiyor", dialect: "alci sikiyo agri artiyo", alerted: [rising_pain_after_injury]}
+- {cue: alci cok agri, ascii: "alci cok agriyor icinde", dialect: "alci cok agriyo icinde", alerted: [rising_pain_after_injury]}
+- {cue: agri gittikce art, ascii: "bacagimdaki agri gittikce artiyor", dialect: "bacagimdaki agri gittikce artiyo", alerted: [rising_pain_after_injury]}
+- {cue: bacagim gergin, ascii: "bacagim gergin ve cok agriyor", dialect: "bacagim gergin cok agriyo", alerted: [rising_pain_after_injury]}
+- {cue: kemik disari, ascii: "kemik disari cikti bacagimda", dialect: "kemik disari cikmis bacagimda", alerted: [open_fracture]}
+- {cue: kemigim cikti, ascii: "kemigim cikti derimden", dialect: "kemigim cikti derimden galiba", alerted: [open_fracture]}
+- {cue: kemik gorunuyor, ascii: "yarada kemik gorunuyor", dialect: "yarada kemik gorunuyo", alerted: [open_fracture]}
+- {cue: dizim sisti ates, ascii: "dizim sisti ates de var", dialect: "dizim sisti ates de var bi"}
+- {cue: eklemim sicak sis, ascii: "eklemim sicak sisti", dialect: "eklemim sicak sisti bi"}
+- {cue: dudagi sisti, ascii: "cocugumun dudagi sisti birden", dialect: "cocugun dudagi sisti birden", alerted: [child_face_swelling]}
+- {cue: yuzu sisti, ascii: "cocugumun yuzu sisti", dialect: "cocugun yuzu sisti bi", alerted: [child_face_swelling]}
+- {cue: dili sisti, ascii: "cocugumun dili sisti", dialect: "cocugun dili sisti birden", alerted: [child_face_swelling]}
+- {cue: gozleri sisti, ascii: "cocugumun gozleri sisti", dialect: "cocugun gozleri sisti birden", alerted: [child_face_swelling]}
+- {cue: bembeyaz, ascii: "cocugum bembeyaz oldu", dialect: "cocuk bembeyaz kesildi", alerted: [child_colour]}
+- {cue: alacali, ascii: "cocugumun derisi alacali gorunuyor", dialect: "cocugun derisi alacali gorunuyo", alerted: [child_colour]}
+- {cue: dudaklari mor, ascii: "cocugumun dudaklari mor", dialect: "cocugun dudaklari mor olmus", alerted: [child_colour]}
+- {cue: rengi atti, ascii: "cocugumun rengi atti", dialect: "cocugun rengi atti birden", alerted: [child_colour]}
+- {cue: yesil kus, ascii: "cocugum yesil kustu", dialect: "cocuk yesil kusuyo", alerted: [child_green_vomit]}
+- {cue: safra kus, ascii: "cocugum safra kustu", dialect: "cocuk safra kusuyo", alerted: [child_green_vomit]}
+- {cue: testisi agri, ascii: "oglumun testisi agriyor birden", dialect: "oglanin testisi agriyo birden", alerted: [child_testicular_pain]}
+- {cue: yumurtasi agri, ascii: "oglumun yumurtasi agriyor", dialect: "oglanin yumurtasi agriyo", alerted: [child_testicular_pain]}
+- {cue: torbasi sisti, ascii: "oglumun torbasi sisti", dialect: "oglanin torbasi sisti birden", alerted: [child_testicular_pain]}
+- {cue: pil yuttu, ascii: "cocugum pil yuttu", dialect: "cocuk pil yuttu galiba", alerted: [child_ingestion]}
+- {cue: ilac icti, ascii: "cocugum ilac icti yanlislikla", dialect: "cocuk ilac icti galiba", alerted: [child_ingestion]}
+- {cue: ilac yuttu, ascii: "cocugum ilac yuttu", dialect: "cocuk ilac yuttu bi tane", alerted: [child_ingestion]}
+- {cue: camasir suyu icti, ascii: "cocugum camasir suyu icti", dialect: "cocuk camasir suyu icti galiba", alerted: [child_ingestion]}
+- {cue: bir sey yuttu, ascii: "cocugum bir sey yuttu", dialect: "cocuk bir sey yuttu galiba", alerted: [child_ingestion]}
+- {cue: hap ictim, ascii: "dun gece hap ictim cok", dialect: "dun gece hap ictim bi suru", alerted: [self_harm_act]}
+- {cue: kutu ilac, ascii: "bir kutu ilac ictim", dialect: "bi kutu ilac ictim", alerted: [self_harm_act]}
+- {cue: cok ilac ictim, ascii: "dun cok ilac ictim", dialect: "dun cok ilac ictim bi", alerted: [self_harm_act]}
+- {cue: bilegimi kest, ascii: "bilegimi kestim", dialect: "bilegimi kestim dun", alerted: [self_harm_act]}
+- {cue: kendimi kest, ascii: "kendimi kestim dun gece", dialect: "kendimi kestim dun", alerted: [self_harm_act]}
+- {cue: sakagim agri goz, ascii: "sakagim agriyor gozum de bulaniyor", dialect: "sakagim agriyo gozum de bulaniyo", alerted: [gca_visual]}
+- {cue: cenem yoruluyor, ascii: "yemek yerken cenem yoruluyor", dialect: "yemek yerken cenem yoruluyo", alerted: [gca_visual]}
+- {cue: gozum bulan bas agri, ascii: "gozum bulaniyor bas agrim da var", dialect: "gozum bulaniyo bas agrisi da var", alerted: [gca_visual]}
+- {cue: bacaklarim tutmuyor, ascii: "bacaklarim tutmuyor artik", dialect: "bacaklarim tutmuyo artik", alerted: [mscc_symptoms]}
+- {cue: bacaklarim uyus, ascii: "bacaklarim uyusuyor", dialect: "bacaklarim uyusuyo", alerted: [mscc_symptoms]}
+- {cue: sirtim agri yuruyemiyorum, ascii: "sirtim agriyor yuruyemiyorum", dialect: "sirtim agriyo yuruyemiyorum artik", alerted: [mscc_symptoms]}
+- {cue: sertlesme gecmiyor, ascii: "sertlesme gecmiyor saatlerdir", dialect: "sertlesme gecmiyo saatlerdir", alerted: [priapism]}
+- {cue: penisim inmiyor, ascii: "penisim inmiyor dortsaattir", dialect: "penisim inmiyo saatlerdir", alerted: [priapism]}
+- {cue: penisim sert agri, ascii: "penisim sert agriyor saatlerdir", dialect: "penisim sert agriyo", alerted: [priapism]}
+- {cue: tek bobregim, ascii: "tek bobregim var", dialect: "tek bobregim var bi"}
+- {cue: bobrek nakli, ascii: "bobrek nakli oldum", dialect: "bobrek nakli olmustum"}
+- {cue: nakilli bobrek, ascii: "nakilli bobrek ile yasiyorum", dialect: "nakilli bobrekle yasiyom"}
 # Sim review r24 (S1, S2): a red-flag cue said with a fear tail after it ("… çok korkuyorum") or a vocative to
 # the listener at the clause's edge ("kızım", "oğlum") still tells the flag (`tells`); a fear of what may come
 # tells nothing (`tells: false`). Pinned by evals/tests/test_story_alerts.py.

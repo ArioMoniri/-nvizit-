@@ -85,19 +85,22 @@ cases:
     department: dahiliye
     narrative: "Üç gündür ateşim var, titriyorum, her yerim ağrıyor"
     facts: {chief_complaint: "ateş", fever_present: "yes"}
-    answers: {blood_vomit_stool: "no", severe_bleeding: "no", fever_present: "yes", abdominal_pain: "no", severity: 6, age_years: 35, sex: kadin}
+    # Pack revision 33 (decision 160): a fever now opens the confusion red flags (t_fever_confused); answered.
+    answers: {blood_vomit_stool: "no", severe_bleeding: "no", fever_present: "yes", abdominal_pain: "no", severity: 6, age_years: 35, sex: kadin, low_urine: "no", drowsy_confused: "no"}
     expected: [fever_max, fever_days, urination_change]
   - id: gogus_cough
     department: gogus_hastaliklari
     narrative: "Üç haftadır öksürüyorum, balgamım sarı, geceleri terliyorum"
     facts: {chief_complaint: "öksürük", cough_present: "yes"}
-    answers: {breathless_at_rest: "no", coughing_blood: "no", severe_bleeding: "no", cough_present: "yes", severity: 5, age_years: 50, sex: erkek}
+    # Pack revision 33 (decision 160): the new red flag sudden_breathless_onset, answered.
+    answers: {breathless_at_rest: "no", coughing_blood: "no", severe_bleeding: "no", cough_present: "yes", severity: 5, age_years: 50, sex: erkek, sudden_breathless_onset: "no"}
     expected: [cough_weeks, fever, sputum]
   - id: gogus_exertional_dyspnea
     department: gogus_hastaliklari
     narrative: "Yokuş çıkarken nefesim daralıyor, yıllardır sigara içiyorum"
     facts: {chief_complaint: "nefes darlığı"}
-    answers: {breathless_at_rest: "no", coughing_blood: "no", severe_bleeding: "no", cough_present: "no", severity: 5, age_years: 62, sex: erkek}
+    # Pack revision 33 (decision 160): the new red flag sudden_breathless_onset, answered.
+    answers: {breathless_at_rest: "no", coughing_blood: "no", severe_bleeding: "no", cough_present: "no", severity: 5, age_years: 62, sex: erkek, sudden_breathless_onset: "no"}
     expected: [exertional_dyspnea, smoking, fever]
   - id: orto_back_pain
     department: ortopedi
@@ -127,5 +130,7 @@ cases:
     department: genel_cerrahi
     narrative: "Kasığımda şişlik var, ıkınınca çıkıyor, yatınca kayboluyor"
     facts: {chief_complaint: "kasıkta şişlik"}
-    answers: {severe_pain_rigid_abdomen: "no", vomiting_blood: "no", severe_bleeding: "no"}
+    # Pack revision 33 (decision 160): the red flags now in genel_cerrahi (hernia_incarcerated new; rigid_abdomen and
+    # blood_vomit_stool reused), answered.
+    answers: {severe_pain_rigid_abdomen: "no", vomiting_blood: "no", severe_bleeding: "no", rigid_abdomen: "no", hernia_incarcerated: "no", blood_vomit_stool: "no"}
     expected: [pain_present, age_years, sex]
