@@ -191,7 +191,8 @@ async def test_test_et_asks_the_appointment_service_for_its_health_without_a_num
             r = (await c.post("/admin/v1/probe/appointments", headers=h)).json()
             assert (r["ok"], r["code"], r["via"]) == (True, None, "health")
             assert [(q.method, q.url.path, q.content) for q in seen] == [("GET", "/health", b"")]
-            # A booth lookup in this process: on the appointments row with the probe.
+            # A booth lookup in this process: on the appointments row; the probe is not (an active
+            # check is kept out of the traffic statistics).
             with pytest.raises(SafeError):  # no appointment: the route's closed "no result"
                 await app.state.services.lookup.lookup("kiosk-1", "10000000146")
             rows = (await c.get("/admin/v1/telemetry/endpoints")).json()["endpoints"]
@@ -199,7 +200,7 @@ async def test_test_et_asks_the_appointment_service_for_its_health_without_a_num
         await app.state.services.db_engine.dispose()
         await net.aclose()
     appt = next(e for e in rows if (e["service"], e["endpoint"]) == ("api", "appointments"))
-    assert appt["calls_1h"] == 2 and {c["route"] for c in appt["recent"]} == {"GET /health", "POST /lookup"}
+    assert appt["calls_1h"] == 1 and {c["route"] for c in appt["recent"]} == {"POST /lookup"}
     assert "10000000146" not in json.dumps(appt)
     audited = await _rows(
         raw_dsn, "SELECT target_id, details::text AS d FROM audit_log WHERE action = 'endpoint.probed'"
@@ -459,3 +460,63 @@ async def test_the_deid_probe_follows_the_panel_settings(pod):
         on = (await c.post("/admin/v1/probe/deid", headers=h)).json()
     assert (on["ok"], on["detail"]["response"]["text_path"]) == (True, "deidentified_text")
     assert str(seen[0].url) == url
+
+
+async def test_a_refused_health_route_falls_back_to_the_lookup_and_the_probe_is_not_traffic(
+    db_url, tmp_path, issuer, inference
+):
+    """P0 (site, confirmed): the hospital's /health refused the key (401) while the lookups take it (a
+    real lookup of a made-up number answered 404 "no result"). "Test et" asks the lookup without a number,
+    reports ``health_status`` 401 beside its own result (the panel: the health path does not take the
+    key), none of its calls is traffic, and the real lookup's 404 "no result" keeps the row healthy."""
+    from onvizit_obs import SafeError
+
+    from onvizit_api.app import create_app
+    from tests.conftest import make_settings
+    from tests.engine_double import ProtocolEngineDouble, RegistryDouble
+    from tests.stubs import network
+    from tests.test_local_auth import Clock
+
+    seen: list[httpx.Request] = []
+    net = network(issuer, inference)
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.port == 8090:
+            seen.append(request)
+            return httpx.Response(401 if request.url.path == "/health" else 404)
+        return await net._transport.handle_async_request(request)
+
+    app = create_app(
+        make_settings(db_url, tmp_path, deployment="onprem", keycloak_admin_client_id=""),
+        engine=ProtocolEngineDouble(),
+        registry=RegistryDouble(),
+        http_transport=httpx.MockTransport(handler),
+        telemetry=False,
+    )
+    app.state.test_inference = inference
+    clock = Clock()
+    app.state.services.local_auth.clock = clock
+    app.state.services.local_auth.throttle.clock = clock
+    try:
+        c, h = await _operator((app, clock))
+        async with aclosing(c):
+            version = (await c.get("/admin/v1/settings")).json()["version"]
+            await _put(c, h, "appointments.adapter", "http", version)
+            await _put(c, h, "appointments.url", "http://127.0.0.1:8090/lookup", version + 1)
+            r = (await c.post("/admin/v1/probe/appointments", headers=h)).json()
+            probed = (await c.get("/admin/v1/telemetry/endpoints")).json()["endpoints"]
+            with pytest.raises(SafeError) as no_result:  # a real lookup: no appointment for the number
+                await app.state.services.lookup.lookup("kiosk-1", "10000000146")
+            rows = (await c.get("/admin/v1/telemetry/endpoints")).json()["endpoints"]
+    finally:
+        await app.state.services.db_engine.dispose()
+        await net.aclose()
+    assert (r["ok"], r["code"], r["via"], r["health_status"]) == (True, None, "lookup", 401)
+    assert [q.url.path for q in seen] == ["/health", "/lookup", "/lookup"]
+    appt = next(e for e in probed if (e["service"], e["endpoint"]) == ("api", "appointments"))
+    assert (appt["state"], appt["calls_24h"], appt["recent"]) == ("unknown", 0, [])
+    assert appt["last_error_code"] is None
+    assert no_result.value.code == "lookup_no_result"
+    appt = next(e for e in rows if (e["service"], e["endpoint"]) == ("api", "appointments"))
+    assert (appt["state"], appt["calls_24h"], appt["error_rate_24h"]) == ("up", 1, 0.0)
+    assert appt["last_error_code"] is None and appt["recent"][0]["status"] == "404"

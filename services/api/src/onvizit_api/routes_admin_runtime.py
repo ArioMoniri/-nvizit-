@@ -13,6 +13,7 @@ from typing import Any
 
 from fastapi import APIRouter, Request, Response
 from onvizit_obs import SafeError
+from onvizit_obs.endpoints import untracked
 from pydantic import BaseModel, Field
 
 from onvizit_api import (
@@ -103,7 +104,9 @@ async def probe(target: str, request: Request) -> dict[str, Any]:
     who = await admin_principal(request, *secrets_store.WRITERS)
     if target not in admin_runtime.TARGETS:
         raise SafeError("unknown_target", "Böyle bir bağlantı yok.", status_code=404)
-    result = await _probe(target, request)
+    # An active check: its calls are kept out of the endpoint's traffic statistics.
+    with untracked():
+        result = await _probe(target, request)
     async with tx(request) as db:
         await audit.write(
             db,
@@ -118,6 +121,7 @@ async def probe(target: str, request: Request) -> dict[str, Any]:
                 "code": result.get("code"),
                 "latency_ms": result.get("latency_ms"),
                 **({"via": result["via"]} if result.get("via") else {}),
+                **({"health_status": result["health_status"]} if result.get("health_status") else {}),
                 "assertion": who.assertion(),
             },
         )
