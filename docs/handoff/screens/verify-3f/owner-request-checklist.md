@@ -1,0 +1,62 @@
+## C-VERIFY-3F: owner-request checklist (v1, 23 Dec ~23:05 UTC)
+
+**Heads checked**
+- **3f.1 base:** `claude/kit-3f` @ 7b6d7f8e. `claude/kit-3f1` is not pushed yet.
+- **Train:** `claude/release-train` @ 74d631b0.
+
+**Evidence keys**
+- **T:** I tested it tonight, with real input on the pod's static export (reports on #425, #441, #443, #449, #458, #468 and this PR).
+- **G:** the feature's code is present (a grep for its signature); it isn't a behaviour test.
+- **—:** not found.
+
+### A. Kit 3f.1 (owner, 22:38 list)
+| # | Request | 3f / 3f.1 | Train | Evidence / branch |
+|---|---|---|---|---|
+| A1 | **Voice P0:** native clips with lip sync, no live TTS for every question, no stuck hearing prompt | **missing** | **missing** | `claude/voice-p0-3f` is not on the remote. Kit 3f was rolled back for this. |
+| A2 | Retraction keeps unrelated RED inputs | ready (`k3f-retract-keep@398db87b`) | **missing** (`train-retract-keep@86ee059f` not merged) | — |
+| A3 | Head strike (P1, 728d7f41) | ready (`k3f-defer-red@28043d99`) | **missing** (`train-defer-red@d63d10d8` not merged) | — |
+| A4 | #463: an absent function read as no | interim `c771bd98` (approved by both medical reviewers); `k3f-deficit-inv` is now at 5b1cca3f | **missing** (`train-deficit-inv@cc8154b9` not merged) | — |
+| A5 | Team intro: Viva introduces Vida with his clip; Vela speaks voice-only | **missing** | **missing** | no branch (queued after A1) |
+| A6 | Video edge and background blend (stage and notepad); speed-label duplicate | partial: `claude/booth-blend-3f@c17c72ab` exists, no READY, not merged | **missing** | — |
+| A7 | Notepad turn → page continuity (a zoom, not a snap) | partial: 3f has the turn → page (T, `notepad_turn`, `fullTarget`) | partial (G) | no branch for the zoom continuity (queued) |
+| A8 | Safari wheel and trackpad scroll | ready, Chromium side only (T); **real WebKit not verified** (needs the on-site Mac) | **missing** | `booth-scroll-3f@56b04e7d`, #468 |
+| A9 | T.C. paste | **missing** | **missing** | no branch |
+| A10 | Mic → keyboard carries the heard text, editable in place | **missing** | **missing** | `claude/stt-carryover-3f` not on the remote |
+| A11 | Voice meter redesign | **missing** (only the old `VoiceMeter` in Dock.tsx) | **missing** | `claude/voice-meter-3f` not on the remote |
+| A12 | Viva's listening loop, transitions without snaps | **missing** | **missing** | `claude/viva-motion-3f` not on the remote |
+
+### B. The owner's booth review requests (decisions 210, 211, 214; #440–#449)
+| Request | 3f | Train | Evidence |
+|---|---|---|---|
+| #440 notepad: whole page, turn, sharp, close button in every state, no tools on the summary | **present** (T) | present (G) | — |
+| #441 Dynamic Island never over a control (and the caption lane) | **present** (T, 5 sizes) | **missing** (G: no `data-island`) | #466 (`booth-design-train-3f@1396b223`) not merged |
+| #425 Dinle under the caption, not over her eyes | **present** (T) | **missing** (G) | same, #466 |
+| #442 duplicate history button removed; tools slot | **present** (T) | present (G) | — |
+| #443 voice stops on speech, tap or skip; spoken pick 1.5 s (decision 208) | **present** (T: 40 of 41 beep runs clean, ≤300 ms stops) | **partial**: `heard_pick_ms` is there, but the sustained-speech fix and `RESUME_MS` aren't | `bargein-train@abdd237b` not merged |
+| #444 favicon on booth and admin | **present** (G, plus the static export's index.html) | present (G) | — |
+| #445 / 214 children page, counters, help line | **present** (T, tr/ar/ru at 3 sizes; API: a pediatri child never sees it) | **missing** (G: no `PageCounts`) | `rev41-children-train@8eb438c4` not merged |
+| #446 no "Gönderilen bilgiler geçersiz"; empty end check is safe | **present** (T, plus an API test with facts pending) | present (G) | — |
+| #447 banner and presence-prompt buttons | **present** (G, plus their e2e) | present (G) | — |
+| #449 approved stamp, then the plane, or the drift only with research consent | **present** (T, 3 sizes, reduced motion) | present (G) | — |
+| 212 rev40 green vomit, past and present | present (G) | present (G) | — |
+| 202 told confirmations in Vida's voice | **present** (T, kiosk), but the voice P0 (A1) may override it on the pod | present (G) | — |
+| T.C. screen speaks in Turkish (32 clips) | **present** (all 8 tr keys in manifest 082bddd31a7c; phrase-clip test 3/3) | partial (G) | — |
+
+### C. v1.0.0 items (train)
+| Request | Train | Evidence |
+|---|---|---|
+| Approved booth redesign (#415 design-polish, #413 Ö fill, #329 fluid) | **missing**: none of the three PR heads is on the train | — |
+| Approved admin redesign (#419 grouped menu) | **missing** (#419 head not on the train) | #416 admin polish **is** on the train |
+| Expandable admin side nav | **partial, unverified** (`aria-expanded` in `shell.css` and `Menu.tsx`) | needs a page check |
+| New logo and favicon | **partial**: favicon present; a "new logo" asset is not identified (part of #415/#419?) | **owner request with no clear builder** |
+| #467 dashboard shows a red visit as red (P0 for v1.0.0) | **missing** (issue open, no branch found) | **no builder found** |
+| #434 Vida told via pod TTS, #414 model guard, #418 reader misreads | **missing** (PR heads not on the train) | backlog session |
+| #328 "Sorun bildir" redesign | **ON THE TRAIN** (`476dfb18` is an ancestor of release-train), but it waits for the owner's signature of its labels | **C-TRAIN, please check** |
+
+### Missing, with no builder or branch on the remote
+A1 (`voice-p0-3f`), A5 (team intro), A9 (T.C. paste), A10 (`stt-carryover-3f`), A11 (`voice-meter-3f`), A12 (`viva-motion-3f`), #467, and the new logo.
+
+I'll re-check and update this when `claude/kit-3f1` is pushed and as READY branches land.
+
+---
+_Generated by [Claude Code](https://claude.ai/code)_
