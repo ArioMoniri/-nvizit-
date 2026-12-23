@@ -9170,10 +9170,32 @@ _LOF_GLUE = frozenset({"hic", "hicbir", "sey", "de", "da", "ki", "bile", "artik"
 _LOF_ABSENT = frozenset({"yok", "yoktu", "yokki", "yokmus", "yoktur"})
 _LOF_LESS = frozenset({"az", "azicik", "biraz"})
 _LOF_IF = re.compile(r"s[ae](?:yd[iu]|n[iu]z|m)?$")
+#: T1-VERIFY (#463): a negated verb whose object is something other than the function denies the question
+#: ("bir şey hissetmiyorum", "farklı bir şey hissetmedim", "bir değişiklik hissetmedim", "ağrı
+#: hissetmiyorum", "görmüyorum öyle bir şey"); "hiçbir şey göremiyorum / hissetmiyorum" is the loss itself.
+_LOF_OTHER_OBJECT = ("degis", "farkli", "fark", "agri", "aci", "sorun", "problem", "bisey", "birsey")
+_LOF_OBJECT_REACH = 3
+#: The reply opens with an explicit no ("hayır, hissetmiyorum", "yok öyle bir şey hissetmiyorum") or says
+#: "iyiyim": a denial as before, never a lost function.
+_LOF_LEAD_NO = frozenset({"hayir", "hayr", "yok", "yoo", "yo", "no"})
+_LOF_FINE = frozenset({"iyiyim", "iyiyiz"})
 
 
 def _lof_neg(word: str, stems: Sequence[str]) -> bool:
     return any(re.fullmatch(stem + _LOF_NEG, word) for stem in stems)
+
+
+def _lof_other_object(words: Sequence[str], k: int) -> bool:
+    """Is the negated verb at ``k`` said of something other than the function: one of
+    ``_LOF_OTHER_OBJECT`` or a "bir şey" (never "hiçbir şey") within reach before or after it?"""
+    near = [*words[max(0, k - _LOF_OBJECT_REACH) : k], *words[k + 1 : k + 1 + _LOF_OBJECT_REACH]]
+    if any(w.startswith(_LOF_OTHER_OBJECT) for w in near):
+        return True
+    return any(
+        w == "sey" and j > 0 and words[j - 1] in ("bir", "bi")
+        for j, w in enumerate(words)
+        if max(0, k - _LOF_OBJECT_REACH) <= j <= k + _LOF_OBJECT_REACH
+    )
 
 
 def _lof_hit(item: ItemTerms, words: Sequence[str]) -> tuple[bool, bool]:
@@ -9194,7 +9216,7 @@ def _lof_hit(item: ItemTerms, words: Sequence[str]) -> tuple[bool, bool]:
         if _LOF_IF.search(w):
             continue  # "kıpırdamazsa diye korkuyorum": a worry about "if", never the sign said
         lead = not lof.only_after or not before or before in lof.only_after or before.startswith("goz")
-        if _lof_neg(w, lof.verbs) and lead:
+        if _lof_neg(w, lof.verbs) and lead and not _lof_other_object(words, k):
             hit = True
         elif nouns is not None and nouns.match(w):
             if after in _LOF_ABSENT or _lof_neg(after, lof.noun_verbs):
@@ -9221,6 +9243,9 @@ def loss_of_function_said(item: ItemTerms, text: str) -> bool:
     words = [t for t in tokens(text) if t not in (",", ".", ";", "!")]
     if "?" in words or any(w in _RED_QUESTION_PARTICLES for w in words) or _other_voice(words):
         return False
+    lead = next((w for w in words if w not in _FILLERS), "")
+    if lead in _LOF_LEAD_NO or any(w in _LOF_FINE for w in words):
+        return False  # T1-VERIFY: "hayır, hissetmiyorum", "bir şey hissetmiyorum, iyiyim": a denial
     if (
         not item.proxy
         and has_kin(words)
