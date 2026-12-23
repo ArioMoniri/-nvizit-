@@ -300,6 +300,8 @@ export default function StageScreen({
   const stepAt = turn.at;
   const pace = (reduced ? 0.5 : 1) / rate;
   const [said, setSaid] = useState<{ at: number; f: number }>({ at: -1, f: 0 });
+  /** When the line of the step in progress was shown (its reading time counts from then). */
+  const shownAt = useRef<{ at: number; since: number }>({ at: -1, since: 0 });
   useEffect(() => {
     if (!step) return;
     const done = () => send({ type: "stepDone", at: stepAt });
@@ -310,6 +312,7 @@ export default function StageScreen({
     const { line } = step;
     const read = readingMs(line.text) / rate;
     const t0 = performance.now();
+    shownAt.current = { at: stepAt, since: t0 };
     // A line with no playable pre-rendered clip that is Vela's is asked of her voice (the on-prem one) by name.
     if (maySpeak) speak({ id: line.id, text: line.text, clip: line.clip ?? null, ...(heardVoice(step.by, line.clip) === "vela" ? { speaker: "vela" as const } : {}) });
     // Words light in time with her voice; without a voice, at reading pace.
@@ -358,6 +361,18 @@ export default function StageScreen({
     const timer = window.setTimeout(() => send({ type: "stepDone", at: stepAt }), Math.max(0, left));
     return () => window.clearTimeout(timer);
   }, [speech.speaking, step, stepAt, rate]);
+
+  // Her voice could not be heard for this line (``missed``: the clip or the live line failed, and its retry):
+  // the line stays for its reading time from when it was shown, not for the voice's safety net (reading time
+  // and 12 s), so a speech service that is down never holds each line for seconds.
+  const missedId = speech.missed?.id;
+  useEffect(() => {
+    if (step?.kind !== "say" || missedId === undefined || missedId !== step.line.id) return;
+    const since = shownAt.current.at === stepAt ? shownAt.current.since : performance.now();
+    const left = readingMs(step.line.text) / rate - (performance.now() - since);
+    const timer = window.setTimeout(() => send({ type: "stepDone", at: stepAt }), Math.max(0, left));
+    return () => window.clearTimeout(timer);
+  }, [missedId, step, stepAt, rate]);
 
   // ── barge-in: the patient's voice or touch stops her at once; the line is not replayed unless asked ──
   useEffect(() => {
