@@ -2752,3 +2752,33 @@ html:has(.stg) {
     grid-column: 1 / -1;
   }
 }
+/* Kit 3f.1: the T.C. number's field lies over its slots, unseen (the slots show the digits): it takes typing
+   and paste, and on a tablet its keyboard's suggestion bar. 16 px, so iOS never zooms into it. */
+.sg-tc-wrap {
+  position: relative;
+}
+.sg-tc-field {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: transparent;
+  caret-color: transparent;
+  font-size: 16px;
+  opacity: 0.01;
+  -webkit-user-select: text;
+  user-select: text;
+  cursor: text;
+}
+.sg-tc-field:focus-visible {
+  outline: none;
+}
+.sg-tc-wrap:has(.sg-tc-field:focus-visible) .sg-tc {
+  outline: 0.1875rem solid var(--sg-accent);
+  outline-offset: 0.35rem;
+  border-radius: 0.4rem;
+}

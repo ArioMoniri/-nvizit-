@@ -53,10 +53,20 @@ test("notepad: she turns it to the patient, the sharp page fills the screen with
   // Her turn clip (the landscape one on a landscape screen), and the close button from the first frame.
   await expect(pad(page).locator("video.sg-turnpad__clip")).toHaveAttribute("src", /notepad-turn-landscape\.mp4$/);
   await expect(page.locator(".sg-note-x")).toBeVisible();
-  // The clip ends (5.2 s): the sharp still over its last frame, the summary written on its page.
-  await expect(note(page)).toHaveAttribute("data-arrived", "", { timeout: 10_000 });
-  await expect(pad(page).locator("video")).toHaveCount(0);
-  await expect(pad(page).locator("img.sg-turnpad__still")).toHaveAttribute("src", /notepad-full-landscape\.webp$/);
+  // The clip ends (5.2 s): kit 3f.1, the camera moves on from its last frame (a zoom of the clip, never a
+  // cut) until her pad lies on the sharp still's, then the still and the summary come over it.
+  await expect(pad(page)).toHaveAttribute("data-phase", "zoom", { timeout: 10_000 });
+  const clip = pad(page).locator("video.sg-turnpad__clip");
+  await expect(clip).toHaveAttribute("data-zoom", "");
+  expect(await clip.evaluate((el) => getComputedStyle(el).transitionDuration)).not.toBe("0s");
+  await expect(note(page)).toHaveAttribute("data-arrived", "", { timeout: 3000 });
+  const z = await clip.evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).a);
+  expect(z).not.toBeCloseTo(1, 2);
+  const still = pad(page).locator("img.sg-turnpad__still");
+  await expect(still).toHaveAttribute("src", /notepad-full-landscape\.webp$/);
+  // The still as it was drawn: never stretched to fit the clip.
+  const sb = (await still.boundingBox())!;
+  expect(sb.width / sb.height).toBeCloseTo(3840 / 2160, 2);
   await expect(note(page).getByRole("heading", { name: "Görüşme özeti" })).toBeVisible();
   // The page is whole on the screen, and the rest of the screen is the page colour (no edge of a video).
   const box = (await note(page).boundingBox())!;
@@ -131,8 +141,10 @@ test("notepad: a tap skips the turn; a tap beside the page closes it", async ({ 
   await expect(pad(page)).toHaveAttribute("data-phase", "turn");
   const t0 = Date.now();
   await pad(page).dispatchEvent("pointerdown");
-  await expect(note(page)).toHaveAttribute("data-arrived", "", { timeout: 1500 });
-  expect(Date.now() - t0).toBeLessThan(1500);
+  // Through the same camera move (a tap freezes her clip where it was), never a cut.
+  await expect(pad(page)).toHaveAttribute("data-phase", "zoom");
+  await expect(note(page)).toHaveAttribute("data-arrived", "", { timeout: 2000 });
+  expect(Date.now() - t0).toBeLessThan(2000);
   // Beside the page (the top left corner of the screen): it closes.
   await page.mouse.click(4, 4);
   await expect(pad(page)).toHaveCount(0, { timeout: 2000 });
@@ -158,16 +170,20 @@ if (SHOTS) {
         const page = await open(browser, visit(lang), { size, scale: SCALE });
         const k = (n: string) => `${size.name}-${lang}-${n}`;
         await page.locator(".sg-bar button").click();
-        for (const t of [0.8, 2.6, 4.4]) {
+        for (const t of [0.8, 2.6]) {
           await page.waitForTimeout(t === 0.8 ? 800 : 1800);
           await shot(page, k(`1-turn-${t.toFixed(1)}`));
         }
+        // The camera move lasts about half a second: caught on the frame it starts, then midway.
+        await page.waitForFunction(() => document.querySelector(".sg-turnpad")?.getAttribute("data-phase") === "zoom", undefined, { polling: "raf", timeout: 10_000 });
+        await page.waitForTimeout(200);
+        await shot(page, k("2-zoom-mid"));
         await expect(note(page)).toHaveAttribute("data-arrived", "", { timeout: 10_000 });
         await page.waitForTimeout(500);
-        await shot(page, k("2-page"));
+        await shot(page, k("3-page"));
         await page.locator(".sg-note-x").click();
         await page.waitForTimeout(120);
-        await shot(page, k("3-closing"));
+        await shot(page, k("4-closing"));
         await page.context().close();
       });
     }

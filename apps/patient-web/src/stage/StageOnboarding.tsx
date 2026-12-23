@@ -8,7 +8,7 @@ import type { LanguageInfo, LookupAppointment, LookupResponse } from "@/lib/sche
 import { LanguageSelect } from "@/components/Shell";
 import { Key, Keypad } from "./Dock";
 import { Glass } from "./Glass";
-import { tcKey } from "./inputMode";
+import { tcDigits, tcKey } from "./inputMode";
 import { Mascot } from "./Mascot";
 import { StageRoot } from "./StageRoot";
 import { Tick } from "./icons";
@@ -151,6 +151,36 @@ export function StageOnboarding({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
+  // Kit 3f.1 (owner): the number pasted, from Cmd/Ctrl+V, the field's context menu or a tablet keyboard's
+  // suggestion bar: its digits only fill the slots; nothing is looked up until "Devam" (or Enter).
+  const tcField = useRef<HTMLInputElement>(null);
+  const fill = (text: string) => {
+    const k = keysRef.current;
+    if (!k.on || k.busy) return;
+    const next = tcDigits(text, TC_DIGITS);
+    if (next === k.digits) return;
+    setNote(null);
+    setDigits(next);
+    k.digits = next;
+  };
+  // A paste with nothing focused (Chromium sends it to the page); Safari needs the field, focused below.
+  useEffect(() => {
+    const onPaste = (e: ClipboardEvent) => {
+      if (!keysRef.current.on || (e.target as HTMLElement | null)?.closest?.("input, textarea, [contenteditable]")) return;
+      const text = e.clipboardData?.getData("text") ?? "";
+      if (!text) return;
+      e.preventDefault();
+      fill(text);
+    };
+    window.addEventListener("paste", onPaste);
+    return () => window.removeEventListener("paste", onPaste);
+  }, []);
+  // With a mouse or a trackpad the field takes the focus (Cmd+V works at once); never on a touch screen,
+  // where a focused field would raise the keyboard over the keypad.
+  useEffect(() => {
+    if (step !== "tc" || halt || typeof window.matchMedia !== "function" || !window.matchMedia("(hover: hover) and (pointer: fine)").matches) return;
+    tcField.current?.focus({ preventScroll: true });
+  }, [step, halt]);
   const mine = found?.appointments.find((a) => a.choice_id === choice) ?? null;
   // Kit hotfix 3b: nothing is said or asked on these screens, so she stands still (her pose, breathing; stage.css).
   // Her idle loop (`idle.mp4`) dips her head and winks every 6 s, which read as a nod to nothing at the T.C. number.
@@ -199,10 +229,36 @@ export function StageOnboarding({
                   <HaltScreen lines={halted} reference={halt?.reference ?? reference} trace={halt?.trace ?? ""} onHome={home} />
                 ) : step === "tc" ? (
                   <>
-                    <div className="sg-tc" role="img" aria-label={`${o.tc}. ${o.tcProgress(digits.length)}`}>
-                      {Array.from({ length: TC_DIGITS }, (_, i) => (
-                        <i key={i} className={i < digits.length ? "is-f" : i === digits.length ? "is-c" : ""} />
-                      ))}
+                    <div className="sg-tc-wrap">
+                      <div className="sg-tc" role="img" aria-label={`${o.tc}. ${o.tcProgress(digits.length)}`}>
+                        {Array.from({ length: TC_DIGITS }, (_, i) => (
+                          <i key={i} className={i < digits.length ? "is-f" : i === digits.length ? "is-c" : ""} />
+                        ))}
+                      </div>
+                      {/* The number's own field over the slots (unseen): typing and paste, never a lookup by itself. */}
+                      <input
+                        ref={tcField}
+                        className="sg-tc-field"
+                        data-paste=""
+                        aria-label={o.tc}
+                        value={digits}
+                        inputMode="numeric"
+                        autoComplete="off"
+                        autoCorrect="off"
+                        spellCheck={false}
+                        disabled={busy}
+                        onChange={(e) => fill(e.target.value)}
+                        onPaste={(e) => {
+                          e.preventDefault();
+                          fill(e.clipboardData.getData("text"));
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            if (!busy) void lookup();
+                          }
+                        }}
+                      />
                     </div>
                     {languages.length > 1 && onLanguage ? <LanguageSelect languages={languages} value={lang} onChange={onLanguage} label={t.language.label} /> : null}
                   </>

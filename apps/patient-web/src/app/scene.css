@@ -1118,3 +1118,11 @@
     transition-delay: 0ms;
   }
 }
+/* Kit 3f.1: during the camera move the clip's own edges may come onto the screen (it moves out a little in
+   landscape, and up on the phone): they melt into the page colour, the clip's own background, never a line. */
+.sg-turnpad__clip[data-zoom] {
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 8%, #000 92%, transparent 100%), linear-gradient(to right, transparent 0, #000 8%, #000 92%, transparent 100%);
+  -webkit-mask-composite: source-in;
+  mask-image: linear-gradient(to bottom, transparent 0, #000 8%, #000 92%, transparent 100%), linear-gradient(to right, transparent 0, #000 8%, #000 92%, transparent 100%);
+  mask-composite: intersect;
+}
