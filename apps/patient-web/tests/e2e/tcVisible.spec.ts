@@ -1,3 +1,4 @@
+import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page, type Route } from "@playwright/test";
 import { tr } from "../../src/i18n/tr";
 import { FixtureApi } from "./fixtureApi";
@@ -20,19 +21,46 @@ const ok = (r: Route) => r.fulfill({ status: 200, contentType: "application/json
 const LOOKUP: [string, (r: Route) => unknown, string][] = [
   ["tc_invalid", err(422, "tc_invalid"), o.invalid],
   ["lookup_no_result", err(404, "lookup_no_result"), o.notFound],
-  ["lookup_rate_limited", err(429, "lookup_rate_limited"), o.busy],
-  ["network", (r) => r.abort("connectionrefused"), o.notFound],
 ];
 const START: [string, number, string][] = [
   ["lookup_expired", 410, o.expired],
   ["choice_unknown", 422, o.gone],
-  ["department_unavailable", 422, o.unavailable],
-  ["previsit_busy", 409, o.elsewhere],
-  ["internal_error", 500, o.failed],
 ];
+/** Owner decision 168: what the patient cannot fix is one calm screen with the admin panel's code. */
+const withRef = (status: number, code: string) => (r: Route) => r.fulfill({ status, contentType: "application/json", body: JSON.stringify({ error: { code, message_tr: "x", retryable: false, reference: "B-7K3Q" } }) });
+const LOOKUP_HALT: [string, (r: Route) => unknown, string][] = [
+  ["lookup_rate_limited", withRef(429, "lookup_rate_limited"), "B-7K3Q"],
+  ["network", (r) => r.abort("connectionrefused"), "B-AB12"],
+];
+const START_HALT: [string, number][] = [
+  ["department_unavailable", 422],
+  ["previsit_busy", 409],
+  ["internal_error", 500],
+];
+const RAW = /tc_invalid|lookup_|rate_limited|previsit|department_unavailable|http_\d|internal_error|\b(401|403|404|409|410|422|429|500)\b/;
+
+async function expectHalt(page: Page, reference: string) {
+  const h = tr.boothErrors.halt;
+  await expect(page.locator(".sg-say .sg-line")).toHaveText(h.title, { timeout: 30_000 });
+  await expect(page.locator(".sg-halt__body")).toHaveText(h.body);
+  await expect(page.locator(".sg-halt__code")).toHaveText(h.code(reference), { timeout: 15_000 });
+  const home = page.locator('.sg-dock[data-d="halt"] .sg-key--pri');
+  await expect(home).toHaveText(h.home);
+  expect((await home.boundingBox())!.height).toBeGreaterThanOrEqual(56);
+  expect(await page.locator(".sg-dock button").count()).toBe(1);
+  const text = await page.locator("body").innerText();
+  expect(text).not.toMatch(RAW);
+  expect(text).not.toMatch(/deneme|saniye|görevli çağır/i);
+  await page.waitForTimeout(700);
+  const axe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+  expect(axe.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
+  await home.click();
+  await expect(page.locator('.sg-dock[data-d="keypad"]')).toBeVisible();
+}
 
 async function open(page: Page, lookup: (r: Route) => unknown, start?: (r: Route) => unknown) {
   await new FixtureApi({ presentation: {} }).install(page);
+  await page.route("**/api/v1/booth/errors", (r) => r.fulfill({ status: 201, contentType: "application/json", body: JSON.stringify({ reference: "B-AB12" }) }));
   await page.route("**/api/v1/booth/lookup", (r) => lookup(r));
   if (start) await page.route("**/api/v1/booth/sessions", (r) => start(r));
   await page.goto("/");
@@ -94,6 +122,18 @@ for (const size of SIZES) {
         await open(page, ok, err(status, code));
         await page.locator(".sg-dock .sg-key--pri").click();
         await expectSeen(page, text);
+      }
+    });
+
+    test("the calm screen (decision 168): lookup and start failures the patient cannot fix", async ({ page }) => {
+      for (const [, route, ref] of LOOKUP_HALT) {
+        await open(page, route);
+        await expectHalt(page, ref);
+      }
+      for (const [code, status] of START_HALT) {
+        await open(page, ok, withRef(status, code));
+        await page.locator(".sg-dock .sg-key--pri").click();
+        await expectHalt(page, "B-7K3Q");
       }
     });
   });

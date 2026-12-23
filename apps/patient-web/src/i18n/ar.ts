@@ -360,6 +360,11 @@ export const ar: Dict = {
       pending: "يجب أن يراجع أحد الوالدين أولًا.",
     },
   },
+  /** DRAFT, held for the owner (decision 168 signed the Turkish only; formal plural): never shown; signed lines stand in (stage/halt.ts). */
+  boothErrors: {
+    halt: { title: "لا يمكننا المتابعة الآن.", body: "يُرجى مراجعة أحد الموظفين.", home: "العودة إلى البداية", code: (k: string) => `الرمز: ${k}` },
+    completed: "اكتملت مقابلتكم المسبقة لهذا الموعد.",
+  },
   milestone: {
     questions: { title: "اكتملت الأسئلة", body: "لننظر الآن إلى ملخصك معًا." },
     approved: { title: "تمت الموافقة على ملخصك", body: "الخطوة الأخيرة: القراءة والتوقيع." },
@@ -796,10 +801,6 @@ export const ar: Dict = {
       /** Site N6 (draft, waiting for sign-off; shown only once BoothApp.LANGUAGE_FALLBACK_LINE_SIGNED): the chosen
        *  language is not installed or offered on this server and the visit goes on in Turkish. */
       languageFallback: "اللغة التي اخترتموها غير متاحة على هذا الجهاز حاليًا. سنتابع معكم باللغة التركية.",
-      // Decision 168: the Turkish line is signed; this language's draft waits for the owner
-      // (error-screen drafts). Until then the closest signed line: the done screen's "sent" and "finish".
-      completed: "تم إرسال ما أخبرتنا به إلى طبيبك.",
-      startOver: "إنهاء",
     },
     done: {
       title: "اكتمل",

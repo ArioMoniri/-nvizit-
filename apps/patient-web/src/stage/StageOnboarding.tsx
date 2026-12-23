@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { useI18n } from "@/i18n/context";
-import { api, ApiError } from "@/lib/api";
+import { api, type BoothErrorReport } from "@/lib/api";
 import type { Presentation } from "@/lib/presentation";
 import type { LanguageInfo, LookupAppointment, LookupResponse } from "@/lib/schemas";
 import { LanguageSelect } from "@/components/Shell";
@@ -11,6 +11,8 @@ import { Mascot } from "./Mascot";
 import { StageRoot } from "./StageRoot";
 import { Tick } from "./icons";
 import { frame, initialMascot } from "./mascot";
+import { HaltScreen, useHaltReference } from "./HaltScreen";
+import { completedLine, haltLines, lookupRoute, reportOf, startRoute } from "./halt";
 
 const TC_DIGITS = 11;
 
@@ -19,8 +21,6 @@ export interface Verified {
   appointment: LookupAppointment;
 }
 
-/** Refusals of the session start (onprem-v1 section 5.4) that send the patient back to the number. */
-const BACK_TO_NUMBER = new Set(["lookup_expired", "choice_unknown", "department_unavailable", "previsit_busy", "not_found"]);
 
 /**
  * The first screens of the on-prem booth (owner decisions 9, 15, 18): the T.C. number on a keypad, the
@@ -46,7 +46,7 @@ export function StageOnboarding({
   lang?: string;
   onLanguage?: (code: string) => void;
 }) {
-  const { t } = useI18n();
+  const { t, lang: screenLang } = useI18n();
   const o = t.stage.onboarding;
   const [digits, setDigits] = useState("");
   const [busy, setBusy] = useState(false);
@@ -57,6 +57,13 @@ export function StageOnboarding({
   const [exists, setExists] = useState(false);
   const [completed, setCompleted] = useState(false);
   const [size, setSize] = useState({ h: 0, w: 0 });
+  /** Owner decision 168: a failure the patient cannot fix; the calm screen with its reference code. */
+  const [halt, setHalt] = useState<{ trace: string; reference: string | null; report: BoothErrorReport | null } | null>(null);
+  const reference = useHaltReference(halt);
+  const stop = (e: unknown, endpoint: string) => {
+    setNote(null);
+    setHalt({ trace: `${Date.now()}`, ...reportOf(e, endpoint) });
+  };
 
   const lookup = async () => {
     if (digits.length !== TC_DIGITS || busy) return;
@@ -69,8 +76,9 @@ export function StageOnboarding({
       setChoice(only?.choice_id ?? null);
       setPicked(!!only);
     } catch (e) {
-      const code = e instanceof ApiError ? e.code : "";
-      setNote(code === "tc_invalid" ? o.invalid : code === "lookup_rate_limited" ? o.busy : o.notFound);
+      const route = lookupRoute(e);
+      if (route === "halt") stop(e, "/api/v1/booth/lookup");
+      else setNote(route === "invalid" ? o.invalid : o.notFound);
     } finally {
       setDigits("");
       setBusy(false);
@@ -82,6 +90,14 @@ export function StageOnboarding({
     setPicked(false);
     setExists(false);
     setCompleted(false);
+  };
+  /** "Başa dön", or 30 s on the calm screen: the start again, with no number and no ticket left behind. */
+  const home = () => {
+    if (found) void api.lookupReject(found.lookup_id);
+    setDigits("");
+    setNote(null);
+    setHalt(null);
+    back();
   };
   const notMine = () => {
     if (found) void api.lookupReject(found.lookup_id);
@@ -95,13 +111,13 @@ export function StageOnboarding({
     try {
       await onVerified({ lookupId: found.lookup_id, appointment: mine }, restart);
     } catch (e) {
-      const code = e instanceof ApiError ? e.code : "";
-      if (code === "previsit_exists") setExists(true);
-      else if (code === "previsit_done") setCompleted(true);
+      const route = startRoute(e);
+      if (route === "exists") setExists(true);
+      else if (route === "completed") setCompleted(true);
+      else if (route === "halt") stop(e, "/api/v1/booth/sessions");
       else {
-        const text = { lookup_expired: o.expired, choice_unknown: o.gone, not_found: o.gone, department_unavailable: o.unavailable, previsit_busy: o.elsewhere }[code] ?? o.failed;
-        if (BACK_TO_NUMBER.has(code)) back();
-        setNote(text);
+        back();
+        setNote(route === "expired" ? o.expired : o.gone);
       }
     } finally {
       setBusy(false);
@@ -114,7 +130,9 @@ export function StageOnboarding({
   // Her idle loop (`idle.mp4`) dips her head and winks every 6 s, which read as a nod to nothing at the T.C. number.
   const settings = { clips: false, penSound: false, penVolume: 0, rate: 1 };
   const who = (a: LookupAppointment) => [a.doctor, o.today].filter(Boolean).join(" · ");
-  const line = step === "tc" ? o.ask : step === "appt2" ? o.pick : completed ? o.completed : exists ? o.exists : o.found;
+  const halted = halt ? haltLines(t, screenLang) : null;
+  // One pre-visit per appointment (decision 168): a completed one says so; a reopened one asks to start over.
+  const line = halted ? halted.title : step === "tc" ? o.ask : step === "appt2" ? o.pick : completed ? completedLine(t, screenLang) : exists ? o.exists : o.found;
 
   return (
     <StageRoot stage="pip" m={step === "tc" ? "onb" : step} alt={step === "appt"} label={t.stage.call} vars={{ "--dh": `${size.h}px`, "--dkw": `${size.w}px` }}>
@@ -125,7 +143,9 @@ export function StageOnboarding({
             <div className="sg-say__turn" key={step}>
               <h1 className="sg-line">{line}</h1>
               <div className="sg-content">
-                {step === "tc" ? (
+                {halted ? (
+                  <HaltScreen lines={halted} reference={halt?.reference ?? reference} trace={halt?.trace ?? ""} onHome={home} />
+                ) : step === "tc" ? (
                   <>
                     <div className="sg-tc" role="img" aria-label={`${o.tc}. ${o.tcProgress(digits.length)}`}>
                       {Array.from({ length: TC_DIGITS }, (_, i) => (
@@ -166,15 +186,20 @@ export function StageOnboarding({
               </div>
             </div>
           </main>
-          <Glass fit lens={lens} variant="tray" className={step === "tc" ? "sg-dock is-flat" : "sg-dock"} data-d={step === "tc" ? "keypad" : "cta"} onSize={setSize}>
+          <Glass fit lens={lens} variant="tray" className={step === "tc" && !halted ? "sg-dock is-flat" : "sg-dock"} data-d={halted ? "halt" : step === "tc" ? "keypad" : "cta"} onSize={setSize}>
             {/* The lookup's (and the start's) answer stands in the tray, above the keys, where nothing lies over it. Its own class:
                 `.sg-note` is her notepad page (scene.css), which drew this line 0 px wide and transparent. */}
-            {(step === "tc" || step === "appt") && (busy || note) ? (
+            {halted ? (
+              <Key kind="pri" grow data-halt-home="" onClick={home}>
+                {halted.home}
+              </Key>
+            ) : null}
+            {!halted && (step === "tc" || step === "appt") && (busy || note) ? (
               <p className="sg-tcnote" role={busy ? "status" : "alert"}>
                 {busy ? (step === "tc" ? o.looking : o.starting) : note}
               </p>
             ) : null}
-            {step === "tc" ? (
+            {halted ? null : step === "tc" ? (
               <Keypad
                 busy={busy}
                 canGo={digits.length === TC_DIGITS}
@@ -190,8 +215,8 @@ export function StageOnboarding({
                 {o.go}
               </Key>
             ) : completed ? (
-              <Key kind="pri" onClick={back}>
-                {o.startOver}
+              <Key kind="pri" grow onClick={home}>
+                {haltLines(t, screenLang).home}
               </Key>
             ) : exists ? (
               <Key kind="pri" disabled={busy} onClick={() => void confirm(true)}>
@@ -203,7 +228,7 @@ export function StageOnboarding({
               </Key>
             )}
           </Glass>
-          {step === "appt" && !completed ? (
+          {step === "appt" && !halted && !completed ? (
             <button type="button" className="sg-alt" onClick={notMine}>
               {exists ? o.keep : o.notMine}
             </button>

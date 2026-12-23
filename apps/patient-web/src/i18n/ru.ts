@@ -360,6 +360,11 @@ export const ru: Dict = {
       pending: "Сначала нужна проверка родителем.",
     },
   },
+  /** DRAFT, held for the owner (decision 168 signed the Turkish only; polite "Вы"): never shown; signed lines stand in (stage/halt.ts). */
+  boothErrors: {
+    halt: { title: "Сейчас мы не можем продолжить.", body: "Пожалуйста, обратитесь к сотруднику.", home: "В начало", code: (k: string) => `Код: ${k}` },
+    completed: "Ваша предварительная беседа по этой записи завершена.",
+  },
   milestone: {
     questions: { title: "Вопросы завершены", body: "Теперь давайте вместе посмотрим Вашу сводку." },
     approved: { title: "Ваша сводка подтверждена", body: "Последний шаг: прочитать и подписать." },
@@ -796,10 +801,6 @@ export const ru: Dict = {
       /** Site N6 (draft, waiting for sign-off; shown only once BoothApp.LANGUAGE_FALLBACK_LINE_SIGNED): the chosen
        *  language is not installed or offered on this server and the visit goes on in Turkish. */
       languageFallback: "Выбранный Вами язык сейчас недоступен на этом устройстве. Мы продолжим на турецком языке.",
-      // Decision 168: the Turkish line is signed; this language's draft waits for the owner
-      // (error-screen drafts). Until then the closest signed line: the done screen's "sent" and "finish".
-      completed: "То, что вы рассказали, передано вашему врачу.",
-      startOver: "Завершить",
     },
     done: {
       title: "Готово",
