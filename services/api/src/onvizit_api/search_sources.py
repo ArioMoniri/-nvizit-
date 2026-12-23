@@ -241,6 +241,14 @@ PAGE_ROLES: dict[str, tuple[str, ...]] = {
     "adresler": (),
     "istemler": (),
     "hesabim": (),
+    # Pages the release train added (#327 monitoring and groups, #325 error origin, #324 SQL explorer).
+    "izleme": (),
+    "hizmet-hedefleri": (),
+    "hata-kaynagi": OPERATOR,
+    "bolum-eslemesi": (),
+    "veritabani": ("platform_operator", "auditor"),
+    "degerlendirmeler": (),
+    "anahtarlar": (),
 }
 
 

@@ -352,6 +352,60 @@
         "page"
       ],
       "note": "Kendi hesabınız: arama sayfayı bulur."
+    },
+    "izleme": {
+      "roles": [],
+      "sources": [
+        "page"
+      ],
+      "note": "Yalnızca sayılar ve süreler (dakikalık özetler): bulunacak bir satır yok, arama sayfayı bulur."
+    },
+    "hizmet-hedefleri": {
+      "roles": [],
+      "sources": [
+        "page"
+      ],
+      "note": "Yalnızca sayılar: hizmet hedeflerinin oranları; arama sayfayı bulur."
+    },
+    "hata-kaynagi": {
+      "roles": [
+        "platform_operator"
+      ],
+      "sources": [
+        "page"
+      ],
+      "note": "Hata grupları iz kimliğiyle açılır; izler İzler kaynağında aranır, arama sayfayı bulur."
+    },
+    "bolum-eslemesi": {
+      "roles": [],
+      "sources": [
+        "page"
+      ],
+      "note": "Bölüm eşlemeleri sayfada süzülür; arama sayfayı bulur."
+    },
+    "veritabani": {
+      "roles": [
+        "platform_operator",
+        "auditor"
+      ],
+      "sources": [
+        "page"
+      ],
+      "note": "Salt okunur SQL gezgini: arama yalnızca sayfayı bulur, hiçbir kayıt aranmaz."
+    },
+    "degerlendirmeler": {
+      "roles": [],
+      "sources": [
+        "page"
+      ],
+      "note": "Değerlendirme çalıştırmaları yalnızca sayılardır; arama sayfayı bulur."
+    },
+    "anahtarlar": {
+      "roles": [],
+      "sources": [
+        "page"
+      ],
+      "note": "Anahtarların değerleri hiçbir zaman gösterilmez ya da aranmaz; arama sayfayı bulur."
     }
   }
 }

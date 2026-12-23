@@ -65,8 +65,9 @@ describe("English labels are English", () => {
     );
     // A layout effect: already set when render returns (an effect would leave one frame under lang="tr").
     expect(document.documentElement.lang).toBe("en");
-    const src = readFileSync(resolve(APP, "src/onprem/session.tsx"), "utf8");
-    expect(src).toMatch(/className="ops-sidebar__heading" aria-hidden="true" lang=\{lang\}/);
+    // The group headings moved into the grouped navigation (#327): each carries the page's language.
+    const src = readFileSync(resolve(APP, "src/onprem/PanelNav.tsx"), "utf8");
+    expect(src).toMatch(/className="onp-nav__toggle-text" lang=\{lang\}/);
   });
 });
 

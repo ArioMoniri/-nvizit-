@@ -22,7 +22,7 @@ function storedOpen(): string[] | null {
 }
 
 export function PanelNav({ roles, current }: { roles: ReadonlyArray<string>; current: string | undefined }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const base = useId();
   const groups = groupsFor(roles);
   const here = current ? groupOf(current)?.id : undefined;
@@ -52,7 +52,7 @@ export function PanelNav({ roles, current }: { roles: ReadonlyArray<string>; cur
               onClick={() => g.id !== here && toggle(g.id)}
               aria-disabled={g.id === here || undefined}
             >
-              <span className="onp-nav__toggle-text">
+              <span className="onp-nav__toggle-text" lang={lang}>
                 {t(g.label)} {g.test ? <span className="onp-test-badge">{t("app.testBadge")}</span> : null}
               </span>
               <span className="onp-nav__chev" aria-hidden="true">
