@@ -905,6 +905,10 @@ export const tr = {
       /** Site N6 (draft, waiting for sign-off; shown only once BoothApp.LANGUAGE_FALLBACK_LINE_SIGNED): the chosen
        *  language is not installed or offered on this server and the visit goes on in Turkish. */
       languageFallback: "Seçtiğiniz dil bu cihazda şu anda kullanılamıyor. Görüşmeye Türkçe devam ediyoruz.",
+      /** One pre-visit per appointment: a completed one for this appointment. Signed by the owner (decision 168, 2026-12-23). */
+      completed: "Bu randevu için ön görüşmeniz tamamlandı.",
+      /** The only action there (no staff call). Signed by the owner (decision 168, 2026-12-23). */
+      startOver: "Başa dön",
     },
     done: {
       title: "Tamamlandı",

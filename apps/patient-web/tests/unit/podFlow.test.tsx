@@ -55,7 +55,11 @@ describe("the pod: the session starts from the T.C. number", () => {
     render(<BoothApp />);
     await verify();
     await waitFor(() => expect(posts(calls, "/booth/sessions")).toHaveLength(1));
-    expect(posts(calls, "/booth/sessions")[0]).toEqual({ lookup_id: LOOKUP, choice_id: "c1", confirmed: true, on_existing: null, language: "tr", mode: "voice" });
+    const sent = posts(calls, "/booth/sessions")[0] as { consent_sha256: Record<string, string> };
+    expect(sent).toEqual({ lookup_id: LOOKUP, choice_id: "c1", confirmed: true, on_existing: null, language: "tr", mode: "voice", consent_sha256: expect.any(Object) });
+    // The hashes of the consent texts shown now: a session given back after a reset asks again if they changed.
+    expect(Object.keys(sent.consent_sha256).sort()).toEqual(["ai_processing_cross_border", "health_data_processing", "voice_recording"]);
+    expect(Object.values(sent.consent_sha256).every((h) => /^[0-9a-f]{64}$/.test(h))).toBe(true);
     await waitFor(() => expect(calls.some((c) => c.url.endsWith(`/sessions/${SID}/state`))).toBe(true));
     // The T.C. number never travels anywhere but the lookup.
     expect(calls.filter((c) => JSON.stringify(c.body ?? "").includes("10000000146")).map((c) => c.url.replace(/^.*\/api\/v1/, ""))).toEqual(["/booth/lookup"]);
@@ -75,6 +79,32 @@ describe("the pod: the session starts from the T.C. number", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(o.expired);
     expect(posts(calls, "/booth/sessions")[1]).toMatchObject({ on_existing: "restart" });
     expect(screen.getByRole("img", { name: /0\/11/ })).toBeInTheDocument();
+  });
+
+  it("a completed pre-visit is said with its signed line and only Başa dön (owner decision 168)", async () => {
+    const calls = mockApi({ "/booth/lookup": () => json(ONE), "/booth/sessions": () => err("previsit_done", 409) });
+    render(<BoothApp />);
+    await verify();
+    expect(await screen.findByRole("heading", { name: o.completed })).toBeInTheDocument();
+    expect(o.completed).toBe("Bu randevu için ön görüşmeniz tamamlandı.");
+    expect(screen.queryByRole("button", { name: o.notMine })).toBeNull();
+    expect(screen.queryByRole("button", { name: o.restart })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: o.startOver }));
+    expect(await screen.findByRole("img", { name: /0\/11/ })).toBeInTheDocument();
+    expect(posts(calls, "/booth/sessions")).toHaveLength(1);
+  });
+
+  it("a pre-visit left mid-way comes back at its next question (resumed)", async () => {
+    const q = await stateFixture("question_2");
+    mockApi({
+      "/booth/lookup": () => json(ONE),
+      "/booth/sessions": () => json({ session_id: SID, resume_until: "2026-12-26T10:00:00Z", state: q, resumed: true }, 201),
+      [`/sessions/${SID}/state`]: () => json(q),
+    });
+    render(<BoothApp />);
+    await verify();
+    // The stage greets a session given back ("Kaldığımız yerden devam edelim.") and goes on at its question.
+    expect((await screen.findAllByText(/Kaldığımız yerden devam edelim|Bugün kaç miligram aspirin aldınız\?/, undefined, { timeout: 15_000 })).length).toBeGreaterThan(0);
   });
 
   it.each([

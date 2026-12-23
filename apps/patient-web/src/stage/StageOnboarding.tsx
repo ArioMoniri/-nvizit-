@@ -28,7 +28,9 @@ const BACK_TO_NUMBER = new Set(["lookup_expired", "choice_unknown", "department_
  * appointment is for. "Benim değil" deletes the lookup (`…/reject`) and returns to the number. The number
  * lives only in this component's state until it is sent, and is cleared the moment the answer arrives.
  * "Evet, benim randevum" calls `onVerified` (the caller starts the session; `restart` once the patient chose
- * to redo a pre-visit already filled); its refusals are said here in plain words.
+ * to redo a pre-visit already filled); its refusals are said here in plain words. One pre-visit per
+ * appointment (owner decision 168): a completed one (`previsit_done`) is said with its signed line and
+ * "Başa dön" only, no detail of it and no staff call; a pre-visit left mid-way comes back by itself.
  */
 export function StageOnboarding({
   presentation,
@@ -53,6 +55,7 @@ export function StageOnboarding({
   const [choice, setChoice] = useState<string | null>(null);
   const [picked, setPicked] = useState(false);
   const [exists, setExists] = useState(false);
+  const [completed, setCompleted] = useState(false);
   const [size, setSize] = useState({ h: 0, w: 0 });
 
   const lookup = async () => {
@@ -78,6 +81,7 @@ export function StageOnboarding({
     setChoice(null);
     setPicked(false);
     setExists(false);
+    setCompleted(false);
   };
   const notMine = () => {
     if (found) void api.lookupReject(found.lookup_id);
@@ -93,6 +97,7 @@ export function StageOnboarding({
     } catch (e) {
       const code = e instanceof ApiError ? e.code : "";
       if (code === "previsit_exists") setExists(true);
+      else if (code === "previsit_done") setCompleted(true);
       else {
         const text = { lookup_expired: o.expired, choice_unknown: o.gone, not_found: o.gone, department_unavailable: o.unavailable, previsit_busy: o.elsewhere }[code] ?? o.failed;
         if (BACK_TO_NUMBER.has(code)) back();
@@ -109,7 +114,7 @@ export function StageOnboarding({
   // Her idle loop (`idle.mp4`) dips her head and winks every 6 s, which read as a nod to nothing at the T.C. number.
   const settings = { clips: false, penSound: false, penVolume: 0, rate: 1 };
   const who = (a: LookupAppointment) => [a.doctor, o.today].filter(Boolean).join(" · ");
-  const line = step === "tc" ? o.ask : step === "appt2" ? o.pick : exists ? o.exists : o.found;
+  const line = step === "tc" ? o.ask : step === "appt2" ? o.pick : completed ? o.completed : exists ? o.exists : o.found;
 
   return (
     <StageRoot stage="pip" m={step === "tc" ? "onb" : step} alt={step === "appt"} label={t.stage.call} vars={{ "--dh": `${size.h}px`, "--dkw": `${size.w}px` }}>
@@ -184,6 +189,10 @@ export function StageOnboarding({
               <Key kind="pri" disabled={!choice} onClick={() => setPicked(true)}>
                 {o.go}
               </Key>
+            ) : completed ? (
+              <Key kind="pri" onClick={back}>
+                {o.startOver}
+              </Key>
             ) : exists ? (
               <Key kind="pri" disabled={busy} onClick={() => void confirm(true)}>
                 {o.restart}
@@ -194,7 +203,7 @@ export function StageOnboarding({
               </Key>
             )}
           </Glass>
-          {step === "appt" ? (
+          {step === "appt" && !completed ? (
             <button type="button" className="sg-alt" onClick={notMine}>
               {exists ? o.keep : o.notMine}
             </button>
