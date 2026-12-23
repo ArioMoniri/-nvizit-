@@ -535,6 +535,11 @@ jobs:
       - uses: astral-sh/setup-uv@v6
         with: { version: "${{ env.UV_VERSION }}", python-version: "${{ env.PYTHON_VERSION }}", enable-cache: true }
       - run: uv sync --all-packages --locked
+      # mutmut runs the tests from its copy, packages/protocols/mutants/, one folder deeper than tests/. The
+      # tests find the repository by parents[3] (content/, evals/), which from there is packages/: link the
+      # two folders there so the copy reads the same packs ("no department packs found" otherwise).
+      - name: the repository's content and evals, seen from mutmut's copy
+        run: ln -s ../content packages/content && ln -s ../evals packages/evals
       - name: mutmut (triage + frontier; every mutant must be killed)
         working-directory: packages/protocols
         run: |
