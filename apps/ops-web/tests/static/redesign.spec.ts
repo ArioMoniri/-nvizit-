@@ -221,7 +221,7 @@ test("Bağlantılar: the board's table with a 24-hour strip per endpoint; a row 
   await button.click();
   await expect(button).toHaveAttribute("aria-pressed", "true");
   const detail = page.getByRole("complementary", { name: "Randevu hizmeti" });
-  await expect(detail).toContainText("Son çağrılar");
+  await expect(detail).toContainText("Hastane BT · randevu");
   await axe(page);
   // Keyboard: another row's button by Tab-reachable focus and Enter.
   const model = table.getByRole("button", { name: /Model sunucusu/ });

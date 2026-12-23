@@ -410,9 +410,9 @@ test("records: a records viewer checks what was written, opens one row and sees 
   expect(reveal?.csrf).toBe(true);
   await page.getByRole("link", { name: "Kayıt listesine dön" }).click();
   await expect(page).toHaveURL(/\/kayitlar\/\?.*red=true/);
-  // Nothing else of the API was asked (but the outage, missing-videos and question-alert reminders), and nothing was written.
+  // Nothing else of the API was asked (but the reminders and the side menu's live counts), and nothing was written.
   const asked = (p: string) =>
-    p.startsWith("/admin/v1/auth/") || p.startsWith("/admin/v1/previsit") || p === "/admin/v1/telemetry/alerts" || p === "/admin/v1/catalogue/media/missing" || p === "/admin/v1/catalogue/alerts";
+    p.startsWith("/admin/v1/auth/") || p.startsWith("/admin/v1/previsit") || p === "/admin/v1/telemetry/alerts" || p === "/admin/v1/catalogue/media/missing" || p === "/admin/v1/catalogue/alerts" || p === "/admin/v1/telemetry/endpoints" || p.startsWith("/admin/v1/line-reports");
   expect(server.calls.every((c) => asked(c.path))).toBe(true);
   expect(server.calls.filter((c) => c.method === "PUT" || c.method === "DELETE")).toEqual([]);
   expect(await violations(page)).toEqual([]);
