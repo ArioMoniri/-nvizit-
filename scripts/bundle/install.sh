@@ -61,6 +61,7 @@ BIND=""
 CRON_RUNNING=""
 NO_BACKUP=0
 HEALTH_TIMEOUT=240
+REQUIRE_EXTERNAL=0
 MEDIA_PACK=""
 MEDIA_CHANGED=0
 LOG=""
@@ -123,6 +124,9 @@ Other:
   --media FILE              voices and lip-synced videos from a media pack (onvizit-media-*.tar, made with
                             scripts/bundle/media_pack.sh): every hash checked, the same pack again changes nothing
   --health-timeout SECONDS  how long to wait for the services (default 240)
+  --require-external        also wait on the hospital's outside services (model, speech to text, text to
+                            speech, appointments): one that does not answer then blocks the switch and causes
+                            a rollback. Off by default: they are reported in a WARNING block, never waited on
   --non-interactive, -y     never prompt; fail when something is missing
   --help
 EOF
@@ -189,6 +193,7 @@ parse_args() {
       --public-admin-url) need_value "$@"; PUBLIC_ADMIN_URL="$2"; shift ;;
       --bind) need_value "$@"; BIND="$2"; shift ;;
       --no-backup) NO_BACKUP=1 ;;
+      --require-external) REQUIRE_EXTERNAL=1 ;;
       --non-interactive | -y) INTERACTIVE=0 ;;
       --help | -h) usage; exit 0 ;;
       --prefix) need_value "$@"; PREFIX="$2"; shift ;;
@@ -946,14 +951,33 @@ stop_services() {
   return 0
 }
 
-wait_for_health() {
+gate() { # gate COMMAND ...: the install helper of the release this installer came with, fed the last report.
+  # The same rule judges the new release and a switch back to an older one, whatever that one's helper says.
+  local release=$VERSION
+  [[ -n "$release" && -x "$PREFIX/$release/venv/bin/python" && -f "$PREFIX/$release/installer/install_helper.py" ]] ||
+    release=current
+  printf '%s' "$HEALTH_JSON" | "$PREFIX/$release/venv/bin/python" -I "$PREFIX/$release/installer/install_helper.py" "$@"
+}
+
+# The ready gate waits on our own processes and data alone (process.*, secrets, database, database.owner,
+# keys, content, knowledge: onvizit_ctl.health.ready_gate). The hospital's outside services (endpoint.model,
+# .stt, .tts, .appointments) are reported at the end and never block the switch nor cause a rollback,
+# unless --require-external. `onvizitctl health` itself exits 1 whenever a required check fails, an
+# outside endpoint in the production phase included, so the gate reads the report, never that exit code.
+HEALTH_JSON=""
+OUTAGES_FILE=""
+wait_for_health() { # wait_for_health [own]: own = never wait on the outside services (the switch back)
   step "Waiting for the services to answer"
-  local deadline=$((SECONDS + HEALTH_TIMEOUT)) out=""
+  local deadline=$((SECONDS + HEALTH_TIMEOUT)) out="" args=(health-ready)
+  [[ -n "$OUTAGES_FILE" ]] || OUTAGES_FILE=$PREFIX/var/outside-services.json
+  args+=(--outages "$OUTAGES_FILE")
+  [[ $REQUIRE_EXTERNAL -eq 1 && "${1:-}" != own ]] && args+=(--require-external)
+  HEALTH_JSON=""
   while ((SECONDS < deadline)); do
-    if out=$(ctl health --json 2>/dev/null) &&
-      printf '%s' "$out" | "$PREFIX/current/venv/bin/python" -I "$PREFIX/current/installer/install_helper.py" health-ready; then
+    out=$(ctl health --json 2>/dev/null) || true
+    if [[ -n "$out" ]]; then
       HEALTH_JSON=$out
-      return 0
+      if gate "${args[@]}"; then return 0; fi
     fi
     sleep 2
   done
@@ -961,9 +985,32 @@ wait_for_health() {
   return 1
 }
 
-HEALTH_JSON=""
+health_why() { # health_why [own]: "own: <checks>", "external: <endpoints>" or "none", from the last report
+  local args=(health-why)
+  [[ $REQUIRE_EXTERNAL -eq 1 && "${1:-}" != own ]] && args+=(--require-external)
+  gate "${args[@]}" 2>/dev/null || true
+}
+
 report_health() {
-  printf '%s' "$HEALTH_JSON" | "$PREFIX/current/venv/bin/python" -I "$PREFIX/current/installer/install_helper.py" health-summary
+  gate health-summary
+}
+
+report_external() { # the WARNING block, last thing printed: outside services that do not answer
+  local block
+  [[ -n "$HEALTH_JSON" ]] || return 0
+  block=$(gate health-external --outages "${OUTAGES_FILE:-$PREFIX/var/outside-services.json}" 2>/dev/null) || return 0
+  [[ -n "$block" ]] || return 0
+  printf '%s\n' "$block" >&2
+  log_line "$block"
+}
+
+not_ready() { # not_ready RELEASE WHY: the plain sentence for a release whose gate stayed shut
+  local why=$2
+  case "$why" in
+    external:*) printf '%s' "$1's own processes and data are ready, but --require-external was given and an outside service fails: ${why#external: }" ;;
+    own:*) printf '%s' "$1 is not ready: ${why#own: }" ;;
+    *) printf '%s' "$1 is not ready (no health report)" ;;
+  esac
 }
 
 # ── 8. access, certificate, first admin ─────────────────────────────────────────────────────────────
@@ -1219,12 +1266,13 @@ do_install() {
   COMMITTED=1
   link_command
   start_services "$changed"
-  wait_for_health || die "$EXIT_HEALTH" "the services did not become ready within $HEALTH_TIMEOUT s"
+  wait_for_health || die "$EXIT_HEALTH" "the services did not become ready within $HEALTH_TIMEOUT s: $(not_ready "$VERSION" "$(health_why)"); see onvizitctl health"
   report_health
   install_boot_hook
   record_state
   print_links
   first_admin
+  report_external
 }
 
 import_media() { # import_media die|warn: the pack given with --media (MEDIA_CHANGED=1 when it changed)
@@ -1324,15 +1372,26 @@ do_upgrade() {
   import_media warn
   start_services 1
   if ! wait_for_health; then
-    warn "$VERSION did not become ready: switching back to $installed"
+    local why back
+    why=$(not_ready "$VERSION" "$(health_why)")
+    case "$why" in
+      *"--require-external"*) warn "$why. Switching back to $installed only because of that outside service" ;;
+      *) warn "$why. Switching back to $installed" ;;
+    esac
     switch_link current "$installed"
     switch_link previous "$VERSION"
     start_services 1
     if [[ "$revision" != "$head" ]]; then
-      die "$EXIT_HEALTH" "$VERSION failed and its migrations changed the database; restore $PREFIX/var/backups/pre-$VERSION.dump (onvizitctl stop; onvizitctl db restore FILE --yes) before relying on $installed"
+      die "$EXIT_HEALTH" "$why; its migrations changed the database; restore $PREFIX/var/backups/pre-$VERSION.dump (onvizitctl stop; onvizitctl db restore FILE --yes) before relying on $installed"
     fi
-    wait_for_health || die "$EXIT_HEALTH" "$installed did not come back either; see onvizitctl health"
-    die "$EXIT_HEALTH" "$VERSION did not become ready; $installed runs again"
+    # The switch back waits on $installed's own processes and data only, whatever --require-external says.
+    if ! wait_for_health own; then
+      back=$(health_why own)
+      die "$EXIT_HEALTH" "$why; after the switch back, $(not_ready "$installed" "$back"); see onvizitctl health"
+    fi
+    report_health
+    report_external
+    die "$EXIT_HEALTH" "$why; $installed runs again (its own processes and data are ready)"
   fi
   # Keep the current and the previous release; older ones go.
   local entry
@@ -1345,6 +1404,7 @@ do_upgrade() {
   install_boot_hook
   record_state
   print_links
+  report_external
 }
 
 do_rollback() {
@@ -1370,10 +1430,11 @@ do_rollback() {
   switch_link current "$previous"
   switch_link previous "$installed"
   start_services 1
-  wait_for_health || die "$EXIT_HEALTH" "$previous did not become ready; see onvizitctl health"
+  wait_for_health || die "$EXIT_HEALTH" "$(not_ready "$previous" "$(health_why)"); see onvizitctl health"
   report_health
   record_state
   print_links
+  report_external
 }
 
 do_uninstall() {
