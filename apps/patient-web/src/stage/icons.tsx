@@ -33,15 +33,6 @@ const LINE = {
   history: <path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1M3.5 4.5v4h4M12 7.5V12l3 2" />,
   minus: <path d="M6 12h12" />,
   plus: <path d="M12 6v12M6 12h12" />,
-  // The reasons of the "Sorun bildir" sheet: no sound, pronunciation, the question, my answer, slow, the picture,
-  // something else; and "hear it again".
-  noSound: <path d="M4 9.5h3.5L12 5.500v13L7.500 14.500H4ZM16 9.500l5 5M21 9.500l-5 5" />,
-  speak: <path d="M4 12c0-4.400 3.600-7.500 8-7.500s8 3.100 8 7.500-3.600 7.500-8 7.500c-1.300 0-2.500-.3-3.600-.8L4 20l1.100-3.700A7.200 7.200 0 0 1 4 12ZM8.500 12h7M8.500 9h4" />,
-  ask: <path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM9.500 9.300a2.600 2.600 0 0 1 5 .9c0 1.700-2.500 2.200-2.500 3.800M12 17h.01" />,
-  slow: <path d="M7 3.500h10M7 20.500h10M8 3.500c0 4.500 8 4.500 8 8.500s-8 4-8 8.500M16 3.500c0 4.500-8 4.500-8 8.500" />,
-  picture: <path d="M3.500 5.500h17v13h-17ZM3.500 15.500l5-4.500 4 3.500 3-2.500 5 4M15.500 9.300h.01" />,
-  more: <path d="M6 12h.01M12 12h.01M18 12h.01" />,
-  play: <path d="M8 5.500v13l10-6.500Z" />,
 } as const;
 
 export type LineIcon = keyof typeof LINE;

@@ -980,7 +980,7 @@ class ConversationTraceEvent(Base):
 
 
 class LineReport(Base):
-    """A problem reported with a line at the booth (migrations 0021, 0029, RB-57): the line, never who."""
+    """A problem reported with a line at the booth (migration 0021, RB-57): the line and the trace id only."""
 
     __tablename__ = "line_report"
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
@@ -999,12 +999,6 @@ class LineReport(Base):
     note: Mapped[str | None] = mapped_column(Text)
     handled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     handled_by: Mapped[str | None] = mapped_column(String(128))
-    # Migration 0029: the full time, the booth screen and build, the pack's hash and the line's key.
-    reported_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
-    screen: Mapped[str | None] = mapped_column(String(32))
-    app_version: Mapped[str | None] = mapped_column(String(64))
-    kit_version: Mapped[str | None] = mapped_column(String(64))
-    line_key: Mapped[str] = mapped_column(String(32), nullable=False)
 
 
 class ResearchReading(Base):

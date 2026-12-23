@@ -95,7 +95,7 @@ export const STAGE_PRESENTATION: Json = {
     ],
   },
   colleague: { mode: "voice_only", name: "Vida", handover_line: "Meslektaşımın size bir sorusu var.", return_line: "Teşekkürler, not aldım. Devam edelim." },
-  voice: { rate_default: 1.2, rate_min: 0.8, rate_max: 1.6, rate_step: 0.1, barge_in: true, confirm_heard: true },
+  voice: { rate_default: 1.2, rate_min: 0.8, rate_max: 1.6, rate_step: 0.1, barge_in: true, confirm_heard: true, answer_max_s: 20 },
   mascot: { enabled: true, clips_enabled: true },
   pen_sound: { enabled: true, volume: 0.15 },
   ui: { mode: "stage" },
@@ -459,6 +459,8 @@ export class FixtureApi {
     // RB-57: line timings and line reports (ids only), like services/api.
     if (method === "POST" && sub === "timings") return this.json(route, { accepted: Array.isArray(b.samples) ? b.samples.length : 0 }, 202);
     if (method === "POST" && sub === "line-reports") return this.json(route, { reported: true }, 201);
+    // Issue 396: one hearing prompt, counted by kind (the panel's İzleme).
+    if (method === "POST" && sub === "hearing") return this.json(route, { counted: true }, 202);
     if (method === "POST" && sub === "red/core/stop") {
       // Like services/api: the core ends at once (idempotent on the RED screen).
       if (this.current === "red_core") this.current = "red";

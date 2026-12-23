@@ -437,7 +437,7 @@ for (const size of SIZES) {
         .first()
         .evaluate((el) => getComputedStyle(el).getPropertyValue("corner-shape"));
       expect(keyShape).toContain("superellipse(1.6)");
-      await page.locator(".rp-entry").click();
+      await page.locator(".sg-flag button").click();
       const dlg = page.locator("dialog[open]");
       await expect(dlg).toBeVisible();
       await expect(dlg).toHaveAttribute("data-ui", "glass-dialog");

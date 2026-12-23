@@ -10,21 +10,18 @@ from __future__ import annotations
 
 import json
 import time
-from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 import httpx
 from onvizit_obs import SafeError
 from onvizit_obs.endpoints import EndpointTelemetry, address_of
-from sqlalchemy import event, func, select
-from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
+from sqlalchemy import event
+from sqlalchemy.ext.asyncio import AsyncEngine
 
 from onvizit_api.canonical import iso, utcnow
 from onvizit_api.config import Settings
 from onvizit_api.db import ping
-from onvizit_api.models import LineReport
-from onvizit_api.traces import NO_SOUND
 
 #: The endpoints this process calls, in the order the page lists them.
 API_ENDPOINTS = ("appointments", "database", "inference", "who_map", "tsa", "deid")
@@ -187,37 +184,3 @@ def access_links(path: str) -> dict[str, Any]:
     if not isinstance(doc, dict) or not isinstance(doc.get("links"), list) or not doc["links"]:
         raise unavailable
     return {"links": doc["links"], "kiosk_command": doc.get("kiosk_command")}
-
-
-# --- the booth's "Ses yok" reports on the speech row ------------------------------------------------------
-
-#: "Ses yok" reports in the last hour that turn the speech (TTS) row to a warning, and to an alarm.
-NO_SOUND_WARN_1H, NO_SOUND_ALARM_1H = 1, 3
-
-
-async def booth_sound_reports(db: AsyncSession, now: datetime | None = None) -> dict[str, Any]:
-    """The booth's "Ses yok" line reports (``line_report.category = no_sound``) over 1 h and 24 h, the
-    lines they name and the last one's time, with the alert they raise on the speech (TTS) row: ``warn``
-    from :data:`NO_SOUND_WARN_1H` in an hour, ``alarm`` from :data:`NO_SOUND_ALARM_1H`. Counts only."""
-    now = now or utcnow()
-    since = now - timedelta(hours=24)
-    hour = now - timedelta(hours=1)
-    row = (
-        await db.execute(
-            select(
-                func.count().filter(LineReport.reported_at >= hour),
-                func.count(),
-                func.count(func.distinct(LineReport.line_key)),
-                func.max(LineReport.reported_at),
-            ).where(LineReport.category == NO_SOUND, LineReport.reported_at >= since)
-        )
-    ).one()
-    last_1h, last_24h, lines, latest = int(row[0]), int(row[1]), int(row[2]), row[3]
-    alert = "alarm" if last_1h >= NO_SOUND_ALARM_1H else "warn" if last_1h >= NO_SOUND_WARN_1H else None
-    return {
-        "no_sound_1h": last_1h,
-        "no_sound_24h": last_24h,
-        "lines_24h": lines,
-        "last_at": iso(latest) if latest else None,
-        "alert": alert,
-    }

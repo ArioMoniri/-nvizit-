@@ -64,12 +64,10 @@ Each JSON example below is checked against a JSON Schema in `docs/contracts/sche
 | `0020_conversation_traces` | `conversation_trace`, `conversation_trace_event` (append-only): anonymised conversation traces for the admin panel, no link to the visit (section 16) | RB-50 |
 | `0021_line_reports` | `line_report`: problems reported with a line at the booth (the line and the trace id only, a de-identified note, the admin's handled mark); `conversation_trace_event` gains the kind `timing` (section 16.1) | RB-57 |
 | `0022_partial_saves` | `previsit_record` gains `completion` and `stopped_at`, `previsit_revision` gains `completion` (sections 3.1, 3.2, 10.6); `research_reading` and `research_word_timing`: how far a research record's story was read aloud and the word times of each take, by the research id alone (section 4.3) | RB-63, RB-64 |
-| `0029_line_report_detail` | `line_report` gains `reported_at` (the full time), `screen`, `app_version`, `kit_version` and `line_key` (repeated reports of one line counted together; backfilled for rows already kept), and the reasons of the booth's "Sorun bildir" sheet (section 16.1) | RB-57 |
 
 All are additive: no existing table changes except the new defaulted column `previsit_record.is_test` and the
 new nullable columns `previsit_record.completion`, `previsit_record.stopped_at` and `previsit_revision.completion`
-(NULL on a row or revision written before `0022`; no existing row or revision is updated), and the new columns
-of `line_report` (`0029`: `reported_at` and `line_key` are filled for the reports already kept). `scripts/sql/previsit_roles.sql` (section 3.4) is optional and is
+(NULL on a row or revision written before `0022`; no existing row or revision is updated). `scripts/sql/previsit_roles.sql` (section 3.4) is optional and is
 run separately, because the database user handed over with the pod may not be allowed to create roles.
 
 ## 2 Ports and access links
@@ -1364,6 +1362,7 @@ and the database connection are needed before the table can be read.
 | `tts.language` | string | language code (`tr`, `en-GB`); empty = the visit's language | `""` | Settings › Text to speech | live |
 | `model.auth_header` | string | HTTP header name, 1–64 chars; carries `model.api_key` | `"Authorization"` | Settings › Model | live |
 | `voice.confirm_heard` | boolean | true or false | `true` | Settings › Voice | live |
+| `voice.answer_max_s` | integer | 5–120 seconds; a spoken answer ends after this long whatever is heard (the open story four times) | `20` | Settings › Voice | live |
 | `voice.heard_pick_ms` | integer | 500–5000 ms | `1500` | Settings › Voice | live |
 | `booth.idle_s` | integer | 30–1800, above `booth.idle_warn_s` | `120` | Settings › Limits | live |
 | `booth.idle_warn_s` | integer | 10–120, below `booth.idle_s` | `30` | Settings › Limits | live |
@@ -1652,6 +1651,7 @@ Defaults as one document (what `GET /admin/v1/settings` returns under `values` o
   "tts.language": "",
   "model.auth_header": "Authorization",
   "voice.confirm_heard": true,
+  "voice.answer_max_s": 20,
   "voice.heard_pick_ms": 1500,
   "booth.idle_s": 120,
   "booth.idle_warn_s": 30,
@@ -2965,35 +2965,20 @@ only; `ms` 0), `ms` (0–120000), and the line's `item_id`, `wording_id`, `clip_
 `{from, to, days: [{day, route, n, p50, p95, max}], slowest: [{route, ms, item_id, wording_id, speaker, day,
 trace_id}]}`; a model call's route is `model:<lane>`.
 
-**Reports.** `POST /api/v1/sessions/{id}/line-reports` (`201 {reported: true}`) with `category` (`no_sound`
-"Ses yok / duyulmuyor", `pronunciation` "Yanlış telaffuz", `not_understood` "Soruyu anlamadım", `misheard`
-"Yanıtımı yanlış anladı / yanlış yazdı", `slow` "Çok yavaş / bekletti", `display` "Görüntü sorunu", `other`
-"Başka bir şey"; an older booth's `question` and `media` are still taken), the line's `item_id`, `wording_id`,
-`clip_id`, `live`, `speaker`, the booth `screen` (`^[a-z][a-z0-9_]{0,31}$`) and build (`app_version`), and an
-optional `note` (the booth allows 200 characters; up to 280 are taken from an older booth, 200 are kept). The
-API stores the line, the full time (`reported_at`), the session's department and language, the department
-pack's hash (`kit_version`, 16 hex), a key of the line (`line_key`: sha256 of item, wording, clip, clip or live
-and language, 32 hex), the trace id while the trace is still linked (else none) and the note **de-identified**
-(as in section 16); never the session, the visit or an identity. The booth's labelled "Sorun bildir" button is
-in the stage view's control row (pod only), in the same place on every stage screen, never on the RED screen,
-shown with `reports.enabled` (default `true`); its sheet quotes the line being reported (or the one before),
-offers to hear it again, and never pauses the interview. A voice note is not offered.
+**Reports.** `POST /api/v1/sessions/{id}/line-reports` (`201 {reported: true}`) with `category`
+(`pronunciation`, `question`, `media`, `other`), the line's `item_id`, `wording_id`, `clip_id`, `live`,
+`speaker`, and an optional `note` (≤ 280 characters). The API stores the line, the session's department and
+language, the trace id while the trace is still linked (else none) and the note **de-identified** (as in
+section 16); never the session, the visit or an identity. The booth's control is in the stage view's top band
+(pod only), next to the history and microphone buttons, shown with `reports.enabled` (default `true`: its
+patient texts in tr/en/ar/ru are signed, owner decision 121); it never pauses the interview.
 
 `GET /admin/v1/line-reports` (filters `category`, `speaker`, `clip` = `live` / `clip` / a clip id,
 `language`, `from`, `to`, `handled` = `true` / `false`; `{items, total, offset, limit, counts}`) and
 `POST /admin/v1/line-reports/{id}/handled` `{handled: true|false}` (audited `line_report.handled` /
-`line_report.reopened`); `platform_operator` only. `GET /admin/v1/line-reports/lines` (the same filters;
-`{items, total, offset, limit}`) groups them by `line_key`, the line reported most first: `{line_key, count,
-open, first_at, last_at, categories, department, item_id, label, wording_id, clip_id, live, language, speaker,
-screens, app_versions, kit_versions, notes (the latest 3), trace_ids}`; `POST
-/admin/v1/line-reports/lines/{line_key}/handled` marks every report of one line (one audit row,
-`line_report.line_handled` / `line_report.line_reopened`, with the number changed). The admin page "Satır
-bildirimleri" (`/bildirimler/`) lists by line with the count, plays the clip, links each line to the question
-catalogue (`/sorular/?department=&item=`) and asks a quote to make the line's clip again (section 14.3).
-`GET /admin/v1/telemetry/endpoints` carries `booth_reports` `{no_sound_1h, no_sound_24h, lines_24h, last_at,
-alert}` (also on the `tts` row): `warn` from one "Ses yok" report in the last hour, `alarm` from three; the
-"Bağlantılar" page shows it on the speech row. Reports are deleted with the traces of the same age
-(`traces.retention_days`).
+`line_report.reopened`); `platform_operator` only. The admin page "Satır bildirimleri" (`/bildirimler/`) links
+each line to the question catalogue (`/sorular/?department=&item=`), where its clip is made again (section
+14.3). Reports are deleted with the traces of the same age (`traces.retention_days`).
 
 <!-- sql: ddl -->
 ```sql
@@ -3011,12 +2996,7 @@ CREATE TABLE line_report (
   language                  varchar(8)  NOT NULL,
   note                      text,
   handled_at                timestamptz,
-  handled_by                varchar(128),
-  reported_at               timestamptz NOT NULL,
-  screen                    varchar(32),
-  app_version               varchar(64),
-  kit_version               varchar(64),
-  line_key                  varchar(32) NOT NULL
+  handled_by                varchar(128)
 );
 ```
 

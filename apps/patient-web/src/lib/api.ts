@@ -141,21 +141,8 @@ async function request<S extends z.ZodTypeAny>(
 
 /** RB-57: one latency the booth measured for a line. */
 export type LineTiming = { route: "clip" | "live_tts" | "stt" | "silent"; ms: number; item_id?: string | null; wording_id?: string | null; clip_id?: string | null; speaker?: "viva" | "vida" | "vela" | null; cached?: boolean | null };
-/** The reasons of the "Sorun bildir" sheet, in the order it lists them (the api also takes an older booth's two). */
-export const REPORT_CATEGORIES = ["no_sound", "pronunciation", "not_understood", "misheard", "slow", "display", "other"] as const;
-export type ReportCategory = (typeof REPORT_CATEGORIES)[number];
-export type LineReport = {
-  category: ReportCategory;
-  item_id?: string | null;
-  wording_id?: string | null;
-  clip_id?: string | null;
-  live: boolean;
-  speaker?: "viva" | "vida" | "vela" | null;
-  note?: string | null;
-  /** The booth screen the report was sent from, and the booth build. */
-  screen?: string;
-  app_version?: string;
-};
+export type ReportCategory = "pronunciation" | "question" | "media" | "other";
+export type LineReport = { category: ReportCategory; item_id?: string | null; wording_id?: string | null; clip_id?: string | null; live: boolean; speaker?: "viva" | "vida" | "vela" | null; note?: string | null };
 
 const post = (body: unknown): RequestInit => ({ method: "POST", body: JSON.stringify(body) });
 const enc = encodeURIComponent;
@@ -234,6 +221,8 @@ export function createApi(fetcher: Fetcher = (...a) => fetch(...a)) {
     /** RB-57: latencies measured for lines (ids and milliseconds only), kept in the session's anonymised trace. */
     timings: (id: string, samples: LineTiming[]) => request(fetcher, `${s(id)}/timings`, z.object({ accepted: z.number() }), post({ samples })),
     /** RB-57: a problem with the line just spoken: the line's ids and an optional short note (de-identified by the api). */
+    /** Issue 396 (#353): one hearing prompt the booth showed, counted for the panel's İzleme; no audio, no words. */
+    hearing: (id: string, kind: "far" | "close" | "noisy" | "unclear") => request(fetcher, `${s(id)}/hearing`, z.object({ counted: z.literal(true) }), post({ kind })),
     lineReport: (id: string, b: LineReport) => request(fetcher, `${s(id)}/line-reports`, z.object({ reported: z.literal(true) }), post(b)),
     /** Candidate readings of a free-text answer; the booth confirms one with the patient before `answer`. */
     // `checkShown`: the question was shown as the check of a told "no" (review of pack revision 22, SC8).

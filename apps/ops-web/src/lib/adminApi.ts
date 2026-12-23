@@ -356,18 +356,11 @@ export type LatencyRow = { day: string; route: string; n: number; p50: number; p
 export type SlowLine = { day: string; route: string; ms: number; item_id: string | null; wording_id: string | null; speaker: string | null; trace_id: string };
 export type Latency = { from: string; to: string; days: LatencyRow[]; slowest: SlowLine[] };
 /** RB-57: a problem reported with a line at the booth: the line and the trace id only. */
-export type LineReportCategory = "no_sound" | "pronunciation" | "not_understood" | "misheard" | "slow" | "display" | "other" | "question" | "media";
 export type LineReport = {
   id: string;
   trace_id: string | null;
   reported_on: string;
-  /** Migration 0029: the full time, the booth screen and build, the pack's hash and the line's key. */
-  reported_at: string;
-  screen: string | null;
-  app_version: string | null;
-  kit_version: string | null;
-  line_key: string;
-  category: LineReportCategory;
+  category: "pronunciation" | "question" | "media" | "other";
   department: string | null;
   item_id: string | null;
   wording_id: string | null;
@@ -423,29 +416,6 @@ export type ResearchTelemetry = {
 };
 export type LineReportFilters = Partial<Record<"category" | "speaker" | "clip" | "language" | "from" | "to" | "handled", string>>;
 export type LineReportList = { items: LineReport[]; total: number; offset: number; limit: number; counts: Record<string, number> };
-/** The reports of one line (`line_key`), the line most reported first. */
-export type LineReportLine = {
-  line_key: string;
-  count: number;
-  open: number;
-  first_at: string;
-  last_at: string;
-  categories: Record<string, number>;
-  department: string | null;
-  item_id: string | null;
-  label: string | null;
-  wording_id: string | null;
-  clip_id: string | null;
-  live: boolean;
-  language: string | null;
-  speaker: string | null;
-  screens: string[];
-  app_versions: string[];
-  kit_versions: string[];
-  notes: Array<{ at: string; category: string; note: string }>;
-  trace_ids: string[];
-};
-export type LineReportLines = { items: LineReportLine[]; total: number; offset: number; limit: number };
 
 /** One acceptance test patient (owner decision 99); the T.C. number comes back masked only. */
 export type TestPatient = {
@@ -641,13 +611,6 @@ export const adminApi = {
       return adminRequest<LineReportList>("GET", `/line-reports${q ? `?${q}` : ""}`, { signal });
     },
     handled: (reportId: string, handled: boolean) => adminRequest<LineReport>("POST", `/line-reports/${id(reportId)}/handled`, { body: { handled } }),
-    /** The same filters, grouped by line. */
-    lines: (filters: LineReportFilters & { offset?: number }, signal?: AbortSignal) => {
-      const q = new URLSearchParams(Object.entries(filters).filter(([, v]) => v !== undefined && v !== "" && v !== 0).map(([k, v]) => [k, String(v)])).toString();
-      return adminRequest<LineReportLines>("GET", `/line-reports/lines${q ? `?${q}` : ""}`, { signal });
-    },
-    /** Every report of one line handled (or open again); one audit row. */
-    lineHandled: (lineKey: string, handled: boolean) => adminRequest<{ line_key: string; changed: number; count: number; open: number }>("POST", `/line-reports/lines/${id(lineKey)}/handled`, { body: { handled } }),
   },
 
   /** Acceptance test patients (`platform_operator` only; every change is audited by the API). */

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { FixtureApi, STAGE_PRESENTATION } from "./fixtureApi";
+import { FixtureApi } from "./fixtureApi";
 import { expectNoAxeViolations } from "./helpers";
 
 /**
@@ -191,9 +191,8 @@ test("stage RED path: after a red-flag answer the visit turns quiet, and nothing
   expect(await page.locator(".sg-chip").getAttribute("data-note")).not.toBe("fly");
   expect(await page.evaluate(() => Object.keys(window.sessionStorage).some((k) => k.startsWith("onvizit.stage.quiet.")))).toBe(true);
   await dock(page).getByRole("button", { name: "Hayır" }).click();
-  // The RED screen itself is the existing one, with no "Sorun bildir".
+  // The RED screen itself is the existing one.
   await expect(page.locator(".stg")).toHaveCount(0, { timeout: 30_000 });
-  await expect(page.locator(".rp-entry")).toHaveCount(0);
 });
 
 test("colleague on video: he is shown, she waits in a corner, and the logo never lies under either", async ({ page }) => {
@@ -273,63 +272,6 @@ test("subtle (the default): no particles anywhere; the capsule answers a settled
   expect(before).toBeGreaterThanOrEqual(0);
 });
 
-test.describe("voice", () => {
-  test.use({ permissions: ["microphone"] });
-
-  // The fixture STT socket "recognises" the scripted words a moment after it opens, then finalises them.
-  const sayNo = (page: Page) =>
-    page.routeWebSocket(/\/api\/v1\/sessions\/[^/]+\/stt$/, (ws) => {
-      let frames = 0;
-      ws.onMessage((m) => {
-        if (typeof m === "string") return;
-        frames += 1;
-        if (frames === 12) ws.send(JSON.stringify({ type: "final", text: "hayır", words: [], stt_run_id: "0193a1b2-0004-7000-8000-000000000001" }));
-      });
-    });
-
-  // `voice.confirm_heard` switched off in the admin panel: the answer goes on the pause, as before RB-67.
-  test("always listening: a spoken answer is sent after a pause, with no button pressed; the mic can be muted", async ({ page }) => {
-    const api = new FixtureApi({ resumeAt: "question_1", presentation: { host: { intro_lines: [] }, voice: { ...(STAGE_PRESENTATION.voice as object), confirm_heard: false } } });
-    await sayNo(page);
-    await open(page, api, [...CONSENTS, "voice_recording"]);
-    await expect(line(page)).toContainText("Ağrı kolunuza", { timeout: 30_000 });
-    // Her words are heard and shown over her torso, then sent on their own.
-    await expect(page.locator(".sg-heard:not(.is-gone)")).toContainText("hayır", { timeout: 30_000 });
-    await expect.poll(() => api.posts("/answers")[0], { timeout: 30_000 }).toMatchObject({ item_id: "cp_radiation_arm", value: "no", mode: "voice", text: "hayır" });
-    expect(api.posts("/mode")).toContainEqual({ mode: "voice" });
-
-    const mute = page.getByRole("button", { name: "Mikrofonu kapat" });
-    await expect(mute).toHaveAttribute("aria-pressed", "true");
-    await mute.click();
-    await expect(page.getByRole("button", { name: "Mikrofonu aç" })).toHaveAttribute("aria-pressed", "false");
-  });
-
-  // RB-67, owner decision 127 (on at install): what was heard waits in the field; exactly the confirmed text goes.
-  test("what we heard: the transcript waits in the field under the signed line; the corrected text is what is sent; the mic can still be muted", async ({ page }) => {
-    const api = new FixtureApi({ resumeAt: "question_1", presentation: { host: { intro_lines: [] } } });
-    await sayNo(page);
-    await open(page, api, [...CONSENTS, "voice_recording"]);
-    await expect(line(page)).toContainText("Ağrı kolunuza", { timeout: 30_000 });
-    const field = dock(page).getByRole("textbox", { name: "Yanıtınız" });
-    await expect(field).toHaveValue("hayır", { timeout: 30_000 });
-    await expect(dock(page).locator(".sg-heardnote")).toHaveText("Söylediklerinizi böyle anladık. Doğruysa gönderin, değilse düzeltin.");
-    await expect(dock(page).getByRole("button", { name: "Yeniden söyleyin" })).toBeVisible();
-    // Nothing is sent until the patient sends it.
-    await page.waitForTimeout(2500);
-    expect(api.posts("/answers")).toEqual([]);
-    expect(api.posts("/mode")).toContainEqual({ mode: "voice" });
-    await field.fill("evet");
-    await dock(page).getByRole("button", { name: "Böyle gönderin" }).click();
-    await expect.poll(() => api.posts("/answers")[0], { timeout: 30_000 }).toMatchObject({ item_id: "cp_radiation_arm", value: "yes", text: "evet" });
-    expect(JSON.stringify(api.posts("/answers"))).not.toContain("hayır");
-
-    const mute = page.getByRole("button", { name: "Mikrofonu kapat" });
-    await expect(mute).toHaveAttribute("aria-pressed", "true");
-    await mute.click();
-    await expect(page.getByRole("button", { name: "Mikrofonu aç" })).toHaveAttribute("aria-pressed", "false");
-  });
-});
-
 test("research on the stage: the owner's invitation just above the unchanged consent text; both answers alike, nothing pre-selected", async ({ page }) => {
   const api = new FixtureApi({ resumeAt: "research", research: true, presentation: {} });
   await api.install(page);
@@ -356,4 +298,42 @@ test("research on the stage: the owner's invitation just above the unchanged con
   await expect(page.locator(".sg-cele")).toHaveCount(0);
 });
 
-// RB-57: "Sorun bildir" (the entry, the sheet, the report sent) is in report.spec.ts.
+// RB-57: "report a problem" with the line just spoken. On by default (its texts are signed, owner decision 121);
+// a round control in the top band opens a sheet; the interview is never answered from it.
+test("report a problem: hidden when switched off in the admin panel", async ({ page }) => {
+  const off = new FixtureApi({ resumeAt: "question_1", presentation: { reports: { enabled: false } } });
+  await open(page, off);
+  await expect(line(page)).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole("button", { name: "Bu satırla ilgili sorun bildir" })).toHaveCount(0);
+});
+
+for (const lang of ["tr", "ar"] as const) {
+  test(`report a problem: send one, ${lang}`, async ({ page }) => {
+    const api = new FixtureApi({ resumeAt: "question_1", presentation: {}, language: lang });
+    await open(page, api);
+    await expect(line(page)).toBeVisible({ timeout: 30_000 });
+    const answers = api.posts("/answers").length;
+    const flag = page.locator(".sg-flag button");
+    await expect(flag).toBeVisible();
+    const box = (await flag.boundingBox())!;
+    expect(box.width).toBeGreaterThanOrEqual(48);
+    expect(box.height).toBeGreaterThanOrEqual(48);
+    await flag.click();
+    const sheet = page.locator("dialog[open]");
+    await expect(sheet).toBeVisible();
+    await expect(sheet.locator("button[role='radio']")).toHaveCount(4);
+    await sheet.locator("button[role='radio']").first().click();
+    await sheet.locator("textarea").fill("ses biraz bozuk");
+    await sheet.locator(".ov-btn--primary").click();
+    await expect(page.locator("dialog[open]")).toHaveCount(0);
+    await expect(page.locator(".sg-report__thanks[data-shown]")).toBeVisible();
+    await expect.poll(() => api.posts("/line-reports").length).toBe(1);
+    const sent = api.posts("/line-reports")[0] as Record<string, unknown>;
+    expect(sent).toMatchObject({ category: "pronunciation", note: "ses biraz bozuk" });
+    expect(Object.keys(sent).sort()).toEqual(["category", "clip_id", "item_id", "live", "note", "speaker", "wording_id"]);
+    // Nothing was answered from the sheet, and the question is still on screen.
+    expect(api.posts("/answers").length).toBe(answers);
+    await expect(line(page)).toBeVisible();
+    if (lang === "ar") expect(await page.evaluate(() => document.documentElement.dir)).toBe("rtl");
+  });
+}

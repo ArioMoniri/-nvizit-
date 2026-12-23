@@ -382,30 +382,3 @@ test("records: a records viewer checks what was written, opens one row and sees 
   expect(server.calls.filter((c) => c.method === "PUT" || c.method === "DELETE")).toEqual([]);
   expect(await violations(page)).toEqual([]);
 });
-
-test("RB-57: Satır bildirimleri by line, and the booth's “Ses yok” alert on Bağlantılar", async ({ page }) => {
-  await page.goto(`${server.origin}/`);
-  await signIn(page);
-  await expect(page).toHaveURL(`${server.origin}/ayarlar/`);
-  await page.goto(`${server.origin}/bildirimler/`);
-  const card = page.locator(".onp-report-line").first();
-  await expect(card.getByRole("heading", { name: "Göğüs ağrısı" })).toBeVisible();
-  await expect(card.getByLabel("4 bildirim")).toHaveText("4");
-  await expect(card).toContainText("Ses yok: 3");
-  await expect(card.locator("audio")).toHaveAttribute("src", /\/admin\/v1\/catalogue\/media\/file\/voice\/a{64}$/);
-  await expect(card.getByRole("link", { name: "Katalogda aç" })).toHaveAttribute("href", "/sorular/?department=dahiliye&item=chest_pain_present");
-  await expect(card.getByRole("button", { name: "Bu satırı yeniden üret" })).toBeVisible();
-  await axe(page);
-  await shot(page, "rb57-line-reports");
-  await card.getByRole("button", { name: "Tümü ele alındı" }).click();
-  await expect(card.getByRole("button", { name: "Yeniden aç" })).toBeVisible();
-  expect(server.calls.some((c) => c.method === "POST" && c.path.endsWith(`/line-reports/lines/${"f".repeat(32)}/handled`) && c.csrf)).toBe(true);
-
-  await page.goto(`${server.origin}/baglantilar/`);
-  const alert = page.locator("[data-booth-alert='alarm']");
-  await expect(alert).toContainText("son 1 saatte 3");
-  await expect(alert.getByRole("link", { name: "Satır bildirimleri" })).toHaveAttribute("href", "/bildirimler/?view=lines&category=no_sound");
-  await expect(page.getByRole("row", { name: /Yazıyı konuşmaya çevirme/ })).toContainText("Kabin: ses yok (3)");
-  await axe(page);
-  await shot(page, "rb57-connections-tts-alert");
-});

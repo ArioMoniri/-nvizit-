@@ -11,7 +11,7 @@ import { useStt } from "@/hooks/useStt";
 import { usePublishPresence } from "@/components/presence";
 import { Dialog } from "@/components/Dialog";
 import { DepartmentPicker } from "@/components/DepartmentPicker";
-import { bindLineTiming, lineShown, setLineItem } from "@/lib/lineTiming";
+import { bindLineTiming, setLineItem } from "@/lib/lineTiming";
 import { exampleChips, isStepper, isZeroToTen, replyYesNo, toldConfirm, valueLabel } from "@/chat/answer";
 import { FactsCard } from "@/chat/ChatScreen";
 import { EntryChips } from "@/chat/EntryChips";
@@ -34,7 +34,6 @@ import { Mascot } from "./Mascot";
 import { ReportLine } from "./ReportLine";
 import { MicNotice } from "./MicNotice";
 import { boothErrorSigned } from "./tcErrors";
-import { ReportIssueButton } from "./ReportIssueButton";
 import { HistoryBody, Journey, Sheet, SummaryBody, type Note } from "./Panels";
 import { Notepad } from "./Notepad";
 import { LIFT_RATE, LOWER_RATE, type PadMode } from "./notepad";
@@ -48,8 +47,9 @@ import { StageRoot, Words, lowPower } from "./StageRoot";
 import { Ico } from "./icons";
 import { HOST_CLIPS, MANIFEST, colleagueFrame, frame, initialMascot, mascotReducer, type ClipInfo, type Frame, type MascotSettings } from "./mascot";
 import { markQuiet, markRecorded, markStageIntro, stageIntroSeen, toldQuiet } from "./session";
-import { BARGE_LEVEL, currentStep, heardVoice, initialTurn, phaseOf, shownStep, turnReducer, voiceOf, type Line, type Step, type TurnSettings, type Voice } from "./turn";
+import { BARGE_LEVEL, currentStep, heardVoice, initialTurn, isAsideEcho, phaseOf, shownStep, turnReducer, voiceOf, type Line, type Step, type TurnSettings, type Voice } from "./turn";
 import { distanceHint, hearingLine, type HearingKey, type HearingVerdict } from "./hearing";
+import { countHearing } from "./hearingCount";
 import { distanceOf, qualityOf } from "@/lib/vad";
 import { useLineVideos } from "./lineVideos";
 import { useStageLayout } from "./useStageLayout";
@@ -172,7 +172,6 @@ export default function StageScreen({
   /** What she says about how she hears the patient (`hearing.prompts`), spoken over the open question. */
   const [aside, setAside] = useState<{ id: number; text: string } | null>(null);
   const asideSeq = useRef(ASIDE_BASE);
-  const reportEntry = useRef<HTMLButtonElement | null>(null);
   useEffect(() => {
     bindLineTiming(sessionId);
     return () => bindLineTiming(null);
@@ -382,16 +381,37 @@ export default function StageScreen({
   useEffect(() => {
     if (micLive) send({ type: "level", level: stt.level, speech: vadSpeech, at: performance.now(), settings });
   }, [stt.level, vadSpeech, micLive, settings]);
+  // When her aside last stopped sounding: its words may still come back from the speech service a little later.
+  const asideEnd = useRef<{ id: number; at: number } | null>(null);
+  const asideOn = useRef<number | null>(null);
   useEffect(() => {
-    if (micLive) send({ type: "heard", text: stt.text, at: performance.now(), settings });
-  }, [stt.text, micLive, settings]);
+    if (asideVoiced) asideOn.current = aside.id;
+    else if (asideOn.current !== null) {
+      asideEnd.current = { id: asideOn.current, at: performance.now() };
+      asideOn.current = null;
+    }
+  }, [asideVoiced, aside]);
+  useEffect(() => {
+    if (!micLive) return;
+    // Her hearing aside (below) comes back through the microphone while it is open: those words are hers,
+    // never the patient's answer, while she says it and for a moment after (turn.ts isAsideEcho). They are
+    // dropped and the transcript starts afresh (as with the turn's lines); other words are the patient's.
+    const since = aside && asideEnd.current?.id === aside.id ? performance.now() - asideEnd.current.at : null;
+    if (aside && isAsideEcho(stt.text, aside.text, asideVoiced, since)) {
+      sttReset();
+      return;
+    }
+    send({ type: "heard", text: stt.text, at: performance.now(), settings });
+  }, [stt.text, micLive, settings, aside, asideVoiced, sttReset]);
   const story = chat.ask?.kind === "narrative";
   const hearing = turn.heard !== "";
+  // `voice.answer_max_s`: the safety net's length cap (stage/turn.ts), so no sound holds an answer open.
+  const answerMaxMs = presentation.voice.answer_max_s * 1000;
   useEffect(() => {
     if (!hearing) return;
-    const id = window.setInterval(() => send({ type: "tick", at: performance.now(), story }), 200);
+    const id = window.setInterval(() => send({ type: "tick", at: performance.now(), story, maxMs: answerMaxMs }), 200);
     return () => window.clearInterval(id);
-  }, [hearing, story]);
+  }, [hearing, story, answerMaxMs]);
   // The first time the patient speaks, the session is a voice session (as in the chat view).
   const { onRecording } = convo;
   const spoke = turn.voiced || hearing;
@@ -619,6 +639,8 @@ export default function StageScreen({
       setAside({ id, text });
       toMascot({ type: "react", clip: "lean_in", has: true });
       if (speechAllowed) speak({ id, text, clip: null });
+      // Counted for the panel's İzleme ("Duyma uyarıları"): the kind only, never audio or words.
+      void countHearing(sessionId, want.key);
     };
   });
   const serverAt = server?.at ?? 0;
@@ -1341,12 +1363,6 @@ export default function StageScreen({
 
   // ── what is on screen ──
   const line = shown?.line ?? null;
-  // RB-57: the line on screen is the one "Sorun bildir" quotes (said aloud or not).
-  const lineText = line?.text ?? null;
-  const lineClip = line?.clip ?? null;
-  useEffect(() => {
-    if (lineText) lineShown(lineText, lineClip);
-  }, [lineText, lineClip]);
   const count = line ? line.text.split(/\s+/).filter(Boolean).length : 0;
   const speakingNow = step?.kind === "say" && step.line.id === line?.id;
   const lit = line ? (speakingNow ? litWords(count, said.at === stepAt ? said.f : 0) : count) : 0;
@@ -1594,9 +1610,11 @@ export default function StageScreen({
               {micLive && quality ? <i className="sg-qdot sg-qdot--badge" data-q={quality} role="img" aria-label={quality === "good" ? s.hearing.qualityGood : s.hearing.qualityPoor} /> : null}
             </Glass>
           ) : null}
-          {presentation.reports.enabled && state.screen !== "red" ? (
-            <Glass lens={lens} className="rp-slot">
-              <ReportIssueButton ref={reportEntry} open={reporting} onOpen={() => setReporting(true)} />
+          {presentation.reports.enabled ? (
+            <Glass lens={lens} className="sg-hist sg-flag">
+              <button type="button" aria-label={s.report.open} aria-haspopup="dialog" onClick={() => setReporting(true)}>
+                <Ico name="flag" />
+              </button>
             </Glass>
           ) : null}
           </div>
@@ -1670,16 +1688,7 @@ export default function StageScreen({
             {note ? `${note.title}${note.label ? `: ${note.label}` : ""}` : ""}
           </p>
           {children}
-          <ReportLine
-            open={reporting}
-            onClose={() => setReporting(false)}
-            // Sent: back to the question (its answer controls); cancelled: back to "Sorun bildir".
-            focusAfter={(how) => (how === "sent" ? dockRef.current?.querySelector<HTMLElement>("button:not([disabled]), input, textarea") : null) ?? reportEntry.current}
-            speaker={state.question?.speaker ?? null}
-            screen={state.screen}
-            itemId={questionId}
-            onReplay={speechAllowed ? (l) => speech.replay({ id: Date.now(), text: l.text, clip: l.clipUrl }) : undefined}
-          />
+          <ReportLine open={reporting} onClose={() => setReporting(false)} speaker={state.question?.speaker ?? null} />
           <Dialog open={tired} title={t.common.tiredConfirmTitle} onClose={() => setTired(false)}>
             <p className="pw-lead">{t.common.tiredConfirmBody}</p>
             <div className="ov-btnpair">

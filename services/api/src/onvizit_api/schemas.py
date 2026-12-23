@@ -1390,25 +1390,10 @@ class TimingsBody(Strict):
 
 
 class LineReportBody(Strict):
-    # The "Sorun bildir" reasons (migration 0029); ``question`` and ``media`` are an older booth's.
-    category: Literal[
-        "no_sound",
-        "pronunciation",
-        "not_understood",
-        "misheard",
-        "slow",
-        "display",
-        "other",
-        "question",
-        "media",
-    ]
+    category: Literal["pronunciation", "question", "media", "other"]
     item_id: str | None = Field(default=None, pattern=_LINE_ID)
     wording_id: str | None = Field(default=None, pattern=_LINE_ID)
     clip_id: str | None = Field(default=None, pattern=_LINE_ID)
     live: bool = False
     speaker: Literal["viva", "vida", "vela"] | None = None
-    # At most 200 characters are kept (``traces.NOTE_MAX``); an older booth may still send 280.
     note: str | None = Field(default=None, max_length=280)
-    # The booth screen the report was sent from, and the booth build.
-    screen: str | None = Field(default=None, pattern=r"^[a-z][a-z0-9_]{0,31}$")
-    app_version: str | None = Field(default=None, pattern=r"^[0-9A-Za-z][0-9A-Za-z.+_-]{0,63}$")

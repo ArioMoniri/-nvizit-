@@ -62,7 +62,7 @@ test("reduced motion: nothing moves, only short fades; a bottom sheet opens at o
   await page.goto("about:blank");
   await new FixtureApi({ resumeAt: "question_1", presentation: {} }).install(page);
   await page.goto("/");
-  await page.locator(".rp-entry").click();
+  await page.locator(".sg-flag button").click();
   const sheet = page.locator("dialog[open]");
   await expect(sheet).toBeVisible();
   const sheetAnim = await sheet.evaluate((el) => {
@@ -77,7 +77,7 @@ test("reduced motion: nothing moves, only short fades; a bottom sheet opens at o
 test("bottom sheet: opens with a backdrop fade and closes with an exit (allow-discrete)", async ({ page }) => {
   await new FixtureApi({ resumeAt: "question_1", presentation: {} }).install(page);
   await page.goto("/");
-  await page.locator(".rp-entry").click();
+  await page.locator(".sg-flag button").click();
   const sheet = page.locator("dialog[open]");
   await expect(sheet).toBeVisible();
   expect(await sheet.evaluate((el) => getComputedStyle(el).transitionProperty)).toMatch(/display|overlay|transform/);

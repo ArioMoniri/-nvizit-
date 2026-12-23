@@ -109,27 +109,20 @@ async def test_a_report_without_a_trace_still_counts(pod_factory):
 
 async def _report(dsn: str, day: dt.date, **cols: Any) -> uuid.UUID:
     rid = uuid.uuid4()
-    item, clip = cols.get("item_id", "chest_pain_present"), cols.get("clip_id")
-    live, language = cols.get("live", False), cols.get("language", "tr")
-    at = cols.get("at") or dt.datetime.combine(day, dt.time(9, 30), tzinfo=dt.UTC)
     conn = await asyncpg.connect(dsn)
     try:
         await conn.execute(
-            "INSERT INTO line_report (id, trace_id, reported_on, reported_at, category, department, item_id,"
-            " clip_id, live, speaker, language, note, line_key)"
-            " VALUES ($1, $2, $3, $4, $5, 'dahiliye', $6, $7, $8, $9, $10, $11, $12)",
+            "INSERT INTO line_report (id, trace_id, reported_on, category, department, item_id, clip_id,"
+            " live, speaker, language) VALUES ($1, $2, $3, $4, 'dahiliye', $5, $6, $7, $8, $9)",
             rid,
             cols.get("trace_id"),
             day,
-            at,
             cols.get("category", "pronunciation"),
-            item,
-            clip,
-            live,
+            cols.get("item_id", "chest_pain_present"),
+            cols.get("clip_id"),
+            cols.get("live", False),
             cols.get("speaker", "viva"),
-            language,
-            cols.get("note"),
-            traces.line_key(item, None, clip, live, language),
+            cols.get("language", "tr"),
         )
     finally:
         await conn.close()
@@ -207,186 +200,3 @@ async def test_the_operator_sees_latency_and_handles_reports(app_factory, raw_ds
     await traces.retention_round(app.state.services, now=now)
     ids = {r["id"] for r in await _rows(raw_dsn, "SELECT id FROM line_report")}
     assert old not in ids and first in ids
-
-
-async def test_a_report_keeps_the_full_line_and_its_time_and_never_a_canary(pod_factory, raw_dsn):
-    """The "Sorun bildir" sheet (migration 0029): the full time, the screen, the booth build, the pack, the
-    line's key (so the same line counts together), a note cut to 200 characters with the canary's name,
-    T.C. number and phone number masked, whatever reason was picked."""
-    canary = make_canary()
-    made = case(IdentityGenerator(seed=canary.seed), "dahiliye", age=47, sex="F")
-    one = dataclasses.replace(
-        made,
-        person=dataclasses.replace(
-            made.person, tc=canary.tc, first_name=canary.first_name, last_name=canary.last_name
-        ),
-    )
-    pod = pod_factory(one)
-    sid, _ = await pod.begin(canary.tc)
-    state = await pod.narrate(sid)
-    item = state["question"]["item_id"]
-    line = {"item_id": item, "wording_id": "7b8d42d9d4ab357e", "clip_id": "c" * 64, "speaker": "viva"}
-    note = (
-        f"T.C. {canary.tc}, tel {PHONE}, {canary.first_name} {canary.last_name}: hiç ses gelmedi " + "x" * 300
-    )
-    before = dt.datetime.now(dt.UTC)
-    for category, body in (
-        ("no_sound", {"note": note[:280]}),
-        ("pronunciation", {}),
-        ("misheard", {}),
-    ):
-        r = await pod.client.post(
-            f"/api/v1/sessions/{sid}/line-reports",
-            json={**line, "category": category, "screen": "question", "app_version": "0.1.0", **body},
-        )
-        assert r.status_code == 201, r.text
-    other = {"category": "slow", "live": True, "item_id": item, "screen": "question"}
-    assert (await pod.client.post(f"/api/v1/sessions/{sid}/line-reports", json=other)).status_code == 201
-    for bad in (
-        {**line, "category": "no_sound", "screen": "Question!"},
-        {**line, "category": "no_sound", "app_version": "1.0 beta"},
-        {**line, "category": "no_sound", "note": "x" * 281},
-    ):
-        assert (await pod.client.post(f"/api/v1/sessions/{sid}/line-reports", json=bad)).status_code == 422
-
-    rows = await pod.fetch("SELECT * FROM line_report ORDER BY reported_at, category")
-    assert len(rows) == 4
-    first = next(r for r in rows if r["category"] == "no_sound")
-    assert before - dt.timedelta(seconds=5) <= first["reported_at"] <= dt.datetime.now(dt.UTC)
-    assert first["reported_at"].time() != dt.time(0)
-    assert first["screen"] == "question" and first["app_version"] == "0.1.0"
-    assert first["kit_version"] and len(first["kit_version"]) == 16
-    assert first["item_id"] == item and first["clip_id"] == "c" * 64 and first["live"] is False
-    assert first["speaker"] == "viva" and first["language"] == "tr" and first["department"] == "dahiliye"
-    want = traces.line_key(item, "7b8d42d9d4ab357e", "c" * 64, False, "tr")
-    assert {r["line_key"] for r in rows if not r["live"]} == {want}
-    assert next(r for r in rows if r["live"])["line_key"] != want
-    assert len(first["note"]) <= traces.NOTE_MAX and "hiç ses gelmedi" in first["note"]
-    for secret in (canary.tc, PHONE, PHONE.replace(" ", ""), canary.first_name, canary.last_name):
-        assert secret not in first["note"]
-    scan = CanaryScan(canary)
-    conn = await asyncpg.connect(raw_dsn)
-    try:
-        await scan.database(conn)
-    finally:
-        await conn.close()
-    assert not any(t == "line_report" for t, _, _ in scan.allowed_hits)
-    scan.assert_clean()
-
-
-async def test_the_operator_sees_reports_by_line_and_the_speech_alert(app_factory, raw_dsn):
-    app, clock = _onprem_app(app_factory)
-    today = dt.date.today()
-    now = dt.datetime.now(dt.UTC)
-    hot = "d" * 64
-    for n, category in enumerate(("no_sound", "no_sound", "no_sound", "pronunciation")):
-        await _report(
-            raw_dsn,
-            today,
-            clip_id=hot,
-            category=category,
-            at=now - dt.timedelta(minutes=10 + n),
-            note=f"not {n}" if n < 2 else None,
-        )
-    await _report(
-        raw_dsn, today, item_id="fever_present", category="no_sound", at=now - dt.timedelta(hours=5)
-    )
-    await _report(raw_dsn, today, item_id="cough_present", category="slow", live=True, speaker="vela")
-    c, h, _ = await _operator(app, clock)
-    async with aclosing(c):
-        r = await c.get("/admin/v1/line-reports/lines")
-        assert r.status_code == 200, r.text
-        body = r.json()
-        assert body["total"] == 3
-        top = body["items"][0]
-        assert top["count"] == 4 and top["open"] == 4 and top["clip_id"] == hot and top["live"] is False
-        assert top["categories"] == {"no_sound": 3, "pronunciation": 1}
-        assert top["item_id"] == "chest_pain_present" and top["speaker"] == "viva"
-        assert top["first_at"] < top["last_at"] and [x["note"] for x in top["notes"]] == ["not 0", "not 1"]
-        assert [i["count"] for i in body["items"]] == [4, 1, 1]
-        r = await c.get("/admin/v1/line-reports/lines?category=no_sound")
-        assert [i["count"] for i in r.json()["items"]] == [3, 1]
-        r = await c.get("/admin/v1/line-reports")
-        assert r.json()["total"] == 6 and r.json()["items"][0]["reported_at"].startswith(today.isoformat())
-        assert r.json()["items"][0]["line_key"]
-
-        key = top["line_key"]
-        r = await c.post(f"/admin/v1/line-reports/lines/{key}/handled", json={"handled": True}, headers=h)
-        assert r.status_code == 200 and r.json() == {"line_key": key, "changed": 4, "count": 4, "open": 0}
-        assert (await c.get("/admin/v1/line-reports?handled=false")).json()["total"] == 2
-        r = await c.post(f"/admin/v1/line-reports/lines/{key}/handled", json={"handled": False}, headers=h)
-        assert r.json()["open"] == 4
-        missing = f"/admin/v1/line-reports/lines/{'0' * 32}/handled"
-        assert (await c.post(missing, json={"handled": True}, headers=h)).status_code == 404
-        bad = "/admin/v1/line-reports/lines/nope/handled"
-        assert (await c.post(bad, json={"handled": True}, headers=h)).status_code == 404
-
-        # Three "Ses yok" in the last hour: the speech (TTS) row of "Bağlantılar" is an alarm.
-        r = await c.get("/admin/v1/telemetry/endpoints")
-        assert r.status_code == 200, r.text
-        booth = r.json()["booth_reports"]
-        assert booth["no_sound_1h"] == 3 and booth["no_sound_24h"] == 4 and booth["lines_24h"] == 2
-        assert booth["alert"] == "alarm" and booth["last_at"]
-        tts = [e for e in r.json()["endpoints"] if e["endpoint"] == "tts"]
-        assert tts and all(e["booth_reports"] == booth for e in tts)
-    actions = [r["action"] for r in await _rows(raw_dsn, "SELECT action FROM audit_log ORDER BY id")]
-    assert {"line_report.line_handled", "line_report.line_reopened"} <= set(actions)
-
-
-async def test_the_speech_alert_steps_with_the_reports_of_the_last_hour(db_url, raw_dsn):
-    from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
-
-    from onvizit_api import admin_runtime
-
-    today = dt.date.today()
-    now = dt.datetime.now(dt.UTC)
-    engine = create_async_engine(db_url)
-    try:
-        make = async_sessionmaker(engine)
-        async with make() as db:
-            assert (await admin_runtime.booth_sound_reports(db, now))["alert"] is None
-        await _report(raw_dsn, today, category="no_sound", at=now - dt.timedelta(hours=2))
-        async with make() as db:
-            found = await admin_runtime.booth_sound_reports(db, now)
-            assert found["alert"] is None and found["no_sound_24h"] == 1
-        await _report(raw_dsn, today, category="no_sound", at=now - dt.timedelta(minutes=5))
-        async with make() as db:
-            assert (await admin_runtime.booth_sound_reports(db, now))["alert"] == "warn"
-    finally:
-        await engine.dispose()
-
-
-def test_0029_round_trip_folds_the_new_reasons_and_keys_the_old_rows(db_url, raw_dsn):
-    from alembic import command
-
-    from onvizit_api.db import alembic_config
-
-    async def run(sql: str, *args: Any) -> list[asyncpg.Record]:
-        conn = await asyncpg.connect(raw_dsn)
-        try:
-            return await conn.fetch(sql, *args)
-        finally:
-            await conn.close()
-
-    import asyncio
-
-    cfg = alembic_config(db_url)
-    asyncio.run(_report(raw_dsn, dt.date(2026, 12, 20), category="no_sound"))
-    command.downgrade(cfg, "0026_department_services")
-    (row,) = asyncio.run(run("SELECT * FROM line_report"))
-    assert row["category"] == "media" and "line_key" not in row
-    asyncio.run(
-        run(
-            "INSERT INTO line_report (id, reported_on, category, item_id, wording_id, live, language)"
-            " VALUES ($1, '2026-12-19', 'question', 'fever_present', 'ab12', true, 'ar')",
-            uuid.uuid4(),
-        )
-    )
-    command.upgrade(cfg, "head")
-    rows = {r["item_id"]: r for r in asyncio.run(run("SELECT * FROM line_report"))}
-    old = rows["fever_present"]
-    assert old["line_key"] == traces.line_key("fever_present", "ab12", None, True, "ar")
-    assert old["reported_at"] == dt.datetime(2026, 12, 19, tzinfo=dt.UTC)
-    assert rows["chest_pain_present"]["line_key"] == traces.line_key(
-        "chest_pain_present", None, None, False, "tr"
-    )

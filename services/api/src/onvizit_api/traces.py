@@ -66,21 +66,8 @@ KINDS = (
 #: from its clip nor live (`silent`, ms 0).
 TIMING_ROUTES = ("clip", "live_tts", "stt", "silent")
 #: Categories of a line report (RB-57).
-#: The reasons of the booth's "Sorun bildir" sheet (migration 0029), then an older booth's two.
-REPORT_CATEGORIES = (
-    "no_sound",
-    "pronunciation",
-    "not_understood",
-    "misheard",
-    "slow",
-    "display",
-    "other",
-    "question",
-    "media",
-)
-#: The reason that also raises the speech (TTS) alert of the "Bağlantılar" page.
-NO_SOUND = "no_sound"
-NOTE_MAX = 200
+REPORT_CATEGORIES = ("pronunciation", "question", "media", "other")
+NOTE_MAX = 280
 SPEAKERS = ("viva", "vida", "vela")
 #: The longest the session link of a trace is kept (a session that never ends is sealed by the job).
 LINK_TTL = timedelta(hours=24)
@@ -598,51 +585,25 @@ async def trace_id_of(svc: BoothService, db: AsyncSession, loaded: Loaded) -> uu
     return (await db.execute(query)).scalar_one_or_none()
 
 
-def line_key(
-    item_id: str | None, wording_id: str | None, clip_id: str | None, live: bool, language: str
-) -> str:
-    """One key per line, so repeated reports of the same line are counted together (the same expression
-    as migration 0029's backfill): sha256 of item, wording, clip, clip-or-live and language, 32 hex."""
-    parts = (item_id or "", wording_id or "", clip_id or "", "live" if live else "clip", language)
-    return hashlib.sha256("|".join(parts).encode("utf-8")).hexdigest()[:32]
-
-
-def _kit_version(svc: BoothService, loaded: Loaded) -> str | None:
-    """The first 16 hex of the department pack's hash: which signed questions the booth was asking."""
-    found = svc.model_version(loaded)
-    return None if found in ("none", "unknown") else found[:16]
-
-
 async def report(svc: BoothService, db: AsyncSession, loaded: Loaded, line: Mapping[str, Any]) -> None:
-    """One line report: the line, the full time, the screen and the builds, the trace id and a de-identified
-    note (at most :data:`NOTE_MAX` characters); never the session or an identity."""
+    """One line report: the line, the trace id and a de-identified note; never the session or identity."""
     note = str(line.get("note") or "").strip()
     if note:
-        note = deidentify(note, await svc.known_identifiers(db, loaded))[:NOTE_MAX].strip()
-    now = utcnow()
-    live = bool(line.get("live"))
-    language = svc.language_of(loaded)
+        note = deidentify(note, await svc.known_identifiers(db, loaded))[:NOTE_MAX]
     db.add(
         LineReport(
             id=uuid.uuid4(),
             trace_id=await trace_id_of(svc, db, loaded),
-            reported_on=now.date(),
-            reported_at=now,
+            reported_on=utcnow().date(),
             category=line["category"],
             department=department_code(loaded.state),
             item_id=line.get("item_id"),
             wording_id=line.get("wording_id"),
             clip_id=line.get("clip_id"),
-            live=live,
+            live=bool(line.get("live")),
             speaker=line.get("speaker") if line.get("speaker") in SPEAKERS else None,
-            language=language,
+            language=svc.language_of(loaded),
             note=note or None,
-            screen=line.get("screen"),
-            app_version=line.get("app_version"),
-            kit_version=_kit_version(svc, loaded),
-            line_key=line_key(
-                line.get("item_id"), line.get("wording_id"), line.get("clip_id"), live, language
-            ),
         )
     )
     await db.flush()

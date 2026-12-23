@@ -272,30 +272,71 @@ def test_a_client_that_does_not_ask_gets_the_protocol_unchanged(relay_client):
 # --- interim transcripts of a request/response endpoint ----------------------------------------------
 
 
+class _Clock:
+    """Virtual time for the relay tests: it moves only when the test feeds a 20 ms frame (or waits one), so
+    the endpoint's service times and the booth's frames share one clock and no wall-clock timing enters."""
+
+    def __init__(self) -> None:
+        self.now = 0.0
+        self._waiters: list[tuple[float, asyncio.Future[None]]] = []
+
+    async def until(self, at: float) -> None:
+        if at <= self.now:
+            return
+        fut: asyncio.Future[None] = asyncio.get_running_loop().create_future()
+        self._waiters.append((at, fut))
+        await fut
+
+    async def advance(self, dt: float) -> None:
+        self.now = round(self.now + dt, 6)
+        due = [w for w in self._waiters if w[0] <= self.now]
+        self._waiters = [w for w in self._waiters if w[0] > self.now]
+        for _, fut in due:
+            if not fut.done():
+                fut.set_result(None)
+        await _settle()
+
+
+async def _settle() -> None:
+    """Let every task that can run, run (the relay takes a frame, a request starts or ends)."""
+    for _ in range(50):
+        await asyncio.sleep(0)
+
+
 class _Upstream:
-    """A request/response endpoint: ``base_s`` + ``rtf`` × audio seconds per request; ``serial`` endpoints
-    take one request at a time (a single model worker), others any number at once."""
+    """A request/response endpoint: ``base_s`` + ``rtf`` × audio seconds per request, on the test's virtual
+    clock; ``serial`` endpoints take one request at a time (a single model worker), others any number at once.
+    Each request's call time and start time are kept, so a final queued behind an interim shows as such."""
 
     name = "http"
     streaming = False
 
-    def __init__(self, *, base_s: float, rtf: float, serial: bool, scale: float) -> None:
-        self.base_s, self.rtf, self.scale = base_s, rtf, scale
+    def __init__(self, *, base_s: float, rtf: float, serial: bool, clock: _Clock) -> None:
+        self.base_s, self.rtf, self.clock = base_s, rtf, clock
         self.lock = asyncio.Lock() if serial else None
         self.requests = 0
+        #: (seconds of audio, called at, started at, done at), in virtual seconds.
+        self.log: list[tuple[float, float, float, float]] = []
+
+    def service_s(self, seconds: float) -> float:
+        return self.base_s + self.rtf * seconds
 
     async def transcribe(self, wav: bytes, language: str) -> list[SttEvent]:
         self.requests += 1
         seconds = (len(wav) - 44) / (2 * RATE)
+        called = self.clock.now
 
-        async def work() -> None:
-            await asyncio.sleep((self.base_s + self.rtf * seconds) / self.scale)
+        async def work() -> float:
+            started = self.clock.now
+            await self.clock.until(started + self.service_s(seconds))
+            return started
 
         if self.lock is None:
-            await work()
+            started = await work()
         else:
             async with self.lock:
-                await work()
+                started = await work()
+        self.log.append((seconds, called, started, self.clock.now))
         return [SttEvent(type="final", text=f"{seconds:.1f}")]
 
     @property
@@ -309,9 +350,10 @@ class _Upstream:
 
 
 class _Socket:
-    """The booth side of the relay's socket, paced in scaled real time."""
+    """The booth side of the relay's socket, on the test's virtual clock."""
 
-    def __init__(self) -> None:
+    def __init__(self, clock: _Clock) -> None:
+        self.clock = clock
         self.inbox: asyncio.Queue[dict] = asyncio.Queue()
         self.outbox: list[tuple[float, dict]] = []
 
@@ -322,16 +364,15 @@ class _Socket:
         return await self.inbox.get()
 
     async def send_text(self, text: str) -> None:
-        self.outbox.append((asyncio.get_running_loop().time(), json.loads(text)))
+        self.outbox.append((self.clock.now, json.loads(text)))
 
     async def close(self) -> None:
         return None
 
 
-async def _run(
-    *, interim_ms: int, serial: bool, scale: float = 20.0, speech_s: float = 6.0, base_s: float = 0.25
-):
-    upstream = _Upstream(base_s=base_s, rtf=0.1, serial=serial, scale=scale)
+async def _run(*, interim_ms: int, serial: bool, speech_s: float = 6.0):
+    clock = _Clock()
+    upstream = _Upstream(base_s=0.25, rtf=0.1, serial=serial, clock=clock)
 
     async def record(_: object) -> None:
         return None
@@ -345,29 +386,33 @@ async def _run(
         silence_commit_ms=700,
         interim_ms=interim_ms,
     )
-    sock = _Socket()
+    sock = _Socket(clock)
     task = asyncio.create_task(relay.serve(sock, "s-1"))  # type: ignore[arg-type]
-    loop = asyncio.get_running_loop()
+    await _settle()
     loud = tone_pcm(0.02)
     frames = [QUIET] * 5 + [loud] * round(speech_s / 0.02) + [QUIET] * 45
     spoken_end = 0.0
     for n, frame in enumerate(frames):
         await sock.inbox.put({"type": "websocket.receive", "bytes": frame})
+        await clock.advance(0.02)
         if n == 5 + round(speech_s / 0.02) - 1:
-            spoken_end = loop.time()
-        await asyncio.sleep(0.02 / scale)
+            spoken_end = clock.now
     for _ in range(400):
         if any(m["type"] == "final" for _, m in sock.outbox):
             break
-        await asyncio.sleep(0.01)
+        await clock.advance(0.02)
     await sock.inbox.put({"type": "websocket.receive", "text": json.dumps({"type": "end"})})
     await asyncio.wait_for(task, 5)
     final_at = next(t for t, m in sock.outbox if m["type"] == "final")
     partials = [t for t, m in sock.outbox if m["type"] == "partial"]
+    # The final is the request of the whole utterance: the longest audio (an interim has the audio so far).
+    final_req = max(upstream.log, key=lambda r: r[0])
     return {
-        "final_after_speech_s": (final_at - spoken_end) * scale,
+        "final_after_speech_s": round(final_at - spoken_end, 6),
         "partials": len(partials),
         "requests": upstream.requests,
+        "final_queued_s": round(final_req[2] - final_req[1], 6),
+        "final_service_s": upstream.service_s(final_req[0]),
     }
 
 
@@ -383,11 +428,12 @@ async def test_interim_transcripts_arrive_while_speaking_and_the_final_replaces_
 async def test_on_a_one_worker_endpoint_interim_requests_cost_final_latency():
     # The pod's STT answers one request at a time: an interim in flight when the utterance ends
     # delays its final. This is why ``hearing.interim_ms`` is off by default (docs/speech-adapters.md).
-    # The utterance ends half a second after the interim at 4 s of audio went out, and that interim (1.5 s +
-    # 0.1 x 4 s on this endpoint) is still running when the final is asked for 0.7 s later: the final waits
-    # for it (about 0.45 s here). With 6 s of speech the last interim fell on the utterance's very end, so
-    # whether it went out at all was a race with the clock: on a busy runner it did not, nothing was delayed.
-    off = await _run(interim_ms=0, serial=True, speech_s=4.5, base_s=1.5, scale=5.0)
-    on = await _run(interim_ms=2000, serial=True, speech_s=4.5, base_s=1.5, scale=5.0)
+    # On the virtual clock (no wall-clock timing): with interim requests the final waits for the worker
+    # behind the interim in flight, and comes that much later; without them it never waits.
+    off = await _run(interim_ms=0, serial=True)
+    on = await _run(interim_ms=2000, serial=True)
     assert on["partials"] >= 1
-    assert on["final_after_speech_s"] >= off["final_after_speech_s"] + 0.2
+    assert off["final_queued_s"] == 0
+    assert on["final_queued_s"] > 0
+    assert on["final_after_speech_s"] >= on["final_queued_s"] + on["final_service_s"]
+    assert on["final_after_speech_s"] > off["final_after_speech_s"]

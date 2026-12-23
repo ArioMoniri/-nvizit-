@@ -264,11 +264,11 @@ for (const size of SIZES)
           await page.context().close();
 
           page = await open(browser, c, { resumeAt: "question_1", presentation: NO_INTRO, language: lang });
-          await expect(page.locator(".rp-entry")).toBeVisible({ timeout: 60_000 });
-          await page.locator(".rp-entry").click();
-          await expect(page.locator("dialog.rp-sheet[open]")).toBeVisible();
+          await expect(page.locator(".sg-flag button")).toBeVisible({ timeout: 60_000 });
+          await page.locator(".sg-flag button").click();
+          await expect(page.locator("dialog[data-ui=\"glass-dialog\"][open]")).toBeVisible();
           await w.look(page, "34-report-sheet");
-          await page.locator("dialog.rp-sheet[open] [role='radio']").first().click();
+          await page.locator("dialog[data-ui=\"glass-dialog\"][open] [role='radio']").first().click();
           await w.look(page, "35-report-chosen");
           await page.context().close();
 
@@ -340,14 +340,14 @@ test.describe("motion", () => {
 
     // The report sheet opens and closes on composited properties.
     const q = await open(browser, KIOSK, { resumeAt: "question_1", presentation: NO_INTRO });
-    await expect(q.locator(".rp-entry")).toBeVisible({ timeout: 60_000 });
+    await expect(q.locator(".sg-flag button")).toBeVisible({ timeout: 60_000 });
     await settle(q);
     await motionReport(q, true);
-    await q.locator(".rp-entry").click();
-    await expect(q.locator("dialog.rp-sheet[open]")).toBeVisible();
+    await q.locator(".sg-flag button").click();
+    await expect(q.locator("dialog[data-ui=\"glass-dialog\"][open]")).toBeVisible();
     await q.waitForTimeout(700);
     await q.keyboard.press("Escape");
-    await expect(q.locator("dialog.rp-sheet[open]")).toHaveCount(0);
+    await expect(q.locator("dialog[data-ui=\"glass-dialog\"][open]")).toHaveCount(0);
     await q.waitForTimeout(600);
     const sheet = await motionReport(q, true);
     const bad = sheet.anims.filter((a) => a.props.some((p) => !COMPOSITED.has(p) && !["display", "overlay", "backgroundColor", "boxShadow", "color", "borderColor"].includes(p)));

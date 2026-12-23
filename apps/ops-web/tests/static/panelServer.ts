@@ -105,32 +105,8 @@ export async function startPanelServer(opts: { out: string; settingsFixture: str
   let reveals = new Map<string, number>();
   let settings: SettingsDoc = JSON.parse(readFileSync(opts.settingsFixture, "utf8")) as SettingsDoc;
   const idleS = (opts.idleMinutes ?? 30) * 60;
-  /** One reported line (RB-57): no patient data, a de-identified note only. */
-  const firstLine = () => ({
-    line_key: "f".repeat(32),
-    count: 4,
-    open: 3,
-    first_at: "2026-12-20T08:00:00Z",
-    last_at: "2026-12-21T09:41:07Z",
-    categories: { no_sound: 3, pronunciation: 1 },
-    department: "dahiliye",
-    item_id: "chest_pain_present",
-    label: "Göğüs ağrısı",
-    wording_id: "7b8d42d9d4ab357e",
-    clip_id: "a".repeat(64),
-    live: false,
-    language: "tr",
-    speaker: "viva",
-    screens: ["question"],
-    app_versions: ["0.1.0"],
-    kit_versions: ["abcdef0123456789"],
-    notes: [{ at: "2026-12-21T09:41:07Z", category: "no_sound", note: "[AD] hiç ses gelmedi" }],
-    trace_ids: [],
-  });
-  let lineReports = [firstLine()];
 
   const reset = () => {
-    lineReports = [firstLine()];
     accounts = [];
     sessions = [];
     failures = new Map();
@@ -318,25 +294,6 @@ export async function startPanelServer(opts: { out: string; settingsFixture: str
         return who ? { status: 200, body: who, headers: noStore } : error(404, "record_not_found");
       }
       return error(405, "method_not_allowed");
-    }
-
-    // RB-57: the booth's line reports by line, and the speech row's "Ses yok" alert.
-    if (path === "/line-reports/lines" && method === "GET") {
-      if (!me.roles.includes("platform_operator")) return error(403, "forbidden");
-      return { status: 200, body: { items: lineReports, total: lineReports.length, offset: 0, limit: 50 }, headers: { "Cache-Control": "no-store" } };
-    }
-    const lineMark = /^\/line-reports\/lines\/([0-9a-f]{32})\/handled$/.exec(path);
-    if (lineMark && method === "POST") {
-      const line = lineReports.find((l) => l.line_key === lineMark[1]);
-      if (!line) return error(404, "not_found");
-      const changed = body.handled ? line.open : line.count - line.open;
-      line.open = body.handled ? 0 : line.count;
-      return { status: 200, body: { line_key: line.line_key, changed, count: line.count, open: line.open } };
-    }
-    if (path === "/telemetry/endpoints" && method === "GET") {
-      const booth = { no_sound_1h: 3, no_sound_24h: 4, lines_24h: 1, last_at: "2026-12-21T09:41:07Z", alert: "alarm" };
-      const row = { last_success_at: "2026-12-21T09:40:00Z", last_error_at: null, last_error_code: null, p50_ms: 420, p95_ms: 900, calls_1h: 12, calls_24h: 80, error_rate_1h: 0, error_rate_24h: 0, recent: [] };
-      return { status: 200, body: { inference_reachable: true, booth_reports: booth, endpoints: [{ ...row, service: "inference", endpoint: "tts", state: "up", booth_reports: booth }, { ...row, service: "inference", endpoint: "stt", state: "up" }] } };
     }
 
     const reader = me.roles.some((r) => r === "platform_operator" || r === "auditor");
