@@ -46,6 +46,17 @@ Never add a signature on someone's behalf: a row is added only on the clinical o
 | --- | --- | --- | --- | --- |
 | `vela_intro` | Ben de {name}. Beni ekranda görmezsiniz, yalnızca sesimi duyarsınız: önceden hazırlanmamış bir soru olduğunda onu ben sorarım. | And I am {name}. You will not see me on the screen, only hear my voice: when a question comes up that was not prepared in advance, I am the one who asks it. | وأنا {name}. لن تروني على الشاشة، بل ستسمعون صوتي فقط: وإذا طُرح سؤال لم يُعَدّ مسبقًا فأنا من يطرحه عليكم. | А я — {name}. Вы не увидите меня на экране, только услышите мой голос: если возникнет вопрос, не подготовленный заранее, его задам я. |
 | 2026-12-23 | Russian booth lines in which the assistant speaks of herself (`apps/patient-web/src/i18n/ru.ts`: `chat.phrases.ack_short_1`, `clarify`, `summary_intro`, `chatx.orb.idle`, `siteAsk.restateNoted`, `booth2.factsIntro`, `factsAgain`, `factsList`, `narrativeCovered`, `replyNoted`, `editRead`, `editUnclear`, `narrativeNoted`, `guide.unclear`, `guide.unclearPlain`, `listReply.carried`, `meds.checkIntro`, `voicePrompt`, `heard`, `numberCheck`) | Owner decision 175 (after decisions 164 and 172: Viva and Vela are women): the 20 lines take the feminine form, as listed below, on the AI-draft basis of decision 144 (native review pending). The patient's own words (buttons, attestations) are unchanged; their gender-neutral wording goes to the owner first. `tests/unit/ruFeminine.test.ts` keeps every assistant line feminine. | Owner (decision 175) |
+| 2026-12-23 | Russian patient buttons (`apps/patient-web/src/i18n/ru.ts`: `stage.finished`, `stage.ready`, `stage.summary.tired`, `common.tired`, `child.childHint`) | Owner decision 184: the patient's own buttons take a gender-neutral wording, as drafted (below), on the AI-draft basis of decision 144 (native review pending); the chat view's tired line (`common.tired`) takes the same wording as the stage view's. `tests/unit/ruFeminine.test.ts` keeps the patient's buttons free of masculine-only past forms and these five free of any gendered form. | Owner (decision 184) |
+
+### 2026-12-23 wording (owner decision 184)
+
+| ru.ts key | Before | After |
+| --- | --- | --- |
+| `stage.finished` | Я закончил | Это всё |
+| `stage.ready` | Я готов | Можно начинать |
+| `stage.summary.tired` | Я устал, давайте закончим | Мне тяжело продолжать, давайте закончим |
+| `common.tired` | Я устал(а), давайте закончим | Мне тяжело продолжать, давайте закончим |
+| `child.childHint` | Я отвечу на вопросы сам | Я буду отвечать на вопросы |
 
 ### 2026-12-23 wording (owner decision 175)
 
