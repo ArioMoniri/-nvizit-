@@ -151,7 +151,7 @@ def _lines(repo: PackRegistry, dept: str, answers: dict[str, Any]) -> list[str]:
 def test_signoff_records_revision_19_by_role_only(repo: PackRegistry) -> None:
     text = SIGNOFF.read_text(encoding="utf-8")
     assert any(
-        f"**Signed (revision {n}).**" in text for n in (19, 20, 21, 22, 23, 24, 25, 28, 29, 30, 32)
+        f"**Signed (revision {n}).**" in text for n in (19, 20, 21, 22, 23, 24, 25, 28, 29, 30, 32, 33)
     )  # 20-23: later lists
     row = next(line for line in text.splitlines() if line.startswith("| 19 |"))
     assert row.endswith(

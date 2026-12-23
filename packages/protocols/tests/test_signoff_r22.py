@@ -37,6 +37,7 @@ from conftest import REPO_PACKS
 from eventlog import Log
 from test_r9_reader import REG, term
 from test_signoff_r20_wiring import _started
+from test_signoff_r33 import TABLE_VERSIONS as R33_TABLE_VERSIONS
 
 from onvizit_protocols import PackRegistry, SessionEngine
 from onvizit_protocols.compiler import PackCompileError, compile_pack, load_pack_file
@@ -153,7 +154,7 @@ def _level(dept: str, answers: dict[str, Any]) -> str:
 def test_signoff_records_revision_22_by_role_only(repo: PackRegistry) -> None:
     text = SIGNOFF.read_text(encoding="utf-8")
     assert any(
-        f"**Signed (revision {n}).**" in text for n in (22, 23, 24, 25, 28, 29, 30, 32)
+        f"**Signed (revision {n}).**" in text for n in (22, 23, 24, 25, 28, 29, 30, 32, 33)
     )  # 23: the later list
     row = next(line for line in text.splitlines() if line.startswith("| 22 |"))
     assert row.endswith(
@@ -217,9 +218,13 @@ def test_only_the_tables_of_the_approved_items_changed() -> None:
         data = yaml.safe_load(path.read_text(encoding="utf-8"))
         if path.stem in TABLE_VERSIONS:
             # Pack revision 25 (decision 117) signed the uroloji table again (test_signoff_r25).
-            assert data["signoff"]["revision"] in ((22, 25) if path.stem == "uroloji" else (22,)), path.stem
+            # Pack revision 33 (decision 160) signed the gogus_hastaliklari and uroloji tables again
+            # (test_signoff_r33).
+            assert data["signoff"]["revision"] in ((22, 25, 33) if path.stem == "uroloji" else (22, 33)), (
+                path.stem
+            )
         else:
-            assert data["signoff"]["revision"] < 22, path.stem
+            assert data["signoff"]["revision"] < 22 or path.stem in R33_TABLE_VERSIONS, path.stem
 
 
 @pytest.mark.parametrize(("name", "version"), sorted(PACK_VERSIONS.items()))

@@ -21,6 +21,7 @@ from typing import Any
 import pytest
 import yaml
 from conftest import REPO_PACKS
+from test_signoff_r33 import TABLE_VERSIONS as R33_TABLE_VERSIONS
 
 from onvizit_protocols import PackRegistry
 from onvizit_protocols.answer_support import item_terms
@@ -253,7 +254,7 @@ def test_revision_8_is_recorded() -> None:
         assert built in row, built
     assert "D2 not adopted (unsafe)" in row
     assert "keep as today" in row
-    assert re.search(r"\*\*Signed \(revision (8|9|1\d|2[0-589]|3[02])\)\.\*\*", signoff)
+    assert re.search(r"\*\*Signed \(revision (8|9|1\d|2[0-589]|3[023])\)\.\*\*", signoff)
     # Roles only: no person is named for revision 8.
     assert "ArioMoniri" not in row
 
@@ -288,6 +289,8 @@ def test_decision_tables_and_lexicon_changed_only_in_revision_9() -> None:
             want = 22  # pack revision 22 (2026-12-19): SC2-SC4 and P1-P5 rows; test_signoff_r22
         if path.stem == "uroloji":
             want = 25  # pack revision 25 (2026-12-21): the pain-score cover removed; test_signoff_r25
+        if path.stem in R33_TABLE_VERSIONS:
+            want = 33  # pack revision 33 (decision 160): told-flag alert rows; test_signoff_r33
         assert doc["signoff"]["revision"] == want, path.name
     lex = yaml.safe_load((ROOT / "content" / "lexicon" / "medicines_tr.yaml").read_text(encoding="utf-8"))
     assert lex["version"] == "1.1.0" and lex["signoff"]["revision"] == 14  # 13: "glukofen"; 14: ATC codes

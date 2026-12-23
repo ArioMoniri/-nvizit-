@@ -168,7 +168,7 @@ def _lines(dept: str, answers: dict[str, Any]) -> list[str]:
 def test_signoff_records_revision_21_by_role_only(repo: PackRegistry) -> None:
     text = SIGNOFF.read_text(encoding="utf-8")
     # 22: the later list
-    assert any(f"**Signed (revision {n}).**" in text for n in (21, 22, 23, 24, 25, 28, 29, 30, 32))
+    assert any(f"**Signed (revision {n}).**" in text for n in (21, 22, 23, 24, 25, 28, 29, 30, 32, 33))
     row = next(line for line in text.splitlines() if line.startswith("| 21 |"))
     assert row.endswith(
         "| `Vivax Teknoloji`, 2026-12-19, on the clinical owner's instruction (clinician and Vivax Teknoloji,"
@@ -210,6 +210,9 @@ def test_records_say_staff_alert_only_for_the_cloud_flow() -> None:
 def test_changed_decision_tables_are_signed_in_revision_21(name: str, version: str) -> None:
     raw = (DECISION / f"{name}.yaml").read_text(encoding="utf-8")
     data = yaml.safe_load(raw)
+    if data["signoff"]["revision"] == 33:  # signed again (owner decision 160; test_signoff_r33)
+        assert data["signoff"]["at"] == "2026-12-23" and data["version"] > version, name
+        return
     if data["signoff"]["revision"] == 22:  # signed again (test_signoff_r22)
         assert data["signoff"]["at"] == "2026-12-19" and data["version"] > version, name
         return
@@ -231,7 +234,8 @@ def test_only_the_two_tables_of_the_approved_items_changed() -> None:
         if data["signoff"]["revision"] in (
             22,
             25,
-        ):  # pack revisions 22, 25 (test_signoff_r22, test_signoff_r25)
+            33,
+        ):  # pack revisions 22, 25, 33 (test_signoff_r22, _r25, _r33)
             continue
         if want is None:
             assert data["signoff"]["revision"] < 21, path.stem

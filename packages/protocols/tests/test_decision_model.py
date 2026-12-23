@@ -17,6 +17,7 @@ import pytest
 import yaml
 from hypothesis import given, settings
 from hypothesis import strategies as st
+from test_signoff_r33 import TABLE_VERSIONS as R33_TABLE_VERSIONS
 
 from onvizit_protocols import PackRegistry, SessionEngine
 from onvizit_protocols.decision_model import (
@@ -70,6 +71,8 @@ def test_every_department_has_a_valid_signed_table(repo, tables):
         assert validate_table(table, repo.pack(code)) == [], code
 
 
+#: Tables changed in pack revision 33 (decision 160): told-flag alert rows, the new items' likelihoods.
+R33_TABLES = frozenset(R33_TABLE_VERSIONS)
 #: Tables changed in pack revision 9 (2026-12-12): A1, A2, B3 kardiyoloji; R7-1, D1 noroloji; R7-2 ortopedi.
 REVISION_9_TABLES = {"kardiyoloji", "noroloji", "ortopedi"}
 #: Tables changed in pack revision 11 (2026-12-12, ddx-depth C12 covers and implies).
@@ -106,7 +109,9 @@ def test_every_table_carries_the_clinician_signoff_of_revision_7(tables):
         revision = 22 if code in {"dahiliye", "gogus_hastaliklari", "kadin_dogum", "uroloji"} else revision
         # revision 25: the uroloji cover of the pain score by the severity removed (decision 117)
         revision = 25 if code == "uroloji" else revision
-        assert table.signoff == {
+        # revision 33: told-flag alert rows and the new items' likelihoods (decision 160; test_signoff_r33)
+        revision = 33 if code in R33_TABLES else revision
+        want = {
             "role": "clinician",
             "recorded_by": "Vivax Teknoloji",
             "on_instruction_of": "clinical owner",
@@ -122,9 +127,13 @@ def test_every_table_carries_the_clinician_signoff_of_revision_7(tables):
                 21: "2026-12-19",
                 22: "2026-12-19",
                 25: "2026-12-21",
+                33: "2026-12-23",
             }.get(revision, "2026-12-12"),
             "revision": revision,
-        }, code
+        }
+        if revision == 33:
+            want["decision"] = 160
+        assert table.signoff == want, code
         text = (DECISION_DIR / f"{code}.yaml").read_text(encoding="utf-8")
         assert "AWAIT" not in text and "DRAFT" not in text and "pending clinical review" not in text, code
     readme = (DECISION_DIR / "README.md").read_text(encoding="utf-8")
