@@ -17,6 +17,7 @@ from .red_core import RED_CORE_ONLY_ITEMS, predicate_items
 from .triage import evaluate_predicate
 
 __all__ = [
+    "OPTIONAL_COVERAGE",
     "DEFAULT_MAX_QUESTIONS_COMPLAINT",
     "DEFAULT_MAX_QUESTIONS_PLAIN",
     "DEFAULT_RANK_DEADLINE_MS",
@@ -316,8 +317,14 @@ def follow_up_order(pack: CompiledPack, ids: Iterable[str], related: frozenset[s
 
 #: Pack revision 23 (sign-off items H1 to H8, P1 to P3): the family and history block every adult and
 #: paediatric pack asks last (``ol_family_block``, ``ol_child_history_block``). Outside the question budget.
+#: Pack revision 32 (owner decisions 140 and 141): smoking, alcohol and the fall-risk question, asked of
+#: every adult (never of a child), last too (``ol_habits_fall_risk``) and outside the budget, so no
+#: complaint question is pushed out.
 HISTORY_BLOCK = frozenset(
     {
+        "smoking",
+        "alcohol_use",
+        "fall_risk",
         "siblings_sisters",
         "siblings_brothers",
         "children_any",
@@ -329,6 +336,12 @@ HISTORY_BLOCK = frozenset(
         "family_history_detail",
     }
 )
+
+#: Pack revision 32 (owner decisions 140, 141): ``alcohol_use`` went from T2 to T1 only so that every adult
+#: is asked it, last and outside the question limit. It still counts among the optional questions of the T2
+#: coverage target, as it did as a T2 item, so the department's optional questions keep their room (without
+#: it, the target is met one optional question earlier and, e.g., noroloji's ``memory_change`` is dropped).
+OPTIONAL_COVERAGE = frozenset({"alcohol_use"})
 
 
 def _ratio(done: int, total: int) -> float:
@@ -373,7 +386,7 @@ def compute_frontier(pack: CompiledPack, inp: FrontierInput) -> Frontier:
     def of_kind(pred: Callable[[str], bool]) -> list[str]:
         return [i for i in active if pred(i)]
 
-    t2 = of_kind(lambda i: items[i].tier == "T2")
+    t2 = of_kind(lambda i: items[i].tier == "T2" or i in OPTIONAL_COVERAGE)
     t2_cov = _ratio(sum(i in covered for i in t2), len(t2))
     deferred = frozenset(i for i in inp.deferred if i in items and not items[i].red_flag)
     # Sim review r23 M8: a told source of a derived RED input that alone would complete a half-armed

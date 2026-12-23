@@ -385,7 +385,7 @@ def test_revision_9_is_recorded(repo: PackRegistry) -> None:
     row = next(line for line in signoff.splitlines() if line.startswith("| 9 |"))
     assert "docs/review/clinical-signoff-r4-defaults-2026-12-12.md" in row
     assert "`Vivax Teknoloji`, 2026-12-12, on the clinical owner's instruction" in row
-    assert re.search(r"\*\*Signed \(revision (9|1\d|2[0-589]|3[01])\)\.\*\*", signoff)  # or a later revision
+    assert re.search(r"\*\*Signed \(revision (9|1\d|2[0-589]|3[0-2])\)\.\*\*", signoff)  # or a later revision
     assert "## Lexicons, decision tables, staff text and UI strings — revision 9" in signoff
     for pmid in ("9786377", "16304077", "20036454", "26547467", "39052901"):
         assert pmid in signoff, pmid

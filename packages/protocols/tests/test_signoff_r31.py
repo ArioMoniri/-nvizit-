@@ -243,7 +243,8 @@ def test_copied_lines_carry_the_signed_translations(lang: str) -> None:
 
 def test_signoff_records_revision_31(repo: PackRegistry) -> None:
     text = SIGNOFF.read_text(encoding="utf-8")
-    assert "**Signed (revision 31).**" in text
+    # Pack revision 32 (decision 140, test_signoff_r32) signed on top of it.
+    assert any(f"**Signed (revision {n}).**" in text for n in (31, 32))
     head = text.split("## Status", 1)[0]
     assert "revision 31 (the open sim findings" in head and "2026-12-22 (revisions 28–31)" in head
     status = text.split("## Status", 1)[1].split("## Signed pack hashes", 1)[0]

@@ -6,10 +6,12 @@
 # script `s_red_cough` moved here from gogus_hastaliklari with their signed translations; no new translated text.
 # Re-pinned to pack revision 31 (owner decision 134, 2026-12-22): the allergy question's own reason (`allergies` why,
 # AI draft, native review pending); reader words and a tier only otherwise.
+# Re-pinned to pack revision 32 (owner decision 140, 2026-12-22): `smoking` and `fall_risk` asked again and
+# `alcohol_use` T1 in the Turkish pack, asked last outside the limit (decision 141); no translated text changed.
 translation_version: 1
 pack_id: common
 language: ar
-source_sha256: cdcedf7f77fafde653ab41c745c3c97f62ee99f362d5435dfaec1f3d112a970a
+source_sha256: 6a14a85a5c16420b4ceb4f713b19f5cced493dbba25b5fe8ef068a87215f07c0
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-19"}
 sections:
