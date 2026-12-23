@@ -46,3 +46,10 @@ f98fe4c387d7. Apply it with `onvizitctl media apply-delta` (PR #317).
 `onvizit-media-delta-f98fe4c387d7-f23a0300be37.tar` (1,392,640 bytes, sha256 96946c37…2b9a) adds the 15
 settings-driven host lines in en/ar/ru to the f98f media: clip manifest f98fe4c387d7 → f23a0300be37. A pod on
 ad80 applies the chain ad80→f98f, then f98f→f23a.
+
+`onvizit-media-delta-f23a0300be37-880354e0bb59.tar` (1,239,040 bytes, sha256 f3c7ebc0…ba26) adds Viva's 16
+hearing clips (decision 162: `hearing_far`, `hearing_close`, `hearing_noisy`, `hearing_unclear` in tr/en/ar/ru;
+PR #353) to the f23a media: clip manifest f23a0300be37 → 880354e0bb59. 880354e0bb59 is f23a (claude/all-languages)
+plus those 16 entries, the manifest the two branches make together once #353 meets #314; no branch carries it on
+its own yet (claude/booth-hearing's own manifest is 5f82 + the same 16, b1f54828df2f). Checked by applying it to
+the f23a pack with apply-delta.
