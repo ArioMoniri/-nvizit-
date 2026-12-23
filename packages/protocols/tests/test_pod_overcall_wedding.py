@@ -150,3 +150,10 @@ def test_a_bare_word_whose_absence_is_the_sign_is_never_a_no(dept: str, item_id:
 def test_a_plain_no_to_the_less_urine_question_stays_a_no() -> None:
     for text in ("hayır", "hayır çişi normal"):
         assert [v for v, _ in lanes(term("pediatri", "child_dehydration"), text, LEX)[1]] == ["no"], text
+
+
+def test_a_first_clause_no_about_the_item_stays_a_checked_no() -> None:
+    """eval r12-17: «şimdi yok. ha aklıma geldi, tansiyon hapının adı belok …» to "Şu anda ağrı": the first
+    clause answers the item; the later sentence is a topic of its own."""
+    text = "simdi yok. ha aklima geldi, tansiyon hapinin adi belok, sabah bir tane iciyrum"
+    assert lanes(term("kardiyoloji", "pain_present"), text, LEX)[1] == (("no", "needs_check"),)

@@ -8883,10 +8883,20 @@ def _foreign_negation(item: ItemTerms, text: str, got: Understanding, lexicon: A
     order = sorted(k for k in negs if toks[k] not in ("hic", "hicbir"))  # "hiç" qualifies the negation
     if not order:
         return got
+    # the clause of each word (".", ",", ";", "!", "?", "ama"): a negation's words stop at its clause's end
+    # ("şimdi yok. ha aklıma geldi, tansiyon hapı …": the first clause answers the item, eval r12-17)
+    clause_of: list[int] = []
+    for cid, part in enumerate(re.split(r"[.,;!?\n]+|\b(?:ama|fakat|ancak)\b", fold(text))):
+        clause_of.extend(cid for t in tokens(part) if t not in ("?", ",", ".", ";", "!"))
+    if len(clause_of) != len(toks):
+        clause_of = [0] * len(toks)
     start = 0
     for n, k in enumerate(order):
         end = len(toks) if n == len(order) - 1 else k  # the words after the last negation are its own
-        if not any(foreign(w) for j, w in enumerate(toks[start:end], start) if j not in negs):
+        stop = next((j for j in range(k + 1, len(toks)) if clause_of[j] != clause_of[k]), len(toks))
+        end = min(end, stop) if end > k else end
+        lo = next((j for j in range(start, k + 1) if clause_of[j] == clause_of[k]), start)
+        if not any(foreign(w) for j, w in enumerate(toks[lo:end], lo) if j not in negs):
             return got
         start = k + 1
     # the same per stretch after a yes word ("babamda var | bende yok")
@@ -9215,6 +9225,9 @@ def _one_alternative_denied(item: ItemTerms, text: str, got: Understanding) -> U
     if len(content) != 1 or not any(w in _NO_WORDS for w in toks):
         return got
     w = content[0]
+    k = toks.index(w)
+    if k + 1 >= len(toks) or toks[k + 1] not in ("yok", "yoktur", "yoktu", "mafi", "degil") or k > 1:
+        return got  # only "<word> yok" ("pil yok", "hiç pil yok"); "hayır. kafa iyi" answers as said
     if w in _BARE_SIGN.get(item.item_id, ()):
         return got  # «kan yok» to the blood flags (sim review r3)
     hits = [p for p in parts if any(len(t) >= 3 and (w == t or w[:4] == t[:4]) for t in tokens(p))]
