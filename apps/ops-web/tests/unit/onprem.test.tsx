@@ -27,7 +27,7 @@ import { TracesScreen, turnsOf } from "@/screens/onprem/Traces";
 import { ReportsScreen } from "@/screens/onprem/Reports";
 import { KioskErrorsScreen } from "@/screens/onprem/KioskErrors";
 import { TelemetryScreen } from "@/screens/onprem/Telemetry";
-import { AccessLinksScreen, outageLength, ProbeCard, rowState, sinceChangeText } from "@/screens/onprem/Connections";
+import { AccessLinksScreen, outageLength, ProbeCard, rowState, sinceChangeText, voiceNotes } from "@/screens/onprem/Connections";
 import { ConnectionsScreen } from "@/screens/onprem/ConnectionsBoard";
 import { alertText, PodHealthSection, seesPodHealth, type PodHealthDoc } from "@/screens/onprem/PodHealth";
 import { OpsEventFeed } from "@/components/OpsEventFeed";
@@ -2386,5 +2386,18 @@ describe("Bağlantılar: the model guard's marks (#414)", () => {
     expect(rowState({ state: "up", availability: { mode: "not_allowed", reason: "model_not_allowed" } })).toEqual(["alarm", "Model izinli değil"]);
     expect(rowState({ state: "unknown", availability: { mode: "not_configured", reason: "model_name_not_set" } })).toEqual(["neutral", "Yapılandırılmadı"]);
     expect(rowState({ state: "up", availability: null })).toEqual(["ok", "Çalışıyor"]);
+  });
+});
+
+describe("text-to-speech voices per booth language", () => {
+  it("notes every booth language with no voice of its own, and nothing when each has one", () => {
+    const own = (v: boolean) => ({ voice: v ? "v" : "default", own_voice: v, language: "x" });
+    expect(voiceNotes({ tr: own(true), en: own(true), ar: own(false), ru: own(false) })).toBe(
+      "Arapça, Rusça: kendi sesi yok (Dile göre ses adı), Ses adı ile okunur.",
+    );
+    expect(voiceNotes({ tr: own(true), ar: own(true) })).toBeNull();
+    // A Turkish-only booth needs no voice per language.
+    expect(voiceNotes({ tr: own(false) })).toBeNull();
+    expect(voiceNotes(undefined)).toBeNull();
   });
 });

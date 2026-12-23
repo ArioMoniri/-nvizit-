@@ -66,7 +66,8 @@ export const Question = z.object({
   /** Owner decision 98: with no `why_tr`, the section of the booth's signed reason (copy `dialogue.why`). */
   why_section: z.enum(["safety", "details", "history", "medicines"]).nullable().catch(null).optional(),
   options: z.array(z.object({ code: z.string(), text_tr: z.string() })).default([]),
-  unit: z.object({ code: z.string(), text_tr: z.string() }).nullable().optional().default(null),
+  /** `forms`: the unit word by CLDR plural category in the session language ("день", "дня", "дней"). */
+  unit: z.object({ code: z.string(), text_tr: z.string(), forms: z.record(z.string(), z.string()).optional() }).nullable().optional().default(null),
   allow_skip: z.boolean().default(false),
   allow_unknown: z.boolean().default(true),
   tier: z.enum(["T0", "T1", "T2"]),

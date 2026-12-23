@@ -622,6 +622,34 @@ Hashes of the last signed wording (`PackRegistry.pack_hash`, includes the `commo
 
 Combined at integration, no wording change (release train toward v1.0.0): the last two `kadin_dogum` rows are revision 35's `kadin_dogum` (decisions 155, 158) built with the common packs of revision 31 (decision 134), then with those of revisions 31 and 32 (decisions 134, 140, 141); each is `PackRegistry.pack_hash` of that combination. No text, rule or number differs from what revisions 31, 32, 34 and 35 signed.
 
+## Overlay translations en/ar/ru — owner decisions 144 and 147 (2026-12-22)
+
+Signed by the clinician role (recorded by role only) on the AI drafts of `docs/review/signoff-r34-languages.md`,
+each an AI translation to be reviewed by a native speaker (`review: ai_draft_native_review_pending`). The
+Turkish words and their hashes are unchanged; the packs' translation pins (`source_sha256`) are unchanged.
+
+- Decision 144: the open prompts (RB-22) of 22 departments × en, ar, ru and the parent and child wordings
+  (RB-47) of 28 items × en, ar, ru (Arabic child lines in a masculine and a feminine form), each item and
+  language with its own `approved_sha256` in `content/overlays/answerer_wording_tr.yaml`.
+- Decision 147: the open prompts of `dis_hekimligi`, `genel_cerrahi` and `plastik_cerrahi` × en, ar, ru,
+  re-drafted from the Turkish of decision 125, each with its own `signoff` in the translations block.
+- Decision 189 (2026-12-23): the decision-144 translations of the old two-part `child_dehydration` child form,
+  split by revision 31, are removed; decision 191 (2026-12-23): the en/ar/ru child forms of the seven revision-31
+  child questions (`child_dehydration`, `child_dry_mouth`, `child_belly_pain`, `child_bilious_vomit`,
+  `child_stool_blood`, `child_belly_distension`, `child_pain_migration`), Arabic masculine and feminine, Russian
+  with no gendered past form, each item and language with its own `approved_sha256` and
+  `signoff: {role: clinician, at: 2026-12-23, decision: 191}`.
+- `content/overlays/open_prompts_tr.yaml` `translations.approved_sha256` (the words of 144 and 147):
+  `98c6165efdece74183c9345606d94d9d19cc9e561d76a32436d2bdb600b954ba`.
+
+## Booth Arabic UI strings in the formal plural — owner decision 157 (2026-12-22)
+
+The booth's Arabic patient strings (`apps/patient-web/src/i18n/ar.ts`) address the patient in the formal plural
+("يمكنكم", "لا تقلقوا", "معلوماتكم") instead of the singular, on the AI-draft basis of decision 144
+(`review: ai_draft_native_review_pending`); meanings unchanged. The patient's own words (the voice word lists,
+the first-person buttons and attestations) stay as a patient says them. A unit test fails on a singular
+second-person marker in those strings.
+
 ## Pending re-signoff
 
 None.
@@ -2123,7 +2151,7 @@ with the specific condition names to tap and "Bilmiyorum" (keeps the vague condi
 
 - Turkish: "Hangisi? Bilmiyorsanız da olur."
 - English: "Which one? It's fine if you don't know."
-- Arabic: "أيّها؟ لا بأس إن كنت لا تعرف."
+- Arabic: "أيّها؟ لا بأس إن كنتم لا تعرفون." (formal plural, owner decision 157; before: "أيّها؟ لا بأس إن كنت لا تعرف.")
 - Russian: "Какое именно? Ничего страшного, если не знаете."
 
 The translations were drafted by an AI and signed off by Vivax Teknoloji on 2026-12-13 on the clinical owner's

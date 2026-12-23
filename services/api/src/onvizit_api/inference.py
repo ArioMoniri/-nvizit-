@@ -61,12 +61,12 @@ LANES_SETTLE_S = 20.0
 #: Any other path that answers ``lane_disabled`` once is added for as long as its lane stays off.
 LANE_GATED_PATHS = {"/internal/rank": "ranker", "/internal/rank/plan": "ranker"}
 
-#: A call the patient waits on between answers (the planner, the ranker, the reading of one answer, a
-#: follow-up or side reply, a translation) is cut at ``model.interactive_budget_ms`` (site round 16,
-#: 2026-12-23: a thinking model kept the booth waiting up to the planner's 20 s). The speech service is told
-#: to stop its model call this much earlier, so its own answer (the fallback) still comes in the budget. The
-#: one exception is the reading after the story, which owner decision 159 waits for (the extraction
-#: deadline); background lanes keep their own timeouts.
+#: A call the patient waits on between answers (the planner, the ranker, the reading of one answer or of a
+#: reply's other words, a follow-up or side reply, a translation) is cut at ``model.interactive_budget_ms``
+#: (site round 16, 2026-12-23: a thinking model kept the booth waiting up to the planner's 20 s). The speech
+#: service is told to stop its model call this much earlier, so its own answer (the fallback) still comes in
+#: the budget. The one exception is the reading after the story, which owner decision 159 waits for (the
+#: extraction deadline); background lanes keep their own timeouts.
 INTERACTIVE_MARGIN_MS = 300
 
 #: A clip is one request; a video is submitted and polled by the speech service until it is done.
@@ -495,11 +495,14 @@ class InferenceClient:
         identifiers: list[str],
         language: str = "tr",
         origin: str = "narrative",
+        interactive: bool = False,
     ) -> LaneResult:
         """``text`` is already anonymised; ``identifiers`` travel transiently for a second scrub and are
         never part of the MEDLOG input hash or any log line. ``origin`` ``reply``: the words of one answer
-        (the lane asks for a few facts at most, sim review r31 F2)."""
-        body = {
+        (the lane asks for a few facts at most, sim review r31 F2). ``interactive``: the patient waits on this
+        reading for the next question (a reply between questions): it is cut at the interactive budget like
+        the planner. The reading of the story (owner decision 159) keeps the extraction deadline."""
+        body: dict[str, Any] = {
             "session_id": str(session_id),
             "text": text,
             "department": department,
@@ -510,12 +513,18 @@ class InferenceClient:
         }
         if origin != "narrative":
             body["origin"] = origin
+        wait = await self.lane_deadline_ms("extraction", self.lane_timeout_ms)
+        capped = False
+        if interactive:
+            wait, cut, capped = await self._interactive(wait)
+            body["deadline_ms"] = cut
         return await self.call(
             "extraction",
             "/internal/extract",
             body,
-            await self.lane_deadline_ms("extraction", self.lane_timeout_ms),
+            wait,
             {"text_sha256": hash_obj(text), "department": department},
+            interactive=capped,
         )
 
     async def interpret(

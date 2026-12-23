@@ -55,11 +55,15 @@ __all__ = [
     "FollowPromptsFile",
     "OpenPromptsError",
     "OpenPromptsFile",
+    "PromptTranslation",
+    "PromptTranslations",
+    "REVIEW_PENDING",
     "active_open_prompts",
     "approved_sha256",
     "follow_sha256",
     "load_follow_prompts",
     "load_open_prompts",
+    "translations_sha256",
 ]
 
 OPEN_PROMPTS_FILE = "open_prompts_tr.yaml"
@@ -185,6 +189,61 @@ class FollowPromptsFile(_Strict):
         return self.departments.get(code, self.default)
 
 
+#: A translation signed before a native speaker reviewed it (owner decision 144): tracked until reviewed.
+REVIEW_PENDING = "ai_draft_native_review_pending"
+
+
+class PendingSignOff(_Strict):
+    """The sign-off a pending translation waits for: the role, and no decision or date until it is signed."""
+
+    role: Annotated[str, Field(min_length=1)]
+    at: dt.date | None = None
+    decision: Annotated[int, Field(ge=1)] | None = None
+
+    @field_validator("at", mode="before")
+    @classmethod
+    def _parse_date(cls, v: Any) -> Any:
+        return dt.date.fromisoformat(v) if isinstance(v, str) else v
+
+
+class PromptTranslation(_Strict):
+    """One department's prompt in another booth language. ``source_sha256``: the hash
+    (:func:`~onvizit_protocols.overlay.text_sha256`) of that language's signed opening text it replaces."""
+
+    source_sha256: Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
+    prompt: Annotated[str, Field(min_length=1, max_length=MAX_PROMPT_LENGTH)]
+    #: ``pending_owner``: re-drafted after the Turkish changed and not signed yet; never used and not part
+    #: of the signed hash, with ``signoff`` naming the role and no decision until the owner signs it.
+    status: Literal["pending_owner"] | None = None
+    #: A translation signed after the block (its own decision), or the sign-off a pending one waits for.
+    signoff: PendingSignOff | None = None
+    review: Literal["ai_draft_native_review_pending"] | None = None
+
+    @model_validator(mode="after")
+    def _well_formed(self) -> Self:
+        if text_problem(self.prompt) is not None:
+            raise ValueError(f"prompt: {text_problem(self.prompt)}")
+        pending = self.status == "pending_owner"
+        if pending and (self.signoff is None or self.signoff.decision is not None):
+            raise ValueError("a pending translation names its signoff role and no decision")
+        own = self.signoff
+        if not pending and own is not None and (own.decision is None or own.at is None):
+            raise ValueError("a translation signed on its own names its decision and date")
+        return self
+
+
+class PromptTranslations(_Strict):
+    """The prompts in en, ar and ru, signed on their own (the Turkish words and their hash are untouched).
+    Nothing here is used unless ``signoff`` is present and the words hash to ``approved_sha256``
+    (:func:`translations_sha256`); a department's translation only while its Turkish prompt is active.
+    ``review``: :data:`REVIEW_PENDING` while a native review of the signed AI draft is still owed."""
+
+    signoff: RoleSignOff | None = None
+    approved_sha256: Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")] | None = None
+    review: Literal["ai_draft_native_review_pending"] | None = None
+    departments: dict[Ident, dict[Literal["en", "ar", "ru"], PromptTranslation]] = Field(default_factory=dict)
+
+
 class OpenPromptsFile(_Strict):
     overlay_version: Literal[1]
     language: Literal["tr"]
@@ -193,6 +252,7 @@ class OpenPromptsFile(_Strict):
     approved_sha256: Annotated[str, Field(pattern=r"^([0-9a-f]{64}|PENDING)$")] | None = None
     ask_direct: tuple[Ident, ...] = ()
     departments: dict[Ident, DepartmentPrompt] = Field(default_factory=dict)
+    translations: PromptTranslations | None = None
 
     @field_validator("ask_direct", mode="before")
     @classmethod
@@ -214,6 +274,20 @@ def approved_sha256(doc: OpenPromptsFile) -> str:
             code: {"prompt_tr": d.prompt_tr, "covers": list(d.covers)}
             for code, d in sorted(doc.departments.items())
         },
+    }
+    canon = unicodedata.normalize("NFC", json.dumps(words, ensure_ascii=False, sort_keys=True))
+    return hashlib.sha256(canon.encode("utf-8")).hexdigest()
+
+
+def translations_sha256(found: PromptTranslations) -> str:
+    """Hash of the signed translated words: each department's prompt and the signed text it replaces."""
+    words = {
+        code: {
+            lang: {"prompt": t.prompt, "source_sha256": t.source_sha256}
+            for lang, t in sorted(by.items())
+            if t.status is None
+        }
+        for code, by in sorted(found.departments.items())
     }
     canon = unicodedata.normalize("NFC", json.dumps(words, ensure_ascii=False, sort_keys=True))
     return hashlib.sha256(canon.encode("utf-8")).hexdigest()
@@ -274,15 +348,26 @@ class ActiveOpenPrompts:
     source: Mapping[str, str] = field(default_factory=dict, repr=False)
     #: Department → its approved follow prompts, in order (empty unless ``follow.enabled`` and signed).
     follow: Mapping[str, tuple[FollowPrompt, ...]] = field(default_factory=dict)
+    #: Department → language → its signed translation (only for an active Turkish prompt).
+    translated: Mapping[str, Mapping[str, PromptTranslation]] = field(default_factory=dict)
 
     def overlays(self) -> tuple[Overlay, ...]:
-        """The prompts as Turkish wording overlays of the opening item's text."""
-        return tuple(
+        """The prompts as wording overlays of the opening item's text: Turkish, and each signed translation
+        over that language's signed opening (the overlay is passed over when that text has changed)."""
+        turkish = tuple(
             Overlay(
                 department=code, language="tr", key=_OPENING_KEY, signed_sha256=self.source[code], text=text
             )
             for code, text in sorted(self.prompts.items())
         )
+        other = tuple(
+            Overlay(
+                department=code, language=lang, key=_OPENING_KEY, signed_sha256=t.source_sha256, text=t.prompt
+            )
+            for code, by in sorted(self.translated.items())
+            for lang, t in sorted(by.items())
+        )
+        return turkish + other
 
 
 EMPTY_OPEN_PROMPTS = ActiveOpenPrompts()
@@ -331,4 +416,16 @@ def active_open_prompts(
     version = doc.approved_sha256
     if follows and follow is not None:
         version = f"{version}+{follow_sha256(follow)}"
-    return ActiveOpenPrompts(prompts, covers, direct, version, source, follows)
+    found = doc.translations
+    translated: dict[str, Mapping[str, PromptTranslation]] = {}
+    signed = found is not None and found.signoff is not None
+    if found is not None and signed and found.approved_sha256 == translations_sha256(found):
+        translated = {
+            code: {lang: t for lang, t in by.items() if t.status is None}
+            for code, by in found.departments.items()
+            if code in prompts
+        }
+        translated = {code: by for code, by in translated.items() if by}
+        if translated:
+            version = f"{version}+{found.approved_sha256}"
+    return ActiveOpenPrompts(prompts, covers, direct, version, source, follows, translated)

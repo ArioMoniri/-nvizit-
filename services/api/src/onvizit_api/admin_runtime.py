@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import time
+from collections.abc import Mapping
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -263,7 +264,34 @@ def remote_result(target: str, answer: tuple[int, Any] | None, started: float) -
     detail = body.get("detail")
     if isinstance(detail, dict) and len(json.dumps(detail)) <= MAX_DETAIL_BYTES:
         out["detail"] = detail
+    if target in ("tts", "tts_secondary"):
+        out |= _voices(body)
     return out
+
+
+_BOOTH = ("tr", "en", "ar", "ru")
+
+
+def _voices(body: Mapping[str, Any]) -> dict[str, Any]:
+    """The text-to-speech probe's voice and code per booth language and its notes (a language with no
+    voice of its own), kept only in their closed shape."""
+    found = body.get("languages")
+    languages = {
+        lang: {
+            "voice": str(entry["voice"])[:64],
+            "own_voice": entry["own_voice"],
+            "language": str(entry["language"])[:12],
+        }
+        for lang, entry in (found.items() if isinstance(found, dict) else ())
+        if lang in _BOOTH
+        and isinstance(entry, dict)
+        and isinstance(entry.get("voice"), str)
+        and isinstance(entry.get("language"), str)
+        and type(entry.get("own_voice")) is bool
+    }
+    notes = body.get("notes")
+    kept = [n[:200] for n in notes[:8] if isinstance(n, str)] if isinstance(notes, list) else []
+    return {"languages": languages, "notes": kept} if languages or kept else {}
 
 
 def access_links(path: str) -> dict[str, Any]:

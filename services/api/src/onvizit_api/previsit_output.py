@@ -122,6 +122,8 @@ def build(
     degraded: Mapping[str, Any] | None = None,
     narrative_verbatim: Sequence[str] = (),
     regions: Mapping[str, Sequence[str]] | None = None,
+    model_note: Mapping[str, Any] | None = None,
+    model_alerts: Sequence[Mapping[str, Any]] = (),
 ) -> Output:
     """The row's content, page and patient story for one finished interview.
 
@@ -133,7 +135,9 @@ def build(
     the department's form (``forms_admin.FormChoice``). ``completion`` is the ``_onvizit.completion``
     block of a pre-visit stopped before its end (RB-63; the card then carries its mark). ``regions``
     maps a pack item to the body-map regions the patient tapped for it (RB-59; a map with a region
-    table writes them, any other map reads nothing of it). Raises
+    table writes them, any other map reads nothing of it). ``model_note``
+    (owner decision 207) is the model's note kept after the template texts were shown and approved: it is
+    added for staff, marked as model-written, and never replaces a text of the row. Raises
     :class:`OutputRefused` when the result breaks a promise of the contract."""
     note, story = texts["note"], texts["story"]
     inputs = previsit.build_inputs(answers)
@@ -173,6 +177,8 @@ def build(
         note=note.get("note"),
         story_sha256=str(story["story_sha256"]),
         approved_at=approved_at,
+        note_sha256=str(note["oyku_sha256"]) if note.get("oyku_sha256") else None,
+        story_fact_ids=[str(i) for sentence in story.get("sentences") or () for i in sentence["fact_ids"]],
         respondent=respondent,
         used_previous_context=used_previous_context,
         followups=followups,
@@ -198,6 +204,8 @@ def build(
         completion=completion,
         degraded=degraded,
         narrative_verbatim=[scrub_for_record(t, identifiers) for t in narrative_verbatim],
+        model_note=model_note,
+        model_alerts=model_alerts,
     )
     problems = previsit.problems(content, field_map, visit_date=visit_date, pack=pack)
     if problems:

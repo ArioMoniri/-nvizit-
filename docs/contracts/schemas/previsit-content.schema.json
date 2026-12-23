@@ -659,12 +659,6 @@
             }
           }
         },
-        "clinicalSeverity": {
-          "enum": [
-            "red",
-            "non_red"
-          ]
-        },
         "icd_suggestions": {
           "$ref": "https://onvizit.invalid/contracts/onprem-v1/icd-suggestions.schema.json"
         },
@@ -721,6 +715,41 @@
                 "mixed",
                 "template"
               ]
+            },
+            "prompt": {
+              "type": "string",
+              "minLength": 1
+            },
+            "run_id": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        },
+        "model_note": {
+          "type": "object",
+          "required": [
+            "complaint",
+            "label_tr",
+            "oyku",
+            "origin",
+            "prompt",
+            "run_id"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "origin": {
+              "const": "model"
+            },
+            "label_tr": {
+              "type": "string",
+              "minLength": 1
+            },
+            "complaint": {
+              "type": "string"
+            },
+            "oyku": {
+              "type": "string"
             },
             "prompt": {
               "type": "string",
@@ -926,6 +955,12 @@
             }
           }
         },
+        "clinicalSeverity": {
+          "enum": [
+            "red",
+            "non_red"
+          ]
+        },
         "staff_lines": {
           "type": "array",
           "minItems": 1,
@@ -939,7 +974,7 @@
             "properties": {
               "rule_id": {
                 "type": "string",
-                "pattern": "^told_denied_[a-z0-9_]+$"
+                "pattern": "^(told_denied|model_story|d)_[a-z0-9_]+$"
               },
               "item_ids": {
                 "type": "array",
@@ -1103,6 +1138,32 @@
                   "pattern": "^[0-9a-f]{64}$"
                 }
               ]
+            },
+            "language": {
+              "enum": [
+                "tr",
+                "en",
+                "ar",
+                "ru"
+              ]
+            },
+            "note_sha256": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$"
+                }
+              ]
+            },
+            "fact_ids": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
             }
           }
         },
@@ -1142,6 +1203,65 @@
             "ar",
             "ru"
           ]
+        },
+        "degraded": {
+          "type": "object",
+          "properties": {
+            "model": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "model"
+          ],
+          "additionalProperties": false
+        },
+        "completion": {
+          "type": "object",
+          "properties": {
+            "status": {
+              "const": "incomplete"
+            },
+            "reason": {
+              "enum": [
+                "finish_early",
+                "abandoned",
+                "timeout"
+              ]
+            },
+            "screen": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "item_id": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "minute": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "minimum": 0
+            },
+            "asked": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "answered": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "reason",
+            "status"
+          ],
+          "additionalProperties": false
         },
         "history": {
           "type": "object",
@@ -1552,65 +1672,6 @@
             "mode",
             "open",
             "version"
-          ],
-          "additionalProperties": false
-        },
-        "degraded": {
-          "type": "object",
-          "properties": {
-            "model": {
-              "type": "boolean"
-            }
-          },
-          "required": [
-            "model"
-          ],
-          "additionalProperties": false
-        },
-        "completion": {
-          "type": "object",
-          "properties": {
-            "status": {
-              "const": "incomplete"
-            },
-            "reason": {
-              "enum": [
-                "finish_early",
-                "abandoned",
-                "timeout"
-              ]
-            },
-            "screen": {
-              "type": [
-                "string",
-                "null"
-              ]
-            },
-            "item_id": {
-              "type": [
-                "string",
-                "null"
-              ]
-            },
-            "minute": {
-              "type": [
-                "number",
-                "null"
-              ],
-              "minimum": 0
-            },
-            "asked": {
-              "type": "integer",
-              "minimum": 0
-            },
-            "answered": {
-              "type": "integer",
-              "minimum": 0
-            }
-          },
-          "required": [
-            "reason",
-            "status"
           ],
           "additionalProperties": false
         }

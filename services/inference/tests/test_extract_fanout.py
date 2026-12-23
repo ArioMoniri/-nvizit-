@@ -268,3 +268,18 @@ def test_at_most_the_set_number_of_chunks_are_asked_at_once(make_client, router,
     resp = client.post("/internal/extract", json=body(), headers=AUTH)
     assert resp.status_code == 200 and len(llm_bodies(router)) == 3
     assert now["most"] == most
+
+
+@pytest.mark.parametrize("fanout", [0, 60])
+def test_a_reply_reading_stops_at_the_callers_budget(make_client, router, fanout):
+    """Cloud sims: the reading of a reply the next question waits on carries the booth's interactive budget
+    (``deadline_ms``, services/api): a model still thinking then is cut and the rules read the reply; the
+    story's reading sends none and keeps the lane's own timeout (owner decision 159)."""
+    client = make_client(extract_fanout_items=fanout)
+    slow = {c["item_id"]: 3.0 for c in catalogue()}  # every chunk thinks
+    router.post(f"{LLM}/chat/completions").mock(side_effect=scripted(GOOD, delay=slow))
+    started = time.perf_counter()
+    resp = client.post("/internal/extract", json=body(deadline_ms=300), headers=AUTH)
+    assert time.perf_counter() - started < 2.0
+    assert resp.status_code == 200 and resp.json()["facts"] == [] and resp.json()["degraded"] is True
+    assert medlog_bodies(router)[0]["outcome"] == "timeout"

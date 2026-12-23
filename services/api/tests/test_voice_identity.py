@@ -394,6 +394,8 @@ def test_velas_shipped_cloud_clip_is_played_on_the_cloud_only_under_her_own_key(
     # Without a manifest (the cloud test stack): never a guessed clip.
     svc.s.settings.clips_manifest = ""
     assert BoothService.vela_clip(svc, loaded, text, "tr") is None
+
+
 @pytest.mark.integration
 @pytest.mark.follow_prompts_on
 async def test_a_line_whose_clip_cannot_be_played_here_is_spoken_live_on_request(

@@ -54,6 +54,7 @@ __all__ = [
     "OverlayError",
     "Wording",
     "active_wordings",
+    "translation_sha256",
     "age_band",
     "celebration",
     "child_mode",
@@ -148,6 +149,33 @@ class _Strict(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
 
 
+class TranslationSignOff(_Strict):
+    role: Annotated[str, Field(min_length=1)]
+    at: Annotated[str, Field(pattern=r"^\d{4}-\d{2}-\d{2}$")]
+    decision: Annotated[int, Field(ge=1)]
+
+
+class WordingTranslation(_Strict):
+    """An entry's words in another booth language (``parent``, ``child``, ``child_help``, ``child_options``).
+    Arabic addresses a child in a gendered form: ``child_f``, ``child_help_f`` and ``child_options_f`` are
+    the feminine ones, used for a child recorded as a girl (the masculine otherwise, the Arabic default).
+    ``approved_sha256`` (:func:`translation_sha256`) records exactly the words signed for this language:
+    until it matches, that language keeps its signed pack text."""
+
+    parent: TextTr | None = None
+    child: TextTr | None = None
+    child_help: TextTr | None = None
+    child_options: dict[Ident, TextTr] | None = None
+    child_f: TextTr | None = None
+    child_help_f: TextTr | None = None
+    child_options_f: dict[Ident, TextTr] | None = None
+    approved_sha256: Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")] | None = None
+    #: Who signed this language, by role only, when, and the owner decision; without it nothing is used.
+    signoff: TranslationSignOff | None = None
+    #: ``ai_draft_native_review_pending`` while a native review of the signed AI draft is still owed.
+    review: Literal["ai_draft_native_review_pending"] | None = None
+
+
 class ItemWording(_Strict):
     """The parent and child wordings of one pack item. ``source_sha256``: the hash of the signed text
     the entry rewords (:func:`signed_sha256`); an entry whose signed text changed is stale and unused."""
@@ -159,6 +187,8 @@ class ItemWording(_Strict):
     child_help_tr: TextTr | None = None
     #: Option code → child-friendly label. Labels only: codes are the pack's and never change.
     child_options_tr: dict[Ident, TextTr] | None = None
+    #: The same wordings in en, ar or ru, each signed on its own (:class:`WordingTranslation`).
+    translations: dict[Literal["en", "ar", "ru"], WordingTranslation] = Field(default_factory=dict)
     #: For the reviewer; never shown.
     note: str | None = None
     #: The hash of exactly the wording that was signed (:func:`wording_sha256`). In an approved overlay an
@@ -202,6 +232,8 @@ class AnswererWordings:
     child_options: Mapping[str, Mapping[str, str]] = field(default_factory=dict)
     #: Item id → ``signed_sha256`` of the signed text the entry rewords.
     source: Mapping[str, str] = field(default_factory=dict)
+    #: Language → item id → the signed translation of the entry (:class:`WordingTranslation`).
+    translated: Mapping[str, Mapping[str, WordingTranslation]] = field(default_factory=dict)
 
     @property
     def has_child(self) -> bool:
@@ -231,6 +263,15 @@ def wording_sha256(entry: ItemWording) -> str:
         "child_help_tr": entry.child_help_tr,
         "child_options_tr": dict(sorted((entry.child_options_tr or {}).items())),
     }
+    canon = unicodedata.normalize("NFC", json.dumps(words, ensure_ascii=False, sort_keys=True))
+    return hashlib.sha256(canon.encode("utf-8")).hexdigest()
+
+
+def translation_sha256(entry: WordingTranslation) -> str:
+    """Hash of the words of one translation of an entry (every field but its own hash; NFC), the value
+    its ``approved_sha256`` records at the sign-off of that language."""
+    words = entry.model_dump(exclude={"approved_sha256", "signoff", "review"})
+    words = {k: dict(sorted(v.items())) if isinstance(v, dict) else v for k, v in words.items()}
     canon = unicodedata.normalize("NFC", json.dumps(words, ensure_ascii=False, sort_keys=True))
     return hashlib.sha256(canon.encode("utf-8")).hexdigest()
 
@@ -270,6 +311,7 @@ def active_wordings(overlay: AnswererOverlay | None, packs: Iterable[CompiledPac
     child_help: dict[str, str] = {}
     child_options: dict[str, Mapping[str, str]] = {}
     source: dict[str, str] = {}
+    translated: dict[str, dict[str, WordingTranslation]] = {}
     for item_id, entry in overlay.items.items():
         if entry.approved_sha256 != wording_sha256(entry):
             continue  # not exactly the words that were signed
@@ -288,7 +330,10 @@ def active_wordings(overlay: AnswererOverlay | None, packs: Iterable[CompiledPac
                 child_help[item_id] = entry.child_help_tr
             if entry.child_options_tr:
                 child_options[item_id] = dict(entry.child_options_tr)
-    return AnswererWordings(parent, child, child_help, child_options, source)
+        for lang, words in entry.translations.items():
+            if words.signoff is not None and words.approved_sha256 == translation_sha256(words):
+                translated.setdefault(lang, {})[item_id] = words  # signed for this language
+    return AnswererWordings(parent, child, child_help, child_options, source, translated)
 
 
 def child_pack(pack: CompiledPack) -> bool:
@@ -362,6 +407,8 @@ def select_wording(
     wordings: AnswererWordings = EMPTY_WORDINGS,
     *,
     red_core: bool = False,
+    girl: bool = False,
+    source_tr: str | None = None,
 ) -> Wording:
     """The wording of ``item_id`` for ``answerer``. ``base_key`` is the clip key the engine chose (the
     signed text, a signed variant, the plain-language wording or the clarify text).
@@ -373,8 +420,10 @@ def select_wording(
       (a parent or a child answers), never the child wording.
 
     A rephrasing or a conditional variant the engine chose (``base_key`` is not the item's plain text)
-    stays signed: its condition or the patient's "I did not understand" picked exactly those words. The
-    overlay is Turkish: another session language uses that language's signed (or relative's) wording."""
+    stays signed: its condition or the patient's "I did not understand" picked exactly those words. In
+    another session language the entry's signed translation is used while the entry rewords the item's
+    signed Turkish text ``source_tr`` (an Arabic child recorded as a girl, ``girl``, gets the feminine
+    form); with none, that language's signed (or relative's) wording."""
     text, spoken, sha = _clip_of(loc.clips[base_key])
     signed_help = loc.help.get(item_id)
     plain = base_key == f"item:{item_id}:text"
@@ -384,18 +433,30 @@ def select_wording(
     audience = "parent" if as_parent else "child"
     if not plain:
         return Wording(text, spoken, sha, audience, "signed", signed_help)
-    # The overlay is used only for the very signed text it rewords, in the pack of this session.
-    turkish = loc.language == "tr" and wordings.fits(item_id, text, loc.options.get(item_id) or ())
+    # The overlay is used only for the very signed text it rewords, in the pack of this session; another
+    # language reads its signed translation of the entry.
+    lang = loc.language
+    codes = loc.options.get(item_id) or ()
+    turkish = lang == "tr" and wordings.fits(item_id, text, codes)
+    words = None
+    if lang != "tr" and source_tr is not None and wordings.fits(item_id, source_tr, codes):
+        words = (wordings.translated.get(lang) or {}).get(item_id)
     if as_parent:
-        own = wordings.parent.get(item_id) if turkish else None
+        own = wordings.parent.get(item_id) if turkish else (words.parent if words else None)
         if own:
-            clip = localized_clip(own, "tr")
-            return Wording(clip.text, clip.spoken, clip_sha256(clip.spoken), "parent", "parent", signed_help)
+            clip = localized_clip(own, lang)
+            return Wording(clip.text, clip.spoken, clip.sha256, "parent", "parent", signed_help)
         proxy = loc.clips.get(f"item:{item_id}:proxy")
         if proxy is not None:
             p_text, p_spoken, p_sha = _clip_of(proxy)
             return Wording(p_text, p_spoken, p_sha, "parent", "proxy", signed_help)
         return Wording(text, spoken, sha, "parent", "signed", signed_help)
+    if words is not None and words.child:
+        feminine = girl and words.child_f is not None
+        clip = localized_clip(words.child_f if feminine and words.child_f else words.child, lang)
+        child_help_text = (words.child_help_f if feminine else None) or words.child_help
+        options = (words.child_options_f if feminine else None) or words.child_options
+        return Wording(clip.text, clip.spoken, clip.sha256, "child", "child", child_help_text, options)
     own = wordings.child.get(item_id) if turkish else None
     if own:
         clip = localized_clip(own, "tr")

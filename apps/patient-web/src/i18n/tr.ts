@@ -27,6 +27,7 @@ export const tr = {
     tiredConfirmNo: "Devam edelim",
     errorGeneric: "Küçük bir aksaklık oldu. Merak etmeyin, bilgileriniz kaybolmadı.",
     errorNetwork: "Bağlantı koptu. Merak etmeyin, bilgileriniz kaybolmadı.",
+    notFound: "Bu sayfa bulunamadı.",
     sessionExpired: "Görüşmenin süresi doldu. Lütfen görevliye haber verin.",
   },
   language: {

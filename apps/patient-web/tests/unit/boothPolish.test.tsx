@@ -166,7 +166,7 @@ describe("RB-54 Vida's tablet", () => {
 });
 
 describe("RB-55 who is speaking", () => {
-  it("Vida is heard only through her own cached clip; her line without one, and a host line the api gave Vela, are Vela's", () => {
+  it("Vida is heard only through his own cached clip; his line without one, and a host line the api gave Vela, are Vela's", () => {
     const q: Line = { id: 1, text: "İlacın adını hatırlıyor musunuz?", question: true, source: "followup" };
     expect(heardVoice("colleague", "/api/v1/clips/vida-1.mp3")).toBe("colleague");
     expect(heardVoice("colleague", q.clip)).toBe("vela");

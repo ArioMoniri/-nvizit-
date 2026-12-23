@@ -8,6 +8,7 @@ Every identity is generated at run time. The tests compare codes, booleans, coun
 from __future__ import annotations
 
 import datetime as dt
+import hashlib
 import json
 import logging
 import re
@@ -453,6 +454,9 @@ async def test_a_finished_interview_is_the_row_the_contract_describes(
         "story_approved": True,
         "approved_at": row["patient_story_approved_at"].isoformat(),
         "story_sha256": story["story_sha256"],
+        "language": "tr",
+        "note_sha256": hashlib.sha256(content["frmnewcomplaint"]["9900_TC"].encode("utf-8")).hexdigest(),
+        "fact_ids": sorted({i for s in story["sentences"] for i in s["fact_ids"]}),
     }
 
     # ICD: both systems, from the synthetic tables, as suggestions, in the JSON (the hover card leaves
@@ -735,13 +739,14 @@ async def test_an_approval_is_of_the_story_the_patient_heard(pod_factory) -> Non
     # The page is rendered again from the approved content (the approval itself stays in the JSON).
     assert previsit_output.page_content_sha256(row["html"]) == sha256_hex(canonical_json(content_of(row)))
     assert (await pod.story(sid)).json()["decision"] == "approved"
-    # The decision event holds the hash and the decision, nothing of the text.
+    # The decision event holds the hashes, the language and the decision, nothing of the text: the story
+    # the patient heard (their language) and the doctor's Turkish text written from the same facts.
     decided = await pod.fetch(
         "SELECT payload::text AS p FROM events WHERE session_id = $1 AND type = 'story_decided'", sid
     )
-    assert [json.loads(d["p"]) for d in decided] == [
-        {"decision": "approved", "story_sha256": now["story_sha256"]}
-    ]
+    [payload] = [json.loads(d["p"]) for d in decided]
+    assert re.fullmatch(r"[0-9a-f]{64}", payload.pop("note_sha256"))
+    assert payload == {"decision": "approved", "story_sha256": now["story_sha256"], "language": "tr"}
 
 
 async def test_finishing_without_approving_still_writes_the_row(pod_factory) -> None:

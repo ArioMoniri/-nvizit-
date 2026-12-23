@@ -1014,7 +1014,8 @@ Backoff is 200 ms × 2^attempt with full jitter. `Retry-After` is honoured up to
   `model.breaker.open_s` seconds; while open every call fails at once with `breaker_open`. One trial call
   half-opens it.
 - Closed error codes: `unreachable`, `timeout`, `http_4xx`, `http_5xx`, `bad_response`, `schema_invalid`,
-  `queue_timeout`, `breaker_open`. Codes only; never text.
+  `queue_timeout`, `breaker_open`, and the model guard's `model_not_configured` and `model_not_allowed` (no
+  request was sent). Codes only; never text.
 - One usage row per call: lane, queue time, upstream time, tokens when reported, error code. No text.
   The row goes to `usage_event` with `line = 'model'`, the job in `purpose` (a closed set; an unknown job
   is `other`), the upstream time in `latency_ms`, plus `queue_ms`, `tokens_in`, `tokens_out` (NULL when the
@@ -1167,7 +1168,7 @@ What the API sends the booth for each line the host speaks:
   from the previous-visit context, section 13), `story` (the patient story).
 - `speaker` (optional; absent means `viva`): who says the line (owner decisions 103, 104, section 7.6): `viva`
   (the host, on screen, only with a clip of her own cloud voice or her own live cloud voice), `vida` (the
-  colleague, only with a clip of her own cloud voice) or `vela` (off screen, never animated, the on-prem voice).
+  colleague, only with a clip of his own cloud voice) or `vela` (off screen, never animated, the on-prem voice).
   `origin` (optional): `previous_context` for a question of section 13, `settings` for a hand-over or return line.
 - `audio.kind`: `clip` (pre-rendered), `live` (synthesised now), `none` (text only).
 - `audience` (optional; absent means `patient`): who the line is worded for, `patient`, `parent` or `child`
@@ -1200,7 +1201,7 @@ Speech to text (`stt.url`), one POST per utterance:
 The audio is 16 kHz mono 16-bit WAV (`stt.audio_format = wav16k`); `wav44k`, `flac`, `mp3` or `ogg` are
 converted with ffmpeg. `stt.model` and `stt.response_format`, when set, are sent as `model` and
 `response_format` (form fields, or query parameters for `contract` and `raw`), over a field of the same name
-in `stt.form_fields`; `stt.language`, when set, is sent instead of the visit's language. The key
+in `stt.form_fields`; `stt.language`, when set, is sent for visits in its own language (`tr-TR` for a Turkish visit), `stt.languages` names the code per booth language (`{"en": "en-GB"}`), and any other visit sends its own language: an Arabic visit is never transcribed as Turkish. The key
 (`stt.api_key`) goes in `stt.auth_header`: `Authorization: Bearer <key>`, or
 the bare key in any other header. The transcript is read from `stt.text_path`, a dotted path (`result.text`;
 `segments[].text` joins the texts of a list; a number picks an item); empty, from the first of `text`,
@@ -1212,7 +1213,7 @@ Text to speech (`tts.url`), one POST per line, the body by `tts.wire`: `contract
 of up to 16 text, number or boolean fields whose text values may hold `{text}` (required somewhere),
 `{voice}`, `{language}`, `{format}`, `{model}`, e.g. `{"text": "{text}", "speaker": "{voice}", "speed": 1.0}`.
 With `contract` or `audio_speech`, `tts.model` (when set) is sent as `model` and `tts.speed` (when not `0`) as
-`speed`; `tts.language`, when set, is sent instead of the visit's language. Either changes a clip's
+`speed`; `tts.language` and `tts.languages` choose the code a line is sent with as `stt.language` and `stt.languages` do, and `tts.voices` the voice per booth language (a language not listed uses `tts.voice`; the text-to-speech probe lists the voice and code of every booth language under `languages` and a note for each language with no voice of its own under `notes`). Either changes a clip's Either changes a clip's
 fingerprint only when set. `audio_speech` with `tts.strict_fields` on (the default) sends `{input,
 response_format}`, `model` when set, `voice` only when `tts.voice` names a voice other than `default`,
 `language` only when `tts.language` is set and `speed` only when `tts.speed` is: an OpenAI-style service
@@ -1370,6 +1371,7 @@ and the database connection are needed before the table can be read.
 | `model.extra_body` | object | JSON object ≤ 4096 bytes merged into every model request; not `model`, `messages`, `instructions`, `input`, `stream`, `prompt` | `{}` | Settings › Model | live |
 | `model.max_output` | object | lane name → 8–16384, the `max_tokens` its calls are sent with (a lane not named keeps its own) | `{}` | Settings › Model | live |
 | `model.interactive_budget_ms` | integer | 1000–30000; the longest a patient waits for a model call between answers | `3500` | Settings › Model | live |
+| `model.summary_budget_ms` | integer | 1000–60000; the longest the end of the confirmations waits for the model's note and story (owner decision 207) | `6000` | Settings › Model | live |
 | `model.max_parallel` | integer | 1–256 | `64` | Settings › Model | live |
 | `model.background_reserve` | integer | 0–64, below `model.max_parallel` | `16` | Settings › Model | live |
 | `model.timeout_ms.interactive` | integer | 500–60000 | `8000` | Settings › Model | live |
@@ -1519,11 +1521,14 @@ and the database connection are needed before the table can be read.
 | `stage.text_size_default` | enum | one of `normal`, `large`, `larger` | `"normal"` | Settings › Mascot and sound | live |
 | `stage.icon_size_default` | enum | one of `normal`, `large`, `larger` | `"normal"` | Settings › Mascot and sound | live |
 | `stt.model` | string | ≤ 128 chars, no spaces; sent as `model`; empty = not sent | `""` | Settings › Speech to text | live |
-| `stt.language` | string | language code (`tr`, `en-GB`); empty = the visit's language | `""` | Settings › Speech to text | live |
+| `stt.language` | string | language code (`tr-TR`, `en-GB`), sent for visits in its own language only; empty = the visit's language | `""` | Settings › Speech to text | live |
 | `stt.response_format` | string | ≤ 32 chars, no spaces; sent as `response_format`; empty = not sent | `""` | Settings › Speech to text | live |
 | `tts.model` | string | ≤ 128 chars, no spaces; sent as `model`; empty = not sent | `""` | Settings › Text to speech | live |
 | `tts.speed` | number | 0 = not sent, else 0.25–4.0; sent as `speed` | `0` | Settings › Text to speech | live |
-| `tts.language` | string | language code (`tr`, `en-GB`); empty = the visit's language | `""` | Settings › Text to speech | live |
+| `tts.language` | string | language code (`tr-TR`, `en-GB`), sent for visits in its own language only; empty = the visit's language | `""` | Settings › Text to speech | live |
+| `stt.languages` | object | booth language (`tr`, `en`, `ar`, `ru`) → language code sent (`en-GB`); a language not listed sends its own code (or `stt.language` when that is of its language) | `{}` | Settings › Speech to text | live |
+| `tts.languages` | object | booth language (`tr`, `en`, `ar`, `ru`) → language code sent (`en-GB`); a language not listed sends its own code (or `tts.language` when that is of its language) | `{}` | Settings › Text to speech | live |
+| `tts.voices` | object | booth language (`tr`, `en`, `ar`, `ru`) → voice (1–64 chars, no spaces); a language not listed is spoken with `tts.voice` and the speech probe notes it | `{}` | Settings › Text to speech | live |
 | `model.auth_header` | string | HTTP header name, 1–64 chars; carries `model.api_key` | `"Authorization"` | Settings › Model | live |
 | `voice.confirm_heard` | boolean | true or false | `true` | Settings › Voice | live |
 | `voice.answer_max_s` | integer | 5–120 seconds; a spoken answer ends after this long whatever is heard (the open story four times) | `20` | Settings › Voice | live |
@@ -1690,6 +1695,7 @@ Defaults as one document (what `GET /admin/v1/settings` returns under `values` o
   "model.extra_body": {},
   "model.max_output": {},
   "model.interactive_budget_ms": 3500,
+  "model.summary_budget_ms": 6000,
   "model.max_parallel": 64,
   "model.background_reserve": 16,
   "model.timeout_ms.interactive": 8000,
@@ -1849,6 +1855,9 @@ Defaults as one document (what `GET /admin/v1/settings` returns under `values` o
   "tts.model": "",
   "tts.speed": 0,
   "tts.language": "",
+  "stt.languages": {},
+  "tts.languages": {},
+  "tts.voices": {},
   "model.auth_header": "Authorization",
   "voice.confirm_heard": true,
   "voice.answer_max_s": 20,
@@ -2109,10 +2118,11 @@ Keys under `_onvizit` are ours; a form filler ignores them.
 | `patient_questions` | Owner decision 106, first in the block and in the page (after the red banner): "Hastanın doktora soruları": each side question the patient asked during the interview (`source: side`) and the answer to the closing question "Doktorunuza sormak istediğiniz bir soru var mı? Varsa söyleyin, not alayım." (`source: closing`), the patient's own words with the time. Absent when there are none. Never an answer, never red. In a session not in Turkish (owner decision 118) each entry also has `machine_translated`: `true` with `text_tr`, the Turkish translation the model lane wrote for the doctor (`/internal/translate`, a translation only, checked by `onvizit_protocols.translation.check`: not empty, at most 200 characters or twice the question's length, no markup or address, no added sentences, no identifier), `text` staying the patient's words; `false` without `text_tr` when there is none (no AI consent, the lane off, down, refused or later than 2.5 s; the write never waits longer and never fails for it). A translation is asked once per question and session and kept. A Turkish session's entries carry neither key. A translation without its mark, or the mark without one, is refused at the write (`bad_patient_questions`). |
 | `side_replies` | Present only when the patient asked a side question ("bu ciddi mi?") or went off topic: the question asked at, the patient's words, the booth's reply (the signed line, or the pod's checked variation of it, which never answers the substance and guides to the doctor), its source and the guard version. Never an answer, never red. |
 | `unanswered` | Questions that were open to the patient and have no answer, each with its Turkish label and `skipped` or `not_asked`, so the doctor can tell "not asked" from "nothing to report". A red flag (or an item a signed YELLOW rule reads as unknown, such as `y_red_flag_unknown`) answered "Bilmiyorum" is listed too, with `unknown`: a red flag left open is never an answer. |
-| `staff_lines` | Present only when there is a line. The signed "Yanıtlanmadı: {yanitlar}" line of the rules with that slot the answers satisfy (clinical sign-off revision 29 S2, decision 130: a red flag left unknown), one line per signed note with every unknown item named once, in pack order, with `item_ids` ("Yanıtlanmadı: Öksürükle kan gelmesi (bilinmiyor)"); then one line per red flag the story told and the patient then answered "no" (owner, site retest 2026-12-22), with its own `rule_id` `told_denied_<item_id>`: "Şikâyette anlatıldı: {bulgu}. Soruya yanıtı: hayır.", `{bulgu}` the item's signed label (wording sign-off pending). Staff only, Turkish; read from the answers alone, whatever the booth's flags. It never makes the row red. |
+| `staff_lines` | Present only when there is a line. The signed "Yanıtlanmadı: {yanitlar}" line of the rules with that slot the answers satisfy (clinical sign-off revision 29 S2, decision 130: a red flag left unknown), one line per signed note with every unknown item named once, in pack order, with `item_ids` ("Yanıtlanmadı: Öksürükle kan gelmesi (bilinmiyor)"); then one line per red flag the story told and the patient then answered "no" (owner, site retest 2026-12-22), with its own `rule_id` `told_denied_<item_id>`: "Şikâyette anlatıldı: {bulgu}. Soruya yanıtı: hayır.", `{bulgu}` the item's signed label (wording sign-off pending). Staff only, Turkish; read from the answers alone, whatever the booth's flags. Then one line per item a late story reading of the model found once the patient could no longer be asked (owner decision 207: a red flag told "yes" the answers do not say, or a fact of an item nobody answered, skipped or told), `rule_id` `model_story_<item_id>`, `item_ids`, `text_tr` "Modelin hikâye okuması: {label}: kontrol edin." (wording for the Medical Directorate's sign-off). It never makes the row red. |
 | `told_denied` | Present only when the patient denied a red flag the story told: one entry per item, shaped like a red source (`kind` `told_denied`, `item_id`, `label`, `answer`, `at`), for audit. The visit stays non-red unless `triage.told_then_denied` is `red` (then the same entry is also a red source). |
 | `told_denied_gate` | Present only when the patient denied a red-flag gate the story told (a yes/no item that is no red flag itself but opens red-flag questions, such as kardiyoloji's chest pain; owner decision 161): one entry per item, `kind` `told_denied_gate`, `item_id` and `at` only, never the patient's words, for audit. No staff line and no change to severity, whatever `triage.told_then_denied` says; the doctor's öykü (the story field of the form map) closes its "Şikâyet ve seyir" line with "Şikâyette anlatıldı: {bulgu}. Soruya yanıtı: hayır.", `{bulgu}` the item's signed label. |
 | `unconfirmed_told` | Facts the patient told that were not confirmed: label and what was told. They are never in the note, the story or a field. |
+| `model_note` | Present only when the model's note came after the end of the confirmations had already shown the signed template texts (owner decision 207, `model.summary_budget_ms`): `origin` `model`, `label_tr` "Model tarafından yazılmış not. Hastanın onayladığı metin değildir.", `complaint`, `oyku`, `prompt`, `run_id`. For staff only; the patient approved the template story, and the form fields, the patient story and `approval` keep exactly that text: this block never replaces them. |
 | `notable_findings`, `context_discrepancies`, `narrative_verbatim` | Doctor-facing blocks built by RB-29. |
 | `language` | The language the session ran in (`tr`, `en`, `ar`, `ru`). Labels, option texts and the note's sentences are Turkish whatever it is; a patient's own words are kept as said and are not translated, except that the patient's questions also get a machine translation beside them (`patient_questions`, owner decision 118). |
 | `context_followups` | Present only when the row had a previous-visit context and questions were planned from it (section 13): the confirmed answers and the audit trail. Absent otherwise. |
@@ -2335,11 +2345,14 @@ revision (section 3.2).
 | --- | --- |
 | A signed RED rule holds after an answer | `red` and `red_at`, in the transaction that stores that answer. No content yet. |
 | The questions and the end check are done (screen `story`) | Revision 1: `content_json`, `html`, `patient_story`, `written_on`, `written_at`, `status = filled`. `patient_story_approved_at` is NULL. |
-| The patient decides on the story | A revision with `_onvizit.approval` and, when approved, `patient_story_approved_at`. |
+| The patient decides on the story | A revision with `_onvizit.approval` and, when approved, `patient_story_approved_at`. The approval names the story's `language` (the session's), the `note_sha256` of the Turkish `9900_TC` written from the same confirmed facts and the `fact_ids` the story states. |
 | A fact is corrected while the story is read back | A revision from the corrected answers; the approval is gone until the new story is approved. |
 | The ICD suggestions arrive | A revision whose `_onvizit.icd_suggestions` is `ok` (they are asked for after a write and nobody waits for them; until then the status is `unavailable`). |
 
 - The same state written again (a retry, a reload, a second device) is no new revision.
+- A session not held in Turkish reads back the story from the signed template lines in its language (the
+  packs' signed translations; never a model, never Turkish); its note is Turkish as always, with the patient's
+  own free-text words as said and marked "(hastanın kendi dilinde)".
 - The doctor's note and the patient story come from the model lanes when the patient gave the AI consent and
   both answer within `ONVIZIT_PREVISIT_TEXT_DEADLINE_S` (20 s on the pod) and pass the checks; otherwise both are the signed
   template texts. A model text the last check refuses is replaced by the template text; it never refuses the

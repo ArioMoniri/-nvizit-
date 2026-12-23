@@ -292,6 +292,8 @@ class SummaryApproved(_Base):
     type: Literal["summary_approved"]
     section_ids: list[StrictStr] | Literal["all"]
     document_hash: StrictStr | None = None
+    #: The language of the read-back approved (the session's); staff read the Turkish staff summary.
+    language: Literal["tr", "en", "ar", "ru"] | None = None
 
 
 class ReadbackRecorded(_Base):
@@ -328,6 +330,10 @@ class StoryDecided(_Base):
     type: Literal["story_decided"]
     decision: Literal["approved", "not_approved"]
     story_sha256: StrictStr = Field(pattern=r"^[0-9a-f]{64}$")
+    #: The language of the story decided on (the session's) and the hash of the doctor's Turkish text
+    #: written from the same facts; absent on events written before they were recorded.
+    language: Literal["tr", "en", "ar", "ru"] | None = None
+    note_sha256: StrictStr | None = None
 
 
 class AiWaitStarted(_Base):

@@ -33,6 +33,7 @@ from .summary import build_patient_summary, render_value
 from .triage import evaluate_predicate, matched_items
 
 __all__ = [
+    "OWN_LANGUAGE_TR",
     "Inputs",
     "Sheets",
     "build_inputs",
@@ -40,6 +41,7 @@ __all__ = [
     "diagnosis_entries",
     "icd_problems",
     "important",
+    "own_language_row",
     "problems",
     "red_sources",
     "sheets",
@@ -116,16 +118,41 @@ def sheets(
     note sheet never sees it: the examination form is Turkish, so its labels, option texts and
     template sentences are always the Turkish pack's."""
     active = list(active)
+    language = localized.language if localized is not None else "tr"
     staff = _rows(pack, answers, active, skipped, voice="staff", localized=None, told=told, lists=lists)
+    if language != "tr":
+        kinds = {item_id: item.kind for item_id, item in pack.items.items()}
+        staff = [own_language_row(kinds.get(str(row.get("item_id"))), row) for row in staff]
     patient = _rows(
         pack, answers, active, skipped, voice="patient", localized=localized, told=None, lists=lists
     )
-    language = localized.language if localized is not None else "tr"
     return Sheets(
         note=fact_sheet(pack, staff, answers, "tr", voice="staff", lists=lists),
         story=fact_sheet(pack, patient, answers, language, voice="patient", localized=localized, lists=lists),
         rows=staff,
     )
+
+
+#: The doctor's mark after a patient's own free-text words in a session not held in Turkish: the words
+#: are kept as said, never machine-translated into the note.
+OWN_LANGUAGE_TR = "hastanın kendi dilinde"
+
+
+def own_language_row(kind: str | None, row: Mapping[str, Any]) -> dict[str, Any]:
+    """``row`` of the staff summary (an item of ``kind``) with the doctor's mark after the patient's own
+    words: an answered free-text item of a session in another language reads "<words> (hastanın kendi
+    dilinde)". Labels, coded answers and numbers are the Turkish pack's already and are left as they are."""
+    out = dict(row)
+    value = row.get("value_tr")
+    if (
+        kind == "free_text"
+        and row.get("status") == "answered"
+        and isinstance(value, str)
+        and value.strip()
+        and not value.endswith(f"({OWN_LANGUAGE_TR})")
+    ):
+        out["value_tr"] = f"{value} ({OWN_LANGUAGE_TR})"
+    return out
 
 
 @dataclass(frozen=True)
@@ -333,6 +360,25 @@ def unanswered_lines(pack: CompiledPack, values: Mapping[str, Any]) -> list[dict
     return out
 
 
+#: Owner decision 207 (T2-VERIFY note 3): the staff line of an item a late story reading found once the
+#: patient could no longer be asked (new wording, for the Medical Directorate's sign-off).
+MODEL_STORY = "model_story"
+MODEL_STORY_LINE = "Modelin hikâye okuması: {label}: kontrol edin."
+
+
+def model_story_lines(items: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """One line per item, its own id ``model_story_<item_id>``; the item's signed label, never the
+    patient's words."""
+    return [
+        {
+            "rule_id": f"{MODEL_STORY}_{item['item_id']}",
+            "item_ids": [str(item["item_id"])],
+            "text_tr": MODEL_STORY_LINE.format(label=str(item.get("label_tr") or item["item_id"])),
+        }
+        for item in items
+    ]
+
+
 def _row(row: Mapping[str, Any], *keys: str) -> dict[str, Any]:
     return {
         "item_id": str(row["item_id"]),
@@ -431,6 +477,11 @@ def unknown_is_unanswered(pack: CompiledPack) -> frozenset[str]:
     return frozenset(flags)
 
 
+#: Owner decision 207: the mark of the model's note added after the patient approved the template texts
+#: (new wording, listed for sign-off).
+MODEL_NOTE_LABEL = "Model tarafından yazılmış not. Hastanın onayladığı metin değildir."
+
+
 def content(
     build: FormBuild,
     *,
@@ -443,6 +494,8 @@ def content(
     note: Mapping[str, Any] | None = None,
     story_sha256: str | None = None,
     approved_at: datetime | None = None,
+    note_sha256: str | None = None,
+    story_fact_ids: Iterable[str] = (),
     respondent: str = "patient",
     used_previous_context: bool = False,
     followups: Sequence[Mapping[str, Any]] = (),
@@ -458,6 +511,8 @@ def content(
     told_denied_entries: Sequence[Mapping[str, Any]] = (),
     told_denied_gate_entries: Sequence[Mapping[str, Any]] = (),
     degraded: Mapping[str, Any] | None = None,
+    model_note: Mapping[str, Any] | None = None,
+    model_alerts: Sequence[Mapping[str, Any]] = (),
 ) -> dict[str, Any]:
     """``build.content`` with the whole ``_onvizit`` block.
 
@@ -473,7 +528,11 @@ def content(
     filler's map of the form (``ehr_forms.selector_map``), empty when none was imported; with a
     ``list`` ``diagnosis`` the ICD suggestions also fill the form's diagnosis list. ``completion``
     (RB-63) is where a pre-visit stopped before its end (``{"status": "incomplete", "reason", "screen",
-    "item_id", "minute", "asked", "answered"}``); the block is left out of a whole pre-visit."""
+    "item_id", "minute", "asked", "answered"}``); the block is left out of a whole pre-visit.
+    ``model_note`` (owner decision 207): the model's note that came after the template texts the patient
+    approved, for staff, marked as model-written (:data:`MODEL_NOTE_LABEL`); present only when there is
+    one. ``model_alerts``: the items a late story reading found once the patient could no longer be
+    asked, one staff line each after the others (:func:`model_story_lines`); never a change to red."""
     rows = list(rows)
     unknown_red = unknown_is_unanswered(pack)
     sources = [dict(source) for source in red]
@@ -526,6 +585,11 @@ def content(
             "story_approved": approved_at is not None,
             "approved_at": approved_at.isoformat() if approved_at is not None else None,
             "story_sha256": story_sha256,
+            # The patient approves the story in their own language; the doctor reads the Turkish note
+            # written from the same confirmed facts (model_text.note_and_story makes the two agree).
+            "language": language,
+            "note_sha256": note_sha256,
+            "fact_ids": sorted(set(story_fact_ids)),
         },
         "used_previous_context": used_previous_context,
         "written_at": written_at.isoformat(),
@@ -546,6 +610,17 @@ def content(
         extras["completion"] = dict(completion)
     if degraded:
         extras["degraded"] = dict(degraded)
+    if model_alerts:
+        extras["staff_lines"] = [*extras.get("staff_lines", []), *model_story_lines(model_alerts)]
+    if model_note is not None:
+        extras["model_note"] = {
+            "origin": "model",
+            "label_tr": MODEL_NOTE_LABEL,
+            "complaint": str((model_note.get("yakinma") or {}).get("text") or ""),
+            "oyku": str(model_note.get("oyku") or ""),
+            "prompt": str(model_note.get("prompt") or "none"),
+            "run_id": str(model_note.get("run_id")),
+        }
     if requested_department and requested_department != pack.department_code:
         extras["pack"]["requested"] = requested_department
     return {**body, EXTRAS_KEY: extras}

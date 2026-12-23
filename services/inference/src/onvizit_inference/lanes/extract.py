@@ -57,7 +57,7 @@ from pydantic import BaseModel, Field
 
 from onvizit_inference.ids import uuid7
 from onvizit_inference.lanes.catalogue import CatalogueItem
-from onvizit_inference.lanes.common import LaneDeps, LaneOutcome, Timer, finish
+from onvizit_inference.lanes.common import LaneDeps, LaneOutcome, Timer, finish, within
 from onvizit_inference.lanes.guards import (
     ago_unanchored,
     as_needed_not_regular,
@@ -115,6 +115,9 @@ class ExtractRequest(BaseModel):
     language: Literal["tr", "en", "ar", "ru"] = "tr"
     # ``reply``: the words of one answer (a few facts at most); ``narrative``: the opening story.
     origin: Literal["narrative", "reply"] = "narrative"
+    # The booth's interactive budget (services/api ``model.interactive_budget_ms``) when the patient waits on
+    # this reading (a reply between questions); None: the lane's own timeout (the story, decision 159).
+    deadline_ms: int | None = Field(default=None, ge=100, le=120000)
 
 
 log = logging.getLogger("onvizit.inference.extraction")
@@ -755,7 +758,7 @@ async def extract(deps: LaneDeps, req: ExtractRequest, prompt: Prompt | None = N
 
     if len(chunks) == 1:
         try:
-            parsed = await ask(req.catalogue)
+            parsed = await within(req.deadline_ms, ask(req.catalogue))
         except LlmError as exc:
             outcome = "timeout" if exc.code == "timeout" else "error"
             return done({**empty, "degraded": True}, outcome, True, resolved)
@@ -784,6 +787,8 @@ async def extract(deps: LaneDeps, req: ExtractRequest, prompt: Prompt | None = N
 
     tasks = [asyncio.create_task(gated(chunk)) for chunk in chunks]
     deadline_ms = deps.settings.extract_fanout_deadline_ms
+    if req.deadline_ms:
+        deadline_ms = min(deadline_ms, req.deadline_ms) if deadline_ms > 0 else req.deadline_ms
     finished, late = await asyncio.wait(tasks, timeout=deadline_ms / 1000.0 if deadline_ms > 0 else None)
     for task in late:
         task.cancel()

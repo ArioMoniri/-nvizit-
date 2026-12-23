@@ -213,6 +213,21 @@ EXTRAS_SCHEMA: dict[str, Any] = {
                 "run_id": {"type": "string", "format": "uuid"},
             },
         },
+        # Owner decision 207: the model's note added for staff after the patient approved the template
+        # texts; present only when there is one. It never replaces a text of the row.
+        "model_note": {
+            "type": "object",
+            "required": ["complaint", "label_tr", "oyku", "origin", "prompt", "run_id"],
+            "additionalProperties": False,
+            "properties": {
+                "origin": {"const": "model"},
+                "label_tr": {"type": "string", "minLength": 1},
+                "complaint": {"type": "string"},
+                "oyku": {"type": "string"},
+                "prompt": {"type": "string", "minLength": 1},
+                "run_id": {"type": "string", "format": "uuid"},
+            },
+        },
         "followups": {
             "type": "array",
             "items": {
@@ -287,7 +302,8 @@ EXTRAS_SCHEMA: dict[str, Any] = {
         # Owner (site retest 2026-12-22): the visit's clinical severity, two values; ``red`` with ``red``.
         "clinicalSeverity": {"enum": ["red", "non_red"]},
         # Clinical sign-off revision 29 S2: the signed "Yanıtlanmadı: …" staff lines; present only when
-        # a red flag was left unknown.
+        # a red flag was left unknown; and decision 207's lines for a late story reading
+        # (``model_story_<item_id>``).
         "staff_lines": {
             "type": "array",
             "minItems": 1,
@@ -296,8 +312,9 @@ EXTRAS_SCHEMA: dict[str, Any] = {
                 "required": ["item_ids", "text_tr"],
                 "additionalProperties": False,
                 "properties": {
-                    # A line's own id where it has one (``told_denied_<item_id>``); never a level.
-                    "rule_id": {"type": "string", "pattern": "^told_denied_[a-z0-9_]+$"},
+                    # A line's own id where it has one (``told_denied_<item_id>``, decision 207's
+                    # ``model_story_<item_id>``); never a level.
+                    "rule_id": {"type": "string", "pattern": "^(told_denied|model_story|d)_[a-z0-9_]+$"},
                     "item_ids": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}},
                     "text_tr": {"type": "string", "minLength": 1},
                 },
@@ -356,6 +373,12 @@ EXTRAS_SCHEMA: dict[str, Any] = {
                 "story_sha256": {
                     "oneOf": [{"type": "null"}, {"type": "string", "pattern": "^[0-9a-f]{64}$"}]
                 },
+                # The language of the story the patient read and approved (the session's), the hash of
+                # the Turkish text written for the doctor from the same facts (the note's "Öykü"), and
+                # the facts the story states (each one the note states too, with the same polarity).
+                "language": {"enum": ["tr", "en", "ar", "ru"]},
+                "note_sha256": {"oneOf": [{"type": "null"}, {"type": "string", "pattern": "^[0-9a-f]{64}$"}]},
+                "fact_ids": {"type": "array", "items": {"type": "string", "minLength": 1}},
             },
         },
         "used_previous_context": {"type": "boolean"},

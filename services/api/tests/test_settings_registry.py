@@ -346,6 +346,7 @@ def test_presentation_resolves_the_colleague_in_the_intro():
         "hearing",
         "reports",
         "host",
+        "languages",
         "colleague",
         "voice",
         "vela",

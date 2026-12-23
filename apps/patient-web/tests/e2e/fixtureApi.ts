@@ -95,16 +95,62 @@ export interface Scenario {
   vidaAt?: StateName;
 }
 
+/** The host's default intro (Turkish), as the settings registry has it. */
+const HOST_INTRO_TR = [
+  "Merhaba, hoş geldiniz! Ben Viva.",
+  "Doktorunuz sizi çağırana kadar birlikte biraz sohbet edelim. Siz anlatın, ben not alayım; doktorunuz her şeyi baştan sormak zorunda kalmasın.",
+  "Bu da ekip arkadaşım Vida. Arada onun da aklına bir soru gelirse araya girer, şaşırmayın. Hazırsanız başlayalım mı?",
+];
+/** The signed en/ar/ru lines of the host and the colleague (owner decision 144), as `settings_registry` has them. */
+const HOST_LINES: Record<"en" | "ar" | "ru", { intro: Record<string, string>; handover_line: string; return_line: string }> = {
+  en: {
+    intro: {
+      "Merhaba, hoş geldiniz! Ben Viva.": "Hello, welcome! I'm Viva.",
+      "Doktorunuz sizi çağırana kadar birlikte biraz sohbet edelim. Siz anlatın, ben not alayım; doktorunuz her şeyi baştan sormak zorunda kalmasın.": "Until your doctor calls you, let's have a little chat together. You tell me and I take notes, so your doctor does not have to ask everything again from the start.",
+      "Bu da ekip arkadaşım Vida. Arada onun da aklına bir soru gelirse araya girer, şaşırmayın. Hazırsanız başlayalım mı?": "And this is my teammate Vida. If a question comes to his mind along the way, he will step in, so don't be surprised. Shall we begin if you are ready?",
+    },
+    handover_line: "My colleague has a question for you.",
+    return_line: "Thank you, I have noted that. Let's continue.",
+  },
+  ar: {
+    intro: {
+      "Merhaba, hoş geldiniz! Ben Viva.": "مرحبًا، أهلًا وسهلًا بكم! أنا فيفا.",
+      "Doktorunuz sizi çağırana kadar birlikte biraz sohbet edelim. Siz anlatın, ben not alayım; doktorunuz her şeyi baştan sormak zorunda kalmasın.": "إلى أن يناديكم طبيبكم، لنتحدث قليلًا معًا. تحدثوا أنتم وأنا أدوّن الملاحظات، حتى لا يضطر طبيبكم إلى أن يسأل عن كل شيء من البداية.",
+      "Bu da ekip arkadaşım Vida. Arada onun da aklına bir soru gelirse araya girer, şaşırmayın. Hazırsanız başlayalım mı?": "وهذا زميلي في الفريق Vida. إذا خطر له سؤال في أثناء ذلك فسيتدخل، فلا تتفاجؤوا. هل نبدأ إن كنتم مستعدين؟",
+    },
+    handover_line: "لدى زميلي سؤال لكم.",
+    return_line: "شكرًا، دوّنت ذلك. لنتابع.",
+  },
+  ru: {
+    intro: {
+      "Merhaba, hoş geldiniz! Ben Viva.": "Здравствуйте, добро пожаловать! Я Вива.",
+      "Doktorunuz sizi çağırana kadar birlikte biraz sohbet edelim. Siz anlatın, ben not alayım; doktorunuz her şeyi baştan sormak zorunda kalmasın.": "Пока Ваш врач Вас не вызвал, давайте немного побеседуем. Вы рассказываете, а я записываю, чтобы врачу не пришлось расспрашивать обо всём заново.",
+      "Bu da ekip arkadaşım Vida. Arada onun da aklına bir soru gelirse araya girer, şaşırmayın. Hazırsanız başlayalım mı?": "А это мой коллега Vida. Если у него по ходу возникнет вопрос, он вмешается, не удивляйтесь. Если Вы готовы, начнём?",
+    },
+    handover_line: "У моего коллеги есть к Вам вопрос.",
+    return_line: "Спасибо, я записала. Продолжим.",
+  },
+};
+/**
+ * `languages` as `settings_registry.presentation` serves it: the host's Turkish intro lines in each other booth
+ * language (a line with no signed translation left out), so a scenario's own `host.intro_lines` (none: no intro)
+ * holds in every language, as on the api.
+ */
+function hostLanguages(intro: unknown): Json {
+  const lines = Array.isArray(intro) ? (intro as string[]) : [];
+  return Object.fromEntries(
+    (Object.keys(HOST_LINES) as (keyof typeof HOST_LINES)[]).map((lang) => {
+      const own = HOST_LINES[lang];
+      return [lang, { intro_lines: lines.flatMap((l) => (own.intro[l] ? [own.intro[l]] : [])), handover_line: own.handover_line, return_line: own.return_line }];
+    }),
+  );
+}
+
 /** The settings registry's defaults as the presentation endpoint serves them, with the stage view on. */
 export const STAGE_PRESENTATION: Json = {
   version: 1,
-  host: {
-    intro_lines: [
-      "Merhaba, hoş geldiniz! Ben Viva.",
-      "Doktorunuz sizi çağırana kadar birlikte biraz sohbet edelim. Siz anlatın, ben not alayım; doktorunuz her şeyi baştan sormak zorunda kalmasın.",
-      "Bu da ekip arkadaşım Vida. Arada onun da aklına bir soru gelirse araya girer, şaşırmayın. Hazırsanız başlayalım mı?",
-    ],
-  },
+  host: { intro_lines: HOST_INTRO_TR },
+  languages: hostLanguages(HOST_INTRO_TR),
   colleague: { mode: "video", name: "Vida", handover_line: "Meslektaşımın size bir sorusu var.", return_line: "Teşekkürler, not aldım. Devam edelim." },
   voice: { rate_default: 1.2, rate_min: 0.8, rate_max: 1.6, rate_step: 0.1, barge_in: true, confirm_heard: true, answer_max_s: 20 },
   mascot: { enabled: true, clips_enabled: true },
@@ -346,7 +392,7 @@ export class FixtureApi {
     }
     if (this.scenario.followupAt === this.current) {
       s.utterance = { id: "fu-1", source: "followup", mascot: { state: "checking_notes", video_url: null } };
-      // Vida speaks only her own cached clips (owner decision 103): the follow-up comes with one unless the
+      // Vida speaks only his own cached clips (owner decision 103): the follow-up comes with one unless the
       // scenario asks for a follow-up without it (then Vela asks it).
       if (s.question && this.scenario.followupClip !== false) s.question = { ...(s.question as Json), clip_url: "/api/v1/clips/vida-followup.mp3" };
     }
@@ -434,7 +480,8 @@ export class FixtureApi {
     if (path === "/api/v1/booth/presentation") {
       const p = this.scenario.presentation;
       if (!p) return this.json(route, NOT_FOUND, 404);
-      return this.json(route, { ...STAGE_PRESENTATION, ...p });
+      const host = (p.host as Json | undefined) ?? (STAGE_PRESENTATION.host as Json);
+      return this.json(route, { ...STAGE_PRESENTATION, languages: hostLanguages(host.intro_lines), ...p });
     }
     if (path === "/api/v1/tts") return this.json(route, { clip_url: this.scenario.alignment ? `/api/v1/clips/${ALIGNED_CLIP}.mp3` : "/api/v1/clips/fixture.mp3" });
     if (path.endsWith(".align.json")) return this.scenario.alignment ? this.json(route, this.scenario.alignment) : route.fulfill({ status: 404, body: "" });
@@ -578,8 +625,9 @@ export class FixtureApi {
       case "GET done":
         return this.json(route, load("done.json"));
       case "GET story":
-        // The pod's story read-back (flow 2): served on the story screen and after it.
-        return this.json(route, load("story.json"));
+        // The pod's story read-back (flow 2): served on the story screen and after it, in the session language
+        // (the api builds it from the signed template lines in that language).
+        return this.json(route, { ...load<Json>(this.language === "tr" ? "story.json" : `story_${this.language}.json`), language: this.language });
       case "POST story/decision":
         // Like the engine: the decision ends the questions; research follows when the patient ticked it.
         this.current = this.scenario.research ? "research" : "done";

@@ -510,7 +510,9 @@ async def post_session_tts(session_id: uuid.UUID, body: SpeechBody, request: Req
     await booth_guard(request, session_id)
     async with tx(request) as db:
         text, language = await booth(request).session_speech(db, session_id, body.text_tr)
-        return await booth(request).speak(db, session_id, text, language, speaker=body.speaker, live=body.live)
+        return await booth(request).speak(
+            db, session_id, text, language, speaker=body.speaker, live=body.live
+        )
 
 
 @router.post("/sessions/{session_id}/summary/edits")

@@ -58,7 +58,26 @@ export const SECRET_TR: Record<string, string> = {
 
 // --- probes ------------------------------------------------------------------------------------------------
 
-type ProbeResult = { target: string; ok: boolean; latency_ms: number | null; code: string | null; checked_at: string; detail?: ProbeDetail };
+/** The text-to-speech probe's voice and code per booth language (a language with no voice of its own is noted). */
+type LanguageVoice = { voice: string; own_voice: boolean; language: string };
+type ProbeResult = {
+  target: string;
+  ok: boolean;
+  latency_ms: number | null;
+  code: string | null;
+  checked_at: string;
+  detail?: ProbeDetail;
+  languages?: Record<string, LanguageVoice>;
+};
+
+const LANGUAGE_TR: Record<string, string> = { tr: "Türkçe", en: "İngilizce", ar: "Arapça", ru: "Rusça" };
+
+/** "Arapça: kendi sesi yok, Ses adı ile okunur" for each booth language with no voice in `tts.voices`. */
+export function voiceNotes(languages: Record<string, LanguageVoice> | undefined): string | null {
+  const missing = Object.entries(languages ?? {}).filter(([, v]) => !v.own_voice);
+  if (!missing.length || Object.keys(languages ?? {}).length < 2) return null;
+  return `${missing.map(([lang]) => LANGUAGE_TR[lang] ?? lang).join(", ")}: kendi sesi yok (Dile göre ses adı), Ses adı ile okunur.`;
+}
 
 export const ENDPOINT_TR: Record<string, string> = {
   api: "Önvizit API (kendi yolları)",
@@ -93,6 +112,8 @@ export const PROBE_CODE_TR: Record<string, string> = {
   unauthorized: "anahtar reddedildi",
   not_configured: "ayarlanmadı",
   model_unknown: "anahtar geçerli; dudak eşleme modelinin yolu henüz bilinmiyor (Ayarlar › Sorular ve medya)",
+  model_not_configured: "model adı girilmedi; istek gönderilmedi",
+  model_not_allowed: "model adı izinli modeller listesinde yok; istek gönderilmedi",
 };
 
 export const PROBE_TARGETS = ["model", "stt", "tts", "tts_secondary", "deid", "appointments", "database", "elevenlabs", "higgsfield", "mascot_generator"];
@@ -164,6 +185,11 @@ export function ProbeCard({ canWrite, onUse, targets = PROBE_TARGETS, title = "B
                 </span>
               ) : null}
               {found ? <span className="onp-hint">{describeDetail(found, (n) => fmtNumber(n))}</span> : null}
+              {r && typeof r !== "string" && voiceNotes(r.languages) ? (
+                <span className="onp-hint" role="note">
+                  {voiceNotes(r.languages)}
+                </span>
+              ) : null}
               {keep && canWrite && onUse ? (
                 kept[target] ? (
                   <span role="status">Kaydedildi: {Object.keys(keep).join(", ")}</span>

@@ -45,7 +45,14 @@ def test_the_block_has_every_key_the_contract_requires_and_validates() -> None:
     assert set(form_schema.EXTRAS_SCHEMA["required"]) <= set(extras)
     assert extras["red"] == {"value": False, "at": None, "sources": []}
     assert extras["icd_suggestions"] == {"status": "disabled", "kind": "suggestion", "items": []}
-    assert extras["approval"] == {"story_approved": False, "approved_at": None, "story_sha256": None}
+    assert extras["approval"] == {
+        "story_approved": False,
+        "approved_at": None,
+        "story_sha256": None,
+        "language": "tr",
+        "note_sha256": None,
+        "fact_ids": [],
+    }
     assert extras["respondent"] == {"kind": "patient"} and extras["used_previous_context"] is False
     assert extras["written_at"] == "2026-12-19T09:41:10+00:00" and extras["language"] == "tr"
     assert "note" not in extras and "requested" not in extras["pack"]
@@ -66,6 +73,8 @@ def test_the_caller_supplied_parts_of_the_block_are_placed() -> None:
         note=note,
         story_sha256="b" * 64,
         approved_at=approved,
+        note_sha256="c" * 64,
+        story_fact_ids=["onset", "chief_complaint", "onset"],
         respondent="relative",
         used_previous_context=True,
         followups=[{"id": "fu-1"}],
@@ -79,6 +88,10 @@ def test_the_caller_supplied_parts_of_the_block_are_placed() -> None:
         "story_approved": True,
         "approved_at": "2026-12-19T09:40:55+00:00",
         "story_sha256": "b" * 64,
+        # The language of the version approved and the doctor's Turkish text of the same facts.
+        "language": "en",
+        "note_sha256": "c" * 64,
+        "fact_ids": ["chief_complaint", "onset"],
     }
     assert (extras["respondent"], extras["used_previous_context"]) == ({"kind": "relative"}, True)
     assert (extras["followups"], extras["icd_suggestions"]) == ([{"id": "fu-1"}], icd)

@@ -378,6 +378,7 @@ def build_services(
         fmt=settings.tts_format,
         deadline_ms=settings.tts_live_deadline_ms,
         choose=characters.live_voice,
+        languages=settings.booth_languages,
     )
     # On-demand clips (``POST /tts``) and catalogue renders follow ``tts.adapter`` too: the same adapter
     # object as the live speech (an on-prem pod never asks ElevenLabs), swapped with it from the panel.

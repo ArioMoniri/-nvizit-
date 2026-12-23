@@ -89,8 +89,13 @@ async def test_a_cut_reading_reaches_the_story_note_and_record(pod_factory, capl
     assert "5 dakika" in row["content_json"]
 
 
-async def test_a_cut_reading_arriving_after_the_end_check_began_is_left_out(pod_factory, caplog) -> None:
+async def test_a_cut_reading_arriving_after_the_end_check_began_is_a_staff_line(pod_factory, caplog) -> None:
+    """Owner decision 207 (T2-VERIFY note 3) changed this: a reading that comes once the end check has
+    begun is still never merged into the answers (the patient is not asked again), but it is no longer
+    dropped silently: what it found that nobody answered is kept for the staff (``late_story_alert``,
+    the row's ``model_story_<item_id>`` lines), by the item's signed label only, and red is unchanged."""
     from onvizit_api.booth_service import drain_late
+    from onvizit_api.models import Event
 
     caplog.set_level(logging.INFO)
     inference = GatedLane()
@@ -103,10 +108,12 @@ async def test_a_cut_reading_arriving_after_the_end_check_began_is_left_out(pod_
     state = await pod.narrate(sid, TEXT)
     from tests.pod import safe_value
 
+    answered: set[str] = set()
     for n in range(90):  # up to the end check, which the reading must not reopen
         if state["screen"] != "question":
             break
         q = state["question"]
+        answered.add(q["item_id"])
         state = await pod.answer(
             sid, q["item_id"], "yes" if q["item_id"] == "chest_pain_present" else safe_value(q), n
         )
@@ -118,3 +125,18 @@ async def test_a_cut_reading_arriving_after_the_end_check_began_is_left_out(pod_
     assert any(m.startswith(f"extraction_late_dropped session_id={sid} reason=moved_on") for m in logged), (
         logged
     )
+    async with pod.services.sessionmaker() as db:
+        found = await db.execute(
+            select(Event.payload).where(Event.session_id == uuid.UUID(sid), Event.type == "late_story_alert")
+        )
+        alerts = list(found.scalars())
+    assert len(alerts) == 1 and alerts[0]["run_id"], alerts  # its run: provenance
+    items = alerts[0]["items"]
+    assert items and all(i["item_id"] not in answered for i in items), (items, answered)
+    assert all(set(i) == {"item_id", "label_tr", "red_flag"} for i in items)  # labels, never the words
+    assert not any(i["red_flag"] for i in items)
+    assert any(
+        m.startswith(f"late_story_reading_after_end session_id={sid} items={len(items)} red_flags=0")
+        for m in logged
+    ), logged
+    assert not [m for m in logged if "merdiven" in m]  # no patient words in the logs

@@ -21,7 +21,7 @@ export function meterBars(level: number, t: number): number[] {
 /**
  * Who is speaking when it is not Viva (RB-55; owner decisions 103, 104): a speaker card above the caption
  * with the name and a live voice meter driven by the audio that is playing (its analysed level; where the
- * browser cannot analyse it, a gentle generic wave while the voice plays). Vida is drawn with her tablet,
+ * browser cannot analyse it, a gentle generic wave while the voice plays). Vida is drawn with his tablet,
  * Vela as a voice with no face: a small sound-wave badge (owner addendum 2026-12-22, item 7). Never an
  * avatar, never a picture of a person. Viva, who is seen, has no card. The card stands on the stage's liquid
  * glass, a squircle (stage/Glass.tsx); the words themselves stay the large caption below.
