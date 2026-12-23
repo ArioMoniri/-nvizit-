@@ -184,6 +184,13 @@ Also: no 5xx; every red correct; one confirmation per fact (decision 203); Vida'
 voice; the T.C. lines heard; the barge-in tried (speak over Viva, tap over Viva); a spoken option shown for
 1.5 s before it is sent; `onvizitctl test-data purge` afterwards (0 test rows left).
 
+**Left for the pod by the booth verifier** (C-VERIFY-3F passed kit 3f at 7b6d7f8e on the static export, but
+couldn't check these off the pod):
+- one whole visit in Arabic (only the revision 41 page and the island were checked in ar);
+- a nöroloji visit (no smoke flow covers it);
+- barge-in with the pod's own microphone and speaker at `voice.barge_level` 0.12: Viva's own voice must not
+  cut her off, and the patient speaking must stop her (section 4).
+
 ## 7. Rollback
 
 ```sh
