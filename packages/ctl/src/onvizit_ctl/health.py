@@ -613,6 +613,66 @@ def check_disk(cfg: Bootstrap) -> Check:
     return _check("disk", "ok", "enough_space", required=False, free_percent=free)
 
 
+#: The pod's retention rounds (``onvizit_obs.jobruns``): job -> the process that runs it. Each leaves
+#: ``<run>/jobs/<job>.json`` after every round; the ``retention.<job>`` check reads it.
+RETENTION_JOBS = {"research": "api", "traces": "api", "session_clips": "inference"}
+#: How long past its period a round may be late before the check warns.
+JOB_GRACE_S = 3600
+
+
+def _parse_at(value: Any) -> dt.datetime | None:
+    try:
+        return dt.datetime.strptime(str(value), "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=dt.UTC)
+    except ValueError:
+        return None
+
+
+def check_job(cfg: Bootstrap, job: str, now: dt.datetime | None = None) -> Check:
+    """Whether the retention round ``job`` ran within its period plus :data:`JOB_GRACE_S`: ``fail`` when
+    it never ran (or never without an error), ``warn`` when it is overdue or its last round failed.
+    Advisory: a late deletion is the operator's to fix, not a reason to stop serving patients."""
+    name = f"retention.{job}"
+    path = cfg.run_dir / config.JOBS_DIR / f"{job}.json"
+    try:
+        doc = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return _check(name, "fail", "never_ran", required=False, process=RETENTION_JOBS.get(job, ""))
+    except (OSError, ValueError):
+        return _check(name, "warn", "unreadable", required=False)
+    if not isinstance(doc, dict):
+        return _check(name, "warn", "unreadable", required=False)
+    if doc.get("scheduled") is False:
+        reason = str(doc.get("reason", ""))[:64]
+        return _check(name, "skipped", "not_scheduled", required=False, reason=reason)
+    now = now or dt.datetime.now(dt.UTC)
+    interval = int(doc.get("interval_s") or 0)
+    detail: dict[str, Any] = {"interval_s": interval, "outcome": str(doc.get("last_outcome", ""))[:16]}
+    if doc.get("last_run_at"):
+        detail["last_run_at"] = str(doc["last_run_at"])[:20]
+    if doc.get("last_error"):
+        detail["error"] = str(doc["last_error"])[:64]
+    last_ok = _parse_at(doc.get("last_ok_at"))
+    if last_ok is None:
+        return _check(name, "fail", "never_succeeded", required=False, **detail)
+    detail["last_ok_at"] = str(doc["last_ok_at"])[:20]
+    age_s = max(0, int((now - last_ok).total_seconds()))
+    detail["hours_since"] = round(age_s / 3600, 1)
+    counts = doc.get("last_counts")
+    if isinstance(counts, dict):  # what the last round removed: "deleted", "sealed"
+        for key in ("deleted", "sealed"):
+            if isinstance(counts.get(key), int) and not isinstance(counts.get(key), bool):
+                detail[key] = counts[key]
+    if age_s > interval + JOB_GRACE_S:
+        return _check(name, "warn", "overdue", required=False, **detail)
+    if doc.get("last_outcome") == "failed":
+        return _check(name, "warn", "last_round_failed", required=False, **detail)
+    return _check(name, "ok", "ran", required=False, **detail)
+
+
+def check_jobs(cfg: Bootstrap, now: dt.datetime | None = None) -> list[Check]:
+    return [_timed(partial(check_job, cfg, job, now)) for job in RETENTION_JOBS]
+
+
 def _auth_info(cfg: Bootstrap, timeout: float) -> dict[str, Any] | None:
     """``GET /admin/v1/auth/info`` of the running api on its loopback address; None without an answer."""
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
@@ -830,6 +890,7 @@ def collect(cfg: Bootstrap, *, database: bool = True, timeout: float = 3.0) -> d
     checks.append(_timed(partial(check_clock_offset, cfg, timeout)))
     checks.append(_timed(partial(check_model_client_errors, cfg, timeout)))
     checks.append(_timed(partial(check_host_clock, cfg, endpoints, timeout)))
+    checks += check_jobs(cfg)
     return {
         "schema": SCHEMA_ID,
         "phase": cfg.phase,

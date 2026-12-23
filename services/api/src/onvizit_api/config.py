@@ -247,6 +247,9 @@ class Settings(BaseSettings):
     # admin panel shows its warnings (onvizit_api.pod_health). Empty: no pod health (the cloud).
     pod_bootstrap_file: str = ""
     pod_health_file: str = ""
+    # ONVIZIT_JOB_STATE_DIR: where each retention round leaves its last run (var/run/jobs/<job>.json,
+    # onvizit_obs.jobruns) for the ``retention.*`` checks of `onvizitctl health`. Empty: not recorded.
+    job_state_dir: str = ""
     # ONVIZIT_LOG_LEVELS: ``logger=LEVEL`` pairs for the application's loggers (onvizit_api.logs); on the pod
     # ``[logging] levels`` of the bootstrap file (``onvizitctl log-level``).
     log_levels: str = "onvizit=INFO"

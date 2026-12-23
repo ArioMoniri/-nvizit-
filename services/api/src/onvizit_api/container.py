@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Any
 
 import httpx
 from onvizit_obs.endpoints import EndpointTelemetry
+from onvizit_obs.jobruns import JobRuns
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from onvizit_api.ai_readiness import AiReadiness
@@ -77,6 +78,8 @@ class Services:
     clock_sync: ClockSync | None = None
     #: The pod's ``onvizitctl health`` as admin panel alerts (on-prem only).
     pod_health: PodHealth | None = None
+    #: The last run of each retention round, for `onvizitctl health` (on-prem only; else records nothing).
+    jobs: JobRuns = field(default_factory=lambda: JobRuns(None))
     # Flow 2 (sessions from a lookup ticket, the pre-visit row); set by create_app in every profile,
     # and it refuses to start a session outside the on-prem profile.
     previsit: PrevisitFlow | None = None

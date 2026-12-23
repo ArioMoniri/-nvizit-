@@ -85,6 +85,8 @@ SPEAKERS = ("viva", "vida", "vela")
 #: The longest the session link of a trace is kept (a session that never ends is sealed by the job).
 LINK_TTL = timedelta(hours=24)
 RETENTION_INTERVAL_S = 3600
+#: The retention loop's name in the job records (``onvizit_obs.jobruns``).
+RETENTION_JOB = "traces"
 #: Most characters of one de-identified text kept in an event.
 TEXT_MAX = 2000
 #: Model verdicts that count as a model error, beside a call that did not answer.
@@ -681,10 +683,15 @@ async def retention_round(services: Any, now: datetime | None = None) -> tuple[i
 
 
 async def run_retention(services: Any) -> None:
-    """The traces' retention loop of the api process (on-prem profile)."""
+    """The traces' retention loop of the api process (on-prem profile). Each round's end is recorded
+    (``services.jobs``, job ``traces``) for the ``retention.traces`` check of ``onvizitctl health``."""
     while True:
         try:
-            await retention_round(services)
+            sealed, deleted = await retention_round(services)
         except Exception as exc:  # noqa: BLE001 - the loop outlives a failed round
             logger.warning("trace_retention_round_failed error=%s", type(exc).__name__)
+            services.jobs.record(RETENTION_JOB, interval_s=RETENTION_INTERVAL_S, error=exc)
+        else:
+            counts = {"sealed": sealed, "deleted": deleted}
+            services.jobs.record(RETENTION_JOB, interval_s=RETENTION_INTERVAL_S, counts=counts)
         await asyncio.sleep(RETENTION_INTERVAL_S)
