@@ -198,7 +198,8 @@ def test_signoff_records_revision_35() -> None:
         "revision 35 (the pre-eclampsia warning signs red with the week unknown) by the clinician "
         "(role only), owner decision 158" in head
     )
-    assert "2026-12-23 (revision 35)" in head
+    # With the later revisions of the day (33 and 36 to 39) on the hospital line: "revisions 33 and 35–39".
+    assert any(d in head for d in ("2026-12-23 (revision 35)", "2026-12-23 (revisions 33 and 35–39)"))
     status = text.split("## Status", 1)[1].split("## Signed pack hashes", 1)[0]
     para = next(p for p in status.split("\n\n") if p.startswith("Revision 35 "))
     assert "owner decision 158" in para and "no new patient-facing wording" in para

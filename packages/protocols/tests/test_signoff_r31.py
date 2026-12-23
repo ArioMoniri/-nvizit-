@@ -269,7 +269,9 @@ def test_signoff_records_revision_31(repo: PackRegistry) -> None:
         f"**Signed (revision {n}).**" in text for n in (31, 32, 33, 34, 35, 36, 37, 38, 39)
     )  # or a later revision
     head = text.split("## Status", 1)[0]
-    assert "revision 31 (the open sim findings" in head and "2026-12-22 (revisions 28–31)" in head
+    # On the hospital line the date row also names revision 34 (the pre-eclampsia hotfix).
+    assert "revision 31 (the open sim findings" in head
+    assert any(f"2026-12-22 (revisions 28–31{s})" in head for s in ("", " and 34"))
     status = text.split("## Status", 1)[1].split("## Signed pack hashes", 1)[0]
     para = next(p for p in status.split("\n\n") if p.startswith("Revision 31 "))
     assert (
