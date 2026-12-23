@@ -264,7 +264,7 @@ def _rule_items(dept: str) -> list[str]:
 def _opening(p: Any) -> list[tuple[str, Any]]:
     """(item, value) that make a trigger predicate hold: an ``eq`` or the first of an ``in`` list."""
     if p.item is not None:
-        value = p.eq if p.eq is not None else (p.in_[0] if p.in_ else None)
+        value = p.eq if p.eq is not None else (p.in_[0] if p.in_ else p.contains)
         return [(p.item, value)] if value is not None else []
     return [x for c in (*(p.all_ or ()), *(p.any_ or ())) for x in _opening(c)]
 
@@ -274,13 +274,21 @@ def _gates(dept: str) -> dict[str, Any]:
     pregnancy before the obstetric warnings), none of them a red flag."""
     pack = REGISTRY.pack(dept)
     out: dict[str, Any] = {}
-    for item_id in _rule_items(dept):
+    # A gate may be opened by a gate of its own (revision 31's back-pain red flags in fiziksel tıp: "bel"
+    # in the pain sites, which a "yes" to pain opens): followed back until nothing more opens it.
+    todo, seen = list(_rule_items(dept)), set()
+    while todo:
+        item_id = todo.pop()
+        if item_id in seen:
+            continue
+        seen.add(item_id)
         item = pack.items[item_id]
         for t in pack.triggers:
             if item_id in t.activate_items or (item.module and item.module in t.activate_modules):
                 for gate, value in _opening(t.when):
                     if gate in pack.items and not pack.items[gate].red_flag:
                         out.setdefault(gate, value)
+                        todo.append(gate)
     return out
 
 
