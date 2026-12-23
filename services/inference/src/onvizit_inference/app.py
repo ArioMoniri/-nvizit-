@@ -583,8 +583,15 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
             for close in svc.closers:
                 await close()
 
+    # No docs pages anywhere; on the pod not even the schema (/openapi.json answers 404, issue #401).
+    openapi_url = None if settings.deployment == "onprem" else "/openapi.json"
     app = FastAPI(
-        title="onvizit-inference", version=__version__, lifespan=lifespan, docs_url=None, redoc_url=None
+        title="onvizit-inference",
+        version=__version__,
+        lifespan=lifespan,
+        docs_url=None,
+        redoc_url=None,
+        openapi_url=openapi_url,
     )
     app.state.services = svc
 
