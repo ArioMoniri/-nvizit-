@@ -2,7 +2,8 @@
   "version": 1,
   "still": {
     "host": "/stage/viva.jpg",
-    "colleague": "/stage/colleague.jpg"
+    "colleague": "/stage/colleague.jpg",
+    "covered": "/stage/viva-covered.jpg"
   },
   "clips": {
     "idle": {
@@ -162,6 +163,22 @@
       "loop": null,
       "paced": false,
       "tier": "child"
+    },
+    "cover_eyes": {
+      "file": "/stage/clips/cover-eyes.mp4",
+      "duration": 1.52,
+      "loop": null,
+      "to": 1.2,
+      "rate": 1.2,
+      "paced": false
+    },
+    "uncover_eyes": {
+      "file": "/stage/clips/uncover-eyes.mp4",
+      "duration": 1.8,
+      "loop": null,
+      "to": 1.6,
+      "rate": 1.4,
+      "paced": false
     }
   },
   "characters": {

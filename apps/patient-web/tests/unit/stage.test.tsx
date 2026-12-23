@@ -104,6 +104,14 @@ describe("the stage, wired to the same session", () => {
     expect(screen.queryByText(tr.chat.phrases.how_it_works)).toBeNull();
   }, 20_000);
 
+  it("her name already said on the T.C. screen is not said again: the stage intro begins at its next line", async () => {
+    window.sessionStorage.setItem("onvizit.stage.tcIntro", INTRO[0]!);
+    mockApi(await stateFixture("question_1"));
+    render(<SessionRunner booth={booth} sessionId={sid} />);
+    await line(/ekip arkadaşım/);
+    expect(screen.queryByText(/Ben Viva/, { selector: ".sg-line .sg-sr" })).toBeNull();
+  }, 20_000);
+
   it("Evet posts the same answer body as the chat view's tap", async () => {
     started();
     const calls = mockApi(await stateFixture("question_1"));
