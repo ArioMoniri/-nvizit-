@@ -90,6 +90,10 @@ const CARRY_MS = 6_000;
 /** The size sample's letters, in the session's script (a sample of letters, not a word). */
 /** The size sheet's sample card: a real answer of the packs ("Hap", medicine_form) with its picture. */
 const SIZE_SAMPLE: Partial<Record<string, string>> = { tr: "Hap", en: "Tablets", ru: "Таблетки", ar: "حبوب" };
+/** Voice P0 (kit 3f): her hearing lines in one visit at most (one per screen at most). */
+const HEARING_MAX_PER_VISIT = 3;
+/** Voice P0: a reading of a stretch that ended this soon after her own voice was sounding is her echo, not the patient. */
+const HEARING_ECHO_MS = 2_500;
 
 // #442: "tools" (the question page's reading speed and "Yoruldum, burada bitirelim") took the history button's place.
 type Sheets = "summary" | "history" | "size" | "tools" | null;
@@ -756,6 +760,21 @@ export default function StageScreen({
   const latest: HearingVerdict | null = server && (!ownVerdict || server.at >= stt.voice.heardAt) ? server.verdict : ownVerdict;
   const hint = prompts && micLive ? distanceHint(latest) : null;
   const lastAside = useRef<{ item: string | null; at: number }>({ item: null, at: -Infinity });
+  // Voice P0 (kit 3f): how many hearing lines she said this visit, when her own voice last sounded (her voice
+  // back from the speaker is never read as the patient being far), and whether the microphone's level was ever
+  // measured (no level, no hearing lines).
+  const hearingSaid = useRef(0);
+  const herVoiceAt = useRef(-Infinity);
+  // Each start and end of her sounding (the end is what an echo follows).
+  useEffect(() => {
+    herVoiceAt.current = performance.now();
+  }, [sayingSomething]);
+  const levelSeen = useRef(false);
+  useEffect(() => {
+    if (micLive && stt.level > 0.005) levelSeen.current = true;
+  }, [micLive, stt.level]);
+  // One hearing line per screen: the question on screen, else what the screen asks (the story, a list, the end check).
+  const screenKey = questionId ?? (chat.ask ? `ask:${chat.ask.kind}` : "none");
   /** A hearing line asked for and not said yet: it waits (briefly) for the floor to be the patient's. */
   const pendingHear = useRef<{ key: HearingKey; at: number } | null>(null);
   /** A poor verdict: when she will say so, what was heard so poorly is dropped at once (never sent, never held). */
@@ -765,8 +784,11 @@ export default function StageScreen({
     askHear.current = (key) => {
       const now = performance.now();
       if (!prompts || !micLive || kb || turn.outbox !== null || turn.waiting) return;
-      if ((questionId !== null && lastAside.current.item === questionId) || now - lastAside.current.at < HEARING_GAP_MS) return;
-      lastAside.current = { item: questionId, at: now };
+      // Voice P0: at most once per screen and HEARING_MAX_PER_VISIT per visit; never while a line of hers plays or
+      // on what was heard just after it (her own voice back from the speaker); never without a measured level.
+      if (!levelSeen.current || hearingSaid.current >= HEARING_MAX_PER_VISIT || sayingSomething || now - herVoiceAt.current < HEARING_ECHO_MS) return;
+      if (lastAside.current.item === screenKey || now - lastAside.current.at < HEARING_GAP_MS) return;
+      lastAside.current = { item: screenKey, at: now };
       sttReset();
       send({ type: "drop" });
       pendingHear.current = { key, at: now };
@@ -781,6 +803,7 @@ export default function StageScreen({
       // She is still saying her line, or the question is not on screen yet: the next render.
       if (!chat.ask || turn.waiting || (phase !== "listening" && phase !== "hearing")) return;
       pendingHear.current = null;
+      hearingSaid.current += 1;
       const text = (copy?.p ?? t.chat.phrases)[want.key];
       const id = asideSeq.current--;
       setAside({ id, text });
