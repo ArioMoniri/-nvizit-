@@ -76,6 +76,7 @@ run separately, because the database user handed over with the pod may not be al
 | --- | --- | --- | --- | --- |
 | Patient booth gateway | pod network address | 8443 | `access.booth_port` | kiosk browser |
 | Admin panel gateway | pod network address | 8444 | `access.admin_port` | staff browser |
+| Patient booth, plain HTTP (kiosk SSH tunnel) | loopback only | 8080 | `access.booth_loopback_port`, bootstrap file only (0: off) | kiosk browser at `http://localhost:8080` through `ssh -L` |
 | API | loopback | 8000 | bootstrap file only | gateways |
 | Inference | loopback | 8001 | bootstrap file only | API |
 

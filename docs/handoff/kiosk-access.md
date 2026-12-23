@@ -1,129 +1,102 @@
-# Kiosk access without the hospital IT
+# Kiosk access without a certificate
 
-For the on-site team. The kiosks are on the hospital's internal network and reach the pod by its
-address and port, so **direct access is the normal path**. The SSH tunnel (part 3) is only for a device
-that cannot reach the booth port. Nothing here needs the hospital IT: no port mapping, no certificate
-from them, no change on the kiosks' network. Never post the pod's address, keys or fingerprints in a PR.
+For the on-site team. A kiosk reaches the booth through an SSH tunnel to the pod and opens
+`http://localhost:8080`. Browsers treat `localhost` as a secure page, so the microphone works, and SSH
+encrypts the way to the pod. **No certificate is installed or trusted anywhere, and the hospital IT changes
+nothing**: the kiosks only need the pod's SSH port, which they already reach. Never post the pod's
+address, keys or fingerprints in a PR.
 
-`<pod-ip>` below is the address a kiosk uses to reach the pod, and `<prefix>` is the install prefix
-(for example `/data/onvizit`).
+Below, `<pod>` is the address the kiosks use to reach the pod's SSH port, and `<account>` is the account
+you log in to the pod with over SSH (often `root`).
 
-## 1. Direct access by address and port
+## Set up a kiosk (5 steps, once per kiosk)
 
-1. **Give the installer the address the kiosks type.** The booth then links to it, the certificate names
-   it, and the admin panel's origin check accepts it:
+1. **Copy the two kiosk files** from `scripts/kiosk/` to the kiosk (a USB stick is fine):
+   Windows: `setup-kiosk.ps1` and `kiosk-tunnel.ps1`. macOS or Linux: `setup-kiosk.sh` and `kiosk-tunnel.sh`.
+2. **Run the setup on the kiosk**, as the user the kiosk runs as (no administrator rights needed):
+   - Windows (PowerShell): `powershell -ExecutionPolicy Bypass -File setup-kiosk.ps1 -SshHost <account>@<pod>`
+   - macOS or Linux (Terminal): `bash setup-kiosk.sh --host <account>@<pod>`
+
+   Add `-SshPort N` / `--ssh-port N` when the pod's SSH port is not 22. The setup makes this kiosk's own
+   key, starts the booth at every login, puts an "Önvizit Kiosk" shortcut on the desktop, and prints one line.
+3. **Run that line on the pod**, logged in as `<account>`. It looks like this:
    ```sh
-   sh install.sh --upgrade --prefix <prefix> \
-     --public-booth-url https://<pod-ip>:8443 --public-admin-url https://<pod-ip>:8444
+   onvizitctl kiosk add kiosk-3 --pubkey 'ssh-ed25519 AAAA... onvizit-kiosk:kiosk-3'
    ```
-   On a re-run of the same kit, leave out `--upgrade`. The panels listen on every interface by default.
-   To listen on one address only, add `--bind <pod-ip>`. `onvizitctl access links` prints the links.
-2. **The certificate.** The installer makes the kit's own certificate authority once (`etc/tls/ca.crt`;
-   its key stays in `etc/tls/`) and issues the server certificate from it, for every address of the pod,
-   the `--bind` address, the addresses in `--public-*-url`, `localhost` and `127.0.0.1`. Later, a new
-   address only needs the installer run again: the server certificate is issued again by the same CA,
-   and a kiosk that trusts the CA needs nothing new. A pod installed by an older kit had a self-signed
-   certificate; the next installer run replaces it with a CA-issued one (trust the CA on each kiosk,
-   not the old certificate). A certificate given with `--tls-cert` is never changed.
-3. **Copy the CA to the kiosk.** On the pod, as root:
-   ```sh
-   /data/onvizit/bin/onvizitctl access ca > /var/tmp/onvizit-kit-ca.crt   # prints the SHA-256 fingerprint
-   ```
-   Copy the file to the kiosk (scp or a USB stick). It is a public certificate, not a key. After you
-   import it, check that the fingerprint the kiosk shows is the one printed here.
+   It lets this kiosk's key open the booth's tunnel and nothing else (no shell, no other port, never the
+   admin panel).
+4. **Sign out and in again on the kiosk** (or double-click "Önvizit Kiosk"). The booth opens full screen
+   at `http://localhost:8080`.
+5. **Check:** the booth's microphone test hears you. `onvizitctl kiosk list` on the pod shows the kiosk.
 
-### Trust the kit CA on a kiosk (once per device)
-The microphone opens only on a trusted HTTPS page, so this step is required.
-- **Windows** (PowerShell as administrator, for every user of the machine):
-  `certutil -addstore -f Root C:\onvizit\onvizit-kit-ca.crt`
-  Without administrator rights, for the kiosk user only: `certutil -user -addstore Root C:\onvizit\onvizit-kit-ca.crt`.
-  Chrome and Edge use the Windows store.
-- **macOS** (Terminal):
-  `sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain ~/Downloads/onvizit-kit-ca.crt`
-  Or open the file in Keychain Access, add it to *System*, open it, and set *When using this certificate*
-  to *Always Trust*.
-- **ChromeOS:** open `chrome://certificate-manager`, then *Local certificates*, *Custom*, *Import*, and
-  choose the file. On older versions: *Settings*, *Privacy and security*, *Security*, *Manage
-  certificates*, *Authorities*, *Import*, and tick *Trust this certificate for identifying websites*.
-  A managed Chromebook takes it from the Admin console (*Devices*, *Networks*, *Certificates*), with
-  *Chromebook* and *Use this certificate as an HTTPS certificate authority* checked.
-- **Linux (Chrome):** `certutil -d sql:$HOME/.pki/nssdb -A -t "C,," -n onvizit-kit-ca -i onvizit-kit-ca.crt`
-  (package `libnss3-tools`).
+To take a kiosk out: `onvizitctl kiosk remove kiosk-3` on the pod. Its tunnel stops at its next connection.
 
-Then open `https://<pod-ip>:8443`: the page must show no certificate warning.
+### What the setup does, and if something goes wrong
+- The key is `~/.ssh/onvizit_kiosk` (Windows: `%USERPROFILE%\.ssh\onvizit_kiosk`). It never leaves the
+  kiosk; only its public line goes to the pod. Running the setup again keeps the key.
+- The tunnel (`kiosk-tunnel.sh` / `.ps1`) keeps `ssh -N -L 127.0.0.1:8080:127.0.0.1:8080` up, reconnects
+  on a drop (backoff from 1 to 60 seconds) and opens Chrome, or Edge when there is no Chrome, in kiosk
+  mode once the tunnel answers. The pod's host key is learnt at the first connection and checked every
+  time after (`StrictHostKeyChecking=accept-new`); a changed host key stops the tunnel.
+- The kiosk browser has its own profile and answers the microphone prompt by itself
+  (`--use-fake-ui-for-media-stream`): this profile only ever opens the booth.
+- Autostart: Windows, a shortcut in the user's Startup folder; macOS, a launch agent
+  (`~/Library/LaunchAgents/tr.onvizit.kiosk-tunnel.plist`, log in `~/.onvizit-kiosk/tunnel.log`);
+  Linux, `~/.config/autostart/onvizit-kiosk.desktop`.
+- Port 8080 already taken on the kiosk: run the setup again with `-LocalPort 18080` / `--local-port 18080`.
+- "Permission denied" in the tunnel log: step 3 was not done for this key, or it was done as another
+  account than the one in `--host`.
+- Windows says `ssh-keygen` is missing: turn on the optional feature *OpenSSH Client* (Settings, Apps,
+  Optional features); Windows 10 (1809 or later) and 11 have it on by default.
 
-### Chrome kiosk mode
-```text
-chrome --kiosk --autoplay-policy=no-user-gesture-required --no-first-run \
-  --disable-session-crashed-bubble --disable-features=Translate \
-  --user-data-dir=<a folder for the kiosk profile> https://<pod-ip>:8443
-```
-- Windows: `"C:\Program Files\Google\Chrome\Application\chrome.exe" --kiosk ...` in a shortcut in
-  `shell:startup` (or the Task Scheduler entry in part 3, with the Chrome command).
-- macOS: `open -na "Google Chrome" --args --kiosk ...`.
-- ChromeOS: set the booth URL as a kiosk app or a managed guest session start page in the Admin console.
-- `--autoplay-policy=no-user-gesture-required` lets the voice clips play without a tap. Leave out
-  `--unsafely-treat-insecure-origin-as-secure`: it is only for the `http` scheme.
-- **Microphone permission.** Allow it once in the same profile (a normal window with the same
-  `--user-data-dir`), or set the Chrome policy `AudioCaptureAllowedUrls` to `https://<pod-ip>:8443`:
-  Windows `reg add HKLM\SOFTWARE\Policies\Google\Chrome\AudioCaptureAllowedUrls /v 1 /t REG_SZ /d https://<pod-ip>:8443`,
-  macOS `sudo defaults write /Library/Preferences/com.google.Chrome AudioCaptureAllowedUrls -array "https://<pod-ip>:8443"`,
-  ChromeOS in the Admin console (*Audio input allowed URLs*).
-
-## 2. Check from a kiosk
-- `https://<pod-ip>:8443` opens with a padlock, the microphone test of the booth hears you, and
-  `https://<pod-ip>:8444` (admin, only on the owner's or IT device) signs in.
-- If the page warns about the certificate: the CA is not trusted on that device (repeat the trust step),
-  or the address was not given to the installer (run it again with `--public-booth-url`).
-
-## 3. Fallback: SSH tunnel for a device that cannot reach the port
-Use it only when a device cannot open `https://<pod-ip>:8443` at all but can reach the pod's SSH port.
-The scripts keep `ssh -N -L 127.0.0.1:8443:127.0.0.1:8443` up, reconnect on drop (`ServerAliveInterval`,
-retries with backoff from 1 to 60 seconds) and can open the booth full screen at
-`https://localhost:8443`. `localhost` is in the kit certificate, so a kiosk that trusts the CA gets a
-secure page and the microphone.
-
-### A restricted key per kiosk
-On the kiosk (once): `ssh-keygen -t ed25519 -N "" -f ~/.ssh/onvizit_kiosk -C kiosk-3` (Windows:
-`ssh-keygen -t ed25519 -N '""' -f $env:USERPROFILE\.ssh\onvizit_kiosk -C kiosk-3`). Put the public key in
-the pod account's `~/.ssh/authorized_keys` on one line, with these options:
-```text
-restrict,port-forwarding,permitopen="127.0.0.1:8443",command="/bin/false" ssh-ed25519 AAAA... kiosk-3
-```
-- `restrict` turns off everything (shell, PTY, agent and X11 forwarding, user rc), and `port-forwarding`
-  turns local forwards back on. `permitopen` allows the booth port only; `command="/bin/false"` makes a
-  login with this key end at once. (`restrict` already includes `no-pty`.)
-- On the owner's or IT device only, the admin port too:
-  `restrict,port-forwarding,permitopen="127.0.0.1:8443",permitopen="127.0.0.1:8444",command="/bin/false" ...`
-- One key per device, named in the comment. To take a device out, delete its line.
-- The pod's sshd must allow TCP forwarding (`AllowTcpForwarding yes`, the default).
-
-### Run it
-- macOS or Linux: `scripts/kiosk/kiosk-tunnel.sh --host <account>@<pod-ip> --open`
-  (`--key FILE`, `--ssh-port N`, `--admin` on the owner's device).
-- Windows (built-in OpenSSH client): `powershell -ExecutionPolicy Bypass -File kiosk-tunnel.ps1 -SshHost <account>@<pod-ip> -Open`
-  (`-Key`, `-SshPort`, `-Admin`).
-- Accept the pod's host key once by hand (`ssh -i <key> <account>@<pod-ip>`; the login then ends at once):
-  the scripts run with `BatchMode=yes` and never ask.
-
-### Start it at login
-- **macOS (launchd):** `~/Library/LaunchAgents/tr.onvizit.kiosk-tunnel.plist`, then
-  `launchctl load ~/Library/LaunchAgents/tr.onvizit.kiosk-tunnel.plist`:
-  ```xml
-  <?xml version="1.0" encoding="UTF-8"?>
-  <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-  <plist version="1.0"><dict>
-    <key>Label</key><string>tr.onvizit.kiosk-tunnel</string>
-    <key>ProgramArguments</key><array>
-      <string>/bin/bash</string><string>/Users/kiosk/onvizit/kiosk-tunnel.sh</string>
-      <string>--host</string><string>ACCOUNT@POD-IP</string><string>--open</string>
-    </array>
-    <key>RunAtLoad</key><true/>
-    <key>KeepAlive</key><true/>
-  </dict></plist>
-  ```
-- **Windows (Task Scheduler):** in a command prompt of the kiosk user:
+### On the pod
+- The booth answers plain HTTP on `127.0.0.1:8080` only (`access.booth_loopback_port`; 0 turns it off).
+  It never listens on another address, and the admin panel is never on it. The booth's own port (8443)
+  keeps working as before.
+- `onvizitctl kiosk add` writes to `~/.ssh/authorized_keys` of the account running it (run as root, it is
+  root's). Each kiosk gets one line:
   ```text
-  schtasks /Create /TN "Onvizit kiosk tunnel" /SC ONLOGON /RL LIMITED /TR "powershell -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File C:\onvizit\kiosk-tunnel.ps1 -SshHost ACCOUNT@POD-IP -Open"
+  restrict,port-forwarding,permitopen="127.0.0.1:8080",command="/bin/false" ssh-ed25519 AAAA... onvizit-kiosk:kiosk-3
   ```
-  In the task's settings, untick *Stop the task if it runs longer than*.
+  `restrict` turns off the shell, the terminal, agent and X11 forwarding; `port-forwarding` and
+  `permitopen` allow the booth's tunnel only; `command="/bin/false"` ends any login at once. To write the
+  line into another account's file yourself: `onvizitctl kiosk add kiosk-3 --pubkey '...' --print`.
+- The pod's SSH server must allow TCP forwarding (`AllowTcpForwarding yes`, the default).
+- Through the tunnel every kiosk arrives from the pod itself, so the booth tells kiosks apart by a label
+  cookie the booth gives each kiosk browser (the per-kiosk lookup limits keep working).
+- The access links can point at the tunnel: `sh install.sh --upgrade --prefix <prefix> --public-booth-url http://localhost:8080`.
+  `onvizitctl access links` then shows the booth at `http://localhost:8080` with the microphone working.
+
+## Fallback: a direct port, still without a certificate
+
+Only if the hospital network ever opens the booth port to the kiosks. A plain-HTTP address that is not
+`localhost` is not a secure page, so the browser is told to treat this one address as secure:
+
+```text
+chrome --kiosk --user-data-dir=C:\onvizit\kiosk-profile ^
+  --unsafely-treat-insecure-origin-as-secure=http://<pod-ip>:<port> http://<pod-ip>:<port>
+```
+
+- The same flags work for Edge (`msedge.exe`). `--user-data-dir` is required: Chrome ignores the flag
+  in the normal profile. Chrome may show a bar about an unsupported flag; it can be ignored.
+- The pod must then serve plain HTTP on that port: `sh install.sh --upgrade --prefix <prefix> --scheme http`
+  (the admin panel is plain HTTP as well then; use it on a trusted network only).
+- Traffic on that port is not encrypted. The tunnel above is the better choice whenever SSH is reachable.
+
+## Optional: HTTPS on the direct port with the kit's own certificate authority
+
+Not needed for the tunnel. For a direct `https://<pod-ip>:8443` without browser flags, every kiosk has to
+trust the kit CA once:
+
+1. On the pod, as root: `onvizitctl access ca > /var/tmp/onvizit-kit-ca.crt` (it prints the SHA-256
+   fingerprint). Give the installer the address the kiosks use, so the certificate names it:
+   `sh install.sh --upgrade --prefix <prefix> --public-booth-url https://<pod-ip>:8443`.
+2. Copy the file to the kiosk (a public certificate, not a key) and trust it:
+   - Windows: `certutil -user -addstore Root onvizit-kit-ca.crt` (all users, as administrator:
+     `certutil -addstore -f Root onvizit-kit-ca.crt`).
+   - macOS: `sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain onvizit-kit-ca.crt`.
+   - ChromeOS: `chrome://certificate-manager`, *Local certificates*, *Custom*, *Import*.
+   - Linux (Chrome): `certutil -d sql:$HOME/.pki/nssdb -A -t "C,," -n onvizit-kit-ca -i onvizit-kit-ca.crt`.
+3. Check that the fingerprint the kiosk shows matches, then open `https://<pod-ip>:8443`: no warning.
+
+A new pod address later only needs the installer run again; a kiosk that trusts the CA needs nothing new.

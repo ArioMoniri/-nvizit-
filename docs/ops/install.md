@@ -84,9 +84,11 @@ service that is not entered yet as `not configured` (or `stand_in`) and still ex
 
 Nothing else is asked. Ports are picked (booth 8443, admin 8444, or the next free ones), the kit's own
 certificate authority (`etc/tls/ca.crt`) issues a certificate for every address of the machine (and the
-addresses of `--public-booth-url`, `--public-admin-url` and `--bind`; trust `ca.crt` once per kiosk, see
-`docs/handoff/kiosk-access.md`), and keys and internal tokens are generated on the
-machine and never printed.
+addresses of `--public-booth-url`, `--public-admin-url` and `--bind`), and keys and internal tokens are
+generated on the machine and never printed. The kiosks need no certificate: each keeps an SSH tunnel to
+the booth's loopback listener (`127.0.0.1:8080`) and opens `http://localhost:8080`
+(`scripts/kiosk/setup-kiosk`, `onvizitctl kiosk add`; `docs/handoff/kiosk-access.md`). Trusting
+`ca.crt` is only for an optional direct HTTPS port.
 
 ### Without questions
 
