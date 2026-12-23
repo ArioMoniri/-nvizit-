@@ -144,6 +144,7 @@ from onvizit_protocols.understand import (
     PAIN,
     PREMISE_DENIED,
     Premise,
+    answer_beside_said,
     asks_now,
     bare_flank_said,
     bounded_number,
@@ -6533,6 +6534,8 @@ class BoothService:
         rest = dialogue.answer_part(text)
         if not rest or rest == text.strip():
             return []
+        if not red_flag and not answer_beside_said(terms, rest):
+            return []  # on-site r17: "doktorum emekli oldu dediler, kim bakacak?" answers nothing
         got = understand(terms, rest, self.answered_terms(loaded, item_id), self.lexicons)
         if got.intent is not None or got.abstain is not None or got.corrects_item or not got.candidates:
             return []
