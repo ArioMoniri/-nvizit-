@@ -41,14 +41,14 @@ export const ru: Dict = {
       how_it_works: "Сначала расскажите своими словами, что привело Вас сюда. Потом я задам несколько коротких вопросов. В конце мы вместе посмотрим сводку нашей беседы.",
       voice_or_type: "Можно говорить или писать, как Вам удобнее. Можно и то и другое вместе. Чтобы говорить, просто нажмите на микрофон.",
       narrative_prompt: "Что привело Вас сюда сегодня? Когда это началось и что Вы чувствуете? Расскажите, пожалуйста.",
-      ack_short_1: "Спасибо, я записал(а).",
+      ack_short_1: "Спасибо, я записала.",
       ack_short_2: "Понимаю, спасибо.",
       ack_short_3: "Хорошо, записано.",
       transition_questions: "Сейчас я задам несколько коротких вопросов. Если Вы чего-то не знаете, просто скажите «не знаю».",
-      clarify: "Извините, я не совсем понял(а). Расскажите, пожалуйста, чуть подробнее. Можно также нажать на один из вариантов ниже.",
+      clarify: "Извините, я не совсем поняла. Расскажите, пожалуйста, чуть подробнее. Можно также нажать на один из вариантов ниже.",
       confirm_prefix: "То есть",
       closing: "Спасибо. Желаю Вам скорейшего выздоровления.",
-      summary_intro: "Я подготовил(а) для Вас сводку нашей беседы. Посмотрите, пожалуйста. Если что-то неверно, исправим вместе.",
+      summary_intro: "Я подготовила для Вас сводку нашей беседы. Посмотрите, пожалуйста. Если что-то неверно, исправим вместе.",
       fatigue_ok: "Конечно, сейчас закончим. Осталось лишь несколько важных вопросов.",
       staff_coming: "Сотрудник скоро Вам поможет.",
       /** Live booth correction (2026-12-12): the patient says the question's premise is wrong. `{said}`: signed labels only. */
@@ -189,7 +189,7 @@ export const ru: Dict = {
     somethingElse: "Другое",
     whyAsk: "Почему мы спрашиваем?",
     latest: "К последнему сообщению",
-    orb: { idle: "Готов", listening: "Слушаю вас", thinking: "Думаю", speaking: "Говорю" },
+    orb: { idle: "Готова", listening: "Слушаю вас", thinking: "Думаю", speaking: "Говорю" },
     orbStop: "Остановить речь",
     orbHint: "Нажмите, чтобы остановить",
     hold: {
@@ -336,7 +336,7 @@ export const ru: Dict = {
     },
     help: "Если трудно сказать, просто выберите из списка.",
     done: "Готово",
-    restateNoted: "Да, я записал(а): {said}.",
+    restateNoted: "Да, я записала: {said}.",
     restateReturn: "Теперь задаю этот вопрос:",
     restatePlain: "Понятно, спасибо.",
   },
@@ -513,14 +513,14 @@ export const ru: Dict = {
     ready: "Всё готово",
     /** The one check card: a read-back the patient was not sure of (`needs_check`). */
     /** Narrative facts, checked together in one card (one confirmations call). */
-    factsIntro: "Вот что я записал из вашего рассказа. Пожалуйста, проверьте.",
-    factsAgain: "Я обновил список. Посмотрите ещё раз?",
+    factsIntro: "Вот что я записала из вашего рассказа. Пожалуйста, проверьте.",
+    factsAgain: "Я обновила список. Посмотрите ещё раз?",
     factsHint: "Если строка неверна, нажмите «Исправить» рядом с ней. Если всё верно, достаточно сказать «Да, всё верно».",
     factsAllYes: "Да, всё верно",
     factsSave: "Хорошо, сохранить так",
     factsUndo: "Вернуть",
     factsRemoved: "Убрано",
-    factsList: "Что я записал",
+    factsList: "Что я записала",
     /**
      * Guide replies: fixed app text plus signed question fields only (never model text, never advice).
      * `intents` are whole short replies read locally when the api sends no `intent`.
@@ -532,13 +532,13 @@ export const ru: Dict = {
     narrativeMoreYes: "Да, расскажу",
     narrativeMoreNo: "Это всё, больше нечего",
     narrativeLeft: (n: number) => `Если хотите, можно добавить ещё ${n} раз(а).`,
-    narrativeCovered: "Что я записал",
-    replyNoted: (labels: string) => `Из вашего ответа я записал: ${labels}. В конце проверим вместе.`,
+    narrativeCovered: "Что я записала",
+    replyNoted: (labels: string) => `Из вашего ответа я записала: ${labels}. В конце проверим вместе.`,
     editRead: (label: string, value: string, unmatched: readonly string[], noted: boolean) =>
-      `Я понял так: ${label}: ${value}.` +
-      (unmatched?.length ? ` «${unmatched.join("», «")}» нет среди вариантов; я записал ваши слова.` : noted ? " Ваши слова я тоже записал." : ""),
-    editUnclear: (label: string) => `Я не понял, что вы написали для «${label}». Нажмите «Исправить» и напишите иначе.`,
-    narrativeNoted: (labels: string) => `Записал: ${labels}.`,
+      `Я поняла так: ${label}: ${value}.` +
+      (unmatched?.length ? ` «${unmatched.join("», «")}» нет среди вариантов; я записала ваши слова.` : noted ? " Ваши слова я тоже записала." : ""),
+    editUnclear: (label: string) => `Я не поняла, что вы написали для «${label}». Нажмите «Исправить» и напишите иначе.`,
+    narrativeNoted: (labels: string) => `Записала: ${labels}.`,
     narrativeListen: "Конечно, я слушаю.",
     guide: {
       /** Lead-in before a follow-up that carries `context.about_label` (a signed label). */
@@ -547,8 +547,8 @@ export const ru: Dict = {
       told: (label: string, value: string) => `Вы уже сказали: ${label}: ${value}. Это важно, поэтому уточню ещё раз.`,
       why: "Понимаю, вопрос может показаться не к месту. Некоторые важные вопросы мы задаём всем, чтобы ничего не упустить. Достаточно короткого ответа, и мы продолжим.",
       explain: (label: string, help: string | null) => `Я спрашиваю о следующем: ${label}.${help ? ` ${help}` : ""}`,
-      unclear: (label: string) => `Я не совсем понял. Я спрашиваю: ${label}; можно выбрать ниже или ответить своими словами.`,
-      unclearPlain: "Я не совсем понял. Можно выбрать ниже или ответить своими словами.",
+      unclear: (label: string) => `Я не совсем поняла. Я спрашиваю: ${label}; можно выбрать ниже или ответить своими словами.`,
+      unclearPlain: "Я не совсем поняла. Можно выбрать ниже или ответить своими словами.",
       onsetContext: "О начале вашей жалобы:",
       acks: ["Понятно.", "Спасибо."],
       intents: {
@@ -569,12 +569,12 @@ export const ru: Dict = {
     yesMany: "Да, это они",
     fix: "Нет, исправлю",
     ownWords: "Как вы написали",
-    carried: (done: string) => `Я это записал. Если есть что-то ещё, можете написать; если нет, нажмите «${done}».`,
+    carried: (done: string) => `Я это записала. Если есть что-то ещё, можете написать; если нет, нажмите «${done}».`,
   },
   meds: {
-    checkIntro: "Вот что я записал. Пожалуйста, проверьте.",
-    voicePrompt: "Некоторые названия я расслышал не полностью. Можете их написать?",
-    heard: "Я правильно расслышал?",
+    checkIntro: "Вот что я записала. Пожалуйста, проверьте.",
+    voicePrompt: "Некоторые названия я расслышала не полностью. Можете их написать?",
+    heard: "Я правильно расслышала?",
     yes: "Да",
     fix: "Исправить",
     typeName: "Можете написать название? Оно указано на упаковке.",
@@ -590,7 +590,7 @@ export const ru: Dict = {
     nameUnknown: "Название неизвестно",
     confirmed: "Подтверждено",
     list: "Что вы сказали",
-    numberCheck: (value: string) => `Я правильно расслышал: ${value}?`,
+    numberCheck: (value: string) => `Я правильно расслышала: ${value}?`,
     numberType: "Пожалуйста, введите с клавиатуры.",
     units: { mg: "мг", mcg: "мкг", g: "г", ml: "мл", unit: "ед.", tablet: "табл.", capsule: "капс.", drop: "кап.", puff: "вдох." },
     perDay: (n: string) => `${n} ${ruTimes(n)} в день`,
