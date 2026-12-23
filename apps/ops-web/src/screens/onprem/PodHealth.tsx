@@ -61,20 +61,28 @@ export function alertText(a: PodAlert): string {
   return `${kind} (${a.check}): ${detail}`;
 }
 
-function usePodHealth(): PodHealthDoc | null {
+/** Who sees the pod's own health: an operator's concern (the API answers 403 to other roles). */
+export const POD_HEALTH_ROLES = ["platform_operator", "auditor"] as const;
+
+export function seesPodHealth(roles: ReadonlyArray<string>): boolean {
+  return roles.some((r) => (POD_HEALTH_ROLES as ReadonlyArray<string>).includes(r));
+}
+
+function usePodHealth(allowed: boolean): PodHealthDoc | null {
   const [doc, setDoc] = useState<PodHealthDoc | null>(null);
   useEffect(() => {
+    if (!allowed) return;
     const ctrl = new AbortController();
     adminRequest<PodHealthDoc>("GET", "/telemetry/pod-health", { signal: ctrl.signal })
       .then(setDoc)
       .catch(() => undefined); // a reminder only: the server's `onvizitctl health` says the same
     return () => ctrl.abort();
-  }, []);
-  return doc;
+  }, [allowed]);
+  return allowed ? doc : null;
 }
 
-export function PodHealthBanner() {
-  const doc = usePodHealth();
+export function PodHealthBanner({ roles }: { roles: ReadonlyArray<string> }) {
+  const doc = usePodHealth(seesPodHealth(roles));
   if (!doc || !doc.configured) return null;
   const failing = doc.alerts.filter((a) => a.status === "fail");
   if (!doc.alerts.length && !doc.stale) return null;
@@ -91,8 +99,8 @@ export function PodHealthBanner() {
   );
 }
 
-export function PodHealthSection() {
-  const doc = usePodHealth();
+export function PodHealthSection({ roles }: { roles: ReadonlyArray<string> }) {
+  const doc = usePodHealth(seesPodHealth(roles));
   if (!doc) return null;
   if (!doc.configured) return null;
   return (

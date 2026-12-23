@@ -14,7 +14,8 @@ import pytest
 
 from onvizit_api import pod_health
 from onvizit_api.pod_health import PodHealth
-from tests.test_local_auth import _onprem_app
+from tests.test_admin_previsit import _first_login
+from tests.test_local_auth import _onprem_app, _provision, _session
 from tests.test_settings_api import _operator
 
 NOW = dt.datetime(2026, 12, 22, 12, 0, tzinfo=dt.UTC)
@@ -102,3 +103,24 @@ async def test_the_panel_reads_the_alerts(app_factory, tmp_path: Path) -> None:
         assert {a["kind"] for a in body["alerts"]} >= {"migration_pending", "service_down", "clock", "backup"}
         c.cookies.clear()
         assert (await c.get("/admin/v1/telemetry/pod-health")).status_code == 401
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(
+    ("role", "status"), [("auditor", 200), ("records_viewer", 403), ("content_author", 403)]
+)
+async def test_only_the_operator_and_the_auditor_see_the_pod_s_health(
+    app_factory, tmp_path: Path, role, status
+):
+    """An operator's concern: the panel shows the banner to these roles only, and the API agrees."""
+    path = tmp_path / "health.json"
+    path.write_text(json.dumps(REPORT))
+    app, clock = _onprem_app(app_factory, pod_bootstrap_file="b.toml", pod_health_file=str(path))
+    one_time = await _provision(app, "kisi-a", (role,))
+    secret = await _first_login(app, clock, "kisi-a", one_time)
+    c, _ = await _session(app, clock, secret, "kisi-a")
+    async with aclosing(c):
+        r = await c.get("/admin/v1/telemetry/pod-health")
+    assert r.status_code == status, r.text
+    if status == 403:
+        assert "alerts" not in r.text

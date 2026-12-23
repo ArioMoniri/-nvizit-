@@ -203,7 +203,7 @@ export function PanelShell({ children, navigate = (href) => window.location.assi
           <main id="icerik-ana" className="ops-main" tabIndex={-1}>
             <Warnings codes={info.warnings.map((w) => w.code)} />
             <ClockSkewNote skewS={clockSkewS} />
-            <PodHealthBanner />
+            <PodHealthBanner roles={info.roles} />
             <MediaBanner />
             <QuestionAlertsBanner />
             {allowed ? (

@@ -21,7 +21,7 @@ import { TracesScreen, turnsOf } from "@/screens/onprem/Traces";
 import { ReportsScreen } from "@/screens/onprem/Reports";
 import { TelemetryScreen } from "@/screens/onprem/Telemetry";
 import { AccessLinksScreen, ConnectionsScreen } from "@/screens/onprem/Connections";
-import { alertText, PodHealthSection, type PodHealthDoc } from "@/screens/onprem/PodHealth";
+import { alertText, PodHealthSection, seesPodHealth, type PodHealthDoc } from "@/screens/onprem/PodHealth";
 import { PromptsScreen } from "@/screens/onprem/Prompts";
 import { SettingsScreen } from "@/screens/onprem/Settings";
 
@@ -1657,6 +1657,21 @@ describe("pod health alerts", () => {
     expect(calls.filter((c) => c.key === "GET /telemetry/pod-health")).toHaveLength(1); // read once, never polled
   });
 
+  it("is an operator's concern: other roles neither ask for it nor see it", async () => {
+    expect(seesPodHealth(["platform_operator"]) && seesPodHealth(["auditor"])).toBe(true);
+    expect(seesPodHealth(["records_viewer", "content_author", "clinical_approver"])).toBe(false);
+    const calls = api({ "GET /auth/session": json({ ...SESSION, roles: ["records_viewer"] }), "GET /telemetry/pod-health": json(DOC) });
+    renderShell();
+    await waitFor(() => expect(screen.getByText("ekran")).toBeTruthy());
+    expect(screen.queryByRole("complementary", { name: "Sunucu durumu uyarısı" })).toBeNull();
+    expect(calls.some((c) => c.key === "GET /telemetry/pod-health")).toBe(false);
+    cleanup();
+    const none = api({ "GET /telemetry/pod-health": json(DOC) });
+    const { container } = render(<PodHealthSection roles={["records_viewer"]} />);
+    await waitFor(() => expect(container.innerHTML).toBe(""));
+    expect(none).toEqual([]);
+  });
+
   it("shows nothing when all is well or off the pod, and the full list on Bağlantılar", async () => {
     api({ "GET /auth/session": json(SESSION), "GET /telemetry/pod-health": json({ ...DOC, alerts: [] }) });
     renderShell();
@@ -1664,13 +1679,13 @@ describe("pod health alerts", () => {
     expect(screen.queryByRole("complementary", { name: "Sunucu durumu uyarısı" })).toBeNull();
     cleanup();
     api({ "GET /telemetry/pod-health": json(DOC) });
-    render(<PodHealthSection />);
+    render(<PodHealthSection roles={["auditor"]} />);
     const items = await screen.findAllByRole("listitem");
     expect(items).toHaveLength(6);
     expect(items[0]?.textContent).toContain("Acil");
     cleanup();
     api({ "GET /telemetry/pod-health": json({ configured: false, alerts: [] }) });
-    const { container } = render(<PodHealthSection />);
+    const { container } = render(<PodHealthSection roles={["platform_operator"]} />);
     await waitFor(() => expect(container.innerHTML).toBe(""));
   });
 });

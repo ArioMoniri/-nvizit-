@@ -28,6 +28,8 @@ from onvizit_api import (
 from onvizit_api.deps import admin_principal, require_internal, services, tx
 
 router = APIRouter(prefix="/admin/v1", tags=["admin"])
+#: Who sees the pod's own health (the panel shows its banner to these roles only).
+POD_HEALTH_ROLES = ("platform_operator", "auditor")
 internal_router = APIRouter(prefix="/internal", tags=["internal"])
 
 
@@ -152,8 +154,9 @@ async def telemetry_certificates(request: Request, response: Response) -> dict[s
 @router.get("/telemetry/pod-health")
 async def telemetry_pod_health(request: Request, response: Response) -> dict[str, Any]:
     """The pod's last ``onvizitctl health`` as alerts (disk, backups, clock, certificates, a process down,
-    a migration pending...), renewed every 15 minutes; codes, numbers and short notes only."""
-    await admin_principal(request)
+    a migration pending...), renewed every 15 minutes; codes, numbers and short notes only. An operator's
+    concern: the platform operator and the auditor see it, other roles get 403."""
+    await admin_principal(request, *POD_HEALTH_ROLES)
     _no_store(response)
     pod = services(request).pod_health
     return pod.view() if pod is not None else {"configured": False, "alerts": []}

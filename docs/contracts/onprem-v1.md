@@ -1672,6 +1672,8 @@ days_left?, free_percent?, skew_s?, offset_s?, age_h?, reason?, revision?, expec
   `endpoint`, `resources` or `other`.
 - `stale` is true when the report is older than 45 minutes.
 - Off the pod the answer is `{configured: false, alerts: []}`.
+- It is an operator's concern: only `platform_operator` and `auditor` may read it; other roles get `403`, and
+  the panel neither asks for it nor shows the banner to them.
 - The panel shows one line on every page (read once per page, never polled) and the list on *Bağlantılar*.
 
 `GET /admin/v1/access` answers `{links: [access-links document per pod address], kiosk_command}` from the file
