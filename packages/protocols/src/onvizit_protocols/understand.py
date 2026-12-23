@@ -8911,6 +8911,20 @@ def _told_with_var(item: ItemTerms, text: str, got: Understanding) -> Understand
 
 
 _CONTRAST = frozenset({"ama", "fakat", "ancak", "lakin", "yalniz"})
+#: Words of any complaint ("ağrı", "acı", "sızı", "çok"): never alone the word of one item.
+_GENERIC_SYMPTOM = (
+    "agri",
+    "aci",
+    "sizi",
+    "sizla",
+    "rahatsiz",
+    "sorun",
+    "cok",
+    "hafif",
+    "biraz",
+    "kotu",
+    "fazla",
+)
 _SLOT_NO = frozenset({"hayir", "hayr", "hayi", "yok", "yoo", "yo", "yook"})
 
 
@@ -8942,7 +8956,15 @@ def _no_but_item(item: ItemTerms, text: str, got: Understanding) -> Understandin
     labels = list(item.labels)
     if any(w in _NO_WORDS or (_is_negation(w, labels) and not _ABILITY_NEG.match(w)) for w in after):
         return got  # "hayır ama göğüs ağrım yok"
-    if not any(_item_word(w, item) for w in after):
+
+    def said_of_item(j: int) -> bool:
+        w = after[j]
+        if not (_item_word(w, item) and _content_word(w) and not w.startswith(_GENERIC_SYMPTOM)):
+            return False  # "ağrıyor" alone is no word of the painful red eye ("merdivende göğsüm ağrıyor")
+        prev = next((p for p in reversed(after[:j]) if _content_word(p)), None)
+        return prev is None or _item_word(prev, item)  # "midem bulanıyor" is the stomach, not blurred sight
+
+    if not any(said_of_item(j) for j in range(len(after))):
         return got
     if [u.value for u in got.candidates] == ["yes"]:
         # a "yes" read beside the leading "hayır": the patient confirms it (never a confident one)
