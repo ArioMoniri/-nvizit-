@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useI18n } from "@/i18n/context";
 import { api, phraseClipUrl, type BoothErrorReport } from "@/lib/api";
 import { isUnlockSound, voicePlayer } from "@/lib/voiceUnlock";
