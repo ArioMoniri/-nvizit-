@@ -4,6 +4,7 @@ every signed line in every booth language (nothing falls back to Turkish)."""
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 import pytest
@@ -211,16 +212,94 @@ def test_the_child_wording_in_arabic_follows_the_childs_recorded_sex() -> None:
     assert select_wording(loc, "age_years", key, "child", wordings).source == "signed"
 
 
-def test_every_translation_is_signed_under_decision_144_and_marked_for_review() -> None:
+#: Owner decision 191 (2026-12-23): the en/ar/ru child forms of the revision-31 child questions, as signed
+#: (Arabic masculine, Arabic feminine, Russian).
+R31_CHILD: dict[str, dict[str, str]] = {
+    "child_dehydration": {
+        "en": "Are you weeing much less than usual?",
+        "ar": "هل تتبول أقل بكثير من المعتاد؟",
+        "ar_f": "هل تتبولين أقل بكثير من المعتاد؟",
+        "ru": "Ты писаешь гораздо реже обычного?",
+    },
+    "child_dry_mouth": {
+        "en": "Is your mouth very dry, or do no tears come when you cry?",
+        "ar": "هل فمك جاف جدًا، أو لا تنزل دموعك عندما تبكي؟",
+        "ar_f": "هل فمكِ جاف جدًا، أو لا تنزل دموعكِ عندما تبكين؟",
+        "ru": "У тебя очень сухой рот, или нет слёз, когда ты плачешь?",
+    },
+    "child_belly_pain": {
+        "en": "Does your tummy hurt?",
+        "ar": "هل يؤلمك بطنك؟",
+        "ar_f": "هل يؤلمكِ بطنكِ؟",
+        "ru": "У тебя болит живот?",
+    },
+    "child_bilious_vomit": {
+        "en": "Have you thrown up something green?",
+        "ar": "هل تقيأت شيئًا أخضر اللون؟",
+        "ar_f": "هل تقيأتِ شيئًا أخضر اللون؟",
+        "ru": "Тебя рвало чем-то зелёным?",
+    },
+    "child_stool_blood": {
+        "en": "Have you seen blood or a jet-black colour in your poo?",
+        "ar": "هل رأيت دمًا أو لونًا أسود قاتمًا في برازك؟",
+        "ar_f": "هل رأيتِ دمًا أو لونًا أسود قاتمًا في برازكِ؟",
+        "ru": "Была ли в твоём кале кровь или совсем чёрный цвет?",
+    },
+    "child_belly_distension": {
+        "en": "Is your tummy clearly swollen or tight?",
+        "ar": "هل بطنك منتفخ أو مشدود بشكل واضح؟",
+        "ar_f": "هل بطنكِ منتفخ أو مشدود بشكل واضح؟",
+        "ru": "Живот у тебя заметно раздулся или стал тугим?",
+    },
+    "child_pain_migration": {
+        "en": "Did your pain start around your belly button and then move to the lower right side?",
+        "ar": "هل بدأ ألمك حول سرتك ثم انتقل إلى الجهة اليمنى السفلى؟",
+        "ar_f": "هل بدأ ألمكِ حول سرتكِ ثم انتقل إلى الجهة اليمنى السفلى؟",
+        "ru": "Твоя боль началась около пупка, а потом перешла в правую нижнюю часть живота?",
+    },
+}
+
+
+def test_every_translation_is_signed_and_marked_for_review() -> None:
+    """Decision 144 for the overlay's first 27 items; decision 191 for the seven revision-31 child forms
+    (decision 189 removed the old two-part ``child_dehydration`` translations)."""
     from onvizit_protocols.answerer import load_overlay, translation_sha256
 
     overlay = load_overlay(OVERLAYS / "answerer_wording_tr.yaml")
     assert overlay is not None
     found = [(i, lang, t) for i, e in overlay.items.items() for lang, t in e.translations.items()]
     assert len(found) == 3 * len([e for e in overlay.items.values() if e.translations])
+    assert {i for i, e in overlay.items.items() if not e.translations} == set()
     for item_id, lang, t in found:
-        assert t.signoff is not None and t.signoff.decision == 144, (item_id, lang)
+        decision = 191 if item_id in R31_CHILD else 144
+        assert t.signoff is not None and t.signoff.decision == decision, (item_id, lang)
+        if decision == 191:
+            assert str(t.signoff.at) == "2026-12-23" and t.signoff.role == "clinician", (item_id, lang)
         assert t.review == "ai_draft_native_review_pending" and t.approved_sha256 == translation_sha256(t)
+
+
+@pytest.mark.parametrize("item_id", sorted(R31_CHILD))
+def test_each_revision_31_child_question_has_its_own_child_form_in_every_language(item_id: str) -> None:
+    """Decision 191: a child hears the signed child form in en, ar (a girl the feminine) and ru, never the
+    parent text; the Russian lines have no gendered past form (there is no feminine Russian variant)."""
+    from onvizit_protocols.answerer import select_wording
+
+    want = R31_CHILD[item_id]
+    pack = packs().pack("pediatri")
+    source = pack.items[item_id].text_tr
+    key = f"item:{item_id}:text"
+    wordings = packs().answerer_wordings
+    for lang in ("en", "ar", "ru"):
+        loc = packs().localized("pediatri", lang)
+        boy = select_wording(loc, item_id, key, "child", wordings, source_tr=source)
+        girl = select_wording(loc, item_id, key, "child", wordings, girl=True, source_tr=source)
+        assert boy.source == "child" and boy.text == want[lang], (lang, boy)
+        assert girl.text == want["ar_f" if lang == "ar" else lang], (lang, girl)
+        parent = select_wording(loc, item_id, key, "parent", wordings, source_tr=source)
+        assert parent.text != boy.text, (lang, parent)
+    assert want["ar_f"] != want["ar"]
+    # Russian past tense marks the speaker's gender with -л/-ла: none on a "ты" subject here.
+    assert not re.search(r"\bты\s+\w+(л|ла)\b|\b(видел|видела|была|был)\s+ты\b", want["ru"]), want["ru"]
 
 
 def test_the_redrafted_prompts_are_signed_on_their_own_under_decision_147() -> None:

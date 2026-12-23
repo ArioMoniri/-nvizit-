@@ -23,7 +23,7 @@ design, nothing shown in other languages; **gap** missing or wrong; **fixed** fi
 | Open prompts (RB-22, one per department) | signed overlay, 25 | 25, signed (decision 144, AI translation, native review pending) | 25, same | 25, same | `open_prompts_tr.yaml` `translations` |
 | Follow prompts after the story | ok | ok | ok | ok | `open_prompts_follow_tr.yaml` `translations` |
 | Severity read-back line (N12) | ok | ok | ok | ok | `severity_readback_tr.yaml` `translations`; **fixed**: no Turkish line if a language is missing (`severity_readback.line_for`) |
-| Child and parent wordings (RB-47) | signed overlay, 36 lines + 12 options | 28 items signed (decision 144, review pending) | same, masculine and feminine by the child's recorded sex | same | `answerer_wording_tr.yaml` `translations` |
+| Child and parent wordings (RB-47) | signed overlay, 36 lines + 12 options | 34 items signed (27 under decision 144, the 7 revision-31 child forms under decision 191; review pending) | same, masculine and feminine by the child's recorded sex | same | `answerer_wording_tr.yaml` `translations` |
 | Body map words, size words, localisation (RB-58/59/60) | open PRs #254/#262: all four | same, signed with the Turkish | same; Arabic body-map lines use "you" singular while the packs use the formal plural (review note) | same | not on `main` |
 | Model side replies (pod) | ok | tr only, signed lines | tr only | tr only | `side_replies._model_line` |
 | Model follow-up questions (pod) | ok | **fixed**: was a Turkish model question to an en/ar/ru patient; now tr only | **fixed** | **fixed** | `followups.propose` |

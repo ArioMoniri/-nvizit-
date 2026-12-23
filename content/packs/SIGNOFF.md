@@ -571,6 +571,12 @@ Turkish words and their hashes are unchanged; the packs' translation pins (`sour
   language with its own `approved_sha256` in `content/overlays/answerer_wording_tr.yaml`.
 - Decision 147: the open prompts of `dis_hekimligi`, `genel_cerrahi` and `plastik_cerrahi` × en, ar, ru,
   re-drafted from the Turkish of decision 125, each with its own `signoff` in the translations block.
+- Decision 189 (2026-12-23): the decision-144 translations of the old two-part `child_dehydration` child form,
+  split by revision 31, are removed; decision 191 (2026-12-23): the en/ar/ru child forms of the seven revision-31
+  child questions (`child_dehydration`, `child_dry_mouth`, `child_belly_pain`, `child_bilious_vomit`,
+  `child_stool_blood`, `child_belly_distension`, `child_pain_migration`), Arabic masculine and feminine, Russian
+  with no gendered past form, each item and language with its own `approved_sha256` and
+  `signoff: {role: clinician, at: 2026-12-23, decision: 191}`.
 - `content/overlays/open_prompts_tr.yaml` `translations.approved_sha256` (the words of 144 and 147):
   `98c6165efdece74183c9345606d94d9d19cc9e561d76a32436d2bdb600b954ba`.
 
