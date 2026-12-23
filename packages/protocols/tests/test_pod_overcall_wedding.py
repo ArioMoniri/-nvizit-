@@ -50,7 +50,7 @@ def test_no_red_flag_of_any_pack_reads_the_wedding_story_as_a_yes() -> None:
     for d in sorted(REG.departments(), key=lambda d: d.code):
         for item_id, item in REG.pack(d.code).items.items():
             if item.red_flag and item.kind == "yes_no":
-                for text in ("dün düğün vardı", TEXT, "dün akşam misafirimiz vardı"):
+                for text in ("dün düğün vardı", TEXT, "dün akşam misafirimiz vardı", "dün işte çok iş vardı"):
                     found = lanes(term(d.code, item_id), text, LEX)[1]
                     assert "yes" not in [v for v, _ in found], (d.code, item_id, text, found)
 
@@ -72,3 +72,14 @@ def test_a_plain_no_to_a_red_rule_input_is_never_confident() -> None:
                         text,
                         found,
                     )
+
+
+@pytest.mark.parametrize(
+    ("dept", "item_id", "text"),
+    [
+        ("dahiliye", "severe_bleeding", "dün çok kan vardı"),
+        ("dahiliye", "coughing_blood", "dün kan vardı tükürüğümde"),
+    ],
+)
+def test_an_on_topic_vardi_keeps_its_yes(dept: str, item_id: str, text: str) -> None:
+    assert [v for v, _ in lanes(term(dept, item_id), text, LEX)[1]] == ["yes"], text

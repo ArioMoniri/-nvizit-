@@ -8869,19 +8869,24 @@ def _foreign_presence(
         if not at or _in_answer_slot(words) or any(words[k] not in _PAST_VAR for k in at):
             kept.append(words)
             continue
-        if any(
-            _names_something(w, item) or (_negation_of_item(w, item) and w not in _YES_WORDS) for w in words
-        ):
+        if any(_names_something(w, item) or (_negation_of_item(w, item) and _content_word(w)) for w in words):
             kept.append(words)
             continue
 
         def before(k: int, words: list[str] = words) -> str | None:
+            # the subject of the "vardı": the nearest word with content of its own, past "çok", "biraz"
+            # ("dün işte çok iş vardı": "iş", MED-VERIFY-2)
             for w in reversed(words[:k]):
-                if w not in _GLUE and w not in _FILLERS:
+                if w in _GLUE or w in _FILLERS:
+                    continue
+                if w == "is" or _content_word(w):
                     return w
             return None
 
-        if all((b := before(k)) is not None and _something_else(b, item) for k in at):
+        def foreign_subject(b: str | None) -> bool:
+            return b is not None and (b == "is" or _something_else(b, item))
+
+        if all(foreign_subject(before(k)) for k in at):
             dropped = True
         else:
             kept.append(words)
@@ -8889,8 +8894,13 @@ def _foreign_presence(
         return got
     if kept:
         rest = understand(item, ", ".join(" ".join(c) for c in kept), answered, lexicon)
-        if rest.intent is None and "yes" in [u.value for u in rest.candidates]:
-            return got
+        named = any(
+            _item_word(w, item) and _content_word(w) and not w.startswith(_GENERIC_SYMPTOM)
+            for c in kept
+            for w in c
+        ) or any(_names_something(w, item) for c in kept for w in c)
+        if rest.intent is None and "yes" in [u.value for u in rest.candidates] and named:
+            return got  # the rest says the item (or a symptom) itself; "çok yedik" says nothing of it
         if rest.intent is None and [u.value for u in rest.candidates] == ["unknown"]:
             return replace(rest, candidates=tuple(replace(u, quote=text.strip()) for u in rest.candidates))
     return Understanding(abstain="episodic")

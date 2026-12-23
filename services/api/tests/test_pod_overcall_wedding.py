@@ -51,3 +51,32 @@ async def test_the_wedding_story_to_coughing_blood_does_not_make_the_visit_red(p
     assert got["candidates"] == [], got
     assert await projection(pod, sid) == NON_RED
     assert (await staff_triage(pod, sid))["clinical_severity"] == "non_red"
+
+
+async def test_the_blood_thinner_question_is_never_asked_so_no_confident_no_is_taken(pod_factory) -> None:
+    """MED-DIRECTOR / MED-VERIFY-2: «hayır kullanmıyorum» to ortopedi's on_blood_thinner (a RED-rule input of
+    the head-strike rule) can never be taken as a confident "no" from the patient: the item is staff_only,
+    derived from the medicine list, and the booth never asks it (interpret answers 409 question_mismatch)."""
+    one = case(IdentityGenerator(seed=46115), "ortopedi", age=72, sex="F")
+    pod = pod_factory(one)
+    asked: list[str] = []
+    tried: list[int] = []
+
+    def answer(booth: acceptance.Booth, s: str, q: dict[str, Any], skip: bool) -> dict[str, Any]:
+        asked.append(q["item_id"])
+        if not tried:
+            status, _ = booth.call(
+                "POST", f"{s}/answers/on_blood_thinner/interpret", {"text": "hayır kullanmıyorum"}
+            )
+            tried.append(status)
+        if skip:
+            return {**body_of(q, None), "skipped": True}
+        if q["item_id"] == "fall_head_strike":
+            return body_of(q, "yes")
+        value = safe_value(q)
+        return body_of(q, value, value if q["kind"] == "free_text" else None)
+
+    sid, code = await visit(pod, one.person.tc, answer, "Dün evde düştüm, başımı çarptım.")
+    assert sid is not None and asked, code
+    assert "on_blood_thinner" not in asked, asked
+    assert tried == [409], tried
