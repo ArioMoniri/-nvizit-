@@ -320,8 +320,15 @@ def _rule_items(dept: str) -> list[str]:
 
 
 def _opening(p: Any) -> list[tuple[str, Any]]:
-    """(item, value) that make a trigger predicate hold: an ``eq`` or the first of an ``in`` list."""
+    """(item, value) that make a trigger predicate hold: an ``eq``, the first of an ``in`` list, the code a
+    ``contains`` names (as a list: a multi-choice answer), or a number that meets a ``gte`` / ``gt``
+    threshold (an age gate: ``_age``)."""
     if p.item is not None:
+        if p.contains is not None:
+            return [(p.item, [p.contains])]
+        if p.gte is not None or p.gt is not None:
+            n = p.gte.value if p.gte is not None else p.gt.value + 1
+            return [(p.item, int(n) if float(n).is_integer() else n)]
         value = p.eq if p.eq is not None else (p.in_[0] if p.in_ else None)
         return [(p.item, value)] if value is not None else []
     return [x for c in (*(p.all_ or ()), *(p.any_ or ())) for x in _opening(c)]
@@ -340,6 +347,13 @@ def _gates(dept: str) -> dict[str, Any]:
                     if gate in pack.items and not pack.items[gate].red_flag:
                         out.setdefault(gate, value)
     return out
+
+
+def _age(dept: str, default: int = 40) -> int:
+    """The case's age: 40, or older when a rule's red flag opens only from an age (romatoloji's giant-cell
+    arteritis signs behind ``t_ha_ddx_over_50``: a headache and ``age_years >= 50``)."""
+    age = _gates(dept).get("age_years")
+    return max(default, int(age)) if isinstance(age, (int, float)) else default
 
 
 PACKS_WITH_RULE = sorted(
@@ -446,7 +460,7 @@ async def test_bilmiyorum_typed_and_tapped_to_a_red_flag_is_marked_at_once_in_ev
     "Bilmiyorum", the second by tapping it. Both are recorded "unknown"; the rule is marked from the first,
     in that answer's transaction, and the visit stays non-red (the default of ``triage.unknown_red_flag``)."""
     sex = "F" if dept == "kadin_dogum" else "M"
-    one = case(IdentityGenerator(seed=abs(hash(dept)) % 10_000), dept, age=40, sex=sex)
+    one = case(IdentityGenerator(seed=abs(hash(dept)) % 10_000), dept, age=_age(dept), sex=sex)
     pod = pod_factory(one)
     rule_items = set(_rule_items(dept))
     gates = _gates(dept)
@@ -465,7 +479,8 @@ async def test_bilmiyorum_typed_and_tapped_to_a_red_flag_is_marked_at_once_in_ev
             return typed(booth, s, q, "Bilmiyorum") if how == "typed" else body_of(q, "unknown")
         if q["item_id"] in gates and not skip:
             value = gates[q["item_id"]]
-            return body_of(q, [value] if q["kind"] == "multi_choice" else value)
+            multi = q["kind"] == "multi_choice" and not isinstance(value, list)
+            return body_of(q, [value] if multi else value)
         value = safe_value(q)
         return body_of(q, value, value if q["kind"] == "free_text" else None)
 
