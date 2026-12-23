@@ -58,11 +58,12 @@ def test_no_red_flag_of_any_pack_reads_the_wedding_story_as_a_yes() -> None:
 def test_a_plain_no_to_a_red_rule_input_is_never_confident() -> None:
     """MED-DIRECTOR: «hayır kullanmıyorum» to ortopedi's on_blood_thinner (a RED-rule input, staff_only:
     derived from the medicine list, so never asked in the booth) and any plain no to any RED-rule input is a
-    "no" the patient confirms (the booth never takes a red flag's no confidently either)."""
+    "no" the patient confirms. A red flag's no is made a check by the booth (the API test; the reader keeps
+    its signed confident no, sign-off r22)."""
     for d in sorted(REG.departments(), key=lambda d: d.code):
         for item_id, item in REG.pack(d.code).items.items():
             t = term(d.code, item_id)
-            if item.kind == "yes_no" and t.red_rule:
+            if item.kind == "yes_no" and t.red_rule and not t.red_flag:
                 for text in ("hayır kullanmıyorum", "hayır", "yok"):
                     found = lanes(t, text, LEX)[1]
                     assert all(c == "needs_check" for v, c in found if v == "no"), (
