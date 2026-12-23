@@ -4964,10 +4964,13 @@ class BoothService:
             return
         ref = await self.s.vault.put_text(db, loaded.session_id, "reply", text)
         REPLY_EXTRACTION.labels(mode=model).inc()
-        if model == "now" and self._reply_for_model(loaded, text):
-            # The next question waits on this reading: cut at the interactive budget, the rules read it then.
+        always = self.s.settings.reply_extraction == "always"
+        if model == "now" and self._reply_for_model(loaded, text, every_reply=always):
+            # Owner decision 213 (from decisions 159 and 209): a reply that names a red flag (r31 F1), and any
+            # reply with reply_extraction=always, is waited for until the model's reading arrives; the
+            # interactive budget (decision 207) does not cut it. Safety first, as for the story.
             facts, yellow, run_id, skipped_reason = await self._extract(
-                db, loaded, text, specs, ref, origin="reply", interactive=True
+                db, loaded, text, specs, ref, origin="reply"
             )
         elif model == "now":
             facts, yellow, run_id, skipped_reason = [], [], None, "not_sent"
@@ -5046,12 +5049,14 @@ class BoothService:
             payload[site_localise.NOTE_KEY] = site_note.payload()
         await self.append(db, loaded, "facts_extracted", payload)
 
-    def _reply_for_model(self, loaded: Loaded, text: str) -> bool:
+    def _reply_for_model(self, loaded: Loaded, text: str, every_reply: bool = False) -> bool:
         """Site retest 2026-12-22 (finding 5: a typed "hayır" to each question cost a 13.7 s model call):
         is a question-phase reply sent to the extraction model? Never a bare yes, no, "bilmiyorum" or
         number (``core_words``: it names no other item), never words the model already read in this
-        visit, and at most ``extract_max_reply_reads`` replies a visit. The rules read every reply."""
-        if not core_words(text):
+        visit, and at most ``extract_max_reply_reads`` replies a visit. The rules read every reply.
+        ``every_reply`` (``reply_extraction=always``, owner decision 213: any reply is waited for): a bare
+        reply is sent too; the other limits hold."""
+        if not every_reply and not core_words(text):
             return False
         limit = getattr(self.s.settings, "extract_max_reply_reads", 8)
         read = sum(
