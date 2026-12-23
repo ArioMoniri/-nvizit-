@@ -101,7 +101,7 @@ describe("boot gate", () => {
   }, SLOW);
 
   it("a session handed the settings reads them once and loads on the splash, not the chat frame", async () => {
-    const booth: BoothContext = { staff: null, session_id: "0193d2c4-7a10-7c3e-9b1a-5f2e8c4d6a0d", features: { research_enabled: false }, terms_version: "t", departments: [] };
+    const booth: BoothContext = { staff: null, session_id: "0193d2c4-7a10-7c3e-9b1a-5f2e8c4d6a0d", features: { research_enabled: false }, terms_version: "t", departments: [], deployment: "cloud" };
     let release: () => void = () => undefined;
     const held = new Promise<void>((r) => (release = r));
     const calls: string[] = [];
