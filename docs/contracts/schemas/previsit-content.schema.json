@@ -991,6 +991,32 @@
             }
           }
         },
+        "told_denied_gate": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": [
+              "kind",
+              "item_id",
+              "at"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "const": "told_denied_gate"
+              },
+              "item_id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "at": {
+                "type": "string",
+                "format": "date-time"
+              }
+            }
+          }
+        },
         "unconfirmed_told": {
           "type": "array",
           "items": {

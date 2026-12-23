@@ -22,6 +22,14 @@ import "./voice.css";
 
 export const metadata: Metadata = {
   title: "Önvizit",
+  // The orb alone (owner decision 156): a simplified still orb at favicon sizes.
+  icons: {
+    icon: [
+      { url: "/favicon.svg", type: "image/svg+xml" },
+      { url: "/favicon.ico", sizes: "16x16 32x32 48x48" },
+    ],
+    apple: [{ url: "/apple-touch-icon.png", sizes: "180x180" }],
+  },
   description: "Muayene öncesi ön görüşme",
   robots: { index: false, follow: false },
   formatDetection: { telephone: false, email: false, address: false },
