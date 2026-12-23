@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { usePrefersReducedMotion } from "@onvizit/ui";
 import { OrbHalo } from "@onvizit/ui/brand";
 import { OrbIntro } from "@/brand/OrbIntro";
+import { OrbTcFill } from "@/brand/OrbTcFill";
 import { OrbWipe } from "@/brand/OrbWipe";
 import { useI18n } from "@/i18n/context";
 import { api, ApiError, type BoothErrorReport } from "@/lib/api";
@@ -18,6 +19,7 @@ import { Mascot } from "./Mascot";
 import { StageRoot } from "./StageRoot";
 import { useEyes } from "./useEyes";
 import { useTcIntro } from "./useTcIntro";
+import { TcSlots } from "./TcSlots";
 import { Tick } from "./icons";
 import { MANIFEST, frame, initialMascot } from "./mascot";
 import { TcNotice } from "./TcNotice";
@@ -82,6 +84,10 @@ export function StageOnboarding({
   /** Decision 168: a failure the patient cannot fix; the calm screen with its reference code. */
   const [halt, setHalt] = useState<{ trace: string; reference: string | null; report: BoothErrorReport | null } | null>(null);
   const reference = useHaltReference(halt);
+  /** Keys pressed on the keypad (the colourful Ö waits while the patient types). */
+  const [keys, setKeys] = useState(0);
+  /** Refused numbers so far (the slots shake once for each). */
+  const [refused, setRefused] = useState(0);
 
   const fail = (outcome: TcOutcome, code: string, status: number | null, extra: { n?: number; wait?: number | null; error?: unknown; endpoint?: string } = {}) => {
     const trace = logBoothEvent("tc", code, status);
@@ -114,6 +120,7 @@ export function StageOnboarding({
     } catch (e) {
       const { outcome, code, status } = lookupOutcome(e);
       fail(outcome, code, status, { wait: e instanceof ApiError ? e.retryAfter : null, error: e, endpoint: "/api/v1/booth/lookup" });
+      if (code !== "lookup_rate_limited") setRefused((n) => n + 1); // #413: the slots shake once
     } finally {
       setBusy(false);
     }
@@ -202,6 +209,8 @@ export function StageOnboarding({
           {/* Owner decision 156: the welcome orb and the orb wipe between these pages. */}
           <OrbIntro greeting={o.welcome} />
           <OrbWipe step={step} content=".sg-say__turn" />
+          {/* The colourful Ö fills now and then on the T.C. screen only (never during the pre-visit). */}
+          {step === "tc" ? <OrbTcFill keys={keys} notice={!!note} busy={busy} /> : null}
           <main className="sg-say" aria-live="polite">
             <div className="sg-say__turn" key={step}>
               <h1 className="sg-line">{line}</h1>
@@ -210,14 +219,23 @@ export function StageOnboarding({
                   <HaltScreen lines={halted} reference={halt?.reference ?? reference} trace={halt?.trace ?? ""} onHome={home} />
                 ) : step === "tc" ? (
                   <>
-                    <div className="sg-tc" role="img" data-masked={shown ? "" : undefined} aria-label={`${o.tc}. ${o.tcProgress(digits.length)}${shown && boothErrorSigned("tc.masked") ? `. ${ce.masked(digits[9]!, digits[10]!)}` : ""}`}>
-                      {Array.from({ length: TC_DIGITS }, (_, i) => (
-                        <i key={i} className={i < digits.length ? (shown && i >= TC_DIGITS - 2 ? "is-d" : "is-f") : i === digits.length ? "is-c" : ""}>
-                          {shown && i >= TC_DIGITS - 2 ? shown[i] : null}
-                        </i>
-                      ))}
+                    {/* #413: the digit slots (decision 9: the number is shown); after a refusal the kept number shows its
+                        last two digits only (#363). */}
+                    <TcSlots
+                      digits={digits}
+                      hide={shown ? TC_DIGITS - 2 : 0}
+                      length={TC_DIGITS}
+                      label={`${o.tc}. ${o.tcProgress(digits.length)}${shown && boothErrorSigned("tc.masked") ? `. ${ce.masked(digits[9]!, digits[10]!)}` : ""}`}
+                      shake={refused}
+                    />
+                    {/* The lookup's wait stands directly under the slots, in a line kept for it (nothing moves when it comes). */}
+                    <div className="sg-tcnote-slot">
+                      {busy ? (
+                        <p className="sg-tcnote" role="status">
+                          {o.looking}
+                        </p>
+                      ) : null}
                     </div>
-                    {busy ? <p className="sg-tcwait" role="status">{o.looking}</p> : null}
                     {languages.length > 1 && onLanguage ? <LanguageSelect languages={languages} value={lang} onChange={onLanguage} label={t.language.label} /> : null}
                   </>
                 ) : step === "appt2" && found ? (
@@ -269,10 +287,12 @@ export function StageOnboarding({
                 onDigit={(d) => {
                   setNote(null);
                   eyes.press(digits.length + 1 >= TC_DIGITS);
+                  setKeys((k) => k + 1);
                   setDigits((v) => (v.length < TC_DIGITS ? v + d : v));
                 }}
                 onErase={() => {
                   eyes.press(false);
+                  setKeys((k) => k + 1);
                   setDigits((v) => v.slice(0, -1));
                 }}
                 onGo={() => void lookup()}
@@ -296,7 +316,7 @@ export function StageOnboarding({
             )}
           </Glass>
           {/* Owner decision 156: the halo behind the tray (anchored to it, so after it in the page). */}
-          <OrbHalo className="ob-halo--dock" hollow={false} />
+          <OrbHalo className="ob-halo--dock" hollow={false} shape="panel" />
           {step === "appt" && !halted && !completed ? (
             <button type="button" className="sg-alt" onClick={notMine}>
               {exists ? o.keep : child ? ce.childNotMine : o.notMine}

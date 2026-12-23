@@ -688,9 +688,13 @@ describe("the first screens: T.C. number and the appointment", () => {
     // "Numarayı düzelt" brings the keypad back with the ten digits kept.
     await userEvent.click(screen.getByRole("button", { name: tr.boothErrors.tc.fix }));
     await key("6");
-    // The number is shown as dots only, never as digits.
+    // The number in 11 slots (3-3-3-2), its digits shown (decision 9: no masking); a screen reader hears only
+    // how many digits are in, as before (the slots are presentational inside role="img").
     expect(screen.getByRole("img", { name: /11\/11/ })).toBeInTheDocument();
-    expect(document.querySelector(".sg-tc")!.textContent).toBe("");
+    expect(document.querySelectorAll(".sg-tc i")).toHaveLength(11);
+    expect(document.querySelector(".sg-tc")!.textContent).toBe("10000000146");
+    expect([...document.querySelectorAll(".sg-tc i")].map((c) => c.hasAttribute("data-g"))).toEqual([false, false, false, true, false, false, true, false, false, true, false]);
+    // "Numarayı düzelt" drew the keys again: the button of now.
     await userEvent.click(screen.getByRole("button", { name: tr.stage.onboarding.go }));
     await screen.findByText(tr.stage.onboarding.pick);
     expect(posts(calls, "/booth/lookup")).toEqual([{ tc: "10000000146" }]);
@@ -703,6 +707,20 @@ describe("the first screens: T.C. number and the appointment", () => {
     expect(screen.getByText("Deneme Hasta · Kadın · 47 yaş")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: tr.stage.onboarding.mine }));
     expect(done).toHaveBeenCalledWith({ lookupId: two.lookup_id, appointment: expect.objectContaining({ choice_id: "c2" }) }, false);
+  });
+
+  it("the colourful Ö stands on the T.C. screen only (never on the appointment pages or in the pre-visit)", async () => {
+    mockApi({}, null, { "/booth/lookup": () => json(two) });
+    mount();
+    const brand = document.querySelector("[data-testid='orb-tc-fill']");
+    expect(brand).not.toBeNull();
+    expect(brand!.getAttribute("aria-hidden")).toBe("true");
+    // No words of its own: the screen reader hears the page as before.
+    expect(screen.queryByRole("img", { name: "Önvizit" })).toBeNull();
+    await key("10000000146");
+    await userEvent.click(screen.getByRole("button", { name: tr.stage.onboarding.go }));
+    await screen.findByText(tr.stage.onboarding.pick);
+    expect(document.querySelector("[data-testid='orb-tc-fill']")).toBeNull();
   });
 
   it("'Benim değil' deletes the lookup and returns to the number; refusals are said plainly", async () => {

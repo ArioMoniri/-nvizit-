@@ -24,6 +24,8 @@ import "@onvizit/ui/brand.css";
 import "@/brand/booth-orb.css";
 // RB-57: the "Sorun bildir" entry and sheet (own file, so the stage layout merges cleanly).
 import "./report.css";
+// The T.C. screen: one centred column, the digit slots, the keypad panel (owner feedback; after the stage it refines).
+import "./tc.css";
 
 export const metadata: Metadata = {
   title: "Önvizit",
