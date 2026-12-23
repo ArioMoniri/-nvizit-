@@ -1678,6 +1678,17 @@
       "page": "Settings › Features",
       "takes_effect": "live",
       "type": "boolean"
+    },
+    {
+      "applied_by": "backup",
+      "bounds": "absolute folder on this server (another disk or a mounted share), existing, ≤ 512 chars, never a URL or a user name; empty = no copy off this server",
+      "default": "",
+      "editable": true,
+      "key": "backup.copy_to",
+      "last_probe": null,
+      "page": "Settings › Backups",
+      "takes_effect": "live",
+      "type": "string"
     }
   ],
   "limits": {
@@ -1768,6 +1779,11 @@
     "appointments.url": {
       "maxLength": 2048,
       "pattern": "^(|https?://[^\\s/]+(/\\S*)?)$",
+      "type": "string"
+    },
+    "backup.copy_to": {
+      "maxLength": 512,
+      "pattern": "^(|/(?!/)(?!.*(?:://|@))(?!(?:.*/)?\\.\\.(?:/|$))[^\\r\\n\\x00\\\\]*)$",
       "type": "string"
     },
     "booth.done_reset_s": {
@@ -2509,6 +2525,7 @@
     "appointments.timeout_ms": 5000,
     "appointments.tls_pin_sha256": "",
     "appointments.url": "",
+    "backup.copy_to": "",
     "booth.done_reset_s": 45,
     "booth.idle_s": 120,
     "booth.idle_warn_s": 30,

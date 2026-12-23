@@ -15,6 +15,8 @@ def test_committed_templates_come_from_the_process_table() -> None:
     assert committed == expected
     assert sorted(expected) == [
         "onvizit-api.service",
+        "onvizit-backup.service",
+        "onvizit-backup.timer",
         "onvizit-gateway-admin.service",
         "onvizit-gateway-booth.service",
         "onvizit-inference.service",
@@ -26,13 +28,15 @@ def test_units_restart_drop_core_dumps_and_carry_no_secret_or_address() -> None:
     for name, text in systemd.templates(config.load(EXAMPLE)).items():
         if not name.endswith(".service"):
             continue
-        assert "Restart=always" in text
+        # A long-running process restarts; the backup is a one-shot run by its timer.
+        assert ("Restart=always" in text) != (name == systemd.BACKUP_SERVICE)
         assert "LimitCORE=0" in text
         assert "NoNewPrivileges=true" in text
         assert (
             "Environment" not in text
         )  # the environment is rendered by `onvizitctl exec`, not kept in the unit
-        assert "ExecStart=@ONVIZITCTL@ --config @PREFIX@/etc/onvizit.toml exec " in text
+        command = "db backup --scheduled" if name == systemd.BACKUP_SERVICE else "exec "
+        assert f"ExecStart=@ONVIZITCTL@ --config @PREFIX@/etc/onvizit.toml {command}" in text
         assert "127.0.0.1" not in text and "opt/onvizit" not in text
 
 

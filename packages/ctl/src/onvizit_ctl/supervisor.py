@@ -5,6 +5,10 @@ Standard library only. It starts the processes in order (a process waits until t
 on to the children and waits for them, keeps a pid file and a rotated log file per process, and writes
 its state to ``<run>/supervisor.json`` for ``onvizitctl status``.
 
+Jobs (``Job``): work the supervisor runs itself on a timer, in one thread, one after another (the scheduled
+database backup, :mod:`onvizit_ctl.backups`). A job that raises is logged by name and tried again at its
+next time; it never stops the supervisor or a child.
+
 ``onvizitctl restart <name>`` leaves a request in ``<run>/restart.request`` and sends SIGHUP; the named
 child is stopped and started again at once, and that is not counted as a crash.
 
@@ -108,6 +112,16 @@ class RotatingLog:
                 self._handle = None
 
 
+@dataclass(frozen=True)
+class Job:
+    """``run`` every ``every_s`` seconds, the first time ``first_after_s`` after the supervisor starts."""
+
+    name: str
+    every_s: float
+    run: Callable[[], object]
+    first_after_s: float = 0.0
+
+
 @dataclass
 class _Child:
     program: Program
@@ -142,6 +156,7 @@ class Supervisor:
         log_max_bytes: int = 10 * 1024 * 1024,
         log_keep: int = 3,
         out: IO[str] | None = None,
+        jobs: Sequence[Job] = (),
     ) -> None:
         names = [p.name for p in programs]
         if len(set(names)) != len(names):
@@ -154,6 +169,7 @@ class Supervisor:
         self.grace, self.ready_timeout, self.poll = grace, ready_timeout, poll
         self.log_max_bytes, self.log_keep = log_max_bytes, log_keep
         self.out = out
+        self.jobs = tuple(jobs)
         self._children = {p.name: _Child(p) for p in self._ordered(programs)}
         self._stop = threading.Event()
         self._reload = threading.Event()
@@ -217,6 +233,8 @@ class Supervisor:
             child.log = RotatingLog(
                 self.log_dir / f"{child.program.name}.log", self.log_max_bytes, self.log_keep
             )
+        if self.jobs:
+            threading.Thread(target=self._run_jobs, name="supervisor-jobs", daemon=True).start()
         try:
             self._say("started", processes=len(self._children))
             while not self._stop.is_set():
@@ -233,6 +251,22 @@ class Supervisor:
                     (self.run_dir / name).unlink()
             self._say("stopped")
         return 0
+
+    def _run_jobs(self) -> None:
+        start = time.monotonic()
+        due = {job.name: start + job.first_after_s for job in self.jobs}
+        while not self._stop.is_set():
+            now = time.monotonic()
+            for job in self.jobs:
+                if now < due[job.name] or self._stop.is_set():
+                    continue
+                due[job.name] = now + job.every_s
+                try:
+                    job.run()
+                except Exception as exc:  # noqa: BLE001 - a job must never take the supervisor down
+                    self._say("job_failed", name=job.name, reason=type(exc).__name__)
+            wait = min(due.values()) - time.monotonic()
+            self._stop.wait(max(self.poll, min(wait, 60.0)))
 
     def _claim(self) -> None:
         path = self.run_dir / PID_FILE
