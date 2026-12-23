@@ -169,13 +169,17 @@ export function Glyph({ name }: { name: string }) {
   );
 }
 
-/** The Önvizit mark (squircle, speech bubble, check) in one flat colour: the tick of every selection and of a done station. */
+/**
+ * The Önvizit mark in one flat colour (owner decision 156: the orb is the body of the Ö, two orbs are its
+ * dots), holding a check: the tick of every selection and of a done station (owner decision 28).
+ */
 export function Tick({ className = "sg-mk", color = "#1A66E0" }: { className?: string; color?: string }) {
   return (
     <svg className={className} viewBox="0 0 40 40" aria-hidden="true" focusable="false" data-mark="onvizit">
-      <path d="M20 1.5c10.6 0 18.5 2.9 18.5 18.5S30.6 38.5 20 38.5 1.5 35.600 1.500 20 9.400 1.500 20 1.500Z" fill={color} />
-      <path d="M12.500 11.500h15a3.500 3.500 0 0 1 3.500 3.500v8a3.500 3.500 0 0 1-3.500 3.500h-7.300l-4.600 3.900c-.5.4-1.100 0-1.100-.6v-3.300h-2a3.500 3.500 0 0 1-3.500-3.500v-8a3.500 3.500 0 0 1 3.500-3.500Z" fill="#fff" />
-      <path d="m15.600 19.200 2.900 2.800 5.900-5.900" fill="none" stroke={color} strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+      <circle cx="20" cy="24.6" r="15.4" fill={color} />
+      <circle cx="12.9" cy="3.6" r="3.1" fill={color} />
+      <circle cx="27.1" cy="3.6" r="3.1" fill={color} />
+      <path d="m13.8 24.8 4.2 4.1 8.4-8.4" fill="none" stroke="#fff" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 }
