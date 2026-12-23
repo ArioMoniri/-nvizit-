@@ -1,4 +1,5 @@
 import manifestJson from "../../public/stage/clips/manifest.json";
+import mouthJson from "../../public/stage/clips/mouth/mouth.json";
 import type { Anchors } from "./place";
 import type { Phase } from "./turn";
 
@@ -82,6 +83,22 @@ export interface Manifest {
 }
 
 export const MANIFEST = manifestJson as unknown as Manifest;
+
+/**
+ * The mouth of a character's idle loop, for the lines he says live with no clip (stage/MouthLayer.tsx; from
+ * claude/av-sync, scripts/media/mouth_sprites.py): his open mouths, where they go in the loop's first frame
+ * (`box`, fractions of the frame), and the head's motion over the loop (`track[i]`: the affine map from the
+ * first frame to frame i, `[a, b, c, d, tx, ty]`, translation in fractions of the frame). Owner decision 202:
+ * the colleague's, for his live told confirmations.
+ */
+export interface MouthTrack {
+  box: [number, number, number, number];
+  sprites: string[];
+  fps: number;
+  track: number[][];
+}
+export type Mouths = Partial<Record<ClipKey, MouthTrack>>;
+export const MOUTHS: Mouths = (mouthJson as unknown as { clips: Mouths }).clips;
 
 export interface MascotSettings {
   /** `mascot.clips_enabled`: false shows the still image only. */
@@ -234,6 +251,10 @@ export interface Frame {
   still: string;
   /** RB-62: a sharper picture of part of the frame, laid over her figure while the view asks for it. */
   detail?: { src: string; box: [number, number, number, number] };
+  /** Over the still (`src` null): the mouth layer of this clip's track (stage/MouthLayer.tsx). */
+  mouth?: ClipKey;
+  /** He talks with no clip of his own: the mouth over his rest pose opens and closes with the voice. */
+  talking?: boolean;
 }
 
 /** What to show for a state: the clip with its rate and sound, or the still when clips are off or broken. */
@@ -255,7 +276,11 @@ export function frame(st: MascotState, settings: MascotSettings, manifest: Manif
 }
 
 /** The colleague on video (`colleague.mode: video` only): his own two loops, or his still. */
-export function colleagueFrame(speaking: boolean, settings: MascotSettings, failed: readonly string[], manifest: Manifest = MANIFEST): Frame {
+export function colleagueFrame(speaking: boolean, settings: MascotSettings, failed: readonly string[], manifest: Manifest = MANIFEST, live = false, mouths: Mouths = MOUTHS): Frame {
+  // Owner decision 202: a line he says live (his told confirmations, the pod's own voice): his rest pose with
+  // the voice's mouth over it, so his lips move with the live audio and only while it sounds.
+  if (live && settings.clips && mouths.colleague_idle)
+    return { state: speaking ? "speaking" : "idle", still: manifest.still.colleague, clip: null, src: null, loop: false, from: 0, rate: 1, volume: 0, mouth: "colleague_idle", ...(speaking ? { talking: true } : {}) };
   const key: ClipKey = speaking ? "colleague_speaking" : "colleague_idle";
   const info = manifest.clips[key];
   const base = { state: speaking ? ("speaking" as const) : ("idle" as const), still: manifest.still.colleague };
