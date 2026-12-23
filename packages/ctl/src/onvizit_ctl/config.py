@@ -123,6 +123,7 @@ class Bootstrap:
     knowledge: Path
     clips: Path
     media: Path  # var/media: an imported media pack (onvizit_ctl.media), used when it fits the release
+    clip_store: Path  # var/clip-store: clips the speech service renders (live text, regenerated voices)
     run_dir: Path
     log_dir: Path
     secrets_file: Path
@@ -498,6 +499,7 @@ def load(path: Path | str) -> Bootstrap:
         knowledge=located(paths, "knowledge", "paths.knowledge", "knowledge/current"),
         clips=located(paths, "clips", "paths.clips", "media/clips"),
         media=located(paths, "media", "paths.media", "var/media"),
+        clip_store=located(paths, "clip_store", "paths.clip_store", "var/clip-store"),
         run_dir=located(paths, "run", "paths.run", "var/run"),
         log_dir=located(paths, "log", "paths.log", "var/log"),
         secrets_file=located(_table(doc, "secrets"), "file", "secrets.file", "etc/secrets.env"),
@@ -649,7 +651,11 @@ def render_env(cfg: Bootstrap, process: str, secrets: Mapping[str, str]) -> dict
         "ONVIZIT_STT_ADAPTER": used["stt"].adapter,
         "ONVIZIT_TTS_ADAPTER": used["tts"].adapter,
         "ONVIZIT_CLIP_STORE": "fs",
-        "ONVIZIT_CLIP_FS_ROOT": str(media.clip_paths(cfg)[0]),
+        # Clips this service renders go to a store of their own, outside the releases and the media pack;
+        # the pre-rendered clips (the pack's, else the release's: flat <sha>.mp3) are read after it.
+        "ONVIZIT_CLIP_FS_ROOT": str(cfg.clip_store),
+        "ONVIZIT_CLIP_PREFIX": media.CLIP_PREFIX,
+        "ONVIZIT_CLIP_STATIC_DIRS": str(media.clip_paths(cfg)[0]),
         "ONVIZIT_GPU_STATE_PATH": str(cfg.run_dir / "gpu-state.json"),
         # Where the ICD tables activated in the admin panel are kept after they were fetched from the API.
         "ONVIZIT_ICD_CACHE_DIR": str(cfg.run_dir / "icd-tables"),

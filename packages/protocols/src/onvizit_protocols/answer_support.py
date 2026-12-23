@@ -501,11 +501,36 @@ def _number_spans(n: int, words: Sequence[str]) -> list[tuple[int, int]]:
     return spans
 
 
+#: Pod round (kit 3c): the folded Turkish number words. Said with a suffix, only a number's own endings
+#: count ("ikidir", "beşe", "üçer", "ikinci", "dörde"): never a word that holds one ("ona", "onu", "onlar",
+#: "birden", "birisi", "ikisi", "dörtyol", "altında", "yedim", "ellerim", "oturunca", "kırıldı", "dokundu").
+_TR_NUMBER_WORDS = frozenset(
+    "sifir bir iki uc dort bes alti yedi sekiz dokuz on yirmi otuz kirk elli altmis yetmis seksen doksan "
+    "yuz bin".split()
+)
+_TR_NUMBER_SUFFIXES = frozenset(
+    "dir dur tir tur de da te ta den dan ten tan e a ye ya er ar ser sar inci unci nci uncu".split()
+)
+#: Pronoun and adverb forms that are a number word with an allowed ending: never a number.
+_TR_NOT_NUMBERS = frozenset("ona onda ondan birde birden bire".split())
+
+
+def _tr_number_word(form: str, word: str) -> bool:
+    if word == form:
+        return True
+    if word in _TR_NOT_NUMBERS or not word.isascii():
+        return False
+    stems = (form, form[:-1] + "d") if form.endswith("t") else (form,)  # "dört" → "dörde", "dördüncü"
+    return any(word.startswith(st) and word[len(st) :] in _TR_NUMBER_SUFFIXES for st in stems)
+
+
 def _num_token(form: str, word: str, last: bool = True) -> bool:
     if not last:  # inside a compound ("on yedi"), words carry no suffix: "ondan yedi" is not 17
         return word == form
     if form.isdigit():
         return word == form or (word.startswith(form) and not word[len(form) :][:1].isdigit())
+    if form in _TR_NUMBER_WORDS:
+        return _tr_number_word(form, word)
     if len(form) <= 3:
         return _token_match(form, word)
     k = max(3, len(form) - 1)
@@ -906,6 +931,12 @@ def keyword_fallback(item: ItemTerms, text: str) -> list[Candidate]:
     if item.red_flag:
         return []
     if item.kind == "yes_no" and (item.past_event or time_window_question(item.question)):
+        return []
+    from . import dialogue  # local: dialogue reads with the reader's tokens
+
+    if dialogue.side_question(text) is not None or dialogue.question_back(text) is not None:
+        # Pod rounds 51-54 (kit 3c): «Önceki raporlarım nerede, sizin sistemde yok mu?» to the headache
+        # duration question was the option "sürekli": a question put back is no answer of any kind.
         return []
     return interpret_answer(item, text)
 

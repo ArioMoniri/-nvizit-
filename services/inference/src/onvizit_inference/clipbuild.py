@@ -77,8 +77,17 @@ UI_PHRASES = repo_root() / "content" / "phrases" / "ui_phrases_tr.yaml"
 
 #: The pack and phrase fields that are spoken as clips: every ``text_tr`` and, since pack revision 20
 #: (sign-off item 7: shown and spoken in a relative's session), the third-person wording of a question
-#: (``text_proxy_tr``).
-_SPOKEN_KEYS = frozenset({"text_tr", "text_proxy_tr"})
+#: (``text_proxy_tr``), and the told confirmations of decision 152 that the booth says when the patient's
+#: story already answered a yes/no question (``text_told_tr``, a relative's ``text_told_proxy_tr``).
+_SPOKEN_KEYS = frozenset({"text_tr", "text_proxy_tr", "text_told_tr", "text_told_proxy_tr"})
+#: Owner decision 202: the told-confirmation fields. On the pod they are said live by Vida in his on-prem
+#: voice, so the clip gate (scripts/verify_manifest.py) needs no clip of them there.
+TOLD_KEYS = frozenset({"text_told_tr", "text_told_proxy_tr"})
+
+
+def is_told_source(source: str) -> bool:
+    """A source location (``<file>.items[..].text_told_tr``) of a told-confirmation field (decision 202)."""
+    return source.rsplit(".", 1)[-1] in TOLD_KEYS
 
 
 def _walk_text_tr(node: Any, path: str, out: dict[str, list[str]]) -> None:
@@ -306,7 +315,7 @@ def make_store(settings: Settings) -> ClipStore:
             "s3", region_name=settings.s3_region, endpoint_url=settings.s3_endpoint_url or None
         )
         return S3ClipStore(client, settings.clip_bucket, settings.clip_prefix)
-    return FsClipStore(settings.clip_fs_root, settings.clip_prefix)
+    return FsClipStore(settings.clip_fs_root, settings.clip_prefix, settings.clip_static_dirs)
 
 
 def parse_args(argv: list[str] | None) -> argparse.Namespace:
