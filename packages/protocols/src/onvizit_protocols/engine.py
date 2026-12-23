@@ -585,6 +585,18 @@ class SessionEngine:
     def _reject(self, acc: _Acc, e: Any, reason: str) -> None:
         acc.rejected.append({"seq": e.seq, "reason": reason})
 
+    @staticmethod
+    def _drop_fact(acc: _Acc, e: Any, index: int, reason: str, related: list[int] | None = None) -> None:
+        """One fact of a ``facts_extracted`` event refused (site walkthrough 2026-12-22): the rest of the
+        event stands. ``fact`` is the fact's position in the event's ``facts``; ``related`` (with
+        ``related_dropped``) the positions of its refused derived values, the fact itself standing. The
+        API leaves such facts out of the event it stores (``BoothService.append``), so one bad fact never
+        costs the turn's other facts."""
+        entry: dict[str, Any] = {"seq": e.seq, "reason": reason, "fact": index}
+        if related is not None:
+            entry["related"] = related
+        acc.rejected.append(entry)
+
     def _record(
         self, acc: _Acc, item_id: str, value: Any, evidence: list[dict[str, str]], source: str
     ) -> None:
@@ -790,16 +802,16 @@ class SessionEngine:
                 acc.review.extend(e.yellow_review)
                 ref = e.text_ref or acc.narrative_ref or "narrative"
                 voice = acc.narrative_voice if e.source is None else e.source == "voice"
-                for f in e.facts:
+                for n, f in enumerate(e.facts):
                     if pack.is_derived(f.item_id):
-                        self._reject(acc, e, "derived_item")  # filled only from an answer's words
+                        self._drop_fact(acc, e, n, "derived_item")  # filled only from an answer's words
                     elif f.item_id in RED_CORE_ONLY_ITEMS:
                         # Pack revision 20 (sign-off item 6): answered in the RED core only, never told.
-                        self._reject(acc, e, "fact_dropped")
+                        self._drop_fact(acc, e, n, "fact_dropped")
                     elif f.item_id in pack.items and self._value_ok(pack, f.item_id, f.value):
                         spans = [{"start": s.start, "end": s.end} for s in f.spans]
                         fact = _Fact(f.item_id, f.value, spans, ref, voice)
-                        fact.related = self._story_related(acc, pack, e, f)
+                        fact.related = self._story_related(acc, pack, e, n, f)
                         head = next(
                             (
                                 h
@@ -817,7 +829,7 @@ class SessionEngine:
                         if head is not None:
                             self._fold_fact(pack, head, fact)
                     else:
-                        self._reject(acc, e, "fact_dropped")
+                        self._drop_fact(acc, e, n, "fact_dropped")
                 self._maybe_close_narrative(acc, e.at, "patient_done")
             case ev.FactDecided():
                 assert pack is not None
@@ -1263,24 +1275,24 @@ class SessionEngine:
             self._reject(acc, e, "final_check_started")
             return
         ref = e.text_ref or "implied"
-        for f in e.facts:
+        for n, f in enumerate(e.facts):
             item = pack.items.get(f.item_id)
             if item is None or not self._value_ok(pack, f.item_id, f.value) or _special(f.value):
-                self._reject(acc, e, "fact_dropped")
+                self._drop_fact(acc, e, n, "fact_dropped")
                 continue
             head = next(
                 (h for h in acc.facts.values() if h.item_id == f.item_id and h.status == "pending"), None
             )
             if item.derived_from is not None or item.red_flag:
-                self._reject(acc, e, "not_implied")
+                self._drop_fact(acc, e, n, "not_implied")
             elif f.item_id == acc.open_presentation:
-                self._reject(acc, e, "item_presented")
+                self._drop_fact(acc, e, n, "item_presented")
             elif f.item_id in acc.answers or f.item_id in acc.skipped or f.item_id in acc.waived:
-                self._reject(acc, e, "item_covered")
+                self._drop_fact(acc, e, n, "item_covered")
             elif f.fact_id in acc.facts:
-                self._reject(acc, e, "duplicate_fact")
+                self._drop_fact(acc, e, n, "duplicate_fact")
             elif head is not None and item.kind != "multi_choice":
-                self._reject(acc, e, "item_pending")
+                self._drop_fact(acc, e, n, "item_pending")
             else:
                 fact = _Fact(f.item_id, f.value, [], ref, False, origin="implied")
                 acc.facts[f.fact_id] = fact
@@ -1288,14 +1300,14 @@ class SessionEngine:
                     self._fold_fact(pack, head, fact)
 
     def _story_related(
-        self, acc: _Acc, pack: CompiledPack, e: ev.FactsExtracted, f: ev.Fact
+        self, acc: _Acc, pack: CompiledPack, e: ev.FactsExtracted, index: int, f: ev.Fact
     ) -> list[tuple[str, Any]]:
         """Derived values a story fact carries (pack revision 7, A4a, README "Derived items"): only
         items derived from the fact's own item, with a valid, definite value. Anything else is
         dropped (``related_dropped``); the fact itself stands."""
         out: list[tuple[str, Any]] = []
-        dropped = False
-        for r in f.related:
+        dropped: list[int] = []
+        for k, r in enumerate(f.related):
             item = pack.items.get(r.item_id)
             if (
                 item is None
@@ -1303,11 +1315,11 @@ class SessionEngine:
                 or _special(r.value)
                 or not self._value_ok(pack, r.item_id, r.value)
             ):
-                dropped = True
+                dropped.append(k)
             else:
                 out.append((r.item_id, r.value))
         if dropped:
-            self._reject(acc, e, "related_dropped")
+            self._drop_fact(acc, e, index, "related_dropped", related=dropped)
         return out
 
     def _related_values(
@@ -1430,25 +1442,25 @@ class SessionEngine:
             return
         acc.review.extend(e.yellow_review)
         ref = e.text_ref or "reply"
-        for f in e.facts:
+        for n, f in enumerate(e.facts):
             item = pack.items.get(f.item_id)
             if item is None or not self._value_ok(pack, f.item_id, f.value):
-                self._reject(acc, e, "fact_dropped")
+                self._drop_fact(acc, e, n, "fact_dropped")
             elif item.derived_from is not None:
-                self._reject(acc, e, "derived_item")  # filled only from an answer's own words
+                self._drop_fact(acc, e, n, "derived_item")  # filled only from an answer's own words
             elif f.item_id in RED_CORE_ONLY_ITEMS:
                 # Pack revision 20 (sign-off item 6): answered in the RED core only, never told.
-                self._reject(acc, e, "fact_dropped")
+                self._drop_fact(acc, e, n, "fact_dropped")
             elif item.red_flag and not (f.flag_check and f.value == "yes"):
-                self._reject(acc, e, "red_flag_needs_question")  # P6/P9: asked directly
+                self._drop_fact(acc, e, n, "red_flag_needs_question")  # P6/P9: asked directly
             elif f.item_id == acc.open_presentation:
-                self._reject(acc, e, "item_presented")
+                self._drop_fact(acc, e, n, "item_presented")
             elif f.appends and (item.kind not in _APPENDABLE or f.item_id not in acc.answers):
-                self._reject(acc, e, "nothing_to_append")
+                self._drop_fact(acc, e, n, "nothing_to_append")
             elif not f.appends and (f.item_id in acc.answers or f.item_id in acc.skipped):
-                self._reject(acc, e, "item_covered")
+                self._drop_fact(acc, e, n, "item_covered")
             elif f.fact_id in acc.facts:
-                self._reject(acc, e, "duplicate_fact")
+                self._drop_fact(acc, e, n, "duplicate_fact")
             else:
                 spans = [{"start": s.start, "end": s.end} for s in f.spans]
                 voice = e.source == "voice"
@@ -1485,27 +1497,27 @@ class SessionEngine:
         ref = e.text_ref or acc.narrative_ref or "narrative"
         voice = acc.narrative_voice if e.source is None else e.source == "voice"
         told = {f.item_id for f in acc.facts.values()}
-        for f in e.facts:
+        for n, f in enumerate(e.facts):
             item = pack.items.get(f.item_id)
             if item is None or not self._value_ok(pack, f.item_id, f.value):
-                self._reject(acc, e, "fact_dropped")
+                self._drop_fact(acc, e, n, "fact_dropped")
             elif item.derived_from is not None:
-                self._reject(acc, e, "derived_item")  # filled only from an answer's own words
+                self._drop_fact(acc, e, n, "derived_item")  # filled only from an answer's own words
             elif f.item_id in RED_CORE_ONLY_ITEMS:
                 # Pack revision 20 (sign-off item 6): answered in the RED core only, never told.
-                self._reject(acc, e, "fact_dropped")
+                self._drop_fact(acc, e, n, "fact_dropped")
             elif f.item_id in acc.answers or f.item_id in acc.skipped:
-                self._reject(acc, e, "item_covered")
+                self._drop_fact(acc, e, n, "item_covered")
             elif f.item_id == acc.open_presentation:
-                self._reject(acc, e, "item_presented")
+                self._drop_fact(acc, e, n, "item_presented")
             elif f.item_id in told:
-                self._reject(acc, e, "item_told")
+                self._drop_fact(acc, e, n, "item_told")
             elif f.fact_id in acc.facts:
-                self._reject(acc, e, "duplicate_fact")
+                self._drop_fact(acc, e, n, "duplicate_fact")
             else:
                 spans = [{"start": s.start, "end": s.end} for s in f.spans]
                 fact = _Fact(f.item_id, f.value, spans, ref, voice)
-                fact.related = self._story_related(acc, pack, e, f)
+                fact.related = self._story_related(acc, pack, e, n, f)
                 acc.facts[f.fact_id] = fact
                 told.add(f.item_id)
 

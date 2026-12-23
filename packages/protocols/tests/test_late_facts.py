@@ -196,3 +196,39 @@ def test_late_facts_replay_identically(engine: SessionEngine) -> None:
     first, second = engine.replay(log.events), engine.replay(list(reversed(log.events)))
     assert first == second
     assert {f["fact_id"] for f in first.pending_confirmations} == {"c1", "m1", "m2"}
+
+
+def test_a_refused_late_fact_leaves_the_others_and_never_answers_a_red_flag(engine: SessionEngine) -> None:
+    """Site walkthrough 2026-12-22: each refused fact of a late read names its place in the event (``fact``),
+    so the API keeps the others. A red flag the late read told ("no") stays a pending fact asked directly
+    (P6/P9), never an answer: no red-flag check closes without the patient's own answer."""
+    log = _rules_only()
+    log.add("ai_wait_ended", reason="max_wait")
+    log.add("narrative_finished", reason="patient_done")
+    log.answer("chest_pain_present", "yes")
+    log.add(
+        "facts_extracted",
+        origin="late",
+        text_ref="t1",
+        facts=[
+            _fact("x1", "cp_duration_days", 99999),  # out of the item's range
+            _fact("x2", "palpitations", "yes"),
+            _fact("x3", "cp_rest_20", "no"),
+            _fact("x4", "chest_pain_present", "yes"),  # answered meanwhile
+        ],
+    )
+    seq = log.events[-1]["seq"]
+    state = engine.replay(log.events)
+    assert state.rejected_events == [
+        {"seq": seq, "reason": "fact_dropped", "fact": 0},
+        {"seq": seq, "reason": "item_covered", "fact": 3},
+    ]
+    told = {f["item_id"]: f["value"] for f in state.pending_confirmations}
+    assert told == {"chief_complaint": "ref:words", "palpitations": "yes", "cp_rest_20": "no"}
+    assert "palpitations" in state.deferred and "palpitations" not in state.answers
+    assert "cp_rest_20" not in state.deferred and "cp_rest_20" not in state.answers
+    assert engine.static_next(state) == "cp_rest_20"
+    # Without the refused facts the same event is taken whole, as the API stores it.
+    log.events[-1]["facts"] = [f for n, f in enumerate(log.events[-1]["facts"]) if n not in (0, 3)]
+    again = engine.replay(log.events)
+    assert again.rejected_events == [] and again.pending_confirmations == state.pending_confirmations
