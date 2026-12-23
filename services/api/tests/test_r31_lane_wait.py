@@ -92,6 +92,9 @@ async def timed_answer(
 async def at_questions(pod_factory: Any, seed: int, **settings: Any) -> tuple[Any, str, dict[str, Any]]:
     """A dahiliye visit at its first question, against :class:`SlowModel`."""
     one = case(IdentityGenerator(seed=seed), "dahiliye", age=45, sex="F")
+    # The story is read before the questions (as in the live round); the replies' waits are measured here.
+    # Streamed story turns are tested in test_latency_sim.py.
+    settings.setdefault("narrative_extraction", "wait")
     pod = pod_factory(one, inference=SlowModel(), **settings)
     sid, _ = await pod.begin(one.person.tc)
     state = await pod.narrate(sid, "Birkaç gündür halsizim, iştahım yok.")

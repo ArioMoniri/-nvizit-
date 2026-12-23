@@ -491,7 +491,7 @@ async def test_the_end_texts_are_made_in_the_background(pod_factory) -> None:
     r = await pod.client.post(f"/api/v1/sessions/{sid}/confirmations", json={"decisions": decisions})
     # The two texts take 6 s on the one background slot; the end check answers before.
     assert r.status_code == 200 and time.perf_counter() - started < 4.5, "the end check does not wait"
-    story = await pod.story(sid)
+    story = await pod.client.get(f"/api/v1/sessions/{sid}/story")  # the booth's first ask
     if r.json()["screen"] == "story":
         assert story.status_code == 409 and story.json()["error"]["code"] == "story_not_ready"
     await pod.settle()

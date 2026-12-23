@@ -285,7 +285,17 @@ class Pod:
         return sid, await self.drive(sid, state, answers)
 
     async def story(self, sid: str) -> httpx.Response:
-        return await self.client.get(f"/api/v1/sessions/{sid}/story")
+        """The read-back, as the booth gets it: while the note and the story are being made in the background
+        (``story_not_ready``) it asks again once they are in."""
+        r = await self.client.get(f"/api/v1/sessions/{sid}/story")
+        for _ in range(3):
+            if r.status_code != 409 or (r.json().get("error") or {}).get("code") != "story_not_ready":
+                break
+            if not self.services.previsit._writing:  # noqa: SLF001 - nothing being made: the answer stands
+                break
+            await self.services.previsit.drain()
+            r = await self.client.get(f"/api/v1/sessions/{sid}/story")
+        return r
 
     async def decide(self, sid: str, story_sha256: str, decision: str = "approved") -> httpx.Response:
         return await self.client.post(

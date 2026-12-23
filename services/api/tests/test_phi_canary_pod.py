@@ -85,6 +85,8 @@ async def test_a_visit_on_the_pod_leaves_the_canary_only_in_the_row_and_the_tick
         state = await pod.narrate(sid, canary.phrase)
         answers = {RED_ITEM: "yes", "chief_complaint": canary.phrase}
         state = await pod.drive(sid, state, answers)
+        # Booth latency: the note and the story are made in the background, then the row is written.
+        await pod.settle()
         assert state["screen"] == "story" and failures
         assert canary.kinds_in(json.dumps(state, ensure_ascii=False)) <= {"phrase"}
         assert await pod.services.previsit.retry_pending() == 1
@@ -95,6 +97,7 @@ async def test_a_visit_on_the_pod_leaves_the_canary_only_in_the_row_and_the_tick
             json={"value": f"{canary.phrase} Numaram {canary.tc}.", "mode": "typed", "client_ts": "fix"},
         )
         assert r.status_code == 200, r.status_code
+        await pod.settle()  # the corrected story is made in the background (booth latency)
         story = (await pod.story(sid)).json()
         assert canary.kinds_in(story["text"]) <= {"phrase"}, "an identity number said aloud is masked"
         r = await pod.decide(sid, story["story_sha256"])

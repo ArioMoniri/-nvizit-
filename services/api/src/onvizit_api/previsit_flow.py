@@ -752,6 +752,9 @@ class PrevisitFlow:
         held = _HeldTexts()
         try:
             async with self.s.sessionmaker() as db:
+                async with db.begin():
+                    # The log lock is free once the request that started this has committed.
+                    await eventstore.lock(db, session_id)
                 loaded = await svc.load(db, session_id)
                 previsit_id = previsit_id_of(loaded)
                 if previsit_id is not None and self.finished(loaded):
@@ -759,6 +762,7 @@ class PrevisitFlow:
                 await db.rollback()
         except Exception as exc:  # noqa: BLE001 - background work: the retry loop writes the row later
             logger.warning("previsit_texts_failed session_id=%s error=%s", session_id, type(exc).__name__)
+
         finally:
             self._writing.discard(session_id)
             self.s.prefetch.unpin(session_id)
