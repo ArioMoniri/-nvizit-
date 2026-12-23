@@ -32,6 +32,16 @@ async def test_the_wedding_story_to_coughing_blood_does_not_make_the_visit_red(p
             status, got = booth.call("POST", f"{s}/answers/{ITEM}/interpret", {"text": TEXT})
             assert status == 200, got
             read.append(got)
+            # MED-DIRECTOR: a plain no to a red flag is never taken confidently: the patient confirms it
+            for no in ("hayır", "hayır yok", "yok öyle bir şey"):
+                status, plain = booth.call("POST", f"{s}/answers/{ITEM}/interpret", {"text": no})
+                assert status == 200, plain
+                assert [(c["code"], c["confidence"]) for c in plain["candidates"]] == [
+                    ("no", "needs_check")
+                ], (
+                    no,
+                    plain,
+                )
         value = safe_value(q)  # asked again: the patient answers "Hayır"
         return body_of(q, value, value if q["kind"] == "free_text" else None)
 
