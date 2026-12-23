@@ -803,7 +803,7 @@ function JobList({ jobs, onRetry }: { jobs: Load<{ jobs: Job[] }>; onRetry: () =
             </thead>
             <tbody>
               {jobs.data.jobs.map((j) => (
-                <tr key={j.id}>
+                <tr key={j.id} data-search-anchor={`media_job:${j.id}`}>
                   <th scope="row">{fmtDateTime(j.created_at)}</th>
                   <td>{j.kind === "voice" ? "Ses" : "Video"}</td>
                   <td>

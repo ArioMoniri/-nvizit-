@@ -15,6 +15,7 @@ import { adminApi, isAdminApiError, lastActivityAt, signInPath, type SessionInfo
 import { OutageBanner } from "@/screens/onprem/Connections";
 import { PodHealthBanner } from "@/screens/onprem/PodHealth";
 import { QuestionAlertsBanner } from "@/screens/questionAdmin/AlertsView";
+import { GlobalSearch } from "@/search/GlobalSearch";
 import { LanguageSwitch, translateOr, useI18n } from "./i18n";
 import { groupOf, hasRole, NAV_GROUPS, pageAt, pagesFor } from "./nav";
 import { NotificationsButton, NotificationsPanel, useNotices } from "./Notifications";
@@ -272,6 +273,7 @@ function PanelFrame({ info, clockSkewS, current, landingHref, roleNames, signing
             </p>
           </div>
           <div className="ops-logout">
+            <GlobalSearch roles={info.roles} />
             <NotificationsButton notices={notices} open={noticesOpen} onToggle={() => setNoticesOpen((x) => !x)} controls="onp-notices" />
             {isDrawer ? null : <LanguageSwitch compact />}
           </div>

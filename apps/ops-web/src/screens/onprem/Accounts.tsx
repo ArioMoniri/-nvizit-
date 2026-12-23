@@ -390,7 +390,7 @@ export function AccountsScreen() {
         ) : null}
 
         {data && canManage ? (
-          <Card as="section" className="ops-card glass-thick" aria-labelledby={`${ids}-ad`}>
+          <Card as="section" className="ops-card glass-thick" aria-labelledby={`${ids}-ad`} data-search-anchor="action:add-account">
             <h2 className="onp-group__title" id={`${ids}-ad`}>
               {t("accounts.add.title")}
             </h2>
