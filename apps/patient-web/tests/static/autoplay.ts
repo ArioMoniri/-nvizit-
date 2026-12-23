@@ -70,6 +70,11 @@ export class GesturelessBooth {
   async line(text: string | RegExp, timeout = 60_000): Promise<void> {
     await this.until(`line ${text}`, () => this.log.some((e) => e.ev === "line" && (typeof text === "string" ? e.text!.includes(text) : text.test(e.text!))), timeout);
   }
+  /** Waits until the line containing `text` has been heard (the patient listens before answering). */
+  async heard(text: string, timeout = 30_000): Promise<void> {
+    await this.line(text, timeout);
+    await this.until(`her voice on "${text}"`, () => this.lines().some((l) => l.text.includes(text) && l.heard), timeout);
+  }
   /** A real tap on the control named `name` (its centre), once it is on screen. */
   async tap(name: string | RegExp, timeout = 60_000): Promise<void> {
     const find = () => this.buttons.find((x) => (typeof name === "string" ? x.n === name : name.test(x.n)));
@@ -135,7 +140,7 @@ export class GesturelessBooth {
       const cur = out.at(-1);
       if (!cur) continue;
       if (e.ev === "audio_playing") cur.heard = true;
-      if (e.ev === "audio_err") cur.blocked += 1;
+      if (e.ev === "audio_err" && e.err === "NotAllowedError") cur.blocked += 1;
     }
     return out;
   }
