@@ -55,10 +55,10 @@ export function MouthLayer({ track, base, on }: { track: MouthTrack; base: () =>
         // The voice's time this shape was drawn for: the frame painted next shows it (tests measure on it).
         el.dataset.at = voice && on ? voice.currentTime.toFixed(3) : "";
         const v = base();
-        if (v) {
-          const [a, b, c, d, tx, ty] = trackAt(track, v.currentTime);
-          el.style.transform = `translate(${tx! * 100}%, ${ty! * 100}%) matrix(${a}, ${b}, ${c}, ${d}, 0, 0)`;
-        }
+        // Over a clip: where her head is in it; over her still (the track's first frame): where it starts.
+        const [a, b, c, d, tx, ty] = v ? trackAt(track, v.currentTime) : (track.track[0] ?? [1, 0, 0, 1, 0, 0]);
+        const transform = `translate(${tx! * 100}%, ${ty! * 100}%) matrix(${a}, ${b}, ${c}, ${d}, 0, 0)`;
+        if (el.style.transform !== transform) el.style.transform = transform;
       }
       id = window.requestAnimationFrame(tick);
     };

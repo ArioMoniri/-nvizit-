@@ -55,9 +55,13 @@ describe("the mouth envelope (lib/mouthEnvelope)", () => {
     expect(envelopeFor(`http://localhost${url}`)?.levels.length).toBe(4);
 
     resetEnvelopes();
-    const none = vi.fn(async (_u: RequestInfo | URL) => new Response("", { status: 404 }));
+    const asked: string[] = [];
+    const none = vi.fn(async (u: RequestInfo | URL) => {
+      asked.push(String(u));
+      return new Response("", { status: 404 });
+    });
     for (const c of "abcd") await primeEnvelope(`/api/v1/clips/${c.repeat(64)}.mp3`, none as unknown as typeof fetch);
-    const sidecars = none.mock.calls.filter(([u]) => String(u).startsWith("/media/mascot/mouth/")).length;
+    const sidecars = asked.filter((u) => u.startsWith("/media/mascot/mouth/")).length;
     expect(sidecars).toBe(3);
     expect(envelopeFor(`/api/v1/clips/${"a".repeat(64)}.mp3`)).toBeNull();
   });
@@ -116,9 +120,7 @@ describe("what she shows while she talks (stage/mascot)", () => {
   it("a line with no lip-synced video: her idle loop with the voice's mouth, never the free-running speaking loop", () => {
     const st = mascotReducer(initialMascot, { type: "turn", phase: "speaking", lip: null });
     const f = frame(st, settings);
-    expect(f.mouth).toBe("idle");
-    expect(f.src).toBe(frame(initialMascot, settings).src);
-    expect(f.clip).toBe("speaking");
+    expect(f).toMatchObject({ mouth: "idle", talking: true, src: null, still: frame(initialMascot, settings).still });
   });
 
   it("a lip-synced line keeps its video; when it ends, is late or its voice stalls: the idle face, mouth by voice", () => {
@@ -127,22 +129,23 @@ describe("what she shows while she talks (stage/mascot)", () => {
     expect(frame(st, settings).src).toBe(lip);
     expect(frame(st, settings).mouth).toBeUndefined();
     const held = mascotReducer(st, { type: "held", clip: lip, on: true });
-    expect(frame(held, settings).mouth).toBe("idle");
+    expect(frame(held, settings)).toMatchObject({ mouth: "idle", talking: true });
     expect(frame(mascotReducer(held, { type: "held", clip: lip, on: false }), settings).src).toBe(lip);
-    expect(frame(mascotReducer(st, { type: "ended" }), settings).mouth).toBe("idle");
-    expect(frame(mascotReducer(st, { type: "late", clip: lip }), settings).mouth).toBe("idle");
+    expect(frame(mascotReducer(st, { type: "ended" }), settings).talking).toBe(true);
+    expect(frame(mascotReducer(st, { type: "late", clip: lip }), settings).talking).toBe(true);
   });
 
-  it("no talking mouth when she does not talk, and the speaking loop where there is no mouth", () => {
-    expect(frame(initialMascot, settings).mouth).toBeUndefined();
+  it("no talking mouth when she does not talk (her still rest pose, never the idle loop that nods), and the speaking loop where there is no mouth", () => {
+    expect(frame(initialMascot, settings)).toMatchObject({ src: null, mouth: "idle" });
+    expect(frame(initialMascot, settings).talking).toBeUndefined();
+    expect(frame(mascotReducer(initialMascot, { type: "turn", phase: "listening" }), settings).src).toBeNull();
     const st = mascotReducer(initialMascot, { type: "turn", phase: "speaking", lip: null });
     expect(frame(st, settings, undefined, {}).src).toContain("speaking");
     expect(frame(st, { ...settings, clips: false }).src).toBeNull();
   });
 
   it("the colleague talks with his own mouth over his idle loop, only while he speaks", () => {
-    expect(colleagueFrame(true, settings, []).mouth).toBe("colleague_idle");
-    expect(colleagueFrame(false, settings, []).mouth).toBeUndefined();
-    expect(colleagueFrame(true, settings, ["colleague_idle"]).mouth).toBeUndefined();
+    expect(colleagueFrame(true, settings, [])).toMatchObject({ mouth: "colleague_idle", talking: true });
+    expect(colleagueFrame(false, settings, []).talking).toBeUndefined();
   });
 });

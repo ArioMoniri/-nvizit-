@@ -1297,7 +1297,7 @@ export default function StageScreen({
 /** RB-62: while the summary is on her notepad she plays her notepad clip (the lift, or the way down), or holds its still. */
 function padFrame(f: Frame, mode: PadMode, clip: ClipInfo): Frame {
   // One fixed state while the notepad is up: what the turn asks of her meanwhile never restarts the clip.
-  const base = { ...f, state: "idle" as const, fit: undefined, volume: 0, detail: clip.page?.detail };
+  const base = { ...f, state: "idle" as const, fit: undefined, volume: 0, detail: clip.page?.detail, mouth: undefined, talking: undefined };
   if (mode === "still") return { ...base, clip: null, src: null, loop: false, from: 0, to: undefined, rate: 1, still: clip.page?.still ?? f.still };
   if (mode === "hide") return { ...base, src: clip.file, loop: false, from: clip.page?.back[0] ?? 0, to: undefined, rate: LOWER_RATE };
   return { ...base, src: clip.file, loop: false, from: clip.from ?? 0, to: clip.to, rate: LIFT_RATE };
