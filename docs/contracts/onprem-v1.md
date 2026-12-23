@@ -1154,6 +1154,20 @@ speaks as Viva or Vida.
   `settings_sha`; a catalogue asset carries `provider` and `fingerprint` (a pod-rendered clip is Vela's, a
   cloud-rendered one Viva's). `verify_manifest.py` fails when a cloud-voiced speaker has an `on_prem` clip or
   Vela a `cloud` one, when a character has two cloud voices and when two characters share one.
+- **Voices by sex** (owner decision 164). Each character has a sex and is never given a voice of the other
+  sex: Viva is female, Vida is male, Vela is female (decision 172; `onvizit_protocols.voices.CHARACTER_SEX`).
+  Each character's voice is a setting of *Settings › Voice*: `voices.viva.cloud_voice_id`,
+  `voices.vida.cloud_voice_id`, `voices.vela.cloud_voice_id` (cloud voice ids; Vela's, decision 181, for her
+  pre-rendered cloud clips) and `voices.vela.on_prem_voice` (an on-prem voice name; empty:
+  `tts.voice`). The sex of a voice comes from the voice catalogue
+  (`packages/protocols/src/onvizit_protocols/voice_catalogue.json`: cloud voice ids and on-prem voice names), to
+  which `voices.on_prem_sexes` adds the voices installed on this pod (the on-prem endpoint's API reports no
+  sex). A voice known to be of the other sex is refused when it is saved (422 `out_of_bounds`, with the
+  reason in `message_tr`), by both voice generators when they render (the cloud clip build and the catalogue's
+  cloud renders for Viva, the on-prem endpoint for Vela; the line is then shown as text), by
+  `verify_manifest.py` and `onvizitctl verify` on the clip manifest (`vida_voice_is_female_not_male`), and by
+  `onvizitctl acceptance` (row `voices by sex`, from `onvizit-admin voices check`). A voice of unknown sex is
+  a warning (`voice_sex_unknown`), never a pass: add it to the catalogue.
 - **Pin.** `session_started.voices` fixes, for the whole session, each character's provider and voice
   fingerprint and `live`: who says lines that have no clip (`viva` where live speech is her own cloud voice,
   the cloud profile; `vela` on the pod). A clip made with another voice than the pinned one is not that
@@ -1245,6 +1259,11 @@ and the database connection are needed before the table can be read.
 | `voice.rate_step` | number | 0.05–0.25 | `0.1` | Settings › Voice | live |
 | `voice.barge_in` | boolean | true or false | `true` | Settings › Voice | live |
 | `vela.name` | string | 1–40 chars, one line | `"Vela"` | Settings › Voice | live |
+| `voices.viva.cloud_voice_id` | string | cloud voice id, ≤ 64 chars of `A-Za-z0-9`, a female voice (Viva is female); empty = the build's | `"NNn9dv8zq2kUo7d3JSGG"` | Settings › Voice | live |
+| `voices.vida.cloud_voice_id` | string | cloud voice id, ≤ 64 chars of `A-Za-z0-9`, a male voice (Vida is male); empty = none (Vela speaks) | `"2PwDxni9MpXdYqgALrBh"` | Settings › Voice | live |
+| `voices.vela.cloud_voice_id` | string | cloud voice id, ≤ 64 chars of `A-Za-z0-9`, a female voice (Vela is female); empty = none | `"9Hlhs8vhmiUvbP4rTY7C"` | Settings › Voice | live |
+| `voices.vela.on_prem_voice` | string | an on-prem voice name, ≤ 64 chars, of a female voice (Vela is female); empty = `tts.voice` | `""` | Settings › Voice | live |
+| `voices.on_prem_sexes` | object | ≤ 16 on-prem voice names (as sent as `voice`), each `female` or `male`; adds to the voice catalogue | `{}` | Settings › Voice | live |
 | `appointments.adapter` | enum | one of `fake`, `http` | `"fake"` | Settings › Appointment service | live |
 | `appointments.url` | string | `http(s)` URL, loopback or private address; empty = not set | `""` | Settings › Appointment service | live |
 | `appointments.tls_pin_sha256` | string | empty, or the SHA-256 (64 hex chars) of the key to keep using once the certificate expires | `""` | Settings › Appointment service | live |
@@ -1331,6 +1350,7 @@ and the database connection are needed before the table can be read.
 | `booth.done_reset_s` | integer | 10–600 | `45` | Settings › Limits | live |
 | `readback.lean_confirm` | boolean | true or false | `false` | Settings › Features | live |
 | `options.icons` | boolean | true or false | `true` | Settings › Features | live |
+| `backup.copy_to` | string | absolute folder on this server (another disk or a mounted share), existing, ≤ 512 chars, never a URL or a user name; empty = no copy off this server | `""` | Settings › Backups | live |
 
 Rules that span keys: `voice.rate_min` ≤ `voice.rate_default` ≤ `voice.rate_max`; `model.background_reserve` is
 below `model.max_parallel`; `icd.quorum` is not above `icd.seats`; the two access ports differ;
@@ -1339,6 +1359,16 @@ below `model.max_parallel`; `icd.quorum` is not above `icd.seats`; the two acces
 `0.25`; a host or colleague line carries no
 placeholder other than `{colleague_name}`. A value that breaks its bounds or one of these rules is refused with
 `422 out_of_bounds` and the previous value stays.
+
+Backups (owner decision 186): `backup.copy_to` is the folder each scheduled database backup is copied to, off
+the server's database volume (another disk or a mounted share). Empty, the default, means no copy: the dumps
+stay on the server, and the panel says "kopya yok: yedekler yalnızca sunucuda". The key is the on-prem
+profile's only (`409 onprem_only` elsewhere) and `platform_operator` sets it like every key; on a change the
+folder must exist on this server and lie outside the backups folder (`ONVIZIT_BACKUP_DIR`), else `422
+out_of_bounds`. The backup job of `onvizitctl` reads it at each round (no restart); while no row is stored
+the bootstrap file's `[backup] copy_to` applies. `GET /admin/v1/backups` (every signed-in admin) returns
+`{available, last, copy_to: {value, set}, copy: {result, code, at, source}}`: `last` is the known fields of
+`var/backups/last.json` (times, file name, size, tables, kept, `copied`, `copy_source`), never a path.
 
 Research recordings (owner decision 69): they are kept for 10 years, so `research.retention_days` is `3650` by
 default (the API's on-prem profile uses the same number when `ONVIZIT_RESEARCH_RETENTION_DAYS` is not given). The
@@ -1497,6 +1527,11 @@ Defaults as one document (what `GET /admin/v1/settings` returns under `values` o
   "voice.rate_step": 0.1,
   "voice.barge_in": true,
   "vela.name": "Vela",
+  "voices.viva.cloud_voice_id": "NNn9dv8zq2kUo7d3JSGG",
+  "voices.vida.cloud_voice_id": "2PwDxni9MpXdYqgALrBh",
+  "voices.vela.cloud_voice_id": "9Hlhs8vhmiUvbP4rTY7C",
+  "voices.vela.on_prem_voice": "",
+  "voices.on_prem_sexes": {},
   "appointments.adapter": "fake",
   "appointments.url": "",
   "appointments.tls_pin_sha256": "",
@@ -1510,6 +1545,7 @@ Defaults as one document (what `GET /admin/v1/settings` returns under `values` o
   "appointments.date_formats": [],
   "appointments.doctor_optional": false,
   "appointments.synthesize_id": false,
+  "backup.copy_to": "",
   "lookup.ticket_ttl_s": 600,
   "lookup.rate_per_kiosk_per_min": 5,
   "lookup.rate_per_kiosk_per_hour": 60,

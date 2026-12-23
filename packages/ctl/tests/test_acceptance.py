@@ -161,3 +161,24 @@ def test_identities_come_from_the_admin_panel_by_default() -> None:
     failing = lambda a: [sys.executable, "-c", "raise SystemExit(3)", *a]  # noqa: E731
     with pytest.raises(ValueError):
         acceptance.db_identities(failing, {})
+
+
+def test_voices_by_sex_row() -> None:
+    """Owner decision 164: a voice of the other sex fails the table; one of unknown sex passes, named."""
+    import sys
+
+    def tool(doc: dict[str, Any], code: int = 0) -> Any:
+        script = f"import sys; sys.stdout.write({json.dumps(doc)!r}); raise SystemExit({code})"
+        return lambda a: [sys.executable, "-c", script, *a]
+
+    ok = acceptance.voice_row(tool({"ok": True, "findings": []}), {})
+    assert (ok.name, ok.ok, ok.code) == ("voices by sex", True, "match")
+    vela = {"key": "tts.voice", "code": "voice_sex_unknown", "severity": "warning"}
+    unknown = {"key": "voices.vida.cloud_voice_id", "code": "voice_sex_unknown", "severity": "warning"}
+    row = acceptance.voice_row(tool({"ok": True, "findings": [vela, unknown]}), {})
+    assert (row.ok, row.code) == (True, "unknown_sex:tts.voice,voices.vida.cloud_voice_id")
+    wrong = {"key": "voices.vida.cloud_voice_id", "code": "voice_sex_mismatch", "severity": "error"}
+    row = acceptance.voice_row(tool({"ok": False, "findings": [wrong]}, 1), {})
+    assert (row.ok, row.code) == (False, "other_sex:voices.vida.cloud_voice_id")
+    broken = acceptance.voice_row(lambda a: [sys.executable, "-c", "raise SystemExit(3)", *a], {})
+    assert (broken.ok, broken.code) == (False, "check_failed")

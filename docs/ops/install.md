@@ -27,6 +27,23 @@ scripts/ops/move-kit.sh --release v<v> --bundle --out kit   # a release; only do
 scripts/ops/move-kit.sh --media <id> --bundle                 # with the media pack the installer named
 ```
 
+The media pack (often over 100 MB, so kept on `media/pack` in parts) comes from the raw file host: each
+part is resumed after a cut connection (`curl -C - --retry 5 --retry-all-errors`), retried with growing
+waits, and checked against its sum in `<pack>.parts` before the parts are joined (the joined file is
+checked again). When the raw host keeps failing on a part, that part comes from the git blob API (`gh`).
+
+A hotfix kit that pins the media pack the server already has needs no media at all:
+
+```sh
+scripts/ops/move-kit.sh --run <run id> --bundle --no-media --to <operator>@<server>
+```
+
+`--no-media` downloads, checks, packs and copies no media pack (it prints the clip manifest the install
+file pins: `onvizitctl media status` on the server shows the installed one). The kit's `install.sh` then
+only upgrades (`sh install.sh --upgrade`, without `--media`; a first install is refused) and the installed
+voices and videos are kept; the installer says so, or warns when the installed pack was made for another
+clip manifest (the booth then uses text-to-speech until a fitting pack is imported with `--media`).
+
 On the server, with the one-file kit (it needs no network; checked by installing it in a network namespace
 with no outside network):
 
@@ -204,8 +221,8 @@ sh onvizit-<new>-linux-x86_64.run --upgrade
 ```
 
 The new release is installed beside the running one and its knowledge is verified before anything stops.
-When the new version brings database migrations, `onvizitctl db backup` writes `var/backups/pre-<new>.dump`
-first (the bundle's `pg_dump` for the bundled database, the machine's otherwise; `--no-backup` skips it when a
+When the new version brings database migrations, `onvizitctl db backup --verify` writes (and reads back)
+`var/backups/pre-<new>.dump` first (the bundle's `pg_dump` for the bundled database, the machine's otherwise; `--no-backup` skips it when a
 backup was taken another way). Then the services stop, the migrations run,
 `current` switches atomically, and the services start. If our own processes and data do not become ready
 (see *The ready gate*: an outside service never counts), `current` switches back and the message names what
@@ -310,8 +327,41 @@ onvizitctl db restore /backup/onvizit.dump --yes
 onvizitctl boot                              # start again (systemd: systemctl start onvizit.target)
 ```
 
-Copy the dumps, and `etc/` (keys and the two passwords), off the machine on the hospital's backup
-schedule. A later bundle with another PostgreSQL major version refuses to start on the old data directory
+**Scheduled backups** (`[backup]` in `etc/onvizit.toml`; on by default). Under `onvizitctl run` the
+supervisor looks every hour, under systemd `onvizit-backup.timer` runs `onvizitctl db backup --scheduled`
+hourly; a backup is taken when the last good one is `interval_hours` (24) old, or an hour after a failed
+one. Each one is read back (`pg_restore --list` must list table data; a dump that does not read back is
+deleted and the round counts as failed), gets a `.sha256` next to it, is copied to `copy_to` when set, and
+the oldest beyond `keep` (7) go, here and there. The two newest `pre-<version>.dump` of upgrades stay; drill
+dumps and anything else in the folder are never touched. `var/backups/last.json` says how the last round
+went and `onvizitctl health` has a `backup` line: `recent`, or a warning `none_yet`, `failed`, `stale`
+(no good one within the interval plus two hours: is the supervisor running?), `copy_failed` or
+`scheduling_off`.
+
+```sh
+onvizitctl db backup --scheduled        # the timer's call, by hand: "not due" or "ok onvizit-<time>.dump"
+onvizitctl db backup --to F --verify    # a backup now, read back
+onvizitctl db verify var/backups/onvizit-<time>.dump   # tables with data, and its sha256
+onvizitctl db drill --yes               # the full restore drill (commissioning; --force in production)
+```
+
+**Off the machine.** A dump on the same disk does not survive the disk. By default (owner decision 186) there
+is no copy: the dumps stay on the server's database volume, and the admin panel's **Yedekler** page and the
+health line say "kopya yok: yedekler yalnızca sunucuda". The copy folder is the runtime setting
+`backup.copy_to` (*Ayarlar › Yedekler*, `platform_operator`; or `onvizitctl settings set backup.copy_to
+/mnt/yedek/onvizit`): an absolute folder on another disk or a mounted share that exists on this server when it
+is set, outside `var/backups`, never a URL (`smb://`, `//nas/…`) or a user name; mount the share on the server
+first. The backup job reads it at the start of every round, so a change applies to the next backup with no
+restart; a folder that is missing at backup time (an unmounted share) is not created on the system disk, the
+round's copy is `failed:not_a_folder` and the dump on the server is still good. Under systemd the backup unit
+may write under `/mnt`, `/media` and `/srv` (and the file's `copy_to`); put the share there. While the panel has
+no value, `[backup] copy_to` of `etc/onvizit.toml` still applies (`copy_to = "/mnt/yedek/onvizit"`). Every new
+dump and its checksum are copied there (under a temporary name, then renamed) and the same number is kept. The
+Yedekler page shows the last backup (time, file, size, tables), the folder and the last copy's result. Without one, copy
+`var/backups/onvizit-*.dump` and `etc/` (keys and the two passwords) off the machine yourself, for example
+from the laptop that reaches the pod: `scp -P <ssh port> root@<pod>:/opt/onvizit/var/backups/onvizit-*.dump .`.
+Keep `etc/keys/kek.bin` apart from the dumps (`onvizitctl keys export`): a dump is useless without it, and
+the two together are everything. A later bundle with another PostgreSQL major version refuses to start on the old data directory
 and says so: restore a dump into a fresh one instead.
 
 ## Container: ports and outside addresses
@@ -693,6 +743,22 @@ copy the SHA-256 shown on *Bağlantılar* (or in `onvizitctl health`) into *Ayar
 *Sertifika anahtarı sabitleme* (`stt.tls_pin_sha256`, `tts.…`, `model.…`, `appointments.…`; audited like
 every setting). Then only that key is accepted past expiry; the host name and the chain to a trusted root
 are still checked. A valid certificate is used as always. Clear the pin once the new certificate is in.
+
+### Retention rounds
+
+The API deletes research records past `research.retention_days` (every 6 hours) and conversation traces and
+line reports past `traces.retention_days` (hourly); the speech service deletes session clips past
+`ONVIZIT_SESSION_CLIP_RETENTION_DAYS` (hourly). Each round leaves its last run in `var/run/jobs/<job>.json`
+(times, outcome, counts and an error class name only), and `onvizitctl health` has one advisory check per
+round: `retention.research`, `retention.traces`, `retention.session_clips`. `ok ran` gives the last run
+without an error (`last_ok_at`, `hours_since`, what it deleted); `warn overdue` means no good run within the
+round's period plus one hour; `warn last_round_failed` means the latest round failed after an earlier good
+one; `fail never_ran` / `fail never_succeeded` means there is no good run at all (the service is down, or the
+folder cannot be written); `skipped not_scheduled` is a round this installation does not run (the research
+round without the pre-visit flow). The checks never change the exit code. The admin panel shows the same as
+pod alerts and lists every round's last run under *Bağlantılar* → *Sunucu durumu* → *Saklama süresi işleri*.
+Look in `var/log/api.log` (`research_retention_round_failed`, `trace_retention_round_failed`) or
+`var/log/inference.log` (`session_clip_purge_failed`) for the cause.
 
 ## What the bundle holds
 

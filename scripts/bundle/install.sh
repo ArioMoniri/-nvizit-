@@ -1276,9 +1276,19 @@ do_install() {
 }
 
 import_media() { # import_media die|warn: the pack given with --media (MEDIA_CHANGED=1 when it changed)
-  [[ -n "$MEDIA_PACK" ]] || return 0
-  step "Voices and videos from $(basename "$MEDIA_PACK")"
   local out
+  if [[ -z "$MEDIA_PACK" ]]; then
+    # No pack given: the installed one stays as it is. Said so when there is one (a fresh pod has none).
+    out=$(ctl media status 2>/dev/null) || return 0
+    if [[ "$out" == "media: "[0-9a-f]* ]]; then
+      step "Voices and videos"
+      say "    no media pack given: kept the installed one (${out#media: })"
+    elif [[ -f "$PREFIX/var/media/MEDIA.json" ]]; then
+      warn "no media pack given, and the installed one was made for another clip manifest than $VERSION: the booth uses text-to-speech until one fits (install.sh --media FILE)"
+    fi
+    return 0
+  fi
+  step "Voices and videos from $(basename "$MEDIA_PACK")"
   # Read here and passed on standard input: the service account need not be able to open the file.
   if ! out=$(ctl media import - <"$MEDIA_PACK" 2>&1); then
     log_line "$out"
@@ -1321,7 +1331,9 @@ backup_database() { # backup_database NAME RELEASE CONFIG: `onvizitctl db backup
   step "Database backup before the migrations"
   # The bundled database: the bundle's pg_dump; the operator's: the machine's (refused when missing).
   local out
-  out=$(as_svc "$PREFIX/$2/venv/bin/onvizitctl" --config "$3" db backup --to "$file" 2>&1) || {
+  # Read back before anything changes (pg_restore --list must list table data): a dump that cannot be
+  # restored is no backup.
+  out=$(as_svc "$PREFIX/$2/venv/bin/onvizitctl" --config "$3" db backup --to "$file" --verify 2>&1) || {
     log_line "$out"
     die "$EXIT_DATABASE" "the database backup failed; nothing was changed: ${out#onvizitctl: } (or run with --no-backup after taking a backup yourself)"
   }
@@ -1448,7 +1460,7 @@ do_uninstall() {
   step "Stopping the services"
   if [[ "$SERVICE_MANAGER" == systemd ]]; then
     systemctl disable --now onvizit.target >>"$LOG" 2>&1 || true
-    rm -f "$SYSTEMD_DIR"/onvizit-*.service "$SYSTEMD_DIR/onvizit.target"
+    rm -f "$SYSTEMD_DIR"/onvizit-*.service "$SYSTEMD_DIR"/onvizit-*.timer "$SYSTEMD_DIR/onvizit.target"
     systemctl daemon-reload || true
   elif [[ -x "$PREFIX/current/venv/bin/onvizitctl" ]]; then
     stop_services
