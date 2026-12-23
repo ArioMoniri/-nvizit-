@@ -222,3 +222,42 @@ def test_the_rule_is_scoped_to_loss_of_function_red_flags() -> None:
         if item_id in REG.pack(dept).items:
             assert not loss_of_function_said(term(dept, item_id), "hiç çiş yok")
             assert not loss_of_function_said(term(dept, item_id), "gözüm görmüyor")
+
+
+#: T1-VERIFY (#463): plain denials of the question are never a lost function: they read as before this
+#: rule (a checked no, or asked again), never a yes put back to a patient who has just said no.
+T1_DENIALS = [
+    "hayır, hissetmiyorum",
+    "yok öyle bir şey hissetmiyorum",
+    "bir şey hissetmiyorum, iyiyim",
+    "farklı bir şey hissetmedim",
+    "bir değişiklik hissetmedim",
+    "ağrı hissetmiyorum",
+    "görmüyorum öyle bir şey",
+]
+
+
+@pytest.mark.parametrize(
+    ("dept", "item_id", "text"),
+    _cases({i: T1_DENIALS for i in ("sudden_one_side_weakness", "saddle_anaesthesia", "sudden_vision_loss")}),
+)
+def test_a_plain_denial_is_no_lost_function(dept: str, item_id: str, text: str) -> None:
+    it = term(dept, item_id)
+    assert not loss_of_function_said(it, text)
+    assert "yes" not in [v for v, _ in lanes(it, text)[1]]
+
+
+@pytest.mark.parametrize(
+    ("dept", "item_id", "text"),
+    _cases(
+        {
+            "sudden_vision_loss": ["hiçbir şey göremiyorum"],
+            "saddle_anaesthesia": ["oturunca hiçbir şey hissetmiyorum"],
+            "urinary_retention": ["evet hiç çiş yok"],
+            "child_dehydration": ["evet hiç çiş yok", "hiç yapamıyorum"],
+        }
+    ),
+)
+def test_nothing_at_all_is_still_the_loss(dept: str, item_id: str, text: str) -> None:
+    """ "hiçbir şey" (nothing at all) is the loss itself, unlike "bir şey" (something else)."""
+    assert lanes(term(dept, item_id), text) == YES
