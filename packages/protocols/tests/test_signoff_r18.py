@@ -254,7 +254,8 @@ def test_item_1_the_wording_is_unchanged_and_asked_after_a_blow(engine: SessionE
 
 def test_item_1_only_ortopedi_asks_them(repo: PackRegistry) -> None:
     for d in repo.departments():
-        if d.code != "ortopedi":
+        # Pack revision 33 (draft, decision 155; test_signoff_r33): beyin_cerrahisi reuses the signed set.
+        if d.code not in ("ortopedi", "beyin_cerrahisi"):
             assert not set(HEAD_FLAGS) & set(repo.pack(d.code).items), d.code
 
 

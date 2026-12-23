@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import r33_draft
 import yaml
 from eventlog import Log
 from test_r9_reader import REG
@@ -602,6 +603,9 @@ def test_item_10_the_labels_kept_in_the_old_read_back_are_yes_no_items_of_the_pa
     r22 = (root / "docs" / "review" / "clinical-signoff-r22-2026-12-19.md").read_text(encoding="utf-8")
     assert "| `low_urine` | red flag | Yani çok az idrar yapma yok, doğru mu? |" in r22
     labelled -= later
+    # Pack revision 33 (draft, pending sign-off; test_signoff_r33): its new yes/no items are not in that
+    # record.
+    labelled = {(i, label) for i, label in labelled if i not in r33_draft.NEW_YES_NO}
     assert len(rows) == len(labelled) == 198
     assert {re.match(r"^\| `([a-z0-9_]+)`", ln).group(1) for ln in rows} == {i for i, _ in labelled}  # type: ignore[union-attr]
     kept = {re.match(r"^\| `([a-z0-9_]+)`", ln).group(1) for ln in rows if "old form kept by the build" in ln}  # type: ignore[union-attr]

@@ -6,7 +6,7 @@
 # docs/review/clinical-signoff-r3-2026-12-11.md; see below).
 # Signed (status: signed) on 2026-12-11 by the clinician, recorded by Vivax Teknoloji on the clinical
 # owner's instruction (content/packs/SIGNOFF.md, revision 7). No prior, likelihood, cue or rule changed.
-# Table for pack revision 33 (DRAFT, pending the owner's sign-off, owner decision 155, 2026-12-22): the red-flag audit's must-add
+# Table for pack revision 33 (draft, pending the owner's sign-off, owner decision 155, 2026-12-22): the red-flag audit's must-add
 # items (new wording, rules and told-flag cues; reused signed items), drafted and not yet signed.
 department: psikiyatri
 version: "0.1.2"
@@ -60,7 +60,7 @@ alerts:
     items: [self_harm_thoughts]
   - cues: ["cok kan kaybed", "kanama durmuyor", "durmayan kanama"]
     items: [severe_bleeding]
-  # Pack revision 33 (DRAFT, pending sign-off; owner decision 155): the red-flag audit's must-add items.
+  # Pack revision 33 (draft, pending sign-off; owner decision 155): the red-flag audit's must-add items.
   - cues: ["hap ictim", "kutu ilac", "cok ilac ictim", "bilegimi kest", "kendimi kest"]
     items: [self_harm_act]
 likelihoods:

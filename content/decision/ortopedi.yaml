@@ -22,7 +22,7 @@
 # 0.1.6 (2026-12-18, pack revision 19, sign-off item 11, sim review r22 minor): what makes the pain worse
 # (`aggravating_activity`) and the daily tasks that are hard (`daily_limits`) cover each other: the one
 # answered first, the other is not asked. No prior, likelihood, cue or alert changed.
-# Table for pack revision 33 (DRAFT, pending the owner's sign-off, owner decision 155, 2026-12-22): the red-flag audit's must-add
+# Table for pack revision 33 (pending the owner's sign-off, not signed; owner decision 155, 2026-12-22): the red-flag audit's must-add
 # items (new wording, rules and told-flag cues; reused signed items), drafted and not yet signed.
 department: ortopedi
 version: "0.1.7"
@@ -80,7 +80,7 @@ alerts:
     items: [limb_cold_numb]
   - cues: ["cok kan kaybed", "kanama durmuyor", "durmayan kanama"]
     items: [severe_bleeding]
-  # Pack revision 33 (DRAFT, pending sign-off; owner decision 155): the red-flag audit's must-add items.
+  # Pack revision 33 (pending sign-off, not signed; owner decision 155): the red-flag audit's must-add items.
   - cues: ["alci sikiyor", "alci cok agri", "agri gittikce art", "bacagim gergin"]
     items: [rising_pain_after_injury]
   - cues: ["kemik disari", "kemigim cikti", "kemik gorunuyor"]

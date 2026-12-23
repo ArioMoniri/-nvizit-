@@ -22,7 +22,7 @@
 # ...) → the signed red flag `breathless_at_rest`, whose cue's sentence in the story must also say "nefes"
 # (`story_subject`); P5 more cues on the second reliever row; P4 more phrases on the deny list of both reliever
 # rows. No prior, likelihood, other alert or dedupe rule changed.
-# Table for pack revision 33 (DRAFT, pending the owner's sign-off, owner decision 155, 2026-12-22): the red-flag audit's must-add
+# Table for pack revision 33 (pending the owner's sign-off, not signed; owner decision 155, 2026-12-22): the red-flag audit's must-add
 # items (new wording, rules and told-flag cues; reused signed items), drafted and not yet signed.
 department: gogus_hastaliklari
 version: "0.1.5"
@@ -146,7 +146,7 @@ alerts:
     items: [reliever_failing]
     # Pack revision 22 (item P4 of the review of revision 21): the pumps and sprays that are no inhaler too.
     deny: ["burun spreyi", "bogaz spreyi", "sinek spreyi", "sac spreyi", "su pompasi", "sut pompasi", "insulin pompasi", "burun pompasi", "nazal sprey", "horlama spreyi", "agiz spreyi", "mantar spreyi", "dil alti spreyi", "agri kesici sprey", "deodorant sprey"]
-  # Pack revision 33 (DRAFT, pending sign-off; owner decision 155): the red-flag audit's must-add items.
+  # Pack revision 33 (pending sign-off, not signed; owner decision 155): the red-flag audit's must-add items.
   - cues: ["aniden nefes", "birden nefesim", "bir anda nefes", "nefesim birden kesildi"]
     items: [sudden_breathless_onset]
 likelihoods:

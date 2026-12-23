@@ -53,6 +53,8 @@ modules:
   - {id: testis, title_tr: "Testis şikâyetleri"}
   # Pack revision 16 (sign-off item 11): opened by fever_present = yes.
   - {id: uro_fever, title_tr: "Ateş"}
+  # Pack revision 33 (DRAFT, pending the owner's sign-off; on-site round 4, issue #338).
+  - {id: colic_risk, title_tr: "Böbrekleriniz"}
 items:
   - id: urinary_retention
     kind: yes_no
@@ -167,6 +169,18 @@ items:
     # Pack revision 33 (owner decision 152, pending sign-off): the confirmation of a told "yes".
     text_told_tr: "Penisinizde dört saatten uzun süren, ağrılı ve geçmeyen bir sertleşme olduğunu söylediniz. Doğru anladım mı?"
     text_told_proxy_tr: "Hastanın penisinde dört saatten uzun süren, ağrılı ve geçmeyen bir sertleşme olduğunu söylediniz. Doğru anladım mı?"
+  # Pack revision 33 (DRAFT, pending the owner's sign-off; on-site round 4, issue #338). A solitary or transplanted kidney with renal colic (NICE NG118).
+  - id: single_kidney
+    kind: yes_no
+    tier: T1
+    module: colic_risk
+    section: history
+    label_tr: "Tek böbrek ya da nakil böbrek"
+    text_tr: "Tek böbreğiniz mi var, ya da böbrek nakli oldunuz mu?"
+    text_proxy_tr: "Hastanın tek böbreği mi var, ya da böbrek nakli oldu mu?"
+    # Pack revision 33 (owner decision 152, pending sign-off): the confirmation of a told "yes".
+    text_told_tr: "Tek böbreğiniz olduğunu ya da böbrek nakli olduğunuzu söylediniz. Doğru anladım mı?"
+    text_told_proxy_tr: "Hastanın tek böbreği olduğunu ya da böbrek nakli olduğunu söylediniz. Doğru anladım mı?"
 triggers:
   - id: t_uro_testis
     when: {item: sex, in: [erkek, belirtmek_istemiyorum]}
@@ -175,6 +189,10 @@ triggers:
   - id: t_uro_fever
     when: {item: fever_present, eq: "yes"}
     activate_modules: [uro_fever]
+  # Pack revision 33 (DRAFT, pending the owner's sign-off; on-site round 4, issue #338).
+  - id: t_colic_risk
+    when: {any: [{item: pain_sites, contains: bel}, {item: pain_sites, contains: sag_yan}, {item: pain_sites, contains: sol_yan}, {item: abd_location, contains: yan_bel}]}
+    activate_modules: [colic_risk]
 precedence:
   - {before: sex, after: sudden_testicular_pain}
   # Revision 10 (round-8 F18): the universal bleeding screen is asked after this department's own red
@@ -213,6 +231,16 @@ red_rules:
   - id: r_priapism
     when: {item: priapism, eq: "yes"}
     script_id: s_red_uroloji
+  # Pack revision 33 (DRAFT, pending the owner's sign-off; on-site round 4, issue #338). Fever with rigors and flank pain: an obstructed infected kidney (NICE NG118; EAU 2024).
+  - id: r_uro_fever_colic
+    when: {all: [{item: fever_present, eq: "yes"}, {item: chills, eq: "yes"}, {any: [{item: pain_sites, contains: bel}, {item: pain_sites, contains: sag_yan}, {item: pain_sites, contains: sol_yan}, {item: abd_location, contains: yan_bel}]}]}
+    script_id: s_red_uroloji
+    staff_note_tr: "Ateş, titreme ve yan ağrısı: tıkalı enfekte böbrek açısından acil değerlendirin"
+  # Pack revision 33 (DRAFT, pending the owner's sign-off; on-site round 4, issue #338). Colic in a solitary or transplanted kidney (NICE NG118).
+  - id: r_colic_single_kidney
+    when: {all: [{item: single_kidney, eq: "yes"}, {any: [{item: pain_sites, contains: bel}, {item: pain_sites, contains: sag_yan}, {item: pain_sites, contains: sol_yan}, {item: abd_location, contains: yan_bel}]}]}
+    script_id: s_red_uroloji
+    staff_note_tr: "Tek ya da nakil böbrekte yan ağrısı: böbrek yetmezliği riski, acil değerlendirin"
 yellow_rules:
   # Pack revision 16 (sign-off item 11, sim review r18 C3, round-18 P6): a fever with chills or with
   # flank or back pain.

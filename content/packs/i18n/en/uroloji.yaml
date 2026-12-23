@@ -10,7 +10,7 @@
 translation_version: 1
 pack_id: uroloji
 language: en
-source_sha256: b1938bb29b028a30dc54e32f1f81dd7a116375d98d2bbbfa909167fce75e5b5b
+source_sha256: 1d7defdb706b2696bf430cbc2df2370fc63891c60d94702cddb12ad67cb8f3c4
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-19"}
 department_name: Urology
@@ -21,6 +21,7 @@ triage_texts:
 modules:
   testis: Testicle complaints
   uro_fever: Fever
+  colic_risk: "Your kidneys"
 items:
   urinary_retention:
     label: Cannot pass urine
@@ -68,5 +69,11 @@ items:
     proxy: "Does the patient have a painful erection that has lasted more than four hours and will not go down?"
     told: "You said you have a painful erection that has lasted more than four hours and will not go down. Is that right?"
     told_proxy: "You said the patient has a painful erection that has lasted more than four hours and will not go down. Is that right?"
+  single_kidney:
+    label: "Single or transplanted kidney"
+    text: "Do you have only one kidney, or have you had a kidney transplant?"
+    proxy: "Does the patient have only one kidney, or have they had a kidney transplant?"
+    told: "You said you have only one kidney or have had a kidney transplant. Is that right?"
+    told_proxy: "You said the patient has only one kidney or has had a kidney transplant. Is that right?"
 red_scripts:
   s_red_uroloji: A staff member has been informed. Someone will come to you straight away. Please sit and rest in the meantime.

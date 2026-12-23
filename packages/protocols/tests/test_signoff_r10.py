@@ -335,6 +335,13 @@ def test_f12_why_texts(repo: PackRegistry) -> None:
 # --------------------------------------------------------------------------- F19 staff prompt
 
 NEURO_NOTE = "Belirtilerin başlama saati / son normal görülme: hastaya sorun"
+#: Pack revision 33 (draft, pending sign-off; test_signoff_r33): the new RED rules' own staff notes.
+R33_NOTES = {
+    "r_retinal_detachment_signs",
+    "r_fall_hip_cannot_bear",
+    "r_uro_fever_colic",
+    "r_colic_single_kidney",
+}
 
 
 def test_f19_sudden_neuro_reds_carry_the_staff_prompt(repo: PackRegistry) -> None:
@@ -344,12 +351,10 @@ def test_f19_sudden_neuro_reds_carry_the_staff_prompt(repo: PackRegistry) -> Non
     }
     for d in repo.departments():
         # Pack revision 33 (draft, on-site sim item 2): the retinal rule's own staff note (test_signoff_r33).
-        notes = {r.id for r in repo.pack(d.code).red_rules if r.staff_note_tr} - {
-            "r_retinal_detachment_signs"
-        }
+        notes = {r.id for r in repo.pack(d.code).red_rules if r.staff_note_tr} - R33_NOTES
         assert notes == want.get(d.code, set()), d.code
         for r in repo.pack(d.code).red_rules:
-            if r.staff_note_tr and r.id != "r_retinal_detachment_signs":
+            if r.staff_note_tr and r.id not in R33_NOTES:
                 assert r.staff_note_tr == NEURO_NOTE
 
 

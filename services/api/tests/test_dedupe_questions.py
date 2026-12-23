@@ -93,7 +93,10 @@ async def test_p1_chest_pain_story_asks_no_duplicate_pain_questions(make_app, st
         }
         # Pack revision 10 (F7): the told value and fact, and the check from the signed template.
         assert told["value"] == "yes" and told["fact_id"] == pending["chest_pain_present"]["fact_id"]
-        assert state["question"]["confirm_tr"] == "Anlattığınıza göre: Göğüs ağrısı: Evet. Doğru mu?"
+        # Pack revision 33 (draft, decision 152): the item's own confirmation of the told "yes".
+        assert state["question"]["confirm_tr"] == (
+            "Göğsünüzde ağrı, baskı ya da sıkışma olduğunu söylediniz, şu anda olmasa bile. Doğru anladım mı?"
+        )
         values = {"chest_pain_present": "yes", "pain_present": "yes", "severity": 0}
         checks: list[str] = []
         state, asked = await answer_through(client, sid, state, values, "a", checks)

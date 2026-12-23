@@ -571,3 +571,37 @@ def test_the_drafts_are_in_four_languages_and_the_switch_is_off() -> None:
         r"R33_DECLINED_PATH = False",
         (REPO_PACKS.parents[1] / "services" / "api" / "src" / "onvizit_api" / "booth_service.py").read_text(),
     )
+
+
+# --------------------------------------------------------------------------- on-site round 4 (issue #338)
+
+
+def test_a_fall_with_hip_pain_and_no_weight_bearing_is_red(repo: PackRegistry) -> None:
+    """A suspected hip fracture: a rule on the signed items, no new wording (NICE CG124)."""
+    pack = repo.pack("ortopedi")
+    fall = {"recent_injury": "yes", "cannot_bear_weight": "hic"}
+    assert evaluate(pack, {**fall, "pain_location": "hip"}).level == "RED"
+    assert evaluate(pack, {**fall, "pain_sites": ["sol_kalca"]}).level == "RED"
+    # Any other site keeps the signed YELLOW; bearing weight with difficulty is not red.
+    assert evaluate(pack, {**fall, "pain_location": "knee"}).level == "YELLOW"
+    assert evaluate(pack, {**fall, "cannot_bear_weight": "zor", "pain_location": "hip"}).level != "RED"
+    rule = next(r for r in pack.red_rules if r.id == "r_fall_hip_cannot_bear")
+    assert rule.staff_note_tr and "kalça kırığı" in rule.staff_note_tr
+
+
+def test_renal_colic_red_only_with_infection_or_a_single_kidney(repo: PackRegistry) -> None:
+    """NICE NG118 1.1: immediate referral with signs of infection or a solitary or transplanted kidney;
+    blood in the urine with colic alone is expected and stays as signed (not RED)."""
+    pack = repo.pack("uroloji")
+    flank = {"pain_sites": ["sag_yan"]}
+    assert evaluate(pack, {**flank, "fever_present": "yes", "chills": "yes"}).level == "RED"
+    assert evaluate(pack, {**flank, "fever_present": "yes", "chills": "no"}).level == "YELLOW"
+    assert evaluate(pack, {**flank, "single_kidney": "yes"}).level == "RED"
+    assert evaluate(pack, {**flank, "single_kidney": "no"}).level != "RED"
+    assert "single_kidney" in _active(
+        repo, "uroloji", {"chief_complaint": "Yanım ağrıyor", "age_years": 40, "sex": "erkek", **flank}
+    )
+    item = pack.items["single_kidney"]
+    assert not item.red_flag and item.text_told_tr and item.text_proxy_tr
+    for lang in ("en", "ar", "ru"):
+        assert repo.localized("uroloji", lang).clips["item:single_kidney:told"].text

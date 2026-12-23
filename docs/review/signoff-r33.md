@@ -1,4 +1,4 @@
-# Sign-off draft: pack revision 33 (decisions 151, 152 and 155, on-site sim items 2 and 6)
+# Sign-off draft: pack revision 33 (decisions 151, 152 and 155, on-site sim items 2 and 6, round 4)
 
 **Status: DRAFT, awaiting clinical re-signoff by the owner. Nothing here is signed.** The pack hashes are under *Pending re-signoff* in content/packs/SIGNOFF.md; production refuses them until they are signed.
 
@@ -228,7 +228,7 @@ stems). Reused items keep their signed id, words, translations and rule.
 | 11 | goz_hastaliklari | `retinal_detachment_signs` (new, T0; on-site sim item 2) | Görüşünüzün bir kısmını kapatan perde ya da gölge gibi bir şey, yeni başlayan ışık çakmaları ya da birden çoğalan uçuşan noktalar oldu mu? | `r_retinal_detachment_signs`: yes → RED, staff note | `perde in`, `golge in`, `isik cak`, `ucusan cisim`, `sinek ucus` | Görüşünüzün bir kısmını kapatan perde ya da gölge, ışık çakmaları ya da birden çoğalan uçuşan noktalar olduğunu söylediniz. Doğru anladım mı? | new |
 | 12 | goz_hastaliklari | `penetrating_eye_injury` (new, T0) | Gözünüze sivri bir şey battı mı, ya da taşlama gibi bir işte gözünüze hızla bir parça kaçtı mı? | `r_penetrating_eye_injury`: yes → RED | `gozume batti`, `gozume capak`, `gozume metal`, `taslama`, `gozume cubuk` | Gözünüze sivri bir şey battığını ya da taşlama gibi bir işte gözünüze hızla bir parça kaçtığını söylediniz. Doğru anladım mı? | new |
 | 13 | kadin_dogum | pre-eclampsia symptoms from 20 weeks | signed `obs_*` items | RED (rule change) | — | — | **signed hotfix `claude/hotfix-preeclampsia`, not in revision 33** |
-| 14 | kadin_dogum | `shoulder_tip_pain` (new, T1, module `abd_ddx_gyn`) | Karın ağrınızla birlikte omzunuzun ucunda da ağrı var mı? | `r_ectopic_signs`: late period ∧ (shoulder-tip pain ∨ `abd_faint` ∨ `abd_vaginal_bleeding`) → RED | `omzuma vuruyor`, `omzumun ucu agri` | Karın ağrınızla birlikte omzunuzun ucunda da ağrı olduğunu söylediniz. Doğru anladım mı? | new |
+| 14 | kadin_dogum | `shoulder_tip_pain` (new, T1, module `abd_ddx_gyn`) | Karın ağrınızla birlikte omzunuzun ucunda da ağrı var mı? | `r_ectopic_signs`: late period ∧ (shoulder-tip pain ∨ `abd_faint` ∨ `abd_vaginal_bleeding`) → RED | — (no alert row: not a red flag by itself; read from the story by the model) | Karın ağrınızla birlikte omzunuzun ucunda da ağrı olduğunu söylediniz. Doğru anladım mı? | new |
 | 15 | pediatri | `child_face_swelling` (new, T0) | Çocuğunuzun yüzünde, dudaklarında ya da dilinde aniden başlayan bir şişlik var mı? | `r_child_face_swelling`: yes → RED | `dudagi sisti`, `yuzu sisti`, `dili sisti`, `gozleri sisti` | Çocuğunuzun yüzünde, dudaklarında ya da dilinde aniden başlayan bir şişlik olduğunu söylediniz. Doğru anladım mı? | new |
 | 16 | pediatri | `child_colour` (new, T0) | Çocuğunuzun teni çok soluk ya da alacalı mı, ya da dudakları morardı mı? | `r_child_colour`: yes → RED | `bembeyaz`, `alacali`, `dudaklari mor`, `rengi atti` | Çocuğunuzun teninin çok soluk ya da alacalı olduğunu ya da dudaklarının morardığını söylediniz. Doğru anladım mı? | new |
 | 17 | pediatri | `child_green_vomit` (new, T0) | Çocuğunuz yeşil renkli kusuyor mu? | `r_child_green_vomit`: yes → RED | `yesil kus`, `safra kus` | Çocuğunuzun yeşil renkli kustuğunu söylediniz. Doğru anladım mı? | new |
@@ -254,3 +254,30 @@ Counts: **34 rows = the audit's 34 must-adds**: 23 new, 7 reuse, 1 trigger, 1 **
 New red-flag items: 22 (21 from the audit + `retinal_detachment_signs`); new gates: 3 (`on_dialysis`, `low_immunity`, `sickle_cell`); reused signed items placed in new departments: 16; rule-only changes: 2 (`r_septic_joint`, `r_ectopic_signs` with the new `shoulder_tip_pain`); trigger-only: 1 (`t_fever_confused`); new told confirmations on reused items: 7.
 
 Child ("sen") drafts of the pediatri items, for the answerer overlay (not wired until signed): `child_face_swelling`: Yüzünde, dudaklarında ya da dilinde birden şişlik oldu mu?; `child_colour`: Tenin çok soluk mu, ya da dudakların morardı mı?; `child_green_vomit`: Yeşil renkli kustun mu?; `child_testicular_pain`: Yumurtalarından birinde birden çok şiddetli bir ağrı başladı mı?; `child_ingestion`: Bir ilaç, temizlik maddesi ya da küçük yuvarlak pil yutmuş olabilir misin?.
+
+## Added after the on-site round 4 (issue #338): two gaps the audit's must-add list did not have
+
+The audit lists neither as a must: hip fracture is not in it, and renal colic with fever or obstruction is a
+"should" (`colic_fever`). Both are drafted here and are not signed.
+
+| # | department | item | Turkish | rule | told cues | confirmation | kind |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| R4-1 | ortopedi | suspected hip fracture: signed `recent_injury`, `cannot_bear_weight` ("Hiç basamıyorum…"), `pain_location` = hip or a hip site | signed words, no new question | `r_fall_hip_cannot_bear`: injury yes ∧ cannot bear weight at all ∧ hip → RED, staff note "Düşme ya da darbe sonrası kalça ağrısı ve hiç basamama: kalça kırığı açısından değerlendirin"; other sites keep the signed YELLOW `y_cannot_bear_weight` | — (a choice item: no alert row; the signed reader words of `cannot_bear_weight` apply) | — (not a yes/no item) | rule |
+| R4-2a | uroloji | obstructed infected kidney: signed `fever_present`, `chills`, flank sites | signed words | `r_uro_fever_colic`: fever ∧ rigors ∧ flank pain → RED, staff note "Ateş, titreme ve yan ağrısı: tıkalı enfekte böbrek açısından acil değerlendirin"; fever + flank without rigors stays the signed YELLOW `y_uro_fever_flank` | — | — | rule |
+| R4-2b | uroloji | `single_kidney` (new, T1, module `colic_risk` opened by flank pain) | Tek böbreğiniz mi var, ya da böbrek nakli oldunuz mu? | `r_colic_single_kidney`: single or transplanted kidney ∧ flank pain → RED, staff note | `tek bobregim`, `bobrek nakli`, `nakilli bobrek` | Tek böbreğiniz olduğunu ya da böbrek nakli olduğunuzu söylediniz. Doğru anladım mı? | new |
+
+Why, and which guideline:
+- Hip fracture: **this reverses the owner's revision-20 decision (item 5: YELLOW with the hip staff line
+  `HIP_LINE`) for this one combination; the owner must choose.** NICE CG124 (hip fracture, updated 2023) asks for rapid assessment and analgesia when a hip fracture
+  is suspected; MTS treats "unable to walk" after an injury as a discriminator. Pain in the hip after a fall with no
+  weight bearing (most often in older people) is the presentation. Owner choice (?): narrow it to age ≥ 65. This
+  needs a new signed threshold, so the draft has no age limit.
+- Renal colic: under NICE NG118 (renal and ureteric stones, 2019) rec. 1.1.1–1.1.2 and EAU Urolithiasis 2024, the
+  emergencies are colic with signs of systemic infection (an obstructed infected kidney needs urgent decompression)
+  and colic in a solitary or transplanted kidney (AKI risk). These are RED. Visible blood in the urine with colic
+  alone is expected with a stone and is **not** an emergency on its own. It keeps the signed handling: the
+  protected red-urine question `p_uro_red_urine`, no new rule. The existing sepsis reds (`uro_confused`,
+  `uro_faint_standing`, `uro_no_fluids`, `uro_low_urine`) stay as signed.
+
+Counts with these: 34 audit must-adds (33 built here, 1 in the pre-eclampsia hotfix) plus 3 round-4 rows (2 rule-only
+on signed items, 1 new item).

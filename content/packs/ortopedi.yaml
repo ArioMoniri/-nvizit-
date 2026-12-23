@@ -539,6 +539,11 @@ red_rules:
   - id: r_septic_joint
     when: {all: [{item: hot_swollen_joint, eq: "yes"}, {item: joint_fever, eq: "yes"}]}
     script_id: s_red_ortho
+  # Pack revision 33 (DRAFT, pending the owner's sign-off; on-site round 4, issue #338; signed items, rule only): a suspected hip fracture.
+  - id: r_fall_hip_cannot_bear
+    when: {all: [{item: recent_injury, eq: "yes"}, {item: cannot_bear_weight, eq: hic}, {any: [{item: pain_location, eq: hip}, {item: pain_sites, contains: sag_kalca}, {item: pain_sites, contains: sol_kalca}]}]}
+    script_id: s_red_ortho
+    staff_note_tr: "Düşme ya da darbe sonrası kalça ağrısı ve hiç basamama: kalça kırığı açısından değerlendirin"
 yellow_rules:
   # Pack revision 18 (sign-off item 6): "not at all", the answer that was "no".
   - id: y_cannot_bear_weight

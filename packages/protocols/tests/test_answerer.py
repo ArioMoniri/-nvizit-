@@ -240,7 +240,16 @@ def test_the_drafts_cover_every_question_a_paediatric_session_can_ask(shipped: P
     r23 = {"siblings_sisters", "siblings_brothers", "chronic_illness", "chronic_illness_list"}
     r23 |= {"previous_surgery", "surgery_list", "family_history", "family_history_detail"}
     no_child_form = set(askable) - {i for i, e in draft.items.items() if e.child_tr}
-    assert no_child_form == {"infant_under_3_months"} | r23
+    # Pack revision 33 (draft, decision 155): the new red flags' child forms are drafts, not in the
+    # overlay yet.
+    r33 = {
+        "child_face_swelling",
+        "child_colour",
+        "child_green_vomit",
+        "child_testicular_pain",
+        "child_ingestion",
+    }
+    assert no_child_form == {"infant_under_3_months"} | r23 | r33
     for item_id in askable:
         signed_text = pack.items[item_id].text_tr
         entry = draft.items.get(item_id)
@@ -286,7 +295,15 @@ def test_red_flag_child_drafts_keep_the_alarm_words(shipped: PackRegistry):
         "child_non_fading_rash": ("Ateşinle", "solmayan", "morumsu", "döküntü"),
     }
     pack = shipped.pack("pediatri")
-    assert set(must_name) == {i for i, item in pack.items.items() if item.red_flag}
+    # Pack revision 33 (draft, decision 155): the new red flags have no signed child form yet.
+    r33 = {
+        "child_face_swelling",
+        "child_colour",
+        "child_green_vomit",
+        "child_testicular_pain",
+        "child_ingestion",
+    }
+    assert set(must_name) == {i for i, item in pack.items.items() if item.red_flag} - r33
     for item_id, words in must_name.items():
         child = draft.items[item_id].child_tr
         assert child is not None

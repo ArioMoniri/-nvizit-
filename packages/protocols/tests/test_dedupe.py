@@ -485,9 +485,11 @@ def test_a_told_red_flag_is_asked_as_a_check_of_what_the_patient_said(engine) ->
         "value": "yes",
         "fact_id": "s0",
     }
-    # Pack revision 10 (F7): put as a check from the signed template; the signed question is unchanged.
+    # Pack revision 10 (F7): put as a check; pack revision 33 (draft, decision 152): with the item's own
+    # confirmation of the told "yes". The signed question is unchanged.
     assert state.question["confirm_tr"] == (
-        "Anlattığınıza göre: Tek tarafta ani güçsüzlük veya uyuşma: Evet. Doğru mu?"
+        "Yüzünüzün, kolunuzun ya da bacağınızın bir tarafında birden güçsüzlük veya uyuşma olduğunu "
+        "söylediniz. Doğru anladım mı?"
     )
     assert state.triage["level"] != "RED"  # told only: triage waits for the answer (P2)
     log.answer("sudden_one_side_weakness", "yes")

@@ -27,10 +27,8 @@
 # 0.1.7 (2026-12-19, pack revision 22, sign-off item SC2, sim review r24 S4): a first alert row for much less
 # urine said with a urine word ("idrari az", "cisim azaldi", "hic cis yapmadi", ...) → the new red flag
 # `low_urine`. No prior, likelihood, deny cue, other alert row or dedupe rule changed.
-# Table for pack revision 33 (DRAFT, pending the owner's sign-off, owner decision 155, 2026-12-22): the red-flag audit's must-add
-# items (new wording, rules and told-flag cues; reused signed items), drafted and not yet signed.
 department: dahiliye
-version: "0.1.8"
+version: "0.1.7"
 status: signed
 signoff: {role: "clinician", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-19", revision: 22}
 sources:
@@ -91,9 +89,6 @@ alerts:
   - cues: ["kafasi karisik", "tanimiyor", "bilinci bulanik", "sacmaliyor", "sacmaliyo", "tanimiyo"]
     items: [drowsy_confused]
     reader: false
-  # Pack revision 33 (DRAFT, pending sign-off; owner decision 155): the red-flag audit's must-add items.
-  - cues: ["kafasi karisik", "bilinci bulanik", "tanimiyor"]
-    items: [drowsy_confused]
 # Pack revision 16 (sign-off item 18): a denial beside a gradual onset is kept, checked (see noroloji).
 deny_cues:
   # Pack revision 16 (sign-off item 18, sim review r18 M6): the same for the sudden severe abdominal pain.

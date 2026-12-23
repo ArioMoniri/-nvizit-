@@ -118,7 +118,11 @@ async def test_f7_told_red_flag_is_asked_as_the_signed_check(make_app, staff_hea
         assert q["item_id"] == "sudden_one_side_weakness"
         told = q["told"]
         assert told["value"] == "yes" and told["fact_id"]
-        assert q["confirm_tr"] == f"Anlattığınıza göre: {told['label_tr']}: {told['value_tr']}. Doğru mu?"
+        # Pack revision 33 (draft, decision 152): the item's own confirmation of the told "yes".
+        assert q["confirm_tr"] == (
+            "Yüzünüzün, kolunuzun ya da bacağınızın bir tarafında birden güçsüzlük veya uyuşma olduğunu "
+            "söylediniz. Doğru anladım mı?"
+        )
         # "Evet" answers with the told value: RED, with the onset prompt for staff.
         state = await answer(client, sid, q["item_id"], told["value"], "c1")
         assert state["screen"] == "red_core"

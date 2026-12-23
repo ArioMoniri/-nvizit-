@@ -31,7 +31,7 @@ items:
     red_flag: true
     module: ha_ddx_over_50
     section: warning_signs
-    label_tr: "Baş ağrısıyla görme bozukluğu (50 yaş ve üstü)"
+    label_tr: "Baş ağrısıyla görme bozukluğu"
     text_tr: "Son günlerde bir ya da iki gözünüzde bulanık görme, çift görme ya da gelip geçen görme kaybı oldu mu?"
     text_proxy_tr: "Son günlerde hastanın bir ya da iki gözünde bulanık görme, çift görme ya da gelip geçen görme kaybı oldu mu?"
     # Pack revision 33 (owner decision 152, pending sign-off): the confirmation of a told "yes".

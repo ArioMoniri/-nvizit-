@@ -10,7 +10,7 @@
 translation_version: 1
 pack_id: uroloji
 language: ar
-source_sha256: b1938bb29b028a30dc54e32f1f81dd7a116375d98d2bbbfa909167fce75e5b5b
+source_sha256: 1d7defdb706b2696bf430cbc2df2370fc63891c60d94702cddb12ad67cb8f3c4
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-19"}
 department_name: المسالك البولية
@@ -21,6 +21,7 @@ triage_texts:
 modules:
   testis: شكاوى الخصية
   uro_fever: الحمّى
+  colic_risk: "كليتاكم"
 items:
   urinary_retention:
     label: عدم القدرة على التبول
@@ -68,5 +69,11 @@ items:
     proxy: "هل لدى المريض انتصاب مؤلم مستمر منذ أكثر من أربع ساعات ولا يزول؟"
     told: "ذكرتم أن لديكم انتصابًا مؤلمًا مستمرًا منذ أكثر من أربع ساعات ولا يزول. هل هذا صحيح؟"
     told_proxy: "ذكرتم أن لدى المريض انتصابًا مؤلمًا مستمرًا منذ أكثر من أربع ساعات ولا يزول. هل هذا صحيح؟"
+  single_kidney:
+    label: "كلية واحدة أو كلية مزروعة"
+    text: "هل لديكم كلية واحدة فقط، أو خضعتم لزراعة كلية؟"
+    proxy: "هل لدى المريض كلية واحدة فقط، أو خضع لزراعة كلية؟"
+    told: "ذكرتم أن لديكم كلية واحدة فقط أو أنكم خضعتم لزراعة كلية. هل هذا صحيح؟"
+    told_proxy: "ذكرتم أن لدى المريض كلية واحدة فقط أو أنه خضع لزراعة كلية. هل هذا صحيح؟"
 red_scripts:
   s_red_uroloji: تم إبلاغ أحد الموظفين. سيأتي إليكم أحد على الفور. يُرجى الجلوس والاستراحة في هذه الأثناء.

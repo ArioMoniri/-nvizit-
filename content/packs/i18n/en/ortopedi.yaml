@@ -8,7 +8,7 @@
 translation_version: 1
 pack_id: ortopedi
 language: en
-source_sha256: c44ce84c42c48beb2589b132312fe7535315d0206649473657950e1136c5362c
+source_sha256: fabbd92f358c7a3c3686932009fe7c9c4d0bebe87950e66bb15808d2d4be6ae0
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-19"}
 department_name: Orthopaedics and Traumatology

@@ -492,7 +492,8 @@ def test_item_11_round_18_p6_fever_and_flank_pain_is_yellow(repo: PackRegistry) 
     # P6: 45F, 38.5 fever, rigors, right flank pain after a urinary infection.
     persona = {"fever_present": "yes", "chills": "yes", "pain_present": "yes", "pain_sites": ["bel"]}
     level, fired = _fires(repo, "uroloji", persona)
-    assert level == "YELLOW" and "y_uro_fever_flank" in fired
+    # Pack revision 33 (draft, on-site round 4; test_signoff_r33): fever with rigors and flank pain is RED.
+    assert "y_uro_fever_flank" in fired and level == ("RED" if "r_uro_fever_colic" in fired else "YELLOW")
     for answers in (
         {"fever_present": "yes", "chills": "yes"},
         {"fever_present": "yes", "pain_sites": ["bel"]},

@@ -286,7 +286,7 @@ def test_n1_the_fluid_row_has_the_ten_new_cues() -> None:
     assert row.items == ("pregnancy", FLUID) and row.reader
     assert not row.deny and not row.story_subject and not row.third_person
     assert validate_table(OBS, REG.pack("kadin_dogum")) == []
-    assert len(OBS.alerts) == 6  # pack revision 33 (draft, decision 155): the shoulder-tip row
+    assert len(OBS.alerts) == 5
 
 
 @pytest.mark.parametrize(

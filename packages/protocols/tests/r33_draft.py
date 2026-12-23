@@ -24,14 +24,26 @@ def signed_or_pending(dept: str, digest: str, signed: set[tuple[str, str]]) -> b
 
 
 def draft_file(path: Path) -> bool:
-    """A pack or decision table that revision 33 changed (its draft header)."""
+    """A pack or decision table that revision 33 changed (its header names revision 33, pending sign-off)."""
     text = path.read_text(encoding="utf-8")
-    return (
-        "revision 33 (DRAFT" in text or "Pack revision 33 (DRAFT" in text or "pack revision 33, DRAFT" in text
-    )
+    return "revision 33" in text and "pending" in text and "sign-off" in text
 
 
 def bumped(have: str, want: str) -> bool:
     """``have`` is ``want`` or the one revision-33 step after it."""
     a, b = (tuple(int(x) for x in v.split(".")) for v in (have, want))
     return a == b or (a[:2] == b[:2] and a[2] == b[2] + 1)
+
+
+#: The yes/no items revision 33 adds (decision 155, on-site rounds; test_signoff_r33).
+NEW_YES_NO = frozenset(
+    {
+        "sudden_vision_double", "sudden_breathless_onset", "hernia_incarcerated", "priapism",
+        "sudden_hearing_loss", "penetrating_eye_injury", "retinal_detachment_signs", "shoulder_tip_pain",
+        "child_face_swelling", "child_colour", "child_green_vomit", "child_testicular_pain",
+        "child_ingestion",
+        "self_harm_act", "skin_spreading_painful", "rising_pain_after_injury", "open_fracture", "hypo_now",
+        "dialysis_missed", "sickle_crisis", "mscc_symptoms", "gca_visual", "aaa_pain", "on_dialysis",
+        "low_immunity", "sickle_cell", "single_kidney",
+    }
+)  # fmt: skip

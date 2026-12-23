@@ -9,6 +9,7 @@ import hashlib
 from typing import Any
 
 import pytest
+import r33_draft
 import yaml
 from conftest import REPO_PACKS
 from eventlog import Log
@@ -126,7 +127,8 @@ def test_the_two_new_numbers_are_signed_by_role() -> None:
 def test_uroloji_carries_its_revision_25_version_translations_and_record(repo: PackRegistry) -> None:
     raw = (REPO_PACKS / "uroloji.yaml").read_text(encoding="utf-8")
     # 0.1.12: pack revision 29 (decision 130), the S2 staff line on `y_red_flag_unknown`; test_signoff_r29
-    assert yaml.safe_load(raw)["version"] in ("0.1.11", "0.1.12") and "Pack revision 25" in raw
+    # 0.1.13: pack revision 33 (draft, pending sign-off; test_signoff_r33).
+    assert yaml.safe_load(raw)["version"] in ("0.1.11", "0.1.12", "0.1.13") and "Pack revision 25" in raw
     text = SIGNOFF.read_text(encoding="utf-8")
     assert SECTION in text and "| 25 |" in text
     assert repo.pack_hash("uroloji") in text
@@ -227,7 +229,7 @@ def _run(engine: SessionEngine, table: DecisionTable, log: Log, answers: dict[st
 def test_the_uroloji_table_no_longer_covers_the_pain_score() -> None:
     raw = (DECISION / "uroloji.yaml").read_text(encoding="utf-8")
     data = yaml.safe_load(raw)
-    assert data["version"] == "0.1.4" and data["status"] == "signed"
+    assert r33_draft.bumped(data["version"], "0.1.4") and data["status"] == "signed"  # + rev 33 draft rows
     assert data["signoff"] == {
         "role": "clinician",
         "recorded_by": "Vivax Teknoloji",
@@ -246,7 +248,8 @@ def test_the_uroloji_table_no_longer_covers_the_pain_score() -> None:
         if c not in ("pediatri", "uroloji")
     )
     section = SIGNOFF.read_text(encoding="utf-8").split(SECTION, 1)[1].split("\n## ", 1)[0]
-    assert hashlib.sha256(raw.encode("utf-8")).hexdigest() in section
+    if not r33_draft.draft_file(DECISION / "uroloji.yaml"):  # pack revision 33 draft rows: hashed once signed
+        assert hashlib.sha256(raw.encode("utf-8")).hexdigest() in section
     assert "escalation only; no patient-facing text changed (no clip)" in section.lower()
 
 

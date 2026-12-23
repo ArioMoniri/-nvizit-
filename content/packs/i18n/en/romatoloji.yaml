@@ -5,7 +5,7 @@
 translation_version: 1
 pack_id: romatoloji
 language: en
-source_sha256: 9bf442a0cbd1704eb54ad87f4a84c354ff91582f45a786692240734d518e9819
+source_sha256: 36188a23b96c4126211495545c08eb08307577eb18acd82ee0ee67627900d9e2
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
 department_name: Rheumatology
@@ -15,7 +15,7 @@ triage_texts:
   RED: Please tell a staff member right away. We will help you straight away.
 items:
   gca_visual:
-    label: "Vision problems with headache (age 50 and over)"
+    label: "Vision problems with headache"
     text: "In the last few days, have you had blurred vision, double vision or vision loss that comes and goes, in one or both eyes?"
     proxy: "In the last few days, has the patient had blurred vision, double vision or vision loss that comes and goes, in one or both eyes?"
     told: "You said that in the last few days you have had blurred vision, double vision or vision loss that comes and goes. Is that right?"

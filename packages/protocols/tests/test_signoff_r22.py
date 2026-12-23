@@ -723,7 +723,10 @@ def test_sc8_a_told_no_on_an_item_that_is_no_red_flag_is_put_as_a_check() -> Non
     "text", ["evet", "dogru", "he", "aynen", "evet yok", "evet ateşim yok", "doğru, ateşim yok"]
 )
 def test_sc8_a_bare_confirmation_confirms_the_told_no(text: str) -> None:
-    assert _reply("uroloji", "fever_present", text, told_value="no") == [("no", N)]
+    # Pack revision 33 (draft, on-site round 4): uroloji's fever is now read by a RED rule and opens red
+    # flags, so a told "no" there is its own question (test_signoff_r22_review); enfeksiyon_hastaliklari
+    # keeps the calm check.
+    assert _reply("enfeksiyon_hastaliklari", "fever_present", text, told_value="no") == [("no", N)]
 
 
 @pytest.mark.parametrize(
@@ -739,7 +742,9 @@ def test_sc8_a_bare_confirmation_confirms_the_told_no(text: str) -> None:
     ],
 )
 def test_sc8_anything_else_is_never_a_confirmed_no(text: str, want: list[Any]) -> None:
-    assert _reply("uroloji", "fever_present", text, told_value="no") == want
+    assert (
+        _reply("enfeksiyon_hastaliklari", "fever_present", text, told_value="no") == want
+    )  # rev 33: see above
 
 
 def test_sc8_a_red_flag_told_no_is_still_its_own_question() -> None:

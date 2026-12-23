@@ -349,7 +349,7 @@ def test_item_1_the_three_rows_name_their_own_red_flag(repo: PackRegistry, table
     # The two rows the item leaves as they were.
     assert rows[("cok kan kaybed", "kanama durmuyor", "durmayan kanama")].items == ("severe_bleeding",)
     assert rows[("pihti", "pihti geliyor")].items == ("preg_vaginal_bleeding",)
-    assert len(table.alerts) == 6  # pack revision 33 (draft, decision 155): the shoulder-tip row
+    assert len(table.alerts) == 5
     # The positive stems are gone: no cue of the table starts with "bebegim hareket" or "bebek kipirda".
     said = {" ".join(c) for a in table.alerts for c in a.cues}
     assert not {"bebegim hareket", "bebek kipirda"} & said
@@ -638,9 +638,12 @@ def test_item_4_the_reliever_threshold_is_not_lowered(repo: PackRegistry) -> Non
 def test_item_5_the_hip_line(repo: PackRegistry, site: dict[str, Any]) -> None:
     answers = {"recent_injury": "yes", "cannot_bear_weight": "hic", **site}
     assert HIP_LINE in _lines(repo, "ortopedi", answers)
-    # Staff text only: the level comes from the signed weight-bearing rule, as before.
+    # Staff text only: the level comes from the signed weight-bearing rule, as before. Pack revision 33
+    # (draft, on-site round 4, pending the owner's sign-off; test_signoff_r33) proposes RED for this one
+    # combination.
     level, fired = _fires(repo, "ortopedi", answers)
-    assert level == "YELLOW" and "y_cannot_bear_weight" in fired
+    assert "y_cannot_bear_weight" in fired
+    assert level == ("RED" if "r_fall_hip_cannot_bear" in fired else "YELLOW")
 
 
 @pytest.mark.parametrize(
