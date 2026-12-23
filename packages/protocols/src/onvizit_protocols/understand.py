@@ -1652,10 +1652,6 @@ def _read_whole(
         now_over = any(w in _OVER_WORDS for w in toks)  # "geçti": it was there
         if past_event and not yes and not denied:
             return _YesNo(abstain="past_event")  # "hayır, şimdi yok" to "… oldu mu?" (R2-M6)
-        if red_flag and yes and not no and not negated:
-            # Site hotfix (P0): "evet şu an da kanıyor" to the bleeding red flag: an explicit yes said with
-            # "şu an" and the symptom is a checked yes, never "episodic" (asked again until "Bilmiyorum").
-            return _YesNo("yes", True)
         if (no or yes) and described or not (no or yes) and (described or now_over):
             return _YesNo(abstain="episodic")  # "merdivende oluyor, şu an yok": not an absolute no
         if not (no or yes):
@@ -5369,7 +5365,8 @@ def understand(
     got = _r23(item, text, _understand_whole(item, text, answered, lexicon))
     got = _history_reply(item, text, _family_reply(item, text, _r24(item, text, got, answered, lexicon)))
     got = _s17(item, text, _r25(item, text, got, answered, lexicon), answered, lexicon)
-    return _explicit_red_flag_yes(item, text, _not_known_said(item, text, got))
+    got = _death_wish(item, text, _litotes(item, text, _not_known_said(item, text, got)))
+    return _explicit_red_flag_yes(item, text, got)
 
 
 #: Pack revision 23 (sign-off items H1, H2, H4, H5, P1): the sibling and children counts.
@@ -8200,12 +8197,68 @@ def _explicit_red_flag_yes(item: ItemTerms, text: str, got: Understanding) -> Un
         if toks[i : i + len(lt)] == lt
         for d in range(len(lt))
     }
+    now_no = set()
     for k, w in enumerate(toks):
         if k in own:
             continue
-        if (w in _NO_WORDS or k in pairs) and not any(abs(k - j) <= _NOW_REACH for j in now):
-            return got  # "evet ama kanama yok", "evet hiç olmadı": never lifted to a yes
+        if w in _NO_WORDS or k in pairs:
+            if not any(abs(k - j) <= _NOW_REACH for j in now):
+                return got  # "evet ama kanama yok", "evet hiç olmadı": never lifted to a yes
+            now_no.add(k)
+    # Only the time words may stand in the way: the reply without them (and without a "not now") is a yes,
+    # or names the flag's inability ("evet birden konuşamadı"). A signed abstention for another reason
+    # stays ("evet hareket ediyor" to reduced movements, a bare "var" to "… daha sık hâle geldi mi?").
+    timed = _red_time_spans(toks) | now | now_no
+    rest = [w for k, w in enumerate(toks) if k not in timed]
+    if any(_ABILITY_NEG.match(w) for w in rest[1:]):
+        return Understanding(candidates=(Understood("yes", text.strip(), "needs_check"),))
+    if not timed:
+        return got
+    content = [
+        w for k, w in enumerate(toks) if k and k not in timed and k not in own and w not in _GLUE | _FILLERS
+    ]
+    if all(_names_item(w, item.item_id, item.labels) for w in content):
+        return Understanding(candidates=(Understood("yes", text.strip(), "needs_check"),))  # "evet, şu an"
+    plain = understand(item, " ".join(rest))
+    if plain.intent is not None or [c.value for c in plain.candidates] != ["yes"]:
+        return got
     return Understanding(candidates=(Understood("yes", text.strip(), "needs_check"),))
+
+
+#: The time words and tenses of a reply to a red flag (folded): "şu an", "birden", "dün", "geçen hafta",
+#: "bazen", "now", "suddenly", "вчера", "الان", ….
+_RED_TIME_WORDS = frozenset(
+    _f(w)
+    for w in (
+        "simdi suan artik birden aniden dun dunden hala bazen arada arasira sabah aksam gece "
+        "now suddenly yesterday still sometimes today сейчас вдруг внезапно вчера иногда сегодня "
+        "الان فجاه امس احيانا اليوم"
+    ).split()
+)
+_RED_TIME_PHRASES = tuple(
+    tuple(_f(w) for w in p.split())
+    for p in (
+        "su an",
+        "su anda",
+        "gecen hafta",
+        "bu sabah",
+        "ara sira",
+        "right now",
+        "last week",
+        "до сих пор",
+    )
+)
+#: An abilitive negative verb ("konuşamadı", "yutamıyorum", "göremiyorum", "kaldıramadım"): the flag's
+#: inability said, a yes beside an explicit "evet".
+_ABILITY_NEG = re.compile(r"^\w{2,}y?[ae]m(?:[ae]d[iu]\w*|[iu]yo\w*|[ae]z\w*)$")
+
+
+def _red_time_spans(toks: Sequence[str]) -> set[int]:
+    out = {k for k, w in enumerate(toks) if w in _RED_TIME_WORDS}
+    for p in _RED_TIME_PHRASES:
+        n = len(p)
+        out |= {i + d for i in range(len(toks) - n + 1) if tuple(toks[i : i + n]) == p for d in range(n)}
+    return out
 
 
 def answer_beside_said(item: ItemTerms, text: str) -> bool:
@@ -8257,3 +8310,60 @@ def _not_known_said(item: ItemTerms, text: str, got: Understanding) -> Understan
         if any(_word_is(w, o) is not None for w in toks for o in said):
             return got
     return Understanding(candidates=(Understood("unknown", text.strip(), "needs_check"),))
+
+
+#: Words a Turkish litotes may carry beside its two negations ("yok değil yani", "olmadı da değil").
+_LITOTES_GLUE = frozenset("da de yani hic aslinda valla vallahi ki".split())
+
+
+def _litotes(item: ItemTerms, text: str, got: Understanding) -> Understanding:
+    """Verifier probe (kit 3e): on a red flag, the Turkish litotes "yok değil", "olmadı değil", "olmuyor
+    değil", "hiç olmuyor değil" (a double negative: it is there, it does happen) is a checked yes, never a
+    "no"; the tag question "değil mi" ("isn't it?") is no answer. Only a reply of those words alone."""
+    if not item.red_flag or item.kind != "yes_no" or got.intent is not None:
+        return got
+    toks = [t for t in tokens(text) if t not in (",", ".", ";", "!")]
+    if "degil" not in toks and "sayilmaz" not in toks:
+        return got
+    words = [t for t in toks if t not in _LITOTES_GLUE and t != "?"]
+    if words in (["degil", "mi"], ["degil", "mu"]):
+        return Understanding(abstain="question")
+    if len(words) >= 2 and words[-1] in ("degil", "sayilmaz"):
+        neg = words[-2]
+        before = words[:-2]
+        if (neg in ("yok", "olmadi", "olmuyor", "olmuyo") or (neg.isascii() and _TR_NEG_VERB(neg))) and all(
+            w in _LITOTES_FRAME or _names_item(w, item.item_id, item.labels) for w in before
+        ):
+            # "öyle bir şey yok değil", "güçsüzlük yok değil", "yok sayılmaz"
+            return Understanding(candidates=(Understood("yes", text.strip(), "needs_check"),))
+        if neg in ("yok", "olmadi", "olmuyor", "olmuyo") and [u.value for u in got.candidates] == ["no"]:
+            return Understanding()  # a litotes about something else: never a "no", asked again
+    return got
+
+
+#: Words that may open a litotes ("öyle bir şey yok değil").
+_LITOTES_FRAME = frozenset("oyle boyle bir sey seyler".split())
+
+
+#: A wish to die said in the patient's words (folded): "yaşamak istemiyorum", "ölmek istiyorum",
+#: "kendimi öldürmek istiyorum", "canıma kıymak istiyorum" (never the bare topic word "intihar").
+_DEATH_WISH = re.compile(
+    r"\byasamak\s+istemiyo\w*|\bolmek\s+istiyo\w*|\bkendimi\s+oldurmek\s+istiyo\w*|\bcanima\s+kiymak\s+istiyo\w*"
+)
+
+
+def _death_wish(item: ItemTerms, text: str, got: Understanding) -> Understanding:
+    """Verifier probe (kit 3e): "yaşamak istemiyorum" to the self-harm thoughts question was a "no" (its
+    negated verb): a wish to die is a checked yes there; to any other red flag it is never a "no" (asked
+    again, the patient is heard by the staff in the visit, never by an answer to another question)."""
+    if not item.red_flag or item.kind != "yes_no" or got.intent is not None:
+        return got
+    if not _DEATH_WISH.search(" ".join(tokens(text))):
+        return got
+    if item.item_id == "self_harm_thoughts":
+        if [u.value for u in got.candidates] != ["yes"]:
+            return Understanding(candidates=(Understood("yes", text.strip(), "needs_check"),))
+        return got
+    if "no" in [u.value for u in got.candidates]:
+        return Understanding()
+    return got
