@@ -6,6 +6,8 @@ import "./tokens.css";
 import "@/components/ui/ui.css";
 import "./ops.css";
 import "@/layout/shell.css";
+import "@/components/data/dataTable.css";
+import "./responsive.css";
 import "./redesign.css";
 
 export const metadata: Metadata = {

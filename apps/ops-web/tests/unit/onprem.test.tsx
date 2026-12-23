@@ -641,6 +641,13 @@ describe("settings model", () => {
 });
 
 describe("what a speech probe found", () => {
+  // The settings page opens one group at a time; these checks read every group at once.
+  beforeEach(() => {
+    window.location.hash = "#tum";
+  });
+  afterEach(() => {
+    window.location.hash = "";
+  });
   const fmt = (n: number) => String(n);
 
   it("describes the request and answer shape in one line", () => {
@@ -708,6 +715,13 @@ function renderInShell(children: React.JSX.Element, session: Partial<SessionInfo
 const row = (key: string) => document.querySelector(`form[data-key="${key}"]`) as HTMLElement;
 
 describe("SettingsScreen", () => {
+  // The settings page opens one group at a time; these checks read every group at once.
+  beforeEach(() => {
+    window.location.hash = "#tum";
+  });
+  afterEach(() => {
+    window.location.hash = "";
+  });
   it("builds every group and field from the registry, with bounds and when a value applies", async () => {
     renderInShell(<SettingsScreen />, {}, { "GET /settings": json(SETTINGS) });
     await waitFor(() => expect(row("voice.rate_default")).toBeTruthy());
@@ -887,6 +901,13 @@ describe("setting texts", () => {
 });
 
 describe("SettingsScreen fields", () => {
+  // The settings page opens one group at a time; these checks read every group at once.
+  beforeEach(() => {
+    window.location.hash = "#tum";
+  });
+  afterEach(() => {
+    window.location.hash = "";
+  });
   it("names options, shows the key small, and offers Save only for a changed value", async () => {
     renderInShell(<SettingsScreen />, {}, { "GET /settings": json(SETTINGS) });
     await waitFor(() => expect(row("colleague.mode")).toBeTruthy());
@@ -1049,8 +1070,11 @@ describe("TestPatientsScreen", () => {
       "POST /acceptance-patients": json(P, 201),
       [`DELETE /acceptance-patients/${P.id}`]: new Response(null, { status: 204 }),
     });
-    const cells = within(await screen.findByRole("row", { name: /kabul-1/ })).getAllByRole("cell").map((c) => c.textContent);
-    expect(cells.slice(0, 4)).toEqual(["kabul-1", "*********46", "Dahiliye", "TEST-kabul-1 · 10:30"]);
+    const tpRow = await screen.findByRole("row", { name: /kabul-1/ });
+    expect(within(tpRow).getByRole("rowheader").textContent).toBe("Ayrıntıyı aç: kabul-1");
+    // The first cell selects the row for the bulk removal.
+    const cells = within(tpRow).getAllByRole("cell").map((c) => c.textContent);
+    expect(cells.slice(1, 4)).toEqual(["*********46", "Dahiliye", "TEST-kabul-1 · 10:30"]);
     const fill = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
     for (const [label, value] of [["Etiket", "kabul-2"], ["Ad", "Test"], ["Soyad", "Hasta"], ["Bölüm kodu", "kardiyoloji"], ["Bölüm adı", "Kardiyoloji"], ["Hekim", "Test Hekim"]] as const) fill(label, value);
     fill("T.C. kimlik no", "10000000147");
@@ -1097,8 +1121,10 @@ describe("TracesScreen (RB-50)", () => {
     const calls = renderInShell(<TracesScreen />, {}, { "GET /traces?red=true&unread=1": json(LIST), "GET /traces/summary?red=true&unread=1": json(STATS), "GET /traces/latency": json(LATENCY) });
     const table = await screen.findByRole("table", { name: "Görüşme izleri" });
     expect(within(table).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["İz", "Tarih", "Bölüm", "Kırmızı", "Soru", "Okunamayan", "Yeniden", "Öncül reddi", "Model hatası"]);
-    const cells = within(screen.getByRole("row", { name: /0193d2c4/ })).getAllByRole("cell").map((c) => c.textContent);
-    expect(cells).toEqual(["0193d2c4", "2026-12-21", "dahiliye", "Evet", "12", "2", "1", "1", "1"]);
+    const traceRow = screen.getByRole("row", { name: /0193d2c4/ });
+    expect(within(traceRow).getByRole("rowheader").textContent).toBe("0193d2c4");
+    const cells = within(traceRow).getAllByRole("cell").map((c) => c.textContent);
+    expect(cells).toEqual(["2026-12-21", "dahiliye", "Evet", "12", "2", "1", "1", "1"]);
     expect(screen.getByRole("link", { name: "Aç 0193d2c4" }).getAttribute("href")).toBe(`/izler/?id=${TID}`);
     expect((screen.getByRole("checkbox", { name: "Okunamayan yanıt var" }) as HTMLInputElement).checked).toBe(true);
     expect(await screen.findByText("chest_pain_present")).toBeTruthy();
@@ -1176,7 +1202,8 @@ describe("ReportsScreen (RB-57)", () => {
       [`POST /line-reports/${RID}/handled`]: json({ ...R, handled_at: "2026-12-21T10:00:00Z", handled_by: "yonetici-a" }),
     });
     const table = await screen.findByRole("table", { name: "Satır bildirimleri" });
-    expect(within(table).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Tarih", "Tür", "Satır", "Konuşan", "Ses", "Not", "Durum"]);
+    // The first column selects rows for the bulk actions.
+    expect(within(table).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["", "Tarih", "Tür", "Satır", "Konuşan", "Ses", "Not", "Durum"]);
     expect(screen.getByText("[AD] ses bozuk")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Katalogda aç" }).getAttribute("href")).toBe("/sorular/?department=dahiliye&item=chest_pain_present");
     expect(screen.getByRole("link", { name: "İzi aç 0193d2c4" }).getAttribute("href")).toBe(`/izler/?id=${TID}`);
@@ -1298,9 +1325,13 @@ describe("RecordsScreen", () => {
     const cells = within(first).getAllByRole("cell").map((c) => c.textContent);
     expect(cells.slice(0, 7)).toEqual(["19.12.2026", "Kardiyoloji", "*********47 · D. K.", "Dolduruldu", "Evet", "2", expect.any(String)]);
     expect(cells.slice(7)).toEqual(["Evet", "Evet"]);
-    expect(within(first).getByRole("link", { name: "Kaydı aç: 0b7e4a51" }).getAttribute("href")).toBe(
+    // The row opens a side drawer with its fields and the way to the whole row.
+    fireEvent.click(within(first).getByRole("button", { name: "Ayrıntıyı aç: 0b7e4a51" }));
+    const drawer = await screen.findByRole("dialog", { name: "Kayıt 0b7e4a51" });
+    expect(within(drawer).getByRole("link", { name: "Kaydı aç: 0b7e4a51" }).getAttribute("href")).toBe(
       `/kayitlar/?id=${A}&geri=${encodeURIComponent("/kayitlar/?department=KARD&red=true")}`,
     );
+    fireEvent.keyDown(drawer, { key: "Escape" });
     expect(screen.getByRole("row", { name: /9e1f3a24/ }).textContent).toContain("Kimlik silinmiş");
     // The filters are the page address: a plain GET form with the current values.
     const form = document.querySelector("form.onp-filters") as HTMLFormElement;
@@ -1309,8 +1340,8 @@ describe("RecordsScreen", () => {
     expect((screen.getByRole("combobox", { name: "Bölüm" }) as HTMLSelectElement).value).toBe("KARD");
     const body = document.body.textContent ?? "";
     for (const secret of ["10000000147", "Deneme Kişi", "göğüs ağrısı", "Deneme hikâyesi"]) expect(body).not.toContain(secret);
-    expect(screen.getByRole("navigation", { name: "Sayfalar" }).textContent).toContain("1–3 / 3");
-    expect(screen.queryByRole("button", { name: /indir|dışa aktar|download|export/i })).toBeNull();
+    expect(document.querySelector(".dt-count")?.textContent).toBe("3 kayıttan 1–3");
+    expect(screen.queryByRole("button", { name: /indir|dışa aktar|download|export|csv/i })).toBeNull();
   });
 
   it("pages with the filters kept and says when nothing matches", async () => {
@@ -1425,6 +1456,13 @@ describe("RecordsScreen", () => {
 });
 
 describe("connections (RB-38)", () => {
+  // The settings page opens one group at a time; these checks read every group at once.
+  beforeEach(() => {
+    window.location.hash = "#tum";
+  });
+  afterEach(() => {
+    window.location.hash = "";
+  });
   const SECRETS = {
     items: [
       { name: "elevenlabs.api_key", used_by: "inference", paired: false, set: false, fingerprint: null, updated_at: null, version: 0 },

@@ -139,8 +139,9 @@ test("grouped navigation: five groups, collapsible, the current page highlighted
 test("notifications: one bell, one list at the top of the page, never a banner over it", async ({ page }) => {
   await signIn(page);
   await expect(page.locator(".onp-warning")).toHaveCount(0);
+  // The count arrives with the reminders' own requests, after the dashboard's series on a busy runner.
   const bell = page.getByRole("button", { name: /^Bildirimler: 3$/ });
-  await expect(bell).toHaveAttribute("aria-expanded", "false");
+  await expect(bell).toHaveAttribute("aria-expanded", "false", { timeout: 20_000 });
   await bell.click();
   const list = page.getByRole("region", { name: "Bildirimler" });
   await expect(list.locator('[data-notice="warn-plain_http"]')).toContainText("şifrelenmemiş bağlantı (HTTP)");

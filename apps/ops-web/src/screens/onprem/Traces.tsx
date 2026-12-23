@@ -3,6 +3,7 @@ import { Card, InlineError, PageHeader, Skeleton } from "@onvizit/ui";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useId, useState } from "react";
 import { adminApi, isAdminApiError, type Latency, type TraceDetail, type TraceEvent, type TraceFilters, type TraceList, type TraceStats, type TraceTop } from "@/lib/adminApi";
+import { DataTable } from "@/components/data";
 import { errorText, translateOr, useI18n, type MessageKey } from "@/onprem/i18n";
 import { shortId } from "@/onprem/recordsModel";
 
@@ -152,58 +153,40 @@ function TraceListView({ params }: { params: URLSearchParams }) {
             <h2 className="onp-group__title" id={`${ids}-th`}>
               {t("traces.title")}
             </h2>
-            <div className="ops-table-scroll" tabIndex={0} role="region" aria-labelledby={`${ids}-th`}>
-              <table className="ops-table" aria-label={t("traces.title")}>
-                <thead>
-                  <tr>
-                    <th scope="col">{t("traces.col.id")}</th>
-                    <th scope="col">{t("traces.col.date")}</th>
-                    <th scope="col">{t("traces.col.department")}</th>
-                    <th scope="col">{t("traces.col.red")}</th>
-                    <th scope="col" className="num">
-                      {t("traces.col.questions")}
-                    </th>
-                    <th scope="col" className="num">
-                      {t("traces.col.unread")}
-                    </th>
-                    <th scope="col" className="num">
-                      {t("traces.col.reasks")}
-                    </th>
-                    <th scope="col" className="num">
-                      {t("traces.col.premise")}
-                    </th>
-                    <th scope="col" className="num">
-                      {t("traces.col.modelErrors")}
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {load.data.items.map((r) => (
-                    <tr key={r.trace_id}>
-                      <td>
-                        <a className="onp-link" href={`/izler/?id=${encodeURIComponent(r.trace_id)}`} aria-label={`${t("traces.open")} ${shortId(r.trace_id)}`}>
-                          {shortId(r.trace_id)}
-                        </a>
-                        {r.open ? <span className="onp-trace-chip"> {t("traces.live")}</span> : null}
-                      </td>
-                      <td>{r.started_on}</td>
-                      <td>{r.department ?? "—"}</td>
-                      <td>{r.red ? <span className="onp-trace-chip onp-trace-chip--red">{t("traces.yes")}</span> : t("traces.no")}</td>
-                      <td className="num">{r.questions}</td>
-                      <td className="num">{r.unread}</td>
-                      <td className="num">{r.reasks}</td>
-                      <td className="num">{r.premise_denials}</td>
-                      <td className="num">{r.model_errors}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            {load.data.offset + load.data.items.length < load.data.total ? (
-              <a className="onp-link" href={more()}>
-                {t("traces.more")}
-              </a>
-            ) : null}
+            {/* The list's own export (above) is the audited one; the table offers no CSV of its own. */}
+            <DataTable
+              id="izler"
+              title={t("traces.title")}
+              rows={load.data.items}
+              rowKey={(r) => r.trace_id}
+              noun="traces"
+              csv={false}
+              server={{ total: load.data.total, offset: load.data.offset, more: load.data.offset + load.data.items.length < load.data.total ? more() : null, query: params.toString().replace(/(^|&)offset=\d+/, ""), base: "/izler/" }}
+              columns={[
+                {
+                  id: "id",
+                  header: t("traces.col.id"),
+                  value: (r) => shortId(r.trace_id),
+                  sortable: false,
+                  cell: (r) => (
+                    <>
+                      <a className="onp-link" href={`/izler/?id=${encodeURIComponent(r.trace_id)}`} aria-label={`${t("traces.open")} ${shortId(r.trace_id)}`}>
+                        {shortId(r.trace_id)}
+                      </a>
+                      {r.open ? <span className="onp-trace-chip"> {t("traces.live")}</span> : null}
+                    </>
+                  ),
+                },
+                { id: "date", header: t("traces.col.date"), value: (r) => r.started_on, nowrap: true },
+                { id: "department", header: t("traces.col.department"), value: (r) => r.department ?? "—" },
+                { id: "red", header: t("traces.col.red"), value: (r) => (r.red ? t("traces.yes") : t("traces.no")), cell: (r) => (r.red ? <span className="onp-trace-chip onp-trace-chip--red">{t("traces.yes")}</span> : t("traces.no")) },
+                { id: "questions", header: t("traces.col.questions"), value: (r) => r.questions, align: "end" },
+                { id: "unread", header: t("traces.col.unread"), value: (r) => r.unread, align: "end" },
+                { id: "reasks", header: t("traces.col.reasks"), value: (r) => r.reasks, align: "end" },
+                { id: "premise", header: t("traces.col.premise"), value: (r) => r.premise_denials, align: "end" },
+                { id: "errors", header: t("traces.col.modelErrors"), value: (r) => r.model_errors, align: "end" },
+              ]}
+            />
           </Card>
         ) : null}
       </div>

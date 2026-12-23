@@ -12,6 +12,7 @@ import type { Access, Account, PendingAction } from "@/lib/types";
 import { countdown, useNow } from "@/lib/useNow";
 import { opsUrl, sendOps, useOps, type OpsError } from "@/lib/useOps";
 import { ShortId } from "@/components/ShortId";
+import { DataTable } from "@/components/data";
 
 const DAY = 86_400_000;
 
@@ -75,43 +76,32 @@ export function AccessScreen() {
       <DataCard title="Hesaplar ve roller" meta="60 günlük hareketsizlikte otomatik kapanır" state={access} skeleton="row">
         {(a) =>
           a.realms.length ? (
-            <>
-              {a.realms.map((r) => (
-                <table className="ops-table" key={r.realm}>
-                  <caption>
-                    Alan: <code>{r.realm}</code>
-                  </caption>
-                  <thead>
-                    <tr>
-                      <th scope="col">Hesap</th>
-                      <th scope="col">Roller</th>
-                      <th scope="col">Son giriş</th>
-                      <th scope="col">Hareketsizlik</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {r.accounts.map((acc) => {
-                      const s = inactivity(acc, now);
-                      return (
-                        <tr key={acc.account_id}>
-                          <th scope="row">
-                            {acc.username ?? acc.account_id}
-                            <div className="ops-sub">
-                              <code>{acc.account_id}</code>
-                            </div>
-                          </th>
-                          <td>{acc.roles.map(roleLabel).join(", ") || "—"}</td>
-                          <td>{acc.last_login_at ? fmtDate(acc.last_login_at) : "—"}</td>
-                          <td>
-                            <StatusBadge status={s.status} label={s.label} size="sm" />
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              ))}
-            </>
+            // The quarterly review CSV above is the audited export; the table offers none of its own.
+            <DataTable
+              id="erisim-hesaplar"
+              title="Hesaplar ve roller"
+              rows={a.realms.flatMap((r) => r.accounts.map((acc) => ({ realm: r.realm, acc })))}
+              rowKey={(x) => `${x.realm}:${x.acc.account_id}`}
+              noun="accounts"
+              csv={false}
+              columns={[
+                { id: "account", header: "Hesap", value: (x) => x.acc.username ?? x.acc.account_id, sub: (x) => <code>{x.acc.account_id}</code> },
+                { id: "realm", header: "Alan", value: (x) => x.realm, filter: "select", cell: (x) => <code>{x.realm}</code> },
+                { id: "roles", header: "Roller", value: (x) => x.acc.roles.map(roleLabel).join(", ") || "—", filter: "text" },
+                { id: "login", header: "Son giriş", value: (x) => (x.acc.last_login_at ? fmtDate(x.acc.last_login_at) : "—"), sortValue: (x) => x.acc.last_login_at ?? "", nowrap: true },
+                {
+                  id: "inactive",
+                  header: "Hareketsizlik",
+                  value: (x) => inactivity(x.acc, now).label,
+                  sortValue: (x) => x.acc.inactivity_disable_at ?? "",
+                  filter: "select",
+                  cell: (x) => {
+                    const st = inactivity(x.acc, now);
+                    return <StatusBadge status={st.status} label={st.label} size="sm" />;
+                  },
+                },
+              ]}
+            />
           ) : (
             <p>Hesap listesi boş.</p>
           )
