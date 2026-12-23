@@ -195,6 +195,9 @@ export function MonitoringScreen({ now = () => Date.now() }: { now?: () => numbe
   const answer = useSeries("answer_next", range, step, tick);
   const errors = useSeries("errors", range, step, tick);
   const red = useSeries("red", range, vStep, tick);
+  // Issue 396 (#353): the booth's hearing prompts, per hour (or coarser over a long range).
+  const hStep = Math.max(3600, vStep);
+  const hearing = useSeries("hearing", range, hStep, tick);
   const health = useSeries("endpoint_health", range, step, tick);
   const queue = useSeries("media_queue", range, step, tick);
   // The previous period, for the comparisons and the dashed line: the same series, read again.
@@ -563,6 +566,33 @@ export function MonitoringScreen({ now = () => Date.now() }: { now?: () => numbe
               );
             }}
           </Block>
+          <Block id="m-hearing" title="Duyma uyarıları" meta={`kioskun gösterdiği yaklaşın, uzaklaşın, gürültü ve anlaşılmadı uyarıları, ${stepText(hStep)}`} load={hearing}>
+            {(d) => {
+              const kinds = HEARING_KINDS.map((k) => ({ k, pts: d.series.find((s) => s.series === k)?.points ?? [] }));
+              const times = kinds[0]?.pts.map((p) => p.t) ?? [];
+              const perHour = times.map((t, i) => ({ t, n: kinds.reduce((a, x) => a + (x.pts[i]?.value ?? 0), 0) }));
+              const max = Math.max(1, ...perHour.map((p) => p.n));
+              const total = perHour.reduce((a, p) => a + p.n, 0);
+              const byKind = kinds.map(({ k, pts }) => ({ key: k, label: HEARING_TR[k] ?? k, value: pts.reduce((a, p) => a + (p.value ?? 0), 0) }));
+              const kiosks = new Map<string, number>();
+              for (const s of d.series) {
+                const [, kiosk] = s.series.split("|");
+                if (kiosk) kiosks.set(kiosk, (kiosks.get(kiosk) ?? 0) + (s.summary ?? 0));
+              }
+              const byKiosk = [...kiosks].sort((a, b) => b[1] - a[1]).map(([k, n]) => ({ key: k, label: `Kiosk ${k}`, value: n, text: fmtNumber(n) }));
+              return (
+                <>
+                  <div className="onp-minibars" role="img" aria-label={`Duyma uyarıları: ${fmtNumber(total)}, ${byKind.map((x) => `${x.label} ${fmtNumber(x.value)}`).join(", ")}`}>
+                    {perHour.map((p) => (
+                      <i key={p.t} style={{ height: `${p.n > 0 ? Math.max(12, (p.n / max) * 100) : 4}%` }} title={`${bucketText(hStep)(Date.parse(p.t))}: ${fmtNumber(p.n)}`} />
+                    ))}
+                  </div>
+                  <RankedList label="Duyma uyarıları, türe göre" items={byKind.map((x) => ({ ...x, text: fmtNumber(x.value) }))} max={Math.max(1, ...byKind.map((x) => x.value))} empty="Bu aralıkta duyma uyarısı yok." />
+                  {byKiosk.length ? <RankedList label="Duyma uyarıları, kioska göre" items={byKiosk} max={Math.max(1, ...byKiosk.map((x) => x.value))} empty="" /> : null}
+                </>
+              );
+            }}
+          </Block>
           <Block id="m-health" title="Uç nokta sağlığı" meta="başarılı çağrı oranı, en kötüden" load={health}>
             {(d) => {
               const items = d.series
@@ -588,6 +618,10 @@ export function MonitoringScreen({ now = () => Date.now() }: { now?: () => numbe
     </>
   );
 }
+
+/** #353: the hearing prompts the booth shows (series of the rollup metric `hearing`). */
+const HEARING_KINDS = ["far", "close", "noisy", "unclear"] as const;
+const HEARING_TR: Record<string, string> = { far: "Yaklaşın", close: "Biraz uzaklaşın", noisy: "Ortam gürültülü", unclear: "Anlaşılmadı" };
 
 function EmptyNote({ title, text }: { title: string; text: string }) {
   return (

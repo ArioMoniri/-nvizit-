@@ -60,6 +60,8 @@ export const PANEL_PAGES: ReadonlyArray<PanelPage> = [
   { id: "adresler", href: "/adresler/", label: "nav.access", icon: "erisim", roles: [] },
   // Acceptance test patients (owner decision 99): go-live identities with a same-day appointment.
   { id: "test-hastalari", href: "/test-hastalari/", label: "nav.testPatients", icon: "hasta-yuku", roles: ["platform_operator"], test: true },
+  // Issue 396: the acceptance and drill runs onvizitctl stored, and the test devices. Operator and auditor.
+  { id: "test-ve-kabul", href: "/test-ve-kabul/", label: "nav.testing", icon: "guvenlik", roles: ["platform_operator", "auditor"], test: true },
   // The last `onvizitctl eval` run of each model lane (RB-40). Every signed-in admin.
   { id: "degerlendirmeler", href: "/degerlendirmeler/", label: "nav.evalRuns", icon: "guvenlik", roles: [], test: true },
   { id: "hesaplar", href: "/hesaplar/", label: "nav.accounts", icon: "hesap", roles: ["platform_operator", "auditor"] },
@@ -103,7 +105,7 @@ export const NAV_GROUPS: ReadonlyArray<NavGroup> = [
   { id: "bugun", label: "nav.group.today", pages: ["genel-bakis", "baglantilar", "bildirimler", "izleme", "hizmet-hedefleri"] },
   { id: "gorusmeler", label: "nav.group.visits", pages: ["kayitlar", "izler", "katilim", "arastirma"] },
   { id: "icerik", label: "nav.group.content", pages: ["sorular", "formlar", "bolum-eslemesi", "icd", "istemler"] },
-  { id: "kurulum", label: "nav.group.setup", pages: ["ayarlar", "adresler", "test-hastalari", "degerlendirmeler", "hesaplar"] },
+  { id: "kurulum", label: "nav.group.setup", pages: ["ayarlar", "adresler", "test-hastalari", "test-ve-kabul", "degerlendirmeler", "hesaplar"] },
 ];
 
 export const groupOf = (pageId: string) => NAV_GROUPS.find((g) => g.pages.includes(pageId));

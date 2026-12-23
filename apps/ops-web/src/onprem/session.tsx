@@ -368,16 +368,15 @@ function UserMenu({ username, roleNames, signingOut, onSignOut, onShortcuts }: {
         ref={button}
         type="button"
         className="onp-account__btn"
-        aria-label={t("app.userMenu", { name: username })}
         aria-expanded={open}
         aria-controls={open ? id : undefined}
         onClick={() => setOpen((x) => !x)}
       >
-        <span className="ops-avatar" aria-hidden="true">
-          {initials(username)}
-        </span>
-        <span className="onp-account__who" aria-hidden="true">
-          <span className="ops-logout__name">{username}</span>
+        {/* The name is the visible text (WCAG 2.5.3): the initials are drawn, not text. */}
+        <span className="ops-avatar onp-account__initials" aria-hidden="true" data-initials={initials(username)} />
+        <span className="ov-sr-only">{t("app.userMenu", { name: "" }).trim()} </span>
+        <span className="onp-account__who">
+          <span className="ops-logout__name">{username}</span>{" "}
           <span className="onp-account__sum">{summary}</span>
         </span>
       </button>

@@ -256,3 +256,12 @@
   .onp-subnav2__pick-label { font: 400 12px/16px var(--ops-font); color: var(--ops-t2); }
   .onp-subnav2__pick select { width: 100%; min-height: 40px; }
 }
+
+/* ---------- Test ve kabul ---------- */
+.onp-testing { display: grid; gap: 16px; }
+.onp-testing__card { display: grid; gap: 8px; padding: 16px 20px; background: var(--ops-card); border-radius: var(--ops-r-card); box-shadow: var(--ops-elev-1); }
+.onp-testing__card > p { margin: 0; }
+.onp-testing__rows ul { list-style: none; margin: 0; padding: 4px 0; display: grid; gap: 4px; font: var(--ops-t-cell); }
+
+/* The user menu's initials are drawn, so the button's name is its visible text (WCAG 2.5.3). */
+.onp-account__initials::before { content: attr(data-initials); }

@@ -111,3 +111,32 @@ def _ids(folder: Path) -> Path:
     path = folder / "ids.json"
     path.write_text(json.dumps({"t1": {"tc": "10000000146"}}))
     return path
+
+
+def test_acceptance_stores_its_run_for_the_panel_names_and_codes_only(
+    tree, capsys, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Issue 396: every acceptance run lands on the admin panel's "Test ve kabul" (onvizit-admin acceptance
+    record): kind, kit, phase, times and each row's name, pass/fail and code; never a number."""
+    path = tree()
+    stored: list[dict] = []
+    monkeypatch.setattr(
+        acceptance,
+        "run",
+        lambda cfg, identities, check: [
+            acceptance.Row("interview t1", False, "lookup_failed"),
+            acceptance.Row("process.api", True, "ok"),
+        ],
+    )
+    monkeypatch.setattr(acceptance, "record", lambda argv_for, env, doc: stored.append(doc) or True)
+    code = cli.main(["--config", str(path), "acceptance", "--identities", str(_ids(path.parent))])
+    capsys.readouterr()
+    assert code == 1 and len(stored) == 1
+    doc = stored[0]
+    assert doc["schema"] == "onvizit.acceptance_run/1" and doc["kind"] == "acceptance"
+    assert doc["rows"] == [
+        {"name": "interview t1", "ok": False, "code": "lookup_failed"},
+        {"name": "process.api", "ok": True, "code": "ok"},
+    ]
+    assert doc["started_at"].endswith("Z") and doc["finished_at"].endswith("Z")
+    assert "10000000146" not in json.dumps(doc)

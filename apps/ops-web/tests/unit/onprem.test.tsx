@@ -20,10 +20,11 @@ import { AccountsScreen } from "@/screens/onprem/Accounts";
 import { RecordsScreen } from "@/screens/onprem/Records";
 import { PodResearchScreen } from "@/screens/onprem/Research";
 import { REVEAL_MS, TestPatientsScreen, validTc } from "@/screens/onprem/TestPatients";
+import { TestingScreen } from "@/screens/onprem/Testing";
 import { TracesScreen, turnsOf } from "@/screens/onprem/Traces";
 import { ReportsScreen } from "@/screens/onprem/Reports";
 import { TelemetryScreen } from "@/screens/onprem/Telemetry";
-import { AccessLinksScreen, EvalRunsScreen, outageLength, ProbeCard, rowState, SloScreen } from "@/screens/onprem/Connections";
+import { AccessLinksScreen, outageLength, ProbeCard } from "@/screens/onprem/Connections";
 import { ConnectionsScreen } from "@/screens/onprem/ConnectionsBoard";
 import { alertText, PodHealthSection, seesPodHealth, type PodHealthDoc } from "@/screens/onprem/PodHealth";
 import { PromptsScreen } from "@/screens/onprem/Prompts";
@@ -456,9 +457,9 @@ describe("PanelShell", () => {
     const today = ["genel-bakis", "baglantilar"];
     const watch = ["izleme", "hizmet-hedefleri"];
     const content = ["sorular", "formlar", "bolum-eslemesi", "icd", "istemler"];
-    expect(pagesFor(["platform_operator"]).map((p) => p.id)).toEqual([...today, "bildirimler", ...watch, "kayitlar", "izler", "katilim", "arastirma", ...content, "ayarlar", "adresler", "test-hastalari", "degerlendirmeler", "hesaplar", "hesabim"]);
+    expect(pagesFor(["platform_operator"]).map((p) => p.id)).toEqual([...today, "bildirimler", ...watch, "kayitlar", "izler", "katilim", "arastirma", ...content, "ayarlar", "adresler", "test-hastalari", "test-ve-kabul", "degerlendirmeler", "hesaplar", "hesabim"]);
     expect(pagesFor(["records_viewer"]).map((p) => p.id)).toEqual([...today, ...watch, "kayitlar", ...content, "ayarlar", "adresler", "degerlendirmeler", "hesabim"]);
-    expect(pagesFor(["auditor"]).map((p) => p.id)).toEqual([...today, ...watch, "kayitlar", ...content, "ayarlar", "adresler", "degerlendirmeler", "hesaplar", "hesabim"]);
+    expect(pagesFor(["auditor"]).map((p) => p.id)).toEqual([...today, ...watch, "kayitlar", ...content, "ayarlar", "adresler", "test-ve-kabul", "degerlendirmeler", "hesaplar", "hesabim"]);
     expect(pagesFor(["content_author"]).map((p) => p.id)).toEqual([...today, ...watch, ...content, "ayarlar", "adresler", "degerlendirmeler", "hesabim"]);
     // Every page with a menu entry is in exactly one group, in the spec's order; "Hesabım" is in the user menu.
     expect(NAV_GROUPS.map((g) => g.id)).toEqual(["bugun", "gorusmeler", "icerik", "kurulum"]);
@@ -487,7 +488,7 @@ describe("PanelShell", () => {
     // The search is on top of the menu.
     expect(within(nav).getByRole("button", { name: /Ara/ })).toBeTruthy();
     // The user menu is at the top right, with the role.
-    expect(screen.getByRole("button", { name: "Kullanıcı menüsü: yonetici-a" }).textContent).toContain("İçerik yazarı");
+    expect(screen.getByRole("button", { name: /^Kullanıcı menüsü: yonetici-a/ }).textContent).toContain("İçerik yazarı");
     // Warnings are in one place: the bell counts them and opens the list; no banner over the page.
     expect(screen.queryByRole("note", { name: "Uyarı" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Bildirimler: 1" }));
@@ -564,7 +565,7 @@ describe("PanelShell", () => {
     const calls = api({ "GET /auth/session": json(SESSION), "POST /auth/logout": new Response(null, { status: 204 }) });
     const navigate = renderShell();
     await waitFor(() => expect(screen.getByText("ekran")).toBeTruthy());
-    const account = screen.getByRole("button", { name: "Kullanıcı menüsü: yonetici-a" });
+    const account = screen.getByRole("button", { name: /^Kullanıcı menüsü: yonetici-a/ });
     expect(account.textContent).toContain("Platform operatörü");
     expect(account.closest("header")).toBeTruthy();
     fireEvent.click(account);
@@ -1252,6 +1253,41 @@ describe("TestPatientsScreen: the T.C. number masked (on-site spec A)", () => {
   });
 });
 
+describe("TestingScreen: Test ve kabul (issue 396)", () => {
+  const RUNS = {
+    runs: [
+      { id: "r2", kind: "drill", kit: "0.1.0+r33", phase: "commissioning", passed: true, failed: 0, rows: [{ name: "drill model", ok: true, code: "ok" }], started_at: "2026-12-23T08:50:00Z", finished_at: "2026-12-23T09:00:00Z" },
+      { id: "r1", kind: "acceptance", kit: "0.1.0+r33", phase: "commissioning", passed: false, failed: 1, rows: [{ name: "process.api", ok: true, code: "ok" }, { name: "interview kabul-1", ok: false, code: "lookup_failed" }], started_at: "2026-12-23T08:00:00Z", finished_at: "2026-12-23T08:04:30Z" },
+    ],
+    devices: [
+      { id: "d1", label: "sim-kiosk", test: true, enrolled_at: "2026-12-20T09:00:00Z", last_seen_at: "2026-12-23T09:00:00Z", revoked: false },
+      { id: "d2", label: "poliklinik-1", test: false, enrolled_at: "2026-12-20T09:00:00Z", last_seen_at: null, revoked: false },
+    ],
+  };
+  it("lists the runs with their rows and marks a kiosk as a test device", async () => {
+    pathname = "/test-ve-kabul/";
+    const calls = renderInShell(<TestingScreen />, {}, { "GET /testing": json(RUNS), "PUT /testing/devices/d2": json({ ...RUNS.devices[1], test: true }) });
+    const runs = await screen.findByRole("table", { name: /Kabul denetimleri ve kesinti tatbikatları/ });
+    const failed = within(runs).getByRole("row", { name: /Kabul denetimi/ });
+    expect(failed.textContent).toMatch(/Geçmedi · 1\/2 satır/);
+    expect(failed.textContent).toContain("0.1.0+r33");
+    fireEvent.click(within(failed).getByRole("button", { name: /Satırları göster: Kabul denetimi/ }));
+    expect(screen.getByRole("list", { name: /Satırlar: Kabul denetimi/ }).textContent).toMatch(/Geçmedi.*interview kabul-1.*lookup_failed/);
+    const devices = screen.getByRole("table", { name: "Kayıtlı kiosklar" });
+    expect(within(devices).getByRole("row", { name: /sim-kiosk/ }).textContent).toContain("Test cihazı");
+    fireEvent.click(within(devices).getByRole("button", { name: "Test cihazı olarak işaretle: poliklinik-1" }));
+    await waitFor(() => expect(calls.some((c) => c.key === "PUT /testing/devices/d2")).toBe(true));
+    expect(calls.find((c) => c.key === "PUT /testing/devices/d2")!.body).toEqual({ test: true });
+  });
+
+  it("an auditor reads it and changes nothing", async () => {
+    pathname = "/test-ve-kabul/";
+    renderInShell(<TestingScreen />, { roles: ["auditor"] }, { "GET /testing": json(RUNS) });
+    await screen.findByRole("table", { name: "Kayıtlı kiosklar" });
+    expect(screen.queryByRole("button", { name: /Test cihazı olarak işaretle/ })).toBeNull();
+  });
+});
+
 describe("TracesScreen (RB-50)", () => {
   const TID = "0193d2c4-7a10-4c3e-9b1a-5f2e8c4d6a0d";
   const ROW = { trace_id: TID, started_on: "2026-12-21", department: "dahiliye", language: "tr", red: true, closed: true, open: false, end_reason: "done", questions: 12, replies: 14, unread: 2, reasks: 1, premise_denials: 1, side_questions: 0, model_calls: 9, model_errors: 1 };
@@ -1781,8 +1817,10 @@ describe("connections (RB-38)", () => {
   it("\"Şimdi yenile\" reads again; \"Olay kaydı\" lists the outages", async () => {
     const calls = board(SITE, { "GET /telemetry/incidents": json({ incidents: [{ service: "inference", endpoint: "model", started_at: "2026-12-22T23:56:00Z", ended_at: null, code: "denied" }, { service: "api", endpoint: "appointments", started_at: "2026-12-21T08:00:00Z", ended_at: "2026-12-21T08:45:00Z", code: "timeout" }] }) });
     await screen.findByRole("table", { name: "Uç noktalar" });
-    fireEvent.click(screen.getByRole("button", { name: "Şimdi yenile" }));
+    // The side menu's count reads the endpoints once too (on-site spec B); "Şimdi yenile" reads them again.
     await waitFor(() => expect(calls.filter((c) => c.key === "GET /telemetry/endpoints")).toHaveLength(2));
+    fireEvent.click(screen.getByRole("button", { name: "Şimdi yenile" }));
+    await waitFor(() => expect(calls.filter((c) => c.key === "GET /telemetry/endpoints")).toHaveLength(3));
     fireEvent.click(screen.getByRole("button", { name: "Olay kaydı" }));
     const log = await screen.findByRole("list", { name: "Kesintiler" });
     expect(log.textContent).toMatch(/Model sunucusu · sürüyor · denied/);
@@ -1864,9 +1902,9 @@ describe("connections (RB-38)", () => {
     board(SITE, { "GET /catalogue/media/missing": json(off) });
     const card = (await screen.findByRole("heading", { name: "Ses ve video" })).closest("section")!;
     await waitFor(() => expect(card.textContent).toContain("Eksik ses/video satırları kurum içi seslendirmeyle karşılanıyor; tam kit birleşik paketi getirir. Bulut üretimi bu kurulumda kapalıdır."));
-    const note = await screen.findByRole("note", { name: "Eksik ses ve videolar" });
-    expect(note.textContent).toBe("Eksik ses/video satırları kurum içi seslendirmeyle karşılanıyor; tam kit birleşik paketi getirir. Bulut üretimi bu kurulumda kapalıdır.");
-    for (const where of [card, note]) {
+    // No banner in the chrome (on-site spec C1): the card says it, once.
+    expect(screen.queryByRole("note", { name: "Eksik ses ve videolar" })).toBeNull();
+    for (const where of [card]) {
       expect(where.textContent).not.toMatch(/kredi|ElevenLabs|Higgsfield/);
       expect(within(where).queryByRole("button")).toBeNull();
       expect(within(where).queryByRole("link", { name: "Kalanları tamamla" })).toBeNull();

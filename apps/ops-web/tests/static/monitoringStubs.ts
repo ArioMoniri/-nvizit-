@@ -15,6 +15,8 @@ const SERIES: Record<string, { kind: string; unit: string; series: string[] }> =
   red: { kind: "count", unit: "visits", series: ["red"] },
   endpoint_health: { kind: "ratio", unit: "ratio", series: ["model", "stt", "tts", "appointments"] },
   media_queue: { kind: "gauge", unit: "jobs", series: ["queued", "running"] },
+  // Issue 396 (#353): the hearing prompts, every kiosk and two kiosks apart.
+  hearing: { kind: "count", unit: "prompts", series: ["far", "close", "noisy", "unclear", "far|kiosk-a", "noisy|kiosk-a", "far|kiosk-b"] },
 };
 
 /** A smooth, repeatable value per (series, i): no randomness, so screenshots compare. */
@@ -47,6 +49,7 @@ export function seriesDoc(url: URL) {
       if (metric === "red") return i % 9 === 4 ? 1 : 0;
       if (metric === "errors") return Math.round(wave(k, i, 0.01 + k * 0.004, 0.008) * 1000) / 1000;
       if (metric === "endpoint_health") return s === "stt" && i % 17 === 3 ? 0.82 : Math.min(1, 0.985 + wave(k, i, 0, 0.012));
+      if (metric === "hearing") return s.includes("|") ? (i % 5 === 1 ? 1 : 0) : s === "far" ? (i % 4 === 0 ? 2 : 0) : s === "noisy" ? (i % 7 === 2 ? 1 : 0) : 0;
       if (metric === "media_queue") return Math.round(s === "queued" ? wave(k, i, 1.5, 2) : wave(k, i, 0.5, 0.8));
       return null;
     };

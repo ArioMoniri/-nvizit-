@@ -526,6 +526,7 @@ def cmd_acceptance(cfg: Bootstrap, args: argparse.Namespace) -> int:
         _warn(f"acceptance: {exc}")
         return 2
     check = acceptance.api_row_check(argv_for, env)
+    started = time.time()
     rows = acceptance.run(cfg, identities, check)
     if args.evals:  # RB-40, optional: every model lane against its thresholds
         try:
@@ -535,6 +536,10 @@ def cmd_acceptance(cfg: Bootstrap, args: argparse.Namespace) -> int:
             ]
         except lane_eval.EvalError as exc:
             rows.append(acceptance.Row("eval", False, str(exc)))
+    # Issue 396: the run on the admin panel's "Test ve kabul" page.
+    doc = acceptance.run_document("acceptance", acceptance.kit_version(cfg.prefix), cfg.phase, started, rows)
+    if not acceptance.record(argv_for, env, doc):
+        _warn("acceptance: the result was not stored for the admin panel")
     return acceptance.main_output(rows)
 
 
@@ -593,8 +598,12 @@ def cmd_drill(cfg: Bootstrap, args: argparse.Namespace) -> int:
         settle_s=args.settle, max_answer_ms=args.max_answer_ms, say=_say,
     )  # fmt: skip
     _say(f"chaos drill ({cfg.phase}): {', '.join(outages)} down one at a time")
+    started = time.time()
     rows = run.run(outages)
     _say(chaos.table(rows).rstrip())
+    doc = acceptance.run_document("drill", acceptance.kit_version(cfg.prefix), cfg.phase, started, rows)
+    if not acceptance.record(argv_for, env, doc):
+        _warn("drill: the result was not stored for the admin panel")
     return 0 if all(r.ok for r in rows) else 1
 
 

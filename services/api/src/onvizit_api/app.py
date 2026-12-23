@@ -62,6 +62,7 @@ from onvizit_api.routes_admin_runtime import internal_router as admin_internal_r
 from onvizit_api.routes_admin_runtime import router as admin_runtime_router
 from onvizit_api.routes_admin_search import router as admin_search_router
 from onvizit_api.routes_admin_telemetry import router as admin_telemetry_router
+from onvizit_api.routes_admin_testing import router as admin_testing_router
 from onvizit_api.routes_admin_traces import router as admin_traces_router
 from onvizit_api.routes_booth import router as booth_router
 from onvizit_api.routes_catalogue import router as catalogue_router
@@ -428,6 +429,7 @@ def create_app(
         app.include_router(admin_search_router)  # owner request 13: the panel's global search
         app.include_router(admin_acceptance_router)
         app.include_router(admin_evals_router)
+        app.include_router(admin_testing_router)  # issue 396: "Test ve kabul"
         app.include_router(admin_monitoring_router)
         app.include_router(admin_internal_router)
         app.include_router(admin_icd_router)

@@ -380,6 +380,16 @@
         "page"
       ],
       "note": "Bölüm eşlemesi randevu hizmetinden okunur; arama sayfayı bulur."
+    },
+    "test-ve-kabul": {
+      "roles": [
+        "auditor",
+        "platform_operator"
+      ],
+      "sources": [
+        "page"
+      ],
+      "note": "Kabul çalıştırmaları ve test cihazları; arama sayfayı bulur."
     }
   }
 }

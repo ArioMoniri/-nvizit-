@@ -392,6 +392,8 @@ class BoothDevice(Base):
     enrolled_by: Mapped[str] = mapped_column(String(128), nullable=False)
     last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    #: A test device (migration 0034): the simulations' own kiosk, a commissioning tablet.
+    is_test: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))
 
 
 class PrevisitRecord(Base):
@@ -1113,3 +1115,21 @@ class EndpointIncident(Base):
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     code: Mapped[str | None] = mapped_column(String(16))
+
+
+class AcceptanceRun(Base):
+    """One ``onvizitctl acceptance`` or ``drill`` run (migration 0034): names, codes and times only."""
+
+    __tablename__ = "acceptance_run"
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    kind: Mapped[str] = mapped_column(String(16), nullable=False)
+    kit: Mapped[str] = mapped_column(String(64), nullable=False, server_default=text("''"))
+    phase: Mapped[str] = mapped_column(String(16), nullable=False, server_default=text("''"))
+    passed: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    rows: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, nullable=False)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=text("now()")
+    )

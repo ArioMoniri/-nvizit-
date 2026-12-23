@@ -219,6 +219,21 @@ export async function serveRouteFixtures(page: Page | BrowserContext, fixtures =
     }
     if (path === "/telemetry/alerts") return json(route, { outages: [{ endpoint: "model", code: "unreachable", since: "2026-12-21T02:56:00Z", for_s: 21600 }] });
     if (path === "/catalogue/media/missing") return json(route, { total: 48, lines: 48, credits_per_line: 0, credits: 0, departments: [] });
+    if (path === "/testing") {
+      const rows = (n: number, bad: number) => Array.from({ length: n }, (_, i) => ({ name: i < 3 ? ["process.api", "process.inference", "database"][i]! : `interview kabul-${i - 2}`, ok: i >= bad, code: i >= bad ? "ok" : "lookup_failed" }));
+      return json(route, {
+        runs: [
+          { id: "r3", kind: "acceptance", kit: "0.1.0+r33", phase: "commissioning", passed: true, failed: 0, rows: rows(6, 0), started_at: "2026-12-21T08:40:00Z", finished_at: "2026-12-21T08:46:00Z" },
+          { id: "r2", kind: "drill", kit: "0.1.0+r33", phase: "commissioning", passed: true, failed: 0, rows: [{ name: "drill model", ok: true, code: "ok" }, { name: "drill stt", ok: true, code: "ok" }], started_at: "2026-12-20T17:00:00Z", finished_at: "2026-12-20T17:20:00Z" },
+          { id: "r1", kind: "acceptance", kit: "0.1.0+r32", phase: "commissioning", passed: false, failed: 1, rows: rows(6, 1), started_at: "2026-12-19T09:00:00Z", finished_at: "2026-12-19T09:05:00Z" },
+        ],
+        devices: [
+          { id: "d1", label: "sim-kiosk", test: true, enrolled_at: "2026-12-18T09:00:00Z", last_seen_at: "2026-12-21T08:46:00Z", revoked: false },
+          { id: "d2", label: "poliklinik-1", test: false, enrolled_at: "2026-12-18T09:00:00Z", last_seen_at: "2026-12-21T08:58:00Z", revoked: false },
+          { id: "d3", label: "poliklinik-2", test: false, enrolled_at: "2026-12-18T09:00:00Z", last_seen_at: null, revoked: false },
+        ],
+      });
+    }
     if (path === "/icd") return json(route, icd);
     if (path === "/forms") return json(route, forms);
     if (path === "/line-reports") return json(route, lineReports());

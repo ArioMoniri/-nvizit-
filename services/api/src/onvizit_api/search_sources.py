@@ -229,6 +229,7 @@ PAGE_ROLES: dict[str, tuple[str, ...]] = {
     "izleme": (),
     "hizmet-hedefleri": (),
     "degerlendirmeler": (),
+    "test-ve-kabul": ("platform_operator", "auditor"),
     "bolum-eslemesi": (),
     "ayarlar": (),
     "hesaplar": admin_accounts.READERS,

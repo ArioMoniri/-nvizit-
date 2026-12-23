@@ -60,7 +60,7 @@ async function signIn(page: Page, username = "yonetici-m", roles = ["platform_op
 test("the dashboard: every series, the time range, a custom range and auto-refresh", async ({ page }) => {
   const seen = await signIn(page);
   await expect(page.getByRole("heading", { level: 1, name: "Gösterge paneli" })).toBeVisible();
-  for (const title of ["Ziyaretler", "Uç noktalar", "Son olaylar", "Model gecikmesi", "Hata oranları", "Tamamlama", "Cevaptan sonraki soruya", "Kırmızı", "Uç nokta sağlığı", "Medya üretim kuyruğu"]) {
+  for (const title of ["Ziyaretler", "Uç noktalar", "Son olaylar", "Model gecikmesi", "Hata oranları", "Tamamlama", "Cevaptan sonraki soruya", "Kırmızı", "Duyma uyarıları", "Uç nokta sağlığı", "Medya üretim kuyruğu"]) {
     await expect(page.getByRole("heading", { level: 2, name: title, exact: true })).toBeVisible();
   }
   const metrics = new Set(seen.filter((s) => s.startsWith("series:")).map((s) => s.slice(7)));
