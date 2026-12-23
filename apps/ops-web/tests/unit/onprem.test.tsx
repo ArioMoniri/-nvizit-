@@ -1552,6 +1552,24 @@ describe("connections (RB-38)", () => {
     expect(within(table).queryByRole("button", { name: /Test et/ })).toBeNull();
   });
 
+  it("site P0 2026-12-23: a model name off the allow list reads \"Model izinli değil\", whatever its earlier calls", async () => {
+    const row = { last_success_at: "2026-12-23T07:00:00Z", last_error_at: null, last_error_code: null, p50_ms: 900, p95_ms: 1200, calls_1h: 0, calls_24h: 40, error_rate_1h: null, error_rate_24h: 0, recent: [], state: "up" };
+    renderInShell(<ConnectionsScreen />, {}, {
+      "GET /eval-runs": json({ lanes: ["extraction"], runs: [] }),
+      "GET /telemetry/endpoints": json({
+        inference_reachable: true,
+        endpoints: [{ ...row, service: "inference", endpoint: "model", availability: { mode: "not_allowed", reason: "model_not_allowed" } }],
+      }),
+    });
+    const table = await screen.findByRole("table", { name: "Uç noktalar" });
+    const model = within(table).getAllByRole("row")[1]!;
+    expect(model.textContent).toMatch(/Model izinli değil.*model\.allowed_names/);
+    expect(model.textContent).not.toMatch(/Çalışıyor/);
+    expect(within(table).queryByRole("button", { name: /Test et/ })).toBeNull();
+    expect(rowState({ state: "up", calls_24h: 40, availability: { mode: "not_allowed", reason: "model_not_allowed" } })).toEqual(["alarm", "Model izinli değil"]);
+    expect(rowState({ state: "unknown", calls_24h: 0, availability: { mode: "not_configured", reason: "model_name_not_set" } })).toEqual(["neutral", "Yapılandırılmadı"]);
+  });
+
   it("site N3: the state is judged on the failed share of five minutes, with p95 and the success share beside it", async () => {
     const row = { last_success_at: null, last_error_at: "2026-12-19T09:00:00Z", last_error_code: "timeout", p50_ms: 3000, calls_1h: 70, calls_24h: 70, error_rate_1h: 0.014, error_rate_24h: 0.014, recent: [] };
     renderInShell(<ConnectionsScreen />, {}, {

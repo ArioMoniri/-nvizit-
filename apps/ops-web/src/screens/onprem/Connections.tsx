@@ -339,6 +339,7 @@ const MODE_TR: Record<string, string> = {
   standby: "Yedek (kullanılmadı)",
   off_onprem: "Kapalı (kurum içi)",
   not_configured: "Yapılandırılmadı",
+  not_allowed: "Model izinli değil",
   off: "Kapalı",
   on_demand: "İstek üzerine",
 };
@@ -346,6 +347,8 @@ const MODE_TR: Record<string, string> = {
 export const AVAILABILITY_REASON_TR: Record<string, string> = {
   secondary_fallback: "Yalnızca ilk seslendirme sunucusu yanıt vermediğinde kullanılır.",
   secondary_not_set: "İkinci seslendirme sunucusunun adresi girilmedi (Ayarlar › Ses).",
+  model_not_allowed: "Model adı İzinli modeller listesinde (model.allowed_names) yok; model çağrılmıyor, kiosk kurallarla sürüyor.",
+  model_name_not_set: "Model adı girilmedi (model.name); model çağrılmıyor, kiosk kurallarla sürüyor.",
   paid_cloud: "Ücretli bulut hizmeti; kurum içi kurulumda kullanılmaz.",
   video_not_set: "Kurum içi video üreticinin adresi girilmedi; hazır videolar kullanılır.",
   store_not_set: "Nesne deposu bu kurulumda yok; dosyalar sunucunun diskinde tutulur.",
@@ -358,11 +361,14 @@ export const AVAILABILITY_REASON_TR: Record<string, string> = {
   deid_url_not_set: "Kimliksizleştirme hizmetinin adresi girilmedi (research.deid_url).",
 };
 /** A marked endpoint is not probed: off on purpose, or nothing to call. */
-const NOT_PROBED = new Set(["off_onprem", "not_configured", "off"]);
+const NOT_PROBED = new Set(["off_onprem", "not_configured", "off", "not_allowed"]);
+/** Marks that win over the row's calls: the service makes no call at all now, whatever it did before. */
+const ALWAYS = new Set(["not_allowed"]);
 
 /** The badge of a row: its calls decide, except for an endpoint the service marks while it has none. */
 export function rowState(e: Pick<EndpointRow, "state" | "calls_24h" | "availability">): [Status, string] {
   const mode = e.availability?.mode;
+  if (mode && ALWAYS.has(mode)) return ["alarm", MODE_TR[mode]!];
   if (mode && MODE_TR[mode] && e.calls_24h === 0) return ["neutral", MODE_TR[mode]!];
   return STATE[e.state];
 }

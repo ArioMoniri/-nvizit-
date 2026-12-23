@@ -124,14 +124,96 @@
     },
     {
       "applied_by": "inference",
-      "bounds": "1–128 chars, sent as `model`",
-      "default": "local-model",
+      "bounds": "≤ 128 chars, no spaces, sent as `model`; one of `model.allowed_names` when that is set; empty = no model call",
+      "default": "",
       "editable": true,
       "key": "model.name",
       "last_probe": null,
       "page": "Settings › Model",
       "takes_effect": "live",
       "type": "string"
+    },
+    {
+      "applied_by": "inference",
+      "bounds": "≤ 16 names, each 1–128 chars, no spaces; empty = no limit on `model.name`",
+      "default": [],
+      "editable": true,
+      "key": "model.allowed_names",
+      "last_probe": null,
+      "page": "Settings › Model",
+      "takes_effect": "live",
+      "type": "list"
+    },
+    {
+      "applied_by": "inference",
+      "bounds": "one of `off`, `on`; sent as `chat_template_kwargs.enable_thinking`",
+      "default": "off",
+      "editable": true,
+      "key": "model.thinking",
+      "last_probe": null,
+      "page": "Settings › Model",
+      "takes_effect": "live",
+      "type": "enum"
+    },
+    {
+      "applied_by": "inference",
+      "bounds": "lane name → `off` or `on`, ahead of `model.thinking`",
+      "default": {},
+      "editable": true,
+      "key": "model.thinking_lanes",
+      "last_probe": null,
+      "page": "Settings › Model",
+      "takes_effect": "live",
+      "type": "object"
+    },
+    {
+      "applied_by": "inference",
+      "bounds": "JSON object ≤ 4096 bytes merged into every model request; not `model`, `messages`, `instructions`, `input`, `stream`, `prompt`",
+      "default": {},
+      "editable": true,
+      "key": "model.extra_body",
+      "last_probe": null,
+      "page": "Settings › Model",
+      "takes_effect": "live",
+      "type": "object"
+    },
+    {
+      "applied_by": "inference",
+      "bounds": "lane name → 8–16384, the `max_tokens` its calls are sent with",
+      "default": {
+        "context_flags": 600,
+        "context_questions": 900,
+        "extraction": 1500,
+        "followup": 200,
+        "icd": 700,
+        "icd_verify": 200,
+        "interpret": 400,
+        "judge": 8,
+        "list_name": 80,
+        "note": 1500,
+        "planner": 256,
+        "red_check": 600,
+        "side_reply": 120,
+        "story": 1500,
+        "summary": 900
+      },
+      "editable": true,
+      "key": "model.max_output",
+      "last_probe": null,
+      "page": "Settings › Model",
+      "takes_effect": "live",
+      "type": "object"
+    },
+    {
+      "applied_by": "api",
+      "bounds": "1000–30000; the longest a patient waits for a model call between answers",
+      "default": 3500,
+      "editable": true,
+      "key": "model.interactive_budget_ms",
+      "last_probe": null,
+      "page": "Settings › Model",
+      "takes_effect": "live",
+      "type": "integer"
     },
     {
       "applied_by": "inference",
@@ -1967,6 +2049,16 @@
         "studio"
       ]
     },
+    "model.allowed_names": {
+      "items": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^[^\\s{}<>]*$",
+        "type": "string"
+      },
+      "maxItems": 16,
+      "type": "array"
+    },
     "model.api_style": {
       "enum": [
         "responses",
@@ -1999,12 +2091,30 @@
       "minimum": 1,
       "type": "integer"
     },
+    "model.extra_body": {
+      "maxProperties": 32,
+      "type": "object"
+    },
+    "model.interactive_budget_ms": {
+      "maximum": 30000,
+      "minimum": 1000,
+      "type": "integer"
+    },
     "model.json_mode": {
       "enum": [
         "json_schema",
         "json_object",
         "off"
       ]
+    },
+    "model.max_output": {
+      "additionalProperties": {
+        "maximum": 16384,
+        "minimum": 8,
+        "type": "integer"
+      },
+      "maxProperties": 32,
+      "type": "object"
     },
     "model.max_parallel": {
       "maximum": 256,
@@ -2013,7 +2123,7 @@
     },
     "model.name": {
       "maxLength": 128,
-      "minLength": 1,
+      "pattern": "^[^\\s{}<>]*$",
       "type": "string"
     },
     "model.queue_timeout_ms.background": {
@@ -2035,6 +2145,22 @@
       "maximum": 3,
       "minimum": 0,
       "type": "integer"
+    },
+    "model.thinking": {
+      "enum": [
+        "off",
+        "on"
+      ]
+    },
+    "model.thinking_lanes": {
+      "additionalProperties": {
+        "enum": [
+          "off",
+          "on"
+        ]
+      },
+      "maxProperties": 32,
+      "type": "object"
     },
     "model.timeout_ms.background": {
       "maximum": 120000,
@@ -2457,19 +2583,41 @@
     "media.video.quality": "original",
     "media.voice.provider": "auto",
     "media.voice.quality": "studio",
+    "model.allowed_names": [],
     "model.api_style": "responses",
     "model.auth_header": "Authorization",
     "model.background_reserve": 16,
     "model.base_url": "http://127.0.0.1:8790",
     "model.breaker.failures": 5,
     "model.breaker.open_s": 15,
+    "model.extra_body": {},
+    "model.interactive_budget_ms": 3500,
     "model.json_mode": "json_schema",
+    "model.max_output": {
+      "context_flags": 600,
+      "context_questions": 900,
+      "extraction": 1500,
+      "followup": 200,
+      "icd": 700,
+      "icd_verify": 200,
+      "interpret": 400,
+      "judge": 8,
+      "list_name": 80,
+      "note": 1500,
+      "planner": 256,
+      "red_check": 600,
+      "side_reply": 120,
+      "story": 1500,
+      "summary": 900
+    },
     "model.max_parallel": 64,
-    "model.name": "local-model",
+    "model.name": "",
     "model.queue_timeout_ms.background": 30000,
     "model.queue_timeout_ms.interactive": 1500,
     "model.retries.background": 2,
     "model.retries.interactive": 1,
+    "model.thinking": "off",
+    "model.thinking_lanes": {},
     "model.timeout_ms.background": 20000,
     "model.timeout_ms.extraction": 25000,
     "model.timeout_ms.interactive": 8000,

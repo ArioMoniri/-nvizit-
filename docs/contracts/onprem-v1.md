@@ -851,13 +851,18 @@ Content-Type: application/json
 <!-- example: model-request.schema.json -->
 ```json
 {
-  "model": "local-model",
+  "model": "<model-name>",
   "instructions": "Yalnızca verilen bilgilerden kısa bir yakınma cümlesi yaz. Yanıtı JSON olarak ver.",
-  "input": "{\"facts\": [{\"id\": \"main_complaint\", \"value\": \"göğsümde ağrı var\"}]}"
+  "input": "{\"facts\": [{\"id\": \"main_complaint\", \"value\": \"göğsümde ağrı var\"}]}",
+  "chat_template_kwargs": {"enable_thinking": false}
 }
 ```
 
-`model`, `instructions` and `input` are the only fields always sent. `max_output_tokens`, `temperature` and
+`model` is `model.name`. With no name no request is sent at all; when `model.allowed_names` is set (it is
+optional, empty by default), a name not on it is refused the same way. `chat_template_kwargs.enable_thinking` is `false` unless `model.thinking` (or the lane's
+entry in `model.thinking_lanes`) is `on`; the fields of `model.extra_body` (empty by default) are merged in too.
+A `400` that names one of these fields drops them for that endpoint and the request is sent once more without
+them. `model`, `instructions` and `input` are the only fields always sent. `max_output_tokens`, `temperature` and
 `text.format` (a JSON schema) are sent only after the probe has shown the endpoint accepts them; a `400` on a
 request that used one of them drops that field once and retries without it.
 
@@ -1204,7 +1209,13 @@ and the database connection are needed before the table can be read.
 | `model.base_url` | string | `http(s)` URL without path, loopback or private address; ≤ 2048 chars | `"http://127.0.0.1:8790"` | Settings › Model | live |
 | `model.tls_pin_sha256` | string | empty, or the SHA-256 (64 hex chars) of the key to keep using once the certificate expires | `""` | Settings › Model | live |
 | `model.api_style` | enum | one of `responses`, `chat_completions` | `"responses"` | Settings › Model | live |
-| `model.name` | string | 1–128 chars, sent as `model` | `"local-model"` | Settings › Model | live |
+| `model.name` | string | ≤ 128 chars, no spaces, sent as `model`; one of `model.allowed_names` when that is set; empty = no model call | `""` | Settings › Model | live |
+| `model.allowed_names` | list | ≤ 16 names, each 1–128 chars, no spaces; empty = no limit on `model.name` | `[]` | Settings › Model | live |
+| `model.thinking` | enum | one of `off`, `on`; sent as `chat_template_kwargs.enable_thinking` | `"off"` | Settings › Model | live |
+| `model.thinking_lanes` | object | lane name → `off` or `on`, ahead of `model.thinking` | `{}` | Settings › Model | live |
+| `model.extra_body` | object | JSON object ≤ 4096 bytes merged into every model request; not `model`, `messages`, `instructions`, `input`, `stream`, `prompt` | `{}` | Settings › Model | live |
+| `model.max_output` | object | lane name → 8–16384, the `max_tokens` its calls are sent with | `{"planner": 256, "extraction": 1500, "interpret": 400, "list_name": 80, "context_flags": 600, "context_questions": 900, "red_check": 600, "followup": 200, "side_reply": 120, "summary": 900, "note": 1500, "story": 1500, "judge": 8, "icd": 700, "icd_verify": 200}` | Settings › Model | live |
+| `model.interactive_budget_ms` | integer | 1000–30000; the longest a patient waits for a model call between answers | `3500` | Settings › Model | live |
 | `model.max_parallel` | integer | 1–256 | `64` | Settings › Model | live |
 | `model.background_reserve` | integer | 0–64, below `model.max_parallel` | `16` | Settings › Model | live |
 | `model.timeout_ms.interactive` | integer | 500–60000 | `8000` | Settings › Model | live |
@@ -1459,7 +1470,13 @@ Defaults as one document (what `GET /admin/v1/settings` returns under `values` o
   "model.base_url": "http://127.0.0.1:8790",
   "model.tls_pin_sha256": "",
   "model.api_style": "responses",
-  "model.name": "local-model",
+  "model.name": "",
+  "model.allowed_names": [],
+  "model.thinking": "off",
+  "model.thinking_lanes": {},
+  "model.extra_body": {},
+  "model.max_output": {"planner": 256, "extraction": 1500, "interpret": 400, "list_name": 80, "context_flags": 600, "context_questions": 900, "red_check": 600, "followup": 200, "side_reply": 120, "summary": 900, "note": 1500, "story": 1500, "judge": 8, "icd": 700, "icd_verify": 200},
+  "model.interactive_budget_ms": 3500,
   "model.max_parallel": 64,
   "model.background_reserve": 16,
   "model.timeout_ms.interactive": 8000,
