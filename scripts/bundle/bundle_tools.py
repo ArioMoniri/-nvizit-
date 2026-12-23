@@ -232,6 +232,7 @@ def languages(root: Path) -> tuple[list[str], list[str]]:
 #: The top of a bundle, and the folders whose every file is named here.
 _TOP = frozenset({
     "BUNDLE.env", "BUNDLE.json", "SHA256SUMS", "SHA256SUMS.sig", "README-install.md", "install.sh",
+    "DEPENDENCY-SCAN.json",  # the dependency scan's report (scripts/bundle/dep_scan.py)
     "installer", "config", "docs", "knowledge", "media", "postgres", "runtime", "web", "wheels",
 })  # fmt: skip
 _EXACT = {

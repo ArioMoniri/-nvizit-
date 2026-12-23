@@ -20,6 +20,7 @@ import bundle_tools  # noqa: E402
 
 CLEAN = (
     "BUNDLE.env", "BUNDLE.json", "SHA256SUMS", "README-install.md", "install.sh",
+    "DEPENDENCY-SCAN.json",  # the kit build's dependency scan report (#412)
     "installer/install_helper.py", "config/onvizit.example.toml",
     "docs/RUNBOOK-onprem.md", "docs/kiosk-access.md", "docs/admin-sign-in.md",
     "knowledge/KNOWLEDGE.json", "knowledge/content/packs/genel.yaml", "knowledge/content/packs/SIGNOFF.md",
