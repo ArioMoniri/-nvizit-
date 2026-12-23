@@ -387,9 +387,19 @@ onvizitctl db verify var/backups/onvizit-<time>.dump   # tables with data, and i
 onvizitctl db drill --yes               # the full restore drill (commissioning; --force in production)
 ```
 
-**Off the machine.** A dump on the same disk does not survive the disk. Set `copy_to` to an absolute folder
-on another disk or a mounted share (`copy_to = "/mnt/yedek/onvizit"`): every new dump and its checksum are
-copied there (under a temporary name, then renamed) and the same number is kept. Without one, copy
+**Off the machine.** A dump on the same disk does not survive the disk. By default (owner decision 186) there
+is no copy: the dumps stay on the server's database volume, and the admin panel's **Yedekler** page and the
+health line say "kopya yok: yedekler yalnızca sunucuda". The copy folder is the runtime setting
+`backup.copy_to` (*Ayarlar › Yedekler*, `platform_operator`; or `onvizitctl settings set backup.copy_to
+/mnt/yedek/onvizit`): an absolute folder on another disk or a mounted share that exists on this server when it
+is set, outside `var/backups`, never a URL (`smb://`, `//nas/…`) or a user name; mount the share on the server
+first. The backup job reads it at the start of every round, so a change applies to the next backup with no
+restart; a folder that is missing at backup time (an unmounted share) is not created on the system disk, the
+round's copy is `failed:not_a_folder` and the dump on the server is still good. Under systemd the backup unit
+may write under `/mnt`, `/media` and `/srv` (and the file's `copy_to`); put the share there. While the panel has
+no value, `[backup] copy_to` of `etc/onvizit.toml` still applies (`copy_to = "/mnt/yedek/onvizit"`). Every new
+dump and its checksum are copied there (under a temporary name, then renamed) and the same number is kept. The
+Yedekler page shows the last backup (time, file, size, tables), the folder and the last copy's result. Without one, copy
 `var/backups/onvizit-*.dump` and `etc/` (keys and the two passwords) off the machine yourself, for example
 from the laptop that reaches the pod: `scp -P <ssh port> root@<pod>:/opt/onvizit/var/backups/onvizit-*.dump .`.
 Keep `etc/keys/kek.bin` apart from the dumps (`onvizitctl keys export`): a dump is useless without it, and

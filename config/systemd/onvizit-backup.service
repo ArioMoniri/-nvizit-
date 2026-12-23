@@ -12,4 +12,4 @@ NoNewPrivileges=true
 LimitCORE=0
 ProtectSystem=strict
 PrivateTmp=true
-ReadWritePaths=@PREFIX@/var
+ReadWritePaths=@PREFIX@/var -/mnt -/media -/srv

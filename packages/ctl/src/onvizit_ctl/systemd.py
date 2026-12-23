@@ -82,6 +82,8 @@ def _service(
 
 
 BACKUP_SERVICE, BACKUP_TIMER = "onvizit-backup.service", "onvizit-backup.timer"
+#: Where a copy folder set in the admin panel may be written by the backup unit (``ProtectSystem=strict``).
+PANEL_COPY_ROOTS = ("-/mnt", "-/media", "-/srv")
 
 
 def _backup_units(
@@ -107,7 +109,10 @@ def _backup_units(
         "LimitCORE=0",
     ]
     if not user_units:
-        writable = " ".join(p for p in (f"{prefix}/var", copy_to) if p)  # backup.copy_to: written too
+        # backup.copy_to of the file is written too; one set in the admin panel later (decision 186) is
+        # usually a share under /mnt, /media or /srv ("-": skipped where the folder does not exist). A
+        # panel folder anywhere else is read-only here: the round says its copy failed.
+        writable = " ".join(p for p in (f"{prefix}/var", copy_to, *PANEL_COPY_ROOTS) if p)
         service += ["ProtectSystem=strict", "PrivateTmp=true", f"ReadWritePaths={writable}"]
     timer = [
         "[Unit]",

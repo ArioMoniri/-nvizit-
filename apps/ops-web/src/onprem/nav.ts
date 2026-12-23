@@ -66,6 +66,9 @@ export const PANEL_PAGES: ReadonlyArray<PanelPage> = [
   { id: "ayarlar", href: "/ayarlar/", label: "nav.settings", icon: "api-ayarlari", roles: [] },
   { id: "hesaplar", href: "/hesaplar/", label: "nav.accounts", icon: "hasta-yuku", roles: ["platform_operator", "auditor"] },
   { id: "adresler", href: "/adresler/", label: "nav.access", icon: "erisim", roles: [] },
+  // Backups (owner decision 186): the last scheduled backup and its copy off the server. Every signed-in
+  // admin may read it; the copy folder is a setting only `platform_operator` changes (the API decides).
+  { id: "yedekler", href: "/yedekler/", label: "nav.backups", icon: "guvenlik", roles: [] },
   // Write-only keys (RB-38): every admin sees whether each is set; only `platform_operator` sets one.
   { id: "anahtarlar", href: "/anahtarlar/", label: "nav.keys", icon: "anahtar", roles: [] },
   { id: "hesabim", href: "/hesabim/", label: "nav.myAccount", icon: "hesap", roles: [] },
@@ -85,7 +88,7 @@ export const NAV_GROUPS: ReadonlyArray<NavGroup> = [
   { id: "klinik", label: "nav.group.clinical", pages: ["sorular", "soru-yonetimi", "formlar", "bolum-eslemesi", "icd", "istemler"] },
   { id: "kayitlar", label: "nav.group.records", pages: ["kayitlar", "bildirimler", "arastirma", "veritabani"] },
   { id: "test", label: "nav.group.test", test: true, pages: ["test-hastalari", "degerlendirmeler"] },
-  { id: "sistem", label: "nav.group.system", pages: ["ayarlar", "hesaplar", "adresler", "anahtarlar", "hesabim"] },
+  { id: "sistem", label: "nav.group.system", pages: ["ayarlar", "hesaplar", "adresler", "yedekler", "anahtarlar", "hesabim"] },
 ];
 
 export const groupOf = (pageId: string) => NAV_GROUPS.find((g) => g.pages.includes(pageId));

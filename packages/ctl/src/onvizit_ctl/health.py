@@ -536,6 +536,10 @@ def check_tls(cfg: Bootstrap) -> Check:
     return _check("tls", "ok", "valid", required=False, days_left=days)
 
 
+#: The backup line while no copy folder is set (``backup.copy_to`` in the admin panel or the file).
+NO_COPY_NOTE = "kopya yok: yedekler yalnızca sunucuda (backup.copy_to: Ayarlar › Yedekler)"
+
+
 def check_backup(cfg: Bootstrap, now: float | None = None) -> Check:
     """The scheduled database backup (``var/backups/last.json``): a warning when there is none yet, when the
     last round failed, when the last good one is older than the interval plus two hours, or when its copy
@@ -560,9 +564,14 @@ def check_backup(cfg: Bootstrap, now: float | None = None) -> Check:
         note = "no good backup within the interval: is the supervisor (or onvizit-backup.timer) running?"
         return _check("backup", "warn", "stale", required=False, note=note, **seen)
     copied = state.get("copied", "off")
+    source = state.get("copy_source")
+    if isinstance(source, str) and source in ("settings", "file", "none"):
+        seen["copy_source"] = source
     if isinstance(copied, str) and copied.startswith("failed"):
         note = "the copy to backup.copy_to failed; the dump on this machine is good"
         return _check("backup", "warn", "copy_failed", required=False, note=note, **seen)
+    if copied == "off":  # owner decision 186: the default, said plainly
+        seen["note"] = NO_COPY_NOTE
     return _check("backup", "ok", "recent", required=False, copied=str(copied), **seen)
 
 
