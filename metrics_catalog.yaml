@@ -460,6 +460,11 @@ metrics:
     help: STT relay sessions by outcome.
     labels: [outcome]
     emitted_by: [inference]
+  - name: onvizit_inference_stt_hearing_total
+    type: counter
+    help: Hearing events of the STT lane, one per utterance, by verdict and its main reason. Words only.
+    labels: [result, reason]   # result good|poor; reason ok|clipped|loud|quiet|noisy|choppy|low_confidence
+    emitted_by: [inference]
   - name: onvizit_inference_icd_codes_total
     type: counter
     help: Codes the ICD council handled, by stage. The label is a stage word; never a code or a title.

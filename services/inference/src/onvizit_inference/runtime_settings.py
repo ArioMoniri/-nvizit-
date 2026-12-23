@@ -19,6 +19,7 @@ on save, and they are checked again here so a bad row can never reach the pool.
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import logging
 import re
 from collections.abc import Awaitable, Callable, Mapping
@@ -30,6 +31,7 @@ import httpx
 from onvizit_inference.config import Settings
 from onvizit_inference.mascot.higgsfield import SYNC_MODES
 from onvizit_inference.model import guard as mg
+from onvizit_inference.voice.hearing import HearingThresholds
 
 log = logging.getLogger(__name__)
 
@@ -120,6 +122,15 @@ KEYS: dict[str, Key] = {
     "model.retries.background": Key(0, 3),
     "stt.timeout_ms": Key(500, 30000),
     "stt.silence_commit_ms": Key(300, 2000),
+    # The hearing service of the STT lane (voice/hearing.py): the thresholds of its verdict, and the
+    # interim transcripts of a request/response endpoint (0 = off).
+    "hearing.quiet_dbfs": Key(span=(-70.0, -20.0)),
+    "hearing.loud_dbfs": Key(span=(-20.0, 0.0)),
+    "hearing.min_snr_db": Key(span=(0.0, 40.0)),
+    "hearing.max_clipping_pct": Key(span=(0.0, 20.0)),
+    "hearing.min_speech_ratio": Key(span=(0.0, 1.0)),
+    "hearing.min_confidence": Key(span=(0.0, 1.0)),
+    "hearing.interim_ms": Key(0, 10000),
     "tts.voice": Key(),
     # Owner decision 164: each character's voice (voice/characters.py), by the character's sex.
     "voices.viva.cloud_voice_id": Key(min_len=0, pattern=r"[A-Za-z0-9]*"),
@@ -199,6 +210,15 @@ GUARD_KEYS = {
     "model.max_output": "max_tokens",
 }
 ICD_KEYS = tuple(name for name in KEYS if name.startswith("icd."))
+#: Each ``hearing.*`` threshold and the field of ``voice.hearing.HearingThresholds`` it sets.
+HEARING_FIELDS = {
+    "hearing.quiet_dbfs": "quiet_dbfs",
+    "hearing.loud_dbfs": "loud_dbfs",
+    "hearing.min_snr_db": "min_snr_db",
+    "hearing.max_clipping_pct": "max_clipping_pct",
+    "hearing.min_speech_ratio": "min_speech_ratio",
+    "hearing.min_confidence": "min_confidence",
+}
 #: The keys :class:`Endpoints` applies (addresses, the model, the cloud video model).
 ENDPOINT_KEYS = (
     "stt.adapter",
@@ -318,6 +338,12 @@ def apply_settings(
         gateway.set_retries(gateway.responses.retries if retries is None else retries, background=background)
     if (silence := get("stt.silence_commit_ms")) is not None:
         relay.silence_commit_ms = silence
+    if any(k in values for k in HEARING_FIELDS):
+        current = getattr(relay, "hearing", None) or HearingThresholds()
+        changes = {f: float(values[k]) for k, f in HEARING_FIELDS.items() if k in values}
+        relay.hearing = dataclasses.replace(current, **changes)
+    if (interim := get("hearing.interim_ms")) is not None:
+        relay.interim_ms = interim
     if (voice := get("tts.voice")) is not None:
         live.voice = voice
     if (fmt := get("tts.format")) is not None:

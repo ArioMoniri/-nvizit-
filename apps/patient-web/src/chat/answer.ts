@@ -4,6 +4,7 @@ import type { InterpretCandidate, Question } from "@/lib/schemas";
 import { fold as foldText, matchSpoken, hasBut, metaIntent, norm, slangYesNo, parseDecimal, spokenNumber } from "@/lib/voiceMatch";
 import type { Candidate } from "./model";
 import { daysAgo, heightCm, readDate, readDuration, wordNumber, type Duration } from "./spoken";
+import { dropScaleEcho } from "@/lib/numbersTr";
 
 /**
  * A tappable example answer under a question. With `value` it is the answer (submitted, or read back on
@@ -102,6 +103,9 @@ export function candidateOf(c: InterpretCandidate): Candidate {
  * in cm); null when there is none or it is ambiguous ("2.5" in Turkish).
  */
 export function readNumber(q: Question, text: string, lang: Lang): { value: number; inRange: boolean } | null {
+  // A 0–10 score is read without the scale said back ("sıfır ile on arasında yedi", "10 üzerinden 7"),
+  // its words and digits as one (lib/numbersTr.ts).
+  if (lang === "tr" && q.kind === "scale") text = dropScaleEcho(text);
   const digits = spokenNumber(text);
   const words = digits ? null : wordNumber(text, lang);
   let n = digits ? parseDecimal(digits, lang) : words && Number.isFinite(words.value) ? words.value : null;

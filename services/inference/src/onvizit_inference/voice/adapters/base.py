@@ -79,6 +79,8 @@ class SttEvent:
     text: str
     # {"w", "start_ms", "end_ms", "p"?}: the booth's wire form of a word.
     words: tuple[dict[str, Any], ...] = ()
+    #: The endpoint's own confidence in the whole transcript (0..1), when it gives one (voice/hearing.py).
+    confidence: float | None = None
 
 
 class TtsAdapter(Protocol):

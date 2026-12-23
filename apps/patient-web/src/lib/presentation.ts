@@ -19,6 +19,8 @@ const Voice = z.object({
   barge_in: z.boolean().catch(true).default(true),
   /** RB-67, "what we heard": a spoken reply stands in the field for the patient to correct or send. */
   confirm_heard: z.boolean().catch(true).default(true),
+  /** The longest a spoken answer stays open (seconds; the open story four times as long), whatever is heard. */
+  answer_max_s: z.number().int().min(5).max(120).catch(20).default(20),
   /** #429, owner decision 208: with "what we heard" off, how long a spoken option is shown pressed before it goes. */
   heard_pick_ms: z.number().int().min(500).max(5000).catch(1500).default(1500),
 });
@@ -46,6 +48,11 @@ const Booth = z.object({
 });
 const Readback = z.object({ lean_confirm: z.boolean().catch(false).default(false) });
 const Options = z.object({ icons: z.boolean().catch(true).default(true) });
+/**
+ * The hearing hint and lines of the stage view (`hearing.prompts`): signed, owner decision 162 (2026-12-23), so
+ * on unless the pod turns it off (the voice meter itself has no words and is always shown).
+ */
+const Hearing = z.object({ prompts: z.boolean().catch(true).default(true) });
 
 export const Presentation = z.object({
   version: z.number().optional(),
@@ -63,6 +70,7 @@ export const Presentation = z.object({
   booth: Booth.catch(Booth.parse({})).default(Booth.parse({})),
   readback: Readback.catch(Readback.parse({})).default(Readback.parse({})),
   options: Options.catch(Options.parse({})).default(Options.parse({})),
+  hearing: Hearing.catch(Hearing.parse({})).default(Hearing.parse({})),
 });
 export type Presentation = z.infer<typeof Presentation>;
 

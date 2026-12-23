@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import math
+import re
 from dataclasses import dataclass
 from typing import Any
 
@@ -216,6 +217,35 @@ def score_normalise(results: list[tuple[str, str, str, str]]) -> dict[str, Any]:
         "kept": round(kept / keep_cases, 4) if keep_cases else 1.0,
         "wrong": wrong,
     }
+
+
+def _edits(want: list[str], have: list[str]) -> int:
+    """Word-level Levenshtein distance (substitutions, deletions and insertions)."""
+    row = list(range(len(have) + 1))
+    for i, w in enumerate(want, 1):
+        prev, row[0] = row[0], i
+        for j, h in enumerate(have, 1):
+            prev, row[j] = row[j], min(row[j] + 1, row[j - 1] + 1, prev + (w != h))
+    return row[-1]
+
+
+def transcript_wer(reference: str, heard: str, *, numbers: bool = True) -> float:
+    """Word error rate of a transcript against what was said (the speech round trip: a signed line
+    spoken by TTS, then transcribed by STT). With ``numbers`` (the default) both sides are read through
+    ``onvizit_protocols.numbers_tr.canonical_numbers`` first, so "otuz dokuz" and "39" are one word:
+    the endpoint writes digits where the line spells them, and that is not an error of hearing. Case
+    and punctuation never count."""
+    from onvizit_protocols.numbers_tr import canonical_numbers
+
+    def words(text: str) -> list[str]:
+        if numbers:
+            return canonical_numbers(text).split()
+        return re.findall(r"\d+(?:,\d+)?|[^\W\d_]+", text.replace("I", "ı").replace("İ", "i").lower())
+
+    want, have = words(reference), words(heard)
+    if not want:
+        return 0.0 if not have else 1.0
+    return round(_edits(want, have) / len(want), 4)
 
 
 _FREQ_FIELDS = ("times", "per", "when", "food", "as_needed")
