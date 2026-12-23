@@ -74,3 +74,12 @@ those two packs, which were built before the envelopes existed. Each envelope na
 against it. They need the `onvizitctl` of PR #411 (on #317), which applies a delta of envelopes only; an older one
 refuses them ("no entries") and changes nothing. A kit's `install.sh` applies them after the install like any delta;
 for another pack they are refused, with nothing changed. Checked by applying each to its pack (and again: unchanged).
+
+## Vida's clips
+
+`onvizit-media-delta-586721cdac27-752d9e24e213.tar` (12,021,760 bytes, sha256 2d60a500…ae7a) adds Vida's 184 clips
+(decision 182: his 52 prepared follow-up questions, 46 texts, in tr/en/ar/ru, in his voice, under his own
+`vida:` keys, `speaker: vida`) and their 184 mouth envelopes to the 586721cdac27 media: clip manifest 586721cdac27 →
+752d9e24e213, the all-languages manifest plus these entries (claude/av-sync carries the same 184 entries on its own
+manifest, 56cd25fdf1d2). Needs the `onvizitctl` of PR #411 for the envelopes (an older one adds the clips only).
+Checked by applying it to the 586721cdac27 pack with and without its envelope delta (again: unchanged).
