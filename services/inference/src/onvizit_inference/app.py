@@ -6,6 +6,7 @@ import asyncio
 import base64
 import contextlib
 import hmac
+import json
 import logging
 import time
 import traceback
@@ -31,6 +32,7 @@ from onvizit_inference.egress import EgressPolicy, guarded_client
 from onvizit_inference.gpu.controller import GpuController, GpuUnavailableError
 from onvizit_inference.gpu.lambda_api import LambdaCloud
 from onvizit_inference.gpu.state import StateStore
+from onvizit_inference.hashing import clip_key
 from onvizit_inference.icd_sync import IcdSync
 from onvizit_inference.ids import uuid7
 from onvizit_inference.lanes.common import LaneDeps, LaneOutcome
@@ -803,12 +805,50 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
             status = 503 if exc.code == "no_api_key" else 502
             return _error(status, f"elevenlabs_{exc.code}", retryable=status == 502)
 
+    shipped_manifest: dict[str, Any] | None = None
+
+    def shipped_speakers() -> dict[str, Any]:
+        """The pod's clip manifest (``ONVIZIT_CLIPS_MANIFEST``), read once: clip key -> entry."""
+        nonlocal shipped_manifest
+        if shipped_manifest is None:
+            try:
+                raw = json.loads(Path(settings.clips_manifest).read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                raw = {}
+            shipped_manifest = raw if isinstance(raw, dict) else {}
+        return shipped_manifest
+
+    async def shipped_viva(text: str, language: str) -> str | None:
+        """The key of Viva's pre-rendered clip of this text on the pod, or None. With the clip manifest
+        named, the clip must be listed there as Viva's (decision 103: another speaker's clip is not hers)."""
+        try:
+            sha = clip_key(svc.clips.spoken_text(text, language), language)
+        except TtsError:
+            return None
+        shipped = getattr(svc.store, "shipped", None)
+        if shipped is None or not await shipped(sha):
+            return None
+        if settings.clips_manifest:
+            entry = shipped_speakers().get(sha)
+            if not isinstance(entry, dict) or entry.get("speaker", "viva") != "viva":
+                return None
+        return sha
+
     @app.post("/tts", dependencies=callers(TTS_CALLERS))
     async def tts(req: TtsRequest) -> JSONResponse:
         cfg = await svc.registry.lane("tts")
         voice = Voice.from_settings(settings, voice_id=cfg.voice_id or "", model_id=cfg.model or "")
         if req.language not in settings.booth_languages:
             return _error(422, "language_unavailable")
+        # On the pod, a line that names no speaker (or Viva) is Viva's where her pre-rendered clip of exactly
+        # this text is here (the release's or the media pack's clips, which carry no voice side file): Vela
+        # says only what has no clip.
+        if req.speaker in (None, "viva") and settings.deployment == "onprem":
+            shipped = await shipped_viva(req.text_tr, req.language)
+            if shipped is not None:
+                return JSONResponse(
+                    {"clip_url": f"{settings.clip_url_prefix}{shipped}.mp3", "speaker": "viva"}
+                )
         speaker = req.speaker or (
             "vela" if settings.deployment == "onprem" and "on_prem" in catalogue_media().voice else "viva"
         )

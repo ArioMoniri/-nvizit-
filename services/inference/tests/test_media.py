@@ -525,3 +525,73 @@ async def test_an_offline_video_needs_the_clip_and_its_length_and_enters_the_ind
     (entry,) = index["clips"].values()
     assert entry["text_sha256"] == SHA and entry["generator_profile"] == "offline-kit"
     assert (await svc.file("video", SHA)) is not None
+
+
+# --- the pod's shipped clips are Viva's (owner decision 103) ----------------------------------------------
+
+HEARING = "Sizi biraz uzaktan duyuyorum, biraz daha yaklaşır mısınız?"
+
+
+def _pod_with_pack(make_client, tmp_path, entries):
+    """A pod whose clip folder is a media pack's ``clips`` (flat <sha>.mp3, no voice side files) and whose
+    clip manifest says who speaks each."""
+    folder = tmp_path / "media" / "clips"
+    folder.mkdir(parents=True)
+    for sha in entries:
+        (folder / f"{sha}.mp3").write_bytes(MP3 + sha[:4].encode())
+    manifest = tmp_path / "media" / "clips-manifest.json"
+    manifest.write_text(json.dumps(entries), encoding="utf-8")
+    return make_client(
+        deployment="onprem",
+        elevenlabs_api_key="",
+        tts_adapter="http",
+        tts_url="http://127.0.0.1:8792/tts",
+        clip_fs_root=str(folder),
+        clips_manifest=str(manifest),
+    )
+
+
+def test_on_the_pod_a_hearing_line_with_no_speaker_plays_vivas_pack_clip(make_client, router, tmp_path):
+    vela = router.post("http://127.0.0.1:8792/tts").mock(
+        return_value=httpx.Response(200, content=MP3, headers={"content-type": "audio/mpeg"})
+    )
+    sha = clip_key(spoken_double(HEARING))
+    client = _pod_with_pack(make_client, tmp_path, {sha: {"object_key": f"{sha}.mp3", "speaker": "viva"}})
+    said = client.post("/tts", json={"text_tr": HEARING}, headers=AUTH)
+    assert said.status_code == 200
+    assert said.json() == {"clip_url": f"/api/v1/clips/{sha}.mp3", "speaker": "viva"}
+    assert not vela.called  # never Vela's voice for a line Viva has a clip of
+    # Viva named: the same clip; and the clip is served from the pack's flat folder, as a static clip.
+    assert (
+        client.post("/tts", json={"text_tr": HEARING, "speaker": "viva"}, headers=AUTH).json()["speaker"]
+        == "viva"
+    )
+    clip = client.get(f"/clips/{sha}.mp3")
+    assert clip.status_code == 200 and clip.content == MP3 + sha[:4].encode()
+    assert clip.headers["cache-control"] != "private, no-store"
+    # A line with no clip of hers is still Vela's.
+    other = client.post("/tts", json={"text_tr": "Özetiniz."}, headers=AUTH)
+    assert other.json()["speaker"] == "vela" and vela.called
+
+
+def test_on_the_pod_a_shipped_clip_of_another_speaker_is_not_vivas(make_client, router, tmp_path):
+    router.post("http://127.0.0.1:8792/tts").mock(
+        return_value=httpx.Response(200, content=MP3, headers={"content-type": "audio/mpeg"})
+    )
+    sha = clip_key(spoken_double(HEARING))
+    client = _pod_with_pack(make_client, tmp_path, {sha: {"object_key": f"{sha}.mp3", "speaker": "vida"}})
+    assert client.post("/tts", json={"text_tr": HEARING}, headers=AUTH).json()["speaker"] == "vela"
+
+
+async def test_a_flat_clip_folder_is_read_whatever_the_prefix(tmp_path):
+    sha = "a" * 64
+    (tmp_path / f"{sha}.mp3").write_bytes(MP3)
+    store = FsClipStore(
+        tmp_path
+    )  # default prefix "clips/": the pod's ONVIZIT_CLIP_FS_ROOT is the flat folder
+    assert await store.get(sha) == MP3 and await store.exists(sha) and await store.shipped(sha)
+    # What this store writes still goes under its prefix, and a session clip is never "shipped".
+    await store.put("b" * 64, MP3, "fp", session=True)
+    assert (tmp_path / "clips" / f"{'b' * 64}.mp3").is_file()
+    assert not await store.shipped("b" * 64) and await store.is_session("b" * 64)
+    assert not await store.shipped("c" * 64)

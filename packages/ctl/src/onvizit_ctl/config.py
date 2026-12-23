@@ -610,6 +610,9 @@ def render_env(cfg: Bootstrap, process: str, secrets: Mapping[str, str]) -> dict
         "ONVIZIT_TTS_ADAPTER": used["tts"].adapter,
         "ONVIZIT_CLIP_STORE": "fs",
         "ONVIZIT_CLIP_FS_ROOT": str(media.clip_paths(cfg)[0]),
+        # Who speaks each shipped clip (owner decision 103): a line with no speaker named is Viva's where her
+        # clip of it is here, Vela's only where none is.
+        "ONVIZIT_CLIPS_MANIFEST": str(media.clip_paths(cfg)[1]),
         "ONVIZIT_GPU_STATE_PATH": str(cfg.run_dir / "gpu-state.json"),
         # Where the ICD tables activated in the admin panel are kept after they were fetched from the API.
         "ONVIZIT_ICD_CACHE_DIR": str(cfg.run_dir / "icd-tables"),
