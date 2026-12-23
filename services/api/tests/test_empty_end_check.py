@@ -17,7 +17,8 @@ async def test_an_empty_end_check_goes_on(make_app, staff_headers, inference):  
     async with client_for(make_app()) as client:
         sid = await at_narrative(client, staff_headers, "noroloji")
         inference.extract_facts = []
-        r = await client.post(f"/api/v1/sessions/{sid}/narrative", json={"source": "typed", "text": "merhaba", "done": True})
+        body = {"source": "typed", "text": "merhaba", "done": True}
+        r = await client.post(f"/api/v1/sessions/{sid}/narrative", json=body)
         assert r.status_code == 200, r.text
         state = r.json()
         if state["screen"] == "confirm":

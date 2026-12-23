@@ -599,7 +599,11 @@ def test_favicons_are_checked_on_both_gateways(pod, monkeypatch) -> None:
     check = health.check_favicons(cfg, 1.0)
     assert check["status"] == "ok" and len(asked) == 4
     assert {u.rsplit(":", 1)[1].split("/", 1)[0] for u in asked} == {str(cfg.booth_port), str(cfg.admin_port)}
-    monkeypatch.setattr(health, "_fetch", lambda url, timeout: (404, "", 0) if "favicon.ico" in url else (200, "image/svg+xml", 9))
+
+    def half(url: str, timeout: float):
+        return (404, "", 0) if "favicon.ico" in url else (200, "image/svg+xml", 9)
+
+    monkeypatch.setattr(health, "_fetch", half)
     check = health.check_favicons(cfg, 1.0)
     assert check["status"] == "warn" and check["code"] == "favicon_not_served"
     assert check["detail"]["admin_favicon_ico"] == "http_404"
