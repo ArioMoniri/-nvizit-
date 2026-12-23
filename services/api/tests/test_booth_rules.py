@@ -268,7 +268,7 @@ async def test_red_flag_moves_to_red_and_logs_triage(client, staff_headers):
     triage = (await client.get("/internal/ops/medlog?lane=triage", headers=INTERNAL)).json()["data"][0]
     assert triage["stages"]["validated"] == 1
     red = (await client.get("/internal/ops/red", headers=INTERNAL)).json()["data"]
-    assert red == [{"department": "kardiyoloji", "sessions": 1}]
+    assert red == [{"department": "kardiyoloji", "sessions": 1, "clinicalSeverity": "red"}]
     safety = (await client.get("/internal/ops/safety", headers=INTERNAL)).json()
     event = safety["red_events_today"][0]
     # review finding 5: the RED rule, not the alphabetically first fired rule

@@ -52,6 +52,7 @@ SECRET_NAMES = (
 #: this list against its store.
 RUNTIME_SECRET_NAMES = (
     "appointments.api_key",
+    "previsit_query.token",
     "model.api_key",
     "stt.api_key",
     "tts.api_key",

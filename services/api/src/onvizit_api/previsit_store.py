@@ -79,11 +79,14 @@ __all__ = [
     "find_for_appointment",
     "find_for_day",
     "history",
+    "mark_cancelled",
     "read",
     "read_context",
     "read_revision",
+    "relink",
     "release",
     "revisions_digest",
+    "rows_of_patient",
     "set_red",
     "start_event_payload",
     "verify",
@@ -225,6 +228,13 @@ class PrevisitRow:
     erased: bool
     completion: str | None = None
     stopped_at: dict[str, Any] | None = None
+    patient_number: str | None = None
+    doctor_code: str | None = None
+    branch_code: str | None = None
+    link_cancelled_at: datetime | None = None
+    is_test: bool = False
+    #: Migration 0027 (owner decision 145): ``red`` or ``non_red``, latched with ``red``.
+    clinical_severity: str = "non_red"
 
 
 @dataclass(frozen=True)
@@ -318,6 +328,12 @@ def _as_row(row: PrevisitRecord) -> PrevisitRow:
         erased=_is_erased(row),
         completion=row.completion,
         stopped_at=row.stopped_at,
+        patient_number=row.patient_number,
+        doctor_code=row.doctor_code,
+        branch_code=row.branch_code,
+        link_cancelled_at=row.link_cancelled_at,
+        is_test=row.is_test,
+        clinical_severity=row.clinical_severity,
     )
 
 
@@ -452,6 +468,9 @@ async def create_or_bind(
     department: str | None = None,
     department_code: str | None = None,
     doctor: str | None = None,
+    patient_number: str | None = None,
+    doctor_code: str | None = None,
+    branch_code: str | None = None,
     takeover: bool = False,
     test: bool = False,
 ) -> Binding:
@@ -507,9 +526,13 @@ async def create_or_bind(
         ("department", department),
         ("department_code", department_code),
         ("doctor", doctor),
+        ("patient_number", patient_number),
+        ("doctor_code", doctor_code),
+        ("branch_code", branch_code),
     ):
         if value is not None:
             setattr(row, column, value)
+    row.link_cancelled_at = None  # the service offered this appointment again
     await db.flush()
     logger.info(
         "previsit_bound previsit_id=%s created=%s revision=%d", row.id, inserted is not None, row.revision
@@ -640,6 +663,105 @@ async def set_red(
 # ---------------------------------------------------------------------------------------------------------
 # reads
 # ---------------------------------------------------------------------------------------------------------
+
+
+async def rows_of_patient(
+    db: AsyncSession, patient_number: str, around: date, days: int
+) -> list[PrevisitRow]:
+    """The query API's candidates (contract section 17): the rows of one patient number whose visit date
+    is within ``days`` of ``around``, test and erased rows left out. A row written before migration 0028
+    has the number in its identifiers only, and is found there."""
+    legacy = PrevisitRecord.patient_number.is_(None) & (
+        PrevisitRecord.identifiers["patient"]["patient_id"].astext == patient_number
+    )
+    rows = (
+        await db.execute(
+            select(PrevisitRecord)
+            .where(
+                (PrevisitRecord.patient_number == patient_number) | legacy,
+                PrevisitRecord.visit_date.between(around - timedelta(days), around + timedelta(days)),
+                PrevisitRecord.is_test.is_(False),
+                PrevisitRecord.tc != ERASED_TC,
+            )
+            .order_by(PrevisitRecord.visit_date, PrevisitRecord.appointment_time.asc().nulls_last())
+            .execution_options(populate_existing=True)
+        )
+    ).scalars()
+    return [_as_row(r) for r in rows if not _is_erased(r)]
+
+
+#: The columns :func:`relink` follows, as the query API names them in its audit row.
+LINK_FIELDS = ("appointment_id", "visit_date", "appointment_time", "doctor_code", "doctor", "branch_code")
+
+
+async def relink(
+    db: AsyncSession,
+    previsit_id: uuid.UUID,
+    *,
+    appointment_id: str,
+    visit_date: date,
+    appointment_time: time | None,
+    doctor_code: str | None,
+    doctor: str | None,
+    branch_code: str | None,
+) -> tuple[str, ...]:
+    """Bring the row's link to its appointment to what the service says now (a moved date, time or
+    doctor), and clear a cancelled mark. The names of the columns that changed; none when nothing did.
+    The appointment id follows only when no other row of the person has it already. Content, red and
+    the context are never touched."""
+    row = await _load(db, previsit_id, lock=True)
+    if _is_erased(row):
+        raise PrevisitErased(row.id)
+    wanted: dict[str, Any] = {
+        "appointment_id": appointment_id,
+        "visit_date": visit_date,
+        "appointment_time": appointment_time,
+        "doctor_code": doctor_code,
+        "doctor": doctor if doctor is not None else row.doctor,
+        "branch_code": branch_code,
+    }
+    if appointment_id != row.appointment_id:
+        taken = (
+            await db.execute(
+                select(PrevisitRecord.id).where(
+                    PrevisitRecord.tc == row.tc, PrevisitRecord.appointment_id == appointment_id
+                )
+            )
+        ).first()
+        if taken is not None:
+            wanted["appointment_id"] = row.appointment_id
+    changed = tuple(name for name in LINK_FIELDS if getattr(row, name) != wanted[name])
+    for name in changed:
+        setattr(row, name, wanted[name])
+    if changed:
+        doc = dict(row.identifiers or {})
+        appointment = dict(doc.get("appointment") or {})
+        appointment["date"] = visit_date.isoformat()
+        appointment["time"] = appointment_time.strftime("%H:%M") if appointment_time else None
+        appointment["branch_code"] = branch_code
+        doc["appointment"] = appointment
+        doc["appointment_id"] = row.appointment_id
+        doc["doctor"] = {**dict(doc.get("doctor") or {}), "id": doctor_code, "name": row.doctor}
+        row.identifiers = doc
+    if row.link_cancelled_at is not None:
+        row.link_cancelled_at = None
+        changed = (*changed, "link_cancelled_at")
+    await db.flush()
+    if changed:
+        logger.info("previsit_relinked previsit_id=%s fields=%s", row.id, ",".join(changed))
+    return changed
+
+
+async def mark_cancelled(db: AsyncSession, previsit_id: uuid.UUID, now: datetime | None = None) -> bool:
+    """The service no longer lists the row's appointment on its day: the row is not answered to a query
+    any more, not even from the stored link. True when this call set the mark."""
+    row = await _load(db, previsit_id, lock=True)
+    if row.link_cancelled_at is not None or _is_erased(row):
+        return False
+    row.link_cancelled_at = now or utcnow()
+    await db.flush()
+    logger.info("previsit_link_cancelled previsit_id=%s", row.id)
+    return True
 
 
 async def read(db: AsyncSession, previsit_id: uuid.UUID) -> PrevisitRow:
@@ -885,6 +1007,9 @@ async def _erase_rows(
             row.patient_story_approved_at = None
             row.completion = None
             row.stopped_at = None
+            row.patient_number = None
+            row.doctor_code = None
+            row.branch_code = None
             row.research_refs = None
             await db.flush()
             await audit.write(

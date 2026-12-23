@@ -14,6 +14,7 @@ from collections.abc import Iterable, Mapping
 from typing import TYPE_CHECKING, Any
 
 from onvizit_protocols import medicine_clarify as mc
+from onvizit_protocols import previsit as previsit_lines
 from onvizit_protocols.answer_support import fold
 from onvizit_protocols.decision_model import alert_cues, alert_rows, match_alerts
 from onvizit_protocols.frontier import active_modules
@@ -587,7 +588,7 @@ def staff_notes(
             text = str(note)
             if ANSWERS_SLOT_TR in text:
                 text = text.replace(ANSWERS_SLOT_TR, _matched_answers_tr(pack, rule, answers))
-            out.append({"code": "yellow_note", "text_tr": text})
+            out.append({"code": "rule_note", "text_tr": text})
 
     def value(item_id: str) -> float | None:
         a = answers.get(item_id)
@@ -1112,6 +1113,13 @@ async def handoff(
     told_values = told_for_lines(to_plain(get(state, "pending_confirmations")) or [])
     notes = staff_notes(pack, answers, rules_fired, level, bleeding, told_values) if pack is not None else []
     notes += await medicine_prompts(svc, db, stored, told, answers, label)
+    # Owner (site retest 2026-12-22): a red flag the story told and the patient then denied, both sides.
+    if pack is not None:
+        entries = previsit_lines.told_denied(pack, to_plain(get(state, "told_denied_marks")) or [])
+        # First of the staff's prompts (owner decision 148: shown at the top, next to the severity).
+        notes[:0] = [
+            {"code": "told_denied", "text_tr": previsit_lines.told_denied_line(e["label"])} for e in entries
+        ]
 
     def missing(item_id: str) -> dict[str, Any] | None:
         # S3: on a RED, age and sex the booth did not ask are named for staff to ask.
@@ -1255,7 +1263,10 @@ async def handoff(
             {**x, "label_tr": label(x["item_id"])}
             for x in await list_entries(svc, db, loaded, free_text_answers(items, free_text))
         ],
-        "prompts": told_prompts(staff_prompts(dept, level), story_red_flags) + notes,
+        # Owner decision 148: a told red flag the patient denied is the first prompt staff read.
+        "prompts": [n for n in notes if n.get("code") == "told_denied"]
+        + told_prompts(staff_prompts(dept, level), story_red_flags)
+        + [n for n in notes if n.get("code") != "told_denied"],
         "core": core_rows,
         "core_status": core_status,
         # Sim review r24 F4: what the RED-core replies told beside their answers, in the patient's words.

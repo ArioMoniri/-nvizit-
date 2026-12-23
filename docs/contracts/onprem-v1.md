@@ -46,6 +46,7 @@ Each JSON example below is checked against a JSON Schema in `docs/contracts/sche
 | 12 | Admin sign-in, accounts and the read-only records page with the checks of the written rows | RB-10, RB-38 |
 | 13 | Previous-visit context questions asked by the colleague | RB-46 |
 | 14 | Question catalogue: wording overlays, approval, media regeneration | RB-45 |
+| 17 | Pre-visit query API for the hospital's systems (`GET /api/v1/previsit`, `onvizit.previsit/2`) | owner request 2026-12-22 |
 
 ## 1 Migration chain
 
@@ -64,10 +65,19 @@ Each JSON example below is checked against a JSON Schema in `docs/contracts/sche
 | `0020_conversation_traces` | `conversation_trace`, `conversation_trace_event` (append-only): anonymised conversation traces for the admin panel, no link to the visit (section 16) | RB-50 |
 | `0021_line_reports` | `line_report`: problems reported with a line at the booth (the line and the trace id only, a de-identified note, the admin's handled mark); `conversation_trace_event` gains the kind `timing` (section 16.1) | RB-57 |
 | `0022_partial_saves` | `previsit_record` gains `completion` and `stopped_at`, `previsit_revision` gains `completion` (sections 3.1, 3.2, 10.6); `research_reading` and `research_word_timing`: how far a research record's story was read aloud and the word times of each take, by the research id alone (section 4.3) | RB-63, RB-64 |
+| `0023_department_aliases` | `department_route_aliases`, `department_route_misses`: the admin's department aliases and the unmapped codes seen | department routing |
+| `0024_department_discovery` | `department_discovered` and `department_route_aliases.source`: the departments seen in the service's answers and where an alias came from | department discovery |
+| `0027_clinical_severity` | `previsit_record.clinical_severity` and `session_projection.clinical_severity` (`red` / `non_red`, default `non_red`, latched with `red`; existing red rows take `red`) | owner, site retest 2026-12-22 |
+| `0027a_backfill_severity` | data only: the pod's sessions projected before `0027` get `clinical_severity` from their old level (RED → `red`, else `non_red`) and an empty `triage_level` (owner decision 145) | owner decision 145 |
+| `0028_previsit_query` | `previsit_record` gains `patient_number`, `doctor_code`, `branch_code` and `link_cancelled_at`, and the index `previsit_by_patient_day` (sections 3.1, 17) | query API |
+
+TODO (owner decision 145): drop `session_projection.triage_level` in a later migration once no reader is left; the
+pod writes it empty since `0027`.
 
 All are additive: no existing table changes except the new defaulted column `previsit_record.is_test` and the
 new nullable columns `previsit_record.completion`, `previsit_record.stopped_at` and `previsit_revision.completion`
-(NULL on a row or revision written before `0022`; no existing row or revision is updated). `scripts/sql/previsit_roles.sql` (section 3.4) is optional and is
+(NULL on a row or revision written before `0022`; no existing row or revision is updated), and the nullable
+columns of `0028` (NULL on a row written before it; the query finds such a row by `identifiers`). `scripts/sql/previsit_roles.sql` (section 3.4) is optional and is
 run separately, because the database user handed over with the pod may not be allowed to create roles.
 
 ## 2 Ports and access links
@@ -168,6 +178,8 @@ CREATE TABLE previsit_record (
   patient_story_approved_at timestamptz,
   red                       boolean     NOT NULL DEFAULT false,
   red_at                    timestamptz,
+  clinical_severity         text        NOT NULL DEFAULT 'non_red'
+                            CHECK (clinical_severity IN ('red', 'non_red')),
   research_refs             jsonb,
   is_test                   boolean     NOT NULL DEFAULT false,
   created_at                timestamptz NOT NULL DEFAULT now(),
@@ -176,6 +188,10 @@ CREATE TABLE previsit_record (
   written_at                timestamptz,
   completion                text        CHECK (completion IN ('complete', 'incomplete')),
   stopped_at                jsonb,
+  patient_number            text,
+  doctor_code               text,
+  branch_code               text,
+  link_cancelled_at         timestamptz,
   CONSTRAINT previsit_one_per_appointment UNIQUE (tc, appointment_id),
   CONSTRAINT previsit_filled_has_content CHECK (
     status <> 'filled'
@@ -186,6 +202,7 @@ CREATE TABLE previsit_record (
 );
 CREATE INDEX previsit_by_person_day ON previsit_record (tc, visit_date);
 CREATE INDEX previsit_by_day ON previsit_record (visit_date, department_code);
+CREATE INDEX previsit_by_patient_day ON previsit_record (patient_number, visit_date);
 ```
 
 | Column | Written by | Meaning |
@@ -209,12 +226,15 @@ CREATE INDEX previsit_by_day ON previsit_record (visit_date, department_code);
 | `patient_story_approved_at` | booth | When the patient approved it; NULL if not approved. |
 | `red` | booth | True when a signed red rule was satisfied. Latched: it never returns to false (section 3.3). |
 | `red_at` | booth | When `red` first became true. |
+| `clinical_severity` | booth (a trigger keeps it with `red`) | The visit's clinical severity, two values only (owner, site retest 2026-12-22): `red` when `red` is true, `non_red` otherwise; green and yellow are no levels. Latched like `red`. A red flag left unknown is `non_red` unless the runtime setting `triage.unknown_red_flag` is `red` (then it makes the row red, with an `unknown_red_flag` source). Migration `0027`. |
 | `research_refs` | booth | Reserved (section 4.3). The pod leaves it NULL: research recordings are not linked to the visit. |
 | `is_test` | booth | True for an acceptance test patient's row (section 5.5): not real data. Readers leave these rows out (`AND NOT is_test`); the admin panel lists them only under its test filter and never offers them research. |
 | `created_at`, `updated_at` | database | Row creation and last change. |
 | `written_on` | booth | Local date (Europe/Istanbul) of the last content write. |
 | `written_at` | booth | Time of the last content write. |
 | `completion` | booth | RB-63: `complete` when the content is a whole pre-visit, `incomplete` when it stopped before its end (section 10.6); NULL on a row written before migration `0022`. |
+| `patient_number`, `doctor_code`, `branch_code` | booth; the query API follows a moved appointment | The hospital's patient number (Cerebral), the doctor's staff code and the branch (şube) code as the appointment service sent them (migration `0028`); NULL when it sent none. Copies of values in `identifiers`. |
+| `link_cancelled_at` | the query API | When a query found the appointment no longer in the service's answer (section 17): the row is not answered again; cleared when the service lists it again. |
 | `stopped_at` | booth | RB-63: where an `incomplete` pre-visit stopped, NULL otherwise: `{"reason": "finish_early" \| "abandoned" \| "timeout", "screen", "item_id", "minute", "asked", "answered"}` (the last screen, the question on it, minutes since the consent, how many questions were put and answered until then). Ids and counts only. |
 
 The existing-row check at onboarding is `WHERE tc = $1 AND visit_date = $2`, run before the appointment service
@@ -303,12 +323,19 @@ column. The owner grants these roles to the login the service uses.
 
 ### 3.5 SQL for the owner's service
 
+The hospital's systems read a pre-visit either with the query API (section 17, `GET /api/v1/previsit`, the
+approved record of one patient, doctor and day, with `clinicalSeverity`) or with SQL on this table (the column
+`clinical_severity`). Both carry the same two values, `red` and `non_red`; neither has a yellow or a green level.
+The API also follows a moved or cancelled appointment and answers only approved stories; with SQL that is the
+reader's own filter (`patient_story_approved_at IS NOT NULL AND link_cancelled_at IS NULL`).
+
 Read today's rows for one department:
 
 <!-- sql: reader -->
 ```sql
 SELECT tc, appointment_id, identifiers, visit_date, appointment_time, department, doctor,
-       content_json, html, previous_context, red, red_at, revision, written_on, written_at, research_refs
+       content_json, html, previous_context, red, red_at, clinical_severity, revision, written_on, written_at,
+       research_refs
 FROM previsit_record
 WHERE visit_date = CURRENT_DATE AND department_code = 'kardiyoloji' AND status = 'filled' AND NOT is_test
 ORDER BY appointment_time;
@@ -387,6 +414,11 @@ this contract does not name are kept under `extra`, so nothing is lost.
   "extra": {"protocol_no": "PR-000001"}
 }
 ```
+
+`appointment` also holds `slot` (the service's own slot value, such as its `start_time`, as text), `branch_code`
+and `facility` when the service sends them (null otherwise). Never kept, whatever the field map says: a field
+whose name is an identity number (`tc`, `tckn`, `tckimlik_no`, `kimlik_no`, …) or a phone (`phone`, `telefon`,
+`gsm`, `cep`, …), and any value equal to the number looked up; the number lives in the `tc` column only.
 
 Age and sex come from here and are not asked again. The verification screen shows name, sex, age, department and
 doctor once before the interview starts.
@@ -616,8 +648,11 @@ is), and inside each list element `appointments[].appointment_id`, `appointments
 `appointments[].starts_at` (one ISO date-time, for a service that sends date and time together),
 `appointments[].department.name`, `appointments[].department.code`, `appointments[].department.id` (the
 service's numeric department id, when it sends one beside or in place of the service code; it is kept apart
-from the code because the two overlap, section 10.5), `appointments[].doctor.name`, `appointments[].doctor.id`
-and `appointments[].identifiers`. A value is the service's dotted path; a key that is
+from the code because the two overlap, section 10.5), `appointments[].doctor.name`, `appointments[].doctor.id`,
+`appointments[].identifiers`, `appointments[].branch_code` (şube kodu), `appointments[].facility`,
+`appointments[].slot` and `appointments[].cancelled` (an appointment whose value is true, `1`, `E`, `evet`, `Y`,
+`yes` or `iptal` is left out, as if the service had not listed it; all left out is `no_match`). The appointment
+number (PAS no) is `appointments[].appointment_id`. A value is the service's dotted path; a key that is
 left out is read at its canonical path. `sex` values `K`/`E` are read as `F`/`M`; a date may be `YYYY-MM-DD` or
 `DD.MM.YYYY`; an age is worked out from the birth date when the service sends none. The stand-in server of
 `onvizit_devtools` answers with flat names; its map is `onvizit_api.appointments.STUB_FIELD_MAP`.
@@ -653,6 +688,30 @@ to_char(visit_date, 'YYYY-MM-DD') || '|' || coalesce(to_char(t, 'HH24:MI'), '') 
 'UTF8')), 'hex'), 32)`). The id is not a secret: it only keeps the number out of the id in clear. Two
 appointments of one answer with the same id are one appointment. Such an appointment's `identifiers.extra`
 holds `onvizit_synthesized_id: true`.
+
+A service that answers a `data` list with the patient in each element, a doctor staff code and no doctor name,
+no appointment number and no branch code (the owner's example of 2026-12-22, values made up:
+`{"count": 1, "data": [{"patient_number": "TEST-0001", "tckimlik_no": "…", "cell_phone": null, "patient_name":
+"Test", "patient_surname": "Hasta", "app_date": "22-12-2026", "start_time": 126, "doctor_id": 123,
+"facility_name": "Örnek Hastane", "specialty_name": "Kadın Hastalıkları ve Doğum", "randevu_saati": "10:30",
+"cinsiyet": "K", "yas": 29}]}`) is read with `appointments.patient_scope = appointment`,
+`appointments.date_formats = ["%d-%m-%Y", "iso"]`, `appointments.doctor_optional` and
+`appointments.synthesize_id` on, and this field map (the test `services/api/tests/test_previsit_query.py`
+keeps it with the example as its fixture):
+
+```text
+appointments=data  patient.patient_id=patient_number  patient.first_name=patient_name
+patient.last_name=patient_surname  patient.sex=cinsiyet  patient.age_years=yas
+appointments[].date=app_date  appointments[].time=randevu_saati  appointments[].slot=start_time
+appointments[].department.name=specialty_name  appointments[].doctor.id=doctor_id
+appointments[].facility=facility_name
+```
+
+There is no department code: the department reaches its question pack by name (section 5.4, the name folding
+of `department_routes`; a code, when one is sent, is matched first). The hospital should add the appointment
+number (`appointments[].appointment_id`) and the branch code (`appointments[].branch_code`): until it does, the
+records carry the synthesised `OV1-` id and an empty branch, a moved appointment is followed by department and
+slot only (section 17), and the health profile and the panel show the warning "PAS no gelmiyor".
 
 | Outcome | Condition | Adapter result |
 | --- | --- | --- |
@@ -811,7 +870,10 @@ started by staff is flow 1 and is unchanged):
 
 `GET /healthz/profile` shows `appointments` (`http`; `fake` once the address has been answered by the stand-in
 server; `not_configured`), `appointments_last`, the outcome of the latest call, and `appointments_fault`, the
-configuration fault that outcome shows (`auth`, `request`, `response`, or `none`). The in-process double lives
+configuration fault that outcome shows (`auth`, `request`, `response`, or `none`), and `appointments_warning`:
+`pas_missing` when every appointment seen since the start came without the service's own number, else `none`
+(the panel's *Bağlantılar* page shows it as "PAS no gelmiyor"; `GET /admin/v1/telemetry/endpoints` carries it
+in `warnings`). The in-process double lives
 with the tests and no setting selects it in a running service: `appointments.adapter = fake` there means
 `not_configured`, and every lookup answers `lookup_no_result`. In the cloud profile with no service set the
 routes answer the same way without reading or writing anything, so today's deployment is unchanged.
@@ -1312,6 +1374,8 @@ and the database connection are needed before the table can be read.
 | `media.voice.quality` | enum | one of `standard` (MP3 128 kbit/s), `high` (MP3 192 kbit/s), `studio` (44.1 kHz PCM, kept as WAV) | `"studio"` | Settings › Voice and video | live |
 | `media.video.quality` | enum | one of `720` (the booth's copy only), `1080`, `original` (the provider's download) | `"original"` | Settings › Voice and video | live |
 | `followup.blocked_items` | list | ≤ 2000 entries of `<department>/<item id>`; a listed question gets no live follow-up | `[]` | Settings › Questions and media | live |
+| `triage.unknown_red_flag` | enum | one of `non_red`, `red` | `"non_red"` | Settings › Features | live |
+| `triage.told_then_denied` | enum | one of `non_red`, `red` | `"non_red"` | Settings › Features | live |
 | `child.mode_enabled` | boolean | true or false | `false` | Settings › Children | live |
 | `child.min_age` | integer | 3–12, not above `child.playful_max_age` | `6` | Settings › Children | live |
 | `child.playful_max_age` | integer | 6–17, not below `child.min_age` | `12` | Settings › Children | live |
@@ -1581,6 +1645,8 @@ Defaults as one document (what `GET /admin/v1/settings` returns under `values` o
   "media.voice.quality": "studio",
   "media.video.quality": "original",
   "followup.blocked_items": [],
+  "triage.unknown_red_flag": "non_red",
+  "triage.told_then_denied": "non_red",
   "child.mode_enabled": false,
   "child.min_age": 6,
   "child.playful_max_age": 12,
@@ -1651,6 +1717,7 @@ row (`secret.set`, `secret.rotate`, `secret.delete`) names the secret only.
 | `model.api_key` | Model endpoint, when it needs a key. | inference |
 | `stt.api_key`, `tts.api_key` | Speech endpoints, when they need a key. | inference |
 | `appointments.api_key` | Appointment service. | api |
+| `previsit_query.token` | The service token the hospital's systems present to the query API (section 17); at least 32 characters. | api |
 | `mascot.generator_key` | On-prem mascot generator. | inference |
 | `elevenlabs.api_key` | Cloud voice provider (question catalogue clips). | inference |
 | `higgsfield.api_key` | Cloud video provider, written `<key id>:<key secret>`. | inference |
@@ -1849,7 +1916,8 @@ Keys under `_onvizit` are ours; a form filler ignores them.
 
 | Key | Meaning |
 | --- | --- |
-| `red` | `value` mirrors the `red` column. `sources` lists why: `rule` with the signed rule id and, in `label_tr`, the labels of the answers that satisfied it, or `model_unconfirmed` when a red-flag question the model flagged was still unanswered at the end. The model never sets or clears red by itself. No level exists anywhere. A content whose `value` disagrees with the column is refused at the write. |
+| `red` | `value` mirrors the `red` column. `sources` lists why: `rule` with the signed rule id, the first item that satisfied it (`item_id`), the signed labels of every such item (`label`, also `label_tr`) and the answer each gave in the pack's words (`answer`, e.g. "Evet"), `model_unconfirmed` when a red-flag question the model flagged was still unanswered at the end, `unknown_red_flag` (a signed "Yanıtlanmadı" rule, with its id) when a red flag was left unknown and `triage.unknown_red_flag` is `red`, or `told_denied` (with `item_id`) when a told red flag was denied and `triage.told_then_denied` is `red`. The model never sets or clears red by itself. No level exists anywhere: the severity is `clinical_severity`, red or non-red. A content whose `value` disagrees with the column is refused at the write. |
+| `clinicalSeverity` | `red` or `non_red`, as the column `clinical_severity`: `red` exactly when `red.value` is true. A content where they differ is refused at the write. |
 | `icd_suggestions` | Section 11. |
 | `unfilled_required` | Field ids the form requires on approval that the booth left empty. |
 | `sources` | For a filled field: the booth item it came from and how: `answered` (to the question), `told_confirmed` (told in the patient's own story, then confirmed), `derived` (calculated from an answer), `model` (worded by the model) or `template` (the patient's own words, placed by the signed template). |
@@ -1857,7 +1925,9 @@ Keys under `_onvizit` are ours; a form filler ignores them.
 | `followups` | Each model-phrased question with its hash, the fact ids it followed from, the answer and the validator version. |
 | `patient_questions` | Owner decision 106, first in the block and in the page (after the red banner): "Hastanın doktora soruları": each side question the patient asked during the interview (`source: side`) and the answer to the closing question "Doktorunuza sormak istediğiniz bir soru var mı? Varsa söyleyin, not alayım." (`source: closing`), the patient's own words with the time. Absent when there are none. Never an answer, never red. In a session not in Turkish (owner decision 118) each entry also has `machine_translated`: `true` with `text_tr`, the Turkish translation the model lane wrote for the doctor (`/internal/translate`, a translation only, checked by `onvizit_protocols.translation.check`: not empty, at most 200 characters or twice the question's length, no markup or address, no added sentences, no identifier), `text` staying the patient's words; `false` without `text_tr` when there is none (no AI consent, the lane off, down, refused or later than 2.5 s; the write never waits longer and never fails for it). A translation is asked once per question and session and kept. A Turkish session's entries carry neither key. A translation without its mark, or the mark without one, is refused at the write (`bad_patient_questions`). |
 | `side_replies` | Present only when the patient asked a side question ("bu ciddi mi?") or went off topic: the question asked at, the patient's words, the booth's reply (the signed line, or the pod's checked variation of it, which never answers the substance and guides to the doctor), its source and the guard version. Never an answer, never red. |
-| `unanswered` | Questions that were open to the patient and have no answer, each with its Turkish label and `skipped` or `not_asked`, so the doctor can tell "not asked" from "nothing to report". |
+| `unanswered` | Questions that were open to the patient and have no answer, each with its Turkish label and `skipped` or `not_asked`, so the doctor can tell "not asked" from "nothing to report". A red flag (or an item a signed YELLOW rule reads as unknown, such as `y_red_flag_unknown`) answered "Bilmiyorum" is listed too, with `unknown`: a red flag left open is never an answer. |
+| `staff_lines` | Present only when there is a line. The signed "Yanıtlanmadı: {yanitlar}" line of the rules with that slot the answers satisfy (clinical sign-off revision 29 S2, decision 130: a red flag left unknown), one line per signed note with every unknown item named once, in pack order, with `item_ids` ("Yanıtlanmadı: Öksürükle kan gelmesi (bilinmiyor)"); then one line per red flag the story told and the patient then answered "no" (owner, site retest 2026-12-22), with its own `rule_id` `told_denied_<item_id>`: "Şikâyette anlatıldı: {bulgu}. Soruya yanıtı: hayır.", `{bulgu}` the item's signed label (wording sign-off pending). Staff only, Turkish; read from the answers alone, whatever the booth's flags. It never makes the row red. |
+| `told_denied` | Present only when the patient denied a red flag the story told: one entry per item, shaped like a red source (`kind` `told_denied`, `item_id`, `label`, `answer`, `at`), for audit. The visit stays non-red unless `triage.told_then_denied` is `red` (then the same entry is also a red source). |
 | `unconfirmed_told` | Facts the patient told that were not confirmed: label and what was told. They are never in the note, the story or a field. |
 | `notable_findings`, `context_discrepancies`, `narrative_verbatim` | Doctor-facing blocks built by RB-29. |
 | `language` | The language the session ran in (`tr`, `en`, `ar`, `ru`). Labels, option texts and the note's sentences are Turkish whatever it is; a patient's own words are kept as said and are not translated, except that the patient's questions also get a machine translation beside them (`patient_questions`, owner decision 118). |
@@ -2087,7 +2157,7 @@ revision (section 3.2).
 
 - The same state written again (a retry, a reload, a second device) is no new revision.
 - The doctor's note and the patient story come from the model lanes when the patient gave the AI consent and
-  both answer within `ONVIZIT_PREVISIT_TEXT_DEADLINE_S` (12 s) and pass the checks; otherwise both are the signed
+  both answer within `ONVIZIT_PREVISIT_TEXT_DEADLINE_S` (20 s on the pod) and pass the checks; otherwise both are the signed
   template texts. A model text the last check refuses is replaced by the template text; it never refuses the
   write.
 - `_onvizit.red.sources` lists every signed rule that held at some point in the session, from the event it first
@@ -2380,6 +2450,7 @@ rows still reach the doctor's side only through the owner's own SQL.
       "department_code": "dahiliye",
       "status": "filled",
       "red": true,
+      "clinicalSeverity": "red",
       "revision": 3,
       "updated_at": "2026-12-21T06:58:31Z",
       "story_approved": true,
@@ -2973,3 +3044,288 @@ in the range (with or without a reading; null under a department filter); the ch
 readings not `complete`; `stop_words` buckets `stopped_at_word` by 10 words (`100+` last) and `stop_share` by the
 share of the story read (tenths).
 
+## 17 Pre-visit query for the hospital's systems
+
+The hospital's systems fetch the approved pre-anamnesis of one patient for one doctor on one day. Built in
+`onvizit_api.previsit_query` and `onvizit_api.routes_query`; the tests are
+`services/api/tests/test_previsit_query.py` (on PostgreSQL).
+
+- **Who may ask.** A system on the hospital network: the request must come from a loopback or private address
+  (behind the gateway, the address the gateway saw), else `403 forbidden_network`; and it presents the service
+  token `previsit_query.token` (section 9) as `Authorization: Bearer <token>`, else `401 unauthorized`. With no
+  token set the route answers `503 query_not_configured`. The route is on the pod only, beside the booth routes
+  (`/api/v1`), and needs no kiosk.
+- **What is answered.** Only a row whose story the patient approved (`patient_story_approved_at` set, status
+  `filled`), never an acceptance test row (`is_test`) or an erased row. The row is the latest revision. One
+  record per appointment, in appointment time order; several forms for one appointment (a moved appointment
+  filled again): the one written last.
+- **No record** is `200` with `status` `kayit_yok` and an empty list, never an error.
+- **Moved and cancelled appointments.** The rows of the patient number within 30 days of the day are read;
+  with none, the answer is `kayit_yok` and the appointment service is not asked. Otherwise the service is asked
+  for the patient's appointments on that day (with the TC number the rows hold, in the request body only).
+  Each appointment it lists is matched to its row by the appointment number (PAS) on any of those days; an
+  appointment with a synthesised id (no PAS number) also by the same department and the same slot
+  (`identifiers.appointment.slot`, else the time) when the row's own appointment is no longer listed on the
+  row's day. A matched row whose date, time, doctor, branch or id differ is brought up to the service's values
+  (`previsit_store.relink`, audit `previsit.link_updated` with the column names). A row on that day whose
+  appointment is not listed (or is listed with the cancel flag of section 5.1) is cancelled
+  (`link_cancelled_at`, audit `previsit.link_cancelled`) and is not answered, now or later from the stored link.
+  Only appointments of the asked doctor (`doctor_code` against the service's doctor id; equal ignoring case,
+  or equal numbers) are answered.
+- **Service down.** The stored link answers: the rows on that day with that doctor, not cancelled; the answer
+  and every record carry `verified: false`.
+- Each query writes one `data_access` audit row (`previsit.query`, the caller's address, the day, the outcome
+  and the row ids) and counts `onvizit_api_previsit_queries_total{outcome}` (`found`, `kayit_yok`,
+  `unverified`, `unauthorized`, `forbidden_network`, `invalid`, `not_configured`).
+
+```yaml
+openapi: 3.1.0
+info:
+  title: Önvizit pre-visit query
+  version: "2"
+paths:
+  /api/v1/previsit:
+    get:
+      summary: The approved pre-visit records of one patient for one doctor on one day
+      security:
+        - previsitToken: []
+      parameters:
+        - name: patient_number
+          in: query
+          required: true
+          description: The hospital's patient number (Cerebral).
+          schema: {type: string, pattern: "^[A-Za-z0-9][A-Za-z0-9._/-]{0,63}$"}
+        - name: doctor_code
+          in: query
+          required: true
+          description: The doctor's staff code (personel kodu).
+          schema: {type: string, pattern: "^[A-Za-z0-9][A-Za-z0-9._/-]{0,63}$"}
+        - name: date
+          in: query
+          required: true
+          description: The appointment day, YYYY-MM-DD or DD.MM.YYYY.
+          schema: {type: string}
+        - name: schema
+          in: query
+          required: false
+          description: 2 (default) for onvizit.previsit/2; 1 for the first shape, onvizit.previsit-query/1.
+          schema: {type: string, enum: ["1", "2"]}
+      responses:
+        "200":
+          description: The records, or status kayit_yok with none.
+          headers:
+            Cache-Control: {schema: {type: string, const: no-store}}
+          content:
+            application/json:
+              schema: {$ref: "schemas/previsit-query-v2.schema.json"}
+        "401": {description: "unauthorized: no or a wrong token", content: {application/json: {schema: {$ref: "schemas/error.schema.json"}}}}
+        "403": {description: "forbidden_network: not from the hospital network", content: {application/json: {schema: {$ref: "schemas/error.schema.json"}}}}
+        "422": {description: "invalid_field (ids.field: patient_number, doctor_code, date or schema)", content: {application/json: {schema: {$ref: "schemas/error.schema.json"}}}}
+        "503": {description: "query_not_configured: no token is set", content: {application/json: {schema: {$ref: "schemas/error.schema.json"}}}}
+components:
+  securitySchemes:
+    previsitToken:
+      type: http
+      scheme: bearer
+      description: The secret previsit_query.token (Settings › Anahtarlar, or onvizitctl secrets set).
+```
+
+### 17.1 The answer, `onvizit.previsit/2`
+
+The hospital's form blocks come exactly as the row holds them, under `form`, keyed by the form's own field ids
+(section 10), in the field map's order: `frmnewcomplaint` (with the signed story `9900_TC`),
+`ExaminationNoteForm`, `other`, `diagnosisPopup_TaniEkle`, and a department's own parts after them. The
+identity block is on top: `appointmentNo` (PAS no, or the synthesised `OV1-` id: `appointmentNoSource` says
+`PAS` or `Önvizit`), `patientNo` (Cerebral), `doctorCode`, `date` (`DD.MM.YYYY`), `time` (`HH:MM`),
+`branchCode` (şube kodu, empty when the service sends none), `department` (the question pack's code and the
+department name as the service sent it), `writtenAt`, `revision`, `verified` and `clinicalSeverity`: `red` or
+`non_red`, the column `clinical_severity` (owner decision 145: two values only, no triage level, no yellow or
+green anywhere in the answer). `html` is the doctor's hover
+card (section 10.4).
+
+`summary` is for the doctor, English keys and Turkish values:
+
+| Key | Content |
+| --- | --- |
+| `redReasons` | Why the visit is red: each source of `_onvizit.red.sources` as its signed `label` and the `answer` given (`"Gebelikte vajinal kanama: Evet"`; the label alone when a source has no answer, `Kırmızı bayrak` when none is labelled); empty when `clinicalSeverity` is `non_red`. |
+| `storyApprovedAt` | When the patient approved the story. |
+| `completion` | `tamamlandı` or `yarım kaldı` (section 10.6). |
+| `respondent` | `hasta`, `ebeveyn`, `çocuk` or `hasta yakını`. |
+| `important` | The must-know chips: `{type, label, value}`. |
+| `patientQuestions` | The patient's questions for the doctor, one per line: `{text, source}`, `source` `görüşme sırasında` or `sonda`. |
+| `followUps` | `{question, answer}`. |
+| `unanswered` | `{label, reason}`, `reason` `atlandı`, `sorulmadı` or `bilmiyor`. |
+| `unconfirmed` | What the patient told and did not confirm: `{label, value}`. |
+| `missingFields` | The form's own labels of the required fields left empty. |
+| `history` | Only from form map `muayene-2` (pending sign-off): `allergies`, `medicines`, `surgeries`, `smoking`, `alcohol`, each the story's sentences of that topic, for the owner's service to place (the general form has no field for them). |
+
+`icd` is `{version, suggestions: [{icd10: {code, title}, icd11: {code, title}, kind: "öneri"}]}` (a side with
+no code is null). Left out as internal: field provenance, hashes, validator names, the pack hash, the filler map,
+the note's mode, prompt and run id, the previous-context flag, the verbatim narrative, the booth's own side
+replies, the language and the `_onvizit` block itself. The whole committed example is
+`services/api/tests/fixtures/previsit_query_v2_example.json`; shortened:
+
+<!-- example: previsit-query-v2.schema.json -->
+```json
+{
+  "schema": "onvizit.previsit/2",
+  "status": "ok",
+  "verified": true,
+  "records": [
+    {
+      "appointmentNo": "RANDEVU-0001",
+      "appointmentNoSource": "PAS",
+      "patientNo": "TEST-0001",
+      "doctorCode": "PILOT-HEKIM",
+      "date": "22.12.2026",
+      "time": "10:30",
+      "branchCode": "TEST",
+      "department": {
+        "code": "kadin_dogum",
+        "name": "Kadın Hastalıkları ve Doğum"
+      },
+      "writtenAt": "2026-12-21T12:42:05+03:00",
+      "revision": 1,
+      "verified": true,
+      "clinicalSeverity": "red",
+      "form": {
+        "formMapVersion": "muayene-2",
+        "frmnewcomplaint": {
+          "complaintdefination": "İki gündür kasıklarımda kramp gibi ağrı var, dün akşamdan beri de hafif lekelenme şeklinde kanamam oldu",
+          "checkIsSecretComplaint": "",
+          "calcDate": "2",
+          "chkTime": "G",
+          "dtStartTime": "19.12.2026",
+          "9900_TC": "Şikâyet ve seyir: Hasta şikâyetini kendi sözleriyle şöyle anlatıyor: İki gündür kasıklarımda kramp gibi ağrı var, dün akşamdan beri de hafif lekelenme şeklinde kanamam oldu. Şikâyeti 2 gün önce başlamış.\nAlerjiler: Şunlara alerjisi olduğunu söylüyor: penisilin (kaşıntı ve kızarıklık)."
+        },
+        "ExaminationNoteForm": {
+          "281008_LS": "2",
+          "633_LS": "1",
+          "4229_LS": "4",
+          "4232_LS": "1",
+          "4231_LM": [
+            "7",
+            "999"
+          ],
+          "4231_LM_D": "Alt karın",
+          "4233_LM": [
+            "1",
+            "11"
+          ],
+          "6000110_LS": "1",
+          "337_TC": ""
+        },
+        "other": {
+          "momBlood": "4",
+          "dadBlood": "5"
+        },
+        "diagnosisPopup_TaniEkle": {
+          "icdVersion": "11",
+          "rows": [],
+          "hdnPatientDiagnosisCode": ""
+        }
+      },
+      "summary": {
+        "redReasons": [
+          "Gebelikte vajinal kanama"
+        ],
+        "storyApprovedAt": "2026-12-21T12:41:50+03:00",
+        "completion": "tamamlandı",
+        "respondent": "hasta",
+        "important": [
+          {
+            "type": "Kırmızı bayrak",
+            "label": "Gebelikte vajinal kanama",
+            "value": "Evet"
+          },
+          {
+            "type": "Alerji",
+            "label": "Alerji",
+            "value": "Evet"
+          },
+          {
+            "type": "Alerji",
+            "label": "Alerjiler",
+            "value": "penisilin (kaşıntı ve kızarıklık)"
+          }
+        ],
+        "patientQuestions": [
+          {
+            "text": "Bu kanama bebeğe zarar verir mi?",
+            "source": "görüşme sırasında"
+          },
+          {
+            "text": "Ultrason ne zaman yapılacak?",
+            "source": "sonda"
+          },
+          {
+            "text": "Folik asidi ne kadar süre kullanmam gerekiyor?",
+            "source": "sonda"
+          }
+        ],
+        "followUps": [
+          {
+            "question": "Kanamanın rengi ve miktarı nasıl, günde kaç ped değiştiriyorsunuz?",
+            "answer": "Kahverengi, lekelenme gibi; ped değiştirmem gerekmedi"
+          }
+        ],
+        "unanswered": [
+          {
+            "label": "Yüksek kolesterol",
+            "reason": "atlandı"
+          },
+          {
+            "label": "Bebek hareketlerinde azalma",
+            "reason": "sorulmadı"
+          }
+        ],
+        "unconfirmed": [
+          {
+            "label": "Son rahim ağzı taraması (yıl önce)",
+            "value": "2 yıl"
+          }
+        ],
+        "missingFields": [
+          "Muayene Notu (Fizik muayene)"
+        ],
+        "history": {
+          "allergies": "Şunlara alerjisi olduğunu söylüyor: penisilin (kaşıntı ve kızarıklık).",
+          "medicines": "Düzenli olarak şu ilaçları kullanıyor: folik asit 400 mcg günde 1 tablet. Kan sulandırıcı ya da kan pulcuğu ilacı kullanımı olmadığını belirtiyor.",
+          "surgeries": "Daha önce şu ameliyatları geçirdiğini belirtiyor: sezaryen, 2023.",
+          "smoking": "Hiç sigara içmediğini belirtiyor.",
+          "alcohol": "Alkol kullanımı: Hiç kullanmıyorum."
+        }
+      },
+      "icd": {
+        "version": "11",
+        "suggestions": [
+          {
+            "icd10": {
+              "code": "O20.0",
+              "title": "Abortus tehdidi"
+            },
+            "icd11": {
+              "code": "JA40.0",
+              "title": "Abortus tehdidi"
+            },
+            "kind": "öneri"
+          }
+        ]
+      },
+      "html": "<!DOCTYPE html><html lang=\"tr\">…</html>"
+    }
+  ]
+}
+```
+
+No record:
+
+<!-- example: previsit-query-v2.schema.json -->
+```json
+{"schema": "onvizit.previsit/2", "status": "kayit_yok", "verified": true, "records": []}
+```
+
+`?schema=1` answers the first shape, `onvizit.previsit-query/1`: `{schema, status, verified, items: [{appointment_id,
+appointment_id_source (service | synthesized), patient_number, doctor_code, appointment_date (YYYY-MM-DD),
+appointment_time, branch_code, verified, clinical_severity (red | non_red), red_at, revision,
+written_at, story_approved_at, content_json, html}]}`, the row's `content_json` as it is stored.

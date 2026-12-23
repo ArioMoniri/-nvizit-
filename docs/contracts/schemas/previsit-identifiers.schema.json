@@ -120,6 +120,27 @@
             "null"
           ],
           "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+        },
+        "slot": {
+          "description": "the service's own slot value (for example its start_time), as text",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "branch_code": {
+          "description": "branch (şube) code; null when the service sends none",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "facility": {
+          "description": "facility name as the service sends it",
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "required": [

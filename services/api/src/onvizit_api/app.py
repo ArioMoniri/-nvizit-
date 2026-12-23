@@ -66,6 +66,7 @@ from onvizit_api.routes_forms import router as admin_forms_router
 from onvizit_api.routes_icd import router as admin_icd_router
 from onvizit_api.routes_internal import router as internal_router
 from onvizit_api.routes_pod import router as pod_router
+from onvizit_api.routes_query import router as query_router
 from onvizit_api.routes_question_admin import router as question_admin_router
 from onvizit_api.secrets_store import LiveSecrets
 from onvizit_api.settings_store import LiveValues
@@ -394,6 +395,8 @@ def create_app(
         # On the pod a session starts from a lookup ticket: its router answers POST /booth/sessions
         # first and hands a staff-started body on to the booth router's route.
         app.include_router(pod_router, dependencies=[Depends(booth_device_guard)])
+        # The hospital's systems fetch the approved pre-visit record: a service token, not a kiosk.
+        app.include_router(query_router)
         app.include_router(booth_router, dependencies=[Depends(booth_device_guard)])
         app.include_router(admin_router)
         app.include_router(admin_runtime_router)

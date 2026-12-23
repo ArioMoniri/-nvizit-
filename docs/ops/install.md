@@ -585,6 +585,16 @@ names, list them in the bootstrap file and restart:
 allowed_hosts = ["<speech service name>", "<appointment service name>"]   # exact names; empty: any private name
 ```
 
+The end of a visit waits up to 20 seconds for the model's doctor note and story, then writes the signed
+template texts instead (the patient is never kept waiting longer). A slower model needs more: set it in the
+bootstrap file (`[api]`, 0.1 to 120 seconds; the variable `ONVIZIT_PREVISIT_TEXT_DEADLINE_S` is the same
+setting) and restart the API:
+
+```toml
+[api]
+previsit_text_deadline_s = 25
+```
+
 1. **Model** (*Ayarlar → Model*): the OpenAI-style endpoint chosen for Önvizit, `http://127.0.0.1:<port>`, its
    API style and model name; its key, if any, under *Anahtarlar*.
 2. **Speech to text** (*Ayarlar → Konuşmadan metne*): adapter `http`, address
@@ -675,7 +685,7 @@ A text setting takes the value as typed; every other kind is JSON. The value is 
 checks it (bounds, rules across keys, addresses on the pod's own network); a refused value changes nothing
 and says why (`refused: out_of_bounds (appointments.url)`). A live setting applies within 15 seconds; the
 `access.*` and `database.*` keys are applied by a restart and stay with the installer. `secrets set` with a
-dotted name (`appointments.api_key`, `model.api_key`, `stt.api_key`, `tts.api_key`, `mascot.generator_key`,
+dotted name (`appointments.api_key`, `previsit_query.token`, `model.api_key`, `stt.api_key`, `tts.api_key`, `mascot.generator_key`,
 `elevenlabs.api_key`, `higgsfield.api_key`) writes the panel's write-only store, read from a file or a hidden
 prompt, never an argument, and never shown again; an `ONVIZIT_*` name writes the bootstrap secrets file as
 before. Each change is audited like the panel's, with the realm `local-cli`.
@@ -690,6 +700,15 @@ copy the SHA-256 shown on *Bağlantılar* (or in `onvizitctl health`) into *Ayar
 *Sertifika anahtarı sabitleme* (`stt.tls_pin_sha256`, `tts.…`, `model.…`, `appointments.…`; audited like
 every setting). Then only that key is accepted past expiry; the host name and the chain to a trusted root
 are still checked. A valid certificate is used as always. Clear the pin once the new certificate is in.
+
+The hospital's systems fetch the approved pre-visit record with `GET /api/v1/previsit` (contract section 17),
+from the hospital network only, with the token `previsit_query.token` (at least 32 characters) as
+`Authorization: Bearer <token>`:
+
+```sh
+head -c 32 /dev/urandom | base64 | tr -d '/+=' > /root/previsit-query.token
+onvizitctl secrets set previsit_query.token --from-file /root/previsit-query.token
+```
 
 ## What the bundle holds
 
@@ -749,13 +768,17 @@ While the panel cannot be signed into (see *Clock behind and no NTP yet*), both 
 ```sh
 # acceptance test patients (owner decision 99): the booth answers them itself, never the appointment service
 onvizitctl acceptance-patient add --label kabul-1 --department kardiyoloji --time 10:30 --tc-file - < /root/tc-1.txt
+# a child's visit (a parent answers, the child's wording): give the age or the birth date, and the sex
+onvizitctl acceptance-patient add --label kabul-cocuk --department pediatri --age 6 --sex F --tc-file - < /root/tc-2.txt
 onvizitctl acceptance-patient list          # T.C. masked: the last two digits only
 onvizitctl acceptance-patient remove --label kabul-1
 ```
 
 The T.C. number comes from a file (`-` reads standard input; the root shell opens the file, so it may stay
 root's own), never as an argument, and must pass the checksum, on a test pod too. `--department` is a question
-pack's code; the appointment is `TEST-<label>` today, with an optional `--first-name`, `--last-name`, `--doctor`.
+pack's code; the appointment is `TEST-<label>` today, with an optional `--first-name`, `--last-name`, `--doctor`,
+`--sex F|M` and `--age N` or `--birth-date YYYY-MM-DD` (without them the booth asks the age and sex, as for an
+adult; a paediatric test visit needs the child's age).
 
 The appointment service sends its own department code and name. They are matched to a question pack whatever the
 capitals or Turkish letters ("KARDİYOLOJİ" = "kardiyoloji"), without "Polikliniği", "Kliniği", "Bölümü" and the

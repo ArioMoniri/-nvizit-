@@ -34,6 +34,7 @@ SECRET_NAMES = (
     "stt.api_key",
     "tts.api_key",
     "appointments.api_key",
+    "previsit_query.token",
     "mascot.generator_key",
     "elevenlabs.api_key",
     "higgsfield.api_key",
@@ -1414,6 +1415,29 @@ _SPECS = (
             },
             "default": [],
         },
+    ),
+    # Owner (site retest 2026-12-22): severity is red or non-red ("clinical severity"). Whether a red
+    # flag left unknown ("Bilmiyorum") makes the visit red: one switch; the signed staff line is written
+    # either way.
+    _spec(
+        "triage.unknown_red_flag",
+        "enum",
+        "one of `non_red`, `red`",
+        "Settings › Features",
+        "live",
+        API,
+        {"enum": ["non_red", "red"], "default": "non_red"},
+    ),
+    # Site retest 2026-12-22 (owner: non-red, with a staff line): whether a red flag the story told and
+    # the patient then denied makes the visit red. The staff line is written either way.
+    _spec(
+        "triage.told_then_denied",
+        "enum",
+        "one of `non_red`, `red`",
+        "Settings › Features",
+        "live",
+        API,
+        {"enum": ["non_red", "red"], "default": "non_red"},
     ),
     _spec(
         "child.mode_enabled",

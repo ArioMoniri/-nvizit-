@@ -181,6 +181,22 @@ class EngineState(BaseModel):
     #: items whose answers satisfied it then. Latched: a later correction removes nothing. Never part
     #: of what the patient is shown.
     red_marks: list[dict[str, Any]] = []
+    #: Flow 2: every signed rule with the ``{yanitlar}`` staff line (a red flag left unknown:
+    #: ``y_red_flag_unknown``, ...) that held at some point, as ``red_marks``. Latched; never shown to
+    #: the patient; red only where the site counts an unknown red flag as red (``triage.unknown_red_flag``).
+    unknown_marks: list[dict[str, Any]] = []
+    #: Every red flag the patient's story told as "yes" and the patient then answered "no" (site retest
+    #: 2026-12-22, k1 "kan kustum", then "Hayır"; owner: non-red, with a staff line): ``item_id``, ``at``
+    #: and ``seq`` of the answer. Latched; never shown to the patient, never triage.
+    told_denied_marks: list[dict[str, Any]] = []
+    #: Flow 2 only (the pod): the visit's clinical severity for staff surfaces (owner, site retest
+    #: 2026-12-22: two values, ``red`` or ``non_red``; green and yellow are no levels), never for the
+    #: patient, the question order or a stop. ``clinical_severity`` is ``red`` once any rule of
+    #: ``red_marks`` held (latched like the row's red), else ``non_red``; ``rules_fired`` those RED rules;
+    #: ``unknown_rules`` the signed rules with the "Yanıtlanmadı: {yanitlar}" line that held (a red flag
+    #: left unknown, ``unknown_marks``), which the runtime setting ``triage.unknown_red_flag`` may count as
+    #: red. None in flow 1, whose ``triage`` carries the level itself.
+    staff_triage: dict[str, Any] | None = None
     #: Flow 2: the patient's decision on the story they heard (``decision``, ``story_sha256``); None
     #: before it, and again after any answer changed since.
     story_decision: dict[str, str] | None = None
@@ -189,6 +205,10 @@ class EngineState(BaseModel):
     answerer: str | None = None
     #: RB-47: every change of answerer, in order (``{"answerer", "reason", "seq"}``).
     answerer_log: list[dict[str, Any]] = []
+
+
+#: The slot of a signed staff line naming the answers left unknown ("Yanıtlanmadı: {yanitlar}").
+UNKNOWN_SLOT = "{yanitlar}"
 
 
 #: The events a patient's turn begins with (one booth request may append more after it: the next
@@ -329,6 +349,10 @@ class _Acc:
     flow: int = 1
     #: Flow 2: RED rule id → when it first held (``EngineState.red_marks``).
     red_marks: dict[str, dict[str, Any]] = field(default_factory=dict)
+    #: Flow 2: unknown-red-flag rule id → when it first held (``EngineState.unknown_marks``).
+    unknown_marks: dict[str, dict[str, Any]] = field(default_factory=dict)
+    #: Told red flag answered "no" → when (``EngineState.told_denied_marks``).
+    told_denied_marks: dict[str, dict[str, Any]] = field(default_factory=dict)
     story_decision: tuple[str, str] | None = None
 
 
@@ -1837,6 +1861,23 @@ class SessionEngine:
             return None
         pack = self.registry.pack(acc.department)
         result = self._triage(acc, pack)
+        # Site retest 2026-12-22 (k1, k2b): a red flag the story told as "yes" and the patient then
+        # answered "no", in either flow (data for the staff line, never triage).
+        values_now = {k: v["value"] for k, v in acc.answers.items()}
+        told_yes = {
+            f.item_id
+            for f in acc.facts.values()
+            if f.value == "yes" and f.origin not in ("implied", ANSWER_CHECK) and f.source_item is None
+        }
+        for item_id in told_yes:
+            item = pack.items.get(item_id)
+            if (
+                item is not None
+                and item.red_flag
+                and item_id not in acc.told_denied_marks
+                and values_now.get(item_id) == "no"
+            ):
+                acc.told_denied_marks[item_id] = {"at": acc.last_at, "seq": acc.last_seq}
         if acc.flow == 2:
             # Red is only recorded (owner decision, onprem-v1 section 3.1): no RED screen, no core,
             # every remaining question is still asked. Each rule is kept from the event it first held at.
@@ -1844,6 +1885,18 @@ class SessionEngine:
             for rule in pack.red_rules:
                 if rule.id not in acc.red_marks and evaluate_predicate(rule.when, values):
                     acc.red_marks[rule.id] = {
+                        "at": acc.last_at,
+                        "seq": acc.last_seq,
+                        "items": [item for item, _ in matched_items(rule.when, values)],
+                    }
+            for rule in pack.yellow_rules:
+                note = rule.staff_note_tr or ""
+                if (
+                    UNKNOWN_SLOT in note
+                    and rule.id not in acc.unknown_marks
+                    and evaluate_predicate(rule.when, values)
+                ):
+                    acc.unknown_marks[rule.id] = {
                         "at": acc.last_at,
                         "seq": acc.last_seq,
                         "items": [item for item, _ in matched_items(rule.when, values)],
@@ -2178,7 +2231,20 @@ class SessionEngine:
         booked = None
         if acc.booked is not None and self.registry.has(acc.booked):
             booked = {"code": acc.booked, "name_tr": self.registry.pack(acc.booked).name_tr}
-        triage: dict[str, Any] = {"level": "GREEN", "rules_fired": [], "yellow_review": []}
+        # The pod (flow 2) has no level at any point (owner decision 145).
+        triage: dict[str, Any] = {
+            "level": None if acc.flow == 2 else "GREEN",
+            "rules_fired": [],
+            "yellow_review": [],
+        }
+        staff_triage: dict[str, Any] | None = None
+        if acc.flow == 2:
+            staff_triage = {
+                "clinical_severity": "non_red",
+                "rules_fired": [],
+                "unknown_rules": [],
+                "told_then_denied": [],
+            }
         red = None
         pending: list[dict[str, Any]] = []
         time_left = None
@@ -2200,7 +2266,15 @@ class SessionEngine:
                 }
             triage = {"level": level, "rules_fired": fired, "yellow_review": list(result.yellow_review)}
             if acc.flow == 2:
-                triage = {"level": "GREEN", "rules_fired": [], "yellow_review": []}  # no level exists
+                marked = list(acc.red_marks)
+                staff_triage = {
+                    "clinical_severity": "red" if marked else "non_red",
+                    "rules_fired": marked,
+                    "unknown_rules": list(acc.unknown_marks),
+                    "told_then_denied": list(acc.told_denied_marks),
+                }
+                # Owner decision 145: the pod has no level; its severity is staff_triage, red or non_red.
+                triage = {"level": None, "rules_fired": [], "yellow_review": []}
             loc = self._localized(pack.department_code, acc.language)
             for fid in self._pending(acc):
                 f = acc.facts[fid]
@@ -2297,6 +2371,15 @@ class SessionEngine:
                 {"rule_id": rule_id, "at": _iso(mark["at"]), "seq": mark["seq"], "items": list(mark["items"])}
                 for rule_id, mark in acc.red_marks.items()
             ],
+            unknown_marks=[
+                {"rule_id": rule_id, "at": _iso(mark["at"]), "seq": mark["seq"], "items": list(mark["items"])}
+                for rule_id, mark in acc.unknown_marks.items()
+            ],
+            told_denied_marks=[
+                {"item_id": item_id, "at": _iso(mark["at"]), "seq": mark["seq"]}
+                for item_id, mark in sorted(acc.told_denied_marks.items(), key=lambda kv: kv[1]["seq"])
+            ],
+            staff_triage=staff_triage,
             story_decision=(
                 {"decision": acc.story_decision[0], "story_sha256": acc.story_decision[1]}
                 if acc.story_decision is not None
@@ -2528,7 +2611,9 @@ class SessionEngine:
             state.answers,
             state.skipped,
             set(state.approved_sections),
-            state.triage["level"],
+            # The pod (flow 2) has no level (owner decision 145); its callers show the clinical
+            # severity instead, so the text the summary picks for a level is never read there.
+            state.triage["level"] or "GREEN",
             self._localized(pack.department_code, language or state.language),
             told=told_from_pending(state.pending_confirmations),
             told_label=TOLD_PATIENT_TEXT,
@@ -2554,7 +2639,9 @@ class SessionEngine:
             state.answers,
             state.skipped,
             set(state.approved_sections),
-            state.triage["level"],
+            # The pod (flow 2) has no level (owner decision 145); its callers show the clinical
+            # severity instead, so the text the summary picks for a level is never read there.
+            state.triage["level"] or "GREEN",
             self._localized(pack.department_code, "tr"),
             told=told_from_pending(state.pending_confirmations),
             told_related=told_related_from_pending(state.pending_confirmations),

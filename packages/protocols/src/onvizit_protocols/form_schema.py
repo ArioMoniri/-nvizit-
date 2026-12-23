@@ -166,10 +166,15 @@ EXTRAS_SCHEMA: dict[str, Any] = {
                         "required": ["kind", "at"],
                         "additionalProperties": False,
                         "properties": {
-                            "kind": {"enum": ["rule", "model_unconfirmed"]},
+                            "kind": {
+                                "enum": ["rule", "model_unconfirmed", "unknown_red_flag", "told_denied"]
+                            },
                             "rule_id": {"type": "string", "minLength": 1},
                             "item_id": {"type": "string", "minLength": 1},
                             "label_tr": {"type": "string", "minLength": 1},
+                            # Site retest 2026-12-22: the reason in signed words, and the answer given.
+                            "label": {"type": "string", "minLength": 1},
+                            "answer": {"type": "string", "minLength": 1},
                             "at": _TIME,
                         },
                     },
@@ -275,7 +280,46 @@ EXTRAS_SCHEMA: dict[str, Any] = {
                 },
             },
         },
-        "unanswered": {"type": "array", "items": _row("status", {"enum": ["skipped", "not_asked"]})},
+        "unanswered": {
+            "type": "array",
+            "items": _row("status", {"enum": ["skipped", "not_asked", "unknown"]}),
+        },
+        # Owner (site retest 2026-12-22): the visit's clinical severity, two values; ``red`` with ``red``.
+        "clinicalSeverity": {"enum": ["red", "non_red"]},
+        # Clinical sign-off revision 29 S2: the signed "Yanıtlanmadı: …" staff lines; present only when
+        # a red flag was left unknown.
+        "staff_lines": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+                "type": "object",
+                "required": ["item_ids", "text_tr"],
+                "additionalProperties": False,
+                "properties": {
+                    # A line's own id where it has one (``told_denied_<item_id>``); never a level.
+                    "rule_id": {"type": "string", "pattern": "^told_denied_[a-z0-9_]+$"},
+                    "item_ids": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}},
+                    "text_tr": {"type": "string", "minLength": 1},
+                },
+            },
+        },
+        # Site retest 2026-12-22 (owner): each red flag the story told and the patient then denied.
+        "told_denied": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+                "type": "object",
+                "required": ["kind", "item_id", "label", "answer", "at"],
+                "additionalProperties": False,
+                "properties": {
+                    "kind": {"const": "told_denied"},
+                    "item_id": {"type": "string", "minLength": 1},
+                    "label": {"type": "string", "minLength": 1},
+                    "answer": {"type": "string", "minLength": 1},
+                    "at": _TIME,
+                },
+            },
+        },
         "unconfirmed_told": {"type": "array", "items": _row("value_tr", {"type": "string"})},
         "notable_findings": {"type": "array", "items": {"type": "object"}},
         "context_discrepancies": {"type": "array", "items": {"type": "object"}},

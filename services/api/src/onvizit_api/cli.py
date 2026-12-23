@@ -33,6 +33,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import datetime as dt
 import json
 import sys
 import uuid
@@ -327,7 +328,11 @@ async def _acceptance_patient(args: argparse.Namespace, database_url: str) -> tu
             }
             if args.time:
                 body["appointment_time"] = args.time
+            if args.sex:
+                body["sex"] = args.sex
             try:
+                if (age := _age_years(args.age, args.birth_date)) is not None:
+                    body["age_years"] = age
                 fields = ap.clean(body)
                 row = await ap.create(db, fields, local_auth.CLI_REALM)
             except SafeError as exc:
@@ -343,6 +348,72 @@ async def _acceptance_patient(args: argparse.Namespace, database_url: str) -> tu
             ]
     finally:
         await engine.dispose()
+
+
+def _since(raw: str) -> dt.timedelta | None:
+    """``24h`` / ``7d`` → the span, None for anything else (1 hour to 400 days)."""
+    unit = raw[-1:].lower()
+    if unit not in ("h", "d") or not raw[:-1].isdigit():
+        return None
+    span = dt.timedelta(hours=int(raw[:-1])) if unit == "h" else dt.timedelta(days=int(raw[:-1]))
+    return span if dt.timedelta(hours=1) <= span <= dt.timedelta(days=400) else None
+
+
+async def _ops_red(since: str, database_url: str) -> tuple[int, list[str]]:
+    """``ops red --since 24h``: the dashboard's red count (``/internal/ops/red``) without a caller token:
+    the sessions whose clinical severity is red, by department, since then. Counts only, no identity."""
+    from sqlalchemy import func
+
+    from onvizit_api.canonical import utcnow
+    from onvizit_api.models import SessionProjection
+
+    span = _since(since)
+    if span is None:
+        return 2, ["refused: --since takes <N>h or <N>d (1h to 400d)"]
+    engine = make_engine(database_url, "null")
+    try:
+        async with make_sessionmaker(engine)() as db:
+            rows = (
+                await db.execute(
+                    select(SessionProjection.department, func.count())
+                    .where(
+                        (SessionProjection.clinical_severity == "red") | SessionProjection.red.is_(True),
+                        SessionProjection.started_at >= utcnow() - span,
+                    )
+                    .group_by(SessionProjection.department)
+                    .order_by(SessionProjection.department)
+                )
+            ).all()
+    finally:
+        await engine.dispose()
+    lines = [f"{d or 'none':<28} {c}" for d, c in rows]
+    return 0, [*lines, f"red sessions since {since}: {sum(c for _, c in rows)}"]
+
+
+def _bad_birth_date() -> Exception:
+    from onvizit_obs import SafeError
+
+    return SafeError(
+        "invalid_field", "Geçersiz alan: birth_date.", status_code=422, ids={"field": "birth_date"}
+    )
+
+
+def _age_years(age: int | None, birth_date: str | None) -> int | None:
+    """The test patient's age in whole years: ``--age``, or ``--birth-date`` (YYYY-MM-DD) as of today in
+    Turkey. A child's age makes the visit a child's (a parent answers, the child wording). Raises
+    ``SafeError`` for a birth date that is not a date or lies in the future."""
+    from onvizit_api import previsit_store
+
+    if birth_date is None:
+        return age
+    try:
+        born = dt.date.fromisoformat(birth_date)
+    except ValueError:
+        raise _bad_birth_date() from None
+    today = dt.datetime.now(previsit_store.TZ).date()
+    if born > today:
+        raise _bad_birth_date()
+    return today.year - born.year - ((today.month, today.day) < (born.month, born.day))
 
 
 def _pack_names() -> dict[str, str]:
@@ -650,9 +721,17 @@ def admin_main(argv: list[str] | None = None) -> int:
     p.add_argument("--first-name", default="Deneme")
     p.add_argument("--last-name", default="Kabuloğlu")
     p.add_argument("--doctor", default="Test Hekim")
+    p.add_argument("--sex", choices=["F", "M"], help="the patient's sex (default: none, the booth asks)")
+    when = p.add_mutually_exclusive_group()
+    when.add_argument("--age", type=int, help="age in years (a child under 18 runs a child's visit)")
+    when.add_argument("--birth-date", help="YYYY-MM-DD; the age in years is taken as of today")
     asub.add_parser("list", parents=[common], help="the test patients (T.C. masked)")
     p = asub.add_parser("remove", parents=[common], help="remove one test patient")
     p.add_argument("--label", required=True)
+    ops = sub.add_parser("ops", help="the dashboard's counts, read from the database (onvizitctl ops)")
+    osub = ops.add_subparsers(dest="ops_command", required=True)
+    p = osub.add_parser("red", parents=[common], help="the red sessions by department (clinical severity)")
+    p.add_argument("--since", default="24h", help="how far back: <N>h or <N>d (default 24h)")
     routes = sub.add_parser("department-route", help="department routing: aliases and unmapped codes")
     rsub = routes.add_subparsers(dest="route_command", required=True)
     p = rsub.add_parser("set", parents=[common], help="a code or name of the appointment service -> a pack")
@@ -722,6 +801,10 @@ def admin_main(argv: list[str] | None = None) -> int:
             settings = settings.model_copy(update={"database_url": url})
         value = sys.stdin.readline().strip()
         code, lines = asyncio.run(_secret_set(args.name, value, settings))
+        (sys.stdout if code == 0 else sys.stderr).write("\n".join(lines) + "\n")
+        return code
+    if args.command == "ops":
+        code, lines = asyncio.run(_ops_red(args.since, url))
         (sys.stdout if code == 0 else sys.stderr).write("\n".join(lines) + "\n")
         return code
     if args.command == "department-route" and args.route_command == "import":

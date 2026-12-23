@@ -597,7 +597,9 @@
                   "kind": {
                     "enum": [
                       "rule",
-                      "model_unconfirmed"
+                      "model_unconfirmed",
+                      "unknown_red_flag",
+                      "told_denied"
                     ]
                   },
                   "rule_id": {
@@ -609,6 +611,14 @@
                     "minLength": 1
                   },
                   "label_tr": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "label": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "answer": {
                     "type": "string",
                     "minLength": 1
                   },
@@ -647,6 +657,12 @@
               }
             }
           }
+        },
+        "clinicalSeverity": {
+          "enum": [
+            "red",
+            "non_red"
+          ]
         },
         "icd_suggestions": {
           "$ref": "https://onvizit.invalid/contracts/onprem-v1/icd-suggestions.schema.json"
@@ -902,8 +918,75 @@
               "status": {
                 "enum": [
                   "skipped",
-                  "not_asked"
+                  "not_asked",
+                  "unknown"
                 ]
+              }
+            }
+          }
+        },
+        "staff_lines": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": [
+              "item_ids",
+              "text_tr"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "rule_id": {
+                "type": "string",
+                "pattern": "^told_denied_[a-z0-9_]+$"
+              },
+              "item_ids": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "text_tr": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        },
+        "told_denied": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": [
+              "kind",
+              "item_id",
+              "label",
+              "answer",
+              "at"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "const": "told_denied"
+              },
+              "item_id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "label": {
+                "type": "string",
+                "minLength": 1
+              },
+              "answer": {
+                "type": "string",
+                "minLength": 1
+              },
+              "at": {
+                "type": "string",
+                "format": "date-time"
               }
             }
           }
@@ -1414,11 +1497,6 @@
         },
         "completion": {
           "type": "object",
-          "required": [
-            "reason",
-            "status"
-          ],
-          "additionalProperties": false,
           "properties": {
             "status": {
               "const": "incomplete"
@@ -1457,7 +1535,12 @@
               "type": "integer",
               "minimum": 0
             }
-          }
+          },
+          "required": [
+            "reason",
+            "status"
+          ],
+          "additionalProperties": false
         }
       }
     }

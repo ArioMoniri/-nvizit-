@@ -887,9 +887,10 @@
     "locked": true
    }
   ],
-  "yellow": [
+  "non_red": [
    {
     "rule_id": "y_pregnancy_possible",
+    "name": "pregnancy_possible",
     "when": {
      "any": [
       {
@@ -919,6 +920,7 @@
    },
    {
     "rule_id": "y_pregnancy_known",
+    "name": "pregnancy_known",
     "when": {
      "all": [
       {
@@ -938,6 +940,7 @@
    },
    {
     "rule_id": "y_high_severity",
+    "name": "high_severity",
     "when": {
      "item": "severity",
      "gte": 8

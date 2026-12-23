@@ -99,6 +99,13 @@
         "red": {
           "type": "boolean"
         },
+        "clinicalSeverity": {
+          "description": "Migration 0027: the owner's two-value clinical severity; red exactly when red.",
+          "enum": [
+            "red",
+            "non_red"
+          ]
+        },
         "revision": {
           "type": "integer",
           "minimum": 0
@@ -135,6 +142,7 @@
         "department_code",
         "status",
         "red",
+        "clinicalSeverity",
         "revision",
         "updated_at",
         "story_approved",

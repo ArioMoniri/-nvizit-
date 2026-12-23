@@ -93,6 +93,7 @@ def build(
     identifiers: Sequence[str] = (),
     selectors: Mapping[str, Any] | None = None,
     completion: Mapping[str, Any] | None = None,
+    told_denied_entries: Sequence[Mapping[str, Any]] = (),
 ) -> Output:
     """The row's content, page and patient story for one finished interview.
 
@@ -112,7 +113,9 @@ def build(
         visit_date=visit_date,
         field_map=field_map,
         complaint=str(note["yakinma"]["text"]),
-        story=str(note["oyku"]),
+        # Owner (site retest 2026-12-22): a red flag the story told and the patient denied is named in
+        # the doctor's note too, in the staff line's words.
+        story=previsit.with_told_denied(str(note["oyku"]), told_denied_entries),
         obstetric=form_map.obstetric_visit(inputs.values, pack.department_code, field_map),
         statuses=placed.statuses,
         placed_status="template" if note["yakinma"].get("origin") == "template" else "model",
@@ -138,6 +141,8 @@ def build(
         side_replies=side_replies,
         patient_questions=patient_questions,
         icd_suggestions=icd_suggestions,
+        staff_lines=previsit.unanswered_lines(pack, inputs.values),
+        told_denied_entries=told_denied_entries,
         facts=[
             {
                 **fact,

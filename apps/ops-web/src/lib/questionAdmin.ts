@@ -45,7 +45,7 @@ export type Tree = {
   modules: { module_id: string; title: string; opened_by: string[] }[];
   items: TreeItem[];
   triggers: TreeTrigger[];
-  rules: { red: { rule_id: string; when: unknown; reads: string[]; script_id: string; script_text: string; locked: boolean }[]; yellow: { rule_id: string; when: unknown; reads: string[] }[] };
+  rules: { red: { rule_id: string; when: unknown; reads: string[]; script_id: string; script_text: string; locked: boolean }[]; non_red: { rule_id: string; name: string; when: unknown; reads: string[] }[] };
   counts: { items: number; red_flags: number; deactivated: number; outdated_clips: number; drafts: number; matches: number };
 };
 

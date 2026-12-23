@@ -88,7 +88,8 @@ async def test_the_tree_shows_every_question_red_flags_rules_hashes_and_clip_sta
         assert set(triggers["t_chest_pain"]["opens"]) & {i["item_id"] for i in red}
         # Decision rules and RED scripts, read-only, with the script's words.
         assert view["rules"]["red"] and all(r["locked"] and r["script_text"] for r in view["rules"]["red"])
-        assert view["rules"]["yellow"]
+        assert view["rules"]["non_red"] and "yellow" not in view["rules"]
+        assert not any(r["name"].startswith("y_") for r in view["rules"]["non_red"])
         # Every line: signed and active wording with hashes, sign-off and clip status.
         line = items["smoking"]["lines"][0]
         assert line["state"] == "signed" and line["text_sha256"] == line["signed_sha256"]

@@ -635,7 +635,7 @@ async def test_the_health_profile_names_the_adapter_and_its_last_outcome(booth, 
         got = (await c.get("/healthz/profile")).json()
         return {k: v for k, v in got.items() if k.startswith("appointments")}
 
-    none = {"appointments_last": "none", "appointments_fault": "none"}
+    none = {"appointments_last": "none", "appointments_fault": "none", "appointments_warning": "none"}
     assert await profile(client) == {"appointments": "not_configured", **none}
     assert await profile(booth.client) == {"appointments": "http", **none}
     await booth.lookup(booth.case("single").person.tc)
@@ -644,6 +644,7 @@ async def test_the_health_profile_names_the_adapter_and_its_last_outcome(booth, 
         "appointments": "fake",
         "appointments_last": "found",
         "appointments_fault": "none",
+        "appointments_warning": "none",
     }
     # A refused key, a refused request (body template, method) and an unreadable answer are each a
     # configuration fault of their own; the next good answer clears it.

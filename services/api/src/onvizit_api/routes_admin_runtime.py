@@ -137,7 +137,13 @@ async def telemetry(request: Request, response: Response) -> dict[str, Any]:
         empty = admin_runtime.EndpointTelemetry().report(admin_runtime.INFERENCE_ENDPOINTS)
         rows += [{"service": "inference"} | s for s in empty]
     _no_store(response)
-    return {"inference_reachable": isinstance(reported, list), "endpoints": rows}
+    warnings = []
+    if svc.lookup.warning() == booth_lookup.PAS_MISSING:
+        # The service sends no appointment number: the records carry the synthesised OV1- id.
+        warnings.append(
+            {"endpoint": "appointments", "code": booth_lookup.PAS_MISSING, "text_tr": "PAS no gelmiyor"}
+        )
+    return {"inference_reachable": isinstance(reported, list), "endpoints": rows, "warnings": warnings}
 
 
 @router.get("/telemetry/certificates")

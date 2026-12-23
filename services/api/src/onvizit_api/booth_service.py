@@ -701,6 +701,8 @@ class BoothService:
         await medlog.judge(db, run_id, lane, stage, output_ref, loaded.session_id)
 
     async def medlog_triage(self, db: AsyncSession, loaded: Loaded, before: dict[str, Any]) -> None:
+        if get(loaded.state, "staff_triage") is not None:
+            return  # the pod (flow 2): no level and no staff alert (owner decisions; 145)
         after = triage_of(loaded.state)
         if after == before:
             return
@@ -7578,18 +7580,26 @@ class BoothService:
         )
         triage = to_plain(get(loaded.state, "triage")) or {}
         level = triage.get("level") or triage_of(loaded.state)["level"]
+        staff_level = to_plain(get(loaded.state, "staff_triage"))
         shown: dict[str, Any] = {
             "level": level,
             "rules_fired": list(triage.get("rules_fired") or []),
             "yellow_review": list(triage.get("yellow_review") or []),
         }
-        red_flags = self.red_flag_status(loaded) if level == "GREEN" else "answered"
+        if isinstance(staff_level, dict):
+            # Owner decision 145 (the pod): the severity is red or non-red only, never a level.
+            shown = {
+                "clinical_severity": staff_level.get("clinical_severity") or "non_red",
+                "rules_fired": list(staff_level.get("rules_fired") or []),
+            }
+            handoff["level"] = None
+            handoff["clinical_severity"] = shown["clinical_severity"]
+        red_flags = self.red_flag_status(loaded) if level in ("GREEN", None) else "answered"
         if red_flags == "not_asked":
-            # Sim review r11 (C3): GREEN is the engine's default before anything is asked. A session
-            # whose department red flags were all left unasked (an empty or failed intake) is shown to
-            # staff as YELLOW (staff review), never GREEN; the engine's own level is unchanged.
-            shown |= {"level": "YELLOW", "red_flags_not_asked": True}
-            handoff["level"] = "YELLOW"
+            # Sim review r11 (C3): a session whose department red flags were all left unasked (an empty
+            # or failed intake) is marked for staff review. Owner decision 145: a mark, never a level.
+            shown["red_flags_not_asked"] = True
+            handoff["red_flags_not_asked"] = True
         elif red_flags == "not_applicable":
             # Sim review r17 m5: a finished intake where no red-flag question ever opened (a knee pain:
             # every orthopaedic red flag is in the back, limb or injury modules) stays GREEN, marked.
