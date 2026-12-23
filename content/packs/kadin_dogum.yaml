@@ -3,10 +3,12 @@
 # the YELLOW rule `y_red_flag_unknown` names the unanswered red flags to the staff ("Yanıtlanmadı: {yanitlar}").
 # Pack revision 34 (hotfix, owner decision 155, 2026-12-22, clinician role): the signed pre-eclampsia warning
 # signs of ddx_obgyn make the visit RED from 20 weeks of pregnancy (red rules `r_obs_preeclampsia_*`).
+# Pack revision 35 (owner decision 158, 2026-12-23, clinician role): the same signs are RED when the week
+# question is answered "Bilmiyorum" (`gestation_weeks` = unknown), the same as from 20 weeks.
 dsl_version: 2
 kind: department
 pack_id: kadin_dogum
-version: "0.1.7"
+version: "0.1.8"
 department: {code: kadin_dogum, name_tr: "Kadın Hastalıkları ve Doğum"}
 # Revision 11 (ddx-depth): visit reason and pregnancy symptoms are the common pack ddx_obgyn.
 includes: [common, ddx_chest_pain, ddx_headache, ddx_abdominal_pain, ddx_obgyn]
@@ -132,23 +134,33 @@ red_rules:
   # RED-rule input (the decision tables' alert-row check, sim review r23 C1). Before 20 weeks, or with the
   # week not answered, the signed `y_obs_preeclampsia_symptom` staff note still applies (non-red, decision
   # 145). The symptom is the first leaf, so the red source's item and label are the symptom's signed label.
+  # Pack revision 35 (owner decision 158, 2026-12-23, clinician role): a real "Bilmiyorum" to the week
+  # question (`gestation_weeks` = "unknown") is RED the same as from 20 weeks. A week never asked (not
+  # pregnant, or the question not reached) is no answer, so it never counts; the red source keeps the same
+  # label ("<sign>, Gebelik haftası"). Sudden swelling stays among the signs. Wording unchanged.
   - id: r_obs_preeclampsia_headache_vision
     when:
       all:
         - {item: obs_severe_headache_vision, eq: "yes"}
-        - {item: gestation_weeks, gte: {value: 20, signoff: {by: "Vivax Teknoloji", role: "clinician", at: "2026-12-22"}}}
+        - any:
+            - {item: gestation_weeks, gte: {value: 20, signoff: {by: "Vivax Teknoloji", role: "clinician", at: "2026-12-22"}}}
+            - {item: gestation_weeks, eq: "unknown"}
     script_id: s_red_kadin_dogum
   - id: r_obs_preeclampsia_upper_abdominal_pain
     when:
       all:
         - {item: obs_upper_abdominal_pain, eq: "yes"}
-        - {item: gestation_weeks, gte: {value: 20, signoff: {by: "Vivax Teknoloji", role: "clinician", at: "2026-12-22"}}}
+        - any:
+            - {item: gestation_weeks, gte: {value: 20, signoff: {by: "Vivax Teknoloji", role: "clinician", at: "2026-12-22"}}}
+            - {item: gestation_weeks, eq: "unknown"}
     script_id: s_red_kadin_dogum
   - id: r_obs_preeclampsia_sudden_swelling
     when:
       all:
         - {item: obs_sudden_swelling, eq: "yes"}
-        - {item: gestation_weeks, gte: {value: 20, signoff: {by: "Vivax Teknoloji", role: "clinician", at: "2026-12-22"}}}
+        - any:
+            - {item: gestation_weeks, gte: {value: 20, signoff: {by: "Vivax Teknoloji", role: "clinician", at: "2026-12-22"}}}
+            - {item: gestation_weeks, eq: "unknown"}
     script_id: s_red_kadin_dogum
 yellow_rules:
   - id: y_red_flag_unknown
