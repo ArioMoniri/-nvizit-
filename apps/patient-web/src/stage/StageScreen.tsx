@@ -191,7 +191,14 @@ export default function StageScreen({
   }, [micWanted, sttStatus, sttStart, sttStop, sttReset]);
   if (heardPick && !micWanted) setHeardPick(null);
   /** #429: what was being heard (or shown pressed) is set aside: the patient answers another way. */
+  /** Bumped whenever the patient answers another way (a tap, the keyboard): heard words on their way are void. */
+  const [inputEpoch, setInputEpoch] = useState(0);
+  const inputEpochRef = useRef(0);
+  useLayoutEffect(() => {
+    inputEpochRef.current = inputEpoch;
+  });
   const dropHeard = () => {
+    setInputEpoch((n) => n + 1);
     sttReset();
     send({ type: "drop" });
     setHeardPick(null);
@@ -417,7 +424,11 @@ export default function StageScreen({
       const draft: HeardDraft = { text, sttRunId: r.sttRunId, audio: r.audio, words, itemId, withOptions: route.withOptions, codes: route.codes };
       send({ type: "settled" });
       // Outside the effect's own pass, as `begin` above: the field opens with the words in it.
-      window.setTimeout(() => holdInField(draft), 0);
+      // A tap or the keyboard in the meantime voids these words: they never reappear in a field opened since.
+      const epoch = inputEpochRef.current;
+      window.setTimeout(() => {
+        if (epoch === inputEpochRef.current) holdInField(draft);
+      }, 0);
       return;
     }
     void onSend({ text, via: "voice", sttRunId: r.sttRunId, audio: [r.audio], words });
@@ -446,6 +457,10 @@ export default function StageScreen({
   /** A tapped answer: it replaces whatever was being said or heard, and is the patient's turn. */
   const tapAnswer = (label: string, run: () => void, reply = false) => {
     hush();
+    setInputEpoch((n) => n + 1);
+    // A tap is the answer: the listening segment ends with it, so a final still on its way for words said
+    // before the tap (a non-streaming STT sends no partial first) is dropped, never read for the next question.
+    if (sttStatus === "listening" || sttStatus === "connecting") sttStop();
     sttReset();
     setHeardPick(null);
     // A tap is the answer: a field held open beside the options goes with it.
@@ -936,7 +951,8 @@ export default function StageScreen({
     return { ...spec, alt: cancel };
   }
 
-  function dockFor(): DockSpec {
+  /** `under`: the dock as drawn without the field (the field held under it, #429). */
+  function dockFor(under = false): DockSpec {
     if (inIntro)
       return {
         kind: "cta",
@@ -950,11 +966,15 @@ export default function StageScreen({
     // Sim review r25 U1: after a second unread reply the answer buttons are offered, also while typing.
     // #429: what was heard for a choice question stands in the field under its options (they stay in view);
     // the full keyboard comes once the patient touches the field.
-    if (kb && heardDraft?.withOptions && ask.kind === "question" && heardDraft.itemId === ask.q.item_id) {
-      const spec = questionDock(ask, draftTray());
-      if (spec.kind === "yn" || spec.kind === "opts") return spec;
+    // Owner decision 127 kept on every other control (a scale, a date, the facts, the department, keys): the
+    // words wait in the field under it, nothing is sent until the patient sends them or answers on it.
+    if (kb && !under && heardDraft?.withOptions && (ask.kind !== "question" || heardDraft.itemId === ask.q.item_id)) {
+      const tray = draftTray();
+      const spec = ask.kind === "question" ? questionDock(ask, tray) : dockFor(true);
+      if (spec.kind === "yn" || spec.kind === "opts") return ask.kind === "question" ? spec : { ...spec, node: <>{spec.node}{tray}</> };
+      if (spec.kind === "card" || spec.kind === "keys") return { ...spec, node: <>{spec.node}{tray}</> };
     }
-    if (kb && !(ask.kind === "question" && ask.offer)) {
+    if (kb && !under && !(ask.kind === "question" && ask.offer)) {
       const cancel = fixing ? { label: t.chat.fixCancel, onClick: () => tapAnswer(t.chat.fixCancel, () => dispatch({ type: "fixCancel", copy })) } : null;
       return { ...typeDock(), alt: cancel };
     }

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { SessionRunner, podContext } from "@/booth/BoothApp";
 import { tr } from "@/i18n/tr";
@@ -15,7 +15,7 @@ import ctx from "../fixtures/context_session.json";
 
 // The microphone, driven by the test: `say` is what the speech-to-text has heard so far (whatever the
 // status: a socket still draining after `stop` delivers its final too). `reset` drops it, as the real one.
-const mic: { say: (text: string) => void; status: () => string } = { say: () => undefined, status: () => "idle" };
+const mic: { say: (text: string) => void; status: () => string; stops: number } = { say: () => undefined, status: () => "idle", stops: 0 };
 vi.mock("@/hooks/useStt", async (importOriginal) => {
   const React = await import("react");
   const real = await importOriginal<typeof import("@/hooks/useStt")>();
@@ -36,6 +36,7 @@ vi.mock("@/hooks/useStt", async (importOriginal) => {
         level: 0,
         start: async () => setStatus("listening"),
         stop: () => {
+          mic.stops += 1;
           setStatus("idle");
           return { text: latest.current, sttRunId: "run-1", audio: Promise.resolve(null) };
         },
@@ -105,7 +106,7 @@ async function open(question?: Record<string, unknown> | null, presentation: unk
   render(<SessionRunner booth={podContext(Presentation.parse(presentation), SID)} sessionId={SID} />);
   await waitFor(() => expect(document.querySelector(".stg")).not.toBeNull(), { timeout: 9000 });
   // The answer control comes once the question has been said (no voice in the test: its reading time).
-  await waitFor(() => expect(document.querySelector(".sg-dock[data-d='yn'], .sg-dock[data-d='opts']")).not.toBeNull(), { timeout: 15000 });
+  await waitFor(() => expect(document.querySelector(".sg-dock[data-d='yn'], .sg-dock[data-d='opts'], .sg-dock[data-d='card'], .sg-dock[data-d='listen']")).not.toBeNull(), { timeout: 15000 });
   await waitFor(() => expect(mic.status()).toBe("listening"), { timeout: 5000 });
   return { calls };
 }
@@ -263,5 +264,48 @@ describe("voice and the keyboard (#429)", () => {
     await userEvent.click(screen.getByRole("button", { name: tr.stage.next }));
     await waitFor(() => expect(answers(calls).length).toBe(1));
     expect(answers(calls)[0]).toMatchObject({ item_id: "assoc_symptoms", value: ["sweat"] });
+  }, 40_000);
+
+  it("decision 127 on a card too: a spoken number on the 0–10 scale waits in the field under the scale", async () => {
+    const scale = { ...SINGLE, item_id: "pain_score", kind: "scale", text_tr: "Ağrınız 0 ile 10 arasında kaç?", options: [], min: 0, max: 10 };
+    const { calls } = await open(scale);
+    mic.say("yedi");
+    const field = await screen.findByRole("textbox", { name: tr.stage.field }, { timeout: 8000 });
+    expect(field).toHaveValue("yedi");
+    // The scale is still there, the field under it; no keyboard sheet; nothing sent.
+    expect(document.querySelector(".sg-dock[data-d='card']")).not.toBeNull();
+    expect(document.querySelector(".stg[data-kb]")).toBeNull();
+    await sleep(2500);
+    expect(answers(calls)).toEqual([]);
+    await userEvent.click(screen.getByRole("button", { name: tr.stage.heardSend }));
+    await waitFor(() => expect(answers(calls).length).toBe(1));
+    expect(answers(calls)[0]).toMatchObject({ item_id: "pain_score", value: 7 });
+  }, 40_000);
+
+  it("a tap ends the listening segment: the socket is stopped, so a final still on its way is dropped with it", async () => {
+    const { calls } = await open();
+    const before = mic.stops;
+    await userEvent.click(screen.getByRole("button", { name: tr.chat.no }));
+    await waitFor(() => expect(answers(calls).length).toBe(1));
+    expect(mic.stops).toBeGreaterThan(before);
+    // The microphone listens again on a new segment.
+    await waitFor(() => expect(mic.status()).toBe("listening"));
+  }, 40_000);
+
+  it("the end of speech and the keyboard at once: the words dropped by the keyboard never reappear in its field", async () => {
+    const free = { ...SINGLE, item_id: "onset_story", kind: "free_text", text_tr: "Ne zaman başladı?", options: [] };
+    await open(free);
+    mic.say("üç gün önce");
+    await waitFor(() => expect(screen.getByRole("button", { name: tr.stage.finished })).toBeEnabled());
+    // "Bitirdim" commits the words; in the same moment the patient taps "Yazarak yanıtla".
+    act(() => {
+      fireEvent.click(screen.getByRole("button", { name: tr.stage.finished }));
+    });
+    act(() => {
+      fireEvent.click(screen.getByRole("button", { name: tr.stage.typeAnswer }));
+    });
+    const field = await screen.findByRole("textbox", { name: tr.stage.field });
+    await sleep(600);
+    expect(field).toHaveValue("");
   }, 40_000);
 });
