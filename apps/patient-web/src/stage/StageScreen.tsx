@@ -410,7 +410,7 @@ export default function StageScreen({
   // #425 ("she acts as if speaking, but there is no sound"): her mouth follows her voice actually sounding (its
   // audio fired "playing" and has not paused or ended), never the script. Until the line's audio starts, and
   // when it could not be heard at all, she is not shown speaking: the words stay, with a "Dinle".
-  const sounding = !maySpeak || (step?.kind === "say" && speech.sounding === step.line.id);
+  const sounding = !maySpeak || speech.sounding !== null;
   const phased = scripted === "speaking" && !sounding ? "idle" : scripted;
   // Owner decision 110: a line whose lip-sync video no longer matches its regenerated voice is never lip-synced
   // with the generic loop either: she takes the listening pose while it plays.
@@ -1088,7 +1088,7 @@ export default function StageScreen({
             <Mascot className="sg-col" frame={colleagueFrame(phase === "colleague", mascotSettings, colFailed)} onFailed={(clip) => setColFailed((f) => [...f, clip])} />
           ) : null}
 
-          <main className="sg-say" aria-live="polite" onPointerDownCapture={() => send({ type: "tap", settings })}>
+          <main className="sg-say" aria-live="polite" onPointerDownCapture={(e) => (e.target as Element).closest?.(".sg-listen") || send({ type: "tap", settings })}>
             {/* The section's moment is the notch's fuller form (stage/Notch.tsx): one confirmation, never a second line here. */}
             {holding ? (
               <div className="sg-say__turn">
