@@ -31,6 +31,13 @@ const LINE = {
   // RB-57: report a problem with the line just spoken (a small flag).
   flag: <path d="M6 21V4M6 4h10.5l-2 4 2 4H6" />,
   history: <path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1M3.5 4.5v4h4M12 7.5V12l3 2" />,
+  pace: (
+    <>
+      <path d="M4 7h9M17 7h3M4 17h3M11 17h9" />
+      <circle cx="15" cy="7" r="2" />
+      <circle cx="9" cy="17" r="2" />
+    </>
+  ),
   minus: <path d="M6 12h12" />,
   plus: <path d="M12 6v12M6 12h12" />,
 } as const;

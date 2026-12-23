@@ -88,24 +88,35 @@ for (const size of SIZES) {
   test(`review ${size.name}: one entry point to the answers; the summary page has a close button and no question tools`, async ({ browser }) => {
     const page = await open(browser, size);
     await shot(page, size, "top");
-    const hist = page.locator(".sg-hist");
-    if (await hist.count()) {
-      await hist.first().click();
-      await page.waitForTimeout(600);
-      await shot(page, size, "history");
-      await page.keyboard.press("Escape");
-      await page.waitForTimeout(400);
-    }
+    // #442: one way to the answers (the journey bar); no history button beside it.
+    await expect(page.getByRole("button", { name: "Görüşme geçmişini aç" })).toHaveCount(0);
+    // The question page's own tools, in their own sheet.
+    await page.locator(".sg-pace button").click();
+    await expect(page.getByRole("button", { name: "Daha yavaş konuş" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Yoruldum, burada bitirelim" })).toBeVisible();
+    await page.waitForTimeout(500);
+    await shot(page, size, "tools");
+    await page.locator(".sg-sheet .sg-x").click();
+    await page.waitForTimeout(500);
     await page.locator(".sg-bar button").click();
     // A close button from the first frame of the notepad, before the page has arrived.
     await page.waitForTimeout(150);
     await shot(page, size, "notepad-early");
-    await expect(page.locator(".sg-x").first()).toBeVisible();
+    await expect(page.locator(".sg-note-x")).toBeVisible();
     await expect(page.locator(".sg-note")).toHaveAttribute("data-arrived", "", { timeout: 8000 });
     await page.waitForTimeout(400);
+    await expect(page.locator(".sg-note")).toHaveAttribute("data-full", "");
+    await page.waitForTimeout(700);
     await shot(page, size, "notepad");
-    await expect(page.locator(".sg-x").first()).toBeVisible();
+    await expect(page.locator(".sg-note-x")).toBeVisible();
+    // #440: the summary is the whole page (inside its margin), and the question-page tools are not on it.
+    const r = await page.locator(".sg-note").boundingBox();
+    expect(r!.height).toBeGreaterThan(size.height * 0.9);
+    expect(r!.width).toBeGreaterThan(Math.min(size.width * 0.9, 1100));
     await expect(page.getByText("Yoruldum, burada bitirelim")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Daha yavaş konuş" })).toHaveCount(0);
+    await page.locator(".sg-note-x").click();
+    await expect(page.locator(".sg-note")).toHaveCount(0, { timeout: 8000 });
     await page.context().close();
   });
 }

@@ -118,3 +118,15 @@ describe("RB-62: Viva shows her notepad", () => {
     expect(off.sheet).not.toBe("none");
   });
 });
+
+describe("#440: the whole page", () => {
+  it("fills the screen inside its margin, centred, at most FULL_MAX_W wide, above any reserved row", async () => {
+    const { fullTarget, FULL_MAX_W } = await import("../../src/stage/notepad");
+    expect(fullTarget({ w: 1080, h: 1920 })).toEqual({ x: 24, y: 24, w: 1032, h: 1872 });
+    const wide = fullTarget({ w: 1920, h: 1080 });
+    expect(wide.w).toBe(FULL_MAX_W);
+    expect(wide.x).toBe((1920 - FULL_MAX_W) / 2);
+    expect(fullTarget({ w: 390, h: 844 })).toEqual({ x: 8, y: 8, w: 374, h: 828 });
+    expect(fullTarget({ w: 390, h: 844 }, 72).h).toBe(828 - 72);
+  });
+});
