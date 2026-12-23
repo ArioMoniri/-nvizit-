@@ -39,7 +39,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from onvizit_obs import SafeError
-from onvizit_protocols import previsit
+from onvizit_protocols import localisation, previsit
 from onvizit_protocols.form_map import FieldMap, FieldMapError
 from onvizit_protocols.form_maps import FormMapRegistry
 from onvizit_protocols.summary import told_from_pending
@@ -57,6 +57,7 @@ from onvizit_api import (
     followups,
     forms_admin,
     languages,
+    localise_booth,
     previsit_output,
     previsit_store,
     research_timing,
@@ -77,7 +78,14 @@ from onvizit_api.metrics import (
     PREVISIT_TEXTS,
     PREVISIT_WRITES,
 )
-from onvizit_api.model_text import KINDS, VaultTextStore, for_record, local_template, note_and_story
+from onvizit_api.model_text import (
+    KINDS,
+    MAX_COMPLAINT,
+    VaultTextStore,
+    for_record,
+    local_template,
+    note_and_story,
+)
 from onvizit_api.models import Event, PrevisitRecord, SessionProjection
 from onvizit_api.previsit_output import OutputRefused
 from onvizit_api.previsit_store import PrevisitError
@@ -646,6 +654,11 @@ class PrevisitFlow:
             identifiers,
             judge_votes=int(values.get("guard.judge_votes") or 0),
         )
+        lines, suffix = await localise_booth.note_additions(svc, db, loaded)
+        if lines or suffix:
+            # RB-58/RB-60 (settings localisation.*, signed drafts only): the place of the pain, and the
+            # answers to the questions it opened, in Öykü and Yakınma.
+            texts = {**texts, "note": localisation.apply_to_note(texts["note"], lines, suffix, MAX_COMPLAINT)}
         return _Materials(
             row,
             pack,

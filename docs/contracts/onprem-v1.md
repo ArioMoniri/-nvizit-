@@ -1314,6 +1314,10 @@ and the database connection are needed before the table can be read.
 | `child.playful_max_age` | integer | 6–17, not below `child.min_age` | `12` | Settings › Children | live |
 | `child.confirm_with_parent` | boolean | true or false | `true` | Settings › Children | live |
 | `child.voice_rate` | number | 0.5–2.0 | `1.0` | Settings › Children | live |
+| `localisation.enabled` | boolean | true or false | `true` | Settings › Interview | live |
+| `localisation.body_map` | boolean | true or false | `true` | Settings › Interview | live |
+| `localisation.ddx` | boolean | true or false | `true` | Settings › Interview | live |
+| `localisation.modes` | boolean | true or false | `true` | Settings › Interview | live |
 | `ui.mode` | enum | one of `stage`, `chat` | `"stage"` | Settings › Mascot and sound | live |
 | `celebrations.level` | enum | one of `off`, `subtle`, `full` | `"subtle"` | Settings › Mascot and sound | live |
 | `stt.model` | string | ≤ 128 chars, no spaces; sent as `model`; empty = not sent | `""` | Settings › Speech to text | live |
@@ -1566,6 +1570,10 @@ Defaults as one document (what `GET /admin/v1/settings` returns under `values` o
   "child.playful_max_age": 12,
   "child.confirm_with_parent": true,
   "child.voice_rate": 1.0,
+  "localisation.enabled": true,
+  "localisation.body_map": true,
+  "localisation.ddx": true,
+  "localisation.modes": true,
   "ui.mode": "stage",
   "celebrations.level": "subtle",
   "stt.model": "",

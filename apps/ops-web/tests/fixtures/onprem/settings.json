@@ -1416,6 +1416,50 @@
       "type": "number"
     },
     {
+      "applied_by": "api",
+      "bounds": "true or false",
+      "default": true,
+      "editable": true,
+      "key": "localisation.enabled",
+      "last_probe": null,
+      "page": "Settings › Interview",
+      "takes_effect": "live",
+      "type": "boolean"
+    },
+    {
+      "applied_by": "api",
+      "bounds": "true or false",
+      "default": true,
+      "editable": true,
+      "key": "localisation.body_map",
+      "last_probe": null,
+      "page": "Settings › Interview",
+      "takes_effect": "live",
+      "type": "boolean"
+    },
+    {
+      "applied_by": "api",
+      "bounds": "true or false",
+      "default": true,
+      "editable": true,
+      "key": "localisation.ddx",
+      "last_probe": null,
+      "page": "Settings › Interview",
+      "takes_effect": "live",
+      "type": "boolean"
+    },
+    {
+      "applied_by": "api",
+      "bounds": "true or false",
+      "default": true,
+      "editable": true,
+      "key": "localisation.modes",
+      "last_probe": null,
+      "page": "Settings › Interview",
+      "takes_effect": "live",
+      "type": "boolean"
+    },
+    {
       "applied_by": "booth",
       "bounds": "one of `stage`, `chat`",
       "default": "stage",
@@ -1849,6 +1893,18 @@
       "maximum": 9,
       "minimum": 3,
       "type": "integer"
+    },
+    "localisation.body_map": {
+      "type": "boolean"
+    },
+    "localisation.ddx": {
+      "type": "boolean"
+    },
+    "localisation.enabled": {
+      "type": "boolean"
+    },
+    "localisation.modes": {
+      "type": "boolean"
     },
     "lookup.rate_global_per_min": {
       "maximum": 10000,
@@ -2406,6 +2462,10 @@
     "icd.max_suggestions": 3,
     "icd.quorum": 2,
     "icd.seats": 3,
+    "localisation.body_map": true,
+    "localisation.ddx": true,
+    "localisation.enabled": true,
+    "localisation.modes": true,
     "lookup.rate_global_per_min": 120,
     "lookup.rate_per_kiosk_per_hour": 60,
     "lookup.rate_per_kiosk_per_min": 5,
