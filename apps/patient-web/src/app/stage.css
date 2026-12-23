@@ -275,8 +275,17 @@ html:has(.stg) {
   height: var(--s);
   mix-blend-mode: multiply;
   pointer-events: none;
-  -webkit-mask: linear-gradient(#000 86%, transparent 99%);
-  mask: linear-gradient(#000 86%, transparent 99%);
+  /* 3f.1: every edge of the clip feathers into the page (her figure stays inside 14%..86% across and below 4%
+     down in every clip), so no outline shows even where the browser does not blend the video (Safari colour
+     manages video apart from the page, and may not multiply a video layer) */
+  -webkit-mask-image:
+    linear-gradient(to right, transparent, #000 12%, #000 88%, transparent),
+    linear-gradient(transparent, #000 4%, #000 86%, transparent 99%);
+  -webkit-mask-composite: source-in;
+  mask-image:
+    linear-gradient(to right, transparent, #000 12%, #000 88%, transparent),
+    linear-gradient(transparent, #000 4%, #000 86%, transparent 99%);
+  mask-composite: intersect;
   transition:
     inset-inline-start var(--d-stage) var(--sp-smooth),
     top var(--d-stage) var(--sp-smooth),
