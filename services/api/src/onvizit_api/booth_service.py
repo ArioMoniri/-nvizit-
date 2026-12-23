@@ -208,7 +208,7 @@ from onvizit_api.engine_adapter import (
 )
 from onvizit_api.eventstore import StoredEvent
 from onvizit_api.ids import uuid7
-from onvizit_api.inference import LaneResult
+from onvizit_api.inference import INTERACTIVE_MARGIN_MS, LaneResult
 from onvizit_api.medlog import MedlogConflict, MedlogEntry
 from onvizit_api.metrics import (
     AI_LANES_SKIPPED,
@@ -393,6 +393,10 @@ class Loaded:
     # Site P0 2026-12-22: when this request began (monotonic seconds): its model calls share one budget,
     # ``extract_request_deadline_s``, so the booth always gets its answer before its own 30 s.
     started: float = field(default_factory=time.monotonic)
+    # This request is a story turn (POST /narrative): its story readings keep the extraction deadline (owner
+    # decision 159). In every other request a story reading (an owed turn's late read, a turn queued while
+    # the GPU warmed) is waited for no longer than ``model.interactive_budget_ms`` and merged when it comes.
+    story: bool = False
 
     @property
     def closed(self) -> bool:
@@ -2800,6 +2804,7 @@ class BoothService:
         extracted after every turn and stay pending until the single batched check; the narrative
         ends on done, the signed turn limit or the signed time limit, whichever comes first."""
         loaded = await self.load_open(db, session_id)
+        loaded.story = True  # decision 159: the story's reading is waited for
         await self.require_scope(db, session_id, consent.HEALTH_DATA)
         if source == "voice" and text is not None:
             await self.require_scope(db, session_id, consent.VOICE)
@@ -3078,7 +3083,10 @@ class BoothService:
                 return
             if get(loaded.state, "final_check"):
                 return
-            if not await self._late_turn(db, loaded, ref, source):
+            read = await self._late_turn(db, loaded, ref, source)
+            if read and (loaded.session_id, ref) in _LATE_PENDING:
+                return  # cut at the budget, merged when it comes: one model call per request
+            if not read:
                 # The lane failed: the turn stays owed and is tried again after a pause, once in all
                 # with its own reading (site retest 2026-12-22, finding 5); then it is given up.
                 if len(_LATE_FAILED) > 10_000:
@@ -4025,6 +4033,14 @@ class BoothService:
             return None
         return budget - (time.monotonic() - loaded.started)
 
+    async def _story_budget_ms(self, loaded: Loaded) -> int | None:
+        """``model.interactive_budget_ms`` for a reading the patient waits on in a request other than a
+        story turn; None in POST /narrative (owner decision 159) or with a client that has no budget."""
+        if loaded.story:
+            return None
+        budget = getattr(self.s.inference, "interactive_budget_ms", None)
+        return int(await budget()) if callable(budget) else None
+
     @staticmethod
     def _story_first_sent(loaded: Loaded, text: str) -> bool:
         """Site P0 2026-12-22: True the first time these story words go to the model in this visit (they
@@ -4090,12 +4106,32 @@ class BoothService:
             finally:
                 _EXTRACT_BUSY.discard(session_id)
 
+        # Kit 3c on the pod: outside POST /narrative a story reading (an owed turn's late read, a queued
+        # turn) blocked /confirmations and /answers for up to its 28 s; the patient waits for it, or for a
+        # reply's reading, no longer than the interactive budget; a story reading is merged when it comes
+        # (``late`` below), a reply's is left to the rules.
+        budget_ms = await self._story_budget_ms(loaded) if late is not None or interactive else None
+        wait = deadline
+        if budget_ms is not None:
+            # The budget counts from the start of the request (what it already spent is gone), less the
+            # margin the speech service is given too, so the booth has its answer within the budget.
+            left = max(0.1, (budget_ms - INTERACTIVE_MARGIN_MS) / 1000 - (time.monotonic() - loaded.started))
+            wait = left if deadline is None else min(deadline, left)
         _EXTRACT_BUSY.add(session_id)
         # The call (its wait for a slot included) is cancelled at the deadline and never waited for (its
         # transport may take a while to give up): the request answers in time whatever the model server
         # does.
         task = asyncio.ensure_future(guarded())
-        done, _ = await asyncio.wait({task}, timeout=deadline)
+        asked = time.monotonic()
+        done, _ = await asyncio.wait({task}, timeout=wait)
+        if not done and budget_ms is not None and wait is not None and wait < (deadline or float("inf")):
+            # Codes and numbers only, as the api's own cut line (inference.py).
+            logger.warning(
+                "interactive_budget_cut lane=extraction path=/internal/extract budget_ms=%d latency_ms=%d",
+                budget_ms,
+                int((time.monotonic() - asked) * 1000),
+            )
+            OPTIONAL_STEP_FAILED.labels(step="interactive_budget").inc()
         if not done:
             # Site P0 2026-12-22: the reading ran past the booth's 30 s (a long complaint, or the model
             # server queueing two kiosks' calls) and the booth got no answer at all (``no_body``). The
