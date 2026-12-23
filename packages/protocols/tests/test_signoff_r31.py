@@ -243,9 +243,11 @@ def test_copied_lines_carry_the_signed_translations(lang: str) -> None:
 
 def test_signoff_records_revision_31(repo: PackRegistry) -> None:
     text = SIGNOFF.read_text(encoding="utf-8")
-    assert "**Signed (revision 31).**" in text
+    assert any(f"**Signed (revision {n}).**" in text for n in (31, 34, 35))  # 34, 35: pre-eclampsia
     head = text.split("## Status", 1)[0]
-    assert "revision 31 (the open sim findings" in head and "2026-12-22 (revisions 28–31)" in head
+    assert "revision 31 (the open sim findings" in head and any(
+        f"2026-12-22 (revisions 28–31{s})" in head for s in ("", " and 34")
+    )
     status = text.split("## Status", 1)[1].split("## Signed pack hashes", 1)[0]
     para = next(p for p in status.split("\n\n") if p.startswith("Revision 31 "))
     assert (

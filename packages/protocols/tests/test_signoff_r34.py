@@ -263,7 +263,7 @@ def test_signoff_records_revision_34() -> None:
         "revision 34 (hotfix: the pre-eclampsia warning signs red from 20 weeks) by the clinician "
         "(role only), recorded by Vivax Teknoloji on the clinical owner's instruction" in head
     )
-    assert "2026-12-22 (revisions 28–30 and 34)" in head
+    assert any(f"2026-12-22 (revisions 28–{n} and 34)" in head for n in (30, 31))
     status = text.split("## Status", 1)[1].split("## Signed pack hashes", 1)[0]
     para = next(p for p in status.split("\n\n") if p.startswith("Revision 34 "))
     assert "owner decision 155" in para and "no new patient-facing wording" in para
