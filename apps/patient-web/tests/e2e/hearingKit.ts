@@ -48,11 +48,15 @@ export function verdict(quality: "good" | "poor", distance: "far" | "good" | "cl
 
 /**
  * The fixture relay: what the booth sent as text, and, after a few frames, a final and the verdict.
- * `echo`: a later final, at that frame, of words the microphone picked up from the booth's own speaker.
+ * `final(text)`: one more final, sent when the test says (words the microphone picked up from the booth's own
+ * speaker, or the patient's answer).
  */
-export async function relay(page: Page, text: string, heard: object, echo?: { frame: number; text: string }): Promise<string[]> {
+export async function relay(page: Page, text: string, heard: object): Promise<string[] & { final: (text: string) => void }> {
   const control: string[] = [];
+  let socket: WebSocketRoute | null = null;
+  const final = (t: string) => socket?.send(JSON.stringify({ type: "final", text: t, words: [], stt_run_id: RUN }));
   await page.routeWebSocket(/\/api\/v1\/sessions\/[^/]+\/stt$/, (ws: WebSocketRoute) => {
+    socket = ws;
     let frames = 0;
     ws.onMessage((m) => {
       if (typeof m === "string") {
@@ -64,10 +68,9 @@ export async function relay(page: Page, text: string, heard: object, echo?: { fr
         ws.send(JSON.stringify({ type: "final", text, words: [], stt_run_id: RUN }));
         ws.send(JSON.stringify(heard));
       }
-      if (echo && frames === echo.frame) ws.send(JSON.stringify({ type: "final", text: echo.text, words: [], stt_run_id: RUN }));
     });
   });
-  return control;
+  return Object.assign(control, { final });
 }
 
 export async function open(page: Page): Promise<FixtureApi> {

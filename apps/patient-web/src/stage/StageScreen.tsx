@@ -44,7 +44,7 @@ import { StageRoot, Words, lowPower } from "./StageRoot";
 import { Ico } from "./icons";
 import { HOST_CLIPS, MANIFEST, colleagueFrame, frame, initialMascot, mascotReducer, type ClipInfo, type Frame, type MascotSettings } from "./mascot";
 import { markQuiet, markRecorded, markStageIntro, stageIntroSeen, toldQuiet } from "./session";
-import { BARGE_LEVEL, currentStep, heardVoice, initialTurn, isEcho, phaseOf, shownStep, turnReducer, voiceOf, type Line, type Step, type TurnSettings, type Voice } from "./turn";
+import { BARGE_LEVEL, currentStep, heardVoice, initialTurn, isAsideEcho, phaseOf, shownStep, turnReducer, voiceOf, type Line, type Step, type TurnSettings, type Voice } from "./turn";
 import { distanceHint, hearingLine, type HearingKey, type HearingVerdict } from "./hearing";
 import { countHearing } from "./hearingCount";
 import { distanceOf, qualityOf } from "@/lib/vad";
@@ -319,16 +319,28 @@ export default function StageScreen({
   useEffect(() => {
     if (micLive) send({ type: "level", level: stt.level, speech: vadSpeech, at: performance.now(), settings });
   }, [stt.level, vadSpeech, micLive, settings]);
+  // When her aside last stopped sounding: its words may still come back from the speech service a little later.
+  const asideEnd = useRef<{ id: number; at: number } | null>(null);
+  const asideOn = useRef<number | null>(null);
+  useEffect(() => {
+    if (asideVoiced) asideOn.current = aside.id;
+    else if (asideOn.current !== null) {
+      asideEnd.current = { id: asideOn.current, at: performance.now() };
+      asideOn.current = null;
+    }
+  }, [asideVoiced, aside]);
   useEffect(() => {
     if (!micLive) return;
     // Her hearing aside (below) comes back through the microphone while it is open: those words are hers,
-    // never the patient's answer. They are dropped and the transcript starts afresh (as with the turn's lines).
-    if (aside && stt.text.trim() && isEcho(stt.text, aside.text)) {
+    // never the patient's answer, while she says it and for a moment after (turn.ts isAsideEcho). They are
+    // dropped and the transcript starts afresh (as with the turn's lines); other words are the patient's.
+    const since = aside && asideEnd.current?.id === aside.id ? performance.now() - asideEnd.current.at : null;
+    if (aside && isAsideEcho(stt.text, aside.text, asideVoiced, since)) {
       sttReset();
       return;
     }
     send({ type: "heard", text: stt.text, at: performance.now(), settings });
-  }, [stt.text, micLive, settings, aside, sttReset]);
+  }, [stt.text, micLive, settings, aside, asideVoiced, sttReset]);
   const story = chat.ask?.kind === "narrative";
   const hearing = turn.heard !== "";
   // `voice.answer_max_s`: the safety net's length cap (stage/turn.ts), so no sound holds an answer open.

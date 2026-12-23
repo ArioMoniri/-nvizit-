@@ -4,7 +4,7 @@ import { canonicalNumbers, digitsToWords, dropScaleEcho, wordsToDigits } from "@
 import { readNumber } from "@/chat/answer";
 import { distanceHint, hearingLine } from "@/stage/hearing";
 import { initialMascot, mascotReducer, frame, MANIFEST, type MascotSettings } from "@/stage/mascot";
-import { ANSWER_MAX_MS, COMMIT_PAUSE_MS, initialTurn, phaseOf, turnReducer, type TurnSettings, type TurnState } from "@/stage/turn";
+import { ANSWER_MAX_MS, COMMIT_PAUSE_MS, ECHO_TAIL_MS, initialTurn, isAsideEcho, phaseOf, turnReducer, type TurnSettings, type TurnState } from "@/stage/turn";
 import type { Question } from "@/lib/schemas";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -442,5 +442,28 @@ describe("hearing lines: signed under owner decision 162 and shown", () => {
     const lines = WORDS.map((k) => [`stage.hearing.${k}`, h[k]]);
     expect(createHash("sha256").update(JSON.stringify(lines)).digest("hex")).toBe(WORDS_SHA256[lang]);
     expect(Object.keys(h).sort()).toEqual([...WORDS].sort());
+  });
+});
+
+describe("her aside heard back is never the answer (T3-VERIFY D2)", () => {
+  const far = "Sizi tam duyamadım, biraz daha yakından konuşur musunuz?";
+  const unclear = "Sizi tam anlayamadım, bir kez daha söyler misiniz?";
+  it("while she says it: any text made only of her words is hers", () => {
+    expect(isAsideEcho("sizi tam duyamadım", far, true, null)).toBe(true);
+    expect(isAsideEcho("Sizi tam duyamadım. Biraz daha yakından konuşur musunuz", far, true, null)).toBe(true);
+  });
+  it("other words over her line are the patient's (a barge-in)", () => {
+    expect(isAsideEcho("evet", far, true, null)).toBe(false);
+    expect(isAsideEcho("sizi duyamadım evet", far, true, null)).toBe(false);
+    expect(isAsideEcho("", far, true, null)).toBe(false);
+  });
+  it("just after she stops: her words still are hers, a one-word answer that happens to be hers is the patient's", () => {
+    expect(isAsideEcho(unclear, unclear, false, 1500)).toBe(true);
+    expect(isAsideEcho("bir kez daha", unclear, false, ECHO_TAIL_MS)).toBe(true);
+    expect(isAsideEcho("bir", unclear, false, 500)).toBe(false);
+  });
+  it("later, or a line that never sounded: nothing is an echo", () => {
+    expect(isAsideEcho(unclear, unclear, false, ECHO_TAIL_MS + 1)).toBe(false);
+    expect(isAsideEcho(unclear, unclear, false, null)).toBe(false);
   });
 });
