@@ -145,7 +145,7 @@ test("notifications: one bell, one list at the top of the page, never a banner o
   await expect(bell).toHaveAttribute("aria-expanded", "false", { timeout: 20_000 });
   await bell.click();
   const list = page.getByRole("region", { name: "Bildirimler" });
-  await expect(list.getByRole("note", { name: "Uyarı" })).toContainText("şifrelenmemiş bağlantı (HTTP)");
+  await expect(list.getByRole("note", { name: "Uyarı", exact: true })).toContainText("şifrelenmemiş bağlantı (HTTP)");
   await expect(list.getByRole("note", { name: "Soru yönetimi uyarısı" })).toContainText("imza bekleyen taslak");
   await expect(list.getByRole("note", { name: "Eksik ses ve videolar" })).toContainText("Ses/video eksik: 12 satır");
   // In the flow of the page: the page's heading starts below the list, not under it.

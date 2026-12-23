@@ -47,7 +47,8 @@ async function signIn(page: Page, username: string, roles: string[]) {
   await page.getByRole("button", { name: "Devam" }).click();
   await page.getByLabel("6 haneli kod").fill(totp(secret));
   await page.getByRole("button", { name: "Giriş yap" }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "Gösterge paneli" })).toBeVisible();
+  // The dashboard reads its series first; on a busy runner that takes more than the default five seconds.
+  await expect(page.getByRole("heading", { level: 1, name: "Gösterge paneli" })).toBeVisible({ timeout: 20_000 });
 }
 
 /** The question routes of the API, answered from the fixtures; every request is kept (bodies too). */

@@ -149,7 +149,7 @@
 .dt-pageof { font: var(--ops-t-small); color: var(--ops-n-700); font-variant-numeric: tabular-nums; }
 
 /* A narrow card: the search takes the row, the tools pair up two to a row, the pager is prev · page · next. */
-@container dt (max-width: 560px) {
+@container dt (max-width: 480px) {
   .dt-toolbar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; }
   .dt-search, .dt-saved, .dt-tools { grid-column: 1 / -1; }
   .dt-toolbar > .ops-btn { grid-column: 1 / -1; }

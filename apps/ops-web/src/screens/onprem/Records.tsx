@@ -209,8 +209,8 @@ function RecordTable({ data, listAddress, here }: { data: PrevisitList; listAddr
                 ]}
               />
               <div className="dt-actions">
-                <a className="ops-btn ops-btn--primary ops-btn--md" href={open(r)} aria-label={t("records.open", { id: shortId(r.id) })}>
-                  {t("records.openFull")}
+                <a className="ops-btn ops-btn--primary ops-btn--md" href={open(r)}>
+                  {t("records.open", { id: shortId(r.id) })}
                 </a>
               </div>
             </>

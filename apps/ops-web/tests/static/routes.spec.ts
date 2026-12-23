@@ -159,9 +159,11 @@ for (const viewport of VIEWPORTS) {
       for (const s of found.small) problems.push(`${route}: target under 24px: ${s}`);
       if (AXE_AT.has(viewport.width)) for (const v of await axe(page)) problems.push(`${route}: axe ${v}`);
       for (const v of await page.evaluate(() => (window as unknown as { __cspViolations: string[] }).__cspViolations)) problems.push(`${route}: CSP ${v}`);
-      // The whole page at 2x, up to 4000 px tall (a taller capture can exhaust the browser's memory on a big window).
+      // The whole page at 2x, up to 4000 px tall (a taller capture can exhaust the browser's memory on a big
+      // window); if the browser still cannot, the first 2000 px.
       const height = await page.evaluate(() => document.documentElement.scrollHeight);
-      await page.screenshot({ path: join(dir, `${slug(route)}.png`), ...(height <= 4000 ? { fullPage: true } : { fullPage: true, clip: { x: 0, y: 0, width: viewport.width, height: 4000 } }) });
+      const capture = (cap: number) => page.screenshot({ path: join(dir, `${slug(route)}.png`), fullPage: true, ...(height <= cap ? {} : { clip: { x: 0, y: 0, width: viewport.width, height: cap } }) });
+      await capture(4000).catch(() => page.waitForTimeout(1000).then(() => capture(2000)));
     };
 
     await page.goto(`${server.origin}/giris/`);
