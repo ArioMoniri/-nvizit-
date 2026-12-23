@@ -226,10 +226,21 @@ async def test_search_and_filters(pod):
         assert (
             await save_draft(c, h, f"item:{other}:text", "Bunu biraz anlatır mısınız?", base)
         ).status_code == 200
-        pending = (await c.get(url, params={"only": "drafts_pending"})).json()["items"]
+        pending_view = (await c.get(url, params={"only": "drafts_pending"})).json()
+        pending = pending_view["items"]
         assert [r["item_id"] for r in pending] == [other] and pending[0]["drafts_pending"] == 1
         no_video = (await c.get(url, params={"only": "no_video"})).json()["items"]
         assert len(no_video) == len(everything)
+        # The counts of every filter, among the searched rows and before the filter (the panel's segments).
+        stale = sum(bool(r["stale_media"]) for r in everything)
+        assert pending_view["counts"] == {
+            "all": len(everything),
+            "stale_media": stale,
+            "drafts_pending": 1,
+            "no_video": len(no_video),
+        }
+        searched = (await c.get(url, params={"q": "kendi sözlerinizle ANLATIR", "only": "no_video"})).json()
+        assert searched["counts"]["all"] == 1 and searched["counts"]["drafts_pending"] == 0
         assert (await c.get(url, params={"only": "bilinmeyen"})).status_code == 422
 
 

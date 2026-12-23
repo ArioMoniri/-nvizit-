@@ -428,14 +428,16 @@ export function DataTable<R>(props: DataTableProps<R>) {
             <tr>
               {selectable ? (
                 <th scope="col" className="dt-sel">
-                  <input
-                    ref={headerBox}
-                    type="checkbox"
-                    aria-label={t("table.selectAll", { n: shown.length })}
-                    checked={allShownSelected}
-                    disabled={!shown.length}
-                    onChange={() => setSelected(allShownSelected ? new Set() : new Set([...selected, ...shownKeys]))}
-                  />
+                  <label className="dt-check">
+                    <input
+                      ref={headerBox}
+                      type="checkbox"
+                      aria-label={t("table.selectAll", { n: shown.length })}
+                      checked={allShownSelected}
+                      disabled={!shown.length}
+                      onChange={() => setSelected(allShownSelected ? new Set() : new Set([...selected, ...shownKeys]))}
+                    />
+                  </label>
                 </th>
               ) : null}
               {columns.map((c, i) => {
@@ -481,7 +483,10 @@ export function DataTable<R>(props: DataTableProps<R>) {
                 >
                   {selectable ? (
                     <td className="dt-sel">
-                      <input type="checkbox" aria-label={t("table.select", { label: openLabel?.(row) ?? key })} checked={selected.has(key)} onChange={() => toggle(key)} />
+                      {/* The label around the box is the target: the whole 40 px cell. */}
+                      <label className="dt-check">
+                        <input type="checkbox" aria-label={t("table.select", { label: openLabel?.(row) ?? key })} checked={selected.has(key)} onChange={() => toggle(key)} />
+                      </label>
                     </td>
                   ) : null}
                   {columns.map((c, ci) => {

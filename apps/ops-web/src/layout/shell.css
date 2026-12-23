@@ -4,10 +4,10 @@
  * (BREAKPOINTS, LAYOUT); tests/unit/layout.test.ts keeps them equal. Colours and type from ../app/tokens.css.
  */
 .onp-app {
-  --onp-sidebar-w: 264px;
+  --onp-sidebar-w: 240px;
   --onp-rail-w: 72px;
   --onp-drawer-w: 304px;
-  --onp-topbar-h: 60px;
+  --onp-topbar-h: 52px;
   --onp-touch: 44px;
   --ops-sidebar-w: var(--onp-sidebar-w);
   --ops-topbar-h: var(--onp-topbar-h);
@@ -31,8 +31,6 @@
   background: transparent;
   color: var(--c-text-2);
   font: var(--ops-t-caption);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
   cursor: pointer;
 }
 .onp-nav__toggle:hover { color: var(--c-text); background: var(--ops-well); }
@@ -50,9 +48,7 @@
   border-radius: var(--ops-r-full);
   background: var(--ops-warning-bg);
   color: var(--ops-warning-fg);
-  font: 700 11px/1.4 var(--ops-font);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  font: 500 11px/16px var(--ops-font);
 }
 .onp-test-band {
   margin: 16px 0 0;

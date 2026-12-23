@@ -8,12 +8,41 @@ export type RangePreset = "1h" | "24h" | "7d" | "30d" | "custom";
 export type Refresh = "off" | "30s" | "1m" | "5m";
 
 export const RANGE_PRESETS: ReadonlyArray<{ value: RangePreset; label: string }> = [
-  { value: "1h", label: "1 saat" },
-  { value: "24h", label: "24 saat" },
+  { value: "1h", label: "1 sa" },
+  { value: "24h", label: "24 sa" },
   { value: "7d", label: "7 gün" },
   { value: "30d", label: "30 gün" },
   { value: "custom", label: "Özel" },
 ];
+
+/** What a range is compared with: the same length just before it (owner decision 150: a change names its comparison). */
+export type Comparison = { current: string; previous: string; /** "dünden" */ from: string; /** "dün" */ name: string; /** "dünle" */ with: string };
+export const COMPARISON: Record<RangePreset, Comparison> = {
+  "1h": { current: "Son 1 sa", previous: "Önceki saat", from: "önceki saatten", name: "önceki saat", with: "önceki saatle" },
+  "24h": { current: "Bugün", previous: "Dün", from: "dünden", name: "dün", with: "dünle" },
+  "7d": { current: "Bu hafta", previous: "Geçen hafta", from: "geçen haftadan", name: "geçen hafta", with: "geçen haftayla" },
+  "30d": { current: "Son 30 gün", previous: "Önceki 30 gün", from: "önceki 30 günden", name: "önceki 30 gün", with: "önceki 30 günle" },
+  custom: { current: "Bu aralık", previous: "Önceki aralık", from: "önceki aralıktan", name: "önceki aralık", with: "önceki aralıkla" },
+};
+
+/** The range of the same length just before `r`. */
+export function previousRange(r: TimeRange): TimeRange {
+  const span = r.to.getTime() - r.from.getTime();
+  return { from: new Date(r.from.getTime() - span), to: new Date(r.from.getTime()) };
+}
+
+/** "dünden 9 fazla", "dünden 3 az", "dünle aynı": the change of a count against the previous period. */
+export function countChange(current: number, previous: number, c: Comparison, fmt: (n: number) => string): string {
+  const d = Math.round(current) - Math.round(previous);
+  if (d === 0) return `${c.with} aynı`;
+  return `${c.from} ${fmt(Math.abs(d))} ${d > 0 ? "fazla" : "az"}`;
+}
+
+/** The start of the last bucket with a value above zero, or null. */
+export function lastNonZero(points: ReadonlyArray<SeriesPoint>): SeriesPoint | null {
+  for (let i = points.length - 1; i >= 0; i--) if ((points[i]!.value ?? 0) > 0) return points[i]!;
+  return null;
+}
 export const REFRESH_OPTIONS: ReadonlyArray<{ value: Refresh; label: string }> = [
   { value: "off", label: "Kapalı" },
   { value: "30s", label: "30 sn" },

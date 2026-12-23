@@ -37,7 +37,10 @@ export function seriesDoc(url: URL) {
     return h % 24 >= 7 && h % 24 <= 18 ? 1 : 0.15;
   };
   const scale = step / 3600;
-  const lines = spec.series.flatMap((s, k) => {
+  // Each window of the day differs a little (the dashboard compares a period with the one before it).
+  const day0 = Math.floor(from / 3_600_000) % 7;
+  const lines = spec.series.flatMap((s, j) => {
+    const k = j + day0 * 0.37;
     const value = (i: number, t: number): number | null => {
       if (metric === "visits") return Math.round(wave(k, i, 9, 4) * day(t) * scale);
       if (metric === "completion") return Math.round((s === "completed" ? wave(k, i, 7, 3) : wave(k, i, 1.2, 1)) * day(t) * scale);
@@ -48,7 +51,7 @@ export function seriesDoc(url: URL) {
       return null;
     };
     if (spec.kind === "latency") {
-      const base = metric === "answer_next" ? 320 : [900, 1400, 2600, 4200, 3600][k]!;
+      const base = metric === "answer_next" ? 320 : [900, 1400, 2600, 4200, 3600][j]!;
       return ["p50", "p95"].map((stat) => {
         const f = stat === "p95" ? 2.1 : 1;
         const points = times.map((t, i) => ({ t: iso(t), value: Math.round(wave(k, i, base, base / 5) * f) }));
@@ -85,13 +88,15 @@ export function callsDoc(url: URL) {
     { id: 7, at: "2026-12-22T08:58:40Z", service: "inference", endpoint: "stt", method: "POST", route: "POST /v1/audio/transcriptions", query: "language=…", status: "200", ok: true, ms: 410, bytes: 180, retries: 0, caller: "stt", error_code: null, error_shape: null, request_shape: null },
     { id: 6, at: "2026-12-22T08:58:10Z", service: "api", endpoint: "api", method: "POST", route: "POST /sessions/{session_id}/answers", query: null, status: "200", ok: true, ms: 280, bytes: 3120, retries: 0, caller: "answers", error_code: null, error_shape: null, request_shape: { item_id: "text", value: "text", mode: "text" } },
   ];
+  const limit = Number(url.searchParams.get("limit") ?? 100);
   const calls = all.filter((c) => (!endpoint || c.endpoint === endpoint) && (!status || (status === "error" ? !c.ok : status === "ok" ? c.ok : c.status.startsWith(status[0]!))));
   const from = Date.parse(url.searchParams.get("from") ?? "2026-12-21T09:00:00Z");
   const to = Date.parse(url.searchParams.get("to") ?? "2026-12-22T09:00:00Z");
   const step = 900;
   const points = [];
   for (let t = Math.floor(from / 1000 / step) * step, i = 0; t <= to / 1000; t += step, i++)
-    points.push({ t: new Date(t * 1000).toISOString(), calls: Math.round(wave(1, i, 30, 12)), errors: i % 11 === 2 ? 3 : 0, p50_ms: Math.round(wave(2, i, 300, 60)), p95_ms: Math.round(wave(2, i, 800, 160)) });
+    // Errors only where the appointment service failed (an unfiltered read sees them too).
+    points.push({ t: new Date(t * 1000).toISOString(), calls: Math.round(wave(1, i, 30, 12)), errors: (!endpoint || endpoint === "appointments") && i % 11 === 2 ? 3 : 0, p50_ms: Math.round(wave(2, i, 300, 60)), p95_ms: Math.round(wave(2, i, 800, 160)) });
   return {
     from: new Date(from).toISOString(),
     to: new Date(to).toISOString(),
@@ -103,7 +108,7 @@ export function callsDoc(url: URL) {
       { service: "inference", endpoint: "model", calls: 900, errors: 2 },
       { service: "inference", endpoint: "stt", calls: 400, errors: 0 },
     ],
-    calls,
+    calls: calls.slice(0, limit),
     next_before_id: null,
     timeline: { step, points },
   };
@@ -138,5 +143,111 @@ export async function monitoringRoutes(page: Page): Promise<string[]> {
     answer(route, { counts: { drafts: 2, check_failures: 0, outdated_clips: 1, signed_since_kit: 0, deactivated: 0, unrouted: 0 }, drafts: [], check_failures: [], outdated_clips: [], signed_since_kit: [], deactivated: [], unrouted: [] }),
   );
   await page.route("**/admin/v1/forms", (route) => answer(route, { services: [], packs: [], last_import: null, unmapped: [], discovered: [], service_import: null }));
+  return seen;
+}
+
+/**
+ * The question catalogue for the Sorular page (`/admin/v1/catalogue/...`): departments with their counts and one
+ * department's questions. Wordings, counts and the pack hash are made up for the tests.
+ */
+const DEPARTMENTS: Array<[string, string, number]> = [
+  ["beyin_cerrahisi", "Beyin ve Sinir Cerrahisi", 125],
+  ["dahiliye", "Dahiliye", 146],
+  ["dermatoloji", "Dermatoloji", 132],
+  ["dis", "Diş Hekimliği", 124],
+  ["endokrinoloji", "Endokrinoloji", 134],
+  ["enfeksiyon", "Enfeksiyon Hastalıkları", 126],
+  ["ftr", "Fiziksel Tıp ve Rehabilitasyon", 126],
+  ["gastroenteroloji", "Gastroenteroloji", 125],
+  ["genel_cerrahi", "Genel Cerrahi", 131],
+  ["gogus", "Göğüs Hastalıkları", 128],
+  ["goz", "Göz Hastalıkları", 119],
+  ["kadin_dogum", "Kadın Hastalıkları ve Doğum", 137],
+  ["kardiyoloji", "Kardiyoloji", 141],
+  ["kbb", "Kulak Burun Boğaz", 122],
+  ["noroloji", "Nöroloji", 133],
+  ["ortopedi", "Ortopedi", 127],
+  ["uroloji", "Üroloji", 118],
+];
+const WORDINGS = ["Bu belirtiyi daha önce yaşadınız mı?", "Şikâyetiniz ne zaman başladı ve o günden beri nasıl değişti?", "Düzenli kullandığınız bir ilaç var mı?", "Ailenizde benzer bir rahatsızlık geçiren oldu mu?", "Ağrınız bir yere yayılıyor mu?"];
+const SECTIONS = ["complaint", "history", "medication", "family", "allergy"];
+
+export function questionRows(department: string) {
+  const total = DEPARTMENTS.find((d) => d[0] === department)?.[2] ?? 40;
+  return Array.from({ length: total }, (_, i) => {
+    const n = i + 1;
+    const stale = n % 6 === 1;
+    return {
+      item_id: `soru_${String(n).padStart(3, "0")}`,
+      label: `Soru ${n}`,
+      kind: n % 3 === 0 ? "scale" : "single_choice",
+      tier: "T0",
+      section: SECTIONS[i % SECTIONS.length]!,
+      module: null,
+      red_flag: n % 9 === 1,
+      text: WORDINGS[i % WORDINGS.length]!,
+      texts: 2,
+      overlays: n === 4 ? 1 : 0,
+      drafts_pending: n % 25 === 1 ? 1 : 0,
+      stale_media: stale ? 1 : 0,
+      voice: stale ? "stale" : "ready",
+      video: n % 7 === 0 ? "lip_sync" : "plate",
+      followups: n % 5,
+      live_followups: n % 2 === 0,
+    };
+  });
+}
+
+export async function catalogueRoutes(page: Page): Promise<string[]> {
+  const seen: string[] = [];
+  const answer = (route: Route, body: unknown, status = 200) => route.fulfill({ status, json: body, headers: { "Cache-Control": "no-store" } });
+  await page.route("**/admin/v1/catalogue/**", (route) => {
+    const url = new URL(route.request().url());
+    const path = url.pathname.replace(/^.*\/admin\/v1\/catalogue\//, "");
+    seen.push(`${route.request().method()} ${path}${url.search}`);
+    if (path === "departments") {
+      return answer(route, {
+        departments: DEPARTMENTS.map(([code, name, questions]) => ({ code, name, questions, drafts_pending: code === "dahiliye" ? 6 : 0, overlays: 0 })),
+        languages: ["tr", "en", "ar", "ru"],
+        filters: ["stale_media", "drafts_pending", "no_video"],
+      });
+    }
+    if (path === "media/providers") {
+      const cap = { limit: 5000, used: 0, remaining: 5000 };
+      return answer(route, {
+        reachable: true,
+        voice: { choice: "auto", selected: "cloud", cloud: { connected: true }, on_prem: { configured: true }, cap },
+        video: { choice: "auto", selected: "voice_only", cloud: { connected: false, needs_vendor_details: true }, on_prem: { configured: false }, cap },
+      });
+    }
+    if (path === "media/jobs") return answer(route, { jobs: [] });
+    if (path === "alerts") return answer(route, { counts: { drafts: 2, check_failures: 0, outdated_clips: 1, signed_since_kit: 0, deactivated: 0, unrouted: 0 }, drafts: [], check_failures: [], outdated_clips: [], signed_since_kit: [], deactivated: [], unrouted: [] });
+    if (path === "media/missing") return answer(route, { total: 12, credits_per_line: 18.48, credits: 221.76, lines: 12, departments: [{ department: "kardiyoloji", missing: 12 }] });
+    if (path === "media/quote") {
+      return answer(route, { kind: "voice", provider: "cloud", paid: true, item_count: 2, characters: 58, credits: null, cap: { limit: 5000, used: 0, remaining: 5000 }, within_cap: true, confirm_token: "onay-kodu-".padEnd(43, "x"), expires_at: "2026-12-22T10:10:00Z" });
+    }
+    const m = /^departments\/([a-z_]+)\/questions$/.exec(path);
+    if (m) {
+      const all = questionRows(m[1]!);
+      const q = (url.searchParams.get("q") ?? "").toLocaleLowerCase("tr");
+      const searched = q ? all.filter((r) => `${r.item_id} ${r.label} ${r.text}`.toLocaleLowerCase("tr").includes(q)) : all;
+      const only = url.searchParams.get("only");
+      const items = searched.filter((r) => (only === "stale_media" ? r.stale_media > 0 : only === "drafts_pending" ? r.drafts_pending > 0 : only === "no_video" ? r.video !== "lip_sync" : true));
+      const name = DEPARTMENTS.find((d) => d[0] === m[1])?.[1] ?? m[1]!;
+      return answer(route, {
+        department: { code: m[1], name, pack_hash: "9f3c1a2b".padEnd(64, "0") },
+        language: url.searchParams.get("language") ?? "tr",
+        languages: ["tr", "en", "ar", "ru"],
+        counts: {
+          all: searched.length,
+          drafts_pending: searched.filter((r) => r.drafts_pending > 0).length,
+          stale_media: searched.filter((r) => r.stale_media > 0).length,
+          no_video: searched.filter((r) => r.video !== "lip_sync").length,
+        },
+        items,
+      });
+    }
+    return answer(route, { error: { code: "not_found", message_tr: "Yok.", retryable: false } }, 404);
+  });
   return seen;
 }

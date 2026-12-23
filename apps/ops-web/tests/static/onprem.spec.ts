@@ -171,6 +171,8 @@ test("sign-in, one-time code, a settings change and sign-out", async ({ page, co
   await expect(mode.getByRole("status")).toHaveText("Ekip arkadaşı görünümü kaydedildi.");
   expect(server.settings().values["colleague.mode"]).toBe("off");
 
+  // The account menu in the sidebar's footer signs out (owner decision 150).
+  await page.getByRole("button", { name: new RegExp(OPERATOR) }).click();
   await page.getByRole("button", { name: "Çıkış" }).click();
   await expect(page).toHaveURL(`${server.origin}/giris/?neden=cikis`);
   await expect(page.getByRole("status")).toHaveText("Çıkış yaptınız.");
@@ -342,6 +344,7 @@ test("an auditor sees what the role covers, read-only, in the chosen language", 
   await expect(page.getByRole("columnheader", { name: "Actions" })).toHaveCount(0);
 
   // A role outside account management does not get the link, and the address alone opens nothing.
+  await page.getByRole("button", { name: /denetci-b/ }).click();
   await page.getByRole("button", { name: "Sign out" }).click();
   const author = server.addAccount("icerik-a", ["content_author"], { password: PASSWORD });
   await page.getByLabel("Username").fill("icerik-a");
