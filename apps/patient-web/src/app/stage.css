@@ -2655,3 +2655,18 @@ html:has(.stg) {
 .stg[data-icons="off"] .sg-opt .sg-gl {
   display: none;
 }
+/* the first screens: she stands still (no clip: her idle loop nods to nothing), breathing a little */
+.stg[data-stage="pip"] .sg-viva > img {
+  transform-origin: 50% 100%;
+  animation: sg-breath 5.2s ease-in-out infinite;
+}
+@keyframes sg-breath {
+  50% {
+    transform: scale(1.006);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .stg[data-stage="pip"] .sg-viva > img {
+    animation: none;
+  }
+}
