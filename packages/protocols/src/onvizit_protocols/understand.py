@@ -5370,6 +5370,7 @@ def understand(
     got = _missed_dose(item, text, got)
     got = _foreign_presence(item, text, _foreign_negation(item, text, got, lexicon), answered, lexicon)
     got = _asked_back_no(item, text, _past_yes_not_now(item, text, _told_with_var(item, text, got)))
+    got = _no_but_item(item, text, got)
     if item.red_rule and not item.red_flag and item.kind == "yes_no":
         # Kit 3e: a "no" to a RED rule's input is never confident: the patient confirms it.
         found = tuple(replace(u, confidence="needs_check") if u.value == "no" else u for u in got.candidates)
@@ -8905,5 +8906,42 @@ def _told_with_var(item: ItemTerms, text: str, got: Understanding) -> Understand
     if not named or len(named) != len(content):
         return got
     if any(_is_negation(w, list(item.labels)) and w not in named for w in toks):
+        return got
+    return Understanding(candidates=(Understood("yes", text.strip(), "needs_check"),))
+
+
+_CONTRAST = frozenset({"ama", "fakat", "ancak", "lakin", "yalniz"})
+_SLOT_NO = frozenset({"hayir", "hayr", "hayi", "yok", "yoo", "yo", "yook"})
+
+
+def _no_but_item(item: ItemTerms, text: str, got: Understanding) -> Understanding:
+    """T1 verification (kit 3f P0): "hayır, ama dün gece dinlenirken yarım saat geçmeyen ezici bir göğüs
+    ağrısı oldu" to a gate question or a red flag: the leading "hayır / yok" is taken back by "ama / fakat
+    / ancak" and what follows says the item itself (its label, cue or question words) with no negation of its
+    own: a checked yes the patient confirms, never a "no" that closes the gate (or no reading on a red flag:
+    "hayır, ama sol tarafımda güçsüzlük oldu"). A "no, but" naming something else ("hayır, ama göğüs ağrısı
+    oldu" to the fainting question) is read as before. Every yes/no item; never toward a "no"."""
+    if item.kind != "yes_no" or got.intent is not None or "yes" in [u.value for u in got.candidates]:
+        return got
+    if [u.value for u in got.candidates] not in (["no"], []) or got.corrects_item is not None:
+        return got
+    if got.premise is not None or got.abstain in ("question", "other_person", "mixed_parts"):
+        return got
+    toks = [t for t in tokens(text) if t not in (",", ".", ";", "!")]
+    bare = [w for w in toks if w not in _FILLERS and w not in _ADDRESS_WORDS]
+    if len(bare) < 3 or bare[0] not in _SLOT_NO or "?" in toks:
+        return got
+    cut = next((k for k, w in enumerate(bare) if w in _CONTRAST), None)
+    if cut is None or cut > 2:
+        return got  # "hayır, ama …", "hayır yok ama …"
+    after = bare[cut + 1 :]
+    if not after or _other_voice(after) or has_kin(after) or any(_CHILD_WORD.match(w) for w in after):
+        return got
+    if _phrase_hits(after, _UNKNOWN_PHRASES) or _phrase_hits(after, _HEDGE_PHRASES):
+        return got
+    labels = list(item.labels)
+    if any(w in _NO_WORDS or (_is_negation(w, labels) and not _ABILITY_NEG.match(w)) for w in after):
+        return got  # "hayır ama göğüs ağrım yok"
+    if not any(_item_word(w, item) for w in after):
         return got
     return Understanding(candidates=(Understood("yes", text.strip(), "needs_check"),))

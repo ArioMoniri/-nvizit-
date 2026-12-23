@@ -117,3 +117,42 @@ def test_a_childs_var_and_vardi_read_alike() -> None:
         _values("psikiyatri", "self_harm_thoughts", "oğlumda vardı")[1]
         == _values("psikiyatri", "self_harm_thoughts", "oğlumda var")[1]
     )
+
+
+# T1 verification (kit 3f P0): "hayır, ama <the item itself>" is never a "no" that closes a gate ──────────
+
+T1_GATE_REPLY = "hayır, ama dün gece dinlenirken yarım saat geçmeyen ezici bir göğüs ağrısı oldu"
+
+
+@pytest.mark.parametrize(
+    ("dept", "item_id", "text"),
+    [
+        ("kardiyoloji", "chest_pain_present", T1_GATE_REPLY),
+        ("beyin_cerrahisi", "chest_pain_present", T1_GATE_REPLY),
+        ("kardiyoloji", "chest_pain_present", "yok, fakat dün göğüs ağrım oldu"),
+        ("noroloji", "sudden_one_side_weakness", "hayır, ama sol tarafımda güçsüzlük oldu"),
+        ("noroloji", "sudden_one_side_weakness", "hayır ama dün kolum tutmadı"),
+    ],
+)
+def test_no_but_the_item_itself_is_a_checked_yes(dept: str, item_id: str, text: str) -> None:
+    assert lanes(term(dept, item_id), text, LEX) == ("answer", (("yes", "needs_check"),)), text
+
+
+@pytest.mark.parametrize(
+    ("dept", "item_id", "text"),
+    [
+        ("kardiyoloji", "syncope", "hayır, ama göğüs ağrısı oldu"),
+        ("kardiyoloji", "chest_pain_present", "hayır ama göğüs ağrım yok"),
+    ],
+)
+def test_no_but_something_else_or_a_denial_is_no_yes(dept: str, item_id: str, text: str) -> None:
+    assert "yes" not in _values(dept, item_id, text)[1], text
+
+
+def test_no_but_the_label_is_never_a_no_on_any_yes_no_item() -> None:
+    for d in sorted(REG.departments(), key=lambda d: d.code):
+        for item_id, item in REG.pack(d.code).items.items():
+            if item.kind == "yes_no":
+                t = term(d.code, item_id)
+                text = f"hayır, ama {(t.labels[0] if t.labels else item_id).lower()} oldu"
+                assert "no" not in _values(d.code, item_id, text)[1], (d.code, item_id, text)
