@@ -60,11 +60,11 @@ export function useSpeech(enabled: boolean, lang: Lang, hold: boolean) {
 
   // Dynamic TTS, fetched as soon as a bubble is queued and cached per text; an aborted fetch (its turn
   // is over) is forgotten so a later turn can ask again.
-  const tts = useCallback((text: string, signal?: AbortSignal, live = false): Promise<string | null> => {
-    const key = live ? `\u0000live\u0000${text}` : text;
+  const tts = useCallback((text: string, signal?: AbortSignal, live = false, speaker?: "vela"): Promise<string | null> => {
+    const key = speaker ? `\u0000${speaker}\u0000${text}` : live ? `\u0000live\u0000${text}` : text;
     const hit = clips.current.get(key);
     if (hit) return hit;
-    const p = api.tts(text, langRef.current, signal, live).then(
+    const p = api.tts(text, langRef.current, signal, live, speaker).then(
       (r) => {
         const who = r.speaker ?? "viva";
         // Owner decision 202: Vida's live told confirmation; his mouth follows this clip's envelope.
@@ -114,7 +114,7 @@ export function useSpeech(enabled: boolean, lang: Lang, hold: boolean) {
     /** The audio the browser refused last: its retry waits for a touch. */
     let blockedUrl: string | null = null;
     const q = new SpeechQueue({
-      resolve: (item, signal) => tts(item.text, signal, !!item.live),
+      resolve: (item, signal) => tts(item.text, signal, !!item.live, item.speaker),
       play: (url, current, retry) =>
         new Promise<PlayResult>((resolve) => {
           const a = audio.current;
@@ -239,7 +239,7 @@ export function useSpeech(enabled: boolean, lang: Lang, hold: boolean) {
       if (!enabledRef.current || !q) return;
       byId.current.set(item.id, item);
       q.enqueue(item);
-      if (!item.clip && q.pending > 0) void tts(item.text, q.signal);
+      if (!item.clip && q.pending > 0) void tts(item.text, q.signal, false, item.speaker);
     },
     [tts],
   );

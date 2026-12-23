@@ -246,3 +246,25 @@ async def test_a_line_whose_clip_cannot_be_played_here_is_spoken_live_on_request
         assert said.status_code == 200, said.text
         assert said.json()["clip_url"] != shipped
         assert [r["text_tr"] for r in inference.tts_requests[before:]] == [text]
+
+
+async def test_vela_s_own_line_is_said_by_vela_never_a_stored_clip_or_the_host(app_factory, staff_headers):
+    """Owner decision 162 (PR 354, ported for kit 3f.1): the booth asks Vela by name for her own line (her
+    introduction in the opening). Vela says it live in the on-prem voice, never a stored clip of the text and
+    never the host's voice in her place: no voice, 503; the host's voice is never asked by name."""
+    app = app_factory()
+    inference = app.state.test_inference
+    async with client_for(app) as client:
+        sid, state = await to_questions(client, staff_headers, scopes=[HEALTH_DATA, AI_CROSS_BORDER])
+        text = state["question"]["text_tr"]
+        r = await client.post(f"/api/v1/sessions/{sid}/tts", json={"text_tr": text, "speaker": "vela"})
+        assert r.status_code == 200 and r.json()["speaker"] == "vela"
+        assert inference.tts_requests[-1] == {"text_tr": text, "language": "tr", "speaker": "vela"}
+        assert r.json()["clip_url"] != state["question"].get("clip_url")
+        inference.tts_down.add("vela")
+        r = await client.post(f"/api/v1/sessions/{sid}/tts", json={"text_tr": text, "speaker": "vela"})
+        assert r.status_code == 503
+        assert all(x.get("speaker") == "vela" for x in inference.tts_requests[-2:])
+        r = await client.post(f"/api/v1/sessions/{sid}/tts", json={"text_tr": text, "speaker": "viva"})
+        assert r.status_code == 422, "the booth names Vela only; the host's voice is never asked by name"
+
