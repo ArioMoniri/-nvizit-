@@ -1589,7 +1589,7 @@ class SessionEngine:
             fact.item_id in self.urgent_items(pack)
             and not pack.items[fact.item_id].red_flag
             and _module_shut_for_good(pack, answers, fact.item_id)
-            and not _red_completing(pack, answers, [fact.item_id])
+            and not self._red_partner_known(acc, pack, fact.item_id, answers)
         ):
             # Issue #438 (POD-EVAL, kit 3c): the story said "Hamileyim, 26 haftalığım", the patient then
             # answered "no" to the pregnancy question, and the told week was still asked next ("Kaç
@@ -1598,6 +1598,21 @@ class SessionEngine:
             # A told red flag, or an item that would complete a half-armed RED rule, is still asked first.
             return False
         return fact.item_id in self.urgent_items(pack)
+
+    def _red_partner_known(
+        self, acc: _Acc, pack: CompiledPack, item_id: str, answers: Mapping[str, Any]
+    ) -> bool:
+        """Issue #438, MED-VERIFY: ``item_id`` is an input of a RED rule whose other input is answered or
+        told (pending), or its answer alone would complete a half-armed RED rule. kadin_dogum's
+        pre-eclampsia rules read the sign and the week, not ``pregnancy``: a told sign with the told week
+        after a "no" to pregnancy is still asked at once (P10)."""
+        told = {k: v for k, v in self._told_values(acc).items() if k != item_id}
+        known = set(answers) | set(told)
+        for rule in pack.red_rules:
+            reads = set(_predicate_items(rule.when))
+            if item_id in reads and (reads - {item_id}) & known:
+                return True
+        return bool(_red_completing(pack, {**told, **answers}, [item_id]))
 
     @staticmethod
     def _module_shut(acc: _Acc, pack: CompiledPack, item_id: str) -> bool:
