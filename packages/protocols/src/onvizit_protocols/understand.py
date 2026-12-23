@@ -8755,6 +8755,8 @@ def _item_word(w: str, item: ItemTerms) -> bool:
         return False
     if _own_item_word(w, item) or w.startswith(_DISTRESS_STEMS) or _vowel_dropped_label_word(w, item):
         return True
+    if len(w) >= 3 and any(w == t for label in item.labels for t in tokens(label)):
+        return True  # a short label word said as it is ("kan mafi" to "Kusmukta kan …", sim review r3)
     if len(w) >= 4 and any(q == w or (len(q) >= 5 and q[:5] == w[:5]) for q in _question_content_words(item)):
         return True  # the question's own words ("ağzı çok kuru mu" to "Sıvı kaybı belirtileri")
     stems = [st for cue, _ in _flag_cues(item) for st in cue]
