@@ -92,3 +92,14 @@ clips (main, #307) with their mouth envelopes: 586721cdac27 → 09bdbd2562aa, al
 of decision 191 (the en/ar/ru child forms of the seven revision-31 child questions) with their envelopes:
 09bdbd2562aa → 9a1f8dc0eb3f. Apply in that order (a kit's install.sh does). Checked by applying both to the 586721
 pack (the last again: unchanged).
+
+## Vela's cloud clips (decision 181, release train)
+
+`onvizit-media-delta-bc76af73d4f3-9d2af5355311.tar` (2,580,480 bytes, sha256 98c82776…7cdc) adds Vela's 28 cloud
+clips (her fixed lines and her introduction, tr/en/ar/ru, under her `vela:` keys, `speaker: vela`; no mouth envelopes,
+she is not drawn) to clip manifest bc76af73d4f3, which is the release train's manifest (3a90606ebee5, 1d6ecd6a) without
+those 28 entries. The result, 9d2af5355311, is the same entries as 3a90606ebee5 in the clip build's serialisation
+(sorted keys): the train's file has the same content but its keys are out of order after a merge, so its sha differs.
+Re-save the train's manifest with the clip build's order (no content change) so its sha becomes 9d2af5355311,
+or a delta can never reach it (apply-delta checks the result byte for byte). Checked by applying it to a copy of the
+bc76af73d4f3 media (again: unchanged).
