@@ -8601,6 +8601,11 @@ _DISTRESS_STEMS = (
     "intihar",
     "zarar",
 )
+#: How often or how long ("sürekli", "devamlı", "üç aydır"): an answer's words, never something else.
+_STEADY_WORDS = frozenset("surekli devamli daima hep hergun her gun ilk ikinci kere".split())
+_DURATION_WORD = re.compile(r"^\w+(?:dir|dur|tir|tur)$")
+#: The past "vardı" of a story ("misafirimiz vardı"); a present "var" ("sürekli var") is never set aside.
+_PAST_VAR = frozenset("vardi varmis varmisti".split())
 _ENGLISH_NO = frozenset("no nope not never none dont didnt doesnt havent hasnt isnt".split())
 _VAR_WORDS = frozenset("var vardi vardir varmis varmisti".split())
 
@@ -8631,6 +8636,9 @@ def _content_word(w: str) -> bool:
         or w in _SOMETIMES_WORDS
         or w in _RED_TIME_WORDS
         or w in _NARRATIVE_POLARITY
+        or w in _SAID_WORDS
+        or w in _STEADY_WORDS
+        or _DURATION_WORD.match(w)
         or w.startswith(("bilm", "emin", "hatirl"))
         or _counting(w)
         or _NARRATIVE_TIME.match(w)
@@ -8655,31 +8663,38 @@ def _something_else(w: str, item: ItemTerms) -> bool:
 
 
 def _negation_of_item(w: str, item: ItemTerms) -> bool:
-    """A negated verb that is the item's own word or cue ("düşünmedim", "zarar vermedim"), or a symptom."""
-    return (
-        _own_item_word(w, item)
-        or w.startswith(_SYMPTOM_VERB_STEMS)
-        or any(
-            w.startswith(c)
-            for cues in (*item.cues, *item.deny_cues, *item.deny_findings)
-            for c in cues
-            if len(c) >= 4
-        )
-    )
+    """A negated verb that is the item's own word or cue ("düşünmedim", "zarar vermedim")."""
+    return _item_word(w, item)
 
 
 def _in_answer_slot(clause: Sequence[str]) -> bool:
+    """The clause opens with an answer particle ("Hayır, …", "Var, …"), or is a no word alone ("hiç.")."""
     bare = [w for w in clause if w not in _GLUE and w not in _FILLERS and w not in _ADDRESS_WORDS]
-    return bool(bare) and (bare[0] in _SLOT_PARTICLES or bare[0] in _EXPLICIT_NO)
+    if not bare:
+        return any(w in _NO_WORDS for w in clause)
+    return bare[0] in _SLOT_PARTICLES or bare[0] in _EXPLICIT_NO
+
+
+def _item_word(w: str, item: ItemTerms) -> bool:
+    """A word of the item itself: its label or term, a stem of one of its cues (the decision table's, the
+    reader's red-flag and yes cues, its deny cues) or a distress word. Never another symptom's word: to the
+    urine question "gözyaşı gelmiyor" names nothing of the item."""
+    if _own_item_word(w, item) or w.startswith(_DISTRESS_STEMS):
+        return True
+    stems = [st for cue, _ in _flag_cues(item) for st in cue]
+    stems += [st for cue in YES_CUES.get(item.item_id, ()) for st in cue]
+    stems += [st for cues in (*item.cues, *item.deny_cues, *item.deny_findings) for st in cues]
+    return any(len(st) >= 3 and w.startswith(st) for st in stems)
 
 
 def _foreign_negation(item: ItemTerms, text: str, got: Understanding) -> Understanding:
     """Kit 3e.1 (T1 verification, under-triage): "sabah kahvaltı yapmadım daha" to the self-harm thoughts
     question was a "no" (its negated verb). On a red flag or a RED-rule input a negation is a "no" only when
     it is a bare no word or negated verb ("yok", "hayır", "hiç olmadı", "yapmadım", "öyle bir şey yok"),
-    stands in the answer slot ("hayır, kahvaltı yapmadım"), or the reply says a word of the item, its cues,
-    any symptom or body site; a negated verb or "yok" of something else ("kahvaltı yapmadım", "evde ekmek
-    yok") gives no reading: the question is asked again, never a "no". Turkish replies only."""
+    stands in the answer slot ("hayır, kahvaltı yapmadım"), or the reply says a word of the item itself or
+    of its cues; a negated verb or "yok" of something else ("kahvaltı yapmadım", "evde ekmek yok", to the
+    urine question "gözyaşı gelmiyor") gives no reading: the question is asked again, never a "no".
+    Turkish replies only."""
     if not _red_reading_item(item) or got.intent is not None or [u.value for u in got.candidates] != ["no"]:
         return got
     toks = [t for t in tokens(text) if t not in ("?", ",", ".", ";", "!")]
@@ -8696,18 +8711,19 @@ def _foreign_negation(item: ItemTerms, text: str, got: Understanding) -> Underst
                 return w
         return None
 
-    # "idrar yapmadım" names the item; "kahvaltı yapmadım" does not, though "yap-" is the item's verb
+    # "idrar yapmadım" names the item; "kahvaltı yapmadım", "gözyaşı gelmiyor" do not, though "yap-" or
+    # "gel-" is the item's verb
     if any(
         _negation_of_item(toks[k], item)
-        and not ((o := object_of(k)) is not None and _something_else(o, item))
+        and not ((o := object_of(k)) is not None and _content_word(o) and not _item_word(o, item))
         for k in negs
     ):
         return got
-    if any(_names_something(w, item) for k, w in enumerate(toks) if k not in negs):
+    if any(_item_word(w, item) for k, w in enumerate(toks) if k not in negs):
         return got
     if any(_in_answer_slot(cl) for cl in _clause_words(text)):
         return got
-    if not any(_something_else(w, item) for k, w in enumerate(toks) if k not in negs):
+    if not any(w.isascii() and _content_word(w) for k, w in enumerate(toks) if k not in negs):
         return got
     return Understanding(abstain="symptom_negation")
 
@@ -8718,7 +8734,8 @@ def _foreign_presence(
     """Kit 3e.1 (T1 verification, over-triage): "dün akşam misafirimiz vardı", "dün bizim sokakta düğün
     vardı, sabaha kadar uyuyamadık" to the self-harm thoughts question read "yes" (the "vardı" of a guest, of
     a wedding). On a red flag or a RED-rule input whose yes rests only on "var / vardı" (no "evet", "oldu"),
-    a clause whose "var" follows a word of something else ("misafirimiz", "düğün") and that says nothing of
+    a clause whose past "vardı" (never a present "var": "sürekli var", "üç aydır var") follows a word of
+    something else ("misafirimiz", "düğün") and that says nothing of
     the item, of any symptom, body site or distress, and does not open with an answer particle, is no
     answer: the rest of the reply is read alone and keeps its yes only if it says one; else no reading
     ("sabaha kadar uyuyamadık" alone is none to self-harm thoughts). Never a "no" from it."""
@@ -8736,7 +8753,7 @@ def _foreign_presence(
     for clause in clauses:
         words = [w for w in clause if w != "?"]
         at = [k for k, w in enumerate(words) if w in _VAR_WORDS]
-        if not at or _in_answer_slot(words):
+        if not at or _in_answer_slot(words) or any(words[k] not in _PAST_VAR for k in at):
             kept.append(words)
             continue
         if any(_names_something(w, item) or _negation_of_item(w, item) for w in words):
