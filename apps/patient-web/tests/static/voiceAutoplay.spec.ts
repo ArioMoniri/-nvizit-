@@ -130,9 +130,11 @@ test("no touch at all: the line is tried once more, she never mouths it, a 'Dinl
     expect(booth.lines()[0]!.heard).toBe(false);
     expect(booth.silentMouths()).toEqual([]);
     await expect.poll(() => errors.map((e) => e.code)).toContain("audio_blocked");
-    // The line keeps a "Dinle": one touch and it is heard.
+    // The last line of the introduction stays on screen (she waits for "Hazırım") and keeps its "Dinle":
+    // one touch and it is heard.
+    await booth.line("Bu da ekip arkadaşım Vida", 60_000);
+    await booth.until("its Dinle", () => booth.lines().at(-1)!.text.includes("Bu da ekip") && booth.shows("Dinle"), 30_000);
     const missed = booth.lines().length;
-    await booth.until("a Dinle", () => booth.shows("Dinle"), 30_000);
     await booth.tap("Dinle");
     await booth.until("her voice", () => booth.log.some((e) => e.ev === "audio_playing"), 15_000);
     expect(booth.lines().length).toBeGreaterThanOrEqual(missed);
