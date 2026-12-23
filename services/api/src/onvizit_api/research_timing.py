@@ -6,8 +6,12 @@ sentence, :func:`align` gives each word read its start and end in the take, in m
 
 - ``stt``: from the speech-to-text word times the booth received for the take (the STT relay's ``words``,
   ``{"w", "start_ms", "end_ms"}``), matched to the sentence's words by their letters; a word the STT did
-  not give is placed between its matched neighbours by its length;
-- ``proportional``: no usable STT words: the take's length shared out over the words by their length.
+  not give is placed between its matched neighbours by its weight;
+- ``proportional``: no usable STT words: the take's length shared out over the words by their weight.
+
+A word's weight is how long it takes to say: its syllables (one per vowel, two per digit, at least one)
+and the pause after it (a comma one, the end of a sentence two). The booth's reading guide shares a
+sentence out the same way (``apps/patient-web/src/stage/readAlong.ts``).
 
 Only times and indexes are kept, never the words heard. Nothing here touches the visit or a person.
 """
@@ -19,12 +23,15 @@ import unicodedata
 from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
 
-__all__ = ["MAX_STT_WORDS", "SOURCES", "align", "normal", "words"]
+__all__ = ["MAX_STT_WORDS", "SOURCES", "align", "normal", "pause_after", "syllables", "words"]
 
 SOURCES = ("stt", "proportional")
 #: The most STT words one take may carry (a sentence is short).
 MAX_STT_WORDS = 400
 _TR = str.maketrans({"İ": "i", "I": "ı"})
+#: Vowels of the booth's languages without accents (Turkish and English, Russian, Arabic long vowels).
+_VOWELS = frozenset("aeıiouаеиоуыэюяاوي")
+_CLOSERS = "\"'”’)»"
 
 
 def words(text: str) -> list[str]:
@@ -44,8 +51,21 @@ def normal(word: str) -> str:
     return "".join(out)
 
 
+def syllables(word: str) -> int:
+    """How long a word takes to say: one per vowel, two per digit (said as a number word), at least one."""
+    return max(1, sum(2 if ch.isdigit() else 1 if ch in _VOWELS else 0 for ch in normal(word)))
+
+
+def pause_after(word: str) -> int:
+    """The pause a reader makes after a word: a comma one, the end of a sentence two."""
+    tail = word.rstrip(_CLOSERS)
+    if tail.endswith((".", "!", "?", "…")):
+        return 2
+    return 1 if tail.endswith((",", ";", ":")) else 0
+
+
 def _weights(tokens: Sequence[str]) -> list[int]:
-    return [len(normal(t)) + 1 for t in tokens]
+    return [syllables(t) + pause_after(t) for t in tokens]
 
 
 def _spread(start: int, end: int, weights: Sequence[int]) -> list[tuple[int, int]]:

@@ -60,10 +60,14 @@ def _by_id(rows: list[dict[str, Any]] | None, key: str = "id") -> dict[str, dict
     return {r[key]: r for r in rows or ()}
 
 
+#: Pack revisions 31 (decision 134, the open sim findings; test_signoff_r31) and 32 (decision 140,
+#: test_signoff_r32) bumped these again.
+LATER = {"dahiliye": "0.1.12", "common": "0.1.16"}
+
+
 @pytest.mark.parametrize("name", sorted(EDITED))
 def test_each_edited_pack_carries_its_revision_30_version(name: str) -> None:
-    # Pack revision 32 (decision 140, test_signoff_r32) bumped common again.
-    assert _raw(name)["version"] == {"common": "0.1.16"}.get(name, EDITED[name][1])
+    assert _raw(name)["version"] == LATER.get(name, EDITED[name][1])
     assert "Pack revision 30" in (REPO_PACKS / f"{name}.yaml").read_text(encoding="utf-8")
     assert "decision 131" in (REPO_PACKS / f"{name}.yaml").read_text(encoding="utf-8")
 
@@ -218,13 +222,15 @@ def test_no_new_clip_text(repo: PackRegistry) -> None:
 
 def test_signoff_records_revision_30(repo: PackRegistry) -> None:
     text = SIGNOFF.read_text(encoding="utf-8")
-    assert any(f"**Signed (revision {n}).**" in text for n in (30, 32))  # 32: decision 140
+    assert any(
+        f"**Signed (revision {n}).**" in text for n in (30, 31, 32)
+    )  # 31: decision 134; 32: decision 140
     head = text.split("## Status", 1)[0]
     assert (
         "revision 30 (the dahiliye cough red flags) by the clinician (role only), recorded by Vivax "
         "Teknoloji on the clinical owner's instruction" in head
     )
-    assert "2026-12-22 (revisions 28–30)" in head
+    assert any(f"2026-12-22 (revisions 28–{n})" in head for n in (30, 31))
     status = text.split("## Status", 1)[1].split("## Signed pack hashes", 1)[0]
     para = next(p for p in status.split("\n\n") if p.startswith("Revision 30 "))
     assert "owner decision 131" in para and "No new patient-facing wording" in para

@@ -30,6 +30,9 @@
 # signed red flag `coughing_blood` and its RED rule `r_coughing_blood` moved here from gogus_hastaliklari (module
 # `cough_red_flags`, opened by no common trigger; script `s_red_cough`, the signed RED script text). No new
 # patient-facing wording.
+# Pack revision 31 (clinical owner approval of 2026-12-22, decision 134, docs/review/signoff-r31.md; clinician role): reader
+# words of `alcohol_use` "hiç" (R6) and `severity_verbal` "çok" (R10); the allergy question's own reason (M4, `why_tr`);
+# the sister, brother and children counts optional (D6: T2, still asked last, in the family block).
 # Pack revision 32 (owner decisions 140 and 141, 2026-12-22, clinician role; docs/review/signoff-r31-forms.md P1 to
 # P3): smoking and the fall-risk question asked again (no longer `doctor_completes`), alcohol use T1, the three
 # asked at the end and outside the question limit (`ol_habits_fall_risk`). No new wording.
@@ -124,7 +127,8 @@ items:
       # aliases_tr: reader synonyms only, never shown or spoken.
       - {code: az, text_tr: "Az", aliases_tr: ["biraz", "hafif", "çok değil"]}
       - {code: orta, text_tr: "Orta", aliases_tr: ["orta derecede", "idare eder"]}
-      - {code: cok, text_tr: "Çok", aliases_tr: ["epey", "çok fazla", "fena", "dayanılmaz"]}
+      # Pack revision 31 (sign-off item R10, decision 134): "çok şiddetli", "şiddetli", "kıvranıyorum", "çok kötü".
+      - {code: cok, text_tr: "Çok", aliases_tr: ["epey", "çok fazla", "fena", "dayanılmaz", "çok şiddetli", "şiddetli", "kıvranıyorum", "çok kötü"]}
   # Revision 9 (round-4 C1): never asked; filled only when the severity reply itself states a peak.
   # Record only: y_high_severity does not read it.
   - id: severity_peak
@@ -192,6 +196,8 @@ items:
     # Pack revision 19 (sign-off item 7): the wording for a relative who types; pack revision 20 (sign-off
     # item 7): shown in a relative's session.
     text_proxy_tr: "Hastanın herhangi bir ilaca, yiyeceğe ya da başka bir şeye alerjisi var mı?"
+    # Pack revision 31 (sign-off item M4, decision 134): its own reason (it sits in the medicines section).
+    why_tr: "Size zarar verebilecek bir ilacın ya da yiyeceğin verilmemesi için soruyoruz."
   - id: allergy_list
     kind: free_text
     tier: T1
@@ -490,7 +496,8 @@ items:
   # reads them. Story: Soygeçmiş.
   - id: siblings_sisters
     kind: number
-    tier: T1
+    # Pack revision 31 (sign-off item D6, decision 134): optional (was T1), still last in `ol_family_block`.
+    tier: T2
     section: history
     label_tr: "Kız kardeş sayısı"
     text_tr: "Kaç kız kardeşiniz var?"
@@ -501,7 +508,8 @@ items:
     max: 20
   - id: siblings_brothers
     kind: number
-    tier: T1
+    # Pack revision 31 (sign-off item D6, decision 134): optional (was T1), still last in `ol_family_block`.
+    tier: T2
     section: history
     label_tr: "Erkek kardeş sayısı"
     text_tr: "Kaç erkek kardeşiniz var?"
@@ -514,7 +522,8 @@ items:
   # are children.
   - id: children_any
     kind: yes_no
-    tier: T1
+    # Pack revision 31 (sign-off item D6, decision 134): optional (was T1), still last in `ol_family_block`.
+    tier: T2
     module: children_core
     section: history
     label_tr: "Çocuk sahibi"
@@ -915,7 +924,8 @@ items:
     why_tr: "Bazı şikâyetleri doğru anlamak için herkese soruyoruz. Yanıtınızı yalnızca sağlık ekibi görür."
     options:
       # Pack revision 22 (sign-off item SC9, sim review r24 R2): "içmem" is never; with a quantifier it is not.
-      - {code: hic, text_tr: "Hiç kullanmıyorum", aliases_tr: ["içmem", "hiç içmem", "kullanmam", "hiç kullanmam"]}
+      # Pack revision 31 (sign-off item R6, decision 134): "yok", "hayır", "hiç", "kullanmıyorum", "içmiyorum".
+      - {code: hic, text_tr: "Hiç kullanmıyorum", aliases_tr: ["içmem", "hiç içmem", "kullanmam", "hiç kullanmam", "yok", "hayır", "hiç", "kullanmıyorum", "içmiyorum"]}
       - {code: ara_sira, text_tr: "Ara sıra", aliases_tr: ["pek içmem", "içmem pek", "pek de içmem", "fazla içmem", "çok içmem", "her gün içmem", "her zaman içmem", "sık içmem", "pek kullanmam", "fazla kullanmam", "çok kullanmam", "her gün kullanmam"]}
       - {code: haftada_birkac, text_tr: "Haftada birkaç kez"}
       - {code: her_gun, text_tr: "Her gün ya da hemen her gün"}

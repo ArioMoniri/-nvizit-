@@ -20,6 +20,7 @@ import {
   SignatureResponse,
   StaffCallAccepted,
   StartSessionResponse,
+  StoryAlign,
   StoryView,
   TtsResponse,
   type Attestation,
@@ -289,6 +290,9 @@ export function createApi(fetcher: Fetcher = (...a) => fetch(...a)) {
     /** The patient's decision on the story they heard; `409 story_changed` when it changed since. */
     storyDecision: (id: string, decision: "approved" | "not_approved", story_sha256: string) =>
       request(fetcher, `${s(id)}/story/decision`, SessionState, post({ decision, story_sha256 })),
+    /** The word times of sentence `n` for the reading guide at the table (RB-64); nothing is stored. */
+    storyAlign: (id: string, b: { story_sha256: string; n: number; duration_ms: number }) =>
+      request(fetcher, `${s(id)}/research/story-align`, StoryAlign, post(b)),
     /** One story sentence the patient read aloud for research on the pod (16 kHz mono WAV), sent after
      *  they joined with the withdrawal code (RB-37). */
     researchStoryChunk: (id: string, wav: Blob, b: { withdrawal_code: string; story_sha256: string; n: number }) => {
