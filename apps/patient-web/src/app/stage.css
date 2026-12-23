@@ -1656,6 +1656,51 @@ html:has(.stg) {
   background: var(--key-q);
   box-shadow: none;
 }
+/* #425's inline "Dinle" (verify 3f): it stands under her words' region, which gives it its room (its
+   3.5rem and its 1rem margin), so it is never scrolled away and her figure is placed under it. Her words
+   rise 0.6rem into place and her figure steps clear a frame after a new line: it waits, unseen, until
+   both have settled, then fades in. */
+.stg {
+  --listen-h: 3.5rem;
+  --listen-gap: 1rem;
+}
+/* a phone: a compact "Dinle" (still a 48 px target), so her words keep a line beside a tall tray */
+@media (max-width: 699px) {
+  .stg {
+    --listen-h: 3rem;
+    --listen-gap: 0.4rem;
+  }
+}
+.sg-say > .sg-alt.sg-alt--inline.sg-listen {
+  height: var(--listen-h);
+  margin-top: var(--listen-gap);
+}
+/* what stands under her words' region (the "Dinle", the way out beside the keyboard) takes its room from
+   the region, so the whole column ends where the layout measured room for it (never over a tray) */
+.sg-say:has(> .sg-listen) {
+  --under-l: calc(var(--listen-h) + var(--listen-gap));
+}
+.sg-say:has(> .sg-alt--inline:not(.sg-listen)) {
+  --under-w: 4.5rem;
+}
+.sg-say:has(> .sg-alt--inline) > .sg-say__turn {
+  max-height: max(1.6rem, calc(var(--cap, 100vh) - var(--under-l, 0px) - var(--under-w, 0px)));
+}
+/* a pull-up sheet is open (portrait): her words collapse to one line above it, without the "Dinle" */
+@media (max-aspect-ratio: 1/1) {
+  .stg[data-sheet] .sg-say > .sg-listen {
+    display: none;
+  }
+}
+.sg-say > .sg-listen {
+  animation: sg-listen-in 180ms linear calc(var(--d-move) + 60ms) both;
+}
+@keyframes sg-listen-in {
+  from {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
 .sg-osk {
   display: grid;
   gap: 0.4rem;
