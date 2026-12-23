@@ -90,6 +90,14 @@ type Fetcher = typeof fetch;
 
 /** A reference code as the api makes it: `B-` and four Crockford base32 characters. */
 export const REFERENCE = /^B-[0-9A-HJKMNP-TV-Z]{4}$/;
+/**
+ * The stored clip of one signed T.C.-screen line, by phrase key, before any session (#425; the pod's
+ * `GET /booth/phrase-clips/{key}`, no free text): 404 where the pod has no clip of it.
+ */
+export function phraseClipUrl(key: string, language: string): string {
+  return apiUrl(`${API_PREFIX}/booth/phrase-clips/${encodeURIComponent(key)}?language=${encodeURIComponent(language)}`);
+}
+
 /** What the booth reports when no server answer carried a reference (services/api routes_kiosk_errors). */
 export type BoothErrorReport = { error_class: "network" | "client"; endpoint: string; method: "GET" | "POST"; code: string; status: number };
 
@@ -361,9 +369,10 @@ export function createApi(fetcher: Fetcher = (...a) => fetch(...a)) {
     researchReadalong: (id: string, b: { withdrawal_code: string; readings: Reading[] }) =>
       request(fetcher, `${s(id)}/research/readalong`, ResearchReadalongResponse, post(b)),
     /** Spoken clip for `text` in `language` (`text_tr` is the api's historical field name). `speaker: "vela"`:
-     *  the line has no playable pre-rendered clip, so it is said live by Vela with the on-prem voice. */
-    tts: (text: string, language: Lang, signal?: AbortSignal, speaker?: "vela") =>
-      request(fetcher, `${API_PREFIX}/tts`, TtsResponse, { ...post({ text_tr: text, language, ...(speaker ? { speaker } : {}) }), ...(signal ? { signal } : {}) }),
+     *  the line has no playable pre-rendered clip, so it is said live by Vela with the on-prem voice. `live`:
+     *  the stored clip of this text could not be played here, so it is spoken live (#425). */
+    tts: (text: string, language: Lang, signal?: AbortSignal, speaker?: "vela", live = false) =>
+      request(fetcher, `${API_PREFIX}/tts`, TtsResponse, { ...post({ text_tr: text, language, ...(speaker ? { speaker } : {}), ...(live ? { live: true } : {}) }), ...(signal ? { signal } : {}) }),
     /** "Dinle": the read-back spoken in the session language. The api builds the text itself and refuses
      *  without the AI / abroad consent (403 `consent_required`), so the booth sends no text here. */
     summaryTts: (id: string, signal?: AbortSignal) =>
