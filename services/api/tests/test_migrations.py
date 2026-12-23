@@ -123,11 +123,18 @@ async def _worm_state(dsn: str) -> dict[str, tuple[set[str], set[str]]]:
     return out
 
 
+#: Migration 0035 (test-data purge) gives the owner DELETE back on these, once, as a visible step: their
+#: append-only trigger refuses every delete but a test-data purge's of a test visit's rows
+#: (tests/test_test_data.py, and below as the owning application role).
+TEST_PURGE_DELETE = frozenset({"events", "consent_ledger", "pii_vault"})
+
+
 def test_0007_worm_round_trip(db_url, raw_dsn):
     state = asyncio.run(_worm_state(raw_dsn))
     for table, (triggers, privs) in state.items():
         assert {f"{table}_append_only", f"{table}_no_truncate"} <= triggers, table
-        assert not {"UPDATE", "DELETE", "TRUNCATE"} & privs, table
+        forbidden = {"UPDATE", "TRUNCATE"} | (set() if table in TEST_PURGE_DELETE else {"DELETE"})
+        assert not forbidden & privs, table
         assert {"SELECT", "INSERT"} <= privs, table
     cfg = alembic_config(db_url)
     command.downgrade(cfg, "0006")
@@ -182,6 +189,19 @@ async def _as_app_role() -> None:
             with pytest.raises(asyncpg.InsufficientPrivilegeError, match="append-only table audit_log"):
                 await conn.execute("UPDATE audit_log SET action='z'")
             assert await conn.fetchval("SELECT count(*) FROM audit_log WHERE action='x.y'") == 1
+            # Migration 0035: DELETE on events is the owner's again, but its trigger lets through only a
+            # test-data purge of a test visit. A real session's event is refused, the purge setting on or not.
+            await conn.execute(
+                "INSERT INTO events (session_id, seq, type, payload, at, prev_hash, hash) VALUES"
+                " (gen_random_uuid(), 1, 'session_started', '{\"flow\": 2}', now(), repeat('0', 64),"
+                " repeat('1', 64))"
+            )
+            for setting in ("off", "on"):
+                async with conn.transaction():
+                    await conn.execute("SELECT set_config('onvizit.purge_test_data', $1, true)", setting)
+                    with pytest.raises(asyncpg.InsufficientPrivilegeError, match="append-only table events"):
+                        await conn.execute("DELETE FROM events")
+            assert await conn.fetchval("SELECT count(*) FROM events") == 1
         finally:
             await conn.close()
     finally:
