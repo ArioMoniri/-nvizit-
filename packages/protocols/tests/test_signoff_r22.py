@@ -215,6 +215,9 @@ def test_only_the_tables_of_the_approved_items_changed() -> None:
         if path.stem in TABLE_VERSIONS:
             # Pack revision 25 (decision 117) signed the uroloji table again (test_signoff_r25).
             assert data["signoff"]["revision"] in ((22, 25) if path.stem == "uroloji" else (22,)), path.stem
+        elif path.stem == "goz_hastaliklari":
+            # Pack revision 39 (decision 195) signed the goz table (test_signoff_r39).
+            assert data["signoff"]["revision"] == 39, path.stem
         else:
             assert data["signoff"]["revision"] < 22, path.stem
 

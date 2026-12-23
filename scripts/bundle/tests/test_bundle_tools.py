@@ -339,9 +339,9 @@ def hashlib_sha(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def _wrapper(prefix: Path, service_user: str) -> Path:
+def _wrapper(prefix: Path, service_user: str, fake_body: str = "") -> Path:
     """The machine's ``bin/onvizitctl`` as install.sh writes it, with a stand-in onvizitctl that prints its
-    arguments, its user and its standard input."""
+    arguments, its user and its standard input (``fake_body``: what it runs instead)."""
     import re as _re
 
     script = (BUNDLE / "install.sh").read_text(encoding="utf-8")
@@ -351,9 +351,12 @@ def _wrapper(prefix: Path, service_user: str) -> Path:
     fake.parent.mkdir(parents=True)
     fake.write_text(
         "#!/bin/sh\n"
-        'printf "user=%s\\n" "$(id -un)"\n'
-        'for a in "$@"; do printf "arg=%s\\n" "$a"; done\n'
-        'printf "stdin=%s\\n" "$(cat)"\n'
+        + (
+            fake_body
+            or 'printf "user=%s\\n" "$(id -un)"\n'
+            'for a in "$@"; do printf "arg=%s\\n" "$a"; done\n'
+            'printf "stdin=%s\\n" "$(cat)"\n'
+        )
     )
     fake.chmod(0o755)
     head = f"PREFIX={prefix}\nSERVICE_USER={service_user}\nSAFE_PATH=/usr/bin:/bin\n"
@@ -426,6 +429,70 @@ def test_root_s_own_0600_file_reaches_the_service_account(tmp_path: Path) -> Non
         )  # fmt: skip
         lines = done.stdout.splitlines()
         assert lines[0] == "user=nobody" and lines[-1] == "stdin=root-value"
+    finally:
+        shutil.rmtree(base)
+
+
+#: The stand-in prints the model variables in its environment, then those handed over on its descriptor.
+_ENV_FAKE = (
+    'for a in "$@"; do printf "arg=%s\\n" "$a"; done\n'
+    "env | grep '^ONVIZIT_LLM_' | sed 's/^/env:/'\n"
+    'if [ -n "$ONVIZIT_HANDED_ENV_FD" ]; then sed "s/^/handed:/" <&9; fi\n'
+)
+_LLM_ENV = {
+    "ONVIZIT_LLM_BASE_URL": "http://model.pod.test:8000/v1",
+    "ONVIZIT_LLM_MODEL": "a-test-name",
+    "ONVIZIT_LLM_API_KEY": "the-shell-key",
+    "ONVIZIT_LLM_ALLOWED_NAMES": "x",  # the allow list is the settings' alone: never handed over
+}
+
+
+def test_the_wrapper_keeps_the_shell_s_model_variables_for_the_service_account_s_own_run(
+    tmp_path: Path,
+) -> None:
+    """Run as the service account itself: the environment is not cleared, the variables reach the command."""
+    import getpass
+    import os
+
+    wrapper = _wrapper(tmp_path / "pod", getpass.getuser(), _ENV_FAKE)
+    done = subprocess.run(  # noqa: S603
+        [str(wrapper), "eval", "--lane", "all"],
+        capture_output=True, text=True, check=True, env={**os.environ, **_LLM_ENV},
+    )  # fmt: skip
+    assert "env:ONVIZIT_LLM_MODEL=a-test-name" in done.stdout.splitlines()
+
+
+@pytest.mark.skipif(
+    not hasattr(__import__("os"), "geteuid")
+    or __import__("os").geteuid() != 0
+    or shutil.which("runuser") is None,
+    reason="needs root and runuser",
+)
+def test_root_s_model_variables_reach_the_service_account_on_a_descriptor_never_an_argument() -> None:
+    """Site, kit 3c: root exported ONVIZIT_LLM_BASE_URL and ONVIZIT_LLM_MODEL and ran `onvizitctl eval
+    --lane all`; `runuser ... env -i` dropped them. They go over on descriptor 9 now (the key too), never
+    as arguments; the allow list and other variables do not."""
+    import os
+    import tempfile
+
+    base = Path(tempfile.mkdtemp(prefix="onvizit-wrapper-"))
+    try:
+        base.chmod(0o755)
+        wrapper = _wrapper(base / "pod", "nobody", _ENV_FAKE)
+        for folder in (base / "pod", *(p for p in (base / "pod").rglob("*") if p.is_dir())):
+            folder.chmod(0o755)
+        done = subprocess.run(  # noqa: S603
+            [str(wrapper), "eval", "--lane", "all"],
+            capture_output=True, text=True, check=True, stdin=subprocess.DEVNULL,
+            env={**os.environ, **_LLM_ENV, "ONVIZIT_OTHER": "o"},
+        )  # fmt: skip
+        lines = done.stdout.splitlines()
+        handed = sorted(
+            line.removeprefix("handed:") for line in lines if line.startswith("handed:") and "=" in line
+        )
+        assert handed == sorted(f"{k}={v}" for k, v in _LLM_ENV.items() if k != "ONVIZIT_LLM_ALLOWED_NAMES")
+        assert not [line for line in lines if line.startswith("env:")]  # env -i: nothing else came along
+        assert not any("the-shell-key" in line for line in lines if line.startswith("arg="))
     finally:
         shutil.rmtree(base)
 
