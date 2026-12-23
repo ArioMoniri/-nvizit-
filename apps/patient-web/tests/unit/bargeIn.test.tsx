@@ -5,7 +5,7 @@ import { tr } from "@/i18n/tr";
 import { Presentation } from "@/lib/presentation";
 import type { BoothContext } from "@/lib/schemas";
 import { resetVoiceUnlockForTests } from "@/lib/voiceUnlock";
-import { BARGE_LEVEL, BARGE_SPEECH_LEVEL, initialTurn, overHer, phaseOf, turnReducer, type TurnSettings, type TurnState } from "@/stage/turn";
+import { BARGE_LEVEL, BARGE_SPEECH_LEVEL, RESUME_MS, initialTurn, overHer, phaseOf, turnReducer, type TurnSettings, type TurnState } from "@/stage/turn";
 import ctx from "../fixtures/context_session.json";
 
 /**
@@ -17,7 +17,7 @@ import ctx from "../fixtures/context_session.json";
 
 const mic = {
   say: (_text: string) => undefined as void,
-  voice: (_speech: boolean, _level: number) => undefined as void,
+  voice: (_speech: boolean, _level: number, _sustained?: boolean) => undefined as void,
   status: () => "idle",
 };
 vi.mock("@/hooks/useStt", async (importOriginal) => {
@@ -28,11 +28,11 @@ vi.mock("@/hooks/useStt", async (importOriginal) => {
     useStt: () => {
       const [status, setStatus] = React.useState<"idle" | "listening">("idle");
       const [text, setText] = React.useState("");
-      const [v, setV] = React.useState({ speech: false, level: 0 });
+      const [v, setV] = React.useState({ speech: false, level: 0, sustained: false });
       const latest = React.useRef("");
       latest.current = text;
       mic.say = setText;
-      mic.voice = (speech, level) => setV({ speech, level });
+      mic.voice = (speech, level, sustained = speech) => setV({ speech, level, sustained });
       mic.status = () => status;
       return {
         status,
@@ -40,7 +40,7 @@ vi.mock("@/hooks/useStt", async (importOriginal) => {
         finalText: text,
         partial: "",
         level: status === "listening" ? v.level : 0,
-        voice: { speech: status === "listening" && v.speech, db: -30, noiseDb: -65, heard: null, heardAt: 0, nods: 0 },
+        voice: { speech: status === "listening" && v.speech, db: -30, noiseDb: -65, heard: null, heardAt: 0, nods: 0, sustained: status === "listening" && v.sustained },
         hearing: null,
         start: async () => setStatus("listening"),
         stop: () => {
@@ -186,6 +186,17 @@ describe("#443: her voice stops within 300 ms", () => {
     await stopsWithin(300, () => mic.voice(true, (BARGE_SPEECH_LEVEL + BARGE_LEVEL) / 2));
   }, 40_000);
 
+  it("never at a beep or a click the detector takes for speech for a frame or two (not sustained)", async () => {
+    await open(SINGLE);
+    for (let i = 0; i < 4; i++) {
+      act(() => mic.voice(true, 0.5, false));
+      await act(() => vi.advanceTimersByTimeAsync(200));
+      act(() => mic.voice(false, 0, false));
+      await act(() => vi.advanceTimersByTimeAsync(300));
+    }
+    expect(voice.sounding).toBe(true);
+  }, 40_000);
+
   it("when the patient taps an option (the answer is sent)", async () => {
     const { answers } = await open(SINGLE);
     await stopsWithin(300, () => {
@@ -265,6 +276,33 @@ describe("#443: the turn — the patient's detected speech over her voice", () =
     expect(cut.interrupted).toBe(true);
     expect(cut.at).toBe(cut.steps.length);
     expect(phaseOf(cut)).toBe("hearing");
+  });
+
+  it("while she speaks, speech that is not sustained (a beep) never cuts her; sustained speech does and keeps the cut step", () => {
+    const st = asking();
+    const beep = turnReducer(st, { type: "level", level: 0.5, speech: true, sustained: false, at: 0, settings });
+    expect(beep.interrupted).toBe(false);
+    expect(phaseOf(beep)).toBe("speaking");
+    const cut = turnReducer(st, { type: "level", level: 0.5, speech: true, sustained: true, at: 0, settings });
+    expect(cut.interrupted).toBe(true);
+    expect(cut.cutAt).toBe(st.at);
+  });
+
+  it("a voice that cut her and brought no words: after RESUME_MS her question is said again; words cancel it", () => {
+    const st = asking();
+    const cut = turnReducer(st, { type: "level", level: 0.5, speech: true, sustained: true, at: 1000, settings });
+    const quiet = turnReducer(cut, { type: "level", level: 0, speech: false, sustained: false, at: 1300, settings });
+    expect(turnReducer(quiet, { type: "tick", at: 1000 + RESUME_MS - 100 }).at).toBe(quiet.steps.length);
+    const again = turnReducer(quiet, { type: "tick", at: 1000 + RESUME_MS + 10 });
+    expect(again.at).toBe(st.at);
+    expect(phaseOf(again)).toBe("speaking");
+    expect(again.cutAt).toBeNull();
+    // The patient's words came: the floor is theirs, nothing is said again.
+    const words = turnReducer(quiet, { type: "heard", text: "galiba yanıyor", at: 2000, settings });
+    expect(turnReducer(words, { type: "tick", at: 1000 + RESUME_MS + 10 }).at).toBe(words.steps.length);
+    // A touch is the patient acting: nothing is said again either.
+    const tapped = turnReducer(cut, { type: "tap", settings });
+    expect(tapped.cutAt).toBeNull();
   });
 
   it("speech under it, or a loud sound that is not speech, does not", () => {

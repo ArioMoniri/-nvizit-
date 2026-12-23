@@ -371,12 +371,14 @@ export default function StageScreen({
   const asideVoiced = !!aside && speech.speaking === aside.id;
   const vadSpeech = stt.voice.speech && (!asideVoiced || stt.level > BARGE_LEVEL);
   useEffect(() => {
-    if (micLive) send({ type: "level", level: stt.level, speech: vadSpeech, at: performance.now(), settings });
-  }, [stt.level, vadSpeech, micLive, settings]);
+    if (micLive) send({ type: "level", level: stt.level, speech: vadSpeech, sustained: stt.voice.sustained, at: performance.now(), settings });
+  }, [stt.level, vadSpeech, stt.voice.sustained, micLive, settings]);
   // #443 (owner decision 210): the patient starts speaking over any voice of hers that is sounding (a line of the
   // turn, a "Tekrar dinle", her hearing aside): it stops in this pass, not a render later. The turn's own barge-in
   // (above) drops the rest of the script and her speaking pose goes with the sound.
-  const patientOver = micLive && settings.bargeIn && (asideVoiced ? vadSpeech : overHer(stt.level, stt.voice.speech, settings));
+  // Sustained speech only (hooks/useStt.ts): a monitor's beep or a click is a frame or two, never a voice.
+  const sustained = stt.voice.speech && stt.voice.sustained;
+  const patientOver = micLive && settings.bargeIn && (asideVoiced ? vadSpeech && sustained : overHer(stt.level, sustained, settings));
   const sayingSomething = speech.sounding !== null || speech.speaking !== null;
   useEffect(() => {
     if (patientOver && sayingSomething) hush();
@@ -417,11 +419,13 @@ export default function StageScreen({
   const hearing = turn.heard !== "";
   // `voice.answer_max_s`: the safety net's length cap (stage/turn.ts), so no sound holds an answer open.
   const answerMaxMs = presentation.voice.answer_max_s * 1000;
+  // #443: a voice cut her line and no words came: the turn's tick says her question after all (turn.ts RESUME_MS).
+  const cutPending = turn.cutAt != null;
   useEffect(() => {
-    if (!hearing) return;
+    if (!hearing && !cutPending) return;
     const id = window.setInterval(() => send({ type: "tick", at: performance.now(), story, maxMs: answerMaxMs }), 200);
     return () => window.clearInterval(id);
-  }, [hearing, story, answerMaxMs]);
+  }, [hearing, cutPending, story, answerMaxMs]);
   // The first time the patient speaks, the session is a voice session (as in the chat view).
   const { onRecording } = convo;
   const spoke = turn.voiced || hearing;
