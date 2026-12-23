@@ -350,11 +350,13 @@ export default function StageScreen({
   }, [stt.text, micLive, settings]);
   const story = chat.ask?.kind === "narrative";
   const hearing = turn.heard !== "";
+  // `voice.answer_max_s`: the safety net's length cap (stage/turn.ts), so no sound holds an answer open.
+  const answerMaxMs = presentation.voice.answer_max_s * 1000;
   useEffect(() => {
     if (!hearing) return;
-    const id = window.setInterval(() => send({ type: "tick", at: performance.now(), story }), 200);
+    const id = window.setInterval(() => send({ type: "tick", at: performance.now(), story, maxMs: answerMaxMs }), 200);
     return () => window.clearInterval(id);
-  }, [hearing, story]);
+  }, [hearing, story, answerMaxMs]);
   // The first time the patient speaks, the session is a voice session (as in the chat view).
   const { onRecording } = convo;
   const spoke = turn.voiced || hearing;
@@ -1306,6 +1308,7 @@ export default function StageScreen({
   const offName = shownBy === "vela" ? (inIntro ? presentation.vela.name : (copy?.p.offscreen_asks ?? t.chat.phrases.offscreen_asks).replace("{name}", presentation.vela.name)) : presentation.colleague.name;
   // The tile over her torso: the patient's words as they are heard, or why they cannot be heard.
   // The distance hint stands in the listening bar where the dock has one, else in this tile (no words yet).
+  // Why she cannot hear is no longer this tile's line: it is its own notice (MicNotice, below).
   const barHint = dock.kind === "listen" || dock.kind === "keys";
   const heard = turn.heard || (micLive && turn.voiced ? stt.text : "") || (hint && !barHint ? s.hearing[hint] : "");
   // Why she cannot hear: one state per fault (MicNotice), typing always offered; none while muted or typing.

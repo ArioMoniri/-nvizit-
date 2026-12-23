@@ -109,6 +109,24 @@ the same code on both sides and tests on synthetic audio of known SNR. Viva's li
 her nod follow this detector only: she nods at a pause after a phrase of at least 1.2 s of the patient's
 speech, at most once every 6 s; never on a timer and never on what the page shows.
 
+**Tones are not voices (the booth).** A hospital is full of tones (monitor beeps, alarms, the mains hum) that
+pass the energy and zero-crossing test like a voice; a monitor beeping twice a second read as someone speaking
+twice a second, so an answer's end-of-speech pause never came. In the booth a window is speech only when the
+spectrum of the last 64 ms also has a voice's shape: at least three harmonic peaks (a local maximum holding
+0.3 % of the energy between 40 Hz and 5 kHz; a beep or a pure tone has one, a two-tone alarm two) and its
+lowest peak between 70 and 600 Hz (the mains hum is under it, an alarm's tone over it). Level plays no part, so
+a quiet or older voice is heard as before (`tests/unit/hearing.test.ts`: the hearing kit's voices at 0.3 and
+0.004 peak, an older man's 95 Hz voice at −45 dBFS; Chromium's fake-microphone beep, a 1 kHz tone, a
+three-pulse alarm, white noise and the hum are never speech). The server's gate is unchanged (it ends an
+utterance at `max_utterance_ms`).
+
+**Safety net (the booth's turn).** Whatever the detector takes for a voice, an answer ends anyway: once its
+transcript has stayed the same for 2.5 s while "someone" is still heard, or once it has lasted
+`voice.answer_max_s` (default 20 s), whichever comes first; the open story, which the hospital's speech
+service transcribes only at its pauses, gets 8 s and four times the cap (`stage/turn.ts`). The e2e
+`tests/e2e/stageBeeps.spec.ts` runs a visit on Chromium's beeping fake microphone: the words are taken well
+within the cap, with and without "what we heard".
+
 **Booth.** The listening bar is the meter: its bars follow the live level, "Dinliyorum" takes an ellipsis
 while a voice is heard, and a dot (named for assistive technology) says how the last utterance was heard
 (the server's verdict, else the booth's own on its last stretch of speech). With `hearing.prompts` on, the

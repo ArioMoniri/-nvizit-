@@ -201,6 +201,17 @@ _RB67 = (
         BOOTH,
         {"type": "boolean", "default": True},
     ),
+    # The safety net of a spoken answer (patient-web stage/turn.ts): no sound (a monitor's beep, an alarm)
+    # holds an answer open longer than this.
+    _spec(
+        "voice.answer_max_s",
+        "integer",
+        "5–120 seconds; a spoken answer ends after this long whatever is heard (the open story four times)",
+        "Settings › Voice",
+        "live",
+        BOOTH,
+        {"type": "integer", "minimum": 5, "maximum": 120, "default": 20},
+    ),
     _spec(
         "booth.idle_s",
         "integer",

@@ -11,6 +11,15 @@
  * and ends after `hangover` quiet frames. The floor follows the room between words: down at once, up
  * slowly, never lifted by a word.
  *
+ * A hospital is full of tones: monitor beeps, alarms, the mains hum. Loud and low in zero crossings, they
+ * pass the energy test like a voice, and a monitor beeping twice a second would read as someone speaking
+ * twice a second, so the end-of-answer pause would never come. A frame is therefore speech only when its
+ * spectrum (the last 64 ms, `Tonality`) has the shape of a voice: at least `minPeaks` harmonic peaks (a
+ * beep or a pure tone has one, a two-tone alarm two) and its lowest peak in the voice's range,
+ * `minF0Hz`..`maxF0Hz` (a mains hum sits at 50 or 60 Hz, an alarm's lowest tone above it). Level plays no
+ * part, so a quiet or an elderly voice is heard as before; the answer's own end (stage/turn.ts) has a
+ * safety net besides, for any sound that still looks like a voice.
+ *
  * Why not a model (WebRTC-VAD or Silero ported to the browser): both are bundleable (a WASM build of the
  * WebRTC GMM, an ONNX Silero of ~2 MB with onnxruntime-web), but the booth needs only "is there a voice,
  * how loud, over what room" for animation and a distance hint, at a 20 ms cadence on a kiosk; the server
@@ -24,9 +33,14 @@ export interface VadOptions {
   zcrMax: number;
   onset: number;
   hangover: number;
+  /** Harmonic peaks a voiced frame has at least (a pure tone or a beep has one, a two-tone alarm two). */
+  minPeaks: number;
+  /** The lowest peak of a voice lies in this range (Hz): a mains hum is under it, an alarm's tone over it. */
+  minF0Hz: number;
+  maxF0Hz: number;
 }
 
-export const VAD_DEFAULTS: VadOptions = { marginDb: 9, minDb: -60, zcrMax: 0.42, onset: 2, hangover: 10 };
+export const VAD_DEFAULTS: VadOptions = { marginDb: 9, minDb: -60, zcrMax: 0.42, onset: 2, hangover: 10, minPeaks: 3, minF0Hz: 70, maxF0Hz: 600 };
 /** A frame of 20 ms: the window of the detector at any sample rate. */
 export const FRAME_MS = 20;
 const SILENCE_DB = -100;
@@ -60,6 +74,118 @@ export function frameFeatures(x: ArrayLike<number>): { power: number; zcr: numbe
   return { power: sum / n, zcr: crossings / Math.max(1, n - 1), clipped };
 }
 
+/** In-place radix-2 FFT of `re`/`im` (length a power of two). */
+function fft(re: Float64Array, im: Float64Array): void {
+  const n = re.length;
+  for (let i = 1, j = 0; i < n; i++) {
+    let bit = n >> 1;
+    for (; j & bit; bit >>= 1) j ^= bit;
+    j ^= bit;
+    if (i < j) {
+      [re[i], re[j]] = [re[j]!, re[i]!];
+      [im[i], im[j]] = [im[j]!, im[i]!];
+    }
+  }
+  for (let len = 2; len <= n; len <<= 1) {
+    const ang = (-2 * Math.PI) / len;
+    const wr = Math.cos(ang);
+    const wi = Math.sin(ang);
+    for (let i = 0; i < n; i += len) {
+      let cr = 1;
+      let ci = 0;
+      for (let k = 0; k < len / 2; k++) {
+        const a = i + k;
+        const b = a + len / 2;
+        const tr = re[b]! * cr - im[b]! * ci;
+        const ti = re[b]! * ci + im[b]! * cr;
+        re[b] = re[a]! - tr;
+        im[b] = im[a]! - ti;
+        re[a] = re[a]! + tr;
+        im[a] = im[a]! + ti;
+        const nr = cr * wr - ci * wi;
+        ci = cr * wi + ci * wr;
+        cr = nr;
+      }
+    }
+  }
+}
+
+/** What the spectrum of the last 64 ms looks like: its harmonic peaks and the lowest of them. */
+export interface Spectrum {
+  peaks: number;
+  lowestHz: number | null;
+}
+
+/**
+ * The spectral shape of the last ~64 ms of the microphone (a Hann window over a ring of samples, long enough
+ * to resolve the harmonics of a 70 Hz voice). A peak is a local maximum whose ±2 bins hold at least
+ * `PEAK_SHARE` (0.3 %) of the energy between 40 Hz and 5 kHz: a voice's harmonics (an older voice's steep
+ * tilt still gives three or more), a tone, a beep's tone and its overtones; the Hann window's own sidelobes
+ * (-31 dB, under 0.1 %) and a room's noise under a voice are below it.
+ */
+const PEAK_SHARE = 0.003;
+export class Tonality {
+  private readonly n: number;
+  private readonly ring: Float64Array;
+  private readonly win: Float64Array;
+  private readonly re: Float64Array;
+  private readonly im: Float64Array;
+  private at = 0;
+  constructor(private readonly rate: number) {
+    let n = 1;
+    while (n < rate * 0.064) n <<= 1;
+    this.n = n;
+    this.ring = new Float64Array(n);
+    this.win = Float64Array.from({ length: n }, (_, i) => 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / (n - 1)));
+    this.re = new Float64Array(n);
+    this.im = new Float64Array(n);
+  }
+
+  /** Take a frame into the window (always, so the window is current when a frame is judged). */
+  push(frame: ArrayLike<number>): void {
+    for (let i = 0; i < frame.length; i++) {
+      this.ring[this.at] = frame[i] ?? 0;
+      this.at = (this.at + 1) % this.n;
+    }
+  }
+
+  /** The peaks of the window as it stands. */
+  read(): Spectrum {
+    const { n, re, im } = this;
+    for (let i = 0; i < n; i++) {
+      re[i] = this.ring[(this.at + i) % n]! * this.win[i]!;
+      im[i] = 0;
+    }
+    fft(re, im);
+    const hz = this.rate / n;
+    const lo = Math.max(2, Math.floor(40 / hz));
+    const hi = Math.min(n / 2 - 3, Math.ceil(5000 / hz));
+    const p = new Float64Array(hi + 3);
+    let total = 0;
+    for (let k = lo - 2; k <= hi + 2; k++) {
+      p[k] = re[k]! * re[k]! + im[k]! * im[k]!;
+      if (k >= lo && k <= hi) total += p[k]!;
+    }
+    if (total <= 0) return { peaks: 0, lowestHz: null };
+    let peaks = 0;
+    let lowest: number | null = null;
+    for (let k = lo; k <= hi; k++) {
+      const v = p[k]!;
+      if (!(v > p[k - 1]! && v >= p[k + 1]! && v >= p[k - 2]! && v >= p[k + 2]!)) continue;
+      const e = p[k - 2]! + p[k - 1]! + v + p[k + 1]! + p[k + 2]!;
+      if (e < PEAK_SHARE * total) continue;
+      peaks += 1;
+      if (lowest === null) lowest = k * hz;
+    }
+    return { peaks, lowestHz: lowest };
+  }
+}
+
+/** Whether a spectrum has the shape of a voice (harmonics, lowest one in the voice's range). */
+export function voiceShaped(sp: Spectrum, opt: Pick<VadOptions, "minPeaks" | "minF0Hz" | "maxF0Hz"> = VAD_DEFAULTS): boolean {
+  return sp.peaks >= opt.minPeaks && sp.lowestHz !== null && sp.lowestHz >= opt.minF0Hz && sp.lowestHz <= opt.maxF0Hz;
+}
+
 /** One stretch of speech, as the booth heard it (the same numbers as the server's `hearing` event). */
 export interface Heard {
   rmsDb: number;
@@ -87,13 +213,25 @@ export class Vad {
   private frames = 0;
   private clipped = 0;
   private samples = 0;
-  constructor(private readonly opt: VadOptions = VAD_DEFAULTS) {}
+  private readonly tonality: Tonality;
+  /**
+   * `rate`: the samples' rate (Hz), for the spectrum. A frame that is loud and low in zero crossings but has
+   * no voice's shape (a beep, a tone, an alarm, a hum) is not speech, and the floor follows it like the room.
+   */
+  constructor(
+    private readonly opt: VadOptions = VAD_DEFAULTS,
+    rate = 16000,
+  ) {
+    this.tonality = new Tonality(rate);
+  }
 
   /** One frame (any length; 20 ms is the design). */
   step(frame: ArrayLike<number>): VadState {
     const f = frameFeatures(frame);
     const db = dbOf(f.power);
-    const voiced = db > Math.max(this.opt.minDb, this.noiseDb + this.opt.marginDb) && f.zcr < this.opt.zcrMax;
+    this.tonality.push(frame);
+    const loudLow = db > Math.max(this.opt.minDb, this.noiseDb + this.opt.marginDb) && f.zcr < this.opt.zcrMax;
+    const voiced = loudLow && voiceShaped(this.tonality.read(), this.opt);
     let ended: Heard | null = null;
     if (!this.speech) {
       this.run = voiced ? this.run + 1 : 0;
