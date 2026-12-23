@@ -87,7 +87,7 @@ def test_the_goz_table_is_signed_in_revision_39() -> None:
         "on_instruction_of": "clinical owner",
         "at": "2026-12-23",
         "revision": 39,
-        "decision": "195",
+        "decision": 195,
     }
     section = _section()
     assert hashlib.sha256(raw.encode("utf-8")).hexdigest() in section

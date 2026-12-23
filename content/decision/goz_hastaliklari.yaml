@@ -13,7 +13,7 @@
 department: goz_hastaliklari
 version: "0.1.2"
 status: signed
-signoff: {role: "clinician", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-23", revision: 39, decision: "195"}
+signoff: {role: "clinician", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-23", revision: 39, decision: 195}
 sources:
   - "AAO 2023 Preferred Practice Pattern: Conjunctivitis"
   - "AAO 2020 Preferred Practice Pattern: Primary Open-Angle Glaucoma"

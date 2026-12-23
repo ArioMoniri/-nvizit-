@@ -1040,7 +1040,7 @@ Signed by the clinician (role only) on 2026-12-23 on the clinical owner's instru
 kaybı" (loss of sight) joins the göz department's sudden vision loss alert cues, so a story saying "aniden görme
 kaybı oldu" is recognised as told. No person's name is recorded on anyone's behalf.
 
-**Decision table.** `content/decision/goz_hastaliklari.yaml` v0.1.2 (sha256 `8270c20dcb65f3e92a0825fc89abb9de7e7ab486b6d1b4367fec09ccdbae47c5`; it replaces the revision-7 file
+**Decision table.** `content/decision/goz_hastaliklari.yaml` v0.1.2 (sha256 `c2484e2e735a6af5fd91411d8508d1e1395d5408737d7329cc6c56e9a3ed2147`; it replaces the revision-7 file
 v0.1.1, sha256 `9b69ac98fdfd04262a55772ff9b69077b4965233aa10d48a71443345e156e3df`): the `sudden_vision_loss` alert row gains the cue "gorme kayb" (folded word stems, each a word
 start). The row's four signed cues are unchanged. A denied clause ("görme kaybı olmadı", "görme kaybı yok") or someone
 else's ("annemde görme kaybı oldu") is no told fact, as for every alert cue. No pack changed: `goz_hastaliklari` keeps
