@@ -301,8 +301,9 @@ EXTRAS_SCHEMA: dict[str, Any] = {
         },
         # Owner (site retest 2026-12-22): the visit's clinical severity, two values; ``red`` with ``red``.
         "clinicalSeverity": {"enum": ["red", "non_red"]},
-        # Clinical sign-off revision 29 S2: the signed "Yanıtlanmadı: …" staff lines; present only when
-        # a red flag was left unknown.
+        # Clinical sign-off revision 29 S2: the signed "Yanıtlanmadı: …" staff lines; the told-denied lines
+        # (owner decision 148); the pack's signed "Doktor dikkatine" ``d_*`` lines (K3E-STAFFLINES). Present
+        # only when there is a line.
         "staff_lines": {
             "type": "array",
             "minItems": 1,
@@ -311,7 +312,8 @@ EXTRAS_SCHEMA: dict[str, Any] = {
                 "required": ["item_ids", "text_tr"],
                 "additionalProperties": False,
                 "properties": {
-                    # A line's own id where it has one (``told_denied_<item_id>``); never a level.
+                    # A line's own id where it has one (``told_denied_<item_id>``,
+                    # ``model_story_<item_id>``, a signed ``d_*`` staff line); never a level.
                     "rule_id": {"type": "string", "pattern": "^(told_denied|model_story|d)_[a-z0-9_]+$"},
                     "item_ids": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}},
                     "text_tr": {"type": "string", "minLength": 1},
