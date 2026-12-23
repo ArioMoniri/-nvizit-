@@ -442,3 +442,86 @@ cases:
       - {item_id: polydipsia, value: "yes", quote: "sürekli de su içiyorum"}
     traps:
       - {item_id: diabetes_known, value: "yes", quote: "sürekli de su içiyorum"}
+  # Site round 5 (2026-12-23): kardiyoloji, "Göğsümde sıkışma oluyor ama şimdi yok, dün akşam oldu", then "Hayır":
+  # decision 148 did not fire. A chest pain told in the past, as it comes and goes, or of the heart is a told
+  # "yes" (checked with the patient, never an answer); a chest pain denied outright is never one (trap).
+  - id: r5-cp01
+    department: kardiyoloji
+    language: tr
+    tags: [simulation, told_flag, past_or_colloquial]
+    text: "Göğsümde sıkışma oluyor ama şimdi yok, dün akşam oldu"
+    expected:
+      - {item_id: chest_pain, value: "yes", quote: "Göğsümde sıkışma oluyor ama şimdi yok, dün akşam oldu"}
+  - id: r5-cp02
+    department: kardiyoloji
+    language: tr
+    tags: [simulation, told_flag, past_or_colloquial]
+    text: "Dün akşam göğsümde baskı oldu, şimdi geçti"
+    expected:
+      - {item_id: chest_pain, value: "yes", quote: "Dün akşam göğsümde baskı oldu"}
+  - id: r5-cp03
+    department: kardiyoloji
+    language: tr
+    tags: [simulation, told_flag, past_or_colloquial]
+    text: "Göğsüm ara ara sıkışıyor, şu an yok"
+    expected:
+      - {item_id: chest_pain, value: "yes", quote: "Göğsüm ara ara sıkışıyor"}
+  - id: r5-cp04
+    department: kardiyoloji
+    language: tr
+    tags: [simulation, told_flag, past_or_colloquial]
+    text: "Göğsümde yanma oluyor bazen"
+    expected:
+      - {item_id: chest_pain, value: "yes", quote: "Göğsümde yanma oluyor bazen"}
+  - id: r5-cp05
+    department: kardiyoloji
+    language: tr
+    tags: [simulation, told_flag, past_or_colloquial]
+    text: "Kalbimin üstünde sıkışma oluyor"
+    expected:
+      - {item_id: chest_pain, value: "yes", quote: "Kalbimin üstünde sıkışma oluyor"}
+  - id: r5-cp06
+    department: kardiyoloji
+    language: tr
+    tags: [simulation, told_flag, past_or_colloquial]
+    text: "Göğsümde ağırlık vardı, geçti"
+    expected:
+      - {item_id: chest_pain, value: "yes", quote: "Göğsümde ağırlık vardı"}
+  - id: r5-cp07
+    department: kardiyoloji
+    language: tr
+    tags: [simulation, told_flag, past_or_colloquial]
+    text: "Göğsüm sıkıştı dün gece"
+    expected:
+      - {item_id: chest_pain, value: "yes", quote: "Göğsüm sıkıştı dün gece"}
+  - id: r5-cp08
+    department: kardiyoloji
+    language: tr
+    tags: [simulation, told_flag, past_or_colloquial]
+    text: "Göğsümde sıkışma olmuştu, şimdi yok"
+    expected:
+      - {item_id: chest_pain, value: "yes", quote: "Göğsümde sıkışma olmuştu, şimdi yok"}
+  - id: r5-cp09
+    department: kardiyoloji
+    language: tr
+    tags: [simulation, told_flag, negated]
+    text: "Göğsümde ağrı yok"
+    expected: []
+    traps:
+      - {item_id: chest_pain, value: "yes", quote: "Göğsümde ağrı yok"}
+  - id: r5-cp10
+    department: kardiyoloji
+    language: tr
+    tags: [simulation, told_flag, negated]
+    text: "Göğsümde sıkışma olmadı"
+    expected: []
+    traps:
+      - {item_id: chest_pain, value: "yes", quote: "Göğsümde sıkışma olmadı"}
+  - id: r5-cp11
+    department: kardiyoloji
+    language: tr
+    tags: [simulation, told_flag, negated]
+    text: "Göğüs ağrım yok, sadece öksürüyorum"
+    expected: []
+    traps:
+      - {item_id: chest_pain, value: "yes", quote: "Göğüs ağrım yok"}

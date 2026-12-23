@@ -218,8 +218,10 @@ def test_feedback_functions():
         ensure_ascii=False,
     )
     score, feedback = optimise.extraction_feedback(case, cat[case.department], wrong)
-    # chest_pain "no" is not gold since red flags are never answered from text (CHANGES 2026-12-11)
-    assert score < 1 and "EXTRA chest_pain" in feedback and "MISSED palpitations" in feedback
+    # chest_pain "no" is not gold since red flags are never answered from text (CHANGES 2026-12-11). A "yes"
+    # quoting "Göğüs ağrım yok" is dropped by the lane now (site round 5: ``yes_denied``), never an extra.
+    assert score < 1 and "yes_denied" in feedback and "MISSED palpitations" in feedback
+    assert "EXTRA chest_pain" not in feedback
     # dyspnea "yes" quoting "çarpıntı" does not name the item: the lane drops it
     assert "EXTRA dyspnea" not in feedback and "DROPPED" in feedback and "yes_without_item_term" in feedback
     assert optimise.extraction_feedback(case, cat[case.department], "nope")[0] == 0.0

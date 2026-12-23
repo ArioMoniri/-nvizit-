@@ -761,7 +761,12 @@ def _relevant(item: ItemTerms, words: Sequence[str]) -> bool:
         # Every word of the label: "karnım ağrıyor" is not about "Baş ağrısı".
         if _has([t for t in _content(label) if len(t) >= 3], words):
             return True
-    return False
+    # Site round 5 (2026-12-23): the item's own story cue words, every stem a word start ("göğsümde sıkışma
+    # oluyor" says the chest pain although no word of "Göğüs ağrısı" is in it as written).
+    from .item_vocab import RED_FLAG_CUES, cue_stems  # item_vocab reads this module
+
+    entries = (*RED_FLAG_CUES.get(item.item_id, ()), *cue_stems(item.item_id))
+    return any(all(any(w.startswith(stem) for w in words) for stem in entry) for entry in entries)
 
 
 def _whole(quote: str, narrative: str | None) -> bool:

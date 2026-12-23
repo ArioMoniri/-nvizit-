@@ -201,6 +201,33 @@ class EngineState(BaseModel):
     answerer_log: list[dict[str, Any]] = []
 
 
+_GATES: dict[str, frozenset[str]] = {}
+
+
+def red_flag_gates(pack: CompiledPack) -> frozenset[str]:
+    """The yes/no items whose "yes" opens a red-flag question (kardiyoloji's chest pain opens the chest-pain
+    red flags): a told one the patient then denies is named for staff like a red flag (decision 148; site
+    round 5, "Göğsümde sıkışma oluyor ama şimdi yok", then "Hayır")."""
+    cached = _GATES.get(pack.hash)
+    if cached is not None:
+        return cached
+    gates: set[str] = set()
+    for trigger in pack.triggers:
+        opened = set(trigger.activate_items) | {
+            i for i, item in pack.items.items() if item.module in trigger.activate_modules
+        }
+        if any(pack.items[i].red_flag for i in opened if i in pack.items):
+            read = _predicate_items(trigger.when)
+            gates |= {
+                i
+                for i in read
+                if i in pack.items and pack.items[i].kind == "yes_no" and not pack.is_derived(i)
+            }
+    found = frozenset(gates)
+    _GATES[pack.hash] = found
+    return found
+
+
 #: The slot of a signed staff line naming the answers left unknown ("Yanıtlanmadı: {yanitlar}").
 UNKNOWN_SLOT = "{yanitlar}"
 
@@ -1782,7 +1809,7 @@ class SessionEngine:
             item = pack.items.get(item_id)
             if (
                 item is not None
-                and item.red_flag
+                and (item.red_flag or item_id in red_flag_gates(pack))
                 and item_id not in acc.told_denied_marks
                 and values_now.get(item_id) == "no"
             ):
