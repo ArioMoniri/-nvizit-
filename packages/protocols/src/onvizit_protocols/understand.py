@@ -153,6 +153,7 @@ __all__ = [
     "bare_flank_said",
     "low_urine_named",
     "low_urine_said",
+    "loss_of_function_said",
     "negated_symptom_said",
     "off_topic_narrative",
     "slang_denial",
@@ -5372,7 +5373,7 @@ def understand(
         # Kit 3e: a "no" to a RED rule's input is never confident: the patient confirms it.
         found = tuple(replace(u, confidence="needs_check") if u.value == "no" else u for u in got.candidates)
         got = replace(got, candidates=found)
-    return _explicit_red_flag_yes(item, text, got)
+    return _loss_of_function_yes(item, text, _explicit_red_flag_yes(item, text, got))
 
 
 #: Sim review r28 R7: the child's vaccines said complete or not, in the parent's words, to
@@ -8045,6 +8046,8 @@ def off_topic_narrative(item: ItemTerms, text: str) -> bool:
     gibi" are answers). The booth then says the off-topic line and asks again; never an answer."""
     if item.kind != "yes_no" or re.search(r"\d", text) or "?" in text:
         return False
+    if loss_of_function_said(item, text):
+        return False  # P0 #463: "sabahtan beri çişi yok" says the red flag itself
     clauses = _clause_words(text)
     words = [w for c in clauses for w in c]
     if not words or not any(_narrative_polarity(w) for w in words) or has_kin(words):
@@ -8498,3 +8501,138 @@ def _not_noticed_red_flag(item: ItemTerms, text: str, got: Understanding) -> Und
     if not (_not_noticed(toks) or any(w in _NOT_LOOKED or _CANNOT_RECALL.match(w) for w in toks)):
         return got
     return Understanding(candidates=(Understood("unknown", text.strip(), "needs_check"),))
+
+
+# --------------------------------------------------------------------------- loss of function (#463)
+
+#: P0 #463 (MED-DIRECTOR): on a red flag whose finding is a loss of a function (urine, tears, sight,
+#: feeling, movement, responsiveness), a reply that says the function is absent ("hiç çiş yok", "bezini
+#: ıslatmıyor", "gözüm görmüyor", "bacağımı hissetmiyorum", "oynamıyor hiç") says the finding itself: a
+#: checked yes, never the "no" its negation word looked like. Item-scoped: only these item ids, by the
+#: function words of each. Folded word stems; a negated form is stem + (y)A + mA + tense ("görmüyor",
+#: "göremiyorum", "göremez", "yapmadı", "işeyemiyorum").
+_LOF_NEG = r"(?:y?[ae])?m(?:[iu]yo|[ae]d[iu]|[ae]z|[ae]m[iu]s)\w*"
+#: The urine nouns ("çiş", "çişi", "idrarım", "sidiği"), never a case form ("idrarda", "çişinde").
+_LOF_URINE = r"(?:cis|idrar|sidi[gk])(?:i|im|in|ini|imi|ler|leri|lerini)?"
+_LOF_FEEL = ("hisset", "hissed")
+_LOF_URINE_ITEMS = frozenset({"child_dehydration", "low_urine", "uro_low_urine", "urinary_retention"})
+
+
+@dataclass(frozen=True)
+class _LossOfFunction:
+    """The words of one item's lost function: ``verbs`` negated anywhere say it is absent; ``nouns``
+    followed by "yok" or by one of ``noun_verbs`` negated say it too ("çişi yok", "idrarım hiç
+    gelmiyor"); one of ``dry_nouns`` followed by "kuru" too ("bezi kuru"; "bez yok", no nappy at hand,
+    says nothing of the urine)."""
+
+    verbs: tuple[str, ...] = ()
+    nouns: str = ""
+    noun_verbs: tuple[str, ...] = ()
+    dry_nouns: str = ""
+    not_after: frozenset[str] = frozenset()
+
+
+_LOF_URINE_WORDS = _LossOfFunction(
+    verbs=("ise", "islan", "islat"), nouns=_LOF_URINE, noun_verbs=("yap", "gel", "cik", "ak")
+)
+_LOSS_OF_FUNCTION: dict[str, _LossOfFunction] = {
+    "child_dehydration": replace(_LOF_URINE_WORDS, dry_nouns=r"bez(?:i|ini|leri|lerini)?"),
+    "low_urine": _LOF_URINE_WORDS,
+    "uro_low_urine": _LOF_URINE_WORDS,
+    "urinary_retention": _LOF_URINE_WORDS,
+    "child_dry_mouth": _LossOfFunction(nouns=r"gozyas\w*", noun_verbs=("gel", "ak", "cik")),
+    "child_lethargy": _LossOfFunction(
+        verbs=("oyna", "uyan", "uyandir"),
+        nouns=r"tepki(?:si|sini)?|goz(?:u|unu|leri|lerini)",
+        noun_verbs=("ver", "ac"),
+    ),
+    "preg_reduced_movements": _LossOfFunction(
+        verbs=("kipirda", *_LOF_FEEL),
+        nouns=r"hareket(?:i|ini|leri|lerini)?|tekme\w*",
+        noun_verbs=("et", "ed", "at"),
+    ),
+    "sudden_vision_loss": _LossOfFunction(verbs=("gor",), not_after=frozenset({"cift", "bulanik", "iki"})),
+    "sudden_vision_double": _LossOfFunction(verbs=("gor",), not_after=frozenset({"cift", "bulanik", "iki"})),
+    "sudden_one_side_weakness": _LossOfFunction(
+        verbs=(*_LOF_FEEL, "kaldir", "oynat", "kipirdat"), nouns=r"his(?:si|sim)?"
+    ),
+    "saddle_anaesthesia": _LossOfFunction(verbs=_LOF_FEEL, nouns=r"his(?:si|sim)?"),
+    "cold_painful_limb": _LossOfFunction(verbs=_LOF_FEEL, nouns=r"his(?:si|sim)?"),
+    "limb_cold_numb": _LossOfFunction(verbs=_LOF_FEEL, nouns=r"his(?:si|sim)?"),
+    "bladder_bowel_change": _LossOfFunction(verbs=(*_LOF_FEEL, "tut")),
+    "mscc_symptoms": _LossOfFunction(verbs=(*_LOF_FEEL, "tut", "kaldir", "oynat"), nouns=r"his(?:si|sim)?"),
+}
+_LOF_GLUE = frozenset({"hic", "hicbir", "sey", "de", "da", "ki", "bile", "artik", "hep", "pek"})
+_LOF_ABSENT = frozenset({"yok", "yoktu", "yokki", "yokmus", "yoktur"})
+_LOF_LESS = frozenset({"az", "azicik", "biraz"})
+
+
+def _lof_neg(word: str, stems: Sequence[str]) -> bool:
+    return any(re.fullmatch(stem + _LOF_NEG, word) for stem in stems)
+
+
+def _lof_hit(item: ItemTerms, words: Sequence[str]) -> tuple[bool, bool]:
+    """(the function said absent, a bare negated question verb said): the second is "yapmıyor" /
+    "yapmadı" alone to the less-urine questions, which may deny the question or say no urine at all."""
+    lof = _LOSS_OF_FUNCTION.get(item.item_id)
+    if lof is None:
+        return False, False
+    nouns = re.compile(rf"^(?:{lof.nouns})$") if lof.nouns else None
+    dry = re.compile(rf"^(?:{lof.dry_nouns})$") if lof.dry_nouns else None
+    hit = bare = False
+    for k, w in enumerate(words):
+        before = words[k - 1] if k else ""
+        after = next((x for x in words[k + 1 :] if x not in _LOF_GLUE), "")
+        if after.startswith("degil") or before in _LOF_LESS or before.startswith("azal"):
+            continue  # "görmüyor değilim" (litotes), "az yapmıyor" (not less)
+        if _lof_neg(w, lof.verbs) and before not in lof.not_after:
+            hit = True
+        elif nouns is not None and nouns.match(w):
+            if after in _LOF_ABSENT or _lof_neg(after, lof.noun_verbs):
+                hit = True
+        elif dry is not None and dry.match(w):
+            if after.startswith(("kuru", "kupkuru")):
+                hit = True  # "bezi kuru", "bezi hep kuru"
+        elif item.item_id in _LOF_URINE_ITEMS and _lof_neg(w, ("yap", "gel")):
+            if before == "hic" or "hic" in words[k + 1 :]:
+                hit = True  # "hiç yapmıyor", "evet hiç yapmıyor"
+            else:
+                bare = True
+        if item.item_id == "child_dry_mouth" and w == "yasi" and before == "goz":
+            hit = hit or after in _LOF_ABSENT or _lof_neg(after, lof.noun_verbs)  # "göz yaşı yok"
+    return hit, bare
+
+
+def loss_of_function_said(item: ItemTerms, text: str) -> bool:
+    """P0 #463: does the reply say the item's function is absent ("hiç çiş yok", "gözüm görmüyor")? Only
+    for the loss-of-function red flags in ``_LOSS_OF_FUNCTION``; never a question back ("çiş yapmıyor
+    mu?") or someone else's words."""
+    if item.kind != "yes_no" or item.item_id not in _LOSS_OF_FUNCTION:
+        return False
+    words = [t for t in tokens(text) if t not in (",", ".", ";", "!")]
+    if "?" in words or any(w in _RED_QUESTION_PARTICLES for w in words) or _other_voice(words):
+        return False
+    if (
+        not item.proxy
+        and has_kin(words)
+        and item.item_id not in ("child_dehydration", "child_dry_mouth", "child_lethargy")
+    ):
+        return False
+    return _lof_hit(item, words)[0]
+
+
+def _loss_of_function_yes(item: ItemTerms, text: str, got: Understanding) -> Understanding:
+    """P0 #463, the last rule: on a loss-of-function red flag the function said absent is a checked yes,
+    never a "no" or no reading; a bare negated question verb ("yapmıyor" to "… az çiş yapıyor mu?") is
+    never a "no" either: no reading, asked again. An intent, a premise or a correction stands."""
+    if got.intent is not None or got.premise is not None or got.corrects_item is not None:
+        return got
+    values = [u.value for u in got.candidates]
+    if values == ["yes"] or item.item_id not in _LOSS_OF_FUNCTION or item.kind != "yes_no":
+        return got
+    if loss_of_function_said(item, text):
+        return Understanding(candidates=(Understood("yes", text.strip(), "needs_check"),))
+    words = [t for t in tokens(text) if t not in (",", ".", ";", "!")]
+    if "no" in values and _lof_hit(item, words)[1] and not any(w in _NO_WORDS for w in words):
+        return Understanding()
+    return got
