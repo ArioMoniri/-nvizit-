@@ -246,7 +246,8 @@ export function QuestionsScreen() {
                 </select>
               </label>
             </div>
-            {providers.status === "ready" ? <ProviderLine providers={providers.data} /> : null}
+            {/* The provider line keeps its room while it loads (the tools under it never move when it comes). */}
+            {providers.status === "ready" ? <ProviderLine providers={providers.data} /> : providers.status === "loading" ? <p className="ops-sub onp-qcard__media onp-qcard__media--wait" aria-hidden="true" /> : null}
             <div className="onp-qtools">
               <form
                 className="ops-search onp-qtools__search"

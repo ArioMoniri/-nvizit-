@@ -120,6 +120,12 @@ export function QuestionAdminScreen() {
           <CardHeader label="Takip" icon="bell" tone="accent" meta={alerts.data.total ? `${fmtNumber(alerts.data.total)} kayıt` : "Bekleyen bir şey yok"} />
           <AlertTiles alerts={alerts.data} href={(k) => `?view=${TILE_VIEW[k]}`} />
         </Card>
+      ) : alerts.status === "loading" ? (
+        // The summary's place while it loads: the catalogue under it never jumps down when it comes.
+        <Card as="section" aria-label="Soru yönetimi özeti" className="ops-card glass-thick qa-dash qa-dash--wait">
+          <CardHeader label="Takip" icon="bell" tone="accent" />
+          <Skeleton variant="row" lines={2} label="Özet yükleniyor" />
+        </Card>
       ) : null}
       <div className="ops-catalogue qa-layout">
         <Card as="nav" aria-label="Bölümler" className="ops-card glass-thick ops-catalogue__departments">

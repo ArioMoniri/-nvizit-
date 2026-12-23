@@ -553,3 +553,22 @@ html:has(.ops-app, .ops-login) { background: var(--ops-bg); }
 :is(.onp-fields, .onp-warning) li select { min-height: var(--ops-h-ctl); padding: 0 8px; border: 1px solid var(--ops-line-strong, var(--ops-line)); border-radius: var(--ops-r-ctl); background: var(--ops-card); color: var(--ops-t1); font: inherit; }
 /* The link at the end of the question-management notice is a 24 px target in its banner row. */
 .qa-banner a { display: inline-flex; align-items: center; min-height: 24px; }
+
+/* ---------- Loading placeholders the size of what they stand for (owner decision 190) ---------- */
+/* A page's list or card loads into the room it will take: a screenful, not a 148 px strip, so what stands
+   under it barely moves when the data comes (layout shift under 0.1 on every page). */
+.ops-app .ov-skeleton--card,
+.ops-app .ov-skeleton--row { min-height: min(52vh, 460px); }
+/* (the monitoring page's small blocks keep their own short placeholders) */
+.ops-app .onp-blocks .ov-skeleton { min-height: 0; }
+/* One column (the side rail under the page): while the page's summary loads it takes the screen, so what
+   comes under it (the page's cards, the event feed) waits off screen and is not pushed down in sight. */
+@media (max-width: 1100px) {
+  .ops-app .ops-grid__main > .ops-focal[aria-busy="true"] { min-height: 100svh; }
+}
+/* ICD tables: two short cards, each the height of its rows (a status line and a short list of versions). */
+.ops-app :is(#durum, #surumler) .ov-skeleton { min-height: 220px; }
+/* The question-management summary while it loads: the height of its tiles. */
+.ops-app .qa-dash--wait .ov-skeleton--row { min-height: 0; height: 236px; }
+/* The provider line of a department's questions, kept while it loads. */
+.onp-qcard__media--wait { min-height: 1.5em; margin: 0; }

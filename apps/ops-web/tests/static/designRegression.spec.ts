@@ -20,6 +20,7 @@ import { CSP_PROBE } from "./staticServer";
  * - `corner`    the radius of a control or a layer is one of the panel's tokens (tokens.css --ops-r-*), drawn
  *               as a squircle where the browser can, and a floating layer is glass.
  *
+ * No page shifts more than 0.1 as its data arrives (owner decision 190), the sign-in page not at all.
  * Then the motion of the layers that open (the account menu, the notifications, the phone's drawer): no layout
  * shift after first paint, composited properties only, and with reduced motion nothing but a short fade.
  * DESIGN_SHOTS_DIR keeps a screenshot (deviceScaleFactor 1) and the findings of each page.
@@ -205,9 +206,10 @@ for (const viewport of VIEWPORTS) {
     const look = async (route: string) => {
       const f = await findings(page, minTarget);
       const cls = await page.evaluate(() => (window as unknown as { __shifts: number[] }).__shifts.reduce((s, x) => s + x, 0));
-      // The shell and the sign-in page never shift. A page whose data arrives after it is drawn may grow
-      // (its skeleton is shorter than the data): counted and reported (DESIGN_SHOTS_DIR), not failed here.
-      if (cls > 0.01) (route === "/giris/" ? f : (known[route] ??= [])).push(`shift: layout shift ${cls.toFixed(3)} after first paint`);
+      // The sign-in page does not shift at all; a page whose data arrives after it is drawn stays under 0.1
+      // (its loading placeholders are the size of what they stand for: owner decision 190).
+      if (cls > (route === "/giris/" ? 0.01 : 0.1)) f.push(`shift: layout shift ${cls.toFixed(3)} after first paint`);
+      else if (cls > 0.01) (known[route] ??= []).push(`shift: layout shift ${cls.toFixed(3)} after first paint (under 0.1)`);
       all[route] = f;
       if (DIR) {
         const dir = join(DIR, "admin", `${viewport.width}x${viewport.height}`);
@@ -259,9 +261,8 @@ test("admin motion: the layers open on composited properties; reduced motion giv
     const secret = server.addAccount(user, ["platform_operator"], { password: PASSWORD }).secret!;
     const context = await open(browser, { width: 360, height: 640 }, reduced);
     const page = await context.newPage();
-    await signIn(page, user, secret);
-    await settled(page);
-    await page.evaluate(() => {
+    // The animation probe is in every document of the context (a page load after the sign-in keeps it).
+    await context.addInitScript(() => {
       const seen: { props: string[]; d: number; el: string }[] = [];
       (window as unknown as { __anims: typeof seen }).__anims = seen;
       const tick = () => {
@@ -278,6 +279,8 @@ test("admin motion: the layers open on composited properties; reduced motion giv
       };
       requestAnimationFrame(tick);
     });
+    await signIn(page, user, secret);
+    await settled(page);
     await page.locator(".onp-menu-btn").click();
     await page.waitForTimeout(600);
     await page.locator(".onp-account__btn").click();
@@ -285,8 +288,9 @@ test("admin motion: the layers open on composited properties; reduced motion giv
     await page.keyboard.press("Escape");
     await page.keyboard.press("Escape");
     await page.waitForTimeout(600);
-    const anims = await page.evaluate(() => (window as unknown as { __anims: { props: string[]; d: number; el: string }[] }).__anims);
-    const ok = new Set(["opacity", "transform", "translate", "scale", "filter", "backdropFilter", "display", "overlay", "visibility", "backgroundColor", "color", "borderColor", "boxShadow", "outlineColor"]);
+    const anims = await page.evaluate(() => (window as unknown as { __anims?: { props: string[]; d: number; el: string }[] }).__anims ?? []);
+    // (paint-only properties too: colours, shadows, a loading shimmer's background position)
+    const ok = new Set(["opacity", "transform", "translate", "scale", "filter", "backdropFilter", "display", "overlay", "visibility", "backgroundColor", "backgroundPosition", "backgroundPositionX", "backgroundPositionY", "color", "borderColor", "boxShadow", "outlineColor"]);
     expect(anims.filter((a) => a.props.some((p) => !ok.has(p))), "a layer animates layout properties").toEqual([]);
     if (reduced) expect(anims.filter((a) => a.d > 200 || a.props.some((p) => ["transform", "translate", "scale"].includes(p))), "reduced motion moves something").toEqual([]);
     await context.close();
