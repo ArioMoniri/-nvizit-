@@ -465,3 +465,66 @@ def test_the_cloud_video_inputs_are_live_settings_with_two_different_names():
         "media.video.cloud_sync_mode",
     ):
         assert reg.REGISTRY[key].applied_by == reg.INFERENCE and reg.REGISTRY[key].takes_effect == reg.LIVE
+
+
+# --- owner decision 164: each character's voice by the character's sex ----------------------------------
+
+
+def test_each_character_has_a_voice_setting_that_names_its_sex():
+    values = reg.defaults()
+    assert values["voices.viva.cloud_voice_id"] == "NNn9dv8zq2kUo7d3JSGG"
+    # Decision 176: Vida's male voice, listed as male in the catalogue.
+    assert (
+        values["voices.vida.cloud_voice_id"] == "2PwDxni9MpXdYqgALrBh"
+        and values["voices.vela.on_prem_voice"] == ""
+    )
+    assert values["voices.on_prem_sexes"] == {}
+    # Decision 181: Vela's cloud voice, listed as female in the catalogue.
+    assert values["voices.vela.cloud_voice_id"] == "9Hlhs8vhmiUvbP4rTY7C"
+    assert "female" in reg.REGISTRY["voices.vela.cloud_voice_id"].bounds
+    assert "female" in reg.REGISTRY["voices.viva.cloud_voice_id"].bounds
+    assert "male" in reg.REGISTRY["voices.vida.cloud_voice_id"].bounds
+    assert "female" in reg.REGISTRY["voices.vela.on_prem_voice"].bounds
+    for key, _, _ in reg.VOICE_KEYS:
+        assert reg.REGISTRY[key].page == "Settings › Voice" and reg.REGISTRY[key].takes_effect == reg.LIVE
+    # The defaults: Viva's voice is the female one; Vela's `tts.voice` ("default") has no known sex yet.
+    assert [(k, c.code) for k, c in reg.voice_checks(values)] == [("tts.voice", "voice_sex_unknown")]
+
+
+def test_a_voice_of_the_other_sex_is_refused_with_its_reason():
+    with pytest.raises(reg.SettingRefused) as refused:
+        reg.validate("voices.vida.cloud_voice_id", "NNn9dv8zq2kUo7d3JSGG")
+    assert (refused.value.code, refused.value.key) == ("out_of_bounds", "voices.vida.cloud_voice_id")
+    assert refused.value.message_tr.startswith("Vida erkek bir karakter")
+    assert reg.validate("voices.vida.cloud_voice_id", "unlistedMaleVoice") == "unlistedMaleVoice"
+    assert reg.validate("voices.vida.cloud_voice_id", "") == ""
+    # Vela is female (decision 172): a pod list that names her voice male is refused; a female one is kept.
+    current = {**reg.defaults(), "voices.vela.on_prem_voice": "tr-erkek"}
+    with pytest.raises(reg.SettingRefused) as vela:
+        reg.validate("voices.on_prem_sexes", {"tr-erkek": "male"}, current=current)
+    assert vela.value.message_tr.startswith("Vela kadın bir karakter")
+    assert reg.validate("voices.on_prem_sexes", {"tr-erkek": "female"}, current=current) == {
+        "tr-erkek": "female"
+    }
+    current = {**reg.defaults(), "voices.on_prem_sexes": {"tr-erkek": "male"}}
+    assert _refused("voices.vela.on_prem_voice", "tr-erkek", current=current) == "out_of_bounds"
+    assert (
+        _refused("tts.voice", "tr-erkek", current=current) == "out_of_bounds"
+    )  # Vela's voice while hers is empty
+    for bad in ({"x": "other"}, {"x": 1}, {f"v{i}": "male" for i in range(17)}, ["male"]):
+        assert _refused("voices.on_prem_sexes", bad) == "out_of_bounds"
+    assert _refused("voices.viva.cloud_voice_id", "has space") == "out_of_bounds"
+
+
+def test_the_rule_spans_keys_and_names_the_key_of_the_wrong_voice(monkeypatch):
+    from onvizit_protocols import voices
+
+    male = voices.Catalogue(cloud={"NNn9dv8zq2kUo7d3JSGG": "female", "m1": "male"})
+    monkeypatch.setattr(voices, "catalogue", lambda: male)
+    with pytest.raises(reg.SettingRefused) as refused:
+        reg.validate("voices.viva.cloud_voice_id", "m1")
+    assert "Viva kadın bir karakter" in refused.value.message_tr
+    values = {**reg.defaults(), "voices.viva.cloud_voice_id": "m1"}
+    with pytest.raises(reg.SettingRefused) as whole:
+        reg.check_rules(values)
+    assert whole.value.key == "voices.viva.cloud_voice_id" and whole.value.message_tr

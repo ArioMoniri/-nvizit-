@@ -179,6 +179,16 @@ export const SETTING_TEXT_TR = {
   "setting.voice.barge_in.help": "Açıkken hasta konuşmaya başlayınca ya da ekrana dokununca ses hemen durur.",
   "setting.vela.name": "Vela'nın adı",
   "setting.vela.name.help": "Ekran dışındaki üçüncü karakterin adı. Viva'nın bulut sesiyle kaydı olmayan her satırı Vela, kurum içi sesle söyler (Metinden konuşmaya: adres ve ses adı); ekranda \"Vela soruyor\" yazar.",
+  "setting.voices.viva.cloud_voice_id": "Viva'nın bulut sesi (kadın)",
+  "setting.voices.viva.cloud_voice_id.help": "Viva kadın bir karakterdir; bulut ses servisindeki ses kimliği bir kadın sesi olmalı. Erkek olduğu bilinen bir ses reddedilir. Boş: kurulumdaki ses.",
+  "setting.voices.vida.cloud_voice_id": "Vida'nın bulut sesi (erkek)",
+  "setting.voices.vida.cloud_voice_id.help": "Vida erkek bir karakterdir; bulut ses servisindeki ses kimliği bir erkek sesi olmalı. Kadın olduğu bilinen bir ses reddedilir. Boş: Vida'nın sesi yok, satırlarını Vela söyler.",
+  "setting.voices.vela.cloud_voice_id": "Vela'nın bulut sesi (kadın)",
+  "setting.voices.vela.cloud_voice_id.help": "Vela kadın bir karakterdir; bulut ses servisindeki ses kimliği bir kadın sesi olmalı. Erkek olduğu bilinen bir ses reddedilir. Boş: Vela'nın bulut sesi yok.",
+  "setting.voices.vela.on_prem_voice": "Vela'nın kurum içi sesi (kadın)",
+  "setting.voices.vela.on_prem_voice.help": "Kurum içi metinden konuşma servisine gönderilen ses adı. Vela kadın bir karakterdir; ses bir kadın sesi olmalı, erkek olduğu bilinen bir ses reddedilir. Boş: Metinden konuşmadaki ses adı.",
+  "setting.voices.on_prem_sexes": "Kurum içi seslerin cinsiyeti",
+  "setting.voices.on_prem_sexes.help": "Bu sunucudaki metinden konuşma servisinde kurulu her ses adı ve cinsiyeti (female: kadın, male: erkek). Servis bunu bildirmediği için buradan girilir; bir karakter başka cinsiyetten bir sese verilemez.",
 
   "setting.appointments.adapter": "Randevu servisi bağlantısı",
   "setting.appointments.adapter.help": "Deneme bağlantısı uydurma randevular döndürür; gerçek kullanım için HTTP seçilir.",
@@ -406,6 +416,10 @@ export const SETTING_TEXT_TR = {
   "setting.readback.lean_confirm.help": "Açıkken özetin sesli okunması ve imza adımında daha az onay istenir (12.12.2026'da imzalandı).",
   "setting.options.icons": "Seçenek simgeleri",
   "setting.options.icons.help": "Yanıt kutucuklarında simgeleri gösterir. Kapalıyken yalnızca seçeneğin adı görünür.",
+
+  "setting.backup.copy_to": "Yedeklerin kopyalanacağı klasör",
+  "setting.backup.copy_to.help":
+    "Her yeni yedeğin kopyalandığı, bu sunucuda şu an var olan mutlak bir klasör (başka bir disk ya da bağlanmış bir paylaşım, örn. /mnt/yedek/onvizit). Adres (smb://) ya da kullanıcı adı yazılmaz. Boş: kopya yok, yedekler yalnızca sunucuda. Bir sonraki yedekte uygulanır; yeniden başlatma gerekmez.",
 } as const;
 
 export type SettingTextKey = keyof typeof SETTING_TEXT_TR;
@@ -585,6 +599,16 @@ export const SETTING_TEXT_EN: Record<SettingTextKey, string> = {
   "setting.voice.barge_in.help": "When on, the voice stops at once when the patient starts to speak or touches the screen.",
   "setting.vela.name": "Vela's name",
   "setting.vela.name.help": "Name of the third, off-screen character. Every line with no clip in Viva's cloud voice is said by Vela in the on-prem voice (Text to speech: address and voice name); the screen shows \"Vela is asking\".",
+  "setting.voices.viva.cloud_voice_id": "Viva's cloud voice (female)",
+  "setting.voices.viva.cloud_voice_id.help": "Viva is female: the cloud voice id must be a female voice. A voice known to be male is refused. Empty: the voice of the build.",
+  "setting.voices.vida.cloud_voice_id": "Vida's cloud voice (male)",
+  "setting.voices.vida.cloud_voice_id.help": "Vida is male: the cloud voice id must be a male voice. A voice known to be female is refused. Empty: Vida has no voice and Vela says his lines.",
+  "setting.voices.vela.cloud_voice_id": "Vela's cloud voice (female)",
+  "setting.voices.vela.cloud_voice_id.help": "Vela is female: the cloud voice id must be a female voice. A voice known to be male is refused. Empty: Vela has no cloud voice.",
+  "setting.voices.vela.on_prem_voice": "Vela's on-prem voice (female)",
+  "setting.voices.vela.on_prem_voice.help": "The voice name sent to the on-prem text-to-speech service. Vela is female: the voice must be a female voice; a voice known to be male is refused. Empty: the voice name of Text to speech.",
+  "setting.voices.on_prem_sexes": "Sex of the on-prem voices",
+  "setting.voices.on_prem_sexes.help": "Each voice name installed in this server's text-to-speech service, with its sex (female or male). The service does not report it, so it is entered here; a character is never given a voice of the other sex.",
 
   "setting.appointments.adapter": "Appointment service connection",
   "setting.appointments.adapter.help": "The test connection returns made-up appointments; choose HTTP for real use.",
@@ -811,4 +835,8 @@ export const SETTING_TEXT_EN: Record<SettingTextKey, string> = {
   "setting.readback.lean_confirm.help": "When on, the summary read-back and the signature ask for fewer confirmations (signed 12.12.2026).",
   "setting.options.icons": "Option icons",
   "setting.options.icons.help": "Shows the icons on answer tiles. When off, only the option's name shows.",
+
+  "setting.backup.copy_to": "Folder the backups are copied to",
+  "setting.backup.copy_to.help":
+    "An absolute folder that exists on this server now, on another disk or a mounted share (e.g. /mnt/yedek/onvizit); every new backup is copied there. Never an address (smb://) or a user name. Empty: no copy, the backups stay on the server only. Applied at the next backup; no restart.",
 };
