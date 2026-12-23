@@ -495,6 +495,16 @@ _SPECS = (
         {"type": "integer", "minimum": 1000, "maximum": 30000, "default": 3500},
     ),
     _spec(
+        "model.summary_budget_ms",
+        "integer",
+        "1000–60000; the longest the end of the confirmations waits for the model's note and story "
+        "(owner decision 207)",
+        "Settings › Model",
+        "live",
+        API,
+        {"type": "integer", "minimum": 1000, "maximum": 60000, "default": 6000},
+    ),
+    _spec(
         "model.max_parallel",
         "integer",
         "1–256",
