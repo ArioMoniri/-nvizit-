@@ -594,8 +594,15 @@ stops its model call 0.3 s earlier, so the slot is free again. In every booth re
 turn queued while the GPU warmed) is waited for no longer than the budget either, counted from the start of
 the request: the rules' reading stands, `interactive_budget_cut lane=extraction` is logged, and the model's
 reading is merged when it comes. The story turn's own reading is not bound by it (owner decision 159: it is
-waited for up to the extraction deadline), nor are the note and the story texts, which keep their own
-timeouts.
+waited for up to the extraction deadline).
+
+The end of the confirmations (the step to the story screen) waits for the model's note and story at most
+`model.summary_budget_ms` (6000; owner decision 207), not the lanes' `previsit_text_deadline_s`. Past it
+the api log says `summary_budget_cut lane=note budget_ms=6000 latency_ms=...` and the story screen shows the
+signed template text made from the answers; the patient approves that, and the row keeps exactly what was
+approved. The model's note, when it comes, is added to the row for staff only (`_onvizit.model_note`,
+marked "Model tarafından yazılmış not. Hastanın onayladığı metin değildir.", shown under the story in the
+admin panel's record view); it never replaces the approved text.
 
 All of these are also on the panel under *Ayarlar → Model* and apply within 15 seconds, with no restart.
 The bootstrap file's `[defaults.model]` (`name`, `allowed_names`, `thinking`) are first-start values only.
