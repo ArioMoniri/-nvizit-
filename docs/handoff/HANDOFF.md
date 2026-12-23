@@ -7,6 +7,8 @@ Written 2026-12-20 (status board updated 2026-12-22) so a new session can pick u
 
 ## Status board (updated 2026-12-22; keep this current)
 
+> **Roadmap to v1.0.0: [`ROADMAP-v1.md`](ROADMAP-v1.md)** (refreshed 2026-12-23; the same list as issue #265): 74 items in ten phases, A hotfix kits to J release, each with its owner decisions, issue, PR or branch and state, plus the items nobody is working on yet. Start there.
+
 **2026-12-23 (live coordination with the on-site session is on PR #271, board comment 7965307617).**
 Real patients are on at the hospital (decision 153) on the P0 kit; hotfix kit 2 (run 51222440046) is built for
 install; hotfix 3 (told chest in the past, decision 161; unknown-week pregnancy, 158; no flash on load) is next.
