@@ -1,6 +1,15 @@
 # Kit 3f and 3f.1: install note for the hospital pod (draft)
 
-**Kit:** `<kit name>` (bundle `<sha>`), the kit named in the build side's comment on #271: kit 3f (built
+**Kit 3f:** `onvizit-2026.12.23-g7b6d7f8e76-linux-x86_64.run` (version `2026.12.23-g7b6d7f8e76`, 105,242,163
+bytes, sha256 `b072f81f234a80ebca98909fc4d8641e20815e23050a13a9170597b2965b54dd`; CI artifact
+`onvizit-2026.12.23-g7b6d7f8e76`). Its BUNDLE.env pins clip manifest `082bddd31a7c…9771` (checked on the file
+itself), the same as the committed `content/clips/manifest.json` at 7b6d7f8e and the media delta's target. The bundle is built without clips (`CLIPS=0`), so its own verify line says "clips 0": that is expected,
+because the clips come from the media delta below. Kit 3f.1 gets its own version and sha in the build side's
+comment.
+
+Below, `<v>` is the version of the kit being installed (kit 3f: `2026.12.23-g7b6d7f8e76`).
+
+**Which kit:** the kit named in the build side's comment on #271: kit 3f (built
 from `claude/kit-3f` at 7b6d7f8e, CI run 51434260651, bundle run 51434264938) or kit 3f.1 (kit 3f plus the P0 reader fix #463: an absent function,
 such as no urine, no vision or no feeling, is never read as "no" on a red flag). Both have the same clip
 manifest, so this note is the same for both.
@@ -18,7 +27,7 @@ absent function ("idrar yapamıyorum", "göremiyorum", "hissetmiyorum").
 revision 41). Read the kit's own manifest before anything else, and go on only if it is that one.
 
 ```sh
-cd /var/tmp/onvizit-kit-<kit name>          # the unpacked kit (step 1)
+cd /var/tmp/onvizit-kit-<v>          # the unpacked kit (step 1)
 run=$(ls onvizit-*-linux-x86_64.run); v=${run#onvizit-}; v=${v%-linux-x86_64.run}
 lines=$(head -n 40 "$run" | sed -n 's/^lines=\([0-9]*\)$/\1/p' | head -n 1)
 tail -n +"$lines" "$run" | tar -xzOf - "onvizit-$v/BUNDLE.env" | grep '^CLIP_MANIFEST_SHA256='   # as move-kit reads it
@@ -40,8 +49,12 @@ booth app, not in the media pack, so they need no media step.
 The kit adds: the T.C.-screen lines' clips, revision 40, Vida's told-confirmation lines (live, decision
 202), the notepad turn and full-page clips, and the `voice.heard_pick_ms` and `voice.barge_level` settings.
 
-Placeholders stay until the kit is built: `<kit name>` and `<sha>`. `<server>` is the pod. No addresses, ports, site paths or model names in this
+`<v>` is the kit's version (above). `<server>` is the pod. No addresses, ports, site paths or model names in this
 file. Run every command as root on the pod, like install.md.
+
+**Known red tests in kit 3f's CI:** protocols `test_understand` r3 (`kan mafi`) and evals r12-17. The build
+side reports both as safe abstains (the booth asks again instead of guessing), fixed in v1.0.0. Any other red
+test means stop and ask the build side.
 
 ## 0. Before
 
@@ -55,7 +68,7 @@ file. Run every command as root on the pod, like install.md.
    onvizitctl health             # the baseline; keep the output
    ```
 
-3. Backup: `onvizitctl db backup --verify` (the upgrade takes `var/backups/pre-<kit>.dump` itself too).
+3. Backup: `onvizitctl db backup --verify` (the upgrade takes `var/backups/pre-<v>.dump` itself too).
 
 ## 1. Media delta first, then the upgrade
 
@@ -64,8 +77,8 @@ production, an upgrade whose release can't serve a clip doesn't become ready, an
 new release's clip manifest (`082bddd31a7c`) must already be the media in place when it starts.
 
 ```sh
-cd /var/tmp && sha256sum -c onvizit-kit-<kit name>.tar.sha256 && tar --no-same-owner -xf onvizit-kit-<kit name>.tar
-cd onvizit-kit-<kit name>
+cd /var/tmp && sha256sum -c onvizit-kit-<v>.tar.sha256 && tar --no-same-owner -xf onvizit-kit-<v>.tar
+cd onvizit-kit-<v>
 sha256sum -c onvizit-media-delta-df07fc0a0a17-082bddd31a7c.tar.sha256
 onvizitctl media apply-delta onvizit-media-delta-df07fc0a0a17-082bddd31a7c.tar   # the running kit's onvizitctl
 onvizitctl media status                                                        # now: clip manifest 082bddd31a7c
@@ -172,5 +185,5 @@ onvizitctl release rollback        # back to the previous kit
 ```
 
 When the upgrade migrated the database, the rollback names the dump to restore first (`onvizitctl stop;
-onvizitctl db restore var/backups/pre-<kit>.dump --yes`). The media stays at `082bddd31a7c`. It is still bound to
+onvizitctl db restore var/backups/pre-<v>.dump --yes`). The media stays at `082bddd31a7c`. It is still bound to
 the release it was imported for, so the previous kit keeps its clips. Check `voice.clips` after the rollback.
