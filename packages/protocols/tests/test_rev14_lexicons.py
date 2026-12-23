@@ -382,6 +382,8 @@ def test_rev14_signoff_is_recorded_by_role_only() -> None:
             37,
             38,
             39,
+            40,
+            41,
         )
     )
     assert re.search(
