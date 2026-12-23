@@ -34,6 +34,8 @@ vi.mock("@/hooks/useStt", async (importOriginal) => {
         finalText: text,
         partial: "",
         level: 0,
+        voice: { speech: false, db: -100, noiseDb: -65, heard: null, heardAt: 0, nods: 0 },
+        hearing: null,
         start: async () => setStatus("listening"),
         stop: () => {
           mic.stops += 1;

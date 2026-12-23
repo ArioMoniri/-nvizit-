@@ -86,6 +86,8 @@ export interface TurnState {
   voiced: boolean;
   /** When the patient was last heard (ms), for the end-of-speech pause. */
   lastVoiceAt: number | null;
+  /** When this answer began (ms: its first voice or words since the last send): the answer's length cap. */
+  answerAt: number | null;
   /** The answer is with the server. */
   waiting: boolean;
   /** The line in progress was cut by the patient; it is not replayed unless asked. */
@@ -107,6 +109,7 @@ export const initialTurn: TurnState = {
   loud: 0,
   voiced: false,
   lastVoiceAt: null,
+  answerAt: null,
   waiting: false,
   interrupted: false,
   owesReturn: false,
@@ -123,6 +126,14 @@ export const VOICE_FRAMES = 3;
 export const COMMIT_PAUSE_MS = 1800;
 /** The open story gets a longer pause: people stop to think while they tell it. */
 export const STORY_PAUSE_MS = 3500;
+/**
+ * The safety net: an answer ends anyway once it has lasted `voice.answer_max_s` (the tick's `maxMs`, default
+ * 20 s; the open story, where people speak at length, four times as long), whatever is heard. A sound that is
+ * not a voice (a beep, an alarm, a hum: lib/vad.ts) never counts as speaking, so the usual pause ends the
+ * answer; nothing ends it early while the patient is speaking.
+ */
+export const ANSWER_MAX_MS = 20_000;
+export const STORY_MAX_FACTOR = 4;
 
 export type TurnEvent =
   /** New lines from the conversation; they replace whatever was still to be said (latest wins). */
@@ -131,14 +142,18 @@ export type TurnEvent =
   | { type: "stepDone"; at: number }
   /** Whether the question on screen takes words. */
   | { type: "expect"; on: boolean }
-  /** A microphone level reading. */
-  | { type: "level"; level: number; at: number; settings: TurnSettings }
+  /**
+   * A microphone reading: its level and, from the booth's voice activity detector (lib/vad.ts), whether
+   * it is speech. With `speech` the patient speaks only when the detector says so (a loud room, a door or
+   * a cough is not the patient's turn); without it (an older caller) the level alone decides.
+   */
+  | { type: "level"; level: number; at: number; settings: TurnSettings; speech?: boolean }
   /** The transcript so far (partial or final), whole. */
   | { type: "heard"; text: string; at: number; settings: TurnSettings }
   /** A touch or a key anywhere in the conversation. */
   | { type: "tap"; settings: TurnSettings }
   /** Time passes; `story` picks the longer pause. */
-  | { type: "tick"; at: number; story?: boolean }
+  | { type: "tick"; at: number; story?: boolean; maxMs?: number }
   /** "Bitirdim": send what was heard now. */
   | { type: "finish" }
   /** The view sent something (heard words, typed words or a tapped answer). */
@@ -171,6 +186,23 @@ export function isEcho(heard: string, speaking: string): boolean {
   if (line.includes(` ${h} `)) return true;
   const words = new Set(line.split(" ").filter(Boolean));
   return h.split(" ").every((w) => words.has(w));
+}
+
+/** After her aside (a line outside the turn) stops sounding, how long its words may still come back from the speech service. */
+export const ECHO_TAIL_MS = 4000;
+
+/**
+ * The speech service gave back her own aside (her hearing line, said over the open question with the microphone
+ * open): while it sounds, any text made only of its words; for `ECHO_TAIL_MS` after it stopped (`sinceEnd`), the
+ * same but at least two of its words, so a patient's one-word answer that happens to be one of hers ("bir")
+ * still counts. Anything else (other words, or later) is the patient's. Never sounded: never an echo.
+ */
+export function isAsideEcho(heard: string, said: string, sounding: boolean, sinceEnd: number | null): boolean {
+  const h = bare(heard);
+  if (!h || !isEcho(heard, said)) return false;
+  if (sounding) return true;
+  if (sinceEnd === null || sinceEnd > ECHO_TAIL_MS) return false;
+  return h.split(" ").length >= Math.min(2, bare(said).split(" ").length);
 }
 
 /**
@@ -288,49 +320,57 @@ export function turnReducer(st: TurnState, e: TurnEvent): TurnState {
       if (e.lines.length === 0) return st;
       const { steps, own } = plan(e.lines, e.settings, st.owesReturn, st.own);
       const followup = e.settings.colleagueMode !== "off" && e.lines.some((l) => asksOffscreen(l, e.settings));
-      return { ...st, steps, own, at: 0, waiting: false, interrupted: false, owesReturn: followup, heard: "", loud: 0, voiced: false, lastVoiceAt: null, outbox: null };
+      return { ...st, steps, own, at: 0, waiting: false, interrupted: false, owesReturn: followup, heard: "", loud: 0, voiced: false, lastVoiceAt: null, answerAt: null, outbox: null };
     }
     case "stepDone":
       return e.at === st.at && st.at < st.steps.length ? { ...st, at: st.at + 1 } : st;
     case "expect":
       return st.expects === e.on ? st : { ...st, expects: e.on };
     case "mute":
-      return { ...st, muted: e.on, heard: e.on ? "" : st.heard, voiced: false, loud: 0 };
+      return { ...st, muted: e.on, heard: e.on ? "" : st.heard, voiced: false, loud: 0, ...(e.on ? { answerAt: null } : {}) };
     case "level": {
       if (st.muted) return st;
       const speaking = speakingText(st) !== null;
       const bar = speaking ? BARGE_LEVEL : VOICE_LEVEL;
-      const loud = e.level > bar ? st.loud + 1 : 0;
+      // With the detector, speech is its decision (its own onset is already ~40 ms); while she speaks it
+      // must also clear the barge-in level, so her own voice through the speaker never cuts her off.
+      const loud = e.speech === undefined ? (e.level > bar ? st.loud + 1 : 0) : e.speech && (!speaking || e.level > BARGE_LEVEL) ? VOICE_FRAMES : 0;
       const voiced = loud >= VOICE_FRAMES;
-      if (!voiced) return loud === st.loud && !st.voiced ? st : { ...st, loud, voiced: false };
+      // A voice that stopped before any words came is not an answer begun: the length cap's clock starts again
+      // with the next voice (or words), never from a cough long before the patient answers.
+      if (!voiced) return loud === st.loud && !st.voiced ? st : { ...st, loud, voiced: false, ...(st.heard ? {} : { answerAt: null }) };
       const s = speaking && e.settings.bargeIn ? bargeIn(st) : st;
       // While she still speaks and barge-in is off, a loud room is not the patient's turn.
       if (speaking && !e.settings.bargeIn) return { ...st, loud };
-      return { ...s, loud, voiced: true, lastVoiceAt: e.at };
+      return { ...s, loud, voiced: true, lastVoiceAt: e.at, answerAt: s.answerAt ?? e.at };
     }
     case "heard": {
       if (st.muted || st.waiting) return st;
       const said = speakingText(st);
       if (said !== null) {
         if (isEcho(e.text, said) || !e.settings.bargeIn) return st;
-        return { ...bargeIn(st), heard: e.text, lastVoiceAt: e.at };
+        return { ...bargeIn(st), heard: e.text, lastVoiceAt: e.at, answerAt: st.answerAt ?? e.at };
       }
       if (e.text === st.heard) return st;
-      return { ...st, heard: e.text, lastVoiceAt: e.at };
+      return { ...st, heard: e.text, lastVoiceAt: e.at, answerAt: st.answerAt ?? e.at };
     }
     case "tap":
       return speakingText(st) !== null && e.settings.bargeIn ? bargeIn(st) : st;
     case "tick": {
-      if (st.outbox || st.waiting || st.voiced || !st.heard.trim() || st.lastVoiceAt === null || st.at < st.steps.length) return st;
+      if (st.outbox || st.waiting || !st.heard.trim() || st.lastVoiceAt === null || st.at < st.steps.length) return st;
       const pause = e.story ? STORY_PAUSE_MS : COMMIT_PAUSE_MS;
-      return e.at - st.lastVoiceAt >= pause ? { ...st, outbox: st.heard.trim() } : st;
+      if (!st.voiced && e.at - st.lastVoiceAt >= pause) return { ...st, outbox: st.heard.trim() };
+      // The safety net: no sound holds the answer open past its length cap.
+      const max = (e.maxMs ?? ANSWER_MAX_MS) * (e.story ? STORY_MAX_FACTOR : 1);
+      if (st.answerAt !== null && e.at - st.answerAt >= max) return { ...st, outbox: st.heard.trim() };
+      return st;
     }
     case "finish":
       return st.heard.trim() && !st.waiting ? { ...st, outbox: st.heard.trim() } : st;
     case "sent":
-      return { ...bargeIn(st), interrupted: false, heard: "", outbox: null, voiced: false, loud: 0, lastVoiceAt: null, waiting: true };
+      return { ...bargeIn(st), interrupted: false, heard: "", outbox: null, voiced: false, loud: 0, lastVoiceAt: null, answerAt: null, waiting: true };
     case "drop":
-      return st.heard || st.outbox !== null || st.voiced || st.loud || st.lastVoiceAt !== null ? { ...st, heard: "", outbox: null, voiced: false, loud: 0, lastVoiceAt: null } : st;
+      return st.heard || st.outbox !== null || st.voiced || st.loud || st.lastVoiceAt !== null ? { ...st, heard: "", outbox: null, voiced: false, loud: 0, lastVoiceAt: null, answerAt: null } : st;
     case "settled":
       return st.waiting ? { ...st, waiting: false } : st;
   }

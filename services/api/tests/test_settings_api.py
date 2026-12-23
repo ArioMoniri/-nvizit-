@@ -328,7 +328,10 @@ async def test_the_booth_reads_its_presentation_and_nothing_else(pod):
     assert body["reports"] == {"enabled": True}
     # The profile picks the booth's legal texts (issue #271 items 4 and 5): the pod says it is on-prem.
     assert body["deployment"] == "onprem"
+    # The hearing hint and lines: signed (owner decision 162), on by default.
+    assert body["hearing"] == {"prompts": True}
     assert set(body) == {
+        "hearing",
         "reports",
         "version",
         "deployment",

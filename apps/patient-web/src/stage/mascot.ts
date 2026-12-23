@@ -17,7 +17,14 @@ export type ClipKey = "idle" | "speaking" | "notes" | "check" | "lookaway" | "ho
  * closing the notepad at the end, a calm serious loop after a red-flag answer, and a clap for the child
  * tier only. Each has a fallback to a clip above, so the booth never waits for one.
  */
-export type OptionalClip = "nod" | "close_proud" | "serious" | "clap";
+export type OptionalClip = "nod" | "close_proud" | "serious" | "clap" | "lean_in" | "cup_ear";
+/**
+ * The hearing reactions (she could not hear the patient well): `lean_in.mp4` and `cup_ear.mp4` (filmed
+ * 2026-12-23, docs/speech-adapters.md, "Hearing"). Where one is missing or fails to load she plays her turn
+ * back toward the patient (`lookback`) instead, an existing pose that reads as leaning in to listen.
+ */
+export const REACTION_STANDIN: Partial<Record<OptionalClip, ClipKey>> = { lean_in: "lookback", cup_ear: "lookback" };
+const STANDIN_S = 2.2;
 
 export interface ClipInfo {
   file: string;
@@ -177,10 +184,14 @@ export function mascotReducer(st: MascotState, e: MascotEvent): MascotState {
     }
     case "serious":
       return st.serious ? st : { ...st, serious: true, reaction: null };
-    case "react":
-      // Only from rest, only when the clip exists, never after a red flag (no smile, no nod).
-      if (!e.has || st.serious || st.reaction || !(st.playing === "idle" || st.playing === "look_up") || st.failed.includes(e.clip)) return st;
+    case "react": {
+      // Only from rest (or, for the nod, while she takes notes of what the patient says), only when the
+      // clip or its stand-in exists, never after a red flag (no smile, no nod; leaning in to hear still is).
+      const hearingReaction = e.clip === "lean_in" || e.clip === "cup_ear";
+      const rest = st.playing === "idle" || st.playing === "look_up" || ((e.clip === "nod" || hearingReaction) && st.playing === "listening_notes");
+      if (!e.has || (st.serious && !hearingReaction) || st.reaction || !rest || st.failed.includes(e.clip)) return st;
       return { ...st, reaction: e.clip };
+    }
     case "ended":
       if (st.reaction) return { ...st, reaction: null };
       switch (st.playing) {
@@ -268,7 +279,10 @@ export function frame(st: MascotState, settings: MascotSettings, manifest: Manif
   if (lip) return { ...base, clip: "speaking", src: lip, loop: false, from: 0, rate: settings.rate, volume: 0 };
   // A one-shot reaction, or the serious loop where she would idle: only when that clip is bundled and plays.
   const extra = st.reaction ?? (st.serious && (st.playing === "idle" || st.playing === "look_up") ? "serious" : null);
-  const opt = extra && !st.failed.includes(extra) ? manifest.clips[extra] : undefined;
+  const standin = extra ? REACTION_STANDIN[extra] : undefined;
+  const stand = standin && !st.failed.includes(standin) ? manifest.clips[standin] : undefined;
+  // The stand-in is a short part of its pose (about 2 s), not the whole turn.
+  const opt = extra && !st.failed.includes(extra) ? (manifest.clips[extra] ?? (stand ? { ...stand, loop: null, to: (stand.from ?? 0) + STANDIN_S } : undefined)) : undefined;
   if (extra && opt && !opt.tier) return { ...base, clip: key, src: opt.file, loop: opt.loop !== null, from: opt.from ?? 0, to: opt.to, fit: opt.fit, rate: opt.paced ? settings.rate : 1, volume: 0 };
   if (st.failed.includes(key)) return { ...base, clip: null, src: null, loop: false, from: 0, rate: 1, volume: 0 };
   const pen = info.sound?.kind === "pen" && settings.penSound ? Math.min(1, Math.max(0, settings.penVolume)) * penPassLevel(st.pass) : 0;
