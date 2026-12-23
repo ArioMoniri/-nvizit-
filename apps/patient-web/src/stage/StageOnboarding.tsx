@@ -156,7 +156,10 @@ export function StageOnboarding({
   // While the number is typed she looks away and covers her eyes (privacy), once her intro is over; she looks back after a pause,
   // once the number is complete, or when the screen moves on.
   const eyes = useEyes({ active: step === "tc" && !busy && introPhase === "done", instant: reduced || !settings.clips || failed.length > 0 });
-  const base = intro.voiced ? frame({ ...initialMascot, want: "speaking", playing: "speaking", lip: introVideo }, settings) : frame(initialMascot, settings);
+  // #376: nothing is said or asked here, so at rest she stands still (her pose, breathing; stage.css): her idle
+  // loop dips her head and winks every 6 s, which read as a nod to nothing at the T.C. number. The intro and the
+  // privacy gesture still play their clips.
+  const base = intro.voiced ? frame({ ...initialMascot, want: "speaking", playing: "speaking", lip: introVideo }, settings) : frame(initialMascot, { ...settings, clips: false });
   const viva = eyesFrame(base, eyes.phase, { clips: settings.clips, still: reduced, failed });
   const who = (a: LookupAppointment) => [a.doctor, o.today].filter(Boolean).join(" · ");
   const child = mine?.age_years != null && mine.age_years < ADULT_AGE;
