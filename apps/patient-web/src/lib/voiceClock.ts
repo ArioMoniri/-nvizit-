@@ -38,6 +38,21 @@ export function voiceSounding(a: HTMLAudioElement | null = element): boolean {
   return !!a && !a.paused && !a.ended && a.currentTime > 0;
 }
 
+/** The voice should be playing but cannot go on (its data has not come): no mouth may move meanwhile. */
+export function voiceStalled(a: HTMLAudioElement | null = element): boolean {
+  return !!a && !a.paused && !a.ended && a.readyState < 3;
+}
+
+let level: (() => number) | null = null;
+/** Called by the speech hook: the live playback level (0..1) of the voice player, its analyser. */
+export function setVoiceLevel(f: (() => number) | null): void {
+  level = f;
+}
+/** The live playback level (0..1), 0 where there is no analyser (stage/MouthLayer.tsx, owner decision 202). */
+export function voiceLevel(): number {
+  return level?.() ?? 0;
+}
+
 /** The lips may be this far (seconds) from the voice; beyond half of it they play a little faster or slower. */
 export const MAX_OFFSET_S = 0.08;
 /** Beyond this offset the video jumps to the voice's time instead. */
