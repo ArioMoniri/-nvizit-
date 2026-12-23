@@ -165,7 +165,8 @@ async function mockStage(presentation: unknown, phrases: Record<string, string> 
   });
   return tts;
 }
-const line = (re: RegExp) => screen.findByText(re, { selector: ".sg-line .sg-sr" }, { timeout: 9000 });
+// The stage's line is one copy now (walkthrough item 11: no hidden .sg-sr duplicate): match its whole text.
+const line = (re: RegExp) => screen.findByText((_, el) => !!el?.matches(".sg-line") && re.test(el.textContent ?? ""), undefined, { timeout: 9000 });
 const cast = (who: string) => document.querySelector(`.sg-say .sg-cast[data-speaker="${who}"]`);
 
 describe("the opening on the stage", () => {
