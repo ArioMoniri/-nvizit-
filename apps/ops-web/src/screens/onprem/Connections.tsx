@@ -14,7 +14,7 @@
 import { Card, InlineError, PageHeader, Skeleton, StatusBadge, type Status } from "@onvizit/ui";
 import { Button } from "@/components/ui";
 import { fmtDateTime, fmtNumber } from "@onvizit/ui/format";
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { useAdminSession } from "@/onprem/session";
 import { PodHealthSection } from "@/screens/onprem/PodHealth";
 import { adminRequest, isAdminApiError, type SettingValue } from "@/lib/adminApi";
@@ -257,7 +257,11 @@ type Call = { at: string; route: string; status: string; ms: number };
 type EndpointRow = {
   service: string;
   endpoint: string;
-  state: "up" | "down" | "unknown";
+  state: "up" | "down" | "unknown" | "changed";
+  /** When the endpoint's settings were last changed in this panel (since the service started). */
+  changed_at?: string | null;
+  /** The calls since that change: a fixed endpoint does not read as failing for the rest of the hour. */
+  since_change?: { calls: number; error_rate: number | null; last_success_at: string | null; last_error_at: string | null } | null;
   last_success_at: string | null;
   last_error_at: string | null;
   last_error_code: string | null;
@@ -282,7 +286,23 @@ type Telemetry = {
   model?: { client_errors: ClientErrors; warnings: string[] };
 };
 
-const STATE: Record<EndpointRow["state"], [Status, string]> = { up: ["ok", "Çalışıyor"], down: ["alarm", "Hata"], unknown: ["neutral", "Çağrı yok"] };
+const STATE: Record<EndpointRow["state"], [Status, string]> = {
+  up: ["ok", "Çalışıyor"],
+  down: ["alarm", "Hata"],
+  unknown: ["neutral", "Çağrı yok"],
+  changed: ["waiting", "Ayar değişti · çağrı bekleniyor"],
+};
+
+/** "Değişiklikten beri": the calls since the endpoint's settings were last changed, with the last OK and error. */
+export function sinceChangeText(e: Pick<EndpointRow, "changed_at" | "since_change">): string | null {
+  if (!e.changed_at || !e.since_change) return null;
+  const s = e.since_change;
+  const parts = [`Ayar değişikliği: ${fmtDateTime(e.changed_at)}`, `sonra ${fmtNumber(s.calls)} çağrı`];
+  if (s.calls) parts.push(`hata oranı ${pct(s.error_rate)}`);
+  if (s.last_success_at) parts.push(`son başarılı ${fmtDateTime(s.last_success_at)}`);
+  if (s.last_error_at) parts.push(`son hata ${fmtDateTime(s.last_error_at)}`);
+  return parts.join(" · ");
+}
 const pct = (v: number | null) => (v === null ? "—" : `%${fmtNumber(v * 100, { digits: 1 })}`);
 const ms = (v: number | null) => (v === null ? "—" : `${fmtNumber(v)} ms`);
 const when = (v: string | null) => (v ? fmtDateTime(v) : "—");
@@ -296,7 +316,7 @@ export function ConnectionsScreen() {
     <>
       <PageHeader className="ops-header" module="ops" meta="Dış bağlantılar" title="Bağlantılar" />
       <div className="onp-page">
-        <p className="ops-lead">Her dış uç noktanın durumu, son başarılı çağrısı, son hata kodu, gecikmesi ve hata oranı. İçerik ve hasta bilgisi tutulmaz; sayılar hizmet yeniden başlayınca sıfırlanır.</p>
+        <p className="ops-lead">Her dış uç noktanın durumu, son başarılı çağrısı, son hata kodu, gecikmesi ve hata oranı. Bir uç noktanın ayarı değişince durum yalnızca değişiklikten sonraki çağrılara bakar (1 saatlik oran eski hataları da sayar). İçerik ve hasta bilgisi tutulmaz; sayılar hizmet yeniden başlayınca sıfırlanır.</p>
         <PodHealthSection roles={roles} />
         {load.status === "loading" ? <Skeleton variant="card" label="Bağlantılar yükleniyor" /> : null}
         {load.status === "error" ? <InlineError reason={load.text} onRetry={reload} /> : null}
@@ -354,6 +374,7 @@ export function ConnectionsScreen() {
                         <th scope="row">{ENDPOINT_TR[e.endpoint] ?? e.endpoint}</th>
                         <td>
                           <StatusBadge status={status} label={label} size="sm" />
+                          {sinceChangeText(e) ? <div className="ops-sub">{sinceChangeText(e)}</div> : null}
                         </td>
                         <td>{when(e.last_success_at)}</td>
                         <td>{e.last_error_code ? `${e.last_error_code} · ${when(e.last_error_at)}` : "—"}</td>
@@ -681,6 +702,28 @@ export function AccessLinksScreen() {
 // --- media banner ------------------------------------------------------------------------------------------
 
 /**
+ * The banner on a pod with no paid provider connected (and no internet): nothing is bought from here. A
+ * lip-sync video is made on the offline render path: question management exports the clip request ("Klip
+ * talebi dışa aktar"), it is rendered elsewhere, and the clip kit that comes back is imported. Until then the
+ * booth reads each missing line live in the on-prem voice.
+ */
+export function OfflineMediaNote({ lines, redo, upgrade }: { lines: number; redo: number; upgrade?: ReactNode }) {
+  return (
+    <div className="onp-warning" role="note" aria-label="Eksik ses ve videolar">
+      <p>
+        Ses/video eksik: {fmtNumber(lines)} satır. Bu sunucuya ücretli bir sağlayıcı bağlı değil; buradan ücretli üretim başlatılmaz. Kurum içinde videolar çevrimdışı üretim yoluyla yapılır:{" "}
+        <a className="onp-link" href="/soru-yonetimi/">
+          Soru yönetimi
+        </a>{" "}
+        › Klipler › &ldquo;Klip talebi dışa aktar&rdquo;, dışarıda üretilen klip paketi aynı yerden içe aktarılır. O zamana kadar eksik satırlar kurum içi sesle canlı okunur.{" "}
+        {redo ? <>Video yeniden gerekli: {fmtNumber(redo)} satır. </> : null}
+        {upgrade}
+      </p>
+    </div>
+  );
+}
+
+/**
  * Shown on every page while any line meant for Viva lacks its cloud voice clip or its lip-sync video (owner
  * decisions 93, 106), with what completing costs and the providers' balance where known. "Kalanları tamamla" is
  * greyed out while a known balance is below the quote. Until completed, such a line is said by Vela (voice) or
@@ -733,6 +776,8 @@ export function MediaBanner() {
   const left = missing.balance?.voice_characters ?? null;
   const credits = missing.balance?.video_credits ?? null;
   const short = missing.affordable?.voice === false || missing.affordable?.video === false;
+  const paid = missing.paid_connected;
+  if (!paid?.voice && !paid?.video) return <OfflineMediaNote lines={lines} redo={missing.video_redo ?? 0} upgrade={upgrade} />;
   return (
     <div className="onp-warning" role="note" aria-label="Eksik ses ve videolar">
       <p>

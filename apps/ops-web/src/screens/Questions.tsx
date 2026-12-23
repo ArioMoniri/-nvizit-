@@ -31,6 +31,8 @@ import {
   type QuestionTable,
   type Quote,
   type TextEntry,
+  failedLine,
+  type FailedLines,
 } from "@/lib/catalogue";
 import { adminApi, type SessionInfo } from "@/lib/adminApi";
 import { QuoteDialog } from "@/screens/QuoteDialog";
@@ -82,6 +84,7 @@ export function QuestionsScreen() {
   const departments = useCatalogue<Departments>(signedIn ? "departments" : null, {}, nonce);
   const providers = useCatalogue<Providers>(signedIn ? "media/providers" : null, {}, nonce);
   const jobs = useCatalogue<{ jobs: Job[] }>(signedIn ? "media/jobs" : null, {}, nonce);
+  const failed = useCatalogue<FailedLines>(signedIn ? "media/failed" : null, {}, nonce);
   const current = department ?? (departments.status === "ready" ? (departments.data.departments[0]?.code ?? null) : null);
   const table = useCatalogue<QuestionTable>(current ? `departments/${current}/questions` : null, { language, q: query, only: filter === "all" ? undefined : filter }, nonce);
   const detail = useCatalogue<QuestionDetail>(current && open ? `departments/${current}/questions/${open}` : null, { language }, nonce);
@@ -268,6 +271,12 @@ export function QuestionsScreen() {
             ) : null}
           </Card>
 
+          <FailedList
+            failed={failed}
+            canRegenerate={can.regenerate(roles)}
+            busy={busy}
+            onRender={(g) => void askQuote({ kind: g.kind, department: g.department, language: g.language, keys: g.keys })}
+          />
           <JobList jobs={jobs} onRetry={reload} />
         </div>
       </div>
@@ -616,6 +625,52 @@ function MediaBlock({ entry, canRegenerate, busy, onRegenerate }: { entry: TextE
         ) : null}
       </div>
     </div>
+  );
+}
+
+/**
+ * Lines whose last render failed (a provider's server error even after the retries, a timeout …) and that
+ * still have no clip or video. They stay listed until rendered, so a big batch that hit a busy speech server
+ * can be finished later from here; meanwhile the booth reads them live with the on-prem voice.
+ */
+function FailedList({
+  failed,
+  canRegenerate,
+  busy,
+  onRender,
+}: {
+  failed: Load<FailedLines>;
+  canRegenerate: boolean;
+  busy: boolean;
+  onRender: (g: FailedLines["groups"][number]) => void;
+}) {
+  // Nothing failed, or an api without the list (an older pod): no card.
+  if ((failed.status === "ready" && !failed.data.groups.length) || failed.status === "error") return null;
+  return (
+    <Card as="section" aria-label="Üretilemeyen satırlar" className="ops-card glass-thick">
+      <CardHeader label="Üretilemeyen satırlar" icon="alert" tone="orange" meta={failed.status === "ready" ? `${fmtNumber(failed.data.total)} satır` : undefined} />
+      {failed.status === "loading" ? <Skeleton variant="row" label="Üretilemeyen satırlar yükleniyor" /> : null}
+      {failed.status === "ready" ? (
+        <>
+          <p className="ops-sub">Son üretimi başarısız olan ve hâlâ sesi ya da videosu olmayan satırlar. Yeniden üretilene kadar kabin bunları kurum içi sesle canlı okur.</p>
+          <ul className="ops-catalogue__list">
+            {failed.data.groups.map((g) => (
+              <li key={`${g.kind}:${g.department}:${g.language}`} className="ops-actions">
+                <span>
+                  {g.kind === "voice" ? "Ses" : "Video"} · {g.department} · {LANGUAGE_TR[g.language] ?? g.language}: {failedLine(g)}
+                  {g.last_job_at ? <span className="ops-sub"> · son deneme {fmtDateTime(g.last_job_at)}</span> : null}
+                </span>
+                {canRegenerate ? (
+                  <Button variant="secondary" disabled={busy} onClick={() => onRender(g)}>
+                    Yeniden üret
+                  </Button>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : null}
+    </Card>
   );
 }
 

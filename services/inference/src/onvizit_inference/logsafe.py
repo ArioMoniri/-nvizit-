@@ -111,8 +111,15 @@ FIELDS = (
     "max_tokens",
     "count",
     "window_s",
+    "provider",
+    "target",
 )
 APP_LOGGER = "onvizit.inference"
+#: The modules' own loggers (``logging.getLogger(__name__)``: runtime settings, connections, media, ops
+#: sync, provider keys, …). Outside ``onvizit.inference``, their lines used to reach Python's last-resort
+#: handler: warnings only, with no time, level or fields and no redacting filter, and INFO never.
+MODULE_LOGGER = "onvizit_inference"
+LOGGERS = (APP_LOGGER, MODULE_LOGGER)
 _MARK = "_onvizit_inference_handler"
 
 
@@ -159,14 +166,16 @@ class AppLogHandler(logging.StreamHandler):  # type: ignore[type-arg]
 
 
 def configure_app_logging(level: int = logging.INFO) -> None:
-    """The application's own lines (``onvizit.inference.*``: a model call, an endpoint applied) on stderr,
+    """The application's own lines (``onvizit.inference.*`` and the modules' ``onvizit_inference.*``: a model
+    call, a render, an endpoint applied) on stderr,
     which ``onvizitctl run`` keeps in var/log/inference.log. uvicorn configures only its own loggers, so
     without this they were never written. Through the redacting filter, on a copy; added once."""
-    logger = logging.getLogger(APP_LOGGER)
-    if any(getattr(h, _MARK, False) for h in logger.handlers):
-        return
-    handler = AppLogHandler()
-    setattr(handler, _MARK, True)
-    logger.addHandler(handler)
-    if logger.level == logging.NOTSET or logger.level > level:
-        logger.setLevel(level)
+    for name in LOGGERS:
+        logger = logging.getLogger(name)
+        if any(getattr(h, _MARK, False) for h in logger.handlers):
+            continue
+        handler = AppLogHandler()
+        setattr(handler, _MARK, True)
+        logger.addHandler(handler)
+        if logger.level == logging.NOTSET or logger.level > level:
+            logger.setLevel(level)

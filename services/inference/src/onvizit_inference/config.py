@@ -218,6 +218,7 @@ class Settings:
     tts_adapter: str = "elevenlabs"  # [tts.adapter]
     tts_url: str = ""  # [tts.url] full endpoint address; empty = not set
     tts_wire: str = "contract"  # [tts.wire] contract | audio_speech | template (voice/adapters/http_tts.py)
+    tts_strict_fields: bool = True  # [tts.strict_fields] audio_speech sends only the fields that were set
     tts_secondary_url: str = ""  # [tts.secondary_url] tried when ``tts.url`` fails; empty = none
     tts_voice: str = "default"  # [tts.voice] sent as ``voice``
     tts_format: str = "mp3"  # [tts.format] mp3 | wav
@@ -443,6 +444,7 @@ def load_settings() -> Settings:
         tts_adapter=_env_choice("ONVIZIT_TTS_ADAPTER", "elevenlabs", SPEECH_ADAPTERS),
         tts_url=_env("ONVIZIT_TTS_URL"),
         tts_wire=_env_choice("ONVIZIT_TTS_WIRE", "contract", ("contract", "audio_speech", "template")),
+        tts_strict_fields=_env_bool("ONVIZIT_TTS_STRICT_FIELDS", True),
         tts_secondary_url=_env("ONVIZIT_TTS_SECONDARY_URL"),
         tts_voice=_env("ONVIZIT_TTS_VOICE", "default"),
         tts_format=_env_choice("ONVIZIT_TTS_FORMAT", "mp3", ("mp3", "wav")),

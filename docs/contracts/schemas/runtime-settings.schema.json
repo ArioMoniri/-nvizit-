@@ -328,6 +328,10 @@
       ],
       "default": "contract"
     },
+    "tts.strict_fields": {
+      "type": "boolean",
+      "default": true
+    },
     "tts.body_template": {
       "type": "object",
       "additionalProperties": {
@@ -806,6 +810,18 @@
       "minimum": 0,
       "maximum": 10000,
       "default": 20
+    },
+    "media.render.max_parallel": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 8,
+      "default": 2
+    },
+    "media.render.pace_ms": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 10000,
+      "default": 250
     },
     "media.voice.quality": {
       "enum": [

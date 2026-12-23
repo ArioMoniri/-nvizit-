@@ -56,6 +56,7 @@ REASONS = frozenset(
         "quota",
         "rejected",
         "bad_response",
+        "server_error",
         "language_unavailable",
         "no_voice_clip",
         "no_plate",
@@ -69,7 +70,8 @@ _ADAPTER_REASONS = {
     "quota": "quota",
     "language_unavailable": "language_unavailable",
     "http_4xx": "rejected",
-    "http_5xx": "bad_response",
+    # A server error is its own reason: the api's batch runner tries such a line again (api media.py).
+    "http_5xx": "server_error",
     "not_audio": "bad_response",
     "bad_response": "bad_response",
 }
@@ -307,13 +309,19 @@ class MediaService:
         if keyed is None:
             return failed("language_unavailable")
         spoken, sha = keyed
+        key = offscreen_key(sha)
+        # Kept from an earlier visit with the endpoint's settings as they are now: played again, not
+        # rendered again (a busy local speech server is asked once per line, not once per visit).
+        expected = getattr(chosen.adapter, "fingerprint_for", None)
+        current = expected(chosen.voice, "mp3") if expected is not None else None
+        if current is not None and await self.store.fingerprint(key) == current:
+            return {"status": "done", "clip_sha256": key, "fingerprint": current}
         try:
             audio = await chosen.adapter.synthesize(spoken, language=language, voice=chosen.voice, fmt="mp3")
         except AdapterError as exc:
             return failed(_ADAPTER_REASONS[exc.code])
         if audio.mime != "audio/mpeg" or not audio.data:
             return failed("bad_response")
-        key = offscreen_key(sha)
         await self.store.put(key, audio.data, audio.fingerprint, session=True)
         return {"status": "done", "clip_sha256": key, "fingerprint": audio.fingerprint}
 

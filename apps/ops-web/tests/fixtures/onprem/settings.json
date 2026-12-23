@@ -564,6 +564,17 @@
     },
     {
       "applied_by": "inference",
+      "bounds": "true or false; with `audio_speech`, only `input`, `response_format` and the fields that are set",
+      "default": true,
+      "editable": true,
+      "key": "tts.strict_fields",
+      "last_probe": null,
+      "page": "Settings › Text to speech",
+      "takes_effect": "live",
+      "type": "boolean"
+    },
+    {
+      "applied_by": "inference",
       "bounds": "JSON object, ≤ 16 fields of text, number or true/false; a text value holds `{text}`",
       "default": {
         "text": "{text}"
@@ -1373,6 +1384,28 @@
     },
     {
       "applied_by": "api",
+      "bounds": "1–8 lines rendered at once per provider",
+      "default": 2,
+      "editable": true,
+      "key": "media.render.max_parallel",
+      "last_probe": null,
+      "page": "Settings › Questions and media",
+      "takes_effect": "live",
+      "type": "integer"
+    },
+    {
+      "applied_by": "api",
+      "bounds": "0–10000 ms between two render starts at one provider",
+      "default": 250,
+      "editable": true,
+      "key": "media.render.pace_ms",
+      "last_probe": null,
+      "page": "Settings › Questions and media",
+      "takes_effect": "live",
+      "type": "integer"
+    },
+    {
+      "applied_by": "api",
       "bounds": "one of `standard` (MP3 128 kbit/s), `high` (MP3 192 kbit/s), `studio` (44.1 kHz PCM, kept as WAV)",
       "default": "studio",
       "editable": true,
@@ -2046,6 +2079,16 @@
       "minimum": 0,
       "type": "integer"
     },
+    "media.render.max_parallel": {
+      "maximum": 8,
+      "minimum": 1,
+      "type": "integer"
+    },
+    "media.render.pace_ms": {
+      "maximum": 10000,
+      "minimum": 0,
+      "type": "integer"
+    },
     "media.video.cloud_audio_input": {
       "maxLength": 64,
       "pattern": "^[a-z][a-z0-9_]*$",
@@ -2492,6 +2535,9 @@
       "minimum": 0,
       "type": "number"
     },
+    "tts.strict_fields": {
+      "type": "boolean"
+    },
     "tts.timeout_ms": {
       "maximum": 30000,
       "minimum": 500,
@@ -2626,6 +2672,8 @@
     "mascot.generator_url": "",
     "media.daily_cap.video_items": 20,
     "media.daily_cap.voice_chars": 5000,
+    "media.render.max_parallel": 2,
+    "media.render.pace_ms": 250,
     "media.video.cloud_audio_input": "audio_url",
     "media.video.cloud_model": "",
     "media.video.cloud_sync_mode": "bounce",
@@ -2707,6 +2755,7 @@
     "tts.secondary_body_template": {},
     "tts.secondary_url": "",
     "tts.speed": 0,
+    "tts.strict_fields": true,
     "tts.timeout_ms": 4000,
     "tts.tls_pin_sha256": "",
     "tts.url": "",

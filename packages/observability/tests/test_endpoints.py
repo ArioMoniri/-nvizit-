@@ -42,6 +42,29 @@ def test_summary_windows_and_rates():
     assert t.summary("model")["state"] == "unknown"
 
 
+def test_a_settings_change_starts_a_view_of_its_own():
+    """On-site report: a fixed text-to-speech endpoint read "Hata" for the rest of the hour."""
+    clock = Clock()
+    t = EndpointTelemetry(clock)
+    for _ in range(9):
+        t.record("tts", "POST /v1/audio/speech", 400, 50)
+    assert t.summary("tts")["since_change"] is None and t.summary("tts")["changed_at"] is None
+    clock.now += 60
+    t.mark_changed("tts")
+    s = t.summary("tts")
+    assert s["state"] == "changed" and s["changed_at"] is not None
+    empty = {"calls": 0, "error_rate": None, "last_success_at": None, "last_error_at": None}
+    assert s["since_change"] == empty
+    clock.now += 5
+    t.record("tts", "POST /v1/audio/speech", 200, 230)
+    s = t.summary("tts")
+    assert s["state"] == "up" and s["error_rate_1h"] == 0.9  # the hour still counts the old failures
+    assert s["since_change"]["calls"] == 1 and s["since_change"]["error_rate"] == 0.0
+    assert s["since_change"]["last_success_at"] == s["last_success_at"]
+    assert s["since_change"]["last_error_at"] is None and s["last_error_at"] is not None
+    assert t.summary("stt")["since_change"] is None  # another endpoint is not touched
+
+
 def test_auth_refusal_and_unknown_codes_count_as_errors():
     t = EndpointTelemetry(Clock())
     t.record("tts", "GET /", 401, 5)

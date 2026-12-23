@@ -63,8 +63,9 @@ async def test_no_numeral_reaches_the_endpoint(tts_stub):
     assert tts_stub.stub.received[-1]["chars"] == len(SPOKEN) and tts_stub.stub.served == 1
     assert line.mime == "audio/wav" and line.size > 44
     assert live.get(VISIT, "fu-1").data[:4] == b"RIFF"
-    # no speaking rate in the request: rate is a playback property
-    assert tts_stub.stub.received[-1]["keys"] == ["input", "language", "response_format", "voice"]
+    # no speaking rate in the request: rate is a playback property; strict by default, so no field
+    # that was not set (the voice is "default", no language is set)
+    assert tts_stub.stub.received[-1]["keys"] == ["input", "response_format"]
 
 
 async def test_text_that_still_holds_a_digit_is_refused_before_any_call(tts_stub):

@@ -44,6 +44,7 @@ STT_SHAPE_KEYS = {
 }
 TTS_SHAPE_KEYS = {
     "tts.wire": "wire",
+    "tts.strict_fields": "strict_fields",
     "tts.body_template": "body_template",
     "tts.response": "response",
     "tts.audio_path": "audio_path",
@@ -95,6 +96,20 @@ def endpoint_names(settings: Settings) -> dict[str, str]:
     return names
 
 
+#: The settings prefix of an endpoint key -> the telemetry rows whose calls it changes.
+CHANGE_MARKS: dict[str, tuple[str, ...]] = {
+    "tts": ("tts", "tts_secondary"),
+    "stt": ("stt",),
+    "model": ("model",),
+    "mascot": ("mascot_generator",),
+    "media": ("higgsfield",),
+}
+
+
+def _prefix(key: str) -> str:
+    return key.split(".", 1)[0]
+
+
 class Endpoints:
     """Applies the address keys set in the admin panel to the parts that use them."""
 
@@ -109,8 +124,14 @@ class Endpoints:
         cloud_video: dict[str, str],
         make_adapter: Callable[[str, str], Any] | None = None,
         make_voice: Callable[[], Any] | None = None,
+        clips: Any = None,
+        telemetry: Any = None,
     ) -> None:
         self.names, self.policy, self.registry = names, policy, registry
+        #: The clip cache (``voice/tts.py``): its adapter follows ``tts.adapter`` with the live speech one.
+        self.clips = clips
+        #: Endpoint telemetry: a changed endpoint setting starts its "since the change" view.
+        self.telemetry = telemetry
         self.relay, self.live, self.media, self.cloud_video = relay, live, media, cloud_video
         #: ``(side, kind)`` -> a new ``stt`` or ``tts`` adapter (``stt.adapter`` / ``tts.adapter`` changed in
         #: the panel); ``make_voice`` -> the on-prem voice provider of the media catalogue.
@@ -128,7 +149,11 @@ class Endpoints:
         changed = {k: v for k, v in values.items() if self._applied.get(k) != v}
         if not changed:
             return
+        first = not self._applied
         self._applied.update(changed)
+        if not first and self.telemetry is not None:
+            for endpoint in sorted({n for key in changed for n in CHANGE_MARKS.get(_prefix(key), ())}):
+                self.telemetry.mark_changed(endpoint)
         for side in ("stt", "tts"):
             if f"{side}.adapter" in changed and self._swap(side, changed[f"{side}.adapter"]):
                 # A new adapter starts blank: everything set for its side is handed to it again.
@@ -186,6 +211,8 @@ class Endpoints:
         if self.make_adapter is None or getattr(getattr(holder, "adapter", None), "name", None) == kind:
             return False
         holder.adapter = self.make_adapter(side, kind)
+        if side == "tts" and self.clips is not None and hasattr(self.clips, "set_adapter"):
+            self.clips.set_adapter(holder.adapter)  # the same object: addresses and shapes reach both
         if side == "tts" and kind == "http" and self.media is not None and self.make_voice is not None:
             self.media.voice.setdefault("on_prem", self.make_voice())
         log.info("speech_adapter_swapped", extra={"side": side, "kind": kind})
