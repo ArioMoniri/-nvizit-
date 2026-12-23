@@ -331,7 +331,8 @@ def test_systemd_render_writes_units(tree, capsys, tmp_path: Path) -> None:
     )
     assert code == 0
     assert sorted(p.name for p in out_dir.iterdir()) == [
-        "onvizit-api.service", "onvizit-gateway-admin.service", "onvizit-gateway-booth.service",
+        "onvizit-api.service", "onvizit-backup.service", "onvizit-backup.timer",
+        "onvizit-gateway-admin.service", "onvizit-gateway-booth.service",
         "onvizit-inference.service", "onvizit.target",
     ]  # fmt: skip
     assert "User=onvizit" in (out_dir / "onvizit-api.service").read_text()
