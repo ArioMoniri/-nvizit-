@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useI18n } from "@/i18n/context";
 import { api, type BoothErrorReport } from "@/lib/api";
 import type { Presentation } from "@/lib/presentation";
@@ -7,6 +7,7 @@ import type { LanguageInfo, LookupAppointment, LookupResponse } from "@/lib/sche
 import { LanguageSelect } from "@/components/Shell";
 import { Key, Keypad } from "./Dock";
 import { Glass } from "./Glass";
+import { tcKey } from "./inputMode";
 import { Mascot } from "./Mascot";
 import { StageRoot } from "./StageRoot";
 import { Tick } from "./icons";
@@ -125,6 +126,30 @@ export function StageOnboarding({
   };
 
   const step = !found ? "tc" : picked ? "appt" : "appt2";
+  // The T.C. number from a physical keyboard too (pod report, kit 3c): digits, Backspace, Enter.
+  const keysRef = useRef({ on: false, digits, busy, lookup });
+  useEffect(() => {
+    keysRef.current = { on: step === "tc" && !halt, digits, busy, lookup };
+  });
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const k = keysRef.current;
+      if (!k.on || e.repeat) return;
+      const next = tcKey({ key: e.key, ctrlKey: e.ctrlKey, metaKey: e.metaKey, altKey: e.altKey, isComposing: e.isComposing, target: e.target }, k.digits, TC_DIGITS);
+      if (!next) return;
+      e.preventDefault();
+      if (next.go) {
+        if (!k.busy) void k.lookup();
+        return;
+      }
+      if (k.busy || next.digits === k.digits) return;
+      setNote(null);
+      setDigits(next.digits);
+      k.digits = next.digits;
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
   const mine = found?.appointments.find((a) => a.choice_id === choice) ?? null;
   // Kit hotfix 3b: nothing is said or asked on these screens, so she stands still (her pose, breathing; stage.css).
   // Her idle loop (`idle.mp4`) dips her head and winks every 6 s, which read as a nod to nothing at the T.C. number.
