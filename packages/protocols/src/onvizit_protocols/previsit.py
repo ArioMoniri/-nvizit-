@@ -324,14 +324,43 @@ def told_denied_lines(entries: Iterable[Mapping[str, Any]]) -> list[dict[str, An
     ]
 
 
-def unanswered_lines(pack: CompiledPack, values: Mapping[str, Any]) -> list[dict[str, Any]]:
+#: Decision 145 (P0 from the pod evaluation, #271): the row statuses of a red flag that ended without a
+#: confirmed answer: "Bilmiyorum", skipped, never asked (the visit cut), or a told reading never confirmed.
+OPEN_RED_FLAG_STATUSES = ("unknown", "skipped", "not_asked", "told_unconfirmed")
+#: The signed staff note of ``y_red_flag_unknown`` (revision 29 S2), for a red flag no signed rule names.
+UNANSWERED_NOTE_TR = "Yanıtlanmadı: " + ANSWERS_SLOT_TR
+
+
+def open_red_flags(pack: CompiledPack, rows: Iterable[Mapping[str, Any]]) -> list[str]:
+    """The red-flag items of the staff ``rows`` (:func:`sheets`) that ended without a confirmed answer
+    (:data:`OPEN_RED_FLAG_STATUSES`), in row order, each once."""
+    out: list[str] = []
+    for r in rows:
+        item = str(r.get("item_id") or "")
+        it = pack.items.get(item)
+        if it is not None and it.red_flag and r.get("status") in OPEN_RED_FLAG_STATUSES and item not in out:
+            out.append(item)
+    return out
+
+
+def unanswered_lines(
+    pack: CompiledPack, values: Mapping[str, Any], open_items: Iterable[str] = ()
+) -> list[dict[str, Any]]:
     """Clinical sign-off revision 29 S2 (decision 130) on the pod: the signed staff line "Yanıtlanmadı:
     {yanitlar}" of the rules with that slot the confirmed ``values`` satisfy (the red flags left unknown:
     ``y_red_flag_unknown``, ``y_child_red_flag_unknown``, ``y_allergy_reaction_unknown``, ...), the slot
     filled with each matched answer's signed label and "(bilinmiyor)", as the cloud staff view writes it.
     Rules that share one signed note give one line, and every item is named once, in pack order (site
     retest 2026-12-22, k2c: the resting breathlessness two rules read was named twice). ``item_ids``
-    are the items named. Staff only, Turkish; never a level, never red, whatever the booth's flags."""
+    are the items named. Staff only, Turkish; never a level, never red, whatever the booth's flags.
+
+    ``open_items`` (decision 145, the safety net of the P0 from #271): red flags that ended with no
+    confirmed answer (skipped, never asked, a told reading held back): each is read as unknown here, so
+    the signed rule that names it writes its line, and one no rule names is named in the signed
+    ``y_red_flag_unknown`` note ("Yanıtlanmadı: <label> (bilinmiyor)"). Only these lines read them."""
+    values = dict(values)
+    extra = [i for i in open_items if values.get(i) is None]
+    values.update(dict.fromkeys(extra, "unknown"))
     lines: dict[str, list[tuple[str, Any]]] = {}
     named: set[str] = set()
     for rule in pack.yellow_rules:
@@ -342,6 +371,14 @@ def unanswered_lines(pack: CompiledPack, values: Mapping[str, Any]) -> list[dict
             if item not in named:
                 named.add(item)
                 lines.setdefault(note, []).append((item, value))
+    fallback = next(
+        (r.staff_note_tr for r in pack.yellow_rules if r.id == "y_red_flag_unknown" and r.staff_note_tr),
+        UNANSWERED_NOTE_TR,
+    )
+    for item in extra:
+        if item not in named and item in pack.items and pack.items[item].red_flag:
+            named.add(item)
+            lines.setdefault(fallback, []).append((item, "unknown"))
     out: list[dict[str, Any]] = []
     for note, items in lines.items():
         shown = []
@@ -354,17 +391,30 @@ def unanswered_lines(pack: CompiledPack, values: Mapping[str, Any]) -> list[dict
     return out
 
 
-def attention_lines(pack: CompiledPack, values: Mapping[str, Any]) -> list[dict[str, Any]]:
+def attention_lines(
+    pack: CompiledPack,
+    values: Mapping[str, Any],
+    told: Mapping[str, Any] | None = None,
+    red: bool = False,
+) -> list[dict[str, Any]]:
     """K3E-STAFFLINES (MED-VERIFY ruling 2026-12-23): the pack's signed "Doktor dikkatine" lines (the
     ``d_*`` staff lines, :func:`~onvizit_protocols.staff_lines.staff_line_entries`) that hold on the
     confirmed ``values``, in pack order, each with its own ``rule_id``, the items it read and the signed
     text exactly as the cloud staff view shows it. Never a level, never red: the severity is the red
-    sources' alone. Confirmed answers only (the row is read from the answers alone), so a
-    ``told_in_red`` line that holds only with a told value is not here."""
-    return staff_line_entries(pack, values)
+    sources' alone. With ``red`` (the row is red) a ``told_in_red`` line may also hold with ``told``
+    (:func:`~onvizit_protocols.staff_lines.told_for_lines` of the pending confirmations), marked with the
+    signed "(doğrulanmadı: <labels>)" as the staff view writes it (MED-DIRECTOR 2026-12-23: a RED visit
+    stops before the told facts are confirmed). Staff information only, never triage."""
+    return staff_line_entries(pack, values, told, red)
 
 
-def row_staff_lines(pack: CompiledPack, values: Mapping[str, Any]) -> list[dict[str, Any]]:
+def row_staff_lines(
+    pack: CompiledPack,
+    values: Mapping[str, Any],
+    told: Mapping[str, Any] | None = None,
+    red: bool = False,
+    rows: Iterable[Mapping[str, Any]] = (),
+) -> list[dict[str, Any]]:
     """The row's ``_onvizit.staff_lines`` read from the confirmed ``values`` (the told-denied lines are
     added by :func:`content`): the signed "Yanıtlanmadı" lines (:func:`unanswered_lines`), then the signed
     "Doktor dikkatine" lines (:func:`attention_lines`), in pack order. A line is written once: a rule id
@@ -372,7 +422,8 @@ def row_staff_lines(pack: CompiledPack, values: Mapping[str, Any]) -> list[dict[
     out: list[dict[str, Any]] = []
     rules: set[str] = set()
     texts: set[str] = set()
-    for line in [*unanswered_lines(pack, values), *attention_lines(pack, values)]:
+    unanswered = unanswered_lines(pack, values, open_red_flags(pack, rows))
+    for line in [*unanswered, *attention_lines(pack, values, told, red)]:
         rule = line.get("rule_id")
         if line["text_tr"] in texts or (rule is not None and rule in rules):
             continue
