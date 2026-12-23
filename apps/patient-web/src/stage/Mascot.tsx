@@ -185,7 +185,8 @@ export function Mascot({
   useEffect(() => {
     for (const [s, v] of videos()) {
       if (s === frame.src || s === painted || s === under) continue;
-      if (MOUTH_BASES.has(s)) {
+      // (Not while a line video plays: its decoder keeps the CPU.)
+      if (MOUTH_BASES.has(s) && !isLine(frame.src)) {
         v.loop = true;
         if (v.paused) void (v.play() as Promise<void> | undefined)?.catch(() => undefined);
       } else v.pause();

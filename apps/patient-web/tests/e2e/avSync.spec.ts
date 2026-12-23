@@ -236,11 +236,26 @@ function frozen(s: Sample[]): number {
   return worst;
 }
 
-async function run(page: Page, kind: "video" | "mouth" | "live"): Promise<Result> {
+/** A real line of the media pack (AV_REAL: its clip, its envelope from voice/mouth.py, its line video). */
+interface Real {
+  lang: string;
+  audio: string;
+  video: string | null;
+  levels: string;
+  duration: number;
+}
+
+async function run(page: Page, kind: "video" | "mouth" | "live", real?: Real): Promise<Result> {
   const audio = speech(kind === "video" ? 7 : kind === "mouth" ? 11 : 13);
-  const { t0, t1, env } = voiced(audio);
-  const body = wav(audio);
-  const lang = kind === "mouth" ? "en" : "tr";
+  const synthetic = voiced(audio);
+  const env = real ? { fps: 50, levels: Uint8Array.from(real.levels, (c) => c.charCodeAt(0) - 48) } : synthetic.env;
+  const lv = [...env.levels];
+  const t0 = real ? lv.findIndex((l) => l >= 2) / 50 : synthetic.t0;
+  const t1 = real ? (lv.length - [...lv].reverse().findIndex((l) => l >= 2)) / 50 : synthetic.t1;
+  const body = real ? readFileSync(real.audio) : wav(audio);
+  const clipLength = real ? real.duration : audio.length / RATE;
+  const lineVideo = real?.video ? readFileSync(real.video) : LINE_MP4;
+  const lang = (real?.lang ?? (kind === "mouth" ? "en" : "tr")) as "tr" | "en" | "ar" | "ru";
   const clip = kind === "live" ? null : `/api/v1/clips/${KEY}.mp3`;
   const api = new FixtureApi({ resumeAt: "question_1", language: lang, presentation: { host: { intro_lines: [] } }, firstQuestion: { clip_url: clip } });
   await api.install(page);
@@ -256,13 +271,13 @@ async function run(page: Page, kind: "video" | "mouth" | "live"): Promise<Result
       if (id === "question") liveUrl = `/api/v1/clips/live-${id}.mp3`;
       await r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ clip_url: `/api/v1/clips/live-${id}.mp3`, speaker: "viva" }) });
     });
-    await page.route("**/api/v1/clips/live-question.mp3*", (r) => ranged(r, body, "audio/wav"));
+    await page.route("**/api/v1/clips/live-question.mp3*", (r) => ranged(r, body, real ? "audio/mpeg" : "audio/wav"));
   } else {
-    await page.route(`**/api/v1/clips/${KEY}.mp3*`, (r) => ranged(r, body, "audio/wav"));
+    await page.route(`**/api/v1/clips/${KEY}.mp3*`, (r) => ranged(r, body, real ? "audio/mpeg" : "audio/wav"));
   }
   if (kind === "video") {
     await page.route("**/media/mascot/lines/index.json", (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ schema: 1, lines: { [KEY]: {} } }) }));
-    await page.route(`**/media/mascot/lines/${KEY}.mp4`, (r) => ranged(r, LINE_MP4, "video/mp4"));
+    await page.route(`**/media/mascot/lines/${KEY}.mp4`, (r) => ranged(r, lineVideo, "video/mp4"));
   }
   await page.addInitScript((c) => window.sessionStorage.setItem("onvizit.consents", JSON.stringify(c)), CONSENTS);
   await page.goto("/");
@@ -274,10 +289,10 @@ async function run(page: Page, kind: "video" | "mouth" | "live"): Promise<Result
   const all = await page.evaluate(() => (window as unknown as { __av: Sample[] }).__av);
   const from = all.findIndex((x) => mine(x.src));
   const s = all.slice(from);
-  if (process.env.AV_DUMP_DIR) writeFileSync(`${process.env.AV_DUMP_DIR}/${kind}-${page.viewportSize()?.width}.json`, JSON.stringify({ t0, t1, levels: [...env.levels].join(""), s: all }));
+  if (process.env.AV_DUMP_DIR) writeFileSync(`${process.env.AV_DUMP_DIR}/${kind}-${real?.lang ?? "syn"}-${page.viewportSize()?.width}.json`, JSON.stringify({ t0, t1, levels: [...env.levels].join(""), s: all }));
   // A line video is made frame for frame with its clip: its lips start with the clip's first frame and end
   // with its last, so its window is the whole clip.
-  return kind === "video" ? lineVideoResult(s, 0, audio.length / RATE) : mouthResult(s, t0, t1, env);
+  return kind === "video" ? lineVideoResult(s, 0, clipLength) : mouthResult(s, t0, t1, env);
 }
 
 for (const size of [
@@ -300,5 +315,17 @@ for (const size of [
         expect(r.frozen_ms, "an open mouth on a voice that does not move").toBeLessThanOrEqual(120);
       });
     }
+  });
+}
+
+// Real lines of the media pack, one per language, where AV_REAL names them (a measurement for the audit, with
+// the pack's own clips and line video: AV_REAL=<json list of Real>). The Turkish one has its line video.
+for (const real of process.env.AV_REAL ? (JSON.parse(readFileSync(process.env.AV_REAL, "utf8")) as Real[]) : []) {
+  test(`a real ${real.lang} line of the media pack${real.video ? " with its line video" : ""}`, async ({ page }, info) => {
+    test.setTimeout(120_000);
+    const kind = real.video ? "video" : "mouth";
+    const r = await run(page, kind, real);
+    await info.attach(`av-sync-real-${real.lang}.json`, { body: JSON.stringify(r), contentType: "application/json" });
+    console.log(`av-sync real-${real.lang} ${kind} ${JSON.stringify(r)}`);
   });
 }

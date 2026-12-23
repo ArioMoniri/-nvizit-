@@ -53,8 +53,15 @@ export function voiceLevel(): number {
 
 /** The lips may be this far (seconds) from the voice; beyond half of it they play a little faster or slower. */
 export const MAX_OFFSET_S = 0.08;
-/** Beyond this offset the video jumps to the voice's time instead (at most once per `SEEK_GAP_MS`). */
-export const SEEK_OFFSET_S = 0.08;
+/**
+ * Beyond this offset the video jumps to the voice's time instead (at most once per `SEEK_GAP_MS`). A jump
+ * stalls the decoder for a moment, so smaller offsets are taken up by pace: measured on a loaded kiosk, a jump
+ * at 80 ms made the lips fall behind again and again (p98 offset 304 ms against 19 ms).
+ */
+export const SEEK_OFFSET_S = 0.3;
+/** Beyond the resync offset (80 ms) the lips catch up faster (16 %): back within it in about half a second. */
+export const RESYNC_OFFSET_S = 0.08;
+const CATCH_UP = 0.16;
 const SEEK_GAP_MS = 400;
 /** A voice stalled this long: the line video is taken off (the idle face with a closed mouth shows instead). */
 export const HOLD_MS = 100;
@@ -108,7 +115,9 @@ export function followVoice(video: HTMLVideoElement, voice: HTMLAudioElement, on
         // not seekable yet: the next frame tries again
       }
     }
-    const nudge = behind > MAX_OFFSET_S / 2 ? 1 + NUDGE : behind < -MAX_OFFSET_S / 2 ? 1 - NUDGE : 1;
+    const off = Math.abs(behind);
+    const step = off > RESYNC_OFFSET_S ? CATCH_UP : off > MAX_OFFSET_S / 2 ? NUDGE : 0;
+    const nudge = behind > 0 ? 1 + step : 1 - step;
     const rate = voice.playbackRate * nudge;
     if (Math.abs(video.playbackRate - rate) > 1e-6) video.playbackRate = rate;
   };
@@ -155,6 +164,15 @@ export function followVoice(video: HTMLVideoElement, voice: HTMLAudioElement, on
         onHold?.(true);
       }
     } else {
+      // Back from a stall: the paused lips are put on the voice's time before they go on (a jump costs
+      // nothing while they stand still).
+      if (stallSince !== null && Math.abs(video.currentTime - voice.currentTime) > MAX_OFFSET_S / 2) {
+        try {
+          video.currentTime = voice.currentTime;
+        } catch {
+          // not seekable yet: pace takes it up
+        }
+      }
       stallSince = null;
       if (held) {
         held = false;

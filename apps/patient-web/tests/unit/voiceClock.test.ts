@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { HOLD_MS, LATE_MS, MAX_OFFSET_S, SEEK_OFFSET_S, followVoice } from "@/lib/voiceClock";
+import { HOLD_MS, LATE_MS, MAX_OFFSET_S, RESYNC_OFFSET_S, SEEK_OFFSET_S, followVoice } from "@/lib/voiceClock";
 import { initialMascot, mascotReducer } from "@/stage/mascot";
 
 /** A media element as far as the clock uses it: time, rate, readiness, play/pause and events. */
@@ -110,7 +110,7 @@ describe("the lips follow the voice (lib/voiceClock)", () => {
     expect(video.plays).toBe(1);
   });
 
-  it("resyncs a drift beyond 80 ms by a jump, at most one jump at a time", () => {
+  it("resyncs a drift beyond 80 ms: faster pace beyond 80 ms, a jump beyond 0.3 s, one jump at a time", () => {
     const video = new FakeMedia();
     const voice = new FakeMedia();
     followVoice(asVideo(video), asAudio(voice), () => undefined);
@@ -118,10 +118,19 @@ describe("the lips follow the voice (lib/voiceClock)", () => {
     voice.currentTime = 0.02;
     voice.fire("playing");
     voice.currentTime = 2.0;
-    video.currentTime = 2.0 - SEEK_OFFSET_S - 0.01;
+    video.currentTime = 2.0 - RESYNC_OFFSET_S - 0.02; // 100 ms behind: catches up faster, no jump
+    step();
+    expect(video.currentTime).toBeCloseTo(1.9);
+    expect(video.playbackRate).toBeGreaterThanOrEqual(1.15);
+    video.currentTime = 2.05; // 50 ms ahead: a gentle slow-down
+    step();
+    expect(video.playbackRate).toBeCloseTo(0.92);
+    video.currentTime = 2.0 - SEEK_OFFSET_S - 0.05; // far behind: one jump
     step();
     expect(video.currentTime).toBe(2.0);
-    expect(SEEK_OFFSET_S).toBeLessThanOrEqual(0.08);
+    video.currentTime = 1.5;
+    step(); // a second jump right after is not made: the first is let settle
+    expect(video.currentTime).toBe(1.5);
   });
 
   it("a stalled voice stops the lips at once and takes the line video off after HOLD_MS; it comes back on the voice's time", () => {
