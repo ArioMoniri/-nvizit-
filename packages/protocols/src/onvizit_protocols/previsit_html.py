@@ -197,6 +197,16 @@ def _entries(extras: Mapping[str, Any], key: str) -> list[Mapping[str, Any]]:
     return [e for e in found if isinstance(e, Mapping)] if isinstance(found, Sequence) else []
 
 
+def _doctor_attention(extras: Mapping[str, Any]) -> str:
+    """K3E-STAFFLINES: the pack's signed "Doktor dikkatine" lines (``d_*`` rule ids) the row carries, in
+    the row's order, right after the severity. Never red, never a level. Absent when none."""
+    lines = [x for x in _entries(extras, "staff_lines") if str(x.get("rule_id") or "").startswith("d_")]
+    if not lines:
+        return ""
+    items = "".join(f'<li data-rule="{_e(x.get("rule_id"))}">{_e(x.get("text_tr"))}</li>' for x in lines)
+    return f'<section class="att" data-block="doctor_attention"><h2>Dikkat</h2><ul>{items}</ul></section>'
+
+
 def _red(extras: Mapping[str, Any]) -> str:
     red = extras.get("red")
     if not (isinstance(red, Mapping) and red.get("value") is True):
@@ -401,7 +411,7 @@ def render(content: Mapping[str, Any], field_map: FieldMap, *, content_sha256: s
         f'<meta name="{META_MAP}" content="{_e(field_map.version)}">'
         f"<title>Ön vizit özeti</title><style>{_CSS}</style></head><body>"
         f"{_degraded(extras)}{_reason(content, field_map, extras)}{_completion(extras)}{_red(extras)}"
-        f"{_attention(extras)}"
+        f"{_attention(extras)}{_doctor_attention(extras)}"
         f"<main>{_patient_questions(extras)}{_important(extras)}</main>"
         f"{_footer(extras)}</body></html>\n"
     )

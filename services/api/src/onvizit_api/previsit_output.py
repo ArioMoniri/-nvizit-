@@ -204,7 +204,12 @@ def build(
         side_replies=side_replies,
         patient_questions=patient_questions,
         icd_suggestions=icd_suggestions,
-        staff_lines=previsit.unanswered_lines(pack, inputs.values),
+        # Revision 29 S2's "Yanıtlanmadı" lines, then the pack's signed "Doktor dikkatine" d_* lines
+        # (K3E-STAFFLINES, Medical Directorate ruling 2026-12-23).
+        staff_lines=[
+            *previsit.unanswered_lines(pack, inputs.values),
+            *previsit.attention_lines(pack, inputs.values),
+        ],
         told_denied_entries=told_denied_entries,
         told_denied_gate_entries=told_denied_gate_entries,
         facts=[
