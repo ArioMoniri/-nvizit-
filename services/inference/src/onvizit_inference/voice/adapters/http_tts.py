@@ -239,8 +239,8 @@ class HttpTts:
         return sha256_json(facts)[:16]
 
     def fingerprint_for(self, voice: str, fmt: str) -> str:
-        """The fingerprint a line rendered now by the first endpoint gets: a kept clip with it is current (owner
-        decision 202: Vida's told confirmations play again from the pod's cache)."""
+        """The fingerprint a line rendered now by the first endpoint gets: a kept clip with it is current
+        (owner decision 202: Vida's told confirmations play again from the pod's cache)."""
         return self._fingerprint("primary", self.shape, voice, fmt)
 
     async def _one(
