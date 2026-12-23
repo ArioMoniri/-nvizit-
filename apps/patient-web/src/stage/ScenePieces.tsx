@@ -305,7 +305,7 @@ export function ApprovedStamp({ word, play, still, skip, ms, sheetRef }: { word:
           {/* a rubber stamp's ink: worn in places */}
           <filter id="sg-stamp-ink" x="-5%" y="-5%" width="110%" height="110%">
             <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="7" result="n" />
-            <feColorMatrix in="n" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -2.2 1.7" result="m" />
+            <feColorMatrix in="n" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -1.1 1.5" result="m" />
             <feComposite in="SourceGraphic" in2="m" operator="in" />
           </filter>
         </defs>
