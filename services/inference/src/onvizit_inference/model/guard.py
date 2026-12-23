@@ -14,7 +14,9 @@ Every call through :class:`~onvizit_inference.model.gateway.ModelGateway` passes
   objects); the fields the client itself writes (model, messages, instructions, input, stream) are refused.
   Shown in logs only with every value under a key named like a key, token, secret or password redacted.
 * **Output budget per lane.** ``model.max_output`` (``{"extraction": 1500, ...}``): the ``max_tokens`` a
-  lane's call is sent with, so a runaway think ends at a known length, well before the timeout.
+  lane's call is sent with, so a runaway think ends at a known length, well before the timeout. Empty by
+  default: each lane keeps its own per-request sizing (the extraction budgets of sim review r31 F2, the
+  ranker's and the translation's short answers); a lane set here is sent with its value, the others not.
 """
 
 from __future__ import annotations
@@ -41,29 +43,6 @@ _SECRET_KEY = re.compile(r"key|token|secret|passw|auth|credential", re.IGNORECAS
 REDACTED = "***"
 #: The jobs ``model.thinking_lanes`` and ``model.max_output`` may name.
 GUARD_JOBS = JOBS - {"probe", "other"}
-
-#: The output tokens each lane's call is sent with unless ``model.max_output`` says otherwise: the sizes the
-#: lanes ask for today (their prompts' longest expected answer, with room). The ranker, the rank plan and the
-#: translation size theirs per request (a short budget for a short answer) and are not listed: a value set
-#: for one of them replaces its own sizing. services/api ``settings_registry`` has the same map as the
-#: default of ``model.max_output``.
-DEFAULT_MAX_TOKENS: dict[str, int] = {
-    "planner": 256,
-    "extraction": 1500,
-    "interpret": 400,
-    "list_name": 80,
-    "context_flags": 600,
-    "context_questions": 900,
-    "red_check": 600,
-    "followup": 200,
-    "side_reply": 120,
-    "summary": 900,
-    "note": 1500,
-    "story": 1500,
-    "judge": 8,
-    "icd": 700,
-    "icd_verify": 200,
-}
 
 
 def valid_names(value: Any) -> bool:
@@ -133,7 +112,7 @@ class ModelGuard:
     thinking: str = "off"
     thinking_lanes: dict[str, str] = field(default_factory=dict)
     extra_body: dict[str, Any] = field(default_factory=dict)
-    max_tokens: dict[str, int] = field(default_factory=lambda: dict(DEFAULT_MAX_TOKENS))
+    max_tokens: dict[str, int] = field(default_factory=dict)
 
     def refusal(self, name: str) -> str | None:
         """None when ``name`` may be called; else the code of the refusal."""

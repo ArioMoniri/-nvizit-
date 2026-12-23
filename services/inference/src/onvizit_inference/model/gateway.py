@@ -46,7 +46,7 @@ from onvizit_inference.model.base import (
     ProviderAdapter,
 )
 from onvizit_inference.model.chat import ChatAdapter
-from onvizit_inference.model.guard import DEFAULT_MAX_TOKENS, GUARD_JOBS, ModelGuard
+from onvizit_inference.model.guard import GUARD_JOBS, ModelGuard
 from onvizit_inference.model.jsonout import check, failure, first_object, strip_reasoning
 from onvizit_inference.model.pool import (
     BREAKER_STATES,
@@ -119,7 +119,6 @@ def guard_from_settings(settings: Settings) -> ModelGuard:
     return ModelGuard(
         allowed=frozenset(settings.llm_allowed_names),
         thinking=settings.llm_thinking if settings.llm_thinking in ("off", "on") else "off",
-        max_tokens=dict(DEFAULT_MAX_TOKENS),
     )
 
 

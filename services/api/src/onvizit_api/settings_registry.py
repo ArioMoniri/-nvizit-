@@ -145,25 +145,6 @@ MODEL_JOBS = frozenset(
         "icd_verify",
     }
 )
-#: The ``max_tokens`` each lane's model call is sent with (services/inference ``model.guard
-#: .DEFAULT_MAX_TOKENS``): what the lanes ask for, sized from their prompts' longest answer.
-MODEL_MAX_TOKENS = {
-    "planner": 256,
-    "extraction": 1500,
-    "interpret": 400,
-    "list_name": 80,
-    "context_flags": 600,
-    "context_questions": 900,
-    "red_check": 600,
-    "followup": 200,
-    "side_reply": 120,
-    "summary": 900,
-    "note": 1500,
-    "story": 1500,
-    "judge": 8,
-    "icd": 700,
-    "icd_verify": 200,
-}
 #: Fields of a model request an extra body may not set (the client writes them; the model name above all).
 MODEL_RESERVED_FIELDS = frozenset({"model", "messages", "instructions", "input", "stream", "prompt"})
 MODEL_EXTRA_MAX_BYTES = 4096
@@ -463,7 +444,7 @@ _SPECS = (
     _spec(
         "model.max_output",
         "object",
-        "lane name → 8–16384, the `max_tokens` its calls are sent with",
+        "lane name → 8–16384, the `max_tokens` its calls are sent with (a lane not named keeps its own)",
         "Settings › Model",
         "live",
         INFERENCE,
@@ -471,7 +452,8 @@ _SPECS = (
             "type": "object",
             "additionalProperties": {"type": "integer", "minimum": 8, "maximum": 16384},
             "maxProperties": 32,
-            "default": dict(MODEL_MAX_TOKENS),
+            # Empty: each lane keeps its own per-request sizing; a lane named here is sent with its value.
+            "default": {},
         },
     ),
     _spec(

@@ -522,7 +522,8 @@ def test_the_extra_body_is_audited_with_its_secrets_hidden():
 
 
 def test_the_output_budgets_and_lane_names_are_the_speech_services_own():
-    """``model.max_output``'s default and the lane names are services/inference ``model/guard.py``'s."""
+    """``model.max_output`` is empty by default (each lane keeps its own sizing) and names the lanes of
+    services/inference ``model/base.py``."""
     import ast
 
     src = REPO / "services" / "inference" / "src" / "onvizit_inference" / "model"
@@ -536,6 +537,9 @@ def test_the_output_budgets_and_lane_names_are_the_speech_services_own():
                 return node.value
         raise AssertionError(name)
 
-    assert ast.literal_eval(assigned(guard, "DEFAULT_MAX_TOKENS")) == reg.MODEL_MAX_TOKENS
+    assert reg.REGISTRY["model.max_output"].default == {}
+    assert "DEFAULT_MAX_TOKENS" not in {
+        getattr(t, "id", None) for n in guard.body for t in getattr(n, "targets", [])
+    }
     jobs = ast.literal_eval(assigned(base, "JOBS").args[0])
     assert set(jobs) - {"probe", "other"} == reg.MODEL_JOBS

@@ -116,23 +116,7 @@
         "maximum": 16384
       },
       "maxProperties": 32,
-      "default": {
-        "planner": 256,
-        "extraction": 1500,
-        "interpret": 400,
-        "list_name": 80,
-        "context_flags": 600,
-        "context_questions": 900,
-        "red_check": 600,
-        "followup": 200,
-        "side_reply": 120,
-        "summary": 900,
-        "note": 1500,
-        "story": 1500,
-        "judge": 8,
-        "icd": 700,
-        "icd_verify": 200
-      }
+      "default": {}
     },
     "model.interactive_budget_ms": {
       "type": "integer",
