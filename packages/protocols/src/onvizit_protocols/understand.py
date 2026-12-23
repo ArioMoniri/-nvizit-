@@ -8532,6 +8532,9 @@ class _LossOfFunction:
     #: When set, a negated verb counts only first in the reply or after one of these words or an eye word
     #: ("gözüm görmüyor", "birden göremiyorum", "hiçbir şey göremiyorum"; never "kan görmedim").
     only_after: frozenset[str] = frozenset()
+    #: Verbs that say nothing of the function when a body part is named ("kolum tutmuyor": the arm, not
+    #: the urine held, to bladder_bowel_change).
+    body_blocks: tuple[str, ...] = ()
 
 
 #: The words a "göremiyorum" of lost sight follows ("birden", "hiçbir şey", "bir an", "net", "artık").
@@ -8566,7 +8569,7 @@ _LOSS_OF_FUNCTION: dict[str, _LossOfFunction] = {
     "saddle_anaesthesia": _LossOfFunction(verbs=_LOF_FEEL, nouns=r"his(?:si|sim)?"),
     "cold_painful_limb": _LossOfFunction(verbs=_LOF_FEEL, nouns=r"his(?:si|sim)?"),
     "limb_cold_numb": _LossOfFunction(verbs=_LOF_FEEL, nouns=r"his(?:si|sim)?"),
-    "bladder_bowel_change": _LossOfFunction(verbs=(*_LOF_FEEL, "tut")),
+    "bladder_bowel_change": _LossOfFunction(verbs=(*_LOF_FEEL, "tut"), body_blocks=("tut",)),
     "mscc_symptoms": _LossOfFunction(verbs=(*_LOF_FEEL, "tut", "kaldir", "oynat"), nouns=r"his(?:si|sim)?"),
 }
 _LOF_GLUE = frozenset({"hic", "hicbir", "sey", "de", "da", "ki", "bile", "artik", "hep", "pek"})
@@ -8588,6 +8591,7 @@ _LOF_NO_WORDS = frozenset({"hayir", "hayr", "yok", "yoo", "yo", "no"})
 #: "iyiyim" with no body part or function named ("bir şey hissetmiyorum, iyiyim"): a denial; it never
 #: cancels a named loss ("iyiyim ama gözüm görmüyor", "iyiyim, sadece kolumu kaldıramıyorum").
 _LOF_FINE = frozenset({"iyiyim", "iyiyiz"})
+_LOF_CONTRAST = frozenset({"ama", "fakat", "ancak", "lakin", "sadece", "yalniz", "yalnizca"})
 #: Body parts and sides a lost function is said of (folded word starts; "el" only as its own forms).
 _LOF_BODY = re.compile(
     r"^(?:goz|kol|bacag|bacak|ayag|ayak|yuz|apis|kalca|parmag|parmak|kasig|kasik|bebeg|bebek|taraf|"
@@ -8605,6 +8609,7 @@ def _bare_sense(words: Sequence[str]) -> bool:
     if any(w in ("hic", "hicbir") for w in words):
         return False
     said = [w for w in words if w not in _LOF_GLUE and w not in _FILLERS and w not in _LOF_NO_WORDS]
+    said = [w for w in said if w not in _LOF_CONTRAST]
     return len(said) == 1 and bool(_LOF_BARE_SENSE.match(said[0]))
 
 
@@ -8657,7 +8662,8 @@ def _lof_hit(item: ItemTerms, words: Sequence[str]) -> tuple[bool, bool]:
         if _LOF_IF.search(w):
             continue  # "kıpırdamazsa diye korkuyorum": a worry about "if", never the sign said
         lead = not lof.only_after or not before or before in lof.only_after or before.startswith("goz")
-        if _lof_neg(w, lof.verbs) and lead and not _lof_other_object(words, k, concrete):
+        blocked = lof.body_blocks and _lof_neg(w, lof.body_blocks) and any(_LOF_BODY.match(x) for x in words)
+        if _lof_neg(w, lof.verbs) and lead and not blocked and not _lof_other_object(words, k, concrete):
             hit = True
         elif nouns is not None and nouns.match(w):
             if after in _LOF_ABSENT or _lof_neg(after, lof.noun_verbs):
@@ -8706,7 +8712,7 @@ def _loss_of_function_yes(item: ItemTerms, text: str, got: Understanding) -> Und
         return got
     words = [t for t in tokens(text) if t not in (",", ".", ";", "!")]
     if _bare_sense(words) and {"hisset", "gor"} & set(_LOSS_OF_FUNCTION[item.item_id].verbs):
-        if any(w in _LOF_NO_WORDS for w in words):
+        if any(w in _LOF_NO_WORDS for w in words) and not any(w in _LOF_CONTRAST for w in words):
             return got  # MED-DIRECTOR ruling (a): "hayır, hissetmiyorum" is a denial, read as before
         return Understanding()  # MED-DIRECTOR ruling (c): a bare "hissetmiyorum" / "görmüyorum"
     if loss_of_function_said(item, text):
