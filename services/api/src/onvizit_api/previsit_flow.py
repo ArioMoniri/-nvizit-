@@ -47,6 +47,7 @@ from onvizit_obs import SafeError
 from onvizit_protocols import previsit
 from onvizit_protocols.form_map import FieldMap, FieldMapError
 from onvizit_protocols.form_maps import FormMapRegistry
+from onvizit_protocols.staff_lines import told_for_lines
 from onvizit_protocols.summary import render_value, told_from_pending
 from sqlalchemy import event as sa_event
 from sqlalchemy import func, select
@@ -675,6 +676,8 @@ class PrevisitFlow:
             completion={"status": "incomplete", **stopped} if mark and stopped else None,
             model_note=m.model_note if stop is None else None,
             model_alerts=alerts,
+            # K3E-STAFFLINES: the told, unconfirmed facts a red row's signed "Doktor dikkatine" line may read.
+            told=told_for_lines(to_plain(get(state, "pending_confirmations")) or []),
         )
         texts = m.texts
         try:

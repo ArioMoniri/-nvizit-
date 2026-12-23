@@ -300,9 +300,21 @@ def _red_rule_inputs() -> list[tuple[str, str]]:
 
 
 def test_8_the_pre_eclampsia_signs_are_red_rule_inputs() -> None:
+    """On a line where pack revision 34 is signed (the pre-eclampsia RED rules, decisions 155/158), each
+    sign is a RED-rule input; on a line without it (reader-misreads) there are no such rules."""
+    from onvizit_protocols.answer_support import _read_items
+
     inputs = set(_red_rule_inputs())
+    assert inputs
+    rules = [r for r in REGISTRY.pack("kadin_dogum").red_rules if r.id.startswith("r_obs_preeclampsia")]
+    signed_34 = "revision 34 (hotfix: the pre-eclampsia" in (
+        REPO / "content" / "packs" / "SIGNOFF.md"
+    ).read_text(encoding="utf-8")
+    assert bool(rules) == signed_34, (signed_34, [r.id for r in rules])
+    read = set().union(*(_read_items(r.when) for r in rules)) if rules else set()
     for item_id in ("obs_severe_headache_vision", "obs_sudden_swelling", "obs_upper_abdominal_pain"):
-        assert ("kadin_dogum", item_id) in inputs, item_id
+        if signed_34:
+            assert item_id in read and ("kadin_dogum", item_id) in inputs, item_id
 
 
 def test_8_sweep_no_red_rule_input_reads_a_litotes_or_not_noticing_as_no() -> None:
