@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { OrbHalo } from "@onvizit/ui/brand";
 import { OrbIntro } from "@/brand/OrbIntro";
+import { OrbTcFill } from "@/brand/OrbTcFill";
 import { OrbWipe } from "@/brand/OrbWipe";
 import { useI18n } from "@/i18n/context";
 import { api, ApiError } from "@/lib/api";
@@ -43,6 +44,8 @@ export function StageOnboarding({ presentation, onVerified }: { presentation: Pr
   const [picked, setPicked] = useState(false);
   const [exists, setExists] = useState(false);
   const [size, setSize] = useState({ h: 0, w: 0 });
+  /** Keys pressed on the keypad (the colourful Ö waits while the patient types). */
+  const [keys, setKeys] = useState(0);
 
   const lookup = async () => {
     if (digits.length !== TC_DIGITS || busy) return;
@@ -106,6 +109,8 @@ export function StageOnboarding({ presentation, onVerified }: { presentation: Pr
           {/* Owner decision 156: the welcome orb and the orb wipe between these pages. */}
           <OrbIntro greeting={o.welcome} />
           <OrbWipe step={step} content=".sg-say__turn" />
+          {/* The colourful Ö fills now and then on the T.C. screen only (never during the pre-visit). */}
+          {step === "tc" ? <OrbTcFill keys={keys} notice={!!note} busy={busy} /> : null}
           <main className="sg-say" aria-live="polite">
             <div className="sg-say__turn" key={step}>
               <h1 className="sg-line">{line}</h1>
@@ -159,9 +164,13 @@ export function StageOnboarding({ presentation, onVerified }: { presentation: Pr
                 canGo={digits.length === TC_DIGITS}
                 onDigit={(d) => {
                   setNote(null);
+                  setKeys((k) => k + 1);
                   setDigits((v) => (v.length < TC_DIGITS ? v + d : v));
                 }}
-                onErase={() => setDigits((v) => v.slice(0, -1))}
+                onErase={() => {
+                  setKeys((k) => k + 1);
+                  setDigits((v) => v.slice(0, -1));
+                }}
                 onGo={() => void lookup()}
               />
             ) : step === "appt2" ? (

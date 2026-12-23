@@ -151,3 +151,172 @@
     border-radius: 32px;
   }
 }
+
+/* ---------- The colourful Ö of the T.C. screen (OrbTcFill) ---------- */
+/* The Önvizit logo in the header corner opposite the Vivax mark (which keeps its own place, .sg-foot):
+   top inline-start, over nothing (the keypad, the number, the notice and Viva are all below or beside it). */
+.stg > .ob-tcbrand {
+  position: absolute;
+  inset-inline-start: 1rem;
+  top: 0.75rem;
+  height: 3.25rem;
+  display: flex;
+  align-items: center;
+  z-index: 2;
+  pointer-events: none;
+  /* The logo and its fill are drawn left to right in every language (it is a word mark). */
+  direction: ltr;
+}
+.ob-tcbrand .ob-tcbrand__wm {
+  --ob-fs: clamp(24px, 1.6rem, 42px) !important;
+}
+.ob-fill {
+  position: absolute;
+  left: var(--fx, 0);
+  top: var(--fy, 0);
+  width: var(--fw, 0);
+  height: var(--fh, 0);
+  opacity: 0;
+  visibility: hidden;
+  line-height: 0;
+  pointer-events: none;
+  --ob-mint: #a8ebdd;
+  --ob-teal: #3cc4c6;
+  --ob-aqua: #8ec5ff;
+  --ob-lilac: #b9a8f4;
+  --ob-pink: #f4bcd8;
+  --ob-pearl: #f8f6ff;
+  --ob-depth: #0062d6;
+}
+.ob-fill[data-on] {
+  visibility: visible;
+}
+.ob-fill span {
+  position: absolute;
+  display: block;
+}
+/* The body of the Ö: the lower 74 of the glyph's 96 hundredths of an em, a circle that clips the colour. */
+.ob-fill__body {
+  left: 0;
+  top: 22.917%;
+  width: 100%;
+  height: 77.083%;
+  border-radius: 50%;
+  overflow: hidden;
+  isolation: isolate;
+  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.75);
+}
+.ob-fill__pearl {
+  inset: 0;
+  border-radius: 50%;
+  opacity: 0;
+  background:
+    radial-gradient(40% 34% at 36% 30%, #fff, transparent 75%),
+    radial-gradient(closest-side, var(--ob-pearl) 62%, color-mix(in srgb, var(--ob-lilac) 30%, var(--ob-pearl)) 100%);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ob-lilac) 55%, transparent);
+}
+/* The colour: a blob wider than the Ö with an uneven outline; it rises and turns, so its edge lives. */
+.ob-fill__liquid {
+  left: -32%;
+  top: -32%;
+  width: 164%;
+  height: 164%;
+  border-radius: 46% 54% 41% 59% / 57% 43% 57% 43%;
+  overflow: hidden;
+  background:
+    radial-gradient(30% 26% at 70% 36%, var(--ob-teal), transparent 72%),
+    radial-gradient(30% 28% at 30% 50%, var(--ob-lilac), transparent 72%),
+    radial-gradient(32% 26% at 48% 72%, var(--ob-pink), transparent 72%),
+    linear-gradient(140deg, var(--ob-mint), var(--ob-aqua) 40%, var(--ob-lilac) 70%, var(--ob-pink));
+  will-change: transform;
+}
+.ob-fill__swirl {
+  inset: 12%;
+  border-radius: 50%;
+  opacity: 0.55;
+  background: conic-gradient(from 20deg, var(--ob-mint), var(--ob-teal), var(--ob-aqua), var(--ob-lilac), var(--ob-pink), var(--ob-aqua), var(--ob-mint));
+  will-change: transform;
+}
+/* The logo's own light on top once it is full: the specular spot and the brand-blue depth. */
+.ob-fill__gloss {
+  inset: 0;
+  border-radius: 50%;
+  opacity: 0;
+  background:
+    radial-gradient(15% 10% at 36% 24%, rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0) 100%),
+    radial-gradient(32% 26% at 38% 34%, rgba(255, 255, 255, 0.5), transparent 80%),
+    radial-gradient(closest-side, transparent 70%, color-mix(in srgb, var(--ob-depth) 14%, transparent) 90%, transparent 97%);
+}
+/* The sheen round the ring: an iridescent rim, masked to a band once (the mask is never animated). */
+.ob-fill__ring {
+  left: -6%;
+  top: calc(22.917% - 6% * 74 / 96);
+  width: 112%;
+  height: calc(77.083% * 1.12);
+  border-radius: 50%;
+  opacity: 0;
+  background: conic-gradient(from 0deg, var(--ob-teal), var(--ob-lilac), var(--ob-pink), var(--ob-aqua), var(--ob-mint), var(--ob-teal));
+  -webkit-mask: radial-gradient(closest-side, transparent 84%, #000 87% 95%, transparent 100%);
+  mask: radial-gradient(closest-side, transparent 84%, #000 87% 95%, transparent 100%);
+  will-change: transform, opacity;
+}
+/* A soft, uneven glow behind the Ö while it fills (small: it never reaches past the logo's own box by much). */
+.ob-fill__glow {
+  left: -18%;
+  top: calc(22.917% - 18% * 74 / 96);
+  width: 136%;
+  height: calc(77.083% * 1.36);
+  border-radius: 44% 56% 52% 48% / 55% 46% 54% 45%;
+  opacity: 0;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--ob-aqua) 45%, transparent) 40%, color-mix(in srgb, var(--ob-lilac) 26%, transparent) 70%, transparent 100%);
+  will-change: transform, opacity;
+}
+/* The dots: 15 hundredths of an em, 34 apart, at the top of the glyph. */
+.ob-fill__dot {
+  top: 0;
+  width: 20.27%;
+  height: 15.625%;
+  border-radius: 50%;
+  overflow: hidden;
+}
+.ob-fill__dot--l {
+  left: 16.89%;
+}
+.ob-fill__dot--r {
+  left: 62.84%;
+}
+.ob-fill__drop {
+  inset: 0;
+  border-radius: 50%;
+  opacity: 0;
+  background:
+    radial-gradient(40% 36% at 36% 30%, rgba(255, 255, 255, 0.9), transparent 75%),
+    linear-gradient(140deg, var(--ob-mint), var(--ob-aqua) 40%, var(--ob-lilac) 70%, var(--ob-pink));
+}
+/* Reduced motion: the still logo (the view never plays the fill; this holds it hidden in any case). */
+@media (prefers-reduced-motion: reduce) {
+  .ob-fill {
+    display: none;
+  }
+}
+html:is([data-motion="reduce"], [data-orb-motion="still"]) .ob-fill {
+  display: none;
+}
+/* Reduced transparency: no translucent glow or swirl; the colour and the ring stay opaque. */
+@media (prefers-reduced-transparency: reduce) {
+  .ob-fill__glow {
+    display: none;
+  }
+  .ob-fill__swirl {
+    opacity: 1;
+    background: conic-gradient(from 20deg, var(--ob-mint), var(--ob-aqua), var(--ob-lilac), var(--ob-pink), var(--ob-mint));
+  }
+}
+html[data-transparency="reduce"] .ob-fill__glow {
+  display: none;
+}
+@media (forced-colors: active) {
+  .ob-fill {
+    display: none;
+  }
+}

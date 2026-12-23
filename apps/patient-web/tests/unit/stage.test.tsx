@@ -685,6 +685,20 @@ describe("the first screens: T.C. number and the appointment", () => {
     expect(done).toHaveBeenCalledWith({ lookupId: two.lookup_id, appointment: expect.objectContaining({ choice_id: "c2" }) }, false);
   });
 
+  it("the colourful Ö stands on the T.C. screen only (never on the appointment pages or in the pre-visit)", async () => {
+    mockApi({}, null, { "/booth/lookup": () => json(two) });
+    mount();
+    const brand = document.querySelector("[data-testid='orb-tc-fill']");
+    expect(brand).not.toBeNull();
+    expect(brand!.getAttribute("aria-hidden")).toBe("true");
+    // No words of its own: the screen reader hears the page as before.
+    expect(screen.queryByRole("img", { name: "Önvizit" })).toBeNull();
+    await key("10000000146");
+    await userEvent.click(screen.getByRole("button", { name: tr.stage.onboarding.go }));
+    await screen.findByText(tr.stage.onboarding.pick);
+    expect(document.querySelector("[data-testid='orb-tc-fill']")).toBeNull();
+  });
+
   it("'Benim değil' deletes the lookup and returns to the number; refusals are said plainly", async () => {
     let answer: () => Response = () => json({ ...two, appointments: [two.appointments[0]] });
     const calls = mockApi({}, null, { "/reject": () => new Response(null, { status: 204 }), "/booth/lookup": () => answer() });
