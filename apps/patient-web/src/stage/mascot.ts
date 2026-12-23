@@ -18,9 +18,9 @@ export type ClipKey = "idle" | "speaking" | "notes" | "check" | "lookaway" | "ho
  */
 export type OptionalClip = "nod" | "close_proud" | "serious" | "clap" | "lean_in" | "cup_ear";
 /**
- * The hearing reactions (she could not hear the patient well) are not filmed yet: until `lean_in.mp4` and
- * `cup_ear.mp4` are bundled she plays her turn back toward the patient (`lookback`), an existing pose that
- * reads as leaning in to listen. docs/speech-adapters.md, "Hearing", lists the clips to make.
+ * The hearing reactions (she could not hear the patient well): `lean_in.mp4` and `cup_ear.mp4` (filmed
+ * 2026-12-23, docs/speech-adapters.md, "Hearing"). Where one is missing or fails to load she plays her turn
+ * back toward the patient (`lookback`) instead, an existing pose that reads as leaning in to listen.
  */
 export const REACTION_STANDIN: Partial<Record<OptionalClip, ClipKey>> = { lean_in: "lookback", cup_ear: "lookback" };
 const STANDIN_S = 2.2;

@@ -96,11 +96,13 @@ question and 15 s apart. The lines are keyed `hearing_far`, `hearing_close`, `he
 `hearing_unclear`, phrase ids of `content/phrases` (signed with the hint and the meter's names, owner decision
 162, 2026-12-23: `content/phrases/SIGNOFF.md`, `docs/review/signoff-162-hearing.md`); `hearing.prompts` is on at install.
 
-Clips to film (no video spend yet; until then the turn back toward the patient, `lookback`, about 2 s of it,
-stands in): `lean_in.mp4`, Viva leans a little toward the camera as if to hear better (about 1.5 s, starts
-and ends in the idle pose); `cup_ear.mp4`, Viva lifts a hand to her ear for a moment (about 1.5 s, same
-framing as `idle.mp4`). Both go in `public/stage/clips/manifest.json` as the optional clips `lean_in` and
-`cup_ear`, played once, unpaced.
+The two clips (filmed 2026-12-23): `lean_in.mp4`, Viva leans a little toward the camera as if to hear better,
+and `cup_ear.mp4`, Viva lifts her hand to her ear for a moment. Each is 1.52 s, starts and ends in the idle pose
+and has the framing of `idle.mp4`. They are listed in `public/stage/clips/manifest.json` as the optional clips
+`lean_in` and `cup_ear`, played once, unpaced. Where a clip is missing or fails to load, about 2 s of the turn
+back toward the patient (`lookback`) stands in. How they were made: magi_2, 4 s at 1080p, with the master still as
+both first and last frame, no audio; the motion (the first 2.7 s and 3.0 s) sped up to 1.52 s; near-white lifted
+to pure white; 720x720 H.264 High, CRF 23, 12-frame GOP, faststart.
 
 ## Interim transcripts
 
