@@ -149,7 +149,8 @@ async def test_a_change_is_stored_versioned_audited_and_served_with_no_restart(p
     history = await _rows(raw_dsn, "SELECT * FROM runtime_settings_history ORDER BY version")
     assert [(r["version"], r["key"], r["old_value"], r["new_value"], r["forced"]) for r in history] == [
         (1, "model.max_parallel", "64", "128", False),
-        (2, "colleague.mode", '"voice_only"', '"off"', False),
+        # Owner request 2026-12-23 ("video and voice for Viva and Vida"): colleague.mode defaults to video.
+        (2, "colleague.mode", '"video"', '"off"', False),
     ]
     assert {r["changed_by"] for r in history} == {who}
     audit = await _rows(raw_dsn, "SELECT * FROM audit_log WHERE action = 'settings.update' ORDER BY id")
@@ -328,7 +329,8 @@ async def test_the_booth_reads_its_presentation_and_nothing_else(pod):
     assert r.status_code == 200, r.text
     body = r.json()
     assert body["version"] == 3
-    assert body["colleague"]["name"] == "Deniz" and body["colleague"]["mode"] == "voice_only"
+    # colleague.mode keeps its default, video (owner request 2026-12-23).
+    assert body["colleague"]["name"] == "Deniz" and body["colleague"]["mode"] == "video"
     assert len(body["host"]["intro_lines"]) == 3 and "Deniz" in body["host"]["intro_lines"][2]
     assert body["pen_sound"]["enabled"] is False
     assert body["voice"]["rate_default"] == 1.0

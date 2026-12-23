@@ -856,7 +856,8 @@ class PrevisitFlow:
         allowed = consent.AI_CROSS_BORDER in await consent.current_scopes(db, loaded.session_id)
         if ahead is not None:
             # Booth latency (prefetch.py): the note and the story this future is written with, asked ahead
-            # exactly as ``note_and_story`` asks them, unless they are stored already.
+            # exactly as ``note_and_story`` asks them, unless they are stored already. A story in another
+            # language than Turkish is the signed template (#314): only the note is asked then.
             store = VaultTextStore(db, self.s.vault)
             made = {"note": sheets.note, "story": sheets.story}
             stored = [await store.get(loaded.session_id, text_key(k, made[k])) for k in KINDS]
@@ -866,9 +867,10 @@ class PrevisitFlow:
                     await self.s.inference.note(
                         loaded.session_id, sheets.note, identifiers, judge_votes=votes
                     )
-                    await self.s.inference.story(
-                        loaded.session_id, sheets.story, identifiers, judge_votes=votes
-                    )
+                    if language == "tr":
+                        await self.s.inference.story(
+                            loaded.session_id, sheets.story, identifiers, judge_votes=votes
+                        )
             return None
         if ready and allowed and models:
             store = VaultTextStore(db, self.s.vault)
@@ -1219,7 +1221,20 @@ class PrevisitFlow:
                 # The version decided on is the session language's; the doctor's Turkish text of the same
                 # facts is recorded with it (both from the same fact sheets, model_text.note_and_story).
                 "language": m.language,
-                "note_sha256": m.texts["note"].get("oyku_sha256"),
+                # The öykü as the row writes it (with the told-and-denied lines), so the row's approval
+                # and this event name the same text (#314).
+                "note_sha256": previsit_output.oyku_sha256(
+                    previsit_output.written_oyku(
+                        str(m.texts["note"].get("oyku") or ""),
+                        m.pack,
+                        previsit.told_denied(m.pack, to_plain(get(loaded.state, "told_denied_marks")) or []),
+                        previsit.told_denied_gate(
+                            m.pack, to_plain(get(loaded.state, "told_denied_gate_marks")) or []
+                        ),
+                    )
+                )
+                if m.texts["note"].get("oyku_sha256")
+                else None,
             },
         )
         PREVISIT_STORY_DECISIONS.labels(outcome=decision).inc()
