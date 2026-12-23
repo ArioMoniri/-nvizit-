@@ -132,12 +132,15 @@ describe("a spoken answer to a choice question", () => {
 
 describe("the T.C. number from a physical keyboard", () => {
   const key = (k: string, more: Record<string, unknown> = {}) => ({ key: k, ...more });
-  it("digits type up to eleven, Backspace erases, Enter looks up a whole number only", () => {
+  it("digits type up to eleven, Backspace erases, Enter goes as the on-screen go key does", () => {
     expect(tcKey(key("5"), "", 11)).toEqual({ digits: "5", go: false });
     expect(tcKey(key("٣"), "12", 11)).toEqual({ digits: "123", go: false });
     expect(tcKey(key("9"), "12345678901", 11)).toEqual({ digits: "12345678901", go: false });
     expect(tcKey(key("Backspace"), "123", 11)).toEqual({ digits: "12", go: false });
-    expect(tcKey(key("Enter"), "123", 11)).toEqual({ digits: "123", go: false });
+    // A short number goes too: the screen says it is short (tc.short) without a lookup, as the go key does.
+    expect(tcKey(key("Enter"), "123", 11)).toEqual({ digits: "123", go: true });
+    // Nothing typed: nothing to send (the go key is disabled then).
+    expect(tcKey(key("Enter"), "", 11)).toEqual({ digits: "", go: false });
     expect(tcKey(key("Enter"), "12345678901", 11)).toEqual({ digits: "12345678901", go: true });
   });
   it("leaves other keys, shortcuts and fields alone", () => {
