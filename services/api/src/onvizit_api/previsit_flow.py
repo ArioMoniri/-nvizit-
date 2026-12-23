@@ -615,6 +615,10 @@ class PrevisitFlow:
         if decision and decision.get("decision") == "approved" and decision.get("story_sha256") == story_sha:
             approved_at = next(e.at for e in reversed(loaded.events) if e.type == "story_decided")
         red = _red_sources(m.pack, await red_marks_of(db, state), m.row)
+        from onvizit_api import staff_view
+
+        # Kit 3e.1: the staff summary's signed medicine checks, for the row's staff lines.
+        medicine_checks = await staff_view.row_medicine_checks(svc, db, loaded)
         basis = hash_obj(
             {
                 "answers": to_plain(get(state, "answers")),
@@ -640,6 +644,13 @@ class PrevisitFlow:
                 # RB-63: a stopped pre-visit (left out of a whole one: the basis of every earlier row
                 # is unchanged).
                 **({"stopped": stopped["reason"]} if stopped else {}),
+                # Kit 3e.1: the medicine checks (left out when none: the basis of every earlier row is
+                # unchanged).
+                **(
+                    {"medcheck": [[x["rule_id"], x["text_tr"]] for x in medicine_checks]}
+                    if medicine_checks
+                    else {}
+                ),
             }
         )
         last = next((e for e in reversed(loaded.events) if e.type == WRITTEN), None)
@@ -678,6 +689,7 @@ class PrevisitFlow:
             model_alerts=alerts,
             # K3E-STAFFLINES: the told, unconfirmed facts a red row's signed "Doktor dikkatine" line may read.
             told=told_for_lines(to_plain(get(state, "pending_confirmations")) or []),
+            medicine_checks=medicine_checks,
         )
         texts = m.texts
         try:
