@@ -427,7 +427,7 @@ export const tr = {
     },
   },
   /**
-   * Booth errors (owner decision 168, signed 2026-12-23, Turkish only; en/ar/ru are drafts held for the owner):
+   * Booth errors (owner decision 168, signed 2026-12-23; en/ar/ru signed by owner decision 188):
    * one calm screen for every failure the patient cannot fix, and the completed-pre-visit line.
    */
   boothErrors: {

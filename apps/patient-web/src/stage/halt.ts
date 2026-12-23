@@ -33,9 +33,9 @@ export function startRoute(e: unknown): StartRoute {
   return "halt";
 }
 
-/** Decision 168 signed the Turkish lines only; en/ar/ru are drafts held for the owner and never shown. */
+/** Decision 168 signed the Turkish lines; decision 188 (2026-12-23) signed the en/ar/ru lines as drafted. */
 export const BOOTH_ERRORS_SIGNED_168: Readonly<Record<string, number>> = { "halt.title": 168, "halt.body": 168, "halt.home": 168, "halt.code": 168, completed: 168 };
-export const SIGNED_168_LANGS: ReadonlySet<Lang> = new Set<Lang>(["tr"]);
+export const SIGNED_168_LANGS: ReadonlySet<Lang> = new Set<Lang>(["tr", "en", "ar", "ru"]);
 
 export function haltSigned(key: string, lang: Lang): boolean {
   return SIGNED_168_LANGS.has(lang) && Object.hasOwn(BOOTH_ERRORS_SIGNED_168, key);
@@ -49,9 +49,8 @@ export interface HaltLines {
 }
 
 /**
- * The calm screen's lines in `lang`. Until the owner signs the en/ar/ru drafts, those screens show signed lines
- * of this kit closest in meaning, in their own language: "Something small went wrong…" (`common.errorGeneric`),
- * "Please tell a staff member" (`red.title`), "Start again" (`stage.onboarding.restart`) and the code alone.
+ * The calm screen's lines in `lang`, each language its own signed lines (since decision 188 every booth
+ * language is signed). A language not signed for them would show this kit's closest signed lines.
  */
 export function haltLines(t: Dict, lang: Lang): HaltLines {
   const h = t.boothErrors.halt;

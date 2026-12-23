@@ -360,7 +360,7 @@ export const ru: Dict = {
       pending: "Сначала нужна проверка родителем.",
     },
   },
-  /** DRAFT, held for the owner (decision 168 signed the Turkish only; polite "Вы"): never shown; signed lines stand in (stage/halt.ts). */
+  /** The calm error screen and the completed-visit line (decision 168); signed 2026-12-23 as drafted, owner decision 188. */
   boothErrors: {
     halt: { title: "Сейчас мы не можем продолжить.", body: "Пожалуйста, обратитесь к сотруднику.", home: "В начало", code: (k: string) => `Код: ${k}` },
     completed: "Ваша предварительная беседа по этой записи завершена.",

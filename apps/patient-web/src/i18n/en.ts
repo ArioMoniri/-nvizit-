@@ -355,7 +355,7 @@ export const en: Dict = {
       pending: "A parent needs to check first.",
     },
   },
-  /** DRAFT, held for the owner (decision 168 signed the Turkish only): never shown; signed lines stand in (stage/halt.ts). */
+  /** The calm error screen and the completed-visit line (decision 168); signed 2026-12-23 as drafted, owner decision 188. */
   boothErrors: {
     halt: { title: "We cannot continue right now.", body: "Please ask a staff member.", home: "Back to the start", code: (k: string) => `Code: ${k}` },
     completed: "Your pre-visit for this appointment is complete.",

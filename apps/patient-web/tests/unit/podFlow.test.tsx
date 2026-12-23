@@ -274,20 +274,28 @@ describe("the story read-back", () => {
   }, 20_000);
 });
 
-describe("the calm screen's lines (owner decision 168)", () => {
-  it("Turkish is signed; en/ar/ru drafts are held and this kit's signed lines stand in", async () => {
-    const { haltLines, completedLine, haltSigned } = await import("@/stage/halt");
+describe("the calm screen's lines (owner decisions 168 and 188)", () => {
+  const SIGNED: Record<string, string> = {
+    tr: "2ca5de679e47d79c1a104bef85e4907cac73372e982b1d9f8549b8b7116b9788",
+    en: "6534ba5c2c18b3433a914162f174f8a0e7ed1d8a2745f675048829ed6ee1fb30",
+    ar: "1bf22de835ea0028cd834734e6ee075cf5bf6abb99b470787a39f889ed4cd0cc",
+    ru: "1a7a11e8797134184a30df666e8d7da1b31ba7d364e662b5eefd8a7d47ff685d",
+  };
+  it.each(["tr", "en", "ar", "ru"] as const)("%s: the signed lines, shown in its own language; a completed visit never asks to start again", async (lang) => {
+    const { createHash } = await import("node:crypto");
+    const { haltLines, completedLine, haltSigned, BOOTH_ERRORS_SIGNED_168 } = await import("@/stage/halt");
     const { DICTS } = await import("@/i18n");
-    expect(haltLines(tr, "tr")).toBe(tr.boothErrors.halt);
-    expect([tr.boothErrors.halt.title, tr.boothErrors.halt.body, tr.boothErrors.halt.home, tr.boothErrors.halt.code("B-7K3Q")]).toEqual(["Şu anda devam edemiyoruz.", "Lütfen bir görevliye başvurun.", "Başa dön", "Kod: B-7K3Q"]);
-    expect(completedLine(tr, "tr")).toBe("Bu randevu için ön görüşmeniz tamamlandı.");
-    for (const lang of ["en", "ar", "ru"] as const) {
-      const t = DICTS[lang];
-      expect(haltSigned("halt.title", lang)).toBe(false);
-      const l = haltLines(t, lang);
-      expect([l.title, l.body, l.home, l.code("B-7K3Q")]).toEqual([t.common.errorGeneric, t.red.title, t.stage.onboarding.restart, "B-7K3Q"]);
-      expect(completedLine(t, lang)).toBe(t.stage.onboarding.exists);
-    }
+    const t = DICTS[lang];
+    const b = t.boothErrors;
+    const lines = [["halt.title", b.halt.title], ["halt.body", b.halt.body], ["halt.home", b.halt.home], ["halt.code", b.halt.code("{kod}")], ["completed", b.completed]];
+    expect(createHash("sha256").update(JSON.stringify(lines)).digest("hex")).toBe(SIGNED[lang]);
+    for (const k of Object.keys(BOOTH_ERRORS_SIGNED_168)) expect(haltSigned(k, lang)).toBe(true);
+    expect(haltLines(t, lang)).toBe(b.halt);
+    expect(completedLine(t, lang)).toBe(b.completed);
+    expect(completedLine(t, lang)).not.toBe(t.stage.onboarding.exists);
+  });
+  it("tr is decision 168's wording", () => {
+    expect([tr.boothErrors.halt.title, tr.boothErrors.halt.body, tr.boothErrors.halt.home, tr.boothErrors.halt.code("B-7K3Q"), tr.boothErrors.completed]).toEqual(["Şu anda devam edemiyoruz.", "Lütfen bir görevliye başvurun.", "Başa dön", "Kod: B-7K3Q", "Bu randevu için ön görüşmeniz tamamlandı."]);
     expect(en.boothErrors.halt.title).toBe("We cannot continue right now.");
   });
 });

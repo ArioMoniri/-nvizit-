@@ -360,7 +360,7 @@ export const ar: Dict = {
       pending: "يجب أن يراجع أحد الوالدين أولًا.",
     },
   },
-  /** DRAFT, held for the owner (decision 168 signed the Turkish only; formal plural): never shown; signed lines stand in (stage/halt.ts). */
+  /** The calm error screen and the completed-visit line (decision 168); signed 2026-12-23 as drafted, owner decision 188. */
   boothErrors: {
     halt: { title: "لا يمكننا المتابعة الآن.", body: "يُرجى مراجعة أحد الموظفين.", home: "العودة إلى البداية", code: (k: string) => `الرمز: ${k}` },
     completed: "اكتملت مقابلتكم المسبقة لهذا الموعد.",
