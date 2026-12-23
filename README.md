@@ -1,13 +1,15 @@
 # Media pack (not code)
 
-**Next: `onvizit-media-f98fe4c387d7.tar`** (191,569,920 bytes, sha256 7164a96d…2d5b): the pack for clip manifest
-`f98fe4c387d7` (#314: en/ar/ru, decisions 144 and 147). 2,839 voice clips (Turkish plus 1,986 en/ar/ru),
-76 line videos, 2,136 masters. A master that is the same file as its clip is stored as a hard link, so it travels
+**Next: `onvizit-media-f23a0300be37.tar`** (192,993,280 bytes, sha256 16b13687…ee98): the pack for clip manifest
+`f23a0300be37` (#314: en/ar/ru, decisions 144 and 147). 2,854 voice clips (Turkish plus 2,001 en/ar/ru: the
+1,986 pack and booth lines, and the 15 lines the booth says from the settings, Viva's three intro lines and the
+colleague's hand-over and return lines in en/ar/ru, with the default colleague name), 76 line videos,
+2,151 masters. A master that is the same file as its clip is stored as a hard link, so it travels
 once. It is over GitHub's 100 MB file limit, so it is kept as parts (`.part-00` … `.part-02`). `.parts` lists each
 part's sha256 and the whole file's.
 
-    cat onvizit-media-f98fe4c387d7.tar.part-* > onvizit-media-f98fe4c387d7.tar
-    grep -E '  onvizit-media-f98fe4c387d7.tar$' onvizit-media-f98fe4c387d7.tar.parts | sha256sum -c -
+    cat onvizit-media-f23a0300be37.tar.part-* > onvizit-media-f23a0300be37.tar
+    grep -E '  onvizit-media-f23a0300be37.tar$' onvizit-media-f23a0300be37.tar.parts | sha256sum -c -
 
 `scripts/ops/move-kit.sh` (#321) downloads and joins the parts itself, each one resumed and checked. Use this pack
 with a release built after #314 is merged.
@@ -15,8 +17,9 @@ with a release built after #314 is merged.
 **Current (main): `onvizit-media-ad80e025c000.tar`** (83,947,520 bytes): the voices and videos for clip manifest
 `ad80e025c000` (main 716bb53e, #316): 853 voice clips, 76 lip-synced line videos and 150 original masters. It is
 the r27 pack below plus the 43 clips of #316, checked by the installer's own check (`onvizit_ctl.media.check`).
-Kept beside it (the current pack and the next): `onvizit-media-f98fe4c387d7.tar` above, and the deltas
-5f82→ad80 and ad80→f98f. The 5f82d1007a8f full pack has been removed (it stays in this branch's history). A kit made by `scripts/ops/move-kit.sh` takes the
+Kept beside it (the current pack and the next): `onvizit-media-f23a0300be37.tar` above, and the deltas
+5f82→ad80, ad80→f98f and f98f→f23a. The 5f82d1007a8f and f98fe4c387d7 full packs have been removed (they stay in
+this branch's history; f98f was never a release's manifest). A kit made by `scripts/ops/move-kit.sh` takes the
 pack named after its install file's clip manifest (#321).
 
     sha256sum -c onvizit-media-ad80e025c000.tar.sha256
@@ -39,3 +42,7 @@ install. A delta is refused, with nothing changed, by a pod whose pack is not it
 `onvizit-media-delta-ad80e025c000-f98fe4c387d7.tar` (115,568,640 bytes, in two parts, sha256 bc474b04…9d4a; join
 the parts as above) adds the 1,986 en/ar/ru clips of #314 to the ad80 pack: clip manifest ad80e025c000 →
 f98fe4c387d7. Apply it with `onvizitctl media apply-delta` (PR #317).
+
+`onvizit-media-delta-f98fe4c387d7-f23a0300be37.tar` (1,392,640 bytes, sha256 96946c37…2b9a) adds the 15
+settings-driven host lines in en/ar/ru to the f98f media: clip manifest f98fe4c387d7 → f23a0300be37. A pod on
+ad80 applies the chain ad80→f98f, then f98f→f23a.
