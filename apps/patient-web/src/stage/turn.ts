@@ -188,14 +188,14 @@ export function voiceOf(line: Line, settings: TurnSettings): Voice {
 /**
  * Who is really heard for a planned step (owner decisions 103, 104): Vida speaks only through one of her own
  * cached clips (she has them for a limited set of follow-up questions), so a colleague line without a clip is
- * Vela's; a host line without a clip that the api had Vela voice (`tts`) is Vela's too. The speaker card and
- * the figures follow this, never the plan alone.
+ * Vela's; a host line without a clip that the api had Vela voice (`tts`) is Vela's too, and so is a line whose
+ * own clip could not be played here and was said live by Vela instead (owner addendum 2026-12-22, item 7;
+ * #318's fallback). The speaker card and the figures follow this, never the plan alone.
  */
 export function heardVoice(by: Voice, clip: string | null | undefined, tts?: LineSpeaker): Voice {
-  if (by === "vela") return "vela";
+  if (by === "vela" || tts === "vela") return "vela";
   if (clip) return by;
-  if (by === "colleague") return "vela";
-  return tts === "vela" ? "vela" : "host";
+  return by === "colleague" ? "vela" : "host";
 }
 
 /** A line asked from off screen: the host hands over, turns toward the voice, and back after it. */

@@ -3,9 +3,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { Lang } from "@/i18n";
 import { api } from "@/lib/api";
 import type { Speaker } from "@/lib/schemas";
-import { lineStarted } from "@/lib/lineTiming";
+import { lineSilent, lineStarted } from "@/lib/lineTiming";
 import { applySpeechRate } from "@/lib/speechRate";
 import { readLevel } from "@/hooks/audioLevel";
+import { setVoiceElement } from "@/lib/voiceClock";
 import { SpeechQueue, type SpeechItem } from "./speech";
 
 /**
@@ -48,10 +49,12 @@ export function useSpeech(enabled: boolean, lang: Lang, hold: boolean) {
 
   // Dynamic TTS, fetched as soon as a bubble is queued and cached per text; an aborted fetch (its turn
   // is over) is forgotten so a later turn can ask again.
-  const tts = useCallback((text: string, signal?: AbortSignal): Promise<string | null> => {
-    const hit = clips.current.get(text);
+  const tts = useCallback((text: string, signal?: AbortSignal, speaker?: "vela"): Promise<string | null> => {
+    // Vela's live line is kept apart from the same text asked of the api without a speaker.
+    const key = speaker ? `${speaker}\u0000${text}` : text;
+    const hit = clips.current.get(key);
     if (hit) return hit;
-    const p = api.tts(text, langRef.current, signal).then(
+    const p = api.tts(text, langRef.current, signal, speaker).then(
       (r) => {
         const who = r.speaker ?? "viva";
         voiceOf.current.set(text, who);
@@ -59,32 +62,42 @@ export function useSpeech(enabled: boolean, lang: Lang, hold: boolean) {
         return r.clip_url;
       },
       () => {
-        if (signal?.aborted) clips.current.delete(text);
+        if (signal?.aborted) clips.current.delete(key);
         return null;
       },
     );
-    clips.current.set(text, p);
+    clips.current.set(key, p);
     return p;
   }, []);
 
   // One queue per mounted page, made after render (it holds the player).
   useEffect(() => {
+    if (audio.current) setVoiceElement(audio.current);
     const q = new SpeechQueue({
-      resolve: (item, signal) => tts(item.text, signal),
+      resolve: (item, signal) => tts(item.text, signal, item.speaker),
       play: (url, current) =>
-        new Promise<void>((resolve) => {
-          if (typeof Audio === "undefined") return resolve();
-          const a = (audio.current ??= new Audio());
+        new Promise<boolean>((resolve) => {
+          if (typeof Audio === "undefined") return resolve(false);
+          let a = audio.current;
+          if (!a) {
+            a = audio.current = new Audio();
+            setVoiceElement(a); // the line video follows this player's time (lib/voiceClock)
+          }
           meter.current ??= playbackMeter(a);
+          let failed = false;
           const done = () => {
             a.onended = null;
             a.onerror = null;
             settle.current = null;
-            resolve();
+            resolve(!failed);
           };
           settle.current = done;
           a.onended = done;
-          a.onerror = done;
+          // The clip is not on this pod or cannot be decoded: reported, so the line is said live instead.
+          a.onerror = () => {
+            failed = true;
+            done();
+          };
           if (!current()) return done();
           // RB-57: this line's first audio (an older line's listener that never fired is dropped first).
           if (typeof a.addEventListener === "function") {
@@ -100,14 +113,22 @@ export function useSpeech(enabled: boolean, lang: Lang, hold: boolean) {
             const playing = a.play() as Promise<void> | undefined;
             // A play() that resolves after a newer turn started is silenced at once.
             if (playing && typeof playing.then === "function")
-              playing.then(() => {
-                if (!current()) {
-                  a.pause();
+              playing.then(
+                () => {
+                  if (!current()) {
+                    a.pause();
+                    done();
+                  }
+                },
+                (err: unknown) => {
+                  // NotAllowedError (no gesture yet) is not a missing clip: a live line would be refused too.
+                  failed = !(err instanceof DOMException && err.name === "NotAllowedError");
                   done();
-                }
-              }, done);
+                },
+              );
             else done();
           } catch {
+            failed = true;
             done();
           }
         }),
@@ -119,6 +140,7 @@ export function useSpeech(enabled: boolean, lang: Lang, hold: boolean) {
         }
         settle.current?.();
       },
+      onSilent: (item) => lineSilent(item.text, item.clip),
       onSpeaking: (id) => {
         const item = id === null ? undefined : byId.current.get(id);
         speakingItem.current = item ?? null;
@@ -131,6 +153,7 @@ export function useSpeech(enabled: boolean, lang: Lang, hold: boolean) {
     return () => {
       q.clear();
       queue.current = null;
+      if (audio.current) setVoiceElement(null);
     };
   }, [tts]);
 
@@ -149,7 +172,7 @@ export function useSpeech(enabled: boolean, lang: Lang, hold: boolean) {
       if (!enabledRef.current || !q) return;
       byId.current.set(item.id, item);
       q.enqueue(item);
-      if (!item.clip && q.pending > 0) void tts(item.text, q.signal);
+      if (!item.clip && q.pending > 0) void tts(item.text, q.signal, item.speaker);
     },
     [tts],
   );

@@ -158,8 +158,10 @@ class TtsRequest(BaseModel):
     text_tr: str = Field(min_length=1, max_length=2000)
     language: Literal["tr", "en", "ar", "ru"] = "tr"
     # Owner decision 103: ``vela`` (the off-screen character) is voiced by the on-prem provider only;
-    # ``viva`` is the host's cloud voice, as before.
-    speaker: Literal["viva", "vela"] = "viva"
+    # ``viva`` is the host's cloud voice, as before. Not named (the booth's own fixed texts, sent by its
+    # BFF): on the pod with an on-prem voice a line with no pre-rendered clip is Vela's (owner addendum
+    # 2026-12-22, item 7), elsewhere the host's.
+    speaker: Literal["viva", "vela"] | None = None
 
 
 class MediaImportRequest(BaseModel):
@@ -808,7 +810,10 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
         voice = Voice.from_settings(settings, voice_id=cfg.voice_id or "", model_id=cfg.model or "")
         if req.language not in settings.booth_languages:
             return _error(422, "language_unavailable")
-        if req.speaker == "vela":
+        speaker = req.speaker or (
+            "vela" if settings.deployment == "onprem" and "on_prem" in catalogue_media().voice else "viva"
+        )
+        if speaker == "vela":
             said = await catalogue_media().speak_offscreen(req.text_tr, req.language)
             if said["status"] != "done":
                 unavailable = said["reason"] == "provider_unavailable"

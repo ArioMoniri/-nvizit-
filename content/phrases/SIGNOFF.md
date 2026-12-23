@@ -38,6 +38,13 @@ Never add a signature on someone's behalf: a row is added only on the clinical o
 | `hearing_close` | Sesiniz biraz yüksek geliyor, biraz daha geriden konuşur musunuz? | Your voice is coming through a little loud. Could you speak from a little further back, please? | صوتكم يصل مرتفعًا قليلًا. هل يمكنكم التحدث من مسافة أبعد قليلًا؟ | Ваш голос звучит немного громко. Не могли бы Вы говорить чуть дальше от микрофона? |
 | `hearing_noisy` | Ortam biraz gürültülü. Biraz daha yakından konuşur musunuz? | It is a little noisy here. Could you speak a little closer, please? | المكان مزعج قليلًا. هل يمكنكم التحدث من مسافة أقرب قليلًا؟ | Здесь немного шумно. Не могли бы Вы говорить немного ближе? |
 | `hearing_unclear` | Sizi tam anlayamadım, bir kez daha söyler misiniz? | I did not quite understand you. Could you say that once more, please? | لم أفهمكم تمامًا. هل يمكنكم قول ذلك مرة أخرى؟ | Я Вас не совсем поняла. Не могли бы Вы повторить ещё раз? |
+| 2026-12-23 | `vela_intro` (template) | Owner decision 162 (sign-off list item 3, PR 354; `docs/review/signoff-162-vela.md`): Vela's own line in the opening, said by her, voice only (her sound-wave badge, never a face), right after the host's line that introduces the colleague, else at the end; `{name}` is the `vela.name` setting. As drafted, in Turkish (formal "siz"), English, Arabic (formal plural) and Russian (formal "Вы") as worded below; the translations on the AI-draft basis of decision 144 ("AI translation, to be reviewed by a native speaker"). A template, said live by the on-prem voice, so never pre-rendered | The clinician (role only), owner decision 162, 2026-12-23 |
+
+### 2026-12-23 wording (owner decision 162, Vela's introduction)
+
+| id | tr | en | ar | ru |
+| --- | --- | --- | --- | --- |
+| `vela_intro` | Ben de {name}. Beni ekranda görmezsiniz, yalnızca sesimi duyarsınız: önceden hazırlanmamış bir soru olduğunda onu ben sorarım. | And I am {name}. You will not see me on the screen, only hear my voice: when a question comes up that was not prepared in advance, I am the one who asks it. | وأنا {name}. لن تروني على الشاشة، بل ستسمعون صوتي فقط: وإذا طُرح سؤال لم يُعَدّ مسبقًا فأنا من يطرحه عليكم. | А я — {name}. Вы не увидите меня на экране, только услышите мой голос: если возникнет вопрос, не подготовленный заранее, его задам я. |
 
 ### 2026-12-20 wording (owner decisions 103, 104)
 
