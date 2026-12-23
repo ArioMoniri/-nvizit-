@@ -183,6 +183,11 @@ class EngineState(BaseModel):
     #: 2026-12-22, k1 "kan kustum", then "Hayır"; owner: non-red, with a staff line): ``item_id``, ``at``
     #: and ``seq`` of the answer. Latched; never shown to the patient, never triage.
     told_denied_marks: list[dict[str, Any]] = []
+    #: Every red-flag gate (:func:`red_flag_gates`, not itself a red flag: kardiyoloji's chest pain) the
+    #: story told as "yes" and the patient then answered "no" (site round 5): ``item_id``, ``at``, ``seq``.
+    #: Owner decision 161: no staff line and no change to severity; the doctor's öykü carries a note.
+    #: Latched; never shown to the patient, never triage.
+    told_denied_gate_marks: list[dict[str, Any]] = []
     #: Flow 2 only (the pod): the visit's clinical severity for staff surfaces (owner, site retest
     #: 2026-12-22: two values, ``red`` or ``non_red``; green and yellow are no levels), never for the
     #: patient, the question order or a stop. ``clinical_severity`` is ``red`` once any rule of
@@ -199,6 +204,34 @@ class EngineState(BaseModel):
     answerer: str | None = None
     #: RB-47: every change of answerer, in order (``{"answerer", "reason", "seq"}``).
     answerer_log: list[dict[str, Any]] = []
+
+
+_GATES: dict[str, frozenset[str]] = {}
+
+
+def red_flag_gates(pack: CompiledPack) -> frozenset[str]:
+    """The yes/no items whose "yes" opens a red-flag question (kardiyoloji's chest pain opens the chest-pain
+    red flags). One the story told and the patient then denied (site round 5, "Göğsümde sıkışma oluyor ama
+    şimdi yok", then "Hayır") is a note in the doctor's öykü, never a staff line nor a change to severity
+    (owner decision 161; decision 148's staff line is for red flags only)."""
+    cached = _GATES.get(pack.hash)
+    if cached is not None:
+        return cached
+    gates: set[str] = set()
+    for trigger in pack.triggers:
+        opened = set(trigger.activate_items) | {
+            i for i, item in pack.items.items() if item.module in trigger.activate_modules
+        }
+        if any(pack.items[i].red_flag for i in opened if i in pack.items):
+            read = _predicate_items(trigger.when)
+            gates |= {
+                i
+                for i in read
+                if i in pack.items and pack.items[i].kind == "yes_no" and not pack.is_derived(i)
+            }
+    found = frozenset(gates)
+    _GATES[pack.hash] = found
+    return found
 
 
 #: The slot of a signed staff line naming the answers left unknown ("Yanıtlanmadı: {yanitlar}").
@@ -347,6 +380,8 @@ class _Acc:
     unknown_marks: dict[str, dict[str, Any]] = field(default_factory=dict)
     #: Told red flag answered "no" → when (``EngineState.told_denied_marks``).
     told_denied_marks: dict[str, dict[str, Any]] = field(default_factory=dict)
+    #: Told red-flag gate answered "no" → when (``EngineState.told_denied_gate_marks``).
+    told_denied_gate_marks: dict[str, dict[str, Any]] = field(default_factory=dict)
     story_decision: tuple[str, str] | None = None
 
 
@@ -1780,13 +1815,19 @@ class SessionEngine:
         }
         for item_id in told_yes:
             item = pack.items.get(item_id)
-            if (
-                item is not None
-                and item.red_flag
-                and item_id not in acc.told_denied_marks
-                and values_now.get(item_id) == "no"
-            ):
-                acc.told_denied_marks[item_id] = {"at": acc.last_at, "seq": acc.last_seq}
+            if item is None or values_now.get(item_id) != "no":
+                continue
+            # A red flag: decision 148's staff line. A red-flag gate (the chest pain): decision 161's
+            # öykü note.
+            marks = (
+                acc.told_denied_marks
+                if item.red_flag
+                else acc.told_denied_gate_marks
+                if item_id in red_flag_gates(pack)
+                else None
+            )
+            if marks is not None and item_id not in marks:
+                marks[item_id] = {"at": acc.last_at, "seq": acc.last_seq}
         if acc.flow == 2:
             # Red is only recorded (owner decision, onprem-v1 section 3.1): no RED screen, no core,
             # every remaining question is still asked. Each rule is kept from the event it first held at.
@@ -2287,6 +2328,10 @@ class SessionEngine:
             told_denied_marks=[
                 {"item_id": item_id, "at": _iso(mark["at"]), "seq": mark["seq"]}
                 for item_id, mark in sorted(acc.told_denied_marks.items(), key=lambda kv: kv[1]["seq"])
+            ],
+            told_denied_gate_marks=[
+                {"item_id": item_id, "at": _iso(mark["at"]), "seq": mark["seq"]}
+                for item_id, mark in sorted(acc.told_denied_gate_marks.items(), key=lambda kv: kv[1]["seq"])
             ],
             staff_triage=staff_triage,
             story_decision=(

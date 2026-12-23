@@ -20,7 +20,7 @@ import httpx
 from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException, Request, WebSocket
 from fastapi.responses import JSONResponse, Response
 from onvizit_obs import onnet
-from onvizit_obs.endpoints import DELIBERATE_HEADER, EndpointTelemetry
+from onvizit_obs.endpoints import DELIBERATE_HEADER, EndpointTelemetry, untracked
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -766,7 +766,9 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
     # ---- connections (admin panel: probes, telemetry, prompts)
     @app.post("/internal/endpoint-probe/{target}", dependencies=callers(STATUS_CALLERS))
     async def endpoint_probe(target: str) -> JSONResponse:
-        answer = await connections.probe(target, svc)
+        # An active check: its calls are kept out of the endpoint's traffic statistics.
+        with untracked():
+            answer = await connections.probe(target, svc)
         return _code(404, "unknown_target") if answer is None else JSONResponse(answer)
 
     @app.get("/internal/telemetry", dependencies=callers(STATUS_CALLERS))

@@ -15,6 +15,7 @@ from onvizit_api import medlog, slo_burn
 from onvizit_api.cli import admin_main
 from onvizit_api.db import make_engine, make_sessionmaker
 from onvizit_api.medlog import MedlogEntry
+from onvizit_api.models import Event
 from tests.test_local_auth import _onprem_app
 from tests.test_settings_api import _operator
 
@@ -25,7 +26,8 @@ def _by_name(doc):
 
 def test_burn_pages_at_the_policy_rates_and_needs_enough_calls():
     lanes = {
-        # 1 h: 3 of 20 ranker calls failed (15 % / 3 % budget = burn 5); 6 h: 3 of 100 (burn 1).
+        # 1 h: 3 of 20 sessions asked in the fallback order only (15 % / 3 % budget = burn 5); 6 h: 3 of 100.
+        slo_burn.QUESTION_ORDER: {"calls_short": 20, "failed_short": 3, "calls_long": 100, "failed_long": 3},
         "ranker": {
             "calls_short": 20,
             "failed_short": 3,
@@ -108,8 +110,7 @@ async def test_counts_come_from_medlog_and_the_panel_shows_them(app_factory, db_
         "window": "1h", "calls": 10, "bad": 10, "burn": 0, "page_at": 14.4, "status": "burning"
     }  # fmt: skip
     fallback = s["ranker-fallback"]["windows"]
-    assert (fallback[0]["calls"], fallback[0]["bad"]) == (10, 0)
-    assert (fallback[1]["calls"], fallback[1]["bad"]) == (15, 5)
+    assert (fallback[0]["calls"], fallback[0]["bad"]) == (0, 0)  # sessions, not ranker calls: none here
     latency = s["ranker-latency"]["windows"][0]
     assert (latency["calls"], latency["bad"]) == (10, 2)
     assert r.json()["status"] == "fail"
@@ -120,3 +121,47 @@ async def test_counts_come_from_medlog_and_the_panel_shows_them(app_factory, db_
     assert doc["schema"] == slo_burn.SCHEMA and _by_name(doc)["stt-availability"]["status"] == "fail"
     assert await asyncio.to_thread(admin_main, ["slo", "--database-url", url, "--min-calls", "1000"]) == 0
     assert "slo: NO_DATA" in capsys.readouterr().out
+
+
+async def _picks(db_url: str, sessions: list[tuple[list[str], timedelta]]) -> None:
+    """One session per entry: the ``chosen_by`` of its question picks, all ``age`` ago."""
+    engine = make_engine(db_url, "null")
+    try:
+        async with make_sessionmaker(engine)() as db, db.begin():
+            now = datetime.now(UTC)
+            for picks, age in sessions:
+                sid = uuid.uuid4()
+                for seq, pick in enumerate(picks, 1):
+                    db.add(
+                        Event(
+                            session_id=sid,
+                            seq=seq,
+                            type="question_presented",
+                            payload={"item_id": f"q{seq}", "chosen_by": pick},
+                            at=now - age,
+                            prev_hash="0" * 64,
+                            hash=f"{seq:064x}",
+                        )
+                    )
+    finally:
+        await engine.dispose()
+
+
+@pytest.mark.integration
+async def test_sessions_asked_in_the_fallback_order_are_misses_of_the_question_order(app_factory, db_url):
+    """P0 (site review): the model was down ~9 h and every kiosk session was asked in the fallback order,
+    with no ranker call at all (the ranker is off on the pod), yet the panel said "Yeterli çağrı yok". The
+    objective counts sessions: one asked only in the fallback order is a miss; one whose order came from the
+    decision model or the hidden differential is not; red-flag and place questions are left out."""
+    minute = timedelta(minutes=1)
+    fallback = [(["red_core", "static", "static"], minute)] * 12
+    guided = [(["site_pending", "decision_model", "static"], minute)] * 2 + [(["ddx"], minute)]
+    fixed_only = [(["red_core", "localisation"], minute)] * 4  # no ordered pick: not counted
+    await _picks(db_url, fallback + guided + fixed_only + [(["static"], timedelta(hours=3))] * 3)
+    app, clock = _onprem_app(app_factory)
+    c, _ = await _operator((app, clock))
+    async with aclosing(c):
+        doc = (await c.get("/admin/v1/telemetry/slo")).json()
+    order = _by_name(doc)["ranker-fallback"]
+    assert [(w["calls"], w["bad"]) for w in order["windows"]] == [(15, 12), (18, 15)]
+    assert order["status"] == "fail" and order["windows"][0]["status"] == "burning"

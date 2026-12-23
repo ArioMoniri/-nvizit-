@@ -14,11 +14,13 @@ records anything else (a database round trip, a file download).
 from __future__ import annotations
 
 import re
+import secrets
 import threading
 import time
 from collections import deque
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from urllib.parse import urlsplit
@@ -43,8 +45,16 @@ ERROR_CODES = ("timeout", "unreachable", "denied", "error")
 #: A call answered by a part switched off on purpose (a model lane that is off on this install): recorded,
 #: never counted as a failure.
 DISABLED = "disabled"
+#: The request extension that names the statuses which are a normal answer of the service, not a failure
+#: (the appointment service's 404 for a number with no appointment).
+ANSWERED_EXTENSION = "onvizit_answered"
+#: 4xx statuses that are not the caller's bad request: a refused key and the quota.
+CLIENT_NOT = ("401", "403", "429")
 #: The response header with which a service says its answer is such a deliberate refusal.
 DELIBERATE_HEADER = "x-onvizit-deliberate"
+#: Set while an active check runs (the panel's "Test et"): its calls are not recorded, so a probe never
+#: moves an endpoint's state, counts or error rate (they are the traffic of the kiosk only).
+_UNTRACKED: ContextVar[bool] = ContextVar("onvizit_untracked", default=False)
 _ID_SEGMENT = re.compile(r"^(?!v\d{1,2}$).*\d|^.{25,}$")
 
 
@@ -85,16 +95,44 @@ def _pct(values: list[int], q: float) -> int | None:
     return ordered[min(len(ordered) - 1, max(0, round(q * (len(ordered) - 1))))]
 
 
+@contextmanager
+def untracked() -> Iterator[None]:
+    """Calls made inside the block (in this task and the tasks it starts) are not recorded: an active check
+    such as the panel's "Test et" probe is kept out of the endpoint's traffic statistics."""
+    token = _UNTRACKED.set(True)
+    try:
+        yield
+    finally:
+        _UNTRACKED.reset(token)
+
+
+def hour_start(ts: float) -> float:
+    return ts - ts % HOUR_S
+
+
 class EndpointTelemetry:
     def __init__(self, clock: Callable[[], float] = time.time) -> None:
         self._clock = clock
+        #: This process's run: hourly counts are stored per run, so a restart adds to them, never resets.
+        self.boot = secrets.token_hex(8)
+        self.started_at = clock()
         self._lock = threading.Lock()
         self._samples: dict[str, deque[Call]] = {}
         self._last_ok: dict[str, float] = {}
         self._last_error: dict[str, tuple[float, str]] = {}
 
-    def record(self, endpoint: str, route: str, status: int | str, ms: float) -> None:
-        ok = status == DISABLED or (isinstance(status, int) and status < 400 and status not in (401, 403))
+    def record(
+        self, endpoint: str, route: str, status: int | str, ms: float, *, answered: bool = False
+    ) -> None:
+        """``answered``: the status is the service's normal answer although it is a 4xx (the appointment
+        service's 404 "no appointment for this number"), so it counts as a success."""
+        if _UNTRACKED.get():
+            return
+        ok = (
+            answered
+            or status == DISABLED
+            or (isinstance(status, int) and status < 400 and status not in (401, 403))
+        )
         code = (
             str(status)
             if isinstance(status, int)
@@ -152,9 +190,20 @@ class EndpointTelemetry:
         elif calls:
             state = "up"  # only deliberate refusals: nothing failed
 
+        # Site N7: since when the endpoint has failed without a success in between (its latest counted
+        # calls all failed), and with which code: "Ulaşılamıyor · 45 dk" on the panel, the outage banner.
+        down_since = down_code = None
+        for c in reversed(counted):
+            if c.ok:
+                break
+            down_since, down_code = c.at, down_code or c.status
+
         return {
             "endpoint": endpoint,
             "state": state,
+            "down_since": _iso(down_since),
+            "down_for_s": None if down_since is None else max(0, int(now - down_since)),
+            "down_code": down_code,
             #: The window the state was judged over (seconds) and the share of its calls that succeeded.
             "state_window_s": None if window_s is None else int(window_s),
             "success_rate": None if failed is None else round(1 - failed, 4),
@@ -172,6 +221,21 @@ class EndpointTelemetry:
                 for c in reversed(calls[-RECENT:])
             ],
         }
+
+    def hourly(self, endpoint: str) -> list[dict[str, object]]:
+        """This process's calls of the last 24 hours per clock hour: ``ok``, ``bad`` (failed; of which
+        ``client_error`` were refused as a bad request, a 4xx other than a refused key or the quota) and
+        ``disabled`` (a deliberate refusal), oldest first; hours with no call are left out."""
+        now = self._clock()
+        with self._lock:
+            calls = [c for c in self._samples.get(endpoint, ()) if c.at >= now - DAY_S]
+        buckets: dict[float, dict[str, int]] = {}
+        for c in calls:
+            b = buckets.setdefault(hour_start(c.at), {"ok": 0, "bad": 0, "client_error": 0, "disabled": 0})
+            b["disabled" if c.status == DISABLED else "ok" if c.ok else "bad"] += 1
+            if not c.ok and c.status.isdigit() and 400 <= int(c.status) < 500 and c.status not in CLIENT_NOT:
+                b["client_error"] += 1
+        return [{"hour": _iso(h), **b} for h, b in sorted(buckets.items())]
 
     def endpoints(self) -> list[str]:
         with self._lock:
@@ -222,13 +286,24 @@ class TelemetryTransport(httpx.AsyncBaseTransport):
             )
             raise
         deliberate = response.headers.get(DELIBERATE_HEADER) == DISABLED
-        self._note(endpoint, request, DISABLED if deliberate else response.status_code, start)
+        answered = response.status_code in (request.extensions.get(ANSWERED_EXTENSION) or ())
+        status = DISABLED if deliberate else response.status_code
+        self._note(endpoint, request, status, start, answered=answered)
         return response
 
-    def _note(self, endpoint: object, request: httpx.Request, status: int | str, start: float) -> None:
+    def _note(
+        self,
+        endpoint: object,
+        request: httpx.Request,
+        status: int | str,
+        start: float,
+        *,
+        answered: bool = False,
+    ) -> None:
         if isinstance(endpoint, str) and endpoint:
             ms = (time.monotonic() - start) * 1000
-            self._telemetry.record(endpoint, route_label(request.method, request.url.path), status, ms)
+            label = route_label(request.method, request.url.path)
+            self._telemetry.record(endpoint, label, status, ms, answered=answered)
 
     async def aclose(self) -> None:
         await self._inner.aclose()
