@@ -1,5 +1,6 @@
 "use client";
 import { Card, EmptyState } from "@onvizit/ui";
+import { BrandMark, OrbHalo } from "@onvizit/ui/brand";
 import { apiUrl } from "@onvizit/ui/runtime";
 import { useSearchParams } from "next/navigation";
 import { loginReason } from "@/lib/loginReason";
@@ -9,7 +10,11 @@ export function LoginCard({ reason, back }: { reason: string | undefined; back: 
   return (
     <main className="ops-login ambient" id="icerik-ana">
       <Card variant="focal" padding="lg" className="ops-login__card glass-thick">
-        <p className="ops-login__meta">Önvizit · Ops</p>
+        {/* Owner decision 156: the Ö-orb logo (its orb turns), and the halo around this card. */}
+        <OrbHalo className="ops-login__halo" />
+        <p className="ops-login__meta">
+          <BrandMark variant="wordmark" live size={20} /> <span className="ops-login__product">· Ops</span>
+        </p>
         <h1 className="ops-login__title">İzleme merkezi</h1>
         {reason ? (
           <div role="alert">

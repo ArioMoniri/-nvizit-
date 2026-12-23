@@ -1,0 +1,233 @@
+/*
+ * Önvizit brand kit (owner decision 156): the orb ("İnci", pearl), the Ö-orb wordmark and the halo of the
+ * login and onboarding pages. Colours are the orb's own (palette.ts); UI text keeps the tokens.
+ * Everything that moves is `transform` (the orb) or SVG attributes (the halo). No `filter: blur`.
+ * Still under prefers-reduced-motion, html[data-motion="reduce"] and html[data-orb-motion="still"]
+ * (the frame guard, frameGuard.ts). prefers-reduced-transparency drops the translucent layers.
+ */
+
+/* ---------- The orb ---------- */
+.ob-orb {
+  --ob-mint: #a8ebdd;
+  --ob-teal: #3cc4c6;
+  --ob-aqua: #8ec5ff;
+  --ob-lilac: #b9a8f4;
+  --ob-pink: #f4bcd8;
+  --ob-pearl: #f8f6ff;
+  --ob-depth: #0062d6;
+  --ob-loop: 24s;
+  position: relative;
+  display: inline-block;
+  vertical-align: middle;
+  flex: none;
+  width: var(--ob-size, 64px);
+  height: var(--ob-size, 64px);
+  line-height: 0;
+  pointer-events: none;
+}
+.ob-orb > i {
+  position: absolute;
+  display: block;
+}
+.ob-orb__glow {
+  inset: -32%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--ob-aqua) 42%, transparent) 52%, color-mix(in srgb, var(--ob-lilac) 22%, transparent) 70%, transparent 100%);
+}
+.ob-orb[data-tone="dark"] .ob-orb__glow {
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--ob-teal) 40%, transparent) 50%, color-mix(in srgb, var(--ob-lilac) 24%, transparent) 70%, transparent 100%);
+}
+/* Body A: the opaque pearl with colour pools; turns once per loop. */
+.ob-orb__a {
+  inset: 0;
+  border-radius: 51% 49% 47% 53% / 48% 53% 47% 52%;
+  background:
+    radial-gradient(42% 36% at 36% 32%, color-mix(in srgb, var(--ob-pearl) 90%, transparent), transparent 72%),
+    radial-gradient(46% 40% at 80% 34%, var(--ob-teal), transparent 70%),
+    radial-gradient(44% 46% at 18% 46%, var(--ob-lilac), transparent 72%),
+    radial-gradient(50% 40% at 44% 88%, var(--ob-pink), transparent 72%),
+    radial-gradient(44% 40% at 76% 78%, var(--ob-aqua), transparent 70%),
+    radial-gradient(50% 36% at 56% 8%, var(--ob-mint), transparent 72%),
+    linear-gradient(140deg, var(--ob-mint), var(--ob-aqua) 40%, var(--ob-lilac) 70%, var(--ob-pink));
+  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.75), inset 0 0 calc(var(--ob-size, 64px) * 0.08) rgba(255, 255, 255, 0.55);
+  will-change: transform;
+  animation: ob-turn var(--ob-loop) linear infinite;
+}
+/* Body B: a translucent membrane, counter-rotating twice per loop: the outline wobbles. */
+.ob-orb__b {
+  inset: -1%;
+  border-radius: 47% 53% 52% 48% / 52% 47% 53% 48%;
+  background:
+    radial-gradient(30% 26% at 34% 30%, color-mix(in srgb, var(--ob-pink) 75%, transparent), transparent 70%),
+    radial-gradient(28% 26% at 68% 62%, color-mix(in srgb, var(--ob-mint) 80%, transparent), transparent 70%),
+    radial-gradient(closest-side, transparent 60%, color-mix(in srgb, var(--ob-lilac) 22%, transparent) 100%);
+  opacity: 0.6;
+  will-change: transform;
+  animation: ob-turn calc(var(--ob-loop) / 2) linear infinite reverse;
+}
+/* Flowing pools inside 46 % of the radius; three turns per loop. */
+.ob-orb__c {
+  inset: 0;
+  border-radius: 50%;
+  background:
+    radial-gradient(30% 24% at 64% 34%, color-mix(in srgb, var(--ob-teal) 60%, transparent), transparent 72%),
+    radial-gradient(32% 26% at 36% 66%, color-mix(in srgb, var(--ob-pink) 60%, transparent), transparent 72%),
+    radial-gradient(26% 22% at 62% 66%, color-mix(in srgb, var(--ob-depth) 18%, transparent), transparent 75%);
+  will-change: transform;
+  animation: ob-turn calc(var(--ob-loop) / 3) linear infinite;
+}
+/* Static light: specular spot, sheen, brand-blue depth and the rim. */
+.ob-orb__gloss {
+  inset: 0;
+  border-radius: 50%;
+  background:
+    radial-gradient(15% 9% at 36% 24%, rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0) 100%),
+    radial-gradient(30% 24% at 40% 36%, rgba(255, 255, 255, 0.42), transparent 80%),
+    radial-gradient(30% 28% at 62% 68%, color-mix(in srgb, var(--ob-depth) 16%, transparent), transparent 72%),
+    radial-gradient(closest-side, transparent 70%, color-mix(in srgb, var(--ob-depth) 13%, transparent) 90%, transparent 97%);
+}
+@keyframes ob-turn {
+  to {
+    transform: rotate(1turn);
+  }
+}
+.ob-orb[data-tier="small"] :is(.ob-orb__b, .ob-orb__glow),
+.ob-orb[data-tier="tiny"] :is(.ob-orb__b, .ob-orb__c, .ob-orb__glow) {
+  display: none;
+}
+.ob-orb[data-tier="tiny"] .ob-orb__a {
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.7);
+}
+.ob-orb[data-still] > i,
+html[data-orb-motion="still"] .ob-orb > i,
+html[data-motion="reduce"] .ob-orb > i {
+  animation: none !important;
+  will-change: auto;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ob-orb > i {
+    animation: none !important;
+    will-change: auto;
+  }
+}
+
+/* ---------- The mark and the wordmark ---------- */
+.ob-mark {
+  display: inline-flex;
+  line-height: 0;
+  flex: none;
+}
+.ob-mark svg {
+  display: block;
+  overflow: visible;
+}
+.ob-wm {
+  display: inline-flex;
+  align-items: baseline;
+  font: 700 var(--ob-fs, 24px) / 1.15 "Manrope", var(--font-sans, ui-sans-serif, system-ui, sans-serif);
+  letter-spacing: -0.02em;
+  color: var(--c-text, #1c1c1e);
+  white-space: nowrap;
+}
+.ob-wm[data-tone="dark"] {
+  color: #f2f2f7;
+}
+.ob-wm > .ob-glyph,
+.ob-wm > .ob-o {
+  flex: none;
+  align-self: baseline;
+  margin: 0 calc(var(--ob-fs) * 0.07) calc(var(--ob-fs) * -0.012) 0;
+  vertical-align: baseline;
+}
+.ob-wm > .ob-glyph {
+  height: calc(var(--ob-fs) * 0.96);
+  width: calc(var(--ob-fs) * 0.74);
+}
+/* The live Ö: the body on the baseline, the dots above it. */
+.ob-o {
+  position: relative;
+  display: inline-block;
+  width: calc(var(--ob-fs) * 0.74);
+  height: calc(var(--ob-fs) * 0.96);
+}
+.ob-o__body {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  line-height: 0;
+}
+.ob-o__dot {
+  position: absolute;
+  top: 0;
+  line-height: 0;
+}
+.ob-o__dot--l {
+  left: calc(50% - var(--ob-fs) * 0.17 - var(--ob-fs) * 0.075);
+}
+.ob-o__dot--r {
+  left: calc(50% + var(--ob-fs) * 0.17 - var(--ob-fs) * 0.075);
+}
+.ob-o .ob-orb__glow {
+  inset: -18%;
+  opacity: 0.7;
+}
+@media (forced-colors: active) {
+  .ob-wm {
+    color: CanvasText;
+  }
+  .ob-mark,
+  .ob-o {
+    forced-color-adjust: none;
+  }
+}
+
+/* ---------- The halo of the login and onboarding pages ---------- */
+.ob-halo-host {
+  position: relative;
+  isolation: isolate;
+}
+.ob-halo {
+  --ob-halo-out: 28px;
+  position: absolute;
+  inset: calc(var(--ob-halo-out) * -1);
+  z-index: -1;
+  pointer-events: none;
+  line-height: 0;
+}
+.ob-halo > svg {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+/* Hollow (the default): only the band around the card shows, so no tint ever lies under its text. */
+.ob-halo[data-hollow] {
+  box-sizing: border-box;
+  padding: var(--ob-halo-out);
+  -webkit-mask: linear-gradient(#000 0 0) border-box, linear-gradient(#000 0 0) content-box;
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) border-box exclude, linear-gradient(#000 0 0) content-box;
+}
+@media (forced-colors: active) {
+  .ob-halo {
+    display: none;
+  }
+}
+
+/* ---------- Reduced transparency: no translucent glow, membrane or haze; the rim stays, opaque ---------- */
+@media (prefers-reduced-transparency: reduce) {
+  .ob-orb__glow,
+  .ob-orb__b,
+  .ob-halo__haze,
+  .ob-halo__mid {
+    display: none;
+  }
+  .ob-halo__rim {
+    opacity: 1;
+  }
+}
+html[data-transparency="reduce"] :is(.ob-orb__glow, .ob-orb__b, .ob-halo__haze, .ob-halo__mid) {
+  display: none;
+}
