@@ -398,13 +398,16 @@ def same_concept_covers(pack: CompiledPack, state: Any) -> list[tuple[str, tuple
     """``[(item, by)]`` for :data:`SAME_CONCEPT_NO`: the ``by`` item answered "no" covers ``item``, which is
     then not asked again. The API writes each as an ``item_covered`` event (P15); the engine refuses a red
     flag, a derived item or a triage input (P6, P10). Never during the end check or after RED."""
+    answers = {k: _value(v) for k, v in (_field(state, "answers") or {}).items()}
+    # The story reopens for its follow prompt once the told red flags are answered (RB-22): the "no" just
+    # given covers its variant there and then, so it is never asked again whichever screen comes next.
+    reopened = _field(state, "screen") == "narrative" and bool(_field(state, "presented"))
     if (
         _field(state, "red") is not None
         or _field(state, "final_check")
-        or _field(state, "screen") not in {"question", "confirm"}
+        or (_field(state, "screen") not in {"question", "confirm"} and not reopened)
     ):
         return []
-    answers = {k: _value(v) for k, v in (_field(state, "answers") or {}).items()}
     told = {
         str(f.get("item_id")) for f in _field(state, "pending_confirmations") or [] if isinstance(f, Mapping)
     }
