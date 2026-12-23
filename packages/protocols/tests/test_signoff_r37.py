@@ -47,7 +47,7 @@ def test_a_told_head_still_waits_and_a_told_leg_is_checked_at_once(repo: PackReg
 
 def test_signoff_records_revision_37(repo: PackRegistry) -> None:
     text = SIGNOFF.read_text(encoding="utf-8")
-    assert any(f"**Signed (revision {n}).**" in text for n in (37, 38))  # 38: decision 201
+    assert any(f"**Signed (revision {n}).**" in text for n in (37, 38, 39))  # 38: decision 201; 39: 195
     status = text.split("## Status", 1)[1].split("## Signed pack hashes", 1)[0]
     para = next(p for p in status.split("\n\n") if p.startswith("Revision 37 "))
     assert "owner decision 169" in para and "`told_opens_only: true` stays" in para

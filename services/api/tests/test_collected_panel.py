@@ -56,9 +56,9 @@ PACKS = Path(__file__).resolve().parents[3] / "content" / "packs"
 # cardiology summary and the answer events after them shift; the family history is still asked here
 # (kardiyoloji's `tier_overrides`). Every other row, value and the read-back are identical to the
 # revision-32 golden.
-# Regenerated for the draft pack revision 38 (revisions 31 and 33 reconciled).
 GOLDEN_SUMMARY_SHA256 = "93e87fb879bc91adde0bde472d98f41acbb309e08243e79162af553ca07b8aa3"
 GOLDEN_DOCUMENT_HASH = "5151fb4460bd55d300fe93f41c08f08d995bd595bf8f43b5be85098d3de63851"
+# Revision 38 (decision 201) changes no row of this cardiology visit.
 STATUSES = {"done", "to_check", "asking", "upcoming", "skipped", "not_needed"}
 STAFF_ONLY = ("triage", "level", "red_flag", "tier", "rules_fired", "handoff", "staff", "conflict", "score")
 

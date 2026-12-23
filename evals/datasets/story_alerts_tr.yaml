@@ -86,6 +86,7 @@ cases:
 - {cue: birden gormez, ascii: "birden gormez oldum", dialect: "birden gormez oldu gozum"}
 - {cue: gozum karard, ascii: "gozum karardi birden", dialect: "gozum kariyo birden, gozum karardi"}
 - {cue: perde in, ascii: "gozume perde indi", dialect: "gozume perde iniyo"}
+- {cue: gorme kayb, ascii: "dun sabah aniden gorme kaybi oldu, sag gozumde", dialect: "dun sabah birden gorme kaybi oldu bi, sag gozumde", alerted: [sudden_vision_loss]}
 - {cue: gozume kimyasal, ascii: "gozume kimyasal kacti", dialect: "gozume kimyasal kacti bi"}
 - {cue: gozume camasir, ascii: "gozume camasir suyu kacti", dialect: "gozume camasir suyu kaciyo"}
 - {cue: gozume kirec, ascii: "gozume kirec kacti", dialect: "gozume kirec kacti bi"}

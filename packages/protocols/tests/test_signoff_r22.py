@@ -154,7 +154,8 @@ def _level(dept: str, answers: dict[str, Any]) -> str:
 def test_signoff_records_revision_22_by_role_only(repo: PackRegistry) -> None:
     text = SIGNOFF.read_text(encoding="utf-8")
     assert any(
-        f"**Signed (revision {n}).**" in text for n in (22, 23, 24, 25, 28, 29, 30, 31, 32, 33, 36, 37, 38)
+        f"**Signed (revision {n}).**" in text
+        for n in (22, 23, 24, 25, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39)
     )  # 23: the later list
     row = next(line for line in text.splitlines() if line.startswith("| 22 |"))
     assert row.endswith(
@@ -223,6 +224,10 @@ def test_only_the_tables_of_the_approved_items_changed() -> None:
             assert data["signoff"]["revision"] in ((22, 25, 33) if path.stem == "uroloji" else (22, 33)), (
                 path.stem
             )
+        elif path.stem == "goz_hastaliklari":
+            # Revisions 33 (decision 160) and 39 (decision 195) changed the goz table; combined at integration
+            # (0.1.3), it carries revision 39's signature (test_signoff_r39).
+            assert data["signoff"]["revision"] == 39, path.stem
         else:
             assert data["signoff"]["revision"] < 22 or path.stem in R33_TABLE_VERSIONS, path.stem
 

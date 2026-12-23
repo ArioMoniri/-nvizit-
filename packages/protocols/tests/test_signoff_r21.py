@@ -170,7 +170,7 @@ def test_signoff_records_revision_21_by_role_only(repo: PackRegistry) -> None:
     # 22: the later list
     assert any(
         f"**Signed (revision {n}).**" in text
-        for n in (21, 22, 23, 24, 25, 28, 29, 30, 31, 32, 33, 36, 37, 38)
+        for n in (21, 22, 23, 24, 25, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39)
     )
     row = next(line for line in text.splitlines() if line.startswith("| 21 |"))
     assert row.endswith(
@@ -239,7 +239,8 @@ def test_only_the_two_tables_of_the_approved_items_changed() -> None:
             25,
             33,
             38,
-        ):  # pack revisions 22, 25, 33, 38 (test_signoff_r22, _r25, _r33, _r38)
+            39,
+        ):  # pack revisions 22, 25, 33, 38, 39 (test_signoff_r22, _r25, _r33, _r38, _r39)
             continue
         if want is None:
             assert data["signoff"]["revision"] < 21, path.stem
