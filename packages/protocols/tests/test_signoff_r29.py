@@ -164,9 +164,7 @@ def test_l1_and_the_read_back_line_are_not_built() -> None:
 
 def test_signoff_records_revision_29(repo: PackRegistry) -> None:
     text = SIGNOFF.read_text(encoding="utf-8")
-    assert any(
-        f"**Signed (revision {n}).**" in text for n in (29, 30, 34)
-    )  # 30: cough red flags; 34: pre-eclampsia
+    assert any(f"**Signed (revision {n}).**" in text for n in (29, 30))  # 30: the dahiliye cough red flags
     head = text.split("## Status", 1)[0]
     assert (
         "revision 29 (the told injury kept and the unanswered red flag staff line) by the clinician "
