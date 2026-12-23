@@ -518,9 +518,12 @@ async def test_the_backfill_progress_is_read_by_the_panel(pod):
 async def test_a_refused_health_route_falls_back_to_the_lookup_and_the_probe_is_not_traffic(
     db_url, tmp_path, issuer, inference
 ):
-    """P0: the hospital's /health refused the key (401) while the lookups take it. "Test et" asks the
-    lookup without a number, reports ``health_status`` 401 beside its own result, and none of its calls
-    turns the appointments row red (100 % errors over 24 h from the probe alone)."""
+    """P0 (site, confirmed): the hospital's /health refused the key (401) while the lookups take it (a
+    real lookup of a made-up number answered 404 "no result"). "Test et" asks the lookup without a number,
+    reports ``health_status`` 401 beside its own result (the panel: the health path does not take the
+    key), none of its calls is traffic, and the real lookup's 404 "no result" keeps the row healthy."""
+    from onvizit_obs import SafeError
+
     from onvizit_api.app import create_app
     from tests.conftest import make_settings
     from tests.engine_double import ProtocolEngineDouble, RegistryDouble
@@ -533,7 +536,7 @@ async def test_a_refused_health_route_falls_back_to_the_lookup_and_the_probe_is_
     async def handler(request: httpx.Request) -> httpx.Response:
         if request.url.port == 8090:
             seen.append(request)
-            return httpx.Response(401 if request.url.path == "/health" else 422)
+            return httpx.Response(401 if request.url.path == "/health" else 404)
         return await net._transport.handle_async_request(request)
 
     app = create_app(
@@ -554,20 +557,22 @@ async def test_a_refused_health_route_falls_back_to_the_lookup_and_the_probe_is_
             await _put(c, h, "appointments.adapter", "http", version)
             await _put(c, h, "appointments.url", "http://127.0.0.1:8090/lookup", version + 1)
             r = (await c.post("/admin/v1/probe/appointments", headers=h)).json()
+            probed = (await c.get("/admin/v1/telemetry/endpoints")).json()["endpoints"]
+            with pytest.raises(SafeError) as no_result:  # a real lookup: no appointment for the number
+                await app.state.services.lookup.lookup("kiosk-1", "10000000146")
             rows = (await c.get("/admin/v1/telemetry/endpoints")).json()["endpoints"]
     finally:
         await app.state.services.db_engine.dispose()
         await net.aclose()
     assert (r["ok"], r["code"], r["via"], r["health_status"]) == (True, None, "lookup", 401)
-    assert [q.url.path for q in seen] == ["/health", "/lookup"]
-    appt = next(e for e in rows if (e["service"], e["endpoint"]) == ("api", "appointments"))
-    assert (appt["state"], appt["calls_24h"], appt["error_rate_24h"], appt["recent"]) == (
-        "unknown",
-        0,
-        None,
-        [],
-    )
+    assert [q.url.path for q in seen] == ["/health", "/lookup", "/lookup"]
+    appt = next(e for e in probed if (e["service"], e["endpoint"]) == ("api", "appointments"))
+    assert (appt["state"], appt["calls_24h"], appt["recent"]) == ("unknown", 0, [])
     assert appt["last_error_code"] is None
+    assert no_result.value.code == "lookup_no_result"
+    appt = next(e for e in rows if (e["service"], e["endpoint"]) == ("api", "appointments"))
+    assert (appt["state"], appt["calls_24h"], appt["error_rate_24h"]) == ("up", 1, 0.0)
+    assert appt["last_error_code"] is None and appt["recent"][0]["status"] == "404"
 
 
 async def test_the_endpoint_history_survives_a_restart_with_its_outage_start(pod, raw_dsn):

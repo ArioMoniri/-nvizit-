@@ -97,7 +97,12 @@ export type MissingVideos = {
   /** Owner decision 110: of `total`, lines whose lip-sync video was made from a clip since regenerated. */
   video_redo?: number;
   departments: { department: string; missing: number; voice_missing?: number }[];
+  /** "off": both paid providers are off (the pod); no credits, no generate button (site review P0). */
+  cloud_generation?: "on" | "off";
 };
+/** What the panel says instead of the credit banner while cloud generation is off. */
+export const CLOUD_OFF_TR =
+  "Eksik ses/video satırları kurum içi seslendirmeyle karşılanıyor; tam kit birleşik paketi getirir. Bulut üretimi bu kurulumda kapalıdır.";
 /** Who speaks a line (owner decisions 103, 104): Viva and Vida in their cloud voices, Vela off screen on the pod. */
 export type Speaker = "viva" | "vida" | "vela";
 export const SPEAKER_TR: Record<Speaker, string> = { viva: "Viva", vida: "Vida", vela: "Vela" };

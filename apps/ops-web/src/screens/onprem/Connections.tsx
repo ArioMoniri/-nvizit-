@@ -15,20 +15,15 @@
  * No key is ever shown or kept here: a key field is cleared as soon as it is sent.
  */
 import { Card, InlineError, PageHeader, SegmentedControl, Skeleton, StatusBadge, type Status } from "@onvizit/ui";
-import { NavIcon } from "@/components/NavIcon";
-import { Button, Glass, Tabs } from "@/components/ui";
+import { Button } from "@/components/ui";
 import { callsPath, shapeText, type CallsDoc, type EndpointCall } from "@/lib/monitoring";
-import { fmtDateTime, fmtNumber, fmtTime } from "@onvizit/ui/format";
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { fmtDateTime, fmtNumber } from "@onvizit/ui/format";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { TimeSeries } from "@onvizit/ui/charts/TimeSeries";
-import { CLOCK_SKEW_WARN_S } from "@/onprem/authMode";
-import { useAdminSession, useClockSkew } from "@/onprem/session";
-import { PodHealthSection } from "@/screens/onprem/PodHealth";
 import { adminRequest, isAdminApiError, type SettingValue } from "@/lib/adminApi";
 import { describeDetail, detectedSettings, type ProbeDetail } from "@/onprem/probeDetail";
-import { SETTINGS_WRITERS } from "@/onprem/nav";
 
-type Load<T> = { status: "loading" } | { status: "error"; text: string } | { status: "ready"; data: T; at?: Date };
+export type Load<T> = { status: "loading" } | { status: "error"; text: string } | { status: "ready"; data: T; at?: Date };
 
 export const failText = (e: unknown) => (isAdminApiError(e) ? (e.serverMessage ?? e.code) : "İşlem yapılamadı.");
 
@@ -102,7 +97,6 @@ export const PROBE_CODE_TR: Record<string, string> = {
 
 export const PROBE_TARGETS = ["model", "stt", "tts", "tts_secondary", "deid", "appointments", "database", "elevenlabs", "higgsfield", "mascot_generator"];
 /** The endpoints of "Bağlantılar" a "Test et" can probe (the speech and model service's readiness besides the rest). */
-const ROW_PROBES = new Set([...PROBE_TARGETS, "inference"]);
 /** What the "Test et" of an endpoint sends: nothing a patient said, no T.C. number, nothing paid. */
 export const PROBE_WHAT_TR: Record<string, string> = {
   appointments: "GET /health (T.C. numarası gönderilmez)",
@@ -117,42 +111,6 @@ export const PROBE_WHAT_TR: Record<string, string> = {
   higgsfield: "var olmayan bir işin durumu (ücretsiz)",
   mascot_generator: "var olmayan bir işin durumu",
 };
-
-/** "Çalışıyor 41 ms" or the closed reason, for a probe's answer. */
-function probeLine(r: ProbeResult): string {
-  const label = r.ok ? "Çalışıyor" : (PROBE_CODE_TR[r.code ?? ""] ?? "Hata");
-  return `${label}${r.latency_ms !== null ? ` · ${fmtNumber(r.latency_ms)} ms` : ""}`;
-}
-
-/** "Test et" in a row of "Bağlantılar": the endpoint's safe probe, audited by the api (`endpoint.probed`). */
-function RowProbe({ target }: { target: string }) {
-  const [result, setResult] = useState<ProbeResult | string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const run = async () => {
-    setBusy(true);
-    try {
-      setResult(await adminRequest<ProbeResult>("POST", `/probe/${target}`));
-    } catch (e) {
-      setResult(failText(e));
-    } finally {
-      setBusy(false);
-    }
-  };
-  const name = ENDPOINT_TR[target] ?? target;
-  return (
-    <div className="ops-actions">
-      <Button variant="secondary" disabled={busy} onClick={() => void run()} aria-label={`Test et: ${name}`} title={PROBE_WHAT_TR[target]}>
-        {busy ? "Deneniyor…" : "Test et"}
-      </Button>
-      {typeof result === "string" ? <span role="alert">{result}</span> : null}
-      {result && typeof result !== "string" ? (
-        <span role="status">
-          <StatusBadge status={result.ok ? "ok" : "alarm"} label={probeLine(result)} size="sm" />
-        </span>
-      ) : null}
-    </div>
-  );
-}
 
 /**
  * `onUse` saves the settings a probe found (the request shape, the transcript or audio field) when the
@@ -223,7 +181,7 @@ export function ProbeCard({ canWrite, onUse, targets = PROBE_TARGETS, title = "B
   );
 }
 
-// --- telemetry ---------------------------------------------------------------------------------------------
+// --- telemetry: the page itself is `ConnectionsBoard` --------------------------------------------------
 
 type Call = { at: string; route: string; status: string; ms: number };
 type EndpointRow = {
@@ -250,7 +208,6 @@ type EndpointRow = {
   /** What the service says of the endpoint besides its calls (`standby`: a fallback, used only when the first fails). */
   availability?: { mode: string; reason: string } | null;
 };
-type Telemetry = { inference_reachable: boolean; endpoints: EndpointRow[] };
 
 /** The state is the failed share of the last five minutes (down above 50 %, degraded above 10 %), never the last call alone. */
 const STATE: Record<EndpointRow["state"], [Status, string]> = {
@@ -283,7 +240,6 @@ export const AVAILABILITY_REASON_TR: Record<string, string> = {
   deid_url_not_set: "Kimliksizleştirme hizmetinin adresi girilmedi (research.deid_url).",
 };
 /** A marked endpoint is not probed: off on purpose, or nothing to call. */
-const NOT_PROBED = new Set(["off_onprem", "not_configured", "off"]);
 
 /** "45 dk", "2 sa 5 dk", "1 dk'dan az". */
 export function outageLength(seconds: number): string {
@@ -318,389 +274,12 @@ export function stateBasis(e: Pick<EndpointRow, "p95_ms" | "success_rate" | "sta
   }
   return parts.join(" · ");
 }
-const STATUS_CLASS: Record<Status, string> = { ok: "ops-st", waiting: "ops-st ops-st--warn", alarm: "ops-st ops-st--bad", neutral: "ops-st ops-st--off" } as Record<Status, string>;
 /** The status text of a row with its class (text and a dot, never colour alone). */
-function StateText({ e }: { e: EndpointRow }) {
-  const [status, label] = rowState(e);
-  return <span className={STATUS_CLASS[status] ?? "ops-st"}>{label}</span>;
-}
-const pct = (v: number | null) => (v === null ? "—" : `%${fmtNumber(v * 100, { digits: 1 })}`);
 const ms = (v: number | null) => (v === null ? "—" : `${fmtNumber(v)} ms`);
-const when = (v: string | null) => (v ? fmtDateTime(v) : "—");
 /** Short names for the dense table and the dashboard list (the id is shown beside them). */
 const ENDPOINT_SHORT: Record<string, string> = { api: "Önvizit API", stt: "Konuşmayı yazıya çevirme", tts: "Yazıyı konuşmaya çevirme", tts_secondary: "İkinci seslendirme sunucusu" };
 export const endpointName = (e: string) => ENDPOINT_SHORT[e] ?? ENDPOINT_TR[e] ?? e;
 /** Endpoints whose calls are not kept one by one (one call per SQL statement): no strip, no drill-down. */
-const UNKEPT = new Set(["database"]);
-const DAY_MS = 24 * 3600_000;
-
-type ConnTab = "uc-noktalar" | "cagrilar" | "sertifikalar";
-const CONN_TABS: { value: ConnTab; label: string }[] = [
-  { value: "uc-noktalar", label: "Uç noktalar" },
-  { value: "cagrilar", label: "Çağrı ayrıntıları" },
-  { value: "sertifikalar", label: "Sertifikalar" },
-];
-
-function initialTab(): ConnTab {
-  if (typeof window === "undefined") return "uc-noktalar";
-  const v = new URLSearchParams(window.location.search).get("sekme");
-  return CONN_TABS.some((t) => t.value === v) ? (v as ConnTab) : "uc-noktalar";
-}
-
-export function ConnectionsScreen() {
-  const { roles } = useAdminSession();
-  const [tab, setTab] = useState<ConnTab>(initialTab);
-  const [drill, setDrill] = useState<string | undefined>(() =>
-    typeof window === "undefined" ? undefined : (new URLSearchParams(window.location.search).get("uc") ?? undefined),
-  );
-  // Read on demand, never polled: a poll would keep an unattended session alive.
-  const [load, reload] = useAdmin<Telemetry>("/telemetry/endpoints");
-  const readAt = load.status === "ready" ? (load.at ?? null) : null;
-  const choose = (t: ConnTab, endpoint?: string) => {
-    setTab(t);
-    if (endpoint !== undefined) setDrill(endpoint);
-    const q = new URLSearchParams(window.location.search);
-    q.set("sekme", t);
-    if (endpoint) q.set("uc", endpoint);
-    window.history.replaceState(null, "", `${window.location.pathname}?${q.toString()}`);
-  };
-  const count = load.status === "ready" ? String(load.data.endpoints.length) : undefined;
-  const tabs = CONN_TABS.map((t) => (t.value === "uc-noktalar" && count ? { ...t, count } : t));
-  return (
-    <>
-      <PageHeader
-        className="ops-header"
-        module="ops"
-        title="Bağlantılar"
-        subtitle="Uç noktaların durumu ve gecikmesi · sayılar süreç yeniden başlayınca sıfırlanır, çağrılar 7 gün saklanır"
-        primaryAction={
-          <div className="onp-head-tools">
-            {readAt ? <span className="ops-mono ops-muted">güncellendi {fmtTime(readAt, { seconds: true })}</span> : null}
-            <Button variant="secondary" icon={<NavIcon id="yenile" size={14} />} onClick={reload}>
-              Yenile
-            </Button>
-          </div>
-        }
-      />
-      <div className="onp-page onp-page--wide">
-        <OutageBanner />
-        <Tabs label="Bağlantılar bölümleri" items={tabs} value={tab} onChange={(t) => choose(t)}>
-          {tab === "uc-noktalar" ? (
-            <>
-              <PodHealthSection roles={roles} />
-              <EndpointsCard load={load} reload={reload} onDrill={(e) => choose("cagrilar", e)} />
-              <BackfillCard />
-            </>
-          ) : null}
-          {tab === "cagrilar" ? <CallsCard key={drill ?? ""} initialEndpoint={drill} /> : null}
-          {tab === "sertifikalar" ? <CertificatesCard /> : null}
-        </Tabs>
-        <p className="ops-foot ops-muted">İçerik ve hasta bilgisi tutulmaz. Çağrı ayrıntılarında gövdelerin yalnızca alan adları ve türleri görünür.</p>
-        <ClockLine />
-      </div>
-    </>
-  );
-}
-
-/** The last 24 hours of each endpoint's kept calls: its timeline (15 minutes a point) and its latest calls. */
-function useEndpointDays(endpoints: ReadonlyArray<string>, nonce: unknown): Record<string, Load<CallsDoc>> {
-  const [days, setDays] = useState<Record<string, Load<CallsDoc>>>({});
-  const key = endpoints.join(",");
-  useEffect(() => {
-    const ctrl = new AbortController();
-    const to = new Date();
-    const from = new Date(to.getTime() - DAY_MS);
-    for (const endpoint of endpoints) {
-      if (UNKEPT.has(endpoint)) continue;
-      adminRequest<CallsDoc>("GET", callsPath({ endpoint, from, to, limit: 4 }), { signal: ctrl.signal })
-        .then((data) => setDays((d) => ({ ...d, [endpoint]: { status: "ready", data, at: new Date() } })))
-        .catch((e: unknown) => {
-          if ((e as { name?: string }).name === "AbortError" || (isAdminApiError(e) && e.status === 401)) return;
-          setDays((d) => ({ ...d, [endpoint]: { status: "error", text: failText(e) } }));
-        });
-    }
-    return () => ctrl.abort();
-    // `key` stands for the list; a new `nonce` reads again.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, nonce]);
-  return days;
-}
-
-type Tick = { t: string; calls: number; errors: number; state: "ok" | "warn" | "bad" | "off" };
-/** 48 half-hour ticks from the 15-minute timeline: red past 5 % errors, amber for any error, grey without calls. */
-export function halfHourTicks(points: CallsDoc["timeline"]["points"], step: number): Tick[] {
-  const per = Math.max(1, Math.round(1800 / step));
-  const out: Tick[] = [];
-  for (let i = Math.max(0, points.length - per * 48); i < points.length; i += per) {
-    const part = points.slice(i, i + per);
-    const calls = part.reduce((a, p) => a + p.calls, 0);
-    const errors = part.reduce((a, p) => a + p.errors, 0);
-    out.push({ t: part[0]!.t, calls, errors, state: calls === 0 ? "off" : errors === 0 ? "ok" : errors / calls > 0.05 ? "bad" : "warn" });
-  }
-  return out;
-}
-
-function DayStrip({ name, load }: { name: string; load: Load<CallsDoc> | undefined }) {
-  if (!load) return <span className="ops-muted onp-strip__none">—</span>;
-  if (load.status !== "ready") return <span className="ops-muted onp-strip__none">{load.status === "loading" ? "…" : "okunamadı"}</span>;
-  const ticks = halfHourTicks(load.data.timeline.points, load.data.timeline.step);
-  const n = (s: Tick["state"]) => ticks.filter((t) => t.state === s).length;
-  const label = `${name}, son 24 saat: ${n("ok")} yarım saat hatasız, ${n("warn") + n("bad")} yarım saat hatalı, ${n("off")} yarım saat çağrı yok`;
-  return (
-    <span className="onp-ticks" role="img" aria-label={label}>
-      {ticks.map((t) => (
-        <i key={t.t} data-state={t.state} />
-      ))}
-    </span>
-  );
-}
-
-function EndpointsCard({ load, reload, onDrill }: { load: Load<Telemetry>; reload: () => void; onDrill: (endpoint: string) => void }) {
-  const [service, setService] = useState("");
-  const [open, setOpen] = useState<string | null>(null);
-  const canProbe = useAdminSession().can(...SETTINGS_WRITERS);
-  const triggers = useRef<Record<string, HTMLButtonElement | null>>({});
-  const rows = load.status === "ready" ? load.data.endpoints : [];
-  // Read again with every read of the telemetry (its answer is a new object each time).
-  const days = useEndpointDays(
-    rows.map((e) => e.endpoint),
-    load.status === "ready" ? load.data : null,
-  );
-  const shown = rows.filter((e) => !service || e.service === service);
-  const up = rows.filter((e) => e.state === "up").length;
-  const down = rows.filter((e) => e.state === "down").length;
-  const current = open ? rows.find((e) => `${e.service}:${e.endpoint}` === open) : undefined;
-  const close = () => {
-    const back = open;
-    setOpen(null);
-    if (back) triggers.current[back]?.focus();
-  };
-  return (
-    <>
-      {load.status === "loading" ? <Skeleton variant="card" label="Bağlantılar yükleniyor" /> : null}
-      {load.status === "error" ? <InlineError reason={load.text} onRetry={reload} /> : null}
-      {load.status === "ready" ? (
-        <div className={current ? "onp-split has-drawer" : "onp-split"}>
-          <Card as="section" className="ops-card onp-epcard" aria-labelledby="baglantilar-h">
-            <div className="ops-cardhead">
-              <h2 className="ops-cardhead__title" id="baglantilar-h">
-                {fmtNumber(rows.length)} uç nokta
-              </h2>
-              <span className="ops-st">{fmtNumber(up)} çalışıyor</span>
-              {down ? <span className="ops-st ops-st--bad">{fmtNumber(down)} hata</span> : null}
-              <label className="ops-cardhead__end">
-                <span className="ov-sr-only">Hizmet</span>
-                <select className="ov-input" value={service} onChange={(e) => setService(e.currentTarget.value)}>
-                  <option value="">Tüm hizmetler</option>
-                  <option value="api">Önvizit API</option>
-                  <option value="inference">Konuşma ve model hizmeti</option>
-                </select>
-              </label>
-            </div>
-            {load.data.inference_reachable ? null : (
-              <p className="onp-alert onp-epcard__alert" role="alert">
-                Konuşma ve model hizmetine ulaşılamadı; onun uç noktaları gösterilemiyor.
-              </p>
-            )}
-            <div className="ops-table-scroll">
-              <table className="ops-table onp-eptable">
-                <caption className="ov-sr-only">Uç noktalar</caption>
-                <thead>
-                  <tr>
-                    <th scope="col">Uç nokta</th>
-                    <th scope="col" className="onp-eptable__id">
-                      Kimlik
-                    </th>
-                    <th scope="col">Durum</th>
-                    <th scope="col">Son 24 saat</th>
-                    <th scope="col" className="num">
-                      p50 / p95 ms
-                    </th>
-                    <th scope="col" className="num">
-                      Hata 1 sa
-                    </th>
-                    <th scope="col" className="num">
-                      Çağrı 24 sa
-                    </th>
-                    <th scope="col">Son hata</th>
-                    {canProbe ? <th scope="col">Deneme</th> : null}
-                    <th scope="col">
-                      <span className="ov-sr-only">Ayrıntılar</span>
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {shown.map((e) => {
-                    const id = `${e.service}:${e.endpoint}`;
-                    const name = endpointName(e.endpoint);
-                    const bad = (e.error_rate_1h ?? 0) > 0;
-                    return (
-                      <tr key={id} className={open === id ? "is-open" : undefined} onClick={() => setOpen(id)}>
-                        <th scope="row">{name}</th>
-                        <td className="onp-eptable__id">
-                          <span className="ops-mono ops-muted">
-                            {e.service}/{e.endpoint}
-                          </span>
-                        </td>
-                        <td>
-                          <StateText e={e} />
-                          {e.state === "down" && e.down_since ? <span className="onp-hint"> {fmtDateTime(e.down_since)} beri</span> : null}
-                          {stateBasis(e) ? <span className="onp-hint"> {stateBasis(e)}</span> : null}
-                          {e.availability && AVAILABILITY_REASON_TR[e.availability.reason] ? <span className="onp-hint"> {AVAILABILITY_REASON_TR[e.availability.reason]}</span> : null}
-                        </td>
-                        <td>{UNKEPT.has(e.endpoint) ? <span className="ops-muted onp-strip__none">tek tek tutulmaz</span> : <DayStrip name={name} load={days[e.endpoint]} />}</td>
-                        <td className="ops-num">
-                          {e.p50_ms === null ? "—" : fmtNumber(e.p50_ms)} / {e.p95_ms === null ? "—" : fmtNumber(e.p95_ms)}
-                        </td>
-                        <td className={bad ? "ops-num onp-bad" : "ops-num"}>{pct(e.error_rate_1h)}</td>
-                        <td className="ops-num">{fmtNumber(e.calls_24h)}</td>
-                        <td>{e.last_error_code ? <span className="ops-mono onp-bad">{`${e.last_error_code} · ${e.last_error_at ? fmtTime(e.last_error_at) : "—"}`}</span> : <span className="ops-muted">—</span>}</td>
-                        {canProbe ? (
-                          <td onClick={(ev) => ev.stopPropagation()}>{ROW_PROBES.has(e.endpoint) && !NOT_PROBED.has(e.availability?.mode ?? "") ? <RowProbe target={e.endpoint} /> : "—"}</td>
-                        ) : null}
-                        <td className="onp-eptable__go">
-                          <button
-                            type="button"
-                            className="onp-chev"
-                            ref={(el) => {
-                              triggers.current[id] = el;
-                            }}
-                            aria-label={`Ayrıntılar: ${name}`}
-                            aria-expanded={open === id}
-                            aria-controls={open === id ? "onp-ep-drawer" : undefined}
-                            onClick={(ev) => {
-                              ev.stopPropagation();
-                              setOpen(open === id ? null : id);
-                            }}
-                          >
-                            <NavIcon id="ileri" size={14} />
-                          </button>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </Card>
-          {current ? <EndpointDrawer row={current} day={days[current.endpoint]} onClose={close} onDrill={() => onDrill(current.endpoint)} /> : null}
-        </div>
-      ) : null}
-    </>
-  );
-}
-
-/**
- * One endpoint beside the table (a glass drawer that pushes the table on a wide screen): its figures on a
- * plate, the last 24 hours at 15 minutes a bar with errors in red, its latest calls, and the way to all its
- * calls. Not modal: the table stays usable; Escape or "Kapat" closes it and focus goes back to its row.
- */
-function EndpointDrawer({ row, day, onClose, onDrill }: { row: EndpointRow; day: Load<CallsDoc> | undefined; onClose: () => void; onDrill: () => void }) {
-  const ref = useRef<HTMLElement>(null);
-  const title = useId();
-  const name = endpointName(row.endpoint);
-  useEffect(() => {
-    ref.current?.querySelector<HTMLElement>("button")?.focus();
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-    // A new row moves focus into the drawer again.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [row.endpoint]);
-  const doc = day?.status === "ready" ? day.data : null;
-  const points = doc?.timeline.points ?? [];
-  const max = Math.max(1, ...points.map((p) => p.calls));
-  const errors = points.reduce((a, p) => a + p.errors, 0);
-  const calls = doc ? doc.calls.slice(0, 4).map((c) => ({ at: c.at, route: c.route, status: c.status, ms: c.ms, ok: c.ok })) : row.recent.slice(0, 4).map((c) => ({ ...c, ok: c.status.startsWith("2") }));
-  return (
-    <Glass as="aside" ref={ref} id="onp-ep-drawer" className="onp-drawer" role="dialog" aria-labelledby={title}>
-      <div className="onp-drawer__head">
-        <div>
-          <p className="ops-mono ops-muted">
-            {row.service}/{row.endpoint}
-          </p>
-          <h2 id={title} className="onp-drawer__title">
-            {name}
-          </h2>
-        </div>
-        <button type="button" className="onp-iconbtn onp-drawer__close" aria-label="Kapat" onClick={onClose}>
-          <NavIcon id="kapat" size={16} />
-        </button>
-      </div>
-      <dl className="ops-plate onp-kv">
-        <div>
-          <dt>Durum</dt>
-          <dd>
-            <StateText e={row} />
-          </dd>
-        </div>
-        <div>
-          <dt>p50 / p95</dt>
-          <dd className="ops-mono">
-            {ms(row.p50_ms)} / {ms(row.p95_ms)}
-          </dd>
-        </div>
-        <div>
-          <dt>Hata oranı 1 sa / 24 sa</dt>
-          <dd className="ops-mono">
-            {pct(row.error_rate_1h)} / {pct(row.error_rate_24h)}
-          </dd>
-        </div>
-        <div>
-          <dt>Çağrı 1 sa / 24 sa</dt>
-          <dd className="ops-mono">
-            {fmtNumber(row.calls_1h)} / {fmtNumber(row.calls_24h)}
-          </dd>
-        </div>
-        <div>
-          <dt>Son başarılı</dt>
-          <dd className="ops-mono">{when(row.last_success_at)}</dd>
-        </div>
-        <div>
-          <dt>Son hata</dt>
-          <dd className={row.last_error_code ? "ops-mono onp-bad" : "ops-mono"}>{row.last_error_code ? `${row.last_error_code} · ${when(row.last_error_at)}` : "—"}</dd>
-        </div>
-      </dl>
-      {UNKEPT.has(row.endpoint) ? (
-        <p className="ops-sub">Bu uç noktanın çağrıları tek tek tutulmaz (her SQL komutu bir çağrı); son çağrılar bu süreçten.</p>
-      ) : (
-        <>
-          <p className="onp-drawer__sec">Son 24 saat, 15 dakikada bir</p>
-          <div className="ops-plate onp-minibars" role="img" aria-label={doc ? `${name}, son 24 saat: ${fmtNumber(points.reduce((a, p) => a + p.calls, 0))} çağrı, ${fmtNumber(errors)} hatalı` : `${name}, son 24 saat okunuyor`}>
-            {points.map((p) => (
-              <i key={p.t} data-error={p.errors > 0 || undefined} style={{ height: `${Math.max(4, (p.calls / max) * 100)}%` }} />
-            ))}
-          </div>
-        </>
-      )}
-      <p className="onp-drawer__sec">Son çağrılar</p>
-      {calls.length ? (
-        <ul className="ops-plate onp-lastcalls" aria-label={`${name}: son çağrılar`}>
-          {calls.map((c, i) => (
-            <li key={i}>
-              <span className="ops-mono ops-muted">{fmtTime(c.at, { seconds: true })}</span>
-              <span className="ops-mono onp-lastcalls__route">{c.route}</span>
-              <span className={c.ok ? "ops-mono" : "ops-mono onp-bad"}>{c.status}</span>
-              <span className="ops-num">{fmtNumber(c.ms)} ms</span>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className="ops-sub">Son 24 saatte çağrı yok.</p>
-      )}
-      {UNKEPT.has(row.endpoint) ? null : (
-        <div className="onp-drawer__foot">
-          <span className="ops-muted">7 gün saklanır</span>
-          <Button variant="secondary" onClick={onDrill}>
-            Tüm çağrılar
-          </Button>
-        </div>
-      )}
-    </Glass>
-  );
-}
 
 const CALL_RANGES = [
   { value: "1h", label: "1 saat" },
@@ -1191,18 +770,6 @@ export function AccessLinksScreen() {
 
 // --- the server clock (on-site spec: an info line on Bağlantılar, not a warning on every page) -----------
 
-/** The server clock's measured difference from this browser's, and what to do about it, in one quiet line. */
-export function ClockLine() {
-  const skew = useClockSkew();
-  if (skew == null || Math.abs(skew) <= CLOCK_SKEW_WARN_S) return null;
-  const minutes = Math.max(1, Math.round(Math.abs(skew) / 60));
-  return (
-    <p className="ops-foot ops-muted onp-clockline" role="note" data-skew-s={skew}>
-      Saat: sunucu bu tarayıcıdan yaklaşık {fmtNumber(minutes)} dk {skew < 0 ? "geride" : "ileride"}. Uygulama farkı ölçüp düzeltiyor; giriş kodu reddedilirse 30 sn bekleyip yeniden deneyin. Kalıcı düzeltme hastane BT&apos;de (sunucunun saat eşitlemesi).
-    </p>
-  );
-}
-
 // --- outages of the core endpoints (site N7) ---------------------------------------------------------------
 
 type Outage = { endpoint: string; code: string | null; since: string | null; for_s: number };
@@ -1240,45 +807,5 @@ export function OutageBanner() {
         </p>
       ))}
     </div>
-  );
-}
-
-// --- visits completed without the model: the backfill (site N7) -------------------------------------------
-
-type Backfill = { pending: number; skipped: number; done: number; last_round_at: string | null; last_outcome: string };
-
-const BACKFILL_OUTCOME_TR: Record<string, string> = {
-  ok: "model yanıt verdi",
-  model_unavailable: "model hâlâ yanıt vermiyor",
-  error: "bir görüşme yazılamadı",
-  none: "bekleyen yoktu",
-};
-
-/** Visits completed while the model did not answer: how many wait for its note and story, how many were written
- *  once it was back, and the last round. Shown only when there is something to say. */
-export function BackfillCard() {
-  const [load, reload] = useAdmin<Backfill>("/telemetry/backfill");
-  if (load.status !== "ready") return null;
-  const b = load.data;
-  if (!b.pending && !b.skipped && !b.done) return null;
-  return (
-    <Card as="section" className="ops-card glass-thick" aria-labelledby="backfill-h">
-      <div className="ops-actions">
-        <h2 className="onp-group__title" id="backfill-h">
-          Model olmadan tamamlanan görüşmeler
-        </h2>
-        <Button variant="secondary" onClick={reload}>
-          Yenile
-        </Button>
-      </div>
-      <p role="status">
-        {fmtNumber(b.pending)} bekliyor · {fmtNumber(b.done)} tamamlandı
-        {b.skipped ? ` · ${fmtNumber(b.skipped)} atlandı (personel açtı ya da randevu saati geldi)` : ""}
-      </p>
-      <p className="ops-sub">
-        Model yeniden yanıt verince not ve öykü bu görüşmeler için sırayla, dakikada en fazla birkaç görüşme yazılır; hasta onayı yeni öyküye geçmez.
-        {b.last_round_at ? ` Son deneme: ${fmtDateTime(b.last_round_at)} (${BACKFILL_OUTCOME_TR[b.last_outcome] ?? b.last_outcome}).` : ""}
-      </p>
-    </Card>
   );
 }

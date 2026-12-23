@@ -819,3 +819,40 @@ def test_the_banner_never_counts_vela_s_phrases_as_viva_s_missing_clips():
     lines = set(media.booth_lines(cat, {}))
     vela = {LINES_TR[p].strip() for p in VELA_PHRASES if p in LINES_TR}
     assert vela and lines and not (lines & vela)
+
+
+async def test_with_both_paid_providers_off_there_is_no_credit_prompt_and_cloud_renders_are_refused(pod):
+    """P0 (on-site review): on the pod both paid providers are off (no cloud provider connected, or the
+    panel's choice leaves the cloud out). The banner's answer says so and asks no balance; "every
+    department at a higher quality" is refused with 403 and a reason, a paid quote's confirm once the
+    cloud is off is refused as outdated, and on-prem work for one line stays possible."""
+    app, clock = pod
+    question = first_question(app)
+    key = f"item:{question['item_id']}:text"
+    operator, oh = await signed_in(app, clock, "operator-off", "platform_operator")
+    async with aclosing(operator):
+        assert (await operator.get(f"{BASE}/media/missing")).json()["cloud_generation"] == "on"
+        paid = (await ask_quote(operator, oh, keys=[key])).json()
+        assert paid["paid"] and paid["confirm_token"]
+        backend(app).status = ON_PREM_ONLY
+        backend(app).balance = {"voice_characters": 10, "video_credits": 5.0}
+        body = (await operator.get(f"{BASE}/media/missing")).json()
+        assert body["cloud_generation"] == "off"
+        assert body["balance"] == {"voice_characters": None, "video_credits": None}  # no provider asked
+        upgrade_all = {"kind": "voice", "language": "tr", "stale_only": False, "upgrade": True}
+        r = await operator.post(f"{BASE}/media/quote", json=upgrade_all, headers=oh)
+        assert code_of(r) == (403, "cloud_generation_off")
+        assert "Bulut üretimi bu kurulumda kapalıdır" in r.text
+        r = await operator.post(
+            f"{BASE}/media/regenerate", json={"confirm_token": paid["confirm_token"]}, headers=oh
+        )
+        assert code_of(r) == (409, "quote_outdated")
+        on_prem = (await ask_quote(operator, oh, keys=[key])).json()  # Vela's voice on the pod: allowed
+        assert on_prem["provider"] == "on_prem" and not on_prem["paid"]
+        # The panel's choice alone also switches the cloud off, with a cloud provider connected.
+        backend(app).status = CLOUD_VOICE
+        await set_setting(operator, oh, "media.voice.provider", "on_prem")
+        assert (await operator.get(f"{BASE}/media/missing")).json()["cloud_generation"] == "off"
+        r = await operator.post(f"{BASE}/media/quote", json=upgrade_all, headers=oh)
+        assert code_of(r) == (403, "cloud_generation_off")
+    assert backend(app).calls == []  # nothing was rendered

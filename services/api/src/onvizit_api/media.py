@@ -308,6 +308,30 @@ def token_sha256(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
+def cloud_generation_off(values: Mapping[str, Any], status: ProviderStatus) -> bool:
+    """Both paid cloud providers are off: for voice and for video, either the panel's choice leaves the
+    cloud out (``on_prem`` or ``off``) or no cloud provider is connected (the pod: the speech service
+    never calls one there, ``connections.PAID_CLOUD``). The panel then shows the on-prem line instead of
+    the credit banner and its generate buttons, and "every department at a higher quality" and any paid
+    render are refused here (403 ``cloud_generation_off``). Unknown (the speech service did not answer):
+    not off, the banner stays as it was."""
+    if not status.reachable:
+        return False
+    return not any(
+        values.get(PROVIDER_KEYS[kind], "auto") in ("auto", CLOUD) and status.has(kind, CLOUD)
+        for kind in KINDS
+    )
+
+
+def cloud_off_refusal() -> SafeError:
+    return SafeError(
+        "cloud_generation_off",
+        "Bulut üretimi bu kurulumda kapalıdır. Eksik ses/video satırları kurum içi seslendirmeyle "
+        "karşılanıyor; tam kit birleşik paketi getirir.",
+        status_code=403,
+    )
+
+
 def unavailable(mode: str) -> SafeError:
     return SafeError(
         "provider_unavailable",
@@ -403,13 +427,18 @@ def booth_lines(cat: Catalogue, values: Mapping[str, Any]) -> list[str]:
 
 
 async def missing_videos(
-    db: AsyncSession, cat: Catalogue, backend: Any = None, values: Mapping[str, Any] | None = None
+    db: AsyncSession,
+    cat: Catalogue,
+    backend: Any = None,
+    values: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Lines meant for Viva that are not complete yet (owner decisions 93, 106: the panel shows a banner
     until there are none): question lines with no lip-synced video, question wordings and the booth's own
     signed lines with no clip of her cloud voice. With what completing them would cost (characters for the
     voice provider, credits for lip-sync), the providers' balance where they expose one, and whether it
-    covers that. Until completed a line is said by Vela, or by Viva without lip-sync (owner decision 103)."""
+    covers that. Until completed a line is said by Vela, or by Viva without lip-sync (owner decision 103).
+    With both paid providers off (:func:`cloud_generation_off`) no balance is asked and the answer says
+    ``cloud_generation: "off"``, so the panel shows the on-prem line instead of credits and buttons."""
     media = await load_media(db, cat.manifest)
     rows, lines, characters = [], set(), 0
     redo_total = 0
@@ -436,7 +465,9 @@ async def missing_videos(
     voice_chars = characters + sum(len(t) for t in booth)
     credits = round(total * CREDITS_PER_VIDEO_LINE, 2)
     balance = {"voice_characters": None, "video_credits": None}
-    reader = getattr(backend, "balances", None)
+    status = await backend.providers() if backend is not None else None
+    cloud_off = status is not None and cloud_generation_off(values or {}, status)
+    reader = None if cloud_off else getattr(backend, "balances", None)
     if reader is not None:
         try:
             balance |= {k: v for k, v in (await reader() or {}).items() if k in balance}
@@ -458,6 +489,7 @@ async def missing_videos(
             "video": None if credits_left is None else credits_left >= credits,
         },
         "departments": [r for r in rows if r["missing"] or r["voice_missing"]],
+        "cloud_generation": "off" if cloud_off else "on",
     }
 
 
@@ -502,6 +534,9 @@ async def quote(
     ``paid_allowed`` false (the on-prem profile, on-site P0): a quote that would go to a paid cloud provider
     is refused before anything is planned or kept; the pod renders on its own servers or not at all."""
     acting_role(actor, MEDIA_ROLES)
+    status = await backend.providers()
+    if upgrade and department is None and cloud_generation_off(values, status):
+        raise cloud_off_refusal()  # the banner's "Tümünü: daha yüksek kalitede yeniden üret"
     if keys is None and not stale_only and not upgrade:
         raise SafeError("scope_required", "Neyin yenileneceği belirtilmeli.", status_code=422)
     if department is None and (keys is not None or not upgrade):
@@ -513,7 +548,7 @@ async def quote(
         items += await plan_items(
             db, cat, kind, dep, language, keys, stale_only, media, wanted if upgrade else None
         )
-    selection = select_provider(kind, values[PROVIDER_KEYS[kind]], await backend.providers())
+    selection = select_provider(kind, values[PROVIDER_KEYS[kind]], status)
     if selection.paid and not paid_allowed:
         raise cloud_media_off()
     other = 0
@@ -607,6 +642,7 @@ async def confirm(
         raise conflict("quote_used", "Bu onay kodu zaten kullanıldı.")
     if q.expires_at <= now:
         raise SafeError("quote_expired", "Onay süresi doldu. Yeniden fiyat alın.", status_code=410)
+    # A paid quote whose provider is off now is refused here as outdated (``quote_outdated``).
     selection = select_provider(q.kind, values[PROVIDER_KEYS[q.kind]], await backend.providers())
     if selection.provider != q.provider:
         raise conflict("quote_outdated", "Sağlayıcı değişti. Yeniden fiyat alın.")

@@ -52,6 +52,9 @@ ERROR_CODES = ("timeout", "unreachable", "denied", "error")
 #: A call answered by a part switched off on purpose (a model lane that is off on this install): recorded,
 #: never counted as a failure.
 DISABLED = "disabled"
+#: The request extension that names the statuses which are a normal answer of the service, not a failure
+#: (the appointment service's 404 for a number with no appointment).
+ANSWERED_EXTENSION = "onvizit_answered"
 #: 4xx statuses that are not the caller's bad request: a refused key and the quota.
 CLIENT_NOT = ("401", "403", "429")
 #: The response header with which a service says its answer is such a deliberate refusal.
@@ -253,11 +256,24 @@ class EndpointTelemetry:
         self._last_error: dict[str, tuple[float, str]] = {}
 
     def record(
-        self, endpoint: str, route: str, status: int | str, ms: float, detail: CallDetail | None = None
+        self,
+        endpoint: str,
+        route: str,
+        status: int | str,
+        ms: float,
+        detail: CallDetail | None = None,
+        *,
+        answered: bool = False,
     ) -> None:
+        """``answered``: the status is the service's normal answer although it is a 4xx (the appointment
+        service's 404 "no appointment for this number"), so it counts as a success."""
         if _UNTRACKED.get():
             return
-        ok = status == DISABLED or (isinstance(status, int) and status < 400 and status not in (401, 403))
+        ok = (
+            answered
+            or status == DISABLED
+            or (isinstance(status, int) and status < 400 and status not in (401, 403))
+        )
         code = (
             str(status)
             if isinstance(status, int)
@@ -434,7 +450,9 @@ class TelemetryTransport(httpx.AsyncBaseTransport):
             response.stream = httpx.ByteStream(raw)
             size = len(raw) if size is None else size
             error_body = raw
-        self._note(endpoint, request, DISABLED if deliberate else response.status_code, start, size, error_body)
+        answered = response.status_code in (request.extensions.get(ANSWERED_EXTENSION) or ())
+        status = DISABLED if deliberate else response.status_code
+        self._note(endpoint, request, status, start, size, error_body, answered=answered)
         return response
 
     def _note(
@@ -445,11 +463,14 @@ class TelemetryTransport(httpx.AsyncBaseTransport):
         start: float,
         size: int | None = None,
         error_raw: object | None = None,
+        *,
+        answered: bool = False,
     ) -> None:
         if isinstance(endpoint, str) and endpoint:
             ms = (time.monotonic() - start) * 1000
             route = route_label(request.method, request.url.path)
-            self._telemetry.record(endpoint, route, status, ms, call_detail(request, status, size, error_raw))
+            detail = call_detail(request, status, size, error_raw)
+            self._telemetry.record(endpoint, route, status, ms, detail, answered=answered)
 
 
 def _content_length(response: httpx.Response) -> int | None:

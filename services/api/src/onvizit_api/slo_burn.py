@@ -7,7 +7,13 @@ Every lane call writes a ``requested`` row; a call that was answered also writes
 and are left out. Per objective and window:
 
 - availability: bad = a requested call with no valid answer (none, or ``schema_valid`` not true);
-  for the ranker a bad call means the booth asked in the static order instead (``ranker-fallback``);
+- question order (``ranker-fallback``): counted on sessions, not on ranker calls, because the booth does
+  not call a ranker that is off or a model that is known to be down: it asks in the signed fallback order
+  straight away, and a count of calls then said "Yeterli çağrı yok" while every patient got the fallback.
+  A session that was asked questions in the window counts once; it is bad when its picks there were all
+  the fallback order (``chosen_by`` ``static``) and none came from the ranker, its plan, the hidden
+  differential or the decision model (red-flag, place and localisation questions have a fixed order and
+  are left out). Read from the ``question_presented`` events: counts only;
 - latency: of the answered calls, bad = slower than the threshold (the ranker's 800 ms deadline).
 
 ``burn = (bad / total) / (1 - objective)``; a window fails at the multi-window policy's page rates
@@ -28,6 +34,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 SCHEMA = "onvizit.slo/1"
 MIN_CALLS = 10
+#: The pseudo-lane of the question order: sessions, from the events (see the module notes).
+QUESTION_ORDER = "question_order"
+#: The picks that are not the fallback order; ``static`` is the fallback.
+GUIDED_PICKS = ("ranker", "ranker_plan", "ddx", "decision_model")
 
 
 @dataclass(frozen=True)
@@ -40,7 +50,7 @@ class Objective:
 
 
 OBJECTIVES = (
-    Objective("ranker-fallback", ("ranker",), "availability", 97.0),
+    Objective("ranker-fallback", (QUESTION_ORDER,), "availability", 97.0),
     Objective("ranker-latency", ("ranker",), "latency", 99.0, 800),
     Objective("model-availability", ("planner", "extraction", "summary", "triage"), "availability", 99.0),
     Objective("stt-availability", ("stt",), "availability", 98.0),
@@ -71,11 +81,40 @@ _COUNTS = text(
 )
 
 
+_SESSIONS = text(
+    """
+    SELECT count(*) FILTER (WHERE in_short) AS calls_short,
+           count(*) FILTER (WHERE in_short AND static_short AND NOT guided_short) AS failed_short,
+           count(*) AS calls_long,
+           count(*) FILTER (WHERE static_long AND NOT guided_long) AS failed_long
+    FROM (
+        SELECT session_id,
+               bool_or(at >= now() - make_interval(secs => :short)) AS in_short,
+               bool_or(pick = 'static' AND at >= now() - make_interval(secs => :short)) AS static_short,
+               bool_or(pick <> 'static' AND at >= now() - make_interval(secs => :short)) AS guided_short,
+               bool_or(pick = 'static') AS static_long,
+               bool_or(pick <> 'static') AS guided_long
+        FROM (
+            SELECT session_id, at, payload->>'chosen_by' AS pick
+            FROM events
+            WHERE type = 'question_presented' AND at >= now() - make_interval(secs => :long)
+        ) p
+        WHERE pick = 'static' OR pick = ANY(:guided)
+        GROUP BY session_id
+    ) s
+    """
+)
+
+
 async def counts(db: AsyncSession, slow_ms: int = 800) -> dict[str, dict[str, int]]:
-    """Per lane: calls, failed, answered and slow calls over the short (1 h) and long (6 h) window."""
+    """Per lane: calls, failed, answered and slow calls over the short (1 h) and long (6 h) window; and
+    :data:`QUESTION_ORDER`: sessions asked questions and those asked in the fallback order only."""
     params = {"short": float(WINDOWS[0][1]), "long": float(WINDOWS[1][1]), "slow_ms": slow_ms}
     rows = (await db.execute(_COUNTS, params)).mappings().all()
-    return {str(r["lane"]): {k: int(v) for k, v in r.items() if k != "lane"} for r in rows}
+    out = {str(r["lane"]): {k: int(v) for k, v in r.items() if k != "lane"} for r in rows}
+    order = (await db.execute(_SESSIONS, {**params, "guided": list(GUIDED_PICKS)})).mappings().one()
+    out[QUESTION_ORDER] = {k: int(v or 0) for k, v in order.items()}
+    return out
 
 
 def evaluate(per_lane: dict[str, dict[str, int]], min_calls: int = MIN_CALLS) -> dict[str, Any]:

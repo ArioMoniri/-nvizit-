@@ -20,7 +20,14 @@ import { NotificationsButton, NotificationsPanel, useNotices } from "./Notificat
 import { PanelNav, useNavCounts } from "./PanelNav";
 import { ShortcutsDialog, usePanelShortcuts } from "./shortcuts";
 
-export type AdminSession = { info: SessionInfo; roles: ReadonlyArray<string>; can: (...roles: string[]) => boolean; refresh: () => void };
+export type AdminSession = {
+  info: SessionInfo;
+  roles: ReadonlyArray<string>;
+  can: (...roles: string[]) => boolean;
+  refresh: () => void;
+  /** The server clock's offset from this browser, measured when the page loaded (seconds; null: unknown). */
+  clockSkewS?: number | null;
+};
 const SessionContext = createContext<AdminSession | null>(null);
 
 /** The session of the page. Only inside {@link PanelShell}. */
@@ -104,8 +111,8 @@ export function PanelShell({ children, navigate = (href) => window.location.assi
   }, [info]);
 
   const session = useMemo<AdminSession | null>(
-    () => (info ? { info, roles: info.roles, can: (...roles) => hasRole(info.roles, roles), refresh: retry } : null),
-    [info, retry],
+    () => (info ? { info, roles: info.roles, can: (...roles) => hasRole(info.roles, roles), refresh: retry, clockSkewS } : null),
+    [info, retry, clockSkewS],
   );
 
   const pages = info ? pagesFor(info.roles) : [];

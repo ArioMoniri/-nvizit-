@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { ConnectionsScreen } from "@/screens/onprem/Connections";
+import { ConnectionsScreen } from "@/screens/onprem/ConnectionsBoard";
 
 export const metadata: Metadata = { title: "Bağlantılar" };
 
