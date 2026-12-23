@@ -1,12 +1,16 @@
 # Translation (ar) of pediatri.yaml, drafted by an AI for pack revision 11 and signed off by Vivax Teknoloji on
 # 2026-12-12 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Re-pinned to pack revision 31 (owner decision 134, 2026-12-22): the module `child_belly` (the signed
+# ddx_abdominal_pain title) and five new items (AI drafts, native review pending; `child_belly_distension`'s label is
+# the signed `abd_distension` one).
 # Re-pinned to pack revision 33 (2026-12-22): the new lines of this revision are signed by the owner in the clinician
 # role on 2026-12-23 (decision 160) on the AI-draft basis of decision 144 (AI translation, to be reviewed by a native
 # speaker); no other translated text changed.
+# Re-pinned to pack revision 38 (DRAFT, pending the owner's sign-off): revisions 31 and 33 reconciled; no line is new.
 translation_version: 1
 pack_id: pediatri
 language: ar
-source_sha256: 704b8ce8cdc9715ea4ac67b3a54cc1d34be32e61058312da43dcd4943636c87f
+source_sha256: f6f30a1ddb091935263629c3e1ca3be212c3f017149733b3124c58cae180a907
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
 department_name: طب الأطفال
@@ -18,6 +22,7 @@ modules:
   ear: ألم الأذن
   fever_detail: الحمّى
   antipyretic_detail: أُعطي خافض حرارة
+  child_belly: ألم البطن
   child_testis: "ألم الخصية"
 items:
   ear_pain:
@@ -84,3 +89,19 @@ items:
     label: "ابتلاع دواء أو مادة كيميائية أو بطارية زر"
     text: "هل يمكن أن يكون طفلكم قد ابتلع دواءً أو مادة كيميائية أو بطارية زر؟"
     told: "ذكرتم أن طفلكم ربما ابتلع دواءً أو مادة كيميائية أو بطارية زر. هل هذا صحيح؟"
+
+  child_belly_pain:
+    label: "ألم البطن"
+    text: "هل يشعر طفلكم بألم في بطنه؟"
+  child_bilious_vomit:
+    label: "قيء أخضر"
+    text: "هل تقيأ طفلكم شيئًا أخضر اللون؟"
+  child_stool_blood:
+    label: "دم في البراز أو براز أسود قاتم"
+    text: "هل رأيتم دمًا أو لونًا أسود قاتمًا في براز طفلكم؟"
+  child_belly_distension:
+    label: انتفاخ واضح في البطن
+    text: "هل بطن طفلكم منتفخ أو مشدود بشكل واضح؟"
+  child_pain_migration:
+    label: "ألم انتقل من حول السرة إلى أسفل اليمين"
+    text: "هل بدأ ألم طفلكم حول السرة ثم انتقل إلى الجهة اليمنى السفلى؟"

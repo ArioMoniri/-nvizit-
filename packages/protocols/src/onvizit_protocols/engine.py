@@ -6,7 +6,11 @@ clock: time budget uses event ``at`` values, so the same log always yields the s
 
 from __future__ import annotations
 
+import copy
+import hashlib
+import json
 import math
+from collections import OrderedDict
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
@@ -422,12 +426,82 @@ _CHIEF_COMPLAINT = "chief_complaint"
 _COMPLAINT_FOLLOW_UPS = frozenset({"onset", "severity", "severity_peak"})
 
 
+#: Replays kept to resume from (issue 15, the 10-kiosk load test): one per open session, with room to spare.
+RESUME_KEEP = 256
+
+
+@dataclass
+class _Resume:
+    """Where a replay of a log ended, before its projection: resumed by a replay of the same log plus newer
+    events (the next answer appends one or two), so a turn derives only its new events. ``turn`` and
+    ``before`` are the last panel turn among those events and the panel's snapshot just before it;
+    ``token`` what the packs were (a reloaded pack starts again from the first event)."""
+
+    acc: _Acc
+    frontier: Frontier | None
+    turn: int | None
+    before: dict[str, Any] | None
+    token: tuple[Any, ...]
+
+
+def _event_digests(raw: Sequence[Mapping[str, Any]]) -> list[bytes]:
+    """The digest of each prefix of the log: event ``i``'s whole content chained onto the digest before it."""
+    out: list[bytes] = []
+    last = b""
+    for e in raw:
+        body = json.dumps(e, sort_keys=True, separators=(",", ":"), default=str).encode()
+        last = hashlib.blake2b(last + body, digest_size=16).digest()
+        out.append(last)
+    return out
+
+
 class SessionEngine:
-    """Stateless engine over a :class:`PackRegistry`; all state lives in the event log."""
+    """Stateless engine over a :class:`PackRegistry`; all state lives in the event log.
+
+    A replay is a pure function of the log (P15). To keep a turn's cost flat as a visit grows (each event
+    derives the frontier again), the end of a replay is remembered by the digest of the events it read,
+    and a later replay of the same events plus newer ones carries on from there with a copy of it. The
+    answer is the same as from the first event (``tests/test_engine_resume.py``)."""
 
     def __init__(self, registry: PackRegistry) -> None:
         self.registry = registry
         self._urgent_cache: dict[str, frozenset[str]] = {}
+        self._resumes: OrderedDict[bytes, _Resume] = OrderedDict()
+
+    def _token(self, acc: _Acc) -> tuple[Any, ...]:
+        """What a resumed replay depends on besides the log: the session's pack and its ask-direct list."""
+        if acc.department is None or not self.registry.has(acc.department):
+            return (acc.department,)
+        pack = self.registry.pack(acc.department)
+        direct = getattr(self.registry, "ask_direct", None)
+        extra = direct(pack.department_code) if callable(direct) else frozenset()
+        return (acc.department, pack.hash, tuple(sorted(extra)))
+
+    def _resume(self, digests: Sequence[bytes]) -> tuple[int, _Resume | None]:
+        for k in range(len(digests), 0, -1):
+            found = self._resumes.get(digests[k - 1])
+            if found is None:
+                continue
+            if found.token != self._token(found.acc):
+                del self._resumes[digests[k - 1]]
+                return 0, None
+            self._resumes.move_to_end(digests[k - 1])
+            return k, found
+        return 0, None
+
+    def _remember(
+        self,
+        digest: bytes,
+        acc: _Acc,
+        frontier: Frontier | None,
+        turn: int | None,
+        before: dict[str, Any] | None,
+    ) -> None:
+        kept = (copy.deepcopy(acc), copy.deepcopy(frontier), copy.deepcopy(before))
+        self._resumes[digest] = _Resume(kept[0], kept[1], turn, kept[2], self._token(acc))
+        self._resumes.move_to_end(digest)
+        while len(self._resumes) > RESUME_KEEP:
+            self._resumes.popitem(last=False)
 
     def urgent_items(self, pack: CompiledPack) -> frozenset[str]:
         """Items a mention never defers: they are asked directly, first. Red flags (P6, P9), items a
@@ -504,12 +578,21 @@ class SessionEngine:
 
     # ----------------------------------------------------------------- replay
     def replay(self, events: Sequence[Mapping[str, Any]]) -> EngineState:
-        parsed = sorted((ev.parse_event(e) for e in events), key=lambda e: e.seq)
-        acc = _Acc()
-        frontier: Frontier | None = None
+        pairs = sorted(((ev.parse_event(e), e) for e in events), key=lambda p: p[0].seq)
+        parsed = [p for p, _ in pairs]
+        digests = _event_digests([raw for _, raw in pairs])
         turn = max((i for i, e in enumerate(parsed) if e.type in PANEL_TURN_EVENTS), default=None)
+        start, resumed = self._resume(digests)
+        if resumed is not None and turn is not None and turn < start and resumed.turn != turn:
+            start, resumed = 0, None
+        acc = copy.deepcopy(resumed.acc) if resumed else _Acc()
+        frontier: Frontier | None = copy.deepcopy(resumed.frontier) if resumed else None
         before: dict[str, Any] | None = None
-        for i, e in enumerate(parsed):
+        if resumed is not None and turn is not None and turn < start:
+            # The last panel turn was among the events resumed: its snapshot was taken then.
+            before = copy.deepcopy(resumed.before)
+        for i in range(start, len(parsed)):
+            e = parsed[i]
             if i == turn:
                 before = self._panel_snapshot(acc, frontier)
             acc.first_at = acc.first_at or e.at
@@ -517,6 +600,8 @@ class SessionEngine:
             acc.last_seq = e.seq
             self._apply(acc, e)
             frontier = self._derive(acc)
+        if digests and start < len(parsed):
+            self._remember(digests[-1], acc, frontier, turn, before)
         if before is not None:
             old = before.pop("answers")
             before["changed"] = {
@@ -2350,15 +2435,34 @@ class SessionEngine:
                 return None
             return self._offered(acc, acc.follow_open, entries[acc.follow_open - 1])
         told, urgent = self._follow_told(acc), self.urgent_items(pack)
+        alerted = self._story_red_flag_told(acc, pack)
         for n in range(max(acc.follow_asked, default=0) + 1, len(entries) + 1):
             entry = entries[n - 1]
             if urgent & set(entry.covers):
                 continue
+            if n == 1 and alerted:
+                continue  # pack revision 31 (decision 134, N6): the red-flag checks come next
             if entry.after_red_flags:
                 return None  # waits for the red flags (``follow_waiting``)
             if not set(entry.covers) <= told:
                 return self._offered(acc, n, entry)
         return None
+
+    def _story_red_flag_told(self, acc: _Acc, pack: CompiledPack) -> bool:
+        """Pack revision 31 (decision 134, sim review r26 N6): the story told a red flag that a RED rule reads
+        as "yes", still waiting for its check: the case the booth alerts the staff for at once
+        (``story_red_flag_alerted``). Follow prompt 1 is then not offered; prompt 2 stays."""
+        inputs: set[str] = set()
+        for rule in pack.red_rules:
+            inputs |= _predicate_items(rule.when)
+        return any(
+            f.value == "yes"
+            and f.status == "pending"
+            and f.item_id in inputs
+            and f.item_id in pack.items
+            and pack.items[f.item_id].red_flag
+            for f in self._described(acc)
+        )
 
     @staticmethod
     def _offered(acc: _Acc, n: int, entry: Any) -> dict[str, Any] | None:

@@ -76,7 +76,9 @@ EDITED: dict[str, tuple[str, str, str]] = {
 }
 RULES = frozenset(rule for rule, _, _ in EDITED.values())
 #: Pack revision 30 (decision 131, the dahiliye cough red flags; test_signoff_r30) bumped these again.
-LATER = {"dahiliye": "0.1.11", "common": "0.1.16", "gogus_hastaliklari": "0.1.10"}
+#: Pack revision 31 (decision 134, the open sim findings; test_signoff_r31) bumped these again.
+LATER = {"dahiliye": "0.1.12", "common": "0.1.16", "gogus_hastaliklari": "0.1.10"}
+LATER |= {"common_cocuk": "0.1.8", "enfeksiyon_hastaliklari": "0.1.5", "uroloji": "0.1.13"}
 #: Pack revision 33 (decision 155, signed in decision 160; test_signoff_r33): the new departments' unknown
 #: rules.
 R33_UNKNOWN = ("fiziksel_tip_rehabilitasyon", "hematoloji", "nefroloji", "psikiyatri", "romatoloji")
@@ -105,6 +107,8 @@ def test_the_list_is_the_signed_one() -> None:
         for name in files
         if any(r.get("id") == "y_red_flag_unknown" for r in _raw(name).get("yellow_rules") or ())
     }
+    # Pack revision 31 (decision 134, N18) and pack revision 33 (decision 155, signed in decision 160): the
+    # departments that gained the rule with the signed line (FTR in both; one rule since the draft revision 38).
     assert having == set(DEPARTMENTS_WITH_UNKNOWN_RULE) | set(R33_UNKNOWN)
 
 
@@ -175,14 +179,14 @@ def test_l1_and_the_read_back_line_are_not_built() -> None:
 def test_signoff_records_revision_29(repo: PackRegistry) -> None:
     text = SIGNOFF.read_text(encoding="utf-8")
     assert any(
-        f"**Signed (revision {n}).**" in text for n in (29, 30, 32, 33, 36, 37)
-    )  # 30: the dahiliye cough red flags; 32: decision 140
+        f"**Signed (revision {n}).**" in text for n in (29, 30, 31, 32, 33, 36, 37)
+    )  # 30: the dahiliye cough red flags; 31: decision 134; 32: decision 140
     head = text.split("## Status", 1)[0]
     assert (
         "revision 29 (the told injury kept and the unanswered red flag staff line) by the clinician "
         "(role only), recorded by Vivax Teknoloji on the clinical owner's instruction" in head
     )
-    assert any(f"2026-12-22 (revisions 28–{n})" in head for n in (29, 30))
+    assert any(f"2026-12-22 (revisions 28–{n})" in head for n in (29, 30, 31))
     row = next(line for line in text.splitlines() if line.startswith("| 29 |"))
     assert "decision 130" in row and NOTE in row and "R29_TOLD_INJURY_KEPT" in row
     assert row.endswith(

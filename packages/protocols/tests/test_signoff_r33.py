@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import r38_draft
 import yaml
 from conftest import REPO_PACKS
 from eventlog import Log
@@ -76,8 +77,8 @@ PACK_VERSIONS = {
     "uroloji": "0.1.13",
 }
 #: Packs a later revision changed again: revisions 36 and 37 (owner decisions 167 and 169; test_signoff_r36,
-#: test_signoff_r37).
-LATER_VERSIONS = {"noroloji": "0.1.11"}
+#: test_signoff_r37), and the draft revision 38 (the reconciliation with revision 31; test_signoff_r38).
+LATER_VERSIONS = {"noroloji": "0.1.11", **r38_draft.VERSIONS}
 #: The versions shipped now.
 CURRENT_VERSIONS = {**PACK_VERSIONS, **LATER_VERSIONS}
 #: Revision 33's noroloji hash, kept in the signed table after revision 36 replaced it.

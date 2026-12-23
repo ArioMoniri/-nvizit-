@@ -25,12 +25,16 @@
 # (`pain_score`). Escalation only: no rule lowered or removed, no patient-facing text changed.
 # Pack revision 29 (clinical owner approval of 2026-12-22, decision 130, sim review r29 S2; clinician role):
 # the YELLOW rule `y_red_flag_unknown` names the unanswered red flags to the staff ("Yanıtlanmadı: {yanitlar}").
+# Pack revision 31 (clinical owner approval of 2026-12-22, decision 134, docs/review/signoff-r31.md; clinician role): the
+# relative's line of `fever_present` (R9, "Hastanın ateşi var mı, ya da son günlerde ateşlendi mi?").
 # Pack revision 33 (signed, owner decision 160; decision 152, 2026-12-22): the told red flags get a
 # confirmation wording (`text_told_tr`, `text_told_proxy_tr`); no rule, threshold or signed question changed.
+# Pack revision 38 (DRAFT, pending the owner's sign-off; docs/review/signoff-r38.md): revisions 31 and 33 merged
+# without a clash here (the version is one step on); no wording or rule changed.
 dsl_version: 2
 kind: department
 pack_id: uroloji
-version: "0.1.13"
+version: "0.1.14"
 department: {code: uroloji, name_tr: "Üroloji"}
 includes: [common, ddx_chest_pain, ddx_headache, ddx_abdominal_pain]
 budget:
@@ -85,6 +89,8 @@ items:
     section: complaint
     label_tr: "Ateş"
     text_tr: "Ateşiniz var mı, ya da son günlerde ateşlendiniz mi?"
+    # Pack revision 31 (sign-off item R9, decision 134): the relative's wording, as the other "Hastanın …" lines.
+    text_proxy_tr: "Hastanın ateşi var mı, ya da son günlerde ateşlendi mi?"
   - id: chills
     kind: yes_no
     tier: T1

@@ -1,12 +1,16 @@
 # Translation (ru) of pediatri.yaml, drafted by an AI for pack revision 11 and signed off by Vivax Teknoloji on
 # 2026-12-12 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Re-pinned to pack revision 31 (owner decision 134, 2026-12-22): the module `child_belly` (the signed
+# ddx_abdominal_pain title) and five new items (AI drafts, native review pending; `child_belly_distension`'s label is
+# the signed `abd_distension` one).
 # Re-pinned to pack revision 33 (2026-12-22): the new lines of this revision are signed by the owner in the clinician
 # role on 2026-12-23 (decision 160) on the AI-draft basis of decision 144 (AI translation, to be reviewed by a native
 # speaker); no other translated text changed.
+# Re-pinned to pack revision 38 (DRAFT, pending the owner's sign-off): revisions 31 and 33 reconciled; no line is new.
 translation_version: 1
 pack_id: pediatri
 language: ru
-source_sha256: 704b8ce8cdc9715ea4ac67b3a54cc1d34be32e61058312da43dcd4943636c87f
+source_sha256: f6f30a1ddb091935263629c3e1ca3be212c3f017149733b3124c58cae180a907
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
 department_name: Педиатрия
@@ -18,6 +22,7 @@ modules:
   ear: Боль в ухе
   fever_detail: Температура
   antipyretic_detail: Давали жаропонижающее
+  child_belly: Боль в животе
   child_testis: "Боль в яичке"
 items:
   ear_pain:
@@ -84,3 +89,19 @@ items:
     label: "Проглотил лекарство, химическое вещество или батарейку"
     text: "Мог ли ребёнок проглотить лекарство, химическое вещество или батарейку-таблетку?"
     told: "Вы сказали, что ребёнок мог проглотить лекарство, химическое вещество или батарейку-таблетку. Это так?"
+
+  child_belly_pain:
+    label: "Боль в животе"
+    text: "У ребёнка болит живот?"
+  child_bilious_vomit:
+    label: "Рвота зелёного цвета"
+    text: "Была ли у ребёнка рвота зелёного цвета?"
+  child_stool_blood:
+    label: "Кровь в кале или чёрный кал"
+    text: "Видели ли Вы кровь или угольно-чёрный цвет в кале ребёнка?"
+  child_belly_distension:
+    label: Заметное вздутие живота
+    text: "Живот у ребёнка заметно вздут или напряжён?"
+  child_pain_migration:
+    label: "Боль, перешедшая от пупка вправо вниз"
+    text: "Боль у ребёнка началась около пупка, а потом перешла в правую нижнюю часть живота?"

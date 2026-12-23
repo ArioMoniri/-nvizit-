@@ -16,10 +16,14 @@
 # cough opens the signed item "Öksürüğünüz var mı?" (module `cough_told`, asked only as its told-check); a "yes"
 # asks the breathing, chest pain and coughing-blood red flags before prompt 2; coughing blood left unknown is
 # YELLOW (`y_red_flag_unknown`). No new patient-facing wording.
+# Pack revision 31 (clinical owner approval of 2026-12-22, decision 134, docs/review/signoff-r31.md; clinician role): the
+# relative's line of `fever_present` (R9, "Hastanın ateşi var mı, ya da son günlerde ateşlendi mi?").
+# Pack revision 38 (DRAFT, pending the owner's sign-off; docs/review/signoff-r38.md): revisions 31 and 33 merged
+# without a clash here (both had made this pack 0.1.12, so the version is one step on); no wording or rule changed.
 dsl_version: 2
 kind: department
 pack_id: dahiliye
-version: "0.1.12"
+version: "0.1.13"
 department: {code: dahiliye, name_tr: "Dahiliye (İç Hastalıkları)"}
 # Revision 11 (ddx-depth): the abdominal-pain discriminators are the common pack ddx_abdominal_pain.
 includes: [common, ddx_chest_pain, ddx_headache, ddx_abdominal_pain]
@@ -79,6 +83,8 @@ items:
     section: complaint
     label_tr: "Ateş"
     text_tr: "Ateşiniz var mı, ya da son günlerde ateşlendiniz mi?"
+    # Pack revision 31 (sign-off item R9, decision 134): the relative's wording, as the other "Hastanın …" lines.
+    text_proxy_tr: "Hastanın ateşi var mı, ya da son günlerde ateşlendi mi?"
   - id: fever_max
     kind: number
     tier: T1

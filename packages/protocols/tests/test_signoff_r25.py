@@ -128,9 +128,10 @@ def test_the_two_new_numbers_are_signed_by_role() -> None:
 
 def test_uroloji_carries_its_revision_25_version_translations_and_record(repo: PackRegistry) -> None:
     raw = (REPO_PACKS / "uroloji.yaml").read_text(encoding="utf-8")
-    # 0.1.12: pack revision 29 (decision 130), the S2 staff line on `y_red_flag_unknown`; test_signoff_r29
-    # 0.1.13: pack revision 33 (decision 160; test_signoff_r33).
-    assert yaml.safe_load(raw)["version"] in ("0.1.11", "0.1.12", "0.1.13") and "Pack revision 25" in raw
+    # 0.1.12: pack revision 29 (decision 130), the S2 staff line on `y_red_flag_unknown`; test_signoff_r29;
+    # 0.1.13: pack revisions 31 (decision 134, the relative's fever line; test_signoff_r31) and 33 (decision 160;
+    # test_signoff_r33), drafted apart; 0.1.14: the draft revision 38 that reconciles them (test_signoff_r38).
+    assert yaml.safe_load(raw)["version"] in ("0.1.11", "0.1.12", "0.1.13", "0.1.14") and "Pack revision 25" in raw
     text = SIGNOFF.read_text(encoding="utf-8")
     assert SECTION in text and "| 25 |" in text
     assert repo.pack_hash("uroloji") in text

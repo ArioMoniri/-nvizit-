@@ -4,13 +4,17 @@
 # only; no translated text changed.
 # Re-pinned to pack revision 29 (owner decision 130, 2026-12-22): the Turkish pack gained a staff-only line
 # (staff_note_tr, never translated) only; no translated text changed.
+# Re-pinned to pack revision 31 (owner decision 134, 2026-12-22): `child_dehydration` split (its text and label, and
+# `child_dry_mouth`, AI drafts, native review pending); the closing question copies the signed `common` relative's
+# line.
 # Re-pinned to pack revision 33 (decisions 151 and 152, 2026-12-22): the `told`/`told_proxy` lines (decision 152)
 # and any new item of this revision, signed by the owner in the clinician role on 2026-12-23 (decision 160) on the
 # AI-draft basis of decision 144 (AI translation, to be reviewed by a native speaker); no other translated text changed.
+# Re-pinned to pack revision 38 (DRAFT, pending the owner's sign-off): revisions 31 and 33 reconciled; no line is new.
 translation_version: 1
 pack_id: common_cocuk
 language: en
-source_sha256: b342895955fe313a4884f6d415f77cdbf8c39483c2ef2fdf47f6704feaf56a56
+source_sha256: d497c49c7eb662c828b68c812c2713c9e46bf0e3e00febedb59cabd6b9f54cfd
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-19"}
 sections:
@@ -111,9 +115,12 @@ items:
     told: "You said your child has trouble breathing, or the skin between the ribs pulls in with each breath. Is that right?"
     why: We ask this about every child, so that we do not miss anything urgent.
   child_dehydration:
-    label: Signs of not having enough fluid
-    text: Is your child weeing much less than usual, or is their mouth very dry with no tears when crying?
-    told: "You said your child is weeing much less than usual, or their mouth is very dry and no tears come when they cry. Is that right?"
+    label: "Weeing much less than usual"
+    text: "Is your child weeing much less than usual?"
+    why: We ask this about every child, so that we do not miss anything urgent.
+  child_dry_mouth:
+    label: "Signs of not having enough fluid"
+    text: "Is your child's mouth very dry, or are there no tears when they cry?"
     why: We ask this about every child, so that we do not miss anything urgent.
   child_seizure:
     label: Fit (stiffening or shaking)
@@ -161,5 +168,8 @@ items:
   family_history_detail:
     label: "Illness in the family (details)"
     text: "Which illness? You can also say who has it."
+  red_core_anything_else:
+    label: "Added by the patient"
+    text: "Is there anything else you would like to add about the patient?"
 red_scripts:
   s_red_child: A staff member has been informed. Someone will come to you straight away. Please stay with your child.

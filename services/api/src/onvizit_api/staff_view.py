@@ -29,6 +29,7 @@ from onvizit_protocols.staff_lines import staff_lines_tr, told_for_lines
 from onvizit_protocols.story import TEMPLATES as STORY_TEMPLATES
 from onvizit_protocols.summary import CONDITION_ITEMS, TOLD_UNCONFIRMED_TEXT, told_from_pending
 from onvizit_protocols.triage import matched_items
+from onvizit_protocols.understand import yes_no_reply
 
 from onvizit_api import list_capture
 from onvizit_api.engine_adapter import catalogue, department_code, get, to_plain
@@ -1349,7 +1350,8 @@ def staff_red_text(handoff: Mapping[str, Any], proxy: bool = False) -> str | Non
             and row.get("status") == "answered"
         ):
             said = str(row.get("value_tr") or "").strip()
-            if said:
+            # Sim review r25 M5: a bare "yok" / "hayır" adds nothing for the staff on the way.
+            if said and yes_no_reply(said) != "no":
                 parts.append(f"{row.get('label_tr') or CLOSING_ITEM}: “{said}”")
     parts += [
         str(x["text_tr"])

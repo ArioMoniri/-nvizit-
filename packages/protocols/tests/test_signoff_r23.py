@@ -161,7 +161,7 @@ def _read(dept: str, item_id: str, text: str) -> tuple[list[tuple[object, str]],
 def test_signoff_records_revision_23_by_role_only(repo: PackRegistry) -> None:
     text = SIGNOFF.read_text(encoding="utf-8")
     assert any(
-        f"**Signed (revision {n}).**" in text for n in (23, 24, 25, 28, 29, 30, 32, 33, 36, 37)
+        f"**Signed (revision {n}).**" in text for n in (23, 24, 25, 28, 29, 30, 31, 32, 33, 36, 37)
     )  # 24: the reading words
     row = next(line for line in text.splitlines() if line.startswith("| 23 |"))
     assert row.endswith(
@@ -188,9 +188,10 @@ def test_changed_packs_carry_their_revision_23_version_and_translations(
     raw = (REPO_PACKS / f"{name}.yaml").read_text(encoding="utf-8")
     # Pack revision 28 (decision 128): the child unknowns (test_r28_safety); pack revision 29 (decision
     # 130): the S2 staff line in all three (test_signoff_r29); pack revision 30 (decision 131): common, the
-    # moved coughing_blood (test_signoff_r30).
-    # Pack revision 33 (decision 160; test_signoff_r33): all three again.
-    later = {"common": "0.1.17", "common_cocuk": "0.1.8", "ddx_abdominal_pain": "0.1.8"}
+    # moved coughing_blood (test_signoff_r30); pack revision 31 (decision 134): common and common_cocuk
+    # (test_signoff_r31); pack revision 33 (decision 160; test_signoff_r33): all three again; the draft revision 38
+    # (test_signoff_r38): common and common_cocuk.
+    later = {"common": "0.1.18", "common_cocuk": "0.1.9", "ddx_abdominal_pain": "0.1.8"}
     assert yaml.safe_load(raw)["version"] == later.get(name, version)
     assert "Pack revision 23" in raw
     section = SIGNOFF.read_text(encoding="utf-8").split(SECTION, 1)[1]
@@ -257,8 +258,10 @@ def test_adult_items_are_the_signed_words(item_id: str) -> None:
         item = REG.pack(d.code).items[item_id]
         assert (item.label_tr, item.text_tr, item.text_proxy_tr) == (label, text, proxy), d.code
         # Pack revision 33 (decision 151, signed in decision 160; test_signoff_r33): asked only where the
-        # department needs it.
-        assert item.tier == "T1" and not item.red_flag
+        # department needs it (its `tier_overrides`, T1). Pack revision 31 (decision 134, D6): the sister, brother
+        # and children counts are optional (T2) elsewhere; the draft revision 38 keeps both (test_signoff_r38).
+        d6 = item_id in ("siblings_sisters", "siblings_brothers", "children_any")
+        assert item.tier == ("T2" if d6 and item.doctor_completes else "T1") and not item.red_flag
         assert item.section == "history"
 
 

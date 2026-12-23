@@ -5374,7 +5374,98 @@ def understand(
         item = plain
     got = _r23(item, text, _understand_whole(item, text, answered, lexicon))
     got = _history_reply(item, text, _family_reply(item, text, _r24(item, text, got, answered, lexicon)))
-    return _r25(item, text, got, answered, lexicon)
+    return _r31(item, text, _r25(item, text, got, answered, lexicon))
+
+
+#: Sim review r28 R7: the child's vaccines said complete or not, in the parent's words, to
+#: ``child_vaccines`` (options ``tam`` / ``eksik``). Folded words.
+_VACCINES_DONE = frozenset({"tam", "tamam", "tamamlandi", "eksiksiz", "yapildi", "oldu", "vuruldu"})
+_VACCINES_MISSING = frozenset({"eksik", "eksigi", "eksikleri", "yapilmadi", "olmadi", "vurulmadi", "kaldi"})
+_VACCINES_NOT = frozenset({"degil", "yok", "hayir", "bilmiyorum", "emin", "hatirlamiyorum"})
+#: Sim review r27 N17: "biraz halsiz ama oynuyor": a "but" and the child playing or about, said to the
+#: drowsy and floppy red flag: a "no" for the parent's check, never confident.
+_BUT = frozenset({"ama", "fakat", "ancak", "yine", "gene"})
+_CHILD_ACTIVE = re.compile(
+    r"^(?:oyn(?:uyor|uyo|ar|ayabiliyor)\w*|kos(?:uyor|uyo)\w*|aktif\w*|hareketli\w*|cevap\w*)$"
+)
+_DROWSY_STRONG = re.compile(r"^(?:uyan(?:mi|dir|amiyor)\w*|uyuyor\w*|uyuyo|baygin\w*|gevsek\w*|tepki\w*)$")
+
+
+#: Pack revision 31 (decision 134, M2 option a): a place or activity that contradicts a question asked "at
+#: rest" ("Şu anda otururken bile …"): "merdivende", "merdiven çıkınca", "yürürken", "yokuşta", "koşunca",
+#: "efor yapınca". Folded word starts.
+_AT_REST_WORDS = ("otururken", "dinlenirken", "hareket etmeden")
+_EXERTION = re.compile(r"^(?:merdiven\w*|yururken|yuruyunce|yokus\w*|kosunca|kosarken|efor\w*)$")
+#: The reply also says it at rest, now or always: the yes stands.
+_AT_REST_TOO = re.compile(r"^(?:otururken|dinlen\w*|simdi|hep|surekli|her zaman)$")
+#: Pack revision 31 (decision 134, L1 option b): the urine part alone ("çişi normal", "çişini yapıyor",
+#: "çişi iyi") denies `child_dehydration`, now asked on its own; a negation or "az" keeps it unread.
+_URINE = re.compile(r"^cis(?:i|ini|leri|ler)?$")
+_URINE_FINE = frozenset(
+    {"normal", "iyi", "yapiyor", "yapiyo", "yapar", "geliyor", "geliyo", "rahat", "duzenli"}
+)
+_URINE_NOT = frozenset({"az", "azaldi", "yok", "degil", "yapmiyor", "yapmadi", "hic", "kuru", "bilmiyorum"})
+
+
+def _r31(item: ItemTerms, text: str, got: Understanding) -> Understanding:
+    """The round-31 rules over the reading ``got`` (``test_r31_reader``): R7 the vaccines said complete
+    or not, N17 a drowsy child said to be playing, L1 the urine said normal; always checked, only an unread
+    reply. M2 (decision 134, option a): a yes to a question asked "at rest" said with a place or activity
+    that contradicts it ("evet merdivende") is no answer: the reader abstains (``episodic``) and the
+    question is asked again with its buttons."""
+    words = [t for t in tokens(text) if t not in ("?", ".")]
+    if (
+        item.kind == "yes_no"
+        and [u.value for u in got.candidates] == ["yes"]
+        and got.intent is None
+        and any(w in fold(item.question or "") for w in _AT_REST_WORDS)
+        and any(_EXERTION.match(w) for w in words)
+        and not any(_AT_REST_TOO.match(w) for w in words)
+        and " ".join(words) not in ("evet",)
+    ):
+        return Understanding(abstain="episodic")
+    if item.item_id == "child_dehydration" and got.intent is None and got.premise is None:
+        # The urine said normal answers the whole (now single) question, whatever an earlier rule made of the
+        # words it shares with the label ("çişini yapıyor").
+        urine = next((i for i, w in enumerate(words) if _URINE.match(w)), None)
+        if (
+            urine is not None
+            and any(w in _URINE_FINE for w in words[urine + 1 : urine + 3])
+            and not any(w in _URINE_NOT for w in words)
+        ):
+            return Understanding(candidates=(Understood("no", text.strip(), "needs_check"),))
+    if got.candidates or got.intent is not None or got.premise is not None or got.corrects_item is not None:
+        return got
+    if item.item_id == "child_dehydration":
+        # The urine part said to be less ("bugün az yaptı", "çişi azaldı"), read as before the split (U1).
+        if (
+            any(w == "az" or w.startswith("azal") for w in words)
+            and any(w.startswith(("yap", "cis", "azal")) for w in words)
+            and not any(
+                w in ("degil", "yok", "normal", "bilmiyorum", "mi", "acaba")
+                or w.startswith(("yapmi", "yapma"))
+                for w in words
+            )
+        ):
+            return Understanding(candidates=(Understood("yes", text.strip(), "needs_check"),))
+        return got
+    if item.item_id == "child_vaccines":
+        missing = any(w in _VACCINES_MISSING for w in words)
+        done = any(w in _VACCINES_DONE for w in words)
+        if missing and not done:
+            return Understanding(candidates=(Understood("eksik", text.strip(), "needs_check"),))
+        if done and not missing and not any(w in _VACCINES_NOT for w in words):
+            return Understanding(candidates=(Understood("tam", text.strip(), "needs_check"),))
+        return got
+    if item.item_id == "child_lethargy" and got.abstain is None:
+        but = next((i for i, w in enumerate(words) if w in _BUT), None)
+        if (
+            but is not None
+            and any(_CHILD_ACTIVE.match(w) for w in words[but + 1 :])
+            and not any(_DROWSY_STRONG.match(w) or w == "cok" for w in words)
+        ):
+            return Understanding(candidates=(Understood("no", text.strip(), "needs_check"),))
+    return got
 
 
 #: Pack revision 23 (sign-off items H1, H2, H4, H5, P1): the sibling and children counts.

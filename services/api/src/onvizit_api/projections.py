@@ -127,9 +127,14 @@ async def project(
     previous = await get_projection(db, session_id)
     await upsert(db, build_row(session_id, events, state, previous, resume_days))
     await db.flush()
-    projection = await get_projection(db, session_id)
-    assert projection is not None
-    await db.refresh(projection)
+    # The row as written, read once (``populate_existing`` refreshes the object already loaded above).
+    projection = (
+        await db.execute(
+            select(SessionProjection)
+            .where(SessionProjection.session_id == session_id)
+            .execution_options(populate_existing=True)
+        )
+    ).scalar_one()
     return projection
 
 

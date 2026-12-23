@@ -4,18 +4,24 @@
 
 It serves the static export, sets the security headers, hands `/api/v1/**` (booth) or `/admin/v1/**`
 (admin) to the API on loopback and relays the speech WebSocket. It holds no login and no per-endpoint
-code. Its log lines carry the method, the status and the time taken; never a path, a query string, a
-header or an address.
+code. The booth also listens on plain HTTP on the pod's loopback address (`--loopback-http-port`, 8080 by
+default): the kiosks reach it through an SSH tunnel as http://localhost:8080, a secure context in every
+browser, so the microphone opens with no certificate to trust. Its log lines carry the method, the status
+and the time taken; never a path, a query string, a header or an address.
 """
 
 from __future__ import annotations
 
 import argparse
+import asyncio
 import contextlib
+import dataclasses
 import errno
 import ipaddress
 import logging
 import os
+import re
+import secrets
 import socket
 import sys
 import time
@@ -32,7 +38,7 @@ from starlette.routing import Route, WebSocketRoute
 from starlette.websockets import WebSocket
 
 from . import __version__, proxy, static, ws
-from .config import ConfigError, GatewaySettings, load_settings
+from .config import ConfigError, GatewaySettings, load_settings, loopback_bind
 from .headers import content_security_policy, load_csp_sources, security_headers
 from .tls import TlsError, access_note, ensure_certificate
 
@@ -47,6 +53,12 @@ KIND = "onvizit.kind"
 QUIET_LOGGERS = ("httpx", "httpcore", "websockets", "websockets.client")
 METHODS = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]
 LOGGED_METHODS = {*METHODS, "WS"}
+# On the tunnel every kiosk arrives from the pod's own loopback address, so the API cannot tell kiosks
+# apart by address: each kiosk browser gets a random label of its own, which the API counts its lookup
+# limits by (deps.kiosk_id). It is no credential; only a holder of a kiosk's SSH key reaches this listener.
+KIOSK_COOKIE = "onvizit_kiosk"
+KIOSK_COOKIE_VALUE = re.compile(r"^[A-Za-z0-9_-]{16,64}$")
+KIOSK_COOKIE_MAX_AGE_S = 5 * 365 * 24 * 3600
 
 
 _INTERNAL_ERROR = JSONResponse(
@@ -66,15 +78,20 @@ class Envelope:
     """Outermost layer: address list, security headers, one log line per request, no traceback sent."""
 
     def __init__(
-        self, app: Callable[[Scope, Receive, Send], Awaitable[None]], settings: GatewaySettings
+        self,
+        app: Callable[[Scope, Receive, Send], Awaitable[None]],
+        settings: GatewaySettings,
+        *,
+        tunnel: bool = False,
     ) -> None:
         self.app = app
         self.settings = settings
+        self.tunnel = tunnel
         self.networks = [ipaddress.ip_network(cidr) for cidr in settings.allowed_cidrs]
         self.html_csp = content_security_policy(load_csp_sources(settings.web_root))
 
     def allowed(self, scope: Scope) -> bool:
-        if not self.networks:
+        if not self.networks and not self.tunnel:
             return True
         try:
             address = ipaddress.ip_address((scope.get("client") or ("",))[0])
@@ -82,8 +99,21 @@ class Envelope:
             return False
         if isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped:
             address = address.ipv4_mapped
+        if self.tunnel:
+            return address.is_loopback  # the SSH daemon's end of a forward, or this machine itself
         # The peer address of the connection only; a forwarding header is never believed.
         return address.is_loopback or any(address in network for network in self.networks)
+
+    @staticmethod
+    def kiosk_label(scope: Scope) -> str | None:
+        for key, value in scope.get("headers", []):
+            if key != b"cookie":
+                continue
+            for part in value.decode("latin-1").split(";"):
+                name, _, found = part.strip().partition("=")
+                if name == KIOSK_COOKIE and KIOSK_COOKIE_VALUE.match(found):
+                    return found
+        return None
 
     def secure(self, headers: list[tuple[bytes, bytes]]) -> list[tuple[bytes, bytes]]:
         cfg = self.settings
@@ -95,6 +125,8 @@ class Envelope:
         if scope["type"] == "lifespan":
             await self.app(scope, receive, send)
             return
+        if self.tunnel:
+            scope[proxy.LISTENER_SCOPE] = proxy.LOOPBACK_LISTENER
         if scope["type"] == "websocket":
             if not self.allowed(scope):
                 self.log("refused", "WS", 403, time.perf_counter())
@@ -104,12 +136,20 @@ class Envelope:
             return
         started = time.perf_counter()
         status = 0
+        label = None if not self.tunnel or self.kiosk_label(scope) else secrets.token_urlsafe(18)
 
         async def send_secured(message: MutableMapping[str, Any]) -> None:
             nonlocal status
             if message["type"] == "http.response.start":
                 status = message["status"]
-                message = {**message, "headers": self.secure(list(message.get("headers", [])))}
+                headers = self.secure(list(message.get("headers", [])))
+                if label and scope.get(KIND) == "static":
+                    cookie = (
+                        f"{KIOSK_COOKIE}={label}; Max-Age={KIOSK_COOKIE_MAX_AGE_S}; Path=/; HttpOnly; "
+                        "SameSite=Strict"
+                    )
+                    headers.append((b"set-cookie", cookie.encode("ascii")))
+                message = {**message, "headers": headers}
             await send(message)
 
         if not self.allowed(scope):
@@ -155,9 +195,23 @@ class Envelope:
         )
 
 
+def tunnel_settings(settings: GatewaySettings) -> GatewaySettings:
+    """The booth as the loopback listener serves it: plain HTTP (so no HSTS), every loopback peer."""
+    return dataclasses.replace(settings, scheme="http", hsts_max_age=0, allowed_cidrs=())
+
+
 def create_app(
-    settings: GatewaySettings, *, upstream_transport: httpx.AsyncBaseTransport | None = None
+    settings: GatewaySettings,
+    *,
+    upstream_transport: httpx.AsyncBaseTransport | None = None,
+    tunnel: bool = False,
 ) -> Callable[[Scope, Receive, Send], Awaitable[None]]:
+    """The panel's app. ``tunnel`` builds the booth's plain-HTTP loopback listener (the kiosks' SSH
+    tunnel): its connections are marked for the API, and only loopback peers are served."""
+    if tunnel:
+        if settings.panel != "booth":
+            raise ConfigError("the plain-HTTP loopback listener is for the booth only")
+        settings = tunnel_settings(settings)
     for name in QUIET_LOGGERS:
         logging.getLogger(name).setLevel(logging.WARNING)
 
@@ -229,7 +283,7 @@ def create_app(
         WebSocketRoute("/{path:path}", socket_relay),
     ]
     app = Starlette(routes=routes, lifespan=lifespan, exception_handlers={Exception: _internal_error})
-    return Envelope(app, settings)
+    return Envelope(app, settings, tunnel=tunnel)
 
 
 def bind_socket(host: str, port: int) -> socket.socket:
@@ -248,12 +302,18 @@ def bind_socket(host: str, port: int) -> socket.socket:
     return sock
 
 
-def build_server(settings: GatewaySettings) -> uvicorn.Server:
+def bind_loopback_socket(host: str, port: int) -> socket.socket:
+    """The plain-HTTP listener's socket. Anything but a loopback address is refused before binding: the
+    page is unencrypted, so it may only be reached on this machine (through the SSH tunnel)."""
+    return bind_socket(loopback_bind(host), port)
+
+
+def build_server(settings: GatewaySettings, *, tunnel: bool = False) -> uvicorn.Server:
     tls: dict[str, Any] = {}
-    if settings.scheme == "https":
+    if settings.scheme == "https" and not tunnel:
         tls = {"ssl_certfile": str(settings.tls_cert), "ssl_keyfile": str(settings.tls_key)}
     config = uvicorn.Config(
-        create_app(settings),
+        create_app(settings, tunnel=tunnel),
         # uvicorn's own access log prints the path and the query string; ours (Envelope.log) does not.
         access_log=False,
         server_header=False,
@@ -268,16 +328,41 @@ def build_server(settings: GatewaySettings) -> uvicorn.Server:
     return uvicorn.Server(config)
 
 
+def serve(listeners: list[tuple[uvicorn.Server, socket.socket]]) -> None:
+    """Runs the servers in one event loop until one of them stops; then the others stop too."""
+    if len(listeners) == 1:
+        server, sock = listeners[0]
+        server.run(sockets=[sock])
+        return
+
+    async def all_of() -> None:
+        tasks = [asyncio.create_task(server.serve(sockets=[sock])) for server, sock in listeners]
+        try:
+            await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+        finally:
+            for server, _ in listeners:
+                server.should_exit = True
+            await asyncio.gather(*tasks, return_exceptions=True)
+
+    asyncio.run(all_of(), loop_factory=listeners[0][0].config.get_loop_factory())
+
+
 def main(argv: list[str] | None = None, env: Mapping[str, str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="onvizit-gateway", description="Önvizit pod gateway (one process per panel)."
     )
     parser.add_argument("--panel", choices=["booth", "admin"], help="which panel this process serves")
+    parser.add_argument(
+        "--loopback-http-port",
+        type=int,
+        default=None,
+        help="booth only: plain HTTP on 127.0.0.1 for the kiosks' SSH tunnel (default 8080; 0: off)",
+    )
     args = parser.parse_args(argv)
     env = os.environ if env is None else env
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
     try:
-        settings = load_settings(args.panel, env)
+        settings = load_settings(args.panel, env, loopback_http_port=args.loopback_http_port)
         if settings.scheme == "https":
             hosts = [settings.public_host, settings.bind if settings.bind not in ("0.0.0.0", "::") else ""]  # noqa: S104
             made = ensure_certificate(
@@ -293,6 +378,20 @@ def main(argv: list[str] | None = None, env: Mapping[str, str] | None = None) ->
         hint = f"free it, or choose another with `onvizitctl ports assign` (access.{settings.panel}_port)"
         print(f"onvizit-gateway ({settings.panel}): {exc}; {hint}", file=sys.stderr)
         return 3
+    socks = [sock]
+    tunnel_sock: socket.socket | None = None
+    if settings.loopback_http_port:
+        try:
+            tunnel_sock = bind_loopback_socket(settings.loopback_http_bind, settings.loopback_http_port)
+        except (PortInUse, ConfigError) as exc:
+            # The booth itself stays up on its own port; only the kiosk tunnel's end is missing.
+            print(
+                f"onvizit-gateway (booth): kiosk tunnel listener off: {exc}; free the port or set "
+                "access.booth_loopback_port (0 turns it off)",
+                file=sys.stderr,
+            )
+        else:
+            socks.append(tunnel_sock)
     print(
         access_note(
             panel=settings.panel, scheme=settings.scheme, host=settings.public_host, port=settings.port
@@ -300,11 +399,22 @@ def main(argv: list[str] | None = None, env: Mapping[str, str] | None = None) ->
         flush=True,
     )
     logger.info("listening panel=%s scheme=%s port=%d", settings.panel, settings.scheme, settings.port)
+    if tunnel_sock is not None:
+        print(
+            f"Kiosk tüneli   : http://localhost:{settings.loopback_http_port} "
+            "(yalnızca bu makinede; kiosklar SSH tüneliyle gelir, sertifika gerekmez)",
+            flush=True,
+        )
+        logger.info("listening panel=booth scheme=http loopback port=%d", settings.loopback_http_port)
     try:
         with contextlib.suppress(KeyboardInterrupt):
-            build_server(settings).run(sockets=[sock])
+            listeners = [(build_server(settings), sock)]
+            if tunnel_sock is not None:
+                listeners.append((build_server(settings, tunnel=True), tunnel_sock))
+            serve(listeners)
     finally:
-        sock.close()
+        for each in socks:
+            each.close()
     return 0
 
 

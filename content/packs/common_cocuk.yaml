@@ -7,12 +7,20 @@
 # a child's dehydration, lethargy, breathing or seizure red flag left unknown is YELLOW `y_child_red_flag_unknown`.
 # Pack revision 29 (clinical owner approval of 2026-12-22, decision 130, sim review r29 S2; clinician role):
 # the YELLOW rule `y_child_red_flag_unknown` names the unanswered red flags to the staff ("Yanıtlanmadı: {yanitlar}").
+# Pack revision 31 (clinical owner approval of 2026-12-22, decision 134, docs/review/signoff-r31.md; clinician role): the
+# dehydration red flag is split (L1: `child_dehydration` the urine, `child_dry_mouth` the mouth and tears, each RED);
+# the child RED core closes with the signed relative's line (R3.2, `red_core_anything_else`); the pediatri belly red
+# flags left unknown join `y_child_red_flag_unknown` (R3.1).
 # Pack revision 33 (signed, owner decision 160; decision 152, 2026-12-22): the told red flags get a
 # confirmation wording (`text_told_tr`, `text_told_proxy_tr`); no rule, threshold or signed question changed.
+# Pack revision 38 (DRAFT, pending the owner's sign-off; docs/review/signoff-r38.md): revisions 31 and 33 reconciled.
+# Revision 31's split dehydration question (L1, decision 134; child forms decision 143) is kept; revision 33's
+# confirmation of the old two-part question is not carried over: the two split items have no `text_told_tr` until the
+# owner signs the re-drafted lines of docs/review/signoff-r38.md, so a told "yes" gets the generic told check.
 dsl_version: 2
 kind: common
 pack_id: common_cocuk
-version: "0.1.8"
+version: "0.1.9"
 sections:
   - {id: complaint, title_tr: "Çocuğunuzun şikâyeti"}
   - {id: history, title_tr: "Çocuğunuzun sağlık bilgileri"}
@@ -199,15 +207,26 @@ items:
     # Pack revision 33 (owner decision 152, signed in decision 160): the confirmation of a told "yes".
     text_told_tr: "Çocuğunuzun nefes almakta zorlandığını ya da nefes alırken kaburgalarının arasının içeri çekildiğini söylediniz. Doğru anladım mı?"
     why_tr: "Bu soruyu her çocuk için soruyoruz, acil bir durumu kaçırmamak için."
+  # Pack revision 31 (sign-off item L1, option b, decision 134): the question is split; this item keeps the
+  # urine part, `child_dry_mouth` asks the mouth and tears (both red flags, both read by the same rules).
   - id: child_dehydration
     kind: yes_no
     tier: T0
     red_flag: true
     section: warning_signs
+    label_tr: "Az çiş yapma"
+    text_tr: "Çocuğunuz her zamankinden çok daha az çiş yapıyor mu?"
+    why_tr: "Bu soruyu her çocuk için soruyoruz, acil bir durumu kaçırmamak için."
+  - id: child_dry_mouth
+    kind: yes_no
+    tier: T0
+    red_flag: true
+    section: warning_signs
+    # The signed label of the item before the split (staff only): its words are never read as a symptom.
     label_tr: "Sıvı kaybı belirtileri"
-    text_tr: "Çocuğunuz her zamankinden çok daha az çiş yapıyor mu, ya da ağzı çok kuru ve ağlarken gözyaşı gelmiyor mu?"
-    # Pack revision 33 (owner decision 152, signed in decision 160): the confirmation of a told "yes".
-    text_told_tr: "Çocuğunuzun her zamankinden çok daha az çiş yaptığını ya da ağzının çok kuru olduğunu ve ağlarken gözyaşı gelmediğini söylediniz. Doğru anladım mı?"
+    text_tr: "Çocuğunuzun ağzı çok kuru mu, ya da ağlarken gözyaşı gelmiyor mu?"
+    # Pack revision 38 (draft): revision 33's confirmation was for the old two-part question and is not carried
+    # over; the re-drafted confirmations of both split items await the owner (docs/review/signoff-r38.md).
     why_tr: "Bu soruyu her çocuk için soruyoruz, acil bir durumu kaçırmamak için."
   - id: child_seizure
     kind: yes_no
@@ -310,6 +329,15 @@ items:
     label_tr: "Ailedeki hastalık (ayrıntı)"
     text_tr: "Hangi hastalık? Kimde olduğunu da söyleyebilirsiniz."
     allow_skip: true
+  # Pack revision 31 (sign-off item R3.2, decision 134): the open closing question of the child RED core, in the
+  # signed relative's words of `common` (`text_proxy_tr`); asked once as the core's last question and nowhere else
+  # (`onvizit_protocols.red_core.RED_CORE_ONLY_ITEMS`). The reply goes to the staff word for word.
+  - id: red_core_anything_else
+    kind: free_text
+    tier: T2
+    section: complaint
+    label_tr: "Hastanın eklediği"
+    text_tr: "Hasta hakkında eklemek istediğiniz başka bir şey var mı?"
 triggers:
   - id: t_fever_signs
     when: {item: child_fever, in: ["yes", "unknown"]}
@@ -352,6 +380,8 @@ precedence:
   - {before: child_lethargy, after: severe_bleeding, unless_told: [severe_bleeding]}
   - {before: child_breathing_difficulty, after: severe_bleeding, unless_told: [severe_bleeding]}
   - {before: child_dehydration, after: severe_bleeding, unless_told: [severe_bleeding]}
+  # Pack revision 31 (sign-off item L1, decision 134).
+  - {before: child_dry_mouth, after: severe_bleeding, unless_told: [severe_bleeding]}
   - {before: child_seizure, after: severe_bleeding, unless_told: [severe_bleeding]}
   - {before: child_stiff_neck, after: severe_bleeding, unless_told: [severe_bleeding]}
   - {before: child_non_fading_rash, after: severe_bleeding, unless_told: [severe_bleeding]}
@@ -389,6 +419,10 @@ red_rules:
   - id: r_child_dehydration
     when: {item: child_dehydration, eq: "yes"}
     script_id: s_red_child
+  # Pack revision 31 (sign-off item L1, decision 134): the second half of the split question, the same level.
+  - id: r_child_dry_mouth
+    when: {item: child_dry_mouth, eq: "yes"}
+    script_id: s_red_child
   - id: r_child_seizure
     when: {item: child_seizure, eq: "yes"}
     script_id: s_red_child
@@ -420,6 +454,11 @@ yellow_rules:
         - {item: child_lethargy, eq: "unknown"}
         - {item: child_breathing_difficulty, eq: "unknown"}
         - {item: child_seizure, eq: "unknown"}
+        # Pack revision 31 (sign-off items L1 and R3.1, decision 134).
+        - {item: child_dry_mouth, eq: "unknown"}
+        - {item: child_bilious_vomit, eq: "unknown"}
+        - {item: child_stool_blood, eq: "unknown"}
+        - {item: child_belly_distension, eq: "unknown"}
   - id: y_high_severity
     when: {item: severity, gte: {value: 8, signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-10"}}}
 # Pack revision 13 (sim review r12 M10; owner decision 2026-12-13): the staff alert is sent by the booth

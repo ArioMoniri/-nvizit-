@@ -181,7 +181,7 @@ def _staff_alerted(repo: PackRegistry, tables: dict[str, Any], dept: str, story:
 def test_signoff_records_revision_20_by_role_only(repo: PackRegistry) -> None:
     text = SIGNOFF.read_text(encoding="utf-8")
     assert any(
-        f"**Signed (revision {n}).**" in text for n in (20, 21, 22, 23, 24, 25, 28, 29, 30, 32, 33, 36, 37)
+        f"**Signed (revision {n}).**" in text for n in (20, 21, 22, 23, 24, 25, 28, 29, 30, 31, 32, 33, 36, 37)
     )  # 21, 22: the later lists
     row = next(line for line in text.splitlines() if line.startswith("| 20 |"))
     assert row.endswith(
@@ -225,8 +225,10 @@ def test_changed_packs_carry_their_revision_20_version(name: str, version: str) 
 def test_comment_only_packs_keep_their_version(name: str, version: str) -> None:
     # Pack revision 22 changed dahiliye (sign-off items SC2 and SC6; test_signoff_r22), pack revision 29 both
     # (decision 130, the S2 staff line; test_signoff_r29), pack revision 30 dahiliye (decision 131, the cough
-    # red flags; test_signoff_r30). Pack revision 33 (decision 160; test_signoff_r33) changed both again.
-    assert _raw(name)["version"] == {"dahiliye": "0.1.12", "endokrinoloji": "0.1.8"}[name]
+    # red flags; test_signoff_r30), pack revision 31 dahiliye (decision 134, the relative's fever line;
+    # test_signoff_r31). Pack revision 33 (decision 160; test_signoff_r33) changed both again, and the draft
+    # revision 38 (the reconciliation of 31 and 33; test_signoff_r38) dahiliye once more.
+    assert _raw(name)["version"] == {"dahiliye": "0.1.13", "endokrinoloji": "0.1.8"}[name]
     assert "Pack revision 20" in (REPO_PACKS / f"{name}.yaml").read_text(encoding="utf-8")
 
 
@@ -684,7 +686,11 @@ def test_item_6_the_closing_question_is_signed(repo: PackRegistry) -> None:
     for d in repo.departments():
         pack = repo.pack(d.code)
         if "common" not in pack.source_pack_ids:
-            assert "red_core_anything_else" not in pack.items, d.code
+            # Pack revision 31 (decision 134, R3.2): the children's pack closes its core with the signed
+            # relative's line of this item (test_signoff_r31).
+            assert pack.items["red_core_anything_else"].text_tr == (
+                "Hasta hakkında eklemek istediğiniz başka bir şey var mı?"
+            ), d.code
             continue
         item = pack.items["red_core_anything_else"]
         assert (item.kind, item.tier, item.section, item.module) == ("free_text", "T2", "complaint", None)
@@ -738,6 +744,7 @@ def test_item_6_an_answered_closing_question_is_kept(repo: PackRegistry) -> None
 
 def test_item_7_no_wording_changed_and_the_packs_say_it_is_shown(repo: PackRegistry) -> None:
     # 18 pack items, 17 wordings (dahiliye and endokrinoloji ask the confusion question in the same words).
+    # Pack revision 31 (decision 134, R9): `fever_present` gained one too (test_signoff_r31).
     assert len(PROXY) == 18 and len({text for _, _, text in PROXY}) == 17
     for pack_name, item_id, text in PROXY:
         dept = "dahiliye" if pack_name == "common" else pack_name
@@ -750,7 +757,7 @@ def test_item_7_no_wording_changed_and_the_packs_say_it_is_shown(repo: PackRegis
     # Pack revision 23 (sign-off items H1 to H8): the family block has the relative's wording too.
     family = {"siblings_sisters", "siblings_brothers", "children_any", "children_daughters", "children_sons"}
     family |= {"children_health", "children_health_list", "family_history", "family_history_detail"}
-    assert have == common | {"red_core_anything_else", "low_urine"} | family
+    assert have == common | {"red_core_anything_else", "low_urine", "fever_present"} | family
     for name in ("common", "dahiliye", "endokrinoloji", "ortopedi", "uroloji"):
         raw = (REPO_PACKS / f"{name}.yaml").read_text(encoding="utf-8")
         assert "not yet shown" not in raw, name
@@ -773,7 +780,21 @@ def test_item_8_the_verbal_question_is_signed(repo: PackRegistry) -> None:
     assert [(o.code, o.text_tr, o.aliases_tr) for o in item.options] == [
         ("az", "Az", ["biraz", "hafif", "çok değil"]),
         ("orta", "Orta", ["orta derecede", "idare eder"]),
-        ("cok", "Çok", ["epey", "çok fazla", "fena", "dayanılmaz"]),
+        # Pack revision 31 (decision 134, R10): four more reader words (test_signoff_r31).
+        (
+            "cok",
+            "Çok",
+            [
+                "epey",
+                "çok fazla",
+                "fena",
+                "dayanılmaz",
+                "çok şiddetli",
+                "şiddetli",
+                "kıvranıyorum",
+                "çok kötü",
+            ],
+        ),
     ]
     assert pack.modules["severity_verbal"].title_tr == "Şikâyetin şiddeti"
     trigger = next(t for t in pack.triggers if t.id == "t_severity_verbal")
@@ -899,11 +920,14 @@ def test_item_11_the_bridging_sentence_and_the_unchanged_red_scripts(repo: PackR
     assert BRIDGE in PHRASES_SIGNOFF.read_text(encoding="utf-8")
     # The RED scripts are as signed: the optional rewording ("Lütfen bulunduğunuz yerde bekleyin.") was
     # not taken, and the 23 scripts of 22 pack files that say "Bu arada oturup dinlenin." still do (24 since
-    # pack revision 30, decision 131: common's `s_red_cough`, the same signed text; test_signoff_r30).
+    # pack revision 30, decision 131: common's `s_red_cough`, the same signed text; test_signoff_r30; 25 in
+    # 23 files since pack revision 31, decision 134: fiziksel_tip_rehabilitasyon's `s_red_ftr`;
+    # test_signoff_r31).
     files = sorted(REPO_PACKS.glob("*.yaml"))
     texts = [s["text_tr"] for p in files for s in _raw(p.stem).get("red_scripts") or []]
     # Pack revision 33 (decision 155, signed in decision 160): four departments' first RED scripts, the same
-    # signed text.
+    # signed text; fiziksel_tip_rehabilitasyon's is the one of revision 31 too since the draft revision 38
+    # (test_signoff_r38), so 28 scripts in 26 files.
     assert texts.count(RED_SCRIPT) == 28
     assert sum(RED_SCRIPT in p.read_text(encoding="utf-8") for p in files) == 26
     assert not any("bulunduğunuz yerde bekleyin" in t for t in texts)
