@@ -510,7 +510,7 @@ export const ru: Dict = {
     confirmed: "Спасибо. Теперь отметьте пункты и поставьте подпись.",
     fixTitle: "Исправим вместе",
     fixBody: "Вы уже подтвердили сводку, поэтому здесь её изменить нельзя.",
-    /** AI translation of the line signed in owner decision 162, to be reviewed by a native speaker. */
+    /** Draft (unsigned; not shown until ReadbackScreen.FIX_DOCTOR_SIGNED): AI translation of the Turkish line signed in owner decision 162, to be reviewed by a native speaker. */
     fixDoctor: "Если в сводке есть что-то, что Вы хотите исправить, Вы можете сказать об этом врачу на приёме.",
     fixBack: "Не нужно, всё верно",
     signHint: "Распишитесь в рамке.",

@@ -510,7 +510,7 @@ export const ar: Dict = {
     confirmed: "شكرًا لك. الآن ضع علامة في المربعات ثم وقّع.",
     fixTitle: "لنصحّحها معًا",
     fixBody: "لقد وافقت على ملخصك، لذلك لا يمكن تغييره من هنا.",
-    /** AI translation of the line signed in owner decision 162 (formal plural), to be reviewed by a native speaker. */
+    /** Draft (unsigned; not shown until ReadbackScreen.FIX_DOCTOR_SIGNED): AI translation of the Turkish line signed in owner decision 162 (formal plural), to be reviewed by a native speaker. */
     fixDoctor: "إذا كان في ملخصكم شيء تودّون تصحيحه، فيمكنكم إخبار طبيبكم به أثناء الفحص.",
     fixBack: "لا داعي، المعلومات صحيحة",
     signHint: "وقّع باسمك داخل المربع.",

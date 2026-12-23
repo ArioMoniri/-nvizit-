@@ -122,6 +122,34 @@ describe("Readback: checklist, confirm, then sign", () => {
   });
 });
 
+describe("the correction line (owner decision 162)", () => {
+  const SIGNED_TR = "Özetinizde düzeltmek istediğiniz bir şey varsa muayenede doktorunuza söyleyebilirsiniz.";
+
+  it("Turkish only is signed: the en/ar/ru drafts are held back, never replaced by the Turkish", async () => {
+    const { FIX_DOCTOR_SIGNED, fixDoctorLine } = await import("@/screens/ReadbackScreen");
+    expect(FIX_DOCTOR_SIGNED).toEqual({ tr: true, en: false, ar: false, ru: false });
+    expect(fixDoctorLine("tr")).toBe(SIGNED_TR);
+    for (const lang of ["en", "ar", "ru"] as const) {
+      expect(DICTS[lang].finish.fixDoctor).not.toBe("");
+      expect(fixDoctorLine(lang)).toBeNull();
+      // Flipping the one switch is all it takes once the owner signs.
+      expect(fixDoctorLine(lang, { ...FIX_DOCTOR_SIGNED, [lang]: true })).toBe(DICTS[lang].finish.fixDoctor);
+    }
+  });
+
+  for (const lang of ["en", "ar", "ru"] as const) {
+    it(`a patient in ${lang} does not see the unsigned line (nor the Turkish one)`, async () => {
+      const st = { ...(await stateFixture("readback")), language: lang };
+      mockApi(() => st, { "/summary": summary });
+      render(<SessionRunner booth={booth} sessionId={sid} />);
+      await userEvent.click(await screen.findByRole("button", { name: DICTS[lang].finish.confirmFix }));
+      expect(screen.getByText(DICTS[lang].finish.fixBody)).toBeInTheDocument();
+      expect(screen.queryByText(DICTS[lang].finish.fixDoctor)).toBeNull();
+      expect(screen.queryByText(SIGNED_TR)).toBeNull();
+    });
+  }
+});
+
 describe("Summary", () => {
   it("shows skipped answers as 'Atlandı'", async () => {
     mockApi(await stateFixture("summary"), { "/summary": summary });

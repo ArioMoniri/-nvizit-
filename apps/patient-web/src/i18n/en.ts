@@ -505,7 +505,7 @@ export const en: Dict = {
     confirmed: "Thank you. Now tick the boxes and sign.",
     fixTitle: "Let us fix it together",
     fixBody: "You have already approved your summary, so it cannot be changed here.",
-    /** AI translation of the line signed in owner decision 162, to be reviewed by a native speaker. */
+    /** Draft (unsigned; not shown until ReadbackScreen.FIX_DOCTOR_SIGNED): AI translation of the Turkish line signed in owner decision 162, to be reviewed by a native speaker. */
     fixDoctor: "If there is something in your summary you would like to correct, you can tell your doctor at the examination.",
     fixBack: "Never mind, it is correct",
     signHint: "Sign your name in the box.",
