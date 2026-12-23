@@ -8675,6 +8675,17 @@ def _in_answer_slot(clause: Sequence[str]) -> bool:
     return bare[0] in _SLOT_PARTICLES or bare[0] in _EXPLICIT_NO
 
 
+def _question_words(item: ItemTerms) -> list[str]:
+    """The content words of the item's question, without the patient's own ("çocuğunuz", "bebeğiniz")."""
+    return [
+        q
+        for q in tokens(item.question or "")
+        if q.isascii()
+        and _content_word(q)
+        and not q.startswith(("cocug", "cocuk", "bebeg", "bebek", "musun"))
+    ]
+
+
 _TR_VOWELS = frozenset("aeiou")
 
 
@@ -8696,6 +8707,8 @@ def _item_word(w: str, item: ItemTerms) -> bool:
     urine question "gözyaşı gelmiyor" names nothing of the item."""
     if _own_item_word(w, item) or w.startswith(_DISTRESS_STEMS) or _vowel_dropped_label_word(w, item):
         return True
+    if len(w) >= 4 and any(len(q) >= 4 and q[:4] == w[:4] for q in _question_words(item)):
+        return True  # the question's own words ("ağzı çok kuru mu" to "Sıvı kaybı belirtileri")
     stems = [st for cue, _ in _flag_cues(item) for st in cue]
     stems += [st for cue in YES_CUES.get(item.item_id, ()) for st in cue]
     stems += [st for cues in (*item.cues, *item.deny_cues, *item.deny_findings) for st in cues]
