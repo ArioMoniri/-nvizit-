@@ -165,7 +165,17 @@ async function mockStage(presentation: unknown, phrases: Record<string, string> 
   });
   return tts;
 }
-const line = (re: RegExp) => screen.findByText(re, { selector: ".sg-line .sg-sr" }, { timeout: 9000 });
+// The stage's line is one copy of the sentence, word by word (walkthrough item 11, #329: no hidden duplicate):
+// it is read whole from the line.
+const line = (re: RegExp) =>
+  waitFor(
+    () => {
+      const el = [...document.querySelectorAll(".sg-line")].find((e) => re.test(e.textContent ?? ""));
+      expect(el, String(re)).toBeTruthy();
+      return el!;
+    },
+    { timeout: 9000 },
+  );
 const cast = (who: string) => document.querySelector(`.sg-say .sg-cast[data-speaker="${who}"]`);
 
 describe("the opening on the stage", () => {
