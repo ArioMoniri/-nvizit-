@@ -360,6 +360,11 @@ export const ar: Dict = {
       pending: "يجب أن يراجع أحد الوالدين أولًا.",
     },
   },
+  /** DRAFT, held for the owner (decision 168 signed the Turkish only; formal plural): never shown; signed lines stand in (stage/halt.ts). */
+  boothErrors: {
+    halt: { title: "لا يمكننا المتابعة الآن.", body: "يُرجى مراجعة أحد الموظفين.", home: "العودة إلى البداية", code: (k: string) => `الرمز: ${k}` },
+    completed: "اكتملت مقابلتكم المسبقة لهذا الموعد.",
+  },
   milestone: {
     questions: { title: "اكتملت الأسئلة", body: "لننظر الآن إلى ملخصك معًا." },
     approved: { title: "تمت الموافقة على ملخصك", body: "الخطوة الأخيرة: القراءة والتوقيع." },

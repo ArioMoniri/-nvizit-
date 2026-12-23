@@ -360,6 +360,11 @@ export const ru: Dict = {
       pending: "Сначала нужна проверка родителем.",
     },
   },
+  /** DRAFT, held for the owner (decision 168 signed the Turkish only; polite "Вы"): never shown; signed lines stand in (stage/halt.ts). */
+  boothErrors: {
+    halt: { title: "Сейчас мы не можем продолжить.", body: "Пожалуйста, обратитесь к сотруднику.", home: "В начало", code: (k: string) => `Код: ${k}` },
+    completed: "Ваша предварительная беседа по этой записи завершена.",
+  },
   milestone: {
     questions: { title: "Вопросы завершены", body: "Теперь давайте вместе посмотрим Вашу сводку." },
     approved: { title: "Ваша сводка подтверждена", body: "Последний шаг: прочитать и подписать." },

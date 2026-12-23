@@ -69,7 +69,8 @@ describe("the pod: the session starts from the T.C. number", () => {
     });
     render(<BoothApp />);
     await verify();
-    await screen.findByText(o.exists);
+    // Owner decision 168: a completed pre-visit for the same appointment says so (signed Turkish line).
+    await screen.findByText(tr.boothErrors.completed);
     await userEvent.click(screen.getByRole("button", { name: o.restart }));
     // The ticket expired meanwhile: back to the number, said plainly.
     expect(await screen.findByRole("alert")).toHaveTextContent(o.expired);
@@ -77,15 +78,75 @@ describe("the pod: the session starts from the T.C. number", () => {
     expect(screen.getByRole("img", { name: /0\/11/ })).toBeInTheDocument();
   });
 
-  it.each([
-    ["department_unavailable", 422, o.unavailable],
-    ["previsit_busy", 409, o.elsewhere],
-    ["choice_unknown", 422, o.gone],
-  ])("%s is said in plain words", async (code, status, text) => {
+  it.each([["choice_unknown", 422, o.gone]])("%s is said in plain words", async (code, status, text) => {
     mockApi({ "/booth/lookup": () => json(ONE), "/booth/sessions": () => err(code, status) });
     render(<BoothApp />);
     await verify();
     expect(await screen.findByRole("alert")).toHaveTextContent(text);
+  });
+});
+
+/** Owner decision 168: a failure the patient cannot fix is one calm screen with the admin panel's code. */
+describe("the calm screen", () => {
+  const h = tr.boothErrors.halt;
+  const withRef = (code: string, status: number, reference?: string) => json({ error: { code, message_tr: "x", retryable: false, ...(reference ? { reference } : {}) } }, status);
+
+  it.each([
+    ["department_unavailable", 422],
+    ["previsit_busy", 409],
+    ["internal_error", 500],
+    ["forbidden", 403],
+  ])("the start's %s: the calm lines, the code, one 'Başa dön', and back to the start", async (code, status) => {
+    const calls = mockApi({ "/booth/lookup": () => json(ONE), "/booth/sessions": () => withRef(code, status, "B-7K3Q"), "/reject": () => new Response(null, { status: 204 }) });
+    render(<BoothApp />);
+    await verify();
+    await screen.findByRole("heading", { name: h.title });
+    expect(screen.getByText(h.body)).toBeInTheDocument();
+    expect(screen.getByText(h.code("B-7K3Q"))).toBeInTheDocument();
+    const main = document.body.textContent ?? "";
+    expect(main).not.toContain(code);
+    expect(main).not.toMatch(/\b[45]\d\d\b/);
+    await userEvent.click(screen.getByRole("button", { name: h.home }));
+    await screen.findByText(o.ask);
+    expect(screen.getByRole("img", { name: /0\/11/ })).toBeInTheDocument();
+    // The lookup ticket is not left for the next person.
+    expect(calls.some((c) => c.method === "POST" && c.url.endsWith(`/booth/lookup/${LOOKUP}/reject`))).toBe(true);
+  });
+
+  it("no connection: the booth reports it, shows the code it gets, and returns to the start after 30 s", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      let online = false;
+      const calls = mockApi({
+        "/booth/errors": () => (online ? json({ reference: "B-AB12" }, 201) : Promise.reject(new TypeError("offline")) as never),
+        "/booth/lookup": () => Promise.reject(new TypeError("offline")) as never,
+      });
+      render(<BoothApp />);
+      for (const d of "10000000146") await userEvent.click(await screen.findByRole("button", { name: d }));
+      await userEvent.click(screen.getByRole("button", { name: o.go }));
+      await screen.findByRole("heading", { name: h.title });
+      expect(screen.queryByText(/Kod:/)).toBeNull();
+      online = true;
+      await vi.advanceTimersByTimeAsync(5_000);
+      await screen.findByText(h.code("B-AB12"));
+      const report = posts(calls, "/booth/errors").at(-1);
+      expect(report).toEqual({ error_class: "network", endpoint: "/api/v1/booth/lookup", method: "POST", code: "network", status: 0 });
+      expect(JSON.stringify(posts(calls, "/booth/errors"))).not.toContain("10000000146");
+      await vi.advanceTimersByTimeAsync(30_000);
+      await screen.findByText(o.ask);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("too many attempts: the calm screen, no count and no wait", async () => {
+    mockApi({ "/booth/lookup": () => withRef("lookup_rate_limited", 429, "B-QMVD") });
+    render(<BoothApp />);
+    for (const d of "10000000146") await userEvent.click(await screen.findByRole("button", { name: d }));
+    await userEvent.click(screen.getByRole("button", { name: o.go }));
+    await screen.findByRole("heading", { name: h.title });
+    expect(screen.getByText(h.code("B-QMVD"))).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/deneme|saniye|tries/);
   });
 });
 
@@ -181,4 +242,22 @@ describe("the story read-back", () => {
     await userEvent.click(screen.getByRole("button", { name: tr.stage.story.approve }));
     await waitFor(() => expect(posts(calls, "/story/decision")).toEqual([{ decision: "approved", story_sha256: NEW.story_sha256 }]));
   }, 20_000);
+});
+
+describe("the calm screen's lines (owner decision 168)", () => {
+  it("Turkish is signed; en/ar/ru drafts are held and this kit's signed lines stand in", async () => {
+    const { haltLines, completedLine, haltSigned } = await import("@/stage/halt");
+    const { DICTS } = await import("@/i18n");
+    expect(haltLines(tr, "tr")).toBe(tr.boothErrors.halt);
+    expect([tr.boothErrors.halt.title, tr.boothErrors.halt.body, tr.boothErrors.halt.home, tr.boothErrors.halt.code("B-7K3Q")]).toEqual(["Şu anda devam edemiyoruz.", "Lütfen bir görevliye başvurun.", "Başa dön", "Kod: B-7K3Q"]);
+    expect(completedLine(tr, "tr")).toBe("Bu randevu için ön görüşmeniz tamamlandı.");
+    for (const lang of ["en", "ar", "ru"] as const) {
+      const t = DICTS[lang];
+      expect(haltSigned("halt.title", lang)).toBe(false);
+      const l = haltLines(t, lang);
+      expect([l.title, l.body, l.home, l.code("B-7K3Q")]).toEqual([t.common.errorGeneric, t.red.title, t.stage.onboarding.restart, "B-7K3Q"]);
+      expect(completedLine(t, lang)).toBe(t.stage.onboarding.exists);
+    }
+    expect(en.boothErrors.halt.title).toBe("We cannot continue right now.");
+  });
 });

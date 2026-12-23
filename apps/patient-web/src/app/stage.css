@@ -2507,3 +2507,27 @@ html:has(.stg) {
     min-width: 0;
   }
 }
+
+/* ── The calm screen (owner decision 168): the line, a small reference code, one large "Başa dön" ── */
+.sg-halt {
+  max-inline-size: 28rem;
+}
+.sg-halt__body {
+  font-size: var(--t-m);
+  color: var(--ink);
+  margin-block-start: 0.6rem;
+}
+.sg-halt__code {
+  margin-block-start: 1.4rem;
+  font-size: 1rem;
+  letter-spacing: 0.04em;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+.sg-dock[data-d="halt"] {
+  --dw: 24rem;
+}
+.sg-dock[data-d="halt"] .sg-key {
+  min-block-size: 4.5rem;
+  font-size: 1.35rem;
+}
