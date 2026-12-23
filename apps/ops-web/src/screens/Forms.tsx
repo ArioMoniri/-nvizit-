@@ -109,7 +109,8 @@ export function FormsScreen({ part = "forms" }: { part?: "forms" | "routes" }) {
         }
       />
       <div className="onp-page onp-page--wide">
-        {page.status === "loading" ? <Skeleton variant="card" label="Yükleniyor" /> : null}
+        {/* The forms page keeps its stat strip's room while it loads (#416: the table below never moves). */}
+        {page.status === "loading" ? part === "forms" ? <StatsRoom /> : <Skeleton variant="card" label="Yükleniyor" /> : null}
         {page.status === "error" ? onPremOnly ? <p className="onp-notice">Bölüm formları yalnızca kurum içi kurulumun yönetim panelinden yönetilir.</p> : <OpsErrorBox error={page.error} onRetry={page.reload} /> : null}
         {d && part === "forms" ? (
           <dl className="ops-stat-strip onp-forms__stats">
@@ -150,6 +151,25 @@ export function FormsScreen({ part = "forms" }: { part?: "forms" | "routes" }) {
         )}
       </div>
     </>
+  );
+}
+
+/** The forms page's stat strip while it loads: the same three stats, their values unseen. */
+function StatsRoom() {
+  return (
+    <dl className="ops-stat-strip onp-forms__stats" aria-busy="true" aria-label="Yükleniyor">
+      {["Hizmet kodu", "Kendi formu etkin", "Son yükleme"].map((label) => (
+        <div className="ops-stat" key={label}>
+          <dt className="ops-stat__label">{label}</dt>
+          <dd className="ops-stat__value" style={{ visibility: "hidden" }}>
+            0
+          </dd>
+          <dd className="ops-stat__note" style={{ visibility: "hidden" }}>
+            —
+          </dd>
+        </div>
+      ))}
+    </dl>
   );
 }
 
