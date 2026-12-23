@@ -74,6 +74,7 @@ __all__ = [
     "PrevisitNotBound",
     "PrevisitNotFound",
     "PrevisitRow",
+    "PrevisitTestMismatch",
     "Revision",
     "RowSummary",
     "SessionBoundElsewhere",
@@ -160,6 +161,12 @@ class SessionBoundElsewhere(PrevisitError):
     """The session is already bound to another row: one session, one appointment."""
 
     code = "previsit_session_bound_elsewhere"
+
+
+class PrevisitTestMismatch(PrevisitError):
+    """A test session and a real row (or the other way round): ``is_test`` is fixed when a row is made."""
+
+    code = "previsit_test_mismatch"
 
 
 class PrevisitErased(PrevisitError):
@@ -488,7 +495,9 @@ async def create_or_bind(
     inserted = (
         await db.execute(
             insert(PrevisitRecord)
-            .values(tc=tc, appointment_id=appointment_id, visit_date=visit_date)
+            # An acceptance test patient's row is marked when it is made (migration 0017); the mark never
+            # changes afterwards (migration 0035a).
+            .values(tc=tc, appointment_id=appointment_id, visit_date=visit_date, is_test=test)
             .on_conflict_do_nothing(constraint="previsit_one_per_appointment")
             .returning(PrevisitRecord.id)
         )
@@ -510,12 +519,13 @@ async def create_or_bind(
     ).first()
     if elsewhere is not None:
         raise SessionBoundElsewhere(row.id)
+    if row.is_test != test:
+        # A test session never binds a real row, nor a real session a test row.
+        raise PrevisitTestMismatch(row.id)
     if row.session_id != session_id:
         if not takeover and await _in_use(db, row):
             raise PrevisitBusy(row.id)
         row.session_id = session_id
-    if test:
-        row.is_test = True  # an acceptance test patient's row (migration 0017): never real data
     if row.status == "empty":
         row.status = "in_progress"
     if row.revision == 0:
