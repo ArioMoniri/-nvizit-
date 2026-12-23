@@ -112,20 +112,25 @@ speech, at most once every 6 s; never on a timer and never on what the page show
 **Tones are not voices (the booth).** A hospital is full of tones (monitor beeps, alarms, the mains hum) that
 pass the energy and zero-crossing test like a voice; a monitor beeping twice a second read as someone speaking
 twice a second, so an answer's end-of-speech pause never came. In the booth a window is speech only when the
-spectrum of the last 64 ms also has a voice's shape: at least three harmonic peaks (a local maximum holding
-0.3 % of the energy between 40 Hz and 5 kHz; a beep or a pure tone has one, a two-tone alarm two) and its
-lowest peak between 70 and 600 Hz (the mains hum is under it, an alarm's tone over it). Level plays no part, so
-a quiet or older voice is heard as before (`tests/unit/hearing.test.ts`: the hearing kit's voices at 0.3 and
-0.004 peak, an older man's 95 Hz voice at −45 dBFS; Chromium's fake-microphone beep, a 1 kHz tone, a
-three-pulse alarm, white noise and the hum are never speech). The server's gate is unchanged (it ends an
-utterance at `max_utterance_ms`).
+spectrum of the last 64 ms also has a voice's shape: a harmonic series on one fundamental between 70 and 600 Hz
+with at least three of its first four harmonics present, holding 70 % or more of the peaks' energy (a peak is a
+local maximum holding 0.3 % of the energy between 40 Hz and 5 kHz). A voice has every harmonic; Chromium's
+fake-microphone beep, captured, is a 400 Hz square-ish wave with only the odd ones (1.2, 2, 2.8 kHz), so its 2nd
+and 4th are missing; a tone has one peak, the mains hum leaves half its peaks off any series in the range. A
+loud sound that is not a voice does not lift the room's floor either, so a voice that starts over a beeping room
+still stands out of it. Level plays no part, so a quiet or older voice is heard as before
+(`tests/unit/hearing.test.ts`: the hearing kit's voices at 0.3 and 0.004 peak, an older man's 95 Hz voice at
+−45 dBFS, a voice in white noise at 10 dB SNR; the square-wave beep, a sine beep, a 1 kHz tone, a three-pulse
+alarm, white noise and the hum are never speech). The server's gate is unchanged (it ends an utterance at
+`max_utterance_ms`).
 
-**Safety net (the booth's turn).** Whatever the detector takes for a voice, an answer ends anyway: once its
-transcript has stayed the same for 2.5 s while "someone" is still heard, or once it has lasted
-`voice.answer_max_s` (default 20 s), whichever comes first; the open story, which the hospital's speech
-service transcribes only at its pauses, gets 8 s and four times the cap (`stage/turn.ts`). The e2e
-`tests/e2e/stageBeeps.spec.ts` runs a visit on Chromium's beeping fake microphone: the words are taken well
-within the cap, with and without "what we heard".
+**Safety net (the booth's turn).** Whatever the detector takes for a voice, an answer ends anyway once it has
+lasted `voice.answer_max_s` (default 20 s; the open story four times as long), `stage/turn.ts`. Nothing ends
+it earlier while the patient is speaking: a sound that is not voice-like never counts as speaking, so the
+usual pause already ends the answer (an earlier "same words for 2.5 s" rule was dropped: on the hospital's
+speech service, which sends words only at the patient's pauses, it would have cut a patient mid-sentence). The e2e
+`tests/e2e/stageBeeps.spec.ts` runs a visit on Chromium's beeping fake microphone: the words are taken at the
+usual pause, within 8 s of them (2.4 to 4 s measured), with and without "what we heard".
 
 **Booth.** The listening bar is the meter: its bars follow the live level, "Dinliyorum" takes an ellipsis
 while a voice is heard, and a dot (named for assistive technology) says how the last utterance was heard

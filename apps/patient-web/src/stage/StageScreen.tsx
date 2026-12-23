@@ -53,6 +53,7 @@ import { markQuiet, markRecorded, markStageIntro, stageIntroSeen, toldQuiet } fr
 import { tcIntroSaid } from "./useTcIntro";
 import { BARGE_LEVEL, currentStep, heardVoice, initialTurn, phaseOf, shownStep, turnReducer, voiceOf, type Line, type Step, type TurnSettings, type Voice } from "./turn";
 import { distanceHint, hearingLine, type HearingKey, type HearingVerdict } from "./hearing";
+import { countHearing } from "./hearingCount";
 import { distanceOf, qualityOf } from "@/lib/vad";
 import { useLineVideos } from "./lineVideos";
 import { useStageLayout } from "./useStageLayout";
@@ -552,6 +553,8 @@ export default function StageScreen({
       setAside({ id, text });
       toMascot({ type: "react", clip: "lean_in", has: true });
       if (maySpeak) speak({ id, text, clip: null });
+      // Counted for the panel's İzleme ("Duyma uyarıları"): the kind only, never audio or words.
+      void countHearing(sessionId, want.key);
     };
   });
   const serverAt = server?.at ?? 0;
