@@ -9,6 +9,10 @@ session (the "Dinle" read-back), so they are marked (S3 metadata ``clip-kind: se
 ``<sha>.session`` sidecar file), served uncached and deleted by ``purge_session_clips`` after the
 retention period. Pre-rendered static clips (clipbuild) carry no mark and are never purged.
 
+On a pod the pre-rendered clips of the media pack (or of the release) sit flat, ``<folder>/<sha>.mp3``, in
+a folder this service never writes to: ``FsClipStore(static=...)`` reads them after its own store, so a
+clip rendered or regenerated here wins, and nothing here ever changes or deletes a pack file.
+
 A clip's *master* (owner decision 110, ``voice/quality.py``) is kept next to it under
 ``<prefix>masters/<sha>.<master sha256 prefix>.<ext>``: content-addressed, so writing a new master never
 touches the old one, which is removed only once the new pair has verified.
@@ -88,19 +92,32 @@ class ClipStore(Protocol):
 
 
 class FsClipStore:
-    def __init__(self, root: str | Path, prefix: str = "clips/") -> None:
+    def __init__(self, root: str | Path, prefix: str = "clips/", static: tuple[str | Path, ...] = ()) -> None:
         self.root = Path(root)
         self.prefix = prefix
+        # Read-only folders of pre-rendered clips, flat ``<sha>.mp3`` (a media pack, a release's clips).
+        self.static = tuple(Path(folder) for folder in static if str(folder))
 
     def _path(self, sha: str) -> Path:
         return self.root / object_key(self.prefix, sha)
 
+    def _static_path(self, sha: str) -> Path | None:
+        name = object_key("", sha)
+        for folder in self.static:
+            path = folder / name
+            if path.is_file():
+                return path
+        return None
+
     async def get(self, sha: str) -> bytes | None:
         path = self._path(sha)
-        return path.read_bytes() if path.is_file() else None
+        if path.is_file():
+            return path.read_bytes()
+        static = self._static_path(sha)
+        return static.read_bytes() if static is not None else None
 
     async def exists(self, sha: str) -> bool:
-        return self._path(sha).is_file()
+        return self._path(sha).is_file() or self._static_path(sha) is not None
 
     async def fingerprint(self, sha: str) -> str | None:
         path = self._path(sha)
