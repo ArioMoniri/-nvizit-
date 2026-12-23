@@ -100,6 +100,9 @@ async def test_an_unreadable_yes_no_edit_holds_only_its_own_fact(make_app, staff
             [
                 fact("chief_complaint", "göğsüm sıkışıyor"),
                 fact("pain_present", "yes"),
+                # Owner decision 203: the told site keeps "where is the pain" from being asked, so the told
+                # pain is not confirmed through an answered site and still waits in the end check.
+                fact("pain_sites", ["gogus"]),
                 fact("onset", "today"),
             ],
         )
@@ -165,8 +168,17 @@ async def test_a_typed_value_that_does_not_fit_is_still_refused(make_app, staff_
     async with client_for(make_app()) as client:
         sid, _ = await at_narrative(client, staff_headers)
         state = await story_to_check(
-            client, sid, inference, [fact("chief_complaint", "göğsüm ağrıyor"), fact("pain_present", "yes")]
+            client,
+            sid,
+            inference,
+            # Owner decision 203: the told site keeps the told pain on the end-check card (see above).
+            [
+                fact("chief_complaint", "göğsüm ağrıyor"),
+                fact("pain_present", "yes"),
+                fact("pain_sites", ["gogus"]),
+            ],
         )
+        assert "pain_present" in {f["item_id"] for f in state["pending_confirmations"]}
         r = await confirm(client, sid, confirm_all(state, pain_present={"value": "belki"}))
         assert r.status_code == 422 and r.json()["error"]["code"] == "edit_not_understood"
 
