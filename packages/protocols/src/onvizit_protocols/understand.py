@@ -9177,8 +9177,9 @@ def _lof_neg(word: str, stems: Sequence[str]) -> bool:
 
 
 def _lof_hit(item: ItemTerms, words: Sequence[str]) -> tuple[bool, bool]:
-    """(the function said absent, a bare negated question verb said): the second is "yapmıyor" /
-    "yapmadı" alone to the less-urine questions, which may deny the question or say no urine at all."""
+    """(the function said absent, a negated "yap"/"gel" said with no urine word): the second, to the
+    less-urine questions, may deny the question ("yapmıyor"), say no urine at all, or be said of something
+    else ("gözyaşı gelmiyor"): never a "no"."""
     lof = _LOSS_OF_FUNCTION.get(item.item_id)
     if lof is None:
         return False, False
@@ -9204,8 +9205,8 @@ def _lof_hit(item: ItemTerms, words: Sequence[str]) -> tuple[bool, bool]:
         elif item.item_id in _LOF_URINE_ITEMS and _lof_neg(w, ("yap", "gel")):
             if before == "hic" or "hic" in words[k + 1 :]:
                 hit = True  # "hiç yapmıyor", "evet hiç yapmıyor"
-            elif [x for x in words if x not in _LOF_GLUE and x not in _FILLERS] == [w]:
-                bare = True  # the verb alone
+            elif nouns is None or not any(nouns.match(x) for x in words):
+                bare = True  # no urine word: the echo ("yapmıyor") or something else ("gözyaşı gelmiyor")
         if item.item_id == "child_dry_mouth" and w == "yasi" and before == "goz":
             hit = hit or after in _LOF_ABSENT or _lof_neg(after, lof.noun_verbs)  # "göz yaşı yok"
     return hit, bare

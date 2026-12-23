@@ -150,7 +150,7 @@ NOT_THE_FUNCTION = {
         "çiş yapmıyor mu?",
     ],
     "child_dry_mouth": ["gözyaşı geliyor", "kan yok"],
-    "low_urine": ["kan yok", "idrarda yanma yok", "idrar sorunum yok", "o olmasa gelemezdim valla"],
+    "low_urine": ["kan yok", "idrarda yanma yok", "idrar sorunum yok"],
     "sudden_vision_loss": [
         "gözümde ağrı yok",
         "gözlük kullanmıyorum",
