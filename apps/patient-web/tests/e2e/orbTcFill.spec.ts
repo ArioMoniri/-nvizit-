@@ -30,7 +30,7 @@ const FILL = "[data-testid='orb-tc-fill']";
 
 test.use({ launchOptions: { args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"] } });
 
-async function open(browser: Browser, size: Size, o: { dsf?: number; reduced?: boolean; scenario?: Scenario; lookup?: "fail" } = {}): Promise<Page> {
+async function open(browser: Browser, size: Size, o: { dsf?: number; reduced?: boolean; scenario?: Scenario; lookup?: "fail"; freeze?: boolean } = {}): Promise<Page> {
   const ctx = await browser.newContext({ viewport: { width: size.width, height: size.height }, deviceScaleFactor: o.dsf ?? 1, hasTouch: true, locale: "tr-TR", serviceWorkers: "block", reducedMotion: o.reduced ? "reduce" : "no-preference" });
   const page = await ctx.newPage();
   await new FixtureApi(o.scenario ?? { presentation: {} }).install(page);
@@ -40,6 +40,15 @@ async function open(browser: Browser, size: Size, o: { dsf?: number; reduced?: b
   // This container draws without a GPU, so the page's frame guard would always choose still: force full
   // motion (the guard itself is tested in orb.spec.ts and in the unit tests).
   await page.addInitScript(() => (window.__ONVIZIT_ORB__ = "full"));
+  // For frames taken at set times: the fill is held at its start the moment it begins (a loaded machine
+  // could otherwise play it out between two looks), and the test seeks through it.
+  if (o.freeze)
+    await page.addInitScript(() => {
+      new MutationObserver(() => {
+        if (!document.querySelector("[data-testid='orb-tc-fill'][data-fill='playing']")) return;
+        for (const a of document.getAnimations()) if (((a.effect as KeyframeEffect | null)?.target as Element | null)?.closest(".ob-fill") && a.playState === "running") a.pause();
+      }).observe(document, { subtree: true, attributes: true, attributeFilter: ["data-fill"] });
+    });
   return page;
 }
 
@@ -48,7 +57,8 @@ async function arrival(page: Page): Promise<void> {
   await page.goto("/");
   await expect(page.locator('.sg-dock[data-d="keypad"]')).toBeVisible({ timeout: 60_000 });
   await expect(page.getByTestId("orb-intro")).toHaveCount(0, { timeout: 30_000 });
-  await expect(page.locator(FILL)).toHaveAttribute("data-fill", "playing", { timeout: 15_000 });
+  // The arrival fill, or (where a loaded machine played it out before this looked) the next one, 25–40 s on.
+  await expect(page.locator(FILL)).toHaveAttribute("data-fill", "playing", { timeout: 60_000 });
 }
 
 /** Holds every animation of the fill at `t` ms. */
@@ -100,7 +110,7 @@ const fmt = (b: Box) => [b.l, b.t, b.r, b.b].map(Math.round).join(",");
 for (const size of SIZES) {
   test(`${size.name}: the fill never lies over the keypad, the number, the error line or Viva's face`, async ({ browser }) => {
     test.setTimeout(120_000);
-    const page = await open(browser, size, { lookup: "fail" });
+    const page = await open(browser, size, { lookup: "fail", freeze: true });
     await arrival(page);
     const found: string[] = [];
     let seen = 0;
@@ -242,7 +252,7 @@ test("reduced motion: the still logo, no fill ever", async ({ browser }) => {
 
 test("reduced transparency: no translucent glow while it fills", async ({ browser }) => {
   test.setTimeout(120_000);
-  const page = await open(browser, SIZES[3]);
+  const page = await open(browser, SIZES[3], { freeze: true });
   const cdp = await page.context().newCDPSession(page);
   await cdp.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-transparency", value: "reduce" }] });
   await arrival(page);
@@ -258,7 +268,7 @@ test.describe("shots", () => {
   for (const size of [SIZES[3], SIZES[5]]) {
     test(`shots: the fill at ${size.name}`, async ({ browser }) => {
       test.setTimeout(480_000);
-      const page = await open(browser, size, { dsf: 2 });
+      const page = await open(browser, size, { dsf: 2, freeze: true });
       await arrival(page);
       mkdirSync(DIR!, { recursive: true });
       const spot = (await page.locator(FILL).boundingBox())!;
@@ -268,7 +278,7 @@ test.describe("shots", () => {
         await seek(page, t);
         const n = String(t).padStart(4, "0");
         await page.screenshot({ path: `${DIR}/${size.name}-close-${n}.png`, clip });
-        if (t % 500 === 0) await page.screenshot({ path: `${DIR}/${size.name}-full-${n}.png` });
+        if (t === 0 || t === 1000) await page.screenshot({ path: `${DIR}/${size.name}-full-${n}.png` });
       }
       await page.context().close();
     });
