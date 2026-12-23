@@ -927,6 +927,12 @@ def keyword_fallback(item: ItemTerms, text: str) -> list[Candidate]:
         return []
     if item.kind == "yes_no" and (item.past_event or time_window_question(item.question)):
         return []
+    from . import dialogue  # local: dialogue reads with the reader's tokens
+
+    if dialogue.side_question(text) is not None or dialogue.question_back(text) is not None:
+        # Pod rounds 51-54 (kit 3c): «Önceki raporlarım nerede, sizin sistemde yok mu?» to the headache
+        # duration question was the option "sürekli": a question put back is no answer of any kind.
+        return []
     return interpret_answer(item, text)
 
 
