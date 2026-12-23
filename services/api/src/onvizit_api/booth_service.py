@@ -3446,7 +3446,10 @@ class BoothService:
         closing a story still open or asked as the next question, and no later answer waits for it
         (elsewhere the late read of :meth:`reextract_story` takes the turn)."""
         NARRATIVE_EXTRACTION.labels(mode="wait_cut").inc()
-        background = await self.optional(
+        # Site P0 2026-12-22 (a story turn is read by the model at most twice): the lane that just failed is
+        # not asked again at once; after its pause the late read of :meth:`reextract_story` takes the turn.
+        paused = time.monotonic() - _LATE_FAILED.get(loaded.session_id, float("-inf")) < _LATE_RETRY_S
+        background = not paused and await self.optional(
             db, loaded, "late_reading", False, self._reads_in_background, db, loaded
         )
         logger.warning(
