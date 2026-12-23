@@ -2341,6 +2341,23 @@ class BoothService:
             return "viva"  # a booth question or a test double
         return voices.asker(item, item_id in getattr(pack, "own_items", frozenset()))
 
+    def vela_clip(self, loaded: Loaded, text: str, language: str) -> str | None:
+        """Vela's own shipped clip of a text (owner decision 181: her cloud voice, her own clip key) on the
+        cloud profile, when the manifest has it and it was made with the voice pinned for her this session;
+        else None (live). On the pod she is the on-prem live voice only (decision 103): never a clip."""
+        if self.s.settings.deployment == "onprem" or not self.s.settings.clips_manifest:
+            return None
+        try:
+            sha = speaker_clip_sha256(normalise_clip_text(text, language), language, "vela")
+        except Exception:  # noqa: BLE001 - a text the normaliser refuses: spoken live
+            return None
+        if sha not in shipped_clips(self.s.settings.clips_manifest):
+            return None
+        decided, url = voice_identity.line(
+            self, voice_identity.pin_of(self, loaded), sha, language, intended="vela"
+        )
+        return url if decided.speaker == "vela" and decided.clip else None
+
     def clip_of(self, q: Mapping[str, Any], language: str, asker: str) -> tuple[Any, str]:
         """The clip key (and its language) of the asker's own clip of the question as worded: Viva's is the
         engine's key; Vida's has a key of its own (``speaker_clip_sha256``, owner decision 177), so Viva's
@@ -6679,7 +6696,11 @@ class BoothService:
         for the line (its own clip is missing on this pod, or the line is Vela's). Vela says it, live, with
         the on-prem voice only: never a stored clip of the text, never the host's voice in her place."""
         if speaker == "vela":
-            await self.load(db, session_id)
+            loaded = await self.load(db, session_id)
+            # Owner decision 181: her own shipped (cloud) clip of exactly this text, under her own key.
+            shipped = self.vela_clip(loaded, text, language)
+            if shipped is not None:
+                return {"clip_url": shipped, "speaker": "vela"}
             url = await self.s.inference.tts(text, language, "vela")
             if url is None:
                 raise SafeError(
@@ -6703,10 +6724,18 @@ class BoothService:
                 decided, url = voice_identity.line(self, pin, sha, language, clip_url=clip_url(sha))
                 if url is not None:
                     return {"clip_url": url, "speaker": decided.speaker}
-        for speaker in dict.fromkeys((decided.speaker, "vela")):
-            url = await self.s.inference.tts(text, language, speaker)
+        # Owner decision 183: on the pod a live line of the host is asked as hers first (no speaker named):
+        # the speech service answers with her shipped clip or her own female on-prem voice where there is
+        # one, else Vela, and says who.
+        first = "viva" if self.s.settings.deployment == "onprem" else decided.speaker
+        for speaker in dict.fromkeys((first, "vela")):
+            said = getattr(self.s.inference, "tts_said", None)
+            if said is not None:
+                url, who = await said(text, language, speaker)
+            else:
+                url, who = await self.s.inference.tts(text, language, speaker), speaker
             if url is not None:
-                return {"clip_url": url, "speaker": speaker}
+                return {"clip_url": url, "speaker": who}
         raise SafeError(
             "voice_unavailable", "Sesli okuma şu anda kullanılamıyor.", status_code=503, retryable=True
         )

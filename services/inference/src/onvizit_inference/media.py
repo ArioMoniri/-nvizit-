@@ -128,6 +128,12 @@ def retire_line_video(lines_dir: Path, clip_sha256: str, audio_sha256: str) -> b
     return True
 
 
+def live_key(speaker: str, clip_sha256: str) -> str:
+    """The store key of a character's live clip of a text on the pod: domain-separated from the shipped
+    clip key of it (Vela's is :func:`offscreen_key`)."""
+    return offscreen_key(clip_sha256) if speaker == "vela" else sha256_text(f"{speaker}-live:{clip_sha256}")
+
+
 def offscreen_key(clip_sha256: str) -> str:
     """The store key of Vela's clip of a text: domain-separated from the host's clip key of it."""
     return sha256_text(f"vela:{clip_sha256}")
@@ -300,6 +306,14 @@ class MediaService:
         """A live line of Vela, the off-screen character (owner decision 103): voiced by the on-prem
         provider only, never the cloud voice in her place, and kept as a visit clip under her own key so
         it never takes the place of the host's clip of the same text."""
+        return await self.speak_on_prem(text, language, "vela")
+
+    async def speak_on_prem(
+        self, text: str, language: str, speaker: str, voice: str | None = None
+    ) -> dict[str, Any]:
+        """A live line of a character by the on-prem provider, with that character's own voice (``voice``;
+        Vela: the provider's voice, ``tts.voice``), kept as a visit clip under the character's own key
+        (:func:`live_key`). Owner decision 183: Viva's live lines on the pod in her female on-prem voice."""
         chosen = self.voice.get("on_prem")
         if chosen is None or not chosen.connected():
             return failed("provider_unavailable")
@@ -308,12 +322,14 @@ class MediaService:
             return failed("language_unavailable")
         spoken, sha = keyed
         try:
-            audio = await chosen.adapter.synthesize(spoken, language=language, voice=chosen.voice, fmt="mp3")
+            audio = await chosen.adapter.synthesize(
+                spoken, language=language, voice=voice or chosen.voice, fmt="mp3"
+            )
         except AdapterError as exc:
             return failed(_ADAPTER_REASONS[exc.code])
         if audio.mime != "audio/mpeg" or not audio.data:
             return failed("bad_response")
-        key = offscreen_key(sha)
+        key = live_key(speaker, sha)
         await self.store.put(key, audio.data, audio.fingerprint, session=True)
         return {"status": "done", "clip_sha256": key, "fingerprint": audio.fingerprint}
 

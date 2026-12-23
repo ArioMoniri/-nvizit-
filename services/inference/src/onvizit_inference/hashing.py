@@ -34,9 +34,9 @@ def normalise_for_hash(text: str) -> str:
 
 def clip_key(spoken_text: str, language: str = "tr", speaker: str = "viva") -> str:
     """Turkish keys are sha256(spoken) (the signed manifest predates other languages); other languages
-    are domain-separated, sha256("<lang>:" + spoken). Matches onvizit_protocols.clip_sha256. Vida's own
-    clips (owner decision 177) are keyed apart, sha256("vida:" + that same data), as
-    onvizit_protocols.compiler.speaker_clip_sha256."""
+    are domain-separated, sha256("<lang>:" + spoken). Matches onvizit_protocols.clip_sha256. Vida's and
+    Vela's own shipped clips (owner decisions 177, 181) are keyed apart, sha256("<speaker>:" + that same
+    data), as onvizit_protocols.compiler.speaker_clip_sha256."""
     spoken = normalise_for_hash(spoken_text)
     data = spoken if language == "tr" else f"{language}:{spoken}"
-    return sha256_text(f"vida:{data}" if speaker == "vida" else data)
+    return sha256_text(f"{speaker}:{data}" if speaker in ("vida", "vela") else data)

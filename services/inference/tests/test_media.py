@@ -595,3 +595,84 @@ async def test_a_flat_clip_folder_is_read_whatever_the_prefix(tmp_path):
     assert (tmp_path / "clips" / f"{'b' * 64}.mp3").is_file()
     assert not await store.shipped("b" * 64) and await store.is_session("b" * 64)
     assert not await store.shipped("c" * 64)
+
+
+def test_on_the_pod_vivas_live_line_is_said_in_her_own_on_prem_voice(make_client, router):
+    """Owner decision 183: on the pod a host line with no clip (the read-back, a live line of hers) is said by
+    her own female on-prem voice where one is set (speaker viva: her mouth moves with it); without one it is
+    Vela's, as before. A line named Vela's stays in Vela's voice."""
+    tts_url = "http://127.0.0.1:8792/tts"
+    route = router.post(tts_url).mock(
+        return_value=httpx.Response(200, content=MP3, headers={"content-type": "audio/mpeg"})
+    )
+    client = make_client(
+        deployment="onprem",
+        elevenlabs_api_key="",
+        tts_adapter="http",
+        tts_url=tts_url,
+        tts_voice_viva="viva-f",
+    )
+    said = client.post("/tts", json={"text_tr": "Özetiniz."}, headers=AUTH)
+    assert said.status_code == 200 and said.json()["speaker"] == "viva"
+    assert json.loads(route.calls[-1].request.content)["voice"] == "viva-f"
+    vela = client.post("/tts", json={"text_tr": "Özetiniz.", "speaker": "vela"}, headers=AUTH)
+    assert vela.json()["speaker"] == "vela"
+    assert json.loads(route.calls[-1].request.content)["voice"] != "viva-f"
+    # Her live clip and Vela's of the same text are kept apart.
+    assert said.json()["clip_url"].split("?")[0] != vela.json()["clip_url"].split("?")[0]
+    # No voice of hers set: the line is Vela's.
+    plain = make_client(deployment="onprem", elevenlabs_api_key="", tts_adapter="http", tts_url=tts_url)
+    assert plain.post("/tts", json={"text_tr": "Özetiniz."}, headers=AUTH).json()["speaker"] == "vela"
+
+
+def test_vivas_on_prem_voice_is_a_runtime_setting():
+    from types import SimpleNamespace
+
+    from onvizit_inference.runtime_settings import KEYS, apply_settings
+
+    assert "voices.viva.on_prem_voice" in KEYS
+    live = SimpleNamespace(voice="default", viva_voice="", fmt="mp3", deadline_ms=1000)
+    gateway = SimpleNamespace(
+        set_max_parallel=lambda *_: None,
+        set_background_reserve=lambda *_: None,
+        set_queue_timeouts=lambda **_: None,
+    )
+    apply_settings(
+        {"voices.viva.on_prem_voice": "viva-f"}, gateway=gateway, relay=SimpleNamespace(), live=live
+    )
+    assert live.viva_voice == "viva-f"
+
+
+def test_velas_cloud_clip_plays_on_the_cloud_and_the_pod_keeps_her_live_voice(make_client, router, tmp_path):
+    """Owner decision 181: a shipped cloud clip of Vela's line, under her own key, is played on the cloud
+    profile; on the pod she stays the on-prem live voice (decision 103), whatever clips are there."""
+    from onvizit_inference.hashing import clip_key
+
+    text = "Şimdi sorumuza dönelim."
+    hers, vivas = clip_key(spoken_double(text), "tr", "vela"), clip_key(spoken_double(text))
+    folder = tmp_path / "shipped"
+    folder.mkdir()
+    (folder / f"{hers}.mp3").write_bytes(MP3 + b"vela")
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(
+        json.dumps({hers: {"object_key": f"{hers}.mp3", "speaker": "vela", "provider": "cloud"}})
+    )
+    cloud = make_client(clip_fs_root=str(folder), clips_manifest=str(manifest))
+    said = cloud.post("/tts", json={"text_tr": text, "speaker": "vela"}, headers=AUTH)
+    assert said.status_code == 200 and said.json() == {
+        "clip_url": f"/api/v1/clips/{hers}.mp3",
+        "speaker": "vela",
+    }
+    assert cloud.get(f"/clips/{hers}.mp3").content == MP3 + b"vela"
+    assert hers != vivas  # never the host's key
+    tts_url = "http://127.0.0.1:8792/tts"
+    live = router.post(tts_url).mock(
+        return_value=httpx.Response(200, content=MP3, headers={"content-type": "audio/mpeg"})
+    )
+    pod = make_client(
+        deployment="onprem", elevenlabs_api_key="", tts_adapter="http", tts_url=tts_url,
+        clip_fs_root=str(folder), clips_manifest=str(manifest),
+    )  # fmt: skip
+    on_pod = pod.post("/tts", json={"text_tr": text, "speaker": "vela"}, headers=AUTH)
+    assert on_pod.json()["speaker"] == "vela" and live.called
+    assert not on_pod.json()["clip_url"].startswith(f"/api/v1/clips/{hers}.mp3")

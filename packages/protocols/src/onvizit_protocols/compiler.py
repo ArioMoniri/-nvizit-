@@ -159,15 +159,20 @@ def clip_sha256(spoken: str, language: str = "tr") -> str:
     return hashlib.sha256(data.encode("utf-8")).hexdigest()
 
 
+#: The characters whose shipped clips are keyed apart from Viva's (owner decisions 177, 181).
+OWN_KEY_SPEAKERS = frozenset({"vida", "vela"})
+
+
 def speaker_clip_sha256(spoken: str, language: str = "tr", speaker: str = "viva") -> str:
-    """The clip key of a character's own clip of a text. Viva's (and any line not Vida's) is
-    :func:`clip_sha256`. Vida's (owner decision 177) has a key of its own, so Viva's clip of the same text
-    stays: sha256("vida:" + the same data), the data being ``spoken`` in Turkish and ``"<lang>:" + spoken``
-    in any other language. So ``sha256("vida:" + spoken)`` (tr), ``sha256("vida:en:" + spoken)`` (en)."""
-    if speaker != "vida":
+    """The clip key of a character's own clip of a text. Viva's is :func:`clip_sha256`. Vida's (owner
+    decision 177) and Vela's cloud clips (decision 181) have keys of their own, so Viva's clip of the same
+    text stays: sha256("<speaker>:" + the same data), the data being ``spoken`` in Turkish and
+    ``"<lang>:" + spoken`` in any other language. So ``sha256("vida:" + spoken)`` (tr),
+    ``sha256("vida:en:" + spoken)`` (en), ``sha256("vela:" + spoken)``, ``sha256("vela:ru:" + spoken)``."""
+    if speaker not in OWN_KEY_SPEAKERS:
         return clip_sha256(spoken, language)
     data = spoken if language == "tr" else f"{language}:{spoken}"
-    return hashlib.sha256(f"vida:{data}".encode()).hexdigest()
+    return hashlib.sha256(f"{speaker}:{data}".encode()).hexdigest()
 
 
 def _clip(text: str) -> ClipText:

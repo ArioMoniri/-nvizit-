@@ -156,12 +156,14 @@ test("a question the model wrote is Vela's: voice only, no figure of her, Vida o
   await expect(page.locator(".sg-cast[data-speaker='vela'] img, .sg-cast[data-speaker='vela'] video")).toHaveCount(0);
 });
 
-test("Dinle (decision 178): her mouth moves with the read-back while it sounds, and only then", async ({ page }) => {
+for (const who of ["viva", "vela"] as const)
+test(`Dinle (decisions 178, 183): read by ${who}: ${who === "viva" ? "her mouth moves with it while it sounds, and only then" : "no mouth moves (Vela's voice)"}`, async ({ page }) => {
   test.setTimeout(150_000);
   const api = new FixtureApi({ resumeAt: "story", presentation: { research: { enabled: false } }, clips: true });
   await api.install(page);
   await probe(page);
-  await page.route("**/api/v1/tts", (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ clip_url: "/api/v1/clips/readback.mp3", speaker: "viva" }) }));
+  // On the pod the read-back is Viva's when her own female on-prem voice is set (decision 183), else Vela's.
+  await page.route("**/api/v1/tts", (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ clip_url: "/api/v1/clips/readback.mp3", speaker: who }) }));
   await page.route("**/api/v1/clips/*.mp3*", (r) => r.fulfill({ status: 200, contentType: "audio/wav", body: voicedWav(3) }));
   await page.route("**/media/mascot/mouth/*.json", (r) => r.fulfill({ status: 404, body: "" }));
   await page.addInitScript((c) => window.sessionStorage.setItem("onvizit.consents", JSON.stringify(c)), CONSENTS);
@@ -175,6 +177,10 @@ test("Dinle (decision 178): her mouth moves with the read-back while it sounds, 
   await page.locator(".sg-paper__head .sg-storyfix").click();
   await expect.poll(async () => (await frames(page)).slice(before).filter(reading).length, { timeout: 60_000 }).toBeGreaterThanOrEqual(3);
   const all = await frames(page);
+  if (who === "vela") {
+    expect(all.every((f) => (f.vivaMouth ?? -1) < 0)).toBe(true);
+    return;
+  }
   expect(all.filter(reading).some((f) => (f.vivaMouth ?? -1) >= 0)).toBe(true);
   // Never open while no voice sounds (this frame and the one before: the probe reads the page before the mouth
   // layer's own update of the frame).

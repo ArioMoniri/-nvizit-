@@ -338,3 +338,59 @@ def test_the_asker_picks_the_key_his_or_hers(tmp_path, has_his, has_hers):
     # Viva asks (the cloud, colleague.mode off, or her own questions): her key, never his clip.
     line, url = asked("viva")
     assert (line.speaker, url) == (("viva", f"/api/v1/clips/{hers}.mp3") if has_hers else ("vela", None))
+
+
+# --- owner decision 183: Viva's live lines on the pod in her own female on-prem voice ---------------------
+
+
+async def test_on_the_pod_a_host_line_is_asked_as_hers_and_the_speech_service_says_who(
+    app_factory, staff_headers
+):
+    """The read-back and the host's other live lines are asked with no speaker named: the pod's speech
+    service says them in Viva's own on-prem voice where one is set (speaker viva: her mouth moves), else
+    Vela's; a line the booth names Vela's stays hers."""
+    app = app_factory(deployment="onprem", keycloak_admin_client_id="")
+    inference = app.state.test_inference
+    async with client_for(app) as client:
+        sid, _ = await to_questions(client, staff_headers, scopes=[HEALTH_DATA, AI_CROSS_BORDER])
+        inference.unnamed_speaker = "viva"  # her female on-prem voice is set
+        r = await client.post(f"/api/v1/sessions/{sid}/tts", json={"text_tr": "Anladım, teşekkürler."})
+        assert r.status_code == 200 and r.json()["speaker"] == "viva"
+        assert "speaker" not in inference.tts_requests[-1]
+        inference.unnamed_speaker = "vela"  # none set: the pod gives the line to Vela
+        r = await client.post(f"/api/v1/sessions/{sid}/tts", json={"text_tr": "Peki, teşekkür ederim."})
+        assert r.status_code == 200 and r.json()["speaker"] == "vela"
+        inference.unnamed_speaker = "viva"
+        r = await client.post(f"/api/v1/sessions/{sid}/tts", json={"text_tr": "Tamam.", "speaker": "vela"})
+        assert r.json()["speaker"] == "vela" and inference.tts_requests[-1]["speaker"] == "vela"
+
+
+VELA_CLOUD = {"speaker": "vela", "provider": "cloud", "voice_id": "v3", "settings_sha": "f3"}
+
+
+def test_velas_shipped_cloud_clip_is_played_on_the_cloud_only_under_her_own_key(tmp_path):
+    """Owner decision 181: Vela's cloud clips are hers, under her own key (Viva's clip of the text stays),
+    played on the cloud profile only; on the pod, and without one, her line is said live."""
+    from onvizit_protocols.compiler import clip_sha256, normalise_clip_text, speaker_clip_sha256
+
+    from onvizit_api.booth_service import BoothService
+
+    text = "Bu sorunuzun en doğru cevabını doktorunuz verecek; ben not ettim."
+    spoken = normalise_clip_text(text, "tr")
+    hers, vivas = speaker_clip_sha256(spoken, "tr", "vela"), clip_sha256(spoken, "tr")
+    svc = _svc(tmp_path, {hers: VELA_CLOUD, vivas: VIVA}, deployment="cloud")
+    assert voice_identity.build_pin(svc).vela == Voice("cloud", "f3", "v3")
+    loaded = SimpleNamespace(events=[])
+    # No collision: Viva's clip of the same text is still hers.
+    assert hers != vivas
+    assert voice_identity.line(svc, voice_identity.build_pin(svc), vivas, "tr")[0].speaker == "viva"
+    assert BoothService.vela_clip(svc, loaded, text, "tr") == f"/api/v1/clips/{hers}.mp3"
+    # A text she has no clip of: live.
+    assert BoothService.vela_clip(svc, loaded, "Şimdi sorumuza dönelim.", "tr") is None
+    # On the pod she is the on-prem live voice only (decision 103): her cloud clip is never played there.
+    pod = _svc(tmp_path, {hers: VELA_CLOUD, vivas: VIVA}, deployment="onprem")
+    assert voice_identity.build_pin(pod).vela.provider == "on_prem"
+    assert BoothService.vela_clip(pod, loaded, text, "tr") is None
+    # Without a manifest (the cloud test stack): never a guessed clip.
+    svc.s.settings.clips_manifest = ""
+    assert BoothService.vela_clip(svc, loaded, text, "tr") is None

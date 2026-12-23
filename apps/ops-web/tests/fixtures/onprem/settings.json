@@ -476,6 +476,17 @@
     },
     {
       "applied_by": "inference",
+      "bounds": "0–64 chars, sent as `voice`; empty = none (her live lines are Vela's)",
+      "default": "",
+      "editable": true,
+      "key": "voices.viva.on_prem_voice",
+      "last_probe": null,
+      "page": "Settings › Text to speech",
+      "takes_effect": "live",
+      "type": "string"
+    },
+    {
+      "applied_by": "inference",
       "bounds": "one of `mp3`, `wav`",
       "default": "mp3",
       "editable": true,
@@ -2348,6 +2359,11 @@
       "maximum": 0.25,
       "minimum": 0.05,
       "type": "number"
+    },
+    "voices.viva.on_prem_voice": {
+      "maxLength": 64,
+      "pattern": "^[^\\s{}<>]*$",
+      "type": "string"
     }
   },
   "values": {
@@ -2499,7 +2515,8 @@
     "voice.rate_default": 1.2,
     "voice.rate_max": 1.6,
     "voice.rate_min": 0.8,
-    "voice.rate_step": 0.1
+    "voice.rate_step": 0.1,
+    "voices.viva.on_prem_voice": ""
   },
   "version": 0
 }

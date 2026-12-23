@@ -116,6 +116,7 @@ KEYS: dict[str, Key] = {
     "stt.timeout_ms": Key(500, 30000),
     "stt.silence_commit_ms": Key(300, 2000),
     "tts.voice": Key(),
+    "voices.viva.on_prem_voice": Key(),
     "tts.format": Key(options=("mp3", "wav")),
     "tts.timeout_ms": Key(500, 30000),
     "tts.live_deadline_ms": Key(300, 10000),
@@ -287,6 +288,8 @@ def apply_settings(
         relay.silence_commit_ms = silence
     if (voice := get("tts.voice")) is not None:
         live.voice = voice
+    if (viva := get("voices.viva.on_prem_voice")) is not None:
+        live.viva_voice = viva
     if (fmt := get("tts.format")) is not None:
         live.fmt = fmt
     if (deadline := get("tts.live_deadline_ms")) is not None:

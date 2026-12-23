@@ -124,3 +124,4 @@ def test_vidas_clip_key_matches_the_protocols_rule():
         assert clip_key(spoken, lang) == clip_sha256(spoken, lang)
         assert clip_key(spoken, lang, "vida") == speaker_clip_sha256(spoken, lang, "vida")
         assert clip_key(spoken, lang, "vida") != clip_key(spoken, lang)
+        assert clip_key(spoken, lang, "vela") == speaker_clip_sha256(spoken, lang, "vela")

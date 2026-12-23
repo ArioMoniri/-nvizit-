@@ -24,7 +24,9 @@ def test_entry_problems_catch_a_cloud_speaker_with_an_on_prem_clip_and_back():
     assert voices.entry_problems({**good, "provider": "on_prem"}) == ["viva_clip_not_cloud"]
     vela = {"speaker": "vela", "provider": "on_prem", "fingerprint": "n1"}
     assert voices.entry_problems(vela) == []
-    assert voices.entry_problems({**vela, "provider": "cloud"}) == ["vela_clip_not_on_prem"]
+    # Owner decision 181: Vela's cloud voice for her shipped clips, named like any cloud clip.
+    assert voices.entry_problems({**vela, "provider": "cloud", "voice_id": "v3"}) == []
+    assert voices.entry_problems({**vela, "provider": "cloud", "fingerprint": ""}) == ["no_voice_fingerprint"]
     assert voices.entry_problems({"provider": "cloud"}) == ["unknown_speaker"]
     assert voices.entry_problems({"speaker": "viva", "provider": "lab"}) == ["unknown_provider"]
     assert voices.entry_problems({"speaker": "viva", "provider": "cloud"}) == ["no_voice_fingerprint"]

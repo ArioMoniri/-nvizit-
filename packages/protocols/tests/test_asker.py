@@ -42,3 +42,19 @@ def test_on_the_signed_packs():
         if voices.asker(i, i.id in reg.pack(d.code).own_items) == "vida"
     ]
     assert vida and all(not reg.pack(code).items[i].red_flag for code, i in vida)
+
+
+def test_vida_and_vela_have_their_own_clip_keys():
+    """Owner decisions 177, 181: their shipped clips are keyed apart from Viva's clip of the same text."""
+    import hashlib
+
+    from onvizit_protocols.compiler import clip_sha256, normalise_clip_text, speaker_clip_sha256
+
+    tr = normalise_clip_text("Ağrınız ne kadar sürüyor?", "tr")
+    ru = normalise_clip_text("Как долго длится боль?", "ru")
+    h = lambda s: hashlib.sha256(s.encode()).hexdigest()  # noqa: E731
+    assert speaker_clip_sha256(tr, "tr", "viva") == clip_sha256(tr, "tr") == h(tr)
+    assert speaker_clip_sha256(tr, "tr", "vida") == h("vida:" + tr)
+    assert speaker_clip_sha256(tr, "tr", "vela") == h("vela:" + tr)
+    assert speaker_clip_sha256(ru, "ru", "vela") == h("vela:ru:" + ru)
+    assert len({speaker_clip_sha256(tr, "tr", s) for s in ("viva", "vida", "vela")}) == 3

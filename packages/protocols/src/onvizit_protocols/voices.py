@@ -79,7 +79,9 @@ def entry_problems(entry: Mapping[str, Any]) -> list[str]:
         return ["unknown_speaker"]
     if provider not in PROVIDERS:
         return ["unknown_provider"]
-    if provider != provider_of(str(speaker)):
+    # Owner decision 181: Vela has a cloud voice as well (her shipped clips, under her own clip key); her
+    # live lines stay with the on-prem voice.
+    if provider != provider_of(str(speaker)) and not (speaker == OFFSCREEN and provider == "cloud"):
         return [f"{speaker}_clip_not_{provider_of(str(speaker))}"]
     # A cloud clip names its voice id (its settings fingerprint may predate pinned settings); an on-prem
     # clip names the fingerprint of the voice that made it.

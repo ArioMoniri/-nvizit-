@@ -1185,6 +1185,18 @@ speaks as Viva or Vida.
   text when there is one, else live speech by the pinned live speaker. When Viva's cloud voice fails
   mid-session the line goes to Vela (services/inference `POST /tts` with `speaker: vela`: the on-prem provider
   only, under a key of her own); when no voice answers, 503 and the text stays on screen.
+- **Viva's live voice on the pod** (owner decision 183): `voices.viva.on_prem_voice` names a female voice of
+  the on-prem text-to-speech. A host line with no clip of hers (the summary read-back, a live line of hers)
+  is asked of `POST /tts` with no speaker; on the pod the speech service answers with her shipped clip, else
+  her own on-prem voice (`speaker: viva`, a visit clip under its own key), else Vela; the api's session speech
+  takes the speaker the service names. Empty: those lines are Vela's, as before.
+- **Vela's cloud clips** (owner decision 181): her fixed lines (side replies, the off-topic redirect, the check
+  of an earlier yes, `vela_intro`) may ship as cloud clips in her own voice, under her own key
+  (`speaker_clip_sha256(spoken, lang, "vela")` = sha256(`"vela:"` + the usual data)), `speaker: vela`,
+  `provider: cloud`. They are played on the **cloud profile only** (the api's session speech and
+  services/inference `POST /tts` with `speaker: vela`); on the pod Vela stays the on-prem live voice
+  (decision 103) and her cloud clips are never played. `verify_manifest.py` refuses a cloud clip of hers
+  under the host's key of the text.
 - **Mouths.** A line said by Viva (or Vida) with no lip-sync video moves the mouth from the voice itself
   (the clip's mouth envelope on the audio clock, `mascot/mouth/<clip sha>.json`, else decoded in the booth),
   only while it sounds; "Dinle" on the summary (the read-back of the patient's story) does the same
@@ -1244,6 +1256,7 @@ and the database connection are needed before the table can be read.
 | `tts.url` | string | `http(s)` URL, loopback or private address; empty = not set | `""` | Settings › Text to speech | live |
 | `tts.tls_pin_sha256` | string | empty, or the SHA-256 (64 hex chars) of the key to keep using once the certificate expires | `""` | Settings › Text to speech | live |
 | `tts.voice` | string | 1–64 chars, sent as `voice` | `"default"` | Settings › Text to speech | live |
+| `voices.viva.on_prem_voice` | string | 0–64 chars, sent as `voice`; empty = none (her live lines are Vela's) | `""` | Settings › Text to speech | live |
 | `tts.format` | enum | one of `mp3`, `wav` | `"mp3"` | Settings › Text to speech | live |
 | `tts.timeout_ms` | integer | 500–30000 | `4000` | Settings › Text to speech | live |
 | `tts.live_deadline_ms` | integer | 300–10000 | `2500` | Settings › Text to speech | live |
@@ -1492,6 +1505,7 @@ Defaults as one document (what `GET /admin/v1/settings` returns under `values` o
   "tts.url": "",
   "tts.tls_pin_sha256": "",
   "tts.voice": "default",
+  "voices.viva.on_prem_voice": "",
   "tts.format": "mp3",
   "tts.timeout_ms": 4000,
   "tts.live_deadline_ms": 2500,

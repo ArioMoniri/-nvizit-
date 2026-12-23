@@ -206,6 +206,10 @@ class Settings:
     tts_wire: str = "contract"  # [tts.wire] contract | audio_speech | template (voice/adapters/http_tts.py)
     tts_secondary_url: str = ""  # [tts.secondary_url] tried when ``tts.url`` fails; empty = none
     tts_voice: str = "default"  # [tts.voice] sent as ``voice``
+    #: Owner decision 183: Viva's own female voice of the on-prem text-to-speech
+    #: (``voices.viva.on_prem_voice``), for her live lines on the pod (the summary read-back, a host line with
+    #: no clip). Empty: none, and her live lines are Vela's there.
+    tts_voice_viva: str = ""
     tts_format: str = "mp3"  # [tts.format] mp3 | wav
     tts_timeout_ms: int = 4000  # [tts.timeout_ms]
     tts_live_deadline_ms: int = 2500  # [tts.live_deadline_ms]
@@ -424,6 +428,7 @@ def load_settings() -> Settings:
         tts_wire=_env_choice("ONVIZIT_TTS_WIRE", "contract", ("contract", "audio_speech", "template")),
         tts_secondary_url=_env("ONVIZIT_TTS_SECONDARY_URL"),
         tts_voice=_env("ONVIZIT_TTS_VOICE", "default"),
+        tts_voice_viva=_env("ONVIZIT_TTS_VOICE_VIVA"),
         tts_format=_env_choice("ONVIZIT_TTS_FORMAT", "mp3", ("mp3", "wav")),
         tts_timeout_ms=int(_env_bounded("ONVIZIT_TTS_TIMEOUT_MS", 4000, 500, 30000)),
         tts_live_deadline_ms=int(_env_bounded("ONVIZIT_TTS_LIVE_DEADLINE_MS", 2500, 300, 10000)),

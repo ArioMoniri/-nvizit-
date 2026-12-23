@@ -477,8 +477,9 @@ async def test_verify_manifest_checks_each_clips_speaker_and_provider(tmp_path):
     assert await check({sha: viva, other: vela | {"bytes": 3, "audio_sha256": "b" * 64}}) == []
     as_on_prem = await check({sha: viva | {"provider": "on_prem"}})
     assert any("viva_clip_not_cloud" in p for p in as_on_prem)
-    vela_cloud = await check({other: vela | {"provider": "cloud", "bytes": 3, "audio_sha256": "b" * 64}})
-    assert any("vela_clip_not_on_prem" in p for p in vela_cloud)
+    # Owner decision 181: Vela's cloud clips (her own voice) are hers too.
+    vela_cloud = vela | {"provider": "cloud", "voice_id": "v3", "bytes": 3, "audio_sha256": "b" * 64}
+    assert not any("vela_clip_not_on_prem" in p for p in await check({other: vela_cloud}))
     unknown = await check({sha: {k: v for k, v in viva.items() if k != "speaker"}})
     assert any("unknown_speaker" in p for p in unknown)
     vida = viva | {"object_key": f"{other}.mp3", "speaker": "vida"}
@@ -507,6 +508,20 @@ async def test_velas_lines_are_never_the_hosts_cloud_clips(tmp_path):
         FIXTURES / "packs", path, [], spoken_double, voice_id="v", model_id="m", allow_missing=True
     )
     assert f"{sha[:12]}: a line of Vela's has another speaker's clip" in found
+    # Owner decision 181: her own cloud clip under the host's key of the text is refused (her key is
+    # clip_key(..., "vela")); under her own key it is hers.
+    vela = entry | {"speaker": "vela", "voice_id": "v3"}
+    path.write_text(json.dumps({sha: vela}))
+    found = await verify_manifest.verify(
+        FIXTURES / "packs", path, [], spoken_double, voice_id="v", model_id="m", allow_missing=True
+    )
+    assert f"{sha[:12]}: Vela's cloud clip is under the host's key, not her own" in found
+    own = clip_key(spoken_double(line), "tr", "vela")
+    path.write_text(json.dumps({own: vela | {"object_key": f"{own}.mp3"}}))
+    found = await verify_manifest.verify(
+        FIXTURES / "packs", path, [], spoken_double, voice_id="v", model_id="m", allow_missing=True
+    )
+    assert not [p for p in found if own[:12] in p]
 
 
 def _content_copy(tmp_path: Path) -> Path:

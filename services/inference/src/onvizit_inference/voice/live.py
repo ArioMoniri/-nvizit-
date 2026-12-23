@@ -80,6 +80,8 @@ class LiveSpeech:
         self.adapter = adapter
         self._spoken_text = spoken_text
         self.voice = voice
+        #: Owner decision 183: Viva's female on-prem voice for her live lines on the pod ("" : none).
+        self.viva_voice = ""
         self.fmt = fmt
         self.deadline_ms = deadline_ms
         self.max_lines_per_visit = max_lines_per_visit

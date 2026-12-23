@@ -643,6 +643,17 @@ _SPECS = (
         INFERENCE,
         {"type": "string", "minLength": 1, "maxLength": 64, "default": "default"},
     ),
+    # Owner decision 183: Viva's own female voice of the on-prem text-to-speech, for her live lines on the pod
+    # (the summary read-back, a host line with no clip); empty: none, those lines are Vela's.
+    _spec(
+        "voices.viva.on_prem_voice",
+        "string",
+        "0–64 chars, sent as `voice`; empty = none (her live lines are Vela's)",
+        "Settings › Text to speech",
+        "live",
+        INFERENCE,
+        {"type": "string", "maxLength": 64, "pattern": "^[^\\s{}<>]*$", "default": ""},
+    ),
     _spec(
         "tts.format",
         "enum",
