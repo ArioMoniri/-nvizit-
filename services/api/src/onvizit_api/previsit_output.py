@@ -142,6 +142,7 @@ def build(
     degraded: Mapping[str, Any] | None = None,
     narrative_verbatim: Sequence[str] = (),
     regions: Mapping[str, Sequence[str]] | None = None,
+    told: Mapping[str, Any] | None = None,
     model_note: Mapping[str, Any] | None = None,
     model_alerts: Sequence[Mapping[str, Any]] = (),
 ) -> Output:
@@ -204,7 +205,7 @@ def build(
         side_replies=side_replies,
         patient_questions=patient_questions,
         icd_suggestions=icd_suggestions,
-        staff_lines=previsit.row_staff_lines(pack, inputs.values),
+        staff_lines=previsit.row_staff_lines(pack, inputs.values, told, red=bool(sources)),
         told_denied_entries=told_denied_entries,
         told_denied_gate_entries=told_denied_gate_entries,
         facts=[
