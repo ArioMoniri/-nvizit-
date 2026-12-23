@@ -31,6 +31,7 @@ import { PARTICLE_GAP_MS, answerKind, minutesShown, reward, ringFill, type Gate,
 import { Mascot } from "./Mascot";
 import { ReportLine } from "./ReportLine";
 import { MicNotice } from "./MicNotice";
+import { boothErrorSigned } from "./tcErrors";
 import { HistoryBody, Journey, Sheet, SummaryBody, type Note } from "./Panels";
 import { Notepad } from "./Notepad";
 import { LIFT_RATE, LOWER_RATE, type PadMode } from "./notepad";
@@ -1058,7 +1059,8 @@ export default function StageScreen({
   // The tile over her torso: the patient's words as they are heard, or why they cannot be heard.
   const heard = turn.heard || (micLive && turn.voiced ? stt.text : "");
   // Why she cannot hear: one state per fault (MicNotice), typing always offered; none while muted or typing.
-  const micFault = voiceAllowed && !turn.muted && stt.fault && (micLost || (micLive && stt.fault.fault === "no_speech")) && dock.kind !== "type" ? stt.fault : null;
+  // The no-speech notice is a draft (not in owner decision 162): not shown until signed.
+  const micFault = voiceAllowed && !turn.muted && stt.fault && (micLost || (micLive && stt.fault.fault === "no_speech" && boothErrorSigned("mic.noSpeech"))) && dock.kind !== "type" ? stt.fault : null;
   // One thing at a time over her: a tall control (tiles, a card, the field) stands alone, without the tile.
   const heardShown = !!heard && dock.kind !== "type" && dock.kind !== "opts" && dock.kind !== "card";
   const long = !!line && line.text.length + lead.reduce((n, l) => n + l.text.length, 0) > 120;

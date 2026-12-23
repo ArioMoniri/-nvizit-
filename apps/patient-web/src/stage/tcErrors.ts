@@ -13,6 +13,19 @@ import { ApiError } from "@/lib/api";
  */
 export const TC_DIGITS = 11;
 
+/**
+ * The lines of `boothErrors` signed by owner decision 162 (2026-12-23, clinician role; en/ar/ru on the AI-draft
+ * basis of decision 144): every one but these two, which were not on the signed list and are drafts still. A
+ * draft is never shown: the no-speech notice stays down and the screen reader is not given the last-two-digits
+ * sentence until a later decision signs them (docs/review/signoff-162-tc-mic.md).
+ */
+export const BOOTH_ERRORS_UNSIGNED = ["tc.masked", "mic.noSpeech"] as const;
+
+/** Whether the `boothErrors` line at `key` ("tc.notFound", "mic.noSpeech") is signed and may be shown. */
+export function boothErrorSigned(key: string): boolean {
+  return !(BOOTH_ERRORS_UNSIGNED as readonly string[]).includes(key);
+}
+
 export type TcOutcome =
   | "short"
   | "checksum"

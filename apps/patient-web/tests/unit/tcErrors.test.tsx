@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { DICTS, LANGS } from "@/i18n";
 import { tr } from "@/i18n/tr";
@@ -8,7 +9,7 @@ import { clearBoothEvents, logBoothEvent, recentBoothEvents } from "@/lib/boothE
 import { closeFault, micFaultOf } from "@/hooks/useStt";
 import { Dialog } from "@/components/Dialog";
 import { GlassButton, GlassNotice, SquircleChip } from "@/stage/GlassUi";
-import { BACK_TO_NUMBER, lookupOutcome, maskTc, startOutcome, tcChecksumOk, tcState, type TcOutcome } from "@/stage/tcErrors";
+import { BACK_TO_NUMBER, BOOTH_ERRORS_UNSIGNED, boothErrorSigned, lookupOutcome, maskTc, startOutcome, tcChecksumOk, tcState, type TcOutcome } from "@/stage/tcErrors";
 
 /** Every outcome of the T.C. entry, the lookup and the session start, as the api and the browser give them. */
 const LOOKUP: [string, unknown, TcOutcome][] = [
@@ -173,5 +174,55 @@ describe("the shared glass + squircle primitives", () => {
     expect(css).toMatch(/\.stg\[data-power="low"\][^{]*\{[^}]*backdrop-filter: none/);
     expect(css).toMatch(/prefers-reduced-transparency: reduce/);
     expect(css).toMatch(/dialog\.gl-dialog::backdrop \{[^}]*backdrop-filter: none/);
+  });
+});
+
+/**
+ * Owner decision 162 (2026-12-23, clinician role) signed these lines as drafted: Turkish, and en/ar/ru on the
+ * AI-draft basis of decision 144 (docs/review/signoff-162-tc-mic.md). A changed signed text changes its hash
+ * here; a new line must be signed (added to the list and the hash) or listed as unsigned, and an unsigned line
+ * is never shown.
+ */
+describe("T.C. and microphone lines: signed under owner decision 162 and shown", () => {
+  const TC_STATES = ["short", "checksum", "notFound", "rateLimited", "network", "server", "kiosk", "expired", "gone", "department", "elsewhere", "startFailed"] as const;
+  const MIC_STATES = ["denied", "noDevice", "busy", "consent", "relay"] as const;
+  const TC_WORDS = ["notFoundHint", "rateLimitedNow", "childFound", "childMine", "childNotMine", "fix", "retry", "clear", "again"] as const;
+  const text = (v: unknown, slot: string) => (typeof v === "function" ? (v as (x: string) => string)(slot) : String(v));
+  /** Every signed line of one language as `[key, text]`, a template with its slot as `{n}` / `{s}`. */
+  const signed = (lang: (typeof LANGS)[number]): [string, string][] => {
+    const e = DICTS[lang].boothErrors;
+    const out: [string, string][] = [];
+    for (const k of TC_STATES) {
+      out.push([`tc.${k}.title`, e.tc[k].title], [`tc.${k}.body`, text(e.tc[k].body, k === "short" ? "{n}" : "{s}")]);
+    }
+    for (const k of TC_WORDS) out.push([`tc.${k}`, e.tc[k]]);
+    for (const k of MIC_STATES) out.push([`mic.${k}.title`, e.mic[k].title], [`mic.${k}.body`, e.mic[k].body]);
+    out.push(["mic.type", e.mic.type], ["mic.retry", e.mic.retry]);
+    return out;
+  };
+  const SIGNED_SHA256: Record<(typeof LANGS)[number], string> = {
+    tr: "c19e5dfc81c3ca5d25fa381ff8d69a153b1b09b042af388d5de9a2c87955f946",
+    en: "fe1a3bb22438956a66d3d2d6f5462d77498d68a59960befa8a6b149003448ba8",
+    ar: "a0879b3a677bfd7a8a0acf197506ee9e684507004e1c33b0e7d1c11735f70b29",
+    ru: "ea270fafab956768aa85288307d5b2393de2b5bc350fca8e715b02f559dd73ca",
+  };
+  it.each(LANGS)("%s: the 45 signed lines are the texts decision 162 signed", (lang) => {
+    const lines = signed(lang);
+    expect(lines).toHaveLength(45);
+    const hash = createHash("sha256").update(JSON.stringify(lines)).digest("hex");
+    expect(hash).toBe(SIGNED_SHA256[lang]);
+    for (const [key] of lines) expect(boothErrorSigned(key.split(".").slice(0, 2).join("."))).toBe(true);
+  });
+  it.each(LANGS)("%s: every boothErrors line is either signed or listed as an unsigned draft", (lang) => {
+    const e = DICTS[lang].boothErrors;
+    const keys = [...Object.keys(e.tc).map((k) => `tc.${k}`), ...Object.keys(e.mic).map((k) => `mic.${k}`)].sort();
+    const signedKeys = new Set(signed(lang).map(([k]) => k.split(".").slice(0, 2).join(".")));
+    expect(keys).toEqual([...new Set([...signedKeys, ...BOOTH_ERRORS_UNSIGNED])].sort());
+  });
+  it("an unsigned line is refused: the drafts not on decision 162's list are never shown", () => {
+    expect([...BOOTH_ERRORS_UNSIGNED]).toEqual(["tc.masked", "mic.noSpeech"]);
+    for (const k of BOOTH_ERRORS_UNSIGNED) expect(boothErrorSigned(k)).toBe(false);
+    expect(boothErrorSigned("tc.notFound")).toBe(true);
+    expect(boothErrorSigned("mic.denied")).toBe(true);
   });
 });

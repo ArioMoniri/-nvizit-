@@ -403,10 +403,15 @@ for (const size of SIZES) {
 
 test.describe("microphone: no speech", () => {
   test.use({ ...at(SIZES[2]), permissions: ["microphone"] });
-  test("no speech for a while says so, and offers typing (kiosk)", async ({ page }) => {
+  // Its notice is a draft (not in owner decision 162): an unsigned line is never shown, so nothing comes up.
+  test("no speech for a while: the unsigned notice is not shown (kiosk)", async ({ page }) => {
+    const events: string[] = [];
+    page.on("console", (msg) => events.push(msg.text()));
     await openVoice(page, { silent: true });
-    await expectNotice(page, ".sg-micerr", m.noSpeech.title);
-    await expect(page.locator(".sg-micerr")).toHaveAttribute("role", "status");
+    // The fault itself still fires (and is logged) after the booth's 15 s of no voice (hooks/useStt.ts NO_SPEECH_MS).
+    await expect.poll(() => events.some((e) => e.includes('"code":"mic_no_speech"')), { timeout: 40_000 }).toBe(true);
+    await expect(page.locator(".sg-micerr")).toHaveCount(0);
+    await expect(page.getByText(m.noSpeech.title)).toHaveCount(0);
     await shot(page, "kiosk-mic-no-speech");
   });
 });

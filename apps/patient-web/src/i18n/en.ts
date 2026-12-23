@@ -304,7 +304,12 @@ export const en: Dict = {
       pending: "A parent needs to check first.",
     },
   },
-  /** T.C. entry and lookup outcomes, microphone faults. PENDING SIGN-OFF: AI drafts of new lines; not signed. */
+  /**
+   * T.C. entry and lookup outcomes, microphone faults. Signed 2026-12-23 as drafted, clinician role, owner decision
+   * 162, on the AI-draft basis of decision 144 ("AI translation, to be reviewed by a native speaker"; review:
+   * ai_draft_native_review_pending), docs/review/signoff-162-tc-mic.md. Not signed:
+   * `tc.masked` and `mic.noSpeech` (drafts, never shown until signed).
+   */
   boothErrors: {
     tc: {
       short: { title: "Number incomplete", body: (n: number) => `You have entered ${n} of 11 digits; enter the remaining digits.` },
@@ -328,6 +333,7 @@ export const en: Dict = {
       retry: "Try again",
       clear: "Start over",
       again: "Enter the number again",
+      // Draft, not signed (not in owner decision 162): never used until signed.
       masked: (a: string, b: string) => `The last two digits you entered: ${a} ${b}`,
     },
     mic: {
@@ -336,6 +342,7 @@ export const en: Dict = {
       busy: { title: "The microphone is in use by another app", body: "Try again or type your answer." },
       consent: { title: "No consent for spoken answers", body: "You can give your answer by typing." },
       relay: { title: "Speech recognition is not working right now", body: "Try again or type your answer." },
+      // Draft, not signed (not in owner decision 162): never shown until signed.
       noSpeech: { title: "I cannot hear you", body: "Speak closer to the microphone or type your answer." },
       type: "Type my answer",
       retry: "Try again",

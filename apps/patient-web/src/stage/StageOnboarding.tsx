@@ -15,7 +15,7 @@ import { StageRoot } from "./StageRoot";
 import { Tick } from "./icons";
 import { frame, initialMascot } from "./mascot";
 import { TcNotice } from "./TcNotice";
-import { BACK_TO_NUMBER, TC_DIGITS, lookupOutcome, maskTc, startOutcome, tcChecksumOk, tcState, type TcAction, type TcOutcome, type TcState } from "./tcErrors";
+import { BACK_TO_NUMBER, TC_DIGITS, boothErrorSigned, lookupOutcome, maskTc, startOutcome, tcChecksumOk, tcState, type TcAction, type TcOutcome, type TcState } from "./tcErrors";
 
 /** A failed lookup keeps the typed digits for a correction this long, then the screen forgets them. */
 const KEEP_MS = 60_000;
@@ -143,7 +143,7 @@ export function StageOnboarding({ presentation, onVerified }: { presentation: Pr
               <div className="sg-content">
                 {step === "tc" ? (
                   <>
-                    <div className="sg-tc" role="img" data-masked={shown ? "" : undefined} aria-label={`${o.tc}. ${o.tcProgress(digits.length)}${shown ? `. ${ce.masked(digits[9]!, digits[10]!)}` : ""}`}>
+                    <div className="sg-tc" role="img" data-masked={shown ? "" : undefined} aria-label={`${o.tc}. ${o.tcProgress(digits.length)}${shown && boothErrorSigned("tc.masked") ? `. ${ce.masked(digits[9]!, digits[10]!)}` : ""}`}>
                       {Array.from({ length: TC_DIGITS }, (_, i) => (
                         <i key={i} className={i < digits.length ? (shown && i >= TC_DIGITS - 2 ? "is-d" : "is-f") : i === digits.length ? "is-c" : ""}>
                           {shown && i >= TC_DIGITS - 2 ? shown[i] : null}
