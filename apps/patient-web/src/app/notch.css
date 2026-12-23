@@ -1,23 +1,30 @@
 /*
- * RB-53: the note of a recorded answer is a compact, Dynamic-Island-like notch at the top centre of the
- * screen (stage/Notch.tsx). It opens to the item's short label with a check, holds, and settles back; it
- * never crosses the page. A milestone (the answer that completes a section) gets the fuller form. The
- * `.sg-chip` rules of stage.css are reset here: the notch is its own shape.
+ * RB-53, #441 (decision 211): the note of a recorded answer is a real Dynamic Island (stage/Notch.tsx). It
+ * lives in the top row (.sg-top), behind the journey capsule and the round controls: at rest it is the
+ * row's own outline, then it morphs open around them, downward (and sideways when the words are wider),
+ * the item's label with a check under the row; it holds, contracts back to the row and fades. Only its size
+ * and corners move; its top and inline start stay at the row's, so it never covers the capsule or a
+ * control, at any size. A milestone (the answer that completes a section) gets the fuller form. The
+ * `.sg-chip` rules of stage.css are reset here: the island is its own shape.
  */
 .stg .sg-chip.sg-notch {
   --nh: 3rem;
+  --pad: 0.45rem;
   position: absolute;
-  left: 50%;
-  top: 0.75rem;
-  z-index: 8;
+  left: auto;
+  inset-inline-start: calc(-1 * var(--pad));
+  top: calc(-1 * var(--pad));
+  z-index: -1;
   display: grid;
   align-items: center;
-  height: var(--nh);
-  min-width: var(--nh);
+  align-content: start;
+  box-sizing: border-box;
+  height: auto;
+  min-width: calc(100% + 2 * var(--pad));
   max-width: calc(100vw - 1rem);
-  padding-block: 0;
-  padding-inline: 0.3rem 1.1rem;
-  border-radius: 999px;
+  padding-block: calc(var(--row-h, 3.25rem) + 2 * var(--pad)) var(--pad);
+  padding-inline: 0.75rem 1.15rem;
+  border-radius: 1.75rem;
   overflow: hidden;
   background: #111113;
   color: #fff;
@@ -25,26 +32,22 @@
   white-space: nowrap;
   opacity: 0;
   pointer-events: none;
-  transform: translate(-50%, -0.4rem);
+  transform: none;
+  transform-origin: 0 0;
   box-shadow:
     inset 0 0 0 0.5px rgba(255, 255, 255, 0.08),
     0 0.6rem 1.6rem -0.6rem rgba(17, 17, 19, 0.55);
   transition:
     opacity 220ms linear,
-    transform 340ms cubic-bezier(0.22, 1, 0.36, 1),
-    height 340ms cubic-bezier(0.22, 1, 0.36, 1),
     box-shadow 340ms linear;
 }
-/* below the top band where the band takes the whole width (phones) */
-@media (max-width: 699px) and (max-aspect-ratio: 1/1) {
-  .stg .sg-chip.sg-notch {
-    top: 4.4rem;
-  }
+[dir="rtl"] .stg .sg-chip.sg-notch,
+.stg[dir="rtl"] .sg-chip.sg-notch {
+  transform-origin: 100% 0;
 }
-/* state only (reduced motion, after a red flag, a non-answer): shown in place by a fade */
+/* state only (reduced motion, after a red flag, a non-answer): shown open in place by a fade */
 .stg .sg-chip.sg-notch.is-on {
   opacity: 1;
-  transform: translate(-50%, 0);
 }
 /* the answer and the section's moment share one cell: one takes the other's place */
 .sg-notch .nh,
@@ -52,6 +55,7 @@
   grid-area: 1 / 1;
   display: flex;
   align-items: center;
+  height: var(--nh);
   gap: 0.6rem;
   min-width: 0;
 }
@@ -160,7 +164,6 @@
 @media (prefers-reduced-motion: reduce) {
   .stg .sg-chip.sg-notch {
     transition: opacity 120ms linear;
-    transform: translate(-50%, 0);
   }
 }
 
