@@ -1,7 +1,8 @@
 "use client";
 import { useState } from "react";
 import { useI18n } from "@/i18n/context";
-import { api, type BoothErrorReport } from "@/lib/api";
+import { api, phraseClipUrl, type BoothErrorReport } from "@/lib/api";
+import { isUnlockSound, voicePlayer } from "@/lib/voiceUnlock";
 import type { Presentation } from "@/lib/presentation";
 import type { LanguageInfo, LookupAppointment, LookupResponse } from "@/lib/schemas";
 import { LanguageSelect } from "@/components/Shell";
@@ -133,6 +134,32 @@ export function StageOnboarding({
   const halted = halt ? haltLines(t, screenLang) : null;
   // One pre-visit per appointment (decision 168): a completed one says so; a reopened one asks to start over.
   const line = halted ? halted.title : step === "tc" ? o.ask : step === "appt2" ? o.pick : completed ? completedLine(t, screenLang) : exists ? o.exists : o.found;
+  // #425: the signed lines of these screens are said from their stored clips (`GET /booth/phrase-clips/{key}`,
+  // no session yet), where the pod has them: her greeting once audio may play, the others after the touch that
+  // led to them. Nothing is said while the number is typed, and a line without a clip here stays text only.
+  const noteKey = note === o.notFound ? "notFound" : note === o.invalid ? "invalid" : note === o.expired ? "expired" : note === o.gone ? "gone" : null;
+  const sayKey = halted || completed ? null : (noteKey ?? (step === "tc" ? (digits.length === 0 ? "ask" : null) : step === "appt2" ? "pick" : exists ? "exists" : "found"));
+  const said = useRef<string | null>(null);
+  useEffect(() => {
+    if (!sayKey || sayKey === said.current) return;
+    said.current = sayKey;
+    const a = voicePlayer();
+    if (!a || (!a.paused && !isUnlockSound(a))) return;
+    a.src = phraseClipUrl(sayKey, screenLang);
+    try {
+      void (a.play() as Promise<void> | undefined)?.catch(() => undefined);
+    } catch {
+      // no sound here
+    }
+  }, [sayKey, screenLang]);
+  useEffect(
+    () => () => {
+      // The session's own voice takes over: nothing of these screens keeps sounding.
+      const a = voicePlayer();
+      if (a && a.currentSrc.includes("/booth/phrase-clips/")) a.pause();
+    },
+    [],
+  );
 
   return (
     <StageRoot stage="pip" m={step === "tc" ? "onb" : step} alt={step === "appt"} label={t.stage.call} vars={{ "--dh": `${size.h}px`, "--dkw": `${size.w}px` }}>

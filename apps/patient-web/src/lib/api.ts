@@ -74,6 +74,14 @@ type Fetcher = typeof fetch;
 
 /** A reference code as the api makes it: `B-` and four Crockford base32 characters. */
 export const REFERENCE = /^B-[0-9A-HJKMNP-TV-Z]{4}$/;
+/**
+ * The stored clip of one signed T.C.-screen line, by phrase key, before any session (#425; the pod's
+ * `GET /booth/phrase-clips/{key}`, no free text): 404 where the pod has no clip of it.
+ */
+export function phraseClipUrl(key: string, language: string): string {
+  return apiUrl(`${API_PREFIX}/booth/phrase-clips/${encodeURIComponent(key)}?language=${encodeURIComponent(language)}`);
+}
+
 /** What the booth reports when no server answer carried a reference (services/api routes_kiosk_errors). */
 export type BoothErrorReport = { error_class: "network" | "client"; endpoint: string; method: "GET" | "POST"; code: string; status: number };
 

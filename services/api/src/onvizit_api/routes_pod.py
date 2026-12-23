@@ -24,9 +24,10 @@ from fastapi.exceptions import RequestValidationError
 from onvizit_obs import SafeError
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from onvizit_api import languages, research_story, research_timing
+from onvizit_api import booth_phrase_clips, languages, research_story, research_timing
+from onvizit_api.booth_lookup import LookupLimits, RateLimiter
 from onvizit_api.booth_service import BoothService, not_found
-from onvizit_api.canonical import iso
+from onvizit_api.canonical import iso, utcnow
 from onvizit_api.deps import (
     booth_cookie_session,
     booth_guard,
@@ -76,6 +77,35 @@ async def get_booth_clip(file: str, request: Request) -> Response:
         raise not_found()
     await booth_cookie_session(request)
     answer = await services(request).inference.clip(file, request.headers.get("if-none-match"))
+    if answer is None:
+        raise SafeError(
+            "voice_unavailable", "Ses dosyası şu anda alınamıyor.", status_code=503, retryable=True
+        )
+    if answer.status_code not in (200, 304):
+        raise not_found()
+    headers = {h: answer.headers[h] for h in _CLIP_HEADERS if h in answer.headers}
+    return Response(answer.content if answer.status_code == 200 else b"", answer.status_code, headers)
+
+
+#: The T.C. screen's clips are limited per kiosk (a screen says at most a few lines a minute).
+PHRASE_LIMITS = LookupLimits(
+    ticket_ttl_s=0, per_kiosk_per_min=30, per_kiosk_per_hour=600, global_per_min=1200
+)
+_phrase_calls = RateLimiter()
+
+
+@router.get("/booth/phrase-clips/{key}")
+async def get_booth_phrase_clip(key: str, request: Request, language: str = "tr") -> Response:
+    """The stored clip of one signed line of the T.C. screen, by phrase key, before any session (#425).
+    No session, no free text and no speech synthesis: a key that is not one of those lines, or whose clip
+    is not on this pod, answers 404 (``booth_phrase_clips``). Limited per kiosk."""
+    svc = services(request)
+    if _phrase_calls.acquire(kiosk_id(request), utcnow().timestamp(), PHRASE_LIMITS) is not None:
+        raise SafeError("rate_limited", "Çok fazla istek. Lütfen biraz bekleyin.", status_code=429)
+    sha = booth_phrase_clips.clip_of(svc.settings, svc.catalogue, key, language)
+    if sha is None:
+        raise not_found()
+    answer = await svc.inference.clip(f"{sha}.mp3", request.headers.get("if-none-match"))
     if answer is None:
         raise SafeError(
             "voice_unavailable", "Ses dosyası şu anda alınamıyor.", status_code=503, retryable=True
