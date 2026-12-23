@@ -812,7 +812,7 @@ _SPECS = (
         {"type": "string", "minLength": 1, "maxLength": 40, "pattern": "^[^{}<>\\r\\n]*$", "default": "Vela"},
     ),
     # Owner decision 164: each character's voice, chosen by the character's sex (onvizit_protocols.voices:
-    # Viva female, Vida male; Vela's sex is not decided). Viva and Vida speak cloud voices only, Vela the
+    # Viva female, Vida male; decision 172: Vela female). Viva and Vida speak cloud voices only, Vela the
     # on-prem text-to-speech (decision 103). A voice the catalogue knows to be of the other sex is refused
     # (_voice_sexes).
     _spec(
@@ -836,7 +836,7 @@ _SPECS = (
     _spec(
         "voices.vela.on_prem_voice",
         "string",
-        "an on-prem voice name, ≤ 64 chars (Vela's sex is not decided yet); empty = `tts.voice`",
+        "an on-prem voice name, ≤ 64 chars, of a female voice (Vela is female); empty = `tts.voice`",
         "Settings › Voice",
         "live",
         INFERENCE,

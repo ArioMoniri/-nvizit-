@@ -97,8 +97,9 @@ def test_provenance_of_a_manifest_entry_and_of_an_asset():
 DERYA = "NNn9dv8zq2kUo7d3JSGG"
 
 
-def test_each_character_has_a_sex_and_vela_is_not_decided():
-    assert voices.CHARACTER_SEX == {"viva": "female", "vida": "male", "vela": None}
+def test_each_character_has_a_sex():
+    # Owner decision 164 (Viva female, Vida male) and 172 (Vela female).
+    assert voices.CHARACTER_SEX == {"viva": "female", "vida": "male", "vela": "female"}
 
 
 def test_the_shipped_catalogue_knows_viva_s_voice_as_female():
@@ -121,12 +122,20 @@ def test_a_voice_of_the_other_sex_is_refused_with_a_clear_message():
     assert voices.choose_voice("viva", "cloud", DERYA) == DERYA
 
 
-def test_unknown_voices_and_vela_are_warnings_never_refusals():
+def test_unknown_voices_are_warnings_and_vela_is_checked_like_the_others():
     unknown = voices.check_voice("vida", "cloud", "someMaleVoice")
     assert unknown is not None and (unknown.code, unknown.severity) == ("voice_sex_unknown", "warning")
     assert voices.choose_voice("vida", "cloud", "someMaleVoice") == "someMaleVoice"
     vela = voices.check_voice("vela", "on_prem", "default")
-    assert vela is not None and (vela.code, vela.severity) == ("character_sex_not_decided", "warning")
+    assert vela is not None and (vela.code, vela.severity) == ("voice_sex_unknown", "warning")
+    male = voices.Catalogue(on_prem={"tr-erkek": "male", "tr-kadin": "female"})
+    refused = voices.check_voice("vela", "on_prem", "tr-erkek", male)
+    assert refused is not None and refused.severity == "error"
+    assert (
+        refused.message
+        == "Vela is female; the on_prem voice 'tr-erkek' is male. Choose a female voice for Vela."
+    )
+    assert voices.check_voice("vela", "on_prem", "tr-kadin", male) is None
     assert voices.check_voice("vida", "cloud", "") is None  # no voice: Vela says his lines
     with pytest.raises(ValueError):
         voices.check_voice("narrator", "cloud", DERYA)

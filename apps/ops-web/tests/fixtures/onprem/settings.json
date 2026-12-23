@@ -698,7 +698,7 @@
     },
     {
       "applied_by": "inference",
-      "bounds": "an on-prem voice name, ≤ 64 chars (Vela's sex is not decided yet); empty = `tts.voice`",
+      "bounds": "an on-prem voice name, ≤ 64 chars, of a female voice (Vela is female); empty = `tts.voice`",
       "default": "",
       "editable": true,
       "key": "voices.vela.on_prem_voice",

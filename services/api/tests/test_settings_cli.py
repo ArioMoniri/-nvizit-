@@ -158,7 +158,7 @@ def test_voices_are_checked_against_each_character_s_sex(db_url, monkeypatch, ca
     assert _run(db_url, monkeypatch, "voices", "check") == 0
     doc = json.loads(capsys.readouterr().out)
     assert doc["ok"] is True
-    assert [(f["key"], f["code"]) for f in doc["findings"]] == [("tts.voice", "character_sex_not_decided")]
+    assert [(f["key"], f["code"]) for f in doc["findings"]] == [("tts.voice", "voice_sex_unknown")]
     text = '"NNn9dv8zq2kUo7d3JSGG"'
     assert _run(db_url, monkeypatch, "settings", "set", "voices.vida.cloud_voice_id", stdin=text) == 2
     err = capsys.readouterr().err

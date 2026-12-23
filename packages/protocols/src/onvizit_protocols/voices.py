@@ -17,7 +17,7 @@ holds no I/O beyond reading its own voice catalogue; the clip build, the manifes
 alike.
 
 Each character has a sex and is only ever given a voice of that sex (owner decision 164): Viva is female, Vida
-is male (:data:`CHARACTER_SEX`). Vela's sex is not decided yet. The sex of a voice comes from the voice
+is male, Vela is female (owner decision 172) (:data:`CHARACTER_SEX`). The sex of a voice comes from the voice
 catalogue (``voice_catalogue.json`` next to this module: the cloud voice ids and the on-prem voice names, each
 with its sex), which a pod extends with the voices installed on it (setting ``voices.on_prem_sexes``).
 :func:`check_voice` is the one rule; :func:`choose_voice` is how a voice generator applies it.
@@ -46,9 +46,8 @@ _ROLES: Mapping[str, Speaker] = {"host": "viva", "colleague": "vida"}
 
 Sex = Literal["female", "male"]
 SEXES: tuple[Sex, ...] = ("female", "male")
-#: Each character's sex (owner decision 164: Viva female, Vida male). Vela's is not decided: ``None`` (her
-#: voice is then checked for nothing but a known sex, and verify warns).
-CHARACTER_SEX: Mapping[str, Sex | None] = {"viva": "female", "vida": "male", "vela": None}
+#: Each character's sex (owner decision 164: Viva female, Vida male; owner decision 172: Vela female).
+CHARACTER_SEX: Mapping[str, Sex] = {"viva": "female", "vida": "male", "vela": "female"}
 #: Turkish names of the sexes, for the admin panel's refusal message.
 _SEX_TR: Mapping[str, str] = {"female": "kadın", "male": "erkek"}
 CATALOGUE_FILE = Path(__file__).with_name("voice_catalogue.json")
@@ -259,7 +258,7 @@ class VoiceCheck:
     voice: str
     code: str
     severity: str
-    character_sex: str | None
+    character_sex: str
     voice_sex: str | None
 
     @property
@@ -270,10 +269,6 @@ class VoiceCheck:
                 f"{who} is {self.character_sex}; the {self.provider} voice {self.voice!r} is "
                 f"{self.voice_sex}. "
                 f"Choose a {self.character_sex} voice for {who}."
-            )
-        if self.code == "character_sex_not_decided":
-            return (
-                f"{who}'s sex is not decided yet, so the {self.provider} voice {self.voice!r} is not checked."
             )
         return (
             f"The {self.provider} voice {self.voice!r} of {who} has no known sex; add it to the voice "
@@ -290,23 +285,19 @@ class VoiceCheck:
                 f"{who} {want} bir karakter; seçilen ses ({self.voice}) bir {got} sesi. "
                 f"{who} için {want} bir ses seçin."
             )
-        if self.code == "character_sex_not_decided":
-            return f"{who} karakterinin cinsiyeti henüz belirlenmedi; sesi denetlenemiyor."
         return f"{who} için seçilen sesin ({self.voice}) cinsiyeti bilinmiyor; ses kataloğuna ekleyin."
 
 
 def check_voice(character: str, provider: str, voice: str, cat: Catalogue | None = None) -> VoiceCheck | None:
     """What is wrong with giving ``character`` this ``voice`` of ``provider``: a voice of the other sex (an
-    error), a voice of unknown sex or a character whose sex is not decided (warnings). None: nothing, or no
-    voice set (the character then has none, which is not a sex question)."""
+    error) or a voice of unknown sex (a warning). None: nothing, or no voice set (the character then has none,
+    which is not a sex question)."""
     if character not in SPEAKERS:
         raise ValueError(f"unknown speaker {character!r}")
     if not voice:
         return None
     want = CHARACTER_SEX[character]
     got = (cat or catalogue()).sex_of(provider, voice)
-    if want is None:
-        return VoiceCheck(character, provider, voice, "character_sex_not_decided", "warning", want, got)
     if got is None:
         return VoiceCheck(character, provider, voice, "voice_sex_unknown", "warning", want, got)
     if got != want:

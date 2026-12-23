@@ -188,10 +188,10 @@ def _check_clips(manifest_path: Path, clips_dir: Path, result: Result) -> None:
 
 
 def _check_voice_sexes(manifest_path: Path, result: Result) -> None:
-    """Owner decision 164: each character's clips are in a voice of the character's sex (Viva female, Vida
-    male), by the voice catalogue of ``onvizit_protocols.voices``. The other sex is an error
-    (``vida_voice_is_female_not_male``); a voice of unknown sex, or a character whose sex is not decided, a
-    warning. Nothing to check against (the catalogue is not installed): a warning, never a pass."""
+    """Owner decisions 164 and 172: each character's clips are in a voice of the character's sex
+    (Viva and Vela female, Vida male), by the voice catalogue of ``onvizit_protocols.voices``. The other
+    sex is an error (``vida_voice_is_female_not_male``), a voice of unknown sex a warning. Nothing to
+    check against (the catalogue is not installed): a warning, never a pass."""
     try:
         from onvizit_protocols import voices
     except ImportError:

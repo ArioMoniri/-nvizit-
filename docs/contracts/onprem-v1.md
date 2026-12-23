@@ -1155,7 +1155,7 @@ speaks as Viva or Vida.
   cloud-rendered one Viva's). `verify_manifest.py` fails when a cloud-voiced speaker has an `on_prem` clip or
   Vela a `cloud` one, when a character has two cloud voices and when two characters share one.
 - **Voices by sex** (owner decision 164). Each character has a sex and is never given a voice of the other
-  sex: Viva is female, Vida is male; Vela's sex is not decided yet (`onvizit_protocols.voices.CHARACTER_SEX`).
+  sex: Viva is female, Vida is male, Vela is female (decision 172; `onvizit_protocols.voices.CHARACTER_SEX`).
   Each character's voice is a setting of *Settings › Voice*: `voices.viva.cloud_voice_id`,
   `voices.vida.cloud_voice_id` (cloud voice ids) and `voices.vela.on_prem_voice` (an on-prem voice name; empty:
   `tts.voice`). The sex of a voice comes from the voice catalogue
@@ -1260,7 +1260,7 @@ and the database connection are needed before the table can be read.
 | `vela.name` | string | 1–40 chars, one line | `"Vela"` | Settings › Voice | live |
 | `voices.viva.cloud_voice_id` | string | cloud voice id, ≤ 64 chars of `A-Za-z0-9`, a female voice (Viva is female); empty = the build's | `"NNn9dv8zq2kUo7d3JSGG"` | Settings › Voice | live |
 | `voices.vida.cloud_voice_id` | string | cloud voice id, ≤ 64 chars of `A-Za-z0-9`, a male voice (Vida is male); empty = none (Vela speaks) | `""` | Settings › Voice | live |
-| `voices.vela.on_prem_voice` | string | an on-prem voice name, ≤ 64 chars (Vela's sex is not decided yet); empty = `tts.voice` | `""` | Settings › Voice | live |
+| `voices.vela.on_prem_voice` | string | an on-prem voice name, ≤ 64 chars, of a female voice (Vela is female); empty = `tts.voice` | `""` | Settings › Voice | live |
 | `voices.on_prem_sexes` | object | ≤ 16 on-prem voice names (as sent as `voice`), each `female` or `male`; adds to the voice catalogue | `{}` | Settings › Voice | live |
 | `appointments.adapter` | enum | one of `fake`, `http` | `"fake"` | Settings › Appointment service | live |
 | `appointments.url` | string | `http(s)` URL, loopback or private address; empty = not set | `""` | Settings › Appointment service | live |

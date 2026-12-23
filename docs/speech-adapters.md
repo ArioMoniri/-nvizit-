@@ -43,8 +43,8 @@ An endpoint host is added to the outbound allow-list only while its adapter is `
 
 ## Voices by sex (owner decision 164)
 
-Each character is only ever given a voice of its own sex: Viva is female, Vida is male, Vela's sex is not
-decided yet. Today the on-prem endpoint gets one voice for every line, `tts.voice` (sent as `voice`), and every
+Each character is only ever given a voice of its own sex: Viva is female, Vida is male, Vela is female
+(owner decision 172). Today the on-prem endpoint gets one voice for every line, `tts.voice` (sent as `voice`), and every
 on-prem line is Vela's (owner decision 103). `voices.vela.on_prem_voice` names Vela's own voice; empty, it is
 `tts.voice`. The cloud voices are `voices.viva.cloud_voice_id` and `voices.vida.cloud_voice_id`
 (`voice/characters.py` hands each generator the voice of the character it renders, and refuses one of the

@@ -472,11 +472,11 @@ def test_each_character_has_a_voice_setting_that_names_its_sex():
     assert values["voices.on_prem_sexes"] == {}
     assert "female" in reg.REGISTRY["voices.viva.cloud_voice_id"].bounds
     assert "male" in reg.REGISTRY["voices.vida.cloud_voice_id"].bounds
-    assert "not decided" in reg.REGISTRY["voices.vela.on_prem_voice"].bounds
+    assert "female" in reg.REGISTRY["voices.vela.on_prem_voice"].bounds
     for key, _, _ in reg.VOICE_KEYS:
         assert reg.REGISTRY[key].page == "Settings › Voice" and reg.REGISTRY[key].takes_effect == reg.LIVE
-    # The defaults: Viva's voice is the female one; only Vela's undecided sex is reported.
-    assert [(k, c.code) for k, c in reg.voice_checks(values)] == [("tts.voice", "character_sex_not_decided")]
+    # The defaults: Viva's voice is the female one; Vela's `tts.voice` ("default") has no known sex yet.
+    assert [(k, c.code) for k, c in reg.voice_checks(values)] == [("tts.voice", "voice_sex_unknown")]
 
 
 def test_a_voice_of_the_other_sex_is_refused_with_its_reason():
@@ -486,9 +486,19 @@ def test_a_voice_of_the_other_sex_is_refused_with_its_reason():
     assert refused.value.message_tr.startswith("Vida erkek bir karakter")
     assert reg.validate("voices.vida.cloud_voice_id", "unlistedMaleVoice") == "unlistedMaleVoice"
     assert reg.validate("voices.vida.cloud_voice_id", "") == ""
-    # Vela's sex is not decided: a pod may name her voice's sex, and nothing is refused for her.
+    # Vela is female (decision 172): a pod list that names her voice male is refused; a female one is kept.
     current = {**reg.defaults(), "voices.vela.on_prem_voice": "tr-erkek"}
-    assert reg.validate("voices.on_prem_sexes", {"tr-erkek": "male"}, current=current) == {"tr-erkek": "male"}
+    with pytest.raises(reg.SettingRefused) as vela:
+        reg.validate("voices.on_prem_sexes", {"tr-erkek": "male"}, current=current)
+    assert vela.value.message_tr.startswith("Vela kadın bir karakter")
+    assert reg.validate("voices.on_prem_sexes", {"tr-erkek": "female"}, current=current) == {
+        "tr-erkek": "female"
+    }
+    current = {**reg.defaults(), "voices.on_prem_sexes": {"tr-erkek": "male"}}
+    assert _refused("voices.vela.on_prem_voice", "tr-erkek", current=current) == "out_of_bounds"
+    assert (
+        _refused("tts.voice", "tr-erkek", current=current) == "out_of_bounds"
+    )  # Vela's voice while hers is empty
     for bad in ({"x": "other"}, {"x": 1}, {f"v{i}": "male" for i in range(17)}, ["male"]):
         assert _refused("voices.on_prem_sexes", bad) == "out_of_bounds"
     assert _refused("voices.viva.cloud_voice_id", "has space") == "out_of_bounds"

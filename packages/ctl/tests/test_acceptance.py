@@ -171,12 +171,12 @@ def test_voices_by_sex_row() -> None:
         script = f"import sys; sys.stdout.write({json.dumps(doc)!r}); raise SystemExit({code})"
         return lambda a: [sys.executable, "-c", script, *a]
 
-    vela = {"key": "tts.voice", "code": "character_sex_not_decided", "severity": "warning"}
-    ok = acceptance.voice_row(tool({"ok": True, "findings": [vela]}), {})
+    ok = acceptance.voice_row(tool({"ok": True, "findings": []}), {})
     assert (ok.name, ok.ok, ok.code) == ("voices by sex", True, "match")
+    vela = {"key": "tts.voice", "code": "voice_sex_unknown", "severity": "warning"}
     unknown = {"key": "voices.vida.cloud_voice_id", "code": "voice_sex_unknown", "severity": "warning"}
     row = acceptance.voice_row(tool({"ok": True, "findings": [vela, unknown]}), {})
-    assert (row.ok, row.code) == (True, "unknown_sex:voices.vida.cloud_voice_id")
+    assert (row.ok, row.code) == (True, "unknown_sex:tts.voice,voices.vida.cloud_voice_id")
     wrong = {"key": "voices.vida.cloud_voice_id", "code": "voice_sex_mismatch", "severity": "error"}
     row = acceptance.voice_row(tool({"ok": False, "findings": [wrong]}, 1), {})
     assert (row.ok, row.code) == (False, "other_sex:voices.vida.cloud_voice_id")

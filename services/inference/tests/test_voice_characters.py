@@ -1,5 +1,5 @@
 """Owner decision 164: both voice generators give each character a voice of the character's sex (Viva female,
-Vida male; Vela's not decided), and refuse a voice of the other sex."""
+Vida male; decision 172: Vela female), and refuse a voice of the other sex."""
 
 from __future__ import annotations
 
