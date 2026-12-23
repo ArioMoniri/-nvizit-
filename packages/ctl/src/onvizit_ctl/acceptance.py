@@ -40,6 +40,7 @@ Exit 0 when every row passes, 1 otherwise. Standard library only.
 from __future__ import annotations
 
 import hashlib
+import http.client
 import json
 import re
 import ssl
@@ -50,6 +51,7 @@ import urllib.error
 import urllib.request
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -75,6 +77,25 @@ class Row:
 Observe = Callable[[str, Any], None]
 
 
+class _BoundHttps(urllib.request.HTTPSHandler):
+    def __init__(self, context: ssl.SSLContext, bound: dict[str, Any]) -> None:
+        super().__init__(context=context)
+        self.bound = bound
+
+    def https_open(self, req: urllib.request.Request) -> Any:
+        connection = partial(http.client.HTTPSConnection, **self.bound)
+        return self.do_open(connection, req, context=self._context)  # type: ignore[attr-defined]
+
+
+class _BoundHttp(urllib.request.HTTPHandler):
+    def __init__(self, bound: dict[str, Any]) -> None:
+        super().__init__()
+        self.bound = bound
+
+    def http_open(self, req: urllib.request.Request) -> Any:
+        return self.do_open(partial(http.client.HTTPConnection, **self.bound), req)
+
+
 @dataclass
 class Booth:
     """The booth panel as a kiosk calls it: JSON over HTTP(S), the booth cookie kept between calls. Each
@@ -98,6 +119,21 @@ class Booth:
         for name, ms in parse_server_timing(server_timing).items():
             self.timing_ms[name] = self.timing_ms.get(name, 0.0) + ms
 
+    #: The address the calls leave from (``onvizitctl load-test``: one loopback address per kiosk); None:
+    #: the system's choice.
+    source: str | None = None
+
+    def _opener(self) -> urllib.request.OpenerDirector:
+        context = ssl.create_default_context()
+        context.check_hostname = False
+        context.verify_mode = ssl.CERT_NONE  # the pod's own panel on loopback; its certificate names others
+        if self.source is None:
+            handlers: list[Any] = [urllib.request.HTTPSHandler(context=context)]
+        else:
+            bound = {"source_address": (self.source, 0)}
+            handlers = [_BoundHttps(context, bound), _BoundHttp(bound)]
+        return urllib.request.build_opener(urllib.request.ProxyHandler({}), *handlers)
+
     def audio(self, url: str) -> tuple[int, str]:
         """(status, content type) of a clip address the booth was given (``/api/v1/clips/...``), with the
         booth cookie, as the kiosk's player fetches it."""
@@ -105,12 +141,7 @@ class Booth:
         req.add_header("Range", "bytes=0-1023")
         if self.cookies:
             req.add_header("Cookie", "; ".join(f"{k}={v}" for k, v in self.cookies.items()))
-        context = ssl.create_default_context()
-        context.check_hostname = False
-        context.verify_mode = ssl.CERT_NONE  # the pod's own panel on loopback
-        opener = urllib.request.build_opener(
-            urllib.request.ProxyHandler({}), urllib.request.HTTPSHandler(context=context)
-        )
+        opener = self._opener()
         try:
             with opener.open(req, timeout=self.timeout) as res:
                 res.read(1024)
@@ -125,12 +156,7 @@ class Booth:
         req = urllib.request.Request(self.base + url if url.startswith("/") else url, method="GET")  # noqa: S310
         if self.cookies:
             req.add_header("Cookie", "; ".join(f"{k}={v}" for k, v in self.cookies.items()))
-        context = ssl.create_default_context()
-        context.check_hostname = False
-        context.verify_mode = ssl.CERT_NONE  # the pod's own panel on loopback
-        opener = urllib.request.build_opener(
-            urllib.request.ProxyHandler({}), urllib.request.HTTPSHandler(context=context)
-        )
+        opener = self._opener()
         try:
             with opener.open(req, timeout=self.timeout) as res:
                 return res.status, res.headers.get("Content-Type", ""), res.read(limit)
@@ -147,17 +173,9 @@ class Booth:
             req.add_header("Content-Type", "application/json")
         if self.cookies:
             req.add_header("Cookie", "; ".join(f"{k}={v}" for k, v in self.cookies.items()))
-        context = ssl.create_default_context()
-        context.check_hostname = False
-        context.verify_mode = (
-            ssl.CERT_NONE
-        )  # the pod's own panel on loopback; its certificate names other hosts
-        opener = urllib.request.build_opener(
-            urllib.request.ProxyHandler({}), urllib.request.HTTPSHandler(context=context)
-        )
         started = time.perf_counter()
         try:
-            with opener.open(req, timeout=self.timeout) as res:
+            with self._opener().open(req, timeout=self.timeout) as res:
                 status, raw, headers = res.status, res.read(), res.headers
         except urllib.error.HTTPError as exc:
             status, raw, headers = exc.code, exc.read(), exc.headers

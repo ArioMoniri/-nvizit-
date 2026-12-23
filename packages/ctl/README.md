@@ -174,6 +174,10 @@ a pass/fail table; exit 1 when a metric is outside its bound, 2 when the run can
 and numbers only) is stored with `onvizit-admin eval record` for the admin panel's "Model değerlendirmesi"
 table. `onvizitctl acceptance --evals` adds one row per lane to the go-live table.
 
+`onvizitctl load-test --kiosks 10` runs that interview on ten virtual kiosks at once, each from its own
+loopback address and with its own temporary test patient (added and removed by the command), and prints
+p50/p95/p99 per route with a PASS/FAIL verdict (docs/runbooks/load-test.md).
+
 ## Ports and access links
 
 `onvizitctl ports assign [--booth-port N] [--admin-port N] [--scheme https|http] [--public-host H]` picks a

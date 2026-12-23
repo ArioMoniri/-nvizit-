@@ -92,6 +92,7 @@ import os
 import subprocess
 import sys
 import time
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -107,6 +108,7 @@ from onvizit_ctl import (
     lane_eval,
     latency,
     libc,
+    loadtest,
     localdb,
     media,
     ports,
@@ -618,6 +620,88 @@ def cmd_drill(cfg: Bootstrap, args: argparse.Namespace) -> int:
     rows = run.run(outages)
     _say(chaos.table(rows).rstrip())
     return 0 if all(r.ok for r in rows) else 1
+
+
+#: The labels of the load test's own test patients (``load-01``, ...): a run removes what an interrupted
+#: one left behind.
+LOAD_LABEL = "load-{:02d}"
+
+
+def _load_patients(
+    argv_for: Callable[[list[str]], list[str]], env: dict[str, str], kiosks: int, department: str
+) -> tuple[list[str], list[str]]:
+    """Adds one temporary acceptance test patient per kiosk; returns (labels added, their numbers). A
+    number another test patient has already is drawn again; anything else stops the run."""
+    labels, numbers = [], []
+    try:
+        for index in range(1, kiosks + 1):
+            label = LOAD_LABEL.format(index)
+            _remove_load_patient(argv_for, env, label)  # left by an interrupted run, if any
+            for _ in range(5):
+                number = drill.synthetic_tc()
+                argv = argv_for(["acceptance", "add", "--label", label, "--department", department])
+                done = subprocess.run(  # noqa: S603 - this interpreter, a fixed module
+                    argv, env=env, input=number + "\n", capture_output=True, text=True, check=False
+                )
+                if done.returncode == 0:
+                    labels.append(label)
+                    numbers.append(number)
+                    break
+                if "taken" not in done.stdout + done.stderr:
+                    said = (done.stdout or done.stderr).strip()
+                    raise ConfigError(f"load-test: test patient {label}: {said}")
+            else:
+                raise ConfigError(f"load-test: test patient {label}: no free made-up number")
+    except BaseException:
+        for label in labels:
+            _remove_load_patient(argv_for, env, label)
+        raise
+    return labels, numbers
+
+
+def _remove_load_patient(argv_for: Callable[[list[str]], list[str]], env: dict[str, str], label: str) -> None:
+    subprocess.run(  # noqa: S603 - this interpreter, a fixed module
+        argv_for(["acceptance", "remove", "--label", label]), env=env, capture_output=True, check=False
+    )
+
+
+def cmd_load_test(cfg: Bootstrap, args: argparse.Namespace) -> int:
+    """Issue 15: ``--kiosks`` virtual kiosks run whole visits for ``--duration`` seconds; p50/p95 per route
+    (see :mod:`onvizit_ctl.loadtest`). Only temporary test patients, removed again at the end."""
+    if not 1 <= args.kiosks <= loadtest.MAX_KIOSKS:
+        raise ConfigError(f"load-test: --kiosks is 1-{loadtest.MAX_KIOSKS}")
+    if not 10 <= args.duration <= 3600:
+        raise ConfigError("load-test: --duration is 10-3600 seconds")
+    if not cfg.commissioning and not args.force:
+        raise ConfigError(
+            "load-test: in the production phase the hospital's model takes the load too; run it outside "
+            "clinic hours and give --force (the visits are still test patients' only)"
+        )
+    ready = f"http://{cfg.api.host}:{cfg.api.port}/readyz"
+    if not health.probe_ready(ready):
+        raise ConfigError("load-test: the services must be running (onvizitctl boot)")
+    env = _process_env(cfg, "api", config.read_secrets(cfg))
+    argv_for = lambda a: [sys.executable, "-c", _ADMIN_TOOL, *a]  # noqa: E731
+    host = cfg.bind if cfg.bind != config.ALL_INTERFACES else "127.0.0.1"
+    base = f"{cfg.scheme}://{host}:{cfg.booth_port}"
+    sources = None if host == "127.0.0.1" else [None] * args.kiosks  # off loopback: one address only
+    _say(f"load test: {args.kiosks} kiosks for {args.duration} s; adding {args.kiosks} test patients")
+    labels, numbers = _load_patients(argv_for, env, args.kiosks, args.department)
+    try:
+        report = loadtest.run(
+            base, numbers, duration_s=args.duration, think_s=args.think_ms / 1000,
+            lookups_per_min=args.lookups_per_min, timeout_s=args.timeout, sources=sources,
+        )  # fmt: skip
+    finally:
+        for label in labels:
+            _remove_load_patient(argv_for, env, label)
+    bad = loadtest.verdict(report, args.max_error_ratio, args.max_p95_ms)
+    report["verdict"] = {"passed": not bad, "failures": bad}
+    if args.json_out:
+        args.json_out.write_text(json.dumps(report, indent=1) + "\n", encoding="utf-8")
+    _say(json.dumps(report, indent=1) if args.json else loadtest.table(report, bad, args.max_error_ratio,
+                                                                       args.max_p95_ms))  # fmt: skip
+    return 0 if not bad else 1
 
 
 def _lane_runs(cfg: Bootstrap, lane: str, thresholds: Path | None) -> tuple[int, dict[str, Any]]:
@@ -1216,6 +1300,18 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--confirm-think-s", type=float, help="seconds on the end check (default 4 x --think-s)")
     p.add_argument("--steps", action="store_true", help="also one line per step")
     p.add_argument("--json-out", type=Path, help="write every step and the percentiles as JSON")
+    p = add("load-test", cmd_load_test, "N virtual kiosks run whole visits at once: p50/p95 per route")
+    p.add_argument("--kiosks", type=int, default=10, help="virtual kiosks, each its own test patient")
+    p.add_argument("--duration", type=int, default=120, help="seconds of new visits (10-3600)")
+    p.add_argument("--think-ms", type=int, default=500, help="a kiosk's wait after each call")
+    p.add_argument("--lookups-per-min", type=float, default=4.0, help="T.C. lookups a kiosk makes a minute")
+    p.add_argument("--department", default="dahiliye", help="the question pack of the test patients")
+    p.add_argument("--max-p95-ms", type=float, default=1000.0, help="the interactive routes' p95 target")
+    p.add_argument("--max-error-ratio", type=float, default=0.01)
+    p.add_argument("--timeout", type=float, default=30.0, help="seconds one call may take")
+    p.add_argument("--json", action="store_true")
+    p.add_argument("--json-out", type=Path, help="also write the report here")
+    p.add_argument("--force", action="store_true", help="run in the production phase too")
     p = add("media", cmd_media, "voice clips and line videos from a media pack")
     p.add_argument("action", choices=["import", "apply-delta", "status"])
     p.add_argument(
