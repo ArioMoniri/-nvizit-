@@ -1490,6 +1490,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--keep", type=int, default=1, help="prune: previous releases to keep (default 1)")
     p.add_argument("--dry-run", action="store_true", help="prune: only show what would go")
     p.add_argument("--to", help="rollback: an installed version other than the previous one")
+    p.add_argument("--json", action="store_true")
     p = add("trace", cmd_trace, "where a trace broke: its step chain and first failing check")
     p.add_argument("action", choices=["explain"])
     p.add_argument("trace_id", help="32 hex characters (the traceresponse header, Hata kaynağı)")
