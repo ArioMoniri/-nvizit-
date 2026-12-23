@@ -77,5 +77,17 @@ describe("PageCounts on the stage (pack revision 41)", () => {
     expect(block(".stg .pw-pagecounts .pw-stepper")).toContain("grid-template-columns: 7.5rem 64px calc(var(--t-xl) * 1.5) 64px;");
     expect(block(".stg .pw-chip")).toContain("min-height: 64px;");
     expect(block(".stg .pw-chip--primary")).toContain("background: var(--sg-accent);");
+    // the chips' quiet and pressed states stay distinct on the stage
+    expect(block(".stg .pw-chip--quiet")).toContain("background: var(--key-q);");
+    expect(block('.stg .pw-chip[aria-pressed="true"]')).toContain("background: var(--sel);");
+  });
+
+  it("shows the help line in Arabic too", () => {
+    render(
+      <I18nProvider lang="ar">
+        <PageCounts page={{ ...page, text_tr: "كم ابنةً وكم ابنًا؟", help_tr: "إن لم يوجد، يمكنكم قول صفر." }} onDone={() => undefined} />
+      </I18nProvider>,
+    );
+    expect(screen.getByText("إن لم يوجد، يمكنكم قول صفر.")).toBeTruthy();
   });
 });
