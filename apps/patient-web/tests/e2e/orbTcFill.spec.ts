@@ -278,7 +278,7 @@ test("reduced transparency: no translucent glow while it fills", async ({ browse
 /* ---- For the owner: frame strips at deviceScaleFactor 2 (only with ORB_FILL_SHOTS_DIR) ---- */
 test.describe("shots", () => {
   test.skip(!DIR, "set ORB_FILL_SHOTS_DIR to save the frame strips");
-  for (const size of [SIZES[3], SIZES[5]]) {
+  for (const size of [SIZES[3], SIZES[5], SIZES[0]]) {
     test(`shots: the fill at ${size.name}`, async ({ browser }) => {
       test.setTimeout(480_000);
       const page = await open(browser, size, { dsf: 2, freeze: true });

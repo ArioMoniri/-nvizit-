@@ -172,6 +172,21 @@ describe("reduced motion", () => {
     expect(container.querySelectorAll('animate[attributeName="d"]')).toHaveLength(3);
     expect(container.querySelectorAll('animate[attributeName="stop-color"]')).toHaveLength(3);
   });
+
+  it('shape="panel": a clean panel (tint and edge light, no outline to morph); still under reduced motion', () => {
+    window.__ONVIZIT_ORB__ = "full";
+    const view = render(<OrbHalo shape="panel" hollow={false} className="ob-halo--dock" />);
+    const panel = view.container.querySelector(".ob-halo")!;
+    expect(panel.getAttribute("data-shape")).toBe("panel");
+    expect(panel.getAttribute("aria-hidden")).toBe("true");
+    expect(panel.hasAttribute("data-still")).toBe(false);
+    expect(panel.querySelector("svg")).toBeNull();
+    expect([...panel.children].map((c) => c.className)).toEqual(["ob-halo__tint", "ob-halo__edge"]);
+    view.unmount();
+    setReducedMotion(true);
+    const still = render(<OrbHalo shape="panel" hollow={false} />);
+    expect(still.container.querySelector(".ob-halo")!.hasAttribute("data-still")).toBe(true);
+  });
 });
 
 describe("the mark", () => {
