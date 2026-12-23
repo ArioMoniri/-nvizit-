@@ -196,3 +196,32 @@
   font-weight: 600;
 }
 
+
+/* #441 (verify 3f): the island's lane. Opened, the island reaches about 7.65rem below the row's top (the
+   row, its margins and the tallest note line, 3.5rem): her words start under that, in every call layout,
+   so the island never lies over the caption or anything in it (the inline "Dinle", the way out beside the
+   keyboard), at any moment of its morph. The story screen has no island and keeps its own place. */
+.stg:is([data-stage="call"], [data-stage="hv"]):not([data-m="story"]) {
+  --isl-floor: 9rem;
+}
+@media (min-aspect-ratio: 1/1) {
+  .stg:is([data-stage="call"], [data-stage="hv"]):not([data-m="story"]) {
+    --isl-floor: 9.25rem;
+  }
+}
+.stg:is([data-stage="call"], [data-stage="hv"]):not([data-m="story"]) .sg-say {
+  top: max(var(--st), var(--isl-floor));
+}
+
+/* #425's inline "Dinle" (verify 3f): her words rise 0.6rem into place while her figure is placed under
+   their final box, so a "Dinle" under the words would ride over her hair for the rise, and for the one
+   frame before she steps clear of a new one. It waits, unseen, until both have settled, then fades in. */
+.sg-say .sg-listen {
+  animation: sg-listen-in 180ms linear calc(var(--d-move) + 60ms) both;
+}
+@keyframes sg-listen-in {
+  from {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
