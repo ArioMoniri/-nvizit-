@@ -27,8 +27,8 @@ function phrase(lang: Lang, key: string): string {
 /**
  * The design-regression pass (final layout, motion and transition pass): every booth screen and state, at the
  * sizes the booth runs at, in each language, with reduced motion and reduced transparency. On each screen:
- * nothing overlaps (controls, or a control over text), nothing is off the screen, targets are 48 px (64 on the
- * keypad), text is 4.5:1, filled controls and pop-ups have the design's rounded/squircle corners
+ * nothing overlaps (controls, or a control over text), nothing is off the screen, targets are 48 px (the T.C.
+ * keypad 64, 48 on a phone), text is 4.5:1, filled controls and pop-ups have the design's rounded/squircle corners
  * (designAudit.ts). Then the motion: no layout shift after first paint, transitions on composited properties
  * only, one animation per element and property at a time, short fades only with reduced motion, and Viva does
  * not react (nod, lean in) without an event.
