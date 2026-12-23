@@ -217,7 +217,7 @@ def test_no_new_clip_text(repo: PackRegistry) -> None:
 
 def test_signoff_records_revision_30(repo: PackRegistry) -> None:
     text = SIGNOFF.read_text(encoding="utf-8")
-    assert any(f"**Signed (revision {n}).**" in text for n in (30, 34))  # 34: the pre-eclampsia hotfix
+    assert any(f"**Signed (revision {n}).**" in text for n in (30, 34, 35))  # 34, 35: pre-eclampsia
     head = text.split("## Status", 1)[0]
     assert (
         "revision 30 (the dahiliye cough red flags) by the clinician (role only), recorded by Vivax "

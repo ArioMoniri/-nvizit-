@@ -3,10 +3,10 @@ item 1).
 
 In ``kadin_dogum`` the signed pre-eclampsia warning-sign items of ``ddx_obgyn``
 (``obs_severe_headache_vision``, ``obs_upper_abdominal_pain``, ``obs_sudden_swelling``; wording unchanged)
-make the visit RED from 20 weeks of
-pregnancy (``pregnancy`` = yes and the signed week question ``gestation_weeks`` >= 20). Before 20 weeks, or
-with the week not answered, the signed YELLOW rule ``y_obs_preeclampsia_symptom`` still applies (non-red on
-the pod, owner decision 145). A woman who is not pregnant is unchanged.
+make the visit RED from 20 weeks of pregnancy (the signed week question ``gestation_weeks`` >= 20, asked once
+``pregnancy`` is yes). Before 20 weeks, or with the week not answered, the signed YELLOW rule
+``y_obs_preeclampsia_symptom`` still applies (non-red on the pod, owner decision 145). A woman who is not
+pregnant is unchanged.
 
 The booth flow over the API is in ``services/api/tests/test_preeclampsia_hotfix.py``.
 """
@@ -24,6 +24,7 @@ from eventlog import Log
 
 from onvizit_protocols import PackRegistry, SessionEngine, previsit
 from onvizit_protocols.dsl import PackSpec
+from onvizit_protocols.frontier import red_rule_inputs
 from onvizit_protocols.i18n import load_translation, source_sha256, translation_problems
 from onvizit_protocols.triage import evaluate
 
@@ -31,6 +32,7 @@ REG = PackRegistry.load(REPO_PACKS)
 ENGINE = SessionEngine(REG)
 SIGNOFF = REPO_PACKS / "SIGNOFF.md"
 DEPT = "kadin_dogum"
+THRESHOLD = {"value": 20, "signoff": {"by": "Vivax Teknoloji", "role": "clinician", "at": "2026-12-22"}}
 RED_TEXT = "Görevliye haber verildi. Birisi hemen yanınıza gelecek. Bu arada oturup dinlenin."
 #: rule id -> the signed ddx_obgyn item it reads
 RULES = {
@@ -78,7 +80,7 @@ def _pregnant(weeks: int | None, **symptoms: str) -> dict[str, Any]:
 
 def test_the_rules_read_the_signed_items_gated_at_20_weeks_with_the_signed_red_script() -> None:
     raw = _raw(DEPT)
-    assert raw["version"] == "0.1.7"
+    assert raw["version"] == "0.1.8"  # pack revision 35 (decision 158; test_signoff_r35) bumped it again
     text = (REPO_PACKS / f"{DEPT}.yaml").read_text(encoding="utf-8")
     assert "Pack revision 34" in text and "decision 155" in text
     rules = _by_id(raw["red_rules"])
@@ -88,19 +90,35 @@ def test_the_rules_read_the_signed_items_gated_at_20_weeks_with_the_signed_red_s
             "when": {
                 "all": [
                     {"item": item, "eq": "yes"},
-                    {"item": "pregnancy", "eq": "yes"},
                     {
-                        "item": "gestation_weeks",
-                        "gte": {
-                            "value": 20,
-                            "signoff": {"by": "Vivax Teknoloji", "role": "clinician", "at": "2026-12-22"},
-                        },
+                        "any": [
+                            {"item": "gestation_weeks", "gte": THRESHOLD},
+                            # Pack revision 35 (owner decision 158): a "Bilmiyorum" to the week, too.
+                            {"item": "gestation_weeks", "eq": "unknown"},
+                        ]
                     },
                 ]
             },
             "script_id": "s_red_kadin_dogum",
         }
     assert _by_id(raw["red_scripts"])["s_red_kadin_dogum"]["text_tr"] == RED_TEXT
+
+
+def test_the_obstetric_red_flags_come_before_the_signs_and_the_week() -> None:
+    """Ordering only (sim review r26 N1): the RED-rule inputs of revision 34 never jump ahead of a told
+    obstetric red flag."""
+    edges = {(e["before"], e["after"]) for e in _raw(DEPT)["precedence"]}
+    flags = (
+        "preg_vaginal_bleeding",
+        "preg_severe_abdominal_pain",
+        "preg_reduced_movements",
+        "preg_fluid_leak",
+    )
+    for flag in flags:
+        for later in (*RULES.values(), "gestation_weeks"):
+            assert (flag, later) in edges, (flag, later)
+    nxt = ENGINE.static_next(_flow2({"pregnancy": "yes"}))
+    assert (nxt if isinstance(nxt, str) else nxt["item_id"]) in flags, nxt
 
 
 def test_the_signed_wording_and_the_yellow_rule_are_unchanged() -> None:
@@ -150,9 +168,7 @@ def test_24_weeks_with_a_severe_headache_and_visual_disturbance_is_red_with_labe
     (source,) = previsit.red_sources(pack, values, AT)
     assert source["rule_id"] == "r_obs_preeclampsia_headache_vision"
     # The reason is the signed item label first, then the pregnancy facts that gate it.
-    assert source["label_tr"] == (
-        "Gebelikte şiddetli baş ağrısı ya da görme bozukluğu, Gebelik olasılığı, Gebelik haftası"
-    )
+    assert source["label_tr"] == ("Gebelikte şiddetli baş ağrısı ya da görme bozukluğu, Gebelik haftası")
 
 
 @pytest.mark.parametrize(("rule_id", "item_id"), sorted(RULES.items()))
@@ -176,14 +192,23 @@ def test_before_20_weeks_or_with_no_week_the_existing_yellow_rule_applies(weeks:
 
 
 def test_a_woman_who_is_not_pregnant_is_unchanged() -> None:
+    """The warning signs and the week question are asked only once the pregnancy is "yes": a woman who
+    says "no" or "Bilmiyorum" is never asked them, and no new rule reads her answers."""
     pack = REG.pack(DEPT)
     for pregnancy in ("no", "unknown"):
-        values = {"sex": "kadin", "pregnancy": pregnancy, "gestation_weeks": 30} | {
-            item: "yes" for item in RULES.values()
-        }
-        result = evaluate(pack, values)
+        state = _flow2({"pregnancy": pregnancy})
+        open_items = set(state.active_items) | set(state.eligible) | set(state.askable)
+        assert not ({"gestation_weeks", *RULES.values()} & open_items), pregnancy
+        assert state.staff_triage["clinical_severity"] == "non_red" and state.red_marks == [], pregnancy
+        result = evaluate(pack, {"sex": "kadin", "pregnancy": pregnancy})
         assert not set(RULES) & set(result.rules_fired), pregnancy
-        assert previsit.red_sources(pack, values, AT) == []
+
+
+def test_pregnancy_itself_is_not_a_red_rule_input() -> None:
+    """Sim review r23 C1: an alert row on ``pregnancy`` alone still alerts nobody and is refused."""
+    reads = red_rule_inputs(REG.pack(DEPT))
+    assert "pregnancy" not in reads
+    assert {"gestation_weeks", *RULES.values()} <= reads
 
 
 # --------------------------------------------------------------------------- the pod (flow 2)
@@ -207,7 +232,7 @@ def test_on_the_pod_24_weeks_is_red_and_12_weeks_non_red() -> None:
     assert red.staff_triage["clinical_severity"] == "red"
     assert red.staff_triage["rules_fired"] == ["r_obs_preeclampsia_headache_vision"]
     (mark,) = red.red_marks
-    assert mark["items"] == ["obs_severe_headache_vision", "pregnancy", "gestation_weeks"]
+    assert mark["items"] == ["obs_severe_headache_vision", "gestation_weeks"]
     assert red.triage["level"] is None and red.screen not in ("red", "red_core")
     early = _flow2({"pregnancy": "yes", "gestation_weeks": 12, "obs_severe_headache_vision": "yes"})
     assert early.staff_triage["clinical_severity"] == "non_red" and early.red_marks == []
@@ -232,7 +257,7 @@ def test_translations_are_re_pinned_with_no_new_text() -> None:
 
 def test_signoff_records_revision_34() -> None:
     text = SIGNOFF.read_text(encoding="utf-8")
-    assert "**Signed (revision 34).**" in text
+    assert any(f"**Signed (revision {n}).**" in text for n in (34, 35))  # 35: the week unknown
     head = text.split("## Status", 1)[0]
     assert (
         "revision 34 (hotfix: the pre-eclampsia warning signs red from 20 weeks) by the clinician "
@@ -251,7 +276,8 @@ def test_signoff_records_revision_34() -> None:
     )
     table = text.split("## Signed pack hashes", 1)[1].split("## Pending re-signoff", 1)[0]
     rows = re.findall(r"^\| `([a-z_]+)` \| `([0-9a-f]{64})` \|$", table, re.M)
-    # The new hash is the last row, from PackRegistry.pack_hash; the revision-30 row stays as history.
+    # The revision-34 hash stays as history after revision 35; the current hash is the last row.
+    assert (DEPT, "c4a0dcaee2413ad509d6d752ad340f23e09996527098db4acbd1f7d43bcabfde") in rows
     assert rows[-1] == (DEPT, REG.pack_hash(DEPT))
     assert (DEPT, "a527eb50fae0b38c4ff3b2d92777df0da4ba490338b292d88d7ac480f7065abf") in rows
     for dept in (d.code for d in REG.departments()):
