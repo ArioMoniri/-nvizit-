@@ -59,7 +59,7 @@ export const FINISH_MAX_MS = 3000;
 export const PARTICLE_GAP_MS = 20_000;
 export const MOTES = 12;
 /** The finish at `subtle`: a lighter burst than `full`. */
-export const FINISH_SUBTLE_MOTES = 8;
+export const FINISH_SUBTLE_MOTES = 10;
 
 const NOTHING: Reward = { card: "none", skipChip: false, bump: false, disc: "none", ripple: false, stamp: false, motes: 0, ms: 0 };
 
