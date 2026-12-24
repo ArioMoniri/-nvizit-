@@ -21,7 +21,7 @@ from typing import Any
 
 from .understand import tokens
 
-__all__ = ["for_doctor", "is_noise"]
+__all__ = ["CLOSING_TOLD_TR", "for_doctor", "is_noise", "is_question", "split_closing", "with_closing"]
 
 #: A reply that opens with an answer word is an answer, not a question ("Yok tabii, nereden çıktı bu?").
 _ANSWER_OPENERS = frozenset("yok hayir evet tabii tabi he hee emin bilmiyorum".split())
@@ -45,6 +45,39 @@ _LOGISTICS = (
     "disarida",
     "bekliyor",
 )
+
+
+#: Form audit 2026-12-24 (C-FORM item 2): the öykü's sentence for what the patient told, not asked, at the
+#: closing question ("Dün akşam da biraz kan gördüm."), in the patient's own words.
+CLOSING_TOLD_TR = "Görüşmenin sonunda şunu da ekledi: «{text}»"
+#: Question words and particles (folded) that make a reply a question even without a "?".
+_QUESTION_WORDS = frozenset(
+    "mi mu mi mu misin musun miyim muyum midir mudur ne neden niye nicin nasil kac hangi nerede nerde kim".split()
+)
+
+
+def is_question(text: str) -> bool:
+    """Whether the patient asks something ("?" or a question word or particle): "Ameliyat gerekir mi",
+    "bu ciddi mi"; "Dün akşam da biraz kan gördüm." is no question."""
+    return any(mark in text for mark in "?؟？") or any(w in _QUESTION_WORDS for w in _words(text))
+
+
+def split_closing(entries: Sequence[Mapping[str, Any]]) -> tuple[list[dict[str, Any]], str]:
+    """Form audit 2026-12-24 (C-FORM item 2): ``entries`` without a closing reply that asks nothing, and
+    that reply's words ("" when none): a symptom told at the closing question goes into the öykü
+    (:func:`with_closing`), not only the questions list."""
+    closing = [str(e.get("text") or "").strip() for e in entries if e.get("source") == "closing"]
+    told = next((t for t in closing if t and not is_question(t)), "")
+    kept = [dict(e) for e in entries if not (told and e.get("source") == "closing")]
+    return kept, told
+
+
+def with_closing(oyku: str, told: str) -> str:
+    """The öykü with what the patient told at the closing question, as its last sentence."""
+    told = " ".join(told.split())
+    if not told:
+        return oyku
+    return f"{oyku.rstrip()} {CLOSING_TOLD_TR.format(text=told)}".strip()
 
 
 def _words(text: str) -> list[str]:

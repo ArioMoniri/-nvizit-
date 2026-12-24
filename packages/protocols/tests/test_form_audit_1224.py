@@ -224,3 +224,28 @@ def test_6_an_unknown_onset_count_is_not_read_once_the_onset_is_known() -> None:
     # With no onset at all, "doesn't know" is still read.
     _, skip = story._onset_of({"onset_days_count": by_id["onset_days_count"]}, {}, "tr")
     assert "onset_days_count" not in skip
+
+
+# ---------------------------------------------------------------- 2 a symptom told at the closing question
+
+
+def test_2_a_symptom_told_at_the_closing_question_goes_into_the_oyku() -> None:
+    from onvizit_protocols.patient_questions import split_closing, with_closing
+
+    entries = [
+        {"source": "side", "text": "bu ciddi mi", "at": "t1"},
+        {"source": "closing", "text": "Dün akşam da biraz kan gördüm.", "at": "t2"},
+    ]
+    kept, told = split_closing(entries)
+    assert kept == [entries[0]] and told == "Dün akşam da biraz kan gördüm."
+    oyku = with_closing("Şikâyet ve seyir: Düştüm, kalçam çok ağrıyor.", told)
+    assert oyku.endswith("Görüşmenin sonunda şunu da ekledi: «Dün akşam da biraz kan gördüm.»")
+    assert with_closing("Öykü.", "") == "Öykü."
+
+
+@pytest.mark.parametrize("text", ["Ameliyat gerekir mi? İlacımı bırakmalı mıyım?", "bu ciddi mi", "Ne zaman iyileşirim"])
+def test_2_a_closing_question_stays_a_question(text: str) -> None:
+    from onvizit_protocols.patient_questions import split_closing
+
+    entries = [{"source": "closing", "text": text, "at": "t"}]
+    assert split_closing(entries) == (entries, "")

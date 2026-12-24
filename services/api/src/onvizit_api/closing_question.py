@@ -139,6 +139,19 @@ def overlay(svc: BoothService, loaded: Loaded, state: dict[str, Any]) -> None:
     state["can_finish_early"] = False
 
 
+async def told(svc: BoothService, db: AsyncSession, loaded: Loaded) -> str:
+    """Form audit 2026-12-24 (C-FORM item 2): the closing reply when it tells something and asks nothing
+    ("Dün akşam da biraz kan gördüm."), else "": the öykü ends with it
+    (:func:`onvizit_protocols.patient_questions.with_closing`), the same words :func:`records` gives."""
+    done = answered(loaded)
+    if done is None or not done.payload.get("text_ref") or svc.language_of(loaded) != "tr":
+        return ""
+    words = await svc.s.vault.resolve_refs(db, done.payload["text_ref"])
+    if not (isinstance(words, str) and words.strip()):
+        return ""
+    return patient_questions.split_closing([{"source": "closing", "text": words.strip()}])[1]
+
+
 async def records(svc: BoothService, db: AsyncSession, loaded: Loaded) -> list[dict[str, Any]]:
     """``_onvizit.patient_questions``: the side questions asked during the interview, then the closing
     answer, each in the patient's own words, without the queue, logistics, irritated answers and repeats

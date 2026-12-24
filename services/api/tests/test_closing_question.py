@@ -225,3 +225,26 @@ async def test_without_a_usable_translation_the_patients_words_are_written_alone
         assert '<span class="mt">Türkçe çevirisi yok</span>' in got["html"]
         assert "makine çevirisi" not in got["html"]
         assert bool(inference.translate_requests) is (scopes is None)
+
+
+async def test_a_symptom_told_at_the_closing_question_goes_into_the_oyku(pod_factory) -> None:
+    """Form audit 2026-12-24 (C-FORM item 2): a closing reply that asks nothing ("Dün akşam da biraz kan
+    gördüm.") ends the doctor's öykü (9900_TC) in the patient's words and is no longer listed as a
+    question; the story decision approves the same öykü (#314). Never red from it."""
+    one = case(IdentityGenerator(seed=91), "dahiliye", age=45, sex="F")
+    pod = pod_factory(one, inference=SideInference(replies=[None]))
+    sid, state = await pod.begin(one.person.tc)
+    state = await pod.drive(sid, await pod.narrate(sid, "Birkaç gündür halsizim."), until="allergies")
+    await _to_closing(pod, sid, state)
+    told = "Dün akşam da biraz kan gördüm."
+    assert (await _reply(pod, sid, told))["screen"] == "story"
+    got = await _content(pod, one.person.tc)
+    assert "patient_questions" not in got["content"]["_onvizit"]
+    oyku = got["content"]["frmnewcomplaint"]["9900_TC"]
+    assert oyku.endswith(f"Görüşmenin sonunda şunu da ekledi: «{told}»"), oyku
+    assert got["red"] is False
+    story = (await pod.story(sid)).json()
+    assert (await pod.decide(sid, story["story_sha256"])).status_code == 200
+    again = await _content(pod, one.person.tc)
+    assert again["content"]["_onvizit"]["approval"]["story_approved"] is True
+    assert again["content"]["frmnewcomplaint"]["9900_TC"] == oyku

@@ -1257,6 +1257,7 @@ class PrevisitFlow:
                         previsit.told_denied_gate(
                             m.pack, to_plain(get(loaded.state, "told_denied_gate_marks")) or []
                         ),
+                        await closing_question.told(svc, db, loaded),
                     )
                 )
                 if m.texts["note"].get("oyku_sha256")

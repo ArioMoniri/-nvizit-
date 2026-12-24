@@ -22,6 +22,7 @@ from datetime import date, datetime
 from typing import Any
 
 from onvizit_protocols import form_map, previsit, previsit_html
+from onvizit_protocols import patient_questions as patient_questions_mod
 from onvizit_protocols.compiler import CompiledPack
 from onvizit_protocols.form_map import FieldMap, Problem
 from onvizit_protocols.story import note_step
@@ -100,11 +101,16 @@ def written_oyku(
     pack: Any,
     told_denied_entries: Sequence[Mapping[str, Any]] = (),
     told_denied_gate_entries: Sequence[Mapping[str, Any]] = (),
+    closing_told: str = "",
 ) -> str:
     """The doctor's öykü as the row writes it: the note's text with the told-and-denied lines of the site
-    retest (a red flag) and of owner decision 161 (a red-flag gate)."""
-    return previsit.with_told_denied_gates(
-        previsit.with_told_denied(oyku, told_denied_entries), pack, told_denied_gate_entries
+    retest (a red flag) and of owner decision 161 (a red-flag gate), then (form audit 2026-12-24, C-FORM
+    item 2) what the patient told, not asked, at the closing question, in their own words."""
+    return patient_questions_mod.with_closing(
+        previsit.with_told_denied_gates(
+            previsit.with_told_denied(oyku, told_denied_entries), pack, told_denied_gate_entries
+        ),
+        closing_told,
     )
 
 
@@ -164,7 +170,11 @@ def build(
     text goes to ``_onvizit.staff_lines`` as it is, each with its ``medcheck_*`` id, never a level. Raises
     :class:`OutputRefused` when the result breaks a promise of the contract."""
     note, story = texts["note"], texts["story"]
-    oyku = written_oyku(str(note["oyku"]), pack, told_denied_entries, told_denied_gate_entries)
+    # Form audit 2026-12-24 (C-FORM item 2): a Turkish session only; the öykü is Turkish.
+    closing_told = ""
+    if language == "tr":
+        patient_questions, closing_told = patient_questions_mod.split_closing(patient_questions)
+    oyku = written_oyku(str(note["oyku"]), pack, told_denied_entries, told_denied_gate_entries, closing_told)
     inputs = previsit.build_inputs(answers)
     placed = _for_record(inputs, field_map, identifiers)
     built = form_map.build_form(
