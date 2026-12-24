@@ -133,6 +133,38 @@
         "test": {
           "description": "An acceptance test patient's row (is_test, owner decision 99); listed only with ?test=true.",
           "type": "boolean"
+        },
+        "finished_early": {
+          "description": "C-MED rule 8030730655 (\u00abBitir\u00bb): the patient ended the visit with \u00abBitir\u00bb. Present only then. line_tr is the owner-signed staff line (null when no red flag went unasked); unasked counts the red flags not asked; labels_tr names them; story_unapproved: the read-back was not approved (no sha-matched approval).",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "line_tr",
+            "unasked",
+            "labels_tr",
+            "story_unapproved"
+          ],
+          "properties": {
+            "line_tr": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "unasked": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "labels_tr": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "story_unapproved": {
+              "type": "boolean"
+            }
+          }
         }
       },
       "required": [

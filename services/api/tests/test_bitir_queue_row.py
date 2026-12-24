@@ -35,3 +35,20 @@ def test_no_mark_without_bitir() -> None:
         _finished_early(SimpleNamespace(content_json={"_onvizit": {}}, patient_story_approved_at=None))
         is None
     )
+
+
+def test_the_queue_mark_fits_the_admin_list_schema() -> None:
+    """C-UI (#271): the list row schema (additionalProperties false) carries finished_early."""
+    import json
+    from pathlib import Path
+
+    import jsonschema
+
+    schema = json.loads(
+        (
+            Path(__file__).resolve().parents[3] / "docs/contracts/schemas/admin-previsit-list.schema.json"
+        ).read_text(encoding="utf-8")
+    )
+    part = schema["$defs"]["row"]["properties"]["finished_early"]
+    for block in (bitir.record({"coughing_blood": "Kanlı balgam"}, ["coughing_blood"]), bitir.record({}, [])):
+        jsonschema.validate(_finished_early(_row(block)), part)
