@@ -2262,11 +2262,12 @@ vsc-controller,
     transition: none !important;
   }
 }
+/* A weak device (few cores or little memory; reduced motion has its own @media above) keeps the answer keys'
+   entrance (--d-move, --stagger): it is only opacity and transform, cheap everywhere (kit 3f.2, owner: the
+   answer options appeared plain). The heavier morphs and stage moves stay short. */
 .stg[data-power="low"] {
-  --d-move: 120ms;
   --d-morph: 120ms;
   --d-stage: 160ms;
-  --stagger: 0ms;
   --sp-soft: linear;
   --sp-smooth: linear;
 }
