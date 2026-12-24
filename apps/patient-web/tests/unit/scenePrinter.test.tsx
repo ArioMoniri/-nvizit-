@@ -58,3 +58,23 @@ describe("the print scene's printer", () => {
     expect(document.querySelector(".sg-printer")).toBeNull();
   });
 });
+
+describe("which printer scene render may play", () => {
+  it("never plays the first, turned-down render: the shipped pack's printer scenes give way to the drawn printer", async () => {
+    const real = await vi.importActual<typeof import("@/stage/scene")>("@/stage/scene");
+    expect(real.sceneClip("walk_to_printer")).toBeNull();
+    expect(real.sceneClip("at_printer")).toBeNull();
+  });
+
+  it("plays a new render only when its entry names a sha256 that is not a retired one", async () => {
+    const real = await vi.importActual<typeof import("@/stage/scene")>("@/stage/scene");
+    const { MANIFEST } = await vi.importActual<typeof import("@/stage/mascot")>("@/stage/mascot");
+    const entry = { file: "/stage/clips/walk-to-printer.mp4", duration: 6.16, loop: null, paced: false };
+    const withSha = (sha?: string) => ({ ...MANIFEST, scenes: { ...MANIFEST.scenes, walk_to_printer: { ...entry, sha256: sha } } });
+    expect(real.sceneClip("walk_to_printer", withSha())).toBeNull();
+    expect(real.sceneClip("walk_to_printer", withSha([...real.RETIRED_PRINTER_SHAS][0]))).toBeNull();
+    expect(real.sceneClip("walk_to_printer", withSha("f".repeat(64)))?.file).toBe(entry.file);
+    // Other scenes are untouched.
+    expect(real.sceneClip("notepad_show")).toEqual(MANIFEST.scenes?.notepad_show ?? null);
+  });
+});
