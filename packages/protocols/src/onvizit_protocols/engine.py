@@ -2726,7 +2726,10 @@ class SessionEngine:
             precedence=self._precedence(acc, pack, frontier),
             deferred=sorted(self._deferred(acc, pack)) if pack is not None else [],
             narrative=self._narrative(acc, pack)
-            | {"follow_waiting": self._follow_waiting(acc, pack, frontier, screen)},
+            | {
+                "follow_waiting": self._follow_waiting(acc, pack, frontier, screen),
+                "story_reopen": self._story_reopen(acc, pack, frontier, screen),
+            },
             active_items=list(frontier.active) if frontier else [],
             provisional_items=sorted(frontier.provisional_only) if frontier else [],
             progress={
@@ -2937,6 +2940,38 @@ class SessionEngine:
             if not set(entry.covers) <= told:
                 return n
         return None
+
+    def _story_reopen(
+        self, acc: _Acc, pack: CompiledPack | None, frontier: Frontier | None, screen: str
+    ) -> str | None:
+        """Site retest P0 (sim review r13 M6 with owner decision 111's order): the told red flag whose
+        "no" lets the story that red flag closed open again (``narrative_reopened`` with ``item_id``), or
+        None. Only in the question phase (or at the batched check, before it began) once no red-flag
+        question is due (:meth:`_red_flags_due`): what the same story told beside the denied flag (a chest
+        pain and its red flags) is asked before the story screen comes back. Never after RED, once the end check began, a second time, with no turn
+        left, while another told red flag waits for its check or once a red flag was answered "yes"."""
+        if (
+            pack is None
+            or frontier is None
+            or screen not in ("question", "confirm")  # as the API's M6 check: the end check's turn too
+            or acc.red is not None
+            or acc.final_check
+            or acc.closed
+            or acc.narrative_closed != "red_flag"
+            or acc.narrative_reopened
+            or acc.narrative_turns >= acc.narrative_max_turns
+        ):
+            return None
+        red = {i for i, item in pack.items.items() if item.red_flag}
+        if any(a.get("value") == "yes" for i, a in acc.answers.items() if i in red):
+            return None
+        told = [f for f in self._described(acc) if f.item_id in red and f.value == "yes"]
+        if any(f.item_id not in acc.answers for f in told):
+            return None  # another told red flag is still to be asked
+        if self._red_flags_due(acc, pack, frontier):
+            return None
+        denied = [f.item_id for f in told if acc.answers[f.item_id].get("value") == "no"]
+        return denied[0] if denied else None
 
     def _red_flags_due(self, acc: _Acc, pack: CompiledPack, frontier: Frontier) -> frozenset[str]:
         """Sim review r26 N1: the questions that must come before the story opens again for a follow
