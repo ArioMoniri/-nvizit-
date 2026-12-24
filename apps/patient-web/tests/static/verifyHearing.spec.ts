@@ -74,11 +74,12 @@ test(`hearing prompts in a long visit [${VIEW}] ${process.env.MIC_FILE?.split("/
   await page.mouse.click(v.width / 2, Math.round(v.height * 0.3));
   // The pod's echo case: a "far, poor" verdict after a short final, every 1.5 s, for the whole visit.
   const verdict = { type: "hearing", stt_run_id: RUN, utterance: 0, rms_dbfs: -48, noise_dbfs: -52, snr_db: 4, clipping_pct: 0, speech_ratio: 0.5, speech_ms: 600, confidence: null, quality: "poor", distance: "far", reason: "quiet" };
-  const tick = setInterval(() => sock?.send(JSON.stringify(verdict)), 1500);
+  const tick = setInterval(() => { if (!process.env.NOVERDICT) sock?.send(JSON.stringify(verdict)); }, 1500);
   try {
     for (let screen = 0; screen < Number(process.env.SCREENS ?? 6); screen++) {
       await booth.wait(12_000);
-      if (booth.shows("Bilmiyorum")) await booth.tap("Bilmiyorum", 5000).catch(() => undefined);
+      if (process.env.FIRST === "hayir" && booth.shows("Hayır")) await booth.tap("Hayır", 5000).catch(() => undefined);
+      else if (booth.shows("Bilmiyorum")) await booth.tap("Bilmiyorum", 5000).catch(() => undefined);
       else if (booth.shows("Hayır")) await booth.tap("Hayır", 5000).catch(() => undefined);
       else if (booth.shows("Yanıtınız")) { await booth.tap("Yanıtınız"); await booth.type("100"); await booth.tap(/^Gönder/, 5000).catch(() => undefined); }
     }
