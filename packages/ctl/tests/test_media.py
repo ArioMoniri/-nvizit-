@@ -286,6 +286,26 @@ def test_a_release_built_with_the_new_manifest_keeps_the_extended_media(
     assert media.active(pod) is not None
 
 
+def test_two_deltas_keep_the_media_bound_to_the_manifest_between_them(
+    pod: config.Bootstrap, tmp_path: Path
+) -> None:
+    """12-24: a pack imported for A and extended A -> B -> C was bound to {A, C}; the release built for B
+    found "no media for this release" and every line was spoken live."""
+    media.import_pack(pod, io.BytesIO(make_pack()))
+    _, mid, _ = media.apply_delta(pod, io.BytesIO(make_delta(tmp_path)))
+    middle = (pod.media / media.CLIP_MANIFEST).read_bytes()
+    (tmp_path / "second").mkdir()
+    _, end, _ = media.apply_delta(
+        pod, io.BytesIO(make_delta(tmp_path / "second", new={"d" * 64: b"clip-four-audio"}, old=middle))
+    )
+    assert end.clip_manifest_sha256 != mid.clip_manifest_sha256
+    (pod.prefix / "current" / "BUNDLE.json").write_text(
+        json.dumps({"clip_manifest_sha256": mid.clip_manifest_sha256})
+    )
+    assert media.active(pod) is not None, "the release of the manifest between the two deltas keeps the media"
+    assert media.check(pod.media).clips == 4
+
+
 @pytest.mark.parametrize("problem", ["other_from", "tampered", "no_media"])
 def test_a_refused_delta_leaves_the_media_untouched(
     pod: config.Bootstrap, tmp_path: Path, problem: str

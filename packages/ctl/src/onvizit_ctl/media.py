@@ -215,11 +215,14 @@ def active(cfg: Bootstrap) -> Media | None:
 
 
 def _bindings(info: dict[str, Any]) -> set[str]:
-    """The release manifests a pack in place serves: its own, and the one it was imported for before
-    deltas extended it."""
-    return {str(info.get("clip_manifest_sha256", "")), str(info.get("release_clip_manifest_sha256", ""))} - {
-        ""
-    }
+    """The release manifests a pack in place serves: its own, the one it was imported for, and every one a
+    delta extended on the way (``served_clip_manifests``). A delta only adds clips, so the media still holds
+    every clip of each. 12-24: a pack imported for df07, extended df07 -> 082b -> da5b, was bound to {df07,
+    da5b} only, and the 082b release found no media."""
+    served = info.get("served_clip_manifests")
+    extra = {str(s) for s in served} if isinstance(served, list) else set()
+    named = {str(info.get("clip_manifest_sha256", "")), str(info.get("release_clip_manifest_sha256", ""))}
+    return (named | extra) - {""}
 
 
 def pack_mascot(cfg: Bootstrap) -> Path | None:
@@ -445,9 +448,12 @@ def apply_delta(cfg: Bootstrap, source: IO[bytes]) -> Applied:
         media_info = _json(work / INFO)
         binding = media_info.get("release_clip_manifest_sha256") or media_info.get("clip_manifest_sha256")
         mouth_count = len({r for r in in_place if r.startswith(MOUTH)} | set(mouths))
+        served = media_info.get("served_clip_manifests")
+        passed = {*(served if isinstance(served, list) else []), start}
         media_info.update(
             clip_manifest_sha256=goal,
             release_clip_manifest_sha256=binding,
+            served_clip_manifests=sorted(passed - {goal, binding}),
             clips=len(manifest),
             masters=int(media_info.get("masters", 0)) + sum(1 for k in added if k.startswith("masters/")),
             mouth=mouth_count,
