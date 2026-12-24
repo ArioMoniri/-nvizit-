@@ -33,6 +33,7 @@ from .frontier import (
     complaint_words,
     compute_frontier,
     follow_up_group,
+    follow_up_parents,
 )
 from .frontier import may_hold as _may_hold
 from .frontier import module_shut as _module_shut_for_good
@@ -1966,7 +1967,7 @@ class SessionEngine:
             if i not in ids and (item.section in sections or item.module in modules or i in extra)
         )
 
-    def _context(self, acc: _Acc, pack: CompiledPack, item_id: str) -> dict[str, str] | None:
+    def _context(self, acc: _Acc, pack: CompiledPack, item_id: str) -> dict[str, Any] | None:
         """Lead-in context for a follow-up: the signed label of a related described fact (same
         module first, then the fact whose answer opened the item's module, then a told chief complaint
         for the questions that describe it, then same section, the last only for a topical section:
@@ -1974,6 +1975,10 @@ class SessionEngine:
         a model. Owner report 2026-12 (wrong topic lead-in): told diabetes no longer leads into the
         dermatology atopy question, both of them merely in the generic ``history`` section; when in
         doubt there is no lead-in."""
+        resumed = self._resumed_parent(acc, pack, item_id)
+        if resumed is not None:
+            loc = self._localized(pack.department_code, acc.language)
+            return {"about_item": resumed, "about_label": loc.labels[resumed], "resumed": True}
         item = pack.items[item_id]
         facts = [f for f in self._described(acc) if f.item_id != item_id]
         match = next((f for f in facts if item.module and pack.items[f.item_id].module == item.module), None)
@@ -1993,6 +1998,29 @@ class SessionEngine:
             return None
         loc = self._localized(pack.department_code, acc.language)
         return {"about_item": match.item_id, "about_label": loc.labels[match.item_id]}
+
+    @staticmethod
+    def _resumed_parent(acc: _Acc, pack: CompiledPack, item_id: str) -> str | None:
+        """Owner report 2026-12-24 (C-ORDER): a follow-up asked later than right after its parent's
+        answer (a red flag came between, or the visit resumed) carries that parent as its context
+        («Ailenizde bir hastalık olduğunu söylediniz. Hangi hastalık?»): the latest answered parent of
+        ``item_id`` (:func:`follow_up_parents`), when the answer just before was neither that parent nor
+        another of its follow-ups. None: asked in its block, or no parent answered. Signed label only (P2)."""
+        parents = follow_up_parents(pack)
+        mine = parents.get(item_id)
+        if not mine:
+            return None
+        answered = [i for i in acc.answers if i != item_id]
+        opener = next((p for p in reversed(answered) if p in mine), None)
+        if opener is None:
+            return None
+        family = {opener}
+        grown = True
+        while grown:
+            more = {i for i, ps in parents.items() if ps & family} - family
+            grown = bool(more)
+            family |= more
+        return None if answered[-1] in family else opener
 
     @staticmethod
     def _waived(acc: _Acc) -> frozenset[str]:

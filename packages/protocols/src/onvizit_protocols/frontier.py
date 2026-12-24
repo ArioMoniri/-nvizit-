@@ -349,6 +349,55 @@ def follow_up_order(pack: CompiledPack, ids: Iterable[str], related: frozenset[s
     return sorted(ordered, key=lambda i: follow_up_group(pack, related, i))
 
 
+#: Owner report 2026-12-24 (C-ORDER): items whose answers only fill in who the patient is. A trigger that
+#: reads one of them (the pregnancy module on sex and age) opens a section, not a follow-up of a question.
+_NOT_A_PARENT = frozenset({"sex", "age_years"})
+_PARENTS: dict[int, tuple[CompiledPack, dict[str, frozenset[str]]]] = {}
+
+
+def follow_up_parents(pack: CompiledPack) -> dict[str, frozenset[str]]:
+    """Owner report 2026-12-24 (C-ORDER): the follow-ups of a question. A trigger that reads one question
+    (besides the items it opens) and opens a module or items makes each opened item a follow-up of that
+    question: «Ailenizde hastalık var mı?» opens «Hangi hastalık?» (``t_family_detail``), «Ameliyat oldunuz
+    mu?» the surgery list, an allergy "yes" the allergy list. Triggers reading sex or age, or more than one
+    question (the onset number's bucket and its own number), open no follow-up block."""
+    cached = _PARENTS.get(id(pack))
+    if cached is not None and cached[0] is pack:
+        return cached[1]
+    parents: dict[str, set[str]] = {}
+    for t in pack.triggers:
+        if t.when is None:
+            continue
+        targets = {i for i, item in pack.items.items() if item.module in t.activate_modules}
+        targets |= set(t.activate_items)
+        reads = {i for i in predicate_items(t.when) if i in pack.items} - targets
+        if len(reads) != 1 or reads & _NOT_A_PARENT:
+            continue
+        for i in targets:
+            if i in pack.items and pack.items[i].derived_from is None:
+                parents.setdefault(i, set()).update(reads)
+    result = {i: frozenset(p) for i, p in parents.items()}
+    _PARENTS[id(pack)] = (pack, result)
+    return result
+
+
+def follow_up_block(
+    pack: CompiledPack, answers: Mapping[str, Any], ordered: Iterable[str]
+) -> tuple[str, ...]:
+    """Owner report 2026-12-24 (C-ORDER): the open follow-ups of the latest answered question that has any
+    (answers in the order given), in ``ordered``'s order: asked next, as one block, so the patient never
+    meets «Hangi hastalık?» ten questions after «Ailenizde hastalık var mı?». Empty: none open."""
+    parents = follow_up_parents(pack)
+    ids = [i for i in ordered if i in parents]
+    if not ids:
+        return ()
+    for p in reversed(list(answers)):
+        kids = tuple(i for i in ids if p in parents[i])
+        if kids:
+            return kids
+    return ()
+
+
 #: Site finding 2026-12-22 (item 4): the item whose told text is the patient's complaint.
 COMPLAINT_ITEM = "chief_complaint"
 #: The least ``item_vocab.term_score`` that names a flag: a synonym stem, a label word pair or the whole
@@ -772,6 +821,26 @@ def compute_frontier(pack: CompiledPack, inp: FrontierInput) -> Frontier:
     if pinned:  # sim review r21 C4: the told red flag that closed the story comes first of all
         ordered = pinned + tuple(i for i in ordered if i not in inp.pinned)
         candidates = pinned
+    # Owner report 2026-12-24 (C-ORDER): the follow-ups a parent answer opened («Ailenizde hastalık var mı?»
+    # «Evet» → «Hangi hastalık?») are asked next, as one block. Only what is due right now at the head goes
+    # first (owner decision 111 and the red-flag order): a pinned told flag, a red flag, a RED-rule input or a
+    # told value that opens a red flag the patient mentioned; then the block resumes. Ordering only (P2, P6):
+    # the same eligible set, a follow-up only ever earlier.
+    block = follow_up_block(pack, inp.answers, ordered)
+    if block:
+        reds_due = frozenset(reds)
+
+        def due(i: str) -> bool:
+            return items[i].red_flag or i in inp.pinned or i in reds_due
+
+        head = 0
+        while head < len(ordered) and ordered[head] not in block and due(ordered[head]):
+            head += 1
+        ordered = ordered[:head] + block + tuple(i for i in ordered[head:] if i not in block)
+        if head == 0:
+            candidates = block
+        else:
+            candidates = tuple(i for i in candidates if i in ordered[:head]) or ordered[:head]
     return Frontier(
         active=active,
         covered=covered,
