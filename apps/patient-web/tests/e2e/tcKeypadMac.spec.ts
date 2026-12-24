@@ -10,6 +10,7 @@ import { FixtureApi } from "./fixtureApi";
  */
 const SIZES = [
   { name: "laptop", width: 1440, height: 900 },
+  { name: "laptop-13", width: 1280, height: 800 },
   { name: "kiosk-landscape", width: 1920, height: 1080 },
   { name: "kiosk-portrait", width: 1080, height: 1920 },
 ] as const;
@@ -38,13 +39,32 @@ for (const size of SIZES) {
         }
         return text;
       };
+      // Where the tray and its "1" key are, every 100 ms for 2 s (a tray that never settles cannot be clicked).
+      const track = await page.evaluate(async () => {
+        const out: string[] = [];
+        for (let k = 0; k < 20; k += 1) {
+          const d = document.querySelector<HTMLElement>(".sg-dock");
+          const key = [...document.querySelectorAll<HTMLElement>(".sg-dock button.sg-key")].find((b) => b.textContent === "1");
+          const r = (e?: Element | null) => (e ? (({ x, y, width, height }) => [x, y, width, height].map((v) => Math.round(v)).join(","))(e.getBoundingClientRect()) : "-");
+          const cs = d ? getComputedStyle(d) : null;
+          out.push(`${k}: dock ${r(d)} style.w=${d?.style.width} h=${d?.style.height} op=${cs?.opacity} vis=${cs?.visibility} tr=${cs?.transform} | key1 ${r(key)} op=${key ? getComputedStyle(key).opacity : "-"} | top@key=${key ? (() => { const b = key.getBoundingClientRect(); const t = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2); return t ? `${t.tagName}.${String(t.className).slice(0, 40)}` : "none"; })() : "-"}`);
+          await new Promise((res) => setTimeout(res, 100));
+        }
+        return out;
+      });
+      console.log(`[tcKeypadMac ${info.project.name} ${size.name}] track:\n${track.join("\n")}`);
+      await page.screenshot({ path: info.outputPath("before.png") });
       const focused = await page.evaluate(() => document.activeElement?.className ?? "");
       console.log(`[tcKeypadMac ${info.project.name} ${size.name}] focused: ${focused}`);
       const digits = ["1", "0", "0", "0", "0"];
       for (let n = 0; n < digits.length; n += 1) {
         const key = pad.locator("button.sg-key", { hasText: new RegExp(`^${digits[n]}$`) });
-        await key.click({ timeout: 5000 }).catch((e) => errors.push(`click ${n}: ${String(e).slice(0, 300)}`));
+        // A real mouse click at the key's centre (as a person does: no waiting for the key to hold still).
+        const box = await key.boundingBox();
+        if (box) await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+        else errors.push(`click ${n}: the key has no box`);
         await page.waitForTimeout(250);
+        if (n === 0) await page.screenshot({ path: info.outputPath("after-1.png") });
         const state = await page.evaluate(() => ({
           dock: document.querySelector(".sg-dock")?.getAttribute("data-d") ?? "none",
           filled: document.querySelectorAll(".sg-tc i.is-f").length,
