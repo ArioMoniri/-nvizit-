@@ -59,7 +59,8 @@ _CLIP_HEADERS = ("content-type", "content-length", "cache-control", "etag")
 
 
 def clip_not_found() -> SafeError:
-    """A clip the speech service does not hold (not a session problem: the booth falls back to live speech)."""
+    """A clip the speech service does not hold (not a session problem: the booth falls back to live
+    speech)."""
     return SafeError("clip_not_found", "Ses dosyası bulunamadı.", status_code=404)
 
 

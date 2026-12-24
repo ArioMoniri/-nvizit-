@@ -292,12 +292,20 @@ def active_modules(pack: CompiledPack, answers: Mapping[str, Any]) -> tuple[set[
     return modules, items
 
 
+#: Owner finding 16 (kit 3f.1, kardiyoloji): the pack's own "Önemli belirtiler" section.
+WARNING_SECTION = "warning_signs"
+
+
 def static_order(pack: CompiledPack, ids: Iterable[str]) -> list[str]:
-    """Tier first, red flags first within a tier, then catalogue order."""
+    """Tier first, red flags first within a tier, then catalogue order. Owner finding 16: a question of the
+    pack's "Önemli belirtiler" section (``warning_signs``: kardiyoloji's ``cp_breathless``, a RED-rule input
+    that is no red flag) is asked with the red flags of its tier, so the section is not opened again after
+    the medicines and the allergies. Ordering only, and only ever earlier (P2, P6)."""
 
     def key(i: str) -> tuple[int, int, int]:
         item = pack.items[i]
-        return (_TIER_RANK[item.tier], 0 if item.red_flag else 1, pack.order_index(i))
+        first = item.red_flag or getattr(item, "section", None) == WARNING_SECTION
+        return (_TIER_RANK[item.tier], 0 if first else 1, pack.order_index(i))
 
     return sorted(ids, key=key)
 
