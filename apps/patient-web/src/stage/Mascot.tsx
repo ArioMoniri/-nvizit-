@@ -90,7 +90,7 @@ export function Mascot({
   onEnded?: () => void;
   onWrapped?: () => void;
   onFailed?: (clip: string) => void;
-  /** A line video that could not follow its voice in time: the generic speaking loop plays this line. */
+  /** A line video that could not follow its voice in time: her calm loop plays this line (finding 6). */
   onLate?: (src: string) => void;
 }) {
   // Every clip asked for so far keeps its element (preloaded, instant to return to).
@@ -402,13 +402,16 @@ export function Mascot({
   const shownUnder = under !== frame.src ? under : null;
   // The still shows until a clip has painted; the clip painted last stays up while the next one loads.
   const still = !frame.src || painted === null || broken.includes(frame.src);
-  // Owner decision 202: over his rest pose only (his still), his mouth opens and closes with a live voice.
+  // Over the rest pose only (the still): her mouth with a line that has no video of its own (finding 6), his with a
+  // live voice (owner decision 202), opening and closing with that voice.
   const mouth = frame.mouth && frame.src === null ? MOUTHS[frame.mouth] : undefined;
   const noBase = useCallback(() => null, []);
   return (
     <div ref={host} className={`sg-actor ${className}`} aria-hidden="true" data-mascot={frame.state} data-clip={still && frame.src && broken.includes(frame.src) ? "still" : (frame.clip ?? "still")}>
+      {/* back to her still (a line with no video of its own, finding 6): whole at once under the clip, which fades
+          out over it, so she is never see-through for a moment (the same as the v1.0.0 train) */}
       {/* eslint-disable-next-line @next/next/no-img-element -- a bundled still, composited with the clips */}
-      <img className={still ? "is-on" : ""} src={frame.still} alt="" draggable={false} />
+      <img className={still ? "is-on" : ""} src={frame.still} alt="" draggable={false} style={still ? { transition: "none" } : undefined} />
       {frame.detail ? (
         // eslint-disable-next-line @next/next/no-img-element -- a bundled still, composited with the clips
         <img

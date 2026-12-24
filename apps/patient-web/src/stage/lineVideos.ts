@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
  * Lip-synced line videos (owner decisions 11, 13, 93): silent videos of the host saying one line, keyed by
  * the clip key of that line (sha256 of the spoken text), served by the gateway's mascot mount next to the
  * booth. The booth plays one together with the line's voice clip, at the same rate. A line without a video
- * gets the generic speaking loop; a booth without the folder (the cloud product) asks once and plays none.
+ * keeps her calm rest loop, mouth closed (owner finding 6, never the generic speaking loop); a booth without the folder (the cloud product) asks once and plays none.
  *
  * Owner decision 110: a line whose voice was regenerated (a higher quality) after its video was made is listed
  * under `stale` in the index: its video no longer matches the voice, so none is played and the host takes the

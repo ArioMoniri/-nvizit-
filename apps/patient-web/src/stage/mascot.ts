@@ -93,11 +93,12 @@ export interface Manifest {
 export const MANIFEST = manifestJson as unknown as Manifest;
 
 /**
- * The mouth of a character's idle loop, for the lines he says live with no clip (stage/MouthLayer.tsx; from
- * claude/av-sync, scripts/media/mouth_sprites.py): his open mouths, where they go in the loop's first frame
- * (`box`, fractions of the frame), and the head's motion over the loop (`track[i]`: the affine map from the
- * first frame to frame i, `[a, b, c, d, tx, ty]`, translation in fractions of the frame). Owner decision 202:
- * the colleague's, for his live told confirmations.
+ * The mouth of a character's idle loop, for the lines said with no lip-synced video (stage/MouthLayer.tsx; from
+ * claude/av-sync, scripts/media/mouth_sprites.py, cut from the character's own speaking loop, nothing generated):
+ * the open mouths, where they go in the loop's first frame (`box`, fractions of the frame), and the head's motion
+ * over the loop (`track[i]`: the affine map from the first frame to frame i, `[a, b, c, d, tx, ty]`, translation
+ * in fractions of the frame). Viva's (`idle`, finding 6, the same files as the v1.0.0 train) for her lines with no
+ * video of their own; the colleague's (owner decision 202) for his live told confirmations.
  */
 export interface MouthTrack {
   box: [number, number, number, number];
@@ -144,7 +145,7 @@ export type MascotEvent =
   /** The loop in progress wrapped round. */
   | { type: "wrapped" }
   | { type: "failed"; clip: string }
-  /** The line video could not follow its voice in time: this line gets the generic speaking loop. */
+  /** The line video could not follow its voice in time: this line gets her calm loop (finding 6). */
   | { type: "late"; clip: string }
   /** The visit turned serious (a red-flag fact was told), for good. */
   | { type: "serious" }
@@ -203,7 +204,7 @@ export function mascotReducer(st: MascotState, e: MascotEvent): MascotState {
         case "checking_notes":
           return { ...st, playing: "look_up" };
         case "speaking":
-          // The lip-synced clip is over and she still speaks: the generic loop takes over.
+          // The lip-synced clip is over and she still speaks: her calm loop takes over (never the generic one).
           return st.lip ? { ...st, lip: null } : st;
         default:
           return st;
@@ -216,6 +217,9 @@ export function mascotReducer(st: MascotState, e: MascotEvent): MascotState {
       return st.failed.includes(e.clip) ? st : { ...st, failed: [...st.failed, e.clip], lip: st.lip === e.clip ? null : st.lip, reaction: st.reaction === e.clip ? null : st.reaction };
   }
 }
+
+/** Her calm rest loop: what she shows while a line with no lip-synced video of its own is said (finding 6). */
+export const CALM: ClipKey = "idle";
 
 const CLIP: Record<MascotName, ClipKey> = {
   idle: "idle",
@@ -265,21 +269,29 @@ export interface Frame {
   detail?: { src: string; box: [number, number, number, number] };
   /** Over the still (`src` null): the mouth layer of this clip's track (stage/MouthLayer.tsx). */
   mouth?: ClipKey;
-  /** He talks with no clip of his own: the mouth over his rest pose opens and closes with the voice. */
+  /** A line said with no lip-synced video (hers, finding 6; his live ones): the mouth over the rest pose opens and closes with the voice. */
   talking?: boolean;
 }
 
 /** What to show for a state: the clip with its rate and sound, or the still when clips are off or broken. */
-export function frame(st: MascotState, settings: MascotSettings, manifest: Manifest = MANIFEST): Frame {
-  const key = CLIP[st.playing];
-  const info = manifest.clips[key];
+export function frame(st: MascotState, settings: MascotSettings, manifest: Manifest = MANIFEST, mouths: Mouths = MOUTHS): Frame {
   const still = manifest.still.host;
   const base = { state: st.playing, still };
   if (!settings.clips) return { ...base, clip: null, src: null, loop: false, from: 0, rate: 1, volume: 0 };
   const lip = st.playing === "speaking" && st.lip && !st.failed.includes(st.lip) ? st.lip : null;
   if (lip) return { ...base, clip: "speaking", src: lip, loop: false, from: 0, rate: settings.rate, volume: 0 };
+  // Owner finding 6 (3f.2): a line with no lip-synced video of its own (none made, it failed, it ran late, or it
+  // ended before the voice) never gets the generic speaking loop, whose mouth says other words. She stands in
+  // her still pose (the first frame of her idle loop) with her mouth over it, driven by that line's own voice
+  // (its envelope on the voice's clock, else the live level; stage/MouthLayer.tsx): open with its sounds, closed
+  // in its pauses and once it is over. Without her mouth sprites: her calm rest loop, mouth closed (the serious
+  // loop after a red flag).
+  if (st.playing === "speaking" && mouths.idle) return { ...base, clip: null, src: null, loop: false, from: 0, rate: 1, volume: 0, mouth: "idle", talking: true };
+  const calm = st.playing === "speaking";
+  const key = calm ? CALM : CLIP[st.playing];
+  const info = manifest.clips[key];
   // A one-shot reaction, or the serious loop where she would idle: only when that clip is bundled and plays.
-  const extra = st.reaction ?? (st.serious && (st.playing === "idle" || st.playing === "look_up") ? "serious" : null);
+  const extra = st.reaction ?? (st.serious && (calm || st.playing === "idle" || st.playing === "look_up") ? "serious" : null);
   const standin = extra ? REACTION_STANDIN[extra] : undefined;
   const stand = standin && !st.failed.includes(standin) ? manifest.clips[standin] : undefined;
   // The stand-in is a short part of its pose (about 2 s), not the whole turn.
@@ -305,7 +317,8 @@ export function colleagueFrame(speaking: boolean, settings: MascotSettings, fail
 
 /** The host's own clips, to load ahead of their first use. */
 export const HOST_CLIPS: readonly string[] = [
-  ...(["idle", "speaking", "notes", "check", "lookaway", "hold", "lookback"] as const).map((k) => MANIFEST.clips[k].file),
+  // Not the generic speaking loop: she never plays it (finding 6), so it is not fetched ahead either.
+  ...(["idle", "notes", "check", "lookaway", "hold", "lookback"] as const).map((k) => MANIFEST.clips[k].file),
   // RB-62: her notepad, shown on the first tap without waiting for the file.
   ...(MANIFEST.scenes?.notepad_show ? [MANIFEST.scenes.notepad_show.file] : []),
 ];
