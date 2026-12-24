@@ -66,3 +66,20 @@ async def test_the_handoff_reads_the_rows_approval_stamp(pod_factory, staff_head
     await pod.settle()
     assert (await pod.row(one.person.tc))["patient_story_approved_at"] is not None
     assert not any(p["code"] == "story_unapproved" for p in await _prompts(pod, sid, staff_headers))
+
+
+@pytest.mark.parametrize("reason", ["tired", "other"])
+async def test_tired_and_other_still_follow_the_switch(pod_factory, reason):
+    """C-MED: ``early`` (the «Bitir» block) comes only from «Bitir»; another finish-early reason with the
+    switch off keeps no completion mark and no «Erken bitirildi» block."""
+    one = case(IdentityGenerator(seed=6393 + (reason == "other")), "dahiliye", age=33, sex="M")
+    pod = pod_factory(one)
+    await save_incomplete(pod, on=False)
+    sid, _, _ = await part_way(pod, one.person.tc, answers=1)
+    r = await pod.client.post(f"/api/v1/sessions/{sid}/finish-early", json={"reason": reason})
+    assert r.status_code == 200, r.text
+    assert r.json().get("bitir") is None
+    await pod.drive(sid, r.json())
+    extras = json.loads((await pod.row(one.person.tc))["content_json"])["_onvizit"]
+    assert "completion" not in extras and "finished_early" not in extras
+    assert not any(line["rule_id"].startswith("bitir") for line in extras.get("staff_lines") or [])
