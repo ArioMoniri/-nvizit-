@@ -160,6 +160,7 @@ from onvizit_protocols.understand import (
     proxied_relative,
     says_not_known,
     strip_said_words,
+    stt_misheard_no,
     threshold_words_kept,
     tokens,
     understand,
@@ -6395,8 +6396,16 @@ class BoothService:
         if source == "none" and spec.get("kind") != "free_text" and dialogue.restated(text):
             # "karnım ağrıyor dedim zaten": acknowledged, then the same question (never "anlayamadım").
             intent, source = "restated", "rules"
+        # C-FLOW (kit 3f.2): a bare no word speech-to-text turned into a real word ("yoo" as "Uyuyor",
+        # "yok la" as "Yokla") on a red flag or a yes/no RED-rule input goes to no model lane: nothing is
+        # read and the question is asked again (a red flag is never skipped).
+        misheard = (
+            (red_flag or bool(getattr(terms, "red_rule", False)))
+            and spec.get("kind") == "yes_no"
+            and stt_misheard_no(text)
+        )
         # 2. Only when that found nothing: the model lane classifies the reply (a value or an intent).
-        if source == "none" and await self.ai_allowed(db, session_id, "extraction"):
+        if source == "none" and not misheard and await self.ai_allowed(db, session_id, "extraction"):
             idents = await self.known_identifiers(db, loaded)
             res = await self.s.inference.interpret(
                 session_id, spec, anonymise(text, idents), language, idents
