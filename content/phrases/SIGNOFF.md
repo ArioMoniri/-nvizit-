@@ -313,7 +313,9 @@ family history, social history, other. Any item no template covers reads `fact` 
 Changing any sentence above needs a new sign-off recorded here (`packages/protocols/tests/test_story.py`
 checks that every template in code is written here verbatim).
 
-## Story brief templates: plain read-back (2026-12-24, owner request; wording for C-MED)
+## Story brief templates: plain read-back (2026-12-24, owner request)
+
+Signed off by the owner 2026-12-24, via ON-SITE (#271), after C-MED's medical review (no objection; #271). Covers every row in this section: the plain lines, the value lines, «{value} var.» and both closing lines.
 
 Owner request 2026-12-24: the patient's read-back lists the facts plainly, without «… belirttiniz» on every line, and closes once with «Bunları belirttiniz. Doğru mu?» (a line with no facts). Patient voice only; the staff voice is unchanged. These rows replace the matching 2026-12-12 rows.
 
