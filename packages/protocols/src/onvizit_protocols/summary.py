@@ -311,6 +311,7 @@ def build_patient_summary(
     voice: str = "patient",
     lists: Mapping[str, Sequence[Mapping[str, Any]]] | None = None,
     said: Mapping[str, str] | None = None,
+    contradicted: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """PatientSummary shape from api.md, without ``clip_url`` and ``document_hash``.
 
@@ -408,6 +409,7 @@ def build_patient_summary(
                 told=told_shown,
                 lists=lists,
                 said=said,
+                contradicted=contradicted if voice == "staff" else None,
             ),
             "triage": {
                 "level": level,
