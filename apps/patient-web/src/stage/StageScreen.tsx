@@ -1715,7 +1715,10 @@ export default function StageScreen({
   const byCol = !!shownCast && shownCast.speaker !== "viva";
   // The caption over an off-screen voice: the colleague's name, or "Vela soruyor" (signed phrase).
   // In the opening Vela introduces herself: her name alone, not "Vela soruyor".
-  const offName = shownBy === "vela" ? (inIntro ? presentation.vela.name : (copy?.p.offscreen_asks ?? t.chat.phrases.offscreen_asks).replace("{name}", presentation.vela.name)) : presentation.colleague.name;
+  // 3f.2 (owner, #271 item 2): "Vela soruyor" only over a question she asks; over any other line of hers (the
+  // safety line, a lead-in the api had her voice because the host has no clip of it on this pod) her name alone.
+  const velaAsks = !inIntro && !!shown?.line.question;
+  const offName = shownBy === "vela" ? (velaAsks ? (copy?.p.offscreen_asks ?? t.chat.phrases.offscreen_asks).replace("{name}", presentation.vela.name) : presentation.vela.name) : presentation.colleague.name;
   // The tile over her torso: the patient's words as they are heard, or why they cannot be heard.
   // The distance hint stands in the listening bar where the dock has one, else in this tile (no words yet).
   // Why she cannot hear is no longer this tile's line: it is its own notice (MicNotice, below).
