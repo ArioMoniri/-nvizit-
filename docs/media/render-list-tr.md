@@ -32,6 +32,13 @@ Lines that carry patient values stay live and are not on this list. Every line b
 4. **8 acknowledgements** that the booth now says live: «Anladım.», «Teşekkürler.», «Teşekkür ederim, not aldım.», «Tamam, yazdım.», «Kaldığımız yerden devam edelim.», «Şimdi şu soruyu soruyorum:», «Not aldım», «Teşekkürler, ilettik.».
    - Three other acknowledgements already have a cbcb clip and are not listed: «Anladım, teşekkürler.», «Teşekkürler, not aldım. Devam edelim.» and «Haklısınız, kusura bakmayın.».
 
+## Voice, Turkish batch 2 (after delta 222e2e3c26cb, before the non-Turkish batch)
+The 2 cp_rest_20min told-confirmations skipped in batch 1, now with the numeral written as the booth speaks it (the booth's spoken normaliser, `compiler.normalise_clip_text`, turns «20» into «yirmi» before keying). These keys are on the expanded text; the old numeral-text keys are removed from the list.
+1. «Göğüs ağrınızın dinlenirken başladığını ve yirmi dakikadan uzun sürdüğünü söylediniz. Doğru anladım mı?», key `53d3bc84faae1afff55cd02c26c8b4a665b1763f50ed4ce4511e54c1230159b9`
+2. «Hastanın göğüs ağrısının dinlenirken başladığını ve yirmi dakikadan uzun sürdüğünü söylediniz. Doğru anladım mı?», key `222d609bc28492c85c7e2a98ad351a0cd5875113407016deebb8e4982fcd597d`
+
+Not needed: «Anladım, teşekkürler.» (the acknowledgement the owner approved). It already has a Viva clip in cbcb (key `a357eb9f5c3b…`).
+
 ## Voice, non-Turkish batch (after all the Turkish voice lines)
 Key rule for other languages: sha256("<lang>:" + the NFC, whitespace-collapsed text).
 1. Arabic T.C. "invalid" line, corrected to the formal plural (ar.ts / booth_phrase_clips.py ONBOARDING_AR["invalid"]): «يبدو أن في الرقم خطأ. هل تدخلونه مرة أخرى؟», key `8e204acce18ab14d3f80977d9cc3a5cdd51735eb1bba5c936ce0e978c85ec508`. Until it is voiced, it plays in the live voice.

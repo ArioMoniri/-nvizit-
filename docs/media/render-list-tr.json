@@ -6668,18 +6668,6 @@
   },
   {
    "group": "told_confirmation",
-   "id": "cp_rest_20min",
-   "key": "01a0bb0f26afe7b3a41db7b3963dbaba6acb1be8d52454befd5fb3da3b955a85",
-   "text": "Göğüs ağrınızın dinlenirken başladığını ve 20 dakikadan uzun sürdüğünü söylediniz. Doğru anladım mı?"
-  },
-  {
-   "group": "told_confirmation",
-   "id": "cp_rest_20min",
-   "key": "0dbb43ca58622609455058e035913c86beb93aa27c9285a0610c5ade436b82a4",
-   "text": "Hastanın göğüs ağrısının dinlenirken başladığını ve 20 dakikadan uzun sürdüğünü söylediniz. Doğru anladım mı?"
-  },
-  {
-   "group": "told_confirmation",
    "id": "dialysis_missed",
    "key": "912b1f2fcb927bdb58ce790f770870af1d3914aad5a65155d716f19266fc4989",
    "text": "Hastanın son diyaliz seansını kaçırdığını söylediniz. Doğru anladım mı?"
@@ -7602,6 +7590,18 @@
    "key": "8e204acce18ab14d3f80977d9cc3a5cdd51735eb1bba5c936ce0e978c85ec508",
    "text": "يبدو أن في الرقم خطأ. هل تدخلونه مرة أخرى؟",
    "lang": "ar"
+  },
+  {
+   "group": "told_confirmation_batch2",
+   "id": "cp_rest_20min",
+   "key": "53d3bc84faae1afff55cd02c26c8b4a665b1763f50ed4ce4511e54c1230159b9",
+   "text": "Göğüs ağrınızın dinlenirken başladığını ve yirmi dakikadan uzun sürdüğünü söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation_batch2",
+   "id": "cp_rest_20min",
+   "key": "222d609bc28492c85c7e2a98ad351a0cd5875113407016deebb8e4982fcd597d",
+   "text": "Hastanın göğüs ağrısının dinlenirken başladığını ve yirmi dakikadan uzun sürdüğünü söylediniz. Doğru anladım mı?"
   }
  ]
 }
