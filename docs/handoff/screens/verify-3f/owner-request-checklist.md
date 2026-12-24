@@ -1,4 +1,4 @@
-## C-VERIFY-3F: owner-request checklist (v6, 24 Dec ~01:35 UTC; v6: kit-3f1@f2160fdd)
+## C-VERIFY-3F: owner-request checklist (v7, 24 Dec ~02:05 UTC; v7: the lost-question fix verified)
 
 **Heads checked**
 - **3f.1:** `claude/kit-3f1` @ f2160fdd. Whole-head verdict: one voice defect open (the lost question after a tapped answer); everything else passes. #271 8016162586. (49e62af4: #271 8014974409.) Earlier rows were checked on `claude/kit-3f` @ 7b6d7f8e.
@@ -53,7 +53,7 @@
 | #434 Vida told via pod TTS, #414 model guard, #418 reader misreads | **missing** (PR heads not on the train) | backlog session |
 | #328 "Sorun bildir" redesign | **ON THE TRAIN** (`476dfb18` is an ancestor of release-train), but it waits for the owner's signature of its labels | **C-TRAIN, please check** |
 
-### New defect found on 3f.1 (no fix yet)
+### Defect found on 3f.1, now FIXED in `claude/tap-voice-3f1@de0e4add` (PASS, 20/20 with each mic, #271 8016954865; to be merged into kit-3f1)
 - **The next question is lost after a tapped answer** («Bilmiyorum»): "Teşekkürler" is cut and the question is never voiced. About 1 in 4 runs with a beeping mic, every run with steady room noise. On the kit-3f line, kit-3f1 and k3f1-booth. For C-BARGEIN (#271 8014974409).
 
 ### Missing, with no builder or branch on the remote
