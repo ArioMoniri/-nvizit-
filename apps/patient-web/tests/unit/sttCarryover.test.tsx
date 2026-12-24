@@ -65,26 +65,41 @@ const STORY_Q = {
   group_id: null,
 };
 
-async function open() {
+const PICK_Q = {
+  ...STORY_Q,
+  item_id: "pain_kind",
+  kind: "single_choice",
+  text_tr: "Ağrı nasıl bir ağrı? Baskı mı, yanma mı, batma mı?",
+  options: [
+    { code: "pressing", text_tr: "Baskı" },
+    { code: "burning", text_tr: "Yanma" },
+    { code: "stabbing", text_tr: "Batma" },
+  ],
+};
+
+async function open(question: Record<string, unknown> = STORY_Q, voice: Record<string, unknown> = { confirm_heard: true }, state = "question_1") {
   window.sessionStorage.setItem(`onvizit.stage.intro.${SID}`, "1");
-  const base = { ...((await import("../fixtures/states/question_1.json")).default as Record<string, unknown>), consents: ["health_data_processing", "voice_recording"], mode: "voice", question: STORY_Q };
+  const fixture = (await import(`../fixtures/states/${state}.json`)).default as Record<string, unknown>;
+  const base = { ...fixture, consents: ["health_data_processing", "voice_recording"], mode: "voice", ...(question === null ? {} : { question }) };
+  const stage = { ...STAGE, voice };
   const posts: { url: string; body: Record<string, unknown> }[] = [];
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
     const url = String(input);
     const method = init?.method ?? "GET";
     const body = init?.body && typeof init.body === "string" ? JSON.parse(init.body) : null;
     if (method === "POST" && !url.endsWith("/tts")) posts.push({ url, body });
-    if (url.includes("/booth/presentation")) return json(STAGE);
+    if (url.includes("/booth/presentation")) return json(stage);
     if (url.endsWith("/tts")) return json({ clip_url: "/api/v1/clips/line.wav", speaker: "viva" });
     if (url.includes("/booth/phrases")) return json({ error: { code: "not_found", message_tr: "Yok", retryable: false } }, 404);
     if (url.includes("/interpret")) return json({ item_id: "pain_story", language: "tr", candidates: [], needs_confirmation: false, intent: null, source: "none", display: body?.text ?? "" });
     return json(base);
   });
-  render(<SessionRunner booth={podContext(Presentation.parse(STAGE), SID)} sessionId={SID} />);
+  render(<SessionRunner booth={podContext(Presentation.parse(stage), SID)} sessionId={SID} />);
   await waitFor(() => expect(document.querySelector(".stg")).not.toBeNull(), { timeout: 9000 });
   await act(() => vi.advanceTimersByTimeAsync(6000));
+  const answers = () => posts.filter((p) => /\/answers$/.test(p.url)).map((p) => p.body);
   const sent = () => posts.filter((p) => /\/(answers|narrative|interpret)/.test(p.url)).map((p) => JSON.stringify(p.body)).join("\n");
-  return { sent };
+  return { sent, answers };
 }
 /** The patient speaks: the voice first (the session becomes a voice session, the turn settles), then the words. */
 async function speak(text: string) {
@@ -167,5 +182,32 @@ describe("#472: what the microphone heard carries over", () => {
     // The pause after the last words: what was heard goes to the field (what we heard, RB-67), after the typed words.
     await act(() => vi.advanceTimersByTimeAsync(4000));
     await waitFor(async () => expect((await field()).value).toBe("dün başladı göğsüm sıkışıyor"), { timeout: 5000 });
+  }, 40_000);
+});
+
+describe("#472 never swallows a spoken pick (decision 208)", () => {
+  it.each([1, 2, 3, 4, 5, 6])("an option said aloud is shown pressed, then sent (run %i)", async () => {
+    const { answers } = await open(PICK_Q, { confirm_heard: false });
+    await speak("yanma");
+    act(() => mic.voice(false));
+    // The pause after the words, then the pick's moment shown pressed (voice.heard_pick_ms, 1500).
+    await act(() => vi.advanceTimersByTimeAsync(1500));
+    await waitFor(() => expect(document.querySelector(".sg-opt[aria-pressed='true']")?.textContent).toContain("Yanma"), { timeout: 4000 });
+    await act(() => vi.advanceTimersByTimeAsync(2500));
+    await waitFor(() => expect(answers()).toContainEqual(expect.objectContaining({ item_id: "pain_kind", value: "burning" })), { timeout: 4000 });
+    expect(screen.queryByRole("textbox")).toBeNull();
+  }, 40_000);
+
+  it("a touch on the words heard on a yes/no screen never opens the keyboard: the spoken yes still goes", async () => {
+    const { answers } = await open(null as unknown as Record<string, unknown>, { confirm_heard: false });
+    await speak("evet");
+    const words = document.querySelector(".sg-heard p") as HTMLElement | null;
+    expect(words?.hasAttribute("data-edit")).toBe(false);
+    if (words) fireEvent.click(words);
+    expect(screen.queryByRole("textbox")).toBeNull();
+    act(() => mic.voice(false));
+    await act(() => vi.advanceTimersByTimeAsync(4500));
+    await waitFor(() => expect(answers().length).toBe(1), { timeout: 4000 });
+    expect(answers()[0]).toMatchObject({ value: "yes" });
   }, 40_000);
 });
