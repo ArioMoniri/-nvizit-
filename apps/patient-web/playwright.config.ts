@@ -28,7 +28,7 @@ export default defineConfig({
       ? [
           {
             name: "booth-webkit",
-            testMatch: /(shape|scroll|notepad|tcPaste)\.spec\.ts$/,
+            testMatch: /(shape|scroll|notepad|notepadMatch|notepadScroll|tcPaste)\.spec\.ts$/,
             retries: 1,
             use: { ...devices["Desktop Safari"], viewport: { width: 1280, height: 900 }, deviceScaleFactor: 1, hasTouch: true },
           },
