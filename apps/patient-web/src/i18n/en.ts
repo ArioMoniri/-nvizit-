@@ -805,6 +805,10 @@ export const en: Dict = {
     heardCheck: "This is what we understood. If it is right, send it; if not, correct it.",
     heardSend: "Send as it is",
     heardAgain: "Say it again",
+    /** Owner request 2026-12-24: the held words show with this key; only it opens the field. */
+    heardEdit: "Edit",
+    /** Owner request 2026-12-24: why the microphone shows its «!» mark (stage/hearing.ts poorReason). */
+    micReason: { poorClose: "Your voice comes through too loud; please step back a little.", poorFar: "Your voice comes through too quietly; please come a little closer.", poorNoisy: "It is very noisy here; your voice was not heard clearly." },
     sectionDone: (name: string) => `${name}: done`,
     close: "Close",
     skipped: "Left empty",

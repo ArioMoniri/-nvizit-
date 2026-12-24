@@ -34,14 +34,25 @@ export function MediaBanners({ gaps, roles, busy, onRequest }: Props) {
   const missing = lipsync.languages.filter((x) => x.missing > 0);
   const counts = (rows: { language: string; n: number }[]) =>
     rows.map((x) => t("mediaBanner.pending.count", { lang: langName(x.language), n: fmtNumber(x.n) })).join(" · ");
+  const trVideo = gaps.data.turkish?.video_missing ?? 0;
+  const trVoice = gaps.data.turkish?.voice_missing ?? 0;
+  const trClarify = gaps.data.turkish?.video_clarify ?? 0;
   const rerenders = (upgrade.languages ?? []).filter((x) => x.count > 0).map((x) => ({ language: x.language, n: x.count }));
   return (
     <>
-      {lipsync.count + upgrade.count > 0 ? (
+      {lipsync.count + upgrade.count + trVideo + trVoice > 0 ? (
         <section className="onp-warning onp-mbanner" aria-label={t("mediaBanner.pending.title")} data-testid="banner-pending">
           <strong className="onp-mbanner__title">{t("mediaBanner.pending.title")}</strong>
           {gaps.data.making !== "none" ? <p>{t("mediaBanner.pending.making")}</p> : null}
           <ul className="onp-mbanner__list">
+            {trVideo > 0 ? (
+              <li data-kind="tr-video">
+                {trClarify > 0
+                  ? t("mediaBanner.pending.trVideoSplit", { n: fmtNumber(trVideo), c: fmtNumber(trClarify), q: fmtNumber(trVideo - trClarify) })
+                  : t("mediaBanner.pending.trVideo", { n: fmtNumber(trVideo) })}
+              </li>
+            ) : null}
+            {trVoice > 0 ? <li data-kind="tr-voice">{t("mediaBanner.pending.trVoice", { n: fmtNumber(trVoice) })}</li> : null}
             {lipsync.count > 0 ? (
               <li data-kind="lipsync">
                 {t("mediaBanner.pending.lipsync", { counts: counts(missing.map((x) => ({ language: x.language, n: x.missing }))), n: fmtNumber(lipsync.count) })}

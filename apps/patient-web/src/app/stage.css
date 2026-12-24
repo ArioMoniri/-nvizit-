@@ -1318,15 +1318,19 @@ html:has(.stg) {
   border-radius: 0;
 }
 .sg-alt {
+  /* One button system (owner, 2026-12-24): the second key is as wide as the tray above it (its measured width,
+     --dkw; 19rem at least), the same height and radius, centred under it; filled primary above, outlined here. */
+  --aw: max(19rem, var(--dkw, 0px));
   position: absolute;
   z-index: 4;
   inset-inline-start: 50%;
-  width: 19rem;
+  width: var(--aw);
   max-width: calc(100vw - 1.5rem);
-  margin-inline-start: max(-9.5rem, calc(-50vw + 0.75rem));
+  margin-inline-start: max(calc(var(--aw) / -2), calc(-50vw + 0.75rem));
   bottom: 1.1rem;
   height: 3.5rem;
   border-radius: 999px;
+  box-shadow: inset 0 0 0 1.5px rgba(26, 102, 224, 0.55);
   font-weight: 600;
   color: var(--ink);
   text-align: center;
@@ -1345,7 +1349,7 @@ html:has(.stg) {
 .stg[data-stage="call"] .sg-alt,
 .stg[data-stage="hv"] .sg-alt {
   background: #fff;
-  box-shadow: var(--edge);
+  box-shadow: inset 0 0 0 1.5px rgba(26, 102, 224, 0.55), var(--edge);
 }
 @media (min-aspect-ratio: 1/1) {
   .sg-alt {
@@ -1474,6 +1478,54 @@ html:has(.stg) {
   pointer-events: none;
   border-radius: 50%;
   box-shadow: 0 0 0 0.15rem #fff;
+}
+/* what was heard, shown before it is sent (owner request 2026-12-24): read-only, wraps, «Düzenle» beside it */
+.sg-field--held {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  min-block-size: 3rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.sg-held__edit {
+  flex: none;
+  min-inline-size: 6rem;
+  min-block-size: 3rem;
+}
+/* the «!» mark is a button with its reason (owner request 2026-12-24): a 44 px target over the small dot */
+.sg-hist > .sg-qmark--tap {
+  pointer-events: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.sg-qmark--tap::before {
+  content: "";
+  position: absolute;
+  inset: -0.85rem;
+}
+.sg-qmark--tap:focus-visible {
+  outline: 0.2rem solid var(--sg-accent, #a35a00);
+  outline-offset: 0.15rem;
+}
+.sg-qmark-tip {
+  position: absolute;
+  inset-block-start: calc(100% + 0.5rem);
+  inset-inline-end: 0;
+  z-index: 5;
+  inline-size: max-content;
+  max-inline-size: min(18rem, 70vw);
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.75rem;
+  background: #fff8ee;
+  color: #4a2a00;
+  border: 1px solid #a35a00;
+  font-size: 0.95rem;
+  line-height: 1.35;
+  white-space: normal;
+  box-shadow: 0 0.25rem 1rem rgb(0 0 0 / 14%);
 }
 @media (prefers-reduced-motion: reduce) {
   .sg-bars i {
@@ -2538,7 +2590,10 @@ html:has(.stg) {
 .sg-story {
   list-style: none;
   margin: 0;
-  padding: 0;
+  /* scrolled, its first line is never cut at the top edge: room above it, and a soft fade over that room */
+  padding: 0.6rem 0 0;
+  mask-image: linear-gradient(to bottom, transparent 0, #000 0.75rem);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 0.75rem);
   display: grid;
   gap: 0.6rem;
   max-height: 46vh;
@@ -2561,6 +2616,7 @@ html:has(.stg) {
   flex: 1 1 16rem;
 }
 .sg-storyfix {
+  align-self: center;
   min-height: 44px;
   min-width: 44px;
   padding: 0 1rem;

@@ -145,9 +145,17 @@ describe("what we heard", () => {
 
   it("with the setting on, the transcript waits in the field; the corrected text is what is sent", async () => {
     const calls = await speakAndPause({ ...STAGE, voice: { confirm_heard: true } });
-    const field = await screen.findByRole("textbox", { name: tr.stage.field }, { timeout: 15000 });
-    expect(field).toHaveValue("sanırım üç gündür");
+    // Owner request 2026-12-24: the words are shown, not opened for editing: no field, no keyboard, the focus
+    // on «Düzenle»; only its tap opens the field.
+    const edit = await screen.findByRole("button", { name: tr.stage.heardEdit }, { timeout: 15000 });
+    expect(screen.getByTestId("held-words")).toHaveTextContent("sanırım üç gündür");
+    expect(screen.queryByRole("textbox", { name: tr.stage.field })).toBeNull();
+    expect(edit).toHaveFocus();
     expect(screen.getByText(tr.stage.heardCheck, { selector: ".sg-heardnote" })).toBeInTheDocument();
+    await userEvent.click(edit);
+    const field = await screen.findByRole("textbox", { name: tr.stage.field });
+    expect(field).toHaveValue("sanırım üç gündür");
+    await waitFor(() => expect(field).toHaveFocus());
     // While the field holds what was heard, the keys say what they do with it (signed, decision 127).
     expect(screen.getByRole("button", { name: tr.stage.heardAgain })).toBeInTheDocument();
     expect(calls.filter((c) => c.method === "POST" && c.url.includes("/answers"))).toEqual([]);
@@ -158,6 +166,16 @@ describe("what we heard", () => {
     const sent = calls.filter((c) => c.method === "POST" && c.url.includes("/answers")).map((c) => (c.body as { text?: string }).text);
     expect(sent).toContain("sanırım beş gündür");
     expect(sent).not.toContain("sanırım üç gündür");
+  }, 30_000);
+
+  it("what was heard is sent as it is with «Böyle gönderin», the keyboard never opened", async () => {
+    const calls = await speakAndPause({ ...STAGE, voice: { confirm_heard: true } });
+    await screen.findByRole("button", { name: tr.stage.heardEdit }, { timeout: 15000 });
+    await userEvent.click(screen.getByRole("button", { name: tr.stage.heardSend }));
+    await waitFor(() => expect(calls.some((c) => c.method === "POST" && c.url.includes("/answers"))).toBe(true));
+    expect(screen.queryByRole("textbox", { name: tr.stage.field })).toBeNull();
+    const sent = calls.filter((c) => c.method === "POST" && c.url.includes("/answers")).map((c) => (c.body as { text?: string }).text);
+    expect(sent).toContain("sanırım üç gündür");
   }, 30_000);
 
   it("with the setting off, the spoken reply is sent after the pause, as before", async () => {

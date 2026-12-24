@@ -25,7 +25,7 @@ import { useSpeech } from "@/chat/useSpeech";
 import { voiceSounding } from "@/lib/voiceClock";
 import { DatePick, OnsetStrip, PageCounts, ScaleRow, Stepper, isOnset } from "@/chat/widgets";
 import { pageAnswers, type PageAnswer } from "@/stage/pageCounts";
-import { Key, Listening, Options, QualityMark, TypeTray, YesNo, type Option } from "./Dock";
+import { Key, Listening, MicMark, Options, TypeTray, YesNo, type Option } from "./Dock";
 import { BodyMap } from "./BodyMap";
 import { CelebrationLayer } from "./Celebration";
 import { Glass } from "./Glass";
@@ -57,7 +57,7 @@ import { HOST_CLIPS, MANIFEST, colleagueFrame, frame, initialMascot, mascotReduc
 import { markQuiet, markRecorded, markStageIntro, stageIntroSeen, toldQuiet } from "./session";
 import { tcIntroSaid } from "./useTcIntro";
 import { BARGE_LEVEL, currentStep, heardVoice, initialTurn, isAsideEcho, overHer, phaseOf, shownStep, turnReducer, voiceOf, type Line, type Step, type TurnSettings, type Voice } from "./turn";
-import { distanceHint, hearingLine, type HearingKey, type HearingVerdict } from "./hearing";
+import { distanceHint, hearingLine, poorReason, type HearingKey, type HearingVerdict } from "./hearing";
 import { countHearing } from "./hearingCount";
 import { distanceOf, qualityOf } from "@/lib/vad";
 import { useLineVideos } from "./lineVideos";
@@ -202,6 +202,9 @@ export default function StageScreen({
   // with the field: closed any other way than by sending, the field's words are the patient's own.
   const [heardDraft, setHeardDraft] = useState<HeardDraft | null>(null);
   if (!kb && heardDraft) setHeardDraft(null);
+  // Owner request 2026-12-24: what was heard is shown with «Düzenle»; the keyboard comes only on that tap.
+  const [heldReview, setHeldReview] = useState(false);
+  if (heldReview && !heardDraft) setHeldReview(false);
   /** #429: an option named by voice, shown pressed on the tiles until it is sent (or a tap replaces it). */
   const [heardPick, setHeardPick] = useState<(Heard & { codes: string[]; sttRunId: string | null; audio: Promise<Blob | null>; words: SttWord[] }) | null>(null);
   const [focusKey, setFocusKey] = useState(0);
@@ -336,6 +339,7 @@ export default function StageScreen({
       cancelRecording: () => sttReset(),
       focus: () => {
         carryHeard();
+        setHeldReview(false);
         setKb(true);
         setFocusKey((n) => n + 1);
       },
@@ -588,6 +592,8 @@ export default function StageScreen({
     const keyed = keyedRef.current;
     const before = typedRef.current.trim();
     setTyped((v) => (keyed && v ? [draft.text.trim(), v].filter(Boolean).join(" ") : before && before !== draft.text.trim() ? `${before} ${draft.text}` : draft.text));
+    // Shown, not opened for editing (owner request 2026-12-24): keys already typed on a keyboard keep the field.
+    setHeldReview(!keyed);
     setKb(true);
     setFocusKey((n) => n + 1);
   };
@@ -705,6 +711,7 @@ export default function StageScreen({
     hush();
     carryHeard();
     send({ type: "tap", settings });
+    setHeldReview(false);
     setKb(true);
     setFocusKey((n) => n + 1);
   };
@@ -1066,11 +1073,14 @@ export default function StageScreen({
   const canAnswer = !!copy && !!ask && !chat.waiting && !turn.waiting && chat.queue.length === 0 && asked && !inIntro;
   const micLost = voiceAllowed && (sttStatus === "denied" || sttStatus === "error");
   const quality = latest?.quality ?? null;
+  // Why the «!» shows (owner request 2026-12-24): too loud, too quiet or too noisy, from the same verdict.
+  const poorWhy = poorReason(latest);
+  const micReason = micLive && poorWhy ? s.micReason[poorWhy] : null;
   const listening = (
     <Listening
       label={turn.muted || micLost ? s.muted : phase === "thinking" ? s.waiting : hint ? s.hearing[hint] : s.listening}
       live={micLive}
-      meter={{ level: stt.level, speech: stt.voice.speech, quality, label: s.hearing.meter, qualityLabel: quality === "good" ? s.hearing.qualityGood : s.hearing.qualityPoor }}
+      meter={{ level: stt.level, speech: stt.voice.speech, quality, label: s.hearing.meter, qualityLabel: quality === "good" ? s.hearing.qualityGood : (micReason ?? s.hearing.qualityPoor) }}
     />
   );
   // On-site spec D3 (voice stays primary): while an answer is asked and no field has the focus, any printable
@@ -1087,6 +1097,7 @@ export default function StageScreen({
         hush();
         send({ type: "tap", settings });
         setTyped((v) => v + ch);
+        setHeldReview(false);
         setKb(true);
         setFocusKey((n) => n + 1);
       },
@@ -1138,6 +1149,7 @@ export default function StageScreen({
           focusKey={focusKey}
           sendLabel={heardDraft ? s.heardSend : undefined}
           voiceLabel={heardDraft ? s.heardAgain : undefined}
+          review={heardDraft && heldReview ? { label: s.heardEdit, onEdit: () => (setHeldReview(false), setFocusKey((n) => n + 1)) } : undefined}
         />
       </>
     ),
@@ -1224,6 +1236,18 @@ export default function StageScreen({
         }}
         sendLabel={s.heardSend}
         voiceLabel={s.heardAgain}
+        review={
+          heldReview
+            ? {
+                label: s.heardEdit,
+                onEdit: () => {
+                  setHeldReview(false);
+                  setHeardDraft((d) => (d ? { ...d, withOptions: false } : d));
+                  setFocusKey((n) => n + 1);
+                },
+              }
+            : undefined
+        }
       />
     </>
   );
@@ -1977,11 +2001,12 @@ export default function StageScreen({
           </Glass>
           {voiceAllowed ? (
             <Glass lens={lens} className="sg-hist sg-mic">
-              <button type="button" aria-label={turn.muted ? s.micOn : s.micOff} aria-pressed={!turn.muted} onClick={() => send({ type: "mute", on: !turn.muted })}>
+              <button type="button" aria-label={micReason ? `${turn.muted ? s.micOn : s.micOff}. ${micReason}` : turn.muted ? s.micOn : s.micOff} aria-pressed={!turn.muted} onClick={() => send({ type: "mute", on: !turn.muted })}>
                 <Ico name={turn.muted ? "micOff" : "mic"} />
               </button>
-              {/* How the last answer was heard, on every dock (the listening bar is not on all of them). */}
-              {micLive && quality ? <QualityMark className="sg-qmark--badge" q={quality} label={quality === "good" ? s.hearing.qualityGood : s.hearing.qualityPoor} /> : null}
+              {/* How the last answer was heard, on every dock (the listening bar is not on all of them); the «!»
+                  always with its reason (owner request 2026-12-24). */}
+              {micLive && quality ? <MicMark className="sg-qmark--badge" q={quality} goodLabel={s.hearing.qualityGood} reason={micReason} /> : null}
             </Glass>
           ) : null}
           {presentation.reports.enabled && state.screen !== "red" ? (

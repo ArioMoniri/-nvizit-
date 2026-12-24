@@ -22,7 +22,7 @@ const line = (n: number, language: string, extra: Record<string, unknown>) => ({
   ...extra,
 });
 
-type Over = { making?: "tr_urgent" | "none"; lipsync?: number[]; upgrade?: Record<string, number> };
+type Over = { making?: "tr_urgent" | "none"; lipsync?: number[]; upgrade?: Record<string, number>; turkish?: { video_missing: number; video_clarify?: number; voice_missing: number } };
 function gaps(over: Over = {}): Load<MediaGaps> {
   const [en, ar, ru] = over.lipsync ?? [412, 398, 405];
   const upgrade = over.upgrade ?? { tr: 233, en: 201, ar: 199, ru: 196 };
@@ -32,6 +32,7 @@ function gaps(over: Over = {}): Load<MediaGaps> {
     data: {
       enabled: true,
       making: over.making ?? "tr_urgent",
+      turkish: over.turkish ?? { video_missing: 491, video_clarify: 25, voice_missing: 134 },
       lipsync: {
         languages: [
           { language: "en", missing: en, fallback: en },
@@ -65,6 +66,8 @@ describe("pending media banner", () => {
     const pending = screen.getByRole("region", { name: "Bekleyen medya" });
     expect(pending).toHaveTextContent("Şu anda yalnızca acil Türkçe medya üretiliyor. Aşağıdakiler sırada bekliyor:");
     expect(rows("Bekleyen medya")).toEqual([
+      "Kendi videosu olmayan Türkçe satırlar: 491 (25 açıklama kalıbı, 466 soru)",
+      "Ses klibi olmayan Türkçe satırlar (kiosk canlı seslendiriyor): 134",
       "İngilizce, Arapça ve Rusça satır videoları: İngilizce 412 · Arapça 398 · Rusça 405 (toplam 1.215)",
       "Kalite için yeniden üretilecek videolar: Türkçe 233 · İngilizce 201 · Arapça 199 · Rusça 196 (toplam 829)",
     ]);
@@ -75,8 +78,9 @@ describe("pending media banner", () => {
   });
 
   it("follows the numbers it is sent, not fixed ones; a language with nothing left drops out", () => {
-    show(gaps({ lipsync: [3, 0, 1], upgrade: { tr: 5 } }));
+    show(gaps({ lipsync: [3, 0, 1], upgrade: { tr: 5 }, turkish: { video_missing: 0, voice_missing: 2 } }));
     expect(rows("Bekleyen medya")).toEqual([
+      "Ses klibi olmayan Türkçe satırlar (kiosk canlı seslendiriyor): 2",
       "İngilizce, Arapça ve Rusça satır videoları: İngilizce 3 · Rusça 1 (toplam 4)",
       "Kalite için yeniden üretilecek videolar: Türkçe 5 (toplam 5)",
     ]);
@@ -85,11 +89,11 @@ describe("pending media banner", () => {
   it("leaves out the sentence on what is made now when the pod is set to none, and reads in English", () => {
     show(gaps({ making: "none" }), "en", ["auditor"]);
     expect(screen.getByRole("region", { name: "Media still pending" })).not.toHaveTextContent("Only urgent Turkish media");
-    expect(rows("Media still pending")[1]).toBe("Videos to be made again for quality: Turkish 233 · English 201 · Arabic 199 · Russian 196 (829 in all)");
+    expect(rows("Media still pending")[3]).toBe("Videos to be made again for quality: Turkish 233 · English 201 · Arabic 199 · Russian 196 (829 in all)");
   });
 
   it("shows nothing once nothing waits, or while the flag is off", () => {
-    const { unmount } = show(gaps({ lipsync: [0, 0, 0], upgrade: {} }));
+    const { unmount } = show(gaps({ lipsync: [0, 0, 0], upgrade: {}, turkish: { video_missing: 0, voice_missing: 0 } }));
     expect(screen.queryByTestId("banner-pending")).toBeNull();
     unmount();
     show({ status: "ready", data: { enabled: false } } as unknown as Load<MediaGaps>);

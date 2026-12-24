@@ -276,6 +276,12 @@ async def test_a_turkish_video_is_the_fallback_and_a_video_below_the_quality_is_
     assert [x["line_id"] for x in lent["upgrade"]["lines"]] == [tr_sha]
     assert lent["upgrade"]["lines"][0]["quality"] is None
     assert lent["upgrade"]["languages"] == [{"language": "tr", "count": 1}]
+    # The Turkish lines still waiting: the lent line has its video now, so one fewer is missing one.
+    assert before["turkish"]["voice_missing"] > 0 and before["turkish"]["video_missing"] > 0
+    assert 0 <= before["turkish"]["video_clarify"] <= before["turkish"]["video_missing"]
+    assert lent["turkish"]["video_missing"] == before["turkish"]["video_missing"] - 1
+    voiced = clip_kit.media_gaps(cat, Media({}, {tr_sha: object()}, {}), "1080")
+    assert voiced["turkish"]["voice_missing"] == before["turkish"]["voice_missing"] - 1
 
     # The pending media banner's re-renders per language: read from the media, summing to the whole count.
     low = {tr_sha: {"quality": "720"}, own_sha: {"quality": "720"}}

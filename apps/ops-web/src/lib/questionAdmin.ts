@@ -84,6 +84,8 @@ export type MediaGaps =
       /** What is being made now (ONVIZIT_MEDIA_MAKING): the pending banner's sentence above the counts. */
       making?: "tr_urgent" | "none";
       lipsync: { languages: { language: "en" | "ar" | "ru"; missing: number; fallback: number }[]; count: number; lines: (GapLine & { fallback: boolean })[] };
+      /** The Turkish lines still waiting: no lip-sync video of their own, no voice clip; older pods send none. */
+      turkish?: { video_missing: number; video_clarify?: number; voice_missing: number };
       upgrade: {
         quality: string;
         count: number;

@@ -129,6 +129,11 @@ def media_gaps(cat: Catalogue, media: Media, video_quality: str, listed: int = L
     fallback = dict.fromkeys(missing, 0)
     upgrade: list[dict[str, Any]] = []
     seen: set[tuple[str, str]] = set()
+    # The Turkish lines still waiting (the pending media banner): no lip-sync video of their own (lines that
+    # can have one), and no voice clip at all (the booth says them live meanwhile). Distinct wordings.
+    tr_video: set[str] = set()
+    tr_clarify: set[str] = set()  # of those, the clarify templates (C-MOTION's tier B; the rest are questions)
+    tr_voice: set[str] = set()
     for dep in cat.departments():
         pack = cat.pack(dep)
         tr = cat.texts(dep, "tr")
@@ -147,6 +152,13 @@ def media_gaps(cat: Catalogue, media: Media, video_quality: str, listed: int = L
                     "label": item.label_tr,
                     "red_flag": item.red_flag,
                 }
+                if language == "tr":
+                    if not media.has_voice(active.sha256):
+                        tr_voice.add(active.sha256)
+                    if state["state"] == "plate" and state.get("eligible"):
+                        tr_video.add(active.sha256)
+                        if parsed.field == "clarify":
+                            tr_clarify.add(active.sha256)
                 if state["state"] == "lip_sync":
                     if below(VIDEO, state.get("quality"), video_quality) and ("u", active.sha256) not in seen:
                         seen.add(("u", active.sha256))
@@ -168,6 +180,11 @@ def media_gaps(cat: Catalogue, media: Media, video_quality: str, listed: int = L
             ],
             "count": sum(len(v) for v in missing.values()),
             "lines": [x for v in missing.values() for x in v][:listed],
+        },
+        "turkish": {
+            "video_missing": len(tr_video),
+            "video_clarify": len(tr_clarify),
+            "voice_missing": len(tr_voice),
         },
         "upgrade": {
             "quality": video_quality,

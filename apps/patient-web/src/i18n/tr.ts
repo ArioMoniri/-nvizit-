@@ -928,6 +928,10 @@ export const tr = {
     heardCheck: "Söylediklerinizi böyle anladık. Doğruysa gönderin, değilse düzeltin.",
     heardSend: "Böyle gönderin",
     heardAgain: "Yeniden söyleyin",
+    /** Owner request 2026-12-24: the held words show with this key; only it opens the field. */
+    heardEdit: "Düzenle",
+    /** Owner request 2026-12-24: why the microphone shows its «!» mark (stage/hearing.ts poorReason). */
+    micReason: { poorClose: "Ses çok yüksek geliyor; biraz uzaklaşın.", poorFar: "Ses çok kısık geliyor; biraz yaklaşın.", poorNoisy: "Ortam çok gürültülü; sesiniz net duyulmadı." },
     sectionDone: (name: string) => `${name} tamam`,
     close: "Kapat",
     skipped: "Boş bırakıldı",
