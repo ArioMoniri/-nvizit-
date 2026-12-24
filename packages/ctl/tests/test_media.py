@@ -332,6 +332,23 @@ def test_without_a_pack_the_release_clips_are_served(pod: config.Bootstrap) -> N
     assert _served(pod, "b" * 64) is None
 
 
+def test_the_api_offers_no_clip_the_folder_does_not_hold(pod: config.Bootstrap) -> None:
+    """12-23: a release whose manifest named its clips and no folder holding them had every clip of whole
+    visits answered 404. The api now gets an empty manifest (the booth speaks live at once)."""
+    _, manifest = media.clip_paths(pod)
+    assert media.unserved(pod) == (2, 0)
+    assert config.render_env(pod, "api", SECRETS)["ONVIZIT_CLIPS_MANIFEST"] == str(manifest)
+    gone = sorted(pod.clips.glob("*.mp3"))[0]
+    gone.unlink()
+    assert media.unserved(pod) == (2, 1)
+    offered = Path(config.render_env(pod, "api", SECRETS)["ONVIZIT_CLIPS_MANIFEST"])
+    assert offered == pod.run_dir / media.NO_CLIPS and json.loads(offered.read_text()) == {}
+    # The speech service still reads the folder: what is there is served when asked for.
+    assert config.render_env(pod, "inference", SECRETS)["ONVIZIT_CLIP_STATIC_DIRS"] == str(pod.clips)
+    gone.write_bytes(b"back")
+    assert config.render_env(pod, "api", SECRETS)["ONVIZIT_CLIPS_MANIFEST"] == str(manifest)
+
+
 def test_media_status_prints_where_the_voice_is_read_and_written(pod: config.Bootstrap, capsys) -> None:
     """#430: the speech service's environment is not readable on a pod; ``media status`` says the paths."""
     assert cli.main(["--config", str(pod.path), "media", "status"]) == 0

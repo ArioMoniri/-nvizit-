@@ -614,7 +614,8 @@ def render_env(cfg: Bootstrap, process: str, secrets: Mapping[str, str]) -> dict
             "ONVIZIT_STORAGE_ROOT": str(cfg.objects),
             "ONVIZIT_PACKS_DIR": str(cfg.knowledge / "content" / "packs"),
             "ONVIZIT_LEXICON_DIR": str(cfg.knowledge / "content" / "lexicon"),
-            "ONVIZIT_CLIPS_MANIFEST": str(media.clip_paths(cfg)[1]),
+            # Only clips the folder holds are offered (media.api_manifest): none, when it lacks any.
+            "ONVIZIT_CLIPS_MANIFEST": str(media.api_manifest(cfg)),
             # The committed WHO ICD-11 list and the side list: the built-in ICD table set of the admin panel.
             "ONVIZIT_ICD_CODES_DIR": str(cfg.knowledge / "codes"),
             "ONVIZIT_ACCESS_SCHEME": cfg.scheme,
