@@ -1037,6 +1037,20 @@ def _predicate_ids(p: Any) -> set[str]:
     return out | _predicate_ids(getattr(p, "not_", None))
 
 
+async def _story_approved(db: AsyncSession, loaded: Loaded) -> bool:
+    """C-MED condition 2 (#271, «Bitir»): the read-back counts as approved only as the row records it
+    (``patient_story_approved_at``, set when the approval's ``story_sha256`` is the written story's): an
+    approval of an older version of the story is not one. No row yet: not approved."""
+    from sqlalchemy import select
+
+    from onvizit_api.models import PrevisitRecord
+
+    stamp = await db.scalar(
+        select(PrevisitRecord.patient_story_approved_at).where(PrevisitRecord.session_id == loaded.session_id)
+    )
+    return stamp is not None
+
+
 async def handoff(
     svc: BoothService, db: AsyncSession, loaded: Loaded, summary: dict[str, Any] | None = None
 ) -> dict[str, Any]:
@@ -1191,7 +1205,7 @@ async def handoff(
         top: list[dict[str, Any]] = []
         if line := bitir.staff_line(len(unasked)):
             top.append({"code": "finished_early", "text_tr": line, "labels_tr": [label(i) for i in unasked]})
-        if (to_plain(get(state, "story_decision")) or {}).get("decision") != "approved":
+        if not await _story_approved(db, loaded):
             top.append({"code": "story_unapproved", "text_tr": bitir.STORY_UNAPPROVED_TR})
         notes[:0] = top
 

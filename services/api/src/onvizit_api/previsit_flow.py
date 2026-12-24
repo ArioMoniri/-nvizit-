@@ -767,7 +767,9 @@ class PrevisitFlow:
             if stop is None:
                 self._schedule_icd(db, loaded.session_id, icd_key, icd_facts, m)
             return False  # the same write again (a retry, a reload): nothing to do
-        mark = bool(stopped) and bool(m.settings.get(SAVE_INCOMPLETE))
+        # C-MED condition 1 («Bitir»): a visit the patient ended with «Bitir» is marked incomplete whatever
+        # previsit.save_incomplete is (the «Erken bitirildi» block and its staff line are written always).
+        mark = bool(stopped) and (bool(m.settings.get(SAVE_INCOMPLETE)) or early is not None)
         start = loaded.events[0].payload
         verbatim = (
             [t for t in (await svc.narrative_text(db, loaded)).split("\n") if t.strip()]
