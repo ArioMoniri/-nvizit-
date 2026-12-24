@@ -152,6 +152,7 @@ export default function StageStory({
   const [planeSkip, setPlaneSkip] = useState(0);
   /** The "sent" line comes once the plane is on its way, not while the sheet is still being signed and folded. */
   const [planeAway, setPlaneAway] = useState(false);
+  const [ceiling, setCeiling] = useState(0);
   const planeDone = useRef<(() => void) | null>(null);
   const [drift, setDrift] = useState(false);
   const drifting = useScene(drift ? "drift" : null, { still, onDone: () => setDrift(false) });
@@ -192,6 +193,14 @@ export default function StageStory({
       };
       planeDone.current = finish;
       setPlaneAway(false);
+      // Owner (v1.0.1): the plane never crosses the heading. Room for the heading's longest line count
+      // («…iletildi.» comes in as it flies), measured now.
+      const head = document.querySelector<HTMLElement>(".stg .sg-line");
+      if (head) {
+        const r = head.getBoundingClientRect();
+        const lh = parseFloat(getComputedStyle(head).lineHeight) || r.height;
+        setCeiling(Math.max(r.bottom, r.top + lh * 3));
+      } else setCeiling(0);
       setPlane(rect);
       window.setTimeout(() => setPlaneAway(true), ms("plane", "fold"));
       // Never held up by a plane that cannot fly (no Web Animations, a hidden page).
@@ -558,7 +567,7 @@ export default function StageStory({
               {s.notApprove}
             </button>
           )}
-          {plane ? <PaperPlane from={plane} rtl={rtl} skip={planeSkip} foldMs={ms("plane", "fold")} holdMs={ms("plane", "hold")} flyMs={ms("plane", "fly")} onDone={() => planeDone.current?.()} /> : null}
+          {plane ? <PaperPlane from={plane} ceiling={ceiling} rtl={rtl} skip={planeSkip} foldMs={ms("plane", "fold")} holdMs={ms("plane", "hold")} flyMs={ms("plane", "fly")} onDone={() => planeDone.current?.()} /> : null}
           {/* A tap anywhere ends the scene at once; the content is already in place under it. */}
           {moving ? <div className="sg-skip" aria-hidden="true" data-testid="scene-skip" onPointerDown={skip} /> : null}
           {children}

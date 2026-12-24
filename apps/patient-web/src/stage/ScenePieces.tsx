@@ -62,9 +62,11 @@ function quad(p0: [number, number], p1: [number, number], p2: [number, number], 
  * the owner, v1.0.1). Transforms and opacity only (plus the outline morph); `skip` (a new number) ends
  * it at once. Calls `onDone` once.
  */
-export function PaperPlane({ from, rtl, skip, onDone, foldMs, holdMs = 0, flyMs }: { from: DOMRect; rtl: boolean; skip: number; onDone: () => void; foldMs: number; holdMs?: number; flyMs: number }) {
+export function PaperPlane({ from, ceiling = 0, rtl, skip, onDone, foldMs, holdMs = 0, flyMs }: { from: DOMRect; ceiling?: number; rtl: boolean; skip: number; onDone: () => void; foldMs: number; holdMs?: number; flyMs: number }) {
   const wrap = useRef<HTMLDivElement>(null);
   const anims = useRef<Animation[]>([]);
+  const steps = useRef<number[]>([]);
+  const stepTo = useRef<((d: string) => void) | null>(null);
   const done = useRef(onDone);
   useEffect(() => {
     done.current = onDone;
@@ -73,10 +75,12 @@ export function PaperPlane({ from, rtl, skip, onDone, foldMs, holdMs = 0, flyMs 
   const cx = from.left + from.width / 2;
   const cy = from.top + from.height / 2;
   const side = rtl ? -1 : 1;
-  // Where it leaves the screen: past the top corner on the inline end.
-  const tx = (rtl ? -cx - 160 : W - cx + 160) as number;
-  const ty = -cy - 180;
   const plane = Math.min(132, Math.max(80, from.width * 0.24));
+  // Where it leaves the screen: past the inline end. With no heading above it, past the top corner; else
+  // out the side, its whole arc below `ceiling` (the heading's bottom, viewport px; owner v1.0.1): the arc
+  // never rises above its end, so the plane (about its own size tall at most) stays clear of the text.
+  const tx = (rtl ? -cx - 160 : W - cx + 160) as number;
+  const ty = ceiling > 0 ? ceiling + plane * 0.9 + 16 - cy : -cy - 180;
   const kx = plane / from.width;
   const ky = (plane * 4) / 3 / from.height;
   /** The sheet in the hand while it folds: about half the printed one, its own proportions. */
@@ -97,6 +101,16 @@ export function PaperPlane({ from, rtl, skip, onDone, foldMs, holdMs = 0, flyMs 
     }
     const io = "cubic-bezier(0.65, 0, 0.35, 1)";
     const P = "perspective(900px)";
+    // WebKit cannot animate an SVG path's `d` (v1.0.1 finding: the sheet flew as a card): there the outline
+    // steps to each fold's shape at the middle of that fold, under the flaps and the turn that hide it.
+    const morphs = typeof CSS !== "undefined" && typeof CSS.supports === "function" && CSS.supports("d", 'path("M0 0")');
+    if (!morphs) {
+      stepTo.current = (d) => path.setAttribute("d", d);
+      steps.current = [
+        window.setTimeout(() => path.setAttribute("d", PLANE_PATHS.folded), foldMs * 0.3),
+        window.setTimeout(() => path.setAttribute("d", PLANE_PATHS.plane), foldMs * 0.72),
+      ];
+    }
     const timing = { duration: foldMs, fill: "forwards" as const };
     const fold: Animation[] = [
       el.animate(
@@ -114,7 +128,7 @@ export function PaperPlane({ from, rtl, skip, onDone, foldMs, holdMs = 0, flyMs 
         ],
         timing,
       ),
-      path.animate(
+      ...(morphs ? [path.animate(
         [
           { d: `path("${PLANE_PATHS.sheet}")`, offset: 0, easing: io },
           { d: `path("${PLANE_PATHS.sheet}")`, offset: 0.14, easing: io },
@@ -124,7 +138,7 @@ export function PaperPlane({ from, rtl, skip, onDone, foldMs, holdMs = 0, flyMs 
           { d: `path("${PLANE_PATHS.plane}")`, offset: 1 },
         ] as Keyframe[],
         timing,
-      ),
+      )] : []),
       // the flaps' backs: shade in as they come over, and go with the second fold
       ...flaps.map((f) => f.animate([{ opacity: 0 }, { opacity: 0, offset: 0.14 }, { opacity: 1, offset: 0.42 }, { opacity: 1, offset: 0.58 }, { opacity: 0, offset: 0.8 }, { opacity: 0 }], timing)),
       ...(crease ? [crease.animate([{ opacity: 0 }, { opacity: 0, offset: 0.4 }, { opacity: 1, offset: 0.55 }, { opacity: 1, offset: 0.8 }, { opacity: 0.6 }], timing)] : []),
@@ -156,13 +170,17 @@ export function PaperPlane({ from, rtl, skip, onDone, foldMs, holdMs = 0, flyMs 
     return () => {
       live = false;
       for (const a of anims.current) a.cancel();
+      for (const id of steps.current) window.clearTimeout(id);
     };
     // The plane is laid out once, from where the sheet was.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
-    if (skip) for (const a of anims.current) a.finish();
+    if (!skip) return;
+    for (const id of steps.current) window.clearTimeout(id);
+    stepTo.current?.(PLANE_PATHS.plane);
+    for (const a of anims.current) a.finish();
   }, [skip]);
 
   return (
@@ -178,8 +196,12 @@ export function PaperPlane({ from, rtl, skip, onDone, foldMs, holdMs = 0, flyMs 
           </defs>
           <path className="sg-plane__shape" d={PLANE_PATHS.sheet} />
           <g className="sg-plane__lines">
-            {[18, 30, 42, 54, 66, 78, 90, 102, 114, 126].map((y, i) => (
-              <rect key={y} x="12" y={y} width={i % 3 === 2 ? 64 : 96} height="4" rx="2" />
+            {/* the printed report, abstract: its title, a rule, then lines of words (owner v1.0.1: no grey bars) */}
+            <rect className="sg-plane__title" x="12" y="13" width="46" height="5" rx="1.5" />
+            <rect className="sg-plane__meta" x="12" y="22" width="30" height="2.6" rx="1.3" />
+            <path className="sg-plane__rule" d="M12 30 H108" />
+            {PLANE_WORDS.map(([x, y, w]) => (
+              <rect key={`${x}-${y}`} x={x} y={y} width={w} height="3" rx="1.5" />
             ))}
             {/* the approved seal and the signature on the sheet (#449) */}
             <ellipse className="sg-plane__seal" cx="98" cy="20" rx="13" ry="10" />
@@ -222,6 +244,27 @@ function Pen() {
     </svg>
   );
 }
+
+/** The fold's text: words of varied length on each line, ragged at the end, a short last line per block. */
+const PLANE_WORDS: ReadonlyArray<readonly [number, number, number]> = (() => {
+  const pattern = [14, 9, 18, 7, 12, 16, 10, 6, 15, 11, 8, 13, 17, 9];
+  const out: Array<readonly [number, number, number]> = [];
+  let k = 0;
+  const ys = [38, 46, 54, 62, 74, 82, 90, 98, 110, 118, 126];
+  ys.forEach((y, row) => {
+    const short = row === 3 || row === 7 || row === 10;
+    const end = short ? 64 : 108 - (row % 3) * 6;
+    let x = 12;
+    while (true) {
+      const w = pattern[k % pattern.length] ?? 10;
+      k += 1;
+      if (x + w > end) break;
+      out.push([x, y, w] as const);
+      x += w + 3;
+    }
+  });
+  return out;
+})();
 
 /** A five-point star centred on (cx, cy) with outer radius r, as a path. */
 function starPath(cx: number, cy: number, r: number, inner = 0.45): string {
