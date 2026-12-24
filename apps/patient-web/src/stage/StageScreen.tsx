@@ -1568,6 +1568,7 @@ export default function StageScreen({
               label={q.text_tr}
               onPick={pickOne}
               animate={presentation.stage.icon_animations}
+              multi={multi}
               item={q.item_id}
               typing={tray ? undefined : { label: s.typeAnswer, onClick: () => openKb() }}
               trailing={
