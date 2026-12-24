@@ -1,7 +1,7 @@
-## C-VERIFY-3F: owner-request checklist (v5, 24 Dec ~00:55 UTC; v5: kit-3f1@49e62af4 tested as a whole: FAIL on voice)
+## C-VERIFY-3F: owner-request checklist (v6, 24 Dec ~01:35 UTC; v6: kit-3f1@f2160fdd)
 
 **Heads checked**
-- **3f.1:** `claude/kit-3f1` @ 49e62af4 (pushed 23:51). Whole-head verdict: **FAIL on voice**, #271 8014974409. Earlier rows were checked on `claude/kit-3f` @ 7b6d7f8e.
+- **3f.1:** `claude/kit-3f1` @ f2160fdd. Whole-head verdict: one voice defect open (the lost question after a tapped answer); everything else passes. #271 8016162586. (49e62af4: #271 8014974409.) Earlier rows were checked on `claude/kit-3f` @ 7b6d7f8e.
 - **Train:** `claude/release-train` @ 74d631b0.
 
 **Evidence keys**
@@ -12,7 +12,7 @@
 ### A. Kit 3f.1 (owner, 22:38 list)
 | # | Request | 3f / 3f.1 | Train | Evidence / branch |
 |---|---|---|---|---|
-| A1 | **Voice P0:** native clips with lip sync, no live TTS for every question, no stuck hearing prompt | **in 3f.1 but INCOMPLETE**: kit-3f1 lacks the hearing-order fix `03da04d4` (the prompt replaces the next question). Earlier: PASS with an install condition (`claude/voice-p0-3f@8c9afbed`; #271 8013458792). (b) The hearing loop is fixed: silent mic 0 prompts (kit 3f: 3), one per screen, none near her voice, `/hearing` 202. (a) A cloud re-render stays Viva's. **An `on_prem` row still goes to Vela live**, so on-site must run the `media_asset` SQL and re-apply 082b before installing | **missing** | — |
+| A1 | **Voice P0:** native clips with lip sync, no live TTS for every question, no stuck hearing prompt | **in 3f.1, (b) fixed** (T on f2160fdd: the hearing order is right, 3/3; silent mic 0 prompts). **(a) still open:** the pod test install has to capture clip playback (cache, headers); my test can't reach it | **missing** | `voice-p0-3f@03da04d4` |
 | A2 | Retraction keeps unrelated RED inputs | ready (`k3f-retract-keep@398db87b`) | **missing** (`train-retract-keep@86ee059f` not merged) | — |
 | A3 | Head strike (P1, 728d7f41) | ready (`k3f-defer-red@28043d99`) | **missing** (`train-defer-red@d63d10d8` not merged) | — |
 | A4 | #463: an absent function read as no | interim `c771bd98` (approved by both medical reviewers); `k3f-deficit-inv` is now at 5b1cca3f | **missing** (`train-deficit-inv@cc8154b9` not merged) | — |
@@ -23,7 +23,7 @@
 | A9 | T.C. paste | **missing** | **missing** | no branch |
 | A10 | Mic → keyboard carries the heard text, editable in place | **in 3f.1, PASS** (T: A/B/C 9/9 at 3 sizes; #271 8013716138) | **missing** | `stt-carryover-3f@4cdd3fb0` |
 | A11 | Voice meter redesign | **in 3f.1, PASS** (G + e2e `voiceMeter.spec.ts` on kit-3f1; voice bars 6/6) | **missing** | `voice-meter-3f@2f815815` |
-| A12 | Viva's listening loop, transitions without snaps | **missing** | **missing** | `claude/viva-motion-3f` not on the remote |
+| A12 | Viva's listening loop, transitions without snaps | **in 3f.1, PASS** (`vivaMotion.spec.ts` 3/3 at 3 sizes, samples every frame) | **missing** | `viva-motion-3f@e0957dab` |
 
 ### B. The owner's booth review requests (decisions 210, 211, 214; #440–#449)
 | Request | 3f | Train | Evidence |
@@ -57,7 +57,7 @@
 - **The next question is lost after a tapped answer** («Bilmiyorum»): "Teşekkürler" is cut and the question is never voiced. About 1 in 4 runs with a beeping mic, every run with steady room noise. On the kit-3f line, kit-3f1 and k3f1-booth. For C-BARGEIN (#271 8014974409).
 
 ### Missing, with no builder or branch on the remote
-A9 (T.C. paste), A10 (`stt-carryover-3f`), A11 (`voice-meter-3f`), A12 (`viva-motion-3f`) and #467. (The new logo is found: it's on the train, see section C.)
+A9 (T.C. paste), A10 (`stt-carryover-3f`), A11 (`voice-meter-3f`), and #467. (The new logo is found: it's on the train, see section C.)
 
 I'll re-check and update this when `claude/kit-3f1` is pushed and as READY branches land.
 
