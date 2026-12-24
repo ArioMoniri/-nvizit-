@@ -5469,7 +5469,30 @@ def understand(
         # Kit 3e: a "no" to a RED rule's input is never confident: the patient confirms it.
         found = tuple(replace(u, confidence="needs_check") if u.value == "no" else u for u in got.candidates)
         got = replace(got, candidates=found)
+    got = _severity_word_denied(item, text, got)
     return _loss_of_function_yes(item, text, _explicit_red_flag_yes(item, text, got))
+
+
+#: Form audit 2026-12-24 (C-FORM item 4): a verbal severity word the reply denies ("az değil", "hiç az
+#: değil", "az buz değil": it is not mild; "fena değil": it is not bad), folded: the option it would give.
+_SEVERITY_DENIED = re.compile(r"\b(az(?: buz)?|fena|cok|orta)(?: \w+)? degil\b")
+_SEVERITY_WORD_CODE = {"az": "az", "az buz": "az", "fena": "cok", "cok": "cok", "orta": "orta"}
+
+
+def _severity_word_denied(item: ItemTerms, text: str, got: Understanding) -> Understanding:
+    """Form audit 2026-12-24 (C-FORM item 4): on ``severity_verbal`` a denied word gives no option ("az
+    değil" was "Az" against "çok şiddetli"); the reply's other words still do ("az değil, çok": "Çok").
+    "çok değil" (the signed alias of "Az") is left as it is. Nothing is guessed: no option, no answer."""
+    if item.item_id != "severity_verbal" or not got.candidates:
+        return got
+    folded = " ".join(t for t in tokens(text) if t.isalnum())
+    denied = {
+        _SEVERITY_WORD_CODE[m.group(1)] for m in _SEVERITY_DENIED.finditer(folded) if m.group(1) != "cok"
+    }
+    if not denied:
+        return got
+    kept = tuple(u for u in got.candidates if u.value not in denied)
+    return replace(got, candidates=kept)
 
 
 #: Sim review r28 R7: the child's vaccines said complete or not, in the parent's words, to
@@ -7573,10 +7596,33 @@ def _site_reply(item: ItemTerms, words: Sequence[str], text: str) -> list[Unders
         return []
     symptoms = table.symptoms_in(words)
     hits = [h for h in table.sites_in(words) if symptoms or not h.near]
+    hits = [h for h in hits if not _site_denied(h, hits, words, symptoms)]
     values = table.item_values(item.item_id, hits, item.options)
     if item.kind == "single_choice" and len(values) != 1:
         return []
     return [Understood(v, text.strip(), "needs_check") for v in values]
+
+
+#: Form audit 2026-12-24 (C-FORM item 1): words that deny the site before them ("başım değil", "başımda
+#: ağrı yok") and a negated verb ("başım ağrımıyor", "ağrımıyo"), folded.
+_SITE_DENIAL_WORDS = frozenset("degil yok".split())
+_NEGATED_VERB = re.compile(r"^\w*?m[iu]yo(?:r\w*)?$")
+
+
+def _site_denied(hit: Any, hits: Sequence[Any], words: Sequence[str], symptoms: Sequence[Any]) -> bool:
+    """Form audit 2026-12-24 (C-FORM item 1): whether the reply denies the site ``hit`` names ("başım
+    ağrımıyor, kalçam ağrıyor" never puts the pain in the head; "başımda ağrı yok"; "başım değil"). Only the
+    words after the site up to the next site count, and only until the first word that says the pain is
+    there: "başım ağrıyor, başka yerde yok" keeps the head."""
+    pain_at = {i for _c, i in symptoms}
+    end = min((h.start for h in hits if h.start >= hit.end), default=len(words))
+    for k in range(hit.end, end):
+        w = words[k]
+        if w in _SITE_DENIAL_WORDS or _NEGATED_VERB.match(w):
+            return True
+        if k in pain_at or w in ("var", "vardi"):
+            return k + 1 < end and words[k + 1] in _SITE_DENIAL_WORDS
+    return False
 
 
 _SITE_YES_AMOUNT = frozenset("biraz az azcik cok".split())

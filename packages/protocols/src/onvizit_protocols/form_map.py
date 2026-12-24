@@ -828,6 +828,33 @@ def _followup_sentences(
     return out
 
 
+#: Form audit 2026-12-24 (C-FORM item 4): the items whose "yes" makes the complaint a pain (as
+#: ``told_derivations._PAIN_COMPLAINTS``).
+_PAIN_YES_ITEMS = ("pain_present", "headache_present", "chest_pain_present", "abdominal_pain")
+
+
+def _pain_score_from_severity(
+    answers: Mapping[str, Any], how: Mapping[str, str]
+) -> tuple[Mapping[str, Any], Mapping[str, str]]:
+    """Form audit 2026-12-24 (C-FORM item 4): the 0-10 pain score (``4229_LS``) left empty while the
+    patient gave the complaint's 0-10 severity ("Şiddetini 10 üzerinden 5 olarak veriyor") and the
+    complaint is a pain: the form writes that number, with the severity's own status. Form only: the
+    answers the triage reads are not changed. A pain score of its own, "bilmiyorum", or a severity that
+    is no whole number 0-10, or no pain: nothing."""
+    severity = answers.get("severity")
+    if (
+        answers.get("pain_score") not in (None, "")
+        or isinstance(severity, bool)
+        or not isinstance(severity, int | float)
+        or severity != int(severity)
+        or not 0 <= severity <= 10
+        or not any(answers.get(i) == "yes" for i in _PAIN_YES_ITEMS)
+    ):
+        return answers, how
+    statuses = {**how, "pain_score": how.get("severity", "answered")}
+    return {**answers, "pain_score": int(severity)}, statuses
+
+
 def build_form(
     answers: Mapping[str, Any],
     *,
@@ -862,6 +889,7 @@ def build_form(
     if field_map.diagnosis.kind == "popup" and icd_version not in field_map.diagnosis.versions:
         raise ValueError("icd_version is not one the form knows")
     how = statuses or {}
+    answers, how = _pain_score_from_severity(answers, how)
     onset = _resolve_onset(answers, field_map, visit_date)
     ctx = _Context(
         answers, visit_date, complaint, placed_status, onset, {}, other_texts or {}, sentences, regions or {}
