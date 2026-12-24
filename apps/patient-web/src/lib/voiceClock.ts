@@ -213,8 +213,23 @@ export function followVoice(video: HTMLVideoElement, voice: HTMLAudioElement, on
   video.addEventListener("waiting", waiting);
   video.addEventListener("stalled", waiting);
   video.pause();
+  /**
+   * The voice was already asked to play when this began: its "playing" may have come just before (with its
+   * time still 0), and it comes only once. Seen at 1080x1920 in the booth: the lips then never started, the
+   * line went by on a closed mouth. It counts as heard the frame its time moves.
+   */
+  let waitId: number | null = null;
+  const awaitSound = (): void => {
+    waitId = null;
+    if (stopped || late || sounded || voice.paused || voice.ended) return;
+    if (voiceSounding(voice)) return heard();
+    waitId = window.requestAnimationFrame(awaitSound);
+  };
   if (voiceSounding(voice)) heard();
-  else if (video.currentTime !== 0) {
+  else if (!voice.paused && !voice.ended) {
+    prime();
+    awaitSound();
+  } else if (video.currentTime !== 0) {
     try {
       video.currentTime = 0;
     } catch {
@@ -232,5 +247,6 @@ export function followVoice(video: HTMLVideoElement, voice: HTMLAudioElement, on
     video.removeEventListener("stalled", waiting);
     if (lateTimer !== null) window.clearTimeout(lateTimer);
     if (frameId !== null) window.cancelAnimationFrame(frameId);
+    if (waitId !== null) window.cancelAnimationFrame(waitId);
   };
 }
