@@ -29,12 +29,38 @@ class ClipStore(PodInference):
 
 
 def test_the_phrase_texts_are_the_booths_own():
-    """The keys say exactly what the T.C. screen shows (apps/patient-web/src/i18n/tr.ts, stage.onboarding)."""
-    source = (ROOT / "apps" / "patient-web" / "src" / "i18n" / "tr.ts").read_text(encoding="utf-8")
-    block = source[source.index("    onboarding: {") :]
-    shown = dict(re.findall(r'^      (\w+): "([^"]*)"', block[: block.index("\n    },")], re.M))
-    for key, text in booth_phrase_clips.ONBOARDING_TR.items():
-        assert shown.get(key) == text, key
+    """The keys say exactly what the T.C. screen shows (apps/patient-web/src/i18n/<lang>.ts,
+    stage.onboarding), in every language the booth speaks (kit 3f.2), each with the same keys."""
+    assert set(booth_phrase_clips.PHRASES) == {"tr", "en", "ar", "ru"}
+    for language, phrases in booth_phrase_clips.PHRASES.items():
+        source = (ROOT / "apps" / "patient-web" / "src" / "i18n" / f"{language}.ts").read_text(
+            encoding="utf-8"
+        )
+        block = source[source.index("    onboarding: {") :]
+        shown = dict(re.findall(r'^      (\w+): "([^"]*)"', block[: block.index("\n    },")], re.M))
+        assert set(phrases) == set(booth_phrase_clips.ONBOARDING_TR), language
+        for key, text in phrases.items():
+            assert shown.get(key) == text, (language, key)
+
+
+async def test_a_phrase_clip_in_another_language_is_served_by_its_own_key(pod_factory, tmp_path):
+    """Kit 3f.2: the English, Arabic and Russian lines are said from their own clips (their own keys)."""
+    entries = {}
+    for language in ("en", "ar", "ru"):
+        text = booth_phrase_clips.PHRASES[language]["invalid"]
+        entries[clip_sha256(normalise_clip_text(text, language), language)] = VIVA
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(json.dumps(entries))
+    pod = pod_factory(
+        case(IdentityGenerator(seed=7), "dahiliye"), inference=ClipStore(), clips_manifest=str(manifest)
+    )
+    routes_pod._phrase_calls = routes_pod.RateLimiter()
+    for language in ("en", "ar", "ru"):
+        r = await pod.client.get(f"/api/v1/booth/phrase-clips/invalid?language={language}")
+        assert r.status_code == 200, (language, r.text)
+    # Turkish has no clip in this manifest; another key in English neither.
+    assert (await pod.client.get("/api/v1/booth/phrase-clips/invalid")).status_code == 404
+    assert (await pod.client.get("/api/v1/booth/phrase-clips/found?language=en")).status_code == 404
 
 
 async def test_a_phrase_clip_is_served_by_key_before_any_session_and_nothing_else(pod_factory, tmp_path):

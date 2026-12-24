@@ -6,7 +6,9 @@ import { OrbIntro } from "@/brand/OrbIntro";
 import { OrbTcFill } from "@/brand/OrbTcFill";
 import { OrbWipe } from "@/brand/OrbWipe";
 import { useI18n } from "@/i18n/context";
-import { api, ApiError, type BoothErrorReport } from "@/lib/api";
+import { api, ApiError, phraseClipUrl, type BoothErrorReport } from "@/lib/api";
+import { voicePlayer } from "@/lib/voiceUnlock";
+import { tr } from "@/i18n/tr";
 import { logBoothEvent } from "@/lib/boothEvents";
 import { hostLines, type Presentation } from "@/lib/presentation";
 import type { LanguageInfo, LookupAppointment, LookupResponse } from "@/lib/schemas";
@@ -16,6 +18,7 @@ import { eyesFrame, eyesPreload } from "./eyes";
 import { Glass } from "./Glass";
 import { useLineVideos } from "./lineVideos";
 import { tcDigits } from "./inputMode";
+import { keyClip, phraseClipKey } from "./tcLines";
 import { Mascot } from "./Mascot";
 import { StageRoot } from "./StageRoot";
 import { useEyes } from "./useEyes";
@@ -31,6 +34,8 @@ import { BACK_TO_NUMBER, HALT, TC_DIGITS, boothErrorSigned, completedLine, haltL
 const KEEP_MS = 60_000;
 /** Under this age the appointment is a child's: the verification screen speaks to the parent. */
 const ADULT_AGE = 18;
+/** The T.C. screen's signed lines with a stored clip (`services/api` `booth_phrase_clips.PHRASES`). */
+const PHRASE_KEYS = ["ask", "pick", "found", "exists", "notFound", "invalid", "expired", "gone"] as const;
 
 export interface Verified {
   lookupId: string;
@@ -263,8 +268,6 @@ export function StageOnboarding({
   // #376: nothing is said or asked here, so at rest she stands still (her pose, breathing; stage.css): her idle
   // loop dips her head and winks every 6 s, which read as a nod to nothing at the T.C. number. The intro and the
   // privacy gesture still play their clips.
-  const base = intro.voiced ? frame({ ...initialMascot, want: "speaking", playing: "speaking", lip: introVideo }, settings) : frame(initialMascot, { ...settings, clips: false });
-  const viva = eyesFrame(base, eyes.phase, { clips: settings.clips, still: reduced, failed });
   const who = (a: LookupAppointment) => [a.doctor, o.today].filter(Boolean).join(" · ");
   const child = mine?.age_years != null && mine.age_years < ADULT_AGE;
   const ce = t.boothErrors.tc;
@@ -272,9 +275,65 @@ export function StageOnboarding({
   const line = halted ? halted.title : step === "tc" ? o.ask : step === "appt2" ? o.pick : completed || exists ? completedLine(t, uiLang) : child ? ce.childFound : o.found;
   // After a refusal the kept number shows its last two digits, so the patient can tell it is theirs.
   const shown = note?.keep && digits.length === TC_DIGITS ? maskTc(digits) : null;
+  // Kit 3f.2 (owner): the screen's signed lines are said from their stored clips (`GET /booth/phrase-clips/{key}`,
+  // #425) in the patient's language, as the stage's lines are said: her lip-synced line video with its voice (its
+  // clip's key), else the Turkish line's video under this language's voice (C-MOTION's fallback), else the stage's
+  // own way: her rest pose with the voice's mouth; only while the clip sounds. Silent, she stands still (kit hotfix 3b). Only a line shown as
+  // signed is said; the T.C. number's own line is her intro here (`useTcIntro`), and the notices stay text.
+  const sayKey = halted || note ? null : (PHRASE_KEYS.find((k) => (o as unknown as Record<string, string>)[k] === line && (k !== "ask" || !introText)) ?? null);
+  const said = useRef<string | null>(null);
+  useEffect(() => {
+    if (!sayKey) {
+      said.current = null;
+      return;
+    }
+    if (sayKey === said.current || (step === "tc" && introPhase !== "done")) return;
+    said.current = sayKey;
+    const a = voicePlayer();
+    if (!a) return;
+    a.src = phraseClipUrl(sayKey, uiLang);
+    a.play().catch(() => {
+      // not allowed yet, or no clip on this pod (404): the line stays on the screen, silent
+    });
+  }, [sayKey, uiLang, step, introPhase]);
+  const [voicing, setVoicing] = useState(false);
+  useEffect(() => {
+    const a = voicePlayer();
+    if (!a) return;
+    const on = () => setVoicing(a.currentSrc.includes("/booth/phrase-clips/"));
+    const off = () => setVoicing(false);
+    a.addEventListener("playing", on);
+    for (const e of ["ended", "pause", "error", "emptied"]) a.addEventListener(e, off);
+    return () => {
+      a.removeEventListener("playing", on);
+      for (const e of ["ended", "pause", "error", "emptied"]) a.removeEventListener(e, off);
+      // The session's own voice takes over: nothing of these screens keeps sounding.
+      if (a.currentSrc.includes("/booth/phrase-clips/")) a.pause();
+    };
+  }, []);
+  const [lineKeys, setLineKeys] = useState<{ say: string; lang: string; own: string | null; tr: string | null } | null>(null);
+  useEffect(() => {
+    if (!sayKey) return;
+    let live = true;
+    const own = (o as unknown as Record<string, string>)[sayKey] ?? "";
+    const base = (tr.stage.onboarding as unknown as Record<string, string>)[sayKey] ?? "";
+    void Promise.all([phraseClipKey(own, uiLang), phraseClipKey(base, "tr")]).then(([a, b]) => live && setLineKeys({ say: sayKey, lang: uiLang, own: a, tr: b }));
+    return () => {
+      live = false;
+    };
+  }, [sayKey, uiLang, o]);
+  const lineVideos = useLineVideos([]);
+  const lk = lineKeys && lineKeys.say === sayKey && lineKeys.lang === uiLang ? lineKeys : null;
+  const lip = voicing && lk ? (lineVideos.videoFor("", keyClip(lk.own)) ?? lineVideos.videoFor("", keyClip(lk.tr))) : null;
+  const base = intro.voiced
+    ? frame({ ...initialMascot, want: "speaking", playing: "speaking", lip: introVideo }, settings)
+    : voicing && settings.clips
+      ? frame({ ...initialMascot, want: "speaking", playing: "speaking", lip, failed: [...failed] }, settings)
+      : frame(initialMascot, { ...settings, clips: false });
+  const viva = eyesFrame(base, eyes.phase, { clips: settings.clips, still: reduced, failed });
 
   return (
-    <StageRoot stage="pip" m={step === "tc" ? "onb" : step} alt={step === "appt"} label={t.stage.call} vars={{ "--dh": `${size.h}px`, "--dkw": `${size.w}px` }}>
+    <StageRoot stage="pip" m={step === "tc" ? "onb" : step} alt={step === "appt"} label={t.stage.call} vars={{ "--dh": `${size.h}px`, "--dkw": `${size.w}px` }} flags={{ voice: voicing ? (lip ? "lips" : "mouth") : undefined }}>
       {({ lens }) => (
         <>
           {presentation.mascot.enabled ? <Mascot className="sg-viva" frame={viva} eyes={introPhase === "speaking" ? "intro" : eyes.phase} preload={[MANIFEST.clips.speaking.file, ...eyesPreload()]} onEnded={eyes.ended} onFailed={(c) => setFailed((l) => (l.includes(c) ? l : [...l, c]))} /> : null}
