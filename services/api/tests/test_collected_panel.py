@@ -247,6 +247,7 @@ async def test_patient_summary_is_byte_identical_with_the_panel(real_app, staff_
         state = await drive(client, sid, state)
         assert state["screen"] == "summary" and state["collected"] is not None
         first = await client.get(f"/api/v1/sessions/{sid}/summary")
+        print("DBGBODY " + first.content.decode())  # DEBUG ONLY
         for _ in range(2):
             assert (await client.get(f"/api/v1/sessions/{sid}/state")).json()["collected"] is not None
         second = await client.get(f"/api/v1/sessions/{sid}/summary")
