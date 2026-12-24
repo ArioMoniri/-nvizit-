@@ -15,6 +15,12 @@ export const LINE_VIDEO_BASE = "/media/mascot/lines";
 
 const SHA = /^[0-9a-f]{64}$/;
 
+/**
+ * Decision A (#481): the mark of a Turkish line video lent to a line in another language that has none of its
+ * own (`?lent=1`; the server ignores it). Lent lips follow that line's own voice (lib/voiceClock.ts).
+ */
+const LENT = "lent=1";
+
 export interface LineIndex {
   /** Keys of the videos to play. */
   lines: ReadonlySet<string>;
@@ -65,6 +71,8 @@ export interface LineVideos {
   videoFor: (text: string, clip?: string | null) => string | null;
   /** The line's video no longer matches its regenerated voice: the host listens instead (owner decision 110). */
   staleFor: (text: string, clip?: string | null) => boolean;
+  /** Decision A: the Turkish line's video (by its clip key `video_key_tr`), lent to a line with none of its own; or null. */
+  lentFor: (keyTr: string | null | undefined) => string | null;
 }
 
 /** The pod's line videos and the keys of the texts asked about. `texts` may change; keys are cached. */
@@ -110,5 +118,6 @@ export function useLineVideos(texts: readonly string[]): LineVideos {
     [find, index],
   );
   const staleFor = useCallback((text: string, clip?: string | null) => !!find(index?.stale, text, clip), [find, index]);
-  return { ready: index !== null, keyed, videoFor, staleFor };
+  const lentFor = useCallback((keyTr: string | null | undefined) => (keyTr && SHA.test(keyTr) && index?.lines.has(keyTr) && !index.stale.has(keyTr) ? `${LINE_VIDEO_BASE}/${keyTr}.mp4?${LENT}` : null), [index]);
+  return { ready: index !== null, keyed, videoFor, staleFor, lentFor };
 }

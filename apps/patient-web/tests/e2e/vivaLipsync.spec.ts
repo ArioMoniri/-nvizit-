@@ -107,3 +107,40 @@ function syllables(seconds: number): Buffer {
   Buffer.from(pcm.buffer).copy(b, 44);
   return b;
 }
+
+test("decision A: a line with no video of its own borrows the Turkish line's video (video_key_tr) under its own voice", async ({ page }) => {
+  const TR = "7".repeat(64);
+  const api = new FixtureApi({ resumeAt: "question_1", presentation: { host: { intro_lines: [] } }, firstQuestion: { clip_url: `/api/v1/clips/${KEY}.mp3`, video_key_tr: TR } });
+  await api.install(page);
+  let speaking = false;
+  page.on("request", (r) => {
+    if (new URL(r.url()).pathname === SPEAKING) speaking = true;
+  });
+  // The pod has the Turkish line's video only.
+  await page.route("**/media/mascot/lines/index.json", (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ schema: 1, lines: { [TR]: {} } }) }));
+  await page.route(`**/media/mascot/lines/${TR}.mp4*`, (r) => r.fulfill({ status: 200, contentType: "video/mp4", body: MP4 }));
+  await page.route(`**/api/v1/clips/${KEY}.mp3`, (r) => r.fulfill({ status: 200, contentType: "audio/wav", body: syllables(4) }));
+  await page.route("**/api/v1/clips/fixture.mp3", (r) => r.fulfill({ status: 200, contentType: "audio/wav", body: syllables(1.5) }));
+  await page.addInitScript((c) => window.sessionStorage.setItem("onvizit.consents", JSON.stringify(c)), CONSENTS);
+  await page.goto("/");
+  await expect(page.locator(".stg")).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator(".sg-line")).toContainText("Ağrı kolunuza", { timeout: 30_000 });
+  const lent = (ms: number) =>
+    page.evaluate(
+      ({ ms, tr }) =>
+        new Promise<boolean>((done) => {
+          const t0 = performance.now();
+          const tick = () => {
+            const viva = document.querySelector<HTMLElement>(".sg-viva");
+            const v = viva?.querySelector<HTMLVideoElement>(`video[data-src*="${tr}.mp4"]`);
+            if (viva?.dataset.mascot === "speaking" && v && !v.paused && v.currentTime > 0) return done(true);
+            if (performance.now() - t0 < ms) requestAnimationFrame(tick);
+            else done(false);
+          };
+          requestAnimationFrame(tick);
+        }),
+      { ms, tr: TR },
+    );
+  await expect.poll(() => lent(400), { timeout: 20_000 }).toBe(true);
+  expect(speaking).toBe(false);
+});

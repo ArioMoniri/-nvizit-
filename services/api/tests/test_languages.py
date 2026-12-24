@@ -166,6 +166,10 @@ async def test_english_session_end_to_end(ml_app, staff_headers):
         assert state["screen"] == "question"
         en = protocols.PackRegistry.load(PACKS).localized("kardiyoloji", "en")
         assert state["question"]["text_tr"] == en.clips[f"item:{state['question']['item_id']}:text"].text
+        # Decision A (#481): the Turkish clip key of the same line, for the Turkish line video it borrows.
+        tr = protocols.PackRegistry.load(PACKS).localized("kardiyoloji", "tr")
+        assert state["question"]["video_key_tr"] == tr.clips[f"item:{state['question']['item_id']}:text"].sha256
+        assert state["question"]["video_key_tr"] != state["question"]["clip_sha256"]
         n = 0
         while state["screen"] == "question":
             n += 1
