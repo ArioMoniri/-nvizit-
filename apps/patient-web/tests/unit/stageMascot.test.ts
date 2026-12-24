@@ -10,14 +10,16 @@ const turn = (phase: Phase, lip?: string | null): MascotEvent => ({ type: "turn"
 
 describe("mascot state machine", () => {
   it("follows the turn: looks up to listen, writes while the patient speaks, speaks, checks her notes", () => {
-    // At rest and while she talks with no lip-synced video: her still pose (no clip; the idle loop nods).
+    // At rest: her rest loops where bundled (findings 11-12, clip key "idle"), else her still pose; while she
+    // talks with no lip-synced video: her still pose (no clip; the idle loop nods).
+    const rest = MANIFEST.clips.rest_wait ? "idle" : null;
     const seq: [Phase, string, string | null][] = [
-      ["listening", "look_up", null],
+      ["listening", "look_up", MANIFEST.clips.rest_listen ? "idle" : null],
       ["hearing", "listening_notes", "notes"],
       ["thinking", "checking_notes", "check"],
       ["speaking", "speaking", null],
       ["checking", "checking_notes", "check"],
-      ["idle", "idle", null],
+      ["idle", "idle", rest],
     ];
     let st = initialMascot;
     for (const [phase, state, clip] of seq) {
