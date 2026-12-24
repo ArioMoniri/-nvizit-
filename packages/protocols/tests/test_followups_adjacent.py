@@ -1,13 +1,15 @@
 """Owner report 2026-12-24 (C-ORDER): a follow-up comes right after its parent.
 
 «Ailenizde hastalık var mı?» → «Evet», then about ten questions later only «Hangi hastalık?»: the patient had
-forgotten what they answered. A question a parent answer opens (``frontier.follow_up_parents``: the family
-detail, the surgery and allergy lists, the medicine list, the smoking amounts, the children's details) is
-asked next, as one block. Only a red flag (or a pinned or RED-deciding question) due right now goes first; a
-follow-up that still comes later carries its parent as context (``question.context.resumed``).
+forgotten what they answered. Once no red-flag question is due (C-MED 8028568165, as the story's reopen), the
+follow-ups the latest parent answer opened (``frontier.follow_up_parents``) and the budget never cuts are
+asked next, as one block. A follow-up that still comes later carries its parent as context
+(``question.context.resumed``).
 
 Every department's pack runs through the real engine as the booth picks (the signed DDx scorer, else static
-order) with answers that open every follow-up they can.
+order) with answers that open every follow-up they can, once as shipped and once with the block switched off.
+C-MED's bar: the same asked set and no red-flag or RED-input position later; and no follow-up further from its
+parent than before.
 """
 
 from __future__ import annotations
@@ -21,7 +23,8 @@ import pytest
 
 from onvizit_protocols import PackRegistry, SessionEngine
 from onvizit_protocols import ddx as ddx_scorer
-from onvizit_protocols.frontier import FrontierInput, compute_frontier, follow_up_parents
+from onvizit_protocols import engine as engine_mod
+from onvizit_protocols.frontier import FrontierInput, compute_frontier, follow_up_parents, red_rule_inputs
 
 REPO = Path(__file__).resolve().parents[3]
 REGISTRY = PackRegistry.load(REPO / "content" / "packs")
@@ -104,6 +107,7 @@ def run(
     story: dict[str, Any] | None = None,
     red_yes: set[str] | None = None,
     answers: dict[str, Any] | None = None,
+    block: bool = True,
 ) -> list[dict[str, Any]]:
     """The booth's pick over a whole visit: what was asked, in order, with the context it carried."""
     pack = REGISTRY.pack(department)
@@ -126,6 +130,16 @@ def run(
     age = 6 if department == "pediatri" else 45
     fixed = {**facts, "age_years": age, "sex": "erkek", **(answers or {})}
     asked: list[dict[str, Any]] = []
+    with pytest.MonkeyPatch.context() as mp:
+        if not block:
+            mp.setattr(engine_mod, "follow_up_block", lambda *a, **k: ())
+        _visit(pack, log, fixed, red_yes or set(), asked)
+    return asked
+
+
+def _visit(
+    pack: Any, log: _Log, fixed: dict[str, Any], red_yes: set[str], asked: list[dict[str, Any]]
+) -> None:
     for _ in range(200):
         state = ENGINE.replay(log.events)
         if state.screen == "confirm":
@@ -138,14 +152,13 @@ def run(
         assert item is not None
         log.add("question_presented", item_id=item, chosen_by="static")
         shown = ENGINE.replay(log.events).question or {}
-        value = fixed[item] if item in fixed else _value(pack, item, red_yes or set())
+        value = fixed[item] if item in fixed else _value(pack, item, red_yes)
         log.add("answer_recorded", item_id=item, value=value)
         asked.append(
             {"item": item, "context": shown.get("context") if shown.get("item_id") == item else None}
         )
     else:
         pytest.fail("no stop")
-    return asked
 
 
 def _family(parents: dict[str, frozenset[str]], root: str) -> set[str]:
@@ -177,18 +190,52 @@ def _gaps(department: str, asked: list[dict[str, Any]]) -> list[tuple[str, str, 
 
 
 RUNS = {d: run(d) for d in DEPARTMENTS}
+BASE = {d: run(d, block=False) for d in DEPARTMENTS}
 
 
 @pytest.mark.parametrize("department", DEPARTMENTS)
-def test_a_follow_up_comes_right_after_its_parent(department: str) -> None:
-    """Distance 0: nothing but the parent's own block between a parent and its follow-up, unless a red flag
-    was due (then the follow-up carries the parent as context)."""
+def test_the_asked_set_is_the_same_and_no_red_question_comes_later(department: str) -> None:
+    """C-MED 8028568165: ordering only. The same questions, and every red flag and RED-rule input at the
+    same place or earlier than with the block off."""
     pack = REGISTRY.pack(department)
-    asked = RUNS[department]
-    contexts = {a["item"]: a["context"] for a in asked}
-    for parent, item, between, resumes in _gaps(department, asked):
-        others = [i for i in between if not pack.items[i].red_flag]
-        assert not others, f"{department}: {item} asked {len(between)} after {parent}: {between}"
+    new = [a["item"] for a in RUNS[department]]
+    old = [a["item"] for a in BASE[department]]
+    assert sorted(new) == sorted(old), set(new) ^ set(old)
+    reads = red_rule_inputs(pack)
+    later = [i for i in old if (pack.items[i].red_flag or i in reads) and new.index(i) > old.index(i)]
+    assert not later, [(i, old.index(i), new.index(i)) for i in later]
+
+
+@pytest.mark.parametrize("department", DEPARTMENTS)
+def test_follow_ups_are_no_further_from_their_parents(department: str) -> None:
+    """Summed over the department's parent and follow-up pairs, the questions between them never grow (a
+    newer parent's block may come before an older follow-up still open after a red flag)."""
+
+    def gaps(asked: list[dict[str, Any]]) -> dict[tuple[str, str], int]:
+        return {(p, i): len(between) for p, i, between, _ in _gaps(department, asked)}
+
+    new, old = gaps(RUNS[department]), gaps(BASE[department])
+    both = [k for k in new if k in old]
+    assert sum(new[k] for k in both) <= sum(old[k] for k in both), {k: (old[k], new[k]) for k in both}
+
+
+def test_follow_ups_come_closer_somewhere() -> None:
+    closer = 0
+    for d in DEPARTMENTS:
+        new = {(p, i): len(b) for p, i, b, _ in _gaps(d, RUNS[d])}
+        old = {(p, i): len(b) for p, i, b, _ in _gaps(d, BASE[d])}
+        closer += sum(1 for k, v in new.items() if k in old and v < old[k])
+    total_new = sum(len(b) for d in DEPARTMENTS for _, _, b, _ in _gaps(d, RUNS[d]))
+    total_old = sum(len(b) for d in DEPARTMENTS for _, _, b, _ in _gaps(d, BASE[d]))
+    assert closer >= 5 and total_new < total_old, (closer, total_old, total_new)
+
+
+@pytest.mark.parametrize("department", DEPARTMENTS)
+def test_a_follow_up_asked_later_carries_its_parent(department: str) -> None:
+    """The first follow-up asked after other questions came between it and its parent carries that parent
+    as context; one asked in its parent's block does not."""
+    contexts = {a["item"]: a["context"] for a in RUNS[department]}
+    for parent, item, _between, resumes in _gaps(department, RUNS[department]):
         ctx = contexts[item] or {}
         if resumes:
             assert ctx.get("resumed") and ctx.get("about_item") == parent, (department, item, ctx)
@@ -214,9 +261,9 @@ def test_owner_case_family_history_then_which_disease() -> None:
         assert not (asked[n + 1]["context"] or {}).get("resumed")
 
 
-def test_a_red_flag_due_goes_first_then_the_block() -> None:
-    """Owner decision 111: a red flag due right now (and a pinned told flag) still goes first; the open
-    follow-ups come right after it, before every other question (ordering only: the same eligible set)."""
+def test_the_block_needs_no_red_flag_due() -> None:
+    """``follow_ups`` off (a red-flag question due): the signed order. On: the parent's required follow-ups
+    first; never ahead of an askable red flag or a pinned told flag."""
     pack = REGISTRY.pack("dahiliye")
     base = FrontierInput(
         answers={"previous_surgery": "yes"},
@@ -226,22 +273,16 @@ def test_a_red_flag_due_goes_first_then_the_block() -> None:
         questions_answered=1,
         finish_early=False,
     )
+    off = compute_frontier(pack, base)
+    on = compute_frontier(pack, replace(base, follow_ups=True))
+    assert set(on.eligible) == set(off.eligible)
+    if any(pack.items[i].red_flag for i in off.askable):
+        assert on.eligible == off.eligible
     flag = next(
         i for i in reversed(pack.item_order) if pack.items[i].red_flag and pack.items[i].module is None
     )
-    for inp in (base, replace(base, pinned=frozenset({flag}))):
-        f = compute_frontier(pack, inp)
-        assert "surgery_list" in f.eligible
-        n = f.eligible.index("surgery_list")
-        head = f.eligible[:n]
-        assert all(pack.items[i].red_flag or i in inp.pinned for i in head), head
-        assert set(f.eligible) == set(compute_frontier(pack, replace(inp, answers={**inp.answers})).eligible)
-        if inp.pinned:
-            assert f.eligible[0] == flag
-        if not head:
-            assert f.candidates == ("surgery_list",)
-        else:
-            assert "surgery_list" not in f.candidates
+    pinned = compute_frontier(pack, replace(base, follow_ups=True, pinned=frozenset({flag})))
+    assert pinned.eligible[0] == flag
 
 
 def test_a_follow_up_after_an_interruption_carries_its_parent() -> None:

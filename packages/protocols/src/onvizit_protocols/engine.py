@@ -32,6 +32,7 @@ from .frontier import (
     apply_rank,
     complaint_words,
     compute_frontier,
+    follow_up_block,
     follow_up_group,
     follow_up_parents,
 )
@@ -2082,7 +2083,17 @@ class SessionEngine:
             # Sim review r9 M9: a module a composite trigger opens on a told fact ("aura" told by a
             # woman → hormonal contraception) is asked once the red flags and T0 questions are done,
             # before the optional questions can be settled away. Planning only: never triage (P2).
-            frontier = compute_frontier(pack, replace(inp, urgent=inp.urgent | opened))
+            inp = replace(inp, urgent=inp.urgent | opened)
+            frontier = compute_frontier(pack, inp)
+        # Owner report 2026-12-24 (C-ORDER), C-MED 8028568165: once no red-flag question is due (as the
+        # story's reopen), the follow-ups the latest parent answer opened are asked next, as one block.
+        # Ordering only.
+        if (
+            frontier.eligible
+            and follow_up_block(pack, inp.answers, frontier.eligible)
+            and not self._red_flags_due(acc, pack, frontier)
+        ):
+            frontier = compute_frontier(pack, replace(inp, follow_ups=True))
         return frontier
 
     @staticmethod

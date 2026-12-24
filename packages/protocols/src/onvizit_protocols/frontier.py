@@ -276,6 +276,10 @@ class FrontierInput:
     #: "düşmedim" answered). The red-flag questions that told value opens stay asked (:func:`told_gate_kept`);
     #: the answer stays as given and triage reads only answers (P2), so this can only raise triage.
     told_denied: Mapping[str, Any] = field(default_factory=dict)
+    #: Owner report 2026-12-24 (C-ORDER), C-MED 8028568165: no red-flag question is due (the engine's
+    #: ``_red_flags_due`` is empty), so the follow-ups the latest parent answer opened are asked next as one
+    #: block (:func:`follow_up_block`). Off: the order is unchanged.
+    follow_ups: bool = False
 
 
 @dataclass(frozen=True)
@@ -378,6 +382,31 @@ def follow_up_parents(pack: CompiledPack) -> dict[str, frozenset[str]]:
                 parents.setdefault(i, set()).update(reads)
     result = {i: frozenset(p) for i, p in parents.items()}
     _PARENTS[id(pack)] = (pack, result)
+    return result
+
+
+_RED_GATES: dict[int, tuple[CompiledPack, frozenset[str]]] = {}
+
+
+def red_gates(pack: CompiledPack) -> frozenset[str]:
+    """C-MED 8028568165: the red flags, the RED-rule inputs and every item a trigger reads that opens one of
+    them, followed back (any tier): while one is askable, no follow-up block jumps ahead of it."""
+    cached = _RED_GATES.get(id(pack))
+    if cached is not None and cached[0] is pack:
+        return cached[1]
+    found = {i for i, item in pack.items.items() if item.red_flag} | set(red_rule_inputs(pack))
+    grown = True
+    while grown:
+        grown = False
+        for t in pack.triggers:
+            opened = {i for i, item in pack.items.items() if item.module in t.activate_modules}
+            if (opened | set(t.activate_items)) & found:
+                more = {i for i in predicate_items(t.when) if i in pack.items} - found
+                if more:
+                    found |= more
+                    grown = True
+    result = frozenset(found)
+    _RED_GATES[id(pack)] = (pack, result)
     return result
 
 
@@ -822,25 +851,22 @@ def compute_frontier(pack: CompiledPack, inp: FrontierInput) -> Frontier:
         ordered = pinned + tuple(i for i in ordered if i not in inp.pinned)
         candidates = pinned
     # Owner report 2026-12-24 (C-ORDER): the follow-ups a parent answer opened («Ailenizde hastalık var mı?»
-    # «Evet» → «Hangi hastalık?») are asked next, as one block. Only what is due right now at the head goes
-    # first (owner decision 111 and the red-flag order): a pinned told flag, a red flag, a RED-rule input or a
-    # told value that opens a red flag the patient mentioned; then the block resumes. Ordering only (P2, P6):
-    # the same eligible set, a follow-up only ever earlier.
-    block = follow_up_block(pack, inp.answers, ordered)
+    # «Evet» → «Hangi hastalık?») are asked next, as one block. C-MED 8028568165: only while no red-flag
+    # question is due (``follow_ups``: the engine's ``_red_flags_due`` is empty, as the story's reopen, site
+    # retest b; here too no red flag, RED-rule input, gate of either, told urgent or pinned item is askable),
+    # so no red-flag position comes later. Only follow-ups the budget never cuts move, so the asked set is the
+    # same (the budget counts them either way). Ordering only (P2, P6).
+    gates = red_gates(pack)
+    # #424: red flags and T0 questions lead (``follow_up_group`` 0), so an askable T0 question holds it too.
+    red_due = any(i in gates or items[i].tier == "T0" or i in urgent or i in inp.pinned for i in askable)
+    block = (
+        tuple(i for i in follow_up_block(pack, inp.answers, ordered) if never_cut(i))
+        if inp.follow_ups and not red_due
+        else ()
+    )
     if block:
-        reds_due = frozenset(reds)
-
-        def due(i: str) -> bool:
-            return items[i].red_flag or i in inp.pinned or i in reds_due
-
-        head = 0
-        while head < len(ordered) and ordered[head] not in block and due(ordered[head]):
-            head += 1
-        ordered = ordered[:head] + block + tuple(i for i in ordered[head:] if i not in block)
-        if head == 0:
-            candidates = block
-        else:
-            candidates = tuple(i for i in candidates if i in ordered[:head]) or ordered[:head]
+        ordered = block + tuple(i for i in ordered if i not in block)
+        candidates = block
     return Frontier(
         active=active,
         covered=covered,
