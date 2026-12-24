@@ -46,6 +46,8 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from functools import lru_cache
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from .answer_support import (
@@ -506,8 +508,86 @@ def _pivot_index(clauses: Sequence[list[str]]) -> int:
     for k in range(len(clauses) - 1, 0, -1):
         words = clauses[k]
         if any(tuple(words[: len(p)]) == p for p in _PIVOTS):
-            return 0 if any(_symptom_words(c) for c in clauses[:k]) else k
+            return 0 if any(_medical_words(c) for c in clauses[:k]) else k
     return 0
+
+
+#: C-MED 8023921031: illness event verbs ("Dün bayıldım", "Kalbim çarpıyor", "nefesim daralıyor").
+_ILLNESS_VERBS = ("bayil", "kus", "dust", "dusu", "kana", "uyus", "daral", "carp", "tutul", "kasil", "titre")
+#: "dön-" is dizziness only as it happens to the patient ("dönüyor", "döndü"), never "döndüm" (circled).
+_SPIN = re.compile(r"^don(?:uyor\w*|du|dugu\w*|me\w*|er|ecek\w*)$")
+#: Weather and clock words that a pack label also uses as a qualifier ("Göğüs ağrısıyla soğuk ter", "… süre
+#: (saat)"): alone they never make a clause medical; the whole term still does.
+_EVERYDAY_LABEL_WORDS = frozenset({"soguk", "sicak", "saat"})
+#: The three-letter item stems that are medical by themselves (kus-, şiş-, üşü-, yut-, hap, bat-, çiş, göz,
+#: düğ-, vur-, düş-); other short stems ("gel-", "ver-", "yap-", "gün") are everyday words.
+_SHORT_MEDICAL_STEMS = frozenset(
+    {"kus", "sis", "usu", "yut", "hap", "bat", "cis", "goz", "dug", "vur", "dus"}
+)
+
+
+@lru_cache(maxsize=2)
+def _pack_terms(packs_dir: str) -> tuple[frozenset[str], tuple[tuple[tuple[str, ...], bool], ...]]:
+    """Every item term of every pack (labels and ``ITEM_SYNONYMS``, as the reply reader names items):
+    the single distinct label words and their stems, and the multi-word terms (``prefix``: stems)."""
+    import yaml
+
+    from .item_vocab import term_lists
+
+    single: set[str] = set()
+    multi: set[tuple[tuple[str, ...], bool]] = set()
+    for path in sorted(Path(packs_dir).glob("*.yaml")):
+        try:
+            data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        except (OSError, yaml.YAMLError):
+            continue
+        for item in data.get("items") or []:
+            if not isinstance(item, dict) or not item.get("id"):
+                continue
+            labels = [str(item[k]) for k in ("label_tr",) if item.get(k)]
+            for toks, _weight, prefix in term_lists(str(item["id"]), labels):
+                if len(toks) == 1 and not prefix:
+                    single.add(toks[0])
+                elif len(toks) == 1 and (toks[0] in _EVERYDAY_LABEL_WORDS or toks[0] == "don"):
+                    continue  # a weather or clock word alone; "dön-" is read by ``_SPIN``
+                elif len(toks) == 1 and len(toks[0]) <= 3 and toks[0] not in _SHORT_MEDICAL_STEMS:
+                    continue  # an everyday verb stem ("gel-", "ver-", "yap-") starts nearly any clause
+                else:
+                    multi.add((tuple(toks), prefix))
+    return frozenset(single - _EVERYDAY_LABEL_WORDS), tuple(sorted(multi))
+
+
+def _packs_dir() -> str | None:
+    import os
+
+    explicit = os.environ.get("ONVIZIT_PACKS_DIR", "").strip()
+    if explicit:
+        return explicit
+    from .medicines import default_lexicon_dir
+
+    beside = Path(default_lexicon_dir()).parent / "packs"
+    return str(beside) if beside.is_dir() else None
+
+
+def _medical_words(words: list[str]) -> bool:
+    """C-MED 8023921031: does a clause carry any medical content: a symptom or body site
+    (``_symptom_words``), a change in the patient ("kalbim", "nefesim"), an illness event verb, or any term
+    of any pack item (red flags and RED inputs included)? Text is cut as chatter only when this is False;
+    when in doubt it is kept (over-long is acceptable, a dropped symptom is not)."""
+    if _symptom_words(words) or _own_change(words) or any(w.startswith(_CONDITION) for w in words):
+        return True
+    if any(w.startswith(_ILLNESS_VERBS) or _SPIN.match(w) for w in words):
+        return True
+    where = _packs_dir()
+    if where is None:
+        return True  # no pack terms to tell chatter by: keep the text
+    single, multi = _pack_terms(where)
+    if any(w in single or any(w.startswith(s) and len(s) >= 5 for s in single) for w in words):
+        return True
+    for toks, prefix in multi:
+        if all(any(w.startswith(t) if prefix else w == t for w in words) for t in toks):
+            return True
+    return False
 
 
 def _filler_lead(words: list[str]) -> int:
@@ -528,10 +608,8 @@ def _filler_piece(words: list[str], said: str) -> bool:
     and no time ("3 haftadır"): filler when it comes before the complaint ("o olmasa gelemezdim valla.").
     Sim review r24 S5: never a piece that tells an amount ("3 kilo aldım"); r26 N4: nor one that tells a
     change in the patient ("uykularım kaçtı")."""
-    if _symptom_words(words) or any(w.startswith(_CONDITION) for w in words) or _told_amount(words):
-        return False
-    if _own_change(words):
-        return False
+    if _medical_words(words) or _told_amount(words):
+        return False  # C-MED 8023921031: any medical content stays ("Nefes alamıyorum", "Siyah dışkı yaptım")
     return parse_duration(said) is None
 
 
