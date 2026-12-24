@@ -120,7 +120,7 @@ async function podVoice(page: Page): Promise<{ live: string[]; vida: string[]; v
       await new Promise((res) => setTimeout(res, LIVE_MS));
     }
     if (told) got.vida.push(body.text_tr);
-    await r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ clip_url: live ? "/api/v1/clips/live.mp3" : "/api/v1/clips/fixture.mp3", speaker: vela ? "vela" : told ? "vida" : "viva" }) });
+    await r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ clip_url: live ? "/api/v1/clips/live.mp3" : "/api/v1/clips/fixture.mp3", speaker: told ? "vida" : vela ? "vela" : "viva" }) });
   });
   return got;
 }
