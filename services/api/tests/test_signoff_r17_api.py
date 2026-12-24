@@ -62,7 +62,8 @@ def test_item_7_the_reliever_line(repo) -> None:
 
 @pytest.mark.parametrize("path", ["list", "story"])
 async def test_item_1_a_head_strike_on_coumadin_is_red(make_app, staff_headers, inference, path):
-    async with client_for(make_app()) as client:
+    app = make_app()
+    async with client_for(app) as client:
         sid, _ = await at_narrative(client, staff_headers, "ortopedi")
         story = "dun evde dustum, basimi dolaba carptim, sol bilegim agriyor"
         if path == "story":
@@ -78,6 +79,12 @@ async def test_item_1_a_head_strike_on_coumadin_is_red(make_app, staff_headers, 
             replies["medicine_list"] = ("Coumadin", "Coumadin")
         await _finish(client, sid, state, replies)
         body = await staff(client, sid, staff_headers)
+        from tests.test_medicine_capture import events as _events
+
+        for e in await _events(app, sid):
+            print("F4DEBUG", path, e.seq, e.type, {k: v for k, v in e.payload.items() if k != "text_ref"})
+        state = (await client.get(f"/api/v1/sessions/{sid}")).json()
+        print("F4DEBUG", path, "facts", state.get("pending_confirmations"), body["triage"])
         assert body["triage"]["level"] == "RED", body["triage"]
 
 
