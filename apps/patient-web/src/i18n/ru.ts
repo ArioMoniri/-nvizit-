@@ -59,6 +59,9 @@ export const ru: Dict = {
       hearing_close: "Ваш голос звучит немного громко. Не могли бы Вы говорить чуть дальше от микрофона?",
       hearing_noisy: "Здесь немного шумно. Не могли бы Вы говорить немного ближе?",
       hearing_unclear: "Я Вас не совсем поняла. Не могли бы Вы повторить ещё раз?",
+      // Vela's own line in the opening (owner decision 162, signed 2026-12-23, clinician role; AI-draft basis of
+      // decision 144, review: ai_draft_native_review_pending).
+      vela_intro: "А я — {name}. Вы не увидите меня на экране, только услышите мой голос: если возникнет вопрос, не подготовленный заранее, его задам я.",
       confirm_absent_ending: "нет, верно?",
       confirm_present_ending: "да, верно?",
     },

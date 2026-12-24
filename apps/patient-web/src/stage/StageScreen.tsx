@@ -29,6 +29,7 @@ import { sentFromField, type HeardDraft } from "./heardDraft";
 import { heardCodes, micOpen, routeHeard, stillCurrent, type Heard, type ShownChoice } from "./inputMode";
 import type { SttWord } from "@/lib/schemas";
 import { PARTICLE_GAP_MS, answerKind, minutesShown, reward, ringFill, type Gate, type Reward } from "./celebrate";
+import { keyAction } from "./keyboardFirst";
 import { Mascot } from "./Mascot";
 import { ReportLine } from "./ReportLine";
 import { MicNotice } from "./MicNotice";
@@ -40,6 +41,7 @@ import { NOTEPAD_WORDS } from "./notepadWords";
 import { sceneClip } from "./scene";
 import { NoteNotch } from "./Notch";
 import { SpeakerCard } from "./Voice";
+import { castOf, introduced, openingLines, speakerOf } from "./cast";
 import { noteSound, useTabletTaps } from "./tablet";
 import { StageRoot, Words, lowPower } from "./StageRoot";
 import { Ico } from "./icons";
@@ -151,6 +153,11 @@ export default function StageScreen({
   if (padStall && sheet !== "summary") setPadStall(false);
   const [weak] = useState(lowPower);
   const [kb, setKb] = useState(false);
+  /** The typed answer was opened by a key from a physical keyboard (stage/keyboardFirst.ts): its keys are kept. */
+  const keyedRef = useRef(false);
+  useEffect(() => {
+    if (!kb) keyedRef.current = false;
+  }, [kb]);
   const [typed, setTyped] = useState("");
   // What we heard (RB-67): the transcript waiting in the field for the patient to correct or send. It goes
   // with the field: closed any other way than by sending, the field's words are the patient's own.
@@ -183,6 +190,14 @@ export default function StageScreen({
 
   // ── the intro: she introduces herself (and her colleague) once per patient, from the settings ──
   const introLines = presentation.host.intro_lines;
+  // Owner addendum 2026-12-22 (items 6, 7): who the opening names, and Vela's own line in it (`vela_intro`,
+  // signed, owner decision 162; an empty phrase would leave her unnamed).
+  const castNames = useMemo(
+    () => ({ vida: presentation.colleague.mode === "off" ? "" : presentation.colleague.name, vela: presentation.vela.name }),
+    [presentation.colleague.mode, presentation.colleague.name, presentation.vela.name],
+  );
+  const velaIntro = copy?.p.vela_intro ?? "";
+  const opening = useMemo(() => openingLines(introLines, velaIntro, castNames), [introLines, velaIntro, castNames]);
   const [introDone, setIntroDone] = useState(() => introLines.length === 0 || stageIntroSeen(sessionId));
   const inIntro = !introDone && introLines.length > 0;
 
@@ -248,7 +263,7 @@ export default function StageScreen({
   // Lines of the shared conversation the stage does not say: its opening (she has introduced herself), and
   // the notice that staff are on their way and the RED-core bridge that names them (pack revision 20; owner
   // decision 1: on the stage red is a database column only; no word, colour or icon tells the patient).
-  const opening = useMemo(
+  const notSaid = useMemo(
     () =>
       new Set(
         copy
@@ -266,7 +281,12 @@ export default function StageScreen({
     if (inIntro) {
       if (introSent.current || !lineVideos.keyed(introLines)) return;
       introSent.current = true;
-      send({ type: "lines", settings, lines: introLines.map((text, i) => ({ id: INTRO_BASE - i, text, source: "signed", video: videoFor(text) })) });
+      // The host says her signed lines; Vela says hers herself, live, voice only (her badge, never a face).
+      send({
+        type: "lines",
+        settings,
+        lines: opening.map((l, i) => (l.speaker === "vela" ? { id: INTRO_BASE - i, text: l.text, source: "side", speaker: "vela", video: null } : { id: INTRO_BASE - i, text: l.text, source: "signed", video: videoFor(l.text) })),
+      });
       return;
     }
     if (chat.queue.length > 0) return;
@@ -274,7 +294,7 @@ export default function StageScreen({
     if (fresh.length === 0 || !lineVideos.keyed(fresh.flatMap((m) => (m.from === "assistant" && m.by !== "vela" ? [m.text] : [])))) return;
     planned.current = chat.msgs.at(-1)?.id ?? planned.current;
     const lines: Line[] = fresh
-      .filter((m): m is Extract<Msg, { from: "assistant" }> => m.from === "assistant" && !m.silent && !opening.has(m.text))
+      .filter((m): m is Extract<Msg, { from: "assistant" }> => m.from === "assistant" && !m.silent && !notSaid.has(m.text))
       .map((m) => {
         const asks = !!m.question && m.text === state.question?.text_tr;
         // Owner decision 105: the check of an earlier yes is Vela's question (voice only, never Vida).
@@ -299,7 +319,7 @@ export default function StageScreen({
       if (name) setAskedBy((map) => new Map([...map, [asked, name]]));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the microphone's status only decides whether to stop it
-  }, [chat.msgs, chat.queue.length, copy, holding, inIntro, introLines, settings, opening, followup, state.question, state.utterance, sttReset, lineVideos, videoFor, presentation]);
+  }, [chat.msgs, chat.queue.length, copy, holding, inIntro, introLines, opening, settings, notSaid, followup, state.question, state.utterance, sttReset, lineVideos, videoFor, presentation]);
 
   // ── the step in progress: say it, or let the glance / the turn take its time ──
   const step = currentStep(turn);
@@ -316,7 +336,8 @@ export default function StageScreen({
     const { line } = step;
     const read = readingMs(line.text) / rate;
     const t0 = performance.now();
-    if (speechAllowed) speak({ id: line.id, text: line.text, clip: line.clip ?? null });
+    // A line with no playable pre-rendered clip that is Vela's is asked of her voice (the on-prem one) by name.
+    if (speechAllowed) speak({ id: line.id, text: line.text, clip: line.clip ?? null, ...(heardVoice(step.by, line.clip) === "vela" ? { speaker: "vela" as const } : {}) });
     // Words light in time with her voice; without a voice, at reading pace.
     const tick = window.setInterval(() => {
       const p = voiceProgress();
@@ -415,6 +436,9 @@ export default function StageScreen({
 
   /** What we heard (RB-67): the transcript in the field, the keyboard open, nothing sent yet. */
   const holdInField = (draft: HeardDraft) => {
+    // One input at a time (#436, owner decision 208): once the patient has typed a key, what was heard is
+    // dropped, never joined to the typed words (one question, one answer).
+    if (keyedRef.current) return;
     setHeardDraft(draft);
     setTyped(draft.text);
     setKb(true);
@@ -553,7 +577,18 @@ export default function StageScreen({
   const vidaTurn = turn.steps.some((x) => voiceAt(x) === "colleague");
   const velaTurn = shownBy === "vela" || voiceAt(step) === "vela";
   const withHim = video && vidaTurn && (phase === "lookaway" || phase === "colleague" || (phase === "lookback" && !turn.interrupted));
+  // Owner addendum 2026-12-22, item 6: the colleague is on screen while the opening line that names her is
+  // said: on video her figure beside the host (the hand-over's layout), by voice her card with her tablet.
+  const meets = inIntro && shown?.by === "host" ? introduced(shown.line.text, castNames) : [];
+  const meetVida = meets.includes("vida");
+  // A host line that names Vela shows her badge too: she is never named without it (item 7).
+  const meetVela = meets.includes("vela");
+  const meetFigure = meetVida && video && presentation.mascot.enabled;
+  const showCol = withHim || meetFigure;
   const lip = step?.kind === "say" && voiceAt(step) === "host" ? (step.line.video ?? null) : null;
+  // The turn's line videos load while the lines before them are said, so each starts with its voice.
+  const turnVideos = turn.steps.flatMap((x) => (x.kind === "say" && x.line.video ? [x.line.video] : [])).join("\n");
+  const hostPreload = useMemo(() => [...HOST_CLIPS, ...(turnVideos ? turnVideos.split("\n") : [])], [turnVideos]);
   useEffect(() => {
     // On video the colleague is seen, so she does not look off-frame: she waits in the corner.
     toMascot({ type: "turn", phase: withHim || (video && vidaTurn && phase === "lookback") ? "idle" : phase, lip });
@@ -1332,24 +1367,27 @@ export default function StageScreen({
   const count = line ? line.text.split(/\s+/).filter(Boolean).length : 0;
   const speakingNow = step?.kind === "say" && step.line.id === line?.id;
   const lit = line ? (speakingNow ? litWords(count, said.at === stepAt ? said.f : 0) : count) : 0;
-  // Lead-in lines of the same turn stay above the question (her explanation, said first).
-  const lead = useMemo(() => {
-    if (!shown?.line.question) return [];
-    const i = turn.steps.indexOf(shown);
-    const before = turn.steps.slice(0, i).filter((x): x is Extract<typeof x, { kind: "say" }> => x.kind === "say" && x.by === "host" && x.role === "line");
-    return before.slice(-2).map((x) => x.line);
-  }, [turn.steps, shown]);
-  const byCol = shownBy === "colleague" || shownBy === "vela";
+  // Lead-in lines of the same turn stay above the question (her explanation, said first). Plain derivation:
+  // the React Compiler memoizes it (a manual memo on `shown` could not be preserved).
+  const leadBefore = shown?.line.question ? turn.steps.slice(0, turn.steps.indexOf(shown)) : [];
+  const lead = leadBefore
+    .filter((x): x is Extract<typeof x, { kind: "say" }> => x.kind === "say" && x.by === "host" && x.role === "line")
+    .slice(-2)
+    .map((x) => x.line);
+  // The speaker label drives what is on screen (owner addendum 2026-12-22, item 7): Viva her figure, Vida her
+  // card (and her figure on video), Vela her sound-wave badge, never a face.
+  const shownCast = shownBy ? castOf(speakerOf(shownBy), settings.colleagueMode) : null;
+  const byCol = !!shownCast && shownCast.speaker !== "viva";
   // The caption over an off-screen voice: the colleague's name, or "Vela soruyor" (signed phrase).
-  const offName = shownBy === "vela" ? (copy?.p.offscreen_asks ?? t.chat.phrases.offscreen_asks).replace("{name}", presentation.vela.name) : presentation.colleague.name;
+  // In the opening Vela introduces herself: her name alone, not "Vela soruyor".
+  const offName = shownBy === "vela" ? (inIntro ? presentation.vela.name : (copy?.p.offscreen_asks ?? t.chat.phrases.offscreen_asks).replace("{name}", presentation.vela.name)) : presentation.colleague.name;
   // The tile over her torso: the patient's words as they are heard, or why they cannot be heard.
-  // The distance hint stands in the listening bar where the dock has one, else in this tile (no words yet).
-  // Why she cannot hear is no longer this tile's line: it is its own notice (MicNotice, below).
-  const barHint = dock.kind === "listen" || dock.kind === "keys";
-  const heard = turn.heard || (micLive && turn.voiced ? stt.text : "") || (hint && !barHint ? s.hearing[hint] : "");
   // Why she cannot hear: one state per fault (MicNotice), typing always offered; none while muted or typing.
   // A notice is shown only once its line is signed (the no-speech notice: owner decision 166).
   const micFault = voiceAllowed && !turn.muted && stt.fault && (micLost || (micLive && stt.fault.fault === "no_speech" && boothErrorSigned("mic.noSpeech"))) && dock.kind !== "type" ? stt.fault : null;
+  // The distance hint stands in the listening bar where the dock has one, else in this tile (no words yet).
+  const barHint = dock.kind === "listen" || dock.kind === "keys";
+  const heard = turn.heard || (micLive && turn.voiced ? stt.text : "") || (hint && !barHint ? s.hearing[hint] : "");
   // One thing at a time over her: a tall control (tiles, a card, the field) stands alone, without the tile.
   const heardShown = !!heard && dock.kind !== "type" && dock.kind !== "opts" && dock.kind !== "card";
   const long = !!line && line.text.length + lead.reduce((n, l) => n + l.text.length, 0) > 120;
@@ -1364,9 +1402,68 @@ export default function StageScreen({
   const barRef = useRef<HTMLDivElement>(null);
   const allDone = stations.length > 0 && stations.every((x) => x.state === "done");
 
+  // Keyboard-first input (stage/keyboardFirst.ts): a physical keyboard gives every answer; voice stays primary.
+  const keysLive = useRef({ kb, voiceAllowed, alt: dock.alt, kind: dock.kind, sheet, reporting, typeLabel: s.typeAnswer, openKb, dropDraftToSpeak });
+  useEffect(() => {
+    keysLive.current = { kb, voiceAllowed, alt: dock.alt, kind: dock.kind, sheet, reporting, typeLabel: s.typeAnswer, openKb, dropDraftToSpeak };
+  });
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const k = keysLive.current;
+      const tray = dockRef.current;
+      if (e.defaultPrevented || !tray || k.sheet !== null || k.reporting) return;
+      const target = e.target instanceof Element ? e.target : null;
+      const keys = [...tray.querySelectorAll<HTMLElement>("button:not(:disabled), [role='checkbox'], [role='button']")].filter((el) => el.offsetParent !== null && !el.closest(".sg-osk"));
+      const tiles = [...tray.querySelectorAll<HTMLButtonElement>(".sg-opt:not(:disabled)")].filter((el) => el.offsetParent !== null);
+      const offersTyping = k.kind === "type" || !!tray.querySelector(`[aria-label="${CSS.escape(k.typeLabel)}"]`);
+      const action = keyAction(e, target, {
+        typing: k.kb,
+        canType: offersTyping,
+        voice: k.voiceAllowed,
+        back: !!k.alt,
+        tiles: tiles.length,
+        keys: keys.length,
+        rtl: getComputedStyle(tray).direction === "rtl",
+      });
+      if (!action) return;
+      e.preventDefault();
+      switch (action.do) {
+        case "type":
+          // The first character is kept: it is in the field when it opens, the caret after it.
+          keyedRef.current = true;
+          setTyped((v) => v + action.ch);
+          if (k.kb) setFocusKey((n) => n + 1);
+          else k.openKb();
+          break;
+        case "tile":
+          tiles[action.n - 1]?.click();
+          break;
+        case "confirm": {
+          const primary = [...tray.querySelectorAll<HTMLButtonElement>(".sg-key--pri:not(:disabled), .sg-card .ov-btn--primary:not(:disabled)")].filter((el) => el.offsetParent !== null);
+          if (primary.length === 1) primary[0]!.click();
+          break;
+        }
+        case "voice":
+          k.dropDraftToSpeak();
+          break;
+        case "back":
+          k.alt?.onClick();
+          break;
+        case "move": {
+          const at = keys.indexOf(document.activeElement as HTMLElement);
+          const next = keys[at < 0 ? (action.by > 0 ? 0 : keys.length - 1) : Math.min(keys.length - 1, Math.max(0, at + action.by))];
+          next?.focus();
+          break;
+        }
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
   // The kiosk's keyboard sheet is up (a phone types on its own keyboard, in the ordinary tray).
   const osk = dock.kind === "type" && wide;
-  const rootRef = useStageLayout(withHim ? "colleague" : "host", [dock.kind, padOn ? "" : (sheet ?? ""), size.dh, size.dkw, heardShown ? 1 : 0, echo?.id ?? 0, line?.id ?? 0, lead.length, moment?.title ?? "", withHim ? 1 : 0].join("|"));
+  const rootRef = useStageLayout(showCol ? "colleague" : "host", [dock.kind, padOn ? "" : (sheet ?? ""), size.dh, size.dkw, heardShown ? 1 : 0, echo?.id ?? 0, line?.id ?? 0, lead.length, moment?.title ?? "", showCol ? 1 : 0].join("|"));
 
   const summaryTools = (
     <>
@@ -1408,13 +1505,13 @@ export default function StageScreen({
   return (
     <StageRoot
       rootRef={rootRef}
-      stage={withHim ? "hv" : "call"}
+      stage={showCol ? "hv" : "call"}
       m="call"
       by={byCol ? "col" : null}
       sheet={padOn ? null : sheet}
       kb={osk}
       alt={!!dock.alt && !osk}
-      col={withHim && phase !== "lookaway"}
+      col={(withHim && phase !== "lookaway") || meetFigure}
       level={micLive ? Math.min(1, stt.level * 2.2) : 0}
       vars={{ "--dh": `${dock.kind === "none" ? 0 : size.dh}px`, "--dkw": `${size.dkw}px` }}
       label={s.call}
@@ -1426,11 +1523,12 @@ export default function StageScreen({
           {presentation.mascot.enabled ? (
             <Mascot
               className="sg-viva"
-              preload={HOST_CLIPS}
+              preload={hostPreload}
               frame={padMode && padClip ? padFrame(frame(mascot, mascotSettings), padMode, padClip) : frame(mascot, mascotSettings)}
               onEnded={() => toMascot({ type: "ended" })}
               onWrapped={() => toMascot({ type: "wrapped" })}
               onFailed={(clip) => toMascot({ type: "failed", clip })}
+              onLate={(clip) => toMascot({ type: "late", clip })}
             />
           ) : null}
           {/* The colleague is seen only on video; by voice he is a caption with his name, never an avatar. */}
@@ -1459,8 +1557,13 @@ export default function StageScreen({
             ) : line ? (
               <div className={long ? "sg-say__turn is-long" : "sg-say__turn"} key={line.id} tabIndex={long ? 0 : undefined}>
                 {byCol ? (
-                  <SpeakerCard speaker={shownBy === "vela" ? "vela" : "vida"} name={offName} live={phase === "colleague"} level={speech.level} />
-                ) : null}
+                  <SpeakerCard speaker={shownCast?.mark === "wave" ? "vela" : "vida"} name={offName} live={phase === "colleague" || (shownBy === "vela" && speech.speaking === line.id)} level={speech.level} lens={lens} />
+                ) : (
+                  <>
+                    {meetVida ? <SpeakerCard speaker="vida" name={presentation.colleague.name} live={false} level={speech.level} lens={lens} intro /> : null}
+                    {meetVela ? <SpeakerCard speaker="vela" name={presentation.vela.name} live={false} level={speech.level} lens={lens} intro /> : null}
+                  </>
+                )}
                 {aside && !byCol ? (
                   <p className="sg-pre sg-aside" role="status">
                     {aside.text}

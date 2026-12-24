@@ -166,7 +166,9 @@ export type TurnEvent =
   | { type: "drop" }
   /** The server answered or the request failed: the floor is free again. */
   | { type: "settled" }
-  | { type: "mute"; on: boolean };
+  | { type: "mute"; on: boolean }
+  /** What was heard is dropped unsent: it was heard too poorly (the patient is asked to say it again). */
+  | { type: "drop" };
 
 /** Letters and digits only, lower case: enough to tell an echo of the host's own line from an answer. */
 function bare(text: string): string {
@@ -220,16 +222,17 @@ export function voiceOf(line: Line, settings: TurnSettings): Voice {
 /**
  * Who is really heard for a planned step (owner decisions 103, 104): Vida speaks only through one of her own
  * cached clips (she has them for a limited set of follow-up questions), so a colleague line without a clip is
- * Vela's; a host line without a clip that the api had Vela voice (`tts`) is Vela's too. The speaker card and
- * the figures follow this, never the plan alone. Owner decision 202: a line the api had Vida say live (`tts`
- * "vida": the told confirmations, in his own on-prem voice) is his, whoever it was planned for.
+ * Vela's; a host line without a clip that the api had Vela voice (`tts`) is Vela's too, and so is a line whose
+ * own clip could not be played here and was said live by Vela instead (owner addendum 2026-12-22, item 7;
+ * #318's fallback). The speaker card and the figures follow this, never the plan alone. Owner decision 202:
+ * a line the api had Vida say live (`tts` "vida": the told confirmations, in his own on-prem voice) is his,
+ * whoever it was planned for.
  */
 export function heardVoice(by: Voice, clip: string | null | undefined, tts?: LineSpeaker): Voice {
-  if (by === "vela") return "vela";
+  if (by === "vela" || tts === "vela") return "vela";
   if (clip) return by;
   if (tts === "vida") return "colleague";
-  if (by === "colleague") return "vela";
-  return tts === "vela" ? "vela" : "host";
+  return by === "colleague" ? "vela" : "host";
 }
 
 /** A line asked from off screen: the host hands over, turns toward the voice, and back after it. */
@@ -376,5 +379,7 @@ export function turnReducer(st: TurnState, e: TurnEvent): TurnState {
         : st;
     case "settled":
       return st.waiting ? { ...st, waiting: false } : st;
+    case "drop":
+      return st.heard || st.outbox || st.voiced ? { ...st, heard: "", outbox: null, voiced: false, loud: 0, lastVoiceAt: null } : st;
   }
 }

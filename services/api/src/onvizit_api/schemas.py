@@ -679,10 +679,14 @@ class BoothReset(BaseModel):
 
 
 class SpeechBody(BaseModel):
-    """``POST /sessions/{id}/tts``: the text to speak (``language`` is ignored: the session's is used)."""
+    """``POST /sessions/{id}/tts``: the text to speak (``language`` is ignored: the session's is used).
+    ``speaker: vela``: the line has no playable pre-rendered clip (none exists, or its clip is not on this
+    pod), so Vela says it live with the on-prem voice (owner addendum 2026-12-22, item 7); no stored clip
+    of the text is offered in her place."""
 
     text_tr: str = Field(min_length=1, max_length=2000)
     language: str | None = Field(default=None, max_length=8)
+    speaker: Literal["vela"] | None = None
 
 
 class SpeechClip(BaseModel):
@@ -1375,7 +1379,7 @@ _LINE_ID = r"^[A-Za-z0-9_.:-]{1,64}$"
 
 
 class LineTiming(Strict):
-    route: Literal["clip", "live_tts", "stt"]
+    route: Literal["clip", "live_tts", "stt", "silent"]
     ms: int = Field(ge=0, le=120_000)
     item_id: str | None = Field(default=None, pattern=_LINE_ID)
     wording_id: str | None = Field(default=None, pattern=_LINE_ID)

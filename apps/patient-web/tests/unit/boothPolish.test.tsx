@@ -139,7 +139,9 @@ describe("RB-55 who is speaking", () => {
     expect(heardVoice("colleague", null, "vela")).toBe("vela");
     expect(heardVoice("host", q.clip)).toBe("host");
     expect(heardVoice("host", null, "vela")).toBe("vela");
-    expect(heardVoice("host", "/api/v1/clips/viva-1.mp3", "vela")).toBe("host");
+    // Owner addendum 2026-12-22, item 7: her clip could not be played here and Vela said it live (#318).
+    expect(heardVoice("host", "/api/v1/clips/viva-1.mp3", "vela")).toBe("vela");
+    expect(heardVoice("host", "/api/v1/clips/viva-1.mp3")).toBe("host");
     expect(heardVoice("vela", "/api/v1/clips/x.mp3")).toBe("vela");
   });
 
@@ -153,7 +155,7 @@ describe("RB-55 who is speaking", () => {
     expect(Math.max(...meterBars(5, 0))).toBeLessThanOrEqual(1);
   });
 
-  it("Vida with her tablet, Vela as a voice with no face; never a picture", () => {
+  it("Vida with her tablet, Vela as a small sound-wave badge with no face, both on the glass; never a picture", () => {
     const vida = render(<SpeakerCard speaker="vida" name="Vida" live level={() => 0} />).container.querySelector(".sg-who")!;
     expect(vida).toHaveAttribute("data-speaker", "vida");
     expect(vida).toHaveAttribute("data-live");
@@ -162,7 +164,9 @@ describe("RB-55 who is speaking", () => {
     expect(vida.querySelector("img, video, svg")).toBeNull();
     const vela = render(<SpeakerCard speaker="vela" name="Vela soruyor" live={false} level={() => 0} />).container.querySelector(".sg-who")!;
     expect(vela).toHaveTextContent("Vela soruyor");
-    expect(vela.querySelector(".vox")).not.toBeNull();
+    expect(vela.querySelector(".av .wv i")).not.toBeNull();
+    expect(vela.closest(".sg-glass.sg-cast")).toHaveAttribute("data-speaker", "vela");
+    expect(vida.closest(".sg-glass.sg-cast")).toHaveAttribute("data-speaker", "vida");
     expect(vela.querySelector(".sg-wave.is-live")).toBeNull();
     expect(vela.querySelector("img, video, svg")).toBeNull();
   });

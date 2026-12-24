@@ -163,8 +163,10 @@ class TtsRequest(BaseModel):
     language: Literal["tr", "en", "ar", "ru"] = "tr"
     # Owner decision 103: ``vela`` (the off-screen character) is voiced by the on-prem provider only;
     # ``viva`` is the host's cloud voice, as before. Owner decision 202: ``vida`` says the told
-    # confirmations live, in his own male voice of the on-prem provider (voice/vida.py).
-    speaker: Literal["viva", "vida", "vela"] = "viva"
+    # confirmations live, in his own male voice of the on-prem provider (voice/vida.py). Not named (the
+    # booth's own fixed texts, sent by its BFF): on the pod with an on-prem voice a line with no
+    # pre-rendered clip is Vela's (owner addendum 2026-12-22, item 7), elsewhere the host's.
+    speaker: Literal["viva", "vida", "vela"] | None = None
 
 
 class MediaImportRequest(BaseModel):
@@ -873,7 +875,10 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
                 )
             url = f"{settings.clip_url_prefix}{said['clip_sha256']}.mp3?v={said['fingerprint'][:16]}"
             return JSONResponse({"clip_url": url, "speaker": "vida", "cached": bool(said.get("cached"))})
-        if req.speaker == "vela":
+        speaker = req.speaker or (
+            "vela" if settings.deployment == "onprem" and "on_prem" in catalogue_media().voice else "viva"
+        )
+        if speaker == "vela":
             said = await catalogue_media().speak_offscreen(req.text_tr, req.language)
             if said["status"] != "done":
                 unavailable = said["reason"] == "provider_unavailable"

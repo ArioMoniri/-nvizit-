@@ -25,6 +25,12 @@ export function OrbWipe({ step, content, origin = ".sg-viva", onMount = false }:
     const run = (target: Element | null, kf: Keyframe[], o: KeyframeAnimationOptions) => {
       if (target && typeof target.animate === "function") anims.push(target.animate(kf, o));
     };
+    // The wipe owns the new content's entrance: its own CSS entrance (sg-rise on the same transform and
+    // opacity) would run at once with this one, two animations on one property (designRegression's motion
+    // check). It is cancelled first; a cancelled CSS animation stays off until its name changes.
+    if (next && typeof next.getAnimations === "function") {
+      for (const a of next.getAnimations()) if (typeof CSSAnimation !== "undefined" && a instanceof CSSAnimation) a.cancel();
+    }
     if (orbMotionNow() === "still") {
       run(next, [{ opacity: 0 }, { opacity: 1 }], { duration: ORB_TIMING.fade, easing: "linear" });
     } else {

@@ -3,13 +3,13 @@
 # 2026-12-19, pack revision 20; red_script_proxy, red_core_bridge_proxy and told_confirm_absent*: 2026-12-19,
 # pack revision 22; family_bridge: 2026-12-19, pack revision 23; offscreen_asks: 2026-12-20, owner decision 103,
 # by role clinician; side_reply_*, side_return, off_topic_redirect, restate_ack, why_* and premise_confirm*:
-# 2026-12-20, signed by the clinician role, owner decision 105; closing_question: owner decision 106; hearing_*: 2026-12-23, signed by the clinician role, owner decision 162,
+# 2026-12-20, signed by the clinician role, owner decision 105; closing_question: owner decision 106; hearing_*: 2026-12-23, signed by the clinician role, owner decision 162; vela_intro: 2026-12-23, signed by the clinician role, owner decision 162,
 # on the AI-draft basis of decision 144, review: ai_draft_native_review_pending) on the instruction of the
 # clinical owner. source_sha256 is the hash of the Turkish phrases it translates.
 language: ar
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-19"}
-source_sha256: "1d0af24e68882c8a29a568eddd7bbfa00213a22617a12e1ccab1730e1496d75c"
+source_sha256: "86d33a0d4a2e18467b4c5583bd16a0df57db179b2b7e401ffe4aea6f7940880f"
 phrases:
   - id: greeting
     text: "مرحبًا، أهلًا وسهلًا بكم."
@@ -134,3 +134,5 @@ phrases:
     text: "المكان مزعج قليلًا. هل يمكنكم التحدث من مسافة أقرب قليلًا؟"
   - id: hearing_unclear
     text: "لم أفهمكم تمامًا. هل يمكنكم قول ذلك مرة أخرى؟"
+  - id: vela_intro
+    text: "وأنا {name}. لن تروني على الشاشة، بل ستسمعون صوتي فقط: وإذا طُرح سؤال لم يُعَدّ مسبقًا فأنا من يطرحه عليكم."

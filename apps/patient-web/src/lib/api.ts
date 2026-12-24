@@ -140,7 +140,7 @@ async function request<S extends z.ZodTypeAny>(
 }
 
 /** RB-57: one latency the booth measured for a line. */
-export type LineTiming = { route: "clip" | "live_tts" | "stt"; ms: number; item_id?: string | null; wording_id?: string | null; clip_id?: string | null; speaker?: "viva" | "vida" | "vela" | null; cached?: boolean | null };
+export type LineTiming = { route: "clip" | "live_tts" | "stt" | "silent"; ms: number; item_id?: string | null; wording_id?: string | null; clip_id?: string | null; speaker?: "viva" | "vida" | "vela" | null; cached?: boolean | null };
 export type ReportCategory = "pronunciation" | "question" | "media" | "other";
 export type LineReport = { category: ReportCategory; item_id?: string | null; wording_id?: string | null; clip_id?: string | null; live: boolean; speaker?: "viva" | "vida" | "vela" | null; note?: string | null };
 
@@ -306,9 +306,10 @@ export function createApi(fetcher: Fetcher = (...a) => fetch(...a)) {
       fd.append("n", String(b.n));
       return request(fetcher, `${s(id)}/research/story-chunks`, ResearchPassageResponse, { method: "POST", body: fd });
     },
-    /** Spoken clip for `text` in `language` (`text_tr` is the api's historical field name). */
-    tts: (text: string, language: Lang, signal?: AbortSignal) =>
-      request(fetcher, `${API_PREFIX}/tts`, TtsResponse, { ...post({ text_tr: text, language }), ...(signal ? { signal } : {}) }),
+    /** Spoken clip for `text` in `language` (`text_tr` is the api's historical field name). `speaker: "vela"`:
+     *  the line has no playable pre-rendered clip, so it is said live by Vela with the on-prem voice. */
+    tts: (text: string, language: Lang, signal?: AbortSignal, speaker?: "vela") =>
+      request(fetcher, `${API_PREFIX}/tts`, TtsResponse, { ...post({ text_tr: text, language, ...(speaker ? { speaker } : {}) }), ...(signal ? { signal } : {}) }),
     /** "Dinle": the read-back spoken in the session language. The api builds the text itself and refuses
      *  without the AI / abroad consent (403 `consent_required`), so the booth sends no text here. */
     summaryTts: (id: string, signal?: AbortSignal) =>

@@ -126,6 +126,8 @@ export type MascotEvent =
   /** The loop in progress wrapped round. */
   | { type: "wrapped" }
   | { type: "failed"; clip: string }
+  /** The line video could not follow its voice in time: this line gets the generic speaking loop. */
+  | { type: "late"; clip: string }
   /** The visit turned serious (a red-flag fact was told), for good. */
   | { type: "serious" }
   /** A small reaction to a settled answer; ignored when the clip is not there or she is busy. */
@@ -190,6 +192,8 @@ export function mascotReducer(st: MascotState, e: MascotEvent): MascotState {
       }
     case "wrapped":
       return st.playing === "listening_notes" ? { ...st, pass: st.pass + 1 } : st;
+    case "late":
+      return st.lip === e.clip ? { ...st, lip: null } : st;
     case "failed":
       return st.failed.includes(e.clip) ? st : { ...st, failed: [...st.failed, e.clip], lip: st.lip === e.clip ? null : st.lip, reaction: st.reaction === e.clip ? null : st.reaction };
   }

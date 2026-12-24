@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { headers } from "next/headers";
 import type { ReactNode } from "react";
+import { BOOT_CSS } from "@/booth/Boot";
 import "@onvizit/ui/tokens.css";
 import "./booth.css";
 import "./chat-enhance.css";
@@ -48,9 +49,14 @@ export const viewport: Viewport = {
 export default async function RootLayout({ children }: { children: ReactNode }) {
   // Reading request headers keeps every page dynamic so the per-request CSP nonce is applied.
   // The static build has no request: its inline scripts are allowed by hash (scripts/bundle/csp_hashes.py).
-  if (process.env.ONVIZIT_STATIC_EXPORT !== "1") await headers();
+  const nonce = process.env.ONVIZIT_STATIC_EXPORT !== "1" ? ((await headers()).get("x-nonce") ?? undefined) : undefined;
   return (
     <html lang="tr" data-module="patient" data-theme="light">
+      <head>
+        {/* Critical style of the first paint (the boot splash): set before any stylesheet arrives. The
+            browser hides a nonce from the DOM, so hydration sees it empty. */}
+        <style nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: BOOT_CSS }} />
+      </head>
       <body>{children}</body>
     </html>
   );

@@ -52,6 +52,9 @@ named `.ts`.
   `/kapasite` to `/kapasite/` and keep the query string. Unknown paths get `404.html` with status 404.
 - Every HTML response is `Cache-Control: no-store` (RB-66: Back or the back/forward cache never shows an
   earlier patient); hashed `_next/static/` files are immutable, the other files `no-cache`.
+- The booth has no service worker. Its exported page is the boot splash (one flat colour, the first screen's
+  page; its style inlined in `<head>` and allowed by its hash in `style-src`); the booth draws a view only
+  once `GET /api/v1/booth/presentation` says which, so the first paint after an update is never an older screen.
 - `robots.txt` is a file in both exports (`Disallow: /`); also send `X-Robots-Tag: noindex, nofollow`.
 - Content-Security-Policy for HTML responses, built from `csp.json`
   (`{"script-src": ["'sha256-…'"], "style-src": []}`):
