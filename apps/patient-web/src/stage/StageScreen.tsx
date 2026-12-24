@@ -46,7 +46,7 @@ import { noteSound, useTabletTaps } from "./tablet";
 import { StageRoot, Words, lowPower } from "./StageRoot";
 import { Ico } from "./icons";
 import { HOST_CLIPS, MANIFEST, colleagueFrame, frame, initialMascot, mascotReducer, type ClipInfo, type Frame, type MascotSettings } from "./mascot";
-import { markQuiet, markRecorded, markStageIntro, stageIntroSeen, toldQuiet } from "./session";
+import { markQuiet, markRecorded, markStageIntro, markVelaMet, stageIntroSeen, toldQuiet, velaMet } from "./session";
 import { BARGE_LEVEL, currentStep, heardVoice, initialTurn, isAsideEcho, overHer, phaseOf, shownStep, turnReducer, voiceOf, type Line, type Step, type TurnSettings, type Voice } from "./turn";
 import { distanceHint, hearingLine, type HearingKey, type HearingVerdict } from "./hearing";
 import { countHearing } from "./hearingCount";
@@ -67,6 +67,8 @@ const THINK_LONG_MS = 12_000;
 /** The kiosk has no hardware keys: at this width the typing sheet carries its own keyboard. */
 const OSK_MIN_WIDTH = 700;
 const INTRO_BASE = -1000;
+/** The id of Vela's introduction said ahead of her first line in a visit whose opening did not say it (3f.2). */
+const VELA_MEET_ID = -2000;
 /** Ids of the lines she says about how she hears (spoken asides, never part of the conversation). */
 const ASIDE_BASE = -500_000;
 /** The booth heard a too-far or too-close voice and the relay gave no transcript within this long: she says so. */
@@ -371,6 +373,17 @@ export default function StageScreen({
         return { id: m.id, text: m.sub && !m.clip ? `${m.text} ${m.sub}` : m.text, clip: m.clip ?? null, question: !!m.question, source: asks && followup ? "followup" : "signed", ...(speaker ? { speaker } : {}), video: asks && followup ? null : (videoFor(m.text, m.clip) ?? (asks ? (state.utterance?.mascot?.video_url ?? null) : null)), ...(lineVideos.staleFor(m.text, m.clip) ? { listen: true } : {}) };
       });
     if (lines.length === 0) return;
+    // 3f.2 (owner, #271 item 3): Vela is never heard before her signed introduction in a visit. When the opening
+    // did not say it (no opening lines on this booth, a resumed visit, the opening skipped), it is said, by her,
+    // right before the first line known to be hers when the turn is planned (hers by the api, a side line). A host
+    // line the api voices with Vela only at its TTS answer (no clip of the host's on that pod) is the clip
+    // manifest's to fix (#487), not a reason to name Vela before a line the host may well say herself.
+    const velaMay = (l: Line) => l.speaker === "vela" || l.source === "side";
+    const meet = velaIntro.replace(/\{name\}/g, presentation.vela.name).trim();
+    const first = meet && !velaMet(sessionId) ? lines.findIndex(velaMay) : -1;
+    if (first >= 0) {
+      lines.splice(first, 0, { id: VELA_MEET_ID, text: meet, source: "side", speaker: "vela", video: null });
+    }
     // #429: words heard and not yet sent when a new turn starts are dropped with their socket: a final still
     // on its way for them is never read as the answer to what she asks now. (Nothing heard: the same socket.)
     if ((sttStatus === "listening" || sttStatus === "connecting") && (stt.text.trim() || turn.heard.trim())) sttStop();
@@ -387,7 +400,7 @@ export default function StageScreen({
       if (name) setAskedBy((map) => new Map([...map, [asked, name]]));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the microphone's status only decides whether to stop it
-  }, [chat.msgs, chat.queue.length, copy, holding, inIntro, introLines, openingSaid, settings, opening, followup, state.question, state.utterance, sttReset, lineVideos, videoFor, presentation]);
+  }, [chat.msgs, chat.queue.length, copy, holding, inIntro, introLines, openingSaid, settings, opening, followup, state.question, state.utterance, sttReset, lineVideos, videoFor, presentation, velaIntro, sessionId]);
 
   // ── the step in progress: say it, or let the glance / the turn take its time ──
   const step = currentStep(turn);
@@ -402,10 +415,19 @@ export default function StageScreen({
       return () => window.clearTimeout(id);
     }
     const { line } = step;
+    // 3f.2 (#271 item 3): the introduction put ahead of her first line is passed over when the opening, queued
+    // before it, has said it in the meantime: never twice.
+    if (line.id === VELA_MEET_ID && velaMet(sessionId)) {
+      done();
+      return;
+    }
+    // She has met the patient once her introduction is actually said (a skipped opening has not said it, so
+    // it comes before her first line).
+    if (step.by === "vela" && velaIntro && line.text === velaIntro.replace(/\{name\}/g, presentation.vela.name).trim()) markVelaMet(sessionId);
     const read = readingMs(line.text) / rate;
     const t0 = performance.now();
     // Vela's line in the opening is asked of her voice by name: live, never a stored clip of the text.
-    if (maySpeak) speak({ id: line.id, text: line.text, clip: line.clip ?? null, ...(inIntro && heardVoice(step.by, line.clip) === "vela" ? { speaker: "vela" as const } : {}) });
+    if (maySpeak) speak({ id: line.id, text: line.text, clip: line.clip ?? null, ...((inIntro && heardVoice(step.by, line.clip) === "vela") || line.id === VELA_MEET_ID ? { speaker: "vela" as const } : {}) });
     // Words light in time with her voice; without a voice, at reading pace.
     const tick = window.setInterval(() => {
       const p = voiceProgress();

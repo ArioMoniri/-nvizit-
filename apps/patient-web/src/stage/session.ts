@@ -6,6 +6,7 @@
 const INTRO = "onvizit.stage.intro.";
 const QUIET = "onvizit.stage.quiet.";
 const RECORDED = "onvizit.stage.recorded.";
+const VELA = "onvizit.stage.vela.";
 
 function read(key: string): boolean {
   try {
@@ -31,3 +32,6 @@ export const markQuiet = (sessionId: string): void => write(QUIET + sessionId);
 /** A voice recording kept for research was made in this visit. */
 export const wasRecorded = (sessionId: string): boolean => typeof window !== "undefined" && read(RECORDED + sessionId);
 export const markRecorded = (sessionId: string): void => write(RECORDED + sessionId);
+/** Vela's signed introduction (`vela_intro`, owner decision 162) was said in this visit (3f.2, #271 item 3). */
+export const velaMet = (sessionId: string): boolean => typeof window !== "undefined" && read(VELA + sessionId);
+export const markVelaMet = (sessionId: string): void => write(VELA + sessionId);
