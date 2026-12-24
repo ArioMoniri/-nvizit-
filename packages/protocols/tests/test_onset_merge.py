@@ -294,10 +294,22 @@ def test_a_pending_pain_fact_plans_the_pain_questions_before_the_end_check(engin
         log.add("question_presented", item_id=item, chosen_by="static")
         log.add("answer_recorded", item_id=item, value=value, skipped=False)
         state = engine.replay(log.events)
-    assert "pain_score" in asked and state.screen == "confirm"
-    log.add("fact_decided", fact_id="p1", decision="confirm")
-    state = engine.replay(log.events)
-    assert state.screen != "question"  # nothing left to ask after the end check
+    assert "pain_score" in asked
+    # Owner decision 203: the patient's own answer to "where is the pain" ("Baş") states the told pain, so
+    # the told fact is confirmed through it and not put to the patient again: no end check is left.
+    assert (
+        state.answers["pain_sites"]["value"] == ["bas"] and state.answers["pain_sites"]["source"] == "answer"
+    )
+    assert state.screen != "confirm" and not state.pending_confirmations
+    (mark,) = state.confirmed_facts
+    assert (mark["item_id"], mark["value"], mark["path"], mark["by"]) == (
+        "pain_present",
+        "yes",
+        "restated",
+        "pain_sites",
+    )
+    assert state.answers["pain_present"]["value"] == "yes"
+    assert state.screen != "question"  # nothing left to ask
 
 
 def test_a_rejected_pain_fact_closes_the_provisional_module(engine: SessionEngine) -> None:
