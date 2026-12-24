@@ -132,9 +132,10 @@ test("no touch at all: the line is tried once more, she never mouths it, a 'Dinl
     expect(booth.silentMouths()).toEqual([]);
     await expect.poll(() => errors.map((e) => e.code)).toContain("audio_blocked");
     // The last line of the introduction stays on screen (she waits for "Hazırım") and keeps its "Dinle":
-    // one touch and it is heard.
-    await booth.line("Bu da ekip arkadaşım Vida", 60_000);
-    await booth.until("its Dinle", () => booth.lines().at(-1)!.text.includes("Bu da ekip") && booth.shows("Dinle"), 30_000);
+    // one touch and it is heard. It is Vela's own line (signed, owner decision 162, PR #354): the lines
+    // before it go on after their reading time, so their Dinle is not the one that waits.
+    await booth.line("Ben de Vela", 60_000);
+    await booth.until("its Dinle", () => booth.lines().at(-1)!.text.includes("Ben de Vela") && booth.shows("Dinle"), 30_000);
     const missed = booth.lines().length;
     await booth.tap("Dinle");
     await booth.until("her voice", () => booth.log.some((e) => e.ev === "audio_playing"), 15_000);

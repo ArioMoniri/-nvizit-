@@ -34,12 +34,14 @@ const PROBE = `(() => {
     const ms = m ? m.getAttribute("data-mascot") || "" : "";
     if (ms !== mascot) { mascot = ms; say({ ev: "mascot", mascot: ms }); }
     const list = [...document.querySelectorAll("button, input[type=checkbox], textarea, input[type=text], [role=textbox]")]
-      .filter((b) => b.offsetParent !== null && !b.closest("[inert]") && !b.disabled)
+      .filter((b) => b.offsetParent !== null && !b.closest("[inert]") && !b.disabled && getComputedStyle(b).visibility !== "hidden" && Number(getComputedStyle(b).opacity) > 0.5)
       .map((b) => { const r = b.getBoundingClientRect(); return { n: name(b) || b.getAttribute("placeholder") || b.tagName, x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) }; })
       .filter((b) => b.x > 0);
     const s = JSON.stringify(list);
     if (s !== buttons) { buttons = s; console.log("BUTTONS " + s); }
   };
+  // A key still fading in (visibility hidden, as the stage's "Dinle" for its first 0.4 s) is not listed:
+  // a tap on it would land on what is under it, as a patient's would.
   setInterval(look, 150);
   // The line itself is noted the moment it changes: polled, a voice that starts with its line (preloaded) could
   // be seen to play before its line was noted and be credited to the line before.
