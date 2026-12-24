@@ -17,10 +17,7 @@ Files next to this one:
 
 ## Video priority (video service)
 1. **4 T.C. screen lines, 14.7 s**: onboarding.ask, .pick, .found, .exists. These are the only T.C. lines the train speaks. They have cbcb clips and come from the booth's i18n, not the packs, so a pack-driven plan will not list them.
-2. **Printer scene, 2 clips** (app build, not the pack): `apps/patient-web/public/stage/clips/walk-to-printer.mp4` and `at-printer.mp4`. Each is 6.16 s, 720x720, 25 fps, H.264 yuv420p.
-   - Spec: Viva walks to the printer, then prints and hands over the summary. Smooth, the same framing and palette as her other clips, no text in the picture, same length (6.16 s each, so the scene timings `from`/`to` keep working), faststart.
-   - C-PAPER's code redo covers the stamp, fold and plane only, not these two videos.
-   - The replacements go back into the repo at the same paths. They are not part of the media delta.
+2. **Printer scene: DROPPED, do not render.** C-PAPER removed the drawn printer in code (claude/end-animations-redo @ b36b9022): the sheet slides up on its own, and the sign, fold and plane are code animations. Nothing is rendered for the end scene.
 3. **Tier A, 39 lines, 169 s**: the fixed booth phrases (35) and the red scripts (4).
 4. **Tier B, 25 lines, 123 s**: the clarify templates.
 5. **Tier C, 466 lines, 2,164 s**: the questions. Cut wherever the budget ends, in TSV order.
