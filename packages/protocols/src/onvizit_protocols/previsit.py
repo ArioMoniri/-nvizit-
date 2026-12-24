@@ -613,6 +613,7 @@ def content(
     selectors: Mapping[str, Any] | None = None,
     diagnosis: Diagnosis | None = None,
     completion: Mapping[str, Any] | None = None,
+    finished_early: Mapping[str, Any] | None = None,
     staff_lines: Sequence[Mapping[str, Any]] = (),
     told_denied_entries: Sequence[Mapping[str, Any]] = (),
     told_denied_gate_entries: Sequence[Mapping[str, Any]] = (),
@@ -639,6 +640,18 @@ def content(
     approved, for staff, marked as model-written (:data:`MODEL_NOTE_LABEL`); present only when there is
     one. ``model_alerts``: the items a late story reading found once the patient could no longer be
     asked, one staff line each after the others (:func:`model_story_lines`); never a change to red."""
+    # C-MED rule 8030730655 («Bitir»): the staff line at the top when red flags went unasked.
+    early_lines = (
+        [
+            {
+                "rule_id": "bitir_unasked",
+                "item_ids": [str(u["item_id"]) for u in finished_early["unasked"]],
+                "text_tr": str(finished_early["line_tr"]),
+            }
+        ]
+        if finished_early is not None and finished_early.get("line_tr") and finished_early.get("unasked")
+        else []
+    )
     rows = list(rows)
     unknown_red = unknown_is_unanswered(pack)
     sources = [dict(source) for source in red]
@@ -671,8 +684,14 @@ def content(
         # Revision 29 S2: the signed "Yanıtlanmadı: …" staff lines (:func:`unanswered_lines`) and the
         # signed "Doktor dikkatine" lines (:func:`attention_lines`, K3E-STAFFLINES), present only when any.
         **(
-            {"staff_lines": [*told_denied_lines(told_denied_entries), *(dict(x) for x in staff_lines)]}
-            if staff_lines or told_denied_entries
+            {
+                "staff_lines": [
+                    *early_lines,
+                    *told_denied_lines(told_denied_entries),
+                    *(dict(x) for x in staff_lines),
+                ]
+            }
+            if staff_lines or told_denied_entries or early_lines
             else {}
         ),
         # The told red flags the patient denied (owner: non-red), for audit; present only when any.
@@ -714,6 +733,12 @@ def content(
         extras["note"] = {key: note[key] for key in ("mode", "prompt", "run_id")}
     if completion is not None:
         extras["completion"] = dict(completion)
+    if finished_early is not None:
+        # C-MED rule 8030730655 («Bitir»): the «Erken bitirildi» mark and the red flags left unasked.
+        extras["finished_early"] = {
+            "unasked": [dict(u) for u in finished_early["unasked"]],
+            "line_tr": finished_early["line_tr"],
+        }
     if degraded:
         extras["degraded"] = dict(degraded)
     if model_alerts:

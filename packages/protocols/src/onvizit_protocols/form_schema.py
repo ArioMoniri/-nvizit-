@@ -317,7 +317,7 @@ EXTRAS_SCHEMA: dict[str, Any] = {
                     # check); never a level.
                     "rule_id": {
                         "type": "string",
-                        "pattern": "^(told_denied|model_story|d|medcheck)_[a-z0-9_]+$",
+                        "pattern": "^(told_denied|model_story|d|medcheck|bitir)_[a-z0-9_]+$",
                     },
                     "item_ids": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}},
                     "text_tr": {"type": "string", "minLength": 1},
@@ -406,6 +406,28 @@ EXTRAS_SCHEMA: dict[str, Any] = {
             "additionalProperties": False,
         },
         # RB-63: present only when the pre-visit stopped before its end (``previsit.save_incomplete``).
+        # C-MED rule 8030730655 («Bitir»): present only when the patient ended with «Bitir»: the «Erken
+        # bitirildi» mark, the red flags left unasked (staff labels) and the staff line (null when none).
+        "finished_early": {
+            "type": "object",
+            "required": ["unasked", "line_tr"],
+            "additionalProperties": False,
+            "properties": {
+                "unasked": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "required": ["item_id", "label_tr"],
+                        "additionalProperties": False,
+                        "properties": {
+                            "item_id": {"type": "string", "minLength": 1},
+                            "label_tr": {"type": "string", "minLength": 1},
+                        },
+                    },
+                },
+                "line_tr": {"type": ["string", "null"]},
+            },
+        },
         "completion": {
             "type": "object",
             "properties": {

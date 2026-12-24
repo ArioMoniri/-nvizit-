@@ -625,6 +625,9 @@ class SessionState(BaseModel):
     red: dict[str, Any] | None
     pending_confirmations: list[dict[str, Any]]
     can_finish_early: bool
+    #: C-MED rule 8030730655 («Bitir»): ``{"phase": "safety", "due": n, "unasked": [ids]}`` during the batch,
+    #: ``{"phase": "ended", "unasked": [ids]}`` after; left out otherwise.
+    bitir: dict[str, Any] | None = Field(default=None, exclude_if=lambda v: v is None)
     consents: list[str] = []
     # Whether the booth shows its research tick for this session (research.allow_test_patients).
     research_offered: bool | None = None
@@ -972,8 +975,13 @@ class StaffPrompt(BaseModel):
         "staff_line",
         # Owner decision 148: a red flag the story told and the patient then denied, both sides.
         "told_denied",
+        # C-MED rule 8030730655 («Bitir»): red flags left unasked (``labels_tr``), and a read-back the patient
+        # did not approve. Never RED.
+        "finished_early",
+        "story_unapproved",
     ]
     text_tr: str
+    labels_tr: list[str] | None = Field(default=None, exclude_if=lambda v: v is None)
 
 
 class StaffToldLine(BaseModel):
@@ -1116,7 +1124,11 @@ class SiteAskBody(Strict):
 
 
 class FinishEarlyBody(Strict):
-    reason: Literal["tired", "other"]
+    """``reason``: ``tired``/``other`` stop the optional questions; ``bitir`` (C-MED rule 8030730655) asks
+    the red flags still due once, then ends; ``bitir_now`` (or a second ``bitir`` inside that batch) ends at
+    once."""
+
+    reason: Literal["tired", "other", "bitir", "bitir_now"]
 
 
 class AnswererBody(Strict):

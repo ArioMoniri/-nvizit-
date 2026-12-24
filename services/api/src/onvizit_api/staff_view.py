@@ -13,7 +13,7 @@ import re
 from collections.abc import Iterable, Mapping
 from typing import TYPE_CHECKING, Any
 
-from onvizit_protocols import declined
+from onvizit_protocols import bitir, declined
 from onvizit_protocols import medicine_clarify as mc
 from onvizit_protocols import previsit as previsit_lines
 from onvizit_protocols.answer_support import fold
@@ -165,6 +165,9 @@ _PREMISE_WHAT_TR = {
 _COMPLAINT = "chief_complaint"
 _MEDICINES = ("current_medicines", "medicine_list")
 _AGE, _SEX = "age_years", "sex"
+
+#: C-MED rule 8030730655 («Bitir»): the staff prompts shown first.
+EARLY_CODES = frozenset({"finished_early", "story_unapproved"})
 
 
 async def staff_summary(svc: BoothService, db: AsyncSession, loaded: Loaded) -> dict[str, Any]:
@@ -1180,6 +1183,17 @@ async def handoff(
     ):
         # Pack revision 33 (signed, owner decision 160; on-site sim item 6): the gentle path was taken.
         notes.append({"code": "staff_line", "text_tr": declined.STAFF_LINE_TR})
+    ended = to_plain(get(state, "bitir"))
+    if isinstance(ended, dict):
+        # C-MED rule 8030730655 («Bitir»): at the top, the red flags left unasked by their staff labels (not
+        # RED), and whether the read-back was approved.
+        unasked = [str(i) for i in ended.get("unasked") or []]
+        top: list[dict[str, Any]] = []
+        if line := bitir.staff_line(len(unasked)):
+            top.append({"code": "finished_early", "text_tr": line, "labels_tr": [label(i) for i in unasked]})
+        if (to_plain(get(state, "story_decision")) or {}).get("decision") != "approved":
+            top.append({"code": "story_unapproved", "text_tr": bitir.STORY_UNAPPROVED_TR})
+        notes[:0] = top
 
     def missing(item_id: str) -> dict[str, Any] | None:
         # S3: on a RED, age and sex the booth did not ask are named for staff to ask.
@@ -1324,9 +1338,11 @@ async def handoff(
             for x in await list_entries(svc, db, loaded, free_text_answers(items, free_text))
         ],
         # Owner decision 148: a told red flag the patient denied is the first prompt staff read.
-        "prompts": [n for n in notes if n.get("code") == "told_denied"]
+        # C-MED rule 8030730655 («Bitir»): the «Erken bitirildi» lines come first of all.
+        "prompts": [n for n in notes if n.get("code") in EARLY_CODES]
+        + [n for n in notes if n.get("code") == "told_denied"]
         + told_prompts(staff_prompts(dept, level), story_red_flags)
-        + [n for n in notes if n.get("code") != "told_denied"],
+        + [n for n in notes if n.get("code") not in {"told_denied", *EARLY_CODES}],
         "core": core_rows,
         "core_status": core_status,
         # Sim review r24 F4: what the RED-core replies told beside their answers, in the patient's words.

@@ -48,7 +48,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from onvizit_obs import SafeError
-from onvizit_protocols import localisation, previsit
+from onvizit_protocols import bitir, localisation, previsit
 from onvizit_protocols.form_map import FieldMap, FieldMapError
 from onvizit_protocols.form_maps import FormMapRegistry
 from onvizit_protocols.staff_lines import told_for_lines
@@ -702,6 +702,13 @@ class PrevisitFlow:
         else:
             icd, icd_key, icd_facts = None, None, []
         stopped = stopped_at(loaded, stop) if stop is not None else _finished_early(loaded)
+        # C-MED rule 8030730655 («Bitir»): the «Erken bitirildi» mark with the red flags left unasked.
+        ended = to_plain(get(state, "bitir"))
+        early = (
+            bitir.record({i: it.label_tr for i, it in m.pack.items.items()}, ended.get("unasked") or [])
+            if isinstance(ended, dict)
+            else None
+        )
         decision = to_plain(get(state, "story_decision"))
         story_sha = str(m.texts["story"]["story_sha256"])
         approved_at = None
@@ -740,6 +747,9 @@ class PrevisitFlow:
                 # RB-63: a stopped pre-visit (left out of a whole one: the basis of every earlier row
                 # is unchanged).
                 **({"stopped": stopped["reason"]} if stopped else {}),
+                # C-MED rule 8030730655 («Bitir»): the red flags left unasked (left out of every other
+                # row, so the basis of every earlier row is unchanged).
+                **({"bitir": [u["item_id"] for u in early["unasked"]]} if early is not None else {}),
                 # Site N7: the model's texts written later make a new revision even should they read as the
                 # templates did (left out of every other write: their basis is unchanged).
                 **({"without_model": True} if without_model else {}),
@@ -789,6 +799,7 @@ class PrevisitFlow:
             identifiers=m.identifiers,
             selectors=m.selectors,
             completion={"status": "incomplete", **stopped} if mark and stopped else None,
+            finished_early=early,
             degraded={"model": True} if without_model else None,
             narrative_verbatim=verbatim,
             model_note=m.model_note if stop is None else None,

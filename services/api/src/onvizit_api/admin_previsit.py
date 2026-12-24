@@ -187,6 +187,19 @@ def _erased(row: PrevisitRecord) -> bool:
     return row.tc == store.ERASED_TC
 
 
+def _finished_early(row: PrevisitRecord) -> dict[str, Any] | None:
+    block = _dict(_dict(row.content_json).get("_onvizit")).get("finished_early")
+    if not isinstance(block, dict):
+        return None
+    unasked = [u for u in block.get("unasked") or [] if isinstance(u, dict)]
+    return {
+        "line_tr": block.get("line_tr"),
+        "unasked": len(unasked),
+        "labels_tr": [str(u.get("label_tr") or u.get("item_id")) for u in unasked],
+        "story_unapproved": row.patient_story_approved_at is None,
+    }
+
+
 def _summary(row: PrevisitRecord) -> dict[str, Any]:
     erased = _erased(row)
     return {
@@ -200,6 +213,8 @@ def _summary(row: PrevisitRecord) -> dict[str, Any]:
         "revision": row.revision,
         "updated_at": iso(row.updated_at),
         "story_approved": row.patient_story_approved_at is not None,
+        # C-MED rule 8030730655 («Bitir»): the «Erken bitirildi» mark of the queue row (absent otherwise).
+        **({"finished_early": early} if (early := _finished_early(row)) is not None else {}),
         "icd_present": icd_present(row.content_json),
         "tc_masked": "" if erased else mask_tc(row.tc),
         "initials": "" if erased else initials(row),

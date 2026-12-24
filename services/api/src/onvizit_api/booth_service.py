@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from onvizit_obs import SafeError
-from onvizit_protocols import ddx, declined, dialogue, voices
+from onvizit_protocols import bitir, ddx, declined, dialogue, voices
 from onvizit_protocols import flow as flow_order
 from onvizit_protocols import medicine_clarify as mc
 from onvizit_protocols.allergy_recall import recall_for
@@ -2575,6 +2575,8 @@ class BoothService:
             "can_finish_early": bool(get(state, "can_finish_early", screen == "question"))
             and screen == "question"
             and not get(state, "stop", False),
+            # C-MED rule 8030730655 («Bitir»): the batch of outstanding red flags, then its end.
+            "bitir": to_plain(get(state, "bitir")),
             # Lets the booth restore consent-dependent UI (voice mode, consent list) after a resume.
             "consents": sorted(scopes),
             # Whether the booth shows its research tick for this session (off for a test patient's session
@@ -8145,6 +8147,9 @@ class BoothService:
         loaded = await self.load_open(db, session_id)
         self.require_screen(loaded, "question")
         before = triage_of(loaded.state), get(loaded.state, "screen")
+        phase = (to_plain(get(loaded.state, "bitir")) or {}).get("phase")
+        if reason == bitir.REASON and phase == "safety":
+            reason = bitir.REASON_NOW  # C-MED rule 8030730655: a second «Bitir» inside the batch ends at once
         await self.append(db, loaded, "finish_early_requested", {"reason": reason})
         FINISH_EARLY.inc()
         return await self.finish(db, loaded, *before)

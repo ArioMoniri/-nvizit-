@@ -21,6 +21,8 @@ from pydantic import BaseModel, ConfigDict, Field
 from . import events as ev
 from .answer_support import guards_red_flag
 from .answerer import EMPTY_WORDINGS, child_pack, select_wording
+from .bitir import REASON as BITIR_REASON
+from .bitir import REASON_NOW as BITIR_NOW
 from .compiler import CompiledPack, clip_sha256, derived_sources, normalise_clip_text
 from .declined import REASON as DECLINED_REASON
 from .dsl import Predicate
@@ -196,6 +198,10 @@ class EngineState(BaseModel):
     #: 2026-12-22, k1 "kan kustum", then "Hayır"; owner: non-red, with a staff line): ``item_id``, ``at``
     #: and ``seq`` of the answer. Latched; never shown to the patient, never triage.
     told_denied_marks: list[dict[str, Any]] = []
+    #: C-MED rule 8030730655 («Bitir»): ``{"phase": "safety", "due": n, "unasked": [ids]}`` while the
+    #: outstanding red flags are asked, ``{"phase": "ended", "unasked": [ids]}`` after; left out of every
+    #: other state (and of a RED one).
+    bitir: dict[str, Any] | None = Field(default=None, exclude_if=lambda v: v is None)
     #: Every red-flag gate (:func:`red_flag_gates`, not itself a red flag: kardiyoloji's chest pain) the
     #: story told as "yes" and the patient then answered "no" (site round 5): ``item_id``, ``at``, ``seq``.
     #: Owner decision 161: no staff line and no change to severity; the doctor's öykü carries a note.
@@ -366,6 +372,13 @@ class _Acc:
     #: Pack revision 33 (signed, owner decision 160; on-site sim item 6): the patient declined to talk; only
     #: red flags are asked.
     safety_only: bool = False
+    #: C-MED rule 8030730655 («Bitir», ``bitir.py``): ``"safety"`` while the outstanding red flags are asked
+    #: once, ``"now"`` once the patient ended at once; None otherwise.
+    bitir: str | None = None
+    #: The red flags due when «Bitir» was first tapped (and when it was tapped again).
+    bitir_due: frozenset[str] = frozenset()
+    #: Recomputed with each frontier: the red flags (and due checks) of this visit not answered.
+    bitir_unasked: tuple[str, ...] = ()
     red: tuple[str, str] | None = None
     progress_max: float = 0.0
     #: The question count's estimated total as shown once the questions began (sim review r9 m5: "37 →
@@ -1107,6 +1120,12 @@ class SessionEngine:
                 already = frozenset(acc.planner_added) | frozenset(acc.answers) | frozenset(acc.skipped)
                 acc.planner_added += apply_plan(pack, already, e.added)
             case ev.FinishEarlyRequested():
+                if e.reason in (BITIR_REASON, BITIR_NOW) and pack is not None and acc.red is None:
+                    # C-MED rule 8030730655: what is due now is computed before the stop (the replay gives
+                    # the same set); a second «Bitir» inside the batch ends at once.
+                    due = self._red_flags_due(acc, pack, self._frontier(acc, pack))
+                    acc.bitir_due = acc.bitir_due | due
+                    acc.bitir = "safety" if e.reason == BITIR_REASON and acc.bitir is None and due else "now"
                 acc.finish_early = True
                 if e.reason == DECLINED_REASON:
                     acc.safety_only = True
@@ -1233,7 +1252,9 @@ class SessionEngine:
         elif e.not_applicable:
             self._reject(acc, e, "invalid_value")
         elif e.skipped:
-            if item.allow_skip and not item.red_flag:
+            # C-MED rule 8030730655: inside the «Bitir» batch every question stays skippable (unknown, never
+            # a "no": a skipped item has no answer for triage to read).
+            if (item.allow_skip and not item.red_flag) or acc.bitir == "safety":
                 if e.item_id not in acc.answers and e.item_id not in acc.skipped:
                     acc.skipped.append(e.item_id)
                 if core:
@@ -2045,7 +2066,31 @@ class SessionEngine:
             # woman → hormonal contraception) is asked once the red flags and T0 questions are done,
             # before the optional questions can be settled away. Planning only: never triage (P2).
             frontier = compute_frontier(pack, replace(inp, urgent=inp.urgent | opened))
+        if acc.bitir is not None and not preview:
+            frontier = self._bitir_frontier(acc, pack, frontier)
         return frontier
+
+    def _bitir_frontier(self, acc: _Acc, pack: CompiledPack, frontier: Frontier) -> Frontier:
+        """C-MED rule 8030730655 («Bitir»): only the red flags still due are asked (``"safety"``), or
+        nothing more (``"now"``). Cutting only (P2, P6): what is not asked stays not asked; triage reads
+        the answers alone. ``bitir_unasked``: the red flags of this visit (and the checks due at the tap)
+        left without an answer, for the staff line."""
+        due = self._red_flags_due(acc, pack, frontier) if acc.bitir == "safety" else frozenset()
+        answered = set(acc.answers)
+        open_flags = {i for i in frontier.active if i in pack.items and pack.items[i].red_flag}
+        acc.bitir_unasked = tuple(
+            i for i in pack.items if i in (open_flags | acc.bitir_due | due) and i not in answered
+        )
+        askable = tuple(i for i in frontier.askable if i in due)
+        eligible = tuple(i for i in frontier.eligible if i in due)
+        return replace(
+            frontier,
+            askable=askable,
+            eligible=eligible,
+            candidates=tuple(i for i in frontier.candidates if i in due) or eligible,
+            stop=not eligible,
+            expected_left=len(askable),
+        )
 
     @staticmethod
     def _closing_flags(acc: _Acc, pack: CompiledPack) -> frozenset[str]:
@@ -2334,6 +2379,14 @@ class SessionEngine:
             if f.status == "pending" and (origin is None or f.origin == origin)
         ]
 
+    @staticmethod
+    def _bitir_state(acc: _Acc, frontier: Frontier | None, screen: str) -> dict[str, Any] | None:
+        if acc.bitir is None or acc.red is not None:
+            return None
+        if acc.bitir == "safety" and screen == "question" and frontier is not None:
+            return {"phase": "safety", "due": len(frontier.askable), "unasked": list(acc.bitir_unasked)}
+        return {"phase": "ended", "unasked": list(acc.bitir_unasked)}
+
     def _questioning_done(self, acc: _Acc, frontier: Frontier) -> bool:
         return acc.extraction_done and not self._pending(acc) and frontier.stop
 
@@ -2514,7 +2567,7 @@ class SessionEngine:
                 for o in item.options
             ],
             "unit": None if item.unit is None else _unit(item.unit.code, loc.units[item.id], loc.language),
-            "allow_skip": item.allow_skip and not item.red_flag,
+            "allow_skip": (item.allow_skip and not item.red_flag) or acc.bitir == "safety",
             "allow_unknown": item.allow_unknown,
             "tier": item.tier,
             "group_id": item.group_id,
@@ -2869,6 +2922,7 @@ class SessionEngine:
                 {"rule_id": rule_id, "at": _iso(mark["at"]), "seq": mark["seq"], "items": list(mark["items"])}
                 for rule_id, mark in acc.unknown_marks.items()
             ],
+            bitir=self._bitir_state(acc, frontier, screen),
             told_denied_marks=[
                 {"item_id": item_id, "at": _iso(mark["at"]), "seq": mark["seq"]}
                 | ({"rule": mark["rule"]} if "rule" in mark else {})
