@@ -1,0 +1,40 @@
+# One-off (C-UI, owner's Mac Safari report): runs the T.C. keypad e2e in WebKit on this branch only.
+# Not for merging into the release branches.
+name: webkit-repro
+on:
+  push:
+    branches: [claude/hotfix-100a-c-ui-webkit]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  webkit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @onvizit/patient-web exec playwright install --with-deps webkit chromium
+      - run: pnpm --filter "@onvizit/patient-web..." build
+      - name: T.C. keypad with a mouse, Chromium then WebKit
+        working-directory: apps/patient-web
+        env:
+          E2E_WEBKIT: "1"
+        run: |
+          set +e
+          npx playwright test tests/e2e/tcKeypadMac.spec.ts --project=booth --reporter=list --trace off; c=$?
+          npx playwright test tests/e2e/tcKeypadMac.spec.ts tests/e2e/tcPaste.spec.ts --project=booth-webkit --retries=0 --reporter=list --trace off; w=$?
+          echo "chromium=$c webkit=$w"
+          exit $w
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: webkit-repro
+          path: apps/patient-web/test-results
+          if-no-files-found: ignore
+          retention-days: 7
