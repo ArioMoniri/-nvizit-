@@ -39,6 +39,9 @@ export interface Line {
   meet?: boolean;
   /** Hotfix 1.0.0a: a line of Viva's that Vela says, as it has no lip-synced video (still Viva's line). */
   hostLine?: boolean;
+  /** One of Viva's own opening lines, where she introduces herself (owner, 1.0.0a): with no video of it, her
+   *  own voice over her listening video, never Vela's. */
+  intro?: boolean;
 }
 
 export type Step =
@@ -307,7 +310,7 @@ export function velaIntroAt(lines: readonly Line[], settings: TurnSettings, owes
     (l) =>
       l.speaker === "vela" ||
       l.source === "side" ||
-      (!!settings.lipOnly && voiceOf(l, settings) === "host" && (!l.video || !!l.listen)) ||
+      (!!settings.lipOnly && !l.intro && voiceOf(l, settings) === "host" && (!l.video || !!l.listen)) ||
       (asksOffscreen(l, settings) && withColleague && !!settings.handoverLine.trim() && moved(settings.handoverVideo)),
   );
 }
@@ -324,7 +327,7 @@ export function plan(lines: readonly Line[], settings: TurnSettings, owesReturn:
    * voice (not Viva's clip), while Viva stays on her own idle or listening video: never a drawn mouth.
    */
   const hostSay = (role: "line" | "return" | "handover", line: Line): Step =>
-    !settings.lipOnly || (line.video && !line.listen) ? { kind: "say", by: "host", role, line } : { kind: "say", by: "vela", role, line: { ...line, video: null, clip: null, hostLine: true } };
+    !settings.lipOnly || (line.video && !line.listen) || line.intro ? { kind: "say", by: "host", role, line } : { kind: "say", by: "vela", role, line: { ...line, video: null, clip: null, hostLine: true } };
   // 3f.2 with 1.0.0a: her introduction comes before a return line that is hers now (no video of Viva's for it).
   if (lines[0]?.meet) steps.push({ kind: "say", by: "vela", role: "line", line: { ...lines[0], video: null } });
   if (owesReturn && withColleague && lines.length > 0 && settings.returnLine.trim()) {

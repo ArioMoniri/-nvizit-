@@ -196,6 +196,23 @@ describe("the opening on the stage", () => {
     expect(cast("vida")).toBeNull();
   }, 30_000);
 
+  it("owner (1.0.0a): an opening line of Viva's with no video is said in her own voice over her listening video, never Vela's", async () => {
+    window.sessionStorage.clear();
+    const tts = await mockStage(STAGE, null, true);
+    render(<SessionRunner booth={booth} sessionId={sid} />);
+    await line(/Ben Viva/);
+    // No Vela card, and the caption is not marked as anyone else's.
+    expect(document.querySelector('.sg-who[data-speaker="vela"]')).toBeNull();
+    expect(document.querySelector(".stg")).not.toHaveAttribute("data-by");
+    // Her own voice is asked for the line, never Vela's.
+    await waitFor(() => expect(tts).toContainEqual(expect.objectContaining({ text_tr: expect.stringMatching(/Ben Viva/) })));
+    for (const body of tts as { text_tr?: string; speaker?: string }[]) if (/Ben Viva/.test(body.text_tr ?? "")) expect(body.speaker).not.toBe("vela");
+    // Viva stays on the stage for her line, with no drawn mouth. While she sounds it without a lip-synced video
+    // her frame is her listening video (stageMascot: speaking with no lip clip → look_up, rest_listen).
+    expect(document.querySelector(".sg-actor.sg-viva")).not.toBeNull();
+    expect(document.querySelector(".sg-mouth")).toBeNull();
+  }, 30_000);
+
   it("on video her figure stands beside the host while she is named", async () => {
     window.sessionStorage.clear();
     await mockStage({ ...STAGE, colleague: { ...STAGE.colleague, mode: "video" } }, null);
