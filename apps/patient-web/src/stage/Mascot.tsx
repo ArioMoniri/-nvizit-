@@ -422,8 +422,9 @@ export function Mascot({
   const talks = !!frame.talking && (frame.src === null || (!still && painted === frame.src));
   return (
     <div ref={host} className={`sg-actor ${className}`} aria-hidden="true" data-rest={frame.src === null ? "" : undefined} data-mascot={frame.state} data-eyes={eyes} data-clip={still && frame.src && broken.includes(frame.src) ? "still" : (frame.clip ?? "still")}>
+      {/* back to her still: it is whole at once under the clip, which fades out over it (no see-through moment) */}
       {/* eslint-disable-next-line @next/next/no-img-element -- a bundled still, composited with the clips */}
-      <img className={still ? "is-on" : ""} src={frame.still} alt="" draggable={false} />
+      <img className={still ? "is-on" : ""} src={frame.still} alt="" draggable={false} style={still ? { transition: "none" } : undefined} />
       {frame.detail ? (
         // eslint-disable-next-line @next/next/no-img-element -- a bundled still, composited with the clips
         <img

@@ -23,6 +23,8 @@ interface Sample {
   still: number;
   twin: number;
   state: string;
+  /** The view's `data-clip`: "still" where her state is her still pose (no clip). */
+  clip: string;
   /** The main element's time and the clip's end, while the twin is fading in. */
   at?: [number, number];
   /** The clip of the state on show (the element on top of the clips, not its twin) and its time. */
@@ -50,10 +52,15 @@ interface Fade {
 async function record(browser: Browser, size: (typeof SIZES)[number], ms: number): Promise<{ s: Sample[]; fades: Fade[] }> {
   const ctx = await browser.newContext({ viewport: { width: size.width, height: size.height }, deviceScaleFactor: 1, hasTouch: true, locale: "tr-TR", serviceWorkers: "block" });
   const page = await ctx.newPage();
-  await new FixtureApi({ resumeAt: "question_1", presentation: { host: { intro_lines: [] } } }).install(page);
+  // A first question with a red flag, answered "Evet": she checks her notes, then waits in her serious loop
+  // (6.16 s; wherever her rest pose is her still, it is the loop she rests in), so the record holds changes of
+  // state and the loop's wraps.
+  await new FixtureApi({ resumeAt: "question_1", presentation: { host: { intro_lines: [] } }, redOnFirstYes: true, firstQuestion: { red_flag: true } }).install(page);
   await page.addInitScript((c) => window.sessionStorage.setItem("onvizit.consents", JSON.stringify(c)), CONSENTS);
   await page.goto("/");
   await expect(page.locator(".sg-viva video").first()).toBeAttached({ timeout: 30_000 });
+  await expect(page.locator(".sg-line")).toContainText("Ağrı kolunuza", { timeout: 30_000 });
+  await page.locator(".sg-dock").getByRole("button", { name: "Evet" }).click();
   const samples = await page.evaluate(async (ms) => {
     const N = 48;
     const canvas = document.createElement("canvas");
@@ -103,7 +110,8 @@ async function record(browser: Browser, size: (typeof SIZES)[number], ms: number
         let step = 0;
         if (prev) for (let i = 0; i < N * N; i++) step += Math.abs(acc[i]! - prev[i]!) / (N * N);
         prev = acc;
-        const still = layers.find((l) => l.el instanceof HTMLImageElement)?.op ?? 0;
+        // How much of her still shows: its opacity, under the clips above it.
+        const still = (layers.find((l) => l.el instanceof HTMLImageElement)?.op ?? 0) * layers.filter((l) => l.el instanceof HTMLVideoElement && l.op > 0.001).reduce((k, l) => k * (1 - l.op), 1);
         const top = [...host.querySelectorAll<HTMLVideoElement>("video[data-src]")].find((el) => el.style.zIndex === "2");
         const twins = [...host.querySelectorAll<HTMLVideoElement>("video[data-twin]")].map((el) => ({ el, op: Number(getComputedStyle(el).opacity) })).sort((x, y) => y.op - x.op);
         const twin = twins[0]?.op ?? 0;
@@ -128,6 +136,7 @@ async function record(browser: Browser, size: (typeof SIZES)[number], ms: number
             still,
             twin,
             state: host.dataset.mascot ?? "",
+            clip: host.dataset.clip ?? "",
             ...(twin > 0 && twin < 0.99 && main ? { at: [main.currentTime, main.duration] as [number, number] } : {}),
           });
         g.clearRect(0, 0, N, N);
@@ -171,17 +180,20 @@ for (const size of SIZES) {
     }
     // (Headless WebKit samples a few times a second at the kiosk sizes: drawing video into a canvas is slow there.)
     expect(s.length, "samples").toBeGreaterThan(50);
-    // Never blank, never back to the still once a clip has painted.
+    // Never blank; her still only where her state is her still pose (and while the next clip loads after it).
     expect(Math.min(...s.map((x) => x.cover)), "least coverage").toBeGreaterThan(0.98);
-    expect(Math.max(...s.map((x) => x.still)), "the still came back").toBeLessThan(0.02);
+    const stillAsked = s.filter((x) => x.clip === "still").map((x) => x.t);
+    const poster = s.filter((x) => x.still > 0.02 && !stillAsked.some((t) => x.t >= t && x.t - t < 600));
+    expect(poster.length, `her still shown with no state asking for it (at ${poster[0]?.t.toFixed(0)} ms)`).toBe(0);
 
-    // Each change of state is a crossfade of 200-350 ms: the new clip fades in over the old (her first clip over
-    // her still, then at least one change of state in this flow).
-    const ins = fades.filter((f) => !f.twin && f.to > 0.99);
-    test.info().annotations.push({ type: "fades", description: ins.map((f) => `${f.clip.replace("/stage/clips/", "")} ${(f.elapsed * 1000).toFixed(0)} ms`).join(", ") });
-    expect(ins.length, "crossfades between her clips").toBeGreaterThanOrEqual(2);
-    for (const f of ins) expect(f.elapsed * 1000, `the fade of ${f.clip} at ${f.t.toFixed(0)} ms`).toBeGreaterThanOrEqual(200);
+    // Each change of state is a crossfade of 200-350 ms: the new clip fades in over the old, or the old one out
+    // over her still (her first clip over her still, then at least one change of state in this flow).
+    const ins = fades.filter((f) => !f.twin && f.elapsed > 0);
+    test.info().annotations.push({ type: "fades", description: ins.map((f) => `${f.clip.replace("/stage/clips/", "")} to ${f.to} ${(f.elapsed * 1000).toFixed(0)} ms`).join(", ") });
+    // (A fade turned back half way, when her state flips and flips back at once, is shortened by the browser in
+    // proportion: only its upper bound holds. The whole ones are 200-350 ms.)
     for (const f of ins) expect(f.elapsed * 1000, `the fade of ${f.clip} at ${f.t.toFixed(0)} ms`).toBeLessThanOrEqual(350);
+    expect(ins.filter((f) => f.elapsed >= 0.2).length, "whole crossfades of 200-350 ms between her clips").toBeGreaterThanOrEqual(2);
 
     // The loop wrapped through its twin: it faded in over ~300 ms, starting before the clip's end.
     const seams = fades.filter((f) => f.twin && f.to > 0.99);
@@ -199,7 +211,8 @@ for (const size of SIZES) {
     const wrapAt = s.filter((x, i) => i > 0 && x.main && x.main === s[i - 1]!.main && (s[i - 1]!.mt ?? 0) > (s[i - 1]!.md ?? 99) - 1 && (x.mt ?? 0) < 1).map((x) => x.t);
     expect(wrapAt.length, "wraps seen").toBeGreaterThan(0);
     for (const at of wrapAt) {
-      const near = s.filter((x) => x.t > at - 500 && x.t < at + 300 && x.step > 0.15);
+      // (Steps under 0.3 are her breathing and the sampler's noise; the old wrap was a step of 0.7-0.9.)
+      const near = s.filter((x) => x.t > at - 500 && x.t < at + 300 && x.step > 0.3);
       const worst = near.reduce((m, x) => ((x.snap ?? 0) > (m?.snap ?? 0) ? x : m), near[0]);
       test.info().annotations.push({ type: "wrap", description: `at ${at.toFixed(0)} ms: step ${(worst?.step ?? 0).toFixed(2)} of a change ${(worst?.span ?? 0).toFixed(2)} (snap ${(worst?.snap ?? 0).toFixed(2)})` });
       expect(worst?.snap ?? 0, `the wrap at ${at.toFixed(0)} ms in one step`).toBeLessThan(1);
