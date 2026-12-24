@@ -33,6 +33,36 @@ export function onVoiceElement(f: () => void): () => void {
   return () => listeners.delete(f);
 }
 
+/**
+ * Line videos ready to be warmed up, by clip key (stage/Mascot.tsx offers each one it holds). Before the speech
+ * hook plays a clip, it lets the clip's video show its first frame (decoded and presented), so the lips can
+ * start together with the voice instead of a frame or two after it.
+ */
+const lips = new Map<string, () => Promise<void>>();
+/** Offers the warm-up of a line video for its clip key. Returns the withdrawal. */
+export function offerLips(key: string, warm: () => Promise<void>): () => void {
+  lips.set(key, warm);
+  return () => {
+    if (lips.get(key) === warm) lips.delete(key);
+  };
+}
+/** The longest a voice waits for its lips before it plays all the same (the lips are then put on its time). */
+export const HOLD_VOICE_MS = 300;
+/**
+ * Waits, at most `HOLD_VOICE_MS`, until the clip's line video has its first frame on show and `voice` (its
+ * source set) can play at once. Null where the clip has no line video here: it plays at once, no hold.
+ */
+export function lipsReady(url: string, voice: HTMLAudioElement, cap = HOLD_VOICE_MS): Promise<void> | null {
+  const key = keyOf(url);
+  const warm = key ? lips.get(key) : undefined;
+  if (!warm) return null;
+  const audible = new Promise<void>((done) => {
+    if (voice.readyState >= 3 || typeof voice.addEventListener !== "function") return done();
+    voice.addEventListener("canplay", () => done(), { once: true });
+  });
+  return Promise.race([Promise.all([warm().catch(() => undefined), audible]).then(() => undefined), new Promise<void>((done) => window.setTimeout(done, cap))]);
+}
+
 /** The voice is sounding now (started, not paused, not ended). */
 export function voiceSounding(a: HTMLAudioElement | null = element): boolean {
   return !!a && !a.paused && !a.ended && a.currentTime > 0;

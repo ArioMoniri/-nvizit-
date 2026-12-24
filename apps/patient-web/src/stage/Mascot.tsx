@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { usePrefersReducedMotion } from "@onvizit/ui";
-import { followVoice, onVoiceElement, voiceElement } from "@/lib/voiceClock";
+import { followVoice, keyOf, offerLips, onVoiceElement, voiceElement } from "@/lib/voiceClock";
 import { LINE_VIDEO_BASE } from "./lineVideos";
 import { loopEnd, SEAM_MS, SEAM_OUT_MS, seamStart, SWITCH_MS, UNDER_MS } from "./loopSeam";
 import { MANIFEST, MOUTHS, penGate, type ClipInfo, type Frame } from "./mascot";
@@ -52,6 +52,39 @@ function everyFrame(v: Vfc, fn: (t: number) => void): () => void {
 }
 
 const start = (v: HTMLVideoElement) => void (v.play() as Promise<void> | undefined)?.catch?.(() => undefined);
+
+/**
+ * A line video put on its first frame, decoded and presented (its frame callback; where there is none, or it
+ * never comes for a hidden element, the seek and a frame after it): resolves then. Never plays it.
+ */
+function warm(v: Vfc | null): Promise<void> {
+  return new Promise((done) => {
+    if (!v || v.error) return done();
+    let over = false;
+    const finish = () => {
+      if (over) return;
+      over = true;
+      v.removeEventListener("seeked", seeked);
+      v.removeEventListener("loadeddata", load);
+      done();
+    };
+    const seeked = () => {
+      if (typeof v.requestVideoFrameCallback === "function") v.requestVideoFrameCallback(() => finish());
+      requestAnimationFrame(() => requestAnimationFrame(finish));
+    };
+    const load = () => {
+      v.addEventListener("seeked", seeked, { once: true });
+      try {
+        v.currentTime = 0;
+      } catch {
+        finish();
+      }
+    };
+    if (!v.paused && v.currentTime > 0) return done();
+    if (v.readyState >= 2) load();
+    else v.addEventListener("loadeddata", load, { once: true });
+  });
+}
 
 /** A lip-synced line video (it follows the voice's clock), as opposed to one of her own clips. */
 const isLine = (src: string | null | undefined): boolean => !!src && src.startsWith(`${LINE_VIDEO_BASE}/`);
@@ -389,6 +422,20 @@ export function Mascot({
     // again (a new look-up) starts again.
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the frame's own fields are the key
   }, [frame.src, frame.state, frame.loop, frame.rate, frame.from, frame.volume, info, video, videos, stillLoops, crossInto, seekTo, paint]);
+
+  // Each line video held here offers its warm-up to the voice (lib/voiceClock): before its clip plays, it is put on
+  // its first frame and that frame is shown, so the lips can start with the voice, not a frame or two after it.
+  const lineSrcs = srcs.filter(isLine).join("\n");
+  useEffect(() => {
+    const offs = lineSrcs
+      .split("\n")
+      .filter(Boolean)
+      .map((src) => {
+        const key = keyOf(src);
+        return key ? offerLips(key, () => warm(video(src))) : () => undefined;
+      });
+    return () => offs.forEach((off) => off());
+  }, [lineSrcs, video]);
 
   // Pause what is covered once the new clip has painted.
   useEffect(() => {

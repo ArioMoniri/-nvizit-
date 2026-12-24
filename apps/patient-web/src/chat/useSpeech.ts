@@ -6,7 +6,7 @@ import type { Speaker } from "@/lib/schemas";
 import { lineSilent, lineStarted } from "@/lib/lineTiming";
 import { applySpeechRate } from "@/lib/speechRate";
 import { readLevel } from "@/hooks/audioLevel";
-import { setVoiceElement, setVoiceLevel } from "@/lib/voiceClock";
+import { lipsReady, setVoiceElement, setVoiceLevel } from "@/lib/voiceClock";
 import { primeEnvelope } from "@/lib/mouthEnvelope";
 import { afterTouch, installVoiceUnlock, isUnlockSound, markUnlocked, voicePlayer } from "@/lib/voiceUnlock";
 import { reportVoiceFailure } from "@/lib/voiceReport";
@@ -204,6 +204,18 @@ export function useSpeech(enabled: boolean, lang: Lang, hold: boolean, log: Spee
             }
             a.src = url;
             applySpeechRate(a);
+            // A line with its lip-synced video waits (at most HOLD_VOICE_MS) for the video's first frame on show,
+            // so voice and lips start together; a word that cuts the line meanwhile settles it, and it never plays.
+            const held = retry ? null : lipsReady(url, a);
+            if (held) {
+              void held.then(go);
+              return;
+            }
+            go();
+          };
+          const go = () => {
+            if (settled) return;
+            if (!current()) return done();
             try {
               const playing = a.play() as Promise<void> | undefined;
               // A play() that resolves after a newer turn started is silenced at once.
