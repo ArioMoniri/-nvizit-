@@ -1,5 +1,21 @@
 # Media pack (not code)
 
+**Ready for PR #480 (revisions 38 and 41 on the train), not in use until it merges: clip manifest `75cd360f68e2`**
+(3,223 entries). Two deltas, made with `scripts/bundle/media_delta.py` from a checked full `75cd` pack:
+
+- `onvizit-media-delta-fe690cc51a68-75cd360f68e2.tar` (8,355,840 bytes, sha256 1f407d9f…4d65): the train's
+  current pack fe690cc51a68 plus 95 clips and their envelopes. Applied to the fe69 pack: 3,223 clips, 76 videos,
+  the same clip files as the full pack.
+- `onvizit-media-delta-082bddd31a7c-75cd360f68e2.tar` (146,022,400 bytes, sha256 6f985da6…b46f, two parts; join and
+  check with its `.parts`): the pod's media as kits 3e/3f leave it (082bddd31a7c), plus 2,330 clips and envelopes.
+  Applied to that media, rebuilt with the hotfix line's onvizitctl: 3,223 clips, the same clip files as the full
+  pack. **But it keeps the pod's 38 line videos (df07's index), not v1.0.0's 76**, because a delta adds clips only.
+  So v1.0.0 on the pod takes the full `75cd` pack (`--media`), and this delta is a fallback for clips only.
+
+Both were applied with #480's onvizitctl (2a15e134). A second apply changes nothing, `media.check` passes, and
+`verify_manifest.py --profile onprem --check-objects` passes on the full pack (134 told lines live via Vida). The
+full `onvizit-media-75cd360f68e2.tar` is built and checked, and goes on this branch once #480 is approved.
+
 **Kit 3f, delta: `onvizit-media-delta-082bddd31a7c-da5b22386a15.tar`** (123,166,720 bytes, sha256 c5117ca0…2361,
 two parts; join and check with its `.parts` as below): clip manifest 082bddd31a7c → da5b22386a15 (2,919 entries),
 **no new render**. It adds 2,026 of Viva's clips already rendered for the train (pack fe690cc51a68, same voice,
