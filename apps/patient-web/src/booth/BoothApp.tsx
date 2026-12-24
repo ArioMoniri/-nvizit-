@@ -83,19 +83,27 @@ const SIGNIN_NOTICES: Record<string, string> = {
  * the fallback face, its keys and words changed width when the font arrived and the tray's fit moved (a layout
  * shift after first paint, owner decision 190).
  */
-function useFontsReady(): boolean {
-  const [ready, setReady] = useState(() => typeof document === "undefined" || !document.fonts || document.fonts.status === "loaded");
+function useFontsReady(lang: Lang = "tr"): boolean {
+  // The stage's face (stage.css): one variable file for every weight; in Arabic also the Arabic faces
+  // (arabic.css, the Arabic block only: loaded with an Arabic sample). `document.fonts.status` reads "loaded"
+  // before any text has asked for a face, so each is loaded by name.
+  const faces: [string, string][] = [['16px "Inter Stage"', "a"], ...(lang === "ar" ? (["400", "600", "700"].map((w) => [`${w} 16px "Onvizit Arabic"`, "\u0639"]) as [string, string][]) : [])];
+  const key = faces.map((f) => f[0]).join(",");
+  const loadedNow = () => typeof document === "undefined" || !document.fonts?.load || faces.every(([f, t]) => document.fonts.check(f, t));
+  const [readyFor, setReadyFor] = useState<string | null>(() => (loadedNow() ? key : null));
+  const ready = readyFor === key || typeof document === "undefined" || !document.fonts?.load;
   useEffect(() => {
     if (ready) return;
     let live = true;
-    const done = () => live && setReady(true);
+    const done = () => live && setReadyFor(key);
     const late = window.setTimeout(done, 1500);
-    void document.fonts.ready.then(done, done);
+    Promise.all(faces.map(([f, t]) => document.fonts.load(f, t))).then(done, done);
     return () => {
       live = false;
       window.clearTimeout(late);
     };
-  }, [ready]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `key` names the faces
+  }, [ready, key]);
   return ready;
 }
 
@@ -327,8 +335,8 @@ const NOTICE_MS = 8000;
 
 /** The session in its own language: `onLanguage` lifts `SessionState.language` to the provider above. */
 function SessionView({ booth, sessionId, onLanguage, known }: { booth: BoothContext; sessionId: string; onLanguage: (l: Lang) => void; known?: Presentation | null }) {
-  const fonts = useFontsReady();
   const { t, lang } = useI18n();
+  const fonts = useFontsReady(lang);
   const [state, setState] = useState<SessionState | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [actError, setActError] = useState<string | null>(null);

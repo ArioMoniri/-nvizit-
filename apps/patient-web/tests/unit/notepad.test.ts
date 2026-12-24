@@ -130,3 +130,27 @@ describe("#440: the whole page", () => {
     expect(fullTarget({ w: 390, h: 844 }, 72).h).toBe(828 - 72);
   });
 });
+
+describe("#440 (decision 210): the sharp notepad clips", () => {
+  it("reads notepad_turn and notepad_full from the stage manifest, both orientations, on the page colour", async () => {
+    const { turnScene } = await import("../../src/stage/turnPad");
+    const s = turnScene();
+    expect(s).not.toBeNull();
+    expect(s!.background.toLowerCase()).toBe("#f5f5f3");
+    for (const f of [s!.portrait, s!.landscape]) {
+      expect(existsSync(resolve("public", `.${f.clip}`))).toBe(true);
+      expect(existsSync(resolve("public", `.${f.still}`))).toBe(true);
+    }
+    expect(s!.landscape.size[0]).toBeGreaterThan(s!.landscape.size[1]);
+    expect(turnScene({})).toBeNull();
+  });
+  it("fits the frame so the whole page is on the screen: cover when it fits, else contain", async () => {
+    const { fit } = await import("../../src/stage/turnPad");
+    const portrait = fit({ w: 1080, h: 1920 }, [2160, 3840], [0.1403, 0.2, 0.7194, 0.6076]);
+    expect(portrait.frame).toEqual({ x: 0, y: 0, w: 1080, h: 1920 });
+    const phone = fit({ w: 390, h: 844 }, [2160, 3840], [0.1403, 0.2, 0.7194, 0.6076]);
+    expect(phone.page.x).toBeGreaterThanOrEqual(8);
+    expect(phone.page.x + phone.page.w).toBeLessThanOrEqual(390 - 8);
+    expect(phone.page.y + phone.page.h).toBeLessThanOrEqual(844 - 8);
+  });
+});

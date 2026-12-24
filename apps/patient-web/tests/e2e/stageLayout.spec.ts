@@ -168,10 +168,10 @@ for (const layout of LAYOUTS) {
       await page.locator(".sg-bar button").click();
       await expect(page.locator(".sg-note[data-full]")).toBeVisible({ timeout: 8000 });
       await page.locator(".sg-note .sg-it:not([disabled])").first().click();
-      await expect(page.locator(".sg-alt")).toBeVisible({ timeout: 30_000 });
+      await expect(page.locator(".sg-alt:not(.sg-listen)")).toBeVisible({ timeout: 30_000 });
       await expectClean(page, "correction");
       // Cancelled: the notepad it came from is back.
-      await page.locator(".sg-alt").click();
+      await page.locator(".sg-alt:not(.sg-listen)").click();
       await expect(page.locator(".sg-note[data-full]")).toBeVisible({ timeout: 30_000 });
       await page.locator(".sg-note .sg-it:not([disabled])").nth(1).click();
       await expect(page.locator(".sg-field")).toHaveValue("100", { timeout: 30_000 });

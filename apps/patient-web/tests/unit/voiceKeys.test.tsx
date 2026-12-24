@@ -121,21 +121,22 @@ afterEach(() => {
 });
 
 describe("voice and the keyboard (#429)", () => {
-  it("typing while listening: the words being heard are dropped; the field keeps what was typed and only that is sent", async () => {
+  it("typing while listening: the words being heard carry into the field (#472), editable there; only the field is sent", async () => {
     const { calls } = await open();
     mic.say("evet galiba");
     await userEvent.click(screen.getByRole("button", { name: tr.stage.typeAnswer }));
     const field = await screen.findByRole("textbox", { name: tr.stage.field });
-    // The microphone pauses while the field is open.
+    // The microphone pauses while the field is open; what it heard is in the field, nothing is sent.
     await waitFor(() => expect(mic.status()).toBe("idle"));
+    expect(field).toHaveValue("evet galiba");
+    await userEvent.clear(field);
     await userEvent.type(field, "hayır");
-    // Past the end-of-speech pause: nothing heard before the keyboard opened reaches the field or the api.
     await sleep(2600);
     expect(field).toHaveValue("hayır");
     expect(answers(calls)).toEqual([]);
-    await userEvent.click(screen.getByRole("button", { name: tr.stage.send }));
+    await userEvent.click(screen.getByRole("button", { name: /gönder/i }));
     await waitFor(() => expect(answers(calls).length).toBe(1));
-    expect(answers(calls)[0]).toMatchObject({ value: "no", mode: "typed" });
+    expect(answers(calls)[0]).toMatchObject({ value: "no" });
     await sleep(2600);
     expect(answers(calls).length).toBe(1);
   }, 40_000);

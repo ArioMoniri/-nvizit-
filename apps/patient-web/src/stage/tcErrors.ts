@@ -149,7 +149,7 @@ export function tcState(outcome: TcOutcome, code: string, t: Dict, opts: { n?: n
 export const HALT: ReadonlySet<TcOutcome> = new Set(["rateLimited", "network", "server", "kiosk", "department", "elsewhere", "startFailed"]);
 export const HALT_RETURN_S = 30;
 
-/** Decision 168 signed the Turkish lines only; en/ar/ru are drafts held for the owner and never shown. */
+/** Decision 168 signed the Turkish lines; decision 188 (2026-12-23) signed the en/ar/ru lines as drafted. */
 const D168 = 168;
 export const BOOTH_ERRORS_SIGNED_168: Readonly<Record<string, number>> = {
   "halt.title": D168,
@@ -158,9 +158,9 @@ export const BOOTH_ERRORS_SIGNED_168: Readonly<Record<string, number>> = {
   "halt.code": D168,
   completed: D168,
 };
-export const SIGNED_168_LANGS: ReadonlySet<Lang> = new Set<Lang>(["tr"]);
+export const SIGNED_168_LANGS: ReadonlySet<Lang> = new Set<Lang>(["tr", "en", "ar", "ru"]);
 
-/** Whether a decision 168 line may be shown in `lang`. */
+/** Whether a decision 168 line may be shown in `lang` (Turkish: decision 168; en/ar/ru: decision 188). */
 export function haltSigned(key: string, lang: Lang): boolean {
   return SIGNED_168_LANGS.has(lang) && Object.hasOwn(BOOTH_ERRORS_SIGNED_168, key);
 }
@@ -173,10 +173,9 @@ export interface HaltLines {
 }
 
 /**
- * The calm screen's lines in `lang`. Until the owner signs the en/ar/ru drafts, those screens show the signed
- * lines of decision 162 closest in meaning, in their own language: the kiosk notice ("This screen is not
- * available right now" / "Please ask a staff member."), "Enter the number again" for the button, and the
- * code alone.
+ * The calm screen's lines in `lang`, each language its own signed lines. A language not signed for them
+ * would show the signed lines of decision 162 closest in meaning (the kiosk notice, "Enter the number
+ * again", the code alone); since decision 188 every booth language is signed.
  */
 export function haltLines(t: Dict, lang: Lang): HaltLines {
   const h = t.boothErrors.halt;

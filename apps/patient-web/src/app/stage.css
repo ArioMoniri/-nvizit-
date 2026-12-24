@@ -266,17 +266,28 @@ html:has(.stg) {
   transform-origin: 50% 100%;
   opacity: calc(0.6 + var(--lv) * 0.4);
 }
-/* she stands in the page: the clip's white multiplies into the page, so there is no box at any size */
+/* she stands in the page, so there is no box at any size. 3f.1: the clip's white is brought to the page's own
+   tone by a filter, not by blending (a multiply by the flat page, #f5f5f3, is a scale to 96 %; Safari
+   colour-manages video apart from the page and may not blend a video layer, which left a white box there):
+   near-white first goes to white (1.04, clamped), then the whole figure scales to the page (0.9608 = 245/255). */
 .sg-actor {
   position: absolute;
   inset-inline-start: calc(var(--x) - var(--s) / 2);
   top: var(--y);
   width: var(--s);
   height: var(--s);
-  mix-blend-mode: multiply;
+  filter: brightness(1.04) brightness(0.9608);
   pointer-events: none;
-  -webkit-mask: linear-gradient(#000 86%, transparent 99%);
-  mask: linear-gradient(#000 86%, transparent 99%);
+  /* 3f.1: and every edge of the clip feathers into the page (figures stay inside 14 %..86 % across and below
+     4 % down in every clip), so whatever small tone the browser gives the video, no edge shows */
+  -webkit-mask-image:
+    linear-gradient(to right, transparent, #000 12%, #000 88%, transparent),
+    linear-gradient(transparent, #000 4%, #000 86%, transparent 99%);
+  -webkit-mask-composite: source-in;
+  mask-image:
+    linear-gradient(to right, transparent, #000 12%, #000 88%, transparent),
+    linear-gradient(transparent, #000 4%, #000 86%, transparent 99%);
+  mask-composite: intersect;
   transition:
     inset-inline-start var(--d-stage) var(--sp-smooth),
     top var(--d-stage) var(--sp-smooth),
@@ -292,7 +303,6 @@ html:has(.stg) {
   height: 100%;
   object-fit: cover;
   opacity: 0;
-  filter: brightness(1.03);
   transition: opacity 140ms linear;
 }
 .sg-actor > .is-on {
@@ -310,7 +320,6 @@ html:has(.stg) {
 .sg-mouth > img {
   position: absolute;
   opacity: 0;
-  filter: brightness(1.03);
 }
 .sg-mouth[data-v="0"] > img[data-i="0"],
 .sg-mouth[data-v="1"] > img[data-i="1"],
@@ -337,6 +346,16 @@ html:has(.stg) {
 /* the clip before stays whole under the new one while that one fades in */
 .sg-actor > .is-under {
   transition: none;
+}
+/* 3f.1: her clip feathers wider than his (her figure stays inside 21 %..79 % across and below 8 % down in all
+   her clips; his shoulders reach 14 %): with the video not blended, its white fades out as a soft light, not a box */
+.sg-actor.sg-viva {
+  -webkit-mask-image:
+    linear-gradient(to right, transparent, #000 18%, #000 82%, transparent),
+    linear-gradient(transparent, #000 7%, #000 86%, transparent 99%);
+  mask-image:
+    linear-gradient(to right, transparent, #000 18%, #000 82%, transparent),
+    linear-gradient(transparent, #000 7%, #000 86%, transparent 99%);
 }
 .sg-viva,
 .sg-col {
@@ -1372,56 +1391,92 @@ html:has(.stg) {
   font-weight: 600;
   min-height: 3.5rem;
 }
+/* #473: the live level, seven rounded bars in a soft pill, in the place and size of the old row (2.2rem
+   high, the row's free width), so nothing on the stage moves. They rise with the microphone (--lv, set on
+   the stage by the view) by transform only; in the accent while a voice is heard, in ink at rest. */
 .sg-bars {
   flex: 1;
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: center;
+  /* the row may be narrow (a phone): the gaps and the padding give way first (a share of the pill), then the
+     bars narrow, so the pill never needs more width than the old row's bars did */
+  gap: max(0.12rem, min(0.32rem, 3%));
   height: 2.2rem;
-  min-width: 0;
+  /* about the old bars' own width (the phone's row has no more to give) */
+  min-width: 2.6rem;
+  padding: 0 max(0.1rem, min(0.9rem, 7%));
+  border-radius: 999px;
+  background: rgba(29, 29, 31, 0.05);
   overflow: hidden;
+  transition: background-color var(--d-quick) linear;
 }
 .sg-bars i {
-  width: 0.17rem;
-  height: calc(0.5rem + var(--lv) * var(--k, 1) * 1.7rem);
+  flex: 0 1 0.42rem;
+  min-width: 0.24rem;
+  height: 1.7rem;
   border-radius: 1rem;
-  background: var(--ink);
-  transition: height 90ms linear;
+  background: rgba(29, 29, 31, 0.4);
+  transform: scaleY(calc(0.34 + 0.66 * min(1, var(--lv, 0) * var(--k, 1) * 1.15)));
+  transition:
+    transform 90ms linear,
+    background-color var(--d-quick) linear;
 }
-/* the voice meter (lib/vad.ts): "Dinliyorum…" only while a voice is heard; a dot for how well the last
-   answer was heard (never colour alone: the dot has a name, and the hint says what to do) */
+.sg-live[data-speech] .sg-bars {
+  background: color-mix(in srgb, var(--sg-accent) 10%, transparent);
+}
+.sg-live[data-speech] .sg-bars i {
+  background: var(--sg-accent);
+}
+/* the voice meter (lib/vad.ts): "Dinliyorum…" only while a voice is heard */
 .sg-live__t {
   white-space: nowrap;
 }
 .sg-live[data-speech] .sg-live__t::after {
   content: "…";
 }
-.sg-qdot {
+/* how well the last answer was heard: a round mark, a tick or an exclamation (never colour alone), named */
+.sg-qmark {
   flex: none;
-  width: 0.75rem;
-  height: 0.75rem;
-  border-radius: 50%;
-  background: rgba(29, 29, 31, 0.28);
-  box-shadow: 0 0 0 0.2rem rgba(255, 255, 255, 0.7);
-  transition: background-color var(--d-quick) linear;
+  width: 1.6rem;
+  height: 1.6rem;
+  display: grid;
+  place-items: center;
 }
-/* on the round microphone control (relative in the top band): a badge at its edge, outside its one cell */
-.sg-hist > .sg-qdot--badge {
+.sg-qmark svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.sg-qmark circle {
+  stroke: none;
+}
+.sg-qmark path {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.sg-qmark[data-q="good"] circle {
+  fill: #1f7a46;
+}
+.sg-qmark[data-q="poor"] circle {
+  fill: #a35a00;
+}
+/* on the round microphone control (relative in the top band): a small mark at its edge, outside its one cell */
+.sg-hist > .sg-qmark--badge {
   position: absolute;
-  inset-block-start: 0.2rem;
-  inset-inline-end: 0.2rem;
-  width: 0.7rem;
-  height: 0.7rem;
+  inset-block-start: -0.15rem;
+  inset-inline-end: -0.15rem;
+  width: 1.15rem;
+  height: 1.15rem;
   pointer-events: none;
-}
-.sg-qdot[data-q="good"] {
-  background: #2b8a52;
-}
-.sg-qdot[data-q="poor"] {
-  background: #b06200;
+  border-radius: 50%;
+  box-shadow: 0 0 0 0.15rem #fff;
 }
 @media (prefers-reduced-motion: reduce) {
-  .sg-qdot {
+  .sg-bars i {
     transition: none;
   }
 }
@@ -1691,6 +1746,29 @@ html:has(.stg) {
 .sg-card .chatx-facts__row + .chatx-facts__row {
   border-top: 1px solid rgba(29, 29, 31, 0.1);
 }
+/* The facts check (C-VERIFY-3F, phone): the list scrolls inside the card, "Evet, hepsi doğru" stays under it,
+   always in view (it was at the foot of the card's own scroll, hidden on the phone). */
+.sg-card:has(> .chatx-facts) {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.sg-card > .chatx-facts {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.sg-card > .chatx-facts > .chatx-facts__list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.sg-card > .chatx-facts > .ov-btnpair {
+  flex: none;
+  padding-top: 0.75rem;
+}
 /* typing: a docked sheet. On the kiosk the same sheet carries the on-screen keyboard; she steps aside, whole */
 .sg-dock[data-d="type"] {
   --dw: 24rem;
@@ -1769,6 +1847,52 @@ html:has(.stg) {
   margin: 1rem 0 0;
   background: var(--key-q);
   box-shadow: none;
+}
+/* #425's inline "Dinle" (verify 3f; on the train her words and it share the live region .sg-say__live, so
+   these rules hold for any wrapper inside .sg-say): it stands under her words' region, which gives it its room (its
+   3.5rem and its 1rem margin), so it is never scrolled away and her figure is placed under it. Her words
+   rise 0.6rem into place and her figure steps clear a frame after a new line: it waits, unseen, until
+   both have settled, then fades in. */
+.stg {
+  --listen-h: 3.5rem;
+  --listen-gap: 1rem;
+}
+/* a phone: a compact "Dinle" (still a 48 px target), so her words keep a line beside a tall tray */
+@media (max-width: 699px) {
+  .stg {
+    --listen-h: 3rem;
+    --listen-gap: 0.4rem;
+  }
+}
+.sg-say .sg-alt.sg-alt--inline.sg-listen {
+  height: var(--listen-h);
+  margin-top: var(--listen-gap);
+}
+/* what stands under her words' region (the "Dinle", the way out beside the keyboard) takes its room from
+   the region, so the whole column ends where the layout measured room for it (never over a tray) */
+.sg-say:has(.sg-listen) {
+  --under-l: calc(var(--listen-h) + var(--listen-gap));
+}
+.sg-say:has(.sg-alt--inline:not(.sg-listen)) {
+  --under-w: 4.5rem;
+}
+.sg-say:has(.sg-alt--inline) .sg-say__turn {
+  max-height: max(1.6rem, calc(var(--cap, 100vh) - var(--under-l, 0px) - var(--under-w, 0px)));
+}
+/* a pull-up sheet is open (portrait): her words collapse to one line above it, without the "Dinle" */
+@media (max-aspect-ratio: 1/1) {
+  .stg[data-sheet] .sg-say .sg-listen {
+    display: none;
+  }
+}
+.sg-say .sg-listen {
+  animation: sg-listen-in 180ms linear calc(var(--d-move) + 60ms) both;
+}
+@keyframes sg-listen-in {
+  from {
+    opacity: 0;
+    visibility: hidden;
+  }
 }
 .sg-osk {
   display: grid;

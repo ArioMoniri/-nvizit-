@@ -414,10 +414,14 @@ class InferenceClient:
         eligible: list[str],
         context: dict[str, Any],
         candidates: list[dict[str, Any]] | None = None,
+        left_ms: int | None = None,
     ) -> LaneResult:
         """``eligible``: the ids the pick must come from; ``candidates`` (ranker.v2): the same ids with
-        signed labels and follow-up precedence."""
+        signed labels and follow-up precedence. ``left_ms``: what the request's interactive budget still
+        leaves (an extraction cut earlier in the same request spent the rest): never waited past it."""
         wait = min(self.rank_deadline_ms, await self.interactive_budget_ms())
+        if left_ms is not None:
+            wait = max(1, min(wait, left_ms))
         body: dict[str, Any] = {
             "session_id": str(session_id),
             "eligible": eligible,
