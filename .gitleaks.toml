@@ -50,6 +50,10 @@ paths = [
   # Media render lists (docs/media/render-list-*.json): each "key" is a clip's 64-hex sha256 content key,
   # which matches generic-api-key by shape only; the files hold no secrets.
   '''^docs/media/render-list-[a-z0-9_-]+\.json$''',
+  # Clip manifests and voice clip lists on the media delta branches (media/delta-*): every "object_key" and
+  # "key" is a clip's 64-hex sha256 content key, generic-api-key by shape only; no secrets.
+  '''^clip-manifest-[0-9a-f]{12}\.json$''',
+  '''^clips-[a-z]{2}(-[a-z]+)*\.json$''',
 ]
 regexes = [
   '''\$\{[A-Z0-9_]+(:[^}]*)?\}''',
