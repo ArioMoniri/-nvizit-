@@ -1630,8 +1630,10 @@ export default function StageScreen({
 
           <div ref={heardRef}>
             <Glass lens={lens} className="sg-heard" gone={!heardShown} aria-label={s.heard}>
-              {/* #472: the words being heard are edited in place: a tap opens them in the field, the caret at their end. */}
-              <p {...(heardWords ? { role: "button", tabIndex: 0, "data-edit": "", onClick: openKb, onKeyDown: (e: React.KeyboardEvent) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), openKb()) } : {})}>
+              {/* #472: the words being heard are edited in place: a tap opens them in the field, the caret at their end.
+                  Only where the patient answers in their own words (the listening dock): on an option or yes/no screen
+                  the words are a spoken pick (decision 208), and a touch on them never turns it into typed text. */}
+              <p {...(heardWords && dock.kind === "listen" ? { role: "button", tabIndex: 0, "data-edit": "", onClick: openKb, onKeyDown: (e: React.KeyboardEvent) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), openKb()) } : {})}>
                 <Ico name="mic" />
                 <span className="t">{heard}</span>
               </p>
