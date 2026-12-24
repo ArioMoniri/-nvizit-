@@ -556,7 +556,12 @@ def complaint_from_narrative(
         words = [w for w in tokens(piece.group()) if w != "?"]
         if not pediatric and _vocative_piece(words):
             return True
-        return _small_talk(words) or _fear(words, piece.group()) or " ".join(words) in _CLOSING
+        return _small_talk(words) or _fear(words, piece.group())
+
+    def edge(piece: _Piece) -> bool:
+        # Kit 3f.2 (finding 9a, C-MED): a closing clause ("Başka bir şey yok.") is left out only at the
+        # turn's start or end; in the middle it removes nothing after it ("…, bayıldım bir kere." stays).
+        return aside(piece) or " ".join(w for w in tokens(piece.group()) if w != "?") in _CLOSING
 
     def vocative(k: int, words: list[re.Match[str]], lead: bool) -> bool:
         key = fold(words[k].group())
@@ -570,9 +575,9 @@ def complaint_from_narrative(
             )
         return True
 
-    while pieces and aside(pieces[0]):
+    while pieces and edge(pieces[0]):
         pieces.pop(0)
-    while pieces and aside(pieces[-1]):
+    while pieces and edge(pieces[-1]):
         pieces.pop()
     if not pieces:
         return None

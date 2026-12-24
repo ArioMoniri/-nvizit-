@@ -28,3 +28,21 @@ def test_the_owner_reply_never_gives_the_closing_as_the_complaint() -> None:
         "Pazartesi başladı, orta şiddette, beş dakika kadar sürüyor. Başka bir şey yok.", history_alone=False
     )
     assert got is None or "başka" not in got[0].casefold()
+
+
+@pytest.mark.parametrize("history_alone", [True, False])
+@pytest.mark.parametrize(
+    ("story", "kept"),
+    [
+        ("Göğsümde baskı var. Başka şikâyetim yok, bayıldım bir kere.", "bayıldım bir kere"),
+        ("Göğsümde baskı var. Başka bir şey yok. Bayıldım bir kere.", "Bayıldım bir kere"),
+        ("Başka bir şey yok ama nefesim daralıyor.", "nefesim daralıyor"),
+        ("Başka bir şey yok, sadece göğsüm sıkışıyor.", "göğsüm sıkışıyor"),
+    ],
+)
+def test_a_closing_clause_removes_only_itself(story: str, kept: str, history_alone: bool) -> None:
+    """C-MED (#271 8018039781): a symptom told after the closing clause stays in Ana şikâyet."""
+    got = complaint_from_narrative(story, history_alone=history_alone)
+    assert got is not None and kept in got[0], got
+    if story.startswith("Göğsümde"):
+        assert got[0].startswith("Göğsümde baskı var."), got
