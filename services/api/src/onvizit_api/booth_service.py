@@ -475,6 +475,12 @@ _TOLD_STAFF_TR = CHILD_TEMPLATES["staff"]["tr"]["complaint"].split("{value}")[0]
 _END_CHECK_LISTS = frozenset({"medicine_list", "allergy_list"})
 
 
+#: Site retest P0 (C-FLOW, for C-MED's gate): the story a told red flag closed opens again after that
+#: flag's "no" only once no red-flag question is due (``narrative.story_reopen``). Off: the old M6 order
+#: (the story at once, the told chest pain and its red flags only after it).
+REOPEN_AFTER_RED_FLAGS = True
+
+
 class BoothService:
     @staticmethod
     def language_of(loaded: Loaded) -> str:
@@ -2282,6 +2288,11 @@ class BoothService:
         if get(loaded.state, "screen") in RED_SCREENS and screen_before not in RED_SCREENS:
             RED_TRIGGERS.labels(department=department_code(loaded.state) or "none").inc()
         await self.red_core(db, loaded)
+        reopen = (to_plain(get(loaded.state, "narrative")) or {}).get("story_reopen")
+        if REOPEN_AFTER_RED_FLAGS and reopen is not None and loaded.outstanding_question() is None:
+            # Site retest P0 (sim review r13 M6, in owner decision 111's order): the told red flag was
+            # answered "no" and no red-flag question is due any more; the story it closed opens again.
+            await self._reopen_story(db, loaded, str(reopen))
         waiting = (to_plain(get(loaded.state, "narrative")) or {}).get("follow_waiting")
         if waiting is not None and loaded.outstanding_question() is None:
             # RB-22 (owner decision 111): no red-flag question is due any more and none is open; the story
@@ -5800,6 +5811,11 @@ class BoothService:
             return
         narrative = to_plain(get(state, "narrative")) or {}
         if narrative.get("closed_reason") != "red_flag":
+            return
+        if REOPEN_AFTER_RED_FLAGS and narrative.get("story_reopen") is None:
+            # Site retest P0: the story opens again only once the engine says so: no red-flag question
+            # is due (what the same story told beside the denied flag, a chest pain and its red flags, is
+            # asked first). ``finish`` tries again after every answer.
             return
         if int(narrative.get("turns") or 0) >= int(narrative.get("max_turns") or 0):
             return
