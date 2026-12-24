@@ -109,6 +109,15 @@ export interface TurnState {
    * question at or after it, so the question is always said.
    */
   cutAt?: number | null;
+  /** When that voice cut her line (the tick's clock): her question is said by `RESUME_MAX_MS` after it at the latest. */
+  cutTime?: number | null;
+  /**
+   * Only words stop her (a tap always does): set by a touched or typed answer (the patient answers by touch, so
+   * the lines that answer it are never cut by a sound) and by a question said again after a cut with no words.
+   * A sound that brought no words (a beep, a steady noise, a door) then never cuts her line; the next spoken
+   * answer clears it.
+   */
+  wordsOnly?: boolean;
 }
 
 export const initialTurn: TurnState = {
@@ -140,6 +149,11 @@ export const BARGE_LEVEL = 0.3;
 export const BARGE_SPEECH_LEVEL = 0.12;
 /** #443: after the patient's voice cut her and stopped, how long words may still come before her question is said again. */
 export const RESUME_MS = 4000;
+/**
+ * The longest the question waits after a cut that brought no words, even while the sound goes on (a steady
+ * noise never "ends"): then it is said, and only words or a tap stop it.
+ */
+export const RESUME_MAX_MS = 4000;
 
 /**
  * #443: whether a microphone reading is the patient taking the floor over her voice: the detector's speech at
@@ -185,8 +199,11 @@ export type TurnEvent =
   | { type: "tick"; at: number; story?: boolean; maxMs?: number }
   /** "Bitirdim": send what was heard now. */
   | { type: "finish" }
-  /** The view sent something (heard words, typed words or a tapped answer). */
-  | { type: "sent" }
+  /**
+   * The view sent something (heard words, typed words or a tapped answer). `tapped`: by touch or the keyboard,
+   * so the lines that answer it are stopped only by words or a tap (`wordsOnly`).
+   */
+  | { type: "sent"; tapped?: boolean }
   /**
    * #429: the patient took the keyboard (or the words were otherwise set aside): what was being heard is
    * dropped, nothing goes to the outbox, and the floor stays open (no wait for the server).
@@ -352,7 +369,7 @@ export function turnReducer(st: TurnState, e: TurnEvent): TurnState {
       if (e.lines.length === 0) return st;
       const { steps, own } = plan(e.lines, e.settings, st.owesReturn, st.own);
       const followup = e.settings.colleagueMode !== "off" && e.lines.some((l) => asksOffscreen(l, e.settings));
-      return { ...st, steps, own, at: 0, cutAt: null, waiting: false, interrupted: false, owesReturn: followup, heard: "", loud: 0, voiced: false, lastVoiceAt: null, answerAt: null, outbox: null };
+      return { ...st, steps, own, at: 0, cutAt: null, cutTime: null, waiting: false, interrupted: false, owesReturn: followup, heard: "", loud: 0, voiced: false, lastVoiceAt: null, answerAt: null, outbox: null };
     }
     case "stepDone":
       return e.at === st.at && st.at < st.steps.length ? { ...st, at: st.at + 1 } : st;
@@ -375,9 +392,9 @@ export function turnReducer(st: TurnState, e: TurnEvent): TurnState {
       // A voice that stopped before any words came is not an answer begun: the length cap's clock starts again
       // with the next voice (or words), never from a cough long before the patient answers.
       if (!voiced) return loud === st.loud && !st.voiced ? st : { ...st, loud, voiced: false, ...(st.heard ? {} : { answerAt: null }) };
-      const s = speaking && e.settings.bargeIn ? { ...bargeIn(st), cutAt: st.at } : st;
-      // While she still speaks and barge-in is off, a loud room is not the patient's turn.
-      if (speaking && !e.settings.bargeIn) return { ...st, loud };
+      // While she still speaks and barge-in is off (or only words may stop her), a loud room is not the patient's turn.
+      if (speaking && (!e.settings.bargeIn || st.wordsOnly)) return { ...st, loud };
+      const s = speaking && e.settings.bargeIn ? { ...bargeIn(st), cutAt: st.at, cutTime: e.at } : st;
       return { ...s, loud, voiced: true, lastVoiceAt: e.at, answerAt: s.answerAt ?? e.at };
     }
     case "heard": {
@@ -385,20 +402,26 @@ export function turnReducer(st: TurnState, e: TurnEvent): TurnState {
       const said = speakingText(st);
       if (said !== null) {
         if (isEcho(e.text, said) || !e.settings.bargeIn) return st;
-        return { ...bargeIn(st), cutAt: null, heard: e.text, lastVoiceAt: e.at, answerAt: st.answerAt ?? e.at };
+        return { ...bargeIn(st), cutAt: null, cutTime: null, heard: e.text, lastVoiceAt: e.at, answerAt: st.answerAt ?? e.at };
       }
       if (e.text === st.heard) return st;
-      return { ...st, cutAt: e.text.trim() ? null : st.cutAt, heard: e.text, lastVoiceAt: e.at, answerAt: st.answerAt ?? e.at };
+      return { ...st, cutAt: e.text.trim() ? null : st.cutAt, cutTime: e.text.trim() ? null : st.cutTime, heard: e.text, lastVoiceAt: e.at, answerAt: st.answerAt ?? e.at };
     }
     case "tap": {
       const cut = speakingText(st) !== null && e.settings.bargeIn ? bargeIn(st) : st;
-      return cut.cutAt != null ? { ...cut, cutAt: null } : cut;
+      return cut.cutAt != null ? { ...cut, cutAt: null, cutTime: null } : cut;
     }
     case "tick": {
       // #443: her line was cut by a voice that brought no words: her question is said after all.
-      if (st.cutAt != null && !st.voiced && !st.heard.trim() && st.outbox === null && !st.waiting && st.lastVoiceAt !== null && e.at - st.lastVoiceAt >= RESUME_MS) {
+      // A sound that does not end (a steady noise) holds it back `RESUME_MAX_MS` at most; the question said
+      // again is then stopped only by words or a tap, so the same sound cannot cut it once more.
+      const ended = !st.voiced && st.lastVoiceAt !== null && e.at - st.lastVoiceAt >= RESUME_MS;
+      const overdue = st.cutTime != null && e.at - st.cutTime >= RESUME_MAX_MS;
+      if (st.cutAt != null && !st.heard.trim() && st.outbox === null && !st.waiting && (ended || overdue)) {
         const q = st.steps.findIndex((x, i) => i >= st.cutAt! && x.kind === "say" && x.line.question);
-        return q < 0 ? { ...st, cutAt: null } : { ...st, at: q, cutAt: null, interrupted: false, loud: 0, lastVoiceAt: null, answerAt: null };
+        return q < 0
+          ? { ...st, cutAt: null, cutTime: null }
+          : { ...st, at: q, cutAt: null, cutTime: null, wordsOnly: true, interrupted: false, voiced: false, loud: 0, lastVoiceAt: null, answerAt: null };
       }
       if (st.outbox || st.waiting || !st.heard.trim() || st.lastVoiceAt === null || st.at < st.steps.length) return st;
       const pause = e.story ? STORY_PAUSE_MS : COMMIT_PAUSE_MS;
@@ -411,7 +434,7 @@ export function turnReducer(st: TurnState, e: TurnEvent): TurnState {
     case "finish":
       return st.heard.trim() && !st.waiting ? { ...st, outbox: st.heard.trim() } : st;
     case "sent":
-      return { ...bargeIn(st), cutAt: null, interrupted: false, heard: "", outbox: null, voiced: false, loud: 0, lastVoiceAt: null, answerAt: null, waiting: true };
+      return { ...bargeIn(st), cutAt: null, cutTime: null, wordsOnly: !!e.tapped, interrupted: false, heard: "", outbox: null, voiced: false, loud: 0, lastVoiceAt: null, answerAt: null, waiting: true };
     case "drop":
       return st.heard || st.outbox !== null || st.voiced || st.loud || st.lastVoiceAt !== null ? { ...st, heard: "", outbox: null, voiced: false, loud: 0, lastVoiceAt: null, answerAt: null } : st;
     case "settled":
