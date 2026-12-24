@@ -152,6 +152,10 @@ class Settings(BaseSettings):
     # because it changes every session's flow.
     # Off: the site is still never assumed and a site said later is still attached.
     site_ask: bool = False
+    # Admin media banners (ONVIZIT_MEDIA_BANNERS=on|off, default off; owner decision of 2026-12-25 for
+    # v1.0.0): the Medya tab's "missing lip-sync videos" (en/ar/ru) and "raise video quality" banners and
+    # their request exports (onvizit_api.clip_kit.media_gaps). Off until the owner signs their wording.
+    media_banners: bool = False
     # Sim review r27 N12 (owner decisions of 2026-12-21: option b; signed and switched on, decision 120;
     # ONVIZIT_SEVERITY_READBACK=on|off, default on): after a told verbal severity the 0-10 question is asked
     # with a read-back line that confirms it and asks for the number (content/overlays/
