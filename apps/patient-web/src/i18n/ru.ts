@@ -62,7 +62,7 @@ export const ru: Dict = {
       hearing_unclear: "Я Вас не совсем поняла. Не могли бы Вы повторить ещё раз?",
       // Vela's own line in the opening (owner decision 162, signed 2026-12-23, clinician role; AI-draft basis of
       // decision 144, review: ai_draft_native_review_pending).
-      vela_intro: "А я — {name}. Вы не увидите меня на экране, только услышите мой голос: если возникнет вопрос, не подготовленный заранее, его задам я.",
+      vela_intro: "А я — {name}. Вы не увидите меня на экране, только услышите мой голос.",
       confirm_absent_ending: "нет, верно?",
       confirm_present_ending: "да, верно?",
     },
