@@ -22,6 +22,7 @@ from onvizit_devtools.identities import IdentityGenerator
 from onvizit_protocols import PackRegistry, SessionEngine, form_schema
 from onvizit_protocols.form_maps import FormMapRegistry
 from onvizit_protocols.icd_import import WHO_CITATION
+from onvizit_protocols.story import readback_closing
 
 from onvizit_api import previsit_flow, previsit_output
 from onvizit_api.app import create_app
@@ -688,11 +689,19 @@ async def test_the_story_is_read_back_only_when_ready_and_holds_no_note_code_or_
         "sentences",
         "decision",
         "can_decide",
+        "patient_questions",
     }
-    assert story["text"] == " ".join(s["text"] for s in story["sentences"])
+    # The read-back's facts are the stored story; the owner's closing line (2026-12-24) is said once at the
+    # end, a booth line with no facts.
+    told = [s for s in story["sentences"] if s["fact_ids"]]
+    closing = readback_closing(story["language"])
+    assert [s["text"] for s in story["sentences"]].count(closing) == 1
+    assert story["sentences"][-1]["text"] == closing and story["sentences"][-1]["fact_ids"] == []
+    assert len(told) == len(story["sentences"]) - 1
+    assert story["text"] == " ".join(s["text"] for s in told)
     assert story["story_sha256"] == sha256_hex(story["text"].encode())
     assert story["decision"] is None and story["can_decide"] is True
-    assert all(s["fact_ids"] for s in story["sentences"])
+    assert all(s["fact_ids"] for s in told)
     row = await pod.row(one.person.tc)
     assert row["patient_story"] == story["text"] and row["patient_story_approved_at"] is None
     note = content_of(row)["frmnewcomplaint"]["9900_TC"]

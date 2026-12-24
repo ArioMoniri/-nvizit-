@@ -276,10 +276,11 @@ describe("the colleague", () => {
     mockApi(await followup());
     render(<SessionRunner booth={booth} sessionId={sid} />);
     await line(/Meslektaşımın size bir sorusu var/);
-    // Hotfix 1.0.0a (owner): the hand-over has no lip-synced video of Viva's on this booth, so Vela says it.
-    expect(document.querySelector(".sg-who")).toHaveAttribute("data-speaker", "vela");
+    // Owner hotfix 1.0.0a (30a6329c): a hand-over line without its own lip-synced video is said by Vela, so
+    // her card may show for it; his card comes only with his question
+    expect(document.querySelector('.sg-who[data-speaker="vida"]')).toBeNull();
     await line(/miligram/);
-    const who = document.querySelector(".sg-who")!;
+    const who = document.querySelector('.sg-who[data-speaker="vida"]')!;
     expect(who).toHaveTextContent("Vida");
     expect(who.querySelector(".sg-wave")).not.toBeNull();
     expect(who.querySelector("img, video, svg")).toBeNull();
@@ -329,11 +330,14 @@ describe("the colleague", () => {
     render(<SessionRunner booth={booth} sessionId={sid} />);
     await line(/miligram/);
     expect(screen.queryByText(/Meslektaşımın/)).toBeNull();
-    // Hotfix 1.0.0a (owner): Viva has no lip-synced video of the question on this booth, so Vela asks it for
-    // her: Vela's badge, never Vida's name or figure.
-    expect(document.querySelector(".sg-who")).toHaveAttribute("data-speaker", "vela");
-    expect(document.querySelector(".sg-who")).not.toHaveTextContent("Vida");
+    // no colleague: never his card or name; her question without a lip-synced video is voiced by Vela
+    // (owner hotfix 1.0.0a, 30a6329c), so the only card that may show is Vela's
+    expect(document.querySelector('.sg-who[data-speaker="vida"]')).toBeNull();
+    for (const who of document.querySelectorAll(".sg-who")) expect(who).toHaveAttribute("data-speaker", "vela");
+    expect(screen.queryByText(/Vida/)).toBeNull();
     expect(document.querySelector(".sg-col")).toBeNull();
+    // the caption is marked as the cast's only while Vela's card stands for her voice
+    if (!document.querySelector(".sg-who")) expect(stage()).not.toHaveAttribute("data-by");
   }, 25_000);
 });
 
