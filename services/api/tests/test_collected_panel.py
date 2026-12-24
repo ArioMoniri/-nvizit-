@@ -57,8 +57,10 @@ PACKS = Path(__file__).resolve().parents[3] / "content" / "packs"
 # (kardiyoloji's `tier_overrides`). Every other row, value and the read-back are identical to the
 # revision-32 golden.
 # Regenerated for the owner-signed plain read-back (2026-12-24): only `readback_text_tr` changed (the plain
-# lines, «… var.» / «… yok.»), so the document hash is new; the summary sha256 follows from the next CI run.
-GOLDEN_SUMMARY_SHA256 = "93e87fb879bc91adde0bde472d98f41acbb309e08243e79162af553ca07b8aa3"
+# lines, «… var.» / «… yok.»), so the document hash and the summary sha256 are new (checked field by field
+# against the revision-33 body: only readback_text_tr and document_hash differ; «Çarpıntı olduğunu
+# belirttiniz.» → «Çarpıntı var.»).
+GOLDEN_SUMMARY_SHA256 = "945bc2807985bc46690b82ae7d3bde8149d25d2be9a858296b1ee3ee7df28b72"
 GOLDEN_DOCUMENT_HASH = "dd8b9af96b37df5017df8ad8fb1ca1994062ce45c7a5eac5d367d537ca96e758"
 # Revision 38 (decision 201) changes no row of this cardiology visit.
 STATUSES = {"done", "to_check", "asking", "upcoming", "skipped", "not_needed"}
