@@ -7,7 +7,7 @@ from test_r9_reader import term
 for d, i in [
     ("beyin_cerrahisi", "sudden_one_side_weakness"),
     ("endokrinoloji", "self_harm_thoughts"),
-    ("common", "coughing_blood"),
+    ("gogus_hastaliklari", "coughing_blood"),
 ]:
     it = term(d, i)
     for t in [

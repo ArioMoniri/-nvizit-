@@ -6,7 +6,7 @@
 set -u
 HERE="$(cd "$(dirname "$0")" && pwd)"
 cd "$(git rev-parse --show-toplevel)/packages/protocols" || exit 1
-for p in offneg reader2 dn obs dry bt probe_457 md vardi kan cis deficit2 ctrl; do
+for p in offneg reader2 dn obs dry bt probe_457 md vardi kan cis deficit2 ctrl baski; do
   echo "### $p"
   uv run python "$HERE/$p.py" 2>&1 | grep -v UV_NATIVE
 done
