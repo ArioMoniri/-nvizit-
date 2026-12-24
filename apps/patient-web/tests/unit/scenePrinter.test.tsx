@@ -77,4 +77,13 @@ describe("which printer scene render may play", () => {
     // Other scenes are untouched.
     expect(real.sceneClip("notepad_show")).toEqual(MANIFEST.scenes?.notepad_show ?? null);
   });
+
+  it("never plays a rendered printer object (the drawn printer only, owner v1.0.1), even with a fresh sha256", async () => {
+    const real = await vi.importActual<typeof import("@/stage/scene")>("@/stage/scene");
+    const { MANIFEST } = await vi.importActual<typeof import("@/stage/mascot")>("@/stage/mascot");
+    const entry = { file: "/stage/clips/printer.mp4", duration: 4, loop: null, paced: false };
+    expect(real.sceneClip("printer")).toBeNull();
+    expect(real.sceneClip("printer", { ...MANIFEST, scenes: { ...MANIFEST.scenes, printer: { ...entry, sha256: "f".repeat(64) } } })).toBeNull();
+    expect(real.sceneClip("printer", { ...MANIFEST, scenes: { ...MANIFEST.scenes, printer: entry } })).toBeNull();
+  });
 });
