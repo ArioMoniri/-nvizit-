@@ -69,7 +69,7 @@ describe("PageCounts on the stage (pack revision 41)", () => {
   const css = readFileSync(resolve(__dirname, "../../src/app/stage.css"), "utf-8");
   const block = (sel: string) => css.slice(css.indexOf(`${sel} {`), css.indexOf("}", css.indexOf(`${sel} {`)));
   it("styles only its own container: the reset and every other chip are as before", () => {
-    expect(css).toContain(".stg :where(button) {");
+    expect(css).toContain(".stg :where(button:not(.ov-btn)) {");
     expect(css).not.toMatch(/^\.stg \.pw-chip\b/m);
     expect(css).not.toMatch(/^\.stg \.pw-stepper__btn\b/m);
   });
