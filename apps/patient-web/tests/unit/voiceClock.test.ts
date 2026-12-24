@@ -43,6 +43,19 @@ describe("the lips follow the voice (lib/voiceClock)", () => {
   });
   const step = () => frames.splice(0).forEach((cb) => cb(0));
 
+  it("a voice whose \"playing\" came before the lips were set on it (its time still 0): they start when its time moves", () => {
+    const video = new FakeMedia();
+    const voice = new FakeMedia();
+    voice.paused = false; // asked to play and "playing" already fired, its time not yet moved
+    const stop = followVoice(asVideo(video), asAudio(voice), () => undefined);
+    step();
+    expect(video.plays).toBe(0); // not ahead of the voice
+    voice.currentTime = 0.02;
+    step();
+    expect(video.plays).toBe(1); // the frame its time moves: the lips start (a small offset is taken up by pace)
+    stop();
+  });
+
   it("waits for the voice, starts with it, and is put back on its time when they drift apart", () => {
     const video = new FakeMedia();
     const voice = new FakeMedia();

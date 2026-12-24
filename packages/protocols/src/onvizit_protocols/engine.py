@@ -549,6 +549,11 @@ def _event_digests(raw: Sequence[Mapping[str, Any]]) -> list[bytes]:
     return out
 
 
+#: Owner finding 13: the onset numbers, one asked at most (:meth:`SessionEngine._waived`). Never red flags
+#: and never read by a RED rule (``test_flow_owner_3f2``).
+ONSET_NUMBERS = ("onset_amount", "onset_days_count", "onset_weeks_count", "onset_months_count")
+
+
 class SessionEngine:
     """Stateless engine over a :class:`PackRegistry`; all state lives in the event log.
 
@@ -1950,11 +1955,23 @@ class SessionEngine:
     @staticmethod
     def _waived(acc: _Acc) -> frozenset[str]:
         """Items another answer covers (``item_covered``), and pack revision 23's guard (H6): no daughters
-        and no sons answered (0 and 0) never asks a child's health problem. Never who answers (RB-47, P16)."""
+        and no sons answered (0 and 0) never asks a child's health problem. Never who answers (RB-47, P16).
+
+        Owner finding 13 (kit 3f.1, kardiyoloji): the onset number is asked once (pack revision 11: "the
+        number, asked once, only when the onset answer gave a bucket and no number"). Once one onset number
+        is answered or told and not rejected ("İki gündür": ``onset_days_count`` 2), the other onset numbers
+        are not asked: a two-day onset is never asked "Yaklaşık kaç hafta önce başladı?" (1 to 8 weeks), a
+        question it cannot answer. None of them is a red flag or a RED-rule input (checked at load,
+        :data:`ONSET_NUMBERS`); a conflicting bucket stays for the end check."""
         waived = set(acc.waived)
         counts = [acc.answers.get(i, {}).get("value") for i in ("children_daughters", "children_sons")]
         if all(isinstance(c, int | float) and not isinstance(c, bool) and c == 0 for c in counts):
             waived.add("children_health")
+        facts = getattr(acc, "facts", None) or {}
+        told = {f.item_id for f in facts.values() if f.status == "pending" and not f.conflict}
+        known = {i for i in ONSET_NUMBERS if _is_number(acc.answers.get(i, {}).get("value")) or i in told}
+        if known:
+            waived |= {i for i in ONSET_NUMBERS if i not in known and i not in acc.answers}
         return frozenset(waived)
 
     def _frontier(self, acc: _Acc, pack: CompiledPack, *, preview: bool = False) -> Frontier:
