@@ -80,6 +80,14 @@ export function NoteNotch({ note, moment }: { note: Note | null; moment: NotchMo
     c.classList.remove("is-on");
     const fly = note?.mode === "fly" && typeof c.animate === "function";
     const ms = momentN ? Math.max(momentMs, note?.ms ?? 0) : (note?.ms ?? 0);
+    // #441: while the island is out, the stage lends it its lane under the row (notch.css): her words step down.
+    const stage = c.closest<HTMLElement>(".stg");
+    stage?.setAttribute("data-island", "");
+    const lane = window.setTimeout(() => stage?.removeAttribute("data-island"), ms);
+    const free = () => {
+      window.clearTimeout(lane);
+      stage?.removeAttribute("data-island");
+    };
     if (!fly) {
       // State only: a plain fade (a transition, so reduced motion still shows it), then gone.
       void c.offsetWidth;
@@ -88,6 +96,7 @@ export function NoteNotch({ note, moment }: { note: Note | null; moment: NotchMo
       return () => {
         window.clearTimeout(id);
         c.classList.remove("is-on");
+        free();
       };
     }
     const rem = parseFloat(getComputedStyle(c).fontSize) || 16;
@@ -129,7 +138,10 @@ export function NoteNotch({ note, moment }: { note: Note | null; moment: NotchMo
       ),
       turn ? c.querySelector(".sg-won")?.animate(fade([turn, turn + 0.08], null), all) : undefined,
     ];
-    return () => runs.forEach((a) => a?.cancel());
+    return () => {
+      runs.forEach((a) => a?.cancel());
+      free();
+    };
   }, [note, momentN, momentMs]);
   const mode = note?.mode;
   const tier = moment ? (moment.rewarded && mode === "fly" ? "milestone" : "section") : undefined;

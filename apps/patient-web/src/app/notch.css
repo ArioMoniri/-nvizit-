@@ -196,3 +196,28 @@
   font-weight: 600;
 }
 
+
+/* #441 (verify 3f): the island's lane. Opened, the island reaches about 7.65rem below the row's top (the
+   row, its margins and the tallest note line, 3.5rem). While it is out (`data-island` on the stage, set by
+   stage/Notch.tsx for the note's time), her words step down under that lane, quickly and before it grows
+   (it rests on the row for its first tenth), and back once it has gone; so the island never lies over the
+   caption or anything in it (the inline "Dinle", the way out beside the keyboard), at any moment of its
+   morph, and the room is lent only while it is needed (a phone keeps its height the rest of the time).
+   The story screen has no island. */
+.stg:is([data-stage="call"], [data-stage="hv"]):not([data-m="story"]) {
+  --isl-floor: 9rem;
+}
+@media (min-aspect-ratio: 1/1) {
+  .stg:is([data-stage="call"], [data-stage="hv"]):not([data-m="story"]) {
+    --isl-floor: 9.25rem;
+  }
+}
+.stg:is([data-stage="call"], [data-stage="hv"]):not([data-m="story"])[data-island] .sg-say {
+  top: max(var(--st), var(--isl-floor));
+  transition:
+    inset-inline-start var(--d-stage) var(--sp-smooth),
+    top 200ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    width var(--d-stage) var(--sp-smooth);
+}
+
+/* #425's inline "Dinle": its layout lives in stage.css (beside .sg-alt--inline). */
