@@ -502,6 +502,21 @@ metrics:
     help: Hearing events of the STT lane, one per utterance, by verdict and its main reason. Words only.
     labels: [result, reason]   # result good|poor; reason ok|clipped|loud|quiet|noisy|choppy|low_confidence
     emitted_by: [inference]
+  - name: onvizit_inference_stt_gate_dropped_seconds_total
+    type: counter
+    help: Seconds of voice under the STT gate's level, never sent to the speech endpoint. Numbers only.
+    labels: []
+    emitted_by: [inference]
+  - name: onvizit_inference_stt_gate_missed_total
+    type: counter
+    help: Stretches of voice under the STT gate's level ended by a pause, that is utterances never transcribed.
+    labels: []
+    emitted_by: [inference]
+  - name: onvizit_inference_stt_relay_errors_total
+    type: counter
+    help: STT relay task failures other than the adapter's, by stage. The label is a stage word only.
+    labels: [stage]   # reader|pump
+    emitted_by: [inference]
   - name: onvizit_inference_icd_codes_total
     type: counter
     help: Codes the ICD council handled, by stage. The label is a stage word; never a code or a title.

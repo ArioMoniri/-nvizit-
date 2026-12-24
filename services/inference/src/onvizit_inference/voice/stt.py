@@ -12,7 +12,10 @@ Two kinds of adapter (``SttAdapter.streaming``, see ``voice/adapters/base.py``):
 - streaming (ElevenLabs realtime): every frame goes up as it arrives and the endpoint finds the pauses.
 - not streaming (``http``, ``fake``): the relay keeps the microphone open without a talk button. An
   energy gate (:class:`SilenceGate`) drops the quiet room, hands the adapter one utterance at a time and
-  commits after ``stt.silence_commit_ms`` of silence, on the client's ``commit`` or on ``end``. The
+  commits after ``stt.silence_commit_ms`` of silence, on the client's ``commit`` or on ``end``. Its level
+  follows the room (``stt.gate_margin_db`` over the noise floor, between ``GATE_FLOOR_DBFS`` and
+  ``GATE_CEILING_DBFS``): a fixed level of about -36 dBFS let a quiet patient through to no one (the pod,
+  24 Dec: the booth showed it heard, the endpoint got nothing, no error anywhere). The
   client gets one ``final`` per utterance (and partials first, when the endpoint sends them). An
   utterance that fails is reported with its closed code and listening goes on.
 
@@ -39,6 +42,8 @@ import asyncio
 import contextlib
 import hashlib
 import json
+import logging
+import math
 import sys
 import time
 from collections import deque
@@ -79,12 +84,42 @@ __all__ = [
     "words_from",
 ]
 
+logger = logging.getLogger(__name__)
+
 BYTES_PER_SECOND = SAMPLE_RATE * 2
 MAX_FRAME_BYTES = BYTES_PER_SECOND * 2
 WINDOW_MS = 20
 WINDOW_BYTES = BYTES_PER_SECOND * WINDOW_MS // 1000
 # After "end": how long the last utterance may take to come back before the connection is closed.
 DRAIN_TIMEOUT_S = 35.0
+#: The gate's level, adaptive (mic fix, pod 24 Dec): ``stt.gate_margin_db`` over the room's noise floor, never
+#: under the floor (a silent room does not make a breath speech) nor over the ceiling (the old fixed level, an
+#: RMS of 500: a loud room is no worse than before). The client's voice detector and the hearing meter use the
+#: same -60 dBFS floor and a 9 dB margin, so what the booth shows as heard is what the endpoint gets.
+GATE_FLOOR_DBFS = -60.0
+GATE_CEILING_DBFS = 20 * math.log10(500 / 32768)
+GATE_MARGIN_DB = 9.0
+#: The noise floor: the quietest 20 ms window of the last ``NOISE_WINDOWS`` (3 s). A room's noise is there
+#: from the first window; speech has gaps between its syllables, so a speaking patient is not the room.
+NOISE_START_DBFS = -65.0
+NOISE_WINDOWS = 150
+#: A window this far over the noise floor but under the gate's level is a voice the gate did not take: its
+#: audio is counted as dropped (``onvizit_inference_stt_gate_dropped_seconds_total``), and a stretch of at
+#: least ``MISSED_MS`` of it, ended by a pause, is an utterance missed (counted; a hearing client is told).
+NEAR_DB = 3.0
+MISSED_MS = 300
+
+
+def level_dbfs(window: bytes) -> float:
+    """Root-mean-square level of 16-bit little-endian samples in dBFS (-100 for digital silence)."""
+    samples = array.array("h")
+    samples.frombytes(window)
+    if sys.byteorder == "big":
+        samples.byteswap()
+    if not samples:
+        return -100.0
+    power = sum(s * s for s in samples) / len(samples)
+    return max(-100.0, 10 * math.log10(power / (32768 * 32768))) if power > 0 else -100.0
 
 
 def loud(window: bytes, threshold: int) -> bool:
@@ -103,6 +138,10 @@ class SilenceGate:
     Quiet audio before speech is dropped, except the last ``lead_in_ms`` (word onsets are soft). Speech
     starts at the second loud window in a row: one click is not speech. It ends after ``silence_ms`` of
     quiet, or at ``max_utterance_ms`` without a pause.
+
+    With ``margin_db`` (the relay's way) a window is loud over the room's noise floor plus the margin, kept
+    between ``GATE_FLOOR_DBFS`` and ``GATE_CEILING_DBFS``; without it, over the fixed RMS ``threshold``.
+    ``dropped_ms`` counts audio of a voice under the level; ``missed`` the stretches of it ended by a pause.
     """
 
     def __init__(
@@ -112,9 +151,17 @@ class SilenceGate:
         threshold: int = 500,
         lead_in_ms: int = 300,
         max_utterance_ms: int = 30000,
+        margin_db: float | None = None,
     ) -> None:
         self.silence_ms = silence_ms
         self.threshold = threshold
+        self.margin_db = margin_db
+        self.noise_dbfs = NOISE_START_DBFS
+        self._levels: deque[float] = deque(maxlen=NOISE_WINDOWS)
+        self.dropped_ms = 0
+        self.missed = 0
+        self._near_ms = 0
+        self._near_quiet_ms = 0
         self.max_utterance_ms = max_utterance_ms
         self.in_speech = False
         self._lead_in: deque[bytes] = deque(maxlen=max(1, lead_in_ms // WINDOW_MS))
@@ -141,8 +188,38 @@ class SilenceGate:
         self._carry = data[offset:]
         return bytes(out), False
 
+    @property
+    def level_dbfs(self) -> float:
+        """The gate's level now (dBFS)."""
+        if self.margin_db is None:
+            return 20 * math.log10(max(1, self.threshold) / 32768)
+        return min(GATE_CEILING_DBFS, max(GATE_FLOOR_DBFS, self.noise_dbfs + self.margin_db))
+
+    def _loud(self, window: bytes) -> bool:
+        if self.margin_db is None:
+            return loud(window, self.threshold)
+        db = level_dbfs(window)
+        self._levels.append(db)
+        self.noise_dbfs = min(self._levels)
+        is_loud = db > self.level_dbfs
+        if not self.in_speech:
+            near = not is_loud and db > max(GATE_FLOOR_DBFS, self.noise_dbfs + NEAR_DB)
+            if near:
+                self.dropped_ms += WINDOW_MS
+                self._near_ms += WINDOW_MS
+                self._near_quiet_ms = 0
+            elif not is_loud and self._near_ms:
+                self._near_quiet_ms += WINDOW_MS
+                if self._near_quiet_ms >= self.silence_ms:
+                    if self._near_ms >= MISSED_MS:
+                        self.missed += 1
+                    self._near_ms = self._near_quiet_ms = 0
+        if is_loud:
+            self._near_ms = self._near_quiet_ms = 0
+        return is_loud
+
     def _window(self, window: bytes, out: bytearray) -> bool:
-        is_loud = loud(window, self.threshold)
+        is_loud = self._loud(window)
         if not self.in_speech:
             if is_loud and self._onset is not None:
                 out += b"".join(self._lead_in) + self._onset + window
@@ -230,6 +307,7 @@ class SttRelay:
         silence_commit_ms: int = 700,
         hearing: HearingThresholds | None = None,
         interim_ms: int = 0,
+        gate_margin_db: float = GATE_MARGIN_DB,
     ) -> None:
         self.adapter = adapter
         self.model_id = model_id
@@ -240,6 +318,8 @@ class SttRelay:
         #: The ``hearing.*`` thresholds; replaced whole from the admin panel (``runtime_settings``).
         self.hearing = hearing or HearingThresholds()
         self.interim_ms = interim_ms
+        #: ``stt.gate_margin_db``: how far over the room's noise floor the gate opens (live).
+        self.gate_margin_db = gate_margin_db
 
     async def serve(self, client: WebSocket, session_id: str, language: str | None = None) -> None:
         await client.accept()
@@ -271,7 +351,7 @@ class SttRelay:
 
         pump = asyncio.create_task(self._events_to_client(client, session, stats, run_id, hearing))
         reader = asyncio.create_task(
-            self._client_to_session(client, session, commit, stats, hearing, interim)
+            self._client_to_session(client, session, commit, stats, hearing, interim, run_id)
         )
         tasks = (reader, pump)
         try:
@@ -297,6 +377,16 @@ class SttRelay:
                     await self._send(
                         client, {"type": "error", "code": exc.detail or exc.code, "stt_run_id": run_id}
                     )
+                    break
+                if exc is not None:
+                    # Mic fix (pod, 24 Dec): any other failure of the reader or the pump used to end the
+                    # socket as "ok", with no line anywhere. It is logged by its type only (no audio, no
+                    # words), counted, and recorded as an error; the socket still closes, and the booth dials
+                    # a fresh one.
+                    name = "reader" if task is reader else "pump"
+                    outcome = "error"
+                    self.metrics.stt_relay_errors.labels(stage=name).inc()
+                    logger.warning("stt_relay_task_failed stage=%s error=%s", name, type(exc).__name__)
                     break
         finally:
             for task in (*tasks, *commits, *([hearing.interim] if hearing.interim else [])):
@@ -348,11 +438,13 @@ class SttRelay:
         stats: RelayStats,
         hearing: HearingState | None = None,
         interim: Callable[[], None] | None = None,
+        run_id: str = "",
     ) -> bool:
         """Returns True when the client sent ``end``, False when it went away."""
         hearing = hearing or HearingState()
         streaming = self.adapter.streaming
-        gate = None if streaming else SilenceGate(self.silence_commit_ms)
+        gate = None if streaming else SilenceGate(self.silence_commit_ms, margin_db=self.gate_margin_db)
+        dropped_ms = missed = 0
         while True:
             message = await client.receive()
             if message["type"] == "websocket.disconnect":
@@ -389,6 +481,13 @@ class SttRelay:
                         # lets it, before the next utterance adds to them.
                         await asyncio.sleep(0)
                     more = b"" if ended and gate.backlog else None
+                if gate.dropped_ms > dropped_ms:
+                    self.metrics.stt_gate_dropped.inc((gate.dropped_ms - dropped_ms) / 1000)
+                    dropped_ms = gate.dropped_ms
+                if gate.missed > missed:
+                    missed = gate.missed
+                    self.metrics.stt_gate_missed.inc()
+                    await self._missed(client, hearing, run_id)
                 continue
             try:
                 control = json.loads(message.get("text") or "{}")
@@ -411,6 +510,19 @@ class SttRelay:
                     await asyncio.sleep(0)
             if kind == "end":
                 return True
+
+    async def _missed(self, client: WebSocket, hearing: HearingState, run_id: str) -> None:
+        """A voice the gate did not take, ended by a pause: nothing goes to the endpoint, but a client that
+        asked for hearing is told how it was heard (``utterance`` -1: not an utterance that was transcribed),
+        so the booth can say it did not hear rather than wait in silence."""
+        if not hearing.on:
+            return
+        quality = hearing.meter.take()
+        if quality is None:
+            return
+        verdict = assess(quality, self.hearing)
+        self.metrics.stt_hearing.labels(result=verdict.quality, reason=verdict.reason).inc()
+        await self._send(client, hearing_event(quality, verdict, run_id, -1))
 
     async def _commit(
         self,
