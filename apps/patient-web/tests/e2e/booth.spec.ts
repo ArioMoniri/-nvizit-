@@ -533,14 +533,15 @@ test("readback 'Dinle': the sentence being read is highlighted, followed, and cl
       if (text && seen[seen.length - 1] !== text) seen.push(text);
     }).observe(root, { subtree: true, attributes: true, attributeFilter: ["aria-current"] });
   });
-  await page.getByRole("button", { name: "Dinle" }).click();
+  // exact: the read-along sentences are buttons too (#307), and one says "dinlenince"
+  await page.getByRole("button", { name: "Dinle", exact: true }).click();
   await expect(current).toHaveText("İki gündür göğsümde baskı gibi bir ağrı var.");
   await expect(current).toHaveCount(0, { timeout: 5000 });
   const seen = await page.evaluate(() => (window as unknown as { __readAlong: string[] }).__readAlong);
   expect(seen[0]).toBe("İki gündür göğsümde baskı gibi bir ağrı var.");
   expect(seen[seen.length - 1]).toBe("Ağrıyla birlikte terleme oluyor.");
   expect(seen).toHaveLength(5);
-  await expect(page.getByRole("button", { name: "Dinle" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Dinle", exact: true })).toBeVisible();
   // The server builds the read-back text: the booth posts no text, and nothing to the generic /tts.
   expect(api.posts("/summary/tts")).toEqual([{}]);
   expect(api.posts("/api/v1/tts")).toHaveLength(0);

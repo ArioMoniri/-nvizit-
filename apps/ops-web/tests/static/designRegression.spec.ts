@@ -90,7 +90,8 @@ async function findings(page: Page, minTarget: number): Promise<string[]> {
         .filter((el) => !(el.matches("input[type=checkbox], input[type=radio]") && el.closest("label")))
         // The drawer's backdrop is the whole screen behind it (a tap closes the drawer; not in the tab order).
         .filter((el) => !el.matches(".onp-backdrop"))
-        .map((el) => ({ el, box: clipped(el) }))
+        // Each element's layer once (the pairs below are many on the train's long pages).
+        .map((el) => ({ el, box: clipped(el), layer: floating(el) }))
         .filter((c) => area(c.box));
       const texts = [...document.querySelectorAll("h1, h2, h3, p, li, dt, dd, th, td, label")]
         .filter((el) => shown(el) && !el.closest(sel) && !el.querySelector(sel) && (el.textContent ?? "").trim())
@@ -99,17 +100,17 @@ async function findings(page: Page, minTarget: number): Promise<string[]> {
           range.selectNodeContents(el);
           const r = range.getBoundingClientRect();
           const c = clipped(el);
-          return { el, box: { l: Math.max(r.left, c.l), t: Math.max(r.top, c.t), r: Math.min(r.right, c.r), b: Math.min(r.bottom, c.b) } };
+          return { el, layer: floating(el), box: { l: Math.max(r.left, c.l), t: Math.max(r.top, c.t), r: Math.min(r.right, c.r), b: Math.min(r.bottom, c.b) } };
         })
         .filter((t) => area(t.box));
       for (let i = 0; i < controls.length; i += 1) {
         const a = controls[i]!;
         for (let j = i + 1; j < controls.length; j += 1) {
           const b = controls[j]!;
-          if (a.el.contains(b.el) || b.el.contains(a.el) || floating(a.el) !== floating(b.el)) continue;
-          if (hit(a.box, b.box)) out.push(`overlap: ${name(a.el)} over ${name(b.el)}`);
+          if (a.layer !== b.layer || !hit(a.box, b.box) || a.el.contains(b.el) || b.el.contains(a.el)) continue;
+          out.push(`overlap: ${name(a.el)} over ${name(b.el)}`);
         }
-        for (const t of texts) if (floating(a.el) === floating(t.el) && !t.el.contains(a.el) && hit(a.box, t.box)) out.push(`overlap: ${name(a.el)} over the text ${name(t.el)}`);
+        for (const t of texts) if (a.layer === t.layer && hit(a.box, t.box) && !t.el.contains(a.el)) out.push(`overlap: ${name(a.el)} over the text ${name(t.el)}`);
       }
       const doc = document.documentElement;
       if (doc.scrollWidth > W + 1) out.push(`offscreen: the page scrolls sideways by ${doc.scrollWidth - W} px`);
@@ -188,7 +189,8 @@ async function signIn(page: Page, username: string, secret: string) {
   await page.getByLabel("Şifre", { exact: true }).fill(PASSWORD);
   await page.getByRole("button", { name: "Devam" }).click();
   await page.getByLabel("6 haneli kod").fill(totp(secret));
-  await page.getByRole("button", { name: "Giriş yap" }).click();
+  // The code sends itself once its six digits are in (keyboard-first sign-in, on-site spec D1): no click.
+  await page.waitForURL((u) => !u.pathname.startsWith("/giris"), { timeout: 20_000 });
   await expect(page.locator("h1").first()).toBeVisible({ timeout: 20_000 });
 }
 
@@ -239,15 +241,20 @@ for (const viewport of VIEWPORTS) {
       await page.locator(".onp-menu-btn").click();
       await page.waitForTimeout(500);
       await look("/izleme/#drawer");
+      // The train's user menu is in the top bar (on-site spec B): the drawer closes first.
+      await page.keyboard.press("Escape");
+      await page.waitForTimeout(300);
     }
     await page.locator(".onp-account__btn").click();
     await page.waitForTimeout(400);
     await look("/izleme/#account");
     await page.keyboard.press("Escape");
-    if (viewport.width < 768) await page.keyboard.press("Escape");
-    await page.locator(".onp-bell").click();
-    await page.waitForTimeout(400);
-    await look("/izleme/#notifications");
+    // The bell is drawn only while there are notifications (the train's shell); none in these fixtures.
+    if (await page.locator(".onp-bell").count()) {
+      await page.locator(".onp-bell").click();
+      await page.waitForTimeout(400);
+      await look("/izleme/#notifications");
+    }
     await context.close();
     for (const [route, f] of Object.entries(all)) expect.soft(f, `${viewport.width}×${viewport.height} ${route}`).toEqual([]);
   });
@@ -283,9 +290,11 @@ test("admin motion: the layers open on composited properties; reduced motion giv
     await settled(page);
     await page.locator(".onp-menu-btn").click();
     await page.waitForTimeout(600);
+    // The drawer closes before the top bar's user menu opens (the train's shell, on-site spec B).
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(300);
     await page.locator(".onp-account__btn").click();
     await page.waitForTimeout(600);
-    await page.keyboard.press("Escape");
     await page.keyboard.press("Escape");
     await page.waitForTimeout(600);
     const anims = await page.evaluate(() => (window as unknown as { __anims?: { props: string[]; d: number; el: string }[] }).__anims ?? []);

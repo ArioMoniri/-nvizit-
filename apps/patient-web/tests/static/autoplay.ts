@@ -41,6 +41,14 @@ const PROBE = `(() => {
     if (s !== buttons) { buttons = s; console.log("BUTTONS " + s); }
   };
   setInterval(look, 150);
+  // The line itself is noted the moment it changes: polled, a voice that starts with its line (preloaded) could
+  // be seen to play before its line was noted and be credited to the line before.
+  const lineNow = () => {
+    const l = document.querySelector(".sg-line");
+    const t = l ? l.textContent.trim() : "";
+    if (t !== line) { line = t; if (t) say({ ev: "line", text: t }); }
+  };
+  new MutationObserver(lineNow).observe(document, { subtree: true, childList: true, characterData: true });
 })();`;
 
 export class GesturelessBooth {

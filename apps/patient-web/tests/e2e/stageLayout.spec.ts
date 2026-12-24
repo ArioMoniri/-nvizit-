@@ -25,7 +25,8 @@ const INTRO = { host: { intro_lines: ["Merhaba, hoş geldiniz! Ben Viva."] } };
 async function open(browser: Browser, layout: (typeof LAYOUTS)[number], scenario: Scenario): Promise<Page> {
   const ctx = await browser.newContext({ viewport: { width: layout.width, height: layout.height }, hasTouch: true, locale: "tr-TR", serviceWorkers: "block" });
   const page = await ctx.newPage();
-  await new FixtureApi(scenario).install(page);
+  // A pod with her clips (#425: a line whose voice cannot be heard keeps a "Dinle", a state of its own).
+  await new FixtureApi({ clips: true, ...scenario }).install(page);
   await page.addInitScript(() => window.sessionStorage.setItem("onvizit.consents", JSON.stringify(["health_data_processing"])));
   await page.goto("/");
   await expect(page.locator(".stg")).toBeVisible();
@@ -167,10 +168,10 @@ for (const layout of LAYOUTS) {
       await page.locator(".sg-bar button").click();
       await expect(page.locator(".sg-note[data-full]")).toBeVisible({ timeout: 8000 });
       await page.locator(".sg-note .sg-it:not([disabled])").first().click();
-      await expect(page.locator(".sg-alt")).toBeVisible({ timeout: 30_000 });
+      await expect(page.locator(".sg-alt:not(.sg-listen)")).toBeVisible({ timeout: 30_000 });
       await expectClean(page, "correction");
       // Cancelled: the notepad it came from is back.
-      await page.locator(".sg-alt").click();
+      await page.locator(".sg-alt:not(.sg-listen)").click();
       await expect(page.locator(".sg-note[data-full]")).toBeVisible({ timeout: 30_000 });
       await page.locator(".sg-note .sg-it:not([disabled])").nth(1).click();
       await expect(page.locator(".sg-field")).toHaveValue("100", { timeout: 30_000 });

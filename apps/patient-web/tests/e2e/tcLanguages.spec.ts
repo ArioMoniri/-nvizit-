@@ -44,11 +44,12 @@ for (const lang of ["en", "ru", "ar"] as const) {
     // A number with no appointment: said in the language.
     for (const d of "10000000146") await keypad.getByRole("button", { name: d, exact: true }).click();
     await keypad.getByRole("button", { name: o.go }).click();
-    await expect(page.locator(".sg-note[role='alert']")).toHaveText(o.notFound);
+    // The signed T.C. notice (owner decision 162, tcErrors.ts) in the language; it keeps the number.
+    const notice = page.locator(".sg-tcerr");
+    await expect(notice.locator(".gl-notice__title")).toHaveText(DICTS[lang].boothErrors.tc.notFound.title, { timeout: 30_000 });
     // Found: the appointment in the language; the session starts in it.
     found = true;
-    for (const d of "10000000146") await keypad.getByRole("button", { name: d, exact: true }).click();
-    await keypad.getByRole("button", { name: o.go }).click();
+    await notice.locator('[data-action="retry"]').click();
     await expect(page.locator(".sg-line")).toHaveText(o.found, { timeout: 30_000 });
     await expect(page.locator(".sg-alt")).toHaveText(o.notMine);
     await page.locator(".sg-dock .sg-key--pri").click();

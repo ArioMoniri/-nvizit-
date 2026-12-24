@@ -46,6 +46,18 @@ def _follow_prompts_switch(request: pytest.FixtureRequest, monkeypatch: pytest.M
         monkeypatch.setattr(_protocol_registry, "load_follow_prompts", _REAL_LOAD_FOLLOW_PROMPTS)
 
 
+@pytest.fixture(autouse=True)
+def _fresh_settings() -> Iterator[None]:
+    """``get_settings()`` is cached per process (a CLI run is one process); a test reads it from its own
+    environment, never from one an earlier test's command cached (the erase command then built that
+    test's storage)."""
+    from onvizit_api.config import get_settings
+
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
+
+
 #: What the test resolver answers for a host name (onvizit_obs.onnet): no test ever asks real DNS.
 TEST_NAMES = {
     "stt.pod.test": ["10.20.30.40"],

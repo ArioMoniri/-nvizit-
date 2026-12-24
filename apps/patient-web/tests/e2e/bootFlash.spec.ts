@@ -31,6 +31,8 @@ for (const size of SIZES) {
     // The first visit fills the browser cache; the capture is the next one, as after every patient.
     await page.goto("/");
     await expect(keypad(page)).toBeVisible({ timeout: 60_000 });
+    // The first visit's welcome (owner decision 156) ends before the capture's reload.
+    await expect(page.locator(".ob-intro")).toHaveCount(0, { timeout: 10_000 });
     const cap = await captureBoot(page, "/", keypad);
     await expectNoFlash(page, cap, BOOT_PAGE);
     await ctx.close();

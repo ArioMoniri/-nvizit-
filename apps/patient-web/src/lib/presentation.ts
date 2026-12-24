@@ -25,6 +25,8 @@ const Voice = z.object({
   answer_max_s: z.number().int().min(5).max(120).catch(20).default(20),
   /** #429, owner decision 208: with "what we heard" off, how long a spoken option is shown pressed before it goes. */
   heard_pick_ms: z.number().int().min(500).max(5000).catch(1500).default(1500),
+  /** #443, owner decision 210: the microphone level (0..1) at which the patient's detected speech stops her voice. */
+  barge_level: z.number().min(0.03).max(0.6).catch(0.12).default(0.12),
 });
 /** Owner decisions 103, 104: the off-screen character's name for the caption ("Vela soruyor"). */
 const Vela = z.object({ name: z.string().min(1).catch("Vela").default("Vela") });

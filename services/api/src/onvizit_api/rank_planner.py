@@ -8,6 +8,10 @@ at the previous step (after the question just answered was presented) while ever
 still eligible; the pick is then deterministic (``onvizit_protocols.rank_plan.plan_pick``), with no
 model call on the 800 ms path. Otherwise the live ranker (v1) runs as before, then static order.
 
+Issue #424 (flow coherence): the plan a block of questions began with is pinned to that block
+(:meth:`RankPlanner.pin`); inside the block only that plan orders the questions, so a newer plan never
+re-plans mid-block and a plan that missed a step never swaps the order back and forth.
+
 The cache is per process and bounded; a restart or another worker simply has no plan. Plans hold
 hypotheses: they never leave this process (not logged, measured, stored or returned); the
 ``question_presented`` event that used a plan keeps only its source and version (``ranker_reasoning``).
@@ -67,12 +71,25 @@ class RankPlanner:
         self.max_sessions = max_sessions
         self._plans: OrderedDict[uuid.UUID, Plan] = OrderedDict()
         self._tasks: dict[uuid.UUID, asyncio.Task[None]] = {}
+        self._pins: OrderedDict[uuid.UUID, tuple[Any, Plan]] = OrderedDict()
 
     def get(self, session_id: uuid.UUID) -> Plan | None:
         plan = self._plans.get(session_id)
         if plan is not None:
             self._plans.move_to_end(session_id)
         return plan
+
+    def pin(self, session_id: uuid.UUID, block: Any, plan: Plan) -> None:
+        """``plan`` orders ``block`` (a hashable block key) to its end; one pin per session."""
+        self._pins[session_id] = (block, plan)
+        self._pins.move_to_end(session_id)
+        while len(self._pins) > self.max_sessions:
+            self._pins.popitem(last=False)
+
+    def pinned(self, session_id: uuid.UUID, block: Any) -> Plan | None:
+        """The plan pinned to ``block`` in this session, or None (another block, or none)."""
+        pin = self._pins.get(session_id)
+        return pin[1] if pin is not None and pin[0] == block else None
 
     def busy(self, session_id: uuid.UUID) -> bool:
         task = self._tasks.get(session_id)
@@ -124,6 +141,7 @@ class RankPlanner:
 
     def forget(self, session_id: uuid.UUID) -> None:
         self._plans.pop(session_id, None)
+        self._pins.pop(session_id, None)
         task = self._tasks.pop(session_id, None)
         if task is not None and not task.done():
             task.cancel()

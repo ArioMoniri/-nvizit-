@@ -54,6 +54,40 @@ def pending(state: dict[str, Any]) -> dict[str, dict[str, Any]]:
     return {f["item_id"]: f for f in state["pending_confirmations"]}
 
 
+async def start_visit(client, staff_headers, inference, dept: str = "genel") -> tuple[str, dict[str, Any]]:
+    """The visit of :func:`to_question`, on its first question."""
+    sid, _ = await at_narrative(client, staff_headers, dept)
+    inference.extract_facts = []
+    state = await say(client, sid, text="halsizim, bir haftadir", done=True)
+    return sid, state
+
+
+async def answer_in_any_order(
+    client, sid: str, state: dict[str, Any], said: dict[str, tuple[Any, str]], tag: str
+) -> tuple[dict[str, Any], set[str]]:
+    """Issue #424 (the question order follows the rules' blocks; a model only reorders inside one): answer
+    whatever comes next, in whatever order the booth asks. An item of ``said`` gets its (value, words)
+    reply, any other a safe answer (``OPEN`` opens the medicine and allergy lists), until every item of
+    ``said`` is answered or the questions end. Returns the state and the items of ``said`` answered."""
+    done: set[str] = set()
+    for n in range(90):
+        if state["screen"] != "question" or done == set(said):
+            break
+        q = state["question"]
+        item = q["item_id"]
+        if item in said:
+            value, words = said[item]
+            state = await reply(client, sid, item, value, words, f"{tag}{n}")
+            done.add(item)
+            continue
+        value = OPEN.get(item, safe_value(q))
+        body = {"item_id": item, "value": value, "mode": "typed", "client_ts": f"{tag}{n}"}
+        r = await client.post(f"/api/v1/sessions/{sid}/answers", json=body)
+        assert r.status_code == 200, r.text
+        state = r.json()
+    return state, done
+
+
 async def to_question(client, staff_headers, inference, target: str, dept: str = "genel"):
     sid, _ = await at_narrative(client, staff_headers, dept)
     inference.extract_facts = []

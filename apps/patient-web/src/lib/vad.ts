@@ -232,6 +232,11 @@ export interface VadState {
   noiseDb: number;
   /** A stretch of speech that ended with this frame, else null. */
   ended: Heard | null;
+  /**
+   * This frame by itself has a voice in it (loud over the room, voice-shaped), whatever `speech` holds through
+   * its onset and hangover. A run of these is sustained speech (#443: a beep is one or two frames).
+   */
+  voiced: boolean;
 }
 
 export class Vad {
@@ -289,7 +294,7 @@ export class Vad {
       const floor = powerOf(this.noiseDb);
       this.noiseDb = dbOf(floor + rate * (f.power - floor));
     }
-    return { speech: this.speech, db, noiseDb: this.noiseDb, ended };
+    return { speech: this.speech, db, noiseDb: this.noiseDb, ended, voiced };
   }
 
   private take(): Heard | null {

@@ -19,6 +19,7 @@ from typing import Any
 
 from onvizit_obs import SafeError
 from onvizit_protocols import ddx, dialogue, voices
+from onvizit_protocols import flow as flow_order
 from onvizit_protocols import medicine_clarify as mc
 from onvizit_protocols.allergy_recall import recall_for
 from onvizit_protocols.answer_support import (
@@ -1082,7 +1083,13 @@ class BoothService:
             # Off on the pod by design: never called, the deterministic order is used (no 5xx per step).
             and await self.s.inference.lane_enabled("ranker")
         )
-        planned = self.planned_pick(loaded, eligible, candidates) if allowed else None
+        # Issue #424 (the pod, model wired: "no flow, random questions"): a model lane only reorders the
+        # block the rules' order is in, and only while the block's questions so far were the model's; a
+        # block that fell back to the rules' order once (a cut at the interactive budget) keeps it.
+        model_ids = self.model_slice(loaded, candidates) if allowed else []
+        if allowed and not model_ids:
+            allowed, reason = False, "block_rules"
+        planned = self.planned_pick(loaded, eligible, model_ids) if allowed else None
         if targeted is not None:
             # The hidden differential's targeted question, after red flags, inside the slice (P3, P6).
             via, ranked = "ddx", targeted
@@ -1092,11 +1099,13 @@ class BoothService:
         elif planned is not None:
             # A background plan for this step: deterministic pick, no model call (P4).
             via, (ranked, run_id, reasoning) = "ranker_plan", planned
+        elif allowed and (left_ms := await self._rank_left_ms(loaded)) == 0:
+            reason = "budget_spent"  # an extraction cut took the request's budget: the rules decide now
         elif allowed:
-            specs, context = self.rank_inputs(loaded, eligible, candidates)
-            res = await self.s.inference.rank(loaded.session_id, eligible, context, specs)
+            specs, context = self.rank_inputs(loaded, eligible, model_ids)
+            res = await self.s.inference.rank(loaded.session_id, eligible, context, specs, left_ms=left_ms)
             candidate = (res.body or {}).get("item_id")
-            valid = isinstance(candidate, str) and candidate in candidates
+            valid = isinstance(candidate, str) and candidate in model_ids
             await self.medlog_lane(db, loaded, res, valid, candidate if valid else "out_of_set")
             run_id = str(res.run_id)
             if valid:
@@ -2142,14 +2151,60 @@ class BoothService:
                     parts.append(value)
         return "\n".join(parts)
 
+    async def _rank_left_ms(self, loaded: Loaded) -> int | None:
+        """The pod smoke on kit 3f (ranker on, 20 s model): /answers took 4.2-4.4 s when an extraction cut
+        at the budget (about 3.2 s) was followed by the live ranker's own 800 ms. What the request's
+        interactive budget still leaves for the ranker, less the speech service's margin (None: no budget
+        applies, as in POST /narrative); 0 when under 100 ms are left (the ranker is not called)."""
+        budget_ms = await self._story_budget_ms(loaded)
+        if budget_ms is None:
+            return None
+        spent_ms = (time.monotonic() - loaded.started) * 1000
+        left = int(budget_ms - INTERACTIVE_MARGIN_MS - spent_ms)
+        return left if left >= 100 else 0
+
+    def compiled_pack(self, loaded: Loaded) -> Any:
+        """The session department's compiled pack, or None (no department, or an engine double)."""
+        try:
+            pack = self.s.registry.pack(department_code(loaded.state))  # type: ignore[attr-defined]
+        except (AttributeError, KeyError, TypeError, ValueError):
+            return None
+        return pack if isinstance(getattr(pack, "items", None), Mapping) else None
+
+    def model_slice(self, loaded: Loaded, candidates: list[str]) -> list[str]:
+        """Issue #424: what a model lane (live ranker, rank plan) may pick now: the engine's slice inside
+        the current block, while that block's questions so far were all the model's
+        (``flow.model_slice``); empty: the rules' order decides. Without a compiled pack, the slice."""
+        pack = self.compiled_pack(loaded)
+        if pack is None:
+            return candidates
+        return [i for i in flow_order.model_slice(pack, loaded.state) if i in candidates]
+
     def planned_pick(
         self, loaded: Loaded, eligible: list[str], slice_ids: list[str]
     ) -> tuple[str, str, Any] | None:
         """(item, plan run id, reasoning) from the cached rank plan, when one applies to this step
-        and scores an item of the frontier slice; else None (the live ranker decides)."""
+        and scores an item of the frontier slice; else None (the live ranker decides).
+
+        Issue #424: a block's order comes from one plan. The first plan used in a block is pinned to it;
+        inside the block the pinned plan is used while it scores what is left (a newer plan never
+        re-plans the block mid-way, and a plan that missed a step never swaps the order back and forth);
+        only when it scores nothing left does a newer plan take the rest of the block."""
         if not self.s.settings.rank_planner:
             return None
-        plan = self.s.rank_plans.get(loaded.session_id)
+        planner = self.s.rank_plans
+        pack = self.compiled_pack(loaded)
+        block = flow_order.current_block(pack, loaded.state) if pack is not None else None
+        pinned = planner.pinned(loaded.session_id, block) if block is not None else None
+        if pinned is not None and flow_order.block_run(pack, loaded.state):
+            pick = plan_pick(pinned.scores, slice_ids)
+            if pick is not None:
+                RANK_PLAN.labels(outcome="pinned").inc()
+                return pick, pinned.run_id, bounded_reasoning(pinned.reasoning())
+            # The block's plan scores none of what is left (an answer opened new items): a newer plan
+            # that applies orders the rest of the block, still inside it.
+            RANK_PLAN.labels(outcome="mid_block").inc()
+        plan = planner.get(loaded.session_id)
         if plan is None:
             RANK_PLAN.labels(outcome="missing").inc()
             return None
@@ -2161,6 +2216,8 @@ class BoothService:
             RANK_PLAN.labels(outcome="no_pick").inc()
             return None
         RANK_PLAN.labels(outcome="used").inc()
+        if block is not None:
+            planner.pin(loaded.session_id, block, plan)
         return pick, plan.run_id, bounded_reasoning(plan.reasoning())
 
     async def start_rank_plan(self, db: AsyncSession, loaded: Loaded) -> None:
@@ -4921,6 +4978,7 @@ class BoothService:
         mode: str,
         any_item: bool = False,
         model: str = "now",
+        edit: bool = False,
     ) -> None:
         """A question-phase reply that mentions other items fills them too: pending facts with
         source ``narrative`` and confidence ``needs_check``, not asked again, confirmed in the single
@@ -4928,7 +4986,9 @@ class BoothService:
         ``any_item`` (sim review r18 M9, an end-check edit's words): any item of the pack, not only the
         session's active ones, so a finding named there is never lost. ``model`` (sim review r31 F1,
         :meth:`reply_model`): ``now`` reads the words with the model before the next question, ``skip``
-        with the rules only, ``later`` with the rules now and the model after the answer is stored."""
+        with the rules only, ``later`` with the rules now and the model after the answer is stored.
+        ``edit`` (an end-check edit's words): read before the batch is decided and cut at the interactive
+        budget, as before owner decision 213, whose wait is the question phase's reply only."""
         validate = getattr(self.s.engine, "validate_answer", None)
         if not callable(validate) or get(loaded.state, "narrative") is None:
             return  # an engine without reply facts
@@ -4964,10 +5024,14 @@ class BoothService:
             return
         ref = await self.s.vault.put_text(db, loaded.session_id, "reply", text)
         REPLY_EXTRACTION.labels(mode=model).inc()
-        if model == "now" and self._reply_for_model(loaded, text):
-            # The next question waits on this reading: cut at the interactive budget, the rules read it then.
+        always = self.s.settings.reply_extraction == "always" and not edit
+        if model == "now" and self._reply_for_model(loaded, text, every_reply=always):
+            # Owner decision 213 (from decisions 159 and 209): a question-phase reply that names a red flag
+            # (r31 F1), and any reply with reply_extraction=always, is waited for until the model's reading
+            # arrives; the interactive budget (decision 207) does not cut it. Safety first, as for the story.
+            # An end-check edit's words are not such a reply: cut at the budget, the rules read them then.
             facts, yellow, run_id, skipped_reason = await self._extract(
-                db, loaded, text, specs, ref, origin="reply", interactive=True
+                db, loaded, text, specs, ref, origin="reply", interactive=edit
             )
         elif model == "now":
             facts, yellow, run_id, skipped_reason = [], [], None, "not_sent"
@@ -5046,12 +5110,14 @@ class BoothService:
             payload[site_localise.NOTE_KEY] = site_note.payload()
         await self.append(db, loaded, "facts_extracted", payload)
 
-    def _reply_for_model(self, loaded: Loaded, text: str) -> bool:
+    def _reply_for_model(self, loaded: Loaded, text: str, every_reply: bool = False) -> bool:
         """Site retest 2026-12-22 (finding 5: a typed "hayır" to each question cost a 13.7 s model call):
         is a question-phase reply sent to the extraction model? Never a bare yes, no, "bilmiyorum" or
         number (``core_words``: it names no other item), never words the model already read in this
-        visit, and at most ``extract_max_reply_reads`` replies a visit. The rules read every reply."""
-        if not core_words(text):
+        visit, and at most ``extract_max_reply_reads`` replies a visit. The rules read every reply.
+        ``every_reply`` (``reply_extraction=always``, owner decision 213: any reply is waited for): a bare
+        reply is sent too; the other limits hold."""
+        if not every_reply and not core_words(text):
             return False
         limit = getattr(self.s.settings, "extract_max_reply_reads", 8)
         read = sum(
@@ -5645,18 +5711,31 @@ class BoothService:
         """What the planner is asked (``/internal/plan``): the department's other items, the planned ones
         and the triage level; signed labels and codes only, never the patient's words."""
         planned = [str(i) for i in get(loaded.state, "active_items") or eligible_ids(loaded.state)]
+        # Issue #424: the planner adds only questions of the told complaint's modules (those of the told
+        # items, or that a trigger on a told item opens), never another complaint's; nothing told with a
+        # module: nothing to plan around, no call. Without a compiled pack, the whole catalogue.
+        pack = self.compiled_pack(loaded)
+        told = flow_order.told_items(loaded.state) if pack is not None else frozenset()
+        scope = flow_order.plan_scope(pack, told) if pack is not None else None
         specs = [
             c
             for c in catalogue(self.s.registry, dept, [])
-            if c["item_id"] not in planned and not c.get("derived_from")
+            if c["item_id"] not in planned
+            and not c.get("derived_from")
+            and (scope is None or c["item_id"] in scope)
         ]
-        context = {"department": dept, "triage_level": triage_of(loaded.state)["level"]}
+        context: dict[str, Any] = {"department": dept, "triage_level": triage_of(loaded.state)["level"]}
+        if scope is not None:
+            context["told_items"] = sorted(told)
         return specs, planned, context
 
     async def _plan(self, db: AsyncSession, loaded: Loaded, dept: str) -> None:
         if not await self.ai_allowed(db, loaded.session_id, "planner"):
             return
         specs, planned, context = self.plan_inputs(loaded, dept)
+        if not specs:
+            logger.info("planner_out_of_scope session_id=%s", loaded.session_id)
+            return
         budget = self._model_budget(loaded)
         task = asyncio.ensure_future(self.s.inference.plan(loaded.session_id, dept, specs, planned, context))
         done, _ = await asyncio.wait({task}, timeout=None if budget is None else max(0.0, budget))
@@ -5680,6 +5759,12 @@ class BoothService:
         merged = self.s.engine.merge_plan(loaded.state, add)
         accepted = [a for a in (merged if isinstance(merged, list | tuple) else add) if isinstance(a, str)]
         accepted = [a for a in accepted if a in add]
+        # Issue #424: only the told complaint's modules are kept (a plan made ahead too).
+        pack = self.compiled_pack(loaded)
+        if pack is not None:
+            accepted = flow_order.keep_in_scope(
+                accepted, flow_order.plan_scope(pack, flow_order.told_items(loaded.state))
+            )
         await self.medlog_lane(
             db, loaded, res, len(accepted) == len(add), "items:" + ",".join(sorted(accepted))
         )
@@ -5733,7 +5818,7 @@ class BoothService:
             if isinstance(said, str) and list_capture.list_kind(str(fact.get("item_id"))) is None:
                 if self.item_spec(loaded, fact.get("item_id")).get("kind") != "free_text":
                     await self._reply_facts(
-                        db, loaded, str(fact.get("item_id")), said, "typed", any_item=True
+                        db, loaded, str(fact.get("item_id")), said, "typed", any_item=True, edit=True
                     )
                 elif fact.get("item_id") == COMPLAINT_ITEM:
                     # Sim review r23 m8 (P7: "… 3 kilo aldım" added to the complaint, "Kısa sürede kilo
@@ -5742,7 +5827,9 @@ class BoothService:
                     before_words = await self.s.vault.resolve_refs(db, fact.get("value"))
                     added = added_words(said, before_words if isinstance(before_words, str) else "")
                     if added:
-                        await self._reply_facts(db, loaded, COMPLAINT_ITEM, added, "typed", any_item=True)
+                        await self._reply_facts(
+                            db, loaded, COMPLAINT_ITEM, added, "typed", any_item=True, edit=True
+                        )
         for d, payload in payloads:
             await self.append(db, loaded, "fact_decided", payload)
             fact_run = pending[d["fact_id"]].get("run_id") or self._fact_run(loaded, d["fact_id"])

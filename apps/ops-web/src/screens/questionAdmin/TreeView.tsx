@@ -282,7 +282,7 @@ export function FollowupRulesCard({ t }: { t: Tree }) {
   );
 }
 
-/** "Kırmızı kurallar": the RED rules and their scripts (locked: a new signed pack revision changes them), and the YELLOW ones. */
+/** "Kırmızı kurallar": the RED rules and their scripts (locked: a new signed pack revision changes them), and the other signed rules with their staff lines (never a level, owner 2026-12-22). */
 export function RedRulesCard({ t }: { t: Tree }) {
   return (
     <Card as="section" aria-label="Karar kuralları" className="ops-card glass-thick qa-group">

@@ -450,3 +450,21 @@ def test_names_with_a_comma_load_whole() -> None:
     names = {x.code: x.display for x in a.allergens}
     assert names["cosmetics"] == "Kozmetik (krem, makyaj)"
     assert names["food_additive"] == "Katkı maddesi (koruyucu, renklendirici)"
+
+
+@pytest.mark.parametrize("answered", ["allergy_list", "allergy_more"])
+def test_the_allergy_lists_own_words_are_never_the_medicine_list(answered: str) -> None:
+    """#432 (api shard 5): with the allergy list asked before the medicines, its "penisilin" became a told
+    medicine list, the medicines were never asked, and the staff-only penicillin cross-check lost its
+    medicine side. The words of an allergen list never fill the medicine list."""
+    specs = SPECS
+    found = reply_facts_from_text("penisilin", specs, lexicon=load_lexicons(), answered=answered)
+    assert "medicine_list" not in {i for i, _, _ in found}
+    # T2-VERIFY: the natural voice reply to "Alerjiniz var mı?" names the allergen, never a medicine taken.
+    found = reply_facts_from_text("evet penisilin", specs, lexicon=load_lexicons(), answered="allergies")
+    assert not {"medicine_list", "current_medicines"} & {i for i, _, _ in found}
+    # A reply to another question still tells a medicine it names.
+    found = reply_facts_from_text(
+        "yok. her sabah beloc içiyorum", specs, lexicon=load_lexicons(), answered="fever"
+    )
+    assert "medicine_list" in {i for i, _, _ in found}

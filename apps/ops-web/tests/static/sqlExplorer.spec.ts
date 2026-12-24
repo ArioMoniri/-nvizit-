@@ -49,8 +49,9 @@ async function signIn(page: Page, username: string, roles: string[]) {
   await page.getByLabel("Şifre", { exact: true }).fill(PASSWORD);
   await page.getByRole("button", { name: "Devam" }).click();
   await page.getByLabel("6 haneli kod").fill(totp(secret));
-  await page.getByRole("button", { name: "Giriş yap" }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "Ayarlar" })).toBeVisible({ timeout: 15_000 });
+  // Six digits send the form by themselves (on-site spec D1): no press of "Giriş yap".
+  // The panel opens on Genel bakış (admin redesign, on-site spec 7983156093).
+  await expect(page.getByRole("heading", { level: 1, name: "Genel bakış" })).toBeVisible({ timeout: 20_000 });
 }
 
 /** The explorer's routes: the schema and results from the fixtures, saved queries and history in memory. */

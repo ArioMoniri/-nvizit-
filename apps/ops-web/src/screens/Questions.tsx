@@ -155,7 +155,24 @@ export function QuestionsScreen() {
   if (session.status !== "ready") {
     return (
       <>
-        <PageHeader className="ops-header" module="ops" meta="Soru kataloğu" title="Sorular" />
+        {/* The same header as the ready page while the session is checked (#416: nothing under it moves). */}
+        <PageHeader
+          className="ops-header"
+          module="ops"
+          meta="Soru kataloğu"
+          title="Sorular"
+          subtitle={QUESTIONS_SUBTITLE}
+          primaryAction={
+            session.status === "loading" ? (
+              <div className="onp-head-tools">
+                <HeadCounts waiting={null} noVideo={null} loading />
+                <Button variant="secondary" icon={<NavIcon id="yenile" size={14} />} disabled>
+                  Yenile
+                </Button>
+              </div>
+            ) : undefined
+          }
+        />
         {session.status === "loading" ? (
           <Skeleton variant="card" label="Oturum denetleniyor" />
         ) : (
@@ -226,14 +243,10 @@ export function QuestionsScreen() {
         className="ops-header"
         module="ops"
         title="Sorular"
-        subtitle="İmzalı metinler değişmez · panelde yapılan değişiklik klinik onaya kadar taslaktır ve hastaya gösterilmez"
+        subtitle={QUESTIONS_SUBTITLE}
         primaryAction={
           <div className="onp-head-tools">
-            <span className="ops-mono ops-muted" aria-live="polite">
-              {waiting !== null ? `${fmtNumber(waiting)} imza bekleyen` : ""}
-              {waiting !== null && noVideo !== null ? " · " : ""}
-              {noVideo !== null ? `${fmtNumber(noVideo)} satır hazır video yok` : ""}
-            </span>
+            <HeadCounts waiting={waiting} noVideo={noVideo} loading={alerts.status === "loading" || missing.status === "loading"} />
             <Button variant="secondary" icon={<NavIcon id="yenile" size={14} />} onClick={reload}>
               Yenile
             </Button>
@@ -309,7 +322,8 @@ export function QuestionsScreen() {
                 </select>
               </label>
             </div>
-            {providers.status === "ready" ? <ProviderLine providers={providers.data} /> : null}
+            {/* The provider line keeps its room while it loads (#416: the tools under it never move when it comes). */}
+            {providers.status === "ready" ? <ProviderLine providers={providers.data} /> : providers.status === "loading" ? <ProviderRoom /> : null}
             <Tabs label="Sorular bölümleri" items={TABS} value={tab} onChange={setTab} className="onp-qtabs">
             {tab === "sorular" ? (
               <div className="onp-qview">
@@ -593,6 +607,38 @@ export function QuestionsScreen() {
         ) : null}
       </Drawer>
     </>
+  );
+}
+
+/** The header's two counts. While they load, their full line is held unseen (owner decision 190: a loading
+ * placeholder is the size of what it stands for), so the header row wraps the same way before and after. */
+function HeadCounts({ waiting, noVideo, loading }: { waiting: number | null; noVideo: number | null; loading: boolean }) {
+  return (
+    <span className="ops-mono ops-muted" aria-live="polite">
+      {loading ? (
+        <span aria-hidden="true" style={{ visibility: "hidden" }}>
+          00 imza bekleyen · 00 satır hazır video yok
+        </span>
+      ) : (
+        <>
+          {waiting !== null ? `${fmtNumber(waiting)} imza bekleyen` : ""}
+          {waiting !== null && noVideo !== null ? " · " : ""}
+          {noVideo !== null ? `${fmtNumber(noVideo)} satır hazır video yok` : ""}
+        </>
+      )}
+    </span>
+  );
+}
+
+const QUESTIONS_SUBTITLE = "İmzalı metinler değişmez · panelde yapılan değişiklik klinik onaya kadar taslaktır ve hastaya gösterilmez";
+
+/** The provider line's own height while it loads: the same line, its words unseen. */
+function ProviderRoom() {
+  return (
+    <p className="ops-sub onp-qcard__media" aria-hidden="true" style={{ visibility: "hidden" }}>
+      Ses · Video{" "}
+      <span className="ops-linkbtn">Ayarlar</span>
+    </p>
   );
 }
 

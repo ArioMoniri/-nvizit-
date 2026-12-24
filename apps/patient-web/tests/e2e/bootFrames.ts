@@ -14,7 +14,9 @@ import { expect, type Locator, type Page } from "@playwright/test";
  * - pixels: every frame is either the splash (one flat page colour) or shows the first screen's own page
  *   (its top band, where the final screen is bare page, has the final screen's colour), the last frame
  *   included. The stage's own entrance motion is allowed; another screen's colours are not. Frames from
- *   before the reload are the same first screen, so they pass as well.
+ *   before the reload are the same first screen, so they pass as well. The welcome over the first screen
+ *   (owner decision 156, OrbIntro: the Ö-orb lockup on its wash) is that entrance: frames painted while it
+ *   is up are the first screen's own.
  */
 
 /** Roots the probe watches: the boot splash, the stage, and the two screens that used to flash first. */
@@ -28,7 +30,16 @@ const PROBE = `(() => {
   const note = () => {
     for (const [name, sel] of Object.entries(roots)) if (!seen.includes(name) && document.querySelector(sel)) seen.push(name);
   };
-  new MutationObserver(note).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ["class"] });
+  // The welcome's time on screen (ms since the epoch), for the frames painted under it.
+  const intro = [];
+  window.__bootIntro = intro;
+  const watch = () => {
+    const up = !!document.querySelector(".ob-intro");
+    const last = intro[intro.length - 1];
+    if (up && (!last || last[1] !== null)) intro.push([Date.now(), null]);
+    if (!up && last && last[1] === null) last[1] = Date.now();
+  };
+  new MutationObserver(() => { note(); watch(); }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ["class"] });
 })();`;
 
 export interface BootCapture {
@@ -36,6 +47,10 @@ export interface BootCapture {
   seen: Root[];
   /** PNG frames, base64, in paint order. */
   frames: string[];
+  /** Each frame's paint time, ms since the epoch (the screencast's own timestamp). */
+  times: number[];
+  /** The spans the welcome (decision 156) was up, ms since the epoch; an open end is still up. */
+  intro: [number, number | null][];
   /** The ready first screen, PNG base64. */
   final: string;
   width: number;
@@ -53,8 +68,10 @@ export async function captureBoot(page: Page, url: string, ready: (page: Page) =
   if (!size) throw new Error("captureBoot needs a fixed viewport");
   const cdp = await page.context().newCDPSession(page);
   const frames: string[] = [];
+  const times: number[] = [];
   cdp.on("Page.screencastFrame", (f) => {
     frames.push(f.data);
+    times.push((f.metadata.timestamp ?? 0) * 1000);
     void cdp.send("Page.screencastFrameAck", { sessionId: f.sessionId }).catch(() => undefined);
   });
   await cdp.send("Page.startScreencast", { format: "png", everyNthFrame: 1, maxWidth: size.width, maxHeight: size.height });
@@ -69,6 +86,7 @@ export async function captureBoot(page: Page, url: string, ready: (page: Page) =
   await cdp.detach();
   const final = (await page.screenshot({ animations: "disabled" })).toString("base64");
   const seen = (await page.evaluate(() => (window as unknown as { __bootSeen: string[] }).__bootSeen)) as Root[];
+  const intro = (await page.evaluate(() => (window as unknown as { __bootIntro?: [number, number | null][] }).__bootIntro ?? [])) as [number, number | null][];
   // For a look at the frames themselves: BOOT_FRAMES_DIR=/some/dir pnpm e2e … writes them as PNG files.
   const dir = process.env.BOOT_FRAMES_DIR;
   if (dir) {
@@ -77,7 +95,7 @@ export async function captureBoot(page: Page, url: string, ready: (page: Page) =
     frames.forEach((f, i) => writeFileSync(join(into, `frame-${String(i).padStart(3, "0")}.png`), Buffer.from(f, "base64")));
     writeFileSync(join(into, "final.png"), Buffer.from(final, "base64"));
   }
-  return { seen, frames, final, width: size.width, height: size.height };
+  return { seen, frames, times, intro, width: size.width, height: size.height, final };
 }
 
 interface FrameVerdict {
@@ -153,7 +171,9 @@ export async function expectNoFlash(page: Page, cap: BootCapture, splash: string
   expect(cap.frames.length, "painted frames captured").toBeGreaterThan(1);
   const verdicts = await measure(page, cap, splash);
   // A frame is the splash (one flat colour, the first screen's page) or carries the first screen's page.
-  const foreign = verdicts.filter((v) => v.flat < 0.999 && v.offBand > 0);
+  // A frame painted while the welcome was up (or the next 100 ms, the frame of its removal) is the first screen's.
+  const welcome = (t: number) => cap.intro.some(([a, b]) => t >= a && t <= (b ?? Infinity) + 100);
+  const foreign = verdicts.filter((v) => v.flat < 0.999 && v.offBand > 0 && !welcome(cap.times[v.index] ?? 0));
   expect(foreign.map((v) => `frame ${v.index}: ${v.offBand} top-band points off, ${(v.diff * 100).toFixed(1)}% differ`), "frames of another screen").toEqual([]);
   // The capture ends on the first screen itself.
   expect(verdicts.at(-1)!.offBand, "last frame").toBe(0);

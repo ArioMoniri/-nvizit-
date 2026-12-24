@@ -18,6 +18,8 @@
 # Run it again with the same bundle and nothing changes. Speech, appointment, model and voice/video
 # provider addresses and keys are not asked here: they are entered later in the admin panel.
 # `./install.sh --help` lists every option; docs/ops/install.md is the operator guide.
+# Started as "sh install.sh" (dash on Debian and Ubuntu): run again under bash before any bash-only line.
+if [ -z "${BASH_VERSION:-}" ]; then exec bash "$0" "$@"; fi
 set -Eeuo pipefail
 umask 022
 

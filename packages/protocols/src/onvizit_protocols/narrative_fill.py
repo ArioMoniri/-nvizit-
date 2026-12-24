@@ -1131,6 +1131,10 @@ def medicine_names_from_reply(text: str, lexicon: Lexicons | None, pediatric: bo
 #: The yes/no item "any allergy" and the free-text allergy list of ``common.yaml`` / ``common_cocuk.yaml``.
 ALLERGY_ITEM = "allergies"
 ALLERGY_LIST_ITEM = "allergy_list"
+#: The answers about allergies (the allergy question, the allergy list and "Başka alerjiniz"): their words
+#: name an allergen, never a medicine taken ("evet penisilin" to "Alerjiniz var mı?"). The medicines are
+#: asked on their own.
+_ALLERGEN_LISTS = frozenset({ALLERGY_ITEM, ALLERGY_LIST_ITEM, "allergy_more"})
 _ALLERGY_LIST_MAX = 200
 # A reaction (folded): itching, a rash, redness (never "kızartma", frying), swelling, hives, eczema,
 # sneezing, "dokunuyor" (it disagrees with me; never "dokununca", touching).
@@ -4690,7 +4694,10 @@ def reply_facts_from_text(
         # Sim review r22 C11: "hayır bayılmadı" to the head-strike questions (fainting after the blow) says
         # nothing of a faint before the fall; a reply tells that one only in its own words ("düşmeden önce").
         del out[FALL_FAINTED_ITEM]
-    if answered != MEDICINES_ITEM and not is_medicine_item(answered):
+    if answered != MEDICINES_ITEM and not is_medicine_item(answered) and answered not in _ALLERGEN_LISTS:
+        # The allergy list's own words ("penisilin") name an allergen, never a medicine taken: read as
+        # the medicine list they put an allergen there as told and left the medicines unasked (#424's
+        # order asks the allergy list first; the staff-only penicillin cross-check lost its medicine side).
         for item_id, value, spans in medicine_facts_from_narrative(text, specs, pediatric, lexicon):
             out.setdefault(item_id, (item_id, value, spans))
     if answered not in (ALLERGY_ITEM, ALLERGY_LIST_ITEM):

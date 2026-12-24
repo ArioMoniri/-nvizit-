@@ -103,9 +103,10 @@ test("a stored clip the pod cannot serve (503): the line is said live, heard, an
     report(booth);
   }
   const lines = booth.lines();
-  expect(lines.length).toBe(3);
+  // The introduction's four lines: Vela introduces herself too (signed, owner decision 162, PR #354).
+  expect(lines.length).toBe(4);
   expect(lines.filter((l) => !l.heard).map((l) => l.text)).toEqual([]);
-  expect(live.length).toBe(3);
+  expect(live.length).toBe(4);
   expect(booth.silentMouths()).toEqual([]);
   // Reported once (not per line), with the status the pod answered.
   await expect.poll(() => errors.filter((e) => e.code === "clip_unplayable")).toEqual([expect.objectContaining({ status: 503 })]);
@@ -162,31 +163,40 @@ function wav(seconds = 1): Buffer {
   return b;
 }
 
-test("the T.C. screen: its signed lines are said from their stored clips by key, after the first touch", async ({ page }) => {
+test("the T.C. screen: its signed line is said from its stored clip after the first touch, never live while the clip is there", async ({ page }) => {
+  // The orchestrator's decision (2026-12-23): the train keeps its own T.C. voice (useTcIntro: the line's stored
+  // clip by its content key, live speech only when the pod has none). What matters: a signed T.C. line the pod
+  // has a clip of plays from that clip after the first touch, and is never asked of live speech.
   test.setTimeout(200_000);
-  // The pod before any session: the T.C. keypad. The pod has the clip of "Randevunuz bulundu." only.
   await new FixtureApi({ presentation: {} }).install(page);
-  const asked: string[] = [];
-  await page.route("**/api/v1/booth/phrase-clips/*", (r) => {
-    const url = new URL(r.request().url());
-    asked.push(`${url.pathname.split("/").pop()}?${url.searchParams.get("language")}`);
-    return url.pathname.endsWith("/found") ? r.fulfill({ status: 200, contentType: "audio/wav", body: wav() }) : r.fulfill({ status: 404, contentType: "application/json", body: '{"error":{"code":"not_found"}}' });
+  const clips: string[] = [];
+  const live: string[] = [];
+  await page.route("**/api/v1/clips/*.mp3", (r) => {
+    clips.push(new URL(r.request().url()).pathname.split("/").pop()!);
+    return r.fulfill({ status: 200, contentType: "audio/wav", body: wav() });
   });
-  const ONE = { lookup_id: "0193d2c4-7a10-7c3e-9b1a-5f2e8c4d6a0c", expires_at: "2026-12-19T09:40:00+03:00", appointments: [{ choice_id: "c1", display_name: "Deneme Hasta", sex: "F", age_years: 47, department: "Kardiyoloji", doctor: "Dr. Deneme Hekim", date: "2026-12-19", time: "10:30", existing: null }] };
-  await page.route("**/api/v1/booth/lookup", (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(ONE) }));
+  await page.route("**/api/v1/booth/phrase-clips/*", (r) => {
+    clips.push(new URL(r.request().url()).pathname.split("/").pop()!);
+    return r.fulfill({ status: 200, contentType: "audio/wav", body: wav() });
+  });
+  await page.route("**/api/v1/tts", async (r) => {
+    live.push(String((r.request().postDataJSON() as { text_tr?: string }).text_tr ?? ""));
+    await r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ clip_url: "/api/v1/clips/fixture.mp3", speaker: "viva" }) });
+  });
   const booth = new GesturelessBooth(page);
   await booth.install();
   await page.goto(`${srv.origin}/`);
   try {
     await booth.line("Başlamak için T.C. kimlik numaranızı tuşlayın");
-    // Her greeting is asked for by its key (this pod has no clip of it: it stays text only).
-    await booth.until("the greeting's clip asked", () => asked.includes("ask?tr"), 30_000);
-    for (const d of "10000000146") await booth.tap(d);
-    await booth.tap(/^Devam/);
-    await booth.heard("Randevunuz bulundu");
+    // Nothing plays before a touch (the kiosk's autoplay policy).
+    await booth.wait(1500);
+    expect(booth.log.filter((e) => e.ev === "audio_playing")).toEqual([]);
+    await booth.tap("1");
+    await booth.until("her line from its clip", () => booth.log.find((e) => e.ev === "audio_playing"), 30_000);
   } finally {
     report(booth);
   }
-  expect(asked).toEqual(["ask?tr", "found?tr"]);
-  expect(booth.log.filter((e) => e.ev === "audio_playing").map((e) => e.src)).toEqual([expect.stringContaining("found")]);
+  expect(clips.length).toBeGreaterThan(0);
+  expect(live, "a line the pod has a clip of is never asked of live speech").toEqual([]);
+  expect(booth.log.filter((e) => e.ev === "audio_playing").map((e) => e.src)).not.toContain("fixture.mp3");
 });

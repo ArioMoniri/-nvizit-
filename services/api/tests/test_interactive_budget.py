@@ -55,12 +55,10 @@ async def test_a_planner_that_thinks_for_20_s_keeps_the_patient_no_longer_than_t
 
 
 @pytest.mark.integration
-async def test_a_reply_reading_that_thinks_for_20_s_gives_the_next_question_within_the_budget(
-    pod_factory, caplog
-):
-    """Cloud sims: the reading of a reply's other words (the next question depends on it) kept its 28 s
-    extraction deadline, and one answer waited 11.7 s. It is cut at the interactive budget now and the
-    rules read the reply; the story's reading (owner decision 159) keeps its own wait."""
+async def test_a_reply_naming_a_red_flag_is_waited_for_past_the_budget(pod_factory, caplog):
+    """Owner decision 213 (from decisions 159 and 209): a reply whose words name a red flag (r31 F1) is
+    waited for until the model's reading arrives; the interactive budget does not cut it (it did, in
+    model-guard 4908ba0). Free text that names no red flag stays a "later" reading with no wait."""
     inference = PodInference()
     one = case(IdentityGenerator(seed=2241), "ortopedi", age=46, sex="F")
     pod = pod_factory(one, inference=inference)
@@ -78,7 +76,7 @@ async def test_a_reply_reading_that_thinks_for_20_s_gives_the_next_question_with
         state = r.json()
     q = state["question"]
     assert state["screen"] == "question" and q["kind"] == "yes_no", q
-    inference.extract_delay_s = 20.0  # the model thinks before it reads the reply
+    inference.extract_delay_s = 5.0  # the model thinks past the 3.5 s budget before it reads the reply
     caplog.set_level(logging.INFO, logger="onvizit.api.inference")
     before = inference.paths().count("/internal/extract")
     started = time.monotonic()
@@ -95,12 +93,9 @@ async def test_a_reply_reading_that_thinks_for_20_s_gives_the_next_question_with
     took = time.monotonic() - started
     assert r.status_code == 200, r.text
     assert inference.paths().count("/internal/extract") == before + 1, "the reply was sent to the model"
-    assert r.json()["screen"] in ("question", "confirm") and took < 4.0, took
+    assert r.json()["screen"] in ("question", "confirm") and took >= 5.0, took  # its reading was waited for
     reply = [body for path, body in inference.calls if path == "/internal/extract"][-1]
-    assert reply["deadline_ms"] == 3200  # the speech service stops its call before the budget
+    assert "deadline_ms" not in reply  # decision 213: no budget is sent for it
     lines = [rec.getMessage() for rec in caplog.records]
-    assert any(
-        m.startswith("interactive_budget_cut lane=extraction path=/internal/extract budget_ms=3500 ")
-        for m in lines
-    ), lines
+    assert not any(m.startswith("interactive_budget_cut lane=extraction") for m in lines), lines
     assert "uykumdan" not in " ".join(lines)

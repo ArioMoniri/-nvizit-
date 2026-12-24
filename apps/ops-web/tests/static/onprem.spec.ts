@@ -148,7 +148,8 @@ test("sign-in, one-time code, a settings change and sign-out", async ({ page, co
   await section(/^Sunucu ve ekip arkadaşı/);
   const mode = page.locator('[data-key="colleague.mode"]');
   server.changeElsewhere("pen_sound.volume", 0.3);
-  await expect(mode.getByRole("combobox")).toHaveValue("voice_only");
+  // colleague.mode defaults to video (owner request 2026-12-23, "video and voice for Viva and Vida").
+  await expect(mode.getByRole("combobox")).toHaveValue("video");
   await mode.getByRole("combobox").selectOption("off");
   await bar.getByRole("button", { name: "Kaydet" }).click();
   await expect(mode.getByRole("alert")).toContainText("başka bir oturumda değişti");
@@ -349,8 +350,9 @@ test("an auditor sees what the role covers, read-only, in the chosen language", 
 test("Kiosk hataları: the badge, a search by code, and the operator's limit reset; an auditor reads only", async ({ page }) => {
   await page.goto(`${server.origin}/giris/`);
   await signIn(page);
-  const link = page.getByRole("link", { name: /^Kiosk hataları\s*Bugün 2 kiosk hatası$/ });
-  await expect(link.locator(".onp-nav-badge [aria-hidden]")).toHaveText("2", { timeout: 30_000 });
+  // The grouped menu of the admin redesign (on-site spec 7983156093): the count is the link's .onp-nav__count.
+  const link = page.getByRole("link", { name: /^Kiosk hataları,\s*Bugün 2 kiosk hatası$/ });
+  await expect(link.locator(".onp-nav__count")).toHaveText("2", { timeout: 30_000 });
   await link.click();
   await expect(page.getByRole("heading", { level: 1, name: "Kiosk hataları" })).toBeVisible();
   const table = page.getByRole("table", { name: "Kiosk hataları" });
@@ -455,7 +457,8 @@ test("records: a records viewer checks what was written, opens one row and sees 
 test("RB-57: Satır bildirimleri by line, and the booth's “Ses yok” alert on Bağlantılar", async ({ page }) => {
   await page.goto(`${server.origin}/`);
   await signIn(page);
-  await expect(page).toHaveURL(`${server.origin}/ayarlar/`);
+  // The panel opens on Genel bakış (admin redesign, on-site spec 7983156093).
+  await expect(page).toHaveURL(`${server.origin}/`);
   await page.goto(`${server.origin}/bildirimler/`);
   const card = page.locator(".onp-report-line").first();
   await expect(card.getByRole("heading", { name: "Göğüs ağrısı" })).toBeVisible();

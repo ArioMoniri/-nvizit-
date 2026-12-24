@@ -620,6 +620,25 @@ def test_the_report_carries_the_retention_checks_and_they_never_fail_the_exit_co
     assert "retention.traces" in health.format_text(report)
 
 
+@pytest.mark.parametrize(
+    ("answer", "status", "code"),
+    [
+        ((200, {}, b'{"state":"set"}'), "ok", "set"),
+        ((200, {}, b'{"state":"default"}'), "ok", "default"),
+        ((200, {}, b'{"state":"missing"}'), "warn", "missing"),
+        ((404, {}, b"{}"), "skipped", "unknown"),  # a speech service from before decision 202
+    ],
+)
+def test_vida_on_prem_voice_row(pod, serve, answer, status, code) -> None:
+    """Owner decision 202: Vida's male voice of the pod's text-to-speech is set, the service's default, or
+    missing (his told confirmations are then Vela's). Advisory, never a voice name."""
+    cfg = pod(ready=False)
+    serve({**READY, "/voice/vida": answer}, cfg.inference.port)
+    check = by_name(health.collect(cfg, database=False, timeout=1.0))["voice.vida_on_prem"]
+    assert (check["status"], check["code"], check["required"]) == (status, code, False)
+    assert check["detail"] == {}
+
+
 def test_favicons_are_checked_on_both_gateways(pod, monkeypatch) -> None:
     """#444: ``/favicon.ico`` and ``/favicon.svg`` on the booth and the admin gateway, 200 with an image."""
     cfg = pod()
@@ -641,22 +660,3 @@ def test_favicons_are_checked_on_both_gateways(pod, monkeypatch) -> None:
     check = health.check_favicons(cfg, 1.0)
     assert check["status"] == "warn" and check["code"] == "favicon_not_served"
     assert check["detail"]["admin_favicon_ico"] == "http_404"
-
-
-@pytest.mark.parametrize(
-    ("answer", "status", "code"),
-    [
-        ((200, {}, b'{"state":"set"}'), "ok", "set"),
-        ((200, {}, b'{"state":"default"}'), "ok", "default"),
-        ((200, {}, b'{"state":"missing"}'), "warn", "missing"),
-        ((404, {}, b"{}"), "skipped", "unknown"),  # a speech service from before decision 202
-    ],
-)
-def test_vida_on_prem_voice_row(pod, serve, answer, status, code) -> None:
-    """Owner decision 202: Vida's male voice of the pod's text-to-speech is set, the service's default, or
-    missing (his told confirmations are then Vela's). Advisory, never a voice name."""
-    cfg = pod(ready=False)
-    serve({**READY, "/voice/vida": answer}, cfg.inference.port)
-    check = by_name(health.collect(cfg, database=False, timeout=1.0))["voice.vida_on_prem"]
-    assert (check["status"], check["code"], check["required"]) == (status, code, False)
-    assert check["detail"] == {}

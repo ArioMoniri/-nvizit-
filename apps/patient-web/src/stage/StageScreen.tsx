@@ -24,7 +24,7 @@ import { useConversation, type ConversationIo } from "@/chat/useConversation";
 import { useSpeech } from "@/chat/useSpeech";
 import { voiceSounding } from "@/lib/voiceClock";
 import { DatePick, OnsetStrip, ScaleRow, Stepper, isOnset } from "@/chat/widgets";
-import { Key, Listening, Options, TypeTray, YesNo, type Option } from "./Dock";
+import { Key, Listening, Options, QualityMark, TypeTray, YesNo, type Option } from "./Dock";
 import { BodyMap } from "./BodyMap";
 import { CelebrationLayer } from "./Celebration";
 import { Glass } from "./Glass";
@@ -55,7 +55,7 @@ import { iconSrc } from "./optionIcons";
 import { HOST_CLIPS, MANIFEST, colleagueFrame, frame, initialMascot, mascotReducer, type ClipInfo, type Frame, type MascotSettings } from "./mascot";
 import { markQuiet, markRecorded, markStageIntro, stageIntroSeen, toldQuiet } from "./session";
 import { tcIntroSaid } from "./useTcIntro";
-import { BARGE_LEVEL, currentStep, heardVoice, initialTurn, isAsideEcho, phaseOf, shownStep, turnReducer, voiceOf, type Line, type Step, type TurnSettings, type Voice } from "./turn";
+import { BARGE_LEVEL, currentStep, heardVoice, initialTurn, isAsideEcho, overHer, phaseOf, shownStep, turnReducer, voiceOf, type Line, type Step, type TurnSettings, type Voice } from "./turn";
 import { distanceHint, hearingLine, type HearingKey, type HearingVerdict } from "./hearing";
 import { countHearing } from "./hearingCount";
 import { distanceOf, qualityOf } from "@/lib/vad";
@@ -83,6 +83,8 @@ const UNHEARD_MS = 2_000;
 const HEARING_GAP_MS = 15_000;
 /** A hearing line not said within this long of its verdict (her line went on, the answer was sent) is dropped. */
 const HEARING_WAIT_MS = 8_000;
+/** #472: how long after the keyboard opened the words of what was being said may still come into the field. */
+const CARRY_MS = 6_000;
 
 /** The size sample's letters, in the session's script (a sample of letters, not a word). */
 /** The size sheet's sample card: a real answer of the packs ("Hap", medicine_form) with its picture. */
@@ -157,6 +159,7 @@ export default function StageScreen({
       handoverLine: lines.handover_line,
       returnLine: lines.return_line,
       bargeIn: presentation.voice.barge_in,
+      bargeLevel: presentation.voice.barge_level,
       handoverVideo: videoFor(lines.handover_line.trim()),
       returnVideo: videoFor(lines.return_line.trim()),
     }),
@@ -179,6 +182,17 @@ export default function StageScreen({
     if (!kb) keyedRef.current = false;
   }, [kb]);
   const [typed, setTyped] = useState("");
+  // #472: the field's text where an effect or a handler made before the last render needs it.
+  const typedRef = useRef("");
+  /**
+   * #472: words of the patient still on their way when the keyboard opened: until `until`, each final that
+   * comes in is put in the field after `before` (what was typed), as long as the field still shows what we put
+   * there (`shown`): a patient who edits or sends ends it.
+   */
+  const carrying = useRef<{ before: string; until: number; shown: string } | null>(null);
+  useLayoutEffect(() => {
+    typedRef.current = typed;
+  });
   // What we heard (RB-67): the transcript waiting in the field for the patient to correct or send. It goes
   // with the field: closed any other way than by sending, the field's words are the patient's own.
   const [heardDraft, setHeardDraft] = useState<HeardDraft | null>(null);
@@ -236,10 +250,28 @@ export default function StageScreen({
       void sttStart();
     } else if (!micWanted && (sttStatus === "listening" || sttStatus === "connecting")) {
       sttStop();
-      sttReset();
+      // #472: the keyboard opened while the patient was speaking: the words still on their way (the pod's speech
+      // service sends them once the patient stops) come into the field; the socket drains for them.
+      if (!carrying.current) sttReset();
       send({ type: "drop" });
     }
   }, [micWanted, sttStatus, sttStart, sttStop, sttReset]);
+  useEffect(() => {
+    const c = carrying.current;
+    if (!c) return;
+    const words = stt.finalText.trim().replace(/\s+/g, " ");
+    if (performance.now() > c.until || typedRef.current.trim() !== c.shown) {
+      carrying.current = null;
+      return;
+    }
+    if (!words) return;
+    const next = c.before ? `${c.before} ${words}` : words;
+    c.shown = next;
+    setTyped(next);
+    // Unedited and alone in the field, they are what was heard (RB-67): sent as the spoken reply.
+    if (!c.before) setHeardDraft({ text: words, sttRunId: stt.sttRunId.current, audio: Promise.resolve(null), words: [...stt.words.current], itemId: questionId });
+    setFocusKey((n) => n + 1);
+  }, [stt.finalText]);
   if (heardPick && !micWanted) setHeardPick(null);
   /** #429: what was being heard (or shown pressed) is set aside: the patient answers another way. */
   /** Bumped whenever the patient answers another way (a tap, the keyboard): heard words on their way are void. */
@@ -253,6 +285,25 @@ export default function StageScreen({
     sttReset();
     send({ type: "drop" });
     setHeardPick(null);
+  };
+  /**
+   * #472 (owner report, kit 3f): the patient goes from the microphone to the keyboard mid-answer. What the
+   * microphone heard so far (its final and interim words) goes into the field after what is already typed,
+   * the caret at its end, editable there; nothing is sent until the patient sends it. Then it is void as a
+   * spoken answer (#429: one input at a time). Unchanged, it is sent as the spoken reply it was.
+   */
+  const carryHeard = () => {
+    const heardNow = (turn.heard.trim() || stt.text.trim()).replace(/\s+/g, " ");
+    const speakingNow = turn.voiced || stt.voice.speech;
+    const draft: HeardDraft | null = heardNow ? { text: heardNow, sttRunId: stt.sttRunId.current, audio: Promise.resolve(null), words: [...stt.words.current], itemId: questionId } : null;
+    const before = typedRef.current.trim();
+    dropHeard();
+    // The final words of what was being said replace these interim ones when they come (see `carrying`).
+    if (draft || speakingNow) carrying.current = { before, until: performance.now() + CARRY_MS, shown: before ? `${before} ${draft?.text ?? ""}`.trim() : (draft?.text ?? "") };
+    if (!draft) return;
+    setTyped(before ? `${before} ${draft.text}` : draft.text);
+    // Words typed before are the patient's own: the reply is then a mixed one, never "spoken".
+    if (!before && !heardDraft) setHeardDraft(draft);
   };
   // #429: what the dock shows (set after each render), for the words heard next and the pick's timer.
   const shownRef = useRef<ShownChoice | null>(null);
@@ -268,7 +319,7 @@ export default function StageScreen({
       },
       cancelRecording: () => sttReset(),
       focus: () => {
-        dropHeard();
+        carryHeard();
         setKb(true);
         setFocusKey((n) => n + 1);
       },
@@ -431,8 +482,28 @@ export default function StageScreen({
   const asideVoiced = !!aside && speech.speaking === aside.id;
   const vadSpeech = stt.voice.speech && (!asideVoiced || stt.level > BARGE_LEVEL);
   useEffect(() => {
-    if (micLive) send({ type: "level", level: stt.level, speech: vadSpeech, at: performance.now(), settings });
-  }, [stt.level, vadSpeech, micLive, settings]);
+    if (micLive) send({ type: "level", level: stt.level, speech: vadSpeech, sustained: stt.voice.sustained, at: performance.now(), settings });
+  }, [stt.level, vadSpeech, stt.voice.sustained, micLive, settings]);
+  // #443 (owner decision 210): the patient starts speaking over any voice of hers that is sounding (a line of the
+  // turn, a "Tekrar dinle", her hearing aside): it stops in this pass, not a render later. The turn's own barge-in
+  // (above) drops the rest of the script and her speaking pose goes with the sound.
+  // Sustained speech only (hooks/useStt.ts): a monitor's beep or a click is a frame or two, never a voice.
+  const sustained = stt.voice.speech && stt.voice.sustained;
+  const patientOver = micLive && settings.bargeIn && (asideVoiced ? vadSpeech && sustained : overHer(stt.level, sustained, settings));
+  const sayingSomething = speech.sounding !== null || speech.speaking !== null;
+  useEffect(() => {
+    if (patientOver && sayingSomething) hush();
+  }, [patientOver, sayingSomething, hush]);
+  /**
+   * #443: the patient touches or types in the answer dock (an option, a tick, a key, the field, "Geç"): her voice
+   * stops at once, before the control even answers. With `voice.barge_in` off she finishes her line; an answer
+   * itself still silences her (`tapAnswer`).
+   */
+  const patientActs = () => {
+    if (!settings.bargeIn) return;
+    hush();
+    send({ type: "tap", settings });
+  };
   // When her aside last stopped sounding: its words may still come back from the speech service a little later.
   const asideEnd = useRef<{ id: number; at: number } | null>(null);
   const asideOn = useRef<number | null>(null);
@@ -459,11 +530,13 @@ export default function StageScreen({
   const hearing = turn.heard !== "";
   // `voice.answer_max_s`: the safety net's length cap (stage/turn.ts), so no sound holds an answer open.
   const answerMaxMs = presentation.voice.answer_max_s * 1000;
+  // #443: a voice cut her line and no words came: the turn's tick says her question after all (turn.ts RESUME_MS).
+  const cutPending = turn.cutAt != null;
   useEffect(() => {
-    if (!hearing) return;
+    if (!hearing && !cutPending) return;
     const id = window.setInterval(() => send({ type: "tick", at: performance.now(), story, maxMs: answerMaxMs }), 200);
     return () => window.clearInterval(id);
-  }, [hearing, story, answerMaxMs]);
+  }, [hearing, cutPending, story, answerMaxMs]);
   // The first time the patient speaks, the session is a voice session (as in the chat view).
   const { onRecording } = convo;
   const spoke = turn.voiced || hearing;
@@ -489,9 +562,11 @@ export default function StageScreen({
   /** What we heard (RB-67): the transcript in the field, the keyboard open, nothing sent yet. */
   const holdInField = (draft: HeardDraft) => {
     setHeardDraft(draft);
-    // Keys typed from a physical keyboard while her listening ended are kept after what was heard.
+    // Keys typed from a physical keyboard while her listening ended are kept after what was heard; #472: what the
+    // patient typed before going to the microphone stays, and the new words follow it.
     const keyed = keyedRef.current;
-    setTyped((v) => (keyed && v ? [draft.text.trim(), v].filter(Boolean).join(" ") : draft.text));
+    const before = typedRef.current.trim();
+    setTyped((v) => (keyed && v ? [draft.text.trim(), v].filter(Boolean).join(" ") : before && before !== draft.text.trim() ? `${before} ${draft.text}` : draft.text));
     setKb(true);
     setFocusKey((n) => n + 1);
   };
@@ -533,8 +608,10 @@ export default function StageScreen({
     // A voice recording kept for research was made in this visit (the finish thanks for it, only then).
     if (convo.recordIntake) markRecorded(sessionId);
     // What we heard (RB-67): with the setting on, the transcript stands in the field, not sent yet.
-    if (route.to === "field") {
-      const draft: HeardDraft = { text, sttRunId: r.sttRunId, audio: r.audio, words, itemId, withOptions: route.withOptions, codes: route.codes };
+    // #472: words typed before the patient went back to the microphone are never lost: the speech joins them in
+    // the field, to be sent together.
+    if (route.to === "field" || (route.to === "send" && typedRef.current.trim())) {
+      const draft: HeardDraft = { text, sttRunId: r.sttRunId, audio: r.audio, words, itemId, withOptions: route.to === "field" ? route.withOptions : false, codes: route.to === "field" ? route.codes : [] };
       send({ type: "settled" });
       // Outside the effect's own pass, as `begin` above: the field opens with the words in it.
       // A tap or the keyboard in the meantime voids these words: they never reappear in a field opened since.
@@ -598,13 +675,14 @@ export default function StageScreen({
   };
   /** Back to the microphone: a transcript waiting in the field is dropped, the patient says it again. */
   const dropDraftToSpeak = () => {
-    if (heardDraft) setTyped("");
+    carrying.current = null;
+    // #472: what is in the field stays (typed or carried over); what is said next is added after it.
     setHeardDraft(null);
     setKb(false);
   };
   const openKb = () => {
     hush();
-    dropHeard();
+    carryHeard();
     send({ type: "tap", settings });
     setKb(true);
     setFocusKey((n) => n + 1);
@@ -1575,7 +1653,9 @@ export default function StageScreen({
   // The distance hint stands in the listening bar where the dock has one, else in this tile (no words yet).
   // Why she cannot hear is no longer this tile's line: it is its own notice (MicNotice, below).
   const barHint = dock.kind === "listen" || dock.kind === "keys";
-  const heard = turn.heard || (micLive && turn.voiced ? stt.text : "") || (hint && !barHint ? s.hearing[hint] : "");
+  // #472: the patient's own words in the tile (not a notice about the microphone), which a tap opens for editing.
+  const heardWords = turn.heard || (micLive && turn.voiced ? stt.text : "");
+  const heard = heardWords || (hint && !barHint ? s.hearing[hint] : "");
   // Why she cannot hear: one state per fault (MicNotice), typing always offered; none while muted or typing.
   // A notice is shown only once its line is signed (the no-speech notice: owner decision 166).
   const micFault = voiceAllowed && !turn.muted && stt.fault && (micLost || (micLive && stt.fault.fault === "no_speech" && boothErrorSigned("mic.noSpeech"))) && dock.kind !== "type" ? stt.fault : null;
@@ -1676,8 +1756,10 @@ export default function StageScreen({
           <Key kind="quiet" sq aria-label={t.speechRate.slower} onClick={() => stepSpeechRate(-1)}>
             <Ico name="minus" />
           </Key>
-          <span className="sg-live sg-grow" style={{ justifyContent: "center" }}>
-            {t.speechRate.group}
+          {/* 3f.1: the sheet's title already says "Konuşma hızı": the stepper shows the speed itself (its signed
+              name for the five RB-31 rates, else the rate) */}
+          <span className="sg-live sg-grow" style={{ justifyContent: "center" }} aria-live="polite" data-testid="rate-now">
+            {rateName ?? `${new Intl.NumberFormat(lang, { maximumFractionDigits: 1 }).format(rate)}×`}
           </span>
           <Key kind="quiet" sq aria-label={t.speechRate.faster} onClick={() => stepSpeechRate(1)}>
             <Ico name="plus" />
@@ -1760,7 +1842,7 @@ export default function StageScreen({
                 <h1 className="sg-line">{t.chatx.hold.title}</h1>
               </div>
             ) : line ? (
-              <div className={long ? "sg-say__turn is-long" : "sg-say__turn"} key={line.id} tabIndex={long ? 0 : undefined}>
+              <div className={long ? "sg-say__turn is-long" : "sg-say__turn"} key={line.id} tabIndex={long || speech.missed?.id === line.id ? 0 : undefined}>
                 {byCol ? (
                   <SpeakerCard speaker={shownCast?.mark === "wave" ? "vela" : "vida"} name={offName} live={(phase === "colleague" || (shownBy === "vela" && speech.speaking === line.id)) && sounding} level={speech.level} lens={lens} />
                 ) : (
@@ -1782,13 +1864,14 @@ export default function StageScreen({
                 <h1 className="sg-line" data-line={shown?.role}>
                   <Words text={line.text} lit={lit} className="" />
                 </h1>
-                {/* #425: her voice could not be heard for this line (the retry included): one touch plays it. */}
-                {speech.missed && speech.missed.id === line.id ? (
-                  <button type="button" className="sg-alt sg-alt--inline sg-listen" onClick={() => speech.missed && speech.replay(speech.missed)}>
-                    {t.intro.listen}
-                  </button>
-                ) : null}
               </div>
+            ) : null}
+            {/* #425: her voice could not be heard for this line (the retry included): one touch plays it. Under
+                her words' scrolling region, never inside it: always in sight, and counted in her placement. */}
+            {line && !holding && speech.missed && speech.missed.id === line.id ? (
+              <button type="button" className="sg-alt sg-alt--inline sg-listen" onClick={() => speech.missed && speech.replay(speech.missed)}>
+                {t.intro.listen}
+              </button>
             ) : null}
             {thinking && !holding ? (
               <p className="sg-think" role="status">
@@ -1835,7 +1918,7 @@ export default function StageScreen({
                 <Ico name={turn.muted ? "micOff" : "mic"} />
               </button>
               {/* How the last answer was heard, on every dock (the listening bar is not on all of them). */}
-              {micLive && quality ? <i className="sg-qdot sg-qdot--badge" data-q={quality} role="img" aria-label={quality === "good" ? s.hearing.qualityGood : s.hearing.qualityPoor} /> : null}
+              {micLive && quality ? <QualityMark className="sg-qmark--badge" q={quality} label={quality === "good" ? s.hearing.qualityGood : s.hearing.qualityPoor} /> : null}
             </Glass>
           ) : null}
           {presentation.reports.enabled && state.screen !== "red" ? (
@@ -1843,18 +1926,21 @@ export default function StageScreen({
               <ReportIssueButton ref={reportEntry} open={reporting} onOpen={() => setReporting(true)} />
             </Glass>
           ) : null}
+          {/* #441: the note's Dynamic Island encloses this row (behind it) and opens under it: never over a control. */}
+          <NoteNotch note={note} moment={shownMoment ? { n: shownMoment.n, text: s.sectionDone(shownMoment.title), rewarded, ripple: shownMoment.reward.ripple, ms: MOMENT_MS } : null} />
           </div>
 
           <div ref={heardRef}>
             <Glass lens={lens} className="sg-heard" gone={!heardShown} aria-label={s.heard}>
-              <p>
+              {/* #472: the words being heard are edited in place: a tap opens them in the field, the caret at their end. */}
+              <p {...(heardWords ? { role: "button", tabIndex: 0, "data-edit": "", onClick: openKb, onKeyDown: (e: React.KeyboardEvent) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), openKb()) } : {})}>
                 <Ico name="mic" />
                 <span className="t">{heard}</span>
               </p>
             </Glass>
           </div>
 
-          <div ref={dockRef}>
+          <div ref={dockRef} onPointerDownCapture={patientActs} onKeyDownCapture={patientActs}>
             <Glass
               fit
               lens={lens}
@@ -1869,7 +1955,7 @@ export default function StageScreen({
             </Glass>
           </div>
           {dock.alt && !osk ? (
-            <button type="button" className="sg-alt" onClick={dock.alt.onClick}>
+            <button type="button" className="sg-alt" onPointerDownCapture={patientActs} onClick={dock.alt.onClick}>
               {dock.alt.label}
             </button>
           ) : null}
@@ -1923,7 +2009,6 @@ export default function StageScreen({
             ) : null}
           </Sheet>
 
-          <NoteNotch note={note} moment={shownMoment ? { n: shownMoment.n, text: s.sectionDone(shownMoment.title), rewarded, ripple: shownMoment.reward.ripple, ms: MOMENT_MS } : null} />
           <p className="sg-sr" role="status">
             {note ? `${note.title}${note.label ? `: ${note.label}` : ""}` : ""}
           </p>
