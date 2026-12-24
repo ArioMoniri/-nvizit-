@@ -22,7 +22,7 @@ cases:
         - "Başım zonklayarak ağrıyor, ışık beni rahatsız ediyor."
         - "Şu anda ağrım var."
         - "Ağrım başımda."
-        - "Görme değişikliği olmadığını belirttiniz."
+        - "Görme değişikliği yok."
         - "Şikâyetiniz 3 gün önce başladı."
       dropped:
         - "Midem bulanıyor."
@@ -63,7 +63,7 @@ cases:
         - "Ağrım sol koluma yayılıyor."
         - "Şeker hastalığım ve yüksek tansiyonum var."
         - "Sigara içiyorum."
-        - "Çarpıntı olmadığını belirttiniz."
+        - "Çarpıntı yok."
       dropped:
         - "Çok sık göğüs ağrım oluyor."
         - "Merak etmeyin, ağrım geçecektir."
@@ -88,8 +88,8 @@ cases:
         - "Ağrım gelip gidiyor."
         - "Bulantım ve ishalim var, halsizim."
         - "Astımım var."
-        - "İstemeden kilo kaybı olmadığını belirttiniz."
-        - "Şu konularda bilmediğinizi söylediniz: alerji."
+        - "İstemeden kilo kaybı yok."
+        - "Bilmiyorum: alerji."
       dropped:
         - "Karnım ağrıyor ve ateşim var."
         - "Kilo verdim."
@@ -111,5 +111,5 @@ cases:
       mode: mixed
       kept:
         - "Başım dönüyor ve ayakta duramıyorum."
-        - "Hayatının en şiddetli baş ağrısı olmadığını belirttiniz."
+        - "Hayatının en şiddetli baş ağrısı yok."
       rejected: {}
