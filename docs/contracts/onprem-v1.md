@@ -1538,7 +1538,7 @@ and the database connection are needed before the table can be read.
 | `localisation.modes` | boolean | true or false | `true` | Settings › Interview | live |
 | `ui.mode` | enum | one of `stage`, `chat` | `"stage"` | Settings › Mascot and sound | live |
 | `celebrations.level` | enum | one of `off`, `subtle`, `full` | `"subtle"` | Settings › Mascot and sound | live |
-| `stage.icon_animations` | boolean | true or false | `false` | Settings › Mascot and sound | live |
+| `stage.icon_animations` | boolean | true or false | `true` | Settings › Mascot and sound | live |
 | `stage.text_size_default` | enum | one of `normal`, `large`, `larger` | `"normal"` | Settings › Mascot and sound | live |
 | `stage.icon_size_default` | enum | one of `normal`, `large`, `larger` | `"normal"` | Settings › Mascot and sound | live |
 | `stt.model` | string | ≤ 128 chars, no spaces; sent as `model`; empty = not sent | `""` | Settings › Speech to text | live |
@@ -1613,7 +1613,7 @@ On the pod speech (the host's lines, live speech, "Dinle", speech to text) needs
 hospital's own. The AI consent gates the model lanes only, as the on-prem consent text says.
 `ui.mode` picks the booth view: `stage` (the call with the host, owner decision 71) or `chat` (the earlier
 conversation view). A booth that cannot read the endpoint, the cloud profile included, shows `chat`.
-`stage.icon_animations` (default `false`) lets an answer tile's object picture make one short movement when
+`stage.icon_animations` (default `true`, v1.0.0) lets an answer tile's object picture make one short movement when
 tapped: a 1.5 s bundled clip made from the picture itself (starts and ends on the still; WebM with alpha, an
 opaque MP4 for Safari), the answer following when it ends; never with reduced motion; a picture without a clip
 makes a ≤ 400 ms whole-picture movement instead. Only the clips the owner approved are bundled.
@@ -1882,7 +1882,7 @@ Defaults as one document (what `GET /admin/v1/settings` returns under `values` o
   "localisation.modes": true,
   "ui.mode": "stage",
   "celebrations.level": "subtle",
-  "stage.icon_animations": false,
+  "stage.icon_animations": true,
   "stage.text_size_default": "normal",
   "stage.icon_size_default": "normal",
   "stt.model": "",

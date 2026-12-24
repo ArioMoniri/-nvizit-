@@ -1080,7 +1080,7 @@
     },
     "stage.icon_animations": {
       "type": "boolean",
-      "default": false
+      "default": true
     },
     "stage.text_size_default": {
       "enum": [
