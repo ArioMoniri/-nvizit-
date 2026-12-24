@@ -211,7 +211,22 @@ _IDENTITY_HEAD = frozenset({"ben", "adim", "ismim"})
 _BROUGHT = re.compile(r"^getir(?:di|dim|diler|en)\w*$")
 _LANGUAGE = frozenset({"turkce", "turkcem", "turkcemiz"})
 #: A turn that only closes the story ("bu kadar", "başka yok") adds nothing to the complaint.
-_CLOSING = frozenset({"bu kadar", "o kadar", "baska yok", "yok baska", "hepsi bu", "bu kadar yani"})
+#: Kit 3f.2 (owner finding 9): "başka bir şey yok", "başka şikâyetim yok" close it too, also at the end of
+#: a turn that told something ("…, beş dakika kadar sürüyor. Başka bir şey yok.").
+_CLOSING = frozenset(
+    {
+        "bu kadar",
+        "o kadar",
+        "baska yok",
+        "yok baska",
+        "hepsi bu",
+        "bu kadar yani",
+        "baska bir sey yok",
+        "baska bir seyim yok",
+        "baska sikayetim yok",
+        "baska bir sikayetim yok",
+    }
+)
 # Clause breaks for the complaint trim: sentence ends, commas and line breaks.
 _PIECE = re.compile(r"[^.,;!?\n]+[.,;!?\n]*")
 
@@ -541,7 +556,7 @@ def complaint_from_narrative(
         words = [w for w in tokens(piece.group()) if w != "?"]
         if not pediatric and _vocative_piece(words):
             return True
-        return _small_talk(words) or _fear(words, piece.group())
+        return _small_talk(words) or _fear(words, piece.group()) or " ".join(words) in _CLOSING
 
     def vocative(k: int, words: list[re.Match[str]], lead: bool) -> bool:
         key = fold(words[k].group())
