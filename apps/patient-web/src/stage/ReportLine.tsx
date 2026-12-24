@@ -9,12 +9,9 @@ import { Ico, Tick, type LineIcon } from "./icons";
 /** How long the sheet says thank you before it closes by itself. */
 export const SENT_MS = 2200;
 const ICONS: Record<ReportCategory, LineIcon> = {
-  no_sound: "noSound",
   pronunciation: "speak",
-  not_understood: "ask",
-  misheard: "pen",
-  slow: "slow",
-  display: "picture",
+  question: "ask",
+  media: "noSound",
   other: "more",
 };
 const FOCUSABLE = "button:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex='-1'])";
@@ -22,12 +19,12 @@ const FOCUSABLE = "button:not([disabled]), textarea:not([disabled]), [tabindex]:
 export type ReportClosed = "cancel" | "sent";
 
 /**
- * RB-57: the "Sorun bildir" sheet. It quotes the line being reported (the last one said, or with "Önceki
- * cümle" the one before; taken when the sheet opens, so a line said meanwhile does not change it) and can play
- * it again; the reasons are large cards in one column, a radio group, never cut short; a short note is optional
- * (at most 200 characters, with a reminder to leave out names, numbers and health details: the api also
- * de-identifies it). "Vazgeç" and "Gönder" share the bottom row; "Gönder" waits for a reason. After sending the
- * sheet says thank you in place, then closes (`onClose("sent")`), and the host returns focus to the question.
+ * RB-57: the "report a problem" sheet, in owner decision 121's signed words only (#328's newer labels wait on
+ * the owner's sign-off, 2026-12-24). The line being reported is the last one said, taken when the sheet opens,
+ * and sent with the report (never shown: its label is not signed); the reasons are large cards in one column, a
+ * radio group, never cut short; a short note is optional (at most 200 characters: the api de-identifies it).
+ * "Vazgeç" and "Gönder" share the bottom row; "Gönder" waits for a reason. After sending the sheet says thank
+ * you in place, then closes (`onClose("sent")`), and the host returns focus to the question.
  *
  * A modal dialog: the page behind is inert (native `showModal`), Tab stays inside, Escape and the system back
  * gesture close it. The interview goes on underneath: nothing is answered or paused from here. No voice note.
@@ -38,7 +35,6 @@ export function ReportLine({
   speaker,
   screen,
   itemId,
-  onReplay,
   focusAfter,
 }: {
   open: boolean;
@@ -49,7 +45,7 @@ export function ReportLine({
   screen?: string | null;
   /** The question on screen, for a report when no line was said yet. */
   itemId?: string | null;
-  /** Plays a line again; without it there is no "Tekrar dinle". */
+  /** Unused while #328's replay label waits on the owner's sign-off (kept for its callers). */
   onReplay?: (line: SpokenLine) => void;
   /** Where focus goes once the sheet has closed (after the browser's own return to the opener). */
   focusAfter?: (how: ReportClosed) => HTMLElement | null | undefined;
@@ -61,7 +57,6 @@ export function ReportLine({
   const ref = useRef<HTMLDialogElement | null>(null);
   const radios = useRef<(HTMLButtonElement | null)[]>([]);
   const [lines, setLines] = useState<readonly SpokenLine[]>([]);
-  const [previous, setPrevious] = useState(false);
   const [category, setCategory] = useState<ReportCategory | null>(null);
   const [note, setNote] = useState("");
   const [phase, setPhase] = useState<"form" | "sending" | "sent" | "failed">("form");
@@ -83,7 +78,6 @@ export function ReportLine({
     setShown(open);
     if (open) {
       setLines([...recentLines()]);
-      setPrevious(false);
       setCategory(null);
       setNote("");
       setPhase("form");
@@ -112,7 +106,7 @@ export function ReportLine({
     return () => clearTimeout(id);
   }, [phase]);
 
-  const line = (previous ? lines[1] : lines[0]) ?? null;
+  const line = lines[0] ?? null;
   const busy = phase === "sending";
 
   const send = async () => {
@@ -142,7 +136,8 @@ export function ReportLine({
   /** Tab and Shift+Tab go round inside the sheet. */
   const onKey = (e: KeyboardEvent<HTMLDialogElement>) => {
     if (e.key !== "Tab") return;
-    const all = [...(ref.current?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? [])].filter((el) => el.offsetParent !== null || el === document.activeElement);
+    // Only what Tab can reach: the radio group's unchosen cards (tabIndex -1) are not its ends.
+    const all = [...(ref.current?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? [])].filter((el) => el.tabIndex >= 0 && (el.offsetParent !== null || el === document.activeElement));
     if (all.length === 0) return;
     const first = all[0]!;
     const last = all[all.length - 1]!;
@@ -187,36 +182,9 @@ export function ReportLine({
           ) : (
             <>
               <div className="rp-body">
-                <figure className="rp-quote" aria-labelledby={`${ids}-ql`}>
-                  <figcaption id={`${ids}-ql`} className="rp-quote__label">
-                    {r.lineLabel}
-                  </figcaption>
-                  <blockquote className="rp-quote__text" dir="auto" data-empty={line ? undefined : ""}>
-                    {line ? `“${line.text}”` : r.noLine}
-                  </blockquote>
-                  {lines.length > 1 || (line && onReplay) ? (
-                    <div className="rp-quote__tools">
-                      {lines.length > 1 ? (
-                        <button type="button" role="switch" aria-checked={previous} className="rp-switch" onClick={() => setPrevious((p) => !p)}>
-                          <span className="rp-switch__track" aria-hidden="true">
-                            <span className="rp-switch__thumb" />
-                          </span>
-                          {r.previous}
-                        </button>
-                      ) : null}
-                      {line && onReplay ? (
-                        <button type="button" className="rp-replay" onClick={() => onReplay(line)}>
-                          <Ico name="play" className="rp-replay__ico" />
-                          {r.replay}
-                        </button>
-                      ) : null}
-                    </div>
-                  ) : null}
-                </figure>
-
-                <h3 id={`${ids}-rl`} className="rp-sub">
-                  {r.reasons}
-                </h3>
+                <p id={`${ids}-rl`} className="rp-sub">
+                  {r.body}
+                </p>
                 <div className="rp-reasons" role="radiogroup" aria-labelledby={`${ids}-rl`} aria-required="true">
                   {REPORT_CATEGORIES.map((c, i) => (
                     <button
@@ -247,9 +215,6 @@ export function ReportLine({
                 <label className="rp-sub rp-note__label" htmlFor={`${ids}-note`}>
                   {r.noteLabel}
                 </label>
-                <p id={`${ids}-hint`} className="rp-note__hint">
-                  {r.noteHint}
-                </p>
                 <textarea
                   id={`${ids}-note`}
                   className="rp-note"
@@ -257,22 +222,13 @@ export function ReportLine({
                   maxLength={NOTE_MAX}
                   rows={2}
                   value={note}
-                  aria-describedby={`${ids}-hint ${ids}-count`}
                   onChange={(e) => setNote(e.target.value.slice(0, NOTE_MAX))}
                 />
-                <p id={`${ids}-count`} className="rp-note__count" data-full={note.length >= NOTE_MAX ? "" : undefined}>
-                  {r.noteCount(note.length, NOTE_MAX)}
-                </p>
               </div>
               <div className="rp-foot">
                 {phase === "failed" ? (
                   <p className="rp-failed" role="alert">
                     {r.failed}
-                  </p>
-                ) : null}
-                {!category ? (
-                  <p id={`${ids}-why`} className="rp-why">
-                    {r.pickFirst}
                   </p>
                 ) : null}
                 <div className="rp-actions">
@@ -283,7 +239,6 @@ export function ReportLine({
                     type="button"
                     className="rp-btn rp-btn--primary"
                     aria-disabled={!category || busy}
-                    aria-describedby={!category ? `${ids}-why` : undefined}
                     aria-busy={busy || undefined}
                     onClick={() => void send()}
                   >
