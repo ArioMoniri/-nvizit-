@@ -458,6 +458,21 @@ def test_cli_apply_delta_of_mouth_envelopes(
     assert cli.main([*args, "apply-delta", str(delta)]) == 0 and "already applied" in capsys.readouterr().out
 
 
+def test_the_api_offers_no_clip_the_folder_does_not_hold(pod: config.Bootstrap) -> None:
+    """12-23: a release whose manifest named its clips and no folder holding them had every clip of whole
+    visits answered 404. The api now gets an empty manifest (the booth speaks live at once)."""
+    _, manifest = media.clip_paths(pod)
+    assert media.unserved(pod) == (2, 0)
+    assert config.render_env(pod, "api", SECRETS)["ONVIZIT_CLIPS_MANIFEST"] == str(manifest)
+    gone = sorted(pod.clips.glob("*.mp3"))[0]
+    gone.unlink()
+    assert media.unserved(pod) == (2, 1)
+    offered = Path(config.render_env(pod, "api", SECRETS)["ONVIZIT_CLIPS_MANIFEST"])
+    assert offered == pod.run_dir / media.NO_CLIPS and json.loads(offered.read_text()) == {}
+    gone.write_bytes(b"back")
+    assert config.render_env(pod, "api", SECRETS)["ONVIZIT_CLIPS_MANIFEST"] == str(manifest)
+
+
 def test_the_delta_tool_needs_an_envelope_for_every_new_clip_and_checks_each(tmp_path: Path) -> None:
     tool = _delta_tool()
     with pytest.raises(SystemExit, match="no mouth envelope"):
