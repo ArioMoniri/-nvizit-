@@ -57,45 +57,41 @@ cases:
     gün. Baş ağrısının özellikleri: Zonklayarak ağrıyor, Işık beni rahatsız ediyor.'
   expected:
     tr: 'Şikâyetinizi kendi sözlerinizle şöyle anlattınız: 3 gündür başımın sağ tarafı zonkluyor, ışık rahatsız ediyor. Şikâyetiniz
-      3 gün önce başladı. Şikâyetinizin şiddetini 10 üzerinden 6 olarak verdiniz. Şu anda ağrınız var. Ağrının yeri olarak
-      şunları gösterdiniz: baş. Ağrınızı şöyle tarif ettiniz: zonklayıcı. Ayrıca baş ağrısı ve tek taraflı baş ağrısı olduğunu
-      belirttiniz. Baş ağrısının özellikleri: Zonklayarak ağrıyor, Işık beni rahatsız ediyor. Görme değişikliği, nöbet, durmayan
-      kanama, ani konuşma güçlüğü, hayatının en şiddetli baş ağrısı ve baş ağrısından önce geçici belirti olmadığını
-      belirttiniz. Gebelik olasılığı ve bilinen uzun süreli hastalık olmadığını belirttiniz. Düzenli olarak şu ilaçları kullanıyorsunuz:
-      Metpamid (mide için). Hormonlu doğum kontrolü kullanmadığınızı belirttiniz. Ayda 4 gün ağrı kesici aldığınızı söylediniz.
-      Şunlara alerjiniz olduğunu söylediniz: Yumuşatıcı (yumoş). 34 yaşındasınız. Cinsiyet olarak kadın belirttiniz.'
+      3 gün önce başladı. Şikâyetinizin şiddetini 10 üzerinden 6 olarak verdiniz. Şu anda ağrınız var. Ağrının yeri: baş.
+      Ağrınızı şöyle tarif ettiniz: zonklayıcı. Ayrıca baş ağrısı ve tek taraflı baş ağrısı var. Baş ağrısının özellikleri:
+      Zonklayarak ağrıyor, Işık beni rahatsız ediyor. Görme değişikliği, nöbet, durmayan kanama, ani konuşma güçlüğü, hayatının
+      en şiddetli baş ağrısı ve baş ağrısından önce geçici belirti yok. Gebelik olasılığı ve bilinen uzun süreli hastalık
+      yok. Düzenli olarak şu ilaçları kullanıyorsunuz: Metpamid (mide için). Hormonlu doğum kontrolü kullanmıyorsunuz. Ayda
+      4 gün ağrı kesici. Alerjileriniz: Yumuşatıcı (yumoş). 34 yaşındasınız. Cinsiyet: kadın.'
     en: 'In your own words, you described your complaint like this: 3 gündür başımın sağ tarafı zonkluyor, ışık rahatsız ediyor.
-      It started 3 days ago. You rated how much it bothers you as 6 out of 10. You have pain right now. You showed where the
-      pain is: head. You described your pain like this: throbbing. You also mentioned: headache and one-sided headache. What
-      the headache is like: It throbs, Light bothers me. You said you do not have: change in eyesight, seizure, bleeding that
-      does not stop, sudden trouble speaking, worst headache of their life and passing signs before the headache.
-      You said you do not have: possible pregnancy and known long-term condition. You take these medicines regularly: Metpamid
-      (for stomach). You said you do not use hormonal contraception. You said you take painkillers on 4 days a month. You
-      said you are allergic to: Yumuşatıcı (yumoş). You are 34 years old. You gave your sex as female.'
-    ar: 'وصفتم شكواكم بكلماتكم هكذا: 3 gündür başımın sağ tarafı zonkluyor, ışık rahatsız ediyor. بدأت الشكوى قبل 3 أيام. قيّمتم
-      شدة الشكوى بـ 6 من 10. لديكم ألم الآن. أشرتم إلى مكان الألم: الرأس. وصفتم ألمكم هكذا: نابض. وذكرتم أيضًا: الصداع وصداع
-      في جانب واحد. طبيعة الصداع: ألم نابض, الضوء يزعجني. ذكرتم عدم وجود: تغيّر في النظر، نوبة تشنج، نزيف لا يتوقف، صعوبة
-      مفاجئة في الكلام، أشد صداع في الحياة وعلامات مؤقتة قبل الصداع. ذكرتم عدم وجود: احتمال الحمل وحالة صحية مزمنة
-      معروفة. تستخدمون هذه الأدوية بانتظام: Metpamid (من أجل المعدة). ذكرتم أنكم لا تستخدمون وسيلة منع حمل هرمونية. قلتم إنكم
-      تتناولون مسكّنًا للألم 4 يومًا في الشهر. ذكرتم أن لديكم حساسية من: Yumuşatıcı (yumoş). عمركم 34 سنة. ذكرتم أن جنسكم:
-      أنثى.'
+      It started 3 days ago. You rated how much it bothers you as 6 out of 10. You have pain right now. Where the pain is:
+      head. You described your pain like this: throbbing. Also present: headache and one-sided headache. What the headache
+      is like: It throbs, Light bothers me. Not present: change in eyesight, seizure, bleeding that does not stop, sudden
+      trouble speaking, worst headache of their life and passing signs before the headache. Not present: possible pregnancy
+      and known long-term condition. You take these medicines regularly: Metpamid (for stomach). You do not use hormonal contraception.
+      Painkillers on 4 days a month. Your allergies: Yumuşatıcı (yumoş). You are 34 years old. Sex: female.'
+    ar: 'وصفتم شكواكم بكلماتكم هكذا: 3 gündür başımın sağ tarafı zonkluyor, ışık rahatsız ediyor. بدأت الشكوى قبل 3 أيام.
+      قيّمتم شدة الشكوى بـ 6 من 10. لديكم ألم الآن. مكان الألم: الرأس. وصفتم ألمكم هكذا: نابض. ويوجد أيضًا: الصداع وصداع في
+      جانب واحد. طبيعة الصداع: ألم نابض, الضوء يزعجني. لا يوجد: تغيّر في النظر، نوبة تشنج، نزيف لا يتوقف، صعوبة مفاجئة في
+      الكلام، أشد صداع في الحياة وعلامات مؤقتة قبل الصداع. لا يوجد: احتمال الحمل وحالة صحية مزمنة معروفة. تستخدمون هذه الأدوية
+      بانتظام: Metpamid (من أجل المعدة). لا تستخدمون وسيلة منع حمل هرمونية. مسكّن للألم 4 يومًا في الشهر. الحساسية لديكم:
+      Yumuşatıcı (yumoş). عمركم 34 سنة. الجنس: أنثى.'
     ru: 'Своими словами Вы описали жалобу так: 3 gündür başımın sağ tarafı zonkluyor, ışık rahatsız ediyor. Жалоба появилась
-      3 дн. назад. Вы оценили выраженность жалобы на 6 из 10. Сейчас у Вас есть боль. Вы показали, где болит: голова. Вы описали
-      боль так: пульсирующая. Вы также отметили: головная боль и головная боль с одной стороны. Характер головной боли: Пульсирующая
-      боль, Мне мешает свет. Вы указали, что отсутствуют: изменение зрения, судорожный приступ, кровотечение, которое не останавливается,
-      внезапные трудности с речью, самая сильная головная боль в жизни и временные признаки перед головной болью.
-      Вы указали, что отсутствуют: возможная беременность и известное хроническое заболевание. Вы регулярно принимаете эти
-      лекарства: Metpamid (назначение: желудок). Вы сказали, что не используете гормональную контрацепцию. Вы указали, сколько
-      дней в месяц принимаете обезболивающие: 4. Вы сказали, что у Вас аллергия на: Yumuşatıcı (yumoş). Ваш возраст: 34. Вы
-      указали пол: женский.'
+      3 дн. назад. Вы оценили выраженность жалобы на 6 из 10. Сейчас у Вас есть боль. Где болит: голова. Вы описали боль так:
+      пульсирующая. Также есть: головная боль и головная боль с одной стороны. Характер головной боли: Пульсирующая боль,
+      Мне мешает свет. Нет: изменение зрения, судорожный приступ, кровотечение, которое не останавливается, внезапные трудности
+      с речью, самая сильная головная боль в жизни и временные признаки перед головной болью. Нет: возможная беременность
+      и известное хроническое заболевание. Вы регулярно принимаете эти лекарства: Metpamid (назначение: желудок). Вы не используете
+      гормональную контрацепцию. Обезболивающие дней в месяц: 4. Ваши аллергии: Yumuşatıcı (yumoş). Ваш возраст: 34. Пол:
+      женский.'
   expected_staff_tr: 'Hasta şikâyetini kendi sözleriyle şöyle anlatıyor: 3 gündür başımın sağ tarafı zonkluyor, ışık rahatsız
     ediyor. Şikâyeti 3 gün önce başlamış. Şiddetini 10 üzerinden 6 olarak veriyor. Şu anda ağrısı var. Ağrının yeri olarak
     şunları gösteriyor: baş. Ağrısını şöyle tarif ediyor: zonklayıcı. Ayrıca baş ağrısı ve tek taraflı baş ağrısı tarif ediyor.
     Baş ağrısının özellikleri: Zonklayarak ağrıyor, Işık beni rahatsız ediyor. Görme değişikliği, nöbet, durmayan kanama,
-    ani konuşma güçlüğü, hayatının en şiddetli baş ağrısı ve baş ağrısından önce geçici belirti olmadığını belirtiyor.
-    Gebelik olasılığı ve bilinen uzun süreli hastalık olmadığını belirtiyor. Düzenli olarak şu ilaçları kullanıyor: Metpamid
-    (mide için). Hormonlu doğum kontrolü kullanmadığını belirtiyor. Ayda 4 gün ağrı kesici aldığını söylüyor. Şunlara alerjisi
-    olduğunu söylüyor: Yumuşatıcı (yumoş). Hasta 34 yaşında. Cinsiyet olarak kadın belirtiyor.'
+    ani konuşma güçlüğü, hayatının en şiddetli baş ağrısı ve baş ağrısından önce geçici belirti olmadığını belirtiyor. Gebelik
+    olasılığı ve bilinen uzun süreli hastalık olmadığını belirtiyor. Düzenli olarak şu ilaçları kullanıyor: Metpamid (mide
+    için). Hormonlu doğum kontrolü kullanmadığını belirtiyor. Ayda 4 gün ağrı kesici aldığını söylüyor. Şunlara alerjisi olduğunu
+    söylüyor: Yumuşatıcı (yumoş). Hasta 34 yaşında. Cinsiyet olarak kadın belirtiyor.'
 - id: sb-kar-01
   department: kardiyoloji
   answers:
@@ -159,46 +155,40 @@ cases:
   expected:
     tr: 'Şikâyetinizi kendi sözlerinizle şöyle anlattınız: merdiven çıkınca göğsüm sıkışıyor, durunca geçiyor. Şikâyetiniz
       2 hafta önce başladı. Şikâyetinizin şiddetini 10 üzerinden 5 olarak verdiniz. Ayrıca göğüs ağrısı ve dinlenince geçen
-      göğüs ağrısı olduğunu belirttiniz. Göğüs ağrınızın daha çok ne zaman geldiğini şöyle belirttiniz: yürürken ya da merdiven
-      çıkarken. Göğüs ağrısının süresi: 5 dakika. Göğüs ağrınızı şöyle tarif ettiniz: baskı veya sıkışma. Ağrının yayılması:
-      Sol kola. Çarpıntı, durmayan kanama, dinlenirken 20 dakikadan uzun göğüs ağrısı, göğüs ağrısıyla soğuk ter, göğüs ağrısıyla
-      nefes darlığı, son haftalarda artan göğüs ağrısı, bayılma ve bacaklarda şişlik olmadığını belirttiniz. Diyabet (şeker
-      hastalığı) ve yüksek tansiyon olduğunu belirttiniz. Düzenli olarak şu ilaçları kullanıyorsunuz: Beloc (sabah bir tane)
-      ve Glifor (şeker için; günde 2). Alerji olmadığını belirttiniz. Ailenizde şunlar olduğunu belirttiniz: anne, baba, kardeş
-      ya da çocuklarınızdan birinde erken yaşta kalp krizi, stent ya da bypass (erkeklerde 55, kadınlarda 65 yaşından önce).
-      Sigara içtiğinizi belirttiniz. Toplam 20 yıl, günde yaklaşık 10 sigara içtiğinizi söylediniz. 58 yaşındasınız. Cinsiyet
-      olarak erkek belirttiniz.'
+      göğüs ağrısı var. Göğüs ağrınızın daha çok geldiği zaman: yürürken ya da merdiven çıkarken. Göğüs ağrısının süresi:
+      5 dakika. Göğüs ağrınızı şöyle tarif ettiniz: baskı veya sıkışma. Ağrının yayılması: Sol kola. Çarpıntı, durmayan kanama,
+      dinlenirken 20 dakikadan uzun göğüs ağrısı, göğüs ağrısıyla soğuk ter, göğüs ağrısıyla nefes darlığı, son haftalarda
+      artan göğüs ağrısı, bayılma ve bacaklarda şişlik yok. Diyabet (şeker hastalığı) ve yüksek tansiyon var. Düzenli olarak
+      şu ilaçları kullanıyorsunuz: Beloc (sabah bir tane) ve Glifor (şeker için; günde 2). Alerji yok. Ailede: anne, baba,
+      kardeş ya da çocuklarınızdan birinde erken yaşta kalp krizi, stent ya da bypass (erkeklerde 55, kadınlarda 65 yaşından
+      önce). Sigara içiyorsunuz. Toplam 20 yıl, günde yaklaşık 10 sigara. 58 yaşındasınız. Cinsiyet: erkek.'
     en: 'In your own words, you described your complaint like this: merdiven çıkınca göğsüm sıkışıyor, durunca geçiyor. It
-      started 2 weeks ago. You rated how much it bothers you as 5 out of 10. You also mentioned: chest pain and chest pain
-      that goes with rest. You said your chest pain mostly comes: when walking or climbing stairs. How long the chest pain
-      lasts: 5 minutes. You described your chest pain as: pressure or tightness. Where the pain spreads: To the left arm.
-      You said you do not have: palpitations, bleeding that does not stop, chest pain at rest for more than twenty minutes,
-      cold sweat with chest pain, breathlessness with chest pain, chest pain getting worse in recent weeks, fainting and swollen
-      legs. You mentioned: diabetes and high blood pressure. You take these medicines regularly: Beloc (sabah bir tane) and
-      Glifor (for diabetes; twice a day). You said you do not have: allergy. You said your family has had: a heart attack,
-      a stent or a bypass at an early age in your mother, father, a brother, a sister or one of your children, before fifty-five
-      in men or sixty-five in women. You said you smoke. You said you smoked for 20 years in total, about 10 cigarettes a
-      day. You are 58 years old. You gave your sex as male.'
-    ar: 'وصفتم شكواكم بكلماتكم هكذا: merdiven çıkınca göğsüm sıkışıyor, durunca geçiyor. بدأت الشكوى قبل 2 أسبوعين. قيّمتم شدة
-      الشكوى بـ 5 من 10. وذكرتم أيضًا: ألم الصدر وألم صدر يزول بالراحة. ذكرتم متى يأتي ألم الصدر غالبًا: عند المشي أو صعود
-      الدرج. مدة ألم الصدر: 5 دقائق. وصفتم ألم الصدر هكذا: ضغط أو انقباض. انتشار الألم: إلى الذراع اليسرى. ذكرتم عدم وجود:
-      الخفقان، نزيف لا يتوقف، ألم صدر أثناء الراحة لأكثر من عشرين دقيقة، عرق بارد مع ألم الصدر، ضيق تنفس مع ألم الصدر، ألم
-      صدر يزداد في الأسابيع الأخيرة، الإغماء وتورّم الساقين. ذكرتم: السكري وارتفاع ضغط الدم. تستخدمون هذه الأدوية بانتظام:
-      Beloc (sabah bir tane) وGlifor (من أجل السكري؛ مرتان في اليوم). ذكرتم عدم وجود: الحساسية. ذكرتم أن في عائلتكم: نوبة
-      قلبية أو دعامة أو عملية مجازة في سن مبكرة لدى الأم أو الأب أو أحد الإخوة أو أحد أبنائكم، قبل الخامسة والخمسين عند الرجال
-      أو الخامسة والستين عند النساء. ذكرتم أنكم تدخّنون. قلتم إنكم دخّنتم 20 سنة في المجموع، نحو 10 سيجارة في اليوم. عمركم
-      58 سنة. ذكرتم أن جنسكم: ذكر.'
+      started 2 weeks ago. You rated how much it bothers you as 5 out of 10. Also present: chest pain and chest pain that
+      goes with rest. When your chest pain mostly comes: when walking or climbing stairs. How long the chest pain lasts: 5
+      minutes. You described your chest pain as: pressure or tightness. Where the pain spreads: To the left arm. Not present:
+      palpitations, bleeding that does not stop, chest pain at rest for more than twenty minutes, cold sweat with chest pain,
+      breathlessness with chest pain, chest pain getting worse in recent weeks, fainting and swollen legs. Present: diabetes
+      and high blood pressure. You take these medicines regularly: Beloc (sabah bir tane) and Glifor (for diabetes; twice
+      a day). Not present: allergy. In your family: a heart attack, a stent or a bypass at an early age in your mother, father,
+      a brother, a sister or one of your children, before fifty-five in men or sixty-five in women. You smoke. 20 years of
+      smoking in total, about 10 cigarettes a day. You are 58 years old. Sex: male.'
+    ar: 'وصفتم شكواكم بكلماتكم هكذا: merdiven çıkınca göğsüm sıkışıyor, durunca geçiyor. بدأت الشكوى قبل 2 أسبوعين. قيّمتم
+      شدة الشكوى بـ 5 من 10. ويوجد أيضًا: ألم الصدر وألم صدر يزول بالراحة. متى يأتي ألم الصدر غالبًا: عند المشي أو صعود الدرج.
+      مدة ألم الصدر: 5 دقائق. وصفتم ألم الصدر هكذا: ضغط أو انقباض. انتشار الألم: إلى الذراع اليسرى. لا يوجد: الخفقان، نزيف
+      لا يتوقف، ألم صدر أثناء الراحة لأكثر من عشرين دقيقة، عرق بارد مع ألم الصدر، ضيق تنفس مع ألم الصدر، ألم صدر يزداد في
+      الأسابيع الأخيرة، الإغماء وتورّم الساقين. يوجد: السكري وارتفاع ضغط الدم. تستخدمون هذه الأدوية بانتظام: Beloc (sabah
+      bir tane) وGlifor (من أجل السكري؛ مرتان في اليوم). لا يوجد: الحساسية. في العائلة: نوبة قلبية أو دعامة أو عملية مجازة
+      في سن مبكرة لدى الأم أو الأب أو أحد الإخوة أو أحد أبنائكم، قبل الخامسة والخمسين عند الرجال أو الخامسة والستين عند النساء.
+      تدخّنون. التدخين 20 سنة في المجموع، نحو 10 سيجارة في اليوم. عمركم 58 سنة. الجنس: ذكر.'
     ru: 'Своими словами Вы описали жалобу так: merdiven çıkınca göğsüm sıkışıyor, durunca geçiyor. Жалоба появилась 2 нед.
-      назад. Вы оценили выраженность жалобы на 5 из 10. Вы также отметили: боль в груди и боль в груди проходит в покое. Вы
-      сказали, когда чаще всего возникает боль в груди: при ходьбе или подъёме по лестнице. Сколько длится боль в груди: 5
-      минут. Вы описали боль в груди так: давление или сжатие. Куда отдаёт боль: В левую руку. Вы указали, что отсутствуют:
-      сердцебиение, кровотечение, которое не останавливается, боль в груди в покое дольше двадцати минут, холодный пот при
-      боли в груди, одышка при боли в груди, боль в груди усиливается в последние недели, обморок и отёки ног. Вы отметили:
-      сахарный диабет и повышенное давление. Вы регулярно принимаете эти лекарства: Beloc (sabah bir tane) и Glifor (назначение:
-      диабет; 2 раза в день). Вы указали, что отсутствуют: аллергия. Вы сказали, что в семье были: инфаркт, стент или шунтирование
+      назад. Вы оценили выраженность жалобы на 5 из 10. Также есть: боль в груди и боль в груди проходит в покое. Когда чаще
+      всего возникает боль в груди: при ходьбе или подъёме по лестнице. Сколько длится боль в груди: 5 минут. Вы описали боль
+      в груди так: давление или сжатие. Куда отдаёт боль: В левую руку. Нет: сердцебиение, кровотечение, которое не останавливается,
+      боль в груди в покое дольше двадцати минут, холодный пот при боли в груди, одышка при боли в груди, боль в груди усиливается
+      в последние недели, обморок и отёки ног. Есть: сахарный диабет и повышенное давление. Вы регулярно принимаете эти лекарства:
+      Beloc (sabah bir tane) и Glifor (назначение: диабет; 2 раза в день). Нет: аллергия. В семье: инфаркт, стент или шунтирование
       в раннем возрасте у матери, отца, брата, сестры или одного из Ваших детей: у мужчин до пятидесяти пяти лет, у женщин
-      до шестидесяти пяти. Вы сказали, что курите. Вы сказали, что курили всего лет: 20, сигарет в день: около 10. Ваш возраст:
-      58. Вы указали пол: мужской.'
+      до шестидесяти пяти. Вы курите. Курение всего лет: 20, сигарет в день: около 10. Ваш возраст: 58. Пол: мужской.'
   expected_staff_tr: 'Hasta şikâyetini kendi sözleriyle şöyle anlatıyor: merdiven çıkınca göğsüm sıkışıyor, durunca geçiyor.
     Şikâyeti 2 hafta önce başlamış. Şiddetini 10 üzerinden 5 olarak veriyor. Ayrıca göğüs ağrısı ve dinlenince geçen göğüs
     ağrısı tarif ediyor. Göğüs ağrısının daha çok ne zaman geldiğini şöyle belirtiyor: yürürken ya da merdiven çıkarken. Göğüs
@@ -250,38 +240,33 @@ cases:
   expected:
     tr: 'Şikâyetinizi kendi sözlerinizle şöyle anlattınız: beş gündür halsizim, karnım ağrıyor, ateşim çıkıyor. Şikâyetiniz
       5 gün önce başladı. Şikâyetinizin şiddetini 10 üzerinden 4 olarak verdiniz. Şu anda ağrınız var. Ağrınızı 10 üzerinden
-      5 olarak puanladınız. Ağrınız gelip gidiyor. Ağrının yeri olarak şunları gösterdiniz: karın. Ayrıca karın ağrısı, ateş,
-      bulantı, ishal ve halsizlik olduğunu belirttiniz. Ateşinizin en yüksek 38,2 derece olduğunu söylediniz. Ateşinizin 3
-      gündür sürdüğünü söylediniz. Durmayan kanama, kusmukta kan / dışkıda kan ya da kapkara (siyah) dışkı, ani ve çok şiddetli karın ağrısı ve istemeden
-      kilo kaybı olmadığını belirttiniz. Şu konularda bilmediğinizi söylediniz: gebelik olasılığı ve alerji. Uzun süreli hastalık
-      olarak şunları belirttiniz: astım. Düzenli kullanılan ilaç olmadığını belirttiniz. 45 yaşındasınız. Cinsiyet olarak
-      kadın belirttiniz.'
+      5 olarak puanladınız. Ağrınız gelip gidiyor. Ağrının yeri: karın. Ayrıca karın ağrısı, ateş, bulantı, ishal ve halsizlik
+      var. En yüksek ateşiniz: 38,2 derece. 3 gündür ateş. Durmayan kanama, kusmukta kan / dışkıda kan ya da kapkara (siyah)
+      dışkı, ani ve çok şiddetli karın ağrısı ve istemeden kilo kaybı yok. Bilmiyorum: gebelik olasılığı ve alerji. Uzun süreli
+      hastalıklar: astım. Düzenli kullanılan ilaç yok. 45 yaşındasınız. Cinsiyet: kadın.'
     en: 'In your own words, you described your complaint like this: beş gündür halsizim, karnım ağrıyor, ateşim çıkıyor. It
       started 5 days ago. You rated how much it bothers you as 4 out of 10. You have pain right now. You scored your pain
-      5 out of 10. How often the pain comes: it comes and goes. You showed where the pain is: tummy. You also mentioned: tummy pain,
-      fever, feeling sick, diarrhoea and tiredness. You said your highest temperature was 38.2 degrees. You said your
-      fever has lasted 3 days. You said you do not have: bleeding that does not stop, blood in vomit / blood in stool or pitch-black (black) stool, sudden, very
-      strong tummy pain and weight loss without trying. You said you did not know about: possible pregnancy and allergy. You
-      listed these long-term conditions: astım. You said you do not have: regular medicine. You are 45 years old. You gave
-      your sex as female.'
+      5 out of 10. How often the pain comes: it comes and goes. Where the pain is: tummy. Also present: tummy pain, fever,
+      feeling sick, diarrhoea and tiredness. Your highest temperature: 38.2 degrees. Fever for 3 days. Not present: bleeding
+      that does not stop, blood in vomit / blood in stool or pitch-black (black) stool, sudden, very strong tummy pain and
+      weight loss without trying. Not known: possible pregnancy and allergy. Long-term conditions: astım. Not present: regular
+      medicine. You are 45 years old. Sex: female.'
     ar: 'وصفتم شكواكم بكلماتكم هكذا: beş gündür halsizim, karnım ağrıyor, ateşim çıkıyor. بدأت الشكوى قبل 5 أيام. قيّمتم شدة
-      الشكوى بـ 4 من 10. لديكم ألم الآن. قيّمتم ألمكم بـ 5 من 10. عن تكرار الألم: يأتي ويذهب. أشرتم إلى مكان الألم: البطن.
-      وذكرتم أيضًا: ألم البطن، الحمّى، غثيان، إسهال والتعب. قلتم إن أعلى حرارة كانت 38.2 درجة. قلتم إن الحمّى مستمرة منذ 3
-      يوم. ذكرتم عدم وجود: نزيف لا يتوقف، دم في القيء / دم في البراز أو براز أسود قاتم (أسود)، ألم بطن مفاجئ وشديد جدًا وفقدان الوزن دون قصد. ذكرتم أنكم
-      لا تعرفون: احتمال الحمل والحساسية. ذكرتم هذه الحالات المزمنة: astım. ذكرتم عدم وجود: دواء يُستخدم بانتظام. عمركم 45
-      سنة. ذكرتم أن جنسكم: أنثى.'
+      الشكوى بـ 4 من 10. لديكم ألم الآن. قيّمتم ألمكم بـ 5 من 10. عن تكرار الألم: يأتي ويذهب. مكان الألم: البطن. ويوجد أيضًا:
+      ألم البطن، الحمّى، غثيان، إسهال والتعب. أعلى حرارة: 38.2 درجة. حمّى منذ 3 يوم. لا يوجد: نزيف لا يتوقف، دم في القيء /
+      دم في البراز أو براز أسود قاتم (أسود)، ألم بطن مفاجئ وشديد جدًا وفقدان الوزن دون قصد. غير معروف: احتمال الحمل والحساسية.
+      الحالات المزمنة: astım. لا يوجد: دواء يُستخدم بانتظام. عمركم 45 سنة. الجنس: أنثى.'
     ru: 'Своими словами Вы описали жалобу так: beş gündür halsizim, karnım ağrıyor, ateşim çıkıyor. Жалоба появилась 5 дн.
       назад. Вы оценили выраженность жалобы на 4 из 10. Сейчас у Вас есть боль. Вы оценили боль на 5 из 10. Как часто бывает
-      боль: то появляется, то проходит. Вы показали, где болит: живот. Вы также отметили: боль в животе, температура, тошнота,
-      понос и слабость. Вы указали самую высокую температуру (в градусах): 38,2. Вы указали, сколько дней держится температура:
-      3. Вы указали, что отсутствуют: кровотечение, которое не останавливается, кровь в рвоте / кровь в стуле или чёрный как дёготь (чёрный) стул, внезапная и очень
-      сильная боль в животе и потеря веса без причины. Вы сказали, что не знаете: возможная беременность и аллергия. Вы назвали
-      эти хронические заболевания: astım. Вы указали, что отсутствуют: постоянные лекарства. Ваш возраст: 45. Вы указали пол:
-      женский.'
+      боль: то появляется, то проходит. Где болит: живот. Также есть: боль в животе, температура, тошнота, понос и слабость.
+      Самая высокая температура (в градусах): 38,2. Температура держится дней: 3. Нет: кровотечение, которое не останавливается,
+      кровь в рвоте / кровь в стуле или чёрный как дёготь (чёрный) стул, внезапная и очень сильная боль в животе и потеря
+      веса без причины. Не знаю: возможная беременность и аллергия. Хронические заболевания: astım. Нет: постоянные лекарства.
+      Ваш возраст: 45. Пол: женский.'
   expected_staff_tr: 'Hasta şikâyetini kendi sözleriyle şöyle anlatıyor: beş gündür halsizim, karnım ağrıyor, ateşim çıkıyor.
     Şikâyeti 5 gün önce başlamış. Şiddetini 10 üzerinden 4 olarak veriyor. Şu anda ağrısı var. Ağrısını 10 üzerinden 5 olarak
     puanlıyor. Ağrısı gelip gidiyor. Ağrının yeri olarak şunları gösteriyor: karın. Ayrıca karın ağrısı, ateş, bulantı, ishal
     ve halsizlik tarif ediyor. Ateşinin en yüksek 38,2 derece olduğunu söylüyor. Ateşinin 3 gündür sürdüğünü söylüyor. Durmayan
-    kanama, kusmukta kan / dışkıda kan ya da kapkara (siyah) dışkı, ani ve çok şiddetli karın ağrısı ve istemeden kilo kaybı olmadığını belirtiyor. Şu
-    konularda bilmediğini söylüyor: gebelik olasılığı ve alerji. Uzun süreli hastalık olarak şunları belirtiyor: astım. Düzenli
-    kullanılan ilaç olmadığını belirtiyor. Hasta 45 yaşında. Cinsiyet olarak kadın belirtiyor.'
+    kanama, kusmukta kan / dışkıda kan ya da kapkara (siyah) dışkı, ani ve çok şiddetli karın ağrısı ve istemeden kilo kaybı
+    olmadığını belirtiyor. Şu konularda bilmediğini söylüyor: gebelik olasılığı ve alerji. Uzun süreli hastalık olarak şunları
+    belirtiyor: astım. Düzenli kullanılan ilaç olmadığını belirtiyor. Hasta 45 yaşında. Cinsiyet olarak kadın belirtiyor.'
