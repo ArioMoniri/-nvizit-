@@ -885,6 +885,9 @@ export const ar: Dict = {
       // (error-screen drafts). Until then the closest signed line: the done screen's "sent" and "finish".
       completed: "تم إرسال ما أخبرتمونا به إلى طبيبكم.",
       startOver: "إنهاء",
+      /** The completed pre-visit's two choices: finish, or redo (a new interview replaces the old). Owner rules of 24 Dec 2026; translation to be reviewed by a native speaker. */
+      doneOk: "حسنًا",
+      redo: "املؤوها من جديد",
     },
     done: {
       title: "اكتمل",

@@ -434,6 +434,9 @@ async def open_row(
                 "written_at": iso(r.written_at),
                 "red": bool(r.red),
                 "content_sha256": r.content_sha256,
+                # Owner rule (24 Dec 2026): only the newest revision is the pre-visit; an earlier one
+                # (a redo superseded it) is kept for audit and never shown as current.
+                "superseded": r.revision != row.revision,
             }
             for r in revisions
         ],

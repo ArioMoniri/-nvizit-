@@ -722,10 +722,11 @@ class TicketSessionBody(Strict):
     lookup_id: uuid.UUID
     choice_id: str = Field(min_length=1, max_length=16, pattern=r"^c[0-9]{1,3}$")
     confirmed: Literal[True]
-    # What to do with a row that is already filled: ``restart`` writes a new revision from a new
-    # interview. Left out, such a row is refused with ``previsit_exists``. A completed pre-visit is refused
-    # with ``previsit_done`` whatever this says, until an admin reopens it (one pre-visit per appointment).
-    on_existing: Literal["restart"] | None = None
+    # Owner rules of 24 Dec 2026: an open, unfinished pre-visit is always resumed, whatever this says. A
+    # completed one is answered ``previsit_done`` (an info screen: finish or redo) unless this is ``redo``
+    # (``restart`` is the same), which starts a new interview whose write supersedes the completed one.
+    # ``resume`` is accepted from booths that still send it and changes nothing.
+    on_existing: Literal["restart", "redo", "resume"] | None = None
     language: Literal["tr", "en", "ar", "ru"] = "tr"
     mode: Literal["voice", "typed"] = "typed"
     # The SHA-256 of each consent text the booth shows now (scope -> hex). A session left mid-way and
@@ -1392,6 +1393,9 @@ class LookupExisting(BaseModel):
     written_at: str | None
     revision: int
     parts: list[str]
+    #: Owner rules of 24 Dec 2026: ``open`` (an unfinished pre-visit: the booth goes on with it) or
+    #: ``complete`` (the booth says so kindly and offers finish or redo).
+    state: Literal["open", "complete"] = "open"
 
 
 class LookupAppointment(BaseModel):

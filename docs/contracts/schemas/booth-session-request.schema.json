@@ -18,6 +18,8 @@
     "on_existing": {
       "enum": [
         "restart",
+        "redo",
+        "resume",
         null
       ]
     },

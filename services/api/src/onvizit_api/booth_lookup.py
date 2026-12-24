@@ -27,7 +27,15 @@ from onvizit_obs.tlspin import pin_key
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from onvizit_api import acceptance_patients, audit, department_discovery, kiosk_errors, settings_store, tc
+from onvizit_api import (
+    acceptance_patients,
+    audit,
+    department_discovery,
+    kiosk_errors,
+    previsit_store,
+    settings_store,
+    tc,
+)
 from onvizit_api.appointments import (
     AppointmentLookup,
     LookupNoMatch,
@@ -411,27 +419,26 @@ class LookupService:
 
     @staticmethod
     async def _existing(db: AsyncSession, number: str, today: dt.date) -> dict[str, dict[str, Any]]:
+        """The person's rows from today on, by appointment id (the row's visit date is its appointment's
+        date, which need not be today). ``state``: ``complete`` for a whole pre-visit no admin reopened,
+        else ``open`` (owner rules, 24 Dec 2026): the same rule ``start_from_ticket`` applies."""
         rows = (
             await db.execute(
-                select(
-                    PrevisitRecord.appointment_id,
-                    PrevisitRecord.status,
-                    PrevisitRecord.revision,
-                    PrevisitRecord.written_at,
-                    PrevisitRecord.content_json,
-                ).where(PrevisitRecord.tc == number, PrevisitRecord.visit_date == today)
+                select(PrevisitRecord).where(PrevisitRecord.tc == number, PrevisitRecord.visit_date >= today)
             )
-        ).all()
+        ).scalars()
         out: dict[str, dict[str, Any]] = {}
         for row in rows:
             if row.status == "empty":
                 continue  # identifiers or context only: nothing the patient filled
+            complete = previsit_store.is_complete(row) and not await previsit_store.reopened(db, row)
             written = row.written_at.astimezone(ISTANBUL).isoformat() if row.written_at else None
             out[row.appointment_id] = {
                 "status": row.status,
                 "written_at": written,
                 "revision": row.revision,
                 "parts": _filled_parts(row.content_json),
+                "state": "complete" if complete else "open",
             }
         return out
 

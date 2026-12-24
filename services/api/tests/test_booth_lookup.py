@@ -354,9 +354,16 @@ async def test_an_existing_filled_row_is_reported_and_the_service_is_called_once
         "written_at": (NOON - dt.timedelta(minutes=20)).isoformat(),
         "revision": 1,
         "parts": ["complaint", "story"],  # parts that hold something; never their content
+        "state": "complete",  # owner rules of 24 Dec 2026: the booth says done, finish or redo
     }
     assert second["existing"] is None  # a row with identifiers or context only is not "existing"
-    assert third["existing"] == {"status": "in_progress", "written_at": None, "revision": 0, "parts": []}
+    assert third["existing"] == {
+        "status": "in_progress",
+        "written_at": None,
+        "revision": 0,
+        "parts": [],
+        "state": "open",  # owner rules of 24 Dec 2026: the booth goes on with it
+    }
     assert booth.stub.lookups_for(case.person.tc) == 1
     (audit,) = await _audit(raw_dsn)
     assert audit["details"] == {"outcome": "found", "appointments": 3, "existing": 2}
