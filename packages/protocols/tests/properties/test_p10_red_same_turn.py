@@ -10,7 +10,9 @@ from hypothesis import strategies as st
 from hypothesis.stateful import invariant, precondition
 
 from onvizit_protocols.red_core import (
+    RED_CORE_AFTER_FOLLOW_UP_SLOTS,
     RED_CORE_DEPARTMENT_SLOTS,
+    RED_CORE_FOLLOW_UP_SLOTS,
     RED_CORE_RULE_SLOTS,
     predicate_items,
     red_core_plan,
@@ -22,8 +24,11 @@ from properties.settings import MACHINE
 
 def _department_slot_items(pack) -> set[str]:
     code = str(getattr(pack, "department_code", "") or "")
+    # red_core_plan lets a red flag through in the department's own slots: its slots, its rule slots and
+    # its follow-ups (gastroenteroloji ``abd_faint``; ortopedi ``head_injury_loc`` and its siblings).
     own = list(RED_CORE_DEPARTMENT_SLOTS.get(code, ()))
     own += [slot for rule in RED_CORE_RULE_SLOTS.get(code, {}).values() for slot in rule]
+    own += [*RED_CORE_FOLLOW_UP_SLOTS.get(code, ()), *RED_CORE_AFTER_FOLLOW_UP_SLOTS.get(code, ())]
     return {i for slot in own for i in slot}
 
 
