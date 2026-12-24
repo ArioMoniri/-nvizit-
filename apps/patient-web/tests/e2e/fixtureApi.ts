@@ -46,6 +46,8 @@ export interface Scenario {
   redOnCorrectionYes?: boolean;
   /** Replace fields of the question served at question_1 (typed-tray checks: onset strip, 0–10 scale). */
   firstQuestion?: Json;
+  /** Replace fields of the question served at question_2 (kit 3f.2: two yes/no questions in a row). */
+  secondQuestion?: Json;
   /** Multi-turn narrative (#32): the narrative stays open for up to this many turns, until `done: true`. */
   narrativeTurns?: number;
   /** Departments the booth context lists (staff picker, patient picker); default: the fixture's three. */
@@ -307,6 +309,7 @@ export class FixtureApi {
     const ai = this.ai();
     if (ai) s.ai = ai;
     if (this.current === "question_1" && this.scenario.firstQuestion) s.question = { ...(s.question as Json), ...this.scenario.firstQuestion };
+    if (this.current === "question_2" && this.scenario.secondQuestion) s.question = { ...(s.question as Json), ...this.scenario.secondQuestion };
     if (this.current === "confirm" && this.scenario.checkQuestion) s.question = load<Json>("states/question_2.json").question;
     if (this.scenario.unbooked || this.booked === null) {
       s.booked_department = null;
