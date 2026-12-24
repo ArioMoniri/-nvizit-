@@ -153,10 +153,14 @@ for (const size of SIZES) {
 
     // Out: the writing goes, the camera moves back to the same last frame, and only then the notepad fades.
     await rule(page, "hold", ".sg-turnpad { opacity: 1 !important; transition: none !important; } .sg-turnpad .sg-note, .sg-note-x { visibility: hidden !important; }");
+    // (the camera's move is 520 ms; the notepad goes 800 ms after the key: captured as the move ends)
+    const moved = cam.evaluate((el) => new Promise<void>((done) => {
+      el.addEventListener("transitionend", () => done(), { once: true });
+      window.setTimeout(done, 700);
+    }));
     await page.keyboard.press("Escape");
-    await expect(pad).toHaveAttribute("data-back", "");
-    // (the camera's move is 520 ms; the notepad goes 800 ms after the key)
-    await page.waitForTimeout(560);
+    await moved;
+    expect(await pad.getAttribute("data-back")).toBe("");
     const back = await cam.evaluate((el) => {
       const m = new DOMMatrix(getComputedStyle(el).transform);
       return { s: m.a, x: m.e, y: m.f };
