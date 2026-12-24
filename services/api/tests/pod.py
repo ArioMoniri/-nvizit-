@@ -307,7 +307,8 @@ class Pod:
         for _ in range(3):
             if r.status_code != 409 or (r.json().get("error") or {}).get("code") != "story_not_ready":
                 break
-            if not self.services.previsit._writing:  # noqa: SLF001 - nothing being made: the answer stands
+            # The writer task, not ``_writing``: that is cleared before the texts are stored (a 409 in between).
+            if not self.services.previsit._writers:  # noqa: SLF001 - nothing being made: the answer stands
                 break
             # The texts being written, not the other background work (decision 207's late model note).
             await self.services.previsit.drain_writes()
