@@ -182,6 +182,92 @@
         0.45,
         0.77
       ]
+    },
+    "rest_wait": {
+      "file": "/stage/clips/rest-wait.mp4",
+      "duration": 5.8,
+      "loop": [
+        0,
+        5.8
+      ],
+      "paced": false,
+      "notepad": [
+        0.45,
+        0.77
+      ]
+    },
+    "rest_listen": {
+      "file": "/stage/clips/rest-listen.mp4",
+      "duration": 5.8,
+      "loop": [
+        0,
+        5.8
+      ],
+      "paced": false,
+      "notepad": [
+        0.45,
+        0.77
+      ]
+    },
+    "w_write": {
+      "file": "/stage/clips/w-write.mp4",
+      "duration": 3.88,
+      "loop": null,
+      "paced": false
+    },
+    "w_shift": {
+      "file": "/stage/clips/w-shift.mp4",
+      "duration": 3.88,
+      "loop": null,
+      "paced": false
+    },
+    "w_smile": {
+      "file": "/stage/clips/w-smile.mp4",
+      "duration": 3.88,
+      "loop": null,
+      "paced": false
+    },
+    "w_tilt": {
+      "file": "/stage/clips/w-tilt.mp4",
+      "duration": 3.88,
+      "loop": null,
+      "paced": false
+    },
+    "w_tap": {
+      "file": "/stage/clips/w-tap.mp4",
+      "duration": 3.88,
+      "loop": null,
+      "paced": false
+    },
+    "l_lean": {
+      "file": "/stage/clips/l-lean.mp4",
+      "duration": 3.88,
+      "loop": null,
+      "paced": false
+    },
+    "l_hmm": {
+      "file": "/stage/clips/l-hmm.mp4",
+      "duration": 3.88,
+      "loop": null,
+      "paced": false
+    },
+    "l_jot": {
+      "file": "/stage/clips/l-jot.mp4",
+      "duration": 3.88,
+      "loop": null,
+      "paced": false
+    },
+    "l_look": {
+      "file": "/stage/clips/l-look.mp4",
+      "duration": 3.88,
+      "loop": null,
+      "paced": false
+    },
+    "l_see": {
+      "file": "/stage/clips/l-see.mp4",
+      "duration": 3.88,
+      "loop": null,
+      "paced": false
     }
   },
   "characters": {
