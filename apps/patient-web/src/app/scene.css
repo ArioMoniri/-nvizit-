@@ -31,6 +31,8 @@
 .sg-press,
 .sg-desk,
 .sg-paperwrap {
+  /* the seal's size: the head keeps this much room on its end and this much height once approved */
+  --seal: clamp(5.5rem, 19%, 7.25rem);
   position: relative;
   min-height: 0;
   display: flex;
@@ -175,19 +177,45 @@
 }
 /* once approved, the head keeps room on its end for the seal */
 .sg-paperwrap:has(.sg-stamp) {
-  --seal-room: clamp(6rem, 22%, 8.5rem);
+  --seal-room: calc(var(--seal) - 0.4rem);
 }
 .sg-paperwrap:has(.sg-stamp) .sg-paper__doc {
-  min-height: 5rem;
+  min-height: calc(var(--seal) - 0.6rem);
+}
+/* a narrow sheet (owner v1.0.1, 360 px): the head stacks, the listen control under the title on its own
+   line at the end, the title a little tighter, and the seal smaller so the head keeps its room */
+@media (max-width: 30rem) {
+  .sg-paperwrap {
+    --seal: 4.6rem;
+  }
+  .sg-paper {
+    padding-inline: 1.1rem;
+  }
+  .sg-paper__doc {
+    flex-direction: column;
+    gap: 0.45rem;
+  }
+  .sg-paper__doc .sg-paper__head {
+    margin: 0;
+    align-self: flex-end;
+  }
+  .sg-paper__doc .sg-storyfix {
+    white-space: nowrap;
+  }
+  .sg-paper__title {
+    letter-spacing: 0.04em;
+    font-size: 0.74rem;
+  }
 }
 
 /* the seal: at the head's inline end, tilted, in the booth's blue ink, pressed into the paper */
 .sg-stamp {
   position: absolute;
-  top: -1.1rem;
-  inset-inline-end: -0.9rem;
+  /* inside the sheet (owner v1.0.1): the tilted square's corners stay in too */
+  top: 0.55rem;
+  inset-inline-end: 0.55rem;
   z-index: 3;
-  width: clamp(7.5rem, 24%, 9.5rem);
+  width: var(--seal);
   aspect-ratio: 1;
   pointer-events: none;
   transform: rotate(-14deg);
@@ -591,7 +619,19 @@
   opacity: 0;
 }
 .sg-plane__lines rect {
-  fill: rgba(29, 29, 31, 0.12);
+  fill: rgba(29, 29, 31, 0.2);
+}
+.sg-plane__lines .sg-plane__title {
+  fill: rgba(29, 29, 31, 0.55);
+}
+.sg-plane__lines .sg-plane__meta {
+  fill: rgba(29, 29, 31, 0.3);
+}
+.sg-plane__rule {
+  fill: none;
+  stroke: rgba(29, 29, 31, 0.18);
+  stroke-width: 0.8;
+  vector-effect: non-scaling-stroke;
 }
 
 /* ───────── the table and the read-aloud (approved, with research) ───────── */
