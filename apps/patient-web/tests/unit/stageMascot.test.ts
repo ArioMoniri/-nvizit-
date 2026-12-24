@@ -10,14 +10,15 @@ const turn = (phase: Phase, lip?: string | null): MascotEvent => ({ type: "turn"
 
 describe("mascot state machine", () => {
   it("follows the turn: looks up to listen, writes while the patient speaks, speaks, checks her notes", () => {
-    // At rest and while she talks with no lip-synced video: her still pose (no clip; the idle loop nods).
+    // At rest: her rest loop in the idle slot (findings 11-12); while she talks with no lip-synced video: her
+    // still pose with the voice's mouth (no clip).
     const seq: [Phase, string, string | null][] = [
-      ["listening", "look_up", null],
+      ["listening", "look_up", "idle"],
       ["hearing", "listening_notes", "notes"],
       ["thinking", "checking_notes", "check"],
       ["speaking", "speaking", null],
       ["checking", "checking_notes", "check"],
-      ["idle", "idle", null],
+      ["idle", "idle", "idle"],
     ];
     let st = initialMascot;
     for (const [phase, state, clip] of seq) {
@@ -198,7 +199,8 @@ describe("clip manifest", () => {
   it("the clips stay small and the font ships with its licence", () => {
     const pub = resolve(__dirname, "../../public");
     const total = Object.values(MANIFEST.clips).reduce((n, c) => n + (c ? statSync(pub + c.file).size : 0), 0);
-    expect(total).toBeLessThan(5 * 1024 * 1024);
+    // 6 MB since findings 11-12 (her 12 rest and listening clips, 521 KB) joined the T.C. and hearing clips.
+    expect(total).toBeLessThan(6 * 1024 * 1024);
     expect(existsSync(`${pub}/stage/fonts/InterVariable.woff2`)).toBe(true);
     expect(existsSync(`${pub}/stage/fonts/LICENSE.txt`)).toBe(true);
   });

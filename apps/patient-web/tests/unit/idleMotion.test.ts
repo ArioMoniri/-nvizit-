@@ -148,11 +148,12 @@ describe("findings 11-12 in the mascot", () => {
   const at = (playing: MascotState["playing"], over: Partial<MascotState> = {}): MascotState => ({ ...initialMascot, playing, want: playing, ...over });
   const react = (st: MascotState, clip: OptionalClip) => mascotReducer(st, { type: "react", clip, has: true });
 
-  it("rests in her own loops where they are bundled, else the idle loop", () => {
+  it("rests in her own loops where they are bundled, else her still pose (the train's rest)", () => {
     expect(frame(at("idle"), settings, FULL)).toMatchObject({ clip: "idle", src: "/stage/clips/rest-wait.mp4", loop: true, rate: 1 });
     expect(frame(at("look_up"), settings, FULL)).toMatchObject({ clip: "idle", src: "/stage/clips/rest-listen.mp4", loop: true });
-    expect(frame(at("idle"), settings, BARE).src).toBe(MANIFEST.clips.idle.file);
-    expect(frame(at("idle", { failed: ["rest_wait"] }), settings, FULL).src).toBe(MANIFEST.clips.idle.file);
+    // No rest loop (missing or broken): her still pose with the mouth, breathing (no clip plays).
+    expect(frame(at("idle"), settings, BARE)).toMatchObject({ src: null, mouth: "idle" });
+    expect(frame(at("idle", { failed: ["rest_wait"] }), settings, FULL)).toMatchObject({ src: null, mouth: "idle" });
     // The serious loop still comes first after a red flag; the notes loop while the patient speaks.
     expect(frame(at("idle", { serious: true }), settings, FULL).src).toBe(MANIFEST.clips.serious!.file);
     expect(frame(at("listening_notes"), settings, FULL).src).toBe(MANIFEST.clips.notes.file);
@@ -186,7 +187,7 @@ describe("findings 11-12 in the mascot", () => {
     // The lean-in stands in with the hearing lean-in clip.
     expect(frame(react(at("look_up"), "l_lean"), settings, BARE).src).toBe(MANIFEST.clips.lean_in!.file);
     // One with no stand-in and no clip: she rests on.
-    expect(frame(react(at("idle"), "w_smile"), settings, BARE).src).toBe(MANIFEST.clips.idle.file);
+    expect(frame(react(at("idle"), "w_smile"), settings, BARE).src).toBeNull();
     // It ends by itself.
     expect(mascotReducer(react(at("idle"), "w_tap"), { type: "ended" }).reaction).toBeNull();
   });
