@@ -21,7 +21,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from . import events as ev
 from .answer_support import guards_red_flag
 from .answerer import EMPTY_WORDINGS, child_pack, select_wording
-from .compiler import CompiledPack, derived_sources
+from .compiler import CompiledPack, clip_sha256, derived_sources, normalise_clip_text
 from .declined import REASON as DECLINED_REASON
 from .dsl import Predicate
 from .frontier import (
@@ -39,6 +39,7 @@ from .frontier import module_shut as _module_shut_for_good
 from .frontier import red_completing_items as _red_completing
 from .frontier import told_yes as _told_yes_items
 from .i18n import LocalizedPack
+from .onset_subject import ONSET_ITEMS, SIGNED_TR, onset_text
 from .phrases import told_absent_text, told_confirm_text
 from .red_core import RED_CORE_ONLY_ITEMS
 from .registry import PackRegistry
@@ -555,6 +556,8 @@ def _event_digests(raw: Sequence[Mapping[str, Any]]) -> list[bytes]:
 #: Owner finding 13: the onset numbers, one asked at most (:meth:`SessionEngine._waived`). Never red flags
 #: and never read by a RED rule (``test_flow_owner_3f2``).
 ONSET_NUMBERS = ("onset_amount", "onset_days_count", "onset_weeks_count", "onset_months_count")
+#: Kit 3f.2e: the separate onset count questions, never asked (:meth:`SessionEngine._waived`).
+ONSET_COUNT_QUESTIONS = ("onset_days_count", "onset_weeks_count", "onset_months_count")
 
 
 class SessionEngine:
@@ -1994,6 +1997,12 @@ class SessionEngine:
         known = {i for i in ONSET_NUMBERS if _is_number(acc.answers.get(i, {}).get("value")) or i in told}
         if known:
             waived |= {i for i in ONSET_NUMBERS if i not in known and i not in acc.answers}
+        # Kit 3f.2e (owner test, cardiology): onset is ONE question ("Göğüs ağrınız ne zaman başladı?").
+        # Its count and unit come from the patient's own words in that answer ("3 gün önce", "2 aydır":
+        # ``onset_amount``/``onset_unit``), else the form keeps the chosen bucket's text; the day, week
+        # and month counts are never asked as questions of their own (their ids stay for the form map,
+        # filled only when answered or told).
+        waived |= {i for i in ONSET_COUNT_QUESTIONS if i not in acc.answers}
         return frozenset(waived)
 
     def _frontier(self, acc: _Acc, pack: CompiledPack, *, preview: bool = False) -> Frontier:
@@ -2447,6 +2456,12 @@ class SessionEngine:
             if clarified
             else self._confirm_text(item, told, loc.language, pack, loc=loc, acc=acc),
         }
+        named = self._onset_named(acc, pack, item_id, loc.language, clarified, worded.source)
+        if named is not None:
+            # Kit 3f.2e (owner test): the onset question names what started ("Göğüs ağrınız ne zaman
+            # başladı?"); wording only, keyed as its own clip (said live until one is made).
+            question["text_tr"] = named
+            question["clip_sha256"] = clip_sha256(normalise_clip_text(named, "tr"), "tr")
         if acc.answerer is not None:
             question |= {"audience": worded.audience, "wording": worded.source}
         page = pack.pages.get(item_id)
@@ -2475,6 +2490,27 @@ class SessionEngine:
                 ],
             }
         return question
+
+    @staticmethod
+    def _onset_named(
+        acc: _Acc, pack: CompiledPack, item_id: str, language: str, clarified: bool, source: str | None
+    ) -> str | None:
+        """The onset question naming the told or confirmed complaint (:mod:`onset_subject`), or None:
+        not an onset item, not Turkish, a rephrasing after "Anlamadım", or a child answering in their own
+        signed words. A paediatric pack (its onset asked of the parent) says "Çocuğunuzun …", a relative
+        typing for the patient "Hastanın …"."""
+        if item_id not in ONSET_ITEMS or language != "tr" or clarified or source == "child":
+            return None
+        onset = pack.items.get("onset")
+        if onset is not None and str(onset.text_tr or "").startswith("Çocuğunuzun"):
+            whose: str | None = "Çocuğunuzun"
+        elif acc.proxy:
+            whose = "Hastanın"
+        else:
+            whose = None
+        answers = {**SessionEngine._told_values(acc), **{k: v["value"] for k, v in acc.answers.items()}}
+        text = onset_text(item_id, answers, whose=whose)
+        return text if text in SIGNED_TR else None  # only the signed table's words (C-MED gate 3f.2e)
 
     @staticmethod
     def _text_key(acc: _Acc, pack: CompiledPack, item_id: str) -> tuple[str, bool]:

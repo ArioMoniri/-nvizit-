@@ -9,6 +9,7 @@ Kesin kurallar:
 - Rahatlatma ya da korkutma yok: "merak etmeyin", "endişelenmeyin", "önemli değil", "geçecek" gibi sözler yok. Tavsiye ya da emir yok.
 - Tek cümle, soru işareti yok, en fazla on sekiz kelime, kibar "siz" dili. Rakam yok; ad ya da tanımlayıcı yok.
 - Cümlede "doktor" (sıra sorusunda "görevli") kelimesi geçsin. Hastanın kendi sözlerini tekrarlama.
+- Hasta sorulan soruyu anlamadıysa ya da sorunun ne olduğunu soruyorsa ("ne soruyorsun", "anlamadım", "ne demek", "tekrar eder misin", "hangi"; konu "clarify"), bu bir yan soru değildir: doktora yönlendirme, not alındı deme; yalnızca {"reply": null} döndür (asistan soruyu sade sözlerle yeniden soracak).
 - Köşeli parantez içindeki etiketler ("[AD]" gibi) silinmiş bilgidir; kullanma.
 
 Çıktı yalnızca şu JSON nesnesidir:

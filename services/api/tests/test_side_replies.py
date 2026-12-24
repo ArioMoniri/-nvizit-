@@ -138,3 +138,28 @@ async def test_never_on_a_red_flag_question_and_off_means_signed(pod_factory) ->
     await pod.drive(sid2, await pod.narrate(sid2, "Birkaç gündür halsizim."), until="allergies")
     out = await _ask(pod, sid2, "allergies", "bu ciddi mi")
     assert out["side"]["source"] == "signed" and pod.inference.side_requests == []
+
+
+async def test_a_clarification_request_is_asked_again_never_sent_to_the_doctor(pod_factory) -> None:
+    """Owner test 3f.2e: «ne soruyorsun?» at the allergies question was answered as a note for the doctor.
+    Topic ``clarify``: the same question again in plain words (``not_understood``), no side line, no model
+    call, no ``side_reply_given`` event and nothing in ``_onvizit.side_replies``."""
+    one = case(IdentityGenerator(seed=72), "dahiliye", age=45, sex="F")
+    pod = pod_factory(one, inference=SideInference())
+    sid, state = await pod.begin(one.person.tc)
+    state = await pod.drive(sid, await pod.narrate(sid, "Birkaç gündür halsizim."), until="allergies")
+    assert state["question"]["item_id"] == "allergies"
+    for said in ("ne soruyorsun?", "ne soruyorsun", "anlamadım", "hangi?", "what are you asking?"):
+        r = await _ask(pod, sid, "allergies", said)
+        assert r["intent"] == "not_understood", (said, r)
+        assert r["side"] is None and r["candidates"] == [], (said, r)
+    assert pod.inference.side_requests == []
+    events = await pod.fetch(
+        "SELECT payload FROM events WHERE session_id = $1 AND type = 'side_reply_given' ORDER BY seq", sid
+    )
+    assert events == []
+    # A real side question is still a side line.
+    side = await _ask(pod, sid, "allergies", "bu ciddi mi")
+    assert side["intent"] == "side_question" and side["side"]["topic"] == "doctor"
+    r = await pod.client.get(f"/api/v1/sessions/{sid}/state")
+    assert r.json()["question"]["item_id"] == "allergies"

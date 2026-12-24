@@ -92,11 +92,12 @@ def test_a_two_day_onset_is_never_asked_in_weeks(shipped: PackRegistry) -> None:
     assert "onset_weeks_count" not in asked and "onset_days_count" not in asked, asked
 
 
-def test_the_weeks_number_is_still_asked_when_no_number_was_told(shipped: PackRegistry) -> None:
-    """The signed rule is unchanged when no number is known: "Birkaç hafta önce" opens the weeks question."""
+def test_no_count_question_follows_a_bucket_with_no_number(shipped: PackRegistry) -> None:
+    """Kit 3f.2e (owner test): onset is ONE question. "Birkaç hafta önce" with no number keeps the bucket
+    (the form writes its text); the weeks question is never asked as a question of its own."""
     log = _story([("chief_complaint", "göğsümde baskı oluyor")])
     asked = _asked(shipped, log, {"chest_pain_present": "yes", "onset": "weeks"})
-    assert "onset_weeks_count" in asked, asked
+    assert "onset_weeks_count" not in asked, asked
 
 
 def test_the_onset_guard_never_drops_a_red_flag(shipped: PackRegistry) -> None:

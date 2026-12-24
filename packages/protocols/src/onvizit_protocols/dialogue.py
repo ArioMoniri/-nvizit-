@@ -12,7 +12,10 @@ medicine, a waiting time, a diagnosis), reassures, advises or runs long.
 * :func:`off_topic`: a remark about something else entirely ("Fenerbahçe maçı", "çay var mı");
 * :func:`restated`: "karnım ağrıyor dedim zaten": the complaint said again, no answer;
 * :func:`why_section`: the signed reason's section for "why are you asking?" when the item has none;
-* :func:`side_phrase`: the signed line for a topic, varied by how many side replies came before.
+* :func:`side_phrase`: the signed line for a topic, varied by how many side replies came before;
+* :func:`clarify`: "ne soruyorsun?", "anlamadım", "tekrar eder misin": the patient asks what the question
+  is. Topic ``clarify``: the booth asks the same question again in plain words (its help text), never a
+  side line, never a note for the doctor and never a patient question in the record.
 """
 
 from __future__ import annotations
@@ -35,8 +38,10 @@ __all__ = [
     "SIDE_TOPICS",
     "SIDE_VERSION",
     "WHY_SECTIONS",
+    "CLARIFY_TOPIC",
     "asks_why",
     "check_side_reply",
+    "clarify",
     "fold",
     "off_topic",
     "question_back",
@@ -101,6 +106,116 @@ WHY_SECTIONS = {
     "history": "history",
     "medications": "medicines",
 }
+
+# --------------------------------------------------------------------------- clarification requests
+
+#: Owner test 3f.2e: «ne soruyorsun?» at the allergies question was answered as a note for the doctor.
+#: A request to explain or repeat the question is topic ``clarify``: the booth re-asks the same question in
+#: plain words (``intent`` ``not_understood``), nothing is forwarded or recorded as the patient's question.
+CLARIFY_TOPIC = "clarify"
+# Folded phrases (``understand.tokens``: ç ğ ı ö ş ü folded, Arabic hamza folded): found anywhere in a
+# short reply (at most ``_CLARIFY_MAX_WORDS`` words), so "pardon ne soruyorsunuz acaba" is caught too.
+_CLARIFY_PHRASES = tuple(
+    tuple(tokens(p))
+    for p in (
+        # Turkish
+        "ne soruyorsun",
+        "ne soruyorsunuz",
+        "ne soruyosun",
+        "ne soruyonuz",
+        "neyi soruyorsun",
+        "neyi soruyorsunuz",
+        "neyi soruyosun",
+        "ne sordun",
+        "ne sordunuz",
+        "ne diyorsun",
+        "ne diyorsunuz",
+        "ne diyosun",
+        "ne dedin",
+        "ne dediniz",
+        "soru ne",
+        "soru neydi",
+        "soruyu anlamadim",
+        "anlamadim",
+        "anlayamadim",
+        "anlamiyorum",
+        "ne demek",
+        "ne demektir",
+        "ne demek istiyorsunuz",
+        "nasil yani",
+        "tekrar eder misin",
+        "tekrar eder misiniz",
+        "tekrar sor",
+        "tekrar sorar misiniz",
+        "bir daha sor",
+        "bir daha sorar misiniz",
+        "bir daha soyler misiniz",
+        "hangisi ne",
+        # English
+        "what are you asking",
+        "what do you mean",
+        "what was the question",
+        "what is the question",
+        "i dont understand",
+        "i do not understand",
+        "didnt understand",
+        "can you repeat",
+        "could you repeat",
+        "say that again",
+        # Russian
+        "что вы спрашиваете",
+        "что ты спрашиваешь",
+        "о чем вы",
+        "не понял",
+        "не поняла",
+        "не понимаю",
+        "что значит",
+        "что это значит",
+        "повторите",
+        "какой вопрос",
+        # Arabic
+        "ماذا تسال",
+        "ما السوال",
+        "لم افهم",
+        "لا افهم",
+        "ماذا تقصد",
+        "ما المقصود",
+        "اعد السوال",
+    )
+)
+#: A bare "hangi?" / "hangisi?" / "ne?" is a clarification only as (nearly) the whole reply: "hangi
+#: taraf bilmiyorum" or "ne zaman" are answers or side questions.
+_CLARIFY_ALONE = frozenset({"hangi", "hangisi", "hangisini", "ne", "neyi", "efendim", "what", "что", "ماذا"})
+_CLARIFY_MAX_WORDS = 7
+_CLARIFY_FILLER = frozenset(
+    "istiyorsunuz istiyorsun istiyosun istiyosunuz "
+    "acaba pardon efendim hocam abla abi soru soruyu sorunuzu bu bunu su sunu o onu sey seyi yani tam "
+    "biraz bir bi ben beni sizi seni hic tekrar daha lutfen please sorry sir the question this that "
+    "простите извините пожалуйста вопрос عفوا من فضلك".split()
+)
+
+
+def clarify(text: str) -> bool:
+    """The patient asks what the question is ("ne soruyorsun?", "anlamadım", "ne demek", "tekrar eder
+    misin", "nasıl yani", "hangi?", en/ru/ar): topic ``clarify``. A "why" ("neden soruyorsunuz") is
+    :func:`asks_why`, never this; a long reply is read as an answer."""
+    words = [w for w in tokens(text) if w != "?"]
+    if not words or len(words) > _CLARIFY_MAX_WORDS or asks_why(text):
+        return False
+    if len(words) <= 2 and words[0] in _CLARIFY_ALONE and all(w in _CLARIFY_ALONE | {"acaba"} for w in words):
+        return True
+    # C-MED gate (3f.2e): a clarify phrase beside a symptom or an answer ("anlamadım ama göğsüm ağrıyor",
+    # "ne demek, nefesim daralıyor", "hangi? sağ kolum uyuşuyor") is read as usual (reader, red flags):
+    # every word outside the clarify phrases must be a filler.
+    covered = [False] * len(words)
+    for p in _CLARIFY_PHRASES:
+        for i in range(len(words) - len(p) + 1):
+            if tuple(words[i : i + len(p)]) == p:
+                covered[i : i + len(p)] = [True] * len(p)
+    if not any(covered):
+        return False
+    return all(c or w in _CLARIFY_FILLER for w, c in zip(words, covered, strict=True))
+
 
 # --------------------------------------------------------------------------- side questions
 
@@ -184,8 +299,8 @@ def question_back(text: str) -> str | None:
     again; an answer said beside it in a piece of its own is still read (``answer_part``). The caller
     asks this only when the reader did not abstain on purpose ("felç mi bu?" keeps its ``question``)."""
     words = [w for w in tokens(text) if w != "?"]
-    if not words or any(w in _WHAT for w in words):
-        return None  # "kusmuk ne?", "o ne demek?": the patient did not understand the question
+    if not words or any(w in _WHAT for w in words) or clarify(text):
+        return None  # "kusmuk ne?", "o ne demek?", "what are you asking?": a clarification request
     if text.rstrip().endswith("?") or _QUESTION_PARTICLE.match(words[-1]):
         return "doctor"
     return None

@@ -92,6 +92,12 @@ describe("metaIntent", () => {
     ["hangisi ne", "not_understood"],
     ["nasıl yani", "not_understood"],
     ["?", "not_understood"],
+    // Owner test 3f.2e: «ne soruyorsun?» asks what the question is (re-asked plainly, never the doctor).
+    ["ne soruyorsun", "not_understood"],
+    ["ne soruyorsunuz", "not_understood"],
+    // C-MED gate: a symptom beside the clarify phrase goes to the server's reader, never a local re-ask.
+    ["anlamadım ama göğsüm ağrıyor", null],
+    ["ne demek, nefesim daralıyor", null],
     ["tekrar eder misiniz", "repeat"],
     // No staff-call feature (owner decision): asking for staff is not a meta intent.
     ["görevli", null],
