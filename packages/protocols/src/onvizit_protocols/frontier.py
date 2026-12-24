@@ -12,7 +12,7 @@ from collections.abc import Awaitable, Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
-from .compiler import CompiledPack
+from .compiler import CompiledPack, derived_sources
 from .red_core import RED_CORE_ONLY_ITEMS, predicate_items
 from .triage import evaluate_predicate
 
@@ -311,21 +311,62 @@ PHASE_SEVERITY_WORST = ("severity_peak", "severity_worst")
 
 
 def red_gates(pack: CompiledPack) -> frozenset[str]:
-    """Items whose answer can open a red flag or a RED-rule input (a trigger that reads them activates a
-    module or item holding one), plus the RED-rule inputs themselves (cached per pack hash). C-FLOW: these
-    keep the place they had (with the red flags of their tier), so no red flag is ever asked later."""
+    """The safety band's closure (cached per pack hash): the red flags, the "Önemli belirtiler" questions and
+    the RED-rule inputs, then, until nothing changes (C-MED gate of 10600061), the items of every trigger
+    that opens an item or module holding a band item, the precedence predecessors of every band item, and
+    the items a band item is derived from. C-FLOW: the band keeps the place it had (tier order, as before),
+    so no red flag or RED-rule input is ever asked later."""
     cached = _RED_GATES.get(pack.hash)
     if cached is None:
         reads = red_rule_inputs(pack)
-        flagged = {i for i, item in pack.items.items() if item.red_flag or i in reads}
-        flagged_modules = {pack.items[i].module for i in flagged if pack.items[i].module is not None}
-        found: set[str] = set(reads)
-        for t in pack.triggers:
-            if flagged.intersection(t.activate_items) or flagged_modules.intersection(t.activate_modules):
-                found.update(predicate_items(t.when))
-        cached = frozenset(i for i in found if i in pack.items)
+        band: set[str] = {
+            i
+            for i, item in pack.items.items()
+            if item.red_flag or i in reads or getattr(item, "section", None) == WARNING_SECTION
+        }
+        while True:
+            grown = set(band)
+            modules = {pack.items[i].module for i in grown if pack.items[i].module is not None}
+            for t in pack.triggers:
+                if grown.intersection(t.activate_items) or modules.intersection(t.activate_modules):
+                    grown.update(predicate_items(t.when))
+            for i in list(grown):
+                grown.update(pack.predecessors.get(i, ()))
+                item = pack.items.get(i)
+                if item is not None:
+                    grown.update(derived_sources(item))
+            grown = {i for i in grown if i in pack.items}
+            if grown == band:
+                break
+            band = grown
+        cached = frozenset(band)
         _RED_GATES[pack.hash] = cached
     return cached
+
+
+_BAND_RANK: dict[str, dict[str, int]] = {}
+
+
+def band_rank(pack: CompiledPack, item_id: str) -> int:
+    """The tier rank a band item is ordered by: its own, or, for an optional (T2) predecessor, T1 when a T0/T1
+    band item waits on it (precedence), so it never holds a T1 red-rule input back behind the other T1s."""
+    ranks = _BAND_RANK.get(pack.hash)
+    if ranks is None:
+        band = red_gates(pack)
+        ranks = {i: _TIER_RANK[pack.items[i].tier] for i in band}
+        changed = True
+        while changed:
+            changed = False
+            for i in band:
+                for p in pack.predecessors.get(i, ()):
+                    # Only an optional (T2) predecessor is lifted, and to T1 at most: T0/T1 keep their
+                    # old place, as on base.
+                    lifted = max(ranks[i], _TIER_RANK["T1"])
+                    if p in ranks and pack.items[p].tier == "T2" and lifted < ranks[p]:
+                        ranks[p] = lifted
+                        changed = True
+        _BAND_RANK[pack.hash] = ranks
+    return ranks.get(item_id, _TIER_RANK[pack.items[item_id].tier])
 
 
 def safety_band(pack: CompiledPack, item_id: str) -> bool:
@@ -375,7 +416,7 @@ def static_order(pack: CompiledPack, ids: Iterable[str]) -> list[str]:
         item = pack.items[i]
         if safety_band(pack, i):
             first = item.red_flag or getattr(item, "section", None) == WARNING_SECTION
-            return (0, _TIER_RANK[item.tier], 0 if first else 1, pack.order_index(i))
+            return (0, band_rank(pack, i), 0 if first else 1, pack.order_index(i))
         if item.tier == "T2" and not _pain_block(pack, i):
             # Optional questions keep their old order, after every T0 and T1 question, so the question
             # budget keeps the same ones (verifier: kadin_dogum's gravida was cut otherwise). The pain
@@ -388,12 +429,22 @@ def static_order(pack: CompiledPack, ids: Iterable[str]) -> list[str]:
 
 
 def follow_up_group(pack: CompiledPack, related: frozenset[str], item_id: str) -> int:
-    """0: the safety band (:func:`safety_band`); 1: related to what the patient described; 2: the rest.
+    """0: a red flag or T0 question of the safety band (:func:`safety_band`); 1: related to what the patient
+    described; 2: the rest.
     C-FLOW (kit 3f.2): a required T0 question outside the safety band (age, medicines, allergies) is no
     longer pulled ahead of the complaint; it is still asked (T0 is never cut), in its phase. The complaint
     band (:func:`flow_phase` band 1) is always related: the pain block stays next to the severity."""
     if safety_band(pack, item_id):
-        return 0
+        # C-MED gate of 10600061: inside the band the grouping is the old one (red flag or T0 first, then
+        # what the patient described), so a band question behind a related follow-up is never asked later.
+        item = pack.items[item_id]
+        if item.red_flag or item.tier == "T0":
+            return 0
+        return 1 if item_id in related else 2
+    # The worst-severity scale waits for the pain score (in the band since the C-MED gate), so it is skipped
+    # once a pain score is answered (engine._severity_waived) and never asked as a third scale before it.
+    if item_id in PHASE_SEVERITY_WORST:
+        return 2
     # The complaint's own band (onset, severity, its questions, pain) is what the patient described; an
     # optional (T2) question keeps the old grouping, so the budget keeps the same ones.
     if pack.items[item_id].tier == "T2" and not _pain_block(pack, item_id):

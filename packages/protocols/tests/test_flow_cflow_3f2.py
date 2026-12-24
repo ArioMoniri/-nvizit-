@@ -86,7 +86,10 @@ def test_the_history_waits_for_the_complaint() -> None:
     hist = [n for n, i in main if flow_phase(pack, i)[0] == 3]
     complaint = [n for n, i in main if flow_phase(pack, i)[0] == 1]
     assert hist and complaint and max(complaint) < min(hist), asked
-    assert asked.index("current_medicines") > asked.index("pain_score"), asked
+    # C-MED gate of 10600061: an item that gates a RED-rule input (medicines -> blood thinner) keeps its
+    # safety-band place; only the history outside the band waits for the complaint.
+    if not safety_band(pack, "current_medicines"):
+        assert asked.index("current_medicines") > asked.index("pain_score"), asked
 
 
 def test_the_worst_severity_stays_where_a_rule_reads_it() -> None:
@@ -99,8 +102,9 @@ def test_the_worst_severity_stays_where_a_rule_reads_it() -> None:
 
 
 def test_no_red_flag_moves_later() -> None:
-    """The safety band is ordered exactly as before C-FLOW (tier, red flags first, catalogue order)."""
-    from onvizit_protocols.frontier import _TIER_RANK, WARNING_SECTION, static_order
+    """The safety band is ordered as before C-FLOW (tier, red flags first, catalogue order); an optional (T2)
+    predecessor that joined the band (C-MED gate) is ordered as T1 when a T0/T1 band item waits on it."""
+    from onvizit_protocols.frontier import WARNING_SECTION, band_rank, static_order
 
     for dept in DEPTS:
         pack = REG.pack(dept)
@@ -108,7 +112,7 @@ def test_no_red_flag_moves_later() -> None:
         old = sorted(
             band,
             key=lambda i: (
-                _TIER_RANK[pack.items[i].tier],
+                band_rank(pack, i),
                 0
                 if pack.items[i].red_flag or getattr(pack.items[i], "section", None) == WARNING_SECTION
                 else 1,
@@ -117,3 +121,31 @@ def test_no_red_flag_moves_later() -> None:
         )
         new = static_order(pack, list(pack.items))
         assert new[: len(band)] == old, dept
+
+
+def test_no_red_question_is_asked_later_than_on_base() -> None:
+    """C-MED gate of 10600061: across every department x both sexes x all-no / all-yes, no red flag and no
+    RED-rule input is first asked later than on base 9a58f4e9 (fixture made by scripts/flow_red_order.py on
+    the base). Asked at the same step or sooner, or the replay ended (RED or done) no later than that step."""
+    import json
+
+    import flow_red_order
+
+    from onvizit_protocols.frontier import red_rule_inputs
+
+    base = json.loads((Path(__file__).parent / "fixtures" / "cflow_first_asks_9a58f4e9.json").read_text())
+    late: list[str] = []
+    for key, was in base.items():
+        dept, sex, policy = key.split("/")
+        pack = REG.pack(dept)
+        watched = {i for i, item in pack.items.items() if item.red_flag} | set(red_rule_inputs(pack))
+        now = flow_red_order.first_asks(REG, dept, sex, policy)
+        for item, k in was["asked"].items():
+            if item not in watched:
+                continue
+            n = now["asked"].get(item)
+            if n is None and now["end"] <= k and (now["red"] or not was["red"]):
+                continue
+            if n is None or n > k:
+                late.append(f"{key}: {item} {k} -> {n}")
+    assert not late, "\n".join(late)
