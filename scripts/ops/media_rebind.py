@@ -66,7 +66,8 @@ def main(argv: list[str]) -> int:
         return fail("MEDIA.json does not match SHA256SUMS")
     bound = {info.get("clip_manifest_sha256"), info.get("release_clip_manifest_sha256")}
     print(
-        f"media: {str(info.get('clip_manifest_sha256'))[:12]}, bound to {sorted(str(b)[:12] for b in bound if b)}; release needs {want[:12]}"
+        f"media: {str(info.get('clip_manifest_sha256'))[:12]}, "
+        f"bound to {sorted(str(b)[:12] for b in bound if b)}; release needs {want[:12]}"
     )
     if want in bound:
         print("media_rebind: already bound to this release; nothing to do")
@@ -75,7 +76,8 @@ def main(argv: list[str]) -> int:
     differ = [k for k in rel_man if k in pack and pack[k] != rel_man[k]]
     if missing or differ:
         return fail(
-            f"the media lacks {len(missing)} and differs on {len(differ)} of the release's {len(rel_man)} clips"
+            f"the media lacks {len(missing)} and differs on {len(differ)} "
+            f"of the release's {len(rel_man)} clips"
         )
     bad = []
     for k, entry in rel_man.items():
@@ -89,7 +91,8 @@ def main(argv: list[str]) -> int:
     if bad:
         return fail(f"{len(bad)} of the release's clip files are missing or differ (first {bad[0][:12]})")
     print(
-        f"media_rebind: the media holds all {len(rel_man)} clips of release manifest {want[:12]}, entries and files identical"
+        f"media_rebind: the media holds all {len(rel_man)} clips of release manifest {want[:12]}, "
+        "entries and files identical"
     )
     if not yes:
         print(
