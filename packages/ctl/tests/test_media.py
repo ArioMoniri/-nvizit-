@@ -292,12 +292,12 @@ def test_two_deltas_keep_the_media_bound_to_the_manifest_between_them(
     """12-24: a pack imported for A and extended A -> B -> C was bound to {A, C}; the release built for B
     found "no media for this release" and every line was spoken live."""
     media.import_pack(pod, io.BytesIO(make_pack()))
-    _, mid, _ = media.apply_delta(pod, io.BytesIO(make_delta(tmp_path)))
+    mid = media.apply_delta(pod, io.BytesIO(make_delta(tmp_path))).media
     middle = (pod.media / media.CLIP_MANIFEST).read_bytes()
     (tmp_path / "second").mkdir()
-    _, end, _ = media.apply_delta(
+    end = media.apply_delta(
         pod, io.BytesIO(make_delta(tmp_path / "second", new={"d" * 64: b"clip-four-audio"}, old=middle))
-    )
+    ).media
     assert end.clip_manifest_sha256 != mid.clip_manifest_sha256
     (pod.prefix / "current" / "BUNDLE.json").write_text(
         json.dumps({"clip_manifest_sha256": mid.clip_manifest_sha256})
