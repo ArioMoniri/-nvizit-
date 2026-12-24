@@ -2701,8 +2701,9 @@ class SessionEngine:
         )
 
     def _precedence(self, acc: _Acc, pack: CompiledPack | None, frontier: Frontier | None) -> dict[str, int]:
-        """Eligible item → follow-up group: 0 red flag or required T0, 1 related to what the patient
-        described, 2 the rest (what the ranker is told about each candidate)."""
+        """Eligible item → follow-up group: 0 red flag, "Önemli belirtiler" question or an item that opens
+        a red flag, 1 related to what the patient described, 2 the rest (what the ranker is told about each
+        candidate; :func:`~onvizit_protocols.frontier.follow_up_group`)."""
         if pack is None or frontier is None or acc.red is not None:
             return {}
         related = self._related(acc, pack) if acc.extraction_done else frozenset()

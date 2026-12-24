@@ -28,6 +28,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
 
 from .compiler import CompiledPack
+from .frontier import follow_up_group, order_phase
 from .red_core import predicate_items
 
 __all__ = [
@@ -54,13 +55,16 @@ def _get(state: Any, key: str) -> Any:
 
 
 def block_key(pack: CompiledPack, item_id: str, group: int | None = None) -> tuple[int, str, str]:
-    """An item's block: its follow-up group (``group``, else 0 for a red flag or T0 question and 1 for
-    the rest), its tier (the rules' order is tier first: a T1 red flag never jumps a T0 question) and its
-    module, or its section when it has none."""
+    """An item's block: its follow-up group (``group``, else 0 for what the rules' order puts first: a red
+    flag, an "Önemli belirtiler" question, the complaint's own T0 question or an item that opens a red flag,
+    and 1 for the rest), its phase in the rules' order
+    (:func:`~onvizit_protocols.frontier.order_phase`: red flags, complaint, its character, history,
+    medicines; C-FLOW kit 3f.2, it was the tier while the rules' order was tier first) and its module, or
+    its section when it has none."""
     item = pack.items[item_id]
     if group is None:
-        group = 0 if item.red_flag or item.tier == "T0" else 1
-    return group, str(item.tier), str(item.module or item.section)
+        group = 0 if follow_up_group(pack, frozenset(), item_id) == 0 else 1
+    return group, str(order_phase(pack, item_id)), str(item.module or item.section)
 
 
 def _plain_key(pack: CompiledPack, item_id: str) -> tuple[bool, str, str] | None:
@@ -68,7 +72,8 @@ def _plain_key(pack: CompiledPack, item_id: str) -> tuple[bool, str, str] | None
     item = pack.items.get(item_id)
     if item is None:
         return None
-    return bool(item.red_flag or item.tier == "T0"), str(item.tier), str(item.module or item.section)
+    first = follow_up_group(pack, frozenset(), item_id) == 0
+    return first, str(order_phase(pack, item_id)), str(item.module or item.section)
 
 
 def current_block(pack: CompiledPack, state: Any) -> tuple[int, str, str] | None:

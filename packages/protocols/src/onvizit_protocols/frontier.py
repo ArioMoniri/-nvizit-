@@ -296,35 +296,96 @@ def active_modules(pack: CompiledPack, answers: Mapping[str, Any]) -> tuple[set[
 WARNING_SECTION = "warning_signs"
 
 
-def static_order(pack: CompiledPack, ids: Iterable[str]) -> list[str]:
-    """Tier first, red flags first within a tier, then catalogue order. Owner finding 16: a question of the
-    pack's "Önemli belirtiler" section (``warning_signs``: kardiyoloji's ``cp_breathless``, a RED-rule input
-    that is no red flag) is asked with the red flags of its tier, so the section is not opened again after
-    the medicines and the allergies. Ordering only, and only ever earlier (P2, P6)."""
+#: C-FLOW (kit 3f.2, owner goal "one pattern for every department"): the phase of the visit each section
+#: belongs to. The questions follow complaint → its character (pain, details) → history → medicines and
+#: allergies; the red flags and the "Önemli belirtiler" questions come before all of them, and the family
+#: and habits block (``HISTORY_BLOCK``, ``order_last``) and the closing question after them.
+SECTION_PHASE = {"complaint": 1, "pain": 2, "details": 3, WARNING_SECTION: 3, "history": 5, "medications": 6}
+_LAST_PHASE = 7
+_RED_OPENERS: dict[str, frozenset[str]] = {}
 
-    def key(i: str) -> tuple[int, int, int]:
+
+def red_openers(pack: CompiledPack) -> frozenset[str]:
+    """Items a trigger reads that opens a red flag or a RED-rule input (cached per pack hash): age, sex,
+    pregnancy and the department's complaint openers ("Göğsünüzde ağrı … oluyor mu?"). They keep the
+    complaint's phase whatever their section, so no red flag opens later than it did (P6)."""
+    cached = _RED_OPENERS.get(pack.hash)
+    if cached is None:
+        reads = red_rule_inputs(pack)
+        found: set[str] = set()
+        for trigger in pack.triggers:
+            opened = set(trigger.activate_items) | {
+                i for i, it in pack.items.items() if it.module is not None and it.module in trigger.activate_modules
+            }
+            if any(i in pack.items and (pack.items[i].red_flag or i in reads) for i in opened):
+                found |= {i for i in predicate_items(trigger.when) if i in pack.items and not pack.is_derived(i)}
+        cached = frozenset(found)
+        _RED_OPENERS[pack.hash] = cached
+    return cached
+
+
+def _first(pack: CompiledPack, item_id: str) -> bool:
+    """A red flag, or a question of the pack's "Önemli belirtiler" section (owner finding 16)."""
+    item = pack.items[item_id]
+    return bool(item.red_flag) or getattr(item, "section", None) == WARNING_SECTION
+
+
+def static_order(pack: CompiledPack, ids: Iterable[str], related: frozenset[str] = frozenset()) -> list[str]:
+    """Red flags (and the "Önemli belirtiler" questions, owner finding 16) first, tier by tier; then every
+    other question by the phase of its section (:data:`SECTION_PHASE`): the complaint, its character, the
+    history, the medicines and allergies. The complaint's phase starts with its own T0 questions (what
+    brought the patient, since when, how bad), then the items that open a red flag (:func:`red_openers`:
+    the associated symptoms, age, sex), so the red flags they open follow at once, then the rest. Within
+    that: what the patient described (``related``) first, then tier, then catalogue order.
+
+    C-FLOW (kit 3f.2, owner findings 14 and 16): the order was tier first (every T0, then every T1, then
+    every T2), so a visit went complaint → history → medicines → complaint → pain → history → details →
+    history, and the severity scale and its "en kötü" twin were far apart. Ordering only (P2): which
+    questions are asked does not change, since the budget counts the required ones whatever their order and
+    never cuts them (P8), and the red flags still come first (P6)."""
+    openers = red_openers(pack)
+
+    def key(i: str) -> tuple[int, int, int, int, int, int, int]:
         item = pack.items[i]
-        first = item.red_flag or getattr(item, "section", None) == WARNING_SECTION
-        return (_TIER_RANK[item.tier], 0 if first else 1, pack.order_index(i))
+        tier = _TIER_RANK[item.tier]
+        if _first(pack, i):
+            return (0, tier, 0, 0, 0, 0, pack.order_index(i))
+        lead = 0 if _core_complaint(pack, i) else 1 if i in openers else 2
+        return (1, 0, order_phase(pack, i), lead, 0 if i in related else 1, tier, pack.order_index(i))
 
     return sorted(ids, key=key)
 
 
-def follow_up_group(pack: CompiledPack, related: frozenset[str], item_id: str) -> int:
-    """0: red flag or required T0; 1: related to what the patient described; 2: the rest."""
+def _core_complaint(pack: CompiledPack, item_id: str) -> bool:
+    """The complaint's own T0 question that opens no red flag: what brought the patient, since when, how bad."""
     item = pack.items[item_id]
-    if item.red_flag or item.tier == "T0":
+    return item.section == "complaint" and item.tier == "T0" and item_id not in red_openers(pack)
+
+
+def order_phase(pack: CompiledPack, item_id: str) -> int:
+    """The phase :func:`static_order` asks ``item_id`` in: 0 for a red flag or an "Önemli belirtiler"
+    question, else its section's (:data:`SECTION_PHASE`), the complaint's for an item that opens a red flag
+    (:func:`red_openers`)."""
+    if _first(pack, item_id):
+        return 0
+    if item_id in red_openers(pack):
+        return SECTION_PHASE["complaint"]
+    return SECTION_PHASE.get(getattr(pack.items[item_id], "section", ""), _LAST_PHASE)
+
+
+def follow_up_group(pack: CompiledPack, related: frozenset[str], item_id: str) -> int:
+    """The ranker's slice (``Frontier.candidates``): 0: a red flag, an "Önemli belirtiler" question, the
+    complaint's own T0 question or an item that opens a red flag (what :func:`static_order` puts first);
+    1: related to what the patient described; 2: the rest."""
+    if _first(pack, item_id) or item_id in red_openers(pack) or _core_complaint(pack, item_id):
         return 0
     return 1 if item_id in related else 2
 
 
 def follow_up_order(pack: CompiledPack, ids: Iterable[str], related: frozenset[str]) -> list[str]:
-    """Static order, or, once the patient described something, grouped by :func:`follow_up_group`
-    first (static order inside each group)."""
-    ordered = static_order(pack, ids)
-    if not related:
-        return ordered
-    return sorted(ordered, key=lambda i: follow_up_group(pack, related, i))
+    """:func:`static_order`, with what the patient described first within each phase (C-FLOW: no longer
+    a block of its own, which put a told history item before the complaint's own questions)."""
+    return static_order(pack, ids, related)
 
 
 #: Pack revision 23 (sign-off items H1 to H8, P1 to P3): the family and history block every adult and

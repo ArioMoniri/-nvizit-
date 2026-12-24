@@ -43,12 +43,17 @@ CORE = ["chief_complaint", "severity", "sex", "allergies", "severe_bleeding", "c
 
 def test_initial_frontier_is_core_items_in_static_order(pack: Any) -> None:
     f = compute_frontier(pack, fi())
-    # T0 red flags first, then T0 in catalogue order, then T1, then T2.
+    # C-FLOW (kit 3f.2): red flags first; then by phase: the complaint (its own T0 questions, then the item that
+    # opens red flags, then tier and catalogue order), its details, the history, the medicines and allergies.
     assert f.eligible == (
         "severe_bleeding",
-        *[i for i in CORE if i != "severe_bleeding"],
+        "chief_complaint",
+        "severity",
+        "chest_pain_present",
         "palpitations",
         "exercise_tolerance",
+        "sex",
+        "allergies",
     )
     assert f.required_pending[0] == "severe_bleeding"
     assert f.t2_allowed
@@ -234,8 +239,12 @@ def test_initial_coverage_and_required_set(pack: Any) -> None:
     assert f.coverage == {"t0": 0.0, "t1": 0.0, "red_flags": 0.0, "t2": 0.0}
     assert f.required_pending == (
         "severe_bleeding",
-        *[i for i in CORE if i != "severe_bleeding"],
+        "chief_complaint",
+        "severity",
+        "chest_pain_present",
         "palpitations",
+        "sex",
+        "allergies",
     )
     f = compute_frontier(pack, fi(answers={"severe_bleeding": "no", "palpitations": "no"}))
     assert f.coverage["red_flags"] == 1.0 and f.coverage["t1"] == 1.0

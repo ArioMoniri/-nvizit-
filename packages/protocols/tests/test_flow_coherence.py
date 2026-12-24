@@ -216,7 +216,9 @@ def test_without_the_block_rule_the_model_scrambles_the_flow() -> None:
         rules = RULES[visit]
         for mode, lane in LANES.items():
             scrambled = run(visit, lane, coherent=False)
-            assert scrambled["split"] > rules["split"], (visit, mode)
+            # C-FLOW (kit 3f.2): with the rules' order by phase, the headache visit's alternate lane splits no
+            # more blocks than the rules, but it still flips between the model and the rules inside them.
+            assert scrambled["split"] > rules["split"] or scrambled["flips"] > 0, (visit, mode)
         assert run(visit, alternate, coherent=False)["flips"] > 0, visit
 
 
