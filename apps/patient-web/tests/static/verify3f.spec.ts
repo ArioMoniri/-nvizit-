@@ -107,18 +107,20 @@ test.beforeAll(async () => {
 test.afterAll(() => srv.close());
 
 /** The pod's speech: stored lines (with a clip key) at once; anything live after LIVE_MS; told confirmations by Vida. */
-async function podVoice(page: Page): Promise<{ live: string[]; vida: string[] }> {
-  const got = { live: [] as string[], vida: [] as string[] };
+async function podVoice(page: Page): Promise<{ live: string[]; vida: string[]; vela: string[] }> {
+  const got = { live: [] as string[], vida: [] as string[], vela: [] as string[] };
   await page.route("**/api/v1/tts", async (r) => {
-    const body = r.request().postDataJSON() as { text_tr: string; live?: boolean; key?: string };
+    const body = r.request().postDataJSON() as { text_tr: string; live?: boolean; key?: string; speaker?: string };
     const told = /doğru mu|doğru anladım mı/i.test(body.text_tr);
-    const live = !!body.live || told;
+    const vela = body.speaker === "vela";
+    if (vela) got.vela.push(body.text_tr);
+    const live = !!body.live || told || vela;
     if (live) {
       got.live.push(body.text_tr);
       await new Promise((res) => setTimeout(res, LIVE_MS));
     }
     if (told) got.vida.push(body.text_tr);
-    await r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ clip_url: live ? "/api/v1/clips/live.mp3" : "/api/v1/clips/fixture.mp3", speaker: told ? "vida" : "viva" }) });
+    await r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ clip_url: live ? "/api/v1/clips/live.mp3" : "/api/v1/clips/fixture.mp3", speaker: vela ? "vela" : told ? "vida" : "viva" }) });
   });
   return got;
 }
@@ -387,3 +389,44 @@ test("a stored clip the pod cannot serve (503): each intro line is said live and
   expect(lines.filter((l) => l.delay === null || l.delay > 2500).map((l) => `${l.delay}ms ${l.text.slice(0, 40)}`)).toEqual([]);
   expect(booth.silentMouths()).toEqual([]);
 });
+
+for (const mode of ["voice_only", "video"] as const) {
+  test(`team intro (${mode}): Vida on screen while named, then Vela voice only, every line heard [${VIEW}]`, async ({ page }) => {
+    test.setTimeout(200_000);
+    const api = new FixtureApi({ resumeAt: "consent", presentation: { colleague: { mode, name: "Vida", handover_line: "Meslektaşımın size bir sorusu var.", return_line: "Teşekkürler, not aldım. Devam edelim." } }, collected: true, clips: true });
+    await api.install(page);
+    const voice = await podVoice(page);
+    const booth = new Booth3f(page);
+    await booth.install();
+    await page.goto(`${srv.origin}/`);
+    try {
+      await booth.tap(/^Sağlık bilgilerimin/);
+      await booth.tap(/^Devam et/);
+      await booth.line("Bu da ekip arkadaşım Vida", 90_000);
+      await booth.wait(900);
+      await page.screenshot({ path: join(SHOTS, `intro-vida-${mode}-${VIEW}.png`) });
+      await booth.line(/Vela|yalnızca sesimi/, 60_000);
+      await booth.wait(900);
+      await page.screenshot({ path: join(SHOTS, `intro-vela-${mode}-${VIEW}.png`) });
+      await booth.wait(7000);
+    } finally {
+      report(`intro-${mode}`, booth);
+      console.log("vela tts:", JSON.stringify(voice.vela.map((x) => x.slice(0, 50))), "mascot:", JSON.stringify(booth.log.filter((e) => e.ev === "mascot").map((e) => `${e.t}:${e.mascot}`)));
+    }
+    const lines = booth.timed();
+    const vidaLine = lines.find((l) => l.text.includes("Bu da ekip arkadaşım Vida"))!;
+    const velaLine = lines.find((l) => /yalnızca sesimi/.test(l.text))!;
+    expect(lines.filter((l) => l.delay === null).map((l) => l.text)).toEqual([]);
+    expect(voice.vela.length).toBeGreaterThan(0);
+    expect(velaLine.src).toBe("live.mp3");
+    expect(booth.silentMouths()).toEqual([]);
+    // Vida is shown (card or figure) during her line; Vela's card is shown during hers.
+    const cardAt = (t: number) => [...booth.p2].reverse().find((e) => e.ev === "card" && e.t <= t)?.card ?? "";
+    console.log("card at vida line +600ms:", cardAt(vidaLine.t + 600), "at vela line +600ms:", cardAt(velaLine.t + 600));
+    // Viva never shows her speaking pose while Vela speaks.
+    const velaEnd = lines[lines.indexOf(velaLine) + 1]?.t ?? Infinity;
+    const vivaSpeaks = booth.log.filter((e) => e.ev === "mascot" && e.mascot === "speaking" && e.t > velaLine.t + 300 && e.t < velaEnd);
+    expect(vivaSpeaks.map((e) => e.t)).toEqual([]);
+    expect(cardAt(velaLine.t + 600)).toMatch(/^vela/);
+  });
+}

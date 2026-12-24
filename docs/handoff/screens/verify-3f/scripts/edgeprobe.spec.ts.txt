@@ -1,0 +1,21 @@
+import { test } from "@playwright/test";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { FixtureApi } from "../e2e/fixtureApi";
+import { startStaticServer } from "./staticServer";
+for (const s of [{ n: "portrait", width: 1080, height: 1920 }, { n: "landscape", width: 1920, height: 1080 }, { n: "phone", width: 390, height: 844 }]) {
+  test(`edge ${s.n}`, async ({ page }) => {
+    await page.setViewportSize({ width: s.width, height: s.height });
+    const srv = await startStaticServer({ out: join(process.cwd(), "out") });
+    await new FixtureApi({ resumeAt: "question_1", presentation: { host: { intro_lines: [] } }, collected: true, clips: true }).install(page);
+    await page.addInitScript((c) => window.sessionStorage.setItem("onvizit.consents", JSON.stringify(c)), ["health_data_processing", "ai_processing_cross_border"]);
+    await page.goto(`${srv.origin}/`);
+    await page.waitForTimeout(6000);
+    const r = await page.evaluate(() => { const v = [...document.querySelectorAll<HTMLElement>(".sg-viva video, .sg-viva img, .sg-viva canvas")].filter((e) => e.offsetWidth > 50).map((e) => e.getBoundingClientRect()); return v.map((b) => ({ x: b.x, y: b.y, w: b.width, h: b.height })); });
+    const buf = await page.screenshot();
+    console.log("EDGE", s.n, JSON.stringify(r[0]), buf.toString("base64").length);
+    writeFileSync(`/tmp/claude-0/s/424664867463/scratchpad/edge-${process.env.TAG}-${s.n}.png`, buf);
+    writeFileSync(`/tmp/claude-0/s/424664867463/scratchpad/edge-${process.env.TAG}-${s.n}.json`, JSON.stringify(r[0]));
+    await srv.close();
+  });
+}
