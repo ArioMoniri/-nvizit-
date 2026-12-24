@@ -122,7 +122,13 @@ from onvizit_protocols.red_core import (
     red_core_told_open,
     thinner_rule_open,
 )
-from onvizit_protocols.story import CHILD_TEMPLATES, TEMPLATES, tidy_story_text, with_onset_range
+from onvizit_protocols.story import (
+    CHILD_TEMPLATES,
+    TEMPLATES,
+    onset_range_said,
+    tidy_story_text,
+    with_onset_range,
+)
 from onvizit_protocols.summary import (
     brief_with_list_rows,
     composed_value,
@@ -6341,6 +6347,11 @@ class BoothService:
             # with the answer as a note (staff see "Hastanın sözleri: …"), the value stays as confirmed.
             # Sim review r15 (M1, m4): so do a range ("üç dört ay") and numbers said for different times
             # ("şimdi bir şey yok, çıkarken olsa 6 7 olur"): the episode's numbers are never lost.
+            payload["note"] = await self.s.vault.put_text(db, session_id, "answer_note", text)
+        elif not skipped and item_id == "onset" and isinstance(text, str) and onset_range_said(text):
+            # C-TRAIN test_m3 (v1.0.0 hotfix): "4 5 ay oldu" to the onset question is stored as the signed
+            # bucket; the words go with it as a note (as a range said to a number, r15 M1), so the
+            # read-back repeats "4-5 ay önce" and staff see the patient's words.
             payload["note"] = await self.s.vault.put_text(db, session_id, "answer_note", text)
         elif (
             not skipped

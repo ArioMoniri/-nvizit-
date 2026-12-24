@@ -73,6 +73,7 @@ __all__ = [
     "story_text",
     "template_sentences",
     "tidy_story_text",
+    "onset_range_said",
     "with_onset_range",
 ]
 
@@ -1049,6 +1050,79 @@ def with_onset_range(
         ranged = ago(language, unit, n, said)
         if ranged not in text:
             text = text.replace(ago(language, unit, n), ranged, 1)
+    return _with_told_onset_range(text, rows, answers, language)
+
+
+#: Days of one onset unit, as ``summary._onset_bucket`` counts them.
+_UNIT_DAYS = {"gun": 1, "hafta": 7, "ay": 30, "yil": 365}
+_DURATION_UNIT = {"day": "gun", "week": "hafta", "month": "ay", "year": "yil"}
+
+
+def onset_range_said(text: str) -> tuple[int, int, str] | None:
+    """C-TRAIN test_m3 (v1.0.0 hotfix): the onset range the patient said ("4 5 aydır", "4-5 ay oldu",
+    "4 ile 5 ay önce") as (low, high, unit code): two close whole numbers of one unit. None otherwise."""
+    from .understand import parse_duration
+
+    d = parse_duration(text)
+    unit = _DURATION_UNIT.get(d.unit) if d is not None else None
+    if d is None or unit is None or not d.is_range or d.amount is None or d.amount_high is None:
+        return None
+    low, high = d.amount, d.amount_high
+    if not (float(low).is_integer() and float(high).is_integer() and 0 < high - low <= 2 and low >= 1):
+        return None
+    return int(low), int(high), unit
+
+
+def _onset_texts(row: Mapping[str, Any]) -> list[str]:
+    """The patient's own words behind the onset row: its note (the answer's words) and its story span."""
+    out: list[str] = []
+    for ev in row.get("evidence") or []:
+        if not isinstance(ev, Mapping) or not isinstance(ev.get("ref"), str):
+            continue
+        if ev.get("kind") == "note":
+            out.append(ev["ref"])
+        elif ev.get("kind") == "narrative_span":
+            turn, _, span = ev["ref"].rpartition("#")
+            start, _, end = span.partition("-")
+            ok = start.isdigit() and end.isdigit() and int(start) <= int(end) <= len(turn)
+            out.append(turn[int(start) : int(end)] if ok else turn)
+    return out
+
+
+def _with_told_onset_range(
+    text: str, rows: Iterable[Mapping[str, Any]], answers: Mapping[str, Any], language: str
+) -> str:
+    """C-TRAIN test_m3 (v1.0.0 hotfix): the onset said as a range ("4 5 aydır") is kept as the signed
+    bucket ("Birkaç ay önce ya da daha da önce", no single number to store); the read-back repeats the
+    range as told ("4-5 ay önce") when it falls in that bucket. Display only: the stored answer, the
+    record and the form keep the bucket."""
+    from .summary import _onset_bucket
+
+    if language not in AGO:
+        return text
+    code = (answers.get("onset") or {}).get("value")
+    for r in rows:
+        if (
+            r.get("item_id") != "onset"
+            or r.get("status") != "answered"
+            or not isinstance(r.get("value_tr"), str)
+        ):
+            continue
+        # The row may already carry the patient's words after the label ("… önce (4 5 ay oldu)").
+        bucket = r["value_tr"].split(" (", 1)[0]
+        for said in _onset_texts(r):
+            found = onset_range_said(said)
+            if found is None:
+                continue
+            low, high, unit = found
+            if code != _onset_bucket(high * _UNIT_DAYS[unit]) or code != _onset_bucket(
+                low * _UNIT_DAYS[unit]
+            ):
+                continue
+            ranged = ago(language, unit, high, f"{low}-{high}")
+            for shown in (bucket[:1].lower() + bucket[1:], bucket):
+                if shown and shown in text:
+                    return text.replace(shown, ranged, 1)
     return text
 
 
