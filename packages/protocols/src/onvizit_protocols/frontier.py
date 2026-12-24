@@ -375,6 +375,11 @@ def flow_phase(pack: CompiledPack, item_id: str) -> tuple[int, int]:
     return (2, 0)
 
 
+def _pain_block(pack: CompiledPack, item_id: str) -> bool:
+    item = pack.items[item_id]
+    return getattr(item, "section", None) == "pain" or item.module == "pain"
+
+
 def static_order(pack: CompiledPack, ids: Iterable[str]) -> list[str]:
     """The safety band first (red flags, the "Önemli belirtiler" section, RED-rule inputs and the gates in
     front of them), in the order it always had: tier first, red flags first within a tier, then catalogue
@@ -388,6 +393,11 @@ def static_order(pack: CompiledPack, ids: Iterable[str]) -> list[str]:
         if safety_band(pack, i):
             first = item.red_flag or getattr(item, "section", None) == WARNING_SECTION
             return (0, _TIER_RANK[item.tier], 0 if first else 1, pack.order_index(i))
+        if item.tier == "T2" and not _pain_block(pack, i):
+            # Optional questions keep their old order, after every T0 and T1 question, so the question
+            # budget keeps the same ones (verifier: kadin_dogum's gravida was cut otherwise). The pain
+            # block's own (signed order pain_score, pain_frequency, pain_sites) stays together.
+            return (4, 0, _TIER_RANK[item.tier], 1, pack.order_index(i))
         band, step = flow_phase(pack, i)
         return (band, step, _TIER_RANK[item.tier], 0, pack.order_index(i))
 
@@ -401,7 +411,10 @@ def follow_up_group(pack: CompiledPack, related: frozenset[str], item_id: str) -
     band (:func:`flow_phase` band 1) is always related: the pain block stays next to the severity."""
     if safety_band(pack, item_id):
         return 0
-    # The complaint's own band (onset, severity, its questions, pain) is what the patient described.
+    # The complaint's own band (onset, severity, its questions, pain) is what the patient described; an
+    # optional (T2) question keeps the old grouping, so the budget keeps the same ones.
+    if pack.items[item_id].tier == "T2" and not _pain_block(pack, item_id):
+        return 1 if item_id in related else 2
     return 1 if item_id in related or flow_phase(pack, item_id)[0] == 1 else 2
 
 

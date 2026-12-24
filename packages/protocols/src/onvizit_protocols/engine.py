@@ -555,6 +555,19 @@ def _event_digests(raw: Sequence[Mapping[str, Any]]) -> list[bytes]:
 ONSET_NUMBERS = ("onset_amount", "onset_days_count", "onset_weeks_count", "onset_months_count")
 
 
+def _severity_worst_read(pack: CompiledPack) -> frozenset[str]:
+    """C-FLOW: ``{"severity_worst"}`` when a RED rule, a staff line, a protection or a yellow rule of the pack
+    reads it (uroloji: ``p_uro_colic_nausea``, ``d_uncontrolled_colic``), else empty."""
+    if "severity_worst" in red_rule_inputs(pack):
+        return frozenset({"severity_worst"})
+    for rows in (pack.yellow_rules, pack.protections, pack.staff_lines):
+        for row in rows or ():
+            when = getattr(row, "when", None)
+            if when is not None and "severity_worst" in _predicate_items(when):
+                return frozenset({"severity_worst"})
+    return frozenset()
+
+
 class SessionEngine:
     """Stateless engine over a :class:`PackRegistry`; all state lives in the event log.
 
@@ -1980,10 +1993,11 @@ class SessionEngine:
         """C-FLOW (kit 3f.2; live visit: severity asked three times, "now", "at its worst" and the pain
         score): once the patient gave a pain score (``pain_score``, a number), the generic "at its worst"
         question (``severity_worst``, T2, asked only when ``severity_peak`` was not told) is not asked as a
-        third scale. Never where a RED rule reads ``severity_worst`` (uroloji) and never a red flag: then it
-        stays. A skip of one optional question only; no wording, rule or threshold changes."""
+        third scale. Never where any rule of the pack reads ``severity_worst`` (a RED or staff rule, a
+        protection: uroloji's colic rows) and never a red flag: then it stays. A skip of one optional question
+        only; no wording, rule or threshold changes."""
         item = pack.items.get("severity_worst")
-        if item is None or item.red_flag or "severity_worst" in red_rule_inputs(pack):
+        if item is None or item.red_flag or "severity_worst" in _severity_worst_read(pack):
             return frozenset()
         if "severity_worst" in acc.answers or not _is_number(acc.answers.get("pain_score", {}).get("value")):
             return frozenset()
