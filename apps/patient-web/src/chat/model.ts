@@ -760,7 +760,8 @@ export function chatReducer(st: ChatState, e: ChatEvent): ChatState {
     }
     case "placeSet": {
       const a = st.ask;
-      return a?.kind === "place" ? { ...st, ask: { ...a, picked: e.codes } } : st;
+      // the body map sets its whole selection: a place question, or a pack's body-place question (pain_sites)
+      return a?.kind === "place" || a?.kind === "question" ? { ...st, ask: { ...a, picked: e.codes } } : st;
     }
     case "siteToggle": {
       const a = st.ask;

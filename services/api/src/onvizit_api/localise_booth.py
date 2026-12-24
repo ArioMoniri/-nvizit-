@@ -360,6 +360,20 @@ def _voiced(
     return out
 
 
+#: The pack questions whose options are body places: on the stage they open the body map (the pack's own codes
+#: and signed labels; the map only draws them), its controls in the localisation overlay's signed words.
+BODY_SITE_ITEMS = frozenset({"pain_sites", "skin_sites"})
+
+
+async def body_map_words(svc: BoothService, db: AsyncSession, loaded: Loaded) -> dict[str, str] | None:
+    """The signed words of the body map's controls in the session's language, when the map is on, else None."""
+    doc = await active(svc, db)
+    if doc is None or not (await _knobs(db))[1]:
+        return None
+    lang = _lang(svc, loaded)
+    return {**{k: v[lang] for k, v in doc.ui.items()}, **loc.body_map_ui(doc, lang)}
+
+
 async def overlay(svc: BoothService, db: AsyncSession, loaded: Loaded, out: dict[str, Any]) -> None:
     """``state.localise``: the question on screen (null otherwise)."""
     out["localise"] = await svc.optional(None, loaded, "localise_view", None, view, svc, db, loaded)
@@ -368,6 +382,12 @@ async def overlay(svc: BoothService, db: AsyncSession, loaded: Loaded, out: dict
         # nor the booth's older site question.
         out["question"] = None
         out["site_ask"] = None
+        return
+    q = out.get("question")
+    if isinstance(q, dict) and q.get("item_id") in BODY_SITE_ITEMS and q.get("kind") == "multi_choice":
+        words = await svc.optional(None, loaded, "localise_body_map", None, body_map_words, svc, db, loaded)
+        if words:
+            out["question"] = {**q, "body_map": {"ui": words}}
 
 
 def _refused(code: str, message: str, status: int) -> SafeError:

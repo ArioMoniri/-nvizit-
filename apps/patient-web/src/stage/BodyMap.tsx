@@ -6,6 +6,7 @@ import { FOOTF, inView, isBack, isFootF, isHandF, sideOf, type Face, type ViewKe
 import { smoothPath, type Pt } from "./bodymap/geom";
 import { MapView, keyOf, type Hit, type Target, type ViewState } from "./bodymap/mapView";
 import { MapOffer } from "./bodymap/offer";
+import { siteRollup } from "./bodymap/sites";
 
 /**
  * RB-59, owner decision 135: the body map, the approved design (prototype r8, hands redrawn) in the booth.
@@ -33,6 +34,7 @@ export function BodyMap({
   fine = [],
   child = false,
   proxy = false,
+  item,
 }: {
   regions: readonly LocaliseRegion[];
   view: string;
@@ -46,11 +48,13 @@ export function BodyMap({
   child?: boolean;
   /** A parent answers for the child: "your child's right" words where they are signed. */
   proxy?: boolean;
+  /** A pack's body-place question (`pain_sites`, `skin_sites`): its option codes are the regions (bodymap/sites.ts). */
+  item?: string;
 }) {
   const uid = useId().replace(/[^A-Za-z0-9_-]/g, "");
-  const offerKey = JSON.stringify([regions.map((r) => [r.code, r.label, r.zone ?? null]), fine, child]);
+  const offerKey = JSON.stringify([regions.map((r) => [r.code, r.label, r.zone ?? null]), fine, child, item ?? null]);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed by content: a new array with the same regions is the same offer
-  const offer = useMemo(() => new MapOffer(regions, fine, child), [offerKey]);
+  const offer = useMemo(() => new MapOffer(regions, fine, child, item ? siteRollup(item) : undefined), [offerKey]);
   const svgRef = useRef<SVGSVGElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   // The page's reading direction (the figure itself is never mirrored; Ön | Arka and the foot views read with the page).

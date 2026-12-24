@@ -320,11 +320,11 @@ def test_presentation_resolves_the_colleague_in_the_intro():
     assert reg.presentation(values | {"celebrations.level": "off"})["celebrations"] == {"level": "off"}
     with pytest.raises(reg.SettingRefused):
         reg.validate("celebrations.level", "loud")
-    # Answer-tile picture movements: off until the owner approves them.
+    # Answer-tile picture movements: on by default (v1.0.0, the owner asked for them).
     sizes = {"text_size_default": "normal", "icon_size_default": "normal"}
-    assert shown["stage"] == {"icon_animations": False} | sizes
-    animated = reg.presentation(values | {"stage.icon_animations": True})["stage"]
-    assert animated == {"icon_animations": True} | sizes
+    assert shown["stage"] == {"icon_animations": True} | sizes
+    animated = reg.presentation(values | {"stage.icon_animations": False})["stage"]
+    assert animated == {"icon_animations": False} | sizes
     # The patient's sizes (RB-68): the booth's starting point; one control moves the text and the pictures.
     larger = reg.presentation(values | {"stage.text_size_default": "larger"})["stage"]
     assert larger["text_size_default"] == "larger"

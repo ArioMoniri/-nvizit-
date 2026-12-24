@@ -44,7 +44,7 @@ describe("patient sizes (textSize.ts)", () => {
 
   it("the booth's defaults apply until the patient picks; the picture default is a floor under the text", () => {
     const stage = Presentation.parse({ stage: { text_size_default: "large", icon_size_default: "larger" } }).stage;
-    expect(stage).toEqual({ icon_animations: false, text_size_default: "large", icon_size_default: "larger" });
+    expect(stage).toEqual({ icon_animations: true, text_size_default: "large", icon_size_default: "larger" });
     configureSizes(stage);
     expect([textLevel(), iconLevel()]).toEqual([1, 2]);
     stepTextLevel(-1);

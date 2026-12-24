@@ -61,6 +61,7 @@ import { distanceHint, hearingLine, type HearingKey, type HearingVerdict } from 
 import { countHearing } from "./hearingCount";
 import { distanceOf, qualityOf } from "@/lib/vad";
 import { useLineVideos } from "./lineVideos";
+import { isBodySiteItem } from "./bodymap/sites";
 import { useStageLayout } from "./useStageLayout";
 import { completingAnswer, historyOf, journeyOf, litWords, newlyComplete, padSheetOf, readingMs } from "./view";
 
@@ -1335,6 +1336,42 @@ export default function StageScreen({
         if (multi && !c.quiet) return dispatch({ type: "toggle", code: o.code });
         tapAnswer(c.label, () => (c.value === undefined ? void convo.interpret(q, c.label, "typed") : convo.pick(q, c.value, c.label)));
       };
+      // A pack's body-place question (pain_sites, skin_sites) opens the body map: the pack's own codes and labels
+      // are its regions (bodymap/sites.ts), the controls in the overlay's signed words (`q.body_map.ui`).
+      if (multi && q.body_map && isBodySiteItem(q.item_id)) {
+        const regions = options.map((o) => ({ code: o.code, label: o.label, view: "front", side: "" }));
+        return {
+          kind: "opts", shown,
+          alt: cancel,
+          node: (
+            <>
+              <BodyMap
+                regions={regions}
+                view="front"
+                picked={a.picked}
+                ui={q.body_map.ui}
+                item={q.item_id}
+                child={!!state.answerer && state.answerer.age_band !== "teen"}
+                proxy={state.answerer?.value === "parent"}
+                onSet={(codes) => dispatch({ type: "placeSet", codes })}
+              />
+              <div className="sg-row">
+                {exclusive.map((o, n) => (
+                  <Key key={o.code} kind="quiet" grow n={n} wrap onClick={() => pickOne(o)}>
+                    {o.label}
+                  </Key>
+                ))}
+                {kbKey(exclusive.length)}
+              </div>
+              <Key kind="pri" n={exclusive.length + 1} disabled={a.picked.length === 0} onClick={() => tapAnswer(labels, () => void convo.submit(q, a.picked, labels, "typed"))}>
+                <Ico name="check" />
+                {s.next}
+              </Key>
+              {tray}
+            </>
+          ),
+        };
+      }
       return {
         kind: "opts", shown,
         alt: cancel,
