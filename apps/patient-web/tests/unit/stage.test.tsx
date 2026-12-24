@@ -350,9 +350,10 @@ describe("settings applied", () => {
     const settings = { clips: true, penSound: true, penVolume: 0.15, rate: 1.2 };
     render(<Mascot className="sg-viva" frame={frame(initialMascot, settings)} onFailed={(c) => failed.push(c)} />);
     const video = document.querySelector("video")!;
-    expect(video).toHaveAttribute("src", "/stage/clips/idle.mp4");
+    // Her rest loop where she would idle (owner findings 11-12).
+    expect(video).toHaveAttribute("src", "/stage/clips/rest-wait.mp4");
     video.dispatchEvent(new Event("error"));
-    expect(failed).toEqual(["idle"]);
+    expect(failed).toEqual(["rest_wait"]);
     return waitFor(() => {
       expect(document.querySelector("video")).toBeNull();
       expect(document.querySelector(".sg-viva img")).toHaveClass("is-on");
