@@ -7306,6 +7306,18 @@ class BoothService:
             and told_check is None
             and intent in (None, "why_asked")
             and not why
+            and dialogue.clarify(text)
+        ):
+            # Owner test 3f.2e: «ne soruyorsun?» at the allergies question was answered as a note for the
+            # doctor. A clarification request (topic ``clarify``) is the same question again in plain words
+            # (``not_understood``: its help text), before any model call; never a side line, never recorded.
+            intent, candidates, abstain, correction = "not_understood", [], None, None
+        if (
+            premise is None
+            and not list_yes
+            and told_check is None
+            and intent in (None, "why_asked")
+            and not why
         ):
             topic = dialogue.side_question(text)
             if topic is not None:

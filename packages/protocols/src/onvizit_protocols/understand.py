@@ -799,6 +799,17 @@ _INTENT_PHRASES: dict[str, tuple[str, ...]] = {
         "ما دخل",
     ),
     "not_understood": (
+        # Owner test 3f.2e: «ne soruyorsun?» asks what the question is (checked before "why", below).
+        "ne soruyorsun",
+        "ne soruyorsunuz",
+        "ne soruyosun",
+        "neyi soruyorsun",
+        "neyi soruyorsunuz",
+        "ne sordunuz",
+        "what are you asking",
+        "what is the question",
+        "что вы спрашиваете",
+        "ماذا تسال",
         "anlamadim",
         "anlayamadim",
         "anlamiyorum",
@@ -908,8 +919,19 @@ def _intent_span(toks: Sequence[str], phrase: str) -> tuple[int, int] | None:
     return None if found is None else (found[0], found[1])
 
 
+# "ne soruyorsun" holds the "why" phrase "soruyorsun" ("karın ağrımı soruyorsun"); with no "neden"/"niye"
+# it asks what the question is (owner test 3f.2e), so these not_understood phrases win over "why".
+_WHAT_ASKED = ("ne soruyorsun", "ne soruyorsunuz", "ne soruyosun", "neyi soruyorsun", "neyi soruyorsunuz")
+_WHY_WORDS = frozenset({"neden", "niye", "nicin"})
+
+
 def _intent_at(toks: Sequence[str], labels: Sequence[str]) -> tuple[str, int, int] | None:
     folded_labels = " ".join(fold(label) for label in labels)
+    if not _WHY_WORDS.intersection(toks):
+        for phrase in _WHAT_ASKED:
+            span = _intent_span(toks, phrase)
+            if span is not None:
+                return "not_understood", span[0], span[1]
     for intent in _INTENT_ORDER:
         if any(t in folded_labels for t in _INTENT_TOPICS.get(intent, ())):
             continue
@@ -2298,7 +2320,17 @@ def _related_onset(d: Duration) -> tuple[tuple[str, Any], ...]:
         return (("onset_unit", code),)
     if d.amount == int(d.amount) and 1 <= d.amount <= 100:
         return (("onset_unit", code), ("onset_amount", int(d.amount)))
+    # Kit 3f.2e: «1,5 ay» keeps its amount in the next unit down (45 gün), never the unit alone.
+    down = _UNIT_DOWN.get(d.unit)
+    if down is not None:
+        smaller, factor = down
+        amount = d.amount * factor
+        if amount == int(amount) and 1 <= amount <= 100:
+            return (("onset_unit", _UNIT_CODE[smaller]), ("onset_amount", int(amount)))
     return (("onset_unit", code),)
+
+
+_UNIT_DOWN = {"year": ("month", 12), "month": ("day", 30), "week": ("day", 7)}
 
 
 def _in_range(item: ItemTerms, v: float) -> bool:

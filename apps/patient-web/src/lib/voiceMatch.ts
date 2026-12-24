@@ -31,7 +31,7 @@ export type MetaIntent = "why_asked" | "not_understood" | "repeat" | "stop" | "r
 /** Meta replies (mirrors the server's deterministic reader: tr incl. ASCII, en, ru, ar basics). */
 const META: [MetaIntent, readonly string[]][] = [
   ["why_asked", ["ne alakası var", "ne alaka", "alakası yok", "ne ilgisi var", "ilgisi yok", "neden soruyorsunuz", "neden soruyorsun", "niye soruyorsunuz", "niye soruyorsun", "niye soruyosun", "neden sordunuz", "why are you asking", "why do you ask", "what does that have to do", "зачем вы спрашиваете", "при чем тут", "причем тут", "لماذا تسأل", "ما علاقة"]],
-  ["not_understood", ["anlamadım", "anlayamadım", "anlamıyorum", "ne demek", "nasıl yani", "hangisi ne", "what do you mean", "i don't understand", "don't understand", "не понимаю", "не понял", "не поняла", "لم أفهم", "لا أفهم"]],
+  ["not_understood", ["ne soruyorsun", "ne soruyorsunuz", "ne soruyosun", "neyi soruyorsun", "neyi soruyorsunuz", "what are you asking", "что вы спрашиваете", "ماذا تسأل", "anlamadım", "anlayamadım", "anlamıyorum", "ne demek", "nasıl yani", "hangisi ne", "what do you mean", "i don't understand", "don't understand", "не понимаю", "не понял", "не поняла", "لم أفهم", "لا أفهم"]],
   ["repeat", ["tekrar eder misiniz", "tekrar eder misin", "bir daha söyler misiniz", "ne dediniz", "say that again", "повторите", "ещё раз"]],
   ["stop", ["yoruldum", "bitirmek istiyorum", "i want to stop", "хватит", "تعبت"]],
   // Pack revision 15 (sign-off item 18): "how many questions are left?", answered with the estimate.

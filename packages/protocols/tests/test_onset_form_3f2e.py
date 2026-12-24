@@ -1,0 +1,79 @@
+"""Kit 3f.2e (owner test): the one onset answer, read by the deterministic reader, fills the signed form
+map's three onset fields (muayene-2, frmnewcomplaint): ``calcDate`` (count), ``chkTime`` (G/W/M/Y only)
+and ``dtStartTime`` (dd.MM.yyyy, the visit date minus the duration). There is no hour unit: an answer in
+hours is today (the map's ``today`` convention: the visit date, no count), its words go to the story."""
+
+from __future__ import annotations
+
+from datetime import date
+from pathlib import Path
+from typing import Any
+
+import pytest
+from conftest import REPO_PACKS
+
+from onvizit_protocols import PackRegistry, form_map
+from onvizit_protocols.answer_support import item_terms
+from onvizit_protocols.understand import understand
+
+REPO_ROOT = next(p for p in Path(__file__).resolve().parents if (p / "content" / "forms").is_dir())
+MAP = form_map.load(REPO_ROOT / "content" / "forms" / "muayene.yaml")
+VISIT = date(2026, 12, 24)
+
+
+@pytest.fixture(scope="module")
+def onset_terms() -> Any:
+    return item_terms(PackRegistry.load(REPO_PACKS).pack("kardiyoloji"), "onset")
+
+
+def _answers(terms: Any, said: str) -> dict[str, Any]:
+    u = understand(terms, said)
+    assert u.candidates, said
+    top = u.candidates[0]
+    return {"onset": top.value, **dict(top.related)}
+
+
+@pytest.mark.parametrize(
+    ("said", "count", "unit", "start"),
+    [
+        ("3 saat önce", "", "", "24.12.2026"),  # no hour unit: today, the visit date
+        ("bu sabah", "", "", "24.12.2026"),
+        ("dün", "1", "G", "23.12.2026"),
+        ("dün akşam", "1", "G", "23.12.2026"),
+        ("3 gündür", "3", "G", "21.12.2026"),
+        ("üç gün önce başladı", "3", "G", "21.12.2026"),
+        ("2 haftadır", "2", "W", "10.12.2026"),
+        ("geçen hafta", "1", "W", "17.12.2026"),
+        ("4 ay önce", "4", "M", "24.08.2026"),
+        ("2 yıldır", "2", "Y", "24.12.2024"),
+    ],
+)
+def test_one_onset_answer_fills_count_unit_and_start(
+    onset_terms: Any, said: str, count: str, unit: str, start: str
+) -> None:
+    content = form_map.build_form(_answers(onset_terms, said), visit_date=VISIT, field_map=MAP).content
+    block = content["frmnewcomplaint"]
+    assert (block["calcDate"], block["chkTime"], block["dtStartTime"]) == (count, unit, start), said
+    assert block["chkTime"] in ("", "G", "W", "M", "Y")
+
+
+def test_years_without_a_number_leave_no_invented_date(onset_terms: Any) -> None:
+    content = form_map.build_form(
+        _answers(onset_terms, "yıllardır"), visit_date=VISIT, field_map=MAP, story="Şikâyet: yıllardır."
+    ).content
+    block = content["frmnewcomplaint"]
+    assert block["calcDate"] == "" and block["dtStartTime"] == ""  # never invented
+
+
+@pytest.mark.parametrize(
+    ("said", "kept"),
+    [
+        ("başım ağrıyor, Dün başladı, artarak devam etti", "başım ağrıyor"),  # the owner's record
+        ("karnım ağrıyor, bulantı var, 2 gündür", "karnım ağrıyor, bulantı var"),
+        ("Üç gündür göğüs ağrısı", "Üç gündür göğüs ağrısı"),  # one clause: as written
+        ("göğüs ağrısı, sol kola yayılıyor", "göğüs ağrısı, sol kola yayılıyor"),
+    ],
+)
+def test_the_complaint_field_holds_the_complaint_not_its_onset_or_course(said: str, kept: str) -> None:
+    content = form_map.build_form({}, visit_date=VISIT, field_map=MAP, complaint=said).content
+    assert content["frmnewcomplaint"]["complaintdefination"] == kept

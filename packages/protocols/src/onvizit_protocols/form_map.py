@@ -29,6 +29,7 @@ import calendar
 import dataclasses
 import math
 import re
+import unicodedata
 from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
@@ -700,6 +701,35 @@ def _fill_facts(field: Field, source: Source, ctx: _Context) -> _Cell:
     return _Cell(text, item if text else "")
 
 
+# Kit 3f.2e (owner check): «başım ağrıyor, Dün başladı, artarak devam etti» put the onset and the course
+# in the complaint field; they belong to the story (and the onset fields). A later clause about when it
+# started or how it went is dropped from the complaint; the first clause is always kept.
+_COURSE = re.compile(
+    r"(?:basla|devam|seyr|artarak|azalarak|giderek|beri\b|\bonce\b|gundur|haftadir|aydir|yildir|"
+    r"sabahtan|aksamdan|dun\b|bugun\b|gecen\b)"
+)
+_CLAUSE = re.compile(r"\s*[,;.]\s*")
+
+
+def _ascii(text: str) -> str:
+    folded = unicodedata.normalize("NFKD", _fold(text))
+    return "".join(ch for ch in folded if not unicodedata.combining(ch)).replace("ı", "i")
+
+
+def complaint_only(text: str) -> str:
+    """The complaint without trailing onset or course clauses («başım ağrıyor, dün başladı, artarak devam
+    etti» → «başım ağrıyor»). A single clause («Üç gündür göğüs ağrısı») is kept as written."""
+    clauses = [c for c in _CLAUSE.split(text.strip()) if c]
+    if len(clauses) < 2:
+        return text.strip()
+    kept = [clauses[0]]
+    for clause in clauses[1:]:
+        if _COURSE.search(_ascii(clause)):
+            break
+        kept.append(clause)
+    return ", ".join(kept)
+
+
 def _fill(field: Field, ctx: _Context) -> _Cell:
     source = field.source
     if source is None:
@@ -707,7 +737,8 @@ def _fill(field: Field, ctx: _Context) -> _Cell:
         return _Cell(text[: field.max_length or OTHER_TEXT_MAX].rstrip(), item)
     answer = ctx.answers.get(source.item)
     if source.rule == "complaint":
-        return _Cell(ctx.complaint.strip()[: field.max_length], source.item, ctx.placed_status)
+        text = complaint_only(ctx.complaint)
+        return _Cell(text[: field.max_length], source.item, ctx.placed_status)
     if source.rule in ("story", "section"):
         return _Cell("")  # placed from the finished story text (:func:`_place_sections`)
     if source.rule == "facts":

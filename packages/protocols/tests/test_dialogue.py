@@ -208,3 +208,70 @@ def test_the_signed_phrase_record_holds_every_line() -> None:
         assert set(d.LINES_TR) <= set(found), language
     turkish = {p.id: p.text for p in load_phrases(REPO / "content" / "phrases", "tr").phrases}
     assert all(turkish[i] == t for i, t in d.LINES_TR.items())
+
+
+# --------------------------------------------------------------------------- clarification (owner test 3f.2e)
+
+import pytest  # noqa: E402
+
+from onvizit_protocols import dialogue as _dialogue  # noqa: E402
+from onvizit_protocols.understand import detect_intent as _detect_intent  # noqa: E402
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        "ne soruyorsun?",  # the owner's case at the allergies question
+        "ne soruyorsun",
+        "Ne soruyosun",
+        "neyi soruyorsunuz",
+        "pardon ne sordunuz",
+        "anlamadım",
+        "anlamadim",
+        "ne demek",
+        "nasıl yani",
+        "tekrar eder misin",
+        "tekrar eder misiniz",
+        "hangi?",
+        "hangisi",
+        "ne?",
+        "what are you asking?",
+        "I don't understand",
+        "what do you mean",
+        "что вы спрашиваете?",
+        "не понял",
+        "повторите",
+        "ماذا تسأل؟",
+        "لم أفهم",
+    ],
+)
+def test_a_clarification_request_is_topic_clarify_never_a_side_question(said: str) -> None:
+    assert _dialogue.clarify(said), said
+    assert _dialogue.question_back(said) is None, said  # never the doctor's side line
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        "neden soruyorsunuz",  # why: the reason, not a re-ask
+        "karın ağrımı soruyorsun",
+        "bu ciddi mi?",
+        "ilacımı içebilir miyim",
+        "hangi taraf bilmiyorum",
+        "ne zaman geçer",
+        "fıstık alerjim var",
+        "yok",
+        "evet penisilin",
+        "Fenerbahçe maçı kaç kaç bitti",
+    ],
+)
+def test_answers_why_and_side_questions_are_not_clarify(said: str) -> None:
+    assert not _dialogue.clarify(said), said
+
+
+def test_ne_soruyorsun_is_not_understood_not_why() -> None:
+    assert _detect_intent("ne soruyorsun?") == "not_understood"
+    assert _detect_intent("neyi soruyorsunuz") == "not_understood"
+    assert _detect_intent("neden soruyorsunuz") == "why_asked"
+    assert _detect_intent("karın ağrımı soruyorsun") == "why_asked"
+    assert _dialogue.CLARIFY_TOPIC == "clarify"
