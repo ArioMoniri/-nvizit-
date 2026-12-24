@@ -312,3 +312,35 @@ family history, social history, other. Any item no template covers reads `fact` 
 
 Changing any sentence above needs a new sign-off recorded here (`packages/protocols/tests/test_story.py`
 checks that every template in code is written here verbatim).
+
+## Story brief templates: plain read-back (2026-12-24, owner request; wording for C-MED)
+
+Owner request 2026-12-24: the patient's read-back lists the facts plainly, without «… belirttiniz» on every line, and closes once with «Bunları belirttiniz. Doğru mu?» (a line with no facts). Patient voice only; the staff voice is unchanged. These rows replace the matching 2026-12-12 rows.
+
+| key | tr | en | ar | ru |
+|---|---|---|---|---|
+| yes | {value}. | {value}. | {value}. | {value}. |
+| yes_also | Ayrıca {value}. | Also: {value}. | وأيضًا: {value}. | Также: {value}. |
+| no | {value} yok. | Not present: {value}. | لا يوجد: {value}. | Нет: {value}. |
+| chronic_list | Uzun süreli hastalıklar: {value}. | Long-term conditions: {value}. | الحالات المزمنة: {value}. | Хронические заболевания: {value}. |
+| surgery_list | Geçirilmiş ameliyatlar: {value}. | Past operations: {value}. | العمليات السابقة: {value}. | Перенесённые операции: {value}. |
+| family | Ailede: {value}. | In your family: {value}. | في العائلة: {value}. | В семье: {value}. |
+| antipyretic_yes | Ateş düşürücü verildi. | A fever reducer was given. | أُعطي خافض للحرارة. | Жаропонижающее давали. |
+| antipyretic_no | Ateş düşürücü verilmedi. | No fever reducer was given. | لم يُعطَ خافض للحرارة. | Жаропонижающее не давали. |
+| contraception_yes | Hormonlu doğum kontrolü kullanıyorsunuz. | You use hormonal contraception. | تستخدمون وسيلة منع حمل هرمونية. | Вы используете гормональную контрацепцию. |
+| contraception_no | Hormonlu doğum kontrolü kullanmıyorsunuz. | You do not use hormonal contraception. | لا تستخدمون وسيلة منع حمل هرمونية. | Вы не используете гормональную контрацепцию. |
+| chemo_yes | Son bir ayda kemoterapi aldınız. | Chemotherapy in the last month. | تلقيتم علاجًا كيميائيًا خلال الشهر الماضي. | В последний месяц была химиотерапия. |
+| chemo_no | Son bir ayda kemoterapi almadınız. | No chemotherapy in the last month. | لم تتلقوا علاجًا كيميائيًا خلال الشهر الماضي. | В последний месяц химиотерапии не было. |
+| sex | Cinsiyet: {value}. | Sex: {value}. | الجنس: {value}. | Пол: {value}. |
+| smoking_current | Sigara içiyorsunuz. | You smoke. | تدخّنون. | Вы курите. |
+| smoking_former | Eskiden sigara içiyordunuz. | You used to smoke. | كنتم تدخّنون سابقًا. | Раньше вы курили. |
+| smoking_never | Hiç sigara içmediniz. | You have never smoked. | لم تدخّنوا أبدًا. | Вы никогда не курили. |
+| cp_trigger | Göğüs ağrınızın daha çok geldiği zaman: {value}. | When your chest pain mostly comes: {value}. | متى يأتي ألم الصدر غالبًا: {value}. | Когда чаще всего возникает боль в груди: {value}. |
+| allergies | Alerjileriniz: {value}. | Your allergies: {value}. | الحساسية لديكم: {value}. | Ваши аллергии: {value}. |
+| fever_max | En yüksek ateşiniz: {value} derece. | Your highest temperature: {value} degrees. | أعلى حرارة: {value} درجة. | Самая высокая температура (в градусах): {value}. |
+| child allergies | Çocuğunuzun alerjileri: {value}. | Your child's allergies: {value}. | الحساسية لدى طفلكم: {value}. | Аллергии ребёнка: {value}. |
+| child chronic_list | Çocuğunuzun uzun süreli hastalıkları: {value}. | Your child's long-term conditions: {value}. | الحالات المزمنة لدى طفلكم: {value}. | Хронические заболевания ребёнка: {value}. |
+| child surgery_list | Çocuğunuzun geçirdiği ameliyatlar: {value}. | Your child's past operations: {value}. | العمليات التي أجراها طفلكم: {value}. | Операции, перенесённые ребёнком: {value}. |
+| child sex | Çocuğunuzun cinsiyeti: {value}. | Your child's sex: {value}. | جنس طفلكم: {value}. | Пол ребёнка: {value}. |
+| child fever_max | Çocuğunuzun en yüksek ateşi: {value} derece. | Your child's highest temperature: {value} degrees. | أعلى حرارة لطفلكم: {value} درجة. | Самая высокая температура ребёнка (в градусах): {value}. |
+| closing | Bunları belirttiniz. Doğru mu? | You stated these. Is that correct? | هذا ما ذكرتموه. هل هو صحيح؟ | Это то, что вы указали. Всё верно? |

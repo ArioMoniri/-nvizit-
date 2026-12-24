@@ -215,11 +215,11 @@ def test_owner_brief_is_short(lang: str) -> None:
 
 def test_owner_brief_is_today_s_history_from_signed_sentences() -> None:
     assert _p5()["readback_text_tr"] == (
-        "Karın ağrısı olduğunu belirttiniz. "
+        "Karın ağrısı. "
         "Şikâyetiniz 3 hafta önce başladı. "
-        "Ayrıca yağlı ya da ağır yemekten sonra gelen ağrı ve karında belirgin şişlik olduğunu belirttiniz. "
+        "Ayrıca yağlı ya da ağır yemekten sonra gelen ağrı ve karında belirgin şişlik. "
         "Düzenli olarak şu ilaçları kullanıyorsunuz: Aspirin, Arveles, Glucophage, Lansor. "
-        "Şunlara alerjiniz olduğunu söylediniz: penisilin."
+        "Alerjileriniz: penisilin."
     )
 
 
@@ -229,12 +229,12 @@ def test_owner_brief_is_today_s_history_from_signed_sentences() -> None:
         (
             "kardiyoloji",
             {"chest_pain_present": "yes", "palpitations": "no"},
-            "Göğüs ağrısı olduğunu belirttiniz.",
+            "Göğüs ağrısı.",
         ),
         (
             "kardiyoloji",
             {"chest_pain_present": "no", "palpitations": "yes"},
-            "Çarpıntı olduğunu belirttiniz.",
+            "Çarpıntı.",
         ),
         ("dermatoloji", {"skin_sites": ["sag_el"]}, "Deri sorununun yeri: sağ el."),
     ],

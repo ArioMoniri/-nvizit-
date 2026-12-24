@@ -251,19 +251,13 @@ def test_m6_the_question_total_never_goes_down_and_rises_slowly() -> None:
 
 
 def test_m6_the_brief_keeps_the_complaint_when_the_list_sentence_reads_the_row() -> None:
-    brief = (
-        "Göğüs ağrısı olduğunu belirttiniz. Düzenli olarak şu ilaçları kullanıyorsunuz: Beloc, Ator. "
-        "Şunlara alerjiniz olduğunu söylediniz: Domates."
-    )
+    brief = "Göğüs ağrısı. Düzenli olarak şu ilaçları kullanıyorsunuz: Beloc, Ator. Alerjileriniz: Domates."
     rows = [
         _row("medicine_list", "Kullanılan ilaçlar", "Beloc (tansiyon hapı), Ator; kalp doktoru verdi"),
         _row("allergy_list", "Alerjiler", "Domates (pamador)"),
     ]
     out = brief_with_list_rows(brief, rows)
-    assert out.startswith("Göğüs ağrısı olduğunu belirttiniz. ")
+    assert out.startswith("Göğüs ağrısı. ")
     assert "kullanıyorsunuz: Beloc (tansiyon hapı), Ator; kalp doktoru verdi. " in out
-    assert out.endswith("alerjiniz olduğunu söylediniz: Domates (pamador).")
-    assert (
-        brief_with_list_rows("Göğüs ağrısı olduğunu belirttiniz.", rows)
-        == "Göğüs ağrısı olduğunu belirttiniz."
-    )
+    assert out.endswith("Alerjileriniz: Domates (pamador).")
+    assert brief_with_list_rows("Göğüs ağrısı.", rows) == "Göğüs ağrısı."

@@ -48,6 +48,7 @@ from onvizit_protocols import localisation, previsit
 from onvizit_protocols.form_map import FieldMap, FieldMapError
 from onvizit_protocols.form_maps import FormMapRegistry
 from onvizit_protocols.staff_lines import told_for_lines
+from onvizit_protocols.story import readback_closing
 from onvizit_protocols.summary import render_value, told_from_pending
 from sqlalchemy import event as sa_event
 from sqlalchemy import func, select, text
@@ -1869,6 +1870,7 @@ def icd_facts(sheet: Mapping[str, Any]) -> list[dict[str, Any]]:
 
 def _story_view(loaded: Loaded, m: _Materials) -> dict[str, Any]:
     story = m.texts["story"]
+    closing = readback_closing(m.language)
     sha = str(story["story_sha256"])
     decision = to_plain(get(loaded.state, "story_decision"))
     current = decision if decision and decision.get("story_sha256") == sha else None
@@ -1876,7 +1878,7 @@ def _story_view(loaded: Loaded, m: _Materials) -> dict[str, Any]:
         "session_id": str(loaded.session_id),
         "language": m.language,
         "story_sha256": sha,
-        "text": str(story["text"]),
+        "text": f"{story['text']} {closing}".strip(),
         "sentences": [
             {
                 "n": int(s["n"]),
@@ -1886,6 +1888,15 @@ def _story_view(loaded: Loaded, m: _Materials) -> dict[str, Any]:
                 "words": research_timing.words(str(s["text"])),
             }
             for s in story["sentences"]
+        ]
+        # Owner request 2026-12-24: said once at the end, a line with no facts (no «Düzelt»).
+        + [
+            {
+                "n": len(story["sentences"]) + 1,
+                "text": closing,
+                "fact_ids": [],
+                "words": research_timing.words(closing),
+            }
         ],
         "decision": current["decision"] if current else None,
         "can_decide": get(loaded.state, "screen") == "story" and not loaded.closed,

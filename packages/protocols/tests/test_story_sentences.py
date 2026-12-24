@@ -82,7 +82,7 @@ def test_a_negative_sentence_states_one_fact() -> None:
     negatives = [s for s in sentences() if s.polarity == "no"]
     assert {s.fact_ids for s in negatives} == {("severe_bleeding",), ("worst_headache",)}
     for s in negatives:
-        assert s.text.endswith("olmadığını belirttiniz.")
+        assert s.text.endswith(" yok.")
         assert s.step == "negatives"
 
 
@@ -96,7 +96,7 @@ def test_facts_the_signed_template_reads_together_stay_in_one_sentence() -> None
     assert "10" in smoking.text and "20" in smoking.text
     allergy = next(s for ids, s in by_ids.items() if "allergy_list" in ids)
     assert set(allergy.fact_ids) == {"allergies", "allergy_list"}
-    assert allergy.text == "Şunlara alerjiniz olduğunu söylediniz: Yumuşatıcı (yumoş)."
+    assert allergy.text == "Alerjileriniz: Yumuşatıcı (yumoş)."
 
 
 def test_the_order_is_the_anamnez_order() -> None:
@@ -126,7 +126,7 @@ def test_staff_voice_uses_the_staff_templates() -> None:
 def test_sentence_for_is_the_signed_story_of_those_facts_only() -> None:
     pack = repo().pack("noroloji")
     rows = rows_of("noroloji", HEADACHE)
-    assert sentence_for(pack, rows, HEADACHE, ["dizziness"]) == "Baş dönmesi olduğunu belirttiniz."
+    assert sentence_for(pack, rows, HEADACHE, ["dizziness"]) == "Baş dönmesi."
     assert (
         sentence_for(pack, rows, HEADACHE, ["dizziness"], voice="staff") == "Baş dönmesi olduğunu belirtiyor."
     )
@@ -144,11 +144,11 @@ def test_an_unknown_voice_is_refused() -> None:
 
 
 def test_sentence_record_carries_the_hash_of_its_own_text() -> None:
-    rec = sentence_record(3, "Baş dönmesi olduğunu belirttiniz.", ["dizziness"])
+    rec = sentence_record(3, "Baş dönmesi.", ["dizziness"])
     assert rec == {
         "n": 3,
-        "text": "Baş dönmesi olduğunu belirttiniz.",
-        "text_sha256": hashlib.sha256("Baş dönmesi olduğunu belirttiniz.".encode()).hexdigest(),
+        "text": "Baş dönmesi.",
+        "text_sha256": hashlib.sha256("Baş dönmesi.".encode()).hexdigest(),
         "origin": "template",
         "fact_ids": ["dizziness"],
         "recordable": True,
