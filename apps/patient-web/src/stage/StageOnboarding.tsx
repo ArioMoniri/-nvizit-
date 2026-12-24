@@ -13,6 +13,9 @@ import { Mascot } from "./Mascot";
 import { StageRoot } from "./StageRoot";
 import { Tick } from "./icons";
 import { frame, initialMascot } from "./mascot";
+import { useLineVideos } from "./lineVideos";
+import { keyClip, phraseClipKey } from "./tcLines";
+import { tr } from "@/i18n/tr";
 import { HaltScreen, useHaltReference } from "./HaltScreen";
 import { completedLine, haltLines, lookupRoute, reportOf, startRoute } from "./halt";
 
@@ -207,6 +210,42 @@ export function StageOnboarding({
       // no sound here
     }
   }, [sayKey, screenLang]);
+  // Kit 3f.2 (owner): she says these lines as the stage's lines are said: her lip-synced line video with its voice
+  // (its clip's key), else the Turkish line's video under this language's voice (C-MOTION's fallback), else the
+  // stage's own speaking loop; only while the line's clip sounds. Silent, she stands still (kit hotfix 3b).
+  const [voicing, setVoicing] = useState(false);
+  useEffect(() => {
+    const a = voicePlayer();
+    if (!a) return;
+    const mine = () => a.currentSrc.includes("/booth/phrase-clips/");
+    const on = () => setVoicing(mine());
+    const off = () => setVoicing(false);
+    a.addEventListener("playing", on);
+    for (const e of ["ended", "pause", "error", "emptied"]) a.addEventListener(e, off);
+    return () => {
+      a.removeEventListener("playing", on);
+      for (const e of ["ended", "pause", "error", "emptied"]) a.removeEventListener(e, off);
+    };
+  }, []);
+  const [lineKeys, setLineKeys] = useState<{ say: string; own: string | null; tr: string | null } | null>(null);
+  useEffect(() => {
+    if (!sayKey) return;
+    let live = true;
+    const own = (o as unknown as Record<string, string>)[sayKey] ?? "";
+    const base = (tr.stage.onboarding as unknown as Record<string, string>)[sayKey] ?? "";
+    void Promise.all([phraseClipKey(own, screenLang), phraseClipKey(base, "tr")]).then(([a, b]) => live && setLineKeys({ say: sayKey, own: a, tr: b }));
+    return () => {
+      live = false;
+    };
+  }, [sayKey, screenLang, o]);
+  const videos = useLineVideos([]);
+  const keys = lineKeys && lineKeys.say === sayKey ? lineKeys : null;
+  const lip = voicing && keys ? (videos.videoFor("", keyClip(keys.own)) ?? videos.videoFor("", keyClip(keys.tr))) : null;
+  const [failed, setFailed] = useState<readonly string[]>([]);
+  const speaking = voicing && presentation.mascot.clips_enabled;
+  const viva = speaking
+    ? frame({ ...initialMascot, want: "speaking", playing: "speaking", lip, failed: [...failed] }, { ...settings, clips: true })
+    : frame(initialMascot, settings);
   useEffect(
     () => () => {
       // The session's own voice takes over: nothing of these screens keeps sounding.
@@ -217,10 +256,10 @@ export function StageOnboarding({
   );
 
   return (
-    <StageRoot stage="pip" m={step === "tc" ? "onb" : step} alt={step === "appt"} label={t.stage.call} vars={{ "--dh": `${size.h}px`, "--dkw": `${size.w}px` }}>
+    <StageRoot stage="pip" m={step === "tc" ? "onb" : step} alt={step === "appt"} label={t.stage.call} vars={{ "--dh": `${size.h}px`, "--dkw": `${size.w}px` }} flags={{ voice: voicing ? (lip ? "lips" : "loop") : undefined }}>
       {({ lens }) => (
         <>
-          {presentation.mascot.enabled ? <Mascot className="sg-viva" frame={frame(initialMascot, settings)} /> : null}
+          {presentation.mascot.enabled ? <Mascot className="sg-viva" frame={viva} onFailed={(c) => setFailed((l) => (l.includes(c) ? l : [...l, c]))} /> : null}
           <main className="sg-say" aria-live="polite">
             <div className="sg-say__turn" key={step}>
               <h1 className="sg-line">{line}</h1>
