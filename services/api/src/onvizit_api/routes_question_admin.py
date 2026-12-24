@@ -8,13 +8,14 @@ Answers carry signed and approved wording, ids, hashes and counts: never anythin
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Query, Request, Response
+from onvizit_obs import SafeError
 from pydantic import BaseModel, Field
 
 from onvizit_api import catalogue as cat
-from onvizit_api import clip_kit, media
+from onvizit_api import clip_kit, media, settings_store
 from onvizit_api import question_admin as qa
 from onvizit_api.catalogue import Catalogue
 from onvizit_api.deps import admin_principal, services, tx
@@ -29,8 +30,16 @@ class StructureBody(BaseModel):
 
 
 class ClipRequestBody(BaseModel):
-    # ``department/language/key`` of the lines to ask for; none: every outdated line.
+    # ``department/language/key`` of the lines to ask for; none: every line of the purpose.
     lines: list[str] | None = Field(default=None, max_length=clip_kit.MAX_LINES)
+    # ``lipsync`` and ``video_upgrade`` answer the media banners (ONVIZIT_MEDIA_BANNERS).
+    purpose: Literal["outdated", "lipsync", "video_upgrade"] = "outdated"
+    # ``lipsync`` only: the languages to ask for (en, ar, ru); none: all three.
+    languages: list[Literal["en", "ar", "ru"]] | None = Field(default=None, max_length=3)
+
+
+def _banners_off() -> SafeError:
+    return SafeError("media_banners_off", "Bu özellik bu kurulumda kapalı.", status_code=404)
 
 
 class SignBody(BaseModel):
@@ -151,14 +160,45 @@ async def clips(request: Request, response: Response) -> dict[str, Any]:
     }
 
 
+@router.get("/clips/gaps")
+async def clip_gaps(request: Request, response: Response) -> dict[str, Any]:
+    """The media banners: en/ar/ru lines without a lip-sync video of their own, and the videos made below
+    the video quality set in the panel. ``enabled`` false (ONVIZIT_MEDIA_BANNERS off): nothing else."""
+    await admin_principal(request)
+    _no_store(response)
+    if not services(request).settings.media_banners:
+        return {"enabled": False}
+    catalogue = _catalogue(request)
+    async with tx(request) as db:
+        values = (await settings_store.snapshot(db)).values
+        found = await cat.load_media(db, catalogue.manifest)
+    quality = str(values[media.QUALITY_KEYS[media.VIDEO]])
+    return {"enabled": True, **clip_kit.media_gaps(catalogue, found, quality)}
+
+
 @router.post("/clips/request")
 async def clip_request(body: ClipRequestBody, request: Request) -> Response:
     """The clip request as a file to carry to a connected machine (no patient data)."""
     who = await admin_principal(request, *media.MEDIA_ROLES)
+    if body.purpose != "outdated" and not services(request).settings.media_banners:
+        raise _banners_off()
     catalogue = _catalogue(request)
     async with tx(request) as db:
-        found = await clip_kit.build_request(db, catalogue, who, only=body.lines)
-    name = f"klip-talebi-{found['request_id'][:8]}.json"
+        quality = None
+        if body.purpose == "video_upgrade":
+            values = (await settings_store.snapshot(db)).values
+            quality = str(values[media.QUALITY_KEYS[media.VIDEO]])
+        found = await clip_kit.build_request(
+            db,
+            catalogue,
+            who,
+            only=body.lines,
+            purpose=body.purpose,
+            languages=list(body.languages) if body.languages else None,
+            video_quality=quality,
+        )
+    stem = {"outdated": "klip-talebi", "lipsync": "video-talebi", "video_upgrade": "video-kalite-talebi"}
+    name = f"{stem[body.purpose]}-{found['request_id'][:8]}.json"
     return Response(
         clip_kit.canonical_bytes(found),
         media_type="application/json",
