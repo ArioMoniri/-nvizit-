@@ -50,7 +50,16 @@ async def _typed_visit(
     """Answer every question with typed words: "hayır" to yes/no, "yok" to free text (``words`` per item)."""
     words, answers = words or {}, answers or {}
     asked: list[str] = []
+    reopened = False
     for n in range(90):
+        if state["screen"] == "narrative" and asked and not reopened:
+            # Sim review r13 M6: a told red flag answered "no" opens the story again; the patient is done.
+            reopened = True
+            r = await pod.client.post(
+                f"/api/v1/sessions/{sid}/narrative", json={"done": True, "source": "typed"}
+            )
+            assert r.status_code == 200, r.text
+            state = r.json()
         if state["screen"] != "question":
             break
         q = state["question"]
