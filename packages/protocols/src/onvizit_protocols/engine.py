@@ -574,13 +574,14 @@ class SessionEngine:
         self._resumes: OrderedDict[bytes, _Resume] = OrderedDict()
 
     def _token(self, acc: _Acc) -> tuple[Any, ...]:
-        """What a resumed replay depends on besides the log: the session's pack and its ask-direct list."""
+        """What a resumed replay depends on besides the log: the session's pack, its ask-direct list and
+        the ``TOLD_DENIED_RED`` switch (a RED it decided is latched in the snapshot)."""
         if acc.department is None or not self.registry.has(acc.department):
             return (acc.department,)
         pack = self.registry.pack(acc.department)
         direct = getattr(self.registry, "ask_direct", None)
         extra = direct(pack.department_code) if callable(direct) else frozenset()
-        return (acc.department, pack.hash, tuple(sorted(extra)))
+        return (acc.department, pack.hash, tuple(sorted(extra)), TOLD_DENIED_RED)
 
     def _resume(self, digests: Sequence[bytes]) -> tuple[int, _Resume | None]:
         for k in range(len(digests), 0, -1):
@@ -2155,9 +2156,70 @@ class SessionEngine:
         }
 
     def _triage(self, acc: _Acc, pack: CompiledPack) -> TriageResult:
-        return evaluate(
+        result = evaluate(
             pack, {k: v["value"] for k, v in acc.answers.items()}, [*acc.review, *_conflict(acc, pack)]
         )
+        if result.level == "RED":
+            return result
+        told = self._told_red(acc, pack)
+        if not told:
+            return result
+        rule = next(r for r in pack.red_rules if r.id in told)
+        fired = (*told, *result.rules_fired)
+        return TriageResult("RED", fired, rule.id, rule.script_id, result.yellow_review)
+
+    def _told_red_values(
+        self, acc: _Acc, pack: CompiledPack, rule: Any
+    ) -> tuple[dict[str, Any], list[str]] | None:
+        """``TOLD_DENIED_RED``: the values one listed RED rule may read with the story's told values of its
+        denied inputs (the patient's own answers, ``source == "answer"``, and nothing else), and those
+        inputs; None when the rule is not listed or no yes/no input of it was told «evet» and answered
+        «hayır»."""
+        if not TOLD_DENIED_RED or rule.id not in TOLD_DENIED_RED_RULES:
+            return None
+        reads = _predicate_items(rule.when)
+        told = {
+            i: v
+            for i, v in self._told_denied(acc).items()
+            if i in reads
+            and i in pack.items
+            and pack.items[i].kind == "yes_no"
+            and v == "yes"
+            and acc.answers[i].get("value") == "no"
+        }
+        if not told:
+            return None
+        own = {k: v["value"] for k, v in acc.answers.items() if v.get("source") == "answer" and k not in told}
+        return own | told, sorted(told)
+
+    def _told_red(self, acc: _Acc, pack: CompiledPack) -> dict[str, list[str]]:
+        """The listed RED rules that hold only with a told-then-denied input (rule id → those inputs), in
+        rule order. Never a rule that holds on the answers alone (that one fires as before)."""
+        out: dict[str, list[str]] = {}
+        values = {k: v["value"] for k, v in acc.answers.items()}
+        for rule in pack.red_rules:
+            read = self._told_red_values(acc, pack, rule)
+            if read is None or evaluate_predicate(rule.when, values):
+                continue
+            told_values, items = read
+            if not evaluate_predicate(rule.when, told_values):
+                continue
+            # C-MED decision A (#271 8028086632): at least one input of the rule is the patient's own
+            # answer, and the rule needs it. A rule held up by told-then-denied inputs alone (dahiliye
+            # with low urine and fever both denied, nefroloji's single-input r_low_urine) is no RED: the
+            # staff get the «Çelişki» lines only.
+            own_reads = (_predicate_items(rule.when) - set(items)) & told_values.keys()
+            if evaluate_predicate(rule.when, {k: v for k, v in told_values.items() if k not in own_reads}):
+                continue
+            # Only the told inputs the rule needs (verifier note C): one it holds without is dropped.
+            needed = list(items)
+            for item_id in items:
+                without = {k: v for k, v in told_values.items() if k != item_id}
+                if len(needed) > 1 and evaluate_predicate(rule.when, without):
+                    needed.remove(item_id)
+                    told_values = without
+            out[rule.id] = needed
+        return out
 
     def _derive(self, acc: _Acc) -> Frontier | None:
         if acc.department is None:
@@ -2165,6 +2227,17 @@ class SessionEngine:
         pack = self.registry.pack(acc.department)
         self._settle_restated(acc, pack, acc.last_seq)
         result = self._triage(acc, pack)
+        told_red = self._told_red(acc, pack)
+        for rule_id, items in told_red.items():
+            # TOLD_DENIED_RED: the told input a RED rule read gets the staff «Çelişki» line (decision 148's),
+            # a red-flag gate too (instead of decision 161's öykü note: this visit's RED rests on it).
+            for item_id in items:
+                mark = acc.told_denied_marks.get(item_id)
+                if mark is None:
+                    acc.told_denied_marks[item_id] = {"at": acc.last_at, "seq": acc.last_seq, "rule": rule_id}
+                elif "rule" not in mark:
+                    mark["rule"] = rule_id  # a denied red flag marked before the rule held (verifier note B)
+                acc.told_denied_gate_marks.pop(item_id, None)
         # Site retest 2026-12-22 (k1, k2b): a red flag the story told as "yes" and the patient then
         # answered "no", in either flow (data for the staff line, never triage).
         values_now = {k: v["value"] for k, v in acc.answers.items()}
@@ -2186,6 +2259,8 @@ class SessionEngine:
                 if item_id in red_flag_gates(pack)
                 else None
             )
+            if marks is acc.told_denied_gate_marks and item_id in acc.told_denied_marks:
+                continue  # the staff line of a told input a RED rule read (above)
             if marks is not None and item_id not in marks:
                 marks[item_id] = {"at": acc.last_at, "seq": acc.last_seq}
         if acc.flow == 2:
@@ -2198,6 +2273,14 @@ class SessionEngine:
                         "at": acc.last_at,
                         "seq": acc.last_seq,
                         "items": [item for item, _ in matched_items(rule.when, values)],
+                    }
+                elif rule.id not in acc.red_marks and rule.id in told_red:
+                    read = self._told_red_values(acc, pack, rule)
+                    assert read is not None
+                    acc.red_marks[rule.id] = {
+                        "at": acc.last_at,
+                        "seq": acc.last_seq,
+                        "items": [item for item, _ in matched_items(rule.when, read[0])],
                     }
             for rule in pack.yellow_rules:
                 note = rule.staff_note_tr or ""
@@ -2788,6 +2871,7 @@ class SessionEngine:
             ],
             told_denied_marks=[
                 {"item_id": item_id, "at": _iso(mark["at"]), "seq": mark["seq"]}
+                | ({"rule": mark["rule"]} if "rule" in mark else {})
                 for item_id, mark in sorted(acc.told_denied_marks.items(), key=lambda kv: kv[1]["seq"])
             ],
             told_denied_gate_marks=[
@@ -3195,6 +3279,26 @@ ANSWER_CHECK = "answer_check"
 #: revision 29 S1 scope ("never for a told fall"); the owner signed it off as revision 30 (#271 8022577785),
 #: with the staff wording «Çelişki: {label}: hikâyede “{told}” anlattı; soruda “{answer}” dedi.»
 TOLD_GATE_KEPT = True
+
+#: C-MED proposal 8026271250, approved by the owner behind this switch (on: C-MED gate #271 8028086632): RED
+#: rules below may read the story's told value of an input the patient then denied (``_told_denied``: the
+#: «düştüm» a «düşmedim» contradicted), only when every other input they read is the patient's own answer and
+#: the rule needs at least one of those own answers (decision A: never on denied told inputs alone).
+#: Escalation only: a rule that holds on the answers alone fires as before, a told value never lowers a level,
+#: the stored answer stays as given and the item gets the staff «Çelişki» line (``told_denied_marks``).
+TOLD_DENIED_RED = True
+TOLD_DENIED_RED_RULES = frozenset(
+    {
+        "r_fall_hip_cannot_bear",  # ortopedi
+        "r_septic_joint",  # ortopedi
+        "r_uro_fever_colic",  # uroloji
+        "r_infant_fever",  # çocuk packs
+        "r_low_urine",  # dahiliye, nefroloji
+        "r_cp_breathless",  # kardiyoloji
+        "r_ectopic_signs",  # kadın doğum
+        "r_reliever_failing_severe",  # göğüs hastalıkları
+    }
+)
 #: The fact origins that are the patient's own story (``narrative`` and a later story turn).
 _STORY_ORIGINS = frozenset({"narrative", "late"})
 #: Owner decision 203: the answer sources that are the patient's own statement of a fact (an answer, a

@@ -251,11 +251,12 @@ def told_denied(pack: CompiledPack, marks: Iterable[Mapping[str, Any]]) -> list[
     """``_onvizit.told_denied``: one audit entry per red flag the story told and the patient denied
     (``told_denied_marks`` of the engine), shaped like a red source: ``kind``, ``item_id``, the signed
     ``label``, the ``answer`` ("Hayır") and ``at``. Kept although the visit is non-red. A red-flag gate
-    is never one (owner decision 161: :func:`told_denied_gate`)."""
+    is never one (owner decision 161: :func:`told_denied_gate`), unless a RED rule read its told value
+    (``TOLD_DENIED_RED``: the mark names the ``rule``)."""
     out: list[dict[str, str]] = []
     for mark in marks:
         item = pack.items.get(str(mark.get("item_id")))
-        if item is None or not item.red_flag:
+        if item is None or not (item.red_flag or mark.get("rule")):
             continue
         out.append(
             {
