@@ -290,14 +290,22 @@ export function IdleWarning({ idle, who = "patient" }: { idle: Idle; who?: "pati
   const { t } = useI18n();
   const left = idle.secondsLeft ?? 0;
   const staff = who === "staff";
+  const open = idle.secondsLeft != null;
+  // Kit 3f.2 (C-SIM finding 6, #271 8023214132): the modal opens with focus on "Devam ediyorum", never on
+  // "Ben değilim / yeni hasta", so one Enter or Space keeps the visit instead of wiping it. The Dialog's own
+  // effect (showModal, which focuses the first button) runs before this one.
+  const stayRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (open) stayRef.current?.focus();
+  }, [open]);
   return (
-    <Dialog open={idle.secondsLeft != null} title={staff ? tr.staff.idleTitle : t.idle.title} onClose={() => undefined} dismissible={false} role="alertdialog">
+    <Dialog open={open} title={staff ? tr.staff.idleTitle : t.idle.title} onClose={() => undefined} dismissible={false} role="alertdialog">
       <p className="pw-lead">{staff ? tr.staff.idleBody(left) : t.idle.body(left)}</p>
       <div className="pw-actions">
         <Button variant={staff ? "ghost" : "secondary"} size="booth" onClick={() => void resetBooth()}>
           {staff ? tr.staff.idleLock : t.idle.notMe}
         </Button>
-        <Button variant="primary" size="booth" onClick={idle.stay}>
+        <Button ref={stayRef} variant="primary" size="booth" onClick={idle.stay}>
           {staff ? tr.staff.idleStay : t.idle.stay}
         </Button>
       </div>
