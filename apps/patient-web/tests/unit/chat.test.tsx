@@ -6,6 +6,7 @@ import userEvent from "@testing-library/user-event";
 import { SessionRunner } from "@/booth/BoothApp";
 import { tr } from "@/i18n/tr";
 import { ar } from "@/i18n/ar";
+import { en } from "@/i18n/en";
 import { SessionState, type BoothContext } from "@/lib/schemas";
 import { chatReducer, factsToConfirm, factsWithEvidence, initialChat, type ChatEvent, type ChatState, type Copy } from "@/chat/model";
 import { mergeDictation, viaOf } from "@/chat/compose";
@@ -349,6 +350,29 @@ describe("spoken answers", () => {
     const q2 = SessionState.parse(await stateFixture("question_2")).question!;
     expect(exampleChips(q2, tr, "tr").chips.map((c) => c.value)).toContain("unknown");
     expect(readNumber(q2, "yüz", "tr")).toMatchObject({ value: 100 });
+  });
+
+  it("an item whose own options already say “Bilmiyorum” gets no second one (kit 3f.2, tester A F2)", async () => {
+    const base = SessionState.parse(await stateFixture("question_2")).question!;
+    const vaccine = {
+      ...base,
+      kind: "single_choice" as const,
+      allow_unknown: true,
+      examples: undefined,
+      options: [
+        { code: "tam", text_tr: "Evet, tam" },
+        { code: "eksik", text_tr: "Eksik aşısı var" },
+        { code: "bilmiyorum", text_tr: "Bilmiyorum" },
+      ],
+    };
+    const labels = exampleChips(vaccine, tr, "tr").chips.map((c) => c.label);
+    expect(labels.filter((l) => l === "Bilmiyorum")).toHaveLength(1);
+    expect(exampleChips(vaccine, tr, "tr").chips.some((c) => c.quiet)).toBe(false);
+    // An English session reads the same option by its code.
+    expect(exampleChips(vaccine, en, "en").chips.some((c) => c.quiet)).toBe(false);
+    // Without such an option the quiet one is still there.
+    const plain = { ...vaccine, options: vaccine.options.slice(0, 2) };
+    expect(exampleChips(plain, tr, "tr").chips.filter((c) => c.quiet).map((c) => c.label)).toEqual(["Bilmiyorum"]);
   });
 
   it("api phrases override the dictionary only for known, non-empty keys", () => {

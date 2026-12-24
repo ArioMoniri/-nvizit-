@@ -5,6 +5,8 @@ import type { Lang } from "@/i18n";
 import { Glyph, Ico, Tick, glyphFor } from "./icons";
 
 const i = (n: number) => ({ "--i": n }) as CSSProperties;
+/** A name longer than this does not fit a two-across tile (kit 3f.2, F15). */
+const LONG_LABEL = 48;
 
 /**
  * Evet / Hayır: the same size and weight, told apart by shape, icon and colour together (owner decision
@@ -59,6 +61,35 @@ export function Options({
   label: string;
   aside?: ReactNode;
 }) {
+  const { t } = useI18n();
+  // Kit 3f.2 (tester A, F15): a tile with no icon of its own shows its name only (never a placeholder bead
+  // in the icon's place), and a grid with no icon at all is drawn as names; a long name (the family-history items) takes a row of its own, its
+  // whole text inside the tile; more options than the tray shows fade at its edge and say so.
+  const glyphs = options.map((o) => o.glyph ?? glyphFor(o.code));
+  const iconless = glyphs.every((g) => g === "dot");
+  const long = options.some((o) => o.label.length > LONG_LABEL);
+  const grid = useRef<HTMLDivElement>(null);
+  const [more, setMore] = useState(false);
+  useEffect(() => {
+    const el = grid.current;
+    if (!el) return;
+    const check = () => setMore(el.scrollHeight - el.scrollTop - el.clientHeight > 6);
+    check();
+    el.addEventListener("scroll", check, { passive: true });
+    const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(check);
+    ro?.observe(el);
+    return () => {
+      el.removeEventListener("scroll", check);
+      ro?.disconnect();
+    };
+  }, [options.length]);
+  const onward = () => {
+    const el = grid.current;
+    if (!el) return;
+    const top = el.scrollTop + Math.max(el.clientHeight * 0.8, 1);
+    if (typeof el.scrollTo === "function") el.scrollTo({ top, behavior: "smooth" });
+    else el.scrollTop = top;
+  };
   const quiet = (o: Option, n: number, grow = false) => (
     <button key={o.code} type="button" className={grow ? "sg-opt sg-opt--none sg-grow" : "sg-opt sg-opt--none"} style={i(options.length + n)} aria-pressed={picked.includes(o.code)} disabled={disabled} onClick={() => onPick(o)}>
       <Glyph name={o.glyph ?? "none"} />
@@ -68,14 +99,24 @@ export function Options({
   const last = aside && exclusive.length ? exclusive.length - 1 : -1;
   return (
     <>
-      <div className="sg-grid" role="group" aria-label={label} data-n={options.length}>
-        {options.map((o, n) => (
-          <button key={o.code} type="button" className="sg-opt" style={i(n)} aria-pressed={picked.includes(o.code)} disabled={disabled} onClick={() => onPick(o)}>
-            <Glyph name={o.glyph ?? glyphFor(o.code)} />
-            <span>{o.label}</span>
-            <Tick />
+      <div className="sg-gridwrap" data-more={more ? "" : undefined}>
+        <div ref={grid} className="sg-grid" role="group" aria-label={label} data-n={options.length} data-glyphs={iconless ? "off" : undefined} data-long={long ? "" : undefined}>
+          {options.map((o, n) => (
+            <button key={o.code} type="button" className="sg-opt" style={i(n)} aria-pressed={picked.includes(o.code)} disabled={disabled} onClick={() => onPick(o)}>
+              {glyphs[n] === "dot" ? null : <Glyph name={glyphs[n]!} />}
+              <span>{o.label}</span>
+              <Tick />
+            </button>
+          ))}
+        </div>
+        {more ? (
+          <button type="button" className="sg-gridmore" onClick={onward} data-testid="sg-gridmore">
+            {t.chat.more}
+            <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+              <path d="m5 8 5 5 5-5" />
+            </svg>
           </button>
-        ))}
+        ) : null}
       </div>
       {exclusive.map((o, n) =>
         n === last ? (

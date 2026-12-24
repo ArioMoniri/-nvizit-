@@ -123,7 +123,9 @@ export function EntryChips({
           // Revision 14: a vague condition ("kalp", "tiroit") asks "Hangisi?" with the signed specific names.
           const vague = kind === "conditions" && d.entry.reason === "vague" && d.entry.status === "check" && d.decision === null && !asking;
           const check = d.entry.status === "check" && d.decision === null && !asking && !vague;
-          // A matched name is shown too and kept only on the patient's tap ("Evet" pre-selected).
+          // A matched name is shown too and kept only on the patient's tap. Kit 3f.2 (tester A, F10): its «Evet»
+          // is a plain chip like the unsure one's, never the filled look of a chosen key, since «Tamam, devam»
+          // waits for that tap.
           const matched = d.entry.status === "ok" && d.decision === null && !asking;
           const open = editing === i || unknown;
           const state = d.decision === null ? d.entry.status : d.decision === "dont_know" ? "skipped" : "settled";
@@ -144,7 +146,7 @@ export function EntryChips({
                 <>
                   {check ? <p className="chatx-entry__ask">{m.heard}</p> : null}
                   <div className="chatx-entry__acts">
-                    <button type="button" className={matched ? "pw-chip pw-chip--primary" : "pw-chip"} onClick={() => yes(i, d)}>
+                    <button type="button" className="pw-chip" aria-pressed={false} onClick={() => yes(i, d)}>
                       {m.yes}
                     </button>
                     <button type="button" className="pw-chip pw-chip--quiet" onClick={() => edit(i)}>

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { SessionRunner } from "@/booth/BoothApp";
 import { I18nProvider } from "@/i18n/context";
@@ -127,13 +127,14 @@ describe("the stage, wired to the same session", () => {
     await line(/miligram/);
   }, 20_000);
 
-  it("options are tiles with an icon each; a multi-choice is sent with 'Devam'", async () => {
+  it("options are tiles (an icon where the code has one, the name only otherwise); a multi-choice is sent with 'Devam'", async () => {
     started();
     const calls = mockApi(await stateFixture("question_3"));
     render(<SessionRunner booth={booth} sessionId={sid} />);
     await line(/hangileri/);
     const sweat = await screen.findByRole("button", { name: "Terleme" });
-    expect(sweat.querySelector("svg.sg-gl")).not.toBeNull();
+    // Kit 3f.2 (tester A, F15): no placeholder bead where the code has no icon of its own.
+    expect(sweat.querySelector("svg.sg-gl")).toBeNull();
     expect(sweat.querySelector('[data-mark="onvizit"]')).not.toBeNull();
     expect(screen.getByRole("button", { name: tr.stage.next })).toBeDisabled();
     await userEvent.click(sweat);
@@ -409,9 +410,50 @@ describe("Evet / Hayır and option tiles", () => {
       </I18nProvider>,
     );
     expect(screen.getByRole("button", { name: "Yiyecek" }).querySelector("svg.sg-gl")).toHaveAttribute("data-glyph", "food");
-    expect(screen.getByRole("button", { name: "Başka bir şey" }).querySelector("svg.sg-gl")).toHaveAttribute("data-glyph", "dot");
+    // Kit 3f.2 (tester A, F15): the neutral fallback is never drawn as a placeholder on a tile; the name stands alone.
+    expect(screen.getByRole("button", { name: "Başka bir şey" }).querySelector("svg.sg-gl")).toBeNull();
+    expect(screen.getByRole("group", { name: "Alerji" })).not.toHaveAttribute("data-glyphs");
     expect(screen.getByRole("button", { name: "Yiyecek" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("button", { name: "Bilmiyorum" })).toHaveClass("sg-opt--none");
+  });
+});
+
+describe("option tiles: long names and more than the tray shows (kit 3f.2, tester A F15)", () => {
+  const FAMILY = "Anne, baba, kardeş ya da çocuklarınızdan birinde erken yaşta kalp krizi (erkeklerde 55, kadınlarda 65 yaşından önce)";
+
+  it("a long name takes a row of its own; a grid with no icon at all is names only", () => {
+    render(
+      <I18nProvider lang="tr">
+        <Options label="Aile" picked={[]} options={[{ code: "fh_early_mi", label: FAMILY }, { code: "fh_dm", label: "Şeker hastalığı" }]} onPick={() => undefined} />
+      </I18nProvider>,
+    );
+    const grid = screen.getByRole("group", { name: "Aile" });
+    expect(grid).toHaveAttribute("data-long", "");
+    expect(grid).toHaveAttribute("data-glyphs", "off");
+    expect(grid.querySelector("svg.sg-gl")).toBeNull();
+    expect(screen.getByRole("button", { name: FAMILY })).toBeInTheDocument();
+  });
+
+  it("options below the tray's edge are said («Diğer seçenekler») and brought up on a tap", async () => {
+    const many = Array.from({ length: 15 }, (_, n) => ({ code: `q${n}`, label: `Seçenek ${n + 1}` }));
+    render(
+      <I18nProvider lang="tr">
+        <Options label="Nitelik" picked={[]} options={many} onPick={() => undefined} />
+      </I18nProvider>,
+    );
+    const grid = screen.getByRole("group", { name: "Nitelik" });
+    expect(screen.queryByTestId("sg-gridmore")).toBeNull(); // jsdom lays out nothing: all fit
+    Object.defineProperty(grid, "scrollHeight", { configurable: true, value: 900 });
+    Object.defineProperty(grid, "clientHeight", { configurable: true, value: 400 });
+    fireEvent.scroll(grid);
+    const hint = await screen.findByTestId("sg-gridmore");
+    expect(hint).toHaveTextContent(tr.chat.more);
+    expect(grid.parentElement).toHaveAttribute("data-more", "");
+    await userEvent.click(hint);
+    expect(grid.scrollTop).toBeGreaterThan(0);
+    grid.scrollTop = 500;
+    fireEvent.scroll(grid);
+    await waitFor(() => expect(screen.queryByTestId("sg-gridmore")).toBeNull());
   });
 });
 
