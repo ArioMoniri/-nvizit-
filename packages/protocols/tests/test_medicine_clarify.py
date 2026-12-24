@@ -122,12 +122,21 @@ def test_an_exact_hit_is_only_verified_and_a_long_list_skips_it() -> None:
     assert mc.eligible(e) == "verify"
     assert mc.clarify_modes([e]) == ["verify"]
     assert mc.clarify_modes([e] * 4) == [None] * 4
-    # the "what is it for?" check, then the name stands
+    # the "what is it for?" check; the name stands, then how often and how much (owner, 2026-12-24)
     assert step(e, [], "verify").question == "indication"
-    done = step(e, [q("indication", "blood_pressure")], "verify")
+    history = [q("indication", "blood_pressure")]
+    assert step(e, history, "verify").question == "times"
+    history.append(q("times", "1"))
+    assert step(e, history, "verify").question == "dose"
+    history.append(q("dose", {"text": "50"}))
+    done = step(e, history, "verify")
     assert (done.kind, done.outcome, done.picked) == ("done", "picked", "metoprolol")
-    # "Bilmiyorum" to the use keeps the exact name
-    assert step(e, [q("indication", "unknown")], "verify").outcome == "picked"
+    # how often and how much are kept, never checked against the name that stood
+    assert (
+        step(e, [history[0], q("times", "4"), q("dose", {"text": "1000"})], "verify").picked == "metoprolol"
+    )
+    # "Bilmiyorum" to the use keeps the exact name (and still asks how often)
+    assert step(e, [q("indication", "unknown")], "verify").question == "times"
 
 
 def test_a_denial_or_a_sentence_is_never_a_described_medicine() -> None:
@@ -147,11 +156,14 @@ def test_a_partial_name_is_confirmed_through_its_use() -> None:
     asked = step(e, history)
     assert (asked.kind, asked.question) == ("question", "indication")
     history.append(q("indication", "diabetes"))
+    assert step(e, history).question == "times"
+    history += [q("times", "2"), q("dose", {"text": "1000"})]
     done = step(e, history)
     assert (done.outcome, done.picked) == ("picked", "metformin")
     res = mc.result(e, history, LEX, CHECKS, name="Glifor")
     assert (res["outcome"], res["name"], res["ingredient"]) == ("picked", "Glifor", "metformin")
     assert res["details"]["indication"] == "diabetes" and res["conflicts"] == []
+    assert res["details"]["times"] == "2" and res["details"]["dose"] == {"text": "1000"}
 
 
 def test_an_indication_mismatch_rejects_the_pick_and_re_ranks() -> None:
@@ -183,11 +195,11 @@ def test_tansiyon_ilaci_with_answers_re_ranks_to_antihypertensives() -> None:
     again = step(e, history)
     assert again.kind == "options"
     assert {o.drug_class for o in again.options} <= CHECKS.indications["blood_pressure"]
-    # an answer that does not change which names fit (cardiology for a blood-pressure pill) pages nothing
-    history += [none(again), q("prescriber", "cardiology")]
+    # a medicine without a name: its look comes next (owner, 2026-12-24), then how often
+    history.append(none(again))
+    assert step(e, history).question == "appearance"
+    history.append(q("appearance", {"shape": "round", "colour": "white"}))
     assert step(e, history).question == "times"
-    # one that does (psychiatry) re-ranks: nothing fits both, so the next question
-    assert step(e, [*history[:2], q("prescriber", "psychiatry")]).kind == "question"
 
 
 def test_an_already_known_indication_is_not_asked_again() -> None:
@@ -235,7 +247,7 @@ def test_a_frequency_said_with_the_name_is_not_asked() -> None:
                 else "years",
             )
         )
-    assert asked == ["prescriber", "dose", "appearance", "duration"]
+    assert asked == ["appearance", "dose", "prescriber", "duration"]
 
 
 def test_bilmiyorum_ends_the_loop_gracefully() -> None:
@@ -254,14 +266,19 @@ def test_bilmiyorum_ends_the_loop_gracefully() -> None:
 def test_the_cap_is_respected() -> None:
     e = entry("beyaz küçük hap")
     history: list[dict[str, Any]] = []
-    answers = iter(
-        ["other", "other", "2", {"when": ["morning"], "food": None}, {"text": "50"}, {"shape": "round"}]
-    )
+    answers: dict[str, Any] = {
+        "indication": "other",
+        "appearance": {"shape": "round"},
+        "times": "2",
+        "dose": {"text": "50"},
+        "prescriber": "other",
+        "timing": {"when": ["morning"], "food": None},
+    }
     for _ in range(20):
         s = step(e, history)
         if s.kind == "done":
             break
-        history.append(none(s) if s.kind == "options" else q(str(s.question), next(answers)))
+        history.append(none(s) if s.kind == "options" else q(str(s.question), answers[str(s.question)]))
     assert len(history) == mc.MAX_TURNS
     assert step(e, history).outcome == "cap"
     # a booth sending more taps than the cap is cut to it
@@ -308,7 +325,7 @@ def test_an_unresolved_mismatch_keeps_a_staff_note() -> None:
 
 def test_a_form_mismatch_is_not_confirmed() -> None:
     e = entry("Lantus")
-    history = [q("indication", "diabetes")]
+    history = [q("indication", "diabetes"), q("times", "1"), q("dose", {"text": "100"})]
     assert step(e, history, "verify").outcome == "picked"
     assert mc.mismatches("insülin glarjin", "insulin", {"appearance": {"shape": "round"}}, CHECKS) == ["form"]
     assert mc.mismatches("atorvastatin", "statin", {"times": "3"}, CHECKS) == ["times"]

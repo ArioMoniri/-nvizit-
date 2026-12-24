@@ -111,6 +111,20 @@ QUESTIONS: tuple[QuestionId, ...] = (
     "appearance",
     "duration",
 )
+#: Owner request 2026-12-24: once a name stands (an exact hit, or a pick that fits its use), how often and
+#: how much are asked too, unless the patient's words already say (signed questions ``times``, ``dose``).
+AFTER_PICK: tuple[QuestionId, ...] = ("times", "dose")
+#: A medicine without a name ("beyaz küçük hap", "tansiyon hapı, adını bilmiyorum"): its look comes right
+#: after its use, before the turns run out (the dose question names the box).
+NAMELESS_QUESTIONS: tuple[QuestionId, ...] = (
+    "indication",
+    "appearance",
+    "times",
+    "dose",
+    "prescriber",
+    "timing",
+    "duration",
+)
 #: What the medicine is for / who prescribed it (codes; the checks file maps each to drug classes).
 INDICATION_CODES = (
     "blood_pressure",
@@ -775,6 +789,7 @@ class _Walk:
     narrowed: bool = False
     unknown_run: int = 0
     ended: str | None = None
+    stood: bool = False
 
 
 def _class_of(lexicon: Lexicons, ingredient: str) -> str | None:
@@ -784,11 +799,12 @@ def _class_of(lexicon: Lexicons, ingredient: str) -> str | None:
 def _check_pick(walk: _Walk, lexicon: Lexicons, checks: Checks) -> None:
     """A pick whose use is known (or "Bilmiyorum") is checked: fitting, it stands; else it is a
     conflict, rejected, and the names are offered again."""
-    if walk.pick is None or "indication" not in walk.answers:
+    if walk.pick is None or "indication" not in walk.answers or walk.stood:
         return
     cls = _class_of(lexicon, walk.pick) or ""
     found = mismatches(walk.pick, cls, walk.answers, checks)
     if not found:
+        walk.stood = True  # how often and how much, asked after, are kept, not checked against the name
         return
     walk.conflicts.append({"ingredient": walk.pick, "kinds": list(found)})
     walk.rejected.append(walk.pick)
@@ -857,6 +873,9 @@ def next_step(
     if walk.pick is not None:
         if "indication" not in walk.answers and turn < MAX_TURNS:
             return Step("question", question="indication", choices=_CHOICES["indication"], turn=turn)
+        for qid in AFTER_PICK:
+            if walk.stood and qid not in walk.answers and turn < MAX_TURNS:
+                return Step("question", question=qid, choices=_CHOICES[qid], turn=turn)
         return Step("done", outcome="picked", picked=walk.pick, turn=turn)
     if mode == "verify" and not walk.conflicts:
         return Step("done", outcome="picked", picked=str(entry.get("ingredient")), turn=turn)
@@ -874,7 +893,8 @@ def next_step(
         )[:MAX_OPTIONS]
         if found:
             return Step("options", options=tuple(found), turn=turn)
-    for qid in QUESTIONS:
+    nameless = entry.get("reason") == "no_name" or not (entry.get("name") or entry.get("heard"))
+    for qid in NAMELESS_QUESTIONS if nameless else QUESTIONS:
         if qid not in walk.answers:
             return Step("question", question=qid, choices=_CHOICES[qid], turn=turn)
     return Step("done", outcome="mismatch" if walk.conflicts else "exhausted", turn=turn)

@@ -1843,7 +1843,9 @@ class BoothService:
                 continue
             found = list_capture.interpret_entries(self.lexicons, item_id, "tr", text, ())
             marked = list_capture.mark_clarify(item_id, text, found) or []
-            if any(e.get("clarify") == "dig" for e in marked):
+            # Owner request 2026-12-24: an exact name (``verify``) is followed up too (its use, how often
+            # and how much), not only a loose one.
+            if any(e.get("clarify") in list_capture.CLARIFY_MODES for e in marked):
                 await self.append(
                     db, loaded, "told_check_requested", {"item_id": item_id, "reason": "medicine_clarify"}
                 )
