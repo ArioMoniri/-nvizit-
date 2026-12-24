@@ -48,7 +48,7 @@ from onvizit_api.container import Services
 from onvizit_api.crypto import KeyProvider, LocalKeyProvider, OpenBaoKeyProvider
 from onvizit_api.db import make_engine, make_explorer_engine, make_sessionmaker, ping
 from onvizit_api.decision import DdxWeights, DecisionTables
-from onvizit_api.deps import booth_device_guard
+from onvizit_api.deps import BoothCookieSlide, booth_device_guard
 from onvizit_api.disk import data_dir_encryption
 from onvizit_api.engine_adapter import EngineFacade, RegistryFacade, departments_list
 from onvizit_api.inference import InferenceClient
@@ -447,6 +447,8 @@ def create_app(
     kiosk_errors.install(app)  # last: a booth error answer gets its reference code and an admin row
 
     install_http_metrics(app, version=__version__, git_sha=settings.commit)
+    # The booth cookie's browser expiry slides with the server's idle window (see deps.booth_guard).
+    app.add_middleware(BoothCookieSlide, secure=settings.cookie_secure, max_age_s=settings.idle_minutes * 60)
     if settings.server_timing and settings.deployment == "onprem":
         app.add_middleware(step_timing.ServerTimingMiddleware)
     # Step tracer: traceparent, verifiers; failed traces kept in step_spans on the pod only.
