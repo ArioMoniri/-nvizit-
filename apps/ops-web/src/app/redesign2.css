@@ -225,6 +225,12 @@
 .onp-qtabs .ops-tabs__list { padding: 0 20px; box-shadow: inset 0 -1px 0 var(--ops-line); overflow-x: auto; }
 .onp-qview { padding: 12px 20px 0; }
 .onp-qpanel { display: grid; gap: 16px; padding: 16px 20px 20px; }
+/* The Medya tab's media banners (MediaBanners.tsx, ONVIZIT_MEDIA_BANNERS): an amber standing note with a
+ * title, the counts per language or the lines to upgrade, and the request buttons. */
+.onp-mbanner { row-gap: 6px; }
+.onp-mbanner__title { font-weight: 600; color: var(--ops-n-900); }
+.onp-mbanner__list { margin: 0; padding-inline-start: 18px; display: grid; gap: 2px; }
+.onp-mbanner__actions { margin-top: 4px; }
 .onp-head-tools { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 
 /* ---------- Bölüm formları, test patients ---------- */
