@@ -135,3 +135,19 @@ def test_vidas_on_prem_voice_must_be_male():
     assert ("voices.vida.on_prem_voice", "voice_sex_unknown") in [
         (k, c.code) for k, c in reg.voice_checks(unknown)
     ]
+
+
+async def test_a_told_confirmation_asked_of_vela_is_still_vidas(pod_factory):
+    """The booth asks Vela by name for a line it has no clip for (owner addendum 2026-12-22, item 7); a told
+    confirmation never has one, so decision 202 must win over that ask. Any other line asked of Vela is hers."""
+    one = case(IdentityGenerator(seed=2025), "dahiliye", age=47, sex="F")
+    pod = pod_factory(one)
+    sid, _ = await pod.begin(one.person.tc, scopes=SCOPES)
+    told = told_confirm_text(PHRASES, "tr", _label(pod, "dahiliye"), "Evet")
+    for text, who in ((told, "vida"), (OTHER, "vela")):
+        r = await pod.client.post(
+            f"/api/v1/sessions/{sid}/tts", json={"text_tr": text, "language": "tr", "speaker": "vela"}
+        )
+        assert r.status_code == 200, r.text
+        assert r.json()["speaker"] == who
+        assert pod.inference.tts_requests[-1] == {"text_tr": text, "language": "tr", "speaker": who}
