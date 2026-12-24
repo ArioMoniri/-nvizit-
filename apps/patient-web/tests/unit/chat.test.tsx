@@ -7,7 +7,7 @@ import { SessionRunner } from "@/booth/BoothApp";
 import { tr } from "@/i18n/tr";
 import { ar } from "@/i18n/ar";
 import { SessionState, type BoothContext } from "@/lib/schemas";
-import { chatReducer, factsToConfirm, initialChat, type ChatEvent, type ChatState, type Copy } from "@/chat/model";
+import { chatReducer, factsToConfirm, factsWithEvidence, initialChat, type ChatEvent, type ChatState, type Copy } from "@/chat/model";
 import { mergeDictation, viaOf } from "@/chat/compose";
 import { SpeechQueue, type SpeechItem } from "@/chat/speech";
 import { mergePhrases } from "@/chat/usePhrases";
@@ -165,7 +165,9 @@ describe("chat reducer", () => {
   it("checks narrative facts together in one card (one fixed intro), only those with evidence", async () => {
     const c = SessionState.parse(await stateFixture("confirm"));
     const noSpan = { ...c.pending_confirmations[0]!, fact_id: "x", spans: [] };
-    expect(factsToConfirm([...c.pending_confirmations, noSpan]).map((f) => f.fact_id)).not.toContain("x");
+    // Kit 3f.2 (C-SIM finding 3): the end check shows every fact the server waits on, evidence or not.
+    expect(factsToConfirm([...c.pending_confirmations, noSpan]).map((f) => f.fact_id)).toContain("x");
+    expect(factsWithEvidence([...c.pending_confirmations, noSpan]).map((f) => f.fact_id)).not.toContain("x");
     let st = shown(run([{ type: "server", state: c, copy }]));
     // One fixed sentence, no per-fact "…: … Doğru anlamış mıyım?" bubbles, nothing decided yet.
     expect(texts(st).at(-1)).toBe(tr.booth2.factsIntro);
@@ -256,6 +258,13 @@ describe("chat reducer", () => {
     expect(factsToConfirm([check]).map((f) => f.fact_id)).toEqual(["check:event:41"]);
     const st = shown(run([{ type: "server", state: { ...c, pending_confirmations: [check] }, copy }]));
     expect(st.ask).toMatchObject({ kind: "facts" });
+  });
+
+  it("C-SIM finding 3, second trigger: a fact read from a free-text answer (no spans) beside a story fact is on the card", async () => {
+    const c = SessionState.parse(await stateFixture("confirm"));
+    const story = c.pending_confirmations[0]!;
+    const typed = { ...story, fact_id: "f-weight", item_id: "weight_gain_kg", label_tr: "Kilo artışı", value_tr: "3 kilo", spans: [], origin: "narrative" };
+    expect(factsToConfirm([story, typed]).map((f) => f.fact_id)).toEqual([story.fact_id, "f-weight"]);
   });
 
   it("never an empty end check while the server waits on facts: unknown kinds are shown rather than dropped", async () => {
