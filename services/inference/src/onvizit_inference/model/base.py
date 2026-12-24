@@ -7,7 +7,7 @@ response text, ids or hosts.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any, Literal, Protocol, runtime_checkable
 
@@ -18,8 +18,11 @@ ERROR_CODES = frozenset({"timeout", "unreachable", "http_4xx", "http_5xx", "bad_
 # Codes the pool raises before any provider is called: the wait for a slot was too long, or the
 # endpoint's circuit breaker is open.
 POOL_CODES = frozenset({"queue_timeout", "breaker_open"})
+# Codes the model guard raises before anything is sent (model/guard.py): no model name, or a name that is not
+# on ``model.allowed_names``.
+GUARD_CODES = frozenset({"model_not_configured", "model_not_allowed"})
 # Label values of onvizit_inference_model_requests_total{outcome} and of a usage row's outcome.
-OUTCOMES = frozenset({"ok", "schema_invalid", "error", *ERROR_CODES, *POOL_CODES})
+OUTCOMES = frozenset({"ok", "schema_invalid", "error", *ERROR_CODES, *POOL_CODES, *GUARD_CODES})
 # The closed set of job names a usage row may carry; any other job is recorded as "other".
 # services/api accepts exactly this set (schemas.UsageEventIn.purpose): change both together.
 JOBS = frozenset(
@@ -69,6 +72,9 @@ class ModelRequest:
     retries: int | None = None  # default: the configured retry count of the priority class
     # interactive = a patient is waiting; background = report writing. Default: by job name.
     priority: Literal["interactive", "background"] | None = None
+    # Fields merged into the request body (thinking on or off, ``model.extra_body``); set by the gateway from
+    # the model guard, never by a lane.
+    body_extra: Mapping[str, Any] | None = None
 
 
 @dataclass(frozen=True)
@@ -93,6 +99,9 @@ class Upstream:
     input_tokens: int | None = None
     output_tokens: int | None = None
     attempts: int = 1
+    # Of ``output_tokens``, those the model spent thinking (counted in metrics only; the thinking itself is
+    # never read, logged or kept).
+    reasoning_tokens: int | None = None
 
 
 RetryHook = Callable[[str], None]

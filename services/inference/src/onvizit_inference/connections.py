@@ -68,6 +68,7 @@ CODES = frozenset(
         "unauthorized",
         "not_configured",
         "model_unknown",  # the cloud video key works; its lip-sync model path is not set yet
+        "model_not_allowed",  # the model name is not on model.allowed_names: nothing was sent
     }
 )
 
@@ -217,6 +218,21 @@ class Endpoints:
         return provider.generator if provider is not None else None
 
 
+def availability(name: str, model_name: str, guard: Any) -> dict[str, str] | None:
+    """What "Bağlantılar" says of the model row besides its calls (``model_name``: the name the model lanes
+    send now; ``guard``: the gateway's :class:`~onvizit_inference.model.guard.ModelGuard`), whatever its
+    calls: ``not_allowed`` ("Model izinli değil") for a name that is not on a set ``model.allowed_names``,
+    ``not_configured`` for no name; no model call is made in either case. None: nothing to add."""
+    if name != "model" or guard is None:
+        return None
+    state = guard.state(model_name)
+    if state == "not_allowed":
+        return {"mode": "not_allowed", "reason": "model_not_allowed"}
+    if state == "not_configured":
+        return {"mode": "not_configured", "reason": "model_name_not_set"}
+    return None
+
+
 def _silence_wav(ms: int = 300) -> bytes:
     buf = io.BytesIO()
     with wave.open(buf, "wb") as w:
@@ -257,9 +273,12 @@ async def probe(target: str, svc: Any) -> dict[str, Any] | None:
         from onvizit_inference.model.probe import probe_lane
 
         report = await probe_lane(svc.deps.llm, lane)
-        code = {"ok": None, "http_401": "unauthorized", "http_403": "unauthorized"}.get(
-            report.code, report.code
-        )
+        code = {
+            "ok": None,
+            "http_401": "unauthorized",
+            "http_403": "unauthorized",
+            "model_not_configured": "not_configured",
+        }.get(report.code, report.code)
         if isinstance(code, str) and code.startswith("http_"):
             code = "http_5xx" if code.startswith("http_5") else "http_4xx"
         return _answer(report.ok, code, started) | {"latency_ms": report.latency_ms}

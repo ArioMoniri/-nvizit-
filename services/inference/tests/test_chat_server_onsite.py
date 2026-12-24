@@ -27,7 +27,7 @@ from onvizit_inference.registry import LaneConfig, ModelRegistry, ResolvedLane
 from onvizit_inference.runtime_settings import apply_settings
 
 from tests.conftest import load_fixture
-from tests.fakes.chat_server import KNOWN_FIELDS, VllmLikeServer, fence
+from tests.fakes.chat_server import KNOWN_FIELDS, TEMPLATE_FIELDS, VllmLikeServer, fence
 from tests.test_extract import TEXT
 from tests.test_extract import model_output as extraction_answer
 from tests.test_grounding import FACTS, IDENTIFIERS, TEMPLATES
@@ -144,7 +144,12 @@ async def test_planner_extraction_and_note_answer_on_a_six_second_server(make_se
     assert noted.body["yakinma"]["origin"] == "model" and noted.body["mode"] in {"model", "mixed"}
     # Every request was one the server took, with OpenAI chat fields only and the served model's name.
     assert set(server.statuses) == {200}
-    assert all(set(body) <= KNOWN_FIELDS and body["model"] == server.model for body in server.requests)
+    assert all(
+        set(body) <= KNOWN_FIELDS | TEMPLATE_FIELDS and body["model"] == server.model
+        for body in server.requests
+    )
+    # Thinking off on every call (site P0 2026-12-23: the model thinks unless told not to).
+    assert all(body["chat_template_kwargs"] == {"enable_thinking": False} for body in server.requests)
     wire = [b["response_format"]["json_schema"]["schema"] for b in server.requests if "response_format" in b]
     assert wire and all("uniqueItems" not in json.dumps(s) for s in wire)
 

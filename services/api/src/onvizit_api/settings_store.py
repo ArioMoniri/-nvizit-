@@ -48,6 +48,15 @@ def out_of_bounds(why: str = "") -> SafeError:
     return SafeError("out_of_bounds", f"{why} Önceki değer korundu." if why else words, status_code=422)
 
 
+def model_not_allowed() -> SafeError:
+    return SafeError(
+        "model_not_allowed",
+        "Bu model adı izinli modeller listesinde (model.allowed_names) yok. Önce adı listeye ekleyin ya da "
+        "listeyi boşaltın, sonra model adını kaydedin. Önceki değer korundu.",
+        status_code=422,
+    )
+
+
 def version_conflict() -> SafeError:
     return SafeError(
         "version_conflict",
@@ -114,6 +123,8 @@ async def put(
         reg.validate(key, value, current=current.values)
         reg.check_server_folder(key, value, backups_dir=backups_dir)
     except reg.SettingRefused as refused:
+        if refused.code == "model_not_allowed":
+            raise model_not_allowed() from refused
         raise out_of_bounds(refused.message_tr) from refused
     old = current.values[key]
     if old == value and type(old) is type(value):

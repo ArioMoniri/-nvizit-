@@ -39,6 +39,8 @@ export function reasonLabel(reason: string): string {
   if (reason === "timeout") return "zaman aşımı";
   if (reason === "bad_response") return "beklenmeyen yanıt biçimi";
   if (reason === "not_configured") return "bağlantı ayarı yapılmamış";
+  if (reason === "model_not_configured") return "model adı girilmedi";
+  if (reason === "model_not_allowed") return "model adı izinli listede değil";
   const token = reason.match(/^token_http_(\d{3})$/);
   if (token) return `erişim belirteci alınamadı (HTTP ${token[1]})`;
   const http = reason.match(/^http_(\d{3})$/);

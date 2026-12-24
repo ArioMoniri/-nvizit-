@@ -1255,6 +1255,9 @@ MODEL_OUTCOMES = frozenset(
         "bad_response",
         "queue_timeout",
         "breaker_open",
+        # The model guard (services/inference model/guard.py): nothing was sent.
+        "model_not_configured",
+        "model_not_allowed",
         "error",
     }
 )

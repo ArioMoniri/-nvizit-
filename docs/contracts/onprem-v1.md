@@ -842,13 +842,18 @@ Content-Type: application/json
 <!-- example: model-request.schema.json -->
 ```json
 {
-  "model": "local-model",
+  "model": "<model-name>",
   "instructions": "Yalnızca verilen bilgilerden kısa bir yakınma cümlesi yaz. Yanıtı JSON olarak ver.",
-  "input": "{\"facts\": [{\"id\": \"main_complaint\", \"value\": \"göğsümde ağrı var\"}]}"
+  "input": "{\"facts\": [{\"id\": \"main_complaint\", \"value\": \"göğsümde ağrı var\"}]}",
+  "chat_template_kwargs": {"enable_thinking": false}
 }
 ```
 
-`model`, `instructions` and `input` are the only fields always sent. `max_output_tokens`, `temperature` and
+`model` is `model.name`. With no name no request is sent at all; when `model.allowed_names` is set (it is
+optional, empty by default), a name not on it is refused the same way. `chat_template_kwargs.enable_thinking` is `false` unless `model.thinking` (or the lane's
+entry in `model.thinking_lanes`) is `on`; the fields of `model.extra_body` (empty by default) are merged in too.
+A `400` that names one of these fields drops them for that endpoint and the request is sent once more without
+them. `model`, `instructions` and `input` are the only fields always sent. `max_output_tokens`, `temperature` and
 `text.format` (a JSON schema) are sent only after the probe has shown the endpoint accepts them; a `400` on a
 request that used one of them drops that field once and retries without it.
 
@@ -901,7 +906,8 @@ Backoff is 200 ms × 2^attempt with full jitter. `Retry-After` is honoured up to
   `model.breaker.open_s` seconds; while open every call fails at once with `breaker_open`. One trial call
   half-opens it.
 - Closed error codes: `unreachable`, `timeout`, `http_4xx`, `http_5xx`, `bad_response`, `schema_invalid`,
-  `queue_timeout`, `breaker_open`. Codes only; never text.
+  `queue_timeout`, `breaker_open`, and the model guard's `model_not_configured` and `model_not_allowed` (no
+  request was sent). Codes only; never text.
 - One usage row per call: lane, queue time, upstream time, tokens when reported, error code. No text.
   The row goes to `usage_event` with `line = 'model'`, the job in `purpose` (a closed set; an unknown job
   is `other`), the upstream time in `latency_ms`, plus `queue_ms`, `tokens_in`, `tokens_out` (NULL when the
@@ -1232,7 +1238,14 @@ and the database connection are needed before the table can be read.
 | `model.base_url` | string | `http(s)` URL without path, loopback or private address; ≤ 2048 chars | `"http://127.0.0.1:8790"` | Settings › Model | live |
 | `model.tls_pin_sha256` | string | empty, or the SHA-256 (64 hex chars) of the key to keep using once the certificate expires | `""` | Settings › Model | live |
 | `model.api_style` | enum | one of `responses`, `chat_completions` | `"responses"` | Settings › Model | live |
-| `model.name` | string | 1–128 chars, sent as `model` | `"local-model"` | Settings › Model | live |
+| `model.name` | string | ≤ 128 chars, no spaces, sent as `model`; one of `model.allowed_names` when that is set; empty = no model call | `""` | Settings › Model | live |
+| `model.allowed_names` | list | ≤ 16 names, each 1–128 chars, no spaces; empty = no limit on `model.name` | `[]` | Settings › Model | live |
+| `model.thinking` | enum | one of `off`, `on`; sent as `chat_template_kwargs.enable_thinking` | `"off"` | Settings › Model | live |
+| `model.thinking_lanes` | object | lane name → `off` or `on`, ahead of `model.thinking` | `{}` | Settings › Model | live |
+| `model.extra_body` | object | JSON object ≤ 4096 bytes merged into every model request; not `model`, `messages`, `instructions`, `input`, `stream`, `prompt` | `{}` | Settings › Model | live |
+| `model.max_output` | object | lane name → 8–16384, the `max_tokens` its calls are sent with (a lane not named keeps its own) | `{}` | Settings › Model | live |
+| `model.interactive_budget_ms` | integer | 1000–30000; the longest a patient waits for a model call between answers | `3500` | Settings › Model | live |
+| `model.summary_budget_ms` | integer | 1000–60000; the longest the end of the confirmations waits for the model's note and story (owner decision 207) | `6000` | Settings › Model | live |
 | `model.max_parallel` | integer | 1–256 | `64` | Settings › Model | live |
 | `model.background_reserve` | integer | 0–64, below `model.max_parallel` | `16` | Settings › Model | live |
 | `model.timeout_ms.interactive` | integer | 500–60000 | `8000` | Settings › Model | live |
@@ -1517,7 +1530,14 @@ Defaults as one document (what `GET /admin/v1/settings` returns under `values` o
   "model.base_url": "http://127.0.0.1:8790",
   "model.tls_pin_sha256": "",
   "model.api_style": "responses",
-  "model.name": "local-model",
+  "model.name": "",
+  "model.allowed_names": [],
+  "model.thinking": "off",
+  "model.thinking_lanes": {},
+  "model.extra_body": {},
+  "model.max_output": {},
+  "model.interactive_budget_ms": 3500,
+  "model.summary_budget_ms": 6000,
   "model.max_parallel": 64,
   "model.background_reserve": 16,
   "model.timeout_ms.interactive": 8000,
@@ -1924,7 +1944,9 @@ Keys under `_onvizit` are ours; a form filler ignores them.
 | `patient_questions` | Owner decision 106, first in the block and in the page (after the red banner): "Hastanın doktora soruları": each side question the patient asked during the interview (`source: side`) and the answer to the closing question "Doktorunuza sormak istediğiniz bir soru var mı? Varsa söyleyin, not alayım." (`source: closing`), the patient's own words with the time. Absent when there are none. Never an answer, never red. In a session not in Turkish (owner decision 118) each entry also has `machine_translated`: `true` with `text_tr`, the Turkish translation the model lane wrote for the doctor (`/internal/translate`, a translation only, checked by `onvizit_protocols.translation.check`: not empty, at most 200 characters or twice the question's length, no markup or address, no added sentences, no identifier), `text` staying the patient's words; `false` without `text_tr` when there is none (no AI consent, the lane off, down, refused or later than 2.5 s; the write never waits longer and never fails for it). A translation is asked once per question and session and kept. A Turkish session's entries carry neither key. A translation without its mark, or the mark without one, is refused at the write (`bad_patient_questions`). |
 | `side_replies` | Present only when the patient asked a side question ("bu ciddi mi?") or went off topic: the question asked at, the patient's words, the booth's reply (the signed line, or the pod's checked variation of it, which never answers the substance and guides to the doctor), its source and the guard version. Never an answer, never red. |
 | `unanswered` | Questions that were open to the patient and have no answer, each with its Turkish label and `skipped` or `not_asked`, so the doctor can tell "not asked" from "nothing to report". |
+| `staff_lines` | Present only when there is a line: one per item a late story reading of the model found once the patient could no longer be asked (owner decision 207: a red flag told "yes" the answers do not say, or a fact of an item nobody answered, skipped or told), `rule_id` `model_story_<item_id>`, `item_ids`, `text_tr` "Modelin hikâye okuması: {label}: kontrol edin." (wording for the Medical Directorate's sign-off). Staff only, Turkish. It never makes the row red. |
 | `unconfirmed_told` | Facts the patient told that were not confirmed: label and what was told. They are never in the note, the story or a field. |
+| `model_note` | Present only when the model's note came after the end of the confirmations had already shown the signed template texts (owner decision 207, `model.summary_budget_ms`): `origin` `model`, `label_tr` "Model tarafından yazılmış not. Hastanın onayladığı metin değildir.", `complaint`, `oyku`, `prompt`, `run_id`. For staff only; the patient approved the template story, and the form fields, the patient story and `approval` keep exactly that text: this block never replaces them. |
 | `notable_findings`, `context_discrepancies`, `narrative_verbatim` | Doctor-facing blocks built by RB-29. |
 | `language` | The language the session ran in (`tr`, `en`, `ar`, `ru`). Labels, option texts and the note's sentences are Turkish whatever it is; a patient's own words are kept as said and are not translated, except that the patient's questions also get a machine translation beside them (`patient_questions`, owner decision 118). |
 | `context_followups` | Present only when the row had a previous-visit context and questions were planned from it (section 13): the confirmed answers and the audit trail. Absent otherwise. |
