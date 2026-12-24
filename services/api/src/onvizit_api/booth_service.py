@@ -2884,11 +2884,11 @@ class BoothService:
         return bool(values["research.enabled"]), values["research.retention_days"]
 
     async def research_for_tests(self) -> bool:
-        """Whether an acceptance test patient's session may be offered research (owner choice B,
-        ``research.allow_test_patients``; pod only). Off, decision 99 holds: never."""
+        """Whether an acceptance test patient's session may be offered research (``research.allow_test_patients``,
+        default on: the owner superseded the research part of decision 99 on 2026-12-24)."""
         if self.s.live is None:
-            return False
-        return bool((await self.s.live.get()).get("research.allow_test_patients", False))
+            return True
+        return bool((await self.s.live.get()).get("research.allow_test_patients", True))
 
     @staticmethod
     def is_test_session(loaded: Loaded) -> bool:
@@ -3015,8 +3015,8 @@ class BoothService:
             )
         # The engine asks the research question after signing only for this marker. It is routing
         # only: the research consent itself is recorded at POST /research with its own text hash.
-        # An acceptance test patient's session (owner decision 99) is never offered research.
-        # Owner choice B: with ``research.allow_test_patients`` on, a test session is offered it too.
+        # Every patient is offered research while it is on (owner 2026-12-24, superseding decision 99's
+        # exclusion of test patients); ``research.allow_test_patients`` off leaves test sessions out.
         ask = [ENGINE_RESEARCH_ASK] if research_interest and await self.research_offered(loaded) else []
         await self.append(
             db,

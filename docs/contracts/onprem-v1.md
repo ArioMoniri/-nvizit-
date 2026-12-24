@@ -1490,7 +1490,7 @@ and the database connection are needed before the table can be read.
 | `icd.max_suggestions` | integer | 1–3 per code system | `3` | Settings › Features | live |
 | `guard.judge_votes` | enum | one of `0`, `3`, `5` | `3` | Settings › Features | live |
 | `research.enabled` | boolean | true or false; true only with `research.retention_days` set | `false` | Settings › Features | live |
-| `research.allow_test_patients` | boolean | true or false | `false` | Settings › Features | live |
+| `research.allow_test_patients` | boolean | true or false | `true` | Settings › Features | live |
 | `research.retention_days` | integer or null | 1–3650, or null = not decided | `3650` | Settings › Features | live |
 | `research.deid_mode` | enum | one of `off`, `json`, `text`; not `off` only with `research.deid_url` set | `"off"` | Settings › Features | live |
 | `research.deid_url` | string | `http(s)` URL, loopback or private address; empty = not set | `""` | Settings › Features | live |
@@ -1830,7 +1830,7 @@ Defaults as one document (what `GET /admin/v1/settings` returns under `values` o
   "icd.max_suggestions": 3,
   "guard.judge_votes": 3,
   "research.enabled": false,
-  "research.allow_test_patients": false,
+  "research.allow_test_patients": true,
   "research.retention_days": 3650,
   "research.deid_mode": "off",
   "research.deid_url": "",
