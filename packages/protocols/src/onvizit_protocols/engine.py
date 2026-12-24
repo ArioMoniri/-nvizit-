@@ -1794,10 +1794,12 @@ class SessionEngine:
         if self._told_opens_nothing(acc, pack, fact):
             return False
         answers = {k: v["value"] for k, v in acc.answers.items()}
+        direct = getattr(self.registry, "ask_direct", None)
         if (
             fact.item_id in self.urgent_items(pack)
             and not pack.items[fact.item_id].red_flag
             and fact.item_id not in _flag_module_gates(pack)
+            and not (callable(direct) and fact.item_id in direct(pack.department_code))
             and _module_shut_for_good(pack, answers, fact.item_id)
             and not self._red_partner_known(acc, pack, fact.item_id, answers)
         ):
@@ -1809,7 +1811,8 @@ class SessionEngine:
             # MED-DIRECTOR (kit 3f.1, #271): never a trigger input of a red-flag module either, and a RED
             # rule's partner counts as known when it is derived from a told or answered source: the told
             # head strike after a "no" to the recent injury is still asked first, so the head-injury flags
-            # are asked and r_anticoag_head_strike fires with the told Coumadin.
+            # are asked and r_anticoag_head_strike fires with the told Coumadin. C-MED (#271 8016451970):
+            # never an RB-22 ask-direct item either (a told pregnancy after an age that shuts its module).
             return False
         return fact.item_id in self.urgent_items(pack)
 
