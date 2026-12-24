@@ -113,7 +113,7 @@ def test_an_unknown_answer_is_its_own_sentence() -> None:
     out = template_sentences(pack, rows, answers)
     unknown = [s for s in out if s.polarity == "unknown"]
     assert [s.fact_ids for s in unknown] == [("dizziness",)]
-    assert unknown[0].text.startswith("Şu konularda bilmediğinizi söylediniz:")
+    assert unknown[0].text.startswith("Bilmiyorum:")
 
 
 def test_staff_voice_uses_the_staff_templates() -> None:
@@ -234,7 +234,7 @@ def test_a_none_of_these_answer_is_a_negative_and_a_denied_medicine_question_yie
     assert out[("digestive_symptoms",)].polarity == "no" and out[("digestive_symptoms",)].step == "negatives"
     assert out[("smoking",)].polarity == "no"
     assert ("current_medicines",) not in out
-    assert out[("medicine_list",)].text == "Kullandığınızı söylediğiniz ilaçlar: aspirin."
+    assert out[("medicine_list",)].text == "Kullandığınız ilaçlar: aspirin."
     # a pain score equal to the severity is said once, in the sentence both facts share
     assert out[("severity", "pain_score")].text == "Şikâyetinizin şiddetini 10 üzerinden 4 olarak verdiniz."
 

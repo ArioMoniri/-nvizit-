@@ -77,7 +77,7 @@ def test_headache_reads_like_a_history_note() -> None:
     assert brief("noroloji", HEADACHE) == (
         "Şikâyetinizi kendi sözlerinizle şöyle anlattınız: 3 gündür başım zonklayarak ağrıyor. "
         "Şikâyetiniz 3 gün önce başladı. Şikâyetinizin şiddetini 10 üzerinden 6 olarak verdiniz. "
-        "Şu anda ağrınız var. Ağrının yeri olarak şunları gösterdiniz: baş. "
+        "Şu anda ağrınız var. Ağrının yeri: baş. "
         "Ağrınızı şöyle tarif ettiniz: zonklayıcı. "
         "Ayrıca baş dönmesi. "
         # Pack revision 17 (sign-off item 15): the worst-headache label without "ani".
@@ -134,7 +134,7 @@ def test_negatives_only_for_questions_asked_and_answered_no() -> None:
 def test_unknown_answers_are_said_as_not_known_never_as_negatives() -> None:
     text = brief("dahiliye", {"severe_bleeding": a("unknown"), "allergies": a("unknown")})
     # Read in the summary's order (sections, then pack order): history and medicines before warning signs.
-    assert text == "Şu konularda bilmediğinizi söylediniz: alerji ve durmayan kanama."
+    assert text == "Bilmiyorum: alerji ve durmayan kanama."
 
 
 def test_none_of_these_reads_as_that_questions_negative() -> None:
@@ -369,9 +369,9 @@ def test_every_template_is_signed_verbatim() -> None:
 @pytest.mark.parametrize(
     ("sites", "location", "said"),
     [
-        (["bel", "boyun"], "knee", "Ağrının yeri olarak şunları gösterdiniz: bel, boyun ve diz."),
-        (["bel"], "back", "Ağrının yeri olarak şunları gösterdiniz: bel."),
-        (None, "knee", "Ağrının yeri olarak şunları gösterdiniz: diz."),
+        (["bel", "boyun"], "knee", "Ağrının yeri: bel, boyun ve diz."),
+        (["bel"], "back", "Ağrının yeri: bel."),
+        (None, "knee", "Ağrının yeri: diz."),
     ],
 )
 def test_pain_sites_and_location_read_in_one_sentence(
@@ -482,17 +482,17 @@ def test_medicine_labels_are_the_signed_booth_labels(lang: str) -> None:
         (
             "kardiyoloji",
             {"sex": a("belirtmek_istemiyorum")},
-            "Cinsiyetinizi belirtmek istemediğinizi söylediniz.",
+            "Cinsiyet: belirtilmedi.",
         ),
         ("pediatri", {"sex": a("kadin")}, "Çocuğunuzun cinsiyeti: kız."),
         ("kardiyoloji", {"smoking": a("former")}, "Eskiden sigara içiyordunuz."),
         (
             "kardiyoloji",
             {"smoking": a("current"), "smoking_years": a(20), "smoking_per_day": a(10)},
-            "Sigara içiyorsunuz. Toplam 20 yıl, günde yaklaşık 10 sigara içtiğinizi söylediniz.",
+            "Sigara içiyorsunuz. Toplam 20 yıl, günde yaklaşık 10 sigara.",
         ),
-        ("kardiyoloji", {"smoking_years": a(5)}, "Toplam 5 yıl sigara içtiğinizi söylediniz."),
-        ("kardiyoloji", {"smoking_per_day": a(5)}, "Günde yaklaşık 5 sigara içtiğinizi söylediniz."),
+        ("kardiyoloji", {"smoking_years": a(5)}, "Toplam 5 yıl sigara."),
+        ("kardiyoloji", {"smoking_per_day": a(5)}, "Günde yaklaşık 5 sigara."),
         (
             "kardiyoloji",
             {"cp_trigger": a("exertion")},
@@ -506,14 +506,14 @@ def test_medicine_labels_are_the_signed_booth_labels(lang: str) -> None:
         (
             "dahiliye",
             {"fever_max": a(38.5), "fever_days": a(3)},
-            "En yüksek ateşiniz: 38,5 derece. Ateşinizin 3 gündür sürdüğünü söylediniz.",
+            "En yüksek ateşiniz: 38,5 derece. 3 gündür ateş.",
         ),
         (
             "pediatri",
             {"child_fever_max": a(39)},
             "Çocuğunuzun en yüksek ateşi: 39 derece.",
         ),
-        ("noroloji", {"analgesic_days_month": a(12)}, "Ayda 12 gün ağrı kesici aldığınızı söylediniz."),
+        ("noroloji", {"analgesic_days_month": a(12)}, "Ayda 12 gün ağrı kesici."),
         (
             "kadin_dogum",
             {"gravida": a(3), "parite": a(2), "abortus": a(1), "living_children": a(2)},

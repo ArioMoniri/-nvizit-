@@ -344,3 +344,19 @@ Owner request 2026-12-24: the patient's read-back lists the facts plainly, witho
 | child sex | Çocuğunuzun cinsiyeti: {value}. | Your child's sex: {value}. | جنس طفلكم: {value}. | Пол ребёнка: {value}. |
 | child fever_max | Çocuğunuzun en yüksek ateşi: {value} derece. | Your child's highest temperature: {value} degrees. | أعلى حرارة لطفلكم: {value} درجة. | Самая высокая температура ребёнка (в градусах): {value}. |
 | closing | Bunları belirttiniz. Doğru mu? | You stated these. Is that correct? | هذا ما ذكرتموه. هل هو صحيح؟ | Это то, что вы указали. Всё верно? |
+
+Value lines (orchestrator, same day): the «… söylediniz» value lines, plain in the same style.
+
+| key | tr | en | ar | ru |
+|---|---|---|---|---|
+| pain_sites | Ağrının yeri: {value}. | Where the pain is: {value}. | مكان الألم: {value}. | Где болит: {value}. |
+| medicines_said | Kullandığınız ilaçlar: {value}. | Your medicines: {value}. | الأدوية التي تستخدمونها: {value}. | Ваши лекарства: {value}. |
+| unknown | Bilmiyorum: {value}. | Not known: {value}. | غير معروف: {value}. | Не знаю: {value}. |
+| sex_declined | Cinsiyet: belirtilmedi. | Sex: not stated. | الجنس: لم يُذكر. | Пол: не указан. |
+| smoking_amount | Toplam {years} yıl, günde yaklaşık {per_day} sigara. | {years} years of smoking in total, about {per_day} cigarettes a day. | التدخين {years} سنة في المجموع، نحو {per_day} سيجارة في اليوم. | Курение всего лет: {years}, сигарет в день: около {per_day}. |
+| smoking_years | Toplam {value} yıl sigara. | {value} years of smoking in total. | التدخين {value} سنة في المجموع. | Курение всего лет: {value}. |
+| smoking_per_day | Günde yaklaşık {value} sigara. | About {value} cigarettes a day. | نحو {value} سيجارة في اليوم. | Сигарет в день: около {value}. |
+| fever_days | {value} gündür ateş. | Fever for {value} days. | حمّى منذ {value} يوم. | Температура держится дней: {value}. |
+| analgesic_days | Ayda {value} gün ağrı kesici. | Painkillers on {value} days a month. | مسكّن للألم {value} يومًا في الشهر. | Обезболивающие дней в месяц: {value}. |
+| child medicines_said | Çocuğunuzun kullandığı ilaçlar: {value}. | Your child's medicines: {value}. | الأدوية التي يستخدمها طفلكم: {value}. | Лекарства ребёнка: {value}. |
+| child sex_declined | Çocuğunuzun cinsiyeti: belirtilmedi. | Your child's sex: not stated. | جنس طفلكم: لم يُذكر. | Пол ребёнка: не указан. |
