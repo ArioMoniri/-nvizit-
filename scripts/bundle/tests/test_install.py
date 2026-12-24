@@ -675,3 +675,76 @@ def _first_sign_in_refusal_is_logged(pod: Pod) -> None:
     text = log.read_text(errors="replace")
     assert "totp_rejected step=first_login reason=" in text and "enrol_pending step=login" in text
     assert one_time not in text and first not in text and "abcdefghijklmnopqrst" not in text
+
+
+_KIT_LINE = """
+import asyncio, os, sys
+import asyncpg
+from alembic import command
+from alembic.script import ScriptDirectory
+from onvizit_api.db import alembic_config
+
+url, kit_head = os.environ["ONVIZIT_TEST_URL"], sys.argv[1]
+cfg = alembic_config(url)
+if kit_head == "check":
+    head = ScriptDirectory.from_config(cfg).get_current_head()
+else:
+    command.downgrade(cfg, "0026_department_services")
+    for step in ("0027a_backfill_severity", "0034_kiosk_errors", kit_head):
+        command.upgrade(cfg, step)
+    head = kit_head
+
+
+async def rows() -> list[str]:
+    conn = await asyncpg.connect(url.replace("postgresql+asyncpg://", "postgresql://", 1))
+    try:
+        if kit_head != "check":
+            await conn.execute("DELETE FROM alembic_version")
+            await conn.execute("INSERT INTO alembic_version (version_num) VALUES ($1)", kit_head)
+        return [r[0] for r in await conn.fetch("SELECT version_num FROM alembic_version")]
+    finally:
+        await conn.close()
+
+
+found = asyncio.run(rows())
+print("ok" if found == [head] else "mismatch", head, found)
+"""
+
+
+def test_an_upgrade_from_the_kit_line_schema_at_0035a(
+    bundles: Bundles, database: Database, pod: Pod, install: Runner
+) -> None:
+    """The hospital pod ran the kit-3f line (0026 -> 0027 -> 0027a -> 0034 -> 0035 -> 0035a, one row 0035a).
+    The train has 0034 and 0035 after 0026, so its upgrade runs 0027, 0027a and 0034 again: `--upgrade`
+    from that database must pass in one go and end at the single head."""
+    from urllib.parse import quote
+
+    first = install(bundles.run_file, *_db_args(database))
+    assert first.returncode == 0, (first.stdout + first.stderr)[-4000:]
+    secrets_env = (pod.prefix / "etc" / "secrets.env").read_text().splitlines()
+    password = next(
+        line.split("=", 1)[1] for line in secrets_env if line.startswith("ONVIZIT_DATABASE_PASSWORD=")
+    )
+    url = (
+        f"postgresql+asyncpg://{database.name}:{quote(password, safe='')}"
+        f"@{database.host}:{database.port}/{database.name}"
+    )
+    python = pod.prefix / "current" / "venv" / "bin" / "python"
+
+    def kit(argument: str) -> str:
+        done = subprocess.run(  # noqa: S603
+            [str(python), "-I", "-c", _KIT_LINE, argument], capture_output=True, text=True, timeout=300,
+            check=False, env={"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "ONVIZIT_TEST_URL": url},
+        )  # fmt: skip
+        out = (done.stdout + done.stderr).replace(password, "***")
+        assert done.returncode == 0 and done.stdout.startswith("ok"), out[-3000:]
+        return done.stdout
+
+    kit("0035a_is_test_fixed")
+    upgrade = install(bundles.second, "--upgrade")
+    out = upgrade.stdout + upgrade.stderr
+    assert upgrade.returncode == 0, out[-4000:]
+    assert (pod.prefix / "current").resolve().name == "t2"
+    assert "column clinical_severity already exists" not in out
+    kit("check")
+    _assert_no_secret(pod, out)
