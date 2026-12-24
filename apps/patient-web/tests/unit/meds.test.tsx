@@ -134,11 +134,13 @@ describe("entry chips", () => {
     ]);
   });
 
-  it("a matched entry is shown with Evet pre-selected and Düzelt, and is kept only on the patient's tap", async () => {
+  it("a matched entry is shown with Evet (not drawn as chosen) and Düzelt, and is kept only on the patient's tap", async () => {
     const onDone = chips([metformin]);
     expect(screen.getByText("Metformin 1000 mg · günde 2")).toBeInTheDocument();
     const yes = screen.getByRole("button", { name: tr.meds.yes });
-    expect(yes).toHaveClass("pw-chip--primary");
+    // Kit 3f.2 (tester A, F10): «Evet» must not look already chosen while «Tamam, devam» waits for it.
+    expect(yes).not.toHaveClass("pw-chip--primary");
+    expect(yes).toHaveAttribute("aria-pressed", "false");
     expect(screen.getByRole("button", { name: tr.meds.fix })).toBeInTheDocument();
     expect(screen.queryByText(tr.meds.heard)).toBeNull(); // not an unsure name
     const done = screen.getByRole("button", { name: tr.meds.done });

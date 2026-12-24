@@ -65,6 +65,17 @@ describe("the pod: the session starts from the T.C. number", () => {
     expect(calls.filter((c) => JSON.stringify(c.body ?? "").includes("10000000146")).map((c) => c.url.replace(/^.*\/api\/v1/, ""))).toEqual(["/booth/lookup"]);
   });
 
+  it("the appointment screen starts at its top, never at the keypad's scroll (kit 3f.2, tester A F7)", async () => {
+    mockApi({ "/booth/lookup": () => json(ONE) });
+    render(<BoothApp />);
+    for (const d of "10000000146") await userEvent.click(await screen.findByRole("button", { name: d }));
+    const page = document.querySelector<HTMLElement>(".stg[data-stage='pip']")!;
+    page.scrollTop = 653; // a tall keypad scrolled the page
+    await userEvent.click(screen.getByRole("button", { name: o.go }));
+    await screen.findByText(o.found);
+    expect(document.querySelector<HTMLElement>(".stg[data-stage='pip']")!.scrollTop).toBe(0);
+  });
+
   it("a filled pre-visit asks before it starts again; the restart says so", async () => {
     let first = true;
     const calls = mockApi({

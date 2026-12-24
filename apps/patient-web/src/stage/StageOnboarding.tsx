@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useI18n } from "@/i18n/context";
 import { api, phraseClipUrl, type BoothErrorReport } from "@/lib/api";
 import { isUnlockSound, voicePlayer } from "@/lib/voiceUnlock";
@@ -223,8 +223,19 @@ export function StageOnboarding({
     [],
   );
 
+  // Kit 3f.2 (tester A, F7): these screens scroll the page itself (.stg, on a tall keypad). A new screen starts
+  // at its top, so the T.C. keypad's scroll never carries over and crops her head on "Randevunuz bulundu".
+  const page = useRef<HTMLDivElement>(null);
+  const screenKey = `${step}:${exists}:${elsewhere}:${halt !== null}:${completed}`;
+  useLayoutEffect(() => {
+    const el = page.current;
+    if (!el) return;
+    if (typeof el.scrollTo === "function") el.scrollTo({ top: 0 });
+    else el.scrollTop = 0;
+  }, [screenKey]);
+
   return (
-    <StageRoot stage="pip" m={step === "tc" ? "onb" : step} alt={step === "appt"} label={t.stage.call} vars={{ "--dh": `${size.h}px`, "--dkw": `${size.w}px` }}>
+    <StageRoot stage="pip" rootRef={page} m={step === "tc" ? "onb" : step} alt={step === "appt"} label={t.stage.call} vars={{ "--dh": `${size.h}px`, "--dkw": `${size.w}px` }}>
       {({ lens }) => (
         <>
           {presentation.mascot.enabled ? <Mascot className="sg-viva" frame={frame(initialMascot, settings)} /> : null}

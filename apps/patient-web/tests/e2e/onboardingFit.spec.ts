@@ -44,7 +44,8 @@ const LOOKUP_REFUSALS: [string, (r: Route) => unknown][] = [
   ["network", (r) => r.abort("connectionrefused")],
 ];
 /** Owner decision 168: these show the calm screen. */
-const HALTS = new Set(["lookup_rate_limited", "network", "department_unavailable", "previsit_busy", "internal_error"]);
+// Kit 3f.2: previsit_busy (open on another booth) offers to go on here, never the calm screen.
+const HALTS = new Set(["lookup_rate_limited", "network", "department_unavailable", "internal_error"]);
 const START_REFUSALS: [string, number][] = [
   ["lookup_expired", 410],
   ["choice_unknown", 422],
@@ -217,6 +218,7 @@ for (const size of SIZES) {
         // One pre-visit per appointment: a completed one says so (decision 168); a reopened one asks first.
         if (code === "previsit_done") await expect(page.locator(".sg-say .sg-line")).toHaveText(tr.boothErrors.completed, { timeout: 30_000 });
         else if (code === "previsit_exists") await expect(page.locator(".sg-say .sg-line")).toHaveText(tr.stage.onboarding.exists, { timeout: 30_000 });
+        else if (code === "previsit_busy") await expect(page.getByTestId("sg-resume-here")).toBeVisible({ timeout: 30_000 });
         else if (HALTS.has(code)) await expect(page.locator(".sg-halt")).toBeVisible({ timeout: 30_000 });
         else await expect(page.locator(".sg-tcnote[role='alert']")).toBeVisible({ timeout: 30_000 });
         await check(page, size, `start-${code}`);

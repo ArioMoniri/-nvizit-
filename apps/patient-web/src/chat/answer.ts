@@ -59,6 +59,9 @@ export function valueLabel(q: Question, value: unknown, t: Dict, lang: Lang): st
   return opt?.text_tr ?? String(value);
 }
 
+/** Option codes a pack uses for "I don't know" (kit 3f.2, F2). */
+const UNKNOWN_CODES = new Set(["bilmiyorum", "dont_know", "unknown_status"]);
+
 /**
  * Example chips for a question: a few typical answers, never an exam. The pack's own `examples` win;
  * otherwise choice items list their options, yes/no gets Evet / Hayır, onsets and dates get everyday
@@ -85,7 +88,12 @@ export function exampleChips(q: Question, t: Dict, lang: Lang, more = false, tod
     ];
     for (const d of spans) chips.push({ key: `${d.amount}${d.unit}`, label: valueLabel(q, d, t, lang), value: daysAgo(today, d) });
   }
-  if (q.allow_unknown && !chips.some((c) => c.value === "unknown")) chips.push({ key: "unknown", label: q.kind === "date" ? t.chat.dontRemember : t.chat.unknown, value: "unknown", quiet: true });
+  // Kit 3f.2 (tester A, F2): an item whose own options already say it ("Bilmiyorum" in the child vaccine
+  // question) gets no second, quiet one; the pack's option is the one shown.
+  const unknownLabel = q.kind === "date" ? t.chat.dontRemember : t.chat.unknown;
+  const said = (s: string) => s.trim().toLocaleLowerCase(intlLocale(lang));
+  const named = chips.some((c) => said(c.label) === said(unknownLabel) || UNKNOWN_CODES.has(String(c.value ?? "")));
+  if (q.allow_unknown && !named && !chips.some((c) => c.value === "unknown")) chips.push({ key: "unknown", label: unknownLabel, value: "unknown", quiet: true });
   return { chips, hasMore };
 }
 
