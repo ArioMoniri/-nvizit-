@@ -243,7 +243,9 @@ def test_2_a_symptom_told_at_the_closing_question_goes_into_the_oyku() -> None:
     assert with_closing("Öykü.", "") == "Öykü."
 
 
-@pytest.mark.parametrize("text", ["Ameliyat gerekir mi? İlacımı bırakmalı mıyım?", "bu ciddi mi", "Ne zaman iyileşirim"])
+@pytest.mark.parametrize(
+    "text", ["Ameliyat gerekir mi? İlacımı bırakmalı mıyım?", "bu ciddi mi", "Ne zaman iyileşirim"]
+)
 def test_2_a_closing_question_stays_a_question(text: str) -> None:
     from onvizit_protocols.patient_questions import split_closing
 

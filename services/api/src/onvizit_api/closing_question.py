@@ -155,15 +155,17 @@ async def told(svc: BoothService, db: AsyncSession, loaded: Loaded) -> str:
 async def records(svc: BoothService, db: AsyncSession, loaded: Loaded) -> list[dict[str, Any]]:
     """``_onvizit.patient_questions``: the side questions asked during the interview, then the closing
     answer, each in the patient's own words, without the queue, logistics, irritated answers and repeats
-    (:func:`onvizit_protocols.patient_questions.for_doctor`); in a session not in Turkish, each with its Turkish
-    translation when there is one (:func:`translated`)."""
+    (:func:`onvizit_protocols.patient_questions.for_doctor`); in a session not in Turkish, each with its
+    Turkish translation when there is one (:func:`translated`)."""
     out: list[dict[str, Any]] = []
     for e in side_replies.given(loaded):
         if e.payload.get("topic") == "off_topic":
             continue
         words = await svc.s.vault.resolve_refs(db, e.payload["said_ref"])
         if isinstance(words, str) and words.strip():
-            out.append({"source": "side", "text": words.strip(), "at": iso(e.at), "topic": e.payload.get("topic")})
+            out.append(
+                {"source": "side", "text": words.strip(), "at": iso(e.at), "topic": e.payload.get("topic")}
+            )
     done = answered(loaded)
     if done is not None and done.payload.get("text_ref"):
         words = await svc.s.vault.resolve_refs(db, done.payload["text_ref"])

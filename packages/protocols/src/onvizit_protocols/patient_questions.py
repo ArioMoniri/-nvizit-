@@ -27,7 +27,14 @@ __all__ = ["CLOSING_TOLD_TR", "for_doctor", "is_noise", "is_question", "split_cl
 _ANSWER_OPENERS = frozenset("yok hayir evet tabii tabi he hee emin bilmiyorum".split())
 #: Irritation at being asked ("kaç kere soracaksınız", "oldu mu", "tamam mı") and asking the booth for
 #: water ("Su verir misin?"), folded word pairs.
-_IRRITATION = (("kac", "kere"), ("kac", "defa"), ("oldu", "mu"), ("tamam", "mi"), ("nereden", "cikti"), ("su", "verir"))
+_IRRITATION = (
+    ("kac", "kere"),
+    ("kac", "defa"),
+    ("oldu", "mu"),
+    ("tamam", "mi"),
+    ("nereden", "cikti"),
+    ("su", "verir"),
+)
 #: Logistics word stems (folded): transport, parking, the queue, records, comfort, relatives outside.
 _LOGISTICS = (
     "otobus",
@@ -52,7 +59,7 @@ _LOGISTICS = (
 CLOSING_TOLD_TR = "Görüşmenin sonunda şunu da ekledi: «{text}»"
 #: Question words and particles (folded) that make a reply a question even without a "?".
 _QUESTION_WORDS = frozenset(
-    "mi mu mi mu misin musun miyim muyum midir mudur ne neden niye nicin nasil kac hangi nerede nerde kim".split()
+    "mi mu misin musun miyim muyum midir mudur ne neden niye nicin nasil kac hangi nerede nerde kim".split()
 )
 
 
