@@ -7292,11 +7292,13 @@ def _understand(item: ItemTerms, text: str, answered: Sequence[ItemTerms] = ()) 
         # beside the clarify phrase are read as a plain reply (every guard, red flags checked), never
         # dropped for a re-ask; only a reply that is nothing but the clarify phrase is re-asked.
         rest, rest_text = _without_span(words, text, said[1], said[2])
+        # Nothing read beside it ("ihtimal ne demek?", sim review r20 C12): the clarify request stands.
         if [w for w in rest if w not in _CLARIFY_REST_FILLER]:
             sub = _understand(item, rest_text)
-            return replace(
-                sub, candidates=tuple(replace(u, confidence="needs_check") for u in sub.candidates)
-            )
+            if sub != Understanding():
+                return replace(
+                    sub, candidates=tuple(replace(u, confidence="needs_check") for u in sub.candidates)
+                )
     if intent is not None:
         if said is not None and said[0] in ANSWER_WITH_INTENT and item.kind == "yes_no":
             rest, rest_text = _without_span(words, text, said[1], said[2])
