@@ -77,3 +77,27 @@ def test_years_without_a_number_leave_no_invented_date(onset_terms: Any) -> None
 def test_the_complaint_field_holds_the_complaint_not_its_onset_or_course(said: str, kept: str) -> None:
     content = form_map.build_form({}, visit_date=VISIT, field_map=MAP, complaint=said).content
     assert content["frmnewcomplaint"]["complaintdefination"] == kept
+
+
+def _html(answers: dict[str, Any], story: str) -> str:
+    from onvizit_protocols import previsit_html
+
+    content = form_map.build_form(
+        answers, visit_date=VISIT, field_map=MAP, complaint="Göğüs ağrısı", story=story
+    ).content
+    return previsit_html.render(content, MAP, content_sha256="a" * 64)
+
+
+def test_the_staff_html_says_hours_from_the_story_words(onset_terms: Any) -> None:
+    html = _html(_answers(onset_terms, "3 saat önce"), "Şikâyet ve seyir: 3 saat önce başlayan göğüs ağrısı.")
+    assert "Başlangıç: 3 saat önce (bugün) · 24.12.2026" in html
+
+
+def test_the_staff_html_says_days_from_the_form_fields(onset_terms: Any) -> None:
+    html = _html(_answers(onset_terms, "3 gündür"), "Şikâyet ve seyir: 3 gündür göğüs ağrısı.")
+    assert "Başlangıç: 3 gün önce · 21.12.2026" in html
+
+
+def test_the_staff_html_says_this_morning(onset_terms: Any) -> None:
+    html = _html(_answers(onset_terms, "bu sabah"), "Şikâyet ve seyir: bu sabah başladı.")
+    assert "Başlangıç: bu sabah (bugün) · 24.12.2026" in html

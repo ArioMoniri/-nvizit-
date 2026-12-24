@@ -44,6 +44,7 @@ mark: there is no colour code and no level.
 
 from __future__ import annotations
 
+import re
 from base64 import b64encode
 from collections.abc import Mapping, Sequence
 from datetime import datetime, timedelta, timezone
@@ -279,6 +280,27 @@ def _field_values(content: Mapping[str, Any], field_map: FieldMap) -> dict[str, 
     return out
 
 
+def _hours_said(fields: Mapping[str, tuple[Any, Any]]) -> str:
+    """An onset in hours as the story states it ("3 saat önce", "bu sabah"), or "": the story field's
+    first clause the deterministic duration reader reads in hours."""
+    from .understand import parse_duration  # lazy: the renderer stays light for its other callers
+
+    for field, value in fields.values():
+        if field.source is None or field.source.rule != "story" or not isinstance(value, str):
+            continue
+        for clause in re.split(r"[.,;:\n]", value):
+            d = parse_duration(clause)
+            if d is None or d.unit != "hour":
+                continue
+            if d.amount is not None and not d.is_range:
+                amount = int(d.amount) if d.amount == int(d.amount) else str(d.amount).replace(".", ",")
+                return f"{amount} saat önce"
+            quote = " ".join(w for w in d.quote.split() if not w.lower().startswith(("başla", "basla")))
+            if quote and len(quote.split()) <= 3:
+                return quote  # "bu sabah"
+    return ""
+
+
 def _reason(content: Mapping[str, Any], field_map: FieldMap, extras: Mapping[str, Any]) -> str:
     """Owner decision 119: why the patient came today. The chief complaint as the patient said it (the
     field the booth item ``chief_complaint`` filled, per ``_onvizit.sources``) and when it began (the
@@ -309,6 +331,10 @@ def _reason(content: Mapping[str, Any], field_map: FieldMap, extras: Mapping[str
     when = ""
     if onset.get("count") and onset.get("unit"):
         when = f"{onset['count']} {onset['unit'].lower()} önce"
+    if not when and onset.get("date") and (hours := _hours_said(fields)):
+        # Kit 3f.2e: the form has no hour unit (the map's "today": the date only); the staff still read
+        # the patient's own words: "Başlangıç: 3 saat önce (bugün) · 24.12.2026".
+        when = f"{hours} (bugün)"
     if onset.get("date"):
         when = f"{when} · {onset['date']}" if when else onset["date"]
     line = f'<p class="onset" data-reason="onset">Başlangıç: {_e(when)}</p>' if when else ""
