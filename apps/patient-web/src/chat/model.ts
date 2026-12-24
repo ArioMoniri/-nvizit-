@@ -134,6 +134,8 @@ export interface ChatState {
   premise?: { item: string; restated?: boolean } | null;
   /** Sim review r25 U1: the question whose replies went unread, and how many in a row. */
   unread?: { item: string; n: number } | null;
+  /** The answered count of the last question state seen: an acknowledgement only for a new answer (owner 2026-12-24). */
+  answered?: number;
 }
 
 export const initialChat: ChatState = { seenFacts: [], msgs: [], queue: [], ask: null, waiting: false, held: null, key: null, screen: null, facts: null, fixing: null, cheer: "start", asked: null, next: 1, carry: {} };
@@ -573,6 +575,11 @@ function onServer(st0: ChatState, state: SessionState, copy: Copy): ChatState {
       const q = state.question;
       if (!q) return s;
       const level = encouragement(state.progress.answered, state.progress.fraction);
+      // Owner 2026-12-24 («Anladım» at unrelated moments): an acknowledgement only for a new answer to the
+      // question just asked: the count went up and a different question follows. A state sent again for the
+      // same question (a poll, a reopen, a side reply, a barge-in) says nothing.
+      const freshAnswer = st.answered !== undefined && state.progress.answered > st.answered && !!prevQ && prevQ.item_id !== q.item_id;
+      s = { ...s, answered: state.progress.answered };
       const before = s.msgs.length + s.queue.length;
       const red = state.screen === "red_core";
       let opened = false;
@@ -593,7 +600,7 @@ function onServer(st0: ChatState, state: SessionState, copy: Copy): ChatState {
         opened = true;
       } else if (prev === "question" && level !== st.cheer && (level === "half" || level === "almost")) {
         s = say(s, t.chat.cheer[level]);
-      } else if (!noted && prev === "question" && state.progress.answered % 3 === 1) {
+      } else if (!noted && prev === "question" && freshAnswer && state.progress.answered % 3 === 1) {
         // A brief acknowledgement now and then (never every turn, never echoing the answer).
         const acks = t.booth2.guide.acks;
         s = say(s, acks[Math.floor(state.progress.answered / 3) % acks.length]!);

@@ -195,6 +195,23 @@ describe("the guide (reducer)", () => {
     expect(acks.length).toBeLessThan(6);
   });
 
+  it("owner 2026-12-24: an acknowledgement only for a new answer: never for the same state again or an unchanged count", async () => {
+    const base = SessionState.parse(await stateFixture("question_1"));
+    const at = (item: string, answered: number) => SessionState.parse({ ...structuredClone(base), question: { ...base.question!, item_id: item }, progress: { answered, estimated_total: 40, fraction: 0.1 } });
+    const isAck = (x: string) => (tr.booth2.guide.acks as readonly string[]).includes(x);
+    let st = shown(run([{ type: "server", state: at("q3", 3), copy }]));
+    // A new answer (3 -> 4, % 3 === 1) to a new question: one acknowledgement.
+    let before = st.msgs.length;
+    st = shown(run([{ type: "wait" }, { type: "server", state: at("q4", 4), copy }], st));
+    expect(st.msgs.slice(before).filter((m) => isAck(m.text))).toHaveLength(1);
+    // The same question with the same count, sent again: none.
+    before = st.msgs.length;
+    st = shown(run([{ type: "wait" }, { type: "server", state: at("q4b", 4), copy }], st));
+    expect(st.msgs.slice(before).filter((m) => isAck(m.text))).toHaveLength(0);
+    // Viva's own clipped line, not the voiceless pair.
+    expect(tr.booth2.guide.acks).toEqual(["Anladım, teşekkürler."]);
+  });
+
   it("templates carry no advice, reasoning or diagnosis words (all four languages)", () => {
     const deny = [/tanı/i, /teşhis/i, /ilaç al/i, /endişelenme/i, /\bnormal/i, /ciddi değil/i, /merak etme/i, /geçer\b/i, /diagnos/i, /don't worry/i, /take (a|your) /i, /not serious/i, /تشخيص/, /لا تقلق/, /диагноз/i, /не волнуйтесь/i];
     const strings = (o: unknown): string[] =>
