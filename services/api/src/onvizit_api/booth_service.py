@@ -2537,6 +2537,9 @@ class BoothService:
             "tier": q.get("tier"),
             "clip_url": clip,
             "clip_sha256": q.get("clip_sha256"),
+            # Decision A: the Turkish clip key of the same wording, for the line video an en/ar/ru line borrows
+            # when it has none of its own (null in Turkish).
+            "video_key_tr": q.get("video_key_tr"),
             "speaker": spoken.speaker,
             "group_id": q.get("group_id"),
             "min": q.get("min"),

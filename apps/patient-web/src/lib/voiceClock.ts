@@ -10,6 +10,8 @@ let element: HTMLAudioElement | null = null;
 const listeners = new Set<() => void>();
 
 const KEY = /([0-9a-f]{64})\.(?:mp4|mp3)(?:[?#]|$)/;
+/** A Turkish line video lent to a line in another language (decision A; stage/lineVideos.ts `lentFor`). */
+const LENT = /[?&]lent=1(?:[&#]|$)/;
 /** The clip key in a line video's or a clip's address (sha256 of the spoken text), or null. */
 export function keyOf(url: string | null | undefined): string | null {
   const m = url ? KEY.exec(url) : null;
@@ -59,13 +61,13 @@ export const MAX_OFFSET_S = 0.08;
 export const SEEK_OFFSET_S = 0.3;
 /** How much faster or slower the lips play while they catch up (8 %: not seen as a change of pace). */
 const NUDGE = 0.08;
-/** The line video must be ready to play within this time of the voice starting, else the generic loop plays. */
+/** The line video must be ready to play within this time of the voice starting, else her calm loop plays (finding 6). */
 export const LATE_MS = 350;
 
 /**
  * Keeps a line video on the voice's time. `video` must hold the line's lips; `voice` the line's audio. Returns
  * the stop function. `onLate` is called once when the video cannot follow (its lips have not moved `LATE_MS`
- * after the voice started, or after a stall while the voice plays): the caller shows the generic speaking loop.
+ * after the voice started, or after a stall while the voice plays): the caller shows her calm loop (finding 6).
  */
 export function followVoice(video: HTMLVideoElement, voice: HTMLAudioElement, onLate: () => void): () => void {
   let stopped = false;
@@ -107,10 +109,12 @@ export function followVoice(video: HTMLVideoElement, voice: HTMLAudioElement, on
     // The short silence that unlocks the player at a touch (lib/voiceUnlock) is not a line.
     if (stopped || late || isUnlockSound(voice)) return;
     // The lips were made for the line's own clip. Another voice for the line (live speech, because the clip
-    // is missing on this pod) gets the generic speaking loop: never lips that say other timings.
-    const lips = keyOf(video.currentSrc || video.src);
+    // is missing on this pod) gets her calm loop: never lips that say other timings. A Turkish line video lent
+    // to a line in another language (decision A, `?lent=1`) is the exception: it follows that line's voice.
+    const src = video.currentSrc || video.src;
+    const lips = keyOf(src);
     const said = keyOf(voice.currentSrc || voice.src);
-    if (lips && said !== lips) return giveUp();
+    if (lips && said !== lips && !LENT.test(src)) return giveUp();
     align();
     armLate();
     void (video.play() as Promise<void> | undefined)?.catch(() => undefined);

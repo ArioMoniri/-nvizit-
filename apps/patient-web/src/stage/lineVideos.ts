@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
  * Lip-synced line videos (owner decisions 11, 13, 93): silent videos of the host saying one line, keyed by
  * the clip key of that line (sha256 of the spoken text), served by the gateway's mascot mount next to the
  * booth. The booth plays one together with the line's voice clip, at the same rate. A line without a video
- * gets the generic speaking loop; a booth without the folder (the cloud product) asks once and plays none.
+ * keeps her calm rest loop, mouth closed (owner finding 6, never the generic speaking loop); a booth without the folder (the cloud product) asks once and plays none.
  *
  * Owner decision 110: a line whose voice was regenerated (a higher quality) after its video was made is listed
  * under `stale` in the index: its video no longer matches the voice, so none is played and the host takes the
@@ -14,6 +14,12 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 export const LINE_VIDEO_BASE = "/media/mascot/lines";
 
 const SHA = /^[0-9a-f]{64}$/;
+
+/**
+ * Decision A (#481): the mark of a Turkish line video lent to a line in another language that has none of its
+ * own (`?lent=1`; the server ignores it). Lent lips follow that line's own voice (lib/voiceClock.ts).
+ */
+const LENT = "lent=1";
 
 export interface LineIndex {
   /** Keys of the videos to play. */
@@ -65,6 +71,8 @@ export interface LineVideos {
   videoFor: (text: string, clip?: string | null) => string | null;
   /** The line's video no longer matches its regenerated voice: the host listens instead (owner decision 110). */
   staleFor: (text: string, clip?: string | null) => boolean;
+  /** Decision A: the Turkish line's video (by its clip key `video_key_tr`), lent to a line with none of its own; or null. */
+  lentFor: (keyTr: string | null | undefined) => string | null;
 }
 
 /** The pod's line videos and the keys of the texts asked about. `texts` may change; keys are cached. */
@@ -110,5 +118,6 @@ export function useLineVideos(texts: readonly string[]): LineVideos {
     [find, index],
   );
   const staleFor = useCallback((text: string, clip?: string | null) => !!find(index?.stale, text, clip), [find, index]);
-  return { ready: index !== null, keyed, videoFor, staleFor };
+  const lentFor = useCallback((keyTr: string | null | undefined) => (keyTr && SHA.test(keyTr) && index?.lines.has(keyTr) && !index.stale.has(keyTr) ? `${LINE_VIDEO_BASE}/${keyTr}.mp4?${LENT}` : null), [index]);
+  return { ready: index !== null, keyed, videoFor, staleFor, lentFor };
 }
