@@ -673,7 +673,10 @@ cases:
      tags: [regression, dialect, negation, ascii], expected: {values: ["none"], confidence: needs_check}}
   - {id: r12-17, department: kardiyoloji, item_id: pain_present, layer: rules,
      text: "simdi yok. ha aklima geldi, tansiyon hapinin adi belok, sabah bir tane iciyrum",
-     tags: [regression, now, clear_no, other_topic, ascii], expected: {values: ["no"], confidence: needs_check}}
+     # C-MED ruling on #271 (8015390773): a leading "şimdi yok" with other talk is no reading or a checked
+     # no, never a yes.
+     tags: [regression, now, clear_no, other_topic, ascii],
+     expected: {values: ["no"], confidence: needs_check, or_no_reading: true}}
   - {id: r12-18, department: gogus_hastaliklari, item_id: pain_present, layer: rules, text: "boğazım biraz ağrıyo hala",
      tags: [regression, now, colloquial], expected: {values: ["yes"], confidence: needs_check}}
   - {id: r12-19, department: dermatoloji, item_id: skin_appearance, layer: rules, text: "kirmizi, bi de kurudu catladi",
