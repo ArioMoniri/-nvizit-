@@ -24,9 +24,10 @@ a diagnosis or a differential: labels and options are the signed pack text of th
 ``voice="patient"`` is second person: the patient reads and signs it. Owner request 2026-12-24: its lines
 state the facts plainly ("Göğüs ağrısı.", "Ateş yok."), and the read-back closes once with
 :data:`READBACK_CLOSING` ("Bunları belirttiniz. Doğru mu?") instead of "… belirttiniz" on every line.
-``voice="staff"`` is the matching third-person note ("Hasta … tarif ediyor") for the staff view; only it states, at the end and
-marked as such, the facts the patient told but has not confirmed (P2). The patient's brief never carries
-an unconfirmed fact (sim review r8 F2): the summary and read-back screens come only once none is pending.
+``voice="staff"`` is the matching third-person note ("Hasta … tarif ediyor") for the staff view; only it
+states, at the end and marked as such, the facts the patient told but has not confirmed (P2). The patient's
+brief never carries an unconfirmed fact (sim review r8 F2): the summary and read-back screens come only once
+none is pending.
 
 The templates are patient-facing text, signed with their translations (content/phrases/SIGNOFF.md,
 "Story brief templates", 2026-12-12). The staff voice is Turkish (staff read Turkish); its English entry is
