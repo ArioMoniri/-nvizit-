@@ -195,20 +195,30 @@ def test_only_the_eight_listed_rules() -> None:
     names = {r.id for d in REG.departments() for r in REG.pack(d.code).red_rules}
     assert eng.TOLD_DENIED_RED_RULES <= names
     assert len(eng.TOLD_DENIED_RED_RULES) == 8
-    assert eng.TOLD_DENIED_RED is False  # off until C-MED gates it
+    assert eng.TOLD_DENIED_RED is True  # on: C-MED gate, #271 8028086632
 
 
-def test_a_denied_red_flag_marked_before_the_rule_held_still_names_the_rule(switch) -> None:
-    """Verifier note B: «az idrara çıkıyorum, ateşim var», both denied. The told low urine is a red flag,
-    so its Çelişki mark is there before the rule holds; it still gets the rule. (Both told inputs denied
-    fire the rule with no own «evet»: as approved; flagged to C-MED.)"""
+def test_denied_told_inputs_alone_are_no_red_only_the_lines(switch) -> None:
+    """C-MED decision A (#271 8028086632): «az idrara çıkıyorum, ateşim var», both denied. No own answer
+    of the rule holds it up, so no RED; both told inputs keep their staff «Çelişki» line."""
     told = [("low_urine", "yes", "az idrara çıkıyorum"), ("fever_present", "yes", "ateşim var")]
     answers = {"low_urine": "no", "fever_present": "no"}
     state, asked = visit(switch(True), "dahiliye", told, answers, 50)
-    assert state.triage["rules_fired"][0] == "r_low_urine", (state.triage, asked)
+    assert state.triage["level"] != "RED", (state.triage, asked)
+    assert state.red is None
     marks = {m["item_id"]: m for m in state.told_denied_marks}
-    assert marks["low_urine"].get("rule") == "r_low_urine", marks
+    assert "low_urine" in marks and not marks["low_urine"].get("rule"), marks
     assert state.answers["low_urine"]["value"] == "no"
+
+
+def test_nefroloji_single_input_low_urine_denied_is_no_red(switch) -> None:
+    """C-MED decision A: nefroloji's r_low_urine reads low urine alone; told then denied, it is no RED."""
+    told = [("low_urine", "yes", "az idrara çıkıyorum")]
+    state, asked = visit(switch(True), "nefroloji", told, {"low_urine": "no"}, 50)
+    assert state.triage["level"] != "RED", (state.triage, asked)
+    assert state.red is None
+    assert "low_urine" in {m["item_id"] for m in state.told_denied_marks}, state.told_denied_marks
+    assert not [m for m in state.told_denied_marks if m.get("rule")], state.told_denied_marks
 
 
 def test_the_replay_cache_never_resumes_across_the_switch(monkeypatch: pytest.MonkeyPatch) -> None:

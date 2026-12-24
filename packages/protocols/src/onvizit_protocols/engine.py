@@ -2224,6 +2224,13 @@ class SessionEngine:
             told_values, items = read
             if not evaluate_predicate(rule.when, told_values):
                 continue
+            # C-MED decision A (#271 8028086632): at least one input of the rule is the patient's own
+            # answer, and the rule needs it. A rule held up by told-then-denied inputs alone (dahiliye
+            # with low urine and fever both denied, nefroloji's single-input r_low_urine) is no RED: the
+            # staff get the «Çelişki» lines only.
+            own_reads = (_predicate_items(rule.when) - set(items)) & told_values.keys()
+            if evaluate_predicate(rule.when, {k: v for k, v in told_values.items() if k not in own_reads}):
+                continue
             # Only the told inputs the rule needs (verifier note C): one it holds without is dropped.
             needed = list(items)
             for item_id in items:
@@ -3266,12 +3273,13 @@ ANSWER_CHECK = "answer_check"
 #: with the staff wording «Çelişki: {label}: hikâyede “{told}” anlattı; soruda “{answer}” dedi.»
 TOLD_GATE_KEPT = True
 
-#: C-MED proposal 8026271250, approved by the owner behind this switch (off until C-MED gates it): the RED
+#: C-MED proposal 8026271250, approved by the owner behind this switch (on: C-MED gate, #271 8028086632): the RED
 #: rules below may read the story's told value of an input the patient then denied (``_told_denied``: the
-#: «düştüm» a «düşmedim» contradicted), only when every other input they read is the patient's own answer.
+#: «düştüm» a «düşmedim» contradicted), only when every other input they read is the patient's own answer and
+#: the rule needs at least one of those own answers (decision A: never on denied told inputs alone).
 #: Escalation only: a rule that holds on the answers alone fires as before, a told value never lowers a level,
 #: the stored answer stays as given and the item gets the staff «Çelişki» line (``told_denied_marks``).
-TOLD_DENIED_RED = False
+TOLD_DENIED_RED = True
 TOLD_DENIED_RED_RULES = frozenset(
     {
         "r_fall_hip_cannot_bear",  # ortopedi
