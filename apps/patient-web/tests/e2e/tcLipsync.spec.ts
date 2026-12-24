@@ -6,7 +6,7 @@ import { FixtureApi } from "./fixtureApi";
 /**
  * Kit 3f.2 (owner): on the T.C. screen every Viva line plays as her lip-synced line video together with its voice,
  * in all four languages, as the stage's lines do: the line's own video; else the Turkish line's video under this
- * language's voice (C-MOTION's fallback); else the stage's speaking loop; and only while the voice sounds. WebKit
+ * language's voice (C-MOTION's fallback); else the stage's own way (her rest pose with the voice's mouth, finding 6); and only while the voice sounds. WebKit
  * as well (E2E_WEBKIT=1).
  */
 const SIZES = [
@@ -41,9 +41,9 @@ const send = async (page: Page, keypad: ReturnType<Page["locator"]>) => {
   for (const d of "10000000146") await keypad.getByRole("button", { name: d, exact: true }).click();
   await keypad.locator(".sg-key--pri").click();
 };
-/** What she does now: "lips" (a line video under the voice), "loop" (the speaking loop), or null (silent). */
+/** What she does now: "lips" (a line video under the voice), "mouth" (her rest pose, the voice's mouth), or null (silent). */
 const voice = (page: Page) => page.locator(".stg").getAttribute("data-voice");
-/** Her figure's clip now ("speaking" while she speaks, "still" when silent). */
+/** Her figure's clip now ("speaking" with a line video, "still" otherwise). */
 const clip = (page: Page) => page.locator(".sg-viva").getAttribute("data-clip");
 /** The video shown on her figure (its address). */
 const shown = (page: Page) => page.locator(".sg-viva video.is-on:not(.is-under)").last().getAttribute("data-src");
@@ -73,14 +73,15 @@ for (const size of SIZES) {
       await expect.poll(() => shown(page), { timeout: 5000 }).toContain(`/media/mascot/lines/${INVALID_TR}.mp4`);
     });
 
-    test(`a line without any video: the stage's speaking loop while she speaks (${size.name})`, async ({ page }) => {
+    test(`a line without any video: her rest pose with the voice's mouth while she speaks (${size.name})`, async ({ page }) => {
       const { voiced, keypad } = await open(page, "lookup_no_result");
       await send(page, keypad);
       await expect.poll(() => voiced.includes("notFound?tr"), { timeout: 10_000 }).toBe(true);
-      await expect.poll(() => voice(page), { timeout: 5000 }).toBe("loop");
-      await expect.poll(() => clip(page), { timeout: 3000 }).toBe("speaking");
+      await expect.poll(() => voice(page), { timeout: 5000 }).toBe("mouth");
+      await expect(page.locator(".sg-viva .sg-mouth")).toHaveCount(1);
       await expect.poll(() => voice(page), { timeout: 8000 }).toBeNull();
-      await expect.poll(() => clip(page), { timeout: 3000 }).toBe("still");
+      await expect(page.locator(".sg-viva .sg-mouth")).toHaveCount(0);
+      expect(await clip(page)).toBe("still");
     });
   });
 }

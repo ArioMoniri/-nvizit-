@@ -219,7 +219,7 @@ export function StageOnboarding({
   }, [sayKey, screenLang]);
   // Kit 3f.2 (owner): she says these lines as the stage's lines are said: her lip-synced line video with its voice
   // (its clip's key), else the Turkish line's video under this language's voice (C-MOTION's fallback), else the
-  // stage's own speaking loop; only while the line's clip sounds. Silent, she stands still (kit hotfix 3b).
+  // stage's own way (her rest pose with the voice's mouth, finding 6); only while the line's clip sounds. Silent, she stands still (kit hotfix 3b).
   const [voicing, setVoicing] = useState(false);
   useEffect(() => {
     const a = voicePlayer();
@@ -274,7 +274,7 @@ export function StageOnboarding({
   }, [screenKey]);
 
   return (
-    <StageRoot stage="pip" rootRef={page} m={step === "tc" ? "onb" : step} alt={step === "appt"} label={t.stage.call} vars={{ "--dh": `${size.h}px`, "--dkw": `${size.w}px` }} flags={{ voice: voicing ? (lip ? "lips" : "loop") : undefined }}>
+    <StageRoot stage="pip" rootRef={page} m={step === "tc" ? "onb" : step} alt={step === "appt"} label={t.stage.call} vars={{ "--dh": `${size.h}px`, "--dkw": `${size.w}px` }} flags={{ voice: voicing ? (lip ? "lips" : "mouth") : undefined }}>
       {({ lens }) => (
         <>
           {presentation.mascot.enabled ? <Mascot className="sg-viva" frame={viva} onFailed={(c) => setFailed((l) => (l.includes(c) ? l : [...l, c]))} /> : null}
