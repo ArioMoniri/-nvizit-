@@ -1,6 +1,17 @@
 # Media pack (not code)
 
-**Ready for PR #480 (revisions 38 and 41 on the train), not in use until it merges: clip manifest `75cd360f68e2`**
+**v1.0.0 (release train after #480, b41d7e12), full pack: `onvizit-media-75cd360f68e2.tar`** (376,268,800 bytes,
+sha256 c8525406…8a2b, four parts; join and check with its `.parts` as below): the whole pack for clip manifest
+`75cd360f68e2` (3,223 entries: the train after #314 plus revisions 38–41), with 3,223 voice clips, 76 line videos,
+2,520 masters and a mouth envelope for every clip. Checked with #480's code (2a15e134, the same manifest bytes as
+the train at b41d7e12): `media.check`, `verify_manifest.py --profile onprem --check-objects` (134 told lines live
+via Vida) and an import into the installer tests' pod (the same pack again changes nothing). This is the pack v1.0.0
+installs with `--media`. It replaces fe690cc51a68 as the train's pack.
+
+    cat onvizit-media-75cd360f68e2.tar.part-* > onvizit-media-75cd360f68e2.tar
+    grep -E '  onvizit-media-75cd360f68e2.tar$' onvizit-media-75cd360f68e2.tar.parts | sha256sum -c -
+
+**Deltas to v1.0.0's clip manifest `75cd360f68e2`** (#480 merged into the train at b41d7e12)
 (3,223 entries). Two deltas, made with `scripts/bundle/media_delta.py` from a checked full `75cd` pack:
 
 - `onvizit-media-delta-fe690cc51a68-75cd360f68e2.tar` (8,355,840 bytes, sha256 1f407d9f…4d65): the train's
