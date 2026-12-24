@@ -5336,6 +5336,18 @@ _NOT_MEASURED_WORDS = re.compile(
 )
 
 
+#: C-FLOW (kit 3f.2; live voice rounds on the pod): speech-to-text heard a bare no word as a real word ("yoo"
+#: as "Uyuyor", "yok la" as "Yokla"). Such a whole reply to a red flag or a yes/no RED-rule input is read by
+#: no lane at all: neither a yes nor a no; the question is asked again (a red flag is never skipped).
+STT_MISHEARD_NO = frozenset({"uyuyor", "yokla"})
+
+
+def stt_misheard_no(text: str) -> bool:
+    """True when the whole reply is one word speech-to-text makes of a bare no ("Uyuyor", "Yokla.")."""
+    words = [t for t in tokens(text) if t not in (",", ".", "!", "?", ";", ":")]
+    return len(words) == 1 and words[0] in STT_MISHEARD_NO
+
+
 def understand(
     item: ItemTerms, text: str, answered: Sequence[ItemTerms] = (), lexicon: Any = None
 ) -> Understanding:
