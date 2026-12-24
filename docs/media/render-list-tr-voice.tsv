@@ -196,3 +196,4 @@ ack	i18n.fixBack	9820458bd838a2c058e2c754005e1f517101e2ba4cdf2daab363f5f10046fa3
 ack	i18n.notedPlain	6b9f143417748aa0ede99877bb47901d7e06758cf83e996b01fad0135843ae0b	Not aldım
 ack	i18n.restateReturn	52d6bb77dd2afe0318b6a15337fcfb0926acafc37c67c5b96cb82fa7a15e4654	Şimdi şu soruyu soruyorum:
 ack	i18n.thanks	669c5ba029d431341fc4b85a9119c2722817319922749f1d55392c72a94710c0	Teşekkürler, ilettik.
+non_tr_ar	onboarding.invalid	8e204acce18ab14d3f80977d9cc3a5cdd51735eb1bba5c936ce0e978c85ec508	يبدو أن في الرقم خطأ. هل تدخلونه مرة أخرى؟

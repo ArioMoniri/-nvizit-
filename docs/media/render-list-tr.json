@@ -7595,6 +7595,13 @@
    "id": "i18n.thanks",
    "key": "669c5ba029d431341fc4b85a9119c2722817319922749f1d55392c72a94710c0",
    "text": "Teşekkürler, ilettik."
+  },
+  {
+   "group": "non_tr_ar",
+   "id": "onboarding.invalid",
+   "key": "8e204acce18ab14d3f80977d9cc3a5cdd51735eb1bba5c936ce0e978c85ec508",
+   "text": "يبدو أن في الرقم خطأ. هل تدخلونه مرة أخرى؟",
+   "lang": "ar"
   }
  ]
 }

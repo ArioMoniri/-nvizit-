@@ -35,3 +35,7 @@ Lines that carry patient values stay live and are not on this list. Every line b
 3. **54 onset lines** (onset_subject.SIGNED_TR): the generic «Şikâyetiniz ne zaman başladı?» plus each signed complaint wording. All of it is fixed text with no patient value.
 4. **8 acknowledgements** that the booth now says live: «Anladım.», «Teşekkürler.», «Teşekkür ederim, not aldım.», «Tamam, yazdım.», «Kaldığımız yerden devam edelim.», «Şimdi şu soruyu soruyorum:», «Not aldım», «Teşekkürler, ilettik.».
    - Three other acknowledgements already have a cbcb clip and are not listed: «Anladım, teşekkürler.», «Teşekkürler, not aldım. Devam edelim.» and «Haklısınız, kusura bakmayın.».
+
+## Voice, non-Turkish batch (after all the Turkish voice lines)
+Key rule for other languages: sha256("<lang>:" + the NFC, whitespace-collapsed text).
+1. Arabic T.C. "invalid" line, corrected to the formal plural (ar.ts / booth_phrase_clips.py ONBOARDING_AR["invalid"]): «يبدو أن في الرقم خطأ. هل تدخلونه مرة أخرى؟», key `8e204acce18ab14d3f80977d9cc3a5cdd51735eb1bba5c936ce0e978c85ec508`. Until it is voiced, it plays in the live voice.
