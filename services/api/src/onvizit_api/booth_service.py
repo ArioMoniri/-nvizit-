@@ -1823,12 +1823,19 @@ class BoothService:
         request 2026-12-24: its use, how often and how much) is put to the
         patient now (``told_check_requested``), so the signed medicine clarification (``dig``,
         ONVIZIT_MED_CLARIFY) runs on the list answer during the questions, not a free-text fact left to
-        the end check. Planning only (P2): nothing is recorded until the patient answers. Once per item."""
+        the end check. Only once no red-flag question is due (``narrative.red_flags_due``, C-MED gate);
+        a blood thinner a due RED rule reads is asked at once. Planning only (P2): nothing is recorded
+        until the patient answers. Once per item."""
         if self.med_checks is None or self.lexicons is None or get(loaded.state, "screen") != "question":
             return
         requested = {e.payload.get("item_id") for e in loaded.events if e.type == "told_check_requested"}
         answers = set(to_plain(get(loaded.state, "answers")) or {})
         if await self._blood_thinner_told_check(db, loaded, requested, answers):
+            return
+        if (to_plain(get(loaded.state, "narrative")) or {}).get("red_flags_due"):
+            # C-MED gate (#271): the told-medicine checks wait until no red-flag question is due, so a red
+            # question is never asked later than before. A medicine a due RED rule reads (a blood thinner
+            # beside a head strike) is the one exception, above.
             return
         for f in to_plain(get(loaded.state, "pending_confirmations")) or []:
             item_id = str(f.get("item_id"))

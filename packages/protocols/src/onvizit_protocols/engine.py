@@ -2729,6 +2729,11 @@ class SessionEngine:
             | {
                 "follow_waiting": self._follow_waiting(acc, pack, frontier, screen),
                 "story_reopen": self._story_reopen(acc, pack, frontier, screen),
+                # C-MED gate of the medicine follow-up (#271): the questions due before anything that may
+                # wait for the red flags (the told-medicine checks). Ordering only (P2).
+                "red_flags_due": sorted(self._red_flags_due(acc, pack, frontier))
+                if pack is not None and frontier is not None and screen == "question"
+                else [],
             },
             active_items=list(frontier.active) if frontier else [],
             provisional_items=sorted(frontier.provisional_only) if frontier else [],
