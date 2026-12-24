@@ -131,6 +131,15 @@ describe("idle: abandoned session", () => {
     expect(onTimeout).toHaveBeenCalledTimes(1);
   });
 
+  it("opens with focus on 'Devam ediyorum', so one Enter or Space keeps the visit (kit 3f.2, C-SIM finding 6)", () => {
+    const onTimeout = vi.fn();
+    render(<Harness timeout={PATIENT_IDLE_MS} onTimeout={onTimeout} />);
+    act(() => void vi.advanceTimersByTime(91_000));
+    const dlg = screen.getByRole("alertdialog", { name: "Hâlâ burada mısınız?" });
+    expect(within(dlg).getByRole("button", { name: "Devam ediyorum" })).toHaveFocus();
+    expect(within(dlg).getByRole("button", { name: "Ben değilim / yeni hasta" })).not.toHaveFocus();
+  });
+
   it("'Devam ediyorum' keeps the session; 'Ben değilim / yeni hasta' ends it like the timeout", () => {
     const onTimeout = vi.fn();
     render(<Harness timeout={PATIENT_IDLE_MS} onTimeout={onTimeout} />);
