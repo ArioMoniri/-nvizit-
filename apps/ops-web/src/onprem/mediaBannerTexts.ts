@@ -1,13 +1,20 @@
 /**
  * Texts of the Medya tab's two media banners (owner decision of 2026-12-25, v1.0.0): the lines of en/ar/ru
  * without a lip-sync video of their own, and the videos made below the quality set in the panel. Staff-facing,
- * formal "siz". DRAFT: not signed yet; the banners stay behind ONVIZIT_MEDIA_BANNERS (off) until the owner
- * signs this wording. Spread into i18n.tsx after the older texts.
+ * formal "siz". The owner signed this wording (2026-12-24); the banners still stay behind ONVIZIT_MEDIA_BANNERS.
+ * The "pending media" keys (mediaBanner.pending.*, owner request of 2026-12-24) are a DRAFT for the owner's
+ * signature. Spread into i18n.tsx after the older texts.
  */
 export const MEDIA_BANNER_TEXT_TR = {
   "mediaBanner.lang.en": "İngilizce",
   "mediaBanner.lang.ar": "Arapça",
   "mediaBanner.lang.ru": "Rusça",
+  "mediaBanner.lang.tr": "Türkçe",
+  "mediaBanner.pending.title": "Bekleyen medya",
+  "mediaBanner.pending.making": "Şu anda yalnızca acil Türkçe medya üretiliyor. Aşağıdakiler sırada bekliyor:",
+  "mediaBanner.pending.lipsync": "İngilizce, Arapça ve Rusça satır videoları: {counts} (toplam {n})",
+  "mediaBanner.pending.upgrade": "Kalite için yeniden üretilecek videolar: {counts} (toplam {n})",
+  "mediaBanner.pending.count": "{lang} {n}",
   "mediaBanner.lipsync.title": "Kendi dudak eşlemeli videosu olmayan satırlar",
   "mediaBanner.lipsync.text":
     "Bu dillerdeki bazı satırların kendi videosu yok; kiosk bu satırlarda Türkçe satırın videosunu o dilin sesiyle oynatıyor. Videoları talep edin: talep dosyası internet bağlantısı olan bir bilgisayarda üretilir, gelen medya paketini aşağıdan içe aktarırsınız.",
@@ -28,6 +35,12 @@ export const MEDIA_BANNER_TEXT_EN: Record<keyof typeof MEDIA_BANNER_TEXT_TR, str
   "mediaBanner.lang.en": "English",
   "mediaBanner.lang.ar": "Arabic",
   "mediaBanner.lang.ru": "Russian",
+  "mediaBanner.lang.tr": "Turkish",
+  "mediaBanner.pending.title": "Media still pending",
+  "mediaBanner.pending.making": "Only urgent Turkish media is being made now. These wait their turn:",
+  "mediaBanner.pending.lipsync": "English, Arabic and Russian line videos: {counts} ({n} in all)",
+  "mediaBanner.pending.upgrade": "Videos to be made again for quality: {counts} ({n} in all)",
+  "mediaBanner.pending.count": "{lang} {n}",
   "mediaBanner.lipsync.title": "Lines without a lip-sync video of their own",
   "mediaBanner.lipsync.text":
     "Some lines in these languages have no video of their own; for them the booth plays the Turkish line's video with that language's voice. Request the videos: the request file is rendered on a computer with an internet connection, and you import the media pack it returns below.",

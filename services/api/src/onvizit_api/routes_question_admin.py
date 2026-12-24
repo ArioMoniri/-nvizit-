@@ -163,7 +163,8 @@ async def clips(request: Request, response: Response) -> dict[str, Any]:
 @router.get("/clips/gaps")
 async def clip_gaps(request: Request, response: Response) -> dict[str, Any]:
     """The media banners: en/ar/ru lines without a lip-sync video of their own, and the videos made below
-    the video quality set in the panel. ``enabled`` false (ONVIZIT_MEDIA_BANNERS off): nothing else."""
+    the video quality set in the panel; ``making`` says what is being made now (ONVIZIT_MEDIA_MAKING).
+    ``enabled`` false (ONVIZIT_MEDIA_BANNERS off): nothing else."""
     await admin_principal(request)
     _no_store(response)
     if not services(request).settings.media_banners:
@@ -173,7 +174,8 @@ async def clip_gaps(request: Request, response: Response) -> dict[str, Any]:
         values = (await settings_store.snapshot(db)).values
         found = await cat.load_media(db, catalogue.manifest)
     quality = str(values[media.QUALITY_KEYS[media.VIDEO]])
-    return {"enabled": True, **clip_kit.media_gaps(catalogue, found, quality)}
+    making = services(request).settings.media_making  # ONVIZIT_MEDIA_MAKING: what is being made now
+    return {"enabled": True, "making": making, **clip_kit.media_gaps(catalogue, found, quality)}
 
 
 @router.post("/clips/request")

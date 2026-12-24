@@ -81,8 +81,16 @@ export type MediaGaps =
   | { enabled: false }
   | {
       enabled: true;
+      /** What is being made now (ONVIZIT_MEDIA_MAKING): the pending banner's sentence above the counts. */
+      making?: "tr_urgent" | "none";
       lipsync: { languages: { language: "en" | "ar" | "ru"; missing: number; fallback: number }[]; count: number; lines: (GapLine & { fallback: boolean })[] };
-      upgrade: { quality: string; count: number; lines: (GapLine & { quality: string | null })[] };
+      upgrade: {
+        quality: string;
+        count: number;
+        /** The re-renders per language (tr first, zeros left out); older pods send none. */
+        languages?: { language: "tr" | "en" | "ar" | "ru"; count: number }[];
+        lines: (GapLine & { quality: string | null })[];
+      };
     };
 export type DeltaResult = { kit_id: string; accepted: number; refused: number; results: { line_id: string | null; kind: string | null; key: string | null; status: string; reason: string | null }[] };
 

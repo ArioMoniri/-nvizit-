@@ -122,7 +122,9 @@ async def _audit(db: AsyncSession, actor: Principal, action: str, kit_id: Any, *
 def media_gaps(cat: Catalogue, media: Media, video_quality: str, listed: int = LISTED) -> dict[str, Any]:
     """The two media banners: per en/ar/ru, the lines that can have a lip-sync video and have none of their
     own (``fallback``: of those, the ones whose Turkish line has a video the booth shows meanwhile), and the
-    lip-synced videos made below ``video_quality``. One entry per distinct wording; ids, labels, counts."""
+    lip-synced videos made below ``video_quality`` (with their count per language). One entry per distinct
+    wording; ids, labels, counts. Every count is read from the catalogue and ``media`` (the media manifest
+    and the clips made since), never set by hand: the pending media banner lists the same numbers."""
     missing: dict[str, list[dict[str, Any]]] = {x: [] for x in LIPSYNC_LANGUAGES if x in cat.languages()}
     fallback = dict.fromkeys(missing, 0)
     upgrade: list[dict[str, Any]] = []
@@ -167,7 +169,17 @@ def media_gaps(cat: Catalogue, media: Media, video_quality: str, listed: int = L
             "count": sum(len(v) for v in missing.values()),
             "lines": [x for v in missing.values() for x in v][:listed],
         },
-        "upgrade": {"quality": video_quality, "count": len(upgrade), "lines": upgrade[:listed]},
+        "upgrade": {
+            "quality": video_quality,
+            "count": len(upgrade),
+            # The re-renders per language (tr first), for the pending media banner; zeros left out.
+            "languages": [
+                {"language": x, "count": n}
+                for x in ["tr", *LIPSYNC_LANGUAGES]
+                if (n := sum(1 for u in upgrade if u["language"] == x))
+            ],
+            "lines": upgrade[:listed],
+        },
     }
 
 

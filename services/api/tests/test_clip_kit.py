@@ -188,6 +188,21 @@ async def banner_pod(db_url, tmp_path, issuer, inference):
     await net.aclose()
 
 
+async def test_the_pending_media_banner_says_what_is_made_now_from_the_setting(db_url, tmp_path, issuer, inference):
+    app, clock, net = make_pod(db_url, tmp_path, issuer, inference, media_banners=True, media_making="none")
+    app.state.services.media.backend = KitBackend()
+    try:
+        auditor, _ = await signed_in(app, clock, "denetci-b3", "auditor")
+        async with aclosing(auditor):
+            gaps = (await auditor.get(f"{BASE}/clips/gaps")).json()
+        assert gaps["enabled"] is True and gaps["making"] == "none"
+        assert {x["language"] for x in gaps["lipsync"]["languages"]} <= {"en", "ar", "ru"}
+    finally:
+        await app.state.services.media.wait()
+        await app.state.services.db_engine.dispose()
+        await net.aclose()
+
+
 async def test_the_media_banners_are_off_by_default(pod):
     app, clock = pod
     author, ah = await signed_in(app, clock, "yazar-b0", "content_author")
@@ -208,6 +223,7 @@ async def test_missing_lip_sync_videos_are_counted_per_language_and_go_out_as_a_
     async with aclosing(author), aclosing(auditor):
         gaps = (await auditor.get(f"{BASE}/clips/gaps")).json()  # reading is open to every admin
         assert gaps["enabled"] is True
+        assert gaps["making"] == "tr_urgent"  # ONVIZIT_MEDIA_MAKING's default: only urgent Turkish media now
         langs = {x["language"]: x for x in gaps["lipsync"]["languages"]}
         assert set(langs) == {x for x in ("en", "ar", "ru") if x in catalogue.languages()}
         assert langs and all(x["missing"] > 0 for x in langs.values())
@@ -215,6 +231,7 @@ async def test_missing_lip_sync_videos_are_counted_per_language_and_go_out_as_a_
         assert len(gaps["lipsync"]["lines"]) <= 50
         assert all(x["language"] != "tr" for x in gaps["lipsync"]["lines"])
         assert gaps["upgrade"]["count"] == 0 and gaps["upgrade"]["lines"] == []  # no video at all yet
+        assert gaps["upgrade"]["languages"] == []
         assert code_of(
             await auditor.post(f"{BASE}/clips/request", json={"purpose": "lipsync"}, headers=xh)
         ) == (403, "forbidden")
@@ -258,6 +275,13 @@ async def test_a_turkish_video_is_the_fallback_and_a_video_below_the_quality_is_
     assert count["fallback"] >= 1
     assert [x["line_id"] for x in lent["upgrade"]["lines"]] == [tr_sha]
     assert lent["upgrade"]["lines"][0]["quality"] is None
+    assert lent["upgrade"]["languages"] == [{"language": "tr", "count": 1}]
+
+    # The pending media banner's re-renders per language: read from the media, summing to the whole count.
+    low = {tr_sha: {"quality": "720"}, own_sha: {"quality": "720"}}
+    both = clip_kit.media_gaps(cat, Media({}, {}, {}, low), "1080", listed=1)
+    assert both["upgrade"]["languages"] == [{"language": "tr", "count": 1}, {"language": lang, "count": 1}]
+    assert both["upgrade"]["count"] == 2 and len(both["upgrade"]["lines"]) == 1  # counts whole, list capped
 
     # Made at the quality set: nothing to upgrade. The line's own video: no longer missing.
     good = {tr_sha: {"quality": "1080"}, own_sha: {"quality": "1080"}}

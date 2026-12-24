@@ -18,8 +18,10 @@ type Props = {
 /** How many upgradable lines the banner names before "and n more". */
 const NAMED = 5;
 
-/** The Medya tab's media banners (owner decision of 2026-12-25, v1.0.0; ONVIZIT_MEDIA_BANNERS): the en/ar/ru
- * lines that borrow the Turkish video, and the videos made below the quality set in the panel. A button only
+/** The Medya tab's media banners (owner decision of 2026-12-25, v1.0.0; ONVIZIT_MEDIA_BANNERS): first what media
+ * still waits, per language, under the sentence of what is being made now (ONVIZIT_MEDIA_MAKING; owner request
+ * of 2026-12-24), then the en/ar/ru lines that borrow the Turkish video, and the videos made below the quality
+ * set in the panel. Every count comes from GET clips/gaps (the catalogue and the media manifest). A button only
  * downloads a request file for a connected machine; the pod calls no provider. Each banner shows only when it
  * has lines; nothing shows while the flag is off or the read fails (the clip card below reports errors). */
 export function MediaBanners({ gaps, roles, busy, onRequest }: Props) {
@@ -30,8 +32,31 @@ export function MediaBanners({ gaps, roles, busy, onRequest }: Props) {
   const langName = (x: string) => t(`mediaBanner.lang.${x}` as MessageKey);
   const qualityName = (q: string) => t(`setting.media.video.quality=${q}` as MessageKey);
   const missing = lipsync.languages.filter((x) => x.missing > 0);
+  const counts = (rows: { language: string; n: number }[]) =>
+    rows.map((x) => t("mediaBanner.pending.count", { lang: langName(x.language), n: fmtNumber(x.n) })).join(" · ");
+  const rerenders = (upgrade.languages ?? []).filter((x) => x.count > 0).map((x) => ({ language: x.language, n: x.count }));
   return (
     <>
+      {lipsync.count + upgrade.count > 0 ? (
+        <section className="onp-warning onp-mbanner" aria-label={t("mediaBanner.pending.title")} data-testid="banner-pending">
+          <strong className="onp-mbanner__title">{t("mediaBanner.pending.title")}</strong>
+          {gaps.data.making !== "none" ? <p>{t("mediaBanner.pending.making")}</p> : null}
+          <ul className="onp-mbanner__list">
+            {lipsync.count > 0 ? (
+              <li data-kind="lipsync">
+                {t("mediaBanner.pending.lipsync", { counts: counts(missing.map((x) => ({ language: x.language, n: x.missing }))), n: fmtNumber(lipsync.count) })}
+              </li>
+            ) : null}
+            {upgrade.count > 0 ? (
+              <li data-kind="upgrade">
+                {rerenders.length
+                  ? t("mediaBanner.pending.upgrade", { counts: counts(rerenders), n: fmtNumber(upgrade.count) })
+                  : t("mediaBanner.pending.upgrade", { counts: fmtNumber(upgrade.count), n: fmtNumber(upgrade.count) })}
+              </li>
+            ) : null}
+          </ul>
+        </section>
+      ) : null}
       {lipsync.count > 0 ? (
         <section className="onp-warning onp-mbanner" aria-label={t("mediaBanner.lipsync.title")} data-testid="banner-lipsync">
           <strong className="onp-mbanner__title">{t("mediaBanner.lipsync.title")}</strong>
