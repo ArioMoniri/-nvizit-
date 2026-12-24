@@ -165,7 +165,45 @@ def test_a_check_closed_by_a_later_answer_is_not_left_unasked() -> None:
     """Verifier bug 3: kadın doğum, age 70 closes the pregnancy gate; «sex» is not a safety question left."""
     v = Visit("kadin_dogum", "ağrım var", [])
     v.add("finish_early_requested", reason=bitir.REASON)
-    assert "sex" in v.state().bitir["unasked"]
+    assert "sex" not in v.state().bitir["unasked"]  # a gate: never counted (C-MED ruling A)
+    assert "preg_vaginal_bleeding" in v.state().bitir["unasked"]  # the flags behind it are
     v.drive({"age_years": 70})
     st = v.state()
     assert st.bitir == {"phase": "ended", "unasked": []}, st.bitir
+
+
+def _unasked_after(answers: list[tuple[str, object]]) -> list[str]:
+    v = Visit("kadin_dogum", "ağrım var", [])
+    v.add("finish_early_requested", reason=bitir.REASON)
+    for item_id, value in answers:
+        q = v.state().question["item_id"]
+        assert q == item_id, (q, item_id)
+        v.answer(q, value)
+    v.add("finish_early_requested", reason=bitir.REASON)  # the second tap: ends
+    st = v.state()
+    assert st.bitir["phase"] == "ended"
+    return st.bitir["unasked"]
+
+
+def test_the_staff_line_counts_the_red_flags_behind_an_open_gate_never_the_gate() -> None:
+    """C-MED ruling A, refinement 2: «{n} güvenlik sorusu sorulmadı» lists red flags; the pregnancy gate
+    left unanswered counts the pregnancy red flags behind it; a gate answered «hayır» (or closed by the
+    sex or the age) counts nothing."""
+    preg = {
+        "preg_vaginal_bleeding",
+        "preg_severe_abdominal_pain",
+        "preg_reduced_movements",
+        "preg_fluid_leak",
+    }
+    for answers in ([], [("age_years", 30)], [("age_years", 30), ("sex", "kadin")]):
+        unasked = _unasked_after(answers)
+        assert set(unasked) == preg, (answers, unasked)
+    for answers in (
+        [("age_years", 30), ("sex", "kadin"), ("pregnancy", "no")],
+        [("age_years", 30), ("sex", "erkek")],
+        [("age_years", 70)],
+    ):
+        assert _unasked_after(answers) == [], answers
+    v = Visit("kadin_dogum", "ağrım var", [])
+    red = {i for i, it in v.pack.items.items() if it.red_flag}
+    assert set(_unasked_after([])) <= red

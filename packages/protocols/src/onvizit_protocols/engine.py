@@ -291,6 +291,12 @@ PANEL_TURN_EVENTS = frozenset(
 )
 
 
+def _is_gate(pack: CompiledPack, item_id: str) -> bool:
+    """«Bitir» (C-MED ruling A): a gate is a non-red T0 question that can open red flags."""
+    item = pack.items.get(item_id)
+    return item is not None and item.tier == "T0" and not item.red_flag
+
+
 @dataclass
 class _Fact:
     item_id: str
@@ -2078,9 +2084,14 @@ class SessionEngine:
         due = still_due if acc.bitir == "safety" else frozenset()
         answered = set(acc.answers)
         open_flags = {i for i in frontier.active if i in pack.items and pack.items[i].red_flag}
-        acc.bitir_unasked = tuple(
-            i for i in pack.items if i in (open_flags | still_due) and i not in answered
-        )
+        # C-MED ruling (A), refinement 2: the staff line counts red flags, never the gates; a gate left
+        # unanswered (still due, or skipped in the batch) counts the red flags behind it instead.
+        urgent = self._urgent(acc, pack)
+        gates = {i for i in still_due if not pack.items[i].red_flag} - urgent
+        gates |= {i for i in acc.skipped if _is_gate(pack, i)}
+        behind = self._flags_behind(acc, pack, gates - answered)
+        checks = (still_due & urgent) | open_flags | behind
+        acc.bitir_unasked = tuple(i for i in pack.items if i in checks and i not in answered)
         askable = tuple(i for i in frontier.askable if i in due)
         eligible = tuple(i for i in frontier.eligible if i in due)
         return replace(
@@ -2091,6 +2102,30 @@ class SessionEngine:
             stop=not eligible,
             expected_left=len(askable),
         )
+
+    @staticmethod
+    def _flags_behind(acc: _Acc, pack: CompiledPack, gates: set[str]) -> frozenset[str]:
+        """The unanswered red flags that the unanswered T0 ``gates`` could still open, followed through a
+        gate opening another gate (kadın doğum: sex → pregnancy → the pregnancy flags). A gate answered
+        so that it closes its flags (pregnancy «hayır») is not in ``gates``: its flags are not counted."""
+        answers = {k: v["value"] for k, v in acc.answers.items()}
+        answered = set(acc.answers)
+        reach, flags = set(gates), set()
+        while True:
+            more: set[str] = set()
+            for trigger in pack.triggers:
+                held = {i for i in _predicate_items(trigger.when) - answered if i in reach}
+                if not held or _may_hold(trigger.when, answers, held) is not None:
+                    continue
+                opened = set(trigger.activate_items) | {
+                    i for i, item in pack.items.items() if item.module in trigger.activate_modules
+                }
+                flags |= {i for i in opened - answered if i in pack.items and pack.items[i].red_flag}
+                # A gate is a non-red T0 question: a red flag opens its follow-ups only on «evet».
+                more |= {i for i in opened - answered - reach if _is_gate(pack, i)}
+            if not more:
+                return frozenset(flags)
+            reach |= more
 
     @staticmethod
     def _closing_flags(acc: _Acc, pack: CompiledPack) -> frozenset[str]:
