@@ -221,7 +221,15 @@ async def test_m3_minor_the_onset_range_is_read_back(make_app, staff_headers, in
         )
         state = await answer_rest(client, sid, state, {"onset_months_count": (5, "4 5 ay oldi")})
         await _confirm_all(client, sid, state)
-        readback = (await patient_summary(client, sid))["readback_text_tr"]
+        summary = await patient_summary(client, sid)
+        readback = summary["readback_text_tr"]
+        st = (await client.get(f"/api/v1/sessions/{sid}/state")).json()
+        import json as _j
+        print("DBG answers", _j.dumps({k: v for k, v in (st.get("answers") or {}).items() if "onset" in k}, ensure_ascii=False, default=str))
+        rows = [i for sec in summary.get("sections") or [] for i in sec.get("items") or [] if "onset" in str(i.get("item_id"))]
+        print("DBG rows", _j.dumps(rows, ensure_ascii=False, default=str))
+        print("DBG skipped", st.get("skipped"), "pending", [p.get("item_id") for p in st.get("pending_confirmations") or []])
+        print("DBG readback", readback)
         assert "4-5 ay önce" in readback, readback
 
 
