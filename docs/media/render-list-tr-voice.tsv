@@ -197,3 +197,11 @@ ack	i18n.thanks	669c5ba029d431341fc4b85a9119c2722817319922749f1d55392c72a94710c0
 non_tr_ar	onboarding.invalid	8e204acce18ab14d3f80977d9cc3a5cdd51735eb1bba5c936ce0e978c85ec508	يبدو أن في الرقم خطأ. هل تدخلونه مرة أخرى؟
 told_confirmation_batch2	cp_rest_20min	53d3bc84faae1afff55cd02c26c8b4a665b1763f50ed4ce4511e54c1230159b9	Göğüs ağrınızın dinlenirken başladığını ve yirmi dakikadan uzun sürdüğünü söylediniz. Doğru anladım mı?
 told_confirmation_batch2	cp_rest_20min	222d609bc28492c85c7e2a98ad351a0cd5875113407016deebb8e4982fcd597d	Hastanın göğüs ağrısının dinlenirken başladığını ve yirmi dakikadan uzun sürdüğünü söylediniz. Doğru anladım mı?
+booth_line_batch2	bitir_lead	38f1f81c09a47becd04a9b429e290ba9e87eeb95821553a12e40578ddc024d92	Bitirmeden önce birkaç kısa güvenlik sorusu soracağım.
+booth_line_batch2	bitir_lead_proxy	61112861d081889b87b0646e0ab412366f119ae4f4cdb69f87a964183677dd61	Bitirmeden önce hasta hakkında birkaç kısa güvenlik sorusu soracağım.
+non_tr_en	bitir_lead	91574ccfb1b68fa328c6d0e8ac0ea36425cd57b6bf8bf8abababc0ce4a23f7a4	Before we finish, I will ask a few short safety questions.
+non_tr_en	bitir_lead_proxy	e1daa5c252b552c6e9011c37142e0c023f32905b35c633d9899e8dae9d581728	Before we finish, I will ask a few short safety questions about the patient.
+non_tr_ar	bitir_lead	4f3607f0f362abe16be55794a1b653ec6ca8a4dc5ed59fa2d47212bdc593c79c	قبل أن ننهي، سأطرح بعض أسئلة السلامة القصيرة.
+non_tr_ar	bitir_lead_proxy	5f4032e584de974983d339a480b73f1a4c698119ea47b8649383fe298142e976	قبل أن ننهي، سأطرح بعض أسئلة السلامة القصيرة عن المريض.
+non_tr_ru	bitir_lead	38714dcf57364d547e4f2a3505a4f0180eee0ffc05c2919749ea5b2134fe22d7	Прежде чем завершить, я задам несколько коротких вопросов о безопасности.
+non_tr_ru	bitir_lead_proxy	bc5b1337894b1bfdb4d5a296551c20eaf5c2a8510b263f4fd2f79ceca0649c5e	Прежде чем завершить, я задам несколько коротких вопросов о безопасности пациента.
