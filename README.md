@@ -1,5 +1,20 @@
 # Media pack (not code)
 
+**Kit 3f, delta: `onvizit-media-delta-082bddd31a7c-da5b22386a15.tar`** (123,166,720 bytes, sha256 c5117ca0…2361,
+two parts; join and check with its `.parts` as below): clip manifest 082bddd31a7c → da5b22386a15 (2,919 entries),
+**no new render**. It adds 2,026 of Viva's clips already rendered for the train (pack fe690cc51a68, same voice,
+model and settings `008b12e1c85864c4`): kit 3f's en/ar/ru lines (en 659, ar 667, ru 657) and 43 Turkish help/why
+lines, each with its master and its mouth envelope. Not in it: 171 en/ar/ru lines (57 a language) and 2 Turkish
+help lines that no pack holds yet (a second delta, after the ElevenLabs render), and the 134 told confirmations,
+which are Vida's, live (decision 202). Checked on a copy of the 082b media (less 3 clips not held here) with a delta
+of the same files: kit-3f's `onvizitctl` (7b6d7f8e) and the train's (9c26b2f5, which also adds the 2,026
+envelopes) give +2,026, then unchanged; `media.check` passes. `verify_manifest.py --check-objects --profile
+onprem` on da5b gives the same as on 082b (only those 3 objects absent here).
+
+    cat onvizit-media-delta-082bddd31a7c-da5b22386a15.tar.part-* > onvizit-media-delta-082bddd31a7c-da5b22386a15.tar
+    grep -E '  onvizit-media-delta-082bddd31a7c-da5b22386a15.tar$' onvizit-media-delta-082bddd31a7c-da5b22386a15.tar.parts | sha256sum -c -
+    onvizitctl media apply-delta onvizit-media-delta-082bddd31a7c-da5b22386a15.tar
+
 **Release train (#407), full pack: `onvizit-media-fe690cc51a68.tar`** (359,864,320 bytes, sha256 86927388…2709,
 four parts; join and check with its `.parts` as below): the whole pack for clip manifest `fe690cc51a68`
 (claude/release-train@dae99ce, after the #314 merge: 3,128 entries). 3,128 voice clips, 76 line videos, 2,425
