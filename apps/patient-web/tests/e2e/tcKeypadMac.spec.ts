@@ -43,20 +43,6 @@ for (const size of SIZES) {
         }
         return text;
       };
-      // Where the tray and its "1" key are, every 100 ms for 2 s (a tray that never settles cannot be clicked).
-      const track = await page.evaluate(async () => {
-        const out: string[] = [];
-        for (let k = 0; k < 20; k += 1) {
-          const d = document.querySelector<HTMLElement>(".sg-dock");
-          const key = [...document.querySelectorAll<HTMLElement>(".sg-dock button.sg-key")].find((b) => b.textContent === "1");
-          const r = (e?: Element | null) => (e ? (({ x, y, width, height }) => [x, y, width, height].map((v) => Math.round(v)).join(","))(e.getBoundingClientRect()) : "-");
-          const cs = d ? getComputedStyle(d) : null;
-          out.push(`${k}: dock ${r(d)} style.w=${d?.style.width} h=${d?.style.height} op=${cs?.opacity} vis=${cs?.visibility} tr=${cs?.transform} | key1 ${r(key)} op=${key ? getComputedStyle(key).opacity : "-"} | top@key=${key ? (() => { const b = key.getBoundingClientRect(); const t = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2); return t ? `${t.tagName}.${String(t.className).slice(0, 40)}` : "none"; })() : "-"}`);
-          await new Promise((res) => setTimeout(res, 100));
-        }
-        return out;
-      });
-      console.log(`[tcKeypadMac ${info.project.name} ${size.name}] track:\n${track.join("\n")}`);
       await page.screenshot({ path: info.outputPath("before.png") });
       const focused = await page.evaluate(() => document.activeElement?.className ?? "");
       console.log(`[tcKeypadMac ${info.project.name} ${size.name}] focused: ${focused}`);
