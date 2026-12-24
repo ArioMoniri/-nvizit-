@@ -236,7 +236,7 @@ async def test_an_answer_that_does_not_hold_makes_both_texts_fall_back(tamper: A
     assert out["note"]["mode"] == "template" and out["story"]["mode"] == "template"
     assert out["note"]["fact_polarity"] == out["story"]["fact_polarity"]
     assert "Nöbet" not in out["note"]["oyku"]
-    assert "Hayatının en şiddetli baş ağrısı olmadığını belirttiniz." in out["story"]["text"]
+    assert "Hayatının en şiddetli baş ağrısı yok." in out["story"]["text"]
 
 
 def test_usable_refuses_a_model_sentence_over_a_fixed_fact() -> None:

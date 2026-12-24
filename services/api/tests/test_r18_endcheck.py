@@ -213,7 +213,7 @@ async def test_m9_the_read_back_shows_the_site_note_never_diger(make_app, staff_
         state = await _edit(client, sid, state, "pain_sites", "bogaz")
         state = await _confirm_all(client, sid, await answer_rest(client, sid, state, {}, tag="b"))
         readback = (await patient_summary(client, sid))["readback_text_tr"]
-        assert "gösterdiniz: diğer" not in readback, readback
+        assert "Ağrının yeri: diğer" not in readback, readback
         assert "boğaz" in readback or "bogaz" in readback, readback
 
 
