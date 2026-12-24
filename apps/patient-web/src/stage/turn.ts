@@ -37,6 +37,8 @@ export interface Line {
   speaker?: LineSpeaker;
   /** 3f.2: Vela's signed introduction, said before anything else of hers in the turn (the return line too). */
   meet?: boolean;
+  /** Hotfix 1.0.0a: a line of Viva's that Vela says, as it has no lip-synced video (still Viva's line). */
+  hostLine?: boolean;
 }
 
 export type Step =
@@ -322,7 +324,7 @@ export function plan(lines: readonly Line[], settings: TurnSettings, owesReturn:
    * voice (not Viva's clip), while Viva stays on her own idle or listening video: never a drawn mouth.
    */
   const hostSay = (role: "line" | "return" | "handover", line: Line): Step =>
-    !settings.lipOnly || (line.video && !line.listen) ? { kind: "say", by: "host", role, line } : { kind: "say", by: "vela", role, line: { ...line, video: null, clip: null } };
+    !settings.lipOnly || (line.video && !line.listen) ? { kind: "say", by: "host", role, line } : { kind: "say", by: "vela", role, line: { ...line, video: null, clip: null, hostLine: true } };
   // 3f.2 with 1.0.0a: her introduction comes before a return line that is hers now (no video of Viva's for it).
   if (lines[0]?.meet) steps.push({ kind: "say", by: "vela", role: "line", line: { ...lines[0], video: null } });
   if (owesReturn && withColleague && lines.length > 0 && settings.returnLine.trim()) {
@@ -390,7 +392,8 @@ export function phaseOf(st: TurnState): Phase {
 /** The patient takes the floor: whatever was being said stops, the rest of the script is dropped. */
 function bargeIn(st: TurnState): TurnState {
   if (st.at >= st.steps.length) return st;
-  const asked = st.steps.some((s) => s.kind === "say" && s.by !== "host" && s.role === "line");
+  // A line of Viva's said by Vela (1.0.0a) asks nothing from off screen: no return line is owed for it.
+  const asked = st.steps.some((s) => s.kind === "say" && s.by !== "host" && !s.line.hostLine && s.role === "line");
   return { ...st, at: st.steps.length, interrupted: true, owesReturn: st.owesReturn || asked };
 }
 

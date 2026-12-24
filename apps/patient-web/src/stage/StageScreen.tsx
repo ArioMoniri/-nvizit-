@@ -851,7 +851,7 @@ export default function StageScreen({
   const withHim = video && vidaTurn && (phase === "lookaway" || phase === "colleague" || (phase === "lookback" && !turn.interrupted));
   // Owner addendum 2026-12-22, item 6: the colleague is on screen while the opening line that names her is
   // said: on video her figure beside the host (the hand-over's layout), by voice her card with her tablet.
-  const meets = inIntro && shown?.by === "host" ? introduced(shown.line.text, castNames) : [];
+  const meets = inIntro && (shown?.by === "host" || shown?.line.hostLine) ? introduced(shown.line.text, castNames) : [];
   const meetVida = meets.includes("vida");
   // A host line that names Vela shows her badge too: she is never named without it (item 7).
   const meetVela = meets.includes("vela");
@@ -1933,7 +1933,7 @@ export default function StageScreen({
   // the React Compiler memoizes it (a manual memo on `shown` could not be preserved).
   const leadBefore = shown?.line.question ? turn.steps.slice(0, turn.steps.indexOf(shown)) : [];
   const lead = leadBefore
-    .filter((x): x is Extract<typeof x, { kind: "say" }> => x.kind === "say" && x.by === "host" && x.role === "line")
+    .filter((x): x is Extract<typeof x, { kind: "say" }> => x.kind === "say" && (x.by === "host" || !!x.line.hostLine) && x.role === "line")
     .slice(-2)
     .map((x) => x.line);
   // The speaker label drives what is on screen (owner addendum 2026-12-22, item 7): Viva her figure, Vida her
@@ -2127,7 +2127,8 @@ export default function StageScreen({
           ) : null}
           {/* The colleague is seen only on video; by voice he is a caption with his name, never an avatar. */}
           {/* Vela is never seen: while she speaks the colleague's figure is not on the stage either. */}
-          {video && !velaTurn && presentation.mascot.enabled ? (
+          {/* Hotfix 1.0.0a: an opening line of Viva's that Vela says still shows him while it names him. */}
+          {video && (!velaTurn || meetFigure) && presentation.mascot.enabled ? (
             <Mascot
               className="sg-col"
               // Owner 2026-12-24: while the host introduces him, his own character video (loaded ahead through the opening).
@@ -2159,12 +2160,10 @@ export default function StageScreen({
               <div className={long ? "sg-say__turn is-long" : "sg-say__turn"} key={line.id} tabIndex={long || speech.missed?.id === line.id ? 0 : undefined}>
                 {byCol ? (
                   <SpeakerCard speaker={shownCast?.mark === "wave" ? "vela" : "vida"} name={offName} live={(phase === "colleague" || (shownBy === "vela" && speech.speaking === line.id)) && sounding} level={speech.level} lens={lens} />
-                ) : (
-                  <>
-                    {meetVida ? <SpeakerCard speaker="vida" name={presentation.colleague.name} live={false} level={speech.level} lens={lens} intro /> : null}
-                    {meetVela ? <SpeakerCard speaker="vela" name={presentation.vela.name} live={false} level={speech.level} lens={lens} intro /> : null}
-                  </>
-                )}
+                ) : null}
+                {/* Hotfix 1.0.0a: an opening line of Viva's said by Vela still shows who it names (Vela's badge once). */}
+                {meetVida ? <SpeakerCard speaker="vida" name={presentation.colleague.name} live={false} level={speech.level} lens={lens} intro /> : null}
+                {meetVela && !(byCol && shownCast?.mark === "wave") ? <SpeakerCard speaker="vela" name={presentation.vela.name} live={false} level={speech.level} lens={lens} intro /> : null}
                 {aside && !byCol ? (
                   <p className="sg-pre sg-aside" role="status">
                     {aside.text}

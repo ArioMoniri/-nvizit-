@@ -188,8 +188,9 @@ describe("the opening on the stage", () => {
     await line(/ekip arkadaşım Vida/);
     expect(cast("vida")).not.toBeNull();
     expect(cast("vida")).toHaveTextContent("Vida");
-    // Unsigned, Vela is not named and has no line.
-    expect(cast("vela")).toBeNull();
+    // Unsigned, Vela is not named and has no line of her own. (Hotfix 1.0.0a: her badge may be up as the voice of
+    // an opening line of Viva's with no lip-synced video, never as a character introduced.)
+    expect(document.querySelector('.sg-who[data-speaker="vela"][data-intro]')).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: tr.stage.ready }));
     await line(/kolunuza/);
     expect(cast("vida")).toBeNull();
