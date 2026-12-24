@@ -10,7 +10,9 @@ utterance, what it heard. It measures, over 20 ms windows and with no model and 
   (``10·log10((P_speech − P_noise) / P_noise)``), capped at 60 dB.
 - ``clipping_pct``: the share of samples at or above 99 % of full scale.
 - ``speech_ratio``: the share of speech windows between the utterance's first and last speech window
-  (a far or broken voice falls in and out of the gate).
+  (a far or broken voice falls in and out of the gate). A pause after a phrase (``PAUSE_WINDOWS`` or more
+  of quiet after at least ``PHRASE_WINDOWS`` of speech: a comma, a breath) is not counted against it; a
+  voice that keeps dropping out speaks in bursts shorter than a phrase, and its gaps still count.
 - ``confidence``: the transcript's own confidence, when the endpoint gives one (a ``confidence`` field,
   the mean word probability, or ``exp`` of the mean segment ``avg_logprob``; see ``http_stt.py``).
 
@@ -47,6 +49,11 @@ MAX_SNR_DB = 60.0
 #: After this long without a quiet window the floor is re-anchored to the quietest recent window, so a room
 #: that got louder (a fan switched on) is not taken for one endless utterance.
 LOCKOUT_WINDOWS = 500
+#: A phrase (400 ms of speech in a row) and the pause after it (200 ms or more): a long answer said well,
+#: with its commas and breaths, is not "choppy" (C-SIM finding 1: half the pod's "poor" verdicts were
+#: clean answers of 12 words or more).
+PHRASE_WINDOWS = 20
+PAUSE_WINDOWS = 10
 RECENT_WINDOWS = 150
 SILENCE_DBFS = -100.0
 
@@ -146,6 +153,8 @@ class _Utterance:
     samples: int = 0
     first_speech: int | None = None
     last_speech: int | None = None
+    run: int = 0  # speech windows in a row up to ``last_speech``
+    paused: int = 0  # windows of pauses after a phrase, left out of the span
 
 
 @dataclass
@@ -210,13 +219,17 @@ class HearingMeter:
             u.speech_windows += 1
             u.speech_power += power
             u.first_speech = index if u.first_speech is None else u.first_speech
+            gap = 0 if u.last_speech is None else index - u.last_speech - 1
+            if gap >= PAUSE_WINDOWS and u.run >= PHRASE_WINDOWS:
+                u.paused += gap
+            u.run = u.run + 1 if gap == 0 and u.last_speech is not None else 1
             u.last_speech = index
 
     def take(self, confidence: float | None = None) -> UtteranceQuality | None:
         u, self._u = self._u, _Utterance()
         if u.first_speech is None or u.last_speech is None or u.speech_windows < ONSET_WINDOWS:
             return None
-        span = u.last_speech - u.first_speech + 1
+        span = u.last_speech - u.first_speech + 1 - u.paused
         speech_power = u.speech_power / u.speech_windows
         noise_power = _power(self.noise_dbfs)
         signal = speech_power - noise_power

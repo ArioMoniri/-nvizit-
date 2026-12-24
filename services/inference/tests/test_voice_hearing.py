@@ -111,6 +111,21 @@ def test_a_voice_that_keeps_dropping_out_is_choppy():
     assert assess(q, HearingThresholds()).reason == "choppy"
 
 
+@pytest.mark.parametrize("snr", [32.0, 20.0])
+def test_a_long_answer_with_its_commas_and_breaths_is_not_choppy(snr):
+    """C-SIM finding 1: a well-said answer of 12+ words, phrases with comma pauses between them, came out
+    "poor / choppy" on the pod. Its pauses after phrases no longer count against it."""
+    noise_db = -24.0 - snr
+    phrase = lambda n: _mix(_sine(1.1, -24.0), _noise(1.1, noise_db, seed=10 + n))  # noqa: E731
+    pause = lambda n, s: _noise(s, noise_db, seed=20 + n)  # noqa: E731
+    audio = pause(0, 1.0) + phrase(1) + pause(1, 0.45) + phrase(2) + pause(2, 0.6) + phrase(3)
+    audio += pause(3, 0.35) + phrase(4) + pause(4, 0.5)
+    q = _measure(audio)
+    assert q is not None
+    assert q.speech_ratio >= 0.9
+    assert assess(q, HearingThresholds()).quality == "good"
+
+
 def test_the_floor_follows_a_room_that_got_louder():
     # A fan switched on during speech: the floor is re-anchored, not taken for ten seconds of speech.
     meter = HearingMeter()
