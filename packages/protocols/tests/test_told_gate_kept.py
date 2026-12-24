@@ -1,4 +1,4 @@
-"""C-MED ruling 8020546853 (C-SIM finding 2, P0; ``TOLD_GATE_KEPT``, off until the owner's revision-30
+"""C-MED ruling 8020546853 (C-SIM finding 2, P0; ``TOLD_GATE_KEPT``, on since the owner's revision-30
 sign-off): a fact the story told that gates red flags ("Dün evde düştüm" -> the recent injury "yes") keeps
 those red flags asked after one "no" to the gate ("düşmedim"). The answer stays as given; only the red
 flags' own answers decide triage, so this can only raise it. No rule's ``when`` or level changes."""
@@ -87,8 +87,14 @@ def _told_gates(dept: str) -> list[str]:
     )
 
 
-def test_the_flag_is_off_until_the_owner_signs() -> None:
-    assert engine_mod.TOLD_GATE_KEPT is False
+@pytest.fixture
+def kept_off(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(engine_mod, "TOLD_GATE_KEPT", False)
+
+
+def test_the_flag_is_on_under_revision_30() -> None:
+    """The owner signed revision 30 (#271 8022577785)."""
+    assert engine_mod.TOLD_GATE_KEPT is True
 
 
 @pytest.mark.usefixtures("kept_on")
@@ -114,6 +120,7 @@ def test_a_kept_red_flag_answered_yes_still_makes_the_visit_red() -> None:
     assert "open_fracture" in asked and state.red is not None
 
 
+@pytest.mark.usefixtures("kept_off")
 def test_without_the_flag_the_signed_revision_29_behaviour_stays() -> None:
     asked, _ = _visit("ortopedi", "recent_injury", denied=True)
     assert "open_fracture" not in asked
@@ -157,6 +164,7 @@ def test_the_staff_view_states_the_contradiction_not_a_bare_no() -> None:
     assert f"{label.lower()} olmadığını" not in text.lower(), text
 
 
+@pytest.mark.usefixtures("kept_off")
 def test_without_the_flag_the_state_holds_no_contradiction() -> None:
     _, state = _visit("ortopedi", "recent_injury", denied=True)
     assert state.told_denied == {}

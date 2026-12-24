@@ -3083,8 +3083,9 @@ ANSWER_CHECK = "answer_check"
 #: C-MED ruling 8020546853 (C-SIM finding 2, P0): a fact the story told ("Dün evde düştüm") that gates red
 #: flags keeps them asked after the patient's answer to the gate says "no" ("düşmedim"); the answer is stored
 #: as given, the red flags' own answers decide triage, so this only raises it. It widens the signed
-#: revision 29 S1 scope ("never for a told fall"), so it stays off until the owner's revision-30 sign-off.
-TOLD_GATE_KEPT = False
+#: revision 29 S1 scope ("never for a told fall"); the owner signed it off as revision 30 (#271 8022577785),
+#: with the staff wording «Çelişki: {label}: hikâyede “{told}” anlattı; soruda “{answer}” dedi.»
+TOLD_GATE_KEPT = True
 #: The fact origins that are the patient's own story (``narrative`` and a later story turn).
 _STORY_ORIGINS = frozenset({"narrative", "late"})
 #: Owner decision 203: the answer sources that are the patient's own statement of a fact (an answer, a
