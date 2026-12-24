@@ -1,5 +1,17 @@
 # Media pack (not code)
 
+**Kit 3f, delta: `onvizit-media-delta-da5b22386a15-4dd0872929c8.tar`** (16,967,680 bytes, sha256 fb0593a4…352d): clip
+manifest da5b22386a15 → 4dd0872929c8 (3,092 entries), on top of the 082b → da5b delta below. 173 new clips of Viva,
+rendered with ElevenLabs on 2026-12-24 (owner's approval, voice only): the 171 en/ar/ru lines no pack held (57 a
+language) and 2 Turkish help/why lines (beyin cerrahisi `item:allergies:why`, göz `item:retinal_detachment_signs:help`).
+Same voice, model, settings `008b12e1c85864c4` and seed as the others; master = the playback copy (mp3_44100_128);
+a mouth envelope for each. 13,440 characters sent once (11,257 billed), no retry. Checked like the delta below:
+kit-3f's and the train's `onvizitctl` give +173, then unchanged; `verify_manifest.py --check-objects --profile
+onprem` on 4dd0 the same as on 082b.
+
+    onvizitctl media apply-delta onvizit-media-delta-082bddd31a7c-da5b22386a15.tar
+    onvizitctl media apply-delta onvizit-media-delta-da5b22386a15-4dd0872929c8.tar
+
 **v1.0.0 (release train after #480, b41d7e12), full pack: `onvizit-media-75cd360f68e2.tar`** (376,268,800 bytes,
 sha256 c8525406…8a2b, four parts; join and check with its `.parts` as below): the whole pack for clip manifest
 `75cd360f68e2` (3,223 entries: the train after #314 plus revisions 38–41), with 3,223 voice clips, 76 line videos,
