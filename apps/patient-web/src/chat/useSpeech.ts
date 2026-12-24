@@ -204,9 +204,10 @@ export function useSpeech(enabled: boolean, lang: Lang, hold: boolean, log: Spee
             }
             a.src = url;
             applySpeechRate(a);
-            // A line with its lip-synced video waits (at most HOLD_VOICE_MS) for the video's first frame on show,
-            // so voice and lips start together; a word that cuts the line meanwhile settles it, and it never plays.
-            const held = retry ? null : lipsReady(url, a);
+            // A line with its lip-synced video waits (at most HOLD_VOICE_MS) for the video's first frame to be decoded
+            // and on show, so the lips start with the voice; a word that cuts the line meanwhile settles it, and it
+            // never plays.
+            const held = retry ? null : lipsReady(url);
             if (held) {
               void held.then(go);
               return;

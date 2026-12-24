@@ -81,6 +81,8 @@ function warm(v: Vfc | null): Promise<void> {
       }
     };
     if (!v.paused && v.currentTime > 0) return done();
+    // Already on its first frame, decoded: no seek (a seek of a ready element slows its start in WebKit).
+    if (v.readyState >= 2 && v.currentTime === 0) return void requestAnimationFrame(() => finish());
     if (v.readyState >= 2) load();
     else v.addEventListener("loadeddata", load, { once: true });
   });

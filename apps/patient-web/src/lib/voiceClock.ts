@@ -49,18 +49,15 @@ export function offerLips(key: string, warm: () => Promise<void>): () => void {
 /** The longest a voice waits for its lips before it plays all the same (the lips are then put on its time). */
 export const HOLD_VOICE_MS = 300;
 /**
- * Waits, at most `HOLD_VOICE_MS`, until the clip's line video has its first frame on show and `voice` (its
- * source set) can play at once. Null where the clip has no line video here: it plays at once, no hold.
+ * Waits, at most `HOLD_VOICE_MS`, until the clip's line video has its first frame decoded and on show. Null where
+ * the clip has no line video here: it plays at once, no hold. (Not for the voice to load as well: a voice that
+ * then starts at once leaves WebKit's slower video behind it.)
  */
-export function lipsReady(url: string, voice: HTMLAudioElement, cap = HOLD_VOICE_MS): Promise<void> | null {
+export function lipsReady(url: string, cap = HOLD_VOICE_MS): Promise<void> | null {
   const key = keyOf(url);
   const warm = key ? lips.get(key) : undefined;
   if (!warm) return null;
-  const audible = new Promise<void>((done) => {
-    if (voice.readyState >= 3 || typeof voice.addEventListener !== "function") return done();
-    voice.addEventListener("canplay", () => done(), { once: true });
-  });
-  return Promise.race([Promise.all([warm().catch(() => undefined), audible]).then(() => undefined), new Promise<void>((done) => window.setTimeout(done, cap))]);
+  return Promise.race([warm().catch(() => undefined), new Promise<void>((done) => window.setTimeout(done, cap))]);
 }
 
 /** The voice is sounding now (started, not paused, not ended). */
