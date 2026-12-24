@@ -32,6 +32,7 @@ from .frontier import (
     apply_rank,
     compute_frontier,
     follow_up_group,
+    red_rule_inputs,
 )
 from .frontier import may_hold as _may_hold
 from .frontier import module_shut as _module_shut_for_good
@@ -1970,6 +1971,20 @@ class SessionEngine:
             waived |= {i for i in ONSET_NUMBERS if i not in known and i not in acc.answers}
         return frozenset(waived)
 
+    @staticmethod
+    def _severity_waived(acc: _Acc, pack: CompiledPack) -> frozenset[str]:
+        """C-FLOW (kit 3f.2; live visit: severity asked three times, "now", "at its worst" and the pain
+        score): once the patient gave a pain score (``pain_score``, a number), the generic "at its worst"
+        question (``severity_worst``, T2, asked only when ``severity_peak`` was not told) is not asked as a
+        third scale. Never where a RED rule reads ``severity_worst`` (uroloji) and never a red flag: then it
+        stays. A skip of one optional question only; no wording, rule or threshold changes."""
+        item = pack.items.get("severity_worst")
+        if item is None or item.red_flag or "severity_worst" in red_rule_inputs(pack):
+            return frozenset()
+        if "severity_worst" in acc.answers or not _is_number(acc.answers.get("pain_score", {}).get("value")):
+            return frozenset()
+        return frozenset({"severity_worst"})
+
     def _frontier(self, acc: _Acc, pack: CompiledPack, *, preview: bool = False) -> Frontier:
         """The frontier. Pending facts plan it (``related``, ``urgent``, ``provisional``) only once the
         story is closed; ``preview`` plans from them already (the patient panel only, never asked
@@ -1989,7 +2004,7 @@ class SessionEngine:
             related=self._related(acc, pack) if planned else frozenset(),
             urgent=self._urgent(acc, pack) if planned else frozenset(),
             provisional=provisional,
-            waived=self._waived(acc),
+            waived=self._waived(acc) | self._severity_waived(acc, pack),
             told=self._told_values(acc) if planned else {},
             pinned=self._closing_flags(acc, pack) if planned else frozenset(),
         )
