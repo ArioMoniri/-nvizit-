@@ -62,7 +62,7 @@ export const en: Dict = {
       hearing_unclear: "I did not quite understand you. Could you say that once more, please?",
       // Vela's own line in the opening (owner decision 162, signed 2026-12-23, clinician role; AI-draft basis of
       // decision 144, review: ai_draft_native_review_pending).
-      vela_intro: "And I am {name}. You will not see me on the screen, only hear my voice: when a question comes up that was not prepared in advance, I am the one who asks it.",
+      vela_intro: "And I am {name}. You will not see me on the screen, only hear my voice.",
       confirm_absent_ending: "no, is that right?",
       confirm_present_ending: "yes, is that right?",
     },
@@ -808,6 +808,10 @@ export const en: Dict = {
     heardCheck: "This is what we understood. If it is right, send it; if not, correct it.",
     heardSend: "Send as it is",
     heardAgain: "Say it again",
+    /** Owner request 2026-12-24: the held words show with this key; only it opens the field. */
+    heardEdit: "Edit",
+    /** Owner request 2026-12-24: why the microphone shows its «!» mark (stage/hearing.ts poorReason). */
+    micReason: { poorClose: "Your voice comes through too loud; please step back a little.", poorFar: "Your voice comes through too quietly; please come a little closer.", poorNoisy: "It is very noisy here; your voice was not heard clearly." },
     sectionDone: (name: string) => `${name}: done`,
     close: "Close",
     skipped: "Left empty",
@@ -881,6 +885,9 @@ export const en: Dict = {
       // (error-screen drafts). Until then the closest signed line: the done screen's "sent" and "finish".
       completed: "What you told has been passed to your doctor.",
       startOver: "Finish",
+      /** The completed pre-visit's two choices: finish, or redo (a new interview replaces the old). Owner rules of 24 Dec 2026; translation to be reviewed by a native speaker. */
+      doneOk: "OK",
+      redo: "Fill in again",
     },
     done: {
       title: "Completed",

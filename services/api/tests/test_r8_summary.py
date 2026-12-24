@@ -141,13 +141,38 @@ async def test_a_red_flag_answered_no_is_not_a_story_red_flag_row(make_app, staf
         body = (await client.get(f"/api/v1/sessions/{sid}/staff-summary", headers=staff_headers)).json()
         assert body["handoff"]["story_red_flags"] == []
         assert [c["item_id"] for c in body["handoff"]["conflicts"]] == ["sudden_one_side_weakness"]
-        # The staff story brief (story.py, third person): the asked-and-denied red flag as a negative, never
-        # the patient's second-person text. Owner report 2026-12: the patient's brief history states no
-        # negative at all.
+        # Revision 30 (TOLD_GATE_KEPT, owner-signed; C-MED #271): a red flag the story told and the patient
+        # then denied reaches staff as a «Çelişki» line, not as a bare negative, and never in the patient's
+        # second-person text.
         story = body["story_text_tr"]
-        assert "olmadığını belirtiyor." in story and "belirttiniz" not in story
+        assert "Çelişki: Tek tarafta ani güçsüzlük veya uyuşma" in story, story
+        assert "hikâyede “Evet” anlattı; soruda “Hayır” dedi." in story, story
+        assert "belirttiniz" not in story
         patient = (await summary(client, sid))["readback_text_tr"]
         assert "olmadığını" not in patient and "doğrulanmadı" not in patient
+
+
+async def test_a_red_flag_the_story_did_not_tell_answered_no_is_a_staff_negative(
+    make_app, staff_headers, inference
+):
+    # C-MED (#271): the other case of the test above. A red flag the story did not tell, asked and answered
+    # «no», still reaches the staff story as «…olmadığını belirtiyor.»; its loss would be a staff-story loss.
+    async with client_for(make_app(decision_model=False)) as client:
+        sid, _ = await at_narrative(client, staff_headers, "noroloji")
+        inference.extract_facts = []
+        state = await say(client, sid, text="bir suredir basim donuyor", done=True)
+        denied = []
+        for n in range(12):
+            q = state.get("question")
+            if not q or q["kind"] != "yes_no":
+                break
+            denied.append(q["item_id"])
+            state = await answer(client, sid, q["item_id"], "no", f"n{n}")
+        assert denied, state
+        body = (await client.get(f"/api/v1/sessions/{sid}/staff-summary", headers=staff_headers)).json()
+        assert body["handoff"]["story_red_flags"] == []
+        story = body["story_text_tr"]
+        assert "olmadığını belirtiyor." in story and "Çelişki" not in story, (denied, story)
 
 
 # ------------------------------------------------------------------ F3: bleeding risk from told medicines

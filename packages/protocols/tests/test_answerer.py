@@ -13,7 +13,7 @@ import yaml
 from conftest import REPO_PACKS
 from eventlog import Log
 
-from onvizit_protocols import PackRegistry, SessionEngine
+from onvizit_protocols import PackRegistry, SessionEngine, onset_subject
 from onvizit_protocols import answerer as an
 from onvizit_protocols.dsl import SignOff
 from onvizit_protocols.frontier import red_rule_inputs
@@ -132,7 +132,8 @@ def test_an_unapproved_draft_never_reaches_a_session(draft: PackRegistry, answer
     pack = shipped.pack("pediatri")
     engine = SessionEngine(shipped)
     drafts = {t for e in shipped.answerer_overlay.items.values() for t in (e.parent_tr, e.child_tr) if t}
-    signed_texts = {c.text_tr for c in pack.clips.values()}
+    # Kit 3f.2e: the onset question names the complaint in the signed onset table (C-MED gate 3f.2e).
+    signed_texts = {c.text_tr for c in pack.clips.values()} | onset_subject.SIGNED_TR
     log = paediatric(answerer)
     seen = 0
     while (state := engine.replay(log.events)).screen == "question":

@@ -1358,6 +1358,17 @@
     },
     {
       "applied_by": "api",
+      "bounds": "true or false",
+      "default": true,
+      "editable": true,
+      "key": "research.allow_test_patients",
+      "last_probe": null,
+      "page": "Settings › Features",
+      "takes_effect": "live",
+      "type": "boolean"
+    },
+    {
+      "applied_by": "api",
       "bounds": "1–3650, or null = not decided",
       "default": 3650,
       "editable": true,
@@ -1825,7 +1836,7 @@
     {
       "applied_by": "booth",
       "bounds": "true or false",
-      "default": false,
+      "default": true,
       "editable": true,
       "key": "stage.icon_animations",
       "last_probe": null,
@@ -2569,11 +2580,6 @@
       "minimum": 1000,
       "type": "integer"
     },
-    "model.summary_budget_ms": {
-      "maximum": 60000,
-      "minimum": 1000,
-      "type": "integer"
-    },
     "model.json_mode": {
       "enum": [
         "json_schema",
@@ -2642,6 +2648,11 @@
         "wait",
         "background"
       ]
+    },
+    "model.summary_budget_ms": {
+      "maximum": 60000,
+      "minimum": 1000,
+      "type": "integer"
     },
     "model.thinking": {
       "enum": [
@@ -2714,6 +2725,9 @@
       "type": "boolean"
     },
     "reports.enabled": {
+      "type": "boolean"
+    },
+    "research.allow_test_patients": {
       "type": "boolean"
     },
     "research.deid_mode": {
@@ -3056,6 +3070,11 @@
     "voice.barge_in": {
       "type": "boolean"
     },
+    "voice.barge_level": {
+      "maximum": 0.6,
+      "minimum": 0.03,
+      "type": "number"
+    },
     "voice.confirm_heard": {
       "type": "boolean"
     },
@@ -3063,11 +3082,6 @@
       "maximum": 5000,
       "minimum": 500,
       "type": "integer"
-    },
-    "voice.barge_level": {
-      "maximum": 0.6,
-      "minimum": 0.03,
-      "type": "number"
     },
     "voice.rate_default": {
       "maximum": 2.0,
@@ -3223,7 +3237,6 @@
     "model.breaker.open_s": 15,
     "model.extra_body": {},
     "model.interactive_budget_ms": 3500,
-    "model.summary_budget_ms": 6000,
     "model.json_mode": "json_schema",
     "model.max_output": {},
     "model.max_output.extraction": 256,
@@ -3236,6 +3249,7 @@
     "model.retries.background": 2,
     "model.retries.interactive": 1,
     "model.story_reading": "wait",
+    "model.summary_budget_ms": 6000,
     "model.thinking": "off",
     "model.thinking_lanes": {},
     "model.timeout_ms.background": 20000,
@@ -3251,11 +3265,12 @@
     "previsit.save_incomplete": true,
     "readback.lean_confirm": false,
     "reports.enabled": true,
+    "research.allow_test_patients": true,
     "research.deid_mode": "off",
     "research.deid_url": "",
     "research.enabled": false,
     "research.retention_days": 3650,
-    "stage.icon_animations": false,
+    "stage.icon_animations": true,
     "stage.icon_size_default": "normal",
     "stage.text_size_default": "normal",
     "stt.adapter": "fake",
@@ -3307,9 +3322,9 @@
     "vela.name": "Vela",
     "voice.answer_max_s": 20,
     "voice.barge_in": true,
+    "voice.barge_level": 0.12,
     "voice.confirm_heard": true,
     "voice.heard_pick_ms": 1500,
-    "voice.barge_level": 0.12,
     "voice.rate_default": 1.2,
     "voice.rate_max": 1.6,
     "voice.rate_min": 0.8,

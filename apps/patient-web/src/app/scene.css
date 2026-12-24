@@ -1218,13 +1218,27 @@
   object-fit: fill;
   pointer-events: none;
 }
+/* Kit 3f.2 (owner finding 10): the camera, her clip and its own last frame in one box that moves as one; the
+   two fill it alike, so the frame the clip ends on and the still are the same picture at the same place. */
+.sg-turnpad__cam {
+  position: absolute;
+  pointer-events: none;
+}
+.sg-turnpad__cam > .sg-turnpad__clip,
+.sg-turnpad__cam > .sg-turnpad__still {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
 /* 3f.1 (owner, desktop Safari): every edge of the clip and of the still feathers into the page (7 %), so a
    contained frame shows no rectangle (Safari colour-manages video apart from the page: the clip's own
    #f4f4f1..#f5f5f2 became a visible box) and her arms or jacket, cut by the frame (the portrait still's sides,
    the landscape still's bottom), fade out instead of ending in a line. The page stays inside 14 %..86 % across
    and 9 %..91 % down, clear of the fade; the clip and the still carry the same mask, so the still still lies
    exactly over the clip's last frame. */
-.sg-turnpad__clip,
+.sg-turnpad__cam,
 .sg-turnpad__still {
   -webkit-mask-image:
     linear-gradient(to right, transparent, #000 7%, #000 93%, transparent),
@@ -1267,6 +1281,7 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .sg-turnpad,
+  .sg-turnpad[data-phase="closing"][data-back],
   .sg-turnpad__still,
   .sg-turnpad .sg-note[data-full] {
     transition-duration: 1ms;
@@ -1274,10 +1289,15 @@
   }
 }
 /* Kit 3f.1: during the camera move the clip's own edges may come onto the screen (it moves out a little in
-   landscape, and up on the phone): they melt into the page colour, the clip's own background, never a line. */
-.sg-turnpad__clip[data-zoom] {
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 8%, #000 92%, transparent 100%), linear-gradient(to right, transparent 0, #000 8%, #000 92%, transparent 100%);
-  -webkit-mask-composite: source-in;
-  mask-image: linear-gradient(to bottom, transparent 0, #000 8%, #000 92%, transparent 100%), linear-gradient(to right, transparent 0, #000 8%, #000 92%, transparent 100%);
-  mask-composite: intersect;
+   landscape, and up on the phone): they melt into the page colour through the camera's own feather (above),
+   the same before, during and after the move (3f.2: a mask that changed when the move began was a change on
+   the screen too). */
+/* Kit 3f.2: the way out is the way in reversed: the writing goes, the camera moves back out to her clip's last
+   frame, and only then the notepad fades (data-back). */
+.sg-turnpad[data-phase="closing"] .sg-note[data-full] {
+  transition-duration: 200ms;
+  transition-delay: 0ms;
+}
+.sg-turnpad[data-phase="closing"][data-back] {
+  transition-delay: 520ms;
 }

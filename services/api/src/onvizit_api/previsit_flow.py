@@ -5,12 +5,16 @@ What this module does, and nothing else does:
 
 - :meth:`PrevisitFlow.start_from_ticket` turns a confirmed lookup ticket into a session bound to
   exactly one pre-visit row. Name, sex, age, department and doctor come from the appointment and are
-  never asked. One pre-visit per appointment (owner rule, on-site request 2026-12-23): a completed one
-  blocks a new one (``previsit_done``) until an admin reopens it; one left mid-way (in progress, or
-  written as incomplete when it timed out) is resumed when the same person picks the same appointment
-  again, after a booth reset too: the same session, the same answers, the next unanswered item, a red
-  already raised still raised. The key is the row of (T.C., appointment, visit date) the booth already
-  binds to: nothing new holds the number. A consent text that changed since is asked again first.
+  never asked. The owner's rules of 24 Dec 2026 for an appointment's pre-visit at the booth: an open,
+  unfinished one always goes on where it was left after the patient verifies their T.C. number at any
+  booth (another booth, a booth reset or a new cookie, a resume window passed): the same session, the
+  same answers, the next unanswered item, a red already raised still raised; never ``previsit_busy``. A
+  completed one is said kindly (``previsit_done``, an info screen at the booth, not an error) with two
+  choices, finish or redo; redo (``on_existing`` ``redo``, or ``restart``) starts a new interview whose
+  write is the row's newest revision: staff, the summary board and exports read only the row, so the
+  newest replaces the old, which stays only as a superseded revision (audit). The key is the row of
+  (T.C., appointment, visit date) the booth already binds to: nothing new holds the number. A consent
+  text that changed since is asked again first.
 - :meth:`PrevisitFlow.latch_red` latches the row's red value in the transaction of the answer that
   satisfied a signed RED rule. The interview is not stopped and nobody is alerted (owner decision).
 - :meth:`PrevisitFlow.checkpoint` writes the row once the questions are done, and again when the
@@ -48,6 +52,7 @@ from onvizit_protocols import localisation, previsit
 from onvizit_protocols.form_map import FieldMap, FieldMapError
 from onvizit_protocols.form_maps import FormMapRegistry
 from onvizit_protocols.staff_lines import told_for_lines
+from onvizit_protocols.story import readback_closing
 from onvizit_protocols.summary import render_value, told_from_pending
 from sqlalchemy import event as sa_event
 from sqlalchemy import func, select, text
@@ -111,6 +116,8 @@ __all__ = ["FLOW", "PrevisitFlow", "flow_of", "previsit_id_of"]
 logger = logging.getLogger("onvizit.previsit_flow")
 
 FLOW = 2
+#: Audit action of a redo: a completed pre-visit superseded by a new interview (owner rule, 24 Dec 2026).
+REDO = "previsit.redo"
 WRITTEN = "previsit_written"
 FAILED = "previsit_write_failed"
 #: Site N7: a staff read of a row in the admin panel; a row read is never backfilled.
@@ -354,13 +361,14 @@ class PrevisitFlow:
     ) -> tuple[uuid.UUID, dt.datetime, dict[str, Any], bool]:
         """``(session id, resume until, state, resumed)`` for the appointment the patient confirmed.
 
-        The session is bound to that appointment's row and to no other. A row another booth is filling
-        is refused (``previsit_busy``); the same booth gets its own session back. A completed row is
-        refused (``previsit_done``) unless an admin reopened it; a reopened one, or one stopped before its
-        end whose session can no longer go on, needs ``on_existing`` ``restart``. A session left mid-way is
-        given back (``resumed``) within its resume window. ``consent_sha256``: the hashes of the consent
-        texts the booth shows now; a resumed session whose consent was given to other texts (or the booth
-        sent none) asks the consent again before the interview goes on."""
+        The session is bound to that appointment's row and to no other (owner rules, 24 Dec 2026). An open,
+        unfinished session is given back (``resumed``) at this booth, whichever booth started it and however
+        long ago; one closed before its end is followed by a new interview on the row. A completed row is
+        answered ``previsit_done`` (the booth's info screen: finish or redo) unless an admin reopened it;
+        ``on_existing`` ``redo`` (or ``restart``) starts a new interview that supersedes it. ``resume`` is
+        accepted and changes nothing (an open visit is always resumed). ``consent_sha256``: the hashes of
+        the consent texts the booth shows now; a resumed session whose consent was given to other texts (or
+        the booth sent none) asks the consent again before the interview goes on."""
         from onvizit_api.booth_service import Loaded
 
         if not self.enabled:
@@ -384,32 +392,35 @@ class PrevisitFlow:
             raise _refused("department_unavailable", "Bu bölüm için ön görüşme yapılamıyor.", 422)
 
         takeover = False
+        redo = False
         existing = await previsit_store.find_for_appointment(db, ticket.tc, appointment_id, ticket.visit_date)
         if existing is not None and existing.in_use and existing.session_id is not None:
             holder = await self._holder(svc, db, existing.session_id, kiosk)
-            if holder is not None:
-                held, same_kiosk = holder
-                if not same_kiosk:
-                    raise _refused("previsit_busy", "Bu randevu için başka bir kabinde görüşme sürüyor.")
+            if holder is not None and holder[1]:
+                held = holder[0]
                 projection = await db.get(SessionProjection, held.session_id)
                 assert projection is not None
                 PREVISIT_SESSIONS.labels(outcome="resumed").inc()
                 return held.session_id, projection.resume_until, await svc.render_state(db, held), True
-            resumed = await self._resume(svc, db, existing.session_id, kiosk, consent_sha256)
+            # Owner rule (24 Dec 2026): the patient verified their T.C. number here, so the open visit goes
+            # on at this booth, wherever it was started and however long ago: its answers are kept.
+            after = "other_booth" if holder is not None else "reset"
+            resumed = await self._resume(svc, db, existing.session_id, kiosk, consent_sha256, after=after)
             if resumed is not None:
                 return resumed
-            takeover = True  # the earlier session ended or its resume window closed without writing
+            takeover = True  # the earlier session was closed without writing: a new one takes the row
         if existing is not None and previsit_store.is_complete(existing):
             if not await previsit_store.reopened(db, existing):
-                # Owner rule: one pre-visit per appointment. No detail of it is said at the booth.
-                raise _refused("previsit_done", "Bu randevu için ön görüşmeniz tamamlandı.")
+                if on_existing not in ("redo", "restart"):
+                    # Owner rule: said kindly at the booth (finish or redo), no detail of it.
+                    raise _refused("previsit_done", "Bu randevu için ön görüşmeniz tamamlandı.")
+                redo = True
         elif existing is not None and existing.filled and existing.session_id is not None:
             # Stopped before its end (timed out, or the booth was reset) and written as incomplete.
             resumed = await self._resume(svc, db, existing.session_id, kiosk, consent_sha256)
             if resumed is not None:
                 return resumed
-        if existing is not None and existing.filled and not existing.in_use and on_existing != "restart":
-            raise _refused("previsit_exists", "Bu randevu için ön görüşme daha önce doldurulmuş.")
+            # Its session was closed: never a dead end, a new interview takes the row (owner rule).
 
         session_id = uuid7()
         appointment = doc.get("appointment") or {}
@@ -449,7 +460,7 @@ class PrevisitFlow:
         if acceptance_patients.is_test(doc):
             payload["test"] = True  # an acceptance test patient: no research is offered
         if existing is not None and existing.filled:
-            payload["on_existing"] = "restart"
+            payload["on_existing"] = "restart"  # a redo too: its write is a ``restart`` revision
         started = await eventstore.append(db, session_id, "session_started", payload)
         loaded = Loaded(session_id, [started], svc.replay([started]))
         if mode == "voice":
@@ -462,8 +473,24 @@ class PrevisitFlow:
             action="session.created",
             target_type="session",
             target_id=str(session_id),
-            details={"flow": FLOW, "existing": "restart" if "on_existing" in payload else "none"},
+            details={"flow": FLOW, "existing": "redo" if redo else payload.get("on_existing", "none")},
         )
+        if redo and existing is not None:
+            # The completed pre-visit is superseded: it stays only as an earlier revision of the row.
+            await audit.write(
+                db,
+                audit.DATA_ACCESS,
+                actor_sub=kiosk,
+                actor_realm="booth",
+                action=REDO,
+                target_type="previsit",
+                target_id=str(existing.previsit_id),
+                details={
+                    "flow": FLOW,
+                    "superseded_revision": existing.revision,
+                    "session_id": str(session_id),
+                },
+            )
         PREVISIT_SESSIONS.labels(outcome="restarted" if "on_existing" in payload else "created").inc()
         svc.warm_ai()
         from onvizit_api.projections import project
@@ -498,10 +525,14 @@ class PrevisitFlow:
         session_id: uuid.UUID,
         kiosk: str,
         consent_sha256: Mapping[str, str] | None,
+        *,
+        after: str = "reset",
     ) -> tuple[uuid.UUID, dt.datetime, dict[str, Any], bool] | None:
-        """The session left mid-way, given back on any booth once the one that ran it was reset or went
-        quiet: open, not at its end, inside its resume window. Its events are its answers, so the state is
-        the next unanswered item, with a red already raised still raised. None when it cannot go on."""
+        """The session left mid-way, given back on any booth (owner rule, 24 Dec 2026): open and not
+        signed. Its events are its answers, so the state is the next unanswered item, with a red already
+        raised still raised; one whose questions are done but whose row is not written yet comes back at
+        its story. The resume window does not end an unfinished pre-visit of the pod. None when it cannot
+        go on (closed, signed, or not a pod session)."""
         from onvizit_api.booth_service import Loaded
         from onvizit_api.projections import project
 
@@ -510,10 +541,7 @@ class PrevisitFlow:
         if not events or flow_of(Loaded(session_id, events[:1], None)) != FLOW:
             return None
         held = Loaded(session_id, events, svc.replay(events))
-        if held.closed or held.signed or self.finished(held):
-            return None
-        projection = await db.get(SessionProjection, session_id)
-        if projection is None or utcnow() > projection.resume_until:
+        if held.closed or held.signed:
             return None
         renew = _consent_changed(held, consent_sha256)
         if renew and not held.renewal_pending:
@@ -526,7 +554,7 @@ class PrevisitFlow:
             action="session.resumed",
             target_type="session",
             target_id=str(session_id),
-            details={"flow": FLOW, "after": "reset", "consent_renewal": bool(renew)},
+            details={"flow": FLOW, "after": after, "consent_renewal": bool(renew)},
         )
         PREVISIT_SESSIONS.labels(outcome="resumed").inc()
         projection = await project(db, session_id, held.events, held.state, self.s.settings.resume_days)
@@ -1260,6 +1288,7 @@ class PrevisitFlow:
                         previsit.told_denied_gate(
                             m.pack, to_plain(get(loaded.state, "told_denied_gate_marks")) or []
                         ),
+                        await closing_question.told(svc, db, loaded),
                     )
                 )
                 if m.texts["note"].get("oyku_sha256")
@@ -1872,6 +1901,7 @@ def icd_facts(sheet: Mapping[str, Any]) -> list[dict[str, Any]]:
 
 def _story_view(loaded: Loaded, m: _Materials) -> dict[str, Any]:
     story = m.texts["story"]
+    closing = readback_closing(m.language, relative=respondent_of(loaded.state) == "relative")
     sha = str(story["story_sha256"])
     decision = to_plain(get(loaded.state, "story_decision"))
     current = decision if decision and decision.get("story_sha256") == sha else None
@@ -1879,7 +1909,7 @@ def _story_view(loaded: Loaded, m: _Materials) -> dict[str, Any]:
         "session_id": str(loaded.session_id),
         "language": m.language,
         "story_sha256": sha,
-        "text": str(story["text"]),
+        "text": f"{story['text']} {closing}".strip(),
         "sentences": [
             {
                 "n": int(s["n"]),
@@ -1889,6 +1919,15 @@ def _story_view(loaded: Loaded, m: _Materials) -> dict[str, Any]:
                 "words": research_timing.words(str(s["text"])),
             }
             for s in story["sentences"]
+        ]
+        # Owner request 2026-12-24: said once at the end, a line with no facts (no «Düzelt»).
+        + [
+            {
+                "n": len(story["sentences"]) + 1,
+                "text": closing,
+                "fact_ids": [],
+                "words": research_timing.words(closing),
+            }
         ],
         "decision": current["decision"] if current else None,
         "can_decide": get(loaded.state, "screen") == "story" and not loaded.closed,

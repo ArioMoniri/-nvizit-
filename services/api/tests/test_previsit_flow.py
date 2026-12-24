@@ -145,7 +145,9 @@ async def test_two_appointments_of_one_day_are_two_rows_and_two_sessions(pod_fac
     assert [(r["s"], r["department_code"]) for r in rows] == [(first, "dahiliye"), (second, "kadin_dogum")]
 
 
-async def test_the_same_booth_gets_its_session_back_and_another_booth_is_refused(pod_factory) -> None:
+async def test_the_same_booth_gets_its_session_back_and_another_booth_goes_on_with_it(pod_factory) -> None:
+    """Owner decision of 24 Dec 2026 (was: another booth refused with ``previsit_busy``): the patient who
+    verified at another booth goes on there with the same session."""
     one = case(gen(), "dahiliye")
     pod = pod_factory(one)
     found = await pod.lookup(one.person.tc)
@@ -162,7 +164,8 @@ async def test_the_same_booth_gets_its_session_back_and_another_booth_is_refused
         json={"lookup_id": r.json()["lookup_id"], "choice_id": "c1", "confirmed": True},
         headers=other,
     )
-    assert r.status_code == 409 and r.json()["error"]["code"] == "previsit_busy"
+    assert r.status_code == 201 and r.json()["resumed"] is True, r.text
+    assert r.json()["session_id"] == first["session_id"]
     assert len(await pod.fetch("SELECT 1 FROM previsit_record")) == 1
 
 
@@ -196,29 +199,22 @@ async def test_a_ticket_of_another_kiosk_an_unknown_choice_and_an_unconfirmed_sc
     assert len(await pod.fetch("SELECT DISTINCT session_id FROM events")) == 1  # the staff-started one
 
 
-async def test_a_completed_row_is_refused_and_once_reopened_restart_writes_a_new_revision(
+async def test_a_completed_row_is_said_done_and_redo_writes_a_new_revision(
     pod_factory,
 ) -> None:
-    """One pre-visit per appointment (on-site request 2026-12-23): a completed row is refused, restart or
-    not, until an admin reopens it; then the booth asks first and the restart is a new revision."""
-    from onvizit_api import previsit_store
-
+    """Owner decision of 24 Dec 2026 (was: refused, restart or not, until an admin reopened it): a
+    completed row is answered ``previsit_done`` (finish or redo at the booth); a redo is a new revision."""
     one = case(gen(), "dahiliye")
     pod = pod_factory(one)
     sid, state = await pod.interview(one.person.tc)
     row = await pod.row(one.person.tc)
     assert row["revision"] == 1
     found = await pod.lookup(one.person.tc)
-    assert found["appointments"][0]["existing"]["status"] == "filled"
-    for body in ({}, {"on_existing": "restart"}):
+    existing = found["appointments"][0]["existing"]
+    assert (existing["status"], existing["state"]) == ("filled", "complete")
+    for body in ({}, {"on_existing": "resume"}):
         r = await pod.session(found["lookup_id"], **body)
         assert r.status_code == 409 and r.json()["error"]["code"] == "previsit_done"
-    async with pod.services.sessionmaker() as db, db.begin():
-        await previsit_store.reopen(
-            db, row["id"], actor_sub="op", actor_realm="ops", roles=["platform_operator"], reason="other"
-        )
-    r = await pod.session(found["lookup_id"])
-    assert r.status_code == 409 and r.json()["error"]["code"] == "previsit_exists"
     sid2, state = await pod.interview(one.person.tc, on_existing="restart")
     assert sid2 != sid and state["screen"] == "story"
     kinds = [
@@ -351,10 +347,11 @@ async def test_red_of_a_session_that_left_is_written_with_its_rule_and_kept_by_t
     shown = dict.fromkeys((HEALTH_DATA, AI_CROSS_BORDER), TEXT_HASH)  # the consent texts are unchanged
     r = await pod.session(found["lookup_id"], "c1", consent_sha256=shown)
     if ending == "abandoned":
-        # The session was closed: the row is filled, so a new session asks before it starts over.
-        assert r.status_code == 409 and r.json()["error"]["code"] == "previsit_exists", r.text
+        # The session was closed: never a dead end (owner decision of 24 Dec 2026, was "previsit_exists"),
+        # a new interview takes the row at once.
+        assert r.status_code == 201 and r.json()["resumed"] is False and r.json()["session_id"] != sid, r.text
         # The next session answers "no" to everything: a complete revision, still red, the same rule kept.
-        sid2, state = await pod.interview(one.person.tc, on_existing="restart")
+        sid2, state = await pod.interview(one.person.tc)
     else:
         # Gone quiet, never closed: the same session is given back where it stopped (one per appointment).
         assert r.status_code == 201 and r.json()["resumed"] is True and r.json()["session_id"] == sid, r.text

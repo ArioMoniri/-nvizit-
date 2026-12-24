@@ -1,4 +1,5 @@
-"""Owner decision 162 (2026-12-23, clinician role): Vela's introduction, signed as drafted.
+"""Owner decision 162 (2026-12-23, clinician role): Vela's introduction, signed as drafted;
+shortened 2026-12-24.
 
 Turkish (formal "siz") as approved; English, Arabic (formal plural) and Russian (formal "Вы") on the AI-draft
 basis of decision 144. Recorded in content/phrases/SIGNOFF.md; a changed wording is not signed and is refused.
@@ -16,22 +17,10 @@ from onvizit_protocols.phrases import LANGUAGES, PhraseFileError, load_phrases
 PHRASES = Path(__file__).resolve().parents[3] / "content" / "phrases"
 
 SIGNED = {
-    "tr": (
-        "Ben de {name}. Beni ekranda görmezsiniz, yalnızca sesimi duyarsınız: önceden hazırlanmamış bir soru"
-        " olduğunda onu ben sorarım."
-    ),
-    "en": (
-        "And I am {name}. You will not see me on the screen, only hear my voice: when a question comes up"
-        " that was not prepared in advance, I am the one who asks it."
-    ),
-    "ar": (
-        "وأنا {name}. لن تروني على الشاشة، بل ستسمعون صوتي فقط: وإذا طُرح سؤال لم يُعَدّ مسبقًا"
-        " فأنا من يطرحه عليكم."
-    ),
-    "ru": (
-        "А я — {name}. Вы не увидите меня на экране, только услышите мой голос: если возникнет вопрос, не"
-        " подготовленный заранее, его задам я."
-    ),
+    "tr": "Ben de {name}. Beni ekranda görmezsiniz, yalnızca sesimi duyarsınız.",
+    "en": "And I am {name}. You will not see me on the screen, only hear my voice.",
+    "ar": "وأنا {name}. لن تروني على الشاشة، بل ستسمعون صوتي فقط.",
+    "ru": "А я — {name}. Вы не увидите меня на экране, только услышите мой голос.",
 }
 
 
@@ -48,6 +37,9 @@ def test_signoff_records_decision_162_by_role_only() -> None:
     text = (PHRASES / "SIGNOFF.md").read_text(encoding="utf-8")
     row = next(line for line in text.splitlines() if line.startswith("| 2026-12-23 | `vela_intro`"))
     assert "Owner decision 162" in row and "The clinician (role only), owner decision 162, 2026-12-23" in row
+    # Owner request 2026-12-24: the clause about unprepared questions is removed; the rest stays as signed.
+    cut = next(line for line in text.splitlines() if line.startswith("| 2026-12-24 | `vela_intro`"))
+    assert "removed" in cut
     assert f"| `vela_intro` | {SIGNED['tr']} | {SIGNED['en']} | {SIGNED['ar']} | {SIGNED['ru']} |" in text
 
 

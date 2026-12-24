@@ -381,3 +381,44 @@ async def test_is_test_is_fixed_when_the_row_is_made_and_a_purge_after_a_refused
         assert (await test_data.purge(db, actor="op")).records == 1
     assert [r["id"] for r in await _fetch(raw_dsn, "SELECT id FROM previsit_record")] == [real]
     assert len(await _fetch(raw_dsn, "SELECT 1 FROM events WHERE session_id = $1", real_session)) == 2
+
+
+class _Store:
+    """The object store's delete, recorded."""
+
+    def __init__(self) -> None:
+        self.deleted: list[str] = []
+
+    async def delete(self, key: str) -> None:
+        self.deleted.append(key)
+
+
+async def test_the_purge_deletes_test_research_records_with_their_audio_and_keeps_real_ones(sm, raw_dsn):
+    """Owner choice B (research.allow_test_patients): a test session's research record is marked is_test
+    and the
+    test-data purge deletes it with every file it names; a real record is never touched, and a dry run
+    counts."""
+    test_id, real_id = uuid.uuid4(), uuid.uuid4()
+    async with sm() as db, db.begin():
+        for rid, is_test, key in ((test_id, True, "research/t.wav"), (real_id, False, "research/r.wav")):
+            db.add(
+                store_models.ResearchRecord(
+                    research_id=rid,
+                    withdrawal_code_sha256=uuid.uuid4().hex + uuid.uuid4().hex,
+                    object_keys=[key],
+                    created_at=utcnow().date(),
+                    language="tr",
+                    is_test=is_test,
+                )
+            )
+    storage = _Store()
+    async with sm() as db, db.begin():
+        dry = await test_data.purge(db, actor="op", dry_run=True, storage=storage)
+    assert dry.research_records == 1 and storage.deleted == []
+    async with sm() as db, db.begin():
+        done = await test_data.purge(db, actor="op", storage=storage)
+    assert done.research_records == 1 and storage.deleted == ["research/t.wav"]
+    left = await _fetch(
+        raw_dsn, "SELECT research_id FROM research_records WHERE research_id = ANY($1)", [test_id, real_id]
+    )
+    assert [r["research_id"] for r in left] == [real_id]

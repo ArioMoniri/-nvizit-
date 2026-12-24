@@ -485,6 +485,48 @@ export function QualityMark({ q, label, className = "" }: { q: "good" | "poor" |
   );
 }
 
+/** How long the reason for the «!» mark stays in view on its own after it appears or changes. */
+export const MIC_REASON_MS = 6000;
+
+/**
+ * The microphone's mark (owner request 2026-12-24): good, a quiet check; poor, the «!» never without its
+ * reason. The reason shows by the microphone when it appears or changes (MIC_REASON_MS), and again on a tap
+ * of the mark (a 44 px target over the small dot); the mark is named by its reason for a screen reader.
+ */
+export function MicMark({ q, goodLabel, reason, className = "" }: { q: "good" | "poor" | null; goodLabel: string; reason: string | null; className?: string }) {
+  const [open, setOpen] = useState(false);
+  // The reason opens (and its timer restarts) each time it appears or changes, and closes when it goes: a reset
+  // keyed on the prop, kept as an effect so the shown/hidden timing stays exactly as signed (v1.0.0).
+  /* eslint-disable react-hooks/set-state-in-effect */
+  useEffect(() => {
+    if (!reason) {
+      setOpen(false);
+      return;
+    }
+    setOpen(true);
+    const id = setTimeout(() => setOpen(false), MIC_REASON_MS);
+    return () => clearTimeout(id);
+  }, [reason]);
+  /* eslint-enable react-hooks/set-state-in-effect */
+  if (!q) return null;
+  if (q === "good" || !reason) return <QualityMark className={className} q={q} label={goodLabel} />;
+  return (
+    <>
+      <button type="button" className={`sg-qmark sg-qmark--tap ${className}`} data-q="poor" data-testid="mic-mark" aria-label={reason} aria-expanded={open} title={reason} onClick={() => setOpen((x) => !x)}>
+        <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+          <circle cx="10" cy="10" r="9" />
+          <path d="M10 5.6v5.4M10 14.3v.1" />
+        </svg>
+      </button>
+      {open ? (
+        <span className="sg-qmark-tip" role="status" data-testid="mic-reason">
+          {reason}
+        </span>
+      ) : null}
+    </>
+  );
+}
+
 /**
  * The patient has the floor: "Dinliyorum" with its live level (#473): seven rounded bars in a soft pill, in
  * the stage's accent while a voice is heard (ink at rest), rising with the microphone (the stage's own --lv,
@@ -578,6 +620,7 @@ export function TypeTray({
   voiceLabel,
   autoFocus = true,
   onFieldTap,
+  review,
 }: {
   value: string;
   onChange: (v: string) => void;
@@ -596,11 +639,19 @@ export function TypeTray({
   autoFocus?: boolean;
   /** The patient touched the field (to type in it). */
   onFieldTap?: () => void;
+  /** Owner request 2026-12-24: what was heard is shown, not edited: no field, no keyboard, the focus on this
+   * key; only a tap on it opens the field (with the caret at the words' end). */
+  review?: { label: string; onEdit: () => void };
 }) {
   const { t } = useI18n();
   const s = t.stage;
   const own = useRef<HTMLInputElement | null>(null);
+  const edit = useRef<HTMLButtonElement | null>(null);
   useEffect(() => {
+    if (review) {
+      edit.current?.focus({ preventScroll: true });
+      return;
+    }
     const el = own.current;
     if (!el || !autoFocus) return;
     el.focus({ preventScroll: true });
@@ -609,6 +660,25 @@ export function TypeTray({
     el.setSelectionRange(end, end);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- focus on a new key only
   }, [focusKey]);
+  if (review)
+    return (
+      <div className="sg-row sg-held">
+        {onVoice ? (
+          <button type="button" className="sg-key sg-key--quiet sg-key--sq" aria-label={voiceLabel ?? s.speakAnswer} onClick={onVoice}>
+            <Ico name="mic" />
+          </button>
+        ) : null}
+        <p className="sg-field sg-field--held" data-testid="held-words">
+          {value}
+        </p>
+        <button ref={edit} type="button" className="sg-key sg-key--quiet sg-held__edit" data-testid="held-edit" onClick={review.onEdit}>
+          {review.label}
+        </button>
+        <button type="button" className="sg-key sg-key--pri sg-key--sq" aria-label={sendLabel ?? s.send} disabled={busy || !value.trim()} onClick={onSend}>
+          <Ico name="up" />
+        </button>
+      </div>
+    );
   return (
     <>
       <div className="sg-row">

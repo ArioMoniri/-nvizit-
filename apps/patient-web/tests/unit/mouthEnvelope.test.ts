@@ -1,7 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FPS, LEAD_S, RATE, envelopeFor, envelopeOf, levelAt, parseEnvelope, primeEnvelope, resetEnvelopes } from "@/lib/mouthEnvelope";
 import { setVoiceLevel } from "@/lib/voiceClock";
-import { MOUTHS, colleagueFrame, frame, initialMascot, mascotReducer, type MascotSettings } from "@/stage/mascot";
+import { MANIFEST, MOUTHS, colleagueFrame, frame, initialMascot, mascotReducer, type Manifest, type MascotSettings } from "@/stage/mascot";
+
+/** The bundle without her rest loops and moves (findings 11-12): she then rests on her still pose with the mouth. */
+const NO_REST: Manifest = { ...MANIFEST, clips: Object.fromEntries(Object.entries(MANIFEST.clips).filter(([k]) => !/^(rest_|w_|l_)/.test(k))) as Manifest["clips"] };
 import { mouthShape, trackAt, voiceMouthLevel } from "@/stage/MouthLayer";
 
 /** The reference signals of services/inference/tests/test_mouth.py: both sides of the rule must agree. */
@@ -136,9 +139,14 @@ describe("what she shows while she talks (stage/mascot)", () => {
   });
 
   it("no talking mouth when she does not talk (her still rest pose, never the idle loop that nods), and the speaking loop where there is no mouth", () => {
-    expect(frame(initialMascot, settings)).toMatchObject({ src: null, mouth: "idle" });
-    expect(frame(initialMascot, settings).talking).toBeUndefined();
-    expect(frame(mascotReducer(initialMascot, { type: "turn", phase: "listening" }), settings).src).toBeNull();
+    expect(frame(initialMascot, settings, NO_REST)).toMatchObject({ src: null, mouth: "idle" });
+    expect(frame(initialMascot, settings, NO_REST).talking).toBeUndefined();
+    expect(frame(mascotReducer(initialMascot, { type: "turn", phase: "listening" }), settings, NO_REST).src).toBeNull();
+    // Findings 11-12 (C-MOTION): with her rest loops bundled she rests in them, still with no talking mouth.
+    if (MANIFEST.clips.rest_wait) {
+      expect(frame(initialMascot, settings)).toMatchObject({ src: MANIFEST.clips.rest_wait.file, loop: true });
+      expect(frame(initialMascot, settings).talking).toBeUndefined();
+    }
     const st = mascotReducer(initialMascot, { type: "turn", phase: "speaking", lip: null });
     expect(frame(st, settings, undefined, {}).src).toContain("speaking");
     expect(frame(st, { ...settings, clips: false }).src).toBeNull();

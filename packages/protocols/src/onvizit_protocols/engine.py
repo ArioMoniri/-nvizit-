@@ -11,7 +11,7 @@ import hashlib
 import json
 import math
 from collections import OrderedDict
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from typing import Any, Literal
@@ -21,7 +21,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from . import events as ev
 from .answer_support import guards_red_flag
 from .answerer import EMPTY_WORDINGS, child_pack, select_wording
-from .compiler import CompiledPack, derived_sources
+from .compiler import CompiledPack, clip_sha256, derived_sources, normalise_clip_text
 from .declined import REASON as DECLINED_REASON
 from .dsl import Predicate
 from .frontier import (
@@ -39,6 +39,7 @@ from .frontier import module_shut as _module_shut_for_good
 from .frontier import red_completing_items as _red_completing
 from .frontier import told_yes as _told_yes_items
 from .i18n import LocalizedPack
+from .onset_subject import ONSET_ITEMS, SIGNED_TR, onset_text
 from .phrases import told_absent_text, told_confirm_text
 from .red_core import RED_CORE_ONLY_ITEMS
 from .registry import PackRegistry
@@ -80,7 +81,7 @@ _FREE_TEXT_MAX = 2000
 _NONE_CODES = frozenset({"none", "hicbiri"})
 #: Fact statuses a later decision on the same fact treats as a recorded no-op (never a rejection):
 #: the item was decided through another fact or answer, or the fact was folded into an earlier one.
-_SETTLED = frozenset({"superseded", "merged", "retracted", "withdrawn"})
+_SETTLED = frozenset({"superseded", "merged", "retracted"})
 #: Sim review r16 M4: a yes/no item that opens a told or answered list, and that list
 #: (``medicines.LIST_OPENERS``). Once the parent is no longer "yes" (its told "yes" rejected, or answered
 #: "no" after a "yes"), the list's answer and pending facts are dropped: the summary never shows
@@ -302,9 +303,6 @@ class _Fact:
     source_item: str | None = None
     #: That answer's evidence when it stated the fact (a later, different answer is left alone).
     source_evidence: list[dict[str, str]] = field(default_factory=list)
-    #: C-MED 8023241104: the item whose «Hayır» withdrew this fact (status "withdrawn"); a later "yes"
-    #: to that item gives it back.
-    withdrawn_by: str | None = None
     #: Derived values the same story clause states (pack revision 7, A4a): ``(item_id, value)``,
     #: recorded with the fact's evidence only when the patient confirms it.
     related: list[tuple[str, Any]] = field(default_factory=list)
@@ -558,6 +556,8 @@ def _event_digests(raw: Sequence[Mapping[str, Any]]) -> list[bytes]:
 #: Owner finding 13: the onset numbers, one asked at most (:meth:`SessionEngine._waived`). Never red flags
 #: and never read by a RED rule (``test_flow_owner_3f2``).
 ONSET_NUMBERS = ("onset_amount", "onset_days_count", "onset_weeks_count", "onset_months_count")
+#: Kit 3f.2e: the separate onset count questions, never asked (:meth:`SessionEngine._waived`).
+ONSET_COUNT_QUESTIONS = ("onset_days_count", "onset_weeks_count", "onset_months_count")
 
 
 class SessionEngine:
@@ -574,13 +574,14 @@ class SessionEngine:
         self._resumes: OrderedDict[bytes, _Resume] = OrderedDict()
 
     def _token(self, acc: _Acc) -> tuple[Any, ...]:
-        """What a resumed replay depends on besides the log: the session's pack and its ask-direct list."""
+        """What a resumed replay depends on besides the log: the session's pack, its ask-direct list and
+        the ``TOLD_DENIED_RED`` switch (a RED it decided is latched in the snapshot)."""
         if acc.department is None or not self.registry.has(acc.department):
             return (acc.department,)
         pack = self.registry.pack(acc.department)
         direct = getattr(self.registry, "ask_direct", None)
         extra = direct(pack.department_code) if callable(direct) else frozenset()
-        return (acc.department, pack.hash, tuple(sorted(extra)))
+        return (acc.department, pack.hash, tuple(sorted(extra)), TOLD_DENIED_RED)
 
     def _resume(self, digests: Sequence[bytes]) -> tuple[int, _Resume | None]:
         for k in range(len(digests), 0, -1):
@@ -796,26 +797,9 @@ class SessionEngine:
         if acc.answerer is not None:
             # RB-47: an answer keeps who gave it (absent in every session with no answerer chosen).
             acc.answers[item_id]["by"] = acc.answerer
-        told_now = [f for f in acc.facts.values() if f.item_id == item_id and f.status == "pending"]
-        for fact in told_now:
-            fact.status = "superseded"
         for fact in acc.facts.values():
-            if fact.withdrawn_by == item_id:
-                # A new answer to the denied item: what its «Hayır» withdrew is given back first (a "yes"
-                # now keeps it; another «Hayır» withdraws it again below).
-                fact.withdrawn_by = None
-                fact.status = "superseded" if fact.item_id in acc.answers else "pending"
-        if TOLD_GATE_KEPT and source == "answer" and acc.department is not None and value == "no":
-            # C-MED ruling 8023241104 (C-SIM finding 4): a «Hayır» to a told yes/no symptom takes with it the
-            # facts read from the same part of the story that qualify it ("başım ağrıyor": the pain now, the
-            # head as the pain site), never another symptom, a red flag or a RED-rule input (revision 30).
-            pack = self.registry.pack(acc.department)
-            if item_id in pack.items and pack.items[item_id].kind == "yes_no":
-                for told in acc.facts.values():
-                    if told.item_id != item_id or told.origin not in _STORY_ORIGINS or told.conflict:
-                        continue
-                    if told.value == "yes" and told.status == "superseded":
-                        _withdraw_siblings(acc, pack, told)
+            if fact.item_id == item_id and fact.status == "pending":
+                fact.status = "superseded"
         if item_id in acc.skipped:
             acc.skipped.remove(item_id)
         acc.premise_skips.pop(item_id, None)
@@ -2014,6 +1998,12 @@ class SessionEngine:
         known = {i for i in ONSET_NUMBERS if _is_number(acc.answers.get(i, {}).get("value")) or i in told}
         if known:
             waived |= {i for i in ONSET_NUMBERS if i not in known and i not in acc.answers}
+        # Kit 3f.2e (owner test, cardiology): onset is ONE question ("Göğüs ağrınız ne zaman başladı?").
+        # Its count and unit come from the patient's own words in that answer ("3 gün önce", "2 aydır":
+        # ``onset_amount``/``onset_unit``), else the form keeps the chosen bucket's text; the day, week
+        # and month counts are never asked as questions of their own (their ids stay for the form map,
+        # filled only when answered or told).
+        waived |= {i for i in ONSET_COUNT_QUESTIONS if i not in acc.answers}
         return frozenset(waived)
 
     def _frontier(self, acc: _Acc, pack: CompiledPack, *, preview: bool = False) -> Frontier:
@@ -2042,7 +2032,7 @@ class SessionEngine:
             # Site finding 2026-12-22 (item 4): the told complaint orders the T0 red flags (ordering only).
             complaint=complaint_words(pack, acc.answers, told) if planned else (),
             told_yes=frozenset(_told_yes_items(acc.answers, told)) if planned else frozenset(),
-            told_denied=self._told_denied_kept(acc) if TOLD_GATE_KEPT else {},
+            told_denied=self._told_denied(acc) if TOLD_GATE_KEPT else {},
         )
         frontier = compute_frontier(pack, inp)
         opened = self._told_composite(acc, pack, provisional) if planned else frozenset()
@@ -2126,15 +2116,6 @@ class SessionEngine:
         return list(self._frontier(acc, pack, preview=True).askable)
 
     @staticmethod
-    def _told_denied_kept(acc: _Acc) -> dict[str, Any]:
-        """:meth:`_told_denied` and the story facts withdrawn with it (C-MED 8023241104): the red-flag
-        questions their told values open stay asked too (``frontier.told_gate_kept``), so a withdrawal
-        never closes one. Never triage, never the staff line (one «Çelişki» per denied item)."""
-        out = {f.item_id: f.value for f in acc.facts.values() if f.status == "withdrawn"}
-        out.update(SessionEngine._told_denied(acc))
-        return out
-
-    @staticmethod
     def _told_denied(acc: _Acc) -> dict[str, Any]:
         """C-MED ruling 8020546853 (``TOLD_GATE_KEPT``): the value a story fact told ("düştüm": the recent
         injury "yes") for an item the patient's own answer then contradicted ("düşmedim"). Read only to keep
@@ -2175,9 +2156,70 @@ class SessionEngine:
         }
 
     def _triage(self, acc: _Acc, pack: CompiledPack) -> TriageResult:
-        return evaluate(
+        result = evaluate(
             pack, {k: v["value"] for k, v in acc.answers.items()}, [*acc.review, *_conflict(acc, pack)]
         )
+        if result.level == "RED":
+            return result
+        told = self._told_red(acc, pack)
+        if not told:
+            return result
+        rule = next(r for r in pack.red_rules if r.id in told)
+        fired = (*told, *result.rules_fired)
+        return TriageResult("RED", fired, rule.id, rule.script_id, result.yellow_review)
+
+    def _told_red_values(
+        self, acc: _Acc, pack: CompiledPack, rule: Any
+    ) -> tuple[dict[str, Any], list[str]] | None:
+        """``TOLD_DENIED_RED``: the values one listed RED rule may read with the story's told values of its
+        denied inputs (the patient's own answers, ``source == "answer"``, and nothing else), and those
+        inputs; None when the rule is not listed or no yes/no input of it was told «evet» and answered
+        «hayır»."""
+        if not TOLD_DENIED_RED or rule.id not in TOLD_DENIED_RED_RULES:
+            return None
+        reads = _predicate_items(rule.when)
+        told = {
+            i: v
+            for i, v in self._told_denied(acc).items()
+            if i in reads
+            and i in pack.items
+            and pack.items[i].kind == "yes_no"
+            and v == "yes"
+            and acc.answers[i].get("value") == "no"
+        }
+        if not told:
+            return None
+        own = {k: v["value"] for k, v in acc.answers.items() if v.get("source") == "answer" and k not in told}
+        return own | told, sorted(told)
+
+    def _told_red(self, acc: _Acc, pack: CompiledPack) -> dict[str, list[str]]:
+        """The listed RED rules that hold only with a told-then-denied input (rule id → those inputs), in
+        rule order. Never a rule that holds on the answers alone (that one fires as before)."""
+        out: dict[str, list[str]] = {}
+        values = {k: v["value"] for k, v in acc.answers.items()}
+        for rule in pack.red_rules:
+            read = self._told_red_values(acc, pack, rule)
+            if read is None or evaluate_predicate(rule.when, values):
+                continue
+            told_values, items = read
+            if not evaluate_predicate(rule.when, told_values):
+                continue
+            # C-MED decision A (#271 8028086632): at least one input of the rule is the patient's own
+            # answer, and the rule needs it. A rule held up by told-then-denied inputs alone (dahiliye
+            # with low urine and fever both denied, nefroloji's single-input r_low_urine) is no RED: the
+            # staff get the «Çelişki» lines only.
+            own_reads = (_predicate_items(rule.when) - set(items)) & told_values.keys()
+            if evaluate_predicate(rule.when, {k: v for k, v in told_values.items() if k not in own_reads}):
+                continue
+            # Only the told inputs the rule needs (verifier note C): one it holds without is dropped.
+            needed = list(items)
+            for item_id in items:
+                without = {k: v for k, v in told_values.items() if k != item_id}
+                if len(needed) > 1 and evaluate_predicate(rule.when, without):
+                    needed.remove(item_id)
+                    told_values = without
+            out[rule.id] = needed
+        return out
 
     def _derive(self, acc: _Acc) -> Frontier | None:
         if acc.department is None:
@@ -2185,6 +2227,17 @@ class SessionEngine:
         pack = self.registry.pack(acc.department)
         self._settle_restated(acc, pack, acc.last_seq)
         result = self._triage(acc, pack)
+        told_red = self._told_red(acc, pack)
+        for rule_id, items in told_red.items():
+            # TOLD_DENIED_RED: the told input a RED rule read gets the staff «Çelişki» line (decision 148's),
+            # a red-flag gate too (instead of decision 161's öykü note: this visit's RED rests on it).
+            for item_id in items:
+                mark = acc.told_denied_marks.get(item_id)
+                if mark is None:
+                    acc.told_denied_marks[item_id] = {"at": acc.last_at, "seq": acc.last_seq, "rule": rule_id}
+                elif "rule" not in mark:
+                    mark["rule"] = rule_id  # a denied red flag marked before the rule held (verifier note B)
+                acc.told_denied_gate_marks.pop(item_id, None)
         # Site retest 2026-12-22 (k1, k2b): a red flag the story told as "yes" and the patient then
         # answered "no", in either flow (data for the staff line, never triage).
         values_now = {k: v["value"] for k, v in acc.answers.items()}
@@ -2206,6 +2259,8 @@ class SessionEngine:
                 if item_id in red_flag_gates(pack)
                 else None
             )
+            if marks is acc.told_denied_gate_marks and item_id in acc.told_denied_marks:
+                continue  # the staff line of a told input a RED rule read (above)
             if marks is not None and item_id not in marks:
                 marks[item_id] = {"at": acc.last_at, "seq": acc.last_seq}
         if acc.flow == 2:
@@ -2218,6 +2273,14 @@ class SessionEngine:
                         "at": acc.last_at,
                         "seq": acc.last_seq,
                         "items": [item for item, _ in matched_items(rule.when, values)],
+                    }
+                elif rule.id not in acc.red_marks and rule.id in told_red:
+                    read = self._told_red_values(acc, pack, rule)
+                    assert read is not None
+                    acc.red_marks[rule.id] = {
+                        "at": acc.last_at,
+                        "seq": acc.last_seq,
+                        "items": [item for item, _ in matched_items(rule.when, read[0])],
                     }
             for rule in pack.yellow_rules:
                 note = rule.staff_note_tr or ""
@@ -2476,6 +2539,12 @@ class SessionEngine:
             if clarified
             else self._confirm_text(item, told, loc.language, pack, loc=loc, acc=acc),
         }
+        named = self._onset_named(acc, pack, item_id, loc.language, clarified, worded.source)
+        if named is not None:
+            # Kit 3f.2e (owner test): the onset question names what started ("Göğüs ağrınız ne zaman
+            # başladı?"); wording only, keyed as its own clip (said live until one is made).
+            question["text_tr"] = named
+            question["clip_sha256"] = clip_sha256(normalise_clip_text(named, "tr"), "tr")
         if acc.answerer is not None:
             question |= {"audience": worded.audience, "wording": worded.source}
         page = pack.pages.get(item_id)
@@ -2504,6 +2573,27 @@ class SessionEngine:
                 ],
             }
         return question
+
+    @staticmethod
+    def _onset_named(
+        acc: _Acc, pack: CompiledPack, item_id: str, language: str, clarified: bool, source: str | None
+    ) -> str | None:
+        """The onset question naming the told or confirmed complaint (:mod:`onset_subject`), or None:
+        not an onset item, not Turkish, a rephrasing after "Anlamadım", or a child answering in their own
+        signed words. A paediatric pack (its onset asked of the parent) says "Çocuğunuzun …", a relative
+        typing for the patient "Hastanın …"."""
+        if item_id not in ONSET_ITEMS or language != "tr" or clarified or source == "child":
+            return None
+        onset = pack.items.get("onset")
+        if onset is not None and str(onset.text_tr or "").startswith("Çocuğunuzun"):
+            whose: str | None = "Çocuğunuzun"
+        elif acc.proxy:
+            whose = "Hastanın"
+        else:
+            whose = None
+        answers = {**SessionEngine._told_values(acc), **{k: v["value"] for k, v in acc.answers.items()}}
+        text = onset_text(item_id, answers, whose=whose)
+        return text if text in SIGNED_TR else None  # only the signed table's words (C-MED gate 3f.2e)
 
     @staticmethod
     def _text_key(acc: _Acc, pack: CompiledPack, item_id: str) -> tuple[str, bool]:
@@ -2781,6 +2871,7 @@ class SessionEngine:
             ],
             told_denied_marks=[
                 {"item_id": item_id, "at": _iso(mark["at"]), "seq": mark["seq"]}
+                | ({"rule": mark["rule"]} if "rule" in mark else {})
                 for item_id, mark in sorted(acc.told_denied_marks.items(), key=lambda kv: kv[1]["seq"])
             ],
             told_denied_gate_marks=[
@@ -3188,6 +3279,26 @@ ANSWER_CHECK = "answer_check"
 #: revision 29 S1 scope ("never for a told fall"); the owner signed it off as revision 30 (#271 8022577785),
 #: with the staff wording «Çelişki: {label}: hikâyede “{told}” anlattı; soruda “{answer}” dedi.»
 TOLD_GATE_KEPT = True
+
+#: C-MED proposal 8026271250, approved by the owner behind this switch (on: C-MED gate #271 8028086632): RED
+#: rules below may read the story's told value of an input the patient then denied (``_told_denied``: the
+#: «düştüm» a «düşmedim» contradicted), only when every other input they read is the patient's own answer and
+#: the rule needs at least one of those own answers (decision A: never on denied told inputs alone).
+#: Escalation only: a rule that holds on the answers alone fires as before, a told value never lowers a level,
+#: the stored answer stays as given and the item gets the staff «Çelişki» line (``told_denied_marks``).
+TOLD_DENIED_RED = True
+TOLD_DENIED_RED_RULES = frozenset(
+    {
+        "r_fall_hip_cannot_bear",  # ortopedi
+        "r_septic_joint",  # ortopedi
+        "r_uro_fever_colic",  # uroloji
+        "r_infant_fever",  # çocuk packs
+        "r_low_urine",  # dahiliye, nefroloji
+        "r_cp_breathless",  # kardiyoloji
+        "r_ectopic_signs",  # kadın doğum
+        "r_reliever_failing_severe",  # göğüs hastalıkları
+    }
+)
 #: The fact origins that are the patient's own story (``narrative`` and a later story turn).
 _STORY_ORIGINS = frozenset({"narrative", "late"})
 #: Owner decision 203: the answer sources that are the patient's own statement of a fact (an answer, a
@@ -3197,74 +3308,6 @@ _PATIENT_SOURCES = frozenset({"answer", "narrative", "narrative_edit", "edit"})
 _GATE_SITES = {"headache_present": "bas", "chest_pain_present": "gogus", "abdominal_pain": "karin"}
 #: Owner decision 203: the orthopaedic ``pain_location`` codes that name one pain site with no side.
 _LOCATION_SITE = {"back": "bel", "neck": "boyun"}
-
-
-def _within(inner: Iterable[tuple[str, int, int]], outer: Iterable[tuple[str, int, int]]) -> bool:
-    """Every span of ``inner`` lies inside a span of ``outer`` of the same story turn (``text_ref``)."""
-    outer = list(outer)
-    spans = list(inner)
-    return bool(spans) and all(
-        any(r == ref and a <= s and e <= b for ref, a, b in outer) for r, s, e in spans
-    )
-
-
-def _spans_of(fact: _Fact) -> list[tuple[str, int, int]]:
-    return [(p.text_ref, int(s["start"]), int(s["end"])) for p in [fact, *fact.parts] for s in p.spans]
-
-
-def _withdraw_siblings(acc: _Acc, pack: CompiledPack, denied: _Fact) -> None:
-    """C-MED ruling 8023241104 (C-SIM finding 4): the pending facts that qualify ``denied`` (a told "yes"
-    the patient's own answer then denied) and were read from inside its story span, and the implied facts
-    it stated, are withdrawn: off the end check, the summary and the told values. Their own questions
-    may still be asked. Never a red flag or a RED-rule input (revision 30 keeps them asked; P2), and never
-    another symptom: an item that is itself a trigger's yes/no gate ("başım ve karnım ağrıyor": the belly
-    pain stays). For a pain gate, the pain items go only when no other pain is still told or answered, and
-    the pain sites only when they hold the denied pain's own site alone."""
-    from .frontier import red_rule_inputs
-    from .told_derivations import PAIN_GATES
-
-    gate = denied.item_id
-    reads = red_rule_inputs(pack)
-    symptom_gates = {
-        i
-        for t in pack.triggers
-        for i in _predicate_items(t.when)
-        if i in pack.items and pack.items[i].kind == "yes_no"
-    }
-    sources = {gate}
-    pain_items: set[str] = set()
-    if gate in PAIN_GATES:
-        others = PAIN_GATES - {gate, "pain_present"}
-        other_pain = any(
-            (f.item_id in others and f.status == "pending" and f.value == "yes") for f in acc.facts.values()
-        ) or any(acc.answers.get(o, {}).get("value") == "yes" for o in others)
-        if not other_pain:
-            sources.add("pain_present")
-            pain_items = {"pain_present", "pain_location", "pain_score"}
-    opened = [t for t in pack.triggers if sources & _predicate_items(t.when)]
-    modules = {m for t in opened for m in t.activate_modules}
-    qualifiers = {i for t in opened for i in t.activate_items}
-    qualifiers |= {i for i, item in pack.items.items() if item.module in modules}
-    qualifiers = (qualifiers - symptom_gates) | (pain_items & set(pack.items))
-    site = _GATE_SITE.get(gate)
-    outer = _spans_of(denied)
-    for f in acc.facts.values():
-        if f.status != "pending" or f.item_id == gate or f.item_id not in pack.items:
-            continue
-        if pack.items[f.item_id].red_flag or f.item_id in reads:
-            continue
-        own = f.item_id in qualifiers
-        if f.item_id == "pain_sites":
-            told_sites = f.value if isinstance(f.value, list) else [f.value]
-            own = site is not None and set(told_sites) == {site}
-        implied = f.origin == "implied" and f.source_item == gate
-        if implied or (own and f.origin in _STORY_ORIGINS and _within(_spans_of(f), outer)):
-            f.status = "withdrawn"
-            f.withdrawn_by = gate
-
-
-#: The pain site each pain gate tells ("başım ağrıyor": the head), for ``pain_sites``.
-_GATE_SITE = {"headache_present": "bas", "chest_pain_present": "gogus", "abdominal_pain": "karin"}
 
 
 def _same_value(a: Any, b: Any) -> bool:

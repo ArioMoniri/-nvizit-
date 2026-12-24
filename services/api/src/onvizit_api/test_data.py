@@ -50,6 +50,7 @@ from onvizit_api.models import (
     PurgedEvent,
     PurgedRevision,
     ReadbackText,
+    ResearchRecord,
     SessionProjection,
     VaultRecord,
 )
@@ -80,6 +81,9 @@ class PurgeReport:
     readback_texts: int = 0
     pending_judgements: int = 0
     intake_recordings: int = 0
+    #: Research records made in test sessions (owner choice B, ``research.allow_test_patients``), with
+    #: their files.
+    research_records: int = 0
     dry_run: bool = False
 
     def counts(self) -> dict[str, int]:
@@ -184,6 +188,7 @@ async def purge(
         )
     ).all()
     ids = [r for (r,) in rows]
+    research = await _test_research(db, before)
     sessions = await _sessions(db, ids) if ids else set()
     await _guard(db, ids, sessions)
     report = PurgeReport(
@@ -201,9 +206,13 @@ async def purge(
             db, MedlogPendingJudgement, MedlogPendingJudgement.session_id, sessions
         ),
         intake_recordings=await _count(db, IntakeRecording, IntakeRecording.session_id, sessions),
+        research_records=len(research),
         dry_run=dry_run,
     )
-    if dry_run or not ids:
+    if dry_run or not (ids or research):
+        return report
+    await _delete_research(db, research, storage)
+    if not ids:
         return report
     await db.execute(_PURGE_ON)  # this transaction only: a rollback or the commit ends it
     try:
@@ -222,6 +231,25 @@ async def purge(
         details=report.counts(),
     )
     return report
+
+
+async def _test_research(db: AsyncSession, before: dt.date | None) -> list[ResearchRecord]:
+    """The research records made in test sessions (``is_test``; owner choice B), made before ``before``
+    when it is given. A record names no session, so a label does not narrow it: every test one goes."""
+    query = select(ResearchRecord).where(ResearchRecord.is_test.is_(True))
+    if before is not None:
+        query = query.where(ResearchRecord.created_at < before)
+    return list((await db.execute(query.with_for_update())).scalars())
+
+
+async def _delete_research(db: AsyncSession, rows: list[ResearchRecord], storage: Any) -> None:
+    """Test research records with every file they name (audio included); their readings go with them."""
+    for row in rows:
+        if storage is not None:
+            for key in row.object_keys:
+                await storage.delete(key)
+        await db.delete(row)
+    await db.flush()
 
 
 async def _delete(db: AsyncSession, ids: list[uuid.UUID], sessions: set[uuid.UUID], storage: Any) -> None:

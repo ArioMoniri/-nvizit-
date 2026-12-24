@@ -6,6 +6,7 @@ from typing import Any
 
 from hypothesis.stateful import invariant
 
+from onvizit_protocols import onset_subject
 from onvizit_protocols.compiler import clip_sha256, normalise_clip_text
 from onvizit_protocols.open_prompts import OPENING_ITEM
 from onvizit_protocols.triage import evaluate_predicate
@@ -51,6 +52,11 @@ class P11Machine(SessionMachine):
                 expected = next(
                     (v.text_tr for v in variants if evaluate_predicate(v.when, values)), item.text_tr
                 )
+            if item.id in onset_subject.ONSET_ITEMS and not q["clarified"]:
+                # Kit 3f.2e (SIGNOFF row 42, C-MED and owner signed): the onset question names the
+                # complaint; only a wording of the signed onset table is ever shown.
+                assert q["text_tr"] in onset_subject.SIGNED_TR, q["text_tr"]
+                return
             assert q["text_tr"] == expected
             assert q["clip_sha256"] == clip_sha256(normalise_clip_text(expected))
             assert q["help_tr"] == item.help_tr

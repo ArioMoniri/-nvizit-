@@ -111,6 +111,8 @@ export const Question = z.object({
   recall_hint_tr: z.string().nullable().catch(null).optional(),
   /** Sim review r27 D1: asked again after the patient denied its premise twice: offer the answer buttons. */
   offer_answers: z.boolean().optional().catch(undefined),
+  /** A body-place question (`pain_sites`, `skin_sites`) on the stage: the body map's control words (signed overlay). */
+  body_map: z.object({ ui: z.record(z.string(), z.string()) }).nullable().optional().catch(undefined),
   /** Presentation hint: `pain_scale`, `stepper`, `date_picker`; unknown hints are ignored. */
   widget: z.string().optional(),
   /** RB-47: who the question is worded for (absent: the patient, as before). */
@@ -741,6 +743,9 @@ export const SessionState = z.object({
   can_finish_early: z.boolean().default(false),
   /** Scopes granted on this session (server truth, survives a cookie resume). */
   consents: z.array(z.string()).default([]),
+  /** Whether this session is offered research (off for a test patient's session unless the pod allows it);
+   * absent on an older api, which decides by the booth's research switch alone. */
+  research_offered: z.boolean().optional().catch(undefined),
   /** Absent on an older api (single-turn narrative). */
   narrative: NarrativeState.nullable().optional().catch(null),
   /** Items a reply already mentioned; they wait for the batched check and are not asked again. */

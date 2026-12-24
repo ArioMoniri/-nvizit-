@@ -339,7 +339,9 @@ async def _discard(services: Any, research_id: uuid.UUID) -> None:
         await db.delete(row)
 
 
-def placeholder(research_id: uuid.UUID, code_hash: str, language: str) -> ResearchRecord:
+def placeholder(
+    research_id: uuid.UUID, code_hash: str, language: str, is_test: bool = False
+) -> ResearchRecord:
     """The record's row, written with the research answer; the background job adds its objects.
     ``code_hash`` is the keyed hash (:func:`onvizit_api.codehash.record_hash`)."""
     return ResearchRecord(
@@ -349,6 +351,7 @@ def placeholder(research_id: uuid.UUID, code_hash: str, language: str) -> Resear
         object_keys=[],
         created_at=utcnow().date(),
         language=language,
+        is_test=is_test,
     )
 
 

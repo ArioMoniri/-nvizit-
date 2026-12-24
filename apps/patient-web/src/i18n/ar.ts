@@ -64,7 +64,7 @@ export const ar: Dict = {
       hearing_unclear: "لم أفهمكم تمامًا. هل يمكنكم قول ذلك مرة أخرى؟",
       // Vela's own line in the opening (owner decision 162, signed 2026-12-23, clinician role; AI-draft basis of
       // decision 144, review: ai_draft_native_review_pending; formal plural).
-      vela_intro: "وأنا {name}. لن تروني على الشاشة، بل ستسمعون صوتي فقط: وإذا طُرح سؤال لم يُعَدّ مسبقًا فأنا من يطرحه عليكم.",
+      vela_intro: "وأنا {name}. لن تروني على الشاشة، بل ستسمعون صوتي فقط.",
       confirm_absent_ending: "لا، هل هذا صحيح؟",
       confirm_present_ending: "نعم، هل هذا صحيح؟",
     },
@@ -815,6 +815,10 @@ export const ar: Dict = {
     heardCheck: "هذا ما فهمناه. إن كان صحيحًا فأرسلوه، وإلا فصحّحوه.",
     heardSend: "أرسلوه كما هو",
     heardAgain: "قولوه مرة أخرى",
+    /** Owner request 2026-12-24: the held words show with this key; only it opens the field. */
+    heardEdit: "تعديل",
+    /** Owner request 2026-12-24: why the microphone shows its «!» mark (stage/hearing.ts poorReason). */
+    micReason: { poorClose: "الصوت مرتفع جدًا؛ ابتعدوا قليلًا من فضلكم.", poorFar: "الصوت منخفض جدًا؛ اقتربوا قليلًا من فضلكم.", poorNoisy: "المكان صاخب جدًا؛ لم نسمع صوتكم بوضوح." },
     sectionDone: (name: string) => `${name}: تم`,
     close: "إغلاق",
     skipped: "تُرك فارغًا",
@@ -870,7 +874,7 @@ export const ar: Dict = {
       age: (n: number) => `العمر ${n}`,
       looking: "أبحث عن موعدكم",
       notFound: "لم أجد موعدكم. يرجى مراجعة مكتب الاستعلامات.",
-      invalid: "يبدو أن في الرقم خطأ. هل تدخله مرة أخرى؟",
+      invalid: "يبدو أن في الرقم خطأ. هل تدخلونه مرة أخرى؟",
       busy: "كانت المحاولات كثيرة. يرجى المحاولة بعد قليل.",
       starting: "أُجهّز المحادثة",
       expired: "مرّ بعض الوقت. حفاظًا على أمانكم، أدخلوا رقمكم مرة أخرى من فضلكم.",
@@ -888,6 +892,9 @@ export const ar: Dict = {
       // (error-screen drafts). Until then the closest signed line: the done screen's "sent" and "finish".
       completed: "تم إرسال ما أخبرتمونا به إلى طبيبكم.",
       startOver: "إنهاء",
+      /** The completed pre-visit's two choices: finish, or redo (a new interview replaces the old). Owner rules of 24 Dec 2026; translation to be reviewed by a native speaker. */
+      doneOk: "حسنًا",
+      redo: "املؤوها من جديد",
     },
     done: {
       title: "اكتمل",

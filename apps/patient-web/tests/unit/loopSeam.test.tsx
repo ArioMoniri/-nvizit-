@@ -24,9 +24,9 @@ describe("loop seam timing", () => {
     expect(loopEnd([0, 4], Number.NaN)).toBe(4);
   });
 
-  it("a change of state crossfades for 200-350 ms, and the clip before stays whole under it", () => {
-    expect(SWITCH_MS).toBeGreaterThanOrEqual(200);
-    expect(SWITCH_MS).toBeLessThanOrEqual(350);
+  it("a change of state crossfades for 120-200 ms, and the clip before stays whole under it", () => {
+    expect(SWITCH_MS).toBeGreaterThanOrEqual(120);
+    expect(SWITCH_MS).toBeLessThanOrEqual(200);
     expect(UNDER_MS).toBeGreaterThan(SWITCH_MS);
   });
 });

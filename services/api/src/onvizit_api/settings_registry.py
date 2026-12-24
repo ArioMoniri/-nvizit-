@@ -1593,6 +1593,19 @@ _SPECS = (
         API,
         {"type": "boolean", "default": False},
     ),
+    # Owner 2026-12-24 (supersedes the research part of decision 99): with research on, every patient is
+    # offered it, an acceptance test patient's session too. The records a test session makes are marked
+    # ``is_test`` and the test-data purge deletes them with their files. Off: test sessions are not offered
+    # research and the booth shows them no research tick.
+    _spec(
+        "research.allow_test_patients",
+        "boolean",
+        "true or false",
+        "Settings › Features",
+        "live",
+        API,
+        {"type": "boolean", "default": True},
+    ),
     # Owner decision 69: research recordings are kept for 10 years. Capture itself stays off by default:
     # the legal basis is the hospital's to state.
     _spec(
@@ -2018,7 +2031,8 @@ _SPECS = (
         {"enum": ["off", "subtle", "full"], "default": "subtle"},
     ),
     # A short movement of the object picture when an answer tile is tapped (the owner's idea: glasses
-    # clinking, a drink poured). Off until the owner approves each; reduced motion always keeps it still.
+    # clinking, a drink poured). On for v1.0.0 (the owner asked for the designed movements on the booth);
+    # reduced motion always keeps it still.
     _spec(
         "stage.icon_animations",
         "boolean",
@@ -2026,7 +2040,7 @@ _SPECS = (
         "Settings › Mascot and sound",
         "live",
         BOOTH,
-        {"type": "boolean", "default": False},
+        {"type": "boolean", "default": True},
     ),
     # The patient's sizes (RB-68): what the stage starts with until the patient picks a size herself
     # ("Yazı boyutu" in the summary sheet; her pick lasts her session only). The pictures follow the text,

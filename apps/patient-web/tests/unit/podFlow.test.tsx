@@ -87,17 +87,40 @@ describe("the pod: the session starts from the T.C. number", () => {
     expect(screen.getByRole("img", { name: /0\/11/ })).toBeInTheDocument();
   });
 
-  it("a completed pre-visit is said with its signed line and only Başa dön (owner decision 168)", async () => {
+  it("a completed pre-visit is a kind info screen with «Tamam» and «Yeniden doldur» (owner rules of 24 Dec 2026)", async () => {
     const calls = mockApi({ "/booth/lookup": () => json(ONE), "/booth/sessions": () => err("previsit_done", 409) });
     render(<BoothApp />);
     await verify();
     expect(await screen.findByRole("heading", { name: o.completed })).toBeInTheDocument();
     expect(o.completed).toBe("Bu randevu için ön görüşmeniz tamamlandı.");
+    // An info screen, not an error: no alert, no staff call, no "not mine".
+    expect(screen.queryByRole("alert")).toBeNull();
     expect(screen.queryByRole("button", { name: o.notMine })).toBeNull();
-    expect(screen.queryByRole("button", { name: o.restart })).toBeNull();
-    await userEvent.click(screen.getByRole("button", { name: o.startOver }));
+    expect(o.doneOk).toBe("Tamam");
+    expect(o.redo).toBe("Yeniden doldur");
+    expect(screen.getByRole("button", { name: o.doneOk })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: o.redo })).toBeInTheDocument();
+    // «Tamam» finishes: back to the number, nothing started.
+    await userEvent.click(screen.getByRole("button", { name: o.doneOk }));
     expect(await screen.findByRole("img", { name: /0\/11/ })).toBeInTheDocument();
     expect(posts(calls, "/booth/sessions")).toHaveLength(1);
+  });
+
+  it("«Yeniden doldur» starts a fresh pre-visit for the appointment (redo, owner rules of 24 Dec 2026)", async () => {
+    const consent = await stateFixture("consent");
+    let first = true;
+    const calls = mockApi({
+      "/booth/lookup": () => json(ONE),
+      "/booth/sessions": () =>
+        first ? ((first = false), err("previsit_done", 409)) : json({ session_id: SID, resume_until: "2026-12-19T12:00:00Z", state: consent, resumed: false }, 201),
+      [`/sessions/${SID}/state`]: () => json(consent),
+    });
+    render(<BoothApp />);
+    await verify();
+    await userEvent.click(await screen.findByRole("button", { name: o.redo }));
+    await waitFor(() => expect(posts(calls, "/booth/sessions")).toHaveLength(2));
+    expect(posts(calls, "/booth/sessions")[1]).toMatchObject({ on_existing: "restart", choice_id: "c1" });
+    await waitFor(() => expect(calls.some((c) => c.url.endsWith(`/sessions/${SID}/state`))).toBe(true));
   });
 
   it("a pre-visit left mid-way comes back at its next question (resumed)", async () => {
@@ -299,5 +322,28 @@ describe("the story read-back", () => {
     expect(put.body).toMatchObject({ value: "iki gündür", mode: "typed" });
     await userEvent.click(screen.getByRole("button", { name: tr.stage.story.approve }));
     await waitFor(() => expect(posts(calls, "/story/decision")).toEqual([{ decision: "approved", story_sha256: NEW.story_sha256 }]));
+  }, 20_000);
+
+  it("«Vazgeç» closes the editor, drops the draft and keeps the sentence; the tray stands above it", async () => {
+    const st = { ...(await stateFixture("question_1")), screen: "story", question: null };
+    const calls = mockApi({
+      [`/sessions/${SID}/story`]: () => json(STORY),
+      [`/sessions/${SID}/state`]: () => json(st),
+      "/done": () => json({}),
+    });
+    const p = Presentation.parse(STAGE);
+    const { container } = render(<SessionRunner booth={podContext(p, SID)} sessionId={SID} />);
+    expect(await screen.findByText(STORY.sentences[0]!.text, {}, { timeout: 6000 })).toBeInTheDocument();
+    await userEvent.click(screen.getAllByRole("button", { name: tr.stage.story.fix })[0]!);
+    await userEvent.type(screen.getByRole("textbox"), "yanlış bir taslak");
+    // The tray is lifted over the second key while the editor is open too (they overlapped: owner screenshot).
+    expect(container.querySelector(".stg")).toHaveAttribute("data-alt");
+    await userEvent.click(screen.getByRole("button", { name: tr.stage.story.cancel }));
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(screen.getByText(STORY.sentences[0]!.text)).toBeInTheDocument();
+    expect(calls.filter((c) => c.method === "PUT")).toEqual([]);
+    // Opened again, the field starts empty: the draft was dropped.
+    await userEvent.click(screen.getAllByRole("button", { name: tr.stage.story.fix })[0]!);
+    expect(screen.getByRole("textbox")).toHaveValue("");
   }, 20_000);
 });

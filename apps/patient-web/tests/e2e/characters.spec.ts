@@ -19,7 +19,7 @@ const VIEWPORTS = [
 ] as const;
 const CONSENTS = ["health_data_processing", "ai_processing_cross_border"];
 /** Vela's own line, `vela_intro` as owner decision 162 signed it (2026-12-23): the booth's dictionary says it. */
-const VELA_INTRO = "Ben de {name}. Beni ekranda görmezsiniz, yalnızca sesimi duyarsınız: önceden hazırlanmamış bir soru olduğunda onu ben sorarım.";
+const VELA_INTRO = "Ben de {name}. Beni ekranda görmezsiniz, yalnızca sesimi duyarsınız.";
 
 test.use({ launchOptions: { args: ["--autoplay-policy=no-user-gesture-required"] } });
 

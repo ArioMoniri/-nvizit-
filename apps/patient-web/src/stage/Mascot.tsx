@@ -84,8 +84,15 @@ export function Mascot({
   onLate,
   eyes,
   onHeld,
+  warm = false,
 }: {
   frame: Frame;
+  /**
+   * Load the preloaded clips even while she rests on her still (`frame.src` null): the turn's line videos are
+   * then decoded before their voice starts, never fetched at the switch (owner 2026-12-24: no snap between
+   * clips). Off where clips are off, so a booth without clips loads none.
+   */
+  warm?: boolean;
   className: string;
   /** The T.C. screen's privacy gesture in progress (stage/eyes.ts), reported as `data-eyes`. */
   eyes?: string;
@@ -100,12 +107,12 @@ export function Mascot({
   onHeld?: (src: string, on: boolean) => void;
 }) {
   // Every clip asked for so far keeps its element (preloaded, instant to return to).
-  const [srcs, setSrcs] = useState<string[]>(() => [...new Set([...(frame.src ? [frame.src] : []), ...(frame.src ? preload : [])])]);
+  const [srcs, setSrcs] = useState<string[]>(() => [...new Set([...(frame.src ? [frame.src] : []), ...(frame.src || warm ? preload : [])])]);
   /** Clips that would not load here: the still stands in, whatever the caller does with the report. */
   const [broken, setBroken] = useState<readonly string[]>([]);
   // Clips asked for later (the turn's line videos) get their element now, so a line video has loaded by the
   // time its voice starts.
-  const ahead = frame.src ? preload.filter((s) => s !== frame.src && !srcs.includes(s) && !broken.includes(s)) : [];
+  const ahead = frame.src || warm ? preload.filter((s) => s !== frame.src && !srcs.includes(s) && !broken.includes(s)) : [];
   const current = frame.src && !srcs.includes(frame.src) && !broken.includes(frame.src) ? [frame.src] : [];
   if (current.length + ahead.length > 0) setSrcs([...srcs, ...current, ...ahead]);
   const [painted, setPaintedNow] = useState<string | null>(null);
@@ -132,6 +139,13 @@ export function Mascot({
     const id = window.setTimeout(() => setUnder(null), UNDER_MS * 3);
     return () => window.clearTimeout(id);
   }, [under, painted]);
+  // Back to her still (`src` null): the clip painted last fades out over it and is forgotten, so the next clip
+  // fades in over the still once it has painted, never over a stale last frame of the clip before (owner
+  // 2026-12-24: a rest between two lines showed the first line's last frame again for a moment).
+  if (frame.src === null && painted !== null) {
+    setPaintedNow(null);
+    setUnder(null);
+  }
   const host = useRef<HTMLDivElement>(null);
   /** The clip elements as they are in the page now, by address. */
   const videos = useCallback((): [string, HTMLVideoElement][] => [...(host.current?.querySelectorAll<HTMLVideoElement>("video[data-src]") ?? [])].map((v) => [v.dataset.src ?? "", v]), []);

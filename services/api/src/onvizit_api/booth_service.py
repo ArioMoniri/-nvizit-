@@ -2576,6 +2576,9 @@ class BoothService:
             and not get(state, "stop", False),
             # Lets the booth restore consent-dependent UI (voice mode, consent list) after a resume.
             "consents": sorted(scopes),
+            # Whether the booth shows its research tick for this session (off for a test patient's session
+            # unless research.allow_test_patients is on), so the tick never does nothing.
+            "research_offered": await self.research_offered(loaded),
             "narrative": narrative,
             # GPU readiness: while "warming" at the opening narrative the booth waits (eta_s seconds).
             "ai": await self.ai_view(db, loaded, scopes),
@@ -2880,6 +2883,26 @@ class BoothService:
         values = await self.s.live.get()
         return bool(values["research.enabled"]), values["research.retention_days"]
 
+    async def research_for_tests(self) -> bool:
+        """Whether an acceptance test patient's session may be offered research
+        (``research.allow_test_patients``,
+        default on: the owner superseded the research part of decision 99 on 2026-12-24)."""
+        if self.s.live is None:
+            return True
+        return bool((await self.s.live.get()).get("research.allow_test_patients", True))
+
+    @staticmethod
+    def is_test_session(loaded: Loaded) -> bool:
+        """An acceptance test patient's session (owner decision 99): its start event says ``test``."""
+        return bool(loaded.events and (loaded.events[0].payload or {}).get("test"))
+
+    async def research_offered(self, loaded: Loaded) -> bool:
+        """Whether this session is offered research at all: capture on, and not a test patient's session
+        unless ``research.allow_test_patients`` is on. The booth shows its research tick only then."""
+        if not (await self._research())[0]:
+            return False
+        return not self.is_test_session(loaded) or await self.research_for_tests()
+
     async def start(
         self,
         db: AsyncSession,
@@ -2993,9 +3016,9 @@ class BoothService:
             )
         # The engine asks the research question after signing only for this marker. It is routing
         # only: the research consent itself is recorded at POST /research with its own text hash.
-        # An acceptance test patient's session (owner decision 99) is never offered research.
-        test = bool(loaded.events and (loaded.events[0].payload or {}).get("test"))
-        ask = [ENGINE_RESEARCH_ASK] if research_interest and not test and (await self._research())[0] else []
+        # Every patient is offered research while it is on (owner 2026-12-24, superseding decision 99's
+        # exclusion of test patients); ``research.allow_test_patients`` off leaves test sessions out.
+        ask = [ENGINE_RESEARCH_ASK] if research_interest and await self.research_offered(loaded) else []
         await self.append(
             db,
             loaded,
@@ -7306,6 +7329,18 @@ class BoothService:
             and told_check is None
             and intent in (None, "why_asked")
             and not why
+            and dialogue.clarify(text)
+        ):
+            # Owner test 3f.2e: «ne soruyorsun?» at the allergies question was answered as a note for the
+            # doctor. A clarification request (topic ``clarify``) is the same question again in plain words
+            # (``not_understood``: its help text), before any model call; never a side line, never recorded.
+            intent, candidates, abstain, correction = "not_understood", [], None, None
+        if (
+            premise is None
+            and not list_yes
+            and told_check is None
+            and intent in (None, "why_asked")
+            and not why
         ):
             topic = dialogue.side_question(text)
             if topic is not None:
@@ -8701,7 +8736,11 @@ class BoothService:
                 code_hash=record_hash,
                 terms_version=terms_version,
             )
-            db.add(research.placeholder(research_id, record_hash, self.language_of(loaded)))
+            db.add(
+                research.placeholder(
+                    research_id, record_hash, self.language_of(loaded), self.is_test_session(loaded)
+                )
+            )
         before = triage_of(loaded.state), get(loaded.state, "screen")
         await self.append(
             db,

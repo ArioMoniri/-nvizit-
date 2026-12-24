@@ -799,6 +799,17 @@ _INTENT_PHRASES: dict[str, tuple[str, ...]] = {
         "ما دخل",
     ),
     "not_understood": (
+        # Owner test 3f.2e: «ne soruyorsun?» asks what the question is (checked before "why", below).
+        "ne soruyorsun",
+        "ne soruyorsunuz",
+        "ne soruyosun",
+        "neyi soruyorsun",
+        "neyi soruyorsunuz",
+        "ne sordunuz",
+        "what are you asking",
+        "what is the question",
+        "что вы спрашиваете",
+        "ماذا تسال",
         "anlamadim",
         "anlayamadim",
         "anlamiyorum",
@@ -908,8 +919,26 @@ def _intent_span(toks: Sequence[str], phrase: str) -> tuple[int, int] | None:
     return None if found is None else (found[0], found[1])
 
 
+# "ne soruyorsun" holds the "why" phrase "soruyorsun" ("karın ağrımı soruyorsun"); with no "neden"/"niye"
+# it asks what the question is (owner test 3f.2e), so these not_understood phrases win over "why".
+# Words that carry nothing beside a clarify phrase ("anlamadım ya", "pardon ne demek acaba").
+_CLARIFY_REST_FILLER = frozenset(
+    "istiyorsunuz istiyorsun istiyosun istiyosunuz "
+    "ama ve de da ki ya yani acaba pardon efendim hocam abla abi soru soruyu sorunuzu bu bunu su sunu o onu "
+    "tam biraz bir bi ben beni sizi seni hic tekrar daha lutfen sey seyi but and sorry please the question "
+    "this that но и простите вопрос".split()
+)
+_WHAT_ASKED = ("ne soruyorsun", "ne soruyorsunuz", "ne soruyosun", "neyi soruyorsun", "neyi soruyorsunuz")
+_WHY_WORDS = frozenset({"neden", "niye", "nicin"})
+
+
 def _intent_at(toks: Sequence[str], labels: Sequence[str]) -> tuple[str, int, int] | None:
     folded_labels = " ".join(fold(label) for label in labels)
+    if not _WHY_WORDS.intersection(toks):
+        for phrase in _WHAT_ASKED:
+            span = _intent_span(toks, phrase)
+            if span is not None:
+                return "not_understood", span[0], span[1]
     for intent in _INTENT_ORDER:
         if any(t in folded_labels for t in _INTENT_TOPICS.get(intent, ())):
             continue
@@ -5469,7 +5498,30 @@ def understand(
         # Kit 3e: a "no" to a RED rule's input is never confident: the patient confirms it.
         found = tuple(replace(u, confidence="needs_check") if u.value == "no" else u for u in got.candidates)
         got = replace(got, candidates=found)
+    got = _severity_word_denied(item, text, got)
     return _loss_of_function_yes(item, text, _explicit_red_flag_yes(item, text, got))
+
+
+#: Form audit 2026-12-24 (C-FORM item 4): a verbal severity word the reply denies ("az değil", "hiç az
+#: değil", "az buz değil": it is not mild; "fena değil": it is not bad), folded: the option it would give.
+_SEVERITY_DENIED = re.compile(r"\b(az(?: buz)?|fena|cok|orta)(?: \w+)? degil\b")
+_SEVERITY_WORD_CODE = {"az": "az", "az buz": "az", "fena": "cok", "cok": "cok", "orta": "orta"}
+
+
+def _severity_word_denied(item: ItemTerms, text: str, got: Understanding) -> Understanding:
+    """Form audit 2026-12-24 (C-FORM item 4): on ``severity_verbal`` a denied word gives no option ("az
+    değil" was "Az" against "çok şiddetli"); the reply's other words still do ("az değil, çok": "Çok").
+    "çok değil" (the signed alias of "Az") is left as it is. Nothing is guessed: no option, no answer."""
+    if item.item_id != "severity_verbal" or not got.candidates:
+        return got
+    folded = " ".join(t for t in tokens(text) if t.isalnum())
+    denied = {
+        _SEVERITY_WORD_CODE[m.group(1)] for m in _SEVERITY_DENIED.finditer(folded) if m.group(1) != "cok"
+    }
+    if not denied:
+        return got
+    kept = tuple(u for u in got.candidates if u.value not in denied)
+    return replace(got, candidates=kept)
 
 
 #: Sim review r28 R7: the child's vaccines said complete or not, in the parent's words, to
@@ -7235,6 +7287,16 @@ def _understand(item: ItemTerms, text: str, answered: Sequence[ItemTerms] = ()) 
         return Understanding(intent=PREMISE_DENIED, premise=denial)
     said = _intent_at(words, item.labels) if words else None
     intent = detect_intent(text, item.labels)
+    if intent == "not_understood" and said is not None and said[0] == "not_understood":
+        # C-MED gate (3f.2e): "anlamadım ama göğsüm ağrıyor", "ne demek, nefesim daralıyor": the words
+        # beside the clarify phrase are read as a plain reply (every guard, red flags checked), never
+        # dropped for a re-ask; only a reply that is nothing but the clarify phrase is re-asked.
+        rest, rest_text = _without_span(words, text, said[1], said[2])
+        if [w for w in rest if w not in _CLARIFY_REST_FILLER]:
+            sub = _understand(item, rest_text)
+            return replace(
+                sub, candidates=tuple(replace(u, confidence="needs_check") for u in sub.candidates)
+            )
     if intent is not None:
         if said is not None and said[0] in ANSWER_WITH_INTENT and item.kind == "yes_no":
             rest, rest_text = _without_span(words, text, said[1], said[2])
@@ -7573,10 +7635,35 @@ def _site_reply(item: ItemTerms, words: Sequence[str], text: str) -> list[Unders
         return []
     symptoms = table.symptoms_in(words)
     hits = [h for h in table.sites_in(words) if symptoms or not h.near]
+    hits = [h for h in hits if not _site_denied(h, hits, words, symptoms)]
     values = table.item_values(item.item_id, hits, item.options)
     if item.kind == "single_choice" and len(values) != 1:
         return []
     return [Understood(v, text.strip(), "needs_check") for v in values]
+
+
+#: Form audit 2026-12-24 (C-FORM item 1): words that deny the site before them ("başım değil", "başımda
+#: ağrı yok") and a negated verb ("başım ağrımıyor", "ağrımıyo"), folded.
+_SITE_DENIAL_WORDS = frozenset("degil yok".split())
+_NEGATED_VERB = re.compile(r"^\w*?m[iu]yo(?:r\w*)?$")
+
+
+def _site_denied(hit: Any, hits: Sequence[Any], words: Sequence[str], symptoms: Sequence[Any]) -> bool:
+    """Form audit 2026-12-24 (C-FORM item 1): whether the reply denies the site ``hit`` names ("başım
+    ağrımıyor, kalçam ağrıyor" never puts the pain in the head; "başımda ağrı yok"; "başım değil"). Only the
+    words after the site up to the next site count, and only until the first word that says the pain is
+    there: "başım ağrıyor, başka yerde yok" keeps the head."""
+    pain_at = {i for _c, i in symptoms}
+    end = min((h.start for h in hits if h.start >= hit.end), default=len(words))
+    for k in range(hit.end, end):
+        w = words[k]
+        if w.startswith(("baska", "diger")):
+            return False  # "başım, başka yer yok": the rest is about other places (r14 m10)
+        if w in _SITE_DENIAL_WORDS or _NEGATED_VERB.match(w):
+            return True
+        if k in pain_at or w in ("var", "vardi"):
+            return k + 1 < end and words[k + 1] in _SITE_DENIAL_WORDS
+    return False
 
 
 _SITE_YES_AMOUNT = frozenset("biraz az azcik cok".split())

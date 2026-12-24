@@ -18,13 +18,38 @@ export type ClipKey = "idle" | "speaking" | "notes" | "check" | "lookaway" | "ho
  * closing the notepad at the end, a calm serious loop after a red-flag answer, and a clap for the child
  * tier only. Each has a fallback to a clip above, so the booth never waits for one.
  */
-export type OptionalClip = "nod" | "close_proud" | "serious" | "clap" | "lean_in" | "cup_ear";
+export type OptionalClip = "nod" | "close_proud" | "serious" | "clap" | "lean_in" | "cup_ear" | RestClip | IdleShot;
+/**
+ * Owner findings 11 and 12 (3f.2, stage/idleMotion.ts): her two rest loops (waiting; listening), and the small
+ * one-shots she plays over them. Each may be missing from the bundle: the rest loops fall back to her still pose,
+ * the one-shots to a stand-in below, or are not played at all.
+ */
+export type RestClip = "rest_wait" | "rest_listen";
+export type IdleShot = "w_write" | "w_shift" | "w_smile" | "w_tilt" | "w_tap" | "l_lean" | "l_hmm" | "l_jot" | "l_look" | "l_see";
 /**
  * The hearing reactions (she could not hear the patient well): `lean_in.mp4` and `cup_ear.mp4` (filmed
  * 2026-12-23, docs/speech-adapters.md, "Hearing"). Where one is missing or fails to load she plays her turn
  * back toward the patient (`lookback`) instead, an existing pose that reads as leaning in to listen.
  */
-export const REACTION_STANDIN: Partial<Record<OptionalClip, ClipKey>> = { lean_in: "lookback", cup_ear: "lookback" };
+export const REACTION_STANDIN: Partial<Record<OptionalClip, ClipKey | OptionalClip>> = {
+  lean_in: "lookback",
+  cup_ear: "lookback",
+  // Findings 11-12 until their clips are bundled: a part of an existing pose that reads the same. Writing and
+  // jotting: her glance at the notes; a shift, and looking up to the patient: her turn back; leaning in: the
+  // hearing lean-in; "I see": the nod. The smile, the head tilt, the pen tap and the "hmm" have none.
+  w_write: "check",
+  w_shift: "lookback",
+  l_jot: "check",
+  l_look: "lookback",
+  l_lean: "lean_in",
+  l_see: "nod",
+};
+/** Where she rests instead of the idle loop, when that loop is bundled: waiting, and listening with the floor open. */
+const REST: Partial<Record<MascotName, RestClip>> = { idle: "rest_wait", look_up: "rest_listen" };
+const WAIT_SHOT: ReadonlySet<OptionalClip> = new Set(["w_write", "w_shift", "w_smile", "w_tilt", "w_tap"]);
+const LISTEN_SHOT: ReadonlySet<OptionalClip> = new Set(["l_lean", "l_hmm", "l_jot", "l_look", "l_see"]);
+/** After a red flag: no smile and no nod ("I see" is one), nor a curious "hmm"; the neutral moves stay. */
+const NOT_SERIOUS: ReadonlySet<OptionalClip> = new Set(["w_smile", "l_see", "l_hmm"]);
 const STANDIN_S = 2.2;
 
 export interface ClipInfo {
@@ -196,8 +221,15 @@ export function mascotReducer(st: MascotState, e: MascotEvent): MascotState {
       // Only from rest (or, for the nod, while she takes notes of what the patient says), only when the
       // clip or its stand-in exists, never after a red flag (no smile, no nod; leaning in to hear still is).
       const hearingReaction = e.clip === "lean_in" || e.clip === "cup_ear";
-      const rest = st.playing === "idle" || st.playing === "look_up" || ((e.clip === "nod" || hearingReaction) && st.playing === "listening_notes");
-      if (!e.has || (st.serious && !hearingReaction) || st.reaction || !rest || st.failed.includes(e.clip)) return st;
+      // Findings 11-12: her own moves only while she waits, her listening reactions only while she listens.
+      const idleShot = WAIT_SHOT.has(e.clip) || LISTEN_SHOT.has(e.clip);
+      const rest = WAIT_SHOT.has(e.clip)
+        ? st.playing === "idle"
+        : LISTEN_SHOT.has(e.clip)
+          ? st.playing === "look_up" || st.playing === "listening_notes"
+          : st.playing === "idle" || st.playing === "look_up" || ((e.clip === "nod" || hearingReaction) && st.playing === "listening_notes");
+      const calm = idleShot ? !NOT_SERIOUS.has(e.clip) : hearingReaction;
+      if (!e.has || (st.serious && !calm) || st.reaction || !rest || st.failed.includes(e.clip)) return st;
       return { ...st, reaction: e.clip };
     }
     case "ended":
@@ -226,6 +258,10 @@ export function mascotReducer(st: MascotState, e: MascotEvent): MascotState {
       return st.failed.includes(e.clip) ? st : { ...st, failed: [...st.failed, e.clip], lip: st.lip === e.clip ? null : st.lip, reaction: st.reaction === e.clip ? null : st.reaction };
   }
 }
+
+/** The required clips (her poses), as opposed to the optional reactions. */
+const POSES: readonly ClipKey[] = ["idle", "speaking", "notes", "check", "lookaway", "hold", "lookback", "colleague_idle", "colleague_speaking"];
+const isPose = (k: string): boolean => (POSES as readonly string[]).includes(k);
 
 const CLIP: Record<MascotName, ClipKey> = {
   idle: "idle",
@@ -301,21 +337,37 @@ export function frame(st: MascotState, settings: MascotSettings, manifest: Manif
   const extra = st.reaction ?? (st.serious && (st.playing === "idle" || st.playing === "look_up") ? "serious" : null);
   const standin = extra ? REACTION_STANDIN[extra] : undefined;
   const stand = standin && !st.failed.includes(standin) ? manifest.clips[standin] : undefined;
-  // The stand-in is a short part of its pose (about 2 s), not the whole turn.
-  const opt = extra && !st.failed.includes(extra) ? (manifest.clips[extra] ?? (stand ? { ...stand, loop: null, to: (stand.from ?? 0) + STANDIN_S } : undefined)) : undefined;
+  // A stand-in pose is a short part of it (about 2 s), not the whole turn; a stand-in reaction (the nod) plays whole.
+  const part = stand && standin && isPose(standin) ? { ...stand, loop: null, to: (stand.from ?? 0) + STANDIN_S } : stand ? { ...stand, loop: null } : undefined;
+  const opt = extra && !st.failed.includes(extra) ? (manifest.clips[extra] ?? part) : undefined;
   if (extra && opt && !opt.tier) return { ...base, clip: key, src: opt.file, loop: opt.loop !== null, from: opt.from ?? 0, to: opt.to, fit: opt.fit, rate: opt.paced ? settings.rate : 1, volume: 0 };
   if (st.failed.includes(key)) return { ...base, clip: null, src: null, loop: false, from: 0, rate: 1, volume: 0 };
-  // At rest (waiting, looking up to listen): her still pose, breathing; the nod only as a reaction (an event).
+  // Findings 11-12: her rest loop where she would idle or listen with the floor open, when it is bundled.
+  const restKey = REST[st.playing];
+  const restClip = restKey && !st.failed.includes(restKey) ? manifest.clips[restKey] : undefined;
+  if (restClip) return { ...base, clip: key, src: restClip.file, loop: restClip.loop !== null, from: restClip.from ?? 0, rate: 1, volume: 0 };
+  // No rest loop (missing or broken): her still pose, breathing; the nod only as a reaction (an event).
   if (key === "idle" && rest) return rest;
   const pen = info.sound?.kind === "pen" && settings.penSound ? Math.min(1, Math.max(0, settings.penVolume)) * penPassLevel(st.pass) : 0;
   return { ...base, clip: key, src: info.file, loop: info.loop !== null, from: info.from ?? 0, rate: info.paced ? settings.rate : 1, volume: pen };
 }
 
-/** The colleague on video (`colleague.mode: video` only): his own two loops, or his still. */
-export function colleagueFrame(speaking: boolean, settings: MascotSettings, failed: readonly string[], manifest: Manifest = MANIFEST, mouths: Mouths = MOUTHS): Frame {
+/**
+ * The colleague on video (`colleague.mode: video` only): his own two loops, or his still. `figure`: he is being
+ * introduced (the opening line that names him): his own character video plays, not his still (owner
+ * 2026-12-24), crossfaded in over his still once its first frame is painted (stage/Mascot.tsx).
+ */
+export function colleagueFrame(
+  speaking: boolean,
+  settings: MascotSettings,
+  failed: readonly string[],
+  manifest: Manifest = MANIFEST,
+  mouths: Mouths = MOUTHS,
+  figure = false,
+): Frame {
   // His rest pose (his idle loop dips his head twice every 6 s), and he speaks over it with the voice's mouth
   // (as the host does with no lip-synced video).
-  if (mouths.colleague_idle && settings.clips)
+  if (mouths.colleague_idle && settings.clips && !(figure && !failed.includes(speaking ? "colleague_speaking" : "colleague_idle")))
     return { state: speaking ? "speaking" : "idle", still: manifest.still.colleague, clip: null, src: null, loop: false, from: 0, rate: 1, volume: 0, mouth: "colleague_idle", ...(speaking ? { talking: true } : {}) };
   const key: ClipKey = speaking ? "colleague_speaking" : "colleague_idle";
   const info = manifest.clips[key];
@@ -324,9 +376,14 @@ export function colleagueFrame(speaking: boolean, settings: MascotSettings, fail
   return { ...base, clip: key, src: info.file, loop: true, from: 0, rate: info.paced ? settings.rate : 1, volume: 0 };
 }
 
+/** The colleague's own character video, loaded ahead of the opening line that introduces him. */
+export const COLLEAGUE_CLIPS: readonly string[] = (["colleague_idle", "colleague_speaking"] as const).map((k) => MANIFEST.clips[k].file);
+
 /** The host's own clips, to load ahead of their first use. */
 export const HOST_CLIPS: readonly string[] = [
   ...(["idle", "speaking", "notes", "check", "lookaway", "hold", "lookback"] as const).map((k) => MANIFEST.clips[k].file),
+  // Findings 11-12: her rest loops replace the idle loop where they are bundled, so they are needed as early.
+  ...(["rest_wait", "rest_listen"] as const).flatMap((k) => (MANIFEST.clips[k] ? [MANIFEST.clips[k].file] : [])),
   // RB-62: her notepad, shown on the first tap without waiting for the file.
   ...(MANIFEST.scenes?.notepad_show ? [MANIFEST.scenes.notepad_show.file] : []),
 ];

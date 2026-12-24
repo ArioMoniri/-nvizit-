@@ -78,7 +78,7 @@ export const tr = {
       hearing_unclear: "Sizi tam anlayamadım, bir kez daha söyler misiniz?",
       // Owner addendum 2026-12-22 (item 7): Vela introduces herself in the opening, voice only. Signed 2026-12-23 as
       // drafted, clinician role, owner decision 162 (content/phrases/SIGNOFF.md); the api serves the same phrase.
-      vela_intro: "Ben de {name}. Beni ekranda görmezsiniz, yalnızca sesimi duyarsınız: önceden hazırlanmamış bir soru olduğunda onu ben sorarım.",
+      vela_intro: "Ben de {name}. Beni ekranda görmezsiniz, yalnızca sesimi duyarsınız.",
       /** Pack revision 20 (sign-off item 10): the endings of a yes/no read-back, after `confirm_prefix` and the item's signed label. */
       confirm_absent_ending: "yok, doğru mu?",
       confirm_present_ending: "var, doğru mu?",
@@ -931,6 +931,10 @@ export const tr = {
     heardCheck: "Söylediklerinizi böyle anladık. Doğruysa gönderin, değilse düzeltin.",
     heardSend: "Böyle gönderin",
     heardAgain: "Yeniden söyleyin",
+    /** Owner request 2026-12-24: the held words show with this key; only it opens the field. */
+    heardEdit: "Düzenle",
+    /** Owner request 2026-12-24: why the microphone shows its «!» mark (stage/hearing.ts poorReason). */
+    micReason: { poorClose: "Ses çok yüksek geliyor; biraz uzaklaşın.", poorFar: "Ses çok kısık geliyor; biraz yaklaşın.", poorNoisy: "Ortam çok gürültülü; sesiniz net duyulmadı." },
     sectionDone: (name: string) => `${name} tamam`,
     close: "Kapat",
     skipped: "Boş bırakıldı",
@@ -1005,6 +1009,9 @@ export const tr = {
       completed: "Bu randevu için ön görüşmeniz tamamlandı.",
       /** The only action there (no staff call). Signed by the owner (decision 168, 2026-12-23). */
       startOver: "Başa dön",
+      /** The completed pre-visit's two choices: finish, or redo (a new interview replaces the old). Owner's words (rules of 24 Dec 2026). */
+      doneOk: "Tamam",
+      redo: "Yeniden doldur",
     },
     done: {
       title: "Tamamlandı",

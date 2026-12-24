@@ -46,8 +46,10 @@ import { SignStep } from "@/screens/questionAdmin/SignStep";
 import { AlertsView } from "@/screens/questionAdmin/AlertsView";
 import { ChangesView } from "@/screens/questionAdmin/ChangesView";
 import { ClipsView } from "@/screens/questionAdmin/ClipsView";
+import { MediaBanners } from "@/screens/questionAdmin/MediaBanners";
+import { useI18n } from "@/onprem/i18n";
 import { FollowupRulesCard, RedRulesCard, TreeView } from "@/screens/questionAdmin/TreeView";
-import type { Alerts, Changes, Clips, DeltaResult, Structure, Tree } from "@/lib/questionAdmin";
+import type { Alerts, Changes, Clips, DeltaResult, MediaGaps, Structure, Tree } from "@/lib/questionAdmin";
 import { roleLabel } from "@/lib/labels";
 import { useCatalogue, type Load } from "@/lib/useCatalogue";
 
@@ -99,6 +101,7 @@ export function QuestionsScreen() {
   const [nonce, setNonce] = useState(0);
   const [notice, setNotice] = useState<Notice>(null);
   const [pending, setPending] = useState<Pending | null>(null);
+  const { t } = useI18n();
   const [busy, setBusy] = useState(false);
   const [deptQuery, setDeptQuery] = useState("");
   const [page, setPage] = useState(0);
@@ -136,6 +139,8 @@ export function QuestionsScreen() {
   const tree = useCatalogue<Tree>(current && rules ? `departments/${current}/tree` : null, { language, q: tab === "sorular" && view === "agac" ? treeSearch : undefined }, nonce);
   const structure = useCatalogue<Structure>(current && tab === "imza" ? `departments/${current}/structure` : null, {}, nonce);
   const clips = useCatalogue<Clips>(signedIn && tab === "medya" ? "clips" : null, {}, nonce);
+  // The media banners (ONVIZIT_MEDIA_BANNERS): `{ enabled: false }` while the flag is off.
+  const gaps = useCatalogue<MediaGaps>(signedIn && tab === "medya" ? "clips/gaps" : null, {}, nonce);
   const alerts = useCatalogue<Alerts>(signedIn ? "alerts" : null, {}, nonce);
   const missing = useCatalogue<MissingVideos>(signedIn ? "media/missing" : null, {}, nonce);
   const setTab = (next: Tab) => {
@@ -490,6 +495,19 @@ export function QuestionsScreen() {
             {tab === "medya" ? (
               <div className="onp-qpanel">
                 <p className="ops-sub onp-qcard__media">{ON_PREM_MEDIA}</p>
+                <MediaBanners
+                  gaps={gaps}
+                  roles={roles}
+                  busy={busy}
+                  onRequest={(ask) =>
+                    act(async () => {
+                      const body = await changeCatalogue<{ request_id: string; lines: unknown[] }>("POST", "clips/request", ask);
+                      const stem = ask.purpose === "lipsync" ? "video-talebi" : "video-kalite-talebi";
+                      download(`${stem}-${body.request_id.slice(0, 8)}.json`, body);
+                      return t("mediaBanner.requested", { n: body.lines.length });
+                    })
+                  }
+                />
                 <ClipsView
                   clips={clips}
                   roles={roles}

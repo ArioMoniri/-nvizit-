@@ -37,11 +37,11 @@ const Ui = z.object({ mode: z.enum(["stage", "chat"]).catch("chat").default("cha
 const Research = z.object({ enabled: z.boolean().catch(false).default(false) });
 const Size = z.enum(["normal", "large", "larger"]).catch("normal").default("normal");
 /**
- * The stage's answer tiles: the tap clips (owner's idea; off until approved), and the patient's sizes. The
+ * The stage's answer tiles: the tap clips (owner's idea; on for v1.0.0), and the patient's sizes. The
  * defaults apply until the patient picks (textSize.ts): one control moves the text and the pictures together.
  */
 const Stage = z.object({
-  icon_animations: z.boolean().catch(false).default(false),
+  icon_animations: z.boolean().catch(true).default(true),
   text_size_default: Size,
   icon_size_default: Size,
 });

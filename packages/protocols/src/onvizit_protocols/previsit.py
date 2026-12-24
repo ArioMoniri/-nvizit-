@@ -251,11 +251,12 @@ def told_denied(pack: CompiledPack, marks: Iterable[Mapping[str, Any]]) -> list[
     """``_onvizit.told_denied``: one audit entry per red flag the story told and the patient denied
     (``told_denied_marks`` of the engine), shaped like a red source: ``kind``, ``item_id``, the signed
     ``label``, the ``answer`` ("Hayır") and ``at``. Kept although the visit is non-red. A red-flag gate
-    is never one (owner decision 161: :func:`told_denied_gate`)."""
+    is never one (owner decision 161: :func:`told_denied_gate`), unless a RED rule read its told value
+    (``TOLD_DENIED_RED``: the mark names the ``rule``)."""
     out: list[dict[str, str]] = []
     for mark in marks:
         item = pack.items.get(str(mark.get("item_id")))
-        if item is None or not item.red_flag:
+        if item is None or not (item.red_flag or mark.get("rule")):
             continue
         out.append(
             {
@@ -481,6 +482,11 @@ def _row(row: Mapping[str, Any], *keys: str) -> dict[str, Any]:
     }
 
 
+#: Form audit 2026-12-24 (C-FORM item 6): allergy items that sit in the medicines section ("Başka
+#: alerjiniz var mı?", ``allergy_more``): an allergy, never a medicine.
+_ALLERGY_ITEMS = frozenset({"allergy_more"})
+
+
 def important(facts: Iterable[Mapping[str, Any]]) -> list[dict[str, str]]:
     """What the doctor sees first, from the note sheet's confirmed facts: a red-flag answer said yes,
     a blood thinner, an allergy, a medicine, a pregnancy, and every answer a child gave that is marked
@@ -494,8 +500,14 @@ def important(facts: Iterable[Mapping[str, Any]]) -> list[dict[str, str]]:
             for kind, holds in (
                 ("red_flag", "red_flag" in classes and fact.get("polarity") == "yes"),
                 ("blood_thinner", item in _BLOOD_THINNER and said),
-                ("allergy", "allergy" in classes and said),
-                ("medicine", "medicine_dose" in classes and said and item not in _BLOOD_THINNER),
+                ("allergy", ("allergy" in classes or item in _ALLERGY_ITEMS) and said),
+                (
+                    "medicine",
+                    "medicine_dose" in classes
+                    and said
+                    and item not in _BLOOD_THINNER
+                    and item not in _ALLERGY_ITEMS,
+                ),
                 ("pregnancy", "pregnancy" in classes and said),
                 ("child_reported", fact.get("reported_by") == "child"),
             )

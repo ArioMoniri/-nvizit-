@@ -342,9 +342,9 @@ async def test_the_booth_reads_its_presentation_and_nothing_else(pod):
     assert body["vela"] == {"name": "Vela"}
     # RB-57: the "report a problem" control, on by default (its texts are signed, owner decision 121).
     assert body["reports"] == {"enabled": True}
-    # RB-51/68: the tap animations (off by default) and the patient's starting sizes.
+    # RB-51/68: the tap animations (on by default for v1.0.0) and the patient's starting sizes.
     sizes = {"text_size_default": "normal", "icon_size_default": "normal"}
-    assert body["stage"] == {"icon_animations": False} | sizes
+    assert body["stage"] == {"icon_animations": True} | sizes
     # The profile picks the booth's legal texts (issue #271 items 4 and 5): the pod says it is on-prem.
     assert body["deployment"] == "onprem"
     # The hearing hint and lines: signed (owner decision 162), on by default.

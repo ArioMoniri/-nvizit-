@@ -27,3 +27,12 @@ export function hearingLine(v: HearingVerdict): HearingKey | null {
 export function distanceHint(v: HearingVerdict | null): Exclude<Distance, "good"> | null {
   return v && v.distance !== "good" ? v.distance : null;
 }
+
+/** Why the microphone shows its «!» mark (owner request 2026-12-24): the verdict's own cause, so the mark is
+ * never shown without a reason. Too loud or clipped: `close`; too quiet: `far`; a clear level over too much
+ * noise: `noisy`. A good verdict, or none: no reason (and no mark). */
+export type PoorReason = "poorClose" | "poorFar" | "poorNoisy";
+export function poorReason(v: HearingVerdict | null): PoorReason | null {
+  if (!v || v.quality !== "poor") return null;
+  return v.distance === "close" ? "poorClose" : v.distance === "far" ? "poorFar" : "poorNoisy";
+}

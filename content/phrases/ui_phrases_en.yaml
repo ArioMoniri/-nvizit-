@@ -11,7 +11,7 @@
 language: en
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-19"}
-source_sha256: "5e07d586e17cc678d481107149bb17c6d104cf156154ca51084d5320199348ad"
+source_sha256: "7a2ce06ad31d69ea39d3fe378dba1e44a100e154ba1478a457e79cad2bd3dfb7"
 phrases:
   - id: greeting
     text: "Hello, welcome."
@@ -137,7 +137,7 @@ phrases:
   - id: hearing_unclear
     text: "I did not quite understand you. Could you say that once more, please?"
   - id: vela_intro
-    text: "And I am {name}. You will not see me on the screen, only hear my voice: when a question comes up that was not prepared in advance, I am the one who asks it."
+    text: "And I am {name}. You will not see me on the screen, only hear my voice."
   - id: declined_ack
     text: "I understand, it is fine if you do not want to talk. For your safety I will ask only a few short questions."
   - id: declined_close

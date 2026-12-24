@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from onvizit_protocols import translation
+from onvizit_protocols import patient_questions, translation
 from onvizit_protocols.compiler import clip_sha256, normalise_clip_text
 from onvizit_protocols.phrases import PhraseFileError, cached_phrases
 from onvizit_protocols.understand import tokens
@@ -139,43 +139,59 @@ def overlay(svc: BoothService, loaded: Loaded, state: dict[str, Any]) -> None:
     state["can_finish_early"] = False
 
 
-async def records(svc: BoothService, db: AsyncSession, loaded: Loaded) -> list[dict[str, Any]]:
-    """``_onvizit.patient_questions``: the side questions asked during the interview, then the closing
-    answer, each in the patient's own words; in a session not in Turkish, each with its Turkish
-    translation when there is one (:func:`translated`)."""
+async def told(svc: BoothService, db: AsyncSession, loaded: Loaded) -> str:
+    """Form audit 2026-12-24 (C-FORM item 2): the closing reply when it tells something and asks nothing
+    ("Dün akşam da biraz kan gördüm."), else "": the öykü ends with it
+    (:func:`onvizit_protocols.patient_questions.with_closing`), the same words :func:`records` gives."""
+    done = answered(loaded)
+    if done is None or not done.payload.get("text_ref") or svc.language_of(loaded) != "tr":
+        return ""
+    words = await svc.s.vault.resolve_refs(db, done.payload["text_ref"])
+    if not (isinstance(words, str) and words.strip()):
+        return ""
+    return patient_questions.split_closing([{"source": "closing", "text": words.strip()}])[1]
+
+
+async def _entries(svc: BoothService, db: AsyncSession, loaded: Loaded) -> list[dict[str, Any]]:
+    """The side questions asked during the interview (not ``off_topic``), then the closing answer, each in the
+    patient's own stored words, before any filtering."""
     out: list[dict[str, Any]] = []
     for e in side_replies.given(loaded):
         if e.payload.get("topic") == "off_topic":
             continue
         words = await svc.s.vault.resolve_refs(db, e.payload["said_ref"])
         if isinstance(words, str) and words.strip():
-            out.append({"source": "side", "text": words.strip(), "at": iso(e.at)})
+            out.append(
+                {"source": "side", "text": words.strip(), "at": iso(e.at), "topic": e.payload.get("topic")}
+            )
     done = answered(loaded)
     if done is not None and done.payload.get("text_ref"):
         words = await svc.s.vault.resolve_refs(db, done.payload["text_ref"])
         if isinstance(words, str) and words.strip():
             out.append({"source": "closing", "text": words.strip(), "at": iso(done.at)})
+    return out
+
+
+async def records(svc: BoothService, db: AsyncSession, loaded: Loaded) -> list[dict[str, Any]]:
+    """``_onvizit.patient_questions``: the side questions asked during the interview, then the closing
+    answer, each in the patient's own words, without the queue, logistics, irritated answers and repeats
+    (:func:`onvizit_protocols.patient_questions.for_doctor`); in a session not in Turkish, each with its
+    Turkish translation when there is one (:func:`translated`)."""
+    # Form audit 2026-12-24 (C-FORM item 3): only the questions for the doctor, once each.
+    out = patient_questions.for_doctor(await _entries(svc, db, loaded))
     language = svc.language_of(loaded)
     return await translated(svc, db, loaded, out, language) if out and language != "tr" else out
 
 
 async def own_words(svc: BoothService, db: AsyncSession, loaded: Loaded) -> list[str]:
-    """Owner decision (2026-12-24): the questions for the doctor shown on the patient's own end summary,
-    exactly as stored, in the patient's own words and order (the same entries as :func:`records`, with no
-    translation and no lane call: the patient reads what they said)."""
-    out: list[str] = []
-    for e in side_replies.given(loaded):
-        if e.payload.get("topic") == "off_topic":
-            continue
-        words = await svc.s.vault.resolve_refs(db, e.payload["said_ref"])
-        if isinstance(words, str) and words.strip():
-            out.append(words.strip())
-    done = answered(loaded)
-    if done is not None and done.payload.get("text_ref"):
-        words = await svc.s.vault.resolve_refs(db, done.payload["text_ref"])
-        if isinstance(words, str) and words.strip():
-            out.append(words.strip())
-    return out
+    """Owner decision (2026-12-24): the questions for the doctor shown on the patient's own end summary.
+    C-MED gate: exactly the doctor's list, in the patient's own stored words and order and with no
+    translation. That is :func:`records`' entries, and in a Turkish session without a closing reply that
+    tells something (that reply goes into the öykü, ``previsit_output`` / ``split_closing``)."""
+    out = patient_questions.for_doctor(await _entries(svc, db, loaded))
+    if svc.language_of(loaded) == "tr":
+        out = patient_questions.split_closing(out)[0]
+    return [str(e["text"]) for e in out]
 
 
 async def translated(

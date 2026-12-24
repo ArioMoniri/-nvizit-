@@ -25,7 +25,8 @@ from test_r22_story import told_story
 from test_signoff_r19 import PROXY
 from test_signoff_r33 import NEW_YES_NO as R33_NEW_YES_NO
 
-from onvizit_protocols import SessionEngine
+from onvizit_protocols import SessionEngine, onset_subject
+from onvizit_protocols.compiler import clip_sha256, normalise_clip_text
 from onvizit_protocols.decision_model import (
     STORY_CLOSE_ONLY_ROWS,
     load_tables,
@@ -398,6 +399,11 @@ def test_item_7_the_other_questions_keep_their_wording() -> None:
             # RB-22 (owner decision 99): the signed open prompt is the opening wording.
             assert q["text_tr"] == REG.open_prompts.prompts["dahiliye"]
             continue
+        if item_id == "onset":
+            # Kit 3f.2e: the onset question names the complaint, from the signed onset table.
+            assert q["text_tr"] in onset_subject.SIGNED_TR
+            assert q["clip_sha256"] == clip_sha256(normalise_clip_text(q["text_tr"], "tr"), "tr")
+            continue
         assert q["clip_sha256"] == pack.clips[f"item:{item_id}:text"].sha256 or ":variant:" in str(
             [k for k, c in pack.clips.items() if c.sha256 == q["clip_sha256"]]
         ), item_id
@@ -434,7 +440,9 @@ def test_item_7_the_relatives_wording_is_asked_in_the_flow_and_in_the_red_core()
     for item_id, text in seen.items():
         assert text == str(pack.items[item_id].text_proxy_tr or text), item_id
     assert seen["age_years"] == "Hastanın yaşı kaç?"
-    assert seen["onset"] == str(pack.items["onset"].text_tr)  # no third-person wording: as signed
+    # Kit 3f.2e: the relative's onset question from the signed onset table (no complaint told here).
+    assert seen["onset"] == "Hastanın şikâyeti ne zaman başladı?"
+    assert seen["onset"] in onset_subject.SIGNED_TR
     # RED: the core's questions and its closing question are the relative's too.
     red = _proxy_log("dahiliye").answer("severe_bleeding", "yes")
     red.add(

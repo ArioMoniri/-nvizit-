@@ -40,12 +40,19 @@ Never add a signature on someone's behalf: a row is added only on the clinical o
 | `hearing_noisy` | Ortam biraz gürültülü. Biraz daha yakından konuşur musunuz? | It is a little noisy here. Could you speak a little closer, please? | المكان مزعج قليلًا. هل يمكنكم التحدث من مسافة أقرب قليلًا؟ | Здесь немного шумно. Не могли бы Вы говорить немного ближе? |
 | `hearing_unclear` | Sizi tam anlayamadım, bir kez daha söyler misiniz? | I did not quite understand you. Could you say that once more, please? | لم أفهمكم تمامًا. هل يمكنكم قول ذلك مرة أخرى؟ | Я Вас не совсем поняла. Не могли бы Вы повторить ещё раз? |
 | 2026-12-23 | `vela_intro` (template) | Owner decision 162 (sign-off list item 3, PR 354; `docs/review/signoff-162-vela.md`): Vela's own line in the opening, said by her, voice only (her sound-wave badge, never a face), right after the host's line that introduces the colleague, else at the end; `{name}` is the `vela.name` setting. As drafted, in Turkish (formal "siz"), English, Arabic (formal plural) and Russian (formal "Вы") as worded below; the translations on the AI-draft basis of decision 144 ("AI translation, to be reviewed by a native speaker"). A template, said live by the on-prem voice, so never pre-rendered | The clinician (role only), owner decision 162, 2026-12-23 |
+| 2026-12-24 | `vela_intro` (template) | Owner request 2026-12-24: the clause about questions not prepared in advance is removed from Vela's introduction in every language (tr: «önceden hazırlanmamış bir soru olduğunda onu ben sorarım»); the colon before it becomes a full stop; the rest stays as signed by owner decision 162. Still a template said live by the on-prem voice: no clip, no render. | Owner (request 2026-12-24) |
 
 ### 2026-12-23 wording (owner decision 162, Vela's introduction)
 
 | id | tr | en | ar | ru |
 | --- | --- | --- | --- | --- |
 | `vela_intro` | Ben de {name}. Beni ekranda görmezsiniz, yalnızca sesimi duyarsınız: önceden hazırlanmamış bir soru olduğunda onu ben sorarım. | And I am {name}. You will not see me on the screen, only hear my voice: when a question comes up that was not prepared in advance, I am the one who asks it. | وأنا {name}. لن تروني على الشاشة، بل ستسمعون صوتي فقط: وإذا طُرح سؤال لم يُعَدّ مسبقًا فأنا من يطرحه عليكم. | А я — {name}. Вы не увидите меня на экране, только услышите мой голос: если возникнет вопрос, не подготовленный заранее, его задам я. |
+
+### 2026-12-24 wording (owner request, Vela's introduction shortened)
+
+| id | tr | en | ar | ru |
+| --- | --- | --- | --- | --- |
+| `vela_intro` | Ben de {name}. Beni ekranda görmezsiniz, yalnızca sesimi duyarsınız. | And I am {name}. You will not see me on the screen, only hear my voice. | وأنا {name}. لن تروني على الشاشة، بل ستسمعون صوتي فقط. | А я — {name}. Вы не увидите меня на экране, только услышите мой голос. |
 | 2026-12-23 | Russian booth lines in which the assistant speaks of herself (`apps/patient-web/src/i18n/ru.ts`: `chat.phrases.ack_short_1`, `clarify`, `summary_intro`, `chatx.orb.idle`, `siteAsk.restateNoted`, `booth2.factsIntro`, `factsAgain`, `factsList`, `narrativeCovered`, `replyNoted`, `editRead`, `editUnclear`, `narrativeNoted`, `guide.unclear`, `guide.unclearPlain`, `listReply.carried`, `meds.checkIntro`, `voicePrompt`, `heard`, `numberCheck`) | Owner decision 175 (after decisions 164 and 172: Viva and Vela are women): the 20 lines take the feminine form, as listed below, on the AI-draft basis of decision 144 (native review pending). The patient's own words (buttons, attestations) are unchanged; their gender-neutral wording goes to the owner first. `tests/unit/ruFeminine.test.ts` keeps every assistant line feminine. | Owner (decision 175) |
 | 2026-12-23 | Russian patient buttons (`apps/patient-web/src/i18n/ru.ts`: `stage.finished`, `stage.ready`, `stage.summary.tired`, `common.tired`, `child.childHint`) | Owner decision 184: the patient's own buttons take a gender-neutral wording, as drafted (below), on the AI-draft basis of decision 144 (native review pending); the chat view's tired line (`common.tired`) takes the same wording as the stage view's. `tests/unit/ruFeminine.test.ts` keeps the patient's buttons free of masculine-only past forms and these five free of any gendered form. | Owner (decision 184) |
 
@@ -312,3 +319,61 @@ family history, social history, other. Any item no template covers reads `fact` 
 
 Changing any sentence above needs a new sign-off recorded here (`packages/protocols/tests/test_story.py`
 checks that every template in code is written here verbatim).
+
+## Story brief templates: plain read-back (2026-12-24, owner request)
+
+Signed off by the owner 2026-12-24, via ON-SITE (#271), after C-MED's medical review (no objection; #271). Covers every row in this section: the plain lines, the value lines, «{value} var.» and both closing lines.
+
+Owner request 2026-12-24: the patient's read-back lists the facts plainly, without «… belirttiniz» on every line, and closes once with «Bunları belirttiniz. Doğru mu?» (a line with no facts). Patient voice only; the staff voice is unchanged. These rows replace the matching 2026-12-12 rows.
+
+| key | tr | en | ar | ru |
+|---|---|---|---|---|
+| yes | {value}. | {value}. | {value}. | {value}. |
+| yes_also | Ayrıca {value}. | Also: {value}. | وأيضًا: {value}. | Также: {value}. |
+| no | {value} yok. | Not present: {value}. | لا يوجد: {value}. | Нет: {value}. |
+| chronic_list | Uzun süreli hastalıklar: {value}. | Long-term conditions: {value}. | الحالات المزمنة: {value}. | Хронические заболевания: {value}. |
+| surgery_list | Geçirilmiş ameliyatlar: {value}. | Past operations: {value}. | العمليات السابقة: {value}. | Перенесённые операции: {value}. |
+| family | Ailede: {value}. | In your family: {value}. | في العائلة: {value}. | В семье: {value}. |
+| antipyretic_yes | Ateş düşürücü verildi. | A fever reducer was given. | أُعطي خافض للحرارة. | Жаропонижающее давали. |
+| antipyretic_no | Ateş düşürücü verilmedi. | No fever reducer was given. | لم يُعطَ خافض للحرارة. | Жаропонижающее не давали. |
+| contraception_yes | Hormonlu doğum kontrolü kullanıyorsunuz. | You use hormonal contraception. | تستخدمون وسيلة منع حمل هرمونية. | Вы используете гормональную контрацепцию. |
+| contraception_no | Hormonlu doğum kontrolü kullanmıyorsunuz. | You do not use hormonal contraception. | لا تستخدمون وسيلة منع حمل هرمونية. | Вы не используете гормональную контрацепцию. |
+| chemo_yes | Son bir ayda kemoterapi aldınız. | Chemotherapy in the last month. | تلقيتم علاجًا كيميائيًا خلال الشهر الماضي. | В последний месяц была химиотерапия. |
+| chemo_no | Son bir ayda kemoterapi almadınız. | No chemotherapy in the last month. | لم تتلقوا علاجًا كيميائيًا خلال الشهر الماضي. | В последний месяц химиотерапии не было. |
+| sex | Cinsiyet: {value}. | Sex: {value}. | الجنس: {value}. | Пол: {value}. |
+| smoking_current | Sigara içiyorsunuz. | You smoke. | تدخّنون. | Вы курите. |
+| smoking_former | Eskiden sigara içiyordunuz. | You used to smoke. | كنتم تدخّنون سابقًا. | Раньше вы курили. |
+| smoking_never | Hiç sigara içmediniz. | You have never smoked. | لم تدخّنوا أبدًا. | Вы никогда не курили. |
+| cp_trigger | Göğüs ağrınızın daha çok geldiği zaman: {value}. | When your chest pain mostly comes: {value}. | متى يأتي ألم الصدر غالبًا: {value}. | Когда чаще всего возникает боль в груди: {value}. |
+| allergies | Alerjileriniz: {value}. | Your allergies: {value}. | الحساسية لديكم: {value}. | Ваши аллергии: {value}. |
+| fever_max | En yüksek ateşiniz: {value} derece. | Your highest temperature: {value} degrees. | أعلى حرارة: {value} درجة. | Самая высокая температура (в градусах): {value}. |
+| child allergies | Çocuğunuzun alerjileri: {value}. | Your child's allergies: {value}. | الحساسية لدى طفلكم: {value}. | Аллергии ребёнка: {value}. |
+| child chronic_list | Çocuğunuzun uzun süreli hastalıkları: {value}. | Your child's long-term conditions: {value}. | الحالات المزمنة لدى طفلكم: {value}. | Хронические заболевания ребёнка: {value}. |
+| child surgery_list | Çocuğunuzun geçirdiği ameliyatlar: {value}. | Your child's past operations: {value}. | العمليات التي أجراها طفلكم: {value}. | Операции, перенесённые ребёнком: {value}. |
+| child sex | Çocuğunuzun cinsiyeti: {value}. | Your child's sex: {value}. | جنس طفلكم: {value}. | Пол ребёнка: {value}. |
+| child fever_max | Çocuğunuzun en yüksek ateşi: {value} derece. | Your child's highest temperature: {value} degrees. | أعلى حرارة لطفلكم: {value} درجة. | Самая высокая температура ребёнка (в градусах): {value}. |
+| closing | Bunları belirttiniz. Doğru mu? | You stated these. Is that correct? | هذا ما ذكرتموه. هل هو صحيح؟ | Это то, что вы указали. Всё верно? |
+
+Value lines (orchestrator, same day): the «… söylediniz» value lines, plain in the same style.
+
+| key | tr | en | ar | ru |
+|---|---|---|---|---|
+| pain_sites | Ağrının yeri: {value}. | Where the pain is: {value}. | مكان الألم: {value}. | Где болит: {value}. |
+| medicines_said | Kullandığınız ilaçlar: {value}. | Your medicines: {value}. | الأدوية التي تستخدمونها: {value}. | Ваши лекарства: {value}. |
+| unknown | Bilmiyorum: {value}. | Not known: {value}. | غير معروف: {value}. | Не знаю: {value}. |
+| sex_declined | Cinsiyet: belirtilmedi. | Sex: not stated. | الجنس: لم يُذكر. | Пол: не указан. |
+| smoking_amount | Toplam {years} yıl, günde yaklaşık {per_day} sigara. | {years} years of smoking in total, about {per_day} cigarettes a day. | التدخين {years} سنة في المجموع، نحو {per_day} سيجارة في اليوم. | Курение всего лет: {years}, сигарет в день: около {per_day}. |
+| smoking_years | Toplam {value} yıl sigara. | {value} years of smoking in total. | التدخين {value} سنة في المجموع. | Курение всего лет: {value}. |
+| smoking_per_day | Günde yaklaşık {value} sigara. | About {value} cigarettes a day. | نحو {value} سيجارة في اليوم. | Сигарет в день: около {value}. |
+| fever_days | {value} gündür ateş. | Fever for {value} days. | حمّى منذ {value} يوم. | Температура держится дней: {value}. |
+| analgesic_days | Ayda {value} gün ağrı kesici. | Painkillers on {value} days a month. | مسكّن للألم {value} يومًا في الشهر. | Обезболивающие дней в месяц: {value}. |
+| child medicines_said | Çocuğunuzun kullandığı ilaçlar: {value}. | Your child's medicines: {value}. | الأدوية التي يستخدمها طفلكم: {value}. | Лекарства ребёнка: {value}. |
+| child sex_declined | Çocuğunuzun cinsiyeti: belirtilmedi. | Your child's sex: not stated. | جنس طفلكم: لم يُذكر. | Пол ребёнка: не указан. |
+
+C-MED fixes (#271, same day): «{value} var.» for a told symptom; the closing for a relative answering for an adult.
+
+| key | tr | en | ar | ru |
+|---|---|---|---|---|
+| yes | {value} var. | Present: {value}. | يوجد: {value}. | Есть: {value}. |
+| yes_also | Ayrıca {value} var. | Also present: {value}. | ويوجد أيضًا: {value}. | Также есть: {value}. |
+| closing (relative) | Hasta için bunları belirttiniz. Doğru mu? | You stated these for the patient. Is that correct? | هذا ما ذكرتموه عن المريض. هل هو صحيح؟ | Это то, что вы указали о пациенте. Всё верно? |

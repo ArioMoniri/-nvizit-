@@ -31,7 +31,7 @@ export type MetaIntent = "why_asked" | "not_understood" | "repeat" | "stop" | "r
 /** Meta replies (mirrors the server's deterministic reader: tr incl. ASCII, en, ru, ar basics). */
 const META: [MetaIntent, readonly string[]][] = [
   ["why_asked", ["ne alakası var", "ne alaka", "alakası yok", "ne ilgisi var", "ilgisi yok", "neden soruyorsunuz", "neden soruyorsun", "niye soruyorsunuz", "niye soruyorsun", "niye soruyosun", "neden sordunuz", "why are you asking", "why do you ask", "what does that have to do", "зачем вы спрашиваете", "при чем тут", "причем тут", "لماذا تسأل", "ما علاقة"]],
-  ["not_understood", ["anlamadım", "anlayamadım", "anlamıyorum", "ne demek", "nasıl yani", "hangisi ne", "what do you mean", "i don't understand", "don't understand", "не понимаю", "не понял", "не поняла", "لم أفهم", "لا أفهم"]],
+  ["not_understood", ["ne soruyorsun", "ne soruyorsunuz", "ne soruyosun", "neyi soruyorsun", "neyi soruyorsunuz", "what are you asking", "что вы спрашиваете", "ماذا تسأل", "anlamadım", "anlayamadım", "anlamıyorum", "ne demek", "nasıl yani", "hangisi ne", "what do you mean", "i don't understand", "don't understand", "не понимаю", "не понял", "не поняла", "لم أفهم", "لا أفهم"]],
   ["repeat", ["tekrar eder misiniz", "tekrar eder misin", "bir daha söyler misiniz", "ne dediniz", "say that again", "повторите", "ещё раз"]],
   ["stop", ["yoruldum", "bitirmek istiyorum", "i want to stop", "хватит", "تعبت"]],
   // Pack revision 15 (sign-off item 18): "how many questions are left?", answered with the estimate.
@@ -47,9 +47,21 @@ export function metaIntent(spoken: string, lang: Lang = "tr"): MetaIntent | null
   if (/[?¿؟]/.test(spoken) && /^[\s?¿؟]+$/.test(spoken)) return "not_understood";
   const t = fold(spoken, lang);
   if (!t) return null;
-  for (const [k, re] of META_RE) if (re.test(t)) return k;
+  for (const [k, re] of META_RE) {
+    if (!re.test(t)) continue;
+    // C-MED gate (3f.2e): "anlamadım ama göğsüm ağrıyor" carries a symptom: the server reads it (reader,
+    // red flags), never a local re-ask. Only a reply that is the phrase plus fillers is not understood.
+    if (k === "not_understood" && t.replace(new RegExp(re.source, "g"), " ").split(" ").some((w) => w && !CLARIFY_FILLER.has(w))) return null;
+    return k;
+  }
   return null;
 }
+
+const CLARIFY_FILLER = new Set(
+  "ama ve de da ki ya yani acaba pardon efendim hocam abla abi soru soruyu bu bunu şu şunu o onu tam biraz bir bi ben beni sizi seni hiç tekrar daha lütfen şey but and sorry please the question this that но и простите вопрос"
+    .split(" ")
+    .map((w) => fold(w)),
+);
 
 /**
  * Turkish everyday yes/no ("he", "hıhı", "aynen", "tabi", "olur" / "yok", "yoo", "hayır", "değil", "yok

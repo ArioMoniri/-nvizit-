@@ -132,7 +132,11 @@ describe("what we heard", () => {
 
   async function speakAndPause(presentation: unknown) {
     window.sessionStorage.setItem(`onvizit.stage.intro.${SID}`, "1");
-    const state = { ...(await stateFixture("question_1")), consents: ["health_data_processing", "voice_recording"], mode: "voice" };
+    const base = await stateFixture("question_1");
+    // An answer in the patient's own words: «Düzenle» stands on the typed tray. Under option keys the heard words
+    // stay in their field (RB-67 #429, voiceKeys), with no keyboard either.
+    const question = { ...(base.question as Record<string, unknown>), kind: "free_text", options: [] };
+    const state = { ...base, question, consents: ["health_data_processing", "voice_recording"], mode: "voice" };
     const calls = mockApi(state, presentation);
     render(<SessionRunner booth={podContext(Presentation.parse(STAGE), SID)} sessionId={SID} />);
     await waitFor(() => expect(document.querySelector(".stg")).not.toBeNull(), { timeout: 9000 });
@@ -145,9 +149,17 @@ describe("what we heard", () => {
 
   it("with the setting on, the transcript waits in the field; the corrected text is what is sent", async () => {
     const calls = await speakAndPause({ ...STAGE, voice: { confirm_heard: true } });
-    const field = await screen.findByRole("textbox", { name: tr.stage.field }, { timeout: 15000 });
-    expect(field).toHaveValue("sanırım üç gündür");
+    // Owner request 2026-12-24: the words are shown, not opened for editing: no field, no keyboard, the focus
+    // on «Düzenle»; only its tap opens the field.
+    const edit = await screen.findByRole("button", { name: tr.stage.heardEdit }, { timeout: 15000 });
+    expect(screen.getByTestId("held-words")).toHaveTextContent("sanırım üç gündür");
+    expect(screen.queryByRole("textbox", { name: tr.stage.field })).toBeNull();
+    expect(edit).toHaveFocus();
     expect(screen.getByText(tr.stage.heardCheck, { selector: ".sg-heardnote" })).toBeInTheDocument();
+    await userEvent.click(edit);
+    const field = await screen.findByRole("textbox", { name: tr.stage.field });
+    expect(field).toHaveValue("sanırım üç gündür");
+    await waitFor(() => expect(field).toHaveFocus());
     // While the field holds what was heard, the keys say what they do with it (signed, decision 127).
     expect(screen.getByRole("button", { name: tr.stage.heardAgain })).toBeInTheDocument();
     expect(calls.filter((c) => c.method === "POST" && c.url.includes("/answers"))).toEqual([]);
@@ -158,6 +170,16 @@ describe("what we heard", () => {
     const sent = calls.filter((c) => c.method === "POST" && c.url.includes("/answers")).map((c) => (c.body as { text?: string }).text);
     expect(sent).toContain("sanırım beş gündür");
     expect(sent).not.toContain("sanırım üç gündür");
+  }, 30_000);
+
+  it("what was heard is sent as it is with «Böyle gönderin», the keyboard never opened", async () => {
+    const calls = await speakAndPause({ ...STAGE, voice: { confirm_heard: true } });
+    await screen.findByRole("button", { name: tr.stage.heardEdit }, { timeout: 15000 });
+    await userEvent.click(screen.getByRole("button", { name: tr.stage.heardSend }));
+    await waitFor(() => expect(calls.some((c) => c.method === "POST" && c.url.includes("/answers"))).toBe(true));
+    expect(screen.queryByRole("textbox", { name: tr.stage.field })).toBeNull();
+    const sent = calls.filter((c) => c.method === "POST" && c.url.includes("/answers")).map((c) => (c.body as { text?: string }).text);
+    expect(sent).toContain("sanırım üç gündür");
   }, 30_000);
 
   it("with the setting off, the spoken reply is sent after the pause, as before", async () => {

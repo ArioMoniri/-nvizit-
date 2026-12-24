@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
 import { Button, usePrefersReducedMotion } from "@onvizit/ui";
 import { useI18n } from "@/i18n/context";
 import { speechAllowed } from "@/i18n/legal";
@@ -25,7 +25,7 @@ import { useSpeech } from "@/chat/useSpeech";
 import { voiceSounding } from "@/lib/voiceClock";
 import { DatePick, OnsetStrip, PageCounts, ScaleRow, Stepper, isOnset } from "@/chat/widgets";
 import { pageAnswers, type PageAnswer } from "@/stage/pageCounts";
-import { Key, Listening, Options, QualityMark, TypeTray, YesNo, type Option } from "./Dock";
+import { Key, Listening, MicMark, Options, TypeTray, YesNo, type Option } from "./Dock";
 import { BodyMap } from "./BodyMap";
 import { CelebrationLayer } from "./Celebration";
 import { Glass } from "./Glass";
@@ -53,14 +53,17 @@ import { noteSound, useTabletTaps } from "./tablet";
 import { StageRoot, Words, lowPower } from "./StageRoot";
 import { Ico } from "./icons";
 import { iconSrc } from "./optionIcons";
-import { HOST_CLIPS, MANIFEST, colleagueFrame, frame, initialMascot, mascotReducer, type ClipInfo, type Frame, type MascotSettings } from "./mascot";
-import { markQuiet, markRecorded, markStageIntro, stageIntroSeen, toldQuiet } from "./session";
+import { idleStep, initialIdle, playable, seedOf, seeded, type IdleClock, type IdleEvent } from "./idleMotion";
+import { COLLEAGUE_CLIPS, HOST_CLIPS, MANIFEST, colleagueFrame, frame, initialMascot, mascotReducer, type ClipInfo, type Frame, type MascotSettings } from "./mascot";
+import { markQuiet, markRecorded, markStageIntro, markVelaMet, stageIntroSeen, toldQuiet, velaMet } from "./session";
 import { tcIntroSaid } from "./useTcIntro";
 import { BARGE_LEVEL, currentStep, heardVoice, initialTurn, isAsideEcho, overHer, phaseOf, shownStep, turnReducer, voiceOf, type Line, type Step, type TurnSettings, type Voice } from "./turn";
-import { distanceHint, hearingLine, type HearingKey, type HearingVerdict } from "./hearing";
+import { distanceHint, hearingLine, poorReason, type HearingKey, type HearingVerdict } from "./hearing";
 import { countHearing } from "./hearingCount";
 import { distanceOf, qualityOf } from "@/lib/vad";
-import { useLineVideos } from "./lineVideos";
+import { lipsFallback, useLineVideos } from "./lineVideos";
+import { isBodySiteItem } from "./bodymap/sites";
+import { OPTIONS_AFTER_MS, optionsNow as revealNow, optionsShown as revealed, voiceAsking } from "./optionsReveal";
 import { useStageLayout } from "./useStageLayout";
 import { completingAnswer, historyOf, journeyOf, litWords, newlyComplete, padSheetOf, readingMs } from "./view";
 
@@ -76,10 +79,14 @@ const THINK_LONG_MS = 12_000;
 /** The kiosk has no hardware keys: at this width the typing sheet carries its own keyboard. */
 const OSK_MIN_WIDTH = 700;
 const INTRO_BASE = -1000;
+/** The id of Vela's introduction said ahead of her first line in a visit whose opening did not say it (3f.2). */
+const VELA_MEET_ID = -2000;
 /** Ids of the lines she says about how she hears (spoken asides, never part of the conversation). */
 const ASIDE_BASE = -500_000;
 /** The booth heard a too-far or too-close voice and the relay gave no transcript within this long: she says so. */
 const UNHEARD_MS = 2_000;
+/** Findings 11-12: how often her idle clock is looked at (stage/idleMotion.ts). */
+const IDLE_TICK_MS = 1_000;
 /** At most one hearing line per question, and none within this long of the last. */
 const HEARING_GAP_MS = 15_000;
 /** A hearing line not said within this long of its verdict (her line went on, the answer was sent) is dropped. */
@@ -113,6 +120,7 @@ interface DockSpec {
  * her voice, and ONE glass shape that changes form for the answer. The microphone listens the whole time
  * and typing is always one tap away; the patient may cut in at any moment by voice or touch.
  */
+
 export default function StageScreen({
   sessionId,
   state,
@@ -202,6 +210,9 @@ export default function StageScreen({
   // with the field: closed any other way than by sending, the field's words are the patient's own.
   const [heardDraft, setHeardDraft] = useState<HeardDraft | null>(null);
   if (!kb && heardDraft) setHeardDraft(null);
+  // Owner request 2026-12-24: what was heard is shown with «Düzenle»; the keyboard comes only on that tap.
+  const [heldReview, setHeldReview] = useState(false);
+  if (heldReview && !heardDraft) setHeldReview(false);
   /** #429: an option named by voice, shown pressed on the tiles until it is sent (or a tap replaces it). */
   const [heardPick, setHeardPick] = useState<(Heard & { codes: string[]; sttRunId: string | null; audio: Promise<Blob | null>; words: SttWord[] }) | null>(null);
   const [focusKey, setFocusKey] = useState(0);
@@ -336,6 +347,7 @@ export default function StageScreen({
       cancelRecording: () => sttReset(),
       focus: () => {
         carryHeard();
+        setHeldReview(false);
         setKb(true);
         setFocusKey((n) => n + 1);
       },
@@ -396,6 +408,17 @@ export default function StageScreen({
         return { id: m.id, text: m.sub && !m.clip ? `${m.text} ${m.sub}` : m.text, clip: m.clip ?? null, question: !!m.question, source: asks && followup ? "followup" : "signed", ...(speaker ? { speaker } : {}), video: asks && followup ? null : (videoFor(m.text, m.clip) ?? (asks ? (state.utterance?.mascot?.video_url ?? lineVideos.lentFor(state.question?.video_key_tr)) : null)), ...(lineVideos.staleFor(m.text, m.clip) || (m.notes && !videoFor(m.text, m.clip)) ? { listen: true } : {}) };
       });
     if (lines.length === 0) return;
+    // 3f.2 (owner, #271 item 3): Vela is never heard before her signed introduction in a visit. When the opening
+    // did not say it (no opening lines on this booth, a resumed visit, the opening skipped), it is said, by her,
+    // right before the first line known to be hers when the turn is planned (hers by the api, a side line). A host
+    // line the api voices with Vela only at its TTS answer (no clip of the host's on that pod) is the clip
+    // manifest's to fix (#487), not a reason to name Vela before a line the host may well say herself.
+    const velaMay = (l: Line) => l.speaker === "vela" || l.source === "side";
+    const meet = velaIntro.replace(/\{name\}/g, presentation.vela.name).trim();
+    const first = meet && !velaMet(sessionId) ? lines.findIndex(velaMay) : -1;
+    if (first >= 0) {
+      lines.splice(first, 0, { id: VELA_MEET_ID, text: meet, source: "side", speaker: "vela", video: null });
+    }
     // #429: words heard and not yet sent when a new turn starts are dropped with their socket: a final still
     // on its way for them is never read as the answer to what she asks now. (Nothing heard: the same socket.)
     if ((sttStatus === "listening" || sttStatus === "connecting") && (stt.text.trim() || turn.heard.trim())) sttStop();
@@ -412,7 +435,7 @@ export default function StageScreen({
       if (name) setAskedBy((map) => new Map([...map, [asked, name]]));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the microphone's status only decides whether to stop it
-  }, [chat.msgs, chat.queue.length, copy, holding, inIntro, introLines, opening, settings, notSaid, followup, state.question, state.utterance, sttReset, lineVideos, videoFor, presentation]);
+  }, [chat.msgs, chat.queue.length, copy, holding, inIntro, introLines, opening, settings, notSaid, followup, state.question, state.utterance, sttReset, lineVideos, videoFor, presentation, velaIntro, sessionId]);
 
   // ── the step in progress: say it, or let the glance / the turn take its time ──
   const step = currentStep(turn);
@@ -429,11 +452,20 @@ export default function StageScreen({
       return () => window.clearTimeout(id);
     }
     const { line } = step;
+    // 3f.2 (#271 item 3): the introduction put ahead of her first line is passed over when the opening, queued
+    // before it, has said it in the meantime: never twice.
+    if (line.id === VELA_MEET_ID && velaMet(sessionId)) {
+      done();
+      return;
+    }
+    // She has met the patient once her introduction is actually said (a skipped opening has not said it, so
+    // it comes before her first line).
+    if (step.by === "vela" && velaIntro && line.text === velaIntro.replace(/\{name\}/g, presentation.vela.name).trim()) markVelaMet(sessionId);
     const read = readingMs(line.text) / rate;
     const t0 = performance.now();
     shownAt.current = { at: stepAt, since: t0 };
     // A line with no playable pre-rendered clip that is Vela's is asked of her voice (the on-prem one) by name.
-    if (maySpeak) speak({ id: line.id, text: line.text, clip: line.clip ?? null, ...(heardVoice(step.by, line.clip) === "vela" ? { speaker: "vela" as const } : {}) });
+    if (maySpeak) speak({ id: line.id, text: line.text, clip: line.clip ?? null, ...(heardVoice(step.by, line.clip) === "vela" || line.id === VELA_MEET_ID ? { speaker: "vela" as const } : {}) });
     // Words light in time with her voice; without a voice, at reading pace.
     const tick = window.setInterval(() => {
       const p = voiceProgress();
@@ -588,6 +620,8 @@ export default function StageScreen({
     const keyed = keyedRef.current;
     const before = typedRef.current.trim();
     setTyped((v) => (keyed && v ? [draft.text.trim(), v].filter(Boolean).join(" ") : before && before !== draft.text.trim() ? `${before} ${draft.text}` : draft.text));
+    // Shown, not opened for editing (owner request 2026-12-24): keys already typed on a keyboard keep the field.
+    setHeldReview(!keyed);
     setKb(true);
     setFocusKey((n) => n + 1);
   };
@@ -705,6 +739,7 @@ export default function StageScreen({
     hush();
     carryHeard();
     send({ type: "tap", settings });
+    setHeldReview(false);
     setKb(true);
     setFocusKey((n) => n + 1);
   };
@@ -744,6 +779,13 @@ export default function StageScreen({
   // The turn's line videos load while the lines before them are said, so each starts with its voice.
   const turnVideos = turn.steps.flatMap((x) => (x.kind === "say" && x.line.video ? [x.line.video] : [])).join("\n");
   const hostPreload = useMemo(() => [...HOST_CLIPS, ...(turnVideos ? turnVideos.split("\n") : [])], [turnVideos]);
+  // Owner 2026-12-24: a host line said without its own lip-synced video is logged once, with why.
+  const sayHost = step?.kind === "say" && voiceAt(step) === "host" ? step : null;
+  useEffect(() => {
+    if (phase !== "speaking" || !sayHost || lip) return;
+    const key = sayHost.line.clip ?? "";
+    lipsFallback(lineVideos.ready ? (key ? "no line video for this clip key" : "line has no clip key (live speech)") : "line video index not loaded", key || sayHost.line.text.slice(0, 40));
+  }, [phase, sayHost, lip, lineVideos.ready]);
   useEffect(() => {
     // On video the colleague is seen, so she does not look off-frame: she waits in the corner.
     toMascot({ type: "turn", phase: withHim || (video && vidaTurn && phase === "lookback") ? "idle" : phase, lip });
@@ -931,8 +973,45 @@ export default function StageScreen({
   // patient's own speech after a phrase, as the voice activity detector heard it (lib/vad.ts Backchannel),
   // at most once every few seconds. Never on a timer, never on what the page shows (a tap, a settled item).
   const nods = stt.voice.nods;
+  // Owner findings 11-12 (stage/idleMotion.ts): her own small moves while she waits, and her reactions while
+  // she listens: looking up when the floor opens, "I see" (the nod) at a pause after a phrase, jotting at a
+  // finished phrase, leaning in to a long stretch of speech, a thoughtful "hmm" at a long silence.
+  const idleRnd = useMemo(() => seeded(seedOf(sessionId)), [sessionId]);
+  const idleClock = useRef<IdleClock | null>(null);
+  const mascotNow = useRef(mascot);
+  const idleFeed = useRef<(e: IdleEvent) => void>(() => {});
+  useLayoutEffect(() => {
+    mascotNow.current = mascot;
+    idleFeed.current = (e) => {
+      const now = performance.now();
+      const m = mascotNow.current;
+      const r = idleStep(idleClock.current ?? initialIdle(now, idleRnd), e, now, { playing: m.playing, busy: !!m.reaction, serious: m.serious, failed: m.failed }, idleRnd);
+      idleClock.current = r.clock;
+      // Reduced motion: she rests and nods, but makes no moves of her own.
+      if (!r.clip || !presentation.mascot.clips_enabled || (reduced && r.clip !== "l_see")) return;
+      toMascot({ type: "react", clip: r.clip, has: true });
+    };
+  });
   useEffect(() => {
-    if (nods > 0 && micLive) toMascot({ type: "react", clip: "nod", has: !!MANIFEST.clips.nod });
+    const id = window.setInterval(() => idleFeed.current({ type: "tick" }), IDLE_TICK_MS);
+    return () => window.clearInterval(id);
+  }, []);
+  const lookingUp = mascot.playing === "look_up";
+  useEffect(() => {
+    if (lookingUp) idleFeed.current({ type: "floor" });
+  }, [lookingUp]);
+  const patientSpeaks = micLive && stt.voice.speech;
+  useEffect(() => idleFeed.current({ type: "speech", on: patientSpeaks }), [patientSpeaks]);
+  const finalNow = stt.finalText.trim();
+  useEffect(() => {
+    if (finalNow && micLive) idleFeed.current({ type: "final" });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per finished phrase
+  }, [finalNow]);
+  // Her "I see" where it is bundled (its stand-in is that nod).
+  useEffect(() => {
+    if (nods === 0 || !micLive) return;
+    if (playable("l_see", mascotNow.current.failed)) idleFeed.current({ type: "phrase" });
+    else toMascot({ type: "react", clip: "nod", has: !!MANIFEST.clips.nod });
   }, [nods, micLive]);
 
   const collected = state.collected ?? null;
@@ -1060,17 +1139,40 @@ export default function StageScreen({
 
   // ── the dock: one shape, its form by what is asked ──
   const ask = chat.ask;
+  /** One answer dock per question: a new question gets new keys, so their entrance plays every time. */
+  const dockKey = ask ? `${ask.kind}:${"q" in ask ? ask.q.item_id : ""}` : "none";
   const scriptDone = turn.at >= turn.steps.length;
   // The answer control comes with the question: not before the colleague has asked, never while waiting.
   const asked = scriptDone || !turn.steps.slice(turn.at).some((x) => x.kind === "lookaway" || (x.kind === "say" && x.role === "handover"));
   const canAnswer = !!copy && !!ask && !chat.waiting && !turn.waiting && chat.queue.length === 0 && asked && !inIntro;
+  // Owner 2026-12-24: a question's answer options come once she has finished asking it (its voice and video
+  // over: the turn's script is done; a barge-in ends the script at once). Once shown for a question they stay
+  // (a replay does not hide them). The booth never stalls: when no voice sounds for the question (no clip, it
+  // failed, speech off or muted), they come 600 ms after its words are shown.
+  const optionsFor = ask?.kind === "question" ? ask.q.item_id : null;
+  const [optionsShownFor, setOptionsShownFor] = useState<string | null>(null);
+  const optionsNow = !!optionsFor && revealNow({ scriptDone, maySpeak, muted: turn.muted, typing: kb });
+  useEffect(() => {
+    if (!optionsFor || optionsShownFor === optionsFor) return;
+    // Marks this question's options as shown once revealed (a one-way latch per question, kept as an effect so
+    // the reveal timing stays exactly as signed for v1.0.0).
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (optionsNow) return setOptionsShownFor(optionsFor);
+    if (voiceAsking(phase)) return;
+    const id = window.setTimeout(() => setOptionsShownFor(optionsFor), OPTIONS_AFTER_MS);
+    return () => window.clearTimeout(id);
+  }, [optionsFor, optionsShownFor, optionsNow, phase]);
+  const optionsShown = revealed(optionsFor, optionsShownFor, optionsNow);
   const micLost = voiceAllowed && (sttStatus === "denied" || sttStatus === "error");
   const quality = latest?.quality ?? null;
+  // Why the «!» shows (owner request 2026-12-24): too loud, too quiet or too noisy, from the same verdict.
+  const poorWhy = poorReason(latest);
+  const micReason = micLive && poorWhy ? s.micReason[poorWhy] : null;
   const listening = (
     <Listening
       label={turn.muted || micLost ? s.muted : phase === "thinking" ? s.waiting : hint ? s.hearing[hint] : s.listening}
       live={micLive}
-      meter={{ level: stt.level, speech: stt.voice.speech, quality, label: s.hearing.meter, qualityLabel: quality === "good" ? s.hearing.qualityGood : s.hearing.qualityPoor }}
+      meter={{ level: stt.level, speech: stt.voice.speech, quality, label: s.hearing.meter, qualityLabel: quality === "good" ? s.hearing.qualityGood : (micReason ?? s.hearing.qualityPoor) }}
     />
   );
   // On-site spec D3 (voice stays primary): while an answer is asked and no field has the focus, any printable
@@ -1087,6 +1189,7 @@ export default function StageScreen({
         hush();
         send({ type: "tap", settings });
         setTyped((v) => v + ch);
+        setHeldReview(false);
         setKb(true);
         setFocusKey((n) => n + 1);
       },
@@ -1138,6 +1241,7 @@ export default function StageScreen({
           focusKey={focusKey}
           sendLabel={heardDraft ? s.heardSend : undefined}
           voiceLabel={heardDraft ? s.heardAgain : undefined}
+          review={heardDraft && heldReview ? { label: s.heardEdit, onEdit: () => (setHeldReview(false), setFocusKey((n) => n + 1)) } : undefined}
         />
       </>
     ),
@@ -1193,7 +1297,11 @@ export default function StageScreen({
       kind: "keys",
       node: (
         <>
-          {(tail ? list.slice(0, -1) : list).map((k, n) => key(k, n))}
+          {/* 3f.2 (owner, #271 item 4a): the choices share the tray's width, side by side when they fit */}
+          {(() => {
+            const shown = tail ? list.slice(0, -1) : list;
+            return shown.length > 1 && shown.length <= 3 ? <div className="sg-keys">{shown.map((k, n) => key(k, n))}</div> : shown.map((k, n) => key(k, n));
+          })()}
           <div className="sg-row">
             {tail ? key(tail, list.length - 1, true) : null}
             {kbKey(list.length)}
@@ -1335,6 +1443,42 @@ export default function StageScreen({
         if (multi && !c.quiet) return dispatch({ type: "toggle", code: o.code });
         tapAnswer(c.label, () => (c.value === undefined ? void convo.interpret(q, c.label, "typed") : convo.pick(q, c.value, c.label)));
       };
+      // A pack's body-place question (pain_sites, skin_sites) opens the body map: the pack's own codes and labels
+      // are its regions (bodymap/sites.ts), the controls in the overlay's signed words (`q.body_map.ui`).
+      if (multi && q.body_map && isBodySiteItem(q.item_id)) {
+        const regions = options.map((o) => ({ code: o.code, label: o.label, view: "front", side: "" }));
+        return {
+          kind: "opts", shown,
+          alt: cancel,
+          node: (
+            <>
+              <BodyMap
+                regions={regions}
+                view="front"
+                picked={a.picked}
+                ui={q.body_map.ui}
+                item={q.item_id}
+                child={!!state.answerer && state.answerer.age_band !== "teen"}
+                proxy={state.answerer?.value === "parent"}
+                onSet={(codes) => dispatch({ type: "placeSet", codes })}
+              />
+              <div className="sg-row">
+                {exclusive.map((o, n) => (
+                  <Key key={o.code} kind="quiet" grow n={n} wrap onClick={() => pickOne(o)}>
+                    {o.label}
+                  </Key>
+                ))}
+                {kbKey(exclusive.length)}
+              </div>
+              <Key kind="pri" n={exclusive.length + 1} disabled={a.picked.length === 0} onClick={() => tapAnswer(labels, () => void convo.submit(q, a.picked, labels, "typed"))}>
+                <Ico name="check" />
+                {s.next}
+              </Key>
+              {tray}
+            </>
+          ),
+        };
+      }
       return {
         kind: "opts", shown,
         alt: cancel,
@@ -1383,6 +1527,7 @@ export default function StageScreen({
         ),
       };
     if (!canAnswer || !ask || !copy) return { kind: "none", node: null };
+    if (!optionsShown) return { kind: "none", node: null };
     // Sim review r25 U1: after a second unread reply the answer buttons are offered, also while typing.
     // #429: what was heard for a choice question stands in the field under its options (they stay in view);
     // the full keyboard comes once the patient touches the field.
@@ -1711,7 +1856,10 @@ export default function StageScreen({
   const byCol = !!shownCast && shownCast.speaker !== "viva";
   // The caption over an off-screen voice: the colleague's name, or "Vela soruyor" (signed phrase).
   // In the opening Vela introduces herself: her name alone, not "Vela soruyor".
-  const offName = shownBy === "vela" ? (inIntro ? presentation.vela.name : (copy?.p.offscreen_asks ?? t.chat.phrases.offscreen_asks).replace("{name}", presentation.vela.name)) : presentation.colleague.name;
+  // 3f.2 (owner, #271 item 2): "Vela soruyor" only over a question she asks; over any other line of hers (the
+  // safety line, a lead-in the api had her voice because the host has no clip of it on this pod) her name alone.
+  const velaAsks = !inIntro && !!shown?.line.question;
+  const offName = shownBy === "vela" ? (velaAsks ? (copy?.p.offscreen_asks ?? t.chat.phrases.offscreen_asks).replace("{name}", presentation.vela.name) : presentation.vela.name) : presentation.colleague.name;
   // The tile over her torso: the patient's words as they are heard, or why they cannot be heard.
   // The distance hint stands in the listening bar where the dock has one, else in this tile (no words yet).
   // Why she cannot hear is no longer this tile's line: it is its own notice (MicNotice, below).
@@ -1873,18 +2021,35 @@ export default function StageScreen({
             <Mascot
               className="sg-viva"
               preload={hostPreload}
+              warm={presentation.mascot.clips_enabled}
               frame={padMode && padClip ? padFrame(frame(mascot, mascotSettings), padMode, padClip) : frame(mascot, mascotSettings)}
               onEnded={() => toMascot({ type: "ended" })}
               onWrapped={() => toMascot({ type: "wrapped" })}
-              onFailed={(clip) => toMascot({ type: "failed", clip })}
-              onLate={(clip) => toMascot({ type: "late", clip })}
-              onHeld={(clip, on) => toMascot({ type: "held", clip, on })}
+              onFailed={(clip) => {
+                lipsFallback("video failed to load or decode", clip);
+                toMascot({ type: "failed", clip });
+              }}
+              onLate={(clip) => {
+                lipsFallback("video could not follow its voice in time", clip);
+                toMascot({ type: "late", clip });
+              }}
+              onHeld={(clip, on) => {
+                if (on) lipsFallback("voice stalled under the video", clip);
+                toMascot({ type: "held", clip, on });
+              }}
             />
           ) : null}
           {/* The colleague is seen only on video; by voice he is a caption with his name, never an avatar. */}
           {/* Vela is never seen: while she speaks the colleague's figure is not on the stage either. */}
           {video && !velaTurn && presentation.mascot.enabled ? (
-            <Mascot className="sg-col" frame={colleagueFrame(phase === "colleague" && voiceAt(step) === "colleague" && sounding, mascotSettings, colFailed)} onFailed={(clip) => setColFailed((f) => [...f, clip])} />
+            <Mascot
+              className="sg-col"
+              // Owner 2026-12-24: while the host introduces him, his own character video (loaded ahead through the opening).
+              frame={colleagueFrame(phase === "colleague" && voiceAt(step) === "colleague" && sounding, mascotSettings, colFailed, MANIFEST, undefined, meetFigure)}
+              preload={inIntro ? COLLEAGUE_CLIPS : []}
+              warm={inIntro && presentation.mascot.clips_enabled}
+              onFailed={(clip) => setColFailed((f) => [...f, clip])}
+            />
           ) : null}
 
           <main className="sg-say" onPointerDownCapture={(e) => (e.target as Element).closest?.(".sg-listen") || send({ type: "tap", settings })}>
@@ -1977,11 +2142,12 @@ export default function StageScreen({
           </Glass>
           {voiceAllowed ? (
             <Glass lens={lens} className="sg-hist sg-mic">
-              <button type="button" aria-label={turn.muted ? s.micOn : s.micOff} aria-pressed={!turn.muted} onClick={() => send({ type: "mute", on: !turn.muted })}>
+              <button type="button" aria-label={micReason ? `${turn.muted ? s.micOn : s.micOff}. ${micReason}` : turn.muted ? s.micOn : s.micOff} aria-pressed={!turn.muted} onClick={() => send({ type: "mute", on: !turn.muted })}>
                 <Ico name={turn.muted ? "micOff" : "mic"} />
               </button>
-              {/* How the last answer was heard, on every dock (the listening bar is not on all of them). */}
-              {micLive && quality ? <QualityMark className="sg-qmark--badge" q={quality} label={quality === "good" ? s.hearing.qualityGood : s.hearing.qualityPoor} /> : null}
+              {/* How the last answer was heard, on every dock (the listening bar is not on all of them); the «!»
+                  always with its reason (owner request 2026-12-24). */}
+              {micLive && quality ? <MicMark className="sg-qmark--badge" q={quality} goodLabel={s.hearing.qualityGood} reason={micReason} /> : null}
             </Glass>
           ) : null}
           {presentation.reports.enabled && state.screen !== "red" ? (
@@ -2016,7 +2182,10 @@ export default function StageScreen({
               style={{ "--glow": micLive && turn.voiced ? Math.min(1, stt.level * 2.2).toFixed(2) : 0 } as React.CSSProperties}
               onSize={(z) => setSize((p) => (p.dh === z.h && p.dkw === z.w ? p : { ...p, dh: z.h, dkw: z.w }))}
             >
-              {dock.node}
+              {/* Keyed by the question (kit 3f.2, owner: "the answer options appear plain"): two questions in a
+                  row with the same answers (yes/no, or the same codes) reused the same buttons, so their
+                  designed entrance (sg-keyin, staggered by --i) ran only once per run of such questions. */}
+              <Fragment key={dockKey}>{dock.node}</Fragment>
             </Glass>
           </div>
           {dock.alt && !osk ? (
