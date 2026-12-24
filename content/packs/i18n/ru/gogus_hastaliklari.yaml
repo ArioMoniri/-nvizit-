@@ -4,10 +4,13 @@
 # (staff_note_tr, never translated) only; no translated text changed.
 # Re-pinned to pack revision 30 (owner decision 131, 2026-12-22): `coughing_blood` moved to common with its
 # signed translation; no new translated text.
+# Re-pinned to pack revision 33 (2026-12-22): the new lines of this revision are signed by the owner in the clinician
+# role on 2026-12-23 (decision 160) on the AI-draft basis of decision 144 (AI translation, to be reviewed by a native
+# speaker); no other translated text changed.
 translation_version: 1
 pack_id: gogus_hastaliklari
 language: ru
-source_sha256: 5227579e6f3e5b76cfdff723dc9133547be8d676675f23aa4e16df8726a2434e
+source_sha256: dd3a8161516e2dcedcf5763c0fb2618dea887cd10bcb949ebe5cd6cf1ac62b0e
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-18"}
 department_name: Пульмонология
@@ -83,5 +86,11 @@ items:
   reliever_failing:
     label: "Ингалятор для снятия приступа действует слабее"
     text: "За последние дни Ваш ингалятор для снятия приступа стал действовать слабее?"
+  sudden_breathless_onset:
+    label: "Внезапно начавшаяся одышка"
+    text: "Ваша одышка началась внезапно, сегодня или в последние несколько дней?"
+    proxy: "Одышка у пациента началась внезапно, сегодня или в последние несколько дней?"
+    told: "Вы сказали, что одышка началась внезапно, сегодня или в последние несколько дней. Это так?"
+    told_proxy: "Вы сказали, что одышка у пациента началась внезапно, сегодня или в последние несколько дней. Это так?"
 red_scripts:
   s_red_chest: Сотруднику уже сообщили. К Вам сейчас же подойдут. А пока сядьте и отдохните.

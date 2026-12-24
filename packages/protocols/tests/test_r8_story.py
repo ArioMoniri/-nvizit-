@@ -24,6 +24,7 @@ from conftest import REPO_PACKS
 from eventlog import Log
 
 from onvizit_protocols import EngineState, PackRegistry, SessionEngine
+from onvizit_protocols.decision_model import load_tables
 from onvizit_protocols.narrative_fill import (
     complaint_from_narrative,
     concerns_from_narrative,
@@ -35,6 +36,12 @@ from onvizit_protocols.narrative_fill import (
 from onvizit_protocols.told_derivations import told_derivations
 
 _REPO = PackRegistry.load(REPO_PACKS)
+#: The ortopedi decision table's signed ``implies`` pairs, as the booth passes them (sim review r28 R1):
+#: since pack revision 33 (decision 160) `pain_location` is read by `r_fall_hip_cannot_bear`, so only these
+#: may fill it.
+_ORTO_SIGNED = frozenset(
+    (i.source, i.item) for i in load_tables(REPO_PACKS.parent / "decision", _REPO)["ortopedi"].implies
+)
 
 P1 = (
     "merdiven çıkarken boğrum sıkışıyı, durunca geciyi birkac dakkada. simdi agri yok. "
@@ -345,7 +352,8 @@ def _derived(
     engine: SessionEngine, dept: str, facts: list[dict[str, Any]], answers: dict[str, Any] | None = None
 ) -> dict[str, Any]:
     state = _state(engine, dept, facts, answers)
-    return {i: (v, src) for i, v, src in told_derivations(_REPO.pack(dept), state)}
+    signed = _ORTO_SIGNED if dept == "ortopedi" else ()
+    return {i: (v, src) for i, v, src in told_derivations(_REPO.pack(dept), state, signed=signed)}
 
 
 def test_f7_pain_sites_bel_implies_the_back_location(engine: SessionEngine) -> None:

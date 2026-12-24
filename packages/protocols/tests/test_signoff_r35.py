@@ -78,7 +78,8 @@ def _flow2(answers: dict[str, Any]) -> Any:
 
 def test_each_rule_reads_the_signed_threshold_or_a_bilmiyorum_to_the_week() -> None:
     raw = _raw(DEPT)
-    assert raw["version"] == "0.1.8"
+    # 0.1.9: combined at integration with revision 33 (decision 160) on the hospital line, no wording change
+    assert raw["version"] == "0.1.9"
     text = (REPO_PACKS / f"{DEPT}.yaml").read_text(encoding="utf-8")
     assert "Pack revision 35" in text and "decision 158" in text
     rules = {r["id"]: r for r in raw["red_rules"]}
@@ -191,13 +192,16 @@ def test_translations_are_re_pinned_with_no_new_text() -> None:
 
 def test_signoff_records_revision_35() -> None:
     text = SIGNOFF.read_text(encoding="utf-8")
-    assert "**Signed (revision 35).**" in text
+    assert any(
+        f"**Signed (revision {n}).**" in text for n in (35, 36, 37, 38, 39, 40, 41)
+    )  # or a later revision
     head = text.split("## Status", 1)[0]
     assert (
         "revision 35 (the pre-eclampsia warning signs red with the week unknown) by the clinician "
         "(role only), owner decision 158" in head
     )
-    assert "2026-12-23 (revision 35)" in head
+    # With the later revisions of the day (33 and 36 to 39) on the hospital line: "revisions 33 and 35–39".
+    assert any(d in head for d in ("2026-12-23 (revision 35)", "2026-12-23 (revisions 33 and 35–39)"))
     status = text.split("## Status", 1)[1].split("## Signed pack hashes", 1)[0]
     para = next(p for p in status.split("\n\n") if p.startswith("Revision 35 "))
     assert "owner decision 158" in para and "no new patient-facing wording" in para
@@ -208,8 +212,9 @@ def test_signoff_records_revision_35() -> None:
     assert "decision 158" in row and row.endswith("| The clinician (role only), 2026-12-23, decision 158 |")
     table = text.split("## Signed pack hashes", 1)[1].split("## Pending re-signoff", 1)[0]
     rows = re.findall(r"^\| `([a-z_]+)` \| `([0-9a-f]{64})` \|$", table, re.M)
-    # The new hash is the last row, from PackRegistry.pack_hash; the revision-34 row stays as history.
-    assert rows[-1] == (DEPT, REG.pack_hash(DEPT))
+    # The new hash is the department's last row, from PackRegistry.pack_hash; the revision-34 row stays as
+    # history (later revisions add other departments' rows after it).
+    assert [r for r in rows if r[0] == DEPT][-1] == (DEPT, REG.pack_hash(DEPT))
     assert (DEPT, R34_HASH) in rows
     for dept in (d.code for d in REG.departments()):
         assert (dept, REG.pack_hash(dept)) in rows, dept

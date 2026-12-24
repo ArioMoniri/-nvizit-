@@ -4,12 +4,14 @@
 # pack revision 22; family_bridge: 2026-12-19, pack revision 23; offscreen_asks: 2026-12-20, owner decision 103,
 # by role clinician; side_reply_*, side_return, off_topic_redirect, restate_ack, why_* and premise_confirm*:
 # 2026-12-20, signed by the clinician role, owner decision 105; closing_question: owner decision 106; hearing_*: 2026-12-23, signed by the clinician role, owner decision 162; vela_intro: 2026-12-23, signed by the clinician role, owner decision 162,
-# on the AI-draft basis of decision 144, review: ai_draft_native_review_pending) on the instruction of the
+# on the AI-draft basis of decision 144, review: ai_draft_native_review_pending; declined_ack, declined_close: 2026-12-23,
+# signed by the clinician role, owner decision 160, on the AI-draft basis of decision 144,
+# review: ai_draft_native_review_pending) on the instruction of the
 # clinical owner. source_sha256 is the hash of the Turkish phrases it translates.
 language: ar
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-19"}
-source_sha256: "86d33a0d4a2e18467b4c5583bd16a0df57db179b2b7e401ffe4aea6f7940880f"
+source_sha256: "5e07d586e17cc678d481107149bb17c6d104cf156154ca51084d5320199348ad"
 phrases:
   - id: greeting
     text: "مرحبًا، أهلًا وسهلًا بكم."
@@ -136,3 +138,7 @@ phrases:
     text: "لم أفهمكم تمامًا. هل يمكنكم قول ذلك مرة أخرى؟"
   - id: vela_intro
     text: "وأنا {name}. لن تروني على الشاشة، بل ستسمعون صوتي فقط: وإذا طُرح سؤال لم يُعَدّ مسبقًا فأنا من يطرحه عليكم."
+  - id: declined_ack
+    text: "أفهم ذلك، لا بأس إن كنتم لا ترغبون في الحديث. من أجل سلامتكم سأطرح عليكم بضعة أسئلة قصيرة فقط."
+  - id: declined_close
+    text: "شكرًا لكم. هذا كل شيء. سيتحدث معكم طبيبكم وجهًا لوجه؛ يُرجى انتظار دوركم."

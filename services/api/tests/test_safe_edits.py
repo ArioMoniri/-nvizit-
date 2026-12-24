@@ -11,6 +11,7 @@ import pytest
 from tests import test_confirm_redflag as redflag
 from tests.conftest import client_for
 from tests.flows import give_consent, start
+from tests.replay_r21 import replay
 from tests.test_confirm_redflag import (
     answer_all,
     at_narrative,
@@ -267,7 +268,16 @@ async def test_a_child_told_as_son_or_daughter_is_a_pending_sex_fact(
         state = await say(client, sid, text=text, done=True)
         pending = {f["item_id"]: f for f in state["pending_confirmations"]}
         assert pending["sex"]["value"] == sex
-        assert "sex" in state["deferred"]
+        # Pack revision 33 (owner decision 160; decision 155): pediatri's `t_child_testis` reads the sex and
+        # opens the red flag `child_testicular_pain`, so the told sex is checked at once, first (P10, as every
+        # item whose trigger opens a red flag), never held for the end check.
+        assert "sex" not in state["deferred"], state["deferred"]
+        state, asked = await replay(client, sid, state, {}, stop="sex", limit=6)
+        assert state["screen"] == "question" and state["question"]["item_id"] == "sex", (
+            asked,
+            state["screen"],
+        )
+        assert state["question"]["confirm_tr"], state["question"]  # the told sex, checked
 
 
 async def test_no_sex_fact_outside_paediatrics_or_for_two_children(make_app, staff_headers, inference):

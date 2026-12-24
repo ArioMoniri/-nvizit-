@@ -3458,6 +3458,105 @@ html:has(.stg) {
   .stg .sg-say,
   .stg .sg-actor {
     transition-property: opacity, background-color, color, box-shadow !important;
+/* Pack revision 41 (owner decision 214, #445): the children counts on one screen, styled inside their own
+   container only (no other chip or stepper on the stage changes). One label column of one width so the counts
+   line up, 64 × 64 − / + keys with 8px gaps, and "Tamam" as the stage's primary key. On a narrow screen the
+   label sits above its − n + row, so nothing overflows the card, which grows in height. */
+.stg .pw-pagecounts {
+  display: grid;
+  gap: 0.75rem;
+  justify-items: start;
+  min-width: 0;
+  max-width: 100%;
+}
+.stg .pw-pagecounts__text {
+  font-size: var(--t-d);
+  font-weight: 650;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.stg .pw-pagecounts .pw-stepper {
+  display: grid;
+  /* the value column holds two digits at the value's size (the counts go up to 15) */
+  grid-template-columns: 7.5rem 64px calc(var(--t-xl) * 1.5) 64px;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+}
+.stg .pw-pagecounts__label {
+  font-size: var(--t-d);
+  font-weight: 600;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.stg .pw-pagecounts .pw-stepper__btn {
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  border: 0;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--key);
+  color: var(--ink);
+  box-shadow: var(--edge);
+  font-size: 2rem;
+  font-weight: 700;
+  line-height: 1;
+  transition: transform var(--d-quick) var(--e-out);
+}
+.stg .pw-pagecounts .pw-stepper__btn:active:not(:disabled) {
+  transform: scale(0.955);
+  transition-duration: var(--d-press);
+}
+.stg .pw-pagecounts .pw-stepper__btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.stg .pw-pagecounts .pw-stepper__value {
+  text-align: center;
+  font-size: var(--t-xl);
+  font-weight: 800;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+.stg .pw-pagecounts__help {
+  font-size: var(--t-b);
+  color: var(--ink-3);
+}
+.stg .pw-pagecounts > .pw-chip--primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 64px;
+  min-width: 64px;
+  padding: 0 1.75rem;
+  border: 0;
+  border-radius: 999px;
+  background: var(--sg-accent);
+  color: #fff;
+  font-weight: 650;
+  transition: transform var(--d-quick) var(--e-out);
+}
+.stg .pw-pagecounts > .pw-chip--primary:active {
+  transform: scale(0.955);
+  transition-duration: var(--d-press);
+}
+/* the counters' card grows to hold them (the dock's card caps it at 40–52vh for long lists) */
+.sg-dock[data-d="card"] .sg-card:has(> .pw-pagecounts),
+.sg-card:has(> .pw-pagecounts) {
+  max-height: none;
+}
+@media (max-width: 480px) {
+  .stg .pw-pagecounts .pw-stepper {
+    grid-template-columns: 64px calc(var(--t-xl) * 1.5) 64px;
+    row-gap: 4px;
+  }
+  .stg .pw-pagecounts__label {
+    grid-column: 1 / -1;
   }
 }
 /* Kit 3f.1: the T.C. number's field lies over its slots, unseen (the slots show the digits): it takes typing

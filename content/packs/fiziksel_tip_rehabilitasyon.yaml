@@ -2,10 +2,19 @@
 # Pack revision 31 (clinical owner approval of 2026-12-22, decision 134, docs/review/signoff-r31.md, item N18;
 # clinician role): a told back pain ("belim ağrıyor") opens the signed ortopedi back-pain red flags, their wording,
 # trigger and rules unchanged (`back_pain`: bladder or bowel control, saddle numbness, leg weakness, leg numbness).
+# Pack revision 33 (signed, owner decision 160; owner decision 155, 2026-12-22): the red-flag audit's must-add
+# items (new wording, rules and told-flag cues; reused signed items), signed as drafted on 2026-12-23.
+# Pack revision 38 (signed, owner decision 201, 2026-12-23, clinician role; docs/review/signoff-r38.md): revisions 31 and 33 were drafted
+# apart and are reconciled here as their union, so no red flag of either is lost. One module and one trigger
+# (revision 33's `back_pain_screen` / `t_back_pain_screen`, opened by a back or a right or left leg pain, which covers
+# revision 31's back), every item of both (`bladder_bowel_change`, `saddle_anaesthesia`, `weakness_progressive`,
+# `leg_weakness`, `leg_numbness`), each RED rule once, one RED script (`s_red_fiziksel_tip_rehabilitasyon`; revision
+# 31's `s_red_ftr` had the same signed text, so the same clip), `y_leg_weakness` and one `y_red_flag_unknown` naming
+# all three red flags. Every outcome of both revisions is unchanged; no wording is new.
 dsl_version: 2
 kind: department
 pack_id: fiziksel_tip_rehabilitasyon
-version: "0.1.2"
+version: "0.1.3"
 department: {code: fiziksel_tip_rehabilitasyon, name_tr: "Fiziksel Tıp ve Rehabilitasyon"}
 includes: [common, common_genel, ddx_chest_pain, ddx_headache, ddx_abdominal_pain]
 budget:
@@ -24,73 +33,109 @@ triage_texts:
   GREEN: "Çok teşekkür ederiz, hepsi bu kadar. Lütfen sıranızı bekleyin, sizi çağıracağız."
   YELLOW: "Çok teşekkür ederiz, hepsi bu kadar. Lütfen sıranızı bekleyin, sizi çağıracağız."
   RED: "Lütfen hemen görevliye haber verin. Size hemen yardımcı olacağız."
-# Pack revision 31 (sign-off item N18, decision 134): the signed ortopedi module, items, trigger and rules.
 modules:
-  - {id: back_pain, title_tr: "Bel ağrısı"}
+  # Pack revision 33 (signed, owner decision 160; owner decision 155, red-flag audit must-add). Pack revision 38
+  # (draft): it also holds revision 31's back module items (N18, decision 134; module `back_pain` retired here).
+  - {id: back_pain_screen, title_tr: "Bel ağrısı"}
 items:
+  # Pack revision 31 (N18, decision 134) and pack revision 33 (decision 155, signed in decision 160): the signed
+  # beyin_cerrahisi / ortopedi item, reused here.
   - id: bladder_bowel_change
     kind: yes_no
     tier: T0
     red_flag: true
-    module: back_pain
+    module: back_pain_screen
     section: warning_signs
     label_tr: "Bel ağrısıyla idrar veya dışkı tutmada yeni sorun"
     text_tr: "Bel ağrınızla birlikte idrarınızı ya da dışkınızı tutmakta yeni bir sorun başladı mı?"
+    # Pack revision 33 (owner decision 152, signed in decision 160): the confirmation of a told "yes".
+    text_told_tr: "Bel ağrınızla birlikte idrarınızı ya da dışkınızı tutmakta yeni bir sorun başladığını söylediniz. Doğru anladım mı?"
+    text_told_proxy_tr: "Hastanın bel ağrısıyla birlikte idrarını ya da dışkısını tutmakta yeni bir sorun başladığını söylediniz. Doğru anladım mı?"
+    # Pack revision 15 (sign-off item 15): the plain wording on a not-understood reply.
     text_simple_tr: "Bel ağrınızla birlikte çişinizi ya da büyük tuvaletinizi tutmakta yeni bir sorun başladı mı?"
+  # Pack revision 31 (N18) and pack revision 33 (decision 155, signed in decision 160): the signed ortopedi item.
   - id: saddle_anaesthesia
     kind: yes_no
     tier: T0
     red_flag: true
-    module: back_pain
+    module: back_pain_screen
     section: warning_signs
     label_tr: "Apış arasında uyuşma"
     text_tr: "Apış aranızda ya da oturduğunuz bölgede yeni başlayan bir uyuşma var mı?"
+    # Pack revision 33 (owner decision 152, signed in decision 160): the confirmation of a told "yes".
+    text_told_tr: "Apış aranızda ya da oturduğunuz bölgede yeni başlayan bir uyuşma olduğunu söylediniz. Doğru anladım mı?"
+  # Pack revision 33 (signed, owner decision 160; owner decision 155): the signed ortopedi item, reused here.
+  - id: weakness_progressive
+    kind: yes_no
+    tier: T0
+    red_flag: true
+    module: back_pain_screen
+    section: warning_signs
+    label_tr: "Artan bacak güçsüzlüğü"
+    text_tr: "Bacağınızdaki güçsüzlük gittikçe artıyor mu?"
+    # Pack revision 33 (owner decision 152, signed in decision 160): the confirmation of a told "yes".
+    text_told_tr: "Bacağınızdaki güçsüzlüğün gittikçe arttığını söylediniz. Doğru anladım mı?"
+  # Pack revision 31 (sign-off item N18, decision 134): the signed ortopedi items, YELLOW `y_leg_weakness`.
   - id: leg_weakness
     kind: yes_no
     tier: T1
-    module: back_pain
+    module: back_pain_screen
     section: details
     label_tr: "Bacakta güçsüzlük"
     text_tr: "Bacaklarınızda güçsüzlük var mı?"
   - id: leg_numbness
     kind: yes_no
     tier: T1
-    module: back_pain
+    module: back_pain_screen
     section: details
     label_tr: "Bacakta ya da ayakta uyuşma"
     text_tr: "Bacaklarınızda ya da ayaklarınızda uyuşma var mı?"
 triggers:
-  # ortopedi `t_back_pain` (revision 11); this pack has no `pain_location`, so the pain site alone.
-  - id: t_back_pain
-    when: {item: pain_sites, contains: bel}
-    activate_modules: [back_pain]
+  # Pack revision 33 (signed, owner decision 160; owner decision 155, red-flag audit must-add): a back or a right or
+  # left leg pain. Pack revision 38 (signed, decision 201): it covers revision 31's `t_back_pain` (the pain site "bel"), retired here.
+  - id: t_back_pain_screen
+    when: {any: [{item: pain_sites, contains: bel}, {item: pain_sites, contains: sag_bacak}, {item: pain_sites, contains: sol_bacak}]}
+    activate_modules: [back_pain_screen]
 precedence:
+  # Pack revision 31 (N18): the ortopedi order.
   - {before: bladder_bowel_change, after: leg_weakness}
+  # Pack revision 31 (N18) and pack revision 33 (decision 155): the red flags before the bleeding screen unless told.
   - {before: bladder_bowel_change, after: severe_bleeding, unless_told: [severe_bleeding]}
   - {before: saddle_anaesthesia, after: severe_bleeding, unless_told: [severe_bleeding]}
+  - {before: weakness_progressive, after: severe_bleeding, unless_told: [severe_bleeding]}
 clarify_templates:
+  # Pack revision 31 (N18): the signed ortopedi clarification.
   - item_id: bladder_bowel_change
     text_tr: "Bel ağrınız başladıktan sonra tuvaletinizi tutmakta zorlandığınız oldu mu?"
+red_scripts:
+  # Pack revision 33 (signed, owner decision 160): the signed RED text (ortopedi `s_red_ortho`). Pack revision 38
+  # (draft): revision 31's `s_red_ftr`, the same text, is retired into it.
+  - id: s_red_fiziksel_tip_rehabilitasyon
+    text_tr: "Görevliye haber verildi. Birisi hemen yanınıza gelecek. Bu arada oturup dinlenin."
 red_rules:
+  # Pack revision 31 (N18) and pack revision 33 (decision 155, signed in decision 160): RED in both.
   - id: r_bladder_bowel_change
     when: {item: bladder_bowel_change, eq: "yes"}
-    script_id: s_red_ftr
+    script_id: s_red_fiziksel_tip_rehabilitasyon
   - id: r_saddle_anaesthesia
     when: {item: saddle_anaesthesia, eq: "yes"}
-    script_id: s_red_ftr
+    script_id: s_red_fiziksel_tip_rehabilitasyon
+  # Pack revision 33 (signed, owner decision 160; owner decision 155, red-flag audit must-add).
+  - id: r_weakness_progressive
+    when: {item: weakness_progressive, eq: "yes"}
+    script_id: s_red_fiziksel_tip_rehabilitasyon
 yellow_rules:
+  # Pack revision 31 (sign-off item N18, decision 134).
   - id: y_leg_weakness
     when:
       any:
         - {item: leg_weakness, eq: "yes"}
         - {item: leg_numbness, eq: "yes"}
+  # Pack revision 31 (N18) and pack revision 33 (decision 155, signed in decision 160): one rule, all three.
   - id: y_red_flag_unknown
     staff_note_tr: "Yanıtlanmadı: {yanitlar}"
     when:
       any:
         - {item: bladder_bowel_change, eq: "unknown"}
         - {item: saddle_anaesthesia, eq: "unknown"}
-# The signed RED script text (ortopedi `s_red_ortho`), so the same clip.
-red_scripts:
-  - id: s_red_ftr
-    text_tr: "Görevliye haber verildi. Birisi hemen yanınıza gelecek. Bu arada oturup dinlenin."
+        - {item: weakness_progressive, eq: "unknown"}

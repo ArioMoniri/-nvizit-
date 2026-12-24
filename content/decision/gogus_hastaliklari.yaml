@@ -22,10 +22,12 @@
 # ...) → the signed red flag `breathless_at_rest`, whose cue's sentence in the story must also say "nefes"
 # (`story_subject`); P5 more cues on the second reliever row; P4 more phrases on the deny list of both reliever
 # rows. No prior, likelihood, other alert or dedupe rule changed.
+# Table for pack revision 33 (owner decision 155, 2026-12-22; signed by the owner in the clinician role, decision 160): the red-flag audit's must-add
+# items (new wording, rules and told-flag cues; reused signed items), signed as drafted on 2026-12-23.
 department: gogus_hastaliklari
-version: "0.1.4"
+version: "0.1.5"
 status: signed
-signoff: {role: "clinician", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-19", revision: 22}
+signoff: {role: "clinician", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-23", revision: 33, decision: 160}
 sources:
   - "GINA 2024 Global Strategy for Asthma Management and Prevention"
   - "GOLD 2025 Global Strategy for Prevention, Diagnosis and Management of COPD"
@@ -144,6 +146,9 @@ alerts:
     items: [reliever_failing]
     # Pack revision 22 (item P4 of the review of revision 21): the pumps and sprays that are no inhaler too.
     deny: ["burun spreyi", "bogaz spreyi", "sinek spreyi", "sac spreyi", "su pompasi", "sut pompasi", "insulin pompasi", "burun pompasi", "nazal sprey", "horlama spreyi", "agiz spreyi", "mantar spreyi", "dil alti spreyi", "agri kesici sprey", "deodorant sprey"]
+  # Pack revision 33 (signed, owner decision 160; owner decision 155): the red-flag audit's must-add items.
+  - cues: ["aniden nefes", "birden nefesim", "bir anda nefes", "nefesim birden kesildi"]
+    items: [sudden_breathless_onset]
 likelihoods:
   breathless_at_rest:
     p_yes: {pulmonary_embolism: 0.5, pneumonia_lrti: 0.25, copd: 0.2, asthma: 0.15, interstitial_lung: 0.2, default: 0.03}

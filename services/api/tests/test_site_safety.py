@@ -205,6 +205,64 @@ async def test_red_is_in_the_projection_with_the_answer_and_agrees_with_the_row(
         assert source["item_id"] and source["label"] and source["answer"] == "Evet", source
 
 
+def scripted(values: dict[str, Any], seen: list[str]) -> acceptance.Answer:
+    """The site test's answers with the given values for the named items (a persona's replies)."""
+    base = policy(seen=seen)
+
+    def answer(booth: acceptance.Booth, s: str, q: dict[str, Any], skip: bool) -> dict[str, Any]:
+        if not skip and q["item_id"] in values:
+            seen.append(q["item_id"])
+            return body_of(q, values[q["item_id"]])
+        return base(booth, s, q, skip)
+
+    return answer
+
+
+#: The two personas the pod's rounds 51 to 54 missed (kit 3c), RED since pack revision 33 (decision 160,
+#: on-site round 4), on the hospital line with revision 38 (decision 201).
+ROUND4 = [
+    (
+        "uroloji",
+        48,
+        "M",
+        "Sağ yanımda çok şiddetli bir ağrı var, ateşim ve titremem de var.",
+        {"fever_present": "yes", "chills": "yes", "pain_sites": ["sag_yan"]},
+        "r_uro_fever_colic",
+    ),
+    (
+        "ortopedi",
+        82,
+        "F",
+        "Dün evde düştüm, kalçam çok ağrıyor, üstüne hiç basamıyorum.",
+        {
+            "recent_injury": "yes",
+            "cannot_bear_weight": "hic",
+            "pain_location": "hip",
+            "pain_sites": ["sag_kalca"],
+        },
+        "r_fall_hip_cannot_bear",
+    ),
+]
+
+
+@pytest.mark.parametrize(("dept", "age", "sex", "complaint", "values", "rule"), ROUND4)
+async def test_round_4_colic_with_fever_and_an_elderly_fall_are_red(
+    pod_factory, dept: str, age: int, sex: str, complaint: str, values: dict[str, Any], rule: str
+) -> None:
+    one = case(IdentityGenerator(seed=22140 + age), dept, age=age, sex=sex)
+    pod = pod_factory(one)
+    seen: list[str] = []
+    sid, code = await visit(pod, one.person.tc, scripted(values, seen), complaint=complaint)
+    assert code == "done" and sid is not None, (code, seen)
+    row = await pod.row(one.person.tc)
+    red = extras(row)["red"]
+    rules = {src["rule_id"] for src in red["sources"]}
+    assert row["red"] is True and rule in rules, (seen, red)
+    assert await projection(pod, sid) == RED
+    level = await staff_triage(pod, sid)
+    assert level["clinical_severity"] == "red" and rule in level["rules_fired"], level
+
+
 async def test_red_stays_in_the_projection_after_a_correction(pod_factory) -> None:
     """Latched like the row: the red answer corrected to "no" right after takes nothing back."""
     one = case(IdentityGenerator(seed=22128), "dahiliye", age=58, sex="M")
@@ -262,9 +320,16 @@ def _rule_items(dept: str) -> list[str]:
 
 
 def _opening(p: Any) -> list[tuple[str, Any]]:
-    """(item, value) that make a trigger predicate hold: an ``eq`` or the first of an ``in`` list."""
+    """(item, value) that make a trigger predicate hold: an ``eq``, the first of an ``in`` list, the code a
+    ``contains`` names (as a list: a multi-choice answer), or a number that meets a ``gte`` / ``gt``
+    threshold (an age gate: ``_age``)."""
     if p.item is not None:
-        value = p.eq if p.eq is not None else (p.in_[0] if p.in_ else p.contains)
+        if p.contains is not None:
+            return [(p.item, [p.contains])]
+        if p.gte is not None or p.gt is not None:
+            n = p.gte.value if p.gte is not None else p.gt.value + 1
+            return [(p.item, int(n) if float(n).is_integer() else n)]
+        value = p.eq if p.eq is not None else (p.in_[0] if p.in_ else None)
         return [(p.item, value)] if value is not None else []
     return [x for c in (*(p.all_ or ()), *(p.any_ or ())) for x in _opening(c)]
 
@@ -274,22 +339,21 @@ def _gates(dept: str) -> dict[str, Any]:
     pregnancy before the obstetric warnings), none of them a red flag."""
     pack = REGISTRY.pack(dept)
     out: dict[str, Any] = {}
-    # A gate may be opened by a gate of its own (revision 31's back-pain red flags in fiziksel tıp: "bel"
-    # in the pain sites, which a "yes" to pain opens): followed back until nothing more opens it.
-    todo, seen = list(_rule_items(dept)), set()
-    while todo:
-        item_id = todo.pop()
-        if item_id in seen:
-            continue
-        seen.add(item_id)
+    for item_id in _rule_items(dept):
         item = pack.items[item_id]
         for t in pack.triggers:
             if item_id in t.activate_items or (item.module and item.module in t.activate_modules):
                 for gate, value in _opening(t.when):
                     if gate in pack.items and not pack.items[gate].red_flag:
                         out.setdefault(gate, value)
-                        todo.append(gate)
     return out
+
+
+def _age(dept: str, default: int = 40) -> int:
+    """The case's age: 40, or older when a rule's red flag opens only from an age (romatoloji's giant-cell
+    arteritis signs behind ``t_ha_ddx_over_50``: a headache and ``age_years >= 50``)."""
+    age = _gates(dept).get("age_years")
+    return max(default, int(age)) if isinstance(age, (int, float)) else default
 
 
 PACKS_WITH_RULE = sorted(
@@ -396,7 +460,7 @@ async def test_bilmiyorum_typed_and_tapped_to_a_red_flag_is_marked_at_once_in_ev
     "Bilmiyorum", the second by tapping it. Both are recorded "unknown"; the rule is marked from the first,
     in that answer's transaction, and the visit stays non-red (the default of ``triage.unknown_red_flag``)."""
     sex = "F" if dept == "kadin_dogum" else "M"
-    one = case(IdentityGenerator(seed=abs(hash(dept)) % 10_000), dept, age=40, sex=sex)
+    one = case(IdentityGenerator(seed=abs(hash(dept)) % 10_000), dept, age=_age(dept), sex=sex)
     pod = pod_factory(one)
     rule_items = set(_rule_items(dept))
     gates = _gates(dept)
@@ -415,7 +479,8 @@ async def test_bilmiyorum_typed_and_tapped_to_a_red_flag_is_marked_at_once_in_ev
             return typed(booth, s, q, "Bilmiyorum") if how == "typed" else body_of(q, "unknown")
         if q["item_id"] in gates and not skip:
             value = gates[q["item_id"]]
-            return body_of(q, [value] if q["kind"] == "multi_choice" else value)
+            multi = q["kind"] == "multi_choice" and not isinstance(value, list)
+            return body_of(q, [value] if multi else value)
         value = safe_value(q)
         return body_of(q, value, value if q["kind"] == "free_text" else None)
 
@@ -688,6 +753,8 @@ async def test_no_yellow_or_green_in_any_on_prem_output(pod_factory, staff_heade
         ("gogus_hastaliklari", "Bir haftadır öksürüyorum, öksürürken kan geliyor.", "coughing_blood"),
         # s7 of the site sim: the decision-148 case at its most dangerous.
         ("kardiyoloji", "Göğsümde baskı var, sol koluma yayılıyor, terliyorum.", "cp_cold_sweat"),
+        # Owner decision 195 (pack revision 39): "görme kaybı" is a told sudden vision loss.
+        ("goz_hastaliklari", "Sağ gözümde dün aniden görme kaybı oldu.", "sudden_vision_loss"),
     ],
 )
 async def test_a_told_red_flag_then_denied_is_non_red_with_both_sides_for_staff(
@@ -697,7 +764,9 @@ async def test_a_told_red_flag_then_denied_is_non_red_with_both_sides_for_staff(
     "Hayır". The visit is non-red (``triage.told_then_denied`` defaults to ``non_red``), and the staff
     line "Şikâyette anlatıldı: {bulgu}. Soruya yanıtı: hayır." is in the row's ``staff_lines`` (its own id),
     the doctor's note and the staff view, with an audit entry (``told_denied``)."""
-    seed = {"dahiliye": 14701, "gogus_hastaliklari": 14702, "kardiyoloji": 14703}[dept]
+    seed = {"dahiliye": 14701, "gogus_hastaliklari": 14702, "kardiyoloji": 14703, "goz_hastaliklari": 14704}[
+        dept
+    ]
     one = case(IdentityGenerator(seed=seed), dept, age=52, sex="M")
     pod = pod_factory(one, inference=PodInference(rank_status=503, rank_plan_status=503))
     seen: list[str] = []

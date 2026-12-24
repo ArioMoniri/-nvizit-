@@ -23,6 +23,7 @@ from test_r9_reader import REG
 from test_r22_reader import RELIEVER, read
 from test_r22_story import told_story
 from test_signoff_r19 import PROXY
+from test_signoff_r33 import NEW_YES_NO as R33_NEW_YES_NO
 
 from onvizit_protocols import SessionEngine
 from onvizit_protocols.decision_model import (
@@ -604,7 +605,6 @@ def test_item_10_the_labels_kept_in_the_old_read_back_are_yes_no_items_of_the_pa
     # question, listed by docs/review/signoff-r31.md (the revision-20 record is kept as written).
     later |= {
         ("child_belly_pain", "Karın ağrısı"),
-        ("child_bilious_vomit", "Yeşil renkte kusma"),
         ("child_stool_blood", "Kakada kan ya da kapkara kaka"),
         ("child_belly_distension", "Karında belirgin şişlik"),
         ("child_pain_migration", "Göbek çevresinden sağ alta geçen ağrı"),
@@ -613,6 +613,9 @@ def test_item_10_the_labels_kept_in_the_old_read_back_are_yes_no_items_of_the_pa
     r22 = (root / "docs" / "review" / "clinical-signoff-r22-2026-12-19.md").read_text(encoding="utf-8")
     assert "| `low_urine` | red flag | Yani çok az idrar yapma yok, doğru mu? |" in r22
     labelled -= later
+    # Pack revision 33 (decision 160; test_signoff_r33): its new yes/no items are recorded in
+    # docs/review/signoff-r33.md, not in that record.
+    labelled = {(i, label) for i, label in labelled if i not in R33_NEW_YES_NO}
     assert len(rows) == len(labelled) == 198
     assert {re.match(r"^\| `([a-z0-9_]+)`", ln).group(1) for ln in rows} == {i for i, _ in labelled}  # type: ignore[union-attr]
     kept = {re.match(r"^\| `([a-z0-9_]+)`", ln).group(1) for ln in rows if "old form kept by the build" in ln}  # type: ignore[union-attr]

@@ -6,10 +6,16 @@
 # copied from gogus_hastaliklari with their signed translations; no new translated text.
 # Re-pinned to pack revision 31 (owner decision 134, 2026-12-22): the relative's line of `fever_present` (AI draft,
 # native review pending).
+# Re-pinned to pack revision 33 (decisions 151 and 152, 2026-12-22): the `told`/`told_proxy` lines (decision 152)
+# and any new item of this revision, signed by the owner in the clinician role on 2026-12-23 (decision 160) on the
+# AI-draft basis of decision 144 (AI translation, to be reviewed by a native speaker); no other translated text changed.
+# Revision 33 also adds the red-flag audit's must-add items here (owner decision 155), signed in decision 160 on the
+# same AI-draft basis.
+# Re-pinned to pack revision 38 (signed by the owner in the clinician role on 2026-12-23, decision 201): revisions 31 and 33 reconciled; no line is new.
 translation_version: 1
 pack_id: dahiliye
 language: ar
-source_sha256: b52ceeb36ecbeab84db8214f6e1bf23a7c3a008c61274d1cc249234d2672eb79
+source_sha256: da0f5663c48ed5d00e56b92ba9dae6fae93bc92b14e06d02dfb229d104fdf23f
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-19"}
 department_name: الأمراض الباطنية
@@ -30,6 +36,8 @@ items:
   blood_vomit_stool:
     label: دم في القيء / دم في البراز أو براز أسود قاتم (أسود)
     text: هل رأيتم دمًا في القيء، أو دمًا أو لونًا أسود قاتمًا في البراز؟
+    told: "ذكرتم أنكم رأيتم دمًا في القيء، أو دمًا أو لونًا أسود قاتمًا في البراز. هل هذا صحيح؟"
+    told_proxy: "ذكرتم أنه شوهد دم في قيء المريض، أو دم أو لون أسود قاتم في برازه. هل هذا صحيح؟"
     clarify: هل خرج دم عندما تقيأتم، أو رأيتم في المرحاض دمًا أو برازًا أسود تمامًا؟
     simple: هل خرج دم عندما تقيأتم، أو رأيتم دمًا أو برازًا أسود قاتمًا عندما ذهبتم إلى المرحاض؟
   cough_present:
@@ -51,9 +59,13 @@ items:
     label: "التبول بكمية قليلة جدًا"
     text: "في اليوم الأخير، هل تتبولون أقل بكثير من المعتاد؟"
     proxy: "في اليوم الأخير، هل يتبول المريض أقل بكثير من المعتاد؟"
+    told: "ذكرتم أنكم تبولتم خلال اليوم الأخير أقل بكثير من المعتاد. هل هذا صحيح؟"
+    told_proxy: "ذكرتم أن المريض تبول خلال اليوم الأخير أقل بكثير من المعتاد. هل هذا صحيح؟"
   abd_sudden_severe:
     label: ألم بطن مفاجئ وشديد جدًا
     text: هل بدأ ألم البطن فجأة وهو شديد جدًا؟
+    told: "ذكرتم أن ألم البطن لديكم بدأ فجأة وأنه شديد جدًا. هل هذا صحيح؟"
+    told_proxy: "ذكرتم أن ألم البطن لدى المريض بدأ فجأة وأنه شديد جدًا. هل هذا صحيح؟"
     clarify: هل بدأ ألم البطن فجأة، وهل هو قوي جدًا؟
   digestive_symptoms:
     label: شكاوى المعدة والأمعاء
@@ -90,6 +102,8 @@ items:
     label: نعاس شديد أو تشوّش
     text: هل شعرتم في الأيام الأخيرة بنعاس شديد أو بتشوّش في التفكير؟
     proxy: "هل ظهر على المريض في الأيام الأخيرة نعاس شديد أو تشوّش في التفكير؟"
+    told: "ذكرتم أنكم شعرتم في الأيام الأخيرة بنعاس شديد أو بتشوّش في التفكير. هل هذا صحيح؟"
+    told_proxy: "ذكرتم أن المريض ظهر عليه في الأيام الأخيرة نعاس شديد أو تشوّش في التفكير. هل هذا صحيح؟"
     simple: في الأيام الأخيرة، هل كنتم نعسانين جدًا، أو اختلط عليكم ما تفعلونه أو أين أنتم؟
     clarify: هل تشعرون بالتشوش، أو تجدون صعوبة كبيرة في البقاء مستيقظين؟
   dka_vomiting:

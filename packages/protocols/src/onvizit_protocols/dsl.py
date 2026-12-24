@@ -196,6 +196,14 @@ class Item(_Strict):
     #: relative's session: the API marks the story turn (``narrative_submitted.informant``, from its
     #: ``proxy_story``) and the engine then asks the item with this wording.
     text_proxy_tr: TextTr | None = None
+    #: Pack revision 33 (owner decision 152, signed in decision 160): a yes/no item the story told "yes" is
+    #: put as a confirmation of what was told ("Göğsünüzde ağrı, baskı ya da sıkışma olduğunu söylediniz.
+    #: Doğru anladım mı?"), in place of the generic told check (``told_confirm``). Same item, same answers,
+    #: same rules: "Evet" is the told "yes", "Hayır" asks the signed question as before. Absent (None): the
+    #: generic check.
+    text_told_tr: TextTr | None = None
+    #: Pack revision 33: the same confirmation for a relative who types for the patient (``text_proxy_tr``).
+    text_told_proxy_tr: TextTr | None = None
     #: Pack revision 11, "shorten the core" (owner decision 2026-12-12): an examination-page field the
     #: doctor or nurse fills at the visit (measured, held by the hospital system or low-value for the
     #: booth). Never asked, active or planned; the staff handoff lists it as "Doktor tamamlar". Never a
@@ -235,11 +243,32 @@ class Group(_Strict):
     multi_select: bool = False
 
 
+class Page(_Strict):
+    """Pack revision 41 (owner decision 214; #445, decision 210): a yes/no gate and the number items it
+    opens, shown on one screen. ``text_tr`` is the line over the numbers ("Kaç kız, kaç erkek?"),
+    ``labels_tr`` each number's short label ("Kız", "Erkek"), ``help_tr`` the line under them. The items keep
+    their ids, rules and records: the booth answers the gate, then each number on the same screen; a "Hayır"
+    to the gate leaves the numbers unasked, as before."""
+
+    id: Ident
+    gate: Ident
+    items: list[Ident] = Field(min_length=1)
+    text_tr: TextTr
+    labels_tr: dict[Ident, TextTr]
+    help_tr: TextTr | None = None
+
+
 class Trigger(_Strict):
+    """``told_opens_only`` (pack revision 36, owner decision 167): a told value of an input of this trigger is
+    checked at once only when it makes the trigger hold ("Bel" for a back-pain screen); any other told value
+    ("Baş") waits for the end check like any told fact. Absent (None): every told input of a trigger that
+    opens a red flag is checked at once (sim review r13 follow-up), and the pack keeps its hash."""
+
     id: Ident
     when: Predicate
     activate_modules: list[Ident] = Field(default_factory=list)
     activate_items: list[Ident] = Field(default_factory=list)
+    told_opens_only: bool | None = None
 
 
 class Precedence(_Strict):
@@ -408,6 +437,9 @@ class PackSpec(_Strict):
     #: Pack revision 18 (sign-off item 4): :class:`StaffLine` rows. Absent (None) when there is none, so a
     #: pack without them keeps its hash.
     staff_lines: list[StaffLine] | None = None
+    #: Pack revision 41 (owner decision 214): :class:`Page` rows. Absent (None) when there is none, so a
+    #: pack without them keeps its hash.
+    pages: list[Page] | None = None
 
     @model_validator(mode="after")
     def _department_fields(self) -> Self:

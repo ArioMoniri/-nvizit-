@@ -289,9 +289,11 @@ def test_s8_a_told_red_rule_input_is_asked_before_the_told_site_check() -> None:
         told=told,
     )
     f = compute_frontier(pack, inp)
-    assert f.candidates and f.candidates[0] == "fall_head_strike", f.candidates
-    assert "pain_location" not in f.candidates, f.candidates
-    assert f.eligible.index("fall_head_strike") < f.eligible.index("pain_location"), f.eligible
+    # Pack revision 33 (on-site round 4, decision 160): the told site is itself a RED-rule input now
+    # (`r_fall_hip_cannot_bear`: a fall, no weight bearing and a hip site), so both told RED-rule inputs
+    # are the candidates, ahead of everything else.
+    assert set(f.candidates) == {"fall_head_strike", "pain_location"}, f.candidates
+    assert set(f.eligible[:2]) == {"fall_head_strike", "pain_location"}, f.eligible
 
 
 def test_s8_a_told_opener_of_red_flags_keeps_its_place() -> None:

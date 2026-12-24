@@ -51,12 +51,14 @@ PACKS = Path(__file__).resolve().parents[3] / "content" / "packs"
 # Regenerated for pack revision 32 (2026-12-22, owner decisions 140 and 141): alcohol use and the fall-risk
 # question are asked of every adult, at the end and outside the question limit (smoking was already asked in
 # cardiology), so their answers and summary rows are new and the answer events after them shift.
-# Regenerated on merging pack revision 31 into revision 32 (2026-12-23): with both revisions' common
-# changes the cardiology visit also reaches `heart_history`, whose "Yüksek tansiyon" implies the condition
-# list (shown as the summary shows it, "Hipertansiyon (Yüksek tansiyon)"), so the answered rows change; the
-# panel still matches.
-GOLDEN_SUMMARY_SHA256 = "d2e15baeb1ea22aa2add7f9ebc2d8931976c43d8d9a005591058ac2d226b3c07"
-GOLDEN_DOCUMENT_HASH = "93c993e4832327c61c84349aa04be8302f4f54b073f9896687f951d5dc0b8e13"
+# Regenerated for pack revision 33 (2026-12-23, owner decision 160; decision 151): the adult sibling
+# counts (`siblings_sisters`, `siblings_brothers`) are asked nowhere, so their two answered rows leave this
+# cardiology summary and the answer events after them shift; the family history is still asked here
+# (kardiyoloji's `tier_overrides`). Every other row, value and the read-back are identical to the
+# revision-32 golden.
+GOLDEN_SUMMARY_SHA256 = "93e87fb879bc91adde0bde472d98f41acbb309e08243e79162af553ca07b8aa3"
+GOLDEN_DOCUMENT_HASH = "5151fb4460bd55d300fe93f41c08f08d995bd595bf8f43b5be85098d3de63851"
+# Revision 38 (decision 201) changes no row of this cardiology visit.
 STATUSES = {"done", "to_check", "asking", "upcoming", "skipped", "not_needed"}
 STAFF_ONLY = ("triage", "level", "red_flag", "tier", "rules_fired", "handoff", "staff", "conflict", "score")
 

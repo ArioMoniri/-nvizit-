@@ -7,10 +7,16 @@
 # Re-pinned to pack revision 31 (owner decision 134, 2026-12-22): `child_dehydration` split (its text and label, and
 # `child_dry_mouth`, AI drafts, native review pending); the closing question copies the signed `common` relative's
 # line.
+# Re-pinned to pack revision 33 (decisions 151 and 152, 2026-12-22): the `told`/`told_proxy` lines (decision 152)
+# and any new item of this revision, signed by the owner in the clinician role on 2026-12-23 (decision 160) on the
+# AI-draft basis of decision 144 (AI translation, to be reviewed by a native speaker); no other translated text changed.
+# Re-pinned to pack revision 38 (signed by the owner in the clinician role on 2026-12-23, decision 201): revisions 31 and
+# 33 reconciled; the `told`/`told_proxy` lines of `child_dehydration` and `child_dry_mouth` are new, on the AI-draft
+# basis of decision 144 (AI translation, to be reviewed by a native speaker).
 translation_version: 1
 pack_id: common_cocuk
 language: ar
-source_sha256: ac3b06949646a2b2c4f9eff5689dcaedfc1b614f9c7f0bbf2e606712ca52335e
+source_sha256: 6d2663f97eb21397e049bb1b16d674e938e9d6390d1f2c639f3c266f132c6392
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-19"}
 sections:
@@ -97,27 +103,35 @@ items:
   severe_bleeding:
     label: نزيف لا يتوقف
     text: هل يوجد الآن نزيف لا يتوقف في أي مكان من جسم طفلكم؟
+    told: "ذكرتم أن لدى طفلكم الآن نزيفًا في مكان ما من جسمه لا يتوقف. هل هذا صحيح؟"
     why: نطرح هذا السؤال عن كل طفل، حتى لا يفوتنا أي أمر عاجل.
     clarify: هل يوجد الآن مكان في جسم طفلكم ينزف ولا يتوقف نزيفه؟
   child_lethargy:
     label: نعاس شديد وصعوبة في الإيقاظ
     text: هل طفلكم أكثر نعاسًا وارتخاءً بكثير من المعتاد، أو تجدون صعوبة في إيقاظه؟
+    told: "ذكرتم أن طفلكم أكثر نعاسًا وارتخاءً من المعتاد بكثير، أو أنكم تجدون صعوبة في إيقاظه. هل هذا صحيح؟"
     why: نطرح هذا السؤال عن كل طفل، حتى لا يفوتنا أي أمر عاجل.
   child_breathing_difficulty:
     label: صعوبة في التنفس
     text: هل يجد طفلكم صعوبة في التنفس، أو ينسحب الجلد بين الأضلاع إلى الداخل مع كل نفس؟
+    told: "ذكرتم أن طفلكم يجد صعوبة في التنفس، أو أن ما بين أضلاعه ينسحب إلى الداخل عند التنفس. هل هذا صحيح؟"
     why: نطرح هذا السؤال عن كل طفل، حتى لا يفوتنا أي أمر عاجل.
   child_dehydration:
     label: "يتبول أقل بكثير من المعتاد"
     text: "هل يتبول طفلكم أقل بكثير من المعتاد؟"
+    told: "ذكرتم أن طفلكم يتبول أقل بكثير من المعتاد. هل هذا صحيح؟"
+    told_proxy: "ذكرتم أن الطفل يتبول أقل بكثير من المعتاد. هل هذا صحيح؟"
     why: نطرح هذا السؤال عن كل طفل، حتى لا يفوتنا أي أمر عاجل.
   child_dry_mouth:
     label: "علامات نقص السوائل"
     text: "هل فم طفلكم جاف جدًا، أو لا تنزل دموعه عند البكاء؟"
+    told: "ذكرتم أن فم طفلكم جاف جدًا، أو أن دموعه لا تنزل عند البكاء. هل هذا صحيح؟"
+    told_proxy: "ذكرتم أن فم الطفل جاف جدًا، أو أن دموعه لا تنزل عند البكاء. هل هذا صحيح؟"
     why: نطرح هذا السؤال عن كل طفل، حتى لا يفوتنا أي أمر عاجل.
   child_seizure:
     label: نوبة (تشنج أو ارتعاش)
     text: هل أُصيب طفلكم خلال هذا المرض بنوبة تشنج أو ارتعاش مع فقدان الوعي؟
+    told: "ذكرتم أن طفلكم أصيب خلال هذا المرض بنوبة فقد فيها الوعي مع تشنج أو ارتجاف. هل هذا صحيح؟"
     why: نطرح هذا السؤال عن كل طفل، حتى لا يفوتنا أي أمر عاجل.
   child_stiff_neck:
     label: حمّى مع تيبّس الرقبة
