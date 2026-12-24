@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { usePrefersReducedMotion } from "@onvizit/ui";
-import { followVoice, onVoiceElement, voiceElement } from "@/lib/voiceClock";
+import { followVoice, onVoiceElement, voiceElement, type LateReason } from "@/lib/voiceClock";
 import { LINE_VIDEO_BASE } from "./lineVideos";
 import { loopEnd, SEAM_MS, SEAM_OUT_MS, seamStart, SWITCH_MS, UNDER_MS } from "./loopSeam";
 import { MANIFEST, MOUTHS, penGate, type ClipInfo, type Frame } from "./mascot";
@@ -91,7 +91,7 @@ export function Mascot({
   onWrapped?: () => void;
   onFailed?: (clip: string) => void;
   /** A line video that could not follow its voice in time: her calm loop plays this line (finding 6). */
-  onLate?: (src: string) => void;
+  onLate?: (src: string, why: LateReason | "load_error") => void;
 }) {
   // Every clip asked for so far keeps its element (preloaded, instant to return to).
   const [srcs, setSrcs] = useState<string[]>(() => [...new Set([...(frame.src ? [frame.src] : []), ...(frame.src ? preload : [])])]);
@@ -332,7 +332,7 @@ export function Mascot({
       const follow = () => {
         stop?.();
         const voice = voiceElement();
-        stop = voice ? followVoice(v, voice, () => cb.current.onLate?.(src)) : null;
+        stop = voice ? followVoice(v, voice, (why) => cb.current.onLate?.(src, why)) : null;
         if (!voice) start(v);
       };
       follow();
@@ -463,6 +463,8 @@ export function Mascot({
             start(e.currentTarget);
           }}
           onError={() => {
+            // A line video that does not load: her calm loop, and the booth says why (lib/lipReport).
+            if (isLine(src) && src === frameRef.current.src) cb.current.onLate?.(src, "load_error");
             cb.current.onFailed?.(Object.entries(MANIFEST.clips).find(([, c]) => c.file === src)?.[0] ?? src);
             setBroken((list) => (list.includes(src) ? list : [...list, src]));
             setSrcs((list) => list.filter((s) => s !== src));

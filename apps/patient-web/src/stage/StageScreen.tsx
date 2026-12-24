@@ -45,6 +45,7 @@ import { introduced, openingLines } from "./cast";
 import { noteSound, useTabletTaps } from "./tablet";
 import { StageRoot, Words, lowPower } from "./StageRoot";
 import { Ico } from "./icons";
+import { idleStep, initialIdle, playable, seedOf, seeded, type IdleClock, type IdleEvent } from "./idleMotion";
 import { HOST_CLIPS, MANIFEST, colleagueFrame, frame, initialMascot, mascotReducer, type ClipInfo, type Frame, type MascotSettings } from "./mascot";
 import { markQuiet, markRecorded, markStageIntro, markVelaMet, stageIntroSeen, toldQuiet, velaMet } from "./session";
 import { BARGE_LEVEL, currentStep, heardVoice, initialTurn, isAsideEcho, overHer, phaseOf, shownStep, turnReducer, voiceOf, type Line, type Step, type TurnSettings, type Voice } from "./turn";
@@ -52,6 +53,8 @@ import { distanceHint, hearingLine, type HearingKey, type HearingVerdict } from 
 import { countHearing } from "./hearingCount";
 import { distanceOf, qualityOf } from "@/lib/vad";
 import { useLineVideos } from "./lineVideos";
+import { reportLipFallback } from "@/lib/lipReport";
+import { keyOf } from "@/lib/voiceClock";
 import { useStageLayout } from "./useStageLayout";
 import { completingAnswer, historyOf, journeyOf, litWords, newlyComplete, padSheetOf, readingMs } from "./view";
 
@@ -73,6 +76,8 @@ const VELA_MEET_ID = -2000;
 const ASIDE_BASE = -500_000;
 /** The booth heard a too-far or too-close voice and the relay gave no transcript within this long: she says so. */
 const UNHEARD_MS = 2_000;
+/** Findings 11-12: how often her idle clock is looked at (stage/idleMotion.ts). */
+const IDLE_TICK_MS = 1_000;
 /** At most one hearing line per question, and none within this long of the last. */
 const HEARING_GAP_MS = 15_000;
 /** A hearing line not said within this long of its verdict (her line went on, the answer was sent) is dropped. */
@@ -135,9 +140,10 @@ export default function StageScreen({
   const spokenTexts = useMemo(
     () => [
       ...presentation.host.intro_lines,
-      presentation.colleague.handover_line,
-      presentation.colleague.return_line,
-      ...chat.msgs.flatMap((m) => (m.from === "assistant" ? [m.text] : [])),
+      presentation.colleague.handover_line.trim(),
+      presentation.colleague.return_line.trim(),
+      // A line with its sub and no clip is said as one text: its video is keyed by that text.
+      ...chat.msgs.flatMap((m) => (m.from === "assistant" ? (m.sub && !m.clip ? [m.text, `${m.text} ${m.sub}`] : [m.text]) : [])),
     ],
     [presentation, chat.msgs],
   );
@@ -352,13 +358,18 @@ export default function StageScreen({
       send({
         type: "lines",
         settings,
-        lines: openingSaid.map((l, i) => (l.speaker === "vela" ? { id: INTRO_BASE - i, text: l.text, source: "side", speaker: "vela", video: null } : { id: INTRO_BASE - i, text: l.text, source: "signed", video: videoFor(l.text) })),
+        lines: openingSaid.map((l, i) => {
+          if (l.speaker === "vela") return { id: INTRO_BASE - i, text: l.text, source: "side", speaker: "vela", video: null };
+          const video = videoFor(l.text);
+          if (!video) lineVideos.noVideo(l.text);
+          return { id: INTRO_BASE - i, text: l.text, source: "signed", video };
+        }),
       });
       return;
     }
     if (chat.queue.length > 0) return;
     const fresh = chat.msgs.filter((m) => m.id > planned.current);
-    if (fresh.length === 0 || !lineVideos.keyed(fresh.flatMap((m) => (m.from === "assistant" && m.by !== "vela" ? [m.text] : [])))) return;
+    if (fresh.length === 0 || !lineVideos.keyed(fresh.flatMap((m) => (m.from === "assistant" && m.by !== "vela" ? (m.sub && !m.clip ? [m.text, `${m.text} ${m.sub}`] : [m.text]) : [])))) return;
     planned.current = chat.msgs.at(-1)?.id ?? planned.current;
     const lines: Line[] = fresh
       .filter((m): m is Extract<Msg, { from: "assistant" }> => m.from === "assistant" && !m.silent && !opening.has(m.text))
@@ -370,7 +381,10 @@ export default function StageScreen({
         if (m.by === "vela") return { id: m.id, text: m.text, clip: null, question: false, source: "side", speaker: "vela", video: null };
         // Who says it, as the api decided (owner decision 103); other lines are placed once spoken.
         const speaker = asks ? (followup ? (state.utterance?.speaker ?? undefined) : (state.question?.speaker ?? undefined)) : undefined;
-        return { id: m.id, text: m.sub && !m.clip ? `${m.text} ${m.sub}` : m.text, clip: m.clip ?? null, question: !!m.question, source: asks && followup ? "followup" : "signed", ...(speaker ? { speaker } : {}), video: asks && followup ? null : (videoFor(m.text, m.clip) ?? (asks ? (state.utterance?.mascot?.video_url ?? lineVideos.lentFor(state.question?.video_key_tr)) : null)), ...(lineVideos.staleFor(m.text, m.clip) ? { listen: true } : {}) };
+        const said = m.sub && !m.clip ? `${m.text} ${m.sub}` : m.text;
+        const video = asks && followup ? null : (videoFor(said, m.clip) ?? videoFor(m.text, m.clip) ?? (asks ? (state.utterance?.mascot?.video_url ?? lineVideos.lentFor(state.question?.video_key_tr)) : null));
+        if (!video && !(asks && followup)) lineVideos.noVideo(said, m.clip);
+        return { id: m.id, text: said, clip: m.clip ?? null, question: !!m.question, source: asks && followup ? "followup" : "signed", ...(speaker ? { speaker } : {}), video, ...(lineVideos.staleFor(said, m.clip) || lineVideos.staleFor(m.text, m.clip) ? { listen: true } : {}) };
       });
     if (lines.length === 0) return;
     // 3f.2 (owner, #271 item 3): Vela is never heard before her signed introduction in a visit. When the opening
@@ -897,8 +911,45 @@ export default function StageScreen({
   // patient's own speech after a phrase, as the voice activity detector heard it (lib/vad.ts Backchannel),
   // at most once every few seconds. Never on a timer, never on what the page shows (a tap, a settled item).
   const nods = stt.voice.nods;
+  // Owner findings 11-12 (stage/idleMotion.ts): her own small moves while she waits, and her reactions while
+  // she listens: looking up when the floor opens, "I see" (the nod) at a pause after a phrase, jotting at a
+  // finished phrase, leaning in to a long stretch of speech, a thoughtful "hmm" at a long silence.
+  const idleRnd = useMemo(() => seeded(seedOf(sessionId)), [sessionId]);
+  const idleClock = useRef<IdleClock | null>(null);
+  const mascotNow = useRef(mascot);
+  const idleFeed = useRef<(e: IdleEvent) => void>(() => {});
+  useLayoutEffect(() => {
+    mascotNow.current = mascot;
+    idleFeed.current = (e) => {
+      const now = performance.now();
+      const m = mascotNow.current;
+      const r = idleStep(idleClock.current ?? initialIdle(now, idleRnd), e, now, { playing: m.playing, busy: !!m.reaction, serious: m.serious, failed: m.failed }, idleRnd);
+      idleClock.current = r.clock;
+      // Reduced motion: she rests and nods, but makes no moves of her own.
+      if (!r.clip || !presentation.mascot.clips_enabled || (reduced && r.clip !== "l_see")) return;
+      toMascot({ type: "react", clip: r.clip, has: true });
+    };
+  });
   useEffect(() => {
-    if (nods > 0 && micLive) toMascot({ type: "react", clip: "nod", has: !!MANIFEST.clips.nod });
+    const id = window.setInterval(() => idleFeed.current({ type: "tick" }), IDLE_TICK_MS);
+    return () => window.clearInterval(id);
+  }, []);
+  const lookingUp = mascot.playing === "look_up";
+  useEffect(() => {
+    if (lookingUp) idleFeed.current({ type: "floor" });
+  }, [lookingUp]);
+  const patientSpeaks = micLive && stt.voice.speech;
+  useEffect(() => idleFeed.current({ type: "speech", on: patientSpeaks }), [patientSpeaks]);
+  const finalNow = stt.finalText.trim();
+  useEffect(() => {
+    if (finalNow && micLive) idleFeed.current({ type: "final" });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per finished phrase
+  }, [finalNow]);
+  // Her "I see" where it is bundled (its stand-in is that nod).
+  useEffect(() => {
+    if (nods === 0 || !micLive) return;
+    if (playable("l_see", mascotNow.current.failed)) idleFeed.current({ type: "phrase" });
+    else toMascot({ type: "react", clip: "nod", has: !!MANIFEST.clips.nod });
   }, [nods, micLive]);
 
   const collected = state.collected ?? null;
@@ -1560,7 +1611,11 @@ export default function StageScreen({
               onEnded={() => toMascot({ type: "ended" })}
               onWrapped={() => toMascot({ type: "wrapped" })}
               onFailed={(clip) => toMascot({ type: "failed", clip })}
-              onLate={(clip) => toMascot({ type: "late", clip })}
+              onLate={(clip, why) => {
+                reportLipFallback(why, keyOf(clip), why === "load_error" ? clip : undefined);
+                // A file that did not load is the failed clip's (onFailed): only a lip that could not follow is late.
+                if (why !== "load_error") toMascot({ type: "late", clip });
+              }}
             />
           ) : null}
           {/* The colleague is seen only on video; by voice he is a caption with his name, never an avatar. */}
