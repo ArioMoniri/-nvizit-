@@ -111,19 +111,39 @@ def test_a_voice_that_keeps_dropping_out_is_choppy():
     assert assess(q, HearingThresholds()).reason == "choppy"
 
 
-@pytest.mark.parametrize("snr", [32.0, 20.0])
-def test_a_long_answer_with_its_commas_and_breaths_is_not_choppy(snr):
-    """C-SIM finding 1: a well-said answer of 12+ words, phrases with comma pauses between them, came out
-    "poor / choppy" on the pod. Its pauses after phrases no longer count against it."""
-    noise_db = -24.0 - snr
-    phrase = lambda n: _mix(_sine(1.1, -24.0), _noise(1.1, noise_db, seed=10 + n))  # noqa: E731
-    pause = lambda n, s: _noise(s, noise_db, seed=20 + n)  # noqa: E731
-    audio = pause(0, 1.0) + phrase(1) + pause(1, 0.45) + phrase(2) + pause(2, 0.6) + phrase(3)
-    audio += pause(3, 0.35) + phrase(4) + pause(4, 0.5)
-    q = _measure(audio)
+def _phrases(snr_db: float, *, phrases: int = 4, words: int = 3, pause_s: float = 0.9) -> list[float]:
+    """A long answer said in phrases over a room ``snr_db`` under it: words of 160 ms of voice with 140 ms
+    between them (the consonants the gate does not take), and a pause after each phrase (a comma)."""
+    noise_db = -24.0 - snr_db
+    audio = _noise(0.5, noise_db, seed=11)
+    for p in range(phrases):
+        for w in range(words):
+            audio += _mix(_sine(0.16, -24.0), _noise(0.16, noise_db, seed=100 + 10 * p + w))
+            if w < words - 1:
+                audio += _noise(0.14, noise_db, seed=200 + 10 * p + w)
+        if p < phrases - 1:
+            audio += _noise(pause_s, noise_db, seed=300 + p)
+    return audio + _noise(0.5, noise_db, seed=12)
+
+
+@pytest.mark.parametrize("snr", [20.0, 32.0])
+def test_a_long_answer_with_comma_pauses_is_not_choppy(snr):
+    """C-SIM finding 1: 12 words in four phrases, three comma pauses of 0.9 s. Counting the pauses, a third of
+    the span is voice and the verdict was "choppy"; the pauses between phrases are left out of the span."""
+    q = _measure(_phrases(snr))
     assert q is not None
-    assert q.speech_ratio >= 0.9
-    assert assess(q, HearingThresholds()).quality == "good"
+    assert q.speech_ratio >= 0.5
+    assert assess(q, HearingThresholds()).reason == "ok"
+
+
+def test_a_voice_that_breaks_up_inside_a_phrase_stays_choppy():
+    """The pause rule needs a phrase before the gap: short bursts with long gaps are still the voice
+    breaking up, with or without a room under them."""
+    on, off = _mix(_sine(0.1, -24.0), _noise(0.1, -44.0, seed=5)), _noise(0.35, -44.0, seed=6)
+    q = _measure(_noise(0.5, -44.0, seed=4) + (on + off) * 10)
+    assert q is not None
+    assert q.speech_ratio < 0.35
+    assert assess(q, HearingThresholds()).reason == "choppy"
 
 
 def test_the_floor_follows_a_room_that_got_louder():
