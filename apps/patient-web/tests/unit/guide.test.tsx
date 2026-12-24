@@ -186,7 +186,8 @@ describe("the guide (reducer)", () => {
     let st = run([{ type: "server", state: base, copy }]);
     const acks: string[] = [];
     for (let n = 4; n <= 9; n += 1) {
-      const s = SessionState.parse({ ...structuredClone(base), question: { ...base.question!, item_id: `q${n}` }, progress: { answered: n, estimated_total: 40, fraction: 0.1 } });
+      // Plain (T1) questions: the fixture's own is a red-flag item, after which nothing is acknowledged (C-MED).
+      const s = SessionState.parse({ ...structuredClone(base), question: { ...base.question!, item_id: `q${n}`, tier: "T1", red_flag: false }, progress: { answered: n, estimated_total: 40, fraction: 0.1 } });
       const before = shown(st).msgs.length;
       st = shown(run([{ type: "wait" }, { type: "server", state: s, copy }], st));
       acks.push(...st.msgs.slice(before).map((m) => m.text).filter((x) => (tr.booth2.guide.acks as readonly string[]).includes(x)));
@@ -197,7 +198,7 @@ describe("the guide (reducer)", () => {
 
   it("owner 2026-12-24: an acknowledgement only for a new answer: never for the same state again or an unchanged count", async () => {
     const base = SessionState.parse(await stateFixture("question_1"));
-    const at = (item: string, answered: number) => SessionState.parse({ ...structuredClone(base), question: { ...base.question!, item_id: item }, progress: { answered, estimated_total: 40, fraction: 0.1 } });
+    const at = (item: string, answered: number) => SessionState.parse({ ...structuredClone(base), question: { ...base.question!, item_id: item, tier: "T1", red_flag: false }, progress: { answered, estimated_total: 40, fraction: 0.1 } });
     const isAck = (x: string) => (tr.booth2.guide.acks as readonly string[]).includes(x);
     let st = shown(run([{ type: "server", state: at("q3", 3), copy }]));
     // A new answer (3 -> 4, % 3 === 1) to a new question: one acknowledgement.
@@ -210,6 +211,25 @@ describe("the guide (reducer)", () => {
     expect(st.msgs.slice(before).filter((m) => isAck(m.text))).toHaveLength(0);
     // Viva's own clipped line, not the voiceless pair.
     expect(tr.booth2.guide.acks).toEqual(["Anladım, teşekkürler."]);
+  });
+
+  it("C-MED: no acknowledgement after a red-flag answer or before a red-flag question", async () => {
+    const base = SessionState.parse(await stateFixture("question_1"));
+    const at = (item: string, answered: number, red = false) =>
+      SessionState.parse({ ...structuredClone(base), question: { ...base.question!, item_id: item, red_flag: red, tier: red ? "T0" : "T1" }, progress: { answered, estimated_total: 40, fraction: 0.1 } });
+    const isAck = (x: string) => (tr.booth2.guide.acks as readonly string[]).includes(x);
+    const acksIn = (from: ReturnType<typeof at>, to: ReturnType<typeof at>) => {
+      const st = shown(run([{ type: "server", state: from, copy }]));
+      const before = st.msgs.length;
+      const after = shown(run([{ type: "wait" }, { type: "server", state: to, copy }], st));
+      return after.msgs.slice(before).filter((m) => isAck(m.text)).length;
+    };
+    // The control: a new answer between plain questions is acknowledged (3 -> 4).
+    expect(acksIn(at("q3", 3), at("q4", 4))).toBe(1);
+    // The answer was to a red-flag question («evet, göğsüm sıkışıyor»): no thanks.
+    expect(acksIn(at("chest", 3, true), at("q4", 4))).toBe(0);
+    // The next question is a red-flag check: it comes straight away.
+    expect(acksIn(at("q3", 3), at("chest", 4, true))).toBe(0);
   });
 
   it("templates carry no advice, reasoning or diagnosis words (all four languages)", () => {
