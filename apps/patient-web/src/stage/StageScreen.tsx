@@ -14,7 +14,7 @@ import { usePublishPresence } from "@/components/presence";
 import { Dialog } from "@/components/Dialog";
 import { DepartmentPicker } from "@/components/DepartmentPicker";
 import { bindLineTiming, lineShown, setLineItem } from "@/lib/lineTiming";
-import { exampleChips, fold, isStepper, isZeroToTen, replyYesNo, toldConfirm, valueLabel } from "@/chat/answer";
+import { exampleChips, fold, intentOf, isStepper, isZeroToTen, replyYesNo, toldConfirm, valueLabel } from "@/chat/answer";
 import { FactsCard } from "@/chat/ChatScreen";
 import { EntryChips } from "@/chat/EntryChips";
 import { ListReplyCard } from "@/chat/ListReplyCard";
@@ -718,6 +718,13 @@ export default function StageScreen({
     // #429: where the words go is decided by what is on screen: a named option is shown pressed on its
     // tiles (a multi-choice tick waits for "İleri"); the field never opens over the options.
     const a = chat.ask;
+    // Owner (bundle 3): with "what we heard" on, a heard stop phrase (the existing stop intent, «yoruldum»…) is never
+    // held in the field to confirm: it opens the tired offer at once, as it does with the setting off.
+    if (presentation.voice.confirm_heard && a?.kind === "question" && state.can_finish_early && !(state.screen === "red_core" || !!state.red) && intentOf(text, t, lang) === "stop") {
+      send({ type: "settled" });
+      window.setTimeout(() => openTired.current(), 0);
+      return;
+    }
     const itemId = a?.kind === "question" ? a.q.item_id : questionId;
     const shown = shownRef.current;
     const codes = a?.kind === "question" && shown && itemId ? heardCodes(a.q, shown, { itemId, text, words }, t, lang) : [];
