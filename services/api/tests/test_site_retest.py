@@ -164,6 +164,36 @@ async def test_the_answered_coughing_blood_red_flag_is_not_asked_again_as_its_t2
     assert [(p["by"], p["rule"]) for p in covered] == [(["coughing_blood"], "code:same_concept")], covered
 
 
+async def test_a_denied_coughing_blood_asks_the_told_chest_pain_before_the_story_opens_again(
+    pod_factory,
+) -> None:
+    """Site retest P0 (v1.0.0 gate): «Hayır» to the told coughing blood went straight back to the story
+    screen, the told chest pain and its red flags unasked. Now they are asked first
+    (``narrative.story_reopen``), the story opens again once, and the visit goes on to the end check without
+    asking them twice."""
+    inference = PodInference()
+    one = case(IdentityGenerator(seed=2237), "gogus_hastaliklari", age=55, sex="M")
+    pod = pod_factory(one, inference=inference)
+    sid, state = await pod.begin(one.person.tc)
+    state = await pod.narrate(sid, "iki haftadır öksürüyorum, öksürürken kan geliyor, göğsüm de ağrıyor")
+    answers = {"chest_pain_present": "yes", "coughing_blood": "no"}
+    state, asked = await _typed_visit(pod, sid, state, answers=answers)
+    assert state["screen"] == "narrative", (state["screen"], asked)
+    assert "coughing_blood" in asked and "chest_pain_present" in asked, asked
+    assert asked.index("coughing_blood") < asked.index("chest_pain_present"), asked
+    assert {"breathless_at_rest", "cp_abrupt_tearing", "sudden_breathless_onset"} <= set(asked), asked
+    reopened = await _events(pod, sid, "narrative_reopened")
+    assert [p.get("item_id") for p in reopened] == ["coughing_blood"], reopened
+    r = await pod.client.post(f"/api/v1/sessions/{sid}/narrative", json={"done": True, "source": "typed"})
+    assert r.status_code == 200, r.text
+    state = r.json()
+    assert state["screen"] == "question", state["screen"]
+    state, rest = await _typed_visit(pod, sid, state, answers=answers)
+    assert state["screen"] == "confirm", (state["screen"], rest)
+    assert not {"coughing_blood", "chest_pain_present", "cp_haemoptysis"} & set(rest), rest
+    assert len(await _events(pod, sid, "narrative_reopened")) == 1
+
+
 async def test_the_history_block_in_cardiology_is_the_signed_block_asked_last(pod_factory) -> None:
     inference = PodInference()
     one = case(IdentityGenerator(seed=2236), "kardiyoloji", age=58, sex="M")

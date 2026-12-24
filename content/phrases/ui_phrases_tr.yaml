@@ -274,7 +274,7 @@ phrases:
   - id: vela_intro
     kind: onboarding
     template: true
-    text_tr: "Ben de {name}. Beni ekranda görmezsiniz, yalnızca sesimi duyarsınız: önceden hazırlanmamış bir soru olduğunda onu ben sorarım."
+    text_tr: "Ben de {name}. Beni ekranda görmezsiniz, yalnızca sesimi duyarsınız."
   # Pack revision 33 (signed 2026-12-23 by the clinician role, owner decision 160; content/phrases/SIGNOFF.md,
   # docs/review/signoff-r33.md): the psikiyatri path when the patient says they do not want to talk
   # (onvizit_protocols.declined): the acknowledging line, then only the safety questions, then the close.
