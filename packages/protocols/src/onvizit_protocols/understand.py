@@ -3771,23 +3771,104 @@ def _question_alternatives(item: ItemTerms) -> list[str]:
     return out
 
 
+#: C-MED reader P0 (#271 8016861716 §3): the "pain now" items a pressure or tightness in the chest answers
+#: as well (kardiyoloji's ``pain_present`` is the "pain now" input of the signed ``r_cp_breathless``).
+_PRESSURE_PAIN_ITEMS = frozenset({"pain_present"})
+_PRESSURE_STEMS = ("agri", "baski", "basin", "sikis")
+
+
 def _alternative_yes(c: _Ctx) -> Understood | None:
     """Sim review r15 C2: a reply that denies one of the question's own alternatives and names another
     in a clause with no negation ("ağrı yok aslında, sıkışma gibi", "ağrı değil, baskı var") is a yes,
-    checked: the question asked about any of them. Never on a relative's or hearsay reply."""
-    alts = _question_alternatives(c.item)
+    checked: the question asked about any of them. Never on a relative's or hearsay reply.
+
+    C-MED reader P0 (#271 8016861716 §3): a bare denial ("yok", "hayır") followed by a clause that names
+    one of them with no negation ("yok, sadece baskı hissi", "hayır, baskı gibi bir şey var") is the same
+    checked yes, never a "no" that shuts the chest-pain red flags. ``pain_present`` counts a pressure or a
+    tightness as its alternatives ("ağrı değil, baskı")."""
+    pressure = c.item.item_id in _PRESSURE_PAIN_ITEMS
+    alts = list(_PRESSURE_STEMS) if pressure else _question_alternatives(c.item)
     if len(alts) < 2 or _other_voice(c.toks) or "?" in c.text:
         return None
     labels = list(c.item.labels)
     denied: set[int] = set()
     affirmed: set[int] = set()
-    for clause in _clauses(_marked(c.toks, c.text)):
+    bare_denial = False
+    # pain_present also cuts at "ama"/"sadece" ("göğsümde sıkışma var ama ağrı yok"); elsewhere a clause is
+    # read whole ("hayır kusmadım ama midem bulanıyor" denies the question's "bulanıklık" too).
+    for clause in _segments(c) if pressure else _clauses(_marked(c.toks, c.text)):
         negative = bool(_negations(clause, labels)) or any(w in _NOT_FINE or w in _FINE_WORDS for w in clause)
-        for k, stem in enumerate(alts):
-            if any(w.startswith(stem) for w in clause):
-                (denied if negative else affirmed).add(k)
-    if denied and affirmed - denied:
+        named = {k for k, stem in enumerate(alts) if any(w.startswith(stem) for w in clause)}
+        (denied if negative else affirmed).update(named)
+        # A bare "yok"/"hayır" only ("hayır kusmadım" denies something else, never the question).
+        bare_denial = bare_denial or (
+            bool(clause) and all(w in _LEAD_NO or w in {"yoktur", "hic"} for w in clause)
+        )
+    if (denied or bare_denial) and affirmed - denied:
         return Understood("yes", c.text.strip(), "needs_check")
+    return None
+
+
+#: C-MED reader P0 (#271 8017017400): a question that asks about any time ("… oluyor mu? Şu anda olmasa
+#: bile."): a "not now" there denies only the present.
+_ANY_TIME_QUESTION = re.compile(r"\bolmasa bile\b")
+_P0_NOW_WORDS = frozenset({"simdi", "simdilik", "artik"})
+_NOW_FIRST = frozenset({"su"})
+_NOW_SECOND = frozenset({"an", "anda", "anlik"})
+_THERE_VERBS = frozenset(
+    "var vardi vardir varmis oluyor oluyo oluyordu oluyodu olur oluyu oldu olmustu olmus olabiliyor".split()
+)
+#: C-MED reader P0: a no said, then taken back ("yok, hayır, aslında evet").
+_CORRECTION_WORDS = frozenset({"aslinda", "pardon", "yanlis", "yani"})
+
+
+def _now_denial_spans(toks: Sequence[str]) -> list[tuple[int, int]]:
+    """The (start, end) spans of "şimdi yok", "şu an(da) yok", "artık yok" in ``toks``."""
+    out: list[tuple[int, int]] = []
+    for k, w in enumerate(toks):
+        j = (
+            k + 1
+            if w in _P0_NOW_WORDS
+            else k + 2
+            if w in _NOW_FIRST and k + 1 < len(toks) and toks[k + 1] in _NOW_SECOND
+            else 0
+        )
+        if j and j < len(toks) and (toks[j] in {"yok", "yoktur", "degil"} or _is_negation(toks[j])):
+            out.append((k, j + 1))
+    return out
+
+
+def _any_time_yes(c: _Ctx) -> Understood | None:
+    """C-MED reader P0 (#271 8016861716 §3, 8017017400), to a question asked for any time ("Şu anda olmasa
+    bile."): a "not now" beside a clause that says it happens or happened ("şu an yok, merdivende oluyor",
+    "şimdi yok ama dün vardı", "eskiden vardı şimdi yok") is a yes, checked. And a no taken back with an
+    explicit yes ("yok, hayır, aslında evet") is a checked yes on any yes/no question. Never on a
+    relative's or hearsay reply or a question back."""
+    toks = c.toks
+    if c.item.kind != "yes_no" or not toks or "?" in c.text or _other_voice(toks) or reported_speech(toks):
+        return None
+    quote = c.text.strip()
+    for k, w in enumerate(toks):
+        if (
+            w == "evet"
+            and k > 0
+            and toks[k - 1] in _CORRECTION_WORDS
+            and any(x in _LEAD_NO for x in toks[: k - 1])
+        ):
+            if not any(_is_negation(x) or x in _LEAD_NO for x in toks[k + 1 :]):
+                return Understood("yes", quote, "needs_check")
+    if not _ANY_TIME_QUESTION.search(fold(c.item.question)):
+        return None
+    spans = _now_denial_spans(toks)
+    if not spans:
+        return None
+    words, text = list(toks), c.text
+    for a, b in reversed(spans):
+        words, text = _without_span(words, text, a, b)
+    if any(_is_negation(w, list(c.item.labels)) or w in _LEAD_NO for w in words):
+        return None
+    if any(w in _THERE_VERBS for w in words):
+        return Understood("yes", quote, "needs_check")
     return None
 
 
@@ -3852,6 +3933,8 @@ def _guarded_yes_no(c: _Ctx) -> tuple[list[Understood], Abstain | None]:
         return [spread], None
     if (alternative := _alternative_yes(c)) is not None:
         return [alternative], None
+    if (any_time := _any_time_yes(c)) is not None:
+        return [any_time], None
     if _negative_question_denial(c):
         if _repeats_negative_question_verb(c):
             return [Understood("yes", c.text.strip(), "needs_check")], None  # "gaz çıkaramıyorum"
