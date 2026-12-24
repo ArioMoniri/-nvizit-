@@ -316,27 +316,8 @@ vsc-controller,
 .sg-actor > .is-on {
   opacity: 1;
 }
-/* her mouth while she says a line with no lip-synced video (stage/MouthLayer.tsx): one of her open mouths,
-   cut from her own speaking loop, over her idle loop, following her head; none while the voice is quiet */
-.sg-actor > .sg-mouth {
-  position: absolute;
-  inset: 0;
-  z-index: 3;
-  transform-origin: 0 0;
-  pointer-events: none;
-}
-.sg-mouth > img {
-  position: absolute;
-  opacity: 0;
-}
-.sg-mouth[data-v="0"] > img[data-i="0"],
-.sg-mouth[data-v="1"] > img[data-i="1"],
-.sg-mouth[data-v="2"] > img[data-i="2"] {
-  opacity: 1;
-}
-/* her rest pose (owner: no nod without an event): her still, breathing a little; her mouth layer breathes with it */
-.sg-actor[data-rest] > img:not(.sg-detail),
-.sg-actor[data-rest] > .sg-mouth {
+/* her rest pose (owner: no nod without an event): her still, breathing a little */
+.sg-actor[data-rest] > img:not(.sg-detail) {
   transform-origin: 50% 100%;
   animation: sg-rest-breath 5.2s ease-in-out infinite;
 }
@@ -346,8 +327,7 @@ vsc-controller,
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .sg-actor[data-rest] > img,
-  .sg-actor[data-rest] > .sg-mouth {
+  .sg-actor[data-rest] > img {
     animation: none;
   }
 }

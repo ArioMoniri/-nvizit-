@@ -7,7 +7,6 @@ import { lineSilent, lineStarted } from "@/lib/lineTiming";
 import { applySpeechRate } from "@/lib/speechRate";
 import { readLevel } from "@/hooks/audioLevel";
 import { setVoiceElement, setVoiceLevel } from "@/lib/voiceClock";
-import { primeEnvelope } from "@/lib/mouthEnvelope";
 import { afterTouch, installVoiceUnlock, isUnlockSound, markUnlocked, voicePlayer } from "@/lib/voiceUnlock";
 import { reportVoiceFailure } from "@/lib/voiceReport";
 import { SpeechQueue, type PlayResult, type SpeechItem } from "./speech";
@@ -113,8 +112,6 @@ export function useSpeech(enabled: boolean, lang: Lang, hold: boolean, log: Spee
         const who = r.speaker ?? "viva";
         voiceOf.current.set(text, who);
         setVoices((m) => (m.get(text) === who ? m : new Map([...m, [text, who]])));
-        // Its mouth envelope (and the clip itself) load now, so the mouth is ready when the voice starts.
-        if (r.clip_url) void primeEnvelope(r.clip_url);
         return r.clip_url;
       },
       (err: unknown) => {
@@ -165,7 +162,6 @@ export function useSpeech(enabled: boolean, lang: Lang, hold: boolean, log: Spee
           if (!a) return resolve(false);
           meter.current ??= playbackMeter(a);
           setVoiceLevel(() => meter.current?.read() ?? 0);
-          void primeEnvelope(url);
           let outcome: PlayResult = true;
           let settled = false;
           const done = () => {
@@ -291,9 +287,8 @@ export function useSpeech(enabled: boolean, lang: Lang, hold: boolean, log: Spee
       if (!enabledRef.current || !q) return;
       byId.current.set(item.id, item);
       q.enqueue(item);
-      // The next lines load while this one is said: their clip (and its mouth envelope), or their live speech.
-      if (item.clip) void primeEnvelope(item.clip);
-      else if (q.pending > 0) void tts(item.text, q.signal, item.speaker);
+      // The next lines' live speech is asked for while this one is said (hotfix 1.0.0a: no mouth envelope).
+      if (!item.clip && q.pending > 0) void tts(item.text, q.signal, item.speaker);
     },
     [tts],
   );
@@ -318,8 +313,7 @@ export function useSpeech(enabled: boolean, lang: Lang, hold: boolean, log: Spee
   const preload = useCallback(
     (item: Pick<SpeechItem, "text" | "clip" | "speaker">) => {
       if (!enabledRef.current) return;
-      if (item.clip) void primeEnvelope(item.clip);
-      else if (queue.current) void tts(item.text, queue.current.signal, item.speaker);
+      if (!item.clip && queue.current) void tts(item.text, queue.current.signal, item.speaker);
     },
     [tts],
   );

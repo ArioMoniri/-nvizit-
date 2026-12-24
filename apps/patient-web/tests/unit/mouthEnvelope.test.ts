@@ -1,11 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FPS, LEAD_S, RATE, envelopeFor, envelopeOf, levelAt, parseEnvelope, primeEnvelope, resetEnvelopes } from "@/lib/mouthEnvelope";
-import { setVoiceLevel } from "@/lib/voiceClock";
-import { MANIFEST, MOUTHS, colleagueFrame, frame, initialMascot, mascotReducer, type Manifest, type MascotSettings } from "@/stage/mascot";
+import { MANIFEST, colleagueFrame, frame, initialMascot, mascotReducer, type Manifest, type MascotSettings } from "@/stage/mascot";
 
 /** The bundle without her rest loops and moves (findings 11-12): she then rests on her still pose with the mouth. */
 const NO_REST: Manifest = { ...MANIFEST, clips: Object.fromEntries(Object.entries(MANIFEST.clips).filter(([k]) => !/^(rest_|w_|l_)/.test(k))) as Manifest["clips"] };
-import { mouthShape, trackAt, voiceMouthLevel } from "@/stage/MouthLayer";
 
 /** The reference signals of services/inference/tests/test_mouth.py: both sides of the rule must agree. */
 const tone = () => [...Array(Math.round(0.2 * RATE)).fill(0), ...Array.from({ length: Math.round(0.4 * RATE) }, (_, i) => 0.5 * Math.sin((2 * Math.PI * 220 * i) / RATE)), ...Array(Math.round(0.2 * RATE)).fill(0)];
@@ -67,53 +65,6 @@ describe("the mouth envelope (lib/mouthEnvelope)", () => {
     const sidecars = asked.filter((u) => u.startsWith("/media/mascot/mouth/")).length;
     expect(sidecars).toBe(3);
     expect(envelopeFor(`/api/v1/clips/${"a".repeat(64)}.mp3`)).toBeNull();
-  });
-});
-
-/** A playing voice as the mouth reads it. */
-function voice(t: number, src: string, over: Partial<HTMLAudioElement> = {}): HTMLAudioElement {
-  return { paused: false, ended: false, readyState: 4, currentTime: t, currentSrc: src, src, ...over } as unknown as HTMLAudioElement;
-}
-
-describe("the mouth over her idle loop (stage/MouthLayer)", () => {
-  afterEach(() => {
-    resetEnvelopes();
-    setVoiceLevel(null);
-  });
-
-  it("opens with the voice and only while it sounds: never paused, stalled, over or before it starts", async () => {
-    const key = "f".repeat(64);
-    const url = `/api/v1/clips/${key}.mp3`;
-    await primeEnvelope(url, (async () => new Response(JSON.stringify({ schema: 1, fps: 50, levels: "0000099999990000" }), { status: 200 })) as unknown as typeof fetch);
-    expect(voiceMouthLevel(voice(0.15, url))).toBe(9);
-    expect(voiceMouthLevel(voice(0.02, url))).toBe(0);
-    expect(voiceMouthLevel(voice(0.15, url, { paused: true }))).toBe(0);
-    expect(voiceMouthLevel(voice(0.15, url, { readyState: 2 }))).toBe(0); // stalled: closed, not frozen open
-    expect(voiceMouthLevel(voice(0.15, url, { ended: true }))).toBe(0);
-    expect(voiceMouthLevel(voice(0, url))).toBe(0); // not started
-    expect(voiceMouthLevel(null)).toBe(0);
-  });
-
-  it("follows the live level where the clip has no envelope (yet)", () => {
-    setVoiceLevel(() => 0.3);
-    expect(voiceMouthLevel(voice(0.5, "/api/v1/clips/live.mp3"))).toBeGreaterThan(4);
-    setVoiceLevel(() => 0);
-    expect(voiceMouthLevel(voice(0.5, "/api/v1/clips/live.mp3"))).toBe(0);
-  });
-
-  it("three shapes, two with reduced motion, closed at the lowest levels", () => {
-    expect([0, 1, 2, 4, 5, 7, 8, 9].map((l) => mouthShape(l, false))).toEqual([-1, -1, 0, 0, 1, 1, 2, 2]);
-    expect([0, 2, 3, 9].map((l) => mouthShape(l, true))).toEqual([-1, -1, 1, 1]);
-  });
-
-  it("follows her head over the loop", () => {
-    const t = MOUTHS.idle!;
-    expect(t.track).toHaveLength(154);
-    expect(trackAt(t, 0)).toEqual(t.track[0]);
-    expect(trackAt(t, 1)).toEqual(t.track[25]);
-    expect(trackAt(t, 154 / 25)).toEqual(t.track[0]); // wraps with the loop
-    expect(t.sprites).toHaveLength(3);
-    expect(MOUTHS.colleague_idle?.sprites).toHaveLength(3);
   });
 });
 

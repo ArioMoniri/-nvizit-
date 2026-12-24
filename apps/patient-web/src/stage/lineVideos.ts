@@ -130,7 +130,7 @@ export function useLineVideos(texts: readonly string[]): LineVideos {
 
 const fellBack = new Set<string>();
 /**
- * Owner 2026-12-24: why a line is said with the voice-driven mouth instead of its own lip-synced video, logged
+ * Owner 2026-12-24: why a host line has no lip-synced video of its own (1.0.0a: Vela says it; no drawn mouth), logged
  * once per reason and line as `[viva-lips] fallback: <reason>` so it can be read in the booth's console.
  */
 export function lipsFallback(reason: string, line = ""): void {
