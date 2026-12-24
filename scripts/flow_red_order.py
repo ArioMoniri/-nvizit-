@@ -19,7 +19,9 @@ import flow_audit  # noqa: E402
 from onvizit_protocols import PackRegistry, SessionEngine
 
 SEXES = ("kadin", "erkek")
-POLICIES = ("no", "yes")
+POLICIES = ("no", "yes", "diabetic")
+#: The "diabetic" policy: all-no, but a long-term illness and diabetes (C-MED's endokrinoloji hypo_now case).
+DIABETIC = frozenset({"chronic_illness", "diabetes", "diabetes_known", "chronic_conditions"})
 
 
 def _answer(pack: Any, item_id: str, sex: str, policy: str) -> Any:
@@ -29,6 +31,13 @@ def _answer(pack: Any, item_id: str, sex: str, policy: str) -> Any:
         return sex if sex in codes else codes[0]
     if policy == "yes" and item.kind == "yes_no":
         return "yes"
+    if policy == "diabetic" and item_id in DIABETIC:
+        if item.kind == "yes_no":
+            return "yes"
+        if item.kind in ("single_choice", "multi_choice"):
+            codes = [o.code for o in item.options]
+            pick = next((c for c in codes if "diyabet" in c or "diabet" in c or "seker" in c), codes[0])
+            return [pick] if item.kind == "multi_choice" else pick
     return flow_audit.answer(pack, item_id)
 
 

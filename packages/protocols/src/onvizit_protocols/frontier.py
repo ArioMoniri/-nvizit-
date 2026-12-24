@@ -429,27 +429,23 @@ def static_order(pack: CompiledPack, ids: Iterable[str]) -> list[str]:
 
 
 def follow_up_group(pack: CompiledPack, related: frozenset[str], item_id: str) -> int:
-    """0: a red flag or T0 question of the safety band (:func:`safety_band`); 1: related to what the patient
-    described; 2: the rest.
-    C-FLOW (kit 3f.2): a required T0 question outside the safety band (age, medicines, allergies) is no
-    longer pulled ahead of the complaint; it is still asked (T0 is never cut), in its phase. The complaint
-    band (:func:`flow_phase` band 1) is always related: the pain block stays next to the severity."""
-    if safety_band(pack, item_id):
-        # C-MED gate of 10600061: inside the band the grouping is the old one (red flag or T0 first, then
-        # what the patient described), so a band question behind a related follow-up is never asked later.
-        item = pack.items[item_id]
-        if item.red_flag or item.tier == "T0":
-            return 0
-        return 1 if item_id in related else 2
-    # The worst-severity scale waits for the pain score (in the band since the C-MED gate), so it is skipped
-    # once a pain score is answered (engine._severity_waived) and never asked as a third scale before it.
-    if item_id in PHASE_SEVERITY_WORST:
+    """0: red flag or required T0; 1: related to what the patient described; 2: the rest (the grouping of
+    base). C-MED gate of 10600061: the grouping is the old one for every question, so a safety-band
+    question is never held behind a question that was not ahead of it before; the C-FLOW pattern comes
+    from :func:`static_order` inside each group (the band first, then complaint, details, history).
+    The worst-severity scale waits in the last group, behind the pain score (engine._severity_waived)."""
+    item = pack.items[item_id]
+    if item_id in PHASE_SEVERITY_WORST and not item.red_flag:
         return 2
-    # The complaint's own band (onset, severity, its questions, pain) is what the patient described; an
-    # optional (T2) question keeps the old grouping, so the budget keeps the same ones.
-    if pack.items[item_id].tier == "T2" and not _pain_block(pack, item_id):
-        return 1 if item_id in related else 2
-    return 1 if item_id in related or flow_phase(pack, item_id)[0] == 1 else 2
+    if item_id in PHASE_ONSET:
+        return 0  # owner finding 13: the onset number right after the onset
+    if item.red_flag or item.tier == "T0":
+        # C-FLOW: a required T0 history question outside the band (pregnancy where no rule reads it) is
+        # not pulled ahead of the complaint; it is still asked (T0 is never cut), with the history.
+        if not item.red_flag and not safety_band(pack, item_id) and flow_phase(pack, item_id)[0] == 3:
+            return 2
+        return 0
+    return 1 if item_id in related else 2
 
 
 def follow_up_order(pack: CompiledPack, ids: Iterable[str], related: frozenset[str]) -> list[str]:
