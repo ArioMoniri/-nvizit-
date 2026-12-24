@@ -7,7 +7,7 @@ import { writeConsents } from "@/lib/consents";
 import { Presentation } from "@/lib/presentation";
 import { dropTakes, heldSentences, holdTake, sendTakes } from "@/lib/storyTakes";
 import { WAV_RATE, wavBlob, wavFile } from "@/lib/wav";
-import { BUDGET_MS, NO_WORD_TIMINGS, PLANE_PATHS, phaseAt, sceneMs, sceneVars, wordsOf, wordsRead } from "@/stage/scene";
+import { BUDGET_MS, END_MAX_MS, END_MIN_MS, NO_WORD_TIMINGS, PLANE_PATHS, TIMELINES, phaseAt, sceneMs, sceneVars, wordsOf, wordsRead } from "@/stage/scene";
 
 /** RB-37: the pod's research read-aloud of the patient's story (16 kHz mono WAV, held until the research answer). */
 const SID = "0193d2c4-7a10-7c3e-9b1a-5f2e8c4d6a0d";
@@ -109,16 +109,29 @@ describe("the story screen", () => {
 });
 
 describe("scene timelines (RB-61, RB-62)", () => {
-  it("the printing with the plane or the drift stays within the owner's budget of about 6 s", () => {
-    expect(sceneMs("print") + sceneMs("plane")).toBeLessThanOrEqual(BUDGET_MS);
+  it("the printing with the drift stays within the owner's budget of about 6 s", () => {
     expect(sceneMs("print") + sceneMs("drift")).toBeLessThanOrEqual(BUDGET_MS);
+  });
+
+  it("the end of the visit (sign, fold, fly) is unhurried: about 4 to 6 s, each stage as the brief says", () => {
+    const end = sceneMs("stamp") + sceneMs("plane");
+    expect(end).toBeGreaterThanOrEqual(END_MIN_MS);
+    expect(end).toBeLessThanOrEqual(END_MAX_MS);
+    const at = (sc: "stamp" | "plane", p: string) => TIMELINES[sc].find((x) => x.phase === p)?.ms ?? 0;
+    expect(at("stamp", "sign") + at("stamp", "seal")).toBeGreaterThanOrEqual(1300);
+    expect(at("plane", "fold")).toBeGreaterThanOrEqual(1000);
+    expect(at("plane", "fold")).toBeLessThanOrEqual(1500);
+    expect(at("plane", "fly")).toBeGreaterThanOrEqual(1500);
+    expect(at("plane", "fly")).toBeLessThanOrEqual(2000);
+    expect(at("plane", "hold")).toBeGreaterThan(0);
+    expect(at("stamp", "rest")).toBeGreaterThan(0);
   });
 
   it("says the phase at a time, and done at the end", () => {
     expect(phaseAt("print", 0).phase).toBe("gather");
     expect(phaseAt("print", 500).phase).toBe("walk");
     expect(phaseAt("plane", sceneMs("plane")).phase).toBe("done");
-    expect(sceneVars("plane")).toEqual({ "--sc-fold": "800ms", "--sc-fly": "900ms" });
+    expect(sceneVars("plane")).toEqual({ "--sc-fold": "1200ms", "--sc-hold": "200ms", "--sc-fly": "1600ms" });
   });
 
   it("the plane's outlines morph point for point", () => {
