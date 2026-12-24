@@ -120,17 +120,31 @@
 
 /* ---------- rail: 768–1279 px ---------- */
 @media (min-width: 768px) and (max-width: 1279px) {
-  .onp-app { --ops-sidebar-w: var(--onp-rail-w); --ops-pad-x: 24px; }
-  .onp-app .ops-sidebar__nav { padding: 14px 12px 24px; align-items: center; }
-  .onp-app .ops-brand { justify-content: center; padding: 0; margin: -14px -12px 0; align-self: stretch; }
-  .onp-app .ops-brand__text,
-  .onp-app .ops-sidebar__label,
-  .onp-app .onp-nav__toggle-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-  .onp-app .onp-nav__toggle { display: none; }
-  .onp-app .onp-nav__list.is-collapsed { display: grid; }
-  .onp-app .onp-nav__group + .onp-nav__group { border-top: 1px solid var(--glass-edge); padding-top: 10px; }
-  .onp-app .ops-sidebar__link { justify-content: center; width: var(--onp-touch); min-height: var(--onp-touch); padding: 0; }
-  .onp-app .onp-nav__group.is-test .ops-sidebar__link { box-shadow: inset 0 -2px 0 var(--ops-warning); }
+  .onp-app:where(:not([data-nav="open"])) { --ops-sidebar-w: var(--onp-rail-w); --ops-pad-x: 24px; }
+  .onp-app:where(:not([data-nav="open"])) .ops-sidebar__nav { padding: 14px 12px 24px; align-items: center; }
+  .onp-app:where(:not([data-nav="open"])) .ops-brand { justify-content: center; padding: 0; margin: -14px -12px 0; align-self: stretch; }
+  .onp-app:where(:not([data-nav="open"])) .ops-brand__text,
+  .onp-app:where(:not([data-nav="open"])) .ops-sidebar__label,
+  .onp-app:where(:not([data-nav="open"])) .onp-nav__toggle-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .onp-app:where(:not([data-nav="open"])) .onp-nav__toggle { display: none; }
+  .onp-app:where(:not([data-nav="open"])) .onp-nav__list.is-collapsed { display: grid; }
+  .onp-app:where(:not([data-nav="open"])) .onp-nav__group + .onp-nav__group { border-top: 1px solid var(--glass-edge); padding-top: 10px; }
+  .onp-app:where(:not([data-nav="open"])) .ops-sidebar__link { justify-content: center; width: var(--onp-touch); min-height: var(--onp-touch); padding: 0; }
+  .onp-app:where(:not([data-nav="open"])) .onp-nav__group.is-test .ops-sidebar__link { box-shadow: inset 0 -2px 0 var(--ops-warning); }
+}
+/* the same rail on a wide screen, when the person closed the menu (layout/navPref.ts) */
+@media (min-width: 1280px) {
+  .onp-app:where([data-nav="rail"]) { --ops-sidebar-w: var(--onp-rail-w); --ops-pad-x: 24px; }
+  .onp-app:where([data-nav="rail"]) .ops-sidebar__nav { padding: 14px 12px 24px; align-items: center; }
+  .onp-app:where([data-nav="rail"]) .ops-brand { justify-content: center; padding: 0; margin: -14px -12px 0; align-self: stretch; }
+  .onp-app:where([data-nav="rail"]) .ops-brand__text,
+  .onp-app:where([data-nav="rail"]) .ops-sidebar__label,
+  .onp-app:where([data-nav="rail"]) .onp-nav__toggle-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .onp-app:where([data-nav="rail"]) .onp-nav__toggle { display: none; }
+  .onp-app:where([data-nav="rail"]) .onp-nav__list.is-collapsed { display: grid; }
+  .onp-app:where([data-nav="rail"]) .onp-nav__group + .onp-nav__group { border-top: 1px solid var(--glass-edge); padding-top: 10px; }
+  .onp-app:where([data-nav="rail"]) .ops-sidebar__link { justify-content: center; width: var(--onp-touch); min-height: var(--onp-touch); padding: 0; }
+  .onp-app:where([data-nav="rail"]) .onp-nav__group.is-test .ops-sidebar__link { box-shadow: inset 0 -2px 0 var(--ops-warning); }
 }
 
 /* ---------- drawer: below 768 px (360 px and up) ---------- */
@@ -158,4 +172,40 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .onp-app .ops-sidebar, .onp-nav__toggle .onp-nav__chev { transition: none; }
+}
+
+/* ---------- the menu's width, as chosen (owner report, v1.0.0; layout/navPref.ts) ---------- */
+/* the toggle at the foot of the menu: opened, each icon with its label; closed, the rail of icons */
+.onp-nav__foot {
+  margin-top: auto;
+  padding: 8px 0 12px;
+  display: flex;
+  justify-content: flex-end;
+}
+.onp-app:not([data-nav="open"]) .onp-nav__foot { justify-content: center; }
+@media (min-width: 1280px) {
+  .onp-app:not([data-nav="rail"]) .onp-nav__foot { justify-content: flex-end; }
+}
+.onp-nav__expand svg { transition: transform var(--ops-dur) var(--ops-ease); }
+[dir="rtl"] .onp-nav__expand svg { transform: scaleX(-1); }
+/* the rail's label beside its icon on hover or keyboard focus (PanelNav.tsx), fixed: the menu clips overflow */
+.onp-tip {
+  position: fixed;
+  inset-inline-start: calc(var(--ops-sidebar-w) + 8px);
+  z-index: 70;
+  transform: translateY(-50%);
+  padding: 4px 10px;
+  border-radius: var(--ops-r-ctl, 8px);
+  background: #1d1d1f;
+  color: #fff;
+  font: 500 13px/20px var(--ops-font);
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: var(--ops-elev-2, 0 4px 16px rgba(0, 0, 0, 0.18));
+}
+@media (max-width: 767px) {
+  .onp-tip { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .onp-nav__expand svg { transition: none; }
 }
