@@ -2,9 +2,12 @@
 import { useEffect, useRef } from "react";
 import type { Note } from "./Panels";
 
-/** The island's margin around the top row it encloses, and the padding around its words, in rem. */
-const PAD_REM = 0.45;
-const WORDS_PAD_REM = 1.9;
+/** The compact pill and the room around its words when open, in rem (notch.css keeps the same sizes). */
+const COMPACT_W_REM = 5.75;
+const COMPACT_H_REM = 2.375;
+const OPEN_H_REM = 3.25;
+const MOMENT_H_REM = 3.5;
+const WORDS_PAD_REM = 2.4;
 
 /** A section completed (the moment): its line ("Şikâyetiniz tamam"), and whether it may celebrate. */
 export interface NotchMoment {
@@ -23,36 +26,44 @@ export interface IslandBox {
   h: number;
 }
 
+/** The spring of the native island: a quick overshoot that settles (shape and scale together). */
+export const ISLAND_SPRING = "cubic-bezier(.32,1.42,.52,1)";
+
 /**
- * The keyframes of one recorded answer (RB-53, #441 / decision 211), as fractions of the note's time: a real
- * Dynamic Island. It first takes the top row's own outline (it encloses the journey capsule and the round
- * controls, behind them), then morphs open downward and sideways around them to make room for the item's
- * label with a check under the row, holds, contracts back to the row's outline and fades. It never moves
- * over the row: its top and inline start stay where the row is, only its size and corners change, so it
- * never covers a control. With `hold` (a section's moment) it opens and stays open to the end. Pure, for
- * the unit test.
+ * The keyframes of one recorded answer (owner, hotfix 1.0.0a: "like native Apple"), as fractions of the
+ * note's time: a black pill, centred under the top row, appears compact (the check alone), grows from itself
+ * with a spring (width, height and scale together; it stays a pill: its radius is always half its height),
+ * holds open while its words show, springs back to the compact pill and fades. Nothing translates, so
+ * nothing jumps: it grows from its centre. With `hold` (a section's moment) it opens and stays open to the
+ * end. Pure, for the unit test.
  */
 export function notchKeyframes(rest: IslandBox, open: IslandBox, hold = false): Keyframe[] {
   const px = (n: number) => `${Math.round(n)}px`;
-  const box = (b: IslandBox, o: number, radius: number, extra: Keyframe = {}): Keyframe => ({ opacity: o, width: px(b.w), height: px(b.h), borderRadius: px(radius), ...extra });
-  const rr = rest.h / 2;
-  const or = Math.min(open.h / 2, 28);
-  const spring = "cubic-bezier(.3,1.25,.45,1)";
+  const box = (b: IslandBox, o: number, scale: number, offset: number, easing?: string): Keyframe => ({
+    opacity: o,
+    width: px(b.w),
+    height: px(b.h),
+    borderRadius: px(b.h / 2),
+    transform: `scale(${scale})`,
+    offset,
+    ...(easing ? { easing } : {}),
+  });
+  const settle = "cubic-bezier(.4,0,.2,1)";
   if (hold)
     return [
-      box(rest, 0, rr, { transform: "scale(0.98)", offset: 0 }),
-      box(rest, 1, rr, { transform: "scale(1)", offset: 0.06, easing: spring }),
-      box(open, 1, or, { transform: "scale(1)", offset: 0.18 }),
-      box(open, 1, or, { transform: "scale(1)", offset: 0.9, easing: "cubic-bezier(.4,0,.2,1)" }),
-      box(open, 0, or, { transform: "scale(1)", offset: 1 }),
+      box(rest, 0, 0.72, 0, ISLAND_SPRING),
+      box(rest, 1, 1, 0.06, ISLAND_SPRING),
+      box(open, 1, 1, 0.2, settle),
+      box(open, 1, 1, 0.9, settle),
+      box(open, 0, 0.96, 1),
     ];
   return [
-    box(rest, 0, rr, { transform: "scale(0.98)", offset: 0 }),
-    box(rest, 1, rr, { transform: "scale(1)", offset: 0.1, easing: spring }),
-    box(open, 1, or, { transform: "scale(1)", offset: 0.3 }),
-    box(open, 1, or, { transform: "scale(1)", offset: 0.76, easing: "cubic-bezier(.5,0,.2,1)" }),
-    box(rest, 1, rr, { transform: "scale(1)", offset: 0.9 }),
-    box(rest, 0, rr, { transform: "scale(1)", offset: 1 }),
+    box(rest, 0, 0.72, 0, ISLAND_SPRING),
+    box(rest, 1, 1, 0.08, ISLAND_SPRING),
+    box(open, 1, 1, 0.26, settle),
+    box(open, 1, 1, 0.72, ISLAND_SPRING),
+    box(rest, 1, 1, 0.88, settle),
+    box(rest, 0, 0.9, 1),
   ];
 }
 
@@ -80,7 +91,8 @@ export function NoteNotch({ note, moment }: { note: Note | null; moment: NotchMo
     c.classList.remove("is-on");
     const fly = note?.mode === "fly" && typeof c.animate === "function";
     const ms = momentN ? Math.max(momentMs, note?.ms ?? 0) : (note?.ms ?? 0);
-    // #441: while the island is out, the stage lends it its lane under the row (notch.css): her words step down.
+    // #441: while the island is out, the stage lends it its lane under the row (notch.css): her words step
+    // down before it grows, so it never lies over them.
     const stage = c.closest<HTMLElement>(".stg");
     stage?.setAttribute("data-island", "");
     const lane = window.setTimeout(() => stage?.removeAttribute("data-island"), ms);
@@ -100,20 +112,15 @@ export function NoteNotch({ note, moment }: { note: Note | null; moment: NotchMo
       };
     }
     const rem = parseFloat(getComputedStyle(c).fontSize) || 16;
-    // The row it encloses (the journey capsule and the round controls): its outline is the island's rest.
-    const row = c.parentElement;
-    const pad = PAD_REM * rem;
-    const rowW = row?.offsetWidth ?? 0;
-    const rowH = row?.offsetHeight ?? 0;
-    const rest = { w: rowW + 2 * pad, h: rowH + 2 * pad };
-    const nh = c.querySelector<HTMLElement>(".nh");
-    const won = c.querySelector<HTMLElement>(".sg-won");
-    const widest = Math.max(nh?.scrollWidth ?? 0, won?.scrollWidth ?? 0);
-    const lineH = Math.max(nh?.offsetHeight ?? 0, won?.offsetHeight ?? 0);
-    // It may grow sideways past the row, never past the screen's edge on the row's inline end.
-    const r = row?.getBoundingClientRect();
-    const room = r ? (getComputedStyle(row!).direction === "rtl" ? r.right : window.innerWidth - r.left) + pad - 8 : window.innerWidth - 16;
-    const open = { w: Math.min(room, Math.max(rest.w, widest + WORDS_PAD_REM * rem)), h: rest.h + lineH + pad };
+    // Hotfix 1.0.0a: a native-style pill, centred under the top row (notch.css). Compact: the check alone;
+    // open: the check and its words on one line, never wider than the screen's margins.
+    const nb = c.querySelector<HTMLElement>(".nh .nb");
+    const won = c.querySelector<HTMLElement>(".sg-won span");
+    const icon = (c.querySelector<HTMLElement>(".nk")?.offsetWidth ?? 0) + 0.6 * rem;
+    const widest = icon + Math.max(nb?.scrollWidth ?? 0, won?.scrollWidth ?? 0);
+    const rest = { w: COMPACT_W_REM * rem, h: COMPACT_H_REM * rem };
+    const open = { w: Math.min(window.innerWidth - 1.5 * rem, Math.max(rest.w, widest + WORDS_PAD_REM * rem)), h: (momentN ? MOMENT_H_REM : OPEN_H_REM) * rem };
+    const words = Math.max(0, open.w - WORDS_PAD_REM * rem - icon);
     const all = { duration: ms, fill: "both" as const };
     const fade = (on: [number, number], off: [number, number] | null): Keyframe[] => [
       { opacity: 0, offset: 0 },
@@ -124,14 +131,25 @@ export function NoteNotch({ note, moment }: { note: Note | null; moment: NotchMo
     ];
     // A section's moment: "noted" first, then its line in the same place.
     const turn = momentN ? 0.36 : null;
+    // The words come in after the shape has opened (and leave before it closes); the compact pill is the
+    // check alone, centred: the words' room grows with the pill.
+    const room = (on: [number, number], off: [number, number] | null): Keyframe[] => [
+      { maxWidth: "0px", opacity: 0, offset: 0 },
+      { maxWidth: "0px", opacity: 0, offset: on[0] * 0.4 },
+      { maxWidth: `${Math.round(words)}px`, opacity: 0, offset: on[0], easing: "linear" },
+      { maxWidth: `${Math.round(words)}px`, opacity: 1, offset: on[1] },
+      ...(off ? [{ maxWidth: `${Math.round(words)}px`, opacity: 1, offset: off[0] }, { maxWidth: "0px", opacity: 0, offset: off[1] }] : []),
+      { maxWidth: off ? "0px" : `${Math.round(words)}px`, opacity: off ? 0 : 1, offset: 1 },
+    ];
     const runs = [
       c.animate(notchKeyframes(rest, open, !!momentN), all),
-      c.querySelector(".nh")?.animate(turn ? fade([0.08, 0.16], [turn - 0.06, turn]) : fade([0.2, 0.32], [0.72, 0.82]), all),
+      nb?.animate(turn ? room([0.12, 0.2], [turn - 0.06, turn]) : room([0.22, 0.3], [0.68, 0.8]), all),
+      turn ? c.querySelector(".nh")?.animate(fade([0.04, 0.08], [turn - 0.06, turn]), all) : undefined,
       c.querySelector(".nh .ck")?.animate(
         [
           { strokeDashoffset: 1, offset: 0 },
-          { strokeDashoffset: 1, offset: turn ? 0.06 : 0.12 },
-          { strokeDashoffset: 0, offset: turn ? 0.16 : 0.3, easing: "cubic-bezier(.22,1,.36,1)" },
+          { strokeDashoffset: 1, offset: turn ? 0.05 : 0.08 },
+          { strokeDashoffset: 0, offset: turn ? 0.14 : 0.2, easing: "cubic-bezier(.22,1,.36,1)" },
           { strokeDashoffset: 0, offset: 1 },
         ],
         all,

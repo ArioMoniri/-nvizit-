@@ -14,7 +14,7 @@ import { usePublishPresence } from "@/components/presence";
 import { Dialog } from "@/components/Dialog";
 import { DepartmentPicker } from "@/components/DepartmentPicker";
 import { bindLineTiming, lineShown, setLineItem } from "@/lib/lineTiming";
-import { exampleChips, isStepper, isZeroToTen, replyYesNo, toldConfirm, valueLabel } from "@/chat/answer";
+import { exampleChips, fold, isStepper, isZeroToTen, replyYesNo, toldConfirm, valueLabel } from "@/chat/answer";
 import { FactsCard } from "@/chat/ChatScreen";
 import { EntryChips } from "@/chat/EntryChips";
 import { ListReplyCard } from "@/chat/ListReplyCard";
@@ -217,6 +217,15 @@ export default function StageScreen({
   const [heardPick, setHeardPick] = useState<(Heard & { codes: string[]; sttRunId: string | null; audio: Promise<Blob | null>; words: SttWord[] }) | null>(null);
   const [focusKey, setFocusKey] = useState(0);
   const [tired, setTired] = useState(false);
+  /**
+   * Owner bug (hotfix 1.0.0a): the tired offer showed the free-text field with what the microphone heard
+   * («Efendim?») held in it, and the keyboard. Under the offer only its two answers count: the heard words
+   * and the keyboard are dropped as it opens, and a spoken reply is only its yes («Evet, bitirelim») or its
+   * no («Devam edelim»); anything else repeats the question, never goes to the field.
+   */
+  const tiredOpen = useRef(false);
+  const openTired = useRef<() => void>(() => undefined);
+  const confirmTired = useRef<() => void>(() => undefined);
   // RB-57: the "report a problem" sheet (with `reports.enabled`); the lines measured belong to this session.
   const [reporting, setReporting] = useState(false);
   const reportEntry = useRef<HTMLButtonElement | null>(null);
@@ -313,6 +322,20 @@ export default function StageScreen({
     send({ type: "drop" });
     setHeardPick(null);
   };
+  useLayoutEffect(() => {
+    tiredOpen.current = tired;
+    openTired.current = () => {
+      dropHeard();
+      setKb(false);
+      setTired(true);
+    };
+    confirmTired.current = () => {
+      setTired(false);
+      setSheet(null);
+      setPadOut(false);
+      void act((a) => a.finishEarly(sessionId, "tired"));
+    };
+  });
   /**
    * #472 (owner report, kit 3f): the patient goes from the microphone to the keyboard mid-answer. What the
    * microphone heard so far (its final and interim words) goes into the field after what is already typed,
@@ -351,7 +374,7 @@ export default function StageScreen({
         setKb(true);
         setFocusKey((n) => n + 1);
       },
-      tired: () => setTired(true),
+      tired: () => openTired.current(),
     };
   });
 
@@ -635,6 +658,19 @@ export default function StageScreen({
     const text = r.text.trim() || outbox;
     sttReset();
     send({ type: "sent" });
+    if (tiredOpen.current) {
+      // The tired offer: yes or no, nothing else (owner bug, hotfix 1.0.0a).
+      send({ type: "settled" });
+      const said = fold(text, lang);
+      const stay = fold(t.common.tiredConfirmNo, lang).split(" ")[0] ?? "";
+      const pick = replyYesNo(text, t, lang) ?? (said === fold(t.common.tiredConfirmYes, lang) ? "yes" : stay && said.startsWith(stay) ? "no" : null);
+      window.setTimeout(() => {
+        if (pick === "yes") confirmTired.current();
+        else if (pick === "no") setTired(false);
+        else if (maySpeak) speech.replay({ id: Date.now(), text: t.common.tiredConfirmTitle, clip: null });
+      }, 0);
+      return;
+    }
     if (inIntro) {
       // Before the first question there is nothing to answer: a spoken yes begins, anything else waits.
       const yes = replyYesNo(text, t, lang) === "yes";
@@ -1952,7 +1988,7 @@ export default function StageScreen({
     <>
       {sizeTools}
       {state.can_finish_early ? (
-        <Key kind="quiet" disabled={busy} onClick={() => setTired(true)}>
+        <Key kind="quiet" disabled={busy} onClick={() => openTired.current()}>
           {s.summary.tired}
         </Key>
       ) : null}
@@ -1978,7 +2014,7 @@ export default function StageScreen({
         </div>
       ) : null}
       {state.can_finish_early ? (
-        <Key kind="quiet" disabled={busy} onClick={() => setTired(true)}>
+        <Key kind="quiet" disabled={busy} onClick={() => openTired.current()}>
           {s.summary.tired}
         </Key>
       ) : null}
@@ -2155,9 +2191,9 @@ export default function StageScreen({
               <ReportIssueButton ref={reportEntry} open={reporting} onOpen={() => setReporting(true)} />
             </Glass>
           ) : null}
-          {/* #441: the note's Dynamic Island encloses this row (behind it) and opens under it: never over a control. */}
-          <NoteNotch note={note} moment={shownMoment ? { n: shownMoment.n, text: s.sectionDone(shownMoment.title), rewarded, ripple: shownMoment.reward.ripple, ms: MOMENT_MS } : null} />
           </div>
+          {/* #441, hotfix 1.0.0a: the note's Dynamic Island, a black pill centred under this row (notch.css): never over a control. */}
+          <NoteNotch note={note} moment={shownMoment ? { n: shownMoment.n, text: s.sectionDone(shownMoment.title), rewarded, ripple: shownMoment.reward.ripple, ms: MOMENT_MS } : null} />
 
           <div ref={heardRef}>
             <Glass lens={lens} className="sg-heard" gone={!heardShown} aria-label={s.heard}>
@@ -2263,18 +2299,7 @@ export default function StageScreen({
               <Button variant="quiet" size="lg" onClick={() => setTired(false)}>
                 {t.common.tiredConfirmNo}
               </Button>
-              <Button
-                variant="primary"
-                size="lg"
-                loading={busy}
-                onClick={() => {
-                  setTired(false);
-                  setSheet(null);
-                  setPadOut(false);
-                  if (phrases) dispatch({ type: "say", text: phrases.fatigue_ok });
-                  void act((a) => a.finishEarly(sessionId, "tired"));
-                }}
-              >
+              <Button variant="primary" size="lg" loading={busy} onClick={() => confirmTired.current()}>
                 {t.common.tiredConfirmYes}
               </Button>
             </div>
