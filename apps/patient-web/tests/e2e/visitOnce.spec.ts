@@ -55,7 +55,7 @@ test("a pre-visit left mid-way comes back at its next unanswered question after 
   await page.context().close();
 });
 
-test("a completed pre-visit is said with its signed line and only Başa dön", async ({ browser }) => {
+test("a completed pre-visit is an info screen with Tamam and Yeniden doldur (owner rules of 24 Dec 2026)", async ({ browser }) => {
   test.setTimeout(120_000);
   const api = new FixtureApi({ presentation: { host: { intro_lines: [] } } });
   const { page, bodies } = await open(browser, api, () => ({ status: 409, body: { error: { code: "previsit_done", message_tr: "x", retryable: false } } }));
@@ -64,7 +64,8 @@ test("a completed pre-visit is said with its signed line and only Başa dön", a
   await expect(page.getByRole("button", { name: "Benim değil" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Baştan başla" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: /Görevli/ })).toHaveCount(0);
-  await page.getByRole("button", { name: "Başa dön" }).click();
+  await expect(page.getByRole("button", { name: "Yeniden doldur" })).toBeVisible();
+  await page.getByRole("button", { name: "Tamam" }).click();
   await expect(page.locator('.sg-dock[data-d="keypad"]')).toBeVisible();
   expect(bodies).toHaveLength(1);
   await page.context().close();

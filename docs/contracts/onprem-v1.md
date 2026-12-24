@@ -863,25 +863,32 @@ session state every later call returns (`screen` is `consent` first). `confirmed
   what a pack takes is passed over, not asked. A sex the service did not give is the one thing still asked.
 - The session's events hold no TC, no name and no appointment id: the start event carries the row id, the pack
   code and the kiosk. Nothing of the identity goes to the vault; the scrubbers read the names from the row.
-- A second request for an appointment whose session is still live (open, and used within the idle window):
-  the same kiosk gets that session back (`resumed: true`, a fresh cookie); another kiosk is refused. A session
-  that ended or went idle without writing is replaced by the new one, and can no longer write.
-- One pre-visit per appointment (on-site request 2026-12-23): a row holding a completed pre-visit
-  (`status = filled`, `completion` not `incomplete`) is refused with `previsit_done`, `on_existing` or not; the
-  booth says "Bu randevu için ön görüşmeniz tamamlandı." (owner decision 168) with "Başa dön" only. An admin
-  (`platform_operator` or `clinical_approver`) can reopen it once: `POST /admin/v1/previsit/{id}/reopen`
-  `{"reason": "patient_request" | "wrong_answers" | "clinical_request" | "technical_problem" | "other"}`,
-  one admin audit row `previsit.reopened` (who, roles, reason code). A reopened row, or one stopped before its
-  end whose session was closed, needs `on_existing: "restart"`: a new interview whose first write is a
-  `restart` revision. The next complete write closes the row again.
-- A pre-visit left mid-way (`in_progress`, or written as `incomplete` when it timed out) whose session is still
-  open and inside its resume window is given back (`resumed: true`, a fresh cookie) after a booth reset too,
-  on any kiosk once the one that ran it is idle: the same session, its answers, the next unanswered item, a
-  red already raised still raised. The key is the row of (T.C., appointment, visit date) the session is
-  bound to; nothing new holds the number. `consent_sha256` (optional) gives the hashes of the consent texts
-  the booth shows now: when a text the session was given consent to differs, or the field is left out, the
-  session's `screen` is `consent` until the patient consents again (other steps answer `409
-  consent_renewal_required`); a scope not ticked again is withdrawn. Audited as `session.resumed`.
+- The owner's rules of 24 Dec 2026 replace "one pre-visit per appointment, refuse when done" (on-site request
+  2026-12-23). A second request for an appointment whose session is still live: the same kiosk gets that
+  session back (`resumed: true`, a fresh cookie), and so does another kiosk (the patient verified their T.C.
+  number there and goes on there; audited `session.resumed` with `after: "other_booth"`). Never
+  `previsit_busy`.
+- An open, unfinished pre-visit (`in_progress`, or written as `incomplete` when it timed out) whose session is
+  open is given back (`resumed: true`, a fresh cookie) on any kiosk, after a booth reset, a new cookie or its
+  resume window having passed: the same session, its answers, the next unanswered item, a red already raised
+  still raised; one whose questions are done but whose row is not written yet comes back at its story. One
+  whose session was closed before its end is followed at once by a new interview on the row (a `restart`
+  revision). The key is the row of (T.C., appointment, visit date) the session is bound to; nothing new holds
+  the number. `consent_sha256` (optional) gives the hashes of the consent texts the booth shows now: when a
+  text the session was given consent to differs, or the field is left out, the session's `screen` is
+  `consent` until the patient consents again (other steps answer `409 consent_renewal_required`); a scope not
+  ticked again is withdrawn. Audited as `session.resumed`.
+- A completed pre-visit (`status = filled`, `completion` not `incomplete`) is answered `previsit_done` unless
+  `on_existing` is `redo` (`restart` is the same; `resume` changes nothing). The booth shows it as an info
+  screen, not an error: "Bu randevu için ön görüşmeniz tamamlandı." (owner decision 168) with «Tamam» (finish)
+  and «Yeniden doldur» (redo). A redo is a new interview whose write is the row's newest revision (`restart`):
+  staff, the summary board and the exports read the row, so the newest replaces the old, which stays only as
+  an earlier revision (audit `previsit.redo` with `superseded_revision`; the admin row marks it
+  `superseded`). The lookup's `existing.state` is `open` or `complete`, so the booth knows which it is. An
+  admin (`platform_operator` or `clinical_approver`) can still reopen a completed row once:
+  `POST /admin/v1/previsit/{id}/reopen` `{"reason": "patient_request" | "wrong_answers" | "clinical_request"
+  | "technical_problem" | "other"}`, one admin audit row `previsit.reopened`; the next request then starts a
+  new interview without asking. The next complete write closes the row again.
 - `onvizitctl test-data purge [--before DATE] [--label PREFIX] [--dry-run]` deletes the `is_test` rows, their
   revisions and the sessions tied to them (events, projection, cookies, consent ledger, vault texts); it
   refuses, changing nothing, when a real row or a non-test session would be touched, keeps the hash skeleton
@@ -896,9 +903,7 @@ session state every later call returns (`screen` is `consent` first). `confirmed
 | `410` | `lookup_expired` | The ticket is unknown, expired or another kiosk's. |
 | `422` | `choice_unknown` | The ticket holds no such `choice_id`. |
 | `422` | `department_unavailable` | No pack and no general pack. |
-| `409` | `previsit_busy` | Another kiosk's live session holds the row. |
-| `409` | `previsit_done` | The row holds a completed pre-visit that was not reopened. |
-| `409` | `previsit_exists` | The row is reopened, or stopped and its session closed, and `on_existing` was not given. |
+| `409` | `previsit_done` | The row holds a completed pre-visit that was not reopened, and `on_existing` is not `redo`/`restart` (an info screen at the booth). |
 
 The interview then runs on the same routes as before (`/api/v1/sessions/{id}/consent`, `/narrative`,
 `/answers`, `/confirmations`). What differs on the pod, and only there (`flow: 2` in the start event; a session
