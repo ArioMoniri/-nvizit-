@@ -495,6 +495,9 @@ export const MIC_REASON_MS = 6000;
  */
 export function MicMark({ q, goodLabel, reason, className = "" }: { q: "good" | "poor" | null; goodLabel: string; reason: string | null; className?: string }) {
   const [open, setOpen] = useState(false);
+  // The reason opens (and its timer restarts) each time it appears or changes, and closes when it goes: a reset
+  // keyed on the prop, kept as an effect so the shown/hidden timing stays exactly as signed (v1.0.0).
+  /* eslint-disable react-hooks/set-state-in-effect */
   useEffect(() => {
     if (!reason) {
       setOpen(false);
@@ -504,6 +507,7 @@ export function MicMark({ q, goodLabel, reason, className = "" }: { q: "good" | 
     const id = setTimeout(() => setOpen(false), MIC_REASON_MS);
     return () => clearTimeout(id);
   }, [reason]);
+  /* eslint-enable react-hooks/set-state-in-effect */
   if (!q) return null;
   if (q === "good" || !reason) return <QualityMark className={className} q={q} label={goodLabel} />;
   return (

@@ -1154,6 +1154,9 @@ export default function StageScreen({
   const optionsNow = !!optionsFor && revealNow({ scriptDone, maySpeak, muted: turn.muted, typing: kb });
   useEffect(() => {
     if (!optionsFor || optionsShownFor === optionsFor) return;
+    // Marks this question's options as shown once revealed (a one-way latch per question, kept as an effect so
+    // the reveal timing stays exactly as signed for v1.0.0).
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     if (optionsNow) return setOptionsShownFor(optionsFor);
     if (voiceAsking(phase)) return;
     const id = window.setTimeout(() => setOptionsShownFor(optionsFor), OPTIONS_AFTER_MS);
