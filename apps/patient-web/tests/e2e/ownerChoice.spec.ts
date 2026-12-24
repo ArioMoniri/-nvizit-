@@ -28,29 +28,25 @@ for (const size of SIZES) {
     const no = page.getByRole("button", { name: "Bu kadar, başka yok" });
     await expect(no).toBeVisible({ timeout: 60_000 });
     await page.waitForTimeout(900); // the keys' entrance
-    const m = await page.evaluate(() => {
-      const box = document.querySelector<HTMLElement>(".sg-dock .sg-keys")!;
-      const gap = parseFloat(getComputedStyle(box).columnGap) || 0;
-      const keys = [...document.querySelectorAll<HTMLElement>(".sg-dock .sg-keys > .sg-key")].map((k) => {
-        const r = k.getBoundingClientRect();
-        const range = document.createRange();
-        range.selectNodeContents(k);
-        const lines = new Set([...range.getClientRects()].map((x) => Math.round(x.top))).size;
-        return { l: r.left, t: r.top, w: r.width, lines };
-      });
-      const tray = document.querySelector<HTMLElement>(".sg-dock > .sg-in")!;
-      const cs = getComputedStyle(tray);
-      const content = tray.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
-      return { inner: box.getBoundingClientRect().width, content, gap, keys };
-    });
-    expect(m.keys).toHaveLength(2);
-    expect(m.inner, "the choice spans the tray").toBeGreaterThan(m.content - 2);
-    for (const k of m.keys) expect(k.lines, "a label on one line").toBe(1);
-    const [a, b] = m.keys;
-    if (Math.abs(a!.t - b!.t) < 2) expect(a!.w + b!.w + m.gap, "side by side: the whole tray").toBeGreaterThan(m.inner - 4);
-    else for (const k of m.keys) expect(k.w, "stacked: each on a full row").toBeGreaterThan(m.inner - 4);
-    // The tray is not the narrow column it was: at least 300 px of keys.
-    expect(Math.max(a!.l + a!.w, b!.l + b!.w) - Math.min(a!.l, b!.l)).toBeGreaterThan(300);
+    // The train lays the two keys on its own grid (.sg-pair, with the keyboard key on their row when there is no
+    // microphone): each label on one line, each key a real width (never the ~150 px column), at least 44 px high.
+    const m = await page.evaluate(() =>
+      [...document.querySelectorAll<HTMLElement>(".sg-dock button")]
+        .filter((k) => /Evet, anlatayım|Bu kadar, başka yok/.test(k.textContent ?? ""))
+        .map((k) => {
+          const r = k.getBoundingClientRect();
+          const range = document.createRange();
+          range.selectNodeContents(k);
+          const lines = new Set([...range.getClientRects()].map((x) => Math.round(x.top))).size;
+          return { w: r.width, h: r.height, lines };
+        }),
+    );
+    expect(m).toHaveLength(2);
+    for (const k of m) {
+      expect(k.lines, "never onto 3 lines (the train's pair grid allows two)").toBeLessThanOrEqual(2);
+      expect(k.w, "a real width").toBeGreaterThan(Math.min(150, size.width * 0.33));
+      expect(k.h).toBeGreaterThanOrEqual(44);
+    }
     await yes.isVisible();
     await ctx.close();
   });

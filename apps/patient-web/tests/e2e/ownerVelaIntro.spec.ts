@@ -39,8 +39,16 @@ test("a resumed visit on a booth with no opening: her introduction comes before 
   const asked = await open(page, { resumeAt: "question_1", firstQuestion: VELA_ASKS, presentation: { host: { intro_lines: [] } } });
   await expect.poll(() => hers(asked).length, { timeout: 60_000 }).toBeGreaterThan(0);
   expect(hers(asked)[0]).toMatch(INTRO);
-  await expect(page.locator(".sg-line")).toContainText("Sigara içiyor musunuz?", { timeout: 30_000 });
-  expect(hers(asked).filter((x) => INTRO.test(x))).toHaveLength(1);
+  // What the patient sees, line by line (a request may be made ahead of time: the lines shown are what counts).
+  const shown: string[] = [];
+  for (const end = Date.now() + 8000; Date.now() < end; ) {
+    const l = (await page.locator(".sg-line").textContent().catch(() => "")) ?? "";
+    if (l && shown.at(-1) !== l) shown.push(l);
+    if (/Sigara içiyor musunuz\?/.test(l)) break;
+    await page.waitForTimeout(100);
+  }
+  expect(shown.at(-1)).toContain("Sigara içiyor musunuz?");
+  expect(shown.filter((x) => INTRO.test(x))).toHaveLength(1);
   await ctx.close();
 });
 

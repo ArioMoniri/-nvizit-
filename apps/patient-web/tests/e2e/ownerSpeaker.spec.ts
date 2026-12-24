@@ -19,7 +19,8 @@ async function visit(page: Page, velaSays: RegExp) {
   const dock = page.locator(".sg-dock");
   await dock.locator(".sg-key--pri").click({ timeout: 60_000 });
   await page.waitForTimeout(800);
-  await dock.locator(".sg-key--pri").first().click({ timeout: 30_000 });
+  // The booked department: "yes, I came here" (on the train a pair of plain keys, not a primary key).
+  await page.getByRole("button", { name: "Evet, buraya geldim" }).click({ timeout: 30_000 });
 }
 /** What the label says over each line, sampled while the lines play. */
 async function labels(page: Page, until: RegExp): Promise<Map<string, Set<string>>> {
