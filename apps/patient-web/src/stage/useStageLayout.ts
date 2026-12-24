@@ -66,9 +66,15 @@ export function useStageLayout(character: "host" | "colleague", key: string): Re
       // Her words: a region down to the nearest thing under them (and her head, when she stands below).
       const say = el.querySelector<HTMLElement>(".sg-say");
       let ceiling = 8;
-      for (const n of el.querySelectorAll<HTMLElement>(".sg-bar, .sg-hist")) {
+      // 3f.2 (owner finding 7, #271): the island (the top row: the progress pill, the tools and the flag) never
+      // lies over her video. Her frame starts below it wherever it crosses her, so a clip that frames her face
+      // higher than her rest pose (her notepad held up to the screen) is never under it either.
+      let frameTop = 0;
+      for (const n of el.querySelectorAll<HTMLElement>(".sg-bar, .sg-hist, .sg-top")) {
         const b = box(n);
-        if (getComputedStyle(n).visibility !== "hidden" && crossesHer(rest, b.left, b.right)) ceiling = Math.max(ceiling, b.bottom + 4);
+        if (getComputedStyle(n).visibility === "hidden" || !crossesHer(rest, b.left, b.right)) continue;
+        ceiling = Math.max(ceiling, b.bottom + 4);
+        frameTop = Math.max(frameTop, b.bottom + 4);
       }
       if (say) {
         const s0 = box(say);
@@ -80,7 +86,8 @@ export function useStageLayout(character: "host" | "colleague", key: string): Re
         if (under && s1.bottom > s1.top) ceiling = Math.max(ceiling, s1.bottom + 8);
       }
 
-      const p = placeMascot({ rest, anchors, viewport: { width: W, height: H }, ceiling, cover, controls });
+      const placed = placeMascot({ rest, anchors, viewport: { width: W, height: H }, ceiling, cover, controls });
+      const p = placed.y < frameTop ? { ...placed, y: frameTop, mode: placed.mode === "rest" ? ("under" as const) : placed.mode } : placed;
       // Her words grew down toward her: she steps clear at once (no glide through the text), then glides again.
       const hair = p.y + anchors.head * p.size;
       if (lastHair.current !== null && hair > lastHair.current + 2 && p.mode !== "rest") {

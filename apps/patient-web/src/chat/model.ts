@@ -203,7 +203,15 @@ export function stateKey(s: SessionState): string {
 export function factsToConfirm(facts: readonly ExtractedFact[]): ExtractedFact[] {
   // Narrative facts need evidence; reply facts (#32, origin "reply") come to the one end check too.
   // R2-M7: facts a history answer implied ("Yüksek tansiyon" → hypertension) have no span; checked too.
-  return facts.filter((f) => f.origin === "reply" || f.origin === "implied" || (f.spans.length > 0 && (f.source_text_ref === undefined || f.source_text_ref === "narrative")));
+  // Sim review r13 M4: an answer read with a check also waits here (origin "answer_check", no spans, id
+  // check:event:<seq>) so a wrong reading can still be corrected; the server stays on the end check until it
+  // is decided. Kit 3f.2 (C-SIM finding 3): those were filtered out, so the card had no rows and no keys, and
+  // "Evet, hepsi doğru" posted no decision: the visit could never finish.
+  const shown = facts.filter(
+    (f) => f.origin === "reply" || f.origin === "implied" || f.origin === "answer_check" || (f.spans.length > 0 && (f.source_text_ref === undefined || f.source_text_ref === "narrative")),
+  );
+  // Never an end check with nothing to decide while the server still waits on facts: show them all.
+  return shown.length > 0 ? shown : [...facts];
 }
 
 /** What a fact card row shows: the normalised value when the extraction lane gives one, else its own text. */

@@ -83,6 +83,36 @@ describe("the pod: the session starts from the T.C. number", () => {
     expect(screen.getByRole("img", { name: /0\/11/ })).toBeInTheDocument();
   });
 
+  it("a pre-visit open on another booth (previsit_busy) is offered to go on here, never a dead end (kit 3f.2)", async () => {
+    const q = await stateFixture("question_2");
+    let first = true;
+    const calls = mockApi({
+      "/booth/lookup": () => json(ONE),
+      "/booth/sessions": () => (first ? ((first = false), err("previsit_busy", 409)) : json({ session_id: SID, resume_until: "2026-12-26T10:00:00Z", state: q, resumed: true }, 201)),
+      [`/sessions/${SID}/state`]: () => json(q),
+    });
+    render(<BoothApp />);
+    await verify();
+    // Not the calm "contact staff" screen (B-…): the resume line, a continue key and "Benim değil".
+    expect((await screen.findAllByText(tr.chat.resume)).length).toBeGreaterThan(0);
+    expect(screen.queryByText(tr.boothErrors.halt.body)).toBeNull();
+    expect(screen.getByRole("button", { name: o.notMine })).toBeInTheDocument();
+    await userEvent.click(screen.getByTestId("sg-resume-here"));
+    await waitFor(() => expect(posts(calls, "/booth/sessions")).toHaveLength(2));
+    expect(posts(calls, "/booth/sessions")[1]).toMatchObject({ on_existing: "resume" });
+    await waitFor(() => expect(calls.some((c) => c.url.endsWith(`/sessions/${SID}/state`))).toBe(true));
+  });
+
+  it("previsit_busy again after choosing to go on here: the calm screen (the other booth is in use)", async () => {
+    const calls = mockApi({ "/booth/lookup": () => json(ONE), "/booth/sessions": () => json({ error: { code: "previsit_busy", message_tr: "x", retryable: false, reference: "B-W5XG" } }, 409), "/reject": () => new Response(null, { status: 204 }) });
+    render(<BoothApp />);
+    await verify();
+    await userEvent.click(await screen.findByTestId("sg-resume-here"));
+    expect(await screen.findByText(tr.boothErrors.halt.body)).toBeInTheDocument();
+    expect(screen.getByText(tr.boothErrors.halt.code("B-W5XG"))).toBeInTheDocument();
+    expect(posts(calls, "/booth/sessions")).toHaveLength(2);
+  });
+
   it("a completed pre-visit is said with its signed line and only Başa dön (owner decision 168)", async () => {
     const calls = mockApi({ "/booth/lookup": () => json(ONE), "/booth/sessions": () => err("previsit_done", 409) });
     render(<BoothApp />);
@@ -125,7 +155,7 @@ describe("the calm screen", () => {
 
   it.each([
     ["department_unavailable", 422],
-    ["previsit_busy", 409],
+    // previsit_busy is offered to go on here first (kit 3f.2); the calm screen only if that is refused too (above).
     ["internal_error", 500],
     ["forbidden", 403],
   ])("the start's %s: the calm lines, the code, one 'Başa dön', and back to the start", async (code, status) => {
