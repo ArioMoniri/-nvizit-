@@ -132,7 +132,11 @@ describe("what we heard", () => {
 
   async function speakAndPause(presentation: unknown) {
     window.sessionStorage.setItem(`onvizit.stage.intro.${SID}`, "1");
-    const state = { ...(await stateFixture("question_1")), consents: ["health_data_processing", "voice_recording"], mode: "voice" };
+    const base = await stateFixture("question_1");
+    // An answer in the patient's own words: «Düzenle» stands on the typed tray. Under option keys the heard words
+    // stay in their field (RB-67 #429, voiceKeys), with no keyboard either.
+    const question = { ...(base.question as Record<string, unknown>), kind: "free_text", options: [] };
+    const state = { ...base, question, consents: ["health_data_processing", "voice_recording"], mode: "voice" };
     const calls = mockApi(state, presentation);
     render(<SessionRunner booth={podContext(Presentation.parse(STAGE), SID)} sessionId={SID} />);
     await waitFor(() => expect(document.querySelector(".stg")).not.toBeNull(), { timeout: 9000 });
