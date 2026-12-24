@@ -53,6 +53,7 @@ import { noteSound, useTabletTaps } from "./tablet";
 import { StageRoot, Words, lowPower } from "./StageRoot";
 import { Ico } from "./icons";
 import { iconSrc } from "./optionIcons";
+import { idleStep, initialIdle, playable, seedOf, seeded, type IdleClock, type IdleEvent } from "./idleMotion";
 import { COLLEAGUE_CLIPS, HOST_CLIPS, MANIFEST, colleagueFrame, frame, initialMascot, mascotReducer, type ClipInfo, type Frame, type MascotSettings } from "./mascot";
 import { markQuiet, markRecorded, markStageIntro, stageIntroSeen, toldQuiet } from "./session";
 import { tcIntroSaid } from "./useTcIntro";
@@ -80,6 +81,8 @@ const INTRO_BASE = -1000;
 const ASIDE_BASE = -500_000;
 /** The booth heard a too-far or too-close voice and the relay gave no transcript within this long: she says so. */
 const UNHEARD_MS = 2_000;
+/** Findings 11-12: how often her idle clock is looked at (stage/idleMotion.ts). */
+const IDLE_TICK_MS = 1_000;
 /** At most one hearing line per question, and none within this long of the last. */
 const HEARING_GAP_MS = 15_000;
 /** A hearing line not said within this long of its verdict (her line went on, the answer was sent) is dropped. */
@@ -931,8 +934,45 @@ export default function StageScreen({
   // patient's own speech after a phrase, as the voice activity detector heard it (lib/vad.ts Backchannel),
   // at most once every few seconds. Never on a timer, never on what the page shows (a tap, a settled item).
   const nods = stt.voice.nods;
+  // Owner findings 11-12 (stage/idleMotion.ts): her own small moves while she waits, and her reactions while
+  // she listens: looking up when the floor opens, "I see" (the nod) at a pause after a phrase, jotting at a
+  // finished phrase, leaning in to a long stretch of speech, a thoughtful "hmm" at a long silence.
+  const idleRnd = useMemo(() => seeded(seedOf(sessionId)), [sessionId]);
+  const idleClock = useRef<IdleClock | null>(null);
+  const mascotNow = useRef(mascot);
+  const idleFeed = useRef<(e: IdleEvent) => void>(() => {});
+  useLayoutEffect(() => {
+    mascotNow.current = mascot;
+    idleFeed.current = (e) => {
+      const now = performance.now();
+      const m = mascotNow.current;
+      const r = idleStep(idleClock.current ?? initialIdle(now, idleRnd), e, now, { playing: m.playing, busy: !!m.reaction, serious: m.serious, failed: m.failed }, idleRnd);
+      idleClock.current = r.clock;
+      // Reduced motion: she rests and nods, but makes no moves of her own.
+      if (!r.clip || !presentation.mascot.clips_enabled || (reduced && r.clip !== "l_see")) return;
+      toMascot({ type: "react", clip: r.clip, has: true });
+    };
+  });
   useEffect(() => {
-    if (nods > 0 && micLive) toMascot({ type: "react", clip: "nod", has: !!MANIFEST.clips.nod });
+    const id = window.setInterval(() => idleFeed.current({ type: "tick" }), IDLE_TICK_MS);
+    return () => window.clearInterval(id);
+  }, []);
+  const lookingUp = mascot.playing === "look_up";
+  useEffect(() => {
+    if (lookingUp) idleFeed.current({ type: "floor" });
+  }, [lookingUp]);
+  const patientSpeaks = micLive && stt.voice.speech;
+  useEffect(() => idleFeed.current({ type: "speech", on: patientSpeaks }), [patientSpeaks]);
+  const finalNow = stt.finalText.trim();
+  useEffect(() => {
+    if (finalNow && micLive) idleFeed.current({ type: "final" });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per finished phrase
+  }, [finalNow]);
+  // Her "I see" where it is bundled (its stand-in is that nod).
+  useEffect(() => {
+    if (nods === 0 || !micLive) return;
+    if (playable("l_see", mascotNow.current.failed)) idleFeed.current({ type: "phrase" });
+    else toMascot({ type: "react", clip: "nod", has: !!MANIFEST.clips.nod });
   }, [nods, micLive]);
 
   const collected = state.collected ?? null;
