@@ -1,0 +1,2 @@
+# Media delta, not code
+*.tar binary -diff
