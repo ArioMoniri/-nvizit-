@@ -160,8 +160,9 @@ async function record(browser: Browser, size: (typeof SIZES)[number], ms: number
 for (const size of SIZES) {
   test(`Viva's motion is continuous at ${size.name}: no gap at the loop point or a change of state`, async ({ browser }) => {
     test.setTimeout(90_000);
-    // Long enough for the first changes of state and a whole 6.16 s loop with its wrap.
-    const { s, fades } = await record(browser, size, 15_000);
+    // Long enough for the first changes of state and a whole loop with its wrap. Findings 11-12: her small moves
+    // and reactions (about 3.9 s each) come between stretches of her 5.8 s rest loops, so a wrap may come later.
+    const { s, fades } = await record(browser, size, 20_000);
     if (process.env.MOTION_DUMP) {
       // Around the least covered sample and the largest step: every sample, for a report.
       const at = [s.reduce((m, x) => (x.cover < m.cover ? x : m), s[0]!).t, s.reduce((m, x) => (x.step > m.step ? x : m), s[0]!).t];
