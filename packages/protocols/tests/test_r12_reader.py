@@ -226,7 +226,9 @@ def test_m2_normaliser_reads_mayi_as_miyor() -> None:
 
 def test_m2_a_leading_now_none_with_other_talk_is_a_checked_no_to_a_now_item() -> None:
     text = "simdi yok. ha aklima geldi, tansiyon hapinin adi belok, sabah bir tane iciyrum"  # P1, as typed
-    assert read(PAIN_NOW_K, text) == [("no", N)]
+    # C-MED ruling on #271 (8015390773, the form of MED-DIRECTOR's r25 U1 ruling 8009805138): a leading
+    # «şimdi yok» with other talk is no reading or a checked no, never a yes.
+    assert read(PAIN_NOW_K, text) in ([], [("no", N)])
     # The pain affirmed at another time still abstains (r11b, r11-09).
     assert understand(PAIN_NOW, "simdi yok, merdivende oluyi dedim").abstain == "episodic"
 
