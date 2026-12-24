@@ -31,10 +31,10 @@ def test_yes_and_no_lines_state_the_fact_plainly(lang: str) -> None:
 def test_turkish_lines_are_noun_phrases() -> None:
     t = S.TEMPLATES["patient"]["tr"]
     assert t["yes"].format(value="Birden başlayan, yırtılır gibi göğüs ya da sırt ağrısı") == (
-        "Birden başlayan, yırtılır gibi göğüs ya da sırt ağrısı."
+        "Birden başlayan, yırtılır gibi göğüs ya da sırt ağrısı var."
     )
     assert t["no"].format(value="Ateş") == "Ateş yok."
-    assert t["yes_also"].format(value="bulantı") == "Ayrıca bulantı."
+    assert t["yes_also"].format(value="bulantı") == "Ayrıca bulantı var."
 
 
 @pytest.mark.parametrize("lang", LANGS)
@@ -43,6 +43,8 @@ def test_the_read_back_says_it_once_at_the_end(lang: str) -> None:
     assert closing == S.READBACK_CLOSING[lang]
     assert closing.endswith("?") or closing.endswith("؟")
     assert S.readback_closing("xx") == S.READBACK_CLOSING["tr"] == "Bunları belirttiniz. Doğru mu?"
+    assert S.readback_closing(lang, relative=True) == S.READBACK_CLOSING_RELATIVE[lang]
+    assert S.readback_closing("tr", relative=True) == "Hasta için bunları belirttiniz. Doğru mu?"
 
 
 def test_the_staff_voice_is_unchanged() -> None:

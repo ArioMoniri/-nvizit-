@@ -79,7 +79,7 @@ def test_headache_reads_like_a_history_note() -> None:
         "Şikâyetiniz 3 gün önce başladı. Şikâyetinizin şiddetini 10 üzerinden 6 olarak verdiniz. "
         "Şu anda ağrınız var. Ağrının yeri: baş. "
         "Ağrınızı şöyle tarif ettiniz: zonklayıcı. "
-        "Ayrıca baş dönmesi. "
+        "Ayrıca baş dönmesi var. "
         # Pack revision 17 (sign-off item 15): the worst-headache label without "ani".
         "Durmayan kanama ve hayatının en şiddetli baş ağrısı yok. "
         "Düzenli olarak şu ilaçları kullanıyorsunuz: Metpamid (metoclop; Ne için: Mide). "
@@ -160,7 +160,7 @@ def test_order_follows_the_anamnez() -> None:
         "kalbim çarpıyor",
         "Ayrıca çarpıntı",
         "Göğüs ağrısı yok",
-        "Yüksek tansiyon.",
+        "Yüksek tansiyon var.",
         "şu ilaçları kullanıyorsunuz: Beloc",
         "Alerji yok",
         "Ailede: şeker hastalığı",

@@ -22,7 +22,7 @@ Every answered item appears somewhere: a template where one fits, otherwise the 
 a diagnosis or a differential: labels and options are the signed pack text of the questions asked.
 
 ``voice="patient"`` is second person: the patient reads and signs it. Owner request 2026-12-24: its lines
-state the facts plainly ("Göğüs ağrısı.", "Ateş yok."), and the read-back closes once with
+state the facts plainly ("Göğüs ağrısı var.", "Ateş yok."), and the read-back closes once with
 :data:`READBACK_CLOSING` ("Bunları belirttiniz. Doğru mu?") instead of "… belirttiniz" on every line.
 ``voice="staff"`` is the matching third-person note ("Hasta … tarif ediyor") for the staff view; only it
 states, at the end and marked as such, the facts the patient told but has not confirmed (P2). The patient's
@@ -265,8 +265,8 @@ _PATIENT_TR = {
     "contraception_no": "Hormonlu doğum kontrolü kullanmıyorsunuz.",
     "chemo_yes": "Son bir ayda kemoterapi aldınız.",
     "chemo_no": "Son bir ayda kemoterapi almadınız.",
-    "yes": "{value}.",
-    "yes_also": "Ayrıca {value}.",
+    "yes": "{value} var.",
+    "yes_also": "Ayrıca {value} var.",
     "no": "{value} yok.",
     "unknown": "Bilmiyorum: {value}.",
     "fact": "{label}: {value}.",
@@ -314,8 +314,8 @@ _PATIENT_EN = {
     "contraception_no": "You do not use hormonal contraception.",
     "chemo_yes": "Chemotherapy in the last month.",
     "chemo_no": "No chemotherapy in the last month.",
-    "yes": "{value}.",
-    "yes_also": "Also: {value}.",
+    "yes": "Present: {value}.",
+    "yes_also": "Also present: {value}.",
     "no": "Not present: {value}.",
     "unknown": "Not known: {value}.",
     "fact": "{label}: {value}.",
@@ -363,8 +363,8 @@ _PATIENT_AR = {
     "contraception_no": "لا تستخدمون وسيلة منع حمل هرمونية.",
     "chemo_yes": "تلقيتم علاجًا كيميائيًا خلال الشهر الماضي.",
     "chemo_no": "لم تتلقوا علاجًا كيميائيًا خلال الشهر الماضي.",
-    "yes": "{value}.",
-    "yes_also": "وأيضًا: {value}.",
+    "yes": "يوجد: {value}.",
+    "yes_also": "ويوجد أيضًا: {value}.",
     "no": "لا يوجد: {value}.",
     "unknown": "غير معروف: {value}.",
     "fact": "{label}: {value}.",
@@ -412,8 +412,8 @@ _PATIENT_RU = {
     "contraception_no": "Вы не используете гормональную контрацепцию.",
     "chemo_yes": "В последний месяц была химиотерапия.",
     "chemo_no": "В последний месяц химиотерапии не было.",
-    "yes": "{value}.",
-    "yes_also": "Также: {value}.",
+    "yes": "Есть: {value}.",
+    "yes_also": "Также есть: {value}.",
     "no": "Нет: {value}.",
     "unknown": "Не знаю: {value}.",
     "fact": "{label}: {value}.",
@@ -887,9 +887,20 @@ READBACK_CLOSING = {
 }
 
 
-def readback_closing(language: str) -> str:
-    """The closing line of the patient's read-back in ``language`` (Turkish when not signed)."""
-    return READBACK_CLOSING.get(language, READBACK_CLOSING["tr"])
+#: C-MED (#271): a relative answering for an adult patient hears it said for the patient.
+READBACK_CLOSING_RELATIVE = {
+    "tr": "Hasta için bunları belirttiniz. Doğru mu?",
+    "en": "You stated these for the patient. Is that correct?",
+    "ar": "هذا ما ذكرتموه عن المريض. هل هو صحيح؟",
+    "ru": "Это то, что вы указали о пациенте. Всё верно?",
+}
+
+
+def readback_closing(language: str, *, relative: bool = False) -> str:
+    """The closing line of the patient's read-back in ``language`` (Turkish when not signed); ``relative``
+    when a relative answered for an adult patient."""
+    table = READBACK_CLOSING_RELATIVE if relative else READBACK_CLOSING
+    return table.get(language, table["tr"])
 
 
 def _lower_first(text: str, language: str) -> str:

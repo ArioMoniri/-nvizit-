@@ -1870,7 +1870,7 @@ def icd_facts(sheet: Mapping[str, Any]) -> list[dict[str, Any]]:
 
 def _story_view(loaded: Loaded, m: _Materials) -> dict[str, Any]:
     story = m.texts["story"]
-    closing = readback_closing(m.language)
+    closing = readback_closing(m.language, relative=respondent_of(loaded.state) == "relative")
     sha = str(story["story_sha256"])
     decision = to_plain(get(loaded.state, "story_decision"))
     current = decision if decision and decision.get("story_sha256") == sha else None

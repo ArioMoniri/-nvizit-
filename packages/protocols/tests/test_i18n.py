@@ -165,10 +165,10 @@ def test_question_red_and_summary_are_in_the_session_language(packs: Path) -> No
     assert summary["triage"]["patient_text_tr"].startswith("EN ")
     # The brief (story.py): yes answers read together in the session language, the red flag first (owner
     # report 2026-12: the patient's brief history).
-    assert summary["readback_text_tr"].startswith("EN Dinlenirken 20 dakikadan uzun ağrı and ")
+    assert summary["readback_text_tr"].startswith("Present: EN Dinlenirken 20 dakikadan uzun ağrı and ")
     assert "EN Göğüs ağrısı" in summary["readback_text_tr"]
     assert record["readback_text_tr"].startswith("Dinlenirken 20 dakikadan uzun ağrı ve göğüs ağrısı")
-    assert record["readback_text_tr"].endswith(".")
+    assert record["readback_text_tr"].endswith(" var.")
     assert [i["status"] for sec in summary["sections"] for i in sec["items"]] == [
         i["status"] for sec in record["sections"] for i in sec["items"]
     ]

@@ -360,3 +360,11 @@ Value lines (orchestrator, same day): the «… söylediniz» value lines, plain
 | analgesic_days | Ayda {value} gün ağrı kesici. | Painkillers on {value} days a month. | مسكّن للألم {value} يومًا في الشهر. | Обезболивающие дней в месяц: {value}. |
 | child medicines_said | Çocuğunuzun kullandığı ilaçlar: {value}. | Your child's medicines: {value}. | الأدوية التي يستخدمها طفلكم: {value}. | Лекарства ребёнка: {value}. |
 | child sex_declined | Çocuğunuzun cinsiyeti: belirtilmedi. | Your child's sex: not stated. | جنس طفلكم: لم يُذكر. | Пол ребёнка: не указан. |
+
+C-MED fixes (#271, same day): «{value} var.» for a told symptom; the closing for a relative answering for an adult.
+
+| key | tr | en | ar | ru |
+|---|---|---|---|---|
+| yes | {value} var. | Present: {value}. | يوجد: {value}. | Есть: {value}. |
+| yes_also | Ayrıca {value} var. | Also present: {value}. | ويوجد أيضًا: {value}. | Также есть: {value}. |
+| closing (relative) | Hasta için bunları belirttiniz. Doğru mu? | You stated these for the patient. Is that correct? | هذا ما ذكرتموه عن المريض. هل هو صحيح؟ | Это то, что вы указали о пациенте. Всё верно? |
