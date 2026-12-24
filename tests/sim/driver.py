@@ -15,6 +15,7 @@ from typing import Any
 import httpx
 
 from sim import checks
+from sim.closing import READBACK_CLOSINGS
 from sim.persona import Persona, Visit
 from sim.rows import NoRows, Planter, RowReader
 from sim.simlog import LogWriter, key_paths, strings
@@ -537,7 +538,10 @@ class Kiosk:
             "story",
             session=self.session,
             sentences=len(sentences),
-            uncited=sum(1 for s in sentences if not s.get("fact_ids")),
+            # The signed closing line («Bunları belirttiniz. Doğru mu?») cites no fact by design.
+            uncited=sum(
+                1 for s in sentences if not s.get("fact_ids") and s.get("text") not in READBACK_CLOSINGS
+            ),
             planted=self.planted is not None,
             caught=self.caught,
             approved=True,

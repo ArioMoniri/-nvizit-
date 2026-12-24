@@ -25,7 +25,8 @@ const KEYS: [string, "tr" | "en" | "ar" | "ru", string][] = [
     ["found", "ar", "82b63bd5afe14bb500041b38f49f858c8c3e0d777fef8153aec0ee6a81ac11b5"],
     ["exists", "ar", "b736608f915c2f7c83c45ad4126c81b71915dec7c285504e9d323a2b0e100f6d"],
     ["notFound", "ar", "8bf4a6f60f78b94f94546f9950a5f6217f15c6a62d08943fe1ccd0f655614997"],
-    ["invalid", "ar", "77f8ca3b5798a3a2731c1d245a62ec72fb401ebdfedd85005aee9b6fbcb8b173"],
+    // the formal plural «هل تدخلونه» (2026-12-24, as ar.ts and booth_phrase_clips): a new clip key; live voice until rendered
+    ["invalid", "ar", "8e204acce18ab14d3f80977d9cc3a5cdd51735eb1bba5c936ce0e978c85ec508"],
     ["expired", "ar", "fb7de502e162beff05bc565d9fbc120a32e915446d7475e8038fa8c8dbc1522b"],
     ["gone", "ar", "01fd4e1143a38ca674b1f742fb6932158d64fc2a8d2eb2f3caf8db30d319cdbb"],
     ["ask", "ru", "2e08207fc0b31b7828f0adbe1b883b6c420809ec3b318be85dcdf020776eb798"],
