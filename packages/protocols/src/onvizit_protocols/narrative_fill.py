@@ -196,7 +196,10 @@ _PARTICLES = frozenset("ya yani iste hocam doktor doktorum bey hanim efendim abi
 #: Sim review r17 M9: a filler at the very start of the complaint ("yani iki ay …"), whatever comes before it.
 #: A trailing "yani" stays (test_narrative_first keeps "… çok su içmek yani"). Not "mafi" (Arabic "no":
 #: "mafi güç" is "no strength").
-_EDGE_FILLER = frozenset({"yani"})
+_EDGE_FILLER = frozenset({"yani", "neyse"})
+#: C-SIM finding 7 (kit 3f.2b): a topic-shift word opening a clause ("…, hava da çok soğuk bugün, neyse
+#: kolumda kaşıntılı kızarıklık var"): what came before it, naming no symptom, is chatter, not the story.
+_PIVOTS = (("neyse",), ("her", "neyse"), ("velhasil",), ("kisacasi",))
 # Two-word closings whose words are content alone ("sağ" is also a side).
 _CLOSING_PHRASES = frozenset({"sag olun", "sag ol", "sag olsun", "cok sagolun", "cok tesekkurler"})
 # A stated fear: a fear word, or a question whether it is a grave illness ("bu tümör mü?").
@@ -495,6 +498,18 @@ def _own_change(words: list[str]) -> bool:
     )
 
 
+def _pivot_index(clauses: Sequence[list[str]]) -> int:
+    """C-SIM finding 7 (kit 3f.2b): the index of the last clause that opens with a topic-shift word
+    (``_PIVOTS``: "neyse", "her neyse") when no clause before it names a symptom or a body site, else 0.
+    The clauses before it are chatter ("Otoparkta yer bulamadım yarım saat döndüm, hava da çok soğuk
+    bugün, neyse kolumda kaşıntılı kızarıklık var"): neither the complaint nor its start."""
+    for k in range(len(clauses) - 1, 0, -1):
+        words = clauses[k]
+        if any(tuple(words[: len(p)]) == p for p in _PIVOTS):
+            return 0 if any(_symptom_words(c) for c in clauses[:k]) else k
+    return 0
+
+
 def _filler_lead(words: list[str]) -> int:
     """The number of words of a filler opening before a contrast word in the complaint's first clause
     ("kızım getirdi beni ama 3 gündür başım ağrıyor": who brought the patient), 0 when there is none: the
@@ -561,6 +576,9 @@ def complaint_from_narrative(
         pieces.pop()
     if not pieces:
         return None
+    pivot = _pivot_index([[w for w in tokens(p.group()) if w != "?"] for p in pieces])
+    if pivot:
+        pieces = pieces[pivot:]
 
     # Sim review r8 F14: the complaint is the first complaint clause(s), not the history, smoking,
     # medicines, a relative's illness or a fear the patient adds after it ("…, bu tümör mü??
@@ -630,6 +648,7 @@ def complaint_from_narrative(
         _talk_word(inner[0].group())
         or (greeted and fold(inner[0].group()) in _PARTICLES)
         or fold(inner[0].group()) in _EDGE_FILLER
+        or (len(inner) > 1 and fold(inner[0].group()) == "her" and fold(inner[1].group()) == "neyse")
         or vocative(0, inner, True)
     ):
         greeted = True
@@ -705,6 +724,8 @@ def _other_person(words: list[str]) -> bool:
 _SYMPTOM_STEMS = (
     "ates", "titre", "titri", "usuy", "usudu", "usume", "kusuy", "kustu", "kusma", "bulanti", "ishal",
     "oksur", "halsiz", "lekelen", "kanama", "kaniy",
+    # C-SIM finding 7 (kit 3f.2b): the nausea verb ("Midem bulanıyor."), so it is never filler.
+    "bulaniy", "bulandi", "bulanir", "bulanma",
 )  # fmt: skip
 
 
@@ -4418,13 +4439,19 @@ def _one_start(text: str) -> tuple[Duration, str, int, int] | None:
     found: list[tuple[Duration, str | None, int, int, bool]] = []
     named: list[bool] = []  # the clause of each ``found`` names a symptom
     phase = "before"  # the complaint clause not reached yet, then "in" it, then "after" it
+    clauses = []
     for whole in _CLAUSE.finditer(text):
         clause: re.Match[str] = _complaint_after_condition(whole) or whole
         words = [w for w in tokens(clause.group()) if w != "?"]
-        if not words:
-            continue
+        if words:
+            clauses.append((clause, words))
+    # C-SIM finding 7 (kit 3f.2b): the clauses before a topic shift ("…, neyse kolumda kaşıntılı kızarıklık
+    # var") that name no symptom are chatter and say no start ("yarım saat döndüm" is not "Bugün").
+    pivot = _pivot_index([w for _, w in clauses])
+    for k, (clause, words) in enumerate(clauses):
         other = (
-            _history_piece(words)
+            k < pivot
+            or _history_piece(words)
             or _small_talk(words)
             or _fear(words, clause.group())
             or _gestation_piece(words)
