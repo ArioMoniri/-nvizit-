@@ -1689,8 +1689,10 @@ export default function StageScreen({
           <Key kind="quiet" sq aria-label={t.speechRate.slower} onClick={() => stepSpeechRate(-1)}>
             <Ico name="minus" />
           </Key>
-          <span className="sg-live sg-grow" style={{ justifyContent: "center" }}>
-            {t.speechRate.group}
+          {/* 3f.1: the sheet's title already says "Konuşma hızı": the stepper shows the speed itself (its signed
+              name for the five RB-31 rates, else the rate) */}
+          <span className="sg-live sg-grow" style={{ justifyContent: "center" }} aria-live="polite" data-testid="rate-now">
+            {rateName ?? `${new Intl.NumberFormat(lang, { maximumFractionDigits: 1 }).format(rate)}×`}
           </span>
           <Key kind="quiet" sq aria-label={t.speechRate.faster} onClick={() => stepSpeechRate(1)}>
             <Ico name="plus" />

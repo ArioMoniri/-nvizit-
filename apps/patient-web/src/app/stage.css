@@ -266,17 +266,28 @@ html:has(.stg) {
   transform-origin: 50% 100%;
   opacity: calc(0.6 + var(--lv) * 0.4);
 }
-/* she stands in the page: the clip's white multiplies into the page, so there is no box at any size */
+/* she stands in the page, so there is no box at any size. 3f.1: the clip's white is brought to the page's own
+   tone by a filter, not by blending (a multiply by the flat page, #f5f5f3, is a scale to 96 %; Safari
+   colour-manages video apart from the page and may not blend a video layer, which left a white box there):
+   near-white first goes to white (1.04, clamped), then the whole figure scales to the page (0.9608 = 245/255). */
 .sg-actor {
   position: absolute;
   inset-inline-start: calc(var(--x) - var(--s) / 2);
   top: var(--y);
   width: var(--s);
   height: var(--s);
-  mix-blend-mode: multiply;
+  filter: brightness(1.04) brightness(0.9608);
   pointer-events: none;
-  -webkit-mask: linear-gradient(#000 86%, transparent 99%);
-  mask: linear-gradient(#000 86%, transparent 99%);
+  /* 3f.1: and every edge of the clip feathers into the page (figures stay inside 14 %..86 % across and below
+     4 % down in every clip), so whatever small tone the browser gives the video, no edge shows */
+  -webkit-mask-image:
+    linear-gradient(to right, transparent, #000 12%, #000 88%, transparent),
+    linear-gradient(transparent, #000 4%, #000 86%, transparent 99%);
+  -webkit-mask-composite: source-in;
+  mask-image:
+    linear-gradient(to right, transparent, #000 12%, #000 88%, transparent),
+    linear-gradient(transparent, #000 4%, #000 86%, transparent 99%);
+  mask-composite: intersect;
   transition:
     inset-inline-start var(--d-stage) var(--sp-smooth),
     top var(--d-stage) var(--sp-smooth),
@@ -292,7 +303,6 @@ html:has(.stg) {
   height: 100%;
   object-fit: cover;
   opacity: 0;
-  filter: brightness(1.03);
   transition: opacity 140ms linear;
 }
 .sg-actor > .is-on {
@@ -310,7 +320,6 @@ html:has(.stg) {
 .sg-mouth > img {
   position: absolute;
   opacity: 0;
-  filter: brightness(1.03);
 }
 .sg-mouth[data-v="0"] > img[data-i="0"],
 .sg-mouth[data-v="1"] > img[data-i="1"],
@@ -337,6 +346,16 @@ html:has(.stg) {
 /* the clip before stays whole under the new one while that one fades in */
 .sg-actor > .is-under {
   transition: none;
+}
+/* 3f.1: her clip feathers wider than his (her figure stays inside 21 %..79 % across and below 8 % down in all
+   her clips; his shoulders reach 14 %): with the video not blended, its white fades out as a soft light, not a box */
+.sg-actor.sg-viva {
+  -webkit-mask-image:
+    linear-gradient(to right, transparent, #000 18%, #000 82%, transparent),
+    linear-gradient(transparent, #000 7%, #000 86%, transparent 99%);
+  mask-image:
+    linear-gradient(to right, transparent, #000 18%, #000 82%, transparent),
+    linear-gradient(transparent, #000 7%, #000 86%, transparent 99%);
 }
 .sg-viva,
 .sg-col {
