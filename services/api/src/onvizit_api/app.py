@@ -448,7 +448,7 @@ def create_app(
 
     install_http_metrics(app, version=__version__, git_sha=settings.commit)
     # The booth cookie's browser expiry slides with the server's idle window (see deps.booth_guard).
-    app.add_middleware(BoothCookieSlide, secure=settings.cookie_secure, max_age_s=settings.idle_minutes * 60)
+    app.add_middleware(BoothCookieSlide, max_age_s=settings.idle_minutes * 60)
     if settings.server_timing and settings.deployment == "onprem":
         app.add_middleware(step_timing.ServerTimingMiddleware)
     # Step tracer: traceparent, verifiers; failed traces kept in step_spans on the pod only.

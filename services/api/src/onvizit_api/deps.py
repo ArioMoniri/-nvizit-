@@ -268,8 +268,11 @@ async def booth_guard(request: Request, session_id: uuid.UUID) -> None:
         raise unauthorized(code)
     # The server's idle window slides with each use (``last_seen_at``); the browser's copy of the cookie
     # must slide with it, or the booth drops the cookie ``idle_minutes`` after the visit began however
-    # active the patient is (owner's Chrome visit, 2026-12-24). :class:`BoothCookieSlide` re-sends it.
-    request.state.booth_cookie_refresh = request.cookies.get(COOKIE_NAME)
+    # active the patient is (owner's Chrome visit, 2026-12-24). :class:`BoothCookieSlide` re-sends it, under
+    # the name and ``Secure`` flag this page uses (the tunnel's http://localhost page has the plain one).
+    token = booth_token(request)
+    if token:
+        request.state.booth_cookie_refresh = (token, booth_cookie_secure(request))
 
 
 class BoothCookieSlide:
@@ -277,14 +280,13 @@ class BoothCookieSlide:
     with a fresh ``Max-Age``, unless the route set or cleared the cookie itself or answered with an error.
     Pure ASGI, so streaming answers (clips) and websockets pass through untouched."""
 
-    def __init__(self, app: Any, *, secure: bool, max_age_s: int) -> None:
+    def __init__(self, app: Any, *, max_age_s: int) -> None:
         self.app = app
-        self.secure = secure
         self.max_age_s = max_age_s
 
-    def _header(self, token: str) -> tuple[bytes, bytes]:
+    def _header(self, token: str, secure: bool) -> tuple[bytes, bytes]:
         probe = Response()
-        set_booth_cookie(probe, token, self.secure, self.max_age_s)
+        set_booth_cookie(probe, token, secure, self.max_age_s)
         return next((k, v) for k, v in probe.raw_headers if k == b"set-cookie")
 
     async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
@@ -292,18 +294,18 @@ class BoothCookieSlide:
             await self.app(scope, receive, send)
             return
         state = scope.setdefault("state", {})
-        prefix = COOKIE_NAME.encode() + b"="
+        names = (COOKIE_NAME.encode() + b"=", PLAIN_COOKIE_NAME.encode() + b"=")
 
         async def send_slid(message: Any) -> None:
             if message["type"] == "http.response.start":
-                token = state.get("booth_cookie_refresh")
+                refresh = state.get("booth_cookie_refresh")
                 headers = list(message.get("headers") or [])
                 if (
-                    token
+                    refresh
                     and 200 <= message["status"] < 400
-                    and not any(k.lower() == b"set-cookie" and v.startswith(prefix) for k, v in headers)
+                    and not any(k.lower() == b"set-cookie" and v.startswith(names) for k, v in headers)
                 ):
-                    headers.append(self._header(token))
+                    headers.append(self._header(*refresh))
                     message = {**message, "headers": headers}
             await send(message)
 

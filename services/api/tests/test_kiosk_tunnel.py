@@ -58,6 +58,19 @@ async def test_the_tunnel_gets_a_plain_cookie_and_the_network_the_hardened_one(a
         assert network.cookies.get(COOKIE_NAME)
 
 
+async def test_the_tunnel_cookie_slides_too(app, staff_headers):
+    """The booth cookie P0 (owner's Chrome visit, 2026-12-24) on the tunnel: an accepted booth call re-sends
+    the plain cookie (no ``Secure``, no ``__Host-``) with a fresh Max-Age, never the hardened one."""
+    async with _wire(app, "127.0.0.1") as tunnel:
+        sid = await start(tunnel, {**staff_headers, **TUNNEL})
+        cookie = tunnel.cookies.get(PLAIN_COOKIE_NAME)
+        r = await tunnel.get(f"/api/v1/sessions/{sid}/state", headers=TUNNEL)
+    assert r.status_code == 200
+    sent = [v for k, v in r.headers.multi_items() if k == "set-cookie"]
+    assert len(sent) == 1 and sent[0].startswith(f"{PLAIN_COOKIE_NAME}={cookie};")
+    assert "Max-Age=600" in sent[0] and "secure" not in sent[0].lower()
+
+
 async def test_the_cookie_flags_on_each_path(app, staff_headers):
     body = {"first_name": "Ayşe", "last_name": "Yılmaz", "protocol_no": "P-1", "language": "tr"}
     async with _wire(app, "127.0.0.1") as tunnel:
