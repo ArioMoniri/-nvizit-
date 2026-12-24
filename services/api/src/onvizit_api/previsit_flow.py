@@ -1906,7 +1906,8 @@ def _story_view(loaded: Loaded, m: _Materials) -> dict[str, Any]:
         "session_id": str(loaded.session_id),
         "language": m.language,
         "story_sha256": sha,
-        "text": f"{story['text']} {closing}".strip(),
+        # The stored story the patient approves (``patient_story``); the closing is a booth line only.
+        "text": str(story["text"]),
         "sentences": [
             {
                 "n": int(s["n"]),

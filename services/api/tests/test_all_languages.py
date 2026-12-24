@@ -24,6 +24,7 @@ from onvizit_devtools.identities import IdentityGenerator
 from onvizit_protocols import PackRegistry
 from onvizit_protocols.phrases import load_phrases
 from onvizit_protocols.previsit import OWN_LANGUAGE_TR
+from onvizit_protocols.story import readback_closing
 from sqlalchemy import select
 
 from onvizit_api import admin_runtime
@@ -151,6 +152,11 @@ async def test_the_story_is_read_back_in_the_patients_language_from_signed_lines
         assert ("/internal/story" in v["lanes"]) is (lang == "tr"), lang
         assert "/internal/note" in v["lanes"], lang
         assert v["row"]["patient_story"] == story["text"]
+        # Owner-signed plain read-back (2026-12-24): one closing line at the end, with no facts (no «Düzelt»),
+        # in the session language; not part of the stored story.
+        last = story["sentences"][-1]
+        assert last["fact_ids"] == [] and last["text"] == readback_closing(lang), (lang, last)
+        assert last["text"] not in story["text"], lang
 
 
 async def test_the_story_and_the_doctors_note_state_the_same_facts(visits) -> None:
