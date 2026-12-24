@@ -1,0 +1,3 @@
+# Media pack (not code)
+*.tar binary -diff
+*.tar.part-* binary -diff

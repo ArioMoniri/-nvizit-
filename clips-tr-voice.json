@@ -1,0 +1,1957 @@
+{
+ "binding_from_clip_manifest": "cbcbb977bb39699d97cc3b915eab9253f2af6822886c61c30e2ca9aaebff27dc",
+ "to_clip_manifest": "222e2e3c26cb356014a8569eea83e434737dd778826d23a214d48fdbdfcc9cd2",
+ "voice_settings_fingerprint": "008b12e1c85864c4",
+ "clips": [
+  {
+   "group": "told_confirmation",
+   "id": "aaa_pain",
+   "key": "490e200b03644badc2d3f8de21b578fe42c52055a890025c61999007be7bca21",
+   "chars": 108,
+   "bytes": 113727,
+   "audio_sha256": "9b3b5f634c3d6f3da362cc1513d1d22e1d7e9da9abcf3a2161051d75b589f493",
+   "duration": 7.054,
+   "text": "Hastanın karnında ya da belinde aniden başlayan çok şiddetli bir ağrı olduğunu söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "aaa_pain",
+   "key": "8360b3e53b6b6dbc4de382340132c068206e745cafcb45954d1f2c200b1a3e7d",
+   "chars": 103,
+   "bytes": 108712,
+   "audio_sha256": "1903e514a3f8adca3fe8af999b21751680898537baecc29f9375500ffe33e3c4",
+   "duration": 6.741,
+   "text": "Karnınızda ya da belinizde aniden başlayan çok şiddetli bir ağrı olduğunu söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "abd_faint",
+   "key": "bf01111f92e3744c3f9273d607fff1f61c7290b3ee06ba8c060b5404b7b4383c",
+   "chars": 120,
+   "bytes": 121251,
+   "audio_sha256": "9b14dbdb3bf8231745a041eb200952413899b4217c12db4a85c685575829d5e0",
+   "duration": 7.524,
+   "text": "Hastanın karın ağrısıyla birlikte bayıldığını ya da ayağa kalkınca bayılacak gibi olduğunu söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "abd_faint",
+   "key": "c6583220b99edeaf22e8ee26926f949098eb7d0a2e0ca0f1c4fe4cf519d3b2ee",
+   "chars": 115,
+   "bytes": 118743,
+   "audio_sha256": "bc05348b5f98c8b2bf3928457d9aa9d35308190a748d37bbecfb73fc1cfe5f46",
+   "duration": 7.368,
+   "text": "Karın ağrınızla birlikte bayıldığınızı ya da ayağa kalkınca bayılacak gibi olduğunuzu söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "abd_sudden_severe",
+   "key": "9221f5e524f8b08e990019e90e36198ee196d145fe6e451b6b7178872cdc8bd5",
+   "chars": 94,
+   "bytes": 94501,
+   "audio_sha256": "4c80332907154c08cef8386ff9e65f9ad48dd292a79fa4952d3c7b56ffcc30cf",
+   "duration": 5.853,
+   "text": "Hastanın karnında birden başlayan çok şiddetli bir ağrı olduğunu söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "abd_sudden_severe",
+   "key": "5d4c87eca4b5ec258dcd500c629ff4637cc82bc4f33b06cfc4ea95b88bfaf408",
+   "chars": 98,
+   "bytes": 100771,
+   "audio_sha256": "13a2cf5a3faaa4373d7f26515f2b0d0dc1fe2479ecbfac7014094255c9d11b55",
+   "duration": 6.244,
+   "text": "Hastanın karın ağrısının birden başladığını ve çok şiddetli olduğunu söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "abd_sudden_severe",
+   "key": "21d540bdc3d4b9bba80065635af8b0c15f18fe20180f473b365f3b5239595e53",
+   "chars": 87,
+   "bytes": 89486,
+   "audio_sha256": "0c9d88add6123296b3891b2359a1a8596700e02673d65298e931cabd54ad9476",
+   "duration": 5.539,
+   "text": "Karnınızda birden başlayan çok şiddetli bir ağrı olduğunu söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "abd_sudden_severe",
+   "key": "acfc39c5de2cb5035ca1dbe524dede39a17c50a8ffd7bdf49a91c823b665f543",
+   "chars": 89,
+   "bytes": 95755,
+   "audio_sha256": "bfebce2d4ab4e1c743f4def4bf00fed790fd514e726f759e46762d87790ca1f2",
+   "duration": 5.931,
+   "text": "Karın ağrınızın birden başladığını ve çok şiddetli olduğunu söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "abdominal_pain",
+   "key": "4d34935f1dd5f6e178f2e3538edf5d81c75774fc73da58fc7e29b59b57926e4a",
+   "chars": 61,
+   "bytes": 65244,
+   "audio_sha256": "332eb1ce89232e7388f25981d5e59b1b448e0cb1aa7ab84701f65bd34e5058a3",
+   "duration": 4.024,
+   "text": "Hastanın karnında ağrı olduğunu söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "abdominal_pain",
+   "key": "fbda5bb3f5f053b82417417839ae9470a8a04e39a2e23bda65f9f5518995e415",
+   "chars": 54,
+   "bytes": 59811,
+   "audio_sha256": "56b9cc6e01b8fff1197b1c65fc8acdfd6172f932b0b5fd8747564060aa46c308",
+   "duration": 3.684,
+   "text": "Karnınızda ağrı olduğunu söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "bladder_bowel_change",
+   "key": "9717ff757ee2d0feb425aac3ddde156bbb6813403adee1cc199c2fb39e11a6f5",
+   "chars": 115,
+   "bytes": 119997,
+   "audio_sha256": "c299ff569b4833974e4421d84300ce82170af5713d70378cc7282391569d9e9e",
+   "duration": 7.446,
+   "text": "Bel ağrınızla birlikte idrarınızı ya da dışkınızı tutmakta yeni bir sorun başladığını söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "bladder_bowel_change",
+   "key": "c20ae861ba9a59c0a39cb0d99da235583a55c80f8dcc197f56e73f85cda4be7f",
+   "chars": 122,
+   "bytes": 126684,
+   "audio_sha256": "c326bc04e4ec2162d22df1827de23a378f32804b5775866f9d24ad5c2c4bb567",
+   "duration": 7.864,
+   "text": "Hastanın bel ağrısıyla birlikte idrarını ya da dışkısını tutmakta yeni bir sorun başladığını söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "blood_vomit_stool",
+   "key": "66589bff215d50e0b72c63cbbe952f0435dc671424fc923cd286c8340c82a664",
+   "chars": 104,
+   "bytes": 113727,
+   "audio_sha256": "1944511cee81038d05adc1c2f87f208f37d503debdfc1e21724aaf418aa70084",
+   "duration": 7.054,
+   "text": "Hastanın kusmuğunda kan ya da dışkısında kan veya kapkara renk görüldüğünü söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "blood_vomit_stool",
+   "key": "87dba7168d9f8f7d180ea38bd6f9a4653ca6d8dc4469349dcbe0325b51870a0b",
+   "chars": 97,
+   "bytes": 111220,
+   "audio_sha256": "fdadcb34991c96e59551c9a95ba5fa7a6941b5ec12cbc46566c0ac7ae49ea11b",
+   "duration": 6.897,
+   "text": "Kusmuğunuzda kan ya da dışkınızda kan veya kapkara renk gördüğünüzü söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "breathing_difficulty_noisy",
+   "key": "4f9c5070c7f155fa1e79d37e2a3d67aa0c09f5641d4c127a87b8c7c686ea19b9",
+   "chars": 114,
+   "bytes": 119997,
+   "audio_sha256": "9325f82770ba9f03e9bfc1efc84688e086f33938f233167b2351d8c0c52daa42",
+   "duration": 7.446,
+   "text": "Hastanın nefes almakta zorlandığını ya da nefes alırken ıslık gibi bir ses çıktığını söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "breathing_difficulty_noisy",
+   "key": "8fbb8ae0c9721895425faa22e6d34f82e33df0268fa3b28d206d55ec5662582c",
+   "chars": 107,
+   "bytes": 114981,
+   "audio_sha256": "ba814c9b4cc50c5f2035a5ca50dab10f3e93f67e4f6954a2df635c0765d731a0",
+   "duration": 7.133,
+   "text": "Nefes almakta zorlandığınızı ya da nefes alırken ıslık gibi bir ses çıktığını söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "breathless_at_rest",
+   "key": "463ce78a3ff94437f892d69a4e47e22ef7268ddcc62037e496b492a3112eb799",
+   "chars": 92,
+   "bytes": 95755,
+   "audio_sha256": "aa1f184fb04506a1aa02405e5a329e7fe9c19cffdbf7046f51a3ae53120bd6cf",
+   "duration": 5.931,
+   "text": "Hastanın şu anda otururken bile nefes almakta çok zorlandığını söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "breathless_at_rest",
+   "key": "378aa434efafa4758e791aff18269c25b6cd06471c97e912d922c631dd6e345a",
+   "chars": 85,
+   "bytes": 90740,
+   "audio_sha256": "d83b00e418c52d659cf7f310d6e6f3117e57ee653e255ce6a81ea7e08ef7865b",
+   "duration": 5.617,
+   "text": "Şu anda otururken bile nefes almakta çok zorlandığınızı söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "cannot_swallow_saliva",
+   "key": "5f5a464cf64df1143109e2a7d068abe49a40df56d499bb405f82b325eea6dc88",
+   "chars": 97,
+   "bytes": 103278,
+   "audio_sha256": "7bff77e3d8be3260c65fd5f63c4a2faca167f8e6e215de6e5f373a4078e27cdf",
+   "duration": 6.401,
+   "text": "Hastanın tükürüğünü yutmakta zorlandığını ya da ağzından akıttığını söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "cannot_swallow_saliva",
+   "key": "f5f4500183c18750e59872c92eefad1758c4630fb62fb5973256ec02c04b9e0f",
+   "chars": 96,
+   "bytes": 103278,
+   "audio_sha256": "e90fed3f4077cdf70569af79a2fd47439a3c463e7ad67374c7988b4b9c4eca54",
+   "duration": 6.401,
+   "text": "Tükürüğünüzü yutmakta zorlandığınızı ya da ağzınızdan akıttığınızı söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "chemical_eye_injury",
+   "key": "b530c7d6d0d8b1f34a7195782291388d37eec34dfa4a7b899b4432650aef3368",
+   "chars": 67,
+   "bytes": 71514,
+   "audio_sha256": "cbb04e7889528bd307b784c40bff986b5bec3c5449a45a7240035c721d570d90",
+   "duration": 4.416,
+   "text": "Gözünüze kimyasal bir madde kaçtığını söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "chemical_eye_injury",
+   "key": "b2bff365c65e7186354517657a1dfe18bbcbc16a7d6f690a0ddeca4fac71e1e4",
+   "chars": 74,
+   "bytes": 77783,
+   "audio_sha256": "70f1fa840544edcd2f51659857c651d2f32913344b3f3bed738b0ac01cf38098",
+   "duration": 4.808,
+   "text": "Hastanın gözüne kimyasal bir madde kaçtığını söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "chest_pain_present",
+   "key": "4f931fccdd4fde8d6d90904a19d0e694cbe44b400c80e691c7686755fb8050dc",
+   "chars": 96,
+   "bytes": 111220,
+   "audio_sha256": "3b33cb0b21f38b345c13725f66680de6fd79eb6ada69728cf76c70f69c54705a",
+   "duration": 6.897,
+   "text": "Göğsünüzde ağrı, baskı ya da sıkışma olduğunu söylediniz, şu anda olmasa bile. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "chest_pain_present",
+   "key": "4a7bf4f77cddcbe21fe3412f6a165f211dc65e8520e933672213abbfa43d0ee5",
+   "chars": 103,
+   "bytes": 118743,
+   "audio_sha256": "14eb95066fd386a31d167038059cbff00895c513ef77d3f04e0d0e5400aa51a5",
+   "duration": 7.368,
+   "text": "Hastanın göğsünde ağrı, baskı ya da sıkışma olduğunu söylediniz, şu anda olmasa bile. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "child_breathing_difficulty",
+   "key": "0e34dc4edf6fc6a70d032317e790d4f1c3cd5995f33fc7135813494614327378",
+   "chars": 130,
+   "bytes": 135461,
+   "audio_sha256": "96afaaa676b7057119af54695c540e545af59c6e169c0f55bf94cdad465be910",
+   "duration": 8.412,
+   "text": "Çocuğunuzun nefes almakta zorlandığını ya da nefes alırken kaburgalarının arasının içeri çekildiğini söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "child_colour",
+   "key": "814c29a90ebba579157d6a6b96e0dce5d0dafd321634d9586028318856cad7bd",
+   "chars": 113,
+   "bytes": 121251,
+   "audio_sha256": "8fb58761ad543a7c429956b55920a636c5b4474f7585ea94e42b225e8ae8e454",
+   "duration": 7.524,
+   "text": "Çocuğunuzun teninin çok soluk ya da alacalı olduğunu ya da dudaklarının morardığını söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "child_dehydration",
+   "key": "606946729f0bc988612c28877499517375d3fc3b0ff73e056fda2727794b4796",
+   "chars": 79,
+   "bytes": 84470,
+   "audio_sha256": "c4818262c10bb56ea696f486421b54c7511170629c7dc4f7efe7abac77c4b883",
+   "duration": 5.226,
+   "text": "Çocuğun her zamankinden çok daha az çiş yaptığını söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "child_dehydration",
+   "key": "b49ebc98d8424dddf7b3056e1c8126b9ca99825e6780424c7050d45d57476e3f",
+   "chars": 83,
+   "bytes": 86978,
+   "audio_sha256": "a2949b35bfc389461682605d81c38e988df1f6bdd52d2a9ab8732b48c936732e",
+   "duration": 5.382,
+   "text": "Çocuğunuzun her zamankinden çok daha az çiş yaptığını söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "child_dry_mouth",
+   "key": "6a50a5dd8762c73548ba3828666b6f7657ed4053773bfa8c8a668c76e023dcb3",
+   "chars": 98,
+   "bytes": 106204,
+   "audio_sha256": "1f6108e251297d108d9f37bd8ec58502347afbfe69a32fab510f519c139627db",
+   "duration": 6.584,
+   "text": "Çocuğun ağzının çok kuru olduğunu ya da ağlarken gözyaşı gelmediğini söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "child_dry_mouth",
+   "key": "b167f06166f55e2e8062480e90c8bcf0417fcfea4996a96f57eb931fded2375f",
+   "chars": 102,
+   "bytes": 111220,
+   "audio_sha256": "6c70a0f6265b06c5e94d623e06eef3ff60fb935176a3f61fca5226573409d757",
+   "duration": 6.897,
+   "text": "Çocuğunuzun ağzının çok kuru olduğunu ya da ağlarken gözyaşı gelmediğini söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "child_face_swelling",
+   "key": "b0ed1742bcf80aead05875a6e6d068e248711c10816964a63aa860fe002d0028",
+   "chars": 113,
+   "bytes": 122505,
+   "audio_sha256": "865f208bcfd563f4d849f508e761b7828d15f2bcd8b6dfae72013dc10d171f54",
+   "duration": 7.603,
+   "text": "Çocuğunuzun yüzünde, dudaklarında ya da dilinde aniden başlayan bir şişlik olduğunu söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "child_green_vomit",
+   "key": "da7229dd27b67f7e01fb4c20e13f729346135abdea8db451b2bebccfd4935930",
+   "chars": 64,
+   "bytes": 69006,
+   "audio_sha256": "e7b9d69417b1c440f24a28a28f31d3d765e6beae6d6bf56a9360739b0275d719",
+   "duration": 4.259,
+   "text": "Çocuğunuzun yeşil renkli kustuğunu söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "child_ingestion",
+   "key": "fda321a1eb4108a5e36774c9d17c8b783a66358d3d034dc6e19189f9aa4bbe3b",
+   "chars": 103,
+   "bytes": 112474,
+   "audio_sha256": "e15f08e74e87be3b24f69cac028ba5213c9e28cf506db765308c548cf1375816",
+   "duration": 6.976,
+   "text": "Çocuğunuzun bir ilaç, kimyasal madde ya da düğme pil yutmuş olabileceğini söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "child_lethargy",
+   "key": "d6d3e59c487185923b5e2eefef0a8d559b5069c553b49b6dd9ffc393fb967937",
+   "chars": 130,
+   "bytes": 136715,
+   "audio_sha256": "128ef3dd3a032802ef816e4b344104558b1ae45205ca66666dd330221d433562",
+   "duration": 8.491,
+   "text": "Çocuğunuzun her zamankinden çok daha uykulu ve gevşek olduğunu ya da onu uyandırmakta zorlandığınızı söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "child_seizure",
+   "key": "93ec406541c84f1d9196185e4d8f1bc5abec6157f949299db50c5a9efa115e43",
+   "chars": 126,
+   "bytes": 132954,
+   "audio_sha256": "cb6003930d5886b29ff370300cd2adc92684f9f327f2b43a605a3ff1b815ff2e",
+   "duration": 8.256,
+   "text": "Bu hastalık sırasında çocuğunuzda bilinç kaybıyla birlikte kasılma ya da titreme nöbeti olduğunu söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "child_testicular_pain",
+   "key": "ae2e61520fc84432b4605d84816c6eacf0381e32e5c7a5e5df9103119e4ef7a9",
+   "chars": 107,
+   "bytes": 112474,
+   "audio_sha256": "7a2523b783f73cb72a6c2fec8c4893632ced88bf8507ef99149712b3cb0d53ce",
+   "duration": 6.976,
+   "text": "Çocuğunuzun testislerinden birinde aniden başlayan şiddetli bir ağrı olduğunu söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "cold_painful_limb",
+   "key": "c0d4478077014ad4136bf84a0a1a51a57becb08c0e0dbd487ff4332af6b44bac",
+   "chars": 135,
+   "bytes": 150926,
+   "audio_sha256": "64057dedea6016de775ceb5b3ce03c44c6d16d503d5f22810b8347316467417b",
+   "duration": 9.379,
+   "text": "Hastanın kolunda ya da bacağında aniden başlayan ağrıyla birlikte soğukluk, solukluk veya uyuşma olduğunu söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "cold_painful_limb",
+   "key": "6dee775b4f81677178964af677934248a3186896b24bdfb4fc9da30f459b5337",
+   "chars": 130,
+   "bytes": 150926,
+   "audio_sha256": "c5bd3ecc2b49bd9cb70a00d20020768bdcb1f3726ef1ae5f3d7335fb1410fdef",
+   "duration": 9.379,
+   "text": "Kolunuzda ya da bacağınızda aniden başlayan ağrıyla birlikte soğukluk, solukluk veya uyuşma olduğunu söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "coughing_blood",
+   "key": "927ed9de533a6e69d49fabbc163bc0f0a8e9383a241217894382acaaad533693",
+   "chars": 72,
+   "bytes": 79037,
+   "audio_sha256": "45517ba2b095f2262c41b07366dc232eb9eeda1c247b23e755427c58777edb68",
+   "duration": 4.886,
+   "text": "Hastanın öksürürken ağzından kan geldiğini söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "coughing_blood",
+   "key": "c1bd4244963dea65fe5f98162873b1130a7beb5ab00a690e5b9fe4023c5b0e89",
+   "chars": 65,
+   "bytes": 75275,
+   "audio_sha256": "e010aa75f09327833681a9a09786ce60a0f4742a3b5046e31c0901e2bfb43f47",
+   "duration": 4.651,
+   "text": "Öksürürken ağzınızdan kan geldiğini söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "cp_cold_sweat",
+   "key": "8b4a562993fb7056daec3d99d176c781c31d41e4617ed8ce130507f6e8848ddd",
+   "chars": 80,
+   "bytes": 86978,
+   "audio_sha256": "0c39b2593ceb390f612b42aa252322077fc56f120daa5e201cb572b182b1d652",
+   "duration": 5.382,
+   "text": "Göğüs ağrınızla birlikte soğuk soğuk terlediğinizi söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "cp_cold_sweat",
+   "key": "3e8fd24bc4380b1a945dbfa94808e41906d0e1a3e7ea30c23f6fc53e73929495",
+   "chars": 87,
+   "bytes": 90740,
+   "audio_sha256": "7382fd93fe2960c239de0a1237de586ce7e47d4cd8bda1978c220d399a4e12ae",
+   "duration": 5.617,
+   "text": "Hastanın göğüs ağrısıyla birlikte soğuk soğuk terlediğini söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "dialysis_missed",
+   "key": "912b1f2fcb927bdb58ce790f770870af1d3914aad5a65155d716f19266fc4989",
+   "chars": 71,
+   "bytes": 72767,
+   "audio_sha256": "5c6f930af4dff1ee3f6b55ce98ba82d0e4689c04b4488902d1b82e7a97f52f5a",
+   "duration": 4.494,
+   "text": "Hastanın son diyaliz seansını kaçırdığını söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "dialysis_missed",
+   "key": "f0e2391721532ce90d765504293a426c69977bc420a275eb5aa6263b4719384f",
+   "chars": 66,
+   "bytes": 69006,
+   "audio_sha256": "26d838b374a9597590952001fff74af12d87206c9342a0d1987c032c011b4154",
+   "duration": 4.259,
+   "text": "Son diyaliz seansınızı kaçırdığınızı söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "drowsy_confused",
+   "key": "194a97f22224aca4d5993e57df7e189d01564ae11f300aa9c3233f6f55d07e7a",
+   "chars": 98,
+   "bytes": 106204,
+   "audio_sha256": "bd3dd8f02dfebf2d042fd3070ad4490631e4cdd41b400c5ad65fb09b5fbdc503",
+   "duration": 6.584,
+   "text": "Hastada son günlerde aşırı uykululuk ya da kafa karışıklığı olduğunu söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "drowsy_confused",
+   "key": "aab68f2aeabbc1a55d0b3c8e5f9b40b719906d281c7d1ee150cfd99dba242b76",
+   "chars": 102,
+   "bytes": 108712,
+   "audio_sha256": "95a20da7dc465987436ffcbd8e491853680fee03108a359ccf1df286374a8d7b",
+   "duration": 6.741,
+   "text": "Son günlerde kendinizi aşırı uykulu ya da kafanız karışık hissettiğinizi söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "face_neck_swelling_airway",
+   "key": "f4f1c9207d7f352d9887422ae195d3ea7b9222f922ac8932a4bf6d33b7eafb30",
+   "chars": 123,
+   "bytes": 135461,
+   "audio_sha256": "e52e7f52d38e3d5cbb7f99c40f7f86d3e37a322543a4e7a12b4dab3af5320b6f",
+   "duration": 8.412,
+   "text": "Hastanın yüzünde ya da boynunda şişlikle birlikte yutmakta veya nefes almakta zorluk olduğunu söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "face_neck_swelling_airway",
+   "key": "93978f24fa6601e1a4fbc735af4064d2cf03a6372115dc0523a67c10275b8cca",
+   "chars": 118,
+   "bytes": 127938,
+   "audio_sha256": "826b95af5ed33aaa74bc1a1828385e689898b4d0033f55c8bd33e3e927b5fe1c",
+   "duration": 7.942,
+   "text": "Yüzünüzde ya da boynunuzda şişlikle birlikte yutmakta veya nefes almakta zorluk olduğunu söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "fever_after_chemo",
+   "key": "6e6db6409835e93cb56217a32c944f803b3f872ec3d86b042e2c1d3dbebc9de7",
+   "chars": 84,
+   "bytes": 93247,
+   "audio_sha256": "04fdacd4102f9d6004358479ba1d6310070a6a17d536d9765d2cd3b4461f486b",
+   "duration": 5.774,
+   "text": "Şu anda ateşiniz olduğunu ya da titreyerek üşüdüğünüzü söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "gca_visual",
+   "key": "8e76b58a028d85374186dc49d44a922004f30e3b5e0342954af7b60169714a24",
+   "chars": 131,
+   "bytes": 147164,
+   "audio_sha256": "aa8b00abf5c7e79ae4ae834d265031a8b682393401dbe74516a23a986fe2f821",
+   "duration": 9.144,
+   "text": "Son günlerde bir ya da iki gözünüzde bulanık görme, çift görme ya da gelip geçen görme kaybı olduğunu söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "gca_visual",
+   "key": "c9afb294a7dacd11ef86e38cc3f189948f83a2781c402eba014f7e7af161d601",
+   "chars": 138,
+   "bytes": 152180,
+   "audio_sha256": "a03b1910e91bc901b4f2f7c8cc9f0a1970fa755005db1d80afba098c926cf120",
+   "duration": 9.457,
+   "text": "Son günlerde hastanın bir ya da iki gözünde bulanık görme, çift görme ya da gelip geçen görme kaybı olduğunu söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "harm_to_others",
+   "key": "1ba746546c0f1b57a79698da2e52446773fea05e4744ceb1c0766a85411c96e7",
+   "chars": 92,
+   "bytes": 94501,
+   "audio_sha256": "a247659e99277132da57565eb5ebc17a706f2397702c366b2082bf7717771a24",
+   "duration": 5.853,
+   "text": "Hastanın son zamanlarda başka birine zarar vermeyi düşündüğünü söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "harm_to_others",
+   "key": "ffe6d92c36b49cee74ade4cada3cbd0f171f1c354886ee7f6e96c2c73ba98e8d",
+   "chars": 85,
+   "bytes": 88232,
+   "audio_sha256": "d7f4b53102679cd05709e2d42069b443ff424eb8684c1639ce1e2376c96d197e",
+   "duration": 5.461,
+   "text": "Son zamanlarda başka birine zarar vermeyi düşündüğünüzü söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "head_injury_drowsy",
+   "key": "6fedb55ea78cc7770c5ce5eed990098e95cae96114f341b4b5c34cace7d2bb57",
+   "chars": 102,
+   "bytes": 111220,
+   "audio_sha256": "8f631b271660e79baf4a29ad256dad1ee40d977c074b9b34859b5c822a6a23f0",
+   "duration": 6.897,
+   "text": "Başınızı vurduktan sonra aşırı uyku hâli ya da kafa karışıklığı olduğunu söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "head_injury_loc",
+   "key": "1bbee68503a6182c7229f084592c172ffc0a918dc51b7bea9cdafda3a76ade60",
+   "chars": 87,
+   "bytes": 89486,
+   "audio_sha256": "1076b9e342575c6d6f95864b31ebac46492ce448f6c973b45579a9d60fbd1f26",
+   "duration": 5.539,
+   "text": "Başınızı vurduğunuzda kısa bir süre de olsa bayıldığınızı söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "head_injury_vomiting",
+   "key": "289d5ddef4e3e991157469dfce08c07576d2a56590f13e61f75555b7a1f82fda",
+   "chars": 66,
+   "bytes": 71514,
+   "audio_sha256": "56e31ea1e2da7c250fd7e334575e392f004a48c9df09908ee08413a383d0f6aa",
+   "duration": 4.416,
+   "text": "Başınızı vurduktan sonra kustuğunuzu söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "headache_present",
+   "key": "015fec51dc85abd787295eb2fc53d105df73f13650dd7f068dd467f7a36ecc6c",
+   "chars": 50,
+   "bytes": 56049,
+   "audio_sha256": "376d1d40a79abf089c962ec1a1aa908965f0e6803823be028a606aaea0752431",
+   "duration": 3.449,
+   "text": "Başınızın ağrıdığını söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "headache_present",
+   "key": "f76042439c51d672cfa957d0f99a81c7d85a06a2abb2cd0610ad11bd6abab6bd",
+   "chars": 57,
+   "bytes": 61065,
+   "audio_sha256": "a71052a033a303ff541c850c70d185ebc06f4f479aa6d57c83199e59582531c8",
+   "duration": 3.763,
+   "text": "Hastanın başının ağrıdığını söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "hernia_incarcerated",
+   "key": "a106af81894d5e05bf0506669417cc15c2f60f13e5e554bfcdd34c648e6830f6",
+   "chars": 133,
+   "bytes": 141731,
+   "audio_sha256": "8d88369a6b71f73f7512510c198ec742a1754532ab65757f071c97e180892e6a",
+   "duration": 8.804,
+   "text": "Fıtığınızın olduğu yerde yeni başlayan şiddetli bir ağrı olduğunu ya da fıtığın artık içeri girmediğini söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "hernia_incarcerated",
+   "key": "e0b153750e94e7a8b9f3f94181fa759c937f610cb2b1cd760aa06413989d5424",
+   "chars": 140,
+   "bytes": 147164,
+   "audio_sha256": "63e9b8b9f0f5ad3b8d480dbf6cc34687910a02cbca399292209ae91800fb4305",
+   "duration": 9.144,
+   "text": "Hastanın fıtığının olduğu yerde yeni başlayan şiddetli bir ağrı olduğunu ya da fıtığın artık içeri girmediğini söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "hypo_now",
+   "key": "3a532d005b448872c8defe077de056978ea5dc750eac1cbcc6f82e6a897bcf31",
+   "chars": 132,
+   "bytes": 137969,
+   "audio_sha256": "060ac0dfa16b01ce4a2c95dcf61b334051479d1190d9b6d15713dc06b820c45e",
+   "duration": 8.569,
+   "text": "Hastanın şu anda titreme, soğuk terleme ya da baş dönmesiyle birlikte şekerinin düştüğünü hissettiğini söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "hypo_now",
+   "key": "1c10ff011d04a886d0a555196359c8f1df0aaf540763e6195bc3b2aac1eb3be0",
+   "chars": 127,
+   "bytes": 132954,
+   "audio_sha256": "4be7b2130dffded12dbe159eeb41635be62991f2537a648875a02cd11813c00f",
+   "duration": 8.256,
+   "text": "Şu anda titreme, soğuk terleme ya da baş dönmesiyle birlikte şekerinizin düştüğünü hissettiğinizi söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "limb_cold_numb",
+   "key": "e80ced637d99d49b7eb64fab92c5c289d6664e4629c01579ab6d366f780abddf",
+   "chars": 115,
+   "bytes": 129192,
+   "audio_sha256": "8fb54e74b6f36e95cf86b3ad8300a98fbcc086d519d99af6330c3a449b193938",
+   "duration": 8.021,
+   "text": "Hastanın yaralanan kolunda ya da bacağında soğukluk, solukluk veya his kaybı olduğunu söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "limb_cold_numb",
+   "key": "25fe88922a2bb70b35a0844f226c6a2077e54c9e180cbb4302726aa696fed0f6",
+   "chars": 110,
+   "bytes": 123758,
+   "audio_sha256": "45d8c0b1093eb6d2313d62685643a343a1b689e2d5ba23014626ce989e02931a",
+   "duration": 7.681,
+   "text": "Yaralanan kolunuzda ya da bacağınızda soğukluk, solukluk veya his kaybı olduğunu söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "low_urine",
+   "key": "a3657cc6cfe6a3e8c76b28f288b83ab1d14e897bbb4bce3fa6cea4337ea7f9d6",
+   "chars": 96,
+   "bytes": 100771,
+   "audio_sha256": "dfe18a050ff6023885474844a8991429372d8457476d46f8fae83d99deb948d1",
+   "duration": 6.244,
+   "text": "Hastanın son bir günde her zamankinden çok daha az idrar yaptığını söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "low_urine",
+   "key": "68184711723ed5bea372bd0de9a0d262ba407456c86a4038a92abf8348dc8eac",
+   "chars": 89,
+   "bytes": 95755,
+   "audio_sha256": "23b9511750355c176292c0dbe6b03a9453fadb4679e03562e0985c202f5a1f41",
+   "duration": 5.931,
+   "text": "Son bir günde her zamankinden çok daha az idrar yaptığınızı söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "mscc_symptoms",
+   "key": "3e588b10f2ab7fbca24cc365821b033c0d6bcdc147817d44fe566a27dd280d19",
+   "chars": 161,
+   "bytes": 171406,
+   "audio_sha256": "350cb4ecd418ac141b13ec59d579c88d4355a25e131613f3de37d8eae55971ad",
+   "duration": 10.659,
+   "text": "Hastanın sırt ya da bel ağrısıyla birlikte bacaklarında yeni başlayan güçsüzlük, uyuşma ya da idrar ve dışkı tutmada sorun olduğunu söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "mscc_symptoms",
+   "key": "99f4ac6db8926320c0909acc62a91fc4bdbf210d0e8983c2021bc37ff32e0e00",
+   "chars": 154,
+   "bytes": 167644,
+   "audio_sha256": "13e9f3cc6813adac9053feb6f3844683590f069bea514908a136210ed23bae9c",
+   "duration": 10.424,
+   "text": "Sırt ya da bel ağrınızla birlikte bacaklarınızda yeni başlayan güçsüzlük, uyuşma ya da idrar ve dışkı tutmada sorun olduğunu söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "open_fracture",
+   "key": "9d0328fbf478ef7acaa201b94274aac59a9d66637306b09ec213ea2de20e7c37",
+   "chars": 126,
+   "bytes": 131700,
+   "audio_sha256": "9b7a7aaf0e2d6ab767b027b0c1632702d458756eb412bcb9da506c820078d278",
+   "duration": 8.177,
+   "text": "Hastanın yaralandığı yerde kemiğin dışarı çıktığı ya da kemiğe kadar inen açık bir yara olduğunu söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "open_fracture",
+   "key": "ddf940b918b637de151eb25bfadfd8bb92733f79161cd609d34954456f4b29ab",
+   "chars": 120,
+   "bytes": 127938,
+   "audio_sha256": "24a8789374c4fbae210343c6cb5c84fbb8aab606c318a2c785fa484b55cd27ec",
+   "duration": 7.942,
+   "text": "Yaralandığınız yerde kemiğin dışarı çıktığı ya da kemiğe kadar inen açık bir yara olduğunu söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "painful_red_eye_vision",
+   "key": "60428e65d665af08e42eab412addb65433bb26fc31d0808f178ec4191ddb67b1",
+   "chars": 104,
+   "bytes": 107458,
+   "audio_sha256": "376e5184319919b7290a6c8591ad1cfe132a9ee033fe8231df2b505eb046340f",
+   "duration": 6.662,
+   "text": "Gözünüzde ağrı ve kızarıklıkla birlikte görmenizde bir değişiklik olduğunu söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "painful_red_eye_vision",
+   "key": "b996919eb5f6d57d727748980f6ebfeb390c00abea81808f063d2b1572a7606b",
+   "chars": 111,
+   "bytes": 114981,
+   "audio_sha256": "68b3facbb99d768c862e137d8b61fec1922001eddb3325ab3539bfcfb8673432",
+   "duration": 7.133,
+   "text": "Hastanın gözünde ağrı ve kızarıklıkla birlikte görmesinde bir değişiklik olduğunu söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "penetrating_eye_injury",
+   "key": "738b4a3fdeaa209f4c7c2820e1d7f92f7a5a2574243494a8c0c90426d9647ad7",
+   "chars": 125,
+   "bytes": 131700,
+   "audio_sha256": "00d9614548af009871ab135716123b18afc2691e0239b5c6b6296c416f1295ae",
+   "duration": 8.177,
+   "text": "Gözünüze sivri bir şey battığını ya da taşlama gibi bir işte gözünüze hızla bir parça kaçtığını söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "penetrating_eye_injury",
+   "key": "2e0150f5fbc376517a762ccff6e0f750e454cd4564a296ec647da6641cf8d7ba",
+   "chars": 130,
+   "bytes": 134207,
+   "audio_sha256": "77f3af09642b24ea392e01bbb872c6e5cf2d80e99646536c1c3d1db546a164e1",
+   "duration": 8.334,
+   "text": "Hastanın gözüne sivri bir şey battığını ya da taşlama gibi bir işte gözüne hızla bir parça kaçtığını söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "preg_fluid_leak",
+   "key": "e60bf6c7aa1223364060956a7096820c9e93034fe210755c33b1f9fda21bf88e",
+   "chars": 78,
+   "bytes": 82798,
+   "audio_sha256": "61e7fe8ed7fea8666b7da263c6e4761ce076c034776341dc4ad85b09a49139f9",
+   "duration": 5.121,
+   "text": "Hastanın vajinasından su gibi bir sıvı geldiğini söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "preg_fluid_leak",
+   "key": "392f12e4c915344a22e7c8d9fbdc39a26beea365bbe1fc87a068140a864f467f",
+   "chars": 69,
+   "bytes": 74021,
+   "audio_sha256": "2bdc826853084efdb4107d28ba8026f99873ada80a9a385ddc5e2f6569576a65",
+   "duration": 4.572,
+   "text": "Vajinanızdan su gibi bir sıvı geldiğini söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "preg_reduced_movements",
+   "key": "42137498aba4908514a82b41f97fee18eceb356c31fbcd87c3aec7e9a690042e",
+   "chars": 100,
+   "bytes": 102025,
+   "audio_sha256": "a1a9c139f0a365f7bc9ae1601969d8ae2da3270123f663a7c1569408fc7acb2d",
+   "duration": 6.323,
+   "text": "Bebeğinizin hareketlerinin her zamankinden belirgin şekilde azaldığını söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "preg_reduced_movements",
+   "key": "f7d0fcefc5b04ce3fed6566fadeeddd7d38fc48aa6870583d45e3ce80f66c006",
+   "chars": 107,
+   "bytes": 106204,
+   "audio_sha256": "89709ba24ea742375617ad96cf3a82cf735e5d2d255cc7280a6c26b37837dabf",
+   "duration": 6.584,
+   "text": "Hastanın bebeğinin hareketlerinin her zamankinden belirgin şekilde azaldığını söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "preg_vaginal_bleeding",
+   "key": "24e05e7c305d9ce7479abedbb694aa86e9db9896d76429cb6375516f15e15202",
+   "chars": 77,
+   "bytes": 80291,
+   "audio_sha256": "938e48cb4e410cc41ab9110a30145565a6317625cdf83ffa58e0dfa3dc3a9e03",
+   "duration": 4.964,
+   "text": "Hastanın şu anda vajinasından kanaması olduğunu söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "preg_vaginal_bleeding",
+   "key": "f910ded7e31a03945166cac6fb3f22f3c2303d8fd212351812c82f23c148a093",
+   "chars": 66,
+   "bytes": 74021,
+   "audio_sha256": "8a6b381bad35380be5b633389c79397242c9ea6bb31843ffd05f04bddc4fef6c",
+   "duration": 4.572,
+   "text": "Şu anda vajinanızdan kanama olduğunu söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "priapism",
+   "key": "e24e9967155edd7d50ebdd0c3188c8c21ac6a6c1e116dba0472179b071a56b98",
+   "chars": 115,
+   "bytes": 122505,
+   "audio_sha256": "107cc609bcc044273ece0e85e2c3034dabb0a96d0f6ebbbc24131510893c004d",
+   "duration": 7.603,
+   "text": "Hastanın penisinde dört saatten uzun süren, ağrılı ve geçmeyen bir sertleşme olduğunu söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "priapism",
+   "key": "0aa4d66247197a1b7bc7471fee50873b6cc61882672b52239f63b84a6e7da0ec",
+   "chars": 108,
+   "bytes": 119997,
+   "audio_sha256": "48434af1af76981d96ba11049cf17fe1472b92f0ee5731cf09d05be367d093f8",
+   "duration": 7.446,
+   "text": "Penisinizde dört saatten uzun süren, ağrılı ve geçmeyen bir sertleşme olduğunu söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "rash_with_mouth_eye_sores",
+   "key": "19b6c2e5cf9dd199784de4ed572b5aea2547fe84ceeb2152e7c44f5bdbadc0fd",
+   "chars": 141,
+   "bytes": 159703,
+   "audio_sha256": "9487fe710771bff7d83fb5871071100fedc8884b9fe609c02dd1fa12dd4175d6",
+   "duration": 9.928,
+   "text": "Derinizdeki döküntüyle birlikte ağzınızda, gözlerinizde ya da cinsel bölgenizde yara veya su toplaması olduğunu söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "rash_with_mouth_eye_sores",
+   "key": "5ad3c6d63741ca4e2e63a337347bfe3bf49f90139379c7236571ad53ca13a188",
+   "chars": 146,
+   "bytes": 162211,
+   "audio_sha256": "ae70a5e95820acb42568c3a6db13c9169ff2f9235fbe135f197530f761a334f1",
+   "duration": 10.084,
+   "text": "Hastanın derisindeki döküntüyle birlikte ağzında, gözlerinde ya da cinsel bölgesinde yara veya su toplaması olduğunu söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "retinal_detachment_signs",
+   "key": "5df79fdf95be02f382626d280c77bcbc4c6b5d94ba4763cbc0d8fbc50ed91126",
+   "chars": 141,
+   "bytes": 152180,
+   "audio_sha256": "9b4754a4e4a8e5b0be504f0f52b38cbda1128f49256817a58fcec5034c6af067",
+   "duration": 9.457,
+   "text": "Görüşünüzün bir kısmını kapatan perde ya da gölge, ışık çakmaları ya da birden çoğalan uçuşan noktalar olduğunu söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "retinal_detachment_signs",
+   "key": "88ef85d0b794632948e2b2451f2be3bffb9524cc9a06258b15fec30d5a909869",
+   "chars": 148,
+   "bytes": 157195,
+   "audio_sha256": "b72ecb1e37f309cc712468457e834082a0b401dd6ecbb7a7b97fae72438df23f",
+   "duration": 9.771,
+   "text": "Hastanın görüşünün bir kısmını kapatan perde ya da gölge, ışık çakmaları ya da birden çoğalan uçuşan noktalar olduğunu söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "rising_pain_after_injury",
+   "key": "734215a88c1b0ff367c68feabdc3ad247a69764a7db69170fdf9da51b384e195",
+   "chars": 139,
+   "bytes": 145910,
+   "audio_sha256": "093b7ee6e4d5db8ad19d214680a892147adcfa53f294e838b3d3b2675599a776",
+   "duration": 9.066,
+   "text": "Hastanın yaralanan kolunda ya da bacağında, ağrı kesiciye rağmen giderek artan çok şiddetli bir ağrı olduğunu söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "rising_pain_after_injury",
+   "key": "e856d9e5979a968e804031d9895ee65104d82fbe458296f923c96ef1c004beb9",
+   "chars": 134,
+   "bytes": 144238,
+   "audio_sha256": "aaef3bf213d00261fcf98cb41c4f1355daa8e38b372959cf4c7b891fc809f974",
+   "duration": 8.961,
+   "text": "Yaralanan kolunuzda ya da bacağınızda, ağrı kesiciye rağmen giderek artan çok şiddetli bir ağrı olduğunu söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "saddle_anaesthesia",
+   "key": "5a148688e7bba90852d5d438c7b7049ba29140efe3441ab055c2b9cc20e419f8",
+   "chars": 103,
+   "bytes": 111220,
+   "audio_sha256": "6f8791a2174c6493e016c7f1f0351cb39f2d47e3ed2eb9e4ac1125d120254b24",
+   "duration": 6.897,
+   "text": "Apış aranızda ya da oturduğunuz bölgede yeni başlayan bir uyuşma olduğunu söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "self_harm_act",
+   "key": "035c5b6f596403be21074cfe730669ccc1e4bed8bde6349e269d5c78fe9b33da",
+   "chars": 110,
+   "bytes": 114981,
+   "audio_sha256": "29f9ebd31f6ccf7673120bc3a4b095e126f546193193f918bfa8673fc170dbff",
+   "duration": 7.133,
+   "text": "Hastanın son günlerde kendine zarar verdiğini ya da fazla miktarda ilaç içtiğini söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "self_harm_act",
+   "key": "f321bcc57277bb4401874473db98e13ad65b38c25eab9cfc76eb1ea39739532e",
+   "chars": 107,
+   "bytes": 114981,
+   "audio_sha256": "def42113bb618e61efeeb7d58466f18f892aa5df800bb25b4a418dcfed1293df",
+   "duration": 7.133,
+   "text": "Son günlerde kendinize zarar verdiğinizi ya da fazla miktarda ilaç içtiğinizi söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "self_harm_thoughts",
+   "key": "7bc40ef40e49d6055d04e8a254e85ac9b289790f8221052e1233d75aa13afb37",
+   "chars": 114,
+   "bytes": 121251,
+   "audio_sha256": "da0d3017616a0f763c4b102c5db6b4ddddda788c4e6de19258b12259612088f0",
+   "duration": 7.524,
+   "text": "Hastanın son zamanlarda kendine zarar vermeyi ya da hayatına son vermeyi düşündüğünü söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "self_harm_thoughts",
+   "key": "79c09772374a7238f2f5a2edad0e7de87a7d14766358bb08076f6753d4dc3653",
+   "chars": 111,
+   "bytes": 121251,
+   "audio_sha256": "c978ff44952d1687eccc36c8bed4d929b9d82ecd99a59058b64e742090f898f4",
+   "duration": 7.524,
+   "text": "Son zamanlarda kendinize zarar vermeyi ya da hayatınıza son vermeyi düşündüğünüzü söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "severe_bleeding",
+   "key": "e4a464b74eb91bb362b026e174429b423047a35c89b3f8e657dbfe8be2d342bc",
+   "chars": 97,
+   "bytes": 97009,
+   "audio_sha256": "dc712096ae0e4996ed5258ac9077460d4761e9986e662411fb78db32b365801c",
+   "duration": 6.009,
+   "text": "Şu anda hastanın vücudunun bir yerinde durmayan bir kanama olduğunu söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "severe_bleeding",
+   "key": "7879ca222d165a240002b7bfdf99074e7bbf1cd62a33253f785b545b06e760d0",
+   "chars": 90,
+   "bytes": 93247,
+   "audio_sha256": "7e573fb1bec6381685d49973e2f6f4cd76705d5e6bb83bae9f3870a549f821b4",
+   "duration": 5.774,
+   "text": "Şu anda vücudunuzun bir yerinde durmayan bir kanama olduğunu söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "severe_bleeding",
+   "key": "4a9e9b932754d4ac24e12f1155f4664a784f2ae05dbc4206ee74daf9d5c3b948",
+   "chars": 100,
+   "bytes": 100771,
+   "audio_sha256": "2c1977c19f1cab8cef98fc49cbe110975e4308688640264f6294237437a4e579",
+   "duration": 6.244,
+   "text": "Şu anda çocuğunuzun vücudunun bir yerinde durmayan bir kanama olduğunu söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "severe_pain_rigid_abdomen",
+   "key": "033c1b8e29cf60cd35ffe8f4163358332427d1c9c971f3abb2fbe58a57c322ca",
+   "chars": 78,
+   "bytes": 81545,
+   "audio_sha256": "3136c8d8cdaca4e6329b29417ae1357344b2cb47c7343877a985d6430c3f3c1e",
+   "duration": 5.043,
+   "text": "Hastanın karnında çok şiddetli bir ağrı olduğunu söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "severe_pain_rigid_abdomen",
+   "key": "b0916f92fc98f3c9f292d6aa7300c686f2d11d895101a4aff8b1642306329d44",
+   "chars": 71,
+   "bytes": 75275,
+   "audio_sha256": "e82b16f0adc1de81c081720dde72d6829a47a614c0d7afefe091ced315f41947",
+   "duration": 4.651,
+   "text": "Karnınızda çok şiddetli bir ağrı olduğunu söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "shoulder_tip_pain",
+   "key": "752b5347d6aba886d4704f0b173bea6eb354bcad854ee8cef0fc95ed2d0fab2f",
+   "chars": 95,
+   "bytes": 98263,
+   "audio_sha256": "30eb1cd4a08090d9ac5d0a9fb52b0f4acaeefab3803fe4e8248b6acfd719292a",
+   "duration": 6.088,
+   "text": "Hastanın karın ağrısıyla birlikte omzunun ucunda da ağrı olduğunu söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "shoulder_tip_pain",
+   "key": "56c231045acc315a799fd6041b25c684125b5af1e5d02e0367a3613072aa4728",
+   "chars": 88,
+   "bytes": 93247,
+   "audio_sha256": "4fc45e9c878e8f88f026537fe10e78bcbdc6441187d7f84646462d4397784a25",
+   "duration": 5.774,
+   "text": "Karın ağrınızla birlikte omzunuzun ucunda da ağrı olduğunu söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "sickle_crisis",
+   "key": "ceaeee47bfb24ca9fc45d7120cd9d2cfcdc1fcb1b24c2e18d93a73d58d49f8c3",
+   "chars": 146,
+   "bytes": 153434,
+   "audio_sha256": "93706eb947d6c9c33b8e7330a60b853a0bd49c243ca286236b1b2d8d2d56d248",
+   "duration": 9.536,
+   "text": "Hastanın şu anda ağrı kesicilerle geçmeyen şiddetli bir ağrısı ya da göğüs ağrısıyla birlikte nefes darlığı olduğunu söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "sickle_crisis",
+   "key": "a5edc825ac7b8a831c98f136d29dac5185cb609849ea22ac17841eeda37762ed",
+   "chars": 141,
+   "bytes": 145910,
+   "audio_sha256": "06c0085172232aae30dec71d5e419adca42bbe01bf837dd5aced7c4f1971b973",
+   "duration": 9.066,
+   "text": "Şu anda ağrı kesicilerle geçmeyen şiddetli bir ağrınız ya da göğüs ağrısıyla birlikte nefes darlığınız olduğunu söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "single_kidney",
+   "key": "7bd02938fd29d6d7508361a42b407ea09d8ab7c734fba2b9c14d03094291f679",
+   "chars": 87,
+   "bytes": 95755,
+   "audio_sha256": "8207276a0d452355a883427de64b51260b0b7e0106da9124ca9e5c25d929b0c8",
+   "duration": 5.931,
+   "text": "Hastanın tek böbreği olduğunu ya da böbrek nakli olduğunu söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "single_kidney",
+   "key": "e6eca66e8d0332beb1791aa0d8006e95adc510e85fbb9c5ef098501ec4106f40",
+   "chars": 83,
+   "bytes": 88232,
+   "audio_sha256": "6f98106a8b4cbf769b30f0aa93ebbf342cf2f76b24ab9a897810a8e9a236c316",
+   "duration": 5.461,
+   "text": "Tek böbreğiniz olduğunu ya da böbrek nakli olduğunuzu söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "skin_spreading_painful",
+   "key": "68e8103024ef0e82f0e95b3e60a9e52d5bd3a3f0b07da369a601de10417406f6",
+   "chars": 104,
+   "bytes": 108712,
+   "audio_sha256": "d7b68fa7ac85273c84a3d531bbedd52f79d16a5d9a7435d29ade8a553de33a9d",
+   "duration": 6.741,
+   "text": "Derinizde hızla yayılan ve çok ağrılı bir kızarıklık ya da şişlik olduğunu söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "skin_spreading_painful",
+   "key": "4ac0d779a6069d6e778378b57d0e91974c349bddc29cc6b09814521d5e3e67d6",
+   "chars": 113,
+   "bytes": 117489,
+   "audio_sha256": "18f18a36308dbd141fc91b24274f9cddeaae7cd353dff0369d783beafec7dfe5",
+   "duration": 7.289,
+   "text": "Hastanın derisinde hızla yayılan ve çok ağrılı bir kızarıklık ya da şişlik olduğunu söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "sudden_breathless_onset",
+   "key": "c91b37a29b2b53a3dfef08034dacb0c7487f1d432ca52a925bc62ea2d691f8ac",
+   "chars": 108,
+   "bytes": 113727,
+   "audio_sha256": "7212a776b55576760aaae7aab23668acfc680bbe0996f2fb64e6dad8959c820f",
+   "duration": 7.054,
+   "text": "Hastanın nefes darlığının bugün ya da son birkaç gün içinde aniden başladığını söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "sudden_breathless_onset",
+   "key": "77feaa978108dd503416f2ced8c52c4733025fab8def0aec8a3e9a1d3425579e",
+   "chars": 101,
+   "bytes": 108712,
+   "audio_sha256": "42ec2c3884f8abb538f381a496520a156bb3aec6e0d01950c0ee4b27a012747f",
+   "duration": 6.741,
+   "text": "Nefes darlığınızın bugün ya da son birkaç gün içinde aniden başladığını söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "sudden_face_swelling",
+   "key": "cd154a0b0d4fd321b3f96d0a301598b93b0532eab88cddbc057eda87771973bb",
+   "chars": 110,
+   "bytes": 117489,
+   "audio_sha256": "a4fc4b04c304c5783f04241dd0e9a32615ae46aaa7b4b2d289f9dacb0e86f4da",
+   "duration": 7.289,
+   "text": "Hastanın yüzünde, dudaklarında ya da dilinde aniden başlayan bir şişlik olduğunu söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "sudden_face_swelling",
+   "key": "e4aa9cbd5342f40eafdbc472e92e91ff798186e965d5f3e3f567ae3b0266daaf",
+   "chars": 107,
+   "bytes": 114981,
+   "audio_sha256": "26f65d945d3b3438b552bc324ffe9188818cbacf49c9c4648397785afa64dd4c",
+   "duration": 7.133,
+   "text": "Yüzünüzde, dudaklarınızda ya da dilinizde aniden başlayan bir şişlik olduğunu söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "sudden_hearing_loss",
+   "key": "f25ac185e86b9107671ed5ed3996c58f51d490f862fa09cdeae0240ca0ed3eca",
+   "chars": 104,
+   "bytes": 116235,
+   "audio_sha256": "7bac9a08f44934afe045195871e1b76c866870cc98bf917da37ef302edfe8624",
+   "duration": 7.211,
+   "text": "Son otuz gün içinde bir ya da iki kulağınızda aniden işitme kaybı olduğunu söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "sudden_hearing_loss",
+   "key": "3e7085d057df5e95ae79d33c07fcd13d8fbdb21ef2547132e4094fd2bb0ed4e4",
+   "chars": 111,
+   "bytes": 121251,
+   "audio_sha256": "17330460d7a358ce5d79f1c48fb662ddbc5a5dfc9aef296a679df03540e3c6a1",
+   "duration": 7.524,
+   "text": "Son otuz gün içinde hastanın bir ya da iki kulağında aniden işitme kaybı olduğunu söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "sudden_one_side_weakness",
+   "key": "8976f1660a22d5900e399861fbc8c9713e3ea48307bf6ddcd028fa271acc17e8",
+   "chars": 123,
+   "bytes": 130446,
+   "audio_sha256": "c986df03c3946ca57961b56f5ceca0114eac4c55e23dec829c7e9f9d3015f179",
+   "duration": 8.099,
+   "text": "Hastanın yüzünün, kolunun ya da bacağının bir tarafında birden güçsüzlük veya uyuşma olduğunu söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "sudden_one_side_weakness",
+   "key": "b9545d16c68c0705a5f7201965b660de3ff9239bb22ea83aa74f2c938e9c94cf",
+   "chars": 120,
+   "bytes": 127938,
+   "audio_sha256": "dac5214ae41594b7bd26d7b2b4ba6869c99cbb5fa3665ce1e5bd6b0a2e8dacce",
+   "duration": 7.942,
+   "text": "Yüzünüzün, kolunuzun ya da bacağınızın bir tarafında birden güçsüzlük veya uyuşma olduğunu söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "sudden_speech_difficulty",
+   "key": "9214f949e953a6014a2a9ccf424d8b5c806d3a3e5371c5c61d9281d975371f2c",
+   "chars": 93,
+   "bytes": 102025,
+   "audio_sha256": "27dafc729a9a744e1da2c37d5296faad5f7b73256b698e85d98cde86188e8649",
+   "duration": 6.323,
+   "text": "Birden konuşmakta ya da size söyleneni anlamakta zorlandığınızı söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "sudden_speech_difficulty",
+   "key": "f59d93626004703aba817631c16af30ae686afe611284e49e0d05b89cf4d9373",
+   "chars": 105,
+   "bytes": 111220,
+   "audio_sha256": "7e998e0cfedcf6c85546b28c749d79bf65bcad837b433a349ea60b351381242e",
+   "duration": 6.897,
+   "text": "Hastanın birden konuşmakta ya da kendisine söyleneni anlamakta zorlandığını söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "sudden_testicular_pain",
+   "key": "03b119868844e7d7ae673e30627b5df699b4dd0f6440175c9041e0cdb562b7be",
+   "chars": 104,
+   "bytes": 106204,
+   "audio_sha256": "923e55b24c9056c88d5bc0f97e65c52eb2163a40eea030a36b623ae9df4278c6",
+   "duration": 6.584,
+   "text": "Hastanın testislerinden birinde aniden başlayan şiddetli bir ağrı olduğunu söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "sudden_testicular_pain",
+   "key": "73dd20e3c27868258850ff8233b58d7b85238397b46a919dbb7f5dec4f8c5fb0",
+   "chars": 97,
+   "bytes": 104950,
+   "audio_sha256": "2995c6205ea4f97cb140add9154b8a892bbbe9243b98c7d1153afa8244d959bd",
+   "duration": 6.506,
+   "text": "Testislerinizden birinde aniden başlayan şiddetli bir ağrı olduğunu söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "sudden_vision_double",
+   "key": "c3b313e2795ce3293089e1b45abb771554fecd90ab902751245405278905bb56",
+   "chars": 98,
+   "bytes": 108712,
+   "audio_sha256": "f0f983fda8af8c0f85030f57dcd854bb63a0b9f16b726f4624fbc9fd7cad7fb6",
+   "duration": 6.741,
+   "text": "Birden bir ya da iki gözünüzde görme kaybı ya da çift görme olduğunu söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "sudden_vision_double",
+   "key": "de043d3d132080b9644789b1f6ae1728c962a4c266e95f1373c6758214d6afe3",
+   "chars": 102,
+   "bytes": 113727,
+   "audio_sha256": "6a1029884795580b563d47f65b8116ff51d64c9a5e6336a89f2fb54ff67c3cb3",
+   "duration": 7.054,
+   "text": "Hastada birden bir ya da iki gözde görme kaybı ya da çift görme olduğunu söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "sudden_vision_loss",
+   "key": "a8d579ecf8ab8c41f3e27b4d177489bdb3c2c02ce9251e8acdcdd7f3ef293f28",
+   "chars": 81,
+   "bytes": 89486,
+   "audio_sha256": "e49b495d7743637467415ef0f63311b55046e03accc7ccd659668d49440bc5af",
+   "duration": 5.539,
+   "text": "Bir ya da iki gözünüzde aniden görme kaybı olduğunu söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "sudden_vision_loss",
+   "key": "ec8c87a9e54939128431a819b56ad108c6927729881236a417467010e6ad609f",
+   "chars": 88,
+   "bytes": 95755,
+   "audio_sha256": "2f62c1076de51a44c5b91aee7c5a1cde7e05ebd3f63090a5a585ca20f785a77a",
+   "duration": 5.931,
+   "text": "Hastanın bir ya da iki gözünde aniden görme kaybı olduğunu söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "syncope",
+   "key": "546036e836445dc6875e63531804428d6d95c4304df5c90be76f292566f36931",
+   "chars": 103,
+   "bytes": 103278,
+   "audio_sha256": "e16775f28231c91b5d3b020fe16ecf7703c4037cb6dead275f55017e99a84404",
+   "duration": 6.401,
+   "text": "Hastanın son günlerde bayıldığını ya da kısa bir süre kendinden geçtiğini söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "syncope",
+   "key": "9b257ac9ea0d41082cb5c77a6e7bda8766b8a70800ba9fe941ff26c53303abf8",
+   "chars": 100,
+   "bytes": 104950,
+   "audio_sha256": "7282a09d09da07af2d1744e0a58bf632fba030a892851cba57917fad33e5d8ac",
+   "duration": 6.506,
+   "text": "Son günlerde bayıldığınızı ya da kısa bir süre kendinizden geçtiğinizi söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "tearing_chest_back_pain",
+   "key": "4a9be969a78269b685f8ed3cdf3496007e82fd5708c93006971528d596eb030c",
+   "chars": 119,
+   "bytes": 129192,
+   "audio_sha256": "b8f426af6bc4fce072871cb0fc0b126ccacf45a365927ae9795859efe4d3ee96",
+   "duration": 8.021,
+   "text": "Göğsünüzde ya da sırtınızda aniden başlayan, yırtılır gibi çok şiddetli bir ağrı olduğunu söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "tearing_chest_back_pain",
+   "key": "2b7d38d33cbfcee5f29639c5797642122ab12d12cbac1e634b3d4789761dea5b",
+   "chars": 124,
+   "bytes": 134207,
+   "audio_sha256": "d48c517842fad7749c808fcbf4906124f440223c1821695e6eb4e691b52ade72",
+   "duration": 8.334,
+   "text": "Hastanın göğsünde ya da sırtında aniden başlayan, yırtılır gibi çok şiddetli bir ağrı olduğunu söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "urinary_retention",
+   "key": "1bcbd9eb0d67556df2130cef1023b9de5562eb2906e07215d4403ec139cecb49",
+   "chars": 91,
+   "bytes": 97009,
+   "audio_sha256": "dc0e5d7af88eae14efa8b0054b9dddfa2d1db9ecd95799652e6c4151c7d77223",
+   "duration": 6.009,
+   "text": "Hastanın idrar yapmak istediği hâlde şu anda hiç yapamadığını söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "urinary_retention",
+   "key": "b8beaf5c710c40f05eaa1cd6d3f3d94d64adb9a2c718180cac787cc2bcf4ab53",
+   "chars": 87,
+   "bytes": 91994,
+   "audio_sha256": "bc01de97a4c9a0d0017447b23be4ba24ef7a47f1fb5673c8442fb7d3ee84a9e5",
+   "duration": 5.696,
+   "text": "İdrar yapmak istediğiniz hâlde şu anda hiç yapamadığınızı söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "uro_confused",
+   "key": "59aa230570961007dce5a7d44966ec943a1fdd2b93eabed77608999932c11628",
+   "chars": 97,
+   "bytes": 106204,
+   "audio_sha256": "1349145be7fdcb789e320e03b8590c3238e7233283183e16ac129f58d9ba61e9",
+   "duration": 6.584,
+   "text": "Ateşinizle birlikte kafa karışıklığı ya da aşırı uyku hâli olduğunu söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "vomiting_blood",
+   "key": "06af63b4ec3209fbd156137f2056af23efa8dc06c36a0e2b204d4dea3da4d0f5",
+   "chars": 102,
+   "bytes": 109966,
+   "audio_sha256": "2a66f1d0bb6f4500440132cac85a2e8e2b29f51a990598c736cfa0092ecca913",
+   "duration": 6.819,
+   "text": "Hastanın kan kustuğunu ya da kusmuğunun kahve telvesi gibi koyu olduğunu söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "vomiting_blood",
+   "key": "c942ad09520b010d047d4fea177179ce4699fc83f23c31416e06a018487d82d0",
+   "chars": 97,
+   "bytes": 106204,
+   "audio_sha256": "81f73877876f1e480cee05cd8690aec7504bdf27238fafa869b3f92e44005aec",
+   "duration": 6.584,
+   "text": "Kan kustuğunuzu ya da kusmuğunuzun kahve telvesi gibi koyu olduğunu söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "told_confirmation",
+   "id": "weakness_progressive",
+   "key": "014c1ca5363b388311a78aba6f9881dd26ac8964dc4937d6c3df108d9d57dd79",
+   "chars": 74,
+   "bytes": 79037,
+   "audio_sha256": "267917755fcbdfa3c4427796cbd2d8c429148a5842dc223d06a7cd7f25e83d4e",
+   "duration": 4.886,
+   "text": "Bacağınızdaki güçsüzlüğün gittikçe arttığını söylediniz. Doğru anladım mı?"
+  },
+  {
+   "group": "readback_closer",
+   "id": "story.READBACK_CLOSING",
+   "key": "de6b9da558f391fde8b77a3ce24c533390ac4f0d6190fcba04b8a08f3180a1f3",
+   "chars": 30,
+   "bytes": 35569,
+   "audio_sha256": "0e1c8575cae8d5efb3930e685e764fe12a3a7c18d0fde7e84d3b46d38c52542c",
+   "duration": 2.169,
+   "text": "Bunları belirttiniz. Doğru mu?"
+  },
+  {
+   "group": "onset",
+   "id": "onset_subject.SIGNED_TR",
+   "key": "9d74ee28112de6fb8ab713aadeeef95d88de0f9a49ee125d301e100d10aa7662",
+   "chars": 26,
+   "bytes": 31807,
+   "audio_sha256": "e31e6880f768162047a5b5d97b6fd45e2723c54ea7721f34f8f37d7a0505e839",
+   "duration": 1.934,
+   "text": "Ateşiniz ne zaman başladı?"
+  },
+  {
+   "group": "onset",
+   "id": "onset_subject.SIGNED_TR",
+   "key": "eb1d923f227442582489e6359db000cc9fa8e7108a033065988429c08440c330",
+   "chars": 48,
+   "bytes": 54795,
+   "audio_sha256": "27b57ff6381e201bafa911644f8e1746c22270a1dbcc078151470485ee2c27a1",
+   "duration": 3.371,
+   "text": "Ayak ya da ayak bileği ağrınız ne zaman başladı?"
+  },
+  {
+   "group": "onset",
+   "id": "onset_subject.SIGNED_TR",
+   "key": "b098db354085830fddd8720af17abb439c13ebb9a051fd408d4d06ede986ed20",
+   "chars": 25,
+   "bytes": 30554,
+   "audio_sha256": "ecb9d53556b8479a9b6f4ebbf6870c7401366f2850a8eccbf09724c9e8d620f9",
+   "duration": 1.856,
+   "text": "Ağrınız ne zaman başladı?"
+  },
+  {
+   "group": "onset",
+   "id": "onset_subject.SIGNED_TR",
+   "key": "ccb11d14b8142dcd3c3b707e38f0d2eeef2c41d45c46bd8ca16a61720d302b92",
+   "chars": 29,
+   "bytes": 34315,
+   "audio_sha256": "13c862b51f3460532a4106c6594f859332b2e6a569daaa1889aadd54d8c00a24",
+   "duration": 2.091,
+   "text": "Baş ağrınız ne zaman başladı?"
+  },
+  {
+   "group": "onset",
+   "id": "onset_subject.SIGNED_TR",
+   "key": "4a8a23787d7180867126bc9fc11c6113d29da07b9e9761086a6d5695f8bc363b",
+   "chars": 29,
+   "bytes": 35569,
+   "audio_sha256": "582ceba433e1acf07e1b5ae8641be3ab8b4541aea0df6202d2efc0f986b23d8a",
+   "duration": 2.169,
+   "text": "Bel ağrınız ne zaman başladı?"
+  },
+  {
+   "group": "onset",
+   "id": "onset_subject.SIGNED_TR",
+   "key": "5b70aca11dfcb2eaf65b2675f0c6857702c9a4efa6c8e40d9d3365a0dd124dc2",
+   "chars": 31,
+   "bytes": 35569,
+   "audio_sha256": "36170aec094bad4be6c4ce5a4fa368eb936a16b4b02c9975e8abe821fcde1f4a",
+   "duration": 2.169,
+   "text": "Boyun ağrınız ne zaman başladı?"
+  },
+  {
+   "group": "onset",
+   "id": "onset_subject.SIGNED_TR",
+   "key": "398ff3ebe154a666830608dbf83493b18ec7bacbf49e62e7e988ed6dc3ff2bef",
+   "chars": 29,
+   "bytes": 34315,
+   "audio_sha256": "b63836e46bf7f1c07ae82c91019ed7f721883efa65397934e5a4ea8c56bc0a71",
+   "duration": 2.091,
+   "text": "Diz ağrınız ne zaman başladı?"
+  },
+  {
+   "group": "onset",
+   "id": "onset_subject.SIGNED_TR",
+   "key": "c307740d372ad63a3f121e2427aa227cdeb64ac5401a57093e90b11a054c42fa",
+   "chars": 28,
+   "bytes": 33061,
+   "audio_sha256": "dae72d46a3347eb3ed8e250a691a44f5aeaecb5f0dbebf546f948b0740c26a41",
+   "duration": 2.013,
+   "text": "Döküntünüz ne zaman başladı?"
+  },
+  {
+   "group": "onset",
+   "id": "onset_subject.SIGNED_TR",
+   "key": "9613c1dbea2cfa5d791a83d951cd83280fe5a92fdf8bb7aa00c243ac34387866",
+   "chars": 44,
+   "bytes": 53541,
+   "audio_sha256": "9090559a97bb26485c85b78f3f92ccd061e16f39abb41e720484326ff128b924",
+   "duration": 3.292,
+   "text": "El ya da el bileği ağrınız ne zaman başladı?"
+  },
+  {
+   "group": "onset",
+   "id": "onset_subject.SIGNED_TR",
+   "key": "e7a8331c05c725de55985765cba4d3eaf2f2dc9ffc206d1f53a4f61ddfa4cba8",
+   "chars": 31,
+   "bytes": 35569,
+   "audio_sha256": "6be2706e7894b83687fe6c218787dabfaf4d5b44d20409d769ba49ffd118899e",
+   "duration": 2.169,
+   "text": "Göğüs ağrınız ne zaman başladı?"
+  },
+  {
+   "group": "onset",
+   "id": "onset_subject.SIGNED_TR",
+   "key": "be535f92ab674838e86841dbcdb0b6093bed2ae8f27ae9f8d598f56f51804f25",
+   "chars": 32,
+   "bytes": 39331,
+   "audio_sha256": "dfb001ee1f9b8eead7bd09793d0d24dbfdfe11e68d242d01b998dbdffd87a4d5",
+   "duration": 2.404,
+   "text": "Hastanın ateşi ne zaman başladı?"
+  },
+  {
+   "group": "onset",
+   "id": "onset_subject.SIGNED_TR",
+   "key": "b9b02ad2aefd47d801cbb3e4267804b66ee53206b88adf772a2864aeeab74c62",
+   "chars": 56,
+   "bytes": 65244,
+   "audio_sha256": "e168f0a1e44bd7b8a9b11356baa22c6a835434095569541482a8f302cfa264e8",
+   "duration": 4.024,
+   "text": "Hastanın ayak ya da ayak bileği ağrısı ne zaman başladı?"
+  },
+  {
+   "group": "onset",
+   "id": "onset_subject.SIGNED_TR",
+   "key": "d06e78db01742d0653917c217f58d122f132470a8246afc0ce887a8953cef1e0",
+   "chars": 33,
+   "bytes": 40585,
+   "audio_sha256": "83c9a84333637f9495e1c43e038cf715c1ba23f879e182de40cd19e480cc033a",
+   "duration": 2.483,
+   "text": "Hastanın ağrısı ne zaman başladı?"
+  },
+  {
+   "group": "onset",
+   "id": "onset_subject.SIGNED_TR",
+   "key": "f6f10a71d52c83db80586f8ae7cf7c5853d0e37420a93c98b5e52da6291355a2",
+   "chars": 37,
+   "bytes": 43510,
+   "audio_sha256": "059d7347c31ddd1c6eb602b498cb5b599a14bddafe40b24ca402b8a497033c12",
+   "duration": 2.666,
+   "text": "Hastanın baş ağrısı ne zaman başladı?"
+  },
+  {
+   "group": "onset",
+   "id": "onset_subject.SIGNED_TR",
+   "key": "e90e32ae8c2574ee96bd738d3c5bdb9fecd15d82b89987c71b0af7939c53e313",
+   "chars": 37,
+   "bytes": 41838,
+   "audio_sha256": "514702146931879e629cd0a0cd3145fa02b7c1baa3c38decc0986de144d98116",
+   "duration": 2.561,
+   "text": "Hastanın bel ağrısı ne zaman başladı?"
+  },
+  {
+   "group": "onset",
+   "id": "onset_subject.SIGNED_TR",
+   "key": "c01f239562bae407cd4d3cc9c27ad966ce7a44a20fce53b8a8c944fc1b80d38d",
+   "chars": 39,
+   "bytes": 43510,
+   "audio_sha256": "be0bb53da8c9d8e596a4ebb19e1cc8f6fbae1a14b8a986856cde48e3d6b153c7",
+   "duration": 2.666,
+   "text": "Hastanın boyun ağrısı ne zaman başladı?"
+  },
+  {
+   "group": "onset",
+   "id": "onset_subject.SIGNED_TR",
+   "key": "df44c5791f20da0075fedf8859bf38e7c862e971b08f869b239d55369bc5d35a",
+   "chars": 37,
+   "bytes": 41838,
+   "audio_sha256": "9758317fce1a8047b7a75626400d6d799603b0cb75b96b9fcd22cad1af08ae34",
+   "duration": 2.561,
+   "text": "Hastanın diz ağrısı ne zaman başladı?"
+  },
+  {
+   "group": "onset",
+   "id": "onset_subject.SIGNED_TR",
+   "key": "91b19a7fe74bc22cb05dc26299d5d2a3b1074140e0bd012e35ab16156971af03",
+   "chars": 36,
+   "bytes": 40585,
+   "audio_sha256": "e3360b9b38905045e7da3cb6f4830120ef2868c316dd0b08a59c4015651b83fe",
+   "duration": 2.483,
+   "text": "Hastanın döküntüsü ne zaman başladı?"
+  },
+  {
+   "group": "onset",
+   "id": "onset_subject.SIGNED_TR",
+   "key": "69d1854663edd088e5aa898a229bdf71c364b0c46c6aae4846c861caff5e3b74",
+   "chars": 52,
+   "bytes": 62318,
+   "audio_sha256": "fcee5ebf4324cb713e08fbb018b456af5b578b5538f187a0f38a99649b9276fc",
+   "duration": 3.841,
+   "text": "Hastanın el ya da el bileği ağrısı ne zaman başladı?"
+  },
+  {
+   "group": "onset",
+   "id": "onset_subject.SIGNED_TR",
+   "key": "e2872936f0125b1c637163b1223fa18804def6091f9c8486c959b8e4c6fdaabf",
+   "chars": 39,
+   "bytes": 46018,
+   "audio_sha256": "b9c5cb2ea50428b7ec73b921917227e213c7c6ba22a52846ffccbc983f525c8a",
+   "duration": 2.822,
+   "text": "Hastanın göğüs ağrısı ne zaman başladı?"
+  },
+  {
+   "group": "onset",
+   "id": "onset_subject.SIGNED_TR",
+   "key": "274b7a9851e2aa191d6c8571eee9bcd1fc8f90232419d62147d6be6b7b1fc44a",
+   "chars": 39,
+   "bytes": 46018,
+   "audio_sha256": "6ae4a31c35b710f22001bf965de5c46b0725d93538853f49639f186ece47f126",
+   "duration": 2.822,
+   "text": "Hastanın kalça ağrısı ne zaman başladı?"
+  },
+  {
+   "group": "onset",
+   "id": "onset_subject.SIGNED_TR",
+   "key": "937ec4dbbb99ae39d29518d1fb227f318bcb8e9f898bc7f9c0f035c22966b852",
+   "chars": 39,
+   "bytes": 43510,
+   "audio_sha256": "5e69e2a8526e151be487a0b02bb4378e8b7eac07f8df02f22d74ea8f6bee58d8",
+   "duration": 2.666,
+   "text": "Hastanın karın ağrısı ne zaman başladı?"
+  },
+  {
+   "group": "onset",
+   "id": "onset_subject.SIGNED_TR",
+   "key": "412acb260b6590e94a839b9e7e8e4d437ff9557da8fd03cca800ad3d4bb2cca8",
+   "chars": 39,
+   "bytes": 46018,
+   "audio_sha256": "186cb54431c040019ca58888754353dd3248297ebdfd6ef74779caa448f685ab",
+   "duration": 2.822,
+   "text": "Hastanın kulak ağrısı ne zaman başladı?"
+  },
+  {
+   "group": "onset",
+   "id": "onset_subject.SIGNED_TR",
+   "key": "8c87f5004042d305a65919291eb943f525ab675d595dfb343590c245da80ee25",
+   "chars": 53,
+   "bytes": 63990,
+   "audio_sha256": "051541df445113cf533a89d0751b12d4133860241514e2ab3c0e7a90b5176026",
+   "duration": 3.946,
+   "text": "Hastanın kusma ya da ishal şikâyeti ne zaman başladı?"
+  },
+  {
+   "group": "onset",
+   "id": "onset_subject.SIGNED_TR",
+   "key": "87dc5e9567d49eb71e29746f0f916a71b4ee7fb24edd93654ea977e47e8950b2",
+   "chars": 38,
+   "bytes": 43510,
+   "audio_sha256": "826eda9e5b200375a483a048dae0015ffeb0e5ab608165d721161830fd8677e3",
+   "duration": 2.666,
+   "text": "Hastanın omuz ağrısı ne zaman başladı?"
+  },
+  {
+   "group": "onset",
+   "id": "onset_subject.SIGNED_TR",
+   "key": "fcbb91acf6ec97fcf7325cddf8c9680ca5d97ffdd80bb515d7bee778da938b2d",
+   "chars": 37,
+   "bytes": 43510,
+   "audio_sha256": "e6c780106d80fad72b163a0ebe5a5e62576522b9f3f4cb72fe06ea0231e2a222",
+   "duration": 2.666,
+   "text": "Hastanın çarpıntısı ne zaman başladı?"
+  },
+  {
+   "group": "onset",
+   "id": "onset_subject.SIGNED_TR",
+   "key": "b66a0e43cfbb737a89d9d845268e48f46b0e948019201bd6d1644ad0ee0e89b0",
+   "chars": 35,
+   "bytes": 40585,
+   "audio_sha256": "5fa0d7cc09b3e095933fd72373504b0b903934b8834c39193cdb63970e944954",
+   "duration": 2.483,
+   "text": "Hastanın öksürüğü ne zaman başladı?"
+  },
+  {
+   "group": "onset",
+   "id": "onset_subject.SIGNED_TR",
+   "key": "218233955bee31e562f79f3556657b0227e4ae93d6f1bcfab4c429b58830da18",
+   "chars": 35,
+   "bytes": 41838,
+   "audio_sha256": "6349b54b6738c86ee880eb2ab2da03a23c8de0ee64670ef2d35de9c0bc062b77",
+   "duration": 2.561,
+   "text": "Hastanın şikâyeti ne zaman başladı?"
+  },
+  {
+   "group": "onset",
+   "id": "onset_subject.SIGNED_TR",
+   "key": "2373637cb52b2755bf2be060dbdc4c0515300b1a325fd96f554c7e34fb7f07c9",
+   "chars": 31,
+   "bytes": 36823,
+   "audio_sha256": "abb7ab1c827b0fbd4c9edda7f6fea02ee600a88ae13eb031eecb87c31383d113",
+   "duration": 2.248,
+   "text": "Kalça ağrınız ne zaman başladı?"
+  },
+  {
+   "group": "onset",
+   "id": "onset_subject.SIGNED_TR",
+   "key": "0f9e2d19b5cb71515ddd5808d3ff00489bf96f9bf6b6cb3143d5731895b662c8",
+   "chars": 31,
+   "bytes": 35569,
+   "audio_sha256": "48e2115f296fa8d899d8cefe6f2cb6f887893989f2153dc75f8c7f1b93f5bed0",
+   "duration": 2.169,
+   "text": "Karın ağrınız ne zaman başladı?"
+  },
+  {
+   "group": "onset",
+   "id": "onset_subject.SIGNED_TR",
+   "key": "7b0658131053b31310dad9548c3fc17a7799a2b3856e12438600eb3bdef48dd2",
+   "chars": 31,
+   "bytes": 35569,
+   "audio_sha256": "aeb0f281340c194a16f8d4196527249b98187940d5998ba4f822fcffd56178ea",
+   "duration": 2.169,
+   "text": "Kulak ağrınız ne zaman başladı?"
+  },
+  {
+   "group": "onset",
+   "id": "onset_subject.SIGNED_TR",
+   "key": "60d7cfca2ef981c70a4657afda629bc0412d3c23eb26dfb32993c153be10d6c7",
+   "chars": 47,
+   "bytes": 54795,
+   "audio_sha256": "5c56255f0a8d60172a43b7a6887a3caf69c10d7e86b95635283d42b69ff007d1",
+   "duration": 3.371,
+   "text": "Kusma ya da ishal şikâyetiniz ne zaman başladı?"
+  },
+  {
+   "group": "onset",
+   "id": "onset_subject.SIGNED_TR",
+   "key": "56af4c8ff3b697ce187d8a687abaa2fa8e8d2f772cddbd5b0b402fcc4d7ed30a",
+   "chars": 30,
+   "bytes": 35569,
+   "audio_sha256": "18c906db22f81a28ecbc2201ea40771a843a21efff66532a4c0988639f72f29b",
+   "duration": 2.169,
+   "text": "Omuz ağrınız ne zaman başladı?"
+  },
+  {
+   "group": "onset",
+   "id": "onset_subject.SIGNED_TR",
+   "key": "0a0847d7c90917eaeb22e07e478763410028cccc5df36f097fbcba9ee8bf54c4",
+   "chars": 29,
+   "bytes": 35569,
+   "audio_sha256": "0e61c849a60a1798025760b50e04cd0c2deeb4eedf737c74735d43077ad8d77b",
+   "duration": 2.169,
+   "text": "Çarpıntınız ne zaman başladı?"
+  },
+  {
+   "group": "onset",
+   "id": "onset_subject.SIGNED_TR",
+   "key": "c23bb0fc33b87c8ce22e87f7611eb30a5c8eb038f242122a28c059bbc0270a1f",
+   "chars": 35,
+   "bytes": 40585,
+   "audio_sha256": "fdf50d5bef26976cc43db8ea07fa477f606562b52fb8657904ac73b448d1f4b8",
+   "duration": 2.483,
+   "text": "Çocuğunuzun ateşi ne zaman başladı?"
+  },
+  {
+   "group": "onset",
+   "id": "onset_subject.SIGNED_TR",
+   "key": "e3b8a74232935ba8c8fa0957145752fa9612f9d72b36949fcbd42186c65cb3f8",
+   "chars": 59,
+   "bytes": 67752,
+   "audio_sha256": "8dd2282ed551ba84bd48faaca700796f662496440eb672b7c5a26719d9675c1d",
+   "duration": 4.181,
+   "text": "Çocuğunuzun ayak ya da ayak bileği ağrısı ne zaman başladı?"
+  },
+  {
+   "group": "onset",
+   "id": "onset_subject.SIGNED_TR",
+   "key": "bf1c7b3d6c6813a7ed479b3dd7840f5bb47903b80f614c9b091e0b850f2c4b86",
+   "chars": 36,
+   "bytes": 41838,
+   "audio_sha256": "a91c48c71dad8ea23d7c840875b282aeb2a64d99b9866274f21ce268212aa89f",
+   "duration": 2.561,
+   "text": "Çocuğunuzun ağrısı ne zaman başladı?"
+  },
+  {
+   "group": "onset",
+   "id": "onset_subject.SIGNED_TR",
+   "key": "f847f9ba9965e95331258318082c1d0f08aac82f4c290cdf1e69695fc6d11386",
+   "chars": 40,
+   "bytes": 44764,
+   "audio_sha256": "35561191c35787db0c1cfcceab884ca11ccabeda2ec50a66f43e4054d29af824",
+   "duration": 2.744,
+   "text": "Çocuğunuzun baş ağrısı ne zaman başladı?"
+  },
+  {
+   "group": "onset",
+   "id": "onset_subject.SIGNED_TR",
+   "key": "ffe3739fe83247fa3cfbd1649d861ff9279ac37212574edd78799c9a2524e981",
+   "chars": 40,
+   "bytes": 43510,
+   "audio_sha256": "bfe84ee342783bb7dbb50f579572576929d77cd3b13c0e662a38b8ea42ab2ffb",
+   "duration": 2.666,
+   "text": "Çocuğunuzun bel ağrısı ne zaman başladı?"
+  },
+  {
+   "group": "onset",
+   "id": "onset_subject.SIGNED_TR",
+   "key": "71329950f8c4dd6d5c6fa6a3b2b1523fb76d2588d42b00deeec04ad5dd1d084e",
+   "chars": 42,
+   "bytes": 46018,
+   "audio_sha256": "810200ab28f0ca4f0a068015d1b0d20578a5ea161adef52f67f9d5adc5be022a",
+   "duration": 2.822,
+   "text": "Çocuğunuzun boyun ağrısı ne zaman başladı?"
+  },
+  {
+   "group": "onset",
+   "id": "onset_subject.SIGNED_TR",
+   "key": "0b2d5004bdbbfe4172e2e36dc7eaea0c5c1f813ee5ea9eb6d1826c623fe91f9d",
+   "chars": 40,
+   "bytes": 44764,
+   "audio_sha256": "3cb8e1ab81834b1e6475bc3e9998a3bb69e6f1a71b0b0460099d805ab259e5e9",
+   "duration": 2.744,
+   "text": "Çocuğunuzun diz ağrısı ne zaman başladı?"
+  },
+  {
+   "group": "onset",
+   "id": "onset_subject.SIGNED_TR",
+   "key": "a2f367777684f22f2decbb347641184e02ce2716a2b48065042ca32c9472f87c",
+   "chars": 39,
+   "bytes": 43510,
+   "audio_sha256": "9b8040fd6e5dcebaf8018d9ab477dbae59e9f12625070f126d609edbabef080f",
+   "duration": 2.666,
+   "text": "Çocuğunuzun döküntüsü ne zaman başladı?"
+  },
+  {
+   "group": "onset",
+   "id": "onset_subject.SIGNED_TR",
+   "key": "92e2e2dd6e95174a598fe0f62ea1fb160476004869b478833dfa7f5d8e0bc0d4",
+   "chars": 55,
+   "bytes": 65244,
+   "audio_sha256": "e18b79d976245cee0c70c78d90ce2a24b87b840a8e3fddcdb0bcbd1100a4f1cc",
+   "duration": 4.024,
+   "text": "Çocuğunuzun el ya da el bileği ağrısı ne zaman başladı?"
+  },
+  {
+   "group": "onset",
+   "id": "onset_subject.SIGNED_TR",
+   "key": "0ce37067eeb16cb8c22c99b808e55766253ffbeae5113a34b1ec05e10cf7f3c2",
+   "chars": 42,
+   "bytes": 47272,
+   "audio_sha256": "95a3d923b252b06ab9684600df7e2fbca4948c6e42810037a0ff0f20c962a146",
+   "duration": 2.901,
+   "text": "Çocuğunuzun göğüs ağrısı ne zaman başladı?"
+  },
+  {
+   "group": "onset",
+   "id": "onset_subject.SIGNED_TR",
+   "key": "979229a5e4225477b6bc8db232f0057f0149cdb30b41d9bd38b338593ea3a5f3",
+   "chars": 42,
+   "bytes": 47272,
+   "audio_sha256": "103301a95301f9354b3893ee49e7ed0b4e3143be4cc10f598bcc349bab1c397a",
+   "duration": 2.901,
+   "text": "Çocuğunuzun kalça ağrısı ne zaman başladı?"
+  },
+  {
+   "group": "onset",
+   "id": "onset_subject.SIGNED_TR",
+   "key": "4cd3a67f72b495a9668329398a9f8fd9058bc9ecabeed36eaceba58ae71d7449",
+   "chars": 42,
+   "bytes": 46018,
+   "audio_sha256": "38b8dfe2cf618c02951fc9f1909b912401b3ee1ab1c10bb3cbc62741d9da18a4",
+   "duration": 2.822,
+   "text": "Çocuğunuzun karın ağrısı ne zaman başladı?"
+  },
+  {
+   "group": "onset",
+   "id": "onset_subject.SIGNED_TR",
+   "key": "cd6215dcecfe04df68fdc1756d751e9e2612d3e159944abf225214a0c78297ba",
+   "chars": 42,
+   "bytes": 46018,
+   "audio_sha256": "be89f343cf37670b7fca21758fc24a390975a60b020af159027e98b30d693cca",
+   "duration": 2.822,
+   "text": "Çocuğunuzun kulak ağrısı ne zaman başladı?"
+  },
+  {
+   "group": "onset",
+   "id": "onset_subject.SIGNED_TR",
+   "key": "47db969a05bc8ab2098d8f516afef065a38c4c7cc29b2a1cac5108d88e030c55",
+   "chars": 56,
+   "bytes": 65244,
+   "audio_sha256": "840d0156d4e9ef11f071cd03dd86fb6e0baf89a70b19076ed10fa29b93b76641",
+   "duration": 4.024,
+   "text": "Çocuğunuzun kusma ya da ishal şikâyeti ne zaman başladı?"
+  },
+  {
+   "group": "onset",
+   "id": "onset_subject.SIGNED_TR",
+   "key": "0b502c8df77c2ea697d0af66d0ddff6b4ffdf0120f298327b94d1fc42c4c58e5",
+   "chars": 41,
+   "bytes": 47272,
+   "audio_sha256": "6eb3212f8d49507ef29781801dcac26196cc5e904142fab4ce08e4def8114aa3",
+   "duration": 2.901,
+   "text": "Çocuğunuzun omuz ağrısı ne zaman başladı?"
+  },
+  {
+   "group": "onset",
+   "id": "onset_subject.SIGNED_TR",
+   "key": "33e6f472fb7efb4555643514a9897bca85157a9260a4f98ceb3e9a0844079674",
+   "chars": 40,
+   "bytes": 46018,
+   "audio_sha256": "4346ad5d67ef6b81892f86f1a4c8adf6710e16ae876706ed8f5bf5e66027f0db",
+   "duration": 2.822,
+   "text": "Çocuğunuzun çarpıntısı ne zaman başladı?"
+  },
+  {
+   "group": "onset",
+   "id": "onset_subject.SIGNED_TR",
+   "key": "596579ee87d1b39b55896ddea88f669206c7736365b52c1ae3c4421cab07b761",
+   "chars": 38,
+   "bytes": 43510,
+   "audio_sha256": "ab082344b27d9b3cb84d7ddfe2ea7236fe2ca2c36fbeeb1666c090968c7bc470",
+   "duration": 2.666,
+   "text": "Çocuğunuzun öksürüğü ne zaman başladı?"
+  },
+  {
+   "group": "onset",
+   "id": "onset_subject.SIGNED_TR",
+   "key": "bbe7745de8016fe8d34ac19344578bd0dbf22e114330351ce8cbb9177840b394",
+   "chars": 38,
+   "bytes": 44764,
+   "audio_sha256": "ed5fed37d65bcdeb360835dbf15e6d0ab53cbc49790f3f445190ae06270c7b8b",
+   "duration": 2.744,
+   "text": "Çocuğunuzun şikâyeti ne zaman başladı?"
+  },
+  {
+   "group": "onset",
+   "id": "onset_subject.SIGNED_TR",
+   "key": "5d7fca1e268ad5ae44d2c6096f3d61be375da590b6f632a57a61c55ad573c4cd",
+   "chars": 29,
+   "bytes": 34315,
+   "audio_sha256": "70b5bd76c289155628d5ec7479fdca1c27fde77f189569d179dfa0010368b9ad",
+   "duration": 2.091,
+   "text": "Öksürüğünüz ne zaman başladı?"
+  },
+  {
+   "group": "onset",
+   "id": "onset_subject.SIGNED_TR",
+   "key": "0d5f356282f5b5b5a2ec12f957e6737351166c20e0b54ba1aa26f2b930a144ba",
+   "chars": 29,
+   "bytes": 34315,
+   "audio_sha256": "fab4c6bb83272e61aa8b6322c85340fd8a744138d929a947a1db369625a6a827",
+   "duration": 2.091,
+   "text": "Şikâyetiniz ne zaman başladı?"
+  },
+  {
+   "group": "ack",
+   "id": "i18n.ack_short_1",
+   "key": "c00bd0ad23f8f5cdc0b1b76c54776217737b5b39bd0ff030b828f9e573f5540c",
+   "chars": 27,
+   "bytes": 33061,
+   "audio_sha256": "1c82870478f009380b55a13564ba2c7413bf7db6027bab9329dc641a16059591",
+   "duration": 2.013,
+   "text": "Teşekkür ederim, not aldım."
+  },
+  {
+   "group": "ack",
+   "id": "i18n.ack_short_3",
+   "key": "878e46b72a5e4f8bb03b9de968785dca867d14a31ffda82656b04cf9930735e6",
+   "chars": 14,
+   "bytes": 23030,
+   "audio_sha256": "7de5f8a7d301d161df38eab748b8a926d00343d6fc480ec24f91aa6b3e18f018",
+   "duration": 1.386,
+   "text": "Tamam, yazdım."
+  },
+  {
+   "group": "ack",
+   "id": "i18n.acks[0]",
+   "key": "36af2e287f98c6d454908107d2b3ea3c1f6fd36272e33550c12a4897a3d7b156",
+   "chars": 8,
+   "bytes": 13835,
+   "audio_sha256": "67373471dda12716ebe6d6da721a994fc268fcdd14138a167d96bff0b8e98fd4",
+   "duration": 0.811,
+   "text": "Anladım."
+  },
+  {
+   "group": "ack",
+   "id": "i18n.acks[1]",
+   "key": "023a1e9c9eb3efac034357659859785cee7b618a1f6a6190b486946568fe82a2",
+   "chars": 12,
+   "bytes": 17597,
+   "audio_sha256": "83977a400ca9d342f4200d66d4a5a778f1ee64303ae6342390e66b19b3d43f4c",
+   "duration": 1.046,
+   "text": "Teşekkürler."
+  },
+  {
+   "group": "ack",
+   "id": "i18n.fixBack",
+   "key": "9820458bd838a2c058e2c754005e1f517101e2ba4cdf2daab363f5f10046fa30",
+   "chars": 31,
+   "bytes": 33061,
+   "audio_sha256": "ab3008753c9686b4039c7dcb1d6b18be4e7016c36b218e51b1cea291fa224a1c",
+   "duration": 2.013,
+   "text": "Kaldığımız yerden devam edelim."
+  },
+  {
+   "group": "ack",
+   "id": "i18n.notedPlain",
+   "key": "6b9f143417748aa0ede99877bb47901d7e06758cf83e996b01fad0135843ae0b",
+   "chars": 9,
+   "bytes": 16343,
+   "audio_sha256": "883328f4b3ef66d7458cd4805ed29d5a74f7fcb8826190f1a909fa89aacb31b1",
+   "duration": 0.968,
+   "text": "Not aldım"
+  },
+  {
+   "group": "ack",
+   "id": "i18n.restateReturn",
+   "key": "52d6bb77dd2afe0318b6a15337fcfb0926acafc37c67c5b96cb82fa7a15e4654",
+   "chars": 26,
+   "bytes": 31807,
+   "audio_sha256": "926a26c331f149c299d8d3438ed27ba085e03d787adc7963c5179198a4f2a34a",
+   "duration": 1.934,
+   "text": "Şimdi şu soruyu soruyorum:"
+  },
+  {
+   "group": "ack",
+   "id": "i18n.thanks",
+   "key": "669c5ba029d431341fc4b85a9119c2722817319922749f1d55392c72a94710c0",
+   "chars": 21,
+   "bytes": 30554,
+   "audio_sha256": "9ff136cc10ce604cefa4a99e73eb6c9ee0da97b6c085cf7aa3a6f684a7d82f09",
+   "duration": 1.856,
+   "text": "Teşekkürler, ilettik."
+  }
+ ]
+}
