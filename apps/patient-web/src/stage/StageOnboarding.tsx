@@ -15,6 +15,7 @@ import { Key, Keypad } from "./Dock";
 import { eyesFrame, eyesPreload } from "./eyes";
 import { Glass } from "./Glass";
 import { useLineVideos } from "./lineVideos";
+import { tcDigits } from "./inputMode";
 import { Mascot } from "./Mascot";
 import { StageRoot } from "./StageRoot";
 import { useEyes } from "./useEyes";
@@ -178,6 +179,32 @@ export function StageOnboarding({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onNumberStep]);
+  // Kit 3f.1 (owner): the number pasted, from Cmd/Ctrl+V, the field's context menu or a tablet keyboard's
+  // suggestion bar: its digits only fill the slots; nothing is looked up until "Devam" (or Enter), and the
+  // booth's own length and check-digit checks then say what they always say.
+  const tcField = useRef<HTMLInputElement>(null);
+  const busyRef = useRef(busy);
+  useEffect(() => {
+    busyRef.current = busy;
+  });
+  const fill = (text: string) => {
+    if (busyRef.current) return;
+    setNote(null);
+    setDigits(tcDigits(text, TC_DIGITS));
+  };
+  // A paste with nothing focused (Chromium sends it to the page); Safari needs the field, focused below.
+  useEffect(() => {
+    if (!onNumberStep) return;
+    const onPaste = (e: ClipboardEvent) => {
+      if ((e.target as HTMLElement | null)?.closest?.("input, textarea, [contenteditable]")) return;
+      const text = e.clipboardData?.getData("text") ?? "";
+      if (!text) return;
+      e.preventDefault();
+      fill(text);
+    };
+    window.addEventListener("paste", onPaste);
+    return () => window.removeEventListener("paste", onPaste);
+  }, [onNumberStep]);
   const back = () => {
     setFound(null);
     setChoice(null);
@@ -219,6 +246,12 @@ export function StageOnboarding({
 
   const step = !found ? "tc" : picked ? "appt" : "appt2";
   const mine = found?.appointments.find((a) => a.choice_id === choice) ?? null;
+  // With a mouse or a trackpad the number's field takes the focus (Cmd+V works at once); never on a touch screen,
+  // where a focused field would raise the keyboard over the keypad.
+  useEffect(() => {
+    if (step !== "tc" || halt || typeof window.matchMedia !== "function" || !window.matchMedia("(hover: hover) and (pointer: fine)").matches) return;
+    tcField.current?.focus({ preventScroll: true });
+  }, [step, halt]);
   const settings = { clips: presentation.mascot.clips_enabled, penSound: false, penVolume: 0, rate: 1 };
   const { phase: introPhase, stop: introStop } = intro;
   useEffect(() => {
@@ -260,13 +293,39 @@ export function StageOnboarding({
                   <>
                     {/* #413: the digit slots (decision 9: the number is shown); after a refusal the kept number shows its
                         last two digits only (#363). */}
-                    <TcSlots
-                      digits={digits}
-                      hide={shown ? TC_DIGITS - 2 : 0}
-                      length={TC_DIGITS}
-                      label={`${o.tc}. ${o.tcProgress(digits.length)}${shown && boothErrorSigned("tc.masked") ? `. ${ce.masked(digits[9]!, digits[10]!)}` : ""}`}
-                      shake={refused}
-                    />
+                    <div className="sg-tc-wrap">
+                      <TcSlots
+                        digits={digits}
+                        hide={shown ? TC_DIGITS - 2 : 0}
+                        length={TC_DIGITS}
+                        label={`${o.tc}. ${o.tcProgress(digits.length)}${shown && boothErrorSigned("tc.masked") ? `. ${ce.masked(digits[9]!, digits[10]!)}` : ""}`}
+                        shake={refused}
+                      />
+                      {/* The number's own field over the slots (unseen): typing and paste, never a lookup by itself. */}
+                      <input
+                        ref={tcField}
+                        className="sg-tc-field"
+                        data-paste=""
+                        aria-label={o.tc}
+                        value={shown ? "" : digits}
+                        inputMode="numeric"
+                        autoComplete="off"
+                        autoCorrect="off"
+                        spellCheck={false}
+                        disabled={busy}
+                        onChange={(e) => fill(e.target.value)}
+                        onPaste={(e) => {
+                          e.preventDefault();
+                          fill(e.clipboardData.getData("text"));
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" && !noteRef.current) {
+                            e.preventDefault();
+                            void lookupRef.current();
+                          }
+                        }}
+                      />
+                    </div>
                     {/* The lookup's wait stands directly under the slots, in a line kept for it (nothing moves when it comes). */}
                     <div className="sg-tcnote-slot">
                       {busy ? (
