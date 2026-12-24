@@ -287,10 +287,37 @@ export default function StageStory({
   }, [spoken]);
   // The sentence being read (or read aloud to her) is kept in view inside the sheet.
   const onN = table ? nextN : typeof speaking === "number" ? speaking : 0;
+  // Scrolled inside the sheet only (never the page), with room above and below the line; on the first line
+  // the sheet shows from its head (title, date, department), as a printed report is read from the top.
+  const lastOn = useRef(0);
   useEffect(() => {
-    if (!onN) return;
-    paper.current?.querySelector<HTMLElement>("li[data-on]")?.scrollIntoView({ block: "nearest", behavior: still ? "auto" : "smooth" });
-  }, [onN, still]);
+    const box = paper.current;
+    const behavior: ScrollBehavior = still ? "auto" : "smooth";
+    if (!box) return;
+    // While it prints, the sheet comes out head first: it is not scrolled until it has settled.
+    if (intro) {
+      box.scrollTo?.({ top: 0 });
+      lastOn.current = 0;
+      return;
+    }
+    if (!onN) {
+      // The read-back done: the sheet ends on what follows the story (the patient's questions for the doctor).
+      if (lastOn.current && !table && box.querySelector("[data-testid=story-questions]")) box.scrollTo?.({ top: box.scrollHeight, behavior });
+      lastOn.current = 0;
+      return;
+    }
+    lastOn.current = onN;
+    const li = box.querySelector<HTMLElement>("li[data-on]");
+    if (!li) return;
+    if (li === box.querySelector(".sg-story > li")) return void box.scrollTo?.({ top: 0, behavior });
+    const pad = 16;
+    const r = li.getBoundingClientRect();
+    const at = r.top - box.getBoundingClientRect().top + box.scrollTop;
+    const top = at - pad;
+    const bottom = at + r.height + pad - box.clientHeight;
+    if (top < box.scrollTop) box.scrollTo?.({ top, behavior });
+    else if (bottom > box.scrollTop) box.scrollTo?.({ top: Math.min(top, bottom), behavior });
+  }, [onN, still, table, intro]);
   const startTake = () => {
     stop();
     void rec.start();
