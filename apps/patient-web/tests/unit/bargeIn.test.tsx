@@ -5,7 +5,7 @@ import { tr } from "@/i18n/tr";
 import { Presentation } from "@/lib/presentation";
 import type { BoothContext } from "@/lib/schemas";
 import { resetVoiceUnlockForTests } from "@/lib/voiceUnlock";
-import { BARGE_LEVEL, BARGE_SPEECH_LEVEL, RESUME_MS, initialTurn, overHer, phaseOf, turnReducer, type TurnSettings, type TurnState } from "@/stage/turn";
+import { BARGE_LEVEL, BARGE_SPEECH_LEVEL, RESUME_MAX_MS, RESUME_MS, initialTurn, overHer, phaseOf, turnReducer, type TurnSettings, type TurnState } from "@/stage/turn";
 import ctx from "../fixtures/context_session.json";
 
 /**
@@ -303,6 +303,56 @@ describe("#443: the turn — the patient's detected speech over her voice", () =
     // A touch is the patient acting: nothing is said again either.
     const tapped = turnReducer(cut, { type: "tap", settings });
     expect(tapped.cutAt).toBeNull();
+  });
+
+  // C-VERIFY-3F (kit 3f.1): after a tapped «Bilmiyorum» a steady noise cut «Teşekkürler.» and the next
+  // question was never said: the replay waited for a sound that never ends.
+  const noise = (st: TurnState, at: number) => turnReducer(st, { type: "level", level: 0.5, speech: true, sustained: true, at, settings });
+  const thanksThenAsk = (st: TurnState): TurnState =>
+    turnReducer(st, {
+      type: "lines",
+      lines: [
+        { id: 2, text: "Teşekkürler.", source: "signed" as const },
+        { id: 3, text: "Ağrı ne zaman başladı?", question: true, source: "signed" as const },
+      ],
+      settings,
+    });
+
+  it("a steady noise that never ends: her question is said RESUME_MAX_MS after the cut, and the noise cannot cut it again", () => {
+    let st = asking();
+    st = turnReducer(st, { type: "sent" }); // a spoken answer: a sound may cut the reply
+    st = turnReducer(st, { type: "settled" });
+    st = thanksThenAsk(st);
+    st = noise(st, 1000);
+    expect(st.interrupted).toBe(true);
+    for (let at = 1060; at < 1000 + RESUME_MAX_MS; at += 60) st = turnReducer(noise(st, at), { type: "tick", at });
+    expect(st.at).toBe(st.steps.length);
+    st = turnReducer(noise(st, 1000 + RESUME_MAX_MS), { type: "tick", at: 1000 + RESUME_MAX_MS + 10 });
+    const q = st.steps.findIndex((x) => x.kind === "say" && x.line.question);
+    expect(st.at).toBe(q);
+    expect(phaseOf(st)).toBe("speaking");
+    // The same noise goes on: the question is not cut again; words or a tap still stop it.
+    for (let at = 5100; at < 9000; at += 60) st = noise(st, at);
+    expect(st.at).toBe(q);
+    expect(st.interrupted).toBe(false);
+    expect(turnReducer(st, { type: "heard", text: "dün akşam", at: 9100, settings }).interrupted).toBe(true);
+    expect(turnReducer(st, { type: "tap", settings }).interrupted).toBe(true);
+  });
+
+  it("after a tapped answer only words or a tap stop the lines that answer it (a beep or noise never does)", () => {
+    let st = turnReducer(asking(), { type: "sent", tapped: true });
+    st = thanksThenAsk(turnReducer(st, { type: "settled" }));
+    expect(st.wordsOnly).toBe(true);
+    for (let at = 0; at < 3000; at += 60) st = noise(st, at);
+    expect(st.interrupted).toBe(false);
+    const q = st.steps.findIndex((x) => x.kind === "say" && x.line.question);
+    while (st.at < q) st = turnReducer(st, { type: "stepDone", at: st.at });
+    expect(phaseOf(st)).toBe("speaking"); // the next question is said
+    expect(turnReducer(st, { type: "heard", text: "iki gün önce", at: 3100, settings }).interrupted).toBe(true);
+    // The next spoken answer gives the floor back to the voice.
+    const spoken = thanksThenAsk(turnReducer(turnReducer(st, { type: "sent" }), { type: "settled" }));
+    expect(spoken.wordsOnly).toBe(false);
+    expect(noise(spoken, 0).interrupted).toBe(true);
   });
 
   it("speech under it, or a loud sound that is not speech, does not", () => {

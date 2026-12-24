@@ -44,7 +44,9 @@ const SKIPPABLE = { ...SINGLE, item_id: "pain_story", kind: "free_text", text_tr
 type Ev = { t: number; ev: string; src?: string; text?: string; opts?: string[]; pressed?: string[]; m?: string; body?: Record<string, unknown> };
 
 /** The page's own record of the times (see the file comment). `speakAfterMs`: when the microphone's voice starts. */
-const PROBE = (cfg: { speakAfterMs: number | null; speakMs: number; rms: number }) => {
+const PROBE = (cfg: { speakAfterMs: number | null; speakMs: number; rms: number; pattern?: "voice" | "steady" | "beep"; afterAnswer?: boolean }) => {
+  // `afterAnswer`: the sound starts with her first line after an answer was posted, not with her first line.
+  let answered = false;
   const log = (e: Record<string, unknown>) => console.log("BARGE " + JSON.stringify({ t: Math.round(performance.now()), ...e }));
   addEventListener("pointerdown", (e) => e.isTrusted && log({ ev: "touch" }), true);
   // Her voice: the booth's one audio element (lib/voiceUnlock.ts), its blob silence left out.
@@ -59,7 +61,7 @@ const PROBE = (cfg: { speakAfterMs: number | null; speakMs: number; rms: number 
       el.addEventListener("playing", () => {
         if (!real()) return;
         log({ ev: "voice_on", src: (el.currentSrc || "").split("/").pop() });
-        if (!spoke && cfg.speakAfterMs !== null) {
+        if (!spoke && cfg.speakAfterMs !== null && (!cfg.afterAnswer || answered)) {
           spoke = true;
           setTimeout(speak, cfg.speakAfterMs);
         }
@@ -70,8 +72,11 @@ const PROBE = (cfg: { speakAfterMs: number | null; speakMs: number; rms: number 
     return play.call(el);
   };
   // The microphone: a synthetic voice, silent until `speak()`.
+  // Each opening of the microphone gets a stream of its own (the booth stops the tracks of the last one when a
+  // tap ends the listening), and the sound playing reaches every one.
   let ctx: AudioContext | null = null;
   let dest: MediaStreamAudioDestinationNode | null = null;
+  let source: AudioBufferSourceNode | null = null;
   const audio = () => {
     ctx ??= new AudioContext({ sampleRate: 48_000 });
     dest ??= ctx.createMediaStreamDestination();
@@ -79,9 +84,11 @@ const PROBE = (cfg: { speakAfterMs: number | null; speakMs: number; rms: number 
   };
   addEventListener("pointerdown", () => void ctx?.resume(), true);
   navigator.mediaDevices.getUserMedia = async () => {
-    const { ctx: c, dest: d } = audio();
+    const { ctx: c } = audio();
     void c.resume();
-    return d.stream;
+    dest = c.createMediaStreamDestination();
+    source?.connect(dest);
+    return dest.stream;
   };
   function speak() {
     const { ctx: c, dest: d } = audio();
@@ -93,7 +100,9 @@ const PROBE = (cfg: { speakAfterMs: number | null; speakMs: number; rms: number 
       const t = i / c.sampleRate;
       let v = 0;
       for (let h = 1; h <= 6; h++) v += Math.sin(2 * Math.PI * 140 * h * t + h) / h;
-      x[i] = v * (0.4 + 0.6 * Math.max(0, Math.sin(2 * Math.PI * 4 * t)));
+      // A voice (its syllables at 4 Hz), a steady sound that never ends, or bursts of it (a monitor's beeping).
+      const env = cfg.pattern === "steady" ? 1 : cfg.pattern === "beep" ? (t % 0.5 < 0.25 ? 1 : 0) : 0.4 + 0.6 * Math.max(0, Math.sin(2 * Math.PI * 4 * t));
+      x[i] = v * env;
       sum += x[i]! * x[i]!;
     }
     const k = cfg.rms / Math.sqrt(sum / n);
@@ -101,6 +110,7 @@ const PROBE = (cfg: { speakAfterMs: number | null; speakMs: number; rms: number 
     const src = c.createBufferSource();
     src.buffer = buf;
     src.connect(d);
+    source = src;
     src.start();
     log({ ev: "mic_voice" });
     src.onended = () => log({ ev: "mic_quiet" });
@@ -109,7 +119,10 @@ const PROBE = (cfg: { speakAfterMs: number | null; speakMs: number; rms: number 
   const fetch0 = window.fetch;
   window.fetch = function (input: RequestInfo | URL, init?: RequestInit) {
     const url = String(input instanceof Request ? input.url : input);
-    if ((init?.method ?? "GET") === "POST" && /\/answers$/.test(url) && typeof init?.body === "string") log({ ev: "answer", body: JSON.parse(init.body) });
+    if ((init?.method ?? "GET") === "POST" && /\/answers$/.test(url) && typeof init?.body === "string") {
+      answered = true;
+      log({ ev: "answer", body: JSON.parse(init.body) });
+    }
     return fetch0.call(this, input, init);
   };
   // Every frame: a new line with the options shown with it, the options shown pressed, her pose.
@@ -179,11 +192,11 @@ class Barge {
   }
 }
 
-async function open(page: Page, question: Record<string, unknown>, speakAfterMs: number | null = null, voice: Record<string, unknown> = { confirm_heard: true }, opts: { noWords?: boolean; speakMs?: number } = {}) {
-  const api = new FixtureApi({ resumeAt: "question_1", mode: "voice", firstQuestion: question, presentation: { host: { intro_lines: [] }, voice }, clips: true });
+async function open(page: Page, question: Record<string, unknown> | undefined, speakAfterMs: number | null = null, voice: Record<string, unknown> = { confirm_heard: true }, opts: { noWords?: boolean; speakMs?: number; pattern?: "voice" | "steady" | "beep"; lineS?: number; afterAnswer?: boolean } = {}) {
+  const api = new FixtureApi({ resumeAt: "question_1", mode: "voice", ...(question ? { firstQuestion: question } : {}), presentation: { host: { intro_lines: [] }, voice }, clips: true });
   await api.install(page);
   // Her lines: 8 s each, so a stop is never the line's own end.
-  await page.route("**/api/v1/clips/**", (r) => r.fulfill({ status: 200, contentType: "audio/wav", body: wav(8) }));
+  await page.route("**/api/v1/clips/**", (r) => r.fulfill({ status: 200, contentType: "audio/wav", body: wav(opts.lineS ?? 8) }));
   // The booth's speech socket to the pod's relay, as services/api passes it through (session, language, token).
   await page.routeWebSocket(/\/api\/v1\/sessions\/[^/]+\/stt(\?.*)?$/, (ws) => {
     // A sound that is no words (a cough, a door): the speech service never sends any.
@@ -199,7 +212,7 @@ async function open(page: Page, question: Record<string, unknown>, speakAfterMs:
     ws.onClose(() => up.close());
   });
   await page.addInitScript((c) => window.sessionStorage.setItem("onvizit.consents", JSON.stringify(c)), CONSENTS);
-  await page.addInitScript(PROBE, { speakAfterMs, speakMs: opts.speakMs ?? 1200, rms: 0.07 });
+  await page.addInitScript(PROBE, { speakAfterMs, speakMs: opts.speakMs ?? 1200, rms: 0.07, pattern: opts.pattern ?? "voice", afterAnswer: !!opts.afterAnswer });
   const booth = new GesturelessBooth(page);
   await booth.install();
   const barge = new Barge(page);
@@ -334,4 +347,36 @@ function wav(seconds: number): Buffer {
   b.write("data", 36);
   b.writeUInt32LE(n * 2, 40);
   return b;
+}
+
+/**
+ * C-VERIFY-3F (kit 3f.1): after a tapped «Bilmiyorum» a microphone with a steady sound (or a beeping one) that
+ * brings no words cut her «Teşekkürler.» and the next question was never said. Now the lines that answer a tap
+ * are stopped only by words or a tap, and the next question is said to its end, whatever the room sounds like.
+ */
+for (const pattern of ["steady", "beep"] as const) {
+  for (let run = 1; run <= Number(process.env.TAP_RUNS ?? 1); run++) {
+    test(`after a tapped «Bilmiyorum» the next question is said to its end, with a ${pattern} sound on the mic (${run})`, async ({ page }) => {
+      test.setTimeout(120_000);
+      // The sound starts 100 ms into her first line after the tap (her «Teşekkürler.») and never stops; the speech
+      // service hears no words.
+      const { booth, barge } = await open(page, undefined, 100, { confirm_heard: true }, { noWords: true, speakMs: 90_000, pattern, lineS: 2, afterAnswer: true });
+      await booth.until("the first question", () => barge.first("line", -Infinity, (e) => e.text!.includes("kolunuza")), 30_000);
+      await booth.wait(400);
+      const before = barge.log.length;
+      await booth.tap("Bilmiyorum");
+      const touch = await booth.until("the touch", () => barge.log.slice(before).find((e) => e.ev === "touch"), 5000);
+      await booth.until("the answer", () => barge.first("answer", touch.t), 5000);
+      const next = await booth.until("the next question on screen", () => barge.first("line", touch.t, (e) => e.text!.includes("aspirin")), 20_000);
+      const on = await booth.until("her voice on the next question", () => barge.first("voice_on", next.t - 50), 15_000);
+      if (process.env.TAP_DEBUG) console.log(JSON.stringify(barge.log.filter((e) => e.ev !== "pose").map((e) => [e.t, e.ev, e.text?.slice(0, 30) ?? e.src ?? ""])));
+      const end = await booth.until("the next question said to its end", () => barge.first("voice_end", on.t), 15_000);
+      // A line that ends pauses too; a cut is a pause with no end right after it.
+      const cuts = barge.log.filter((e) => e.ev === "voice_off" && e.t > touch.t + 300 && !barge.first("voice_end", e.t, (x) => x.t - e.t < 100));
+      const voiced = barge.log.filter((e) => e.ev === "voice_on" && e.t > touch.t).length;
+      console.log(`${pattern}: ${voiced} lines voiced after the tap, the next question ${on.t - touch.t} ms after it, to its end at ${end.t - touch.t} ms; cuts ${cuts.length}`);
+      expect(cuts).toEqual([]);
+      expect(barge.first("mic_quiet")).toBeUndefined(); // the sound went on all along
+    });
+  }
 }
