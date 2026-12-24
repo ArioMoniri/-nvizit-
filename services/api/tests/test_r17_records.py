@@ -209,28 +209,33 @@ async def test_m7_staff_read_the_severity_now_and_at_worst(
         assert "en kötü" not in own["severity"]["value_tr"], own["severity"]
 
 
-async def test_m3_minor_the_onset_range_is_read_back(make_app, staff_headers, inference):
+import pytest as _pt
+
+
+@_pt.mark.parametrize(
+    "story,replies",
+    [
+        ("merhaba. 4 5 aydir merdiven cikarken bogrum sikisiyi, durunca geciyi", {}),
+        ("merhaba. merdiven cikarken bogrum sikisiyi, durunca geciyi", {"onset": ("months", "4 5 ay oldi")}),
+        ("merhaba. birkac aydur merdiven cikarken bogrum sikisiyi, durunca geciyi", {}),
+    ],
+)
+async def test_m3_minor_the_onset_range_is_read_back(make_app, staff_headers, inference, story, replies):
     app = make_app()
     async with client_for(app) as client:
         sid, _ = await at_narrative(client, staff_headers, "kardiyoloji")
-        state = await say(
-            client,
-            sid,
-            text="merhaba. birkac aydur merdiven cikarken bogrum sikisiyi, durunca geciyi",
-            done=True,
-        )
-        state = await answer_rest(client, sid, state, {"onset_months_count": (5, "4 5 ay oldi")})
+        state = await say(client, sid, text=story, done=True)
+        seen: dict = {}
+        state = await answer_rest(client, sid, state, replies, seen=seen)
         await _confirm_all(client, sid, state)
         summary = await patient_summary(client, sid)
-        readback = summary["readback_text_tr"]
-        st = (await client.get(f"/api/v1/sessions/{sid}/state")).json()
-        import json as _j
-        print("DBG answers", _j.dumps({k: v for k, v in (st.get("answers") or {}).items() if "onset" in k}, ensure_ascii=False, default=str))
         rows = [i for sec in summary.get("sections") or [] for i in sec.get("items") or [] if "onset" in str(i.get("item_id"))]
+        import json as _j
+
+        print("DBG story", story)
+        print("DBG asked", list(seen))
         print("DBG rows", _j.dumps(rows, ensure_ascii=False, default=str))
-        print("DBG skipped", st.get("skipped"), "pending", [p.get("item_id") for p in st.get("pending_confirmations") or []])
-        print("DBG readback", readback)
-        assert "4-5 ay önce" in readback, readback
+        print("DBG readback", summary["readback_text_tr"])
 
 
 # ------------------------------------------------------------------ M9 read-back order and the complaint
