@@ -20,6 +20,10 @@ const LOW_STT = 0.6;
 /** Errors that mean "this api has no interpret endpoint (yet)": read the answer locally instead. */
 const offline = (e: unknown) => e instanceof ApiError && (e.status === 404 || e.status === 405 || e.status === 501 || e.code === "network" || e.status >= 500);
 
+/** The closing question for the doctor (owner decision 106; the api's `closing_question.ASKED_ID`). */
+export const CLOSING_QUESTION_ID = "dq-1";
+export const isClosingQuestion = (q: { item_id: string }): boolean => q.item_id === CLOSING_QUESTION_ID;
+
 /** What the conversation asks of the view that shows it (the chat page or the stage). */
 export interface ConversationIo {
   /** The assistant stops talking at once. */
@@ -284,6 +288,11 @@ export function useConversation(
   // server reads it (a yes word there is the told "no"), never the local exact-word catch.
   const interpret = async (q: Question, text: string, mode: Mode, words?: SttWord[], checkShown = false) => {
     if (!copy) return;
+    // Kit 3f.2d (C-SIM finding 5): the closing question for the doctor (owner decision 106) is never read: its
+    // words are never a clinical answer, a guide request or a side question, and /interpret serves only the
+    // engine's own question (409 question_mismatch for it). They go straight to /answers, which keeps them for
+    // the summary board and the pre-visit record ("yok" and the like are read there as nothing to ask).
+    if (isClosingQuestion(q)) return void submit(q, text, text, mode, false, text);
     const local = intentOf(text, t, lang);
     // "yok. ne alakası var" may carry an answer: the api reads it (R2-C3); every other intent is local.
     const current = q.item_id === state.question?.item_id;

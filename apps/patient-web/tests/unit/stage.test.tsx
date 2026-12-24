@@ -115,6 +115,32 @@ describe("the stage, wired to the same session", () => {
     expect(posts(calls, "/answers")[0]).toMatchObject({ item_id: "cp_radiation_arm", value: "yes", mode: "typed", skipped: false });
   }, 20_000);
 
+  it("the closing question for the doctor (dq-1) goes straight to /answers, never through /interpret (kit 3f.2d, C-SIM finding 5)", async () => {
+    started();
+    const closing = await stateFixture("question_2");
+    closing.question = {
+      ...(closing.question as Record<string, unknown>),
+      item_id: "dq-1",
+      kind: "free_text",
+      text_tr: "Doktorunuza sormak istediğiniz bir soru var mı? Varsa söyleyin, not alayım.",
+      help_tr: null,
+      unit: null,
+      allow_unknown: false,
+    };
+    const asked = "Bu ilaçları birlikte kullanabilir miyim?";
+    const calls = mockApi(closing, STAGE, {
+      "/interpret": () => json({ error: { code: "question_mismatch", message_tr: "x", retryable: false } }, 409),
+      "/answers": () => json(closing),
+    });
+    render(<SessionRunner booth={booth} sessionId={sid} />);
+    await line(/Doktorunuza sormak/);
+    const open = screen.queryByRole("button", { name: tr.stage.typeAnswer });
+    if (open) await userEvent.click(open);
+    await userEvent.type(screen.getByRole("textbox", { name: tr.stage.field }), `${asked}{Enter}`);
+    await waitFor(() => expect(posts(calls, "/answers")).toEqual([expect.objectContaining({ item_id: "dq-1", value: asked, text: asked, skipped: false })]));
+    expect(calls.filter((c) => c.url.includes("/interpret"))).toHaveLength(0);
+  }, 20_000);
+
   it("typing is always one tap away: the field, Enter sends, the answer goes through the same reader", async () => {
     started();
     const q2 = await stateFixture("question_2");
