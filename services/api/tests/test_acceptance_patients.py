@@ -118,6 +118,8 @@ async def test_a_test_patient_is_looked_up_from_the_table_and_its_row_is_marked(
     (given,) = await pod.fetch("SELECT payload FROM events WHERE type = 'consent_given'")
     scopes = json.loads(given["payload"])["scopes"]
     assert ENGINE_RESEARCH_ASK not in scopes and "care" in scopes
+    # ...and the booth is told not to show the research tick there (it would do nothing).
+    assert (await pod.client.get(f"/api/v1/sessions/{sid}/state")).json()["research_offered"] is False
     # The admin tool gives the identities to onvizitctl acceptance.
     url = pod.services.settings.database_url
     assert await asyncio.to_thread(admin_main, ["acceptance", "identities", "--database-url", url]) == 0
@@ -172,3 +174,38 @@ def test_the_admin_tool_adds_lists_and_removes_test_patients_with_the_tc_on_stdi
         ("local-cli", "acceptance_patient.deleted"),
     ]
     assert all(tc not in a["d"] for a in audit)
+
+
+async def test_with_research_allowed_for_test_patients_a_test_session_is_offered_research(pod_factory):
+    """Owner choice B (2026-12-24): research.allow_test_patients on, a test patient's session is offered research
+    (the tick shows, the research question follows signing); its record will be marked is_test."""
+    pod: Pod = pod_factory()
+    await research_on(pod)
+    await pod.execute(
+        "INSERT INTO runtime_settings (key, value, version, updated_at, updated_by)"
+        " VALUES ('research.allow_test_patients', 'true'::jsonb, 1, now(), 'test')"
+    )
+    pod.services.live._values = None
+    tc = GEN.tc()
+    await pod.execute(
+        "INSERT INTO acceptance_patient (label, tc, first_name, last_name, sex, age_years, department_code,"
+        " department_name, doctor_name, updated_by) VALUES ('kabul-b', $1, 'Test', 'Hasta', 'F', 44,"
+        " 'dahiliye', 'Dahiliye', 'Test Hekim', 'test')",
+        tc,
+    )
+    found = await pod.lookup(tc)
+    sid = (await pod.session(found["lookup_id"])).json()["session_id"]
+    assert (await pod.row(tc))["is_test"] is True
+    assert (await pod.client.get(f"/api/v1/sessions/{sid}/state")).json()["research_offered"] is True
+    r = await pod.client.post(
+        f"/api/v1/sessions/{sid}/consent",
+        json={
+            "terms_version": "kvkk-2026-01",
+            "scopes": SCOPES,
+            "text_sha256": dict.fromkeys(SCOPES, TEXT_HASH),
+            "research_interest": True,
+        },
+    )
+    assert r.status_code == 200, r.text
+    (given,) = await pod.fetch("SELECT payload FROM events WHERE type = 'consent_given'")
+    assert ENGINE_RESEARCH_ASK in json.loads(given["payload"])["scopes"]

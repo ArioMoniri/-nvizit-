@@ -741,6 +741,9 @@ export const SessionState = z.object({
   can_finish_early: z.boolean().default(false),
   /** Scopes granted on this session (server truth, survives a cookie resume). */
   consents: z.array(z.string()).default([]),
+  /** Whether this session is offered research (off for a test patient's session unless the pod allows it);
+   * absent on an older api, which decides by the booth's research switch alone. */
+  research_offered: z.boolean().optional().catch(undefined),
   /** Absent on an older api (single-turn narrative). */
   narrative: NarrativeState.nullable().optional().catch(null),
   /** Items a reply already mentioned; they wait for the batched check and are not asked again. */

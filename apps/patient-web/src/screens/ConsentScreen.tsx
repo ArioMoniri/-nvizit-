@@ -19,7 +19,7 @@ import { OrbHalo } from "@onvizit/ui/brand";
  * checklist shows exactly the hashed short lines (no extra words), so the consent hash is unchanged.
  * "Devam et" turns into "Kaydediliyor…" and then "✓ Hazırız" in place before the next screen.
  */
-export default function ConsentScreen({ sessionId, booth, act, busy }: ScreenProps) {
+export default function ConsentScreen({ sessionId, state, booth, act, busy }: ScreenProps) {
   const { t, lang } = useI18n();
   // The KVKK notice and the hints of the deployment the server says it is (never the patient's choice).
   const legal = legalFor(t, booth.deployment).consent;
@@ -27,6 +27,9 @@ export default function ConsentScreen({ sessionId, booth, act, busy }: ScreenPro
   const [ai, setAi] = useState(false);
   const [voice, setVoice] = useState(false);
   const [research, setResearch] = useState(false);
+  // The research tick only where the server offers research for this session (owner choice B: a test patient's
+  // session only with research.allow_test_patients on), so it never does nothing.
+  const offerResearch = booth.features.research_enabled && state.research_offered !== false;
   const [open, setOpen] = useState(false);
   const [phase, setPhase] = useState<StatePhase>("idle");
   const reduced = usePrefersReducedMotion();
@@ -35,7 +38,7 @@ export default function ConsentScreen({ sessionId, booth, act, busy }: ScreenPro
     const scopes: ConsentScope[] = ["health_data_processing"];
     if (ai) scopes.push("ai_processing_cross_border");
     if (voice) scopes.push("voice_recording");
-    if (research && booth.features.research_enabled) scopes.push("research");
+    if (research && offerResearch) scopes.push("research");
     writeConsents(scopes);
     const processing = scopes.filter((x): x is ProcessingScope => x !== "research");
     setPhase("busy");
@@ -92,7 +95,7 @@ export default function ConsentScreen({ sessionId, booth, act, busy }: ScreenPro
         <Checkbox className="pw-choice glass" onFocus={reveal} checked={health} onChange={(e) => setHealth(e.target.checked)} label={t.consent.scopeHealth} description={legal.scopeHealthHint} required />
         <Checkbox className="pw-choice glass" onFocus={reveal} checked={ai} onChange={(e) => setAi(e.target.checked)} label={t.consent.scopeAi} description={legal.scopeAiHint} />
         <Checkbox className="pw-choice glass" onFocus={reveal} checked={voice} onChange={(e) => setVoice(e.target.checked)} label={t.consent.scopeVoice} description={legal.scopeVoiceHint} />
-        {booth.features.research_enabled ? (
+        {offerResearch ? (
           <Checkbox className="pw-choice glass" onFocus={reveal} checked={research} onChange={(e) => setResearch(e.target.checked)} label={t.consent.scopeResearch} description={t.consent.scopeResearchHint} />
         ) : null}
       </div>

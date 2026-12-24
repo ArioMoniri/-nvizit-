@@ -2576,6 +2576,9 @@ class BoothService:
             and not get(state, "stop", False),
             # Lets the booth restore consent-dependent UI (voice mode, consent list) after a resume.
             "consents": sorted(scopes),
+            # Whether the booth shows its research tick for this session (off for a test patient's session
+            # unless research.allow_test_patients is on), so the tick never does nothing.
+            "research_offered": await self.research_offered(loaded),
             "narrative": narrative,
             # GPU readiness: while "warming" at the opening narrative the booth waits (eta_s seconds).
             "ai": await self.ai_view(db, loaded, scopes),
@@ -2880,6 +2883,25 @@ class BoothService:
         values = await self.s.live.get()
         return bool(values["research.enabled"]), values["research.retention_days"]
 
+    async def research_for_tests(self) -> bool:
+        """Whether an acceptance test patient's session may be offered research (owner choice B,
+        ``research.allow_test_patients``; pod only). Off, decision 99 holds: never."""
+        if self.s.live is None:
+            return False
+        return bool((await self.s.live.get()).get("research.allow_test_patients", False))
+
+    @staticmethod
+    def is_test_session(loaded: Loaded) -> bool:
+        """An acceptance test patient's session (owner decision 99): its start event says ``test``."""
+        return bool(loaded.events and (loaded.events[0].payload or {}).get("test"))
+
+    async def research_offered(self, loaded: Loaded) -> bool:
+        """Whether this session is offered research at all: capture on, and not a test patient's session
+        unless ``research.allow_test_patients`` is on. The booth shows its research tick only then."""
+        if not (await self._research())[0]:
+            return False
+        return not self.is_test_session(loaded) or await self.research_for_tests()
+
     async def start(
         self,
         db: AsyncSession,
@@ -2994,8 +3016,8 @@ class BoothService:
         # The engine asks the research question after signing only for this marker. It is routing
         # only: the research consent itself is recorded at POST /research with its own text hash.
         # An acceptance test patient's session (owner decision 99) is never offered research.
-        test = bool(loaded.events and (loaded.events[0].payload or {}).get("test"))
-        ask = [ENGINE_RESEARCH_ASK] if research_interest and not test and (await self._research())[0] else []
+        # Owner choice B: with ``research.allow_test_patients`` on, a test session is offered it too.
+        ask = [ENGINE_RESEARCH_ASK] if research_interest and await self.research_offered(loaded) else []
         await self.append(
             db,
             loaded,
@@ -8701,7 +8723,7 @@ class BoothService:
                 code_hash=record_hash,
                 terms_version=terms_version,
             )
-            db.add(research.placeholder(research_id, record_hash, self.language_of(loaded)))
+            db.add(research.placeholder(research_id, record_hash, self.language_of(loaded), self.is_test_session(loaded)))
         before = triage_of(loaded.state), get(loaded.state, "screen")
         await self.append(
             db,
