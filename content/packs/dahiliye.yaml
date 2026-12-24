@@ -20,10 +20,17 @@
 # relative's line of `fever_present` (R9, "Hastanın ateşi var mı, ya da son günlerde ateşlendi mi?").
 # Pack revision 38 (signed, owner decision 201, 2026-12-23, clinician role; docs/review/signoff-r38.md): revisions 31 and 33 merged
 # without a clash here (both had made this pack 0.1.12, so the version is one step on); no wording or rule changed.
+# Pack revision 43 (owner approval of 2026-12-24 on C-MED's urine proposal, #271; clinician role): one urine screen
+# `urine_change_screen` (signed text, SIGNOFF.md row 43) in front of the frequency and burning questions (module
+# `urine_detail`): "Hayır" leaves them unasked (not needed, never a "no"), "Evet"/"Bilmiyorum" asks them as before;
+# a told frequent urination, night urination or burning skips the screen and is confirmed as before. Night urination
+# (`nocturia`, module `nocturia_detail`) only after frequent urination "yes". The reduced-urine red flag
+# `low_urine` is unchanged and asked before the screen; polydipsia, `t_hyperglycaemia` and
+# `y_hyperglycaemia_pattern` are unchanged.
 dsl_version: 2
 kind: department
 pack_id: dahiliye
-version: "0.1.13"
+version: "0.1.14"
 department: {code: dahiliye, name_tr: "Dahiliye (İç Hastalıkları)"}
 # Revision 11 (ddx-depth): the abdominal-pain discriminators are the common pack ddx_abdominal_pain.
 includes: [common, ddx_chest_pain, ddx_headache, ddx_abdominal_pain]
@@ -55,6 +62,10 @@ modules:
   - {id: weight_loss_detail, title_tr: "İstemeden kilo kaybı"}
   # Pack revision 30 (sign-off item A1.1, decision 131): the signed title of the gogus_hastaliklari module `cough`.
   - {id: cough_told, title_tr: "Öksürük"}
+  # Pack revision 43 (owner approval 2026-12-24, SIGNOFF.md row 43): the follow-ups of the urine screen and of
+  # frequent urination; the titles reuse the signed labels.
+  - {id: urine_detail, title_tr: "İdrar değişikliği (sıklık, gece, yanma)"}
+  - {id: nocturia_detail, title_tr: "Gece idrara kalkma"}
 items:
   - id: blood_vomit_stool
     kind: yes_no
@@ -169,9 +180,20 @@ items:
     section: details
     label_tr: "Halsizlik"
     text_tr: "Son zamanlarda kendinizi her zamankinden yorgun hissediyor musunuz?"
+  # Pack revision 43 (owner approval 2026-12-24, SIGNOFF.md row 43): one screen for the urine changes; "Hayır"
+  # leaves `polyuria`, `urination_change` and `nocturia` unasked. Asked only while the story told none of them
+  # (a told one of them skips it: ``engine.URINE_SCREEN``); never a red flag, never read by a triage rule.
+  - id: urine_change_screen
+    kind: yes_no
+    tier: T1
+    section: complaint
+    label_tr: "İdrar değişikliği (sıklık, gece, yanma)"
+    text_tr: "Son zamanlarda idrarınızla ilgili bir değişiklik oldu mu? Örneğin her zamankinden çok daha sık idrara çıkma, gece idrara kalkma ya da yanma."
+    text_proxy_tr: "Son zamanlarda hastanın idrarıyla ilgili bir değişiklik oldu mu? Örneğin her zamankinden çok daha sık idrara çıkma, gece idrara kalkma ya da yanma."
   - id: urination_change
     kind: yes_no
     tier: T2
+    module: urine_detail
     section: details
     label_tr: "İdrarda değişiklik"
     # Revision 9 (round-4 B6): narrowed to burning; frequency is polyuria.
@@ -181,6 +203,7 @@ items:
   - id: polyuria
     kind: yes_no
     tier: T1
+    module: urine_detail
     section: complaint
     label_tr: "Çok sık idrara çıkma"
     text_tr: "Son zamanlarda her zamankinden çok daha sık idrara çıkıyor musunuz?"
@@ -223,11 +246,12 @@ items:
     section: warning_signs
     label_tr: "Son bir iki günde kusma"
     text_tr: "Son bir iki günde kustunuz mu?"
-  # Pack revision 15 (sign-off items 10 and 31): follow-ups in the module; record only.
+  # Pack revision 15 (sign-off items 10 and 31): follow-ups in the module; record only. Pack revision 43: night
+  # urination only after frequent urination "yes" (module `nocturia_detail`), no longer with polydipsia alone.
   - id: nocturia
     kind: yes_no
     tier: T2
-    module: hyperglycaemia
+    module: nocturia_detail
     section: details
     label_tr: "Gece idrara kalkma"
     text_tr: "Gece idrara çıkmak için uykudan kalkıyor musunuz?"
@@ -312,6 +336,22 @@ triggers:
   - id: t_weight_loss_detail
     when: {item: weight_loss, eq: "yes"}
     activate_modules: [weight_loss_detail]
+  # Pack revision 43 (owner approval 2026-12-24, SIGNOFF.md row 43): "Evet"/"Bilmiyorum" to the urine screen, or
+  # a told frequent urination or burning, asks the frequency and burning questions; frequent urination "yes" (or
+  # a told night urination) asks the night one. A told one of the three skips the screen (``engine.URINE_SCREEN``).
+  - id: t_urine_detail
+    when:
+      any:
+        - {item: urine_change_screen, in: ["yes", "unknown"]}
+        - {item: polyuria, eq: "yes"}
+        - {item: urination_change, eq: "yes"}
+    activate_modules: [urine_detail]
+  - id: t_nocturia
+    when:
+      any:
+        - {item: polyuria, eq: "yes"}
+        - {item: nocturia, eq: "yes"}
+    activate_modules: [nocturia_detail]
   - id: t_hyperglycaemia
     when:
       any:
@@ -335,6 +375,8 @@ triggers:
 precedence:
   - {before: fever_max, after: fever_days}
   - {before: hyperglycaemia_symptoms, after: known_glucose}
+  # Pack revision 43 (SIGNOFF.md row 43): the reduced-urine red flag before the urine screen when both are due.
+  - {before: low_urine, after: urine_change_screen}
   # Revision 10 (round-8 F18): the universal bleeding screen is asked after this department's own red
   # flags (and the T0 questions that open them) while the story told no bleeding; still always asked (P6).
   - {before: blood_vomit_stool, after: severe_bleeding, unless_told: [severe_bleeding]}

@@ -442,7 +442,9 @@ def test_item_10_nocturia_and_dry_mouth_in_the_hyperglycaemia_set(repo: PackRegi
     for dept in ("dahiliye", "endokrinoloji"):
         pack = repo.pack(dept)
         for item_id in ("nocturia", "dry_mouth", "polyphagia"):
-            assert pack.items[item_id].module == "hyperglycaemia" and pack.items[item_id].tier == "T2", dept
+            # Pack revision 43 (test_urine_screen): dahiliye asks it only after frequent urination.
+            module = "nocturia_detail" if (dept, item_id) == ("dahiliye", "nocturia") else "hyperglycaemia"
+            assert pack.items[item_id].module == module and pack.items[item_id].tier == "T2", dept
 
 
 def test_item_12_worst_severity_is_asked_when_not_told(repo: PackRegistry) -> None:

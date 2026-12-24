@@ -229,7 +229,8 @@ def test_comment_only_packs_keep_their_version(name: str, version: str) -> None:
     # red flags; test_signoff_r30), pack revision 31 dahiliye (decision 134, the relative's fever line;
     # test_signoff_r31). Pack revision 33 (decision 160; test_signoff_r33) changed both again, and the draft
     # revision 38 (the reconciliation of 31 and 33; test_signoff_r38) dahiliye once more.
-    assert _raw(name)["version"] == {"dahiliye": "0.1.13", "endokrinoloji": "0.1.8"}[name]
+    # Pack revision 43 (the urine screen; test_urine_screen) dahiliye once more.
+    assert _raw(name)["version"] == {"dahiliye": "0.1.14", "endokrinoloji": "0.1.8"}[name]
     assert "Pack revision 20" in (REPO_PACKS / f"{name}.yaml").read_text(encoding="utf-8")
 
 
@@ -758,7 +759,11 @@ def test_item_7_no_wording_changed_and_the_packs_say_it_is_shown(repo: PackRegis
     # Pack revision 23 (sign-off items H1 to H8): the family block has the relative's wording too.
     family = {"siblings_sisters", "siblings_brothers", "children_any", "children_daughters", "children_sons"}
     family |= {"children_health", "children_health_list", "family_history", "family_history_detail"}
-    assert have == common | {"red_core_anything_else", "low_urine", "fever_present"} | family
+    # Pack revision 43 (test_urine_screen): the urine screen has the relative's wording too.
+    assert (
+        have
+        == common | {"red_core_anything_else", "low_urine", "fever_present", "urine_change_screen"} | family
+    )
     for name in ("common", "dahiliye", "endokrinoloji", "ortopedi", "uroloji"):
         raw = (REPO_PACKS / f"{name}.yaml").read_text(encoding="utf-8")
         assert "not yet shown" not in raw, name

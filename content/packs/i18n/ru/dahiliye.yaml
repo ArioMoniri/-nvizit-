@@ -12,10 +12,14 @@
 # Revision 33 also adds the red-flag audit's must-add items here (owner decision 155), signed in decision 160 on the
 # same AI-draft basis.
 # Re-pinned to pack revision 38 (signed by the owner in the clinician role on 2026-12-23, decision 201): revisions 31 and 33 reconciled; no line is new.
+# Re-pinned to pack revision 43 (owner approval of 2026-12-24 on C-MED's urine proposal, #271; SIGNOFF.md row 43): the
+# urine screen `urine_change_screen` and the module titles `urine_detail` and `nocturia_detail` (the
+# titles reuse the signed labels), signed by the owner in the clinician role on the AI-draft basis of decision 144 (AI
+# translation, to be reviewed by a native speaker); no other translated text changed.
 translation_version: 1
 pack_id: dahiliye
 language: ru
-source_sha256: da0f5663c48ed5d00e56b92ba9dae6fae93bc92b14e06d02dfb229d104fdf23f
+source_sha256: fe5ea0ad86511e1ababcfb51a0814eba938b87bf29443fb29770e8bb062cfe78
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-19"}
 department_name: Терапия (внутренние болезни)
@@ -32,6 +36,8 @@ modules:
   hyperglycaemia: Признаки, связанные с сахаром
   weight_loss_detail: Потеря веса без причины
   cough_told: Кашель
+  urine_detail: "Изменения при мочеиспускании (частота, ночью, жжение)"
+  nocturia_detail: "Ночные подъёмы в туалет"
 items:
   blood_vomit_stool:
     label: Кровь в рвоте / кровь в стуле или чёрный как дёготь (чёрный) стул
@@ -86,6 +92,10 @@ items:
   fatigue:
     label: Слабость
     text: В последнее время Вы чувствуете себя более уставшим, чем обычно?
+  urine_change_screen:
+    label: "Изменения при мочеиспускании (частота, ночью, жжение)"
+    text: "Были ли у Вас в последнее время изменения при мочеиспускании? Например, мочеиспускание гораздо чаще обычного, ночные подъёмы в туалет или жжение."
+    proxy: "Были ли у пациента в последнее время изменения при мочеиспускании? Например, мочеиспускание гораздо чаще обычного, ночные подъёмы в туалет или жжение."
   urination_change:
     label: Изменения при мочеиспускании
     text: Бывает ли жжение при мочеиспускании?
