@@ -363,10 +363,20 @@
   stroke-width: 3;
   vector-effect: non-scaling-stroke;
 }
-/* during the stamp the keys wait (they were pressed); nothing else moves */
-.stg[data-scene="stamp"] :is(.sg-dock, .sg-alt) {
-  opacity: 0.55;
-  transition: opacity 160ms linear;
+/* once approved the keys have done their job: they fade out under the stamp, before the fold (owner
+   v1.0.1: no washed-out keys left standing under «Onaylandı»); the sheet drops its «Düzelt» chips */
+.stg.stg[data-scene="stamp"] :is(.sg-dock, .sg-alt, .sg-alt:disabled) {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    opacity 220ms linear,
+    visibility 0s 220ms;
+}
+@media (prefers-reduced-motion: reduce) {
+  .stg.stg[data-scene="stamp"] :is(.sg-dock, .sg-alt, .sg-alt:disabled) {
+    transition: none;
+  }
 }
 
 /* ───────── the printer (drawn; a bundled clip replaces it) ───────── */
