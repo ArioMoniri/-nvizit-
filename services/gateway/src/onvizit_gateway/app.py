@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import errno
+import http.cookiejar
 import ipaddress
 import logging
 import os
@@ -155,6 +156,11 @@ class Envelope:
         )
 
 
+def _no_cookies() -> http.cookiejar.CookieJar:
+    """A cookie jar that stores nothing: the gateway passes cookies through, it never holds them."""
+    return http.cookiejar.CookieJar(policy=http.cookiejar.DefaultCookiePolicy(allowed_domains=[]))
+
+
 def create_app(
     settings: GatewaySettings, *, upstream_transport: httpx.AsyncBaseTransport | None = None
 ) -> Callable[[Scope, Receive, Send], Awaitable[None]]:
@@ -173,6 +179,9 @@ def create_app(
             limits=limits,
             trust_env=False,
             follow_redirects=False,
+            # One client serves every booth: it must never keep an upstream Set-Cookie, or a later request
+            # that arrives without a cookie would be sent with another patient's.
+            cookies=_no_cookies(),
         ) as client:
             app.state.client = client
             yield
