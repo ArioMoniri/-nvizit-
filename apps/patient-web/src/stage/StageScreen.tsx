@@ -121,7 +121,7 @@ interface DockSpec {
  * and typing is always one tap away; the patient may cut in at any moment by voice or touch.
  */
 
-/** The longest the finish waits for the fatigue_ok line to be said (owner, bundle 2). */
+/** The longest the finish's next question waits for the fatigue_ok line to be said (owner, bundle 2). */
 export const FATIGUE_WAIT_MS = 12_000;
 
 export default function StageScreen({
@@ -230,8 +230,8 @@ export default function StageScreen({
    */
   const tiredOpen = useRef(false);
   const openTired = useRef<() => void>(() => undefined);
-  /** The fatigue_ok line being said before the finish goes (see confirmTired). */
-  const finishAfter = useRef<{ text: string } | null>(null);
+  /** The fatigue_ok line being said before the finish's next question is shown (see confirmTired). */
+  const finishAfter = useRef<{ text: string; done: () => void } | null>(null);
   const fatigueSeen = useRef(false);
   const confirmTired = useRef<() => void>(() => undefined);
   // RB-57: the "report a problem" sheet (with `reports.enabled`); the lines measured belong to this session.
@@ -341,23 +341,26 @@ export default function StageScreen({
       setTired(false);
       setSheet(null);
       setPadOut(false);
-      // Owner (bundle 2): after «Evet, bitirelim» Viva says the signed fatigue_ok line first; the finish (whose
-      // answer brings the next question) goes only once it has been said, so the two never overlap.
+      // Owner (bundles 2, 4): after «Evet, bitirelim» Viva says the signed fatigue_ok line, only when important
+      // questions are still due (the finish's answer brings one); with none due the visit just ends, unsaid. The
+      // question it brings is shown once the line has been said, so the two never overlap.
       const line = phrases?.fatigue_ok?.trim();
-      if (line) dispatch({ type: "say", text: line });
-      if (!line || !maySpeak) {
-        void act((a) => a.finishEarly(sessionId, "tired"));
-        return;
-      }
-      const wait = { text: line };
-      finishAfter.current = wait;
-      fatigueSeen.current = false;
-      window.setTimeout(() => {
-        // Never said (no voice came for it): the finish goes on anyway.
-        if (finishAfter.current !== wait) return;
-        finishAfter.current = null;
-        void act((a) => a.finishEarly(sessionId, "tired"));
-      }, FATIGUE_WAIT_MS);
+      void act(async (a) => {
+        const next = await a.finishEarly(sessionId, "tired");
+        if (!line || next.screen !== "question" || !next.question) return next;
+        dispatch({ type: "say", text: line });
+        if (!maySpeak) return next;
+        await new Promise<void>((done) => {
+          finishAfter.current = { text: line, done };
+          fatigueSeen.current = false;
+          // Never said (no voice came for it): the question comes anyway.
+          window.setTimeout(() => {
+            if (finishAfter.current?.done === done) finishAfter.current = null;
+            done();
+          }, FATIGUE_WAIT_MS);
+        });
+        return next;
+      });
     };
   });
   useEffect(() => {
@@ -368,7 +371,7 @@ export default function StageScreen({
     // Its step was planned and is now done (the turn moved past it), or its turn was replaced after it was seen.
     if (!fatigueSeen.current || (i >= 0 && turn.at <= i)) return;
     finishAfter.current = null;
-    void act((a) => a.finishEarly(sessionId, "tired"));
+    wait.done();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- follows the turn only
   }, [turn.steps, turn.at]);
   /**
