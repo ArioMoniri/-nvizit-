@@ -333,7 +333,6 @@ class InterpretResult(BaseModel):
             "why_asked",
             "not_understood",
             "repeat",
-            "call_staff",
             "stop",
             "off_topic",
             "premise_denied",
@@ -618,7 +617,6 @@ class SessionState(BaseModel):
     pending_confirmations: list[dict[str, Any]]
     can_finish_early: bool
     consents: list[str] = []
-    staff_call: dict[str, Any] | None = None
     # Multi-turn narrative: turns, limits in force and the items the patient's words cover so far.
     narrative: NarrativeState | None = None
     # Items a reply mentioned, waiting for the batched check (not asked again).
@@ -825,15 +823,6 @@ class CorrectAnswerBody(Strict):
     value: Any = None
     mode: Literal["voice", "typed"]
     client_ts: str = Field(min_length=1, max_length=64)
-
-
-class StaffCallBody(Strict):
-    reason: Literal["patient_request"]
-
-
-class StaffCallAccepted(BaseModel):
-    status: Literal["accepted"]
-    called_at: str
 
 
 class StaffEntry(BaseModel):

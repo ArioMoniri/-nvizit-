@@ -272,7 +272,11 @@ export function TypeTray({
   );
 }
 
-/** The T.C. keypad: flat keys on the page (no glass: there is nothing behind it to bend). */
+/**
+ * The T.C. keypad: flat keys on the page (no glass: there is nothing behind it to bend). A physical
+ * keyboard works too (walkthrough item 9): the T.C. screen listens for it (StageOnboarding), digits, Backspace
+ * and Enter, also while a state card has the tray.
+ */
 export function Keypad({ onDigit, onErase, onGo, canGo, busy }: { onDigit: (d: string) => void; onErase: () => void; onGo: () => void; canGo: boolean; busy?: boolean }) {
   const { t } = useI18n();
   const o = t.stage.onboarding;

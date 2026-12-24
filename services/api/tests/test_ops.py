@@ -228,7 +228,6 @@ async def test_empty_ops_data_is_null_not_invented(client):
     safety = (await client.get("/internal/ops/safety", headers=INTERNAL)).json()
     assert safety == {
         "red_events_today": [],
-        "staff_calls_today": [],
         "story_red_flags_today": [],  # pack revision 13 (sim review r12 M9)
         "under_triage": [],
         "agreement": [],

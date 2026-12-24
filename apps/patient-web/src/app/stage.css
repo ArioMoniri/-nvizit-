@@ -23,7 +23,9 @@ html:has(.stg) {
 }
 @media (max-aspect-ratio: 1/1) and (min-width: 700px) {
   html:has(.stg) {
-    font-size: 3.1vw;
+    /* walkthrough item 8: a portrait screen that is not tall (768 × 1024) scales by its height too, or the
+       keypad ran over the prompt and under the host (the portrait kiosk, 1080 × 1920, is unchanged) */
+    font-size: min(3.1vw, 1.75vh);
   }
 }
 
@@ -348,6 +350,30 @@ html:has(.stg) {
   overflow-y: auto;
   scrollbar-width: none;
 }
+/* walkthrough item 10: the patient's own words, as recorded, quietly above her next words (two lines at most) */
+.sg-echo {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  margin-bottom: 0.7rem;
+  font-size: var(--t-s);
+  line-height: 1.3;
+  color: var(--ink-2);
+  animation: sg-rise var(--d-move) var(--e-emph) both;
+}
+.sg-echo__who {
+  flex: none;
+  font-weight: 650;
+}
+.sg-echo__t {
+  min-width: 0;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
 .sg-say__turn.is-long .sg-line {
   font-size: calc(var(--t-d) * 0.84);
 }
@@ -356,7 +382,7 @@ html:has(.stg) {
 }
 /* a pull-up sheet is open: her words collapse to one line above it */
 @media (max-aspect-ratio: 1/1) {
-  .stg[data-sheet] .sg-say :is(.sg-pre, .sg-won, .sg-who, .pw-redcore) {
+  .stg[data-sheet] .sg-say :is(.sg-pre, .sg-won, .sg-who, .pw-redcore, .sg-echo) {
     display: none;
   }
   .stg[data-sheet] .sg-say .sg-line {
@@ -870,6 +896,20 @@ html:has(.stg) {
   position: relative;
   flex: none;
 }
+/* walkthrough item 8: on a phone the capsule gives way to its round controls (nothing runs off a 360 px
+   screen); the wider screens below also leave the logo its room */
+.sg-top {
+  --bar-max: calc(100vw - 1.5rem - 3.75rem);
+}
+.sg-top:has(.sg-hist ~ .sg-hist) {
+  --bar-max: calc(100vw - 1.5rem - 7.5rem);
+}
+.sg-top:has(.sg-hist ~ .sg-hist ~ .sg-hist) {
+  --bar-max: calc(100vw - 1.5rem - 11.25rem);
+}
+.sg-top > .sg-bar .sg-in {
+  max-width: var(--bar-max);
+}
 .sg-bar {
   overflow: hidden;
 }
@@ -893,6 +933,9 @@ html:has(.stg) {
   }
   .stg:is([data-stage="call"], [data-stage="hv"]) .sg-top:has(.sg-hist ~ .sg-hist) {
     --bar-max: calc(100vw - 2rem - var(--logo-w, 4.2rem) - 7.5rem);
+  }
+  .stg:is([data-stage="call"], [data-stage="hv"]) .sg-top:has(.sg-hist ~ .sg-hist ~ .sg-hist) {
+    --bar-max: calc(100vw - 2rem - var(--logo-w, 4.2rem) - 11.25rem);
   }
   .stg:is([data-stage="call"], [data-stage="hv"]) .sg-top > .sg-bar .sg-in {
     max-width: var(--bar-max);
@@ -1214,6 +1257,10 @@ html:has(.stg) {
 }
 /* listening */
 .sg-dock[data-d="listen"] {
+  --dw: 22.875rem;
+}
+/* the keys tray has a width of its own (it had none: on the landscape kiosk it shrank to its narrowest key) */
+.sg-dock[data-d="keys"] {
   --dw: 22.875rem;
 }
 .sg-live {
@@ -1935,14 +1982,6 @@ html:has(.stg) {
   text-overflow: ellipsis;
   max-width: 16rem;
 }
-.sg-toast {
-  position: absolute;
-  inset-inline: 0.75rem;
-  top: 4.5rem;
-  z-index: 9;
-  display: grid;
-  justify-items: center;
-}
 
 /* the stage before the call: hide the journey */
 .stg[data-stage="pip"] .sg-top,
@@ -2625,10 +2664,14 @@ html:has(.stg) {
   border-radius: 0.9rem;
   font: 500 1.05rem/1.4 var(--font-sans, system-ui);
 }
+/* owner screenshot (c): the thank-you never peeks in under the answer tray at the bottom edge. It shows
+   whole, under the top band and in front of everything, or not at all (hidden, not merely transparent). */
 .sg-report__thanks {
   position: fixed;
   inset-inline: 0;
-  bottom: 0.75rem;
+  top: 4.75rem;
+  z-index: 30;
+  visibility: hidden;
   margin: 0 auto;
   width: max-content;
   max-width: calc(100vw - 2rem);
@@ -2642,6 +2685,8 @@ html:has(.stg) {
 }
 .sg-report__thanks[data-shown] {
   opacity: 1;
+  visibility: visible;
+  box-shadow: var(--edge);
 }
 
 /* RB-67: "what we heard": the transcript in the answer field, named by one quiet line above it */
@@ -2655,6 +2700,92 @@ html:has(.stg) {
 .stg[data-icons="off"] .sg-opt .sg-gl {
   display: none;
 }
+
+/* ───────── walkthrough item 8: the first screens, fluid in portrait ─────────
+   The T.C. number, the appointments and the verification are one column on a portrait screen of any size:
+   the host, her words (with the number's dashes) and the keypad or the key each have a grid row of their own,
+   so nothing lies over anything. She takes the room that is left (never more than at rest) and shrinks, to
+   nothing on a very short screen, rather than stand behind the keys; the page scrolls before it overlaps. */
+@media (max-aspect-ratio: 1/1) {
+  .stg[data-stage="pip"] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto auto;
+    justify-items: center;
+    row-gap: clamp(0.75rem, 2.2vh, 1.75rem);
+    padding: max(4.25rem, 6vh) clamp(1rem, 5vw, 3rem) clamp(1rem, 3vh, 2.5rem);
+    overflow-x: clip;
+    overflow-y: auto;
+  }
+  .stg[data-stage="pip"] > .sg-rest {
+    display: none;
+  }
+  .stg[data-stage="pip"] > .sg-viva {
+    grid-row: 1;
+    position: relative;
+    inset: auto;
+    width: auto;
+    height: 100%;
+    max-width: 100%;
+    max-height: 26rem;
+    aspect-ratio: 1;
+    align-self: end;
+    transition: none;
+  }
+  .stg[data-stage="pip"] > .sg-say {
+    grid-row: 2;
+    position: relative;
+    inset: auto;
+    width: min(100%, 32rem);
+  }
+  .stg[data-stage="pip"] > .sg-dock {
+    grid-row: 3;
+    position: relative;
+    inset: auto;
+    margin: 0;
+  }
+  .stg[data-stage="pip"] > .sg-alt {
+    grid-row: 4;
+    position: relative;
+    inset: auto;
+    margin: 0;
+  }
+  .stg[data-stage="pip"] .sg-dock[data-d="keypad"] .sg-key {
+    min-height: clamp(2.9rem, 7vh, 4.3rem);
+  }
+  .stg[data-stage="pip"] .sg-content {
+    margin-top: clamp(0.6rem, 1.6vh, 1.4rem);
+  }
+}
+
+/* owner screenshot (b, d): two equal answers and the keyboard key on one grid; a very narrow screen stacks
+   them, the keyboard key beside the second (never a row of its own) */
+.sg-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0.5rem;
+}
+.sg-pair--kb {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+}
+.sg-pair > .sg-key:not(.sg-key--sq) {
+  min-width: 0;
+  text-align: center;
+  line-height: 1.2;
+}
+/* (a viewport query, not a container query: the tray's width follows its keys on the landscape kiosk) */
+@media (max-width: 339px) {
+  .sg-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sg-pair--kb {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .sg-pair--kb > .sg-key:first-child {
+    grid-column: 1 / -1;
+  }
+}
+
 /* the first screens: she stands still (no clip: her idle loop nods to nothing), breathing a little */
 .stg[data-stage="pip"] .sg-viva > img {
   transform-origin: 50% 100%;

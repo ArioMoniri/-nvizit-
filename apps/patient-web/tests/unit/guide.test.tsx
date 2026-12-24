@@ -209,7 +209,8 @@ describe("direct answers and intents (pure)", () => {
     expect(intentOf("ne alakası var", tr, "tr")).toBe("why_asked");
     expect(intentOf("Ne demek?", tr, "tr")).toBe("not_understood");
     expect(intentOf("tekrar", tr, "tr")).toBe("repeat");
-    expect(intentOf("görevli çağırın", tr, "tr")).toBe("call_staff");
+    // No staff-call feature (owner decision): asking for staff is not an intent.
+    expect(intentOf("görevli çağırın", tr, "tr")).toBeNull();
     expect(intentOf("yoruldum", tr, "tr")).toBe("stop");
     expect(intentOf("yok", tr, "tr")).toBeNull();
     expect(intentOf("üç gündür başım ağrıyor", tr, "tr")).toBeNull();
@@ -403,15 +404,15 @@ describe("the guide on the page", () => {
     expect(posts(calls, "/answers")).toHaveLength(0);
   });
 
-  it("'görevli çağırın' opens the staff-call sheet; 'yoruldum' opens the finish-early dialog", async () => {
+  it("'görevli çağırın' opens no staff-call sheet; 'yoruldum' opens the finish-early dialog", async () => {
     const q1 = await stateFixture("question_1");
     q1.can_finish_early = true;
     mockApi(q1);
     render(<SessionRunner booth={booth} sessionId={sid} />);
     await bubble(/kolunuza/);
     await userEvent.type(composer(), "görevli çağırın{Enter}");
-    expect(within(await screen.findByRole("dialog")).getByRole("button", { name: "Evet, çağır" })).toBeInTheDocument();
-    await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Vazgeç" }));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.queryByRole("dialog")).toBeNull();
     await userEvent.type(composer(), "yoruldum{Enter}");
     expect(await screen.findByRole("dialog", { name: tr.common.tiredConfirmTitle })).toBeInTheDocument();
   });

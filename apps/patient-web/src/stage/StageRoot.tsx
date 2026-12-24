@@ -14,6 +14,18 @@ export function lowPower(): boolean {
 export type StageKind = "pip" | "call" | "hv" | "done";
 
 /**
+ * The page never moves sideways. The portrait column scrolls vertically (`overflow-y: auto`), and with that its
+ * `overflow-x: clip` computes to `hidden`, which is still a scroll container: a focus move during an entrance
+ * (a card or a key that slides in) can scroll the page sideways and leave the whole stage shifted off the screen
+ * (seen on a loaded machine: 44 px at 360 px wide). `scrollLeft` 0 is the start edge in both directions (ltr and
+ * the Arabic rtl), so the page is put back there at once.
+ */
+export function holdSideways(e: { currentTarget: HTMLElement }): void {
+  const el = e.currentTarget;
+  if (el.scrollLeft !== 0) el.scrollLeft = 0;
+}
+
+/**
  * The page of the stage view: one neutral page colour, one warm light low on the page that swells a little
  * with the patient's voice, and the logo once, small. `dir` mirrors the whole layout for Arabic.
  */
@@ -71,6 +83,7 @@ export function StageRoot({
       data-power={low ? "low" : undefined}
       {...Object.fromEntries(Object.entries(flags ?? {}).map(([k, v]) => [`data-${k}`, v]))}
       style={{ "--lv": level.toFixed(3), ...vars } as CSSProperties}
+      onScroll={holdSideways}
     >
       <div className="sg-light" aria-hidden="true" />
       <div className="sg-actor sg-rest" aria-hidden="true" />
@@ -87,17 +100,15 @@ export function StageRoot({
 /** The host's line with its words lit in time with her voice (spoken words in ink, coming words in grey). */
 export function Words({ text, lit, className }: { text: string; lit: number; className: string }) {
   const words = text.split(/\s+/).filter(Boolean);
+  // One copy of the sentence (walkthrough item 11): the words themselves, read whole by a screen reader
+  // (plain spans, no hidden duplicate); lighting a word only changes its class, so nothing is announced again.
   return (
-    <>
-      {/* Screen readers get the sentence whole, once; the lit words are a visual read-along. */}
-      <span className="sg-sr">{text}</span>
-      <span className={className} aria-hidden="true">
-        {words.map((w, i) => (
-          <span key={i}>
-            <span className={i < lit ? "sg-w is-on" : "sg-w"}>{w}</span>{" "}
-          </span>
-        ))}
-      </span>
-    </>
+    <span className={className || undefined}>
+      {words.map((w, i) => (
+        <span key={i} className={i < lit ? "sg-w is-on" : "sg-w"}>
+          {i ? ` ${w}` : w}
+        </span>
+      ))}
+    </span>
   );
 }

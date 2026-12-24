@@ -1,7 +1,7 @@
 """RED core: the few core questions a RED patient answers while staff are on the way.
 
 Owner instruction (2026-12-12): even when the session is RED, gather the main core information before
-the full "call staff" screen. Staff are alerted at the moment RED is decided (nothing here delays that);
+the full RED screen. Staff are alerted at the moment RED is decided (nothing here delays that);
 the patient then answers at most :data:`RED_CORE_MAX_QUESTIONS` of the items below, in this order,
 skipping what is already answered (a told fact is put as a check, ``question.told``).
 

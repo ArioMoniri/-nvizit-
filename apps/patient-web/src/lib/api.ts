@@ -18,7 +18,6 @@ import {
   ResearchResponse,
   SessionState,
   SignatureResponse,
-  StaffCallAccepted,
   StartSessionResponse,
   StoryView,
   TtsResponse,
@@ -217,10 +216,8 @@ export function createApi(fetcher: Fetcher = (...a) => fetch(...a)) {
     /** Replaces an answer the patient already confirmed (mid-interview "Düzelt"); RED stays latched. */
     correctAnswer: (id: string, item_id: string, b: { value: unknown; mode: Mode; client_ts: string }) =>
       request(fetcher, `${s(id)}/answers/${enc(item_id)}`, SessionState, { method: "PUT", body: JSON.stringify(b) }),
-    /** "Görevli çağır": alerts staff (202), or `429 rate_limited` when they were called in the last minute. */
     /** RED core: the patient stops the questions to wait for staff; the booth goes to the RED screen. */
     stopRedCore: (id: string) => request(fetcher, `${s(id)}/red/core/stop`, SessionState, post({})),
-    staffCall: (id: string) => request(fetcher, `${s(id)}/staff-call`, StaffCallAccepted, post({ reason: "patient_request" })),
     /** RB-57: latencies measured for lines (ids and milliseconds only), kept in the session's anonymised trace. */
     timings: (id: string, samples: LineTiming[]) => request(fetcher, `${s(id)}/timings`, z.object({ accepted: z.number() }), post({ samples })),
     /** RB-57: a problem with the line just spoken: the line's ids and an optional short note (de-identified by the api). */

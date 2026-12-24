@@ -110,6 +110,7 @@ def test_a_scripted_visit_passes_and_prints_no_number(pod: config.Bootstrap, cap
         ("booth settings", True, "ok"),
         ("admin panel", True, "ok"),
         ("admin sign-in", True, "ok"),
+        ("booth bundle: no staff call", True, "clean"),
         ("interview kardiyoloji", True, "done"),
         ("row kardiyoloji", True, "schema_valid"),
     ]
@@ -130,7 +131,20 @@ def test_a_scripted_visit_passes_and_prints_no_number(pod: config.Bootstrap, cap
     ) in Booth.calls
     assert acceptance.main_output(rows) == 0
     out = capsys.readouterr().out
-    assert TC not in out and out.strip().endswith("acceptance: PASS (7/7)")
+    assert TC not in out and out.strip().endswith("acceptance: PASS (8/8)")
+
+
+def test_a_booth_bundle_that_still_calls_staff_fails(pod: config.Bootstrap) -> None:
+    """Owner decision: the hospital has no staff call; a kit whose booth still names it fails go-live."""
+    web = pod.prefix / "web" / "patient"
+    chunk = web / "_next" / "static" / "chunks" / "app.js"
+    chunk.parent.mkdir(parents=True, exist_ok=True)
+    chunk.write_text('const t={callStaff:"G\\u00f6revli \\u00e7a\\u011f\\u0131r"};', encoding="utf-8")
+    rows = acceptance.run(pod, {}, lambda _sid: (True, "x"))
+    assert ("booth bundle: no staff call", False, "found:1") in [(r.name, r.ok, r.code) for r in rows]
+    chunk.write_text('const t={more:"Bu kadar, başka yok"};', encoding="utf-8")
+    assert acceptance.staff_call_code(web) == "clean"
+    assert acceptance.staff_call_code(pod.prefix / "nowhere") == "no_bundle"
 
 
 def test_no_identities_or_a_bad_row_fails(pod: config.Bootstrap) -> None:

@@ -57,6 +57,8 @@ ENGINE_EVENT_TYPES = frozenset(
 # (revision and digests only) or a write failed and waits for its retry (a closed code only).
 # RB-47: ``appointment_bound`` (the age of the confirmed appointment, for the child-mode age band) and
 # ``parent_check_confirmed`` (a parent confirmed the child's red-flag, medicine and allergy answers).
+# ``staff_called``: written by earlier kits' "Görevli çağır" (removed, owner decision: the hospital has no
+# staff-call feature). Nothing writes it now; it stays listed so those sessions' logs still replay.
 API_ONLY_EVENTS = frozenset(
     {
         "red_acknowledged",

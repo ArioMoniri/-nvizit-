@@ -7,7 +7,7 @@ import type { Question } from "@/lib/schemas";
 import { isoDay } from "./spoken";
 
 /** 0–10 scale as one row of large numbered keys, calm green to red, words at 0, 5 and 10; the chosen key turns ink with a check. */
-export function ScaleRow({ label, onPick }: { label: string; onPick: (n: number) => void }) {
+export function ScaleRow({ label, onPick }: { /** Unnamed inside an answer group that is named already. */ label?: string; onPick: (n: number) => void }) {
   const { t } = useI18n();
   const [chosen, setChosen] = useState<number | null>(null);
   const words: Record<number, string> = { 0: t.chat.scaleLabels.low, 5: t.chat.scaleLabels.mid, 10: t.chat.scaleLabels.high };
@@ -42,7 +42,7 @@ export function ScaleRow({ label, onPick }: { label: string; onPick: (n: number)
 }
 
 /** Yes / No as two big cells (icon + word); the word is the name. "Bilmiyorum" stays on the escape row. */
-export function YesNoCells({ label, onPick }: { label: string; onPick: (v: "yes" | "no") => void }) {
+export function YesNoCells({ label, onPick }: { /** Unnamed inside an answer group that is named already. */ label?: string; onPick: (v: "yes" | "no") => void }) {
   const { t } = useI18n();
   const [chosen, setChosen] = useState<"yes" | "no" | null>(null);
   const cell = (v: "yes" | "no", word: string, icon: "check" | "close") => (
@@ -80,7 +80,7 @@ export function isOnset(q: Question): boolean {
  * so RTL flips), Enter/Space or a tap answers.
  */
 export function OnsetStrip({ q, onPick, today = new Date() }: { q: Question; onPick: (code: string, label: string) => void; today?: Date }) {
-  const { lang } = useI18n();
+  const { lang, t } = useI18n();
   // Nothing is chosen until the patient chooses (no preselected answer); the first cell takes the tab stop.
   const [sel, setSel] = useState<number | null>(null);
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
@@ -95,7 +95,7 @@ export function OnsetStrip({ q, onPick, today = new Date() }: { q: Question; onP
     refs.current[next]?.focus();
   };
   return (
-    <div className="chatx-onset" role="radiogroup" aria-label={q.text_tr}>
+    <div className="chatx-onset" role="radiogroup" aria-label={t.stage.field}>
       {q.options.map((o, i) => {
         const micro = o.code === "today" ? weekday : null;
         return (

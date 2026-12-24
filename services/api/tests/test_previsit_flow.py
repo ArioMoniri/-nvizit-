@@ -250,7 +250,7 @@ async def test_red_is_latched_with_the_answer_and_the_interview_goes_on(pod_fact
     assert row["red"] is True and row["red_at"] is not None and row["status"] == "in_progress"
     # The patient's screen is the next question: no RED screen, no notice, no stop.
     assert state["screen"] == "question" and state["red"] is None and state["red_core"] is None
-    assert state["staff_call"] is None and state["can_finish_early"] in (True, False)
+    assert "staff_call" not in state and state["can_finish_early"] in (True, False)
     before = len(pod.asked)
     state = await pod.drive(sid, state)
     assert state["screen"] == "story" and len(pod.asked) > before
