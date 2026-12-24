@@ -174,9 +174,7 @@ export function SummaryBody({
   const [at, setAt] = useState({ top: false, more: false });
   /** Measures again when what is written changes (a new state of the visit, a section folded). */
   const recheck = useRef<() => void>(() => undefined);
-  // Attached once for the page's life: re-attached on every render of the stage (the sheet is a new object
-  // each time), the pending "come to rest" was cleared before it ran, and the scroll could rest on a cut
-  // line (the combined e2e run).
+  // Attached once for the page's life (the sheet is a new object on every render of the stage).
   useEffect(() => {
     const el = scroller.current;
     if (!el) return;
@@ -184,50 +182,23 @@ export function SummaryBody({
       const next = { top: el.scrollTop > 2, more: el.scrollHeight - el.scrollTop - el.clientHeight > 6 };
       setAt((p) => (p.top === next.top && p.more === next.more ? p : next));
     };
-    /** Where the scroll comes to rest, nothing is cut at the top: a line that straddles the edge comes down whole. */
-    let idle = 0;
-    const settle = (tries = 0) => {
-      window.clearTimeout(idle);
-      const top = el.scrollTop;
-      if (top <= 0 || el.scrollHeight - top - el.clientHeight <= 2) return;
-      // Measured on the screen, to the fraction of a pixel (layout offsets round: a line 0.6 px under the
-      // edge read as whole, and stayed cut), in the scroller's own pixels while the page is scaled.
-      const box = el.getBoundingClientRect();
-      const k = el.offsetHeight > 0 ? box.height / el.offsetHeight : 1;
-      for (const f of el.querySelectorAll<HTMLElement>(FIELDS)) {
-        const r = f.getBoundingClientRect();
-        const y = (r.top - box.top) / k + top;
-        if (y < top - 0.5 && y + r.height / k > top + 0.5) {
-          el.scrollTo?.({ top: Math.max(0, Math.floor(y)), behavior: "smooth" });
-          // Looked at again once that scroll should be over: a smooth scroll that another one (the way on,
-          // the patient's finger) cut short can end with no event after it (the combined e2e run).
-          if (tries < 3) idle = window.setTimeout(() => settle(tries + 1), 700);
-          return;
-        }
-      }
-    };
-    const onScroll = () => {
-      check();
-      window.clearTimeout(idle);
-      idle = window.setTimeout(() => settle(), 160);
-    };
+    // Kit 3f.2 (owner finding 8): the list stays where the patient's wheel, trackpad or finger leaves it. It is
+    // never moved after them to bring a cut line down whole (that pulled it back under the fingers and between
+    // the notches of a wheel); the fades at its edges show there is more, and the way on (↓) brings the next
+    // line to the top.
+    const onScroll = () => check();
     check();
     let live = true;
     void document.fonts?.ready.then(() => live && onScroll());
     el.addEventListener("scroll", onScroll, { passive: true });
-    const rest = () => settle();
-    el.addEventListener("scrollend", rest);
-    // A reflow under a resting scroll (the type's font arriving late, a section folded) moves lines under
-    // the top edge without a scroll: it comes to rest again too.
+    // A reflow (the type's font arriving late, a section folded) changes what is beyond the edges.
     const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(onScroll);
     ro?.observe(el);
     for (const c of el.children) ro?.observe(c);
     recheck.current = check;
     return () => {
       live = false;
-      window.clearTimeout(idle);
       el.removeEventListener("scroll", onScroll);
-      el.removeEventListener("scrollend", rest);
       ro?.disconnect();
       recheck.current = () => undefined;
     };

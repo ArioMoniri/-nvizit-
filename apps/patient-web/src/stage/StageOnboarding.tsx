@@ -18,6 +18,9 @@ import { completedLine, haltLines, lookupRoute, reportOf, startRoute } from "./h
 
 const TC_DIGITS = 11;
 
+/** What the start does with a pre-visit already there: write a new one, go on with the open one here, or neither. */
+export type OnExisting = "restart" | "resume" | null;
+
 export interface Verified {
   lookupId: string;
   appointment: LookupAppointment;
@@ -42,7 +45,7 @@ export function StageOnboarding({
   onLanguage,
 }: {
   presentation: Presentation;
-  onVerified: (v: Verified, restart: boolean) => Promise<void>;
+  onVerified: (v: Verified, existing: OnExisting) => Promise<void>;
   /** Site N6: the languages installed and offered on this server (`GET /booth/languages`); a picker only with more than Turkish. */
   languages?: readonly LanguageInfo[];
   lang?: string;
@@ -57,6 +60,8 @@ export function StageOnboarding({
   const [choice, setChoice] = useState<string | null>(null);
   const [picked, setPicked] = useState(false);
   const [exists, setExists] = useState(false);
+  /** `previsit_busy`: the visit is open on another booth; the patient may go on with it here. */
+  const [elsewhere, setElsewhere] = useState(false);
   const [completed, setCompleted] = useState(false);
   const [size, setSize] = useState({ h: 0, w: 0 });
   /** Owner decision 168: a failure the patient cannot fix; the calm screen with its reference code. */
@@ -91,6 +96,7 @@ export function StageOnboarding({
     setChoice(null);
     setPicked(false);
     setExists(false);
+    setElsewhere(false);
     setCompleted(false);
   };
   /** "Başa dön", or 30 s on the calm screen: the start again, with no number and no ticket left behind. */
@@ -106,17 +112,18 @@ export function StageOnboarding({
     setNote(null);
     back();
   };
-  const confirm = async (restart: boolean) => {
+  const confirm = async (existing: OnExisting) => {
     if (!found || !mine || busy) return;
     setBusy(true);
     setNote(null);
     try {
-      await onVerified({ lookupId: found.lookup_id, appointment: mine }, restart);
+      await onVerified({ lookupId: found.lookup_id, appointment: mine }, existing);
     } catch (e) {
       const route = startRoute(e);
       if (route === "exists") setExists(true);
+      else if (route === "busy" && existing !== "resume") setElsewhere(true);
       else if (route === "completed") setCompleted(true);
-      else if (route === "halt") stop(e, "/api/v1/booth/sessions");
+      else if (route === "halt" || route === "busy") stop(e, "/api/v1/booth/sessions");
       else {
         back();
         setNote(route === "expired" ? o.expired : o.gone);
@@ -188,12 +195,12 @@ export function StageOnboarding({
   const who = (a: LookupAppointment) => [a.doctor, o.today].filter(Boolean).join(" · ");
   const halted = halt ? haltLines(t, screenLang) : null;
   // One pre-visit per appointment (decision 168): a completed one says so; a reopened one asks to start over.
-  const line = halted ? halted.title : step === "tc" ? o.ask : step === "appt2" ? o.pick : completed ? completedLine(t, screenLang) : exists ? o.exists : o.found;
+  const line = halted ? halted.title : step === "tc" ? o.ask : step === "appt2" ? o.pick : completed ? completedLine(t, screenLang) : exists ? o.exists : elsewhere ? t.chat.resume : o.found;
   // #425: the signed lines of these screens are said from their stored clips (`GET /booth/phrase-clips/{key}`,
   // no session yet), where the pod has them: her greeting once audio may play, the others after the touch that
   // led to them. Nothing is said while the number is typed, and a line without a clip here stays text only.
   const noteKey = note === o.notFound ? "notFound" : note === o.invalid ? "invalid" : note === o.expired ? "expired" : note === o.gone ? "gone" : null;
-  const sayKey = halted || completed ? null : (noteKey ?? (step === "tc" ? (digits.length === 0 ? "ask" : null) : step === "appt2" ? "pick" : exists ? "exists" : "found"));
+  const sayKey = halted || completed ? null : (noteKey ?? (step === "tc" ? (digits.length === 0 ? "ask" : null) : step === "appt2" ? "pick" : exists ? "exists" : elsewhere ? null : "found"));
   const said = useRef<string | null>(null);
   useEffect(() => {
     if (!sayKey || sayKey === said.current) return;
@@ -327,11 +334,15 @@ export function StageOnboarding({
                 {haltLines(t, screenLang).home}
               </Key>
             ) : exists ? (
-              <Key kind="pri" disabled={busy} onClick={() => void confirm(true)}>
+              <Key kind="pri" disabled={busy} onClick={() => void confirm("restart")}>
                 {o.restart}
               </Key>
+            ) : elsewhere ? (
+              <Key kind="pri" disabled={busy} onClick={() => void confirm("resume")} data-testid="sg-resume-here">
+                {o.go}
+              </Key>
             ) : (
-              <Key kind="pri" disabled={busy} onClick={() => void confirm(false)}>
+              <Key kind="pri" disabled={busy} onClick={() => void confirm(null)}>
                 {o.mine}
               </Key>
             )}

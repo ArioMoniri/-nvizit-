@@ -304,7 +304,8 @@ class PrevisitFlow:
         """``(session id, resume until, state, resumed)`` for the appointment the patient confirmed.
 
         The session is bound to that appointment's row and to no other. A row another booth is filling
-        is refused (``previsit_busy``); the same booth gets its own session back. A completed row is
+        is refused (``previsit_busy``) unless the patient chose to go on here (``on_existing`` ``resume``);
+        the same booth gets its own session back. A completed row is
         refused (``previsit_done``) unless an admin reopened it; a reopened one, or one stopped before its
         end whose session can no longer go on, needs ``on_existing`` ``restart``. A session left mid-way is
         given back (``resumed``) within its resume window. ``consent_sha256``: the hashes of the consent
@@ -339,6 +340,14 @@ class PrevisitFlow:
             if holder is not None:
                 held, same_kiosk = holder
                 if not same_kiosk:
+                    if on_existing != "resume":
+                        raise _refused("previsit_busy", "Bu randevu için başka bir kabinde görüşme sürüyor.")
+                    # The patient verified their T.C. number at this booth and chose to go on here (a
+                    # booth reset or re-issued its cookie, or they moved): the open visit is given back
+                    # where they stand, its answers kept, never a second pre-visit.
+                    moved = await self._resume(svc, db, held.session_id, kiosk, consent_sha256, after="other_booth")
+                    if moved is not None:
+                        return moved
                     raise _refused("previsit_busy", "Bu randevu için başka bir kabinde görüşme sürüyor.")
                 projection = await db.get(SessionProjection, held.session_id)
                 assert projection is not None
@@ -444,6 +453,8 @@ class PrevisitFlow:
         session_id: uuid.UUID,
         kiosk: str,
         consent_sha256: Mapping[str, str] | None,
+        *,
+        after: str = "reset",
     ) -> tuple[uuid.UUID, dt.datetime, dict[str, Any], bool] | None:
         """The session left mid-way, given back on any booth once the one that ran it was reset or went
         quiet: open, not at its end, inside its resume window. Its events are its answers, so the state is
@@ -472,7 +483,7 @@ class PrevisitFlow:
             action="session.resumed",
             target_type="session",
             target_id=str(session_id),
-            details={"flow": FLOW, "after": "reset", "consent_renewal": bool(renew)},
+            details={"flow": FLOW, "after": after, "consent_renewal": bool(renew)},
         )
         PREVISIT_SESSIONS.labels(outcome="resumed").inc()
         projection = await project(db, session_id, held.events, held.state, self.s.settings.resume_days)

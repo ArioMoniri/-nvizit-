@@ -673,7 +673,9 @@ class TicketSessionBody(Strict):
     # What to do with a row that is already filled: ``restart`` writes a new revision from a new
     # interview. Left out, such a row is refused with ``previsit_exists``. A completed pre-visit is refused
     # with ``previsit_done`` whatever this says, until an admin reopens it (one pre-visit per appointment).
-    on_existing: Literal["restart"] | None = None
+    # ``resume``: the visit open on another booth (``previsit_busy``) goes on at this one, after the patient
+    # verified here and chose to continue; its answers are kept.
+    on_existing: Literal["restart", "resume"] | None = None
     language: Literal["tr", "en", "ar", "ru"] = "tr"
     mode: Literal["voice", "typed"] = "typed"
     # The SHA-256 of each consent text the booth shows now (scope -> hex). A session left mid-way and

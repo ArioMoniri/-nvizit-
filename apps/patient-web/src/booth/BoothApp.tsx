@@ -8,7 +8,7 @@ import { I18nProvider, useI18n } from "@/i18n/context";
 import { api, ApiError, type Api } from "@/lib/api";
 import { CONSENT_SCOPES, type BoothContext, type ConsentScope, type LanguageInfo, type Mode, type Screen, type SessionState } from "@/lib/schemas";
 import { TURKISH_ONLY, usableLanguages } from "@/lib/languages";
-import type { Verified } from "@/stage/StageOnboarding";
+import type { OnExisting, Verified } from "@/stage/StageOnboarding";
 import { readConsents } from "@/lib/consents";
 import { consentHashes } from "@/lib/consentText";
 import { introSeen } from "@/lib/intro";
@@ -217,8 +217,8 @@ function PodStart({ presentation, onStarted }: { presentation: Presentation; onS
   }, []);
   const notice = (asked: Lang): LanguageNotice | null =>
     LANGUAGE_FALLBACK_LINE_SIGNED && asked !== "tr" ? { text: DICTS[asked].stage.onboarding.languageFallback, lang: asked } : null;
-  const start = async (v: Verified, restart: boolean) => {
-    const body = { lookup_id: v.lookupId, choice_id: v.appointment.choice_id, mode: "voice" as const, ...(restart ? { on_existing: "restart" as const } : {}) };
+  const start = async (v: Verified, existing: OnExisting) => {
+    const body = { lookup_id: v.lookupId, choice_id: v.appointment.choice_id, mode: "voice" as const, ...(existing ? { on_existing: existing } : {}) };
     // The texts the consent screen shows now, in the session's language: a session given back after a
     // reset asks its consent again when the texts it was given to changed since.
     const shown = (l: Lang) => consentHashes(["health_data_processing", "ai_processing_cross_border", "voice_recording"], "onprem", dictFor(l));
