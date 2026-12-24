@@ -20,6 +20,9 @@ CASES = {
         "ağrı değil, baskı",
         "göğsümde sıkışma var ama ağrı yok",
         "ağrı yok ama baskı var",
+        "şimdi yok ama dün vardı",
+        "eskiden vardı şimdi yok",
+        "yok, hayır, aslında evet",
     ],
     "pain_present": [
         "ağrı değil, baskı",
