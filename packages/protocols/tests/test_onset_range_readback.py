@@ -58,3 +58,17 @@ def test_a_range_said_to_the_onset_question_reads_back_as_told() -> None:
 def test_otherwise_the_signed_bucket_stays(said: str, code: str) -> None:
     row = _row({"kind": "narrative_span", "ref": f"{said}#0-{len(said)}"})
     assert with_onset_range(READBACK, [row], {"onset": {"value": code}}, "tr") == READBACK
+
+
+def test_the_patients_quoted_complaint_is_never_rewritten() -> None:
+    """Verifier: only the onset sentence carries the range; the same words in the quote stay as said."""
+    quote = "Şikâyetinizi kendi sözlerinizle şöyle anlattınız: birkaç gün önce başladı 2 3 gündür."
+    text = f"{quote} Şikâyetiniz birkaç gün önce başladı."
+    row = _row({"kind": "note", "ref": "2 3 gündür"}, value_tr="Birkaç gün önce")
+    out = with_onset_range(text, [row], {"onset": {"value": "few_days"}}, "tr")
+    assert out == f"{quote} Şikâyetiniz 2-3 gün önce başladı."
+
+
+def test_a_garbled_span_reads_nothing() -> None:
+    row = _row({"kind": "narrative_span", "ref": f"{STORY}#52-9"})
+    assert with_onset_range(READBACK, [row], {"onset": {"value": "months"}}, "tr") == READBACK

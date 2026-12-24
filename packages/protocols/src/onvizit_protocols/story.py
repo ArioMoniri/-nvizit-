@@ -1039,6 +1039,7 @@ def with_onset_range(
     """Sim review r17 m3: the read-back's onset "5 ay önce" as "4-5 ay önce" when the onset count's own
     reply gave that range (``range_said`` over the row's note, its evidence resolved to the patient's
     words). Display only; the recorded number is unchanged."""
+    rows = list(rows)
     for r in rows:
         unit = _ONSET_COUNTS.get(str(r.get("item_id")))
         if unit is None or unit not in AGO.get(language, {}):
@@ -1084,8 +1085,8 @@ def _onset_texts(row: Mapping[str, Any]) -> list[str]:
         elif ev.get("kind") == "narrative_span":
             turn, _, span = ev["ref"].rpartition("#")
             start, _, end = span.partition("-")
-            ok = start.isdigit() and end.isdigit() and int(start) <= int(end) <= len(turn)
-            out.append(turn[int(start) : int(end)] if ok else turn)
+            if start.isdigit() and end.isdigit() and int(start) < int(end) <= len(turn):
+                out.append(turn[int(start) : int(end)])
     return out
 
 
@@ -1101,7 +1102,7 @@ def _with_told_onset_range(
     if language not in AGO:
         return text
     code = (answers.get("onset") or {}).get("value")
-    for r in rows:
+    for r in list(rows):
         if (
             r.get("item_id") != "onset"
             or r.get("status") != "answered"
@@ -1120,10 +1121,36 @@ def _with_told_onset_range(
             ):
                 continue
             ranged = ago(language, unit, high, f"{low}-{high}")
-            for shown in (bucket[:1].lower() + bucket[1:], bucket):
-                if shown and shown in text:
-                    return text.replace(shown, ranged, 1)
+            # Only the onset sentence itself ("Şikâyetiniz … başladı."), never the same words elsewhere
+            # (the patient's own quoted complaint "birkaç gün önce başladı" is never rewritten).
+            for template in _ONSET_SENTENCES:
+                before, _, after = template.partition("{value}")
+                for shown in (bucket[:1].lower() + bucket[1:], bucket):
+                    sentence = f"{before}{shown}{after}"
+                    if shown and sentence in text:
+                        return text.replace(sentence, f"{before}{ranged}{after}", 1)
     return text
+
+
+#: Every onset sentence the read-back may say (patient, staff and child voices, each language).
+_ONSET_SENTENCES = tuple(
+    dict.fromkeys(
+        t["onset"]
+        for t in (
+            _PATIENT_TR,
+            _PATIENT_EN,
+            _PATIENT_AR,
+            _PATIENT_RU,
+            _STAFF_TR,
+            _STAFF_EN,
+            _CHILD_PATIENT_TR,
+            _CHILD_PATIENT_EN,
+            _CHILD_PATIENT_AR,
+            _CHILD_PATIENT_RU,
+        )
+        if isinstance(t.get("onset"), str) and "{value}" in t["onset"]
+    )
+)
 
 
 def _onset_of(
