@@ -314,9 +314,12 @@
 .fin-confirm__choices .ov-btn {
   flex: 1 1 280px;
 }
+/* The chosen answer's ring follows the key's own shape (a box-shadow; an outline is drawn square by some engines). */
 .fin-confirm__choices .ov-btn[aria-pressed="true"] {
-  outline: 3px solid var(--c-green);
-  outline-offset: 3px;
+  outline: 2px solid transparent;
+  box-shadow:
+    0 0 0 3px var(--c-surface),
+    0 0 0 6px var(--c-green);
 }
 .fin-confirm__status {
   margin: 0;
