@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { OrbHalo } from "@onvizit/ui/brand";
 import { OrbIntro } from "@/brand/OrbIntro";
+import { OrbTcFill } from "@/brand/OrbTcFill";
 import { OrbWipe } from "@/brand/OrbWipe";
 import { useI18n } from "@/i18n/context";
 import { api, ApiError } from "@/lib/api";
@@ -13,10 +14,11 @@ import { Glass } from "./Glass";
 import { tcKey } from "./inputMode";
 import { Mascot } from "./Mascot";
 import { StageRoot } from "./StageRoot";
+import { TcSlots } from "./TcSlots";
 import { Tick } from "./icons";
 import { frame, initialMascot } from "./mascot";
 import { TcNotice } from "./TcNotice";
-import { BACK_TO_NUMBER, TC_DIGITS, boothErrorSigned, lookupOutcome, maskTc, startOutcome, tcChecksumOk, tcState, type TcAction, type TcOutcome, type TcState } from "./tcErrors";
+import { BACK_TO_NUMBER, TC_DIGITS, boothErrorSigned, lookupOutcome, startOutcome, tcChecksumOk, tcState, type TcAction, type TcOutcome, type TcState } from "./tcErrors";
 
 /** A failed lookup keeps the typed digits for a correction this long, then the screen forgets them. */
 const KEEP_MS = 60_000;
@@ -33,7 +35,9 @@ export interface Verified {
  * day's appointment(s) from `POST /booth/lookup`, and the verification screen that shows who the
  * appointment is for. "Benim değil" deletes the lookup (`…/reject`) and returns to the number. The number
  * lives only in this component's state until it is sent; it is cleared once appointments are found, and a
- * refused number is kept (masked but for its last two digits) for a correction for at most a minute.
+ * refused number is kept for a correction for at most a minute. Its digits show as typed in the 11 slots
+ * (owner decision 190, as decision 9); a screen reader hears how many are in, and after a refusal its last
+ * two digits (the signed line of decision 166).
  * "Evet, benim randevum" calls `onVerified` (the caller starts the session; `restart` once the patient chose
  * to redo a pre-visit already filled). Every refusal is one clear state (stage/tcErrors.ts, TcNotice.tsx);
  * the api's code goes to the booth event log only.
@@ -49,12 +53,18 @@ export function StageOnboarding({ presentation, onVerified }: { presentation: Pr
   const [picked, setPicked] = useState(false);
   const [exists, setExists] = useState(false);
   const [size, setSize] = useState({ h: 0, w: 0 });
+  /** Keys pressed on the keypad (the colourful Ö waits while the patient types). */
+  const [keys, setKeys] = useState(0);
+  /** Refused numbers so far (the slots shake once for each). */
+  const [refused, setRefused] = useState(0);
 
   const fail = (outcome: TcOutcome, code: string, status: number | null, extra: { n?: number; wait?: number | null } = {}) => {
     const trace = logBoothEvent("tc", code, status);
     const state = tcState(outcome, code, t, extra);
     if (!state.keep) setDigits("");
     setNote({ ...state, trace });
+    // A number that is wrong (its length, its check digit, or no appointment for it): the slots shake once.
+    if (outcome === "short" || outcome === "checksum" || outcome === "notFound") setRefused((n) => n + 1);
   };
   const lookup = async () => {
     if (busy || digits.length === 0) return;
@@ -139,6 +149,8 @@ export function StageOnboarding({ presentation, onVerified }: { presentation: Pr
       }
       if (k.busy || next.digits === k.digits) return;
       setNote(null);
+      // A physical key holds the colourful Ö back too, as a tap on the keypad does.
+      setKeys((n) => n + 1);
       setDigits(next.digits);
       k.digits = next.digits;
     };
@@ -153,8 +165,23 @@ export function StageOnboarding({ presentation, onVerified }: { presentation: Pr
   const child = mine?.age_years != null && mine.age_years < ADULT_AGE;
   const ce = t.boothErrors.tc;
   const line = step === "tc" ? o.ask : step === "appt2" ? o.pick : exists ? o.exists : child ? ce.childFound : o.found;
-  // After a refusal the kept number shows its last two digits, so the patient can tell it is theirs.
-  const shown = note?.keep && digits.length === TC_DIGITS ? maskTc(digits) : null;
+  // After a refusal the kept number stays in its slots; a screen reader is told its last two digits.
+  const shown = !!note?.keep && digits.length === TC_DIGITS;
+  const keypad = {
+    busy,
+    canGo: digits.length > 0,
+    onDigit: (d: string) => {
+      setNote(null);
+      setKeys((k) => k + 1);
+      setDigits((v) => (v.length < TC_DIGITS ? v + d : v));
+    },
+    onErase: () => {
+      setNote(null);
+      setKeys((k) => k + 1);
+      setDigits((v) => v.slice(0, -1));
+    },
+    onGo: () => void lookup(),
+  };
 
   return (
     <StageRoot stage="pip" m={step === "tc" ? "onb" : step} alt={step === "appt"} label={t.stage.call} vars={{ "--dh": `${size.h}px`, "--dkw": `${size.w}px` }}>
@@ -164,20 +191,23 @@ export function StageOnboarding({ presentation, onVerified }: { presentation: Pr
           {/* Owner decision 156: the welcome orb and the orb wipe between these pages. */}
           <OrbIntro greeting={o.welcome} />
           <OrbWipe step={step} content=".sg-say__turn" />
+          {/* The colourful Ö fills now and then on the T.C. screen only (never during the pre-visit). */}
+          {step === "tc" ? <OrbTcFill keys={keys} notice={!!note} busy={busy} /> : null}
           <main className="sg-say" aria-live="polite">
             <div className="sg-say__turn" key={step}>
               <h1 className="sg-line">{line}</h1>
               <div className="sg-content">
                 {step === "tc" ? (
                   <>
-                    <div className="sg-tc" role="img" data-masked={shown ? "" : undefined} aria-label={`${o.tc}. ${o.tcProgress(digits.length)}${shown && boothErrorSigned("tc.masked") ? `. ${ce.masked(digits[9]!, digits[10]!)}` : ""}`}>
-                      {Array.from({ length: TC_DIGITS }, (_, i) => (
-                        <i key={i} className={i < digits.length ? (shown && i >= TC_DIGITS - 2 ? "is-d" : "is-f") : i === digits.length ? "is-c" : ""}>
-                          {shown && i >= TC_DIGITS - 2 ? shown[i] : null}
-                        </i>
-                      ))}
+                    <TcSlots digits={digits} length={TC_DIGITS} label={`${o.tc}. ${o.tcProgress(digits.length)}${shown && boothErrorSigned("tc.masked") ? `. ${ce.masked(digits[9]!, digits[10]!)}` : ""}`} shake={refused} />
+                    {/* The lookup in progress is said right under the slots, in a line kept for it (nothing moves). */}
+                    <div className="sg-tcnote-slot">
+                      {busy ? (
+                        <p className="sg-tcwait" role="status">
+                          {o.looking}
+                        </p>
+                      ) : null}
                     </div>
-                    {busy ? <p className="sg-tcwait" role="status">{o.looking}</p> : null}
                   </>
                 ) : step === "appt2" && found ? (
                   <div className="sg-pick" role="radiogroup" aria-label={o.pick}>
@@ -218,16 +248,7 @@ export function StageOnboarding({ presentation, onVerified }: { presentation: Pr
             {note ? (
               <TcNotice key={note.trace} state={note} trace={note.trace} onAction={act} />
             ) : step === "tc" ? (
-              <Keypad
-                busy={busy}
-                canGo={digits.length > 0}
-                onDigit={(d) => {
-                  setNote(null);
-                  setDigits((v) => (v.length < TC_DIGITS ? v + d : v));
-                }}
-                onErase={() => setDigits((v) => v.slice(0, -1))}
-                onGo={() => void lookup()}
-              />
+              <Keypad {...keypad} />
             ) : step === "appt2" ? (
               <Key kind="pri" disabled={!choice} onClick={() => setPicked(true)}>
                 {o.go}
@@ -243,7 +264,7 @@ export function StageOnboarding({ presentation, onVerified }: { presentation: Pr
             )}
           </Glass>
           {/* Owner decision 156: the halo behind the tray (anchored to it, so after it in the page). */}
-          <OrbHalo className="ob-halo--dock" hollow={false} />
+          <OrbHalo className="ob-halo--dock" hollow={false} shape="panel" />
           {step === "appt" ? (
             <button type="button" className="sg-alt" onClick={notMine}>
               {exists ? o.keep : child ? ce.childNotMine : o.notMine}
