@@ -1078,6 +1078,7 @@ def story_text(
     told: Mapping[str, str] | None = None,
     lists: Mapping[str, Sequence[Mapping[str, Any]]] | None = None,
     said: Mapping[str, str] | None = None,
+    contradicted: Mapping[str, Any] | None = None,
 ) -> str:
     """The story brief from the summary rows (``item_id``, ``label_tr``, ``value_tr``, ``status``, in the
     summary's language) and the confirmed answers (their codes and numbers).
@@ -1103,10 +1104,14 @@ def story_text(
         else (lambda i: {o.code: o.text_tr for o in pack.items[i].options})
     )
 
+    # C-MED ruling 8020546853 (staff voice): an answer that contradicts what the story told is not read as a
+    # bare "no" ("Yakın zamanda yaralanma olmadığını belirtti"); the contradiction is stated instead (below).
+    against = {i: v for i, v in (contradicted or {}).items() if voice == "staff" and i in pack.items}
     shown = [
         r
         for r in rows
-        if r.get("status") in {"answered", "unknown"}
+        if str(r.get("item_id")) not in against
+        and r.get("status") in {"answered", "unknown"}
         and str(r.get("item_id")) in pack.items
         and r.get("label_tr")
         and r.get("value_tr") is not None
@@ -1291,7 +1296,28 @@ def story_text(
         pairs = [f"{labels[i]}: {_clause(told[i])}" for i in pack.item_order if i in told and i in labels]
         if pairs:
             out.append(say("told", value="; ".join(pairs)))
+    if against:
+        for i in pack.item_order:
+            if i in against:
+                answer = (answers.get(i) or {}).get("value")
+                label = (localized.labels.get(i) if localized is not None else None) or pack.items[i].label_tr
+                out.append(contradiction_text(label, against[i], answer, options_of(i)))
     return " ".join(out)
+
+
+#: C-MED ruling 8020546853 (staff voice, Turkish; wording for the owner's revision-30 sign-off): a told fact
+#: the patient's answer then contradicted.
+CONTRADICTION_TR = "Çelişki: {label}: hikâyede “{told}” anlattı; soruda “{answer}” dedi."
+_YES_NO_TR = {"yes": "Evet", "no": "Hayır", "unknown": "Bilmiyorum"}
+
+
+def contradiction_text(label: str, told: Any, answer: Any, options: Mapping[str, str]) -> str:
+    def shown(v: Any) -> str:
+        if isinstance(v, list):
+            return ", ".join(shown(x) for x in v)
+        return str(_YES_NO_TR.get(v) or options.get(v) or v)
+
+    return CONTRADICTION_TR.format(label=label, told=shown(told), answer=shown(answer))
 
 
 # --------------------------------------------------------------------------- fact-cited sentences

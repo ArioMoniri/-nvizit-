@@ -16,7 +16,7 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from . import events as ev
 from .answer_support import guards_red_flag
@@ -124,6 +124,9 @@ class EngineState(BaseModel):
     triage: dict[str, Any]
     red: dict[str, str] | None
     pending_confirmations: list[dict[str, Any]]
+    #: C-MED ruling 8020546853 (``TOLD_GATE_KEPT``): ``{item_id: told value}`` of story facts the patient's
+    #: answer contradicted; the staff view shows the contradiction instead of the bare "no". Empty while off.
+    told_denied: dict[str, Any] = Field(default_factory=dict)
     stop: bool
     coverage: dict[str, float]
     can_finish_early: bool
@@ -2019,6 +2022,7 @@ class SessionEngine:
             # Site finding 2026-12-22 (item 4): the told complaint orders the T0 red flags (ordering only).
             complaint=complaint_words(pack, acc.answers, told) if planned else (),
             told_yes=frozenset(_told_yes_items(acc.answers, told)) if planned else frozenset(),
+            told_denied=self._told_denied(acc) if TOLD_GATE_KEPT else {},
         )
         frontier = compute_frontier(pack, inp)
         opened = self._told_composite(acc, pack, provisional) if planned else frozenset()
@@ -2100,6 +2104,26 @@ class SessionEngine:
         if acc.extraction_done or not self._pending(acc):
             return list(frontier.askable)
         return list(self._frontier(acc, pack, preview=True).askable)
+
+    @staticmethod
+    def _told_denied(acc: _Acc) -> dict[str, Any]:
+        """C-MED ruling 8020546853 (``TOLD_GATE_KEPT``): the value a story fact told ("düştüm": the recent
+        injury "yes") for an item the patient's own answer then contradicted ("düşmedim"). Read only to keep
+        the red-flag questions that told value opens (``frontier.told_gate_kept``); the answer stays as given
+        and never triage (P2)."""
+        out: dict[str, Any] = {}
+        for f in acc.facts.values():
+            if f.origin not in _STORY_ORIGINS or f.status != "superseded" or f.conflict or _special(f.value):
+                continue
+            answer = acc.answers.get(f.item_id)
+            # Only a question's own answer contradicts the story; a value the patient set by correcting the
+            # story fact itself (an edit, a reply fact) is their correction, not a contradiction.
+            if answer is None or answer.get("source") != "answer":
+                continue
+            if _special(answer["value"]) or _same_value(answer["value"], f.value):
+                continue
+            out[f.item_id] = f.value
+        return out
 
     @staticmethod
     def _told_values(acc: _Acc) -> dict[str, Any]:
@@ -2686,6 +2710,7 @@ class SessionEngine:
             triage=triage,
             red=red,
             pending_confirmations=pending,
+            told_denied=self._told_denied(acc) if TOLD_GATE_KEPT else {},
             stop=stop,
             coverage=dict(frontier.coverage)
             if frontier
@@ -3001,6 +3026,7 @@ class SessionEngine:
             told=told_from_pending(state.pending_confirmations),
             told_related=told_related_from_pending(state.pending_confirmations),
             voice="staff",
+            contradicted=state.told_denied,
             lists=lists,
             said=said,
         )
@@ -3091,6 +3117,14 @@ class SessionEngine:
 
 #: Sim review r13 M4: the origin of the pending fact an answer read with a check leaves in the end check.
 ANSWER_CHECK = "answer_check"
+#: C-MED ruling 8020546853 (C-SIM finding 2, P0): a fact the story told ("Dün evde düştüm") that gates red
+#: flags keeps them asked after the patient's answer to the gate says "no" ("düşmedim"); the answer is stored
+#: as given, the red flags' own answers decide triage, so this only raises it. It widens the signed
+#: revision 29 S1 scope ("never for a told fall"); the owner signed it off as revision 30 (#271 8022577785),
+#: with the staff wording «Çelişki: {label}: hikâyede “{told}” anlattı; soruda “{answer}” dedi.»
+TOLD_GATE_KEPT = True
+#: The fact origins that are the patient's own story (``narrative`` and a later story turn).
+_STORY_ORIGINS = frozenset({"narrative", "late"})
 #: Owner decision 203: the answer sources that are the patient's own statement of a fact (an answer, a
 #: told fact confirmed or edited); never the appointment's data or a derivation.
 _PATIENT_SOURCES = frozenset({"answer", "narrative", "narrative_edit", "edit"})
