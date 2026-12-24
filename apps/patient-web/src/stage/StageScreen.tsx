@@ -1193,7 +1193,11 @@ export default function StageScreen({
       kind: "keys",
       node: (
         <>
-          {(tail ? list.slice(0, -1) : list).map((k, n) => key(k, n))}
+          {/* 3f.2 (owner, #271 item 4a): the choices share the tray's width, side by side when they fit */}
+          {(() => {
+            const shown = tail ? list.slice(0, -1) : list;
+            return shown.length > 1 && shown.length <= 3 ? <div className="sg-keys">{shown.map((k, n) => key(k, n))}</div> : shown.map((k, n) => key(k, n));
+          })()}
           <div className="sg-row">
             {tail ? key(tail, list.length - 1, true) : null}
             {kbKey(list.length)}
