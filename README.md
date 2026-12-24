@@ -1,5 +1,15 @@
 # Media pack (not code)
 
+**Kit 3f / 3f.2, full pack: `onvizit-media-082bddd31a7c.tar`** (81,162,240 bytes, sha256 354b3b89…f3a5, one file, check
+with its `.sha256`): the whole pack for kit 3f's clip manifest `082bddd31a7c` (893 entries). It holds 893 voice clips,
+the 38 line videos with kit 3f's `line_videos.json`, 190 masters and a mouth envelope for every clip. **No render:**
+every 082b entry is identical in the full `75cd` pack (audio and master), and every file was cut from that pack and
+checked by hash against the 082b manifest and the 3f video index. Its `MEDIA.json` binds it to 082b, so on a pod whose
+release is kit 3f / 3f.2, `onvizitctl media import -` takes it (unlike the pod's pack, which was imported as df07).
+Checked with kit 3f.2's onvizitctl (`81188d35`): `media.check`, an import into a pod whose release names 082b (active,
+and the same pack again changes nothing), then `apply-delta` 082b→da5b on top: 2,919 clips, still bound to 082b and
+active.
+
 **v1.0.0 candidate after C-BARGEIN's renders: clip manifest `cbcbb977bb39`** (3,394 entries) = `75cd360f68e2` + 171
 Viva clips. They're the en/ar/ru lines the train's own texts want that 75cd lacked, from C-BARGEIN's 173 (delta
 da5b → 4dd0, media/pack 2f9148f7). The other 2 (tr help/why lines) aren't the train's texts and are left out.
