@@ -74,6 +74,11 @@ export const Question = z.object({
   clip_url: ClipUrl.nullable().optional().default(null),
   /** sha256 of the spoken text (other languages hash "<lang>:<spoken>"); null without a clip. */
   clip_sha256: z.string().nullable().optional(),
+  /**
+   * Decision A (#481): the Turkish clip key of the same wording (an en/ar/ru question). A line with no lip-sync
+   * video of its own borrows the Turkish line's video under its own voice. Null in Turkish.
+   */
+  video_key_tr: z.string().regex(/^[0-9a-f]{64}$/).nullable().optional().catch(null),
   /** Who asks it (owner decisions 103, 104): `viva` with her own clip or live cloud voice, `vela` off screen. */
   speaker: Speaker.optional(),
   /** Language of the patient texts (the session language). */

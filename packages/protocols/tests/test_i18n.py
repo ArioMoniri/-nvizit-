@@ -203,3 +203,28 @@ def test_triage_is_identical_in_every_language(packs: Path, language: str) -> No
         assert tr.triage == other.triage
         assert tr.screen == other.screen and tr.eligible == other.eligible
         assert tr.progress == other.progress and tr.answers == other.answers
+
+
+@pytest.mark.parametrize("language", ["en", "ru"])
+def test_a_question_in_another_language_names_the_turkish_line_video(packs: Path, language: str) -> None:
+    """Decision A (#481): an en/ar/ru line with no lip-sync video of its own plays the Turkish line's
+    video. The question carries that line's key: the clip key the same question has in a Turkish
+    session, step by step."""
+    engine = SessionEngine(PackRegistry.load(packs))
+    other, tr = _log(language), _log("tr")
+    for item, value in _answers():
+        a, b = engine.replay(other.events), engine.replay(tr.events)
+        if a.question is None:
+            break
+        assert b.question is not None and a.question["item_id"] == b.question["item_id"]
+        assert a.question["language"] == language
+        assert a.question["video_key_tr"] == b.question["clip_sha256"] != a.question["clip_sha256"]
+        assert b.question["video_key_tr"] is None  # in Turkish the clip key is the video's key
+        other.answer(item, value)
+        tr.answer(item, value)
+
+
+def test_the_turkish_line_video_key_is_null_where_the_text_fell_back_to_turkish(packs: Path) -> None:
+    engine = SessionEngine(PackRegistry.load(packs))
+    q = engine.replay(_log("ar").events).question
+    assert q is not None and q["language"] == "tr" and q["video_key_tr"] is None

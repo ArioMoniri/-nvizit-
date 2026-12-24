@@ -636,6 +636,25 @@ class SessionEngine:
         except KeyError:
             return self.registry.localized(department, "tr")
 
+    def _video_key_tr(
+        self, pack: CompiledPack, item_id: str, text_key: str, answerer: str, red_core: bool
+    ) -> str | None:
+        """The Turkish clip key of the wording asked in another language (decision A: its line video), or None
+        when the Turkish wording cannot be picked."""
+        try:
+            tr = self.registry.localized(pack.department_code, "tr")
+            worded = select_wording(
+                tr,
+                item_id,
+                text_key,
+                answerer,
+                getattr(self.registry, "answerer_wordings", EMPTY_WORDINGS),
+                red_core=red_core,
+            )
+        except (KeyError, ValueError):
+            return None
+        return worded.sha256
+
     def _pack(self, state: EngineState) -> CompiledPack:
         if state.department is None:
             raise ValueError("session has no department yet")
@@ -2387,6 +2406,13 @@ class SessionEngine:
             "max": item.max,
             "clarified": clarified,
             "clip_sha256": worded.sha256,
+            # Owner decision A (the admin's media banners, #481): a line in another language with no lip-sync
+            # video of its own plays the Turkish line's video under its own voice. The booth finds that video
+            # by this key: the Turkish clip key of the same wording (same answerer, same red-core choice).
+            # Null in Turkish, where ``clip_sha256`` is that key. Text only: rules and triage never read it.
+            "video_key_tr": None
+            if loc.language == "tr"
+            else self._video_key_tr(pack, item_id, text_key, acc.answerer or "patient", acc.red is not None),
             "context": self._context(acc, pack, item_id),
             "told": told,
             # Pack revision 10 (round-8 F7): the question put as a check of what the story told, from

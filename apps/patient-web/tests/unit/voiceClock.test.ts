@@ -189,6 +189,27 @@ describe("the lips follow the voice (lib/voiceClock)", () => {
     expect(video.plays).toBe(0);
   });
 
+  it("decision A: a Turkish line video lent to a line in another language follows that line's own voice", () => {
+    const tr = "a".repeat(64);
+    const video = new FakeMedia();
+    video.src = `/media/mascot/lines/${tr}.mp4?lent=1`;
+    const voice = new FakeMedia();
+    voice.src = "/api/v1/clips/" + "e".repeat(64) + ".mp3"; // the English line's own clip
+    const late = vi.fn();
+    followVoice(asVideo(video), asAudio(voice), late);
+    voice.paused = false;
+    voice.fire("play");
+    expect(late).not.toHaveBeenCalled();
+    expect(video.plays).toBe(1);
+    // Not lent: the same video under another voice is refused, as before.
+    const own = new FakeMedia();
+    own.src = `/media/mascot/lines/${tr}.mp4`;
+    const refused = vi.fn();
+    followVoice(asVideo(own), asAudio(voice), refused);
+    voice.fire("play");
+    expect(refused).toHaveBeenCalledTimes(1);
+  });
+
   it("the reducer drops the late line's video for this line only, unlike a failed one", () => {
     const speaking = mascotReducer(initialMascot, { type: "turn", phase: "speaking", lip: "/media/mascot/lines/a.mp4" });
     expect(speaking.lip).toBe("/media/mascot/lines/a.mp4");

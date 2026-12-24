@@ -10,6 +10,8 @@ let element: HTMLAudioElement | null = null;
 const listeners = new Set<() => void>();
 
 const KEY = /([0-9a-f]{64})\.(?:mp4|mp3)(?:[?#]|$)/;
+/** A Turkish line video lent to a line in another language (decision A; stage/lineVideos.ts `lentFor`). */
+const LENT = /[?&]lent=1(?:[&#]|$)/;
 /** The clip key in a line video's or a clip's address (sha256 of the spoken text), or null. */
 export function keyOf(url: string | null | undefined): string | null {
   const m = url ? KEY.exec(url) : null;
@@ -127,10 +129,12 @@ export function followVoice(video: HTMLVideoElement, voice: HTMLAudioElement, on
     // The short silence that unlocks the player at a touch (lib/voiceUnlock) is not a line.
     if (stopped || late || isUnlockSound(voice)) return;
     // The lips were made for the line's own clip. Another voice for the line (live speech, because the clip
-    // is missing on this pod) gets the generic speaking loop: never lips that say other timings.
-    const lips = keyOf(video.currentSrc || video.src);
+    // is missing on this pod) gets the generic speaking loop: never lips that say other timings. A Turkish line
+    // video lent to a line in another language (decision A, `?lent=1`) is the exception: it follows that line's voice.
+    const src = video.currentSrc || video.src;
+    const lips = keyOf(src);
     const said = keyOf(voice.currentSrc || voice.src);
-    if (lips && said !== lips) return giveUp();
+    if (lips && said !== lips && !LENT.test(src)) return giveUp();
     align();
     armLate();
     void (video.play() as Promise<void> | undefined)?.catch(() => undefined);
