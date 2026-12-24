@@ -81,7 +81,6 @@ from onvizit_api.schemas import (
     SpeechClip,
     StaffSummary,
     StartSession,
-    Strict,
     SummaryEditBody,
     TimingsBody,
     WarmResult,
