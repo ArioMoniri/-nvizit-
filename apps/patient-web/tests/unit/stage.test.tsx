@@ -86,10 +86,12 @@ describe("which view shows the session", () => {
     started();
     mockApi(await stateFixture("question_1"));
     render(<SessionRunner booth={booth} sessionId={sid} />);
+    // Hotfix 1.0.0a: the question has no lip-synced video here, so Vela asks it, after her signed introduction
+    // (3f.2): one more line before it, so this waits as long as the other stage tests do.
     await line(/kolunuza/);
     expect(stage()).toHaveAttribute("data-stage", "call");
     expect(document.querySelector(".pw-bubble__text")).toBeNull();
-  });
+  }, 20_000);
 });
 
 describe("the stage, wired to the same session", () => {
