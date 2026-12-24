@@ -546,3 +546,16 @@ async def test_done_cookie_replayed_is_refused(client, staff_headers):
     async with client_for(client._transport.app) as replay:
         r = await replay.get(f"/api/v1/sessions/{sid}/state", headers={"Cookie": f"{COOKIE_NAME}={old}"})
     assert r.status_code == 401 and r.json()["error"]["code"] == "booth_cookie_invalid"
+
+
+async def test_over_plain_http_the_booth_cookie_drops_the_host_prefix(app_factory, staff_headers):
+    """Browsers drop a ``__Host-`` cookie that is not Secure. Over plain HTTP the booth cookie has the bare
+    name (as the admin and device cookies do), and the booth's next calls are read under that name."""
+    async with client_for(app_factory(cookie_secure=False)) as plain:
+        sid = await start(plain, staff_headers)
+        assert plain.cookies.get("onvizit_booth")
+        assert plain.cookies.get("__Host-onvizit_booth") is None
+        r = await plain.get(f"/api/v1/sessions/{sid}/state")
+        assert r.status_code == 200
+        slid = [v for k, v in r.headers.multi_items() if k == "set-cookie"]
+        assert len(slid) == 1 and slid[0].startswith("onvizit_booth=") and "Secure" not in slid[0]

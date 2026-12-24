@@ -19,7 +19,7 @@ from websockets.asyncio.client import connect as ws_connect
 from websockets.exceptions import WebSocketException
 
 from onvizit_api import consent
-from onvizit_api.deps import COOKIE_NAME, check_booth_cookie, services
+from onvizit_api.deps import booth_token, check_booth_cookie, services
 from onvizit_api.metrics import CONSENT_DENIED, INFERENCE_CALLS
 from onvizit_api.projections import session_language
 
@@ -63,7 +63,9 @@ async def _upstream_to_client(ws: WebSocket, upstream: Any) -> None:
 @router.websocket("/sessions/{session_id}/stt")
 async def stt(websocket: WebSocket, session_id: uuid.UUID) -> None:
     svc = services(websocket)
-    error = await check_booth_cookie(svc, session_id, websocket.cookies.get(COOKIE_NAME))
+    error = await check_booth_cookie(
+        svc, session_id, booth_token(websocket.cookies, svc.settings.cookie_secure)
+    )
     if error is not None:
         INFERENCE_CALLS.labels(lane="stt", outcome="unauthorized").inc()
         await websocket.close(code=CLOSE_UNAUTHORIZED)

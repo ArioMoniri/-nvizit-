@@ -6,7 +6,7 @@ import hmac
 import ipaddress
 import secrets
 import uuid
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import replace
 from datetime import timedelta
@@ -27,6 +27,17 @@ from onvizit_api.metrics import BOOTH_COOKIES_EXPIRED
 from onvizit_api.models import BoothCookie
 
 COOKIE_NAME = "__Host-onvizit_booth"
+
+
+def booth_cookie_name(secure: bool) -> str:
+    """Browsers drop a ``__Host-`` cookie that is not ``Secure``: over plain HTTP the booth cookie has
+    the bare name, as the admin and device cookies do (:func:`_scheme_cookie`)."""
+    return COOKIE_NAME if secure else COOKIE_NAME.removeprefix("__Host-")
+
+
+def booth_token(cookies: Mapping[str, str], secure: bool) -> str | None:
+    """The booth cookie sent, read under the one name this install uses."""
+    return cookies.get(booth_cookie_name(secure))
 
 
 def services(request: Request | WebSocket) -> Services:
@@ -118,12 +129,20 @@ def require_internal(request: Request, *roles: str) -> str:
 
 def set_booth_cookie(response: Response, token: str, secure: bool, max_age_s: int) -> None:
     response.set_cookie(
-        COOKIE_NAME, token, max_age=max_age_s, path="/", secure=secure, httponly=True, samesite="strict"
+        booth_cookie_name(secure),
+        token,
+        max_age=max_age_s,
+        path="/",
+        secure=secure,
+        httponly=True,
+        samesite="strict",
     )
 
 
 def clear_booth_cookie(response: Response, secure: bool) -> None:
-    response.delete_cookie(COOKIE_NAME, path="/", secure=secure, httponly=True, samesite="strict")
+    response.delete_cookie(
+        booth_cookie_name(secure), path="/", secure=secure, httponly=True, samesite="strict"
+    )
 
 
 async def issue_cookie(db: AsyncSession, session_id: uuid.UUID) -> str:
@@ -193,7 +212,7 @@ async def check_booth_cookie(svc: Services, session_id: uuid.UUID, token: str | 
 async def booth_cookie_session(request: Request) -> uuid.UUID:
     """The session of the booth cookie sent, checked as :func:`booth_guard` checks it (live, not idle).
     For the booth's routes that carry no session id (``POST /api/v1/tts``, the clips on the pod)."""
-    token = request.cookies.get(COOKIE_NAME)
+    token = booth_token(request.cookies, services(request).settings.cookie_secure)
     if not token:
         raise unauthorized("booth_cookie_missing")
     async with services(request).sessionmaker() as db:
@@ -212,20 +231,27 @@ async def booth_cookie_session(request: Request) -> uuid.UUID:
 
 async def booth_guard(request: Request, session_id: uuid.UUID) -> None:
     """The booth cookie must belong to this session, be live and have been used in the last idle window."""
-    code = await check_booth_cookie(services(request), session_id, request.cookies.get(COOKIE_NAME))
+    secure = services(request).settings.cookie_secure
+    code = await check_booth_cookie(services(request), session_id, booth_token(request.cookies, secure))
     if code == "session_idle":
         raise SafeError(
             "session_idle",
             "Oturum zaman aşımına uğradı.",
             status_code=401,
-            headers={"Set-Cookie": f"{COOKIE_NAME}=; Max-Age=0; Path=/; Secure; HttpOnly; SameSite=Strict"},
+            headers={"Set-Cookie": _cleared_booth_cookie(secure)},
         )
     if code is not None:
         raise unauthorized(code)
     # The server's idle window slides with each use (``last_seen_at``); the browser's copy of the cookie
     # must slide with it, or the booth drops the cookie ``idle_minutes`` after the visit began however
     # active the patient is (owner's Chrome visit, 2026-12-24). :class:`BoothCookieSlide` re-sends it.
-    request.state.booth_cookie_refresh = request.cookies.get(COOKIE_NAME)
+    request.state.booth_cookie_refresh = booth_token(request.cookies, secure)
+
+
+def _cleared_booth_cookie(secure: bool) -> str:
+    probe = Response()
+    clear_booth_cookie(probe, secure)
+    return next(v.decode("latin-1") for k, v in probe.raw_headers if k == b"set-cookie")
 
 
 class BoothCookieSlide:
@@ -248,7 +274,7 @@ class BoothCookieSlide:
             await self.app(scope, receive, send)
             return
         state = scope.setdefault("state", {})
-        prefix = COOKIE_NAME.encode() + b"="
+        prefix = booth_cookie_name(self.secure).encode() + b"="
 
         async def send_slid(message: Any) -> None:
             if message["type"] == "http.response.start":

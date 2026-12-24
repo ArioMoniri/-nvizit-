@@ -13,8 +13,8 @@ from onvizit_api import consent, languages, metrics, patient_records, research, 
 from onvizit_api.booth_service import BoothService, conflict, not_found
 from onvizit_api.canonical import iso, utcnow
 from onvizit_api.deps import (
-    COOKIE_NAME,
     booth_guard,
+    booth_token,
     clear_booth_cookie,
     destroy_cookies,
     end_booth_cookie,
@@ -193,7 +193,9 @@ async def reset_booth(request: Request, response: Response) -> dict[str, Any]:
     every other cookie of its session, stop working at once, so a replayed request gets 401. Answers 200
     with or without a cookie; it never says whether one was live."""
     async with tx(request) as db:
-        await end_booth_cookie(db, request.cookies.get(COOKIE_NAME), "reset")
+        await end_booth_cookie(
+            db, booth_token(request.cookies, services(request).settings.cookie_secure), "reset"
+        )
     clear_booth_cookie(response, services(request).settings.cookie_secure)
     response.headers["Cache-Control"] = "no-store"
     return {"ok": True}
