@@ -15,6 +15,18 @@ export function lowPower(): boolean {
 export type StageKind = "pip" | "call" | "hv" | "done";
 
 /**
+ * The page never moves sideways. The portrait column scrolls vertically (`overflow-y: auto`), and with that its
+ * `overflow-x: clip` computes to `hidden`, which is still a scroll container: a focus move during an entrance
+ * (a card or a key that slides in) can scroll the page sideways and leave the whole stage shifted off the screen
+ * (seen on a loaded machine: 44 px at 360 px wide). `scrollLeft` 0 is the start edge in both directions (ltr and
+ * the Arabic rtl), so the page is put back there at once.
+ */
+export function holdSideways(e: { currentTarget: HTMLElement }): void {
+  const el = e.currentTarget;
+  if (el.scrollLeft !== 0) el.scrollLeft = 0;
+}
+
+/**
  * The page of the stage view: one neutral page colour, one warm light low on the page that swells a little
  * with the patient's voice, and the logo once, small. `dir` mirrors the whole layout for Arabic.
  */
@@ -77,6 +89,7 @@ export function StageRoot({
       data-iz={iz || undefined}
       {...Object.fromEntries(Object.entries(flags ?? {}).map(([k, v]) => [`data-${k}`, v]))}
       style={{ "--lv": level.toFixed(3), ...vars } as CSSProperties}
+      onScroll={holdSideways}
     >
       <div className="sg-light" aria-hidden="true" />
       <div className="sg-actor sg-rest" aria-hidden="true" />
