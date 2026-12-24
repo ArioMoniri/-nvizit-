@@ -137,7 +137,8 @@ export default function StageScreen({
   phrases,
   presentation,
   children,
-}: ScreenProps & { phrases: Phrases | null; presentation: Presentation; children?: ReactNode }) {
+  notice,
+}: ScreenProps & { phrases: Phrases | null; presentation: Presentation; children?: ReactNode; /** The booth's error notice: it stands in her words' lane, under them, never over the keys. */ notice?: ReactNode }) {
   const { t, lang } = useI18n();
   const s = t.stage;
   const reduced = usePrefersReducedMotion();
@@ -2193,6 +2194,9 @@ export default function StageScreen({
               </p>
             ) : null}
             {micFault ? <MicNotice info={micFault} onType={openKb} onRetry={stt.retry} /> : null}
+            {/* Owner bug (bundle 4): a failed request's notice in the words' lane, like the microphone's: never over
+                the answer keys, the dock, her words or the island. */}
+            {notice ? <div className="sg-notice">{notice}</div> : null}
             </div>
             {/* Beside the keyboard sheet the way out stands under her words, not under the keys. */}
             {dock.alt && osk ? (
