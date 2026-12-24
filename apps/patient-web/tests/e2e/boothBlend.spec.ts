@@ -147,10 +147,11 @@ for (const [name, size] of [...SIZES, ["wide-desktop", { width: 1600, height: 12
   test(`the notepad's frame melts into the page, no edge, ${name}`, async ({ browser }) => {
     const page = await open(browser, size);
     await page.locator(".sg-bar button").click();
-    await expect(page.locator(".sg-turnpad__still[data-on]")).toBeVisible({ timeout: 15_000 });
-    await page.waitForTimeout(500);
+    // (kit 3f.2: the page lies on the clip's own last frame, the clip held on it or its still: one box, one feather)
+    await expect(page.locator(".sg-turnpad")).toHaveAttribute("data-phase", "page", { timeout: 15_000 });
+    await page.waitForTimeout(800);
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/notepad-${name}.png` });
-    const still = (await page.locator(".sg-turnpad__still").boundingBox())!;
+    const still = (await page.locator(".sg-turnpad__cam").boundingBox())!;
     const view = page.viewportSize()!;
     // the written page lies over the still's middle: measured on the frame alone
     await addRule(page, ".sg-turnpad .sg-note, .sg-turnpad button, .sg-note-x { visibility: hidden !important; }");

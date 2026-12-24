@@ -4,8 +4,8 @@ import { FixtureApi, type Scenario } from "./fixtureApi";
 /**
  * Kit 3f.2 (owner finding 10): no snap between the last frame of the notepad turn and the summary page, on the way
  * in or out. The clip's last presented frame and the first frame of the page are compared pixel by pixel (frame
- * captures, the clip's box on the screen): the page's still is the clip's own last frame, at the same place and
- * scale. The written page then lies exactly on that frame's paper, measured from the frame itself (the
+ * captures, the clip's box on the screen): the clip stays, held on its last frame, under the page, at the same
+ * place and scale (nothing is swapped in its place, so no browser's own colours for video can show). The written page then lies exactly on that frame's paper, measured from the frame itself (the
  * manifest's `last_page`). On the way out the camera moves back to the same frame before the notepad fades.
  * WebKit as well (E2E_WEBKIT=1).
  */
@@ -18,8 +18,9 @@ const CONSENTS = ["health_data_processing", "ai_processing_cross_border"];
 const visit: Scenario = { resumeAt: "question_2", language: "tr", presentation: { host: { intro_lines: [] } }, collected: true, collectedSkipped: ["pain_score"] };
 /** The paper on the clip's last frame (public/stage/clips/manifest.json `last_page`, measured on the frame). */
 const LAST_PAGE = { portrait: [0.1306, 0.2219, 0.7537, 0.6099], landscape: [0.3005, 0.1231, 0.4089, 0.8769] } as const;
-/** Mean and 99th-percentile channel difference (0..255) allowed between the two frames (the still is the
- * frame itself, encoded once more, measured 1.2 to 1.9 mean, 4 to 11 at p99, Chromium and WebKit). */
+/** Mean and 99th-percentile channel difference (0..255) allowed between the two frames. The clip stays held on
+ * its last frame (a still of it in its place measured 1.2 to 1.9 in Chromium and Linux WebKit, but about 6 in
+ * Safari 26, which shows a video's colours apart from an image's). */
 const MEAN = 3;
 const P99 = 16;
 
@@ -120,8 +121,10 @@ for (const size of SIZES) {
     const still = cam.locator("img.sg-turnpad__still[data-matched]");
     await page.locator(".sg-bar button").click();
     await expect(video).toBeAttached();
-    // The camera held where the clip plays, the page's still and the writing out of the way: the clip's own end.
-    await rule(page, "hold", ".sg-turnpad__cam { transform: none !important; transition: none !important; } .sg-turnpad .sg-note, .sg-note-x { visibility: hidden !important; } .sg-turnpad__still[data-matched] { opacity: 0 !important; transition: none !important; }");
+    // The camera held where the clip plays and the writing out of the way; nothing else touched: what the booth
+    // itself presents at the clip's end and then on the page.
+    const HOLD = ".sg-turnpad__cam { transform: none !important; transition: none !important; } .sg-turnpad .sg-note, .sg-note-x { visibility: hidden !important; }";
+    await rule(page, "hold", HOLD);
     await expect(pad).toHaveAttribute("data-phase", /zoom|page/, { timeout: 15_000 });
     const played = await video.evaluate((v: HTMLVideoElement) => ({ ended: v.ended, error: v.error?.code ?? null, t: v.currentTime, d: v.duration }));
     test.skip(played.error !== null, `this browser build cannot play the clip (media error ${played.error})`);
@@ -130,9 +133,11 @@ for (const size of SIZES) {
     const box = (await cam.boundingBox())!;
     await two();
     const lastFrame = await page.screenshot();
-    // The first frame of the page: the still in the clip's place (the clip no longer seen).
-    await rule(page, "hold", ".sg-turnpad__cam { transform: none !important; transition: none !important; } .sg-turnpad .sg-note, .sg-note-x { visibility: hidden !important; } .sg-turnpad__still[data-matched] { opacity: 1 !important; transition: none !important; } .sg-turnpad__clip { visibility: hidden !important; }");
-    await two();
+    // The page: its backdrop is that same frame (the clip held on it, nothing swapped in its place).
+    await expect(pad).toHaveAttribute("data-phase", "page", { timeout: 3000 });
+    await page.waitForTimeout(400);
+    await expect(still).not.toHaveAttribute("data-on", /.*/);
+    await expect(video).toBeVisible();
     const firstPage = await page.screenshot();
     const din = await diff(page, lastFrame, firstPage, box);
     test.info().annotations.push({ type: "in", description: `mean ${din.mean.toFixed(2)}, p99 ${din.p99}` });
