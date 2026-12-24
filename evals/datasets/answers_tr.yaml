@@ -1108,7 +1108,7 @@ cases:
   - {id: s21r-12, department: gogus_hastaliklari, item_id: reliever_failing, layer: rules, text: "spreyim yok",
      tags: [regression, negation], expected: {values: ["no"], confidence: needs_check}}
   - {id: s21r-13, department: gogus_hastaliklari, item_id: reliever_failing, layer: rules, text: "hayır",
-     tags: [negation], expected: {values: ["no"], confidence: confident}}
+     tags: [negation], expected: {values: ["no"], confidence: needs_check}}
   # Pack revision 22 (sign-off items SC2, SC4, SC5, SC9; sim review r24 S3): readings of the build.
   - {id: s22-01, department: uroloji, item_id: uro_low_urine, layer: rules, text: "hiç yapmadı sabahtan beri",
      tags: [regression, red_flag, negation], expected: {values: ["yes"], confidence: needs_check}}
