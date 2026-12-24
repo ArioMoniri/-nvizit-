@@ -21,7 +21,7 @@ from typing import Any
 
 import pytest
 from onvizit_devtools.identities import IdentityGenerator
-from onvizit_protocols import PackRegistry
+from onvizit_protocols import PackRegistry, onset_subject
 from onvizit_protocols.phrases import load_phrases
 from onvizit_protocols.previsit import OWN_LANGUAGE_TR
 from onvizit_protocols.story import readback_closing
@@ -67,7 +67,9 @@ def _texts(lang: str, department: str = DEPARTMENT) -> set[str]:
     """Every signed patient text of the department in ``lang`` (questions, options, help, wordings) and the
     booth's signed phrases in it (the closing question)."""
     phrases = {p.text for p in load_phrases(PACKS.parent / "phrases", lang).phrases}
-    return {c.text for c in REGISTRY.localized(department, lang).clips.values()} | phrases
+    # Kit 3f.2e (SIGNOFF row 42, C-MED and owner signed): the Turkish onset question names the complaint.
+    onset = onset_subject.SIGNED_TR if lang == "tr" else frozenset()
+    return {c.text for c in REGISTRY.localized(department, lang).clips.values()} | phrases | onset
 
 
 async def _visit(pod: Any, tc: str, lang: str) -> tuple[str, dict[str, Any], list[str]]:
