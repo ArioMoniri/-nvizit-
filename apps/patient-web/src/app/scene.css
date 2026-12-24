@@ -217,11 +217,79 @@
   opacity: 1;
   transform: scale(0.9);
 }
-/* the seal goes with the sheet: hidden while the sheet flies or drifts, back on the table */
-.stg:is([data-scene="plane"], [data-scene="drift"], [data-scene="land"]) .sg-stamp {
+/* the signature (v1.0.0 redo): signed across the seal's place, the seal then settles over it */
+.sg-sign {
+  position: absolute;
+  top: calc(-1.1rem + clamp(7.5rem, 24%, 9.5rem) * 0.36);
+  inset-inline-end: calc(-0.9rem - clamp(7.5rem, 24%, 9.5rem) * 0.08);
+  z-index: 2;
+  width: calc(clamp(7.5rem, 24%, 9.5rem) * 1.16);
+  aspect-ratio: 200 / 80;
+  pointer-events: none;
+  direction: ltr;
+}
+.sg-sign svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.sg-sign__ink {
+  fill: none;
+  stroke: #262e48;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 1;
+  opacity: 0.92;
+}
+.sg-pen {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  opacity: 0;
+  will-change: transform, opacity;
+  z-index: 4;
+}
+.sg-pen__svg {
+  position: absolute;
+  left: -12px;
+  top: -124px;
+  width: 1.3rem;
+  height: auto;
+  overflow: visible;
+  transform-origin: 12px 124px;
+  filter: drop-shadow(0.35rem 0.4rem 0.35rem rgba(29, 29, 31, 0.18));
+}
+.sg-plane__sig {
+  fill: none;
+  stroke: #262e48;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+  opacity: 0.8;
+}
+.sg-plane__flap {
+  opacity: 0;
+  stroke: rgba(38, 46, 72, 0.12);
+  stroke-width: 0.75;
+  vector-effect: non-scaling-stroke;
+}
+.sg-plane__crease {
+  fill: none;
+  stroke: rgba(38, 46, 72, 0.18);
+  stroke-width: 0.75;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
   opacity: 0;
 }
-.stg[data-scene="zoom"] .sg-stamp {
+/* the seal goes with the sheet: hidden while the sheet flies or drifts, back on the table */
+.stg:is([data-scene="plane"], [data-scene="drift"], [data-scene="land"]) :is(.sg-stamp, .sg-sign) {
+  opacity: 0;
+}
+.stg[data-scene="zoom"] :is(.sg-stamp, .sg-sign) {
   animation: sg-scene-fade var(--sc-zoom) linear both;
 }
 .sg-plane__seal {
@@ -403,6 +471,7 @@
 /* ───────── the paper plane (approved, no research) ───────── */
 .stg[data-scene="plane"] .sg-paper {
   opacity: 0;
+  transition: opacity 0s 34ms;
 }
 .stg[data-scene="plane"] :is(.sg-dock, .sg-alt) {
   opacity: 0;
@@ -424,11 +493,13 @@
   stroke: var(--sg-accent);
   stroke-width: 2.5;
   stroke-linecap: round;
+  stroke-dasharray: 1;
   opacity: 0;
 }
 .sg-plane__sheet {
   position: absolute;
   transform-origin: 50% 50%;
+  backface-visibility: hidden;
   filter: drop-shadow(0 0.5rem 0.9rem rgba(29, 29, 31, 0.22));
   will-change: transform;
 }

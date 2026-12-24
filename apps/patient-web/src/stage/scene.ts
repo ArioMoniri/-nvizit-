@@ -13,12 +13,15 @@ import { MANIFEST, type ClipInfo, type Manifest, type SceneClipKey } from "./mas
  * - `plane`: approved without research: the sheet folds into a paper plane that flies to the doctor.
  * - `drift`: approved with research: the sheet drifts down like paper in the wind onto the table, and
  *   the camera zooms in for the read-aloud.
- * - `stamp` (#449, decision 211): approved, before the plane or the drift: the round "approved" seal slams
- *   down onto the sheet, then a short sparkle and a star. Under reduced motion it is the fade, then the seal
- *   rests on the sheet.
+ * - `stamp` (#449, decision 211; redone for v1.0.0 by the owner's word, "too fast"): approved, before the
+ *   plane or the drift: a pen comes in and signs the sheet with one unhurried stroke, lifts away, and the
+ *   round "approved" seal settles softly beside the signature (`sign`, `seal`), then a still beat (`rest`).
+ *   Under reduced motion it is the fade, then the seal and the signature rest on the sheet.
+ * - `plane` is two folds with perspective and shading (`fold`), a beat in the hand (`hold`), then a gentle
+ *   ease-in-out arc off the screen with a soft trail (`fly`). Sign + plane together: about 5 s.
  */
 export type Scene = "print" | "plane" | "drift" | "stamp";
-export type Phase = "gather" | "walk" | "print" | "settle" | "fold" | "fly" | "drift" | "land" | "zoom" | "stamp";
+export type Phase = "gather" | "walk" | "print" | "settle" | "fold" | "hold" | "fly" | "drift" | "land" | "zoom" | "sign" | "seal" | "rest";
 
 export interface Step {
   phase: Phase;
@@ -36,23 +39,32 @@ export const TIMELINES: Record<Scene, readonly Step[]> = {
     { phase: "print", ms: 1250, waits: true },
     { phase: "settle", ms: 450 },
   ],
+  // v1.0.0 redo: two folds (the corners in, then the halves), a beat, then the arc away.
   plane: [
-    { phase: "fold", ms: 800 },
-    { phase: "fly", ms: 900 },
+    { phase: "fold", ms: 1200 },
+    { phase: "hold", ms: 280 },
+    { phase: "fly", ms: 1700 },
   ],
   drift: [
     { phase: "drift", ms: 1450 },
     { phase: "land", ms: 300 },
     { phase: "zoom", ms: 650 },
   ],
-  // About a second: the slam takes the first 40 %, the sparkle and the star the rest.
-  stamp: [{ phase: "stamp", ms: 950 }],
+  // v1.0.0 redo: the pen signs (about 1.1 s of stroke), lifts away while the seal settles, then a still beat.
+  stamp: [
+    { phase: "sign", ms: 1300 },
+    { phase: "seal", ms: 600 },
+    { phase: "rest", ms: 350 },
+  ],
 };
 
 /** Under reduced motion or on a weak device a scene is one fade of this long. */
 export const FADE_MS = 240;
 /** The longest a scene pair may move (the printing, then the plane or the drift): the owner's budget is about 6 s. */
 export const BUDGET_MS = 6000;
+/** The end of the visit (sign, fold, fly) is unhurried: the owner's brief is about 4 to 6 s in all. */
+export const END_MIN_MS = 4000;
+export const END_MAX_MS = 6000;
 
 export const sceneMs = (scene: Scene): number => TIMELINES[scene].reduce((a, s) => a + s.ms, 0);
 
@@ -125,3 +137,11 @@ export const PLANE_PATHS = {
 } as const;
 /** The plane's shaded wing and centre crease, shown once it has folded. */
 export const PLANE_WING = "M60 0 L60 118 L116 140 Z";
+/** The first fold's two corner flaps (each top corner laid over to the centre line), shaded as their backs. */
+export const PLANE_FLAPS = ["M0 60 L60 0 L60 60 Z", "M120 60 L60 0 L60 60 Z"] as const;
+/**
+ * The signature: one flowing stroke, no letters (nothing to read, nothing to translate), in a 200 x 80 box.
+ * The pen's nib follows it as it is drawn.
+ */
+export const SIGNATURE_PATH =
+  "M8 58 C 16 26, 30 20, 32 40 C 34 62, 22 70, 24 52 C 26 34, 46 32, 50 50 C 54 66, 60 64, 64 44 C 66 32, 72 32, 72 46 C 72 60, 80 66, 88 48 C 92 38, 98 32, 100 46 C 102 60, 94 70, 92 58 C 90 46, 110 40, 120 48 C 128 54, 136 52, 146 38 C 128 72, 64 72, 30 66";

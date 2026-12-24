@@ -190,12 +190,12 @@ for (const lang of ["tr", "ar"] as const) {
     await expect(root(page)).not.toHaveAttribute("data-scene", /.*/, { timeout: 8000 });
     await page.locator(".sg-dock .sg-key--pri").click();
     await expect(page.locator(".sg-plane")).toBeVisible();
-    await frame(page, `plane-${lang}-1-lift`, 240);
-    await frame(page, `plane-${lang}-2-fold`, 560);
-    await frame(page, `plane-${lang}-3-fly`, 1250);
-    await expect(page.locator(".sg-fin h1")).toBeVisible({ timeout: 5000 });
-    // Fold and flight within 2 s (the frames above hold the motion while they are taken).
-    if (!SHOTS) expect(await toFinish(page)).toBeLessThan(3500);
+    await frame(page, `plane-${lang}-1-lift`, 300);
+    await frame(page, `plane-${lang}-2-fold`, 700);
+    await frame(page, `plane-${lang}-3-fly`, 2300);
+    await expect(page.locator(".sg-fin h1")).toBeVisible({ timeout: 8000 });
+    // v1.0.0 redo: sign, fold and flight unhurried, about 5.4 s in all (the frames above hold the motion).
+    if (!SHOTS) expect(await toFinish(page)).toBeLessThan(7500);
     expect(api.posts("/story/decision")).toEqual([{ decision: "approved", story_sha256: expect.stringMatching(/^[0-9a-f]{64}$/) }]);
     await page.waitForTimeout(1600);
     await frame(page, `plane-${lang}-4-confirmation`);

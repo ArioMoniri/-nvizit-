@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
-import { PLANE_PATHS, PLANE_WING, sceneClip } from "./scene";
+import { PLANE_FLAPS, PLANE_PATHS, PLANE_WING, SIGNATURE_PATH, TIMELINES, sceneClip } from "./scene";
 
 /**
  * The drawn props of the last scenes (RB-61), in the booth's clay look: soft, rounded, lit from the top
@@ -56,12 +56,41 @@ export function Printer() {
   );
 }
 
+/** Points along an SVG path (its own units), evenly by length; empty where the browser cannot measure it. */
+function samplePath(path: SVGPathElement | null, n: number): { x: number; y: number }[] {
+  if (!path || typeof path.getTotalLength !== "function" || typeof path.getPointAtLength !== "function") return [];
+  try {
+    const len = path.getTotalLength();
+    if (!(len > 0)) return [];
+    return Array.from({ length: n + 1 }, (_, i) => {
+      const p = path.getPointAtLength((len * i) / n);
+      return { x: p.x, y: p.y };
+    });
+  } catch {
+    return [];
+  }
+}
+
+/** A point on the quadratic curve p0, p1, p2 at t, and the curve's heading there (radians). */
+function quad(p0: [number, number], p1: [number, number], p2: [number, number], t: number) {
+  const u = 1 - t;
+  const x = u * u * p0[0] + 2 * u * t * p1[0] + t * t * p2[0];
+  const y = u * u * p0[1] + 2 * u * t * p1[1] + t * t * p2[1];
+  const dx = 2 * u * (p1[0] - p0[0]) + 2 * t * (p2[0] - p1[0]);
+  const dy = 2 * u * (p1[1] - p0[1]) + 2 * t * (p2[1] - p1[1]);
+  return { x, y, a: Math.atan2(dy, dx) };
+}
+
 /**
- * The paper plane: the printed sheet, drawn over the paper at its place, folds (the outline morphs
- * sheet, folded, plane) and flies off toward the inline end and up with a dotted trail. Web Animations
- * with measured numbers; `skip` (a new number) ends it at once. Calls `onDone` once.
+ * The paper plane (v1.0.0 redo: the owner found the old one rushed). The printed sheet, drawn over the
+ * paper at its place, lifts a little, folds its two top corners to the centre line (first fold, tipped
+ * back in perspective, the flaps' backs shaded), then closes its halves along the centre (second fold,
+ * turned on its long axis, the wing shaded) into a plane; it rests a beat, then glides away on one smooth
+ * ease-in-out arc toward the top corner on the inline end, nose along its path, banking gently, with a soft
+ * trail drawn behind it. Transforms and opacity only (plus the outline morph); `skip` (a new number) ends
+ * it at once. Calls `onDone` once.
  */
-export function PaperPlane({ from, rtl, skip, onDone, foldMs, flyMs }: { from: DOMRect; rtl: boolean; skip: number; onDone: () => void; foldMs: number; flyMs: number }) {
+export function PaperPlane({ from, rtl, skip, onDone, foldMs, holdMs = 0, flyMs }: { from: DOMRect; rtl: boolean; skip: number; onDone: () => void; foldMs: number; holdMs?: number; flyMs: number }) {
   const wrap = useRef<HTMLDivElement>(null);
   const trail = useRef<SVGPathElement>(null);
   const anims = useRef<Animation[]>([]);
@@ -77,59 +106,86 @@ export function PaperPlane({ from, rtl, skip, onDone, foldMs, flyMs }: { from: D
   // Where it leaves the screen: past the top corner on the inline end.
   const tx = (rtl ? -cx - 160 : W - cx + 160) as number;
   const ty = -cy - 180;
-  const plane = Math.min(120, Math.max(72, from.width * 0.22));
+  const plane = Math.min(132, Math.max(80, from.width * 0.24));
   const kx = plane / from.width;
-  /** The sheet in her hand before it folds: about a third of the printed one. */
-  const hand = Math.min(from.width, Math.max(160, from.width * 0.42));
   const ky = (plane * 4) / 3 / from.height;
+  /** The sheet in the hand while it folds: about half the printed one, its own proportions. */
+  const hand = Math.min(1, Math.max(200, from.width * 0.5) / from.width, Math.max(240, from.height * 0.5) / from.height);
+  // The arc: out and up, bowed below the straight line (a glide, not a throw).
+  const p1: [number, number] = [tx * 0.55, ty * 0.12];
 
   useLayoutEffect(() => {
     const el = wrap.current;
     const path = el?.querySelector<SVGPathElement>(".sg-plane__shape");
     const wing = el?.querySelector<SVGPathElement>(".sg-plane__wing");
     const lines = el?.querySelector<SVGGElement>(".sg-plane__lines");
+    const flaps = Array.from(el?.querySelectorAll<SVGPathElement>(".sg-plane__flap") ?? []);
+    const crease = el?.querySelector<SVGPathElement>(".sg-plane__crease");
     if (!el || !path || typeof el.animate !== "function") {
       done.current();
       return;
     }
-    const ease = "cubic-bezier(0.45, 0, 0.25, 1)";
+    const io = "cubic-bezier(0.65, 0, 0.35, 1)";
+    const P = "perspective(900px)";
+    const timing = { duration: foldMs, fill: "forwards" as const };
     const fold: Animation[] = [
-      // The sheet is taken up to a hand's size first (its own proportions), then folds as it shrinks to the plane.
       el.animate(
         [
-          { transform: "none" },
-          { transform: `scale(${hand / from.width})`, offset: 0.3 },
-          { transform: `scale(${kx * 1.25}, ${ky * 1.25})`, offset: 0.7 },
-          { transform: `scale(${kx}, ${ky})` },
+          { transform: `${P} rotateX(0deg) rotateY(0deg) scale(1, 1)`, offset: 0, easing: io },
+          // lifted off the page
+          { transform: `${P} rotateX(0deg) rotateY(0deg) scale(${0.97}, ${0.97})`, offset: 0.12, easing: io },
+          // first fold: taken to the hand, tipped back as the corners come in
+          { transform: `${P} rotateX(12deg) rotateY(0deg) scale(${hand}, ${hand})`, offset: 0.45, easing: io },
+          // the crease is pressed
+          { transform: `${P} rotateX(5deg) rotateY(0deg) scale(${hand}, ${hand})`, offset: 0.55, easing: io },
+          // second fold: the halves close, turned on the long axis
+          { transform: `${P} rotateX(4deg) rotateY(${-side * 34}deg) scale(${kx * 1.15}, ${ky * 1.15})`, offset: 0.85, easing: io },
+          { transform: `${P} rotateX(0deg) rotateY(0deg) scale(${kx}, ${ky})`, offset: 1 },
         ],
-        { duration: foldMs, easing: ease, fill: "forwards" },
+        timing,
       ),
-      path.animate([{ d: `path("${PLANE_PATHS.sheet}")` }, { d: `path("${PLANE_PATHS.sheet}")`, offset: 0.3 }, { d: `path("${PLANE_PATHS.folded}")`, offset: 0.62 }, { d: `path("${PLANE_PATHS.plane}")` }] as Keyframe[], { duration: foldMs, easing: ease, fill: "forwards" }),
-      ...(wing ? [wing.animate([{ opacity: 0 }, { opacity: 0, offset: 0.75 }, { opacity: 1 }], { duration: foldMs, fill: "forwards" })] : []),
-      ...(lines ? [lines.animate([{ opacity: 1 }, { opacity: 1, offset: 0.25 }, { opacity: 0, offset: 0.5 }, { opacity: 0 }], { duration: foldMs, fill: "forwards" })] : []),
+      path.animate(
+        [
+          { d: `path("${PLANE_PATHS.sheet}")`, offset: 0, easing: io },
+          { d: `path("${PLANE_PATHS.sheet}")`, offset: 0.14, easing: io },
+          { d: `path("${PLANE_PATHS.folded}")`, offset: 0.45, easing: io },
+          { d: `path("${PLANE_PATHS.folded}")`, offset: 0.55, easing: io },
+          { d: `path("${PLANE_PATHS.plane}")`, offset: 0.88 },
+          { d: `path("${PLANE_PATHS.plane}")`, offset: 1 },
+        ] as Keyframe[],
+        timing,
+      ),
+      // the flaps' backs: shade in as they come over, and go with the second fold
+      ...flaps.map((f) => f.animate([{ opacity: 0 }, { opacity: 0, offset: 0.14 }, { opacity: 1, offset: 0.42 }, { opacity: 1, offset: 0.58 }, { opacity: 0, offset: 0.8 }, { opacity: 0 }], timing)),
+      ...(crease ? [crease.animate([{ opacity: 0 }, { opacity: 0, offset: 0.4 }, { opacity: 1, offset: 0.55 }, { opacity: 1, offset: 0.8 }, { opacity: 0.6 }], timing)] : []),
+      ...(wing ? [wing.animate([{ opacity: 0 }, { opacity: 0, offset: 0.58 }, { opacity: 0.9, offset: 0.86 }, { opacity: 0.75 }], timing)] : []),
+      ...(lines ? [lines.animate([{ opacity: 1 }, { opacity: 1, offset: 0.12 }, { opacity: 0, offset: 0.4 }, { opacity: 0 }], timing)] : []),
     ];
-    // The nose turns toward where it goes, it dips once (the throw), then climbs away.
-    const rot = side * 52;
-    const fly = el.animate(
-      [
-        { transform: `translate(0px, 0px) rotate(0deg) scale(${kx}, ${ky})`, opacity: 1 },
-        { transform: `translate(${-side * 18}px, 14px) rotate(${side * 18}deg) scale(${kx}, ${ky})`, offset: 0.16 },
-        { transform: `translate(${tx * 0.45}px, ${ty * 0.25}px) rotate(${rot}deg) scale(${kx * 0.85}, ${ky * 0.85})`, offset: 0.55 },
-        { transform: `translate(${tx}px, ${ty}px) rotate(${rot + side * 8}deg) scale(${kx * 0.55}, ${ky * 0.55})`, opacity: 0.9 },
-      ],
-      { duration: flyMs, delay: foldMs, easing: "cubic-bezier(0.5, 0, 0.75, 0.6)", fill: "forwards" },
-    );
+    // The glide: sampled along the arc, the nose (up in its own drawing) turned along the path, banking a little.
+    const N = 14;
+    const kf: Keyframe[] = [];
+    for (let i = 0; i <= N; i += 1) {
+      const t = i / N;
+      const q = quad([0, 0], p1, [tx, ty], t);
+      const heading = (q.a * 180) / Math.PI + 90;
+      // At rest the nose is up; it turns onto the path over the first fifth.
+      const turn = Math.min(1, t / 0.2);
+      const ease = turn * turn * (3 - 2 * turn);
+      const rot = heading * ease;
+      const s = 1 - 0.45 * t * t;
+      const bank = 1 - 0.14 * Math.sin(Math.PI * t);
+      kf.push({ transform: `translate(${q.x.toFixed(1)}px, ${q.y.toFixed(1)}px) rotate(${rot.toFixed(2)}deg) scale(${(kx * s * bank).toFixed(4)}, ${(ky * s).toFixed(4)})`, opacity: t > 0.85 ? 1 - (t - 0.85) / 0.15 : 1, offset: t });
+    }
+    const fly = el.animate(kf, { duration: flyMs, delay: foldMs + holdMs, easing: "cubic-bezier(0.45, 0, 0.4, 1)", fill: "forwards" });
     const t = trail.current;
-    const len = t?.getTotalLength?.() ?? 0;
-    if (t) t.style.strokeDasharray = `${len}`;
     const draw = t
       ? t.animate(
           [
-            { strokeDashoffset: len, opacity: 0.55 },
-            { strokeDashoffset: 0, opacity: 0.55, offset: 0.8 },
+            { strokeDashoffset: 1, opacity: 0.4 },
+            { strokeDashoffset: 0.25, opacity: 0.35, offset: 0.65 },
             { strokeDashoffset: 0, opacity: 0 },
           ],
-          { duration: flyMs + 200, delay: foldMs + flyMs * 0.12, easing: "cubic-bezier(0.5, 0, 0.75, 0.6)", fill: "both" },
+          { duration: flyMs, delay: foldMs + holdMs + 150, easing: "cubic-bezier(0.4, 0, 0.6, 1)", fill: "both" },
         )
       : null;
     anims.current = [...fold, fly, ...(draw ? [draw] : [])];
@@ -150,27 +206,66 @@ export function PaperPlane({ from, rtl, skip, onDone, foldMs, flyMs }: { from: D
     if (skip) for (const a of anims.current) a.finish();
   }, [skip]);
 
-  // The trail: from the sheet's middle along the same dip and climb, in stage coordinates.
-  const d = `M${cx} ${cy} C ${cx - side * 30} ${cy + 26}, ${cx + tx * 0.3} ${cy + ty * 0.1}, ${cx + tx} ${cy + ty}`;
+  // The trail: the same arc, in stage coordinates.
+  const d = `M${cx} ${cy} Q ${cx + p1[0]} ${cy + p1[1]}, ${cx + tx} ${cy + ty}`;
   return (
     <div className="sg-plane" aria-hidden="true">
       <svg className="sg-plane__trail" width={W} height={H} viewBox={`0 0 ${W} ${H}`}>
-        <path ref={trail} d={d} />
+        <path ref={trail} d={d} pathLength={1} />
       </svg>
       <div ref={wrap} className="sg-plane__sheet" style={{ left: from.left, top: from.top, width: from.width, height: from.height }}>
         <svg viewBox="0 0 120 160" preserveAspectRatio="none">
+          <defs>
+            <linearGradient id="sg-plane-flap" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stopColor="#ffffff" />
+              <stop offset="0.55" stopColor="#f1efea" />
+              <stop offset="1" stopColor="#e4e7ef" />
+            </linearGradient>
+          </defs>
           <path className="sg-plane__shape" d={PLANE_PATHS.sheet} />
-          <path className="sg-plane__wing" d={PLANE_WING} />
           <g className="sg-plane__lines">
             {[18, 30, 42, 54, 66, 78, 90, 102, 114, 126].map((y, i) => (
               <rect key={y} x="12" y={y} width={i % 3 === 2 ? 64 : 96} height="4" rx="2" />
             ))}
-            {/* the approved seal on the sheet (#449) */}
+            {/* the approved seal and the signature on the sheet (#449) */}
             <ellipse className="sg-plane__seal" cx="98" cy="20" rx="13" ry="10" />
+            <path className="sg-plane__sig" d={SIGNATURE_PATH} transform="translate(82 18) scale(0.17)" />
           </g>
+          {PLANE_FLAPS.map((f) => (
+            <path key={f} className="sg-plane__flap" d={f} fill="url(#sg-plane-flap)" />
+          ))}
+          <path className="sg-plane__wing" d={PLANE_WING} />
+          <path className="sg-plane__crease" d="M60 0 L60 118" />
         </svg>
       </div>
     </div>
+  );
+}
+
+/** The pen that signs (clay look: the jacket's navy barrel, a warm metal nib). Its nib is at (0, 0), pointing down. */
+function Pen() {
+  return (
+    <svg className="sg-pen__svg" viewBox="-12 -124 24 130" width="24" height="130" overflow="visible" focusable="false">
+      <defs>
+        <linearGradient id="sg-pen-barrel" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0" stopColor="#3a4566" />
+          <stop offset="1" stopColor="#262e48" />
+        </linearGradient>
+        <linearGradient id="sg-pen-metal" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0" stopColor="#ffffff" />
+          <stop offset="0.55" stopColor="#f1efea" />
+          <stop offset="1" stopColor="#dedad2" />
+        </linearGradient>
+      </defs>
+      <path d="M0 0 L-4.5 -13 Q0 -16 4.5 -13 Z" fill="url(#sg-pen-metal)" />
+      <circle cx="0" cy="-1.2" r="1.1" fill="#262e48" />
+      <rect x="-5" y="-31" width="10" height="19" rx="4.5" fill="#141a2c" />
+      <rect x="-7" y="-114" width="14" height="86" rx="7" fill="url(#sg-pen-barrel)" />
+      <rect x="-7" y="-40" width="14" height="4.5" rx="2.25" fill="url(#sg-pen-metal)" />
+      <rect x="-4.6" y="-108" width="3" height="64" rx="1.5" fill="#fff" opacity="0.32" />
+      <rect x="5" y="-110" width="3.6" height="42" rx="1.8" fill="url(#sg-pen-metal)" />
+      <circle cx="-2.5" cy="-109" r="1.6" fill="#fff" opacity="0.8" />
+    </svg>
   );
 }
 
@@ -185,111 +280,123 @@ function starPath(cx: number, cy: number, r: number, inner = 0.45): string {
   return `M${pts.join(" L")} Z`;
 }
 
-/** The six sparkle streaks around the seal (angles in degrees), drawn from just outside its ring outward. */
-const STREAKS = [-150, -100, -40, 20, 80, 140];
-
 /**
  * The "approved" stamp (#449, decision 211): our own round seal in the booth's blue, in the manner of a
  * rubber stamp (a double ring, the band across with the word, small stars), drawn as SVG and moved by the
  * Web Animations API (no Lottie file, no player: the pod is offline and the reference animation's licence
- * would bind a recolour). It slams down from about twice its size to its resting tilt (-14 degrees), the
- * sheet gives under it once, an ink ring spreads, short streaks spark out and a star twinkles. The word
+ * would bind a recolour). v1.0.0 redo (the owner: "too fast"): first a pen comes in and signs the sheet
+ * with one unhurried stroke along a path (the nib follows the ink), lifts away, and then the seal settles
+ * softly over the signature to its resting tilt (-14 degrees) with one faint ink ring; no slam. The word
  * is the signed "approved" line of the summary (no new words). `play` false: it rests in place (after the
  * scene, or under reduced motion, where `still` makes it one fade). `skip` (a new number) ends it at once.
  * Decorative: the decision itself is announced by the page.
  */
-export function ApprovedStamp({ word, play, still, skip, ms, sheetRef }: { word: string; play: boolean; still: boolean; skip: number; ms: number; sheetRef?: RefObject<HTMLElement | null> }) {
+export function ApprovedStamp({ word, play, still, skip, ms }: { word: string; play: boolean; still: boolean; skip: number; ms: number; sheetRef?: RefObject<HTMLElement | null> }) {
   const el = useRef<HTMLDivElement>(null);
+  const sign = useRef<HTMLDivElement>(null);
   const anims = useRef<Animation[]>([]);
   useLayoutEffect(() => {
     const c = el.current;
+    const box = sign.current;
     if (!c || !play || typeof c.animate !== "function") return;
-    const all = { duration: ms, fill: "both" as const };
-    const seal = c.querySelector<SVGGElement>(".sg-stamp__seal");
+    const ink = box?.querySelector<SVGPathElement>(".sg-sign__ink") ?? null;
+    const pen = box?.querySelector<HTMLDivElement>(".sg-pen") ?? null;
     const ring = c.querySelector<SVGCircleElement>(".sg-stamp__ink");
-    const streaks = Array.from(c.querySelectorAll<SVGLineElement>(".sg-stamp__streak"));
-    const star = c.querySelector<SVGPathElement>(".sg-stamp__star");
-    const sheet = sheetRef?.current;
+    const seal = c.querySelector<SVGGElement>(".sg-stamp__seal");
+    const all = { duration: ms, fill: "both" as const };
     if (still) {
-      anims.current = [c.animate([{ opacity: 0 }, { opacity: 1 }], { ...all, easing: "linear" })];
-    } else {
-      const hit = 0.32;
-      anims.current = [
-        // The slam: from about twice its size, turning to its tilt, faster as it comes down; a small bounce.
-        c.animate(
+      anims.current = [c.animate([{ opacity: 0 }, { opacity: 1 }], { ...all, easing: "linear" }), ...(box ? [box.animate([{ opacity: 0 }, { opacity: 1 }], { ...all, easing: "linear" })] : [])];
+      return;
+    }
+    // The clock: the pen signs over `sign`, the seal settles over `seal`, then the `rest` beat (stage/scene.ts).
+    const signMs = TIMELINES.stamp.find((x) => x.phase === "sign")?.ms ?? ms * 0.6;
+    const sealMs = TIMELINES.stamp.find((x) => x.phase === "seal")?.ms ?? ms * 0.25;
+    const o = (t: number) => Math.min(1, Math.max(0, t / ms));
+    const inAt = o(signMs * 0.15);
+    const outAt = o(signMs * 0.85);
+    const stroke = "cubic-bezier(0.45, 0.05, 0.35, 1)";
+    const list: Animation[] = [];
+    if (box) list.push(box.animate([{ opacity: 1 }, { opacity: 1 }], all));
+    if (ink) list.push(ink.animate([{ strokeDashoffset: 1, offset: 0 }, { strokeDashoffset: 1, offset: inAt, easing: stroke }, { strokeDashoffset: 0, offset: outAt }, { strokeDashoffset: 0, offset: 1 }], all));
+    if (pen && box) {
+      // The nib follows the ink: the path sampled into the box's pixels, on the same curve as the stroke.
+      const k = box.getBoundingClientRect().width / 200;
+      const pts = samplePath(ink, 24).map((p) => ({ x: p.x * k, y: p.y * k }));
+      const first = pts[0] ?? { x: 0, y: 0 };
+      const last = pts[pts.length - 1] ?? first;
+      const at = (p: { x: number; y: number }, r = -24) => `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px) rotate(${r}deg)`;
+      const enter = "cubic-bezier(0.33, 0, 0.2, 1)";
+      const kf: Keyframe[] = [
+        { opacity: 0, transform: `translate(${(first.x + 40).toFixed(1)}px, ${(first.y + 26).toFixed(1)}px) rotate(-16deg)`, offset: 0, easing: enter },
+        { opacity: 1, transform: at(first), offset: inAt },
+      ];
+      // Along the stroke the pen moves with the ink's own easing (the stroke is linear in the samples, eased as a whole).
+      // Sampling the eased progress keeps the nib on the drawn end of the line.
+      const ease = (t: number) => {
+        // cubic-bezier(0.45, 0.05, 0.35, 1) solved numerically
+        let lo = 0;
+        let hi = 1;
+        for (let i = 0; i < 24; i += 1) {
+          const m = (lo + hi) / 2;
+          const x = 3 * (1 - m) * (1 - m) * m * 0.45 + 3 * (1 - m) * m * m * 0.35 + m * m * m;
+          if (x < t) lo = m;
+          else hi = m;
+        }
+        const m = (lo + hi) / 2;
+        return 3 * (1 - m) * (1 - m) * m * 0.05 + 3 * (1 - m) * m * m * 1 + m * m * m;
+      };
+      if (pts.length > 1) {
+        const steps = 24;
+        for (let i = 1; i < steps; i += 1) {
+          const tt = i / steps;
+          const pos = ease(tt) * (pts.length - 1);
+          const j = Math.min(pts.length - 2, Math.floor(pos));
+          const f = pos - j;
+          const p = { x: pts[j]!.x + (pts[j + 1]!.x - pts[j]!.x) * f, y: pts[j]!.y + (pts[j + 1]!.y - pts[j]!.y) * f };
+          kf.push({ opacity: 1, transform: at(p, -24 + Math.sin(tt * Math.PI * 3) * 3), offset: inAt + (outAt - inAt) * tt });
+        }
+      }
+      kf.push({ opacity: 1, transform: at(last), offset: outAt, easing: enter });
+      kf.push({ opacity: 0, transform: `translate(${(last.x + 30).toFixed(1)}px, ${(last.y - 22).toFixed(1)}px) rotate(-30deg)`, offset: Math.min(1, outAt + o(signMs * 0.15 + sealMs * 0.3)) });
+      kf.push({ opacity: 0, transform: `translate(${(last.x + 30).toFixed(1)}px, ${(last.y - 22).toFixed(1)}px) rotate(-30deg)`, offset: 1 });
+      list.push(pen.animate(kf, all));
+    }
+    // The seal settles softly once the signature is down: no slam, no sparkle.
+    const s0 = o(signMs);
+    const s1 = o(signMs + sealMs);
+    const settle = "cubic-bezier(0.22, 1, 0.36, 1)";
+    list.push(
+      c.animate(
+        [
+          { opacity: 0, transform: "scale(1.12) rotate(-9deg)", offset: 0 },
+          { opacity: 0, transform: "scale(1.12) rotate(-9deg)", offset: s0, easing: settle },
+          { opacity: 1, transform: "scale(0.995) rotate(-14deg)", offset: s0 + (s1 - s0) * 0.7 },
+          { opacity: 1, transform: "scale(1) rotate(-14deg)", offset: s1 },
+          { opacity: 1, transform: "scale(1) rotate(-14deg)", offset: 1 },
+        ],
+        all,
+      ),
+    );
+    if (seal) list.push(seal.animate([{ opacity: 0.55, offset: 0 }, { opacity: 0.55, offset: s0 }, { opacity: 0.94, offset: s1 }, { opacity: 0.94, offset: 1 }], all));
+    if (ring)
+      list.push(
+        ring.animate(
           [
-            { opacity: 0, transform: "scale(2.1) rotate(-4deg)", offset: 0, easing: "cubic-bezier(0.55, 0, 0.9, 0.4)" },
-            { opacity: 1, transform: "scale(2.05) rotate(-5deg)", offset: 0.08, easing: "cubic-bezier(0.6, 0, 0.95, 0.5)" },
-            { opacity: 1, transform: "scale(0.9) rotate(-14deg)", offset: hit, easing: "cubic-bezier(0.2, 0.9, 0.3, 1)" },
-            { opacity: 1, transform: "scale(1.05) rotate(-14deg)", offset: hit + 0.1, easing: "cubic-bezier(0.4, 0, 0.3, 1)" },
-            { opacity: 1, transform: "scale(1) rotate(-14deg)", offset: hit + 0.22 },
-            { opacity: 1, transform: "scale(1) rotate(-14deg)", offset: 1 },
+            { opacity: 0, transform: "scale(1)", offset: 0 },
+            { opacity: 0, transform: "scale(1)", offset: s0 + (s1 - s0) * 0.3 },
+            { opacity: 0.25, transform: "scale(1.08)", offset: s0 + (s1 - s0) * 0.6 },
+            { opacity: 0, transform: "scale(1.2)", offset: s1 },
+            { opacity: 0, transform: "scale(1.2)", offset: 1 },
           ],
           all,
         ),
-        ...(seal ? [seal.animate([{ opacity: 0.55 }, { opacity: 0.55, offset: hit - 0.01 }, { opacity: 1, offset: hit + 0.04 }, { opacity: 0.94, offset: 1 }], all)] : []),
-        ...(ring
-          ? [
-              ring.animate(
-                [
-                  { opacity: 0, transform: "scale(0.92)", offset: 0 },
-                  { opacity: 0, transform: "scale(0.92)", offset: hit },
-                  { opacity: 0.45, transform: "scale(1)", offset: hit + 0.03 },
-                  { opacity: 0, transform: "scale(1.45)", offset: hit + 0.4, easing: "cubic-bezier(0.2, 0.6, 0.3, 1)" },
-                  { opacity: 0, transform: "scale(1.45)", offset: 1 },
-                ],
-                all,
-              ),
-            ]
-          : []),
-        ...streaks.map((s, i) =>
-          s.animate(
-            [
-              { opacity: 0, strokeDashoffset: 1, offset: 0 },
-              { opacity: 0, strokeDashoffset: 1, offset: hit + 0.02 + i * 0.012 },
-              { opacity: 1, strokeDashoffset: 0, offset: hit + 0.16 + i * 0.012, easing: "cubic-bezier(0.2, 0.8, 0.3, 1)" },
-              { opacity: 0, strokeDashoffset: -1, offset: hit + 0.38 + i * 0.012 },
-              { opacity: 0, strokeDashoffset: -1, offset: 1 },
-            ],
-            all,
-          ),
-        ),
-        ...(star
-          ? [
-              star.animate(
-                [
-                  { opacity: 0, transform: "scale(0) rotate(-60deg)", offset: 0 },
-                  { opacity: 0, transform: "scale(0) rotate(-60deg)", offset: hit + 0.2 },
-                  { opacity: 1, transform: "scale(1.25) rotate(10deg)", offset: hit + 0.38, easing: "cubic-bezier(0.2, 0.9, 0.3, 1.2)" },
-                  { opacity: 1, transform: "scale(1) rotate(0deg)", offset: hit + 0.5 },
-                  { opacity: 1, transform: "scale(0.9) rotate(0deg)", offset: 1 },
-                ],
-                all,
-              ),
-            ]
-          : []),
-        // The sheet gives once under the blow.
-        ...(sheet && typeof sheet.animate === "function"
-          ? [
-              sheet.animate(
-                [
-                  { transform: "none", offset: 0 },
-                  { transform: "none", offset: hit - 0.01 },
-                  { transform: "translateY(0.22rem) scale(0.992)", offset: hit + 0.03 },
-                  { transform: "none", offset: hit + 0.16, easing: "cubic-bezier(0.3, 0, 0.3, 1)" },
-                  { transform: "none", offset: 1 },
-                ],
-                { duration: ms },
-              ),
-            ]
-          : []),
-      ];
-    }
+      );
+    anims.current = list;
     return () => {
       for (const a of anims.current) a.cancel();
       anims.current = [];
     };
-    // Once per stamp.
+    // Once per signing.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [play]);
   useEffect(() => {
@@ -299,6 +406,17 @@ export function ApprovedStamp({ word, play, still, skip, ms, sheetRef }: { word:
   // The word fits the band: shorter words keep the full size, a long one (Russian) is set smaller.
   const size = Math.min(30, 168 / Math.max(1, word.length * 0.64));
   return (
+    <>
+    <div ref={sign} className="sg-sign" aria-hidden="true" data-testid="signature" data-play={play || undefined}>
+      <svg viewBox="0 0 200 80" focusable="false">
+        <path className="sg-sign__ink" d={SIGNATURE_PATH} pathLength={1} />
+      </svg>
+      {play && !still ? (
+        <div className="sg-pen">
+          <Pen />
+        </div>
+      ) : null}
+    </div>
     <div ref={el} className="sg-stamp" aria-hidden="true" data-testid="approved-stamp" data-play={play || undefined}>
       <svg viewBox="-30 -30 260 260" focusable="false">
         <defs>
@@ -324,12 +442,8 @@ export function ApprovedStamp({ word, play, still, skip, ms, sheetRef }: { word:
             {word}
           </text>
         </g>
-        {STREAKS.map((a) => {
-          const r = (a * Math.PI) / 180;
-          return <line key={a} className="sg-stamp__streak" x1={100 + Math.cos(r) * 108} y1={100 + Math.sin(r) * 108} x2={100 + Math.cos(r) * 128} y2={100 + Math.sin(r) * 128} pathLength={1} />;
-        })}
-        <path className="sg-stamp__star" d={starPath(186, 18, 16, 0.38)} />
       </svg>
     </div>
+    </>
   );
 }

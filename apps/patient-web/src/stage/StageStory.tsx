@@ -189,7 +189,7 @@ export default function StageStory({
       planeDone.current = finish;
       setPlane(rect);
       // Never held up by a plane that cannot fly (no Web Animations, a hidden page).
-      window.setTimeout(finish, ms("plane", "fold") + ms("plane", "fly") + 600);
+      window.setTimeout(finish, sceneMs("plane") + 600);
     });
 
   const fix = async () => {
@@ -504,7 +504,7 @@ export default function StageStory({
               {s.notApprove}
             </button>
           )}
-          {plane ? <PaperPlane from={plane} rtl={rtl} skip={planeSkip} foldMs={ms("plane", "fold")} flyMs={ms("plane", "fly")} onDone={() => planeDone.current?.()} /> : null}
+          {plane ? <PaperPlane from={plane} rtl={rtl} skip={planeSkip} foldMs={ms("plane", "fold")} holdMs={ms("plane", "hold")} flyMs={ms("plane", "fly")} onDone={() => planeDone.current?.()} /> : null}
           {/* A tap anywhere ends the scene at once; the content is already in place under it. */}
           {moving ? <div className="sg-skip" aria-hidden="true" data-testid="scene-skip" onPointerDown={skip} /> : null}
           {children}
