@@ -1,5 +1,6 @@
 import pkg from "../../package.json";
 import { api, type LineReport, type LineTiming } from "@/lib/api";
+import { sha256Hex } from "@/lib/sha256";
 
 /**
  * RB-57: what the booth measures about the lines it says, and the line a report is about.
@@ -52,8 +53,9 @@ export function clipIdOf(url: string | null | undefined): string | null {
 /** First 16 hex of the sha256 of the words: the same wording id the traces and the catalogue use. */
 export async function wordingId(text: string): Promise<string | null> {
   const subtle = typeof crypto !== "undefined" ? crypto.subtle : undefined;
-  if (!subtle || !text) return null;
+  if (!text) return null;
   try {
+    if (!subtle) return sha256Hex(text).slice(0, 16); // plain http: no Web Crypto
     const digest = await subtle.digest("SHA-256", new TextEncoder().encode(text));
     return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("").slice(0, 16);
   } catch {
