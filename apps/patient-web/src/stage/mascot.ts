@@ -318,19 +318,21 @@ export interface Frame {
 }
 
 /** What to show for a state: the clip with its rate and sound, or the still when clips are off or broken. */
-export function frame(st: MascotState, settings: MascotSettings, manifest: Manifest = MANIFEST, mouths: Mouths = MOUTHS): Frame {
+export function frame(st0: MascotState, settings: MascotSettings, manifest: Manifest = MANIFEST, mouths: Mouths = MOUTHS): Frame {
+  void mouths; // kept for callers; 1.0.0a draws no mouth over her
+  const lip = st0.playing === "speaking" && st0.lip && !st0.failed.includes(st0.lip) && st0.held !== st0.lip ? st0.lip : null;
+  // Owner hotfix 2026-12-24 (1.0.0a): she is seen speaking only in a real lip-synced video of the line. Without
+  // one (it is over, late, held or broken) she stays on her listening video: never a drawn mouth, never the
+  // generic speaking loop (its mouth moves whatever the voice says).
+  const st: MascotState = st0.playing === "speaking" && !lip ? { ...st0, playing: "look_up" } : st0;
   const key = CLIP[st.playing];
   const info = manifest.clips[key];
   const still = manifest.still.host;
-  const base = { state: st.playing, still };
+  const base = { state: st0.playing, still };
   if (!settings.clips) return { ...base, clip: null, src: null, loop: false, from: 0, rate: 1, volume: 0 };
-  const lip = st.playing === "speaking" && st.lip && !st.failed.includes(st.lip) && st.held !== st.lip ? st.lip : null;
   if (lip) return { ...base, clip: "speaking", src: lip, loop: false, from: 0, rate: settings.rate, volume: 0 };
-  // No lip-synced video for the line (or it is over, late or held): her rest pose with the voice's mouth over
-  // it, so the lips move while the voice sounds and only then. The generic speaking loop stays for a booth
-  // without the mouth (its mouth moves whatever the voice does).
-  const rest = mouths.idle ? ({ ...base, clip: null, src: null, loop: false, from: 0, rate: 1, volume: 0, mouth: "idle" } as const) : null;
-  if (st.playing === "speaking" && rest) return { ...rest, talking: true };
+  // Her still pose, breathing (stage.css), where no clip of hers plays: no mouth over it.
+  const rest = { ...base, clip: null, src: null, loop: false, from: 0, rate: 1, volume: 0 } as const;
   // A one-shot reaction, or the serious loop where she would idle: only when that clip is bundled and plays.
   const extra = st.reaction ?? (st.serious && (st.playing === "idle" || st.playing === "look_up") ? "serious" : null);
   const standin = extra ? REACTION_STANDIN[extra] : undefined;
@@ -345,7 +347,7 @@ export function frame(st: MascotState, settings: MascotSettings, manifest: Manif
   const restClip = restKey && !st.failed.includes(restKey) ? manifest.clips[restKey] : undefined;
   if (restClip) return { ...base, clip: key, src: restClip.file, loop: restClip.loop !== null, from: restClip.from ?? 0, rate: 1, volume: 0 };
   // No rest loop (missing or broken): her still pose, breathing; the nod only as a reaction (an event).
-  if (key === "idle" && rest) return rest;
+  if (key === "idle") return rest;
   const pen = info.sound?.kind === "pen" && settings.penSound ? Math.min(1, Math.max(0, settings.penVolume)) * penPassLevel(st.pass) : 0;
   return { ...base, clip: key, src: info.file, loop: info.loop !== null, from: info.from ?? 0, rate: info.paced ? settings.rate : 1, volume: pen };
 }
@@ -363,10 +365,10 @@ export function colleagueFrame(
   mouths: Mouths = MOUTHS,
   figure = false,
 ): Frame {
-  // His rest pose (his idle loop dips his head twice every 6 s), and he speaks over it with the voice's mouth
-  // (as the host does with no lip-synced video).
-  if (mouths.colleague_idle && settings.clips && !(figure && !failed.includes(speaking ? "colleague_speaking" : "colleague_idle")))
-    return { state: speaking ? "speaking" : "idle", still: manifest.still.colleague, clip: null, src: null, loop: false, from: 0, rate: 1, volume: 0, mouth: "colleague_idle", ...(speaking ? { talking: true } : {}) };
+  // At rest his still (his idle loop dips his head twice every 6 s), unless he is being introduced. Owner hotfix
+  // 2026-12-24 (1.0.0a): never a drawn mouth over it; he speaks in his own speaking loop.
+  if (!speaking && mouths.colleague_idle && settings.clips && !(figure && !failed.includes("colleague_idle")))
+    return { state: "idle", still: manifest.still.colleague, clip: null, src: null, loop: false, from: 0, rate: 1, volume: 0 };
   const key: ClipKey = speaking ? "colleague_speaking" : "colleague_idle";
   const info = manifest.clips[key];
   const base = { state: speaking ? ("speaking" as const) : ("idle" as const), still: manifest.still.colleague };

@@ -73,6 +73,11 @@ export interface TurnSettings {
   /** Lip-synced videos of the hand-over and return lines, where the pod has them. */
   handoverVideo?: string | null;
   returnVideo?: string | null;
+  /**
+   * Owner hotfix 2026-12-24 (1.0.0a): Viva is on screen (her figure and clips on), so she speaks only in a real
+   * lip-synced video; a line of hers without one is Vela's. Off (no figure): her lines keep her voice.
+   */
+  lipOnly?: boolean;
 }
 
 export interface TurnState {
@@ -291,8 +296,15 @@ export function plan(lines: readonly Line[], settings: TurnSettings, owesReturn:
   let next = own;
   const mine = (text: string, video?: string | null): Line => ({ id: next--, text, source: "signed", ...(video ? { video } : {}) });
   const withColleague = settings.colleagueMode !== "off";
+  /**
+   * Owner hotfix 2026-12-24 (1.0.0a): Viva speaks only in a real lip-synced video of the line. A line of hers
+   * without one (none rendered, or stale against its regenerated voice) is said by Vela, voice only, live in her
+   * voice (not Viva's clip), while Viva stays on her own idle or listening video: never a drawn mouth.
+   */
+  const hostSay = (role: "line" | "return" | "handover", line: Line): Step =>
+    !settings.lipOnly || (line.video && !line.listen) ? { kind: "say", by: "host", role, line } : { kind: "say", by: "vela", role, line: { ...line, video: null, clip: null } };
   if (owesReturn && withColleague && lines.length > 0 && settings.returnLine.trim()) {
-    steps.push({ kind: "say", by: "host", role: "return", line: mine(settings.returnLine.trim(), settings.returnVideo) });
+    steps.push(hostSay("return", mine(settings.returnLine.trim(), settings.returnVideo)));
   }
   lines.forEach((line, i) => {
     if (line.source === "side") {
@@ -304,7 +316,7 @@ export function plan(lines: readonly Line[], settings: TurnSettings, owesReturn:
     // Never a lip-synced video for a voice that is not the host's.
     const said = by === "host" ? line : { ...line, video: null };
     if (asksOffscreen(line, settings)) {
-      if (withColleague && settings.handoverLine.trim()) steps.push({ kind: "say", by: "host", role: "handover", line: mine(settings.handoverLine.trim(), settings.handoverVideo) });
+      if (withColleague && settings.handoverLine.trim()) steps.push(hostSay("handover", mine(settings.handoverLine.trim(), settings.handoverVideo)));
       steps.push({ kind: "lookaway" });
       steps.push({ kind: "say", by, role: "line", line: said });
       steps.push({ kind: "lookback" });
@@ -315,8 +327,9 @@ export function plan(lines: readonly Line[], settings: TurnSettings, owesReturn:
       return;
     }
     // She looks at her notes before the question she asks herself (not before every lead-in).
-    if (line.question && i === lines.findIndex((l) => l.question)) steps.push({ kind: "check" });
-    steps.push({ kind: "say", by: "host", role: "line", line });
+    const step = hostSay("line", line);
+    if (step.kind === "say" && step.by === "host" && line.question && i === lines.findIndex((l) => l.question)) steps.push({ kind: "check" });
+    steps.push(step);
   });
   return { steps, own: next };
 }

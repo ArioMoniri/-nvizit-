@@ -175,6 +175,8 @@ export default function StageScreen({
       bargeLevel: presentation.voice.barge_level,
       handoverVideo: videoFor(lines.handover_line.trim()),
       returnVideo: videoFor(lines.return_line.trim()),
+      // Owner hotfix 2026-12-24 (1.0.0a): with her figure on screen, no lip-synced video means Vela says the line.
+      lipOnly: presentation.mascot.enabled && presentation.mascot.clips_enabled,
     }),
     [presentation, lines, videoFor],
   );
@@ -413,7 +415,8 @@ export default function StageScreen({
     // right before the first line known to be hers when the turn is planned (hers by the api, a side line). A host
     // line the api voices with Vela only at its TTS answer (no clip of the host's on that pod) is the clip
     // manifest's to fix (#487), not a reason to name Vela before a line the host may well say herself.
-    const velaMay = (l: Line) => l.speaker === "vela" || l.source === "side";
+    // Owner hotfix 2026-12-24 (1.0.0a): a line of Viva's without a real lip-synced video is Vela's too (turn.plan).
+    const velaMay = (l: Line) => l.speaker === "vela" || l.source === "side" || (!!settings.lipOnly && voiceOf(l, settings) === "host" && (!l.video || !!l.listen));
     const meet = velaIntro.replace(/\{name\}/g, presentation.vela.name).trim();
     const first = meet && !velaMet(sessionId) ? lines.findIndex(velaMay) : -1;
     if (first >= 0) {
@@ -788,8 +791,12 @@ export default function StageScreen({
   }, [phase, sayHost, lip, lineVideos.ready]);
   useEffect(() => {
     // On video the colleague is seen, so she does not look off-frame: she waits in the corner.
-    toMascot({ type: "turn", phase: withHim || (video && vidaTurn && phase === "lookback") ? "idle" : phase, lip });
-  }, [phase, lip, video, vidaTurn, withHim]);
+    // Owner hotfix 2026-12-24 (1.0.0a): while Vela speaks (her own lines and every line of Viva's without a real
+    // lip-synced video), Viva stays on her listening video, facing the patient: no turn away, no drawn mouth.
+    const velaNow = phase === "colleague" && voiceAt(step) === "vela";
+    toMascot({ type: "turn", phase: withHim || (video && vidaTurn && phase === "lookback") ? "idle" : velaNow ? "listening" : phase, lip });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- who speaks the step is read with the phase
+  }, [phase, lip, video, vidaTurn, withHim, step?.kind === "say" ? step.by : null]);
   // RB-54: while the patient answers Vida he notes on his tablet: no pen, a soft tap now and then.
   const tablet = noteSound(vidaTurn) === "tablet";
   const mascotSettings: MascotSettings = { clips: presentation.mascot.clips_enabled, penSound: presentation.pen_sound.enabled && !tablet, penVolume: presentation.pen_sound.volume, rate };

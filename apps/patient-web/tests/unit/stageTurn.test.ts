@@ -18,10 +18,11 @@ import {
   type TurnState,
 } from "@/stage/turn";
 
-const settings: TurnSettings = { colleagueMode: "voice_only", handoverLine: "Meslektaşımın size bir sorusu var.", returnLine: "Teşekkürler, not aldım. Devam edelim.", bargeIn: true };
+// Viva's lines carry their lip-synced videos (hotfix 1.0.0a: a line of hers without one is Vela's, tested below).
+const settings: TurnSettings = { colleagueMode: "voice_only", handoverLine: "Meslektaşımın size bir sorusu var.", returnLine: "Teşekkürler, not aldım. Devam edelim.", handoverVideo: "/media/mascot/lines/h.mp4", returnVideo: "/media/mascot/lines/r.mp4", bargeIn: true };
 const run = (events: TurnEvent[], from: TurnState = initialTurn) => events.reduce(turnReducer, from);
-const signed: Line = { id: 1, text: "Her gün kullandığınız bir ilaç var mı?", question: true, source: "signed" };
-const lead: Line = { id: 2, text: "Şimdi birkaç kısa soru soracağım.", source: "signed" };
+const signed: Line = { id: 1, text: "Her gün kullandığınız bir ilaç var mı?", question: true, source: "signed", video: "/media/mascot/lines/s.mp4" };
+const lead: Line = { id: 2, text: "Şimdi birkaç kısa soru soracağım.", source: "signed", video: "/media/mascot/lines/l.mp4" };
 const followup: Line = { id: 3, text: "İlacın adını hatırlıyor musunuz?", question: true, source: "followup" };
 const kinds = (st: TurnState) => st.steps.map((s) => (s.kind === "say" ? `${s.by}:${s.role}` : s.kind));
 /** Finish every step of the script, as the voice and the clips would. */
@@ -218,5 +219,27 @@ describe("voice turn: who speaks (owner decisions 103, 104)", () => {
     const st = through(run([{ type: "lines", lines: [vela], settings }]));
     expect(st.owesReturn).toBe(true);
     expect(kinds(run([{ type: "lines", lines: [signed], settings }], st))).toEqual(["host:return", "check", "host:line"]);
+  });
+});
+
+describe("hotfix 1.0.0a: Viva speaks only in a real lip-synced video", () => {
+  it("a line of hers without a video (or with a stale one) is Vela's, voice only, never Viva's clip", () => {
+    const bare: Line = { id: 7, text: "Şimdi birkaç kısa soru soracağım.", source: "signed", clip: "/api/v1/clips/aa.mp3" };
+    const stale: Line = { ...lead, id: 8, listen: true };
+    const lip: TurnSettings = { ...settings, lipOnly: true };
+    const st = run([{ type: "lines", lines: [bare, stale, signed], settings: lip }]);
+    expect(kinds(st)).toEqual(["vela:line", "vela:line", "check", "host:line"]);
+    const said = st.steps.flatMap((x) => (x.kind === "say" ? [x.line] : []));
+    expect(said[0]).toMatchObject({ video: null, clip: null });
+    expect(said[1]).toMatchObject({ video: null, clip: null });
+    expect(said[2]?.video).toBe(signed.video);
+    // No figure on screen (clips or the mascot off): her lines keep her voice.
+    expect(kinds(run([{ type: "lines", lines: [bare], settings }]))).toEqual(["host:line"]);
+  });
+
+  it("the hand-over and return lines without their videos are Vela's too", () => {
+    const plain: TurnSettings = { ...settings, handoverVideo: null, returnVideo: null, lipOnly: true };
+    const st = run([{ type: "lines", lines: [followup], settings: plain }]);
+    expect(kinds(st)).toEqual(["vela:handover", "lookaway", "colleague:line", "lookback"]);
   });
 });
