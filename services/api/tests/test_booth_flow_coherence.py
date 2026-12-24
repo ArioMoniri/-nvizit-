@@ -229,3 +229,58 @@ async def test_the_ranker_gets_only_what_the_budget_leaves():
     story = Loaded(uuid.uuid4(), [], None)
     story.story = True
     assert await booth._rank_left_ms(story) is None  # POST /narrative: no budget (decision 159)
+
+
+def test_a_newer_plan_takes_a_block_only_when_the_pinned_plan_scores_nothing_left(monkeypatch):
+    """e22d0046 (#424): inside a block the pinned plan is used while it scores what is left; a newer
+    plan never takes the block mid-way. Only when the pinned plan scores nothing left does the newer
+    plan order the rest of the block (and is pinned to it)."""
+    from types import SimpleNamespace
+
+    from onvizit_api import booth_service
+    from onvizit_api.rank_planner import Plan, RankPlanner
+
+    block = (0, "cp_ddx")
+    monkeypatch.setattr(
+        booth_service,
+        "flow_order",
+        SimpleNamespace(current_block=lambda pack, state: block, block_run=lambda pack, state: True),
+    )
+    monkeypatch.setattr(booth_service, "plan_applies", lambda plan, events, eligible: True)
+    planner = RankPlanner(max_sessions=4)
+    sid = uuid.uuid4()
+    fake = SimpleNamespace(
+        s=SimpleNamespace(settings=SimpleNamespace(rank_planner=True), rank_plans=planner),
+        compiled_pack=lambda loaded: object(),
+    )
+    loaded = SimpleNamespace(session_id=sid, state={}, events=[])
+    pinned = Plan(
+        seq=3,
+        hash="h3",
+        run_id="pinned",
+        hypotheses=[],
+        scores=[{"item_id": "a", "value": 0.9, "discriminates": [0]}],
+    )
+    newer = Plan(
+        seq=5,
+        hash="h5",
+        run_id="newer",
+        hypotheses=[],
+        scores=[
+            {"item_id": "a", "value": 0.1, "discriminates": [0]},
+            {"item_id": "b", "value": 0.95, "discriminates": [0]},
+        ],
+    )
+    planner.pin(sid, block, pinned)
+    planner._put(sid, newer)
+
+    def pick(slice_ids):
+        out = booth_service.BoothService.planned_pick(fake, loaded, slice_ids, slice_ids)
+        return out and out[:2]
+
+    # The pinned plan still scores "a": it decides, though the newer plan ranks "b" higher.
+    assert pick(["a", "b"]) == ("a", "pinned")
+    assert planner.pinned(sid, block) is pinned
+    # The pinned plan scores none of what is left: the newer plan takes the rest of the block.
+    assert pick(["b"]) == ("b", "newer")
+    assert planner.pinned(sid, block) is newer
