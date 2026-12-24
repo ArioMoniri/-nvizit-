@@ -163,7 +163,9 @@ def protocols_packs():
 async def test_a_reply_reading_cut_at_the_budget_leaves_no_time_for_the_ranker(pod_factory):
     """The kit 3f pod smoke (ranker on, 20 s model): /answers took 4.2-4.4 s when the reply's reading was
     cut at the budget (about 3.2 s) and the live ranker then took its own 800 ms. The ranker only gets
-    what the request's budget still leaves; with nothing left, the rules choose the next question."""
+    what the request's budget still leaves; with nothing left, the rules choose the next question.
+    On the train, owner decision 213: this reply names a red flag (waking at night), so its reading is
+    waited for, past the budget; the ranker after it still gets only what is left (nothing: the rules)."""
     import time
 
     from onvizit_devtools.identities import IdentityGenerator
@@ -185,7 +187,7 @@ async def test_a_reply_reading_cut_at_the_budget_leaves_no_time_for_the_ranker(p
         state = r.json()
     q = state["question"]
     assert state["screen"] == "question" and q["kind"] == "yes_no", q
-    inference.extract_delay_s = 20.0
+    inference.extract_delay_s = 5.0  # past the 3.5 s budget: decision 213 waits for it
     inference.rank_delay_s = 0.7  # a ranker that would use its whole 800 ms
     ranks = inference.paths().count("/internal/rank")
     started = time.monotonic()
@@ -204,7 +206,8 @@ async def test_a_reply_reading_cut_at_the_budget_leaves_no_time_for_the_ranker(p
     # The ranker never waits its own 800 ms past the budget the cut reading already spent.
     later = [body for path, body in inference.calls if path == "/internal/rank"][ranks:]
     assert all(body["deadline_ms"] < 800 for body in later), [body["deadline_ms"] for body in later]
-    assert took < 4.0, took  # the bound of the reply-reading budget test (test_interactive_budget)
+    # decision 213: the red-flag reply's reading was waited for (5 s), and no full ranker wait came after it
+    assert 5.0 <= took < 5.7, took
 
 
 async def test_the_ranker_gets_only_what_the_budget_leaves():
