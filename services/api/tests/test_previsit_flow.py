@@ -688,6 +688,7 @@ async def test_the_story_is_read_back_only_when_ready_and_holds_no_note_code_or_
         "sentences",
         "decision",
         "can_decide",
+        "patient_questions",
     }
     assert story["text"] == " ".join(s["text"] for s in story["sentences"])
     assert story["story_sha256"] == sha256_hex(story["text"].encode())
