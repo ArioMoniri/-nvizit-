@@ -13,7 +13,7 @@ from onvizit_ctl import acceptance
 from onvizit_devtools.identities import IdentityGenerator
 
 from tests.pod import case, safe_value
-from tests.test_site_safety import RED, body_of, extras, projection, staff_triage, visit
+from tests.test_site_safety import RED, body_of, dashboard_red, extras, projection, staff_triage, visit
 
 pytestmark = pytest.mark.integration
 
@@ -66,5 +66,7 @@ async def test_an_explicit_yes_with_a_time_word_to_the_bleeding_flag_makes_the_v
     red = extras(row)["red"]
     assert row["red"] is True and red["value"] is True, red
     assert ITEM in {s["item_id"] for s in red["sources"]}, red
+    # #467 (P0, v1.0.0): the projection and the staff dashboard's red list agree with the red row.
     assert await projection(pod, sid) == RED
     assert (await staff_triage(pod, sid))["clinical_severity"] == "red"
+    assert {"department": DEPT, "sessions": 1, "clinicalSeverity": "red"} in await dashboard_red(pod)
