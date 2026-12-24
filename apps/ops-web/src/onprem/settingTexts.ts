@@ -114,7 +114,7 @@ export const SETTING_TEXT_TR = {
   "setting.stt.silence_commit_ms.help": "Hasta bu kadar sessiz kalınca konuşması bitmiş sayılır.",
   "setting.stt.gate_margin_db": "Ses kapısı payı (dB)",
   "setting.stt.gate_margin_db.help":
-    "Konuşma, odanın gürültüsünü bu kadar aşınca yazıya gönderilir. Kapı −60 ile −36 dBFS arasında kalır. Hasta duyuluyor görünüp yazı gelmiyorsa düşürün; oda gürültüsü yazıya dönüşüyorsa yükseltin.",
+    "Konuşma, odanın gürültüsünü bu kadar aşınca yazıya gönderilir. Kapı −60 ile −36 dBFS arasında kalır. Varsayılan 9 dB'dir; 9'un altına indirmek sahibin ve yönetimin kararıdır (yakındaki konuşmalar hastanın cevabı gibi yazıya geçebilir). Oda gürültüsü yazıya dönüşüyorsa yükseltin.",
   "setting.stt.wire": "İstek biçimi",
   "setting.stt.wire.help": "Sesin sunucuya nasıl gönderildiği. Çoğu yerel konuşma tanıma hizmeti form (multipart) ile dosya alır. \"Bağlantıyı dene\" kabul edilen biçimi bulur.",
   "setting.stt.wire=contract": "Sözleşme (ham ses, ?language=tr)",
@@ -609,7 +609,7 @@ export const SETTING_TEXT_EN: Record<SettingTextKey, string> = {
   "setting.stt.silence_commit_ms.help": "After this much silence the patient's turn counts as finished.",
   "setting.stt.gate_margin_db": "Voice gate margin (dB)",
   "setting.stt.gate_margin_db.help":
-    "Speech this far over the room's noise is sent for transcription. The gate stays between −60 and −36 dBFS. Lower it if the patient seems heard but no words come; raise it if room noise turns into words.",
+    "Speech this far over the room's noise is sent for transcription. The gate stays between −60 and −36 dBFS. The default is 9 dB; going below 9 is the owner's and management's decision (nearby speech can be written down as the patient's answer). Raise it if room noise turns into words.",
   "setting.stt.wire": "Request shape",
   "setting.stt.wire.help": "How the audio is sent. Most local speech recognition services take a file in a form (multipart). \"Test connection\" finds the shape the server accepts.",
   "setting.stt.wire=contract": "Contract (raw audio, ?language=tr)",
