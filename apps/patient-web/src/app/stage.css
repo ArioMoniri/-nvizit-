@@ -3556,6 +3556,7 @@ html:has(.stg) {
     row-gap: 4px;
   }
   .stg .pw-pagecounts__label {
-    grid-column: 1 / -1;
+    /* the label above the row's three columns (− n +) */
+    grid-column: 1 / 4;
   }
 }
