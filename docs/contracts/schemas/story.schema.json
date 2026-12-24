@@ -71,6 +71,13 @@
     },
     "can_decide": {
       "type": "boolean"
+    },
+    "patient_questions": {
+      "description": "The questions the patient typed for the doctor, as stored, in the visit's language.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
     }
   },
   "required": [

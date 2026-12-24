@@ -54,6 +54,8 @@ const STANDIN_S = 2.2;
 
 export interface ClipInfo {
   file: string;
+  /** The file's sha256, when the media pack records it (a scene render names its own; see stage/scene.ts sceneClip). */
+  sha256?: string;
   /** Seconds. */
   duration: number;
   /** Loop points in seconds, or null for a clip that plays once. */

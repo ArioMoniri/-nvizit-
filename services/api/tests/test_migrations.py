@@ -296,6 +296,18 @@ async def _severity_checks(dsn: str) -> dict[str, int]:
     return {r["t"]: r["n"] for r in rows}
 
 
+async def _red_not_latched(dsn: str) -> int:
+    """Rows with ``red`` whose ``clinical_severity`` is not ``red``, on both tables (must be none)."""
+    conn = await asyncpg.connect(dsn)
+    try:
+        return await conn.fetchval(
+            "SELECT (SELECT count(*) FROM previsit_record WHERE red AND clinical_severity <> 'red')"
+            " + (SELECT count(*) FROM session_projection WHERE red AND clinical_severity <> 'red')"
+        )
+    finally:
+        await conn.close()
+
+
 @pytest.mark.parametrize("kit_head", ["0035_test_data_purge", "0035a_is_test_fixed"])
 def test_a_kit_line_pod_upgrades_to_head(db_url, raw_dsn, kit_head):
     """The hospital pod runs the kit-3f line: 0026 -> 0027 -> 0027a -> 0034 -> 0035 -> 0035a, stamped with
@@ -321,3 +333,4 @@ def test_a_kit_line_pod_upgrades_to_head(db_url, raw_dsn, kit_head):
     assert asyncio.run(_levels(raw_dsn)) == before
     assert {"kiosk_error", "purged_event", "purged_revision"} <= asyncio.run(_tables(raw_dsn))
     assert asyncio.run(_severity_checks(raw_dsn)) == {"previsit_record": 1, "session_projection": 1}
+    assert asyncio.run(_red_not_latched(raw_dsn)) == 0

@@ -128,9 +128,9 @@ def upgrade() -> None:
             op.execute(f"ALTER TABLE {table} {_COLUMN}")
         else:
             _check_matches(table, column)
-    for table, column in found.items():
-        if column is None:
-            op.execute(f"UPDATE {table} SET clinical_severity = 'red' WHERE red")  # noqa: S608 (fixed names)
+    # The red latch runs on every database, the kit line's too: it can only raise a row to red (C-MED).
+    for table in TABLES:
+        op.execute(f"UPDATE {table} SET clinical_severity = 'red' WHERE red AND clinical_severity <> 'red'")  # noqa: S608
     if all(column is not None for column in found.values()):
         op.execute(f"SELECT set_config('{PREEXISTING}', 'on', true)")
     op.execute(GUARD)
