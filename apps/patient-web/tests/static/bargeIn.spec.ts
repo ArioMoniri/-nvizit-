@@ -219,9 +219,10 @@ async function open(page: Page, question: Record<string, unknown> | undefined, s
   await page.goto(`${srv.origin}/`);
   // A resumed session on a fresh page: her first line waits for the patient's first touch (lib/voiceUnlock.ts
   // plays it inside the next touch anywhere): a real tap on the empty edge of the stage. Since hotfix 1.0.0a
-  // (30a6329c) Vela's introduction comes before the resume line, and a voice that cuts the introduction drops
-  // the resume line with the rest of her batch, so the first line may be either.
-  await booth.line(/Kaldığımız yerden|Ben de Vela/, 60_000);
+  // (30a6329c) Vela's introduction comes before the resume line. A patient's voice that cuts the introduction
+  // drops the resume line with the rest of her batch, so with a voice on the mic the first line may be either.
+  // Without one the resume line still comes, and the first touch waits for it as before.
+  await booth.line(speakAfterMs === null ? "Kaldığımız yerden" : /Kaldığımız yerden|Ben de Vela/, 60_000);
   await booth.wait(500);
   await page.mouse.click(12, 450);
   await booth.until("her voice", () => barge.first("voice_on"), 20_000);
