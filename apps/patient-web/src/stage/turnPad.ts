@@ -16,6 +16,11 @@ export interface TurnFiles {
   size: [number, number];
   page: Frac;
   lastPage: Frac;
+  /**
+   * Kit 3f.2 (owner finding 10): the still is the clip's own last frame (`last_frame`, its exact pixels), so the
+   * page is written on the very picture the clip ends on: no other picture comes over it, nothing snaps.
+   */
+  matched: boolean;
 }
 export interface TurnScene {
   portrait: TurnFiles;
@@ -41,9 +46,16 @@ export function turnScene(scenes: Record<string, unknown> | undefined = MANIFEST
   const last = frac(turn.last_page);
   const llast = frac(turn.landscape_last_page);
   if (typeof turn.file !== "string" || typeof full.file !== "string" || !size || !p || !last) return null;
-  const portrait: TurnFiles = { clip: turn.file, still: full.file, size, page: p, lastPage: last };
-  const landscape: TurnFiles =
-    typeof tl?.file === "string" && typeof fl?.file === "string" && lsize && lp && llast ? { clip: tl.file, still: fl.file, size: lsize, page: lp, lastPage: llast } : portrait;
+  // Kit 3f.2: the clip's last frame as the still where the manifest has it (its own size, its page the clip's
+  // last page); else the sharp still `notepad_full`, a picture of its own laid over the clip's end.
+  const own = (raw: Raw, clip: string, lastPage: Frac, still: string, stillSize: [number, number], page: Frac): TurnFiles => {
+    const csize = raw?.size as [number, number] | undefined;
+    return typeof raw?.last_frame === "string" && Array.isArray(csize) && csize.length === 2
+      ? { clip, still: raw.last_frame, size: csize, page: lastPage, lastPage, matched: true }
+      : { clip, still, size: stillSize, page, lastPage, matched: false };
+  };
+  const portrait = own(turn, turn.file, last, full.file, size, p);
+  const landscape: TurnFiles = typeof tl?.file === "string" && typeof fl?.file === "string" && lsize && lp && llast ? own(tl, tl.file, llast, fl.file, lsize, lp) : portrait;
   return { portrait, landscape, background: typeof full.background === "string" ? full.background : "#f5f5f3", duration: typeof turn.duration === "number" ? turn.duration : 5.2 };
 }
 
