@@ -75,6 +75,15 @@ export type Clips = {
   kits: { id: string; direction: "export" | "import"; request_id: string | null; lines: number; accepted: number; file_sha256: string; role: string; at: string }[];
   voice: { voice_id: string | null; model_id: string | null; settings_sha: string | null; output_format: string };
 };
+/** The media banners (GET clips/gaps; ONVIZIT_MEDIA_BANNERS): ``enabled`` false, nothing else. */
+export type GapLine = { department: string; language: string; key: string; line_id: string; label: string; red_flag: boolean };
+export type MediaGaps =
+  | { enabled: false }
+  | {
+      enabled: true;
+      lipsync: { languages: { language: "en" | "ar" | "ru"; missing: number; fallback: number }[]; count: number; lines: (GapLine & { fallback: boolean })[] };
+      upgrade: { quality: string; count: number; lines: (GapLine & { quality: string | null })[] };
+    };
 export type DeltaResult = { kit_id: string; accepted: number; refused: number; results: { line_id: string | null; kind: string | null; key: string | null; status: string; reason: string | null }[] };
 
 export const EMPTY_CHANGES: Changes = { deactivate_items: [], deactivate_triggers: [], trigger_edits: {} };

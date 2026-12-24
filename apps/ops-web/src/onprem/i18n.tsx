@@ -6,6 +6,7 @@
 import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useState, type ReactNode } from "react";
 import type { AdminApiError } from "@/lib/adminApi";
 import { SETTING_TEXT_EN, SETTING_TEXT_TR } from "./settingTexts";
+import { MEDIA_BANNER_TEXT_EN, MEDIA_BANNER_TEXT_TR } from "./mediaBannerTexts";
 import { SHELL_TEXT_EN, SHELL_TEXT_TR } from "./shellTexts";
 import { TABLE_TEXT_EN, TABLE_TEXT_TR } from "./tableTexts";
 
@@ -828,6 +829,7 @@ const tr = {
   ...SETTING_TEXT_TR,
   ...TABLE_TEXT_TR,
   ...SHELL_TEXT_TR,
+  ...MEDIA_BANNER_TEXT_TR,
 } as const;
 
 export type MessageKey = keyof typeof tr;
@@ -1643,6 +1645,7 @@ const en: Record<MessageKey, string> = {
   ...SETTING_TEXT_EN,
   ...TABLE_TEXT_EN,
   ...SHELL_TEXT_EN,
+  ...MEDIA_BANNER_TEXT_EN,
 };
 
 export const MESSAGES: Record<Lang, Record<MessageKey, string>> = { tr, en };
