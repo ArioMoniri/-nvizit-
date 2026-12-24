@@ -3556,7 +3556,8 @@ html:has(.stg) {
     row-gap: 4px;
   }
   .stg .pw-pagecounts__label {
-    grid-column: 1 / -1;
+    /* the label above the row's three columns (− n +) */
+    grid-column: 1 / 4;
   }
 }
 /* Kit 3f.1: the T.C. number's field lies over its slots, unseen (the slots show the digits): it takes typing

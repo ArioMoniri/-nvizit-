@@ -83,7 +83,8 @@ describe("PageCounts on the stage (pack revision 41)", () => {
   it("puts the label above its row on a narrow screen", () => {
     const narrow = css.slice(css.indexOf("@media (max-width: 480px) {\n  .stg .pw-pagecounts"));
     expect(narrow).toContain("grid-template-columns: 64px calc(var(--t-xl) * 1.5) 64px;");
-    expect(narrow).toContain("grid-column: 1 / -1;");
+    // the row's three columns (boothPolish: no "1 / -1" in the stage stylesheet)
+    expect(narrow).toContain("grid-column: 1 / 4;");
     expect(css).toContain('.sg-dock[data-d="card"] .sg-card:has(> .pw-pagecounts),');
   });
   it("shows the help line in Arabic too", () => {
