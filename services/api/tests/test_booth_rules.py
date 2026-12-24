@@ -382,6 +382,27 @@ async def test_idle_cookie_expires(client, staff_headers, raw_dsn):
     )
 
 
+async def test_an_active_visit_keeps_its_cookie_past_the_first_idle_window(client, staff_headers):
+    """Owner's Chrome visit (2026-12-24): the cookie was sent once with Max-Age=idle window, so the browser
+    dropped it ten minutes into an active visit (booth_cookie_missing). Each accepted booth call now sends it
+    again with a fresh Max-Age; an error answer does not."""
+    sid = await start(client, staff_headers)
+    token = client.cookies.get("__Host-onvizit_booth")
+    r = await client.get(f"/api/v1/sessions/{sid}/state")
+    assert r.status_code == 200
+    slid = [
+        v for k, v in r.headers.multi_items() if k == "set-cookie" and v.startswith("__Host-onvizit_booth=")
+    ]
+    assert len(slid) == 1
+    assert f"__Host-onvizit_booth={token};" in slid[0]
+    assert "Max-Age=600" in slid[0] and "HttpOnly" in slid[0] and "SameSite=strict" in slid[0]
+    assert "Path=/" in slid[0]
+    other = await client.get(f"/api/v1/sessions/{uuid.uuid4()}/state")
+    assert other.status_code == 401
+    assert not [v for k, v in other.headers.multi_items() if k == "set-cookie" and "onvizit_booth=" in v]
+    assert (await client.get("/api/v1/booth/departments")).headers.get("set-cookie") is None
+
+
 async def test_cookie_bound_to_one_session(client, staff_headers):
     first = await start(client, staff_headers)
     second = await start(client, staff_headers)
