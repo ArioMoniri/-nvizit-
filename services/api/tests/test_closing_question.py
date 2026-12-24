@@ -247,7 +247,7 @@ async def test_no_questions_no_section_on_the_summary(pod_factory) -> None:
     one = case(IdentityGenerator(seed=83), "dahiliye", age=40, sex="F")
     pod = pod_factory(one, inference=SideInference(replies=[None]))
     sid, state = await pod.begin(one.person.tc)
-    state = await _to_closing(pod, sid, await pod.narrate(sid, "Birkaç gündür halsizim."))
+    await _to_closing(pod, sid, await pod.narrate(sid, "Birkaç gündür halsizim."))
     assert (await _reply(pod, sid, "yok"))["screen"] == "story"
     story = await pod.story(sid)
     assert story.status_code == 200, story.text
