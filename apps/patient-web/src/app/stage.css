@@ -16,6 +16,14 @@ html:has(.stg) {
   font-size: 16px;
   overflow: clip;
 }
+/* 3f.2 (owner, #271 item 4b): the small «1.20 « − + »» row over Viva's video is the overlay of a browser
+   extension (Video Speed Controller: the playback rate, rewind, slower, faster, forward), injected over every
+   <video> when the pod's Chrome profile has it. The booth never shows it to a patient; the kiosk should run a
+   profile without extensions. */
+vsc-controller,
+.vsc-controller {
+  display: none !important;
+}
 @media (min-aspect-ratio: 1/1) {
   html:has(.stg) {
     font-size: min(1.5vw, 2.28vh);
