@@ -197,7 +197,6 @@ jobs:
     name: python (api)
     needs: api-shard
     # Runs when a shard fails too, so the combined report is there; the job fails all the same.
-    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
@@ -564,7 +563,6 @@ jobs:
   mutation:
     if: false  # DEBUG ONLY
     name: mutation (nightly)
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -597,7 +595,6 @@ jobs:
   schemathesis:
     if: false  # DEBUG ONLY
     name: schemathesis against api (nightly) [cloud development only]
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
