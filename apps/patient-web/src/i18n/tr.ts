@@ -1002,6 +1002,9 @@ export const tr = {
       completed: "Bu randevu için ön görüşmeniz tamamlandı.",
       /** The only action there (no staff call). Signed by the owner (decision 168, 2026-12-23). */
       startOver: "Başa dön",
+      /** The completed pre-visit's two choices: finish, or redo (a new interview replaces the old). Owner's words (rules of 24 Dec 2026). */
+      doneOk: "Tamam",
+      redo: "Yeniden doldur",
     },
     done: {
       title: "Tamamlandı",

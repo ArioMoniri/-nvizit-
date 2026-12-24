@@ -883,6 +883,9 @@ export const ru: Dict = {
       // (error-screen drafts). Until then the closest signed line: the done screen's "sent" and "finish".
       completed: "То, что вы рассказали, передано вашему врачу.",
       startOver: "Завершить",
+      /** The completed pre-visit's two choices: finish, or redo (a new interview replaces the old). Owner rules of 24 Dec 2026; translation to be reviewed by a native speaker. */
+      doneOk: "Хорошо",
+      redo: "Заполнить заново",
     },
     done: {
       title: "Готово",

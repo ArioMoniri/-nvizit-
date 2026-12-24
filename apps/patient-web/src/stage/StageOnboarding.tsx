@@ -45,9 +45,10 @@ export interface Verified {
  * refused number is kept (masked but for its last two digits) for a correction for at most a minute.
  * "Evet, benim randevum" calls `onVerified` (the caller starts the session; `restart` once the patient chose
  * to redo a pre-visit already filled). Every refusal is one clear state (stage/tcErrors.ts, TcNotice.tsx);
- * the api's code goes to the booth event log only. One pre-visit per
- * appointment (owner decision 168): a completed one (`previsit_done`) is said with its signed line and
- * "Başa dön" only, no detail of it and no staff call; a pre-visit left mid-way comes back by itself.
+ * the api's code goes to the booth event log only. Owner rules of 24 Dec 2026: a completed pre-visit
+ * (`previsit_done`) is said kindly with its signed line, as an info screen and not an error, with two
+ * choices: «Tamam» (finish) and «Yeniden doldur» (redo: a new interview that replaces the old one), no
+ * detail of it and no staff call; a pre-visit left mid-way comes back by itself, at any booth.
  */
 export function StageOnboarding({
   presentation,
@@ -400,8 +401,8 @@ export function StageOnboarding({
                 {o.go}
               </Key>
             ) : completed ? (
-              <Key kind="pri" onClick={back}>
-                {o.startOver}
+              <Key kind="pri" onClick={home}>
+                {o.doneOk}
               </Key>
             ) : exists ? (
               <Key kind="pri" disabled={busy} onClick={() => void confirm(true)}>
@@ -415,7 +416,11 @@ export function StageOnboarding({
           </Glass>
           {/* Owner decision 156: the halo behind the tray (anchored to it, so after it in the page). */}
           <OrbHalo className="ob-halo--dock" hollow={false} shape="panel" />
-          {step === "appt" && !halted && !completed ? (
+          {step === "appt" && !halted && completed ? (
+            <button type="button" className="sg-alt" disabled={busy} onClick={() => void confirm(true)}>
+              {o.redo}
+            </button>
+          ) : step === "appt" && !halted ? (
             <button type="button" className="sg-alt" onClick={notMine}>
               {exists ? o.keep : child ? ce.childNotMine : o.notMine}
             </button>
