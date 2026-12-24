@@ -30,7 +30,11 @@ for (const size of SIZES) {
       await page.goto("/");
       const pad = page.locator('.sg-dock[data-d="keypad"]');
       await expect(pad).toBeVisible({ timeout: 30_000 });
-      await page.waitForTimeout(1500);
+      // The owner's tap: the keypad in view while the welcome's last moments still play (about 1.9–2.2 s in).
+      await page.waitForFunction(() => {
+        const w = document.querySelector(".ob-intro__wash");
+        return !w || Number(getComputedStyle(w).opacity) < 0.05;
+      }, null, { timeout: 10_000 });
       const report = () => {
         const text = errors.join("\n---\n");
         if (text) {
