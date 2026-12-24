@@ -15,6 +15,7 @@ from onvizit_protocols import PackRegistry, SessionEngine, previsit
 from onvizit_protocols import engine as eng
 
 REG = PackRegistry.load(REPO_PACKS)
+LAST_EVENTS: list[dict[str, Any]] = []
 T0 = dt.datetime(2026, 12, 10, 9, 0, 0, tzinfo=dt.UTC)
 
 # rule → (department, told story facts (item, value, words), the patient's answers, age)
@@ -132,6 +133,7 @@ def visit(
                 value = "Yok."
         add("question_presented", item_id=item_id, chosen_by="static")
         add("answer_recorded", item_id=item_id, value=value)
+    LAST_EVENTS[:] = events
     return engine.replay(events), asked
 
 
@@ -194,3 +196,30 @@ def test_only_the_eight_listed_rules() -> None:
     assert eng.TOLD_DENIED_RED_RULES <= names
     assert len(eng.TOLD_DENIED_RED_RULES) == 8
     assert eng.TOLD_DENIED_RED is False  # off until C-MED gates it
+
+
+def test_a_denied_red_flag_marked_before_the_rule_held_still_names_the_rule(switch) -> None:
+    """Verifier note B: «az idrara çıkıyorum, ateşim var», both denied. The told low urine is a red flag,
+    so its Çelişki mark is there before the rule holds; it still gets the rule. (Both told inputs denied
+    fire the rule with no own «evet»: as approved; flagged to C-MED.)"""
+    told = [("low_urine", "yes", "az idrara çıkıyorum"), ("fever_present", "yes", "ateşim var")]
+    answers = {"low_urine": "no", "fever_present": "no"}
+    state, asked = visit(switch(True), "dahiliye", told, answers, 50)
+    assert state.triage["rules_fired"][0] == "r_low_urine", (state.triage, asked)
+    marks = {m["item_id"]: m for m in state.told_denied_marks}
+    assert marks["low_urine"].get("rule") == "r_low_urine", marks
+    assert state.answers["low_urine"]["value"] == "no"
+
+
+def test_the_replay_cache_never_resumes_across_the_switch(monkeypatch: pytest.MonkeyPatch) -> None:
+    engine = SessionEngine(REG)
+    dept, told, answers, age = CASES["r_fall_hip_cannot_bear"]
+    monkeypatch.setattr(eng, "TOLD_DENIED_RED", False)
+    first, _ = visit(engine, dept, told, answers, age)
+    events = list(LAST_EVENTS)
+    assert first.triage["level"] != "RED"
+    monkeypatch.setattr(eng, "TOLD_DENIED_RED", True)
+    assert engine.replay(events).triage["level"] == "RED"
+    monkeypatch.setattr(eng, "TOLD_DENIED_RED", False)
+    again = engine.replay(events)
+    assert again.triage["level"] != "RED" and again.red is None

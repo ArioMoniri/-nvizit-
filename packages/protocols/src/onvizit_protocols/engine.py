@@ -2222,8 +2222,16 @@ class SessionEngine:
             if read is None or evaluate_predicate(rule.when, values):
                 continue
             told_values, items = read
-            if evaluate_predicate(rule.when, told_values):
-                out[rule.id] = items
+            if not evaluate_predicate(rule.when, told_values):
+                continue
+            # Only the told inputs the rule needs (verifier note C): one it holds without is dropped.
+            needed = list(items)
+            for item_id in items:
+                without = {k: v for k, v in told_values.items() if k != item_id}
+                if len(needed) > 1 and evaluate_predicate(rule.when, without):
+                    needed.remove(item_id)
+                    told_values = without
+            out[rule.id] = needed
         return out
 
     def _derive(self, acc: _Acc) -> Frontier | None:
@@ -2237,8 +2245,11 @@ class SessionEngine:
             # TOLD_DENIED_RED: the told input a RED rule read gets the staff «Çelişki» line (decision 148's),
             # a red-flag gate too (instead of decision 161's öykü note: this visit's RED rests on it).
             for item_id in items:
-                if item_id not in acc.told_denied_marks:
+                mark = acc.told_denied_marks.get(item_id)
+                if mark is None:
                     acc.told_denied_marks[item_id] = {"at": acc.last_at, "seq": acc.last_seq, "rule": rule_id}
+                elif "rule" not in mark:
+                    mark["rule"] = rule_id  # a denied red flag marked before the rule held (verifier note B)
                 acc.told_denied_gate_marks.pop(item_id, None)
         # Site retest 2026-12-22 (k1, k2b): a red flag the story told as "yes" and the patient then
         # answered "no", in either flow (data for the staff line, never triage).
