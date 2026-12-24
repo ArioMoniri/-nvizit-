@@ -83,6 +83,10 @@ _SPOKEN_KEYS = frozenset({"text_tr", "text_proxy_tr", "text_told_tr", "text_told
 #: Owner decision 202: the told-confirmation fields. On the pod they are said live by Vida in his on-prem
 #: voice, so the clip gate (scripts/verify_manifest.py) needs no clip of them there.
 TOLD_KEYS = frozenset({"text_told_tr", "text_told_proxy_tr"})
+#: A question's help, its reason ("Neden soruyoruz?") and its simpler wording, and a page's help: shown on
+#: screen and said in her voice when the patient asks (the help button; the compiled pack's
+#: ``item:<id>:help|why|simple`` and ``page:<id>:help`` clips). Audio only: no line video is made of them.
+HELP_KEYS = frozenset({"help_tr", "why_tr", "text_simple_tr"})
 
 
 def is_told_source(source: str) -> bool:
@@ -90,7 +94,9 @@ def is_told_source(source: str) -> bool:
     return source.rsplit(".", 1)[-1] in TOLD_KEYS
 
 
-def _walk_text_tr(node: Any, path: str, out: dict[str, list[str]]) -> None:
+def _walk_text_tr(
+    node: Any, path: str, out: dict[str, list[str]], keys: frozenset[str] = _SPOKEN_KEYS
+) -> None:
     if isinstance(node, dict):
         if node.get("template") is True:
             # A template phrase (``{label}`` slots, e.g. told_confirm) is filled in per session and
@@ -101,13 +107,13 @@ def _walk_text_tr(node: Any, path: str, out: dict[str, list[str]]) -> None:
             return
         for key, value in node.items():
             here = f"{path}.{key}" if path else str(key)
-            if key in _SPOKEN_KEYS and isinstance(value, str) and value.strip():
+            if key in keys and isinstance(value, str) and value.strip():
                 out.setdefault(value, []).append(here)
             else:
-                _walk_text_tr(value, here, out)
+                _walk_text_tr(value, here, out, keys)
     elif isinstance(node, list):
         for i, value in enumerate(node):
-            _walk_text_tr(value, f"{path}[{i}]", out)
+            _walk_text_tr(value, f"{path}[{i}]", out, keys)
 
 
 def collect_texts(packs_dir: Path, phrase_files: Iterable[Path]) -> dict[str, list[str]]:
@@ -125,12 +131,27 @@ def collect_texts(packs_dir: Path, phrase_files: Iterable[Path]) -> dict[str, li
     return out
 
 
+def collect_help(packs_dir: Path) -> dict[str, list[str]]:
+    """text → sources of the Turkish help, reason and simpler wordings of the packs (``HELP_KEYS``)."""
+    out: dict[str, list[str]] = {}
+    files = sorted([*packs_dir.rglob("*.yaml"), *packs_dir.rglob("*.yml")]) if packs_dir.is_dir() else []
+    for path in files:
+        if "i18n" in path.relative_to(packs_dir).parts:
+            continue
+        for doc in yaml.safe_load_all(path.read_text(encoding="utf-8")):
+            _walk_text_tr(doc, path.name, out, HELP_KEYS)
+    return out
+
+
 # Spoken fields of a translation file (content/packs/i18n/<lang>/<pack>.yaml): the same texts that
 # carry ``text_tr`` in the Turkish pack (question, option, clarify template, RED script).
 def _walk_translation(doc: dict[str, Any], where: str, out: dict[TextKey, list[str]], lang: str) -> None:
     for item_id, item in (doc.get("items") or {}).items():
         # ``proxy``: the relative's wording (pack revision 20, sign-off item 7), spoken like the question.
         texts = {"text": item.get("text"), "clarify": item.get("clarify"), "proxy": item.get("proxy")}
+        # Its help, reason, simpler wording and variants, as the compiled pack has them (``i18n.localize``).
+        texts |= {"help": item.get("help"), "why": item.get("why"), "simple": item.get("simple")}
+        texts |= {f"variants.{n}": text for n, text in enumerate(item.get("variants") or [])}
         texts |= {f"options.{code}": text for code, text in (item.get("options") or {}).items()}
         for field_name, text in texts.items():
             if isinstance(text, str) and text.strip():
@@ -359,6 +380,8 @@ async def run(
     store = store or make_store(settings)
     voice = Voice.from_settings(settings)
     texts: dict[TextKey, list[str]] = dict(collect_texts(args.packs, [UI_PHRASES, *args.phrases]))
+    for text, sources in collect_help(args.packs).items():
+        texts.setdefault(text, []).extend(sources)
     languages = [c.strip() for c in getattr(args, "languages", "").split(",") if c.strip()]
     texts |= collect_localized(args.packs, languages)
     manifest = load_manifest(args.manifest)

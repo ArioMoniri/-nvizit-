@@ -43,6 +43,15 @@ def test_collect_texts_walks_every_text_tr():
     assert clipbuild.collect_texts(Path("/nonexistent"), []) == {}
 
 
+def test_the_help_reason_and_simpler_wordings_are_audio_clips_too():
+    """Said in her voice when the patient asks (the help button): rendered, but kept out of collect_texts,
+    whose lines also get a line video."""
+    help_texts = clipbuild.collect_help(FIXTURES / "packs")
+    assert "Baskı, sıkışma veya yanma olabilir." in help_texts
+    assert set(help_texts).isdisjoint(clipbuild.collect_texts(FIXTURES / "packs", []))
+    assert clipbuild.collect_help(Path("/nonexistent")) == {}
+
+
 async def test_dry_run_reports_characters_and_renders_nothing(tmp_path, capsys):
     with respx.mock(assert_all_called=False) as router:
         route = router.post(TTS)
@@ -72,6 +81,7 @@ async def test_requires_yes_then_renders_and_skips_on_rerun(tmp_path, capsys):
         )
         rendered = route.call_count
         texts = clipbuild.collect_texts(FIXTURES / "packs", [clipbuild.UI_PHRASES])
+        texts |= clipbuild.collect_help(FIXTURES / "packs")  # the help wordings: audio clips too
         assert rendered == len({clip_key(spoken_double(t)) for t in texts})
         first = json.loads(route.calls[0].request.content)
         assert first["model_id"] == "eleven_v4" and first["language_code"] == "tr"
