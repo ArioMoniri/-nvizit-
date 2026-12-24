@@ -228,7 +228,7 @@
   pointer-events: none;
   direction: ltr;
 }
-.sg-sign svg {
+.sg-sign > svg {
   display: block;
   width: 100%;
   height: 100%;
@@ -253,12 +253,14 @@
   will-change: transform, opacity;
   z-index: 4;
 }
-.sg-pen__svg {
+.sg-sign .sg-pen__svg {
   position: absolute;
+  display: block;
+  max-width: none;
   left: -12px;
   top: -124px;
-  width: 1.3rem;
-  height: auto;
+  width: 24px;
+  height: 130px;
   overflow: visible;
   transform-origin: 12px 124px;
   filter: drop-shadow(0.35rem 0.4rem 0.35rem rgba(29, 29, 31, 0.18));

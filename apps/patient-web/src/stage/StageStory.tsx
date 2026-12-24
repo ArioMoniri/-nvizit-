@@ -191,7 +191,7 @@ export default function StageStory({
       planeDone.current = finish;
       setPlaneAway(false);
       setPlane(rect);
-      window.setTimeout(() => setPlaneAway(true), ms("plane", "fold") + ms("plane", "hold") + ms("plane", "fly") * 0.4);
+      window.setTimeout(() => setPlaneAway(true), ms("plane", "fold"));
       // Never held up by a plane that cannot fly (no Web Animations, a hidden page).
       window.setTimeout(finish, sceneMs("plane") + 600);
     });
