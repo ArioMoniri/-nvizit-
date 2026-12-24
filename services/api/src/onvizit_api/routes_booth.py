@@ -7,7 +7,6 @@ from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, BackgroundTasks, File, Form, Request, Response, UploadFile, status
 from onvizit_obs import SafeError
-from pydantic import BaseModel
 
 from onvizit_api import answerer as answerer_view
 from onvizit_api import (
@@ -81,6 +80,7 @@ from onvizit_api.schemas import (
     SpeechClip,
     StaffSummary,
     StartSession,
+    Strict,
     SummaryEditBody,
     TimingsBody,
     WarmResult,
@@ -351,8 +351,8 @@ async def post_timings(session_id: uuid.UUID, body: TimingsBody, request: Reques
     return {"accepted": len(body.samples)}
 
 
-class HearingBody(BaseModel):
-    """#353: the hearing prompt the booth showed (no audio, no words)."""
+class HearingBody(Strict):
+    """Issue 396: the hearing prompt the booth showed, by kind only (no audio, no words, nothing more)."""
 
     kind: Literal["far", "close", "noisy", "unclear"]
 
