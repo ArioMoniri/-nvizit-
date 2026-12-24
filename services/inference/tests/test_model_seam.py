@@ -48,9 +48,15 @@ async def test_chat_through_the_seam_sends_the_same_request_as_the_old_client():
             route = router.post(f"{LLM}/chat/completions").mock(return_value=chat_response('{"n": 1}', "m-1"))
             old = await LlmClient(client).chat(CHAT_LANE, MESSAGES, **kwargs)
             metrics = Metrics()
-            new = await ModelGateway(client, Settings(), metrics).chat(CHAT_LANE, MESSAGES, **kwargs)
+            gateway = ModelGateway(client, Settings(), metrics)
+            gateway.guard.max_tokens = {}  # the lane's own budget (model.max_output: test_model_guard.py)
+            new = await gateway.chat(CHAT_LANE, MESSAGES, **kwargs)
     first, second = (c.request for c in route.calls)
-    assert first.content == second.content
+    # The same request, and the model guard's thinking switch (off by default, site P0 2026-12-23).
+    assert json.loads(second.content) == {
+        **json.loads(first.content),
+        "chat_template_kwargs": {"enable_thinking": False},
+    }
     assert first.headers["authorization"] == second.headers["authorization"] == "Bearer key"
     assert new == old
     labels = {"lane": "extraction", "outcome": "ok"}
@@ -166,7 +172,8 @@ def test_rank_lane_works_over_the_responses_provider(make_client, router):
     resp = client.post("/internal/rank", json=rank_body(), headers=AUTH)
     assert resp.status_code == 200 and resp.json()["item_id"] == "dyspnea"
     sent = json.loads(route.calls[0].request.content)
-    assert set(sent) == {"model", "instructions", "input"}
+    assert set(sent) == {"model", "instructions", "input", "chat_template_kwargs"}
+    assert sent["chat_template_kwargs"] == {"enable_thinking": False}
     assert json.loads(sent["input"])  # the lane's user payload, unchanged
     assert medlog_bodies(router)[0]["schema_valid"] is True
 
@@ -247,7 +254,12 @@ def test_probe_command_prints_latency(capsys, monkeypatch):
     out = capsys.readouterr().out
     assert code == 0
     assert re.search(r"^latency_ms: \d+$", out, re.M) and "ok: yes" in out and "structured: native" in out
-    assert seen[0] == {"model": "m-1", "instructions": seen[0]["instructions"], "input": CANARY_INPUT}
+    assert seen[0] == {
+        "model": "m-1",
+        "instructions": seen[0]["instructions"],
+        "input": CANARY_INPUT,
+        "chat_template_kwargs": {"enable_thinking": False},
+    }
 
     assert main([], client=client) == 2  # no endpoint configured
 

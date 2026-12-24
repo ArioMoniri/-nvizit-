@@ -8,6 +8,10 @@ Run by hand on the pod::
 
     onvizit-model-probe --endpoint http://127.0.0.1:8790/v1/responses --model <model-name>
 
+When an allow list is set (``ONVIZIT_LLM_ALLOWED_NAMES``, as for the service) the name must be on it: any
+other name is refused with ``model_not_allowed`` and nothing is sent. The thinking switch
+(``ONVIZIT_LLM_THINKING``, ``off`` by default) is sent as the service sends it.
+
 Without arguments the endpoint, model, provider and timeout come from the service settings
 (``ONVIZIT_LLM_BASE_URL``, ``ONVIZIT_LLM_MODEL``, ``ONVIZIT_LLM_PROVIDER``, ``ONVIZIT_LLM_TIMEOUT_MS``).
 """
@@ -65,8 +69,9 @@ class ProbeReport:
         ]
 
 
-def _request(job: str, *, schema: dict | None = None) -> ModelRequest:
+def _request(job: str, *, schema: dict | None = None, body_extra: dict | None = None) -> ModelRequest:
     return ModelRequest(
+        body_extra=body_extra,
         job=job,
         instructions=CANARY_JSON_INSTRUCTIONS if schema else CANARY_INSTRUCTIONS,
         input=CANARY_INPUT,
@@ -76,13 +81,16 @@ def _request(job: str, *, schema: dict | None = None) -> ModelRequest:
     )
 
 
-async def probe_responses(adapter: ResponsesAdapter, lane: ResolvedLane) -> ProbeReport:
-    """Base call (latency, usage), then each optional field; the adapter keeps what was accepted."""
+async def probe_responses(
+    adapter: ResponsesAdapter, lane: ResolvedLane, body_extra: dict | None = None
+) -> ProbeReport:
+    """Base call (latency, usage), then each optional field; the adapter keeps what was accepted.
+    ``body_extra``: the model guard's fields, sent with every probe call as with every lane call."""
     job = lane.config.lane
     adapter.set_capabilities(lane.base_url, Capabilities())
     started = time.perf_counter()
     try:
-        base = await adapter.send(lane, _request(job))
+        base = await adapter.send(lane, _request(job, body_extra=body_extra))
     except LlmError as exc:
         return ProbeReport(False, exc.code, int((time.perf_counter() - started) * 1000))
     latency_ms = int((time.perf_counter() - started) * 1000)
@@ -97,9 +105,10 @@ async def probe_responses(adapter: ResponsesAdapter, lane: ResolvedLane) -> Prob
             return False  # the endpoint answered 400 and the adapter dropped the field
         return req.schema is None or check(first_object(strip_reasoning(out.text)), req.schema) is None
 
-    token_limit = await accepted(Capabilities(token_limit=True), _request(job))
+    token_limit = await accepted(Capabilities(token_limit=True), _request(job, body_extra=body_extra))
     native = await accepted(
-        Capabilities(token_limit=token_limit, native_schema=True), _request(job, schema=CANARY_SCHEMA)
+        Capabilities(token_limit=token_limit, native_schema=True),
+        _request(job, schema=CANARY_SCHEMA, body_extra=body_extra),
     )
     adapter.set_capabilities(lane.base_url, Capabilities(token_limit=token_limit, native_schema=native))
     return ProbeReport(
@@ -113,8 +122,12 @@ async def probe_responses(adapter: ResponsesAdapter, lane: ResolvedLane) -> Prob
 
 
 async def probe_lane(gateway: ModelGateway, lane: ResolvedLane) -> ProbeReport:
+    # A probe is a model call like any other: never for an empty name, or one off a set allow list.
+    refused = gateway.guard.refusal(lane.config.model)
+    if refused is not None:
+        return ProbeReport(False, refused, 0)
     if lane.config.provider == OPENAI_RESPONSES:
-        return await probe_responses(gateway.responses, lane)
+        return await probe_responses(gateway.responses, lane, gateway.guard.body_extra("probe"))
     started = time.perf_counter()
     try:
         result = await gateway.complete(lane, _request(lane.config.lane))

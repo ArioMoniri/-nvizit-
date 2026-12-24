@@ -189,6 +189,25 @@ def red_sources(pack: CompiledPack, values: Mapping[str, Any], at: datetime) -> 
     return out
 
 
+#: Owner decision 207 (T2-VERIFY note 3): the staff line of an item a late story reading found once the
+#: patient could no longer be asked (new wording, for the Medical Directorate's sign-off).
+MODEL_STORY = "model_story"
+MODEL_STORY_LINE = "Modelin hikâye okuması: {label}: kontrol edin."
+
+
+def model_story_lines(items: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """One line per item, its own id ``model_story_<item_id>``; the item's signed label, never the
+    patient's words."""
+    return [
+        {
+            "rule_id": f"{MODEL_STORY}_{item['item_id']}",
+            "item_ids": [str(item["item_id"])],
+            "text_tr": MODEL_STORY_LINE.format(label=str(item.get("label_tr") or item["item_id"])),
+        }
+        for item in items
+    ]
+
+
 def _row(row: Mapping[str, Any], *keys: str) -> dict[str, Any]:
     return {
         "item_id": str(row["item_id"]),
@@ -267,6 +286,11 @@ def diagnosis_entries(icd: Mapping[str, Any] | None) -> list[dict[str, Any]]:
     return out
 
 
+#: Owner decision 207: the mark of the model's note added after the patient approved the template texts
+#: (new wording, listed for sign-off).
+MODEL_NOTE_LABEL = "Model tarafından yazılmış not. Hastanın onayladığı metin değildir."
+
+
 def content(
     build: FormBuild,
     *,
@@ -290,6 +314,8 @@ def content(
     selectors: Mapping[str, Any] | None = None,
     diagnosis: Diagnosis | None = None,
     completion: Mapping[str, Any] | None = None,
+    model_note: Mapping[str, Any] | None = None,
+    model_alerts: Sequence[Mapping[str, Any]] = (),
 ) -> dict[str, Any]:
     """``build.content`` with the whole ``_onvizit`` block.
 
@@ -302,7 +328,11 @@ def content(
     filler's map of the form (``ehr_forms.selector_map``), empty when none was imported; with a
     ``list`` ``diagnosis`` the ICD suggestions also fill the form's diagnosis list. ``completion``
     (RB-63) is where a pre-visit stopped before its end (``{"status": "incomplete", "reason", "screen",
-    "item_id", "minute", "asked", "answered"}``); the block is left out of a whole pre-visit."""
+    "item_id", "minute", "asked", "answered"}``); the block is left out of a whole pre-visit.
+    ``model_note`` (owner decision 207): the model's note that came after the template texts the patient
+    approved, for staff, marked as model-written (:data:`MODEL_NOTE_LABEL`); present only when there is
+    one. ``model_alerts``: the items a late story reading found once the patient could no longer be
+    asked, one staff line each after the others (:func:`model_story_lines`); never a change to red."""
     rows = list(rows)
     sources = [dict(source) for source in red]
     extras: dict[str, Any] = {
@@ -346,6 +376,17 @@ def content(
         extras["note"] = {key: note[key] for key in ("mode", "prompt", "run_id")}
     if completion is not None:
         extras["completion"] = dict(completion)
+    if model_alerts:
+        extras["staff_lines"] = [*extras.get("staff_lines", []), *model_story_lines(model_alerts)]
+    if model_note is not None:
+        extras["model_note"] = {
+            "origin": "model",
+            "label_tr": MODEL_NOTE_LABEL,
+            "complaint": str((model_note.get("yakinma") or {}).get("text") or ""),
+            "oyku": str(model_note.get("oyku") or ""),
+            "prompt": str(model_note.get("prompt") or "none"),
+            "run_id": str(model_note.get("run_id")),
+        }
     if requested_department and requested_department != pack.department_code:
         extras["pack"]["requested"] = requested_department
     return {**body, EXTRAS_KEY: extras}

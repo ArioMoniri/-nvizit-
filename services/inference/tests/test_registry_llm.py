@@ -43,7 +43,7 @@ async def test_registry_fetches_merges_and_caches():
                                 "lane": "ranker",
                                 "provider": "openai_compatible",
                                 "endpoint": "https://r.example/v1",
-                                "model": "Qwen/Qwen3-4B-Instruct-2507",
+                                "model": "test-model-b",
                                 "timeout_ms": 700,
                                 "enabled": True,
                             },
@@ -54,7 +54,7 @@ async def test_registry_fetches_merges_and_caches():
             )
         )
         lanes = await reg.lanes()
-        assert lanes["ranker"].model == "Qwen/Qwen3-4B-Instruct-2507"
+        assert lanes["ranker"].model == "test-model-b"
         assert lanes["ranker"].timeout_ms == 700
         assert lanes["tts"].voice_id == "voice-2"
         assert lanes["extraction"].endpoint == "https://llm.example.org/v1"

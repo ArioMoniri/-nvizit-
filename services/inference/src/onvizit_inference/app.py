@@ -811,7 +811,14 @@ def create_app(settings: Settings | None = None, *, run_gpu_loop: bool = True, *
     @app.get("/internal/telemetry", dependencies=callers(STATUS_CALLERS))
     async def endpoint_telemetry() -> dict[str, Any]:
         assert svc.telemetry is not None  # built with the services
-        return {"endpoints": svc.telemetry.report(TELEMETRY_ENDPOINTS)}
+        # The name the model lanes send now (the panel's model.name once it is set).
+        model_name = svc.registry.known(LLM_LANES[1]).model
+        rows = svc.telemetry.report(TELEMETRY_ENDPOINTS)
+        for row in rows:
+            note = connections.availability(str(row["endpoint"]), model_name, svc.deps.llm.guard)
+            if note is not None:
+                row["availability"] = note
+        return {"endpoints": rows}
 
     @app.get("/internal/prompts", dependencies=callers(STATUS_CALLERS))
     async def prompt_baselines() -> dict[str, Any]:
