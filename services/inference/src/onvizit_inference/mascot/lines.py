@@ -39,6 +39,10 @@ def eligible(line: Line) -> bool:
     return any(video_eligible(s) for s in line.sources)
 
 
+#: The spoken fields, the same as the audio build's (``clipbuild._SPOKEN_KEYS``).
+_SPOKEN_KEYS = frozenset({"text_tr", "text_proxy_tr", "text_told_tr", "text_told_proxy_tr"})
+
+
 def line_class(line: Line) -> str:
     origins = {s.origin for s in line.sources if video_eligible(s)} or {s.origin for s in line.sources}
     return next(c for c in _CLASS_ORDER if c in origins)
@@ -52,8 +56,9 @@ def _walk(node: Any, ctx: LineSource, out: dict[str, Line]) -> None:
             return  # Vela's lines (owner decisions 103-105): off screen, never lip-synced
         for key, value in node.items():
             # ``text_proxy_tr``: the relative's wording of a question (pack revision 20, sign-off item
-            # 7), spoken like the question itself (as the audio build collects it).
-            if key in ("text_tr", "text_proxy_tr") and isinstance(value, str) and value.strip():
+            # 7), spoken like the question itself; ``text_told_tr``/``text_told_proxy_tr``: the told
+            # confirmations of decision 152 (pack revisions 33 and 38), as the audio build collects them.
+            if key in _SPOKEN_KEYS and isinstance(value, str) and value.strip():
                 out.setdefault(value, Line(value)).sources.append(ctx)
             elif key == "options" and ctx.origin == "question":
                 _walk(value, replace(ctx, origin="option"), out)

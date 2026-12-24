@@ -165,13 +165,14 @@ body {
 /* Rail: icons only between tablet and laptop widths; labels stay as accessible names. The breakpoints are
  * those of src/layout/breakpoints.ts; the admin panel's own shell (src/layout/shell.css) adds its drawer. */
 @media (max-width: 1279px) and (min-width: 768px) {
-  :root { --ops-sidebar-w: 72px; --ops-pad-x: 24px; }
-  .ops-sidebar__nav { padding: 14px 12px 24px; align-items: center; }
-  .ops-brand { justify-content: center; padding: 0; margin: -14px -12px 0; align-self: stretch; }
-  .ops-sidebar__heading { display: none; }
-  .ops-brand__text, .ops-sidebar__label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-  .ops-sidebar__group + .ops-sidebar__group { border-top: 1px solid var(--glass-edge); padding-top: 18px; }
-  .ops-sidebar__link { justify-content: center; width: 44px; min-height: 44px; padding: 0; }
+  :where(.ops-app:not(.onp-app)) { --ops-sidebar-w: 72px; --ops-pad-x: 24px; }
+  :where(.ops-app:not(.onp-app)) .ops-sidebar__nav { padding: 14px 12px 24px; align-items: center; }
+  :where(.ops-app:not(.onp-app)) .ops-brand { justify-content: center; padding: 0; margin: -14px -12px 0; align-self: stretch; }
+  :where(.ops-app:not(.onp-app)) .ops-sidebar__heading { display: none; }
+  :where(.ops-app:not(.onp-app)) .ops-brand__text,
+  :where(.ops-app:not(.onp-app)) .ops-sidebar__label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  :where(.ops-app:not(.onp-app)) .ops-sidebar__group + .ops-sidebar__group { border-top: 1px solid var(--glass-edge); padding-top: 18px; }
+  :where(.ops-app:not(.onp-app)) .ops-sidebar__link { justify-content: center; width: 44px; min-height: 44px; padding: 0; }
 }
 /* Phones (the console): the sidebar becomes a scrolling strip above the content. */
 @media (max-width: 767px) {

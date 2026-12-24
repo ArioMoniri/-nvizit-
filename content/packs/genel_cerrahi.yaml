@@ -3,10 +3,12 @@
 # rigid-abdomen question split in two, either RED (item 15).
 # Pack revision 29 (clinical owner approval of 2026-12-22, decision 130, sim review r29 S2; clinician role):
 # the YELLOW rule `y_red_flag_unknown` names the unanswered red flags to the staff ("Yanıtlanmadı: {yanitlar}").
+# Pack revision 33 (signed, owner decision 160; decision 152, 2026-12-22): the told red flags get a
+# confirmation wording (`text_told_tr`, `text_told_proxy_tr`); no rule, threshold or signed question changed.
 dsl_version: 2
 kind: department
 pack_id: genel_cerrahi
-version: "0.1.6"
+version: "0.1.7"
 department: {code: genel_cerrahi, name_tr: "Genel Cerrahi"}
 # Revision 11 (ddx-depth C11): abdominal pain and its discriminators (ddx_abdominal_pain).
 includes: [common, ddx_chest_pain, ddx_headache, ddx_abdominal_pain]
@@ -37,6 +39,9 @@ items:
     # lowered.
     label_tr: "Çok şiddetli karın ağrısı"
     text_tr: "Karnınızda çok şiddetli bir ağrı var mı?"
+    # Pack revision 33 (owner decision 152, signed in decision 160): the confirmation of a told "yes".
+    text_told_tr: "Karnınızda çok şiddetli bir ağrı olduğunu söylediniz. Doğru anladım mı?"
+    text_told_proxy_tr: "Hastanın karnında çok şiddetli bir ağrı olduğunu söylediniz. Doğru anladım mı?"
   - id: rigid_abdomen
     kind: yes_no
     tier: T0
@@ -51,7 +56,35 @@ items:
     section: warning_signs
     label_tr: "Kan kusma"
     text_tr: "Kan kustunuz mu, ya da kusmuğunuz kahve telvesi gibi koyu muydu?"
+    # Pack revision 33 (owner decision 152, signed in decision 160): the confirmation of a told "yes".
+    text_told_tr: "Kan kustuğunuzu ya da kusmuğunuzun kahve telvesi gibi koyu olduğunu söylediniz. Doğru anladım mı?"
+    text_told_proxy_tr: "Hastanın kan kustuğunu ya da kusmuğunun kahve telvesi gibi koyu olduğunu söylediniz. Doğru anladım mı?"
   # Revision 11 (ddx-depth C11): abdominal pain characterised as in dahiliye (same signed question).
+  # Pack revision 33 (signed, owner decision 160; owner decision 155, red-flag audit must-add).
+  - id: hernia_incarcerated
+    kind: yes_no
+    tier: T0
+    red_flag: true
+    section: warning_signs
+    label_tr: "Ağrılı ya da içeri girmeyen fıtık"
+    text_tr: "Fıtığınızın olduğu yerde yeni başlayan şiddetli bir ağrı var mı, ya da fıtık artık içeri girmiyor mu?"
+    text_proxy_tr: "Hastanın fıtığının olduğu yerde yeni başlayan şiddetli bir ağrı var mı, ya da fıtık artık içeri girmiyor mu?"
+    # Pack revision 33 (owner decision 152, signed in decision 160): the confirmation of a told "yes".
+    text_told_tr: "Fıtığınızın olduğu yerde yeni başlayan şiddetli bir ağrı olduğunu ya da fıtığın artık içeri girmediğini söylediniz. Doğru anladım mı?"
+    text_told_proxy_tr: "Hastanın fıtığının olduğu yerde yeni başlayan şiddetli bir ağrı olduğunu ya da fıtığın artık içeri girmediğini söylediniz. Doğru anladım mı?"
+  # Pack revision 33 (signed, owner decision 160; owner decision 155): the signed dahiliye item, reused here.
+  - id: blood_vomit_stool
+    kind: yes_no
+    tier: T0
+    red_flag: true
+    section: warning_signs
+    # Pack revision 15 (sign-off items 15 and 31, sim review r14 M11): staff label; plain wording.
+    label_tr: "Kusmukta kan / dışkıda kan ya da kapkara (siyah) dışkı"
+    text_tr: "Kusmuğunuzda kan veya dışkınızda kan ya da kapkara renk gördünüz mü?"
+    # Pack revision 33 (owner decision 152, signed in decision 160): the confirmation of a told "yes".
+    text_told_tr: "Kusmuğunuzda kan ya da dışkınızda kan veya kapkara renk gördüğünüzü söylediniz. Doğru anladım mı?"
+    text_told_proxy_tr: "Hastanın kusmuğunda kan ya da dışkısında kan veya kapkara renk görüldüğünü söylediniz. Doğru anladım mı?"
+    text_simple_tr: "Kustuğunuzda kan geldi mi, ya da büyük tuvalette kan ya da kapkara bir kaka gördünüz mü?"
 precedence:
   # Revision 10 (round-8 F18): the universal bleeding screen is asked after this department's own red
   # flags (and the T0 questions that open them) while the story told no bleeding; still always asked (P6).
@@ -62,6 +95,9 @@ precedence:
   # Pack revision 17 (sign-off item 15): the hardness right after the severe pain.
   - {before: severe_pain_rigid_abdomen, after: rigid_abdomen}
   - {before: rigid_abdomen, after: severe_bleeding, unless_told: [severe_bleeding]}
+  # Pack revision 33 (signed, owner decision 160; owner decision 155, red-flag audit must-add).
+  - {before: hernia_incarcerated, after: severe_bleeding, unless_told: [severe_bleeding]}
+  - {before: blood_vomit_stool, after: severe_bleeding, unless_told: [severe_bleeding]}
 red_rules:
   - id: r_severe_pain_rigid_abdomen
     when: {item: severe_pain_rigid_abdomen, eq: "yes"}
@@ -73,6 +109,14 @@ red_rules:
   - id: r_vomiting_blood
     when: {item: vomiting_blood, eq: "yes"}
     script_id: s_red_genel_cerrahi
+  # Pack revision 33 (signed, owner decision 160; owner decision 155, red-flag audit must-add).
+  - id: r_hernia_incarcerated
+    when: {item: hernia_incarcerated, eq: "yes"}
+    script_id: s_red_genel_cerrahi
+  # Pack revision 33 (signed, owner decision 160; owner decision 155, red-flag audit must-add).
+  - id: r_blood_vomit_stool
+    when: {item: blood_vomit_stool, eq: "yes"}
+    script_id: s_red_genel_cerrahi
 yellow_rules:
   - id: y_red_flag_unknown
     # Pack revision 29 (decision 130, sim review r29 S2): staff only, Turkish, never shown or spoken to the
@@ -83,6 +127,9 @@ yellow_rules:
         - {item: severe_pain_rigid_abdomen, eq: "unknown"}
         - {item: rigid_abdomen, eq: "unknown"}
         - {item: vomiting_blood, eq: "unknown"}
+        # Pack revision 33 (signed, owner decision 160; owner decision 155).
+        - {item: hernia_incarcerated, eq: "unknown"}
+        - {item: blood_vomit_stool, eq: "unknown"}
 # Pack revision 13 (sim review r12 M10; owner decision 2026-12-13): the staff alert is sent by the booth
 # itself, so the RED script says the staff have been told (no longer asks the patient to tell them).
 red_scripts:
@@ -97,3 +144,7 @@ triggers:
   - id: t_bleeding_screen_cerrahi
     when: {item: vomiting_blood, eq: "yes"}
     activate_modules: [bleeding_screen]
+clarify_templates:
+  # Pack revision 33 (signed, owner decision 160; owner decision 155): the signed dahiliye clarify template of the reused item.
+  - item_id: blood_vomit_stool
+    text_tr: "Kustuğunuzda kan geldi mi, ya da tuvalette kan veya simsiyah dışkı gördünüz mü?"

@@ -12,10 +12,12 @@
 # Pack revision 17 (clinical owner "Approve all 18", 2026-12-15): "Dün" opens the acute-pain module (item 10).
 # Pack revision 29 (clinical owner approval of 2026-12-22, decision 130, sim review r29 S2; clinician role):
 # the YELLOW rule `y_abd_ddx_red_flag_unknown` names the unanswered red flags to the staff ("Yanıtlanmadı: {yanitlar}").
+# Pack revision 33 (signed, owner decision 160; decision 152, 2026-12-22): the told red flags get a
+# confirmation wording (`text_told_tr`, `text_told_proxy_tr`); no rule, threshold or signed question changed.
 dsl_version: 2
 kind: common
 pack_id: ddx_abdominal_pain
-version: "0.1.7"
+version: "0.1.8"
 modules:
   # Owner decision 2026-12-12 ("follow the complaint"): the set opens on the complaint the patient tells
   # in any department. The complaint item is asked in dahiliye, gastroenteroloji and genel_cerrahi (tier_overrides ask_always) and only
@@ -34,6 +36,9 @@ items:
     section: complaint
     label_tr: "Karın ağrısı"
     text_tr: "Karnınızda ağrı var mı?"
+    # Pack revision 33 (owner decision 152, signed in decision 160): the confirmation of a told "yes".
+    text_told_tr: "Karnınızda ağrı olduğunu söylediniz. Doğru anladım mı?"
+    text_told_proxy_tr: "Hastanın karnında ağrı olduğunu söylediniz. Doğru anladım mı?"
   - id: abd_faint
     kind: yes_no
     tier: T0
@@ -43,6 +48,9 @@ items:
     # Pack revision 16 (sign-off item 7, sim review r17 m8): the label says what the question asks.
     label_tr: "Karın ağrısıyla bayılma ya da ayağa kalkınca bayılacak gibi olma"
     text_tr: "Karın ağrınızla birlikte bayıldınız mı, ya da ayağa kalkınca bayılacak gibi oldunuz mu?"
+    # Pack revision 33 (owner decision 152, signed in decision 160): the confirmation of a told "yes".
+    text_told_tr: "Karın ağrınızla birlikte bayıldığınızı ya da ayağa kalkınca bayılacak gibi olduğunuzu söylediniz. Doğru anladım mı?"
+    text_told_proxy_tr: "Hastanın karın ağrısıyla birlikte bayıldığını ya da ayağa kalkınca bayılacak gibi olduğunu söylediniz. Doğru anladım mı?"
   - id: abd_location
     kind: multi_choice
     # Revision 11, shorten the core (owner decision 2026-12-12): optional; the hidden DDx asks it when it helps, inside the question budget.

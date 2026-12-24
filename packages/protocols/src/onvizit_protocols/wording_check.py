@@ -39,6 +39,8 @@ _SEN_WORDS = frozenset(
         "musun", "müsün", "misin", "mısın", "mıydın", "miydin", "muydun", "müydün",
     }
 )  # fmt: skip
+#: Reflexives spelled the same for "you" (familiar) and "he/she" ("kendine": to yourself / to himself).
+_THIRD_PERSON_REFLEXIVES = frozenset({"kendine", "kendini", "kendinde", "kendinden"})
 #: Verb endings of the familiar form: "-yorsun", "-mişsin", "-ebilirsin", "-eceksin" … A word ending so
 #: that does not address anyone is listed in ``_SEN_EXCEPTIONS``. The past "-dın" is left out: it is
 #: spelled like the genitive ("şikâyetin") and the polite imperative ("anlatın").
@@ -97,6 +99,10 @@ def address_problem(text: str, form: Address = "siz") -> str | None:
     passes either way."""
     words = _words(text)
     if form == "siz":
+        if any(w.startswith("hasta") for w in words):
+            # A relative's line about the patient ("Hastanın … kendine zarar vermeyi …", pack revision 33):
+            # the reflexive is the patient's own (third person), spelled like the familiar one.
+            words = [w for w in words if w not in _THIRD_PERSON_REFLEXIVES]
         return "sen_form" if any(_sen_word(w) for w in words) else None
     return "siz_form" if any(_siz_word(w) for w in words) else None
 

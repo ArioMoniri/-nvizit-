@@ -2,10 +2,13 @@
 # 2026-12-13 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 # Re-pinned to pack revision 29 (owner decision 130, 2026-12-22): the Turkish pack gained a staff-only line
 # (staff_note_tr, never translated) only; no translated text changed.
+# Re-pinned to pack revision 33 (decisions 151 and 152, 2026-12-22): the `told`/`told_proxy` lines (decision 152)
+# and any new item of this revision, signed by the owner in the clinician role on 2026-12-23 (decision 160) on the
+# AI-draft basis of decision 144 (AI translation, to be reviewed by a native speaker); no other translated text changed.
 translation_version: 1
 pack_id: dis_hekimligi
 language: ar
-source_sha256: 48c041956ceb40e4ab27c8b2b92758561f804ce4dfeac51d2d2e3eebc720243b
+source_sha256: 49c0a01a0a4189508e117295c929082bccd5d31796d0ca224b310c1ceaa47c4c
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-13"}
 department_name: طب الأسنان وصحة الفم
@@ -17,5 +20,7 @@ items:
   face_neck_swelling_airway:
     label: تورم في الوجه أو الرقبة مع صعوبة في البلع أو التنفس
     text: هل لديكم تورم في الوجه أو الرقبة مع صعوبة في البلع أو التنفس؟
+    told: "ذكرتم أن لديكم تورمًا في الوجه أو الرقبة مع صعوبة في البلع أو التنفس. هل هذا صحيح؟"
+    told_proxy: "ذكرتم أن لدى المريض تورمًا في الوجه أو الرقبة مع صعوبة في البلع أو التنفس. هل هذا صحيح؟"
 red_scripts:
   s_red_dis_hekimligi: تم إبلاغ أحد الموظفين. سيأتي إليكم أحد على الفور. يُرجى الجلوس والاستراحة في هذه الأثناء.

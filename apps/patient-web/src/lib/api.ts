@@ -164,7 +164,10 @@ async function request<S extends z.ZodTypeAny>(
 /** RB-57: one latency the booth measured for a line. */
 export type LineTiming = { route: "clip" | "live_tts" | "stt" | "silent"; ms: number; item_id?: string | null; wording_id?: string | null; clip_id?: string | null; speaker?: "viva" | "vida" | "vela" | null; cached?: boolean | null };
 /** The reasons of the "Sorun bildir" sheet, in the order it lists them (the api also takes an older booth's two). */
-export const REPORT_CATEGORIES = ["no_sound", "pronunciation", "not_understood", "misheard", "slow", "display", "other"] as const;
+/** The reasons the api takes (migration 0029); ``question`` and ``media`` are the signed booth's. */
+export const REPORT_REASONS = ["no_sound", "pronunciation", "not_understood", "misheard", "slow", "display", "other", "question", "media"] as const;
+/** The reasons the booth offers: owner decision 121's signed set only (#328's newer ones wait on the owner's sign-off, 2026-12-24). */
+export const REPORT_CATEGORIES = ["pronunciation", "question", "media", "other"] as const;
 export type ReportCategory = (typeof REPORT_CATEGORIES)[number];
 export type LineReport = {
   category: ReportCategory;

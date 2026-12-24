@@ -22,6 +22,7 @@ from . import events as ev
 from .answer_support import guards_red_flag
 from .answerer import EMPTY_WORDINGS, child_pack, select_wording
 from .compiler import CompiledPack, derived_sources
+from .declined import REASON as DECLINED_REASON
 from .dsl import Predicate
 from .frontier import (
     Frontier,
@@ -222,6 +223,28 @@ class EngineState(BaseModel):
 _GATES: dict[str, frozenset[str]] = {}
 
 
+_FLAG_MODULE_GATES: dict[str, frozenset[str]] = {}
+
+
+def _flag_module_gates(pack: CompiledPack) -> frozenset[str]:
+    """MED-DIRECTOR (kit 3f.1, #271): the items (any kind) a trigger that opens a red-flag question reads
+    ("Başınızı çarptınız mı?" opens the head-injury flags). Issue #438's deferral of a told item whose
+    module a "no" shut never applies to them: the flags behind them would never be asked."""
+    cached = _FLAG_MODULE_GATES.get(pack.hash)
+    if cached is not None:
+        return cached
+    found: set[str] = set()
+    for trigger in pack.triggers:
+        opened = set(trigger.activate_items) | {
+            i for i, item in pack.items.items() if item.module in trigger.activate_modules
+        }
+        if any(pack.items[i].red_flag for i in opened if i in pack.items):
+            found |= _predicate_items(trigger.when)
+    result = frozenset(i for i in found if i in pack.items)
+    _FLAG_MODULE_GATES[pack.hash] = result
+    return result
+
+
 def red_flag_gates(pack: CompiledPack) -> frozenset[str]:
     """The yes/no items whose "yes" opens a red-flag question (kardiyoloji's chest pain opens the chest-pain
     red flags). One the story told and the patient then denied (site round 5, "Göğsümde sıkışma oluyor ama
@@ -336,6 +359,9 @@ class _Acc:
     presented: list[dict[str, str]] = field(default_factory=list)
     questions_answered: int = 0
     finish_early: bool = False
+    #: Pack revision 33 (signed, owner decision 160; on-site sim item 6): the patient declined to talk; only
+    #: red flags are asked.
+    safety_only: bool = False
     red: tuple[str, str] | None = None
     progress_max: float = 0.0
     #: The question count's estimated total as shown once the questions began (sim review r9 m5: "37 →
@@ -1051,6 +1077,8 @@ class SessionEngine:
                 acc.planner_added += apply_plan(pack, already, e.added)
             case ev.FinishEarlyRequested():
                 acc.finish_early = True
+                if e.reason == DECLINED_REASON:
+                    acc.safety_only = True
             case ev.ToldCheckRequested():
                 if (
                     pack is not None
@@ -1763,10 +1791,13 @@ class SessionEngine:
             # Sim review r15 M8: the orthopaedic "where" and the pain sites are one question ("Diz" is
             # answered; the told "Sağ diz" is the same place): the told one waits for the end check.
             return False
+        if self._told_opens_nothing(acc, pack, fact):
+            return False
         answers = {k: v["value"] for k, v in acc.answers.items()}
         if (
             fact.item_id in self.urgent_items(pack)
             and not pack.items[fact.item_id].red_flag
+            and fact.item_id not in _flag_module_gates(pack)
             and _module_shut_for_good(pack, answers, fact.item_id)
             and not self._red_partner_known(acc, pack, fact.item_id, answers)
         ):
@@ -1775,6 +1806,10 @@ class SessionEngine:
             # haftalık gebesiniz?"). A told item whose module the confirmed answers shut for good is not
             # asked first: it waits for the end check, with the rest of the story (ordering only, P2).
             # A told red flag, or an item that would complete a half-armed RED rule, is still asked first.
+            # MED-DIRECTOR (kit 3f.1, #271): never a trigger input of a red-flag module either, and a RED
+            # rule's partner counts as known when it is derived from a told or answered source: the told
+            # head strike after a "no" to the recent injury is still asked first, so the head-injury flags
+            # are asked and r_anticoag_head_strike fires with the told Coumadin.
             return False
         return fact.item_id in self.urgent_items(pack)
 
@@ -1787,11 +1822,46 @@ class SessionEngine:
         after a "no" to pregnancy is still asked at once (P10)."""
         told = {k: v for k, v in self._told_values(acc).items() if k != item_id}
         known = set(answers) | set(told)
+        # MED-DIRECTOR (kit 3f.1): a derived partner is known once a source it is derived from is (the
+        # blood thinner from the told medicine list "Coumadin").
+        known |= {
+            i
+            for i, item in pack.items.items()
+            if i != item_id and any(src in known for src in derived_sources(item))
+        }
         for rule in pack.red_rules:
             reads = set(_predicate_items(rule.when))
             if item_id in reads and (reads - {item_id}) & known:
                 return True
         return bool(_red_completing(pack, {**told, **answers}, [item_id]))
+
+    def _told_opens_nothing(self, acc: _Acc, pack: CompiledPack, fact: _Fact) -> bool:
+        """Pack revision 36 (owner decision 167): ``fact`` is urgent only as an input of red-flag triggers
+        marked ``told_opens_only``, and its told value makes none of them hold on the confirmed answers
+        (noroloji's back-pain screen and a told "Baş"): it waits for the end check. Ordering only (P2)."""
+        item = pack.items.get(fact.item_id)
+        if (
+            item is None
+            or item.red_flag
+            or any(fact.item_id in _predicate_items(r.when) for r in pack.red_rules)
+        ):
+            return False
+        direct = getattr(self.registry, "ask_direct", None)
+        if callable(direct) and fact.item_id in direct(pack.department_code):
+            return False
+        opening = []
+        for t in pack.triggers:
+            if fact.item_id not in _predicate_items(t.when):
+                continue
+            opened = set(t.activate_items) | {
+                i for i, it in pack.items.items() if it.module in t.activate_modules
+            }
+            if any(pack.items[i].red_flag for i in opened if i in pack.items):
+                opening.append(t)
+        if not opening or not all(t.told_opens_only for t in opening):
+            return False
+        trial = {**{k: v["value"] for k, v in acc.answers.items()}, fact.item_id: fact.value}
+        return not any(evaluate_predicate(t.when, trial) for t in opening)
 
     @staticmethod
     def _module_shut(acc: _Acc, pack: CompiledPack, item_id: str) -> bool:
@@ -1902,6 +1972,7 @@ class SessionEngine:
             elapsed_s=elapsed,
             questions_answered=acc.questions_answered,
             finish_early=acc.finish_early,
+            safety_only=acc.safety_only,
             deferred=self._deferred(acc, pack),
             related=self._related(acc, pack) if planned else frozenset(),
             urgent=self._urgent(acc, pack) if planned else frozenset(),
@@ -2305,10 +2376,37 @@ class SessionEngine:
             # the signed template, the item's signed label and the told value's signed text. The
             # signed question (``text_tr``) stays as it is: "Hayır" rejects the told fact and the
             # question is asked as usual. Null when nothing is told.
-            "confirm_tr": None if clarified else self._confirm_text(item, told, loc.language, pack),
+            "confirm_tr": None
+            if clarified
+            else self._confirm_text(item, told, loc.language, pack, loc=loc, acc=acc),
         }
         if acc.answerer is not None:
             question |= {"audience": worded.audience, "wording": worded.source}
+        page = pack.pages.get(item_id)
+        if page is not None and acc.answerer != "child":
+            # Pack revision 41 (owner decision 214): the numbers this gate opens, shown on the same screen.
+            # Each is still its own item: the booth answers the gate, then each number (P2: triage reads the
+            # answers).
+            question["page"] = {
+                "id": page.id,
+                "text_tr": loc.clips[
+                    f"page:{page.id}:proxy"
+                    if acc.proxy and f"page:{page.id}:proxy" in loc.clips
+                    else f"page:{page.id}:text"
+                ].text,
+                "help_tr": loc.clips[f"page:{page.id}:help"].text
+                if f"page:{page.id}:help" in loc.clips
+                else None,
+                "items": [
+                    {
+                        "item_id": i,
+                        "label_tr": loc.clips[f"page:{page.id}:label:{i}"].text,
+                        "min": pack.items[i].min,
+                        "max": pack.items[i].max,
+                    }
+                    for i in page.items
+                ],
+            }
         return question
 
     @staticmethod
@@ -2341,7 +2439,14 @@ class SessionEngine:
         return f"item:{item_id}:text", False
 
     def _confirm_text(
-        self, item: Any, told: dict[str, Any] | None, language: str, pack: CompiledPack | None = None
+        self,
+        item: Any,
+        told: dict[str, Any] | None,
+        language: str,
+        pack: CompiledPack | None = None,
+        *,
+        loc: LocalizedPack | None = None,
+        acc: _Acc | None = None,
     ) -> str | None:
         """The told-confirm text, or None: nothing told, a yes/no item told other than "yes" or "no"
         ("Evet" must mean the told value), or no phrase file with the template. Pack revision 22 (sign-off
@@ -2350,8 +2455,13 @@ class SessionEngine:
         asked as its own question (a check invites "evet", and a wrong "no" on a red flag must never be
         confirmed by habit). Review of revision 22: nor an item a RED rule reads whose "yes" opens a red flag
         (``guards_red_flag``: dahiliye's fever opens ``low_urine``), read as carefully as a red flag."""
+        if told is None:
+            return None
+        own = self._told_wording(item, told, loc, acc)
+        if own is not None:
+            return own
         directory = getattr(self.registry, "phrases_dir", None)
-        if told is None or directory is None:
+        if directory is None:
             return None
         if item.kind == "yes_no" and told["value"] == "no":
             if item.red_flag or (pack is not None and guards_red_flag(pack, item.id)):
@@ -2360,6 +2470,26 @@ class SessionEngine:
         if item.kind == "yes_no" and told["value"] != "yes":
             return None
         return told_confirm_text(directory, language, told["label_tr"], told["value_tr"])
+
+    @staticmethod
+    def _told_wording(
+        item: Any, told: Mapping[str, Any], loc: LocalizedPack | None, acc: _Acc | None
+    ) -> str | None:
+        """Pack revision 33 (owner decision 152, signed in decision 160): the item's own confirmation of a
+        told "yes" ("Göğsünüzde ağrı, baskı ya da sıkışma olduğunu söylediniz. Doğru anladım mı?") in the
+        session language, the relative's in a relative's session; None for anything else (no wording, a told
+        "no" or another value, a child answering: the child's own words are signed for the question only).
+        Wording only: "Evet" is the told "yes", "Hayır" asks the signed question, triage reads the answer
+        (P2)."""
+        if loc is None or item.kind != "yes_no" or told.get("value") != "yes":
+            return None
+        if acc is not None and acc.answerer == "child":
+            return None
+        keys = [f"item:{item.id}:told"]
+        if acc is not None and acc.proxy:
+            keys.insert(0, f"item:{item.id}:told_proxy")
+        clip = next((loc.clips[k] for k in keys if k in loc.clips), None)
+        return None if clip is None else clip.text
 
     @staticmethod
     def _fact_value_tr(pack: CompiledPack, fact: _Fact, loc: LocalizedPack) -> str:

@@ -27,6 +27,9 @@ from onvizit_protocols.triage import evaluate
 
 SIGNOFF = REPO_PACKS / "SIGNOFF.md"
 SECTION = "## Packs — revision 25"
+R33_SECTION = "## Packs, decision tables and translations — revision 33"
+#: The revision-25 uroloji table (v0.1.4), as recorded in its section.
+R25_TABLE_SHA256 = "f05bc4350041e9b137bc07c05fe6fd15be5bb0337665c0459e1f026009bcbf55"
 NUMBER_SIGNOFF = {"by": "Vivax Teknoloji", "role": "clinician", "at": "2026-12-21"}
 ROLE = {"by": "Vivax Teknoloji", "role": "clinical sign-off (organisation)", "at": "2026-12-19"}
 COLIC_LINE = "Doktor dikkatine: Kontrolsüz kolik ağrısı: erken analjezi/antiemetik"
@@ -126,8 +129,11 @@ def test_the_two_new_numbers_are_signed_by_role() -> None:
 def test_uroloji_carries_its_revision_25_version_translations_and_record(repo: PackRegistry) -> None:
     raw = (REPO_PACKS / "uroloji.yaml").read_text(encoding="utf-8")
     # 0.1.12: pack revision 29 (decision 130), the S2 staff line on `y_red_flag_unknown`; test_signoff_r29;
-    # 0.1.13: pack revision 31 (decision 134), the relative's fever line; test_signoff_r31
-    assert yaml.safe_load(raw)["version"] in ("0.1.11", "0.1.12", "0.1.13") and "Pack revision 25" in raw
+    # 0.1.13: pack revisions 31 (decision 134, the relative's fever line; test_signoff_r31) and 33 (decision
+    # 160;
+    # test_signoff_r33), drafted apart; 0.1.14: the draft revision 38 that reconciles them (test_signoff_r38).
+    assert yaml.safe_load(raw)["version"] in ("0.1.11", "0.1.12", "0.1.13", "0.1.14")
+    assert "Pack revision 25" in raw
     text = SIGNOFF.read_text(encoding="utf-8")
     assert SECTION in text and "| 25 |" in text
     assert repo.pack_hash("uroloji") in text
@@ -228,13 +234,16 @@ def _run(engine: SessionEngine, table: DecisionTable, log: Log, answers: dict[st
 def test_the_uroloji_table_no_longer_covers_the_pain_score() -> None:
     raw = (DECISION / "uroloji.yaml").read_text(encoding="utf-8")
     data = yaml.safe_load(raw)
-    assert data["version"] == "0.1.4" and data["status"] == "signed"
+    # 0.1.5: pack revision 33 (decision 160; test_signoff_r33) added two alert rows and signed the table
+    # again.
+    assert data["version"] == "0.1.5" and data["status"] == "signed"
     assert data["signoff"] == {
         "role": "clinician",
         "recorded_by": "Vivax Teknoloji",
         "on_instruction_of": "clinical owner",
-        "at": "2026-12-21",
-        "revision": 25,
+        "at": "2026-12-23",
+        "revision": 33,
+        "decision": 160,
     }
     assert data["dedupe"]["covers"] == []
     assert data["dedupe"]["order_last"] == ["severe_bleeding"]  # m1 kept
@@ -247,7 +256,11 @@ def test_the_uroloji_table_no_longer_covers_the_pain_score() -> None:
         if c not in ("pediatri", "uroloji")
     )
     section = SIGNOFF.read_text(encoding="utf-8").split(SECTION, 1)[1].split("\n## ", 1)[0]
-    assert hashlib.sha256(raw.encode("utf-8")).hexdigest() in section
+    # The revision-25 file stays recorded here; the revision-33 section records the file that replaced it.
+    assert R25_TABLE_SHA256 in section
+    r33 = SIGNOFF.read_text(encoding="utf-8").split(R33_SECTION, 1)[1].split("\n## ", 1)[0]
+    digest = hashlib.sha256(raw.encode("utf-8")).hexdigest()
+    assert f"sha256 `{digest}`; it replaces v0.1.4, sha256 `{R25_TABLE_SHA256}`" in r33
     assert "escalation only; no patient-facing text changed (no clip)" in section.lower()
 
 

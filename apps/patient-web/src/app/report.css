@@ -54,6 +54,23 @@
   color: #1d1d1f;
   white-space: nowrap;
 }
+/* a phone: decision 121's signed label is longer than the row has room for; the pill shows its icon only and the
+   signed label stays its accessible name (visually hidden, still read) */
+@media (max-width: 480px) {
+  .rp-entry {
+    padding: 0;
+    justify-content: center;
+  }
+  .rp-entry .rp-entry__label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
 .rp-entry:focus-visible {
   outline: 3px solid var(--c-blue, #0062d6);
   outline-offset: 2px;

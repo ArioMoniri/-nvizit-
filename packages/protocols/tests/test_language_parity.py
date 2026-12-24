@@ -233,12 +233,6 @@ R31_CHILD: dict[str, dict[str, str]] = {
         "ar_f": "هل يؤلمكِ بطنكِ؟",
         "ru": "У тебя болит живот?",
     },
-    "child_bilious_vomit": {
-        "en": "Have you thrown up something green?",
-        "ar": "هل تقيأت شيئًا أخضر اللون؟",
-        "ar_f": "هل تقيأتِ شيئًا أخضر اللون؟",
-        "ru": "Тебя рвало чем-то зелёным?",
-    },
     "child_stool_blood": {
         "en": "Have you seen blood or a jet-black colour in your poo?",
         "ar": "هل رأيت دمًا أو لونًا أسود قاتمًا في برازك؟",
@@ -260,8 +254,15 @@ R31_CHILD: dict[str, dict[str, str]] = {
 }
 
 
+#: Child forms signed in Turkish only.
+TURKISH_ONLY = {"child_green_vomit"}
+#: Revision 31's child form of `child_bilious_vomit` (decision 191) is retired with its item by revision 38
+#: (decision 201): green vomit is asked once, by `child_green_vomit`.
+RETIRED_R38 = "child_bilious_vomit"
+
+
 def test_every_translation_is_signed_and_marked_for_review() -> None:
-    """Decision 144 for the overlay's first 27 items; decision 191 for the seven revision-31 child forms
+    """Decision 144 for the overlay's first 27 items; decision 191 for the six kept revision-31 child forms
     (decision 189 removed the old two-part ``child_dehydration`` translations)."""
     from onvizit_protocols.answerer import load_overlay, translation_sha256
 
@@ -269,13 +270,27 @@ def test_every_translation_is_signed_and_marked_for_review() -> None:
     assert overlay is not None
     found = [(i, lang, t) for i, e in overlay.items.items() for lang, t in e.translations.items()]
     assert len(found) == 3 * len([e for e in overlay.items.values() if e.translations])
-    assert {i for i, e in overlay.items.items() if not e.translations} == set()
+    # Revision 40 (decision 212) signed the child form of `child_green_vomit` in Turkish only: no en/ar/ru
+    # child form is signed, so a child hears the signed translated parent text there.
+    assert {i for i, e in overlay.items.items() if not e.translations} == TURKISH_ONLY
     for item_id, lang, t in found:
         decision = 191 if item_id in R31_CHILD else 144
         assert t.signoff is not None and t.signoff.decision == decision, (item_id, lang)
         if decision == 191:
             assert str(t.signoff.at) == "2026-12-23" and t.signoff.role == "clinician", (item_id, lang)
         assert t.review == "ai_draft_native_review_pending" and t.approved_sha256 == translation_sha256(t)
+
+
+def test_the_retired_green_vomit_child_form_is_gone() -> None:
+    """Decision 201: revision 31's `child_bilious_vomit` is retired with its child form."""
+    from onvizit_protocols.answerer import load_overlay
+
+    overlay = load_overlay(OVERLAYS / "answerer_wording_tr.yaml")
+    assert (
+        overlay is not None
+        and RETIRED_R38 not in overlay.items
+        and RETIRED_R38 not in packs().pack("pediatri").items
+    )
 
 
 @pytest.mark.parametrize("item_id", sorted(R31_CHILD))

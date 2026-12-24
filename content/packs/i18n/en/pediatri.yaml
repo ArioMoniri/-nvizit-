@@ -3,10 +3,16 @@
 # Re-pinned to pack revision 31 (owner decision 134, 2026-12-22): the module `child_belly` (the signed
 # ddx_abdominal_pain title) and five new items (AI drafts, native review pending; `child_belly_distension`'s label is
 # the signed `abd_distension` one).
+# Re-pinned to pack revision 33 (2026-12-22): the new lines of this revision are signed by the owner in the clinician
+# role on 2026-12-23 (decision 160) on the AI-draft basis of decision 144 (AI translation, to be reviewed by a native
+# speaker); no other translated text changed.
+# Re-pinned to pack revision 38 (signed by the owner in the clinician role on 2026-12-23, decision 201): revisions 31 and 33 reconciled; no line is new.
+# Pack revision 40 (owner decision 212, reviewed by the Medical Directorate): the child_green_vomit question in the past and present, an AI
+# draft (ai_draft_native_review_pending, to be reviewed by a native speaker); no other translated text changed.
 translation_version: 1
 pack_id: pediatri
 language: en
-source_sha256: d42a12c6227cffbe034ec13276a7665ffa169329ca31d0c9e16a6be62e162b84
+source_sha256: 6022c24bc3a3de9d4a2a74446b0e772d5aefc28d45bb6a07196a6fd9f27a52c1
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
 department_name: Paediatrics (Child Health)
@@ -19,6 +25,7 @@ modules:
   fever_detail: Fever
   antipyretic_detail: Fever medicine given
   child_belly: Tummy pain
+  child_testis: "Testicle pain"
 items:
   ear_pain:
     label: Ear pain
@@ -64,13 +71,30 @@ items:
       tam: Yes, all of them
       eksik: Some are missing
       bilmiyorum: I do not know
+  child_face_swelling:
+    label: "Sudden swelling of the face, lips or tongue"
+    text: "Does your child have swelling of the face, lips or tongue that started suddenly?"
+    told: "You said your child has swelling of the face, lips or tongue that started suddenly. Is that right?"
+  child_colour:
+    label: "Very pale or mottled skin, blue lips"
+    text: "Is your child's skin very pale or mottled, or have their lips turned blue?"
+    told: "You said your child's skin is very pale or mottled, or their lips have turned blue. Is that right?"
+  child_green_vomit:
+    label: "Green vomit"
+    text: "Has your child vomited green, or are they vomiting green?"
+    told: "You said your child is vomiting green. Is that right?"
+  child_testicular_pain:
+    label: "Sudden severe pain in a testicle"
+    text: "Does your child have severe pain in one testicle that started suddenly?"
+    told: "You said your child has severe pain in one testicle that started suddenly. Is that right?"
+  child_ingestion:
+    label: "Swallowed a medicine, chemical or button battery"
+    text: "Could your child have swallowed a medicine, a chemical or a button battery?"
+    told: "You said your child may have swallowed a medicine, a chemical or a button battery. Is that right?"
 
   child_belly_pain:
     label: "Tummy pain"
     text: "Does your child have a tummy ache?"
-  child_bilious_vomit:
-    label: "Green vomit"
-    text: "Has your child vomited something green?"
   child_stool_blood:
     label: "Blood in the poo or jet-black poo"
     text: "Have you seen blood or a jet-black colour in your child's poo?"

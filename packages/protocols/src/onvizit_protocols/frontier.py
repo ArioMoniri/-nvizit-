@@ -267,6 +267,10 @@ class FrontierInput:
     complaint: tuple[str, ...] = ()
     #: The items told "yes" (pending facts and answers confirmed from them): the ``told`` reason only.
     told_yes: frozenset[str] = frozenset()
+    #: Pack revision 33 (signed, owner decision 160; on-site sim item 6, ``declined.py``): the patient
+    #: declined to talk (``finish_early_requested`` reason ``declined_to_talk``): only the open red flags are
+    #: still asked.
+    safety_only: bool = False
 
 
 @dataclass(frozen=True)
@@ -615,6 +619,10 @@ def compute_frontier(pack: CompiledPack, inp: FrontierInput) -> Frontier:
         return t2_allowed and on_time
 
     askable = {i for i in active if askable_item(i)}
+    if inp.safety_only:
+        # Pack revision 33 (signed, owner decision 160; on-site sim item 6): the gentle path asks the red
+        # flags only.
+        askable = {i for i in askable if items[i].red_flag}
     # Sim review r16 m12 (P1: progress 0.448 for many questions, then 0.976 at once): the optional items
     # askable now are many more than the budget leaves room for; the progress counts only that room.
     optional = sum(1 for i in askable if not never_cut(i))

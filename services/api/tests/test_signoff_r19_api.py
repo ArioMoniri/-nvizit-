@@ -85,7 +85,10 @@ async def test_item_2_uncontrolled_colic_reaches_the_staff_and_stays_off_the_pat
         # the story names the flank in a form the site reader reads as one ("böğür"; "sol yanimda" is read
         # as "Diğer": see test_signoff_r21_api).
         state = await say(client, sid, text="sol bogrumde cok kotu agri var", done=True)
-        values = {"uro_nausea": "yes", "severity": 9, "severity_worst": 9}
+        # Pack revision 33 (owner decision 160, on-site round 4): `r_uro_fever_colic` and
+        # `r_colic_single_kidney` read the flank sites, so the told flank is checked at once (P10) instead
+        # of at the end check; the patient confirms the flank they told (a safe first option would deny it).
+        values = {"uro_nausea": "yes", "severity": 9, "severity_worst": 9, "pain_sites": ["sol_yan"]}
         state, asked = await _answer_through(client, sid, state, values)
         assert {"uro_nausea", "severity_worst"} <= set(asked), asked
         if state["screen"] == "confirm":

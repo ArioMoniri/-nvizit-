@@ -2,10 +2,19 @@
 # 2026-12-15 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 # Re-pinned to pack revision 29 (owner decision 130, 2026-12-22): the Turkish pack gained a staff-only line
 # (staff_note_tr, never translated) only; no translated text changed.
+# Re-pinned to pack revision 33 (decisions 151 and 152, 2026-12-22): the `told`/`told_proxy` lines (decision 152)
+# and any new item of this revision, signed by the owner in the clinician role on 2026-12-23 (decision 160) on the
+# AI-draft basis of decision 144 (AI translation, to be reviewed by a native speaker); no other translated text changed.
+# Revision 33 also adds the red-flag audit's must-add items here (owner decision 155), signed in decision 160 on the
+# same AI-draft basis.
+# Re-pinned to pack revision 36 (owner decision 167, 2026-12-23): the Turkish pack's back-pain trigger
+# changed only; no translated text changed.
+# Re-pinned to pack revision 37 (owner decision 169, 2026-12-23): the Turkish pack's back-pain trigger
+# changed only; no translated text changed.
 translation_version: 1
 pack_id: noroloji
 language: ar
-source_sha256: a98bd0aad1cf43aabc63c1ec94f9c428bd07f53fd8649ced5a1b45a1df08bbb9
+source_sha256: a314b4224bd9019ebfd7cec492b5e340bc39e1732dd731e3f6b067eaca77c8f5
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-15"}
 department_name: طب الأعصاب
@@ -19,14 +28,19 @@ modules:
   headache: الصداع
   aura: علامات مؤقتة قبل الصداع
   aura_contraception: منع الحمل الهرموني
+  back_pain_screen: "ألم أسفل الظهر"
 items:
   sudden_one_side_weakness:
     label: ضعف أو خدر مفاجئ في جانب واحد
     text: هل شعرتم فجأة بضعف أو خدر في جانب واحد من الوجه أو الذراع أو الساق؟
+    told: "ذكرتم أنكم أصبتم فجأة بضعف أو خدر في جانب واحد من الوجه أو الذراع أو الساق. هل هذا صحيح؟"
+    told_proxy: "ذكرتم أن المريض أصيب فجأة بضعف أو خدر في جانب واحد من الوجه أو الذراع أو الساق. هل هذا صحيح؟"
     clarify: هل فقدتم فجأة القوة أو الإحساس في جانب واحد من الجسم، مثلًا في إحدى الذراعين؟
   sudden_speech_difficulty:
     label: صعوبة مفاجئة في الكلام
     text: هل وجدتم فجأة صعوبة في الكلام أو في فهم ما يُقال لكم؟
+    told: "ذكرتم أنكم وجدتم فجأة صعوبة في الكلام أو في فهم ما يُقال لكم. هل هذا صحيح؟"
+    told_proxy: "ذكرتم أن المريض وجد فجأة صعوبة في الكلام أو في فهم ما يُقال له. هل هذا صحيح؟"
   worst_headache:
     label: "أشد صداع في الحياة"
     text: "هل هذا الصداع هو أشد صداع مررتم به في حياتكم؟"
@@ -87,5 +101,25 @@ items:
   memory_change:
     label: النسيان
     text: هل لاحظتم مؤخرًا أنكم تنسون الأشياء أكثر من قبل؟
+  sudden_vision_double:
+    label: "فقدان مفاجئ للرؤية أو رؤية مزدوجة"
+    text: "هل فقدتم الرؤية فجأة في عين واحدة أو في العينين، أو بدأتم ترون الأشياء مزدوجة؟"
+    proxy: "هل فقد المريض الرؤية فجأة في عين واحدة أو في العينين، أو بدأ يرى الأشياء مزدوجة؟"
+    told: "ذكرتم أنكم فقدتم الرؤية فجأة في عين واحدة أو في العينين، أو بدأتم ترون الأشياء مزدوجة. هل هذا صحيح؟"
+    told_proxy: "ذكرتم أن المريض فقد الرؤية فجأة في عين واحدة أو في العينين، أو بدأ يرى الأشياء مزدوجة. هل هذا صحيح؟"
+  bladder_bowel_change:
+    label: مشكلة جديدة في التحكم بالبول أو البراز مع ألم الظهر
+    text: مع ألم الظهر، هل بدأت لديكم مشكلة جديدة في التحكم بالبول أو البراز؟
+    told: "ذكرتم أنه مع ألم أسفل الظهر بدأت لديكم مشكلة جديدة في التحكم في البول أو البراز. هل هذا صحيح؟"
+    told_proxy: "ذكرتم أنه مع ألم أسفل الظهر بدأت لدى المريض مشكلة جديدة في التحكم في البول أو البراز. هل هذا صحيح؟"
+    simple: مع ألم الظهر، هل بدأت مشكلة جديدة في حبس البول أو البراز؟
+  saddle_anaesthesia:
+    label: خدر في منطقة العجان
+    text: هل يوجد خدر جديد بين الفخذين أو في المنطقة التي تجلسون عليها؟
+    told: "ذكرتم أن لديكم خدرًا جديدًا بين الفخذين أو في المنطقة التي تجلسون عليها. هل هذا صحيح؟"
+  weakness_progressive:
+    label: ضعف متزايد في الساق
+    text: هل يزداد الضعف في ساقكم سوءًا؟
+    told: "ذكرتم أن الضعف في ساقكم يزداد تدريجيًا. هل هذا صحيح؟"
 red_scripts:
   s_red_neuro: تم إبلاغ أحد الموظفين. سيأتي إليكم أحد على الفور. يُرجى الجلوس والاستراحة في هذه الأثناء.

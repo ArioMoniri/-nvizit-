@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from onvizit_obs import SafeError
-from onvizit_protocols import ddx, dialogue, voices
+from onvizit_protocols import ddx, declined, dialogue, voices
 from onvizit_protocols import flow as flow_order
 from onvizit_protocols import medicine_clarify as mc
 from onvizit_protocols.allergy_recall import recall_for
@@ -1359,7 +1359,7 @@ class BoothService:
                 return
             for item_id, by in covers:
                 payload = {"item_id": item_id, "by": list(by), "rule": f"{table.ref}#covers"}
-                await self.append(db, loaded, "item_covered", payload)
+                await self._cover_item(db, loaded, payload)
             for item_id, value, source in implied:
                 await self.append(
                     db,
@@ -1371,6 +1371,35 @@ class BoothService:
                         "facts": [{"fact_id": str(uuid7()), "item_id": item_id, "value": value, "spans": []}],
                     },
                 )
+
+    async def _cover_item(self, db: AsyncSession, loaded: Loaded, payload: dict[str, Any]) -> None:
+        """An ``item_covered`` of the dedupe step, written only when the engine takes it (POD-EVAL on kit
+        3f, #271: ``engine_rejected_event type=item_covered``, then ``optional_step_failed step=dedupe``).
+        Since decision 203 a told fact can be settled as an answer in the same replay (``restated``), so a
+        cover computed beside it may name an item that is already answered, told or otherwise refused by
+        the engine. The event is tried on the log as it stands (as :meth:`_admitted_facts` does); a cover
+        the engine would refuse is moot and a no-op (its reason logged), never an error that stops the
+        step's other covers and implied facts."""
+        seq = (loaded.events[-1].seq if loaded.events else 0) + 1
+        trial = {**payload, "type": "item_covered", "seq": seq, "at": iso(utcnow())}
+        events = [e.as_engine_dict() for e in loaded.events if e.type not in eventstore.API_ONLY_EVENTS]
+        try:
+            state = self.s.engine.replay([*events, trial])
+        except (ValueError, KeyError, TypeError):
+            state = None
+        if state is not None:
+            refused = [
+                r for r in get(state, "rejected_events") or [] if isinstance(r, dict) and r.get("seq") == seq
+            ]
+            if refused:
+                logger.info(
+                    "dedupe_cover_moot session_id=%s rule=%s reason=%s",
+                    loaded.session_id,
+                    payload.get("rule"),
+                    refused[0].get("reason"),
+                )
+                return
+        await self.append(db, loaded, "item_covered", payload)
 
     async def _told_derivations(
         self, db: AsyncSession, loaded: Loaded, waived: frozenset[str] = frozenset()
@@ -1392,17 +1421,17 @@ class BoothService:
         # question; the one told or answered covers the other (``item_covered``, P15).
         for item_id, by in site_covers(pack, loaded.state):
             payload = {"item_id": item_id, "by": list(by), "rule": "code:site_concept"}
-            await self.append(db, loaded, "item_covered", payload)
+            await self._cover_item(db, loaded, payload)
         # Site retest 2026-12-22 (finding 4): the red flag answered "no" covers its optional variant.
         for item_id, by in same_concept_covers(pack, loaded.state):
             payload = {"item_id": item_id, "by": list(by), "rule": "code:same_concept"}
-            await self.append(db, loaded, "item_covered", payload)
+            await self._cover_item(db, loaded, payload)
         # Sim review r17 m6: an itch-only story (dermatology) is not asked the generic "a pain now".
         if itch_covers(pack, loaded.state, True):
             itch_only = itch_only_story(await self.narrative_text(db, loaded))
             for item_id, by in itch_covers(pack, loaded.state, itch_only):
                 payload = {"item_id": item_id, "by": list(by), "rule": "code:itch_only"}
-                await self.append(db, loaded, "item_covered", payload)
+                await self._cover_item(db, loaded, payload)
         classes = await self._medicine_classes(db, loaded)
         side = await self._told_location_side(db, loaded)
         # Sim review r28 R1: only a signed decision-table ``implies`` row may fill a triage input.
@@ -2720,6 +2749,9 @@ class BoothService:
             "confirm_tr": q.get("confirm_tr") if render_told(q.get("told")) is not None else None,
             "recall_tr": recall["words"] if recall else None,
             "recall_hint_tr": recall["hint"] if recall else None,
+            # Pack revision 41 (owner decision 214): the counts a yes/no gate opens, asked on the same screen
+            # (``engine`` ``question["page"]``); absent: none.
+            "page": q.get("page"),
         }
 
     def why_section(self, department: str | None, item_id: Any) -> str | None:
@@ -3138,6 +3170,18 @@ class BoothService:
                 NARRATIVE_EXTRACTION.labels(mode="wait").inc()
                 if self._reading_failed(loaded, ref):
                     await self._wait_cut(db, loaded, text, ref, source)
+        if (
+            R33_DECLINED_PATH
+            and text is not None
+            and get(loaded.state, "screen") == "narrative"
+            and department_code(loaded.state) in declined.DEPARTMENTS
+            and declined.declines_to_talk(text)
+        ):
+            # Pack revision 33 (signed, owner decision 160; on-site sim item 6): "Konuşmak istemiyorum" in
+            # psikiyatri ends the story; only the open red flags are asked (``declined.py``), and the staff
+            # are told.
+            await self.append(db, loaded, "finish_early_requested", {"reason": declined.REASON})
+            done = True
         if done and get(loaded.state, "screen") == "narrative":
             # While the AI wait is open the engine holds the narrative until the queued turns are in.
             await self.append(db, loaded, "narrative_finished", {"reason": "patient_done"})
@@ -9707,6 +9751,10 @@ _INJURY_ITEM = "recent_injury"
 #: in revision 29 (decision 130, docs/review/signoff-r29.md item S1; content/packs/SIGNOFF.md). Escalation
 #: only.
 R29_TOLD_INJURY_KEPT = True
+#: Pack revision 33 (on-site sim item 6, ``onvizit_protocols.declined``): a psikiyatri patient who only says
+#: they do not want to talk gets the safety questions only. Signed by the owner in the clinician role on
+#: 2026-12-23 (decision 160; docs/review/signoff-r33.md, content/packs/SIGNOFF.md revision 33).
+R33_DECLINED_PATH = True
 
 
 #: Sim review r13 m4: the items the code derivations newly fill (``told_derivations``); a table that waives

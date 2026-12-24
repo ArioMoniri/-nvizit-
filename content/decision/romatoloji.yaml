@@ -6,10 +6,12 @@
 # docs/review/clinical-signoff-r3-2026-12-11.md; see below).
 # Signed (status: signed) on 2026-12-11 by the clinician, recorded by Vivax Teknoloji on the clinical
 # owner's instruction (content/packs/SIGNOFF.md, revision 7). No prior, likelihood, cue or rule changed.
+# Table for pack revision 33 (owner decision 155, 2026-12-22; signed by the owner in the clinician role, decision 160): the red-flag audit's must-add
+# items (new wording, rules and told-flag cues; reused signed items), signed as drafted on 2026-12-23.
 department: romatoloji
-version: "0.1.1"
+version: "0.1.2"
 status: signed
-signoff: {role: "clinician", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-11", revision: 7}
+signoff: {role: "clinician", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-23", revision: 33, decision: 160}
 sources:
   - "ACR/EULAR 2010 Rheumatoid arthritis classification criteria"
   - "ASAS 2009 Classification criteria for axial spondyloarthritis"
@@ -56,6 +58,9 @@ alerts:
     items: [self_harm_thoughts]
   - cues: ["cok kan kaybed", "kanama durmuyor", "durmayan kanama"]
     items: [severe_bleeding]
+  # Pack revision 33 (signed, owner decision 160; owner decision 155): the red-flag audit's must-add items.
+  - cues: ["sakagim agri goz", "cenem yoruluyor", "gozum bulan bas agri"]
+    items: [gca_visual]
 likelihoods:
   pain_present:
     p_yes: {rheumatoid_arthritis: 0.95, spondyloarthritis: 0.9, gout_crystal: 0.97, connective_tissue: 0.7, vasculitis_pmr: 0.8, osteoarthritis_mechanical: 0.95, fibromyalgia: 0.97}
