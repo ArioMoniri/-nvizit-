@@ -260,7 +260,7 @@ test("#429: typing pauses the mic; a late reading neither overwrites the field n
     await page.mouse.click(v.width / 2, Math.round(v.height * 0.3));
     await booth.until("mic frames", () => mic.frames() > 5, 30_000);
     // Open the keyboard (the "Yazarak" / field control) and type.
-    const typeCtl = booth.shows("Yanıtınız") ? "Yanıtınız" : /Yaz|Klavye|klavye/;
+    const typeCtl = booth.shows("Yanıtınız") ? "Yanıtınız" : /Yazarak|Klavye|klavye/;
     await booth.tap(typeCtl);
     await booth.wait(600);
     if (booth.shows("Yanıtınız")) await booth.tap("Yanıtınız");

@@ -36,7 +36,7 @@ test(`B: typed words stay when the patient goes back to the mic [${VIEW}]`, asyn
   test.setTimeout(120_000);
   const o = await open(page, true);
   console.log("BUTTONS", JSON.stringify(o.buttons()));
-  await o.booth.tap(/Yazarak|klavye|Klavye|Yaz/i);
+  await o.booth.tap(/Yazarak|klavye/i);
   await o.booth.wait(500);
   if (o.booth.shows("Yanıtınız")) await o.booth.tap("Yanıtınız");
   await o.booth.type("dün akşam başladı");
