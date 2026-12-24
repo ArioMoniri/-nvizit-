@@ -156,6 +156,22 @@ describe("the guide (reducer)", () => {
     expect(all.filter((x) => x === tr.booth2.guide.about("Ağrı"))).toHaveLength(1);
   });
 
+  it("owner finding 15: right after the story, the transition line alone, never a topic lead-in on top of it", async () => {
+    const narrative = SessionState.parse(await stateFixture("narrative"));
+    const first = await onsetUnit({ item_id: "pain_site", context: { about_label: "Ağrının yeri" } });
+    const later = await onsetUnit({ item_id: "pain_character", context: { about_label: "Ağrının yeri" } });
+    const st = shown(run([
+      { type: "server", state: narrative, copy }, { type: "wait" },
+      { type: "server", state: first, copy }, { type: "wait" },
+      { type: "server", state: later, copy },
+    ]));
+    const all = texts(st);
+    const at = all.indexOf(first.question!.text_tr);
+    expect(all.slice(at - 1, at)).toEqual([tr.chat.phrases.transition_questions]);
+    // The topic counts as introduced: not said later either.
+    expect(all.filter((x) => x === tr.booth2.guide.about("Ağrının yeri"))).toHaveLength(0);
+  });
+
   it("sim r3 M6: a question whose item the patient already told is put as a check (question.told)", async () => {
     const q3 = SessionState.parse(await stateFixture("question_3"));
     const told = { label_tr: "Tek tarafta ani güçsüzlük veya uyuşma", value_tr: "Evet" };
