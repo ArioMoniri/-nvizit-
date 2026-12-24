@@ -836,7 +836,7 @@ def _walk(
             if h["answer"] == "none":
                 walk.rejected += h["offered"]
                 continue
-            walk.pick = str(h["answer"])
+            walk.pick, walk.stood = str(h["answer"]), False  # a new pick is checked again
             walk.rejected += [o for o in h["offered"] if o != h["answer"]]
         else:
             qid, answer = str(h["id"]), h["answer"]
@@ -860,7 +860,8 @@ def next_step(
 ) -> Step:
     """The next step of the clarification of ``entry`` (the list reader's entry: ``said``, ``status``,
     ``reason``, ``ingredient``, ``drug_class``, ``frequency``, ``dose``) after the patient's taps
-    ``history`` (:func:`clean_history`). ``mode`` ``verify``: an exact hit, only checked for its use.
+    ``history`` (:func:`clean_history`). ``mode`` ``verify``: an exact hit, checked for its use; once a
+    name stands, how often and how much are asked (``AFTER_PICK``), kept, never checked against it.
 
     A pick waits for "Ne için kullanıyorsunuz?" (unless known) and stands when it fits; a pick that does
     not fit is rejected and the names are offered again, re-ranked. Without a pick: an options card at
@@ -893,7 +894,10 @@ def next_step(
         )[:MAX_OPTIONS]
         if found:
             return Step("options", options=tuple(found), turn=turn)
-    nameless = entry.get("reason") == "no_name" or not (entry.get("name") or entry.get("heard"))
+    # no name: a described pill, or a class word only ("tansiyon hapı, adını bilmiyorum")
+    nameless = entry.get("reason") in ("no_name", "class_only") or not (
+        entry.get("name") or entry.get("heard")
+    )
     for qid in NAMELESS_QUESTIONS if nameless else QUESTIONS:
         if qid not in walk.answers:
             return Step("question", question=qid, choices=_CHOICES[qid], turn=turn)

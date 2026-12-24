@@ -232,8 +232,22 @@ async def test_m7_a_told_medicine_to_clarify_is_asked_during_the_questions(
         assert any(e.get("clarify") == "dig" for e in read["entries"])
 
 
-async def test_m7_an_exact_medicine_waits_for_the_end_check(make_app, staff_headers, inference):
+async def test_m7_an_exact_medicine_is_put_to_the_patient(make_app, staff_headers, inference):
+    """Owner request 2026-12-24: an exact name told in the story is followed up during the questions."""
     app = make_app()
+    async with client_for(app) as client:
+        sid, _ = await at_narrative(client, staff_headers, "dahiliye")
+        state = await say(client, sid, text="karnım ağrıyor, her gün ator kullanıyorum", done=True)
+        await answer_until(client, sid, state, {}, stop="medicine_list")
+        app_events = await events(app, sid)
+        requested = [e.payload for e in app_events if e.type == "told_check_requested"]
+        assert any(p.get("item_id") == "medicine_list" for p in requested), requested
+
+
+async def test_m7_without_clarification_an_exact_medicine_waits_for_the_end_check(
+    make_app, staff_headers, inference
+):
+    app = make_app(med_clarify=False)
     async with client_for(app) as client:
         sid, _ = await at_narrative(client, staff_headers, "dahiliye")
         state = await say(client, sid, text="karnım ağrıyor, her gün ator kullanıyorum", done=True)

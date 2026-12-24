@@ -187,7 +187,8 @@ def test_tansiyon_ilaci_with_answers_re_ranks_to_antihypertensives() -> None:
     assert [o.drug_class for o in first.options[:2]] == ["antihypertensive", "antihypertensive"]
     assert {o.drug_class for o in first.options} <= CHECKS.indications["blood_pressure"]
     nxt = step(e, [none(first)])
-    assert (nxt.kind, nxt.question) == ("question", "prescriber")
+    # no name, only its class: its look next (owner, 2026-12-24)
+    assert (nxt.kind, nxt.question) == ("question", "appearance")
     # a described pill: "tansiyon" as the answer narrows to the antihypertensives, offered as options
     e = entry("beyaz küçük hap")
     assert step(e, []).question == "indication"
@@ -411,3 +412,21 @@ def test_an_nsaid_with_a_told_ulcer_is_flagged_unconfirmed() -> None:
         )
         == []
     )
+
+
+def test_a_later_pick_is_checked_again_after_one_stood() -> None:
+    """Verifier note: a name that stood does not wave a later, different pick through."""
+    e = entry("belok")
+    first = step(e, [])
+    history = [pick(first, "metoprolol"), q("indication", "blood_pressure")]
+    assert step(e, history).question == "times"
+    history.append({"step": "options", "offered": ["metformin"], "answer": "metformin"})
+    history += [q("times", "1"), q("dose", {"text": "5"})]
+    res = mc.result(e, history, LEX, CHECKS)
+    assert res["ingredient"] != "metformin", res
+
+
+def test_known_how_often_and_how_much_are_not_asked_after_the_name() -> None:
+    e = {**entry("Beloc"), "frequency": {"times": 1, "per": "day"}, "dose": 50}
+    done = step(e, [q("indication", "blood_pressure")], "verify")
+    assert (done.kind, done.outcome, done.picked) == ("done", "picked", "metoprolol")

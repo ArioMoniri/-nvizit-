@@ -1819,7 +1819,8 @@ class BoothService:
     async def medicine_told_check(self, db: AsyncSession, loaded: Loaded) -> None:
         """Sim review r11b M7: a medicine list told in the story (or a reply) that names a medicine the
         signed lexicon does not know exactly, describes one without a name ("beyaz küçük hap",
-        "tansiyon hapı, adını bilmiyorum") or matches one only loosely ("belok", "ventalin") is put to the
+        "tansiyon hapı, adını bilmiyorum"), matches one only loosely ("belok", "ventalin") or exactly (owner
+        request 2026-12-24: its use, how often and how much) is put to the
         patient now (``told_check_requested``), so the signed medicine clarification (``dig``,
         ONVIZIT_MED_CLARIFY) runs on the list answer during the questions, not a free-text fact left to
         the end check. Planning only (P2): nothing is recorded until the patient answers. Once per item."""

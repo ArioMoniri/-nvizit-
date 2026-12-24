@@ -218,7 +218,8 @@ async def test_c7_an_end_check_yes_edit_applies_and_is_never_a_medicine(make_app
 
 
 async def test_c7_a_told_list_the_patient_rejected_raises_no_conflict(make_app, staff_headers, inference):
-    async with client_for(make_app(decision_model=True)) as client:
+    # the end-check path of a told list (clarification off: an exact name is otherwise asked early)
+    async with client_for(make_app(decision_model=True, med_clarify=False)) as client:
         sid, state = await _story(client, staff_headers, "ortopedi", [P7[0], "her gun parol iciyorum"])
         assert "medicine_list" in _told(state), _told(state)
         state, _ = await replay(client, sid, state, R7, limit=40)
