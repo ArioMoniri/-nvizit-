@@ -126,3 +126,46 @@ def test_the_row_block_and_its_schema() -> None:
     assert bitir.record({}, [])["line_tr"] is None
     line = EXTRAS_SCHEMA["properties"]["staff_lines"]["items"]
     jsonschema.validate({"rule_id": "bitir_unasked", "item_ids": ["coughing_blood"], "text_tr": "x"}, line)
+
+
+def test_a_red_in_the_batch_keeps_its_core_unskippable() -> None:
+    """Verifier bug 1: after «evet» in the batch the RED core's questions are not skippable."""
+    v = _visit()
+    v.add("finish_early_requested", reason=bitir.REASON)
+    v.answer(v.state().question["item_id"], "yes")
+    st = v.state()
+    noskip = [
+        i for i, it in v.pack.items.items() if not it.allow_skip and not it.red_flag and i not in st.answers
+    ]
+    noskip = [i for i in noskip if v.pack.items[i].module is None][:2]
+    v.add("red_core_started", slots=[[i] for i in noskip], max_questions=4)
+    st = v.state()
+    assert st.screen == "red_core" and st.question["allow_skip"] is False, st.question
+    q = st.question["item_id"]
+    v.add("answer_recorded", item_id=q, value=None, skipped=True)
+    after = v.state()
+    assert q not in after.skipped and after.rejected_events[-1]["reason"] == "skip_not_allowed"
+
+
+def test_the_story_closed_by_a_told_flag_does_not_reopen_after_bitir() -> None:
+    """Verifier bug 2: the told red flag answered «hayır» in the batch does not reopen the story."""
+    from test_story_reopen_after_red_flags import STORY as RED_STORY
+    from test_story_reopen_after_red_flags import TOLD as RED_TOLD
+
+    v = Visit("gogus_hastaliklari", RED_STORY, RED_TOLD)
+    v.add("finish_early_requested", reason=bitir.REASON)
+    log = v.drive({"coughing_blood": "no"})
+    st = v.state()
+    assert "<reopen>" not in log, log
+    assert (st.narrative or {}).get("story_reopen") is None
+    assert st.screen != "narrative" and st.bitir["phase"] == "ended"
+
+
+def test_a_check_closed_by_a_later_answer_is_not_left_unasked() -> None:
+    """Verifier bug 3: kadın doğum, age 70 closes the pregnancy gate; «sex» is not a safety question left."""
+    v = Visit("kadin_dogum", "ağrım var", [])
+    v.add("finish_early_requested", reason=bitir.REASON)
+    assert "sex" in v.state().bitir["unasked"]
+    v.drive({"age_years": 70})
+    st = v.state()
+    assert st.bitir == {"phase": "ended", "unasked": []}, st.bitir

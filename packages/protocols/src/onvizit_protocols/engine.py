@@ -375,8 +375,6 @@ class _Acc:
     #: C-MED rule 8030730655 («Bitir», ``bitir.py``): ``"safety"`` while the outstanding red flags are asked
     #: once, ``"now"`` once the patient ended at once; None otherwise.
     bitir: str | None = None
-    #: The red flags due when «Bitir» was first tapped (and when it was tapped again).
-    bitir_due: frozenset[str] = frozenset()
     #: Recomputed with each frontier: the red flags (and due checks) of this visit not answered.
     bitir_unasked: tuple[str, ...] = ()
     red: tuple[str, str] | None = None
@@ -1124,7 +1122,6 @@ class SessionEngine:
                     # C-MED rule 8030730655: what is due now is computed before the stop (the replay gives
                     # the same set); a second «Bitir» inside the batch ends at once.
                     due = self._red_flags_due(acc, pack, self._frontier(acc, pack))
-                    acc.bitir_due = acc.bitir_due | due
                     acc.bitir = "safety" if e.reason == BITIR_REASON and acc.bitir is None and due else "now"
                 acc.finish_early = True
                 if e.reason == DECLINED_REASON:
@@ -1254,7 +1251,7 @@ class SessionEngine:
         elif e.skipped:
             # C-MED rule 8030730655: inside the «Bitir» batch every question stays skippable (unknown, never
             # a "no": a skipped item has no answer for triage to read).
-            if (item.allow_skip and not item.red_flag) or acc.bitir == "safety":
+            if (item.allow_skip and not item.red_flag) or (acc.bitir == "safety" and acc.red is None):
                 if e.item_id not in acc.answers and e.item_id not in acc.skipped:
                     acc.skipped.append(e.item_id)
                 if core:
@@ -2066,20 +2063,23 @@ class SessionEngine:
             # woman → hormonal contraception) is asked once the red flags and T0 questions are done,
             # before the optional questions can be settled away. Planning only: never triage (P2).
             frontier = compute_frontier(pack, replace(inp, urgent=inp.urgent | opened))
-        if acc.bitir is not None and not preview:
+        if acc.bitir is not None and acc.red is None and not preview:
             frontier = self._bitir_frontier(acc, pack, frontier)
         return frontier
 
     def _bitir_frontier(self, acc: _Acc, pack: CompiledPack, frontier: Frontier) -> Frontier:
         """C-MED rule 8030730655 («Bitir»): only the red flags still due are asked (``"safety"``), or
         nothing more (``"now"``). Cutting only (P2, P6): what is not asked stays not asked; triage reads
-        the answers alone. ``bitir_unasked``: the red flags of this visit (and the checks due at the tap)
-        left without an answer, for the staff line."""
-        due = self._red_flags_due(acc, pack, frontier) if acc.bitir == "safety" else frozenset()
+        the answers alone. ``bitir_unasked``: the red flags of this visit (and the checks still due) left
+        without an answer, for the staff line. Never after RED (the caller), which keeps its own flow."""
+        # Still due now (from the uncut frontier): a check a later answer closed (the pregnancy gate
+        # after age 70) is no longer a safety question left unasked.
+        still_due = self._red_flags_due(acc, pack, frontier)
+        due = still_due if acc.bitir == "safety" else frozenset()
         answered = set(acc.answers)
         open_flags = {i for i in frontier.active if i in pack.items and pack.items[i].red_flag}
         acc.bitir_unasked = tuple(
-            i for i in pack.items if i in (open_flags | acc.bitir_due | due) and i not in answered
+            i for i in pack.items if i in (open_flags | still_due) and i not in answered
         )
         askable = tuple(i for i in frontier.askable if i in due)
         eligible = tuple(i for i in frontier.eligible if i in due)
@@ -2567,7 +2567,8 @@ class SessionEngine:
                 for o in item.options
             ],
             "unit": None if item.unit is None else _unit(item.unit.code, loc.units[item.id], loc.language),
-            "allow_skip": (item.allow_skip and not item.red_flag) or acc.bitir == "safety",
+            "allow_skip": (item.allow_skip and not item.red_flag)
+            or (acc.bitir == "safety" and acc.red is None),
             "allow_unknown": item.allow_unknown,
             "tier": item.tier,
             "group_id": item.group_id,
@@ -3069,6 +3070,7 @@ class SessionEngine:
             or frontier is None
             or screen != "question"
             or acc.red is not None
+            or acc.bitir is not None  # «Bitir»: no follow prompt reopens the story
             or acc.final_check
             or acc.narrative_closed is None
             or acc.narrative_turns >= acc.narrative_max_turns
@@ -3101,6 +3103,7 @@ class SessionEngine:
             or frontier is None
             or screen not in ("question", "confirm")  # as the API's M6 check: the end check's turn too
             or acc.red is not None
+            or acc.bitir is not None  # «Bitir»: the patient ended the visit; the story stays closed
             or acc.final_check
             or acc.closed
             or acc.narrative_closed != "red_flag"
