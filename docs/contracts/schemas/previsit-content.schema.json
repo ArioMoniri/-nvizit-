@@ -974,7 +974,7 @@
             "properties": {
               "rule_id": {
                 "type": "string",
-                "pattern": "^(told_denied|model_story|d)_[a-z0-9_]+$"
+                "pattern": "^(told_denied|model_story|d|medcheck)_[a-z0-9_]+$"
               },
               "item_ids": {
                 "type": "array",

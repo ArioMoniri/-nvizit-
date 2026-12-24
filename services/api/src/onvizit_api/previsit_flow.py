@@ -47,6 +47,7 @@ from onvizit_obs import SafeError
 from onvizit_protocols import localisation, previsit
 from onvizit_protocols.form_map import FieldMap, FieldMapError
 from onvizit_protocols.form_maps import FormMapRegistry
+from onvizit_protocols.staff_lines import told_for_lines
 from onvizit_protocols.summary import render_value, told_from_pending
 from sqlalchemy import event as sa_event
 from sqlalchemy import func, select, text
@@ -682,6 +683,10 @@ class PrevisitFlow:
         # Site N7: the visit ran without the model (its note and story lanes did not answer): the row says
         # so and keeps the patient's own words whole (the complaint field holds them cut to its length).
         without_model = stop is None and m.ai_allowed and bool(m.texts["note"].get(MODEL_UNAVAILABLE))
+        from onvizit_api import staff_view
+
+        # Kit 3e.1: the staff summary's signed medicine checks, for the row's staff lines.
+        medicine_checks = await staff_view.row_medicine_checks(svc, db, loaded)
         basis = hash_obj(
             {
                 "answers": to_plain(get(state, "answers")),
@@ -710,6 +715,13 @@ class PrevisitFlow:
                 # Site N7: the model's texts written later make a new revision even should they read as the
                 # templates did (left out of every other write: their basis is unchanged).
                 **({"without_model": True} if without_model else {}),
+                # Kit 3e.1: the medicine checks (left out when none: the basis of every earlier row is
+                # unchanged).
+                **(
+                    {"medcheck": [[x["rule_id"], x["text_tr"]] for x in medicine_checks]}
+                    if medicine_checks
+                    else {}
+                ),
             }
         )
         last = next((e for e in reversed(loaded.events) if e.type == WRITTEN), None)
@@ -753,6 +765,9 @@ class PrevisitFlow:
             narrative_verbatim=verbatim,
             model_note=m.model_note if stop is None else None,
             model_alerts=alerts,
+            # K3E-STAFFLINES: the told, unconfirmed facts a red row's signed "Doktor dikkatine" line may read.
+            told=told_for_lines(to_plain(get(state, "pending_confirmations")) or []),
+            medicine_checks=medicine_checks,
         )
         texts = m.texts
         try:

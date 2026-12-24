@@ -142,8 +142,10 @@ def build(
     degraded: Mapping[str, Any] | None = None,
     narrative_verbatim: Sequence[str] = (),
     regions: Mapping[str, Sequence[str]] | None = None,
+    told: Mapping[str, Any] | None = None,
     model_note: Mapping[str, Any] | None = None,
     model_alerts: Sequence[Mapping[str, Any]] = (),
+    medicine_checks: Sequence[Mapping[str, Any]] = (),
 ) -> Output:
     """The row's content, page and patient story for one finished interview.
 
@@ -157,7 +159,9 @@ def build(
     maps a pack item to the body-map regions the patient tapped for it (RB-59; a map with a region
     table writes them, any other map reads nothing of it). ``model_note``
     (owner decision 207) is the model's note kept after the template texts were shown and approved: it is
-    added for staff, marked as model-written, and never replaces a text of the row. Raises
+    added for staff, marked as model-written, and never replaces a text of the row. ``medicine_checks``
+    (kit 3e.1) are the staff summary's signed medicine checks (``staff_view.row_medicine_checks``): their
+    text goes to ``_onvizit.staff_lines`` as it is, each with its ``medcheck_*`` id, never a level. Raises
     :class:`OutputRefused` when the result breaks a promise of the contract."""
     note, story = texts["note"], texts["story"]
     oyku = written_oyku(str(note["oyku"]), pack, told_denied_entries, told_denied_gate_entries)
@@ -204,12 +208,17 @@ def build(
         side_replies=side_replies,
         patient_questions=patient_questions,
         icd_suggestions=icd_suggestions,
-        # Revision 29 S2's "Yanıtlanmadı" lines, then the pack's signed "Doktor dikkatine" d_* lines
-        # (K3E-STAFFLINES, Medical Directorate ruling 2026-12-23).
-        staff_lines=[
-            *previsit.unanswered_lines(pack, inputs.values),
-            *previsit.attention_lines(pack, inputs.values),
-        ],
+        staff_lines=previsit.row_staff_lines(
+            pack,
+            inputs.values,
+            told,
+            red=bool(sources),
+            rows=sheets.rows,
+            medicine_checks=[
+                {**x, "text_tr": scrub_for_record(str(x["text_tr"]), identifiers, keep_numbers=True)}
+                for x in medicine_checks
+            ],
+        ),
         told_denied_entries=told_denied_entries,
         told_denied_gate_entries=told_denied_gate_entries,
         facts=[
