@@ -12,10 +12,20 @@ const QUESTION_END = /[?؟][”"»')\]]*$/u;
 
 /** Sentences: a break after . ! ? ؟ … only where whitespace follows (so "1.5" and “… ağrıyor.” ya da stay whole). */
 export function sentences(text: string): string[] {
-  return text
-    .trim()
-    .split(/(?<=[.!?؟…])\s+/u)
-    .filter(Boolean);
+  // No lookbehind (Safari before 16.4 cannot parse one, and the whole booth would not start): cut after each
+  // stop that whitespace follows, by hand.
+  const s = text.trim();
+  const out: string[] = [];
+  const stop = /[.!?؟…](\s+)/gu;
+  let from = 0;
+  for (let m = stop.exec(s); m; m = stop.exec(s)) {
+    const cut = m.index + 1;
+    out.push(s.slice(from, cut));
+    from = cut + (m[1] ?? "").length;
+    stop.lastIndex = from;
+  }
+  out.push(s.slice(from));
+  return out.filter(Boolean);
 }
 
 /** The lead-in, the run of question sentences (first one onwards), and anything said after it. */
