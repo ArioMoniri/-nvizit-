@@ -210,6 +210,20 @@ describe("useStt: one socket per listening turn", () => {
     expect(b.stt!.status).toBe("listening");
   });
 
+  it("closed, reopened and closed again while the microphone is still opening: it stays closed (no socket)", async () => {
+    let release = () => undefined as void;
+    mic.gate = new Promise<void>((r) => (release = r));
+    const b = await booth();
+    act(() => b.setWanted(false));
+    act(() => b.setWanted(true));
+    act(() => b.setWanted(false));
+    mic.gate = null;
+    await act(async () => release());
+    await act(async () => undefined);
+    expect(FakeSocket.all).toHaveLength(0);
+    expect(b.stt!.status).toBe("idle");
+  });
+
   it("stopping the turn ends its socket; the next turn has exactly one new one", async () => {
     const b = await booth();
     act(() => FakeSocket.all[0]!.open());

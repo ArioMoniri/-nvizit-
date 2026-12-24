@@ -188,6 +188,8 @@ export function useStt(sessionId: string, opts: { record?: boolean; onVoice?: ()
 
   const stop = useCallback((): SttResult => {
     generation.current += 1;
+    // A start deferred behind the microphone prompt is void once the turn is stopped again (start, stop, start, stop).
+    startAgain.current = false;
     // Stop the recorder before teardown releases the microphone tracks.
     const audio = recorder.current?.stop() ?? NO_AUDIO;
     recorder.current = null;
