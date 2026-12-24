@@ -55,3 +55,23 @@ for (const size of SIZES) {
     await ctx.close();
   });
 }
+
+// Kit 3f.2 (#271 item 4b): the «1.20 « − + »» row over her video is a browser extension's overlay (Video Speed
+// Controller); the booth hides it. A stand-in element, injected the way the extension does, is never shown.
+test("a speed-controller extension's overlay over the video is not shown", async ({ browser }) => {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, hasTouch: true, locale: "tr-TR", serviceWorkers: "block" });
+  const page = await ctx.newPage();
+  await new FixtureApi({ resumeAt: "narrative", presentation: {} }).install(page);
+  await page.addInitScript(() => window.sessionStorage.setItem("onvizit.consents", JSON.stringify(["health_data_processing", "ai_processing_cross_border"])));
+  await page.goto("/");
+  await expect(page.locator(".stg")).toBeVisible({ timeout: 60_000 });
+  const shown = await page.evaluate(() => {
+    const el = document.createElement("vsc-controller");
+    el.textContent = "1.20 « − + »";
+    document.body.prepend(el);
+    const r = el.getBoundingClientRect();
+    return r.width > 0 && r.height > 0;
+  });
+  expect(shown).toBe(false);
+  await ctx.close();
+});
