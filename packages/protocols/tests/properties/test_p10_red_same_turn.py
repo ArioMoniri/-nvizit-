@@ -9,10 +9,37 @@ from hypothesis import example, given
 from hypothesis import strategies as st
 from hypothesis.stateful import invariant, precondition
 
-from onvizit_protocols.red_core import RED_CORE_SLOTS, predicate_items
+from onvizit_protocols.red_core import (
+    RED_CORE_DEPARTMENT_SLOTS,
+    RED_CORE_RULE_SLOTS,
+    predicate_items,
+    red_core_plan,
+)
 from onvizit_protocols.triage import evaluate
 from properties.machine import ENGINE, REGISTRY, SessionMachine
 from properties.settings import MACHINE
+
+
+def _department_slot_items(pack) -> set[str]:
+    code = str(getattr(pack, "department_code", "") or "")
+    own = list(RED_CORE_DEPARTMENT_SLOTS.get(code, ()))
+    own += [slot for rule in RED_CORE_RULE_SLOTS.get(code, {}).values() for slot in rule]
+    return {i for slot in own for i in slot}
+
+
+def _core_plan_items(pack) -> set[str]:
+    """Every item the department's RED core may ask, whichever rule decided the RED and whether a blood
+    thinner was told or the follow-ups are on (the union of ``red_core_plan``'s variants)."""
+    code = str(getattr(pack, "department_code", "") or "")
+    rules = [None, *RED_CORE_RULE_SLOTS.get(code, {})]
+    return {
+        i
+        for thinner in (False, True)
+        for follow in (False, True)
+        for rule in rules
+        for slot in red_core_plan(pack, blood_thinner_told=thinner, follow_ups=follow, red_rule=rule)
+        for i in slot
+    }
 
 
 def _reachable(pack, item_id: str) -> bool:
@@ -70,8 +97,13 @@ class P10Machine(SessionMachine):
                 assert s.red_core is not None and s.red_core["closed_reason"] is None
                 assert s.question is not None and s.question["item_id"] == s.red_core["item_id"]
                 item_id = s.question["item_id"]
-                assert any(item_id in slot for slot in RED_CORE_SLOTS)
-                assert not self.p.items[item_id].red_flag
+                # C-MED 8024644483 (P3, test-only): the core asks the department's plan (``red_core_plan``:
+                # the shared slots plus the signed department, rule and follow-up slots, e.g. kardiyoloji's
+                # ``cp_radiation``), not the shared ``RED_CORE_SLOTS`` alone. The plan already keeps red
+                # flags out except a department slot's.
+                plan = _core_plan_items(self.p)
+                assert item_id in plan, (s.department, item_id)
+                assert not self.p.items[item_id].red_flag or item_id in _department_slot_items(self.p)
                 assert item_id not in s.answers and item_id not in s.skipped
                 assert len(s.red_core["asked"]) < s.red_core["max_questions"]
             else:
