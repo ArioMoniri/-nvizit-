@@ -1,4 +1,4 @@
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { FixtureApi, type Lang, type Scenario } from "./fixtureApi";
 
@@ -10,6 +10,8 @@ import { FixtureApi, type Lang, type Scenario } from "./fixtureApi";
  */
 const SHOTS = process.env.DESIGN_SHOTS;
 const BASE = ["health_data_processing", "ai_processing_cross_border"];
+// The kiosk's strict autoplay policy (as on the pod): a line whose voice cannot play keeps #425's "Dinle".
+test.use({ launchOptions: { args: ["--autoplay-policy=user-gesture-required"] } });
 const SIZES = { portrait: { width: 1080, height: 1920 }, landscape: { width: 1920, height: 1080 }, phone: { width: 390, height: 844 } } as const;
 
 async function open(browser: Browser, scenario: Scenario, opts: { consent?: boolean; reduced?: boolean; size?: { width: number; height: number } } = {}): Promise<{ page: Page; api: FixtureApi }> {
@@ -166,69 +168,127 @@ test("reduced motion: the seal fades in and rests on the sheet, no plane", async
 });
 
 /**
- * #441 (decision 211): the note's Dynamic Island encloses the top row (behind it) and opens under it. At
- * every booth size and at every moment of its morph, its words never overlap a control's box, and every
- * control is still the topmost thing at its own centre (nothing sits on top of it).
+ * #441 (decision 211; verify 3f): the note's Dynamic Island encloses the top row (behind it) and opens under
+ * it into a lane kept free for it. Driven by real taps at the kiosk's strict autoplay policy (so #425's
+ * inline "Dinle" shows when her voice could not play), at every booth size and at many moments of the
+ * morph, from the answer's note through the section's moment and the next question:
+ * - the island's whole painted box overlaps none of her words (the caption, its lead, "Dinle") and no
+ *   control outside the row;
+ * - every control in the row is still the topmost thing at its own centre.
  */
-for (const [name, size, lang] of [
-  ["portrait", SIZES.portrait, "tr"],
-  ["landscape", SIZES.landscape, "tr"],
-  ["phone", SIZES.phone, "tr"],
-  ["phone-ar", SIZES.phone, "ar"],
-] as const) {
-  test(`island: never over a control (${name})`, async ({ browser }) => {
-    const ctx = await browser.newContext({ viewport: size, deviceScaleFactor: 1, hasTouch: true, locale: "tr-TR", serviceWorkers: "block" });
-    const page = await ctx.newPage();
-    const api = new FixtureApi({ resumeAt: "question_1", language: lang, presentation: { host: { intro_lines: [] } }, collected: true });
-    await api.install(page);
-    await page.addInitScript((c) => window.sessionStorage.setItem("onvizit.consents", JSON.stringify(c)), BASE);
-    await page.goto("/");
-    await expect(page.locator(".sg-dock .sg-key").first()).toBeVisible({ timeout: 30_000 });
-    await page.waitForTimeout(400);
-    await shot(page, `441-${name}-0-rest`);
-    await page.locator(".sg-dock .sg-key").first().click();
-    const island = page.locator(".sg-top > .sg-notch");
-    await expect(island).toHaveAttribute("data-note", /fly|stay/);
-    // The island is inside the top row (it encloses it), never a free-floating layer over the page.
-    await expect(page.locator(".sg-top > .sg-notch")).toHaveCount(1);
-    for (const at of [0.04, 0.12, 0.2, 0.3, 0.5, 0.7, 0.86]) {
-      const report = await page.evaluate((f) => {
-        const isl = document.querySelector<HTMLElement>(".sg-top > .sg-notch")!;
-        const runs = isl.getAnimations({ subtree: true });
-        for (const a of runs) {
-          const end = Number(a.effect?.getComputedTiming().endTime ?? 0);
-          a.pause();
-          a.currentTime = end * f;
-        }
-        const box = (e: Element) => e.getBoundingClientRect();
-        const words = [...isl.querySelectorAll<HTMLElement>(".nh, .sg-won")].filter((e) => getComputedStyle(e).opacity !== "0").map(box);
-        // The island's own box, clipped to where it is painted (its words are inside it).
-        const ib = box(isl);
-        const shown = words.map((w) => ({ left: Math.max(w.left, ib.left), right: Math.min(w.right, ib.right), top: Math.max(w.top, ib.top), bottom: Math.min(w.bottom, ib.bottom) })).filter((w) => w.right > w.left && w.bottom > w.top);
-        const controls = [...document.querySelectorAll<HTMLElement>(".stg button, .stg .sg-bar, .stg [role='button']")].filter((b) => b.offsetParent !== null && !b.closest("[inert]") && !isl.contains(b) && getComputedStyle(b).visibility !== "hidden");
-        const hits: string[] = [];
-        for (const c of controls) {
-          const r = box(c);
-          if (r.width < 2 || r.height < 2) continue;
-          for (const w of shown) {
-            const ox = Math.min(r.right, w.right) - Math.max(r.left, w.left);
-            const oy = Math.min(r.bottom, w.bottom) - Math.max(r.top, w.top);
-            if (ox > 0.5 && oy > 0.5) hits.push(`words over ${c.className || c.tagName} ${c.getAttribute("aria-label") ?? c.textContent?.slice(0, 20)}`);
-          }
-          const cx = r.left + r.width / 2;
-          const cy = r.top + r.height / 2;
-          if (cx < 0 || cy < 0 || cx > innerWidth || cy > innerHeight) continue;
-          const top = document.elementFromPoint(cx, cy);
-          if (top && isl.contains(top)) hits.push(`island on top of ${c.className || c.tagName}`);
-        }
-        const inView = shown.every((w) => w.left >= -1 && w.right <= innerWidth + 1 && w.top >= -1);
-        return { hits, inView, n: runs.length, w: Math.round(ib.width), h: Math.round(ib.height) };
-      }, at);
-      expect(report.hits, `at ${at}`).toEqual([]);
-      expect(report.inView, `at ${at}`).toBe(true);
-      if (at === 0.04 || at === 0.5) await shot(page, `441-${name}-${at === 0.04 ? "1-hug" : "2-open"}`);
+const MANIFEST = JSON.parse(readFileSync(new URL("../../public/stage/clips/manifest.json", import.meta.url), "utf8")) as { characters: { host: { head: number; chin: number; half: number } } };
+
+/** One look at the stage now: what the island lies over, and whether "Dinle" lies over her face. */
+/** Installed in the page as `__look()`: the same check, callable every frame. */
+function installLook(host: { head: number; chin: number; half: number }) {
+  (window as unknown as { __look: () => string[] }).__look = () => {
+    const isl = document.querySelector<HTMLElement>(".sg-top > .sg-notch");
+    const box = (e: Element) => e.getBoundingClientRect();
+    const meet = (a: DOMRect, b: DOMRect) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5;
+    const seen = (e: HTMLElement) => {
+      for (let n: HTMLElement | null = e; n; n = n.parentElement) if (Number(getComputedStyle(n).opacity) < 0.05) return false;
+      return true;
+    };
+    const shown = (e: HTMLElement) => e.offsetParent !== null && !e.closest("[inert]") && getComputedStyle(e).visibility !== "hidden" && box(e).width > 1 && box(e).height > 1 && seen(e);
+    const hits: string[] = [];
+    const ib = isl && Number(getComputedStyle(isl).opacity) > 0.02 ? box(isl) : null;
+    const name = (e: Element) => `${e.className} "${(e.getAttribute("aria-label") ?? e.textContent ?? "").trim().slice(0, 24)}"`;
+    if (ib && isl) {
+      const words = [...document.querySelectorAll<HTMLElement>(".sg-say .sg-line, .sg-say .sg-pre, .sg-say .sg-listen, .sg-say .sg-think, .sg-heard")].filter(shown);
+      for (const w of words) if (meet(ib, box(w))) hits.push(`island over words ${name(w)}`);
+      const row = isl.parentElement!;
+      const controls = [...document.querySelectorAll<HTMLElement>(".stg button, .stg [role='button'], .stg input, .stg textarea")].filter((c) => shown(c) && !isl.contains(c));
+      for (const c of controls) {
+        const r = box(c);
+        if (!row.contains(c) && meet(ib, r)) hits.push(`island over control ${name(c)}`);
+        const x = r.left + r.width / 2;
+        const y = r.top + r.height / 2;
+        if (x < 0 || y < 0 || x > innerWidth || y > innerHeight) continue;
+        const top = document.elementFromPoint(x, y);
+        if (top && isl.contains(top)) hits.push(`island on top of ${name(c)}`);
+      }
     }
-    await page.evaluate(() => document.querySelector(".sg-top > .sg-notch")?.getAnimations({ subtree: true }).forEach((a) => a.play()));
-    await ctx.close();
-  });
+    // "Dinle" (#425) never over her face (hair to chin).
+    const viva = document.querySelector<HTMLElement>(".sg-viva");
+    const listen = document.querySelector<HTMLElement>(".sg-listen");
+    if (viva && listen && shown(listen) && shown(viva)) {
+      const v = box(viva);
+      const size = v.width;
+      const cx = v.left + v.width / 2;
+      const face = new DOMRect(cx - host.half * size, v.top + host.head * size, 2 * host.half * size, (host.chin - host.head) * size);
+      if (meet(face, box(listen))) hits.push(`Dinle over her face (hair ${Math.round(face.top)}, Dinle ${Math.round(box(listen).bottom)}, op ${getComputedStyle(listen).opacity}, peek ${document.querySelector(".stg")?.getAttribute("data-peek")}, line ${document.querySelector(".sg-line")?.textContent?.slice(0, 10)})`);
+    }
+    return hits;
+  };
 }
+const look = (page: Page) => page.evaluate(() => (window as unknown as { __look: () => string[] }).__look());
+/** Every animation frame for `ms`: what any of them found. */
+const watch = (page: Page, ms: number) =>
+  page.evaluate(
+    (ms) =>
+      new Promise<string[]>((done) => {
+        const hits = new Set<string>();
+        const end = performance.now() + ms;
+        const frame = () => {
+          for (const h of (window as unknown as { __look: () => string[] }).__look()) hits.add(h);
+          if (performance.now() < end) requestAnimationFrame(frame);
+          else done([...hits]);
+        };
+        requestAnimationFrame(frame);
+      }),
+    ms,
+  );
+
+/** Holds the island's morph at fraction `f` of its time (its words and their fades with it). */
+const holdIsland = (page: Page, f: number | null) =>
+  page.evaluate((f) => {
+    const isl = document.querySelector<HTMLElement>(".sg-top > .sg-notch");
+    for (const a of isl?.getAnimations({ subtree: true }) ?? []) {
+      if (f === null) {
+        a.play();
+        continue;
+      }
+      const end = Number(a.effect?.getComputedTiming().endTime ?? 0);
+      a.pause();
+      a.currentTime = end * f;
+    }
+  }, f);
+
+test.describe("island", () => {
+  for (const [name, size, lang] of [
+    ["portrait", SIZES.portrait, "tr"],
+    ["landscape", SIZES.landscape, "tr"],
+    ["phone", SIZES.phone, "tr"],
+    ["phone-ar", SIZES.phone, "ar"],
+  ] as const) {
+    test(`island: never over her words or a control, from the answer to the next question (${name})`, async ({ browser }) => {
+      const ctx = await browser.newContext({ viewport: size, deviceScaleFactor: 1, hasTouch: true, locale: "tr-TR", serviceWorkers: "block" });
+      const page = await ctx.newPage();
+      const api = new FixtureApi({ resumeAt: "question_1", language: lang, presentation: { host: { intro_lines: [] } }, collected: true });
+      await api.install(page);
+      await page.addInitScript((c) => window.sessionStorage.setItem("onvizit.consents", JSON.stringify(c)), BASE);
+      await page.addInitScript(installLook, MANIFEST.characters.host);
+      await page.goto("/");
+      const no = page.locator(".sg-dock .sg-key").nth(1);
+      await expect(no).toBeVisible({ timeout: 30_000 });
+      await page.waitForTimeout(800);
+      expect(await look(page), "before the answer").toEqual([]);
+      await shot(page, `441-${name}-0-rest`);
+      await no.click();
+      // The moment after the answer, every frame: the note opens while the next line and its "Dinle" come in.
+      expect(await watch(page, 1200), "after the answer, every frame").toEqual([]);
+      await expect(page.locator(".sg-top > .sg-notch")).toHaveAttribute("data-note", /fly|stay/);
+      // Every moment of the morph, held still (the words of the next line already in place under it).
+      for (const at of [0.02, 0.06, 0.12, 0.2, 0.3, 0.5, 0.7, 0.86, 0.95]) {
+        await holdIsland(page, at);
+        expect(await look(page), `island held at ${at}`).toEqual([]);
+        if (at === 0.02 || at === 0.5) await shot(page, `441-${name}-${at === 0.02 ? "1-hug" : "2-open"}`);
+      }
+      await holdIsland(page, null);
+      // And live, every frame, as it plays on to the next question and its "Dinle".
+      expect(await watch(page, 3500), "live, every frame").toEqual([]);
+      await shot(page, `441-${name}-3-next`);
+      await ctx.close();
+    });
+  }
+});

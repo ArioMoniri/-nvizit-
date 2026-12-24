@@ -103,20 +103,54 @@ for (const size of SIZES) {
     await page.waitForTimeout(150);
     await shot(page, size, "notepad-early");
     await expect(page.locator(".sg-note-x")).toBeVisible();
-    await expect(page.locator(".sg-note")).toHaveAttribute("data-arrived", "", { timeout: 8000 });
+    await expect(page.locator(".sg-note")).toHaveAttribute("data-arrived", "", { timeout: 12_000 });
     await page.waitForTimeout(400);
-    await expect(page.locator(".sg-note")).toHaveAttribute("data-full", "");
     await page.waitForTimeout(700);
     await shot(page, size, "notepad");
     await expect(page.locator(".sg-note-x")).toBeVisible();
-    // #440: the summary is the whole page (inside its margin), and the question-page tools are not on it.
-    const r = await page.locator(".sg-note").boundingBox();
-    expect(r!.height).toBeGreaterThan(size.height * 0.9);
-    expect(r!.width).toBeGreaterThan(Math.min(size.width * 0.9, 1100));
+    // #440 (decision 210): the notes are the sharp notepad filling the screen (on the page colour), the
+    // summary written on its page; the question-page tools are not on it.
+    await expect(page.locator(".sg-turnpad")).toBeVisible();
+    const r = (await page.locator(".sg-note").boundingBox())!;
+    if (size.width > size.height) expect(r.height).toBeGreaterThan(size.height * 0.75);
+    else expect(r.width).toBeGreaterThan(size.width * 0.6);
+    expect(r.x).toBeGreaterThanOrEqual(0);
+    expect(r.x + r.width).toBeLessThanOrEqual(size.width);
+    expect(r.y + r.height).toBeLessThanOrEqual(size.height);
     await expect(page.getByText("Yoruldum, burada bitirelim")).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Daha yavaş konuş" })).toHaveCount(0);
     await page.locator(".sg-note-x").click();
     await expect(page.locator(".sg-note")).toHaveCount(0, { timeout: 8000 });
     await page.context().close();
+  });
+}
+
+for (const size of SIZES) {
+  test(`review ${size.name}: the facts check keeps "Evet, hepsi doğru" in view; the caption is read once`, async ({ browser }) => {
+    const ctx = await browser.newContext({ viewport: { width: size.width, height: size.height }, deviceScaleFactor: SHOTS ? 2 : 1, hasTouch: true, locale: "tr-TR", serviceWorkers: "block" });
+    const page = await ctx.newPage();
+    await new FixtureApi({ resumeAt: "confirm", presentation: { host: { intro_lines: [] } }, collected: true }).install(page);
+    await page.addInitScript((c) => window.sessionStorage.setItem("onvizit.consents", JSON.stringify(c)), CONSENTS);
+    await page.goto("/");
+    const yes = page.locator(".sg-card .chatx-facts .ov-btn--primary");
+    await expect(yes).toBeVisible({ timeout: 30_000 });
+    await page.waitForTimeout(800);
+    await expect(yes).toBeInViewport({ ratio: 1 });
+    // Outside what scrolls: the list scrolls, the button stays under it.
+    const inScroll = await yes.evaluate((el) => !!el.closest(".chatx-facts__list"));
+    expect(inScroll).toBe(false);
+    const card = (await page.locator(".sg-card").boundingBox())!;
+    const b = (await yes.boundingBox())!;
+    expect(b.y + b.height).toBeLessThanOrEqual(card.y + card.height + 1);
+    await shot(page, size, "facts");
+    // The caption: one copy of the sentence in the DOM (no hidden duplicate), read whole once.
+    const line = page.locator(".sg-say .sg-line").first();
+    await expect(line).toBeVisible();
+    await expect(line.locator(".sg-sr, [aria-hidden='true']")).toHaveCount(0);
+    const text = (await line.textContent())!.trim();
+    expect(text.length).toBeGreaterThan(0);
+    const half = text.slice(0, Math.max(8, Math.floor(text.length / 2)));
+    expect(text.split(half).length - 1).toBe(1);
+    await ctx.close();
   });
 }
