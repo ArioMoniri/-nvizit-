@@ -12,8 +12,8 @@
 export const SEAM_MS = 300;
 /** The twin fades out once the first element has painted the same frame. */
 export const SEAM_OUT_MS = 120;
-/** The crossfade between the clips of two states. */
-export const SWITCH_MS = 280;
+/** The crossfade between the clips of two states (owner 2026-12-24: 120-200 ms, on a decoded frame). */
+export const SWITCH_MS = 180;
 /** How long the clip before stays up whole under the new one at least (the view waits for the fade's end; this is a third of its fallback). */
 export const UNDER_MS = SWITCH_MS + 60;
 
