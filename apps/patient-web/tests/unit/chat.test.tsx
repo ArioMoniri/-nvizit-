@@ -249,6 +249,20 @@ describe("chat reducer", () => {
     const implied = { ...c.pending_confirmations[0]!, fact_id: "imp", spans: [], origin: "implied" };
     expect(factsToConfirm([implied]).map((f) => f.fact_id)).toEqual(["imp"]);
   });
+
+  it("C-SIM finding 3 (kit 3f.2): an answer read with a check (origin answer_check) is on the end-check card", async () => {
+    const c = SessionState.parse(await stateFixture("confirm"));
+    const check = { ...c.pending_confirmations[0]!, fact_id: "check:event:41", spans: [], source_text_ref: "event:41", origin: "answer_check" };
+    expect(factsToConfirm([check]).map((f) => f.fact_id)).toEqual(["check:event:41"]);
+    const st = shown(run([{ type: "server", state: { ...c, pending_confirmations: [check] }, copy }]));
+    expect(st.ask).toMatchObject({ kind: "facts" });
+  });
+
+  it("never an empty end check while the server waits on facts: unknown kinds are shown rather than dropped", async () => {
+    const c = SessionState.parse(await stateFixture("confirm"));
+    const odd = { ...c.pending_confirmations[0]!, fact_id: "odd", spans: [], origin: "something_new" };
+    expect(factsToConfirm([odd]).map((f) => f.fact_id)).toEqual(["odd"]);
+  });
 });
 
 describe("composer merge", () => {
