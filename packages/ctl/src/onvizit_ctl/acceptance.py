@@ -418,6 +418,28 @@ def interview(
     return sid, "too_many_steps"
 
 
+#: The signed closing line of the patient's read-back (onvizit_protocols.story.READBACK_CLOSING and
+#: READBACK_CLOSING_RELATIVE; owner sign-off 2026-12-24): a booth line with no facts by design (no «Düzelt»),
+#: so it is the one story sentence that cites nothing.
+READBACK_CLOSINGS = frozenset(
+    {
+        "Bunları belirttiniz. Doğru mu?",
+        "You stated these. Is that correct?",
+        "هذا ما ذكرتموه. هل هو صحيح؟",
+        "Это то, что вы указали. Всё верно?",
+        "Hasta için bunları belirttiniz. Doğru mu?",
+        "You stated these for the patient. Is that correct?",
+        "هذا ما ذكرتموه عن المريض. هل هو صحيح؟",
+        "Это то, что вы указали о пациенте. Всё верно?",
+    }
+)
+
+
+def uncited(sentences: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The story sentences that cite no fact of the visit, the signed closing line aside."""
+    return [x for x in sentences if not x.get("fact_ids") and x.get("text") not in READBACK_CLOSINGS]
+
+
 def _story(booth: Booth, s: str, seen: Observe) -> str:
     deadline = time.monotonic() + STORY_WAIT_S
     while True:
@@ -429,7 +451,7 @@ def _story(booth: Booth, s: str, seen: Observe) -> str:
         time.sleep(1.0)
         booth.spent_s += 1.0  # the patient waits through the pause too
     seen("story", story)
-    if any(not x.get("fact_ids") for x in story.get("sentences") or []):
+    if uncited(story.get("sentences") or []):
         return "story:uncited_sentence"
     status, state = booth.call(
         "POST", f"{s}/story/decision", {"decision": "approved", "story_sha256": story["story_sha256"]}
