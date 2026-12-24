@@ -534,9 +534,7 @@ def test_item_16_recent_onset_variant(engine: SessionEngine, repo: PackRegistry)
 def test_item_17_medicines_said_readback() -> None:
     assert TEMPLATES["patient"]["tr"]["medicines_said"] == "Kullandığınız ilaçlar: {value}."
     assert TEMPLATES["staff"]["tr"]["medicines_said"] == "Kullandığını söylediği ilaçlar: {value}."
-    assert CHILD_TEMPLATES["patient"]["tr"]["medicines_said"] == (
-        "Çocuğunuzun kullandığı ilaçlar: {value}."
-    )
+    assert CHILD_TEMPLATES["patient"]["tr"]["medicines_said"] == ("Çocuğunuzun kullandığı ilaçlar: {value}.")
     for lang in ("en", "ar", "ru"):
         assert "{value}" in TEMPLATES["patient"][lang]["medicines_said"], lang
     regular = brief("kardiyoloji", {"current_medicines": a("yes"), "medicine_list": a("Beloc")})
