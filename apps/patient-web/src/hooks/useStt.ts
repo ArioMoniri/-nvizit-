@@ -176,9 +176,20 @@ export function useStt(sessionId: string, opts: { record?: boolean; onVoice?: ()
   const draining = useRef(new Set<WebSocket>());
   // Partial folded into the text at stop; its drained final replaces it rather than repeating it.
   const provisional = useRef("");
+  /**
+   * Mic fix (pod, 24 Dec): the live partial for `stop`, read from a ref so `stop` keeps one identity. A caller's
+   * effect that lists it (the stage's microphone effect) no longer runs again on every partial.
+   */
+  const partialRef = useRef("");
+  /** A start asked for while another was still opening the microphone (and was then stopped): run after it. */
+  const startAgain = useRef(false);
+  /** The current `start`, for that deferred start. */
+  const startRef = useRef<() => Promise<void>>(async () => undefined);
 
   const stop = useCallback((): SttResult => {
     generation.current += 1;
+    // A start deferred behind the microphone prompt is void once the turn is stopped again (start, stop, start, stop).
+    startAgain.current = false;
     // Stop the recorder before teardown releases the microphone tracks.
     const audio = recorder.current?.stop() ?? NO_AUDIO;
     recorder.current = null;
@@ -188,14 +199,15 @@ export function useStt(sessionId: string, opts: { record?: boolean; onVoice?: ()
     setVoice((v) => (v.speech ? { ...v, speech: false } : v));
     setStatus((s) => (s === "listening" || s === "connecting" ? "idle" : s));
     setFaultState((cur) => (cur?.fault === "no_speech" ? null : cur));
-    const pending = partial.trim();
+    const pending = partialRef.current.trim();
     const text = [finals.current, pending].filter(Boolean).join(" ").trim();
     finals.current = text;
     provisional.current = pending;
     setFinalText(text);
+    partialRef.current = "";
     setPartial("");
     return { text, sttRunId: runId.current, audio };
-  }, [partial]);
+  }, []);
 
   const reset = useCallback((text = "") => {
     // #429: a socket still draining after `stop` belongs to words already used or thrown away; its late
@@ -206,12 +218,20 @@ export function useStt(sessionId: string, opts: { record?: boolean; onVoice?: ()
     heard.current = [];
     provisional.current = "";
     setFinalText(text);
+    partialRef.current = "";
     setPartial("");
   }, []);
 
   const start = useCallback(async () => {
-    if (teardown.current || starting.current) return;
+    if (teardown.current) return;
+    if (starting.current) {
+      // Still opening the microphone: if that start is stopped before it goes live, this one runs after it
+      // (otherwise the status is back to idle with no start left, and the booth never listens again).
+      startAgain.current = true;
+      return;
+    }
     starting.current = true;
+    startAgain.current = false;
     provisional.current = "";
     const gen = generation.current;
     setStatus("connecting");
@@ -220,6 +240,7 @@ export function useStt(sessionId: string, opts: { record?: boolean; onVoice?: ()
       stream = await openMic();
     } catch (err) {
       starting.current = false;
+      startAgain.current = false;
       if (gen === generation.current) {
         setStatus("denied");
         setFault(micFaultOf(err));
@@ -230,8 +251,13 @@ export function useStt(sessionId: string, opts: { record?: boolean; onVoice?: ()
     if (gen !== generation.current) {
       // Stopped (or switched to typed) while the microphone was opening.
       stream.getTracks().forEach((track) => track.stop());
+      if (startAgain.current) {
+        startAgain.current = false;
+        void startRef.current();
+      }
       return;
     }
+    startAgain.current = false;
     if (record) recorder.current = recordStream(stream);
     const AudioCtx = window.AudioContext;
     let ctx: AudioContext;
@@ -402,9 +428,11 @@ export function useStt(sessionId: string, opts: { record?: boolean; onVoice?: ()
           finals.current = [base, msg.data.text.trim()].filter(Boolean).join(" ");
           heard.current = [...heard.current, ...msg.data.words.flatMap((w) => (typeof w.p === "number" ? [{ w: w.w, p: w.p }] : []))].slice(-400);
           setFinalText(finals.current);
+          partialRef.current = "";
           setPartial("");
         } else {
           lastPartial.current = performance.now();
+          partialRef.current = msg.data.text;
           setPartial(msg.data.text);
         }
       };
@@ -447,6 +475,9 @@ export function useStt(sessionId: string, opts: { record?: boolean; onVoice?: ()
       }
     };
   }, [sessionId, record, setFault, wantHearing]);
+  useEffect(() => {
+    startRef.current = start;
+  }, [start]);
 
   /** After a fault: forget it and let the caller start the microphone again (status back to idle). */
   const retry = useCallback(() => {
