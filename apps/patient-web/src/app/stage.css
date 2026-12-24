@@ -1006,13 +1006,22 @@ vsc-controller,
 /* walkthrough item 8: on a phone the capsule gives way to its round controls (nothing runs off a 360 px
    screen); the wider screens below also leave the logo its room */
 .sg-top {
-  --bar-max: calc(100vw - 1.5rem - 3.75rem);
+  /* what the round controls take (3.75 rem each with its gap);
+     the report slot is one more round control */
+  --t-hist: 3.75rem;
+  --bar-max: calc(100vw - 1.5rem - var(--t-hist) - var(--t-rp, 0px));
 }
 .sg-top:has(.sg-hist ~ .sg-hist) {
-  --bar-max: calc(100vw - 1.5rem - 7.5rem);
+  --t-hist: 7.5rem;
 }
 .sg-top:has(.sg-hist ~ .sg-hist ~ .sg-hist) {
-  --bar-max: calc(100vw - 1.5rem - 11.25rem);
+  --t-hist: 11.25rem;
+}
+.sg-top:has(.sg-hist ~ .sg-hist ~ .sg-hist ~ .sg-hist) {
+  --t-hist: 15rem;
+}
+.sg-top:has(> .rp-slot) {
+  --t-rp: 3.75rem;
 }
 .sg-top > .sg-bar .sg-in {
   max-width: var(--bar-max);
@@ -1037,17 +1046,7 @@ vsc-controller,
    of it (the portrait kiosk's top band ran under it); one round control, or two with the report control */
 @media (min-width: 700px) {
   .stg:is([data-stage="call"], [data-stage="hv"]) .sg-top {
-    --bar-max: calc(100vw - 2rem - var(--logo-w, 4.2rem) - 3.75rem);
-  }
-  .stg:is([data-stage="call"], [data-stage="hv"]) .sg-top:has(.sg-hist ~ .sg-hist) {
-    --bar-max: calc(100vw - 2rem - var(--logo-w, 4.2rem) - 7.5rem);
-  }
-  /* the size key (RB-68) makes three, the microphone four */
-  .stg:is([data-stage="call"], [data-stage="hv"]) .sg-top:has(.sg-hist ~ .sg-hist ~ .sg-hist) {
-    --bar-max: calc(100vw - 2rem - var(--logo-w, 4.2rem) - 11.25rem);
-  }
-  .stg:is([data-stage="call"], [data-stage="hv"]) .sg-top:has(.sg-hist ~ .sg-hist ~ .sg-hist ~ .sg-hist) {
-    --bar-max: calc(100vw - 2rem - var(--logo-w, 4.2rem) - 15rem);
+    --bar-max: calc(100vw - 2rem - var(--logo-w, 4.2rem) - var(--t-hist) - var(--t-rp, 0px));
   }
   .stg:is([data-stage="call"], [data-stage="hv"]) .sg-top > .sg-bar .sg-in {
     max-width: var(--bar-max);
@@ -1055,13 +1054,11 @@ vsc-controller,
 }
 
 /* #440/#442: on a phone the capsule left no room for the round controls (they sat off the screen): the
-   same cap as above, without the logo (a phone hides it), so the tools and the report control stay in reach. */
+   same cap as above, without the logo (a phone hides it), so the tools and the report control stay in reach.
+   The room the controls take is counted once, above (--t-hist, --t-rp). */
 @media (max-width: 699px) {
   .stg:is([data-stage="call"], [data-stage="hv"]) .sg-top {
-    --bar-max: calc(100vw - 1.5rem - 3.75rem);
-  }
-  .stg:is([data-stage="call"], [data-stage="hv"]) .sg-top:has(.sg-hist ~ .sg-hist) {
-    --bar-max: calc(100vw - 1.5rem - 7.5rem);
+    --bar-max: calc(100vw - 1.5rem - var(--t-hist) - var(--t-rp, 0px));
   }
   .stg:is([data-stage="call"], [data-stage="hv"]) .sg-top > .sg-bar .sg-in {
     max-width: var(--bar-max);
