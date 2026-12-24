@@ -2018,7 +2018,8 @@ _SPECS = (
         {"enum": ["off", "subtle", "full"], "default": "subtle"},
     ),
     # A short movement of the object picture when an answer tile is tapped (the owner's idea: glasses
-    # clinking, a drink poured). Off until the owner approves each; reduced motion always keeps it still.
+    # clinking, a drink poured). On for v1.0.0 (the owner asked for the designed movements on the booth);
+    # reduced motion always keeps it still.
     _spec(
         "stage.icon_animations",
         "boolean",
@@ -2026,7 +2027,7 @@ _SPECS = (
         "Settings › Mascot and sound",
         "live",
         BOOTH,
-        {"type": "boolean", "default": False},
+        {"type": "boolean", "default": True},
     ),
     # The patient's sizes (RB-68): what the stage starts with until the patient picks a size herself
     # ("Yazı boyutu" in the summary sheet; her pick lasts her session only). The pictures follow the text,
