@@ -10,7 +10,10 @@ utterance, what it heard. It measures, over 20 ms windows and with no model and 
   (``10·log10((P_speech − P_noise) / P_noise)``), capped at 60 dB.
 - ``clipping_pct``: the share of samples at or above 99 % of full scale.
 - ``speech_ratio``: the share of speech windows between the utterance's first and last speech window
-  (a far or broken voice falls in and out of the gate).
+  (a far or broken voice falls in and out of the gate). A pause after a phrase (a quiet stretch of
+  ``PAUSE_WINDOWS`` or more after ``PHRASE_WINDOWS`` of speech: a comma, a breath) is not counted in that
+  span: a long answer said in phrases is not choppy. A voice that breaks up keeps its gaps: its bursts
+  are short.
 - ``confidence``: the transcript's own confidence, when the endpoint gives one (a ``confidence`` field,
   the mean word probability, or ``exp`` of the mean segment ``avg_logprob``; see ``http_stt.py``).
 
@@ -42,6 +45,10 @@ SPEECH_MIN_DBFS = -60.0
 ZCR_MAX = 0.42
 ONSET_WINDOWS = 2  # 40 ms of speech in a row: one click is not speech
 HANGOVER_WINDOWS = 10  # 200 ms of quiet before a stretch of speech ends
+#: ``speech_ratio``: a quiet stretch this long (200 ms) after this much speech (300 ms) is a pause between
+#: phrases, left out of the span; shorter gaps, and gaps after short bursts, are the voice breaking up.
+PAUSE_WINDOWS = 10
+PHRASE_WINDOWS = 15
 NOISE_START_DBFS = -65.0
 MAX_SNR_DB = 60.0
 #: After this long without a quiet window the floor is re-anchored to the quietest recent window, so a room
@@ -146,6 +153,8 @@ class _Utterance:
     samples: int = 0
     first_speech: int | None = None
     last_speech: int | None = None
+    phrase: int = 0  # speech windows since the last quiet stretch of PAUSE_WINDOWS or more
+    paused: int = 0  # windows of pauses between phrases, left out of the speech_ratio span
 
 
 @dataclass
@@ -207,6 +216,11 @@ class HearingMeter:
         u.samples += len(samples)
         u.clipped += clipped
         if voiced and (self.in_speech or self._run > 0):
+            if u.last_speech is not None and (gap := index - u.last_speech - 1) >= PAUSE_WINDOWS:
+                if u.phrase >= PHRASE_WINDOWS:
+                    u.paused += gap
+                u.phrase = 0
+            u.phrase += 1
             u.speech_windows += 1
             u.speech_power += power
             u.first_speech = index if u.first_speech is None else u.first_speech
@@ -216,7 +230,7 @@ class HearingMeter:
         u, self._u = self._u, _Utterance()
         if u.first_speech is None or u.last_speech is None or u.speech_windows < ONSET_WINDOWS:
             return None
-        span = u.last_speech - u.first_speech + 1
+        span = max(u.speech_windows, u.last_speech - u.first_speech + 1 - u.paused)
         speech_power = u.speech_power / u.speech_windows
         noise_power = _power(self.noise_dbfs)
         signal = speech_power - noise_power
