@@ -1236,18 +1236,6 @@ export default function StageScreen({
         }}
         sendLabel={s.heardSend}
         voiceLabel={s.heardAgain}
-        review={
-          heldReview
-            ? {
-                label: s.heardEdit,
-                onEdit: () => {
-                  setHeldReview(false);
-                  setHeardDraft((d) => (d ? { ...d, withOptions: false } : d));
-                  setFocusKey((n) => n + 1);
-                },
-              }
-            : undefined
-        }
       />
     </>
   );

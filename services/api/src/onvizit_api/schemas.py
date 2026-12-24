@@ -626,6 +626,8 @@ class SessionState(BaseModel):
     pending_confirmations: list[dict[str, Any]]
     can_finish_early: bool
     consents: list[str] = []
+    # Whether the booth shows its research tick for this session (research.allow_test_patients).
+    research_offered: bool | None = None
     # Multi-turn narrative: turns, limits in force and the items the patient's words cover so far.
     narrative: NarrativeState | None = None
     # Items a reply mentioned, waiting for the batched check (not asked again).
