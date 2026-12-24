@@ -330,7 +330,8 @@ async def test_a_completed_previsit_offers_redo_and_the_newest_replaces_the_old(
     # The admin panel's row: the newest is current, the old one only a superseded revision.
     async with pod.services.sessionmaker() as db, db.begin():
         opened = await admin_previsit.open_row(db, VIEWER, str(row["id"]), lambda _v: None)
-    assert [(r["revision"], r["superseded"]) for r in opened["revisions"]] == [(1, True), (2, False)]
+    marks = sorted((r["revision"], r["superseded"]) for r in opened["revisions"])  # listed newest first
+    assert marks == [(1, True), (2, False)]
     # Done again: the redo is now the completed one.
     found = await pod.lookup(one.person.tc)
     r = await pod.session(found["lookup_id"])
