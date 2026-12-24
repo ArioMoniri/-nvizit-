@@ -534,8 +534,17 @@ def test_a_clip_of_the_manifest_must_be_served(pod, serve) -> None:
     gate = health.ready_gate(report)
     assert gate["blocked_by"] == "own"
     assert {"name": "voice.clips", "status": "fail", "code": "clip_not_served"} in gate["own_failing"]
-    warned = by_name(health.collect(pod(serve_clips=False), database=False, timeout=0.5))["voice.clips"]
-    assert warned["status"] == "warn", "while commissioning a warning"
+    # 12-23: while commissioning too (whole visits had every clip answered 404 behind a warning).
+    early = by_name(health.collect(pod(serve_clips=False), database=False, timeout=0.5))["voice.clips"]
+    assert early["status"] == "fail"
+
+
+def test_every_clip_of_the_manifest_must_be_in_its_folder(pod) -> None:
+    cfg = pod()
+    sorted(cfg.clips.glob("*.mp3"))[0].unlink()
+    check = by_name(health.collect(cfg, database=False, timeout=0.5))["voice.clips"]
+    assert check == {**check, "status": "fail", "code": "clips_missing", "required": True}
+    assert check["detail"] == {"source": "release", "clips": 2, "missing": 1}
 
 
 @pytest.mark.parametrize(

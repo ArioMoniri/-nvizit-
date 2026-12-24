@@ -271,8 +271,9 @@ def check_clips(cfg: Bootstrap, timeout: float) -> Check:
     """Is a pre-rendered voice clip of the clip manifest in use (the media pack's, else the release's)
     served by the speech service's ``GET /clips/<sha>.mp3`` (200, audio, not empty), and a line video of
     the booth by the booth gateway's ``/media/mascot``? Naming a pack (``media status``) is not enough:
-    kits 3b/3c named one and served no clip. Not served: a failure in production, a warning while
-    commissioning. A pod with no clips at all speaks through text-to-speech: a warning."""
+    kits 3b/3c named one and served no clip. Every clip of the manifest must be in its folder and the speech
+    service must serve one: else a failure, while commissioning too. A pod with no clips at all speaks
+    through text-to-speech: a warning."""
     _, manifest_path = media.clip_paths(cfg)
     try:
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
@@ -281,7 +282,13 @@ def check_clips(cfg: Bootstrap, timeout: float) -> Check:
     source = "pack" if media.active(cfg) is not None else "release"
     if not isinstance(manifest, dict) or not manifest:
         return _check("voice.clips", "warn", "no_clips", required=False, source=source, clips=0)
-    bad = "warn" if cfg.commissioning else "fail"
+    # 12-23: whole visits had every clip answered 404 while commissioning, with only a warning here. A clip
+    # the manifest names and the folder lacks is a failure in every phase (the api then offers none of
+    # them: media.api_manifest); so is a clip the speech service does not serve.
+    bad = "fail"
+    named, missing = media.unserved(cfg)
+    if missing:
+        return _check("voice.clips", bad, "clips_missing", source=source, clips=named, missing=missing)
     sha = sorted(manifest)[0]
     clip = _servable(f"http://{cfg.inference.host}:{cfg.inference.port}/clips/{sha}.mp3", "audio", timeout)
     detail: dict[str, Any] = {"source": source, "clips": len(manifest), "clip": clip}
