@@ -3,7 +3,7 @@
 name: webkit-repro
 on:
   push:
-    branches: [claude/hotfix-100a-c-ui-webkit]
+    branches: [claude/hotfix-100a-c-ui-webkit-nofix]
   workflow_dispatch:
 permissions:
   contents: read
@@ -38,3 +38,4 @@ jobs:
           path: apps/patient-web/test-results
           if-no-files-found: ignore
           retention-days: 7
+

@@ -36,8 +36,6 @@ export function OrbIntro({ greeting, target = ".sg-viva" }: { greeting: string; 
     const q = (s: string) => el.querySelector(s);
     const viva = document.querySelector(target);
     const anims: Animation[] = [];
-    /** Parts held where a skip found them; let go (back to the page's own styles) once it has faded. */
-    const held: Animation[] = [];
     let ended = false;
     let round = 0;
     const keep = (a: Animation | null) => {
@@ -48,7 +46,6 @@ export function OrbIntro({ greeting, target = ".sg-viva" }: { greeting: string; 
       if (ended) return;
       ended = true;
       played = true;
-      for (const a of held) a.cancel();
       setGone(true);
     };
     // It ends when its longest animation has played out (so it follows their clock, paused or not).
@@ -64,12 +61,7 @@ export function OrbIntro({ greeting, target = ".sg-viva" }: { greeting: string; 
     };
     // The quiet way out: one 120 ms cross-fade from wherever it is (reduced motion, a slow screen, a tap).
     const fadeOut = (delay: number) => {
-      // Owner bug (24 Dec, Mac Safari: "the keypad vanishes and the digit is not entered"): a cancel put every
-      // part back where it starts, the full-screen wash opaque again over the page for the fade. Each part is
-      // held where it is instead, and the layer takes no further tap while it fades.
-      el.style.pointerEvents = "none";
-      for (const a of anims) a.pause();
-      held.push(...anims);
+      for (const a of anims) a.cancel();
       anims.length = 0;
       keep(fx(el, [{ opacity: 1 }, { opacity: 0 }], delay, ORB_TIMING.fade, "linear"));
       settle();
@@ -81,7 +73,7 @@ export function OrbIntro({ greeting, target = ".sg-viva" }: { greeting: string; 
       fadeOut(ORB_TIMING.hold);
       return () => {
         round += 1;
-        for (const a of [...anims, ...held]) a.cancel();
+        for (const a of anims) a.cancel();
       };
     }
     el.dataset.mode = "full";
@@ -120,13 +112,8 @@ export function OrbIntro({ greeting, target = ".sg-viva" }: { greeting: string; 
         EASE_IN_OUT,
       ),
     );
-    // 1500–1900 ms: the wash gives way to the page. Once it has, the page's own keys take a tap again (the
-    // owner's Mac Safari bug: the keypad stood in view and a tap on it only skipped what was left of this).
-    const wash = keep(fx(q(".ob-intro__wash"), [{ opacity: 1 }, { opacity: 0 }], 1500, 400, "linear"));
-    void wash?.finished.then(
-      () => (el.style.pointerEvents = "none"),
-      () => undefined,
-    );
+    // 1500–1900 ms: the wash gives way to the page.
+    keep(fx(q(".ob-intro__wash"), [{ opacity: 1 }, { opacity: 0 }], 1500, 400, "linear"));
     // 1650–2050 ms: Viva resolves inside the orb.
     // Held hidden until then, and handed back to the stage's own styles once done (fill: backwards).
     keep(fx(viva, [{ opacity: 0, transform: "scale(.94)" }, { opacity: 1, transform: "none" }], 1650, 400, EASE_OUT, "backwards"));
@@ -138,7 +125,7 @@ export function OrbIntro({ greeting, target = ".sg-viva" }: { greeting: string; 
     return () => {
       off();
       round += 1;
-      for (const a of [...anims, ...held]) a.cancel();
+      for (const a of anims) a.cancel();
     };
   }, [target]);
 
