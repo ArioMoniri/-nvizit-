@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { OrbHalo } from "@onvizit/ui/brand";
 import { OrbIntro } from "@/brand/OrbIntro";
 import { OrbTcFill } from "@/brand/OrbTcFill";
@@ -9,8 +9,9 @@ import { api, ApiError } from "@/lib/api";
 import { logBoothEvent } from "@/lib/boothEvents";
 import type { Presentation } from "@/lib/presentation";
 import type { LookupAppointment, LookupResponse } from "@/lib/schemas";
-import { Key, Keypad, useKeypadKeys, type KeypadKeys } from "./Dock";
+import { Key, Keypad } from "./Dock";
 import { Glass } from "./Glass";
+import { tcKey } from "./inputMode";
 import { Mascot } from "./Mascot";
 import { StageRoot } from "./StageRoot";
 import { TcSlots } from "./TcSlots";
@@ -130,6 +131,32 @@ export function StageOnboarding({ presentation, onVerified }: { presentation: Pr
   };
 
   const step = !found ? "tc" : picked ? "appt" : "appt2";
+  // The T.C. number from a physical keyboard too (pod report, kit 3c): digits, Backspace, Enter.
+  const keysRef = useRef({ on: false, digits, busy, lookup });
+  useEffect(() => {
+    keysRef.current = { on: step === "tc", digits, busy, lookup };
+  });
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const k = keysRef.current;
+      if (!k.on || e.repeat) return;
+      const next = tcKey({ key: e.key, ctrlKey: e.ctrlKey, metaKey: e.metaKey, altKey: e.altKey, isComposing: e.isComposing, target: e.target }, k.digits, TC_DIGITS);
+      if (!next) return;
+      e.preventDefault();
+      if (next.go) {
+        if (!k.busy) void k.lookup();
+        return;
+      }
+      if (k.busy || next.digits === k.digits) return;
+      setNote(null);
+      // A physical key holds the colourful Ö back too, as a tap on the keypad does.
+      setKeys((n) => n + 1);
+      setDigits(next.digits);
+      k.digits = next.digits;
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
   const mine = found?.appointments.find((a) => a.choice_id === choice) ?? null;
   // Nothing is said or asked on these screens, so she stands still (her pose, breathing; stage.css). Her idle
   // loop (`idle.mp4`) dips her head and winks every 6 s, which read as a nod to nothing at the T.C. number.
@@ -140,10 +167,10 @@ export function StageOnboarding({ presentation, onVerified }: { presentation: Pr
   const line = step === "tc" ? o.ask : step === "appt2" ? o.pick : exists ? o.exists : child ? ce.childFound : o.found;
   // After a refusal the kept number stays in its slots; a screen reader is told its last two digits.
   const shown = !!note?.keep && digits.length === TC_DIGITS;
-  const keypad: KeypadKeys = {
+  const keypad = {
     busy,
     canGo: digits.length > 0,
-    onDigit: (d) => {
+    onDigit: (d: string) => {
       setNote(null);
       setKeys((k) => k + 1);
       setDigits((v) => (v.length < TC_DIGITS ? v + d : v));
@@ -155,9 +182,6 @@ export function StageOnboarding({ presentation, onVerified }: { presentation: Pr
     },
     onGo: () => void lookup(),
   };
-  // While a state card has the keypad's tray, a typed digit or Backspace goes on with the number and puts the
-  // card away (walkthrough item 9); Enter does not send again (the card has its own keys).
-  useKeypadKeys({ ...keypad, canGo: false }, step === "tc" && !!note);
 
   return (
     <StageRoot stage="pip" m={step === "tc" ? "onb" : step} alt={step === "appt"} label={t.stage.call} vars={{ "--dh": `${size.h}px`, "--dkw": `${size.w}px` }}>

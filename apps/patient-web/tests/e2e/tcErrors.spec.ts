@@ -99,9 +99,20 @@ async function expectNotice(page: Page, sel: string, title: string) {
   expect(await card.innerText()).not.toMatch(RAW);
   const box = (await card.boundingBox())!;
   const vp = page.viewportSize()!;
-  expect(box.width).toBeGreaterThan(200);
-  expect(box.x).toBeGreaterThanOrEqual(0);
-  expect(box.x + box.width).toBeLessThanOrEqual(vp.width + 0.5);
+  // Where the card and what holds it stand, said when the card runs past the screen (it did on CI only).
+  const where = await card.evaluate((el) => {
+    const at = (e: Element | null) => {
+      if (!e) return null;
+      const r = e.getBoundingClientRect();
+      const cs = getComputedStyle(e);
+      return { cls: String(e.className).slice(0, 60), x: Math.round(r.x), w: Math.round(r.width), t: cs.transform, tr: cs.translate, sl: e.scrollLeft };
+    };
+    const dock = el.closest(".sg-dock");
+    return JSON.stringify({ card: at(el), in: at(el.parentElement), dock: at(dock), stg: at(el.closest(".stg")), d: dock?.getAttribute("data-d"), sx: window.scrollX, anim: document.getAnimations().filter((a) => a.playState === "running" && a.effect?.getComputedTiming().iterations !== Infinity).length });
+  });
+  expect(box.width, where).toBeGreaterThan(200);
+  expect(box.x, where).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width, where).toBeLessThanOrEqual(vp.width + 0.5);
   const look = await card.evaluate((el) => {
     // The glass the card sits on: its own surface, or the stage's tray it took over (no glass on glass).
     const cs = getComputedStyle(el.closest(".gl-surface, .sg-dock") ?? el);

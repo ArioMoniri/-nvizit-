@@ -2,7 +2,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { z } from "../lib/zod";
 import { api } from "@/lib/api";
-import { SttMessage, type SttWord } from "@/lib/schemas";
+import { SttHearing, SttMessage, type SttWord } from "@/lib/schemas";
+import { Backchannel, Framer, VAD_DEFAULTS, Vad, type Heard } from "@/lib/vad";
 import { openMic, readLevel, toPcm16 } from "./audioLevel";
 import { recordTiming } from "@/lib/lineTiming";
 import { logBoothEvent } from "@/lib/boothEvents";
@@ -39,6 +40,22 @@ export function closeFault(code: number): MicFault {
 
 /** Listening this long with no voice at all: the patient is told they are not heard (and offered typing). */
 export const NO_SPEECH_MS = 15_000;
+
+/** What the voice activity detector decided (lib/vad.ts), published at the level's cadence. */
+export interface SttVoice {
+  /** The patient is speaking now. */
+  speech: boolean;
+  /** The microphone's level now and the room's (dBFS). */
+  db: number;
+  noiseDb: number;
+  /** The last stretch of speech as the booth heard it, and when it ended (performance.now()). */
+  heard: Heard | null;
+  heardAt: number;
+  /** Bumped each time she should nod (a pause after a phrase of the patient's own speech). */
+  nods: number;
+}
+
+const QUIET: SttVoice = { speech: false, db: -100, noiseDb: -65, heard: null, heardAt: 0, nods: 0 };
 
 export interface SttResult {
   text: string;
@@ -82,12 +99,7 @@ function recordStream(stream: MediaStream): { stop: () => Promise<Blob | null> }
   }
 }
 
-/**
- * Mic level (0..1, `readLevel`) that counts as the patient starting to speak, held for `VOICE_FRAMES`
- * level reads in a row (~180 ms): the barge-in signal when no transcript has arrived yet.
- */
-export const VOICE_LEVEL = 0.18;
-const VOICE_FRAMES = 3;
+// The barge-in signal (`onVoice`) is the voice activity detector's (lib/vad.ts): speech, not loudness.
 
 /** After `stop`, how long the socket stays open for the final of the last words (server waits 3 s). */
 export const STT_DRAIN_MS = 3_500;
@@ -103,8 +115,10 @@ const SttError = z.object({ type: z.literal("error"), code: z.string().optional(
  * `stop` releases the microphone at once and sends `{"type":"end"}`, so the server commits the last
  * words; their final still arrives (and updates `finalText`) while the socket drains.
  */
-export function useStt(sessionId: string, opts: { record?: boolean; onVoice?: () => void } = {}) {
+export function useStt(sessionId: string, opts: { record?: boolean; onVoice?: () => void; hearing?: boolean } = {}) {
   const record = !!opts.record;
+  /** Ask the relay for its verdict on each utterance (`{"type": "hearing"}` events). */
+  const wantHearing = !!opts.hearing;
   // The patient started speaking (first words recognised, or a sustained level): fired once per start.
   const onVoice = useRef(opts.onVoice);
   useEffect(() => {
@@ -118,6 +132,9 @@ export function useStt(sessionId: string, opts: { record?: boolean; onVoice?: ()
   const setFault = useCallback((f: MicFault | null, detail?: number | null) => {
     setFaultState((cur) => (f === null ? null : cur?.fault === f ? cur : { fault: f, trace: logBoothEvent("mic", `mic_${f}`, detail) }));
   }, []);
+  const [voiceState, setVoice] = useState<SttVoice>(QUIET);
+  /** The server's verdict on the last utterance, when asked for. */
+  const [hearing, setHearing] = useState<{ verdict: SttHearing; at: number } | null>(null);
   const runId = useRef<string | null>(null);
   /** The live microphone's analyser while listening (a waveform reads it per frame, outside React). */
   const analyserRef = useRef<AnalyserNode | null>(null);
@@ -142,6 +159,7 @@ export function useStt(sessionId: string, opts: { record?: boolean; onVoice?: ()
     teardown.current?.();
     teardown.current = null;
     setLevel(0);
+    setVoice((v) => (v.speech ? { ...v, speech: false } : v));
     setStatus((s) => (s === "listening" || s === "connecting" ? "idle" : s));
     setFaultState((cur) => (cur?.fault === "no_speech" ? null : cur));
     const pending = partial.trim();
@@ -154,6 +172,10 @@ export function useStt(sessionId: string, opts: { record?: boolean; onVoice?: ()
   }, [partial]);
 
   const reset = useCallback((text = "") => {
+    // #429: a socket still draining after `stop` belongs to words already used or thrown away; its late
+    // final must not come back as new words (into the field, or as the answer to the next question).
+    // The socket still closes on its own drain timer; only what it says is no longer heard.
+    for (const ws of draining.current) ws.onmessage = null;
     finals.current = text;
     heard.current = [];
     provisional.current = "";
@@ -226,8 +248,27 @@ export function useStt(sessionId: string, opts: { record?: boolean; onVoice?: ()
     ws.binaryType = "arraybuffer";
     const preopen: ArrayBuffer[] = [];
     let preopenBytes = 0;
+    // Voice activity, decided on the samples themselves in 20 ms frames (never on a timer).
+    const vad = new Vad(VAD_DEFAULTS, ctx.sampleRate);
+    const framer = new Framer(ctx.sampleRate);
+    const backchannel = new Backchannel();
+    const live = { ...QUIET };
     processor.onaudioprocess = (e) => {
-      const frame = toPcm16(e.inputBuffer.getChannelData(0), ctx.sampleRate);
+      const input = e.inputBuffer.getChannelData(0);
+      const now = performance.now();
+      for (const f of framer.frames(input)) {
+        const st = vad.step(f);
+        live.speech = st.speech;
+        live.db = st.db;
+        live.noiseDb = st.noiseDb;
+        if (st.ended) {
+          live.heard = st.ended;
+          live.heardAt = now;
+        }
+        if (backchannel.step(st, now)) live.nods += 1;
+      }
+      if (live.speech) voice();
+      const frame = toPcm16(input, ctx.sampleRate);
       if (ws.readyState === WebSocket.OPEN) ws.send(frame);
       else if (ws.readyState === WebSocket.CONNECTING && preopenBytes + frame.byteLength <= PREOPEN_MAX_BYTES) {
         preopen.push(frame);
@@ -235,6 +276,7 @@ export function useStt(sessionId: string, opts: { record?: boolean; onVoice?: ()
       }
     };
     ws.onopen = () => {
+      if (wantHearing) ws.send(JSON.stringify({ type: "hearing", on: true }));
       for (const f of preopen.splice(0)) ws.send(f);
       if (teardown.current) setStatus("listening");
     };
@@ -271,6 +313,11 @@ export function useStt(sessionId: string, opts: { record?: boolean; onVoice?: ()
         }
         return;
       }
+      const verdict = SttHearing.safeParse(raw);
+      if (verdict.success) {
+        setHearing({ verdict: verdict.data, at: performance.now() });
+        return;
+      }
       const msg = SttMessage.safeParse(raw);
       if (!msg.success) return;
       runId.current = msg.data.stt_run_id;
@@ -296,14 +343,11 @@ export function useStt(sessionId: string, opts: { record?: boolean; onVoice?: ()
     const buf = new Uint8Array(analyser.frequencyBinCount);
     let raf = 0;
     let last = 0;
-    let loud = 0;
     const tick = (t: number) => {
       if (t - last > 60) {
         last = t;
-        const l = readLevel(analyser, buf);
-        loud = l > VOICE_LEVEL ? loud + 1 : 0;
-        if (loud >= VOICE_FRAMES) voice();
-        setLevel(l);
+        setLevel(readLevel(analyser, buf));
+        setVoice((v) => (v.speech === live.speech && v.heardAt === live.heardAt && v.nods === live.nods && Math.abs(v.db - live.db) < 1 && Math.abs(v.noiseDb - live.noiseDb) < 1 ? v : { ...live }));
       }
       raf = requestAnimationFrame(tick);
     };
@@ -330,7 +374,7 @@ export function useStt(sessionId: string, opts: { record?: boolean; onVoice?: ()
         // socket already closed
       }
     };
-  }, [sessionId, record, setFault]);
+  }, [sessionId, record, setFault, wantHearing]);
 
   /** After a fault: forget it and let the caller start the microphone again (status back to idle). */
   const retry = useCallback(() => {
@@ -357,5 +401,5 @@ export function useStt(sessionId: string, opts: { record?: boolean; onVoice?: ()
 
   // What was heard so far, final and partial together (the stage view's live caption).
   const text = [finalText, partial].filter(Boolean).join(" ");
-  return { status, fault, text, finalText, partial, level, start, stop, reset, retry, sttRunId: runId, words: heard, analyser: analyserRef };
+  return { status, fault, text, finalText, partial, level, voice: voiceState, hearing, start, stop, reset, retry, sttRunId: runId, words: heard, analyser: analyserRef };
 }

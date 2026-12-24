@@ -221,6 +221,8 @@ export function createApi(fetcher: Fetcher = (...a) => fetch(...a)) {
     /** RB-57: latencies measured for lines (ids and milliseconds only), kept in the session's anonymised trace. */
     timings: (id: string, samples: LineTiming[]) => request(fetcher, `${s(id)}/timings`, z.object({ accepted: z.number() }), post({ samples })),
     /** RB-57: a problem with the line just spoken: the line's ids and an optional short note (de-identified by the api). */
+    /** Issue 396 (#353): one hearing prompt the booth showed, counted for the panel's İzleme; no audio, no words. */
+    hearing: (id: string, kind: "far" | "close" | "noisy" | "unclear") => request(fetcher, `${s(id)}/hearing`, z.object({ counted: z.literal(true) }), post({ kind })),
     lineReport: (id: string, b: LineReport) => request(fetcher, `${s(id)}/line-reports`, z.object({ reported: z.literal(true) }), post(b)),
     /** Candidate readings of a free-text answer; the booth confirms one with the patient before `answer`. */
     // `checkShown`: the question was shown as the check of a told "no" (review of pack revision 22, SC8).

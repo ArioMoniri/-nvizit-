@@ -54,6 +54,10 @@ metrics:
     type: counter
     labels: [outcome]
     help: STT relay sessions by outcome
+  - name: onvizit_inference_stt_hearing_total
+    type: counter
+    labels: [result, reason]
+    help: Hearing events (one per utterance) by verdict and its main reason
   - name: onvizit_inference_icd_codes_total
     type: counter
     labels: [stage]
@@ -61,7 +65,7 @@ metrics:
   - name: onvizit_inference_model_requests_total
     type: counter
     labels: [lane, outcome]
-    help: Model calls through the model client seam by job and outcome (ok, schema_invalid, timeout, unreachable, http_4xx, http_5xx, bad_response, queue_timeout, breaker_open, error)
+    help: Model calls through the model client seam by job and outcome (ok, schema_invalid, timeout, unreachable, http_4xx, http_5xx, bad_response, queue_timeout, breaker_open, model_not_configured, model_not_allowed, error)
   - name: onvizit_inference_model_latency_seconds
     type: histogram
     labels: [lane, stage]

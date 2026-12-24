@@ -65,6 +65,16 @@ Never add a signature on someone's behalf: a row is added only on the clinical o
 | `meds.voicePrompt` | Некоторые названия я расслышал не полностью. … | Некоторые названия я расслышала не полностью. … |
 | `meds.heard` | Я правильно расслышал? | Я правильно расслышала? |
 | `meds.numberCheck` | Я правильно расслышал: {value}? | Я правильно расслышала: {value}? |
+| 2026-12-23 | `hearing_far`, `hearing_close`, `hearing_noisy`, `hearing_unclear` | Owner decision 162 (sign-off list item 2, PR 353; `docs/review/signoff-162-hearing.md`): the lines Viva says over the open question when she could not hear the patient well (the relay's verdict `distance: far` or a voice that keeps dropping out, `distance: close`, `reason: noisy`, `reason: low_confidence`; booth setting `hearing.prompts`, now on at install), as drafted, in Turkish, English, Arabic and Russian as worded below; the translations on the AI-draft basis of decision 144 ("AI translation, to be reviewed by a native speaker"), the Arabic in the formal plural. Spoken live (no clip yet): the Turkish phrases keep `review: pending` until their clips are rendered | The clinician (role only), owner decision 162, 2026-12-23 |
+
+### 2026-12-23 wording (owner decision 162, hearing lines)
+
+| id | tr | en | ar | ru |
+| --- | --- | --- | --- | --- |
+| `hearing_far` | Sizi tam duyamadım, biraz daha yakından konuşur musunuz? | I could not quite hear you. Could you speak a little closer, please? | لم أسمعكم جيدًا. هل يمكنكم التحدث من مسافة أقرب قليلًا؟ | Я Вас не совсем расслышала. Не могли бы Вы говорить немного ближе? |
+| `hearing_close` | Sesiniz biraz yüksek geliyor, biraz daha geriden konuşur musunuz? | Your voice is coming through a little loud. Could you speak from a little further back, please? | صوتكم يصل مرتفعًا قليلًا. هل يمكنكم التحدث من مسافة أبعد قليلًا؟ | Ваш голос звучит немного громко. Не могли бы Вы говорить чуть дальше от микрофона? |
+| `hearing_noisy` | Ortam biraz gürültülü. Biraz daha yakından konuşur musunuz? | It is a little noisy here. Could you speak a little closer, please? | المكان مزعج قليلًا. هل يمكنكم التحدث من مسافة أقرب قليلًا؟ | Здесь немного шумно. Не могли бы Вы говорить немного ближе? |
+| `hearing_unclear` | Sizi tam anlayamadım, bir kez daha söyler misiniz? | I did not quite understand you. Could you say that once more, please? | لم أفهمكم تمامًا. هل يمكنكم قول ذلك مرة أخرى؟ | Я Вас не совсем поняла. Не могли бы Вы повторить ещё раз? |
 
 ### 2026-12-20 wording (owner decisions 103, 104)
 

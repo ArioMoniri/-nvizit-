@@ -11,6 +11,7 @@ Secrets are not settings (:data:`SECRET_NAMES`): they are write-only and never p
 
 from __future__ import annotations
 
+import json
 import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
@@ -47,8 +48,9 @@ _PLACEHOLDER = re.compile(r"[{}]")
 
 
 class SettingRefused(Exception):
-    """``code`` is ``unknown_key`` or ``out_of_bounds``; ``key`` names the setting, never its value.
-    ``message_tr``, when not empty, says why in words the panel shows (a voice of the other sex)."""
+    """``code`` is ``unknown_key``, ``out_of_bounds`` or ``model_not_allowed`` (a ``model.name`` that is not
+    on ``model.allowed_names``); ``key`` names the setting, never its value. ``message_tr``, when not empty,
+    says why in words the panel shows (a voice of the other sex)."""
 
     def __init__(self, code: str, key: str, *, message_tr: str = "") -> None:
         super().__init__(code)
@@ -126,6 +128,36 @@ TEXT_MARK = "{text}"
 _NAME = "^[^\\s{}<>]*$"
 _LANGUAGE = "^(|[a-z]{2,3}(-[A-Za-z0-9]{2,8})?)$"
 _SPEED_MIN = 0.25
+#: The model jobs ``model.thinking_lanes`` and ``model.max_output`` may name (services/inference
+#: ``model.guard.GUARD_JOBS``; the closed set of usage-row purposes without ``probe`` and ``other``).
+MODEL_JOBS = frozenset(
+    {
+        "ranker",
+        "rank_plan",
+        "planner",
+        "extraction",
+        "interpret",
+        "list_name",
+        "context_flags",
+        "context_questions",
+        "red_check",
+        "followup",
+        "side_reply",
+        "translate",
+        "why",
+        "summary",
+        "note",
+        "story",
+        "judge",
+        "icd",
+        "icd_verify",
+    }
+)
+#: Fields of a model request an extra body may not set (the client writes them; the model name above all).
+MODEL_RESERVED_FIELDS = frozenset({"model", "messages", "instructions", "input", "stream", "prompt"})
+MODEL_EXTRA_MAX_BYTES = 4096
+#: Keys whose values an audit row or a printed value never shows (``model.extra_body``).
+_SECRET_FIELD = re.compile(r"key|token|secret|passw|auth|credential", re.IGNORECASE)
 
 # RB-67: the rest of each endpoint's request (model, language, speed, answer format, the model's key header)
 # and the booth's timers and switches that lived only in code or the environment. Blank defaults: nothing new
@@ -204,6 +236,28 @@ _RB67 = (
         "live",
         BOOTH,
         {"type": "boolean", "default": True},
+    ),
+    # The safety net of a spoken answer (patient-web stage/turn.ts): no sound (a monitor's beep, an alarm)
+    # holds an answer open longer than this.
+    _spec(
+        "voice.answer_max_s",
+        "integer",
+        "5–120 seconds; a spoken answer ends after this long whatever is heard (the open story four times)",
+        "Settings › Voice",
+        "live",
+        BOOTH,
+        {"type": "integer", "minimum": 5, "maximum": 120, "default": 20},
+    ),
+    # #429, owner decision 208: with "what we heard" off, a spoken option is shown pressed this long before
+    # it is sent, so an older patient has time to see it and tap another.
+    _spec(
+        "voice.heard_pick_ms",
+        "integer",
+        "500–5000 ms",
+        "Settings › Voice",
+        "live",
+        BOOTH,
+        {"type": "integer", "minimum": 500, "maximum": 5000, "default": 1500},
     ),
     _spec(
         "booth.idle_s",
@@ -361,11 +415,95 @@ _SPECS = (
     _spec(
         "model.name",
         "string",
-        "1–128 chars, sent as `model`",
+        "≤ 128 chars, no spaces, sent as `model`; one of `model.allowed_names` when that is set; empty = no "
+        "model call",
         "Settings › Model",
         "live",
         INFERENCE,
-        {"type": "string", "minLength": 1, "maxLength": 128, "default": "local-model"},
+        {"type": "string", "maxLength": 128, "pattern": _NAME, "default": ""},
+    ),
+    # Site P0 2026-12-23: the hospital's model thinks before it answers. services/inference model/guard.py
+    # applies these five; an allow list is optional (empty: any configured name).
+    _spec(
+        "model.allowed_names",
+        "list",
+        "≤ 16 names, each 1–128 chars, no spaces; empty = no limit on `model.name`",
+        "Settings › Model",
+        "live",
+        INFERENCE,
+        {
+            "type": "array",
+            "items": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": _NAME},
+            "maxItems": 16,
+            "default": [],
+        },
+    ),
+    _spec(
+        "model.thinking",
+        "enum",
+        "one of `off`, `on`; sent as `chat_template_kwargs.enable_thinking`",
+        "Settings › Model",
+        "live",
+        INFERENCE,
+        {"enum": ["off", "on"], "default": "off"},
+    ),
+    _spec(
+        "model.thinking_lanes",
+        "object",
+        "lane name → `off` or `on`, ahead of `model.thinking`",
+        "Settings › Model",
+        "live",
+        INFERENCE,
+        {
+            "type": "object",
+            "additionalProperties": {"enum": ["off", "on"]},
+            "maxProperties": 32,
+            "default": {},
+        },
+    ),
+    _spec(
+        "model.extra_body",
+        "object",
+        "JSON object ≤ 4096 bytes merged into every model request; not `model`, `messages`, `instructions`, "
+        "`input`, `stream`, `prompt`",
+        "Settings › Model",
+        "live",
+        INFERENCE,
+        {"type": "object", "maxProperties": 32, "default": {}},
+    ),
+    _spec(
+        "model.max_output",
+        "object",
+        "lane name → 8–16384, the `max_tokens` its calls are sent with (a lane not named keeps its own)",
+        "Settings › Model",
+        "live",
+        INFERENCE,
+        {
+            "type": "object",
+            "additionalProperties": {"type": "integer", "minimum": 8, "maximum": 16384},
+            "maxProperties": 32,
+            # Empty: each lane keeps its own per-request sizing; a lane named here is sent with its value.
+            "default": {},
+        },
+    ),
+    _spec(
+        "model.interactive_budget_ms",
+        "integer",
+        "1000–30000; the longest a patient waits for a model call between answers",
+        "Settings › Model",
+        "live",
+        API,
+        {"type": "integer", "minimum": 1000, "maximum": 30000, "default": 3500},
+    ),
+    _spec(
+        "model.summary_budget_ms",
+        "integer",
+        "1000–60000; the longest the end of the confirmations waits for the model's note and story "
+        "(owner decision 207)",
+        "Settings › Model",
+        "live",
+        API,
+        {"type": "integer", "minimum": 1000, "maximum": 60000, "default": 6000},
     ),
     _spec(
         "model.max_parallel",
@@ -547,6 +685,79 @@ _SPECS = (
         INFERENCE,
         {"type": "integer", "minimum": 300, "maximum": 2000, "default": 700},
     ),
+    # The hearing service of the STT lane (services/inference voice/hearing.py) and the booth's hint.
+    _spec(
+        "hearing.quiet_dbfs",
+        "number",
+        "−70 to −20 dBFS; speech under it is too quiet (too far)",
+        "Settings › Speech to text",
+        "live",
+        INFERENCE,
+        {"type": "number", "minimum": -70, "maximum": -20, "default": -34},
+    ),
+    _spec(
+        "hearing.loud_dbfs",
+        "number",
+        "−20 to 0 dBFS; speech over it is too loud (too close)",
+        "Settings › Speech to text",
+        "live",
+        INFERENCE,
+        {"type": "number", "minimum": -20, "maximum": 0, "default": -8},
+    ),
+    _spec(
+        "hearing.min_snr_db",
+        "number",
+        "0–40 dB; speech less far over the room is heard poorly",
+        "Settings › Speech to text",
+        "live",
+        INFERENCE,
+        {"type": "number", "minimum": 0, "maximum": 40, "default": 12},
+    ),
+    _spec(
+        "hearing.max_clipping_pct",
+        "number",
+        "0–20 %; more clipped samples is too close",
+        "Settings › Speech to text",
+        "live",
+        INFERENCE,
+        {"type": "number", "minimum": 0, "maximum": 20, "default": 1},
+    ),
+    _spec(
+        "hearing.min_speech_ratio",
+        "number",
+        "0–1; a voice that is speech for less of its span keeps dropping out",
+        "Settings › Speech to text",
+        "live",
+        INFERENCE,
+        {"type": "number", "minimum": 0, "maximum": 1, "default": 0.35},
+    ),
+    _spec(
+        "hearing.min_confidence",
+        "number",
+        "0–1; a transcript the endpoint is less sure of is checked",
+        "Settings › Speech to text",
+        "live",
+        INFERENCE,
+        {"type": "number", "minimum": 0, "maximum": 1, "default": 0.55},
+    ),
+    _spec(
+        "hearing.interim_ms",
+        "integer",
+        "0–10000; 0 = no interim transcripts",
+        "Settings › Speech to text",
+        "live",
+        INFERENCE,
+        {"type": "integer", "minimum": 0, "maximum": 10000, "default": 0},
+    ),
+    _spec(
+        "hearing.prompts",
+        "boolean",
+        "true or false; the hearing hint and lines (signed, owner decision 162)",
+        "Settings › Voice",
+        "live",
+        BOOTH,
+        {"type": "boolean", "default": True},
+    ),
     _spec(
         "stt.wire",
         "enum",
@@ -650,6 +861,18 @@ _SPECS = (
         "live",
         INFERENCE,
         {"type": "string", "minLength": 1, "maxLength": 64, "default": "default"},
+    ),
+    # Owner decision 202: Vida's own male voice of the pod's text-to-speech, for his live told confirmations;
+    # empty = the speech service's default male voice (the first it lists as male), else his lines are Vela's.
+    _spec(
+        "voices.vida.on_prem_voice",
+        "string",
+        "0–64 chars, a male voice of the text-to-speech, sent as `voice`; "
+        "empty = the service's default male voice",
+        "Settings › Voice",
+        "live",
+        INFERENCE,
+        {"type": "string", "maxLength": 64, "pattern": "^[^\\s{}<>]*$", "default": ""},
     ),
     _spec(
         "tts.format",
@@ -1706,8 +1929,35 @@ def host_of(url: str) -> str:
         return ""
 
 
+def redacted(value: Any) -> Any:
+    """``value`` with everything under a key named like a key, token, secret or password replaced."""
+    if isinstance(value, dict):
+        return {k: "***" if _SECRET_FIELD.search(str(k)) else redacted(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [redacted(v) for v in value]
+    return value
+
+
 def audit_value(key: str, value: Any) -> Any:
+    if key == "model.extra_body":
+        return redacted(value)
     return host_of(value) if key in URL_KEYS and isinstance(value, str) else value
+
+
+def _model_object_ok(key: str, value: Any) -> bool:
+    """The model guard's objects, beyond their schema: lane names from the closed set; an extra body that is
+    JSON, small and sets no field the client writes itself."""
+    if key in ("model.thinking_lanes", "model.max_output"):
+        return isinstance(value, dict) and set(value) <= MODEL_JOBS
+    if key == "model.extra_body":
+        if not isinstance(value, dict) or set(value) & MODEL_RESERVED_FIELDS:
+            return False
+        try:
+            text = json.dumps(value, separators=(",", ":"), allow_nan=False)
+        except (TypeError, ValueError):
+            return False
+        return len(text.encode()) <= MODEL_EXTRA_MAX_BYTES
+    return True
 
 
 def check_server_folder(key: str, value: Any, *, backups_dir: str = "") -> None:
@@ -1781,6 +2031,8 @@ VOICE_KEYS: tuple[tuple[str, str, str], ...] = (
     ("voices.vida.cloud_voice_id", "vida", "cloud"),
     ("voices.vela.cloud_voice_id", "vela", "cloud"),
     ("voices.vela.on_prem_voice", "vela", "on_prem"),
+    # Owner decision 202: Vida's live told confirmations on the pod, in a male on-prem voice.
+    ("voices.vida.on_prem_voice", "vida", "on_prem"),
 )
 
 
@@ -1845,7 +2097,11 @@ def validate(
     spec = REGISTRY.get(key)
     if spec is None:
         raise SettingRefused("unknown_key", key)
-    if not _fits(value, spec.schema) or (key in URL_KEYS and not on_pod_network(value, resolve=resolve)):
+    if (
+        not _fits(value, spec.schema)
+        or (key in URL_KEYS and not on_pod_network(value, resolve=resolve))
+        or not _model_object_ok(key, value)
+    ):
         raise SettingRefused("out_of_bounds", key)
     if rules:
         merged = {**defaults(), **(current or {}), key: value}
@@ -1853,6 +2109,11 @@ def validate(
             sexes = _voice_sexes(merged)
             why = sexes.get(key) or next(iter(sexes.values()), "")
             raise SettingRefused("out_of_bounds", key, message_tr=why)
+        # With an allow list set, saving a model name off it is refused (add the name first). Narrowing the
+        # list below the name in use is allowed: the service then refuses to call it ("Model izinli değil").
+        allowed = merged["model.allowed_names"]
+        if key == "model.name" and value and allowed and value not in allowed:
+            raise SettingRefused("model_not_allowed", key)
     return value
 
 
@@ -1915,4 +2176,6 @@ def presentation(values: Mapping[str, Any]) -> dict[str, Any]:
         "booth": group("booth"),
         "readback": group("readback"),
         "options": group("options"),
+        # The hearing hint and lines of the stage view (signed, owner decision 162: on at install).
+        "hearing": group("hearing"),
     }

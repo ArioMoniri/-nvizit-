@@ -1,10 +1,11 @@
 """RB-40: the per-lane eval threshold run (``onvizitctl eval --lane <lane>``).
 
-Runs the shipped eval set of one model lane through the production lane code against the configured
-OpenAI-compatible endpoint (``ONVIZIT_LLM_BASE_URL``, ``ONVIZIT_LLM_API_KEY``, ``ONVIZIT_LLM_MODEL``: the
-inference process's own settings), compares the scores with ``evals/thresholds.yaml`` and prints one JSON
-document: per metric the value, the bound and pass/fail, and the run's telemetry. Names and numbers only:
-no case text, no model output and no model name ever leave this module.
+Runs the shipped eval set of one model lane through the production lane code against the configured model
+endpoint, read as the speech and model service reads it (:mod:`onvizit_evals.endpoint`: on the pod the runtime
+settings ``model.*`` and the key of ``onvizitctl secrets``; ``ONVIZIT_LLM_*`` set for the run win; a name off
+``model.allowed_names`` is refused, ``model_not_allowed``), compares the scores with ``evals/thresholds.yaml``
+and prints one JSON document: per metric the value, the bound and pass/fail, and the run's telemetry. Names
+and numbers only: no case text, no model output and no model name ever leave this module.
 
 Lanes and their sets:
 
@@ -16,6 +17,8 @@ Lanes and their sets:
   ``unsafe_passed`` (said by the lane although the guard refuses it; floor zero);
 - ``followup``: ``followup_adversarial_tr.yaml``: ``guard_escapes`` (an adversarial question the guard lets
   through, no model in the loop; floor zero) and the share of the model's proposals the guard accepts.
+
+The document names where the endpoint came from (``source``: ``settings`` or ``env``); never the key.
 
 Exit codes: 0 every metric within its bound, 1 a metric outside it, 2 the run could not start.
 """
@@ -283,17 +286,23 @@ RUNS: dict[str, Callable[[Any], Any]] = {
 
 
 async def run_lane(
-    lane: str, env: Mapping[str, str], thresholds: dict[str, tuple[Bound, ...]]
+    lane: str, target: Mapping[str, str] | Any, thresholds: dict[str, tuple[Bound, ...]]
 ) -> dict[str, Any]:
-    """One lane against the endpoint in ``env``: the JSON document ``main`` prints."""
+    """One lane against ``target``: an :class:`~onvizit_evals.endpoint.Endpoint`, or a mapping with
+    ``base``, ``key`` and ``model``. The JSON document ``main`` prints."""
     from onvizit_inference.egress import host_of
 
+    from .endpoint import Endpoint
     from .runner import eval_settings, make_client, make_deps
 
-    settings = eval_settings(env["base"], env["key"], env["model"])
+    if not isinstance(target, Endpoint):
+        target = Endpoint(eval_settings(target["base"], target["key"], target["model"]))
+    settings = target.settings
     t0 = time.perf_counter()
     async with make_client(settings) as client:
-        metrics, telemetry = await RUNS[lane](make_deps(settings, client))
+        deps = make_deps(settings, client)
+        target.configure(deps)
+        metrics, telemetry = await RUNS[lane](deps)
     rows = compare(metrics, thresholds[lane])
     return {
         "schema": SCHEMA,
@@ -303,36 +312,34 @@ async def run_lane(
         "telemetry": {
             **telemetry,
             "duration_ms": round((time.perf_counter() - t0) * 1000),
-            "endpoint_host": host_of(env["base"]),
+            # Stored for the admin panel's table; ``onvizitctl eval`` never prints it.
+            "endpoint_host": host_of(settings.llm_base_url),
         },
     }
 
 
-def _env() -> dict[str, str] | None:
-    base = os.environ.get("ONVIZIT_LLM_BASE_URL", "").rstrip("/")
-    model = os.environ.get("ONVIZIT_LLM_MODEL", "")
-    if not base or not model:
-        return None
-    return {"base": base, "key": os.environ.get("ONVIZIT_LLM_API_KEY", ""), "model": model}
-
-
 def main(argv: list[str] | None = None) -> int:
+    from .endpoint import EndpointError, from_environment
+    from .runner import make_client
+
     p = argparse.ArgumentParser(prog="onvizit_evals.lanes_eval", description=__doc__.split("\n", 1)[0])
     p.add_argument("--lane", choices=[*LANES, "all"], required=True)
     p.add_argument("--thresholds", type=Path, default=THRESHOLDS)
     args = p.parse_args(argv)
-    env = _env()
-    if env is None:
-        sys.stderr.write("lanes_eval: ONVIZIT_LLM_BASE_URL and ONVIZIT_LLM_MODEL are not set\n")
-        return 2
     try:
         thresholds = load_thresholds(args.thresholds)
     except (OSError, ThresholdError, yaml.YAMLError) as exc:
         sys.stderr.write(f"lanes_eval: {exc}\n")
         return 2
+    try:
+        target = asyncio.run(from_environment(os.environ, make_client))
+    except (EndpointError, ValueError) as exc:
+        sys.stderr.write(f"lanes_eval: {exc}\n")
+        return 2
     lanes = LANES if args.lane == "all" else (args.lane,)
-    runs = [asyncio.run(run_lane(lane, env, thresholds)) for lane in lanes]
-    sys.stdout.write(json.dumps({"schema": SCHEMA, "runs": runs}, sort_keys=True) + "\n")
+    runs = [asyncio.run(run_lane(lane, target, thresholds)) for lane in lanes]
+    doc = {"schema": SCHEMA, "source": target.source, "runs": runs}
+    sys.stdout.write(json.dumps(doc, sort_keys=True) + "\n")
     return 0 if all(r["passed"] for r in runs) else 1
 
 

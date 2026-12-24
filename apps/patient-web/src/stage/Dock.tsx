@@ -91,16 +91,35 @@ export function Options({
   );
 }
 
-/** The patient has the floor: "Dinliyorum" with level bars in ink (a real minimum height, never a dotted line). */
-export function Listening({ label, live }: { label: string; live: boolean }) {
+/** The live voice meter of the listening bar: the level, whether a voice is heard, and the quality dot. */
+export interface VoiceMeter {
+  /** 0..1, the microphone's level now. */
+  level: number;
+  /** The voice activity detector hears speech (lib/vad.ts): the bars follow the voice, "Dinliyorum…". */
+  speech: boolean;
+  /** The last utterance's verdict (the server's, else the booth's own), or null before the first one. */
+  quality: "good" | "poor" | null;
+  /** Names the meter and the dot for assistive technology. */
+  label: string;
+  qualityLabel: string;
+}
+
+/**
+ * The patient has the floor: "Dinliyorum" with level bars in ink (a real minimum height, never a dotted
+ * line). With a meter the bars follow the live voice, the word gets its ellipsis only while a voice is
+ * heard, and a dot says how well the last answer was heard; the label is the distance hint when there is one.
+ */
+export function Listening({ label, live, meter }: { label: string; live: boolean; meter?: VoiceMeter }) {
+  const gain = meter && live ? (meter.speech ? 0.35 + 0.65 * Math.min(1, meter.level * 2.2) : 0.3) : 1;
   return (
-    <div className="sg-live sg-grow" role="status" data-live={live || undefined}>
-      <span>{label}</span>
+    <div className="sg-live sg-grow" role="status" data-live={live || undefined} data-speech={(live && meter?.speech) || undefined}>
+      <span className="sg-live__t">{label}</span>
       <span className="sg-bars" aria-hidden="true">
         {Array.from({ length: 14 }, (_, n) => (
-          <i key={n} style={{ "--k": live ? 0.25 + 0.75 * Math.abs(Math.sin(n * 0.9) * Math.sin(n * 0.37 + 1)) : 0 } as CSSProperties} />
+          <i key={n} style={{ "--k": live ? (0.25 + 0.75 * Math.abs(Math.sin(n * 0.9) * Math.sin(n * 0.37 + 1))) * gain : 0 } as CSSProperties} />
         ))}
       </span>
+      {meter && live ? <i className="sg-qdot" data-q={meter.quality ?? "none"} role="img" aria-label={meter.quality ? meter.qualityLabel : meter.label} /> : null}
     </div>
   );
 }
@@ -174,6 +193,8 @@ export function TypeTray({
   focusKey,
   sendLabel,
   voiceLabel,
+  autoFocus = true,
+  onFieldTap,
 }: {
   value: string;
   onChange: (v: string) => void;
@@ -188,17 +209,22 @@ export function TypeTray({
   /** The send and microphone keys' names when the field holds what was heard (RB-67). */
   sendLabel?: string;
   voiceLabel?: string;
+  /** #429: false where the field stands under the options: no keyboard comes up until the field is touched. */
+  autoFocus?: boolean;
+  /** The patient touched the field (to type in it). */
+  onFieldTap?: () => void;
 }) {
   const { t } = useI18n();
   const s = t.stage;
   const own = useRef<HTMLInputElement | null>(null);
   useEffect(() => {
     const el = own.current;
-    if (!el) return;
+    if (!el || !autoFocus) return;
     el.focus({ preventScroll: true });
     // Words already in the field (a correction): the caret goes to their end.
     const end = el.value.length;
     el.setSelectionRange(end, end);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- focus on a new key only
   }, [focusKey]);
   return (
     <>
@@ -217,6 +243,7 @@ export function TypeTray({
           placeholder={s.fieldHint}
           autoComplete="off"
           inputMode={osk ? "none" : undefined}
+          onPointerDown={onFieldTap}
           enterKeyHint="send"
           onChange={(e) => onChange(e.target.value)}
           onKeyDown={(e) => {
@@ -247,65 +274,29 @@ export function TypeTray({
 
 /**
  * The T.C. keypad: flat keys on the page (no glass: there is nothing behind it to bend). A physical
- * keyboard works too (walkthrough item 9, for staff testing and accessibility): digits (the number row or
- * the numpad), Backspace erases, Enter sends. Enter on a focused key presses that key, as a button does.
+ * keyboard works too (walkthrough item 9): the T.C. screen listens for it (StageOnboarding), digits, Backspace
+ * and Enter, also while a state card has the tray.
  */
-export interface KeypadKeys {
-  onDigit: (d: string) => void;
-  onErase: () => void;
-  onGo: () => void;
-  canGo: boolean;
-  busy?: boolean;
-}
-
-/**
- * The T.C. keypad's physical keys (walkthrough item 9), while `on`. The keypad listens itself; the T.C. screen
- * also listens while a state card has taken the keypad's tray, so a digit typed then goes on with the number
- * (and puts the card away), as a tap on "Numarayı düzelt" and then a key would.
- */
-export function useKeypadKeys(keys: KeypadKeys, on = true) {
-  const live = useRef(keys);
-  useEffect(() => {
-    live.current = keys;
-  });
-  useEffect(() => {
-    if (!on) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || e.isComposing || e.altKey || e.ctrlKey || e.metaKey) return;
-      const el = e.target instanceof HTMLElement ? e.target : null;
-      // Another field or an open dialog owns the keys.
-      if (el?.closest("input, textarea, select, [contenteditable='true'], dialog[open]")) return;
-      const k = live.current;
-      if (/^[0-9]$/.test(e.key)) k.onDigit(e.key);
-      else if (e.key === "Backspace") k.onErase();
-      else if (e.key === "Enter" && !el?.closest("button")) {
-        if (k.canGo && !k.busy) k.onGo();
-      } else return;
-      e.preventDefault();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [on]);
-}
-
-export function Keypad({ onDigit, onErase, onGo, canGo, busy }: KeypadKeys) {
+export function Keypad({ onDigit, onErase, onGo, canGo, busy }: { onDigit: (d: string) => void; onErase: () => void; onGo: () => void; canGo: boolean; busy?: boolean }) {
   const { t } = useI18n();
   const o = t.stage.onboarding;
-  useKeypadKeys({ onDigit, onErase, onGo, canGo, busy });
+  // A tap or click never leaves the focus on a key: Enter on a physical keyboard then looks the number up,
+  // rather than pressing the key last tapped (#429, verifier F2). Tab still reaches every key.
+  const keepFocus = (e: React.MouseEvent) => e.preventDefault();
   return (
     <>
       {["1", "2", "3", "4", "5", "6", "7", "8", "9"].map((d, n) => (
-        <button key={d} type="button" className="sg-key" style={i(n)} onClick={() => onDigit(d)}>
+        <button key={d} type="button" onMouseDown={keepFocus} className="sg-key" style={i(n)} onClick={() => onDigit(d)}>
           {d}
         </button>
       ))}
-      <button type="button" className="sg-key sg-key--quiet" style={i(9)} aria-label={o.erase} onClick={onErase}>
+      <button type="button" onMouseDown={keepFocus} className="sg-key sg-key--quiet" style={i(9)} aria-label={o.erase} onClick={onErase}>
         <Ico name="del" />
       </button>
-      <button type="button" className="sg-key" style={i(10)} onClick={() => onDigit("0")}>
+      <button type="button" onMouseDown={keepFocus} className="sg-key" style={i(10)} onClick={() => onDigit("0")}>
         0
       </button>
-      <button type="button" className="sg-key sg-key--pri" style={i(11)} aria-label={o.go} disabled={!canGo || busy} onClick={onGo}>
+      <button type="button" onMouseDown={keepFocus} className="sg-key sg-key--pri" style={i(11)} aria-label={o.go} disabled={!canGo || busy} onClick={onGo}>
         <Ico name="go" />
       </button>
     </>

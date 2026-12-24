@@ -822,6 +822,27 @@ export const SttMessage = z.object({
 });
 export type SttMessage = z.infer<typeof SttMessage>;
 
+/**
+ * The hearing service's verdict on one utterance (`{"type": "hearing"}`, sent after its final to a booth
+ * that asked for it; services/inference voice/hearing.py). Numbers and words only.
+ */
+export const SttHearing = z.object({
+  type: z.literal("hearing"),
+  stt_run_id: z.string(),
+  utterance: z.number().int(),
+  rms_dbfs: z.number(),
+  noise_dbfs: z.number(),
+  snr_db: z.number(),
+  clipping_pct: z.number(),
+  speech_ratio: z.number(),
+  speech_ms: z.number().optional(),
+  confidence: z.number().min(0).max(1).nullable(),
+  quality: z.enum(["good", "poor"]),
+  distance: z.enum(["far", "good", "close"]),
+  reason: z.enum(["ok", "clipped", "loud", "quiet", "noisy", "choppy", "low_confidence"]),
+});
+export type SttHearing = z.infer<typeof SttHearing>;
+
 /** A spoken line and who speaks it (owner decision 103); an answer without `speaker` is Viva's own voice. */
 export const TtsResponse = z.object({ clip_url: ClipUrl, speaker: Speaker.optional() });
 
