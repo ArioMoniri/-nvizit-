@@ -663,6 +663,17 @@ textarea,
 }
 /* #447: the banner's retry is a real booth button: 56 px tall (the booth's 48 px minimum, decision 190
    is the admin's 44), the pill on the banner's own surface, its icon and label centred. */
+/* Owner bug (bundle 4): on a page in the booth's frame the notice takes its own place at the top of the page,
+   in the flow, so it never lies over the panel or its keys (fixed at the bottom it covered «Evet, doğru»). */
+.pw-main > .pw-toast {
+  position: relative;
+  left: auto;
+  bottom: auto;
+  transform: none;
+  order: -1;
+  max-width: 100%;
+  margin-block-end: var(--s-4);
+}
 .pw-toast .ov-inline-error {
   padding: var(--s-3) var(--s-3) var(--s-3) var(--s-5);
   border-radius: var(--r-card);
