@@ -203,6 +203,21 @@ async def test_a_question_is_spoken_by_the_hospital_endpoint_and_played_through_
         clip = await pod.client.get(r.json()["clip_url"])
         assert clip.status_code == 200, clip.text
         assert clip.content == MP3 and clip.headers["content-type"] == "audio/mpeg"
+        # WebKit (Safari, iOS) plays an audio element only from a server that answers Range with 206.
+        assert clip.headers["accept-ranges"] == "bytes"
+        assert clip.headers["content-length"] == str(len(MP3))
+        part = await pod.client.get(r.json()["clip_url"], headers={"Range": "bytes=0-1"})
+        assert part.status_code == 206 and part.content == MP3[:2]
+        assert part.headers["content-range"] == f"bytes 0-1/{len(MP3)}"
+        assert part.headers["content-length"] == "2"
+        open_end = await pod.client.get(r.json()["clip_url"], headers={"Range": "bytes=10-"})
+        assert open_end.status_code == 206 and open_end.content == MP3[10:]
+        suffix = await pod.client.get(r.json()["clip_url"], headers={"Range": "bytes=-4"})
+        assert suffix.status_code == 206 and suffix.content == MP3[-4:]
+        past = await pod.client.get(r.json()["clip_url"], headers={"Range": f"bytes={len(MP3)}-"})
+        assert past.status_code == 416 and past.headers["content-range"] == f"bytes */{len(MP3)}"
+        missing = await pod.client.get(f"/api/v1/clips/{'b' * 64}.mp3")
+        assert missing.status_code == 404 and "clip_not_found" in missing.text
         assert hospital.call_count == 1 and elevenlabs.call_count == 0
         sent = hospital.calls[0].request
         assert sent.content and b'"input"' in sent.content
