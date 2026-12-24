@@ -56,6 +56,7 @@ let SPOKEN: string[] = [];
 /** While set, a line's audio does not end by itself: the test ends it (see `endLines`). */
 let HOLD = false;
 /** What /finish-early answers (default: the same question state). */
+let FINISH_FAILS = false;
 let AFTER_FINISH: ((base: Record<string, unknown>) => Record<string, unknown>) | null = null;
 const playing = new Set<HTMLMediaElement>();
 const STAGE = { ui: { mode: "stage" }, host: { intro_lines: [] }, mascot: { enabled: false, clips_enabled: false }, voice: { confirm_heard: true }, hearing: { prompts: false } };
@@ -104,6 +105,7 @@ async function open(question: Record<string, unknown> = STORY_Q, voice: Record<s
     }
     if (url.includes("/booth/phrases")) return PHRASES ? json({ lang: "tr", phrases: PHRASES }) : json({ error: { code: "not_found", message_tr: "Yok", retryable: false } }, 404);
     if (url.includes("/interpret")) return json({ item_id: "pain_story", language: "tr", candidates: [], needs_confirmation: false, intent: null, source: "none", display: body?.text ?? "" });
+    if (/\/finish-early$/.test(url) && FINISH_FAILS) return json({ error: { code: "upstream_unavailable", message_tr: "Şu an yanıt alınamıyor.", retryable: true } }, 503);
     if (/\/finish-early$/.test(url) && AFTER_FINISH) return json(AFTER_FINISH(base));
     return json(base);
   });
@@ -137,6 +139,7 @@ beforeEach(() => {
 afterEach(() => {
   PHRASES = null;
   AFTER_FINISH = null;
+  FINISH_FAILS = false;
   SPOKEN = [];
   HOLD = false;
   playing.clear();
@@ -244,5 +247,21 @@ describe("the tired offer takes only its own choice by voice", () => {
     expect(screen.queryByTestId("held-words")).toBeNull();
     expect(sent()).not.toContain("yoruldum");
     expect(finished()).toBe(0);
+  }, 40_000);
+
+  it("a failed request's notice stands under her words (owner bug, bundle 4), never as a toast over the keys", async () => {
+    FINISH_FAILS = true;
+    await open(STORY_Q, { confirm_heard: false });
+    await openTired();
+    await sayThenPause("evet");
+    const notice = await waitFor(() => {
+      const n = document.querySelector(".sg-notice");
+      expect(n).not.toBeNull();
+      return n as HTMLElement;
+    }, { timeout: 9000 });
+    expect(notice.closest(".sg-say")).not.toBeNull();
+    expect(notice.querySelector("[role='alert']")).not.toBeNull();
+    expect(document.querySelector(".pw-toast")).toBeNull();
+    expect(notice.closest(".sg-dock")).toBeNull();
   }, 40_000);
 });
