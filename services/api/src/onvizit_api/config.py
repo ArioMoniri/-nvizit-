@@ -156,6 +156,12 @@ class Settings(BaseSettings):
     # v1.0.0): the Medya tab's "missing lip-sync videos" (en/ar/ru) and "raise video quality" banners and
     # their request exports (onvizit_api.clip_kit.media_gaps). Off until the owner signs their wording.
     media_banners: bool = False
+    # What media is being made now (ONVIZIT_MEDIA_MAKING=tr_urgent|none, default tr_urgent; owner request of
+    # 2026-12-24): the Medya tab's "pending media" banner says so above the counts of what waits. tr_urgent:
+    # only the urgent Turkish media is being made, so the en/ar/ru line videos and the quality re-renders
+    # wait. none: the banner lists what waits without that sentence. The counts are never set here: they come
+    # from the catalogue and the media manifest (onvizit_api.clip_kit.media_gaps).
+    media_making: Literal["tr_urgent", "none"] = "tr_urgent"
     # Sim review r27 N12 (owner decisions of 2026-12-21: option b; signed and switched on, decision 120;
     # ONVIZIT_SEVERITY_READBACK=on|off, default on): after a told verbal severity the 0-10 question is asked
     # with a read-back line that confirms it and asks for the number (content/overlays/
