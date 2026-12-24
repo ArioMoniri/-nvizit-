@@ -812,6 +812,10 @@ export const ar: Dict = {
     heardCheck: "هذا ما فهمناه. إن كان صحيحًا فأرسلوه، وإلا فصحّحوه.",
     heardSend: "أرسلوه كما هو",
     heardAgain: "قولوه مرة أخرى",
+    /** Owner request 2026-12-24: the held words show with this key; only it opens the field. */
+    heardEdit: "تعديل",
+    /** Owner request 2026-12-24: why the microphone shows its «!» mark (stage/hearing.ts poorReason). */
+    micReason: { poorClose: "الصوت مرتفع جدًا؛ ابتعدوا قليلًا من فضلكم.", poorFar: "الصوت منخفض جدًا؛ اقتربوا قليلًا من فضلكم.", poorNoisy: "المكان صاخب جدًا؛ لم نسمع صوتكم بوضوح." },
     sectionDone: (name: string) => `${name}: تم`,
     close: "إغلاق",
     skipped: "تُرك فارغًا",
@@ -867,7 +871,7 @@ export const ar: Dict = {
       age: (n: number) => `العمر ${n}`,
       looking: "أبحث عن موعدكم",
       notFound: "لم أجد موعدكم. يرجى مراجعة مكتب الاستعلامات.",
-      invalid: "يبدو أن في الرقم خطأ. هل تدخله مرة أخرى؟",
+      invalid: "يبدو أن في الرقم خطأ. هل تدخلونه مرة أخرى؟",
       busy: "كانت المحاولات كثيرة. يرجى المحاولة بعد قليل.",
       starting: "أُجهّز المحادثة",
       expired: "مرّ بعض الوقت. حفاظًا على أمانكم، أدخلوا رقمكم مرة أخرى من فضلكم.",

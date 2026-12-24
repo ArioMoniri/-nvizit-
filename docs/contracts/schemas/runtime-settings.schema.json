@@ -805,6 +805,7 @@
       "type": "boolean",
       "default": false
     },
+    "research.allow_test_patients": {"type": "boolean", "default": true},
     "research.retention_days": {
       "type": [
         "integer",

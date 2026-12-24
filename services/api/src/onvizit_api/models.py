@@ -187,6 +187,9 @@ class ResearchRecord(Base):
     object_keys: Mapped[list[str]] = mapped_column(JSONB, nullable=False)
     created_at: Mapped[date] = mapped_column(Date, nullable=False)
     language: Mapped[str] = mapped_column(String(2), nullable=False, default="tr")
+    #: Made in an acceptance test patient's session (``research.allow_test_patients``): the test-data
+    #: purge deletes it with its files. Still no link to the session.
+    is_test: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
 
 
 class SignedDocument(Base):

@@ -323,4 +323,27 @@ describe("the story read-back", () => {
     await userEvent.click(screen.getByRole("button", { name: tr.stage.story.approve }));
     await waitFor(() => expect(posts(calls, "/story/decision")).toEqual([{ decision: "approved", story_sha256: NEW.story_sha256 }]));
   }, 20_000);
+
+  it("«Vazgeç» closes the editor, drops the draft and keeps the sentence; the tray stands above it", async () => {
+    const st = { ...(await stateFixture("question_1")), screen: "story", question: null };
+    const calls = mockApi({
+      [`/sessions/${SID}/story`]: () => json(STORY),
+      [`/sessions/${SID}/state`]: () => json(st),
+      "/done": () => json({}),
+    });
+    const p = Presentation.parse(STAGE);
+    const { container } = render(<SessionRunner booth={podContext(p, SID)} sessionId={SID} />);
+    expect(await screen.findByText(STORY.sentences[0]!.text, {}, { timeout: 6000 })).toBeInTheDocument();
+    await userEvent.click(screen.getAllByRole("button", { name: tr.stage.story.fix })[0]!);
+    await userEvent.type(screen.getByRole("textbox"), "yanlış bir taslak");
+    // The tray is lifted over the second key while the editor is open too (they overlapped: owner screenshot).
+    expect(container.querySelector(".stg")).toHaveAttribute("data-alt");
+    await userEvent.click(screen.getByRole("button", { name: tr.stage.story.cancel }));
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(screen.getByText(STORY.sentences[0]!.text)).toBeInTheDocument();
+    expect(calls.filter((c) => c.method === "PUT")).toEqual([]);
+    // Opened again, the field starts empty: the draft was dropped.
+    await userEvent.click(screen.getAllByRole("button", { name: tr.stage.story.fix })[0]!);
+    expect(screen.getByRole("textbox")).toHaveValue("");
+  }, 20_000);
 });

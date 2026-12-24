@@ -1593,6 +1593,19 @@ _SPECS = (
         API,
         {"type": "boolean", "default": False},
     ),
+    # Owner 2026-12-24 (supersedes the research part of decision 99): with research on, every patient is
+    # offered it, an acceptance test patient's session too. The records a test session makes are marked
+    # ``is_test`` and the test-data purge deletes them with their files. Off: test sessions are not offered
+    # research and the booth shows them no research tick.
+    _spec(
+        "research.allow_test_patients",
+        "boolean",
+        "true or false",
+        "Settings › Features",
+        "live",
+        API,
+        {"type": "boolean", "default": True},
+    ),
     # Owner decision 69: research recordings are kept for 10 years. Capture itself stays off by default:
     # the legal basis is the hospital's to state.
     _spec(

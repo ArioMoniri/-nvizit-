@@ -381,7 +381,9 @@ export default function StageStory({
       rootRef={rootRef}
       stage="call"
       m="story"
-      alt={table || fixing === null}
+      // Every phase has its second key under the tray («Atla», «Vazgeç», «Onaylamadan bitir»): the tray always
+      // stands above it, never over it (owner: «Vazgeç» lay over «Kaydet» and took no tap).
+      alt
       label={s.title}
       vars={{ "--dh": `${size.h}px`, "--dkw": `${size.w}px`, ...sceneVars(scene) }}
       flags={{ scene: phase ?? undefined, hold: printing.holding && !table ? "" : undefined, table: table ? "" : undefined, walkclip: walkClip ? "" : undefined, atclip: atClip && atPrinter === "on" ? "" : undefined }}
@@ -496,7 +498,7 @@ export default function StageStory({
               {p.skip}
             </button>
           ) : fixing !== null ? (
-            <button type="button" className="sg-alt" disabled={busy} onClick={() => setFixing(null)}>
+            <button type="button" className="sg-alt" data-testid="story-fix-cancel" disabled={busy} onClick={() => (setFixing(null), setText(""))}>
               {s.cancel}
             </button>
           ) : (
