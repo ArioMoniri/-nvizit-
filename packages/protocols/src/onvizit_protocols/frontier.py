@@ -257,6 +257,11 @@ class FrontierInput:
     #: declined to talk (``finish_early_requested`` reason ``declined_to_talk``): only the open red flags are
     #: still asked.
     safety_only: bool = False
+    #: C-MED ruling 8020546853 (C-SIM finding 2, ``TOLD_GATE_KEPT``, off until the owner's revision-30
+    #: sign-off): the story's told value of an item the patient's answer then contradicted ("düştüm" told,
+    #: "düşmedim" answered). The red-flag questions that told value opens stay asked (:func:`told_gate_kept`);
+    #: the answer stays as given and triage reads only answers (P2), so this can only raise triage.
+    told_denied: Mapping[str, Any] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -380,8 +385,52 @@ def module_shut(
     )
 
 
+_RED_RELEVANT: dict[str, frozenset[str]] = {}
+
+
+def red_relevant(pack: CompiledPack) -> frozenset[str]:
+    """The red flags, the RED-rule inputs and, until nothing changes, the items of every trigger that opens
+    one of them or their module (the head strike in front of the head-injury red flags). Cached per pack."""
+    cached = _RED_RELEVANT.get(pack.hash)
+    if cached is None:
+        found = {i for i, item in pack.items.items() if item.red_flag} | set(red_rule_inputs(pack))
+        while True:
+            modules = {pack.items[i].module for i in found if pack.items[i].module is not None}
+            grown = set(found)
+            for t in pack.triggers:
+                if grown.intersection(t.activate_items) or modules.intersection(t.activate_modules):
+                    grown.update(i for i in predicate_items(t.when) if i in pack.items)
+            if grown == found:
+                break
+            found = grown
+        cached = frozenset(found)
+        _RED_RELEVANT[pack.hash] = cached
+    return cached
+
+
+def told_gate_kept(
+    pack: CompiledPack, answers: Mapping[str, Any], told_denied: Mapping[str, Any]
+) -> frozenset[str]:
+    """C-MED ruling 8020546853: the red-relevant items (:func:`red_relevant`) a trigger opens over the told
+    values the patient's answers contradicted (``told_denied``) and no longer opens over the answers alone.
+    They stay asked; a "no" to one of them is an ordinary answer. Never triage (P2)."""
+    if not told_denied:
+        return frozenset()
+    told = {**answers, **told_denied}
+    relevant = red_relevant(pack)
+    kept: set[str] = set()
+    for t in pack.triggers:
+        if not evaluate_predicate(t.when, told) or evaluate_predicate(t.when, answers):
+            continue
+        modules = set(t.activate_modules)
+        opened = set(t.activate_items) | {i for i, item in pack.items.items() if item.module in modules}
+        kept.update(opened & relevant)
+    return frozenset(kept)
+
+
 def compute_frontier(pack: CompiledPack, inp: FrontierInput) -> Frontier:
     modules, trigger_items = active_modules(pack, {**inp.provisional, **inp.answers})
+    kept = told_gate_kept(pack, inp.answers, inp.told_denied)
     sure_modules, sure_items = (
         active_modules(pack, inp.answers) if inp.provisional else (modules, trigger_items)
     )
@@ -403,6 +452,8 @@ def compute_frontier(pack: CompiledPack, inp: FrontierInput) -> Frontier:
             or pack.items[i].module in modules
             or i in trigger_items
             or i in planned
+            # C-MED ruling 8020546853: a red-flag question a told, then denied, fact opens stays asked.
+            or i in kept
             # Pack revision 11 ("follow the complaint"): a told item that opens red-flag questions is
             # asked directly even where its own module is closed, so the story's complaint is checked
             # first and its answer opens the set (P2, P6). A told red flag still waits for its opener.
