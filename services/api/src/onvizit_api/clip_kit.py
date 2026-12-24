@@ -132,7 +132,9 @@ def media_gaps(cat: Catalogue, media: Media, video_quality: str, listed: int = L
     # The Turkish lines still waiting (the pending media banner): no lip-sync video of their own (lines that
     # can have one), and no voice clip at all (the booth says them live meanwhile). Distinct wordings.
     tr_video: set[str] = set()
-    tr_clarify: set[str] = set()  # of those, the clarify templates (C-MOTION's tier B; the rest are questions)
+    tr_clarify: set[str] = (
+        set()
+    )  # of those, the clarify templates (C-MOTION's tier B; the rest are questions)
     tr_voice: set[str] = set()
     for dep in cat.departments():
         pack = cat.pack(dep)

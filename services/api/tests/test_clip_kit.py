@@ -188,7 +188,9 @@ async def banner_pod(db_url, tmp_path, issuer, inference):
     await net.aclose()
 
 
-async def test_the_pending_media_banner_says_what_is_made_now_from_the_setting(db_url, tmp_path, issuer, inference):
+async def test_the_pending_media_banner_says_what_is_made_now_from_the_setting(
+    db_url, tmp_path, issuer, inference
+):
     app, clock, net = make_pod(db_url, tmp_path, issuer, inference, media_banners=True, media_making="none")
     app.state.services.media.backend = KitBackend()
     try:

@@ -81,7 +81,8 @@ class PurgeReport:
     readback_texts: int = 0
     pending_judgements: int = 0
     intake_recordings: int = 0
-    #: Research records made in test sessions (owner choice B, ``research.allow_test_patients``), with their files.
+    #: Research records made in test sessions (owner choice B, ``research.allow_test_patients``), with
+    #: their files.
     research_records: int = 0
     dry_run: bool = False
 

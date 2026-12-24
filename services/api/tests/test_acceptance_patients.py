@@ -183,8 +183,10 @@ def test_the_admin_tool_adds_lists_and_removes_test_patients_with_the_tc_on_stdi
 
 
 async def test_with_research_on_a_test_session_is_offered_research_by_default(pod_factory):
-    """Owner 2026-12-24 (supersedes decision 99's exclusion): with research on, a test patient's session is offered
-    research like a real one (the tick shows, the research question follows signing); its record is marked is_test."""
+    """Owner 2026-12-24 (supersedes decision 99's exclusion): with research on, a test patient's session is
+    offered
+    research like a real one (the tick shows, the research question follows signing); its record is marked
+    is_test."""
     pod: Pod = pod_factory()
     await research_on(pod)  # research.allow_test_patients is on by default
     tc = GEN.tc()

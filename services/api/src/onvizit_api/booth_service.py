@@ -2884,7 +2884,8 @@ class BoothService:
         return bool(values["research.enabled"]), values["research.retention_days"]
 
     async def research_for_tests(self) -> bool:
-        """Whether an acceptance test patient's session may be offered research (``research.allow_test_patients``,
+        """Whether an acceptance test patient's session may be offered research
+        (``research.allow_test_patients``,
         default on: the owner superseded the research part of decision 99 on 2026-12-24)."""
         if self.s.live is None:
             return True
@@ -8735,7 +8736,11 @@ class BoothService:
                 code_hash=record_hash,
                 terms_version=terms_version,
             )
-            db.add(research.placeholder(research_id, record_hash, self.language_of(loaded), self.is_test_session(loaded)))
+            db.add(
+                research.placeholder(
+                    research_id, record_hash, self.language_of(loaded), self.is_test_session(loaded)
+                )
+            )
         before = triage_of(loaded.state), get(loaded.state, "screen")
         await self.append(
             db,
