@@ -448,7 +448,7 @@ export default function StageScreen({
       send({
         type: "lines",
         settings,
-        lines: opening.map((l, i) => (l.speaker === "vela" ? { id: INTRO_BASE - i, text: l.text, source: "side", speaker: "vela", video: null } : { id: INTRO_BASE - i, text: l.text, source: "signed", video: videoFor(l.text) })),
+        lines: opening.map((l, i) => (l.speaker === "vela" ? { id: INTRO_BASE - i, text: l.text, source: "side", speaker: "vela", video: null } : { id: INTRO_BASE - i, text: l.text, source: "signed", video: videoFor(l.text), intro: true })),
       });
       return;
     }

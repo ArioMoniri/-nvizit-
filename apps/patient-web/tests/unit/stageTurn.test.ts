@@ -238,6 +238,20 @@ describe("hotfix 1.0.0a: Viva speaks only in a real lip-synced video", () => {
     expect(kinds(run([{ type: "lines", lines: [bare], settings }]))).toEqual(["host:line"]);
   });
 
+  it("owner (1.0.0a): Viva's own opening lines without a video stay hers, her voice over her listening video", () => {
+    const lip: TurnSettings = { ...settings, lipOnly: true };
+    const intro: Line = { id: -1000, text: "Merhaba, ben Viva.", source: "signed", clip: "/api/v1/clips/bb.mp3", video: null, intro: true };
+    const st = run([{ type: "lines", lines: [intro], settings: lip }]);
+    expect(kinds(st)).toEqual(["host:line"]);
+    const said = st.steps[0]!.kind === "say" ? st.steps[0]!.line : null;
+    expect(said).toMatchObject({ clip: intro.clip, video: null });
+    expect(said?.hostLine).toBeUndefined();
+    // Nothing of Vela's in it: no introduction of hers is owed for it.
+    expect(velaIntroAt([intro], lip, false)).toBe(-1);
+    // Any other line of hers with no video is still Vela's.
+    expect(kinds(run([{ type: "lines", lines: [{ ...intro, intro: undefined }], settings: lip }]))).toEqual(["vela:line"]);
+  });
+
   it("the hand-over and return lines without their videos are Vela's too", () => {
     const plain: TurnSettings = { ...settings, handoverVideo: null, returnVideo: null, lipOnly: true };
     const st = run([{ type: "lines", lines: [followup], settings: plain }]);
