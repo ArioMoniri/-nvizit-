@@ -56,12 +56,6 @@ const start = (v: HTMLVideoElement) => void (v.play() as Promise<void> | undefin
 /** A lip-synced line video (it follows the voice's clock), as opposed to one of her own clips. */
 const isLine = (src: string | null | undefined): boolean => !!src && src.startsWith(`${LINE_VIDEO_BASE}/`);
 
-/**
- * Kit 3f.2, owner: double image. `under` while the still is the layer under the first clip: the still stays
- * whole until that clip has faded in, instead of fading out at the same time (two half-seen Vivas over the page).
- */
-const STILL_UNDER = "";
-
 /** A clip framed differently is brought to the common framing (its own scale and offset from the manifest). */
 function fitOf(src: string): CSSProperties {
   const fit = Object.values(MANIFEST.clips).find((c) => c?.file === src)?.fit;
@@ -122,12 +116,12 @@ export function Mascot({
   const setPainted = useCallback((next: string | null | ((p: string | null) => string | null)) => {
     setPaintedNow((p) => {
       const n = typeof next === "function" ? next(p) : next;
-      if (n !== p) setUnder(p ?? STILL_UNDER);
+      if (n !== p) setUnder(p);
       return n;
     });
   }, []);
   useEffect(() => {
-    if (under === null) return;
+    if (!under) return;
     // Released when the new clip's fade is over (its transitionend); the timer only where that never comes.
     const id = window.setTimeout(() => setUnder(null), UNDER_MS * 3);
     return () => window.clearTimeout(id);
@@ -414,7 +408,7 @@ export function Mascot({
   return (
     <div ref={host} className={`sg-actor ${className}`} aria-hidden="true" data-mascot={frame.state} data-clip={still && frame.src && broken.includes(frame.src) ? "still" : (frame.clip ?? "still")}>
       {/* eslint-disable-next-line @next/next/no-img-element -- a bundled still, composited with the clips */}
-      <img className={still || under === STILL_UNDER ? "is-on" : ""} src={frame.still} alt="" draggable={false} />
+      <img className={still ? "is-on" : ""} src={frame.still} alt="" draggable={false} />
       {frame.detail ? (
         // eslint-disable-next-line @next/next/no-img-element -- a bundled still, composited with the clips
         <img
