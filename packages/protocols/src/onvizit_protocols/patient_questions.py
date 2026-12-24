@@ -21,7 +21,15 @@ from typing import Any
 
 from .understand import tokens
 
-__all__ = ["CLOSING_TOLD_TR", "for_doctor", "is_noise", "is_question", "split_closing", "with_closing"]
+__all__ = [
+    "CLOSING_TOLD_TR",
+    "for_doctor",
+    "is_noise",
+    "is_question",
+    "split_closing",
+    "tells_symptom",
+    "with_closing",
+]
 
 #: A reply that opens with an answer word is an answer, not a question ("Yok tabii, nereden çıktı bu?").
 _ANSWER_OPENERS = frozenset("yok hayir evet tabii tabi he hee emin bilmiyorum".split())
@@ -63,9 +71,43 @@ _QUESTION_WORDS = frozenset(
 )
 
 
+#: C-MED ruling 2026-12-24: alarm and symptom word stems (folded) that make a closing reply something told,
+#: even with a question in it ("kan gördüm, bu önemli mi?").
+_ALARM_STEMS = (
+    "kan",
+    "bayil",
+    "nefes",
+    "gogus",
+    "uyus",
+    "felc",
+    "agri",
+    "aci",
+    "sanci",
+    "kust",
+    "kusm",
+    "ates",
+    "nobet",
+    "havale",
+    "sislik",
+    "sisti",
+    "morar",
+    "carpinti",
+    "dustum",
+    "dusme",
+)
+
+
+def tells_symptom(text: str) -> bool:
+    """Whether the reply names an alarm or symptom word ("kan gördüm", "bayıldım", "nefesim daraldı")."""
+    return any(w.startswith(_ALARM_STEMS) for w in _words(text))
+
+
 def is_question(text: str) -> bool:
-    """Whether the patient asks something ("?" or a question word or particle): "Ameliyat gerekir mi",
-    "bu ciddi mi"; "Dün akşam da biraz kan gördüm." is no question."""
+    """Whether the patient only asks something ("?" or a question word or particle, and no symptom or
+    alarm word, C-MED ruling 2026-12-24): "Ameliyat gerekir mi", "bu ciddi mi"; "Dün akşam da biraz kan
+    gördüm." and "kan gördüm, bu önemli mi?" are told, not asked."""
+    if tells_symptom(text):
+        return False
     return any(mark in text for mark in "?؟？") or any(w in _QUESTION_WORDS for w in _words(text))
 
 

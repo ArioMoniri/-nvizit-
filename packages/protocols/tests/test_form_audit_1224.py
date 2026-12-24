@@ -47,6 +47,9 @@ def _sites(dept: str, text: str) -> list[Any]:
         ("uroloji", "sol böğrüm, başım değil", ["sol_yan"]),
         ("beyin_cerrahisi", "başım ağrımıyor, belim ağrıyor", ["bel"]),
         ("dahiliye", "başımda ağrı yok, belimde var", ["bel"]),
+        ("ortopedi", "başım değil, sağ kalçam ağrıyor", ["sag_kalca"]),  # C-MED: both orders
+        ("ortopedi", "sağ kalçam ağrıyor, başım değil", ["sag_kalca"]),
+        ("ortopedi", "başım değil, kalçam ağrıyor", []),  # an unsided hip: nothing guessed
     ],
 )
 def test_1_a_denied_site_is_no_pain_site(dept: str, text: str, want: list[str]) -> None:
@@ -160,6 +163,22 @@ def test_4_the_pain_score_is_the_told_severity_of_a_pain() -> None:
     assert _exam({"pain_present": "yes", "headache_present": "yes", "severity": 5})["4229_LS"] == "5"
 
 
+def test_4_no_pain_score_from_an_unconfirmed_severity_or_a_complaint_that_is_no_pain() -> None:
+    answers = {"pain_present": "yes", "severity": 5}
+    build = form_map.build_form(
+        answers,
+        visit_date=date(2026, 12, 24),
+        field_map=SIGNED,
+        complaint="başım ağrıyor",
+        statuses={"severity": "told_pending"},
+    )
+    assert build.content[EXAM]["4229_LS"] == ""
+    build = form_map.build_form(
+        answers, visit_date=date(2026, 12, 24), field_map=SIGNED, complaint="gözüm bulanık görüyor"
+    )
+    assert build.content[EXAM]["4229_LS"] == ""
+
+
 @pytest.mark.parametrize(
     "answers",
     [
@@ -251,3 +270,14 @@ def test_2_a_closing_question_stays_a_question(text: str) -> None:
 
     entries = [{"source": "closing", "text": text, "at": "t"}]
     assert split_closing(entries) == (entries, "")
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["kan gördüm, bu önemli mi?", "idrarımda kan gördüm", "öksürünce kan geldi", "Dün bayıldım, normal mi?"],
+)
+def test_2_a_symptom_with_a_question_is_told_too(text: str) -> None:
+    from onvizit_protocols.patient_questions import split_closing
+
+    kept, told = split_closing([{"source": "closing", "text": text, "at": "t"}])
+    assert kept == [] and told == text

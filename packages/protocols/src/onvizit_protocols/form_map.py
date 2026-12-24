@@ -833,12 +833,26 @@ def _followup_sentences(
 _PAIN_YES_ITEMS = ("pain_present", "headache_present", "chest_pain_present", "abdominal_pain")
 
 
+#: C-MED ruling 2026-12-24: the confirmed statuses a severity may have to be copied into the pain score.
+_CONFIRMED = ("answered", "told_confirmed")
+#: Pain word stems (folded) of the opening complaint: the complaint is the pain.
+_PAIN_WORDS = ("agri", "aci", "sanci", "sizla", "zonkl")
+
+
+def _complaint_is_pain(complaint: str) -> bool:
+    """C-MED ruling 2026-12-24: the opening complaint names a pain ("başım ağrıyor", "kalçam çok acıyor")."""
+    from .understand import tokens
+
+    return any(w.startswith(_PAIN_WORDS) for w in tokens(complaint))
+
+
 def _pain_score_from_severity(
-    answers: Mapping[str, Any], how: Mapping[str, str]
+    answers: Mapping[str, Any], how: Mapping[str, str], complaint: str = ""
 ) -> tuple[Mapping[str, Any], Mapping[str, str]]:
     """Form audit 2026-12-24 (C-FORM item 4): the 0-10 pain score (``4229_LS``) left empty while the
     patient gave the complaint's 0-10 severity ("Şiddetini 10 üzerinden 5 olarak veriyor") and the
-    complaint is a pain: the form writes that number, with the severity's own status. Form only: the
+    opening complaint is the pain and the severity is confirmed (C-MED ruling 2026-12-24): the form writes
+    that number, with the severity's own status. Form only: the
     answers the triage reads are not changed. A pain score of its own, "bilmiyorum", or a severity that
     is no whole number 0-10, or no pain: nothing."""
     severity = answers.get("severity")
@@ -849,6 +863,8 @@ def _pain_score_from_severity(
         or severity != int(severity)
         or not 0 <= severity <= 10
         or not any(answers.get(i) == "yes" for i in _PAIN_YES_ITEMS)
+        or how.get("severity", "answered") not in _CONFIRMED
+        or not _complaint_is_pain(complaint)
     ):
         return answers, how
     statuses = {**how, "pain_score": how.get("severity", "answered")}
@@ -889,7 +905,7 @@ def build_form(
     if field_map.diagnosis.kind == "popup" and icd_version not in field_map.diagnosis.versions:
         raise ValueError("icd_version is not one the form knows")
     how = statuses or {}
-    answers, how = _pain_score_from_severity(answers, how)
+    answers, how = _pain_score_from_severity(answers, how, complaint)
     onset = _resolve_onset(answers, field_map, visit_date)
     ctx = _Context(
         answers, visit_date, complaint, placed_status, onset, {}, other_texts or {}, sentences, regions or {}
