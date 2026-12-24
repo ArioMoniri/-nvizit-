@@ -71,7 +71,7 @@ booth that sends `{"type": "hearing", "on": true}` gets it as `{"type": "hearing
 | `hearing.loud_dbfs` | `-8` | Speech over this is too loud (too close) |
 | `hearing.min_snr_db` | `12` | Speech less far over the room is heard poorly |
 | `hearing.max_clipping_pct` | `1` | More clipped samples is too close |
-| `hearing.min_speech_ratio` | `0.35` | A voice that is speech for less of its span keeps dropping out (pauses of 200 ms or more after a phrase of 400 ms are not counted) |
+| `hearing.min_speech_ratio` | `0.35` | A voice that is speech for less of its span keeps dropping out (pauses of 200 ms or more after 300 ms of speech, between phrases, are not counted in the span) |
 | `hearing.min_confidence` | `0.55` | A transcript the endpoint is less sure of is checked |
 | `hearing.prompts` (booth) | `true` | The booth's distance hint and Viva's hearing lines (signed, owner decision 162) |
 
