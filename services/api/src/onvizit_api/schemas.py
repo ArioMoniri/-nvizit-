@@ -364,7 +364,9 @@ class InterpretResult(BaseModel):
     # patient chooses), sim review r12 M7. Sim review r14: a reply that supports two options that exclude
     # each other (``conflicting_options``, M1), a two-part red flag affirmed in one part and denied in the
     # other (``mixed_parts``, M7), and a negation that only corrects the question's time frame
-    # ("haftalardır değil": ``premise_correction``, M2). None otherwise (and on older servers).
+    # ("haftalardır değil": ``premise_correction``, M2). C-FLOW: a very short reply to a yes/no question
+    # that is only a speech-to-text near-sound of a spoken no («Uyuyor», «Yokla»: ``unclear_reply``). None
+    # otherwise (and on older servers).
     abstain: (
         Literal[
             "symptom_negation",
@@ -378,6 +380,7 @@ class InterpretResult(BaseModel):
             "conflicting_options",
             "mixed_parts",
             "premise_correction",
+            "unclear_reply",
         ]
         | None
     ) = None

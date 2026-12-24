@@ -358,7 +358,7 @@ export const Interpretation = z.object({
    * keyword reading was tried. The booth asks again; missing on older servers.
    */
   abstain: z
-    .enum(["symptom_negation", "episodic", "said_before", "past_event", "other_person", "negated_option", "question", "partial_option", "conflicting_options", "mixed_parts", "premise_correction"])
+    .enum(["symptom_negation", "episodic", "said_before", "past_event", "other_person", "negated_option", "question", "partial_option", "conflicting_options", "mixed_parts", "premise_correction", "unclear_reply"])
     .nullable()
     .catch(null)
     .optional(),

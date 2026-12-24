@@ -1293,6 +1293,9 @@ def _phrase_spans(toks: Sequence[str], phrases: Sequence[Sequence[str]]) -> set[
 # one part affirmed and the other denied ("uykulu biraz evet … kafa karışmak yok"): asked again.
 # "premise_correction" (sim review r14 M2): the only negation corrects the question's time frame
 # ("haftalardır değil") and nothing else in the reply answers it.
+# "unclear_reply" (C-FLOW, live voice rounds): a very short reply to a yes/no question that is only a
+# speech-to-text near-sound of a spoken no ("yoo" heard «Uyuyor», "yok la" heard «Yokla»): asked again,
+# never a yes and never a silent no (``_short_no_near_sound``).
 Abstain = Literal[
     "symptom_negation",
     "episodic",
@@ -1305,6 +1308,7 @@ Abstain = Literal[
     "conflicting_options",
     "mixed_parts",
     "premise_correction",
+    "unclear_reply",
 ]
 
 # Affirmative Turkish verb forms (``answer_support.TR_AFFIRM_VERB``, shared with the keyword reader); a
@@ -5385,7 +5389,37 @@ def understand(
         # Kit 3e: a "no" to a RED rule's input is never confident: the patient confirms it.
         found = tuple(replace(u, confidence="needs_check") if u.value == "no" else u for u in got.candidates)
         got = replace(got, candidates=found)
-    return _loss_of_function_yes(item, text, _explicit_red_flag_yes(item, text, got))
+    got = _loss_of_function_yes(item, text, _explicit_red_flag_yes(item, text, got))
+    return _short_no_near_sound(item, text, got)
+
+
+#: C-FLOW (live voice rounds): what speech-to-text made of a short spoken no ("yoo", "yok la", "yoğ",
+#: "ıh ıh"): a lone verb or word that is neither a yes nor a no («Uyuyor», «Yokla»). Folded tokens.
+_NO_NEAR_SOUND = frozenset(
+    {
+        "uyuyor", "uyuyo", "uyur",  # "yoo" heard as "is sleeping"
+        "yokla", "yoklar", "yoklayin", "yoklama",  # "yok la" heard as "check it"
+        "yog", "yoh",  # "yoğ" / dialect "yoh"
+        "ih", "ihi",  # "ıh ıh" (head-shake no; "ıhı" is also said for yes)
+    }
+)
+#: Words said around such a reply that add nothing ("la" of "yok la" split off, "ya", "be", "abi" …).
+_NEAR_SOUND_BESIDE = _FILLERS | {"la", "lan", "be", "yahu", "?"}
+
+
+def _short_no_near_sound(item: ItemTerms, text: str, got: Understanding) -> Understanding:
+    """C-FLOW: a reply of at most three words to a yes/no question, every word a speech-to-text
+    near-sound of a spoken no (``_NO_NEAR_SOUND``) or a filler, that no rule read: a deliberate
+    abstention (``unclear_reply``), so the booth asks again ("evet" or "hayır") and neither the model lane
+    nor the keyword reader turns it into a yes or a no. Any reading (a "yoo" that is a no, "çocuk uyuyor"
+    with more words, an intent) is kept as it was."""
+    if item.kind != "yes_no" or not got.empty:
+        return got
+    toks = tokens(text)
+    words = [t for t in toks if t not in _NEAR_SOUND_BESIDE]
+    if not words or len(toks) > 3 or any(t not in _NO_NEAR_SOUND for t in words):
+        return got
+    return Understanding(abstain="unclear_reply")
 
 
 #: Sim review r28 R7: the child's vaccines said complete or not, in the parent's words, to

@@ -137,6 +137,8 @@ ANSWER_ABSTAINS = frozenset(
         "conflicting_options",
         "mixed_parts",
         "premise_correction",
+        # C-FLOW: a short speech-to-text near-sound of a spoken no («Uyuyor», «Yokla»).
+        "unclear_reply",
     }
 )
 
