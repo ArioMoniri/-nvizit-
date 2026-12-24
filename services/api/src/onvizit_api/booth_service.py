@@ -105,6 +105,7 @@ from onvizit_protocols.narrative_fill import (
     weight_plausible,
 )
 from onvizit_protocols.normalise_tr import normalise_tr
+from onvizit_protocols.onset_subject import ONSET_ITEMS
 from onvizit_protocols.phrases import PhraseFileError, cached_phrases, is_told_confirm, told_confirm_text
 from onvizit_protocols.rank_plan import plan_pick
 from onvizit_protocols.red_core import (
@@ -3252,6 +3253,13 @@ class BoothService:
     ) -> ItemTerms:
         """``item_terms_of`` with the red-flag item's alert cues from the department's decision table: a
         clause that says one is read as the flag affirmed, never a "no" (sim review r5, R5-C1)."""
+        if question and question.get("item_id") in ONSET_ITEMS and (dept := department_code(loaded.state)):
+            # Kit 3f.2e: the onset question names the complaint ("Ağrınız ne zaman başladı?"), shown only.
+            # The reader judges the premise on the pack's signed onset question, as before: "belim değil
+            # karnım dedim" stays a site correction, never read against a presupposed pain.
+            item = self.s.registry.pack(dept).items.get(question["item_id"])
+            if item is not None and item.text_tr:
+                question = {**question, "text_tr": item.text_tr}
         terms = item_terms_of(spec, question)
         entry = self.s.decision.get(department_code(loaded.state)) if terms.red_flag else None
         return table_terms(entry[0], terms) if entry is not None else terms
