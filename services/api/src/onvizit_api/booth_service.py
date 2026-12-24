@@ -144,6 +144,7 @@ from onvizit_protocols.understand import (
     PAIN,
     PREMISE_DENIED,
     Premise,
+    answer_beside_said,
     asks_now,
     bare_flank_said,
     bounded_number,
@@ -153,6 +154,7 @@ from onvizit_protocols.understand import (
     low_urine_said,
     negated_symptom_said,
     number_words_kept,
+    off_topic_narrative,
     premise_label,
     proxied_relative,
     says_not_known,
@@ -6151,8 +6153,13 @@ class BoothService:
             topic = dialogue.side_question(text)
             if topic is not None:
                 intent = "side_question"
-            elif intent is None and dialogue.off_topic(text):
+            elif intent is None and (dialogue.off_topic(text) or off_topic_narrative(terms, text)):
+                # On-site round 17: "dün bizim sokakta düğün vardı" is a narrative, never a "yes".
                 intent, topic = "off_topic", "off_topic"
+            elif abstain != "question" and (topic := dialogue.question_back(text)) is not None:
+                # On-site round 17: a question put back to the staff ("…, sizin sistemde yok mu?") is never
+                # answered by its "yok"; "felç mi bu?" keeps the reader's ``question`` abstention.
+                intent = "side_question"
             if topic is not None:
                 candidates, abstain, correction = [], None, None
                 if intent == "side_question":
@@ -6493,6 +6500,8 @@ class BoothService:
         rest = dialogue.answer_part(text)
         if not rest or rest == text.strip():
             return []
+        if not red_flag and not answer_beside_said(terms, rest):
+            return []  # on-site r17: "doktorum emekli oldu dediler, kim bakacak?" answers nothing
         got = understand(terms, rest, self.answered_terms(loaded, item_id), self.lexicons)
         if got.intent is not None or got.abstain is not None or got.corrects_item or not got.candidates:
             return []
