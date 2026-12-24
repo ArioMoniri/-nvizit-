@@ -1825,7 +1825,7 @@
     {
       "applied_by": "booth",
       "bounds": "true or false",
-      "default": false,
+      "default": true,
       "editable": true,
       "key": "stage.icon_animations",
       "last_probe": null,
@@ -3255,7 +3255,7 @@
     "research.deid_url": "",
     "research.enabled": false,
     "research.retention_days": 3650,
-    "stage.icon_animations": false,
+    "stage.icon_animations": true,
     "stage.icon_size_default": "normal",
     "stage.text_size_default": "normal",
     "stt.adapter": "fake",
