@@ -57,7 +57,8 @@ vi.mock("@/hooks/useStt", async (importOriginal) => {
 });
 
 /** Her voice: one element that sounds from play() until pause(), as a long line does. */
-const voice = { sounding: false, pausedAt: null as number | null, plays: 0, dockAtPlay: [] as boolean[] };
+/** `stops`: every pause, on the test clock (a later line may start again before the check: the answer was sent). */
+const voice = { sounding: false, pausedAt: null as number | null, plays: 0, dockAtPlay: [] as boolean[], stops: [] as number[] };
 const OPTIONS_DOCK = ".sg-dock:is([data-d='opts'], [data-d='yn']):not(.is-gone)";
 
 const SID = (ctx as BoothContext).session_id ?? "";
@@ -126,22 +127,29 @@ async function open(question: Record<string, unknown>, presentation: unknown = S
 }
 
 /** The trigger at the test clock's now; her voice must be quiet within `ms` of it on the same clock. */
-async function stopsWithin(ms: number, trigger: () => void | Promise<void>) {
+async function stopsWithin(ms: number, trigger: () => void | Promise<void>, sends = false) {
   expect(voice.sounding).toBe(true);
   const t0 = performance.now();
   await act(async () => {
     await trigger();
   });
   // Nothing more than the bar's own time passes on the clock before she must be quiet.
-  if (voice.sounding) await act(() => vi.advanceTimersByTimeAsync(ms));
-  expect(voice.sounding).toBe(false);
-  expect(voice.pausedAt! - t0).toBeLessThanOrEqual(ms);
+  const stopped = () => voice.stops.find((at) => at >= t0);
+  if (stopped() === undefined) await act(() => vi.advanceTimersByTimeAsync(ms));
+  // The line she was saying stopped within the bar. A trigger that sends the answer (a tap, «Geç») may bring the
+  // next question, whose own line can already be playing by now on a slow machine (CI): that is not her voice
+  // going on over the patient (`sends`: the Linux CI flake since 1c8309bc, the answer now sent sooner).
+  const at = stopped();
+  expect(at).toBeDefined();
+  expect(at! - t0).toBeLessThanOrEqual(ms);
+  // A trigger that sends nothing leaves her quiet: her line never comes back over the patient.
+  if (!sends) expect(voice.sounding).toBe(false);
 }
 
 beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "performance", "Date", "requestAnimationFrame", "cancelAnimationFrame"] });
   resetVoiceUnlockForTests();
-  Object.assign(voice, { sounding: false, pausedAt: null, plays: 0, dockAtPlay: [] });
+  Object.assign(voice, { sounding: false, pausedAt: null, plays: 0, dockAtPlay: [], stops: [] });
   vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(function (this: HTMLMediaElement) {
     voice.plays += 1;
     voice.sounding = true;
@@ -154,6 +162,7 @@ beforeEach(() => {
     if (!voice.sounding) return;
     voice.sounding = false;
     voice.pausedAt = performance.now();
+    voice.stops.push(voice.pausedAt);
     this.dispatchEvent(new Event("pause"));
   });
 });
@@ -203,7 +212,7 @@ describe("#443: her voice stops within 300 ms", () => {
       const yanma = screen.getByRole("button", { name: /Yanma/ });
       fireEvent.pointerDown(yanma);
       fireEvent.click(yanma);
-    });
+    }, true);
     await waitFor(() => expect(answers()[0]).toMatchObject({ item_id: "pain_kind", value: "burning" }));
   }, 40_000);
 
@@ -237,7 +246,7 @@ describe("#443: her voice stops within 300 ms", () => {
       const skip = screen.getByRole("button", { name: tr.chat.skip });
       fireEvent.pointerDown(skip);
       fireEvent.click(skip);
-    });
+    }, true);
     await waitFor(() => expect(answers()[0]).toMatchObject({ item_id: "pain_story_skip" }));
   }, 40_000);
 

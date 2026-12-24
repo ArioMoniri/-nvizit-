@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
 import { Button, usePrefersReducedMotion } from "@onvizit/ui";
 import { useI18n } from "@/i18n/context";
 import { speechAllowed } from "@/i18n/legal";
@@ -55,7 +55,7 @@ import { Ico } from "./icons";
 import { iconSrc } from "./optionIcons";
 import { idleStep, initialIdle, playable, seedOf, seeded, type IdleClock, type IdleEvent } from "./idleMotion";
 import { COLLEAGUE_CLIPS, HOST_CLIPS, MANIFEST, colleagueFrame, frame, initialMascot, mascotReducer, type ClipInfo, type Frame, type MascotSettings } from "./mascot";
-import { markQuiet, markRecorded, markStageIntro, stageIntroSeen, toldQuiet } from "./session";
+import { markQuiet, markRecorded, markStageIntro, markVelaMet, stageIntroSeen, toldQuiet, velaMet } from "./session";
 import { tcIntroSaid } from "./useTcIntro";
 import { BARGE_LEVEL, currentStep, heardVoice, initialTurn, isAsideEcho, overHer, phaseOf, shownStep, turnReducer, voiceOf, type Line, type Step, type TurnSettings, type Voice } from "./turn";
 import { distanceHint, hearingLine, poorReason, type HearingKey, type HearingVerdict } from "./hearing";
@@ -78,6 +78,8 @@ const THINK_LONG_MS = 12_000;
 /** The kiosk has no hardware keys: at this width the typing sheet carries its own keyboard. */
 const OSK_MIN_WIDTH = 700;
 const INTRO_BASE = -1000;
+/** The id of Vela's introduction said ahead of her first line in a visit whose opening did not say it (3f.2). */
+const VELA_MEET_ID = -2000;
 /** Ids of the lines she says about how she hears (spoken asides, never part of the conversation). */
 const ASIDE_BASE = -500_000;
 /** The booth heard a too-far or too-close voice and the relay gave no transcript within this long: she says so. */
@@ -404,6 +406,17 @@ export default function StageScreen({
         return { id: m.id, text: m.sub && !m.clip ? `${m.text} ${m.sub}` : m.text, clip: m.clip ?? null, question: !!m.question, source: asks && followup ? "followup" : "signed", ...(speaker ? { speaker } : {}), video: asks && followup ? null : (videoFor(m.text, m.clip) ?? (asks ? (state.utterance?.mascot?.video_url ?? lineVideos.lentFor(state.question?.video_key_tr)) : null)), ...(lineVideos.staleFor(m.text, m.clip) || (m.notes && !videoFor(m.text, m.clip)) ? { listen: true } : {}) };
       });
     if (lines.length === 0) return;
+    // 3f.2 (owner, #271 item 3): Vela is never heard before her signed introduction in a visit. When the opening
+    // did not say it (no opening lines on this booth, a resumed visit, the opening skipped), it is said, by her,
+    // right before the first line known to be hers when the turn is planned (hers by the api, a side line). A host
+    // line the api voices with Vela only at its TTS answer (no clip of the host's on that pod) is the clip
+    // manifest's to fix (#487), not a reason to name Vela before a line the host may well say herself.
+    const velaMay = (l: Line) => l.speaker === "vela" || l.source === "side";
+    const meet = velaIntro.replace(/\{name\}/g, presentation.vela.name).trim();
+    const first = meet && !velaMet(sessionId) ? lines.findIndex(velaMay) : -1;
+    if (first >= 0) {
+      lines.splice(first, 0, { id: VELA_MEET_ID, text: meet, source: "side", speaker: "vela", video: null });
+    }
     // #429: words heard and not yet sent when a new turn starts are dropped with their socket: a final still
     // on its way for them is never read as the answer to what she asks now. (Nothing heard: the same socket.)
     if ((sttStatus === "listening" || sttStatus === "connecting") && (stt.text.trim() || turn.heard.trim())) sttStop();
@@ -420,7 +433,7 @@ export default function StageScreen({
       if (name) setAskedBy((map) => new Map([...map, [asked, name]]));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the microphone's status only decides whether to stop it
-  }, [chat.msgs, chat.queue.length, copy, holding, inIntro, introLines, opening, settings, notSaid, followup, state.question, state.utterance, sttReset, lineVideos, videoFor, presentation]);
+  }, [chat.msgs, chat.queue.length, copy, holding, inIntro, introLines, opening, settings, notSaid, followup, state.question, state.utterance, sttReset, lineVideos, videoFor, presentation, velaIntro, sessionId]);
 
   // ── the step in progress: say it, or let the glance / the turn take its time ──
   const step = currentStep(turn);
@@ -437,11 +450,20 @@ export default function StageScreen({
       return () => window.clearTimeout(id);
     }
     const { line } = step;
+    // 3f.2 (#271 item 3): the introduction put ahead of her first line is passed over when the opening, queued
+    // before it, has said it in the meantime: never twice.
+    if (line.id === VELA_MEET_ID && velaMet(sessionId)) {
+      done();
+      return;
+    }
+    // She has met the patient once her introduction is actually said (a skipped opening has not said it, so
+    // it comes before her first line).
+    if (step.by === "vela" && velaIntro && line.text === velaIntro.replace(/\{name\}/g, presentation.vela.name).trim()) markVelaMet(sessionId);
     const read = readingMs(line.text) / rate;
     const t0 = performance.now();
     shownAt.current = { at: stepAt, since: t0 };
     // A line with no playable pre-rendered clip that is Vela's is asked of her voice (the on-prem one) by name.
-    if (maySpeak) speak({ id: line.id, text: line.text, clip: line.clip ?? null, ...(heardVoice(step.by, line.clip) === "vela" ? { speaker: "vela" as const } : {}) });
+    if (maySpeak) speak({ id: line.id, text: line.text, clip: line.clip ?? null, ...(heardVoice(step.by, line.clip) === "vela" || line.id === VELA_MEET_ID ? { speaker: "vela" as const } : {}) });
     // Words light in time with her voice; without a voice, at reading pace.
     const tick = window.setInterval(() => {
       const p = voiceProgress();
@@ -1108,6 +1130,8 @@ export default function StageScreen({
 
   // ── the dock: one shape, its form by what is asked ──
   const ask = chat.ask;
+  /** One answer dock per question: a new question gets new keys, so their entrance plays every time. */
+  const dockKey = ask ? `${ask.kind}:${"q" in ask ? ask.q.item_id : ""}` : "none";
   const scriptDone = turn.at >= turn.steps.length;
   // The answer control comes with the question: not before the colleague has asked, never while waiting.
   const asked = scriptDone || !turn.steps.slice(turn.at).some((x) => x.kind === "lookaway" || (x.kind === "say" && x.role === "handover"));
@@ -1246,7 +1270,11 @@ export default function StageScreen({
       kind: "keys",
       node: (
         <>
-          {(tail ? list.slice(0, -1) : list).map((k, n) => key(k, n))}
+          {/* 3f.2 (owner, #271 item 4a): the choices share the tray's width, side by side when they fit */}
+          {(() => {
+            const shown = tail ? list.slice(0, -1) : list;
+            return shown.length > 1 && shown.length <= 3 ? <div className="sg-keys">{shown.map((k, n) => key(k, n))}</div> : shown.map((k, n) => key(k, n));
+          })()}
           <div className="sg-row">
             {tail ? key(tail, list.length - 1, true) : null}
             {kbKey(list.length)}
@@ -1800,7 +1828,10 @@ export default function StageScreen({
   const byCol = !!shownCast && shownCast.speaker !== "viva";
   // The caption over an off-screen voice: the colleague's name, or "Vela soruyor" (signed phrase).
   // In the opening Vela introduces herself: her name alone, not "Vela soruyor".
-  const offName = shownBy === "vela" ? (inIntro ? presentation.vela.name : (copy?.p.offscreen_asks ?? t.chat.phrases.offscreen_asks).replace("{name}", presentation.vela.name)) : presentation.colleague.name;
+  // 3f.2 (owner, #271 item 2): "Vela soruyor" only over a question she asks; over any other line of hers (the
+  // safety line, a lead-in the api had her voice because the host has no clip of it on this pod) her name alone.
+  const velaAsks = !inIntro && !!shown?.line.question;
+  const offName = shownBy === "vela" ? (velaAsks ? (copy?.p.offscreen_asks ?? t.chat.phrases.offscreen_asks).replace("{name}", presentation.vela.name) : presentation.vela.name) : presentation.colleague.name;
   // The tile over her torso: the patient's words as they are heard, or why they cannot be heard.
   // The distance hint stands in the listening bar where the dock has one, else in this tile (no words yet).
   // Why she cannot hear is no longer this tile's line: it is its own notice (MicNotice, below).
@@ -2114,7 +2145,10 @@ export default function StageScreen({
               style={{ "--glow": micLive && turn.voiced ? Math.min(1, stt.level * 2.2).toFixed(2) : 0 } as React.CSSProperties}
               onSize={(z) => setSize((p) => (p.dh === z.h && p.dkw === z.w ? p : { ...p, dh: z.h, dkw: z.w }))}
             >
-              {dock.node}
+              {/* Keyed by the question (kit 3f.2, owner: "the answer options appear plain"): two questions in a
+                  row with the same answers (yes/no, or the same codes) reused the same buttons, so their
+                  designed entrance (sg-keyin, staggered by --i) ran only once per run of such questions. */}
+              <Fragment key={dockKey}>{dock.node}</Fragment>
             </Glass>
           </div>
           {dock.alt && !osk ? (

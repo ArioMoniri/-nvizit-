@@ -516,12 +516,22 @@
     },
     "notepad_turn": {
       "file": "/stage/clips/notepad-turn-portrait.mp4",
+      "size": [
+        1080,
+        1920
+      ],
+      "last_frame": "/stage/notepad-turn-portrait-last.webp",
       "duration": 5.2,
       "loop": null,
       "paced": false,
       "landscape": {
         "file": "/stage/clips/notepad-turn-landscape.mp4",
-        "duration": 5.2
+        "duration": 5.2,
+        "size": [
+          1920,
+          1080
+        ],
+        "last_frame": "/stage/notepad-turn-landscape-last.webp"
       },
       "last_page": [
         0.1306,
