@@ -781,13 +781,20 @@ PREGNANCY = term("dahiliye", "pregnancy")
         (FEVER, "ateş yoktur", [("no", N)]),
         (FEVER, "ateş mevcut değil", [("no", N)]),
         (FEVER, "ne ateşi? ateş yok dedim, mafi yani yok", [("no", N)]),
-        (BLOOD, "kan mafi", [("no", N)]),  # red flag: never confident
     ],
 )
 def test_r3_mafi_is_a_no(item, text, expected):
     got = understand(item, text)
     assert [(c.value, c.confidence) for c in got.candidates] == expected
     assert got.abstain is None and got.intent is None
+
+
+def test_r3_kan_mafi_to_the_blood_flag_is_no_reading_or_a_checked_no_never_a_yes():
+    """C-MED ruling on #271 (8015390773, the same form as MED-DIRECTOR's r25 U1 ruling 8009805138): «kan mafi»
+    to the blood red flag is no reading (the flag is asked again) or a checked no, never a yes."""
+    got = understand(BLOOD, "kan mafi")
+    assert [(c.value, c.confidence) for c in got.candidates] in ([], [("no", N)])
+    assert all(c.value != "yes" for c in got.candidates) and got.intent is None
 
 
 @pytest.mark.parametrize("text", ["ateş mafi", "kan mafi", "ateş ma fi", "ateş yoktur", "ateş mevcut değil"])
