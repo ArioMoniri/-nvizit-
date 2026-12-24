@@ -3458,6 +3458,9 @@ html:has(.stg) {
   .stg .sg-say,
   .stg .sg-actor {
     transition-property: opacity, background-color, color, box-shadow !important;
+  }
+}
+
 /* Pack revision 41 (owner decision 214, #445): the children counts on one screen, styled inside their own
    container only (no other chip or stepper on the stage changes). One label column of one width so the counts
    line up, 64 × 64 − / + keys with 8px gaps, and "Tamam" as the stage's primary key. On a narrow screen the
