@@ -18,7 +18,7 @@ import { MANIFEST, type ClipInfo, type Manifest, type SceneClipKey } from "./mas
  *   round "approved" seal settles softly beside the signature (`sign`, `seal`), then a still beat (`rest`).
  *   Under reduced motion it is the fade, then the seal and the signature rest on the sheet.
  * - `plane` is two folds with perspective and shading (`fold`), a beat in the hand (`hold`), then a gentle
- *   ease-in-out arc off the screen with a soft trail (`fly`). Sign + plane together: about 5 s.
+ *   ease-in-out arc off the screen with a soft trail (`fly`). Sign + plane together: about 4.9 s.
  */
 export type Scene = "print" | "plane" | "drift" | "stamp";
 export type Phase = "gather" | "walk" | "print" | "settle" | "fold" | "hold" | "fly" | "drift" | "land" | "zoom" | "sign" | "seal" | "rest";
@@ -42,8 +42,8 @@ export const TIMELINES: Record<Scene, readonly Step[]> = {
   // v1.0.0 redo: two folds (the corners in, then the halves), a beat, then the arc away.
   plane: [
     { phase: "fold", ms: 1200 },
-    { phase: "hold", ms: 280 },
-    { phase: "fly", ms: 1700 },
+    { phase: "hold", ms: 200 },
+    { phase: "fly", ms: 1600 },
   ],
   drift: [
     { phase: "drift", ms: 1450 },
@@ -52,9 +52,9 @@ export const TIMELINES: Record<Scene, readonly Step[]> = {
   ],
   // v1.0.0 redo: the pen signs (about 1.1 s of stroke), lifts away while the seal settles, then a still beat.
   stamp: [
-    { phase: "sign", ms: 1300 },
-    { phase: "seal", ms: 600 },
-    { phase: "rest", ms: 350 },
+    { phase: "sign", ms: 1150 },
+    { phase: "seal", ms: 450 },
+    { phase: "rest", ms: 250 },
   ],
 };
 

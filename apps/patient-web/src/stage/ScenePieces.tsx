@@ -112,7 +112,7 @@ export function PaperPlane({ from, rtl, skip, onDone, foldMs, holdMs = 0, flyMs 
   /** The sheet in the hand while it folds: about half the printed one, its own proportions. */
   const hand = Math.min(1, Math.max(200, from.width * 0.5) / from.width, Math.max(240, from.height * 0.5) / from.height);
   // The arc: out and up, bowed below the straight line (a glide, not a throw).
-  const p1: [number, number] = [tx * 0.55, ty * 0.12];
+  const p1: [number, number] = [tx * 0.5, ty * 0.3];
 
   useLayoutEffect(() => {
     const el = wrap.current;
@@ -169,14 +169,14 @@ export function PaperPlane({ from, rtl, skip, onDone, foldMs, holdMs = 0, flyMs 
       const q = quad([0, 0], p1, [tx, ty], t);
       const heading = (q.a * 180) / Math.PI + 90;
       // At rest the nose is up; it turns onto the path over the first fifth.
-      const turn = Math.min(1, t / 0.2);
+      const turn = Math.min(1, t / 0.12);
       const ease = turn * turn * (3 - 2 * turn);
       const rot = heading * ease;
       const s = 1 - 0.45 * t * t;
       const bank = 1 - 0.14 * Math.sin(Math.PI * t);
       kf.push({ transform: `translate(${q.x.toFixed(1)}px, ${q.y.toFixed(1)}px) rotate(${rot.toFixed(2)}deg) scale(${(kx * s * bank).toFixed(4)}, ${(ky * s).toFixed(4)})`, opacity: t > 0.85 ? 1 - (t - 0.85) / 0.15 : 1, offset: t });
     }
-    const fly = el.animate(kf, { duration: flyMs, delay: foldMs + holdMs, easing: "cubic-bezier(0.45, 0, 0.4, 1)", fill: "forwards" });
+    const fly = el.animate(kf, { duration: flyMs, delay: foldMs + holdMs, easing: "cubic-bezier(0.32, 0, 0.45, 1)", fill: "forwards" });
     const t = trail.current;
     const draw = t
       ? t.animate(
@@ -324,10 +324,10 @@ export function ApprovedStamp({ word, play, still, skip, ms }: { word: string; p
       const pts = samplePath(ink, 24).map((p) => ({ x: p.x * k, y: p.y * k }));
       const first = pts[0] ?? { x: 0, y: 0 };
       const last = pts[pts.length - 1] ?? first;
-      const at = (p: { x: number; y: number }, r = -24) => `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px) rotate(${r}deg)`;
+      const at = (p: { x: number; y: number }, r = 152) => `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px) rotate(${r}deg)`;
       const enter = "cubic-bezier(0.33, 0, 0.2, 1)";
       const kf: Keyframe[] = [
-        { opacity: 0, transform: `translate(${(first.x + 40).toFixed(1)}px, ${(first.y + 26).toFixed(1)}px) rotate(-16deg)`, offset: 0, easing: enter },
+        { opacity: 0, transform: `translate(${(first.x + 40).toFixed(1)}px, ${(first.y + 34).toFixed(1)}px) rotate(160deg)`, offset: 0, easing: enter },
         { opacity: 1, transform: at(first), offset: inAt },
       ];
       // Along the stroke the pen moves with the ink's own easing (the stroke is linear in the samples, eased as a whole).
@@ -353,12 +353,12 @@ export function ApprovedStamp({ word, play, still, skip, ms }: { word: string; p
           const j = Math.min(pts.length - 2, Math.floor(pos));
           const f = pos - j;
           const p = { x: pts[j]!.x + (pts[j + 1]!.x - pts[j]!.x) * f, y: pts[j]!.y + (pts[j + 1]!.y - pts[j]!.y) * f };
-          kf.push({ opacity: 1, transform: at(p, -24 + Math.sin(tt * Math.PI * 3) * 3), offset: inAt + (outAt - inAt) * tt });
+          kf.push({ opacity: 1, transform: at(p, 152 + Math.sin(tt * Math.PI * 3) * 3), offset: inAt + (outAt - inAt) * tt });
         }
       }
       kf.push({ opacity: 1, transform: at(last), offset: outAt, easing: enter });
-      kf.push({ opacity: 0, transform: `translate(${(last.x + 30).toFixed(1)}px, ${(last.y - 22).toFixed(1)}px) rotate(-30deg)`, offset: Math.min(1, outAt + o(signMs * 0.15 + sealMs * 0.3)) });
-      kf.push({ opacity: 0, transform: `translate(${(last.x + 30).toFixed(1)}px, ${(last.y - 22).toFixed(1)}px) rotate(-30deg)`, offset: 1 });
+      kf.push({ opacity: 0, transform: `translate(${(last.x + 34).toFixed(1)}px, ${(last.y + 30).toFixed(1)}px) rotate(160deg)`, offset: Math.min(1, outAt + o(signMs * 0.15 + sealMs * 0.3)) });
+      kf.push({ opacity: 0, transform: `translate(${(last.x + 34).toFixed(1)}px, ${(last.y + 30).toFixed(1)}px) rotate(160deg)`, offset: 1 });
       list.push(pen.animate(kf, all));
     }
     // The seal settles softly once the signature is down: no slam, no sparkle.

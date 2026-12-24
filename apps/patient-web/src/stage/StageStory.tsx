@@ -148,6 +148,8 @@ export default function StageStory({
   const from = useRef<DOMRect | null>(null);
   const [plane, setPlane] = useState<DOMRect | null>(null);
   const [planeSkip, setPlaneSkip] = useState(0);
+  /** The "sent" line comes once the plane is on its way, not while the sheet is still being signed and folded. */
+  const [planeAway, setPlaneAway] = useState(false);
   const planeDone = useRef<(() => void) | null>(null);
   const [drift, setDrift] = useState(false);
   const drifting = useScene(drift ? "drift" : null, { still, onDone: () => setDrift(false) });
@@ -187,7 +189,9 @@ export default function StageStory({
         resolve();
       };
       planeDone.current = finish;
+      setPlaneAway(false);
       setPlane(rect);
+      window.setTimeout(() => setPlaneAway(true), ms("plane", "fold") + ms("plane", "hold") + ms("plane", "fly") * 0.4);
       // Never held up by a plane that cannot fly (no Web Animations, a hidden page).
       window.setTimeout(finish, sceneMs("plane") + 600);
     });
@@ -373,7 +377,7 @@ export default function StageStory({
   const vivaEnded = () => setAtPrinter((a) => (a === "on" && phase !== "gather" && phase !== "walk" ? "done" : a));
 
   const ready = !!story && story.can_decide && fixing === null && state.screen === "story";
-  const shown = plane ? t.stage.done.sent : table ? p.title : story ? s.intro : s.preparing;
+  const shown = plane ? (planeAway ? t.stage.done.sent : s.intro) : table ? p.title : story ? s.intro : s.preparing;
   const rootRef = useStageLayout("host", [phase ?? "", table ? 1 : 0, fixing ?? "", story ? story.sentences.length : 0, next?.n ?? 0, recording ? 1 : 0, note ?? ""].join("|"));
   const printer = !table && !plane && (phase === "gather" || phase === "walk" || phase === "print" || phase === "settle");
   return (

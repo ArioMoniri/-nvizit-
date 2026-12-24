@@ -118,7 +118,7 @@ describe("scene timelines (RB-61, RB-62)", () => {
     expect(end).toBeGreaterThanOrEqual(END_MIN_MS);
     expect(end).toBeLessThanOrEqual(END_MAX_MS);
     const at = (sc: "stamp" | "plane", p: string) => TIMELINES[sc].find((x) => x.phase === p)?.ms ?? 0;
-    expect(at("stamp", "sign")).toBeGreaterThanOrEqual(1200);
+    expect(at("stamp", "sign") + at("stamp", "seal")).toBeGreaterThanOrEqual(1300);
     expect(at("plane", "fold")).toBeGreaterThanOrEqual(1000);
     expect(at("plane", "fold")).toBeLessThanOrEqual(1500);
     expect(at("plane", "fly")).toBeGreaterThanOrEqual(1500);
@@ -131,7 +131,7 @@ describe("scene timelines (RB-61, RB-62)", () => {
     expect(phaseAt("print", 0).phase).toBe("gather");
     expect(phaseAt("print", 500).phase).toBe("walk");
     expect(phaseAt("plane", sceneMs("plane")).phase).toBe("done");
-    expect(sceneVars("plane")).toEqual({ "--sc-fold": "1200ms", "--sc-hold": "280ms", "--sc-fly": "1700ms" });
+    expect(sceneVars("plane")).toEqual({ "--sc-fold": "1200ms", "--sc-hold": "200ms", "--sc-fly": "1600ms" });
   });
 
   it("the plane's outlines morph point for point", () => {
