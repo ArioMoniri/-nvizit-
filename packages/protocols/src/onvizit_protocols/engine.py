@@ -2948,8 +2948,9 @@ class SessionEngine:
         "no" lets the story that red flag closed open again (``narrative_reopened`` with ``item_id``), or
         None. Only in the question phase (or at the batched check, before it began) once no red-flag
         question is due (:meth:`_red_flags_due`): what the same story told beside the denied flag (a chest
-        pain and its red flags) is asked before the story screen comes back. Never after RED, once the end check began, a second time, with no turn
-        left, while another told red flag waits for its check or once a red flag was answered "yes"."""
+        pain and its red flags) is asked before the story screen comes back. Never after RED, once the end
+        check began, a second time, with no turn left, while another told red flag waits for its check or
+        once a red flag was answered "yes"."""
         if (
             pack is None
             or frontier is None
