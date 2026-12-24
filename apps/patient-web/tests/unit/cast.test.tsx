@@ -25,10 +25,10 @@ const INTRO = ["Merhaba, hoş geldiniz! Ben Viva.", "Bu da ekip arkadaşım Vida
 const VELA_LINE = "Ben de {name}. Beni ekranda görmezsiniz, yalnızca sesimi duyarsınız.";
 /** Vela's introduction as owner decision 162 signed it (2026-12-23; en/ar/ru on the AI-draft basis of decision 144). */
 const SIGNED_VELA: Record<(typeof LANGS)[number], string> = {
-  tr: "Ben de {name}. Beni ekranda görmezsiniz, yalnızca sesimi duyarsınız: önceden hazırlanmamış bir soru olduğunda onu ben sorarım.",
-  en: "And I am {name}. You will not see me on the screen, only hear my voice: when a question comes up that was not prepared in advance, I am the one who asks it.",
-  ar: "وأنا {name}. لن تروني على الشاشة، بل ستسمعون صوتي فقط: وإذا طُرح سؤال لم يُعَدّ مسبقًا فأنا من يطرحه عليكم.",
-  ru: "А я — {name}. Вы не увидите меня на экране, только услышите мой голос: если возникнет вопрос, не подготовленный заранее, его задам я.",
+  tr: "Ben de {name}. Beni ekranda görmezsiniz, yalnızca sesimi duyarsınız.",
+  en: "And I am {name}. You will not see me on the screen, only hear my voice.",
+  ar: "وأنا {name}. لن تروني على الشاشة، بل ستسمعون صوتي فقط.",
+  ru: "А я — {name}. Вы не увидите меня на экране, только услышите мой голос.",
 };
 const ROOT = resolve(__dirname, "../../../..");
 const phraseOf = (lang: string, id: string) => {

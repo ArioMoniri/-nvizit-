@@ -309,11 +309,22 @@ export function frame(st: MascotState, settings: MascotSettings, manifest: Manif
   return { ...base, clip: key, src: info.file, loop: info.loop !== null, from: info.from ?? 0, rate: info.paced ? settings.rate : 1, volume: pen };
 }
 
-/** The colleague on video (`colleague.mode: video` only): his own two loops, or his still. */
-export function colleagueFrame(speaking: boolean, settings: MascotSettings, failed: readonly string[], manifest: Manifest = MANIFEST, mouths: Mouths = MOUTHS): Frame {
+/**
+ * The colleague on video (`colleague.mode: video` only): his own two loops, or his still. `figure`: he is being
+ * introduced (the opening line that names him): his own character video plays, not his still (owner
+ * 2026-12-24), crossfaded in over his still once its first frame is painted (stage/Mascot.tsx).
+ */
+export function colleagueFrame(
+  speaking: boolean,
+  settings: MascotSettings,
+  failed: readonly string[],
+  manifest: Manifest = MANIFEST,
+  mouths: Mouths = MOUTHS,
+  figure = false,
+): Frame {
   // His rest pose (his idle loop dips his head twice every 6 s), and he speaks over it with the voice's mouth
   // (as the host does with no lip-synced video).
-  if (mouths.colleague_idle && settings.clips)
+  if (mouths.colleague_idle && settings.clips && !(figure && !failed.includes(speaking ? "colleague_speaking" : "colleague_idle")))
     return { state: speaking ? "speaking" : "idle", still: manifest.still.colleague, clip: null, src: null, loop: false, from: 0, rate: 1, volume: 0, mouth: "colleague_idle", ...(speaking ? { talking: true } : {}) };
   const key: ClipKey = speaking ? "colleague_speaking" : "colleague_idle";
   const info = manifest.clips[key];
@@ -321,6 +332,9 @@ export function colleagueFrame(speaking: boolean, settings: MascotSettings, fail
   if (!settings.clips || failed.includes(key)) return { ...base, clip: null, src: null, loop: false, from: 0, rate: 1, volume: 0 };
   return { ...base, clip: key, src: info.file, loop: true, from: 0, rate: info.paced ? settings.rate : 1, volume: 0 };
 }
+
+/** The colleague's own character video, loaded ahead of the opening line that introduces him. */
+export const COLLEAGUE_CLIPS: readonly string[] = (["colleague_idle", "colleague_speaking"] as const).map((k) => MANIFEST.clips[k].file);
 
 /** The host's own clips, to load ahead of their first use. */
 export const HOST_CLIPS: readonly string[] = [

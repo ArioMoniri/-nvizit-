@@ -53,7 +53,7 @@ import { noteSound, useTabletTaps } from "./tablet";
 import { StageRoot, Words, lowPower } from "./StageRoot";
 import { Ico } from "./icons";
 import { iconSrc } from "./optionIcons";
-import { HOST_CLIPS, MANIFEST, colleagueFrame, frame, initialMascot, mascotReducer, type ClipInfo, type Frame, type MascotSettings } from "./mascot";
+import { COLLEAGUE_CLIPS, HOST_CLIPS, MANIFEST, colleagueFrame, frame, initialMascot, mascotReducer, type ClipInfo, type Frame, type MascotSettings } from "./mascot";
 import { markQuiet, markRecorded, markStageIntro, stageIntroSeen, toldQuiet } from "./session";
 import { tcIntroSaid } from "./useTcIntro";
 import { BARGE_LEVEL, currentStep, heardVoice, initialTurn, isAsideEcho, overHer, phaseOf, shownStep, turnReducer, voiceOf, type Line, type Step, type TurnSettings, type Voice } from "./turn";
@@ -1873,6 +1873,7 @@ export default function StageScreen({
             <Mascot
               className="sg-viva"
               preload={hostPreload}
+              warm={presentation.mascot.clips_enabled}
               frame={padMode && padClip ? padFrame(frame(mascot, mascotSettings), padMode, padClip) : frame(mascot, mascotSettings)}
               onEnded={() => toMascot({ type: "ended" })}
               onWrapped={() => toMascot({ type: "wrapped" })}
@@ -1884,7 +1885,14 @@ export default function StageScreen({
           {/* The colleague is seen only on video; by voice he is a caption with his name, never an avatar. */}
           {/* Vela is never seen: while she speaks the colleague's figure is not on the stage either. */}
           {video && !velaTurn && presentation.mascot.enabled ? (
-            <Mascot className="sg-col" frame={colleagueFrame(phase === "colleague" && voiceAt(step) === "colleague" && sounding, mascotSettings, colFailed)} onFailed={(clip) => setColFailed((f) => [...f, clip])} />
+            <Mascot
+              className="sg-col"
+              // Owner 2026-12-24: while the host introduces him, his own character video (loaded ahead through the opening).
+              frame={colleagueFrame(phase === "colleague" && voiceAt(step) === "colleague" && sounding, mascotSettings, colFailed, MANIFEST, undefined, meetFigure)}
+              preload={inIntro ? COLLEAGUE_CLIPS : []}
+              warm={inIntro && presentation.mascot.clips_enabled}
+              onFailed={(clip) => setColFailed((f) => [...f, clip])}
+            />
           ) : null}
 
           <main className="sg-say" onPointerDownCapture={(e) => (e.target as Element).closest?.(".sg-listen") || send({ type: "tap", settings })}>
