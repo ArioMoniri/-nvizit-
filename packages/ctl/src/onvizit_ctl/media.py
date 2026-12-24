@@ -251,6 +251,40 @@ def expected_pack_hint(manifest_sha: str) -> str:
     )
 
 
+NO_CLIPS = "clips-manifest-none.json"
+
+
+def unserved(cfg: Bootstrap) -> tuple[int, int]:
+    """(clips the clip manifest in use names, how many of them its clip folder lacks)."""
+    clips, manifest_path = clip_paths(cfg)
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return 0, 0
+    if not isinstance(manifest, dict):
+        return 0, 0
+    return len(manifest), sum(1 for key in manifest if not (clips / f"{key}.mp3").is_file())
+
+
+def api_manifest(cfg: Bootstrap) -> Path:
+    """The clip manifest the api offers clip URLs from: the one in use (``clip_paths``) when its folder
+    holds every clip it names, else an empty one (12-23: a release whose manifest named 893 clips and no
+    media pack in place had every clip of whole visits answered 404, then spoken live). With the empty
+    manifest the booth speaks those lines live at once."""
+    _, manifest = clip_paths(cfg)
+    named, missing = unserved(cfg)
+    if not named or not missing:
+        return manifest
+    empty = cfg.run_dir / NO_CLIPS
+    try:
+        if not empty.is_file():
+            empty.parent.mkdir(parents=True, exist_ok=True)
+            empty.write_text("{}\n", encoding="utf-8")
+    except OSError:
+        return manifest  # a folder this user cannot write: the manifest as before
+    return empty
+
+
 def import_pack(cfg: Bootstrap, source: IO[bytes]) -> tuple[bool, Media]:
     """Check a pack read from ``source`` and put it in place. (changed, what is now in place)."""
     want = release_manifest_sha(cfg)
