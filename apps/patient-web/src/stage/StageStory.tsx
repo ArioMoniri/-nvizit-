@@ -15,7 +15,7 @@ import { usePcmRecorder } from "@/hooks/usePcmRecorder";
 import { Key } from "./Dock";
 import { Glass } from "./Glass";
 import { Mascot } from "./Mascot";
-import { ApprovedStamp, PaperPlane, Printer } from "./ScenePieces";
+import { ApprovedStamp, PaperPlane } from "./ScenePieces";
 import { lowPower, StageRoot } from "./StageRoot";
 import { frame, initialMascot, type Frame } from "./mascot";
 import { spread, wordAt } from "./readAlong";
@@ -379,7 +379,6 @@ export default function StageStory({
   const ready = !!story && story.can_decide && fixing === null && state.screen === "story";
   const shown = plane ? (planeAway ? t.stage.done.sent : s.intro) : table ? p.title : story ? s.intro : s.preparing;
   const rootRef = useStageLayout("host", [phase ?? "", table ? 1 : 0, fixing ?? "", story ? story.sentences.length : 0, next?.n ?? 0, recording ? 1 : 0, note ?? ""].join("|"));
-  const printer = !table && !plane && (phase === "gather" || phase === "walk" || phase === "print" || phase === "settle");
   return (
     <StageRoot
       rootRef={rootRef}
@@ -458,7 +457,7 @@ export default function StageStory({
                     ) : null}
                     {stamped ? <ApprovedStamp word={t.summary.sectionApproved} play={stampOn} still={still} skip={stampSkip} ms={still ? FADE_MS : sceneMs("stamp")} sheetRef={paper} /> : null}
                   </div>
-                  {printer ? <Printer /> : null}
+                  {/* v1.0.0: the drawn printer is gone (the owner: poor, and it overlapped the keys); the sheet slides up in its place. */}
                 </div>
                 {table ? (
                   <p className="sg-readaloud__status" aria-live="polite" data-testid="read-aloud">
