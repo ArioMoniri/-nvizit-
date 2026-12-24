@@ -12,6 +12,7 @@ Create Date: 2026-12-22
 """
 
 from alembic import op
+from sqlalchemy import text
 
 revision = "0027a_backfill_severity"
 down_revision = "0027_clinical_severity"
@@ -36,6 +37,11 @@ WHERE triage_level IS NOT NULL
 
 
 def upgrade() -> None:
+    # 0027 found both columns already there: a pod of the kit line, whose own 0027a ran before its 0034 and
+    # 0035. Its rows stay as they are (nothing is backfilled or cleared a second time).
+    preexisting = op.get_bind().execute(text("SELECT current_setting('onvizit.severity_preexisting', true)"))
+    if preexisting.scalar() == "on":
+        return
     op.execute(BACKFILL)
     op.execute(CLEAR)
 
