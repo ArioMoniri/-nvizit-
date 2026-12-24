@@ -14,7 +14,8 @@ import pytest
 from conftest import REPO_PACKS
 
 from onvizit_protocols import PackRegistry
-from onvizit_protocols.frontier import HISTORY_BLOCK, flow_phase, red_rule_inputs, safety_band
+from onvizit_protocols.engine import _severity_worst_read
+from onvizit_protocols.frontier import HISTORY_BLOCK, flow_phase, safety_band
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts"))
 import flow_audit  # noqa: E402
@@ -31,6 +32,10 @@ def replays() -> dict[str, list[str]]:
     }
 
 
+def _pain(pack, item_id: str) -> bool:
+    return flow_phase(pack, item_id) == (1, 3)
+
+
 def _rank(pack, item_id: str) -> tuple[int, int]:
     if safety_band(pack, item_id):
         return (0, 0)
@@ -45,7 +50,8 @@ def test_the_pattern_holds_and_nothing_is_asked_twice(replays: dict[str, list[st
     assert asked and len(asked) == len(set(asked)), asked
     # outside the safety band the phase never goes back: complaint, department, history, history block (a
     # gate or RED-rule input opened by an answer is asked as soon as it opens, wherever that is)
-    plain = [i for i in asked if not safety_band(pack, i)]
+    # Optional (T2) questions keep their old order at the end (the budget keeps the same ones).
+    plain = [i for i in asked if not safety_band(pack, i) and (pack.items[i].tier != "T2" or _pain(pack, i))]
     bands = [_rank(pack, i)[0] for i in plain]
     assert bands == sorted(bands), list(zip(plain, bands, strict=True))
     # every red flag asked comes before every question outside the safety band
@@ -63,7 +69,7 @@ def test_one_onset_number_next_to_the_onset_and_no_third_severity_scale(
     assert len(numbers) <= 1, numbers
     if numbers and "onset" in asked:
         assert asked.index(numbers[0]) == asked.index("onset") + 1, asked
-    if "pain_score" in asked and "severity_worst" not in red_rule_inputs(pack):
+    if "pain_score" in asked and not _severity_worst_read(pack):
         assert "severity_worst" not in asked, asked
     assert len(flow_audit.SAME_QUESTION[1][1].intersection(asked)) <= 1, asked
 
@@ -72,17 +78,24 @@ def test_the_history_waits_for_the_complaint() -> None:
     """Kardiyoloji, the live visit's department: age, medicines and allergies are no longer asked between
     the onset and the chest questions; they open the history."""
     asked, pack, _ = flow_audit.replay(REG, "kardiyoloji", "İki gündür göğsümde baskı var")
-    hist = [n for n, i in enumerate(asked) if flow_phase(pack, i)[0] == 3 and not safety_band(pack, i)]
-    complaint = [n for n, i in enumerate(asked) if flow_phase(pack, i)[0] == 1 and not safety_band(pack, i)]
+    main = [
+        (n, i)
+        for n, i in enumerate(asked)
+        if not safety_band(pack, i) and (pack.items[i].tier != "T2" or _pain(pack, i))
+    ]
+    hist = [n for n, i in main if flow_phase(pack, i)[0] == 3]
+    complaint = [n for n, i in main if flow_phase(pack, i)[0] == 1]
     assert hist and complaint and max(complaint) < min(hist), asked
     assert asked.index("current_medicines") > asked.index("pain_score"), asked
 
 
-def test_the_worst_severity_stays_where_a_red_rule_reads_it() -> None:
-    for dept in DEPTS:
-        pack = REG.pack(dept)
-        if "severity_worst" in red_rule_inputs(pack):
-            assert safety_band(pack, "severity_worst"), dept
+def test_the_worst_severity_stays_where_a_rule_reads_it() -> None:
+    """Uroloji's colic rows (protection ``p_uro_colic_nausea``, staff line ``d_uncontrolled_colic``) read
+    ``severity_worst``: there it is still asked after a pain score."""
+    assert _severity_worst_read(REG.pack("uroloji")) == {"severity_worst"}
+    asked = flow_audit.replay(REG, "uroloji", "Birkaç gündür şikâyetim var")[0]
+    assert "pain_score" in asked and "severity_worst" in asked, asked
+    assert not _severity_worst_read(REG.pack("kardiyoloji"))
 
 
 def test_no_red_flag_moves_later() -> None:
