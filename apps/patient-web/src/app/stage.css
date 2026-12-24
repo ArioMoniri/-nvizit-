@@ -3582,11 +3582,10 @@ html:has(.stg) {
   user-select: text;
   cursor: text;
 }
+/* No ring of its own (owner, 2026-12-24: a long blue bar over the slots): the focus shows as the blue
+   underline of the slot that takes the next digit, which the slots already draw. */
+.sg-tc-field:focus,
 .sg-tc-field:focus-visible {
   outline: none;
-}
-.sg-tc-wrap:has(.sg-tc-field:focus-visible) .sg-tc {
-  outline: 0.1875rem solid var(--sg-accent);
-  outline-offset: 0.35rem;
-  border-radius: 0.4rem;
+  box-shadow: none;
 }
