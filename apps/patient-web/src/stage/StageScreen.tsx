@@ -61,8 +61,9 @@ import { BARGE_LEVEL, currentStep, heardVoice, initialTurn, isAsideEcho, overHer
 import { distanceHint, hearingLine, poorReason, type HearingKey, type HearingVerdict } from "./hearing";
 import { countHearing } from "./hearingCount";
 import { distanceOf, qualityOf } from "@/lib/vad";
-import { useLineVideos } from "./lineVideos";
+import { lipsFallback, useLineVideos } from "./lineVideos";
 import { isBodySiteItem } from "./bodymap/sites";
+import { OPTIONS_AFTER_MS, optionsNow as revealNow, optionsShown as revealed, voiceAsking } from "./optionsReveal";
 import { useStageLayout } from "./useStageLayout";
 import { completingAnswer, historyOf, journeyOf, litWords, newlyComplete, padSheetOf, readingMs } from "./view";
 
@@ -119,6 +120,7 @@ interface DockSpec {
  * her voice, and ONE glass shape that changes form for the answer. The microphone listens the whole time
  * and typing is always one tap away; the patient may cut in at any moment by voice or touch.
  */
+
 export default function StageScreen({
   sessionId,
   state,
@@ -777,6 +779,13 @@ export default function StageScreen({
   // The turn's line videos load while the lines before them are said, so each starts with its voice.
   const turnVideos = turn.steps.flatMap((x) => (x.kind === "say" && x.line.video ? [x.line.video] : [])).join("\n");
   const hostPreload = useMemo(() => [...HOST_CLIPS, ...(turnVideos ? turnVideos.split("\n") : [])], [turnVideos]);
+  // Owner 2026-12-24: a host line said without its own lip-synced video is logged once, with why.
+  const sayHost = step?.kind === "say" && voiceAt(step) === "host" ? step : null;
+  useEffect(() => {
+    if (phase !== "speaking" || !sayHost || lip) return;
+    const key = sayHost.line.clip ?? "";
+    lipsFallback(lineVideos.ready ? (key ? "no line video for this clip key" : "line has no clip key (live speech)") : "line video index not loaded", key || sayHost.line.text.slice(0, 40));
+  }, [phase, sayHost, lip, lineVideos.ready]);
   useEffect(() => {
     // On video the colleague is seen, so she does not look off-frame: she waits in the corner.
     toMascot({ type: "turn", phase: withHim || (video && vidaTurn && phase === "lookback") ? "idle" : phase, lip });
@@ -1136,6 +1145,21 @@ export default function StageScreen({
   // The answer control comes with the question: not before the colleague has asked, never while waiting.
   const asked = scriptDone || !turn.steps.slice(turn.at).some((x) => x.kind === "lookaway" || (x.kind === "say" && x.role === "handover"));
   const canAnswer = !!copy && !!ask && !chat.waiting && !turn.waiting && chat.queue.length === 0 && asked && !inIntro;
+  // Owner 2026-12-24: a question's answer options come once she has finished asking it (its voice and video
+  // over: the turn's script is done; a barge-in ends the script at once). Once shown for a question they stay
+  // (a replay does not hide them). The booth never stalls: when no voice sounds for the question (no clip, it
+  // failed, speech off or muted), they come 600 ms after its words are shown.
+  const optionsFor = ask?.kind === "question" ? ask.q.item_id : null;
+  const [optionsShownFor, setOptionsShownFor] = useState<string | null>(null);
+  const optionsNow = !!optionsFor && revealNow({ scriptDone, maySpeak, muted: turn.muted, typing: kb });
+  useEffect(() => {
+    if (!optionsFor || optionsShownFor === optionsFor) return;
+    if (optionsNow) return setOptionsShownFor(optionsFor);
+    if (voiceAsking(phase)) return;
+    const id = window.setTimeout(() => setOptionsShownFor(optionsFor), OPTIONS_AFTER_MS);
+    return () => window.clearTimeout(id);
+  }, [optionsFor, optionsShownFor, optionsNow, phase]);
+  const optionsShown = revealed(optionsFor, optionsShownFor, optionsNow);
   const micLost = voiceAllowed && (sttStatus === "denied" || sttStatus === "error");
   const quality = latest?.quality ?? null;
   // Why the «!» shows (owner request 2026-12-24): too loud, too quiet or too noisy, from the same verdict.
@@ -1500,6 +1524,7 @@ export default function StageScreen({
         ),
       };
     if (!canAnswer || !ask || !copy) return { kind: "none", node: null };
+    if (!optionsShown) return { kind: "none", node: null };
     // Sim review r25 U1: after a second unread reply the answer buttons are offered, also while typing.
     // #429: what was heard for a choice question stands in the field under its options (they stay in view);
     // the full keyboard comes once the patient touches the field.
@@ -1997,9 +2022,18 @@ export default function StageScreen({
               frame={padMode && padClip ? padFrame(frame(mascot, mascotSettings), padMode, padClip) : frame(mascot, mascotSettings)}
               onEnded={() => toMascot({ type: "ended" })}
               onWrapped={() => toMascot({ type: "wrapped" })}
-              onFailed={(clip) => toMascot({ type: "failed", clip })}
-              onLate={(clip) => toMascot({ type: "late", clip })}
-              onHeld={(clip, on) => toMascot({ type: "held", clip, on })}
+              onFailed={(clip) => {
+                lipsFallback("video failed to load or decode", clip);
+                toMascot({ type: "failed", clip });
+              }}
+              onLate={(clip) => {
+                lipsFallback("video could not follow its voice in time", clip);
+                toMascot({ type: "late", clip });
+              }}
+              onHeld={(clip, on) => {
+                if (on) lipsFallback("voice stalled under the video", clip);
+                toMascot({ type: "held", clip, on });
+              }}
             />
           ) : null}
           {/* The colleague is seen only on video; by voice he is a caption with his name, never an avatar. */}

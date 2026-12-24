@@ -15,6 +15,44 @@ export function mouthShape(level: number, reduced: boolean): number {
   return level <= 4 ? 0 : level <= 7 ? 1 : 2;
 }
 
+/** How long a shape holds before the mouth moves again (ms): no flapping at 50 levels a second (owner 2026-12-24). */
+export const HOLD_SHAPE_MS = 70;
+/** How long the voice must stay quiet before the mouth closes (ms): the short gaps inside a word keep it open. */
+export const CLOSE_AFTER_MS = 60;
+
+/**
+ * The shape she shows, eased from the shape the voice asks for (owner 2026-12-24: "the lips just oscillate").
+ * It opens on the first sound at once (never late against the voice) but no wider than half; then it moves one
+ * shape at a time (never closed to wide in one frame), at most every `HOLD_SHAPE_MS`; it closes only after the
+ * voice has been quiet for `CLOSE_AFTER_MS`. The envelope itself is unchanged (it matches the pod's mouth.py).
+ */
+export class MouthEase {
+  shape = -1;
+  private since = -Infinity;
+  private quiet: number | null = null;
+  step(target: number, now: number): number {
+    if (target < 0) {
+      if (this.shape < 0) return this.shape;
+      this.quiet ??= now;
+      if (now - this.quiet >= CLOSE_AFTER_MS) {
+        this.shape = -1;
+        this.since = now;
+        this.quiet = null;
+      }
+      return this.shape;
+    }
+    this.quiet = null;
+    if (this.shape < 0) {
+      this.shape = Math.min(target, 1);
+      this.since = now;
+    } else if (target !== this.shape && now - this.since >= HOLD_SHAPE_MS) {
+      this.shape += target > this.shape ? 1 : -1;
+      this.since = now;
+    }
+    return this.shape;
+  }
+}
+
 /** The voice's level now (0..9): its envelope on its own clock, else its live level; 0 when it does not sound. */
 export function voiceMouthLevel(voice: HTMLAudioElement | null): number {
   if (!voice || !voiceSounding(voice) || voiceStalled(voice)) return 0;
@@ -41,6 +79,7 @@ export function MouthLayer({ track, base, on }: { track: MouthTrack; base: () =>
   const reduced = usePrefersReducedMotion();
   useEffect(() => {
     let id = 0;
+    const ease = new MouthEase();
     const tick = () => {
       const el = ref.current;
       if (el) {
@@ -49,7 +88,8 @@ export function MouthLayer({ track, base, on }: { track: MouthTrack; base: () =>
         // Where the level came from (tests and diagnostics): the clip's envelope, or the live level.
         const source = voice && envelopeFor(voice.currentSrc || voice.src) ? "envelope" : "live";
         if (el.dataset.source !== source) el.dataset.source = source;
-        const shape = String(mouthShape(level, reduced));
+        const raw = mouthShape(level, reduced);
+        const shape = String(reduced ? raw : ease.step(raw, performance.now()));
         if (el.dataset.v !== shape) el.dataset.v = shape;
         if (el.dataset.level !== String(level)) el.dataset.level = String(level);
         // The voice's time this shape was drawn for: the frame painted next shows it (tests measure on it).

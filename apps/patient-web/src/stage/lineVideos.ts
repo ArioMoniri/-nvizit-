@@ -121,3 +121,15 @@ export function useLineVideos(texts: readonly string[]): LineVideos {
   const lentFor = useCallback((keyTr: string | null | undefined) => (keyTr && SHA.test(keyTr) && index?.lines.has(keyTr) && !index.stale.has(keyTr) ? `${LINE_VIDEO_BASE}/${keyTr}.mp4?${LENT}` : null), [index]);
   return { ready: index !== null, keyed, videoFor, staleFor, lentFor };
 }
+
+const fellBack = new Set<string>();
+/**
+ * Owner 2026-12-24: why a line is said with the voice-driven mouth instead of its own lip-synced video, logged
+ * once per reason and line as `[viva-lips] fallback: <reason>` so it can be read in the booth's console.
+ */
+export function lipsFallback(reason: string, line = ""): void {
+  const key = `${reason}\u0000${line}`;
+  if (fellBack.has(key)) return;
+  fellBack.add(key);
+  console.info(`[viva-lips] fallback: ${reason}${line ? ` (${line})` : ""}`);
+}
