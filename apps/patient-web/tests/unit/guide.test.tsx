@@ -230,6 +230,12 @@ describe("the guide (reducer)", () => {
     expect(acksIn(at("chest", 3, true), at("q4", 4))).toBe(0);
     // The next question is a red-flag check: it comes straight away.
     expect(acksIn(at("q3", 3), at("chest", 4, true))).toBe(0);
+    // The answer just made the visit RED (any item, «evet, kan kusuyorum»): the RED script takes over, no thanks.
+    const red = SessionState.parse({ ...structuredClone(at("q4", 4)), screen: "red_core" });
+    expect(acksIn(at("q3", 3), red)).toBe(0);
+    const st = shown(run([{ type: "server", state: at("q3", 3), copy }]));
+    const after = shown(run([{ type: "wait" }, { type: "server", state: red, copy }], st));
+    expect(after.msgs.slice(st.msgs.length).map((m) => m.text)).toContain(tr.redCore.banner);
   });
 
   it("templates carry no advice, reasoning or diagnosis words (all four languages)", () => {
