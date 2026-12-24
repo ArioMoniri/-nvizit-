@@ -292,6 +292,8 @@ def _hours_said(fields: Mapping[str, tuple[Any, Any]]) -> str:
             d = parse_duration(clause)
             if d is None or d.unit != "hour":
                 continue
+            if d.amount == 0.5:
+                return "yarım saat önce"
             if d.amount is not None and not d.is_range:
                 amount = int(d.amount) if d.amount == int(d.amount) else str(d.amount).replace(".", ",")
                 return f"{amount} saat önce"

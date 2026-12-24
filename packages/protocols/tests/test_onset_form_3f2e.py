@@ -101,3 +101,20 @@ def test_the_staff_html_says_days_from_the_form_fields(onset_terms: Any) -> None
 def test_the_staff_html_says_this_morning(onset_terms: Any) -> None:
     html = _html(_answers(onset_terms, "bu sabah"), "Şikâyet ve seyir: bu sabah başladı.")
     assert "Başlangıç: bu sabah (bugün) · 24.12.2026" in html
+
+
+@pytest.mark.parametrize(
+    ("said", "amount"), [("3 saat önce", 3.0), ("yarım saat önce", 0.5), ("bu sabah", None)]
+)
+def test_hours_are_read_as_hours_and_kept_as_the_today_option(
+    onset_terms: Any, said: str, amount: Any
+) -> None:
+    """C-MED condition: «3 saat önce» is read as 3 hours; the form keeps the option «Bugün» (no hour unit)."""
+    u = understand(onset_terms, said)
+    assert [c.value for c in u.candidates] == ["today"]
+    assert u.duration is not None and (u.duration.unit, u.duration.amount) == ("hour", amount)
+
+
+def test_the_staff_html_says_half_an_hour(onset_terms: Any) -> None:
+    html = _html(_answers(onset_terms, "yarım saat önce"), "Şikâyet ve seyir: yarım saat önce başladı.")
+    assert "Başlangıç: yarım saat önce (bugün) · 24.12.2026" in html
