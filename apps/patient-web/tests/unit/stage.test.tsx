@@ -276,7 +276,8 @@ describe("the colleague", () => {
     mockApi(await followup());
     render(<SessionRunner booth={booth} sessionId={sid} />);
     await line(/Meslektaşımın size bir sorusu var/);
-    expect(document.querySelector(".sg-who")).toBeNull();
+    // Hotfix 1.0.0a (owner): the hand-over has no lip-synced video of Viva's on this booth, so Vela says it.
+    expect(document.querySelector(".sg-who")).toHaveAttribute("data-speaker", "vela");
     await line(/miligram/);
     const who = document.querySelector(".sg-who")!;
     expect(who).toHaveTextContent("Vida");
@@ -328,9 +329,11 @@ describe("the colleague", () => {
     render(<SessionRunner booth={booth} sessionId={sid} />);
     await line(/miligram/);
     expect(screen.queryByText(/Meslektaşımın/)).toBeNull();
-    expect(document.querySelector(".sg-who")).toBeNull();
+    // Hotfix 1.0.0a (owner): Viva has no lip-synced video of the question on this booth, so Vela asks it for
+    // her: Vela's badge, never Vida's name or figure.
+    expect(document.querySelector(".sg-who")).toHaveAttribute("data-speaker", "vela");
+    expect(document.querySelector(".sg-who")).not.toHaveTextContent("Vida");
     expect(document.querySelector(".sg-col")).toBeNull();
-    expect(stage()).not.toHaveAttribute("data-by");
   }, 25_000);
 });
 
