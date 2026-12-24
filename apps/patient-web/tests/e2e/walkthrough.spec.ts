@@ -50,6 +50,7 @@ test("item 9: the T.C. keypad takes a physical keyboard (digits, Backspace, Ente
   await expect(page.locator('.sg-dock[data-d="keypad"]')).toBeVisible();
   await expect(filled).toHaveCount(9);
   await page.keyboard.type("46");
+  await expect(page.locator(".sg-tcerr")).toHaveCount(0);
   await expect(filled).toHaveCount(11);
   await expect(page.getByRole("img", { name: /11\/11 hane/ })).toBeVisible();
   await page.keyboard.press("Enter");

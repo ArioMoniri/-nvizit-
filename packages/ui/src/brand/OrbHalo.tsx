@@ -67,15 +67,35 @@ export type OrbHaloProps = {
   still?: boolean;
   /** Only the band outside the box shows (default). `false`: the glow also lies under the box (a flat keypad). */
   hollow?: boolean;
+  /**
+   * `living` (default): the irregular, morphing edge. `panel`: a clean squircle panel with one consistent
+   * radius, a slowly turning tint and a subtle edge light (the booth's keypad panel, owner feedback on the
+   * T.C. screen): no morphing outline, no doubled border.
+   */
+  shape?: "living" | "panel";
 };
 
 /**
  * Place it inside a positioned box, before the card: it fills the box plus `--ob-halo-out` (28 px) on every
  * side and sits behind (z-index -1 in an isolated stack). Decorative: aria-hidden.
  */
-export function OrbHalo({ className, style, still, hollow = true }: OrbHaloProps) {
+export function OrbHalo({ className, style, still, hollow = true, shape = "living" }: OrbHaloProps) {
   const id = `oh${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
   const motion = useOrbMotion();
+  if (shape === "panel") {
+    const live = !still && motion === "full";
+    // The tint turns with a transform (compositor only); the panel's shape and its edge light are painted once.
+    return (
+      <span className={className ? `ob-halo ${className}` : "ob-halo"} data-shape="panel" data-still={live ? undefined : ""} data-hollow={hollow ? "" : undefined} style={style} aria-hidden="true">
+        <i className="ob-halo__tint" />
+        <i className="ob-halo__edge" />
+      </span>
+    );
+  }
+  return <LivingHalo id={id} motion={motion} className={className} style={style} still={still} hollow={hollow} />;
+}
+
+function LivingHalo({ id, motion, className, style, still, hollow }: { id: string; motion: "full" | "still"; className?: string; style?: CSSProperties; still?: boolean; hollow: boolean }) {
   const box = useRef<HTMLSpanElement>(null);
   const [band, setBand] = useState<Band>(DEFAULT_BAND);
   // The band is fixed in px (--ob-halo-out), so its share of the box follows the box's size.

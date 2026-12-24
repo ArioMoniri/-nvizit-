@@ -133,11 +133,19 @@ test("onboarding: the orb wipe between the T.C., appointment and verification pa
   const keypad = page.locator('.sg-dock[data-d="keypad"]');
   await expect(keypad).toBeVisible({ timeout: 60_000 });
   await expect(page.getByTestId("orb-intro")).toHaveCount(0, { timeout: 60_000 });
-  // The halo behind the keypad: a living, irregular edge (its outline morphs) and a shifting tint.
+  // The panel behind the keypad (owner feedback on the T.C. screen): a clean squircle with one radius and
+  // one subtle edge light (no morphing outline, no doubled border), its tint turning slowly.
   const halo = page.locator(".stg > .ob-halo--dock");
   await expect(halo).toHaveCount(1);
-  await expect(halo.locator('animate[attributeName="d"]')).toHaveCount(3);
-  await expect(halo.locator('animate[attributeName="stop-color"]')).toHaveCount(3);
+  await expect(halo).toHaveAttribute("data-shape", "panel");
+  await expect(halo.locator("svg, path, animate")).toHaveCount(0);
+  const radii = await halo.evaluate((el) => {
+    const cs = getComputedStyle(el);
+    return [cs.borderTopLeftRadius, cs.borderTopRightRadius, cs.borderBottomRightRadius, cs.borderBottomLeftRadius];
+  });
+  expect(new Set(radii).size).toBe(1);
+  expect(parseFloat(radii[0]!)).toBeGreaterThan(10);
+  await expect(halo.locator(".ob-halo__tint")).toHaveCSS("animation-name", "ob-turn");
   const box = (await halo.boundingBox())!;
   const pad = (await keypad.boundingBox())!;
   expect(box.width).toBeGreaterThan(pad.width);
@@ -214,7 +222,7 @@ test("reduced motion: a still orb, the lockup holds, then one 120 ms cross-fade;
   await expect(intro).toHaveCount(0, { timeout: 15_000 });
   const halo = page.locator(".stg > .ob-halo--dock");
   await expect(halo).toHaveAttribute("data-still", "");
-  await expect(halo.locator("animate, animateTransform")).toHaveCount(0);
+  await expect(halo.locator(".ob-halo__tint")).toHaveCSS("animation-name", "none");
   const keypad = page.locator('.sg-dock[data-d="keypad"]');
   for (const d of "10000000146") await keypad.getByRole("button", { name: d, exact: true }).click();
   await keypad.locator(".sg-key--pri").click();
@@ -235,7 +243,7 @@ test("frame guard: a screen that cannot keep up gets the still version", async (
   await page.context().close();
 });
 
-test("reduced transparency: no translucent glow, membrane or haze; the halo keeps an opaque rim", async ({ browser }) => {
+test("reduced transparency: no translucent glow, membrane or haze; the keypad's panel is opaque", async ({ browser }) => {
   test.setTimeout(120_000);
   const page = await open(browser);
   const cdp = await page.context().newCDPSession(page);
@@ -244,10 +252,20 @@ test("reduced transparency: no translucent glow, membrane or haze; the halo keep
   await expect(page.locator('.sg-dock[data-d="keypad"]')).toBeVisible({ timeout: 60_000 });
   await expect(page.getByTestId("orb-intro")).toHaveCount(0, { timeout: 60_000 });
   const halo = page.locator(".stg > .ob-halo--dock");
-  await expect(halo.locator(".ob-halo__haze")).toBeHidden();
-  await expect(halo.locator(".ob-halo__mid")).toBeHidden();
-  await expect(halo.locator(".ob-halo__rim")).toHaveCSS("opacity", "1");
+  await expect(halo.locator(".ob-halo__tint")).toHaveCSS("opacity", "1");
+  await expect(halo).toHaveCSS("background-color", "rgb(241, 239, 250)");
   await page.context().close();
+  // The living halo (the consent card's): no translucent haze or middle layer; its rim stays, opaque.
+  const consent = await open(browser, { scenario: { resumeAt: "consent", presentation: {} } });
+  const cdp2 = await consent.context().newCDPSession(consent);
+  await cdp2.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-transparency", value: "reduce" }] });
+  await consent.goto("/");
+  const living = consent.locator(".pw-panel > .ob-halo--panel");
+  await expect(living).toHaveCount(1, { timeout: 60_000 });
+  await expect(living.locator(".ob-halo__haze")).toBeHidden();
+  await expect(living.locator(".ob-halo__mid")).toBeHidden();
+  await expect(living.locator(".ob-halo__rim")).toHaveCSS("opacity", "1");
+  await consent.context().close();
 });
 
 test("the logo in the booth header, the favicon and the app icon are the Ö-orb mark", async ({ browser }) => {

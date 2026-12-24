@@ -7,7 +7,7 @@ import { FixtureApi } from "./fixtureApi";
 /**
  * The T.C. entry's error states and the microphone's (on-site report, items 1 and 2), and the glass +
  * squircle primitives of the buttons and pop-ups: each state is seen (a title, what to do, its actions), says
- * no raw code, keeps the typed number masked where it is kept, passes axe, and is drawn by the primitives, at
+ * no raw code, keeps the typed number (its digits as typed, owner decision 190) where it is kept, passes axe, and is drawn by the primitives, at
  * a phone (360×640), a tablet (768×1024) and a landscape kiosk (1280×800). Screenshots at scale 2 go to
  * TCERR_SHOTS_DIR when it is set.
  */
@@ -265,7 +265,7 @@ for (const size of SIZES) {
         const tc = page.locator(".sg-tc");
         if (c.kept) {
           await expect(tc).toHaveAttribute("aria-label", /11\/11/);
-          await expect(tc).toHaveText(c.digits.slice(-2));
+          await expect(tc).toHaveText(c.digits);
         } else if (c.name !== "short") await expect(tc).toHaveAttribute("aria-label", /0\/11/);
         await shot(page, `${size.name}-tc-${c.name}`);
         await axe(page, `${c.name} (${size.name})`);
