@@ -47,9 +47,21 @@ export function metaIntent(spoken: string, lang: Lang = "tr"): MetaIntent | null
   if (/[?¿؟]/.test(spoken) && /^[\s?¿؟]+$/.test(spoken)) return "not_understood";
   const t = fold(spoken, lang);
   if (!t) return null;
-  for (const [k, re] of META_RE) if (re.test(t)) return k;
+  for (const [k, re] of META_RE) {
+    if (!re.test(t)) continue;
+    // C-MED gate (3f.2e): "anlamadım ama göğsüm ağrıyor" carries a symptom: the server reads it (reader,
+    // red flags), never a local re-ask. Only a reply that is the phrase plus fillers is not understood.
+    if (k === "not_understood" && t.replace(new RegExp(re.source, "g"), " ").split(" ").some((w) => w && !CLARIFY_FILLER.has(w))) return null;
+    return k;
+  }
   return null;
 }
+
+const CLARIFY_FILLER = new Set(
+  "ama ve de da ki ya yani acaba pardon efendim hocam abla abi soru soruyu bu bunu şu şunu o onu tam biraz bir bi ben beni sizi seni hiç tekrar daha lütfen şey but and sorry please the question this that но и простите вопрос"
+    .split(" ")
+    .map((w) => fold(w)),
+);
 
 /**
  * Turkish everyday yes/no ("he", "hıhı", "aynen", "tabi", "olur" / "yok", "yoo", "hayır", "değil", "yok

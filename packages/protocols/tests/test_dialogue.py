@@ -263,6 +263,11 @@ def test_a_clarification_request_is_topic_clarify_never_a_side_question(said: st
         "yok",
         "evet penisilin",
         "Fenerbahçe maçı kaç kaç bitti",
+        # C-MED gate: a symptom beside the clarify phrase is read (reader, red flags), never re-asked.
+        "anlamadım ama göğsüm ağrıyor",
+        "ne demek, nefesim daralıyor",
+        "hangi? sağ kolum uyuşuyor",
+        "anlamadım evet var",
     ],
 )
 def test_answers_why_and_side_questions_are_not_clarify(said: str) -> None:
@@ -275,3 +280,36 @@ def test_ne_soruyorsun_is_not_understood_not_why() -> None:
     assert _detect_intent("neden soruyorsunuz") == "why_asked"
     assert _detect_intent("karın ağrımı soruyorsun") == "why_asked"
     assert _dialogue.CLARIFY_TOPIC == "clarify"
+
+
+# C-MED gate (3f.2e): a clarify phrase beside a symptom is read by the reader (red flags checked).
+
+from pathlib import Path as _Path  # noqa: E402
+
+from onvizit_protocols import PackRegistry as _PackRegistry  # noqa: E402
+from onvizit_protocols.answer_support import item_terms as _item_terms  # noqa: E402
+from onvizit_protocols.understand import understand as _understand  # noqa: E402
+
+_KARDIYO = _PackRegistry.load(_Path(__file__).resolve().parents[3] / "content" / "packs").pack("kardiyoloji")
+
+
+@pytest.mark.parametrize(
+    ("item_id", "said"),
+    [
+        ("chest_pain_present", "anlamadım ama göğsüm ağrıyor"),
+        ("chest_pain_present", "ne demek, göğsüm ağrıyor"),
+        ("exertional_dyspnea", "ne demek, nefesim daralıyor"),
+    ],
+)
+def test_a_symptom_beside_a_clarify_phrase_is_read_and_checked(item_id: str, said: str) -> None:
+    u = _understand(_item_terms(_KARDIYO, item_id), said)
+    assert u.intent is None, (said, u)
+    assert [c.value for c in u.candidates] == ["yes"] and u.candidates[0].confidence == "needs_check"
+    assert not _dialogue.clarify(said)
+
+
+@pytest.mark.parametrize("said", ["hangi?", "ne?", "hangisi", "ne soruyorsun?", "anlamadım"])
+def test_a_bare_clarify_never_records_a_yes_no_answer(said: str) -> None:
+    u = _understand(_item_terms(_KARDIYO, "allergies"), said)
+    assert u.candidates == () or list(u.candidates) == [], (said, u)
+    assert _dialogue.clarify(said)

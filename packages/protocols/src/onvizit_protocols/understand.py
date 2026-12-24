@@ -921,6 +921,13 @@ def _intent_span(toks: Sequence[str], phrase: str) -> tuple[int, int] | None:
 
 # "ne soruyorsun" holds the "why" phrase "soruyorsun" ("karın ağrımı soruyorsun"); with no "neden"/"niye"
 # it asks what the question is (owner test 3f.2e), so these not_understood phrases win over "why".
+# Words that carry nothing beside a clarify phrase ("anlamadım ya", "pardon ne demek acaba").
+_CLARIFY_REST_FILLER = frozenset(
+    "istiyorsunuz istiyorsun istiyosun istiyosunuz "
+    "ama ve de da ki ya yani acaba pardon efendim hocam abla abi soru soruyu sorunuzu bu bunu su sunu o onu "
+    "tam biraz bir bi ben beni sizi seni hic tekrar daha lutfen sey seyi but and sorry please the question "
+    "this that но и простите вопрос".split()
+)
 _WHAT_ASKED = ("ne soruyorsun", "ne soruyorsunuz", "ne soruyosun", "neyi soruyorsun", "neyi soruyorsunuz")
 _WHY_WORDS = frozenset({"neden", "niye", "nicin"})
 
@@ -2320,17 +2327,7 @@ def _related_onset(d: Duration) -> tuple[tuple[str, Any], ...]:
         return (("onset_unit", code),)
     if d.amount == int(d.amount) and 1 <= d.amount <= 100:
         return (("onset_unit", code), ("onset_amount", int(d.amount)))
-    # Kit 3f.2e: «1,5 ay» keeps its amount in the next unit down (45 gün), never the unit alone.
-    down = _UNIT_DOWN.get(d.unit)
-    if down is not None:
-        smaller, factor = down
-        amount = d.amount * factor
-        if amount == int(amount) and 1 <= amount <= 100:
-            return (("onset_unit", _UNIT_CODE[smaller]), ("onset_amount", int(amount)))
     return (("onset_unit", code),)
-
-
-_UNIT_DOWN = {"year": ("month", 12), "month": ("day", 30), "week": ("day", 7)}
 
 
 def _in_range(item: ItemTerms, v: float) -> bool:
@@ -7267,6 +7264,16 @@ def _understand(item: ItemTerms, text: str, answered: Sequence[ItemTerms] = ()) 
         return Understanding(intent=PREMISE_DENIED, premise=denial)
     said = _intent_at(words, item.labels) if words else None
     intent = detect_intent(text, item.labels)
+    if intent == "not_understood" and said is not None and said[0] == "not_understood":
+        # C-MED gate (3f.2e): "anlamadım ama göğsüm ağrıyor", "ne demek, nefesim daralıyor": the words
+        # beside the clarify phrase are read as a plain reply (every guard, red flags checked), never
+        # dropped for a re-ask; only a reply that is nothing but the clarify phrase is re-asked.
+        rest, rest_text = _without_span(words, text, said[1], said[2])
+        if [w for w in rest if w not in _CLARIFY_REST_FILLER]:
+            sub = _understand(item, rest_text)
+            return replace(
+                sub, candidates=tuple(replace(u, confidence="needs_check") for u in sub.candidates)
+            )
     if intent is not None:
         if said is not None and said[0] in ANSWER_WITH_INTENT and item.kind == "yes_no":
             rest, rest_text = _without_span(words, text, said[1], said[2])

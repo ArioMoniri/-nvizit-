@@ -187,6 +187,12 @@ _CLARIFY_PHRASES = tuple(
 #: taraf bilmiyorum" or "ne zaman" are answers or side questions.
 _CLARIFY_ALONE = frozenset({"hangi", "hangisi", "hangisini", "ne", "neyi", "efendim", "what", "что", "ماذا"})
 _CLARIFY_MAX_WORDS = 7
+_CLARIFY_FILLER = frozenset(
+    "istiyorsunuz istiyorsun istiyosun istiyosunuz "
+    "acaba pardon efendim hocam abla abi soru soruyu sorunuzu bu bunu su sunu o onu sey seyi yani tam "
+    "biraz bir bi ben beni sizi seni hic tekrar daha lutfen please sorry sir the question this that "
+    "простите извините пожалуйста вопрос عفوا من فضلك".split()
+)
 
 
 def clarify(text: str) -> bool:
@@ -198,9 +204,17 @@ def clarify(text: str) -> bool:
         return False
     if len(words) <= 2 and words[0] in _CLARIFY_ALONE and all(w in _CLARIFY_ALONE | {"acaba"} for w in words):
         return True
-    return any(
-        tuple(words[i : i + len(p)]) == p for p in _CLARIFY_PHRASES for i in range(len(words) - len(p) + 1)
-    )
+    # C-MED gate (3f.2e): a clarify phrase beside a symptom or an answer ("anlamadım ama göğsüm ağrıyor",
+    # "ne demek, nefesim daralıyor", "hangi? sağ kolum uyuşuyor") is read as usual (reader, red flags):
+    # every word outside the clarify phrases must be a filler.
+    covered = [False] * len(words)
+    for p in _CLARIFY_PHRASES:
+        for i in range(len(words) - len(p) + 1):
+            if tuple(words[i : i + len(p)]) == p:
+                covered[i : i + len(p)] = [True] * len(p)
+    if not any(covered):
+        return False
+    return all(c or w in _CLARIFY_FILLER for w, c in zip(words, covered, strict=True))
 
 
 # --------------------------------------------------------------------------- side questions
