@@ -554,6 +554,9 @@ export const tr = {
   summary: {
     meta: "Özetiniz",
     title: "Ön görüşme özetiniz",
+    told: "Anlattıklarınız",
+    yourQuestions: "Doktorunuza sorularınız",
+    department: "Bölüm",
     fixHint: "Yanlış bir bilgiye dokunup düzeltebilirsiniz.",
     readToMe: "Bana okuyun",
     stopReading: "Okumayı durdur",

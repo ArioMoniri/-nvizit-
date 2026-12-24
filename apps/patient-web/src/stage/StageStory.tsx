@@ -8,6 +8,7 @@ import type { ScreenProps } from "@/booth/types";
 import type { Presentation } from "@/lib/presentation";
 import type { StoryView } from "@/lib/schemas";
 import { useSpeech } from "@/chat/useSpeech";
+import { departmentName } from "@/lib/localize";
 import { configureSizes } from "@/lib/textSize";
 import { configureSpeechRate } from "@/lib/speechRate";
 import { dropTakes, heldSentences, holdTake } from "@/lib/storyTakes";
@@ -15,7 +16,7 @@ import { usePcmRecorder } from "@/hooks/usePcmRecorder";
 import { Key } from "./Dock";
 import { Glass } from "./Glass";
 import { Mascot } from "./Mascot";
-import { ApprovedStamp, PaperPlane } from "./ScenePieces";
+import { ApprovedStamp, PaperPlane, Printer } from "./ScenePieces";
 import { lowPower, StageRoot } from "./StageRoot";
 import { frame, initialMascot, type Frame } from "./mascot";
 import { spread, wordAt } from "./readAlong";
@@ -87,6 +88,7 @@ export default function StageStory({
   const [weak] = useState(lowPower);
   const still = reduced || weak;
   const rtl = lang === "ar";
+  const dept = state.booked_department ?? state.department ?? null;
   const today = new Intl.DateTimeFormat(lang === "ar" ? "ar-u-nu-latn" : lang, { dateStyle: "long" }).format(new Date());
 
   /** The story, waiting while it is written; null when it cannot be read. */
@@ -377,7 +379,9 @@ export default function StageStory({
   const vivaEnded = () => setAtPrinter((a) => (a === "on" && phase !== "gather" && phase !== "walk" ? "done" : a));
 
   const ready = !!story && story.can_decide && fixing === null && state.screen === "story";
-  const shown = plane ? (planeAway ? t.stage.done.sent : s.intro) : table ? p.title : story ? s.intro : s.preparing;
+  const printer = !table && !plane && (phase === "gather" || phase === "walk" || phase === "print" || phase === "settle");
+  // Once signed, the read-back instruction is done: the head says the sheet is approved until it flies, then sent.
+  const shown = plane && planeAway ? t.stage.done.sent : plane || stamped ? t.summary.sectionApproved : table ? p.title : story ? s.intro : s.preparing;
   const rootRef = useStageLayout("host", [phase ?? "", table ? 1 : 0, fixing ?? "", story ? story.sentences.length : 0, next?.n ?? 0, recording ? 1 : 0, note ?? ""].join("|"));
   return (
     <StageRoot
@@ -414,6 +418,11 @@ export default function StageStory({
                           <div>
                             <p className="sg-paper__title">{t.summary.title}</p>
                             <p className="sg-paper__date">{today}</p>
+                            {dept ? (
+                              <p className="sg-paper__dept" data-testid="story-department">
+                                <span>{t.summary.department}</span> {departmentName(dept, lang)}
+                              </p>
+                            ) : null}
                           </div>
                           {!table && fixing === null && !stamped ? (
                             <div className="sg-paper__head">
@@ -423,6 +432,7 @@ export default function StageStory({
                             </div>
                           ) : null}
                         </header>
+                        <h3 className="sg-paper__section">{t.summary.told}</h3>
                         <ol className="sg-story" data-testid="story">
                           {story.sentences.map((x, i) => {
                             const on = table ? next?.n === x.n : speaking === x.n;
@@ -455,11 +465,21 @@ export default function StageStory({
                             );
                           })}
                         </ol>
+                        {story.patient_questions.length > 0 ? (
+                          <section className="sg-paper__asks" data-testid="story-questions">
+                            <h3 className="sg-paper__section">{t.summary.yourQuestions}</h3>
+                            <ul>
+                              {story.patient_questions.map((q, i) => (
+                                <li key={i}>{q}</li>
+                              ))}
+                            </ul>
+                          </section>
+                        ) : null}
                       </div>
                     ) : null}
                     {stamped ? <ApprovedStamp word={t.summary.sectionApproved} play={stampOn} still={still} skip={stampSkip} ms={still ? FADE_MS : sceneMs("stamp")} sheetRef={paper} /> : null}
                   </div>
-                  {/* v1.0.0: the drawn printer is gone (the owner: poor, and it overlapped the keys); the sheet slides up in its place. */}
+                  {printer ? <Printer /> : null}
                 </div>
                 {table ? (
                   <p className="sg-readaloud__status" aria-live="polite" data-testid="read-aloud">
