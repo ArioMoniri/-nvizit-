@@ -213,4 +213,14 @@ describe("the tired offer takes only its own choice by voice", () => {
     await act(() => vi.advanceTimersByTimeAsync(15_000));
     expect(finished()).toBe(1);
   }, 60_000);
+
+  it("with «what we heard» on (the pod's setting, owner): a spoken «yoruldum» is never held in the field; it opens the offer", async () => {
+    const { sent, finished } = await open(STORY_Q, { confirm_heard: true });
+    await sayThenPause("yoruldum");
+    await waitFor(() => expect(dialog()).not.toBeNull(), { timeout: 9000 });
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(screen.queryByTestId("held-words")).toBeNull();
+    expect(sent()).not.toContain("yoruldum");
+    expect(finished()).toBe(0);
+  }, 40_000);
 });
