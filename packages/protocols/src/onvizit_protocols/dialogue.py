@@ -39,6 +39,7 @@ __all__ = [
     "check_side_reply",
     "fold",
     "off_topic",
+    "question_back",
     "restated",
     "side_phrase",
     "side_question",
@@ -106,6 +107,9 @@ WHY_SECTIONS = {
 _QUESTION_PARTICLE = re.compile(r"^m[iu](?:yim|yiz|sin|siniz|sun|sunuz|yum|yuz|dir|dur)?$")
 # "kaç" and "nasıl" are left out: "bi kaç haftadır", "nasıl desem" are answers.
 _QUESTION_WORDS = (("ne", "zaman"), ("ne", "kadar"))
+# On-site round 17: "Önceki raporlarım nerede", "kim bakacak": asked of the staff ("kim bilir" asks nothing
+# of a topic, so it is still no side question).
+_QUESTION_WORD = frozenset({"kim", "kime", "nerede", "nerde"})
 # Folded stems (``understand.tokens`` folds ç ğ ı ö ş ü). A topic needs one of its stems AND the reply
 # put as a question (a "?", a question particle or a question word): "ciddi bir ağrı" is an answer.
 _WAIT = (
@@ -140,7 +144,7 @@ _DOCTOR = (
 
 
 def _asked(words: Sequence[str], text: str) -> bool:
-    if "?" in text or any(_QUESTION_PARTICLE.match(w) for w in words):
+    if "?" in text or any(_QUESTION_PARTICLE.match(w) or w in _QUESTION_WORD for w in words):
         return True
     return any(
         tuple(words[i : i + len(phrase)]) == phrase
@@ -156,10 +160,14 @@ def side_question(text: str) -> str | None:
     words = [w for w in tokens(text) if w != "?"]
     if not words or not _asked(words, text):
         return None
-    if any(p.match(w) for w in words for p in _WAIT) or (
-        any(_WAIT_DOCTOR.match(w) for w in words)
-        and ("zaman" in words or "kac" in words)
-        and any(_WAIT_VERB.match(w) for w in words)
+    if (
+        any(p.match(w) for w in words for p in _WAIT)
+        or (
+            any(_WAIT_DOCTOR.match(w) for w in words)
+            and ("zaman" in words or "kac" in words)
+            and any(_WAIT_VERB.match(w) for w in words)
+        )
+        or ("kim" in words and any(_WAIT_VERB.match(w) for w in words))  # on-site r17: "kim bakacak?"
     ):
         return "wait"
     if any(_MEDICINE.match(w) for w in words) and any(_MEDICINE_VERB.match(w) for w in words):
@@ -167,6 +175,24 @@ def side_question(text: str) -> str | None:
     if any(p.match(w) for w in words for p in _DOCTOR):
         return "doctor"
     return None
+
+
+def question_back(text: str) -> str | None:
+    """On-site round 17: a question put back to the staff that no topic of :func:`side_question` names
+    («Önceki raporlarım nerede, sizin sistemde yok mu?»): the reply ends in a "?" or a question particle.
+    Its "yok" / "var" is never an answer: the booth says the doctor's side line (``doctor``) and asks
+    again; an answer said beside it in a piece of its own is still read (``answer_part``). The caller
+    asks this only when the reader did not abstain on purpose ("felç mi bu?" keeps its ``question``)."""
+    words = [w for w in tokens(text) if w != "?"]
+    if not words or any(w in _WHAT for w in words):
+        return None  # "kusmuk ne?", "o ne demek?": the patient did not understand the question
+    if text.rstrip().endswith("?") or _QUESTION_PARTICLE.match(words[-1]):
+        return "doctor"
+    return None
+
+
+#: "ne", "nedir", "neymiş": a "what is …?" about the question's own words, never a question back.
+_WHAT = frozenset({"ne", "nedir", "neymis", "nedemek", "anlamadim", "anlamiyorum"})
 
 
 _PIECE = re.compile(r"[^,.;!?\n]+[,.;!?\n]*")
