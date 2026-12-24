@@ -22,7 +22,7 @@ const line = (n: number, language: string, extra: Record<string, unknown>) => ({
   ...extra,
 });
 
-type Over = { making?: "tr_urgent" | "none"; lipsync?: number[]; upgrade?: Record<string, number>; turkish?: { video_missing: number; video_clarify?: number; voice_missing: number } };
+type Over = { making?: "tr_urgent" | "none"; lipsync?: [number, number, number]; upgrade?: Record<string, number>; turkish?: { video_missing: number; video_clarify?: number; voice_missing: number } };
 function gaps(over: Over = {}): Load<MediaGaps> {
   const [en, ar, ru] = over.lipsync ?? [412, 398, 405];
   const upgrade = over.upgrade ?? { tr: 233, en: 201, ar: 199, ru: 196 };
