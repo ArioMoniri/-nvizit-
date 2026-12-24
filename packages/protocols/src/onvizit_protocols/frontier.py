@@ -493,6 +493,9 @@ def compute_frontier(pack: CompiledPack, inp: FrontierInput) -> Frontier:
             )
         )
         deferred -= ready
+    # C-MED 8023113519: what a told-then-denied gate keeps open is asked now, never left to the end check
+    # (the told week after «hayır» to pregnancy: the input that makes a pre-eclampsia sign RED).
+    deferred -= kept
     exempt = red_rule_inputs(pack)
     # Pack revision 12: optional items a ``protected`` row makes required on the confirmed answers.
     protected = protected_items(pack, inp.answers)
@@ -562,6 +565,11 @@ def compute_frontier(pack: CompiledPack, inp: FrontierInput) -> Frontier:
     waivers = pack.precedence_waivers
 
     def held(i: str, p: str) -> bool:
+        # C-MED 8023113519 (revision 30 vs decision 161): a red flag kept open by a told-then-denied gate
+        # never holds back what the patient told that must be asked first (the told pre-eclampsia sign and
+        # the told week come before the kept pregnancy flags). Ordering only (P2).
+        if p in kept and i in inp.urgent:
+            return False
         return p in askable and not said_yes.intersection(waivers.get((p, i), ()))
 
     eligible = [
@@ -596,6 +604,12 @@ def compute_frontier(pack: CompiledPack, inp: FrontierInput) -> Frontier:
     reads = red_rule_inputs(pack)
     reds = tuple(i for i in first if items[i].red_flag or i in reads or _told_opens_flag(pack, inp, i))
     first = reds + tuple(i for i in first if i not in reds)
+    if kept:
+        # C-MED 8023113519: with a told-then-denied gate, a red-flag sign the story told "yes" (a red flag or
+        # a RED-rule input: the pre-eclampsia sign) is asked first of all (decision 161), then the other
+        # urgent items (the week), then the kept flags. Ordering only.
+        told_flags = tuple(i for i in first if (items[i].red_flag or i in reads) and inp.told.get(i) == "yes")
+        first = told_flags + tuple(i for i in first if i not in told_flags)
     # Sim review r22 C3: a told source of a derived RED input that alone would complete a half-armed
     # rule (the told blood-thinner list once the head strike is confirmed) comes before the other urgent
     # items (the further head-injury flags), so the rule can fire at once.
