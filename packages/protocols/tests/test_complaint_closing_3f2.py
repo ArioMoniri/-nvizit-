@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import pytest
+
 from onvizit_protocols.narrative_fill import complaint_from_narrative
 
 STORY = "İki gündür merdiven çıkınca göğsümde baskı oluyor, dinlenince geçiyor."
 
 
-@pytest.mark.parametrize("closing", ["Başka bir şey yok.", "Başka şikâyetim yok.", "Başka bir şikayetim yok.", "Bu kadar."])
+@pytest.mark.parametrize(
+    "closing", ["Başka bir şey yok.", "Başka şikâyetim yok.", "Başka bir şikayetim yok.", "Bu kadar."]
+)
 def test_a_turn_that_only_closes_the_story_gives_no_complaint(closing: str) -> None:
     assert complaint_from_narrative(closing, history_alone=False) is None
     assert complaint_from_narrative(closing, history_alone=True) is None
