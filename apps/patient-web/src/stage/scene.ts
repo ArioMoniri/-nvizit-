@@ -93,14 +93,23 @@ export function sceneVars(scene: Scene): Record<string, string> {
 export type SceneClip = SceneClipKey;
 
 /**
- * Owner decision (v1.0.1): the drawn printer only. No rendered printer ever plays, whatever the media pack
- * ships under these keys and whatever its sha256 (the first render was turned down; a later one is not wanted).
+ * The printer scene renders the owner turned down (v1.0.1): never played, so the drawn printer stands in for them.
+ * A new render at the same paths replaces the drawn printer only when its manifest entry names its own sha256,
+ * one not listed here; an entry that names none is the old render.
  */
-const PRINTER_SCENES: ReadonlySet<SceneClip> = new Set<SceneClip>(["printer", "walk_to_printer", "at_printer"]);
+export const RETIRED_PRINTER_SHAS: ReadonlySet<string> = new Set([
+  "ea528c83317f92f2aa7fcc889343ff9ea44e35e02b8f14d87e8904ca77a3950c", // walk-to-printer.mp4, first render
+  "27f1d504aee9494fa0f93381b4ad50b50559ec407da3e6bca40f9353886c6581", // at-printer.mp4, first render
+]);
+/** Viva's own printer-scene clips (her walk and her wait; the printer itself is not in them). */
+const PRINTER_SCENES: ReadonlySet<string> = new Set(["walk_to_printer", "at_printer"]);
 
 export function sceneClip(key: SceneClip, manifest: Manifest = MANIFEST): ClipInfo | null {
-  if (PRINTER_SCENES.has(key)) return null;
-  return manifest.scenes?.[key] ?? null;
+  // Owner decision (v1.0.1): the drawn printer only. A rendered printer object never plays, whatever its sha256.
+  if (key === "printer") return null;
+  const c = manifest.scenes?.[key] ?? null;
+  if (c && PRINTER_SCENES.has(key) && (!c.sha256 || RETIRED_PRINTER_SHAS.has(c.sha256))) return null;
+  return c;
 }
 
 /**
