@@ -49,6 +49,13 @@ vi.mock("@/hooks/useStt", async (importOriginal) => {
 });
 
 const SID = (ctx as BoothContext).session_id ?? "";
+/** The fixed phrases the pod serves (none by default: 404). */
+let PHRASES: Record<string, string> | null = null;
+/** The texts asked for as live speech, in order. */
+let SPOKEN: string[] = [];
+/** While set, a line's audio does not end by itself: the test ends it (see `endLines`). */
+let HOLD = false;
+const playing = new Set<HTMLMediaElement>();
 const STAGE = { ui: { mode: "stage" }, host: { intro_lines: [] }, mascot: { enabled: false, clips_enabled: false }, voice: { confirm_heard: true }, hearing: { prompts: false } };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 const STORY_Q0 = {
@@ -89,8 +96,11 @@ async function open(question: Record<string, unknown> = STORY_Q, voice: Record<s
     const body = init?.body && typeof init.body === "string" ? JSON.parse(init.body) : null;
     if (method === "POST" && !url.endsWith("/tts")) posts.push({ url, body });
     if (url.includes("/booth/presentation")) return json(stage);
-    if (url.endsWith("/tts")) return json({ clip_url: "/api/v1/clips/line.wav", speaker: "viva" });
-    if (url.includes("/booth/phrases")) return json({ error: { code: "not_found", message_tr: "Yok", retryable: false } }, 404);
+    if (url.endsWith("/tts")) {
+      if (body?.text_tr) SPOKEN.push(String(body.text_tr));
+      return json({ clip_url: "/api/v1/clips/line.wav", speaker: "viva" });
+    }
+    if (url.includes("/booth/phrases")) return PHRASES ? json({ lang: "tr", phrases: PHRASES }) : json({ error: { code: "not_found", message_tr: "Yok", retryable: false } }, 404);
     if (url.includes("/interpret")) return json({ item_id: "pain_story", language: "tr", candidates: [], needs_confirmation: false, intent: null, source: "none", display: body?.text ?? "" });
     return json(base);
   });
@@ -115,12 +125,17 @@ beforeEach(() => {
   resetVoiceUnlockForTests();
   vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(function (this: HTMLMediaElement) {
     queueMicrotask(() => this.dispatchEvent(new Event("playing")));
-    window.setTimeout(() => this.dispatchEvent(new Event("ended")), 300);
+    if (HOLD) playing.add(this);
+    else window.setTimeout(() => this.dispatchEvent(new Event("ended")), 300);
     return Promise.resolve();
   });
   vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => undefined);
 });
 afterEach(() => {
+  PHRASES = null;
+  SPOKEN = [];
+  HOLD = false;
+  playing.clear();
   cleanup();
   vi.restoreAllMocks();
   vi.useRealTimers();
@@ -174,4 +189,28 @@ describe("the tired offer takes only its own choice by voice", () => {
     await waitFor(() => expect(finished()).toBe(1));
     expect(sent()).not.toContain(`"${word}"`);
   }, 40_000);
+
+  it("'evet' (owner, bundle 2): Viva says the signed fatigue_ok line first; the finish, and so the next question, waits until it has ended", async () => {
+    const OK = "Tabii, hemen bitiriyoruz. Sadece birkaç önemli soru kaldı.";
+    PHRASES = { fatigue_ok: OK };
+    const { finished } = await open(STORY_Q, { confirm_heard: false });
+    await openTired();
+    HOLD = true;
+    playing.clear();
+    await sayThenPause("evet");
+    await waitFor(() => expect(SPOKEN).toContain(OK), { timeout: 9000 });
+    await waitFor(() => expect(playing.size).toBeGreaterThan(0), { timeout: 9000 });
+    // the line is still sounding: nothing has been finished, so no next question can come over it
+    await act(() => vi.advanceTimersByTimeAsync(3000));
+    expect(finished()).toBe(0);
+    // the line ends: the finish goes, once
+    HOLD = false;
+    await act(async () => {
+      for (const a of playing) a.dispatchEvent(new Event("ended"));
+      playing.clear();
+    });
+    await waitFor(() => expect(finished()).toBe(1), { timeout: 9000 });
+    await act(() => vi.advanceTimersByTimeAsync(15_000));
+    expect(finished()).toBe(1);
+  }, 60_000);
 });

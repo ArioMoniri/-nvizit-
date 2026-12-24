@@ -121,6 +121,9 @@ interface DockSpec {
  * and typing is always one tap away; the patient may cut in at any moment by voice or touch.
  */
 
+/** The longest the finish waits for the fatigue_ok line to be said (owner, bundle 2). */
+export const FATIGUE_WAIT_MS = 12_000;
+
 export default function StageScreen({
   sessionId,
   state,
@@ -227,6 +230,9 @@ export default function StageScreen({
    */
   const tiredOpen = useRef(false);
   const openTired = useRef<() => void>(() => undefined);
+  /** The fatigue_ok line being said before the finish goes (see confirmTired). */
+  const finishAfter = useRef<{ text: string } | null>(null);
+  const fatigueSeen = useRef(false);
   const confirmTired = useRef<() => void>(() => undefined);
   // RB-57: the "report a problem" sheet (with `reports.enabled`); the lines measured belong to this session.
   const [reporting, setReporting] = useState(false);
@@ -335,9 +341,36 @@ export default function StageScreen({
       setTired(false);
       setSheet(null);
       setPadOut(false);
-      void act((a) => a.finishEarly(sessionId, "tired"));
+      // Owner (bundle 2): after «Evet, bitirelim» Viva says the signed fatigue_ok line first; the finish (whose
+      // answer brings the next question) goes only once it has been said, so the two never overlap.
+      const line = phrases?.fatigue_ok?.trim();
+      if (line) dispatch({ type: "say", text: line });
+      if (!line || !maySpeak) {
+        void act((a) => a.finishEarly(sessionId, "tired"));
+        return;
+      }
+      const wait = { text: line };
+      finishAfter.current = wait;
+      fatigueSeen.current = false;
+      window.setTimeout(() => {
+        // Never said (no voice came for it): the finish goes on anyway.
+        if (finishAfter.current !== wait) return;
+        finishAfter.current = null;
+        void act((a) => a.finishEarly(sessionId, "tired"));
+      }, FATIGUE_WAIT_MS);
     };
   });
+  useEffect(() => {
+    const wait = finishAfter.current;
+    if (!wait) return;
+    const i = turn.steps.findIndex((x) => x.kind === "say" && x.line.text === wait.text);
+    if (i >= 0) fatigueSeen.current = true;
+    // Its step was planned and is now done (the turn moved past it), or its turn was replaced after it was seen.
+    if (!fatigueSeen.current || (i >= 0 && turn.at <= i)) return;
+    finishAfter.current = null;
+    void act((a) => a.finishEarly(sessionId, "tired"));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- follows the turn only
+  }, [turn.steps, turn.at]);
   /**
    * #472 (owner report, kit 3f): the patient goes from the microphone to the keyboard mid-answer. What the
    * microphone heard so far (its final and interim words) goes into the field after what is already typed,
