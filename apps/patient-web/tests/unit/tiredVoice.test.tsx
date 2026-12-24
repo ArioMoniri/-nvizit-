@@ -55,6 +55,8 @@ let PHRASES: Record<string, string> | null = null;
 let SPOKEN: string[] = [];
 /** While set, a line's audio does not end by itself: the test ends it (see `endLines`). */
 let HOLD = false;
+/** What /finish-early answers (default: the same question state). */
+let AFTER_FINISH: ((base: Record<string, unknown>) => Record<string, unknown>) | null = null;
 const playing = new Set<HTMLMediaElement>();
 const STAGE = { ui: { mode: "stage" }, host: { intro_lines: [] }, mascot: { enabled: false, clips_enabled: false }, voice: { confirm_heard: true }, hearing: { prompts: false } };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -102,6 +104,7 @@ async function open(question: Record<string, unknown> = STORY_Q, voice: Record<s
     }
     if (url.includes("/booth/phrases")) return PHRASES ? json({ lang: "tr", phrases: PHRASES }) : json({ error: { code: "not_found", message_tr: "Yok", retryable: false } }, 404);
     if (url.includes("/interpret")) return json({ item_id: "pain_story", language: "tr", candidates: [], needs_confirmation: false, intent: null, source: "none", display: body?.text ?? "" });
+    if (/\/finish-early$/.test(url) && AFTER_FINISH) return json(AFTER_FINISH(base));
     return json(base);
   });
   render(<SessionRunner booth={podContext(Presentation.parse(stage), SID)} sessionId={SID} />);
@@ -133,6 +136,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   PHRASES = null;
+  AFTER_FINISH = null;
   SPOKEN = [];
   HOLD = false;
   playing.clear();
@@ -190,28 +194,46 @@ describe("the tired offer takes only its own choice by voice", () => {
     expect(sent()).not.toContain(`"${word}"`);
   }, 40_000);
 
-  it("'evet' (owner, bundle 2): Viva says the signed fatigue_ok line first; the finish, and so the next question, waits until it has ended", async () => {
-    const OK = "Tabii, hemen bitiriyoruz. Sadece birkaç önemli soru kaldı.";
+  const OK = "Tabii, hemen bitiriyoruz. Sadece birkaç önemli soru kaldı.";
+  const SAFETY_Q = { ...STORY_Q0, item_id: "chest_pain", kind: "yes_no", text_tr: "Göğsünüzde baskı ya da ağrı var mı?" };
+
+  it("'evet' with important questions due (owner, bundles 2, 4): Viva says fatigue_ok first; the next question waits until it has ended", async () => {
     PHRASES = { fatigue_ok: OK };
+    AFTER_FINISH = (base) => ({ ...base, question: SAFETY_Q });
     const { finished } = await open(STORY_Q, { confirm_heard: false });
     await openTired();
     HOLD = true;
     playing.clear();
     await sayThenPause("evet");
+    await waitFor(() => expect(finished()).toBe(1), { timeout: 9000 });
     await waitFor(() => expect(SPOKEN).toContain(OK), { timeout: 9000 });
     await waitFor(() => expect(playing.size).toBeGreaterThan(0), { timeout: 9000 });
-    // the line is still sounding: nothing has been finished, so no next question can come over it
+    // the line is still sounding: the safety question is not asked over it
     await act(() => vi.advanceTimersByTimeAsync(3000));
-    expect(finished()).toBe(0);
-    // the line ends: the finish goes, once
+    expect(SPOKEN).not.toContain(SAFETY_Q.text_tr);
+    expect(screen.queryByText(SAFETY_Q.text_tr)).toBeNull();
+    // the line ends: the question comes
     HOLD = false;
     await act(async () => {
       for (const a of playing) a.dispatchEvent(new Event("ended"));
       playing.clear();
     });
-    await waitFor(() => expect(finished()).toBe(1), { timeout: 9000 });
-    await act(() => vi.advanceTimersByTimeAsync(15_000));
+    await waitFor(() => expect(SPOKEN).toContain(SAFETY_Q.text_tr), { timeout: 9000 });
+    expect(SPOKEN.indexOf(OK)).toBeLessThan(SPOKEN.indexOf(SAFETY_Q.text_tr));
     expect(finished()).toBe(1);
+  }, 60_000);
+
+  it("'evet' with no important question due (owner, bundle 4): fatigue_ok is not said; the visit just ends", async () => {
+    PHRASES = { fatigue_ok: OK };
+    const summary = (await import("../fixtures/states/summary.json")).default as Record<string, unknown>;
+    AFTER_FINISH = (base) => ({ ...base, ...summary, question: null });
+    const { finished } = await open(STORY_Q, { confirm_heard: false });
+    await openTired();
+    await sayThenPause("evet");
+    await waitFor(() => expect(finished()).toBe(1), { timeout: 9000 });
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+    expect(SPOKEN).not.toContain(OK);
+    expect(screen.queryByText(OK)).toBeNull();
   }, 60_000);
 
   it("with «what we heard» on (the pod's setting, owner): a spoken «yoruldum» is never held in the field; it opens the offer", async () => {
