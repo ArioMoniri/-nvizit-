@@ -165,6 +165,25 @@ async def test_the_same_booth_gets_its_session_back_and_another_booth_is_refused
     assert len(await pod.fetch("SELECT 1 FROM previsit_record")) == 1
 
 
+async def test_another_booth_goes_on_with_the_open_visit_when_the_patient_chooses_to(pod_factory) -> None:
+    """Kit 3f.2: ``previsit_busy`` is no dead end. After a T.C. lookup at this booth and the patient's choice
+    (``on_existing`` ``resume``), the open visit goes on here: the same session, its answers kept."""
+    one = case(gen(), "dahiliye")
+    pod = pod_factory(one)
+    found = await pod.lookup(one.person.tc)
+    first = (await pod.session(found["lookup_id"])).json()
+    other = {"X-Forwarded-For": "10.0.0.7"}
+    r = await pod.client.post("/api/v1/booth/lookup", json={"tc": one.person.tc}, headers=other)
+    body = {"lookup_id": r.json()["lookup_id"], "choice_id": "c1", "confirmed": True}
+    r = await pod.client.post("/api/v1/booth/sessions", json=body, headers=other)
+    assert r.status_code == 409 and r.json()["error"]["code"] == "previsit_busy"
+    r = await pod.client.post("/api/v1/booth/sessions", json={**body, "on_existing": "resume"}, headers=other)
+    assert r.status_code == 201, r.text
+    assert r.json()["resumed"] is True and r.json()["session_id"] == first["session_id"]
+    rows = await pod.fetch("SELECT count(*) AS n FROM previsit_record")
+    assert rows[0]["n"] == 1
+
+
 async def test_a_ticket_of_another_kiosk_an_unknown_choice_and_an_unconfirmed_screen_are_refused(
     pod_factory, staff_headers
 ) -> None:

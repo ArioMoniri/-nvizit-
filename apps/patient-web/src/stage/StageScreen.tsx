@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
 import { Button, usePrefersReducedMotion } from "@onvizit/ui";
 import { useI18n } from "@/i18n/context";
 import { speechAllowed } from "@/i18n/legal";
@@ -1024,6 +1024,8 @@ export default function StageScreen({
 
   // ── the dock: one shape, its form by what is asked ──
   const ask = chat.ask;
+  /** One answer dock per question: a new question gets new keys, so their entrance plays every time. */
+  const dockKey = ask ? `${ask.kind}:${"q" in ask ? ask.q.item_id : ""}` : "none";
   const scriptDone = turn.at >= turn.steps.length;
   // The answer control comes with the question: not before the colleague has asked, never while waiting.
   const asked = scriptDone || !turn.steps.slice(turn.at).some((x) => x.kind === "lookaway" || (x.kind === "say" && x.role === "handover"));
@@ -1676,7 +1678,10 @@ export default function StageScreen({
               style={{ "--glow": micLive && turn.voiced ? Math.min(1, stt.level * 2.2).toFixed(2) : 0 } as React.CSSProperties}
               onSize={(z) => setSize((p) => (p.dh === z.h && p.dkw === z.w ? p : { ...p, dh: z.h, dkw: z.w }))}
             >
-              {dock.node}
+              {/* Keyed by the question (kit 3f.2, owner: "the answer options appear plain"): two questions in a
+                  row with the same answers (yes/no, or the same codes) reused the same buttons, so their
+                  designed entrance (sg-keyin, staggered by --i) ran only once per run of such questions. */}
+              <Fragment key={dockKey}>{dock.node}</Fragment>
             </Glass>
           </div>
           {dock.alt && !osk ? (
