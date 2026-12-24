@@ -16,6 +16,14 @@ html:has(.stg) {
   font-size: 16px;
   overflow: clip;
 }
+/* 3f.2 (owner, #271 item 4b): the small «1.20 « − + »» row over Viva's video is the overlay of a browser
+   extension (Video Speed Controller: the playback rate, rewind, slower, faster, forward), injected over every
+   <video> when the pod's Chrome profile has it. The booth never shows it to a patient; the kiosk should run a
+   profile without extensions. */
+vsc-controller,
+.vsc-controller {
+  display: none !important;
+}
 @media (min-aspect-ratio: 1/1) {
   html:has(.stg) {
     font-size: min(1.5vw, 2.28vh);
@@ -1255,6 +1263,17 @@ html:has(.stg) {
   flex: 1;
   min-width: 0;
 }
+/* 3f.2 (owner, #271 item 4a): a choice of two or three keys ("Evet, anlatayım" / "Bu kadar, başka yok") uses the
+   tray's whole width: side by side when every label fits on one line, else each key on a full row of its own */
+.sg-keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.sg-keys > .sg-key {
+  flex: 1 1 max-content;
+  min-width: 0;
+}
 /* keypad: flat keys on the page, no tray (glass needs content behind it; here there is none) */
 .sg-dock.is-flat {
   background: none;
@@ -1692,13 +1711,15 @@ html:has(.stg) {
     --dl: var(--sl);
   }
   .sg-dock:is([data-d="card"], [data-d="opts"]) > .sg-in {
-    width: min(var(--dw), calc(100vw - var(--sl) - 1.25rem));
+    width: min(var(--dw, 22.875rem), calc(100vw - var(--sl) - 1.25rem));
   }
   .stg[data-stage="call"]:not([data-kb]) .sg-dock:not([data-d="keypad"]) > .sg-in {
-    width: max(min(var(--dw), calc(100vw - var(--sl) - 1.25rem)), var(--sw));
+    /* 3f.2 (owner, #271 item 4a): every var() here has its fallback; the keys tray sets no --dw, and one
+       var() without a fallback made the whole width invalid, so the tray shrank to a ~150 px column */
+    width: max(min(var(--dw, 22.875rem), calc(100vw - var(--sl) - 1.25rem)), var(--sw, 0px));
   }
   .stg[data-stage="hv"] .sg-dock:not([data-d="keypad"]) > .sg-in {
-    width: min(max(var(--dw), var(--sw)), calc(var(--mx) - var(--ms) * 0.32 - var(--sl) - 1rem));
+    width: min(max(var(--dw, 22.875rem), var(--sw, 0px)), calc(var(--mx) - var(--ms) * 0.32 - var(--sl) - 1rem));
   }
   .sg-dock[data-d="card"] .sg-card {
     max-height: 50vh;
@@ -3591,4 +3612,32 @@ html:has(.stg) {
 .sg-tc-field:focus-visible {
   outline: none;
   box-shadow: none;
+}
+
+/* 3f.2 (on-site finding 16, #271): the 0–10 scale in the tray. Eleven keys in one row came out 41 px wide in a
+   landscape tray, below the 44 px a tap needs, so a tap near a key's edge could miss it. The tray's own width
+   decides: one row while every key keeps 3rem, else two rows (6 + 5), as on a phone. */
+.sg-dock[data-d="card"] .sg-card {
+  container-type: inline-size;
+  container-name: sg-card;
+}
+@container sg-card (max-width: 39rem) {
+  .sg-dock .pw-scale {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
+/* The scale's keys on the stage: the button reset above took their border, fill and centring, so each showed as
+   a bare digit at the start of a wide box, and a tap aimed at the digit could fall off the key. Their own shape
+   (booth.css), scoped to the stage the way the page counters are. */
+.stg .pw-scale__key {
+  border: 2px solid hsl(var(--hue) 55% 42%);
+  background: hsl(var(--hue) 70% 92%);
+  color: hsl(var(--hue) 70% 18%);
+  border-radius: var(--r-key);
+  min-height: 3.5rem;
+  font-weight: 800;
+  font-size: 1.4rem;
+  line-height: 1;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
 }

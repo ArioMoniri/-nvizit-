@@ -84,6 +84,14 @@ export function useStageLayout(character: "host" | "colleague", key: string): Re
         const b = box(n);
         if (getComputedStyle(n).visibility !== "hidden" && crossesHer(rest, b.left, b.right)) ceiling = Math.max(ceiling, b.bottom + 4);
       }
+      // 3f.2 (owner finding 7, #271): the island (the top row: the progress pill, the tools and the flag) never
+      // lies over her video. Her frame starts below it wherever it crosses her, so a clip that frames her face
+      // higher than her rest pose (her notepad held up to the screen) is never under it either.
+      let frameTop = 0;
+      for (const n of el.querySelectorAll<HTMLElement>(".sg-bar, .sg-hist, .sg-top")) {
+        const b = box(n);
+        if (getComputedStyle(n).visibility !== "hidden" && crossesHer(rest, b.left, b.right)) frameTop = Math.max(frameTop, b.bottom + 4);
+      }
       // the top band alone, before her words: where a question of the reference height starts its room
       const bandCeiling = ceiling;
       if (say) {
@@ -168,7 +176,8 @@ export function useStageLayout(character: "host" | "colleague", key: string): Re
         }
       }
 
-      const p = placeMascot({ rest, anchors, viewport: { width: W, height: H }, ceiling, cover, controls });
+      const placed = placeMascot({ rest, anchors, viewport: { width: W, height: H }, ceiling, cover, controls });
+      const p = placed.y < frameTop ? { ...placed, y: frameTop, mode: placed.mode === "rest" ? ("under" as const) : placed.mode } : placed;
       if (wordsFirst(p, anchors, ceiling, need, room, bare)) {
         el.dataset.peek = "gone";
         lastHair.current = null;
