@@ -214,9 +214,11 @@ def test_without_the_block_rule_the_model_scrambles_the_flow() -> None:
     the rules do, and the alternate cut flips between the model and the rules inside a block."""
     for visit in VISITS:
         rules = RULES[visit]
-        for mode, lane in LANES.items():
-            scrambled = run(visit, lane, coherent=False)
-            assert scrambled["split"] > rules["split"], (visit, mode)
+        splits = {mode: run(visit, lane, coherent=False)["split"] for mode, lane in LANES.items()}
+        # C-FLOW (kit 3f.2): the rules' order groups the complaint band, so a lane may now split no more
+        # blocks than the rules in one visit (nöroloji, the alternate cut); never fewer, and some lane more.
+        assert all(s >= rules["split"] for s in splits.values()), (visit, splits, rules["split"])
+        assert any(s > rules["split"] for s in splits.values()), (visit, splits, rules["split"])
         assert run(visit, alternate, coherent=False)["flips"] > 0, visit
 
 

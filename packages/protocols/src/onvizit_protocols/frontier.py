@@ -313,26 +313,96 @@ def active_modules(pack: CompiledPack, answers: Mapping[str, Any]) -> tuple[set[
 WARNING_SECTION = "warning_signs"
 
 
-def static_order(pack: CompiledPack, ids: Iterable[str]) -> list[str]:
-    """Tier first, red flags first within a tier, then catalogue order. Owner finding 16: a question of the
-    pack's "Önemli belirtiler" section (``warning_signs``: kardiyoloji's ``cp_breathless``, a RED-rule input
-    that is no red flag) is asked with the red flags of its tier, so the section is not opened again after
-    the medicines and the allergies. Ordering only, and only ever earlier (P2, P6)."""
+_RED_GATES: dict[str, frozenset[str]] = {}
 
-    def key(i: str) -> tuple[int, int, int]:
+#: C-FLOW (kit 3f.2, owner: "the whole flow must follow one pattern"): the phase of a question that is not in
+#: the safety band. Complaint first (its onset, then its severity, then the complaint's own questions, then
+#: the pain block), then the department's own questions (associated symptoms, details), then the health
+#: history, the medicines and the allergies; the history block of ``order_last`` (family, habits, fall risk)
+#: stays last.
+PHASE_ONSET = frozenset(
+    {"onset", "onset_amount", "onset_unit", "onset_days_count", "onset_weeks_count", "onset_months_count"}
+)
+PHASE_SEVERITY_NOW = ("severity", "severity_verbal")
+PHASE_SEVERITY_WORST = ("severity_peak", "severity_worst")
+
+
+def red_gates(pack: CompiledPack) -> frozenset[str]:
+    """Items whose answer can open a red flag or a RED-rule input (a trigger that reads them activates a
+    module or item holding one), plus the RED-rule inputs themselves (cached per pack hash). C-FLOW: these
+    keep the place they had (with the red flags of their tier), so no red flag is ever asked later."""
+    cached = _RED_GATES.get(pack.hash)
+    if cached is None:
+        reads = red_rule_inputs(pack)
+        flagged = {i for i, item in pack.items.items() if item.red_flag or i in reads}
+        flagged_modules = {pack.items[i].module for i in flagged if pack.items[i].module is not None}
+        found: set[str] = set(reads)
+        for t in pack.triggers:
+            if flagged.intersection(t.activate_items) or flagged_modules.intersection(t.activate_modules):
+                found.update(predicate_items(t.when))
+        cached = frozenset(i for i in found if i in pack.items)
+        _RED_GATES[pack.hash] = cached
+    return cached
+
+
+def safety_band(pack: CompiledPack, item_id: str) -> bool:
+    """A red flag, a question of the "Önemli belirtiler" section (owner finding 16), a RED-rule input or a
+    gate in front of one: asked first, in tier order, as before C-FLOW."""
+    item = pack.items[item_id]
+    return (
+        bool(item.red_flag) or getattr(item, "section", None) == WARNING_SECTION or item_id in red_gates(pack)
+    )
+
+
+def flow_phase(pack: CompiledPack, item_id: str) -> tuple[int, int]:
+    """(band, step) of the C-FLOW pattern for a question outside the safety band: band 1 the complaint
+    (step 0 onset, 1 severity now, 2 the complaint's own questions, 3 the pain block, 4 the worst severity),
+    band 2 the department's own questions, band 3 the history, the medicines and the allergies."""
+    item = pack.items[item_id]
+    section = getattr(item, "section", None)
+    if item_id in PHASE_ONSET:
+        return (1, 0)
+    if item_id in PHASE_SEVERITY_NOW:
+        return (1, 1)
+    if item_id in PHASE_SEVERITY_WORST:
+        return (1, 4)
+    if section == "complaint":
+        return (1, 2)
+    if section == "pain" or item.module == "pain":
+        return (1, 3)
+    if section in ("history", "medications"):
+        return (3, 0)
+    return (2, 0)
+
+
+def static_order(pack: CompiledPack, ids: Iterable[str]) -> list[str]:
+    """The safety band first (red flags, the "Önemli belirtiler" section, RED-rule inputs and the gates in
+    front of them), in the order it always had: tier first, red flags first within a tier, then catalogue
+    order (owner finding 16). Then C-FLOW (kit 3f.2): the other questions follow one pattern, the complaint
+    (onset, severity, its own questions, pain), then the department's questions, then the history, the
+    medicines and the allergies; tier, then catalogue order, within a step. Ordering only: a red flag or a
+    question that can open one is never asked later than before (P2, P6); no question is added or cut."""
+
+    def key(i: str) -> tuple[int, ...]:
         item = pack.items[i]
-        first = item.red_flag or getattr(item, "section", None) == WARNING_SECTION
-        return (_TIER_RANK[item.tier], 0 if first else 1, pack.order_index(i))
+        if safety_band(pack, i):
+            first = item.red_flag or getattr(item, "section", None) == WARNING_SECTION
+            return (0, _TIER_RANK[item.tier], 0 if first else 1, pack.order_index(i))
+        band, step = flow_phase(pack, i)
+        return (band, step, _TIER_RANK[item.tier], 0, pack.order_index(i))
 
     return sorted(ids, key=key)
 
 
 def follow_up_group(pack: CompiledPack, related: frozenset[str], item_id: str) -> int:
-    """0: red flag or required T0; 1: related to what the patient described; 2: the rest."""
-    item = pack.items[item_id]
-    if item.red_flag or item.tier == "T0":
+    """0: the safety band (:func:`safety_band`); 1: related to what the patient described; 2: the rest.
+    C-FLOW (kit 3f.2): a required T0 question outside the safety band (age, medicines, allergies) is no
+    longer pulled ahead of the complaint; it is still asked (T0 is never cut), in its phase. The complaint
+    band (:func:`flow_phase` band 1) is always related: the pain block stays next to the severity."""
+    if safety_band(pack, item_id):
         return 0
-    return 1 if item_id in related else 2
+    # The complaint's own band (onset, severity, its questions, pain) is what the patient described.
+    return 1 if item_id in related or flow_phase(pack, item_id)[0] == 1 else 2
 
 
 def follow_up_order(pack: CompiledPack, ids: Iterable[str], related: frozenset[str]) -> list[str]:
