@@ -225,6 +225,7 @@ class Settings:
     stt_wire: str = "contract"  # [stt.wire] contract | multipart | raw (voice/adapters/http_stt.py)
     stt_timeout_ms: int = 8000  # [stt.timeout_ms]
     stt_silence_commit_ms: int = 700  # [stt.silence_commit_ms]
+    stt_gate_margin_db: float = 9.0  # [stt.gate_margin_db] the gate opens this far over the room's noise
     hearing_interim_ms: int = 0  # [hearing.interim_ms] 0 = no interim transcripts (voice/stt.py)
     stt_api_key: str = ""  # [stt.api_key] only when the endpoint needs one
     tts_adapter: str = "elevenlabs"  # [tts.adapter]
@@ -469,6 +470,7 @@ def load_settings() -> Settings:
         stt_wire=_env_choice("ONVIZIT_STT_WIRE", "contract", ("contract", "multipart", "raw")),
         stt_timeout_ms=int(_env_bounded("ONVIZIT_STT_TIMEOUT_MS", 8000, 500, 30000)),
         stt_silence_commit_ms=int(_env_bounded("ONVIZIT_STT_SILENCE_COMMIT_MS", 700, 300, 2000)),
+        stt_gate_margin_db=float(_env_bounded("ONVIZIT_STT_GATE_MARGIN_DB", 9.0, 3.0, 30.0)),
         hearing_interim_ms=int(_env_bounded("ONVIZIT_HEARING_INTERIM_MS", 0, 0, 10000)),
         stt_api_key=_env("ONVIZIT_STT_API_KEY"),
         tts_adapter=_env_choice("ONVIZIT_TTS_ADAPTER", "elevenlabs", SPEECH_ADAPTERS),

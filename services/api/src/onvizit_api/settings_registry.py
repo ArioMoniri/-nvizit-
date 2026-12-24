@@ -824,6 +824,16 @@ _SPECS = (
         INFERENCE,
         {"type": "integer", "minimum": 300, "maximum": 2000, "default": 700},
     ),
+    # Mic fix (pod, 24 Dec): the gate in front of a request/response endpoint follows the room.
+    _spec(
+        "stt.gate_margin_db",
+        "number",
+        "3–30 dB over the room's noise floor; the gate stays between −60 and −36 dBFS",
+        "Settings › Speech to text",
+        "live",
+        INFERENCE,
+        {"type": "number", "minimum": 3, "maximum": 30, "default": 9},
+    ),
     # The hearing service of the STT lane (services/inference voice/hearing.py) and the booth's hint.
     _spec(
         "hearing.quiet_dbfs",

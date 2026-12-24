@@ -476,6 +476,17 @@
     },
     {
       "applied_by": "inference",
+      "bounds": "3–30 dB over the room's noise floor; the gate stays between −60 and −36 dBFS",
+      "default": 9,
+      "editable": true,
+      "key": "stt.gate_margin_db",
+      "last_probe": null,
+      "page": "Settings › Speech to text",
+      "takes_effect": "live",
+      "type": "number"
+    },
+    {
+      "applied_by": "inference",
       "bounds": "−70 to −20 dBFS; speech under it is too quiet (too far)",
       "default": -34,
       "editable": true,
@@ -2810,6 +2821,11 @@
       "maxProperties": 16,
       "type": "object"
     },
+    "stt.gate_margin_db": {
+      "maximum": 30,
+      "minimum": 3,
+      "type": "number"
+    },
     "stt.language": {
       "maxLength": 12,
       "pattern": "^(|[a-z]{2,3}(-[A-Za-z0-9]{2,8})?)$",
@@ -3279,6 +3295,7 @@
     "stt.content_type": "",
     "stt.file_field": "file",
     "stt.form_fields": {},
+    "stt.gate_margin_db": 9,
     "stt.language": "",
     "stt.languages": {},
     "stt.mode": "buffered",
