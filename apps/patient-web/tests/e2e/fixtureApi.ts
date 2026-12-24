@@ -503,8 +503,9 @@ export class FixtureApi {
     if (method === "POST" && /^answers\/[^/]+\/interpret$/.test(sub)) {
       if (this.scenario.legacy) return this.json(route, { error: { code: "not_found", message_tr: "Bulunamadı.", retryable: false } }, 404);
       const q = (this.state().question ?? {}) as Json;
-      // Like services/api: only the current question (`409 question_mismatch`).
-      if (sub.split("/")[1] !== q.item_id) return this.json(route, { error: { code: "question_mismatch", message_tr: "Soru değişti.", retryable: false } }, 409);
+      // Like services/api: only the current engine question (`409 question_mismatch`); the closing question for
+      // the doctor (dq-1, owner decision 106) is never one, so it is always refused (C-SIM finding 5).
+      if (sub.split("/")[1] !== q.item_id || q.item_id === "dq-1") return this.json(route, { error: { code: "question_mismatch", message_tr: "Soru değişti.", retryable: false } }, 409);
       const text = String(b.text ?? "");
       // Like services/api: `display` is the reply in proper spelling (the only form shown); `yes_no` is set
       // only when the whole reply is a yes/no word ("he", "aynen", "yoo"), for a check that is pending.
