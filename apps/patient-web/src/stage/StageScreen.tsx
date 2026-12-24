@@ -454,7 +454,9 @@ export default function StageScreen({
   // (above) drops the rest of the script and her speaking pose goes with the sound.
   // Sustained speech only (hooks/useStt.ts): a monitor's beep or a click is a frame or two, never a voice.
   const sustained = stt.voice.speech && stt.voice.sustained;
-  const patientOver = micLive && settings.bargeIn && (asideVoiced ? vadSpeech && sustained : overHer(stt.level, sustained, settings));
+  // After a touched or typed answer, or a question said again after a cut with no words (`turn.wordsOnly`), a
+  // sound stops none of her lines: only words (the turn) or a tap do.
+  const patientOver = micLive && settings.bargeIn && (asideVoiced ? vadSpeech && sustained : !turn.wordsOnly && overHer(stt.level, sustained, settings));
   const sayingSomething = speech.sounding !== null || speech.speaking !== null;
   useEffect(() => {
     if (patientOver && sayingSomething) hush();
@@ -622,7 +624,7 @@ export default function StageScreen({
       setTyped("");
       setHeardDraft(null);
     }
-    send({ type: "sent" });
+    send({ type: "sent", tapped: true });
     dispatch({ type: "patient", text: label, via: "chip", reply });
     run();
   };
@@ -632,7 +634,7 @@ export default function StageScreen({
     hush();
     setTyped("");
     setKb(false);
-    send({ type: "sent" });
+    send({ type: "sent", tapped: true });
     setHeardDraft(null);
     void onSend(sentFromField(text, heardDraft));
   };
@@ -1329,7 +1331,7 @@ export default function StageScreen({
             kind={listKind(ask.q.item_id) ?? "medicines"}
             voice={ask.voice}
             onDone={(drafts) => {
-              send({ type: "sent" });
+              send({ type: "sent", tapped: true });
               convo.submitEntries(ask, drafts);
             }}
             clarify={(entry, mode, history) => api.clarify(sessionId, ask.q.item_id, { entry, mode, history })}
@@ -1345,7 +1347,7 @@ export default function StageScreen({
               kind={ask.reply.kind}
               voice={false}
               onDone={(drafts) => {
-                send({ type: "sent" });
+                send({ type: "sent", tapped: true });
                 convo.listYes(ask, drafts.filter((d) => d.decision !== "dont_know"));
               }}
             />
@@ -1353,7 +1355,7 @@ export default function StageScreen({
             <ListReplyCard
               entries={ask.reply.entries}
               onYes={(drafts) => {
-                send({ type: "sent" });
+                send({ type: "sent", tapped: true });
                 convo.listYes(ask, drafts);
               }}
               onFix={() => dispatch({ type: "listFix" })}
