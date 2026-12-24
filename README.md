@@ -17,7 +17,7 @@ told-confirmation lines (534 en/ar/ru/tr), which Vida says live on the pod (deci
 
 **Kit 3f, delta: `onvizit-media-delta-da5b22386a15-4dd0872929c8.tar`** (16,967,680 bytes, sha256 fb0593a4…352d): clip
 manifest da5b22386a15 → 4dd0872929c8 (3,092 entries), on top of the 082b → da5b delta below. 173 new clips of Viva,
-rendered with ElevenLabs on 2026-12-24 (owner's approval, voice only): the 171 en/ar/ru lines no pack held (57 a
+rendered with the voice vendor on 2026-12-24 (owner's approval, voice only): the 171 en/ar/ru lines no pack held (57 a
 language) and 2 Turkish help/why lines (beyin cerrahisi `item:allergies:why`, göz `item:retinal_detachment_signs:help`).
 Same voice, model, settings `008b12e1c85864c4` and seed as the others; master = the playback copy (mp3_44100_128);
 a mouth envelope for each. 13,440 characters sent once (11,257 billed), no retry. Checked like the delta below:
@@ -59,7 +59,7 @@ two parts; join and check with its `.parts` as below): clip manifest 082bddd31a7
 **no new render**. It adds 2,026 of Viva's clips already rendered for the train (pack fe690cc51a68, same voice,
 model and settings `008b12e1c85864c4`): kit 3f's en/ar/ru lines (en 659, ar 667, ru 657) and 43 Turkish help/why
 lines, each with its master and its mouth envelope. Not in it: 171 en/ar/ru lines (57 a language) and 2 Turkish
-help lines that no pack holds yet (a second delta, after the ElevenLabs render), and the 134 told confirmations,
+help lines that no pack holds yet (a second delta, after the voice render), and the 134 told confirmations,
 which are Vida's, live (decision 202). Checked on a copy of the 082b media (less 3 clips not held here) with a delta
 of the same files: kit-3f's `onvizitctl` (7b6d7f8e) and the train's (9c26b2f5, which also adds the 2,026
 envelopes) give +2,026, then unchanged; `media.check` passes. `verify_manifest.py --check-objects --profile
