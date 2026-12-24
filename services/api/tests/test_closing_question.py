@@ -225,3 +225,30 @@ async def test_without_a_usable_translation_the_patients_words_are_written_alone
         assert '<span class="mt">Türkçe çevirisi yok</span>' in got["html"]
         assert "makine çevirisi" not in got["html"]
         assert bool(inference.translate_requests) is (scopes is None)
+
+
+async def test_the_questions_show_on_the_patients_own_summary(pod_factory) -> None:
+    """Owner decision (2026-12-24): the questions for the doctor are on the patient's end summary too, in
+    their own words as stored, the side question first; a session with none has an empty list."""
+    one = case(IdentityGenerator(seed=82), "dahiliye", age=52, sex="M")
+    pod = pod_factory(one, inference=SideInference(replies=[None]))
+    sid, state = await pod.begin(one.person.tc)
+    await pod.drive(sid, await pod.narrate(sid, "Birkaç gündür halsizim."), until="allergies")
+    assert (await _ask(pod, sid, "allergies", "bu ciddi mi"))["intent"] == "side_question"
+    r = await pod.client.get(f"/api/v1/sessions/{sid}/state")
+    await _to_closing(pod, sid, r.json())
+    assert (await _reply(pod, sid, "İlacımı bırakmalı mıyım?"))["screen"] == "story"
+    story = await pod.story(sid)
+    assert story.status_code == 200, story.text
+    assert story.json()["patient_questions"] == ["bu ciddi mi", "İlacımı bırakmalı mıyım?"]
+
+
+async def test_no_questions_no_section_on_the_summary(pod_factory) -> None:
+    one = case(IdentityGenerator(seed=83), "dahiliye", age=40, sex="F")
+    pod = pod_factory(one, inference=SideInference(replies=[None]))
+    sid, state = await pod.begin(one.person.tc)
+    state = await _to_closing(pod, sid, await pod.narrate(sid, "Birkaç gündür halsizim."))
+    assert (await _reply(pod, sid, "yok"))["screen"] == "story"
+    story = await pod.story(sid)
+    assert story.status_code == 200, story.text
+    assert story.json()["patient_questions"] == []

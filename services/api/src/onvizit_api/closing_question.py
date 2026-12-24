@@ -159,6 +159,25 @@ async def records(svc: BoothService, db: AsyncSession, loaded: Loaded) -> list[d
     return await translated(svc, db, loaded, out, language) if out and language != "tr" else out
 
 
+async def own_words(svc: BoothService, db: AsyncSession, loaded: Loaded) -> list[str]:
+    """Owner decision (2026-12-24): the questions for the doctor shown on the patient's own end summary,
+    exactly as stored, in the patient's own words and order (the same entries as :func:`records`, with no
+    translation and no lane call: the patient reads what they said)."""
+    out: list[str] = []
+    for e in side_replies.given(loaded):
+        if e.payload.get("topic") == "off_topic":
+            continue
+        words = await svc.s.vault.resolve_refs(db, e.payload["said_ref"])
+        if isinstance(words, str) and words.strip():
+            out.append(words.strip())
+    done = answered(loaded)
+    if done is not None and done.payload.get("text_ref"):
+        words = await svc.s.vault.resolve_refs(db, done.payload["text_ref"])
+        if isinstance(words, str) and words.strip():
+            out.append(words.strip())
+    return out
+
+
 async def translated(
     svc: BoothService, db: AsyncSession, loaded: Loaded, entries: list[dict[str, Any]], language: str
 ) -> list[dict[str, Any]]:

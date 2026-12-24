@@ -16,42 +16,14 @@ export function Printer() {
       </div>
     );
   }
+  // v1.0.1 (the owner: the old drawing was poor and overlapped the keys): a slim slot exactly the sheet's width,
+  // under it where the keys will be (they are hidden while it prints), drawn in CSS so it is crisp at every size.
   return (
-    <div className="sg-printer" aria-hidden="true">
-      <svg viewBox="0 0 320 132" preserveAspectRatio="xMidYMin meet">
-        <defs>
-          <linearGradient id="sg-pr-body" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stopColor="#ffffff" />
-            <stop offset="0.55" stopColor="#f1efea" />
-            <stop offset="1" stopColor="#dedad2" />
-          </linearGradient>
-          <linearGradient id="sg-pr-top" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stopColor="#3a4566" />
-            <stop offset="1" stopColor="#262e48" />
-          </linearGradient>
-          <radialGradient id="sg-pr-glint" cx="0.3" cy="0.15" r="0.6">
-            <stop offset="0" stopColor="#fff" stopOpacity="0.95" />
-            <stop offset="1" stopColor="#fff" stopOpacity="0" />
-          </radialGradient>
-          <filter id="sg-pr-soft" x="-20%" y="-20%" width="140%" height="160%">
-            <feGaussianBlur stdDeviation="6" />
-          </filter>
-        </defs>
-        {/* the soft contact shadow under it */}
-        <ellipse cx="160" cy="122" rx="140" ry="9" fill="#1d1d1f" opacity="0.16" filter="url(#sg-pr-soft)" />
-        {/* the body: one rounded clay block */}
-        <rect x="6" y="16" width="308" height="100" rx="30" fill="url(#sg-pr-body)" />
-        <rect x="6" y="16" width="308" height="100" rx="30" fill="url(#sg-pr-glint)" />
-        {/* the paper slot on top, in the jacket's navy */}
-        <rect x="14" y="10" width="292" height="22" rx="11" fill="url(#sg-pr-top)" />
-        <rect x="22" y="17" width="276" height="6" rx="3" fill="#141a2c" />
-        {/* the front: a soft output tray lip and the status light */}
-        <rect x="40" y="70" width="240" height="14" rx="7" fill="#e6e2da" />
-        <rect x="40" y="70" width="240" height="5" rx="2.5" fill="#fff" opacity="0.8" />
-        <circle className="sg-printer__led" cx="272" cy="46" r="7" />
-        <circle cx="270" cy="44" r="2.2" fill="#fff" opacity="0.9" />
-        <rect x="200" y="40" width="54" height="12" rx="6" fill="#e3dfd7" />
-      </svg>
+    <div className="sg-printer" aria-hidden="true" data-testid="printer">
+      <div className="sg-printer__slot" />
+      <div className="sg-printer__body">
+        <span className="sg-printer__led" />
+      </div>
     </div>
   );
 }

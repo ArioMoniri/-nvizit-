@@ -944,6 +944,8 @@ export const StoryView = z.object({
   sentences: z.array(z.object({ n: z.number(), text: z.string(), fact_ids: z.array(z.string()) })),
   decision: z.enum(["approved", "not_approved"]).nullable(),
   can_decide: z.boolean(),
+  /** The questions the patient typed for the doctor, as stored, in the visit's language (owner decision). */
+  patient_questions: z.array(z.string()).catch([]).default([]),
 });
 export type StoryView = z.infer<typeof StoryView>;
 
