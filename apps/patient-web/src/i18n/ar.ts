@@ -469,6 +469,7 @@ export const ar: Dict = {
     title: "ملخص مقابلتكم المسبقة",
     told: "ما أخبرتمونا به",
     yourQuestions: "أسئلتكم للطبيب",
+    yourQuestionsProxy: "الأسئلة للطبيب",
     department: "القسم",
     fixHint: "يمكنكم تصحيح أي معلومة خاطئة بلمسها.",
     readToMe: "اقرأه لي",

@@ -463,6 +463,7 @@ export const en: Dict = {
     title: "Your pre-visit summary",
     told: "What you told us",
     yourQuestions: "Your questions for the doctor",
+    yourQuestionsProxy: "Questions for the doctor",
     department: "Department",
     fixHint: "You can tap any wrong information to correct it.",
     readToMe: "Read it to me",

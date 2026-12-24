@@ -496,7 +496,7 @@ export default function StageStory({
                         </ol>
                         {story.patient_questions.length > 0 ? (
                           <section className="sg-paper__asks" data-testid="story-questions">
-                            <h3 className="sg-paper__section">{t.summary.yourQuestions}</h3>
+                            <h3 className="sg-paper__section">{state.informant === "proxy" ? t.summary.yourQuestionsProxy : t.summary.yourQuestions}</h3>
                             <ul>
                               {story.patient_questions.map((q, i) => (
                                 <li key={i}>{q}</li>

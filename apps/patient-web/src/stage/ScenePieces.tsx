@@ -58,20 +58,18 @@ function quad(p0: [number, number], p1: [number, number], p2: [number, number], 
  * paper at its place, lifts a little, folds its two top corners to the centre line (first fold, tipped
  * back in perspective, the flaps' backs shaded), then closes its halves along the centre (second fold,
  * turned on its long axis, the wing shaded) into a plane; it rests a beat, then glides away on one smooth
- * ease-in-out arc toward the top corner on the inline end, nose along its path, banking gently, with a soft
- * trail drawn behind it. Transforms and opacity only (plus the outline morph); `skip` (a new number) ends
+ * ease-in-out arc toward the top corner on the inline end, nose along its path, banking gently (no trail:
+ * the owner, v1.0.1). Transforms and opacity only (plus the outline morph); `skip` (a new number) ends
  * it at once. Calls `onDone` once.
  */
 export function PaperPlane({ from, rtl, skip, onDone, foldMs, holdMs = 0, flyMs }: { from: DOMRect; rtl: boolean; skip: number; onDone: () => void; foldMs: number; holdMs?: number; flyMs: number }) {
   const wrap = useRef<HTMLDivElement>(null);
-  const trail = useRef<SVGPathElement>(null);
   const anims = useRef<Animation[]>([]);
   const done = useRef(onDone);
   useEffect(() => {
     done.current = onDone;
   });
   const W = typeof window === "undefined" ? 1280 : window.innerWidth;
-  const H = typeof window === "undefined" ? 900 : window.innerHeight;
   const cx = from.left + from.width / 2;
   const cy = from.top + from.height / 2;
   const side = rtl ? -1 : 1;
@@ -149,18 +147,7 @@ export function PaperPlane({ from, rtl, skip, onDone, foldMs, holdMs = 0, flyMs 
       kf.push({ transform: `translate(${q.x.toFixed(1)}px, ${q.y.toFixed(1)}px) rotate(${rot.toFixed(2)}deg) scale(${(kx * s * bank).toFixed(4)}, ${(ky * s).toFixed(4)})`, opacity: t > 0.85 ? 1 - (t - 0.85) / 0.15 : 1, offset: t });
     }
     const fly = el.animate(kf, { duration: flyMs, delay: foldMs + holdMs, easing: "cubic-bezier(0.32, 0, 0.45, 1)", fill: "forwards" });
-    const t = trail.current;
-    const draw = t
-      ? t.animate(
-          [
-            { strokeDashoffset: 1, opacity: 0.4 },
-            { strokeDashoffset: 0.25, opacity: 0.35, offset: 0.65 },
-            { strokeDashoffset: 0, opacity: 0 },
-          ],
-          { duration: flyMs, delay: foldMs + holdMs + 150, easing: "cubic-bezier(0.4, 0, 0.6, 1)", fill: "both" },
-        )
-      : null;
-    anims.current = [...fold, fly, ...(draw ? [draw] : [])];
+    anims.current = [...fold, fly];
     let live = true;
     void fly.finished.then(
       () => live && done.current(),
@@ -178,13 +165,8 @@ export function PaperPlane({ from, rtl, skip, onDone, foldMs, holdMs = 0, flyMs 
     if (skip) for (const a of anims.current) a.finish();
   }, [skip]);
 
-  // The trail: the same arc, in stage coordinates.
-  const d = `M${cx} ${cy} Q ${cx + p1[0]} ${cy + p1[1]}, ${cx + tx} ${cy + ty}`;
   return (
     <div className="sg-plane" aria-hidden="true">
-      <svg className="sg-plane__trail" width={W} height={H} viewBox={`0 0 ${W} ${H}`}>
-        <path ref={trail} d={d} pathLength={1} />
-      </svg>
       <div ref={wrap} className="sg-plane__sheet" style={{ left: from.left, top: from.top, width: from.width, height: from.height }}>
         <svg viewBox="0 0 120 160" preserveAspectRatio="none">
           <defs>
