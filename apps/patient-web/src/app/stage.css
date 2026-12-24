@@ -2838,3 +2838,31 @@ vsc-controller,
   outline: none;
   box-shadow: none;
 }
+
+/* 3f.2 (on-site finding 16, #271): the 0–10 scale in the tray. Eleven keys in one row came out 41 px wide in a
+   landscape tray, below the 44 px a tap needs, so a tap near a key's edge could miss it. The tray's own width
+   decides: one row while every key keeps 3rem, else two rows (6 + 5), as on a phone. */
+.sg-dock[data-d="card"] .sg-card {
+  container-type: inline-size;
+  container-name: sg-card;
+}
+@container sg-card (max-width: 39rem) {
+  .sg-dock .pw-scale {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
+/* The scale's keys on the stage: the button reset above took their border, fill and centring, so each showed as
+   a bare digit at the start of a wide box, and a tap aimed at the digit could fall off the key. Their own shape
+   (booth.css), scoped to the stage the way the page counters are. */
+.stg .pw-scale__key {
+  border: 2px solid hsl(var(--hue) 55% 42%);
+  background: hsl(var(--hue) 70% 92%);
+  color: hsl(var(--hue) 70% 18%);
+  border-radius: var(--r-key);
+  min-height: 3.5rem;
+  font-weight: 800;
+  font-size: 1.4rem;
+  line-height: 1;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
