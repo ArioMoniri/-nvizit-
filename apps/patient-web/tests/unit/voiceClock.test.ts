@@ -198,7 +198,9 @@ describe("the lips follow the voice (lib/voiceClock)", () => {
     const late = vi.fn();
     followVoice(asVideo(video), asAudio(voice), late);
     voice.paused = false;
-    voice.fire("play");
+    voice.fire("play"); // primed on the voice's time, not refused
+    expect(late).not.toHaveBeenCalled();
+    voice.fire("playing"); // heard: the lips play
     expect(late).not.toHaveBeenCalled();
     expect(video.plays).toBe(1);
     // Not lent: the same video under another voice is refused, as before.

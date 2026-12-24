@@ -143,9 +143,11 @@ export function followVoice(video: HTMLVideoElement, voice: HTMLAudioElement, on
   /** The voice is asked to play: the lips are put on its time, still, until it is really heard. */
   const prime = () => {
     if (stopped || late) return;
-    const lips = keyOf(video.currentSrc || video.src);
+    // As at the start: a lent Turkish line video (decision A, `?lent=1`) follows the line's own voice.
+    const src = video.currentSrc || video.src;
+    const lips = keyOf(src);
     const said = keyOf(voice.currentSrc || voice.src);
-    if (lips && said !== lips) return giveUp();
+    if (lips && said !== lips && !LENT.test(src)) return giveUp();
     if (Math.abs(video.currentTime - voice.currentTime) > 0.01) {
       try {
         video.currentTime = voice.currentTime;
