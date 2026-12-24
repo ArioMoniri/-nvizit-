@@ -12,6 +12,7 @@ import {
   plan,
   shownStep,
   turnReducer,
+  velaIntroAt,
   type Line,
   type TurnEvent,
   type TurnSettings,
@@ -241,5 +242,19 @@ describe("hotfix 1.0.0a: Viva speaks only in a real lip-synced video", () => {
     const plain: TurnSettings = { ...settings, handoverVideo: null, returnVideo: null, lipOnly: true };
     const st = run([{ type: "lines", lines: [followup], settings: plain }]);
     expect(kinds(st)).toEqual(["vela:handover", "lookaway", "colleague:line", "lookback"]);
+  });
+
+  it("3f.2: Vela's introduction comes before a return or hand-over line that is hers now", () => {
+    const lip: TurnSettings = { ...settings, lipOnly: true, returnVideo: null, handoverVideo: null };
+    // A return owed and no video of it: before everything, and planned before the return line.
+    expect(velaIntroAt([signed], lip, true)).toBe(0);
+    const meet: Line = { id: -2000, text: "Ben Vela.", source: "side", speaker: "vela", meet: true };
+    const st = turnReducer({ ...initialTurn, owesReturn: true }, { type: "lines", lines: [meet, signed], settings: lip });
+    expect(kinds(st).slice(0, 2)).toEqual(["vela:line", "vela:return"]);
+    expect(st.steps[0]!.kind === "say" && st.steps[0]!.line.text).toBe("Ben Vela.");
+    // A hand-over without its video: before the colleague's question.
+    expect(velaIntroAt([signed, followup], lip, false)).toBe(1);
+    // Everything of Viva's has its video: nothing of Vela's, no introduction.
+    expect(velaIntroAt([signed, followup], settings, false)).toBe(-1);
   });
 });

@@ -35,6 +35,8 @@ export interface Line {
   /** Its video was made from a voice since regenerated: the host listens while it plays (owner decision 110). */
   listen?: boolean;
   speaker?: LineSpeaker;
+  /** 3f.2: Vela's signed introduction, said before anything else of hers in the turn (the return line too). */
+  meet?: boolean;
 }
 
 export type Step =
@@ -290,6 +292,24 @@ function asksOffscreen(line: Line, settings: TurnSettings): boolean {
   return voiceOf(line, settings) !== "host" && (line.source === "followup" || !!line.question);
 }
 
+/**
+ * 3f.2 (owner) with hotfix 1.0.0a: where Vela's introduction goes in a batch of lines (before the first thing
+ * of hers the turn will say), or -1 when nothing of hers is said. Lines of Viva's without a real lip-synced video,
+ * and the hand-over and return lines without theirs, are hers when `lipOnly` is on.
+ */
+export function velaIntroAt(lines: readonly Line[], settings: TurnSettings, owesReturn: boolean): number {
+  const moved = (video: string | null | undefined) => !!settings.lipOnly && !video;
+  const withColleague = settings.colleagueMode !== "off";
+  if (owesReturn && withColleague && lines.length > 0 && settings.returnLine.trim() && moved(settings.returnVideo)) return 0;
+  return lines.findIndex(
+    (l) =>
+      l.speaker === "vela" ||
+      l.source === "side" ||
+      (!!settings.lipOnly && voiceOf(l, settings) === "host" && (!l.video || !!l.listen)) ||
+      (asksOffscreen(l, settings) && withColleague && !!settings.handoverLine.trim() && moved(settings.handoverVideo)),
+  );
+}
+
 /** The steps for a batch of lines: who says what, with the hand-over around a question asked off screen. */
 export function plan(lines: readonly Line[], settings: TurnSettings, owesReturn: boolean, own: number): { steps: Step[]; own: number } {
   const steps: Step[] = [];
@@ -303,10 +323,13 @@ export function plan(lines: readonly Line[], settings: TurnSettings, owesReturn:
    */
   const hostSay = (role: "line" | "return" | "handover", line: Line): Step =>
     !settings.lipOnly || (line.video && !line.listen) ? { kind: "say", by: "host", role, line } : { kind: "say", by: "vela", role, line: { ...line, video: null, clip: null } };
+  // 3f.2 with 1.0.0a: her introduction comes before a return line that is hers now (no video of Viva's for it).
+  if (lines[0]?.meet) steps.push({ kind: "say", by: "vela", role: "line", line: { ...lines[0], video: null } });
   if (owesReturn && withColleague && lines.length > 0 && settings.returnLine.trim()) {
     steps.push(hostSay("return", mine(settings.returnLine.trim(), settings.returnVideo)));
   }
   lines.forEach((line, i) => {
+    if (i === 0 && line.meet) return;
     if (line.source === "side") {
       // Owner decision 105: a side line is Vela's (its speaker comes from the api's single rule), voice only.
       steps.push({ kind: "say", by: "vela", role: "line", line: { ...line, video: null } });

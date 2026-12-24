@@ -57,7 +57,7 @@ import { idleStep, initialIdle, playable, seedOf, seeded, type IdleClock, type I
 import { COLLEAGUE_CLIPS, HOST_CLIPS, MANIFEST, colleagueFrame, frame, initialMascot, mascotReducer, type ClipInfo, type Frame, type MascotSettings } from "./mascot";
 import { markQuiet, markRecorded, markStageIntro, markVelaMet, stageIntroSeen, toldQuiet, velaMet } from "./session";
 import { tcIntroSaid } from "./useTcIntro";
-import { BARGE_LEVEL, currentStep, heardVoice, initialTurn, isAsideEcho, overHer, phaseOf, shownStep, turnReducer, voiceOf, type Line, type Step, type TurnSettings, type Voice } from "./turn";
+import { BARGE_LEVEL, currentStep, heardVoice, initialTurn, isAsideEcho, overHer, phaseOf, shownStep, turnReducer, velaIntroAt, voiceOf, type Line, type Step, type TurnSettings, type Voice } from "./turn";
 import { distanceHint, hearingLine, poorReason, type HearingKey, type HearingVerdict } from "./hearing";
 import { countHearing } from "./hearingCount";
 import { distanceOf, qualityOf } from "@/lib/vad";
@@ -439,11 +439,11 @@ export default function StageScreen({
     // line the api voices with Vela only at its TTS answer (no clip of the host's on that pod) is the clip
     // manifest's to fix (#487), not a reason to name Vela before a line the host may well say herself.
     // Owner hotfix 2026-12-24 (1.0.0a): a line of Viva's without a real lip-synced video is Vela's too (turn.plan).
-    const velaMay = (l: Line) => l.speaker === "vela" || l.source === "side" || (!!settings.lipOnly && voiceOf(l, settings) === "host" && (!l.video || !!l.listen));
+    // The hand-over and return lines without their videos are hers too, so the introduction may come first of all.
     const meet = velaIntro.replace(/\{name\}/g, presentation.vela.name).trim();
-    const first = meet && !velaMet(sessionId) ? lines.findIndex(velaMay) : -1;
+    const first = meet && !velaMet(sessionId) ? velaIntroAt(lines, settings, turn.owesReturn) : -1;
     if (first >= 0) {
-      lines.splice(first, 0, { id: VELA_MEET_ID, text: meet, source: "side", speaker: "vela", video: null });
+      lines.splice(first, 0, { id: VELA_MEET_ID, text: meet, source: "side", speaker: "vela", video: null, meet: true });
     }
     // #429: words heard and not yet sent when a new turn starts are dropped with their socket: a final still
     // on its way for them is never read as the answer to what she asks now. (Nothing heard: the same socket.)
@@ -825,14 +825,13 @@ export default function StageScreen({
     const key = sayHost.line.clip ?? "";
     lipsFallback(lineVideos.ready ? (key ? "no line video for this clip key" : "line has no clip key (live speech)") : "line video index not loaded", key || sayHost.line.text.slice(0, 40));
   }, [phase, sayHost, lip, lineVideos.ready]);
+  // Owner hotfix 2026-12-24 (1.0.0a): while Vela speaks (her own lines and every line of Viva's without a real
+  // lip-synced video), Viva stays on her listening video, facing the patient: no turn away, no drawn mouth.
+  const velaNow = phase === "colleague" && voiceAt(step) === "vela";
   useEffect(() => {
     // On video the colleague is seen, so she does not look off-frame: she waits in the corner.
-    // Owner hotfix 2026-12-24 (1.0.0a): while Vela speaks (her own lines and every line of Viva's without a real
-    // lip-synced video), Viva stays on her listening video, facing the patient: no turn away, no drawn mouth.
-    const velaNow = phase === "colleague" && voiceAt(step) === "vela";
-    toMascot({ type: "turn", phase: withHim || (video && vidaTurn && phase === "lookback") ? "idle" : velaNow ? "listening" : phase, lip });
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- who speaks the step is read with the phase
-  }, [phase, lip, video, vidaTurn, withHim, step?.kind === "say" ? step.by : null]);
+    toMascot({ type: "turn", phase: velaNow ? "listening" : withHim || (video && vidaTurn && phase === "lookback") ? "idle" : phase, lip });
+  }, [phase, lip, video, vidaTurn, withHim, velaNow]);
   // RB-54: while the patient answers Vida he notes on his tablet: no pen, a soft tap now and then.
   const tablet = noteSound(vidaTurn) === "tablet";
   const mascotSettings: MascotSettings = { clips: presentation.mascot.clips_enabled, penSound: presentation.pen_sound.enabled && !tablet, penVolume: presentation.pen_sound.volume, rate };
