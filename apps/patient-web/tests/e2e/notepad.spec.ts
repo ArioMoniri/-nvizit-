@@ -70,7 +70,9 @@ test("notepad: she turns it to the patient, the sharp page fills the screen with
   expect(z).not.toBeCloseTo(1, 2);
   const still = cam.locator("img.sg-turnpad__still");
   await expect(still).toHaveAttribute("src", /notepad-turn-landscape-last\.webp$/);
-  await expect(still).toHaveAttribute("data-on", "");
+  // The clip played to its end: it stays, held on that frame (nothing is swapped); its still waits unseen.
+  await expect(still).not.toHaveAttribute("data-on", /.*/);
+  await expect(cam.locator("video.sg-turnpad__clip")).toBeVisible();
   // The frame as it was drawn: never stretched.
   const sb = (await still.boundingBox())!;
   expect(sb.width / sb.height).toBeCloseTo(1920 / 1080, 2);

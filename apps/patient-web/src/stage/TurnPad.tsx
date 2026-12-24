@@ -120,7 +120,11 @@ export function TurnPad({
   const zoomed = phase === "zoom" || phase === "page";
   // Kit 3f.2 (owner finding 10): the clip and its own last frame move as one camera, so the last frame the clip
   // shows and the first one of the page are the same picture at the same place and scale; the page is written
-  // on it. A clip cut short by a tap (another frame) crossfades onto it during the move.
+  // on it. A clip that played to its end stays on the screen, held on that frame, through the move, the page and
+  // the way out: nothing is swapped, so no browser's own colours for a video (Safari's differ from an image's,
+  // about 6 levels) can show as a change. The still (the same frame) stands in where there is no clip (reduced
+  // motion, a clip that cannot load), and a clip cut short by a tap (another frame) crossfades onto it during
+  // the move.
   const camera: CSSProperties | undefined =
     clipFit && stillFit
       ? still
@@ -137,7 +141,7 @@ export function TurnPad({
   const stillEarly = !!zoom && zoom.s < 1;
   /** The clip played to its end (its last frame on the screen), not cut short. */
   const [ended, setEnded] = useState(false);
-  const matchedOn = still || phase !== "turn";
+  const matchedOn = still || (!ended && (zoomed || (phase === "closing" && back)));
 
   // Finding 8: the summary list scrolls inside the board, and only it. A wheel or a trackpad anywhere on the
   // board scrolls the list (never the page under it, so the board never moves or bounces); a finger dragged on
@@ -231,7 +235,7 @@ export function TurnPad({
           ) : null}
           {matched ? (
             // eslint-disable-next-line @next/next/no-img-element -- the clip's own last frame, bundled
-            <img className="sg-turnpad__still" src={files.still} alt="" aria-hidden="true" data-matched="" data-on={matchedOn ? "" : undefined} style={{ transitionDuration: `${ended || still ? 0 : ZOOM_MS}ms` }} />
+            <img className="sg-turnpad__still" src={files.still} alt="" aria-hidden="true" data-matched="" data-on={matchedOn ? "" : undefined} style={{ transitionDuration: `${still ? 0 : ZOOM_MS}ms` }} />
           ) : null}
         </div>
       ) : null}
