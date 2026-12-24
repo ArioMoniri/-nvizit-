@@ -164,8 +164,12 @@ describe("#472: what the microphone heard carries over", () => {
   it("a tap on the words being heard opens them in the field", async () => {
     await open();
     await speak("dün akşam başladı");
-    const tile = document.querySelector(".sg-heard [data-edit]") as HTMLElement;
-    expect(tile).not.toBeNull();
+    // The tile is editable once the dock listens (and has the words): on a slow runner a render later.
+    const tile = await waitFor(() => {
+      const found = document.querySelector(".sg-heard [data-edit]") as HTMLElement | null;
+      expect(found).not.toBeNull();
+      return found!;
+    });
     fireEvent.click(tile);
     expect((await field()).value).toBe("dün akşam başladı");
   }, 40_000);
