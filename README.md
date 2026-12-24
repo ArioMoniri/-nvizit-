@@ -1,5 +1,20 @@
 # Media pack (not code)
 
+**v1.0.0 candidate after C-BARGEIN's renders: clip manifest `cbcbb977bb39`** (3,394 entries) = `75cd360f68e2` + 171
+Viva clips. They're the en/ar/ru lines the train's own texts want that 75cd lacked, from C-BARGEIN's 173 (delta
+da5b → 4dd0, media/pack 2f9148f7). The other 2 (tr help/why lines) aren't the train's texts and are left out.
+150 of the 171 keys were rendered once before (the revision 33 pack 1dd5, the same voice, model and settings,
+other audio); these entries are the new renders. With them, every clip the train's texts want is here except the
+told-confirmation lines (534 en/ar/ru/tr), which Vida says live on the pod (decision 202).
+- Full pack `onvizit-media-cbcbb977bb39.tar` (409,241,600 bytes, sha256 d10c996a…be94, five parts plus `.parts`):
+  3,394 clips, 76 videos, 2,691 masters, envelopes for every clip.
+- Delta `onvizit-media-delta-75cd360f68e2-cbcbb977bb39.tar` (16,752,640 bytes, sha256 041e93e5…033c): 171 clips and
+  171 envelopes on top of the 75cd pack.
+- The manifest to commit on the train: branch `claude/train-clips-cbcb` (content/clips/manifest.json only).
+- Checked with the train's code (05f1faa9): `media.check`, `verify_manifest.py --profile onprem --check-objects` OK,
+  import of the full pack (a second import changes nothing), and the delta applied to the 75cd pack (the same clip
+  files as the full pack; a second apply changes nothing).
+
 **Kit 3f, delta: `onvizit-media-delta-da5b22386a15-4dd0872929c8.tar`** (16,967,680 bytes, sha256 fb0593a4…352d): clip
 manifest da5b22386a15 → 4dd0872929c8 (3,092 entries), on top of the 082b → da5b delta below. 173 new clips of Viva,
 rendered with ElevenLabs on 2026-12-24 (owner's approval, voice only): the 171 en/ar/ru lines no pack held (57 a
