@@ -1,7 +1,7 @@
 """Runs the production lane code against a live OpenAI-compatible endpoint (vLLM on the GPU).
 
 Environment: ONVIZIT_LLM_BASE_URL (e.g. https://<ip-dashed>.sslip.io/v1), ONVIZIT_LLM_API_KEY,
-ONVIZIT_LLM_MODEL (default Qwen/Qwen3-30B-A3B-Instruct-2507). The same anonymiser, structured
+ONVIZIT_LLM_MODEL (required: there is no built-in model name). The same anonymiser, structured
 outputs and validators as in production are used, so numbers reflect what the booth would get.
 """
 

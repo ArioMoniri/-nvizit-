@@ -21,7 +21,7 @@ import { BACKUP_SETTINGS_HREF, BackupsScreen } from "@/screens/onprem/Backups";
 import { TracesScreen, turnsOf } from "@/screens/onprem/Traces";
 import { ReportsScreen } from "@/screens/onprem/Reports";
 import { TelemetryScreen } from "@/screens/onprem/Telemetry";
-import { AccessLinksScreen, ConnectionsScreen } from "@/screens/onprem/Connections";
+import { AccessLinksScreen, ConnectionsScreen, rowState } from "@/screens/onprem/Connections";
 import { alertText, PodHealthSection, seesPodHealth, type PodHealthDoc } from "@/screens/onprem/PodHealth";
 import { PromptsScreen } from "@/screens/onprem/Prompts";
 import { SettingsScreen } from "@/screens/onprem/Settings";
@@ -1519,6 +1519,24 @@ describe("connections (RB-38)", () => {
     fireEvent.click(within(appt).getByRole("button", { name: "1 çağrı" }));
     expect(within(appt).getByRole("list").textContent).toMatch(/POST \/lookup · 503 · 90 ms/);
     expect(within(table).getByRole("row", { name: /Higgsfield/ }).textContent).toMatch(/Çağrı yok/);
+  });
+
+  it("site P0 2026-12-23: a model name off the allow list reads \"Model izinli değil\", whatever its earlier calls", async () => {
+    const row = { last_success_at: "2026-12-23T07:00:00Z", last_error_at: null, last_error_code: null, p50_ms: 900, p95_ms: 1200, calls_1h: 0, calls_24h: 40, error_rate_1h: null, error_rate_24h: 0, recent: [], state: "up" };
+    renderInShell(<ConnectionsScreen />, {}, {
+      "GET /eval-runs": json({ lanes: ["extraction"], runs: [] }),
+      "GET /telemetry/endpoints": json({
+        inference_reachable: true,
+        endpoints: [{ ...row, service: "inference", endpoint: "model", availability: { mode: "not_allowed", reason: "model_not_allowed" } }],
+      }),
+    });
+    const table = await screen.findByRole("table", { name: "Uç noktalar" });
+    const model = within(table).getAllByRole("row")[1]!;
+    expect(model.textContent).toMatch(/Model izinli değil.*model\.allowed_names/);
+    expect(model.textContent).not.toMatch(/Çalışıyor/);
+    expect(rowState({ state: "up", availability: { mode: "not_allowed", reason: "model_not_allowed" } })).toEqual(["alarm", "Model izinli değil"]);
+    expect(rowState({ state: "unknown", availability: { mode: "not_configured", reason: "model_name_not_set" } })).toEqual(["neutral", "Yapılandırılmadı"]);
+    expect(rowState({ state: "up", availability: null })).toEqual(["ok", "Çalışıyor"]);
   });
 
   it("RB-40: shows the last model evaluation of each lane, read-only, with its telemetry", async () => {

@@ -47,9 +47,14 @@ def load_fixture(name: str) -> Any:
     return json.loads((FIXTURES / name).read_text(encoding="utf-8"))
 
 
+#: The stand-in model name of these tests (never a real model's).
+TEST_MODEL = "test-model-a"
+
+
 @pytest.fixture
 def settings(tmp_path: Path) -> Settings:
     return Settings(
+        llm_model=TEST_MODEL,
         api_base_url=API,
         internal_token=OUTBOUND_TOKEN,
         internal_tokens={"api": TOKEN, "booth_bff": BFF_TOKEN, "metrics": METRICS_TOKEN},
@@ -96,7 +101,7 @@ def client(make_client) -> TestClient:
     return make_client()
 
 
-def chat_response(content: str, model: str = "Qwen/Qwen3-30B-A3B-Instruct-2507") -> httpx.Response:
+def chat_response(content: str, model: str = TEST_MODEL) -> httpx.Response:
     return httpx.Response(
         200,
         json={

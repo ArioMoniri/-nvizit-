@@ -19,6 +19,10 @@ import { SpeechQueue, type SpeechItem } from "./speech";
  */
 export function useSpeech(enabled: boolean, lang: Lang, hold: boolean) {
   const [speaking, setSpeaking] = useState<number | null>(null);
+  /** The line whose audio is really heard now (its "playing" event, until it pauses, ends or fails): what a
+   * figure that talks with the voice follows (owner decision 202: Vida's live told confirmation). */
+  const [sounding, setSounding] = useState<number | null>(null);
+  const speakingId = useRef<number | null>(null);
   const audio = useRef<HTMLAudioElement | null>(null);
   const settle = useRef<(() => void) | null>(null);
   const clips = useRef(new Map<string, Promise<string | null>>());
@@ -88,7 +92,10 @@ export function useSpeech(enabled: boolean, lang: Lang, hold: boolean) {
           const done = () => {
             a.onended = null;
             a.onerror = null;
+            a.onplaying = null;
+            a.onpause = null;
             settle.current = null;
+            setSounding(null);
             resolve(!failed);
           };
           settle.current = done;
@@ -107,6 +114,9 @@ export function useSpeech(enabled: boolean, lang: Lang, hold: boolean) {
             onFirst.current = heard ? () => heard(item ? (voiceOf.current.get(item.text) ?? (item.clip ? null : "vela")) : null) : null;
             if (onFirst.current) a.addEventListener("playing", onFirst.current, { once: true });
           }
+          const id = speakingId.current;
+          a.onplaying = () => setSounding(current() ? id : null);
+          a.onpause = () => setSounding(null);
           a.src = url;
           applySpeechRate(a);
           try {
@@ -144,6 +154,7 @@ export function useSpeech(enabled: boolean, lang: Lang, hold: boolean) {
       onSpeaking: (id) => {
         const item = id === null ? undefined : byId.current.get(id);
         speakingItem.current = item ?? null;
+        speakingId.current = id;
         firstAudio.current = item ? lineStarted(item.text, item.clip) : null;
         setSpeaking(id);
       },
@@ -202,7 +213,7 @@ export function useSpeech(enabled: boolean, lang: Lang, hold: boolean) {
   /** Who speaks a text spoken live, once the api has answered; undefined until then. */
   const speakerOf = useCallback((text: string): Speaker | undefined => voices.get(text), [voices]);
 
-  return { say, replay, stop, speaking, level, progress, speakerOf };
+  return { say, replay, stop, speaking, sounding, level, progress, speakerOf };
 }
 
 type Capturable = HTMLAudioElement & { captureStream?: () => MediaStream; mozCaptureStream?: () => MediaStream };

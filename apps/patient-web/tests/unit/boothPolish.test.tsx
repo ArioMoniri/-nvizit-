@@ -130,11 +130,13 @@ describe("RB-54 Vida's tablet", () => {
 });
 
 describe("RB-55 who is speaking", () => {
-  it("Vida is heard only through her own cached clip; her line without one, and a host line the api gave Vela, are Vela's", () => {
+  it("Vida is heard through his own cached clip or, for a told confirmation, his live voice (decision 202); his line without either, and a host line the api gave Vela, are Vela's", () => {
     const q: Line = { id: 1, text: "İlacın adını hatırlıyor musunuz?", question: true, source: "followup" };
     expect(heardVoice("colleague", "/api/v1/clips/vida-1.mp3")).toBe("colleague");
     expect(heardVoice("colleague", q.clip)).toBe("vela");
-    expect(heardVoice("colleague", null, "vida")).toBe("vela");
+    // Owner decision 202: a told confirmation has no clip; the api had Vida say it live (`tts` "vida"): his.
+    expect(heardVoice("colleague", null, "vida")).toBe("colleague");
+    expect(heardVoice("colleague", null, "vela")).toBe("vela");
     expect(heardVoice("host", q.clip)).toBe("host");
     expect(heardVoice("host", null, "vela")).toBe("vela");
     // Owner addendum 2026-12-22, item 7: her clip could not be played here and Vela said it live (#318).

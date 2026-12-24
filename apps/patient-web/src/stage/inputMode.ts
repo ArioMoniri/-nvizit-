@@ -130,6 +130,8 @@ export function tcKey(
   if (k === "Backspace") return { digits: digits.slice(0, -1), go: false };
   // A focused key of the keypad keeps Enter (it presses that key, as Tab-and-Enter users expect).
   if (k === "Enter" && (tag === "BUTTON" || tag === "A")) return null;
-  if (k === "Enter") return { digits, go: digits.length === length };
+  // Enter does what the on-screen go key does: a short number is said at once (the signed tc.short card,
+  // #363), and no lookup is spent on it (StageOnboarding's lookup checks the length first).
+  if (k === "Enter") return { digits, go: digits.length > 0 };
   return null;
 }

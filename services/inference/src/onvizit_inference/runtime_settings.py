@@ -30,6 +30,7 @@ import httpx
 
 from onvizit_inference.config import Settings
 from onvizit_inference.mascot.higgsfield import SYNC_MODES
+from onvizit_inference.model import guard as mg
 from onvizit_inference.voice.hearing import HearingThresholds
 
 log = logging.getLogger(__name__)
@@ -55,8 +56,12 @@ class Key:
     strings: bool = False
     #: A number (whole or not) in ``span``.
     span: tuple[float, float] | None = None
+    #: Or: a check of its own (the model guard's lists and objects, model/guard.py).
+    custom: Callable[[Any], bool] | None = None
 
     def fits(self, value: Any) -> bool:
+        if self.custom is not None:
+            return self.custom(value)
         if self.flag:
             return type(value) is bool
         if self.span is not None:
@@ -133,11 +138,14 @@ KEYS: dict[str, Key] = {
     "voices.vela.cloud_voice_id": Key(min_len=0, pattern=r"[A-Za-z0-9]*"),
     "voices.vela.on_prem_voice": Key(min_len=0, pattern=_NAME),
     "voices.on_prem_sexes": Key(obj=True, strings=True),
+    # Owner decision 202: Vida's male voice of the pod's text-to-speech; empty = the service's default male.
+    "voices.vida.on_prem_voice": Key(min_len=0, pattern=_NAME),
     "tts.format": Key(options=("mp3", "wav")),
     "tts.timeout_ms": Key(500, 30000),
     "tts.live_deadline_ms": Key(300, 10000),
     "model.base_url": Key(url=True),
-    "model.name": Key(max_len=128),
+    # Empty = no model call at all (no built-in name); else it must be on model.allowed_names to be called.
+    "model.name": Key(min_len=0, max_len=128),
     "model.api_style": Key(options=("responses", "chat_completions")),
     "stt.adapter": Key(options=("fake", "http")),
     "tts.adapter": Key(options=("fake", "http")),
@@ -188,6 +196,20 @@ KEYS: dict[str, Key] = {
     "model.tls_pin_sha256": Key(min_len=0, max_len=64, pattern=_PIN),
     "stt.tls_pin_sha256": Key(min_len=0, max_len=64, pattern=_PIN),
     "tts.tls_pin_sha256": Key(min_len=0, max_len=64, pattern=_PIN),
+    # Site P0 2026-12-23 (model/guard.py): which names may be called, thinking, extra fields, output budgets.
+    "model.allowed_names": Key(custom=mg.valid_names),
+    "model.thinking": Key(options=mg.THINKING),
+    "model.thinking_lanes": Key(custom=lambda v: mg.valid_thinking_lanes(v, mg.GUARD_JOBS)),
+    "model.extra_body": Key(custom=mg.valid_extra_body),
+    "model.max_output": Key(custom=lambda v: mg.valid_max_tokens(v, mg.GUARD_JOBS)),
+}
+#: The model guard's keys and the argument of ``ModelGateway.set_guard`` each one is.
+GUARD_KEYS = {
+    "model.allowed_names": "allowed",
+    "model.thinking": "thinking",
+    "model.thinking_lanes": "thinking_lanes",
+    "model.extra_body": "extra_body",
+    "model.max_output": "max_tokens",
 }
 ICD_KEYS = tuple(name for name in KEYS if name.startswith("icd."))
 #: Each ``hearing.*`` threshold and the field of ``voice.hearing.HearingThresholds`` it sets.
@@ -303,6 +325,9 @@ def apply_settings(
         )
     if (mode := get("model.json_mode")) is not None and hasattr(gateway, "set_json_mode"):
         gateway.set_json_mode(mode)
+    guard = {arg: values[key] for key, arg in GUARD_KEYS.items() if key in values}
+    if guard and hasattr(gateway, "set_guard"):
+        gateway.set_guard(**guard)
     failures, open_s = get("model.breaker.failures"), get("model.breaker.open_s")
     if failures is not None or open_s is not None:
         breaker = gateway.breaker_limits
@@ -323,6 +348,8 @@ def apply_settings(
         relay.interim_ms = interim
     if (voice := get("tts.voice")) is not None:
         live.voice = voice
+    if (vida := get("voices.vida.on_prem_voice")) is not None and getattr(live, "vida", None) is not None:
+        live.vida.set(vida)
     if (fmt := get("tts.format")) is not None:
         live.fmt = fmt
     if (deadline := get("tts.live_deadline_ms")) is not None:

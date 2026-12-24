@@ -2686,10 +2686,14 @@ html:has(.stg) {
   border-radius: 0.9rem;
   font: 500 1.05rem/1.4 var(--font-sans, system-ui);
 }
+/* owner screenshot (c): the thank-you never peeks in under the answer tray at the bottom edge. It shows
+   whole, under the top band and in front of everything, or not at all (hidden, not merely transparent). */
 .sg-report__thanks {
   position: fixed;
   inset-inline: 0;
-  bottom: 0.75rem;
+  top: 4.75rem;
+  z-index: 30;
+  visibility: hidden;
   margin: 0 auto;
   width: max-content;
   max-width: calc(100vw - 2rem);
@@ -2703,6 +2707,8 @@ html:has(.stg) {
 }
 .sg-report__thanks[data-shown] {
   opacity: 1;
+  visibility: visible;
+  box-shadow: var(--edge);
 }
 
 /* RB-67: "what we heard": the transcript in the answer field, named by one quiet line above it */

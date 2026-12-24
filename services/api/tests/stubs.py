@@ -151,6 +151,10 @@ class InferenceDouble:
     rank_plan_best: str | None = None
     rank_plan_hypotheses: list[str] = field(default_factory=lambda: ["gizli hipotez", "ikinci olasılık"])
     plan_status: int = 200
+    # A model that thinks before it answers (site round 16): seconds the planner / reading of one answer take.
+    plan_delay_s: float = 0.0
+    interpret_delay_s: float = 0.0
+    extract_delay_s: float = 0.0
     summary_text: str | None = "Göğüs ağrınız olduğunu söylediniz."
     interpret_status: int = 200
     interpret_out: dict[str, Any] = field(default_factory=lambda: {"candidates": []})
@@ -302,14 +306,22 @@ class InferenceDouble:
             }
             return self._reply("ranker", body, self.rank_plan_status, out)
         if path == "/internal/extract":
+            # A model that thinks: ``extract_delay_s`` seconds, or until a test sets it back to 0.
+            started = asyncio.get_running_loop().time()
+            while self.extract_delay_s and asyncio.get_running_loop().time() - started < self.extract_delay_s:
+                await asyncio.sleep(0.05)
             known = {c["item_id"] for c in body.get("catalogue", [])}
             kept = [f for f in self.extract_facts if f.get("item_id") in known]
             out = {"facts": kept, "yellow_review_candidates": []}
             valid = len(kept) == len(self.extract_facts)
             return self._reply("extraction", body, self.extract_status, out, valid)
         if path == "/internal/plan":
+            if self.plan_delay_s:
+                await asyncio.sleep(self.plan_delay_s)
             return self._reply("planner", body, self.plan_status, {"add_items": self.plan_items})
         if path == "/internal/interpret":
+            if self.interpret_delay_s:
+                await asyncio.sleep(self.interpret_delay_s)
             return self._reply("extraction", body, self.interpret_status, dict(self.interpret_out))
         if path == "/internal/list-name":
             return self._reply("extraction", body, 200, dict(self.list_name_out))

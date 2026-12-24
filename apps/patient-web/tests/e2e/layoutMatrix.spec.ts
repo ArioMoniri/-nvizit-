@@ -7,9 +7,10 @@ import { FixtureApi, type Scenario } from "./fixtureApi";
  * Walkthrough items 8 and the owner's "anything else?" screenshot: a fluid booth from 360 px up. On every
  * screen (language, consent, T.C. number, department, each question type, the "anything else?" step, the
  * read-back and the end), at a phone, a tall phone, a portrait tablet, the portrait kiosk and a landscape
- * laptop, nothing interactive lies over the host (her head and torso, from the clip manifest) or over the
- * prompt (her words, the T.C. dashes, a screen's title and lead); no answer card or tray lies over her; no
- * two controls overlap; every control is on the screen (the header never overflows); and a toast or a
+ * laptop (the first screens also at the landscape kiosk and a square window), nothing interactive lies
+ * over the host (her head and torso, from the clip manifest) or over the prompt (her words, the T.C.
+ * dashes, a screen's title and lead); no answer card or tray lies over her; no two controls overlap;
+ * every control is on the screen (the header never overflows); and a toast or a
  * sheet is either wholly on the screen or not shown at all (never a bar peeking in at an edge).
  *
  * With LAYOUT_SHOTS_DIR set, a screenshot of every screen (deviceScaleFactor 2) is saved there, with its
@@ -25,7 +26,9 @@ const SIZES = [
   { name: "1080x1920", width: 1080, height: 1920 },
   { name: "1280x800", width: 1280, height: 800 },
 ] as const;
-type Size = (typeof SIZES)[number];
+/** Kit hotfix 3b: the first screens also at the landscape kiosk and a square window (the hospital's 960 × 960 report). */
+const FIRST_SCREEN_SIZES = [...SIZES, { name: "960x960", width: 960, height: 960 }, { name: "1920x1080", width: 1920, height: 1080 }] as const;
+type Size = (typeof FIRST_SCREEN_SIZES)[number];
 const DIR = process.env.LAYOUT_SHOTS_DIR;
 const CONSENTS = ["health_data_processing", "ai_processing_cross_border"];
 
@@ -159,7 +162,7 @@ async function faults(page: Page): Promise<string[]> {
     // Her words never lie over her face (she is decoration, but her words are read).
     for (const p of prompts) for (const f of figures) if (f.part === "head" && hit(p.box, f.box)) out.push(`the prompt ${p.name} [${fmt(p.box)}] lies over the ${f.name}'s face [${fmt(f.box)}]`);
     // A toast or a sheet is wholly on the screen, or not shown: never a bar peeking in at an edge.
-    for (const el of document.querySelectorAll(".pw-toast, .rp-done, .sg-sheet, dialog[open], [role='alert']")) {
+    for (const el of document.querySelectorAll(".pw-toast, .sg-report__thanks, .sg-sheet, dialog[open], [role='alert']")) {
       if (!visible(el)) continue;
       const b = rect(el);
       if (!(el.textContent ?? "").trim() && !el.matches("dialog, .sg-sheet")) continue;
@@ -167,6 +170,9 @@ async function faults(page: Page): Promise<string[]> {
       const inside = b.l >= -1 && b.r <= W + 1 && b.t >= -1 && b.b <= H + 1;
       if (on && !inside) out.push(`${label(el)} [${fmt(b)}] is partly off the screen`);
     }
+    // The page never scrolls sideways (kit hotfix 3b: a decoration 4 px wider than a 360 px phone did).
+    const page = document.scrollingElement ?? document.documentElement;
+    if (page.scrollWidth > W + 1) out.push(`the page scrolls sideways (${page.scrollWidth} > ${W})`);
     // The header never overflows.
     for (const el of document.querySelectorAll<HTMLElement>(".pw-top, .sg-top")) {
       if (!visible(el)) continue;
@@ -201,7 +207,7 @@ const LOOKUP = {
   ],
 };
 
-for (const size of SIZES) {
+for (const size of FIRST_SCREEN_SIZES) {
   test.describe(`fluid layout ${size.name}`, () => {
     test("language (staff) and consent", async ({ browser }) => {
       test.setTimeout(120_000);
@@ -251,6 +257,11 @@ for (const size of SIZES) {
       await page.context().close();
     });
 
+  });
+}
+
+for (const size of SIZES) {
+  test.describe(`fluid layout ${size.name}`, () => {
     test("department, story, anything else, facts, question types", async ({ browser }) => {
       test.setTimeout(300_000);
       const page = await open(browser, size, { resumeAt: "department", presentation: { host: { intro_lines: [] } }, collected: true, narrativeTurns: 2 });

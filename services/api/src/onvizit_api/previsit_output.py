@@ -93,6 +93,8 @@ def build(
     identifiers: Sequence[str] = (),
     selectors: Mapping[str, Any] | None = None,
     completion: Mapping[str, Any] | None = None,
+    model_note: Mapping[str, Any] | None = None,
+    model_alerts: Sequence[Mapping[str, Any]] = (),
 ) -> Output:
     """The row's content, page and patient story for one finished interview.
 
@@ -102,7 +104,9 @@ def build(
     patient's known identifiers, as given to ``model_text.note_and_story``: one that carries a digit is
     masked in the patient's own words before they fill a field. ``selectors`` is the filler's map of
     the department's form (``forms_admin.FormChoice``). ``completion`` is the ``_onvizit.completion``
-    block of a pre-visit stopped before its end (RB-63; the card then carries its mark). Raises
+    block of a pre-visit stopped before its end (RB-63; the card then carries its mark). ``model_note``
+    (owner decision 207) is the model's note kept after the template texts were shown and approved: it is
+    added for staff, marked as model-written, and never replaces a text of the row. Raises
     :class:`OutputRefused` when the result breaks a promise of the contract."""
     note, story = texts["note"], texts["story"]
     inputs = previsit.build_inputs(answers)
@@ -152,6 +156,8 @@ def build(
         selectors=selectors,
         diagnosis=field_map.diagnosis,
         completion=completion,
+        model_note=model_note,
+        model_alerts=model_alerts,
     )
     problems = previsit.problems(content, field_map, visit_date=visit_date, pack=pack)
     if problems:

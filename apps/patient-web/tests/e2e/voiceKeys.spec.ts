@@ -204,9 +204,9 @@ test("the T.C. number from a physical keyboard: digits type, Backspace erases, E
   await expect.poll(filled).toBe(4);
   await page.keyboard.press("Backspace");
   await expect.poll(filled).toBe(3);
-  // Enter before the number is whole looks nothing up.
+  // Enter before the number is whole does what the go key does: the short-number card, and no lookup.
   await page.keyboard.press("Enter");
-  await page.waitForTimeout(300);
+  await expect(page.locator('.sg-tcerr[data-outcome="short"]')).toBeVisible();
   expect(looked).toEqual([]);
   for (let n = 0; n < 3; n++) await page.keyboard.press("Backspace");
   await expect.poll(filled).toBe(0);

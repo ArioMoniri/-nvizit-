@@ -105,7 +105,15 @@ class Settings:
     # LLM env fallback (used when the registry is unreachable or has no entry for a lane)
     llm_base_url: str = ""
     llm_api_key: str = ""
-    llm_model: str = "Qwen/Qwen3-30B-A3B-Instruct-2507"
+    # The model name sent as ``model`` (``model.name`` in the panel). No built-in name: empty = no model call
+    # at all (the lanes take their rules path, as when the model is down).
+    llm_model: str = ""
+    # ``model.allowed_names``: when set, the only names a call may carry (ONVIZIT_LLM_ALLOWED_NAMES,
+    # comma-separated). Empty = no limit on the name (model/guard.py).
+    llm_allowed_names: tuple[str, ...] = ()
+    # ``model.thinking``: ``off`` (default) sends ``chat_template_kwargs.enable_thinking: false`` with every
+    # call.
+    llm_thinking: str = "off"
     llm_extra_allowed_hosts: tuple[str, ...] = ()
     # ``[network] allowed_hosts`` of the bootstrap file (ONVIZIT_NETWORK_ALLOWED_HOSTS): when set, the only
     # host names an endpoint address set in the panel may use (onvizit_obs.onnet). Empty: any name that
@@ -207,6 +215,10 @@ class Settings:
     tts_wire: str = "contract"  # [tts.wire] contract | audio_speech | template (voice/adapters/http_tts.py)
     tts_secondary_url: str = ""  # [tts.secondary_url] tried when ``tts.url`` fails; empty = none
     tts_voice: str = "default"  # [tts.voice] sent as ``voice``
+    #: Owner decision 202: Vida's own male voice of the on-prem text-to-speech
+    #: (``voices.vida.on_prem_voice``), for his live told confirmations on the pod. Empty: the
+    #: service's default male voice (voice/vida.py).
+    tts_voice_vida: str = ""
     tts_format: str = "mp3"  # [tts.format] mp3 | wav
     tts_timeout_ms: int = 4000  # [tts.timeout_ms]
     tts_live_deadline_ms: int = 2500  # [tts.live_deadline_ms]
@@ -355,7 +367,9 @@ def load_settings() -> Settings:
         internal_tokens=_env_map("ONVIZIT_INTERNAL_TOKENS"),
         llm_base_url=_env("ONVIZIT_LLM_BASE_URL"),
         llm_api_key=_env("ONVIZIT_LLM_API_KEY"),
-        llm_model=_env("ONVIZIT_LLM_MODEL", "Qwen/Qwen3-30B-A3B-Instruct-2507"),
+        llm_model=_env("ONVIZIT_LLM_MODEL"),
+        llm_allowed_names=_env_list("ONVIZIT_LLM_ALLOWED_NAMES"),
+        llm_thinking=_env_choice("ONVIZIT_LLM_THINKING", "off", ("off", "on")),
         llm_extra_allowed_hosts=_env_list("ONVIZIT_LLM_ALLOWED_HOSTS"),
         network_allowed_hosts=_env_list("ONVIZIT_NETWORK_ALLOWED_HOSTS"),
         llm_timeout_ms=_env_int("ONVIZIT_LLM_TIMEOUT_MS", 20000),
@@ -426,6 +440,7 @@ def load_settings() -> Settings:
         tts_wire=_env_choice("ONVIZIT_TTS_WIRE", "contract", ("contract", "audio_speech", "template")),
         tts_secondary_url=_env("ONVIZIT_TTS_SECONDARY_URL"),
         tts_voice=_env("ONVIZIT_TTS_VOICE", "default"),
+        tts_voice_vida=_env("ONVIZIT_TTS_VOICE_VIDA"),
         tts_format=_env_choice("ONVIZIT_TTS_FORMAT", "mp3", ("mp3", "wav")),
         tts_timeout_ms=int(_env_bounded("ONVIZIT_TTS_TIMEOUT_MS", 4000, 500, 30000)),
         tts_live_deadline_ms=int(_env_bounded("ONVIZIT_TTS_LIVE_DEADLINE_MS", 2500, 300, 10000)),
