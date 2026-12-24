@@ -300,6 +300,9 @@ class _Fact:
     source_item: str | None = None
     #: That answer's evidence when it stated the fact (a later, different answer is left alone).
     source_evidence: list[dict[str, str]] = field(default_factory=list)
+    #: C-MED 8023241104: the item whose «Hayır» withdrew this fact (status "withdrawn"); a later "yes"
+    #: to that item gives it back.
+    withdrawn_by: str | None = None
     #: Derived values the same story clause states (pack revision 7, A4a): ``(item_id, value)``,
     #: recorded with the fact's evidence only when the patient confirms it.
     related: list[tuple[str, Any]] = field(default_factory=list)
@@ -785,14 +788,22 @@ class SessionEngine:
         told_now = [f for f in acc.facts.values() if f.item_id == item_id and f.status == "pending"]
         for fact in told_now:
             fact.status = "superseded"
-        if TOLD_GATE_KEPT and source == "answer" and acc.department is not None and not _special(value):
-            # C-MED ruling 8023241104 (C-SIM finding 4): a "no" to a told symptom takes with it every other
-            # fact read from the same part of the story ("başım ağrıyor": the pain now, the head among the
-            # pain sites), never a red flag or a RED-rule input (revision 30 keeps those asked).
+        for fact in acc.facts.values():
+            if fact.withdrawn_by == item_id:
+                # A new answer to the denied item: what its «Hayır» withdrew is given back first (a "yes"
+                # now keeps it; another «Hayır» withdraws it again below).
+                fact.withdrawn_by = None
+                fact.status = "superseded" if fact.item_id in acc.answers else "pending"
+        if TOLD_GATE_KEPT and source == "answer" and acc.department is not None and value == "no":
+            # C-MED ruling 8023241104 (C-SIM finding 4): a «Hayır» to a told yes/no symptom takes with it the
+            # facts read from the same part of the story that qualify it ("başım ağrıyor": the pain now, the
+            # head as the pain site), never another symptom, a red flag or a RED-rule input (revision 30).
             pack = self.registry.pack(acc.department)
-            for told in told_now:
-                if told.origin in _STORY_ORIGINS and not told.conflict and not _special(told.value):
-                    if not _same_value(value, told.value):
+            if item_id in pack.items and pack.items[item_id].kind == "yes_no":
+                for told in acc.facts.values():
+                    if told.item_id != item_id or told.origin not in _STORY_ORIGINS or told.conflict:
+                        continue
+                    if told.value == "yes" and told.status == "superseded":
                         _withdraw_siblings(acc, pack, told)
         if item_id in acc.skipped:
             acc.skipped.remove(item_id)
@@ -3129,32 +3140,59 @@ def _spans_of(fact: _Fact) -> list[tuple[str, int, int]]:
 
 
 def _withdraw_siblings(acc: _Acc, pack: CompiledPack, denied: _Fact) -> None:
-    """C-MED ruling 8023241104 (C-SIM finding 4): the pending facts that qualify ``denied`` (a told fact
-    the patient's answer contradicted) and were read from inside its story span, and the implied facts
+    """C-MED ruling 8023241104 (C-SIM finding 4): the pending facts that qualify ``denied`` (a told "yes"
+    the patient's own answer then denied) and were read from inside its story span, and the implied facts
     it stated, are withdrawn: off the end check, the summary and the told values. Their own questions
-    may still be asked. Never a red flag or a RED-rule input (revision 30 keeps them asked; P2)."""
+    may still be asked. Never a red flag or a RED-rule input (revision 30 keeps them asked; P2), and never
+    another symptom: an item that is itself a trigger's yes/no gate ("başım ve karnım ağrıyor": the belly
+    pain stays). For a pain gate, the pain items go only when no other pain is still told or answered, and
+    the pain sites only when they hold the denied pain's own site alone."""
     from .frontier import red_rule_inputs
-    from .told_derivations import PAIN_GATES, PAIN_ITEMS
+    from .told_derivations import PAIN_GATES
 
-    outer = _spans_of(denied)
+    gate = denied.item_id
     reads = red_rule_inputs(pack)
-    # Only what qualifies the denied symptom: the items its triggers open and, for a pain, the pain items
-    # (the pain now, its sites, its score). Never the chief complaint, the onset or another symptom.
-    gates = {denied.item_id} | (set(PAIN_ITEMS) if denied.item_id in PAIN_GATES else set())
-    opened = [t for t in pack.triggers if gates & _predicate_items(t.when)]
+    symptom_gates = {
+        i
+        for t in pack.triggers
+        for i in _predicate_items(t.when)
+        if i in pack.items and pack.items[i].kind == "yes_no"
+    }
+    sources = {gate}
+    pain_items: set[str] = set()
+    if gate in PAIN_GATES:
+        others = PAIN_GATES - {gate, "pain_present"}
+        other_pain = any(
+            (f.item_id in others and f.status == "pending" and f.value == "yes")
+            for f in acc.facts.values()
+        ) or any(acc.answers.get(o, {}).get("value") == "yes" for o in others)
+        if not other_pain:
+            sources.add("pain_present")
+            pain_items = {"pain_present", "pain_location", "pain_score"}
+    opened = [t for t in pack.triggers if sources & _predicate_items(t.when)]
     modules = {m for t in opened for m in t.activate_modules}
     qualifiers = {i for t in opened for i in t.activate_items}
     qualifiers |= {i for i, item in pack.items.items() if item.module in modules}
-    if denied.item_id in PAIN_GATES:
-        qualifiers |= set(PAIN_ITEMS)
+    qualifiers = (qualifiers - symptom_gates) | (pain_items & set(pack.items))
+    site = _GATE_SITE.get(gate)
+    outer = _spans_of(denied)
     for f in acc.facts.values():
-        if f.status != "pending" or f.item_id == denied.item_id or f.item_id not in qualifiers:
+        if f.status != "pending" or f.item_id == gate or f.item_id not in pack.items:
             continue
         if pack.items[f.item_id].red_flag or f.item_id in reads:
             continue
-        implied = f.origin == "implied" and f.source_item == denied.item_id
-        if implied or (f.origin in _STORY_ORIGINS and _within(_spans_of(f), outer)):
+        own = f.item_id in qualifiers
+        if f.item_id == "pain_sites":
+            told_sites = f.value if isinstance(f.value, list) else [f.value]
+            own = site is not None and set(told_sites) == {site}
+        implied = f.origin == "implied" and f.source_item == gate
+        if implied or (own and f.origin in _STORY_ORIGINS and _within(_spans_of(f), outer)):
             f.status = "withdrawn"
+            f.withdrawn_by = gate
+
+
+#: The pain site each pain gate tells ("başım ağrıyor": the head), for ``pain_sites``.
+_GATE_SITE = {"headache_present": "bas", "chest_pain_present": "gogus", "abdominal_pain": "karin"}
 
 
 def _same_value(a: Any, b: Any) -> bool:

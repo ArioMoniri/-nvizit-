@@ -164,3 +164,55 @@ def test_no_red_flag_goes_unasked_because_of_a_withdrawal(dept: str, monkeypatch
             without = SessionEngine(REG).replay(events)
         missing = _red_active(without, dept) - _red_active(with_withdrawal, dept)
         assert not missing, (gate, sorted(missing))
+
+
+BOTH = "İki gündür başım ve karnım ağrıyor."
+BOTH_FACTS = [
+    ("chief_complaint", BOTH, BOTH),
+    ("headache_present", "yes", "başım ve karnım ağrıyor"),
+    ("abdominal_pain", "yes", "karnım ağrıyor"),
+    ("pain_present", "yes", "başım ve karnım ağrıyor"),
+    ("pain_sites", ["bas", "karin"], "başım ve karnım"),
+]
+
+
+@pytest.mark.parametrize("dept", ["dahiliye", "noroloji", "genel_cerrahi"])
+def test_denying_one_pain_keeps_another_told_pain(dept: str) -> None:
+    """Verifier D1: one verb, two pains («başım ve karnım ağrıyor»). «Hayır» to the headache keeps the
+    belly pain, the pain now and both told sites on the end check."""
+    state = SessionEngine(REG).replay(_events(dept, BOTH, BOTH_FACTS, [("headache_present", "no")]))
+    pending = {f["item_id"] for f in state.pending_confirmations}
+    assert {"abdominal_pain", "pain_present", "pain_sites"} <= pending, pending
+
+
+def test_denying_a_cough_keeps_a_told_chest_pain() -> None:
+    text = "Öksürünce göğsüm ağrıyor."
+    facts = [
+        ("chief_complaint", text, text),
+        ("cough_present", "yes", "Öksürünce göğsüm ağrıyor"),
+        ("chest_pain_present", "yes", "göğsüm ağrıyor"),
+    ]
+    state = SessionEngine(REG).replay(_events("dahiliye", text, facts, [("cough_present", "no")]))
+    assert "chest_pain_present" in {f["item_id"] for f in state.pending_confirmations}
+
+
+def test_a_later_yes_gives_the_withdrawn_facts_back() -> None:
+    """Verifier D4: «Hayır», then «Evet» to the same item: nothing stays withdrawn."""
+    answers = [("headache_present", "no"), ("headache_present", "yes")]
+    state = SessionEngine(REG).replay(_events("dahiliye", HEAD, HEAD_FACTS, answers))
+    assert not state.told_denied
+    staff = json.dumps(SessionEngine(REG).staff_summary(state), ensure_ascii=False)
+    assert "Çelişki" not in staff
+
+
+def test_only_a_no_to_a_told_yes_withdraws() -> None:
+    """Verifier D2: a told score answered with another number withdraws nothing."""
+    text = "Başım ağrıyor, ağrım 8."
+    facts = [
+        ("chief_complaint", text, text),
+        ("pain_present", "yes", "Başım ağrıyor"),
+        ("pain_sites", ["bas"], "Başım"),
+        ("pain_score", 8, "Başım ağrıyor, ağrım 8"),
+    ]
+    state = SessionEngine(REG).replay(_events("dahiliye", text, facts, [("pain_score", 5)]))
+    assert {"pain_present", "pain_sites"} <= {f["item_id"] for f in state.pending_confirmations}
