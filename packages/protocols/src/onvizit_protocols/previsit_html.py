@@ -201,11 +201,15 @@ def _entries(extras: Mapping[str, Any], key: str) -> list[Mapping[str, Any]]:
 def _doctor_attention(extras: Mapping[str, Any]) -> str:
     """K3E-STAFFLINES: the pack's signed "Doktor dikkatine" lines (``d_*`` rule ids) and (kit 3e.1) the
     signed medicine checks (``medcheck_*``) the row carries, in the row's order, right after the
-    told-denied lines. Never red, never a level. Absent when none."""
+    told-denied lines. Never red, never a level. Absent when none.
+
+    Form audit 2026-12-24 (C-FORM item 5): a line with no ``rule_id`` (a pack's signed pattern note, as
+    "Kafa içi basınç artışı bulguları: …", or the unanswered red-flag note of decision 145) is shown here
+    too, in the row's order: before, it never reached the card."""
     lines = [
         x
         for x in _entries(extras, "staff_lines")
-        if str(x.get("rule_id") or "").startswith(("d_", "medcheck_"))
+        if str(x.get("rule_id") or "").startswith(("d_", "medcheck_")) or not str(x.get("rule_id") or "")
     ]
     if not lines:
         return ""

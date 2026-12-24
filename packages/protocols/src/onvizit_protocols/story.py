@@ -1093,6 +1093,14 @@ def _onset_of(
             same = True
         if same:
             skip.update((count_id, "onset_amount", "onset_unit") if "onset" in answered else (count_id,))
+    if onset_text is not None or any(number_of_answer(c) is not None for c in _ONSET_COUNTS):
+        # Form audit 2026-12-24 (C-FORM item 6): once the onset is known, an onset count left unknown is
+        # no "bilmediğini söylüyor" ("dün" and "doesn't know the days" in one story).
+        skip.update(
+            i
+            for i in (*_ONSET_COUNTS, "onset_amount", "onset_unit")
+            if by_id.get(i, {}).get("status") == "unknown"
+        )
     return onset_text, skip
 
 
