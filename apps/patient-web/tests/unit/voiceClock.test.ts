@@ -80,6 +80,7 @@ describe("the lips follow the voice (lib/voiceClock)", () => {
     voice.fire("playing");
     vi.advanceTimersByTime(LATE_MS + 10);
     expect(late).toHaveBeenCalledTimes(1);
+    expect(late).toHaveBeenCalledWith("late");
     expect(video.paused).toBe(true);
     video.fire("waiting");
     vi.advanceTimersByTime(LATE_MS + 10);
@@ -97,6 +98,7 @@ describe("the lips follow the voice (lib/voiceClock)", () => {
     voice.paused = false;
     voice.fire("play");
     expect(late).toHaveBeenCalledTimes(1);
+    expect(late).toHaveBeenCalledWith("key_mismatch");
     expect(video.plays).toBe(0);
     const own = new FakeMedia();
     own.src = `/api/v1/clips/${key}.mp3`;
