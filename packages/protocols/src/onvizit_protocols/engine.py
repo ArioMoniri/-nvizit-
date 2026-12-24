@@ -2083,7 +2083,11 @@ class SessionEngine:
             if f.origin not in _STORY_ORIGINS or f.status != "superseded" or f.conflict or _special(f.value):
                 continue
             answer = acc.answers.get(f.item_id)
-            if answer is None or _special(answer["value"]) or _same_value(answer["value"], f.value):
+            # Only a question's own answer contradicts the story; a value the patient set by correcting the
+            # story fact itself (an edit, a reply fact) is their correction, not a contradiction.
+            if answer is None or answer.get("source") != "answer":
+                continue
+            if _special(answer["value"]) or _same_value(answer["value"], f.value):
                 continue
             out[f.item_id] = f.value
         return out

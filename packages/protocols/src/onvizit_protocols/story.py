@@ -1279,7 +1279,7 @@ def story_text(
         for i in pack.item_order:
             if i in against:
                 answer = (answers.get(i) or {}).get("value")
-                label = localized.labels[i] if localized is not None else pack.items[i].label_tr
+                label = (localized.labels.get(i) if localized is not None else None) or pack.items[i].label_tr
                 out.append(contradiction_text(label, against[i], answer, options_of(i)))
     return " ".join(out)
 
