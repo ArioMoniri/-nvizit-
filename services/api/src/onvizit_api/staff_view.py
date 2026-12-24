@@ -13,6 +13,7 @@ import re
 from collections.abc import Iterable, Mapping
 from typing import TYPE_CHECKING, Any
 
+from onvizit_protocols import declined
 from onvizit_protocols import medicine_clarify as mc
 from onvizit_protocols import previsit as previsit_lines
 from onvizit_protocols.answer_support import fold
@@ -1133,6 +1134,12 @@ async def handoff(
         notes[:0] = [
             {"code": "told_denied", "text_tr": previsit_lines.told_denied_line(e["label"])} for e in entries
         ]
+    if any(
+        e.type == "finish_early_requested" and (e.payload or {}).get("reason") == declined.REASON
+        for e in loaded.events
+    ):
+        # Pack revision 33 (signed, owner decision 160; on-site sim item 6): the gentle path was taken.
+        notes.append({"code": "staff_line", "text_tr": declined.STAFF_LINE_TR})
 
     def missing(item_id: str) -> dict[str, Any] | None:
         # S3: on a RED, age and sex the booth did not ask are named for staff to ask.

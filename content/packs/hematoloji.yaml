@@ -2,7 +2,7 @@
 dsl_version: 2
 kind: department
 pack_id: hematoloji
-version: "0.1.3"
+version: "0.1.4"
 department: {code: hematoloji, name_tr: "Hematoloji"}
 includes: [common, common_genel, ddx_chest_pain, ddx_headache, ddx_abdominal_pain]
 budget:
@@ -27,3 +27,87 @@ tier_overrides:
   - {item: periods_stopped, tier: T1}
   # Pack revision 15 (sign-off item 4): the bleeding question is always asked here.
   - {item: severe_bleeding, tier: T0, ask_always: true}
+  # Pack revision 33 (owner decision 151, signed in decision 160): the family history (soygeçmiş) is asked
+  # here, in its signed wording and order (common `doctor_completes` elsewhere).
+  - {item: family_history, tier: T1, doctor_completes: false}
+  - {item: family_history_detail, tier: T1, doctor_completes: false}
+modules:
+  # Pack revision 33 (signed, owner decision 160; owner decision 155, red-flag audit must-add).
+  - {id: sickle, title_tr: "Orak hücre hastalığı"}
+  # Pack revision 33 (signed, owner decision 160; owner decision 155, red-flag audit must-add).
+  - {id: after_chemo, title_tr: "Kemoterapi sonrası"}
+items:
+  # Pack revision 33 (signed, owner decision 160; owner decision 155, red-flag audit must-add).
+  - id: sickle_crisis
+    kind: yes_no
+    tier: T0
+    red_flag: true
+    module: sickle
+    section: warning_signs
+    label_tr: "Orak hücre krizi belirtileri"
+    text_tr: "Şu anda ağrı kesicilerle geçmeyen şiddetli bir ağrınız ya da göğüs ağrısıyla birlikte nefes darlığınız var mı?"
+    text_proxy_tr: "Hastanın şu anda ağrı kesicilerle geçmeyen şiddetli bir ağrısı ya da göğüs ağrısıyla birlikte nefes darlığı var mı?"
+    # Pack revision 33 (owner decision 152, signed in decision 160): the confirmation of a told "yes".
+    text_told_tr: "Şu anda ağrı kesicilerle geçmeyen şiddetli bir ağrınız ya da göğüs ağrısıyla birlikte nefes darlığınız olduğunu söylediniz. Doğru anladım mı?"
+    text_told_proxy_tr: "Hastanın şu anda ağrı kesicilerle geçmeyen şiddetli bir ağrısı ya da göğüs ağrısıyla birlikte nefes darlığı olduğunu söylediniz. Doğru anladım mı?"
+  # Pack revision 33 (signed, owner decision 160; owner decision 155, red-flag audit must-add).
+  - id: low_immunity
+    kind: yes_no
+    tier: T0
+    section: warning_signs
+    label_tr: "Düşük bağışıklık ya da yakın zamanda kemoterapi"
+    text_tr: "Size son zamanlarda kan değerlerinizin ya da bağışıklığınızın düşük olduğu söylendi mi, ya da son altı hafta içinde kemoterapi aldınız mı?"
+    text_proxy_tr: "Hastaya son zamanlarda kan değerlerinin ya da bağışıklığının düşük olduğu söylendi mi, ya da son altı hafta içinde kemoterapi aldı mı?"
+  # Pack revision 33 (signed, owner decision 160; owner decision 155, red-flag audit must-add).
+  - id: sickle_cell
+    kind: yes_no
+    tier: T0
+    section: warning_signs
+    label_tr: "Orak hücre hastalığı"
+    text_tr: "Size orak hücre hastalığı olduğu söylendi mi?"
+    text_proxy_tr: "Hastaya orak hücre hastalığı olduğu söylendi mi?"
+  # Pack revision 33 (signed, owner decision 160; owner decision 155): the signed tibbi_onkoloji item, reused here.
+  - id: fever_after_chemo
+    kind: yes_no
+    tier: T0
+    red_flag: true
+    module: after_chemo
+    section: warning_signs
+    label_tr: "Kemoterapiden sonra ateş veya titreme"
+    text_tr: "Şu anda ateşiniz var mı, ya da titreyerek üşüyor musunuz?"
+    # Pack revision 33 (owner decision 152, signed in decision 160): the confirmation of a told "yes".
+    text_told_tr: "Şu anda ateşiniz olduğunu ya da titreyerek üşüdüğünüzü söylediniz. Doğru anladım mı?"
+red_scripts:
+  # Pack revision 33 (signed, owner decision 160; owner decision 155, red-flag audit must-add).
+  - id: s_red_hematoloji
+    text_tr: "Görevliye haber verildi. Birisi hemen yanınıza gelecek. Bu arada oturup dinlenin."
+red_rules:
+  # Pack revision 33 (signed, owner decision 160; owner decision 155, red-flag audit must-add).
+  - id: r_sickle_crisis
+    when: {item: sickle_crisis, eq: "yes"}
+    script_id: s_red_hematoloji
+  # Pack revision 33 (signed, owner decision 160; owner decision 155, red-flag audit must-add).
+  - id: r_fever_after_chemo
+    when: {item: fever_after_chemo, eq: "yes"}
+    script_id: s_red_hematoloji
+triggers:
+  # Pack revision 33 (signed, owner decision 160; owner decision 155, red-flag audit must-add).
+  - id: t_low_immunity
+    when: {item: low_immunity, in: ["yes", "unknown"]}
+    activate_modules: [after_chemo]
+  # Pack revision 33 (signed, owner decision 160; owner decision 155, red-flag audit must-add).
+  - id: t_sickle
+    when: {item: sickle_cell, eq: "yes"}
+    activate_modules: [sickle]
+precedence:
+  # Pack revision 33 (signed, owner decision 160; owner decision 155, red-flag audit must-add).
+  - {before: sickle_crisis, after: severe_bleeding, unless_told: [severe_bleeding]}
+  - {before: fever_after_chemo, after: severe_bleeding, unless_told: [severe_bleeding]}
+yellow_rules:
+  # Pack revision 33 (signed, owner decision 160; owner decision 155, red-flag audit must-add).
+  - id: y_red_flag_unknown
+    staff_note_tr: "Yanıtlanmadı: {yanitlar}"
+    when:
+      any:
+        - {item: sickle_crisis, eq: "unknown"}
+        - {item: fever_after_chemo, eq: "unknown"}

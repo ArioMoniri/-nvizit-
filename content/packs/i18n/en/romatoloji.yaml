@@ -1,9 +1,12 @@
 # Translation (en) of romatoloji.yaml, drafted by an AI and signed off by Vivax Teknoloji on 2026-12-10
 # on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Re-pinned to pack revision 33 (2026-12-22): the new lines of this revision are signed by the owner in the clinician
+# role on 2026-12-23 (decision 160) on the AI-draft basis of decision 144 (AI translation, to be reviewed by a native
+# speaker); no other translated text changed.
 translation_version: 1
 pack_id: romatoloji
 language: en
-source_sha256: 3b89cd7d304c718963f6ceb975b5d976daff4e6497a589af0c8c88724982c563
+source_sha256: 36188a23b96c4126211495545c08eb08307577eb18acd82ee0ee67627900d9e2
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
 department_name: Rheumatology
@@ -11,3 +14,12 @@ triage_texts:
   GREEN: Thank you very much, that is everything. Please wait for your turn; we will call you.
   YELLOW: Thank you very much, that is everything. Please wait for your turn; we will call you.
   RED: Please tell a staff member right away. We will help you straight away.
+items:
+  gca_visual:
+    label: "Vision problems with headache"
+    text: "In the last few days, have you had blurred vision, double vision or vision loss that comes and goes, in one or both eyes?"
+    proxy: "In the last few days, has the patient had blurred vision, double vision or vision loss that comes and goes, in one or both eyes?"
+    told: "You said that in the last few days you have had blurred vision, double vision or vision loss that comes and goes. Is that right?"
+    told_proxy: "You said that in the last few days the patient has had blurred vision, double vision or vision loss that comes and goes. Is that right?"
+red_scripts:
+  s_red_romatoloji: "A staff member has been informed. Someone will come to you straight away. Please sit and rest in the meantime."

@@ -1,9 +1,13 @@
 # Translation (ar) of hematoloji.yaml, drafted by an AI for pack revision 15 and signed off by Vivax Teknoloji on
 # 2026-12-14 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Re-pinned to pack revision 33 (decisions 151 and 152, 2026-12-22; signed in decision 160): the family
+# block is asked only where the department needs it (decision 151); no translated text changed.
+# Revision 33 also adds the red-flag audit's must-add items here (owner decision 155), signed in decision 160 on the
+# same AI-draft basis.
 translation_version: 1
 pack_id: hematoloji
 language: ar
-source_sha256: 38186e61d3535dd0584e10233ee7fa8d999b7c8e46d303a4f9db5142b47a9586
+source_sha256: d18427523316eb5accf4db37500ffb1bab4d9eb4c477342e519a2edc757069cd
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-14"}
 department_name: أمراض الدم
@@ -11,3 +15,27 @@ triage_texts:
   GREEN: شكرًا جزيلًا لكم، هذا كل شيء. يُرجى انتظار دوركم، وسننادي عليكم.
   YELLOW: شكرًا جزيلًا لكم، هذا كل شيء. يُرجى انتظار دوركم، وسننادي عليكم.
   RED: يُرجى إبلاغ أحد الموظفين فورًا. سنساعدكم على الفور.
+modules:
+  sickle: "فقر الدم المنجلي"
+  after_chemo: "بعد الكيماوي"
+items:
+  sickle_crisis:
+    label: "علامات نوبة فقر الدم المنجلي"
+    text: "هل لديكم الآن ألم شديد لا تخففه المسكنات، أو ألم في الصدر مع ضيق في التنفس؟"
+    proxy: "هل لدى المريض الآن ألم شديد لا تخففه المسكنات، أو ألم في الصدر مع ضيق في التنفس؟"
+    told: "ذكرتم أن لديكم الآن ألمًا شديدًا لا تخففه المسكنات، أو ألمًا في الصدر مع ضيق في التنفس. هل هذا صحيح؟"
+    told_proxy: "ذكرتم أن لدى المريض الآن ألمًا شديدًا لا تخففه المسكنات، أو ألمًا في الصدر مع ضيق في التنفس. هل هذا صحيح؟"
+  low_immunity:
+    label: "مناعة منخفضة أو كيماوي حديث"
+    text: "هل قيل لكم مؤخرًا إن قيم الدم أو المناعة لديكم منخفضة، أو أخذتم الكيماوي خلال الأسابيع الستة الأخيرة؟"
+    proxy: "هل قيل للمريض مؤخرًا إن قيم الدم أو المناعة لديه منخفضة، أو أخذ الكيماوي خلال الأسابيع الستة الأخيرة؟"
+  sickle_cell:
+    label: "فقر الدم المنجلي"
+    text: "هل قيل لكم إنكم مصابون بفقر الدم المنجلي؟"
+    proxy: "هل قيل للمريض إن لديه مرض فقر الدم المنجلي؟"
+  fever_after_chemo:
+    label: حمّى أو قشعريرة بعد الكيماوي
+    text: هل لديكم حمّى الآن، أو تشعرون ببرد مع ارتجاف؟
+    told: "ذكرتم أن لديكم الآن حمى، أو أنكم ترتجفون من البرد. هل هذا صحيح؟"
+red_scripts:
+  s_red_hematoloji: "تم إبلاغ أحد الموظفين. سيأتي إليكم أحد على الفور. يُرجى الجلوس والاستراحة في هذه الأثناء."

@@ -4026,9 +4026,10 @@ def _guarded_yes_no_plain(c: _Ctx) -> tuple[list[Understood], Abstain | None]:
     found, abstain = _guarded_yes_no_inner(c)
     if change_question(c.item) and not _other_voice(c.toks):
         said = [u.value for u in found]
-        if said == ["yes"] and _bare_there(c):
+        if said == ["yes"] and _bare_there(c) and not (c.item.red_flag and _red_flag_cue_said(c)):
             # Sim review r13 M2: "var" (it is there) to "… giderek daha sık hâle geldi mi?" says nothing
-            # about a change: no reading, the question is put again.
+            # about a change: no reading, the question is put again. A red flag's own signed cue ("bacağım
+            # gergin", pack revision 33) is a checked yes as everywhere (P6).
             return [], "episodic"
         if said == ["no"] and _says_growth(c.toks):
             return [], "episodic"  # "aynı değil, arttı": a change said beside a no word is never a no

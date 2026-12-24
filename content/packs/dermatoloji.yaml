@@ -6,10 +6,12 @@
 # hand or between the fingers keeps the eczema or atopy question (item 8).
 # Pack revision 29 (clinical owner approval of 2026-12-22, decision 130, sim review r29 S2; clinician role):
 # the YELLOW rule `y_red_flag_unknown` names the unanswered red flags to the staff ("Yanıtlanmadı: {yanitlar}").
+# Pack revision 33 (signed, owner decision 160; decision 152, 2026-12-22): the told red flags get a
+# confirmation wording (`text_told_tr`, `text_told_proxy_tr`); no rule, threshold or signed question changed.
 dsl_version: 2
 kind: department
 pack_id: dermatoloji
-version: "0.1.7"
+version: "0.1.8"
 department: {code: dermatoloji, name_tr: "Dermatoloji"}
 includes: [common, ddx_chest_pain, ddx_headache, ddx_abdominal_pain]
 budget:
@@ -36,6 +38,9 @@ items:
     section: warning_signs
     label_tr: "Döküntüyle ağızda veya gözde yara"
     text_tr: "Derinizdeki döküntüyle birlikte ağzınızda, gözlerinizde ya da cinsel bölgenizde yara veya su toplaması var mı?"
+    # Pack revision 33 (owner decision 152, signed in decision 160): the confirmation of a told "yes".
+    text_told_tr: "Derinizdeki döküntüyle birlikte ağzınızda, gözlerinizde ya da cinsel bölgenizde yara veya su toplaması olduğunu söylediniz. Doğru anladım mı?"
+    text_told_proxy_tr: "Hastanın derisindeki döküntüyle birlikte ağzında, gözlerinde ya da cinsel bölgesinde yara veya su toplaması olduğunu söylediniz. Doğru anladım mı?"
   # Pack revision 15 (sign-off item 1): `sudden_face_swelling` moved to common (the allergy-reaction
   # screen); still always asked here (`tier_overrides`), its RED rule and script unchanged.
   # Pack revision 12 (sim review r11b M6): fever with a widespread rash is RED (conservative: a widespread
@@ -133,6 +138,18 @@ items:
     label_tr: "Kendinde ya da ailede egzama, astım ya da saman nezlesi"
     text_tr: "Sizde ya da ailenizde egzama, astım ya da saman nezlesi var mı?"
     help_tr: "Saman nezlesine bahar alerjisi de denir."
+  # Pack revision 33 (signed, owner decision 160; owner decision 155, red-flag audit must-add).
+  - id: skin_spreading_painful
+    kind: yes_no
+    tier: T0
+    red_flag: true
+    section: warning_signs
+    label_tr: "Hızla yayılan çok ağrılı kızarıklık"
+    text_tr: "Derinizde hızla yayılan ve çok ağrılı bir kızarıklık ya da şişlik var mı?"
+    text_proxy_tr: "Hastanın derisinde hızla yayılan ve çok ağrılı bir kızarıklık ya da şişlik var mı?"
+    # Pack revision 33 (owner decision 152, signed in decision 160): the confirmation of a told "yes".
+    text_told_tr: "Derinizde hızla yayılan ve çok ağrılı bir kızarıklık ya da şişlik olduğunu söylediniz. Doğru anladım mı?"
+    text_told_proxy_tr: "Hastanın derisinde hızla yayılan ve çok ağrılı bir kızarıklık ya da şişlik olduğunu söylediniz. Doğru anladım mı?"
 precedence:
   # Revision 10 (round-8 F18): the universal bleeding screen is asked after this department's own red
   # flags (and the T0 questions that open them) while the story told no bleeding; still always asked (P6).
@@ -145,6 +162,8 @@ precedence:
   - {before: skin_sites, after: skin_appearance}
   # Pack revision 15 (sign-off item 26): eczema, asthma or hay fever before the surgery questions.
   - {before: atopy_history, after: previous_surgery}
+  # Pack revision 33 (signed, owner decision 160; owner decision 155, red-flag audit must-add).
+  - {before: skin_spreading_painful, after: severe_bleeding, unless_told: [severe_bleeding]}
 red_rules:
   - id: r_rash_with_mouth_eye_sores
     when: {item: rash_with_mouth_eye_sores, eq: "yes"}
@@ -152,6 +171,10 @@ red_rules:
   # Pack revision 15 (sign-off item 1): r_sudden_face_swelling moved to common with its item.
   - id: r_rash_fever_widespread
     when: {item: rash_fever_widespread, eq: "yes"}
+    script_id: s_red_dermatoloji
+  # Pack revision 33 (signed, owner decision 160; owner decision 155, red-flag audit must-add).
+  - id: r_skin_spreading_painful
+    when: {item: skin_spreading_painful, eq: "yes"}
     script_id: s_red_dermatoloji
 yellow_rules:
   - id: y_red_flag_unknown
@@ -163,6 +186,8 @@ yellow_rules:
         - {item: rash_with_mouth_eye_sores, eq: "unknown"}
         - {item: sudden_face_swelling, eq: "unknown"}
         - {item: rash_fever_widespread, eq: "unknown"}
+        # Pack revision 33 (signed, owner decision 160; owner decision 155).
+        - {item: skin_spreading_painful, eq: "unknown"}
 # Pack revision 12 (sim review r11b M6): the core skin history (where, how it looks, a new contact) is
 # not dropped by the adaptive stop: the decision table holds no likelihoods for the new skin items, so
 # its stop would end the visit before them. They still count against the question budget (20 empty

@@ -6,10 +6,12 @@
 # docs/review/clinical-signoff-r3-2026-12-11.md; see below).
 # Signed (status: signed) on 2026-12-11 by the clinician, recorded by Vivax Teknoloji on the clinical
 # owner's instruction (content/packs/SIGNOFF.md, revision 7). No prior, likelihood, cue or rule changed.
+# Table for pack revision 33 (owner decision 155, 2026-12-22; signed by the owner in the clinician role, decision 160): the red-flag audit's must-add
+# items (new wording, rules and told-flag cues; reused signed items), signed as drafted on 2026-12-23.
 department: fiziksel_tip_rehabilitasyon
-version: "0.1.1"
+version: "0.1.2"
 status: signed
-signoff: {role: "clinician", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-11", revision: 7}
+signoff: {role: "clinician", recorded_by: "Vivax Teknoloji", on_instruction_of: "clinical owner", at: "2026-12-23", revision: 33, decision: 160}
 sources:
   - "NICE NG59 Low back pain and sciatica in over 16s"
   - "NICE NG226 Osteoarthritis in over 16s: diagnosis and management (2022)"
@@ -51,6 +53,9 @@ alerts:
     items: [self_harm_thoughts]
   - cues: ["cok kan kaybed", "kanama durmuyor", "durmayan kanama"]
     items: [severe_bleeding]
+  # Pack revision 33 (signed, owner decision 160; owner decision 155): the red-flag audit's must-add items.
+  - cues: ["idrar kacir", "idrarimi tutam", "idrar yapam", "diskimi tutam", "tuvaletimi tutam", "eyer"]
+    items: [bladder_bowel_change]
 likelihoods:
   pain_present:
     p_yes: {mechanical_spine: 0.95, osteoarthritis: 0.95, soft_tissue_myofascial: 0.9, neuro_rehabilitation: 0.5, inflammatory_arthritis: 0.85, fibromyalgia: 0.95}

@@ -3,10 +3,21 @@
 # belly ache (R3.1) is recorded on "Çocuğunuzun karnı ağrıyor mu?" (module `child_belly`, asked only as its told-check)
 # and asks green vomit, blood in the stool and a swollen belly (red flags; green vomit or a swollen belly RED, blood
 # in the stool YELLOW) and a pain that moved to the lower right (YELLOW).
+# Pack revision 33 (signed, owner decision 160; owner decision 155, 2026-12-22): the red-flag audit's must-add
+# items (new wording, rules and told-flag cues; reused signed items), signed as drafted on 2026-12-23.
+# Pack revision 38 (signed, owner decision 201, 2026-12-23; clinician role; docs/review/signoff-r38.md): revisions 31
+# and 33 reconciled (revision 31's belly module and revision 33's must-add red flags). Green vomit is asked once: revision
+# 33's always-asked `child_green_vomit` ("Çocuğunuz yeşil renkli kusuyor mu?", RED) is kept and revision 31's
+# after-belly-ache duplicate `child_bilious_vomit` is retired (its RED rule `r_child_bilious_vomit` is
+# `r_child_green_vomit`, its unknown is in `y_child_r33_red_flag_unknown`, its told cue "yesil kus" already names the
+# kept item). The told belly ache `child_belly_pain` is T1 (was T2) so its check still comes first.
 dsl_version: 2
 kind: department
 pack_id: pediatri
-version: "0.1.3"
+# Pack revision 40 (signed by the clinician, owner decision 212, 2026-12-23; reviewed by the Medical Directorate,
+# decision 205): the green-vomit
+# question asks the past and the present ("Çocuğunuz yeşil renkli kustu mu ya da kusuyor mu?").
+version: "0.1.5"
 department: {code: pediatri, name_tr: "Çocuk Sağlığı ve Hastalıkları (Pediatri)"}
 includes: [common_cocuk]
 budget:
@@ -33,6 +44,8 @@ modules:
   - {id: antipyretic_detail, title_tr: "Ateş düşürücü verildi"}
   # Pack revision 31 (sign-off item R3.1, decision 134): the signed title of the ddx_abdominal_pain module.
   - {id: child_belly, title_tr: "Karın ağrısı"}
+  # Pack revision 33 (signed, owner decision 160; owner decision 155, red-flag audit must-add).
+  - {id: child_testis, title_tr: "Testis ağrısı"}
 items:
   - id: ear_pain
     kind: yes_no
@@ -117,23 +130,73 @@ items:
       - {code: tam, text_tr: "Evet, tam"}
       - {code: eksik, text_tr: "Eksik aşısı var"}
       - {code: bilmiyorum, text_tr: "Bilmiyorum"}
+  # Pack revision 33 (signed, owner decision 160; owner decision 155, red-flag audit must-add).
+  - id: child_face_swelling
+    kind: yes_no
+    tier: T0
+    red_flag: true
+    section: warning_signs
+    label_tr: "Yüzde, dudakta ya da dilde ani şişlik"
+    text_tr: "Çocuğunuzun yüzünde, dudaklarında ya da dilinde aniden başlayan bir şişlik var mı?"
+    # Pack revision 33 (owner decision 152, signed in decision 160): the confirmation of a told "yes".
+    text_told_tr: "Çocuğunuzun yüzünde, dudaklarında ya da dilinde aniden başlayan bir şişlik olduğunu söylediniz. Doğru anladım mı?"
+  # Pack revision 33 (signed, owner decision 160; owner decision 155, red-flag audit must-add).
+  - id: child_colour
+    kind: yes_no
+    tier: T0
+    red_flag: true
+    section: warning_signs
+    label_tr: "Çok soluk ya da alacalı ten, morarmış dudaklar"
+    text_tr: "Çocuğunuzun teni çok soluk ya da alacalı mı, ya da dudakları morardı mı?"
+    # Pack revision 33 (owner decision 152, signed in decision 160): the confirmation of a told "yes".
+    text_told_tr: "Çocuğunuzun teninin çok soluk ya da alacalı olduğunu ya da dudaklarının morardığını söylediniz. Doğru anladım mı?"
+  # Pack revision 33 (signed, owner decision 160; owner decision 155, red-flag audit must-add).
+  - id: child_green_vomit
+    kind: yes_no
+    tier: T0
+    red_flag: true
+    section: warning_signs
+    label_tr: "Yeşil renkli kusma"
+    # Pack revision 40 (owner decision 212; reviewed by the Medical Directorate, decision 205): past and present, so a green vomit
+    # this morning still counts; the RED rule, unknown rule, precedence and told cue are unchanged.
+    text_tr: "Çocuğunuz yeşil renkli kustu mu ya da kusuyor mu?"
+    # Pack revision 33 (owner decision 152, signed in decision 160): the confirmation of a told "yes".
+    text_told_tr: "Çocuğunuzun yeşil renkli kustuğunu söylediniz. Doğru anladım mı?"
+  # Pack revision 33 (signed, owner decision 160; owner decision 155, red-flag audit must-add).
+  - id: child_testicular_pain
+    kind: yes_no
+    tier: T0
+    red_flag: true
+    module: child_testis
+    section: warning_signs
+    label_tr: "Testiste ani şiddetli ağrı"
+    text_tr: "Çocuğunuzun testislerinden birinde aniden başlayan şiddetli bir ağrı var mı?"
+    # Pack revision 33 (owner decision 152, signed in decision 160): the confirmation of a told "yes".
+    text_told_tr: "Çocuğunuzun testislerinden birinde aniden başlayan şiddetli bir ağrı olduğunu söylediniz. Doğru anladım mı?"
+  # Pack revision 33 (signed, owner decision 160; owner decision 155, red-flag audit must-add).
+  - id: child_ingestion
+    kind: yes_no
+    tier: T0
+    red_flag: true
+    section: warning_signs
+    label_tr: "İlaç, kimyasal madde ya da düğme pil yutma"
+    text_tr: "Çocuğunuz bir ilaç, kimyasal madde ya da düğme pil yutmuş olabilir mi?"
+    # Pack revision 33 (owner decision 152, signed in decision 160): the confirmation of a told "yes".
+    text_told_tr: "Çocuğunuzun bir ilaç, kimyasal madde ya da düğme pil yutmuş olabileceğini söylediniz. Doğru anladım mı?"
   # Pack revision 31 (sign-off item R3.1, decision 134): the belly ache told in the story, asked only as its
   # told-check, and the questions it opens.
   - id: child_belly_pain
     kind: yes_no
-    tier: T2
+    # Pack revision 38 (signed, owner decision 201): T1, was T2. Revision 33's always-asked child red
+    # flags fill the question budget, so a T2 told check waited behind the bleeding screen; T1 keeps it first.
+    # Still asked only when the story told it (its module opens on its own value). Wording unchanged.
+    tier: T1
     module: child_belly
     section: complaint
     label_tr: "Karın ağrısı"
     text_tr: "Çocuğunuzun karnı ağrıyor mu?"
-  - id: child_bilious_vomit
-    kind: yes_no
-    tier: T0
-    red_flag: true
-    module: child_belly
-    section: warning_signs
-    label_tr: "Yeşil renkte kusma"
-    text_tr: "Çocuğunuz yeşil renkte kustu mu?"
+  # Pack revision 38 (signed, owner decision 201): revision 31's `child_bilious_vomit` ("Çocuğunuz yeşil renkte kustu
+  # mu?") is retired; green vomit is asked once, by the always-asked `child_green_vomit` above (RED).
   # YELLOW, not RED (decision 134): a T0 question, not a red flag (every red flag has a RED rule).
   - id: child_stool_blood
     kind: yes_no
@@ -167,6 +230,10 @@ triggers:
   - id: t_antipyretic_detail
     when: {item: antipyretic_given, eq: "yes"}
     activate_modules: [antipyretic_detail]
+  # Pack revision 33 (signed, owner decision 160; owner decision 155, red-flag audit must-add).
+  - id: t_child_testis
+    when: {item: sex, in: [erkek, belirtmek_istemiyorum]}
+    activate_modules: [child_testis]
   # Pack revision 31 (sign-off item R3.1, decision 134): a told (pending) or answered belly ache.
   - id: t_child_belly
     when: {item: child_belly_pain, eq: "yes"}
@@ -174,18 +241,15 @@ triggers:
 precedence:
   - {before: ear_discharge, after: ear_side}
   - {before: child_fever_max, after: antipyretic_given}
+  # Pack revision 33 (signed, owner decision 160; owner decision 155, red-flag audit must-add).
+  - {before: child_face_swelling, after: severe_bleeding, unless_told: [severe_bleeding]}
+  - {before: child_colour, after: severe_bleeding, unless_told: [severe_bleeding]}
+  - {before: child_green_vomit, after: severe_bleeding, unless_told: [severe_bleeding]}
+  - {before: child_testicular_pain, after: severe_bleeding, unless_told: [severe_bleeding]}
+  - {before: child_ingestion, after: severe_bleeding, unless_told: [severe_bleeding]}
   # Pack revision 31 (sign-off item R3.1, decision 134): the belly red flags before the bleeding screen unless told.
-  - {before: child_bilious_vomit, after: severe_bleeding, unless_told: [severe_bleeding]}
   - {before: child_stool_blood, after: severe_bleeding, unless_told: [severe_bleeding]}
   - {before: child_belly_distension, after: severe_bleeding, unless_told: [severe_bleeding]}
-red_rules:
-  # Pack revision 31 (sign-off item R3.1, decision 134): the signed child RED script.
-  - id: r_child_bilious_vomit
-    when: {item: child_bilious_vomit, eq: "yes"}
-    script_id: s_red_child
-  - id: r_child_belly_distension
-    when: {item: child_belly_distension, eq: "yes"}
-    script_id: s_red_child
 yellow_rules:
   # B18: a child under one year (but not under three months, which is RED with fever) with a measured
   # fever of 39 or more. Age in whole years over-includes 6-11 months on purpose.
@@ -200,3 +264,38 @@ yellow_rules:
     when: {item: child_stool_blood, eq: "yes"}
   - id: y_child_pain_migration
     when: {item: child_pain_migration, eq: "yes"}
+  # Pack revision 33 (signed, owner decision 160; owner decision 155, red-flag audit must-add).
+  - id: y_child_r33_red_flag_unknown
+    staff_note_tr: "Yanıtlanmadı: {yanitlar}"
+    when:
+      any:
+        - {item: child_face_swelling, eq: "unknown"}
+        - {item: child_colour, eq: "unknown"}
+        - {item: child_green_vomit, eq: "unknown"}
+        - {item: child_testicular_pain, eq: "unknown"}
+        - {item: child_ingestion, eq: "unknown"}
+red_rules:
+  # Pack revision 31 (sign-off item R3.1, decision 134): the signed child RED script.
+  - id: r_child_belly_distension
+    when: {item: child_belly_distension, eq: "yes"}
+    script_id: s_red_child
+  # Pack revision 33 (signed, owner decision 160; owner decision 155, red-flag audit must-add).
+  - id: r_child_face_swelling
+    when: {item: child_face_swelling, eq: "yes"}
+    script_id: s_red_child
+  # Pack revision 33 (signed, owner decision 160; owner decision 155, red-flag audit must-add).
+  - id: r_child_colour
+    when: {item: child_colour, eq: "yes"}
+    script_id: s_red_child
+  # Pack revision 33 (signed, owner decision 160; owner decision 155, red-flag audit must-add).
+  - id: r_child_green_vomit
+    when: {item: child_green_vomit, eq: "yes"}
+    script_id: s_red_child
+  # Pack revision 33 (signed, owner decision 160; owner decision 155, red-flag audit must-add).
+  - id: r_child_testicular_pain
+    when: {item: child_testicular_pain, eq: "yes"}
+    script_id: s_red_child
+  # Pack revision 33 (signed, owner decision 160; owner decision 155, red-flag audit must-add).
+  - id: r_child_ingestion
+    when: {item: child_ingestion, eq: "yes"}
+    script_id: s_red_child

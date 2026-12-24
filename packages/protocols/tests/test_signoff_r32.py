@@ -10,6 +10,7 @@ from typing import Any
 import pytest
 import yaml
 from conftest import REPO_PACKS
+from test_signoff_r33 import CURRENT_VERSIONS as R33_VERSIONS
 
 from onvizit_protocols import PackRegistry
 from onvizit_protocols.frontier import FrontierInput, compute_frontier
@@ -42,7 +43,8 @@ def _adults(repo: PackRegistry) -> list[str]:
 def test_common_carries_revision_32_and_only_p1_to_p3_changed() -> None:
     raw = _raw("common")
     text = (REPO_PACKS / "common.yaml").read_text(encoding="utf-8")
-    assert raw["version"] == "0.1.16" and "Pack revision 32" in text and "decision 140" in text
+    # Pack revision 33 (decision 160; test_signoff_r33) bumped common again.
+    assert raw["version"] == R33_VERSIONS["common"] and "Pack revision 32" in text and "decision 140" in text
     items = {item["id"]: item for item in raw["items"]}
     for item_id in ASKED:
         assert items[item_id]["tier"] == "T1" and "doctor_completes" not in items[item_id], item_id
@@ -116,7 +118,9 @@ def test_the_translations_are_re_pinned_with_no_new_text(repo: PackRegistry) -> 
 
 def test_signoff_records_revision_32(repo: PackRegistry) -> None:
     text = SIGNOFF.read_text(encoding="utf-8")
-    assert any(f"**Signed (revision {n}).**" in text for n in (32, 34, 35))  # 34, 35: pre-eclampsia
+    assert any(
+        f"**Signed (revision {n}).**" in text for n in (32, 33, 34, 35, 36, 37, 38, 39, 40, 41)
+    )  # 33: decision 160
     status = text.split("## Status", 1)[1].split("## Signed pack hashes", 1)[0]
     para = next(p for p in status.split("\n\n") if p.startswith("Revision 32 "))
     assert "owner decision 140" in para and "`pediatri` is unchanged" in para

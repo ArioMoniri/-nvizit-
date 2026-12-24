@@ -1,9 +1,13 @@
 # Translation (en) of nefroloji.yaml, drafted by an AI and signed off by Vivax Teknoloji on 2026-12-10
 # on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Re-pinned to pack revision 33 (decisions 151 and 152, 2026-12-22; signed in decision 160): the family
+# block is asked only where the department needs it (decision 151); no translated text changed.
+# Revision 33 also adds the red-flag audit's must-add items here (owner decision 155), signed in decision 160 on the
+# same AI-draft basis.
 translation_version: 1
 pack_id: nefroloji
 language: en
-source_sha256: 1920a3f2e82b788977903d11f512b7a9d79129afe05ee7906b5b02bcdc9eb85f
+source_sha256: 77bee7d39546703bbd62de217f128da8510ec9b94910d370fb0f898a7e9128c7
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
 department_name: Nephrology (Kidney)
@@ -11,3 +15,24 @@ triage_texts:
   GREEN: Thank you very much, that is everything. Please wait for your turn; we will call you.
   YELLOW: Thank you very much, that is everything. Please wait for your turn; we will call you.
   RED: Please tell a staff member right away. We will help you straight away.
+modules:
+  dialysis: "Dialysis"
+items:
+  dialysis_missed:
+    label: "Missed dialysis session"
+    text: "Did you miss your last dialysis session?"
+    proxy: "Did the patient miss their last dialysis session?"
+    told: "You said you missed your last dialysis session. Is that right?"
+    told_proxy: "You said the patient missed their last dialysis session. Is that right?"
+  on_dialysis:
+    label: "On dialysis"
+    text: "Are you on dialysis?"
+    proxy: "Is the patient on dialysis?"
+  low_urine:
+    label: "Passing very little urine"
+    text: "In the last day, have you been passing much less urine than usual?"
+    proxy: "In the last day, has the patient been passing much less urine than usual?"
+    told: "You said that over the last day you have passed much less urine than usual. Is that right?"
+    told_proxy: "You said that over the last day the patient has passed much less urine than usual. Is that right?"
+red_scripts:
+  s_red_nefroloji: "A staff member has been informed. Someone will come to you straight away. Please sit and rest in the meantime."

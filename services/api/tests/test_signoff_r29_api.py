@@ -79,8 +79,14 @@ def test_every_rule_is_covered() -> None:
         "ortopedi",
         "tibbi_onkoloji",
         "uroloji",
-        # Pack revision 31 (decision 134, N18): the ortopedi back module and its rule in FTR.
+        # Pack revision 31 (decision 134, N18) and pack revision 33 (decision 155, signed in decision 160):
+        # the
+        # departments that gained red flags (FTR in both).
         "fiziksel_tip_rehabilitasyon",
+        "hematoloji",
+        "nefroloji",
+        "psikiyatri",
+        "romatoloji",
     }
     assert {d for d, r, _ in CASES if r == "y_child_red_flag_unknown"} == {"pediatri"}
     assert {d for d, r, _ in CASES if r == "y_harm_to_others_unknown"} == {"psikiyatri"}

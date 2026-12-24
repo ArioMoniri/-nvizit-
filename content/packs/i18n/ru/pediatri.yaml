@@ -3,10 +3,16 @@
 # Re-pinned to pack revision 31 (owner decision 134, 2026-12-22): the module `child_belly` (the signed
 # ddx_abdominal_pain title) and five new items (AI drafts, native review pending; `child_belly_distension`'s label is
 # the signed `abd_distension` one).
+# Re-pinned to pack revision 33 (2026-12-22): the new lines of this revision are signed by the owner in the clinician
+# role on 2026-12-23 (decision 160) on the AI-draft basis of decision 144 (AI translation, to be reviewed by a native
+# speaker); no other translated text changed.
+# Re-pinned to pack revision 38 (signed by the owner in the clinician role on 2026-12-23, decision 201): revisions 31 and 33 reconciled; no line is new.
+# Pack revision 40 (owner decision 212, reviewed by the Medical Directorate): the child_green_vomit question in the past and present, an AI
+# draft (ai_draft_native_review_pending, to be reviewed by a native speaker); no other translated text changed.
 translation_version: 1
 pack_id: pediatri
 language: ru
-source_sha256: d42a12c6227cffbe034ec13276a7665ffa169329ca31d0c9e16a6be62e162b84
+source_sha256: 6022c24bc3a3de9d4a2a74446b0e772d5aefc28d45bb6a07196a6fd9f27a52c1
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
 department_name: Педиатрия
@@ -19,6 +25,7 @@ modules:
   fever_detail: Температура
   antipyretic_detail: Давали жаропонижающее
   child_belly: Боль в животе
+  child_testis: "Боль в яичке"
 items:
   ear_pain:
     label: Боль в ухе
@@ -64,13 +71,30 @@ items:
       tam: Да, все
       eksik: Некоторых не хватает
       bilmiyorum: Не знаю
+  child_face_swelling:
+    label: "Внезапный отёк лица, губ или языка"
+    text: "Нет ли у ребёнка внезапно появившегося отёка лица, губ или языка?"
+    told: "Вы сказали, что у ребёнка внезапно отекли лицо, губы или язык. Это так?"
+  child_colour:
+    label: "Очень бледная или мраморная кожа, синие губы"
+    text: "Не стала ли кожа ребёнка очень бледной или мраморной, не посинели ли губы?"
+    told: "Вы сказали, что кожа ребёнка очень бледная или мраморная или посинели губы. Это так?"
+  child_green_vomit:
+    label: "Рвота зелёного цвета"
+    text: "Была ли у ребёнка рвота зелёного цвета — раньше или сейчас?"
+    told: "Вы сказали, что у ребёнка рвота зелёного цвета. Это так?"
+  child_testicular_pain:
+    label: "Внезапная сильная боль в яичке"
+    text: "Нет ли у ребёнка внезапно начавшейся сильной боли в одном яичке?"
+    told: "Вы сказали, что у ребёнка внезапно началась сильная боль в одном яичке. Это так?"
+  child_ingestion:
+    label: "Проглотил лекарство, химическое вещество или батарейку"
+    text: "Мог ли ребёнок проглотить лекарство, химическое вещество или батарейку-таблетку?"
+    told: "Вы сказали, что ребёнок мог проглотить лекарство, химическое вещество или батарейку-таблетку. Это так?"
 
   child_belly_pain:
     label: "Боль в животе"
     text: "У ребёнка болит живот?"
-  child_bilious_vomit:
-    label: "Рвота зелёного цвета"
-    text: "Была ли у ребёнка рвота зелёного цвета?"
   child_stool_blood:
     label: "Кровь в кале или чёрный кал"
     text: "Видели ли Вы кровь или угольно-чёрный цвет в кале ребёнка?"
