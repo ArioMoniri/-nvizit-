@@ -427,7 +427,7 @@ const FAMILY_BLOCK = new Set([
 ]);
 
 /** Lead-ins before a question: a short acknowledgement now and then, the follow-up's subject, onset context. */
-function leadIns(st: ChatState, prevQ: Question | null, q: Question, copy: Copy): ChatState {
+function leadIns(st: ChatState, prevQ: Question | null, q: Question, copy: Copy, opened = false): ChatState {
   const gd = copy.t.booth2.guide;
   let s = st;
   const about = q.context?.about_label?.trim();
@@ -441,8 +441,10 @@ function leadIns(st: ChatState, prevQ: Question | null, q: Question, copy: Copy)
   if (told?.label_tr.trim() && told.value_tr.trim()) s = say(s, gd.told(told.label_tr.trim(), told.value_tr.trim()));
   // Once per topic per session: "Ana şikâyet hakkında birkaç şey daha soracağım." is said the first time
   // the topic comes up, never again when its follow-ups resume after other questions.
+  // Owner finding 15 (kit 3f.1): right after "Şimdi size birkaç kısa soru soracağım." (`opened`) the topic's
+  // lead-in is not said as well: one preamble, never two in a row. The topic counts as introduced.
   else if (about && about !== prevQ?.context?.about_label?.trim() && !(s.aboutSaid ?? []).includes(about))
-    s = { ...say(s, gd.about(about)), aboutSaid: [...(s.aboutSaid ?? []), about] };
+    s = opened ? { ...s, aboutSaid: [...(s.aboutSaid ?? []), about] } : { ...say(s, gd.about(about)), aboutSaid: [...(s.aboutSaid ?? []), about] };
   else if (prevQ?.kind === "multi_choice" && /^onset_(unit|amount)$/.test(q.item_id)) s = say(s, gd.onsetContext);
   return s;
 }
@@ -543,6 +545,7 @@ function onServer(st0: ChatState, state: SessionState, copy: Copy): ChatState {
       const level = encouragement(state.progress.answered, state.progress.fraction);
       const before = s.msgs.length + s.queue.length;
       const red = state.screen === "red_core";
+      let opened = false;
       // After a correction the apology said what was noted: its told facts are not announced again.
       s = prev === state.screen && !corrected ? replyNoted(s, state, copy) : { ...s, seenFacts: [...new Set([...s.seenFacts, ...state.pending_confirmations.map((f) => f.fact_id)])] };
       const noted = s.msgs.length + s.queue.length > before;
@@ -557,6 +560,7 @@ function onServer(st0: ChatState, state: SessionState, copy: Copy): ChatState {
         // No cheer or acknowledgement right after the apology.
       } else if (prev && prev !== "question") {
         s = say(s, p.transition_questions);
+        opened = true;
       } else if (prev === "question" && level !== st.cheer && (level === "half" || level === "almost")) {
         s = say(s, t.chat.cheer[level]);
       } else if (!noted && prev === "question" && state.progress.answered % 3 === 1) {
@@ -575,7 +579,7 @@ function onServer(st0: ChatState, state: SessionState, copy: Copy): ChatState {
         s = say(leadIns(s, prevQ, q, copy), copy.t.listReply.carried(copy.t.meds.done));
         return { ...s, asked: q, cheer: level, ask: { kind: "entries", q, said: carried.said, display: carried.said, entries: [], voice: false, mode: "typed", settled: carried.drafts } };
       }
-      s = questionBubble(leadIns(s, prevQ, q, copy), q);
+      s = questionBubble(leadIns(s, prevQ, q, copy, opened), q);
       return { ...s, cheer: level, ask: questionAsk(q) };
     }
     default:
