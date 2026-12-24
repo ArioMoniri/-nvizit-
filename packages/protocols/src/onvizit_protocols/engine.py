@@ -3273,7 +3273,7 @@ ANSWER_CHECK = "answer_check"
 #: with the staff wording «Çelişki: {label}: hikâyede “{told}” anlattı; soruda “{answer}” dedi.»
 TOLD_GATE_KEPT = True
 
-#: C-MED proposal 8026271250, approved by the owner behind this switch (on: C-MED gate, #271 8028086632): the RED
+#: C-MED proposal 8026271250, approved by the owner behind this switch (on: C-MED gate #271 8028086632): RED
 #: rules below may read the story's told value of an input the patient then denied (``_told_denied``: the
 #: «düştüm» a «düşmedim» contradicted), only when every other input they read is the patient's own answer and
 #: the rule needs at least one of those own answers (decision A: never on denied told inputs alone).
