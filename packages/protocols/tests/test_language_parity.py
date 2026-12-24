@@ -260,6 +260,7 @@ TURKISH_ONLY = {"child_green_vomit"}
 #: (decision 201): green vomit is asked once, by `child_green_vomit`.
 RETIRED_R38 = "child_bilious_vomit"
 
+
 def test_every_translation_is_signed_and_marked_for_review() -> None:
     """Decision 144 for the overlay's first 27 items; decision 191 for the six kept revision-31 child forms
     (decision 189 removed the old two-part ``child_dehydration`` translations)."""
@@ -285,7 +286,11 @@ def test_the_retired_green_vomit_child_form_is_gone() -> None:
     from onvizit_protocols.answerer import load_overlay
 
     overlay = load_overlay(OVERLAYS / "answerer_wording_tr.yaml")
-    assert overlay is not None and RETIRED_R38 not in overlay.items and RETIRED_R38 not in packs().pack("pediatri").items
+    assert (
+        overlay is not None
+        and RETIRED_R38 not in overlay.items
+        and RETIRED_R38 not in packs().pack("pediatri").items
+    )
 
 
 @pytest.mark.parametrize("item_id", sorted(R31_CHILD))
