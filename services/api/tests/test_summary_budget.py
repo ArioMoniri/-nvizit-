@@ -191,3 +191,43 @@ async def test_a_late_story_reading_after_the_end_check_lands_in_the_staff_lines
         m.startswith("late_story_reading_after_end ") and "items=1 red_flags=1" in m for m in logged
     ), logged
     assert not [m for m in logged if "merdiven" in m]  # no patient words in the logs
+
+
+async def test_the_summary_budget_counts_from_the_patients_tap(pod_factory, caplog, monkeypatch) -> None:
+    """T1/T2-VERIFY (kit 3f, ported for decision 207): with 3 s of other work in the end check, a 20 s model
+    still gives the story read-back about 6 s after the tap (not 3 + 6 s, nor the 21 s it was on the train),
+    with the template. On the train the note and the story are made by the background writer: it counts the
+    budget from the tap and stores them before it writes the row, and the booth asks again until served."""
+    caplog.set_level(logging.INFO)
+    inference = PodInference(texts="slow", text_delay_s=20.0)
+    one = case(IdentityGenerator(seed=2074), "dahiliye")
+    pod = pod_factory(one, inference=inference)
+    sid, state = await pod.begin(one.person.tc)
+    state = await pod.narrate(sid)
+    forms = pod.services.previsit.forms
+    choose = forms.choose
+
+    async def slow_choose(*args: Any, **kwargs: Any) -> Any:
+        await asyncio.sleep(3.0)  # the end check's own work before the lanes (form choice, row, sheets)
+        return await choose(*args, **kwargs)
+
+    monkeypatch.setattr(forms, "choose", slow_choose)
+    state, took = await _to_the_story(pod, sid, state)
+    # The slow work was the end check's (its request and the background writer it started, already
+    # under way): the read-back's own requests do not repeat it.
+    monkeypatch.setattr(forms, "choose", choose)
+    assert state["screen"] == "story", state["screen"]
+    started = time.monotonic()
+    shown = await pod.client.get(f"/api/v1/sessions/{sid}/story")
+    while shown.status_code == 409 and time.monotonic() - started < 30:
+        await asyncio.sleep(0.25)  # the booth's preparing view asks again
+        shown = await pod.client.get(f"/api/v1/sessions/{sid}/story")
+    took += time.monotonic() - started
+    assert shown.status_code == 200, shown.text
+    inference.text_delay_s = 0.0
+    assert took < 6.5, took
+    extras = content_of(await pod.row(one.person.tc))["_onvizit"]
+    assert extras["note"]["prompt"] == "none"  # the signed template
+    cuts = [r.getMessage() for r in caplog.records if r.getMessage().startswith("summary_budget_cut ")]
+    assert cuts and all("budget_ms=6000" in m for m in cuts)
+    await pod.settle()

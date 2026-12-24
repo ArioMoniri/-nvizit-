@@ -12,6 +12,7 @@ import { BrandMark } from "@onvizit/ui/brand";
 import { NavIcon } from "@/components/NavIcon";
 import { Glass } from "@/components/ui";
 import { useShellMode } from "@/layout/useShellMode";
+import { isRail, useNavPref } from "@/layout/navPref";
 import { adminApi, isAdminApiError, lastActivityAt, signInPath, type SessionInfo } from "@/lib/adminApi";
 import { GlobalSearch } from "@/search/GlobalSearch";
 import { LanguageSwitch, translateOr, useI18n } from "./i18n";
@@ -204,6 +205,9 @@ type FrameProps = {
 function PanelFrame({ info, clockSkewS, current, landingHref, roleNames, signingOut, onSignOut, navigate, children }: FrameProps) {
   const { t } = useI18n();
   const mode = useShellMode();
+  // The side menu's width, as chosen here (remembered in this browser): the rail of icons or icons with labels.
+  const [navPref, setNavPref] = useNavPref();
+  const rail = isRail(mode, navPref);
   const [drawerWanted, setDrawer] = useState(false);
   const [noticesOpen, setNoticesOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
@@ -235,7 +239,7 @@ function PanelFrame({ info, clockSkewS, current, landingHref, roleNames, signing
   }, [drawer, closeDrawer]);
 
   return (
-    <div className={drawer ? "ops-app onp-app is-drawer-open" : "ops-app onp-app"} data-shell={mode}>
+    <div className={drawer ? "ops-app onp-app is-drawer-open" : "ops-app onp-app"} data-shell={mode} data-nav={navPref ?? undefined}>
       <a className="ops-skip" href="#icerik-ana">
         {t("app.skip")}
       </a>
@@ -253,7 +257,25 @@ function PanelFrame({ info, clockSkewS, current, landingHref, roleNames, signing
               <span className="ops-brand__sub">{t("app.panelShort")}</span>
             </span>
           </a>
-          <PanelNav roles={info.roles} current={current} counts={counts} search={<GlobalSearch roles={info.roles} />} />
+          <PanelNav roles={info.roles} current={current} counts={counts} search={<GlobalSearch roles={info.roles} />} rail={rail} />
+          {/* The menu's width (not in the drawer): opened, each icon with its label; closed, the rail of icons,
+              the label shown beside it on hover or focus. Named with the menu's own word; its state is aria-expanded. */}
+          {isDrawer ? null : (
+            <div className="onp-nav__foot">
+              <button
+                type="button"
+                className="onp-iconbtn onp-nav__expand"
+                aria-expanded={!rail}
+                aria-controls="onp-drawer"
+                aria-label={t("app.menu")}
+                title={t("app.menu")}
+                data-testid="nav-expand"
+                onClick={() => setNavPref(rail ? "open" : "rail")}
+              >
+                <NavIcon id={rail ? "ileri" : "geri"} size={18} />
+              </button>
+            </div>
+          )}
           {/* On a phone the top bar has no room for it: the language is chosen in the drawer. */}
           {isDrawer ? (
             <div className="onp-nav__lang">

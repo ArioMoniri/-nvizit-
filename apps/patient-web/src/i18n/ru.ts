@@ -425,9 +425,9 @@ export const ru: Dict = {
       type: "Написать ответ",
       retry: "Повторить",
     },
-    /** DRAFT, held for the owner (decision 168 signed the Turkish only; polite "Вы"): never shown; the signed lines stand in (tcErrors.haltLines). */
+    /** The calm error screen (decision 168); signed 2026-12-23 as drafted, owner decision 188 (AI-draft basis of decision 144). */
     halt: { title: "Сейчас мы не можем продолжить.", body: "Пожалуйста, обратитесь к сотруднику.", home: "В начало", code: (k: string) => `Код: ${k}` },
-    /** DRAFT, held for the owner (decision 168). */
+    /** A completed pre-visit for the same appointment; signed 2026-12-23, owner decision 188. */
     completed: "Ваша предварительная беседа по этой записи завершена.",
   },
   milestone: {
@@ -772,28 +772,18 @@ export const ru: Dict = {
     /** RB-57: the "Sorun bildir" sheet (`reports.enabled`). NOT SIGNED: AI draft of the 2026-12-22 Turkish wording, formal
      * address («вы»), awaiting native review (the earlier lines were signed 2026-12-21, owner decision 121). */
     report: {
-      open: "Сообщить о проблеме",
-      title: "Сообщить о проблеме",
-      lineLabel: "Фраза, о которой вы сообщаете",
-      noLine: "Пока ничего не прозвучало.",
-      previous: "Предыдущая фраза",
-      replay: "Прослушать ещё раз",
-      reasons: "Что случилось?",
-      no_sound: "Нет звука / не слышно",
+      open: "Сообщить о проблеме с этой фразой",
+      title: "Что-то не так?",
+      body: "Что случилось с тем, что сейчас прозвучало? Беседа продолжается; ваше сообщение нужно только для исправления.",
       pronunciation: "Неправильное произношение",
-      not_understood: "Я не понял(а) вопрос",
-      misheard: "Мой ответ поняли или записали неправильно",
-      slow: "Слишком медленно / долго ждать",
-      display: "Проблема с изображением",
+      question: "Неверный или непонятный вопрос",
+      media: "Проблема со звуком или видео",
       other: "Другое",
       noteLabel: "Короткая заметка (по желанию)",
-      noteHint: "Пожалуйста, не пишите своё имя, номер удостоверения личности или сведения о здоровье.",
-      noteCount: (n: number, max: number) => `${n} / ${max} символов`,
-      pickFirst: "Сначала выберите, что случилось, затем отправьте.",
       send: "Отправить",
       cancel: "Отмена",
-      thanks: "Спасибо, мы передали это команде. Вы можете продолжать беседу.",
-      failed: "Сейчас не удалось отправить. Вы можете попробовать ещё раз или продолжить беседу.",
+      thanks: "Спасибо, мы передали.",
+      failed: "Сейчас не удалось отправить; ничего страшного, можно продолжать.",
     },
     micOn: "Включить микрофон",
     micDenied: "Не удалось включить микрофон. Вы можете напечатать ответ.",

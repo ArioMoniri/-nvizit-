@@ -86,12 +86,13 @@ for (const lang of ["tr", "ar"] as const) {
     await expect(d).toHaveAttribute("role", "dialog");
     await expect(d).toHaveAttribute("aria-modal", "true");
     await expect(d.locator(".rp-title")).toBeVisible();
-    // The line being reported (the one on screen when the sheet opened), quoted whole.
-    await expect(d.locator(".rp-quote__text")).toContainText(said);
-    // Focus starts on the first reason; the reasons are a radio group of seven, none chosen.
-    await expect.poll(() => page.evaluate(() => document.activeElement?.getAttribute("data-reason"))).toBe("no_sound");
+    // Decision 121's signed words only (#328's newer labels wait on the owner's sign-off, 2026-12-24): no
+    // quoted line; the line being reported is still sent with the report.
+    await expect(d.locator(".rp-quote")).toHaveCount(0);
+    // Focus starts on the first reason; the reasons are a radio group of the four signed ones, none chosen.
+    await expect.poll(() => page.evaluate(() => document.activeElement?.getAttribute("data-reason"))).toBe("pronunciation");
     const radios = d.locator("[role='radiogroup'] [role='radio']");
-    await expect(radios).toHaveCount(7);
+    await expect(radios).toHaveCount(4);
     await expect(d.locator("[role='radio'][aria-checked='true']")).toHaveCount(0);
     // "Gönder" waits for a reason: it says so and sends nothing.
     const send = d.locator(".rp-btn--primary");
@@ -101,9 +102,9 @@ for (const lang of ["tr", "ar"] as const) {
     // Arrow keys choose (radio group); Space keeps the choice.
     await page.keyboard.press("ArrowDown");
     await page.keyboard.press("ArrowDown");
-    await expect(d.locator("[role='radio'][aria-checked='true']")).toHaveAttribute("data-reason", "not_understood");
+    await expect(d.locator("[role='radio'][aria-checked='true']")).toHaveAttribute("data-reason", "media");
     await page.keyboard.press("ArrowUp");
-    await expect(d.locator("[role='radio'][aria-checked='true']")).toHaveAttribute("data-reason", "pronunciation");
+    await expect(d.locator("[role='radio'][aria-checked='true']")).toHaveAttribute("data-reason", "question");
     await expect(send).toHaveAttribute("aria-disabled", "false");
 
     // The focus trap: Tab and Shift+Tab never leave the sheet.
@@ -116,10 +117,9 @@ for (const lang of ["tr", "ar"] as const) {
       expect(await insideSheet(page), `Shift+Tab ${i}`).toBe(true);
     }
 
-    // The note: at most 200 characters, with its counter.
+    // The note: at most 200 characters.
     await tabTo(page, ".rp-note");
     await page.keyboard.type("ses biraz bozuk");
-    await expect(d.locator(".rp-note__count")).toContainText("15");
     await tabTo(page, ".rp-btn--primary");
     await page.keyboard.press("Enter");
 
@@ -131,7 +131,7 @@ for (const lang of ["tr", "ar"] as const) {
 
     expect(api.posts("/line-reports")).toHaveLength(1);
     const sent = api.posts("/line-reports")[0] as Record<string, unknown>;
-    expect(sent).toMatchObject({ category: "pronunciation", note: "ses biraz bozuk", screen: "question" });
+    expect(sent).toMatchObject({ category: "question", note: "ses biraz bozuk", screen: "question" });
     expect(typeof sent.live).toBe("boolean");
     expect(sent.app_version).toMatch(/^\d+\.\d+\.\d+/);
     expect(sent.item_id).toBeTruthy();
@@ -144,7 +144,7 @@ for (const lang of ["tr", "ar"] as const) {
   });
 }
 
-test("Sorun bildir: Escape closes it, sends nothing and gives focus back to the entry; the line before can be chosen", async ({ page }) => {
+test("Sorun bildir: Escape closes it, sends nothing and gives focus back to the entry; a reason is sent", async ({ page }) => {
   const api = new FixtureApi({ resumeAt: "question_1", presentation: {} });
   await install(page, api);
   await entry(page).click();
@@ -161,24 +161,16 @@ test("Sorun bildir: Escape closes it, sends nothing and gives focus back to the 
   await expect(sheet(page)).toHaveCount(0);
   expect(api.posts("/line-reports")).toHaveLength(0);
 
-  // "Önceki cümle": the line before is quoted and reported instead. The switch is there only once a second
-  // line has been on screen, so wait until her first introduction line has given way to the next (a fast machine
-  // opens the sheet while the first one is still the only line said).
-  await expect(line(page)).not.toContainText("Merhaba, hoş geldiniz! Ben Viva.", { timeout: 30_000 });
+  // Decision 121's signed sheet: no "Önceki cümle" switch (its label waits on the owner's sign-off).
   await entry(page).click();
-  const sw = sheet(page).getByRole("switch");
-  await expect(sw).toHaveAttribute("aria-checked", "false");
-  const last = await sheet(page).locator(".rp-quote__text").innerText();
-  await sw.click();
-  await expect(sw).toHaveAttribute("aria-checked", "true");
-  await expect(sheet(page).locator(".rp-quote__text")).not.toHaveText(last);
-  await sheet(page).locator("[data-reason='no_sound']").click();
+  await expect(sheet(page).getByRole("switch")).toHaveCount(0);
+  await sheet(page).locator("[data-reason='media']").click();
   // A click on the disabled-looking state is gone: the reason is chosen and the check shows.
-  await expect(sheet(page).locator("[data-reason='no_sound']")).toHaveAttribute("aria-checked", "true");
+  await expect(sheet(page).locator("[data-reason='media']")).toHaveAttribute("aria-checked", "true");
   await sheet(page).locator(".rp-btn--primary").click();
   await expect.poll(() => api.posts("/line-reports").length).toBe(1);
   const sent = api.posts("/line-reports")[0] as Record<string, unknown>;
-  expect(sent.category).toBe("no_sound");
+  expect(sent.category).toBe("media");
   expect(sent.note ?? null).toBeNull();
 });
 
@@ -220,7 +212,7 @@ test("Sorun bildir: Gönder waits for a reason, readable; a failed send says so 
   expect(ratio.text).toBeGreaterThanOrEqual(4.5);
   expect(ratio.edge).toBeGreaterThanOrEqual(3);
 
-  await d.locator("[data-reason='slow']").click();
+  await d.locator("[data-reason='other']").click();
   await send.click();
   await expect(d.locator(".rp-failed[role='alert']")).toBeVisible();
   await expect(d).toBeVisible();
@@ -277,7 +269,7 @@ for (const [size, large] of [
     expect(cut).toEqual([]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(size.width);
     await expectNoAxeViolations(page, `report sheet ${name}`);
-    await d.locator("[data-reason='misheard']").click();
+    await d.locator("[data-reason='question']").click();
     await d.locator(".rp-note").fill("Yanıtım hayırdı, evet yazıldı.");
     // Typing in the note keeps the buttons on screen too.
     const after = (await d.locator(".rp-btn--primary").boundingBox())!;
@@ -304,7 +296,7 @@ test("Sorun bildir review shots: the kiosk and the portrait screen, tr / ar / ru
       await page.waitForTimeout(1500);
       if (lang === "tr") await shot(page, `report-${name}-entry`);
       await entry(page).click();
-      await sheet(page).locator("[data-reason='no_sound']").click();
+      await sheet(page).locator("[data-reason='media']").click();
       await shot(page, `report-${name}-${lang}-sheet`);
       if (lang === "tr") {
         await sheet(page).locator(".rp-btn--primary").click();

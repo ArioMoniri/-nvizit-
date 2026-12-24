@@ -420,9 +420,9 @@ export const en: Dict = {
       type: "Type my answer",
       retry: "Try again",
     },
-    /** DRAFT, held for the owner (decision 168 signed the Turkish only): never shown; the signed lines stand in (tcErrors.haltLines). */
+    /** The calm error screen (decision 168); signed 2026-12-23 as drafted, owner decision 188 (AI-draft basis of decision 144). */
     halt: { title: "We cannot continue right now.", body: "Please ask a staff member.", home: "Back to the start", code: (k: string) => `Code: ${k}` },
-    /** DRAFT, held for the owner (decision 168). */
+    /** A completed pre-visit for the same appointment; signed 2026-12-23, owner decision 188. */
     completed: "Your pre-visit for this appointment is complete.",
   },
   milestone: {
@@ -767,28 +767,18 @@ export const en: Dict = {
     /** RB-57: the "Sorun bildir" sheet (`reports.enabled`). NOT SIGNED: AI draft of the 2026-12-22 Turkish wording, awaiting
      * native review (the earlier lines were signed 2026-12-21, owner decision 121). */
     report: {
-      open: "Report a problem",
-      title: "Report a problem",
-      lineLabel: "The sentence you are reporting",
-      noLine: "Nothing has been said yet.",
-      previous: "Previous sentence",
-      replay: "Hear it again",
-      reasons: "What happened?",
-      no_sound: "No sound / cannot hear it",
+      open: "Report a problem with this line",
+      title: "Something wrong?",
+      body: "What happened with what was just said? The talk goes on; your report is only used to fix it.",
       pronunciation: "Wrong pronunciation",
-      not_understood: "I did not understand the question",
-      misheard: "My answer was misunderstood / written down wrongly",
-      slow: "Too slow / kept me waiting",
-      display: "Picture problem",
+      question: "Wrong or confusing question",
+      media: "Sound or video problem",
       other: "Something else",
       noteLabel: "A short note (optional)",
-      noteHint: "Please do not write your name, ID number or health information.",
-      noteCount: (n: number, max: number) => `${n} / ${max} characters`,
-      pickFirst: "First choose what happened, then send.",
       send: "Send",
       cancel: "Cancel",
-      thanks: "Thank you, we have passed it on to the team. You can carry on with the conversation.",
-      failed: "It could not be sent just now. You can try again or carry on with the conversation.",
+      thanks: "Thank you, we passed it on.",
+      failed: "It could not be sent just now; that is fine, you can go on.",
     },
     micOn: "Turn the microphone on",
     micDenied: "I could not reach the microphone. You can type your answer.",

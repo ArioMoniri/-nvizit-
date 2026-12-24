@@ -59,6 +59,44 @@ _CLIP_FILE = re.compile(r"^[0-9a-f]{64}\.mp3$")
 _CLIP_HEADERS = ("content-type", "content-length", "cache-control", "etag")
 
 
+def clip_not_found() -> SafeError:
+    """A clip the speech service lacks, not a session problem: (the booth falls back to live speech)."""
+    return SafeError("clip_not_found", "Ses dosyası bulunamadı.", status_code=404)
+
+
+_RANGE = re.compile(r"^bytes=(\d*)-(\d*)$")
+
+
+def _clip_answer(answer: Any, request: Request) -> Response:
+    """The speech service's clip answer passed on to the booth, with byte ranges: WebKit (Safari, iOS) plays
+    an audio element only from a server that answers ``Range`` with 206, so every clip answer says
+    ``Accept-Ranges: bytes`` and a single range is served as 206 (416 when it lies past the end)."""
+    if answer.status_code not in (200, 304):
+        raise clip_not_found()
+    headers = {h: answer.headers[h] for h in _CLIP_HEADERS if h in answer.headers}
+    headers["accept-ranges"] = "bytes"
+    if answer.status_code == 304:
+        return Response(b"", 304, headers)
+    body: bytes = answer.content
+    size = len(body)
+    found = _RANGE.match((request.headers.get("range") or "").strip())
+    if found is None or not (found.group(1) or found.group(2)):
+        headers["content-length"] = str(size)
+        return Response(body, 200, headers)
+    first, last = found.group(1), found.group(2)
+    if first:
+        start, end = int(first), (min(int(last), size - 1) if last else size - 1)
+    else:  # a suffix range: the last N bytes
+        start, end = max(size - int(last), 0), size - 1
+    if start >= size or start > end:
+        headers.pop("content-length", None)
+        headers["content-range"] = f"bytes */{size}"
+        return Response(b"", 416, headers)
+    headers["content-range"] = f"bytes {start}-{end}/{size}"
+    headers["content-length"] = str(end - start + 1)
+    return Response(body[start : end + 1], 206, headers)
+
+
 @router.post("/tts", response_model=SpeechClip)
 async def post_booth_tts(body: SpeechBody, request: Request) -> dict[str, str]:
     """Speech of a booth text for the session of the booth cookie: the cloud booth's web server route,
@@ -75,17 +113,14 @@ async def get_booth_clip(file: str, request: Request) -> Response:
     """A clip of the speech service for a booth with a live session cookie (the cloud web server's clip
     route, answered here on the pod)."""
     if not _CLIP_FILE.match(file):
-        raise not_found()
+        raise clip_not_found()
     await booth_cookie_session(request)
     answer = await services(request).inference.clip(file, request.headers.get("if-none-match"))
     if answer is None:
         raise SafeError(
             "voice_unavailable", "Ses dosyası şu anda alınamıyor.", status_code=503, retryable=True
         )
-    if answer.status_code not in (200, 304):
-        raise not_found()
-    headers = {h: answer.headers[h] for h in _CLIP_HEADERS if h in answer.headers}
-    return Response(answer.content if answer.status_code == 200 else b"", answer.status_code, headers)
+    return _clip_answer(answer, request)
 
 
 #: The T.C. screen's clips are limited per kiosk (a screen says at most a few lines a minute).
@@ -105,16 +140,13 @@ async def get_booth_phrase_clip(key: str, request: Request, language: str = "tr"
         raise SafeError("rate_limited", "Çok fazla istek. Lütfen biraz bekleyin.", status_code=429)
     sha = booth_phrase_clips.clip_of(svc.settings, svc.catalogue, key, language)
     if sha is None:
-        raise not_found()
+        raise clip_not_found()
     answer = await svc.inference.clip(f"{sha}.mp3", request.headers.get("if-none-match"))
     if answer is None:
         raise SafeError(
             "voice_unavailable", "Ses dosyası şu anda alınamıyor.", status_code=503, retryable=True
         )
-    if answer.status_code not in (200, 304):
-        raise not_found()
-    headers = {h: answer.headers[h] for h in _CLIP_HEADERS if h in answer.headers}
-    return Response(answer.content if answer.status_code == 200 else b"", answer.status_code, headers)
+    return _clip_answer(answer, request)
 
 
 def _flow(request: Request) -> PrevisitFlow:

@@ -5,6 +5,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 export function useKioskHardening(): void {
   useEffect(() => {
     const prevent = (e: Event) => e.preventDefault();
+    // Kit 3f.1: the context menu stays only on a field that takes a paste (the T.C. number's, `data-paste`).
+    const onMenu = (e: Event) => {
+      if (!(e.target as HTMLElement | null)?.closest?.("[data-paste]")) e.preventDefault();
+    };
     const onWheel = (e: WheelEvent) => {
       if (e.ctrlKey) e.preventDefault();
     };
@@ -14,22 +18,35 @@ export function useKioskHardening(): void {
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && ["+", "-", "=", "0", "p", "s", "o"].includes(e.key.toLowerCase())) e.preventDefault();
     };
+    // Kit 3f.1 (owner, desktop Safari): WebKit scrolls the page with neither the wheel nor the trackpad while
+    // the root element has any overscroll-behavior but auto (booth.css sets none, against Chromium's
+    // pull-to-refresh and swipe-back). In WebKit the root goes back to auto (body keeps none); Chromium,
+    // the kiosk's browser, keeps none on the root.
+    const root = document.documentElement;
+    const webkit = isWebKit(navigator.userAgent);
+    if (webkit) root.style.setProperty("overscroll-behavior", "auto");
     const opts = { passive: false } as const;
-    document.addEventListener("contextmenu", prevent);
+    document.addEventListener("contextmenu", onMenu);
     document.addEventListener("dragstart", prevent);
     document.addEventListener("gesturestart", prevent, opts);
     document.addEventListener("wheel", onWheel, opts);
     document.addEventListener("touchmove", onTouch, opts);
     document.addEventListener("keydown", onKey);
     return () => {
-      document.removeEventListener("contextmenu", prevent);
+      document.removeEventListener("contextmenu", onMenu);
       document.removeEventListener("dragstart", prevent);
       document.removeEventListener("gesturestart", prevent);
       document.removeEventListener("wheel", onWheel);
       document.removeEventListener("touchmove", onTouch);
       document.removeEventListener("keydown", onKey);
+      if (webkit) root.style.removeProperty("overscroll-behavior");
     };
   }, []);
+}
+
+/** Safari and every WebKit browser (all iOS browsers too, Chrome on iOS included), but not Chromium, which also says "AppleWebKit". */
+export function isWebKit(ua: string): boolean {
+  return /AppleWebKit/.test(ua) && !/(Chrome|Chromium|Edg|OPR|HeadlessChrome)\//.test(ua);
 }
 
 /** Patient phase: the "are you still here?" prompt appears after 90 s without input, the session ends 30 s later. */

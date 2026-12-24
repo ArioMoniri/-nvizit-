@@ -305,6 +305,9 @@ def test_answer_set_reads_with_the_rules_and_leaves_the_rest_to_the_model():
             assert got.intent is None and not got.candidates, case.id
         elif case.layer == "model":
             assert got.intent is None and not got.candidates and got.abstain is None, case.id
+        elif case.or_no_reading and not got.candidates:
+            # C-MED ruling on #271 (8015390773): no reading is safe (the item is asked again); never a yes.
+            assert got.intent is None, case.id
         elif case.intent and not case.values:
             assert got.intent == case.intent and not got.candidates, case.id
         else:

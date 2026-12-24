@@ -205,10 +205,14 @@ def test_kardiyoloji_pain_module_does_not_repeat_the_chest_pain_items(engine, ta
         assert item not in asked_before_check, item
     assert state.waived["pain_qualities"] == ["cp_character"]
     pending = {f["item_id"]: f for f in state.pending_confirmations}
+    # Owner decision 203: the implied "Göğüs" is the chest pain the patient confirmed ("Evet" to the told
+    # chest pain): confirmed through it, never on the end-check card a second time.
+    assert "pain_sites" not in pending and state.answers["pain_sites"]["value"] == ["gogus"]
+    marks = {m["item_id"]: m for m in state.confirmed_facts}
+    assert (marks["pain_sites"]["path"], marks["pain_sites"]["by"]) == ("restated", "chest_pain_present")
     # Implied, pending, checked at the end (P2): never a direct answer before the patient confirms.
-    assert pending["pain_sites"]["value"] == ["gogus"] and pending["pain_sites"]["origin"] == "implied"
     assert pending["pain_frequency"]["value"] == "aralikli"
-    assert "pain_sites" not in state.answers and "pain_frequency" not in state.answers
+    assert "pain_frequency" not in state.answers
     for f in state.pending_confirmations:
         log.add("fact_decided", fact_id=f["fact_id"], decision="confirm")
     state = engine.replay(log.events)
@@ -485,9 +489,11 @@ def test_a_told_red_flag_is_asked_as_a_check_of_what_the_patient_said(engine) ->
         "value": "yes",
         "fact_id": "s0",
     }
-    # Pack revision 10 (F7): put as a check from the signed template; the signed question is unchanged.
+    # Pack revision 10 (F7): put as a check; pack revision 33 (decision 152, signed in decision 160): with the
+    # item's own confirmation of the told "yes". The signed question is unchanged.
     assert state.question["confirm_tr"] == (
-        "Anlattığınıza göre: Tek tarafta ani güçsüzlük veya uyuşma: Evet. Doğru mu?"
+        "Yüzünüzün, kolunuzun ya da bacağınızın bir tarafında birden güçsüzlük veya uyuşma olduğunu "
+        "söylediniz. Doğru anladım mı?"
     )
     assert state.triage["level"] != "RED"  # told only: triage waits for the answer (P2)
     log.answer("sudden_one_side_weakness", "yes")

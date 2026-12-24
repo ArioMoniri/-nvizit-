@@ -1,9 +1,13 @@
 # Translation (en) of hematoloji.yaml, drafted by an AI for pack revision 15 and signed off by Vivax Teknoloji on
 # 2026-12-14 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Re-pinned to pack revision 33 (decisions 151 and 152, 2026-12-22; signed in decision 160): the family
+# block is asked only where the department needs it (decision 151); no translated text changed.
+# Revision 33 also adds the red-flag audit's must-add items here (owner decision 155), signed in decision 160 on the
+# same AI-draft basis.
 translation_version: 1
 pack_id: hematoloji
 language: en
-source_sha256: 38186e61d3535dd0584e10233ee7fa8d999b7c8e46d303a4f9db5142b47a9586
+source_sha256: d18427523316eb5accf4db37500ffb1bab4d9eb4c477342e519a2edc757069cd
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-14"}
 department_name: Haematology (Blood)
@@ -11,3 +15,27 @@ triage_texts:
   GREEN: Thank you very much, that is everything. Please wait for your turn; we will call you.
   YELLOW: Thank you very much, that is everything. Please wait for your turn; we will call you.
   RED: Please tell a staff member right away. We will help you straight away.
+modules:
+  sickle: "Sickle cell disease"
+  after_chemo: "After chemotherapy"
+items:
+  sickle_crisis:
+    label: "Signs of a sickle cell crisis"
+    text: "Right now, do you have severe pain that painkillers do not relieve, or chest pain with breathlessness?"
+    proxy: "Right now, does the patient have severe pain that painkillers do not relieve, or chest pain with breathlessness?"
+    told: "You said that right now you have severe pain that painkillers do not relieve, or chest pain with breathlessness. Is that right?"
+    told_proxy: "You said that right now the patient has severe pain that painkillers do not relieve, or chest pain with breathlessness. Is that right?"
+  low_immunity:
+    label: "Low immunity or recent chemotherapy"
+    text: "Have you recently been told that your blood counts or immunity are low, or have you had chemotherapy in the last six weeks?"
+    proxy: "Has the patient recently been told that their blood counts or immunity are low, or had chemotherapy in the last six weeks?"
+  sickle_cell:
+    label: "Sickle cell disease"
+    text: "Have you been told that you have sickle cell disease?"
+    proxy: "Has the patient been told that they have sickle cell disease?"
+  fever_after_chemo:
+    label: Fever or shivering after chemotherapy
+    text: Do you have a fever right now, or are you shivering with cold?
+    told: "You said you have a fever right now, or are shivering with cold. Is that right?"
+red_scripts:
+  s_red_hematoloji: "A staff member has been informed. Someone will come to you straight away. Please sit and rest in the meantime."

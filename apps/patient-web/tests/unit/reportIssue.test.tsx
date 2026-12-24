@@ -56,9 +56,9 @@ describe("the lines a report can be about", () => {
     setLineItem("fever_present");
     lineShown("Ateşiniz var mı?", `/api/v1/clips/${SHA}.mp3`);
     const [line] = recentLines();
-    expect(await reportLine("no_sound", "x".repeat(260), { line, screen: "question", speaker: "vela" })).toBe(true);
+    expect(await reportLine("media", "x".repeat(260), { line, screen: "question", speaker: "vela" })).toBe(true);
     const sent = reports()[0]!.body;
-    expect(sent).toMatchObject({ category: "no_sound", item_id: "fever_present", clip_id: SHA, live: false, speaker: "vela", screen: "question", app_version: APP_VERSION });
+    expect(sent).toMatchObject({ category: "media", item_id: "fever_present", clip_id: SHA, live: false, speaker: "vela", screen: "question", app_version: APP_VERSION });
     expect((sent.note as string).length).toBe(NOTE_MAX);
     expect(sent.wording_id).toMatch(/^[a-f0-9]{16}$/);
     expect(JSON.stringify(sent)).not.toContain("Ateş");
@@ -69,7 +69,7 @@ describe("the lines a report can be about", () => {
   });
 });
 
-function Sheet(props: Partial<Parameters<typeof ReportLine>[0]> & { lang?: "tr" | "ar" }) {
+function Sheet(props: Partial<Parameters<typeof ReportLine>[0]> & { lang?: "tr" | "ar" | "en" | "ru" }) {
   const { lang = "tr", ...rest } = props;
   return (
     <I18nProvider lang={lang}>
@@ -79,44 +79,33 @@ function Sheet(props: Partial<Parameters<typeof ReportLine>[0]> & { lang?: "tr" 
 }
 
 describe("the Sorun bildir sheet", () => {
-  it("is a modal dialog that quotes the line, offers the one before and to hear it again", async () => {
+  // Owner decision 121's signed wording only (tr/en/ar/ru); #328's newer labels wait on the owner's sign-off
+  // (orchestrator, 2026-12-24): no quoted line, no previous switch, no replay, no note hint or counter.
+  it("is a modal dialog in decision 121's signed words, with nothing unsigned around the reasons", async () => {
     bindLineTiming(SID);
     lineShown("Önceki satır.", null);
     lineShown("Ateşiniz var mı?", `/api/v1/clips/${SHA}.mp3`);
-    const replay = vi.fn();
-    render(<Sheet onReplay={replay} />);
-    const dialog = screen.getByRole("dialog", { name: "Sorun bildir" });
+    render(<Sheet onReplay={vi.fn()} />);
+    const dialog = screen.getByRole("dialog", { name: "Bir sorun mu var?" });
     expect(dialog).toHaveAttribute("aria-modal", "true");
-    expect(within(dialog).getByText("Bildirdiğiniz cümle")).toBeInTheDocument();
-    expect(dialog.querySelector(".rp-quote__text")).toHaveTextContent("“Ateşiniz var mı?”");
-    await userEvent.click(within(dialog).getByRole("button", { name: /Tekrar dinle/ }));
-    expect(replay).toHaveBeenCalledWith(expect.objectContaining({ text: "Ateşiniz var mı?", clipUrl: `/api/v1/clips/${SHA}.mp3` }));
-    const sw = within(dialog).getByRole("switch", { name: /Önceki cümle/ });
-    await userEvent.click(sw);
-    expect(sw).toHaveAttribute("aria-checked", "true");
-    expect(dialog.querySelector(".rp-quote__text")).toHaveTextContent("“Önceki satır.”");
+    expect(within(dialog).getByText(DICTS.tr.stage.report.body)).toBeInTheDocument();
+    expect(dialog.querySelector(".rp-quote")).toBeNull();
+    expect(within(dialog).queryByRole("switch")).toBeNull();
+    expect(within(dialog).queryByRole("button", { name: /dinle/i })).toBeNull();
+    expect(dialog.textContent).not.toContain("Ateşiniz var mı?");
   });
 
-  it("lists the seven reasons in full as one radio group; Gönder waits for one; the note is limited and counted", async () => {
+  it("lists the four signed reasons in full as one radio group; Gönder waits for one; the note is limited", async () => {
     bindLineTiming(SID);
     lineShown("Ateşiniz var mı?", null);
     render(<Sheet />);
-    const group = screen.getByRole("radiogroup", { name: "Ne oldu?" });
+    const group = screen.getByRole("radiogroup", { name: DICTS.tr.stage.report.body });
     const radios = within(group).getAllByRole("radio");
-    expect(radios.map((r) => r.textContent)).toEqual([
-      "Ses yok / duyulmuyor",
-      "Yanlış telaffuz",
-      "Soruyu anlamadım",
-      "Yanıtımı yanlış anladı / yanlış yazdı",
-      "Çok yavaş / bekletti",
-      "Görüntü sorunu",
-      "Başka bir şey",
-    ]);
+    expect(radios.map((r) => r.textContent)).toEqual(["Yanlış telaffuz", "Soru yanlış ya da kafa karıştırıcı", "Ses ya da görüntü sorunu", "Başka bir şey"]);
     // One stop in the tab order (the radio group's roving focus).
     expect(radios.filter((r) => r.tabIndex === 0)).toHaveLength(1);
     const send = screen.getByRole("button", { name: "Gönder" });
     expect(send).toHaveAttribute("aria-disabled", "true");
-    expect(send).toHaveAccessibleDescription("Göndermek için önce ne olduğunu seçin.");
     await userEvent.click(send);
     expect(reports()).toHaveLength(0);
     // Arrow keys choose.
@@ -124,13 +113,10 @@ describe("the Sorun bildir sheet", () => {
     fireEvent.keyDown(radios[0]!, { key: "ArrowDown" });
     expect(radios[1]).toHaveAttribute("aria-checked", "true");
     fireEvent.keyDown(radios[1]!, { key: "End" });
-    expect(radios[6]).toHaveAttribute("aria-checked", "true");
+    expect(radios[3]).toHaveAttribute("aria-checked", "true");
     expect(send).toHaveAttribute("aria-disabled", "false");
     const note = screen.getByRole("textbox", { name: "Kısa bir not (isteğe bağlı)" });
     expect(note).toHaveAttribute("maxLength", String(NOTE_MAX));
-    expect(note).toHaveAccessibleDescription(expect.stringContaining("Adınızı, T.C. numaranızı ya da sağlık bilginizi yazmayın."));
-    await userEvent.type(note, "sesi kısık");
-    expect(screen.getByText("10 / 200 karakter")).toBeInTheDocument();
   });
 
   it("says thank you in place, then closes as sent; a failure stays in the sheet", async () => {
@@ -139,9 +125,9 @@ describe("the Sorun bildir sheet", () => {
     const onClose = vi.fn();
     status = 503;
     render(<Sheet onClose={onClose} />);
-    await userEvent.click(screen.getByRole("radio", { name: "Görüntü sorunu" }));
+    await userEvent.click(screen.getByRole("radio", { name: "Ses ya da görüntü sorunu" }));
     await userEvent.click(screen.getByRole("button", { name: "Gönder" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Şu an iletilemedi.");
+    expect(await screen.findByRole("alert")).toHaveTextContent(DICTS.tr.stage.report.failed);
     expect(onClose).not.toHaveBeenCalled();
     status = 201;
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
@@ -149,13 +135,26 @@ describe("the Sorun bildir sheet", () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(10);
     });
-    expect(screen.getByRole("status")).toHaveTextContent("Teşekkürler, ekibe ilettik. Görüşmeye devam edebilirsiniz.");
+    expect(screen.getByRole("status")).toHaveTextContent("Teşekkürler, ilettik.");
     expect(onClose).not.toHaveBeenCalled();
     await act(async () => {
       await vi.advanceTimersByTimeAsync(SENT_MS);
     });
     expect(onClose).toHaveBeenCalledWith("sent");
-    expect(reports().map((r) => r.body.category)).toEqual(["display", "display"]);
+    expect(reports().map((r) => r.body.category)).toEqual(["media", "media"]);
+  });
+
+  it.each(["tr", "en", "ar", "ru"] as const)("renders only the signed report lines in %s (decision 121)", async (lang) => {
+    bindLineTiming(SID);
+    lineShown("Ateşiniz var mı?", null);
+    render(<Sheet lang={lang} onReplay={vi.fn()} />);
+    const signed = new Set(Object.values(DICTS[lang].stage.report));
+    const dialog = screen.getByRole("dialog");
+    const walker = document.createTreeWalker(dialog, NodeFilter.SHOW_TEXT);
+    const shown: string[] = [];
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) if (n.textContent?.trim()) shown.push(n.textContent.trim());
+    expect(shown.length).toBeGreaterThan(5);
+    expect(shown.filter((t) => !signed.has(t))).toEqual([]);
   });
 
   it("Escape (the dialog's cancel) and Vazgeç close it as cancelled, sending nothing", async () => {
@@ -167,8 +166,8 @@ describe("the Sorun bildir sheet", () => {
     await userEvent.click(screen.getByRole("button", { name: "Vazgeç" }));
     expect(onClose).toHaveBeenCalledTimes(2);
     expect(reports()).toHaveLength(0);
-    // No line yet: the sheet says so and offers no switch or replay.
-    expect(dialog.querySelector(".rp-quote__text")).toHaveTextContent("Henüz bir cümle söylenmedi.");
+    // No quoted line (its words are not signed, decision 121 only): nothing about the line on screen.
+    expect(dialog.querySelector(".rp-quote")).toBeNull();
     expect(screen.queryByRole("switch")).toBeNull();
   });
 
@@ -193,10 +192,9 @@ describe("the Sorun bildir sheet", () => {
     expect(dialog.contains(document.activeElement)).toBe(true);
   });
 
-  it.each(["en", "ar", "ru"] as const)("has every text in %s", (lang) => {
+  it.each(["en", "ar", "ru"] as const)("has every signed text in %s", (lang) => {
     const r = DICTS[lang].stage.report;
-    for (const k of ["open", "title", "lineLabel", "previous", "replay", "reasons", "no_sound", "misheard", "noteHint", "thanks", "pickFirst"] as const) expect(r[k].length).toBeGreaterThan(2);
-    expect(r.noteCount(3, 200)).toContain("200");
+    for (const k of ["open", "title", "body", "pronunciation", "question", "media", "other", "noteLabel", "send", "cancel", "thanks", "failed"] as const) expect(r[k].length).toBeGreaterThan(2);
   });
 });
 
@@ -208,7 +206,7 @@ describe("the Sorun bildir entry", () => {
         <ReportIssueButton onOpen={onOpen} />
       </I18nProvider>,
     );
-    const button = screen.getByRole("button", { name: "Sorun bildir" });
+    const button = screen.getByRole("button", { name: "Bu satırla ilgili sorun bildir" });
     expect(button).toHaveAttribute("aria-haspopup", "dialog");
     await userEvent.click(button);
     expect(onOpen).toHaveBeenCalledOnce();
@@ -217,6 +215,6 @@ describe("the Sorun bildir entry", () => {
         <ReportIssueButton onOpen={onOpen} hidden />
       </I18nProvider>,
     );
-    expect(screen.queryByRole("button", { name: "Sorun bildir" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Bu satırla ilgili sorun bildir" })).toBeNull();
   });
 });

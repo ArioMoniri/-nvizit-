@@ -89,7 +89,7 @@ async function sqlRoutes(page: Page): Promise<Sent[]> {
 }
 
 async function openExplorer(page: Page) {
-  await page.getByRole("navigation", { name: "Yönetim paneli bölümleri" }).getByRole("link", { name: "SQL gezgini", exact: true }).click();
+  await page.getByRole("navigation", { name: "Önvizit Yönetim bölümleri" }).getByRole("link", { name: "SQL gezgini", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1, name: "SQL gezgini" })).toBeVisible();
   await expect(page.getByRole("button", { name: /^previsit_record \d+ maskeli$/ })).toBeVisible();
 }
@@ -230,7 +230,7 @@ test("dark theme, CSV and JSON export from the browser, and a saved query", asyn
 
 test("the content roles and the records viewer have no explorer", async ({ page }) => {
   await signIn(page, "yazar-a", ["content_author", "records_viewer"]);
-  await expect(page.getByRole("navigation", { name: "Yönetim paneli bölümleri" }).getByRole("link", { name: "Kayıtlar" })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Önvizit Yönetim bölümleri" }).getByRole("link", { name: "Kayıtlar" })).toBeVisible();
   await expect(page.getByRole("link", { name: "SQL gezgini" })).toHaveCount(0);
   await page.goto(`${server.origin}/veritabani/`);
   await expect(page.getByText("Bu sayfa için yetkiniz yok")).toBeVisible();

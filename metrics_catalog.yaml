@@ -172,6 +172,11 @@ metrics:
     help: Sessions that moved to the RED screen.
     labels: [department]
     emitted_by: [api]
+  - name: onvizit_api_hearing_prompts_total
+    type: counter
+    help: Hearing prompts the booth said, by kind (far, close, noisy, unclear); no audio, no words.
+    labels: [kind]
+    emitted_by: [api]
   - name: onvizit_api_finish_early_total
     type: counter
     help: Finish-early requests.

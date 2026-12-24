@@ -500,7 +500,7 @@ export const tr = {
     /**
      * One calm screen for every failure the patient cannot fix (too many attempts, connection, server or start
      * failure, another department, open on another screen, kiosk not available, unknown). Signed 2026-12-23 as
-     * drafted, owner decision 168 (Turkish only; en/ar/ru are drafts held for the owner).
+     * drafted, owner decision 168 (en/ar/ru signed by owner decision 188).
      */
     halt: { title: "Şu anda devam edemiyoruz.", body: "Lütfen bir görevliye başvurun.", home: "Başa dön", code: (k: string) => `Kod: ${k}` },
     /** A completed pre-visit for the same appointment (owner decision 168, signed 2026-12-23). */
@@ -887,31 +887,21 @@ export const tr = {
     waiting: "Not alıyorum",
     muted: "Mikrofon kapalı",
     micOff: "Mikrofonu kapat",
-    /** RB-57: the "Sorun bildir" sheet (`reports.enabled`). Its Turkish wording follows the owner's redesign note
-     * (2026-12-22); the earlier lines were signed 2026-12-21 (owner decision 121). */
+    /** RB-57: the "report a problem" control (`reports.enabled`). Signed 2026-12-21 by the owner in tr/en/ar/ru (owner decision 121).
+     * Only these signed lines are shown; #328's newer labels wait on the owner's sign-off list (2026-12-24). */
     report: {
-      open: "Sorun bildir",
-      title: "Sorun bildir",
-      lineLabel: "Bildirdiğiniz cümle",
-      noLine: "Henüz bir cümle söylenmedi.",
-      previous: "Önceki cümle",
-      replay: "Tekrar dinle",
-      reasons: "Ne oldu?",
-      no_sound: "Ses yok / duyulmuyor",
+      open: "Bu satırla ilgili sorun bildir",
+      title: "Bir sorun mu var?",
+      body: "Az önce söylenenle ilgili ne oldu? Görüşme sürüyor; bildiriminiz yalnızca düzeltmek için kullanılır.",
       pronunciation: "Yanlış telaffuz",
-      not_understood: "Soruyu anlamadım",
-      misheard: "Yanıtımı yanlış anladı / yanlış yazdı",
-      slow: "Çok yavaş / bekletti",
-      display: "Görüntü sorunu",
+      question: "Soru yanlış ya da kafa karıştırıcı",
+      media: "Ses ya da görüntü sorunu",
       other: "Başka bir şey",
       noteLabel: "Kısa bir not (isteğe bağlı)",
-      noteHint: "Adınızı, T.C. numaranızı ya da sağlık bilginizi yazmayın.",
-      noteCount: (n: number, max: number) => `${n} / ${max} karakter`,
-      pickFirst: "Göndermek için önce ne olduğunu seçin.",
       send: "Gönder",
       cancel: "Vazgeç",
-      thanks: "Teşekkürler, ekibe ilettik. Görüşmeye devam edebilirsiniz.",
-      failed: "Şu an iletilemedi. Yeniden deneyebilir ya da görüşmeye devam edebilirsiniz.",
+      thanks: "Teşekkürler, ilettik.",
+      failed: "Şu an iletilemedi; sorun değil, devam edebilirsiniz.",
     },
     micOn: "Mikrofonu aç",
     micDenied: "Mikrofona ulaşamadım. Yanıtınızı yazabilirsiniz.",

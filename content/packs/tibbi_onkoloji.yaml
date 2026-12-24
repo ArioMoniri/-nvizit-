@@ -4,7 +4,7 @@
 dsl_version: 2
 kind: department
 pack_id: tibbi_onkoloji
-version: "0.1.4"
+version: "0.1.5"
 department: {code: tibbi_onkoloji, name_tr: "Tıbbi Onkoloji"}
 includes: [common, ddx_chest_pain, ddx_headache, ddx_abdominal_pain]
 budget:
@@ -40,6 +40,20 @@ items:
     section: warning_signs
     label_tr: "Kemoterapiden sonra ateş veya titreme"
     text_tr: "Şu anda ateşiniz var mı, ya da titreyerek üşüyor musunuz?"
+    # Pack revision 33 (owner decision 152, signed in decision 160): the confirmation of a told "yes".
+    text_told_tr: "Şu anda ateşiniz olduğunu ya da titreyerek üşüdüğünüzü söylediniz. Doğru anladım mı?"
+  # Pack revision 33 (signed, owner decision 160; owner decision 155, red-flag audit must-add).
+  - id: mscc_symptoms
+    kind: yes_no
+    tier: T0
+    red_flag: true
+    section: warning_signs
+    label_tr: "Sırt ağrısıyla bacaklarda yeni güçsüzlük, uyuşma ya da tutamama"
+    text_tr: "Sırt ya da bel ağrınızla birlikte bacaklarınızda yeni başlayan güçsüzlük, uyuşma ya da idrar ve dışkı tutmada sorun var mı?"
+    text_proxy_tr: "Hastanın sırt ya da bel ağrısıyla birlikte bacaklarında yeni başlayan güçsüzlük, uyuşma ya da idrar ve dışkı tutmada sorun var mı?"
+    # Pack revision 33 (owner decision 152, signed in decision 160): the confirmation of a told "yes".
+    text_told_tr: "Sırt ya da bel ağrınızla birlikte bacaklarınızda yeni başlayan güçsüzlük, uyuşma ya da idrar ve dışkı tutmada sorun olduğunu söylediniz. Doğru anladım mı?"
+    text_told_proxy_tr: "Hastanın sırt ya da bel ağrısıyla birlikte bacaklarında yeni başlayan güçsüzlük, uyuşma ya da idrar ve dışkı tutmada sorun olduğunu söylediniz. Doğru anladım mı?"
 triggers:
   - id: t_after_chemo
     when: {item: recent_chemotherapy, in: ["yes", "unknown"]}
@@ -50,9 +64,15 @@ precedence:
   # flags (and the T0 questions that open them) while the story told no bleeding; still always asked (P6).
   - {before: recent_chemotherapy, after: severe_bleeding, unless_told: [severe_bleeding]}
   - {before: fever_after_chemo, after: severe_bleeding, unless_told: [severe_bleeding]}
+  # Pack revision 33 (signed, owner decision 160; owner decision 155, red-flag audit must-add).
+  - {before: mscc_symptoms, after: severe_bleeding, unless_told: [severe_bleeding]}
 red_rules:
   - id: r_fever_after_chemo
     when: {item: fever_after_chemo, eq: "yes"}
+    script_id: s_red_tibbi_onkoloji
+  # Pack revision 33 (signed, owner decision 160; owner decision 155, red-flag audit must-add).
+  - id: r_mscc_symptoms
+    when: {item: mscc_symptoms, eq: "yes"}
     script_id: s_red_tibbi_onkoloji
 yellow_rules:
   - id: y_red_flag_unknown
@@ -60,8 +80,19 @@ yellow_rules:
     # patient, never triage; the signed label of each red flag left unknown fills {yanitlar}.
     staff_note_tr: "Yanıtlanmadı: {yanitlar}"
     when: {item: fever_after_chemo, eq: "unknown"}
+  # Pack revision 33 (signed, owner decision 160; owner decision 155, red-flag audit must-add).
+  - id: y_r33_red_flag_unknown
+    staff_note_tr: "Yanıtlanmadı: {yanitlar}"
+    when:
+      any:
+        - {item: mscc_symptoms, eq: "unknown"}
 # Pack revision 13 (sim review r12 M10; owner decision 2026-12-13): the staff alert is sent by the booth
 # itself, so the RED script says the staff have been told (no longer asks the patient to tell them).
 red_scripts:
   - id: s_red_tibbi_onkoloji
     text_tr: "Görevliye haber verildi. Birisi hemen yanınıza gelecek. Bu arada oturup dinlenin."
+tier_overrides:
+  # Pack revision 33 (owner decision 151, signed in decision 160): the family history (soygeçmiş) is asked
+  # here, in its signed wording and order (common `doctor_completes` elsewhere).
+  - {item: family_history, tier: T1, doctor_completes: false}
+  - {item: family_history_detail, tier: T1, doctor_completes: false}

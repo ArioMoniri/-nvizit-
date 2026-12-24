@@ -49,8 +49,12 @@ def test_the_familiar_form_is_caught_in_a_polite_line() -> None:
         "Kendi sözlerinizle anlatın.",
         "Bunu neden sorduğumuzu merak edebilirsiniz.",
         "Ateş var mı?",
+        # A relative's line: the reflexive is the patient's (pack revision 33, the told confirmations).
+        "Hastanın son günlerde kendine zarar verdiğini söylediniz. Doğru anladım mı?",
     ):
         assert address_problem(line) is None, line
+    # Without the patient named the same reflexive still addresses the reader familiarly.
+    assert address_problem("Son günlerde kendine zarar verdin mi?") == "sen_form"
 
 
 def test_the_polite_form_is_caught_in_a_child_line() -> None:

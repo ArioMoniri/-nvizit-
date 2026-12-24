@@ -1,9 +1,13 @@
 # Translation (ru) of hematoloji.yaml, drafted by an AI for pack revision 15 and signed off by Vivax Teknoloji on
 # 2026-12-14 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
+# Re-pinned to pack revision 33 (decisions 151 and 152, 2026-12-22; signed in decision 160): the family
+# block is asked only where the department needs it (decision 151); no translated text changed.
+# Revision 33 also adds the red-flag audit's must-add items here (owner decision 155), signed in decision 160 on the
+# same AI-draft basis.
 translation_version: 1
 pack_id: hematoloji
 language: ru
-source_sha256: 38186e61d3535dd0584e10233ee7fa8d999b7c8e46d303a4f9db5142b47a9586
+source_sha256: d18427523316eb5accf4db37500ffb1bab4d9eb4c477342e519a2edc757069cd
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-14"}
 department_name: Гематология
@@ -11,3 +15,27 @@ triage_texts:
   GREEN: Большое спасибо, это всё. Пожалуйста, дождитесь своей очереди, мы Вас позовём.
   YELLOW: Большое спасибо, это всё. Пожалуйста, дождитесь своей очереди, мы Вас позовём.
   RED: Пожалуйста, сразу сообщите сотруднику. Мы сразу Вам поможем.
+modules:
+  sickle: "Серповидноклеточная болезнь"
+  after_chemo: "После химиотерапии"
+items:
+  sickle_crisis:
+    label: "Признаки серповидноклеточного криза"
+    text: "Есть ли у Вас сейчас сильная боль, которую не снимают обезболивающие, или боль в груди с одышкой?"
+    proxy: "Есть ли у пациента сейчас сильная боль, которую не снимают обезболивающие, или боль в груди с одышкой?"
+    told: "Вы сказали, что у Вас сейчас сильная боль, которую не снимают обезболивающие, или боль в груди с одышкой. Это так?"
+    told_proxy: "Вы сказали, что у пациента сейчас сильная боль, которую не снимают обезболивающие, или боль в груди с одышкой. Это так?"
+  low_immunity:
+    label: "Низкий иммунитет или недавняя химиотерапия"
+    text: "Вам недавно говорили, что у Вас низкие показатели крови или иммунитета, или Вы получали химиотерапию за последние шесть недель?"
+    proxy: "Пациенту недавно говорили, что у него низкие показатели крови или иммунитета, или он получал химиотерапию за последние шесть недель?"
+  sickle_cell:
+    label: "Серповидноклеточная болезнь"
+    text: "Вам говорили, что у Вас серповидноклеточная анемия?"
+    proxy: "Пациенту говорили, что у него серповидноклеточная анемия?"
+  fever_after_chemo:
+    label: Температура или озноб после химиотерапии
+    text: Есть ли у Вас сейчас температура, или Вас знобит?
+    told: "Вы сказали, что у Вас сейчас температура или Вас знобит. Это так?"
+red_scripts:
+  s_red_hematoloji: "Сотруднику уже сообщили. К Вам сейчас же подойдут. А пока сядьте и отдохните."

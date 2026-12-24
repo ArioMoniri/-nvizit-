@@ -624,6 +624,7 @@ class PrevisitFlow:
         previsit_id = previsit_id_of(loaded)
         if previsit_id is None or not self.finished(loaded):
             return False
+        tap = loaded.started  # the request's start, kept if the log is read again below
         # Every writer takes the session's log first and the row second. A caller that read the log
         # before another writer finished writes from the log as it is now, never from an older one.
         if await eventstore.lock(db, loaded.session_id) != loaded.events[-1].seq:
@@ -635,7 +636,7 @@ class PrevisitFlow:
         ):
             # Booth latency (site run 2026-12-22: ~21 s after the end check): the note and the story are
             # made in the background while the closing screens go on; the row is written when they are in.
-            self.write_texts(loaded.session_id)
+            self.write_texts(loaded.session_id, since=tap)
             return False
         try:
             async with db.begin_nested():
@@ -881,11 +882,14 @@ class PrevisitFlow:
         # model.summary_budget_ms (6 s), whatever the longer lane deadline.
         budget_ms = int(values.get(SUMMARY_BUDGET) or SUMMARY_BUDGET_DEFAULT_MS)
         deadline_s = self.s.settings.previsit_text_deadline_s
+        # Counted from the start of the request (the patient's tap; the background writer is given it), as
+        # the interactive budget: what was already spent before the lanes are called is gone (kit 3f).
+        left_s = max(0.1, budget_ms / 1000 - (time.monotonic() - loaded.started))
         lanes = _TextLanes(
             self.s.inference,
-            min(deadline_s, budget_ms / 1000),
+            min(deadline_s, left_s),
             allowed and models,
-            budget_ms if budget_ms / 1000 < deadline_s else None,
+            budget_ms if left_s < deadline_s else None,
         )
         store: Any = VaultTextStore(db, self.s.vault)
         if held is not None:
@@ -933,21 +937,23 @@ class PrevisitFlow:
         except Exception:  # noqa: BLE001 - the write itself records what is wrong
             return True
 
-    def write_texts(self, session_id: uuid.UUID) -> None:
+    def write_texts(self, session_id: uuid.UUID, since: float | None = None) -> None:
         """Make the note and the story in the background (once per session at a time), then write the row.
         The calls made ahead for them (prefetch.py) are kept for this until it has taken them."""
         if session_id in self._writing:
             return
         self._writing.add(session_id)
         self.s.prefetch.pin(session_id)
-        task = asyncio.create_task(self._write_texts(session_id))
+        task = asyncio.create_task(self._write_texts(session_id, since))
         for held in (self._tasks, self._writers):
             held.add(task)
             task.add_done_callback(held.discard)
 
-    async def _write_texts(self, session_id: uuid.UUID) -> None:
+    async def _write_texts(self, session_id: uuid.UUID, since: float | None = None) -> None:
         """The note and the story made with no transaction held open while the model works (the patient's
-        requests never wait on it), then stored and the row written in one short transaction."""
+        requests never wait on it), stored in a short transaction of their own (the read-back is served
+        from then on), then the row written. ``since`` (the end check's start, the patient's tap): the
+        summary budget counts from it (decision 207): the end check's work and the writer's are inside it."""
         svc = self._booth()
         held = _HeldTexts()
         try:
@@ -956,6 +962,8 @@ class PrevisitFlow:
                     # The log lock is free once the request that started this has committed.
                     await eventstore.lock(db, session_id)
                 loaded = await svc.load(db, session_id)
+                if since is not None:
+                    loaded.started = since
                 previsit_id = previsit_id_of(loaded)
                 if previsit_id is not None and self.finished(loaded):
                     await self._materials(svc, db, loaded, previsit_id, held=held)
@@ -970,11 +978,14 @@ class PrevisitFlow:
             if held.made:
                 async with self.s.sessionmaker() as db, db.begin():
                     # The session's log first, as every writer takes it (``checkpoint``): one stores a text
-                    # at a time.
+                    # at a time. Committed on its own: the read-back is served from these texts at once,
+                    # never after the row's write below (its forms and ICD work took seconds more).
                     await eventstore.lock(db, session_id)
                     store = VaultTextStore(db, self.s.vault)
                     for (sid, key), value in held.made.items():
                         await store.put(sid, key, value)
+                async with self.s.sessionmaker() as db, db.begin():
+                    await eventstore.lock(db, session_id)
                     await self.checkpoint(svc, db, await svc.load(db, session_id))
         except BaseException:
             for job, dropped in held.jobs:

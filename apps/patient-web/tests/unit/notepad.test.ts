@@ -130,3 +130,68 @@ describe("#440: the whole page", () => {
     expect(fullTarget({ w: 390, h: 844 }, 72).h).toBe(828 - 72);
   });
 });
+
+describe("#440 (decision 210): the sharp notepad clips", () => {
+  it("reads notepad_turn and notepad_full from the stage manifest, both orientations, on the page colour", async () => {
+    const { turnScene } = await import("../../src/stage/turnPad");
+    const s = turnScene();
+    expect(s).not.toBeNull();
+    expect(s!.background.toLowerCase()).toBe("#f5f5f3");
+    for (const f of [s!.portrait, s!.landscape]) {
+      expect(existsSync(resolve("public", `.${f.clip}`))).toBe(true);
+      expect(existsSync(resolve("public", `.${f.still}`))).toBe(true);
+    }
+    expect(s!.landscape.size[0]).toBeGreaterThan(s!.landscape.size[1]);
+    expect(turnScene({})).toBeNull();
+  });
+  it("fits the frame so the whole page is on the screen: cover when it fits, else contain", async () => {
+    const { fit } = await import("../../src/stage/turnPad");
+    const portrait = fit({ w: 1080, h: 1920 }, [2160, 3840], [0.1403, 0.2, 0.7194, 0.6076]);
+    expect(portrait.frame).toEqual({ x: 0, y: 0, w: 1080, h: 1920 });
+    const phone = fit({ w: 390, h: 844 }, [2160, 3840], [0.1403, 0.2, 0.7194, 0.6076]);
+    expect(phone.page.x).toBeGreaterThanOrEqual(8);
+    expect(phone.page.x + phone.page.w).toBeLessThanOrEqual(390 - 8);
+    expect(phone.page.y + phone.page.h).toBeLessThanOrEqual(844 - 8);
+  });
+});
+
+describe("kit 3f.1: the camera move from the turn onto the still", () => {
+  it("lays the clip's last page onto the still's page: one scale, the tops and the centres together", async () => {
+    const { zoomOnto } = await import("../../src/stage/turnPad");
+    const frame = { x: 0, y: 0, w: 1920, h: 1080 };
+    const from = { x: 577, y: 133, w: 785, h: 947 };
+    const to = { x: 660, y: 51, w: 600, h: 882 };
+    const z = zoomOnto(frame, from, to);
+    const map = (x: number, y: number) => ({ x: frame.x + z.s * (x - frame.x) + z.tx, y: frame.y + z.s * (y - frame.y) + z.ty });
+    expect(z.s).toBeCloseTo(600 / 785, 6);
+    const top = map(from.x + from.w / 2, from.y);
+    expect(top.x).toBeCloseTo(to.x + to.w / 2, 6);
+    expect(top.y).toBeCloseTo(to.y, 6);
+    expect(map(from.x, from.y).x).toBeCloseTo(to.x, 6);
+    expect(map(from.x + from.w, from.y).x).toBeCloseTo(to.x + to.w, 6);
+  });
+});
+
+describe("kit 3f.1: the still at its largest, its page whole on the screen", () => {
+  it("keeps the still's own proportions, centres the page and keeps it inside the margin", async () => {
+    const { fitPage } = await import("../../src/stage/turnPad");
+    for (const [view, size, page] of [
+      [{ w: 1080, h: 1920 }, [2160, 3840], [0.1403, 0.2, 0.7194, 0.6076]],
+      [{ w: 1920, h: 1080 }, [3840, 2160], [0.3438, 0.0949, 0.3128, 0.8171]],
+      [{ w: 390, h: 844 }, [2160, 3840], [0.1403, 0.2, 0.7194, 0.6076]],
+    ] as const) {
+      const f = fitPage(view, [size[0], size[1]], [page[0], page[1], page[2], page[3]], 8);
+      expect(f.frame.w / f.frame.h).toBeCloseTo(size[0] / size[1], 6);
+      expect(f.page.x).toBeGreaterThanOrEqual(7.99);
+      expect(f.page.y).toBeGreaterThanOrEqual(7.99);
+      expect(f.page.x + f.page.w).toBeLessThanOrEqual(view.w - 7.99);
+      expect(f.page.y + f.page.h).toBeLessThanOrEqual(view.h - 7.99);
+      expect(f.page.x + f.page.w / 2).toBeCloseTo(view.w / 2, 6);
+      // the frame covers the screen (no edge of the still)
+      expect(f.frame.x).toBeLessThanOrEqual(0.01);
+      expect(f.frame.y).toBeLessThanOrEqual(0.01);
+      expect(f.frame.x + f.frame.w).toBeGreaterThanOrEqual(view.w - 0.01);
+      expect(f.frame.y + f.frame.h).toBeGreaterThanOrEqual(view.h - 0.01);
+    }
+  });
+});

@@ -2,33 +2,46 @@
 # on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 # Re-pinned to pack revision 31 (owner decision 134, 2026-12-22): the signed ortopedi back-pain module, items and RED
 # script copied with their signed translations; no new translated text.
+# Re-pinned to pack revision 33 (2026-12-22): the new lines of this revision are signed by the owner in the clinician
+# role on 2026-12-23 (decision 160) on the AI-draft basis of decision 144 (AI translation, to be reviewed by a native
+# speaker); no other translated text changed.
+# Re-pinned to pack revision 38 (signed by the owner in the clinician role on 2026-12-23, decision 201): revisions 31 and 33 reconciled as their union
+# (one module `back_pain_screen`, one RED script `s_red_fiziksel_tip_rehabilitasyon`, the same signed text as
+# revision 31's `s_red_ftr`); every line is a signed line of revision 31 or 33, none is new.
 translation_version: 1
 pack_id: fiziksel_tip_rehabilitasyon
 language: en
-source_sha256: c3d58bc3ab10e5cb9a01f87c079271725374d10dfad9b846625ad17e07be2d73
+source_sha256: 726cc7b3b7565531b519b5ccda977c07647da14ab78f56235a58ce7dd812b639
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-12"}
-department_name: Physical Medicine and Rehabilitation
+department_name: "Physical Medicine and Rehabilitation"
 triage_texts:
-  GREEN: Thank you very much, that is everything. Please wait for your turn; we will call you.
-  YELLOW: Thank you very much, that is everything. Please wait for your turn; we will call you.
-  RED: Please tell a staff member right away. We will help you straight away.
-modules:
-  back_pain: Lower back pain
+  GREEN: "Thank you very much, that is everything. Please wait for your turn; we will call you."
+  YELLOW: "Thank you very much, that is everything. Please wait for your turn; we will call you."
+  RED: "Please tell a staff member right away. We will help you straight away."
 items:
   bladder_bowel_change:
-    label: New bladder or bowel control problem with back pain
-    text: Along with your back pain, have you started having new trouble holding in urine or stool?
-    clarify: Since your back pain started, have you had trouble holding it in when you need the toilet?
-    simple: Together with your back pain, has a new problem started with holding in your wee or your poo?
+    label: "New bladder or bowel control problem with back pain"
+    text: "Along with your back pain, have you started having new trouble holding in urine or stool?"
+    told: "You said that, with your back pain, a new problem holding your urine or stool has started. Is that right?"
+    told_proxy: "You said that, with the patient's back pain, a new problem holding urine or stool has started. Is that right?"
+    simple: "Together with your back pain, has a new problem started with holding in your wee or your poo?"
+    clarify: "Since your back pain started, have you had trouble holding it in when you need the toilet?"
   saddle_anaesthesia:
-    label: Numbness in the saddle area
-    text: Is there new numbness between your legs or in the area you sit on?
+    label: "Numbness in the saddle area"
+    text: "Is there new numbness between your legs or in the area you sit on?"
+    told: "You said you have new numbness between your legs or in the area you sit on. Is that right?"
+  weakness_progressive:
+    label: "Leg weakness getting worse"
+    text: "Is the weakness in your leg getting worse?"
+    told: "You said the weakness in your leg is getting worse. Is that right?"
   leg_weakness:
-    label: Leg weakness
-    text: Do you have weakness in your legs?
+    label: "Leg weakness"
+    text: "Do you have weakness in your legs?"
   leg_numbness:
-    label: Numbness in the legs or feet
-    text: Do you have numbness in your legs or feet?
+    label: "Numbness in the legs or feet"
+    text: "Do you have numbness in your legs or feet?"
+modules:
+  back_pain_screen: "Lower back pain"
 red_scripts:
-  s_red_ftr: A staff member has been informed. Someone will come to you straight away. Please sit and rest in the meantime.
+  s_red_fiziksel_tip_rehabilitasyon: "A staff member has been informed. Someone will come to you straight away. Please sit and rest in the meantime."

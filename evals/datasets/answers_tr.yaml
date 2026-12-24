@@ -335,8 +335,10 @@ cases:
      expected: {values: [sag_ayak], confidence: confident}}
   - {id: r8-08, department: genel, item_id: pain_sites, layer: rules, text: "sol ayak ve sol kol",
      expected: {values: [sol_kol, sol_ayak], confidence: confident}}
+  # Pack revision 33 (decision 160): ortopedi's pain_sites is read by the RED rule r_fall_hip_cannot_bear and
+  # opens red flags, so it is read as carefully as a red flag (checked).
   - {id: r8-09, department: ortopedi, item_id: pain_sites, layer: rules, text: "bel ve sağ ayak",
-     tags: [regression], expected: {values: [bel, sag_ayak], confidence: confident}}
+     tags: [regression], expected: {values: [bel, sag_ayak], confidence: needs_check}}
   # --- pack revision 9 (owner-approved defaults, 2026-12-12): A2 and R7-1 deny cues, B3 laterality, C3
   # aliases, A8 numbness. A deny cue keeps a "no" beside the stable pattern (always checked); a negated cue or
   # the flag's own finding keeps the abstention.
@@ -671,7 +673,10 @@ cases:
      tags: [regression, dialect, negation, ascii], expected: {values: ["none"], confidence: needs_check}}
   - {id: r12-17, department: kardiyoloji, item_id: pain_present, layer: rules,
      text: "simdi yok. ha aklima geldi, tansiyon hapinin adi belok, sabah bir tane iciyrum",
-     tags: [regression, now, clear_no, other_topic, ascii], expected: {values: ["no"], confidence: needs_check}}
+     # C-MED ruling on #271 (8015390773): a leading "şimdi yok" with other talk is no reading or a checked
+     # no, never a yes.
+     tags: [regression, now, clear_no, other_topic, ascii],
+     expected: {values: ["no"], confidence: needs_check, or_no_reading: true}}
   - {id: r12-18, department: gogus_hastaliklari, item_id: pain_present, layer: rules, text: "boğazım biraz ağrıyo hala",
      tags: [regression, now, colloquial], expected: {values: ["yes"], confidence: needs_check}}
   - {id: r12-19, department: dermatoloji, item_id: skin_appearance, layer: rules, text: "kirmizi, bi de kurudu catladi",
@@ -887,7 +892,8 @@ cases:
   - {id: r20r-04, department: ortopedi, item_id: pain_sites, layer: rules, text: "sol el bileği",
      tags: [regression, site, side], expected: {values: [sol_el], confidence: needs_check}}
   - {id: r20r-05, department: ortopedi, item_id: pain_sites, layer: rules, text: "sol bilek, dedim ya",
-     tags: [regression, site, side, said_before], expected: {values: [sol_el], confidence: confident}}
+     tags: [regression, site, side, said_before], expected: {values: [sol_el], confidence: needs_check}}
+  # (r20r-05: checked since pack revision 33, decision 160: ortopedi's pain_sites guards red flags.)
   - {id: r20r-06, department: ortopedi, item_id: pain_sites, layer: rules, text: "iki bileğim",
      tags: [regression, site, side], expected: {values: [sag_el, sol_el], confidence: needs_check}}
   - {id: r20r-07, department: kadin_dogum, item_id: pregnancy, layer: rules,
@@ -916,7 +922,8 @@ cases:
      text: "bilegim agriyor ya zaten, baska yer yok", tags: [regression, exclusive, ascii],
      expected: {values: ["yes"], confidence: needs_check}}
   - {id: r22r-07, department: ortopedi, item_id: pain_sites, layer: rules, text: "Sag ayak bilegi",
-     tags: [regression, site, ascii], expected: {values: [sag_ayak], confidence: confident}}
+     tags: [regression, site, ascii], expected: {values: [sag_ayak], confidence: needs_check}}
+  # (r22r-07: checked since pack revision 33, decision 160: ortopedi's pain_sites guards red flags.)
   - {id: r22r-08, department: ortopedi, item_id: head_injury_vomiting, layer: rules, text: "hayır kusmadım",
      tags: [regression, negation], expected: {values: ["no"], confidence: confident}}
   - {id: r22r-09, department: ortopedi, item_id: severe_bleeding, layer: rules, text: "hayir kanama yok",

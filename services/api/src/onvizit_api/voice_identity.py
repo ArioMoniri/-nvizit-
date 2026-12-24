@@ -100,7 +100,24 @@ def line(
     url = clip_url or svc.clip_url_for(clip_sha256, language)
     clip = provenance(svc, clip_sha256) if url and isinstance(clip_sha256, str) else None
     decided = pin.resolve(intended, clip, model_phrased=model_phrased)
+    # Voice P0 (kit 3f): a cloud clip of the host rendered on this pod with other voice settings than the
+    # shipped clips is still her own voice. Where the shipped clip of that key is hers under the pin, the line
+    # stays hers (her clip, her lip sync) instead of going to Vela, live. A pod render by the on-prem voice
+    # is never taken for hers.
+    if not decided.clip and clip is not None and clip.provider == "cloud" and isinstance(clip_sha256, str):
+        shipped = _shipped(svc, clip_sha256)
+        if shipped is not None and shipped != clip:
+            again = pin.resolve(intended, shipped, model_phrased=model_phrased)
+            if again.clip:
+                decided = again
     return decided, url if decided.clip else None
+
+
+def _shipped(svc: BoothService, clip_sha256: str) -> Provenance | None:
+    """The shipped manifest's provenance of this key, when the manifest lists it."""
+    manifest = svc.s.settings.clips_manifest
+    entry = shipped_clips(manifest).get(clip_sha256) if manifest else None
+    return Provenance.of_entry(entry) if isinstance(entry, Mapping) else None
 
 
 def session_line(

@@ -288,17 +288,31 @@ html:has(.ops-app, .ops-login) { background: var(--ops-bg); }
 
 /* ---------- Rail and drawer (768–1279 px, below 768 px) ---------- */
 @media (min-width: 768px) and (max-width: 1279px) {
-  .onp-app .ops-sidebar__nav { padding: 0 12px; align-items: stretch; }
-  .onp-app .ops-brand { justify-content: center; margin: 0 -12px; padding: 0; }
-  .onp-app .onp-nav { align-items: center; }
-  .onp-app .onp-nav__group + .onp-nav__group { border-top: 1px solid var(--ops-line); padding-top: 8px; margin-top: 8px; }
-  .onp-app .ops-sidebar__link { width: 44px; height: 40px; min-height: 40px; justify-content: center; padding: 0; }
-  .onp-app .onp-nav__list .ops-sidebar__link { min-height: 40px; }
-  .onp-app .ops-sidebar__link svg { width: 18px; height: 18px; }
-  .onp-account { margin: 0 8px; }
-  .onp-account__btn { justify-content: center; padding: 4px; }
-  .onp-account__who { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-  .onp-account__menu { left: calc(100% + 4px); right: auto; bottom: 0; }
+  .onp-app:where(:not([data-nav="open"])) .ops-sidebar__nav { padding: 0 12px; align-items: stretch; }
+  .onp-app:where(:not([data-nav="open"])) .ops-brand { justify-content: center; margin: 0 -12px; padding: 0; }
+  .onp-app:where(:not([data-nav="open"])) .onp-nav { align-items: center; }
+  .onp-app:where(:not([data-nav="open"])) .onp-nav__group + .onp-nav__group { border-top: 1px solid var(--ops-line); padding-top: 8px; margin-top: 8px; }
+  .onp-app:where(:not([data-nav="open"])) .ops-sidebar__link { width: 44px; height: 40px; min-height: 40px; justify-content: center; padding: 0; }
+  .onp-app:where(:not([data-nav="open"])) .onp-nav__list .ops-sidebar__link { min-height: 40px; }
+  .onp-app:where(:not([data-nav="open"])) .ops-sidebar__link svg { width: 18px; height: 18px; }
+  :where(.onp-app:not([data-nav="open"])) .onp-account { margin: 0 8px; }
+  :where(.onp-app:not([data-nav="open"])) .onp-account__btn { justify-content: center; padding: 4px; }
+  :where(.onp-app:not([data-nav="open"])) .onp-account__who { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  :where(.onp-app:not([data-nav="open"])) .onp-account__menu { left: calc(100% + 4px); right: auto; bottom: 0; }
+}
+/* the same rail on a wide screen, when the person closed the menu (layout/navPref.ts) */
+@media (min-width: 1280px) {
+  .onp-app:where([data-nav="rail"]) .ops-sidebar__nav { padding: 0 12px; align-items: stretch; }
+  .onp-app:where([data-nav="rail"]) .ops-brand { justify-content: center; margin: 0 -12px; padding: 0; }
+  .onp-app:where([data-nav="rail"]) .onp-nav { align-items: center; }
+  .onp-app:where([data-nav="rail"]) .onp-nav__group + .onp-nav__group { border-top: 1px solid var(--ops-line); padding-top: 8px; margin-top: 8px; }
+  .onp-app:where([data-nav="rail"]) .ops-sidebar__link { width: 44px; height: 40px; min-height: 40px; justify-content: center; padding: 0; }
+  .onp-app:where([data-nav="rail"]) .onp-nav__list .ops-sidebar__link { min-height: 40px; }
+  .onp-app:where([data-nav="rail"]) .ops-sidebar__link svg { width: 18px; height: 18px; }
+  :where(.onp-app[data-nav="rail"]) .onp-account { margin: 0 8px; }
+  :where(.onp-app[data-nav="rail"]) .onp-account__btn { justify-content: center; padding: 4px; }
+  :where(.onp-app[data-nav="rail"]) .onp-account__who { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  :where(.onp-app[data-nav="rail"]) .onp-account__menu { left: calc(100% + 4px); right: auto; bottom: 0; }
 }
 @media (max-width: 767px) {
   /* the open drawer stands over its backdrop (shell.css: drawer 60, backdrop 55); the sticky sidebar's 30

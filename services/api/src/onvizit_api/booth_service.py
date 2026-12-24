@@ -18,7 +18,8 @@ from pathlib import Path
 from typing import Any
 
 from onvizit_obs import SafeError
-from onvizit_protocols import ddx, dialogue, voices
+from onvizit_protocols import ddx, declined, dialogue, voices
+from onvizit_protocols import flow as flow_order
 from onvizit_protocols import medicine_clarify as mc
 from onvizit_protocols.allergy_recall import recall_for
 from onvizit_protocols.answer_support import (
@@ -1082,7 +1083,13 @@ class BoothService:
             # Off on the pod by design: never called, the deterministic order is used (no 5xx per step).
             and await self.s.inference.lane_enabled("ranker")
         )
-        planned = self.planned_pick(loaded, eligible, candidates) if allowed else None
+        # Issue #424 (the pod, model wired: "no flow, random questions"): a model lane only reorders the
+        # block the rules' order is in, and only while the block's questions so far were the model's; a
+        # block that fell back to the rules' order once (a cut at the interactive budget) keeps it.
+        model_ids = self.model_slice(loaded, candidates) if allowed else []
+        if allowed and not model_ids:
+            allowed, reason = False, "block_rules"
+        planned = self.planned_pick(loaded, eligible, model_ids) if allowed else None
         if targeted is not None:
             # The hidden differential's targeted question, after red flags, inside the slice (P3, P6).
             via, ranked = "ddx", targeted
@@ -1092,11 +1099,13 @@ class BoothService:
         elif planned is not None:
             # A background plan for this step: deterministic pick, no model call (P4).
             via, (ranked, run_id, reasoning) = "ranker_plan", planned
+        elif allowed and (left_ms := await self._rank_left_ms(loaded)) == 0:
+            reason = "budget_spent"  # an extraction cut took the request's budget: the rules decide now
         elif allowed:
-            specs, context = self.rank_inputs(loaded, eligible, candidates)
-            res = await self.s.inference.rank(loaded.session_id, eligible, context, specs)
+            specs, context = self.rank_inputs(loaded, eligible, model_ids)
+            res = await self.s.inference.rank(loaded.session_id, eligible, context, specs, left_ms=left_ms)
             candidate = (res.body or {}).get("item_id")
-            valid = isinstance(candidate, str) and candidate in candidates
+            valid = isinstance(candidate, str) and candidate in model_ids
             await self.medlog_lane(db, loaded, res, valid, candidate if valid else "out_of_set")
             run_id = str(res.run_id)
             if valid:
@@ -1350,7 +1359,7 @@ class BoothService:
                 return
             for item_id, by in covers:
                 payload = {"item_id": item_id, "by": list(by), "rule": f"{table.ref}#covers"}
-                await self.append(db, loaded, "item_covered", payload)
+                await self._cover_item(db, loaded, payload)
             for item_id, value, source in implied:
                 await self.append(
                     db,
@@ -1362,6 +1371,35 @@ class BoothService:
                         "facts": [{"fact_id": str(uuid7()), "item_id": item_id, "value": value, "spans": []}],
                     },
                 )
+
+    async def _cover_item(self, db: AsyncSession, loaded: Loaded, payload: dict[str, Any]) -> None:
+        """An ``item_covered`` of the dedupe step, written only when the engine takes it (POD-EVAL on kit
+        3f, #271: ``engine_rejected_event type=item_covered``, then ``optional_step_failed step=dedupe``).
+        Since decision 203 a told fact can be settled as an answer in the same replay (``restated``), so a
+        cover computed beside it may name an item that is already answered, told or otherwise refused by
+        the engine. The event is tried on the log as it stands (as :meth:`_admitted_facts` does); a cover
+        the engine would refuse is moot and a no-op (its reason logged), never an error that stops the
+        step's other covers and implied facts."""
+        seq = (loaded.events[-1].seq if loaded.events else 0) + 1
+        trial = {**payload, "type": "item_covered", "seq": seq, "at": iso(utcnow())}
+        events = [e.as_engine_dict() for e in loaded.events if e.type not in eventstore.API_ONLY_EVENTS]
+        try:
+            state = self.s.engine.replay([*events, trial])
+        except (ValueError, KeyError, TypeError):
+            state = None
+        if state is not None:
+            refused = [
+                r for r in get(state, "rejected_events") or [] if isinstance(r, dict) and r.get("seq") == seq
+            ]
+            if refused:
+                logger.info(
+                    "dedupe_cover_moot session_id=%s rule=%s reason=%s",
+                    loaded.session_id,
+                    payload.get("rule"),
+                    refused[0].get("reason"),
+                )
+                return
+        await self.append(db, loaded, "item_covered", payload)
 
     async def _told_derivations(
         self, db: AsyncSession, loaded: Loaded, waived: frozenset[str] = frozenset()
@@ -1383,17 +1421,17 @@ class BoothService:
         # question; the one told or answered covers the other (``item_covered``, P15).
         for item_id, by in site_covers(pack, loaded.state):
             payload = {"item_id": item_id, "by": list(by), "rule": "code:site_concept"}
-            await self.append(db, loaded, "item_covered", payload)
+            await self._cover_item(db, loaded, payload)
         # Site retest 2026-12-22 (finding 4): the red flag answered "no" covers its optional variant.
         for item_id, by in same_concept_covers(pack, loaded.state):
             payload = {"item_id": item_id, "by": list(by), "rule": "code:same_concept"}
-            await self.append(db, loaded, "item_covered", payload)
+            await self._cover_item(db, loaded, payload)
         # Sim review r17 m6: an itch-only story (dermatology) is not asked the generic "a pain now".
         if itch_covers(pack, loaded.state, True):
             itch_only = itch_only_story(await self.narrative_text(db, loaded))
             for item_id, by in itch_covers(pack, loaded.state, itch_only):
                 payload = {"item_id": item_id, "by": list(by), "rule": "code:itch_only"}
-                await self.append(db, loaded, "item_covered", payload)
+                await self._cover_item(db, loaded, payload)
         classes = await self._medicine_classes(db, loaded)
         side = await self._told_location_side(db, loaded)
         # Sim review r28 R1: only a signed decision-table ``implies`` row may fill a triage input.
@@ -2142,14 +2180,60 @@ class BoothService:
                     parts.append(value)
         return "\n".join(parts)
 
+    async def _rank_left_ms(self, loaded: Loaded) -> int | None:
+        """The pod smoke on kit 3f (ranker on, 20 s model): /answers took 4.2-4.4 s when an extraction cut
+        at the budget (about 3.2 s) was followed by the live ranker's own 800 ms. What the request's
+        interactive budget still leaves for the ranker, less the speech service's margin (None: no budget
+        applies, as in POST /narrative); 0 when under 100 ms are left (the ranker is not called)."""
+        budget_ms = await self._story_budget_ms(loaded)
+        if budget_ms is None:
+            return None
+        spent_ms = (time.monotonic() - loaded.started) * 1000
+        left = int(budget_ms - INTERACTIVE_MARGIN_MS - spent_ms)
+        return left if left >= 100 else 0
+
+    def compiled_pack(self, loaded: Loaded) -> Any:
+        """The session department's compiled pack, or None (no department, or an engine double)."""
+        try:
+            pack = self.s.registry.pack(department_code(loaded.state))  # type: ignore[attr-defined]
+        except (AttributeError, KeyError, TypeError, ValueError):
+            return None
+        return pack if isinstance(getattr(pack, "items", None), Mapping) else None
+
+    def model_slice(self, loaded: Loaded, candidates: list[str]) -> list[str]:
+        """Issue #424: what a model lane (live ranker, rank plan) may pick now: the engine's slice inside
+        the current block, while that block's questions so far were all the model's
+        (``flow.model_slice``); empty: the rules' order decides. Without a compiled pack, the slice."""
+        pack = self.compiled_pack(loaded)
+        if pack is None:
+            return candidates
+        return [i for i in flow_order.model_slice(pack, loaded.state) if i in candidates]
+
     def planned_pick(
         self, loaded: Loaded, eligible: list[str], slice_ids: list[str]
     ) -> tuple[str, str, Any] | None:
         """(item, plan run id, reasoning) from the cached rank plan, when one applies to this step
-        and scores an item of the frontier slice; else None (the live ranker decides)."""
+        and scores an item of the frontier slice; else None (the live ranker decides).
+
+        Issue #424: a block's order comes from one plan. The first plan used in a block is pinned to it;
+        inside the block the pinned plan is used while it scores what is left (a newer plan never
+        re-plans the block mid-way, and a plan that missed a step never swaps the order back and forth);
+        only when it scores nothing left does a newer plan take the rest of the block."""
         if not self.s.settings.rank_planner:
             return None
-        plan = self.s.rank_plans.get(loaded.session_id)
+        planner = self.s.rank_plans
+        pack = self.compiled_pack(loaded)
+        block = flow_order.current_block(pack, loaded.state) if pack is not None else None
+        pinned = planner.pinned(loaded.session_id, block) if block is not None else None
+        if pinned is not None and flow_order.block_run(pack, loaded.state):
+            pick = plan_pick(pinned.scores, slice_ids)
+            if pick is not None:
+                RANK_PLAN.labels(outcome="pinned").inc()
+                return pick, pinned.run_id, bounded_reasoning(pinned.reasoning())
+            # The block's plan scores none of what is left (an answer opened new items): a newer plan
+            # that applies orders the rest of the block, still inside it.
+            RANK_PLAN.labels(outcome="mid_block").inc()
+        plan = planner.get(loaded.session_id)
         if plan is None:
             RANK_PLAN.labels(outcome="missing").inc()
             return None
@@ -2161,6 +2245,8 @@ class BoothService:
             RANK_PLAN.labels(outcome="no_pick").inc()
             return None
         RANK_PLAN.labels(outcome="used").inc()
+        if block is not None:
+            planner.pin(loaded.session_id, block, plan)
         return pick, plan.run_id, bounded_reasoning(plan.reasoning())
 
     async def start_rank_plan(self, db: AsyncSession, loaded: Loaded) -> None:
@@ -2663,6 +2749,9 @@ class BoothService:
             "confirm_tr": q.get("confirm_tr") if render_told(q.get("told")) is not None else None,
             "recall_tr": recall["words"] if recall else None,
             "recall_hint_tr": recall["hint"] if recall else None,
+            # Pack revision 41 (owner decision 214): the counts a yes/no gate opens, asked on the same screen
+            # (``engine`` ``question["page"]``); absent: none.
+            "page": q.get("page"),
         }
 
     def why_section(self, department: str | None, item_id: Any) -> str | None:
@@ -3081,6 +3170,18 @@ class BoothService:
                 NARRATIVE_EXTRACTION.labels(mode="wait").inc()
                 if self._reading_failed(loaded, ref):
                     await self._wait_cut(db, loaded, text, ref, source)
+        if (
+            R33_DECLINED_PATH
+            and text is not None
+            and get(loaded.state, "screen") == "narrative"
+            and department_code(loaded.state) in declined.DEPARTMENTS
+            and declined.declines_to_talk(text)
+        ):
+            # Pack revision 33 (signed, owner decision 160; on-site sim item 6): "Konuşmak istemiyorum" in
+            # psikiyatri ends the story; only the open red flags are asked (``declined.py``), and the staff
+            # are told.
+            await self.append(db, loaded, "finish_early_requested", {"reason": declined.REASON})
+            done = True
         if done and get(loaded.state, "screen") == "narrative":
             # While the AI wait is open the engine holds the narrative until the queued turns are in.
             await self.append(db, loaded, "narrative_finished", {"reason": "patient_done"})
@@ -4921,6 +5022,7 @@ class BoothService:
         mode: str,
         any_item: bool = False,
         model: str = "now",
+        edit: bool = False,
     ) -> None:
         """A question-phase reply that mentions other items fills them too: pending facts with
         source ``narrative`` and confidence ``needs_check``, not asked again, confirmed in the single
@@ -4928,7 +5030,9 @@ class BoothService:
         ``any_item`` (sim review r18 M9, an end-check edit's words): any item of the pack, not only the
         session's active ones, so a finding named there is never lost. ``model`` (sim review r31 F1,
         :meth:`reply_model`): ``now`` reads the words with the model before the next question, ``skip``
-        with the rules only, ``later`` with the rules now and the model after the answer is stored."""
+        with the rules only, ``later`` with the rules now and the model after the answer is stored.
+        ``edit`` (an end-check edit's words): read before the batch is decided and cut at the interactive
+        budget, as before owner decision 213, whose wait is the question phase's reply only."""
         validate = getattr(self.s.engine, "validate_answer", None)
         if not callable(validate) or get(loaded.state, "narrative") is None:
             return  # an engine without reply facts
@@ -4964,13 +5068,14 @@ class BoothService:
             return
         ref = await self.s.vault.put_text(db, loaded.session_id, "reply", text)
         REPLY_EXTRACTION.labels(mode=model).inc()
-        always = self.s.settings.reply_extraction == "always"
+        always = self.s.settings.reply_extraction == "always" and not edit
         if model == "now" and self._reply_for_model(loaded, text, every_reply=always):
-            # Owner decision 213 (from decisions 159 and 209): a reply that names a red flag (r31 F1), and any
-            # reply with reply_extraction=always, is waited for until the model's reading arrives; the
-            # interactive budget (decision 207) does not cut it. Safety first, as for the story.
+            # Owner decision 213 (from decisions 159 and 209): a question-phase reply that names a red flag
+            # (r31 F1), and any reply with reply_extraction=always, is waited for until the model's reading
+            # arrives; the interactive budget (decision 207) does not cut it. Safety first, as for the story.
+            # An end-check edit's words are not such a reply: cut at the budget, the rules read them then.
             facts, yellow, run_id, skipped_reason = await self._extract(
-                db, loaded, text, specs, ref, origin="reply"
+                db, loaded, text, specs, ref, origin="reply", interactive=edit
             )
         elif model == "now":
             facts, yellow, run_id, skipped_reason = [], [], None, "not_sent"
@@ -5650,18 +5755,31 @@ class BoothService:
         """What the planner is asked (``/internal/plan``): the department's other items, the planned ones
         and the triage level; signed labels and codes only, never the patient's words."""
         planned = [str(i) for i in get(loaded.state, "active_items") or eligible_ids(loaded.state)]
+        # Issue #424: the planner adds only questions of the told complaint's modules (those of the told
+        # items, or that a trigger on a told item opens), never another complaint's; nothing told with a
+        # module: nothing to plan around, no call. Without a compiled pack, the whole catalogue.
+        pack = self.compiled_pack(loaded)
+        told = flow_order.told_items(loaded.state) if pack is not None else frozenset()
+        scope = flow_order.plan_scope(pack, told) if pack is not None else None
         specs = [
             c
             for c in catalogue(self.s.registry, dept, [])
-            if c["item_id"] not in planned and not c.get("derived_from")
+            if c["item_id"] not in planned
+            and not c.get("derived_from")
+            and (scope is None or c["item_id"] in scope)
         ]
-        context = {"department": dept, "triage_level": triage_of(loaded.state)["level"]}
+        context: dict[str, Any] = {"department": dept, "triage_level": triage_of(loaded.state)["level"]}
+        if scope is not None:
+            context["told_items"] = sorted(told)
         return specs, planned, context
 
     async def _plan(self, db: AsyncSession, loaded: Loaded, dept: str) -> None:
         if not await self.ai_allowed(db, loaded.session_id, "planner"):
             return
         specs, planned, context = self.plan_inputs(loaded, dept)
+        if not specs:
+            logger.info("planner_out_of_scope session_id=%s", loaded.session_id)
+            return
         budget = self._model_budget(loaded)
         task = asyncio.ensure_future(self.s.inference.plan(loaded.session_id, dept, specs, planned, context))
         done, _ = await asyncio.wait({task}, timeout=None if budget is None else max(0.0, budget))
@@ -5685,6 +5803,12 @@ class BoothService:
         merged = self.s.engine.merge_plan(loaded.state, add)
         accepted = [a for a in (merged if isinstance(merged, list | tuple) else add) if isinstance(a, str)]
         accepted = [a for a in accepted if a in add]
+        # Issue #424: only the told complaint's modules are kept (a plan made ahead too).
+        pack = self.compiled_pack(loaded)
+        if pack is not None:
+            accepted = flow_order.keep_in_scope(
+                accepted, flow_order.plan_scope(pack, flow_order.told_items(loaded.state))
+            )
         await self.medlog_lane(
             db, loaded, res, len(accepted) == len(add), "items:" + ",".join(sorted(accepted))
         )
@@ -5738,7 +5862,7 @@ class BoothService:
             if isinstance(said, str) and list_capture.list_kind(str(fact.get("item_id"))) is None:
                 if self.item_spec(loaded, fact.get("item_id")).get("kind") != "free_text":
                     await self._reply_facts(
-                        db, loaded, str(fact.get("item_id")), said, "typed", any_item=True
+                        db, loaded, str(fact.get("item_id")), said, "typed", any_item=True, edit=True
                     )
                 elif fact.get("item_id") == COMPLAINT_ITEM:
                     # Sim review r23 m8 (P7: "… 3 kilo aldım" added to the complaint, "Kısa sürede kilo
@@ -5747,7 +5871,9 @@ class BoothService:
                     before_words = await self.s.vault.resolve_refs(db, fact.get("value"))
                     added = added_words(said, before_words if isinstance(before_words, str) else "")
                     if added:
-                        await self._reply_facts(db, loaded, COMPLAINT_ITEM, added, "typed", any_item=True)
+                        await self._reply_facts(
+                            db, loaded, COMPLAINT_ITEM, added, "typed", any_item=True, edit=True
+                        )
         for d, payload in payloads:
             await self.append(db, loaded, "fact_decided", payload)
             fact_run = pending[d["fact_id"]].get("run_id") or self._fact_run(loaded, d["fact_id"])
@@ -9625,6 +9751,10 @@ _INJURY_ITEM = "recent_injury"
 #: in revision 29 (decision 130, docs/review/signoff-r29.md item S1; content/packs/SIGNOFF.md). Escalation
 #: only.
 R29_TOLD_INJURY_KEPT = True
+#: Pack revision 33 (on-site sim item 6, ``onvizit_protocols.declined``): a psikiyatri patient who only says
+#: they do not want to talk gets the safety questions only. Signed by the owner in the clinician role on
+#: 2026-12-23 (decision 160; docs/review/signoff-r33.md, content/packs/SIGNOFF.md revision 33).
+R33_DECLINED_PATH = True
 
 
 #: Sim review r13 m4: the items the code derivations newly fill (``told_derivations``); a table that waives

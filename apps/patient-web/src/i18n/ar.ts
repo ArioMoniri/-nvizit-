@@ -426,9 +426,9 @@ export const ar: Dict = {
       type: "كتابة الإجابة",
       retry: "المحاولة مجددًا",
     },
-    /** DRAFT, held for the owner (decision 168 signed the Turkish only; formal plural): never shown; the signed lines stand in (tcErrors.haltLines). */
+    /** The calm error screen (decision 168); signed 2026-12-23 as drafted, owner decision 188 (AI-draft basis of decision 144). */
     halt: { title: "لا يمكننا المتابعة الآن.", body: "يُرجى مراجعة أحد الموظفين.", home: "العودة إلى البداية", code: (k: string) => `الرمز: ${k}` },
-    /** DRAFT, held for the owner (decision 168). */
+    /** A completed pre-visit for the same appointment; signed 2026-12-23, owner decision 188. */
     completed: "اكتملت مقابلتكم المسبقة لهذا الموعد.",
   },
   milestone: {
@@ -774,28 +774,18 @@ export const ar: Dict = {
     /** RB-57: the "Sorun bildir" sheet (`reports.enabled`). NOT SIGNED: AI draft of the 2026-12-22 Turkish wording, in the
      * formal plural address, awaiting native review (the earlier lines were signed 2026-12-21, owner decision 121). */
     report: {
-      open: "الإبلاغ عن مشكلة",
-      title: "الإبلاغ عن مشكلة",
-      lineLabel: "العبارة التي تُبلغون عنها",
-      noLine: "لم يُقَل شيء بعد.",
-      previous: "العبارة السابقة",
-      replay: "الاستماع مرة أخرى",
-      reasons: "ماذا حدث؟",
-      no_sound: "لا يوجد صوت / لا يُسمع",
+      open: "الإبلاغ عن مشكلة في هذه العبارة",
+      title: "هل هناك مشكلة؟",
+      body: "ماذا حدث فيما قيل للتو؟ المحادثة مستمرة؛ يُستخدم بلاغكم فقط للإصلاح.",
       pronunciation: "نطق خاطئ",
-      not_understood: "لم أفهم السؤال",
-      misheard: "فُهمت إجابتي أو كُتبت بشكل خاطئ",
-      slow: "بطيء جدًا / طال الانتظار",
-      display: "مشكلة في الصورة",
+      question: "سؤال خاطئ أو مربك",
+      media: "مشكلة في الصوت أو الصورة",
       other: "شيء آخر",
       noteLabel: "ملاحظة قصيرة (اختيارية)",
-      noteHint: "يُرجى ألّا تكتبوا اسمكم أو رقم هويتكم أو معلوماتكم الصحية.",
-      noteCount: (n: number, max: number) => `${n} / ${max} حرفًا`,
-      pickFirst: "اختاروا أولًا ما حدث، ثم أرسلوا.",
       send: "إرسال",
       cancel: "إلغاء",
-      thanks: "شكرًا، أوصلنا ذلك إلى الفريق. يمكنكم متابعة المحادثة.",
-      failed: "تعذّر الإرسال الآن. يمكنكم المحاولة مرة أخرى أو متابعة المحادثة.",
+      thanks: "شكرًا، أوصلنا بلاغكم.",
+      failed: "تعذّر الإرسال الآن؛ لا بأس، يمكنكم المتابعة.",
     },
     micOn: "افتح الميكروفون",
     micDenied: "لم أستطع الوصول إلى الميكروفون. يمكنكم كتابة إجابتكم.",

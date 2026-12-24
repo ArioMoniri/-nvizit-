@@ -2,10 +2,13 @@
 # 2026-12-19 on the instruction of the clinical owner. A change to this file or to the Turkish pack needs a new sign-off.
 # Re-pinned to pack revision 29 (owner decision 130, 2026-12-22): the Turkish pack gained a staff-only line
 # (staff_note_tr, never translated) only; no translated text changed.
+# Re-pinned to pack revision 33 (decisions 151 and 152, 2026-12-22): the `told`/`told_proxy` lines (decision 152)
+# and any new item of this revision, signed by the owner in the clinician role on 2026-12-23 (decision 160) on the
+# AI-draft basis of decision 144 (AI translation, to be reviewed by a native speaker); no other translated text changed.
 translation_version: 1
 pack_id: ddx_abdominal_pain
 language: ru
-source_sha256: 356849ee63ab3905a973c0f3cdb318319d3b8d2ac3925b2bc4e809c5fdee413f
+source_sha256: 9176159fba09d93f4f78f4146cff9972464b990ba38904d82b91b2163e4defca
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-19"}
 modules:
@@ -17,9 +20,13 @@ items:
   abdominal_pain:
     label: Боль в животе
     text: Есть ли у Вас боль в животе?
+    told: "Вы сказали, что у Вас болит живот. Это так?"
+    told_proxy: "Вы сказали, что у пациента болит живот. Это так?"
   abd_faint:
     label: Обморок при боли в животе или предобморочное состояние при вставании
     text: Вместе с болью в животе Вы теряли сознание или чувствовали, что вот-вот потеряете, когда вставали?
+    told: "Вы сказали, что при боли в животе теряли сознание или чувствовали, что вот-вот потеряете его, когда вставали. Это так?"
+    told_proxy: "Вы сказали, что пациент при боли в животе терял сознание или чувствовал, что вот-вот потеряет его, когда вставал. Это так?"
     clarify: Во время боли Вы теряли сознание, или темнело в глазах так, будто Вы сейчас упадёте?
   abd_location:
     label: Где болит живот

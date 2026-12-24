@@ -27,7 +27,7 @@ from test_r9_reader import REG, term
 from onvizit_protocols import SessionEngine
 from onvizit_protocols.answer_support import interpret_answer
 from onvizit_protocols.narrative_fill import alert_fact_from_narrative, cue_facts_from_narrative
-from onvizit_protocols.told_derivations import told_derivations
+from onvizit_protocols.told_derivations import told_derivations, triage_inputs
 from onvizit_protocols.understand import understand
 
 N = "needs_check"
@@ -248,8 +248,16 @@ def _state(answers: dict[str, Any], told_facts: dict[str, Any], active: list[str
 def test_m4_minor_a_knee_with_its_side_is_the_side_s_knee_among_the_pain_sites() -> None:
     pack = REG.pack("ortopedi")
     state = _state({"pain_location": "knee"}, {}, ["pain_sites", "pain_present"])
-    assert ("pain_sites", ["sag_diz"], "pain_location") in told_derivations(pack, state, location_side="sag")
-    assert all(i != "pain_sites" for i, _, _ in told_derivations(pack, state))
+    # Pack revision 33 (on-site round 4, decision 160): the RED rule `r_fall_hip_cannot_bear` reads
+    # `pain_sites`, and a triage input is asked, never filled by a code derivation (sim review r28 R1,
+    # decision 117), so the side's knee is no longer derived in ortopedi.
+    assert "pain_sites" in triage_inputs(pack)
+    assert all(i != "pain_sites" for i, _, _ in told_derivations(pack, state, location_side="sag"))
+    # Signed by a decision-table ``implies`` row, the derivation is the side's knee as before.
+    signed = [("pain_location", "pain_sites")]
+    derived = told_derivations(pack, state, location_side="sag", signed=signed)
+    assert ("pain_sites", ["sag_diz"], "pain_location") in derived
+    assert all(i != "pain_sites" for i, _, _ in told_derivations(pack, state, signed=signed))
 
 
 def test_m4_minor_a_pain_s_severity_is_its_pain_score() -> None:

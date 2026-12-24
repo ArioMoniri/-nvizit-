@@ -1036,7 +1036,93 @@
 }
 /* The notepad's page is never held by another .sg-note rule (the release train's stage.css has a short
    note of that name with a max width and a top margin). */
-.sg-note-dlg > .sg-note {
+.sg-note-dlg > .sg-note,
+.sg-turnpad > .sg-note {
   max-width: none;
   margin: 0;
+}
+
+/* ───────────── #440 (decision 210): the sharp notepad clips ───────────── */
+/* The whole stage is the notepad, on the booth's page colour (the clips' own background): no edge. */
+.sg-turnpad {
+  position: fixed;
+  inset: 0;
+  z-index: 7;
+  overflow: hidden;
+  opacity: 1;
+  transition: opacity 280ms ease;
+  -webkit-tap-highlight-color: transparent;
+}
+.sg-turnpad[data-phase="closing"] {
+  opacity: 0;
+}
+.sg-turnpad__clip,
+.sg-turnpad__still {
+  position: absolute;
+  max-width: none;
+  object-fit: fill;
+  pointer-events: none;
+}
+/* 3f.1 (owner, desktop Safari): every edge of the clip and of the still feathers into the page (7 %), so a
+   contained frame shows no rectangle (Safari colour-manages video apart from the page: the clip's own
+   #f4f4f1..#f5f5f2 became a visible box) and her arms or jacket, cut by the frame (the portrait still's sides,
+   the landscape still's bottom), fade out instead of ending in a line. The page stays inside 14 %..86 % across
+   and 9 %..91 % down, clear of the fade; the clip and the still carry the same mask, so the still still lies
+   exactly over the clip's last frame. */
+.sg-turnpad__clip,
+.sg-turnpad__still {
+  -webkit-mask-image:
+    linear-gradient(to right, transparent, #000 7%, #000 93%, transparent),
+    linear-gradient(transparent, #000 7%, #000 93%, transparent);
+  -webkit-mask-composite: source-in;
+  mask-image:
+    linear-gradient(to right, transparent, #000 7%, #000 93%, transparent),
+    linear-gradient(transparent, #000 7%, #000 93%, transparent);
+  mask-composite: intersect;
+}
+/* the sharp still lies over the clip's last frame, then the writing comes onto its page */
+.sg-turnpad__still {
+  opacity: 0;
+  transition: opacity 220ms linear;
+}
+.sg-turnpad__still[data-on] {
+  opacity: 1;
+}
+.sg-turnpad .sg-note[data-full] {
+  position: absolute;
+  z-index: 1;
+  background: none;
+  box-shadow: none;
+  border-radius: 0;
+  mix-blend-mode: multiply;
+  opacity: 0;
+  transition: opacity 260ms ease 140ms;
+}
+.sg-turnpad .sg-note[data-arrived] {
+  opacity: 1;
+}
+/* written clear of her fingers, which hold both sides of the page about halfway down (measured on the
+   still: the left hand reaches 12% into the page, the right one 11%; physical sides, the same in Arabic) */
+.sg-turnpad .sg-note[data-full] .sg-note__page {
+  top: 5%;
+  bottom: 4%;
+  left: 13%;
+  right: 12%;
+  font-size: clamp(16px, 4.4cqi, 28px);
+}
+@media (prefers-reduced-motion: reduce) {
+  .sg-turnpad,
+  .sg-turnpad__still,
+  .sg-turnpad .sg-note[data-full] {
+    transition-duration: 1ms;
+    transition-delay: 0ms;
+  }
+}
+/* Kit 3f.1: during the camera move the clip's own edges may come onto the screen (it moves out a little in
+   landscape, and up on the phone): they melt into the page colour, the clip's own background, never a line. */
+.sg-turnpad__clip[data-zoom] {
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 8%, #000 92%, transparent 100%), linear-gradient(to right, transparent 0, #000 8%, #000 92%, transparent 100%);
+  -webkit-mask-composite: source-in;
+  mask-image: linear-gradient(to bottom, transparent 0, #000 8%, #000 92%, transparent 100%), linear-gradient(to right, transparent 0, #000 8%, #000 92%, transparent 100%);
+  mask-composite: intersect;
 }

@@ -273,14 +273,6 @@ items:
       en: {child: "Does your tummy hurt?", approved_sha256: 48d657dd4c45403a6b3673d1884b6ed82d8fa93786b30e20f661814ea36cd3a5, signoff: {role: clinician, at: '2026-12-23', decision: 191}, review: ai_draft_native_review_pending}
       ar: {child: "هل يؤلمك بطنك؟", child_f: "هل يؤلمكِ بطنكِ؟", approved_sha256: 91b50bbc597d35195adbde56dd1bd1596483faefe4bb6601ecf7ea12f5751c0c, signoff: {role: clinician, at: '2026-12-23', decision: 191}, review: ai_draft_native_review_pending}
       ru: {child: "У тебя болит живот?", approved_sha256: 2f83d641d44e35d5a1773e7a370a5976562ca49a952357dad866ab0162316fac, signoff: {role: clinician, at: '2026-12-23', decision: 191}, review: ai_draft_native_review_pending}
-  child_bilious_vomit:
-    source_sha256: c14c94cb579c3fcf08f9c8c3091960769a3de99b0064e1dfcbb7596dee6697e0
-    approved_sha256: 88f170d710c91b8ec096d630b8622c1f3f52bdafb488d8a8a308185d51d531d9
-    child_tr: "Yeşil renkte kustun mu?"
-    translations:
-      en: {child: "Have you thrown up something green?", approved_sha256: c7db4c26075ababb98c2c62ea686c7e30d184b9ba82c2ce1cc49620f8946000d, signoff: {role: clinician, at: '2026-12-23', decision: 191}, review: ai_draft_native_review_pending}
-      ar: {child: "هل تقيأت شيئًا أخضر اللون؟", child_f: "هل تقيأتِ شيئًا أخضر اللون؟", approved_sha256: 650cb2ad71d1338fc2d987f870e5a8d25ba556d89712fbc513913f1a4e14ad24, signoff: {role: clinician, at: '2026-12-23', decision: 191}, review: ai_draft_native_review_pending}
-      ru: {child: "Тебя рвало чем-то зелёным?", approved_sha256: 43786e835e605331619e6394796060def08ad21b83a1364ecda7e3770b858fcf, signoff: {role: clinician, at: '2026-12-23', decision: 191}, review: ai_draft_native_review_pending}
   child_stool_blood:
     source_sha256: 68c3cc5cd056dcf4f84eaa5642333b65154c55dcedb52360e2b4e4f638db51c4
     approved_sha256: 210bc0afe4c8e9e19bccf932b1083ae0e0a00d3e7afefd4a0b6e63cc845eda3f
@@ -321,3 +313,10 @@ items:
       en: {child: "Is your mouth very dry, or do no tears come when you cry?", approved_sha256: b596cdf7d80b6603a8c9f4f493e8a8d7b10d768933ee64d21bdf178c38cfba9b, signoff: {role: clinician, at: '2026-12-23', decision: 191}, review: ai_draft_native_review_pending}
       ar: {child: "هل فمك جاف جدًا، أو لا تنزل دموعك عندما تبكي؟", child_f: "هل فمكِ جاف جدًا، أو لا تنزل دموعكِ عندما تبكين؟", approved_sha256: 2f8193311ac4804fb2bcf7a42d758fd2d975879ef5d6bea0cba476531fba214c, signoff: {role: clinician, at: '2026-12-23', decision: 191}, review: ai_draft_native_review_pending}
       ru: {child: "У тебя очень сухой рот, или нет слёз, когда ты плачешь?", approved_sha256: 806b4bd1b24c6ffffb1da5b5c61cf88c823557f48f14d30e0ebaa8bdf559ce4b, signoff: {role: clinician, at: '2026-12-23', decision: 191}, review: ai_draft_native_review_pending}
+  # Pack revision 40 child form, signed by the clinician (owner decision 212, 2026-12-23), reviewed by the Medical
+  # Directorate (decision 205):
+  # past and present, as the parent question.
+  child_green_vomit:
+    source_sha256: 42c907a491d19c4de7e819ccbf1b48c0c23cd5bf14eeb7dafe6f9defc1602c1f
+    approved_sha256: 1aa51c25b477af3934d7def677832edb34d83b44262608ae162b6fe1f06b893a
+    child_tr: "Yeşil renkli kustun mu ya da kusuyor musun?"

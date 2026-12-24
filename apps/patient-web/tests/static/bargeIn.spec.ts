@@ -179,13 +179,15 @@ class Barge {
   }
 }
 
-async function open(page: Page, question: Record<string, unknown>, speakAfterMs: number | null = null, voice: Record<string, unknown> = { confirm_heard: true }) {
+async function open(page: Page, question: Record<string, unknown>, speakAfterMs: number | null = null, voice: Record<string, unknown> = { confirm_heard: true }, opts: { noWords?: boolean; speakMs?: number } = {}) {
   const api = new FixtureApi({ resumeAt: "question_1", mode: "voice", firstQuestion: question, presentation: { host: { intro_lines: [] }, voice }, clips: true });
   await api.install(page);
   // Her lines: 8 s each, so a stop is never the line's own end.
   await page.route("**/api/v1/clips/**", (r) => r.fulfill({ status: 200, contentType: "audio/wav", body: wav(8) }));
   // The booth's speech socket to the pod's relay, as services/api passes it through (session, language, token).
   await page.routeWebSocket(/\/api\/v1\/sessions\/[^/]+\/stt(\?.*)?$/, (ws) => {
+    // A sound that is no words (a cough, a door): the speech service never sends any.
+    if (opts.noWords) return void ws.onMessage(() => undefined);
     // Node's own WebSocket client (undici) takes the relay's internal token as a header.
     const up = new WebSocket(`${relay.relay}/e2e-session?language=tr`, { headers: { Authorization: `Bearer ${relay.token}` } } as unknown as string[]);
     up.binaryType = "arraybuffer";
@@ -197,7 +199,7 @@ async function open(page: Page, question: Record<string, unknown>, speakAfterMs:
     ws.onClose(() => up.close());
   });
   await page.addInitScript((c) => window.sessionStorage.setItem("onvizit.consents", JSON.stringify(c)), CONSENTS);
-  await page.addInitScript(PROBE, { speakAfterMs, speakMs: 1200, rms: 0.07 });
+  await page.addInitScript(PROBE, { speakAfterMs, speakMs: opts.speakMs ?? 1200, rms: 0.07 });
   const booth = new GesturelessBooth(page);
   await booth.install();
   const barge = new Barge(page);
@@ -298,6 +300,19 @@ test("with 'what we heard' off: the option said through the pod's STT is sent as
   const sent = await booth.until("the spoken answer sent", () => barge.first("answer", voice.t), 20_000);
   console.log(`spoken answer: sent ${sent.t - voice.t} ms after the voice began`);
   expect(sent.body).toMatchObject({ item_id: "pain_kind", value: "burning", mode: "voice" });
+});
+
+test("a voice that cuts her line but brings no words: her question is still said once the patient is quiet", async ({ page }) => {
+  test.setTimeout(150_000);
+  // A short voice (400 ms) over her first line, the resume preface; the speech service returns nothing.
+  const { booth, barge } = await open(page, SINGLE, 1500, { confirm_heard: true }, { noWords: true, speakMs: 400 });
+  const voice = await speaksOver(booth, barge);
+  // Her question sounds after the voice (turn.ts RESUME_MS after it ended), with its options on screen.
+  const q = await booth.until("the question", () => barge.first("line", -Infinity, (e) => e.text!.includes("Ağrı nasıl bir ağrı")), 30_000);
+  const said = await booth.until("her question said", () => barge.first("voice_on", Math.max(q.t, voice.t) - 50), 15_000);
+  console.log(`no words: her question sounded ${said.t - voice.t} ms after the voice began`);
+  expect(said.t).toBeGreaterThan(voice.t);
+  expect(barge.first("answer", voice.t)).toBeUndefined();
 });
 
 /** A silent mono WAV of `seconds`, standing in for her line's clip. */
