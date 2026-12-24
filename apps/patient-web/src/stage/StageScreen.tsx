@@ -52,6 +52,8 @@ import { distanceHint, hearingLine, type HearingKey, type HearingVerdict } from 
 import { countHearing } from "./hearingCount";
 import { distanceOf, qualityOf } from "@/lib/vad";
 import { useLineVideos } from "./lineVideos";
+import { reportLipFallback } from "@/lib/lipReport";
+import { keyOf } from "@/lib/voiceClock";
 import { useStageLayout } from "./useStageLayout";
 import { completingAnswer, historyOf, journeyOf, litWords, newlyComplete, padSheetOf, readingMs } from "./view";
 
@@ -133,9 +135,10 @@ export default function StageScreen({
   const spokenTexts = useMemo(
     () => [
       ...presentation.host.intro_lines,
-      presentation.colleague.handover_line,
-      presentation.colleague.return_line,
-      ...chat.msgs.flatMap((m) => (m.from === "assistant" ? [m.text] : [])),
+      presentation.colleague.handover_line.trim(),
+      presentation.colleague.return_line.trim(),
+      // A line with its sub and no clip is said as one text: its video is keyed by that text.
+      ...chat.msgs.flatMap((m) => (m.from === "assistant" ? (m.sub && !m.clip ? [m.text, `${m.text} ${m.sub}`] : [m.text]) : [])),
     ],
     [presentation, chat.msgs],
   );
@@ -350,13 +353,18 @@ export default function StageScreen({
       send({
         type: "lines",
         settings,
-        lines: openingSaid.map((l, i) => (l.speaker === "vela" ? { id: INTRO_BASE - i, text: l.text, source: "side", speaker: "vela", video: null } : { id: INTRO_BASE - i, text: l.text, source: "signed", video: videoFor(l.text) })),
+        lines: openingSaid.map((l, i) => {
+          if (l.speaker === "vela") return { id: INTRO_BASE - i, text: l.text, source: "side", speaker: "vela", video: null };
+          const video = videoFor(l.text);
+          if (!video) lineVideos.noVideo(l.text);
+          return { id: INTRO_BASE - i, text: l.text, source: "signed", video };
+        }),
       });
       return;
     }
     if (chat.queue.length > 0) return;
     const fresh = chat.msgs.filter((m) => m.id > planned.current);
-    if (fresh.length === 0 || !lineVideos.keyed(fresh.flatMap((m) => (m.from === "assistant" && m.by !== "vela" ? [m.text] : [])))) return;
+    if (fresh.length === 0 || !lineVideos.keyed(fresh.flatMap((m) => (m.from === "assistant" && m.by !== "vela" ? (m.sub && !m.clip ? [m.text, `${m.text} ${m.sub}`] : [m.text]) : [])))) return;
     planned.current = chat.msgs.at(-1)?.id ?? planned.current;
     const lines: Line[] = fresh
       .filter((m): m is Extract<Msg, { from: "assistant" }> => m.from === "assistant" && !m.silent && !opening.has(m.text))
@@ -368,7 +376,10 @@ export default function StageScreen({
         if (m.by === "vela") return { id: m.id, text: m.text, clip: null, question: false, source: "side", speaker: "vela", video: null };
         // Who says it, as the api decided (owner decision 103); other lines are placed once spoken.
         const speaker = asks ? (followup ? (state.utterance?.speaker ?? undefined) : (state.question?.speaker ?? undefined)) : undefined;
-        return { id: m.id, text: m.sub && !m.clip ? `${m.text} ${m.sub}` : m.text, clip: m.clip ?? null, question: !!m.question, source: asks && followup ? "followup" : "signed", ...(speaker ? { speaker } : {}), video: asks && followup ? null : (videoFor(m.text, m.clip) ?? (asks ? (state.utterance?.mascot?.video_url ?? lineVideos.lentFor(state.question?.video_key_tr)) : null)), ...(lineVideos.staleFor(m.text, m.clip) ? { listen: true } : {}) };
+        const said = m.sub && !m.clip ? `${m.text} ${m.sub}` : m.text;
+        const video = asks && followup ? null : (videoFor(said, m.clip) ?? videoFor(m.text, m.clip) ?? (asks ? (state.utterance?.mascot?.video_url ?? lineVideos.lentFor(state.question?.video_key_tr)) : null));
+        if (!video && !(asks && followup)) lineVideos.noVideo(said, m.clip);
+        return { id: m.id, text: said, clip: m.clip ?? null, question: !!m.question, source: asks && followup ? "followup" : "signed", ...(speaker ? { speaker } : {}), video, ...(lineVideos.staleFor(said, m.clip) || lineVideos.staleFor(m.text, m.clip) ? { listen: true } : {}) };
       });
     if (lines.length === 0) return;
     // #429: words heard and not yet sent when a new turn starts are dropped with their socket: a final still
@@ -1527,7 +1538,11 @@ export default function StageScreen({
               onEnded={() => toMascot({ type: "ended" })}
               onWrapped={() => toMascot({ type: "wrapped" })}
               onFailed={(clip) => toMascot({ type: "failed", clip })}
-              onLate={(clip) => toMascot({ type: "late", clip })}
+              onLate={(clip, why) => {
+                reportLipFallback(why, keyOf(clip), why === "load_error" ? clip : undefined);
+                // A file that did not load is the failed clip's (onFailed): only a lip that could not follow is late.
+                if (why !== "load_error") toMascot({ type: "late", clip });
+              }}
             />
           ) : null}
           {/* The colleague is seen only on video; by voice he is a caption with his name, never an avatar. */}

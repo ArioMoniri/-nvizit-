@@ -1,5 +1,7 @@
 "use client";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { sha256Hex } from "@/lib/sha256";
+import { reportLipFallback, type LipFallback } from "@/lib/lipReport";
 
 /**
  * Lip-synced line videos (owner decisions 11, 13, 93): silent videos of the host saying one line, keyed by
@@ -26,13 +28,15 @@ export interface LineIndex {
   lines: ReadonlySet<string>;
   /** Keys of lines whose video no longer matches their regenerated voice. */
   stale: ReadonlySet<string>;
+  /** The pod's index could not be read (missing, not JSON, another schema): reported as `lip_no_index`. */
+  missing?: boolean;
 }
 
 const keysOf = (o: unknown): Set<string> => new Set(o && typeof o === "object" ? Object.keys(o).filter((k) => SHA.test(k)) : []);
 
 /** The pod's line index, `<base>/index.json`; empty when there is none. */
 export async function loadLineIndex(fetcher: typeof fetch = (...a) => fetch(...a)): Promise<LineIndex> {
-  const none = { lines: new Set<string>(), stale: new Set<string>() };
+  const none = { lines: new Set<string>(), stale: new Set<string>(), missing: true };
   try {
     const res = await fetcher(`${LINE_VIDEO_BASE}/index.json`, { cache: "no-store", credentials: "same-origin" });
     if (!res.ok) return none;
@@ -49,11 +53,26 @@ export async function loadLineVideos(fetcher: typeof fetch = (...a) => fetch(...
   return (await loadLineIndex(fetcher)).lines;
 }
 
-/** sha256 of the text as the clip store keys it (UTF-8 of the spoken text). */
-export async function textKey(text: string): Promise<string> {
-  const bytes = new TextEncoder().encode(text);
-  const digest = await crypto.subtle.digest("SHA-256", bytes);
-  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+/**
+ * sha256 of the text as the clip store keys it (UTF-8 of the spoken text). Web Crypto where the page has it;
+ * a booth opened over plain http has none (secure contexts only), and was left with no key, so no text-keyed
+ * line video ever played there (the intro, the colleague's lines, every line without a clip address).
+ */
+export async function textKey(raw: string): Promise<string> {
+  // The clip store's form of the text (services/inference hashing.normalise_for_hash): NFC, whitespace
+  // collapsed, trimmed. A line typed with NFD letters or a stray newline is keyed as the clip was. (Numerals
+  // spelled out by the compiler are not redone here: such a line is found by its clip address.)
+  const text = raw.normalize("NFC").split(/\s+/).filter(Boolean).join(" ");
+  const subtle = typeof crypto !== "undefined" ? crypto.subtle : undefined;
+  if (subtle) {
+    try {
+      const digest = await subtle.digest("SHA-256", new TextEncoder().encode(text));
+      return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+    } catch {
+      // falls through to the plain implementation
+    }
+  }
+  return sha256Hex(text);
 }
 
 /** The clip key inside a clip address (`…/<sha>.mp3`), when there is one. */
@@ -73,6 +92,8 @@ export interface LineVideos {
   staleFor: (text: string, clip?: string | null) => boolean;
   /** Decision A: the Turkish line's video (by its clip key `video_key_tr`), lent to a line with none of its own; or null. */
   lentFor: (keyTr: string | null | undefined) => string | null;
+  /** Says (console; the admin for pod faults) why this line of hers has no video; call once per line sent. */
+  noVideo: (text: string, clip?: string | null) => void;
 }
 
 /** The pod's line videos and the keys of the texts asked about. `texts` may change; keys are cached. */
@@ -88,7 +109,7 @@ export function useLineVideos(texts: readonly string[]): LineVideos {
       live = false;
     };
   }, []);
-  const missing = have && have.size > 0 && typeof crypto !== "undefined" && crypto.subtle ? texts.filter((t) => !keys.has(t)) : [];
+  const missing = have && have.size > 0 ? texts.filter((t) => !keys.has(t)) : [];
   const want = missing.join("\u0000");
   useEffect(() => {
     if (!want) return;
@@ -103,7 +124,7 @@ export function useLineVideos(texts: readonly string[]): LineVideos {
     };
   }, [want]);
   const keyed = useCallback(
-    (list: readonly string[]) => !have || have.size === 0 || typeof crypto === "undefined" || !crypto.subtle || list.every((t) => keys.has(t)),
+    (list: readonly string[]) => !have || have.size === 0 || list.every((t) => keys.has(t)),
     [have, keys],
   );
   const find = useCallback(
@@ -119,5 +140,14 @@ export function useLineVideos(texts: readonly string[]): LineVideos {
   );
   const staleFor = useCallback((text: string, clip?: string | null) => !!find(index?.stale, text, clip), [find, index]);
   const lentFor = useCallback((keyTr: string | null | undefined) => (keyTr && SHA.test(keyTr) && index?.lines.has(keyTr) && !index.stale.has(keyTr) ? `${LINE_VIDEO_BASE}/${keyTr}.mp4?${LENT}` : null), [index]);
-  return { ready: index !== null, keyed, videoFor, staleFor, lentFor };
+  const noVideo = useCallback(
+    (text: string, clip?: string | null) => {
+      if (!index) return;
+      const key = clipKey(clip) ?? keys.get(text) ?? null;
+      const reason: LipFallback = index.missing ? "no_index" : key && index.stale.has(key) ? "stale" : "not_in_index";
+      reportLipFallback(reason, key);
+    },
+    [index, keys],
+  );
+  return { ready: index !== null, keyed, videoFor, staleFor, lentFor, noVideo };
 }

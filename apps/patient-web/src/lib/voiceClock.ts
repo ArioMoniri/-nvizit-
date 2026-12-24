@@ -69,16 +69,19 @@ export const LATE_MS = 350;
  * the stop function. `onLate` is called once when the video cannot follow (its lips have not moved `LATE_MS`
  * after the voice started, or after a stall while the voice plays): the caller shows her calm loop (finding 6).
  */
-export function followVoice(video: HTMLVideoElement, voice: HTMLAudioElement, onLate: () => void): () => void {
+/** Why the lips gave up (lib/lipReport): another voice than the video's clip, or the video too slow to follow. */
+export type LateReason = "key_mismatch" | "late";
+
+export function followVoice(video: HTMLVideoElement, voice: HTMLAudioElement, onLate: (why: LateReason) => void): () => void {
   let stopped = false;
   let late = false;
   let lateTimer: number | null = null;
   let frameId: number | null = null;
-  const giveUp = () => {
+  const giveUp = (why: LateReason = "late") => {
     if (late || stopped) return;
     late = true;
     video.pause();
-    onLate();
+    onLate(why);
   };
   /** Late: `LATE_MS` on, the voice still sounds but the lips have not moved on (no frame shown since). */
   const armLate = () => {
@@ -114,7 +117,7 @@ export function followVoice(video: HTMLVideoElement, voice: HTMLAudioElement, on
     const src = video.currentSrc || video.src;
     const lips = keyOf(src);
     const said = keyOf(voice.currentSrc || voice.src);
-    if (lips && said !== lips && !LENT.test(src)) return giveUp();
+    if (lips && said !== lips && !LENT.test(src)) return giveUp("key_mismatch");
     align();
     armLate();
     void (video.play() as Promise<void> | undefined)?.catch(() => undefined);
