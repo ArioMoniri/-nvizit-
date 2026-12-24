@@ -7618,6 +7618,8 @@ def _site_denied(hit: Any, hits: Sequence[Any], words: Sequence[str], symptoms: 
     end = min((h.start for h in hits if h.start >= hit.end), default=len(words))
     for k in range(hit.end, end):
         w = words[k]
+        if w.startswith(("baska", "diger")):
+            return False  # "başım, başka yer yok": the rest is about other places (r14 m10)
         if w in _SITE_DENIAL_WORDS or _NEGATED_VERB.match(w):
             return True
         if k in pain_at or w in ("var", "vardi"):
