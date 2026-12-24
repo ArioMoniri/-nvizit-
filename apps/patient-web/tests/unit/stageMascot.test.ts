@@ -200,7 +200,8 @@ describe("clip manifest", () => {
   it("the clips stay small and the font ships with its licence", () => {
     const pub = resolve(__dirname, "../../public");
     const total = Object.values(MANIFEST.clips).reduce((n, c) => n + (c ? statSync(pub + c.file).size : 0), 0);
-    expect(total).toBeLessThan(5 * 1024 * 1024);
+    // 6 MB since findings 11-12: her 12 rest and listening clips (521 KB) joined the T.C. and hearing clips (5.47 MB in all).
+    expect(total).toBeLessThan(6 * 1024 * 1024);
     expect(existsSync(`${pub}/stage/fonts/InterVariable.woff2`)).toBe(true);
     expect(existsSync(`${pub}/stage/fonts/LICENSE.txt`)).toBe(true);
   });
