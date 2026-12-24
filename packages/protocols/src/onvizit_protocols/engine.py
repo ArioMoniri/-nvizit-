@@ -3131,8 +3131,8 @@ def _spans_of(fact: _Fact) -> list[tuple[str, int, int]]:
 def _withdraw_siblings(acc: _Acc, pack: CompiledPack, denied: _Fact) -> None:
     """C-MED ruling 8023241104 (C-SIM finding 4): the pending facts that qualify ``denied`` (a told fact
     the patient's answer contradicted) and were read from inside its story span, and the implied facts
-    it stated, are withdrawn: off the end check, the summary and the told values. Their own questions may still be
-    asked. Never a red flag or a RED-rule input (revision 30 keeps them asked; P2)."""
+    it stated, are withdrawn: off the end check, the summary and the told values. Their own questions
+    may still be asked. Never a red flag or a RED-rule input (revision 30 keeps them asked; P2)."""
     from .frontier import red_rule_inputs
     from .told_derivations import PAIN_GATES, PAIN_ITEMS
 
