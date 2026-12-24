@@ -87,6 +87,10 @@ for (const [lang, word] of [
     const stamp = page.getByTestId("approved-stamp");
     await expect(stamp).toBeVisible();
     await expect(stamp).toContainText(word);
+    // owner v1.0.1: the approved sheet has no «Düzelt» chips, and both keys leave before the fold
+    await expect(page.locator(".sg-story .sg-storyfix")).toHaveCount(0);
+    await expect(page.locator(".sg-alt")).toBeHidden({ timeout: 1000 });
+    await expect(page.locator(".sg-dock .sg-key--pri")).toBeHidden({ timeout: 1000 });
     await shot(page, `449-${lang}-1-slam`, 160);
     await shot(page, `449-${lang}-2-impact`, 330);
     await shot(page, `449-${lang}-3-sparkle`, 620);

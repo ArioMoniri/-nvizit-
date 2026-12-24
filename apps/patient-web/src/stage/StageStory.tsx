@@ -488,7 +488,7 @@ export default function StageStory({
                                 ) : (
                                   <span>{x.text}</span>
                                 )}
-                                {!table && x.fact_ids.length > 0 && fixing === null ? (
+                                {!table && !stamped && x.fact_ids.length > 0 && fixing === null ? (
                                   <button type="button" className="sg-storyfix" onClick={() => (stop(), setFixing(x.n), setText(""))}>
                                     {s.fix}
                                   </button>
