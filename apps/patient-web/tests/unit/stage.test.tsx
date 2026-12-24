@@ -188,13 +188,19 @@ describe("the stage, wired to the same session", () => {
     await line(/hangileri/);
     const sweat = await screen.findByRole("button", { name: "Terleme" });
     // An object picture (bundled, decorative: the label is the name); a code with no honest picture keeps the bead.
-    expect(sweat.querySelector("img.sg-gl--obj")).toHaveAttribute("src", "/stage/icons/droplets.webp");
-    expect(sweat.querySelector("img.sg-gl--obj")).toHaveAttribute("alt", "");
+    // The tap movement is on by default (v1.0.0): a picture with a tap clip stands as its still inside the clip box.
+    const pic = sweat.querySelector(".sg-gl--obj");
+    expect(pic).toHaveClass("sg-clip");
+    expect(pic!.querySelector("img.sg-still")).toHaveAttribute("src", "/stage/icons/droplets.webp");
+    expect(pic!.querySelector("img.sg-still")).toHaveAttribute("alt", "");
     expect(sweat.querySelector('[data-mark="check"]')).not.toBeNull();
     expect(screen.getByRole("button", { name: tr.stage.next })).toBeDisabled();
+    // the answer follows when the movement ends (CLIP_MS), one movement at a time
     await userEvent.click(sweat);
-    expect(sweat).toHaveAttribute("aria-pressed", "true");
-    await userEvent.click(screen.getByRole("button", { name: "Çarpıntı" }));
+    await waitFor(() => expect(sweat).toHaveAttribute("aria-pressed", "true"), { timeout: 4000 });
+    const heart = screen.getByRole("button", { name: "Çarpıntı" });
+    await userEvent.click(heart);
+    await waitFor(() => expect(heart).toHaveAttribute("aria-pressed", "true"), { timeout: 4000 });
     await userEvent.click(screen.getByRole("button", { name: tr.stage.next }));
     await waitFor(() => expect(posts(calls, "/answers")[0]).toMatchObject({ item_id: "assoc_symptoms", value: ["sweat", "palpitation"] }));
   }, 20_000);
