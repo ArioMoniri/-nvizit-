@@ -1,0 +1,48 @@
+# PROOF ONLY (C-ICONS, Glisse phase 1, the answer cards, v1.0.1): runs on claude/v101-glisse-tiles-proof only. Never merged.
+name: glisse-tiles-proof
+on:
+  push:
+    branches: [claude/v101-glisse-tiles-proof]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  proof:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "22", cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - name: Typecheck and unit tests (patient-web)
+        working-directory: apps/patient-web
+        run: |
+          set +e
+          npx tsc --noEmit -p .; t=$?
+          npx vitest run tests/unit/optionIcons.test.tsx tests/unit/stage.test.tsx tests/unit/boothIconsLocalizer.test.tsx; u=$?
+          npx vitest run; a=$?
+          echo "RESULT tsc=$t unit-tiles=$u unit-all=$a"
+          exit $(( t | u ))
+      - run: pnpm --filter "@onvizit/patient-web..." build
+      - run: pnpm --filter @onvizit/patient-web exec playwright install --with-deps webkit chromium
+      - name: Proof and regressions, Chromium then WebKit
+        working-directory: apps/patient-web
+        env: { E2E_WEBKIT: "1" }
+        run: |
+          set +e
+          npx playwright test tests/e2e/glisseTiles.spec.ts --project=booth --workers=1 --retries=0 --reporter=list --trace off; a=$?
+          npx playwright test tests/e2e/glisseTiles.spec.ts --project=booth-webkit --workers=1 --retries=0 --reporter=list --trace off; b=$?
+          mkdir -p ../../proof && cp -r test-results/proof ../../proof/ 2>/dev/null
+          npx playwright test tests/e2e/ownerOptionMotion.spec.ts tests/e2e/ownerChoice.spec.ts tests/e2e/glisseProof.spec.ts --project=booth --retries=1 --reporter=list --trace off; c=$?
+          npx playwright test tests/e2e/ownerOptionMotion.spec.ts tests/e2e/ownerChoice.spec.ts --project=booth-webkit --retries=1 --reporter=list --trace off; d=$?
+          echo "RESULT tiles-chromium=$a tiles-webkit=$b regress-chromium=$c regress-webkit=$d"
+          exit $(( a | b | c | d ))
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tiles-proof
+          path: proof
+          if-no-files-found: ignore
+          retention-days: 14
