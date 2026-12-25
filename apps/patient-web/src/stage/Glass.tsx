@@ -248,7 +248,7 @@ export function Glass({
     g.classList.add("is-rip");
   };
 
-  const cls = ["sg-glass", variant ? `sg-glass--${variant}` : "", gone ? "is-gone" : "", mt !== "none" ? "has-mt" : "", className].filter(Boolean).join(" ");
+  const cls = ["sg-glass", variant ? `sg-glass--${variant}` : "", gone ? "is-gone" : "", mt !== "none" ? `has-mt has-mt--${mt}` : "", className].filter(Boolean).join(" ");
   const T = Tag as "div";
   return (
     <T ref={outer as React.Ref<HTMLDivElement>} className={cls} style={style} onPointerDown={ripple} aria-hidden={gone || undefined} inert={gone || undefined} {...rest}>
