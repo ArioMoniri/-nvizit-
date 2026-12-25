@@ -1,0 +1,51 @@
+/* The Glisse material (v1.0.1): our tokens become Glisse's, and its layer sits under the content.
+   Shape comes from border-radius (inherited), never clip-path. */
+.mt-scope {
+  display: contents;
+}
+.mt-layer {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: -2;
+  display: block;
+}
+.mt-layer > .mt-glass {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+/* Our glass with Glisse under it: Glisse frosts and lights the rim; our tint, blur and plate carry over. */
+.sg-glass.has-mt {
+  --lg-glass: var(--tint);
+  --lg-blur: var(--blur);
+  background: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.sg-glass.has-mt::before,
+.sg-glass.has-mt::after {
+  display: none;
+}
+/* The Island stays black: dark glass, white words above it. */
+.stg .sg-chip.sg-notch.has-mt {
+  --lg-glass: rgb(0 0 0 / 0.84);
+  --lg-blur: 18px;
+  background: transparent;
+  isolation: isolate;
+}
+.sg-notch.has-mt > :not(.mt-layer) {
+  position: relative;
+  z-index: 1;
+}
+/* Keys stay solid (their fill over the jacket): the glass only lights the rim. */
+.sg-key:has(> .mt-layer--key) {
+  position: relative;
+  isolation: isolate;
+}
+.mt-layer--key {
+  --lg-glass: transparent;
+  --lg-blur: 0px;
+  z-index: -1;
+}

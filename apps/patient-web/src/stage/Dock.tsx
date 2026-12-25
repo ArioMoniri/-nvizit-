@@ -10,6 +10,7 @@ import { PICTURE_STEP, STEP_TZ, cardCap, columnsFor, fitPicture, initialOf, pict
 import { motionFor, playMotion } from "./iconMotion";
 import { CLIP_MS, clipSrc, iconClip } from "./iconClips";
 import { iconSrc, optionIcon } from "./optionIcons";
+import { KeyGlass } from "./material";
 
 const i = (n: number) => ({ "--i": n }) as CSSProperties;
 
@@ -22,12 +23,14 @@ export function YesNo({ yes, no, pressed, disabled, onPick }: { yes: string; no:
   return (
     <div className="sg-row" role="group">
       <button type="button" className="sg-key sg-yes" style={i(0)} data-answer="yes" aria-pressed={pressed === "yes"} disabled={disabled} onClick={() => onPick("yes")}>
+        <KeyGlass />
         <span className="d">
           <Ico name="check" />
         </span>
         {yes}
       </button>
       <button type="button" className="sg-key sg-no" style={i(1)} data-answer="no" aria-pressed={pressed === "no"} disabled={disabled} onClick={() => onPick("no")}>
+        <KeyGlass />
         <span className="d">
           <Ico name="x" />
         </span>
@@ -722,6 +725,7 @@ export function TypeTray({
       <div className="sg-row sg-held">
         {onVoice ? (
           <button type="button" className="sg-key sg-key--quiet sg-key--sq" aria-label={voiceLabel ?? s.speakAnswer} onClick={onVoice}>
+            <KeyGlass />
             <Ico name="mic" />
           </button>
         ) : null}
@@ -729,9 +733,11 @@ export function TypeTray({
           {value}
         </p>
         <button ref={edit} type="button" className="sg-key sg-key--quiet sg-held__edit" data-testid="held-edit" onClick={review.onEdit}>
+          <KeyGlass />
           {review.label}
         </button>
         <button type="button" className="sg-key sg-key--pri sg-key--sq" aria-label={sendLabel ?? s.send} disabled={busy || !value.trim()} onClick={onSend}>
+          <KeyGlass />
           <Ico name="up" />
         </button>
       </div>
@@ -741,6 +747,7 @@ export function TypeTray({
       <div className="sg-row">
         {onVoice ? (
           <button type="button" className="sg-key sg-key--quiet sg-key--sq" aria-label={voiceLabel ?? s.speakAnswer} onClick={onVoice}>
+            <KeyGlass />
             <Ico name="mic" />
           </button>
         ) : null}
@@ -764,6 +771,7 @@ export function TypeTray({
           }}
         />
         <button type="button" className="sg-key sg-key--pri sg-key--sq" aria-label={sendLabel ?? s.send} disabled={busy || !value.trim()} onClick={onSend}>
+          <KeyGlass />
           <Ico name="up" />
         </button>
       </div>
@@ -818,16 +826,20 @@ export function Keypad({ onDigit, onErase, onGo, canGo, busy }: { onDigit: (d: s
     <>
       {["1", "2", "3", "4", "5", "6", "7", "8", "9"].map((d, n) => (
         <button key={d} type="button" onMouseDown={keepFocus} className="sg-key" style={i(n)} onClick={() => onDigit(d)}>
+          <KeyGlass />
           {d}
         </button>
       ))}
       <button type="button" onMouseDown={keepFocus} className="sg-key sg-key--quiet" style={i(9)} aria-label={o.erase} onClick={onErase}>
+        <KeyGlass />
         <Ico name="del" />
       </button>
       <button type="button" onMouseDown={keepFocus} className="sg-key" style={i(10)} onClick={() => onDigit("0")}>
+        <KeyGlass />
         0
       </button>
       <button type="button" onMouseDown={keepFocus} className="sg-key sg-key--pri" style={i(11)} aria-label={o.go} disabled={!canGo || busy} onClick={onGo}>
+        <KeyGlass />
         <Ico name="go" />
       </button>
     </>
@@ -839,6 +851,7 @@ export function Key({ kind, n = 0, grow, sq, wrap, children, ...rest }: { kind?:
   const cls = ["sg-key", kind ? `sg-key--${kind}` : "", grow ? "sg-grow" : "", sq ? "sg-key--sq" : ""].filter(Boolean).join(" ");
   return (
     <button type="button" className={cls} style={wrap ? { ...i(n), whiteSpace: "normal" } : i(n)} {...rest}>
+      <KeyGlass />
       {children}
     </button>
   );

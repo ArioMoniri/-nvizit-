@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useLayoutEffect, useRef, type CSSProperties, type HTMLAttributes, type ReactNode } from "react";
+import { MaterialLayer } from "./material";
 
 /**
  * Liquid Glass for the floating layer: contact shadow, backdrop blur, an SVG displacement lens on the bezel
@@ -146,6 +147,7 @@ export function Glass({
   fit = false,
   gone = false,
   lens = true,
+  material,
   onSize,
   className = "",
   style,
@@ -159,11 +161,19 @@ export function Glass({
   /** Parked: invisible, not focusable, not in the accessibility tree. */
   gone?: boolean;
   lens?: boolean;
+  /**
+   * v1.0.1 (owner's pick B): the Glisse material under this glass. "flat" frosts and lights the rim, "bend"
+   * also bends where the frame-rate check allows. By default the tray (the key dock) is flat and the thick
+   * sheet bends; the other glass keeps its own lens.
+   */
+  material?: "flat" | "bend" | "none";
   onSize?: (size: GlassSize) => void;
   className?: string;
   style?: CSSProperties;
   children: ReactNode;
 } & Omit<HTMLAttributes<HTMLElement>, "className" | "style" | "children">) {
+  const mt = material ?? (variant === "tray" ? "flat" : variant === "thick" ? "bend" : "none");
+  const ownLens = lens && mt === "none";
   const outer = useRef<HTMLElement | null>(null);
   const inner = useRef<HTMLDivElement | null>(null);
   const canvas = useRef<HTMLCanvasElement | null>(null);
@@ -207,7 +217,7 @@ export function Glass({
 
   useEffect(() => {
     const el = outer.current;
-    if (!el || !lens || !lensCapable()) {
+    if (!el || !ownLens || !lensCapable()) {
       el?.style.removeProperty("--lens");
       return;
     }
@@ -223,7 +233,7 @@ export function Glass({
       (el as HTMLElement & { _lensKey?: string; _lensId?: string })._lensKey = undefined;
       (el as HTMLElement & { _lensId?: string })._lensId = undefined;
     };
-  }, [lens]);
+  }, [ownLens]);
 
   /** A ripple of light through the glass from the touch point. */
   const ripple = (e: React.PointerEvent<HTMLElement>) => {
@@ -238,10 +248,11 @@ export function Glass({
     g.classList.add("is-rip");
   };
 
-  const cls = ["sg-glass", variant ? `sg-glass--${variant}` : "", gone ? "is-gone" : "", className].filter(Boolean).join(" ");
+  const cls = ["sg-glass", variant ? `sg-glass--${variant}` : "", gone ? "is-gone" : "", mt !== "none" ? "has-mt" : "", className].filter(Boolean).join(" ");
   const T = Tag as "div";
   return (
     <T ref={outer as React.Ref<HTMLDivElement>} className={cls} style={style} onPointerDown={ripple} aria-hidden={gone || undefined} inert={gone || undefined} {...rest}>
+      {mt !== "none" ? <MaterialLayer kind={mt} /> : null}
       <i className="sg-plate" aria-hidden="true" />
       {fit ? (
         <div className="sg-in" ref={inner}>
