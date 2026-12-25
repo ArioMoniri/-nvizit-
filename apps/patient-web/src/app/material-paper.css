@@ -5,9 +5,12 @@
 /* The printer's body: its warm clay white becomes frosted glass of the same colour; the LED stays above. */
 .sg-printer__body:has(> .mt-layer) {
   isolation: isolate;
+  background: transparent;
+}
+/* Tokens on Glisse's glass element itself: Glisse sets --lg-blur there, so a value on the container loses. */
+.sg-printer__body > .mt-layer > .mt-glass.lg-glass {
   --lg-glass: rgb(247 245 240 / 0.62);
   --lg-blur: 14px;
-  background: transparent;
 }
 .sg-printer__body > .sg-printer__led {
   z-index: 1;
@@ -19,6 +22,8 @@
   isolation: isolate;
   border-radius: 1.6rem;
   padding: 1.25rem 1.5rem 1.4rem;
+}
+.sg-fin > .mt-layer > .mt-glass.lg-glass {
   --lg-glass: rgb(255 255 255 / 0.5);
   --lg-blur: 18px;
 }
@@ -36,6 +41,8 @@
   isolation: isolate;
   padding: 0.45rem;
   border-radius: 1.3rem;
+}
+.sg-paperwrap > .mt-layer > .mt-glass.lg-glass {
   --lg-glass: rgb(255 255 255 / 0.38);
   --lg-blur: 16px;
 }
