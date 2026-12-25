@@ -2984,7 +2984,7 @@ class SessionEngine:
         if acc.follow_open is not None:
             if acc.follow_open in acc.follow_asked:
                 return None
-            return self._offered(acc, acc.follow_open, entries[acc.follow_open - 1])
+            return self._offered(acc, acc.follow_open, entries[acc.follow_open - 1], self._follow_told(acc))
         told, urgent = self._follow_told(acc), self.urgent_items(pack)
         alerted = self._story_red_flag_told(acc, pack)
         for n in range(max(acc.follow_asked, default=0) + 1, len(entries) + 1):
@@ -2996,7 +2996,7 @@ class SessionEngine:
             if entry.after_red_flags:
                 return None  # waits for the red flags (``follow_waiting``)
             if not set(entry.covers) <= told:
-                return self._offered(acc, n, entry)
+                return self._offered(acc, n, entry, told)
         return None
 
     def _story_red_flag_told(self, acc: _Acc, pack: CompiledPack) -> bool:
@@ -3016,9 +3016,17 @@ class SessionEngine:
         )
 
     @staticmethod
-    def _offered(acc: _Acc, n: int, entry: Any) -> dict[str, Any] | None:
-        text = entry.text(acc.language)
-        return None if text is None else {"n": n, "text_tr": text, "covers": list(entry.covers)}
+    def _offered(acc: _Acc, n: int, entry: Any, told: set[str]) -> dict[str, Any] | None:
+        """The prompt's signed words for what the story told so far (finding 14: a variant leaves out the
+        clause for a told item; ``variant``: its number, absent for the prompt's own words)."""
+        worded = getattr(entry, "worded", None)
+        text, k = worded(acc.language, told) if callable(worded) else (entry.text(acc.language), None)
+        if text is None:
+            return None
+        out = {"n": n, "text_tr": text, "covers": list(entry.covers)}
+        if k is not None:
+            out["variant"] = k
+        return out
 
     def _follow_waiting(
         self, acc: _Acc, pack: CompiledPack | None, frontier: Frontier | None, screen: str

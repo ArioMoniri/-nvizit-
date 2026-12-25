@@ -52,6 +52,7 @@ __all__ = [
     "EMPTY_OPEN_PROMPTS",
     "ActiveOpenPrompts",
     "FollowPrompt",
+    "FollowVariant",
     "FollowPromptsFile",
     "OpenPromptsError",
     "OpenPromptsFile",
@@ -118,6 +119,33 @@ class DepartmentPrompt(_Strict):
         return self
 
 
+class FollowVariant(_Strict):
+    """C-SIM verify-5 finding 14 (owner sign-off 2026-12-26): the prompt's own sentence without the clause
+    for an item the story already told ("… Ne kadar şiddetli olduğunu da anlatabilirsiniz." once the onset is
+    told). Used while every ``when_told`` item is told and a ``covers`` item is still untold."""
+
+    when_told: Annotated[tuple[Ident, ...], Field(min_length=1)]
+    prompt_tr: Annotated[str, Field(min_length=1, max_length=MAX_PROMPT_LENGTH)]
+    translations: dict[
+        Literal["en", "ar", "ru"], Annotated[str, Field(min_length=1, max_length=MAX_PROMPT_LENGTH)]
+    ] = Field(default_factory=dict)
+
+    def text(self, language: str) -> str | None:
+        return self.prompt_tr if language == "tr" else self.translations.get(language)  # type: ignore[call-overload]
+
+    @field_validator("when_told", mode="before")
+    @classmethod
+    def _tuple(cls, v: Any) -> Any:
+        return tuple(v) if isinstance(v, list) else v
+
+    @model_validator(mode="after")
+    def _well_formed(self) -> Self:
+        for lang, text in {"tr": self.prompt_tr, **self.translations}.items():
+            if text_problem(text) is not None:
+                raise ValueError(f"{lang}: {text_problem(text)}")
+        return self
+
+
 class FollowPrompt(_Strict):
     """One follow prompt: asked while the story leaves one of ``covers`` untold. ``after_red_flags``: it
     waits until no red-flag question is due (owner decision 111: the background prompt comes after the
@@ -130,9 +158,31 @@ class FollowPrompt(_Strict):
     translations: dict[
         Literal["en", "ar", "ru"], Annotated[str, Field(min_length=1, max_length=MAX_PROMPT_LENGTH)]
     ] = Field(default_factory=dict)
+    #: Finding 14: the shorter signed wordings once part of ``covers`` is told (the first that applies).
+    variants: tuple[FollowVariant, ...] = ()
 
     def text(self, language: str) -> str | None:
         return self.prompt_tr if language == "tr" else self.translations.get(language)  # type: ignore[call-overload]
+
+    def variant(self, told: set[str]) -> int | None:
+        """Finding 14: the number (from 1) of the first variant whose ``when_told`` items are all told while
+        a ``covers`` item is still untold, or None (the prompt's own wording)."""
+        if set(self.covers) <= told:
+            return None
+        return next((k for k, v in enumerate(self.variants, 1) if set(v.when_told) <= told), None)
+
+    def worded(self, language: str, told: set[str]) -> tuple[str | None, int | None]:
+        """The words to say for what is told so far, in ``language``, with the variant's number (None: the
+        prompt's own). A variant without the session language is not used (the prompt's own words are)."""
+        k = self.variant(told)
+        if k is not None and (text := self.variants[k - 1].text(language)) is not None:
+            return text, k
+        return self.text(language), None
+
+    @field_validator("variants", mode="before")
+    @classmethod
+    def _variants(cls, v: Any) -> Any:
+        return tuple(v) if isinstance(v, list) else v
 
     @field_validator("covers", mode="before")
     @classmethod
@@ -146,6 +196,11 @@ class FollowPrompt(_Strict):
                 raise ValueError(f"{lang}: {text_problem(text)}")
         if OPENING_ITEM in self.covers or len(set(self.covers)) != len(self.covers):
             raise ValueError("a follow prompt never covers chief_complaint and names no item twice")
+        for v in self.variants:
+            if not set(v.when_told) < set(self.covers):
+                raise ValueError("a variant names only some of the prompt's covers as told")
+            if set(v.translations) != set(self.translations):
+                raise ValueError("a variant is translated into the prompt's languages")
         return self
 
 
@@ -303,6 +358,21 @@ def follow_sha256(doc: FollowPromptsFile) -> str:
                 "covers": list(f.covers),
                 "after_red_flags": f.after_red_flags,
                 "translations": dict(sorted(f.translations.items())),
+                # Finding 14: only when present, so a file without variants keeps its signed hash.
+                **(
+                    {
+                        "variants": [
+                            {
+                                "when_told": list(v.when_told),
+                                "prompt_tr": v.prompt_tr,
+                                "translations": dict(sorted(v.translations.items())),
+                            }
+                            for v in f.variants
+                        ]
+                    }
+                    if f.variants
+                    else {}
+                ),
             }
             for f in follows
         ]

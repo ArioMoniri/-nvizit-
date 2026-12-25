@@ -52,6 +52,9 @@ def signed_overlay_texts(registry: PackRegistry, phrases_dir: Path | None = None
     for code, follows in sorted(active.follow.items()):
         for n, follow in enumerate(follows, 1):
             _add(out, follow.prompt_tr, f"overlay:open_prompts_follow.{code}.{n}")
+            for k, variant in enumerate(follow.variants, 1):
+                # Finding 14: each signed variant is spoken too.
+                _add(out, variant.prompt_tr, f"overlay:open_prompts_follow.{code}.{n}.v{k}")
     words = registry.answerer_wordings
     for who, texts in (("parent", words.parent), ("child", words.child)):
         for item_id, text in sorted(texts.items()):

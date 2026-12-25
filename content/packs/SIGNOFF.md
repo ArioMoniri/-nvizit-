@@ -740,6 +740,16 @@ Turkish words and their hashes are unchanged; the packs' translation pins (`sour
 - `content/overlays/open_prompts_tr.yaml` `translations.approved_sha256` (the words of 144 and 147):
   `98c6165efdece74183c9345606d94d9d19cc9e561d76a32436d2bdb600b954ba`.
 
+## Follow prompt 1 variants — C-SIM verify-5 finding 14 (owner, 2026-12-26)
+
+The owner approved, in chat on 2026-12-26 (relayed by the orchestrator), two variants of follow prompt 1
+(content/overlays/open_prompts_follow_tr.yaml), each the signed sentence without the clause for what the story
+already told: onset told «Şikâyetiniz başladığından beri nasıl seyretti? Ne kadar şiddetli olduğunu da
+anlatabilirsiniz.»; severity told «Şikâyetiniz başladığından beri nasıl seyretti? Ne zaman başladığını da
+anlatabilirsiniz.», with the en/ar/ru lines as proposed. The file is re-pinned (`approved_sha256`, the variants
+inside `follow_sha256`); its sign-off names the owner, 2026-12-26, decision 215. No pack, rule or question changed;
+C-MED's wording check before release.
+
 ## Booth Arabic UI strings in the formal plural — owner decision 157 (2026-12-22)
 
 The booth's Arabic patient strings (`apps/patient-web/src/i18n/ar.ts`) address the patient in the formal plural

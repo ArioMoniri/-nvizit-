@@ -13,11 +13,12 @@ language: tr
 follow:
   enabled: true
 approved: true
+# Signed by role clinician in owner decision 111 (2026-12-20); finding 14's variants by the owner (2026-12-26).
 signoff:
-  role: clinician
-  at: '2026-12-20'
-  decision: 111
-approved_sha256: 7c5d8fb0652c8d128f2272677419512fdbb2b0e4dfb7e584386eb96dbd6debf9
+  role: owner
+  at: '2026-12-26'
+  decision: 215
+approved_sha256: c1f59cbf85519f5f91eba7db462c1537ce26822d2154e1fe4f8d76bc76484730
 default:
 - prompt_tr: Şikâyetiniz başladığından beri nasıl seyretti? Ne zaman başladığını ve ne kadar şiddetli olduğunu da anlatabilirsiniz.
   covers:
@@ -27,6 +28,23 @@ default:
     en: How has your complaint changed since it began? You can also tell me when it started and how severe it is.
     ar: كيف تطورت شكواك منذ بدايتها؟ يمكنك أيضًا أن تخبرني متى بدأت ومدى شدتها.
     ru: Как менялась ваша жалоба с момента её появления? Можете также рассказать, когда она началась и насколько она сильная.
+  # C-SIM verify-5 finding 14 (owner sign-off 2026-12-26, relayed by the orchestrator): the same sentence without
+  # the clause for what the story already told; both told: the prompt is not asked (as before).
+  variants:
+  - when_told:
+    - onset
+    prompt_tr: Şikâyetiniz başladığından beri nasıl seyretti? Ne kadar şiddetli olduğunu da anlatabilirsiniz.
+    translations:
+      en: How has your complaint changed since it began? You can also tell me how severe it is.
+      ar: كيف تطورت شكواك منذ بدايتها؟ يمكنك أيضًا أن تخبرني بمدى شدتها.
+      ru: Как менялась ваша жалоба с момента её появления? Можете также рассказать, насколько она сильная.
+  - when_told:
+    - severity
+    prompt_tr: Şikâyetiniz başladığından beri nasıl seyretti? Ne zaman başladığını da anlatabilirsiniz.
+    translations:
+      en: How has your complaint changed since it began? You can also tell me when it started.
+      ar: كيف تطورت شكواك منذ بدايتها؟ يمكنك أيضًا أن تخبرني متى بدأت.
+      ru: Как менялась ваша жалоба с момента её появления? Можете также рассказать, когда она началась.
 - prompt_tr: Bilinen bir hastalığınız, geçirdiğiniz bir ameliyat ya da düzenli kullandığınız bir ilaç var mı? Varsa kendi sözlerinizle anlatabilirsiniz.
   covers:
   - chronic_illness

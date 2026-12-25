@@ -233,7 +233,8 @@ def test_the_shipped_follow_prompts_are_signed_by_role_and_switched_on(shipped: 
     """Owner decision 111 (2026-12-20): both follow prompts signed by role clinician, no name, and on."""
     raw = yaml.safe_load(FOLLOW_SHIPPED.read_text(encoding="utf-8"))
     assert raw["approved"] is True and raw["follow"] == {"enabled": True}
-    assert raw["signoff"] == {"role": "clinician", "at": "2026-12-20", "decision": 111}
+    # Finding 14: the owner signed prompt 1's two variants on 2026-12-26 (the record names the decision).
+    assert raw["signoff"] == {"role": "owner", "at": "2026-12-26", "decision": 215}
     doc = _follow_doc()
     assert raw["approved_sha256"] == op.follow_sha256(doc)
     assert shipped.open_prompts.follow != {}
