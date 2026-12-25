@@ -4,6 +4,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+### Added
+- Booth, v1.0.1 (owner approval 2026-12-26): Viva's louder-speech line `hearing_quiet` («Sizi duyamıyorum, biraz daha yüksek sesle konuşur musunuz?»; en/ar/ru AI drafts on decision 144's basis), said when the speech relay's verdict is `quiet` (too quiet to transcribe, including a voice its gate dropped) instead of "speak closer". Counted on the panel as `far`. Recorded clips are the owner's choice; the line keeps `review: pending` until they are rendered.
+
 ### Fixed
 - Booth over plain http (port of 9bbf5fdf's key fix, v1.0.1): `crypto.subtle` exists only in a secure context (https or localhost), so a booth opened over http on the hospital network worked out no text key and no text-keyed line video played (the intro, the colleague's lines, the T.C. screen's lines, any line without a clip address; the T.C. intro went straight to live speech). A plain SHA-256 (`lib/sha256.ts`, FIPS 180-4) is used where Web Crypto is missing: `lineVideos.textKey`, `tcLines.phraseClipKey`, `useTcIntro`, `lineTiming.wordingId` and the consent text hash. Same keys as before. Test: `tests/unit/shaHttp.test.ts` (against Node's sha256, with `crypto.subtle` removed).
 - Booth, the portrait column: the stage page never stays scrolled sideways. With `overflow-y: auto` its `overflow-x: clip` computes to `hidden`, which still scrolls, so a focus move during an entrance could leave the whole 360 px stage shifted 44 px off the screen (CI on #329, tcErrors phone). `StageRoot` puts `scrollLeft` back to 0 at once (the start edge in ltr and rtl); vertical scrolling is kept. Test: `tests/unit/stageSideways.test.tsx`.

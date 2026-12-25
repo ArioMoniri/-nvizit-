@@ -31,6 +31,14 @@ Never add a signature on someone's behalf: a row is added only on the clinical o
 | 2026-12-23 | `declined_ack`, `declined_close` | Pack revision 33, owner decision 160 (`docs/review/signoff-r33.md`, the gentle psikiyatri path, `onvizit_protocols.declined`): the line the booth says when the patient says they do not want to talk, before only the safety questions, and the line that closes the visit after them; signed with the path, as worded below (the same text as `declined.LINES`), in Turkish, English, Arabic and Russian; the translations on the AI-draft basis of decision 144 ("AI translation, to be reviewed by a native speaker"), the Arabic in the formal plural, the Russian "Вы". Added to content/phrases with their clips (no `review: pending`) | The clinician (role only), owner decision 160, 2026-12-23 |
 | 2026-12-23 | `hearing_far`, `hearing_close`, `hearing_noisy`, `hearing_unclear` | Owner decision 162 (sign-off list item 2, PR 353; `docs/review/signoff-162-hearing.md`): the lines Viva says over the open question when she could not hear the patient well (the relay's verdict `distance: far` or a voice that keeps dropping out, `distance: close`, `reason: noisy`, `reason: low_confidence`; booth setting `hearing.prompts`, now on at install), as drafted, in Turkish, English, Arabic and Russian as worded below; the translations on the AI-draft basis of decision 144 ("AI translation, to be reviewed by a native speaker"), the Arabic in the formal plural. Spoken live (no clip yet): the Turkish phrases keep `review: pending` until their clips are rendered | The clinician (role only), owner decision 162, 2026-12-23 |
 
+| 2026-12-26 | `hearing_quiet` | Owner approval 2026-12-26, relayed by the orchestrator (v1.0.1; C-MED gate): the line Viva says when the speech relay heard a voice too quiet to transcribe (hearing verdict reason `quiet`, the relay's adaptive gate). Turkish as approved by the owner; English, Arabic (formal plural) and Russian on the AI-draft basis of decision 144. Recorded clips (owner's choice); the Turkish keeps `review: pending` until they are rendered. Wording below. |
+
+### 2026-12-26 wording (owner approval, louder-speech line)
+
+| id | tr | en | ar | ru |
+| --- | --- | --- | --- | --- |
+| `hearing_quiet` | Sizi duyamıyorum, biraz daha yüksek sesle konuşur musunuz? | I cannot hear you. Could you speak a little louder, please? | لا أسمعكم. هل يمكنكم التحدث بصوت أعلى قليلًا؟ | Я Вас не слышу. Не могли бы Вы говорить немного громче? |
+
 ### 2026-12-23 wording (owner decision 162, hearing lines)
 
 | id | tr | en | ar | ru |

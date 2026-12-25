@@ -5,7 +5,7 @@ import type { Distance } from "@/lib/vad";
  * booth's own reading when the relay heard nothing). The lines are signed (owner decision 162; `hearing.prompts`)
  * and are phrase ids of content/phrases, so the api serves the same signed text.
  */
-export type HearingKey = "hearing_far" | "hearing_close" | "hearing_noisy" | "hearing_unclear";
+export type HearingKey = "hearing_far" | "hearing_close" | "hearing_noisy" | "hearing_unclear" | "hearing_quiet";
 
 export interface HearingVerdict {
   quality: "good" | "poor";
@@ -16,6 +16,9 @@ export interface HearingVerdict {
 export function hearingLine(v: HearingVerdict): HearingKey | null {
   if (v.quality === "good") return null;
   if (v.distance === "close") return "hearing_close";
+  // A voice too quiet to transcribe (the relay's own verdict, reason `quiet`, owner approval 2026-12-26): she asks
+  // the patient to speak up. A far voice for another reason (a noisy room at a modest level) is still "closer".
+  if (v.reason === "quiet") return "hearing_quiet";
   if (v.distance === "far") return "hearing_far";
   if (v.reason === "low_confidence") return "hearing_unclear";
   if (v.reason === "noisy") return "hearing_noisy";

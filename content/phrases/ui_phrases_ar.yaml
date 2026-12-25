@@ -3,7 +3,7 @@
 # 2026-12-19, pack revision 20; red_script_proxy, red_core_bridge_proxy and told_confirm_absent*: 2026-12-19,
 # pack revision 22; family_bridge: 2026-12-19, pack revision 23; offscreen_asks: 2026-12-20, owner decision 103,
 # by role clinician; side_reply_*, side_return, off_topic_redirect, restate_ack, why_* and premise_confirm*:
-# 2026-12-20, signed by the clinician role, owner decision 105; closing_question: owner decision 106; hearing_*: 2026-12-23, signed by the clinician role, owner decision 162; vela_intro: 2026-12-23, signed by the clinician role, owner decision 162,
+# 2026-12-20, signed by the clinician role, owner decision 105; closing_question: owner decision 106; hearing_*: 2026-12-23, signed by the clinician role, owner decision 162 (hearing_quiet: owner approval 2026-12-26, AI draft on the basis of decision 144); vela_intro: 2026-12-23, signed by the clinician role, owner decision 162,
 # on the AI-draft basis of decision 144, review: ai_draft_native_review_pending; declined_ack, declined_close: 2026-12-23,
 # signed by the clinician role, owner decision 160, on the AI-draft basis of decision 144,
 # review: ai_draft_native_review_pending) on the instruction of the
@@ -11,7 +11,7 @@
 language: ar
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-19"}
-source_sha256: "7a2ce06ad31d69ea39d3fe378dba1e44a100e154ba1478a457e79cad2bd3dfb7"
+source_sha256: "c73fe57644c782abe829743446111d1fcb0bdad2e38a95b24493a849c4353e38"
 phrases:
   - id: greeting
     text: "مرحبًا، أهلًا وسهلًا بكم."
@@ -136,6 +136,8 @@ phrases:
     text: "المكان مزعج قليلًا. هل يمكنكم التحدث من مسافة أقرب قليلًا؟"
   - id: hearing_unclear
     text: "لم أفهمكم تمامًا. هل يمكنكم قول ذلك مرة أخرى؟"
+  - id: hearing_quiet
+    text: "لا أسمعكم. هل يمكنكم التحدث بصوت أعلى قليلًا؟"
   - id: vela_intro
     text: "وأنا {name}. لن تروني على الشاشة، بل ستسمعون صوتي فقط."
   - id: declined_ack

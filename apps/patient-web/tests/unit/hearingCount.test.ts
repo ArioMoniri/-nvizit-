@@ -28,7 +28,14 @@ describe("the hearing count: the kind of prompt, nothing else", () => {
       ["POST", true, { kind: "noisy" }],
       ["POST", true, { kind: "unclear" }],
     ]);
-    expect(Object.values(HEARING_KIND).sort()).toEqual(["close", "far", "noisy", "unclear"]);
+    // The api takes these four kinds; the louder-speech line (owner approval 2026-12-26) is counted as "far".
+    expect([...new Set(Object.values(HEARING_KIND))].sort()).toEqual(["close", "far", "noisy", "unclear"]);
+  });
+
+  it("the louder-speech line is counted with too far", async () => {
+    answer(() => json({ counted: true }, 202));
+    await countHearing(SID, "hearing_quiet");
+    expect(calls.map((c) => c.body)).toEqual([{ kind: "far" }]);
   });
 
   it("an api without the count (404) is not asked again; the booth never fails on it", async () => {

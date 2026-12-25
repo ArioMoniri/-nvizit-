@@ -62,6 +62,7 @@ export const ar: Dict = {
       hearing_close: "صوتكم يصل مرتفعًا قليلًا. هل يمكنكم التحدث من مسافة أبعد قليلًا؟",
       hearing_noisy: "المكان مزعج قليلًا. هل يمكنكم التحدث من مسافة أقرب قليلًا؟",
       hearing_unclear: "لم أفهمكم تمامًا. هل يمكنكم قول ذلك مرة أخرى؟",
+      hearing_quiet: "لا أسمعكم. هل يمكنكم التحدث بصوت أعلى قليلًا؟",
       // Vela's own line in the opening (owner decision 162, signed 2026-12-23, clinician role; AI-draft basis of
       // decision 144, review: ai_draft_native_review_pending; formal plural).
       vela_intro: "وأنا {name}. لن تروني على الشاشة، بل ستسمعون صوتي فقط.",

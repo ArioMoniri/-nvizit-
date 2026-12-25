@@ -7,6 +7,8 @@ export const HEARING_KIND: Record<HearingKey, "far" | "close" | "noisy" | "uncle
   hearing_close: "close",
   hearing_noisy: "noisy",
   hearing_unclear: "unclear",
+  // Too quiet is counted with too far: the panel's kinds are unchanged (the api takes these four).
+  hearing_quiet: "far",
 };
 
 /** Set once the api answers 404: an api without the count; the booth stops asking for this page's life. */

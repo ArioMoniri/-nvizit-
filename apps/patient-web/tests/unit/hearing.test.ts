@@ -243,7 +243,10 @@ describe("hearing: the distance hint and her line", () => {
 
   it("each poor verdict has its line; a good one has none", () => {
     expect(hearingLine({ quality: "good", distance: "good", reason: "ok" })).toBeNull();
-    expect(hearingLine({ quality: "poor", distance: "far", reason: "quiet" })).toBe("hearing_far");
+    expect(hearingLine({ quality: "poor", distance: "far", reason: "quiet" })).toBe("hearing_quiet");
+    // A far voice for another reason, and the booth's own far reading (no reason), still ask her to come closer.
+    expect(hearingLine({ quality: "poor", distance: "far", reason: "noisy" })).toBe("hearing_far");
+    expect(hearingLine({ quality: "poor", distance: "far" })).toBe("hearing_far");
     expect(hearingLine({ quality: "poor", distance: "close", reason: "clipped" })).toBe("hearing_close");
     expect(hearingLine({ quality: "poor", distance: "good", reason: "noisy" })).toBe("hearing_noisy");
     expect(hearingLine({ quality: "poor", distance: "good", reason: "low_confidence" })).toBe("hearing_unclear");
@@ -435,6 +438,10 @@ describe("hearing lines: signed under owner decision 162 and shown", () => {
 
   it.each(LANGS)("%s: her four lines are the signed phrases the api serves", (lang) => {
     for (const k of KEYS) expect(DICTS[lang].chat.phrases[k]).toBe(phraseOf(lang, k));
+  });
+
+  it.each(LANGS)("%s: the louder-speech line (owner approval 2026-12-26) is the phrase the api serves", (lang) => {
+    expect(DICTS[lang].chat.phrases.hearing_quiet).toBe(phraseOf(lang, "hearing_quiet"));
   });
 
   it.each(LANGS)("%s: the hint and the meter's names are the signed words", (lang) => {

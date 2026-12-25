@@ -149,6 +149,10 @@ question, with a short lean toward the patient; the poorly heard words are dropp
 question and 15 s apart. The lines are keyed `hearing_far`, `hearing_close`, `hearing_noisy`,
 `hearing_unclear`, phrase ids of `content/phrases` (signed with the hint and the meter's names, owner decision
 162, 2026-12-23: `content/phrases/SIGNOFF.md`, `docs/review/signoff-162-hearing.md`); `hearing.prompts` is on at install.
+A fifth line, `hearing_quiet` ("Sizi duyamıyorum, biraz daha yüksek sesle konuşur musunuz?", owner approval
+2026-12-26, v1.0.1), answers a verdict whose reason is `quiet`: a voice the relay heard too quietly to transcribe,
+including one its gate dropped (`utterance` -1). It is counted on the panel as `far`, and waits for its recorded
+clips (`review: pending`).
 
 The two clips (filmed 2026-12-23): `lean_in.mp4`, Viva leans a little toward the camera as if to hear better,
 and `cup_ear.mp4`, Viva lifts her hand to her ear for a moment. Each is 1.52 s, starts and ends in the idle pose

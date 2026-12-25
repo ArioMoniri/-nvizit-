@@ -76,6 +76,7 @@ export const tr = {
       hearing_close: "Sesiniz biraz yüksek geliyor, biraz daha geriden konuşur musunuz?",
       hearing_noisy: "Ortam biraz gürültülü. Biraz daha yakından konuşur musunuz?",
       hearing_unclear: "Sizi tam anlayamadım, bir kez daha söyler misiniz?",
+      hearing_quiet: "Sizi duyamıyorum, biraz daha yüksek sesle konuşur musunuz?",
       // Owner addendum 2026-12-22 (item 7): Vela introduces herself in the opening, voice only. Signed 2026-12-23 as
       // drafted, clinician role, owner decision 162 (content/phrases/SIGNOFF.md); the api serves the same phrase.
       vela_intro: "Ben de {name}. Beni ekranda görmezsiniz, yalnızca sesimi duyarsınız.",
