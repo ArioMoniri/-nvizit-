@@ -15,7 +15,7 @@
 translation_version: 1
 pack_id: common
 language: ar
-source_sha256: e5064b47a30f38be94ab6b4b9ec20ae8f3c921ce3ec4768307b3d06959334e5a
+source_sha256: 051a5caad99566ad9df75e2324caf47870ce8063723db5d7bf379c19612e16d7
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-19"}
 sections:
@@ -102,6 +102,9 @@ items:
     told_proxy_restated: "ذكرتم أن المريضة حامل. هل المريضة حامل الآن؟"
   pregnancy_stated_later:
     label: "نفت الحمل ثم ذكرته"
+    text: "هل ذكرتم وجود حمل؟"
+  pregnancy_stated_outside:
+    label: "ذُكر وجود حمل؛ لم تُطرح أسئلة الحمل (خارج نطاق العمر أو الجنس)"
     text: "هل ذكرتم وجود حمل؟"
   allergies:
     label: الحساسية

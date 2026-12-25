@@ -521,6 +521,7 @@ REOPEN_AFTER_RED_FLAGS = True
 _PREGNANCY_ITEM = "pregnancy"
 _GESTATION_ITEM = "gestation_weeks"
 _STATED_LATER_ITEM = "pregnancy_stated_later"
+_STATED_OUTSIDE_ITEM = "pregnancy_stated_outside"
 
 
 def _mark_told_parts(text: str, facts: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -5550,12 +5551,10 @@ class BoothService:
         took = answers.get(answered)
         # Finding 12 (C-MED ruling (c)): a reply stating a pregnancy answered "no" ("Hamileyim, 26 hafta")
         # puts the pregnancy once again as a check; the week it tells is read too (its told check follows).
-        restated = (
-            (answers.get(_PREGNANCY_ITEM) or {}).get("value") == "no"
-            and _PREGNANCY_ITEM not in taken
-            and pregnancy_stated_now(text)
-        )
-        if restated:
+        # C-MED (gate of e712bc1ff): a later statement, and one while the question is outside its gate
+        # (never asked), keep their words for staff; a relative's reply speaks of the patient.
+        restated = self._pregnancy_statement(loaded, answers, taken, text)
+        if restated == _STATED_LATER_ITEM and (answers.get(_PREGNANCY_ITEM) or {}).get("value") == "no":
             have = {c["item_id"] for c in specs}
             specs = [
                 *specs,
@@ -5606,8 +5605,8 @@ class BoothService:
                 }
             )
         out += await self._told_medicines(db, loaded, dept, answered, text, [*facts, *out], ref, pediatric)
-        if restated:
-            words = await self.s.vault.put_text(db, loaded.session_id, "answer_text", text.strip())
+        if restated is not None:
+            words = await self._joined_statements(db, loaded, answers.get(restated), text.strip())
             out.append(
                 {
                     "fact_id": str(uuid7()),
@@ -5618,10 +5617,46 @@ class BoothService:
                     "run_id": None,
                     "filled_by": "reply_text",
                     "told_part": "restated",
-                    "related": [{"item_id": _STATED_LATER_ITEM, "value": words}],
+                    "related": [{"item_id": restated, "value": words}],
                 }
             )
         return out
+
+    def _pregnancy_statement(
+        self, loaded: Loaded, answers: dict[str, Any], taken: set[Any], text: str
+    ) -> str | None:
+        """Finding 12: the staff item a reply's pregnancy statement goes to, or None.
+        ``pregnancy_stated_later`` when the pregnancy was answered "no" or stated before (the engine puts the
+        check once, then keeps the words only); ``pregnancy_stated_outside`` when the question is outside its
+        gate (not answered, not open: a woman of 15, a man). Never over a fact of the same reply; never
+        another person's pregnancy (:func:`pregnancy_stated_now`; a relative speaks of the patient)."""
+        if _PREGNANCY_ITEM in taken:
+            return None
+        if not pregnancy_stated_now(text, proxy=get(loaded.state, "informant") == "proxy"):
+            return None
+        if (answers.get(_PREGNANCY_ITEM) or {}).get("value") == "no" or _STATED_LATER_ITEM in answers:
+            return _STATED_LATER_ITEM
+        active = set(to_plain(get(loaded.state, "active_items")) or [])
+        skipped = set(to_plain(get(loaded.state, "skipped")) or [])
+        if (
+            _PREGNANCY_ITEM not in answers
+            and _PREGNANCY_ITEM not in active
+            and _PREGNANCY_ITEM not in skipped
+        ):
+            return _STATED_OUTSIDE_ITEM
+        return None
+
+    async def _joined_statements(self, db: AsyncSession, loaded: Loaded, earlier: Any, words: str) -> str:
+        """C-MED (gate of e712bc1ff): the staff line holds every statement of the visit, in order: the first
+        alone, then «1. kez: "…"; 2. kez: "…"» (a later one can tell a new week or «ikiz»). Vaulted."""
+        before = earlier.get("value") if isinstance(earlier, dict) else None
+        old = await self.s.vault.resolve_refs(db, before) if isinstance(before, str) and before else None
+        if isinstance(old, str) and old.strip():
+            n = old.count(' kez: "')
+            joined = f'{old}; {n + 1}. kez: "{words}"' if n else f'1. kez: "{old}"; 2. kez: "{words}"'
+        else:
+            joined = words
+        return await self.s.vault.put_text(db, loaded.session_id, "answer_text", joined)
 
     async def _told_medicines(
         self,
@@ -6968,7 +7003,12 @@ class BoothService:
             return
         ref = await self.s.vault.put_text(db, loaded.session_id, "reply", text)
         facts = await self._reply_rules(db, loaded, dept, answered, text, specs, [], ref)
-        facts = [f for f in self._plausible(loaded, dept, facts) if f["item_id"] not in taken]
+        facts = [
+            f
+            for f in self._plausible(loaded, dept, facts)
+            # C-MED: a pregnancy statement keeps its words for staff after RED (the engine asks nothing).
+            if f["item_id"] not in taken or f.get("told_part") == "restated"
+        ]
         facts += self._core_reply_flags(loaded, dept, text, taken, ref)
         if not facts:
             return

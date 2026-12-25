@@ -84,3 +84,75 @@ async def test_a_denial_is_no_statement(make_app, staff_headers, inference):
         sid, _ = await _at_lmp(client, staff_headers, inference)
         state = await reply(client, sid, "lmp_days_ago", 10, "Hamile değilim, 10 gün önce", "lmp")
         assert (state.get("question") or {}).get("item_id") != "pregnancy"
+
+
+async def test_a_second_statement_joins_the_staff_line(make_app, staff_headers, inference):
+    """C-MED (gate of e712bc1ff): the second statement is not asked again, but its words join the staff line
+    («1. kez: "…"; 2. kez: "…"»), vaulted."""
+    import uuid
+
+    from onvizit_api import eventstore
+
+    app = make_app()
+    async with client_for(app) as client:
+        sid, _ = await _at_lmp(client, staff_headers, inference)
+        await reply(client, sid, "lmp_days_ago", 30, SAID, "lmp")
+        r = await client.post(
+            f"/api/v1/sessions/{sid}/answers",
+            json={"item_id": "pregnancy", "value": "no", "mode": "typed", "client_ts": "re"},
+        )
+        assert r.status_code == 200, r.text
+        q = r.json()["question"]
+        again = "Aslında ikiz gebeyim"
+        state = await reply(client, sid, q["item_id"], safe_value(q), again, "again")
+        assert (state.get("question") or {}).get("confirm_tr") != RESTATED
+        services = app.state.services
+        async with services.sessionmaker() as db:
+            log = await eventstore.load(db, uuid.UUID(sid))
+            lines = [
+                f["related"][0]["value"]
+                for e in log
+                if e.type == "facts_extracted"
+                for f in e.payload.get("facts", [])
+                if f.get("told_part") == "restated"
+            ]
+            assert len(lines) == 2, lines
+            assert await services.vault.resolve_refs(db, lines[-1]) == f'1. kez: "{SAID}"; 2. kez: "{again}"'
+
+
+async def test_a_statement_outside_the_gate_goes_to_staff(make_app, staff_headers, inference):
+    """C-MED p8: outside the pregnancy question's gate (here a man) a statement is never asked, but its words
+    go to staff as «Hamile olduğunu söyledi; gebelik soruları sorulmadı …»."""
+    app = make_app()
+    async with client_for(app) as client:
+        sid, _ = await at_narrative(client, staff_headers, "kadin_dogum")
+        inference.extract_facts = []
+        state = await say(client, sid, text="adet gecikmesi", done=True)
+        man = {**WOMAN, "sex": "erkek"}
+        n = 0
+        while state["screen"] == "question" and state["question"]["item_id"] in ("sex", "age_years"):
+            n += 1
+            q = state["question"]
+            body = {
+                "item_id": q["item_id"],
+                "value": man[q["item_id"]],
+                "mode": "typed",
+                "client_ts": f"m{n}",
+            }
+            r = await client.post(f"/api/v1/sessions/{sid}/answers", json=body)
+            assert r.status_code == 200, r.text
+            state = r.json()
+        if state["screen"] != "question":
+            pytest.skip("no question left after sex and age")
+        q = state["question"]
+        state = await reply(client, sid, q["item_id"], safe_value(q), "hamileyim", "out")
+        assert (state.get("question") or {}).get("item_id") != "pregnancy"
+        log = await events(app, sid)
+        lines = [
+            f["related"][0]["item_id"]
+            for e in log
+            if e.type == "facts_extracted"
+            for f in e.payload.get("facts", [])
+            if f.get("told_part") == "restated"
+        ]
+        assert lines == ["pregnancy_stated_outside"], lines

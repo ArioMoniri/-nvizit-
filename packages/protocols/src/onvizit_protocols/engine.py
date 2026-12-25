@@ -1798,23 +1798,42 @@ class SessionEngine:
         next. The first time in the visit the answer is taken back and the item is put again at once as a
         check of what was said (``told_part`` "restated": «Hamile olduğunuzu söylediniz…»): "Evet" is the
         stated value, "Hayır" keeps "no", "Bilmiyorum" is unknown. A later statement is the staff line only.
-        Never triage of its own: the item's answer decides, as before (P2)."""
+        Never triage of its own: the item's answer decides, as before (P2).
+
+        C-MED (gate of e712bc1ff): every statement keeps its words for staff, whose line the API joins
+        («1. kez: "…"; 2. kez: "…"»): a later one, one after RED (nothing is asked again: RED is latched)
+        and one while the item is outside its gate (never asked: a woman of 15, a man) record the staff line
+        only."""
         related = [(r.item_id, r.value) for r in f.related if r.item_id in pack.items]
-        if acc.red is not None:
-            # After RED nothing is asked again: the answer stands (verifier: never left unanswered).
-            self._drop_fact(acc, e, n, "after_red")
-            return
-        if acc.answers.get(f.item_id, {}).get("value") != "no" or not related:
+        answered = acc.answers.get(f.item_id, {}).get("value")
+        modules, opened = active_modules(pack, {k: v["value"] for k, v in acc.answers.items()})
+        module = pack.items[f.item_id].module
+        outside = (
+            answered is None
+            and f.item_id not in acc.skipped
+            and module is not None
+            and module not in modules
+            and f.item_id not in opened
+        )
+        if not related or not (answered == "no" or outside or f.item_id in acc.restated):
             self._drop_fact(acc, e, n, "item_covered")
             return
         spans = [{"start": s.start, "end": s.end} for s in f.spans]
         evidence = [{"kind": "narrative_span", "ref": f"{ref}#{s['start']}-{s['end']}"} for s in spans]
-        if f.item_id in acc.restated:
-            # Once per visit: a later statement goes to the staff line only (C-MED rule 6).
+        reason = (
+            "outside_gate"
+            if outside
+            else "restated_once"
+            if f.item_id in acc.restated
+            else "after_red"
+            if acc.red is not None
+            else None
+        )
+        if reason is not None:
+            # The staff line only (the API's value holds every statement so far): never asked again.
             for item_id, value in related:
-                if item_id not in acc.answers:
-                    self._record(acc, item_id, value, evidence, "narrative")
-            self._drop_fact(acc, e, n, "restated_once")
+                self._record(acc, item_id, value, evidence, "narrative")
+            self._drop_fact(acc, e, n, reason)
             return
         acc.restated.add(f.item_id)
         # The follow-ups of the "no" stay until the check is answered (never asked twice on a second "no");

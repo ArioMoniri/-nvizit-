@@ -18,6 +18,8 @@ from eventlog import Log
 from onvizit_protocols import PackRegistry, SessionEngine
 
 SAID = "Hamileyim, 26 haftalığım"
+#: C-MED (gate of e712bc1ff): the staff line the API joins for a second statement.
+JOINED = f'1. kez: "{SAID}"; 2. kez: "{SAID}"'
 RESTATED = "Hamile olduğunuzu söylediniz. Şu anda hamile misiniz?"
 RESTATED_PROXY = "Hastanın hamile olduğunu söylediniz. Hasta şu anda hamile mi?"
 OBSTETRIC = (
@@ -52,9 +54,12 @@ def _default(repo: PackRegistry, item_id: str) -> Any:
     return "metin"
 
 
-def _stated(log: Log, n: int, weeks: int | None) -> None:
+def _stated(
+    log: Log, n: int, weeks: int | None, staff: str = "pregnancy_stated_later", words: str = SAID
+) -> None:
     """The reply to the question on screen states a pregnancy (as the API sends it: ``told_part``
-    "restated", the staff line as ``related``) and, if told, the week."""
+    "restated", the staff line as ``related``, the words joined for a later statement) and, if told, the
+    week."""
     facts: list[dict[str, Any]] = [
         {
             "fact_id": f"p{n}",
@@ -62,7 +67,7 @@ def _stated(log: Log, n: int, weeks: int | None) -> None:
             "value": "yes",
             "told_part": "restated",
             "spans": [{"start": 0, "end": 10}],
-            "related": [{"item_id": "pregnancy_stated_later", "value": SAID}],
+            "related": [{"item_id": staff, "value": words}],
         }
     ]
     if weeks is not None:
@@ -88,6 +93,7 @@ def _visit(
     again: bool = False,
     informant: str | None = None,
     at: str | None = "lmp_days_ago",
+    after: bool = False,
 ) -> tuple[list[tuple[str, str | None]], Any]:
     """C-SIM's visit: a headache, «Hayır» to pregnancy, the pregnancy stated at the last-period question;
     ``check`` answers the re-ask; the obstetric signs are answered «Evet». ``again``: stated again after the
@@ -127,7 +133,7 @@ def _visit(
             again and stated == 1 and reasked and item_id != "pregnancy"
         ):
             stated += 1
-            _stated(log, stated, weeks)
+            _stated(log, stated, weeks, *_staff(state, stated))
             state = engine.replay(log.events)
             continue
         if item_id == "pregnancy" and q.get("told"):
@@ -140,7 +146,23 @@ def _visit(
             value = _default(repo, item_id)
         log.answer(item_id, value)
         state = engine.replay(log.events)
+    if after:
+        # Stated once more once the questions ended (after RED: RED is latched, nothing is asked).
+        stated += 1
+        _stated(log, stated, weeks, *_staff(state, stated))
+        state = engine.replay(log.events)
     return asked, state
+
+
+def _staff(state: Any, n: int) -> tuple[str, str]:
+    """As the API chooses: the "denied, then stated" line once the pregnancy was answered or stated, else
+    the "outside the gate" line; the words joined from the second statement on."""
+    staff = (
+        "pregnancy_stated_later"
+        if "pregnancy" in state.answers or "pregnancy_stated_later" in state.answers
+        else "pregnancy_stated_outside"
+    )
+    return staff, SAID if n == 1 else JOINED
 
 
 def _after_reask(asked: list[tuple[str, str | None]]) -> list[str]:
@@ -196,7 +218,8 @@ def test_p4_a_second_statement_is_never_re_asked(
     asked, state = _visit(engine, repo, check, again=True)
     assert sum(1 for item_id, c in asked if item_id == "pregnancy" and c) == 1
     assert state.answers["pregnancy"]["value"] == check
-    assert state.answers["pregnancy_stated_later"]["value"] == SAID
+    # C-MED: the staff line carries both statements (a later one can tell a new week or «ikiz»).
+    assert state.answers["pregnancy_stated_later"]["value"] == JOINED
 
 
 def test_p5_twelve_weeks_is_no_pre_eclampsia_red(engine: SessionEngine, repo: PackRegistry) -> None:
@@ -205,15 +228,26 @@ def test_p5_twelve_weeks_is_no_pre_eclampsia_red(engine: SessionEngine, repo: Pa
     assert PREECLAMPSIA not in state.triage["rules_fired"]
 
 
-@pytest.mark.parametrize(("sex", "age"), [("erkek", 29), ("kadin", 70), ("kadin", 15)])
-def test_p6_outside_the_pregnancy_gate_never_re_asked(
+@pytest.mark.parametrize(("sex", "age"), [("erkek", 29), ("kadin", 70), ("kadin", 15), ("kadin", 61)])
+def test_p6_p8_outside_the_pregnancy_gate_the_staff_line_and_no_re_ask(
     engine: SessionEngine, repo: PackRegistry, sex: str, age: int
 ) -> None:
     """The pregnancy question opens only for a woman (or "belirtmek istemiyorum") aged 18–60 or of unknown age
-    (``t_pregnancy``): outside it pregnancy is never answered «no», so a statement is never re-asked."""
+    (``t_pregnancy``): outside it a statement is never re-asked and opens nothing (until the owner rules), but
+    its words go to staff (C-MED p8: a woman of 15 says «Hamileyim»)."""
     asked, state = _visit(engine, repo, "yes", sex=sex, age=age, at=None)
     assert not any(item_id == "pregnancy" for item_id, _ in asked)
+    assert not set(OBSTETRIC) & {item_id for item_id, _ in asked}
     assert "pregnancy" not in state.answers and "pregnancy_stated_later" not in state.answers
+    assert state.answers["pregnancy_stated_outside"]["value"] == SAID
+
+
+def test_p9_a_statement_after_red_keeps_its_words(engine: SessionEngine, repo: PackRegistry) -> None:
+    """C-MED: after RED nothing is asked again (RED is latched), but the statement's words reach staff."""
+    asked, state = _visit(engine, repo, "yes", after=True)
+    assert state.triage["level"] == "RED"
+    assert sum(1 for item_id, c in asked if item_id == "pregnancy" and c) == 1
+    assert state.answers["pregnancy_stated_later"]["value"] == JOINED
 
 
 def test_p7_the_relatives_form(engine: SessionEngine, repo: PackRegistry) -> None:
@@ -225,8 +259,9 @@ def test_p7_the_relatives_form(engine: SessionEngine, repo: PackRegistry) -> Non
 def test_the_wording_is_the_reviewed_one(repo: PackRegistry) -> None:
     item = repo.pack("kadin_dogum").items["pregnancy"]
     assert item.text_told_restated_tr == RESTATED and item.text_told_restated_proxy_tr == RESTATED_PROXY
-    stated = repo.pack("kadin_dogum").items["pregnancy_stated_later"]
-    assert stated.staff_only and stated.derived_from == "pregnancy" and stated.kind == "free_text"
+    for staff in ("pregnancy_stated_later", "pregnancy_stated_outside"):
+        stated = repo.pack("kadin_dogum").items[staff]
+        assert stated.staff_only and stated.derived_from == "pregnancy" and stated.kind == "free_text"
 
 
 @pytest.mark.parametrize(
@@ -250,3 +285,22 @@ def test_the_api_reads_a_statement_of_pregnancy(text: str, stated: bool) -> None
     from onvizit_protocols.understand import pregnancy_stated_now
 
     assert pregnancy_stated_now(text) is stated
+
+
+@pytest.mark.parametrize(
+    ("text", "stated"),
+    [
+        ("hasta hamile", True),
+        ("kızım hamile, 20 haftalık", True),
+        ("eşim gebe", True),
+        ("hamileyim ama hasta değil", False),
+        ("annem de hamileyken böyleydi", False),
+        ("hamile değil", False),
+    ],
+)
+def test_a_relatives_reply_speaks_of_the_patient(text: str, stated: bool) -> None:
+    """C-MED: in a relative's session «kızım hamile» is the patient's pregnancy; the relative's own
+    «hamileyim» is not."""
+    from onvizit_protocols.understand import pregnancy_stated_now
+
+    assert pregnancy_stated_now(text, proxy=True) is stated

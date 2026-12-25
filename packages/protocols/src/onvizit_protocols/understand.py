@@ -5545,15 +5545,20 @@ _OTHER_PERSON = re.compile(
 )
 
 
-def pregnancy_stated_now(text: str) -> bool:
-    """Finding 12 (C-MED ruling (c)): the reply states a pregnancy now (:func:`_pregnancy_now`): the API puts
-    a pregnancy answered "no" once again as a check («Hamile olduğunuzu söylediniz…»). A first-person word
-    ("hamileyim", "26 haftalığım") always counts; otherwise never when the reply names another person
-    ("annem hamile"), whose pregnancy is not the patient's."""
+def pregnancy_stated_now(text: str, proxy: bool = False) -> bool:
+    """Finding 12 (C-MED ruling (c)): the reply states the patient's pregnancy now (:func:`_pregnancy_now`):
+    the API puts a pregnancy answered "no" once again as a check («Hamile olduğunuzu söylediniz…»). The
+    patient's own reply: a first-person word ("hamileyim", "26 haftalığım") always counts; otherwise never
+    when it names another person ("annem hamile"), whose pregnancy is not the patient's. A relative's reply
+    (``proxy``, C-MED): it speaks of the patient, so "hasta hamile", "kızım hamile", "eşim gebe" count; the
+    relative's own first-person "hamileyim" is the relative's, never the patient's."""
     words = [w for w in tokens(text) if w.isalnum()]
     if not _pregnancy_now(words):
         return False
-    if any(w in ("hamileyim", "gebeyim") or _OWN_WEEKS.match(w) for w in words):
+    own = any(w in ("hamileyim", "gebeyim") or _OWN_WEEKS.match(w) for w in words)
+    if proxy:
+        return not own or any(w in ("hamile", "gebe", "hamiledir", "gebedir") for w in words)
+    if own:
         return True
     return not any(_OTHER_PERSON.match(w) for w in words)
 

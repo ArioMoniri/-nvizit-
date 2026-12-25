@@ -765,31 +765,31 @@ chat); the hashes wait for C-MED's medical gate (replays).
 
 | Pack | sha256 | Status |
 | --- | --- | --- |
-| `beyin_cerrahisi` | `2c8f19ac6cdcf0e8f361d21762949ed0c29b8f0d31672e1d418c9cd6ae3cd4c6` | pending |
-| `dahiliye` | `d70f6ec8129756547124bb49997572b16d87be189c0a287e1e4f7adc3ea3a109` | pending |
-| `dermatoloji` | `e2f715e8c34d83cd6bd708f1d7626f3a7dec6269f60c4eddea16ed414eda25e8` | pending |
-| `dis_hekimligi` | `59e24218c027183337eb35544f4681a0b2262e2acdc0be54db5218f8196b6fb9` | pending |
-| `endokrinoloji` | `11ff324d9965b6400c36860914538e00d4fc286486f77ce9c19ae8b1e1dfd08c` | pending |
-| `enfeksiyon_hastaliklari` | `374a5ef99317fcdb01d8a29162bd43f3fe5a46d3ecfc83ca83e93c156a82787f` | pending |
-| `fiziksel_tip_rehabilitasyon` | `5129d1b8df39c910ef1d9fe80f71a85f7d9c65db02d0b75d9cc235cb6defb267` | pending |
-| `gastroenteroloji` | `d6cb7ff763689b8aaf7f0f3696bbfda38085e7a416886e005409bd82458011df` | pending |
-| `genel` | `e75fd794e87b158e07c35b4827905123833d78c5ab47029f0f3dd5fcd09263e5` | pending |
-| `genel_cerrahi` | `5a74a04c623191f43606fd568116f21caabb7f381e290504dfce7e1ed5522343` | pending |
-| `gogus_hastaliklari` | `59c9daa333375e573e0ed620a1e1b3d79e6d83d1e37850f8146c068179249452` | pending |
-| `goz_hastaliklari` | `70fa059d5145025c35f01708a0949b1f1198ee47395525eb88e5c7b58bbb2ff4` | pending |
-| `hematoloji` | `3f0e34a9f96a086a95573249589af08a7b8384a2ee3b27379638cbf26441665f` | pending |
-| `kadin_dogum` | `bf2a79ef372efad4a6a7759ba09a368bade757c60e5377f16e66275564f9b59e` | pending |
-| `kalp_damar_cerrahisi` | `dbf823139904e434b815cc6edc0c62d54ba7ba2ebfe21f6407e91fd449df37d7` | pending |
-| `kardiyoloji` | `71d3f307d7f026be002edf041f93748ed702e40b5f0b8fba9d0c52079b77e43c` | pending |
-| `kulak_burun_bogaz` | `f1f827bcab0a31000bae80e7081b2e5021f87afb180c7ce1ba7a104da1f80d33` | pending |
-| `nefroloji` | `41793d64e5688ace6134a376f1ca70820f8fd4c9761a6ed5f0d54c4e0d62a807` | pending |
-| `noroloji` | `204413e8dac9402ac1e9ebdd2ac4aca363eb4f41d510b21c835a81a27355332c` | pending |
-| `ortopedi` | `8f69cc2de201c7f605de94e06b7d3ee52e519a7e0f05c658f931299d07605f97` | pending |
-| `plastik_cerrahi` | `5a9d1b8af7ecfdee40f171a6b928b4d6c142a19d0dc31aaaa73e14e0ffd9d47d` | pending |
-| `psikiyatri` | `799922d8a1d20719ccff6662df3aa5c2cb51003c310a070411187b17446f4391` | pending |
-| `romatoloji` | `2d3d5ac25783e3b33c64eb8ec77bbfc5b9e496402fead37c04508d1db0d403a4` | pending |
-| `tibbi_onkoloji` | `fe4931225c132c0111610a798bd24b4225d75d9bde5bc3e696ba9274227f5591` | pending |
-| `uroloji` | `9476ec6b76c1e45180377c77f1ef5dfe3bf32693ac2b5666b1dd2017e3932acd` | pending |
+| `beyin_cerrahisi` | `fd01613fa88ba2b020939151040640356848bf3e73ecc2a945772101a6ca73cd` | pending |
+| `dahiliye` | `360884d37a516fa52b5bd8d61cfd595fe209074d66864874de788193669866c5` | pending |
+| `dermatoloji` | `99c28a94eee6414f4828ee3eb4dd4694a991cebe8ed6090176a0d204523f0e6b` | pending |
+| `dis_hekimligi` | `770641ba38a0e0d3f0644afa15d808269317986b147e360a1067049c6ecb8d9d` | pending |
+| `endokrinoloji` | `b80cf93c35572a72f9faea5991798961d7b1c43e69deae9704fb79f8f8039d7d` | pending |
+| `enfeksiyon_hastaliklari` | `f846db53f032a5154cbcecf6af5e1fc9c3ab6bd3825e26d9eadad8eb387bf699` | pending |
+| `fiziksel_tip_rehabilitasyon` | `8ddc45efbfc469113cb439c135d4c9941235ba5fd547c2459df4075b34aa4ea5` | pending |
+| `gastroenteroloji` | `7dcd395c7a19f64a965151f362e13372c7d9ed9ceccdcf63ef96ee9030b9f501` | pending |
+| `genel` | `00080d0d0a00c04e240356d979b8b09cac87ece9f500a2820fc37d05c8aee65e` | pending |
+| `genel_cerrahi` | `cac3087c4bc9a7ec0e7fd48ed6eb55ec1d3dc9118bd44a66dd6ec55e3a3746cb` | pending |
+| `gogus_hastaliklari` | `019a8bb898caaddc729df60f69d53a4e58d8628b36bea8ab7ea3b1121ff0dc5c` | pending |
+| `goz_hastaliklari` | `84a2c5ee0a8c4a6806b668c29241d221f573c8f91089d625f0ec0eb7595b4ff2` | pending |
+| `hematoloji` | `3dfa36b8f32f67c769581c0a2d0646af3185911f2c5c04790bcb30596633d0d5` | pending |
+| `kadin_dogum` | `f977a8d8aa4b6d3f7ba6d040ad7caa5a0a1cdcdf2633ce7dd1593f785cb02b57` | pending |
+| `kalp_damar_cerrahisi` | `26139f9b16eb416e43a8f215d72cb732d8275f25a1f13b689858f5a2ab91d5c9` | pending |
+| `kardiyoloji` | `02881753c80be51f863de417280190138bcede5e5ece8d7465f3c107d413524b` | pending |
+| `kulak_burun_bogaz` | `5601663f71ff30e6edee9a5a1203d9ebd346e827c3ad076a96d42aeaccedec0e` | pending |
+| `nefroloji` | `7479ec60eaf46b5749e222647f9ec9b3f1962455dcd3325c97f25805aedc5c89` | pending |
+| `noroloji` | `0b2133fc7ff1c4990fbfb5f1b2b7d0e78373e7621884ce87b6329ebef36583b4` | pending |
+| `ortopedi` | `66f3b117746eabbc291071c2bdcd6805c8e4086cac8f491bd7cb0d79d19445b8` | pending |
+| `plastik_cerrahi` | `d28314fd9bf3c9aa922a5cb9c070e2733d8d7f7b202e7c8e8aa7ff6188abf5d8` | pending |
+| `psikiyatri` | `de3b6233abbd8ec1d658374c989c14f6c9c01ce7dcc97ca529db98e5c97776c7` | pending |
+| `romatoloji` | `5a11631d8f0d35dfbbdddfa380c025bcf794481b9a642f6124ee7bbcf16948df` | pending |
+| `tibbi_onkoloji` | `5836254842e89576196a396455cc6aba4170e263baed534d022c7d33765d88e3` | pending |
+| `uroloji` | `4a9c24f4af91eb743a75cb513f40f1a4d95a3a17295514585b5e21c15a4dee5d` | pending |
 
 A pack whose hash is not in the signed table has not been signed. Changing wording, a rule or a number
 means: edit, list the new hash under *Pending re-signoff*, get a new sign-off, then move the hash to
@@ -842,7 +842,7 @@ the signed table and add a revision row in the same PR. Never add a signature on
 | 43 | Owner approval of C-MED's urine proposal (Dahiliye visit report; #271): one urine screen `urine_change_screen` (yes/no/unknown, T1, complaint; no red flag, no triage rule), label "İdrar değişikliği (sıklık, gece, yanma)", text "Son zamanlarda idrarınızla ilgili bir değişiklik oldu mu? Örneğin her zamankinden çok daha sık idrara çıkma, gece idrara kalkma ya da yanma.", relative's text "Son zamanlarda hastanın idrarıyla ilgili bir değişiklik oldu mu? Örneğin her zamankinden çok daha sık idrara çıkma, gece idrara kalkma ya da yanma."; "Hayır" leaves `polyuria`, `urination_change` and `nocturia` unasked (not needed, never a "no"), "Evet"/"Bilmiyorum" asks `polyuria` and `urination_change` (module `urine_detail`); `nocturia` only after `polyuria` "yes" (module `nocturia_detail`, no longer with polydipsia alone); a told "yes" of one of the three skips the screen and is confirmed as before (`engine.URINE_SCREEN`); `low_urine` unchanged and asked before the screen; polydipsia, `t_hyperglycaemia` and `y_hyperglycaemia_pattern` unchanged; module titles reuse the signed labels; en/ar/ru are AI drafts on the decision-144 basis (native review pending); `dahiliye` 0.1.14 | C-MED medical gate on `cd7a3285`, 2026-12-24 (#271; replays 4/104 changed, no red flag lost); signed by the clinical owner, 2026-12-24, on the hospital line (#271) |
 | 44 | C-SIM verify-5 finding 13 (#271 comment 8034890471; C-MED ruling (a)): a chest pain the story told lasting 20 minutes or more with no word of rest ("yarım saattir") makes `cp_rest_20min` due at once as before, but its check states only what was said and asks the rest: `text_told_duration_tr` "Göğüs ağrınızın 20 dakikadan uzun sürdüğünü söylediniz. Dinlenirken mi başladı?", relative's `text_told_duration_proxy_tr` "Hastanın göğüs ağrısının 20 dakikadan uzun sürdüğünü söylediniz. Dinlenirken mi başladı?"; "Evet" is the told "yes" (RED `r_cp_rest_20min`, unchanged). A story that also said rest keeps the signed check of revision 33. en/ar/ru `told_duration`/`told_proxy_duration` are AI drafts on the decision-144 basis (native review pending). No threshold or other wording changed, and no rule lowered or removed; `kardiyoloji` 0.1.12 → 0.1.13. C-MED's ruling on the answers (2026-12-26): «Hayır» to that check records `cp_rest_20min` no; «Bilmiyorum» is RED by a new rule `r_cp_told_20min_onset_unknown` (`cp_told_20min` = yes and `cp_rest_20min` = unknown, script `s_red_cardiac`). `cp_told_20min` ("Anlatımda 20 dakikadan uzun göğüs ağrısı") is a new staff-only derived item, never asked, recorded from the story's words when the check is answered (whatever the answer), so the told duration stays in the staff summary after a «Hayır»; en/ar/ru drafted. The direct question's «Bilmiyorum» keeps `y_red_flag_unknown` only. No RED rule lowered or removed. The YELLOW rule `y_chest_pain_exertion` (cp_trigger exertion/both) is removed: severity is RED or not-red only, and no RED rule reads it (C-MED (a)). | Owner signed 2026-12-26 (relayed by the orchestrator in chat); pending: C-MED medical gate (replays) on the commit |
 | 45 | C-SIM verify-5 finding 10 (#271 comment 8034890471): in a pregnancy the pre-eclampsia warning signs `obs_severe_headache_vision`, `obs_upper_abdominal_pain`, `obs_sudden_swelling` and the week question `gestation_weeks` (the inputs of the revision-34/35 RED rules) come before `severity`, `allergies`, `current_medicines` and the history block (`chronic_illness`, `previous_surgery`, `lmp_days_ago`, `pregnancy_confirmed`, `periods_stopped`): 32 precedence rows in `kadin_dogum`, tiers unchanged. Revision 34's rows keep the obstetric red flags first; replayed against the base, no RED-rule input is asked later and none is added or lost (red at answer 12, was 19). Ordering only: no wording, option, rule, threshold or translated text changed (en/ar/ru re-pinned); the items still open only once `pregnancy` is "yes"; `kadin_dogum` 0.1.9 → 0.1.10 | Pending: C-MED medical gate (replays); the owner's sign-off |
-| 46 | C-SIM verify-5 finding 12 (#271 comment 8034890471; C-MED ruling (c)): a pregnancy answered "no" and stated in a later reply ("Hamileyim, 26 haftalığım") is put once again at once as a check (`pregnancy` `text_told_restated_tr` / `text_told_restated_proxy_tr`); "Evet" opens the obstetric red flags and the told week's check, "Bilmiyorum" opens the obstetric red flags (`t_obstetric`, `t_kd_warning`), "Hayır" keeps "no"; once per visit. New staff-only `pregnancy_stated_later` (derived, never asked) keeps the patient's words whatever the answer. No RED or YELLOW rule changed; `common` 0.1.19 → 0.1.20. | Owner signed 2026-12-26 (relayed by the orchestrator in chat); pending: C-MED medical gate (replays) on the commit |
+| 46 | C-SIM verify-5 finding 12 (#271 comment 8034890471; C-MED ruling (c)): a pregnancy answered "no" and stated in a later reply ("Hamileyim, 26 haftalığım") is put once again at once as a check (`pregnancy` `text_told_restated_tr` / `text_told_restated_proxy_tr`); "Evet" opens the obstetric red flags and the told week's check, "Bilmiyorum" opens the obstetric red flags (`t_obstetric`, `t_kd_warning`), "Hayır" keeps "no"; once per visit. New staff-only `pregnancy_stated_later` (derived, never asked) keeps the patient's words whatever the answer. No RED or YELLOW rule changed; `common` 0.1.19 → 0.1.20. C-MED gate of e712bc1ff: every statement keeps its words on the staff line (joined «1. kez: "…"; 2. kez: "…"»), also after RED; a relative's «kızım hamile» is the patient's; a statement outside the pregnancy gate (age outside 18–60, a man) goes to the new staff-only `pregnancy_stated_outside` («Hamile olduğunu söyledi; gebelik soruları sorulmadı (yaş ya da cinsiyet aralığı dışında)»: wording pending the owner) and opens nothing. Owner question: should her own statement open the obstetric red flags at any age (C-MED advises yes)? | Owner signed 2026-12-26 (relayed by the orchestrator in chat); pending: C-MED medical gate (replays) on the commit |
 
 ## Lexicons, decision tables and UI phrases — revision 7
 

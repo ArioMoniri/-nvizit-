@@ -15,7 +15,7 @@
 translation_version: 1
 pack_id: common
 language: ru
-source_sha256: e5064b47a30f38be94ab6b4b9ec20ae8f3c921ce3ec4768307b3d06959334e5a
+source_sha256: 051a5caad99566ad9df75e2324caf47870ce8063723db5d7bf379c19612e16d7
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-19"}
 sections:
@@ -102,6 +102,9 @@ items:
     told_proxy_restated: "Вы сказали, что пациентка беременна. Она сейчас беременна?"
   pregnancy_stated_later:
     label: "Сначала отрицала беременность, затем сообщила о ней"
+    text: "Вы сказали, что беременны?"
+  pregnancy_stated_outside:
+    label: "Сообщила о беременности; вопросы о беременности не задавались (вне диапазона возраста или пола)"
     text: "Вы сказали, что беременны?"
   allergies:
     label: Аллергия

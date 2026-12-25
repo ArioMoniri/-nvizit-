@@ -233,3 +233,15 @@ staff line. The staff line keeps the patient's words whatever the answer.
 
 AI-drafted en/ar/ru lines are under `told_restated` / `told_proxy_restated` and `pregnancy_stated_later` in
 content/packs/i18n/*/common.yaml. No RED or YELLOW rule changed; `common` changes the hash of every pack built on it (not `pediatri`).
+
+C-MED's gate of e712bc1ff (before READY):
+
+- Every statement keeps its words on the staff line, joined «1. kez: "…"; 2. kez: "…"»; a statement after
+  RED is never asked but its words are kept.
+- In a relative's session «hasta hamile» / «kızım hamile» is the patient's pregnancy; the relative's own
+  «hamileyim» is not.
+- New staff-only item `pregnancy_stated_outside` (never asked; wording pending the owner):
+  «Hamile olduğunu söyledi; gebelik soruları sorulmadı (yaş ya da cinsiyet aralığı dışında)» — en "Stated a
+  pregnancy; pregnancy questions not asked (outside the age or sex range)". It opens nothing.
+- Owner question: should a patient's own pregnancy statement open the obstetric red flags whatever her age
+  (C-MED's advice: yes, adolescent pregnancy carries a higher pre-eclampsia risk)? A man: staff line only.
