@@ -10,7 +10,9 @@ import { PICTURE_STEP, STEP_TZ, cardCap, columnsFor, fitPicture, initialOf, pict
 import { motionFor, playMotion } from "./iconMotion";
 import { CLIP_MS, clipSrc, iconClip } from "./iconClips";
 import { iconSrc, optionIcon } from "./optionIcons";
-import { KeyGlass, MaterialLayer } from "./material";
+import { KeyGlass } from "./material";
+// v1.0.1 (C-ICONS, Options only): the answer cards' flat glass surface.
+import { MaterialLayer } from "./material";
 
 const i = (n: number) => ({ "--i": n }) as CSSProperties;
 
