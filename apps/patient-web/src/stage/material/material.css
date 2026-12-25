@@ -18,23 +18,36 @@
 }
 /* Our tokens go on Glisse's glass element itself: Glisse sets --lg-blur there ([data-variant]), so an inherited
    value would lose. (0,3,0 beats its 0,2,0.) */
-/* Our glass with Glisse under it: Glisse frosts and lights the rim; our tint, blur and plate carry over. */
-.sg-glass.has-mt > .mt-layer > .mt-glass.lg-glass {
+/* Glisse's lit rim replaces ours (::before); our inner light (::after) stays. */
+.sg-glass.has-mt::before {
+  display: none;
+}
+/* Flat (dock, tray): our own frost stays exactly as it was (tint, blur, the lift of brightness and saturation
+   that brings her jacket's colour through, the milky plate); Glisse adds only its rim, clear and unblurred. */
+.sg-glass.has-mt--flat > .mt-layer > .mt-glass.lg-glass {
+  --lg-glass: transparent;
+  --lg-blur: 0px;
+  --lg-saturate: 1;
+  --lg-gain: 1;
+  --lg-shadow: transparent;
+  --lg-drop: transparent;
+}
+/* Bend (open sheets): Glisse carries the frost so the rim can bend what is behind; our tint, blur and lift go
+   into its tokens. */
+.sg-glass.has-mt--bend > .mt-layer > .mt-glass.lg-glass {
   --lg-glass: var(--tint);
   --lg-blur: var(--blur);
+  --lg-saturate: 1.6;
+  --lg-gain: var(--bright, 1);
 }
-.sg-glass.has-mt {
+.sg-glass.has-mt--bend {
   background: transparent;
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
-.sg-glass.has-mt::before,
-.sg-glass.has-mt::after {
-  display: none;
-}
-/* The Island stays black: dark glass, white words above it. */
+/* The Island stays black (as near opaque as still lets the rim bend): white words above it. */
 .sg-notch.has-mt > .mt-layer > .mt-glass.lg-glass {
-  --lg-glass: rgb(0 0 0 / 0.86);
+  --lg-glass: rgb(0 0 0 / 0.96);
   --lg-blur: 18px;
   /* the pill keeps its own shadow (notch.css): no second, light one from the glass */
   --lg-shadow: transparent;
