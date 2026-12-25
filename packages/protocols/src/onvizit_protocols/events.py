@@ -77,7 +77,7 @@ class Fact(BaseModel):
     #: told only that part: ``"duration"`` is a chest pain told lasting 20 minutes or more with no word of
     #: rest (``cp_rest_20min``). Wording only: the told check states that part and asks the other
     #: (``text_told_duration_tr``). The value, the answers and triage are unchanged. Older logs have none.
-    told_part: Literal["duration"] | None = None
+    told_part: Literal["duration", "restated"] | None = None
 
 
 class SessionStarted(_Base):

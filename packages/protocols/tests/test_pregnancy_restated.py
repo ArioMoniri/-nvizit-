@@ -1,0 +1,245 @@
+"""C-SIM verify-5 finding 12 (#271 comment 8034890471), C-MED ruling (c), pack revision 46 (sign-off pending).
+
+A woman answers «Hayır» to the pregnancy question and a later reply states a pregnancy («Hamileyim, 26
+haftalığım» to the last-period question). The pregnancy question is put once again, at once, as a check of
+what was said: «Evet» opens the obstetric red flags and the told week's own check; «Bilmiyorum» opens the
+obstetric red flags; «Hayır» keeps «no». Once per visit. The staff line keeps the
+patient's words whatever the answer.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+import pytest
+from conftest import REPO_PACKS
+from eventlog import Log
+
+from onvizit_protocols import PackRegistry, SessionEngine
+
+SAID = "Hamileyim, 26 haftalığım"
+RESTATED = "Hamile olduğunuzu söylediniz. Şu anda hamile misiniz?"
+RESTATED_PROXY = "Hastanın hamile olduğunu söylediniz. Hasta şu anda hamile mi?"
+OBSTETRIC = (
+    "preg_vaginal_bleeding",
+    "preg_severe_abdominal_pain",
+    "preg_reduced_movements",
+    "preg_fluid_leak",
+)
+PREECLAMPSIA = "r_obs_preeclampsia_headache_vision"
+
+
+@pytest.fixture(scope="module")
+def repo() -> PackRegistry:
+    return PackRegistry.load(REPO_PACKS)
+
+
+@pytest.fixture(scope="module")
+def engine(repo: PackRegistry) -> SessionEngine:
+    return SessionEngine(repo)
+
+
+def _default(repo: PackRegistry, item_id: str) -> Any:
+    item = repo.pack("kadin_dogum").items[item_id]
+    if item.kind == "yes_no":
+        return "no"
+    if item.kind == "single_choice":
+        return item.options[0].code
+    if item.kind == "multi_choice":
+        return [item.options[-1].code]
+    if item.kind in ("number", "scale"):
+        return item.min if item.min is not None else 1
+    return "metin"
+
+
+def _stated(log: Log, n: int, weeks: int | None) -> None:
+    """The reply to the question on screen states a pregnancy (as the API sends it: ``told_part``
+    "restated", the staff line as ``related``) and, if told, the week."""
+    facts: list[dict[str, Any]] = [
+        {
+            "fact_id": f"p{n}",
+            "item_id": "pregnancy",
+            "value": "yes",
+            "told_part": "restated",
+            "spans": [{"start": 0, "end": 10}],
+            "related": [{"item_id": "pregnancy_stated_later", "value": SAID}],
+        }
+    ]
+    if weeks is not None:
+        facts.append(
+            {
+                "fact_id": f"w{n}",
+                "item_id": "gestation_weeks",
+                "value": weeks,
+                "spans": [{"start": 11, "end": 24}],
+            }
+        )
+    log.add("facts_extracted", text_ref=f"r{n}", source="typed", origin="reply", facts=facts)
+
+
+def _visit(
+    engine: SessionEngine,
+    repo: PackRegistry,
+    check: str,
+    *,
+    weeks: int | None = 26,
+    sex: str = "kadin",
+    age: int = 29,
+    again: bool = False,
+    informant: str | None = None,
+    at: str | None = "lmp_days_ago",
+) -> tuple[list[tuple[str, str | None]], Any]:
+    """C-SIM's visit: a headache, «Hayır» to pregnancy, the pregnancy stated at the last-period question;
+    ``check`` answers the re-ask; the obstetric signs are answered «Evet». ``again``: stated again after the
+    re-ask; ``at``: the question whose reply states it (None: the first one)."""
+    log = Log()
+    log.add("session_started", department_booked="kadin_dogum", language="tr", flow=1)
+    log.add("consent_given", scopes=["care"], terms_version="v1")
+    log.add("department_set", code="kadin_dogum")
+    mark = {} if informant is None else {"informant": informant}
+    log.add("narrative_submitted", text_ref="t1", source="typed", max_turns=1, time_cap_s=600, **mark)
+    log.add(
+        "facts_extracted",
+        text_ref="t1",
+        source="typed",
+        facts=[
+            {
+                "fact_id": "s1",
+                "item_id": "headache_present",
+                "value": "yes",
+                "spans": [{"start": 0, "end": 4}],
+            }
+        ],
+    )
+    log.answer("sex", sex)
+    log.answer("age_years", age)
+    state = engine.replay(log.events)
+    asked: list[tuple[str, str | None]] = []
+    stated = 0
+    for _ in range(90):
+        q = state.question
+        if state.screen != "question" or q is None:
+            break
+        item_id = q["item_id"]
+        asked.append((item_id, q.get("confirm_tr")))
+        reasked = any(i == "pregnancy" and c for i, c in asked[:-1])
+        if (stated == 0 and item_id == (at or item_id)) or (
+            again and stated == 1 and reasked and item_id != "pregnancy"
+        ):
+            stated += 1
+            _stated(log, stated, weeks)
+            state = engine.replay(log.events)
+            continue
+        if item_id == "pregnancy" and q.get("told"):
+            value: Any = check
+        elif item_id == "gestation_weeks" and q.get("told"):
+            value = q["told"]["value"]
+        elif item_id == "obs_severe_headache_vision":
+            value = "yes"
+        else:
+            value = _default(repo, item_id)
+        log.answer(item_id, value)
+        state = engine.replay(log.events)
+    return asked, state
+
+
+def _after_reask(asked: list[tuple[str, str | None]]) -> list[str]:
+    i = next(n for n, (item_id, confirm) in enumerate(asked) if item_id == "pregnancy" and confirm)
+    return [item_id for item_id, _ in asked[i + 1 :]]
+
+
+def test_p1_yes_opens_the_obstetric_flags_and_the_pre_eclampsia_red(
+    engine: SessionEngine, repo: PackRegistry
+) -> None:
+    asked, state = _visit(engine, repo, "yes")
+    i = next(n for n, (item_id, _) in enumerate(asked) if item_id == "lmp_days_ago")
+    # The re-ask comes at once, before any other question.
+    assert asked[i + 1] == ("pregnancy", RESTATED)
+    after = _after_reask(asked)
+    assert set(OBSTETRIC) <= set(after)
+    # The told week is checked, never filled silently.
+    assert "gestation_weeks" in after
+    assert state.answers["gestation_weeks"]["value"] == 26
+    assert state.answers["pregnancy"]["value"] == "yes"
+    assert state.answers["pregnancy_stated_later"]["value"] == SAID
+    assert PREECLAMPSIA in state.triage["rules_fired"] and state.triage["level"] == "RED"
+
+
+def test_p2_no_keeps_no_and_the_staff_line(engine: SessionEngine, repo: PackRegistry) -> None:
+    asked, state = _visit(engine, repo, "no")
+    after = _after_reask(asked)
+    assert not set(OBSTETRIC) & set(after)
+    assert "obs_severe_headache_vision" not in after and "gestation_weeks" not in after
+    assert state.answers["pregnancy"]["value"] == "no"
+    assert state.answers["pregnancy_stated_later"]["value"] == SAID
+    assert "gestation_weeks" not in state.answers
+    assert state.triage["level"] != "RED"
+    # Asked once: the re-ask is not put a second time.
+    assert sum(1 for item_id, c in asked if item_id == "pregnancy" and c) == 1
+
+
+def test_p3_unknown_opens_the_obstetric_flags(engine: SessionEngine, repo: PackRegistry) -> None:
+    asked, state = _visit(engine, repo, "unknown")
+    after = _after_reask(asked)
+    assert set(OBSTETRIC) <= set(after)
+    assert state.answers["pregnancy"]["value"] == "unknown"
+    assert state.answers["pregnancy_stated_later"]["value"] == SAID
+
+
+@pytest.mark.parametrize("check", ["no", "yes"])
+def test_p4_a_second_statement_is_never_re_asked(
+    engine: SessionEngine, repo: PackRegistry, check: str
+) -> None:
+    asked, state = _visit(engine, repo, check, again=True)
+    assert sum(1 for item_id, c in asked if item_id == "pregnancy" and c) == 1
+    assert state.answers["pregnancy"]["value"] == check
+    assert state.answers["pregnancy_stated_later"]["value"] == SAID
+
+
+def test_p5_twelve_weeks_is_no_pre_eclampsia_red(engine: SessionEngine, repo: PackRegistry) -> None:
+    _, state = _visit(engine, repo, "yes", weeks=12)
+    assert state.answers["gestation_weeks"]["value"] == 12
+    assert PREECLAMPSIA not in state.triage["rules_fired"]
+
+
+@pytest.mark.parametrize(("sex", "age"), [("erkek", 29), ("kadin", 70), ("kadin", 15)])
+def test_p6_outside_the_pregnancy_gate_never_re_asked(
+    engine: SessionEngine, repo: PackRegistry, sex: str, age: int
+) -> None:
+    """The pregnancy question opens only for a woman (or "belirtmek istemiyorum") aged 18–60 or of unknown age
+    (``t_pregnancy``): outside it pregnancy is never answered «no», so a statement is never re-asked."""
+    asked, state = _visit(engine, repo, "yes", sex=sex, age=age, at=None)
+    assert not any(item_id == "pregnancy" for item_id, _ in asked)
+    assert "pregnancy" not in state.answers and "pregnancy_stated_later" not in state.answers
+
+
+def test_p7_the_relatives_form(engine: SessionEngine, repo: PackRegistry) -> None:
+    asked, state = _visit(engine, repo, "yes", informant="proxy")
+    assert ("pregnancy", RESTATED_PROXY) in asked
+    assert state.answers["pregnancy"]["value"] == "yes"
+
+
+def test_the_wording_is_the_reviewed_one(repo: PackRegistry) -> None:
+    item = repo.pack("kadin_dogum").items["pregnancy"]
+    assert item.text_told_restated_tr == RESTATED and item.text_told_restated_proxy_tr == RESTATED_PROXY
+    stated = repo.pack("kadin_dogum").items["pregnancy_stated_later"]
+    assert stated.staff_only and stated.derived_from == "pregnancy" and stated.kind == "free_text"
+
+
+@pytest.mark.parametrize(
+    ("text", "stated"),
+    [
+        ("Hamileyim, 26 haftalığım", True),
+        ("12 haftalık gebeyim", True),
+        ("hamileyim", True),
+        ("Hamile değilim, 10 gün önce", False),
+        ("hamile miyim bilmiyorum", False),
+        ("gebelik istiyorum", False),
+        ("Gebelik testim negatif", False),
+        ("karnımda ağrı var", False),
+    ],
+)
+def test_the_api_reads_a_statement_of_pregnancy(text: str, stated: bool) -> None:
+    from onvizit_protocols.understand import pregnancy_stated_now
+
+    assert pregnancy_stated_now(text) is stated

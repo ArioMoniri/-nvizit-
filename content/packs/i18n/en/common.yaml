@@ -15,7 +15,7 @@
 translation_version: 1
 pack_id: common
 language: en
-source_sha256: bd785db4de2f9aa631ecb63c81fbec712b3592e56b83a108cafae2f7266b0d62
+source_sha256: e5a7aabccba3d0e86c847a5bdd530ac724304817b2c6c2d0c3fa672cbe9caf46
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-19"}
 sections:
@@ -97,6 +97,12 @@ items:
     text: Is there any chance you are pregnant right now?
     proxy: "Is there any chance the patient is pregnant right now?"
     help: We ask this so that any tests are safe for you.
+    # Finding 12 (revision 46): AI drafts of the re-ask, awaiting the owner's sign-off.
+    told_restated: "You said you are pregnant. Are you pregnant right now?"
+    told_proxy_restated: "You said the patient is pregnant. Is the patient pregnant right now?"
+  pregnancy_stated_later:
+    label: "Said no to pregnancy, then stated it"
+    text: "Did you say you are pregnant?"
   allergies:
     label: Allergy
     text: Are you allergic to any medicine, food or anything else?

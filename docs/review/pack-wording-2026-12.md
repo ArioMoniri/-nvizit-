@@ -210,3 +210,20 @@ AI-drafted en/ar/ru lines are under `told_duration` / `told_proxy_duration` in c
 ## Pack revision 45 (2026-12-26): awaiting clinical re-signoff
 
 C-SIM verify-5 finding 10: in `kadin_dogum`, in a pregnancy, the signed pre-eclampsia warning signs (`obs_severe_headache_vision`, `obs_upper_abdominal_pain`, `obs_sudden_swelling`) and the signed week question (`gestation_weeks`) are asked before the severity, the allergies, the medicines and the history block (precedence rows; tiers unchanged). Ordering only: no wording, option, rule or threshold changed, and no translated text (en/ar/ru re-pinned). The hash is under "Pending re-signoff" in content/packs/SIGNOFF.md (row 45), awaiting the owner's sign-off in the clinician role.
+
+## Pack revision 46 (2026-12-26): awaiting clinical re-signoff
+
+C-SIM verify-5 finding 12 (C-MED ruling (c)): a patient answers «Hayır» to the pregnancy question and a later reply
+states a pregnancy («Hamileyim, 26 haftalığım»). The pregnancy question is put once more, at once, before the next
+questions, as a check of what was said. «Evet» opens the obstetric red flags and the check of the told week;
+«Bilmiyorum» opens the obstetric red flags; «Hayır» keeps «no». Once per visit: a later statement only adds to the
+staff line. The staff line keeps the patient's words whatever the answer.
+
+- `pregnancy` `text_told_restated_tr`: «Hamile olduğunuzu söylediniz. Şu anda hamile misiniz?»
+- `pregnancy` `text_told_restated_proxy_tr`: «Hastanın hamile olduğunu söylediniz. Hasta şu anda hamile mi?»
+- New staff-only `pregnancy_stated_later` (never asked), label «Gebeliği önce yok dedi, sonra belirtti»; its
+  `text_tr` «Hamile olduğunuzu söylediniz mi?» is never shown (staff-only items need a question text).
+- Triggers `t_obstetric` (common) and `t_kd_warning` (kadin_dogum) also open on «Bilmiyorum» after such a statement.
+
+AI-drafted en/ar/ru lines are under `told_restated` / `told_proxy_restated` and `pregnancy_stated_later` in
+content/packs/i18n/*/common.yaml. No RED or YELLOW rule changed; `common` changes the hash of every pack built on it (not `pediatri`).

@@ -757,10 +757,37 @@ after that and C-MED's medical gate (replays) on the commit.
 Revision 45 (pre-eclampsia signs first, SIGNOFF row 45): C-SIM verify-5 finding 10 (#271); ordering only, waiting
 for C-MED's medical gate (replays) and the owner's sign-off.
 
+Revision 46 (a pregnancy stated after a "no", SIGNOFF row 46): C-MED ruled (c) on C-SIM verify-5 finding 12 (#271);
+`common` gains the re-ask wording and a staff-only item, so every pack built on it moves (`pediatri` is not; the hashes below include revisions 44
+and 45). The Turkish wording and the en/ar/ru drafts wait for the owner's sign-off, then C-MED's medical gate (replays).
+
 | Pack | sha256 | Status |
 | --- | --- | --- |
-| `kardiyoloji` | `c7550763d5d7e5734eafcbcc6f5a63cf852dce41afa69cbcdcd720388811b170` | pending |
-| `kadin_dogum` | `08d1110f151f78f7c08d1d668e68933a1f2e1b57137e4bb046aa945bac41601a` | pending |
+| `beyin_cerrahisi` | `4568473b0dc41d7ad13af8a3f0c6e8f42aa2b549e63a8be641d0b4d950663f64` | pending |
+| `dahiliye` | `0c20620d9cd135a545513f545714acc28771566035e3e7657f1128475bcd043a` | pending |
+| `dermatoloji` | `76d3964ae6cbb59ee105f1ba11538e6138a2bc6850400c29aca1b1a43b2dbb51` | pending |
+| `dis_hekimligi` | `457dfde865f0c91018fa0c70dd4dc4cfa17da851af18a0687c7a423621587fec` | pending |
+| `endokrinoloji` | `f384bcbe08319df8a7883e9f8774221c35340315576cc7a88f319482f1fdbc42` | pending |
+| `enfeksiyon_hastaliklari` | `1e5aae6ab3ae9608b43ce77b0867d3e55ec78edf316438ef0edeeee8c5a23dc5` | pending |
+| `fiziksel_tip_rehabilitasyon` | `eb8ef6b50981185290ad3167ef5d657ccb9d17cdd8f647479224859be51b2d4f` | pending |
+| `gastroenteroloji` | `e199775eb2c6d0e9c054d035fad364ea8f68a0e6e438d5685a37be4ad1353409` | pending |
+| `genel` | `c451cc51c298d5ee1ac234ac779feab5eb3a00524a5da7e252e5877682c898ce` | pending |
+| `genel_cerrahi` | `40c31e8159e8452fa936f209fb82c02eb11a478b2fdc324e26fc8bfa4b86f8c6` | pending |
+| `gogus_hastaliklari` | `59082da9df40b5ae9b67af255e7d24e1aa45034c0948202091e0ab5cdd473c34` | pending |
+| `goz_hastaliklari` | `8196510b8c7fa5090a91073c110fe4269420758984a0a04a0aaa20eb6455a181` | pending |
+| `hematoloji` | `5915639e2af45a871f2d2c501c01dd99e1ec87d0380afc36e84e8cc7d41f7dfb` | pending |
+| `kadin_dogum` | `fc2fbe9b7de1b8b3be4bc79bf1887db83af925040d98bc355c8890d4a9f9f794` | pending |
+| `kalp_damar_cerrahisi` | `084f2ca2de303ae9083c786a09481aa9211d215fc6a610eeaebcd365c9b13fcc` | pending |
+| `kardiyoloji` | `6fd26236da1d1e4d1fe81df5f4952da7f9be095b88533e77746c6428d91a4213` | pending |
+| `kulak_burun_bogaz` | `b476f637cf4283efeffe5cb7d97faff1e8a41fbd4d6851b49cb08d2e98d9d20a` | pending |
+| `nefroloji` | `465eac839c0408c088687df93fd326b19ccda81dbed0f2713bf388c01f450954` | pending |
+| `noroloji` | `3438dc6e361fac4c0a6200e6766d006e7f6f733b06d28865c574f12bc73e82cd` | pending |
+| `ortopedi` | `bd3945ad46f13b2ecb90954109af05a78c1fefa716740ae6cb79cbb4ce0d09dc` | pending |
+| `plastik_cerrahi` | `b8155d61f7cb7914ae1fd86dbcfad70ad03eaa381a86c185f57b9a443787b563` | pending |
+| `psikiyatri` | `e0ba2dac120ff3e758348377ec2c5e5527e96f287109c5b7a9440fc09e45a39e` | pending |
+| `romatoloji` | `962bb55a854758a9247d620930d4b9abae57a688563dac677858907341173791` | pending |
+| `tibbi_onkoloji` | `dbec8e4771601cd8a7d244f5e202f65c3c0d19816d7d2e1f061499523861f4ae` | pending |
+| `uroloji` | `822360bcb21d7c49ffd5de76edcfe2c37e9c017e032a91644e2b103cdfb90648` | pending |
 
 A pack whose hash is not in the signed table has not been signed. Changing wording, a rule or a number
 means: edit, list the new hash under *Pending re-signoff*, get a new sign-off, then move the hash to
@@ -813,6 +840,7 @@ the signed table and add a revision row in the same PR. Never add a signature on
 | 43 | Owner approval of C-MED's urine proposal (Dahiliye visit report; #271): one urine screen `urine_change_screen` (yes/no/unknown, T1, complaint; no red flag, no triage rule), label "İdrar değişikliği (sıklık, gece, yanma)", text "Son zamanlarda idrarınızla ilgili bir değişiklik oldu mu? Örneğin her zamankinden çok daha sık idrara çıkma, gece idrara kalkma ya da yanma.", relative's text "Son zamanlarda hastanın idrarıyla ilgili bir değişiklik oldu mu? Örneğin her zamankinden çok daha sık idrara çıkma, gece idrara kalkma ya da yanma."; "Hayır" leaves `polyuria`, `urination_change` and `nocturia` unasked (not needed, never a "no"), "Evet"/"Bilmiyorum" asks `polyuria` and `urination_change` (module `urine_detail`); `nocturia` only after `polyuria` "yes" (module `nocturia_detail`, no longer with polydipsia alone); a told "yes" of one of the three skips the screen and is confirmed as before (`engine.URINE_SCREEN`); `low_urine` unchanged and asked before the screen; polydipsia, `t_hyperglycaemia` and `y_hyperglycaemia_pattern` unchanged; module titles reuse the signed labels; en/ar/ru are AI drafts on the decision-144 basis (native review pending); `dahiliye` 0.1.14 | C-MED medical gate on `cd7a3285`, 2026-12-24 (#271; replays 4/104 changed, no red flag lost); signed by the clinical owner, 2026-12-24, on the hospital line (#271) |
 | 44 | C-SIM verify-5 finding 13 (#271 comment 8034890471; C-MED ruling (a)): a chest pain the story told lasting 20 minutes or more with no word of rest ("yarım saattir") makes `cp_rest_20min` due at once as before, but its check states only what was said and asks the rest: `text_told_duration_tr` "Göğüs ağrınızın 20 dakikadan uzun sürdüğünü söylediniz. Dinlenirken mi başladı?", relative's `text_told_duration_proxy_tr` "Hastanın göğüs ağrısının 20 dakikadan uzun sürdüğünü söylediniz. Dinlenirken mi başladı?"; "Evet" is the told "yes" (RED `r_cp_rest_20min`, unchanged). A story that also said rest keeps the signed check of revision 33. en/ar/ru `told_duration`/`told_proxy_duration` are AI drafts on the decision-144 basis (native review pending). No threshold or other wording changed, and no rule lowered or removed; `kardiyoloji` 0.1.12 → 0.1.13. C-MED's ruling on the answers (2026-12-26): «Hayır» to that check records `cp_rest_20min` no; «Bilmiyorum» is RED by a new rule `r_cp_told_20min_onset_unknown` (`cp_told_20min` = yes and `cp_rest_20min` = unknown, script `s_red_cardiac`). `cp_told_20min` ("Anlatımda 20 dakikadan uzun göğüs ağrısı") is a new staff-only derived item, never asked, recorded from the story's words when the check is answered (whatever the answer), so the told duration stays in the staff summary after a «Hayır»; en/ar/ru drafted. The direct question's «Bilmiyorum» keeps `y_red_flag_unknown` only. Escalation only: no rule lowered or removed. | Pending: the owner's sign-off of the wording; C-MED medical gate (replays) on the commit |
 | 45 | C-SIM verify-5 finding 10 (#271 comment 8034890471): in a pregnancy the pre-eclampsia warning signs `obs_severe_headache_vision`, `obs_upper_abdominal_pain`, `obs_sudden_swelling` and the week question `gestation_weeks` (the inputs of the revision-34/35 RED rules) come before `severity`, `allergies`, `current_medicines` and the history block (`chronic_illness`, `previous_surgery`, `lmp_days_ago`, `pregnancy_confirmed`, `periods_stopped`): 32 precedence rows in `kadin_dogum`, tiers unchanged. Revision 34's rows keep the obstetric red flags first; replayed against the base, no RED-rule input is asked later and none is added or lost (red at answer 12, was 19). Ordering only: no wording, option, rule, threshold or translated text changed (en/ar/ru re-pinned); the items still open only once `pregnancy` is "yes"; `kadin_dogum` 0.1.9 → 0.1.10 | Pending: C-MED medical gate (replays); the owner's sign-off |
+| 46 | C-SIM verify-5 finding 12 (#271 comment 8034890471; C-MED ruling (c)): a pregnancy answered "no" and stated in a later reply ("Hamileyim, 26 haftalığım") is put once again at once as a check (`pregnancy` `text_told_restated_tr` / `text_told_restated_proxy_tr`); "Evet" opens the obstetric red flags and the told week's check, "Bilmiyorum" opens the obstetric red flags (`t_obstetric`, `t_kd_warning`), "Hayır" keeps "no"; once per visit. New staff-only `pregnancy_stated_later` (derived, never asked) keeps the patient's words whatever the answer. No RED or YELLOW rule changed. | pending owner sign-off |
 
 ## Lexicons, decision tables and UI phrases — revision 7
 

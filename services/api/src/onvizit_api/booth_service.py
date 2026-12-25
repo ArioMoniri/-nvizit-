@@ -166,6 +166,7 @@ from onvizit_protocols.understand import (
     negated_symptom_said,
     number_words_kept,
     off_topic_narrative,
+    pregnancy_stated_now,
     premise_label,
     proxied_relative,
     says_not_known,
@@ -513,6 +514,13 @@ _END_CHECK_LISTS = frozenset({"medicine_list", "allergy_list"})
 #: flag's "no" only once no red-flag question is due (``narrative.story_reopen``). Off: the old M6 order
 #: (the story at once, the told chest pain and its red flags only after it).
 REOPEN_AFTER_RED_FLAGS = True
+
+
+#: Finding 12 (C-MED ruling (c)): the pregnancy question, its week and the staff line of a pregnancy stated
+#: after a "no".
+_PREGNANCY_ITEM = "pregnancy"
+_GESTATION_ITEM = "gestation_weeks"
+_STATED_LATER_ITEM = "pregnancy_stated_later"
 
 
 def _mark_told_parts(text: str, facts: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -5538,7 +5546,27 @@ class BoothService:
         taken = {f.get("item_id") for f in facts}
         story = await self.narrative_text(db, loaded)
         pediatric = bool(_PEDIATRIC.search(fold(dept))) or proxy_story(story)
-        took = (to_plain(get(loaded.state, "answers")) or {}).get(answered)
+        answers = to_plain(get(loaded.state, "answers")) or {}
+        took = answers.get(answered)
+        # Finding 12 (C-MED ruling (c)): a reply stating a pregnancy answered "no" ("Hamileyim, 26 hafta")
+        # puts the pregnancy once again as a check; the week it tells is read too (its told check follows).
+        restated = (
+            (answers.get(_PREGNANCY_ITEM) or {}).get("value") == "no"
+            and _PREGNANCY_ITEM not in taken
+            and pregnancy_stated_now(text)
+        )
+        if restated:
+            have = {c["item_id"] for c in specs}
+            specs = [
+                *specs,
+                *(
+                    c
+                    for c in catalogue(self.s.registry, dept, [])
+                    if c["item_id"] == _GESTATION_ITEM
+                    and c["item_id"] not in have
+                    and c["item_id"] not in answers
+                ),
+            ]
         found = reply_facts_from_text(
             text,
             [c for c in specs if c["item_id"] not in taken],
@@ -5578,6 +5606,21 @@ class BoothService:
                 }
             )
         out += await self._told_medicines(db, loaded, dept, answered, text, [*facts, *out], ref, pediatric)
+        if restated:
+            words = await self.s.vault.put_text(db, loaded.session_id, "answer_text", text.strip())
+            out.append(
+                {
+                    "fact_id": str(uuid7()),
+                    "item_id": _PREGNANCY_ITEM,
+                    "value": "yes",
+                    "spans": [{"start": 0, "end": len(text)}],
+                    "source_text_ref": ref,
+                    "run_id": None,
+                    "filled_by": "reply_text",
+                    "told_part": "restated",
+                    "related": [{"item_id": _STATED_LATER_ITEM, "value": words}],
+                }
+            )
         return out
 
     async def _told_medicines(

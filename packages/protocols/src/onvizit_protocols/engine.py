@@ -397,6 +397,9 @@ class _Acc:
     waived: dict[str, list[str]] = field(default_factory=dict)
     #: Told items put to the patient now (``told_check_requested``, pack revision 11): asked as a check.
     early_checks: set[str] = field(default_factory=set)
+    #: Finding 12 (C-MED ruling (c)): items answered "no" that a later reply stated, put once again as a
+    #: check («Hamile olduğunuzu söylediniz…»); once per visit.
+    restated: set[str] = field(default_factory=set)
     red_at: datetime | None = None
     red_seq: int | None = None
     core_slots: list[list[str]] | None = None
@@ -1266,17 +1269,15 @@ class SessionEngine:
             # derived values). Every answer to it, a corrected one too: recording the item again clears its
             # derived values (verifier D1), so the told part is recorded again from the story's fact.
             parted = next(
-                (
-                    f
-                    for f in acc.facts.values()
-                    if f.item_id == e.item_id and f.told_part and f.related
-                ),
+                (f for f in acc.facts.values() if f.item_id == e.item_id and f.told_part and f.related),
                 None,
             )
             self._record(acc, e.item_id, e.value, evidence, "answer")
             if parted is not None:
                 for item_id, value in parted.related:
                     self._record(acc, item_id, value, self._span_evidence(parted), "narrative")
+                if parted.told_part == "restated":
+                    self._drop_orphaned_follow_ups(acc, {e.item_id})
             if was_yes and e.value != "yes":
                 self._drop_child_list(acc, e.item_id)
             if told:
@@ -1754,6 +1755,8 @@ class SessionEngine:
                 self._drop_fact(acc, e, n, "red_flag_needs_question")  # P6/P9: asked directly
             elif f.item_id == acc.open_presentation:
                 self._drop_fact(acc, e, n, "item_presented")
+            elif f.told_part == "restated":
+                self._restated(acc, pack, e, n, f, ref)
             elif f.appends and (item.kind not in _APPENDABLE or f.item_id not in acc.answers):
                 self._drop_fact(acc, e, n, "nothing_to_append")
             elif not f.appends and (f.item_id in acc.answers or f.item_id in acc.skipped):
@@ -1768,6 +1771,46 @@ class SessionEngine:
                 acc.facts[f.fact_id] = _Fact(
                     f.item_id, f.value, spans, ref, voice, origin="reply", appends=f.appends
                 )
+
+    def _restated(
+        self, acc: _Acc, pack: CompiledPack, e: ev.FactsExtracted, n: int, f: Any, ref: str
+    ) -> None:
+        """Finding 12 (C-MED ruling (c)): a reply states what the patient answered "no" to ("Hamileyim, 26
+        haftalığım" after "Hayır" to the pregnancy question). Its staff line (``Fact.related``: the derived
+        item that the item was denied and then stated, with the patient's words) is recorded whatever comes
+        next. The first time in the visit the answer is taken back and the item is put again at once as a
+        check of what was said (``told_part`` "restated": «Hamile olduğunuzu söylediniz…»): "Evet" is the
+        stated value, "Hayır" keeps "no", "Bilmiyorum" is unknown. A later statement is the staff line only.
+        Never triage of its own: the item's answer decides, as before (P2)."""
+        related = [(r.item_id, r.value) for r in f.related if r.item_id in pack.items]
+        if acc.answers.get(f.item_id, {}).get("value") != "no" or not related:
+            self._drop_fact(acc, e, n, "item_covered")
+            return
+        spans = [{"start": s.start, "end": s.end} for s in f.spans]
+        evidence = [{"kind": "narrative_span", "ref": f"{ref}#{s['start']}-{s['end']}"} for s in spans]
+        if f.item_id in acc.restated:
+            # Once per visit: a later statement goes to the staff line only (C-MED rule 6).
+            for item_id, value in related:
+                if item_id not in acc.answers:
+                    self._record(acc, item_id, value, evidence, "narrative")
+            self._drop_fact(acc, e, n, "restated_once")
+            return
+        acc.restated.add(f.item_id)
+        # The follow-ups of the "no" stay until the check is answered (never asked twice on a second "no");
+        # the answer then drops those it no longer opens (``_answer``).
+        del acc.answers[f.item_id]
+        for item_id, value in related:
+            self._record(acc, item_id, value, evidence, "narrative")
+        acc.facts[f.fact_id] = _Fact(
+            f.item_id,
+            f.value,
+            spans,
+            ref,
+            e.source == "voice",
+            origin="reply",
+            told_part="restated",
+            related=related,
+        )
 
     @staticmethod
     def _supersede(acc: _Acc, item_id: str) -> None:

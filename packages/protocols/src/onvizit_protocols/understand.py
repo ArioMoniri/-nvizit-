@@ -5538,6 +5538,12 @@ def _pregnancy_now(words: Sequence[str]) -> bool:
     return own or weeks or follow
 
 
+def pregnancy_stated_now(text: str) -> bool:
+    """Finding 12 (C-MED ruling (c)): the reply states a pregnancy now (:func:`_pregnancy_now`): the API puts
+    a pregnancy answered "no" once again as a check («Hamile olduğunuzu söylediniz…»)."""
+    return _pregnancy_now([w for w in tokens(text) if w.isalnum()])
+
+
 def _pregnancy_in_reply(item: ItemTerms, text: str, got: Understanding) -> Understanding:
     """Finding 12: a reply stating the pregnancy ("hamileyim", "26 haftalığım", "gebelik takibi") gives
     the last-period question no day count (the week of a pregnancy is no days since the last period: it

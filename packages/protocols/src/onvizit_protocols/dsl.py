@@ -212,6 +212,11 @@ class Item(_Strict):
     text_told_duration_tr: TextTr | None = None
     #: The same for a relative who types for the patient.
     text_told_duration_proxy_tr: TextTr | None = None
+    #: Finding 12 (C-MED ruling (c)): the check put once when a later reply states what the patient answered
+    #: "no" to («Hamile olduğunuzu söylediniz. …», ``Fact.told_part`` "restated"). "Evet" is the stated value.
+    text_told_restated_tr: TextTr | None = None
+    #: The same for a relative who types for the patient.
+    text_told_restated_proxy_tr: TextTr | None = None
     #: Pack revision 11, "shorten the core" (owner decision 2026-12-12): an examination-page field the
     #: doctor or nurse fills at the visit (measured, held by the hospital system or low-value for the
     #: booth). Never asked, active or planned; the staff handoff lists it as "Doktor tamamlar". Never a

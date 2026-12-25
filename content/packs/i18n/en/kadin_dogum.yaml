@@ -17,7 +17,7 @@
 translation_version: 1
 pack_id: kadin_dogum
 language: en
-source_sha256: b9ac2951076e4b3efce781955fe34a38d340f5cf267d4fd4ec940f79b2496d84
+source_sha256: 7d776b1c210714be9554913daa0aa14360dbcc5bb0b1e1436bc09b286ace68a8
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-14"}
 department_name: Obstetrics and Gynaecology

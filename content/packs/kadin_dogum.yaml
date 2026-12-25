@@ -95,8 +95,14 @@ triggers:
   - id: t_kd_obstetric
     when: {item: sex, in: [kadin, belirtmek_istemiyorum]}
     activate_modules: [obstetric]
+  # Finding 12 (C-MED ruling (c), rule 3): and on "Bilmiyorum" after a pregnancy stated following a "no".
   - id: t_kd_warning
-    when: {item: pregnancy, eq: "yes"}
+    when:
+      any:
+        - {item: pregnancy, eq: "yes"}
+        - all:
+            - {item: pregnancy, eq: "unknown"}
+            - {item: pregnancy_stated_later, answered: true}
     activate_modules: [obstetric_warning]
   # Pack revision 15 (sign-off item 4): a bleeding answer opens the bleeding screen.
   - id: t_bleeding_screen_gebelik
