@@ -1,0 +1,36 @@
+# PROOF ONLY (C-PAPER, Glisse v1.0.1): runs on claude/v101-glisse-paper-proof only. Never merged.
+name: glisse-paper-proof
+on:
+  push:
+    branches: [claude/v101-glisse-paper-proof]
+permissions:
+  contents: read
+jobs:
+  proof:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "22", cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter "@onvizit/patient-web..." build
+      - run: pnpm --filter @onvizit/patient-web exec playwright install --with-deps webkit chromium
+      - name: Proof, Chromium then WebKit (plus the existing scene and booth-design specs)
+        working-directory: apps/patient-web
+        env: { E2E_WEBKIT: "1" }
+        run: |
+          set +e
+          npx playwright test tests/e2e/glissePaperProof.spec.ts --project=booth --workers=1 --retries=0 --reporter=list --trace off; c=$?
+          npx playwright test tests/e2e/glissePaperProof.spec.ts --project=booth-webkit --workers=1 --retries=0 --reporter=list --trace off; w=$?
+          npx playwright test tests/e2e/scene.spec.ts tests/e2e/boothDesign.spec.ts --project=booth --workers=2 --retries=0 --reporter=list --trace off; s=$?
+          echo "proof chromium=$c webkit=$w; scene+boothDesign=$s"
+          exit $((c + w + s))
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: glisse-paper-proof
+          path: apps/patient-web/test-results
+          if-no-files-found: ignore
+          retention-days: 14
