@@ -12,10 +12,14 @@
 # bir hastalık", and a known heart failure as a premise of `y_hf_pattern` (SC5; the owner's explicit yes).
 # Pack revision 29 (clinical owner approval of 2026-12-22, decision 130, sim review r29 S2; clinician role):
 # the YELLOW rule `y_red_flag_unknown` names the unanswered red flags to the staff ("Yanıtlanmadı: {yanitlar}").
+# Pack revision 44 (C-SIM verify-5 finding 13, C-MED ruling (a); owner sign-off pending, SIGNOFF.md row 44): a chest
+# pain the story told lasting 20 minutes or more with no word of rest is checked on the duration only and asks
+# whether it started at rest (`cp_rest_20min`'s `text_told_duration_tr`, and the relative's); items, rules and
+# the signed check of a story that said rest are unchanged.
 dsl_version: 2
 kind: department
 pack_id: kardiyoloji
-version: "0.1.12"
+version: "0.1.13"
 department: {code: kardiyoloji, name_tr: "Kardiyoloji"}
 # Revision 11 (ddx-depth): the chest-pain discriminators are the common pack ddx_chest_pain.
 includes: [common, ddx_chest_pain, ddx_headache, ddx_abdominal_pain]
@@ -64,6 +68,11 @@ items:
     # Pack revision 33 (owner decision 152, signed in decision 160): the confirmation of a told "yes".
     text_told_tr: "Göğüs ağrınızın dinlenirken başladığını ve 20 dakikadan uzun sürdüğünü söylediniz. Doğru anladım mı?"
     text_told_proxy_tr: "Hastanın göğüs ağrısının dinlenirken başladığını ve 20 dakikadan uzun sürdüğünü söylediniz. Doğru anladım mı?"
+    # Pack revision 44 (C-SIM verify-5 finding 13, C-MED ruling (a); owner sign-off pending): a story that told
+    # only how long the chest pain lasted ("yarım saattir", no word of rest) is checked on what it said, and the
+    # rest is asked. "Evet" is the told "yes" (RED, as before).
+    text_told_duration_tr: "Göğüs ağrınızın 20 dakikadan uzun sürdüğünü söylediniz. Dinlenirken mi başladı?"
+    text_told_duration_proxy_tr: "Hastanın göğüs ağrısının 20 dakikadan uzun sürdüğünü söylediniz. Dinlenirken mi başladı?"
     help_tr: "Otururken ya da yatarken başlayıp bir türlü geçmeyen bir ağrıyı düşünün."
   # Revision 9 (round-4 A1): the combined sweat-or-breath item is split; both halves are RED as before.
   - id: cp_cold_sweat

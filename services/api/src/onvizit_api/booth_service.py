@@ -102,6 +102,7 @@ from onvizit_protocols.narrative_fill import (
     reply_residue,
     story_symptom_fact,
     tightness_named,
+    told_part,
     weight_plausible,
 )
 from onvizit_protocols.normalise_tr import normalise_tr
@@ -4679,8 +4680,11 @@ class BoothService:
                     told = story_symptom_fact(text, item_id, before, pediatric)
                 if told is not None:
                     found = [*found, told]
-        return [
-            {
+        out = []
+        for item_id, value, start, end in found:
+            if item_id in taken:
+                continue
+            fact = {
                 "fact_id": str(uuid7()),
                 "item_id": item_id,
                 "value": value,
@@ -4689,9 +4693,13 @@ class BoothService:
                 "run_id": None,
                 "filled_by": "narrative_text",
             }
-            for item_id, value, start, end in found
-            if item_id not in taken
-        ]
+            # C-SIM verify-5 finding 13: a chest pain told lasting 20 minutes or more, no word of rest: the
+            # told check states the duration and asks the rest (wording only).
+            part = told_part(item_id, value, text, start, end)
+            if part is not None:
+                fact["told_part"] = part
+            out.append(fact)
+        return out
 
     def _rules_taken(self, loaded: Loaded, facts: list[dict[str, Any]]) -> set[str]:
         """Items a rules fill leaves alone (sim review r7 M2): a fact of this turn (the model's or an
@@ -9700,7 +9708,11 @@ def told_line_keys(registry: Any, language: str) -> frozenset[str]:
                 )
             except (AttributeError, KeyError, ValueError):
                 continue
-            found |= {c.sha256 for k, c in clips.items() if k.endswith((":told", ":told_proxy"))}
+            found |= {
+                c.sha256
+                for k, c in clips.items()
+                if k.endswith((":told", ":told_proxy", ":told_duration", ":told_proxy_duration"))
+            }
         _TOLD_KEYS[key] = frozenset(found)
     return _TOLD_KEYS[key]
 

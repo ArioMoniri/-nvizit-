@@ -5,10 +5,13 @@
 # Re-pinned to pack revision 33 (decisions 151 and 152, 2026-12-22): the `told`/`told_proxy` lines (decision 152)
 # and any new item of this revision, signed by the owner in the clinician role on 2026-12-23 (decision 160) on the
 # AI-draft basis of decision 144 (AI translation, to be reviewed by a native speaker); no other translated text changed.
+# Re-pinned to pack revision 44 (C-SIM verify-5 finding 13, C-MED ruling (a); SIGNOFF.md row 44, owner sign-off pending):
+# the told duration check of `cp_rest_20min` (`told_duration`, `told_proxy_duration`), AI drafts on the basis of
+# decision 144 (to be reviewed by a native speaker); no other translated text changed.
 translation_version: 1
 pack_id: kardiyoloji
 language: ar
-source_sha256: a9556f6522ec04846af18e1db857be4f39c11e2d9a234eb54bf7c13f23ae89e8
+source_sha256: 3d1ee7629b97402ea4cf58071dc5272ebd900c9a3d501acc664d25c33e47f755
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-19"}
 department_name: أمراض القلب
@@ -32,6 +35,8 @@ items:
     text: هل بدأ ألم الصدر وأنتم في راحة واستمر أكثر من عشرين دقيقة؟
     told: "ذكرتم أن ألم الصدر بدأ وأنتم في راحة واستمر أكثر من عشرين دقيقة. هل هذا صحيح؟"
     told_proxy: "ذكرتم أن ألم الصدر لدى المريض بدأ وهو في راحة واستمر أكثر من عشرين دقيقة. هل هذا صحيح؟"
+    told_duration: "ذكرتم أن ألم الصدر استمر أكثر من عشرين دقيقة. هل بدأ وأنتم في راحة؟"
+    told_proxy_duration: "ذكرتم أن ألم الصدر لدى المريض استمر أكثر من عشرين دقيقة. هل بدأ وهو في راحة؟"
     help: فكّروا في ألم بدأ وأنتم جالسون أو مستلقون ولم يزُل.
     clarify: هل أصابكم ألم في الصدر بدأ وأنتم دون حركة واستمر أكثر من عشرين دقيقة؟
   cp_cold_sweat:
