@@ -11,7 +11,7 @@ const SIZES = {
   laptop: { width: 1440, height: 900 },
   "kiosk-portrait": { width: 1080, height: 1920 },
 } as const;
-const OUT = "test-results/paper-proof";
+const OUT = "proof-results/paper"; // outside test-results, which each run clears
 const BASE = ["health_data_processing", "ai_processing_cross_border"];
 const story: Scenario = {
   resumeAt: "story",
