@@ -42,13 +42,16 @@ jobs:
           set -o pipefail
           blender -b --factory-startup --python-exit-code 1 --python build_viva.py -- viva-src.glb "$RUNNER_TEMP/viva-raw.glb" 56000 2>&1 | grep -v "^Read\|^Fra:" | tail -80
           test -s "$RUNNER_TEMP/viva-raw.glb"
-      - name: compress (sparse morph targets, meshopt geometry, 2048 WebP texture)
+      # Quantized geometry, not meshopt: the meshopt decoder is WebAssembly, which the app's Content Security
+      # Policy does not allow (and the demo does not loosen it).
+      - name: compress (sparse morph targets, quantized geometry, 2048 WebP texture)
         run: |
           T="npx -y @gltf-transform/cli@4"
           $T resize "$RUNNER_TEMP/viva-raw.glb" "$RUNNER_TEMP/a.glb" --width 2048 --height 2048
           $T webp "$RUNNER_TEMP/a.glb" "$RUNNER_TEMP/b.glb" --quality 88
           $T sparse "$RUNNER_TEMP/b.glb" "$RUNNER_TEMP/c.glb"
-          $T meshopt "$RUNNER_TEMP/c.glb" "$RUNNER_TEMP/viva.glb" --level medium
+          $T quantize "$RUNNER_TEMP/c.glb" "$RUNNER_TEMP/viva.glb"
+          echo "gzip on the wire: $(gzip -9c "$RUNNER_TEMP/viva.glb" | wc -c) bytes"
           mkdir -p out && cp "$RUNNER_TEMP/viva.glb" out/ && cp "$RUNNER_TEMP/viva-raw.glb" out/
           $T inspect out/viva.glb --format md | tee out/viva-inspect.md
           {
