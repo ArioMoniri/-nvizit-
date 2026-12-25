@@ -583,7 +583,10 @@ def test_strip_list_filler() -> None:
 )
 def test_a_name_not_known_is_never_a_medicine_of_its_own(text: str) -> None:
     entries = parse_medicines(text, LEX)
-    assert not any("bilmedi" in e.said.casefold() or "hatırlamadı" in e.said.casefold() for e in entries)
+    # The words that say the name is not known go with the nameless one ("adını bilmediğim bir antibiyotik").
+    assert not any(
+        e.name and ("bilmedi" in e.said.casefold() or "hatırlamadı" in e.said.casefold()) for e in entries
+    )
     assert not any(e.reason == "not_in_lexicon" for e in entries)  # no phantom «bilmediğim 1»
     nameless = [e for e in entries if e.name is None]
     assert len(nameless) == 1 and nameless[0].drug_class is not None
@@ -596,3 +599,34 @@ def test_ara_sira_is_one_frequency_on_its_medicine(text: str) -> None:
     (entry,) = parse_medicines(text, LEX)
     assert entry.frequency and entry.frequency["as_needed"] is True
     assert "ara sıra" in entry.said.casefold()
+
+
+@pytest.mark.parametrize(
+    "text", ["Ara sıra bir tane parol.", "Parol ara sıra bir tane.", "Ara sıra iki tane parol."]
+)
+def test_ara_sira_with_a_dose_is_no_medicine_of_its_own(text: str) -> None:
+    # Finding 15 verifier: "sıra" with a number is never an unknown medicine said with a dose.
+    (entry,) = parse_medicines(text, LEX)
+    assert entry.name == "Parol" or entry.ingredient == "parasetamol"
+    assert entry.frequency and entry.frequency["as_needed"] is True
+
+
+def test_the_words_of_a_nameless_entry_stay_with_it() -> None:
+    # Finding 15 verifier: never "Coraspin (ve adını bilmediğim bir)" with a dose of 1 for coraspin.
+    first, second = parse_medicines("Coraspin ve adını bilmediğim bir antibiyotik 500 mg.", LEX)
+    assert first.said.casefold() == "coraspin" and first.dose is None
+    assert second.name is None and "bilmediğim" in second.said and second.dose == 500
+
+
+@pytest.mark.parametrize(("text", "dose"), [("Unutturin 5 mg alıyorum.", 5), ("Arada bir tane parol.", 1)])
+def test_a_name_or_dose_is_not_taken_for_a_not_known_word(text: str, dose: int) -> None:
+    (entry,) = parse_medicines(text, LEX)
+    assert entry.dose == dose
+
+
+@pytest.mark.parametrize(
+    "text", ["Bilmediğim 20 mg bir ilaç.", "Unuttuğum 1 ilaç var.", "Adını bilmediğimiz bir ilaç."]
+)
+def test_a_medicine_whose_name_is_not_known_is_kept(text: str) -> None:
+    (entry,) = parse_medicines(text, LEX)
+    assert entry.name is None and entry.status == "unknown"

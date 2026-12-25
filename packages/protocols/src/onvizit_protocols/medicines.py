@@ -979,11 +979,11 @@ def _frequency(keys: Sequence[str], idx: Sequence[int], used: set[int]) -> dict[
         elif k.startswith("yemekle"):
             food = "with_food"
             used.add(i)
-        elif k in {"ara", "arada"} and nxt in {"sira", "bir"}:
-            # C-SIM verify-5 finding 15: "ara sıra" is one frequency word, both words used
-            # (never "(ara; sıra)").
+        elif k in {"ara", "arada"} and nxt in {"sira", "bir"} and not (n > 0 and keys[pos[n - 1]] == "bu"):
+            # C-SIM verify-5 finding 15: "ara sıra" is one frequency word, both words used (never
+            # "(ara; sıra)"); in "arada bir tane" the "bir" stays free for the dose; "bu arada": by the way.
             as_needed = True
-            used.update({i, pos[n + 1]})
+            used.update({i, pos[n + 1]} if nxt == "sira" else {i})
         elif k.startswith(_AS_NEEDED):
             as_needed = True
             used.add(i)
@@ -1289,13 +1289,20 @@ def _prefix(
 # Sim review r17 M3: a dialect or typed form ("bilmiyrum", "bilmeyrum", "hatırlamıyrum") too.
 _DONT_KNOW_NAME = re.compile(
     r"\b(?:adini|adi|ismini|ismi|isim)\b(?:\s+\w+){0,2}?\s+"
-    r"(?:bilm[iey]+y\w*|bilmem|hatirlam[iey]+y\w*|hatirlamam|aklimda\s+degil|unuttum)"
+    r"(?:bilm[iey]+y\w*|bilmem|hatirlam[iey]+y\w*|hatirlamam|aklimda\s+degil|unuttum"
+    # C-SIM verify-5 finding 15: the participle too ("adını bilmediğim(iz) bir ilaç", "hatırlamadığım").
+    r"|bilmedi(?:g|k)\w*|hatirlamadi\w*|unuttug\w*)"
+    # ... and without "adını": "bilmediğim 20 mg bir ilaç", "unuttuğum 1 ilaç".
+    r"|\b(?:bilmedi(?:g|k)\w*|hatirlamadi\w*|unuttug\w*)(?:\s+\w+){0,3}?\s+(?:ilac|hap)\w*"
 )
 
 
 #: C-SIM verify-5 finding 15: a word saying the name is not known, as a verb or a participle ("bilmiyorum",
 #: "adını bilmediğim bir antibiyotik", "hatırlamadığım"): never a medicine said with a dose.
-_DONT_KNOW_WORD = re.compile(r"^(?:bilm[iey]+y\w*|bilmedi\w*|bilmem\w*|hatirlam\w*|unuttu\w*)$")
+_DONT_KNOW_WORD = re.compile(
+    r"^(?:bilm[iey]+y\w*|bilmedi(?:g|k)\w*|bilmem\w*|hatirlam[iey]+y\w*|hatirlamadi\w*|hatirlamam\w*"
+    r"|unuttu(?:m|k|n|nuz|g\w*)?)$"
+)
 
 
 #: Sim review r23 m4: the words of a clause that says only that the name is not known.
@@ -1426,10 +1433,29 @@ def parse_medicines(text: str, lexicon: Lexicons | None = None) -> list[Entry]:
     lex = (lexicon or load_lexicons()).medicines
     toks = _tokens(text)
     keys = [t.key for t in toks]
-    anchors = _medicine_anchors(toks, keys, lex, set())
+    anchors = _nameless_with_its_words(keys, _medicine_anchors(toks, keys, lex, set()))
     kept = _not_denied_after(keys, toks, _not_someone_elses(keys, toks, anchors))
     kept = [a for a in kept if not _name_denied(keys, a.j)]
     return _hedged(toks, _entries_from(text, toks, kept, with_dose=True))
+
+
+_NAMELESS_LEAD = frozenset({"adini", "adi", "ismini", "ismi", "bir", "bi"})
+
+
+def _nameless_with_its_words(keys: Sequence[str], anchors: list[_Anchor]) -> list[_Anchor]:
+    """C-SIM verify-5 finding 15: a nameless entry ("antibiyotik") takes the words before it that say its
+    name is not known ("adını bilmediğim bir antibiyotik"), so they are never the words of the medicine
+    said before it ("Coraspin (ve adını bilmediğim bir)")."""
+    starts = sorted(a.i for a in anchors)
+    out = []
+    for a in anchors:
+        k, said = a.i, False
+        floor = max((s for s in starts if s < a.i), default=-1)
+        while k - 1 > floor and (keys[k - 1] in _NAMELESS_LEAD or _DONT_KNOW_WORD.match(keys[k - 1])):
+            k -= 1
+            said = said or bool(_DONT_KNOW_WORD.match(keys[k]))
+        out.append(replace(a, i=k) if a.name is None and said else a)
+    return out
 
 
 #: Sim review r18 C2: "<name> değil (o başka)" denies that name: "değil" and its spoken and Azerbaijani
@@ -1649,7 +1675,13 @@ def _medicine_anchors(
         used.update(range(c0, c1))
     # 5. A word the lexicon does not know, said with a dose ("Xyzol 20 mg"): kept as said.
     for i, k in enumerate(keys):
-        if i in used or not _candidate(k) or i + 1 >= len(keys) or _DONT_KNOW_WORD.match(k):
+        if (
+            i in used
+            or not _candidate(k)
+            or i + 1 >= len(keys)
+            or _DONT_KNOW_WORD.match(k)
+            or k in _NOTE_TIME
+        ):
             continue
         got = _number(keys, i + 1)
         if got is not None and got[1] < len(keys) and _TIME_UNIT.match(keys[got[1]]):
