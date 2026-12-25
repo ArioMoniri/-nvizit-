@@ -9,7 +9,7 @@ import { expect, test, type Page } from "@playwright/test";
 const OUT = "test-results/avatar3d";
 mkdirSync(OUT, { recursive: true });
 
-type Stats = { fps: number; frames: number; triangles: number; drawCalls: number; gpu: string; software: boolean; viseme: string; weight: number; pixelRatio: number; asset: string; state: string; emotion: string; gesture: string; clips: string[] };
+type Stats = { fps: number; frames: number; triangles: number; drawCalls: number; gpu: string; software: boolean; viseme: string; weight: number; pixelRatio: number; asset: string; assetError: string; state: string; emotion: string; gesture: string; clips: string[] };
 const stats = (page: Page) => page.evaluate(() => window.__avatar3d?.() ?? null) as Promise<Stats | null>;
 const shot = (page: Page, project: string, name: string) => page.screenshot({ path: `${OUT}/${project}-${name}.png` });
 
@@ -85,6 +85,7 @@ test("idle, listening, speaking a Turkish line with lip sync, then gestures and 
     gpu: s.gpu,
     software: s.software,
     asset: s.asset,
+    assetError: s.assetError,
     triangles: s.triangles,
     drawCalls: s.drawCalls,
     pixelRatio: s.pixelRatio,
@@ -100,7 +101,7 @@ test("idle, listening, speaking a Turkish line with lip sync, then gestures and 
   expect(s.triangles).toBeLessThan(64_000);
   // CI builds the figure first (build_viva.py): the demo must show it, not fall back to the stand-in.
   if (process.env.AVATAR3D_EXPECT_GLB === "1") {
-    expect(s.asset).toBe("glb");
+    expect(s.asset, s.assetError).toBe("glb");
     // Her motion clips came with the figure, and the tour reached her gestures.
     for (const c of ["Idle", "Walk", "Wave", "Talk"]) expect(s.clips).toContain(c);
     expect(steps.length).toBeGreaterThanOrEqual(5);

@@ -47,6 +47,8 @@ export interface AvatarStats {
   weight: number;
   pixelRatio: number;
   asset: "standin" | "glb";
+  /** Why the figure's file was not used (then she is the stand-in), or "". */
+  assetError: string;
   emotion: Emotion;
   /** The gesture under way, or "". */
   gesture: string;
@@ -140,11 +142,14 @@ export async function createAvatarScene(canvas: HTMLCanvasElement, opts: { glb?:
 
   let rig: Rig;
   let asset: AvatarStats["asset"] = "standin";
+  let assetError = "";
   if (opts.glb) {
     try {
       rig = await loadGlb(opts.glb, renderer);
       asset = "glb";
-    } catch {
+    } catch (e) {
+      assetError = e instanceof Error ? `${e.name}: ${e.message}`.slice(0, 300) : String(e).slice(0, 300);
+      console.warn("[avatar3d] figure not loaded, stand-in shown:", e);
       rig = buildStandIn();
     }
   } else rig = buildStandIn();
@@ -476,6 +481,7 @@ export async function createAvatarScene(canvas: HTMLCanvasElement, opts: { glb?:
       weight: Math.round(shown.w * 100) / 100,
       pixelRatio,
       asset,
+      assetError,
       emotion,
       gesture: doing?.g ?? "",
       clips: rig.clips,

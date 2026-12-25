@@ -354,8 +354,8 @@ def eye_region(ex, ey, ez):
 
 def blink(ex, ey, ez):
     lo = ey - EYE_RY * 1.25
-    top = ey + EYE_RY * 2.3
-    fade_top = ey + EYE_RY * 3.4
+    top = ey + EYE_RY * 1.05  # the upper lid's edge: it comes down to the lower lid
+    fade_top = ey + EYE_RY * 2.8  # above it, the skin follows less and less, up to the brow
     h = eye_region(ex, ey, ez)
     inside = (y > lo) & (y < fade_top)
     squash = np.where(y < top, 0.07, 0.07 + 0.93 * smooth(top, fade_top, y))
@@ -379,10 +379,11 @@ def brows(kind):
     along = smooth(BROW_IN * 0.4, BROW_IN, ax) * smooth(BROW_OUT * 1.35, BROW_OUT, ax)
     inner = smooth(BROW_OUT, BROW_IN, ax)
     vert = np.exp(-(((y - BROW_Y) / (0.016 * K)) ** 2)) * (y > EYES["eyeBlinkLeft"][1] + EYE_RY * 1.2)
-    w = along * vert * is_body * smooth(0.05 * K, 0.02 * K, ZM - z + 0.03 * K)
+    ez = max(EYE_Z.values())
+    w = along * vert * is_body * smooth(0.045 * K, 0.02 * K, ez - z)
     d = np.zeros_like(P)
     if kind == "up":
-        d[:, 1] = 0.0042 * K * w
+        d[:, 1] = 0.0048 * K * w
     elif kind == "innerUp":
         d[:, 1] = 0.0045 * K * w * inner
         d[:, 0] = -0.0006 * K * w * inner * np.sign(x - MOUTH_X)
