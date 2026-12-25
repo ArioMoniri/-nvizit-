@@ -53,8 +53,9 @@
   --lg-shadow: transparent;
   --lg-drop: transparent;
 }
+/* The pill keeps its own black under the glass: while the spring animates its radius, the glass's corner can
+   lag a frame behind, and what shows there must be black, never the page. */
 .stg .sg-chip.sg-notch.has-mt {
-  background: transparent;
   isolation: isolate;
 }
 .sg-notch.has-mt > :not(.mt-layer) {
