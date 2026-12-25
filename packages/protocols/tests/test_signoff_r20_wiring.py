@@ -611,6 +611,8 @@ def test_item_10_the_labels_kept_in_the_old_read_back_are_yes_no_items_of_the_pa
     # Pack revision 43 (SIGNOFF row 43): the urine screen, a new yes/no item.
     later |= {("urine_change_screen", "İdrar değişikliği (sıklık, gece, yanma)")}
     later |= {("children_health", "Çocuklarda süregen sağlık sorunu")}
+    # Pack revision 44 (SIGNOFF row 44): a staff-only item, never asked and never read back.
+    later |= {("cp_told_20min", "Anlatımda 20 dakikadan uzun göğüs ağrısı")}
     # Pack revision 31 (decision 134): the child belly questions and the second half of the dehydration
     # question, listed by docs/review/signoff-r31.md (the revision-20 record is kept as written).
     later |= {
