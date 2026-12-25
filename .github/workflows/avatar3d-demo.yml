@@ -34,14 +34,7 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: pnpm
-      # The demo adds `three`: the lockfile is resolved here (no installs on the developer's machine) and kept
-      # as an artifact to commit.
-      - run: pnpm install --frozen-lockfile || pnpm install --no-frozen-lockfile
-      - uses: actions/upload-artifact@v4
-        with:
-          name: pnpm-lock
-          path: pnpm-lock.yaml
-          retention-days: 7
+      - run: pnpm install --frozen-lockfile
       - name: the demo line's voice (espeak-ng, Turkish)
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq espeak-ng >/dev/null
@@ -100,18 +93,29 @@ jobs:
   macos:
     name: demo (macOS, WebKit)
     runs-on: macos-15
-    timeout-minutes: 45
+    timeout-minutes: 50
     continue-on-error: true
     env:
       AVATAR3D_BROWSERS: webkit
+    # The app has two files whose names differ only in case (stage/Mascot.tsx, stage/mascot.ts): macOS's default
+    # disk cannot hold both, so the checkout is copied onto a case-sensitive disk image and built there.
+    defaults:
+      run:
+        working-directory: /Volumes/cs/repo
     steps:
       - uses: actions/checkout@v5
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ env.NODE_VERSION }}
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile || pnpm install --no-frozen-lockfile
+      - name: case-sensitive copy of the checkout
+        working-directory: ${{ github.workspace }}
+        run: |
+          hdiutil create -size 12g -fs "Case-sensitive APFS" -volname cs -type SPARSE "$RUNNER_TEMP/cs.sparseimage" >/dev/null
+          hdiutil attach "$RUNNER_TEMP/cs.sparseimage" -mountpoint /Volumes/cs >/dev/null
+          mkdir -p /Volumes/cs/repo
+          git ls-files -z | rsync -a --from0 --files-from=- ./ /Volumes/cs/repo/
+      - run: pnpm install --frozen-lockfile
       - name: the demo line's voice (espeak-ng, Turkish)
         run: |
           brew install espeak-ng >/dev/null
@@ -120,19 +124,20 @@ jobs:
       - run: pnpm --filter "@onvizit/patient-web..." build
       - run: pnpm --filter @onvizit/patient-web exec playwright install webkit
       - name: demo checks
-        working-directory: apps/patient-web
+        working-directory: /Volumes/cs/repo/apps/patient-web
         run: pnpm exec playwright test -c playwright.avatar3d.config.ts
       - name: report
         if: always()
-        working-directory: apps/patient-web
+        working-directory: /Volumes/cs/repo/apps/patient-web
         run: |
           d=test-results/avatar3d
           mkdir -p $d/videos
           for v in test-results/*/video.webm; do [ -f "$v" ] && cp "$v" "$d/videos/$(basename "$(dirname "$v")").webm"; done
           for j in $d/*.json; do [ -f "$j" ] && cat "$j" | tee -a "$GITHUB_STEP_SUMMARY"; done
+          mkdir -p "$GITHUB_WORKSPACE/out" && cp -R $d "$GITHUB_WORKSPACE/out/"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: avatar3d-demo-macos
-          path: apps/patient-web/test-results/avatar3d/
+          path: out/avatar3d/
           retention-days: 30

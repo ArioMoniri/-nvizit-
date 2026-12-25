@@ -248,7 +248,8 @@ const jaw = (s: Shape, out: THREE.Vector3, k = 1) => out.set(0, -0.024 * s.o * 0
 /** An arc of teeth (a strip of a cylinder) behind the lips. */
 function teeth(top: number, bottom: number): THREE.BufferGeometry {
   const g = new THREE.CylinderGeometry(0.03, 0.03, top - bottom, 24, 1, true, -0.95, 1.9);
-  g.translate(0, (top + bottom) / 2, 0);
+  // The arc's front at the origin (the cylinder's axis is 3 cm behind it).
+  g.translate(0, (top + bottom) / 2, -0.03);
   return g;
 }
 
@@ -268,7 +269,8 @@ export function buildStandIn(): StandIn {
     return m;
   };
   const headGroup = new THREE.Group();
-  headGroup.position.set(0, 1.56, 0);
+  headGroup.position.set(0, 1.505, 0.005);
+  headGroup.scale.setScalar(1.12);
   root.add(headGroup);
   const face = head();
   const faceMesh = add(headGroup, new THREE.Mesh(face.geo, skinMat));
@@ -287,17 +289,17 @@ export function buildStandIn(): StandIn {
   meshes.push(cavityMesh);
   const toothMat = new THREE.MeshStandardMaterial({ color: "#fbfaf6", roughness: 0.35 });
   const upper = new THREE.Mesh(teeth(0.0065, -0.0005), toothMat);
-  upper.position.set(0, 0, 0.004);
+  upper.position.set(0, 0, 0.0145);
   add(mouth, upper);
   const lowerGeo = teeth(-0.0008, -0.0075);
   const lower = mouthPart(lowerGeo, (_p, s, out) => jaw(s, out));
   const lowerMesh = add(mouth, new THREE.Mesh(lower.geo, toothMat));
-  lowerMesh.position.set(0, 0, 0.003);
+  lowerMesh.position.set(0, 0, 0.0135);
   lowerMesh.updateMorphTargets();
   meshes.push(lowerMesh);
   const tongueGeo = new THREE.SphereGeometry(1, 20, 14);
-  tongueGeo.scale(0.019, 0.007, 0.022);
-  tongueGeo.translate(0, -0.008, -0.004);
+  tongueGeo.scale(0.018, 0.006, 0.017);
+  tongueGeo.translate(0, -0.008, -0.002);
   const tongue = mouthPart(tongueGeo, (p, s, out) => {
     jaw(s, out);
     // Tip up behind the teeth (D, T, N, L, R) or between them (TH).
@@ -317,7 +319,7 @@ export function buildStandIn(): StandIn {
   for (let k = 0; k < ep.count; k++) {
     v.fromBufferAttribute(ep, k).normalize();
     const a = Math.acos(Math.min(1, v.z));
-    const c = a < 0.22 ? new THREE.Color("#120b08") : a < 0.52 ? IRIS.clone().lerp(new THREE.Color("#2e180d"), (0.52 - a) / 0.3) : new THREE.Color("#fbf8f5");
+    const c = a < 0.27 ? new THREE.Color("#120b08") : a < 0.64 ? IRIS.clone().lerp(new THREE.Color("#2e180d"), (0.64 - a) / 0.37) : new THREE.Color("#fbf8f5");
     ec.push(c.r, c.g, c.b);
   }
   eyeGeo.setAttribute("color", new THREE.Float32BufferAttribute(ec, 3));
@@ -385,9 +387,9 @@ export function buildStandIn(): StandIn {
   bm.position.set(0.035, -0.055, -0.1);
 
   // Neck, torso (blazer), shirt, neckerchief.
-  const neck = new THREE.CylinderGeometry(0.036, 0.042, 0.11, 20, 1, true);
+  const neck = new THREE.CylinderGeometry(0.034, 0.04, 0.08, 20, 1, true);
   const nm = add(root, new THREE.Mesh(neck, lidMat));
-  nm.position.set(0, 1.41, -0.01);
+  nm.position.set(0, 1.385, -0.012);
   const torsoProfile = [
     [0.0, 0.0], [0.17, 0.0], [0.185, 0.2], [0.19, 0.38], [0.175, 0.5], [0.12, 0.56], [0.06, 0.585], [0.0, 0.59],
   ].map(([x, y]) => new THREE.Vector2(x!, y!));
@@ -417,8 +419,8 @@ export function buildStandIn(): StandIn {
   for (const side of [-1, 1]) {
     const arm = new THREE.CapsuleGeometry(0.045, 0.32, 6, 14);
     const am = add(root, new THREE.Mesh(arm, new THREE.MeshStandardMaterial({ color: NAVY, roughness: 0.7 })));
-    am.position.set(side * 0.235, 1.12, -0.01);
-    am.rotation.z = side * 0.12;
+    am.position.set(side * 0.218, 1.03, -0.01);
+    am.rotation.z = side * 0.06;
   }
 
   const set = (name: string, w: number) => {

@@ -20,18 +20,22 @@ declare global {
 
 /**
  * The figure's canvas and the voice, recorded together in the page (so sound and lips are in step in the file).
- * Returns the stop. Chromium only (HTMLMediaElement.captureStream); elsewhere nothing is recorded.
+ * Returns the stop. Where the browser cannot record a canvas, nothing is recorded.
  */
 function record(a: HTMLAudioElement): (() => void) | null {
   const canvas = document.querySelector<HTMLCanvasElement>("main canvas");
-  const cap = (a as HTMLAudioElement & { captureStream?: () => MediaStream }).captureStream;
   if (!canvas || typeof canvas.captureStream !== "function" || typeof MediaRecorder !== "function") return null;
   const stream = canvas.captureStream(30);
   try {
-    // The voice track appears once the audio plays: added then.
-    const voice = cap?.call(a);
-    voice?.addEventListener("addtrack", (e) => stream.addTrack(e.track));
-    for (const t of voice?.getAudioTracks() ?? []) stream.addTrack(t);
+    // The voice through Web Audio: to the speakers as before, and as a track that exists before recording starts
+    // (a track added to a running recorder stops it).
+    const ctx = new AudioContext();
+    const src = ctx.createMediaElementSource(a);
+    const out = ctx.createMediaStreamDestination();
+    src.connect(ctx.destination);
+    src.connect(out);
+    void ctx.resume().catch(() => undefined);
+    for (const t of out.stream.getAudioTracks()) stream.addTrack(t);
   } catch {
     // video only
   }
