@@ -1,0 +1,30 @@
+/* v1.0.1 Glisse (C-PAPER): glass only AROUND the paper. The printer's body and the end card get a flat Glisse
+   layer (never a bend); the sheet, the plane, the stamp, the signature and the confetti stay paper. Our colours
+   and sizes carry over as --lg-* tokens. Reduced transparency, contrast and motion: Glisse handles them itself. */
+
+/* The printer's body: its warm clay white becomes frosted glass of the same colour; the LED stays above. */
+.sg-printer__body:has(> .mt-layer) {
+  isolation: isolate;
+  --lg-glass: rgb(247 245 240 / 0.62);
+  --lg-blur: 14px;
+  background: transparent;
+}
+.sg-printer__body > .sg-printer__led {
+  z-index: 1;
+}
+
+/* The end card: the check, the title and the next steps sit on one pane of glass over the room. */
+.sg-fin:has(> .mt-layer) {
+  position: relative;
+  isolation: isolate;
+  border-radius: 1.6rem;
+  padding: 1.25rem 1.5rem 1.4rem;
+  --lg-glass: rgb(255 255 255 / 0.5);
+  --lg-blur: 18px;
+}
+@media (max-width: 30rem) {
+  .sg-fin:has(> .mt-layer) {
+    padding: 1rem 1.1rem 1.15rem;
+    border-radius: 1.3rem;
+  }
+}
