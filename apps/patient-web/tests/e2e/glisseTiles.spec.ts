@@ -57,7 +57,12 @@ async function measure(page: import("@playwright/test").Page) {
         layer: !!layer,
         layerShown: layer ? getComputedStyle(layer).display !== "none" : false,
         refraction: layer?.closest("[data-glisse-refraction]")?.getAttribute("data-glisse-refraction") ?? null,
-        backdrop: cs ? (cs.backdropFilter || (cs as unknown as { webkitBackdropFilter?: string }).webkitBackdropFilter || "none") : null,
+        frost: (() => {
+          const t = getComputedStyle(b);
+          return t.backdropFilter || (t as unknown as { webkitBackdropFilter?: string }).webkitBackdropFilter || "none";
+        })(),
+        fill: getComputedStyle(b).backgroundColor,
+        rim: cs ? cs.getPropertyValue("--lg-glass").trim() : null,
         icon: b.querySelector("[data-icon]")?.getAttribute("data-icon") ?? null,
         ink: getComputedStyle(b.querySelector(".sg-lb")!).color,
       };
@@ -118,6 +123,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
       for (const c of cards) {
         expect(c.layer && c.layerShown, `${c.name} has its glass`).toBe(true);
         expect(c.refraction, `${c.name} never bends`).toBe("off");
+        expect(c.frost, `${c.name} keeps its own frost`).toContain("blur");
         expect(Math.min(c.w, c.h), `${c.name} is a 64 px+ target`).toBeGreaterThanOrEqual(64);
       }
       for (const r of ratios) expect(r.ratio, `${r.name} AA on the card`).toBeGreaterThanOrEqual(4.5);
