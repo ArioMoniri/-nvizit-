@@ -200,6 +200,9 @@ The packs of revision 38 (the reconciliation of revisions 31 and 33) were signed
 
 ## Pack revision 44 (2026-12-26): awaiting clinical re-signoff
 
+Owner signed the wording, the new RED rule and the removal of `y_chest_pain_exertion` on 2026-12-26 (relayed by the
+orchestrator in chat); the pack hash waits for C-MED's medical gate.
+
 C-SIM verify-5 finding 13 (C-MED ruling (a)): `kardiyoloji` `cp_rest_20min` gains two told-check texts, used only when the story told a chest pain lasting 20 minutes or more and said no word of rest. They state only what was said and ask the rest:
 
 - `text_told_duration_tr`: «Göğüs ağrınızın 20 dakikadan uzun sürdüğünü söylediniz. Dinlenirken mi başladı?»
