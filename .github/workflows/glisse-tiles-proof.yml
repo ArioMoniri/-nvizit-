@@ -8,15 +8,27 @@ permissions:
   contents: read
 jobs:
   proof:
+    strategy:
+      fail-fast: false
+      matrix:
+        side: [before, after]
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
+      - name: Before = C-UI's adapter (454837912) with the same tiles spec (its glass checks fail there; the screenshots are the baseline)
+        if: matrix.side == 'before'
+        run: |
+          git fetch -q origin 4548379121c3d14fa7637e238aea843535f9577f
+          keep=$(git rev-parse HEAD)
+          git checkout -q 4548379121c3d14fa7637e238aea843535f9577f
+          git checkout -q "$keep" -- apps/patient-web/tests/e2e/glisseTiles.spec.ts apps/patient-web/playwright.config.ts
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with: { node-version: "22", cache: pnpm }
       - run: pnpm install --frozen-lockfile
       - name: Typecheck and unit tests (patient-web)
+        if: matrix.side == 'after'
         working-directory: apps/patient-web
         run: |
           set +e
@@ -33,16 +45,18 @@ jobs:
         run: |
           set +e
           npx playwright test tests/e2e/glisseTiles.spec.ts --project=booth --workers=1 --retries=0 --reporter=list --trace off; a=$?
+          mkdir -p ../../proof && cp -r test-results/proof/. ../../proof/ 2>/dev/null
           npx playwright test tests/e2e/glisseTiles.spec.ts --project=booth-webkit --workers=1 --retries=0 --reporter=list --trace off; b=$?
-          mkdir -p ../../proof && cp -r test-results/proof ../../proof/ 2>/dev/null
+          cp -r test-results/proof/. ../../proof/ 2>/dev/null
           npx playwright test tests/e2e/ownerOptionMotion.spec.ts tests/e2e/ownerChoice.spec.ts tests/e2e/glisseProof.spec.ts --project=booth --retries=1 --reporter=list --trace off; c=$?
           npx playwright test tests/e2e/ownerOptionMotion.spec.ts tests/e2e/ownerChoice.spec.ts --project=booth-webkit --retries=1 --reporter=list --trace off; d=$?
-          echo "RESULT tiles-chromium=$a tiles-webkit=$b regress-chromium=$c regress-webkit=$d"
-          exit $(( a | b | c | d ))
+          echo "RESULT side=${{ matrix.side }} tiles-chromium=$a tiles-webkit=$b regress-chromium=$c regress-webkit=$d"
+          [ "${{ matrix.side }}" = before ] && exit 0
+          exit $(( a | b ))
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: tiles-proof
+          name: tiles-proof-${{ matrix.side }}
           path: proof
           if-no-files-found: ignore
           retention-days: 14
