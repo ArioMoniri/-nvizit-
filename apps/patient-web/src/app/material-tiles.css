@@ -11,6 +11,10 @@
   isolation: isolate;
   background: transparent;
   box-shadow: none;
+}
+/* the tokens go on Glisse's glass element itself: Glisse sets them there ([data-variant]), so an inherited value
+   would lose (as stage/material/material.css) */
+.stg .sg-opt > .mt-layer > .mt-glass.lg-glass {
   --lg-glass: rgb(255 255 255 / 0.8); /* --card #fff */
   --lg-blur: 14px;
 }
@@ -25,9 +29,11 @@
 }
 /* chosen: the card-on tint, the same 2.75 px accent ring inside the edge and the accent shadow */
 .stg .sg-opt[aria-pressed="true"]:has(> .mt-layer) {
-  --lg-glass: rgb(238 244 254 / 0.9); /* --card-on #eef4fe */
   background: transparent;
   box-shadow: none;
+}
+.stg .sg-opt[aria-pressed="true"] > .mt-layer > .mt-glass.lg-glass {
+  --lg-glass: rgb(238 244 254 / 0.9); /* --card-on #eef4fe */
 }
 .stg .sg-opt[aria-pressed="true"]:has(> .mt-layer)::after {
   box-shadow:
@@ -36,10 +42,12 @@
 }
 /* pressed: the press colour on the glass (the card still gives under the finger, tiles.css) */
 .stg .sg-opt:active:not(:disabled):has(> .mt-layer) {
-  --lg-glass: rgb(244 244 242 / 0.86); /* --card-press #f4f4f2 */
   background: transparent;
 }
-.stg .sg-opt[aria-pressed="true"]:active:not(:disabled):has(> .mt-layer) {
+.stg .sg-opt:active:not(:disabled) > .mt-layer > .mt-glass.lg-glass {
+  --lg-glass: rgb(244 244 242 / 0.86); /* --card-press #f4f4f2 */
+}
+.stg .sg-opt[aria-pressed="true"]:active:not(:disabled) > .mt-layer > .mt-glass.lg-glass {
   --lg-glass: rgb(238 244 254 / 0.9);
 }
 
