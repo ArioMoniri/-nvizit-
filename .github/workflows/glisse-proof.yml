@@ -1,0 +1,49 @@
+# PROOF ONLY (C-UI, Glisse Phase 1 for v1.0.1): runs on claude/v101-glisse-proof only. Never merged.
+name: glisse-proof
+on:
+  push:
+    branches: [claude/v101-glisse-proof]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  proof:
+    strategy:
+      fail-fast: false
+      matrix:
+        side: [before, after]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 0 }
+      - name: Before = the release branch, with the same proof spec
+        if: matrix.side == 'before'
+        run: |
+          git checkout -q origin/claude/hotfix-100a
+          git checkout -q 4548379121c3d14fa7637e238aea843535f9577f -- apps/patient-web/tests/e2e/glisseProof.spec.ts apps/patient-web/playwright.config.ts
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "22", cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter "@onvizit/patient-web..." build
+      - run: pnpm --filter @onvizit/patient-web exec playwright install --with-deps webkit chromium
+      - name: Proof and regressions, Chromium then WebKit
+        working-directory: apps/patient-web
+        env: { E2E_WEBKIT: "1" }
+        run: |
+          set +e
+          npx playwright test tests/e2e/glisseProof.spec.ts --project=booth --workers=1 --retries=0 --reporter=list --trace off; a=$?
+          npx playwright test tests/e2e/glisseProof.spec.ts --project=booth-webkit --workers=1 --retries=0 --reporter=list --trace off; b=$?
+          mkdir -p ../../proof && cp -r test-results/proof ../../proof/ 2>/dev/null
+          npx playwright test tests/e2e/tcKeypadMac.spec.ts tests/e2e/ownerIsland.spec.ts tests/e2e/boothBlend.spec.ts tests/e2e/boothReview.spec.ts tests/e2e/shape.spec.ts --project=booth --retries=1 --reporter=list --trace off; c=$?
+          npx playwright test --project=booth-webkit --retries=1 --reporter=list --trace off; d=$?
+          echo "RESULT side=${{ matrix.side }} proof-chromium=$a proof-webkit=$b regress-chromium=$c regress-webkit=$d"
+          exit 0
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: proof-${{ matrix.side }}
+          path: proof
+          if-no-files-found: ignore
+          retention-days: 14
