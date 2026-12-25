@@ -21,3 +21,7 @@
 .gg-seg button, .gg-sw { min-height: 64px; min-width: 120px; border: 0; border-radius: 999px; background: transparent; font: inherit; color: inherit; }
 .gg-seg button[aria-checked="true"] { background: #fff; }
 .gg :focus-visible { outline: 3px solid #1a66e0; outline-offset: 3px; }
+/* 64 px targets for elderly patients: the segmented control at our key height. */
+.gg-segc { min-height: 64px; font-size: 1.0625rem; }
+.gg-segc [role="radio"], .gg-segc button { min-height: 56px; min-width: 120px; }
+.gg-tools { min-height: 64px; min-width: 120px; }

@@ -40,7 +40,7 @@ export default function GlisseGate() {
             ))}
           </div>
         ) : (
-          <SegmentedControl size="lg" items={[{ value: "evet", label: "Evet" }, { value: "hayır", label: "Hayır" }]} value={yn} onValueChange={setYn} aria-label="Evet ya da hayır" />
+          <SegmentedControl size="lg" className="gg-segc" items={[{ value: "evet", label: "Evet" }, { value: "hayır", label: "Hayır" }]} value={yn} onValueChange={setYn} aria-label="Evet ya da hayır" />
         )}
         {plain ? (
           <button className="gg-plain gg-sw" role="switch" aria-checked={on} aria-label="Ses" onClick={() => setOn(!on)}>{on ? "Açık" : "Kapalı"}</button>
