@@ -514,6 +514,23 @@ _END_CHECK_LISTS = frozenset({"medicine_list", "allergy_list"})
 REOPEN_AFTER_RED_FLAGS = True
 
 
+def _mark_told_parts(text: str, facts: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """C-SIM verify-5 finding 13 (verifier defect 3): the told part of every story fact of the turn,
+    whoever read it (the model's ``cp_rest_20min`` "yes" from "yarım saattir" too, not only the rules
+    fill's), before the turn's event (P15). Its span, else the whole story. Wording only."""
+    for fact in facts:
+        if fact.get("told_part") is not None:
+            continue
+        spans = fact.get("spans") or [{"start": 0, "end": len(text)}]
+        first = spans[0] if isinstance(spans[0], Mapping) else {"start": 0, "end": len(text)}
+        start = int(first.get("start") or 0)
+        end = int(first.get("end") or len(text))
+        part = told_part(str(fact.get("item_id")), fact.get("value"), text, start, end)
+        if part is not None:
+            fact["told_part"] = part
+    return facts
+
+
 class BoothService:
     @staticmethod
     def language_of(loaded: Loaded) -> str:
@@ -4391,6 +4408,7 @@ class BoothService:
         facts = [f for f in facts if not _cue_missing(f, text)]
         facts = self._plausible(loaded, dept, facts)
         facts = flank_not_chest(dept, text, facts)
+        facts = _mark_told_parts(text, facts)
         payload: dict[str, Any] = {
             "run_id": run_id,
             "facts": facts,

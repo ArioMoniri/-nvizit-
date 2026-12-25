@@ -218,3 +218,16 @@ def test_bilmiyorum_is_recorded_unknown(engine: SessionEngine) -> None:
     assert state.answers["cp_rest_20min"]["value"] == "unknown"
     assert "y_red_flag_unknown" in state.triage["rules_fired"]
     assert "r_cp_rest_20min" not in state.triage["rules_fired"]
+
+
+@pytest.mark.parametrize(
+    ("story", "part"),
+    [
+        ("Yatarken değil, yürürken de değil; yarım saattir göğsüm ağrıyor.", "duration"),
+        ("Yatarken başladı, yarım saattir göğsüm ağrıyor.", None),
+    ],
+)
+def test_a_denied_rest_word_says_no_rest(story: str, part: str | None) -> None:
+    # Verifier defect 4: "yatarken değil" is no rest; the check asks it.
+    start = story.index("yarım")
+    assert told_part("cp_rest_20min", "yes", story, start, start + 10) == part

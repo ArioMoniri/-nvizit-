@@ -3730,7 +3730,9 @@ def told_part(item_id: str, value: Any, text: str, start: int, end: int) -> str 
     rights = [i for i in (text.find(c, end) for c in ".!?\n") if i >= 0]
     sentence = text[left : min(rights) if rights else len(text)]
     words = [fold(m.group()) for m in re.finditer(r"\w+", sentence)]
-    return None if any(w.startswith(_AT_REST) for w in words) else "duration"
+    # Verifier defect 4: a rest word denied ("yatarken değil") says no rest.
+    said = [k for k, w in enumerate(words) if w.startswith(_AT_REST) and "degil" not in words[k + 1 : k + 3]]
+    return None if said else "duration"
 
 
 def _rest_minutes(words: list[str]) -> int | None:

@@ -197,3 +197,12 @@ The packs of revision 33 (owner decisions 151, 152 and 155, on-site sim items 2 
 ## Pack revision 38 (2026-12-23): signed 2026-12-23 (owner decision 201)
 
 The packs of revision 38 (the reconciliation of revisions 31 and 33) were signed by the owner in the clinician role on 2026-12-23 (decision 201); the signed wording is listed in docs/review/signoff-r38.md and the hashes are in the signed table of content/packs/SIGNOFF.md.
+
+## Pack revision 44 (2026-12-26): awaiting clinical re-signoff
+
+C-SIM verify-5 finding 13 (C-MED ruling (a)): `kardiyoloji` `cp_rest_20min` gains two told-check texts, used only when the story told a chest pain lasting 20 minutes or more and said no word of rest. They state only what was said and ask the rest:
+
+- `text_told_duration_tr`: «Göğüs ağrınızın 20 dakikadan uzun sürdüğünü söylediniz. Dinlenirken mi başladı?»
+- `text_told_duration_proxy_tr`: «Hastanın göğüs ağrısının 20 dakikadan uzun sürdüğünü söylediniz. Dinlenirken mi başladı?»
+
+AI-drafted en/ar/ru lines are under `told_duration` / `told_proxy_duration` in content/packs/i18n. No item, rule, option or threshold changed. The hash is under "Pending re-signoff" in content/packs/SIGNOFF.md (row 44), awaiting the owner's sign-off in the clinician role.

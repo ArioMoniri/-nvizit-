@@ -63,3 +63,18 @@ async def test_evet_records_red_and_hayir_asks_the_chest_red_flags(pod_factory, 
     assert [r["v"] for r in rows] == [value], rows
     if value == "no":
         assert {"cp_breathless", "cp_crescendo", "syncope"} <= set(asked), asked
+
+
+def test_a_model_fact_gets_the_told_part_too() -> None:
+    # Verifier defect 3: the model's cp_rest_20min "yes" from a duration-only story is marked like the
+    # rules fill's; with a rest word, or with a part already set, it is left as it is.
+    from onvizit_api.booth_service import _mark_told_parts
+
+    story = "Yarım saattir göğsümde ezici bir ağrı var."
+    model = {"item_id": "cp_rest_20min", "value": "yes", "spans": [{"start": 0, "end": 21}], "run_id": "r"}
+    bare = {"item_id": "cp_rest_20min", "value": "yes", "run_id": "r"}
+    other = {"item_id": "cp_cold_sweat", "value": "yes", "spans": [{"start": 0, "end": 5}]}
+    out = _mark_told_parts(story, [model, bare, other])
+    assert [f.get("told_part") for f in out] == ["duration", "duration", None]
+    rest = {"item_id": "cp_rest_20min", "value": "yes", "spans": [{"start": 0, "end": 10}]}
+    assert _mark_told_parts("Otururken başladı, yarım saattir ağrıyor.", [rest])[0].get("told_part") is None
