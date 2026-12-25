@@ -228,7 +228,9 @@ test("beeping fake mic, what-we-heard off (decision 208): her line is not cut, a
     const v = VIEWS[VIEW];
     await page.mouse.click(v.width / 2, Math.round(v.height * 0.3));
     await booth.until("mic frames", () => mic.frames() > 10, 30_000);
-    await booth.wait(4000);
+    // The question has been said (hotfix 1.0.0a: Vela's introduction may come first): a reading over her line is not an answer.
+    await booth.until("question said", () => { const i = booth.p2.findIndex((e) => e.ev === "line2" && /Ağrı kolunuza/.test(String((e as { text?: string }).text))); return i >= 0 && booth.p2.slice(i).some((e) => e.ev === "ended"); }, 60_000);
+    await booth.wait(1000);
     const sentBefore = api.posts("/answers").length;
     const at = booth.p2.at(-1)?.t ?? 0;
     mic.final("hayır");
