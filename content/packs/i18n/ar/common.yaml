@@ -15,7 +15,7 @@
 translation_version: 1
 pack_id: common
 language: ar
-source_sha256: e5a7aabccba3d0e86c847a5bdd530ac724304817b2c6c2d0c3fa672cbe9caf46
+source_sha256: e5064b47a30f38be94ab6b4b9ec20ae8f3c921ce3ec4768307b3d06959334e5a
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-19"}
 sections:
@@ -97,7 +97,7 @@ items:
     text: هل هناك احتمال أن تكوني حاملًا الآن؟
     proxy: "هل هناك احتمال أن تكون المريضة حاملًا الآن؟"
     help: نسأل عن ذلك لكي تكون الفحوص التي ستُجرى آمنة لكم.
-    # Finding 12 (revision 46): AI drafts of the re-ask, awaiting the owner's sign-off.
+    # Finding 12 (revision 46): AI drafts of the re-ask, signed by the owner 2026-12-26 (via the orchestrator).
     told_restated: "ذكرتم وجود حمل. هل يوجد حمل الآن؟"
     told_proxy_restated: "ذكرتم أن المريضة حامل. هل المريضة حامل الآن؟"
   pregnancy_stated_later:

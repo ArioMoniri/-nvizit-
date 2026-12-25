@@ -200,6 +200,9 @@ The packs of revision 38 (the reconciliation of revisions 31 and 33) were signed
 
 ## Pack revision 44 (2026-12-26): awaiting clinical re-signoff
 
+Owner signed the wording, the new RED rule and the removal of `y_chest_pain_exertion` on 2026-12-26 (relayed by the
+orchestrator in chat); the pack hash waits for C-MED's medical gate.
+
 C-SIM verify-5 finding 13 (C-MED ruling (a)): `kardiyoloji` `cp_rest_20min` gains two told-check texts, used only when the story told a chest pain lasting 20 minutes or more and said no word of rest. They state only what was said and ask the rest:
 
 - `text_told_duration_tr`: «Göğüs ağrınızın 20 dakikadan uzun sürdüğünü söylediniz. Dinlenirken mi başladı?»
@@ -212,6 +215,9 @@ AI-drafted en/ar/ru lines are under `told_duration` / `told_proxy_duration` in c
 C-SIM verify-5 finding 10: in `kadin_dogum`, in a pregnancy, the signed pre-eclampsia warning signs (`obs_severe_headache_vision`, `obs_upper_abdominal_pain`, `obs_sudden_swelling`) and the signed week question (`gestation_weeks`) are asked before the severity, the allergies, the medicines and the history block (precedence rows; tiers unchanged). Ordering only: no wording, option, rule or threshold changed, and no translated text (en/ar/ru re-pinned). The hash is under "Pending re-signoff" in content/packs/SIGNOFF.md (row 45), awaiting the owner's sign-off in the clinician role.
 
 ## Pack revision 46 (2026-12-26): awaiting clinical re-signoff
+
+Owner signed the wording on 2026-12-26 (relayed by the orchestrator in chat); the hashes wait for C-MED's medical
+gate.
 
 C-SIM verify-5 finding 12 (C-MED ruling (c)): a patient answers «Hayır» to the pregnancy question and a later reply
 states a pregnancy («Hamileyim, 26 haftalığım»). The pregnancy question is put once more, at once, before the next

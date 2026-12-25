@@ -5538,10 +5538,24 @@ def _pregnancy_now(words: Sequence[str]) -> bool:
     return own or weeks or follow
 
 
+#: Finding 12 (verifier): someone else's pregnancy ("annem hamile", "kızım gebe", "eşim hamile").
+_OTHER_PERSON = re.compile(
+    r"^(?:anne|kiz|ogl|es(?:im|i)|kar[iı]m|kardes|abla|yenge|gelin|arkadas|komsu|baci|teyze|hala|kuzen|"
+    r"torun|yegen)\w*$"
+)
+
+
 def pregnancy_stated_now(text: str) -> bool:
     """Finding 12 (C-MED ruling (c)): the reply states a pregnancy now (:func:`_pregnancy_now`): the API puts
-    a pregnancy answered "no" once again as a check («Hamile olduğunuzu söylediniz…»)."""
-    return _pregnancy_now([w for w in tokens(text) if w.isalnum()])
+    a pregnancy answered "no" once again as a check («Hamile olduğunuzu söylediniz…»). A first-person word
+    ("hamileyim", "26 haftalığım") always counts; otherwise never when the reply names another person
+    ("annem hamile"), whose pregnancy is not the patient's."""
+    words = [w for w in tokens(text) if w.isalnum()]
+    if not _pregnancy_now(words):
+        return False
+    if any(w in ("hamileyim", "gebeyim") or _OWN_WEEKS.match(w) for w in words):
+        return True
+    return not any(_OTHER_PERSON.match(w) for w in words)
 
 
 def _pregnancy_in_reply(item: ItemTerms, text: str, got: Understanding) -> Understanding:

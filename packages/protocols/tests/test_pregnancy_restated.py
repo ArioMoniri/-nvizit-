@@ -173,6 +173,8 @@ def test_p2_no_keeps_no_and_the_staff_line(engine: SessionEngine, repo: PackRegi
     assert state.answers["pregnancy"]["value"] == "no"
     assert state.answers["pregnancy_stated_later"]["value"] == SAID
     assert "gestation_weeks" not in state.answers
+    # The week told with the statement is set aside: never checked next to a pregnancy denied (verifier).
+    assert not [p for p in state.pending_confirmations if p["item_id"] == "gestation_weeks"]
     assert state.triage["level"] != "RED"
     # Asked once: the re-ask is not put a second time.
     assert sum(1 for item_id, c in asked if item_id == "pregnancy" and c) == 1
@@ -182,6 +184,7 @@ def test_p3_unknown_opens_the_obstetric_flags(engine: SessionEngine, repo: PackR
     asked, state = _visit(engine, repo, "unknown")
     after = _after_reask(asked)
     assert set(OBSTETRIC) <= set(after)
+    assert "gestation_weeks" not in after and "gestation_weeks" not in state.answers
     assert state.answers["pregnancy"]["value"] == "unknown"
     assert state.answers["pregnancy_stated_later"]["value"] == SAID
 
@@ -237,6 +240,10 @@ def test_the_wording_is_the_reviewed_one(repo: PackRegistry) -> None:
         ("gebelik istiyorum", False),
         ("Gebelik testim negatif", False),
         ("karnımda ağrı var", False),
+        ("annem hamile", False),
+        ("kızım hamile, ben değil", False),
+        ("eşim gebe", False),
+        ("annem de hamileyken böyleydi, ben de hamileyim", True),
     ],
 )
 def test_the_api_reads_a_statement_of_pregnancy(text: str, stated: bool) -> None:

@@ -1278,6 +1278,10 @@ class SessionEngine:
                     self._record(acc, item_id, value, self._span_evidence(parted), "narrative")
                 if parted.told_part == "restated":
                     self._drop_orphaned_follow_ups(acc, {e.item_id})
+                    if e.value != "yes":
+                        # Verifier (criterion 4): what the same reply told under the pregnancy ("26 haftalık")
+                        # is set aside on a «Hayır» or «Bilmiyorum»: never checked next to a pregnancy denied.
+                        self._set_aside_told_under(acc, self.registry.pack(acc.department), parted)
             if was_yes and e.value != "yes":
                 self._drop_child_list(acc, e.item_id)
             if told:
@@ -1772,6 +1776,19 @@ class SessionEngine:
                     f.item_id, f.value, spans, ref, voice, origin="reply", appends=f.appends
                 )
 
+    @staticmethod
+    def _set_aside_told_under(acc: _Acc, pack: CompiledPack, parted: _Fact) -> None:
+        """Finding 12: the pending facts of the reply that stated the pregnancy (same text) whose item is not
+        open now (``gestation_weeks`` after a «Hayır») are set aside (``retracted``), so neither the end check
+        nor the summary shows them."""
+        modules, items = active_modules(pack, {k: v["value"] for k, v in acc.answers.items()})
+        for f in acc.facts.values():
+            if f.status != "pending" or f.text_ref != parted.text_ref or f.item_id not in pack.items:
+                continue
+            module = pack.items[f.item_id].module
+            if module is not None and module not in modules and f.item_id not in items:
+                f.status = "retracted"
+
     def _restated(
         self, acc: _Acc, pack: CompiledPack, e: ev.FactsExtracted, n: int, f: Any, ref: str
     ) -> None:
@@ -1783,6 +1800,10 @@ class SessionEngine:
         stated value, "Hayır" keeps "no", "Bilmiyorum" is unknown. A later statement is the staff line only.
         Never triage of its own: the item's answer decides, as before (P2)."""
         related = [(r.item_id, r.value) for r in f.related if r.item_id in pack.items]
+        if acc.red is not None:
+            # After RED nothing is asked again: the answer stands (verifier: never left unanswered).
+            self._drop_fact(acc, e, n, "after_red")
+            return
         if acc.answers.get(f.item_id, {}).get("value") != "no" or not related:
             self._drop_fact(acc, e, n, "item_covered")
             return

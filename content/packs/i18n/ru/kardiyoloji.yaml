@@ -5,13 +5,13 @@
 # Re-pinned to pack revision 33 (decisions 151 and 152, 2026-12-22): the `told`/`told_proxy` lines (decision 152)
 # and any new item of this revision, signed by the owner in the clinician role on 2026-12-23 (decision 160) on the
 # AI-draft basis of decision 144 (AI translation, to be reviewed by a native speaker); no other translated text changed.
-# Re-pinned to pack revision 44 (C-SIM verify-5 finding 13, C-MED ruling (a); SIGNOFF.md row 44, owner sign-off pending):
+# Re-pinned to pack revision 44 (C-SIM verify-5 finding 13, C-MED ruling (a); SIGNOFF.md row 44, owner signed 2026-12-26 via the orchestrator):
 # the told duration check of `cp_rest_20min` (`told_duration`, `told_proxy_duration`), AI drafts on the basis of
 # decision 144 (to be reviewed by a native speaker); no other translated text changed.
 translation_version: 1
 pack_id: kardiyoloji
 language: ru
-source_sha256: 2fb3e509d62316a87497f913e27bc1cae80dcfe5cf511b159fa1fcc8360d4ecc
+source_sha256: ea57668451e4f52886c2faaa3ec0bd0c864857859b1d7c974d846d3b05641873
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-19"}
 department_name: Кардиология
