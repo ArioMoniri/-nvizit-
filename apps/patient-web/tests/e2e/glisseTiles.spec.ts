@@ -112,12 +112,13 @@ for (const [size, viewport] of Object.entries(SIZES)) {
       const cards = await measure(page);
       const ratios = await contrast(page);
       log({ shot: "cards", browser: browserName, size, cards, contrast: ratios, html: await page.evaluate(() => document.documentElement.getAttribute("data-glisse-refraction")) });
-      expect(cards.length).toBe(3);
+      // the three smoking answers with their objects, and "Bilmiyorum" (allow_unknown) with its quiet mark
+      expect(cards.length).toBe(4);
+      expect(cards.slice(0, 3).map((c) => c.icon)).toEqual(["cig-lit", "cig-snapped", "no-smoking"]);
       for (const c of cards) {
         expect(c.layer && c.layerShown, `${c.name} has its glass`).toBe(true);
         expect(c.refraction, `${c.name} never bends`).toBe("off");
         expect(Math.min(c.w, c.h), `${c.name} is a 64 px+ target`).toBeGreaterThanOrEqual(64);
-        expect(c.icon, `${c.name} keeps its object`).not.toBeNull();
       }
       for (const r of ratios) expect(r.ratio, `${r.name} AA on the card`).toBeGreaterThanOrEqual(4.5);
       // Chosen, mid-movement: the tint, the ring and the check over the glass.
