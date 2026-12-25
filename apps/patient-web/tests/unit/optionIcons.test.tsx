@@ -391,10 +391,12 @@ describe("v1.0.1: the answer cards on the Glisse material (flat)", () => {
     expect(container.querySelector('button.sg-opt [data-icon="cig-lit"]')).not.toBeNull();
   });
 
-  it("the card's look is set through Glisse tokens only, never Glisse's own classes, clip-path or overflow", () => {
+  it("Glisse adds only its rim (tokens on its glass element, never its own styles), no clip-path or overflow", () => {
     const css = readFileSync(join(__dirname, "../../src/app/material-tiles.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
     expect(css).toContain("--lg-glass");
-    expect(css).not.toMatch(/clip-path|overflow\s*:|\[data-glisse\]|backdrop-filter/);
+    expect(css).not.toMatch(/clip-path|overflow\s*:|\[data-glisse\]/);
+    // the card keeps its own frost; Glisse's flat glass adds only its rim (clear, unfrosted: as the dock, 6235972c5)
+    expect(css).toMatch(/\.mt-glass\.lg-glass\s*\{[^}]*--lg-glass:\s*transparent;[^}]*--lg-blur:\s*0px;/);
     // Glisse's glass element is only ever given its tokens (it sets them itself, so they go there), never styled
     for (const [, sel, body] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
       if (!/\.lg-/.test(sel!)) continue;

@@ -1,80 +1,66 @@
-/* v1.0.1 (owner, Glisse phase 1): the answer cards (Dock.tsx Options) on the Glisse material: frost, tint and the
-   lit rim, never a bend (MaterialLayer kind="flat"; the page never bends, layout.tsx). Our colours and sizes
-   stay: the tint is the card's own colour, a little see-through, set only through Glisse's --lg-* tokens; the
-   shape is the card's border-radius (inherited by the layer). The card's edge, the chosen ring and its shadow
-   move to ::after so they paint over the glass (the layer sits under the content, inside the card's stacking
-   context). Icons, clips, the check and every state keep their rules in tiles.css.
+/* v1.0.1 (owner, Glisse phase 1): the answer cards (Dock.tsx Options) on the material: frost, tint and the lit
+   rim, never a bend. As the dock (stage/material, 6235972c5): the card keeps its own fill and frost (its colour a
+   little see-through, the blur and a light lift behind it), and Glisse's flat glass (MaterialLayer kind="flat")
+   adds only its lit rim: its tokens, set on Glisse's glass element itself (Glisse sets them there, so an inherited
+   value would lose), are a clear, unfrosted glass. The shape is the card's border-radius (inherited by the layer).
+   The card's edge, chosen ring and shadow stay its own (tiles.css); icons, clips, the check and every state keep
+   their rules there.
    Today's plain card under reduced motion, reduced transparency, more contrast, forced colours and the booth's
    own motion setting (html[data-motion="reduce"], as stage/material's quietMaterial). */
 
 .stg .sg-opt:has(> .mt-layer) {
   isolation: isolate;
-  background: transparent;
-  box-shadow: none;
+  background: rgb(255 255 255 / 0.8); /* --card #fff */
+  -webkit-backdrop-filter: blur(14px) saturate(1.5);
+  backdrop-filter: blur(14px) saturate(1.5);
 }
-/* the tokens go on Glisse's glass element itself: Glisse sets them there ([data-variant]), so an inherited value
-   would lose (as stage/material/material.css) */
-.stg .sg-opt > .mt-layer > .mt-glass.lg-glass {
-  --lg-glass: rgb(255 255 255 / 0.8); /* --card #fff */
-  --lg-blur: 14px;
+.stg .sg-opt[aria-pressed="true"]:has(> .mt-layer),
+.stg .sg-opt[aria-pressed="true"]:active:not(:disabled):has(> .mt-layer) {
+  background: rgb(238 244 254 / 0.9); /* --card-on #eef4fe */
 }
-.stg .sg-opt:has(> .mt-layer)::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  pointer-events: none;
-  box-shadow: var(--card-edge);
-  transition: box-shadow var(--d-quick);
-}
-/* chosen: the card-on tint, the same 2.75 px accent ring inside the edge and the accent shadow */
-.stg .sg-opt[aria-pressed="true"]:has(> .mt-layer) {
-  background: transparent;
-  box-shadow: none;
-}
-.stg .sg-opt[aria-pressed="true"] > .mt-layer > .mt-glass.lg-glass {
-  --lg-glass: rgb(238 244 254 / 0.9); /* --card-on #eef4fe */
-}
-.stg .sg-opt[aria-pressed="true"]:has(> .mt-layer)::after {
-  box-shadow:
-    inset 0 0 0 0.172rem var(--sg-accent),
-    0 10px 22px -14px rgba(26, 102, 224, 0.5);
-}
-/* pressed: the press colour on the glass (the card still gives under the finger, tiles.css) */
 .stg .sg-opt:active:not(:disabled):has(> .mt-layer) {
-  background: transparent;
+  background: rgb(244 244 242 / 0.86); /* --card-press #f4f4f2 */
 }
-.stg .sg-opt:active:not(:disabled) > .mt-layer > .mt-glass.lg-glass {
-  --lg-glass: rgb(244 244 242 / 0.86); /* --card-press #f4f4f2 */
-}
-.stg .sg-opt[aria-pressed="true"]:active:not(:disabled) > .mt-layer > .mt-glass.lg-glass {
-  --lg-glass: rgb(238 244 254 / 0.9);
+/* Glisse: the rim's light only */
+.stg .sg-opt > .mt-layer > .mt-glass.lg-glass {
+  --lg-glass: transparent;
+  --lg-blur: 0px;
+  --lg-shadow: transparent;
+  --lg-drop: transparent;
 }
 
 /* ── the plain card ───────────────────────────────────────────────────────────────────────────────────── */
-@media (prefers-reduced-motion: reduce), (prefers-reduced-transparency: reduce) {
+@media (prefers-reduced-motion: reduce), (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
   .stg .sg-opt > .mt-layer {
     display: none;
   }
   .stg .sg-opt:has(> .mt-layer) {
     isolation: auto;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+@media (prefers-reduced-motion: reduce), (prefers-reduced-transparency: reduce) {
+  .stg .sg-opt:has(> .mt-layer) {
     background: var(--card);
-    box-shadow: var(--card-edge);
   }
-  .stg .sg-opt:has(> .mt-layer)::after {
-    content: none;
-  }
-  .stg .sg-opt[aria-pressed="true"]:has(> .mt-layer) {
+  .stg .sg-opt[aria-pressed="true"]:has(> .mt-layer),
+  .stg .sg-opt[aria-pressed="true"]:active:not(:disabled):has(> .mt-layer) {
     background: var(--card-on);
-    box-shadow:
-      inset 0 0 0 0.172rem var(--sg-accent),
-      0 10px 22px -14px rgba(26, 102, 224, 0.5);
   }
   .stg .sg-opt:active:not(:disabled):has(> .mt-layer) {
     background: var(--card-press);
   }
+}
+/* more contrast: the real borders on white of tiles.css (their backgrounds; the borders are tiles.css's) */
+@media (prefers-contrast: more) {
+  .stg .sg-opt:has(> .mt-layer),
+  .stg .sg-opt:active:not(:disabled):has(> .mt-layer) {
+    background: #fff;
+  }
+  .stg .sg-opt[aria-pressed="true"]:has(> .mt-layer),
   .stg .sg-opt[aria-pressed="true"]:active:not(:disabled):has(> .mt-layer) {
-    background: var(--card-on);
+    background: var(--sel);
   }
 }
 html[data-motion="reduce"] .stg .sg-opt > .mt-layer {
@@ -83,46 +69,13 @@ html[data-motion="reduce"] .stg .sg-opt > .mt-layer {
 html[data-motion="reduce"] .stg .sg-opt:has(> .mt-layer) {
   isolation: auto;
   background: var(--card);
-  box-shadow: var(--card-edge);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
-html[data-motion="reduce"] .stg .sg-opt:has(> .mt-layer)::after {
-  content: none;
-}
-html[data-motion="reduce"] .stg .sg-opt[aria-pressed="true"]:has(> .mt-layer) {
-  background: var(--card-on);
-  box-shadow:
-    inset 0 0 0 0.172rem var(--sg-accent),
-    0 10px 22px -14px rgba(26, 102, 224, 0.5);
-}
-html[data-motion="reduce"] .stg .sg-opt:active:not(:disabled):has(> .mt-layer) {
-  background: var(--card-press);
-}
+html[data-motion="reduce"] .stg .sg-opt[aria-pressed="true"]:has(> .mt-layer),
 html[data-motion="reduce"] .stg .sg-opt[aria-pressed="true"]:active:not(:disabled):has(> .mt-layer) {
   background: var(--card-on);
 }
-/* more contrast: the real borders on white of tiles.css */
-@media (prefers-contrast: more) {
-  .stg .sg-opt > .mt-layer {
-    display: none;
-  }
-  .stg .sg-opt:has(> .mt-layer) {
-    isolation: auto;
-    background: #fff;
-    box-shadow: inset 0 0 0 0.125rem var(--ink);
-  }
-  .stg .sg-opt:has(> .mt-layer)::after {
-    content: none;
-  }
-  .stg .sg-opt[aria-pressed="true"]:has(> .mt-layer),
-  .stg .sg-opt[aria-pressed="true"]:active:not(:disabled):has(> .mt-layer) {
-    background: var(--sel);
-    box-shadow: inset 0 0 0 0.25rem var(--sg-accent);
-  }
-}
-/* forced colours: the system draws the card (tiles.css outlines) */
-@media (forced-colors: active) {
-  .stg .sg-opt > .mt-layer,
-  .stg .sg-opt:has(> .mt-layer)::after {
-    display: none;
-  }
+html[data-motion="reduce"] .stg .sg-opt:active:not(:disabled):has(> .mt-layer) {
+  background: var(--card-press);
 }
