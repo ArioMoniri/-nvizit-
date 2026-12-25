@@ -367,3 +367,35 @@ describe("option icons (bundled object pictures, mapped by signed code)", () => 
       }));
   });
 });
+
+describe("v1.0.1: the answer cards on the Glisse material (flat)", () => {
+  it("every card has one flat, hidden glass layer first; names, icons and the chosen state are unchanged", () => {
+    const { container } = render(
+      <I18nProvider lang="tr">
+        <Options label="Sigara" picked={["current"]} options={[{ code: "current", label: "Evet, içiyorum" }, { code: "never", label: "Hiç içmedim" }]} item="smoking" onPick={() => undefined} />
+      </I18nProvider>,
+    );
+    const cards = Array.from(container.querySelectorAll<HTMLButtonElement>("button.sg-opt"));
+    expect(cards.length).toBeGreaterThanOrEqual(2);
+    for (const card of cards) {
+      const layer = card.firstElementChild as HTMLElement;
+      expect(layer).toHaveClass("mt-layer");
+      expect(layer).toHaveAttribute("aria-hidden", "true");
+      expect(layer).toHaveAttribute("data-glisse-refraction", "off");
+      expect(layer.querySelectorAll("[data-glisse]")).toHaveLength(1);
+      expect(card.querySelectorAll(".mt-layer")).toHaveLength(1);
+      expect(layer.textContent).toBe("");
+    }
+    expect(screen.getByRole("button", { name: /Evet, içiyorum/ })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: /Hiç içmedim/ })).toHaveAttribute("aria-pressed", "false");
+    expect(container.querySelector('button.sg-opt [data-icon="cig-lit"]')).not.toBeNull();
+  });
+
+  it("the card's look is set through Glisse tokens only, never Glisse's own classes, clip-path or overflow", () => {
+    const css = readFileSync(join(__dirname, "../../src/app/material-tiles.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    expect(css).toContain("--lg-glass");
+    expect(css).not.toMatch(/clip-path|overflow\s*:|\.lg-|\[data-glisse\]|backdrop-filter/);
+    // the plain card under the quiet preferences and the booth's own motion setting
+    for (const q of ["prefers-reduced-motion: reduce", "prefers-reduced-transparency: reduce", "prefers-contrast: more", "forced-colors: active", 'html[data-motion="reduce"]']) expect(css).toContain(q);
+  });
+});

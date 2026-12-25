@@ -32,6 +32,8 @@ import "./report.css";
 import "./tc.css";
 // v1.0.1: our tokens on the Glisse material (stage/material).
 import "@/stage/material/material.css";
+// v1.0.1: the answer cards on the material (C-ICONS; after the material it refines).
+import "./material-tiles.css";
 
 export const metadata: Metadata = {
   title: "Önvizit",

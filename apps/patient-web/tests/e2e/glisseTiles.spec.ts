@@ -1,0 +1,139 @@
+import { expect, test, type Browser } from "@playwright/test";
+import { appendFileSync, mkdirSync } from "node:fs";
+import { FixtureApi } from "./fixtureApi";
+
+/**
+ * v1.0.1 Glisse phase 1 (owner): the answer cards (smoking, with their designed objects and movements) on the flat
+ * Glisse material: frost, tint and the lit rim, never a bend. Proof screenshots at laptop and kiosk sizes (the
+ * cards, one chosen mid-movement) plus the plain card under reduced motion, and the numbers: each card's hit size
+ * (≥ 64 px), its layer never bending, the name's contrast on the card (AA ≥ 4.5) and the icon still there.
+ */
+const SIZES = { laptop: { width: 1440, height: 900 }, "kiosk-portrait": { width: 1080, height: 1920 } } as const;
+const OUT = "test-results/proof";
+const SMOKING = {
+  item_id: "smoking",
+  kind: "single_choice",
+  label_tr: "Sigara içiyor musunuz?",
+  allow_unknown: true,
+  options: [
+    { code: "current", text_tr: "Evet, içiyorum" },
+    { code: "former", text_tr: "Eskiden içerdim" },
+    { code: "never", text_tr: "Hiç içmedim" },
+  ],
+};
+const log = (row: object) => {
+  mkdirSync(OUT, { recursive: true });
+  appendFileSync(`${OUT}/tiles.jsonl`, JSON.stringify(row) + "\n");
+  console.log("TILES " + JSON.stringify(row));
+};
+
+async function open(browser: Browser, viewport: { width: number; height: number }, reducedMotion: "reduce" | "no-preference") {
+  const ctx = await browser.newContext({ viewport, hasTouch: viewport.width < 1200, locale: "tr-TR", serviceWorkers: "block", reducedMotion });
+  const page = await ctx.newPage();
+  await new FixtureApi({ resumeAt: "question_1", firstQuestion: SMOKING, presentation: { host: { intro_lines: [] } } }).install(page);
+  await page.addInitScript(() => {
+    window.sessionStorage.setItem("onvizit.consents", JSON.stringify(["health_data_processing", "ai_processing_cross_border"]));
+    (window as unknown as { __ONVIZIT_BEND__?: string }).__ONVIZIT_BEND__ = "on"; // even where the Island may bend, the cards never do
+  });
+  await page.goto("/");
+  await expect(page.locator("button.sg-opt").first()).toBeVisible({ timeout: 60_000 });
+  await page.waitForTimeout(1500); // the cards' entrance
+  return { ctx, page };
+}
+
+/** WCAG relative-luminance contrast of the name's ink on the card, sampled from the rendered pixels around it. */
+async function measure(page: import("@playwright/test").Page) {
+  return page.evaluate(() =>
+    [...document.querySelectorAll<HTMLButtonElement>("button.sg-opt")].map((b) => {
+      const r = b.getBoundingClientRect();
+      const layer = b.querySelector<HTMLElement>(":scope > .mt-layer");
+      const glass = layer?.querySelector<HTMLElement>("*");
+      const cs = glass ? getComputedStyle(glass) : null;
+      return {
+        name: b.querySelector(".sg-lb")?.textContent?.trim(),
+        w: Math.round(r.width),
+        h: Math.round(r.height),
+        pressed: b.getAttribute("aria-pressed"),
+        layer: !!layer,
+        layerShown: layer ? getComputedStyle(layer).display !== "none" : false,
+        refraction: layer?.closest("[data-glisse-refraction]")?.getAttribute("data-glisse-refraction") ?? null,
+        backdrop: cs ? (cs.backdropFilter || (cs as unknown as { webkitBackdropFilter?: string }).webkitBackdropFilter || "none") : null,
+        icon: b.querySelector("[data-icon]")?.getAttribute("data-icon") ?? null,
+        ink: getComputedStyle(b.querySelector(".sg-lb")!).color,
+      };
+    }),
+  );
+}
+
+/** The card's own colour behind the name, from a screenshot clip of the label's padding (no text pixels). */
+async function contrast(page: import("@playwright/test").Page) {
+  const out: { name: string; ratio: number }[] = [];
+  const cards = page.locator("button.sg-opt");
+  for (let i = 0; i < (await cards.count()); i++) {
+    const lb = cards.nth(i).locator(".sg-lb");
+    const box = await lb.boundingBox();
+    if (!box) continue;
+    const shot = await page.screenshot({ clip: { x: box.x, y: box.y, width: Math.max(2, box.width), height: Math.max(2, box.height) } });
+    const ratio = await page.evaluate(async (b64) => {
+      const img = new Image();
+      img.src = `data:image/png;base64,${b64}`;
+      await img.decode();
+      const c = document.createElement("canvas");
+      c.width = img.width;
+      c.height = img.height;
+      const g = c.getContext("2d")!;
+      g.drawImage(img, 0, 0);
+      const d = g.getImageData(0, 0, c.width, c.height).data;
+      const lum = (r: number, gg: number, bb: number) => {
+        const f = (v: number) => ((v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+        return 0.2126 * f(r) + 0.7152 * f(gg) + 0.0722 * f(bb);
+      };
+      let hi = 0;
+      let lo = 1;
+      for (let p = 0; p < d.length; p += 4) {
+        const l = lum(d[p]!, d[p + 1]!, d[p + 2]!);
+        hi = Math.max(hi, l);
+        lo = Math.min(lo, l);
+      }
+      return (hi + 0.05) / (lo + 0.05); // the lightest pixel is the card, the darkest the ink
+    }, shot.toString("base64"));
+    out.push({ name: ((await lb.textContent()) ?? "").trim(), ratio: Math.round(ratio * 100) / 100 });
+  }
+  return out;
+}
+
+for (const [size, viewport] of Object.entries(SIZES)) {
+  test(`the answer cards on the flat material (${size})`, async ({ browser, browserName }) => {
+    test.setTimeout(150_000);
+    const tag = `${browserName}-${size}`;
+    {
+      const { ctx, page } = await open(browser, viewport, "no-preference");
+      await page.screenshot({ path: `${OUT}/${tag}-tiles-1-cards.png` });
+      const cards = await measure(page);
+      const ratios = await contrast(page);
+      log({ shot: "cards", browser: browserName, size, cards, contrast: ratios, html: await page.evaluate(() => document.documentElement.getAttribute("data-glisse-refraction")) });
+      expect(cards.length).toBe(3);
+      for (const c of cards) {
+        expect(c.layer && c.layerShown, `${c.name} has its glass`).toBe(true);
+        expect(c.refraction, `${c.name} never bends`).toBe("off");
+        expect(Math.min(c.w, c.h), `${c.name} is a 64 px+ target`).toBeGreaterThanOrEqual(64);
+        expect(c.icon, `${c.name} keeps its object`).not.toBeNull();
+      }
+      for (const r of ratios) expect(r.ratio, `${r.name} AA on the card`).toBeGreaterThanOrEqual(4.5);
+      // Chosen, mid-movement: the tint, the ring and the check over the glass.
+      await page.locator("button.sg-opt").nth(2).click();
+      await page.waitForTimeout(350);
+      await page.screenshot({ path: `${OUT}/${tag}-tiles-2-chosen.png` });
+      log({ shot: "chosen", browser: browserName, size, cards: await measure(page) });
+      await ctx.close();
+    }
+    {
+      const { ctx, page } = await open(browser, viewport, "reduce");
+      await page.screenshot({ path: `${OUT}/${tag}-tiles-3-reduced-motion.png` });
+      const cards = await measure(page);
+      log({ shot: "reduced-motion", browser: browserName, size, cards });
+      for (const c of cards) expect(c.layerShown, `${c.name}: the plain card under reduced motion`).toBe(false);
+      await ctx.close();
+    }
+  });
+}

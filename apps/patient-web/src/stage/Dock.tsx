@@ -10,7 +10,7 @@ import { PICTURE_STEP, STEP_TZ, cardCap, columnsFor, fitPicture, initialOf, pict
 import { motionFor, playMotion } from "./iconMotion";
 import { CLIP_MS, clipSrc, iconClip } from "./iconClips";
 import { iconSrc, optionIcon } from "./optionIcons";
-import { KeyGlass } from "./material";
+import { KeyGlass, MaterialLayer } from "./material";
 
 const i = (n: number) => ({ "--i": n }) as CSSProperties;
 
@@ -299,6 +299,8 @@ export function Options({
       disabled={disabled}
       onClick={(e) => (quiet ? (drop(), onPick(o)) : pick(o, e.currentTarget, icon))}
     >
+      {/* v1.0.1: the card's surface is the Glisse material, flat (frost, tint, lit rim; never a bend). material-tiles.css */}
+      <MaterialLayer kind="flat" />
       <span className="sg-well">{icon ? picture(icon) : mark(o, quiet)}</span>
       <span className="sg-lb">
         {o.label}
