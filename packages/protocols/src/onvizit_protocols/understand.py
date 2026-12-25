@@ -134,7 +134,6 @@ from .item_vocab import (
 from .item_vocab import term_score as _term_score
 from .item_vocab import term_word as _term_word
 from .normalise_tr import FIRST_PERSON_VERB, collapse_repeats, respell_folded, stem_said
-from .story_context import pregnancy_stated
 
 __all__ = [
     "fall_only_denied",
@@ -5512,6 +5511,33 @@ _GYN_REASON_ITEM = "gyn_visit_reason"
 _FOLLOW_UP_WORDS = ("takib", "takip", "kontrol")
 
 
+#: Finding 12 (verifier): what may follow a pregnancy word and undo it: a denial ("hamile değilim"), a
+#: question ("hamile miyim"), the wish or plan to conceive ("gebe kalamıyorum", "gebelik istiyorum",
+#: "hamile olmak", "gebelik planlıyoruz"), a test said negative.
+_PREGNANCY_UNDONE = ("degil", "mi", "mu", "kal", "ol", "iste", "planl", "negatif", "yok")
+_PREGNANCY_STEMS = ("hamile", "gebe")
+#: "26 haftalığım", "haftalıkım": the week of the patient's own pregnancy (first person).
+_OWN_WEEKS = re.compile(r"^haftal[iı](?:g|k|y)?[iı]m$")
+
+
+def _pregnancy_now(words: Sequence[str]) -> bool:
+    """Finding 12 (verifier): the reply states a pregnancy now, in the patient's own words: a first-person
+    or bare pregnancy word ("hamileyim", "gebeyim", "26 haftalık gebe"), "26 haftalığım", or a pregnancy
+    noun with a follow-up word ("gebelik takibi"). Never with a denial, a question, the wish or plan to
+    conceive or a negative test anywhere after a pregnancy word; never "karnımda" alone."""
+    hits = [k for k, w in enumerate(words) if w.startswith(_PREGNANCY_STEMS)]
+    if any(w.startswith(_PREGNANCY_UNDONE) for k in hits for w in words[k + 1 : k + 3]):
+        return False
+    if any(w.startswith(("iste", "planl", "negatif")) for w in words):
+        return False
+    own = any(words[k] in ("hamile", "gebe", "hamileyim", "gebeyim", "hamiledir", "gebedir") for k in hits)
+    weeks = any(_OWN_WEEKS.match(w) for w in words)
+    follow = any(words[k].startswith(("gebelik", "hamilelik")) for k in hits) and any(
+        w.startswith(_FOLLOW_UP_WORDS) for w in words
+    )
+    return own or weeks or follow
+
+
 def _pregnancy_in_reply(item: ItemTerms, text: str, got: Understanding) -> Understanding:
     """Finding 12: a reply stating the pregnancy ("hamileyim", "26 haftalığım", "gebelik takibi") gives
     the last-period question no day count (the week of a pregnancy is no days since the last period: it
@@ -5521,18 +5547,7 @@ def _pregnancy_in_reply(item: ItemTerms, text: str, got: Understanding) -> Under
     if item.item_id not in (_LMP_ITEM, _GYN_REASON_ITEM) or got.intent is not None:
         return got
     words = [w for w in tokens(text) if w.isalnum()]
-    # "Gebe kalamıyorum", "hamile kalmak istiyoruz" (the wish to conceive) state no pregnancy.
-    wish = any(
-        w.startswith(("hamile", "gebe")) and k + 1 < len(words) and words[k + 1].startswith("kal")
-        for k, w in enumerate(words)
-    )
-    ongoing = not wish and (
-        pregnancy_stated(words)
-        or (
-            any(w.startswith(("gebelik", "hamilelik")) for w in words)
-            and any(w.startswith(_FOLLOW_UP_WORDS) for w in words)
-        )
-    )
+    ongoing = _pregnancy_now(words)
     if not ongoing:
         return got
     if item.item_id == _LMP_ITEM:

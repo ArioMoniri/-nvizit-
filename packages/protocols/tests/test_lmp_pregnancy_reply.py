@@ -45,7 +45,19 @@ def test_a_pregnancy_week_is_no_day_count(repo, text) -> None:
     assert interpret_answer(terms, text) == []
 
 
-@pytest.mark.parametrize(("text", "days"), [("20 gün önce", 20), ("3 haftadır gelmedi", 21), ("25", 25)])
+@pytest.mark.parametrize(
+    ("text", "days"),
+    [
+        ("20 gün önce", 20),
+        ("3 haftadır gelmedi", 21),
+        ("25", 25),
+        # Verifier of finding 12: no pregnancy stated (denied, asked, a negative test, "karnımda" alone).
+        ("hamile değilim, 10 gün önce", 10),
+        ("karnımda ağrı var, 10 gün önce başladı", 10),
+        ("Gebelik testim negatif, 12 gün önce", 12),
+        ("hamile miyim bilmiyorum 40 gün önce", 40),
+    ],
+)
 def test_days_are_still_read(repo, text, days) -> None:
     assert days in [u.value for u in understand(_terms(repo, "lmp_days_ago"), text).candidates]
 
@@ -67,6 +79,9 @@ def test_the_reply_tells_the_week(repo) -> None:
         ("gebelik takibi", "kontrol"),
         ("gebeyim, kontrole geldim", "kontrol"),
         ("gebe kalamıyorum", "gebelik_istegi"),
+        # Verifier of finding 12: the wish to conceive in the option's own words is never a pregnancy.
+        ("Gebelik isteği", "gebelik_istegi"),
+        ("gebelik istiyorum", "gebelik_istegi"),
     ],
 )
 def test_the_visit_reason(repo, text, code) -> None:
