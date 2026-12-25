@@ -65,6 +65,7 @@ import { lipsFallback, useLineVideos } from "./lineVideos";
 import { isBodySiteItem } from "./bodymap/sites";
 import { OPTIONS_AFTER_MS, optionsNow as revealNow, optionsShown as revealed, voiceAsking } from "./optionsReveal";
 import { useStageLayout } from "./useStageLayout";
+import { avatarStateOf, HostFigure } from "./avatar3d/HostFigure";
 import { completingAnswer, historyOf, journeyOf, litWords, newlyComplete, padSheetOf, readingMs } from "./view";
 
 /** Step lengths of the choreography (ms at natural speed): the glance at her notes, the turn away, the turn back. */
@@ -399,6 +400,12 @@ export default function StageScreen({
   const dockKindRef = useRef<DockSpec["kind"]>("none");
   const liveRef = useRef({ questionId, open: false });
   const micLive = micWanted && sttStatus === "listening";
+  // 3D Viva demo (renderer "3d" only): the patient's voice level, read by the figure each frame for small nods.
+  const sttLevel = useRef(0);
+  useEffect(() => {
+    sttLevel.current = micLive ? stt.level : 0;
+  });
+  const hostListenLevel = useCallback(() => sttLevel.current, []);
 
   useEffect(() => {
     io.current = {
@@ -2105,6 +2112,12 @@ export default function StageScreen({
         <>
           {!still && motes.count > 0 ? <CelebrationLayer count={motes.count} ms={1500} id={motes.n} origin="say" paused={busyPatient || quiet} /> : null}
           {presentation.mascot.enabled ? (
+            <HostFigure
+              renderer={presentation.mascot.renderer}
+              state={avatarStateOf(phase, sounding, micLive)}
+              text={step?.kind === "say" && phase === "speaking" ? step.line.text : null}
+              listenLevel={hostListenLevel}
+            >
             <Mascot
               className="sg-viva"
               preload={hostPreload}
@@ -2125,6 +2138,7 @@ export default function StageScreen({
                 toMascot({ type: "held", clip, on });
               }}
             />
+            </HostFigure>
           ) : null}
           {/* The colleague is seen only on video; by voice he is a caption with his name, never an avatar. */}
           {/* Vela is never seen: while she speaks the colleague's figure is not on the stage either. */}

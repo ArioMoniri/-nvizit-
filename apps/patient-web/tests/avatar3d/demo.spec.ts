@@ -1,0 +1,118 @@
+import { mkdirSync, writeFileSync } from "node:fs";
+import { expect, test, type Page } from "@playwright/test";
+
+/**
+ * 3D Viva demo page: she idles, listens, and says one of her Turkish lines with lip sync; screenshots of each
+ * state, the scene's numbers (fps, triangles, draw calls, GPU) written for the report, and the fallbacks to her
+ * video host (reduced motion; a software renderer when not forced).
+ */
+const OUT = "test-results/avatar3d";
+mkdirSync(OUT, { recursive: true });
+
+type Stats = { fps: number; frames: number; triangles: number; drawCalls: number; gpu: string; software: boolean; viseme: string; weight: number; pixelRatio: number; asset: string; state: string };
+const stats = (page: Page) => page.evaluate(() => window.__avatar3d?.() ?? null) as Promise<Stats | null>;
+const shot = (page: Page, project: string, name: string) => page.screenshot({ path: `${OUT}/${project}-${name}.png` });
+
+/** Frames per second over `ms`, from the scene's own frame count. */
+async function fpsOver(page: Page, ms: number): Promise<number> {
+  const a = await stats(page);
+  const t0 = Date.now();
+  await page.waitForTimeout(ms);
+  const b = await stats(page);
+  return a && b ? Math.round(((b.frames - a.frames) * 1000) / (Date.now() - t0)) : 0;
+}
+
+test("idle, listening and speaking a Turkish line with lip sync", async ({ page }, info) => {
+  const project = info.project.name;
+  await page.goto("/demo/avatar3d?force=1");
+  const main = page.locator("main[data-demo=avatar3d]");
+  await expect(main).not.toHaveAttribute("data-status", "loading", { timeout: 60_000 });
+  const status = await main.getAttribute("data-status");
+  const why = await main.getAttribute("data-why");
+  expect(status, `3D did not start here: ${why}`).toBe("ready");
+
+  await expect(main).toHaveAttribute("data-tour", "idle");
+  await page.waitForTimeout(800);
+  await shot(page, project, "1-idle");
+  const idleFps = await fpsOver(page, 1800);
+
+  await expect(main).toHaveAttribute("data-tour", "listening", { timeout: 10_000 });
+  await page.waitForTimeout(1200);
+  await shot(page, project, "2-listening");
+
+  await expect(main).toHaveAttribute("data-tour", "speaking", { timeout: 10_000 });
+  // The mouth, sampled through the line: shapes change with the sounds.
+  const seen = new Map<string, number>();
+  const t0 = Date.now();
+  let shots = 0;
+  let speakFrames = { a: 0, b: 0, t: 0 };
+  const first = await stats(page);
+  while (Date.now() - t0 < 30_000 && (await main.getAttribute("data-tour")) === "speaking") {
+    const s = await stats(page);
+    if (s && s.viseme !== "sil") seen.set(s.viseme, Math.max(seen.get(s.viseme) ?? 0, s.weight));
+    if (s && s.weight > 0.6 && s.viseme !== "sil" && shots < 3 && Date.now() - t0 > 600 * (shots + 1)) await shot(page, project, `3-speaking-${++shots}-${s.viseme}`);
+    await page.waitForTimeout(40);
+  }
+  const last = await stats(page);
+  if (first && last) speakFrames = { a: first.frames, b: last.frames, t: Date.now() - t0 };
+  await expect(main).toHaveAttribute("data-tour", "done", { timeout: 30_000 });
+  await page.waitForTimeout(600);
+  await shot(page, project, "4-idle-after");
+
+  const s = (await stats(page))!;
+  const metrics = {
+    project,
+    viewport: page.viewportSize(),
+    gpu: s.gpu,
+    software: s.software,
+    asset: s.asset,
+    triangles: s.triangles,
+    drawCalls: s.drawCalls,
+    pixelRatio: s.pixelRatio,
+    fpsIdle: idleFps,
+    fpsSpeaking: speakFrames.t > 0 ? Math.round(((speakFrames.b - speakFrames.a) * 1000) / speakFrames.t) : 0,
+    visemesSeen: Object.fromEntries([...seen.entries()].sort()),
+  };
+  writeFileSync(`${OUT}/${project}.json`, JSON.stringify(metrics, null, 2));
+  console.log(JSON.stringify(metrics));
+  expect(s.triangles).toBeLessThan(60_000);
+  // Lip sync: at least five different mouth shapes, well formed, during the line.
+  expect(seen.size).toBeGreaterThanOrEqual(5);
+  expect(Math.max(...seen.values())).toBeGreaterThan(0.6);
+  // Closed again after the line.
+  expect(s.viseme).toBe("sil");
+});
+
+test("reduced motion: her video host, never the 3D figure", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/demo/avatar3d?force=1");
+  const main = page.locator("main[data-demo=avatar3d]");
+  await expect(main).toHaveAttribute("data-status", "fallback");
+  await expect(main).toHaveAttribute("data-why", "reduced motion");
+  await expect(page.locator(".sg-viva img.is-on")).toBeVisible();
+  await expect(page.locator("canvas")).toHaveCount(0);
+});
+
+test("no GPU (software renderer) and not forced: her video host", async ({ page }) => {
+  await page.goto("/demo/avatar3d");
+  const main = page.locator("main[data-demo=avatar3d]");
+  await expect(main).not.toHaveAttribute("data-status", "loading", { timeout: 60_000 });
+  const st = await main.getAttribute("data-status");
+  const why = await main.getAttribute("data-why");
+  // CI renders WebGL in software: the booth would show her video there.
+  if (st === "fallback") {
+    expect(why).toMatch(/software renderer|no WebGL 2|slow/);
+    await expect(page.locator(".sg-viva img.is-on")).toBeVisible();
+  } else test.info().annotations.push({ type: "note", description: "a hardware GPU here: 3D ran without forcing" });
+});
+
+test("recording of the demo line: the figure and her voice in one file", async ({ page }, info) => {
+  test.skip(!info.project.name.startsWith("chromium-laptop"), "Chromium records media elements; one size is enough");
+  await page.goto("/demo/avatar3d?force=1&record=1");
+  const main = page.locator("main[data-demo=avatar3d]");
+  await expect(main).toHaveAttribute("data-status", "ready", { timeout: 60_000 });
+  await expect(main).toHaveAttribute("data-tour", "done", { timeout: 60_000 });
+  const b64 = await page.evaluate(() => window.__avatarRecording ?? Promise.resolve(""));
+  expect(b64.length).toBeGreaterThan(10_000);
+  writeFileSync(`${OUT}/demo-line.webm`, Buffer.from(b64, "base64"));
+});

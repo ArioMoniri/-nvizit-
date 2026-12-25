@@ -1,0 +1,138 @@
+# 3D Viva demo (off by default; for the owner's approval only). Builds the patient booth with the demo page,
+# synthesises one of her Turkish lines with an open speech synthesiser, and runs the demo's checks in Chromium and
+# WebKit at a laptop and a kiosk size: screenshots, fps, triangles, the asset and code sizes, a video of each run
+# and an in-page recording of the line with its voice. Runs only on the demo branch and by hand.
+name: avatar3d-demo
+
+on:
+  push:
+    branches: [claude/avatar3d-demo]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: avatar3d-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: "22"
+  FORCE_COLOR: "1"
+  NEXT_PUBLIC_ONVIZIT_AVATAR3D_DEMO: "1"
+  LINE: "Doktorunuz sizi çağırana kadar birlikte biraz sohbet edelim. Siz anlatın, ben not alayım; doktorunuz her şeyi baştan sormak zorunda kalmasın."
+
+jobs:
+  linux:
+    name: demo (Linux, Chromium + WebKit)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      # The demo adds `three`: the lockfile is resolved here (no installs on the developer's machine) and kept
+      # as an artifact to commit.
+      - run: pnpm install --frozen-lockfile || pnpm install --no-frozen-lockfile
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pnpm-lock
+          path: pnpm-lock.yaml
+          retention-days: 7
+      - name: the demo line's voice (espeak-ng, Turkish)
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq espeak-ng >/dev/null
+          mkdir -p apps/patient-web/public/stage/avatar3d
+          espeak-ng -v tr -s 140 -p 62 -w apps/patient-web/public/stage/avatar3d/demo-line.wav "$LINE"
+          ls -la apps/patient-web/public/stage/avatar3d
+      - run: pnpm --filter @onvizit/patient-web typecheck
+      - run: pnpm --filter @onvizit/patient-web lint
+      - run: pnpm --filter @onvizit/patient-web exec vitest run tests/unit/avatar3dVisemes.test.ts
+      - run: pnpm --filter "@onvizit/patient-web..." build
+      - name: sizes (the 3D code loads only when the renderer is "3d")
+        working-directory: apps/patient-web
+        run: |
+          {
+            echo "## 3D Viva demo: sizes"
+            echo
+            echo "| file | raw | gzip |"
+            echo "|---|---:|---:|"
+            for f in $(grep -l "WebGLRenderer\|viseme_" .next/static/chunks/*.js .next/static/chunks/**/*.js 2>/dev/null | sort -u); do
+              echo "| $(basename "$f") | $(stat -c %s "$f") | $(gzip -9c "$f" | wc -c) |"
+            done
+            echo
+            echo "Asset: the stand-in figure is built in code (0 bytes of model files). Demo voice: $(stat -c %s public/stage/avatar3d/demo-line.wav) bytes (CI only)."
+          } | tee -a "$GITHUB_STEP_SUMMARY" > ../../avatar3d-sizes.md
+      - run: pnpm --filter @onvizit/patient-web exec playwright install --with-deps chromium webkit
+      - name: demo checks
+        working-directory: apps/patient-web
+        run: pnpm exec playwright test -c playwright.avatar3d.config.ts
+      - name: report (metrics, mp4 of the line with its voice)
+        if: always()
+        working-directory: apps/patient-web
+        run: |
+          d=test-results/avatar3d
+          if [ -f $d/demo-line.webm ]; then ffmpeg -loglevel error -y -i $d/demo-line.webm -c:v libx264 -pix_fmt yuv420p -c:a aac $d/demo-line.mp4 || true; fi
+          {
+            echo "## 3D Viva demo: numbers per browser and size"
+            echo
+            echo "| run | GPU | tris | draws | fps idle | fps speaking | visemes seen |"
+            echo "|---|---|---:|---:|---:|---:|---|"
+            for j in $d/*.json; do
+              [ -f "$j" ] || continue
+              node -e 'const m=require(process.argv[1]);console.log(`| ${m.project} | ${m.gpu.slice(0,40)}${m.software?" (software)":""} | ${m.triangles} | ${m.drawCalls} | ${m.fpsIdle} | ${m.fpsSpeaking} | ${Object.keys(m.visemesSeen).join(" ")} |`)' "$PWD/$j"
+            done
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          # Playwright's run videos, named by project.
+          mkdir -p $d/videos
+          for v in test-results/*/video.webm; do [ -f "$v" ] && cp "$v" "$d/videos/$(basename "$(dirname "$v")").webm"; done
+          cp ../../avatar3d-sizes.md $d/ 2>/dev/null || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: avatar3d-demo-linux
+          path: apps/patient-web/test-results/avatar3d/
+          retention-days: 30
+
+  macos:
+    name: demo (macOS, WebKit)
+    runs-on: macos-15
+    timeout-minutes: 45
+    continue-on-error: true
+    env:
+      AVATAR3D_BROWSERS: webkit
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile || pnpm install --no-frozen-lockfile
+      - name: the demo line's voice (espeak-ng, Turkish)
+        run: |
+          brew install espeak-ng >/dev/null
+          mkdir -p apps/patient-web/public/stage/avatar3d
+          espeak-ng -v tr -s 140 -p 62 -w apps/patient-web/public/stage/avatar3d/demo-line.wav "$LINE"
+      - run: pnpm --filter "@onvizit/patient-web..." build
+      - run: pnpm --filter @onvizit/patient-web exec playwright install webkit
+      - name: demo checks
+        working-directory: apps/patient-web
+        run: pnpm exec playwright test -c playwright.avatar3d.config.ts
+      - name: report
+        if: always()
+        working-directory: apps/patient-web
+        run: |
+          d=test-results/avatar3d
+          mkdir -p $d/videos
+          for v in test-results/*/video.webm; do [ -f "$v" ] && cp "$v" "$d/videos/$(basename "$(dirname "$v")").webm"; done
+          for j in $d/*.json; do [ -f "$j" ] && cat "$j" | tee -a "$GITHUB_STEP_SUMMARY"; done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: avatar3d-demo-macos
+          path: apps/patient-web/test-results/avatar3d/
+          retention-days: 30

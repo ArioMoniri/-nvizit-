@@ -1,0 +1,155 @@
+"use client";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { setVoiceElement } from "@/lib/voiceClock";
+import { Avatar3D, type Avatar3DStatus } from "@/stage/avatar3d/Avatar3D";
+import type { AvatarState } from "@/stage/avatar3d/scene";
+
+/** One of her own intro lines (settings registry default, `host.intro_lines[1]`): no new wording. */
+const LINE = "Doktorunuz sizi çağırana kadar birlikte biraz sohbet edelim. Siz anlatın, ben not alayım; doktorunuz her şeyi baştan sormak zorunda kalmasın.";
+/** The demo line's voice: made in CI from the text (an open speech synthesiser), served with the demo build. */
+const AUDIO = "/stage/avatar3d/demo-line.wav";
+
+const BG = "#f1ece6";
+
+declare global {
+  interface Window {
+    /** The demo line's recording (`record=1`): the 3D canvas and the voice, one WebM as base64. */
+    __avatarRecording?: Promise<string>;
+  }
+}
+
+/**
+ * The figure's canvas and the voice, recorded together in the page (so sound and lips are in step in the file).
+ * Returns the stop. Chromium only (HTMLMediaElement.captureStream); elsewhere nothing is recorded.
+ */
+function record(a: HTMLAudioElement): (() => void) | null {
+  const canvas = document.querySelector<HTMLCanvasElement>("main canvas");
+  const cap = (a as HTMLAudioElement & { captureStream?: () => MediaStream }).captureStream;
+  if (!canvas || typeof canvas.captureStream !== "function" || typeof MediaRecorder !== "function") return null;
+  const stream = canvas.captureStream(30);
+  try {
+    // The voice track appears once the audio plays: added then.
+    const voice = cap?.call(a);
+    voice?.addEventListener("addtrack", (e) => stream.addTrack(e.track));
+    for (const t of voice?.getAudioTracks() ?? []) stream.addTrack(t);
+  } catch {
+    // video only
+  }
+  const type = ["video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm"].find((t) => MediaRecorder.isTypeSupported(t));
+  const rec = new MediaRecorder(stream, type ? { mimeType: type, videoBitsPerSecond: 4_000_000 } : undefined);
+  const parts: Blob[] = [];
+  rec.ondataavailable = (e) => e.data.size > 0 && parts.push(e.data);
+  window.__avatarRecording = new Promise((ok) => {
+    rec.onstop = () => {
+      const r = new FileReader();
+      r.onload = () => ok(String(r.result).split(",")[1] ?? "");
+      r.readAsDataURL(new Blob(parts, { type: rec.mimeType }));
+    };
+  });
+  rec.start(250);
+  return () => rec.state !== "inactive" && rec.stop();
+}
+
+/**
+ * The demo: her stage slot (same size rules and feathered edges as in the booth), the 3D figure in it, and a
+ * tour through her states: idle, listening, speaking the line with lip sync, idle again. Query: `state=` holds one
+ * state instead of the tour, `force=1` runs even on a software renderer (CI has no GPU), `glb=` a rigged asset.
+ */
+export function AvatarDemo() {
+  const audio = useRef<HTMLAudioElement>(null);
+  const [touring, setState] = useState<AvatarState>("idle");
+  const [status, setStatus] = useState<Avatar3DStatus>("loading");
+  const [why, setWhy] = useState("");
+  const [tour, setTour] = useState("waiting");
+  const [opts] = useState(() => {
+    const q = typeof window === "undefined" ? new URLSearchParams() : new URLSearchParams(window.location.search);
+    return { hold: q.get("state") as AvatarState | null, force: q.get("force") === "1", glb: q.get("glb"), record: q.get("record") === "1" };
+  });
+  const listen = useRef(0);
+  const state: AvatarState = opts.hold ?? touring;
+
+  useEffect(() => {
+    const a = audio.current;
+    if (!a) return;
+    setVoiceElement(a);
+    return () => setVoiceElement(null);
+  }, []);
+
+  useEffect(() => {
+    if (status !== "ready") return;
+    const a = audio.current!;
+    if (opts.hold) {
+      if (opts.hold === "speaking") {
+        a.loop = true;
+        void a.play().catch(() => {
+          a.muted = true;
+          void a.play();
+        });
+      }
+      return;
+    }
+    let off = false;
+    const wait = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
+    (async () => {
+      await wait(0);
+      if (off) return;
+      setTour("idle");
+      setState("idle");
+      await wait(3000);
+      if (off) return;
+      setTour("listening");
+      setState("listening");
+      const t0 = performance.now();
+      const id = window.setInterval(() => (listen.current = 0.3 + 0.3 * Math.sin((performance.now() - t0) / 180)), 50);
+      await wait(3000);
+      window.clearInterval(id);
+      listen.current = 0;
+      if (off) return;
+      const rec = opts.record ? record(a) : null;
+      setTour("speaking");
+      setState("speaking");
+      a.currentTime = 0;
+      // Autoplay with sound may be refused before a touch: the line then plays muted, the mouth on its clock all the same.
+      await a.play().catch(async () => {
+        a.muted = true;
+        await a.play().catch(() => undefined);
+      });
+      await new Promise((ok) => (a.ended ? ok(null) : a.addEventListener("ended", ok, { once: true })));
+      if (off) return;
+      setState("idle");
+      if (rec) await wait(700).then(rec);
+      setTour("done");
+    })();
+    return () => {
+      off = true;
+    };
+  }, [status, opts.hold, opts.record]);
+
+  const slot = { "--as": "min(86vh, 92vw)", "--ax": "50%", "--ay": "4vh" } as CSSProperties;
+  return (
+    <main
+      data-demo="avatar3d"
+      data-tour={tour}
+      data-status={status}
+      data-why={why}
+      style={{ position: "fixed", inset: 0, background: "radial-gradient(120% 90% at 50% 20%, #fbf8f4 0%, #f1ece6 60%, #e9e3dc 100%)", overflow: "hidden", ...slot }}
+    >
+      <Avatar3D
+        className="sg-viva"
+        state={state}
+        text={state === "speaking" ? LINE : null}
+        force={opts.force}
+        background={opts.record ? BG : null}
+        glb={opts.glb}
+        listenLevel={() => listen.current}
+        onStatus={(s, w) => {
+          setStatus(s);
+          setWhy(w ?? "");
+        }}
+        // eslint-disable-next-line @next/next/no-img-element -- her bundled still, as the video host's rest pose
+        fallback={<div className="sg-actor sg-viva" aria-hidden="true"><img className="is-on" src="/stage/viva.jpg" alt="" /></div>}
+      />
+      <audio ref={audio} src={AUDIO} preload="auto" />
+    </main>
+  );
+}

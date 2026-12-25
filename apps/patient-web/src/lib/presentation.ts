@@ -30,7 +30,16 @@ const Voice = z.object({
 });
 /** Owner decisions 103, 104: the off-screen character's name for the caption ("Vela soruyor"). */
 const Vela = z.object({ name: z.string().min(1).catch("Vela").default("Vela") });
-const Mascot = z.object({ enabled: z.boolean().catch(true).default(true), clips_enabled: z.boolean().catch(true).default(true) });
+const Mascot = z.object({
+  enabled: z.boolean().catch(true).default(true),
+  clips_enabled: z.boolean().catch(true).default(true),
+  /**
+   * 3D Viva demo: how the host is drawn. `video` (default): her clips and line videos, as today. `3d`: the
+   * real-time 3D figure (stage/avatar3d), her video host standing in wherever 3D cannot run well. Not to be
+   * switched on for patients before the owner approves the demo.
+   */
+  renderer: z.enum(["video", "3d"]).catch("video").default("video"),
+});
 const PenSound = z.object({ enabled: z.boolean().catch(true).default(true), volume: z.number().min(0).max(1).catch(0.15).default(0.15) });
 const Ui = z.object({ mode: z.enum(["stage", "chat"]).catch("chat").default("chat") });
 /** Research capture (owner decision 86 item 5): offered on the pod only when switched on in the admin panel. */
