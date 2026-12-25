@@ -75,6 +75,7 @@ from onvizit_protocols.narrative_fill import (
     ONSET_ITEM,
     SEVERITY_ITEM,
     SEVERITY_PEAK_ITEM,
+    TOLD_PART_RELATED,
     WEIGHT_ITEM,
     age_from_narrative,
     alert_fact_from_narrative,
@@ -102,6 +103,7 @@ from onvizit_protocols.narrative_fill import (
     reply_residue,
     story_symptom_fact,
     tightness_named,
+    told_part,
     weight_plausible,
 )
 from onvizit_protocols.normalise_tr import normalise_tr
@@ -511,6 +513,32 @@ _END_CHECK_LISTS = frozenset({"medicine_list", "allergy_list"})
 #: flag's "no" only once no red-flag question is due (``narrative.story_reopen``). Off: the old M6 order
 #: (the story at once, the told chest pain and its red flags only after it).
 REOPEN_AFTER_RED_FLAGS = True
+
+
+def _mark_told_parts(text: str, facts: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """C-SIM verify-5 finding 13 (verifier defect 3): the told part of every story fact of the turn,
+    whoever read it (the model's ``cp_rest_20min`` "yes" from "yarım saattir" too, not only the rules
+    fill's), before the turn's event (P15). Its span, else the whole story. Wording only."""
+    for fact in facts:
+        if fact.get("told_part") is None:
+            _set_told_part(text, fact)
+        related = TOLD_PART_RELATED.get((str(fact.get("item_id")), fact.get("told_part")))
+        if related is not None and not fact.get("related"):
+            # C-MED ruling: the told duration, recorded when its check is answered
+            # (r_cp_told_20min_onset_unknown).
+            fact["related"] = [{"item_id": related[0], "value": related[1]}]
+    return facts
+
+
+def _set_told_part(text: str, fact: dict[str, Any]) -> None:
+    """The told part of one story fact, from its span (else the whole story)."""
+    spans = fact.get("spans") or [{"start": 0, "end": len(text)}]
+    first = spans[0] if isinstance(spans[0], Mapping) else {"start": 0, "end": len(text)}
+    start = int(first.get("start") or 0)
+    end = int(first.get("end") or len(text))
+    part = told_part(str(fact.get("item_id")), fact.get("value"), text, start, end)
+    if part is not None:
+        fact["told_part"] = part
 
 
 class BoothService:
@@ -4390,6 +4418,7 @@ class BoothService:
         facts = [f for f in facts if not _cue_missing(f, text)]
         facts = self._plausible(loaded, dept, facts)
         facts = flank_not_chest(dept, text, facts)
+        facts = _mark_told_parts(text, facts)
         payload: dict[str, Any] = {
             "run_id": run_id,
             "facts": facts,
@@ -4679,8 +4708,11 @@ class BoothService:
                     told = story_symptom_fact(text, item_id, before, pediatric)
                 if told is not None:
                     found = [*found, told]
-        return [
-            {
+        out = []
+        for item_id, value, start, end in found:
+            if item_id in taken:
+                continue
+            fact = {
                 "fact_id": str(uuid7()),
                 "item_id": item_id,
                 "value": value,
@@ -4689,9 +4721,13 @@ class BoothService:
                 "run_id": None,
                 "filled_by": "narrative_text",
             }
-            for item_id, value, start, end in found
-            if item_id not in taken
-        ]
+            # C-SIM verify-5 finding 13: a chest pain told lasting 20 minutes or more, no word of rest: the
+            # told check states the duration and asks the rest (wording only).
+            part = told_part(item_id, value, text, start, end)
+            if part is not None:
+                fact["told_part"] = part
+            out.append(fact)
+        return out
 
     def _rules_taken(self, loaded: Loaded, facts: list[dict[str, Any]]) -> set[str]:
         """Items a rules fill leaves alone (sim review r7 M2): a fact of this turn (the model's or an
@@ -9640,6 +9676,10 @@ def render_told(raw: Any) -> dict[str, Any] | None:
     }
     if raw.get("fact_id") is not None and raw.get("value") is not None:
         out |= {"value": raw["value"], "fact_id": str(raw["fact_id"])}
+    if raw.get("part"):
+        # C-SIM verify-5 finding 13 (C-MED ruling): a check of the part the story told; the kiosk takes its
+        # "Hayır" as the answer "no" (no re-ask of the signed question).
+        out["part"] = str(raw["part"])
     return out
 
 
@@ -9700,7 +9740,11 @@ def told_line_keys(registry: Any, language: str) -> frozenset[str]:
                 )
             except (AttributeError, KeyError, ValueError):
                 continue
-            found |= {c.sha256 for k, c in clips.items() if k.endswith((":told", ":told_proxy"))}
+            found |= {
+                c.sha256
+                for k, c in clips.items()
+                if k.endswith((":told", ":told_proxy", ":told_duration", ":told_proxy_duration"))
+            }
         _TOLD_KEYS[key] = frozenset(found)
     return _TOLD_KEYS[key]
 

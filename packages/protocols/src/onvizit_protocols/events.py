@@ -73,6 +73,11 @@ class Fact(BaseModel):
     #: retention question is the low urine output flag. Pending and urgent: asked next, directly, with its
     #: signed text (P6, P9); never covers the item and never reaches triage (P2). Older logs have none.
     flag_check: StrictBool = False
+    #: C-SIM verify-5 finding 13 (C-MED ruling (a)): the part of a two-part red flag the story told, when it
+    #: told only that part: ``"duration"`` is a chest pain told lasting 20 minutes or more with no word of
+    #: rest (``cp_rest_20min``). Wording only: the told check states that part and asks the other
+    #: (``text_told_duration_tr``). The value, the answers and triage are unchanged. Older logs have none.
+    told_part: Literal["duration"] | None = None
 
 
 class SessionStarted(_Base):

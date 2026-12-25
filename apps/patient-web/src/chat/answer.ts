@@ -163,6 +163,15 @@ export function toldConfirm(q: Question): { value: unknown; label: string } | nu
   return { value: told.value, label: told.value_tr };
 }
 
+/**
+ * C-SIM verify-5 finding 13 (C-MED ruling): the check of a part the story told («… 20 dakikadan uzun sürdüğünü
+ * söylediniz. Dinlenirken mi başladı?») asks a question of its own, so its "Hayır" is the answer "no" (no re-ask
+ * of the signed question). Every other told check keeps the re-ask (F7).
+ */
+export function isPartCheck(q: Question): boolean {
+  return !!q.told?.part && q.kind === "yes_no" && toldConfirm(q) !== null;
+}
+
 export function replyYesNo(text: string, t: Dict, lang: Lang): "yes" | "no" | null {
   // "Evet ama …" is not a plain yes: it is left to the hint (or the api's reading).
   if (hasBut(text, lang)) return null;

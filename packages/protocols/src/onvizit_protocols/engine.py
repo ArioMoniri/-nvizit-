@@ -315,6 +315,8 @@ class _Fact:
     appends: bool = False
     #: Told by the model's late reading of a story turn (``facts_extracted`` ``origin: "late"``, R6-M1).
     late: bool = False
+    #: Finding 13: the part of a two-part red flag the story told alone (``Fact.told_part``).
+    told_part: str | None = None
 
 
 #: Item kinds a reply fact may add to (``Fact.appends``): a free-text list (sim review r12 M4) and, sim
@@ -877,6 +879,10 @@ class SessionEngine:
             head.shown_related = head.shown_related or list(head.related)
             head.related = []
         head.value = merged
+        if head.told_part and new.told_part != head.told_part:
+            # Finding 13: another turn told the item whole (or another part): the check no longer states one
+            # part only.
+            head.told_part = None
         head.parts.append(new)
         new.status = "merged"
 
@@ -1002,7 +1008,7 @@ class SessionEngine:
                         self._drop_fact(acc, e, n, "fact_dropped")
                     elif f.item_id in pack.items and self._value_ok(pack, f.item_id, f.value):
                         spans = [{"start": s.start, "end": s.end} for s in f.spans]
-                        fact = _Fact(f.item_id, f.value, spans, ref, voice)
+                        fact = _Fact(f.item_id, f.value, spans, ref, voice, told_part=f.told_part)
                         fact.related = self._story_related(acc, pack, e, n, f)
                         head = next(
                             (
@@ -1254,7 +1260,23 @@ class SessionEngine:
             # Owner decision 203: the answer is the told value a pending told fact of the item holds (the
             # question put as the told check, "Evet"; or a told red flag asked again as itself).
             told = self._told_same(acc, e.item_id, e.value)
+            # C-SIM verify-5 finding 13 (C-MED ruling): a check of the part the story told («… 20
+            # dakikadan uzun sürdüğünü söylediniz. Dinlenirken mi başladı?») states that part and asks the
+            # rest; whatever the answer, the told part stands, recorded from the story's own words (its
+            # derived values). Every answer to it, a corrected one too: recording the item again clears its
+            # derived values (verifier D1), so the told part is recorded again from the story's fact.
+            parted = next(
+                (
+                    f
+                    for f in acc.facts.values()
+                    if f.item_id == e.item_id and f.told_part and f.related
+                ),
+                None,
+            )
             self._record(acc, e.item_id, e.value, evidence, "answer")
+            if parted is not None:
+                for item_id, value in parted.related:
+                    self._record(acc, item_id, value, self._span_evidence(parted), "narrative")
             if was_yes and e.value != "yes":
                 self._drop_child_list(acc, e.item_id)
             if told:
@@ -2664,6 +2686,10 @@ class SessionEngine:
         own = self._told_wording(item, told, loc, acc)
         if own is not None:
             return own
+        if told.get("part"):
+            # Finding 13: the generic check would show the item's whole label ("Dinlenirken 20 dakikadan uzun
+            # göğüs ağrısı: Evet"), the untold part too: no check, the signed question is asked.
+            return None
         directory = getattr(self.registry, "phrases_dir", None)
         if directory is None:
             return None
@@ -2692,6 +2718,13 @@ class SessionEngine:
         keys = [f"item:{item.id}:told"]
         if acc is not None and acc.proxy:
             keys.insert(0, f"item:{item.id}:told_proxy")
+        part = told.get("part")
+        if part:
+            # C-SIM verify-5 finding 13 (C-MED ruling (a)): the story told only this part ("yarım saattir",
+            # no word of rest): the check states that part and asks the other ("… 20 dakikadan uzun
+            # sürdüğünü söylediniz. Dinlenirken mi başladı?"). Without that wording no check claims the
+            # untold part: the signed question is asked.
+            keys = [f"{k}_{part}" for k in keys]
         clip = next((loc.clips[k] for k in keys if k in loc.clips), None)
         return None if clip is None else clip.text
 
@@ -2729,6 +2762,8 @@ class SessionEngine:
             # Pack revision 10 (F7): "Evet" to the check answers with this value; "Hayır" asks the question.
             "value": fact.value,
             "fact_id": fact_id,
+            # Finding 13: the story told only this part of the item (null: all of it).
+            "part": fact.told_part,
         }
 
     def _project(

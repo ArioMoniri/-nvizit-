@@ -50,6 +50,8 @@ export const Question = z.object({
       /** The told value (an option code, "yes", a number) and its fact (pack revision 10, F7). */
       value: z.unknown().optional(),
       fact_id: z.string().optional(),
+      /** C-SIM verify-5 finding 13: a check of the part the story told ("duration"); its "Hayır" is the answer "no". */
+      part: z.string().optional(),
     })
     .passthrough()
     .nullable()

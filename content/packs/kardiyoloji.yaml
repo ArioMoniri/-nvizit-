@@ -12,10 +12,15 @@
 # bir hastalık", and a known heart failure as a premise of `y_hf_pattern` (SC5; the owner's explicit yes).
 # Pack revision 29 (clinical owner approval of 2026-12-22, decision 130, sim review r29 S2; clinician role):
 # the YELLOW rule `y_red_flag_unknown` names the unanswered red flags to the staff ("Yanıtlanmadı: {yanitlar}").
+# Pack revision 44 (C-SIM verify-5 finding 13, C-MED ruling (a); owner sign-off pending, SIGNOFF.md row 44): a chest
+# pain the story told lasting 20 minutes or more with no word of rest is checked on the duration only and asks
+# whether it started at rest (`cp_rest_20min`'s `text_told_duration_tr`, and the relative's). C-MED's ruling on
+# the answers adds the staff-only item `cp_told_20min` and the RED rule `r_cp_told_20min_onset_unknown`
+# («Bilmiyorum» to that check). No rule is lowered or removed; the signed check of a story that said rest is unchanged.
 dsl_version: 2
 kind: department
 pack_id: kardiyoloji
-version: "0.1.12"
+version: "0.1.13"
 department: {code: kardiyoloji, name_tr: "Kardiyoloji"}
 # Revision 11 (ddx-depth): the chest-pain discriminators are the common pack ddx_chest_pain.
 includes: [common, ddx_chest_pain, ddx_headache, ddx_abdominal_pain]
@@ -64,8 +69,25 @@ items:
     # Pack revision 33 (owner decision 152, signed in decision 160): the confirmation of a told "yes".
     text_told_tr: "Göğüs ağrınızın dinlenirken başladığını ve 20 dakikadan uzun sürdüğünü söylediniz. Doğru anladım mı?"
     text_told_proxy_tr: "Hastanın göğüs ağrısının dinlenirken başladığını ve 20 dakikadan uzun sürdüğünü söylediniz. Doğru anladım mı?"
+    # Pack revision 44 (C-SIM verify-5 finding 13, C-MED ruling (a); owner sign-off pending): a story that told
+    # only how long the chest pain lasted ("yarım saattir", no word of rest) is checked on what it said, and the
+    # rest is asked. "Evet" is the told "yes" (RED, as before).
+    text_told_duration_tr: "Göğüs ağrınızın 20 dakikadan uzun sürdüğünü söylediniz. Dinlenirken mi başladı?"
+    text_told_duration_proxy_tr: "Hastanın göğüs ağrısının 20 dakikadan uzun sürdüğünü söylediniz. Dinlenirken mi başladı?"
     help_tr: "Otururken ya da yatarken başlayıp bir türlü geçmeyen bir ağrıyı düşünün."
   # Revision 9 (round-4 A1): the combined sweat-or-breath item is split; both halves are RED as before.
+  # Pack revision 44 (C-MED ruling on finding 13; owner sign-off pending): never asked, staff only. The story told a
+  # chest pain lasting 20 minutes or more with no word of rest ("yarım saattir"); recorded from those words when the
+  # patient answers the duration check («… 20 dakikadan uzun sürdüğünü söylediniz. Dinlenirken mi başladı?»), whatever
+  # the answer, so the told duration stays in the staff summary after a "Hayır". Read by r_cp_told_20min_onset_unknown.
+  - id: cp_told_20min
+    kind: yes_no
+    tier: T1
+    derived_from: cp_rest_20min
+    staff_only: true
+    section: warning_signs
+    label_tr: "Anlatımda 20 dakikadan uzun göğüs ağrısı"
+    text_tr: "Göğüs ağrınız 20 dakikadan uzun sürdü mü?"
   - id: cp_cold_sweat
     kind: yes_no
     tier: T0
@@ -377,6 +399,16 @@ red_rules:
     script_id: s_red_cardiac
   - id: r_cp_cold_sweat
     when: {item: cp_cold_sweat, eq: "yes"}
+    script_id: s_red_cardiac
+  # Pack revision 44 (C-MED ruling on finding 13; owner sign-off pending): a chest pain the story told lasting 20
+  # minutes or more is never left non-red because the patient does not know whether it started at rest: "Bilmiyorum"
+  # to the duration check is RED. Only after that check (cp_told_20min); the direct question's "Bilmiyorum" keeps
+  # y_red_flag_unknown, as before.
+  - id: r_cp_told_20min_onset_unknown
+    when:
+      all:
+        - {item: cp_told_20min, eq: "yes"}
+        - {item: cp_rest_20min, eq: "unknown"}
     script_id: s_red_cardiac
   # Revision 10 (round-8 F1): breathlessness with the chest pain is RED together with rest pain, pain
   # now or a crescendo pattern (each of the first and last is RED on its own as well), or when it goes

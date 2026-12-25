@@ -5,10 +5,13 @@
 # Re-pinned to pack revision 33 (decisions 151 and 152, 2026-12-22): the `told`/`told_proxy` lines (decision 152)
 # and any new item of this revision, signed by the owner in the clinician role on 2026-12-23 (decision 160) on the
 # AI-draft basis of decision 144 (AI translation, to be reviewed by a native speaker); no other translated text changed.
+# Re-pinned to pack revision 44 (C-SIM verify-5 finding 13, C-MED ruling (a); SIGNOFF.md row 44, owner sign-off pending):
+# the told duration check of `cp_rest_20min` (`told_duration`, `told_proxy_duration`), AI drafts on the basis of
+# decision 144 (to be reviewed by a native speaker); no other translated text changed.
 translation_version: 1
 pack_id: kardiyoloji
 language: en
-source_sha256: a9556f6522ec04846af18e1db857be4f39c11e2d9a234eb54bf7c13f23ae89e8
+source_sha256: 2fb3e509d62316a87497f913e27bc1cae80dcfe5cf511b159fa1fcc8360d4ecc
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-19"}
 department_name: Cardiology
@@ -27,11 +30,16 @@ modules:
   palpitation_detail: Palpitations
   hf_detail: "Breathlessness and swelling"
 items:
+  cp_told_20min:
+    label: "Chest pain over twenty minutes told in the story"
+    text: "Did your chest pain last more than twenty minutes?"
   cp_rest_20min:
     label: Chest pain at rest for more than twenty minutes
     text: Did your chest pain start while you were resting and last more than twenty minutes?
     told: "You said your chest pain started while you were resting and lasted more than twenty minutes. Is that right?"
     told_proxy: "You said the patient's chest pain started while resting and lasted more than twenty minutes. Is that right?"
+    told_duration: "You said your chest pain lasted more than twenty minutes. Did it start while you were resting?"
+    told_proxy_duration: "You said the patient's chest pain lasted more than twenty minutes. Did it start while they were resting?"
     help: Think of pain that started while you were sitting or lying down and just would not go away.
     clarify: Have you had chest pain that started while you were keeping still and lasted more than twenty minutes?
   cp_cold_sweat:

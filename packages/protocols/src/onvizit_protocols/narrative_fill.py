@@ -146,6 +146,8 @@ __all__ = [
     "complaint_from_narrative",
     "cue_facts_for_table",
     "cue_facts_from_narrative",
+    "told_part",
+    "TOLD_PART_RELATED",
     "dizziness_not_head_pain",
     "HEAD_WORDS",
     "onset_facts_from_narrative",
@@ -3708,6 +3710,33 @@ def _reliever_often(words: list[str]) -> bool:
         if w in ("dakikada", "dakkada") and k + 1 < len(words) and words[k + 1] in ("bir", "1"):
             return True
     return False
+
+
+#: C-SIM verify-5 finding 13: the two-part red flag whose story fill reads the duration alone.
+_DURATION_PART_ITEMS = frozenset({"cp_rest_20min"})
+#: C-MED ruling on finding 13: the derived value a told part states, recorded when its check is answered
+#: (``Fact.related``): the told duration of 20 minutes or more (read by ``r_cp_told_20min_onset_unknown``).
+TOLD_PART_RELATED = {("cp_rest_20min", "duration"): ("cp_told_20min", "yes")}
+
+
+def told_part(item_id: str, value: Any, text: str, start: int, end: int) -> str | None:
+    """C-SIM verify-5 finding 13 (C-MED ruling (a)): ``"duration"`` when the fill told ``cp_rest_20min``
+    "yes" from a chest pain told lasting 20 minutes or more ("yarım saattir") and the sentence of its span
+    (``text[start:end]``) says no word of rest ("dinlenirken", "otururken", "yatarken" …), so the told check
+    states the duration and asks the rest; None otherwise (a rest word said: the signed check states both
+    parts, as it was said). Wording only (``Fact.told_part``): the value, the answers and triage are
+    unchanged."""
+    if item_id not in _DURATION_PART_ITEMS or value != "yes":
+        return None
+    # The whole sentence around the span: "Otururken başladı, yarım saattir …" says the rest in the clause
+    # before the duration's.
+    left = max(text.rfind(c, 0, start) for c in ".!?\n") + 1
+    rights = [i for i in (text.find(c, end) for c in ".!?\n") if i >= 0]
+    sentence = text[left : min(rights) if rights else len(text)]
+    words = [fold(m.group()) for m in re.finditer(r"\w+", sentence)]
+    # Verifier defect 4: a rest word denied ("yatarken değil") says no rest.
+    said = [k for k, w in enumerate(words) if w.startswith(_AT_REST) and "degil" not in words[k + 1 : k + 3]]
+    return None if said else "duration"
 
 
 def _rest_minutes(words: list[str]) -> int | None:
