@@ -370,7 +370,7 @@ export function buildStandIn(): StandIn {
     // Over the forehead the hair line sweeps up from the temples (a parting on her right): points below it are
     // moved up onto it along the head, never out of it.
     const front = smooth(0.35, 0.95, v.z);
-    const line = -0.37 + front * (0.85 + 0.12 * Math.tanh(v.x * 4));
+    const line = -0.37 + front * (0.85 + 0.06 * v.x);
     if (v.y < line) {
       const h = Math.hypot(v.x, v.z) || 1;
       const r0 = Math.sqrt(Math.max(0, 1 - line * line));
@@ -403,18 +403,20 @@ export function buildStandIn(): StandIn {
   const sm = add(root, new THREE.Mesh(shirt, new THREE.MeshStandardMaterial({ color: SHIRT, roughness: 0.8 })));
   sm.position.set(0, 1.27, 0.098);
   const coral = new THREE.MeshStandardMaterial({ color: CORAL, roughness: 0.65 });
-  const collar = new THREE.TorusGeometry(0.05, 0.012, 8, 28);
-  collar.rotateX(Math.PI / 2 + 0.25);
+  // Her coral neckerchief, tied in front below the chin (the shape of her design, simplified).
+  const collar = new THREE.TorusGeometry(0.058, 0.013, 8, 32);
+  collar.rotateX(Math.PI / 2 + 0.35);
   const cm = add(root, new THREE.Mesh(collar, coral));
-  cm.position.set(0, 1.355, 0.01);
+  cm.position.set(0, 1.325, 0.02);
   for (const side of [-1, 1]) {
-    const wing = new THREE.ConeGeometry(0.018, 0.05, 6);
+    const wing = new THREE.ConeGeometry(0.02, 0.055, 6);
+    wing.scale(1, 1, 0.5);
     const wm = add(root, new THREE.Mesh(wing, coral));
-    wm.position.set(side * 0.022, 1.3, 0.07);
-    wm.rotation.z = side * 2.6;
+    wm.position.set(side * 0.024, 1.268, 0.098);
+    wm.rotation.z = side * 2.55;
   }
   const knot = add(root, new THREE.Mesh(new THREE.SphereGeometry(0.012, 10, 8), coral));
-  knot.position.set(0, 1.325, 0.07);
+  knot.position.set(0, 1.292, 0.095);
   // Arms down at her sides (cropped by the frame).
   for (const side of [-1, 1]) {
     const arm = new THREE.CapsuleGeometry(0.045, 0.32, 6, 14);

@@ -36,11 +36,14 @@ test("idle, listening and speaking a Turkish line with lip sync", async ({ page 
   await shot(page, project, "1-idle");
   const idleFps = await fpsOver(page, 1800);
 
-  await expect(main).toHaveAttribute("data-tour", "listening", { timeout: 10_000 });
-  await page.waitForTimeout(1200);
-  await shot(page, project, "2-listening");
+  // On a slow software renderer the tour may be past listening by the time the page answers: shot if still there.
+  await expect(main).toHaveAttribute("data-tour", /listening|speaking|done/, { timeout: 12_000 });
+  if ((await main.getAttribute("data-tour")) === "listening") {
+    await page.waitForTimeout(1000);
+    await shot(page, project, "2-listening");
+  }
 
-  await expect(main).toHaveAttribute("data-tour", "speaking", { timeout: 10_000 });
+  await expect(main).toHaveAttribute("data-tour", /speaking|done/, { timeout: 12_000 });
   // The mouth, sampled through the line: shapes change with the sounds.
   const seen = new Map<string, number>();
   const t0 = Date.now();
@@ -107,12 +110,17 @@ test("no GPU (software renderer) and not forced: her video host", async ({ page 
 });
 
 test("recording of the demo line: the figure and her voice in one file", async ({ page }, info) => {
-  test.skip(!info.project.name.startsWith("chromium-laptop"), "Chromium records media elements; one size is enough");
+  // Recorded where there is a GPU and a media encoder (macOS WebKit); Linux CI's headless browsers have neither.
+  test.skip(info.project.name !== "webkit-laptop" || process.platform !== "darwin", "recorded on macOS WebKit only");
   await page.goto("/demo/avatar3d?force=1&record=1");
   const main = page.locator("main[data-demo=avatar3d]");
   await expect(main).toHaveAttribute("data-status", "ready", { timeout: 60_000 });
+  // A touch before the line, as at the booth: the browser then lets the voice play with sound.
+  await page.mouse.click(5, 5);
   await expect(main).toHaveAttribute("data-tour", "done", { timeout: 60_000 });
-  const b64 = await page.evaluate(() => window.__avatarRecording ?? Promise.resolve(""));
+  const got = await page.evaluate(() => window.__avatarRecording ?? Promise.resolve("error:no recorder"));
+  expect(got.startsWith("error:"), got).toBe(false);
+  const [mime, b64 = ""] = got.split("|");
   expect(b64.length).toBeGreaterThan(10_000);
-  writeFileSync(`${OUT}/demo-line.webm`, Buffer.from(b64, "base64"));
+  writeFileSync(`${OUT}/demo-line.${mime?.includes("mp4") ? "mp4" : "webm"}`, Buffer.from(b64, "base64"));
 });

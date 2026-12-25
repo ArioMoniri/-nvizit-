@@ -13,7 +13,7 @@ const BG = "#f1ece6";
 
 declare global {
   interface Window {
-    /** The demo line's recording (`record=1`): the 3D canvas and the voice, one WebM as base64. */
+    /** The demo line's recording (`record=1`): the 3D canvas and the voice, as "<mime>|<base64>" (or "error:…"). */
     __avatarRecording?: Promise<string>;
   }
 }
@@ -39,14 +39,16 @@ function record(a: HTMLAudioElement): (() => void) | null {
   } catch {
     // video only
   }
-  const type = ["video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm"].find((t) => MediaRecorder.isTypeSupported(t));
+  const type = ["video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm", "video/mp4"].find((t) => MediaRecorder.isTypeSupported(t));
   const rec = new MediaRecorder(stream, type ? { mimeType: type, videoBitsPerSecond: 4_000_000 } : undefined);
   const parts: Blob[] = [];
   rec.ondataavailable = (e) => e.data.size > 0 && parts.push(e.data);
   window.__avatarRecording = new Promise((ok) => {
+    rec.onerror = (e) => ok(`error:${String((e as Event & { error?: unknown }).error ?? "recorder")}`);
     rec.onstop = () => {
       const r = new FileReader();
-      r.onload = () => ok(String(r.result).split(",")[1] ?? "");
+      // "<mime>|<base64>"
+      r.onload = () => ok(`${rec.mimeType}|${String(r.result).split(",")[1] ?? ""}`);
       r.readAsDataURL(new Blob(parts, { type: rec.mimeType }));
     };
   });
@@ -99,13 +101,13 @@ export function AvatarDemo() {
       if (off) return;
       setTour("idle");
       setState("idle");
-      await wait(3000);
+      await wait(4000);
       if (off) return;
       setTour("listening");
       setState("listening");
       const t0 = performance.now();
       const id = window.setInterval(() => (listen.current = 0.3 + 0.3 * Math.sin((performance.now() - t0) / 180)), 50);
-      await wait(3000);
+      await wait(4000);
       window.clearInterval(id);
       listen.current = 0;
       if (off) return;
