@@ -1,10 +1,10 @@
 """C-SIM verify-5 finding 10 (#271 comment 8034890471), pack revision 45 (owner sign-off pending).
 
-In a pregnancy the pre-eclampsia warning signs and the week question (the inputs of the revision-34/35 RED rules)
-were asked as T1 details, after the severity, the allergies, the medicines and the history: red was set at answer
-19 in the replay below (answer 25 in C-SIM's visit), so a visit stopped early was saved without it. They are now
-asked right after the obstetric red flags, before the severity, the allergies and the medicines. Ordering only:
-the same questions, wording and rules; a patient who is not pregnant is never asked them.
+In a pregnancy the pre-eclampsia warning signs and the week question (the inputs of the revision-34/35 RED
+rules) were asked as T1 details, after the severity, the allergies, the medicines and the history: red was set
+at answer 19 in the replay below (answer 25 in C-SIM's visit), so a visit stopped early was saved without it.
+They are now asked right after the obstetric red flags, before the severity, the allergies and the medicines.
+Ordering only: the same questions, wording and rules; a patient who is not pregnant is never asked them.
 """
 
 from __future__ import annotations
