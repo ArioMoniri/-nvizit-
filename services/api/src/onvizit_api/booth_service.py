@@ -9676,6 +9676,10 @@ def render_told(raw: Any) -> dict[str, Any] | None:
     }
     if raw.get("fact_id") is not None and raw.get("value") is not None:
         out |= {"value": raw["value"], "fact_id": str(raw["fact_id"])}
+    if raw.get("part"):
+        # C-SIM verify-5 finding 13 (C-MED ruling): a check of the part the story told; the kiosk takes its
+        # "Hayır" as the answer "no" (no re-ask of the signed question).
+        out["part"] = str(raw["part"])
     return out
 
 

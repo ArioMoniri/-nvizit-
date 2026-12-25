@@ -5,7 +5,7 @@ import { SessionRunner } from "@/booth/BoothApp";
 import { tr } from "@/i18n/tr";
 import { SessionState, type BoothContext } from "@/lib/schemas";
 import { chatReducer, initialChat, type ChatEvent, type ChatState, type Copy } from "@/chat/model";
-import { toldConfirm } from "@/chat/answer";
+import { isPartCheck, toldConfirm } from "@/chat/answer";
 import ctx from "../fixtures/context_session.json";
 
 /**
@@ -154,5 +154,70 @@ describe("told-confirm of a told 'no'", () => {
     await vi.waitFor(() => expect(posts(calls, "/answers/fever_present/interpret")).toHaveLength(1));
     expect(posts(calls, "/answers/fever_present/interpret")[0]).toMatchObject({ text: said, check_shown: true });
     expect(posts(calls, "/answers").filter((b) => b.value === "no")).toHaveLength(0);
+  });
+});
+
+/**
+ * C-SIM verify-5 finding 13 (C-MED ruling): the check of a part the story told («… 20 dakikadan uzun
+ * sürdüğünü söylediniz. Dinlenirken mi başladı?», `told.part`) asks a question of its own: its "Hayır" is the
+ * answer "no", by tap or by word, with no re-ask. Every other told check keeps the re-ask (above).
+ */
+describe("told-confirm of a told part", () => {
+  const DUTY = "Göğüs ağrınızın 20 dakikadan uzun sürdüğünü söylediniz. Dinlenirken mi başladı?";
+  const DUTY_PROXY = "Hastanın göğüs ağrısının 20 dakikadan uzun sürdüğünü söylediniz. Dinlenirken mi başladı?";
+  const partState = (confirm = DUTY) =>
+    confirmState({
+      item_id: "cp_rest_20min",
+      kind: "yes_no",
+      text_tr: "Göğüs ağrınız dinlenirken başladı ve 20 dakikadan uzun sürdü mü?",
+      label_tr: "Dinlenirken 20 dakikadan uzun göğüs ağrısı",
+      options: [],
+      told: { label_tr: "Dinlenirken 20 dakikadan uzun göğüs ağrısı", value_tr: "Evet", origin: "narrative", value: "yes", fact_id: "f-3", part: "duration" },
+      confirm_tr: confirm,
+    });
+
+  it.each([DUTY, DUTY_PROXY])("'Hayır' (tapped) answers 'no' at once: %s", async (confirm) => {
+    const calls = mockApi(await partState(confirm));
+    render(<SessionRunner booth={booth} sessionId={sid} />);
+    await bubble(/20 dakikadan uzun sürdüğünü söylediniz/);
+    await userEvent.click(await screen.findByRole("button", { name: /Hayır/ }));
+    await vi.waitFor(() => expect(posts(calls, "/answers")).toHaveLength(1));
+    expect(posts(calls, "/answers")[0]).toMatchObject({ item_id: "cp_rest_20min", value: "no" });
+  });
+
+  it.each([DUTY, DUTY_PROXY])("'hayır' (said or typed) answers 'no' at once: %s", async (confirm) => {
+    const calls = mockApi(await partState(confirm));
+    render(<SessionRunner booth={booth} sessionId={sid} />);
+    await bubble(/20 dakikadan uzun sürdüğünü söylediniz/);
+    await userEvent.type(composer(), "hayır{Enter}");
+    await vi.waitFor(() => expect(posts(calls, "/answers")).toHaveLength(1));
+    expect(posts(calls, "/answers")[0]).toMatchObject({ item_id: "cp_rest_20min", value: "no" });
+  });
+
+  it("'Evet' still answers with the told 'yes'", async () => {
+    const calls = mockApi(await partState());
+    render(<SessionRunner booth={booth} sessionId={sid} />);
+    await bubble(/20 dakikadan uzun sürdüğünü söylediniz/);
+    await userEvent.click(await screen.findByRole("button", { name: /Evet/ }));
+    await vi.waitFor(() => expect(posts(calls, "/answers")).toHaveLength(1));
+    expect(posts(calls, "/answers")[0]).toMatchObject({ item_id: "cp_rest_20min", value: "yes" });
+  });
+
+  it("a told yes/no check without a part keeps the re-ask on 'Hayır'", async () => {
+    const s = await partState();
+    const whole = SessionState.parse({ ...s, question: { ...s.question!, told: { ...s.question!.told!, part: undefined }, confirm_tr: "Anlattığınıza göre: Dinlenirken 20 dakikadan uzun göğüs ağrısı: Evet. Doğru mu?" } });
+    const calls = mockApi(whole);
+    render(<SessionRunner booth={booth} sessionId={sid} />);
+    await bubble(/Anlattığınıza göre/);
+    await userEvent.click(await screen.findByRole("button", { name: /Hayır/ }));
+    expect(await bubble("Göğüs ağrınız dinlenirken başladı ve 20 dakikadan uzun sürdü mü?")).toBeInTheDocument();
+    expect(posts(calls, "/answers")).toHaveLength(0);
+  });
+
+  it("isPartCheck: only a yes/no check with a part", async () => {
+    const s = await partState();
+    expect(isPartCheck(s.question!)).toBe(true);
+    expect(isPartCheck({ ...s.question!, told: { ...s.question!.told!, part: undefined } })).toBe(false);
+    expect(isPartCheck((await confirmState()).question!)).toBe(false);
   });
 });
