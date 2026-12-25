@@ -103,3 +103,47 @@ def test_a_variant_must_leave_something_untold() -> None:
                 "variants": [{"when_told": ["onset", "severity"], "prompt_tr": ONSET_TOLD}],
             }
         )
+
+
+def test_a_wrongly_read_onset_only_drops_the_invitation(shipped: PackRegistry) -> None:
+    """C-MED: the variant is chosen from the story's told facts, still unchecked. A wrongly read onset
+    shows the onset-told variant, but never answers the onset: the patient checks it at the end, and once
+    rejected the onset is asked as a question."""
+    from test_open_prompts import DEPT, _safe
+
+    from onvizit_protocols import SessionEngine
+
+    engine, pack = SessionEngine(shipped), shipped.pack(DEPT)
+    log = _turn(_opening(), 1, _story(_fact("f2", "onset", "today")))
+    offered = _follow(shipped, log)
+    assert offered["text_tr"] == ONSET_TOLD and offered.get("variant") == 1
+    log.add("narrative_finished", reason="patient_done")
+    state = engine.replay(log.events)
+    assert "onset" not in state.answers
+    asked: list[str] = []
+    rejected = False
+    for _ in range(200):
+        if state.screen == "confirm" and not rejected:
+            # The end check: the misread onset is rejected, everything else confirmed.
+            assert any(f["item_id"] == "onset" for f in state.pending_confirmations)
+            for f in state.pending_confirmations:
+                log.add(
+                    "fact_decided",
+                    fact_id=f["fact_id"],
+                    decision="reject" if f["item_id"] == "onset" else "confirm",
+                )
+            rejected = True
+        elif state.screen == "question" and state.question is not None:
+            item = state.question["item_id"]
+            asked.append(item)
+            if item == "onset":
+                break
+            log.add("question_presented", item_id=item, chosen_by="static")
+            log.add("answer_recorded", item_id=item, value=_safe(pack, item), skipped=False)
+        elif state.screen == "narrative" and state.narrative.get("follow_waiting") is not None:
+            log.add("narrative_finished", reason="patient_done")
+        else:
+            break
+        state = engine.replay(log.events)
+    assert rejected, (state.screen, asked)
+    assert asked[-1:] == ["onset"], (state.screen, asked[-5:])
