@@ -27,10 +27,10 @@ const log = (row: object) => {
   console.log("TILES " + JSON.stringify(row));
 };
 
-async function open(browser: Browser, viewport: { width: number; height: number }, reducedMotion: "reduce" | "no-preference") {
+async function open(browser: Browser, viewport: { width: number; height: number }, reducedMotion: "reduce" | "no-preference", kind = "single_choice") {
   const ctx = await browser.newContext({ viewport, hasTouch: viewport.width < 1200, locale: "tr-TR", serviceWorkers: "block", reducedMotion });
   const page = await ctx.newPage();
-  await new FixtureApi({ resumeAt: "question_1", firstQuestion: SMOKING, presentation: { host: { intro_lines: [] } } }).install(page);
+  await new FixtureApi({ resumeAt: "question_1", firstQuestion: { ...SMOKING, kind }, presentation: { host: { intro_lines: [] } } }).install(page);
   await page.addInitScript(() => {
     window.sessionStorage.setItem("onvizit.consents", JSON.stringify(["health_data_processing", "ai_processing_cross_border"]));
     (window as unknown as { __ONVIZIT_BEND__?: string }).__ONVIZIT_BEND__ = "on"; // even where the Island may bend, the cards never do
@@ -121,11 +121,19 @@ for (const [size, viewport] of Object.entries(SIZES)) {
         expect(Math.min(c.w, c.h), `${c.name} is a 64 px+ target`).toBeGreaterThanOrEqual(64);
       }
       for (const r of ratios) expect(r.ratio, `${r.name} AA on the card`).toBeGreaterThanOrEqual(4.5);
-      // Chosen, mid-movement: the tint, the ring and the check over the glass.
+      await ctx.close();
+    }
+    {
+      // Chosen: the tint, the ring and the check over the glass. A many-choice question keeps the choice on screen
+      // (a single choice answers as soon as its movement ends).
+      const { ctx, page } = await open(browser, viewport, "no-preference", "multi_choice");
       await page.locator("button.sg-opt").nth(2).click();
-      await page.waitForTimeout(350);
+      await page.waitForTimeout(1800); // the movement plays out; the card stays chosen
       await page.screenshot({ path: `${OUT}/${tag}-tiles-2-chosen.png` });
-      log({ shot: "chosen", browser: browserName, size, cards: await measure(page) });
+      const cards = await measure(page);
+      log({ shot: "chosen", browser: browserName, size, cards });
+      expect(cards[2]!.pressed).toBe("true");
+      expect(cards[2]!.layerShown).toBe(true);
       await ctx.close();
     }
     {
