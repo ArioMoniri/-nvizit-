@@ -1,5 +1,5 @@
 /* v1.0.1 Glisse (C-PAPER): glass only AROUND the paper. The printer's body and the end card get a flat Glisse
-   layer (never a bend); the sheet, the plane, the stamp, the signature and the confetti stay paper. Our colours
+   layer (never a bend); the sheet, the plane, the stamp and the signature stay paper. Our colours
    and sizes carry over as --lg-* tokens. Reduced transparency, contrast and motion: Glisse handles them itself. */
 
 /* The printer's body: its warm clay white becomes frosted glass of the same colour; the LED stays above. */
@@ -26,5 +26,28 @@
   .sg-fin:has(> .mt-layer) {
     padding: 1rem 1.1rem 1.15rem;
     border-radius: 1.3rem;
+  }
+}
+
+/* The sheet's frame (C-UI: the one SheetGlass surface of mine): a thin glass tray the paper lies in. Its layer
+   bends only where the adapter's frame check allows; the paper above it is never bent. While the sheet prints
+   (gather, walk, print) the tray is not there yet: it comes in with the settle, so the slot cut stays clean. */
+.sg-paperwrap:has(> .mt-layer) {
+  isolation: isolate;
+  padding: 0.45rem;
+  border-radius: 1.3rem;
+  --lg-glass: rgb(255 255 255 / 0.38);
+  --lg-blur: 16px;
+}
+.sg-paperwrap > .mt-layer {
+  transition: opacity 320ms ease;
+}
+.stg:is([data-scene="gather"], [data-scene="walk"], [data-scene="print"]) .sg-paperwrap > .mt-layer {
+  opacity: 0;
+}
+@media (max-width: 30rem) {
+  .sg-paperwrap:has(> .mt-layer) {
+    padding: 0.3rem;
+    border-radius: 1.1rem;
   }
 }
