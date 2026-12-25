@@ -34,8 +34,9 @@ jobs:
         run: |
           set +e
           npx playwright test tests/e2e/glisseProof.spec.ts --project=booth --workers=1 --retries=0 --reporter=list --trace off; a=$?
+          mkdir -p ../../proof && cp -r test-results/proof ../../proof/chromium 2>/dev/null
           npx playwright test tests/e2e/glisseProof.spec.ts --project=booth-webkit --workers=1 --retries=0 --reporter=list --trace off; b=$?
-          mkdir -p ../../proof && cp -r test-results/proof ../../proof/ 2>/dev/null
+          cp -r test-results/proof ../../proof/webkit 2>/dev/null
           npx playwright test tests/e2e/tcKeypadMac.spec.ts tests/e2e/ownerIsland.spec.ts tests/e2e/boothBlend.spec.ts tests/e2e/boothReview.spec.ts tests/e2e/shape.spec.ts --project=booth --retries=1 --reporter=list --trace off; c=$?
           npx playwright test --project=booth-webkit --retries=1 --reporter=list --trace off; d=$?
           echo "RESULT side=${{ matrix.side }} proof-chromium=$a proof-webkit=$b regress-chromium=$c regress-webkit=$d"
