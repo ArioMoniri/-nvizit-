@@ -11,7 +11,7 @@
 translation_version: 1
 pack_id: kardiyoloji
 language: ru
-source_sha256: 3d1ee7629b97402ea4cf58071dc5272ebd900c9a3d501acc664d25c33e47f755
+source_sha256: 2fb3e509d62316a87497f913e27bc1cae80dcfe5cf511b159fa1fcc8360d4ecc
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-19"}
 department_name: Кардиология
@@ -30,6 +30,9 @@ modules:
   palpitation_detail: Сердцебиение
   hf_detail: "Одышка и отёки"
 items:
+  cp_told_20min:
+    label: "Боль в груди дольше двадцати минут (из рассказа)"
+    text: "Боль в груди длилась больше двадцати минут?"
   cp_rest_20min:
     label: Боль в груди в покое дольше двадцати минут
     text: Боль в груди началась в покое и длилась дольше двадцати минут?

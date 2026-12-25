@@ -1260,7 +1260,22 @@ class SessionEngine:
             # Owner decision 203: the answer is the told value a pending told fact of the item holds (the
             # question put as the told check, "Evet"; or a told red flag asked again as itself).
             told = self._told_same(acc, e.item_id, e.value)
+            # C-SIM verify-5 finding 13 (C-MED ruling): a check of the part the story told («… 20
+            # dakikadan uzun sürdüğünü söylediniz. Dinlenirken mi başladı?») states that part and asks the
+            # rest; whatever the answer, the told part stands, recorded from the story's own words (its
+            # derived values).
+            parted = next(
+                (
+                    f
+                    for f in acc.facts.values()
+                    if f.item_id == e.item_id and f.status == "pending" and f.told_part and f.related
+                ),
+                None,
+            )
             self._record(acc, e.item_id, e.value, evidence, "answer")
+            if parted is not None:
+                for item_id, value in parted.related:
+                    self._record(acc, item_id, value, self._span_evidence(parted), "narrative")
             if was_yes and e.value != "yes":
                 self._drop_child_list(acc, e.item_id)
             if told:

@@ -18,6 +18,7 @@ from conftest import REPO_PACKS
 from eventlog import Log
 
 from onvizit_protocols import PackRegistry, SessionEngine
+from onvizit_protocols.frontier import red_rule_inputs
 from onvizit_protocols.narrative_fill import cue_facts_from_narrative, told_part
 
 STORY = "Yarım saattir göğsümde ezici bir ağrı var, sol koluma vuruyor, terliyorum."
@@ -91,9 +92,10 @@ def _start(
     informant: str | None = None,
     item: str = "cp_rest_20min",
     turns: int = 1,
+    flow: int = 1,
 ) -> Log:
     log = Log()
-    log.add("session_started", department_booked="kardiyoloji", language=language)
+    log.add("session_started", department_booked="kardiyoloji", language=language, flow=flow)
     log.add("consent_given", scopes=["care"], terms_version="v1")
     log.add("department_set", code="kardiyoloji")
     mark = {} if informant is None else {"informant": informant}
@@ -101,6 +103,9 @@ def _start(
     told = {"fact_id": "s1", "item_id": item, "value": "yes", "spans": [{"start": 0, "end": 20}]}
     if part is not None:
         told["told_part"] = part
+        if item == "cp_rest_20min":
+            # As the API writes it (booth_service._mark_told_parts): the told duration it states.
+            told["related"] = [{"item_id": "cp_told_20min", "value": "yes"}]
     log.add(
         "facts_extracted",
         text_ref="t1",
@@ -181,43 +186,103 @@ def test_a_later_whole_telling_drops_the_part(engine: SessionEngine, repo: PackR
 # --------------------------------------------------------------------------- the answers (told 30 minutes)
 
 
-def _answer(engine: SessionEngine, value: str) -> tuple[Any, list[str]]:
-    log = _start()
+def _answer(
+    engine: SessionEngine,
+    value: str,
+    informant: str | None = None,
+    part: str | None = "duration",
+    flow: int = 1,
+) -> tuple[Any, list[str]]:
+    log = _start(informant=informant, part=part, flow=flow)
     _to(engine, log, "cp_rest_20min")
     log.answer("cp_rest_20min", value)
     state = engine.replay(log.events)
     after: list[str] = []
-    for _ in range(8):
+    for _ in range(30):
         q = state.question
         if q is None:
             break
         after.append(q["item_id"])
-        log.answer(q["item_id"], "no")
+        log.answer(q["item_id"], "no" if q.get("kind", "yes_no") == "yes_no" else _first(engine, q))
         state = engine.replay(log.events)
     return state, after
 
 
-def test_evet_is_red(engine: SessionEngine) -> None:
-    state, _ = _answer(engine, "yes")
-    assert state.answers["cp_rest_20min"]["value"] == "yes"
-    assert "r_cp_rest_20min" in state.triage["rules_fired"]
+def _first(engine: SessionEngine, q: dict[str, Any]) -> Any:
+    item = engine.registry.pack("kardiyoloji").items[q["item_id"]]
+    if item.kind == "single_choice":
+        return item.options[0].code
+    if item.kind == "multi_choice":
+        return [item.options[-1].code]
+    if item.kind in ("number", "scale"):
+        return item.min if item.min is not None else 1
+    return "metin"
 
 
-def test_hayir_is_a_no_and_the_chest_red_flags_are_still_asked(engine: SessionEngine) -> None:
-    state, after = _answer(engine, "no")
-    assert state.answers["cp_rest_20min"]["value"] == "no"
-    assert "r_cp_rest_20min" not in state.triage["rules_fired"]
-    asked = set(after)
-    assert {"cp_breathless", "cp_crescendo", "syncope"} <= asked, after
+PROXY = [None, "proxy"]
 
 
-def test_bilmiyorum_is_recorded_unknown(engine: SessionEngine) -> None:
-    # Today an unknown rest flag is the staff line «Yanıtlanmadı: …» (y_red_flag_unknown), not RED. C-MED
-    # asked for RED here; that is a new red rule waiting for the owner's sign-off (not in revision 44).
-    state, _ = _answer(engine, "unknown")
+@pytest.mark.parametrize("informant", PROXY)
+def test_t1_bilmiyorum_after_a_told_duration_is_red_with_the_staff_line(engine, informant) -> None:
+    state, _ = _answer(engine, "unknown", informant)
     assert state.answers["cp_rest_20min"]["value"] == "unknown"
+    assert state.answers["cp_told_20min"]["value"] == "yes"
+    fired = state.triage["rules_fired"]
+    assert state.triage["level"] == "RED" and "r_cp_told_20min_onset_unknown" in fired
+    # The staff still see that the rest flag was answered "Bilmiyorum" («Yanıtlanmadı: …»).
+    assert "y_red_flag_unknown" in fired
+
+
+@pytest.mark.parametrize("informant", PROXY)
+def test_t2_evet_is_red_and_no_bilmiyorum_read_back_unless_said(engine, informant) -> None:
+    for flow in (1, 2):
+        state, _ = _answer(engine, "yes", informant, flow=flow)
+        assert state.answers["cp_rest_20min"]["value"] == "yes"
+        if flow == 1:
+            assert "r_cp_rest_20min" in state.triage["rules_fired"]
+        # cp_trigger is never filled from code (decision 117): asked normally or left out, never "unknown".
+        assert state.answers.get("cp_trigger", {}).get("value") != "unknown"
+
+
+@pytest.mark.parametrize("informant", PROXY)
+def test_t3_hayir_is_no_keeps_the_duration_and_asks_the_chest_red_flags(engine, informant) -> None:
+    state, after = _answer(engine, "no", informant)
+    assert state.answers["cp_rest_20min"]["value"] == "no"
+    assert state.answers["cp_told_20min"]["value"] == "yes"  # the told duration stays for the staff
+    fired = state.triage["rules_fired"]
+    assert "r_cp_rest_20min" not in fired and "r_cp_told_20min_onset_unknown" not in fired
+    # The same batch: the questions right after are the pack's red flags, every one of CHEST_RED among
+    # them, nothing else between (red flags and RED-rule inputs; cp_abrupt_tearing may sit in the batch).
+    pack = engine.registry.pack("kardiyoloji")
+    red = {i for i, it in pack.items.items() if it.red_flag} | set(red_rule_inputs(pack))
+    run = after[: next((k for k, i in enumerate(after) if i not in red), len(after))]
+    assert set(CHEST_RED) <= set(run), after
+
+
+def test_t4_a_whole_told_fact_records_no_duration_and_keeps_the_signed_line(engine, repo) -> None:
+    q = _to(engine, _start(part=None), "cp_rest_20min").question
+    assert q["confirm_tr"] == repo.pack("kardiyoloji").items["cp_rest_20min"].text_told_tr
+    state, _ = _answer(engine, "unknown", part=None)
+    assert "cp_told_20min" not in state.answers
+    assert "r_cp_told_20min_onset_unknown" not in state.triage["rules_fired"]
+
+
+def test_t5_the_direct_question_bilmiyorum_is_as_before(engine) -> None:
+    log = Log()
+    log.add("session_started", department_booked="kardiyoloji", language="tr")
+    log.add("consent_given", scopes=["care"], terms_version="v1")
+    log.add("department_set", code="kardiyoloji")
+    log.answer("chest_pain_present", "yes")
+    log.answer("cp_rest_20min", "unknown")
+    state = engine.replay(log.events)
+    assert "cp_told_20min" not in state.answers
+    assert "r_cp_told_20min_onset_unknown" not in state.triage["rules_fired"]
     assert "y_red_flag_unknown" in state.triage["rules_fired"]
-    assert "r_cp_rest_20min" not in state.triage["rules_fired"]
+
+
+def test_the_duration_item_is_staff_only_and_never_asked(repo) -> None:
+    item = repo.pack("kardiyoloji").items["cp_told_20min"]
+    assert item.staff_only and item.derived_from == "cp_rest_20min"
 
 
 @pytest.mark.parametrize(

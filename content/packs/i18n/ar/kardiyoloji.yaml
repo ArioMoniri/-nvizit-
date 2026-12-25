@@ -11,7 +11,7 @@
 translation_version: 1
 pack_id: kardiyoloji
 language: ar
-source_sha256: 3d1ee7629b97402ea4cf58071dc5272ebd900c9a3d501acc664d25c33e47f755
+source_sha256: 2fb3e509d62316a87497f913e27bc1cae80dcfe5cf511b159fa1fcc8360d4ecc
 draft: false
 signoff: {by: "Vivax Teknoloji", role: "clinical sign-off (organisation)", at: "2026-12-19"}
 department_name: أمراض القلب
@@ -30,6 +30,9 @@ modules:
   palpitation_detail: الخفقان
   hf_detail: "ضيق التنفّس والتورّم"
 items:
+  cp_told_20min:
+    label: "ألم صدر لأكثر من عشرين دقيقة ذُكر في الوصف"
+    text: "هل استمر ألم الصدر أكثر من عشرين دقيقة؟"
   cp_rest_20min:
     label: ألم صدر أثناء الراحة لأكثر من عشرين دقيقة
     text: هل بدأ ألم الصدر وأنتم في راحة واستمر أكثر من عشرين دقيقة؟

@@ -76,5 +76,8 @@ def test_a_model_fact_gets_the_told_part_too() -> None:
     other = {"item_id": "cp_cold_sweat", "value": "yes", "spans": [{"start": 0, "end": 5}]}
     out = _mark_told_parts(story, [model, bare, other])
     assert [f.get("told_part") for f in out] == ["duration", "duration", None]
+    # The told duration it states, recorded when the check is answered (C-MED ruling).
+    assert out[0]["related"] == [{"item_id": "cp_told_20min", "value": "yes"}]
+    assert "related" not in out[2]
     rest = {"item_id": "cp_rest_20min", "value": "yes", "spans": [{"start": 0, "end": 10}]}
     assert _mark_told_parts("Otururken başladı, yarım saattir ağrıyor.", [rest])[0].get("told_part") is None

@@ -147,6 +147,7 @@ __all__ = [
     "cue_facts_for_table",
     "cue_facts_from_narrative",
     "told_part",
+    "TOLD_PART_RELATED",
     "dizziness_not_head_pain",
     "HEAD_WORDS",
     "onset_facts_from_narrative",
@@ -3713,6 +3714,9 @@ def _reliever_often(words: list[str]) -> bool:
 
 #: C-SIM verify-5 finding 13: the two-part red flag whose story fill reads the duration alone.
 _DURATION_PART_ITEMS = frozenset({"cp_rest_20min"})
+#: C-MED ruling on finding 13: the derived value a told part states, recorded when its check is answered
+#: (``Fact.related``): the told duration of 20 minutes or more (read by ``r_cp_told_20min_onset_unknown``).
+TOLD_PART_RELATED = {("cp_rest_20min", "duration"): ("cp_told_20min", "yes")}
 
 
 def told_part(item_id: str, value: Any, text: str, start: int, end: int) -> str | None:

@@ -75,6 +75,7 @@ from onvizit_protocols.narrative_fill import (
     ONSET_ITEM,
     SEVERITY_ITEM,
     SEVERITY_PEAK_ITEM,
+    TOLD_PART_RELATED,
     WEIGHT_ITEM,
     age_from_narrative,
     alert_fact_from_narrative,
@@ -519,16 +520,25 @@ def _mark_told_parts(text: str, facts: list[dict[str, Any]]) -> list[dict[str, A
     whoever read it (the model's ``cp_rest_20min`` "yes" from "yarım saattir" too, not only the rules
     fill's), before the turn's event (P15). Its span, else the whole story. Wording only."""
     for fact in facts:
-        if fact.get("told_part") is not None:
-            continue
-        spans = fact.get("spans") or [{"start": 0, "end": len(text)}]
-        first = spans[0] if isinstance(spans[0], Mapping) else {"start": 0, "end": len(text)}
-        start = int(first.get("start") or 0)
-        end = int(first.get("end") or len(text))
-        part = told_part(str(fact.get("item_id")), fact.get("value"), text, start, end)
-        if part is not None:
-            fact["told_part"] = part
+        if fact.get("told_part") is None:
+            _set_told_part(text, fact)
+        related = TOLD_PART_RELATED.get((str(fact.get("item_id")), fact.get("told_part")))
+        if related is not None and not fact.get("related"):
+            # C-MED ruling: the told duration, recorded when its check is answered
+            # (r_cp_told_20min_onset_unknown).
+            fact["related"] = [{"item_id": related[0], "value": related[1]}]
     return facts
+
+
+def _set_told_part(text: str, fact: dict[str, Any]) -> None:
+    """The told part of one story fact, from its span (else the whole story)."""
+    spans = fact.get("spans") or [{"start": 0, "end": len(text)}]
+    first = spans[0] if isinstance(spans[0], Mapping) else {"start": 0, "end": len(text)}
+    start = int(first.get("start") or 0)
+    end = int(first.get("end") or len(text))
+    part = told_part(str(fact.get("item_id")), fact.get("value"), text, start, end)
+    if part is not None:
+        fact["told_part"] = part
 
 
 class BoothService:
