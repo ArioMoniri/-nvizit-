@@ -126,3 +126,49 @@ def test_not_pregnant_is_never_asked_them(engine, repo) -> None:
     asked, red_at = _visit(engine, repo, "no", {})
     assert not set(asked) & {*SIGNS, "gestation_weeks"}, asked
     assert red_at is None
+
+
+def _story(
+    engine: SessionEngine, repo: PackRegistry, facts: dict[str, Any], answers: dict[str, Any]
+) -> list[str]:
+    log = Log()
+    log.add("session_started", department_booked="kadin_dogum", language="tr")
+    log.add("consent_given", scopes=["care"], terms_version="v1")
+    log.add("department_set", code="kadin_dogum")
+    log.add("narrative_submitted", text_ref="t1", source="typed", max_turns=1, time_cap_s=600)
+    log.add(
+        "facts_extracted",
+        text_ref="t1",
+        source="typed",
+        facts=[
+            {"fact_id": f"s{n}", "item_id": k, "value": v, "spans": [{"start": 5 * n, "end": 5 * n + 4}]}
+            for n, (k, v) in enumerate(facts.items())
+        ],
+    )
+    log.answer("sex", "kadin")
+    log.answer("age_years", 29)
+    state, asked = engine.replay(log.events), []
+    for _ in range(40):
+        q = state.question
+        if state.screen != "question" or q is None:
+            break
+        asked.append(q["item_id"])
+        log.answer(q["item_id"], {**facts, **answers}.get(q["item_id"], _default(repo, q["item_id"])))
+        state = engine.replay(log.events)
+    return asked
+
+
+def test_a_told_sign_still_completes_its_rule_before_the_complaint(engine, repo) -> None:
+    # Verifier defect 1 (tier T0 tried first): a half-told rule's other input kept its early place.
+    asked = _story(
+        engine, repo, {"pregnancy": "yes", "obs_severe_headache_vision": "yes"}, {"gestation_weeks": 26}
+    )
+    # Red ends the questions at the week (answer 7), before the complaint is asked at all.
+    assert "chief_complaint" not in asked[: asked.index("gestation_weeks")], asked
+
+
+def test_the_ectopic_inputs_are_not_delayed(engine, repo) -> None:
+    # Verifier defect 2: in a pregnant belly-pain visit the ectopic RED inputs still come before the severity.
+    asked = _story(engine, repo, {"pregnancy": "yes", "abdominal_pain": "yes"}, {"gestation_weeks": 8})
+    for item_id in ("shoulder_tip_pain", "abd_vaginal_bleeding", "abd_period_late"):
+        assert asked.index(item_id) < asked.index("severity"), (item_id, asked)

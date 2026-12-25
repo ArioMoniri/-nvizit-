@@ -5,9 +5,9 @@
 # signs of ddx_obgyn make the visit RED from 20 weeks of pregnancy (red rules `r_obs_preeclampsia_*`).
 # Pack revision 35 (owner decision 158, 2026-12-23, clinician role): the same signs are RED when the week
 # question is answered "Bilmiyorum" (`gestation_weeks` = unknown), the same as from 20 weeks.
-# Pack revision 45 (C-SIM verify-5 finding 10; owner sign-off pending, SIGNOFF.md row 45): the pre-eclampsia warning
-# signs and the week question are asked right after the obstetric red flags in a pregnancy (tier T0, before the
-# severity, the allergies and the medicines). Ordering only.
+# Pack revision 45 (C-SIM verify-5 finding 10; SIGNOFF.md row 45, awaiting the owner): in a pregnancy the pre-eclampsia
+# warning signs and the week question come after the obstetric red flags and before the severity, the allergies,
+# the medicines and the history block (precedence rows; tiers unchanged). Ordering only.
 dsl_version: 2
 kind: department
 pack_id: kadin_dogum
@@ -141,9 +141,9 @@ precedence:
   - {before: preg_severe_abdominal_pain, after: gestation_weeks}
   - {before: preg_reduced_movements, after: gestation_weeks}
   - {before: preg_fluid_leak, after: gestation_weeks}
-  # Pack revision 45 (C-SIM verify-5 finding 10; owner sign-off pending): in a pregnancy the pre-eclampsia warning
-  # signs and the week question (RED-rule inputs, T0 below) come right after the obstetric red flags, before the
-  # severity, the allergies and the medicines, so a visit stopped early is not saved without them. Ordering only.
+  # Pack revision 45 (C-SIM verify-5 finding 10, awaiting the owner): in a pregnancy the pre-eclampsia warning signs and
+  # the week question (RED-rule inputs) come before the severity, the allergies, the medicines and the history block,
+  # so a visit stopped early is not saved without them. Tiers unchanged (no RED input comes later). Ordering only.
   - {before: obs_severe_headache_vision, after: severity}
   - {before: obs_severe_headache_vision, after: allergies}
   - {before: obs_severe_headache_vision, after: current_medicines}
@@ -156,6 +156,26 @@ precedence:
   - {before: gestation_weeks, after: severity}
   - {before: gestation_weeks, after: allergies}
   - {before: gestation_weeks, after: current_medicines}
+  - {before: obs_severe_headache_vision, after: chronic_illness}
+  - {before: obs_severe_headache_vision, after: previous_surgery}
+  - {before: obs_severe_headache_vision, after: lmp_days_ago}
+  - {before: obs_severe_headache_vision, after: pregnancy_confirmed}
+  - {before: obs_severe_headache_vision, after: periods_stopped}
+  - {before: obs_upper_abdominal_pain, after: chronic_illness}
+  - {before: obs_upper_abdominal_pain, after: previous_surgery}
+  - {before: obs_upper_abdominal_pain, after: lmp_days_ago}
+  - {before: obs_upper_abdominal_pain, after: pregnancy_confirmed}
+  - {before: obs_upper_abdominal_pain, after: periods_stopped}
+  - {before: obs_sudden_swelling, after: chronic_illness}
+  - {before: obs_sudden_swelling, after: previous_surgery}
+  - {before: obs_sudden_swelling, after: lmp_days_ago}
+  - {before: obs_sudden_swelling, after: pregnancy_confirmed}
+  - {before: obs_sudden_swelling, after: periods_stopped}
+  - {before: gestation_weeks, after: chronic_illness}
+  - {before: gestation_weeks, after: previous_surgery}
+  - {before: gestation_weeks, after: lmp_days_ago}
+  - {before: gestation_weeks, after: pregnancy_confirmed}
+  - {before: gestation_weeks, after: periods_stopped}
 red_rules:
   - id: r_preg_vaginal_bleeding
     when: {item: preg_vaginal_bleeding, eq: "yes"}
@@ -231,12 +251,6 @@ red_scripts:
 # is required here (optional in common), asked when the menstrual module opens (a woman not pregnant).
 tier_overrides:
   - {item: periods_stopped, tier: T1}
-  # Pack revision 45 (finding 10): the pre-eclampsia RED-rule inputs are asked with the first questions of a
-  # pregnancy (they open only once `pregnancy` is "yes"); wording, rules and threshold unchanged.
-  - {item: obs_severe_headache_vision, tier: T0}
-  - {item: obs_upper_abdominal_pain, tier: T0}
-  - {item: obs_sudden_swelling, tier: T0}
-  - {item: gestation_weeks, tier: T0}
   # Pack revision 33 (owner decision 151, signed in decision 160): the family history (soygeçmiş) is asked
   # here, in its signed wording and order (common `doctor_completes` elsewhere).
   - {item: family_history, tier: T1, doctor_completes: false}
