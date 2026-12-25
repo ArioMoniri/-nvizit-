@@ -979,7 +979,11 @@ def _frequency(keys: Sequence[str], idx: Sequence[int], used: set[int]) -> dict[
         elif k.startswith("yemekle"):
             food = "with_food"
             used.add(i)
-        elif k.startswith(_AS_NEEDED) or (k in {"ara", "arada"} and nxt in {"sira", "bir"}):
+        elif k in {"ara", "arada"} and nxt in {"sira", "bir"}:
+            # C-SIM verify-5 finding 15: "ara sıra" is one frequency word, both words used (never "(ara; sıra)").
+            as_needed = True
+            used.update({i, pos[n + 1]})
+        elif k.startswith(_AS_NEEDED):
             as_needed = True
             used.add(i)
         elif k in _NOW_AND_THEN and not (k == "arada" and n > 0 and keys[pos[n - 1]] == "bu"):
@@ -1286,6 +1290,11 @@ _DONT_KNOW_NAME = re.compile(
     r"\b(?:adini|adi|ismini|ismi|isim)\b(?:\s+\w+){0,2}?\s+"
     r"(?:bilm[iey]+y\w*|bilmem|hatirlam[iey]+y\w*|hatirlamam|aklimda\s+degil|unuttum)"
 )
+
+
+#: C-SIM verify-5 finding 15: a word saying the name is not known, as a verb or a participle ("bilmiyorum",
+#: "adını bilmediğim bir antibiyotik", "hatırlamadığım"): never a medicine said with a dose ("bir" is no dose).
+_DONT_KNOW_WORD = re.compile(r"^(?:bilm[iey]+y\w*|bilmedi\w*|bilmem\w*|hatirlam\w*|unuttu\w*)$")
 
 
 #: Sim review r23 m4: the words of a clause that says only that the name is not known.
@@ -1639,7 +1648,7 @@ def _medicine_anchors(
         used.update(range(c0, c1))
     # 5. A word the lexicon does not know, said with a dose ("Xyzol 20 mg"): kept as said.
     for i, k in enumerate(keys):
-        if i in used or not _candidate(k) or i + 1 >= len(keys):
+        if i in used or not _candidate(k) or i + 1 >= len(keys) or _DONT_KNOW_WORD.match(k):
             continue
         got = _number(keys, i + 1)
         if got is not None and got[1] < len(keys) and _TIME_UNIT.match(keys[got[1]]):

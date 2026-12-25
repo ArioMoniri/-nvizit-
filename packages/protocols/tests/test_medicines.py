@@ -568,3 +568,31 @@ def test_strip_list_filler() -> None:
     assert strip_list_filler("kızım") == "kızım"  # nothing else left: unchanged
     assert strip_list_filler("kızımın ilacı") == "kızımın ilacı"  # a relative's, never filler
     assert strip_list_filler("ya da aspirin") == "ya da aspirin"
+
+
+# --------------------------------------------------------------------------- C-SIM verify-5 finding 15
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Amlodipin kullanıyorum ara sıra, bir de adını bilmediğim bir antibiyotik.",
+        "Adını bilmediğim bir antibiyotik içiyorum.",
+        "Adını hatırlamadığım bir tansiyon hapı içiyorum.",
+    ],
+)
+def test_a_name_not_known_is_never_a_medicine_of_its_own(text: str) -> None:
+    entries = parse_medicines(text, LEX)
+    assert not any("bilmedi" in e.said.casefold() or "hatırlamadı" in e.said.casefold() for e in entries)
+    assert not any(e.reason == "not_in_lexicon" for e in entries)  # no phantom «bilmediğim 1»
+    nameless = [e for e in entries if e.name is None]
+    assert len(nameless) == 1 and nameless[0].drug_class is not None
+
+
+@pytest.mark.parametrize(
+    "text", ["Amlodipin ara sıra.", "Amlodipin kullanıyorum ara sıra.", "Ara sıra parol alıyorum."]
+)
+def test_ara_sira_is_one_frequency_on_its_medicine(text: str) -> None:
+    (entry,) = parse_medicines(text, LEX)
+    assert entry.frequency and entry.frequency["as_needed"] is True
+    assert "ara sıra" in entry.said.casefold()
