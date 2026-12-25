@@ -980,7 +980,8 @@ def _frequency(keys: Sequence[str], idx: Sequence[int], used: set[int]) -> dict[
             food = "with_food"
             used.add(i)
         elif k in {"ara", "arada"} and nxt in {"sira", "bir"}:
-            # C-SIM verify-5 finding 15: "ara sıra" is one frequency word, both words used (never "(ara; sıra)").
+            # C-SIM verify-5 finding 15: "ara sıra" is one frequency word, both words used
+            # (never "(ara; sıra)").
             as_needed = True
             used.update({i, pos[n + 1]})
         elif k.startswith(_AS_NEEDED):
@@ -1293,7 +1294,7 @@ _DONT_KNOW_NAME = re.compile(
 
 
 #: C-SIM verify-5 finding 15: a word saying the name is not known, as a verb or a participle ("bilmiyorum",
-#: "adını bilmediğim bir antibiyotik", "hatırlamadığım"): never a medicine said with a dose ("bir" is no dose).
+#: "adını bilmediğim bir antibiyotik", "hatırlamadığım"): never a medicine said with a dose.
 _DONT_KNOW_WORD = re.compile(r"^(?:bilm[iey]+y\w*|bilmedi\w*|bilmem\w*|hatirlam\w*|unuttu\w*)$")
 
 
