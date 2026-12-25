@@ -191,6 +191,9 @@ describe("RB-55 who is speaking", () => {
     expect(heardVoice("colleague", q.clip)).toBe("vela");
     // Owner decision 202: a told confirmation has no clip; the api had Vida say it live (`tts` "vida"): his.
     expect(heardVoice("colleague", null, "vida")).toBe("colleague");
+    // Hotfix 1.0.0a: a told confirmation with no video of Viva's is planned for Vela (`hostLine`); Vida says it: his.
+    expect(heardVoice("vela", null, "vida")).toBe("colleague");
+    expect(heardVoice("host", null, "vida")).toBe("colleague");
     expect(heardVoice("colleague", null, "vela")).toBe("vela");
     expect(heardVoice("host", q.clip)).toBe("host");
     expect(heardVoice("host", null, "vela")).toBe("vela");

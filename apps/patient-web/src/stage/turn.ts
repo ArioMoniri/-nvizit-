@@ -283,12 +283,14 @@ export function voiceOf(line: Line, settings: TurnSettings): Voice {
  * own clip could not be played here and was said live by Vela instead (owner addendum 2026-12-22, item 7;
  * #318's fallback). The speaker card and the figures follow this, never the plan alone. Owner decision 202: a line the api
  * had Vida say live (`tts` "vida": the told confirmations, in his own on-prem voice) is his, whoever it was
- * planned for.
+ * planned for (Vela too: a line of Viva's with no video is planned for her under hotfix 1.0.0a).
  */
 export function heardVoice(by: Voice, clip: string | null | undefined, tts?: LineSpeaker): Voice {
+  // Decision 202 with hotfix 1.0.0a: a told confirmation with no video of Viva's is planned for Vela (`hostLine`),
+  // but the api has Vida say it: his voice is heard, so his card and figure, never Vela's badge.
+  if (tts === "vida" && !clip) return "colleague";
   if (by === "vela" || tts === "vela") return "vela";
   if (clip) return by;
-  if (tts === "vida") return "colleague";
   return by === "colleague" ? "vela" : "host";
 }
 
