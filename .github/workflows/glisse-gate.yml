@@ -1,0 +1,84 @@
+# GATE ONLY (C-UI, Glisse Phase 0 for v1.0.1): runs on claude/v101-glisse-gate only. Never merged.
+name: glisse-gate
+on:
+  push:
+    branches: [claude/v101-glisse-gate]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  supply:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - name: Package, pinned 1.0.2
+        run: |
+          mkdir pkg && cd pkg && npm pack glisse@1.0.2 --silent && tar xzf glisse-1.0.2.tgz
+          echo "integrity(registry)=$(npm view glisse@1.0.2 dist.integrity)"
+          echo "sha512(tarball)=sha512-$(openssl dgst -sha512 -binary glisse-1.0.2.tgz | base64 -w0)"
+          node -e 'const p=require("./package/package.json");console.log("deps",JSON.stringify(p.dependencies||{}),"peer",JSON.stringify(p.peerDependencies||{}),"install-scripts",JSON.stringify(Object.keys(p.scripts||{}).filter(k=>/^(pre|post)?install$|prepare/.test(k))))'
+          ls -la package/dist
+          for f in package/dist/index.js package/dist/styles.css; do echo "$f gzip=$(gzip -9c $f | wc -c)"; done
+          echo "--- URLs in dist"; grep -ohE "https?://[A-Za-z0-9./_-]+" package/dist/* | sort | uniq -c
+          echo "--- network/eval APIs"; grep -ohE "\b(fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon|importScripts|new Worker|eval|new Function)\b\(?" package/dist/index.js | sort | uniq -c || true
+      - name: Audit (npm audit + OSV)
+        run: |
+          mkdir aud && cd aud && npm init -y >/dev/null && npm i --package-lock-only --ignore-scripts glisse@1.0.2 react@19 react-dom@19 >/dev/null
+          npm audit --omit=dev || true
+          docker run --rm -v "$PWD:/src" ghcr.io/google/osv-scanner:latest scan source --lockfile /src/package-lock.json || true
+      - name: Secrets (gitleaks) on the package
+        run: docker run --rm -v "$PWD/pkg/package:/p" zricethezav/gitleaks:latest dir /p --no-banner -v || true
+      - name: Safari 16.4 syntax and tree-shaken size
+        run: |
+          cd pkg && npm i --no-save --ignore-scripts esbuild@0.25 es-check@9 >/dev/null 2>&1
+          npx es-check es2022 package/dist/index.js --module && echo "es-check es2022: OK" || echo "es-check es2022: FAIL"
+          npx esbuild package/dist/index.js --target=safari16.4 --format=esm --minify --log-level=warning --outfile=s164.js && npx esbuild package/dist/index.js --target=esnext --format=esm --minify --log-level=warning --outfile=next.js
+          echo "lowering for safari16.4 changes bytes: $(wc -c < s164.js) vs $(wc -c < next.js)"
+          printf 'import {Glass,Button,Switch,SegmentedControl,Sheet} from "./package/dist/index.js"; console.log(Glass,Button,Switch,SegmentedControl,Sheet)' > use.js
+          npx esbuild use.js --bundle --minify --format=esm --external:react --external:react-dom --external:react/jsx-runtime --outfile=used.js --log-level=warning
+          echo "tree-shaken (Glass,Button,Switch,SegmentedControl,Sheet) min=$(wc -c < used.js) gzip=$(gzip -9c used.js | wc -c)"
+  gate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "22", cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - name: Baseline build (no glisse, no gate page)
+        run: |
+          mv apps/patient-web/src/app/glisse-gate /tmp/gg
+          pnpm --filter "@onvizit/patient-web..." build > /tmp/base.log 2>&1 || { tail -40 /tmp/base.log; exit 1; }
+          cd apps/patient-web/.next/static && find . -name '*.js' -exec gzip -9c {} \; | wc -c > /tmp/base-js && find . -name '*.css' -exec gzip -9c {} \; | wc -c > /tmp/base-css
+          mv /tmp/gg "$GITHUB_WORKSPACE/apps/patient-web/src/app/glisse-gate"
+      - name: Add glisse 1.0.2 (exact) and build
+        run: |
+          pnpm --filter @onvizit/patient-web add glisse@1.0.2 --save-exact
+          git diff --stat
+          git diff pnpm-lock.yaml > /tmp/lock.diff
+          pnpm --filter "@onvizit/patient-web..." build > /tmp/gate.log 2>&1 || { tail -60 /tmp/gate.log; exit 1; }
+          cd apps/patient-web/.next/static && js=$(find . -name '*.js' -exec gzip -9c {} \; | wc -c); css=$(find . -name '*.css' -exec gzip -9c {} \; | wc -c)
+          echo "BUNDLE all static js gzip: base=$(cat /tmp/base-js) gate=$js delta=$((js-$(cat /tmp/base-js)))"
+          echo "BUNDLE all static css gzip: base=$(cat /tmp/base-css) gate=$css delta=$((css-$(cat /tmp/base-css)))"
+          grep -E "glisse-gate|○|ƒ" /tmp/gate.log | head -30 || true
+      - run: pnpm --filter @onvizit/patient-web exec playwright install --with-deps webkit chromium
+      - name: Gate, Chromium then WebKit
+        working-directory: apps/patient-web
+        env: { E2E_WEBKIT: "1" }
+        run: |
+          set +e
+          npx playwright test tests/e2e/glisseGate.spec.ts --project=booth --workers=1 --retries=0 --reporter=list --trace off; c=$?
+          npx playwright test tests/e2e/glisseGate.spec.ts --project=booth-webkit --workers=1 --retries=0 --reporter=list --trace off; w=$?
+          echo "chromium=$c webkit=$w"; cp /tmp/lock.diff test-results/ 2>/dev/null
+          grep -h '"kind":"frames"' test-results/gate.jsonl | node -e 'require("fs").readFileSync(0,"utf8").trim().split("\n").forEach(l=>{const r=JSON.parse(l);console.log(`FPS ${r.browser.padEnd(8)} ${r.size.padEnd(15)} ${r.mode.padEnd(6)} x${r.throttle}  fps=${r.fps} p95=${r.p95}ms long>50=${r.long50}`)})'
+          exit 0
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: glisse-gate
+          path: apps/patient-web/test-results
+          if-no-files-found: ignore
+          retention-days: 14
