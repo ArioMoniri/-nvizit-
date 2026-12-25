@@ -149,7 +149,7 @@ recordings: id session_id object_key=omit sha256 document_hash duration_ms trans
 research_reading: research_id read_on department language sentences_total words_total sentences_read
     words_read duration_ms completion stopped_at_word
 research_records: research_id withdrawal_code_sha256=omit object_keys=omit created_at language
-    code_hash_scheme
+    code_hash_scheme is_test
 research_word_timing: research_id n source duration_ms words_total words_read words=chars
 runtime_secret: name sealed=omit fingerprint version updated_at updated_by
 runtime_settings: key value version updated_at updated_by
