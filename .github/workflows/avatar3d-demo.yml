@@ -23,12 +23,56 @@ env:
   LINE: "Doktorunuz sizi çağırana kadar birlikte biraz sohbet edelim. Siz anlatın, ben not alayım; doktorunuz her şeyi baştan sormak zorunda kalmasın."
 
 jobs:
-  linux:
-    name: demo (Linux, Chromium + WebKit)
+  asset:
+    name: figure (Blender build, meshopt, WebP)
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Blender (headless)
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq blender >/dev/null && blender --version | head -1
+      - name: build the figure from the generated mesh
+        working-directory: apps/patient-web/asset-src/avatar3d
+        run: blender -b --factory-startup --python build_viva.py -- viva-src.glb "$RUNNER_TEMP/viva-raw.glb" 52000 2>&1 | grep -v "^Read\|^Fra:" | tail -60
+      - name: compress (sparse morph targets, meshopt geometry, 2048 WebP texture)
+        run: |
+          T="npx -y @gltf-transform/cli@4"
+          $T resize "$RUNNER_TEMP/viva-raw.glb" "$RUNNER_TEMP/a.glb" --width 2048 --height 2048
+          $T webp "$RUNNER_TEMP/a.glb" "$RUNNER_TEMP/b.glb" --quality 88
+          $T sparse "$RUNNER_TEMP/b.glb" "$RUNNER_TEMP/c.glb"
+          $T meshopt "$RUNNER_TEMP/c.glb" "$RUNNER_TEMP/viva.glb" --level medium
+          mkdir -p out && cp "$RUNNER_TEMP/viva.glb" out/ && cp "$RUNNER_TEMP/viva-raw.glb" out/
+          $T inspect out/viva.glb --format md | tee out/viva-inspect.md
+          {
+            echo "## 3D Viva demo: the figure"
+            echo
+            echo "Before compression $(stat -c %s out/viva-raw.glb) bytes, shipped $(stat -c %s out/viva.glb) bytes."
+            echo
+            cat out/viva-inspect.md
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: avatar3d-figure
+          path: out/
+          retention-days: 30
+
+  linux:
+    name: demo (Linux, Chromium + WebKit)
+    needs: asset
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      AVATAR3D_EXPECT_GLB: "1"
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: avatar3d-figure
+          path: ${{ runner.temp }}/figure
+      - run: mkdir -p apps/patient-web/public/stage/avatar3d && cp "$RUNNER_TEMP/figure/viva.glb" apps/patient-web/public/stage/avatar3d/
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
@@ -57,7 +101,7 @@ jobs:
               echo "| $(basename "$f") | $(stat -c %s "$f") | $(gzip -9c "$f" | wc -c) |"
             done
             echo
-            echo "Asset: the stand-in figure is built in code (0 bytes of model files). Demo voice: $(stat -c %s public/stage/avatar3d/demo-line.wav) bytes (CI only)."
+            echo "Asset: viva.glb $(stat -c %s public/stage/avatar3d/viva.glb) bytes (meshopt geometry, WebP texture). Demo voice: $(stat -c %s public/stage/avatar3d/demo-line.wav) bytes (CI only)."
           } | tee -a "$GITHUB_STEP_SUMMARY" > ../../avatar3d-sizes.md
       - run: pnpm --filter @onvizit/patient-web exec playwright install --with-deps chromium webkit
       - name: demo checks
@@ -92,11 +136,13 @@ jobs:
 
   macos:
     name: demo (macOS, WebKit)
+    needs: asset
     runs-on: macos-15
     timeout-minutes: 50
     continue-on-error: true
     env:
       AVATAR3D_BROWSERS: webkit
+      AVATAR3D_EXPECT_GLB: "1"
     # The app has two files whose names differ only in case (stage/Mascot.tsx, stage/mascot.ts): macOS's default
     # disk cannot hold both, so the checkout is copied onto a case-sensitive disk image and built there.
     defaults:
@@ -115,6 +161,11 @@ jobs:
           hdiutil attach "$RUNNER_TEMP/cs.sparseimage" -mountpoint /Volumes/cs >/dev/null
           mkdir -p /Volumes/cs/repo
           git ls-files -z | rsync -a --from0 --files-from=- ./ /Volumes/cs/repo/
+      - uses: actions/download-artifact@v4
+        with:
+          name: avatar3d-figure
+          path: ${{ runner.temp }}/figure
+      - run: mkdir -p apps/patient-web/public/stage/avatar3d && cp "$RUNNER_TEMP/figure/viva.glb" apps/patient-web/public/stage/avatar3d/
       - run: pnpm install --frozen-lockfile
       - name: the demo line's voice (espeak-ng, Turkish)
         run: |
@@ -133,6 +184,16 @@ jobs:
           d=test-results/avatar3d
           mkdir -p $d/videos
           for v in test-results/*/video.webm; do [ -f "$v" ] && cp "$v" "$d/videos/$(basename "$(dirname "$v")").webm"; done
+          # The line with her voice: the in-page recording if it worked, else the run video with the voice laid in
+          # at the moment the line started.
+          if [ ! -s $d/demo-line.webm ] && [ ! -s $d/demo-line.mp4 ] && [ -f $d/demo-line-offset.txt ]; then
+            brew install ffmpeg >/dev/null 2>&1 || true
+            vid="$(cat $d/demo-line-video-dir.txt)/video.webm"
+            off=$(cat $d/demo-line-offset.txt)
+            [ -f "$vid" ] && ffmpeg -loglevel error -y -i "$vid" -itsoffset "$off" -i public/stage/avatar3d/demo-line.wav \
+              -map 0:v -map 1:a -c:v libx264 -pix_fmt yuv420p -c:a aac $d/demo-line.mp4 || true
+          fi
+          ls -la $d
           for j in $d/*.json; do [ -f "$j" ] && cat "$j" | tee -a "$GITHUB_STEP_SUMMARY"; done
           mkdir -p "$GITHUB_WORKSPACE/out" && cp -R $d "$GITHUB_WORKSPACE/out/"
       - uses: actions/upload-artifact@v4

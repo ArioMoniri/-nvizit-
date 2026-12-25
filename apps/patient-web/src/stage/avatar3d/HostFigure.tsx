@@ -32,5 +32,5 @@ function demoForce(): boolean {
  */
 export function HostFigure({ renderer, state, text, listenLevel, children }: { renderer: "video" | "3d"; state: AvatarState; text: string | null; listenLevel?: () => number; children: ReactNode }) {
   if (renderer !== "3d") return <>{children}</>;
-  return <Avatar3D className="sg-viva" state={state} text={text} listenLevel={listenLevel} fallback={children} force={demoForce()} />;
+  return <Avatar3D className="sg-viva" state={state} text={text} listenLevel={listenLevel} fallback={children} force={demoForce()} glb="/stage/avatar3d/viva.glb" />;
 }

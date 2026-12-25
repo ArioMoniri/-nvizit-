@@ -9,6 +9,8 @@ export interface Rig {
   root: THREE.Object3D;
   /** The head (turned for idle motion, listening tilt, nods). */
   head: THREE.Object3D;
+  /** Turns the head by these angles (radians, about the figure's own x, y, z) from its rest pose. */
+  turnHead(x: number, y: number, z: number): void;
   /** The eyeballs (turned for glances), when the asset has them as their own objects. */
   eyes: THREE.Object3D[];
   /** The weights this figure answers to. */
@@ -47,10 +49,25 @@ export async function loadGlb(url: string, renderer: THREE.WebGLRenderer): Promi
     }
   });
   const head = root.getObjectByName("Head") ?? root;
+  // A skinned head is a bone with a rest rotation of its own: the turn is applied in the figure's frame, on top of it.
+  root.updateMatrixWorld(true);
+  const rest = head.quaternion.clone();
+  const parentRest = new THREE.Quaternion();
+  head.parent?.getWorldQuaternion(parentRest);
+  const rootInv = new THREE.Quaternion();
+  root.getWorldQuaternion(rootInv).invert();
+  parentRest.premultiply(rootInv);
+  const parentInv = parentRest.clone().invert();
+  const turn = new THREE.Quaternion();
+  const euler = new THREE.Euler();
   const eyes = ["EyeLeft", "EyeRight"].map((n) => root.getObjectByName(n)).filter((o): o is THREE.Object3D => !!o);
   return {
     root,
     head,
+    turnHead: (x, y, z) => {
+      turn.setFromEuler(euler.set(x, y, z));
+      head.quaternion.copy(parentInv).multiply(turn).multiply(parentRest).multiply(rest);
+    },
     eyes,
     names: [...names],
     triangles: Math.round(triangles),

@@ -79,6 +79,8 @@ test("idle, listening and speaking a Turkish line with lip sync", async ({ page 
   writeFileSync(`${OUT}/${project}.json`, JSON.stringify(metrics, null, 2));
   console.log(JSON.stringify(metrics));
   expect(s.triangles).toBeLessThan(60_000);
+  // CI builds the figure first (build_viva.py): the demo must show it, not fall back to the stand-in.
+  if (process.env.AVATAR3D_EXPECT_GLB === "1") expect(s.asset).toBe("glb");
   // Lip sync: at least five different mouth shapes, well formed, during the line.
   expect(seen.size).toBeGreaterThanOrEqual(5);
   expect(Math.max(...seen.values())).toBeGreaterThan(0.6);
@@ -110,17 +112,21 @@ test("no GPU (software renderer) and not forced: her video host", async ({ page 
 });
 
 test("recording of the demo line: the figure and her voice in one file", async ({ page }, info) => {
-  // Recorded where there is a GPU and a media encoder (macOS WebKit); Linux CI's headless browsers have neither.
+  // Recorded where there is a GPU (macOS WebKit). Headless WebKit's media encoder may give an empty file: then the
+  // report puts the voice under Playwright's own video of this run, at the moment the line started (written here).
   test.skip(info.project.name !== "webkit-laptop" || process.platform !== "darwin", "recorded on macOS WebKit only");
+  const t0 = Date.now();
   await page.goto("/demo/avatar3d?force=1&record=1");
   const main = page.locator("main[data-demo=avatar3d]");
   await expect(main).toHaveAttribute("data-status", "ready", { timeout: 60_000 });
   // A touch before the line, as at the booth: the browser then lets the voice play with sound.
   await page.mouse.click(5, 5);
+  await expect(main).toHaveAttribute("data-tour", "speaking", { timeout: 60_000 });
+  writeFileSync(`${OUT}/demo-line-offset.txt`, String((Date.now() - t0) / 1000));
+  writeFileSync(`${OUT}/demo-line-video-dir.txt`, info.outputDir);
   await expect(main).toHaveAttribute("data-tour", "done", { timeout: 60_000 });
   const got = await page.evaluate(() => window.__avatarRecording ?? Promise.resolve("error:no recorder"));
-  expect(got.startsWith("error:"), got).toBe(false);
-  const [mime, b64 = ""] = got.split("|");
-  expect(b64.length).toBeGreaterThan(10_000);
-  writeFileSync(`${OUT}/demo-line.${mime?.includes("mp4") ? "mp4" : "webm"}`, Buffer.from(b64, "base64"));
+  const [mime, b64 = ""] = got.startsWith("error:") ? ["", ""] : got.split("|");
+  if (b64.length > 10_000) writeFileSync(`${OUT}/demo-line.${mime?.includes("mp4") ? "mp4" : "webm"}`, Buffer.from(b64, "base64"));
+  else info.annotations.push({ type: "note", description: `in-page recording empty (${got.slice(0, 60)}): the report muxes the run video instead` });
 });

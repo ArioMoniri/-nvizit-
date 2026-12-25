@@ -439,6 +439,7 @@ export function buildStandIn(): StandIn {
   return {
     root,
     head: headGroup,
+    turnHead: (x, y, z) => headGroup.rotation.set(x, y, z),
     eyes,
     names: [...VISEMES.map((n) => `viseme_${n}`), "jawOpen", "mouthSmile", "eyeBlinkLeft", "eyeBlinkRight"],
     triangles: Math.round(tris),

@@ -59,8 +59,11 @@ function record(a: HTMLAudioElement): (() => void) | null {
 /**
  * The demo: her stage slot (same size rules and feathered edges as in the booth), the 3D figure in it, and a
  * tour through her states: idle, listening, speaking the line with lip sync, idle again. Query: `state=` holds one
- * state instead of the tour, `force=1` runs even on a software renderer (CI has no GPU), `glb=` a rigged asset.
+ * state instead of the tour, `force=1` runs even on a software renderer (CI has no GPU), `glb=` another rigged asset,
+ * `glb=standin` the procedural stand-in. By default she is the built figure (`/stage/avatar3d/viva.glb`).
  */
+const VIVA_GLB = "/stage/avatar3d/viva.glb";
+
 export function AvatarDemo() {
   const audio = useRef<HTMLAudioElement>(null);
   const [touring, setState] = useState<AvatarState>("idle");
@@ -69,7 +72,7 @@ export function AvatarDemo() {
   const [tour, setTour] = useState("waiting");
   const [opts] = useState(() => {
     const q = typeof window === "undefined" ? new URLSearchParams() : new URLSearchParams(window.location.search);
-    return { hold: q.get("state") as AvatarState | null, force: q.get("force") === "1", glb: q.get("glb"), record: q.get("record") === "1" };
+    return { hold: q.get("state") as AvatarState | null, force: q.get("force") === "1", glb: q.get("glb") === "standin" ? null : (q.get("glb") ?? VIVA_GLB), record: q.get("record") === "1" };
   });
   const listen = useRef(0);
   const state: AvatarState = opts.hold ?? touring;

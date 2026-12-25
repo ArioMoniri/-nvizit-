@@ -266,10 +266,11 @@ export async function createAvatarScene(canvas: HTMLCanvasElement, opts: { glb?:
     const hear = state === "listening" ? (listenLevel?.() ?? 0) : 0;
     const nod = state === "listening" ? Math.sin(t * 2.4) * 0.012 * Math.min(1, hear * 3) : 0;
     const syll = talking * Math.sin(t * 7.5) * 0.012;
-    const h = rig.head;
-    h.rotation.x = calm * (noise(t * 0.5, 1) * 0.025 + syll + nod) - smoothState.up * 0.12 + smoothState.lean;
-    h.rotation.y = calm * noise(t * 0.4, 2) * 0.05 + smoothState.away * 0.55;
-    h.rotation.z = calm * noise(t * 0.35, 3) * 0.02 + smoothState.tilt;
+    rig.turnHead(
+      calm * (noise(t * 0.5, 1) * 0.025 + syll + nod) - smoothState.up * 0.12 + smoothState.lean,
+      calm * noise(t * 0.4, 2) * 0.05 + smoothState.away * 0.55,
+      calm * noise(t * 0.35, 3) * 0.02 + smoothState.tilt,
+    );
     // Breathing: about 15 breaths a minute.
     const breath = Math.sin(t * 1.6) * 0.5 + 0.5;
     rig.root.position.y = calm * breath * 0.0035;
