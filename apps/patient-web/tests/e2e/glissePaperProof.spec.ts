@@ -90,6 +90,11 @@ for (const [size, viewport] of Object.entries(SIZES)) {
       await page.screenshot({ path: `${OUT}/${tag}-2-sheet.png` });
       const paper = await layers(page, ".sg-paper");
       expect(paper, "the sheet stays paper").toEqual([]);
+      const frame = await page.evaluate(() =>
+        [...document.querySelectorAll(".sg-paperwrap > .mt-layer")].map((e) => e.getAttribute("data-glisse-refraction")),
+      );
+      expect(frame, "the sheet's frame is one glass layer").toHaveLength(1);
+      log({ shot: "sheet", browser: browserName, size, reduced, frame });
       await page.locator(".sg-dock .sg-key--pri").click();
       if (!reduced) {
         await expect(page.locator(".sg-plane")).toBeVisible();
