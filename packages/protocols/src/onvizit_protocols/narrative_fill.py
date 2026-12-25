@@ -3802,7 +3802,8 @@ def _step_apart(words: list[str]) -> list[str]:
 
 #: Sim review r23 M11: the week of a pregnancy ("34 haftalık", "34 haftadayım"), 1 to 42 where the item
 #: says no bounds; a child named in the clause makes it the child's age.
-_WEEKS_ALONG = ("haftalik", "haftaday", "haftasinday")
+#: C-SIM verify-5 finding 12: "26 haftalığım" folds to "haftaligim" (the soft g).
+_WEEKS_ALONG = ("haftalik", "haftalig", "haftaday", "haftasinday")
 _PREGNANCY_WORDS = ("hamile", "gebe")
 _BABY_WORDS = ("bebek", "bebeg", "cocuk", "cocug", "oglum", "kizim", "torun")
 _GESTATION_BOUNDS = (1, 42)

@@ -1007,8 +1007,11 @@ def interpret_answer(item: ItemTerms, text: str) -> list[Candidate]:
 
 
 _DURATION_UNIT = {"gun": "gun", "day": "gun", "days": "gun", "hafta": "hafta", "week": "hafta"}
+#: C-SIM verify-5 finding 12: "lık/luk" with an ending ("26 haftalığım", "2 haftalığına", "10 günlüğüne")
+#: is the unit word too; "26 haftalığım" to the last-period days question was read as 26 days.
 _UNIT_WORD = re.compile(
-    r"^(saat|gun|hafta|ay|yil|sene)(?:dir|dur|tir|tur|dan|den|tan|ten|da|de|ta|te|lik|luk|lar\w*|ler\w*)?$"
+    r"^(saat|gun|hafta|ay|yil|sene)"
+    r"(?:dir|dur|tir|tur|dan|den|tan|ten|da|de|ta|te|li[kg]\w*|lu[kg]\w*|lar\w*|ler\w*)?$"
 )
 
 

@@ -134,6 +134,7 @@ from .item_vocab import (
 from .item_vocab import term_score as _term_score
 from .item_vocab import term_word as _term_word
 from .normalise_tr import FIRST_PERSON_VERB, collapse_repeats, respell_folded, stem_said
+from .story_context import pregnancy_stated
 
 __all__ = [
     "fall_only_denied",
@@ -5499,7 +5500,48 @@ def understand(
         found = tuple(replace(u, confidence="needs_check") if u.value == "no" else u for u in got.candidates)
         got = replace(got, candidates=found)
     got = _severity_word_denied(item, text, got)
+    got = _pregnancy_in_reply(item, text, got)
     return _loss_of_function_yes(item, text, _explicit_red_flag_yes(item, text, got))
+
+
+#: C-SIM verify-5 finding 12: replies that state an ongoing pregnancy to questions asked of a woman who
+#: is not pregnant. "Hamileyim, 26 haftalığım" to the last-period days question was 26 (or 182) days;
+#: "Gebelik takibi" to the visit reason was "Gebelik isteği ya da gebe kalamama".
+_LMP_ITEM = "lmp_days_ago"
+_GYN_REASON_ITEM = "gyn_visit_reason"
+_FOLLOW_UP_WORDS = ("takib", "takip", "kontrol")
+
+
+def _pregnancy_in_reply(item: ItemTerms, text: str, got: Understanding) -> Understanding:
+    """Finding 12: a reply stating the pregnancy ("hamileyim", "26 haftalığım", "gebelik takibi") gives
+    the last-period question no day count (the week of a pregnancy is no days since the last period: it
+    abstains, so the question is asked again), and to the visit reason never the wish to conceive; a
+    follow-up word ("takibi", "kontrolü") is the "Kontrol ya da tarama" option. The pregnancy itself is
+    told by the reply's own facts (``reply_facts_from_text``). Reading only, never triage."""
+    if item.item_id not in (_LMP_ITEM, _GYN_REASON_ITEM) or got.intent is not None:
+        return got
+    words = [w for w in tokens(text) if w.isalnum()]
+    # "Gebe kalamıyorum", "hamile kalmak istiyoruz" (the wish to conceive) state no pregnancy.
+    wish = any(
+        w.startswith(("hamile", "gebe")) and k + 1 < len(words) and words[k + 1].startswith("kal")
+        for k, w in enumerate(words)
+    )
+    ongoing = not wish and (
+        pregnancy_stated(words)
+        or (
+            any(w.startswith(("gebelik", "hamilelik")) for w in words)
+            and any(w.startswith(_FOLLOW_UP_WORDS) for w in words)
+        )
+    )
+    if not ongoing:
+        return got
+    if item.item_id == _LMP_ITEM:
+        return replace(got, candidates=(), abstain="premise_correction")
+    found = [u for u in got.candidates if u.value != "gebelik_istegi"]
+    if any(w.startswith(_FOLLOW_UP_WORDS) for w in words) and "kontrol" in item.options:
+        if not any(u.value == "kontrol" for u in found):
+            found.append(Understood("kontrol", text.strip(), "needs_check"))
+    return replace(got, candidates=tuple(found))
 
 
 #: Form audit 2026-12-24 (C-FORM item 4): a verbal severity word the reply denies ("az değil", "hiç az
