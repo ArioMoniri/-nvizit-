@@ -16,10 +16,14 @@
   inset: 0;
   border-radius: inherit;
 }
+/* Our tokens go on Glisse's glass element itself: Glisse sets --lg-blur there ([data-variant]), so an inherited
+   value would lose. (0,3,0 beats its 0,2,0.) */
 /* Our glass with Glisse under it: Glisse frosts and lights the rim; our tint, blur and plate carry over. */
-.sg-glass.has-mt {
+.sg-glass.has-mt > .mt-layer > .mt-glass.lg-glass {
   --lg-glass: var(--tint);
   --lg-blur: var(--blur);
+}
+.sg-glass.has-mt {
   background: transparent;
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
@@ -29,9 +33,14 @@
   display: none;
 }
 /* The Island stays black: dark glass, white words above it. */
-.stg .sg-chip.sg-notch.has-mt {
-  --lg-glass: rgb(0 0 0 / 0.84);
+.sg-notch.has-mt > .mt-layer > .mt-glass.lg-glass {
+  --lg-glass: rgb(0 0 0 / 0.86);
   --lg-blur: 18px;
+  /* the pill keeps its own shadow (notch.css): no second, light one from the glass */
+  --lg-shadow: transparent;
+  --lg-drop: transparent;
+}
+.stg .sg-chip.sg-notch.has-mt {
   background: transparent;
   isolation: isolate;
 }
@@ -45,7 +54,12 @@
   isolation: isolate;
 }
 .mt-layer--key {
+  z-index: -1;
+}
+/* clear and unfrosted: the key's own fill (white, quiet or blue) shows as it was; only the rim's light is added */
+.mt-layer--key > .mt-glass.lg-glass {
   --lg-glass: transparent;
   --lg-blur: 0px;
-  z-index: -1;
+  --lg-shadow: transparent;
+  --lg-drop: transparent;
 }
