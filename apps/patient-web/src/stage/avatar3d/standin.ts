@@ -443,7 +443,16 @@ export function buildStandIn(): StandIn {
     eyes,
     names: [...VISEMES.map((n) => `viseme_${n}`), "jawOpen", "mouthSmile", "eyeBlinkLeft", "eyeBlinkRight"],
     triangles: Math.round(tris),
+    // Framed as before the full-body figure: the camera aims a little below her eyes.
+    height: 1.72,
+    eyeY: 1.42,
     set,
+    clips: [],
+    action: () => null,
+    update: () => undefined,
+    aim: () => undefined,
+    canPoint: false,
+    parts: {},
     dispose: () =>
       root.traverse((o) => {
         const m = o as THREE.Mesh;

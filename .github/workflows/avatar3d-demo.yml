@@ -33,10 +33,15 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
       - name: Blender (headless)
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq blender >/dev/null && blender --version | head -1
+        # Blender from the distribution runs the system Python: numpy comes from there too.
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq blender python3-numpy >/dev/null && blender --version | head -1
       - name: build the figure from the generated mesh
         working-directory: apps/patient-web/asset-src/avatar3d
-        run: blender -b --factory-startup --python build_viva.py -- viva-src.glb "$RUNNER_TEMP/viva-raw.glb" 52000 2>&1 | grep -v "^Read\|^Fra:" | tail -60
+        shell: bash
+        run: |
+          set -o pipefail
+          blender -b --factory-startup --python-exit-code 1 --python build_viva.py -- viva-src.glb "$RUNNER_TEMP/viva-raw.glb" 56000 2>&1 | grep -v "^Read\|^Fra:" | tail -80
+          test -s "$RUNNER_TEMP/viva-raw.glb"
       - name: compress (sparse morph targets, meshopt geometry, 2048 WebP texture)
         run: |
           T="npx -y @gltf-transform/cli@4"

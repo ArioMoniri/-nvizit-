@@ -17,7 +17,7 @@ export default defineConfig({
   workers: 1,
   retries: 0,
   reporter: [["list"]],
-  timeout: 120_000,
+  timeout: 180_000,
   use: { baseURL: `http://localhost:${PORT}`, trace: "off", locale: "tr-TR", timezoneId: "Europe/Istanbul", serviceWorkers: "block" },
   projects: [
     ...(only.includes("chromium")

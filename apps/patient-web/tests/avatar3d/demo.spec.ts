@@ -9,7 +9,7 @@ import { expect, test, type Page } from "@playwright/test";
 const OUT = "test-results/avatar3d";
 mkdirSync(OUT, { recursive: true });
 
-type Stats = { fps: number; frames: number; triangles: number; drawCalls: number; gpu: string; software: boolean; viseme: string; weight: number; pixelRatio: number; asset: string; state: string };
+type Stats = { fps: number; frames: number; triangles: number; drawCalls: number; gpu: string; software: boolean; viseme: string; weight: number; pixelRatio: number; asset: string; state: string; emotion: string; gesture: string; clips: string[] };
 const stats = (page: Page) => page.evaluate(() => window.__avatar3d?.() ?? null) as Promise<Stats | null>;
 const shot = (page: Page, project: string, name: string) => page.screenshot({ path: `${OUT}/${project}-${name}.png` });
 
@@ -22,7 +22,7 @@ async function fpsOver(page: Page, ms: number): Promise<number> {
   return a && b ? Math.round(((b.frames - a.frames) * 1000) / (Date.now() - t0)) : 0;
 }
 
-test("idle, listening and speaking a Turkish line with lip sync", async ({ page }, info) => {
+test("idle, listening, speaking a Turkish line with lip sync, then gestures and emotions", async ({ page }, info) => {
   const project = info.project.name;
   await page.goto("/demo/avatar3d?force=1");
   const main = page.locator("main[data-demo=avatar3d]");
@@ -58,6 +58,22 @@ test("idle, listening and speaking a Turkish line with lip sync", async ({ page 
   }
   const last = await stats(page);
   if (first && last) speakFrames = { a: first.frames, b: last.frames, t: Date.now() - t0 };
+  // Gestures and emotions after the line: a shot of each, once it is under way.
+  await expect(main).toHaveAttribute("data-tour", /gestures|done/, { timeout: 20_000 });
+  const steps: string[] = [];
+  const gestured = new Set<string>();
+  const tg = Date.now();
+  while (Date.now() - tg < 45_000 && (await main.getAttribute("data-tour")) === "gestures") {
+    const st = await main.getAttribute("data-step");
+    if (st && !steps.includes(st)) {
+      steps.push(st);
+      await page.waitForTimeout(st === "walk" ? 1600 : st.startsWith("point") ? 1100 : 600);
+      const g = await stats(page);
+      if (g?.gesture) gestured.add(g.gesture);
+      await shot(page, project, `5-${String(steps.length).padStart(2, "0")}-${st}`);
+    }
+    await page.waitForTimeout(80);
+  }
   await expect(main).toHaveAttribute("data-tour", "done", { timeout: 30_000 });
   await page.waitForTimeout(600);
   await shot(page, project, "4-idle-after");
@@ -75,12 +91,20 @@ test("idle, listening and speaking a Turkish line with lip sync", async ({ page 
     fpsIdle: idleFps,
     fpsSpeaking: speakFrames.t > 0 ? Math.round(((speakFrames.b - speakFrames.a) * 1000) / speakFrames.t) : 0,
     visemesSeen: Object.fromEntries([...seen.entries()].sort()),
+    clips: s.clips,
+    steps,
+    gesturesSeen: [...gestured],
   };
   writeFileSync(`${OUT}/${project}.json`, JSON.stringify(metrics, null, 2));
   console.log(JSON.stringify(metrics));
-  expect(s.triangles).toBeLessThan(60_000);
+  expect(s.triangles).toBeLessThan(64_000);
   // CI builds the figure first (build_viva.py): the demo must show it, not fall back to the stand-in.
-  if (process.env.AVATAR3D_EXPECT_GLB === "1") expect(s.asset).toBe("glb");
+  if (process.env.AVATAR3D_EXPECT_GLB === "1") {
+    expect(s.asset).toBe("glb");
+    // Her motion clips came with the figure, and the tour reached her gestures.
+    for (const c of ["Idle", "Walk", "Wave", "Talk"]) expect(s.clips).toContain(c);
+    expect(steps.length).toBeGreaterThanOrEqual(5);
+  }
   // Lip sync: at least five different mouth shapes, well formed, during the line.
   expect(seen.size).toBeGreaterThanOrEqual(5);
   expect(Math.max(...seen.values())).toBeGreaterThan(0.6);

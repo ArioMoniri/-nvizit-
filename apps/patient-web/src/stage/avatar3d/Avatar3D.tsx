@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { usePrefersReducedMotion } from "@onvizit/ui";
 import { onVoiceElement, voiceElement } from "@/lib/voiceClock";
-import type { AvatarScene, AvatarState, AvatarStats } from "./scene";
+import type { AvatarScene, AvatarState, AvatarStats, Emotion, Framing, Gesture } from "./scene";
 
 /**
  * 3D Viva demo (`presentation.mascot.renderer: "3d"`, off by default): the host as a real-time 3D figure in the
@@ -29,6 +29,9 @@ export function Avatar3D({
   glb = null,
   force = false,
   background = null,
+  emotion = "neutral",
+  gesture = null,
+  framing = "bust",
   onStatus,
 }: {
   state: AvatarState;
@@ -45,6 +48,12 @@ export function Avatar3D({
   force?: boolean;
   /** Demo recording only: an opaque background. */
   background?: string | null;
+  /** Her face's emotion (full-body figure). */
+  emotion?: Emotion;
+  /** A gesture to make now; a new `n` makes it again. */
+  gesture?: { name: Gesture; n: number } | null;
+  /** Head and shoulders (the stage slot) or her whole figure. */
+  framing?: Framing;
   onStatus?: (s: Avatar3DStatus, why?: string) => void;
 }) {
   const reduced = usePrefersReducedMotion();
@@ -104,6 +113,19 @@ export function Avatar3D({
   useEffect(() => {
     sceneRef.current?.setListenLevel(listenLevel ?? null);
   }, [listenLevel, status]);
+
+  useEffect(() => {
+    sceneRef.current?.setEmotion(emotion);
+  }, [emotion, status]);
+
+  useEffect(() => {
+    sceneRef.current?.setFraming(framing);
+  }, [framing, status]);
+
+  useEffect(() => {
+    if (gesture) sceneRef.current?.gesture(gesture.name);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per request (its n), not per status change
+  }, [gesture?.n]);
 
   // The line and the voice player that says it (the player may be made after the line starts).
   useEffect(() => {

@@ -5,14 +5,34 @@
  * States: idle (breathing, small head motion, glances), listening (a slight tilt and lean, small nods with the
  * patient's voice), speaking (visemes on the voice's clock, head motion with the syllables), thinking (a glance up
  * at her notes), away (turned toward her colleague). Blinks every few seconds in every state.
+ *
+ * On top of the states, for the full-body figure: emotions on the face (happy, concerned, surprised, sad), and
+ * gestures: a wave, a nod, a head shake, pointing (to the screen's left or right, up, or at a part of her own body,
+ * as in "where does it hurt?"), and a few steps to the side and back. Her motion clips (Idle, Talk, Wave, Walk)
+ * come with the figure; nods, shakes, pointing and the walk's path are made here.
  */
 import * as THREE from "three";
 import { voiceLevel } from "@/lib/voiceClock";
-import { loadGlb, type Rig } from "./rig";
+import { loadGlb, type Rig, type Side } from "./rig";
 import { buildStandIn } from "./standin";
 import { envelope, timeline, VISEMES, weightsAt, type Segment, type Viseme } from "./visemes";
 
 export type AvatarState = "idle" | "listening" | "speaking" | "thinking" | "away";
+export type Emotion = "neutral" | "happy" | "concerned" | "surprised" | "sad";
+/** What she can point at: the screen's left or right (as the viewer sees it), up, or a part of her own body. */
+export type PointTarget = "left" | "right" | "up" | "head" | "chest" | "belly" | "hip" | "knee";
+export type Gesture = "wave" | "nod" | "shake" | "walk" | `point-${PointTarget}`;
+export type Framing = "bust" | "full";
+
+/** Face weights for each emotion (names the built figure has; a figure without them just ignores them). */
+const EMOTIONS: Record<Emotion, Record<string, number>> = {
+  neutral: {},
+  happy: { mouthSmile: 0.85, eyeSquint: 0.45, browUp: 0.2 },
+  concerned: { browInnerUp: 0.75, mouthFrown: 0.25, mouthSmile: 0 },
+  surprised: { browUp: 1, jawOpen: 0.22, mouthSmile: 0 },
+  sad: { browInnerUp: 0.9, mouthFrown: 0.7, mouthSmile: 0, eyeSquint: 0.15 },
+};
+const FACE = ["mouthFrown", "browInnerUp", "browDown", "browUp", "eyeSquint"];
 
 export interface AvatarStats {
   fps: number;
@@ -27,6 +47,10 @@ export interface AvatarStats {
   weight: number;
   pixelRatio: number;
   asset: "standin" | "glb";
+  emotion: Emotion;
+  /** The gesture under way, or "". */
+  gesture: string;
+  clips: string[];
 }
 
 export interface AvatarLine {
@@ -41,6 +65,11 @@ export interface AvatarScene {
   speak(line: AvatarLine | null): void;
   /** The patient's voice level (0..1) while she listens, for small nods. */
   setListenLevel(f: (() => number) | null): void;
+  setEmotion(e: Emotion): void;
+  /** Starts a gesture; returns how long it takes (seconds), 0 if this figure cannot make it. */
+  gesture(g: Gesture): number;
+  /** Head and shoulders (the stage slot), or her whole figure. She is framed whole while she walks. */
+  setFraming(f: Framing): void;
   stats(): AvatarStats;
   dispose(): void;
 }
@@ -106,10 +135,8 @@ export async function createAvatarScene(canvas: HTMLCanvasElement, opts: { glb?:
   rim.position.set(0, 2.0, -1.8);
   scene.add(rim);
 
-  const camera = new THREE.PerspectiveCamera(22, 1, 0.1, 10);
+  const camera = new THREE.PerspectiveCamera(22, 1, 0.1, 20);
   const target = new THREE.Vector3(0, 1.33, 0);
-  camera.position.set(0, 1.36, 2.05);
-  camera.lookAt(target);
 
   let rig: Rig;
   let asset: AvatarStats["asset"] = "standin";
@@ -123,6 +150,29 @@ export async function createAvatarScene(canvas: HTMLCanvasElement, opts: { glb?:
   } else rig = buildStandIn();
   scene.add(rig.root);
   const has = new Set(rig.names);
+  // Her clips: Idle always underneath, the others blended over it by weight.
+  const idle = rig.action("Idle");
+  const talk = rig.action("Talk");
+  const waveClip = rig.action("Wave");
+  const walkClip = rig.action("Walk");
+  for (const a of [idle, talk, walkClip]) a?.setEffectiveWeight(a === idle ? 1 : 0).play();
+  if (waveClip) {
+    waveClip.setLoop(THREE.LoopOnce, 1);
+    waveClip.clampWhenFinished = true;
+  }
+
+  let framing: Framing = "bust";
+  let framed = 0;
+  /** The camera for a framing: 0 = head and shoulders (as the stage slot always was), 1 = her whole figure. */
+  const frame = (f: number) => {
+    const bustY = rig.eyeY - 0.09;
+    const fullY = rig.height * 0.5;
+    const tan = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+    const fullD = Math.max(2.05, (rig.height * 0.58) / tan);
+    target.set(0, bustY + (fullY - bustY) * f, 0);
+    camera.position.set(0, target.y + 0.03 * (1 - f), 2.05 + (fullD - 2.05) * f);
+    camera.lookAt(target);
+  };
   const visemeNames = VISEMES.map((v) => `viseme_${v}`);
 
   const resize = () => {
@@ -133,12 +183,26 @@ export async function createAvatarScene(canvas: HTMLCanvasElement, opts: { glb?:
     // A tall slot shows more of her body; a wide one keeps her whole head and shoulders.
     camera.fov = camera.aspect < 1 ? 22 / Math.max(0.62, camera.aspect) : 22;
     camera.updateProjectionMatrix();
+    frame(framed);
   };
   const ro = typeof ResizeObserver === "function" ? new ResizeObserver(resize) : null;
   ro?.observe(canvas);
   resize();
 
   let state: AvatarState = "idle";
+  let emotion: Emotion = "neutral";
+  /** The gesture under way: its name, start (s) and length (s). */
+  let doing: { g: Gesture; t0: number; len: number } | null = null;
+  let walkW = 0;
+  let talkW = 0;
+  let waveW = 0;
+  let pointW = 0;
+  const pointAt = new THREE.Vector3();
+  let pointSide: Side = "right";
+  /** The walk's path: to her left (the viewer's right), a turn, back, and to the front again. */
+  const WALK = { out: 0.42, turn: 0.55, leg: 1.6 };
+  const walkLen = WALK.turn * 3 + WALK.leg * 2;
+  let clock = 0;
   let line: AvatarLine | null = null;
   let segs: Segment[] = [];
   let segsFor = "";
@@ -227,7 +291,13 @@ export async function createAvatarScene(canvas: HTMLCanvasElement, opts: { glb?:
 
     // ── face ──
     const smile = state === "listening" ? 0.4 : state === "speaking" ? 0.22 : state === "thinking" ? 0.1 : 0.3;
-    setW("mouthSmile", (weights.get("mouthSmile") ?? 0) + (smile * (1 - talking * 0.6) - (weights.get("mouthSmile") ?? 0)) * Math.min(1, dt * 4));
+    const feel = EMOTIONS[emotion];
+    const smileAim = (feel.mouthSmile ?? smile) * (1 - talking * 0.6);
+    setW("mouthSmile", (weights.get("mouthSmile") ?? 0) + (smileAim - (weights.get("mouthSmile") ?? 0)) * Math.min(1, dt * 4));
+    for (const n of FACE) setW(n, (weights.get(n) ?? 0) + ((feel[n] ?? 0) * (n.startsWith("mouth") ? 1 - talking * 0.5 : 1) - (weights.get(n) ?? 0)) * Math.min(1, dt * 4));
+    // Surprise parts the lips a little, under the visemes.
+    if (feel.jawOpen && talking < 0.05) setW("jawOpen", (weights.get("jawOpen") ?? 0) + (feel.jawOpen - (weights.get("jawOpen") ?? 0)) * Math.min(1, dt * 5));
+    else if (has.has("viseme_aa")) setW("jawOpen", (weights.get("jawOpen") ?? 0) * Math.max(0, 1 - dt * 6));
     if (blinkStart < 0 && now >= nextBlink && !opts.reducedMotion) {
       blinkStart = now;
       doubleBlink = Math.random() < 0.15;
@@ -249,6 +319,39 @@ export async function createAvatarScene(canvas: HTMLCanvasElement, opts: { glb?:
     setW("eyeBlinkLeft", blink);
     setW("eyeBlinkRight", blink);
 
+    // ── gestures and clips ──
+    clock += dt;
+    const g = doing && clock - doing.t0 < doing.len ? doing : null;
+    if (doing && !g) doing = null;
+    const gt = g ? clock - g.t0 : 0;
+    /** 0 → 1 over `a` seconds at the start, 1 → 0 over `b` at the end of the gesture. */
+    const env = (a: number, b: number) => (g ? Math.min(1, gt / a, Math.max(0, (g.len - gt) / b)) : 0);
+    const follow = (cur: number, aim: number, k: number) => cur + (aim - cur) * Math.min(1, dt * k);
+    walkW = follow(walkW, g?.g === "walk" ? 1 : 0, 6);
+    talkW = follow(talkW, talking > 0.05 && !g ? 1 : 0, 2.5);
+    waveW = g?.g === "wave" ? env(0.3, 0.45) : follow(waveW, 0, 6);
+    pointW = g?.g.startsWith("point-") ? env(0.45, 0.5) : follow(pointW, 0, 6);
+    idle?.setEffectiveWeight(1);
+    talk?.setEffectiveWeight(talkW * 0.9);
+    waveClip?.setEffectiveWeight(waveW * 6);
+    walkClip?.setEffectiveWeight(walkW * 8);
+    rig.update(opts.reducedMotion ? dt * 0.5 : dt);
+    // The walk's path: she turns to her left, walks, turns about, walks back, and faces the front again.
+    let yaw = 0;
+    let x = 0;
+    if (g?.g === "walk") {
+      const { turn: tt, leg, out } = WALK;
+      const s1 = tt, s2 = s1 + leg, s3 = s2 + tt, s4 = s3 + leg;
+      const sm = (k: number) => k * k * (3 - 2 * k);
+      if (gt < s1) yaw = (Math.PI / 2) * sm(gt / tt);
+      else if (gt < s2) [yaw, x] = [Math.PI / 2, out * ((gt - s1) / leg)];
+      else if (gt < s3) [yaw, x] = [Math.PI / 2 + Math.PI * sm((gt - s2) / tt), out];
+      else if (gt < s4) [yaw, x] = [-Math.PI / 2, out * (1 - (gt - s3) / leg)];
+      else yaw = -Math.PI / 2 + (Math.PI / 2) * sm((gt - s4) / tt);
+    }
+    framed = follow(framed, framing === "full" || walkW > 0.02 ? 1 : 0, 2.2);
+    frame(framed);
+
     // ── head and body ──
     const ease = Math.min(1, dt * 3);
     const goal = {
@@ -266,16 +369,22 @@ export async function createAvatarScene(canvas: HTMLCanvasElement, opts: { glb?:
     const hear = state === "listening" ? (listenLevel?.() ?? 0) : 0;
     const nod = state === "listening" ? Math.sin(t * 2.4) * 0.012 * Math.min(1, hear * 3) : 0;
     const syll = talking * Math.sin(t * 7.5) * 0.012;
+    // A nod: two dips of the chin; a shake: three turns, smaller each time.
+    const yes = g?.g === "nod" ? Math.sin((gt / g.len) * Math.PI * 4) * 0.16 * env(0.12, 0.25) * Math.max(0, Math.sin((gt / g.len) * Math.PI * 2 - Math.PI / 2) * 0.5 + 0.5 + 0.3) : 0;
+    const no = g?.g === "shake" ? Math.sin((gt / g.len) * Math.PI * 6) * 0.22 * env(0.1, 0.3) * (1 - 0.5 * (gt / g.len)) : 0;
     rig.turnHead(
-      calm * (noise(t * 0.5, 1) * 0.025 + syll + nod) - smoothState.up * 0.12 + smoothState.lean,
-      calm * noise(t * 0.4, 2) * 0.05 + smoothState.away * 0.55,
+      calm * (noise(t * 0.5, 1) * 0.025 + syll + nod) - smoothState.up * 0.12 + smoothState.lean + Math.abs(yes),
+      calm * noise(t * 0.4, 2) * 0.05 + smoothState.away * 0.55 + no,
       calm * noise(t * 0.35, 3) * 0.02 + smoothState.tilt,
     );
     // Breathing: about 15 breaths a minute.
     const breath = Math.sin(t * 1.6) * 0.5 + 0.5;
-    rig.root.position.y = calm * breath * 0.0035;
-    rig.root.rotation.x = smoothState.lean * 0.35;
-    rig.root.rotation.y = smoothState.away * 0.12;
+    const clipped = rig.clips.length > 0;
+    rig.root.position.set(x, clipped ? 0 : calm * breath * 0.0035, 0);
+    rig.root.rotation.x = clipped ? 0 : smoothState.lean * 0.35;
+    rig.root.rotation.y = smoothState.away * 0.12 + yaw;
+    // Pointing, over the clip's pose (the arm on the side of what she points at).
+    if (pointW > 0.001) rig.aim(pointSide, pointAt, pointW);
     // Eyes: glances while idle, on the patient while listening or speaking, up while thinking.
     if (now > glance.until) {
       const free = state === "idle";
@@ -320,6 +429,41 @@ export async function createAvatarScene(canvas: HTMLCanvasElement, opts: { glb?:
     setListenLevel: (f) => {
       listenLevel = f;
     },
+    setEmotion: (e) => {
+      emotion = e;
+    },
+    setFraming: (f) => {
+      framing = f;
+    },
+    gesture: (name) => {
+      let len = 0;
+      if (name === "nod") len = 1.1;
+      else if (name === "shake") len = 1.3;
+      else if (name === "wave" && waveClip) {
+        len = Math.max(1.2, waveClip.getClip().duration);
+        waveClip.reset().play();
+      } else if (name === "walk" && walkClip) len = walkLen;
+      else if (name.startsWith("point-") && rig.canPoint) {
+        const what = name.slice(6) as PointTarget;
+        const part = rig.parts[what as keyof Rig["parts"]];
+        const h = rig.height;
+        if (what === "left" || what === "right") {
+          // The viewer's left is her right.
+          pointSide = what === "left" ? "right" : "left";
+          pointAt.set(what === "left" ? -1.2 : 1.2, h * 0.8, 0.6);
+        } else if (what === "up") {
+          pointSide = "right";
+          pointAt.set(-0.35, h * 1.6, 0.4);
+        } else if (part) {
+          // Her hand to just in front of the part, from her right side.
+          pointSide = "right";
+          pointAt.set(part.x - 0.02, part.y, part.z + (what === "head" ? 0.16 : 0.2));
+        } else return 0;
+        len = 2.4;
+      }
+      if (len > 0) doing = { g: name, t0: clock, len };
+      return len;
+    },
     stats: () => ({
       fps,
       frames,
@@ -332,6 +476,9 @@ export async function createAvatarScene(canvas: HTMLCanvasElement, opts: { glb?:
       weight: Math.round(shown.w * 100) / 100,
       pixelRatio,
       asset,
+      emotion,
+      gesture: doing?.g ?? "",
+      clips: rig.clips,
     }),
     dispose: () => {
       disposed = true;

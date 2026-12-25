@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { setVoiceElement } from "@/lib/voiceClock";
 import { Avatar3D, type Avatar3DStatus } from "@/stage/avatar3d/Avatar3D";
-import type { AvatarState } from "@/stage/avatar3d/scene";
+import type { AvatarState, Emotion, Framing, Gesture } from "@/stage/avatar3d/scene";
 
 /** One of her own intro lines (settings registry default, `host.intro_lines[1]`): no new wording. */
 const LINE = "Doktorunuz sizi çağırana kadar birlikte biraz sohbet edelim. Siz anlatın, ben not alayım; doktorunuz her şeyi baştan sormak zorunda kalmasın.";
@@ -58,9 +58,11 @@ function record(a: HTMLAudioElement): (() => void) | null {
 
 /**
  * The demo: her stage slot (same size rules and feathered edges as in the booth), the 3D figure in it, and a
- * tour through her states: idle, listening, speaking the line with lip sync, idle again. Query: `state=` holds one
- * state instead of the tour, `force=1` runs even on a software renderer (CI has no GPU), `glb=` another rigged asset,
- * `glb=standin` the procedural stand-in. By default she is the built figure (`/stage/avatar3d/viva.glb`).
+ * tour through her states: idle (with a wave), listening (with a nod), speaking the line with lip sync, then her
+ * gestures and emotions (pointing to the screen and to parts of her body, a head shake, surprised, sad, happy, a
+ * few steps to the side and back), idle again. Query: `state=` holds one state instead of the tour, `force=1` runs
+ * even on a software renderer (CI has no GPU), `glb=` another rigged asset, `glb=standin` the procedural stand-in,
+ * `framing=full` her whole figure. By default she is the built figure (`/stage/avatar3d/viva.glb`).
  */
 const VIVA_GLB = "/stage/avatar3d/viva.glb";
 
@@ -70,9 +72,12 @@ export function AvatarDemo() {
   const [status, setStatus] = useState<Avatar3DStatus>("loading");
   const [why, setWhy] = useState("");
   const [tour, setTour] = useState("waiting");
+  const [emotion, setEmotion] = useState<Emotion>("neutral");
+  const [gesture, setGesture] = useState<{ name: Gesture; n: number } | null>(null);
+  const [step, setStep] = useState("");
   const [opts] = useState(() => {
     const q = typeof window === "undefined" ? new URLSearchParams() : new URLSearchParams(window.location.search);
-    return { hold: q.get("state") as AvatarState | null, force: q.get("force") === "1", glb: q.get("glb") === "standin" ? null : (q.get("glb") ?? VIVA_GLB), record: q.get("record") === "1" };
+    return { hold: q.get("state") as AvatarState | null, force: q.get("force") === "1", glb: q.get("glb") === "standin" ? null : (q.get("glb") ?? VIVA_GLB), record: q.get("record") === "1", framing: (q.get("framing") === "full" ? "full" : "bust") as Framing };
   });
   const listen = useRef(0);
   const state: AvatarState = opts.hold ?? touring;
@@ -99,18 +104,32 @@ export function AvatarDemo() {
     }
     let off = false;
     const wait = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
+    let n = 0;
+    const act = (name: Gesture) => {
+      setStep(name);
+      setGesture({ name, n: ++n });
+    };
     (async () => {
       await wait(0);
       if (off) return;
       setTour("idle");
       setState("idle");
-      await wait(4000);
+      // A greeting: a smile and a wave.
+      setEmotion("happy");
+      await wait(600);
+      act("wave");
+      await wait(3400);
+      setEmotion("neutral");
+      setStep("");
       if (off) return;
       setTour("listening");
       setState("listening");
       const t0 = performance.now();
       const id = window.setInterval(() => (listen.current = 0.3 + 0.3 * Math.sin((performance.now() - t0) / 180)), 50);
-      await wait(4000);
+      await wait(1500);
+      act("nod");
+      await wait(2500);
+      setStep("");
       window.clearInterval(id);
       listen.current = 0;
       if (off) return;
@@ -127,6 +146,24 @@ export function AvatarDemo() {
       if (off) return;
       setState("idle");
       if (rec) await wait(700).then(rec);
+      // Her gestures and emotions, one after another.
+      setTour("gestures");
+      for (const [g, ms] of [["point-left", 2600], ["point-chest", 2600], ["point-knee", 2600], ["shake", 1500]] as const) {
+        if (off) return;
+        act(g);
+        await wait(ms);
+      }
+      for (const e of ["surprised", "sad", "happy"] as const) {
+        if (off) return;
+        setStep(e);
+        setEmotion(e);
+        await wait(1400);
+      }
+      setEmotion("neutral");
+      if (off) return;
+      act("walk");
+      await wait(5200);
+      setStep("");
       setTour("done");
     })();
     return () => {
@@ -141,6 +178,7 @@ export function AvatarDemo() {
       data-tour={tour}
       data-status={status}
       data-why={why}
+      data-step={step}
       style={{ position: "fixed", inset: 0, background: "radial-gradient(120% 90% at 50% 20%, #fbf8f4 0%, #f1ece6 60%, #e9e3dc 100%)", overflow: "hidden", ...slot }}
     >
       <Avatar3D
@@ -150,6 +188,9 @@ export function AvatarDemo() {
         force={opts.force}
         background={opts.record ? BG : null}
         glb={opts.glb}
+        emotion={emotion}
+        gesture={gesture}
+        framing={opts.framing}
         listenLevel={() => listen.current}
         onStatus={(s, w) => {
           setStatus(s);
