@@ -1263,12 +1263,13 @@ class SessionEngine:
             # C-SIM verify-5 finding 13 (C-MED ruling): a check of the part the story told («… 20
             # dakikadan uzun sürdüğünü söylediniz. Dinlenirken mi başladı?») states that part and asks the
             # rest; whatever the answer, the told part stands, recorded from the story's own words (its
-            # derived values).
+            # derived values). Every answer to it, a corrected one too: recording the item again clears its
+            # derived values (verifier D1), so the told part is recorded again from the story's fact.
             parted = next(
                 (
                     f
                     for f in acc.facts.values()
-                    if f.item_id == e.item_id and f.status == "pending" and f.told_part and f.related
+                    if f.item_id == e.item_id and f.told_part and f.related
                 ),
                 None,
             )

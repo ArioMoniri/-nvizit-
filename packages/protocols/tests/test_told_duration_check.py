@@ -296,3 +296,17 @@ def test_a_denied_rest_word_says_no_rest(story: str, part: str | None) -> None:
     # Verifier defect 4: "yatarken değil" is no rest; the check asks it.
     start = story.index("yarım")
     assert told_part("cp_rest_20min", "yes", story, start, start + 10) == part
+
+
+@pytest.mark.parametrize(("first", "then", "red"), [("no", "unknown", True), ("unknown", "no", False)])
+def test_a_corrected_answer_keeps_the_told_duration(engine, first, then, red) -> None:
+    # Verifier D1: recording cp_rest_20min again clears its derived values; the told duration is recorded
+    # again from the story's fact, so a corrected «Bilmiyorum» after a «Hayır» is still RED.
+    log = _start()
+    _to(engine, log, "cp_rest_20min")
+    log.answer("cp_rest_20min", first)
+    log.answer("cp_rest_20min", then)
+    state = engine.replay(log.events)
+    assert state.answers["cp_rest_20min"]["value"] == then
+    assert state.answers["cp_told_20min"]["value"] == "yes"
+    assert ("r_cp_told_20min_onset_unknown" in state.triage["rules_fired"]) is (red or first == "unknown")

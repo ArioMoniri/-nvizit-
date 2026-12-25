@@ -14,8 +14,9 @@
 # the YELLOW rule `y_red_flag_unknown` names the unanswered red flags to the staff ("Yanıtlanmadı: {yanitlar}").
 # Pack revision 44 (C-SIM verify-5 finding 13, C-MED ruling (a); owner sign-off pending, SIGNOFF.md row 44): a chest
 # pain the story told lasting 20 minutes or more with no word of rest is checked on the duration only and asks
-# whether it started at rest (`cp_rest_20min`'s `text_told_duration_tr`, and the relative's); items, rules and
-# the signed check of a story that said rest are unchanged.
+# whether it started at rest (`cp_rest_20min`'s `text_told_duration_tr`, and the relative's). C-MED's ruling on
+# the answers adds the staff-only item `cp_told_20min` and the RED rule `r_cp_told_20min_onset_unknown`
+# («Bilmiyorum» to that check). No rule is lowered or removed; the signed check of a story that said rest is unchanged.
 dsl_version: 2
 kind: department
 pack_id: kardiyoloji
