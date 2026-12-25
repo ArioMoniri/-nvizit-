@@ -44,7 +44,14 @@ for (const [size, viewport] of Object.entries(SIZES)) {
       await expect(page.locator('.sg-dock[data-d="keypad"]')).toBeVisible({ timeout: 60_000 });
       await page.waitForTimeout(3000);
       await page.screenshot({ path: `${OUT}/${tag}-1-tc.png` });
-      log({ shot: "tc", browser: browserName, size, csp: await page.evaluate(() => (window as unknown as { __csp: object[] }).__csp), errors });
+      // Where an inline style the CSP refuses comes from: the document's line it names, and every <style> now.
+      const csp = await page.evaluate(() => (window as unknown as { __csp: { line?: number }[] }).__csp);
+      const html = (await (await page.request.get("/")).text()).split("\n");
+      const lines = [...new Set(csp.map((c) => c.line ?? 0))].map((n) => ({ n, text: (html[n - 1] ?? "").replace(/nonce="[^"]*"/g, 'nonce="…"').slice(0, 240) }));
+      const styles = await page.evaluate(() =>
+        [...document.querySelectorAll("style")].map((el) => ({ id: el.id, nonce: el.nonce ? "yes" : el.hasAttribute("nonce") ? "attr" : "no", in: el.parentElement?.tagName, text: (el.textContent ?? "").slice(0, 60) })),
+      );
+      log({ shot: "tc", browser: browserName, size, csp, lines, styles, errors });
       await ctx.close();
     }
     // 2-4. A question: its dock and Evet/Hayır; the Island after Evet; an open sheet.

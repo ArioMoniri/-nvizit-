@@ -394,7 +394,12 @@ describe("v1.0.1: the answer cards on the Glisse material (flat)", () => {
   it("the card's look is set through Glisse tokens only, never Glisse's own classes, clip-path or overflow", () => {
     const css = readFileSync(join(__dirname, "../../src/app/material-tiles.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
     expect(css).toContain("--lg-glass");
-    expect(css).not.toMatch(/clip-path|overflow\s*:|\.lg-|\[data-glisse\]|backdrop-filter/);
+    expect(css).not.toMatch(/clip-path|overflow\s*:|\[data-glisse\]|backdrop-filter/);
+    // Glisse's glass element is only ever given its tokens (it sets them itself, so they go there), never styled
+    for (const [, sel, body] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+      if (!/\.lg-/.test(sel!)) continue;
+      for (const decl of body!.split(";").map((d) => d.trim()).filter(Boolean)) expect(decl, sel).toMatch(/^--lg-[a-z-]+\s*:/);
+    }
     // the plain card under the quiet preferences and the booth's own motion setting
     for (const q of ["prefers-reduced-motion: reduce", "prefers-reduced-transparency: reduce", "prefers-contrast: more", "forced-colors: active", 'html[data-motion="reduce"]']) expect(css).toContain(q);
   });
