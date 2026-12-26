@@ -1,4 +1,4 @@
-# PROOF ONLY (C-VIVA): the v1.0.1 trial merge (HF2-grid + bundle12 + 9d4a329c), units + vivaPresence + kbQuestionVisible. Never merged.
+# PROOF ONLY (C-VIVA): the v1.0.1 trial merge (HF2-grid final a2d2a542 + bundle12 + 9d4a329c), units + vivaPresence + kbQuestionVisible. Never merged.
 name: viva-trial-proof
 on:
   push:
@@ -11,7 +11,7 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
-        with: { ref: a09f6f2a3d0a7922d87604a4f998955c33a60734, path: app }
+        with: { ref: 82b841f42313f2fe2e55bef749bde0415dbde8bf, path: app }
       - uses: pnpm/action-setup@v4
         with: { package_json_file: app/package.json }
       - uses: actions/setup-node@v4
