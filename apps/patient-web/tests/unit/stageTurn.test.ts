@@ -324,6 +324,29 @@ describe("v1.0.1: a stray press is followed by her question once (owner, C-MED)"
     });
   }
 
+  // C-MED: a pending re-ask never says an old question on a new screen.
+  const next: Line = { id: 9, text: "Ateşiniz var mı?", question: true, source: "signed", video: "/media/mascot/lines/n.mp4" };
+  const resumePreface: Line = { id: 10, text: "Kaldığımız yerden devam edelim.", source: "signed", video: "/media/mascot/lines/k.mp4" };
+  const saysOld = (st: TurnState) => st.steps.some((x, i) => i >= st.at && x.kind === "say" && x.line.text === signed.text);
+  const changes: [string, (st: TurnState) => TurnState][] = [
+    ["an answer, then the next question", (st) => run([{ type: "sent", tapped: true }, { type: "lines", lines: [next], settings }], st)],
+    ["advance: new lines", (st) => run([{ type: "lines", lines: [next], settings }], st)],
+    ["resume: her resume preface and the question the server gives", (st) => run([{ type: "lines", lines: [resumePreface, next], settings }], st)],
+    ["reset: a new turn (the booth reloaded or reset)", () => run([{ type: "expect", on: true }, { type: "lines", lines: [next], settings }], initialTurn)],
+  ];
+  for (const [what, change] of changes) {
+    it(`a stray press is forgotten when the question changes (${what}): no old question, the new one not repeated`, () => {
+      let st = change(pressed());
+      expect(st.pressAt ?? null).toBeNull();
+      st = through(st);
+      const done = st.at;
+      st = run([{ type: "tick", at: 1000 + RESUME_MAX_MS }, { type: "tick", at: 1000 + RESUME_MAX_MS * 3 }], st);
+      expect(st.at).toBe(done); // nothing said again
+      expect(saysOld(st)).toBe(false);
+      expect(phaseOf(st)).toBe("listening");
+    });
+  }
+
   it("a press while she is not speaking is not followed by her question", () => {
     let st = through(run([{ type: "expect", on: true }, { type: "lines", lines: [signed], settings }]));
     st = turnReducer(st, { type: "tap", settings, press: true });
