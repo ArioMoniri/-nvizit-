@@ -355,7 +355,8 @@ _RB67 = (
         {"type": "number", "minimum": 0.03, "maximum": 0.6, "default": 0.12},
     ),
     # Owner feature (v1.0.1, 2026-12-26): when the patient sneezes, Viva says «Çok yaşayın!» over the open
-    # question (services/inference voice/sneeze.py; the sneeze is never transcribed). On at install.
+    # question (services/inference voice/sneeze.py; only when the speech service heard no words in it).
+    # On at install.
     _spec(
         "voice.bless_sneeze",
         "boolean",

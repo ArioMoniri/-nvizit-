@@ -145,7 +145,7 @@ export function useStt(sessionId: string, opts: { record?: boolean; onVoice?: ()
   const record = !!opts.record;
   /** Ask the relay for its verdict on each utterance (`{"type": "hearing"}` events). */
   const wantHearing = !!opts.hearing;
-  /** Ask the relay to tell sounds that are not speech (`{"type": "sound"}`: a sneeze, never transcribed). */
+  /** Ask the relay to tell sounds that are not speech (`{"type": "sound"}`: a sneeze the speech service heard no words in). */
   const wantSounds = !!opts.sounds;
   // The patient started speaking (first words recognised, or a sustained level): fired once per start.
   const onVoice = useRef(opts.onVoice);

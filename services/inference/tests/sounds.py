@@ -96,10 +96,12 @@ def fricative(rng: random.Random, seconds: float, amp: float) -> list[float]:
     return [amp * min(1.0, i / 400, (n - i) / 400) * v / peak for i, v in enumerate(raw)]
 
 
-def sneeze(seed: int) -> list[float]:
+def sneeze(seed: int, *, inhale: bool | None = None) -> list[float]:
+    """A sneeze; three in four have a voiced "haa-" breath in first, or as ``inhale`` says."""
     rng = _rng(seed)
     out = silence(0.3)
-    if rng.random() < 0.75:
+    drawn = rng.random() < 0.75
+    if drawn if inhale is None else inhale:
         out += voiced(rng, rng.uniform(0.3, 0.8), rng.uniform(150, 260), rng.uniform(0.04, 0.12), rise=True)
         out += silence(rng.uniform(0.0, 0.1))
     blast = burst(
@@ -136,6 +138,18 @@ def cough(seed: int) -> list[float]:
         out += voiced(rng, rng.uniform(0.0, 0.08), rng.uniform(120, 220), 0.1)
         out += silence(rng.uniform(0.1, 0.25))
     return room(rng, out + silence(0.8), rng.uniform(-62, -48))
+
+
+def word(seed: int, syllables: int) -> list[float]:
+    """A short answer's shape («var», «evet», «hayır»): one to three syllables, sometimes with a consonant
+    hiss."""
+    rng = _rng(5000 + seed)
+    amp, out = rng.uniform(0.05, 0.3), []
+    for _ in range(syllables):
+        if rng.random() < 0.3:
+            out += fricative(rng, rng.uniform(0.06, 0.12), amp * 0.3)
+        out += voiced(rng, rng.uniform(0.12, 0.25), rng.uniform(95, 240), amp, jitter=0.15)
+    return out
 
 
 def speech(seed: int, *, loud: bool = False) -> list[float]:

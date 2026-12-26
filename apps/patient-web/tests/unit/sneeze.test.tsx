@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, render, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { SessionRunner, podContext } from "@/booth/BoothApp";
 import { ar } from "@/i18n/ar";
 import { en } from "@/i18n/en";
@@ -14,7 +14,7 @@ import ctx from "../fixtures/context_session.json";
 
 /**
  * «Çok yaşayın!» (owner feature, v1.0.1): the relay tells the booth the patient sneezed (the sneeze itself is
- * never transcribed: services/inference voice/sneeze.py). She says it once per burst, never over her own voice,
+ * the speech service heard no words in it: services/inference voice/sneeze.py). She says it once per burst, never over her own voice,
  * never as an answer: nothing is posted, the question stays open.
  */
 const mic = { sneeze: () => undefined as void, opts: null as Record<string, unknown> | null };
@@ -151,6 +151,8 @@ describe("«Çok yaşayın!» on the stage", () => {
     expect(said()).toBe(1);
     expect(plays - start).toBe(1);
     expect(document.querySelector(".sg-aside")?.textContent).toBe(BLESS);
+    // C-MED, #271: the question stays open, its answers on screen.
+    expect(screen.getByRole("button", { name: /^Hayır$/ })).toBeTruthy();
     act(() => mic.sneeze());
     await settle(2000);
     expect(plays - start).toBe(1);

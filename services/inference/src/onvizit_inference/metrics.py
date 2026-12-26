@@ -166,7 +166,7 @@ class Metrics:
         )
         self.stt_sneezes = Counter(
             "onvizit_inference_stt_sneezes_total",
-            "Utterances that were only a sneeze, not posted to the STT endpoint (voice/sneeze.py)",
+            "Utterances taken for a sneeze that the STT endpoint heard no words in (voice/sneeze.py)",
             registry=r,
         )
         self.stt_relay_errors = Counter(

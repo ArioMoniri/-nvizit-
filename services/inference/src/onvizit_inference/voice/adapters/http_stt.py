@@ -387,10 +387,6 @@ class HttpSttSession:
                 for event in events:
                     self._queue.put_nowait(event)
 
-    def discard(self) -> None:
-        """Drop the utterance buffered so far, unposted: it was only a sneeze (``voice/sneeze.py``)."""
-        self._buffer = bytearray()
-
     async def interim(self) -> SttEvent | None:
         """The utterance so far, transcribed as a separate request (``hearing.interim_ms``). It does not
         take the utterance queue: a final is never held up by it. None when nothing is buffered."""

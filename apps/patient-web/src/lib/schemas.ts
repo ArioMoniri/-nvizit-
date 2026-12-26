@@ -879,7 +879,8 @@ export type SttHearing = z.infer<typeof SttHearing>;
 /**
  * A sound the relay heard that was not speech (`{"type": "sound"}`, sent to a booth that asked with
  * `{"type": "sounds", "on": true}`; services/inference voice/sneeze.py). Only `sneeze` (owner feature, v1.0.1): the
- * utterance was only a sneeze and was never transcribed, so it is never an answer.
+ * utterance was taken for a sneeze and the speech service heard no words in it (its final was empty), so it is
+ * never an answer.
  */
 export const SttSound = z.object({ type: z.literal("sound"), kind: z.literal("sneeze"), stt_run_id: z.string() });
 export type SttSound = z.infer<typeof SttSound>;

@@ -165,22 +165,29 @@ over the open question and the same question stays open. A sneeze never counts a
 visit's log and never changes triage.
 
 - **Relay** (`services/inference` `voice/sneeze.py`, standard library only, no model): a booth that sends
-  `{"type": "sounds", "on": true}` has each utterance the silence gate closes looked at before it is posted.
-  One short, loud, broadband burst (100–700 ms, peak at least −32 dBFS and 25 dB over the room, a sharp attack,
-  a high zero-crossing rate) with at most a short inhale before it and no voiced sound after it is a sneeze:
-  it is dropped unposted (`session.discard()`), counted (`onvizit_inference_stt_sneezes_total`) and the booth
-  gets `{"type": "sound", "kind": "sneeze", "stt_run_id": …}`. Everything else is posted as before. The
-  hospital's speech service returned an empty text for every synthetic sneeze tried on the pod, so before this a
-  sneeze was silently ignored; a word said in the same breath as the sneeze is lost with it.
+  `{"type": "sounds", "on": true}` has each utterance the silence gate closes looked at as well. **Every utterance
+  is posted to the speech service as before: no audio is ever dropped, so the detector can never lose an
+  answer** (orchestrator and C-MED, #271). When the detector took the utterance for a sneeze (one short, loud,
+  broadband burst: 100–700 ms, peak at least −32 dBFS and 25 dB over the room, a sharp attack, a high
+  zero-crossing rate; no voice to speak of before it or after it, 20 ms at most) and the speech service heard no
+  words in it (an empty final, as it answered every sneeze tried on the pod), the booth also gets
+  `{"type": "sound", "kind": "sneeze", "stt_run_id": …}` after that final, and no hearing event for it. Any words
+  make it an ordinary answer, with no sneeze told. Counted in `onvizit_inference_stt_sneezes_total`.
 - **Booth** (`stage/sneeze.ts`, `hooks/useStt.ts` `sounds`): the line is said as an aside (like a hearing line)
   when `voice.bless_sneeze` is on (on at install), speech is allowed, she is not speaking herself and she has
   not said it in the last 10 s (one blessing per burst of sneezes). English, Arabic and Russian (signed by the owner 2026-12-26) stay quiet until they are
   applied with `content/phrases` (`docs/review/bless-sneeze-2026-12.md`).
 - **Measured** on seeded synthetic sounds (`services/inference/tests/sounds.py`, license-free, 200 seeds each):
-  sneezes 199/200 heard; coughs 16/200 (8 %) taken for a sneeze, all of them single bright coughs with no
-  inhale (dark coughs 0); speech, a loud word, a shush, a clap, a door, beeps and rustling 0/200 each. CI pins
-  sneezes ≥ 95 %, coughs ≤ 12 % and every other sound at 0 over 60 seeds (`test_voice_sneeze.py`). A cough taken
-  for a sneeze costs one «Çok yaşayın!» and nothing else: the utterance had no words.
+  sneezes 46/200 taken for one: those without a voiced "haa-" before the burst, about one in four of the
+  generator's; a sneeze after a voiced "haa-" is never blessed (C-MED: voice before the burst may be an answer).
+  Coughs 2/200 (1 %); speech, a loud word, a shush, a clap, a door, beeps and rustling 0/200 each. A one- to
+  three-syllable answer said 0, 0.2 or 0.5 s before a sneeze in the same utterance: never taken for one (0/180).
+  CI pins these (`test_voice_sneeze.py`), and that a word within 0.7 s of a sneeze, before or after it, is always
+  posted and comes back as the answer. **Not yet measured: real Turkish short answers** (evet, hayır, var, yok,
+  çok, az, bilmiyorum, ıhı, hı hı, words starting with ş) through the detector, asked for by C-MED; they need
+  recorded or rendered speech, to be supplied. A cough taken for a sneeze costs one «Çok yaşayın!».
+- **On the pod**: `onvizit_inference_stt_sneezes_total` shows how often she blessed. If it runs high in a day,
+  turning `voice.bless_sneeze` off is the owner's decision.
 
 ## Interim transcripts
 

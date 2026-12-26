@@ -73,7 +73,7 @@ metrics:
   - name: onvizit_inference_stt_sneezes_total
     type: counter
     labels: []
-    help: Utterances that were only a sneeze, not posted to the STT endpoint (voice/sneeze.py)
+    help: Utterances taken for a sneeze that the STT endpoint heard no words in (voice/sneeze.py)
   - name: onvizit_inference_stt_relay_errors_total
     type: counter
     labels: [stage]

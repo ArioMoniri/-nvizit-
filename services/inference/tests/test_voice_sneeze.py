@@ -1,9 +1,10 @@
-"""«Çok yaşayın!» (owner feature, v1.0.1): an utterance that is only a sneeze is never posted to the STT.
+"""«Çok yaşayın!» (owner feature, v1.0.1): a sneeze the STT heard no words in is told to the booth.
 
 The detector (``voice/sneeze.py``) runs on the utterances the relay's gate cuts, as in the relay; the
-sounds are synthetic and seeded (``tests/sounds.py``). Pod ground truth (2026-12-26): the hospital STT
-answered ``""`` to a sneeze, so today a sneeze is silently dropped; with the booth asking for sounds it is
-told instead, and never reaches the endpoint, whatever a future endpoint would make of it.
+sounds are synthetic and seeded (``tests/sounds.py``). Every utterance is still posted (orchestrator and
+C-MED, #271: no audio is ever dropped, so no answer can be lost to the detector); the booth is told of a
+sneeze only when the detector took the utterance for one and the endpoint's text is empty, as the hospital
+STT answered every sneeze tried on the pod (2026-12-26).
 """
 
 from __future__ import annotations
@@ -52,14 +53,29 @@ def rate(make) -> float:
 # --- the detector ------------------------------------------------------------------------------------------
 
 
-def test_sneezes_are_heard_as_sneezes():
-    assert rate(sounds.sneeze) >= 0.95
+def test_sneezes_without_a_voiced_breath_in_are_heard_as_sneezes():
+    assert rate(lambda seed: sounds.sneeze(seed, inhale=False)) >= 0.9
+
+
+def test_a_sneeze_after_a_voiced_haa_is_not_taken_for_one():
+    """C-MED, #271: voice before the burst may be an answer; such an utterance is never blessed."""
+    assert rate(lambda seed: sounds.sneeze(seed, inhale=True)) == 0
 
 
 def test_a_cough_is_rarely_taken_for_a_sneeze():
-    """Most coughs are darker than a sneeze or come in a run; a bright single cough can pass (Viva then
-    blesses a cough, nothing else changes). Tuned over 200 seeds: 16 of 200 (8 %); the bound leaves room."""
-    assert rate(sounds.cough) <= 0.12
+    """Most coughs are darker than a sneeze, come in a run or have a voice in them; a bright single cough can
+    pass (Viva then blesses a cough, nothing else changes). Over 200 seeds: 2 of 200 (1 %)."""
+    assert rate(sounds.cough) <= 0.05
+
+
+@pytest.mark.parametrize("syllables", [1, 2, 3])
+@pytest.mark.parametrize("gap", [0.0, 0.2, 0.5])
+def test_a_short_answer_just_before_a_sneeze_is_never_a_sneeze(syllables, gap):
+    """«var», «evet», «hayır» said within 0.7 s before a sneeze, in one utterance: never blessed."""
+    for seed in range(20):
+        joined = sounds.silence(0.3) + sounds.word(seed, syllables) + sounds.silence(gap)
+        joined += sounds.sneeze(seed, inhale=False)[int(0.3 * sounds.SR) :]
+        assert not any(v.sneeze for v in verdicts(joined)), (seed, syllables, gap)
 
 
 @pytest.mark.parametrize("name", sorted(sounds.NEGATIVES))
@@ -116,30 +132,55 @@ def _drain(ws) -> list[dict]:
     return got
 
 
-def test_a_booth_asking_for_sounds_is_told_of_a_sneeze_and_nothing_is_posted(relay, stt_stub):
+def test_a_sneeze_the_stt_hears_nothing_in_is_posted_then_told(relay, stt_stub):
+    """As on the pod: the endpoint answers a sneeze with no words. It is posted all the same."""
+    stt_stub.stub.faults.set("silence")
     with relay.websocket_connect("/internal/stt/s-sneeze", headers=AUTH) as ws:
         ws.send_text(json.dumps({"type": "sounds", "on": True}))
-        _send(ws, sounds.sneeze(0))
+        _send(ws, sounds.sneeze(0, inhale=False))
         got = _drain(ws)
-    assert [m["type"] for m in got] == ["sound"]
-    assert got[0]["kind"] == "sneeze" and got[0]["stt_run_id"]
-    assert stt_stub.stub.received == []
-    metrics = relay.get("/metrics").text
-    assert "onvizit_inference_stt_sneezes_total 1.0" in metrics
+    assert [m["type"] for m in got] == ["final", "sound"]
+    assert got[0]["text"] == ""
+    assert got[1]["kind"] == "sneeze" and got[1]["stt_run_id"]
+    assert len(stt_stub.stub.received) == 1
+    assert "onvizit_inference_stt_sneezes_total 1.0" in relay.get("/metrics").text
 
 
-def test_speech_is_still_transcribed_and_a_cough_like_a_voice_is_posted(relay, stt_stub):
-    with relay.websocket_connect("/internal/stt/s-speech", headers=AUTH) as ws:
+def test_words_the_stt_hears_are_never_a_sneeze(relay, stt_stub):
+    """No audio is dropped: even an utterance the detector takes for a sneeze is an answer when the endpoint
+    hears words in it, and the booth is not told of a sneeze."""
+    with relay.websocket_connect("/internal/stt/s-words", headers=AUTH) as ws:
         ws.send_text(json.dumps({"type": "sounds", "on": True}))
-        _send(ws, sounds.sneeze(1) + sounds.speech(7, loud=True))
+        _send(ws, sounds.sneeze(0, inhale=False))
         got = _drain(ws)
-    assert [m["type"] for m in got if m["type"] in {"sound", "final"}] == ["sound", "final"]
-    assert len(stt_stub.stub.received) == 1  # the sneeze was not posted, the words were
+    finals = [m for m in got if m["type"] == "final"]
+    assert len(finals) == 1 and finals[0]["text"].strip()
+    assert "sound" not in [m["type"] for m in got]
+    assert len(stt_stub.stub.received) == 1
+
+
+@pytest.mark.parametrize("where", ["before", "after"])
+def test_a_word_within_0_7_s_of_a_sneeze_is_always_kept(relay, stt_stub, where):
+    """The word and the sneeze are one utterance (a pause under the 700 ms commit): it is posted whole and its
+    words come back as the answer, with no sneeze told."""
+    sneeze = sounds.sneeze(3, inhale=False)[int(0.3 * sounds.SR) : -int(0.6 * sounds.SR)]
+    word = sounds.word(3, 2)
+    body = word + sounds.silence(0.3) + sneeze if where == "before" else sneeze + sounds.silence(0.3) + word
+    samples = sounds.room(sounds._rng(3), sounds.silence(0.3) + body + sounds.silence(0.9), -55)
+    with relay.websocket_connect("/internal/stt/s-near", headers=AUTH) as ws:
+        ws.send_text(json.dumps({"type": "sounds", "on": True}))
+        _send(ws, samples)
+        got = _drain(ws)
+    finals = [m for m in got if m["type"] == "final"]
+    assert len(finals) == 1 and finals[0]["text"].strip()
+    assert "sound" not in [m["type"] for m in got]
+    assert len(stt_stub.stub.received) == 1
 
 
 def test_a_booth_that_does_not_ask_gets_the_protocol_unchanged(relay, stt_stub):
+    stt_stub.stub.faults.set("silence")
     with relay.websocket_connect("/internal/stt/s-old", headers=AUTH) as ws:
-        _send(ws, sounds.sneeze(0))
+        _send(ws, sounds.sneeze(0, inhale=False))
         got = _drain(ws)
-    assert "sound" not in [m["type"] for m in got]
+    assert [m["type"] for m in got] == ["final"]
     assert len(stt_stub.stub.received) == 1

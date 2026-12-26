@@ -3,9 +3,9 @@
 Owner feature for v1.0.1 (2026-12-26): when the patient sneezes, Viva says «Çok yaşayın!» and the same
 question stays open. The relay (``voice/stt.py``) feeds this detector every 20 ms window its gate hands to
 the endpoint; at the end of the utterance, :meth:`SneezeDetector.verdict` says whether it was a sneeze and
-nothing else. A sneeze-only utterance is never posted to the speech-to-text endpoint (it cannot become an
-answer, and it costs the GPU nothing); the client gets ``{"type": "sound", "kind": "sneeze"}`` instead of a
-``final``. An utterance with speech in it is transcribed as before, sneeze or not.
+nothing else. Every utterance is still posted to the speech-to-text endpoint: the client gets
+``{"type": "sound", "kind": "sneeze"}`` only when the detector took it for a sneeze and the endpoint heard no
+words in it. No audio is ever dropped here, so the detector can never lose an answer (C-MED, #271).
 
 What a sneeze looks like, window by window (no model, no spectrum):
 
@@ -16,9 +16,8 @@ What a sneeze looks like, window by window (no model, no spectrum):
 - sudden: it rises ``ATTACK_DB`` or more within ``ATTACK_MS`` (a long "şşşt" or a rustle builds up slowly);
 - alone: the loudest window is in the burst, there is one such burst (a cough comes in a run of them; the run
   is counted over a wider span, ``COUNT_SPAN_DB``, since its later bursts are often quieter), at most
-  ``VOICE_MAX_MS`` of voiced sound comes before it (the "ha-" breath in) and at most ``AFTER_MAX_MS`` after.
-  A short word said just before the sneeze in the same breath is lost with it; the question stays open and the
-  patient says it again.
+  ``VOICE_MAX_MS`` of voiced sound comes before it and at most ``AFTER_MAX_MS`` after. A sneeze after a voiced
+  "haa-" is therefore not taken for one: missing a blessing is cheap, blessing over an answer is not.
 
 Measured on the synthetic sounds of ``tests/sounds.py`` (seeded, license-free): see docs/speech-adapters.md,
 "Sneezes". A cough can still be taken for a sneeze; Viva then blesses a cough, which changes nothing else.
@@ -46,10 +45,12 @@ PEAK_MIN_DBFS = -32.0
 PEAK_OVER_ROOM_DB = 25.0
 ATTACK_DB = 12.0
 ATTACK_MS = 60
-#: Voiced windows (over the room, not broadband) allowed outside the burst: the breath in before it.
-VOICE_MAX_MS = 900
+#: Voiced sound (over the room, not broadband) allowed before the burst: none to speak of (C-MED, #271). Two
+#: windows (40 ms) of voice may be a word («evet», «hayır» said just before the sneeze): then it is no sneeze,
+#: and Viva never blesses an utterance a patient may have answered in. The breath in is mostly unvoiced.
+VOICE_MAX_MS = 20
 #: Voiced windows allowed after it: a word said after a sneeze makes the utterance speech.
-AFTER_MAX_MS = 120
+AFTER_MAX_MS = 20
 #: A window is sound at all when it is this far over the room.
 SOUND_OVER_ROOM_DB = 9.0
 VOICED_ZCR = 0.20

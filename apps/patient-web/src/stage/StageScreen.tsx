@@ -285,7 +285,7 @@ export default function StageScreen({
   const inIntro = !introDone && introLines.length > 0;
 
   // ── the microphone: open for the whole conversation unless muted, typing or reading a sheet ──
-  // v1.0.1: with `voice.bless_sneeze` the relay tells a sneeze (never transcribed) and she says «Çok yaşayın!».
+  // v1.0.1: with `voice.bless_sneeze` the relay tells a sneeze it heard no words in and she says «Çok yaşayın!».
   const stt = useStt(sessionId, { record: convo.recordIntake, hearing: voiceAllowed, sounds: voiceAllowed && presentation.voice.bless_sneeze });
   // #429: one input at a time: the field, a sheet, the report or the mute key closes the microphone, and
   // what it was hearing goes with it (never sent later, never put in the field).
