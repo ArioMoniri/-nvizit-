@@ -22,7 +22,7 @@ jobs:
           git fetch -q origin 617cce88c4d34a892c6ebf6d5aaeae5939e56a17
           keep=$(git rev-parse HEAD)
           git checkout -q 617cce88c4d34a892c6ebf6d5aaeae5939e56a17
-          git checkout -q "$keep" -- apps/patient-web/tests/e2e/glisseTiles.spec.ts apps/patient-web/tests/e2e/locationCards.spec.ts apps/patient-web/playwright.config.ts
+          git checkout -q "$keep" -- apps/patient-web/tests/e2e/glisseTiles.spec.ts apps/patient-web/tests/e2e/locationCards.spec.ts apps/patient-web/tests/e2e/gridRows.spec.ts apps/patient-web/playwright.config.ts
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with: { node-version: "22", cache: pnpm }
@@ -44,9 +44,9 @@ jobs:
         env: { E2E_WEBKIT: "1" }
         run: |
           set +e
-          npx playwright test tests/e2e/glisseTiles.spec.ts tests/e2e/locationCards.spec.ts --project=booth --workers=1 --retries=0 --reporter=list --trace off; a=$?
+          npx playwright test tests/e2e/glisseTiles.spec.ts tests/e2e/locationCards.spec.ts tests/e2e/gridRows.spec.ts --project=booth --workers=1 --retries=0 --reporter=list --trace off; a=$?
           mkdir -p ../../proof && cp -r test-results/proof/. ../../proof/ 2>/dev/null
-          npx playwright test tests/e2e/glisseTiles.spec.ts tests/e2e/locationCards.spec.ts --project=booth-webkit --workers=1 --retries=0 --reporter=list --trace off; b=$?
+          npx playwright test tests/e2e/glisseTiles.spec.ts tests/e2e/locationCards.spec.ts tests/e2e/gridRows.spec.ts --project=booth-webkit --workers=1 --retries=0 --reporter=list --trace off; b=$?
           cp -r test-results/proof/. ../../proof/ 2>/dev/null
           npx playwright test tests/e2e/ownerOptionMotion.spec.ts tests/e2e/ownerChoice.spec.ts tests/e2e/glisseProof.spec.ts tests/e2e/optionTiles.spec.ts tests/e2e/optionCardShots.spec.ts --project=booth --retries=1 --reporter=list --trace off; c=$?
           npx playwright test tests/e2e/ownerOptionMotion.spec.ts tests/e2e/ownerChoice.spec.ts --project=booth-webkit --retries=1 --reporter=list --trace off; d=$?
