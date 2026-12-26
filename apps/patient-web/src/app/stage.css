@@ -3854,59 +3854,17 @@ vsc-controller,
   border-color: #1554b8;
 }
 
-/* v1.0.1 (owner, demo bundle 12; agreed with C-PAPER): each sentence a row (number | text | «Düzelt»), hairlines
-   between, the sheet scrolled as a whole (no 46vh cap that cut it to 1.5 lines on a laptop). While the sheet can
-   be fixed, the «Düzelt» column keeps its width even when the buttons step away for an open fix box, so no line
-   re-wraps when the box opens (item 4); the box spans the text and button columns under its line. */
-.stg .sg-paper .sg-story {
-  max-height: none;
-  overflow: visible;
-  mask-image: none;
-  -webkit-mask-image: none;
-}
-.stg:not([data-table]) .sg-paper .sg-story > li {
-  display: grid;
-  grid-template-columns: 2em minmax(0, 1fr);
-  align-items: start;
-  font-size: calc(1.3rem * var(--tz));
-}
+/* Item 4 (no jump when a fix box opens): while the sheet can be fixed, the «Düzelt» column keeps its width even
+   when the buttons step away for an open box, so no line re-wraps under her eyes. */
 .stg:not([data-table]) .sg-paper .sg-story[data-fixable] > li {
-  grid-template-columns: 2em minmax(0, 1fr) 9.75rem;
+  grid-template-columns: 2em minmax(0, 1fr) 9.5rem;
 }
-.stg:not([data-table]) .sg-paper .sg-story > li::before {
-  grid-column: 1;
-}
-.stg:not([data-table]) .sg-paper .sg-story > li > span {
-  grid-column: 2;
-  min-width: 0;
-}
-.stg .sg-paper .sg-story > li > .sg-storyfix--line {
-  grid-column: 3;
+.stg:not([data-table]) .sg-paper .sg-story[data-fixable] > li > .sg-storyfix--line {
   justify-self: end;
-  align-self: center;
 }
-.stg .sg-paper .sg-story > li > .sg-fix {
-  grid-column: 2 / -1;
-}
-@media (orientation: portrait) and (min-width: 62rem) {
-  .stg:not([data-table]) .sg-paper .sg-story > li {
-    font-size: calc(1.5rem * var(--tz));
-  }
+@media (max-width: 30rem) {
   .stg:not([data-table]) .sg-paper .sg-story[data-fixable] > li {
-    grid-template-columns: 2em minmax(0, 1fr) 11rem;
-  }
-}
-/* narrow (360 px): «Düzelt» under its line, inside the row */
-@media (max-width: 40rem) {
-  .stg:not([data-table]) .sg-paper .sg-story[data-fixable] > li {
-    grid-template-columns: 2em minmax(0, 1fr);
-  }
-  .stg .sg-paper .sg-story > li > .sg-storyfix--line {
-    grid-column: 2;
-    justify-self: start;
-  }
-  .stg .sg-paper .sg-story > li > .sg-fix {
-    grid-column: 2;
+    grid-template-columns: 1.6em minmax(0, 1fr);
   }
 }
 /* her questions to the doctor read at the same size as her story */
