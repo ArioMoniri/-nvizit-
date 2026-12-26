@@ -1,0 +1,36 @@
+# PROOF ONLY (C-VIVA): Viva's place on every screen at rest, in four sizes, on the pod's base, the bundle12 tip and the
+# flicker fix, so the fix hides her nowhere but the kiosk's story screen (owner, 2026-12-26). Never merged.
+name: viva-presence-proof
+on:
+  push:
+    branches: [claude/viva-presence-proof]
+permissions:
+  contents: read
+jobs:
+  presence:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        sha: [450dc4af0c7c5a3b762badc1b7c8168be5625447, 1f30258e27e45e040cff5668591c8b9b2abc9bbc, 59f091ae5674a36707d10f7cd9cc989903084db3]
+    steps:
+      - uses: actions/checkout@v5
+        with: { path: probe }
+      - uses: actions/checkout@v5
+        with: { ref: "${{ matrix.sha }}", path: app, fetch-depth: 0 }
+      - run: cp probe/apps/patient-web/tests/e2e/vivaPresence.spec.ts app/apps/patient-web/tests/e2e/
+      - uses: pnpm/action-setup@v4
+        with: { package_json_file: app/package.json }
+      - uses: actions/setup-node@v4
+        with: { node-version: "22", cache: pnpm, cache-dependency-path: app/pnpm-lock.yaml }
+      - run: pnpm install --frozen-lockfile
+        working-directory: app
+      - run: pnpm --filter "@onvizit/patient-web..." build
+        working-directory: app
+      - run: pnpm --filter @onvizit/patient-web exec playwright install --with-deps chromium
+        working-directory: app
+      - name: Viva's place on every screen (record)
+        working-directory: app/apps/patient-web
+        env: { VIVA_PRESENCE_RECORD: "1" }
+        run: npx playwright test tests/e2e/vivaPresence.spec.ts --project=booth --workers=2 --retries=0 --reporter=list --trace off 2>&1 | grep -E "PRESENCE|✓|✘|passed|failed" | sed "s/^PRESENCE /PRESENCE ${{ matrix.sha }} /"
