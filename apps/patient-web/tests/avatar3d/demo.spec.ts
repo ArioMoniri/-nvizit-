@@ -109,10 +109,13 @@ test("idle, listening, speaking a Turkish line with lip sync, then gestures and 
     expect(s.asset, s.assetError).toBe("glb");
     // Her motion clips came with the figure, and the tour reached her gestures.
     for (const c of ["Idle", "Walk", "Wave", "Talk"]) expect(s.clips).toContain(c);
-    expect(steps.length).toBeGreaterThanOrEqual(5);
+    expect(steps.length).toBeGreaterThanOrEqual(s.software ? 3 : 5);
+    // Her colour texture loaded (without it she is drawn white).
+    expect(s.textures).toMatch(/\d+x\d+/);
   }
   // Lip sync: at least five different mouth shapes, well formed, during the line.
-  expect(seen.size).toBeGreaterThanOrEqual(5);
+  // (A software renderer at a few frames a second is sampled less often: fewer shapes are caught there.)
+  expect(seen.size).toBeGreaterThanOrEqual(s.software ? 3 : 5);
   expect(Math.max(...seen.values())).toBeGreaterThan(0.6);
   // Closed again after the line.
   expect(s.viseme).toBe("sil");

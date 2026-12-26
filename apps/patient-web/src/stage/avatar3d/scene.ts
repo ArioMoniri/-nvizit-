@@ -146,7 +146,7 @@ export async function createAvatarScene(canvas: HTMLCanvasElement, opts: { glb?:
   let assetError = "";
   if (opts.glb) {
     try {
-      rig = await loadGlb(opts.glb, renderer);
+      rig = await loadGlb(opts.glb);
       asset = "glb";
     } catch (e) {
       assetError = e instanceof Error ? `${e.name}: ${e.message}`.slice(0, 300) : String(e).slice(0, 300);

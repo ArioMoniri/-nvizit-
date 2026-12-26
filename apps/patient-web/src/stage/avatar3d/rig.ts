@@ -50,20 +50,21 @@ const ARM: Record<Side, [string, string, string]> = {
 };
 
 /**
- * A rigged GLB (meshopt geometry, KTX2 textures): morph targets by name on every mesh that has them, the head
+ * A rigged GLB (quantized geometry, WebP texture): morph targets by name on every mesh that has them, the head
  * and eyes by node name (`Head`, `EyeLeft`, `EyeRight`), the arms by the usual humanoid bone names, and the
- * file's animations as clips. The KTX2 transcoder is served with the app (`/stage/avatar3d/basis/`), never from
- * the internet: the booth is offline.
+ * file's animations as clips.
+ *
+ * Within the app's Content Security Policy: no WebAssembly decoders (meshopt, KTX2), and the embedded texture is
+ * decoded through an image element (`img-src` allows `blob:`), not fetched (`connect-src` does not).
  */
-export async function loadGlb(url: string, renderer: THREE.WebGLRenderer): Promise<Rig> {
-  const [{ GLTFLoader }, { KTX2Loader }, { MeshoptDecoder }] = await Promise.all([
-    import("three/examples/jsm/loaders/GLTFLoader.js"),
-    import("three/examples/jsm/loaders/KTX2Loader.js"),
-    import("three/examples/jsm/libs/meshopt_decoder.module.js"),
-  ]);
-  const ktx2 = new KTX2Loader().setTranscoderPath("/stage/avatar3d/basis/").detectSupport(renderer);
-  const gltf = await new GLTFLoader().setKTX2Loader(ktx2).setMeshoptDecoder(MeshoptDecoder).loadAsync(url);
-  ktx2.dispose();
+export async function loadGlb(url: string): Promise<Rig> {
+  const { GLTFLoader } = await import("three/examples/jsm/loaders/GLTFLoader.js");
+  const loader = new GLTFLoader();
+  loader.register((parser) => {
+    (parser as unknown as { textureLoader: THREE.TextureLoader }).textureLoader = new THREE.TextureLoader(parser.options.manager);
+    return { name: "onvizit_image_element_textures" };
+  });
+  const gltf = await loader.loadAsync(url);
   const root = gltf.scene;
   const morphed: THREE.Mesh[] = [];
   const names = new Set<string>();
