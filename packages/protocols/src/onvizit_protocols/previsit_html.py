@@ -156,6 +156,9 @@ _CSS = (
     "font-weight:650;color:var(--ink-2)}"
     '.inc::before{content:"";display:inline-block;width:7px;height:7px;margin-right:7px;border-radius:50%;'
     "border:1.5px solid var(--ink-3);vertical-align:1px}"
+    # v1.0.1: the body-map spot of a picked card, text only (never a picture), in the white band
+    ".spot{padding:5px 16px 7px;background:var(--card);border-bottom:1px solid var(--line);font-size:13px;"
+    "color:var(--ink-2)}"
     "footer{margin:12px 18px 0;font-size:12px;color:var(--ink-3)}"
     "@media print{body{max-width:none;padding:0;background:#fff}"
     ".why,.q ul,.imp div{border:1px solid var(--line)}"
@@ -402,6 +405,20 @@ DEGRADED_MODEL_NOTICE = (
 DEGRADED_MODEL_NOTICE_SIGNED = True
 
 
+def _spots(extras: Mapping[str, Any]) -> str:
+    """v1.0.1: the signed body-map spot lines (``_onvizit.spots``), text only, under the reason. Absent when
+    none; the raw dot is never in the JSON, so never here."""
+    lines = _entries(extras, "spots")
+    if not lines:
+        return ""
+    items = "".join(
+        f'<li data-item="{_e(x.get("item_id"))}" data-code="{_e(x.get("code"))}" '
+        f'data-status="{_e(x.get("status"))}">{_e(x.get("line_tr"))}</li>'
+        for x in lines
+    )
+    return f'<section class="spot" data-block="spot"><ul>{items}</ul></section>'
+
+
 def _degraded(extras: Mapping[str, Any]) -> str:
     found = extras.get("degraded")
     if not (DEGRADED_MODEL_NOTICE_SIGNED and isinstance(found, Mapping) and found.get("model") is True):
@@ -447,7 +464,8 @@ def render(content: Mapping[str, Any], field_map: FieldMap, *, content_sha256: s
         f'<meta name="{META_CONTENT}" content="{_e(content_sha256)}">'
         f'<meta name="{META_MAP}" content="{_e(field_map.version)}">'
         f"<title>Ön vizit özeti</title><style>{_CSS}</style></head><body>"
-        f"{_degraded(extras)}{_reason(content, field_map, extras)}{_completion(extras)}{_red(extras)}"
+        f"{_degraded(extras)}{_reason(content, field_map, extras)}{_completion(extras)}{_spots(extras)}"
+        f"{_red(extras)}"
         f"{_attention(extras)}{_doctor_attention(extras)}"
         f"<main>{_patient_questions(extras)}{_important(extras)}</main>"
         f"{_footer(extras)}</body></html>\n"

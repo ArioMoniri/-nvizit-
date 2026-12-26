@@ -13,7 +13,7 @@ import re
 from collections.abc import Iterable, Mapping
 from typing import TYPE_CHECKING, Any
 
-from onvizit_protocols import declined
+from onvizit_protocols import body_spot, declined
 from onvizit_protocols import medicine_clarify as mc
 from onvizit_protocols import previsit as previsit_lines
 from onvizit_protocols.answer_support import fold
@@ -227,6 +227,16 @@ async def staff_summary(svc: BoothService, db: AsyncSession, loaded: Loaded) -> 
                 # the neutral label stands in (doctor panel 1).
                 item["site_words_tr"] = said
                 item["value_tr"] = f"{item.get('value_tr')} ({note_label}: {said})"
+    spots: dict[str, list[str]] = {}
+    for line in spot_lines(svc, loaded):
+        spots.setdefault(str(line["item_id"]), []).append(str(line["line_tr"]))
+    for section in out["sections"]:
+        for item in section.get("items") or []:
+            said = spots.get(str(item.get("item_id")))
+            if said:
+                # v1.0.1: the body-map spot of each picked card, in the signed clinical words (text only).
+                item["spot_tr"] = said
+                item["value_tr"] = f"{item.get('value_tr')}; {'; '.join(said)}"
     if svc.language_of(loaded) != "tr":
         # A session not held in Turkish: Turkish labels and coded answers, and the patient's own free-text
         # words as said, marked "(hastanın kendi dilinde)" as in the pre-visit note.
@@ -320,6 +330,36 @@ async def answer_residues(svc: BoothService, db: AsyncSession, loaded: Loaded) -
             if text.strip() not in said:
                 said.append(text.strip())
     return {item: "; ".join(parts) for item, parts in found.items()}
+
+
+def spot_lines(svc: BoothService, loaded: Loaded) -> list[dict[str, Any]]:
+    """v1.0.1: the doctor's body-map spot lines (``body_spot.lines``), words only: for each body-place
+    question, the spots sent with its answer in effect, for the cards still in that answer (an edit that drops
+    a card drops its spot). The raw dot never leaves the stored record; nothing here feeds a rule."""
+    answers = to_plain(get(loaded.state, "answers")) or {}
+    dept = department_code(loaded.state)
+    specs = {str(s["item_id"]): s for s in catalogue(svc.s.registry, dept, [])} if dept else {}
+    latest: dict[str, list[Mapping[str, Any]]] = {}
+    for e in loaded.events:
+        item_id = e.payload.get("item_id") if e.type == "answer_recorded" else None
+        if item_id in body_spot.BODY_SITE_ITEMS:
+            spots = e.payload.get("spot")
+            latest[str(item_id)] = (
+                [s for s in spots if isinstance(s, Mapping)] if isinstance(spots, list) else []
+            )
+    out: list[dict[str, Any]] = []
+    for item_id in sorted(latest):
+        value = (
+            (answers.get(item_id) or {}).get("value") if isinstance(answers.get(item_id), Mapping) else None
+        )
+        picked = {str(v) for v in value} if isinstance(value, list) else {str(value)} if value else set()
+        labels = {
+            str(o.get("code")): str(o.get("text_tr") or o.get("code"))
+            for o in (specs.get(item_id) or {}).get("options") or []
+        }
+        kept = [s for s in latest[item_id] if str(s.get("code")) in picked]
+        out += body_spot.lines(item_id, kept, labels)
+    return out
 
 
 async def site_words(svc: BoothService, db: AsyncSession, loaded: Loaded) -> dict[str, str]:

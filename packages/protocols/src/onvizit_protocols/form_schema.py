@@ -304,6 +304,25 @@ EXTRAS_SCHEMA: dict[str, Any] = {
         # Clinical sign-off revision 29 S2: the signed "Yanıtlanmadı: …" staff lines; the told-denied lines
         # (owner decision 148); the pack's signed "Doktor dikkatine" ``d_*`` lines (K3E-STAFFLINES); the
         # signed medicine checks (``medcheck_*``, kit 3e.1). Present only when there is a line.
+        # v1.0.1: the body-map spot of a picked card in the owner-signed clinical words (C-MED table,
+        # 2026-12-26): ``indicated`` (a tap the table names) or ``not_indicated`` (the spot step skipped). A
+        # card whose step was not offered has no line. Words only: the raw dot is never in the JSON.
+        "spots": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+                "type": "object",
+                "required": ["item_id", "code", "status", "text_tr", "line_tr"],
+                "additionalProperties": False,
+                "properties": {
+                    "item_id": {"enum": ["pain_sites", "skin_sites"]},
+                    "code": {"type": "string", "minLength": 1},
+                    "status": {"enum": ["indicated", "not_indicated"]},
+                    "text_tr": {"type": ["string", "null"]},
+                    "line_tr": {"type": "string", "minLength": 1},
+                },
+            },
+        },
         "staff_lines": {
             "type": "array",
             "minItems": 1,

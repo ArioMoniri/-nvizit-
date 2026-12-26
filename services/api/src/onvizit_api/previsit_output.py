@@ -152,6 +152,7 @@ def build(
     model_note: Mapping[str, Any] | None = None,
     model_alerts: Sequence[Mapping[str, Any]] = (),
     medicine_checks: Sequence[Mapping[str, Any]] = (),
+    spots: Sequence[Mapping[str, Any]] = (),
 ) -> Output:
     """The row's content, page and patient story for one finished interview.
 
@@ -249,6 +250,7 @@ def build(
         narrative_verbatim=[scrub_for_record(t, identifiers) for t in narrative_verbatim],
         model_note=model_note,
         model_alerts=model_alerts,
+        spots=spots,
     )
     problems = previsit.problems(content, field_map, visit_date=visit_date, pack=pack)
     if problems:

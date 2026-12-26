@@ -961,6 +961,49 @@
             "non_red"
           ]
         },
+        "spots": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": [
+              "item_id",
+              "code",
+              "status",
+              "text_tr",
+              "line_tr"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "item_id": {
+                "enum": [
+                  "pain_sites",
+                  "skin_sites"
+                ]
+              },
+              "code": {
+                "type": "string",
+                "minLength": 1
+              },
+              "status": {
+                "enum": [
+                  "indicated",
+                  "not_indicated"
+                ]
+              },
+              "text_tr": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "line_tr": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        },
         "staff_lines": {
           "type": "array",
           "minItems": 1,

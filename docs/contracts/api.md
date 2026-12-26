@@ -810,6 +810,17 @@ flag or an item a RED rule reads only when a trigger reading the denied premise 
 answered or told "no" (P6); any other item always, `allow_skip` or not. Otherwise `answer_recorded { value:
 "not_understood" }`: the item is asked again (its clarify text where the pack has one). Never a negative
 (P9): a passed-over item is "skipped" in the summary, and a later "yes" to its premise puts it back.
+
+Body-map spot (v1.0.1, owner-signed wording 2026-12-26): a body-place answer (`pain_sites`, `skin_sites`) may
+carry `"spot": [ {code, leaf, face, x, y, box} | {code, skipped: true} ]`, at most one entry per picked card.
+`leaf` is the atlas leaf tapped, which must roll up to `code` (the card, which must be in `value`); `face` is an
+atlas face (front, back, ftop, fsole, fmed, flat, hpalm, hback); `x`, `y` and `box` (`[x0, y0, x1, y1]`, the
+leaf's box) are fractions of the face's drawing. `{code, skipped: true}`: the step was shown and the patient
+chose «Bilmiyorum / Atla». A card with no entry had no spot step. Otherwise 422 `spot_mismatch` (422
+`spot_not_allowed` on any other item). An answer without `spot` is recorded as before. The entries are kept
+in `answer_recorded.spot`, with the raw dot for audit only. Staff and the record read only the signed words
+(`onvizit_protocols.body_spot`): the staff summary item's `value_tr` ends with "; <card> · işaretlenen yer
+(yaklaşık): <term>" or "; <card> · tam yer belirtilmedi". No rule, route or question reads a spot.
 Sim review r27 D1: once the patient answered Vela's check of that "yes" (decision 105) "yes, not now" on a
 red-flag question, where the yes stays, an item that is no red flag and no RED-rule input is passed over all
 the same (`premise_gone: true`); an item asked again after a premise denial carries

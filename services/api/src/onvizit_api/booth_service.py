@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from onvizit_obs import SafeError
-from onvizit_protocols import ddx, declined, dialogue, voices
+from onvizit_protocols import body_spot, ddx, declined, dialogue, voices
 from onvizit_protocols import flow as flow_order
 from onvizit_protocols import medicine_clarify as mc
 from onvizit_protocols.allergy_recall import recall_for
@@ -6226,6 +6226,7 @@ class BoothService:
         entries: list[dict[str, Any]] | None = None,
         earlier_text: str | None = None,
         premise: bool = False,
+        spot: list[dict[str, Any]] | None = None,
     ) -> dict[str, Any]:
         """Record the answer to the presented question. ``text`` (the patient's own words, typed or
         transcribed; a free-text answer is its own text) may also fill other items it mentions.
@@ -6325,6 +6326,13 @@ class BoothService:
         }
         if told_kept:
             payload |= {"told_kept": True, "check": True, "uncertain": True}
+        if spot and not skipped:
+            # v1.0.1: the body-map spot of each picked card, kept with the answer (the raw dot for audit
+            # only; the doctor reads the signed words, body_spot.lines). Never read by a rule or the engine.
+            try:
+                payload["spot"] = body_spot.check(item_id, stored, spot)
+            except body_spot.SpotError as exc:
+                raise invalid(exc.code, str(exc)) from None
         verbal = (
             self._verbal_severity(loaded, text)
             if not skipped and stored == "unknown" and item_id in _ZERO_TO_TEN and isinstance(text, str)

@@ -837,6 +837,21 @@ class ConfirmationsBody(Strict):
     decisions: list[Decision] = Field(max_length=100)
 
 
+class SpotEntry(Strict):
+    """v1.0.1 body-map spot: one picked card's tapped spot (``leaf``, ``face``, the dot ``x``, ``y`` and the
+    leaf's ``box`` ``[x0, y0, x1, y1]``, fractions of the face's drawing) or ``skipped`` (the patient chose
+    «Bilmiyorum / Atla»). The dot is kept for audit only; the doctor reads the signed words
+    (onvizit_protocols.body_spot)."""
+
+    code: str = Field(min_length=1, max_length=40)
+    skipped: bool = False
+    leaf: str | None = Field(default=None, max_length=40)
+    face: str | None = Field(default=None, max_length=8)
+    x: float | None = Field(default=None, ge=0, le=1)
+    y: float | None = Field(default=None, ge=0, le=1)
+    box: list[float] | None = Field(default=None, min_length=4, max_length=4)
+
+
 class AnswerBody(Strict):
     item_id: str = Field(min_length=1, max_length=128)
     value: Any = None
@@ -860,6 +875,10 @@ class AnswerBody(Strict):
     # allows it (``answer_recorded.not_applicable``), else asked again (``not_understood``). ``value`` and
     # ``skipped`` are ignored; 422 ``premise_not_read`` when the words are no such correction.
     premise: bool = False
+    # v1.0.1: the body-map spot step of a body-place question (``pain_sites``, ``skin_sites``): at most one
+    # entry per picked card; a card with no entry had no spot step. Omitted by older booths: nothing changes.
+    # 422 ``spot_mismatch`` for a card not picked or a leaf outside it; record only, never read by a rule.
+    spot: list[SpotEntry] | None = Field(default=None, max_length=40)
 
 
 class CorrectAnswerBody(Strict):

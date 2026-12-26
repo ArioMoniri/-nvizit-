@@ -619,6 +619,7 @@ def content(
     degraded: Mapping[str, Any] | None = None,
     model_note: Mapping[str, Any] | None = None,
     model_alerts: Sequence[Mapping[str, Any]] = (),
+    spots: Sequence[Mapping[str, Any]] = (),
 ) -> dict[str, Any]:
     """``build.content`` with the whole ``_onvizit`` block.
 
@@ -727,6 +728,12 @@ def content(
             "prompt": str(model_note.get("prompt") or "none"),
             "run_id": str(model_note.get("run_id")),
         }
+    if spots:
+        # v1.0.1: the body-map spot lines (``body_spot.lines``), words only: the raw dot stays in the visit's
+        # stored record and is never here. Record only, never read by a rule. Present only when any.
+        extras["spots"] = [
+            {k: s.get(k) for k in ("item_id", "code", "status", "text_tr", "line_tr")} for s in spots
+        ]
     if requested_department and requested_department != pack.department_code:
         extras["pack"]["requested"] = requested_department
     return {**body, EXTRAS_KEY: extras}

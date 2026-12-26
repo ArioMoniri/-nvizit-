@@ -796,6 +796,8 @@ class PrevisitFlow:
             # K3E-STAFFLINES: the told, unconfirmed facts a red row's signed "Doktor dikkatine" line may read.
             told=told_for_lines(to_plain(get(state, "pending_confirmations")) or []),
             medicine_checks=medicine_checks,
+            # v1.0.1: the body-map spot lines, words only (the raw dot stays in the session's log).
+            spots=staff_view.spot_lines(svc, loaded),
         )
         texts = m.texts
         try:
