@@ -62,7 +62,7 @@ export function StageRoot({
   flags?: Record<string, string | undefined>;
   children: (opts: { lens: boolean; /** Reduced motion or a weak device: nothing flies. */ still: boolean }) => ReactNode;
 }) {
-  const { t, lang } = useI18n();
+  const { lang } = useI18n();
   const reduced = usePrefersReducedMotion();
   const [weak] = useState(lowPower);
   const low = weak || reduced;
@@ -93,14 +93,11 @@ export function StageRoot({
     >
       <div className="sg-light" aria-hidden="true" />
       <div className="sg-actor sg-rest" aria-hidden="true" />
+      {/* her corner place in the video hand-over, measured by the view (useStageLayout.ts) */}
+      <div className="sg-actor sg-rest sg-rest--mini" aria-hidden="true" />
       {/* the room a question is given above the answer cards (a lead line and two lines of the question), measured by the view */}
       <div className="sg-sayref" aria-hidden="true" />
       {children({ lens: !low, still: low })}
-      <div className="sg-foot">
-        {/* eslint-disable-next-line @next/next/no-img-element -- a bundled logo, shown once and small */}
-        <img src="/stage/logo.png" alt="" />
-        <span>{t.stage.brand}</span>
-      </div>
     </div>
   );
 }

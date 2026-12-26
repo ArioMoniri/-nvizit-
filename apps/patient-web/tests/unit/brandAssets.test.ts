@@ -52,8 +52,10 @@ describe("brand assets", () => {
 
   it("the Vivax mark and name are left as they are", () => {
     for (const f of VIVAX) expect(existsSync(resolve(ROOT, f)), f).toBe(true);
-    const stage = readFileSync(resolve(APP, "src/stage/StageRoot.tsx"), "utf8");
-    expect(stage).toContain('src="/stage/logo.png"');
+    // owner decision 2026-12-26: one mark, at the page's upper-right corner, in the root layout
+    const layout = readFileSync(resolve(APP, "src/app/layout.tsx"), "utf8");
+    expect(layout).toContain('src="/stage/logo.png"');
+    expect(layout).toContain("<span>Vivax</span>");
     for (const lang of ["tr", "en", "ru", "ar"]) expect(readFileSync(resolve(APP, `src/i18n/${lang}.ts`), "utf8")).toContain('brand: "Vivax"');
   });
 });

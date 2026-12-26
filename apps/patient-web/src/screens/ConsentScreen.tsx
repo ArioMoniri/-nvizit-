@@ -11,7 +11,6 @@ import { ScreenHead } from "@/components/Shell";
 import { ChecklistMark } from "@/components/AnswerChecklist";
 import { DONE_HOLD_MS, hold, StateButton, type StatePhase } from "@/components/StateButton";
 import type { ScreenProps } from "@/booth/types";
-import { OrbHalo } from "@onvizit/ui/brand";
 
 /**
  * P2 (patient half) — short aydınlatma metni as a checklist ("Tamamını oku" expands) and one explicit,
@@ -68,9 +67,9 @@ export default function ConsentScreen({ sessionId, state, booth, act, busy }: Sc
   const reveal = (e: FocusEvent<HTMLInputElement>) => e.currentTarget.closest("label")?.scrollIntoView({ block: "nearest" });
 
   return (
-    <section className="pw-panel ob-halo-host" aria-labelledby="consent-title">
-      {/* Owner decision 156: an onboarding page, so the halo stands behind its card. */}
-      <OrbHalo className="ob-halo--panel" />
+    <section className="pw-panel" aria-labelledby="consent-title">
+      {/* Owner decision 2026-12-26 (bundle 12 item 2): no halo band around the consent card (decision 156's
+          panel halo stood only here); the card's own controls keep their focus ring. */}
       <ScreenHead meta={t.consent.meta} title={t.consent.title} body={t.consent.intro} id="consent-title" />
       <div className="pw-terms glass-thick">
         <h2 className="pw-terms__title">{t.consent.textTitle}</h2>

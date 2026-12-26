@@ -40,3 +40,13 @@ if (browser) {
   HTMLMediaElement.prototype.pause = function pause() {};
   Element.prototype.scrollIntoView ??= function scrollIntoView() {};
 }
+
+// v1.0.1: Glisse draws with ResizeObserver, canvas and SVG filters, none of which jsdom has. Unit tests see its
+// Glass as a plain layer (the material itself is proven in the browsers by the e2e and its screenshots).
+vi.mock("glisse", async () => {
+  const React = await import("react");
+  const Glass = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(function Glass({ children, ...rest }, ref) {
+    return React.createElement("div", { ...rest, ref, "data-glisse": "" }, children);
+  });
+  return { Glass };
+});

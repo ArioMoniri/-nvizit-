@@ -41,12 +41,10 @@ export function Shell({
           <BrandMark variant="wordmark" className="pw-brand__wm" size={layout === "chat" ? 28 : 32} />
         </span>
         {center ? <div className="pw-top__center">{center}</div> : null}
-        {right || textToggle ? (
-          <div className="pw-top__right">
-            {textToggle ? <TextSizeToggle /> : null}
-            {right}
-          </div>
-        ) : null}
+        <div className="pw-top__right">
+          {textToggle ? <TextSizeToggle /> : null}
+          {right}
+        </div>
       </header>
       <main id="main" className="pw-main" tabIndex={-1}>
         {children}
