@@ -29,6 +29,7 @@ PROXY = (
     "Hastanın yürürken ya da merdiven çıkarken başlayan göğüs ağrısı, durup dinlendiği halde 20 dakikadan "
     "uzun sürdü mü?"
 )
+PAIN = {"fact_id": "s0", "item_id": "chest_pain_present", "value": "yes", "spans": [{"start": 21, "end": 40}]}
 LABEL = "Eforla başlayıp dinlenmeyle 20 dakikada geçmeyen göğüs ağrısı"
 #: Finding 10's precedence: never asked before it once it is open.
 LATER = ("severity", "allergies", "current_medicines", "chronic_illness", "previous_surgery", "heart_history")
@@ -221,3 +222,31 @@ def test_never_filled_from_the_story_or_a_reply(engine: SessionEngine, origin: s
         state.pending_confirmations
     )
     assert ITEM not in state.answers
+
+
+def test_a_told_chest_pain_denied_never_keeps_it_nor_its_trigger(engine: SessionEngine) -> None:
+    # Verifier F1/F2: the told chest pain on exertion, then "Hayır" to the chest pain at the end check.
+    # Neither cp_trigger nor this flag is asked (C-MED: only with chest pain "yes"), so the questions that
+    # open the other red flags keep their place: orthopnoea opens the breathing-at-rest flag, RED as before.
+    told = [
+        PAIN,
+        {"fact_id": "s1", "item_id": "cp_trigger", "value": "exertion", "spans": [{"start": 10, "end": 19}]},
+    ]
+    log = _log(facts=told)
+    given = {"chest_pain_present": "no", "orthopnea": "yes", "breathless_at_rest": "yes"}
+    state = engine.replay(log.events)
+    asked: list[str] = []
+    for _ in range(80):
+        if state.screen == "confirm":
+            for f in state.pending_confirmations:
+                decision = "reject" if f["item_id"] == "chest_pain_present" else "confirm"
+                log.add("fact_decided", fact_id=f["fact_id"], decision=decision)
+        elif state.screen == "question" and state.question:
+            q = state.question
+            asked.append(q["item_id"])
+            log.answer(q["item_id"], _value(engine, q, given))
+        else:
+            break
+        state = engine.replay(log.events)
+    assert ITEM not in asked and "cp_trigger" not in asked, asked
+    assert "breathless_at_rest" in asked and state.triage["level"] == "RED"

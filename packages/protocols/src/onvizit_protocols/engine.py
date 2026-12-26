@@ -25,6 +25,7 @@ from .compiler import CompiledPack, clip_sha256, derived_sources, normalise_clip
 from .declined import REASON as DECLINED_REASON
 from .dsl import Predicate
 from .frontier import (
+    ANSWERED_GATE_ONLY,
     Frontier,
     FrontierInput,
     active_modules,
@@ -246,7 +247,9 @@ def _flag_module_gates(pack: CompiledPack) -> frozenset[str]:
         opened = set(trigger.activate_items) | {
             i for i, item in pack.items.items() if item.module in trigger.activate_modules
         }
-        if any(pack.items[i].red_flag for i in opened if i in pack.items):
+        # Pack revision 47: a flag asked only while its gate is answered "yes" (ANSWERED_GATE_ONLY) never
+        # keeps its opener ahead of a "no" that shut the gate (a told cp_trigger after a denied chest pain).
+        if any(pack.items[i].red_flag and i not in ANSWERED_GATE_ONLY for i in opened if i in pack.items):
             found |= _predicate_items(trigger.when)
     result = frozenset(i for i in found if i in pack.items)
     _FLAG_MODULE_GATES[pack.hash] = result
