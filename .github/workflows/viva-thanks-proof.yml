@@ -13,10 +13,19 @@ env:
   NODE_VERSION: "22"
 jobs:
   static:
+    strategy:
+      fail-fast: false
+      matrix:
+        side: [release, base]
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
+      - name: Base = the hotfix head 450dc4af (before decision 219), for comparison
+        if: matrix.side == 'base'
+        run: |
+          git fetch -q origin 450dc4af
+          git checkout -q FETCH_HEAD
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
@@ -35,6 +44,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: bargein-videos
+          name: bargein-videos-${{ matrix.side }}
           path: apps/patient-web/test-results/bargeIn-*/video.webm
           retention-days: 14
