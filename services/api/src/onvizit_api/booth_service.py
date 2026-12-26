@@ -3155,6 +3155,8 @@ class BoothService:
             raise invalid("unknown_department")
         before = triage_of(loaded.state), get(loaded.state, "screen")
         await self.append(db, loaded, "department_set", {"code": code})
+        # Gap (b): an appointment bound before the department gives its age and sex now.
+        await answerer_view.record_identity(self, db, loaded)
         return await self.finish(db, loaded, *before)
 
     async def set_mode(self, db: AsyncSession, session_id: uuid.UUID, mode: str) -> dict[str, Any]:

@@ -259,9 +259,10 @@ async def bind_appointment(
     choice_id: str,
     kiosk: str,
 ) -> dict[str, Any]:
-    """``POST /sessions/{id}/answerer/appointment``: the age of the confirmed appointment, read on the
-    server from the lookup ticket (the client never sends an age). Kept as an API-only event with the age
-    in whole years and nothing else of the appointment."""
+    """``POST /sessions/{id}/answerer/appointment``: the age and the sex of the confirmed appointment, read
+    on the server from the lookup ticket (the client never sends them). Kept as an API-only event with the
+    age in whole years and the sex code and nothing else of the appointment; once the department is set,
+    both are recorded for the engine (``identity_verified``) and never asked (gap (b), owner 2026-12-26)."""
     from onvizit_api import consent
     from onvizit_api.booth_service import not_found
 
@@ -271,13 +272,55 @@ async def bind_appointment(
     choice = ticket.choice(choice_id) if ticket is not None else None
     if choice is None:
         raise not_found()
-    age = ((choice.get("identifiers") or {}).get("patient") or {}).get("age_years")
-    if isinstance(age, int) and not isinstance(age, bool) and 0 <= age <= 130:
-        event = await eventstore.append(
-            db, loaded.session_id, APPOINTMENT_BOUND, {"age_years": age, "source": "appointment"}
-        )
+    patient = (choice.get("identifiers") or {}).get("patient") or {}
+    age = patient.get("age_years")
+    age = age if isinstance(age, int) and not isinstance(age, bool) and 0 <= age <= 130 else None
+    sex = _SEX_CODE.get(str(patient.get("sex")))
+    if age is not None or sex is not None:
+        payload: dict[str, Any] = {"source": "appointment"}
+        if age is not None:
+            payload["age_years"] = age
+        if sex is not None:
+            payload["sex"] = sex
+        event = await eventstore.append(db, loaded.session_id, APPOINTMENT_BOUND, payload)
         loaded.events.append(event)
+    before = triage_of(loaded.state), get(loaded.state, "screen")
+    if await record_identity(svc, db, loaded):
+        return await svc.finish(db, loaded, *before)
     return await svc.render_state(db, loaded)
+
+
+#: The appointment service's sex codes as the packs' answers.
+_SEX_CODE = {"F": "kadin", "M": "erkek"}
+
+
+async def record_identity(svc: BoothService, db: AsyncSession, loaded: Loaded) -> bool:
+    """Gap (b), owner 2026-12-26: once the booth's session has its department and a bound appointment, the
+    appointment's age and sex are recorded as answers (``identity_verified``, source "appointment"), so
+    neither is asked. Once per session; flow 2 records its own at the verification screen. True when
+    recorded."""
+    from onvizit_api import previsit_flow
+
+    if previsit_flow.flow_of(loaded) == previsit_flow.FLOW or department_code(loaded.state) is None:
+        return False
+    if any(e.type == "identity_verified" for e in loaded.events):
+        return False
+    bound = next((e.payload for e in reversed(loaded.events) if e.type == APPOINTMENT_BOUND), None)
+    if bound is None:
+        return False
+    age, sex = bound.get("age_years"), bound.get("sex")
+    if not isinstance(age, int) and sex not in ("kadin", "erkek"):
+        return False
+    await svc.append(
+        db,
+        loaded,
+        "identity_verified",
+        {
+            "age_years": age if isinstance(age, int) and not isinstance(age, bool) else None,
+            "sex": sex if sex in ("kadin", "erkek") else None,
+        },
+    )
+    return True
 
 
 async def confirm_parent_check(svc: BoothService, db: AsyncSession, session_id: uuid.UUID) -> dict[str, Any]:

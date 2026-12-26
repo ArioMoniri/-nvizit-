@@ -967,9 +967,8 @@ class SessionEngine:
                 acc.booked, acc.language, acc.flow = e.department_booked, e.language, e.flow
             case ev.IdentityVerified():
                 assert pack is not None
-                if acc.flow != 2:
-                    self._reject(acc, e, "not_flow_2")
-                    return
+                # Gap (b), owner 2026-12-26: the booth (flow 1) records what its bound appointment gave too
+                # (the lookup ticket read on the server), so the age and the sex are never asked there either.
                 for item_id, value in (("age_years", e.age_years), ("sex", e.sex)):
                     if value is None or item_id not in pack.items or item_id in acc.answers:
                         continue

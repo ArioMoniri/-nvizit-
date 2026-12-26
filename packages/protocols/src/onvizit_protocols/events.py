@@ -320,8 +320,9 @@ class SessionClosed(_Base):
 
 
 class IdentityVerified(_Base):
-    """Flow 2: what the appointment gave and the patient confirmed on the verification screen, as
-    answers, so their questions are never asked. No name and no number: an age and a pack code."""
+    """What the appointment gave, as answers, so their questions are never asked: flow 2's verification
+    screen, or the booth's bound appointment (gap (b), owner 2026-12-26). No name and no number: an age and a
+    pack code."""
 
     type: Literal["identity_verified"]
     age_years: StrictInt | None = Field(default=None, ge=0, le=130)

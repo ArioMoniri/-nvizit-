@@ -101,11 +101,15 @@ def test_an_age_outside_the_pack_is_passed_over_and_not_asked() -> None:
     assert "age_years" not in asked
 
 
-def test_identity_verified_is_refused_in_flow_1() -> None:
+def test_identity_verified_is_recorded_in_flow_1_too() -> None:
+    """Gap (b), owner 2026-12-26: the booth's bound appointment gives the age and the sex as in flow 2."""
     log = start(flow=1)
     log.add("identity_verified", age_years=47, sex="kadin")
     state = ENGINE.replay(log.events)
-    assert state.rejected_events[-1]["reason"] == "not_flow_2" and "age_years" not in state.answers
+    assert state.answers["age_years"]["value"] == 47 and state.answers["age_years"]["source"] == "appointment"
+    assert state.answers["sex"]["value"] == "kadin"
+    _, asked = finish(log)
+    assert "age_years" not in asked and "sex" not in asked
 
 
 def test_red_is_recorded_and_the_interview_continues_to_its_end() -> None:
