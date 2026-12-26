@@ -220,6 +220,12 @@ void main() {
   gl_FragColor = vec4(col.rgb * col.a, col.a);
 }`;
 
+/** A loaded picture's size, for the checks. */
+const dims = (t: THREE.Texture) => {
+  const i = t.image as { width?: number; height?: number } | undefined;
+  return `${i?.width ?? 0}x${i?.height ?? 0}`;
+};
+
 function loadTexture(url: string): Promise<THREE.Texture> {
   return new Promise((ok, fail) => {
     new THREE.TextureLoader().load(
@@ -519,7 +525,7 @@ export async function createAvatarScene25(canvas: HTMLCanvasElement, opts: { red
       pixelRatio,
       asset: "2.5d",
       assetError: "",
-      textures: `head:${headTex.image?.width}x${headTex.image?.height} body:${bodyTex.image?.width}x${bodyTex.image?.height}`,
+      textures: `head:${dims(headTex)} body:${dims(bodyTex)}`,
       emotion,
       gesture: doing?.g ?? "",
       clips: [],
