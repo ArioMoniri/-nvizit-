@@ -1,0 +1,29 @@
+# PROBE ONLY (C-PAPER, for the orchestrator): runs on claude/v101-viva-flicker-probe only. Never merged.
+name: viva-flicker-probe
+on:
+  push:
+    branches: [claude/v101-viva-flicker-probe]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "22", cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter "@onvizit/patient-web..." build
+      - run: pnpm --filter @onvizit/patient-web exec playwright install --with-deps chromium
+      - name: Viva at rest on the summary screen
+        working-directory: apps/patient-web
+        run: npx playwright test tests/e2e/vivaFlickerProbe.spec.ts --project=booth --workers=1 --retries=0 --reporter=list --trace off
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: viva-flicker-probe
+          path: apps/patient-web/proof-results
+          if-no-files-found: ignore
+          retention-days: 14
