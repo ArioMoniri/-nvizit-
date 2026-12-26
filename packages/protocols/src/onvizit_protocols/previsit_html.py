@@ -395,7 +395,7 @@ def _completion(extras: Mapping[str, Any]) -> str:
     visit, or a finish-early with ``previsit.save_incomplete`` off) cannot tell, so the card says nothing
     rather than "Tamamlandı"; the query answer reads the row's column too and is always filled.
     """
-    if not isinstance(extras.get("completion"), Mapping):
+    if "completion" not in extras:
         return ""
     status = completion.status_of(extras)
     kind = "cmp" if status == "complete" else "inc"

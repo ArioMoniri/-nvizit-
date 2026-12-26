@@ -5,7 +5,8 @@
 #
 # source: patient = asked of the patient; staff = measured or written by staff/clinician, NEVER asked
 # of the patient by the booth. derive: how the value is formed from confirmed answers only; an unasked
-# or unreached item is left empty (owner decision 221), never "Hayır" (P9); a told but unconfirmed fact keeps
+# or unreached item is left empty (owner decision 221), never "Hayır" (P9); an answered "Bilmiyorum" is
+# "Bilmiyor", never empty; a told but unconfirmed fact keeps
 # "Hasta anlattı (doğrulanmadı)". Owner decision of 2026-12-12 ("no names"): no differential, score or
 # "features relevant to the differential" list anywhere, so the Öykü block carries no such list.
 status: signed
@@ -30,7 +31,7 @@ sections:
   - ehr: "Düşme riski var mı?"
     source: patient
     items: [fall_risk]
-    derive: "Evet if any option other than hicbiri, Hayır if hicbiri, empty if unasked (decision 221); the chosen options in brackets"
+    derive: "Evet if any option other than hicbiri, Hayır if hicbiri, Bilmiyor for bilmiyorum, empty if unasked (decision 221); the chosen options in brackets"
   - ehr: "Geçmiş gebelik bilgileri (Gravida, Parite, Abortus, D&C, Ektopik, Yaşayan)"
     source: patient
     items: [gravida, parite, abortus, dc_count, ectopic_count, living_children]
@@ -46,7 +47,7 @@ sections:
   - ehr: "Ağrısı var mı?"
     source: patient
     items: [pain_present]
-    derive: "Evet / Hayır / empty if unasked (decision 221)"
+    derive: "Evet / Hayır / Bilmiyor; empty if unasked (decision 221)"
   - ehr: "Boy, Kilo, BMI"
     source: patient
     items: [height_cm, weight_kg]
@@ -54,7 +55,7 @@ sections:
   - ehr: "Diyabeti var mı?"
     source: patient
     items: [diabetes, diabetes_treatment]
-    derive: "Evet / Hayır / empty if unasked (decision 221), with the treatment in brackets"
+    derive: "Evet / Hayır / Bilmiyor; empty if unasked (decision 221), with the treatment in brackets"
   - ehr: "Beyan edilen kan grubu"
     source: patient
     items: [blood_group]

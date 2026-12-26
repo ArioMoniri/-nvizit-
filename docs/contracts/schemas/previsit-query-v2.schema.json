@@ -284,8 +284,25 @@
             },
             "unanswered": {
               "type": "array",
-              "maxItems": 0,
-              "description": "Owner decision 221: always empty; incompleteness is completionStatus."
+              "description": "Owner decision 221: only red flags answered 'Bilmiyorum' (reason bilmiyor); unasked or unreached items are never listed.",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "label": {
+                    "type": "string"
+                  },
+                  "reason": {
+                    "enum": [
+                      "bilmiyor"
+                    ]
+                  }
+                },
+                "required": [
+                  "label",
+                  "reason"
+                ],
+                "additionalProperties": false
+              }
             },
             "unconfirmed": {
               "type": "array",
