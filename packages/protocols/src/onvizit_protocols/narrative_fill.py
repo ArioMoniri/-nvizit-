@@ -3871,8 +3871,12 @@ def _r23_story_cues(
             return False
         return pediatric or not _child_named(words)
 
+    # C-MED gate m3 (2026-12-26): someone else's pregnancy ("kızım gebe, 20 haftalık": a child named outside
+    # pediatrics is not the patient) never makes the next clause's weeks the patient's
     pregnant = any(
-        any(w.startswith(_PREGNANCY_WORDS) for w in words) and not has_kin(words)
+        any(w.startswith(_PREGNANCY_WORDS) for w in words)
+        and not has_kin(words)
+        and (pediatric or not _child_named(words))
         for src in (before, text)
         for _, _, words in _clauses(src)
     )

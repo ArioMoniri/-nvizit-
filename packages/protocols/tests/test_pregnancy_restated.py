@@ -240,7 +240,7 @@ def test_p6_a_mans_statement_goes_to_staff_and_opens_nothing(
     assert state.answers["pregnancy_stated_outside"]["value"] == SAID
 
 
-@pytest.mark.parametrize("age", [70, 15, 61])
+@pytest.mark.parametrize("age", [70, 15, 17, 61])
 def test_p8_a_womans_statement_opens_the_obstetric_flags_at_any_age(
     engine: SessionEngine, repo: PackRegistry, age: int
 ) -> None:
@@ -316,3 +316,30 @@ def test_a_relatives_reply_speaks_of_the_patient(text: str, stated: bool) -> Non
     from onvizit_protocols.understand import pregnancy_stated_now
 
     assert pregnancy_stated_now(text, proxy=True) is stated
+
+
+@pytest.mark.parametrize("age", [15, 17, 61, 70])
+def test_cmed_a3_without_a_statement_no_pregnancy_question_outside_the_gate(
+    engine: SessionEngine, repo: PackRegistry, age: int
+) -> None:
+    """C-MED a2/a3: the asked pregnancy question keeps its 18-60 gate; only the told statement crosses it."""
+    log = Log()
+    log.add("session_started", department_booked="kadin_dogum", language="tr", flow=2)
+    log.add("consent_given", scopes=["care"], terms_version="v1")
+    log.add("identity_verified", method="tc_appointment", sex="kadin", age_years=age)
+    log.add("department_set", code="kadin_dogum")
+    log.add("narrative_submitted", text_ref="t1", source="typed", max_turns=1, time_cap_s=600)
+    log.add("facts_extracted", text_ref="t1", source="typed", facts=[])
+    state = engine.replay(log.events)
+    asked: list[str] = []
+    for _ in range(200):
+        if state.screen == "confirm":
+            for f in state.pending_confirmations:
+                log.add("fact_decided", fact_id=f["fact_id"], decision="confirm")
+        elif state.screen == "question" and state.question:
+            asked.append(state.question["item_id"])
+            log.answer(state.question["item_id"], _default(repo, state.question["item_id"]))
+        else:
+            break
+        state = engine.replay(log.events)
+    assert "pregnancy" not in asked, asked

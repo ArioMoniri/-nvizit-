@@ -620,7 +620,10 @@ def test_item_16_red_flags_are_never_implied(tables: dict[str, Any]) -> None:
 
 def test_item_17_a_told_pregnancy_comes_before_age_and_sex(engine: SessionEngine) -> None:
     asked = _ask(engine, "kadin_dogum", {"pregnancy": "yes"}, {"pregnancy": "yes"})
-    for later in ("age_years", "sex"):
+    # Owner bug 2026-12-26 (sex_gate, revision 46): at the booth the sex comes first, so a man is never
+    # asked; the told pregnancy and its red flags come right after it, still before the age.
+    assert asked[0] == "sex", asked
+    for later in ("age_years",):
         assert asked.index("pregnancy") < asked.index(later), asked
         assert asked.index("preg_vaginal_bleeding") < asked.index(later), asked
     # Without a told pregnancy the signed order stays: age and sex first.

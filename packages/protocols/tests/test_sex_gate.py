@@ -295,3 +295,28 @@ def test_f8_a_summary_edit_of_a_pregnancy_item_is_refused_for_a_man() -> None:
     log.add("summary_edited", item_id="pregnancy", value="yes")
     state = ENGINE.replay(log.events)
     assert state.rejected_events[-1]["reason"] == "male_patient" and "pregnancy" not in state.answers
+
+
+# ------------------------------------------------------------------- C-MED gate m3 (someone else's pregnancy)
+
+
+@pytest.mark.parametrize("department", ["dahiliye", "kadin_dogum", "kardiyoloji"])
+@pytest.mark.parametrize(
+    "text", ["Eşim hamile, ona da bakılsın", "kızım gebe, 20 haftalık", "annem hamileyken"]
+)
+def test_cmed_m3_someone_elses_pregnancy_fills_nothing(department: str, text: str) -> None:
+    from test_r14_facts import _specs
+
+    from onvizit_protocols.narrative_fill import cue_facts_from_narrative
+
+    cues = {i for i, *_ in cue_facts_from_narrative(text, _specs(department), False, "")}
+    assert not cues & (pregnancy_items(REG.pack(department)) | {"sex"}), cues
+
+
+def test_cmed_m3_the_patients_own_words_do_fill_it() -> None:
+    from test_r14_facts import _specs
+
+    from onvizit_protocols.narrative_fill import cue_facts_from_narrative
+
+    cues = {i: v for i, v, *_ in cue_facts_from_narrative("hamileyim", _specs("kadin_dogum"), False, "")}
+    assert cues.get("pregnancy") == "yes"
