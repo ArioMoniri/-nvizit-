@@ -289,13 +289,28 @@ describe("voice and the keyboard (#429)", () => {
   it("a tap ends the listening segment: the socket is stopped, so a final still on its way is dropped with it", async () => {
     const { calls } = await open();
     const before = mic.stops;
-    // the tap guard (settleGuard.ts): a tile that has just appeared takes no tap for 500 ms
-    await sleep(600);
+    // The tap guard (settleGuard.ts, C-MED): a tile that has just appeared takes no tap for 500 ms. A tap at once
+    // is dropped: nothing posts and the listening segment goes on.
+    await userEvent.click(screen.getByRole("button", { name: tr.chat.no }));
+    await sleep(150);
+    expect(answers(calls)).toEqual([]);
+    expect(mic.stops).toBe(before);
+    // About 600 ms after the tiles came: the tap posts and ends the listening segment (the drop is the 500 ms rule,
+    // nothing longer).
+    await sleep(450);
     await userEvent.click(screen.getByRole("button", { name: tr.chat.no }));
     await waitFor(() => expect(answers(calls).length).toBe(1));
+    expect(answers(calls)[0]).toMatchObject({ value: "no" });
     expect(mic.stops).toBeGreaterThan(before);
     // The microphone listens again on a new segment.
     await waitFor(() => expect(mic.status()).toBe("listening"));
+  }, 40_000);
+
+  it("the tap guard never holds the voice: an answer said in the first 500 ms after the keys appear posts", async () => {
+    const { calls } = await open(null, OFF);
+    mic.say("evet");
+    await waitFor(() => expect(answers(calls).length).toBe(1), { timeout: 5000 });
+    expect(answers(calls)[0]).toMatchObject({ value: "yes", mode: "voice", text: "evet" });
   }, 40_000);
 
   it("the end of speech and the keyboard at once: the words dropped by the keyboard never reappear in its field", async () => {
