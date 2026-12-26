@@ -147,6 +147,13 @@ class FakeBooth:
         if "onvizit_booth" in request.headers.get("cookie", ""):
             self.cookie_seen = True
         s = f"/api/v1/sessions/{SID}"
+        if path == "/api/v1/booth/consent-texts":
+            # 12-24 review A2: the only hashes a consent is recorded against (sha256 strings, synthetic).
+            assert request.url.params.get("lang") == "tr"
+            scopes = ("health_data_processing", "ai_processing_cross_border")
+            return httpx.Response(
+                200, json={"terms_version": "test-v1", "text_sha256": dict.fromkeys(scopes, "0" * 64)}
+            )
         if path == "/api/v1/booth/lookup":
             if self.lookup_status != 200:
                 return httpx.Response(self.lookup_status, json={"error": {"code": "rate_limited"}})

@@ -295,7 +295,7 @@ async def test_a_voice_stall_is_listed_counted_and_carries_no_session(pod, raw_d
 
     p = pod()
     sid = uuid.uuid4()
-    before = {c: BOOTH_VOICE_STALLS.labels(code=c)._value.get() for c in kiosk_errors.VOICE_STALLS}  # noqa: SLF001
+    before = {c: BOOTH_VOICE_STALLS.labels(reason=c)._value.get() for c in kiosk_errors.VOICE_STALLS}  # noqa: SLF001
     for code in kiosk_errors.VOICE_STALLS:
         body = {"error_class": "client", "endpoint": f"/api/v1/sessions/{sid}/stt", "code": code}
         r = await p.booth.post("/api/v1/booth/errors", json=body, headers=ONE)
@@ -306,7 +306,7 @@ async def test_a_voice_stall_is_listed_counted_and_carries_no_session(pod, raw_d
     assert [(e["code"], e["endpoint"]) for e in rows[:3]] == [
         (code, kiosk_errors.VOICE_ENDPOINT) for code in kiosk_errors.VOICE_STALLS
     ]
-    after = {c: BOOTH_VOICE_STALLS.labels(code=c)._value.get() for c in kiosk_errors.VOICE_STALLS}  # noqa: SLF001
+    after = {c: BOOTH_VOICE_STALLS.labels(reason=c)._value.get() for c in kiosk_errors.VOICE_STALLS}  # noqa: SLF001
     assert {c: after[c] - before[c] for c in after} == dict.fromkeys(kiosk_errors.VOICE_STALLS, 1)
     _no_patient_data(rows, str(sid))
 

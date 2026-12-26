@@ -25,7 +25,7 @@ describe("the api's consent text hashes are the booth's own texts", () => {
 
   for (const d of DEPLOYMENTS) {
     it.each(LANGS)(`${d}: every scope's hash in %s is the text shown`, async (lang) => {
-      expect(doc.texts[d][lang]).toEqual(await consentHashes(SCOPES, d, DICTS[lang]));
+      expect(doc.texts[d]?.[lang]).toEqual(await consentHashes(SCOPES, d, DICTS[lang]));
     });
   }
 });

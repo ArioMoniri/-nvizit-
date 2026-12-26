@@ -102,8 +102,8 @@ metrics:
     service: api
   - name: onvizit_api_booth_voice_stalls_total
     type: counter
-    help: "Voice visits that stalled on the booth (mic, speech socket, no narrative), by code"
-    labels: [code]
+    help: "Voice visits that stalled on the booth (mic, speech socket, no narrative), by reason (the stall code)"
+    labels: [reason]
     service: api
   - name: onvizit_api_previsit_backfill_total
     type: counter

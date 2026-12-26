@@ -224,8 +224,8 @@ metrics:
     emitted_by: [api]
   - name: onvizit_api_booth_voice_stalls_total
     type: counter
-    help: Voice visits that stalled on the booth, by code (voice_mic_unavailable, voice_socket_failed, voice_no_narrative).
-    labels: [code]
+    help: Voice visits that stalled on the booth, by reason (voice_mic_unavailable, voice_socket_failed, voice_no_narrative).
+    labels: [reason]
     emitted_by: [api]
   - name: onvizit_api_previsit_backfill_total
     type: counter

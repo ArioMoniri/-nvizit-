@@ -204,8 +204,8 @@ PREVISIT_RED = Counter(
 #: kiosk_errors.VOICE_STALLS). Never a kiosk, a session or any patient text.
 BOOTH_VOICE_STALLS = Counter(
     "onvizit_api_booth_voice_stalls",
-    "Voice visits that stalled on the booth (mic, speech socket, no narrative), by code",
-    ["code"],
+    "Voice visits that stalled on the booth (mic, speech socket, no narrative), by reason (the stall code)",
+    ["reason"],
 )
 PREVISIT_BACKFILL = Counter(
     "onvizit_api_previsit_backfill",

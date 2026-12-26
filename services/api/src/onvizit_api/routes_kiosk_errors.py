@@ -74,7 +74,7 @@ async def report_booth_error(body: BoothErrorReport, request: Request) -> dict[s
         source="booth",
     )
     if body.error_class == "client" and body.code in kiosk_errors.VOICE_STALLS:
-        BOOTH_VOICE_STALLS.labels(code=body.code).inc()
+        BOOTH_VOICE_STALLS.labels(reason=body.code).inc()
         logger.warning("booth_voice_stall code=%s reference=%s", body.code, reference)
     return {"reference": reference}
 

@@ -206,10 +206,8 @@ def round_trip(booth: Any, tc: str, *, stand_in: bool, timeout: float = 60.0) ->
 def close_session(booth: Any, sid: str) -> None:
     """The check's own visit ends with it (12-24 review: one left open at the complaint sat on the test
     patient's row): its consent is withdrawn, which closes the session. Best effort."""
-    try:
+    with contextlib.suppress(Exception):  # the row's code is the round trip's, whatever the close says
         booth.call("POST", f"/sessions/{sid}/consent/withdraw", {"scopes": list(VOICE_SCOPES)})
-    except Exception:  # noqa: BLE001, S110 - the row's code is the round trip's, whatever the close says
-        pass
 
 
 def _round_trip(booth: Any, sid: str, *, stand_in: bool, timeout: float) -> str:
