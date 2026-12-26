@@ -134,6 +134,10 @@ SELECT r.id, r.session_id,
   FROM previsit_record r
  WHERE r.status = 'filled' AND r.visit_date = :today
    AND r.content_json -> '_onvizit' -> 'degraded' ->> 'model' = 'true'
+   -- 12-24 review C: never a visit still under way (the backfill raced the live session's own writes)
+   AND EXISTS (
+       SELECT 1 FROM session_projection p WHERE p.session_id = r.session_id AND p.closed_at IS NOT NULL
+   )
  ORDER BY r.written_at
 """
 )
@@ -689,13 +693,17 @@ class PrevisitFlow:
         previsit_id: uuid.UUID,
         stop: str | None = None,
         backfill: dict[str, Any] | None = None,
+        story: dict[str, Any] | None = None,
     ) -> bool:
         """One revision from the log as it is. ``stop`` (RB-63) is why a session that did not reach its
         end is written now (``abandoned``, ``timeout``): the signed template texts, no model call and no
         ICD suggestions, ``completion = incomplete``. ``backfill`` (site N7) is the provenance of texts the
-        model wrote after the visit, recorded with the write in the session's log."""
+        model wrote after the visit, recorded with the write in the session's log. ``story`` (the backfill
+        of a story the patient approved) is the story text kept as it was, with its approval."""
         m = await self._materials(svc, db, loaded, previsit_id, models=stop is None)
         assert m is not None
+        if story is not None:
+            m.texts = {**m.texts, "story": story}
         state = loaded.state
         if stop is None:
             icd, icd_key, icd_facts = await self._icd(db, loaded, m)
@@ -1413,20 +1421,28 @@ class PrevisitFlow:
         }
 
     async def backfill_one(self, previsit_id: uuid.UUID, session_id: uuid.UUID) -> str:
-        """The model's note and story for one visit completed without it, written as the row's next
-        revision (the patient's approval of the template story does not carry over: they did not hear
-        this one). ``written``, ``model_unavailable`` (nothing changed), or ``skipped``."""
+        """The model's note and story for one closed visit completed without it, written as the row's next
+        revision. A story the patient approved is kept, with its approval (12-24 review C): only the
+        doctor's note is the model's then. A story not approved is the model's.
+        ``written``, ``model_unavailable`` (nothing changed), or ``skipped``."""
         svc = self._booth()
         async with self.s.sessionmaker() as db, db.begin():
             loaded = await svc.load(db, session_id)
             row = await previsit_store.read(db, previsit_id)
-            if row.session_id != session_id or not self.finished(loaded):
-                return "skipped"
+            if row.session_id != session_id or not loaded.closed or not self.finished(loaded):
+                return "skipped"  # a visit still under way writes its own texts
             if consent.AI_CROSS_BORDER not in await consent.current_scopes(db, session_id):
                 return "skipped"
             m = await self._materials(svc, db, loaded, previsit_id, models=False)
             if not m.texts["note"].get(MODEL_UNAVAILABLE):
                 return "skipped"  # its texts are the model's already
+            decision = to_plain(get(loaded.state, "story_decision")) or {}
+            kept = (
+                m.texts["story"]
+                if decision.get("decision") == "approved"
+                and decision.get("story_sha256") == m.texts["story"]["story_sha256"]
+                else None
+            )
             texts = await model_texts(
                 VaultTextStore(db, self.s.vault),
                 self.s.inference,
@@ -1437,15 +1453,21 @@ class PrevisitFlow:
             )
             if texts is None:
                 return "model_unavailable"
+            if kept is not None:
+                # The story the patient heard and approved stays the story every later write takes.
+                await VaultTextStore(db, self.s.vault).replace(
+                    session_id, text_key("story", m.sheets.story), kept
+                )
             if await eventstore.lock(db, session_id) != loaded.events[-1].seq:
                 loaded = await svc.load(db, session_id)
             backfill = {
                 "from_revision": row.revision,
                 "note_run_id": str(texts["note"].get("run_id") or ""),
-                "story_run_id": str(texts["story"].get("run_id") or ""),
+                "story_run_id": "" if kept else str(texts["story"].get("run_id") or ""),
+                **({"story_kept": "approved"} if kept else {}),
             }
             async with db.begin_nested():
-                written = await self._write(svc, db, loaded, previsit_id, backfill=backfill)
+                written = await self._write(svc, db, loaded, previsit_id, backfill=backfill, story=kept)
         if written:
             logger.info(
                 "previsit_backfilled session_id=%s from_revision=%d", session_id, backfill["from_revision"]

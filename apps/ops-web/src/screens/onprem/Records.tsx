@@ -52,6 +52,12 @@ function useLoad<T>(load: (signal: AbortSignal) => Promise<T>, key: string): [Lo
 
 const yesNo = (t: (k: MessageKey) => string, v: boolean) => (v ? t("records.yes") : t("records.no"));
 const statusText = (lang: Lang, s: string) => translateOr(lang, `records.status.${s}`, s);
+/** 12-24 review C: a filled row whose story the patient has not approved says so; "filled" keeps its meaning. */
+const rowStatus = (lang: Lang, r: { status: string; story_approved?: boolean; patient_story_approved_at?: string | null }) =>
+  statusText(
+    lang,
+    r.status === "filled" && !(r.story_approved ?? r.patient_story_approved_at) ? "filled_not_approved" : r.status,
+  );
 
 // --- list ----------------------------------------------------------------------------------------------
 
@@ -163,7 +169,7 @@ function RecordTable({ data, listAddress, here }: { data: PrevisitList; listAddr
                   [t("records.col.visitDate"), visitDate(lang, r.visit_date)],
                   [t("records.col.department"), r.department ?? t("records.none")],
                   [t("records.col.patient"), <span key="p" className="onp-mono">{patient(r)}</span>],
-                  [t("records.col.status"), statusText(lang, r.status)],
+                  [t("records.col.status"), rowStatus(lang, r)],
                   [t("records.col.red"), yesNo(t, r.red)],
                   [t("records.col.revision"), String(r.revision)],
                   [t("records.col.updated"), fmtDateTime(r.updated_at)],
@@ -184,7 +190,7 @@ function RecordTable({ data, listAddress, here }: { data: PrevisitList; listAddr
           { id: "visit", header: t("records.col.visitDate"), value: (r) => visitDate(lang, r.visit_date), sortValue: (r) => r.visit_date, nowrap: true },
           { id: "department", header: t("records.col.department"), value: (r) => r.department ?? t("records.none") },
           { id: "patient", header: t("records.col.patient"), value: patient, searchable: false, sortable: false, cell: (r) => (r.erased ? t("records.erased") : <Masked row={r} />) },
-          { id: "status", header: t("records.col.status"), value: (r) => statusText(lang, r.status) },
+          { id: "status", header: t("records.col.status"), value: (r) => rowStatus(lang, r) },
           { id: "red", header: t("records.col.red"), value: (r) => yesNo(t, r.red) },
           { id: "revision", header: t("records.col.revision"), value: (r) => r.revision, align: "end" },
           { id: "updated", header: t("records.col.updated"), value: (r) => fmtDateTime(r.updated_at), sortValue: (r) => r.updated_at, nowrap: true },
@@ -286,7 +292,7 @@ function RecordDetail({ id, back }: { id: string; back: string | null }) {
                 </div>
                 <div>
                   <dt>{t("records.col.status")}</dt>
-                  <dd>{statusText(lang, r.status)}</dd>
+                  <dd>{rowStatus(lang, r)}</dd>
                 </div>
                 <div>
                   <dt>{t("records.col.red")}</dt>

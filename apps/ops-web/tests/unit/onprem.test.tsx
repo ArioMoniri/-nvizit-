@@ -1777,6 +1777,17 @@ describe("RecordsScreen", () => {
     expect(screen.queryByRole("button", { name: /indir|dışa aktar|download|export|csv/i })).toBeNull();
   });
 
+  it("says when a filled row's story was not approved, and keeps Dolduruldu for the approved one", async () => {
+    // 12-24 review C: "filled" keeps its meaning; the patient's approval is said beside it.
+    search = "from=2026-12-01&to=2026-12-19";
+    const items = [PREVISIT.list.items[0]!, { ...PREVISIT.list.items[0]!, id: "7d2c9b10-1a2b-4c3d-8e9f-0a1b2c3d4e5f", story_approved: false }];
+    renderInShell(<RecordsScreen />, {}, { "GET /previsit?from=2026-12-01&to=2026-12-19": json({ ...PREVISIT.list, total: 2, items }) });
+    await waitFor(() => expect(screen.getByRole("table")).toBeTruthy());
+    const status = (name: RegExp) => within(screen.getByRole("row", { name })).getAllByRole("cell")[3]!.textContent;
+    expect(status(/0b7e4a51/)).toBe("Dolduruldu");
+    expect(status(/7d2c9b10/)).toBe("Dolduruldu, öykü onaylanmadı");
+  });
+
   it("pages with the filters kept and says when nothing matches", async () => {
     search = "from=2026-12-01&to=2026-12-19&status=filled&offset=25";
     renderInShell(<RecordsScreen />, {}, { "GET /previsit?from=2026-12-01&to=2026-12-19&status=filled&offset=25": json({ ...PREVISIT.list, total: 60, offset: 25, items: PREVISIT.list.items }) });
