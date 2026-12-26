@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type Ref
 import { useI18n } from "@/i18n/context";
 import { api, ApiError, type LocaliseAnswer } from "@/lib/api";
 import { uploadIntake } from "@/lib/intake";
-import type { ConfirmedEntry, Department, Interpretation, Mode, Question, SttWord } from "@/lib/schemas";
+import type { ConfirmedEntry, Department, Interpretation, Mode, Question, SpotPoint, SttWord } from "@/lib/schemas";
 import { norm } from "@/lib/voiceMatch";
 import type { ScreenProps } from "@/booth/types";
 import { candidateOf, confidentLocal, intentOf, isZeroToTen, localCandidates, readNumber, replyYesNo, isPlainYes, toldConfirm, valueLabel, type Intent } from "./answer";
@@ -132,7 +132,7 @@ export function useConversation(
     const max = e.bounds?.max ?? q.max;
     return min != null && max != null ? { text: t.chat.numberRange(valueLabel(q, min, t, lang), valueLabel(q, max, t, lang)) } : {};
   };
-  const submit = async (q: Question, value: unknown, label: string, mode: Mode, skipped = false, said?: string, entries?: ConfirmedEntry[]) => {
+  const submit = async (q: Question, value: unknown, label: string, mode: Mode, skipped = false, said?: string, entries?: ConfirmedEntry[], spots?: SpotPoint[]) => {
     if (chat.fixing && chat.fixing.q.item_id === q.item_id && !skipped) {
       await correct(q, value, label, mode, said);
       return;
@@ -146,7 +146,7 @@ export function useConversation(
     let range: { text?: string } | null = null;
     const ok = await act(async (a) => {
       try {
-        return await a.answer(sessionId, { item_id: q.item_id, value, mode, client_ts: ts, skipped, ...(text ? { text } : {}), ...(entries?.length && !skipped ? { entries } : {}), ...(earlier ? { earlier_text: earlier } : {}) });
+        return await a.answer(sessionId, { item_id: q.item_id, value, mode, client_ts: ts, skipped, ...(text ? { text } : {}), ...(entries?.length && !skipped ? { entries } : {}), ...(spots?.length && !skipped ? { spots } : {}), ...(earlier ? { earlier_text: earlier } : {}) });
       } catch (e) {
         range = rangeRefused(q, e);
         if (range) return state;

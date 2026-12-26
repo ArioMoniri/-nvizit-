@@ -3168,6 +3168,42 @@ vsc-controller,
   visibility: hidden;
 }
 
+/* The spot step (owner decision 2026-12-26): the point the patient tapped inside the lit region, a ring in the
+   accent colour (a re-tap moves it). */
+.bm-spot {
+  position: absolute;
+  width: 2.25rem;
+  height: 2.25rem;
+  margin: -1.125rem 0 0 -1.125rem;
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 0.1875rem var(--sg-accent),
+    0 0 0 0.375rem #fff;
+  background: color-mix(in srgb, var(--sg-accent) 18%, transparent);
+  pointer-events: none;
+}
+.bm-spot::after {
+  content: "";
+  position: absolute;
+  inset: 50% auto auto 50%;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin: -0.25rem 0 0 -0.25rem;
+  border-radius: 50%;
+  background: var(--sg-accent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .bm-spot {
+    animation: bm-spot-in 220ms ease-out;
+  }
+}
+@keyframes bm-spot-in {
+  from {
+    transform: scale(0.6);
+    opacity: 0;
+  }
+}
+
 /* Liquid Glass (the controls only) */
 .bm-glass {
   position: relative;
@@ -3703,4 +3739,42 @@ vsc-controller,
   line-height: 1;
   text-align: center;
   font-variant-numeric: tabular-nums;
+}
+
+/* The spot step (owner decision 2026-12-26): the counter, the map centred in the tray (no controls bar: the step's one
+   heading is the stage's headline), the outside tap's question over the map, then «Bilmiyorum / Atla» and «Devam». */
+.sg-spot {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s-2, 0.5rem);
+  justify-items: stretch;
+  text-align: center;
+}
+.sg-spot-n {
+  margin: 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: #46464c;
+}
+.sg-spot-map {
+  position: relative;
+  display: grid;
+  justify-items: center;
+}
+.sg-spot .sg-bm.is-focus {
+  grid-template-rows: minmax(0, 1fr) auto;
+  margin-inline: auto;
+}
+.sg-spot-ask {
+  position: absolute;
+  inset: auto 0.75rem 0.75rem;
+  display: grid;
+  gap: 0.75rem;
+  padding: 1rem;
+  border-radius: 1.25rem;
+  text-align: center;
+}
+.sg-spot-ask p {
+  margin: 0;
+  font-weight: 600;
 }

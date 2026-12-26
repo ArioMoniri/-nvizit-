@@ -113,6 +113,9 @@ export const Question = z.object({
   offer_answers: z.boolean().optional().catch(undefined),
   /** A body-place question (`pain_sites`, `skin_sites`) on the stage: the body map's control words (signed overlay). */
   body_map: z.object({ ui: z.record(z.string(), z.string()) }).nullable().optional().catch(undefined),
+  /** The spot step after the body-place cards (owner decision 2026-12-26): its signed words. Sent only by a server that
+   *  stores the point (`spots` on the answer); absent, the cards answer as before. */
+  spot_step: z.object({ ui: z.record(z.string(), z.string()) }).nullable().optional().catch(undefined),
   /** Presentation hint: `pain_scale`, `stepper`, `date_picker`; unknown hints are ignored. */
   widget: z.string().optional(),
   /** RB-47: who the question is worded for (absent: the patient, as before). */
@@ -282,6 +285,17 @@ export const ListReply = z.object({
 });
 export type ListReply = z.infer<typeof ListReply>;
 /** A list entry as the patient left it, sent with `POST /answers`. */
+/** The spot step's point for one body-place card (owner decision 2026-12-26, C-MED): `code` is the card the patient
+ *  picked (the answer's own value, the only input to red flags, routing and the summary); the leaf rolls up to it; x, y
+ *  are fractions of the face's drawing (3 decimals) for the clinician's dot. */
+export interface SpotPoint {
+  code: string;
+  leaf: string;
+  face: string;
+  x: number;
+  y: number;
+}
+
 export interface ConfirmedEntry {
   said: string | null;
   name: string | null;

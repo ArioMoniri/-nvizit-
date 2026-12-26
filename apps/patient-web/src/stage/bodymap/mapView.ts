@@ -143,6 +143,9 @@ export class MapView {
   private inking = 0;
   private readonly off: (() => void)[] = [];
   reduced = false;
+  /** The spot step (owner decision 2026-12-26): the view is locked on one region and every tap is a point, reported as
+   *  it lands (no "which one?", no zoom, no sideways turn). The step decides what a tap on another part means. */
+  focusOnly = false;
   /** Screen rectangles of the floating controls the drawing must stay clear of. */
   reserved: () => DOMRect[] = () => [];
   topRoom: () => number = () => 0;
@@ -953,12 +956,16 @@ export class MapView {
     const sdy = e.clientY - d.y;
     const f = this.state.face;
     // a sideways swipe turns the figure (one thumb, no reach to the switch)
-    if (Math.abs(sdx) > 56 && Math.abs(sdx) > 2 * Math.abs(sdy) && (BODYF.includes(f) || isHandF(f))) {
+    if (!this.focusOnly && Math.abs(sdx) > 56 && Math.abs(sdx) > 2 * Math.abs(sdy) && (BODYF.includes(f) || isHandF(f))) {
       this.go({ face: f === "front" || f === "hpalm" ? "back" : "front" });
       return;
     }
     if (Math.hypot(sdx, sdy) > 14) return;
     this.lastTap = { leaf: d.h.leaf, code: d.h.code, zoom: d.h.zoom };
+    if (this.focusOnly) {
+      this.cbk.tap(d.h.code ?? "", d.h);
+      return;
+    }
     // A repeat tap right after a zoom lands where the finger was, which may now be another part: it only repeats the
     // hint (nothing is picked by the first tap on the figure, so nothing is picked by its repeat either).
     const rep = this.rep;

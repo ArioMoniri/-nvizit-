@@ -27,6 +27,7 @@ import { DatePick, OnsetStrip, PageCounts, ScaleRow, Stepper, isOnset } from "@/
 import { pageAnswers, type PageAnswer } from "@/stage/pageCounts";
 import { Key, Listening, MicMark, Options, TypeTray, YesNo, type Option } from "./Dock";
 import { BodyMap } from "./BodyMap";
+import { SpotStep, spotCodes, spotHeading, spotOffer, spotWordsReady, type SpotRecord, type SpotRun } from "./SpotStep";
 import { CelebrationLayer } from "./Celebration";
 import { Glass } from "./Glass";
 import { sentFromField, type HeardDraft } from "./heardDraft";
@@ -187,6 +188,8 @@ export default function StageScreen({
   );
   const [turn, send] = useReducer(turnReducer, initialTurn);
   const [mascot, toMascot] = useReducer(mascotReducer, initialMascot);
+  // The spot step after the body-place cards (owner decision 2026-12-26): which card's point is being asked.
+  const [spotRun, setSpotRun] = useState<SpotRun | null>(null);
   const [sheet, setSheet] = useState<Sheets>(null);
   /** RB-62: the summary is closing and she is lowering her notepad (it goes once she has). */
   const [padOut, setPadOut] = useState(false);
@@ -1423,6 +1426,8 @@ export default function StageScreen({
     </>
   );
   /** `tray`: what we heard, in the field under the options (RB-67 on a choice question, #429). */
+  // The spot step's heading takes the headline's place while the step is on (one heading, never two).
+  let spotHeadline: string | null = null;
   function questionDock(a: Extract<Ask, { kind: "question" }>, tray?: ReactNode): DockSpec {
     const q: Question = a.q;
     // The option heard: pressed while it waits to be sent, or while the field still holds the words that named it.
@@ -1566,6 +1571,50 @@ export default function StageScreen({
           ),
         };
       }
+      // The spot step (owner decision 2026-12-26, C-MED's conditions): after «Devam» on the body-place cards, the map
+      // asks for each mappable picked card's point. Only when the server signs the step's words (and so stores the point).
+      const spotUi = multi && isBodySiteItem(q.item_id) ? q.spot_step?.ui : null;
+      const spotOn = spotWordsReady(spotUi);
+      const child = !!state.answerer && state.answerer.age_band !== "teen";
+      const regions = options.map((o) => ({ code: o.code, label: o.label, view: "front", side: "" }));
+      const send = (spots: SpotRecord[]) => tapAnswer(labels, () => void convo.submit(q, a.picked, labels, "typed", false, undefined, undefined, spots));
+      const next = () => {
+        const codes = spotOn ? spotCodes(q.item_id, a.picked, spotOffer(q.item_id, regions, child)) : [];
+        if (!codes.length) return send([]);
+        setSpotRun({ item: q.item_id, codes, i: 0, spots: codes.map(() => null) });
+      };
+      const run = spotOn && spotRun?.item === q.item_id && !fixingThis ? spotRun : null;
+      if (run && spotUi) {
+        const code = run.codes[run.i]!;
+        spotHeadline = spotHeading(spotUi, options.find((o) => o.code === code)?.label ?? code);
+        const step = (spots: SpotRun["spots"]) => {
+          if (run.i + 1 < run.codes.length) return setSpotRun({ ...run, i: run.i + 1, spots });
+          setSpotRun(null);
+          send(run.codes.flatMap((c, k) => (spots[k] ? [{ code: c, ...spots[k]! }] : [])));
+        };
+        return {
+          kind: "opts", shown: { ...shown, codes: [], exclusive: [] },
+          alt: cancel,
+          node: (
+            <>
+              <SpotStep
+                run={run}
+                regions={regions}
+                ui={spotUi}
+                next={s.next}
+                child={child}
+                proxy={state.answerer?.value === "parent"}
+                bodyUi={q.body_map?.ui ?? {}}
+                onSpot={(sp) => setSpotRun({ ...run, spots: run.spots.map((x, k) => (k === run.i ? sp : x)) })}
+                onSkip={() => step(run.spots.map((x, k) => (k === run.i ? null : x)))}
+                onNext={() => step(run.spots)}
+                onChange={() => setSpotRun(null)}
+              />
+              {tray}
+            </>
+          ),
+        };
+      }
       return {
         kind: "opts", shown,
         alt: cancel,
@@ -1585,7 +1634,7 @@ export default function StageScreen({
               typing={tray ? undefined : { label: s.typeAnswer, onClick: () => openKb() }}
               trailing={
                 multi ? (
-                  <Key kind="pri" grow n={options.length + exclusive.length + 1} disabled={a.picked.length === 0} onClick={() => tapAnswer(labels, () => void convo.submit(q, a.picked, labels, "typed"))}>
+                  <Key kind="pri" grow n={options.length + exclusive.length + 1} disabled={a.picked.length === 0} onClick={next}>
                     {s.next}
                   </Key>
                 ) : voiceAllowed && !tray ? (
@@ -2179,7 +2228,7 @@ export default function StageScreen({
                   </p>
                 )) : null}
                 <h1 className="sg-line" data-line={shown?.role}>
-                  <Words text={line.text} lit={lit} className="" />
+                  <Words text={spotHeadline ?? line.text} lit={spotHeadline ? 9999 : lit} className="" />
                 </h1>
               </div>
             ) : null}

@@ -2,11 +2,32 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type RefObject } from "react";
 import type { LocaliseRegion } from "@/lib/schemas";
 import { Ico } from "./icons";
-import { FOOTF, inView, isBack, isFootF, isHandF, sideOf, type Face, type ViewKey } from "./bodymap/atlas";
+import { FOOTF, ZOOM, inView, isBack, isFootF, isHandF, sideOf, type Face, type ViewKey } from "./bodymap/atlas";
 import { smoothPath, type Pt } from "./bodymap/geom";
 import { MapView, keyOf, type Hit, type Target, type ViewState } from "./bodymap/mapView";
 import { MapOffer } from "./bodymap/offer";
 import { siteRollup } from "./bodymap/sites";
+
+/** The spot step's point (owner decision 2026-12-26, C-MED's conditions): the leaf under the finger, its face and the
+ *  tap as fractions of that face's drawing (3 decimals). It only draws the clinician's dot: `code` stays the input. */
+export interface Spot {
+  leaf: string;
+  face: Face;
+  x: number;
+  y: number;
+}
+
+/** Where a region is seen best: the front unless it is drawn only on the back (the low back, the back), zoomed to its part. */
+export function focusView(offer: MapOffer, code: string): ViewState | null {
+  for (const face of ["front", "back"] as const) {
+    const l = offer.A.leaves[face].find((x) => offer.booth([offer.region(x.code) ?? ""])[0] === code);
+    const K = l ? ZOOM[l.g] : undefined;
+    if (!K) continue;
+    const [v, s] = K.split("_") as [ViewState["view"], "sag" | "sol" | undefined];
+    return { view: v, face, side: s ?? (/_sol$|^sol_/.test(code) ? "sol" : "sag") };
+  }
+  return null;
+}
 
 /**
  * RB-59, owner decision 135: the body map, the approved design (prototype r8, hands redrawn) in the booth.
@@ -35,6 +56,10 @@ export function BodyMap({
   child = false,
   proxy = false,
   item,
+  focus,
+  spot = null,
+  onSpot,
+  onOutside,
 }: {
   regions: readonly LocaliseRegion[];
   view: string;
@@ -50,6 +75,14 @@ export function BodyMap({
   proxy?: boolean;
   /** A pack's body-place question (`pain_sites`, `skin_sites`): its option codes are the regions (bodymap/sites.ts). */
   item?: string;
+  /** The spot step: the one booth code the map is locked on (zoomed to its part, lit; the controls bar is not shown). */
+  focus?: string;
+  /** The point placed so far (its ring). */
+  spot?: Spot | null;
+  /** A tap inside the focused region. */
+  onSpot?: (s: Spot) => void;
+  /** A tap on any other part of the figure (the step asks; the map never changes the region). */
+  onOutside?: (code: string) => void;
 }) {
   const uid = useId().replace(/[^A-Za-z0-9_-]/g, "");
   const offerKey = JSON.stringify([regions.map((r) => [r.code, r.label, r.zone ?? null]), fine, child, item ?? null]);
@@ -150,7 +183,7 @@ export function BodyMap({
   }, [note]);
 
   // The latest handlers for the drawing's callbacks (it lives across renders), set after every render below.
-  const live = useRef({ add, setVs, setPicker, placeSides: (): void => undefined });
+  const live = useRef({ add, tapped: (_c: string, _h: Hit): void => undefined, setVs, setPicker, placeSides: (): void => undefined });
 
   useEffect(() => {
     const svg = svgRef.current;
@@ -163,7 +196,7 @@ export function BodyMap({
       offer,
       {
         view: (s) => live.current.setVs(s),
-        tap: (code, hit) => live.current.add(code, hit),
+        tap: (code, hit) => live.current.tapped(code, hit),
         picker: (p) => live.current.setPicker(p && withMiddle(p, offer)),
         settled: () => {
           const next = mv.targets();
@@ -178,8 +211,12 @@ export function BodyMap({
     // The question's view first (the head question opens on the head); the side the question offers.
     const views: Record<string, ViewState["view"]> = { head: "head", abdomen: "abd", arm: "arm", hand: "hand", leg: "leg", foot: "foot" };
     const side = offer.regions().some((r) => /_sag$/.test(r.code)) || !offer.regions().some((r) => /_sol$/.test(r.code)) ? "sag" : "sol";
-    const first: ViewState = { view: views[start] ?? "whole", face: start === "back" ? "back" : "front", side };
+    let first: ViewState = { view: views[start] ?? "whole", face: start === "back" ? "back" : "front", side };
     if (first.view !== "whole" && !offer.usable(keyOf(first), first.view === "hand" ? "hpalm" : first.view === "foot" ? "ftop" : "front")) first.view = "whole";
+    const fv = focus ? focusView(offer, focus) : null;
+    if (fv) first = fv;
+    mv.focusOnly = !!fv;
+    // the spot step opens already zoomed (no camera move to wait for, reduced motion or not)
     mv.go(first, { instant: true });
     const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => mv.relayout());
     ro?.observe(zone);
@@ -209,8 +246,8 @@ export function BodyMap({
     if (viewRef.current) viewRef.current.reduced = reduced;
   }, [reduced]);
   useEffect(() => {
-    viewRef.current?.paint(sel);
-  }, [sel]);
+    viewRef.current?.paint(focus ? offer.displayOf(focus) : sel);
+  }, [sel, focus, offer]);
   useEffect(() => {
     viewRef.current?.candidatesShown(picker?.codes ?? null);
   }, [picker]);
@@ -265,9 +302,36 @@ export function BodyMap({
     if (!words) show = { l: false, r: false };
     mv.placeSides(L, R, show, words?.edge ?? null);
   };
+  const r3 = (n: number) => Math.round(Math.min(1, Math.max(0, n)) * 1000) / 1000;
+  const spotAt = (leaf: string, x: number, y: number): Spot | null => {
+    const f = viewRef.current?.state.face ?? vs.face;
+    const B = offer.A.box[f]?.whole;
+    return B ? { leaf, face: f, x: r3((x - B.x0) / (B.x1 - B.x0)), y: r3((y - B.y0) / (B.y1 - B.y0)) } : null;
+  };
+  const tapped = (code: string, hit: Hit) => {
+    if (!focus) return add(code, hit);
+    const booth = code ? (offer.booth([code])[0] ?? code) : "";
+    if (booth !== focus) return onOutside?.(booth);
+    const s = spotAt(hit.leaf, hit.x, hit.y);
+    if (s) onSpot?.(s);
+  };
+  // The ring of the placed point, kept on the drawing as the camera settles.
+  const ringRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = ringRef.current;
+    const mv = viewRef.current;
+    const zone = zoneRef.current;
+    if (!el || !mv || !zone || !spot) return;
+    const B = offer.A.box[spot.face]?.whole;
+    const p = B ? mv.toScreen(B.x0 + spot.x * (B.x1 - B.x0), B.y0 + spot.y * (B.y1 - B.y0)) : null;
+    if (!p) return;
+    const z = zone.getBoundingClientRect();
+    el.style.left = `${p[0] - z.left}px`;
+    el.style.top = `${p[1] - z.top}px`;
+  });
   // eslint-disable-next-line react-hooks/exhaustive-deps -- every render: the handlers close over this render's state
   useLayoutEffect(() => {
-    live.current = { add, setVs, setPicker, placeSides };
+    live.current = { add, tapped, setVs, setPicker, placeSides };
     placeSides();
   });
 
@@ -358,8 +422,8 @@ export function BodyMap({
   ) : null;
 
   return (
-    <div className={`sg-bm${child ? " is-child" : ""}`} dir="ltr" style={style} data-view={K} data-face={vs.face} ref={rootRef}>
-      <div className="bm-bar" ref={barRef}>
+    <div className={`sg-bm${child ? " is-child" : ""}${focus ? " is-focus" : ""}`} dir="ltr" style={style} data-view={K} data-face={vs.face} data-focus={focus} ref={rootRef}>
+      {focus ? null : <div className="bm-bar" ref={barRef}>
         {detail ? (
           <button type="button" className="bm-glass bm-pill bm-back" onClick={() => go({ view: "whole" })} dir="auto">
             <Ico name="go" className="sg-ico bm-back-ico" />
@@ -404,7 +468,7 @@ export function BodyMap({
             </button>
           </div>
         ) : null}
-      </div>
+      </div>}
       <div className="bm-zone" ref={zoneRef} data-picking={picker ? "" : undefined}>
         <svg ref={svgRef} className="sg-bm-fig bm-map" role="img" aria-label={W("map_label")} xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMinYMin meet" />
         <div className="bm-side" ref={sideL} aria-hidden="true" dir="auto">
@@ -431,8 +495,32 @@ export function BodyMap({
           </div>
         ) : null}
         <div className="bm-targets" key={`${K}:${vs.face}`}>
-          {targets.map((t) => {
+          {(focus ? targets.filter((t) => offer.booth([t.id])[0] === focus) : targets).map((t) => {
             const z = t.id.startsWith("zoom:") ? t.id.slice(5) : null;
+            if (focus && !z) {
+              const place = () => {
+                const z0 = zoneRef.current?.getBoundingClientRect();
+                const p = z0 ? viewRef.current?.toLocal(z0.left + t.x, z0.top + t.y) : null;
+                const h = p ? viewRef.current?.hitLocal(p.x, p.y, p.ppu) : null;
+                const s = p && h ? spotAt(h.leaf, p.x, p.y) : null;
+                if (s) onSpot?.(s);
+              };
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  className={spot ? "bm-t is-on" : "bm-t"}
+                  style={{ left: t.x, top: t.y }}
+                  aria-pressed={!!spot}
+                  aria-label={full(t.id)}
+                  data-code={t.id}
+                  onClick={(e) => {
+                    if (e.detail === 0) place();
+                  }}
+                  onKeyDown={(e) => onKey(e, place)}
+                />
+              );
+            }
             const pos = { left: t.x, top: t.y };
             if (z)
               return (
@@ -468,9 +556,10 @@ export function BodyMap({
             );
           })}
         </div>
+        {focus && spot ? <div className="bm-spot sg-bm-spot" ref={ringRef} aria-hidden="true" /> : null}
         {picker ? <Picker picker={picker} zone={zoneRef} title={w("bm_which")} label={name} side={sideWord} onPick={(c) => (setPicker(null), add(c))} /> : null}
       </div>
-      {foot && footFaces.length > 1 ? (
+      {!focus && foot && footFaces.length > 1 ? (
         <div className="bm-viewbar">
           <div className="bm-glass bm-seg bm-seg4" role="radiogroup" dir={rtl ? "rtl" : "ltr"} style={{ "--i": footI, "--n": footFaces.length } as CSSProperties}>
             {footI >= 0 ? <span className="bm-thumb" aria-hidden="true" /> : null}
@@ -481,7 +570,7 @@ export function BodyMap({
             ))}
           </div>
         </div>
-      ) : !foot && limb && sideSeg ? (
+      ) : !focus && !foot && limb && sideSeg ? (
         <div className="bm-viewbar">{sideSeg}</div>
       ) : null}
       <p className="bm-live sg-bm-said" dir="auto" aria-live="polite">
