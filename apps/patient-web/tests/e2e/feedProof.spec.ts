@@ -337,7 +337,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     await expect(root).not.toHaveAttribute("data-scene", /.*/, { timeout: 10_000 });
     await page.waitForTimeout(800);
     const buf = await browser.stopTracing();
-    type Ev = { name: string; ph: string; ts: number; dur?: number; args?: { data?: { clip?: number[]; layerId?: number } } };
+    type Ev = { name: string; ph: string; ts: number; dur?: number; args?: { data?: { clip?: number[]; layerId?: number; nodeId?: number; nodeName?: string } } };
     const evs = (JSON.parse(buf.toString()) as { traceEvents: Ev[] }).traceEvents;
     const marks = evs.filter((e) => e.name.startsWith("phase:")).sort((a, b) => a.ts - b.ts);
     const phaseAt = (ts: number) => {
@@ -348,6 +348,8 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     const NAMES = /^(UpdateLayoutTree|Layout|PrePaint|Paint|PaintImage|Layerize|UpdateLayer|Commit|RasterTask|CompositeLayers|Decode Image|ImageDecodeTask|Animation|FunctionCall|EventDispatch|ParseHTML|ScrollLayer)$/;
     const out: Record<string, Record<string, number>> = {};
     const paints: Record<string, { n: number; px: number; layers: Set<number> }> = {};
+    // what is painted again, by node, per phase (the node's name and id as the trace gives them)
+    const byNode: Record<string, Record<string, number>> = {};
     for (const e of evs) {
       if (e.ph !== "X" || !NAMES.test(e.name)) continue;
       const p = phaseAt(e.ts);
@@ -359,6 +361,9 @@ for (const [size, viewport] of Object.entries(SIZES)) {
         if (c && c.length >= 8) paints[p]!.px += Math.abs((c[2]! - c[0]!) * (c[5]! - c[1]!));
         paints[p]!.n++;
         if (e.args?.data?.layerId !== undefined) paints[p]!.layers.add(e.args.data.layerId);
+        const k = `${e.args?.data?.nodeName ?? "?"}#${e.args?.data?.nodeId ?? "?"}`;
+        byNode[p] ??= {};
+        byNode[p]![k] = (byNode[p]![k] ?? 0) + 1;
       }
     }
     const phases = Object.fromEntries(
@@ -373,7 +378,24 @@ for (const [size, viewport] of Object.entries(SIZES)) {
       ]),
     );
     const span = Object.fromEntries(marks.map((m, i) => [m.name.slice(6), Math.round(((marks[i + 1]?.ts ?? m.ts) - m.ts) / 1000)]));
-    log({ tag: `${browserName}-${size}-profile`, profile: { span, phases } });
+    // the painted nodes named: their ids resolved in the page (the trace's DOM node ids are the backend's)
+    const cdp = await ctx.newCDPSession(page);
+    await cdp.send("DOM.getDocument", { depth: -1 });
+    const ids = [...new Set(Object.values(byNode).flatMap((m) => Object.keys(m).map((k) => Number(k.split("#")[1]))).filter((n) => Number.isFinite(n)))];
+    const names: Record<string, string> = {};
+    if (ids.length) {
+      const pushed = await cdp.send("DOM.pushNodesByBackendIdsToFrontend", { backendNodeIds: ids }).catch(() => ({ nodeIds: [] as number[] }));
+      for (let i = 0; i < ids.length; i++) {
+        const nid = pushed.nodeIds[i];
+        if (!nid) continue;
+        const d = await cdp.send("DOM.describeNode", { nodeId: nid }).catch(() => null);
+        const attrs = d?.node.attributes ?? [];
+        const cls = attrs[attrs.indexOf("class") + 1] ?? "";
+        names[String(ids[i])] = `${d?.node.localName ?? d?.node.nodeName ?? "?"}.${attrs.includes("class") ? cls.split(" ").slice(0, 3).join(".") : ""}`;
+      }
+    }
+    const painted = Object.fromEntries(Object.entries(byNode).map(([p, m]) => [p, Object.entries(m).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k, n]) => `${n}× ${names[k.split("#")[1] ?? ""] ?? k}`)]));
+    log({ tag: `${browserName}-${size}-profile`, profile: { span, phases, painted } });
     await ctx.close();
   });
 }
