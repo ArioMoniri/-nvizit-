@@ -3704,3 +3704,112 @@ vsc-controller,
   text-align: center;
   font-variant-numeric: tabular-nums;
 }
+
+/* ───────── v1.0.1 (owner, demo bundle 12): «Anlattıklarınız» readable at arm's length ─────────
+   "So bad and small and not understandable": the story sheet's headings become real headings, every line is
+   in full ink and larger, «Düzelt» is an obvious button (pencil, blue outline, 56 px), and the fix box is big
+   and grows with its text. The research reading table (data-table) keeps its own look (scene.css). The paper,
+   its head, the stamp and the plane stay as they are (C-PAPER's). (0,3,0+ over scene.css's 0,2,0.) */
+.stg .sg-paper .sg-paper__section {
+  margin: 0.25rem 0 0.75rem;
+  padding-bottom: 0.45rem;
+  border-bottom: 1.5px solid rgba(29, 29, 31, 0.16);
+  font: 750 calc(1.3rem * var(--tz)) / 1.25 "Inter Stage", Inter, sans-serif;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--ink);
+}
+.stg:not([data-table]) .sg-paper .sg-story {
+  gap: 0;
+}
+.stg:not([data-table]) .sg-paper .sg-story > li {
+  align-items: flex-start;
+  gap: 0.6rem 1rem;
+  padding: 0.7rem 0.6rem;
+  margin-inline: -0.6rem;
+  border-radius: 0.75rem;
+  border-bottom: 1px solid rgba(29, 29, 31, 0.08);
+  color: var(--ink);
+  font-size: calc(1.25rem * var(--tz));
+  line-height: 1.5;
+}
+.stg:not([data-table]) .sg-paper .sg-story > li:last-child {
+  border-bottom: 0;
+}
+/* the line she is reading: a soft blue band (the words stay in ink, so contrast never drops) */
+.stg:not([data-table]) .sg-paper .sg-story > li[data-on] {
+  background: rgb(26 102 224 / 0.08);
+}
+.stg:not([data-table]) .sg-paper .sg-story > li::before {
+  padding-top: 0.05em;
+  font-weight: 700;
+}
+.stg:not([data-table]) .sg-paper .sg-story > li > span {
+  flex: 1 1 14rem;
+}
+/* «Düzelt»: an obvious button beside its line */
+.stg .sg-paper .sg-storyfix--line {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-height: 56px;
+  min-width: 56px;
+  padding: 0 1.15rem 0 0.95rem;
+  border: 2px solid #1554b8;
+  border-radius: 999px;
+  background: #fff;
+  color: #1554b8;
+  font-size: calc(1.1rem * var(--tz));
+  font-weight: 700;
+  white-space: nowrap;
+}
+.stg .sg-paper .sg-storyfix--line .sg-ico {
+  width: 1.3rem;
+  height: 1.3rem;
+  flex: none;
+}
+.stg .sg-paper .sg-storyfix--line:active:not(:disabled) {
+  background: #e8f0fd;
+}
+/* «Yeniden dinle» in the head: a clear secondary key */
+.stg .sg-paper .sg-paper__head .sg-storyfix {
+  min-height: 52px;
+  padding: 0 1.1rem;
+  border: 1.5px solid rgba(29, 29, 31, 0.28);
+  background: #fff;
+  color: var(--ink);
+  font-size: calc(1.05rem * var(--tz));
+  font-weight: 650;
+}
+/* the fix box: big, and it grows with its text (owner item 5) up to a cap, then scrolls */
+.stg .sg-paper .sg-fix {
+  gap: 0.5rem;
+  margin-top: 0.2rem;
+  font-size: calc(1.1rem * var(--tz));
+}
+.stg .sg-paper .sg-fix > span {
+  font-weight: 700;
+  color: var(--ink);
+}
+.stg .sg-paper .sg-fix textarea {
+  field-sizing: content;
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-block-size: 5.5rem;
+  max-block-size: 40vh;
+  overflow-y: auto;
+  padding: 0.8rem 1rem;
+  border: 2px solid rgba(29, 29, 31, 0.3);
+  border-radius: 16px;
+  background: #fff;
+  color: var(--ink);
+  font-size: calc(1.25rem * var(--tz));
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.stg .sg-paper .sg-fix textarea:focus-visible {
+  outline: 3px solid #1554b8;
+  outline-offset: 2px;
+  border-color: #1554b8;
+}

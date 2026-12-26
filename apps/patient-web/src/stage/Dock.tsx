@@ -547,38 +547,87 @@ export function QualityMark({ q, label, className = "" }: { q: "good" | "poor" |
 
 /** How long the reason for the «!» mark stays in view on its own after it appears or changes. */
 export const MIC_REASON_MS = 6000;
+/** v1.0.1 (owner, demo bundle 12: "far too often"): the same reason opens on its own at most once in this
+ * long; a tap on the mark still shows it at any time. */
+export const MIC_REASON_GAP_MS = 60_000;
+/** When each reason last opened on its own (the page's life: a booth runs one visit at a time). */
+const reasonShownAt = new Map<string, number>();
 
 /**
- * The microphone's mark (owner request 2026-12-24): good, a quiet check; poor, the «!» never without its
- * reason. The reason shows by the microphone when it appears or changes (MIC_REASON_MS), and again on a tap
- * of the mark (a 44 px target over the small dot); the mark is named by its reason for a screen reader.
+ * The reason's open state: it opens on its own when it appears or changes (MIC_REASON_MS), at most once per
+ * MIC_REASON_GAP_MS for the same reason, and only while its slot is `free` (v1.0.1: the reason has its own
+ * lane, the island's, and waits while the island is out); a tap toggles it.
  */
-export function MicMark({ q, goodLabel, reason, className = "" }: { q: "good" | "poor" | null; goodLabel: string; reason: string | null; className?: string }) {
+export function useMicReason(reason: string | null, free = true): { open: boolean; toggle: () => void } {
   const [open, setOpen] = useState(false);
-  // The reason opens (and its timer restarts) each time it appears or changes, and closes when it goes: a reset
-  // keyed on the prop, kept as an effect so the shown/hidden timing stays exactly as signed (v1.0.0).
   /* eslint-disable react-hooks/set-state-in-effect */
   useEffect(() => {
-    if (!reason) {
+    if (!reason || !free) {
       setOpen(false);
       return;
     }
+    const now = Date.now();
+    if (now - (reasonShownAt.get(reason) ?? -Infinity) < MIC_REASON_GAP_MS) return;
+    reasonShownAt.set(reason, now);
     setOpen(true);
     const id = setTimeout(() => setOpen(false), MIC_REASON_MS);
     return () => clearTimeout(id);
-  }, [reason]);
+  }, [reason, free]);
   /* eslint-enable react-hooks/set-state-in-effect */
+  return { open: open && !!reason, toggle: () => setOpen((x) => !x) };
+}
+
+/** The reason, in its own lane (the island's, under the top row: stage.css `.sg-qmark-tip--lane`). */
+export function MicReasonTip({ reason, open }: { reason: string | null; open: boolean }) {
+  const el = useRef<HTMLSpanElement>(null);
+  const shown = open && !!reason;
+  // While it stands in the lane, her words step down under it exactly as for the island (notch.css `data-tip`).
+  useLayoutEffect(() => {
+    const stage = el.current?.closest<HTMLElement>(".stg");
+    if (!shown || !stage) return;
+    stage.setAttribute("data-tip", "");
+    return () => stage.removeAttribute("data-tip");
+  }, [shown]);
+  if (!shown) return null;
+  return (
+    <span ref={el} className="sg-qmark-tip sg-qmark-tip--lane" role="status" data-testid="mic-reason">
+      {reason}
+    </span>
+  );
+}
+
+/**
+ * The microphone's mark (owner request 2026-12-24): good, a quiet check; poor, the «!» never without its
+ * reason. The reason shows when it appears or changes (MIC_REASON_MS, rate-limited), and again on a tap of the
+ * mark (a 44 px target over the small dot); the mark is named by its reason for a screen reader. With `tip`
+ * (v1.0.1) its open state is the caller's and the reason stands in its own lane (MicReasonTip), never at the mark.
+ */
+export function MicMark({
+  q,
+  goodLabel,
+  reason,
+  className = "",
+  tip,
+}: {
+  q: "good" | "poor" | null;
+  goodLabel: string;
+  reason: string | null;
+  className?: string;
+  tip?: { open: boolean; toggle: () => void };
+}) {
+  const own = useMicReason(tip ? null : reason);
+  const { open, toggle } = tip ?? own;
   if (!q) return null;
   if (q === "good" || !reason) return <QualityMark className={className} q={q} label={goodLabel} />;
   return (
     <>
-      <button type="button" className={`sg-qmark sg-qmark--tap ${className}`} data-q="poor" data-testid="mic-mark" aria-label={reason} aria-expanded={open} title={reason} onClick={() => setOpen((x) => !x)}>
+      <button type="button" className={`sg-qmark sg-qmark--tap ${className}`} data-q="poor" data-testid="mic-mark" aria-label={reason} aria-expanded={open} title={reason} onClick={toggle}>
         <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
           <circle cx="10" cy="10" r="9" />
           <path d="M10 5.6v5.4M10 14.3v.1" />
         </svg>
       </button>
-      {open ? (
+      {open && !tip ? (
         <span className="sg-qmark-tip" role="status" data-testid="mic-reason">
           {reason}
         </span>
