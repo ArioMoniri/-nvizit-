@@ -174,8 +174,8 @@ visit's log and never changes triage.
   sneeze was silently ignored; a word said in the same breath as the sneeze is lost with it.
 - **Booth** (`stage/sneeze.ts`, `hooks/useStt.ts` `sounds`): the line is said as an aside (like a hearing line)
   when `voice.bless_sneeze` is on (on at install), speech is allowed, she is not speaking herself and she has
-  not said it in the last 10 s (one blessing per burst of sneezes). English, Arabic and Russian stay quiet until
-  the owner signs their drafts (`docs/review/bless-sneeze-2026-12.md`).
+  not said it in the last 10 s (one blessing per burst of sneezes). English, Arabic and Russian (signed by the owner 2026-12-26) stay quiet until they are
+  applied with `content/phrases` (`docs/review/bless-sneeze-2026-12.md`).
 - **Measured** on seeded synthetic sounds (`services/inference/tests/sounds.py`, license-free, 200 seeds each):
   sneezes 199/200 heard; coughs 16/200 (8 %) taken for a sneeze, all of them single bright coughs with no
   inhale (dark coughs 0); speech, a loud word, a shush, a clap, a door, beeps and rustling 0/200 each. CI pins
