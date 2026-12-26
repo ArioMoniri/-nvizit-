@@ -1,4 +1,4 @@
-# PROOF ONLY (C-ICONS, Glisse phase 1, the answer cards, v1.0.1): runs on claude/v101-glisse-tiles-proof only. Never merged.
+# PROOF ONLY (C-ICONS, v1.0.1: the answer cards on Glisse; owner feedback: no letter placeholders, the tap movement plays): runs on claude/v101-glisse-tiles-proof only. Never merged.
 name: glisse-tiles-proof
 on:
   push:
@@ -16,13 +16,13 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
-      - name: Before = C-UI's adapter (454837912) with the same tiles spec (its glass checks fail there; the screenshots are the baseline)
+      - name: Before = the tiles before the owner-feedback fix (617cce88c, letters on the pain-place cards) with the same specs
         if: matrix.side == 'before'
         run: |
-          git fetch -q origin 4548379121c3d14fa7637e238aea843535f9577f
+          git fetch -q origin 617cce88c4d34a892c6ebf6d5aaeae5939e56a17
           keep=$(git rev-parse HEAD)
-          git checkout -q 4548379121c3d14fa7637e238aea843535f9577f
-          git checkout -q "$keep" -- apps/patient-web/tests/e2e/glisseTiles.spec.ts apps/patient-web/playwright.config.ts
+          git checkout -q 617cce88c4d34a892c6ebf6d5aaeae5939e56a17
+          git checkout -q "$keep" -- apps/patient-web/tests/e2e/glisseTiles.spec.ts apps/patient-web/tests/e2e/locationCards.spec.ts apps/patient-web/playwright.config.ts
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with: { node-version: "22", cache: pnpm }
@@ -33,7 +33,7 @@ jobs:
         run: |
           set +e
           npx tsc --noEmit -p .; t=$?
-          npx vitest run tests/unit/optionIcons.test.tsx tests/unit/stage.test.tsx tests/unit/boothIconsLocalizer.test.tsx; u=$?
+          npx vitest run tests/unit/optionIcons.test.tsx tests/unit/optionFit.test.ts tests/unit/stage.test.tsx tests/unit/boothIconsLocalizer.test.tsx tests/unit/boothPolish.test.tsx; u=$?
           npx vitest run; a=$?
           echo "RESULT tsc=$t unit-tiles=$u unit-all=$a"
           exit $(( t | u ))
@@ -44,11 +44,11 @@ jobs:
         env: { E2E_WEBKIT: "1" }
         run: |
           set +e
-          npx playwright test tests/e2e/glisseTiles.spec.ts --project=booth --workers=1 --retries=0 --reporter=list --trace off; a=$?
+          npx playwright test tests/e2e/glisseTiles.spec.ts tests/e2e/locationCards.spec.ts --project=booth --workers=1 --retries=0 --reporter=list --trace off; a=$?
           mkdir -p ../../proof && cp -r test-results/proof/. ../../proof/ 2>/dev/null
-          npx playwright test tests/e2e/glisseTiles.spec.ts --project=booth-webkit --workers=1 --retries=0 --reporter=list --trace off; b=$?
+          npx playwright test tests/e2e/glisseTiles.spec.ts tests/e2e/locationCards.spec.ts --project=booth-webkit --workers=1 --retries=0 --reporter=list --trace off; b=$?
           cp -r test-results/proof/. ../../proof/ 2>/dev/null
-          npx playwright test tests/e2e/ownerOptionMotion.spec.ts tests/e2e/ownerChoice.spec.ts tests/e2e/glisseProof.spec.ts --project=booth --retries=1 --reporter=list --trace off; c=$?
+          npx playwright test tests/e2e/ownerOptionMotion.spec.ts tests/e2e/ownerChoice.spec.ts tests/e2e/glisseProof.spec.ts tests/e2e/optionTiles.spec.ts tests/e2e/optionCardShots.spec.ts --project=booth --retries=1 --reporter=list --trace off; c=$?
           npx playwright test tests/e2e/ownerOptionMotion.spec.ts tests/e2e/ownerChoice.spec.ts --project=booth-webkit --retries=1 --reporter=list --trace off; d=$?
           echo "RESULT side=${{ matrix.side }} tiles-chromium=$a tiles-webkit=$b regress-chromium=$c regress-webkit=$d"
           [ "${{ matrix.side }}" = before ] && exit 0
