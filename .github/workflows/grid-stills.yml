@@ -1,0 +1,31 @@
+# PROOF ONLY (C-ICONS, v1.0.1 owner rule): stills of mixed and label-only answer grids at laptop and kiosk. Runs on claude/v101-glisse-tiles-proof only. Never merged.
+name: grid-stills
+on:
+  push:
+    branches: [claude/v101-glisse-tiles-proof]
+    paths: [apps/patient-web/tests/e2e/gridStills.spec.ts, .github/workflows/grid-stills.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  stills:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "22", cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter "@onvizit/patient-web..." build
+      - run: pnpm --filter @onvizit/patient-web exec playwright install --with-deps chromium
+      - name: Grid stills
+        working-directory: apps/patient-web
+        run: npx playwright test tests/e2e/gridStills.spec.ts --project=booth --workers=1 --retries=1 --reporter=list --trace off
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: grid-stills
+          path: apps/patient-web/test-results/grid-stills
+          if-no-files-found: ignore
+          retention-days: 14
