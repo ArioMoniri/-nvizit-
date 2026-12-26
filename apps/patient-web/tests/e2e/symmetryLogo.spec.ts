@@ -4,9 +4,10 @@ import { FixtureApi, type Scenario } from "./fixtureApi";
 
 /**
  * Owner standing rule (v1.0.1): "page design should always be justified and symmetric … and the Vivax name and
- * logo on the page always." On every booth screen, at kiosk, laptop and phone sizes: the Vivax mark is shown
- * (visible, on screen, unobscured at its centre), and each block of the main column stands centred (its left
- * and right margins within a few px). A screenshot per screen for the proof.
+ * logo on the page always"; owner decision 2026-12-26: at the upper-right corner of the whole page, only there,
+ * the same spot on every screen and size. On every booth screen, at kiosk, laptop and phone sizes: exactly one
+ * Vivax mark is shown, in that corner, with no control or text under it, and each block of the main column stands
+ * centred (its left and right margins within a few px). A screenshot per screen for the proof.
  */
 const OUT = "test-results/proof";
 const TOL = 4;
@@ -101,8 +102,18 @@ const measure = (page: Page, blocks: string[]) =>
       const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
       own.forEach((n, i) => (was[i]![0] ? n.style.setProperty("pointer-events", was[i]![0], was[i]![1]) : n.style.removeProperty("pointer-events")));
       const over = !!top && !el.contains(top) && !top.contains(el);
+      // anything shown that meets the mark's box (a control, a word): the corner is its own
+      const meets = [...document.querySelectorAll<HTMLElement>("button, a, input, textarea, select, [role=button], p, h1, h2, h3, li, label")]
+        .filter((n) => !el.contains(n) && shown(n))
+        .filter((n) => {
+          const b = n.getBoundingClientRect();
+          return b.left < r.right && b.right > r.left && b.top < r.bottom && b.bottom > r.top;
+        })
+        .map((n) => n.className?.toString().slice(0, 40) || n.tagName);
       return {
         rect: [Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height)],
+        corner: r.right >= vw - 40 && r.right <= vw + 1 && r.top <= 28,
+        meets,
         onScreen: r.left >= 0 && r.right <= vw + 1 && r.top >= 0 && r.bottom <= window.innerHeight + 1,
         covered: over ? (top as HTMLElement).className?.toString().slice(0, 60) || top!.tagName : null,
       };
@@ -140,6 +151,9 @@ for (const [size, viewport] of Object.entries(SIZES)) {
         console.log("SYM " + JSON.stringify(row));
         const mark = m.marks.find((k) => k.onScreen && !k.covered);
         if (!mark) fails.push(`${s.name}: no Vivax mark in view ${JSON.stringify(m.marks)}`);
+        if (m.marks.length !== 1) fails.push(`${s.name}: ${m.marks.length} Vivax marks (the corner only) ${JSON.stringify(m.marks)}`);
+        else if (!m.marks[0]!.corner) fails.push(`${s.name}: the Vivax mark is not at the upper-right corner ${JSON.stringify(m.marks[0])}`);
+        else if (m.marks[0]!.meets.length) fails.push(`${s.name}: under the Vivax corner: ${m.marks[0]!.meets.join(", ")}`);
         const column = m.cols.filter((c) => c.beside);
         for (const c of m.cols.filter((x) => !x.beside)) if (c.w < m.vw - 2 && c.delta > TOL) fails.push(`${s.name}: ${c.sel} off-centre by ${c.delta}px (left ${c.left}, right ${c.right})`);
         // beside Viva: the column's wide blocks stand on one centre line within one column's edges (justified)
